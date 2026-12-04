@@ -1,4 +1,4 @@
-"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png từ docs/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
 import os
 import pathlib
 import struct
@@ -60,3 +60,7 @@ if __name__ == '__main__':
         f.write(ico([shrink(small if n <= 24 else medium if n <= 48 else large, n) for n in SIZES]))
     cv2.imwrite(os.path.join(HERE, 'docs', 'logo.png'), shrink(large, 256))
     cv2.imwrite(os.path.join(HERE, 'docs', 'favicon.png'), shrink(medium, 96))
+    with open(os.path.join(HERE, 'docs', 'arky.svg'), encoding='utf-8') as f:
+        arky = render(f.read().replace('width="540" height="535"', f'width="{S}" height="{S}"'))
+    for n in (144, 180, 216, 288):                      # ARKY_SIZES trong hub.py
+        cv2.imwrite(os.path.join(HERE, 'assets', f'arky_{n}.png'), shrink(arky, n))

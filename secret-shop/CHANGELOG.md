@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New colours** in the dark and light themes, shared by all tools of Arkysuite: night purple with gold for *Start*, the
+  progress bar and the open tab. *Pause* is now a plain button. Arky sits below the list of tools.
 - **The Vietnamese window is ~80 px narrower** (it was ~100 px wider than the English one): slimmer padding in the row of
   four buttons and a shorter note next to *Resource limits*.
 - **Fix: a lost connection right after pressing Refresh or Buy stopped the run** with "Clicked Refresh but the
