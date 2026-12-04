@@ -1,0 +1,546 @@
+"""Các phần vẽ riêng của giao diện: ảnh tướng, bàn draft, bảng gợi ý, bảng và thẻ chi tiết tướng, lưới chọn tướng.
+
+Chữ trên giao diện là tiếng Anh.
+"""
+import os
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+
+import cv2
+import numpy as np
+
+import advisor
+import art
+from tracker import GUARD, SIDES
+from ui_style import _rounded_mask, hex_rgb, mix, png_data, rounded_rect
+
+FONT = 'Segoe UI'
+SIDE_COLOR = {'me': '#3f7be0', 'opp': '#d0483e'}
+BANNED_FG, BANNED_RED = '#c8cbd0', '#ff8a80'         # thẻ bị ban luôn tối, kể cả trên nền sáng
+CARD_W, CARD_H, CARD_GAP, MID_W = 226, 46, 5, 116
+BOARD_W = 2 * CARD_W + MID_W
+ROW_H, ROWS = 46, 6
+PAIR_H, PAIR_HEAD = 38, 24
+
+
+def _read(kind, code):
+    try:
+        return cv2.imdecode(np.fromfile(os.path.join(art.ART, kind, code + '.png'), np.uint8), cv2.IMREAD_UNCHANGED)
+    except (OSError, cv2.error):
+        return None
+
+
+def _resize(bgra, w, h):
+    """Thu nhỏ ảnh có nền trong suốt mà không bị viền đen. Trả về RGB và alpha (0..1), float."""
+    if bgra.ndim != 3 or bgra.shape[2] != 4:
+        bgra = cv2.cvtColor(bgra, cv2.COLOR_GRAY2BGRA if bgra.ndim == 2 else cv2.COLOR_BGR2BGRA)
+    a = bgra[..., 3:].astype(np.float32) / 255
+    out = cv2.resize(np.dstack([bgra[..., 2::-1] * a, a]), (w, h), interpolation=cv2.INTER_AREA)
+    return out[..., :3] / np.maximum(out[..., 3:], 1e-3), out[..., 3:]
+
+
+class Pictures:
+    """Ảnh tướng cho Tk, dựng khi cần và giữ lại."""
+
+    def __init__(self, root):
+        self.root, self.cache = root, {}
+
+    def _keep(self, key, make):
+        if key not in self.cache:
+            self.cache[key] = tk.PhotoImage(master=self.root, data=png_data(make()))
+        return self.cache[key]
+
+    def icon(self, code, size, dim=False, back=None):
+        """Icon tròn; dim = xám tối (chưa có / bị ban); back = màu đĩa tròn nằm dưới tướng."""
+        def make():
+            src = _read('round', code) if code else None
+            if src is None or back:
+                disc = rounded_rect(size, size, size / 2, back or '#4a4d52', mix(back, '#0b3a70', 0.35) if back else '#6f7378')
+                if src is None:
+                    return disc
+            rgb, a = _resize(src, size, size)
+            circle = cv2.resize(_rounded_mask(size, size, size / 2), (size, size), interpolation=cv2.INTER_AREA)
+            a = a * circle[..., None] / 255
+            if dim:
+                rgb = rgb.mean(2, keepdims=True).repeat(3, 2) * 0.55
+                a = a * 0.6
+            if back:
+                return np.dstack([disc[..., :3] * (1 - a) + rgb * a, disc[..., 3:]])
+            return np.dstack([rgb, a * 255])
+        return self._keep(('icon', code, size, dim, back), make)
+
+    def item(self, kind, code, size):
+        """Hình set đồ / artifact, vừa trong ô vuông."""
+        def make():
+            src, out = _read(kind, code), np.zeros((size, size, 4), np.float32)
+            if src is None:
+                return rounded_rect(size, size, size / 4, '#4a4d52')
+            k = size / max(src.shape[:2])
+            w, h = max(1, round(src.shape[1] * k)), max(1, round(src.shape[0] * k))
+            rgb, a = _resize(src, w, h)
+            x, y = (size - w) // 2, (size - h) // 2
+            out[y:y + h, x:x + w] = np.dstack([rgb, a * 255])
+            return out
+        return self._keep((kind, code, size), make)
+
+    def card(self, code, side, w, h, r, base, border, state):
+        """Thẻ pick: nền màu của bên, ảnh dọc sát mép ngoài và mờ dần vào trong. state: '' | 'banned' | 'held'."""
+        def make():
+            color = SIDE_COLOR[side]
+            fill = mix('#292a2d' if state == 'banned' else base, color, 0.30 if code else 0.07)
+            out = rounded_rect(w, h, r, fill, border, 1.6 if border else 1.0)
+            src = _read('wide', code) if code else None
+            if src is not None:
+                pw = min(round(w * 0.5), round(src.shape[1] * h / src.shape[0]))
+                rgb, a = _resize(src, round(src.shape[1] * h / src.shape[0]), h)
+                rgb, a = rgb[:, -pw:], a[:, -pw:]                   # mặt nằm ở bên phải ảnh gốc
+                fade = np.clip(np.linspace(0, 2.2, pw), 0, 1)[None, :, None]
+                if side == 'me':
+                    rgb, a, fade = rgb[:, ::-1], a[:, ::-1], fade[:, ::-1]
+                x = 0 if side == 'me' else w - pw
+                a = a * fade
+                if state == 'held':
+                    a = a * 0.55
+                out[:, x:x + pw, :3] = out[:, x:x + pw, :3] * (1 - a) + rgb * a
+                if border:                                          # ảnh không đè lên viền
+                    edge = cv2.resize(cv2.subtract(_rounded_mask(w, h, r), _rounded_mask(w, h, r, 1.6)), (w, h),
+                                      interpolation=cv2.INTER_AREA)[..., None] / 255
+                    out[..., :3] = out[..., :3] * (1 - edge) + np.array(hex_rgb(border)) * edge
+            if state == 'banned':
+                out[..., :3] = out[..., :3].mean(2, keepdims=True) * 0.45
+            return out
+        return self._keep(('card', code, side, w, h, base, border, state), make)
+
+
+class Tip:
+    """Chú thích nhỏ khi rê chuột vào một widget."""
+
+    def __init__(self, widget, text):
+        self.widget, self.text, self.win, self.job = widget, text, None, None
+        widget.bind('<Enter>', lambda e: self._later(), add='+')
+        widget.bind('<Leave>', lambda e: self._hide(), add='+')
+        widget.bind('<ButtonPress>', lambda e: self._hide(), add='+')
+
+    def _later(self):
+        self._hide()
+        self.job = self.widget.after(500, self._show)
+
+    def _show(self):
+        self.job = None
+        self.win = tk.Toplevel(self.widget)
+        self.win.overrideredirect(True)
+        self.win.attributes('-topmost', True)
+        tk.Label(self.win, text=self.text, bg='#3c4043', fg='#e8eaed', font=(FONT, 8), padx=6, pady=2).pack()
+        self.win.update_idletasks()
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.win.winfo_reqwidth()
+        self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
+
+    def _hide(self):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.win:
+            self.win.destroy()
+            self.win = None
+
+
+class Board(tk.Canvas):
+    """Bàn draft: 5 thẻ mỗi bên và 4 pre-ban. on_click(khoá), on_info(khoá): khoá như tracker.Draft.correct."""
+
+    def __init__(self, parent, pictures, px, names, on_click, on_info):
+        self.pictures, self.px, self.names, self.on_click = pictures, px, names, on_click
+        super().__init__(parent, width=px(BOARD_W), height=5 * px(CARD_H) + 4 * px(CARD_GAP), highlightthickness=0)
+        for side in SIDES:                          # gắn theo nhãn một lần; nhãn còn nguyên sau mỗi lần vẽ lại
+            for key in [('pick', side, i) for i in range(5)] + [('preban', side, i) for i in range(2)]:
+                tag = ''.join(map(str, key))
+                self.tag_bind(tag, '<Button-1>', lambda e, key=key: self.on_click(key))
+                self.tag_bind(tag, '<Button-3>', lambda e, key=key: on_info(key))
+                self.tag_bind(tag, '<Enter>', lambda e: self.configure(cursor='hand2'))
+                self.tag_bind(tag, '<Leave>', lambda e: self.configure(cursor=''))
+
+    def render(self, d, colors, active):
+        """active: (bên, thẻ) của lượt đang đi, hoặc None."""
+        px, c = self.px, colors
+        self.delete('all')
+        self.configure(bg=c['card'])
+        w, h = px(CARD_W), px(CARD_H)
+        for side in SIDES:
+            mine = side == 'me'
+            x = 0 if mine else px(BOARD_W) - w
+            for i in range(5):
+                y = i * (h + px(CARD_GAP))
+                hero, held = d.picks[side][i], None
+                if hero is None and d.stage:
+                    held = d.held[side][i]
+                banned = d.banned[side] == i
+                border = c['accent'] if active == (side, i) else None
+                tag = f'pick{side}{i}'
+                img = self.pictures.card(hero or held, side, w, h, px(6), c['card'], border,
+                                         'banned' if banned else 'held' if held else '')
+                self.create_image(x, y, image=img, anchor='nw', tags=tag)
+                no = d.pick_no(side, i)
+                inner = x + w - px(8) if mine else x + px(8)
+                if no:
+                    self.create_text(inner, y + px(4), text=f'#{no}', anchor='ne' if mine else 'nw', tags=tag,
+                                     fill=BANNED_FG if banned else c['accent'] if border else c['muted'],
+                                     font=(FONT + ' Semibold', 8))
+                if hero or held:
+                    text = self.names.get(hero or held, hero or held)
+                    color = BANNED_FG if banned else c['muted'] if held else c['fg']
+                    self.create_text(x + w - px(8) if mine else x + px(8), y + h / 2 + px(5), text=text, width=px(100),
+                                     anchor='e' if mine else 'w', justify='right' if mine else 'left', tags=tag,
+                                     fill=color, font=(FONT, 8))
+                elif i == GUARD:
+                    self.create_text(x + w / 2, y + h / 2, text='Cannot be banned', fill=c['disabled'], font=(FONT, 8), tags=tag)
+                if banned:
+                    bx = x + px(44) if mine else x + w - px(44)
+                    self.create_text(bx, y + h / 2, text='Banned', fill=BANNED_RED, font=(FONT + ' Semibold', 9), tags=tag)
+        mid, size = px(BOARD_W) / 2, px(40)
+        top = (int(self['height']) - 2 * size - px(30)) / 2
+        self.create_text(mid, top, text='Pre-bans', fill=c['muted'], font=(FONT + ' Semibold', 8))
+        for s, side in enumerate(SIDES):
+            x = mid + (px(24) if s else -px(24))
+            self.create_text(x, top + px(16), text='Opp.' if s else 'You', fill=SIDE_COLOR[side], font=(FONT + ' Semibold', 8))
+            for i in range(2):
+                y, tag = top + px(46) + i * (size + px(4)), f'preban{side}{i}'
+                self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=c['slot']), tags=tag)
+                if d.prebans[side][i] is None:
+                    self.create_text(x, y, text='+', fill='#ffffff' if c['slot'] else c['muted'], font=(FONT, 12), tags=tag)
+
+
+class HeroCanvas(tk.Canvas):
+    """Canvas có các vùng tướng bấm được: chuột trái gọi on_click(các tướng của dòng, tướng), chuột phải gọi on_info(tướng)."""
+
+    def __init__(self, parent, pictures, px, on_click, on_info, **kw):
+        super().__init__(parent, highlightthickness=0, **kw)
+        self.pictures, self.px, self.colors = pictures, px, None
+        self.small = tkfont.Font(root=parent, family=FONT, size=8)
+        self.areas, self.hot = [], None             # vùng: (x0, y0, x1, y1, hình nền, các tướng của dòng, tướng)
+        self.bind('<Motion>', lambda e: self._light(self._at(e)))
+        self.bind('<Leave>', lambda e: self._light(None))
+        self.bind('<Button-1>', lambda e: (a := self._at(e)) and on_click(a[5], a[6]))
+        self.bind('<Button-3>', lambda e: (a := self._at(e)) and on_info(a[6]))
+
+    def _at(self, e):
+        x, y = self.canvasx(e.x), self.canvasy(e.y)
+        return next((a for a in self.areas if a[0] <= x < a[2] and a[1] <= y < a[3]), None)
+
+    def _light(self, area):
+        bg = area and area[4]
+        if bg == self.hot:
+            return
+        for item, color in ((self.hot, 'card'), (bg, 'hover')):
+            if item:
+                self.itemconfigure(item, fill=self.colors[color])
+        self.hot = bg
+        self.configure(cursor='hand2' if bg else '')
+
+    def clear(self, colors):
+        self.delete('all')
+        self.colors, self.areas, self.hot = colors, [], None
+        self.configure(bg=colors['card'], cursor='')
+
+    def row(self, x0, y0, x1, y1, heroes):
+        """Nền của một dòng; vùng bấm chia đều cho các tướng của dòng theo chiều ngang."""
+        bg = self.create_rectangle(x0, y0, x1, y1, fill=self.colors['card'], outline='')
+        w = (x1 - x0) / len(heroes)
+        self.areas += [(x0 + n * w, y0, x0 + (n + 1) * w, y1, bg, heroes, h) for n, h in enumerate(heroes)]
+
+    def label(self, x, y, text, color='fg', size=8, bold=False, anchor='w', width=None):
+        """Một dòng chữ; width: cắt bớt cho vừa."""
+        if width:
+            text = self._fit(text, width)
+        self.create_text(x, y, text=text, anchor=anchor, fill=self.colors.get(color, color),
+                         font=(FONT + ' Semibold' if bold else FONT, size))
+
+    def _fit(self, text, width):
+        if self.small.measure(text) <= width:
+            return text
+        while text and self.small.measure(text + '…') > width:
+            text = text[:-1]
+        return text.rstrip(' ·') + '…'
+
+
+def tone(v):
+    """Màu của một thay đổi khả năng thắng."""
+    return 'ok' if v >= 0.01 else 'bad' if v <= -0.01 else 'fg'
+
+
+class Suggestions(HeroCanvas):
+    """Bảng gợi ý của advisor.view(). rows: các tướng của từng dòng đang hiện (dòng cặp có 2 tướng)."""
+    COLUMNS = {'pick': (('Picked', 52), ('Win', 52), ('Ban risk', 58), ('Matches', 56)),
+               'preban': (('Picking first', 80), ('Picking second', 90)), 'ban': (('Banned', 60), ('Win', 60))}
+
+    def __init__(self, parent, pictures, px, adviser, on_click, on_info):
+        super().__init__(parent, pictures, px, on_click, on_info, width=px(BOARD_W),
+                         height=px(44) + 4 * px(ROW_H) + px(PAIR_HEAD) + 3 * px(PAIR_H))
+        self.adviser, self.rows = adviser, []
+
+    def _cells(self, kind, row):
+        if kind == 'preban':
+            return [(f"{row['first']:.0%}", 'fg'), (f"{row['second']:.0%}", 'fg')]
+        win = (f"{row['win_change'] * 100:+.1f}", tone(row['win_change']))
+        if kind == 'ban':
+            return [(f"{row['share']:.0%}", 'fg'), win]
+        return [(f"{row['share']:.0%}", 'fg'), win, (f"{row['ban_rate']:.0%}", 'fg'), (advisor.count_text(row['matches']), 'muted')]
+
+    def render(self, v, colors):
+        px, width = self.px, int(self['width'])
+        self.clear(colors)
+        self.rows = [(r['hero'],) for r in v['rows'][:ROWS]] + [p['heroes'] for p in v.get('pairs', ())]
+        if v['note']:
+            self.create_text(0, 0, text=v['note'], anchor='nw', width=width, fill=colors['muted'], font=(FONT, 8))
+        if not v['rows']:
+            return
+        kind = 'pick' if v['kind'] == 'opp_pick' else v['kind']
+        columns, x = [], width - px(4)
+        for name, w in reversed(self.COLUMNS[kind]):
+            columns.insert(0, (name, x))
+            x -= px(w)
+        for name, right in columns:
+            self.label(right, px(36), name, 'muted', anchor='e')
+        for n, row in enumerate(v['rows'][:ROWS]):
+            y = px(44) + n * px(ROW_H)
+            self.row(0, y, width, y + px(ROW_H), (row['hero'],))
+            if n:
+                self._line(y)
+            self.create_image(px(22), y + px(ROW_H) / 2, image=self.pictures.icon(row['hero'], px(38)))
+            why = advisor.reason_text(self.adviser, row) if kind == 'pick' else ''
+            line = y + (px(14) if why else px(ROW_H) / 2)
+            self.label(px(50), line, self.adviser.name(row['hero']), size=10, bold=True)
+            for (_, right), (text, color) in zip(columns, self._cells(kind, row)):
+                self.label(right, line, text, color, 10, True, 'e')
+            if why:
+                self.label(px(50), y + px(33), why, 'muted', width=width - px(54))
+        y = px(44) + len(v['rows']) * px(ROW_H)
+        if v.get('pairs'):
+            self.label(0, y + px(PAIR_HEAD) - px(10), 'Both picks of this turn together', 'muted')
+            self._pairs(v['pairs'], y + px(PAIR_HEAD), columns)
+        if v.get('risk'):
+            self.label(0, y + px(16), 'Your heroes, most likely to be banned first', 'muted')
+            for i, row in enumerate(v['risk']):
+                x = px(22) + i * width / 4
+                self.create_image(x, y + px(48), image=self.pictures.icon(row['hero'], px(38)))
+                self.label(x + px(26), y + px(48), f"{row['risk']:.0%}", size=10, bold=True)
+
+    def _line(self, y):
+        self.create_line(0, y, int(self['width']), y, fill=mix(self.colors['card'], self.colors['border'], 0.4))
+
+    def _pairs(self, pairs, top, columns):
+        px, half = self.px, (columns[0][1] - self.px(52)) / 2
+        for n, p in enumerate(pairs):
+            y = top + n * px(PAIR_H)
+            self.row(0, y, int(self['width']), y + px(PAIR_H), p['heroes'])
+            if n:
+                self._line(y)
+            for i, hero in enumerate(p['heroes']):
+                x, guard = i * half, hero == p['guard']
+                self.create_image(x + px(18), y + px(PAIR_H) / 2, image=self.pictures.icon(hero, px(30)))
+                self.label(x + px(38), y + (px(12) if guard else px(PAIR_H) / 2), self.adviser.name(hero), width=half - px(42))
+                if guard:
+                    self.label(x + px(38), y + px(26), 'on card 3, cannot be banned', 'muted', 7)
+            for (_, right), (text, color) in zip(columns, ((f"{p['share']:.1%}", 'fg'),
+                                                           (f"{p['win_change'] * 100:+.1f}", tone(p['win_change'])))):
+                self.label(right, y + px(PAIR_H) / 2, text, color, 10, True, 'e')
+
+
+class HeroTable(ttk.Frame):
+    """Bảng tướng cuộn được. columns: [(tên, bề rộng)]; render(rows): [(tướng, [(chữ, màu)])]."""
+
+    def __init__(self, parent, pictures, px, names, on_info, columns, width, height):
+        super().__init__(parent, style='CardInner.TFrame')
+        self.names, self.columns, self.px = names, columns, px
+        self.canvas = HeroCanvas(self, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(width) - px(14),
+                                 height=px(height))
+        self.canvas.pack(side='left', fill='both', expand=True)
+        scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        scroll.pack(side='right', fill='y')
+        self.canvas.configure(yscrollcommand=scroll.set, yscrollincrement=1)
+        self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-e.delta // 120 * px(40), 'units'))
+
+    def render(self, title, rows, colors, empty=''):
+        c, px, width, h = self.canvas, self.px, int(self.canvas['width']), self.px(30)
+        c.clear(colors)
+        right, x = [], width - px(4)
+        for name, w in reversed(self.columns):
+            right.insert(0, x)
+            c.label(x, px(10), name, 'muted', anchor='e')
+            x -= px(w)
+        c.label(0, px(10), title, bold=True, size=9)
+        for n, (hero, cells) in enumerate(rows):
+            y = px(22) + n * h
+            c.row(0, y, width, y + h, (hero,))
+            c.create_image(px(14), y + h / 2, image=c.pictures.icon(hero, px(24)))
+            c.label(px(32), y + h / 2, self.names.get(hero, hero), width=x - px(34))
+            for at, (text, color) in zip(right, cells):
+                c.label(at, y + h / 2, text, color, 9, True, 'e')
+        if not rows and empty:
+            c.create_text(0, px(28), text=empty, anchor='nw', width=width, fill=colors['muted'], font=(FONT, 8))
+        c.configure(scrollregion=(0, 0, width, px(22) + len(rows) * h))
+        c.yview_moveto(0)
+
+
+class HeroDetails(HeroCanvas):
+    """Mọi điều đã biết về một tướng (advisor.Advisor.details). on_info(tướng) khi bấm vào tướng trong danh sách."""
+    COL = 276
+
+    def __init__(self, parent, pictures, px, on_info):
+        super().__init__(parent, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(BOARD_W), height=px(578))
+
+    def render(self, hero, name, d, names, items, colors):
+        """d: kết quả details(), None nếu tướng chưa có trận nào."""
+        px = self.px
+        self.clear(colors)
+        self.create_image(px(28), px(28), image=self.pictures.icon(hero, px(54)))
+        self.label(px(66), px(18), name, size=13, bold=True)
+        if d is None:
+            self.label(px(66), px(40), 'No matches with this hero in the data yet.', 'muted', 9)
+            return
+        self.label(px(66), px(40), f"{d['element']} {d['role']}".strip(), 'muted', 9)
+        stats = (('Matches', advisor.count_text(d['matches'])), ('Picked in', f"{d['pick_rate']:.0%}"),
+                 ('Win rate', f"{d['win_rate']:.0%}"), ('Ban risk', f"{d['ban_rate']:.0%}"), ('Pre-banned', f"{max(d['preban']):.0%}"))
+        for n, (title, value) in enumerate(stats):
+            x = px(n * BOARD_W / len(stats))
+            self.label(x, px(72), title, 'muted')
+            self.label(x, px(90), value, size=12, bold=True)
+        self._steps(d['steps'], px(112))
+        y = px(204)
+        gear = d['gear']
+        if gear:
+            end = self._items(0, y, 'Gear sets', 'sets', gear['sets'], items)
+            end = self._items(0, end + px(8), 'Artifacts', 'artifacts', gear['artifacts'], items)
+            self.create_text(0, end + px(8), anchor='nw', width=px(self.COL - 12), fill=colors['muted'], font=(FONT, 8),
+                             text=f"Gear from {advisor.count_text(gear['matches'])} matches of the last 30 days. "
+                                  f"The fastest hero at the start in {gear['first']:.0%} of them.")
+        else:
+            self.create_text(0, y, anchor='nw', width=px(self.COL - 12), fill=colors['muted'], font=(FONT, 8),
+                             text='No gear data for this hero yet. Press Update data in the Data tab.')
+        for title, key in (('Good with', 'with'), ('Strong against', 'good'), ('Weak against', 'bad')):
+            y = self._partners(px(BOARD_W - self.COL), y, title, d[key], names) + px(8)
+
+    def _steps(self, shares, y):
+        """Cột: tướng này hay được chọn ở số thứ tự nào."""
+        px, w, top = self.px, self.px(BOARD_W) / 10, max(shares)
+        self.label(0, y + px(4), 'Pick number', 'muted')
+        base, high = y + px(64), px(34)
+        for n, v in enumerate(shares):
+            x, h = n * w, max(1, round(high * v / top))
+            self.create_rectangle(x + px(8), base - h, x + w - px(8), base, fill=self.colors['accent'], outline='')
+            self.label(x + w / 2, base - h - px(7), f'{v:.0%}', size=7, anchor='center')
+            self.label(x + w / 2, base + px(9), f'#{n + 1}', 'muted', 7, anchor='center')
+
+    def _head(self, x, y, title, columns):
+        px = self.px
+        self.label(x, y + px(8), title, size=9, bold=True)
+        for right, name in columns:
+            self.label(x + px(right), y + px(8), name, 'muted', anchor='e')
+        return y + px(20)
+
+    def _items(self, x, y, title, kind, rows, items):
+        px = self.px
+        y = self._head(x, y, title, ((216, 'Used'), (268, 'Win rate')))
+        for r in rows[:5]:
+            codes = sorted(set(r['code'].split('+')), key=r['code'].index)
+            at = x
+            for code in codes:
+                self.create_image(at + px(11), y + px(13), image=self.pictures.item(kind, code, px(22)))
+                at += px(18 if kind == 'sets' else 24)
+            count = lambda c: f" x{r['code'].count(c)}" if r['code'].count(c) > 1 else ''
+            self.label(at + px(8), y + px(13), ' + '.join(items[kind].get(c, c) + count(c) for c in codes), width=x + px(184) - at - px(8))
+            self.label(x + px(216), y + px(13), f"{r['share']:.0%}", size=9, bold=True, anchor='e')
+            self.label(x + px(268), y + px(13), f"{r['win_rate']:.0%}", size=9, bold=True, anchor='e')
+            y += px(26)
+        return y
+
+    def _partners(self, x, y, title, rows, names):
+        px = self.px
+        y = self._head(x, y, title, ((206, 'Win'), (274, 'Win rate')))
+        if not rows:
+            self.label(x, y + px(13), 'Not enough matches.', 'muted')
+            return y + px(26)
+        for r in rows[:4]:
+            self.row(x, y, x + px(self.COL), y + px(24), (r['hero'],))
+            self.create_image(x + px(12), y + px(12), image=self.pictures.icon(r['hero'], px(21)))
+            self.label(x + px(28), y + px(12), names.get(r['hero'], r['hero']), width=px(136))
+            self.label(x + px(206), y + px(12), f"{r['win_change'] * 100:+.1f}", tone(r['win_change']), 9, True, 'e')
+            self.label(x + px(274), y + px(12), f"{r['win_rate']:.0%} of {advisor.count_text(r['matches'])}", 'muted', anchor='e')
+            y += px(24)
+        return y
+
+
+class HeroGrid(ttk.Frame):
+    """Ô tìm + lưới tướng. heroes: [(code, tên)]; on_click(code); on_info(code) khi bấm chuột phải; is_on(code) -> False thì vẽ xám.
+    lazy: đang nằm ở tab ẩn thì chưa vẽ, đợi tới khi tab được mở."""
+    CELL_W, CELL_H, ICON = 78, 84, 48
+
+    def __init__(self, parent, pictures, px, heroes, on_click, on_info, is_on=lambda code: True, rows=5, columns=7,
+                 lazy=False):
+        super().__init__(parent, style='CardInner.TFrame')
+        self.pictures, self.px, self.on_click, self.is_on, self.columns = pictures, px, on_click, is_on, columns
+        self.heroes, self.shown, self.colors = heroes, [], None
+        self.lazy, self.late = lazy, False
+        self.query = tk.StringVar(self)
+        self.bar = ttk.Frame(self, style='CardInner.TFrame')
+        self.bar.pack(fill='x', pady=(0, px(6)))
+        ttk.Label(self.bar, text='Search', style='Card.TLabel').pack(side='left', padx=(0, px(6)))
+        self.entry = ttk.Entry(self.bar, textvariable=self.query, width=24)
+        self.entry.pack(side='left')
+        body = ttk.Frame(self, style='CardInner.TFrame')
+        body.pack(fill='both', expand=True)
+        self.canvas = tk.Canvas(body, width=px(self.CELL_W) * columns, height=px(self.CELL_H) * rows, highlightthickness=0)
+        self.canvas.pack(side='left', fill='both', expand=True)
+        scroll = ttk.Scrollbar(body, orient='vertical', command=self.canvas.yview)
+        scroll.pack(side='right', fill='y')
+        self.canvas.configure(yscrollcommand=scroll.set)
+        self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-e.delta // 120 * px(40), 'units'))
+        self.canvas.configure(yscrollincrement=1)
+        self.canvas.bind('<Map>', lambda e: self.late and self.draw())
+        self.canvas.bind('<Button-1>', lambda e: (code := self._at(e)) and self.on_click(code))
+        self.canvas.bind('<Button-3>', lambda e: (code := self._at(e)) and on_info(code))
+        self.query.trace_add('write', lambda *_: self.draw())
+        self.entry.bind('<Return>', lambda e: self.shown and on_click(self.shown[0]))
+
+    def set_heroes(self, heroes):
+        self.heroes = heroes
+        self.draw()
+
+    def matches(self):
+        words = self.query.get().lower().split()
+        return [c for c, name in self.heroes if all(w in name.lower() for w in words)]
+
+    def draw(self, colors=None):
+        self.colors = colors or self.colors
+        if not self.colors:
+            return
+        c, px, names = self.colors, self.px, dict(self.heroes)
+        self.canvas.delete('all')
+        self.canvas.configure(bg=c['card'])
+        self.shown = self.matches()
+        self.late = self.lazy and not self.canvas.winfo_viewable()
+        if self.late:
+            return
+        for n, code in enumerate(self.shown):
+            x = (n % self.columns + 0.5) * px(self.CELL_W)
+            y = n // self.columns * px(self.CELL_H)
+            on = self.is_on(code)
+            self.canvas.create_image(x, y + px(4), image=self.pictures.icon(code, px(self.ICON), not on), anchor='n', tags='i' + code)
+            self.canvas.create_text(x, y + px(54), text=names[code], width=px(self.CELL_W - 4), anchor='n', justify='center',
+                                    fill=c['fg'] if on else c['disabled'], font=(FONT, 7), tags='t' + code)
+        if not self.shown:
+            self.canvas.create_text(px(8), px(8), text='No hero with that name.', anchor='nw', fill=c['muted'], font=(FONT, 9))
+        rows = -(-len(self.shown) // self.columns)
+        self.canvas.configure(scrollregion=(0, 0, px(self.CELL_W) * self.columns, max(1, rows * px(self.CELL_H))))
+        self.canvas.yview_moveto(0)
+
+    def refresh(self, code):
+        """Vẽ lại sáng / xám của một tướng."""
+        on = self.is_on(code)
+        self.canvas.itemconfigure('i' + code, image=self.pictures.icon(code, self.px(self.ICON), not on))
+        self.canvas.itemconfigure('t' + code, fill=self.colors['fg'] if on else self.colors['disabled'])
+
+    def _at(self, e):
+        col = int(e.x // self.px(self.CELL_W))
+        n = int(self.canvas.canvasy(e.y) // self.px(self.CELL_H)) * self.columns + col
+        if col < self.columns and 0 <= n < len(self.shown):
+            return self.shown[n]

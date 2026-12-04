@@ -1,0 +1,8 @@
+# Python environments
+.venv/
+__pycache__/
+*.pyc
+
+# User data: settings, run logs, history, error screenshots
+logs/
+settings.json

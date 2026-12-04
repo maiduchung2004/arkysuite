@@ -1,0 +1,461 @@
+"""Chạy vòng lặp của RepeatBot trên cửa sổ game giả (phát lại ảnh ghi 25/11), không đụng tới game thật.
+
+python tests/test_loop.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import rbsc  # noqa: E402
+import i18n  # noqa: E402
+
+i18n.set_language('vi')       # các kiểm tra bên dưới so chữ tiếng Việt
+# log / ảnh lỗi / lịch sử của bài thử ghi vào thư mục tạm, không lẫn vào logs/ thật
+import tempfile  # noqa: E402
+
+rbsc.LOGS = tempfile.mkdtemp(prefix='rbsc_test_')
+rbsc.HISTORY = os.path.join(rbsc.LOGS, 'history.csv')
+rbsc.DIAG = os.path.join(rbsc.LOGS, 'diag')
+from rbsc import CALIB, BASE_H, BASE_W, RepeatBot, Settings, imread  # noqa: E402
+
+import cv2  # noqa: E402
+
+REC = os.path.join(CALIB, 'record_20261125_085053')
+USER = os.path.join(CALIB, 'user_20261125')
+
+
+def frame(name, folder=REC):
+    img = imread(os.path.join(folder, name))
+    return cv2.resize(img, (BASE_W, BASE_H), interpolation=cv2.INTER_AREA)
+
+
+FRAMES = {
+    'ready': frame('0001_085053_screen.png'),
+    'battle': frame('0020_085438_screen.png'),
+    'clear': frame('0038_085458_screen.png'),
+    'result': frame('0041_085809_screen.png'),
+    'try_again': frame('0043_085810_screen.png'),
+    'supporter': frame('0045_085813_click_834_499.png'),
+    'energy_popup': frame('purchase_energy.png', USER),
+    'tap_close': frame('friendship_level_up.png', os.path.join(CALIB, 'live_20261125_popups')),
+}
+REC2 = os.path.join(CALIB, 'record_20261125_162412')
+FRAMES['stage'] = frame('0001_162412_screen.png', REC2)
+FRAMES['loading'] = frame('0003_162418_screen.png', REC2)      # Select Supporter đang tải danh sách
+FRAMES['quick'] = frame('quick_battling.png', os.path.join(CALIB, 'live_20261125_popups'))
+FRAMES['friend'] = frame('friend_request.png', os.path.join(CALIB, 'live_20261125_popups'))
+# game mất kết nối (ảnh Secret Shop 15/11): vòng xoay chờ server, rồi dải "There was a connection error..."
+CONN = os.path.join(CALIB, 'secret_shop_20261115')
+FRAMES['spinner'] = frame('connection_loading.png', CONN)
+FRAMES['connection'] = frame('connection_error.png', CONN)
+# cảnh truyện giữa lúc auto (26/11) + popup xác nhận bỏ qua
+STORY = os.path.join(CALIB, 'user_20261126_story')
+FRAMES['story'] = frame('story.png', STORY)
+FRAMES['story_skip'] = frame('skip_popup.png', STORY)
+TAP_CLOSE_POINT = rbsc.Vision().tap_close_point(FRAMES['tap_close'])
+BUTTONS = {             # màn hiện tại -> (nút đúng, màn kế tiếp)
+    'ready': (rbsc.START_BTN, 'battle'),
+    'clear': (rbsc.CLEAR_TAP, 'result'),
+    'result': (rbsc.RESULT_CONFIRM, 'try_again'),
+    'try_again': (rbsc.TRY_AGAIN, 'supporter'),
+    'supporter': (rbsc.SELECT_TEAM, 'ready'),
+    'tap_close': (TAP_CLOSE_POINT, 'result'),
+    'stage': (rbsc.STAGE_READY, 'loading'),
+    'quick': (rbsc.QUICK_TOGGLE, 'ready'),
+    'friend': (rbsc.FRIEND_CANCEL, 'result'),
+    'story': (rbsc.Vision().skip_point(FRAMES['story']), 'story_skip'),       # nút Skip tìm thấy ở góc trên phải
+    'story_skip': (rbsc.SKIP_CONFIRM, 'battle'),
+    'connection': (rbsc.CONNECTION_TAP, None),        # chạm vào dải -> game kết nối lại (màn kế tiếp tuỳ bài thử)
+}
+
+
+class FakeWindow:
+    """energy: số trận còn đủ Energy (hết thì bấm Start / Try again hiện popup Purchase Energy)."""
+
+    def __init__(self, start='ready', energy=99, flicker=False, result_dead=0.0, popups=0, animated=False,
+                 quick=False, friend=False, conn_taps=0, conn_spin=1.0, minimize=0.0, lose_at=0, story=False):
+        self.story = story              # giữa trận đầu: cảnh truyện (Skip -> Confirm) rồi đánh tiếp
+        self.lose_at = lose_at          # trận thứ ngần ấy thua: hết trận về thẳng màn Try again (không CLEAR / MVP)
+        self.battles = 0
+        self.minimize = minimize        # bấm CLEAR trận đầu -> cửa sổ game bị thu nhỏ ngần ấy giây
+        self.min_until = 0.0
+        self.conn_taps = conn_taps      # bấm Try again lần đầu -> mất kết nối: phải chạm vào dải ngần ấy lần
+        self.conn_spin = conn_spin      # vòng xoay chờ server trước mỗi lần game báo mất kết nối (giây)
+        self.conn_until = None
+        self.friend = friend            # sau màn CLEAR: popup mời kết bạn với supporter (mỗi trận)
+        self.quick = quick              # Select Team -> màn xếp đội ở chế độ Quick Battling (một lần)
+        self.popups = popups            # số popup "Tap to close." nối tiếp hiện sau màn CLEAR (đè lên màn MVP)
+        self.popups_left = 0
+        self.animated = animated        # Confirm ở màn MVP -> màn lạ có chuyển động (không bao giờ đứng yên)
+        self.tick = 0
+        self.result_dead = result_dead  # màn MVP bỏ qua cú bấm trong ngần ấy giây đầu (như game thật 25/11)
+        self.result_at = None
+        self.flicker = flicker      # sau khi bấm Start: nút bị hiệu ứng chạm che 0.4 s, rồi màn Ready hiện lại 0.8 s
+        self.flicker_at = None
+        self.state = start
+        self.energy = energy
+        self.clicks = []
+        self.raw_clicks = []
+        self.battle_until = None
+        self.back_to = None
+
+    def alive(self):
+        return True
+
+    def minimized(self):
+        return time.time() < self.min_until
+
+    def cursor_on_game(self):
+        return None
+
+    def content_width(self):
+        return 1280
+
+    def capture(self):
+        if self.flicker_at is not None:
+            dt = time.time() - self.flicker_at
+            if dt < 0.4:
+                return FRAMES['battle'].copy()          # nhận là None (màn khác)
+            if dt < 1.2:
+                return FRAMES['ready'].copy()
+            self.flicker_at = None
+        if self.state == 'spinner' and time.time() >= self.conn_until:
+            self.state = 'connection'
+        if self.state == 'loading' and time.time() >= self.loading_until:
+            self.state = 'supporter'
+        if self.state == 'battle' and self.story and time.time() >= self.battle_until - 0.3:
+            self.state, self.story = 'story', False
+        if self.state == 'battle' and time.time() >= self.battle_until:
+            self.state = 'try_again' if self.battles == self.lose_at else 'clear'
+        if self.state == 'result' and self.result_at is None:
+            self.result_at = time.time()
+        if self.state == 'animated':
+            self.tick += 1
+            return FRAMES['battle' if self.tick % 2 else 'clear'].copy()[:, ::-1].copy()   # lật ngang: không khớp màn nào
+        return FRAMES[self.state].copy()
+
+    def click(self, bx, by, hold=0):
+        raw = (bx, by)
+        # "Vị trí click ngẫu nhiên": cú bấm phải nằm trong ±TAP_OFFSET quanh đúng một nút của màn đang hiện; quy về
+        # tâm nút đó (nút ở các màn khác nhau có thể gần nhau: Start / Confirm / Try again đều ở góc dưới phải)
+        known = ([rbsc.PE_BUY, rbsc.PE_CANCEL, rbsc.PE_LEIF_OPTION] if self.state == 'energy_popup'
+                 else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
+        tol = {'quick': rbsc.QUICK_SPREAD, 'story': rbsc.STORY_SPREAD}.get(self.state, rbsc.TAP_OFFSET)  # nút nhỏ: lệch ít
+        near = [p for p in known if abs(bx - p[0]) <= tol[0] and abs(by - p[1]) <= tol[1]]
+        assert len(near) == 1, f'{self.state}: cú bấm {raw} không thuộc đúng một nút'
+        bx, by = near[0]
+        self.raw_clicks.append(raw)
+        self.clicks.append((self.state, (round(bx), round(by))))
+        if self.state == 'energy_popup':
+            if (bx, by) == rbsc.PE_BUY:
+                self.energy += 6
+                self.state = self.back_to
+            elif (bx, by) == rbsc.PE_CANCEL:
+                self.state = self.back_to
+            elif (bx, by) != rbsc.PE_LEIF_OPTION:
+                raise AssertionError(f'click lạ trên popup: {(bx, by)}')
+            return
+        point, nxt = BUTTONS[self.state]
+        assert (bx, by) == point, f'{self.state}: bấm {(bx, by)} thay vì {point}'
+        if self.state == 'connection':
+            self.conn_taps -= 1
+            if self.conn_taps:                      # vẫn chưa có mạng: lại vòng xoay rồi lại báo lỗi
+                self.state, self.conn_until = 'spinner', time.time() + self.conn_spin
+            else:                                   # kết nối lại: game về màn trước đó, thao tác chưa được thực hiện
+                self.state = 'try_again'
+            return
+        if self.state == 'try_again' and self.conn_taps:
+            self.state, self.conn_until = 'spinner', time.time() + self.conn_spin
+            return
+        if self.state == 'result':
+            if time.time() - self.result_at < self.result_dead:
+                return                              # cú bấm quá sớm: game bỏ qua
+            self.result_at = None
+        if self.state in ('ready', 'try_again') and self.energy <= 0:
+            self.back_to, self.state = self.state, 'energy_popup'
+            return
+        if self.state == 'supporter' and self.quick:
+            self.state, self.quick = 'quick', False
+            return
+        if self.state == 'stage':
+            self.state, self.loading_until = 'loading', time.time() + 1.0     # tải danh sách supporter 1 giây
+            return
+        if self.state == 'story_skip':
+            self.state, self.battle_until = 'battle', time.time() + 0.5
+            return
+        if self.state == 'clear' and self.minimize:
+            self.min_until, self.minimize = time.time() + self.minimize, 0.0
+        if self.state == 'clear' and self.friend:
+            self.state = 'friend'
+            return
+        if self.state == 'clear' and self.popups:
+            self.state, self.popups_left = 'tap_close', self.popups
+            return
+        if self.state == 'tap_close':
+            self.popups_left -= 1
+            self.state = 'tap_close' if self.popups_left else 'result'
+            return
+        if self.state == 'result' and self.animated:
+            self.state = 'animated'
+            return
+        if self.state == 'ready':
+            self.energy -= 1
+            self.battles += 1
+            self.battle_until = time.time() + 0.5
+            if self.flicker:
+                self.flicker_at = time.time()
+                self.battle_until += 1.2
+        self.state = nxt
+
+
+def run(win, **cfg):
+    logs = []
+    bot = RepeatBot(win, Settings(**cfg), on_log=lambda m, _l: logs.append(m))
+    bot._run()
+    return bot, logs
+
+
+def main():
+    ok = True
+
+    # 1) 2 trận, đủ Energy: Start -> CLEAR -> Confirm -> Try again -> Select Team -> Start -> ... -> dừng ở Try again
+    win = FakeWindow()
+    t0 = time.time()
+    bot, logs = run(win, runs=2)
+    seq = [s for s, _ in win.clicks]
+    want = ['ready', 'clear', 'result', 'try_again', 'supporter', 'ready', 'clear', 'result']
+    good = bot.runs_done == 2 and seq == want and bot.result == 'Xong 2 trận.'
+    print('OK  ' if good else 'FAIL', '2 trận đủ Energy:', bot.result, seq, f'({time.time() - t0:.1f} s)')
+    ok &= good
+
+    # 2) hết Energy, chưa bật mua Leif -> Cancel và dừng, không bấm Buy
+    win = FakeWindow(energy=1)
+    bot, logs = run(win, runs=3)
+    good = bot.runs_done == 1 and (('energy_popup', rbsc.PE_CANCEL) in win.clicks) and \
+        all(p != rbsc.PE_BUY for _, p in win.clicks) and bot.result.startswith('Hết Energy')
+    print('OK  ' if good else 'FAIL', 'hết Energy, không mua:', bot.result)
+    ok &= good
+
+    # 3) hết Energy, bật mua bằng Leif -> Buy (ô Leif đang chọn) rồi đánh tiếp đủ 3 trận
+    win = FakeWindow(energy=1)
+    bot, logs = run(win, runs=3, buy_energy_with_leif=True)
+    good = bot.runs_done == 3 and bot.leif_used == 1 and bot.result == 'Xong 3 trận.'
+    print('OK  ' if good else 'FAIL', 'mua bằng Leif:', bot.result, f'leif={bot.leif_used}')
+    ok &= good
+
+    # 4) giới hạn 1 Leif: mua 1 lần, lần sau Cancel rồi dừng
+    win = FakeWindow(energy=0)
+    bot, logs = run(win, runs=20, buy_energy_with_leif=True, max_leif=1)
+    good = bot.leif_used == 1 and bot.runs_done == 6 and bot.result.startswith('Hết Energy')
+    print('OK  ' if good else 'FAIL', 'giới hạn Leif:', bot.result, f'runs={bot.runs_done}')
+    ok &= good
+
+    # 5) hiệu ứng chạm che nút Start một lúc rồi màn Ready hiện lại: chỉ được bấm Start một lần mỗi trận
+    win = FakeWindow(flicker=True)
+    bot, logs = run(win, runs=2)
+    starts = sum(1 for st, _ in win.clicks if st == 'ready')
+    good = bot.runs_done == 2 and starts == 2
+    print('OK  ' if good else 'FAIL', 'Start không bị bấm 2 lần:', bot.result, f'starts={starts}')
+    ok &= good
+
+    # 6) màn MVP bỏ qua cú bấm trong 0.7 s đầu (< SETTLE 0.8 s; game thật 26/11: bỏ qua tới ~0.74 s): Confirm chỉ bấm
+    # một lần mỗi trận
+    win = FakeWindow(result_dead=0.7)
+    bot, logs = run(win, runs=2)
+    confirms = sum(1 for st, _ in win.clicks if st == 'result')
+    good = bot.runs_done == 2 and confirms == 2
+    print('OK  ' if good else 'FAIL', 'Confirm không bị bấm 2 lần:', bot.result, f'confirms={confirms}')
+    ok &= good
+
+    # 6b) màn MVP bỏ qua cú bấm lâu hơn (1.6 s): bấm lại sau ACT_RETRY, vẫn đi tiếp, không báo lỗi
+    win = FakeWindow(result_dead=1.6)
+    bot, logs = run(win, runs=2)
+    confirms = sum(1 for st, _ in win.clicks if st == 'result')
+    good = bot.runs_done == 2 and confirms == 4 and bot.result == 'Xong 2 trận.'
+    print('OK  ' if good else 'FAIL', 'Confirm bị bỏ qua thì bấm lại:', bot.result, f'confirms={confirms}')
+    ok &= good
+
+    # 7) nhịp + vị trí click ngẫu nhiên: vẫn đủ trận, mọi cú bấm trong nút (FakeWindow.click kiểm tra), có lệch thật
+    win = FakeWindow(energy=1)
+    t0 = time.time()
+    bot, logs = run(win, runs=2, buy_energy_with_leif=True, tap_delay=True, tap_offset=True)
+    print(f'     (bật delay: {time.time() - t0:.1f} s cho 2 trận + 1 lần mua Leif)')
+    moved = sum(1 for (_, p), r in zip(win.clicks, win.raw_clicks) if (round(r[0]), round(r[1])) != p)
+    good = bot.runs_done == 2 and bot.leif_used == 1 and moved >= len(win.clicks) // 2
+    print('OK  ' if good else 'FAIL', 'nhịp + vị trí ngẫu nhiên:', bot.result, f'lệch {moved}/{len(win.clicks)} cú bấm')
+    ok &= good
+
+    # 8) 2 popup "Tap to close." nối tiếp đè lên màn MVP (như Hero Friendship Level Increase 25/11): đóng cả 2 rồi đi tiếp
+    win = FakeWindow(popups=2)
+    bot, logs = run(win, runs=2)
+    taps = sum(1 for st, _ in win.clicks if st == 'tap_close')
+    good = bot.runs_done == 2 and taps == 4 and bot.result == 'Xong 2 trận.'
+    print('OK  ' if good else 'FAIL', 'popup Tap to close:', bot.result, f'chạm {taps} lần')
+    ok &= good
+
+    # 9) sau trận gặp màn lạ có chuyển động (không đứng yên): dừng sau UNKNOWN_LIMIT, không chờ mãi
+    rbsc.UNKNOWN_LIMIT = 2.0
+    win = FakeWindow(animated=True)
+    started = time.time()
+    bot, logs = run(win, runs=3)
+    good = bot.runs_done == 1 and 'không nhận ra' in bot.result and time.time() - started < 20
+    print('OK  ' if good else 'FAIL', 'màn lạ có chuyển động:', bot.result.split(' Ảnh:')[0])
+    ok &= good
+
+    # 10) chưa chọn supporter (màn Ready không có công tắc AUTO): vẫn chạy, nhắc 1 lần trong log
+    saved_ready = FRAMES['ready']
+    FRAMES['ready'] = frame('ready_no_supporter.png', USER)
+    win = FakeWindow()
+    bot, logs = run(win, runs=2)
+    FRAMES['ready'] = saved_ready
+    warns = sum('supporter' in m for m in logs)
+    good = bot.runs_done == 2 and warns == 1
+    print('OK  ' if good else 'FAIL', 'chưa chọn supporter:', bot.result, f'nhắc {warns} lần')
+    ok &= good
+
+    # 11) bắt đầu từ màn thông tin bàn đánh: Ready -> (chờ tải supporter) -> Select Team -> Start -> ...
+    win = FakeWindow(start='stage')
+    bot, logs = run(win, runs=2)
+    seq = [s for s, _ in win.clicks]
+    good = bot.runs_done == 2 and seq[:3] == ['stage', 'supporter', 'ready'] and 'loading' not in seq
+    print('OK  ' if good else 'FAIL', 'bắt đầu từ màn thông tin bàn:', bot.result, seq[:4])
+    ok &= good
+
+    # 12) sau Select Team màn xếp đội ở chế độ Quick Battling: bấm nút sấm sét (lệch tối đa ±8) rồi Start, đi tiếp
+    win = FakeWindow(quick=True)
+    bot, logs = run(win, runs=3, tap_offset=True)
+    seq = [s for s, _ in win.clicks]
+    good = bot.runs_done == 3 and seq.count('quick') == 1 and seq[seq.index('quick') + 1] == 'ready'
+    print('OK  ' if good else 'FAIL', 'tắt Quick Battling:', bot.result, seq[3:7])
+    ok &= good
+
+    # 13) popup mời kết bạn sau mỗi trận (dùng supporter): bấm Cancel (không bao giờ Send), đi tiếp
+    win = FakeWindow(friend=True)
+    bot, logs = run(win, runs=2, tap_offset=True)
+    cancels = [p for st, p in win.clicks if st == 'friend']
+    good = bot.runs_done == 2 and len(cancels) == 2 and all(p == rbsc.FRIEND_CANCEL for p in cancels)
+    print('OK  ' if good else 'FAIL', 'popup kết bạn -> Cancel:', bot.result, f'Cancel {len(cancels)} lần')
+    ok &= good
+
+    # 13b) giới hạn thời gian: hết giờ thì dừng ở màn giữa hai trận (không bấm Start nữa), trận đang đánh vẫn xong
+    win = FakeWindow()
+    bot, logs = run(win, runs=20, max_minutes=0.01)
+    seq = [s for s, _ in win.clicks]
+    good = 1 <= bot.runs_done < 20 and bot.result.startswith('Hết 0.01 phút') and seq[-1] != 'ready' \
+        and seq.count('ready') == bot.runs_done
+    print('OK  ' if good else 'FAIL', 'giới hạn thời gian:', bot.result, f'runs={bot.runs_done}')
+    ok &= good
+
+    # 13c) mất kết nối sau Try again: vòng xoay -> dải báo lỗi (2 lần) -> chạm vào dải -> game về Try again -> chạy tiếp
+    rbsc.CONNECTION_RETAP = 0.5
+    win = FakeWindow(conn_taps=2, conn_spin=1.0)
+    bot, logs = run(win, runs=2)
+    taps = [p for st, p in win.clicks if st == 'connection']
+    lost = sum('mất kết nối' in m for m in logs)
+    back = sum('kết nối lại: chạy tiếp' in m for m in logs)
+    good = bot.runs_done == 2 and bot.result == 'Xong 2 trận.' and len(taps) == 2 and lost == 1 and back == 1
+    print('OK  ' if good else 'FAIL', 'mất kết nối -> chạm vào dải, chạy tiếp:', bot.result,
+          f'chạm {len(taps)} lần, báo mất {lost}, báo lại {back}')
+    ok &= good
+
+    # 13d) không bao giờ kết nối lại được -> dừng sau CONNECTION_WAIT (có ảnh), không bấm gì khác ngoài dải
+    rbsc.CONNECTION_WAIT = 3.0
+    win = FakeWindow(conn_taps=99, conn_spin=0.5)
+    bot, logs = run(win, runs=2)
+    others = [st for st, _ in win.clicks if st not in ('ready', 'clear', 'result', 'try_again', 'connection')]
+    good = bot.outcome == 'failed' and 'không kết nối lại' in bot.result and not others
+    print('OK  ' if good else 'FAIL', 'không kết nối lại được -> dừng:', bot.result.split(' Ảnh:')[0])
+    ok &= good
+
+    # 13e) lỗi -> lưu ~15 giây ảnh gần nhất vào logs/diag/run_*/ (lần 13d vừa rồi), báo trong nhật ký
+    folder = os.path.join(rbsc.DIAG, f'run_{bot.run_id}')
+    jpgs = [f for f in os.listdir(folder) if f.endswith('.jpg')] if os.path.isdir(folder) else []
+    said = any(folder in m for m in logs)
+    good = 2 <= len(jpgs) <= rbsc.RECENT_FRAMES and said and jpgs == sorted(jpgs)
+    print('OK  ' if good else 'FAIL', 'lỗi -> lưu ảnh trước lỗi:', f'{len(jpgs)} ảnh, nhật ký có thư mục: {said}')
+    ok &= good
+    # không lỗi thì không lưu
+    win = FakeWindow()
+    bot, logs = run(win, runs=1)
+    good = bot.outcome == 'done' and not os.path.exists(os.path.join(rbsc.DIAG, f'run_{bot.run_id}'))
+    print('OK  ' if good else 'FAIL', 'chạy xong không lỗi -> không lưu ảnh chẩn đoán')
+    ok &= good
+
+    # 13f) Tạm dừng giữa trận: đánh xong trận đang dở, dừng ở màn Try again (không bấm gì), Chạy tiếp thì đi tiếp;
+    # thời gian tạm dừng không tính vào thời gian chạy
+    win = FakeWindow()
+    logs = []
+    bot = RepeatBot(win, Settings(runs=2), on_log=lambda m, _l: logs.append(m))
+    bot.start()
+    while not win.clicks or win.clicks[-1][0] != 'ready':
+        time.sleep(0.02)
+    bot.request_pause()                             # vừa bấm Start trận 1
+    deadline = time.time() + 10
+    while not bot.paused and time.time() < deadline:
+        time.sleep(0.05)
+    n_clicks = len(win.clicks)
+    time.sleep(1.5)
+    idle = len(win.clicks) == n_clicks
+    at = win.state
+    active = bot.elapsed()
+    bot.resume()
+    bot.thread.join(15)
+    good = bot.runs_done == 2 and bot.result == 'Xong 2 trận.' and idle and at == 'try_again' \
+        and bot.paused_secs >= 1.4 and active < time.time() - bot.started.timestamp() - 1.4
+    print('OK  ' if good else 'FAIL', 'Tạm dừng / Chạy tiếp:', bot.result,
+          f'dừng ở {at}, không bấm khi dừng: {idle}, tạm dừng {bot.paused_secs:.1f}s')
+    ok &= good
+
+    # 13i) cảnh truyện giữa trận (26/11): bấm Skip rồi Confirm (lệch ngẫu nhiên nhỏ ở nút Skip), đánh tiếp, vẫn tính thắng
+    win = FakeWindow(story=True)
+    bot, logs = run(win, runs=2, tap_offset=True)
+    seq = [s for s, _ in win.clicks]
+    good = bot.result == 'Xong 2 trận.' and seq[:4] == ['ready', 'story', 'story_skip', 'clear'] \
+        and seq.count('story') == 1
+    print('OK  ' if good else 'FAIL', 'cảnh truyện -> Skip, Confirm:', bot.result, seq[:4])
+    ok &= good
+
+    # 13h) thua trận 2 (game thật 26/11: màn thua cũng có Try again): dừng hẳn, không bấm Try again, trận 1 vẫn tính
+    win = FakeWindow(lose_at=2)
+    bot, logs = run(win, runs=3)
+    seq = [s for s, _ in win.clicks]
+    good = bot.outcome == 'failed' and 'có thể đã thua' in bot.result and bot.runs_done == 1 \
+        and seq == ['ready', 'clear', 'result', 'try_again', 'supporter', 'ready']
+    print('OK  ' if good else 'FAIL', 'thua trận -> dừng, không bấm Try again:', bot.result.split(' Ảnh:')[0],
+          f'runs={bot.runs_done}', seq[-2:])
+    ok &= good
+
+    # 13g) cửa sổ game bị thu nhỏ 3 s giữa chừng: chờ (không lỗi, không bấm), mở lại thì chạy tiếp; lúc chờ không tính
+    # vào thời gian chạy. STATIC_LIMIT / UNKNOWN_LIMIT ngắn hơn lúc chờ: mốc giờ phải được dời, không báo màn lạ.
+    saved_limits = rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT
+    rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT = 2.0, 2.0
+    win = FakeWindow(minimize=3.0)
+    bot, logs = run(win, runs=2)
+    rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT = saved_limits
+    waits = sum('thu nhỏ' in m for m in logs)
+    backs = sum('mở lại: chạy tiếp' in m for m in logs)
+    wall = time.time() - bot.started.timestamp()
+    good = bot.result == 'Xong 2 trận.' and waits == 1 and backs == 1 and bot.paused_secs >= 2.9 \
+        and bot.elapsed() < wall - 2.9
+    print('OK  ' if good else 'FAIL', 'game bị thu nhỏ -> chờ rồi chạy tiếp:', bot.result,
+          f'chờ {bot.paused_secs:.1f}s, báo {waits}/{backs}')
+    ok &= good
+
+    # 14) màn lạ đứng yên (giả lập thua trận) -> dừng với lỗi, không bấm gì
+    rbsc.STATIC_LIMIT = 1.0
+    win = FakeWindow()
+    FRAMES['lost'] = FRAMES['battle']
+    BUTTONS['ready'] = (rbsc.START_BTN, 'lost')
+    bot, logs = run(win, runs=2)
+    good = bot.runs_done == 0 and 'đứng yên' in bot.result and len(win.clicks) == 1
+    print('OK  ' if good else 'FAIL', 'màn lạ đứng yên:', bot.result.split(' Ảnh:')[0])
+    ok &= good
+    return ok
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)
