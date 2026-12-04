@@ -1,7 +1,7 @@
-# E7 Secret Shop Refresh (Steam)
+# Epic Seven Secret Shop auto refresh (Steam, PC)
 
 A small Windows tool that refreshes the **Secret Shop** in *Epic Seven* (Steam PC client) and buys
-**Covenant Bookmarks**, **Mystic Medals** and **Friendship Points** for you, within the Skystone and gold limits you set.
+**Covenant Bookmarks**, **Mystic Medals** and **Friendship Points** for you, within the limits you set.
 
 > **Use at your own risk.** Automating a game may break its Terms of Service and can get your account
 > suspended or banned. This project is not affiliated with Smilegate or Super Creative.
