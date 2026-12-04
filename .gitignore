@@ -4,11 +4,20 @@
 __pycache__/
 *.pyc
 
-# User data (the tool keeps it in %LOCALAPPDATA%\E7SecretShop; older builds kept it here)
+# User data: settings, logs, recorded drafts, hero list
 logs/
 settings.json
+owned*.txt
 selftest.txt
 
-# Build output
+# Downloaded hero pictures and collected matches (the learned model is shipped with the .exe only)
+draft-helper/assets/art/
+draft-helper/data/
+
+# Game screenshots used by the tests: they show other players' names
+calib/
+
+# Build output, shortcut with a path of this PC
 build/
 dist/
+*.lnk

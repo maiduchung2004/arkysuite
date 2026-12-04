@@ -1,0 +1,1972 @@
+{
+ "c0001": {
+  "element": "fire",
+  "name": "Mercedes",
+  "role": "mage"
+ },
+ "c0002": {
+  "element": "fire",
+  "name": "Mercedes",
+  "role": "mage"
+ },
+ "c1001": {
+  "element": "fire",
+  "name": "Ras",
+  "role": "knight"
+ },
+ "c1002": {
+  "element": "fire",
+  "name": "Cecilia",
+  "role": "knight"
+ },
+ "c1003": {
+  "element": "ice",
+  "name": "Rose",
+  "role": "knight"
+ },
+ "c1004": {
+  "element": "wind",
+  "name": "Silk",
+  "role": "ranger"
+ },
+ "c1005": {
+  "element": "fire",
+  "name": "Mercedes",
+  "role": "mage"
+ },
+ "c1006": {
+  "element": "ice",
+  "name": "Kise",
+  "role": "assassin"
+ },
+ "c1007": {
+  "element": "wind",
+  "name": "Vildred",
+  "role": "assassin"
+ },
+ "c1008": {
+  "element": "wind",
+  "name": "Armin",
+  "role": "knight"
+ },
+ "c1009": {
+  "element": "fire",
+  "name": "Charlotte",
+  "role": "knight"
+ },
+ "c1010": {
+  "element": "ice",
+  "name": "Zerato",
+  "role": "mage"
+ },
+ "c1011": {
+  "element": "ice",
+  "name": "Karin",
+  "role": "assassin"
+ },
+ "c1012": {
+  "element": "fire",
+  "name": "Corvus",
+  "role": "warrior"
+ },
+ "c1013": {
+  "element": "wind",
+  "name": "Cartuja",
+  "role": "warrior"
+ },
+ "c1014": {
+  "element": "wind",
+  "name": "Cidd",
+  "role": "assassin"
+ },
+ "c1015": {
+  "element": "fire",
+  "name": "Baal & Sezan",
+  "role": "mage"
+ },
+ "c1016": {
+  "element": "wind",
+  "name": "Yufine",
+  "role": "warrior"
+ },
+ "c1017": {
+  "element": "fire",
+  "name": "Achates",
+  "role": "manauser"
+ },
+ "c1018": {
+  "element": "ice",
+  "name": "Aither",
+  "role": "manauser"
+ },
+ "c1019": {
+  "element": "fire",
+  "name": "Ravi",
+  "role": "warrior"
+ },
+ "c1020": {
+  "element": "fire",
+  "name": "Schuri",
+  "role": "ranger"
+ },
+ "c1021": {
+  "element": "fire",
+  "name": "Dingo",
+  "role": "warrior"
+ },
+ "c1022": {
+  "element": "light",
+  "name": "Ruele of Light",
+  "role": "manauser"
+ },
+ "c1023": {
+  "element": "fire",
+  "name": "Kayron",
+  "role": "assassin"
+ },
+ "c1024": {
+  "element": "wind",
+  "name": "Iseria",
+  "role": "ranger"
+ },
+ "c1027": {
+  "element": "wind",
+  "name": "Charles",
+  "role": "knight"
+ },
+ "c1028": {
+  "element": "ice",
+  "name": "Clarissa",
+  "role": "warrior"
+ },
+ "c1029": {
+  "element": "wind",
+  "name": "Leo",
+  "role": "ranger"
+ },
+ "c1030": {
+  "element": "ice",
+  "name": "Yuna",
+  "role": "ranger"
+ },
+ "c1031": {
+  "element": "wind",
+  "name": "Lots",
+  "role": "manauser"
+ },
+ "c1032": {
+  "element": "fire",
+  "name": "Maya",
+  "role": "knight"
+ },
+ "c1033": {
+  "element": "ice",
+  "name": "Coli",
+  "role": "assassin"
+ },
+ "c1034": {
+  "element": "dark",
+  "name": "Straze",
+  "role": "warrior"
+ },
+ "c1035": {
+  "element": "wind",
+  "name": "Purrgis",
+  "role": "warrior"
+ },
+ "c1036": {
+  "element": "ice",
+  "name": "Crozet",
+  "role": "knight"
+ },
+ "c1037": {
+  "element": "ice",
+  "name": "Dominiel",
+  "role": "mage"
+ },
+ "c1038": {
+  "element": "ice",
+  "name": "Sez",
+  "role": "assassin"
+ },
+ "c1039": {
+  "element": "fire",
+  "name": "Haste",
+  "role": "assassin"
+ },
+ "c1040": {
+  "element": "fire",
+  "name": "Serila",
+  "role": "mage"
+ },
+ "c1042": {
+  "element": "ice",
+  "name": "Tywin",
+  "role": "knight"
+ },
+ "c1043": {
+  "element": "ice",
+  "name": "Romann",
+  "role": "mage"
+ },
+ "c1044": {
+  "element": "wind",
+  "name": "Mui",
+  "role": "warrior"
+ },
+ "c1046": {
+  "element": "fire",
+  "name": "Lidica",
+  "role": "ranger"
+ },
+ "c1047": {
+  "element": "fire",
+  "name": "Ken",
+  "role": "warrior"
+ },
+ "c1048": {
+  "element": "fire",
+  "name": "Aramintha",
+  "role": "mage"
+ },
+ "c1049": {
+  "element": "ice",
+  "name": "Chloe",
+  "role": "warrior"
+ },
+ "c1050": {
+  "element": "fire",
+  "name": "Tenebria",
+  "role": "mage"
+ },
+ "c1053": {
+  "element": "wind",
+  "name": "Basar",
+  "role": "mage"
+ },
+ "c1054": {
+  "element": "wind",
+  "name": "Rin",
+  "role": "manauser"
+ },
+ "c1055": {
+  "element": "fire",
+  "name": "Jenua",
+  "role": "assassin"
+ },
+ "c1060": {
+  "element": "wind",
+  "name": "Schniel",
+  "role": "manauser"
+ },
+ "c1062": {
+  "element": "ice",
+  "name": "Angelica",
+  "role": "manauser"
+ },
+ "c1065": {
+  "element": "fire",
+  "name": "Surin",
+  "role": "assassin"
+ },
+ "c1066": {
+  "element": "ice",
+  "name": "Luna",
+  "role": "warrior"
+ },
+ "c1067": {
+  "element": "fire",
+  "name": "Tamarinne",
+  "role": "manauser"
+ },
+ "c1069": {
+  "element": "wind",
+  "name": "Ludwig",
+  "role": "mage"
+ },
+ "c1070": {
+  "element": "ice",
+  "name": "Krau",
+  "role": "knight"
+ },
+ "c1071": {
+  "element": "wind",
+  "name": "Bellona",
+  "role": "ranger"
+ },
+ "c1072": {
+  "element": "ice",
+  "name": "Sigret",
+  "role": "warrior"
+ },
+ "c1073": {
+  "element": "fire",
+  "name": "Kawerik",
+  "role": "mage"
+ },
+ "c1074": {
+  "element": "wind",
+  "name": "Violet",
+  "role": "assassin"
+ },
+ "c1076": {
+  "element": "ice",
+  "name": "Diene",
+  "role": "manauser"
+ },
+ "c1079": {
+  "element": "fire",
+  "name": "Cermia",
+  "role": "warrior"
+ },
+ "c1080": {
+  "element": "wind",
+  "name": "Pavel",
+  "role": "ranger"
+ },
+ "c1081": {
+  "element": "ice",
+  "name": "Cerise",
+  "role": "ranger"
+ },
+ "c1082": {
+  "element": "ice",
+  "name": "Luluca",
+  "role": "mage"
+ },
+ "c1083": {
+  "element": "ice",
+  "name": "Zeno",
+  "role": "mage"
+ },
+ "c1085": {
+  "element": "fire",
+  "name": "Khawazu",
+  "role": "warrior"
+ },
+ "c1086": {
+  "element": "fire",
+  "name": "Khawana",
+  "role": "assassin"
+ },
+ "c1087": {
+  "element": "ice",
+  "name": "Furious",
+  "role": "ranger"
+ },
+ "c1088": {
+  "element": "wind",
+  "name": "Vivian",
+  "role": "mage"
+ },
+ "c1089": {
+  "element": "fire",
+  "name": "Lilias",
+  "role": "knight"
+ },
+ "c1090": {
+  "element": "wind",
+  "name": "Ray",
+  "role": "manauser"
+ },
+ "c1091": {
+  "element": "ice",
+  "name": "Elena",
+  "role": "manauser"
+ },
+ "c1092": {
+  "element": "fire",
+  "name": "Sol",
+  "role": "warrior"
+ },
+ "c1093": {
+  "element": "wind",
+  "name": "Baiken",
+  "role": "assassin"
+ },
+ "c1094": {
+  "element": "ice",
+  "name": "Dizzy",
+  "role": "mage"
+ },
+ "c1095": {
+  "element": "wind",
+  "name": "Lilibet",
+  "role": "warrior"
+ },
+ "c1096": {
+  "element": "fire",
+  "name": "Melissa",
+  "role": "mage"
+ },
+ "c1097": {
+  "element": "fire",
+  "name": "Bomb Model Kanna",
+  "role": "ranger"
+ },
+ "c1099": {
+  "element": "wind",
+  "name": "Command Model Laika",
+  "role": "ranger"
+ },
+ "c1100": {
+  "element": "wind",
+  "name": "Alencia",
+  "role": "warrior"
+ },
+ "c1101": {
+  "element": "ice",
+  "name": "Choux",
+  "role": "warrior"
+ },
+ "c1102": {
+  "element": "wind",
+  "name": "Roana",
+  "role": "manauser"
+ },
+ "c1103": {
+  "element": "wind",
+  "name": "Celine",
+  "role": "assassin"
+ },
+ "c1104": {
+  "element": "wind",
+  "name": "Mort",
+  "role": "knight"
+ },
+ "c1105": {
+  "element": "fire",
+  "name": "Elphelt",
+  "role": "ranger"
+ },
+ "c1106": {
+  "element": "wind",
+  "name": "Senya",
+  "role": "knight"
+ },
+ "c1107": {
+  "element": "fire",
+  "name": "Kizuna AI",
+  "role": "manauser"
+ },
+ "c1108": {
+  "element": "wind",
+  "name": "Ervalen",
+  "role": "assassin"
+ },
+ "c1109": {
+  "element": "wind",
+  "name": "Landy",
+  "role": "ranger"
+ },
+ "c1110": {
+  "element": "ice",
+  "name": "Flan",
+  "role": "ranger"
+ },
+ "c1111": {
+  "element": "ice",
+  "name": "Eda",
+  "role": "mage"
+ },
+ "c1112": {
+  "element": "fire",
+  "name": "Politis",
+  "role": "mage"
+ },
+ "c1113": {
+  "element": "fire",
+  "name": "Ilynav",
+  "role": "knight"
+ },
+ "c1114": {
+  "element": "ice",
+  "name": "Rem",
+  "role": "warrior"
+ },
+ "c1115": {
+  "element": "wind",
+  "name": "Ram",
+  "role": "mage"
+ },
+ "c1116": {
+  "element": "ice",
+  "name": "Emilia",
+  "role": "manauser"
+ },
+ "c1117": {
+  "element": "light",
+  "name": "Belian",
+  "role": "knight"
+ },
+ "c1118": {
+  "element": "ice",
+  "name": "Ran",
+  "role": "assassin"
+ },
+ "c1119": {
+  "element": "wind",
+  "name": "Zahhak",
+  "role": "warrior"
+ },
+ "c1121": {
+  "element": "wind",
+  "name": "Rimuru",
+  "role": "warrior"
+ },
+ "c1122": {
+  "element": "fire",
+  "name": "Milim",
+  "role": "mage"
+ },
+ "c1123": {
+  "element": "fire",
+  "name": "Shuna",
+  "role": "manauser"
+ },
+ "c1124": {
+  "element": "wind",
+  "name": "Arunka",
+  "role": "warrior"
+ },
+ "c1125": {
+  "element": "ice",
+  "name": "Peira",
+  "role": "assassin"
+ },
+ "c1126": {
+  "element": "ice",
+  "name": "Lua",
+  "role": "ranger"
+ },
+ "c1127": {
+  "element": "ice",
+  "name": "Taeyou",
+  "role": "warrior"
+ },
+ "c1128": {
+  "element": "fire",
+  "name": "Hwayoung",
+  "role": "warrior"
+ },
+ "c1129": {
+  "element": "ice",
+  "name": "Aria",
+  "role": "mage"
+ },
+ "c1130": {
+  "element": "fire",
+  "name": "Jack-O'",
+  "role": "warrior"
+ },
+ "c1131": {
+  "element": "wind",
+  "name": "Yulha",
+  "role": "knight"
+ },
+ "c1132": {
+  "element": "wind",
+  "name": "Sharun",
+  "role": "manauser"
+ },
+ "c1133": {
+  "element": "dark",
+  "name": "Zio",
+  "role": "mage"
+ },
+ "c1134": {
+  "element": "fire",
+  "name": "Edward Elric",
+  "role": "warrior"
+ },
+ "c1135": {
+  "element": "fire",
+  "name": "Roy Mustang",
+  "role": "mage"
+ },
+ "c1136": {
+  "element": "ice",
+  "name": "Riza Hawkeye",
+  "role": "ranger"
+ },
+ "c1137": {
+  "element": "ice",
+  "name": "ae-KARINA",
+  "role": "knight"
+ },
+ "c1138": {
+  "element": "wind",
+  "name": "ae-GISELLE",
+  "role": "mage"
+ },
+ "c1139": {
+  "element": "fire",
+  "name": "ae-WINTER",
+  "role": "assassin"
+ },
+ "c1140": {
+  "element": "fire",
+  "name": "ae-NINGNING",
+  "role": "manauser"
+ },
+ "c1141": {
+  "element": "fire",
+  "name": "Beehoo",
+  "role": "ranger"
+ },
+ "c1142": {
+  "element": "fire",
+  "name": "Eligos",
+  "role": "ranger"
+ },
+ "c1143": {
+  "element": "ice",
+  "name": "Amid",
+  "role": "manauser"
+ },
+ "c1144": {
+  "element": "fire",
+  "name": "Abigail",
+  "role": "warrior"
+ },
+ "c1145": {
+  "element": "ice",
+  "name": "Brieg",
+  "role": "knight"
+ },
+ "c1146": {
+  "element": "fire",
+  "name": "Benimaru",
+  "role": "warrior"
+ },
+ "c1147": {
+  "element": "ice",
+  "name": "Fumyr",
+  "role": "mage"
+ },
+ "c1148": {
+  "element": "ice",
+  "name": "Elvira",
+  "role": "assassin"
+ },
+ "c1150": {
+  "element": "fire",
+  "name": "Veronica",
+  "role": "ranger"
+ },
+ "c1151": {
+  "element": "fire",
+  "name": "Nahkwol",
+  "role": "ranger"
+ },
+ "c1152": {
+  "element": "fire",
+  "name": "Kane",
+  "role": "warrior"
+ },
+ "c1153": {
+  "element": "dark",
+  "name": "Harsetti",
+  "role": "mage"
+ },
+ "c1154": {
+  "element": "ice",
+  "name": "Byblis",
+  "role": "ranger"
+ },
+ "c1155": {
+  "element": "dark",
+  "name": "Ainz Ooal Gown",
+  "role": "mage"
+ },
+ "c1156": {
+  "element": "wind",
+  "name": "Albedo",
+  "role": "knight"
+ },
+ "c1157": {
+  "element": "fire",
+  "name": "Shalltear",
+  "role": "warrior"
+ },
+ "c1158": {
+  "element": "wind",
+  "name": "Fenris",
+  "role": "ranger"
+ },
+ "c1159": {
+  "element": "wind",
+  "name": "Laia",
+  "role": "warrior"
+ },
+ "c1160": {
+  "element": "ice",
+  "name": "Birgitta",
+  "role": "manauser"
+ },
+ "c1161": {
+  "element": "wind",
+  "name": "Immortal Wukong",
+  "role": "warrior"
+ },
+ "c1162": {
+  "element": "wind",
+  "name": "Young Senya",
+  "role": "manauser"
+ },
+ "c1163": {
+  "element": "ice",
+  "name": "Frida",
+  "role": "manauser"
+ },
+ "c1166": {
+  "element": "fire",
+  "name": "Victorika",
+  "role": "knight"
+ },
+ "c1168": {
+  "element": "wind",
+  "name": "Rinak",
+  "role": "assassin"
+ },
+ "c1169": {
+  "element": "fire",
+  "name": "Robin",
+  "role": "ranger"
+ },
+ "c1170": {
+  "element": "ice",
+  "name": "Fenne",
+  "role": "manauser"
+ },
+ "c1171": {
+  "element": "fire",
+  "name": "Tori",
+  "role": "assassin"
+ },
+ "c1172": {
+  "element": "wind",
+  "name": "Frieren",
+  "role": "mage"
+ },
+ "c1173": {
+  "element": "ice",
+  "name": "Fern",
+  "role": "mage"
+ },
+ "c1174": {
+  "element": "fire",
+  "name": "Stark",
+  "role": "warrior"
+ },
+ "c1176": {
+  "element": "fire",
+  "name": "Setsuka",
+  "role": "assassin"
+ },
+ "c1177": {
+  "element": "wind",
+  "name": "Saria",
+  "role": "ranger"
+ },
+ "c1178": {
+  "element": "wind",
+  "name": "Hecate",
+  "role": "warrior"
+ },
+ "c1179": {
+  "element": "fire",
+  "name": "Aki",
+  "role": "warrior"
+ },
+ "c1180": {
+  "element": "fire",
+  "name": "Ruiza",
+  "role": "ranger"
+ },
+ "c1182": {
+  "element": "fire",
+  "name": "Ivana",
+  "role": "manauser"
+ },
+ "c1183": {
+  "element": "wind",
+  "name": "Estelle",
+  "role": "knight"
+ },
+ "c1191": {
+  "element": "fire",
+  "name": "Mei Lin",
+  "role": "assassin"
+ },
+ "c1192": {
+  "element": "ice",
+  "name": "Haru",
+  "role": "warrior"
+ },
+ "c1193": {
+  "element": "dark",
+  "name": "Renoa",
+  "role": "ranger"
+ },
+ "c2001": {
+  "element": "light",
+  "name": "Genesis Ras",
+  "role": "knight"
+ },
+ "c2002": {
+  "element": "dark",
+  "name": "Fallen Cecilia",
+  "role": "knight"
+ },
+ "c2003": {
+  "element": "dark",
+  "name": "Shadow Rose",
+  "role": "knight"
+ },
+ "c2004": {
+  "element": "light",
+  "name": "Wanderer Silk",
+  "role": "ranger"
+ },
+ "c2005": {
+  "element": "dark",
+  "name": "Celestial Mercedes",
+  "role": "mage"
+ },
+ "c2006": {
+  "element": "light",
+  "name": "Judge Kise",
+  "role": "warrior"
+ },
+ "c2007": {
+  "element": "dark",
+  "name": "Arbiter Vildred",
+  "role": "assassin"
+ },
+ "c2008": {
+  "element": "light",
+  "name": "Crimson Armin",
+  "role": "knight"
+ },
+ "c2009": {
+  "element": "light",
+  "name": "Little Queen Charlotte",
+  "role": "warrior"
+ },
+ "c2010": {
+  "element": "dark",
+  "name": "Champion Zerato",
+  "role": "mage"
+ },
+ "c2011": {
+  "element": "dark",
+  "name": "Blood Blade Karin",
+  "role": "assassin"
+ },
+ "c2012": {
+  "element": "dark",
+  "name": "Dark Corvus",
+  "role": "warrior"
+ },
+ "c2013": {
+  "element": "dark",
+  "name": "Assassin Cartuja",
+  "role": "warrior"
+ },
+ "c2014": {
+  "element": "dark",
+  "name": "Assassin Cidd",
+  "role": "assassin"
+ },
+ "c2015": {
+  "element": "light",
+  "name": "Sage Baal & Sezan",
+  "role": "mage"
+ },
+ "c2016": {
+  "element": "dark",
+  "name": "Abyssal Yufine",
+  "role": "knight"
+ },
+ "c2017": {
+  "element": "dark",
+  "name": "Shooting Star Achates",
+  "role": "manauser"
+ },
+ "c2018": {
+  "element": "light",
+  "name": "Guider Aither",
+  "role": "mage"
+ },
+ "c2019": {
+  "element": "dark",
+  "name": "Apocalypse Ravi",
+  "role": "warrior"
+ },
+ "c2020": {
+  "element": "light",
+  "name": "Watcher Schuri",
+  "role": "ranger"
+ },
+ "c2021": {
+  "element": "light",
+  "name": "Blaze Dingo",
+  "role": "manauser"
+ },
+ "c2022": {
+  "element": "wind",
+  "name": "Destina",
+  "role": "manauser"
+ },
+ "c2023": {
+  "element": "light",
+  "name": "Twisted Eidolon Kayron",
+  "role": "assassin"
+ },
+ "c2024": {
+  "element": "dark",
+  "name": "Briar Witch Iseria",
+  "role": "ranger"
+ },
+ "c2027": {
+  "element": "dark",
+  "name": "Closer Charles",
+  "role": "assassin"
+ },
+ "c2028": {
+  "element": "dark",
+  "name": "Kitty Clarissa",
+  "role": "warrior"
+ },
+ "c2029": {
+  "element": "dark",
+  "name": "Roaming Warrior Leo",
+  "role": "ranger"
+ },
+ "c2031": {
+  "element": "dark",
+  "name": "Auxiliary Lots",
+  "role": "mage"
+ },
+ "c2032": {
+  "element": "light",
+  "name": "Fighter Maya",
+  "role": "knight"
+ },
+ "c2033": {
+  "element": "dark",
+  "name": "Assassin Coli",
+  "role": "assassin"
+ },
+ "c2035": {
+  "element": "light",
+  "name": "General Purrgis",
+  "role": "warrior"
+ },
+ "c2036": {
+  "element": "dark",
+  "name": "Troublemaker Crozet",
+  "role": "knight"
+ },
+ "c2037": {
+  "element": "dark",
+  "name": "Challenger Dominiel",
+  "role": "mage"
+ },
+ "c2038": {
+  "element": "light",
+  "name": "Specimen Sez",
+  "role": "assassin"
+ },
+ "c2039": {
+  "element": "dark",
+  "name": "Blood Moon Haste",
+  "role": "manauser"
+ },
+ "c2042": {
+  "element": "light",
+  "name": "Ambitious Tywin",
+  "role": "knight"
+ },
+ "c2043": {
+  "element": "light",
+  "name": "Benevolent Romann",
+  "role": "mage"
+ },
+ "c2046": {
+  "element": "light",
+  "name": "Faithless Lidica",
+  "role": "ranger"
+ },
+ "c2047": {
+  "element": "dark",
+  "name": "Martial Artist Ken",
+  "role": "warrior"
+ },
+ "c2048": {
+  "element": "light",
+  "name": "Silver Blade Aramintha",
+  "role": "mage"
+ },
+ "c2049": {
+  "element": "light",
+  "name": "Maid Chloe",
+  "role": "manauser"
+ },
+ "c2050": {
+  "element": "dark",
+  "name": "Specter Tenebria",
+  "role": "mage"
+ },
+ "c2053": {
+  "element": "light",
+  "name": "Desert Jewel Basar",
+  "role": "manauser"
+ },
+ "c2054": {
+  "element": "dark",
+  "name": "Crescent Moon Rin",
+  "role": "assassin"
+ },
+ "c2062": {
+  "element": "dark",
+  "name": "Sinful Angelica",
+  "role": "manauser"
+ },
+ "c2065": {
+  "element": "light",
+  "name": "Tempest Surin",
+  "role": "assassin"
+ },
+ "c2066": {
+  "element": "light",
+  "name": "New Moon Luna",
+  "role": "mage"
+ },
+ "c2069": {
+  "element": "dark",
+  "name": "Eternal Wanderer Ludwig",
+  "role": "mage"
+ },
+ "c2070": {
+  "element": "light",
+  "name": "Last Rider Krau",
+  "role": "knight"
+ },
+ "c2071": {
+  "element": "dark",
+  "name": "Lone Crescent Bellona",
+  "role": "warrior"
+ },
+ "c2072": {
+  "element": "dark",
+  "name": "Operator Sigret",
+  "role": "ranger"
+ },
+ "c2073": {
+  "element": "dark",
+  "name": "Mediator Kawerik",
+  "role": "warrior"
+ },
+ "c2074": {
+  "element": "dark",
+  "name": "Remnant Violet",
+  "role": "assassin"
+ },
+ "c2076": {
+  "element": "dark",
+  "name": "Shepherd of the Dark Diene",
+  "role": "mage"
+ },
+ "c2079": {
+  "element": "light",
+  "name": "Lionheart Cermia",
+  "role": "warrior"
+ },
+ "c2080": {
+  "element": "light",
+  "name": "Commander Pavel",
+  "role": "ranger"
+ },
+ "c2082": {
+  "element": "dark",
+  "name": "Top Model Luluca",
+  "role": "mage"
+ },
+ "c2085": {
+  "element": "dark",
+  "name": "Inferno Khawazu",
+  "role": "warrior"
+ },
+ "c2086": {
+  "element": "dark",
+  "name": "Great Chief Khawana",
+  "role": "warrior"
+ },
+ "c2087": {
+  "element": "dark",
+  "name": "Peacemaker Furious",
+  "role": "ranger"
+ },
+ "c2088": {
+  "element": "light",
+  "name": "Sylvan Sage Vivian",
+  "role": "mage"
+ },
+ "c2089": {
+  "element": "light",
+  "name": "Conqueror Lilias",
+  "role": "warrior"
+ },
+ "c2090": {
+  "element": "dark",
+  "name": "Death Dealer Ray",
+  "role": "manauser"
+ },
+ "c2091": {
+  "element": "light",
+  "name": "Astromancer Elena",
+  "role": "ranger"
+ },
+ "c2095": {
+  "element": "dark",
+  "name": "Designer Lilibet",
+  "role": "warrior"
+ },
+ "c2099": {
+  "element": "light",
+  "name": "Architect Laika",
+  "role": "mage"
+ },
+ "c2101": {
+  "element": "dark",
+  "name": "Urban Shadow Choux",
+  "role": "warrior"
+ },
+ "c2102": {
+  "element": "dark",
+  "name": "Requiem Roana",
+  "role": "mage"
+ },
+ "c2103": {
+  "element": "light",
+  "name": "Spirit Eye Celine",
+  "role": "assassin"
+ },
+ "c2106": {
+  "element": "light",
+  "name": "Dragon Bride Senya",
+  "role": "knight"
+ },
+ "c2109": {
+  "element": "light",
+  "name": "Navy Captain Landy",
+  "role": "knight"
+ },
+ "c2110": {
+  "element": "dark",
+  "name": "Pirate Captain Flan",
+  "role": "ranger"
+ },
+ "c2111": {
+  "element": "light",
+  "name": "Solitaria of the Snow",
+  "role": "mage"
+ },
+ "c2112": {
+  "element": "dark",
+  "name": "Sea Phantom Politis",
+  "role": "ranger"
+ },
+ "c2113": {
+  "element": "light",
+  "name": "Empyrean Ilynav",
+  "role": "knight"
+ },
+ "c2124": {
+  "element": "light",
+  "name": "Boss Arunka",
+  "role": "knight"
+ },
+ "c2125": {
+  "element": "dark",
+  "name": "Lone Wolf Peira",
+  "role": "warrior"
+ },
+ "c2126": {
+  "element": "dark",
+  "name": "Hellion Lua",
+  "role": "ranger"
+ },
+ "c2127": {
+  "element": "light",
+  "name": "Successor Taeyou",
+  "role": "warrior"
+ },
+ "c2128": {
+  "element": "dark",
+  "name": "Bystander Hwayoung",
+  "role": "warrior"
+ },
+ "c2129": {
+  "element": "dark",
+  "name": "Disciplinary Prefect Aria",
+  "role": "warrior"
+ },
+ "c2131": {
+  "element": "dark",
+  "name": "School Nurse Yulha",
+  "role": "assassin"
+ },
+ "c2132": {
+  "element": "light",
+  "name": "Dragon King Sharun",
+  "role": "manauser"
+ },
+ "c2148": {
+  "element": "dark",
+  "name": "Tidal Rift Elvira",
+  "role": "mage"
+ },
+ "c2165": {
+  "element": "dark",
+  "name": "New Kid Adin",
+  "role": "assassin"
+ },
+ "c2181": {
+  "element": "light",
+  "name": "Notos",
+  "role": "knight"
+ },
+ "c2184": {
+  "element": "dark",
+  "name": "Salome",
+  "role": "warrior"
+ },
+ "c2185": {
+  "element": "dark",
+  "name": "Rhianna and Luciella",
+  "role": "assassin"
+ },
+ "c2186": {
+  "element": "light",
+  "name": "Lisette",
+  "role": "manauser"
+ },
+ "c2187": {
+  "element": "light",
+  "name": "Bunny Girl Great Detective Moro",
+  "role": "assassin"
+ },
+ "c3001": {
+  "element": "fire",
+  "name": "Butcher Corps Inquisitor",
+  "role": "knight"
+ },
+ "c3002": {
+  "element": "ice",
+  "name": "Taranor Royal Guard",
+  "role": "knight"
+ },
+ "c3003": {
+  "element": "wind",
+  "name": "Kluri",
+  "role": "knight"
+ },
+ "c3004": {
+  "element": "light",
+  "name": "Arowell",
+  "role": "knight"
+ },
+ "c3005": {
+  "element": "dark",
+  "name": "Pyllis",
+  "role": "knight"
+ },
+ "c3006": {
+  "element": "ice",
+  "name": "Bask",
+  "role": "knight"
+ },
+ "c3011": {
+  "element": "fire",
+  "name": "Judith",
+  "role": "assassin"
+ },
+ "c3012": {
+  "element": "ice",
+  "name": "Alexa",
+  "role": "assassin"
+ },
+ "c3013": {
+  "element": "wind",
+  "name": "Roozid",
+  "role": "assassin"
+ },
+ "c3014": {
+  "element": "light",
+  "name": "Mirsa",
+  "role": "assassin"
+ },
+ "c3015": {
+  "element": "dark",
+  "name": "Sven",
+  "role": "assassin"
+ },
+ "c3021": {
+  "element": "fire",
+  "name": "Tieria",
+  "role": "warrior"
+ },
+ "c3022": {
+  "element": "ice",
+  "name": "Enott",
+  "role": "warrior"
+ },
+ "c3023": {
+  "element": "wind",
+  "name": "Helga",
+  "role": "warrior"
+ },
+ "c3024": {
+  "element": "light",
+  "name": "Gunther",
+  "role": "warrior"
+ },
+ "c3025": {
+  "element": "dark",
+  "name": "Church of Ilryos Axe",
+  "role": "warrior"
+ },
+ "c3026": {
+  "element": "light",
+  "name": "Free Spirit Tieria",
+  "role": "warrior"
+ },
+ "c3031": {
+  "element": "fire",
+  "name": "Azalea",
+  "role": "warrior"
+ },
+ "c3032": {
+  "element": "ice",
+  "name": "Taranor Guard",
+  "role": "warrior"
+ },
+ "c3033": {
+  "element": "wind",
+  "name": "Mucacha",
+  "role": "warrior"
+ },
+ "c3034": {
+  "element": "light",
+  "name": "Rikoris",
+  "role": "warrior"
+ },
+ "c3035": {
+  "element": "dark",
+  "name": "Lorina",
+  "role": "warrior"
+ },
+ "c3041": {
+  "element": "fire",
+  "name": "Hazel",
+  "role": "manauser"
+ },
+ "c3042": {
+  "element": "ice",
+  "name": "Montmorancy",
+  "role": "manauser"
+ },
+ "c3043": {
+  "element": "wind",
+  "name": "Adlay",
+  "role": "mage"
+ },
+ "c3044": {
+  "element": "light",
+  "name": "Doris",
+  "role": "manauser"
+ },
+ "c3045": {
+  "element": "dark",
+  "name": "Otillie",
+  "role": "mage"
+ },
+ "c3051": {
+  "element": "fire",
+  "name": "Carrot",
+  "role": "mage"
+ },
+ "c3052": {
+  "element": "ice",
+  "name": "Jena",
+  "role": "mage"
+ },
+ "c3053": {
+  "element": "wind",
+  "name": "Jecht",
+  "role": "manauser"
+ },
+ "c3054": {
+  "element": "light",
+  "name": "Elson",
+  "role": "manauser"
+ },
+ "c3055": {
+  "element": "dark",
+  "name": "Hurado",
+  "role": "mage"
+ },
+ "c3061": {
+  "element": "fire",
+  "name": "Nemunas",
+  "role": "ranger"
+ },
+ "c3062": {
+  "element": "ice",
+  "name": "Rima",
+  "role": "ranger"
+ },
+ "c3063": {
+  "element": "wind",
+  "name": "Kiris",
+  "role": "ranger"
+ },
+ "c3064": {
+  "element": "light",
+  "name": "Celeste",
+  "role": "ranger"
+ },
+ "c3065": {
+  "element": "dark",
+  "name": "Wanda",
+  "role": "ranger"
+ },
+ "c3071": {
+  "element": "fire",
+  "name": "Carmainerose",
+  "role": "mage"
+ },
+ "c3072": {
+  "element": "ice",
+  "name": "Mistychain",
+  "role": "mage"
+ },
+ "c3073": {
+  "element": "wind",
+  "name": "Pearlhorizon",
+  "role": "mage"
+ },
+ "c3074": {
+  "element": "light",
+  "name": "Gloomyrain",
+  "role": "mage"
+ },
+ "c3075": {
+  "element": "dark",
+  "name": "Requiemroar",
+  "role": "manauser"
+ },
+ "c3084": {
+  "element": "light",
+  "name": "Kikirat v2",
+  "role": "knight"
+ },
+ "c3091": {
+  "element": "fire",
+  "name": "Hataan",
+  "role": "assassin"
+ },
+ "c3092": {
+  "element": "ice",
+  "name": "Lena",
+  "role": "warrior"
+ },
+ "c3093": {
+  "element": "wind",
+  "name": "Ains",
+  "role": "warrior"
+ },
+ "c3094": {
+  "element": "light",
+  "name": "Eaton",
+  "role": "knight"
+ },
+ "c3095": {
+  "element": "dark",
+  "name": "Batisse",
+  "role": "warrior"
+ },
+ "c3101": {
+  "element": "fire",
+  "name": "Godmother",
+  "role": "ranger"
+ },
+ "c3102": {
+  "element": "ice",
+  "name": "Ian",
+  "role": "ranger"
+ },
+ "c3103": {
+  "element": "wind",
+  "name": "Glenn",
+  "role": "ranger"
+ },
+ "c3104": {
+  "element": "light",
+  "name": "Sonia",
+  "role": "manauser"
+ },
+ "c3105": {
+  "element": "dark",
+  "name": "Ainos",
+  "role": "manauser"
+ },
+ "c3113": {
+  "element": "wind",
+  "name": "Lucy",
+  "role": "manauser"
+ },
+ "c3121": {
+  "element": "fire",
+  "name": "Melany",
+  "role": "warrior"
+ },
+ "c3122": {
+  "element": "ice",
+  "name": "Helen",
+  "role": "knight"
+ },
+ "c3123": {
+  "element": "wind",
+  "name": "Christy",
+  "role": "knight"
+ },
+ "c3124": {
+  "element": "light",
+  "name": "Camilla",
+  "role": "warrior"
+ },
+ "c3125": {
+  "element": "dark",
+  "name": "Penelope",
+  "role": "assassin"
+ },
+ "c3131": {
+  "element": "fire",
+  "name": "Januta",
+  "role": "warrior"
+ },
+ "c3132": {
+  "element": "ice",
+  "name": "Muwi",
+  "role": "assassin"
+ },
+ "c3133": {
+  "element": "wind",
+  "name": "Orte",
+  "role": "assassin"
+ },
+ "c3134": {
+  "element": "light",
+  "name": "Yoonryoung",
+  "role": "knight"
+ },
+ "c3135": {
+  "element": "dark",
+  "name": "Hasol",
+  "role": "knight"
+ },
+ "c3143": {
+  "element": "wind",
+  "name": "Adin",
+  "role": "assassin"
+ },
+ "c3151": {
+  "element": "fire",
+  "name": "Juni",
+  "role": "warrior"
+ },
+ "c3152": {
+  "element": "ice",
+  "name": "Talaz",
+  "role": "warrior"
+ },
+ "c3153": {
+  "element": "wind",
+  "name": "Lilka",
+  "role": "ranger"
+ },
+ "c3154": {
+  "element": "light",
+  "name": "Talia",
+  "role": "assassin"
+ },
+ "c3155": {
+  "element": "dark",
+  "name": "Suthan",
+  "role": "mage"
+ },
+ "c3156": {
+  "element": "fire",
+  "name": "Claudia",
+  "role": "knight"
+ },
+ "c3157": {
+  "element": "wind",
+  "name": "Ezra",
+  "role": "assassin"
+ },
+ "c3158": {
+  "element": "ice",
+  "name": "Amiki",
+  "role": "warrior"
+ },
+ "c3160": {
+  "element": "dark",
+  "name": "Revna",
+  "role": "assassin"
+ },
+ "c3162": {
+  "element": "wind",
+  "name": "Bernard",
+  "role": "manauser"
+ },
+ "c3163": {
+  "element": "wind",
+  "name": "Leah",
+  "role": "ranger"
+ },
+ "c3164": {
+  "element": "ice",
+  "name": "Ragnvald",
+  "role": "assassin"
+ },
+ "c3165": {
+  "element": "dark",
+  "name": "Pernilla",
+  "role": "warrior"
+ },
+ "c4001": {
+  "element": "fire",
+  "name": "Chaos Inquisitor",
+  "role": "knight"
+ },
+ "c4003": {
+  "element": "wind",
+  "name": "Falconer Kluri",
+  "role": "knight"
+ },
+ "c4004": {
+  "element": "light",
+  "name": "Unbound Knight Arowell",
+  "role": "knight"
+ },
+ "c4005": {
+  "element": "dark",
+  "name": "Shadow Knight Pyllis",
+  "role": "knight"
+ },
+ "c4012": {
+  "element": "ice",
+  "name": "Summer's Disciple Alexa",
+  "role": "assassin"
+ },
+ "c4013": {
+  "element": "wind",
+  "name": "Righteous Thief Roozid",
+  "role": "assassin"
+ },
+ "c4023": {
+  "element": "wind",
+  "name": "Mercenary Helga",
+  "role": "warrior"
+ },
+ "c4025": {
+  "element": "dark",
+  "name": "Chaos Sect Axe",
+  "role": "warrior"
+ },
+ "c4034": {
+  "element": "light",
+  "name": "Captain Rikoris",
+  "role": "warrior"
+ },
+ "c4035": {
+  "element": "dark",
+  "name": "Commander Lorina",
+  "role": "warrior"
+ },
+ "c4041": {
+  "element": "fire",
+  "name": "Mascot Hazel",
+  "role": "manauser"
+ },
+ "c4042": {
+  "element": "ice",
+  "name": "Angelic Montmorancy",
+  "role": "manauser"
+ },
+ "c4044": {
+  "element": "light",
+  "name": "Magic Scholar Doris",
+  "role": "manauser"
+ },
+ "c4051": {
+  "element": "fire",
+  "name": "Researcher Carrot",
+  "role": "mage"
+ },
+ "c4052": {
+  "element": "ice",
+  "name": "Shepherd Jena",
+  "role": "mage"
+ },
+ "c4062": {
+  "element": "ice",
+  "name": "Muse Rima",
+  "role": "ranger"
+ },
+ "c4065": {
+  "element": "dark",
+  "name": "All-Rounder Wanda",
+  "role": "ranger"
+ },
+ "c4071": {
+  "element": "fire",
+  "name": "Zealot Carmainerose",
+  "role": "mage"
+ },
+ "c4073": {
+  "element": "wind",
+  "name": "Doll Maker Pearlhorizon",
+  "role": "mage"
+ },
+ "c4103": {
+  "element": "wind",
+  "name": "Vigilante Leader Glenn",
+  "role": "ranger"
+ },
+ "c4105": {
+  "element": "dark",
+  "name": "Ainos 2.0",
+  "role": "manauser"
+ },
+ "c4123": {
+  "element": "wind",
+  "name": "Silvertide Christy",
+  "role": "knight"
+ },
+ "c4141": {
+  "element": "fire",
+  "name": "Holy Flame Adin",
+  "role": "assassin"
+ },
+ "c4142": {
+  "element": "ice",
+  "name": "Serene Purity Adin",
+  "role": "assassin"
+ },
+ "c4143": {
+  "element": "wind",
+  "name": "Verdant Adin",
+  "role": "assassin"
+ },
+ "c4144": {
+  "element": "light",
+  "name": "Savior Adin",
+  "role": "assassin"
+ },
+ "c4158": {
+  "element": "ice",
+  "name": "Inheritor Amiki",
+  "role": "warrior"
+ },
+ "c5001": {
+  "element": "fire",
+  "name": "Adventurer Ras",
+  "role": "knight"
+ },
+ "c5002": {
+  "element": "wind",
+  "name": "Bunny Girl Maid Cecilia",
+  "role": "manauser"
+ },
+ "c5004": {
+  "element": "dark",
+  "name": "Archdemon's Shadow",
+  "role": "mage"
+ },
+ "c5009": {
+  "element": "ice",
+  "name": "Summer Break Charlotte",
+  "role": "knight"
+ },
+ "c5016": {
+  "element": "fire",
+  "name": "Holiday Yufine",
+  "role": "warrior"
+ },
+ "c5024": {
+  "element": "fire",
+  "name": "Summertime Iseria",
+  "role": "ranger"
+ },
+ "c5033": {
+  "element": "ice",
+  "name": "Tactical Archetype Coli",
+  "role": "assassin"
+ },
+ "c5046": {
+  "element": "wind",
+  "name": "Blooming Lidica",
+  "role": "assassin"
+ },
+ "c5050": {
+  "element": "ice",
+  "name": "Fairytale Tenebria",
+  "role": "mage"
+ },
+ "c5069": {
+  "element": "ice",
+  "name": "Aubade Ludwig",
+  "role": "ranger"
+ },
+ "c5070": {
+  "element": "fire",
+  "name": "Guard Captain Krau",
+  "role": "warrior"
+ },
+ "c5071": {
+  "element": "ice",
+  "name": "Seaside Bellona",
+  "role": "ranger"
+ },
+ "c5072": {
+  "element": "fire",
+  "name": "Swift Flagbearer Sigret",
+  "role": "assassin"
+ },
+ "c5082": {
+  "element": "wind",
+  "name": "Ocean Breeze Luluca",
+  "role": "manauser"
+ },
+ "c5089": {
+  "element": "wind",
+  "name": "Midnight Gala Lilias",
+  "role": "assassin"
+ },
+ "c5110": {
+  "element": "fire",
+  "name": "Afternoon Soak Flan",
+  "role": "ranger"
+ },
+ "c5111": {
+  "element": "fire",
+  "name": "Festive Eda",
+  "role": "mage"
+ },
+ "c5112": {
+  "element": "ice",
+  "name": "Uncharted Pioneer Politis",
+  "role": "ranger"
+ },
+ "c5128": {
+  "element": "ice",
+  "name": "Argent Waves Hwayoung",
+  "role": "assassin"
+ },
+ "c5147": {
+  "element": "wind",
+  "name": "Eye of the Abyss Fumyr",
+  "role": "mage"
+ },
+ "c5149": {
+  "element": "ice",
+  "name": "Lethe",
+  "role": "warrior"
+ },
+ "c5154": {
+  "element": "fire",
+  "name": "Perfumer Byblis",
+  "role": "manauser"
+ },
+ "c5175": {
+  "element": "fire",
+  "name": "Aram",
+  "role": "manauser"
+ },
+ "c5190": {
+  "element": "ice",
+  "name": "Aube",
+  "role": "ranger"
+ },
+ "c6003": {
+  "element": "light",
+  "name": "Wretched Rose",
+  "role": "manauser"
+ },
+ "c6005": {
+  "element": "light",
+  "name": "Lady of the Scales",
+  "role": "manauser"
+ },
+ "c6008": {
+  "element": "dark",
+  "name": "Bad Cat Armin",
+  "role": "warrior"
+ },
+ "c6011": {
+  "element": "light",
+  "name": "Last Piece Karin",
+  "role": "assassin"
+ },
+ "c6014": {
+  "element": "light",
+  "name": "Wandering Prince Cidd",
+  "role": "mage"
+ },
+ "c6017": {
+  "element": "light",
+  "name": "Infinite Horizon Achates",
+  "role": "manauser"
+ },
+ "c6020": {
+  "element": "dark",
+  "name": "Westwind Executioner Schuri",
+  "role": "ranger"
+ },
+ "c6024": {
+  "element": "light",
+  "name": "Monarch of the Sword Iseria",
+  "role": "knight"
+ },
+ "c6037": {
+  "element": "light",
+  "name": "Moon Bunny Dominiel",
+  "role": "manauser"
+ },
+ "c6050": {
+  "element": "light",
+  "name": "Witch of the Mere Tenebria",
+  "role": "mage"
+ },
+ "c6062": {
+  "element": "light",
+  "name": "Angel of Light Angelica",
+  "role": "mage"
+ },
+ "c6065": {
+  "element": "dark",
+  "name": "Sealed Eye Surin",
+  "role": "mage"
+ },
+ "c7016": {
+  "element": "ice",
+  "name": "Bunny Girl Mafia Yufine",
+  "role": "knight"
+ }
+}

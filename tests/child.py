@@ -1,0 +1,117 @@
+"""Chạy một tool thật trong cửa sổ chung với dữ liệu tạm, không đụng tới game, phím tắt toàn cục hay cài đặt của người dùng.
+
+    child.py <thư mục tool> --embed <khung> <màu>
+Test điều khiển tool qua file: ghi <HUB_TEST_DIR>/<tool>.cmd (mã Python, `a` = App), đọc kết quả ở <tool>.out.
+"""
+import faulthandler
+import json
+import os
+import sys
+import tkinter as tk
+
+folder, sys.argv = sys.argv[1], ['app.py', *sys.argv[2:]]
+key, TMP = os.path.basename(folder), os.environ['HUB_TEST_DIR']
+sys.path[:0] = [folder, os.path.join(folder, 'tests')]
+import app  # noqa: E402
+
+apps = []
+real_top = tk.Toplevel.__init__
+
+
+def faint(self, *args, **kw):           # cửa sổ con gần như trong suốt: không làm phiền người đang dùng máy
+    real_top(self, *args, **kw)
+    self.attributes('-alpha', 0.01)
+
+
+tk.Toplevel.__init__ = faint
+app.single_instance = lambda *args: 1
+
+
+def follow(a):
+    faulthandler.dump_traceback_later(8)                        # giao diện treo quá 8 giây: ghi ra log chỗ đang kẹt
+    path = os.path.join(TMP, key + '.cmd')
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            code = f.read()
+        os.remove(path)
+        scope = {'a': a, 'app': app, 'tk': tk}
+        try:
+            exec(code, scope)
+            out = scope.get('out')
+        except Exception as e:
+            out = f'ERROR {e!r}'
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(out, f)
+        os.replace(path + '.tmp', os.path.join(TMP, key + '.out'))
+    a.root.after(50, follow, a)
+
+
+def watched(make):
+    def build(*args, **kw):
+        a = make(*args, **kw)
+        apps.append(a)
+        follow(a)
+        return a
+    return build
+
+
+if key == 'secret-shop':
+    from _common import e7bot, ui_data
+    ui_data({'language': 'en', 'theme': 'light', 'limits': {'max_refreshes': 10}})
+    e7bot.migrate_data = lambda: []
+    app.GameWindow.find = lambda self: False
+
+    class FakeBot:
+        """Thay ShopBot: không chụp / bấm gì vào game. Dừng mất một lúc như bot thật."""
+        failed = pause_requested = False
+
+        def __init__(self, window, limits, targets, on_finish=None, **kw):
+            self.stats, self.on_finish, self.thread, self.left = e7bot.Stats(), on_finish, self, None
+
+        def start(self):
+            pass
+
+        def stop(self):
+            self.left = 8                   # còn 8 lần hỏi (khoảng 1,6 giây) mới xong việc dở
+
+        def is_alive(self):
+            if self.left is not None:
+                self.left -= 1
+            return self.left is None or self.left > 0
+    app.ShopBot = FakeBot
+    app.App = watched(app.App)
+elif key == 'auto-repeat-battle':
+    import rbsc
+    rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'repeat_settings.json'), os.path.join(TMP, 'repeat_logs')
+    rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
+    rbsc.GameWindow.find = lambda self: False
+    app.Hotkey = lambda *args, **kw: None
+
+    class FakeRepeat:
+        """Thay RepeatBot: không chụp / bấm gì vào game."""
+        waiting = pause_requested = paused = False
+        runs_done = leif_used = 0
+        outcome, result = 'stopped', ''
+
+        def __init__(self, window, cfg, on_log=None, on_update=None):
+            self.cfg, self.thread, self.running = cfg, self, False
+
+        def start(self):
+            self.running = True
+
+        def stop(self):
+            self.running = False
+
+        def is_alive(self):
+            return self.running
+
+        def elapsed(self):
+            return 5
+    app.RepeatBot = FakeRepeat
+    app.App = watched(app.App)
+else:
+    paths = {k: os.path.join(TMP, v) for k, v in (('settings', 'draft_settings.json'), ('owned', 'owned.txt'), ('out', 'drafts'),
+                                                  ('record_db', 'my_matches.db'), ('update_state', 'update.json'))}
+    real = app.App
+    app.App = watched(lambda root, *args: real(root, start=False, **paths))
+sys.exit(app.main())

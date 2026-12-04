@@ -1,0 +1,32 @@
+"""Chạy toàn bộ kiểm tra offline (không đụng tới game):  .venv\\Scripts\\python.exe tests\\run_tests.py"""
+import importlib
+import os
+import sys
+
+sys.stdout.reconfigure(encoding='utf-8')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import ROOT  # noqa: E402  (thêm thư mục tool vào sys.path)
+import check_vision  # noqa: E402
+
+TESTS = ['test_i18n', 'test_parse_int', 'test_limits_ui', 'test_flow', 'test_refresh_confirm', 'test_speed', 'test_resize', 'test_pin',
+         'test_multi_buy', 'test_wait_result', 'test_new_list', 'test_numbers', 'test_group_a', 'test_diag', 'test_ux', 'test_pointer', 'test_tap', 'test_admin', 'test_data', 'test_estimate', 'test_hotkey', 'test_app_ui',
+         'test_connection', 'test_skin', 'test_after_buy', 'test_buy_popup',
+         'test_stop_fixes', 'test_history_find',
+         'test_pause_settings']
+
+
+def main():
+    results = {}
+    print(f'Tool: {ROOT}\n== check_vision')
+    results['check_vision'] = check_vision.main() == 0
+    for name in TESTS:
+        print(f'== {name}')
+        results[name] = importlib.import_module(name).main()
+    print()
+    for name, ok in results.items():
+        print(f'{"ĐẠT" if ok else "LỖI"}  {name}')
+    return all(results.values())
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)

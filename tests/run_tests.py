@@ -1,30 +1,439 @@
-"""Chạy toàn bộ kiểm tra offline (không đụng tới game):  .venv\\Scripts\\python.exe tests\\run_tests.py"""
-import importlib
+"""Test cửa sổ chung với ba tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
+import ctypes
+import gc
+import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from ctypes import wintypes
+from unittest import mock
 
-sys.stdout.reconfigure(encoding='utf-8')
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import ROOT  # noqa: E402  (thêm thư mục tool vào sys.path)
-import check_vision  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import hub  # noqa: E402
+import hotkey  # noqa: E402
 
-TESTS = ['test_i18n', 'test_parse_int', 'test_limits_ui', 'test_flow', 'test_refresh_confirm', 'test_speed', 'test_resize', 'test_pin',
-         'test_multi_buy', 'test_wait_result', 'test_pointer', 'test_tap', 'test_admin', 'test_data', 'test_estimate', 'test_hotkey', 'test_app_ui',
-         'test_ocr_fallback']
+ctypes.windll.shcore.SetProcessDpiAwareness(2)
+user32 = ctypes.windll.user32
 
 
-def main():
-    results = {}
-    print(f'Tool: {ROOT}\n== check_vision')
-    results['check_vision'] = check_vision.main() == 0
-    for name in TESTS:
-        print(f'== {name}')
-        results[name] = importlib.import_module(name).main()
-    print()
-    for name, ok in results.items():
-        print(f'{"ĐẠT" if ok else "LỖI"}  {name}')
-    return all(results.values())
+class TestPage(hub.Page):
+    def command(self):
+        return [os.path.join(HERE, 'child.py'), self.folder]
+
+
+class HubTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.env = mock.patch.dict(os.environ, HUB_TEST_DIR=self.tmp)
+        self.env.start()
+        self.logs = mock.patch.object(hub, 'LOGS', os.path.join(self.tmp, 'logs'))
+        self.logs.start()
+        self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
+        self.h = None
+
+    def tearDown(self):
+        if self.h and self.h.pages:
+            for p in self.h.pages:
+                if p.proc:
+                    p.proc.kill()
+                    p.proc.wait(5)
+        try:
+            self.h.root.after_cancel(self.h.poll_job)
+            self.h.root.destroy()
+        except (tk.TclError, AttributeError):
+            pass
+        self.logs.stop()
+        self.env.stop()
+        time.sleep(0.2)
+        self.h = self.shop = self.repeat = self.draft = None
+        gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # ------------------------------------------------------------ công cụ
+    def open(self, **settings):
+        with open(self.settings, 'w', encoding='utf-8') as f:
+            json.dump({'accepted': hub.CLICKERS, **settings}, f)
+        root = tk.Tk()
+        root.attributes('-alpha', 0.01)
+        self.h = hub.Hub(root, self.settings, page=TestPage)
+        self.shop, self.repeat, self.draft = self.h.pages
+        return self.h
+
+    def wait(self, done, secs=25, what='điều kiện'):
+        end = time.time() + secs
+        while time.time() < end:
+            t = time.time()
+            try:
+                self.h.root.update()
+            except tk.TclError:                     # cửa sổ chung vừa đóng
+                self.assertTrue(done(), what)
+                return
+            self.slowest = max(self.slowest, time.time() - t)
+            if done():
+                return
+            time.sleep(0.01)
+        logs = {p.key: open(os.path.join(hub.LOGS, p.key + '.log'), encoding='utf-8', errors='replace').read()[-1500:]
+                for p in self.h.pages if os.path.exists(os.path.join(hub.LOGS, p.key + '.log'))}
+        self.fail(f'quá {secs} giây mà chưa có: {what}. Log: {logs}')
+
+    def pump(self, secs=0.5):
+        end = time.time() + secs
+        self.wait(lambda: time.time() > end, secs + 5)
+
+    def ask(self, page, code):
+        """Chạy mã trong tool (a = App của nó), trả về biến `out`."""
+        path, out = (os.path.join(self.tmp, page.key + ext) for ext in ('.cmd', '.out'))
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            f.write(code)
+        os.replace(path + '.tmp', path)
+        self.wait(lambda: os.path.exists(out), what=f'trả lời của {page.key}')
+        with open(out, encoding='utf-8') as f:
+            got = json.load(f)
+        os.remove(out)
+        self.assertFalse(isinstance(got, str) and got.startswith('ERROR'), got)
+        return got
+
+    def ready(self, page):
+        self.h.select(page)
+        self.wait(lambda: page.ready, what=f'{page.key} mở xong')
+        self.pump()
+
+    def dark_bar(self):
+        value = ctypes.c_int(-1)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(user32.GetParent(self.h.root.winfo_id()), 20, ctypes.byref(value), 4)
+        return value.value == 1
+
+    def can_resize(self):
+        return user32.GetWindowLongW(user32.GetParent(self.h.root.winfo_id()), -16) & 0x50000 == 0x50000
+
+    def fits(self, page):
+        """Khung trong cửa sổ chung đúng bằng cỡ tool cần, và tool phủ kín khung."""
+        want = self.ask(page, 'a.root.update_idletasks(); out = [a.root.winfo_reqwidth(), a.root.winfo_reqheight(), a.root.winfo_width(), a.root.winfo_height()]')
+        self.assertEqual((page.frame.winfo_width(), page.frame.winfo_height()), tuple(want[:2]))
+        self.assertEqual(want[2:], want[:2])
+
+    # ------------------------------------------------------------ test
+    def test_settings(self):
+        for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1}'):
+            with open(self.settings, 'w', encoding='utf-8') as f:
+                f.write(text)
+            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'tool': 'secret-shop', 'pos': None, 'size': [640, 560], 'accepted': []})
+
+    def test_warning_before_a_tool_that_clicks(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        shown = lambda: (h.notice_text.cget('text'), h.again.cget('text'), bool(h.cancel.winfo_manager()))      # noqa: E731
+        warning = lambda page: (hub.WARNING.format(page.name), 'I understand', True)                            # noqa: E731
+        self.pump()
+        self.assertEqual(shown(), warning(self.shop))
+        h.cancel.invoke()                                                           # chưa có tool nào để quay lại
+        self.assertIn('was not opened', shown()[0])
+        self.assertEqual(shown()[1:], ('Start', False))
+        h.again.invoke()
+        self.assertEqual(shown(), warning(self.shop))
+        self.assertIsNone(self.shop.proc)
+        self.ready(self.draft)                                                      # chỉ nhìn màn hình: không hỏi
+        h.select(self.repeat)
+        self.assertEqual(shown(), warning(self.repeat))
+        h.select(self.shop)
+        self.assertEqual(shown(), warning(self.shop))
+        h.cancel.invoke()
+        self.assertIs(h.page, self.draft)
+        self.assertTrue(self.draft.frame.winfo_manager())
+        self.assertEqual([self.shop.proc, self.repeat.proc], [None, None])
+        h.select(self.repeat)
+        h.again.invoke()
+        self.assertEqual(hub.load_settings(self.settings)['accepted'], ['auto-repeat-battle'])      # ghi ngay, lần sau không hỏi lại
+        self.wait(lambda: self.repeat.ready, what='mở sau khi đồng ý')
+        self.pump()
+        self.fits(self.repeat)
+        h.select(self.shop)                                                         # mỗi tool hỏi riêng
+        self.assertEqual(shown(), warning(self.shop))
+        self.close_all()
+
+    def test_switching_theme_pin_and_compact(self):
+        h = self.open(theme='dark', tool='secret-shop')
+        self.ready(self.shop)
+        self.fits(self.shop)
+        self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'dark')    # tool đang để nền sáng: theo cửa sổ chung
+        self.assertEqual(self.shop.label.cget('text'), 'Not started')
+        self.assertIsNone(self.draft.proc)                                          # chỉ mở tool khi được chọn
+        self.assertTrue(self.can_resize())
+        window = user32.GetParent(h.root.winfo_id())
+        wide = h.root.winfo_width()
+
+        self.ready(self.draft)
+        self.fits(self.draft)
+        self.assertNotEqual(h.root.winfo_width(), wide)
+        self.assertFalse(self.can_resize())
+        self.assertTrue(self.dark_bar())
+        self.assertEqual(h.root.attributes('-topmost'), 1)                          # Draft Helper ghim trên game
+        self.assertFalse(self.shop.frame.winfo_ismapped())
+
+        # đổi màu ở một tool thì cửa sổ chung và tool kia đổi theo
+        self.ask(self.draft, 'a.toggle_theme()')
+        self.wait(lambda: h.cfg['theme'] == 'light', what='cửa sổ chung đổi màu')
+        self.assertFalse(self.dark_bar())
+        self.wait(lambda: self.ask(self.shop, 'out = a.theme_var.get()') == 'light', what='Secret Shop đổi màu')
+
+        # thu gọn: chỉ còn gợi ý, danh sách tool ẩn đi
+        self.ask(self.draft, 'a.toggle_compact()')
+        self.wait(lambda: not h.menu.winfo_ismapped(), what='ẩn danh sách')
+        self.pump()
+        self.fits(self.draft)
+        self.ask(self.draft, 'a.toggle_compact()')
+        self.wait(lambda: h.menu.winfo_ismapped(), what='hiện danh sách')
+        self.pump()
+        self.fits(self.draft)
+        self.ask(self.draft, 'a.toggle_topmost()')
+        self.wait(lambda: h.root.attributes('-topmost') == 0, what='bỏ ghim')
+
+        # cửa sổ chi tiết tướng: nằm cạnh cửa sổ chung, thuộc về cửa sổ chung nên không bị nó che
+        x, y, owner = self.ask(self.draft, 'a.show_hero(next(iter(a.names))); w = a.hero_win; w.update(); import ctypes; u = ctypes.windll.user32; '
+                                           'out = [w.winfo_x(), w.winfo_y(), u.GetWindow(u.GetParent(w.winfo_id()), 4)]')
+        self.assertEqual(owner, user32.GetParent(h.root.winfo_id()))
+        self.assertTrue(x >= h.root.winfo_x() + h.root.winfo_width() or x < h.root.winfo_x() or x >= h.root.winfo_rootx(), x)
+        self.ask(self.draft, 'a.hero_win.destroy()')
+
+        self.h.select(self.shop)
+        self.pump()
+        self.fits(self.shop)
+        self.assertEqual(h.root.winfo_width(), wide)
+        self.assertTrue(self.can_resize())
+        self.assertEqual(user32.GetParent(h.root.winfo_id()), window)               # dựng lại cửa sổ = màn hình loé trắng
+        print(f'\n  cửa sổ chung khựng lâu nhất: {self.slowest:.2f} giây')
+        self.close_all()
+
+    def close_all(self):
+        self.h.close()
+        procs = [p.proc for p in self.h.pages if p.proc]
+        self.wait(lambda: all(p.poll() is not None for p in procs) and not self.alive(), what='đóng hết')
+        self.assertTrue(all(p.returncode == 0 for p in procs), [p.returncode for p in procs])
+        self.assertIsNotNone(hub.load_settings(self.settings)['pos'])
+
+    def alive(self):
+        try:
+            return bool(self.h.root.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def test_typing_and_resizing(self):
+        h = self.open(tool='secret-shop')
+        self.ready(self.shop)
+        h.root.geometry(f'{h.root.winfo_width() + 120}x{h.root.winfo_height() + 80}')
+        self.pump()
+        size = self.ask(self.shop, 'out = [a.root.winfo_width(), a.root.winfo_height()]')
+        self.assertEqual(size, [self.shop.frame.winfo_width(), self.shop.frame.winfo_height()])     # kéo to: tool giãn theo
+        self.assertGreater(size[0], self.ask(self.shop, 'out = a.root.winfo_reqwidth()'))
+        w, least = h.root.minsize()[0], self.shop.state['minsize'][0]
+        self.assertEqual(w, least + h.menu.winfo_width())
+        # ô nhập nhận phím thật gửi tới nó
+        got = self.ask(self.shop, "e = a.limit_entries['max_covenant']; e.focus_force(); e.update(); e.event_generate('<Key-7>'); e.update(); "
+                                  "out = a.limit_vars['max_covenant'].get()")
+        self.assertEqual(got, '7')
+        self.close_all()
+
+    def test_shop_runs_with_the_small_bar(self):
+        h = self.open(tool='secret-shop')
+        self.ready(self.shop)
+        self.ask(self.shop, 'a.ready_window = a.check_admin = a.ensure_game_size = lambda: True; a.pin_var.set(False); a.tracker_var.set(True); a.start()')
+        self.wait(lambda: h.root.state() == 'withdrawn', what='cửa sổ chung ẩn khi có thanh nhỏ')
+        self.assertEqual(self.ask(self.shop, 'out = [bool(a.tracker), bool(a.tracker.winfo_viewable())]'), [True, True])
+        self.assertEqual(self.shop.state['status'], ['ok', 'Running'])
+        self.ask(self.shop, 'a.hide_tracker()')
+        self.wait(lambda: h.root.state() == 'normal' and self.shop.frame.winfo_ismapped(), what='cửa sổ chung hiện lại')
+        self.pump()
+        self.fits(self.shop)
+        self.assertEqual(self.shop.label.cget('text'), 'Running')
+        # đóng khi đang chạy: chờ bot xong việc dở rồi mới đóng
+        start = time.time()
+        self.close_all()
+        self.assertGreater(time.time() - start, 1)
+
+    def test_repeat_battle(self):
+        h = self.open(tool='auto-repeat-battle', theme='dark')
+        self.ready(self.repeat)
+        self.fits(self.repeat)
+        self.assertEqual(self.ask(self.repeat, 'out = a.cfg.theme'), 'dark')            # cài đặt mặc định của tool là nền sáng
+        self.ask(self.repeat, 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')
+        self.wait(lambda: h.root.state() == 'withdrawn', what='cửa sổ chung ẩn khi có thanh nhỏ')
+        self.ask(self.repeat, 'a.hide_tracker()')
+        self.wait(lambda: h.root.state() == 'normal' and self.repeat.frame.winfo_ismapped(), what='cửa sổ chung hiện lại')
+        self.assertEqual(self.repeat.state['status'], ['ok', 'Running'])
+        # đang chạy: Secret Shop (mở sau) không được bấm vào game; dừng rồi thì được
+        self.ready(self.shop)
+        start = ('a.window.alive = lambda: False; a.find_window = a.check_admin = a.ensure_game_size = lambda: True; a.window.count = 1; a.pin_var.set(False); '
+                 'a.tracker_var.set(False); said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [bool(a.bot), said]')
+        running, said = self.ask(self.shop, start)
+        self.assertFalse(running)
+        self.assertIn('Auto Repeat Battle is running', said[0])
+        self.assertFalse(self.ask(self.shop, 'a.scan(); out = a.scanning'))
+        self.ask(self.repeat, 'a.stop()')
+        self.wait(lambda: self.repeat.state['busy'] is False, what='dừng')
+        self.pump()
+        self.assertEqual(self.ask(self.shop, start), [True, []])
+        # chiều ngược lại
+        self.pump()
+        running, said = self.ask(self.repeat, 'said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [a.state, said]')
+        self.assertNotEqual(running, 'running')
+        self.assertIn('Secret Shop is running', said[0])
+        self.shop.proc.kill()                                                           # tool đang chạy chết: tool kia chạy được lại
+        self.wait(lambda: self.shop.proc is None, what='Secret Shop chết')
+        self.pump()
+        self.assertEqual(self.ask(self.repeat, 'a.cfg.tracker = False; a.start(); out = a.state'), 'running')
+        # đóng cửa sổ chung lúc đang chạy: hỏi lại, cho thấy tool đang hỏi
+        self.ready(self.draft)
+        self.ask(self.repeat, 'app.messagebox.askyesno = lambda *a, **k: False')
+        h.close()
+        self.wait(lambda: not h.closing, what='người dùng chọn không đóng')
+        self.assertIs(h.page, self.repeat)
+        self.ask(self.repeat, 'app.messagebox.askyesno = lambda *a, **k: True')
+        self.close_all()
+
+    def test_two_tools_pin_the_game(self):
+        """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
+        self.open(tool='secret-shop')
+        self.ready(self.shop)
+        self.ready(self.repeat)
+        for before in (False, True):
+            for order in ((self.shop, self.repeat), (self.repeat, self.shop)):
+                game = tk.Toplevel(self.h.root)
+                game.attributes('-alpha', 0.01, '-topmost', before)
+                game.update()
+                hwnd = user32.GetParent(game.winfo_id())
+                for page in (self.shop, self.repeat):
+                    self.assertTrue(self.ask(page, f'a.window.hwnd = {hwnd}; out = a.pin_game(True)'))
+                self.assertTrue(user32.GetWindowLongW(hwnd, -20) & 8)
+                for page in order:
+                    self.assertTrue(self.ask(page, 'out = a.pin_game(False); a.window.hwnd = None'))
+                self.assertEqual(bool(user32.GetWindowLongW(hwnd, -20) & 8), before)
+                game.destroy()
+        self.close_all()
+
+    def test_crash_while_hidden(self):
+        h = self.open(tool='secret-shop')
+        self.ready(self.shop)
+        self.ask(self.shop, 'a.ready_window = a.check_admin = a.ensure_game_size = lambda: True; a.pin_var.set(False); a.tracker_var.set(True); a.start()')
+        self.wait(lambda: h.root.state() == 'withdrawn', what='ẩn')
+        self.shop.proc.kill()
+        self.wait(lambda: self.shop.proc is None and h.root.state() == 'normal', what='cửa sổ chung hiện lại sau khi tool chết')
+        self.assertIn('stopped because of an error', h.notice_text.cget('text'))
+        self.assertTrue(h.again.winfo_manager())
+        h.again.invoke()
+        self.wait(lambda: self.shop.ready, what='mở lại')
+        self.pump()
+        self.fits(self.shop)
+        self.close_all()
+
+    def test_already_open_and_keep_open(self):
+        h = self.open(tool='draft-helper')
+        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):           # tool thấy mình đã mở ở nơi khác: thoát ngay với mã 0
+            h.open(self.shop)
+            self.wait(lambda: self.shop.proc is None, what='thoát')
+        self.h.select(self.shop)
+        self.assertIn('already open', h.notice_text.cget('text'))
+        self.ready(self.draft)
+        # đang cập nhật dữ liệu, người dùng chọn không đóng: cửa sổ chung ở lại
+        self.ask(self.draft, "app.messagebox.askyesno = lambda *a, **k: False; a.updater = type('U', (), {'auto': False, 'stop': lambda s: None})()")
+        h.close()
+        self.assertTrue(h.closing)
+        self.wait(lambda: not h.closing, what='tool báo ở lại')
+        self.pump(0.3)
+        self.assertTrue(self.draft.ready)
+        self.ask(self.draft, 'a.updater = None')
+        self.close_all()
+
+    def test_close_during_the_first_download(self):
+        code = "import time; print('{\"loading\": true}', flush=True); time.sleep(60)"
+        with mock.patch.object(TestPage, 'command', lambda page: ['-c', code]):
+            h = self.open(tool='draft-helper')
+        self.wait(lambda: self.draft.state.get('loading'), what='đang tải')
+        proc, start = self.draft.proc, time.time()
+        h.close()
+        self.wait(lambda: not self.alive(), what='đóng ngay')
+        self.assertLess(time.time() - start, 3)
+        self.assertIsNotNone(proc.poll())
+
+    def test_window_captured_by_another_program(self):
+        """Chụp cửa sổ bằng PrintWindow từng làm đồng hồ của tool ngừng hàng chục giây (xem hub_link.keep_awake)."""
+        h = self.open(tool='draft-helper')
+        self.ready(self.draft)
+        gdi = ctypes.windll.gdi32
+        gdi.CreateCompatibleDC.restype = ctypes.c_void_p
+        for _ in range(12):
+            dc = ctypes.c_void_p(gdi.CreateCompatibleDC(None))
+            user32.PrintWindow(user32.GetParent(h.root.winfo_id()), dc, 2)
+            gdi.DeleteDC(dc)
+            start = time.time()
+            self.ask(self.draft, 'a.toggle_theme()')
+            self.assertLess(time.time() - start, 1.5)
+        self.close_all()
+
+    def test_hub_killed(self):
+        """Cửa sổ chung bị tắt đột ngột: tool bên trong phải tự dừng việc dở và thoát, không chạy tiếp mà không ai thấy."""
+        kernel32 = ctypes.windll.kernel32
+        with open(self.settings, 'w', encoding='utf-8') as f:
+            json.dump({'accepted': hub.CLICKERS}, f)
+        for key, busy in (('secret-shop', 'a.ready_window = a.check_admin = a.ensure_game_size = lambda: True; a.pin_var.set(False); a.tracker_var.set(True); a.start()'),
+                          ('auto-repeat-battle', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()'),
+                          ('draft-helper', '')):
+            with open(os.path.join(self.tmp, key + '.cmd'), 'w', encoding='utf-8') as f:
+                f.write(busy)
+            host = subprocess.Popen([sys.executable, os.path.join(HERE, 'host.py'), self.settings, key], stdout=subprocess.PIPE, text=True)
+            with host:
+                pid = int(host.stdout.readline())
+                handle = kernel32.OpenProcess(0x100001, False, pid)         # chờ được và tắt được
+                out, end = os.path.join(self.tmp, key + '.out'), time.time() + 20
+                while not os.path.exists(out) and time.time() < end:        # tool đã làm xong lệnh (Secret Shop: bot giả đang chạy)
+                    time.sleep(0.05)
+                host.kill()
+            stopped = kernel32.WaitForSingleObject(handle, 10000) == 0
+            if not stopped:
+                kernel32.TerminateProcess(handle, 1)                        # test hỏng cũng không để lại tiến trình
+            kernel32.CloseHandle(handle)
+            self.assertTrue(os.path.exists(out) and stopped, f'{key}: dừng = {stopped}')
+
+
+class HotkeyTest(unittest.TestCase):
+    KEY = 'ctrl+alt+shift+f23'
+
+    def test_press(self):
+        hits = []
+        key = hotkey.Hotkey(self.KEY, lambda: hits.append(1))
+        with self.assertRaises(OSError):            # một phím chỉ một nơi giữ được
+            hotkey.Hotkey(self.KEY, print)
+        user32.PostThreadMessageW(key.thread_id, hotkey.WM_HOTKEY, 1, 0)
+        end = time.time() + 2
+        while not hits and time.time() < end:
+            time.sleep(0.01)
+        key.remove()
+        self.assertEqual(hits, [1])
+        hotkey.Hotkey(self.KEY, print).remove()     # đã trả phím lại
+
+    def test_names(self):
+        self.assertEqual([hotkey.parse(n) for n in ('f8', 'ctrl+alt+s', 'shift+page up', 'ctrl+pause', 'alt+`')],
+                         [(0, 0x77), (3, 0x53), (4, 0x21), (2, 3), (1, 0xC0)])
+        for bad in ('', 'ctrl', 'f25', 'win+s', 'é'):
+            with self.assertRaises(ValueError):
+                hotkey.parse(bad)
+
+
+class FrozenTest(unittest.TestCase):
+    def test_only_known_scripts(self):
+        with mock.patch.object(hub.runpy, 'run_path') as run:
+            for bad in ('../x.py', 'secret-shop/tests/run_tests.py', 'C:/x.py'):
+                self.assertEqual(hub.run_script(bad, []), 2)
+            run.assert_not_called()
+        for script in hub.SCRIPTS:
+            self.assertTrue(os.path.exists(os.path.join(hub.HERE, script)), script)
 
 
 if __name__ == '__main__':
-    sys.exit(0 if main() else 1)
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+    unittest.main()

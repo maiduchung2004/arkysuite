@@ -1,0 +1,110 @@
+"""Chẩn đoán: lưu khung hình khi có lỗi (luôn), quanh mỗi lần mua / refresh (khi bật), chỉ giữ 5 lần chạy gần nhất,
+và nút "Đóng gói báo lỗi" nén đủ thứ cần thiết vào một file zip. Không đụng tới game thật."""
+import glob
+import json
+import os
+import sys
+import tempfile
+import zipfile
+
+from _common import FakeWindow, e7bot, report, temp_logs
+import app
+
+
+def run_bot(diagnostics):
+    logs = temp_logs()
+    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png')      # bấm Buy -> FakeWindow báo lỗi (Done)
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=diagnostics)
+    bot._run()
+    return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
+
+
+def main():
+    results = []
+    logs, off = run_bot(False)
+    results.append(('lỗi khi đang chạy (tắt chẩn đoán) -> vẫn lưu khung hình (tới ~15 giây) trước lỗi',
+                    off and all('_error_' in f for f in off) and len(off) <= e7bot.RECENT_FRAMES, f'{len(off)} ảnh'))
+    logs, on = run_bot(True)
+    results.append(('bật chẩn đoán -> lưu thêm khung hình lúc quyết định mua', any('buy_friendship_decision' in f for f in on),
+                    ', '.join(on[:3])))
+    text = open(glob.glob(os.path.join(logs, 'run_*.log'))[0], encoding='utf-8').read()
+    results.append(('log ghi trạng thái chẩn đoán + nơi lưu ảnh lỗi', 'diagnostics=True' in text
+                    and 'frames before the error' in text, ''))
+
+    # chỉ giữ ảnh của 5 lần chạy gần nhất
+    for i in range(7):
+        os.makedirs(os.path.join(logs, 'diag', f'run_2026010{i}_000000'), exist_ok=True)
+    bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    bot._open_logfile()
+    bot._logfile.close()
+    kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*')))
+    results.append(('mở lần chạy mới -> chỉ giữ 4 thư mục ảnh cũ gần nhất (+ lần này = 5)', len(kept) == 4, kept))
+
+    # ảnh lúc lỗi phủ ~15 giây (đủ cho lần chờ refresh dài nhất 12 giây)
+    results.append(('ảnh lúc lỗi phủ ít nhất 12 giây trước lỗi',
+                    e7bot.RECENT_FRAMES * e7bot.RECENT_EVERY >= e7bot.SERVER_TIMEOUT, ''))
+
+    # lưu cuốn chiếu: đầy thì xoá ảnh cũ nhất, ảnh lúc lỗi không bị xoá
+    temp_logs()
+    real_max = e7bot.DIAG_MAX_IMAGES
+    e7bot.DIAG_MAX_IMAGES = 5
+    try:
+        bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None,
+                            diagnostics=True)
+        img = e7bot.imread(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'shop_1.png'))
+        for _ in range(3):
+            bot._remember(img)
+            bot._recent_at = 0
+        bot.dump_recent()
+        for i in range(8):
+            bot.diag(img, f'frame{i}')
+        names = sorted(os.listdir(bot._diag_dir))
+    finally:
+        e7bot.DIAG_MAX_IMAGES = real_max
+    normal = [n for n in names if 'frame' in n]
+    results.append(('đầy 5 ảnh -> giữ 5 ảnh mới nhất (frame3..frame7), 3 ảnh lúc lỗi vẫn còn',
+                    [n.split('_')[-1] for n in normal] == [f'frame{i}.jpg' for i in range(3, 8)]
+                    and sum('_error_' in n for n in names) == 3, ', '.join(names)))
+
+    # file báo lỗi chỉ lấy ảnh lúc lỗi + 60 ảnh mới nhất
+    logs = temp_logs()
+    run_dir = os.path.join(logs, 'diag', 'run_20261115_120000')
+    os.makedirs(run_dir)
+    for i in range(100):
+        e7bot.imwrite_jpg(os.path.join(run_dir, f'{i:04d}_120000_refresh_result.jpg'), img)
+    for i in range(5):
+        e7bot.imwrite_jpg(os.path.join(run_dir, f'{100 + i:04d}_120000_error_-{i}.00s.jpg'), img)
+    with open(os.path.join(logs, 'run_20261115_120000.log'), 'w') as f:
+        f.write('x')
+
+    # đóng gói báo lỗi
+    data = tempfile.mkdtemp()
+    real = e7bot.DATA, app.selftest
+    e7bot.DATA = data
+    app.selftest = lambda: open(os.path.join(data, 'selftest.txt'), 'w').write('selftest ok') and 0
+    with open(os.path.join(data, 'settings.json'), 'w') as f:
+        json.dump({'theme': 'dark', 'path': os.path.join(os.environ['USERPROFILE'], 'x')}, f)
+    with open(os.path.join(logs, 'history.csv'), 'w', encoding='utf-8-sig') as f:
+        f.write('h\n')
+    try:
+        path = app.build_report()
+    finally:
+        e7bot.DATA, app.selftest = real
+    names = zipfile.ZipFile(path).namelist()
+    kept = zipfile.ZipFile(path).read('settings.json').decode()
+    results.append(('file báo lỗi không có tên người dùng Windows', json.loads(kept)['path'] == '%USERPROFILE%' + os.sep + 'x', kept))
+    results.append(('đóng gói báo lỗi -> zip có selftest, settings, history, log chạy, ảnh chẩn đoán',
+                    path.startswith(os.path.join(data, 'reports')) and {'selftest.txt', 'settings.json',
+                                                                        'logs/history.csv'} <= set(names)
+                    and any(n.startswith('logs/run_') and n.endswith('.log') for n in names)
+                    and any(n.startswith('logs/diag/') and n.endswith('.jpg') for n in names),
+                    f'{len(names)} file'))
+    jpgs = [n for n in names if n.endswith('.jpg')]
+    results.append(('file báo lỗi gọn: 5 ảnh lúc lỗi + 60 ảnh chẩn đoán mới nhất (không lấy cả 100)',
+                    len(jpgs) == 65 and sum('_error_' in n for n in jpgs) == 5
+                    and not any('0039_' in n for n in jpgs) and any('0099_' in n for n in jpgs), f'{len(jpgs)} ảnh'))
+    return report(results)
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)
