@@ -1,4 +1,4 @@
-"""Dựng assets/arkysuite.ico và docs/logo.png từ assets/logo.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
 import os
 import pathlib
 import struct
@@ -55,7 +55,8 @@ if __name__ == '__main__':
     with open(os.path.join(HERE, 'assets', 'logo.svg'), encoding='utf-8') as f:
         svg = f.read()
     large = render(svg)
-    small = render(svg.replace('id="large"', 'id="large" display="none"').replace('id="small" display="none"', 'id="small"'))
+    medium, small = (render(svg.replace('id="large"', 'id="large" display="none"').replace(f'id="{part}" display="none"', f'id="{part}"')) for part in ('medium', 'small'))
     with open(os.path.join(HERE, 'assets', 'arkysuite.ico'), 'wb') as f:
-        f.write(ico([shrink(small if n <= 24 else large, n) for n in SIZES]))
+        f.write(ico([shrink(small if n <= 24 else medium if n <= 48 else large, n) for n in SIZES]))
     cv2.imwrite(os.path.join(HERE, 'docs', 'logo.png'), shrink(large, 256))
+    cv2.imwrite(os.path.join(HERE, 'docs', 'favicon.png'), shrink(medium, 96))

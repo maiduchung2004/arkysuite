@@ -1,4 +1,4 @@
-# Draft Helper
+# Draft Helper: Epic Seven RTA draft suggestions
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 

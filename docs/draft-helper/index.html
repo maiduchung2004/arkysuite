@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epic Seven RTA draft helper: picks and bans | Arkysuite</title>
+<meta name="description" content="Free World Arena draft helper for Epic Seven on PC. Reads the draft from your screen and suggests pre-bans, picks and the final ban from 150,039 top matches.">
+<link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/draft-helper/">
+<meta name="theme-color" content="#1a1446">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Arkysuite">
+<meta property="og:title" content="Epic Seven RTA draft helper: picks and bans | Arkysuite">
+<meta property="og:description" content="Free World Arena draft helper for Epic Seven on PC. Reads the draft from your screen and suggests pre-bans, picks and the final ban from 150,039 top matches.">
+<meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/draft-helper/">
+<meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
+<link rel="preload" href="../fonts/baloo2-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="sky">
+  <nav class="wrap bar" aria-label="Site">
+    <a class="brand" href="../"><img src="../logo.png" width="36" height="36" alt="">Arkysuite</a>
+    <a href="../#install">Install</a>
+    <a href="../#questions">Questions</a>
+    <a href="https://github.com/maiduchung2004/arkysuite">GitHub</a>
+  </nav>
+  <div class="wrap hero tool">
+    <div class="words">
+      <h1>Epic Seven RTA draft&nbsp;helper</h1>
+      <p class="lead">Reads a World Arena draft from your game window and suggests pre-bans, picks and the final ban. It only looks at the screen and never clicks.</p>
+      <div class="buttons">
+        <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.zip">Download for Windows</a>
+        <a class="button second" href="https://github.com/maiduchung2004/arkysuite">See the source code</a>
+      </div>
+      <p class="small">For Windows 10 and 11. Made for the Steam client, with the game in English.</p>
+    </div>
+    <img class="shot" src="../screenshot-draft.png" width="796" height="834" alt="Draft Helper in the middle of a World Arena draft: both teams, pre-bans and suggestions for the next pick with win and ban figures">
+  </div>
+  <div class="collar">
+    <svg viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="gold"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#f29a1f"/></linearGradient></defs>
+      <path d="M0 20 Q720 140 1440 20 V130 H0Z" style="fill:var(--bg)"/>
+      <g fill="none"><path d="M-20 18 Q720 141 1460 18" stroke="#173a66" stroke-width="30" vector-effect="non-scaling-stroke"/><path d="M-20 18 Q720 141 1460 18" stroke="url(#gold)" stroke-width="18" vector-effect="non-scaling-stroke"/></g>
+    </svg>
+    <div class="ground"></div>
+    <nav class="wrap gems" aria-label="Tools">
+      <a href="../secret-shop/">Secret Shop</a>
+      <a href="../draft-helper/" aria-current="page">Draft Helper</a>
+      <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
+    </nav>
+  </div>
+</header>
+<main>
+<section class="wrap pair top">
+  <div>
+    <h2>What each suggestion tells you</h2>
+    <p>The list changes with every card. For turns with two picks you also get three pairs that go well together.</p>
+    <p>Right-click a hero for win rate, usual pick number, gear sets, artifacts, good allies and counters.</p>
+  </div>
+  <div>
+    <table>
+      <tr><th>Picked</th><td>How many strong players would take this hero here</td></tr>
+      <tr><th>Win</th><td>How much the hero changes your chance to win, in percentage points, against an average choice</td></tr>
+      <tr><th>Ban&nbsp;risk</th><td>How often the hero is banned when the card can be banned</td></tr>
+      <tr><th>Matches</th><td>How many matches the figures come from. Trust small numbers less</td></tr>
+    </table>
+  </div>
+</section>
+<section class="coral">
+  <div class="wrap pair even">
+    <div class="picture"><img class="shot" src="../screenshot-hero.png" width="592" height="602" alt="Details of one hero: win rate, usual pick number, gear sets, artifacts, good allies and counters" loading="lazy"></div>
+    <div>
+      <h2>How good are the suggestions?</h2>
+      <p>The tool learned from 119,751 matches of top players and was then tested on 30,288 later ones.</p>
+      <table>
+        <tr><th>Test</th><th class="n">Draft Helper</th><th class="n">Simple rule</th></tr>
+        <tr><td>The real pick is among its 5 suggestions</td><td class="n">59.9%</td><td class="n">44.9%</td></tr>
+        <tr><td>Finds the card that gets banned, first picker</td><td class="n">59.4%</td><td class="n">46.1%</td></tr>
+        <tr><td>Finds the card that gets banned, second picker</td><td class="n">61.4%</td><td class="n">56.8%</td></tr>
+        <tr><td>Finds the winner from the 10 heroes</td><td class="n">62.4%</td><td class="n">57.7%</td></tr>
+      </table>
+      <p class="note">The simple rule takes the most popular heroes, or rates each hero on its own. These are tests on past matches, not a promise that you will win more.</p>
+    </div>
+  </div>
+</section>
+<section class="wrap">
+  <h2>How is it different from the game's Ban Pick Assistant?</h2>
+  <div class="scroll"><table>
+    <tr><th></th><th>Draft Helper</th><th>Ban Pick Assistant</th></tr>
+    <tr><th>Where</th><td>World Arena, every league</td><td>Ranked matches below the Champion league</td></tr>
+    <tr><th>Pre-bans</th><td>Suggested</td><td>No suggestions</td></tr>
+    <tr><th>Picks</th><td>A list with figures and reasons, plus pairs</td><td>Up to three heroes you own</td></tr>
+    <tr><th>Final ban</th><td>A list with figures</td><td>One highlighted card</td></tr>
+    <tr><th>Counters, allies, gear</th><td>On a right-click</td><td>No</td></tr>
+  </table></div>
+  <p class="note">The right column follows the game's update notes of 2 April 2026. The game may have changed since.</p>
+</section>
+<section class="cream">
+  <div class="wrap halves">
+    <div>
+      <h2>How to use it</h2>
+      <ol>
+        <li>Start Arkysuite and choose <b>Draft Helper</b>. The first start downloads about 42 MB of pictures.</li>
+        <li>In <b>My heroes</b>, tick the heroes you own. Only those are suggested for your turns.</li>
+        <li>Start a match. The board follows the game by itself.</li>
+        <li>If a hero is wrong or missing, click the card and choose the right one.</li>
+      </ol>
+      <p>Without a match you can fill the board yourself and practise drafts.</p>
+      <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/draft-helper/README.md">Full guide to Draft Helper</a></p>
+    </div>
+    <div>
+      <h2>What it cannot do</h2>
+      <ul>
+        <li>It has read 28 recorded matches without a mistake, but it has <b>not been tried in a live match yet</b>.</li>
+        <li>It does not know your gear, speed or artifacts, or your opponent's.</li>
+        <li>The data comes from the top 100 players of each server except Foundry, and the opponents they meet often. Other ranks may play differently.</li>
+        <li>Nobody has confirmed that the publisher allows tools like this. Use it at your own risk.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Arkysuite is an unofficial fan project. It is not affiliated with, endorsed by or supported by Smilegate, Super Creative, STOVE or Steam. <i>Epic Seven</i>, its characters and all related names and images belong to their owners.</p>
+    <p>Free under the <a href="https://github.com/maiduchung2004/arkysuite/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/maiduchung2004/arkysuite">Source code</a>, <a href="https://github.com/maiduchung2004/arkysuite/releases">all versions</a>, <a href="https://github.com/maiduchung2004/arkysuite/issues">report a problem</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

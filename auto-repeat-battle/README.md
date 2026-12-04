@@ -1,4 +1,4 @@
-# Auto Repeat Battle
+# Auto Repeat Battle for Epic Seven
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
