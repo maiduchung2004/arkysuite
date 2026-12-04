@@ -11,22 +11,27 @@ import cv2
 import numpy as np
 
 SS = 4          # vẽ to gấp 4 rồi thu nhỏ: viền mịn
+# gold: nút chính (Start), thanh tiến độ, tab đang chọn; accent (xanh Arky): công tắc, ô tích, chữ nổi bật. Giữ khớp với PALETTES trong hub.py
 PALETTES = {
-    'light': {'bg': '#f3f4f6', 'panel': '#ffffff', 'card': '#ffffff', 'hover': '#e6e8eb', 'fg': '#1f2328', 'muted': '#5f6670', 'disabled': '#a0a6ad',
-              'border': '#cfd3d8', 'accent': '#1a73e8', 'accent_fg': '#ffffff', 'accent_hover': '#1765cc', 'ok': '#188038', 'bad': '#d93025',
-              'warn': '#b06000', 'slot': '#79aee2'},            # slot: nền ô pre-ban của Draft Helper (None = màu mặc định)
-    'dark': {'bg': '#202124', 'panel': '#303134', 'card': '#292a2d', 'hover': '#3c4043', 'fg': '#e8eaed', 'muted': '#9aa0a6', 'disabled': '#6f7378',
-             'border': '#5f6368', 'accent': '#8ab4f8', 'accent_fg': '#202124', 'accent_hover': '#aecbfa', 'ok': '#81c995', 'bad': '#f28b82',
-             'warn': '#fdd663', 'slot': None}}
+    'light': {'bg': '#f5f3fc', 'panel': '#ffffff', 'card': '#ffffff', 'hover': '#e8e4f7', 'fg': '#1c1640', 'muted': '#615b84', 'disabled': '#a29dbb',
+              'border': '#cbc5e3', 'accent': '#2359b3', 'accent_fg': '#ffffff', 'accent_hover': '#1b4a98', 'ok': '#146b30', 'bad': '#b5263d',
+              'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640', 'gold_hover': '#e3a00a',
+              'slot': '#79aee2'},                               # slot: nền ô pre-ban của Draft Helper (None = màu mặc định)
+    'dark': {'bg': '#181336', 'panel': '#282154', 'card': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'disabled': '#7671a2',
+             'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
+             'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_SYMBOL = {'light': '☾', 'dark': '☀'}     # nút đổi màu nền: đang Sáng -> mặt trăng, đang Tối -> mặt trời
 
 
 def dark_title_bar(window, dark):
-    """Thanh tiêu đề tối / sáng (Windows 10 2004+); không hỗ trợ thì bỏ qua."""
+    """Thanh tiêu đề tối / sáng (Windows 10 2004+), cùng màu nền cửa sổ (Windows 11); không hỗ trợ thì bỏ qua."""
     try:
         window.update_idletasks()
         hwnd, value = ctypes.windll.user32.GetParent(window.winfo_id()), ctypes.c_int(int(dark))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
+        r, g, b = hex_rgb(PALETTES['dark' if dark else 'light']['bg'])
+        value = ctypes.c_int(r | g << 8 | b << 16)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))       # DWMWA_CAPTION_COLOR
         ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)      # chỉ vẽ lại khung, không lấy focus
     except (OSError, AttributeError):
         pass
@@ -197,7 +202,7 @@ def png_data(rgba):
 class Skin:
     """Tạo / cập nhật ảnh và element ttk cho bảng màu hiện tại. Gọi `apply(palette)` mỗi lần đổi màu nền."""
 
-    BUTTONS = ('', 'Accent.', 'Warn.', 'Danger.')     # kiểu nút: thường / chính / tạm dừng / dừng
+    BUTTONS = ('', 'Accent.', 'Danger.')              # kiểu nút: thường / chính / dừng
     PILLS = ('muted', 'accent', 'ok', 'warn', 'bad')  # màu nhãn trạng thái (khoá trong bảng màu)
     SWITCH_FRAMES = 4                                  # khung hình núm công tắc đang trượt (app.slide_switch)
 
@@ -228,8 +233,7 @@ class Skin:
         size = 2 * r + px(8)
         colors = {
             '': (c['panel'], c['hover'], c['border'], mix(c['panel'], c['border'], 0.8)),
-            'Accent.': (c['accent'], c['accent_hover'], c['accent_hover'], None),
-            'Warn.': (c['warn'], mix(c['warn'], c['fg'], 0.15), mix(c['warn'], c['fg'], 0.25), None),
+            'Accent.': (c['gold'], c['gold_hover'], c['gold_hover'], None),
             'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25), None),
         }
         b = r + px(2)
@@ -295,7 +299,7 @@ class Skin:
                                          px(400)))
         self._put('tab', stretch(underline(px(12), px(12), px(2), c['bg']), px(4), 0, px(160)))
         self._put('tab_hover', stretch(underline(px(12), px(12), px(2), c['border']), px(4), 0, px(160)))
-        self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['accent']), px(4), 0, px(160)))
+        self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['gold']), px(4), 0, px(160)))
         # nhãn trạng thái dạng viên thuốc: nền nhạt cùng màu chữ
         ph = px(22)
         for key in self.PILLS:

@@ -336,7 +336,7 @@ class App:
         self.scan_btn = self._tr(ttk.Button(row, command=self.scan), 'btn_scan')
         self.start_btn = self._tr(ttk.Button(row, command=self.start, style='Row.Accent.TButton'), 'btn_start')
         self.pause_btn = ttk.Button(row, command=self.toggle_pause, state='disabled', text=t('btn_pause'),
-                                    style='Row.Warn.TButton')
+                                    style='Row.TButton')
         self.stop_btn = self._tr(ttk.Button(row, command=self.stop, state='disabled', style='Row.Danger.TButton'),
                                  'btn_stop')
         # 4 nút rộng bằng nhau, chia đều hết chiều ngang cột trái (không chừa khoảng trống bên phải)
@@ -586,10 +586,11 @@ class App:
         s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
         s.map('TButton', foreground=[('disabled', c['disabled'])])
         s.configure('Card.TButton', background=c['card'])
-        for kind in ('Accent', 'Warn', 'Danger'):     # Start / Tạm dừng / Dừng
-            s.configure(f'{kind}.TButton', foreground=c['accent_fg'], padding=(16, 2), font=(FONT + ' Semibold', 9))
+        for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):     # Start / Dừng
+            s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
             s.configure(f'Row.{kind}.TButton', padding=(6, 2))     # hàng 4 nút rộng bằng nhau: nút dài nhất ("Tạm dừng") kéo rộng cả cột
+        s.configure('Row.TButton', padding=(6, 2))
         s.configure('Icon.TButton', padding=(2, 0), font=('Segoe UI Symbol', 11))
         # ô nhập bo góc (ảnh vẽ sẵn; Bad.TEntry = viền đỏ khi nhập sai); mọi ô nhập đều nằm trong khung bo góc
         s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
@@ -603,8 +604,8 @@ class App:
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
         s.configure('TSeparator', background=c['border'])
-        s.configure('Run.Horizontal.TProgressbar', background=c['accent'], troughcolor=c['hover'],
-                    bordercolor=c['hover'], lightcolor=c['accent'], darkcolor=c['accent'], thickness=6)
+        s.configure('Run.Horizontal.TProgressbar', background=c['gold'], troughcolor=c['hover'],
+                    bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
         # tab gạch chân (ảnh vẽ sẵn): tab đang chọn chữ đậm màu + gạch màu nhấn
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))

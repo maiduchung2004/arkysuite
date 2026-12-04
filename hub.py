@@ -39,12 +39,12 @@ WARNING = ('{} clicks inside the game for you.\n\n'
            'This may break the Terms of Service of the game.\n'
            'Your account may be suspended or permanently banned.\n\n'
            'Use it at your own risk.')
-ICON_SIZES = (24, 32, 40, 48)
-# Bảng màu: lấy từ các tool để hai phần liền nhau
-PALETTES = {'light': {'bg': '#f3f4f6', 'menu': '#e8eaed', 'hover': '#dcdfe3', 'fg': '#1f2328', 'muted': '#5f6670', 'border': '#cfd3d8',
-                      'accent': '#1a73e8', 'ok': '#188038', 'bad': '#d93025', 'warn': '#b06000'},
-            'dark': {'bg': '#202124', 'menu': '#292a2d', 'hover': '#3c4043', 'fg': '#e8eaed', 'muted': '#9aa0a6', 'border': '#5f6368',
-                     'accent': '#8ab4f8', 'ok': '#81c995', 'bad': '#f28b82', 'warn': '#fdd663'}}
+ICON_SIZES, ARKY_SIZES = (24, 32, 40, 48), (144, 180, 216, 288)
+# Bảng màu: lấy từ các tool (shared/ui_style.py) để hai phần liền nhau
+PALETTES = {'light': {'bg': '#f5f3fc', 'menu': '#eae6f8', 'hover': '#dcd6f1', 'fg': '#1c1640', 'muted': '#615b84', 'border': '#cbc5e3',
+                      'accent': '#2359b3', 'ok': '#146b30', 'bad': '#b5263d', 'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640'},
+            'dark': {'bg': '#181336', 'menu': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'border': '#5d549a',
+                     'accent': '#8fcbff', 'ok': '#81d8a5', 'bad': '#ff8d93', 'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336'}}
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void_p
@@ -112,7 +112,7 @@ class Page:
         back = c['bg'] if here else c['hover'] if hover else c['menu']
         for w in self.parts:
             w.configure(bg=back)
-        self.mark.configure(bg=c['accent'] if here else back)
+        self.mark.configure(bg=c['gold'] if here else back)
         self.title.configure(fg=c['fg'])
         color, text = self.state.get('status') or ('muted', self.note)
         self.label.configure(text=text, fg=c.get(color, c['muted']))
@@ -190,6 +190,9 @@ class Hub:
                                              command=command)
                                    for text, command in (('Start', lambda: self.open(self.page)), ('Cancel', self.refuse)))
         self.pages = [page(self, *tool) for tool in tools]
+        self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
+        self.arky = tk.Label(self.menu, image=self.picture, bd=0)
+        self.menu.bind('<Configure>', self.seat_arky)
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
             root.geometry('+{}+{}'.format(*pos))
@@ -202,8 +205,15 @@ class Hub:
     def px(self, n):
         return max(1, round(n * self.scale))
 
-    def load_icon(self, pattern):
-        size = min(ICON_SIZES, key=lambda n: abs(n - 28 * self.scale))
+    def seat_arky(self, event):
+        """Arky ngồi ở góc dưới danh sách. Dùng place để cửa sổ không to thêm; không đủ chỗ thì ẩn."""
+        if event.height >= max(p.row.winfo_y() + p.row.winfo_reqheight() for p in self.pages) + self.arky.winfo_reqheight() + self.px(16):
+            self.arky.place(relx=0.5, rely=1, y=-self.px(6), anchor='s')
+        else:
+            self.arky.place_forget()
+
+    def load_icon(self, pattern, sizes=ICON_SIZES, want=28):
+        size = min(sizes, key=lambda n: abs(n - want * self.scale))
         try:
             return tk.PhotoImage(master=self.root, file=pattern.format(size))
         except tk.TclError:
@@ -216,10 +226,11 @@ class Hub:
         self.root.configure(bg=c['bg'])
         self.menu.configure(bg=c['menu'])
         self.menu.winfo_children()[0].configure(bg=c['menu'])
+        self.arky.configure(bg=c['menu'])
         for w in (self.content, self.notice, self.notice_text.master):
             w.configure(bg=c['bg'])
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
-        self.again.configure(bg=c['accent'], fg=c['bg'], activebackground=c['accent'], activeforeground=c['bg'])
+        self.again.configure(bg=c['gold'], fg=c['gold_fg'], activebackground=c['gold'], activeforeground=c['gold_fg'])
         self.cancel.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
         for p in self.pages:
             p.paint()
@@ -233,10 +244,13 @@ class Hub:
         self.brushes = True
 
     def title_bar(self):
-        """Thanh tiêu đề tối / sáng theo màu đang dùng."""
+        """Thanh tiêu đề theo màu đang dùng (Windows 11: cùng màu nền cửa sổ; bản cũ hơn: tối / sáng)."""
         self.root.update_idletasks()
         hwnd, value = user32.GetParent(self.root.winfo_id()), ctypes.c_int(int(self.cfg['theme'] == 'dark'))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
+        r, g, b = (n >> 8 for n in self.root.winfo_rgb(self.colors['bg']))
+        value = ctypes.c_int(r | g << 8 | b << 16)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))       # DWMWA_CAPTION_COLOR
         user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)          # chỉ vẽ lại khung, không lấy focus
 
     # ------------------------------------------------------------ chọn và mở tool

@@ -33,7 +33,7 @@ def main():
             ui_data({'language': 'en', 'theme': theme})
             a = app.App()
             c, s = a.palette(), a.style
-            surfaces = {'bg': ('TButton', 'Accent.TButton', 'Warn.TButton', 'Danger.TButton', 'Icon.TButton',
+            surfaces = {'bg': ('TButton', 'Accent.TButton', 'Row.TButton', 'Danger.TButton', 'Icon.TButton',
                                'TCombobox', 'TNotebook.Tab', 'Card.TFrame', 'ok.Pill.TLabel', 'warn.Pill.TLabel'),
                         'card': ('Card.TButton', 'Card.TLabel', 'TEntry', 'Bad.TEntry', 'Card.TCombobox',
                                  'TCheckbutton', 'Switch.TCheckbutton', 'A2.Switch.TCheckbutton')}

@@ -56,7 +56,7 @@ class Pictures:
         def make():
             src = _read('round', code) if code else None
             if src is None or back:
-                disc = rounded_rect(size, size, size / 2, back or '#4a4d52', mix(back, '#0b3a70', 0.35) if back else '#6f7378')
+                disc = rounded_rect(size, size, size / 2, back or '#453c80', mix(back, '#0b3a70', 0.35) if back else '#7671a2')
                 if src is None:
                     return disc
             rgb, a = _resize(src, size, size)
@@ -75,7 +75,7 @@ class Pictures:
         def make():
             src, out = _read(kind, code), np.zeros((size, size, 4), np.float32)
             if src is None:
-                return rounded_rect(size, size, size / 4, '#4a4d52')
+                return rounded_rect(size, size, size / 4, '#453c80')
             k = size / max(src.shape[:2])
             w, h = max(1, round(src.shape[1] * k)), max(1, round(src.shape[0] * k))
             rgb, a = _resize(src, w, h)
@@ -131,7 +131,7 @@ class Tip:
         self.win = tk.Toplevel(self.widget)
         self.win.overrideredirect(True)
         self.win.attributes('-topmost', True)
-        tk.Label(self.win, text=self.text, bg='#3c4043', fg='#e8eaed', font=(FONT, 8), padx=6, pady=2).pack()
+        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2).pack()
         self.win.update_idletasks()
         x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.win.winfo_reqwidth()
         self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
