@@ -238,6 +238,27 @@ class HubTest(unittest.TestCase):
         self.assertEqual(got, '7')
         self.close_all()
 
+    def test_colors_match_the_tools(self):
+        import ui_style
+        for theme, colors in hub.PALETTES.items():
+            for key in set(colors) - {'menu', 'hover'}:
+                self.assertEqual(colors[key], ui_style.PALETTES[theme][key], f'{theme} {key}')
+
+    def test_arky_never_covers_the_list_or_widens_it(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        self.pump()
+        self.assertTrue(h.arky.winfo_ismapped())
+        rows = max(p.row.winfo_rooty() + p.row.winfo_height() for p in h.pages)
+        self.assertGreater(h.arky.winfo_rooty(), rows)
+        self.assertLessEqual(h.arky.winfo_reqwidth(), h.menu.winfo_reqwidth())
+        height = h.root.winfo_height()
+        h.root.geometry(f'{h.root.winfo_width()}x{rows - h.root.winfo_rooty() + h.px(60)}')        # cửa sổ thấp: ẩn
+        self.pump()
+        self.assertFalse(h.arky.winfo_ismapped())
+        h.root.geometry(f'{h.root.winfo_width()}x{height}')
+        self.pump()
+        self.assertTrue(h.arky.winfo_ismapped())
+
     def test_shop_runs_with_the_small_bar(self):
         h = self.open(tool='secret-shop')
         self.ready(self.shop)

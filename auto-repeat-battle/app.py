@@ -375,8 +375,8 @@ class App:
         s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
         s.map('TButton', foreground=[('disabled', c['disabled'])])
         s.configure('Card.TButton', background=c['card'])
-        for kind in ('Accent', 'Warn', 'Danger'):
-            s.configure(f'{kind}.TButton', foreground=c['accent_fg'], padding=(16, 2), font=(FONT + ' Semibold', 9))
+        for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
+            s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
             s.configure(f'Row.{kind}.TButton', padding=(6, 2))     # hàng 4 nút: chữ tiếng Việt dài kéo rộng cả cột
         s.configure('Row.TButton', padding=(6, 2))
@@ -390,8 +390,8 @@ class App:
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
         s.configure('TSeparator', background=c['border'])
-        s.configure('Run.Horizontal.TProgressbar', background=c['accent'], troughcolor=c['hover'],
-                    bordercolor=c['hover'], lightcolor=c['accent'], darkcolor=c['accent'], thickness=6)
+        s.configure('Run.Horizontal.TProgressbar', background=c['gold'], troughcolor=c['hover'],
+                    bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])])
