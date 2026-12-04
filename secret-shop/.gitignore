@@ -1,0 +1,14 @@
+# Python environments
+.venv/
+.venv-build/
+__pycache__/
+*.pyc
+
+# User data (the tool keeps it in %LOCALAPPDATA%\E7SecretShop; older builds kept it here)
+logs/
+settings.json
+selftest.txt
+
+# Build output
+build/
+dist/

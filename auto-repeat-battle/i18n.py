@@ -1,0 +1,294 @@
+"""Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
+chọn (cùng cách làm với tool Secret Shop)."""
+
+LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
+_lang = 'en'
+
+
+def set_language(code):
+    global _lang
+    _lang = code if code in LANGUAGES else 'en'
+
+
+def get_language():
+    return _lang
+
+
+def t(key, **kw):
+    text = STRINGS[key][_lang]
+    return text.format(**kw) if kw else text
+
+
+STRINGS = {
+    # ------------------------------------------------------------------ engine (rbsc.py)
+    'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
+    'err_need_admin': {
+        'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
+        'vi': 'Windows chặn click vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
+    'err_no_rect': {
+        'en': 'Cannot get the game area (is the window minimized?).',
+        'vi': 'Không lấy được vùng game (cửa sổ bị thu nhỏ?).'},
+    'err_assets_missing': {
+        'en': 'Missing template assets/{name}.png (run build_assets.py).',
+        'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
+    'err_game_closed': {'en': 'The game window was closed.', 'vi': 'Cửa sổ game đã đóng.'},
+    'err_small': {
+        'en': 'The game window is too small (needs at least {min}px wide).',
+        'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
+    'err_no_capture': {
+        'en': 'Cannot capture the game screen (is the window minimized?).',
+        'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).'},
+    'err_pointer': {
+        'en': 'The real mouse keeps moving over the game window: stopped to avoid a wrong click.',
+        'vi': 'Chuột thật cứ di chuyển trên cửa sổ game: dừng để không bấm nhầm.'},
+    'err_screen_changed': {
+        'en': 'The screen changed before clicking {what}.',
+        'vi': 'Màn hình đã đổi trước khi bấm {what}.'},
+    'what_leif': {'en': 'the Leif option', 'vi': 'ô Leif'},
+    'what_clear': {'en': 'the CLEAR screen', 'vi': 'màn CLEAR'},
+    'done_no_energy_limit': {
+        'en': 'Out of Energy (used {used} Leif).',
+        'vi': 'Hết Energy (đã dùng {used} Leif).'},
+    'done_no_energy_off': {
+        'en': 'Out of Energy (buying with Leif is off).',
+        'vi': 'Hết Energy (chưa bật mua bằng Leif).'},
+    'err_popup_layout': {
+        'en': 'The Energy popup does not match the known layout (out of Leif?): pressed Cancel.',
+        'vi': 'Popup mua Energy khác bố cục đã biết (có thể đã hết Leif): đã bấm Cancel.'},
+    'err_leif_select': {
+        'en': 'Could not select the Leif option in the Energy popup: pressed Cancel, bought nothing.',
+        'vi': 'Không chọn được ô Leif trong popup mua Energy: đã bấm Cancel, không mua.'},
+    'err_after_buy': {
+        'en': 'After Buy, the game did not return to the Ready / Try again screen as expected.',
+        'vi': 'Sau khi bấm Buy, không quay về màn Ready / Try again như dự kiến.'},
+    'log_bought': {
+        'en': 'Bought {energy} Energy with 1 Leif (used {used}).',
+        'vi': 'Đã mua {energy} Energy bằng 1 Leif (đã dùng {used}).'},
+    'err_stuck': {
+        'en': 'Clicked {what} {n} times but the screen did not change.',
+        'vi': 'Bấm {what} {n} lần nhưng màn hình không đổi.'},
+    'err_clear_stuck': {
+        'en': 'Tapped many times but the CLEAR screen did not go away.',
+        'vi': 'Chạm nhiều lần vẫn không qua màn CLEAR.'},
+    'err_not_ready': {
+        'en': 'No stage screen found (stage info with Ready, team screen with Start, or Try again).',
+        'vi': 'Không thấy màn của bàn cần đánh (thông tin bàn có nút Ready, màn xếp đội có nút Start, hoặc Try again).'},
+    'err_auto_off_start': {
+        'en': 'AUTO is off on the Ready screen: turn AUTO on before starting.',
+        'vi': 'Công tắc AUTO trên màn Ready đang tắt: bật AUTO trước khi chạy.'},
+    'warn_no_supporter': {
+        'en': 'No supporter selected: the Ready screen has no AUTO switch to check. Make sure AUTO is on in battle '
+              '(the tool stops if a battle runs past the time limit).',
+        'vi': 'Chưa chọn supporter: màn Ready không có công tắc AUTO để kiểm tra. Hãy chắc chắn AUTO đang bật trong '
+              'trận (trận quá thời gian tối đa thì tool dừng).'},
+    'err_auto_off': {
+        'en': 'AUTO is off on the Ready screen: stopped.',
+        'vi': 'Công tắc AUTO trên màn Ready đang tắt: dừng.'},
+    'log_begin': {
+        'en': 'Start: {runs} battles, buy Energy with Leif: {buy}.',
+        'vi': 'Bắt đầu: {runs} trận, mua Energy bằng Leif: {buy}.'},
+    'buy_on': {'en': 'on (max {max})', 'vi': 'bật (tối đa {max})'},
+    'buy_off': {'en': 'off', 'vi': 'tắt'},
+    'unlimited': {'en': 'unlimited', 'vi': 'không giới hạn'},
+    'done_runs': {'en': 'Finished {runs} battles.', 'vi': 'Xong {runs} trận.'},
+    'log_time_limit': {
+        'en': 'Time limit: stop after {mins} min (the current battle is finished first).',
+        'vi': 'Giới hạn thời gian: dừng sau {mins} phút (đánh xong trận đang dở rồi mới dừng).'},
+    'done_time': {
+        'en': 'Time limit of {mins} min reached: finished {runs} battles.',
+        'vi': 'Hết {mins} phút đã đặt: đã đánh {runs} trận.'},
+    'log_started': {
+        'en': 'Battle {n}/{total}: pressed Start.',
+        'vi': 'Trận {n}/{total}: đã bấm Start.'},
+    'log_won': {
+        'en': 'Won battle {n}/{total} ({secs} s).',
+        'vi': 'Thắng trận {n}/{total} ({secs} giây).'},
+    'err_unknown_popup': {
+        'en': 'An unknown popup appeared on the Ready screen (for example a full inventory).',
+        'vi': 'Có popup lạ trên màn Ready (ví dụ túi đồ đầy).'},
+    'err_static': {
+        'en': 'An unknown screen stayed still for over {secs} s (battle lost or unknown popup?): stopped.',
+        'vi': 'Màn hình lạ đứng yên quá {secs} giây (có thể đã thua trận hoặc có popup lạ): dừng.'},
+    'err_defeat': {
+        'en': 'The battle ended on Try again without a CLEAR screen: probably lost. Stopped (Try again not pressed).',
+        'vi': 'Trận kết thúc ở màn Try again mà không có màn CLEAR: có thể đã thua. Dừng (không bấm Try again).'},
+    'err_battle_timeout': {
+        'en': 'A battle took longer than {mins} min: stopped.',
+        'vi': 'Trận kéo dài quá {mins} phút: dừng.'},
+    'stopped': {'en': 'Stopped on request.', 'vi': 'Đã dừng theo yêu cầu.'},
+    'log_quick_off': {
+        'en': 'The team screen is in Quick Battling mode: switched it off (lightning button).',
+        'vi': 'Màn xếp đội đang ở chế độ Quick Battling: đã tắt (nút sấm sét).'},
+    'log_friend_cancel': {
+        'en': 'Friend request: pressed Cancel.',
+        'vi': 'Mời kết bạn: đã bấm Cancel.'},
+    'log_popup_closed': {'en': 'Closed a "Tap to close" popup.', 'vi': 'Đã đóng một popup "Tap to close".'},
+    'err_popup_stuck': {
+        'en': 'Tapped many times but the "Tap to close" popups did not go away.',
+        'vi': 'Chạm nhiều lần vẫn không đóng được popup "Tap to close".'},
+    'err_unknown_screen': {
+        'en': 'No known screen for over {secs} s outside a battle: stopped.',
+        'vi': 'Quá {secs} giây không nhận ra màn hình nào (ngoài lúc đang đánh): dừng.'},
+    'err_unexpected': {'en': 'Error: {err}', 'vi': 'Lỗi: {err}'},
+    'log_connection_lost': {
+        'en': 'The game lost its connection: tapping the message to reconnect.',
+        'vi': 'Game mất kết nối: chạm vào thông báo để kết nối lại.'},
+    'log_reconnected': {'en': 'The game reconnected: continuing.', 'vi': 'Game đã kết nối lại: chạy tiếp.'},
+    'err_connection': {
+        'en': 'The game could not reconnect for over {secs} s: stopped.',
+        'vi': 'Game không kết nối lại được sau {secs} giây: dừng.'},
+    'what_reconnect': {'en': 'the connection error message', 'vi': 'thông báo mất kết nối'},
+    'log_diag_saved': {
+        'en': 'Saved the last {n} screenshots before the error (about 15 s) to {folder}',
+        'vi': 'Đã lưu {n} ảnh màn hình ngay trước lỗi (khoảng 15 giây) vào {folder}'},
+    'log_pause_requested': {
+        'en': 'Pausing at the next safe point (between battles, before pressing a button)...',
+        'vi': 'Sẽ tạm dừng ở điểm an toàn kế tiếp (giữa hai trận, trước khi bấm nút)...'},
+    'log_paused': {
+        'en': 'Paused. You can use the game; bring it back to the stage screen, then press Resume.',
+        'vi': 'Đã tạm dừng. Có thể dùng game; đưa game về lại màn bàn đánh rồi bấm Chạy tiếp.'},
+    'log_resumed': {'en': 'Resumed.', 'vi': 'Chạy tiếp.'},
+    'log_skip_button': {'en': 'Skip (then Confirm).', 'vi': 'Bấm Skip (rồi Confirm).'},
+    'log_wait_minimized': {
+        'en': 'Game minimized: waiting until it is restored.',
+        'vi': 'Game bị thu nhỏ: chờ mở lại.'},
+    'log_restored': {'en': 'Game restored: continuing.', 'vi': 'Game đã mở lại: chạy tiếp.'},
+    'rec_begin': {
+        'en': 'Recording to {folder} (capture only, no clicks). Play one battle yourself, then press Stop.',
+        'vi': 'Ghi hình vào {folder} (chỉ chụp, không bấm). Tự đánh 1 trận rồi bấm Dừng.'},
+    'rec_game_closed': {
+        'en': 'The game window was closed: recording stopped.',
+        'vi': 'Cửa sổ game đã đóng: dừng ghi hình.'},
+    'rec_end': {
+        'en': 'Recording stopped: {n} images in {folder}.',
+        'vi': 'Đã dừng ghi hình: {n} ảnh trong {folder}.'},
+    'err_no_window': {
+        'en': 'Epic Seven window (Steam) not found.',
+        'vi': 'Không tìm thấy cửa sổ Epic Seven (bản Steam).'},
+
+    # ------------------------------------------------------------------ giao diện (app.py)
+    'sec_game': {'en': 'Game window', 'vi': 'Cửa sổ game'},
+    'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
+    'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
+    'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
+    'sec_battles': {'en': 'Battles', 'vi': 'Trận đấu'},
+    'lbl_runs': {'en': 'Battles to run', 'vi': 'Số trận cần đánh'},
+    'lbl_timeout': {'en': 'Max minutes per battle', 'vi': 'Một trận tối đa (phút)'},
+    'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
+    'note_max_minutes': {
+        'en': 'Empty = no limit',
+        'vi': 'Để trống = không giới hạn'},
+    'sec_energy': {'en': 'Energy', 'vi': 'Energy'},
+    'opt_buy': {
+        'en': 'Buy Energy with Leif',
+        'vi': 'Mua Energy bằng Leif'},
+    'lbl_max_leif': {'en': 'Max Leif', 'vi': 'Leif tối đa'},
+    'note_leif': {
+        'en': 'Empty = no limit',
+        'vi': 'Để trống = không giới hạn'},
+    'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
+    'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
+    'btn_record': {'en': 'Record', 'vi': 'Ghi hình'},
+    'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
+    'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
+    'card_runs': {'en': 'Battles', 'vi': 'Trận'},
+    'card_leif': {'en': 'Leif used', 'vi': 'Leif đã dùng'},
+    'card_time': {'en': 'Time', 'vi': 'Thời gian'},
+    'st_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},
+    'st_running': {'en': 'Running', 'vi': 'Đang chạy'},
+    'st_recording': {'en': 'Recording', 'vi': 'Đang ghi hình'},
+    'st_stopping': {'en': 'Stopping...', 'vi': 'Đang dừng...'},
+    'st_pausing': {'en': 'Pausing...', 'vi': 'Sắp tạm dừng...'},
+    'st_paused': {'en': 'Paused', 'vi': 'Tạm dừng'},
+    'st_waiting': {'en': 'Waiting: game minimized', 'vi': 'Chờ: game đang thu nhỏ'},
+    'st_done': {'en': 'Done', 'vi': 'Xong'},
+    'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
+    'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
+    'eta': {
+        'en': '~{per} s per battle · about {left} left',
+        'vi': 'Mỗi trận ~{per} giây · còn khoảng {left}'},
+    'first_battle': {'en': 'Running the first battle...', 'vi': 'Đang đánh trận đầu tiên...'},
+    'hint': {
+        'en': 'Open the stage (Ready or team screen), then press Start.',
+        'vi': 'Mở bàn cần đánh (màn Ready hoặc màn xếp đội), rồi bấm Bắt đầu.'},
+    'err_hotkey': {
+        'en': 'Could not register the stop key {key}: {err}',
+        'vi': 'Không đăng ký được phím dừng {key}: {err}'},
+    'title_running': {'en': 'Running', 'vi': 'Đang chạy'},
+    'ask_close': {'en': 'The tool is running. Stop and close?', 'vi': 'Tool đang chạy. Dừng và đóng?'},
+    'title_error': {'en': 'Error', 'vi': 'Lỗi'},
+    'err_other_tool': {'en': '{name} is running. Stop it first: two tools tapping the game at once would clash.',
+                       'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
+    'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
+    'subtitle': {'en': 'Specialty Change', 'vi': 'Specialty Change'},
+    'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
+    # cửa sổ game: cỡ, ghim
+    'size_label': {'en': 'Size', 'vi': 'Kích thước'},
+    'btn_apply': {'en': 'Apply', 'vi': 'Áp dụng'},
+    'pin_game': {'en': 'Keep game on top', 'vi': 'Ghim game lên trên cùng'},
+    'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
+    'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
+    'size_auto': {
+        'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
+        'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.'},
+    'size_auto_fail': {
+        'en': 'Could not resize the game window to 16:9 ({reason}) - running at the current size.',
+        'vi': 'Không tự đổi được cửa sổ game về 16:9 ({reason}) - vẫn chạy với kích thước hiện tại.'},
+    'size_fail_fullscreen': {
+        'en': 'The game is in fullscreen mode: switch to windowed mode in the game settings and try again.',
+        'vi': 'Game đang ở chế độ toàn màn hình: chuyển sang chế độ cửa sổ trong cài đặt game rồi thử lại.'},
+    'size_fail_too_big': {
+        'en': 'The screen is too small for a {w} × {h} window: choose a smaller size.',
+        'vi': 'Màn hình không đủ chỗ cho cửa sổ {w} × {h}: hãy chọn kích thước nhỏ hơn.'},
+    'size_fail_other': {
+        'en': 'Could not resize the game window (it is now {cw} × {ch}).',
+        'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
+    # tuỳ chọn
+    'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
+    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
+    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'opt_sound': {'en': 'Sound when done', 'vi': 'Âm báo khi xong'},
+    'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
+    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
+    'msg_tap_help': {
+        'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '
+              '(off: no wait, always holds 0.12 s). A battle takes about one second longer.\n\n'
+              '• Random tap offset: each click lands at a random spot inside the button (up to ±40 px across, ±10 px '
+              'up/down on a 966-px-wide screen) instead of always the same pixel.\n\n'
+              'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
+              '(khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi trận chậm hơn khoảng 1 giây.\n\n'
+              '• Vị trí click ngẫu nhiên: mỗi click rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
+              'ảnh ngang, ±10 dọc trên màn rộng 966) thay vì luôn đúng một điểm.\n\n'
+              'Cả hai giúp click trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+    'title_energy_help': {'en': 'Buying Energy with Leif', 'vi': 'Mua Energy bằng Leif'},
+    'msg_energy_help': {
+        'en': 'When Start or Try again opens the Energy popup:\n\n'
+              '• Option off: the tool presses Cancel and stops.\n'
+              '• Option on: it buys 80 Energy with 1 Leif, but only when the Leif icon is in the left box, the '
+              'Skystone icon in the right box, and the Leif box is selected - checked again right before pressing '
+              'Buy. Anything else: Cancel and stop.\n\n'
+              'The tool never buys with Skystone. Max Leif empty = no limit.',
+        'vi': 'Khi bấm Start hoặc Try again mà thiếu Energy, game mở popup mua Energy:\n\n'
+              '• Tắt tuỳ chọn: tool bấm Cancel rồi dừng.\n'
+              '• Bật tuỳ chọn: mua 80 Energy bằng 1 Leif, chỉ khi icon Leif nằm ô trái, icon Skystone nằm ô phải và ô '
+              'Leif đang được chọn - kiểm tra lại ngay trước khi bấm Buy. Khác đi: bấm Cancel rồi dừng.\n\n'
+              'Tool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.'},
+    # nhật ký / lịch sử
+    'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
+    'tab_history': {'en': 'History', 'vi': 'Lịch sử'},
+    'col_started': {'en': 'Started', 'vi': 'Bắt đầu'},
+    'col_min': {'en': 'Min', 'vi': 'Phút'},
+    'col_battles': {'en': 'Battles', 'vi': 'Trận'},
+    'col_leif': {'en': 'Leif', 'vi': 'Leif'},
+    'col_outcome': {'en': 'Result', 'vi': 'Kết quả'},
+    'out_done': {'en': 'Done', 'vi': 'Xong'},
+    'out_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
+    'out_failed': {'en': 'Error', 'vi': 'Lỗi'},
+    'hist_totals': {
+        'en': '{runs} runs · {battles} battles won · {leif} Leif used',
+        'vi': 'Tổng {runs} lần chạy · thắng {battles} trận · dùng {leif} Leif'},
+    'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
+    'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
+    'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
+}

@@ -1,0 +1,48 @@
+<!-- Logo Arkysuite: Arky tự vẽ, vòng cổ mang ba viên ngọc là ba tool. make_logo.py dựng ra arkysuite.ico. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1446"/><stop offset="1" stop-color="#4a3fae"/></linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9e6ff"/><stop offset="1" stop-color="#7fc3f3"/></linearGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13213d"/><stop offset=".5" stop-color="#13213d"/><stop offset="1" stop-color="#ffd84d"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#f29a1f"/></linearGradient>
+    <radialGradient id="blush"><stop offset="0" stop-color="#ff8f9c" stop-opacity=".85"/><stop offset="1" stop-color="#ff8f9c" stop-opacity="0"/></radialGradient>
+    <clipPath id="card"><rect width="256" height="256" rx="58"/></clipPath>
+    <clipPath id="ear"><path d="M44 148 C32 104 34 60 54 18 C88 44 110 78 118 112 Z"/></clipPath>
+    <g id="earL" stroke-linejoin="round">
+      <g clip-path="url(#ear)"><rect x="20" y="0" width="110" height="160" fill="url(#fur)"/><path d="M20 0 H130 V60 Q122 80 108 68 Q98 86 84 72 Q72 88 60 72 Q48 86 36 70 Q28 78 20 70 Z" fill="#fff"/></g>
+      <path d="M44 148 C32 104 34 60 54 18 C88 44 110 78 118 112" fill="none" stroke="#173a66" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <g id="face">
+      <use href="#earL"/><use href="#earL" transform="matrix(-1 0 0 1 256 0)"/>
+      <path d="M128 92 C186 92 226 128 228 182 C229 226 190 246 128 246 C66 246 27 226 28 182 C30 128 70 92 128 92 Z" fill="url(#fur)" stroke="#173a66" stroke-width="7"/>
+      <path d="M104 96 C112 94 144 94 152 96 L144 116 L134 106 L128 124 L121 106 L111 116 Z" fill="#fff"/>
+    </g>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="256" height="256" fill="url(#sky)"/>
+    <!-- cỡ lớn -->
+    <g id="large">
+      <path d="M36 178 C52 252 204 252 220 178" fill="none" stroke="#173a66" stroke-width="28"/>
+      <path d="M36 178 C52 252 204 252 220 178" fill="none" stroke="url(#gold)" stroke-width="16"/>
+      <g transform="translate(14 -6) scale(.89)">
+        <path d="M22 214 C-8 206 -8 166 18 160 C14 134 46 120 64 138 L192 138 C210 120 242 134 238 160 C264 166 264 206 234 214 Z" fill="#fff" stroke="#173a66" stroke-width="7"/>
+        <use href="#face"/>
+        <ellipse cx="58" cy="204" rx="28" ry="20" fill="url(#blush)"/><ellipse cx="198" cy="204" rx="28" ry="20" fill="url(#blush)"/>
+        <ellipse cx="86" cy="136" rx="11" ry="7" fill="#fff" transform="rotate(-14 86 136)"/><ellipse cx="170" cy="136" rx="11" ry="7" fill="#fff" transform="rotate(14 170 136)"/>
+        <ellipse cx="82" cy="174" rx="19" ry="24" fill="url(#eye)"/><ellipse cx="174" cy="174" rx="19" ry="24" fill="url(#eye)"/>
+        <path d="M80 152 l3.5 9 9 3.5 -9 3.5 -3.5 9 -3.5 -9 -9 -3.5 9 -3.5Z M172 152 l3.5 9 9 3.5 -9 3.5 -3.5 9 -3.5 -9 -9 -3.5 9 -3.5Z" fill="#fff"/>
+        <path d="M106 194 C114 200 122 200 128 194 C134 200 142 200 150 194 C150 218 140 226 128 226 C116 226 106 218 106 194 Z" fill="#f2717d" stroke="#173a66" stroke-width="6" stroke-linejoin="round"/>
+      </g>
+      <g stroke="#173a66" stroke-width="6"><circle cx="76" cy="221" r="15" fill="#5ee0a0"/><circle cx="128" cy="232" r="15" fill="#ff7d8a"/><circle cx="180" cy="221" r="15" fill="#ffe08a"/></g>
+    </g>
+    <!-- cỡ nhỏ (tới 24 px): chỉ khuôn mặt -->
+    <g id="small" display="none">
+      <g transform="translate(-4 -6) scale(1.03)">
+        <use href="#face"/>
+        <ellipse cx="80" cy="172" rx="22" ry="28" fill="#13213d"/><ellipse cx="176" cy="172" rx="22" ry="28" fill="#13213d"/>
+        <circle cx="87" cy="160" r="8" fill="#fff"/><circle cx="183" cy="160" r="8" fill="#fff"/>
+        <path d="M104 198 H152 C152 222 142 230 128 230 C114 230 104 222 104 198 Z" fill="#f2717d"/>
+      </g>
+    </g>
+  </g>
+</svg>

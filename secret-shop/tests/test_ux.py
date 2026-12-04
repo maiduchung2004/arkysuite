@@ -1,0 +1,165 @@
+"""UX: chỉ một tool chạy cùng lúc, trạng thái "Đang chờ" khi game thu nhỏ, nhật ký không giật về cuối khi đang đọc,
+ô nhập sai tô đỏ, nhớ vị trí thanh theo dõi, gợi ý cách bắt đầu ở lần đầu. Không đụng tới game thật."""
+import ctypes
+import json
+import os
+import sys
+import threading
+import time
+import tkinter as tk
+
+from _common import FakeWindow, e7bot, pump, report, temp_logs, ui_data
+import app
+import i18n
+
+
+class FakeBot:
+    def __init__(self, *a, **k):
+        self.stats, self.failed, self.thread, self.pause_requested = e7bot.Stats(), False, None, False
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+def main():
+    results = []
+    i18n.set_language('vi')
+
+    # 1. chỉ một tool: lần gọi thứ hai cùng tên -> False
+    name = f'Local\\E7SecretShop-test-{os.getpid()}'
+    first = app.single_instance(name)
+    keep = app._INSTANCE_MUTEX
+    second = app.single_instance(name, bring_to_front=False)   # không đụng tới cửa sổ tool thật đang mở
+    results.append(('mở tool lần hai -> không mở thêm (lần đầu được, lần hai không)', first and not second,
+                    f'{first} {second}'))
+    ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(keep))
+
+    # 2. game bị thu nhỏ (tắt tự mở lại) -> trạng thái "wait_minimized", mở lại -> hết
+    temp_logs()
+    win = FakeWindow('shop_1.png', 'shop_fp_sold.png')
+    state = {'min': True}
+    real_capture = win.capture
+    win.minimized = lambda: state['min']
+    win.capture = lambda: None if state['min'] else real_capture()
+    seen = []
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=False, log=lambda *a: None,
+                        on_stats=lambda s: seen.append(s.status))
+    th = threading.Thread(target=lambda: bot.grab())
+    th.start()
+    time.sleep(0.8)
+    state['min'] = False
+    th.join(5)
+    results.append(('game thu nhỏ -> trạng thái "Đang chờ: game bị thu nhỏ", mở lại -> hết',
+                    seen[:1] == ['wait_minimized'] and seen[-1] is None, str(seen)))
+
+    # 3-6: giao diện
+    ui_data({'language': 'vi', 'limits': {'max_refreshes': 10}})
+    game = tk.Toplevel()
+    game.geometry('1280x720+40+40')
+    game.update()
+    hwnd = ctypes.windll.user32.GetParent(game.winfo_id())
+    real = (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror)
+    app.GameWindow.find = lambda self: setattr(self, 'hwnd', hwnd) or True
+    app.GameWindow.needs_admin = lambda self: False
+    app.ShopBot = FakeBot
+    errors = []
+    app.messagebox.showerror = lambda title, msg, **k: errors.append(msg)
+    try:
+        a = app.App()
+        # ô "Skystone đã tiêu" vẽ ngay khi cửa sổ chưa xếp xong bố cục, ở cỡ nhỏ nhất (17/11: hiện "414 / 1," bị cắt)
+        early = e7bot.Stats()
+        early.skystone_spent = 414
+        a.run_limits = e7bot.Limits(skystone_budget=1000)
+        a.render_stats(early)
+        pump(a.root)
+        early_text = a.card_values['sky'].cget('text')
+        # chữ đổi -> cỡ ô / cửa sổ đổi -> chọn lại chữ... (17/11: cửa sổ nháy liên tục) -> phải đứng yên
+        seen = set()
+        for _ in range(30):
+            pump(a.root, 0.02)
+            seen.add((a.card_values['sky'].cget('text'), a.root.winfo_width()))
+        a.render_stats(None)
+        results.append(('ô Skystone vẽ trước khi xếp xong bố cục, cửa sổ nhỏ nhất -> chọn đúng "414", không nháy',
+                        early_text == '414' and len(seen) == 1, f'{early_text} {seen}'))
+        log = a.log_box.get('1.0', 'end')
+        results.append(('lần đầu (chưa có lịch sử) -> nhật ký hiện cách bắt đầu', i18n.t('hint_first_run') in log, ''))
+
+        # 3. nhật ký: đang kéo lên đọc thì không giật về cuối; đang ở cuối thì vẫn tự cuộn
+        for i in range(80):
+            a.log(f'dòng {i}')
+        pump(a.root)
+        bottom = a.log_box.yview()[1]
+        a.log_box.yview_moveto(0)
+        pump(a.root)
+        a.log('dòng mới khi đang đọc ở trên')
+        pump(a.root)
+        stayed = a.log_box.yview()[0] == 0.0
+        a.log_box.yview_moveto(1)
+        pump(a.root)
+        a.log('dòng mới khi đang ở cuối')
+        pump(a.root)
+        results.append(('nhật ký: đang đọc ở trên -> không giật; đang ở cuối -> theo dòng mới',
+                        bottom >= 0.999 and stayed and a.log_box.yview()[1] >= 0.999, f'{bottom} {stayed}'))
+
+        # 4. ô nhập sai -> tô đỏ đúng ô đó; sửa -> hết đỏ
+        a.limit_vars['max_covenant'].set('1,00')        # nhóm số sai
+        a.start()
+        bad_style = str(a.limit_entries['max_covenant'].cget('style'))
+        other = str(a.limit_entries['max_mystic'].cget('style'))
+        a.limit_vars['max_covenant'].set('100')
+        fixed = str(a.limit_entries['max_covenant'].cget('style'))
+        results.append(('nhập sai -> ô đó tô đỏ (ô khác không), sửa -> hết đỏ, không chạy',
+                        bad_style == 'Bad.TEntry' and other in ('', 'TEntry') and fixed == 'TEntry'
+                        and a.bot is None and len(errors) == 1, f'{bad_style} / {other} / {fixed}'))
+
+        # 5. thanh theo dõi nhớ vị trí người dùng kéo tới
+        a.start()
+        pump(a.root)
+        a.tracker.geometry('+321+234')
+        pump(a.root)
+        a.hide_tracker()
+        a.show_tracker()
+        pump(a.root)
+        pos = (a.tracker.winfo_x(), a.tracker.winfo_y())
+        a.save_settings()
+        saved = json.load(open(app.SETTINGS, encoding='utf-8')).get('tracker_pos')
+        results.append(('thanh theo dõi mở lại đúng chỗ đã kéo tới, vị trí được lưu', pos == (321, 234)
+                        and saved == [321, 234], f'{pos} {saved}'))
+
+        # 2b. trạng thái chờ hiện trên giao diện
+        a.bot.stats.status = 'wait_minimized'
+        pump(a.root, 0.35)
+        results.append(('trạng thái "Đang chờ: game bị thu nhỏ" trên giao diện và thanh theo dõi',
+                        'thu nhỏ' in a.status_label.cget('text') and 'thu nhỏ' in a.tr_status.cget('text'),
+                        a.tr_status.cget('text')))
+        a.bot.stats.status = None
+        stats = a.bot.stats
+        a.q.put(('finish', 'ok'))
+        pump(a.root, 0.4)
+
+        # ô "Skystone đã tiêu" sau khi chạy xong (17/11: "414 / 1,000" bị cắt ở cửa sổ nhỏ nhất):
+        # rộng -> đầy đủ, nhỏ nhất -> chỉ "414", kéo rộng lại -> đầy đủ (không cần cập nhật số)
+        stats.skystone_spent = 414
+        a.run_limits.skystone_budget = 1000
+        texts = []
+        for i, w in enumerate((1500, a.root.minsize()[0], 1500)):
+            a.root.geometry(f'{w}x700')
+            pump(a.root, 0.3)
+            if i == 0:
+                a.render_stats(stats)
+                pump(a.root, 0.2)
+            texts.append(a.card_values['sky'].cget('text'))
+        results.append(('ô Skystone: rộng -> "414 / 1,000", nhỏ nhất -> "414", rộng lại -> đầy đủ',
+                        texts == ['414 / 1,000', '414', '414 / 1,000'], str(texts)))
+        a.on_close()
+    finally:
+        app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror = real
+        game.destroy()
+    return report(results)
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)

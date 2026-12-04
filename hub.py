@@ -1,0 +1,491 @@
+"""Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện là tiếng Anh.
+
+Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
+Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối và việc đóng tool. Chỉ dùng thư viện có sẵn của Python.
+"""
+import ctypes
+import json
+import os
+import queue
+import runpy
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import traceback
+from ctypes import wintypes
+from tkinter import messagebox
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(HERE, 'shared'))
+from hub_link import keep_awake, use_logo      # noqa: E402
+
+TITLE = 'Arkysuite'
+FROZEN = getattr(sys, 'frozen', False)             # bản .exe: dữ liệu người dùng nằm ngoài thư mục chương trình
+DATA = os.path.join(os.environ['LOCALAPPDATA'], TITLE) if FROZEN else HERE
+SETTINGS = os.path.join(DATA, 'settings.json')
+LOGS = os.path.join(DATA, 'logs')
+# Bản .exe chỉ chạy được các file này qua --run
+SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py',
+           'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
+FONT = 'Segoe UI'
+# (mã, tên, thư mục, biểu tượng {cỡ} điểm ảnh)
+TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'secret-shop', 'assets', 'ui', 'covenant_{}.png')),
+         ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
+         ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png'))]
+# Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo này
+CLICKERS = ('secret-shop', 'auto-repeat-battle')
+WARNING = ('{} clicks inside the game for you.\n\n'
+           'This may break the Terms of Service of the game.\n'
+           'Your account may be suspended or permanently banned.\n\n'
+           'Use it at your own risk.')
+ICON_SIZES = (24, 32, 40, 48)
+# Bảng màu: lấy từ các tool để hai phần liền nhau
+PALETTES = {'light': {'bg': '#f3f4f6', 'menu': '#e8eaed', 'hover': '#dcdfe3', 'fg': '#1f2328', 'muted': '#5f6670', 'border': '#cfd3d8',
+                      'accent': '#1a73e8', 'ok': '#188038', 'bad': '#d93025', 'warn': '#b06000'},
+            'dark': {'bg': '#202124', 'menu': '#292a2d', 'hover': '#3c4043', 'fg': '#e8eaed', 'muted': '#9aa0a6', 'border': '#5f6368',
+                     'accent': '#8ab4f8', 'ok': '#81c995', 'bad': '#f28b82', 'warn': '#fdd663'}}
+user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void_p
+gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+
+
+def load_settings(path=SETTINGS):
+    try:
+        with open(path, encoding='utf-8') as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = {}
+    got = got if isinstance(got, dict) else {}
+    pairs = {k: got.get(k) for k in ('pos', 'size')}
+    accepted = got.get('accepted') if isinstance(got.get('accepted'), list) else []
+    good = {k: v for k, v in pairs.items() if isinstance(v, list) and len(v) == 2 and all(type(n) is int for n in v)}
+    return {'theme': got.get('theme') if got.get('theme') in ('light', 'dark') else 'dark',
+            'tool': got.get('tool') if got.get('tool') in [t[0] for t in TOOLS] else TOOLS[0][0],
+            'pos': good.get('pos'), 'size': good.get('size') or [640, 560],
+            'accepted': [k for k in CLICKERS if k in accepted]}
+
+
+def work_area(x, y):
+    """Vùng dùng được (trừ taskbar) của màn hình chứa điểm (x, y), None nếu điểm đó nằm ngoài mọi màn hình."""
+    class Info(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    monitor, info = user32.MonitorFromPoint(wintypes.POINT(x, y), 0), Info(ctypes.sizeof(Info))
+    if not monitor or not user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+        return None
+    return info.work.left, info.work.top, info.work.right, info.work.bottom
+
+
+class Page:
+    """Một tool: dòng trong danh sách, khung chứa giao diện của nó và tiến trình của nó."""
+
+    def __init__(self, hub, key, name, folder, icon):
+        self.hub, self.key, self.name, self.folder = hub, key, name, folder
+        self.proc, self.frame, self.state, self.note = None, None, {}, 'Not open'
+        self.row = tk.Frame(hub.menu, cursor='hand2')
+        self.row.pack(fill='x')
+        self.mark = tk.Frame(self.row, width=hub.px(3))
+        self.mark.pack(side='left', fill='y')
+        self.icon = hub.load_icon(icon)
+        self.image = tk.Label(self.row, image=self.icon, bd=0, width=hub.px(34))
+        self.image.pack(side='left', padx=hub.px(6), pady=hub.px(8))
+        box = tk.Frame(self.row)
+        box.pack(side='left', fill='x', expand=True, padx=(0, hub.px(10)))
+        self.title = tk.Label(box, text=name, font=(FONT + ' Semibold', 10), anchor='w', bd=0, pady=0)
+        self.title.pack(fill='x')
+        self.label = tk.Label(box, font=(FONT, 8), anchor='w', bd=0, pady=0)
+        self.label.pack(fill='x')
+        self.parts = (self.row, self.image, box, self.title, self.label)
+        for w in self.parts:
+            w.bind('<Button-1>', lambda e: hub.select(self))
+        self.row.bind('<Enter>', lambda e: self.paint(True))
+        self.row.bind('<Leave>', lambda e: self.paint())
+
+    @property
+    def ready(self):
+        return self.proc is not None and bool(self.state.get('ready'))
+
+    def paint(self, hover=False):
+        c, here = self.hub.colors, self.hub.page is self
+        back = c['bg'] if here else c['hover'] if hover else c['menu']
+        for w in self.parts:
+            w.configure(bg=back)
+        self.mark.configure(bg=c['accent'] if here else back)
+        self.title.configure(fg=c['fg'])
+        color, text = self.state.get('status') or ('muted', self.note)
+        self.label.configure(text=text, fg=c.get(color, c['muted']))
+
+    def start(self):
+        """Mở tool trong khung mới. Lỗi của tool được ghi vào logs/<mã>.log."""
+        python = [sys.executable, '--run'] if FROZEN else [os.path.join(self.folder, '.venv', 'Scripts', 'pythonw.exe')]
+        if not FROZEN and not os.path.exists(os.path.join(self.folder, '.venv', 'installed.ok')):
+            return self.ended(f'{self.name} is not set up yet.\nRun run.bat in this folder once, then close it and press Start:\n{self.folder}')
+        self.state, self.note = {}, 'Starting'
+        self.frame = tk.Frame(self.hub.content, container=True)
+        os.makedirs(LOGS, exist_ok=True)
+        with open(os.path.join(LOGS, self.key + '.log'), 'w', encoding='utf-8') as log:
+            self.proc = subprocess.Popen([*python, *self.command(), '--embed', str(self.frame.winfo_id()), self.hub.cfg['theme']],
+                                         cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+        threading.Thread(target=self.listen, args=(self.proc,), daemon=True).start()
+
+    def command(self):
+        return [self.key + '/app.py' if FROZEN else 'app.py']
+
+    def listen(self, proc):
+        """Luồng riêng: chuyển tin của tool vào hàng đợi; tool thoát thì báo None."""
+        def read():
+            with proc.stdout:
+                for line in proc.stdout:
+                    try:
+                        self.hub.inbox.put((self, proc, dict(json.loads(line))))
+                    except (ValueError, TypeError):
+                        pass                        # không phải tin của hub_link
+        threading.Thread(target=read, daemon=True).start()
+        proc.wait()
+        self.hub.inbox.put((self, proc, None))
+
+    def send(self, **message):
+        if self.proc:
+            try:
+                self.proc.stdin.write((json.dumps(message) + '\n').encode())
+                self.proc.stdin.flush()
+            except OSError:
+                pass                                # tool vừa thoát: listen() sẽ báo
+
+    def ended(self, text):
+        if self.proc:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass                                # còn tin chưa gửi được
+        self.proc, self.state, self.note, self.text = None, {}, 'Stopped', text
+        if self.frame:
+            self.frame.destroy()
+            self.frame = None
+
+
+class Hub:
+    def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page):
+        self.root, self.settings_path, self.cfg = root, settings, load_settings(settings)
+        self.inbox, self.page, self.closing, self.brushes = queue.Queue(), None, False, False
+        self.back, self.refused = None, False       # tool để quay lại khi không đồng ý; không đồng ý mà chưa có tool nào để quay lại
+        self.scale = root.winfo_fpixels('1i') / 96
+        root.title(TITLE)
+        use_logo(root, HERE)
+        self.menu = tk.Frame(root)
+        self.menu.pack(side='left', fill='y')
+        tk.Frame(self.menu, width=self.px(158), height=self.px(8)).pack()       # độ rộng tối thiểu của danh sách
+        self.content = tk.Frame(root)
+        self.content.pack(side='left', fill='both', expand=True)
+        self.notice = tk.Frame(self.content, width=self.cfg['size'][0], height=self.cfg['size'][1])
+        self.notice.pack_propagate(False)
+        box = tk.Frame(self.notice)
+        box.place(relx=0.5, rely=0.45, anchor='center')
+        self.notice_text = tk.Label(box, font=(FONT, 10), justify='center')
+        self.notice_text.grid(columnspan=2)
+        box.columnconfigure((0, 1), weight=1, uniform='button')
+        self.again, self.cancel = (tk.Button(box, text=text, font=(FONT, 9), relief='flat', bd=0, width=12, padx=self.px(6), pady=self.px(4), cursor='hand2',
+                                             command=command)
+                                   for text, command in (('Start', lambda: self.open(self.page)), ('Cancel', self.refuse)))
+        self.pages = [page(self, *tool) for tool in tools]
+        pos = self.cfg['pos']
+        if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
+            root.geometry('+{}+{}'.format(*pos))
+        self.apply_theme(self.cfg['theme'])
+        root.protocol('WM_DELETE_WINDOW', self.close)
+        self.select(next(p for p in self.pages if p.key == self.cfg['tool']))
+        self.poll()
+        keep_awake(root)
+
+    def px(self, n):
+        return max(1, round(n * self.scale))
+
+    def load_icon(self, pattern):
+        size = min(ICON_SIZES, key=lambda n: abs(n - 28 * self.scale))
+        try:
+            return tk.PhotoImage(master=self.root, file=pattern.format(size))
+        except tk.TclError:
+            return ''
+
+    # ------------------------------------------------------------ màu
+    def apply_theme(self, theme):
+        self.cfg['theme'], self.colors = theme, PALETTES[theme]
+        c = self.colors
+        self.root.configure(bg=c['bg'])
+        self.menu.configure(bg=c['menu'])
+        self.menu.winfo_children()[0].configure(bg=c['menu'])
+        for w in (self.content, self.notice, self.notice_text.master):
+            w.configure(bg=c['bg'])
+        self.notice_text.configure(bg=c['bg'], fg=c['muted'])
+        self.again.configure(bg=c['accent'], fg=c['bg'], activebackground=c['accent'], activeforeground=c['bg'])
+        self.cancel.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
+        for p in self.pages:
+            p.paint()
+        self.title_bar()
+        # Phần cửa sổ mới lộ ra (đổi tool, đổi cỡ) được Windows tô màu nền ngay, không để đen / trắng trong lúc chờ Tk vẽ
+        r, g, b = self.root.winfo_rgb(c['bg'])
+        for hwnd in (user32.GetParent(self.root.winfo_id()), self.root.winfo_id()):         # hai lớp cửa sổ của Tk
+            old = user32.SetClassLongPtrW(hwnd, -10, gdi32.CreateSolidBrush(r >> 8 | g >> 8 << 8 | b >> 8 << 16))       # GCLP_HBRBACKGROUND
+            if self.brushes:
+                gdi32.DeleteObject(old)
+        self.brushes = True
+
+    def title_bar(self):
+        """Thanh tiêu đề tối / sáng theo màu đang dùng."""
+        self.root.update_idletasks()
+        hwnd, value = user32.GetParent(self.root.winfo_id()), ctypes.c_int(int(self.cfg['theme'] == 'dark'))
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)          # chỉ vẽ lại khung, không lấy focus
+
+    # ------------------------------------------------------------ chọn và mở tool
+    def select(self, page):
+        if page is self.page:
+            return
+        if self.page and not self.must_ask(self.page):
+            self.back = self.page
+        self.page, self.cfg['tool'], self.refused = page, page.key, False
+        if page.proc is None and page.note == 'Not open' and not self.must_ask(page):
+            page.start()
+        self.show()
+
+    def must_ask(self, page):
+        return page.key in CLICKERS and page.key not in self.cfg['accepted']
+
+    def open(self, page):
+        """Nút Start / I understand."""
+        if self.refused:                            # xem lại cảnh báo
+            self.refused = False
+            return self.show()
+        if self.must_ask(page):
+            self.cfg['accepted'].append(page.key)
+            self.save()
+        page.start()
+        self.show()
+
+    def refuse(self):
+        if self.back:
+            return self.select(self.back)
+        self.refused, self.page.text = True, f'{self.page.name} was not opened.\nChoose another tool on the left, or press Start to read the warning again.'
+        self.show()
+
+    def show(self):
+        """Hiện đúng thứ của tool đang chọn: giao diện của nó, hoặc dòng thông báo khi nó chưa sẵn sàng / đã dừng."""
+        page = self.page
+        target = page.frame if page.ready else self.notice
+        for w in self.content.winfo_children():
+            if w is not target:
+                w.pack_forget()
+        if target is self.notice:
+            ask, gap = self.must_ask(page) and not self.refused, self.px(14)
+            self.notice_text.configure(text=WARNING.format(page.name) if ask else page.text if page.proc is None else f'Starting {page.name}...')
+            self.again.grid_remove()
+            self.cancel.grid_remove()
+            if ask:
+                self.again.configure(text='I understand')
+                self.again.grid(row=1, column=0, columnspan=1, sticky='e', padx=self.px(5), pady=(gap, 0))
+                self.cancel.grid(row=1, column=1, sticky='w', padx=self.px(5), pady=(gap, 0))
+            elif page.proc is None:
+                self.again.configure(text='Start')
+                self.again.grid(row=1, column=0, columnspan=2, sticky='', padx=0, pady=(gap, 0))
+            box = self.notice_text.master
+            box.update_idletasks()
+            self.notice.configure(width=max(self.cfg['size'][0], box.winfo_reqwidth() + 2 * gap),       # màn hình phóng to 200 %: chữ không bị cắt
+                                  height=max(self.cfg['size'][1], box.winfo_reqheight() + 2 * gap))
+        else:
+            page.frame.update_idletasks()           # lần sau khung "Starting" to bằng tool, cửa sổ đỡ nhảy cỡ
+            self.cfg['size'] = [max(200, page.frame.winfo_reqwidth()), max(200, page.frame.winfo_reqheight())]
+            self.notice.configure(width=self.cfg['size'][0], height=self.cfg['size'][1])
+        target.pack(fill='both', expand=True)
+        self.fit()
+        for p in self.pages:
+            p.paint()
+
+    def fit(self):
+        """Cửa sổ chung theo tool đang chọn: cỡ, co giãn được hay không, ghim, thu gọn (ẩn danh sách tool)."""
+        root, s = self.root, self.page.state if self.page.ready else {}
+        if s.get('compact'):
+            self.menu.pack_forget()
+        elif not self.menu.winfo_manager():
+            self.menu.pack(side='left', fill='y', before=self.content)
+        root.geometry('')                           # bỏ cỡ người dùng đã kéo ở tool trước
+        root.update_idletasks()
+        w, h = s.get('minsize') or (1, 1)
+        root.minsize(w + (self.menu.winfo_reqwidth() if w > 1 else 0), h)
+        self.allow_resize(s.get('resizable', True))
+        root.attributes('-topmost', s.get('topmost', False))
+        self.keep_on_screen()
+
+    def allow_resize(self, free):
+        """Cho / không cho kéo cỡ và phóng to. Không dùng root.resizable: Tk dựng lại cả cửa sổ, màn hình loé trắng mỗi lần đổi tool."""
+        hwnd = user32.GetParent(self.root.winfo_id())
+        old = user32.GetWindowLongW(hwnd, -16)                      # GWL_STYLE
+        new = old | 0x50000 if free else old & ~0x50000             # WS_THICKFRAME | WS_MAXIMIZEBOX
+        if new != old:
+            user32.SetWindowLongW(hwnd, -16, new)
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)
+
+    def keep_on_screen(self):
+        """Đổi sang tool rộng hơn mà cửa sổ tràn khỏi màn hình thì đẩy vào trong."""
+        self.root.update_idletasks()
+        x, y, w, h = self.root.winfo_x(), self.root.winfo_y(), self.root.winfo_reqwidth(), self.root.winfo_reqheight()
+        area = work_area(x + self.px(60), y + self.px(15))
+        if area and self.root.state() == 'normal':
+            new = max(area[0], min(x, area[2] - w - self.px(16))), max(area[1], min(y, area[3] - h - self.px(40)))
+            if new[0] < x or new[1] < y:
+                self.root.geometry('+{}+{}'.format(min(x, new[0]), min(y, new[1])))
+
+    # ------------------------------------------------------------ tin của các tool
+    def poll(self):
+        self.poll_job = self.root.after(50, self.poll)
+        while not self.inbox.empty():
+            page, proc, message = self.inbox.get()
+            if proc is not page.proc:
+                continue                            # tin muộn của lần chạy trước
+            if message is None:
+                if self.tool_ended(page, proc.returncode):
+                    return
+            else:
+                self.tool_said(page, message)
+
+    def tool_said(self, page, message):
+        if message.pop('stay', False):
+            self.closing = False
+        page.state.update(message)
+        if 'theme' in message and message['theme'] != self.cfg['theme']:
+            self.apply_theme(message['theme'])
+            for p in self.pages:
+                if p is not page:
+                    p.send(theme=message['theme'])
+        if 'hidden' in message:
+            if message['hidden']:
+                self.root.withdraw()
+            else:
+                self.root.deiconify()
+                self.root.lift()
+        if {'busy', 'ready'} & set(message):
+            self.tell_busy()
+        if 'ready' in message:
+            if page is self.page:
+                self.show()
+            if page.state.get('theme') != self.cfg['theme']:        # đã đổi màu trong lúc tool này đang mở
+                page.send(theme=self.cfg['theme'])
+        elif page is self.page and page.ready and {'compact', 'resizable', 'minsize', 'topmost'} & set(message):
+            self.fit()
+        page.paint()
+
+    def tell_busy(self):
+        """Hai tool cùng tự bấm vào game sẽ loạn: báo cho mỗi tool biết tool khác đang chạy."""
+        for page in self.pages:
+            page.send(blocked=next((p.name for p in self.pages if p is not page and p.state.get('busy')), None))
+
+    def tool_ended(self, page, code):
+        """Trả về True nếu cửa sổ chung đã đóng."""
+        was_ready, was_hidden = page.ready, page.state.get('hidden')
+        if code:
+            page.ended(f'{page.name} stopped because of an error.\nDetails: {os.path.join(LOGS, page.key + ".log")}')
+        elif was_ready:
+            page.ended(f'{page.name} has closed.')
+        else:
+            page.ended(f'{page.name} is already open in its own window.\nClose that window, then press Start.')
+        self.tell_busy()
+        if self.closing:
+            return self.close_next()
+        if was_hidden:
+            self.root.deiconify()
+        if page is self.page:
+            self.show()
+        page.paint()
+        return False
+
+    # ------------------------------------------------------------ đóng
+    def close(self):
+        """Đóng từng tool một (tool có thể hỏi lại, hoặc cần làm xong việc dở), xong hết mới đóng cửa sổ chung."""
+        if self.closing:
+            busy = next(p for p in self.pages if p.proc)
+            if messagebox.askyesno(TITLE, f'{busy.name} is still finishing its work. Close it now anyway?', parent=self.root) and busy.proc:
+                busy.proc.kill()
+            return
+        self.closing = True
+        self.close_next()
+
+    def close_next(self):
+        page = next((p for p in self.pages if p.proc), None)
+        if page:
+            if page.state.get('busy'):              # sắp hỏi lại, hoặc cần làm xong việc dở: cho người dùng thấy tool nào
+                self.select(page)
+            if page.state.get('loading') and not page.ready:
+                page.proc.kill()                    # chưa có giao diện để nhận lệnh đóng
+            else:
+                page.send(close=True)
+            return False
+        if self.root.state() == 'normal':
+            self.cfg['pos'] = [self.root.winfo_x(), self.root.winfo_y()]
+        self.save()
+        self.root.after_cancel(self.poll_job)
+        self.root.destroy()
+        return True
+
+    def save(self):
+        os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
+        with open(self.settings_path, 'w', encoding='utf-8') as f:
+            json.dump(self.cfg, f, indent=1)
+
+
+def single_instance(name='Local\\E7Tools'):
+    """Chỉ chạy một cửa sổ chung; đã có thì đưa nó lên trước và trả về None. Giữ giá trị trả về tới khi thoát."""
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    mutex = kernel32.CreateMutexW(None, False, name)
+    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
+        return mutex
+    hwnd = user32.FindWindowW('TkTopLevel', TITLE)
+    if hwnd and user32.IsWindowVisible(hwnd):       # đang ẩn = Secret Shop đang hiện thanh theo dõi nhỏ
+        user32.ShowWindow(hwnd, 9)
+        user32.SetForegroundWindow(hwnd)
+    return None
+
+
+def run_script(script, args):
+    """Bản .exe: `Arkysuite.exe --run <file> ...` chạy một tool như `python <file> ...` (file .exe thay cho Python)."""
+    if script not in SCRIPTS:
+        return 2
+    path, folder = os.path.join(HERE, script), script.split('/')[0]
+    os.environ['ARKYSUITE_DATA'] = os.path.join(DATA, folder)
+    for name, fd in (('stdout', 1), ('stderr', 2)):         # chương trình không có cửa sổ dòng lệnh: nối lại đầu ra với nơi đã mở nó
+        try:
+            setattr(sys, name, open(fd, 'w', encoding='utf-8', errors='replace', buffering=1, closefd=False))
+        except OSError:
+            setattr(sys, name, open(os.devnull, 'w', encoding='utf-8'))
+    sys.argv, sys.path[:0] = [path, *args], [os.path.dirname(path)]
+    try:
+        runpy.run_path(path, run_name='__main__')
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
+        return e.code if isinstance(e.code, int) else int(e.code is not None)
+    except BaseException:
+        traceback.print_exc()
+        return 1
+    return 0
+
+
+def main():
+    if FROZEN and sys.argv[1:2] == ['--run']:
+        return run_script(sys.argv[2], sys.argv[3:])
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)          # phải giống các tool, nếu không Windows không cho ghép
+    except (OSError, AttributeError):
+        pass
+    mutex = single_instance()
+    if not mutex:
+        return 0
+    root = tk.Tk()
+    Hub(root)
+    root.mainloop()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
