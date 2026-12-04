@@ -34,7 +34,7 @@ Mở `Arkysuite.lnk` (kéo ra Desktop hoặc ghim vào thanh tác vụ được)
 | [shared/ui_style.py](../shared/ui_style.py) | Bảng màu, nút, khung bo góc và vài hàm giao diện mà cả ba tool dùng |
 | [shared/hotkey.py](../shared/hotkey.py) | Phím tắt dừng: nhờ Windows báo đúng một tổ hợp phím, không đọc các phím khác |
 | [Arkysuite.spec](../Arkysuite.spec), [build_exe.bat](../build_exe.bat) | Dựng bản .exe gồm cả ba tool: `dist\Arkysuite.zip` và mã SHA-256 của nó |
-| [assets/logo.svg](../assets/logo.svg), [make_logo.py](../make_logo.py) | Logo (Arky, vòng cổ mang ba viên ngọc là ba tool) và lệnh dựng file biểu tượng từ nó |
+| [assets/logo.svg](../assets/logo.svg), [make_logo.py](../make_logo.py) | Logo (Arky cận mặt) và lệnh dựng file biểu tượng từ nó |
 | [make_icons.py](../make_icons.py) | Vẽ biểu tượng Draft Helper và Auto Repeat Battle |
 
 Mỗi tool vẫn là một tiến trình riêng với môi trường Python riêng. Một tool bị lỗi thì các tool khác và cửa sổ chung vẫn chạy; lỗi được ghi vào `logs/<tool>.log`.

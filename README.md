@@ -1,10 +1,13 @@
-# Arkysuite
+# Arkysuite: Epic Seven tools for PC
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
-A free, open-source desktop companion for *Epic Seven* on Windows: three small tools in one window.
+Arkysuite puts three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
+**auto repeat battle** and an **RTA (World Arena) draft helper**.
+
+**Website:** <https://maiduchung2004.github.io/arkysuite/>
 
 > **Use at your own risk.** Secret Shop and Auto Repeat Battle click inside the game for you. That may break the game's Terms of
 > Service, and your account may be suspended or permanently banned. Draft Helper only looks at the screen, but nobody has confirmed
@@ -85,6 +88,7 @@ Needs Python 3.12 on Windows.
 | `hub.py` | The shared window: list of tools, size, theme, warning, closing. Standard library only |
 | `shared/` | Code used by every tool: link to the shared window, look, stop hotkey |
 | `secret-shop/`, `auto-repeat-battle/`, `draft-helper/` | The tools. Each one runs as its own process, so an error in one does not stop the others |
+| `docs/` | The website (GitHub Pages), the logo and the pictures of this page |
 | `Arkysuite.spec`, `build_exe.bat` | Build of the `.exe` |
 | `tests/` | Tests of the shared window (`python tests\run_tests.py`); they use temporary data and never touch the game |
 

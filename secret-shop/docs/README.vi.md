@@ -3,7 +3,7 @@
 [English](../README.md) | **Tiếng Việt**
 
 Tool nhỏ cho Windows: tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC) và mua giúp
-**Covenant Bookmarks**, **Mystic Medals**, **Friendship Points** trong giới hạn Skystone và vàng do bạn đặt.
+**Covenant Bookmarks**, **Mystic Medals**, **Friendship Points** trong giới hạn do bạn đặt.
 
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và có thể khiến tài khoản
 > bị khoá tạm thời hoặc vĩnh viễn. Dự án này không liên quan tới Smilegate hay Super Creative.
