@@ -1,53 +1,42 @@
-# Auto Repeat Battle
+# Auto Repeat Battle cho Epic Seven
 
 [English](../README.md) | **Tiếng Việt**
 
-Đánh lặp một bàn trong Epic Seven (bản Steam) cho các nhiệm vụ Specialty Change, ví dụ "Eliminate 350 Wild Plants".
-Tool chụp màn hình và click ngầm vào cửa sổ game: cửa sổ game có thể bị che, chuột thật vẫn dùng được.
+Đánh lặp một bàn *Epic Seven* (bản Steam), ví dụ cho nhiệm vụ Specialty Change "Eliminate 350 Wild Plants".
+Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường.
+
+> **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
+> Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
+
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 
 ## Cách dùng
-1. Mở bàn cần đánh: màn thông tin bàn (nút **Ready** xanh), màn xếp đội (nút **Start**, bật **AUTO**) hoặc màn
-   **Try again** sau một trận. Từ màn thông tin bàn, tool tự bấm Ready → chờ tải supporter → Select Team.
-2. Chạy `run.bat`. Lần đầu tool tự tạo `.venv`, cần mạng.
-3. Nhập số trận. Nếu muốn, tick **Hết Energy thì mua bằng Leif** và đặt số Leif tối đa (0 = không giới hạn).
-   Ô **Dừng sau (phút)** (để trống = không giới hạn): hết giờ thì tool đánh xong trận đang dở rồi dừng, không bấm Start nữa.
-4. Bấm **Bắt đầu**. Dừng bằng nút **Dừng** hoặc phím **F8**. Nút **Tạm dừng** (⏸ trên thanh theo dõi): tool đánh
-   xong trận đang dở rồi dừng ở màn giữa hai trận; có thể dùng game, đưa game về lại màn bàn đánh rồi bấm **Chạy tiếp**.
-   Thời gian tạm dừng không tính vào thời gian chạy và giới hạn phút.
-   Cửa sổ game bị thu nhỏ giữa chừng: tool chờ (trạng thái **Chờ: game đang thu nhỏ**), mở lại game thì tự chạy tiếp.
-   Không được thu nhỏ game thì cứ để cửa sổ khác che lên: tool chụp và bấm ngầm.
 
-Giao diện song ngữ: mặc định **English**, chọn **Tiếng Việt** ở ô trên cùng bên phải. Nút ☾/☀ đổi nền Sáng/Tối.
-Mỗi lần chạy có file log `logs\run_<ngày>_<giờ>.log`; tab **Lịch sử** liệt kê các lần chạy (`logs\history.csv`).
+1. Mở bàn cần đánh: màn thông tin bàn (nút **Ready**), màn xếp đội (nút **Start**, đã bật **AUTO**) hoặc màn **Try again**.
+2. Nhập số trận. Tuỳ chọn: **Mua Energy bằng Leif** kèm số Leif tối đa, và **Dừng sau (phút)** (để trống = không giới hạn).
+3. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
 
-- **Cửa sổ game**: chọn 1 trong 5 cỡ (960×540 … 1920×1080) rồi bấm **Áp dụng**. Khi bấm Bắt đầu, nếu cửa sổ game
-  không đúng 16:9 hoặc hẹp hơn 960, tool tự đổi về cỡ đang chọn. **Ghim game lên trên cùng**: tắt công tắc hoặc đóng
-  tool thì cửa sổ game về lại như trước.
-- **Tuỳ chọn**: nhịp click ngẫu nhiên (nghỉ 0.1-0.2 giây trước mỗi click), vị trí click ngẫu nhiên (lệch tối đa
-  ±40 / ±10 điểm ảnh trong nút), âm báo khi xong, thu nhỏ thành thanh theo dõi khi chạy (nút ⤢ để mở lại).
-- Chỉ mở được một cửa sổ tool; tool nhớ vị trí cửa sổ và mọi cài đặt.
+**Tạm dừng** chờ trận đang đánh kết thúc; bạn dùng game, rồi quay lại bàn đó và bấm **Chạy tiếp**. Nếu game bị thu nhỏ, tool chờ tới khi
+bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy. Giao diện có tiếng Anh và tiếng Việt.
 
-Vòng lặp mỗi trận: Start → đánh (AUTO) → CLEAR (chạm) → MVP (Confirm) → Try again → Select Supporter (Select Team) → Ready.
-Tool dừng khi đủ số trận, ngay trên màn Try again.
+| Cài đặt | Nghĩa |
+|---|---|
+| Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| Ghim game lên trên cùng | Tắt công tắc hoặc đóng tool thì cửa sổ game về lại như trước |
+| Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
+| Âm báo khi xong, thanh theo dõi nhỏ | Một tiếng báo khi xong; một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 
 ## An toàn
-- Tool chỉ bấm khi nhận ra đúng màn hình. Màn hình lạ đứng yên quá 30 giây (thua trận, popup lạ) thì tool dừng
-  và lưu ảnh vào `logs\`. Một trận lâu hơn thời gian đặt cũng làm tool dừng. Mỗi lần dừng vì lỗi, tool lưu thêm
-  khoảng 15 giây ảnh màn hình ngay trước lỗi (mỗi 0.5 giây) vào `logs\diag\run_<ngày>_<giờ>\` (giữ 5 lần gần nhất).
-- Thua trận: màn thua cũng có nút Try again, nên trận nào kết thúc ở Try again mà tool không thấy màn CLEAR thì tool
-  coi là thua và dừng hẳn (không bấm Try again), lưu ảnh vào `logs\`.
-- Game mất kết nối (dải xanh "There was a connection error..."): tool chạm vào dải để game kết nối lại rồi chạy
-  tiếp; quá 2 phút vẫn không kết nối lại được thì dừng.
-- Popup mua Energy (**Insufficient Energy** khi bấm Start lúc thiếu Energy, **Purchase Energy** khi bấm dấu +):
-  tool chỉ bấm Buy khi icon Leif nằm ô trái, icon Skystone nằm ô phải, ô Leif đang được
-  chọn và ô Skystone không. Tool kiểm tra lại ngay trước khi bấm Buy. Sai bố cục (ví dụ hết Leif) thì tool bấm Cancel
-  và dừng. Tool **không bao giờ** mua bằng Skystone.
-- Chuột thật đang di chuyển trên cửa sổ game thì tool chờ, để không bấm nhầm.
 
-## Ghi hình
-Nút **Ghi hình (chỉ chụp)** lưu ảnh màn hình và chỗ người dùng bấm vào `calib\record_*\`. Ở chế độ này tool không gửi
-thao tác nào vào game. Dùng để lấy ảnh mẫu cho màn chưa biết, rồi chạy `python build_assets.py`.
+- Tool chỉ bấm trên màn hình nó nhận ra. Màn hình lạ đứng yên (thua trận, popup mới) hoặc một trận lâu hơn thời gian bạn đặt sẽ làm tool
+  dừng và lưu ảnh màn hình.
+- Thua trận thì tool dừng và không bấm *Try again*.
+- Tool **không bao giờ tiêu Skystone**: chỉ mua Energy khi Leif đang được chọn, kiểm tra lại ngay trước khi bấm, sai thì bấm huỷ và dừng.
+- Game mất kết nối thì tool chạm vào thông báo để game kết nối lại, quá hai phút thì dừng.
+- Khi bạn đang di chuột trên game, tool chờ.
 
-## Kiểm tra (không đụng game)
-- `python rbsc.py --selftest`: nhận diện màn hình trên ảnh hiệu chỉnh và bản ghi 25/11.
-- `python tests/test_loop.py`: vòng lặp chạy trên cửa sổ game giả.
+## Cho nhà phát triển
+
+`python rbsc.py --selftest` kiểm tra phần nhận diện trên ảnh chụp game (`calib/`, không công bố). `python tests/test_loop.py` chạy vòng
+lặp trên một cửa sổ game giả. **Ghi hình** lưu ảnh màn hình và các click của chính bạn vào `calib\record_*\` mà không bấm gì vào game;
+dùng nó cho một màn hình mới, rồi chạy `build_assets.py`.

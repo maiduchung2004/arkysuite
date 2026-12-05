@@ -1,48 +1,108 @@
-# Arkysuite
+# Arkysuite: bộ tool Epic Seven cho PC
 
 [English](../README.md) | **Tiếng Việt**
 
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
-Một cửa sổ chung cho các tool Epic Seven: danh sách tool bên trái, giao diện của tool đang chọn bên phải. Hiện có Secret Shop, Auto Repeat Battle và Draft Helper.
+Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
+**tự đánh lặp một bàn (auto repeat battle)** và **trợ lý draft RTA (World Arena)**.
 
-![Secret Shop trong cửa sổ chung](screenshot-shop.png)
-![Auto Repeat Battle trong cửa sổ chung](screenshot-repeat.png)
-![Draft Helper trong cửa sổ chung](screenshot-draft.png)
+**Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
-## Dùng hằng ngày
+> **Tự chịu rủi ro khi sử dụng.** Secret Shop và Auto Repeat Battle tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
+> dịch vụ của game và khiến tài khoản bị khoá. Draft Helper chỉ đọc màn hình, nhưng cũng chưa ai xác nhận là được phép. Arkysuite là dự
+> án không chính thức do người chơi làm, không liên quan tới Smilegate hay Super Creative. Xem
+> [tuyên bố miễn trách nhiệm](#tuyên-bố-miễn-trách-nhiệm).
 
-Mở `Arkysuite.lnk` (kéo ra Desktop hoặc ghim vào thanh tác vụ được) hoặc chạy `run.bat`. Mỗi tool phải được chạy riêng ít nhất một lần trước đó (`run.bat` trong thư mục của nó) để cài môi trường; sau đó vẫn chạy riêng được bằng file này, miễn là thư mục của nó còn nằm cạnh `shared`.
+| Tool | Làm gì | Bấm thay bạn? |
+|---|---|---|
+| [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt | Có |
+| [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn, ví dụ cho nhiệm vụ Specialty Change | Có |
+| [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối | Không |
 
-- Tool chỉ khởi động khi được chọn lần đầu, sau đó chạy tiếp khi chuyển sang tool khác. Dòng chữ nhỏ dưới tên là trạng thái của nó.
-- Secret Shop và Auto Repeat Battle tự bấm vào game: lần đầu mở mỗi tool, cửa sổ chung cảnh báo tài khoản có thể bị khoá. Bấm `I understand` thì tool mới mở và lần sau không hỏi lại; `Cancel` thì quay về tool trước.
-- Đổi nền sáng / tối ở một tool thì cả cửa sổ và các tool khác đổi theo.
-- Secret Shop và Auto Repeat Battle không chạy cùng lúc được: một tool đang chạy thì nút Start của tool kia báo phải dừng nó trước.
-- Ghim trên game đi theo từng tool: nút ghim của Draft Helper chỉ có tác dụng khi đang xem Draft Helper.
-- Draft Helper thu gọn thì danh sách tool ẩn đi; bấm lại nút đó để hiện.
-- Secret Shop hoặc Auto Repeat Battle hiện thanh theo dõi nhỏ thì cửa sổ chung ẩn đi; nút `⤢` trên thanh mở lại.
-- Đóng cửa sổ chung thì mọi tool bên trong đóng theo. Secret Shop đang mua thì làm xong việc dở rồi mới đóng; Auto Repeat Battle đang chạy thì hỏi lại.
-- Cài đặt và dữ liệu của từng tool dùng chung với khi chạy riêng. Một tool không mở được ở hai nơi cùng lúc.
+![Secret Shop](screenshot-shop.png)
+![Auto Repeat Battle](screenshot-repeat.png)
+![Draft Helper](screenshot-draft.png)
 
-## Cách hoạt động
+## Cài đặt
 
-| File / thư mục | Việc |
+Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
+(đã thử với bản Steam).
+
+1. Tải `Arkysuite.zip` ở trang **Releases**.
+2. Giải nén vào một thư mục bình thường, ví dụ `Documents\Arkysuite`.
+3. Chạy `Arkysuite.exe` rồi chọn một tool ở bên trái.
+
+Chương trình không có chữ ký số: nếu Windows hiện *"Windows protected your PC"*, bấm **More info → Run anyway**. Một số phần mềm diệt
+virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
+`(Get-FileHash Arkysuite.zip).Hash` với `Arkysuite.zip.sha256`.
+
+**Cập nhật:** giải nén bản mới đè lên hoặc cạnh bản cũ; cài đặt được giữ nguyên.
+**Gỡ cài đặt:** xoá thư mục chương trình và các thư mục dữ liệu ghi ở dưới.
+
+## Nên biết
+
+- Lần đầu mở Secret Shop hoặc Auto Repeat Battle, bạn phải đồng ý một cảnh báo (*I understand*) thì tool mới mở.
+- Mỗi lúc chỉ chạy được một tool tự bấm.
+- Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh (một hai phút; nếu đóng giữa chừng, lần mở sau tải tiếp).
+- Nếu game chạy bằng quyền admin, Secret Shop tự mở lại bằng quyền admin trong cửa sổ riêng.
+- Draft Helper đã đọc đúng mọi pick và ban trong 28 trận được ghi lại, nhưng chưa được thử trong trận đang diễn ra.
+
+## Dữ liệu của bạn và mạng
+
+Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. Arkysuite không đọc bộ nhớ, file hay lưu lượng mạng của game.
+Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi) và `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
+
+Chỉ Draft Helper dùng internet:
+
+| Khi nào | Kết nối tới |
 |---|---|
-| [secret-shop/](../secret-shop/), [auto-repeat-battle/](../auto-repeat-battle/), [draft-helper/](../draft-helper/) | Ba tool: mã nguồn, dữ liệu, test và môi trường Python của từng tool |
-| [hub.py](../hub.py) | Cửa sổ chung: danh sách tool, cỡ, ghim, màu, đóng. Chỉ dùng thư viện có sẵn của Python |
-| [shared/hub_link.py](../shared/hub_link.py) | Nối mỗi tool với cửa sổ chung: vẽ vào khung của nó, báo trạng thái, đóng theo |
-| [shared/ui_style.py](../shared/ui_style.py) | Bảng màu, nút, khung bo góc và vài hàm giao diện mà cả ba tool dùng |
-| [shared/hotkey.py](../shared/hotkey.py) | Phím tắt dừng: nhờ Windows báo đúng một tổ hợp phím, không đọc các phím khác |
-| [Arkysuite.spec](../Arkysuite.spec), [build_exe.bat](../build_exe.bat) | Dựng bản .exe gồm cả ba tool: `dist\Arkysuite.zip` và mã SHA-256 của nó |
-| [assets/logo.svg](../assets/logo.svg), [make_logo.py](../make_logo.py) | Logo (Arky cận mặt) và lệnh dựng file biểu tượng từ nó |
-| [make_icons.py](../make_icons.py) | Vẽ biểu tượng Draft Helper và Auto Repeat Battle |
+| Lần mở đầu tiên, *Update data* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
+| *Update data*, tự cập nhật | `e7api.onstove.com` (lịch sử trận chính thức, mỗi lần một yêu cầu) |
+| *My record* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
 
-Mỗi tool vẫn là một tiến trình riêng với môi trường Python riêng. Một tool bị lỗi thì các tool khác và cửa sổ chung vẫn chạy; lỗi được ghi vào `logs/<tool>.log`.
+Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm dữ liệu trận mới.
 
-Thêm một tool: đặt thư mục của nó vào đây, cho `app.py` thêm `shared` vào `sys.path` và nhận `--embed <khung> <màu>` như các tool hiện có, rồi thêm một dòng vào `TOOLS` trong `hub.py`.
+## Chạy từ mã nguồn
 
-Bản .exe chạy chính các file `.py` của từng tool, mỗi tool vẫn một tiến trình. Nó để cài đặt, log và dữ liệu ở `%LOCALAPPDATA%\Arkysuite` (riêng Secret Shop ở `%LOCALAPPDATA%\E7SecretShop`, dùng chung với bản chạy bằng Python), không ghi vào thư mục chương trình. Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh.
+Cần Python 3.12 trên Windows.
 
-Giới hạn: khi game chạy bằng quyền admin, Secret Shop phải tự mở lại bằng quyền admin, và lúc đó nó mở ở cửa sổ riêng.
+1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle` và `draft-helper` (mỗi tool tự tạo môi trường Python riêng).
+2. Trong Draft Helper, mở *Data* và bấm **Update data** (khoảng 40 phút): dữ liệu trận không có trong repository.
+3. Chạy `run.bat` trong thư mục chính.
 
-Chạy test: `python tests\run_tests.py` (khoảng 65 giây). Test dùng ba tool thật với dữ liệu tạm, không đụng tới game. Với bản vừa tải về, trước đó phải chạy `run.bat` một lần trong từng tool; test của Draft Helper còn cần ảnh tướng và dữ liệu trận (tab *Data*, nút **Update data**, khoảng 40 phút).
+`build_exe.bat` dựng `dist\Arkysuite.zip` và mã SHA-256 của nó. `python tests\run_tests.py` kiểm tra cửa sổ chung (sau bước 1 và 2;
+không bao giờ đụng tới game).
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
+| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/` | Ba tool, mỗi tool một tiến trình riêng |
+| `docs/` | Trang web, logo và ảnh |
+| `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
+| `tests/` | Test của cửa sổ chung |
+
+Chú thích trong mã viết bằng tiếng Việt. Ảnh chụp game dùng cho test nhận dạng (`calib/`) không được công bố vì có tên người chơi khác,
+nên phần lớn test của Secret Shop và bài tự kiểm tra của Auto Repeat Battle không chạy được từ bản mới tải về.
+
+## Lỗi và góp ý
+
+Mở một issue, ghi rõ tool, phiên bản, cỡ cửa sổ game và điều bạn mong đợi. Với Secret Shop, đính kèm file tạo bởi
+**Create bug report** (tab *History*). Ảnh chụp màn hình có thể lộ tên người chơi của bạn. Vấn đề bảo mật: [SECURITY.md](../SECURITY.md).
+
+## Tuyên bố miễn trách nhiệm
+
+- Dự án không chính thức do người chơi làm, **không liên quan, không được bảo trợ hay hỗ trợ** bởi Smilegate, Super Creative, STOVE hay
+  Steam. *Epic Seven*, các nhân vật (kể cả Arky) cùng mọi tên gọi và hình ảnh liên quan thuộc về chủ sở hữu. Logo là hình tự vẽ.
+- Tool tự động có thể vi phạm Điều khoản dịch vụ của game; nhà phát hành có thể **khoá tạm thời hoặc vĩnh viễn** tài khoản dùng chúng.
+  Không cài đặt nào ngăn được điều đó. **Việc có dùng hay không và chấp nhận rủi ro đó là quyết định của riêng bạn.**
+- Phần mềm được cung cấp **"nguyên trạng", không kèm bất kỳ bảo đảm nào**. Tác giả không chịu trách nhiệm cho bất kỳ mất mát nào, kể cả
+  việc tài khoản bị khoá và mất Skystone, vàng, vật phẩm hay tài nguyên khác trong game.
+- Game có thể thay đổi bất cứ lúc nào khiến một tool chạy sai. Hãy theo dõi những lần chạy đầu, đặt giới hạn, và dừng ngay khi thấy bất
+  thường.
+- Bạn tự chịu trách nhiệm tuân thủ điều khoản của game và pháp luật nơi bạn sống.
+
+## Giấy phép
+
+MIT, xem [LICENSE](../LICENSE). Giấy phép áp dụng cho mã nguồn, không áp dụng cho tên gọi và hình ảnh của game.
