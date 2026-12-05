@@ -69,12 +69,13 @@ def main():
         pump(a.root)
 
         # màu nền
-        sym = a.theme_btn.cget('text')
+        icon = lambda: str(a.theme_btn.cget('image')[0])
+        sym = icon()
         a.toggle_theme()
         pump(a.root)
         results.append(('nút mặt trăng -> nền Tối, nút thành mặt trời',
-                        sym == '☾' and a.theme_var.get() == 'dark' and a.theme_btn.cget('text') == '☀'
-                        and a.root.cget('bg') == app.PALETTES['dark']['bg'], a.theme_btn.cget('text')))
+                        sym.endswith('icon_moon') and a.theme_var.get() == 'dark' and icon().endswith('icon_sun')
+                        and a.root.cget('bg') == app.PALETTES['dark']['bg'], f'{sym} -> {icon()}'))
         a.toggle_theme()
         results.append(('bấm lần nữa -> về Sáng', a.theme_var.get() == 'light' and a.root.cget('bg') == app.PALETTES['light']['bg'],
                         ''))
@@ -166,7 +167,7 @@ def main():
         # Tạm dừng / Chạy tiếp (nút chính và nút trên thanh theo dõi)
         a.pause_btn.invoke()
         pump(a.root, 0.3)
-        pausing = (a.bot.pause_requested, a.pause_btn.cget('text'), a.tr_pause.cget('text'), a.tr_status.cget('text'))
+        pausing = (a.bot.pause_requested, a.pause_btn.cget('text'), str(a.tr_pause.cget('image')[0]), a.tr_status.cget('text'))
         a.bot.stats.status = 'paused'
         pump(a.root, 0.35)
         paused_text = a.tr_status.cget('text')
@@ -174,7 +175,7 @@ def main():
         a.bot.stats.status = None
         pump(a.root, 0.35)
         results.append(('Tạm dừng -> nút thành "Chạy tiếp", trạng thái "Sắp tạm dừng" rồi "Đang tạm dừng"; bấm ▶ -> chạy tiếp',
-                        pausing[:3] == (True, 'Chạy tiếp', '▶') and 'Sắp tạm dừng' in pausing[3]
+                        pausing[:2] == (True, 'Chạy tiếp') and pausing[2].endswith('icon_play') and 'Sắp tạm dừng' in pausing[3]
                         and 'Đang tạm dừng' in paused_text and not a.bot.pause_requested
                         and a.pause_btn.cget('text') == 'Tạm dừng' and 'Đang chạy' in a.tr_status.cget('text'),
                         f'{pausing} | {paused_text}'))

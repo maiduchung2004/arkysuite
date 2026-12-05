@@ -18,12 +18,12 @@ Game phải để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không b
 
 **Tab Draft**
 
-- **Khi có trận**, bàn draft chạy theo game; viền sáng đánh dấu lượt đang đi. Danh sách bên dưới đổi theo tình huống:
+- **Khi có trận**, bàn draft chạy theo game; viền sáng đánh dấu lượt đang đi. Danh sách bên phải đổi theo tình huống:
   pre-ban, lượt pick của bạn, tướng đối thủ có thể pick, ban cuối.
 - **Đọc sai hoặc thiếu tướng:** bấm vào thẻ và chọn đúng tướng; tool giữ chỗ bạn đã sửa. *Clear* trả thẻ lại cho tool.
 - **Khi không có trận**, tự điền bàn; bấm vào một gợi ý để đặt tướng đó vào lượt kế tiếp.
-- **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay bị ban hơn được đặt
-  vào đó.
+- **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau dưới bàn draft. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay bị ban hơn
+  được đặt vào đó.
 
 | Cột | Nghĩa |
 |---|---|
@@ -43,7 +43,7 @@ tướng khắc chế.
 tướng và những tướng bạn khó thắng. Trang chính thức chỉ giữ 100 trận; tool thêm trận mới mỗi lần bạn mở tab.
 
 **Tab Data:** mỗi bản phát hành đã kèm dữ liệu trận. **Update data** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
-vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau). Tự cập nhật mặc định tắt.
+vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi nằm trong mục *Advanced*). Tự cập nhật mặc định tắt.
 
 ## Tool tốt đến đâu?
 

@@ -20,9 +20,9 @@ Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tron
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn, ví dụ cho nhiệm vụ Specialty Change | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối | Không |
 
-![Secret Shop](screenshot-shop.png)
-![Auto Repeat Battle](screenshot-repeat.png)
-![Draft Helper](screenshot-draft.png)
+![Secret Shop](../secret-shop/docs/screenshot-vi.png)
+![Auto Repeat Battle](../auto-repeat-battle/docs/screenshot.png)
+![Draft Helper](../draft-helper/docs/screenshot-draft.png)
 
 ## Cài đặt
 
@@ -37,7 +37,7 @@ Chương trình không có chữ ký số: nếu Windows hiện *"Windows protec
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
 `(Get-FileHash Arkysuite.zip).Hash` với `Arkysuite.zip.sha256`.
 
-**Cập nhật:** giải nén bản mới đè lên hoặc cạnh bản cũ; cài đặt được giữ nguyên.
+**Cập nhật:** khi có bản mới, Arky (góc dưới bên trái) sẽ báo. Giải nén bản mới đè lên hoặc cạnh bản cũ; cài đặt được giữ nguyên.
 **Gỡ cài đặt:** xoá thư mục chương trình và các thư mục dữ liệu ghi ở dưới.
 
 ## Nên biết
@@ -53,7 +53,8 @@ virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự d
 Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. Arkysuite không đọc bộ nhớ, file hay lưu lượng mạng của game.
 Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi) và `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
 
-Chỉ Draft Helper dùng internet:
+Arkysuite hỏi `api.github.com` tối đa một lần mỗi ngày xem có bản mới không (bấm vào số phiên bản dưới Arky để tắt).
+Ngoài ra chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|
@@ -71,7 +72,8 @@ Cần Python 3.12 trên Windows.
 2. Trong Draft Helper, mở *Data* và bấm **Update data** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
-`build_exe.bat` dựng `dist\Arkysuite.zip` và mã SHA-256 của nó. `python tests\run_tests.py` kiểm tra cửa sổ chung (sau bước 1 và 2;
+`build_exe.bat` dựng `dist\Arkysuite.zip` và mã SHA-256 của nó; trước mỗi lần phát hành, tăng `VERSION` trong `shared/hub_link.py`
+và đặt tag là `v` + số đó. `python tests\run_tests.py` kiểm tra cửa sổ chung (sau bước 1 và 2;
 không bao giờ đụng tới game).
 
 | Đường dẫn | Nội dung |

@@ -37,16 +37,17 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 
 | Mục | Ý nghĩa |
 |---|---|
-| Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
-| Ghim game lên trên cùng | Bỏ tích hoặc đóng tool thì cửa sổ game về lại như trước |
-| Tự mở lại game khi bị thu nhỏ | Mở lại game ở phía sau, không chiếm focus |
-| Refresh tối đa / Skystone tối đa | Cùng một giới hạn đặt theo hai cách (1 lần refresh = 3 Skystone): điền một ô |
-| Mua Covenant / Mystic / Friendship tối đa | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
-| Ô để trống | Không giới hạn. Chưa đặt giới hạn Skystone hoặc refresh thì tool hỏi lại trước khi chạy |
-| Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
-| Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
-| Âm báo khi xong, thanh theo dõi nhỏ | Một tiếng báo khi xong (tiếng khác khi gặp lỗi); một thanh nhỏ luôn nằm trên cùng trong lúc chạy |
-| Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
+| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối |
+| Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
+| Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
+| Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
+| Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ trong lúc chạy |
+| *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở phía sau, không chiếm focus |
+| *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
+| *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
+| *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
+| *Nâng cao:* Ngôn ngữ | Tiếng Việt hoặc English |
 
 ## Kiểm tra an toàn
 

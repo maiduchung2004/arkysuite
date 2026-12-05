@@ -18,12 +18,12 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 
 **Draft tab**
 
-- **In a match** the board follows the game; the bright frame marks the current turn. The list below shows what fits the moment:
+- **In a match** the board follows the game; the bright frame marks the current turn. The list on the right shows what fits the moment:
   pre-bans, your pick, the opponent's likely picks, the final ban.
 - **Wrong or missing hero:** click the card and choose the right one; the tool keeps your correction. *Clear* gives the card back.
 - **Without a match** fill the board yourself; click a suggestion to put it into the next turn.
-- **Two-pick turns** also show three good pairs. If the turn includes the third card (which cannot be banned), the hero banned more
-  often goes there.
+- **Two-pick turns** also show three good pairs under the board. If the turn includes the third card (which cannot be banned), the hero
+  banned more often goes there.
 
 | Column | Meaning |
 |---|---|
@@ -42,7 +42,8 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 per hero and the heroes you struggle against. The official page keeps only 100 matches; the tool adds new ones each time you open the tab.
 
 **Data tab:** each release ships with match data. **Update data** collects newer matches (about 40 minutes for 1,000 players; you can
-keep playing, and an interrupted update continues later). Automatic update is off by default.
+keep playing, and an interrupted update continues later; the number of players is under *Advanced*). Automatic update is off by
+default.
 
 ## How good is it?
 

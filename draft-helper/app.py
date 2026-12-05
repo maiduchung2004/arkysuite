@@ -30,10 +30,10 @@ import art
 import record
 import stove
 import watch
-from hub_link import EmbeddedRoot
+from hub_link import TOOL_SIZE, EmbeddedRoot
 from tracker import GUARD, SIDES, Draft
-from ui_style import PALETTES, THEME_SYMBOL, Skin, dark_title_bar, mix, on_screen
-from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pictures, Suggestions, Tip
+from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen
+from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
 
 APP_TITLE = 'Draft Helper'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -367,14 +367,12 @@ class App:
         self.pill.pack(side='left')
         self.detail = ttk.Label(head, style='Muted.TLabel', wraplength=px(330))
         self.detail.pack(side='left', padx=px(8))
-        self.theme_btn = ttk.Button(head, width=3, style='Icon.TButton', command=self.toggle_theme)
-        self.size_btn = ttk.Button(head, width=3, style='Icon.TButton', command=self.toggle_compact)
-        self.pin_btn = ttk.Button(head, width=3, style='Icon.TButton', command=self.toggle_topmost)
-        self.sound_btn = ttk.Button(head, width=3, style='Icon.TButton', command=self.toggle_sound)
-        for button, tip in ((self.theme_btn, 'Light or dark'), (self.size_btn, 'Show only the suggestions / show everything'),
-                            (self.pin_btn, 'Keep this window above the game'), (self.sound_btn, 'Play a sound when it is your turn')):
-            button.pack(side='right', padx=(px(4), 0))
-            Tip(button, tip)
+        # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền
+        self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
+                                               'size': self.toggle_compact, 'theme': self.toggle_theme},
+                             {'sound': 'Play a sound when it is your turn', 'pin': 'Keep this window above the game',
+                              'size': 'Show only the suggestions / show everything', 'theme': 'Light or dark'})
+        self.icons.frame.pack(side='right')
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
         tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in range(4)]
@@ -401,7 +399,10 @@ class App:
         return frame, head, label, body
 
     def build_draft(self, px):
-        self.board_card, head, _, body = self.card(self.tab_draft, 'Draft')
+        # Hai cột: bên trái bàn draft và dưới nó ba cặp tướng của lượt chọn hai tướng, bên phải gợi ý
+        self.draft_left = ttk.Frame(self.tab_draft)
+        self.draft_left.pack(side='left', fill='y')
+        self.board_card, head, _, body = self.card(self.draft_left, 'Draft')
         self.clear_btn = ttk.Button(head, text='Clear', style='Card.TButton', command=self.clear_board)
         self.clear_btn.pack(side='right')
         self.first_btn = ttk.Button(head, style='Card.TButton', command=self.swap_first)
@@ -409,7 +410,11 @@ class App:
         Tip(self.first_btn, 'Click to change who picks first')
         self.board = Board(body, self.pictures, px, self.names, self.edit, lambda key: self.show_hero(self.hero_at(key)))
         self.board.pack()
-        self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', pady=(px(8), 0))
+        body = self.card(self.draft_left, 'Both picks of this turn together', expand=True, pady=(px(8), 0))[3]
+        self.pairs = Pairs(body, self.pictures, px, self.adviser, self.take, self.show_hero)
+        self.pairs.pack()
+        self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
+                                                                    padx=(px(8), 0))
         self.help_btn = ttk.Button(head, image=self.skin.images['info'], style='Info.TButton', cursor='hand2',
                                    command=lambda: messagebox.showinfo('What the numbers mean', HELP, parent=self.root))
         self.help_btn.pack(side='left', padx=px(5))
@@ -422,7 +427,7 @@ class App:
         for text, on in (('Untick all', False), ('Tick all', True)):
             ttk.Button(head, text=text, style='Card.TButton', command=lambda on=on: self.own_all(on)).pack(side='right', padx=(px(6), 0))
         self.hero_grid = HeroGrid(body, self.pictures, px, self.heroes(), self.toggle_owned, self.show_hero,
-                                  lambda code: code in self.owned, rows=6, lazy=True)
+                                  lambda code: code in self.owned, rows=5, columns=13, lazy=True)
         self.hero_grid.pack(fill='both', expand=True)
 
     def build_record(self, px):
@@ -457,10 +462,10 @@ class App:
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='both', expand=True)
         self.my_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                  (('Picked', 42), ('Banned', 48), ('Win', 36)), 302, 300)
+                                  (('Picked', 42), ('Banned', 48), ('Win', 36)), 512, 300)
         self.my_table.pack(side='left', fill='y')
         self.opp_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                   (('Met', 36), ('You won', 52)), 254, 300)
+                                   (('Met', 36), ('You won', 52)), 512, 300)
         self.opp_table.pack(side='right', fill='y')
 
     def build_data(self, px):
@@ -475,20 +480,28 @@ class App:
                         style='Switch.TCheckbutton', command=self.toggle_auto).pack(anchor='w', pady=(0, px(8)))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x')
+        self.update_btn = ttk.Button(row, text='Update data', style='Accent.TButton', command=self.toggle_update)
+        self.update_btn.pack(side='left')
+        ttk.Button(row, text='Open recorded drafts', style='Card.TButton', command=self.open_drafts).pack(side='right')
+        self.update_label = ttk.Label(body, style='CardMuted.TLabel')
+        self.update_label.pack(anchor='w', pady=(px(6), 0))
+        # Thanh tiến độ + nhật ký: chỉ hiện khi đang cập nhật (start_update / update_finished)
+        self.update_view = ttk.Frame(body, style='CardInner.TFrame')
+        self.bar = ttk.Progressbar(self.update_view, style='Run.Horizontal.TProgressbar', maximum=100)
+        self.bar.pack(fill='x', pady=(px(6), px(4)))
+        self.log_box = tk.Text(self.update_view, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
+                               wrap='word', padx=px(6), pady=px(4))
+        self.log_box.pack(fill='both', expand=True, pady=(px(6), 0))
+        # Nâng cao: số người chơi lấy trận (mặc định đủ dùng)
+        self.data_more = Expander(body, self.skin)
+        self.data_more.label.configure(text='Advanced')
+        row = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
+        row.pack(fill='x')
+        ttk.Label(row, text='How many players', style='Card.TLabel').pack(side='left', padx=(0, px(6)))
         self.players_box = ttk.Combobox(row, values=list(PLAYERS), state='readonly', width=30, style='Card.TCombobox')
         self.players_box.set(next(k for k, v in PLAYERS.items() if v == self.cfg['players']))
         self.players_box.bind('<<ComboboxSelected>>', self.players_chosen)
         self.players_box.pack(side='left')
-        self.update_btn = ttk.Button(row, text='Update data', style='Accent.TButton', command=self.toggle_update)
-        self.update_btn.pack(side='left', padx=px(8))
-        ttk.Button(row, text='Open recorded drafts', style='Card.TButton', command=self.open_drafts).pack(side='right')
-        self.bar = ttk.Progressbar(body, style='Run.Horizontal.TProgressbar', maximum=100)
-        self.bar.pack(fill='x', pady=(px(10), px(4)))
-        self.update_label = ttk.Label(body, style='CardMuted.TLabel')
-        self.update_label.pack(anchor='w')
-        self.log_box = tk.Text(body, height=20, width=10, state='disabled', relief='flat', font=('Consolas', 9), wrap='word',
-                               padx=px(6), pady=px(4))
-        self.log_box.pack(fill='both', expand=True, pady=(px(6), 0))
         self.show_data()
 
     # ------------------------------------------------------------ màu nền
@@ -518,8 +531,7 @@ class App:
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
             s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Icon.TButton', padding=(2, 0), font=('Segoe UI Symbol', 11))
-        s.map('Icon.TButton', foreground=[('selected', c['accent']), ('!selected', c['muted'])])
+        s.configure('Icon.TButton', padding=(5, 4))       # 4 nút ảnh biểu tượng góc trên
         s.layout('Info.TButton', [('Button.label', {'sticky': 'nswe'})])
         s.configure('Info.TButton', background=c['card'], padding=0)
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
@@ -543,7 +555,7 @@ class App:
             drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
             box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
                         '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
-        self.theme_btn.configure(text=THEME_SYMBOL[self.cfg['theme']])
+        self.icons.show('theme', THEME_ICON[self.cfg['theme']])
         self.hero_grid.draw(c)
         self.show_record()
         if self.hero_win and self.hero_win.winfo_exists():
@@ -572,8 +584,7 @@ class App:
 
     def apply_topmost(self):
         self.root.attributes('-topmost', self.cfg['topmost'])
-        self.pin_btn.configure(text='📌')
-        self.pin_btn.state(['selected' if self.cfg['topmost'] else '!selected'])
+        self.icons.show('pin', 'pin', on=self.cfg['topmost'])
 
     def toggle_sound(self):
         self.cfg['sound'] = not self.cfg['sound']
@@ -582,8 +593,7 @@ class App:
             self.chime()
 
     def apply_sound(self):
-        self.sound_btn.configure(text='🔔' if self.cfg['sound'] else '🔕')
-        self.sound_btn.state(['selected' if self.cfg['sound'] else '!selected'])
+        self.icons.show('sound', 'bell' if self.cfg['sound'] else 'bell_off', on=self.cfg['sound'])
 
     def chime(self):
         winsound.PlaySound(TURN_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
@@ -591,21 +601,25 @@ class App:
     def toggle_compact(self):
         self.cfg['compact'] = not self.cfg['compact']
         self.apply_compact()
+        self.shown = None                       # ba cặp đổi chỗ: dưới bàn draft hay cuối bảng gợi ý
+        self.render()
 
     def apply_compact(self):
         """Thu gọn: chỉ còn dòng trạng thái và gợi ý."""
         small, px = self.cfg['compact'], self.skin.px
-        self.size_btn.configure(text='⤢' if small else '⤡')
+        self.icons.show('size', 'expand' if small else 'shrink')
         if small:
             self.tabs.select(self.tab_draft)
-            self.board_card.pack_forget()
-            self.advice_card.pack_configure(pady=0)
+            self.draft_left.pack_forget()
+            self.advice_card.pack_configure(padx=0)
         else:
-            self.board_card.pack(fill='both', before=self.advice_card)
-            self.advice_card.pack_configure(pady=(px(8), 0))
+            self.draft_left.pack(side='left', fill='y', before=self.advice_card)
+            self.advice_card.pack_configure(padx=(px(8), 0))
         self.tabs.configure(style='Bare.TNotebook' if small else 'TNotebook')
         self.root.update_idletasks()
         self.tabs.configure(height=self.tab_draft.winfo_reqheight(), width=self.tab_draft.winfo_reqwidth())
+        # cỡ chung, cố định của mọi tool; thu gọn: cửa sổ chỉ vừa phần gợi ý
+        self.root.minsize(*((1, 1) if small else (px(TOOL_SIZE[0]), px(TOOL_SIZE[1]))))
         if self.hub:
             self.hub.report(compact=small)
 
@@ -745,7 +759,8 @@ class App:
         self.locked(lambda: self.board.render(d, c, turn and turn[:2]))
         self.advice_title.configure(text=v['title'])
         self.kind = v['kind']
-        self.advice.render(v, c)
+        self.advice.render(v, c, pairs=self.cfg['compact'])
+        self.pairs.render(v, c)
 
     def warm_icons(self, todo=None):
         """Dựng dần ảnh tướng của cửa sổ chọn tướng và tab My heroes, mỗi lần khoảng 8 ms, để lần bấm đầu tiên cũng mở ngay."""
@@ -900,6 +915,7 @@ class App:
         self.log_box.configure(state='disabled')
         self.update_btn.configure(text='Stop', style='Danger.TButton')
         self.players_box.state(['disabled'])
+        self.update_view.pack(fill='both', expand=True, after=self.update_label)
         self.updater = Updater(self.post, self.cfg['players'], state['since'], auto)
         self.updater.start()
 
@@ -916,6 +932,7 @@ class App:
         self.updater = None
         self.tabs.tab(self.tab_data, text='Data')
         self.show_progress(100 if ok else 0, text)
+        self.update_view.pack_forget()          # dòng kết quả vẫn hiện ở update_label
         self.update_btn.configure(text='Update data', style='Accent.TButton')
         self.update_btn.state(['!disabled'])
         self.players_box.state(['!disabled', 'readonly'])
@@ -930,7 +947,7 @@ class App:
             return
         self.names.update(art.hero_names())
         self.items = art.item_names()
-        self.adviser = self.advice.adviser = self.load_adviser()
+        self.adviser = self.advice.adviser = self.pairs.adviser = self.load_adviser()
         self.hero_grid.set_heroes(self.heroes())
         self.show_owned()
         self.show_data()

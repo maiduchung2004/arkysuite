@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import hub  # noqa: E402
 import hotkey  # noqa: E402
+import hub_link  # noqa: E402
 
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 user32 = ctypes.windll.user32
@@ -34,6 +35,10 @@ class HubTest(unittest.TestCase):
         self.env.start()
         self.logs = mock.patch.object(hub, 'LOGS', os.path.join(self.tmp, 'logs'))
         self.logs.start()
+        self.asked = []                             # test không bao giờ hỏi GitHub: fetch_latest giả trả về self.latest
+        self.latest = None
+        self.net = mock.patch.object(hub, 'fetch_latest', lambda: self.asked.append(1) or self.latest)
+        self.net.start()
         self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
         self.h = None
 
@@ -49,6 +54,7 @@ class HubTest(unittest.TestCase):
         except (tk.TclError, AttributeError):
             pass
         self.logs.stop()
+        self.net.stop()
         self.env.stop()
         time.sleep(0.2)
         self.h = self.shop = self.repeat = self.draft = None
@@ -113,17 +119,79 @@ class HubTest(unittest.TestCase):
         return user32.GetWindowLongW(user32.GetParent(self.h.root.winfo_id()), -16) & 0x50000 == 0x50000
 
     def fits(self, page):
-        """Khung trong cửa sổ chung đúng bằng cỡ tool cần, và tool phủ kín khung."""
+        """Khung trong cửa sổ chung đúng bằng cỡ tool cần (cỡ nội dung, hoặc cỡ nhỏ nhất tool báo nếu lớn hơn: mở / gập mục
+        Nâng cao không đổi cỡ cửa sổ), và tool phủ kín khung."""
         want = self.ask(page, 'a.root.update_idletasks(); out = [a.root.winfo_reqwidth(), a.root.winfo_reqheight(), a.root.winfo_width(), a.root.winfo_height()]')
-        self.assertEqual((page.frame.winfo_width(), page.frame.winfo_height()), tuple(want[:2]))
-        self.assertEqual(want[2:], want[:2])
+        need = tuple(max(a, b or 0) for a, b in zip(want[:2], page.state.get('minsize') or (0, 0)))
+        self.assertEqual((page.frame.winfo_width(), page.frame.winfo_height()), need)
+        self.assertEqual(tuple(want[2:]), need)
 
     # ------------------------------------------------------------ test
     def test_settings(self):
-        for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1}'):
+        for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1, "updates": 0, "checked": "x", '
+                     '"latest": "new", "dismissed": 2}'):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
-            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'tool': 'secret-shop', 'pos': None, 'size': [640, 560], 'accepted': []})
+            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'tool': 'secret-shop', 'pos': None, 'size': [640, 560], 'accepted': [],
+                                                                'updates': True, 'checked': 0, 'latest': None, 'dismissed': None})
+
+    def test_new_version(self):
+        """Có bản mới: Arky báo trong bong bóng thoại, nút Download mở trang tải về, × ẩn tới bản sau. Hỏi GitHub tối đa một lần
+        mỗi ngày, tắt được."""
+        self.latest = 'v99.0.0'
+        h = self.open(tool='secret-shop', accepted=[])
+        news = h.bubble
+        self.wait(lambda: news.winfo_ismapped(), what='bong bóng báo bản mới')
+        self.assertEqual(self.asked, [1])
+        self.assertEqual(news.itemcget(h.news, 'text'), 'Version 99.0.0 is out!')
+        self.assertIn(hub.VERSION, h.version_label['text'])
+        saved = hub.load_settings(self.settings)
+        self.assertEqual(saved['latest'], 'v99.0.0')
+        self.assertLess(abs(saved['checked'] - time.time()), 60)          # ghi ngay: tắt ngang thì lần sau vẫn không hỏi lại
+        rows = max(p.row.winfo_rooty() + p.row.winfo_height() for p in h.pages)
+        self.assertTrue(h.arky.winfo_ismapped() and h.version_label.winfo_ismapped())
+        # từ trên xuống, không chồng lên nhau: danh sách tool, bong bóng, Arky, số phiên bản
+        self.assertLess(rows, news.winfo_rooty())
+        self.assertLessEqual(news.winfo_rooty() + news.winfo_height(), h.arky.winfo_rooty())
+        self.assertLessEqual(h.arky.winfo_rooty() + h.arky.winfo_height(), h.version_label.winfo_rooty())
+        with mock.patch.object(hub.webbrowser, 'open') as browse:
+            h.news_button.event_generate('<Button-1>')
+            browse.assert_called_once_with(hub.RELEASES)
+        h.check_updates()                           # chưa tới một ngày: dùng kết quả đã lưu, không hỏi lại
+        self.pump(0.3)
+        self.assertEqual(self.asked, [1])
+        self.assertTrue(news.winfo_ismapped())
+        h.apply_theme('light')                      # đổi màu: vẽ lại bong bóng theo màu mới
+        self.assertEqual(h.news_close['bg'], hub.PALETTES['light']['panel'])
+        h.apply_theme('dark')
+        h.news_close.event_generate('<Button-1>')   # ×: ẩn tới bản sau, nhớ cả khi mở lại
+        self.pump(0.3)
+        self.assertFalse(news.winfo_ismapped())
+        self.assertEqual(hub.load_settings(self.settings)['dismissed'], 'v99.0.0')
+        h.got_latest('v99.1.0')
+        self.pump(0.3)
+        self.assertTrue(news.winfo_ismapped())
+        h.check_var.set(False)                      # menu của số phiên bản: tắt -> ẩn bong bóng, không hỏi nữa
+        h.toggle_updates()
+        self.pump(0.3)
+        self.assertFalse(news.winfo_ismapped())
+        self.assertFalse(hub.load_settings(self.settings)['updates'])
+        h.cfg['checked'] = 0
+        h.check_updates()
+        self.pump(0.3)
+        self.assertEqual(self.asked, [1])
+        h.check_var.set(True)                       # bật lại, đã quá một ngày: hỏi; bản trên GitHub không mới hơn -> không báo
+        self.latest = 'v' + hub.VERSION
+        h.toggle_updates()
+        self.wait(lambda: len(self.asked) == 2, what='hỏi lại GitHub')
+        self.pump(0.3)
+        self.assertFalse(news.winfo_ismapped())
+        self.latest, h.cfg['checked'] = None, 0     # không vào được mạng: không báo, không ghi lần hỏi, lần mở sau hỏi lại
+        h.check_updates()
+        self.wait(lambda: len(self.asked) == 3, what='hỏi lại GitHub')
+        self.pump(0.3)
+        self.assertEqual((h.cfg['checked'], h.cfg['latest']), (0, 'v' + hub.VERSION))
+        self.assertFalse(news.winfo_ismapped())
 
     def test_warning_before_a_tool_that_clicks(self):
         h = self.open(tool='secret-shop', accepted=[])
@@ -163,13 +231,14 @@ class HubTest(unittest.TestCase):
         self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'dark')    # tool đang để nền sáng: theo cửa sổ chung
         self.assertEqual(self.shop.label.cget('text'), 'Not started')
         self.assertIsNone(self.draft.proc)                                          # chỉ mở tool khi được chọn
-        self.assertTrue(self.can_resize())
+        self.assertFalse(self.can_resize())                                         # cỡ cố định, chung cho mọi tool
         window = user32.GetParent(h.root.winfo_id())
-        wide = h.root.winfo_width()
+        size = [h.root.winfo_width(), h.root.winfo_height()]
+        self.assertEqual(size, [h.px(n) for n in hub_link.WINDOW_SIZE])                  # 16:9
 
         self.ready(self.draft)
         self.fits(self.draft)
-        self.assertNotEqual(h.root.winfo_width(), wide)
+        self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)       # đổi tool: cửa sổ không đổi cỡ
         self.assertFalse(self.can_resize())
         self.assertTrue(self.dark_bar())
         self.assertEqual(h.root.attributes('-topmost'), 1)                          # Draft Helper ghim trên game
@@ -203,8 +272,8 @@ class HubTest(unittest.TestCase):
         self.h.select(self.shop)
         self.pump()
         self.fits(self.shop)
-        self.assertEqual(h.root.winfo_width(), wide)
-        self.assertTrue(self.can_resize())
+        self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)
+        self.assertFalse(self.can_resize())
         self.assertEqual(user32.GetParent(h.root.winfo_id()), window)               # dựng lại cửa sổ = màn hình loé trắng
         print(f'\n  cửa sổ chung khựng lâu nhất: {self.slowest:.2f} giây')
         self.close_all()
@@ -222,13 +291,12 @@ class HubTest(unittest.TestCase):
         except tk.TclError:
             return False
 
-    def test_typing_and_resizing(self):
+    def test_typing_and_fixed_size(self):
         h = self.open(tool='secret-shop')
         self.ready(self.shop)
-        h.root.geometry(f'{h.root.winfo_width() + 120}x{h.root.winfo_height() + 80}')
-        self.pump()
         size = self.ask(self.shop, 'out = [a.root.winfo_width(), a.root.winfo_height()]')
-        self.assertEqual(size, [self.shop.frame.winfo_width(), self.shop.frame.winfo_height()])     # kéo to: tool giãn theo
+        self.assertEqual(size, [self.shop.frame.winfo_width(), self.shop.frame.winfo_height()])     # tool phủ kín khung
+        self.assertEqual(size, [h.px(n) for n in hub_link.TOOL_SIZE])                   # cỡ chung, lớn hơn cỡ nội dung cần
         self.assertGreater(size[0], self.ask(self.shop, 'out = a.root.winfo_reqwidth()'))
         w, least = h.root.minsize()[0], self.shop.state['minsize'][0]
         self.assertEqual(w, least + h.menu.winfo_width())
@@ -442,6 +510,35 @@ class HotkeyTest(unittest.TestCase):
         for bad in ('', 'ctrl', 'f25', 'win+s', 'é'):
             with self.assertRaises(ValueError):
                 hotkey.parse(bad)
+
+
+class VersionTest(unittest.TestCase):
+    def test_compare_and_read_github(self):
+        self.assertGreater(hub.version_tuple('v2.10.0'), hub.version_tuple('2.9.1'))
+        self.assertEqual([hub.version_tuple(t) for t in ('v2', 'x2.0', '2.0-beta', None, 5)], [(2,), (), (), (), ()])
+        self.assertTrue(hub.version_tuple(hub_link.VERSION))
+
+        class Reply:
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, *a):
+                return self.body
+        for body, want in ((b'{"tag_name": "v2.1.0", "html_url": "x"}', 'v2.1.0'), (b'{"tag_name": "latest"}', None), (b'[]', None),
+                           (b'<html>', None)):
+            with mock.patch.object(hub.urllib.request, 'urlopen', return_value=Reply(body)) as get:
+                self.assertEqual(hub.fetch_latest(), want, body)
+            req = get.call_args[0][0]
+            self.assertEqual(req.full_url, hub.LATEST_API)
+            self.assertTrue(req.full_url.startswith('https://api.github.com/repos/maiduchung2004/arkysuite/'))
+        with mock.patch.object(hub.urllib.request, 'urlopen', side_effect=OSError('offline')):
+            self.assertIsNone(hub.fetch_latest())
 
 
 class FrozenTest(unittest.TestCase):

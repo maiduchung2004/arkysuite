@@ -257,7 +257,7 @@ def view(adviser, d):
     mine = side == 'me'
     state = (role if mine else 1 - role, cards[side], cards[other(side)], prebans)
     pairs = adviser.pairs(*state, only_owned=mine)
-    rows = adviser.picks(*state, k=4 if pairs else 6, only_owned=mine)
+    rows = adviser.picks(*state, k=6, only_owned=mine)
     notes = []
     if None in cards['me'] + cards['opp'] or (d.stage and sum(len(c) for c in cards.values()) < no - 1):
         notes.append('Some cards are not known. Click them to fill them in.')

@@ -32,7 +32,6 @@ import win32ui
 
 from i18n import t
 
-VERSION = '0.1.0'
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or ROOT         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\auto-repeat-battle
 ASSETS = os.path.join(ROOT, 'assets')

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Simpler window, one fixed size for every tool** (Arkysuite is 1280 × 720, 16:9, so switching tools never resizes
+  it). Sound, pin, small bar and theme are four icons at the top right. *Items to buy* has the maximum number of buys
+  next to each item (empty = no limit) and no gold prices. *Max Skystone* became **Refresh limit**, which shows the
+  Skystone it costs (an old Skystone limit is turned into refreshes: 100 -> 33). Settings you rarely change (game size,
+  restore when minimized, tap delay and offset, diagnostic images, stop hotkey, language) are under *Advanced*. Two
+  large buttons at the bottom: *Test scan* / *Start*, and *Pause* / *Stop* while running. The small bar has play /
+  pause icons and a clearer icon for opening the window again.
+- **New versions:** Arky (bottom left) tells you when a new Arkysuite version is out. Arkysuite asks GitHub at most once
+  a day; click the version number under Arky to turn this off.
 - **New colours** in the dark and light themes, shared by all tools of Arkysuite: night purple with gold for *Start*, the
   progress bar and the open tab. *Pause* is now a plain button. Arky sits below the list of tools.
 - **The Vietnamese window is ~80 px narrower** (it was ~100 px wider than the English one): slimmer padding in the row of
