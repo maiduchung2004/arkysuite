@@ -35,6 +35,9 @@ STRINGS = {
     'err_game_closed': {
         'vi': 'Cửa sổ game đã đóng.',
         'en': 'The game window was closed.'},
+    'log_restored': {
+        'vi': 'Game bị thu nhỏ: đã tự mở lại. Đừng thu nhỏ game khi tool đang chạy.',
+        'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.'},
     'log_capture_back': {
         'vi': 'Đã chụp lại được màn hình game - tiếp tục.',
         'en': 'Game screen captured again - continuing.'},
@@ -114,8 +117,10 @@ STRINGS = {
         'vi': 'Mua {name} sẽ làm vàng xuống dưới mức giữ lại {reserve:,}.',
         'en': 'Buying {name} would take gold below the reserve of {reserve:,}.'},
     'err_not_shop': {
-        'vi': 'Không thấy màn hình Secret Shop (ảnh lưu tại {path}). Tool chỉ hỗ trợ game để ngôn ngữ English.',
-        'en': 'Secret Shop screen not found (screenshot: {path}). The game must be set to English.'},
+        'vi': 'Không thấy màn hình Secret Shop: mở Secret Shop trong game, đóng hết popup rồi bấm Bắt đầu lại. '
+              'Tool chỉ hỗ trợ game để ngôn ngữ English. (Ảnh lưu tại {path})',
+        'en': 'Secret Shop screen not found: open the Secret Shop in the game, close all popups, then press Start again. '
+              'The game must be set to English. (Screenshot: {path})'},
     'err_scroll_top': {
         'vi': 'Không cuộn được danh sách lên đầu (ảnh: {path}). '
               'Đừng để chuột thật nằm trên cửa sổ game khi tool đang chạy.',

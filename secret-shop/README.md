@@ -45,7 +45,7 @@ something you opened yourself.
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window while it runs |
 | *Advanced:* Size + Apply | Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
-| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus |
+| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
 | *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
 | *Advanced:* Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
@@ -63,7 +63,7 @@ something you opened yourself.
 
 | Message | What to do |
 |---|---|
-| Secret Shop screen not found | Open the Secret Shop, close all popups, set the game language to English |
+| Secret Shop screen not found | Open the Secret Shop, close all popups, set the game language to English, then press **Start** again |
 | Several Epic Seven windows are open | Close the extra game windows |
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |
 | The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect and never clicks Refresh / Buy again. If it stops, check the shop and start again |
