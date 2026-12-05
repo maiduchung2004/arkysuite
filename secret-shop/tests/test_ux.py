@@ -55,6 +55,41 @@ def main():
     results.append(('game thu nhỏ -> trạng thái "Đang chờ: game bị thu nhỏ", mở lại -> hết',
                     seen[:1] == ['wait_minimized'] and seen[-1] is None, str(seen)))
 
+    # game bị thu nhỏ (bật tự mở lại) -> tự mở lại và ghi một dòng vào nhật ký, mỗi lần mở lại một dòng
+    win = FakeWindow('shop_1.png', 'shop_fp_sold.png')
+    state = {'min': True, 'restored': 0}
+    real_capture = win.capture
+    win.minimized = lambda: state['min']
+    win.capture = lambda: None if state['min'] else real_capture()
+    win.restore_no_focus = lambda: state.update(min=False, restored=state['restored'] + 1)
+    lines = []
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: lines.append(a))
+    first = bot.grab() is not None
+    state['min'] = True
+    second = bot.grab() is not None
+    notes = [a for a in lines if a[0].endswith(i18n.t('log_restored'))]
+    results.append(('game thu nhỏ, bật tự mở lại -> mở lại, nhật ký ghi một dòng cho mỗi lần mở lại',
+                    first and second and state['restored'] == 2 and len(notes) == 2
+                    and all(a[1:] == ('warn',) for a in notes), f'{state["restored"]} lần mở, {lines}'))
+
+    # không thấy màn hình Secret Shop -> lỗi nói rõ phải làm gì
+    bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {'friendship': True},
+                        log=lambda *a: None)
+    bot.vision.is_shop = lambda img: False
+    msgs = {}
+    for lang in ('vi', 'en'):
+        i18n.set_language(lang)
+        try:
+            bot.ensure_shop(timeout=0.3)
+            msgs[lang] = ''
+        except e7bot.BotError as e:
+            msgs[lang] = str(e)
+    i18n.set_language('vi')
+    results.append(('không thấy Secret Shop -> lỗi bảo mở Secret Shop, đóng popup, bấm Bắt đầu lại',
+                    'mở Secret Shop trong game, đóng hết popup rồi bấm Bắt đầu lại' in msgs['vi']
+                    and 'open the Secret Shop in the game, close all popups, then press Start again' in msgs['en'],
+                    str(msgs)))
+
     # 3-6: giao diện
     ui_data({'language': 'vi', 'limits': {'max_refreshes': 10}})
     game = tk.Toplevel()

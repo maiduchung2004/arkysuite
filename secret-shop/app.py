@@ -736,6 +736,7 @@ class App:
             if not self.restore_var.get():
                 return True                 # đã tắt "tự mở lại": bot chờ người dùng mở lại như trước
             self.window.restore_no_focus()
+            self.log(t('log_restored'), 'warn')
         _, _, cw, ch = win32gui.GetClientRect(self.window.hwnd)
         if not needs_resize(cw, ch):
             return True

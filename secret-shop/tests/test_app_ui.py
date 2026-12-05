@@ -116,6 +116,8 @@ def main():
         size = tuple(win32gui.GetClientRect(hwnd)[2:])
         results.append(('game thu nhỏ, 900x600 -> mở lại và tự đổi thành 1280x720', ok and size == (1280, 720)
                         and not win32gui.IsIconic(hwnd), str(size)))
+        results.append(('tự mở lại game -> nhật ký ghi một dòng', a.log_box.get('1.0', 'end').count(i18n.t('log_restored')) == 1,
+                        a.log_box.get('1.0', 'end')[-200:]))
 
         # bấm Bắt đầu -> tự lưu, thanh theo dõi hiện, cửa sổ chính ẩn
         a.tap_delay_var.set(True)
