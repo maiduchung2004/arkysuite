@@ -1,147 +1,84 @@
-# Trợ lý draft World Arena (Epic Seven)
+# Draft Helper: gợi ý draft RTA cho Epic Seven
 
 [English](../README.md) | **Tiếng Việt**
 
-Tool nhìn cửa sổ game, đọc pre-ban, từng lượt pick và thẻ bị ban sau draft, rồi gợi ý pick và ban. Tool chỉ chụp ảnh cửa sổ: không bấm thay người chơi, không đọc bộ nhớ hay gói tin của game.
+Theo dõi lượt draft World Arena trong cửa sổ *Epic Seven* (pre-ban, các lượt pick, ban cuối) và gợi ý nên pick và ban gì.
+Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ hay lưu lượng mạng của game.
 
-> Chưa thử trên một trận World Arena thật ở máy này: server Foundry mở World Arena từ 10/12/2026. Tới giờ mới kiểm chứng bằng video trận thật.
-> Chưa đọc được điều khoản của STOVE về chương trình bên thứ ba, nên không bảo đảm việc dùng tool được cho phép.
+> Mới thử trên các trận đã ghi lại, chưa thử trong trận World Arena đang diễn ra. Chưa ai xác nhận nhà phát hành cho phép các tool
+> như thế này. Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
-## Dùng hằng ngày
-
-Chạy `run.bat`. Lần đầu nó tự cài môi trường Python và tải ảnh tướng. Giao diện toàn bộ bằng tiếng Anh.
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 
 ![Tab Draft](screenshot-draft.png)
 
-Game cần để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không thu nhỏ xuống thanh tác vụ. Cửa sổ tool nằm trên game vẫn không ảnh hưởng tới việc đọc.
+## Cách dùng
 
-### Tab Draft
+Game phải để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không bị thu nhỏ. Cửa sổ khác có thể che game.
 
-- **Khi có trận:** bàn draft tự chạy theo game. Viền sáng là thẻ của lượt đang đi. Bảng dưới đổi theo tình huống: gợi ý pre-ban, gợi ý pick khi tới lượt mình, tướng đối thủ có thể pick khi tới lượt họ, gợi ý ban khi đủ 10 tướng.
-- **Đọc sai hoặc thiếu:** bấm vào thẻ hoặc pre-ban để chọn lại. Máy đọc không ghi đè ô đã sửa. `Clear` trong cửa sổ chọn tướng trả ô đó lại cho máy đọc. Bấm `You pick first` để đổi bên pick trước.
-- **Khi không có trận:** tự điền bàn để thử. Bấm thẳng vào một gợi ý để đặt tướng đó vào lượt kế tiếp. `Clear` ở góc bàn để xoá hết.
-- **Lượt chọn hai tướng:** dưới 4 gợi ý đơn có thêm 3 cặp nên lấy cùng lượt. Nếu lượt đó có thẻ 3 (thẻ không bị ban được), tool đặt tướng hay bị ban hơn vào thẻ 3 và ghi rõ dưới tên. Khi tự điền bàn, bấm vào một cặp sẽ đặt cả hai tướng.
+**Tab Draft**
 
-  ![Gợi ý cặp](screenshot-pairs.png)
-- **Âm báo:** kêu khi tới lượt mình pick và khi tới lúc ban. Nút chuông để bật / tắt.
-- Các nút góc trên bên phải: âm báo, ghim cửa sổ trên game, thu gọn chỉ còn bảng gợi ý, đổi nền sáng / tối.
-
-### Thẻ chi tiết của một tướng
-
-![Thẻ chi tiết](screenshot-hero.png)
-
-Bấm chuột phải vào một tướng ở bất cứ đâu (bàn draft, gợi ý, My heroes, My record). Khi đang trong trận thật, bấm chuột trái vào gợi ý cũng mở thẻ này. Thẻ gồm: tỉ lệ được pick, thắng, bị ban; hay được pick ở số thứ tự nào; set đồ và artifact người chơi hạng cao dùng trong 30 ngày gần nhất; tướng đi cùng hợp, tướng nó khắc chế và tướng khắc chế nó.
-
-- `Win` ở ba danh sách bên phải là ảnh hưởng riêng của cặp tướng đó sau khi trừ sức mạnh từng tướng và trình độ người chơi; `Win rate` là tỉ lệ thắng thô. Hai số có thể lệch nhau.
-- Tỉ lệ thắng của set đồ và artifact là số thô. Chênh vài điểm có thể do người chơi, không phải do đồ.
+- **Khi có trận**, bàn draft chạy theo game; viền sáng đánh dấu lượt đang đi. Danh sách bên dưới đổi theo tình huống:
+  pre-ban, lượt pick của bạn, tướng đối thủ có thể pick, ban cuối.
+- **Đọc sai hoặc thiếu tướng:** bấm vào thẻ và chọn đúng tướng; tool giữ chỗ bạn đã sửa. *Clear* trả thẻ lại cho tool.
+- **Khi không có trận**, tự điền bàn; bấm vào một gợi ý để đặt tướng đó vào lượt kế tiếp.
+- **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay bị ban hơn được đặt
+  vào đó.
 
 | Cột | Nghĩa |
 |---|---|
-| `Picked` / `Banned` | Phần người chơi hạng cao chọn / ban tướng này ở đúng thế này (ước tính của mô hình) |
-| `Win` | Thay đổi khả năng thắng, tính bằng điểm phần trăm, so với lựa chọn trung bình ở thế này |
-| `Ban risk` | Tỉ lệ tướng này bị ban sau draft khi nằm ở thẻ ban được (mọi thẻ trừ thẻ 3) |
-| `Matches` | Số trận có tướng này trong dữ liệu; ít trận thì ít tin |
-| Dòng thứ hai | Tỉ lệ thắng thô khi đi cùng (`with`) / gặp (`vs`) tướng kia, và số trận |
+| Picked / Banned | Ước tính tỉ lệ người chơi giỏi sẽ pick / ban tướng này ở thế này |
+| Win | Thay đổi khả năng thắng, tính bằng điểm phần trăm, so với một lựa chọn trung bình ở thế này |
+| Ban risk | Tướng này bị ban thường xuyên đến đâu khi nằm ở thẻ ban được |
+| Matches | Số trận có tướng này trong dữ liệu; ít trận thì số liệu kém tin cậy |
 
-### Tab My heroes
+**Bấm chuột phải vào một tướng** để xem tỉ lệ thắng, thứ tự pick thường gặp, set đồ và artifact (30 ngày gần nhất), đồng đội hợp và
+tướng khắc chế.
 
-Bấm vào những tướng mình có; tool chỉ gợi ý các tướng đó cho lượt của mình. `Tick all` và `Untick all` chỉ áp dụng cho các tướng đang hiện theo ô tìm. Chưa chọn tướng nào thì tool gợi ý mọi tướng.
+![Thẻ chi tiết của tướng](screenshot-hero.png)
 
-### Tab My record
+**Tab My heroes:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn.
 
-![Tab My record](screenshot-record.png)
+**Tab My record:** nhập tên người chơi, mã số tài khoản hoặc địa chỉ trang lịch sử đấu chính thức của bạn để xem tỉ lệ thắng theo từng
+tướng và những tướng bạn khó thắng. Trang chính thức chỉ giữ 100 trận; tool thêm trận mới mỗi lần bạn mở tab.
 
-Nhập tên người chơi, mã số tài khoản, hoặc dán địa chỉ trang lịch sử đấu của mình, chọn server rồi bấm `Load`. Tool hiện tỉ lệ thắng chung, khi pick trước, khi pick sau; từng tướng của mình; và những tướng mình khó thắng nhất.
+**Tab Data:** mỗi bản phát hành đã kèm dữ liệu trận. **Update data** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
+vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau). Tự cập nhật mặc định tắt.
 
-- Trang chính thức chỉ giữ 100 trận gần nhất. Mỗi lần mở tab, tool tải trận mới và cộng dồn vào `data/my_matches.db`, nên mở đều thì không mất trận.
-- Tên được tra trong danh sách người chơi tải về máy; tool chỉ gửi đi mã số tài khoản. Server Foundry chưa có danh sách này trước khi World Arena mở, nên khi đó phải dùng mã số.
-- Tỉ lệ thắng của một tướng chỉ tính những trận nó ra sân, không tính trận nó bị ban. Màu xanh / đỏ chỉ hiện khi chênh lệch lớn hơn mức thường gặp do may rủi; với vài chục trận thì phần lớn chưa nói được gì.
+## Tool tốt đến đâu?
 
-### Tab Data
+**Đọc màn hình:** trên bảy video không dùng khi làm tool (28 trận, 1280×720, 81 tướng khác nhau), đối chiếu với lịch sử đấu chính thức,
+tool đọc đúng cả 280 tướng và số thứ tự pick, 112 pre-ban, 56 ban cuối và 28 bên pick trước.
 
-Cập nhật gồm ba việc: tải ảnh tướng mới, lấy 100 trận gần nhất của từng người chơi, rồi học lại. Vẫn chơi bình thường được trong lúc chạy.
+**Gợi ý:** học từ 119.751 trận trước ngày 29/11/2026, chấm trên 30.288 trận sau đó:
 
-- **Tự cập nhật (mặc định tắt):** bật công tắc trong tab này thì khi mở tool mà lần cập nhật trước đã quá 3 ngày, sau một phút nó tự chạy nền (tab đổi tên thành `Data (updating)`). Không bật cũng được: mỗi bản phát hành kèm dữ liệu mới. Trang chính thức chỉ giữ 100 trận mỗi người, nên để càng lâu càng mất nhiều trận: cách 3 ngày thì 20 % số người bị mất bớt trận, 7 ngày là 42 %, 14 ngày là 74 % (đo ngày 03/12/2026 trên 1 547 người).
-- **Cập nhật ngay:** bấm `Update data`, ví dụ sau một bản cập nhật game.
-- **Bị ngắt giữa chừng** (bấm `Stop` hoặc đóng tool): lần sau làm tiếp phần còn lại, trong vòng 7 ngày.
-- **Số người:** mặc định 1 000 người, khoảng 40 phút. Nhiều hơn chỉ hơn chút ít: học từ 500, 1 000 và 2 088 người thì pick thật nằm trong 5 gợi ý ở 53,9 %, 55,0 % và 55,8 % số lượt (chấm trên trận 26–28/11).
-- Dữ liệu mới chỉ được đưa vào dùng khi không có trận đang draft. Tướng mới chưa có ảnh thì tool để trống thẻ đó, không đoán bừa.
-
-`Open recorded drafts` mở thư mục các trận đã ghi: mỗi trận có `draft.json` và ảnh chụp tại mỗi thay đổi.
-
-### Kiểm tra tool có đọc đúng không
-
-```
-.venv\Scripts\python.exe verify.py --no <mã số tài khoản> --world world_steam
-```
-
-Lệnh này đối chiếu các trận đã lưu với lịch sử đấu chính thức (chỉ giữ 100 trận gần nhất) và ghi rõ ô nào đã sửa tay. Mã số nằm trong địa chỉ trang lịch sử đấu của mình trên epic7.onstove.com/gg.
-
-### Chạy không cần giao diện
-
-`python watch.py` in diễn biến và gợi ý ra console. `python advisor.py --second --opp "Bunny Girl Mafia Yufine" --prebans "Lisette, Notos, Zio, Harsetti"` in gợi ý cho một thế draft. `python stove.py` rồi `python train.py` làm việc của nút `Update data`.
-
-## Kết quả kiểm chứng
-
-### Đọc màn hình
-
-Tám video của cùng một người chơi, 1280×720, game tiếng Anh, đối chiếu với lịch sử đấu chính thức. Một video (4 trận) dùng để phát triển và đọc đúng hết. Bảy video còn lại chỉ dùng để kiểm tra:
-
-| Mục | Đúng |
-|---|---|
-| Tướng và số thứ tự pick | 280/280 |
-| Pre-ban | 112/112 |
-| Thẻ bị ban sau draft | 56/56 |
-| Bên pick trước | 28/28 |
-
-Giới hạn: 81 tướng khác nhau đã xuất hiện. Với toàn bộ 466 ảnh tướng và skin, mới có phép thử dán ảnh lên thẻ giả (phân biệt đúng hết). Đánh giá này chạy trước khi sửa lỗi ghi nhầm trận rỗng lúc cửa sổ chọn pre-ban; chấm lại cả 8 video sau khi sửa cho cùng kết quả.
-
-### Gợi ý
-
-Học trên 119 751 trận trước 29/11/2026, chấm trên 30 288 trận từ 29/11 đến 02/12/2026. Tham số được chọn trên các trận 26–28/11. Hệ số xếp thứ tự gợi ý (điểm thắng nặng gấp 3 cho pick, gấp 6 cho ban) cũng chọn trên các ngày đó, nhưng sau khi tập kiểm tra đã được chấm một lần.
-
-| Việc | Tool | Mốc so |
+| | Draft Helper | Quy tắc đơn giản |
 |---|---|---|
-| Tướng người chơi hạng cao thực sự pick nằm trong 5 gợi ý, trung bình 10 lượt | 59,9 % | 44,9 % tướng phổ biến nhất ở lượt đó; 45,2 % lọc trận trùng đúng thế draft |
-| Như trên, riêng lượt 5–10 | 44,5–54,0 % | 25,5–32,5 %; 25,5–36,0 % |
-| Hai tướng thực sự pick trong một lượt hai pick nằm trong 3 cặp gợi ý (lượt 2/3, 4/5, 6/7, 8/9) | 16,8 % | 12,5 % ghép từ các gợi ý từng tướng |
-| Đoán đúng thẻ bị ban của bên pick trước | 59,4 % | 46,1 % tướng hay bị ban nhất; 43,3 % luôn chọn thẻ 4 |
-| Đoán đúng thẻ bị ban của bên pick sau | 61,4 % | 45,4 %; 56,8 % luôn chọn thẻ 5 |
-| Đoán bên thắng từ 10 tướng (trước ban) | 62,4 % | 57,7 % chỉ xét từng tướng riêng |
-| Đoán bên thắng từ 8 tướng còn lại (sau ban) | 64,4 % | 58,1 % chỉ xét từng tướng riêng |
+| Tướng một người chơi giỏi thực sự pick nằm trong 5 gợi ý | 59,9 % | 44,9 % (các tướng phổ biến nhất) |
+| Đoán đúng thẻ bị ban (bên pick trước / bên pick sau) | 59,4 % / 61,4 % | 46,1 % / 56,8 % |
+| Đoán đúng bên thắng từ 10 tướng | 62,4 % | 57,7 % (xét từng tướng riêng) |
 
-Khi người chơi pick đúng gợi ý số 1, họ thắng 53,9 % số trận; khi pick ngoài 5 gợi ý, 46,7 %. Khi ban đúng gợi ý số 1 là 53,9 %, khi ban thẻ khác là 44,9 %. Đây là tương quan trong trận của người khác: người giỏi vừa pick hợp lý vừa đánh giỏi, nên **không có nghĩa làm theo gợi ý sẽ tăng thắng đúng chừng đó**.
+Người chơi pick đúng gợi ý số 1 thắng 53,9 % số trận đó, và 46,7 % khi không pick tướng nào trong năm gợi ý. Đó là tương quan (người chơi
+giỏi cũng đánh giỏi hơn), nên làm theo gợi ý sẽ **không** tăng tỉ lệ thắng của bạn nhiều đến thế.
 
-Cột `Win` so với kết quả thật trên tập kiểm tra (293 300 lượt pick, đo trước đợt thu thập cuối): các mức +2 đến +10 thực tế được khoảng 55–95 % con số hiện ra, thấp nhất ở ba lượt đầu. Từ +10 trở lên bị nói quá khoảng một phần ba (hiện trung bình +12, thực tế khoảng +8). Với cặp tướng, số hiện ra gần đúng tới khoảng +12, cao hơn thì nói quá (hiện +17, thực tế khoảng +14). Với ban cuối, số gần đúng tới khoảng +7, cao hơn thì nói quá gần một nửa (hiện +12,5, thực tế khoảng +7).
+Giới hạn:
 
-Giới hạn khác:
-- Dữ liệu đến từ các server ngoài Foundry, gồm 100 người đầu mỗi server và đối thủ họ hay gặp. Meta Foundry có thể khác, nhất là thời gian đầu khi ít người có đủ tướng.
-- Gợi ý không biết trang bị, tốc độ, artifact của mình và của đối thủ. Thẻ chi tiết chỉ cho biết người khác thường dùng gì.
-- Khi draft lệch xa các trận thường gặp, hãy nhìn cột `Matches` trước khi tin.
+- Dữ liệu lấy từ 100 người chơi đầu mỗi server trừ Foundry và các đối thủ họ hay gặp. Các hạng khác và Foundry có thể khác.
+- Tool không biết trang bị, tốc độ hay artifact của bạn và của đối thủ.
+- Các giá trị *Win* rất lớn bị nói quá khoảng một phần ba.
 
-## Cách hoạt động
+## Cho nhà phát triển
 
 | File | Việc |
 |---|---|
-| [gamewin.py](../gamewin.py) | Tìm và chụp cửa sổ game |
-| [vision.py](../vision.py) | Nhận ra lượt, 10 thẻ và 4 pre-ban trong một ảnh |
-| [tracker.py](../tracker.py) | Ghép các lần đọc thành một trận, suy ra số thứ tự pick |
-| [app.py](../app.py) | Cửa sổ chính, luồng đọc màn hình, cập nhật dữ liệu |
-| [widgets.py](../widgets.py), [ui_style.py](../../shared/ui_style.py) | Bàn draft, bảng gợi ý, thẻ chi tiết, bảng và lưới tướng; bộ kiểu chung với các tool Epic Seven khác |
-| [watch.py](../watch.py) | Theo dõi cửa sổ game hoặc video, lưu trận; chạy riêng được ở console |
-| [stove.py](../stove.py) | Thu thập trận (kèm artifact, set đồ, thanh lượt đầu trận) từ lịch sử đấu chính thức vào `data/matches.db` |
-| [train.py](../train.py) | Học từ trận đã thu thập; `--evaluate` chấm lại bảng trên |
-| [advisor.py](../advisor.py) | Tính gợi ý và chọn nội dung cần hiện cho từng tình huống |
-| [record.py](../record.py) | Thành tích của mình từ lịch sử đấu chính thức |
-| [verify.py](../verify.py) | Đối chiếu trận đã đọc với lịch sử chính thức |
-| [art.py](../art.py) | Tải tên và ảnh tướng, artifact, set đồ |
-| [hub_link.py](../../shared/hub_link.py) | Cho phép tool hiện trong cửa sổ chung Arkysuite |
+| `gamewin.py`, `vision.py`, `tracker.py` | Chụp cửa sổ, đọc một ảnh, ghép các lần đọc thành một lượt draft |
+| `app.py`, `widgets.py` | Cửa sổ, bàn draft, danh sách, cập nhật dữ liệu |
+| `stove.py`, `train.py`, `advisor.py` | Thu thập trận, học từ đó (`train.py --evaluate` chạy lại phép thử ở trên), tính gợi ý |
+| `art.py`, `record.py` | Tên và ảnh; thành tích của bạn |
+| `watch.py`, `verify.py` | Chạy trong console; đối chiếu các lượt draft đã ghi với lịch sử chính thức |
 
-Gợi ý pick xếp theo hai thứ: tỉ lệ người chơi hạng cao chọn tướng đó khi biết đồng đội, đối thủ và 4 pre-ban; và ảnh hưởng của tướng, cặp đồng đội, cặp khắc chế tới khả năng thắng. Từ lượt 5 trở đi hầu như không còn trận cũ nào trùng đúng thế draft, nên tool cộng ảnh hưởng của từng tướng và từng cặp thay vì lọc trận giống hệt.
+Ảnh tướng lấy từ dự án cộng đồng [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp), vì trang chính thức không có ảnh
+skin và ảnh thẻ pick. Dự án đó không ghi giấy phép, nên ảnh được tải về khi dùng lần đầu và không nằm trong repository này. Tên của người
+chơi khác không được lưu.
 
-Nguồn dữ liệu:
-
-- Chính thức (trang lịch sử đấu của STOVE): trận, đồ, tên tướng, tên và hình artifact, set đồ. Không lưu tên người chơi khác.
-- **Không chính thức, giữ lại vì nhận diện tốt hơn:** ảnh tướng, lấy từ kho cộng đồng `CeciliaBot/E7Assets-Temp` (không ghi giấy phép, nên ảnh không nằm trong git). Trang chính thức chỉ có ảnh tròn của tướng, không có ảnh dọc trên thẻ pick và không có skin. Đo thử nếu chỉ dùng ảnh tròn chính thức, tính theo tần suất tướng được dùng: pre-ban vẫn đọc được 98,6 %, thẻ pick 89,9 % với hình mặc định, và không đọc được thẻ mang skin.
-
-Chạy test: `.venv\Scripts\python.exe tests\run_tests.py` (khoảng 100 giây, cần đã tải ảnh tướng và có `data/model.npz`).
+Test: `.venv\Scripts\python.exe tests\run_tests.py` (khoảng 100 giây; cần ảnh đã tải về và `data/model.npz`).
