@@ -18,10 +18,11 @@ from ui_style import _rounded_mask, hex_rgb, mix, png_data, rounded_rect
 FONT = 'Segoe UI'
 SIDE_COLOR = {'me': '#3f7be0', 'opp': '#d0483e'}
 BANNED_FG, BANNED_RED = '#c8cbd0', '#ff8a80'         # thẻ bị ban luôn tối, kể cả trên nền sáng
-CARD_W, CARD_H, CARD_GAP, MID_W = 226, 46, 5, 116
+CARD_W, CARD_H, CARD_GAP, MID_W = 198, 46, 5, 104       # bàn draft và bảng gợi ý nằm cạnh nhau, vừa cỡ chung của tool
 BOARD_W = 2 * CARD_W + MID_W
+DETAILS_W = 568                                          # cửa sổ chi tiết tướng
 ROW_H, ROWS = 46, 6
-PAIR_H, PAIR_HEAD = 38, 24
+PAIR_H, PAIR_HEAD, PAIR_ROWS = 38, 24, 4                # PAIR_ROWS: số tướng khi bảng gợi ý vẽ cả ba cặp (cửa sổ thu gọn)
 
 
 def _read(kind, code):
@@ -274,7 +275,7 @@ class Suggestions(HeroCanvas):
 
     def __init__(self, parent, pictures, px, adviser, on_click, on_info):
         super().__init__(parent, pictures, px, on_click, on_info, width=px(BOARD_W),
-                         height=px(44) + 4 * px(ROW_H) + px(PAIR_HEAD) + 3 * px(PAIR_H))
+                         height=px(44) + PAIR_ROWS * px(ROW_H) + px(PAIR_HEAD) + 3 * px(PAIR_H))
         self.adviser, self.rows = adviser, []
 
     def _cells(self, kind, row):
@@ -285,23 +286,27 @@ class Suggestions(HeroCanvas):
             return [(f"{row['share']:.0%}", 'fg'), win]
         return [(f"{row['share']:.0%}", 'fg'), win, (f"{row['ban_rate']:.0%}", 'fg'), (advisor.count_text(row['matches']), 'muted')]
 
-    def render(self, v, colors):
+    def render(self, v, colors, pairs=True):
+        """pairs: vẽ cả ba cặp của lượt chọn hai tướng ở cuối bảng; không thì bảng Pairs dưới bàn draft vẽ chúng."""
         px, width = self.px, int(self['width'])
         self.clear(colors)
-        self.rows = [(r['hero'],) for r in v['rows'][:ROWS]] + [p['heroes'] for p in v.get('pairs', ())]
+        pairs = v.get('pairs', ()) if pairs else ()
+        rows = v['rows'][:PAIR_ROWS if pairs else ROWS]
+        self.rows = [(r['hero'],) for r in rows] + [p['heroes'] for p in pairs]
         if v['note']:
             self.create_text(0, 0, text=v['note'], anchor='nw', width=width, fill=colors['muted'], font=(FONT, 8))
         if not v['rows']:
             return
         kind = 'pick' if v['kind'] == 'opp_pick' else v['kind']
+        top = px(44) if v['note'] else px(20)      # không có ghi chú: bảng nằm sát tiêu đề, không chừa dòng trống
         columns, x = [], width - px(4)
         for name, w in reversed(self.COLUMNS[kind]):
             columns.insert(0, (name, x))
             x -= px(w)
         for name, right in columns:
-            self.label(right, px(36), name, 'muted', anchor='e')
-        for n, row in enumerate(v['rows'][:ROWS]):
-            y = px(44) + n * px(ROW_H)
+            self.label(right, top - px(8), name, 'muted', anchor='e')
+        for n, row in enumerate(rows):
+            y = top + n * px(ROW_H)
             self.row(0, y, width, y + px(ROW_H), (row['hero'],))
             if n:
                 self._line(y)
@@ -313,10 +318,13 @@ class Suggestions(HeroCanvas):
                 self.label(right, line, text, color, 10, True, 'e')
             if why:
                 self.label(px(50), y + px(33), why, 'muted', width=width - px(54))
-        y = px(44) + len(v['rows']) * px(ROW_H)
-        if v.get('pairs'):
-            self.label(0, y + px(PAIR_HEAD) - px(10), 'Both picks of this turn together', 'muted')
-            self._pairs(v['pairs'], y + px(PAIR_HEAD), columns)
+        y = top + len(rows) * px(ROW_H)
+        if pairs:
+            head = y + px(PAIR_HEAD) - px(10)
+            self.label(0, head, 'Both picks of this turn together', 'muted')
+            for (_, right), name in zip(columns[-2:], ('Picked', 'Win')):  # hai cột ngoài cùng: tên tướng của cặp có chỗ rộng hơn
+                self.label(right, head, name, 'muted', anchor='e')
+            self._pairs(pairs, y + px(PAIR_HEAD), columns[-2:])
         if v.get('risk'):
             self.label(0, y + px(16), 'Your heroes, most likely to be banned first', 'muted')
             for i, row in enumerate(v['risk']):
@@ -343,6 +351,28 @@ class Suggestions(HeroCanvas):
             for (_, right), (text, color) in zip(columns, ((f"{p['share']:.1%}", 'fg'),
                                                            (f"{p['win_change'] * 100:+.1f}", tone(p['win_change'])))):
                 self.label(right, y + px(PAIR_H) / 2, text, color, 10, True, 'e')
+
+
+class Pairs(Suggestions):
+    """Ba cặp tướng của lượt chọn hai tướng (advisor.view()['pairs']), trong khung riêng dưới bàn draft."""
+
+    def __init__(self, parent, pictures, px, adviser, on_click, on_info):
+        super().__init__(parent, pictures, px, adviser, on_click, on_info)
+        self.configure(height=px(20) + 3 * px(PAIR_H))
+
+    def render(self, v, colors):
+        px, width = self.px, int(self['width'])
+        self.clear(colors)
+        pairs = v.get('pairs') or []
+        self.rows = [p['heroes'] for p in pairs]
+        if not pairs:
+            self.create_text(0, 0, text='Turns where a player picks two heroes show three good pairs here.', anchor='nw',
+                             width=width, fill=colors['muted'], font=(FONT, 8))
+            return
+        columns = [('Picked', width - px(60)), ('Win', width - px(4))]     # cùng chỗ với hai cột ngoài cùng của bảng gợi ý
+        for name, right in columns:
+            self.label(right, px(12), name, 'muted', anchor='e')
+        self._pairs(pairs, px(20), columns)
 
 
 class HeroTable(ttk.Frame):
@@ -386,7 +416,7 @@ class HeroDetails(HeroCanvas):
     COL = 276
 
     def __init__(self, parent, pictures, px, on_info):
-        super().__init__(parent, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(BOARD_W), height=px(578))
+        super().__init__(parent, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(DETAILS_W), height=px(578))
 
     def render(self, hero, name, d, names, items, colors):
         """d: kết quả details(), None nếu tướng chưa có trận nào."""
@@ -401,7 +431,7 @@ class HeroDetails(HeroCanvas):
         stats = (('Matches', advisor.count_text(d['matches'])), ('Picked in', f"{d['pick_rate']:.0%}"),
                  ('Win rate', f"{d['win_rate']:.0%}"), ('Ban risk', f"{d['ban_rate']:.0%}"), ('Pre-banned', f"{max(d['preban']):.0%}"))
         for n, (title, value) in enumerate(stats):
-            x = px(n * BOARD_W / len(stats))
+            x = px(n * DETAILS_W / len(stats))
             self.label(x, px(72), title, 'muted')
             self.label(x, px(90), value, size=12, bold=True)
         self._steps(d['steps'], px(112))
@@ -417,11 +447,11 @@ class HeroDetails(HeroCanvas):
             self.create_text(0, y, anchor='nw', width=px(self.COL - 12), fill=colors['muted'], font=(FONT, 8),
                              text='No gear data for this hero yet. Press Update data in the Data tab.')
         for title, key in (('Good with', 'with'), ('Strong against', 'good'), ('Weak against', 'bad')):
-            y = self._partners(px(BOARD_W - self.COL), y, title, d[key], names) + px(8)
+            y = self._partners(px(DETAILS_W - self.COL), y, title, d[key], names) + px(8)
 
     def _steps(self, shares, y):
         """Cột: tướng này hay được chọn ở số thứ tự nào."""
-        px, w, top = self.px, self.px(BOARD_W) / 10, max(shares)
+        px, w, top = self.px, self.px(DETAILS_W) / 10, max(shares)
         self.label(0, y + px(4), 'Pick number', 'muted')
         base, high = y + px(64), px(34)
         for n, v in enumerate(shares):

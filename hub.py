@@ -1,24 +1,30 @@
 """Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện là tiếng Anh.
 
 Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
-Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối và việc đóng tool. Chỉ dùng thư viện có sẵn của Python.
+Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, việc đóng tool và báo khi có bản mới. Chỉ dùng thư viện
+có sẵn của Python.
 """
 import ctypes
 import json
+import math
 import os
 import queue
+import re
 import runpy
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 import traceback
+import urllib.request
+import webbrowser
 from ctypes import wintypes
 from tkinter import messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
-from hub_link import keep_awake, use_logo      # noqa: E402
+from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, use_logo      # noqa: E402
 
 TITLE = 'Arkysuite'
 FROZEN = getattr(sys, 'frozen', False)             # bản .exe: dữ liệu người dùng nằm ngoài thư mục chương trình
@@ -40,15 +46,85 @@ WARNING = ('{} clicks inside the game for you.\n\n'
            'Your account may be suspended or permanently banned.\n\n'
            'Use it at your own risk.')
 ICON_SIZES, ARKY_SIZES = (24, 32, 40, 48), (144, 180, 216, 288)
+# Bản mới: chỉ hỏi số phiên bản của bản phát hành mới nhất (trang công khai, không đăng nhập), tối đa một lần mỗi CHECK_EVERY giây
+LATEST_API = 'https://api.github.com/repos/maiduchung2004/arkysuite/releases/latest'
+RELEASES = 'https://github.com/maiduchung2004/arkysuite/releases/latest'
+CHECK_EVERY = 24 * 3600
+BUBBLE, BUBBLE_TAIL = (164, 82), 10                 # bong bóng thoại của Arky (px ở tỉ lệ 100 %), cao gồm cả đuôi
 # Bảng màu: lấy từ các tool (shared/ui_style.py) để hai phần liền nhau
 PALETTES = {'light': {'bg': '#f5f3fc', 'menu': '#eae6f8', 'hover': '#dcd6f1', 'fg': '#1c1640', 'muted': '#615b84', 'border': '#cbc5e3',
-                      'accent': '#2359b3', 'ok': '#146b30', 'bad': '#b5263d', 'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640'},
+                      'accent': '#2359b3', 'ok': '#146b30', 'bad': '#b5263d', 'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640',
+                      'panel': '#ffffff'},
             'dark': {'bg': '#181336', 'menu': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'border': '#5d549a',
-                     'accent': '#8fcbff', 'ok': '#81d8a5', 'bad': '#ff8d93', 'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336'}}
+                     'accent': '#8fcbff', 'ok': '#81d8a5', 'bad': '#ff8d93', 'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336',
+                     'panel': '#282154'}}
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void_p
 gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+
+
+def version_tuple(text):
+    """'v2.10.0' -> (2, 10, 0), để so sánh hai phiên bản; không phải số phiên bản -> ()."""
+    m = re.fullmatch(r'v?(\d+(?:\.\d+)*)', text) if isinstance(text, str) else None
+    return tuple(int(n) for n in m.group(1).split('.')) if m else ()
+
+
+def fetch_latest():
+    """Tag của bản phát hành mới nhất trên GitHub (bỏ qua bản nháp, bản thử), None nếu không hỏi được. Chạy ở luồng riêng."""
+    req = urllib.request.Request(LATEST_API, headers={'User-Agent': f'{TITLE}/{VERSION}', 'Accept': 'application/vnd.github+json'})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            tag = json.load(r).get('tag_name')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return tag if version_tuple(tag) else None
+
+
+def _rgb(color):
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _mix(a, b, t):
+    return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(_rgb(a), _rgb(b)))
+
+
+def _triangle_distance(x, y, points):
+    """Khoảng cách có dấu từ (x, y) tới tam giác (âm: bên trong)."""
+    edges = [(points[(i + 1) % 3][0] - points[i][0], points[(i + 1) % 3][1] - points[i][1]) for i in range(3)]
+    turn = 1 if edges[0][0] * edges[2][1] - edges[0][1] * edges[2][0] > 0 else -1
+    near, side = math.inf, math.inf
+    for (ax, ay), (ex, ey) in zip(points, edges):
+        vx, vy = x - ax, y - ay
+        k = min(1, max(0, (vx * ex + vy * ey) / (ex * ex + ey * ey)))
+        near = min(near, (vx - ex * k) ** 2 + (vy - ey * k) ** 2)
+        side = min(side, turn * (vx * ey - vy * ex))
+    return -math.sqrt(near) if side > 0 else math.sqrt(near)
+
+
+def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None):
+    """Khung bo góc khử răng cưa, vẽ bằng Python thuần (cửa sổ chung không dùng thư viện ngoài). back: màu phía sau; edge: viền 1 px;
+    tail = (x trái, x phải, x mũi, cao): đuôi bong bóng thoại ở cạnh dưới, mũi chỉ xuống, thân khung cao h - cao."""
+    body = h - (tail[3] if tail else 0)
+    half_w, half_h = w / 2 - radius, body / 2 - radius
+    tri = ((tail[0], body - radius - 2), (tail[1], body - radius - 2), (tail[2], h)) if tail else None    # cạnh trên nằm sâu trong thân
+    back, line, fill = _rgb(back), _rgb(edge or fill), _rgb(fill)
+    rows = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            qx, qy = abs(x + 0.5 - w / 2) - half_w, abs(y + 0.5 - body / 2) - half_h
+            d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
+            if tri and y + 1 >= tri[0][1] and min(p[0] for p in tri) - 1 <= x <= max(p[0] for p in tri) + 1:
+                d = min(d, _triangle_distance(x + 0.5, y + 0.5, tri))
+            outer = min(1, max(0, 0.5 - d))
+            inner = min(1, max(0, 0.5 - d - 1)) if edge else outer
+            row.append('#' + ''.join(f'{round(b * (1 - outer) + e * (outer - inner) + f * inner):02x}'
+                                     for b, e, f in zip(back, line, fill)))
+        rows.append('{' + ' '.join(row) + '}')
+    image = tk.PhotoImage(master=master, width=w, height=h)
+    image.put(' '.join(rows))
+    return image
 
 
 def load_settings(path=SETTINGS):
@@ -64,7 +140,11 @@ def load_settings(path=SETTINGS):
     return {'theme': got.get('theme') if got.get('theme') in ('light', 'dark') else 'dark',
             'tool': got.get('tool') if got.get('tool') in [t[0] for t in TOOLS] else TOOLS[0][0],
             'pos': good.get('pos'), 'size': good.get('size') or [640, 560],
-            'accepted': [k for k in CLICKERS if k in accepted]}
+            'accepted': [k for k in CLICKERS if k in accepted],
+            'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,           # báo khi có bản mới
+            'checked': got.get('checked') if type(got.get('checked')) is int else 0,                    # lần cuối hỏi GitHub
+            'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
+            'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None}                # bản mới đã bấm × để ẩn
 
 
 def work_area(x, y):
@@ -95,7 +175,8 @@ class Page:
         box.pack(side='left', fill='x', expand=True, padx=(0, hub.px(10)))
         self.title = tk.Label(box, text=name, font=(FONT + ' Semibold', 10), anchor='w', bd=0, pady=0)
         self.title.pack(fill='x')
-        self.label = tk.Label(box, font=(FONT, 8), anchor='w', bd=0, pady=0)
+        self.label = tk.Label(box, font=(FONT, 8), anchor='w', justify='left', bd=0, pady=0,
+                              wraplength=hub.px(MENU_W - 59))      # trừ vạch đánh dấu, biểu tượng và lề
         self.label.pack(fill='x')
         self.parts = (self.row, self.image, box, self.title, self.label)
         for w in self.parts:
@@ -174,9 +255,10 @@ class Hub:
         self.scale = root.winfo_fpixels('1i') / 96
         root.title(TITLE)
         use_logo(root, HERE)
-        self.menu = tk.Frame(root)
+        self.menu = tk.Frame(root, width=self.px(MENU_W))
         self.menu.pack(side='left', fill='y')
-        tk.Frame(self.menu, width=self.px(158), height=self.px(8)).pack()       # độ rộng tối thiểu của danh sách
+        self.menu.pack_propagate(False)             # rộng cố định: trạng thái dài thì xuống dòng, cửa sổ không đổi cỡ theo chữ
+        tk.Frame(self.menu, height=self.px(8)).pack()          # khoảng trống phía trên danh sách
         self.content = tk.Frame(root)
         self.content.pack(side='left', fill='both', expand=True)
         self.notice = tk.Frame(self.content, width=self.cfg['size'][0], height=self.cfg['size'][1])
@@ -192,7 +274,21 @@ class Hub:
         self.pages = [page(self, *tool) for tool in tools]
         self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
         self.arky = tk.Label(self.menu, image=self.picture, bd=0)
-        self.menu.bind('<Configure>', self.seat_arky)
+        # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
+        # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
+        self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.version_label = tk.Label(self.menu, text=f'v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2')
+        self.version_label.bind('<Button-1>', self.version_menu)
+        self.bubble = tk.Canvas(self.menu, width=self.px(BUBBLE[0]), height=self.px(BUBBLE[1]), highlightthickness=0, bd=0)
+        self.bubble_back = self.bubble.create_image(0, 0, anchor='nw')
+        self.news = self.bubble.create_text(self.px(12), self.px(11), anchor='nw', font=(FONT + ' Semibold', 9))
+        self.news_close = tk.Label(self.bubble, text='\u2715', font=(FONT, 8), bd=0, cursor='hand2', width=2)
+        self.bubble.create_window(self.px(BUBBLE[0] - 6), self.px(6), window=self.news_close, anchor='ne')
+        self.news_close.bind('<Button-1>', lambda e: self.dismiss_news())
+        self.news_button = tk.Label(self.bubble, text='Download', compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
+        self.bubble.create_window(self.px(12), self.px(36), window=self.news_button, anchor='nw')
+        self.news_button.bind('<Button-1>', lambda e: webbrowser.open(RELEASES))
+        self.menu.bind('<Configure>', lambda e: self.seat_arky())
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
             root.geometry('+{}+{}'.format(*pos))
@@ -200,17 +296,27 @@ class Hub:
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.select(next(p for p in self.pages if p.key == self.cfg['tool']))
         self.poll()
+        self.check_updates()
         keep_awake(root)
 
     def px(self, n):
         return max(1, round(n * self.scale))
 
-    def seat_arky(self, event):
-        """Arky ngồi ở góc dưới danh sách. Dùng place để cửa sổ không to thêm; không đủ chỗ thì ẩn."""
-        if event.height >= max(p.row.winfo_y() + p.row.winfo_reqheight() for p in self.pages) + self.arky.winfo_reqheight() + self.px(16):
-            self.arky.place(relx=0.5, rely=1, y=-self.px(6), anchor='s')
-        else:
-            self.arky.place_forget()
+    def seat_arky(self):
+        """Góc dưới danh sách, từ dưới lên: số phiên bản, Arky, bong bóng báo bản mới. Dùng place để cửa sổ không to thêm; không đủ
+        chỗ thì ẩn Arky trước (tin báo quan trọng hơn), rồi tới bong bóng và số phiên bản."""
+        room = self.menu.winfo_height() - max(p.row.winfo_y() + p.row.winfo_reqheight() for p in self.pages) - self.px(12)
+        y = self.px(4)
+        parts = [(self.version_label, True), (self.arky, True), (self.bubble, self.news_on)]
+        need = sum(w.winfo_reqheight() for w, on in parts if on)
+        if need > room:                             # bỏ Arky
+            parts[1], need = (self.arky, False), need - self.arky.winfo_reqheight()
+        for widget, on in parts:
+            if on and need <= room:
+                widget.place(relx=0.5, rely=1, y=-y, anchor='s')
+                y += widget.winfo_reqheight()
+            else:
+                widget.place_forget()
 
     def load_icon(self, pattern, sizes=ICON_SIZES, want=28):
         size = min(sizes, key=lambda n: abs(n - want * self.scale))
@@ -227,6 +333,13 @@ class Hub:
         self.menu.configure(bg=c['menu'])
         self.menu.winfo_children()[0].configure(bg=c['menu'])
         self.arky.configure(bg=c['menu'])
+        self.version_label.configure(bg=c['menu'], fg=c['muted'])
+        self.bubble.configure(bg=c['menu'])
+        self.bubble.itemconfigure(self.news, fill=c['fg'])
+        self.news_close.configure(bg=c['panel'], fg=c['muted'], activebackground=c['panel'])
+        self.news_button.configure(fg=c['gold_fg'], bg=c['panel'])
+        if self.news_on:
+            self.draw_bubble()
         for w in (self.content, self.notice, self.notice_text.master):
             w.configure(bg=c['bg'])
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
@@ -252,6 +365,61 @@ class Hub:
         value = ctypes.c_int(r | g << 8 | b << 16)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))       # DWMWA_CAPTION_COLOR
         user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)          # chỉ vẽ lại khung, không lấy focus
+
+    # ------------------------------------------------------------ bản mới
+    def check_updates(self):
+        """Hỏi GitHub ở luồng riêng nếu lần hỏi trước đã quá CHECK_EVERY; giữa hai lần hỏi thì dùng kết quả đã lưu."""
+        self.show_news()
+        if self.cfg['updates'] and not 0 <= time.time() - self.cfg['checked'] < CHECK_EVERY:
+            threading.Thread(target=lambda: self.updates.put(fetch_latest()), daemon=True).start()
+
+    def got_latest(self, tag):
+        if tag:                                     # không hỏi được: không ghi lại, lần mở sau hỏi tiếp
+            self.cfg['latest'], self.cfg['checked'] = tag, int(time.time())
+            self.save()
+        self.show_news()
+
+    def show_news(self):
+        latest = self.cfg['latest']
+        self.news_on = (self.cfg['updates'] and version_tuple(latest) > version_tuple(VERSION)
+                        and version_tuple(latest) > version_tuple(self.cfg['dismissed']))
+        if self.news_on:
+            self.bubble.itemconfigure(self.news, text=f'Version {latest.lstrip("v")} is out!')
+            self.draw_bubble()
+        self.root.update_idletasks()
+        self.seat_arky()                            # bong bóng vừa hiện / ẩn: cỡ danh sách không đổi nên không có <Configure>
+
+    def draw_bubble(self):
+        """Nền bong bóng (màu nổi và viền mảnh như khung của các tool, bo 8 px) và nút Download (vàng như nút Start, bo 5 px),
+        vẽ một lần cho mỗi bảng màu."""
+        c, px, w, h = self.colors, self.px, self.px(BUBBLE[0]), self.px(BUBBLE[1])
+        if self.cfg['theme'] not in self.bubble_images:
+            tip = round(w * 0.42)                   # mũi đuôi chỉ xuống đầu Arky
+            self.bubble_images[self.cfg['theme']] = (
+                rounded_image(self.root, w, h, px(8), c['menu'], c['panel'], _mix(c['panel'], c['border'], 0.55),
+                              (tip - px(4), tip + px(10), tip - px(6), px(BUBBLE_TAIL))),
+                rounded_image(self.root, w - px(24), px(26), px(5), c['panel'], c['gold']))
+        back, button = self.bubble_images[self.cfg['theme']]
+        self.bubble.itemconfigure(self.bubble_back, image=back)
+        self.news_button.configure(image=button)
+
+    def dismiss_news(self):
+        self.cfg['dismissed'] = self.cfg['latest']
+        self.save()
+        self.show_news()
+
+    def version_menu(self, event):
+        c = self.colors
+        menu = tk.Menu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                       selectcolor=c['fg'])
+        menu.add_checkbutton(label='Tell me when a new version is out', variable=self.check_var, command=self.toggle_updates)
+        menu.add_command(label='Open the download page', command=lambda: webbrowser.open(RELEASES))
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def toggle_updates(self):
+        self.cfg['updates'] = self.check_var.get()
+        self.save()
+        self.check_updates()
 
     # ------------------------------------------------------------ chọn và mở tool
     def select(self, page):
@@ -305,8 +473,8 @@ class Hub:
                 self.again.grid(row=1, column=0, columnspan=2, sticky='', padx=0, pady=(gap, 0))
             box = self.notice_text.master
             box.update_idletasks()
-            self.notice.configure(width=max(self.cfg['size'][0], box.winfo_reqwidth() + 2 * gap),       # màn hình phóng to 200 %: chữ không bị cắt
-                                  height=max(self.cfg['size'][1], box.winfo_reqheight() + 2 * gap))
+            self.notice.configure(width=max(self.cfg['size'][0], self.px(TOOL_SIZE[0]), box.winfo_reqwidth() + 2 * gap),       # màn hình phóng to 200 %: chữ không bị cắt
+                                  height=max(self.cfg['size'][1], self.px(TOOL_SIZE[1]), box.winfo_reqheight() + 2 * gap))
         else:
             page.frame.update_idletasks()           # lần sau khung "Starting" to bằng tool, cửa sổ đỡ nhảy cỡ
             self.cfg['size'] = [max(200, page.frame.winfo_reqwidth()), max(200, page.frame.winfo_reqheight())]
@@ -353,6 +521,8 @@ class Hub:
     # ------------------------------------------------------------ tin của các tool
     def poll(self):
         self.poll_job = self.root.after(50, self.poll)
+        while not self.updates.empty():
+            self.got_latest(self.updates.get())
         while not self.inbox.empty():
             page, proc, message = self.inbox.get()
             if proc is not page.proc:

@@ -257,7 +257,6 @@ STRINGS = {
         'vi': 'Ảnh đánh dấu: {path} / scan_bottom.png',
         'en': 'Marked screenshots: {path} / scan_bottom.png'},
     # ------------------------------------------------------------------ giao diện (app.py)
-    'lim_skystone_budget': {'vi': 'Skystone tối đa', 'en': 'Max Skystone'},
     'lim_max_covenant': {'vi': 'Mua Covenant tối đa', 'en': 'Max Covenant buys'},
     'lim_max_mystic': {'vi': 'Mua Mystic tối đa', 'en': 'Max Mystic buys'},
     'lim_max_friendship': {'vi': 'Mua Friendship tối đa', 'en': 'Max Friendship buys'},
@@ -282,24 +281,18 @@ STRINGS = {
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).',
         'en': 'Could not resize the game window (it is now {cw} × {ch}).'},
     'box_items': {'vi': 'Vật phẩm cần mua', 'en': 'Items to buy'},
-    'item_label': {'vi': '{name}  ({price:,} vàng)', 'en': '{name}  ({price:,} gold)'},
-    'sec_limits': {'vi': 'Giới hạn tài nguyên', 'en': 'Resource limits'},
-    'limits_note': {'vi': 'để trống = vô hạn', 'en': 'blank = no limit'},
     'title_limits_help': {'vi': 'Giới hạn tài nguyên', 'en': 'Resource limits'},
     'msg_limits_help': {
         'vi': 'Ô để trống = không giới hạn. Chạm giới hạn nào là tool dừng (trừ số lần mua từng món).\n\n'
-              '• Refresh tối đa / Skystone tối đa: số lần refresh / số Skystone được tiêu, hai cách đặt cùng một '
-              'giới hạn, mỗi lần refresh tốn 3 Skystone. Điền một ô thì ô kia khoá và hiện số tương ứng; xoá trống '
-              'để mở lại cả hai.\n\n'
-              '• Mua Covenant / Mystic / Friendship tối đa: số lần mua mỗi món trong một lần chạy. Món nào đủ '
-              'thì thôi mua món đó; mọi món đã chọn đều đủ thì tool dừng.\n\n'
+              '• Refresh tối đa: số lần refresh; mỗi lần tốn 3 Skystone (tổng Skystone hiện ngay bên cạnh).\n\n'
+              '• Mua tối đa (cạnh từng món): số lần mua mỗi món trong một lần chạy. Món nào đủ thì thôi mua món đó; '
+              'mọi món đã chọn đều đủ thì tool dừng.\n\n'
               'Số lớn có thể viết có dấu phân cách (1,000).',
         'en': 'Blank field = no limit. Reaching any limit stops the tool (except the per-item purchase limits).\n\n'
-              '• Max refreshes / Max Skystone: refreshes / Skystone to spend, two ways to set the same limit; each '
-              'refresh costs 3 Skystone. Fill one and the other is locked and shows the matching number; clear it '
-              'to unlock both.\n\n'
-              '• Max Covenant / Mystic / Friendship buys: purchases per item in one run. An item that reaches '
-              'its limit is no longer bought; when every selected item has reached its limit, the tool stops.\n\n'
+              '• Max refreshes: how many times to refresh; each refresh costs 3 Skystone (the Skystone total is shown '
+              'next to it).\n\n'
+              '• Max buys (next to each item): purchases per item in one run. An item that reaches its limit is no '
+              'longer bought; when every selected item has reached its limit, the tool stops.\n\n'
               'Numbers may use thousands separators (1,000).'},
     'auto_restore': {
         'vi': 'Tự mở lại game khi bị thu nhỏ',
@@ -326,10 +319,20 @@ STRINGS = {
               'make the tool undetectable and do NOT protect your account from a ban.'},
     'opt_tap_delay': {'vi': 'Nhịp click ngẫu nhiên', 'en': 'Random tap delay'},
     'opt_tap_offset': {'vi': 'Vị trí click ngẫu nhiên', 'en': 'Random tap offset'},
-    'opt_sound': {'vi': 'Âm báo khi xong', 'en': 'Sound when done'},
     'opt_tracker': {'vi': 'Thanh theo dõi nhỏ khi chạy', 'en': 'Compact tracker while running'},
     'opt_hotkey': {'vi': 'Phím tắt dừng:', 'en': 'Stop hotkey:'},
     'opt_diag': {'vi': 'Lưu ảnh chẩn đoán', 'en': 'Save diagnostic images'},
+    'sec_refresh': {'vi': 'Giới hạn refresh', 'en': 'Refresh limit'},
+    'max_buys': {'vi': 'Mua tối đa', 'en': 'Max buys'},
+    'sky_equiv': {'vi': '= {n:,} Skystone', 'en': '= {n:,} Skystone'},
+    'ph_no_limit': {'vi': 'vô hạn', 'en': 'no limit'},
+    'adv_title': {'vi': 'Nâng cao', 'en': 'Advanced'},
+    'lang_label': {'vi': 'Ngôn ngữ:', 'en': 'Language:'},
+    'btn_stop_key': {'vi': 'Dừng ({hotkey})', 'en': 'Stop ({hotkey})'},
+    'tip_sound': {'vi': 'Âm báo khi chạy xong', 'en': 'Sound when a run ends'},
+    'tip_pin': {'vi': 'Ghim cửa sổ game lên trên cùng', 'en': 'Keep the game window on top'},
+    'tip_tracker': {'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)', 'en': 'Show the small bar (while running)'},
+    'tip_theme': {'vi': 'Nền sáng / tối', 'en': 'Light or dark'},
     'btn_report': {'vi': 'Đóng gói báo lỗi', 'en': 'Create bug report'},
     'log_report_start': {
         'vi': 'Đang đóng gói báo lỗi (tự kiểm tra, log, ảnh)...',

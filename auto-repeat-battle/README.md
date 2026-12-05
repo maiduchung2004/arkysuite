@@ -17,14 +17,16 @@ It is part of [Arkysuite](../README.md#install).
 3. Press **Start**. Stop with **Stop** or **F8**.
 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized, the
-tool waits until you open it again. The *History* tab lists every run. The interface is in English or Vietnamese.
+tool waits until you open it again. The *History* tab lists every run.
 
 | Setting | Meaning |
 |---|---|
-| Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
-| Keep game on top | Turning it off or closing the tool restores the previous state |
-| Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
-| Sound when done, compact tracker | A sound at the end; a small bar instead of the window while it runs |
+| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark |
+| Compact tracker while running | A small bar instead of the window while it runs |
+| *Advanced:* Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Max minutes per battle | A battle that takes longer stops the run |
+| *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
+| *Advanced:* Language | English or Vietnamese |
 
 ## Safety
 
@@ -39,5 +41,5 @@ tool waits until you open it again. The *History* tab lists every run. The inter
 ## For developers
 
 `python rbsc.py --selftest` checks the recognition on game screenshots (`calib/`, not published). `python tests/test_loop.py` runs the
-loop on a fake game window. **Record** saves screenshots and your own clicks to `calib\record_*\` without clicking in the game; use it
+loop on a fake game window. **Record** (shown only when the tool runs with `--dev` or `ARKYSUITE_DEV=1`) saves screenshots and your own clicks to `calib\record_*\` without clicking in the game; use it
 for a new screen, then run `build_assets.py`.

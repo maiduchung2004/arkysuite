@@ -18,9 +18,10 @@ import e7bot
 import i18n
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from hotkey import Hotkey
-from hub_link import EmbeddedRoot, remember_topmost, topmost_before
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from ui_style import PALETTES, THEME_SYMBOL, Skin, dark_title_bar, flash_taskbar, mix, play_sound
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
+                      play_sound)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 DEFAULT_HOTKEY = 'ctrl+alt+s'
@@ -34,10 +35,11 @@ STATUS_COLORS = {'idle': 'muted', 'scanning': 'accent', 'running': 'ok', 'pointe
                  'wait_small': 'warn',
                  'done': 'ok', 'failed': 'bad'}
 
-# Ô giới hạn (chữ: 'lim_' + tên). Refresh tối đa <-> Skystone tối đa: điền ô này thì ô kia khoá.
-# 30/11: bỏ Chạy tối đa / Vàng tối đa / Giữ lại Skystone / Giữ lại vàng khỏi giao diện cho gọn (người dùng yêu cầu)
-LIMIT_FIELDS = ['max_refreshes', 'skystone_budget', 'max_covenant', 'max_mystic', 'max_friendship']
-LINKED = {'max_refreshes': 'skystone_budget', 'skystone_budget': 'max_refreshes'}
+# Ô giới hạn (chữ: 'lim_' + tên). 30/11: bỏ Chạy tối đa / Vàng tối đa / Giữ lại Skystone / Giữ lại vàng khỏi giao diện
+# cho gọn (người dùng yêu cầu). 05/12: bỏ ô Skystone tối đa (cùng giới hạn với Refresh tối đa, số Skystone hiện cạnh ô
+# refresh); settings.json cũ chỉ có Skystone tối đa thì đổi ra số refresh lúc mở tool.
+LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship']
+BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))
 THEMES = ['light', 'dark']
 # Kích thước vùng hiển thị của game (16:9, đều rộng >= e7bot.MIN_SHARP_W nên ảnh không bị mờ)
@@ -181,6 +183,7 @@ class App:
         self.root = root or tk.Tk()
         self.hub = root if isinstance(root, EmbeddedRoot) else None      # đang nằm trong cửa sổ chung Arkysuite
         self.root.title('E7 Secret Shop - Steam')
+        self.root.resizable(False, False)       # cỡ cố định, chung cho mọi tool (TOOL_SIZE)
         self.q = queue.Queue()
         self.bot = None
         self.scanning = False
@@ -220,23 +223,23 @@ class App:
         main = ttk.Frame(self.root, padding=(14, 10, 14, 12))
         main.pack(fill='both', expand=True)
 
-        # Tiêu đề + đổi ngôn ngữ / màu nền
+        # Hàng trên cùng (giống mọi tool trong Arkysuite): trạng thái bên trái; 4 nút cố định bên phải: âm báo khi
+        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, 8))
-        ttk.Label(header, text='E7 Secret Shop', style='Title.TLabel').pack(side='left')
-        ttk.Label(header, text='Steam', style='Muted.TLabel').pack(
-            side='left', padx=(8, 0), pady=(5, 0))
-        self.theme_btn = ttk.Button(header, width=3, style='Icon.TButton', command=self.toggle_theme)
-        self.theme_btn.pack(side='right')
-        self.lang_box = ttk.Combobox(header, state='readonly', width=11, values=list(i18n.LANGUAGES.values()))
-        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
-        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
-        self.lang_box.pack(side='right', padx=(0, 6))
+        self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
+        self.status_label.pack(side='left')
+        self.sound_var = tk.BooleanVar(value=self.settings.get('sound', True))
+        self.pin_var = tk.BooleanVar(value=self.settings.get('pin_game', False))
+        self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin, 'size': self.show_tracker,
+                                               'theme': self.toggle_theme}, dict.fromkeys(IconBar.ORDER, ''))
+        self.bar.frame.pack(side='right')
+        self.theme_btn = self.bar.buttons['theme']
 
         body = ttk.Frame(main)
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
-        left.grid(row=0, column=0, sticky='nw')
+        left.grid(row=0, column=0, sticky='nsw')        # cao hết cửa sổ: hàng nút nằm sát đáy
         ttk.Separator(body, orient='vertical').grid(row=0, column=1, sticky='ns', padx=14)
         right = ttk.Frame(body)
         right.grid(row=0, column=2, sticky='nsew')
@@ -244,7 +247,7 @@ class App:
         body.rowconfigure(0, weight=1)
 
         # ---------------- Cột trái: cài đặt
-        # Cửa sổ game
+        # Cửa sổ game: chỉ dòng trạng thái (cỡ cửa sổ, tự mở lại game nằm trong Nâng cao; ghim là nút góc trên)
         _, sec = self.section(left, 'sec_game')
         row = ttk.Frame(sec, style='CardInner.TFrame')
         row.pack(fill='x')
@@ -253,8 +256,43 @@ class App:
         find_btn = self._tr(ttk.Button(row, command=self.find_window, style='Card.TButton'), 'btn_find')
         find_btn.pack(side='right')
         self._settings_widgets.append((find_btn, 'normal'))     # đang chạy: không đổi cửa sổ bot đang điều khiển
-        row = ttk.Frame(sec, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(4, 0))
+        self._pinned = set()            # cửa sổ game (hwnd) tool này đã ghim
+
+        # Vật phẩm: mỗi món một dòng gồm ô tích, giá và số lần mua tối đa (ô trống = không giới hạn)
+        self.limit_vars, self.limit_entries, self._hints = {}, {}, []
+        saved = dict(self.settings.get('limits', {'skystone_budget': 300}))
+        if not saved.get('max_refreshes') and saved.get('skystone_budget'):     # settings.json cũ: chỉ đặt Skystone
+            saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
+        head, sec = self.section(left, 'box_items')
+        self.info_icon(head, self.show_limits_help)
+        self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'max_buys').pack(side='right')
+        sec.columnconfigure(0, weight=1)
+        self.target_vars = {}
+        for row_no, (key, info) in enumerate(ITEMS.items()):
+            var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
+            check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 18, gap=5, box=21),
+                                    compound='left')
+            check.grid(row=row_no, column=0, sticky='w')
+            self._settings_widgets.append((check, 'normal'))
+            self.target_vars[key] = var
+            self.limit_entry(sec, BUY_LIMITS[key], saved).grid(row=row_no, column=1, padx=(8, 0), pady=1)
+
+        # Giới hạn refresh (tổng Skystone tương ứng hiện ngay bên cạnh)
+        _, sec = self.section(left, 'sec_refresh')
+        self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_refreshes').pack(side='left', padx=(0, 6))
+        self.limit_entry(sec, 'max_refreshes', saved).pack(side='left')
+        self.sky_equiv = ttk.Label(sec, style='CardMuted.TLabel')
+        self.sky_equiv.pack(side='left', padx=(6, 0))
+        self.limit_vars['max_refreshes'].trace_add('write', lambda *a: self.show_sky_equiv())
+
+        # Tuỳ chọn: thanh theo dõi nhỏ; phần ít dùng nằm trong "Nâng cao" (mặc định gập)
+        _, sec = self.section(left, 'sec_options')
+        self.tracker_var = self.add_switch(sec, 'opt_tracker', 'tracker', True, lock=False)
+        self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
+        self._tr(self.advanced.label, 'adv_title')
+        adv = self.advanced.body
+        row = ttk.Frame(adv, style='CardInner.TFrame')
+        row.pack(fill='x')
         self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, 6))
         self.size_box = ttk.Combobox(row, state='readonly', width=11, values=[size_text(s) for s in WINDOW_SIZES],
                                      style='Card.TCombobox')
@@ -265,60 +303,11 @@ class App:
         apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_apply')
         apply_btn.pack(side='left', padx=6)
         self._settings_widgets += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
-        self._pinned = set()            # cửa sổ game (hwnd) tool này đã ghim
-        self.pin_var = self.add_switch(sec, 'pin_game', 'pin_game', False, lock=False, command=self.apply_pin, pady=6)
-        self.restore_var = self.add_switch(sec, 'auto_restore', 'auto_restore', True)
-
-        # Vật phẩm
-        _, sec = self.section(left, 'box_items')
-        self.target_vars = {}
-        for key, info in ITEMS.items():
-            var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
-            check = self._tr(ttk.Checkbutton(sec, variable=var, image=self.icon(key, 18, gap=5, box=21), compound='left'),
-                             'item_label', name=info['name'], price=info['price'])
-            check.pack(anchor='w')
-            self._settings_widgets.append((check, 'normal'))
-            self.target_vars[key] = var
-
-        # Giới hạn
-        head, box = self.section(left, 'sec_limits')
-        self.info_icon(head, self.show_limits_help)
-        self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'limits_note').pack(side='left', padx=(6, 0))
-        self.limit_vars, self.limit_entries = {}, {}
-        saved = self.settings.get('limits', {'skystone_budget': 300})
-        box.columnconfigure(0, weight=1)        # một cột: ô nhập sát mép phải thẻ (thẳng hàng nút Tìm lại)
-        for row_no, key in enumerate(LIMIT_FIELDS):
-            self._tr(ttk.Label(box, style='Card.TLabel'), 'lim_' + key).grid(row=row_no, column=0, sticky='w', padx=(0, 6),
-                                                                             pady=1)
-            val = saved.get(key, 0)
-            var = tk.StringVar(value=f'{val:,}' if val else '')
-            # chỉ gõ / dán được chữ số + dấu ngăn cách; chữ khác bị chặn
-            entry = ttk.Entry(box, textvariable=var, width=9, justify='right', validate='key',
-                              validatecommand=(box.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None),
-                                               '%P'))
-            entry.grid(row=row_no, column=1, pady=1)
-            var.trace_add('write', lambda *a, e=entry: e.config(style='TEntry'))    # sửa ô bị tô đỏ -> hết đỏ
-            self._settings_widgets.append((entry, 'normal'))
-            self.limit_vars[key], self.limit_entries[key] = var, entry
-        self._linking = False
-        self.budget_master = None           # ô đang giữ giới hạn trong cặp Refresh / Skystone
-        master = self.settings.get('limit_master')
-        if master not in LINKED or not self.limit_vars[master].get():
-            master = next((k for k in LINKED if self.limit_vars[k].get()), None)
-        if master:
-            self.on_budget_changed(master)
-        for key in LINKED:
-            self.limit_vars[key].trace_add('write', lambda *a, k=key: self.on_budget_changed(k))
-
-        # Tuỳ chọn
-        head, sec = self.section(left, 'sec_options')
-        self.info_icon(head, self.show_tap_help)
-        self.tap_delay_var = self.add_switch(sec, 'opt_tap_delay', 'tap_delay', False)
-        self.tap_offset_var = self.add_switch(sec, 'opt_tap_offset', 'tap_offset', False)
-        self.sound_var = self.add_switch(sec, 'opt_sound', 'sound', True, lock=False)
-        self.tracker_var = self.add_switch(sec, 'opt_tracker', 'tracker', True, lock=False)
-        self.diag_var = self.add_switch(sec, 'opt_diag', 'diagnostics', False)
-        row = ttk.Frame(sec, style='CardInner.TFrame')
+        self.restore_var = self.add_switch(adv, 'auto_restore', 'auto_restore', True, pady=4)
+        self.tap_delay_var = self.add_switch(adv, 'opt_tap_delay', 'tap_delay', False)
+        self.tap_offset_var = self.add_switch(adv, 'opt_tap_offset', 'tap_offset', False, info=self.show_tap_help)
+        self.diag_var = self.add_switch(adv, 'opt_diag', 'diagnostics', False)
+        row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x', pady=(6, 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, 6))
         hotkey = str(self.settings.get('hotkey', DEFAULT_HOTKEY))
@@ -329,30 +318,31 @@ class App:
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
+        row = ttk.Frame(adv, style='CardInner.TFrame')
+        row.pack(fill='x', pady=(6, 0))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, 6))
+        self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
+                                     style='Card.TCombobox')
+        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
+        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
+        self.lang_box.pack(side='left')
 
-        # Nút
+        # Nút: chưa chạy = Quét thử + Bắt đầu (nút chính, rộng gấp đôi); đang chạy = Tạm dừng + Dừng (kèm phím tắt)
         row = ttk.Frame(left)
-        row.pack(fill='x', pady=(2, 0))
-        self.scan_btn = self._tr(ttk.Button(row, command=self.scan), 'btn_scan')
-        self.start_btn = self._tr(ttk.Button(row, command=self.start, style='Row.Accent.TButton'), 'btn_start')
+        row.pack(side='bottom', fill='x', pady=(2, 0))
+        row.columnconfigure(0, weight=1, uniform='buttons')
+        row.columnconfigure(1, weight=2, uniform='buttons')
+        self.scan_btn = self._tr(ttk.Button(row, command=self.scan, style='Big.TButton'), 'btn_scan')
+        self.start_btn = self._tr(ttk.Button(row, command=self.start, style='Big.Accent.TButton'), 'btn_start')
         self.pause_btn = ttk.Button(row, command=self.toggle_pause, state='disabled', text=t('btn_pause'),
-                                    style='Row.TButton')
-        self.stop_btn = self._tr(ttk.Button(row, command=self.stop, state='disabled', style='Row.Danger.TButton'),
-                                 'btn_stop')
-        # 4 nút rộng bằng nhau, chia đều hết chiều ngang cột trái (không chừa khoảng trống bên phải)
-        for i, btn in enumerate((self.scan_btn, self.start_btn, self.pause_btn, self.stop_btn)):
-            row.columnconfigure(i, weight=1, uniform='buttons')
-            btn.grid(row=0, column=i, sticky='ew', padx=(0 if i == 0 else 6, 0))
+                                    style='Big.TButton')
+        self.stop_btn = ttk.Button(row, command=self.stop, state='disabled', style='Big.Danger.TButton')
+        self.show_actions(False)
 
         # ---------------- Cột phải: theo dõi lần chạy
-        row = ttk.Frame(right)
-        row.pack(fill='x')
-        self.status_label = ttk.Label(row, text='', style='muted.Pill.TLabel')
-        self.status_label.pack(side='left')
-        self.compact_btn = ttk.Button(row, text='⤡', width=3, style='Icon.TButton', command=self.show_tracker)
 
         cards = ttk.Frame(right)
-        cards.pack(fill='x', pady=(8, 0))
+        cards.pack(fill='x')
         self.card_values = {}
         for i, (name, key) in enumerate(CARDS):
             card = ttk.Frame(cards, style='Card.TFrame', padding=(9, 5, 6, 6))
@@ -398,7 +388,7 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(8, 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        self.log_box = tk.Text(tab, height=17, width=60, state='disabled', font=(FONT, 9), relief='flat',
+        self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=(FONT, 9), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
         self.log_box.config(yscrollcommand=scroll.set)
@@ -436,8 +426,9 @@ class App:
         self.load_history()
         if not self.history_reasons:            # chưa chạy lần nào: nhật ký chỉ cách bắt đầu
             self.log(t('hint_first_run'))
-        self.root.update_idletasks()
-        self.root.minsize(self.root.winfo_reqwidth(), self.root.winfo_reqheight())
+        self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn
+        self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
+        self.advanced.toggle()
         self.root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(150, self.poll)
 
@@ -462,13 +453,20 @@ class App:
             self._icons[key] = img
         return self._icons[key]
 
-    def add_switch(self, parent, key, setting, default, lock=True, command=None, pady=0):
-        """Công tắc gạt (chữ `key`, giá trị đã lưu `setting`, mặc định `default`); `lock`: khoá khi bot đang chạy.
-        Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES khung hình (~70 ms) thay vì nhảy ngay. Trả về biến."""
+    def add_switch(self, parent, key, setting, default, lock=True, command=None, pady=0, info=None):
+        """Công tắc gạt (chữ `key`, giá trị đã lưu `setting`, mặc định `default`); `lock`: khoá khi bot đang chạy;
+        `info`: hàm của biểu tượng ⓘ đặt ngay sau công tắc. Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES
+        khung hình (~70 ms) thay vì nhảy ngay. Trả về biến."""
         var = tk.BooleanVar(value=self.settings.get(setting, default))
+        if info:
+            row = ttk.Frame(parent, style='CardInner.TFrame')
+            row.pack(anchor='w', pady=(pady, 0))
+            parent, pady = row, 0
         check = self._tr(ttk.Checkbutton(parent, variable=var, style='Switch.TCheckbutton',
                                          **({'command': command} if command else {})), key)
-        check.pack(anchor='w', pady=(pady, 0))
+        check.pack(side='left' if info else 'top', anchor='w', pady=(pady, 0))
+        if info:
+            self.info_icon(parent, info)
         var.trace_add('write', lambda *a: self.slide_switch(check, bool(var.get())))
         if lock:
             self._settings_widgets.append((check, 'normal'))
@@ -484,6 +482,63 @@ class App:
             widget.after(16, self.slide_switch, widget, on, step + 1)
         except tk.TclError:             # cửa sổ đã đóng giữa chừng
             pass
+
+    def limit_entry(self, parent, key, saved):
+        """Ô nhập một giới hạn (chỉ gõ / dán được chữ số + dấu ngăn cách; chữ khác bị chặn); ô trống hiện chữ mờ
+        "không giới hạn". Trả về ô nhập (nơi gọi tự đặt vị trí)."""
+        val = saved.get(key, 0)
+        var = tk.StringVar(value=f'{val:,}' if val else '')
+        entry = ttk.Entry(parent, textvariable=var, width=10, justify='right', validate='key',
+                          validatecommand=(parent.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None),
+                                           '%P'))
+        var.trace_add('write', lambda *a: entry.config(style='TEntry'))    # sửa ô bị tô đỏ -> hết đỏ
+        self._settings_widgets.append((entry, 'normal'))
+        self.limit_vars[key], self.limit_entries[key] = var, entry
+        hint = Placeholder(entry, var)
+        self._tr(hint.hint, 'ph_no_limit')
+        self._hints.append(hint)
+        return entry
+
+    def show_sky_equiv(self):
+        """Cạnh ô Refresh tối đa: tổng Skystone tương ứng (mỗi refresh 3 Skystone)."""
+        n = parse_int(self.limit_vars['max_refreshes'].get())
+        self.sky_equiv.config(text=t('sky_equiv', n=n * e7bot.REFRESH_COST) if n else '')
+
+    def show_actions(self, running):
+        """Hàng nút dưới cột trái: chưa chạy = Quét thử + Bắt đầu; đang chạy = Tạm dừng + Dừng (kèm phím tắt dừng)."""
+        for btn in (self.scan_btn, self.start_btn, self.pause_btn, self.stop_btn):
+            btn.grid_forget()
+        side, main = (self.pause_btn, self.stop_btn) if running else (self.scan_btn, self.start_btn)
+        side.grid(row=0, column=0, sticky='ew')
+        main.grid(row=0, column=1, sticky='ew', padx=(6, 0))
+        self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(self.hotkey)))
+
+    def render_bar(self):
+        """4 nút góc trên bên phải: biểu tượng theo trạng thái hiện tại, chữ chú thích theo ngôn ngữ."""
+        bar, sound, pin = self.bar, self.sound_var.get(), self.pin_var.get()
+        bar.show('sound', 'bell' if sound else 'bell_off', on=sound, tip=t('tip_sound'))
+        bar.show('pin', 'pin', on=pin, tip=t('tip_pin'))
+        bar.show('size', 'shrink', enabled=bool(self.bot), tip=t('tip_tracker'))
+        bar.show('theme', THEME_ICON[self.theme_var.get()], tip=t('tip_theme'))
+
+    def toggle_sound(self):
+        self.sound_var.set(not self.sound_var.get())
+        self.render_bar()
+        if self.sound_var.get():
+            play_sound(True)            # vừa bật: nghe thử
+
+    def toggle_pin(self):
+        self.pin_var.set(not self.pin_var.get())
+        self.render_bar()
+        self.apply_pin()
+
+    def fit_window(self):
+        """Cỡ nhỏ nhất của cửa sổ = cỡ lớn nhất nội dung từng cần (mục Nâng cao mở): chỉ tăng, không co lại,
+        nên mở / gập mục Nâng cao hay đổi dòng trạng thái không làm cửa sổ nhảy cỡ."""
+        self.root.update_idletasks()
+        need = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
+        self._min_size = tuple(max(a, b) for a, b in zip(self._min_size, need))
+        self.root.minsize(*self._min_size)
 
     def info_icon(self, head, command):
         """Biểu tượng ⓘ nhỏ cạnh tiêu đề mục (thay nút ? / i): xám nhạt, rê chuột thì màu nhấn + con trỏ bàn tay, bấm
@@ -529,6 +584,9 @@ class App:
             self.hotkey_btn.config(text=t('hotkey_press'))
         if self.tracker:
             self.tr_stop.config(text=t('btn_stop'))
+        self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(self.hotkey)))
+        self.show_sky_equiv()
+        self.render_bar()
         self.update_pause_btn()
         self.render_totals()
         self.show_window_status()
@@ -569,7 +627,6 @@ class App:
             s.map(style, background=[])
         s.configure('TLabel', background=c['bg'], foreground=c['fg'])
         s.configure('Muted.TLabel', foreground=c['muted'])
-        s.configure('Title.TLabel', font=(FONT + ' Semibold', 14))
         # khung bo góc: ảnh vẽ sẵn (ui_style); `background` = màu hiện ở 4 góc ngoài khung = nền cửa sổ
         s.configure('Card.TFrame', background=c['bg'])
         s.configure('CardInner.TFrame', background=c['card'])
@@ -589,9 +646,9 @@ class App:
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):     # Start / Dừng
             s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-            s.configure(f'Row.{kind}.TButton', padding=(6, 2))     # hàng 4 nút rộng bằng nhau: nút dài nhất ("Tạm dừng") kéo rộng cả cột
-        s.configure('Row.TButton', padding=(6, 2))
-        s.configure('Icon.TButton', padding=(2, 0), font=('Segoe UI Symbol', 11))
+            s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=(FONT + ' Semibold', 10))
+        s.configure('Big.TButton', padding=(6, 5), font=(FONT, 10))     # hàng nút dưới cột trái: cao hơn nút thường
+        s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên, nút của thanh theo dõi
         # ô nhập bo góc (ảnh vẽ sẵn; Bad.TEntry = viền đỏ khi nhập sai); mọi ô nhập đều nằm trong khung bo góc
         s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
@@ -629,7 +686,7 @@ class App:
             listbox = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
             box.tk.call(listbox, 'configure', '-background', c['panel'], '-foreground', c['fg'],
                         '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
-        self.theme_btn.config(text=THEME_SYMBOL[self.theme_var.get()])
+        self.render_bar()
         self.show_window_status()
         self.render_status()
         dark = self.theme_var.get() == 'dark'
@@ -704,7 +761,6 @@ class App:
             'window_size': list(WINDOW_SIZES[self.size_box.current()]),
             'app_pos': pos,
             'pin_game': self.pin_var.get(),
-            'limit_master': self.budget_master,
             'tap_delay': self.tap_delay_var.get(),
             'tap_offset': self.tap_offset_var.get(),
             'sound': self.sound_var.get(),
@@ -762,6 +818,7 @@ class App:
             self.log(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
         elif name != self.hotkey and self.setup_hotkey(name):
             self.hotkey = name
+            self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(name)))
             self.log(t('hotkey_set', hotkey=hotkey_text(name)))
         self.end_hotkey_capture()
         return 'break'
@@ -881,12 +938,13 @@ class App:
         self.scan_btn.config(state='disabled')
         self.stop_btn.config(state='normal')
         self.pause_btn.config(state='normal', text=t('btn_pause'))
+        self.show_actions(True)
         self.lock_settings(True)
         if self.pin_var.get():
             self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
         self.bot.start()
         self.render_stats(self.bot.stats)
-        self.compact_btn.pack(side='right')
+        self.render_bar()
         if self.tracker_var.get():
             self.show_tracker()
 
@@ -894,33 +952,10 @@ class App:
         """Khoá các ô cài đặt khi bot đang chạy (bot đã đọc cài đặt lúc bấm Bắt đầu, sửa giữa chừng không có tác dụng)."""
         for widget, normal in self._settings_widgets:
             widget.config(state='disabled' if locked else normal)
-        if not locked and self.budget_master:
-            self.limit_entries[LINKED[self.budget_master]].config(state='disabled')
+        for hint in self._hints:
+            hint.refresh()
 
     # ------------------------------------------------------------ ô giới hạn
-    def on_budget_changed(self, source):
-        """Refresh tối đa <-> Skystone tối đa (mỗi refresh 3 Skystone): điền một ô thì ô kia khoá lại
-        và hiện con số tương ứng; xoá trống thì cả hai mở lại."""
-        if self._linking:
-            return
-        other = LINKED[source]
-        text = self.limit_vars[source].get().strip()
-        self._linking = True
-        try:
-            if text:
-                n = parse_int(text)
-                cost = e7bot.REFRESH_COST
-                derived = None if n is None else n * cost if source == 'max_refreshes' else n // cost
-                self.limit_vars[other].set(f'{derived:,}' if derived else '')
-                self.limit_entries[other].config(state='disabled')
-                self.budget_master = source
-            elif self.budget_master == source:
-                self.limit_vars[other].set('')
-                self.limit_entries[other].config(state='disabled' if self.bot else 'normal')
-                self.budget_master = None
-        finally:
-            self._linking = False
-
     def show_limits_help(self):
         messagebox.showinfo(t('title_limits_help'), t('msg_limits_help'), parent=self.root)
 
@@ -962,7 +997,7 @@ class App:
         paused = bool(self.bot and self.bot.pause_requested)
         self.pause_btn.config(text=t('btn_resume' if paused else 'btn_pause'))
         if self.tracker:
-            self.tr_pause.config(text='▶' if paused else '⏸')
+            self.tr_pause.config(image=self.skin.bar_image('play' if paused else 'pause'))
 
     def on_close(self):
         """Đang chạy thì yêu cầu dừng và chờ bot hoàn tất thao tác dở dang + ghi lịch sử rồi mới đóng."""
@@ -1039,11 +1074,14 @@ class App:
             self.tr_items[key].pack(side='left', padx=(6, 0))
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')     # thời gian đã chạy
         self.tr_time.pack(side='left', padx=(10, 10))
-        ttk.Button(frame, text='⤢', width=3, style='Icon.TButton', command=self.hide_tracker).pack(side='right')
+        # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ
+        ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton',
+                   command=self.hide_tracker).pack(side='right', fill='y')
         self.tr_stop = ttk.Button(frame, text=t('btn_stop'), command=self.stop, style='Danger.TButton')
-        self.tr_stop.pack(side='right', padx=(0, 6))
-        self.tr_pause = ttk.Button(frame, width=3, style='Icon.TButton', command=self.toggle_pause)
-        self.tr_pause.pack(side='right', padx=(0, 6))
+        self.tr_stop.pack(side='right', fill='y', padx=(0, 6))
+        self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
+                                   command=self.toggle_pause)
+        self.tr_pause.pack(side='right', fill='y', padx=(0, 6))
         if self.run_state == 'stopping':
             self.tr_stop.config(state='disabled')
             self.tr_pause.config(state='disabled')
@@ -1123,7 +1161,8 @@ class App:
         self.stop_btn.config(state='disabled')
         self.pause_btn.config(state='disabled', text=t('btn_pause'))
         self.lock_settings(False)
-        self.compact_btn.pack_forget()
+        self.show_actions(False)
+        self.render_bar()
         self.hide_tracker()
         self.render_status()
         self.load_history()
@@ -1251,7 +1290,7 @@ class App:
 def selftest():
     """--selftest: kiểm tra bản cài (ảnh mẫu, cửa sổ game; chỉ chụp màn hình, không bấm gì),
     ghi kết quả ra selftest.txt trong thư mục dữ liệu. Trả về mã thoát 0 nếu ảnh mẫu tải được."""
-    lines = [f'E7 Secret Shop {e7bot.VERSION}', f'frozen={getattr(sys, "frozen", False)} code={e7bot.ROOT} '
+    lines = [f'E7 Secret Shop (Arkysuite {VERSION})', f'frozen={getattr(sys, "frozen", False)} code={e7bot.ROOT} '
              f'data={e7bot.DATA}']
     vision = None
     try:

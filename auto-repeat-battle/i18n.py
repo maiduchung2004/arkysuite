@@ -175,17 +175,11 @@ STRINGS = {
     'lbl_runs': {'en': 'Battles to run', 'vi': 'Số trận cần đánh'},
     'lbl_timeout': {'en': 'Max minutes per battle', 'vi': 'Một trận tối đa (phút)'},
     'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
-    'note_max_minutes': {
-        'en': 'Empty = no limit',
-        'vi': 'Để trống = không giới hạn'},
     'sec_energy': {'en': 'Energy', 'vi': 'Energy'},
     'opt_buy': {
         'en': 'Buy Energy with Leif',
         'vi': 'Mua Energy bằng Leif'},
     'lbl_max_leif': {'en': 'Max Leif', 'vi': 'Leif tối đa'},
-    'note_leif': {
-        'en': 'Empty = no limit',
-        'vi': 'Để trống = không giới hạn'},
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
     'btn_record': {'en': 'Record', 'vi': 'Ghi hình'},
@@ -220,12 +214,10 @@ STRINGS = {
     'err_other_tool': {'en': '{name} is running. Stop it first: two tools tapping the game at once would clash.',
                        'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
-    'subtitle': {'en': 'Specialty Change', 'vi': 'Specialty Change'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
     # cửa sổ game: cỡ, ghim
     'size_label': {'en': 'Size', 'vi': 'Kích thước'},
     'btn_apply': {'en': 'Apply', 'vi': 'Áp dụng'},
-    'pin_game': {'en': 'Keep game on top', 'vi': 'Ghim game lên trên cùng'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
     'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
     'size_auto': {
@@ -247,8 +239,14 @@ STRINGS = {
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
-    'opt_sound': {'en': 'Sound when done', 'vi': 'Âm báo khi xong'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
+    'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
+    'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
+    'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
+    'tip_sound': {'en': 'Sound when a run ends', 'vi': 'Âm báo khi chạy xong'},
+    'tip_pin': {'en': 'Keep the game window on top', 'vi': 'Ghim cửa sổ game lên trên cùng'},
+    'tip_tracker': {'en': 'Show the small bar (while running)', 'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)'},
+    'tip_theme': {'en': 'Light or dark', 'vi': 'Nền sáng / tối'},
     'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
     'msg_tap_help': {
         'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '

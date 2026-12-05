@@ -542,13 +542,19 @@ class Interface(unittest.TestCase):
     def test_mouse_on_a_pair(self):
         a = self.open(start=False)
         a.correct(('pick', 'me', 0), self.hero(a, 'Estelle'))
-        pair = a.advice.rows[-1]
-        self.assertEqual((len(a.advice.rows), len(pair)), (7, 2))
-        x0, y0, x1, y1, *_ = a.advice.areas[-1]                         # nửa phải của dòng cặp cuối
-        a.advice.event_generate('<Button-3>', x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
+        # ba cặp nằm dưới bàn draft, bảng gợi ý bên phải chỉ còn 6 tướng; thu gọn: cặp về lại bảng gợi ý (4 tướng + 3 cặp)
+        self.assertEqual((len(a.advice.rows), len(a.pairs.rows)), (6, 3))
+        a.toggle_compact()
+        self.assertEqual([len(r) for r in a.advice.rows], [1] * 4 + [2] * 3)
+        a.toggle_compact()
+        self.assertEqual((len(a.advice.rows), len(a.pairs.rows)), (6, 3))
+        pair = a.pairs.rows[-1]
+        self.assertEqual(len(pair), 2)
+        x0, y0, x1, y1, *_ = a.pairs.areas[-1]                          # nửa phải của dòng cặp cuối
+        a.pairs.event_generate('<Button-3>', x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
         self.assertEqual(a.hero_win.hero, pair[1])
         self.assertEqual(a.hero_win.title(), a.names[pair[1]])
-        a.advice.event_generate('<Button-1>', x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
+        a.pairs.event_generate('<Button-1>', x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
         self.assertEqual(tuple(a.board_draft.picks['opp'][:2]), pair)
         self.assertIn('pick #4', a.advice_title['text'])
         a.close()

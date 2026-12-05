@@ -34,7 +34,6 @@ import win32ui
 from i18n import t
 from ocr import NumberReader
 
-VERSION = '1.0.0'
 ROOT = os.path.dirname(os.path.abspath(__file__))           # code + assets/ (bản .exe: thư mục giải nén bên trong)
 # Chỗ lưu settings.json / logs/ của bản cũ: cạnh file .exe (bản đóng gói) hoặc cạnh code (chạy bằng Python)
 LEGACY_DATA = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else ROOT
@@ -749,7 +748,7 @@ class ShopBot:
         try:
             os.makedirs(LOGS, exist_ok=True)
             self._logfile = open(os.path.join(LOGS, f'run_{self._run_id}.log'), 'w', encoding='utf-8')
-            self._logfile.write(f'version={VERSION} targets={self.targets} limits={asdict(self.limits)} '
+            self._logfile.write(f'targets={self.targets} limits={asdict(self.limits)} '
                                 f'window={self.win.content_width()}px auto_restore={self.auto_restore} '
                                 f'tap_delay={self.tap_delay} tap_offset={self.tap_offset} '
                                 f'diagnostics={self.diagnostics}\n')
@@ -1387,7 +1386,7 @@ class ShopBot:
         name = ITEMS[key]['name']
         price = ITEMS[key]['price']
         gold_before = self.stats.gold               # vừa đọc mới trong scan_and_buy
-        self.log(t('log_found', name=name, score=score))
+        self.trace(t('log_found', name=name, score=score))     # giao diện chỉ hiện một dòng mỗi lần mua (log_bought)
 
         popup = self.click_until((BUY_BTN_X, by), self.vision.is_buy_popup)
         if popup is None:

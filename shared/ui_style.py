@@ -6,6 +6,7 @@ import base64
 import ctypes
 import tkinter as tk
 import winsound
+from tkinter import ttk
 
 import cv2
 import numpy as np
@@ -21,6 +22,9 @@ PALETTES = {
              'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
              'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_SYMBOL = {'light': '☾', 'dark': '☀'}     # nút đổi màu nền: đang Sáng -> mặt trăng, đang Tối -> mặt trời
+THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # như trên, cho thanh 4 nút (IconBar)
+BAR_ICONS = ('bell', 'bell_off', 'pin', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play')
+FONT = 'Segoe UI'
 
 
 def dark_title_bar(window, dark):
@@ -179,6 +183,80 @@ def info_icon(size, color, ring=1.2):
     return _compose(size, size, [(np.maximum(ring_mask, glyph), color)])
 
 
+def bar_icon(kind, size, color):
+    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' (ghim),
+    'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
+    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ."""
+    S = size * SS
+    m = np.zeros((S, S), np.uint8)
+    lw = max(1, int(round(0.11 * S)))
+
+    def p(x, y):
+        return int(round(x * S)), int(round(y * S))
+
+    def stroke(points, width=lw):                   # nét đậm, đầu và chỗ gấp tròn
+        pts = [p(*q) for q in points]
+        cv2.polylines(m, [np.array(pts, np.int32)], False, 255, width, cv2.LINE_AA)
+        for q in pts:
+            cv2.circle(m, q, width // 2, 255, -1, cv2.LINE_AA)
+
+    if kind in ('bell', 'bell_off'):
+        dome = cv2.ellipse2Poly(p(0.5, 0.47), (int(0.25 * S), int(0.30 * S)), 0, 180, 360, 5)
+        body = np.vstack([[p(0.15, 0.77)], [p(0.25, 0.63)], dome, [p(0.75, 0.63)], [p(0.85, 0.77)]]).astype(np.int32)
+        cv2.fillPoly(m, [body], 255, cv2.LINE_AA)
+        cv2.circle(m, p(0.5, 0.86), int(0.08 * S), 255, -1, cv2.LINE_AA)        # quả lắc
+        cv2.circle(m, p(0.5, 0.15), int(0.055 * S), 255, -1, cv2.LINE_AA)       # núm trên đỉnh
+        if kind == 'bell_off':                      # gạch chéo, chừa khe hở hai bên nét gạch
+            cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, int(lw * 2.1), cv2.LINE_AA)
+            stroke([(0.13, 0.13), (0.87, 0.87)])
+    elif kind == 'pin':                             # đinh ghim đứng rồi nghiêng 45° như 📌
+        cv2.fillPoly(m, [np.array([p(0.31, 0.10), p(0.69, 0.10), p(0.69, 0.21), p(0.31, 0.21)], np.int32)], 255,
+                     cv2.LINE_AA)
+        cv2.fillPoly(m, [np.array([p(0.39, 0.21), p(0.61, 0.21), p(0.63, 0.46), p(0.37, 0.46)], np.int32)], 255,
+                     cv2.LINE_AA)
+        cv2.fillPoly(m, [np.array([p(0.37, 0.46), p(0.63, 0.46), p(0.79, 0.59), p(0.21, 0.59)], np.int32)], 255,
+                     cv2.LINE_AA)
+        stroke([(0.5, 0.59), (0.5, 0.93)], max(1, int(round(0.075 * S))))
+        m = cv2.warpAffine(m, cv2.getRotationMatrix2D((S / 2, S / 2), -45, 1.0), (S, S), flags=cv2.INTER_LINEAR)
+    elif kind == 'shrink':
+        a, b = 0.16, 0.38
+        for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):       # một góc, lật ra 4 góc
+            def f(x, y):
+                return (x if sx > 0 else 1 - x), (y if sy > 0 else 1 - y)
+            stroke([f(a, b), f(b, b), f(b, a)])     # góc vuông nằm gần giữa, hai cạnh hướng ra mép
+    elif kind == 'expand':                          # khung cửa sổ hở góc trên phải, mũi tên từ giữa chỉ ra góc đó
+        stroke([(0.40, 0.30), (0.16, 0.30), (0.16, 0.84), (0.70, 0.84), (0.70, 0.60)])
+        stroke([(0.44, 0.56), (0.84, 0.16)])
+        stroke([(0.58, 0.16), (0.84, 0.16), (0.84, 0.42)])
+    elif kind == 'pause':                           # hai vạch đứng bo tròn
+        for x in (0.34, 0.66):
+            stroke([(x, 0.22), (x, 0.78)], max(1, int(round(0.16 * S))))
+    elif kind == 'play':                            # tam giác đặc, góc bo tròn
+        tri = [(0.32, 0.2), (0.8, 0.5), (0.32, 0.8)]
+        cv2.fillPoly(m, [np.array([p(*q) for q in tri], np.int32)], 255, cv2.LINE_AA)
+        stroke(tri + [tri[0]])
+    elif kind == 'sun':
+        cv2.circle(m, p(0.5, 0.5), int(0.19 * S), 255, -1, cv2.LINE_AA)
+        for i in range(8):
+            ang = i * np.pi / 4
+            c, s = np.cos(ang), np.sin(ang)
+            stroke([(0.5 + 0.32 * c, 0.5 + 0.32 * s), (0.5 + 0.43 * c, 0.5 + 0.43 * s)],
+                   max(1, int(round(0.09 * S))))
+    elif kind == 'moon':
+        cv2.circle(m, p(0.46, 0.54), int(0.37 * S), 255, -1, cv2.LINE_AA)
+        cv2.circle(m, p(0.66, 0.36), int(0.31 * S), 0, -1, cv2.LINE_AA)
+    return _compose(size, size, [(m, color)])
+
+
+def arrow_icon(size, color, down):
+    """Tam giác nhỏ ▸ / ▾ của mục gập / mở (Expander)."""
+    S = size * SS
+    m = np.zeros((S, S), np.uint8)
+    pts = [(0.3, 0.38), (0.7, 0.38), (0.5, 0.66)] if down else [(0.38, 0.28), (0.66, 0.5), (0.38, 0.72)]
+    cv2.fillPoly(m, [np.array([(int(x * S), int(y * S)) for x, y in pts], np.int32)], 255, cv2.LINE_AA)
+    return _compose(size, size, [(m, color)])
+
+
 def thumb(w, h, bar, color):
     """Con trượt thanh cuộn: thanh bo tròn rộng `bar` ở giữa ảnh rộng `w`."""
     img = rounded_rect(bar, h, bar / 2, color)
@@ -215,6 +293,10 @@ class Skin:
 
     def px(self, n):
         return max(1, int(round(n * self.scale)))
+
+    def bar_image(self, kind):
+        """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
+        return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
 
     def _put(self, name, rgba):
         data = png_data(rgba)
@@ -291,6 +373,18 @@ class Skin:
         # biểu tượng ⓘ cạnh tiêu đề mục (bấm để xem giải thích): xám nhạt, rê chuột thì màu nhấn
         self._put('info', info_icon(px(14), c['muted']))
         self._put('info_hover', info_icon(px(14), c['accent']))
+        # 4 nút góc trên bên phải (IconBar): thường / bật (màu nhấn) / tắt (xám) / khoá
+        tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent'], '_off': c['muted'], '_dis': c['disabled']}
+        for kind in BAR_ICONS:
+            for suffix, color in tones.items():
+                self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
+        self._put('arrow_right', arrow_icon(px(12), c['muted'], False))     # mục gập / mở (Expander)
+        self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
+        # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
+        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['disabled'], font=(FONT, 8))
+        self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
+                             font=(FONT, 8))
+        self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 9))
         # thanh cuộn mảnh (không mũi tên) và tab có gạch chân
         tb = px(6)
         self._put('thumb', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.45)), 0, tb, None,
@@ -366,3 +460,116 @@ class Skin:
             s.layout(style, [('Checkbutton.padding', {'sticky': 'nsew', 'children': [
                 (ind, {'side': 'left', 'sticky': ''}),
                 ('Checkbutton.label', {'side': 'left', 'sticky': 'nsew'})]})])
+
+
+class Tip:
+    """Chú thích nhỏ khi rê chuột vào một widget. Đổi chữ: gán `text`."""
+
+    def __init__(self, widget, text):
+        self.widget, self.text, self.win, self.job = widget, text, None, None
+        widget.bind('<Enter>', lambda e: self._later(), add='+')
+        widget.bind('<Leave>', lambda e: self._hide(), add='+')
+        widget.bind('<ButtonPress>', lambda e: self._hide(), add='+')
+
+    def _later(self):
+        self._hide()
+        self.job = self.widget.after(500, self._show)
+
+    def _show(self):
+        self.job = None
+        if not self.text:
+            return
+        self.win = tk.Toplevel(self.widget)
+        self.win.overrideredirect(True)
+        self.win.attributes('-topmost', True)
+        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2).pack()
+        self.win.update_idletasks()
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.win.winfo_reqwidth()
+        self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
+
+    def _hide(self):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.win:
+            self.win.destroy()
+            self.win = None
+
+
+class IconBar:
+    """4 nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền.
+    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút."""
+    ORDER = ('sound', 'pin', 'size', 'theme')
+
+    def __init__(self, parent, skin, commands, tips):
+        self.skin, self.buttons, self.tips = skin, {}, {}
+        self.frame = ttk.Frame(parent)
+        for key in self.ORDER:
+            button = ttk.Button(self.frame, style='Icon.TButton', command=commands[key], takefocus=False)
+            button.pack(side='left', padx=(skin.px(5) if self.buttons else 0, 0))
+            self.buttons[key], self.tips[key] = button, Tip(button, tips[key])
+
+    def show(self, key, icon, on=None, enabled=True, tip=None):
+        """on: True = đang bật (màu nhấn), False = đang tắt (xám), None = nút hành động (màu chữ nhạt)."""
+        im, button = self.skin.images, self.buttons[key]
+        tone = '' if on is None else '_on' if on else '_off'
+        button.configure(image=(im[f'icon_{icon}{tone}'], 'disabled', im[f'icon_{icon}_dis']))
+        button.state(['!disabled' if enabled else 'disabled'])
+        if tip is not None:
+            self.tips[key].text = tip
+
+
+class Expander:
+    """Mục gập / mở (mặc định gập) trong một khung: dòng "▸ <chữ>", bấm để hiện / ẩn `body`. Tool tự đặt chữ cho
+    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm."""
+
+    def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame'):
+        self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
+        self.head = ttk.Frame(parent, style=inner, cursor='hand2')
+        self.head.pack(fill='x', pady=(skin.px(6), 0))
+        self.arrow = ttk.Label(self.head, style='Link.TLabel')
+        self.arrow.pack(side='left')
+        self.label = ttk.Label(self.head, style='Link.TLabel')
+        self.label.pack(side='left', padx=(skin.px(3), 0))
+        self.body = ttk.Frame(parent, style=inner)
+        for widget in (self.head, self.arrow, self.label):
+            widget.bind('<Button-1>', lambda e: self.toggle())
+        self.show()
+
+    def toggle(self):
+        self.opened = not self.opened
+        self.show()
+        if self.on_toggle:
+            self.on_toggle(self.opened)
+
+    def show(self):
+        self.arrow.configure(image=self.skin.images['arrow_down' if self.opened else 'arrow_right'])
+        if self.opened:
+            self.body.pack(fill='x', after=self.head, pady=(self.skin.px(4), 0))
+        else:
+            self.body.pack_forget()
+
+
+class Placeholder:
+    """Chữ mờ trong ô nhập khi ô trống và không đang gõ (ví dụ "no limit"); không đụng tới nội dung ô.
+    Gọi refresh() sau khi khoá / mở ô (nền chữ theo nền ô)."""
+
+    def __init__(self, entry, var, text=''):
+        self.entry, self.var = entry, var
+        self.hint = ttk.Label(entry, text=text, style='Hint.TLabel', cursor='xterm')
+        self.hint.bind('<Button-1>', lambda e: entry.focus_set())
+        var.trace_add('write', lambda *a: self.refresh())
+        entry.bind('<FocusIn>', lambda e: self.refresh(), add='+')
+        entry.bind('<FocusOut>', lambda e: self.refresh(), add='+')
+        self.refresh()
+
+    def refresh(self):
+        try:
+            typing = self.entry.focus_get() is self.entry
+        except (KeyError, tk.TclError):         # focus_get lỗi khi tiêu điểm nằm ở cửa sổ thả xuống của ô chọn
+            typing = False
+        if self.var.get() or typing:
+            self.hint.place_forget()
+            return
+        self.hint.configure(style='HintOff.TLabel' if self.entry.instate(['disabled']) else 'Hint.TLabel')
+        self.hint.place(relx=1.0, x=-6, rely=0.5, anchor='e')
