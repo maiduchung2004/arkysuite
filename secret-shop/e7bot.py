@@ -851,6 +851,7 @@ class ShopBot:
         (tối đa WAIT_USER_TIMEOUT giây, bấm Dừng để thoát ngay)."""
         deadline = time.time() + timeout
         warned = None
+        restored = False            # đã ghi nhật ký lần tự mở lại này chưa
         while True:
             if not self.win.alive():
                 raise BotError(t('err_game_closed'))
@@ -870,6 +871,9 @@ class ShopBot:
             elif self.win.minimized():
                 if self.auto_restore:
                     self.win.restore_no_focus()
+                    if not restored:
+                        self.log(t('log_restored'), 'warn')
+                        restored = True
                 else:
                     problem = (t('wait_minimized'), t('err_minimized'), 'wait_minimized')
             elif self.win.offscreen():

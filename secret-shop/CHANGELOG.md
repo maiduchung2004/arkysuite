@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.2 — 2026-12-06
+
+- **Secret Shop tells you when it restores a minimized game.** With *Restore the game when minimized* on (the default),
+  the log now gets a line each time the tool restores the game window, with a reminder not to minimize the game while
+  the tool runs. Before, it restored the window without a word.
+- **Clearer message when the Secret Shop screen is not found.** It now says what to do: open the Secret Shop in the
+  game, close all popups, then press **Start** again.
+
 ## 2.1.1 — 2026-12-06
 
 - **Secret Shop's stop hotkey is now Ctrl+Alt+End by default.** The old default, Ctrl+Alt+S, is the screenshot key of

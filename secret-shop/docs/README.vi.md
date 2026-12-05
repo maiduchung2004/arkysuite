@@ -43,7 +43,7 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
-| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở phía sau, không chiếm focus |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
@@ -61,7 +61,7 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 
 | Thông báo | Cách xử lý |
 |---|---|
-| Không thấy màn hình Secret Shop | Mở Secret Shop, đóng hết popup, để game tiếng Anh |
+| Không thấy màn hình Secret Shop | Mở Secret Shop, đóng hết popup, để game tiếng Anh rồi bấm **Bắt đầu** lại |
 | Đang mở nhiều cửa sổ Epic Seven | Đóng bớt cửa sổ game |
 | Không cuộn được danh sách / Chuột thật di chuyển trên cửa sổ game liên tục | Không để chuột trên game khi tool chạy, rồi bắt đầu lại |
 | Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại và không bao giờ bấm lại Refresh / Buy. Nếu tool dừng, xem lại shop rồi bắt đầu lại |

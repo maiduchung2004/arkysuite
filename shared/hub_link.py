@@ -20,7 +20,7 @@ from ctypes import wintypes
 GONE_WAIT = 100         # giây: cửa sổ chung đã mất mà tool chưa đóng xong (Secret Shop cần tới 87 giây) thì thoát luôn
 
 APP_ID = 'Arkysuite'
-VERSION = '2.1.1'       # số phiên bản của cả Arkysuite; bản phát hành có tag v<VERSION>: tăng số này trước mỗi lần phát hành
+VERSION = '2.1.2'       # số phiên bản của cả Arkysuite; bản phát hành có tag v<VERSION>: tăng số này trước mỗi lần phát hành
 # Cửa sổ chung 16:9 (2/3 màn hình 1920×1080, bằng cỡ mặc định của cửa sổ game), px ở tỉ lệ 100 %: danh sách tool rộng MENU_W
 # bên trái, phần còn lại là cỡ chung, cố định của mọi tool, nên chuyển tool không đổi cỡ cửa sổ
 WINDOW_SIZE, MENU_W = (1280, 720), 184
