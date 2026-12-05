@@ -69,6 +69,8 @@ def ui_data(settings=None):
     if settings is not None:
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:
             json.dump(settings, f)
+    if not hasattr(app.App, 'real_setup_hotkey'):
+        app.App.real_setup_hotkey = app.App.setup_hotkey      # giữ hàm thật cho test_stop_key (dùng với phím giả)
     app.App.setup_hotkey = lambda self, *a: True
     return data
 
