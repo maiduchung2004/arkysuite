@@ -11,6 +11,7 @@ from collections import defaultdict
 
 import art
 import stove
+from i18n import t
 
 DB = os.path.join(stove.DATA, 'data', 'my_matches.db')
 SERVERS = {'Foundry': 'world_steam', 'Global': 'world_global', 'Asia': 'world_asia', 'Europe': 'world_eu', 'Korea': 'world_kor',
@@ -38,10 +39,10 @@ def find_player(name, world):
     try:
         users = json.loads(art.fetch(LIST_URL.format(world)))['users']
     except urllib.error.HTTPError:
-        raise AccountError(f'The official site has no player list for {server} yet. Use your account number.')
+        raise AccountError(t('err_no_list', server=server))
     found = [u for u in users if u['nick_nm'].lower() == name.lower()]
     if not found:
-        raise AccountError(f'No player called {name} on {server}.')
+        raise AccountError(t('err_no_player', name=name, server=server))
     return int(max(found, key=lambda u: u['nick_nm'] == name)['nick_no'])
 
 
@@ -50,7 +51,7 @@ def load(account, world, path=DB):
     no = account if isinstance(account, int) else find_player(account, world)
     user = stove.result_body(stove.call('getUserInfo', nick_no=no, world_code=world))
     if not user:
-        raise AccountError('The official site does not know this account on this server.')
+        raise AccountError(t('err_unknown_account'))
     battles = stove.result_body(stove.call('getBattleList', nick_no=no, world_code=world, season_code='')).get('battle_list') or []
     store = stove.Store(path)
     store.add_matches(battles)
@@ -60,7 +61,7 @@ def load(account, world, path=DB):
         total = stove.result_body(stove.call('getUserInfoSeason', nick_no=no, world_code=world,
                                              season_code=user['season_code'])).get('battle_info')
         if total:
-            season = {'name': user.get('season_name') or 'This season', 'won': total['win_score'], 'lost': total['lose_score']}
+            season = {'name': user.get('season_name') or t('this_season'), 'won': total['win_score'], 'lost': total['lose_score']}
     return {'no': no, 'world': world, 'name': user.get('nickname') or str(no), 'season': season}
 
 

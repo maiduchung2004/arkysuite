@@ -141,7 +141,7 @@ def main():
     taps = [c for c in clicks if c[0] == e7bot.CONNECTION_TAP]
     results.append(('mất kết nối ngay sau khi bấm Refresh -> chờ, chạm "Tap to retry", bấm Refresh lại -> có popup',
                     img is popup and len(refresh) == 2 and taps and taps[-1][1] >= 3.5
-                    and refresh[1][1] > taps[-1][1] and e7bot.t('log_connection_lost_btn') in logs,
+                    and clicks.index(refresh[1]) > clicks.index(taps[-1]) and e7bot.t('log_connection_lost_btn') in logs,
                     f'{secs:.1f}s {clicks}'))
     img, clicks, logs, secs = click_run(lambda t, c: shop, attempts=2)
     results.append(('popup không hiện, shop vẫn bình thường (không bị phủ) -> như cũ: bấm 2 lần rồi báo lỗi, không chờ thêm',

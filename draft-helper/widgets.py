@@ -12,6 +12,7 @@ import numpy as np
 
 import advisor
 import art
+from i18n import t
 from tracker import GUARD, SIDES
 from ui_style import _rounded_mask, hex_rgb, mix, png_data, rounded_rect
 
@@ -193,16 +194,16 @@ class Board(tk.Canvas):
                                      anchor='e' if mine else 'w', justify='right' if mine else 'left', tags=tag,
                                      fill=color, font=(FONT, 8))
                 elif i == GUARD:
-                    self.create_text(x + w / 2, y + h / 2, text='Cannot be banned', fill=c['disabled'], font=(FONT, 8), tags=tag)
+                    self.create_text(x + w / 2, y + h / 2, text=t('cannot_be_banned'), fill=c['disabled'], font=(FONT, 8), tags=tag)
                 if banned:
                     bx = x + px(44) if mine else x + w - px(44)
-                    self.create_text(bx, y + h / 2, text='Banned', fill=BANNED_RED, font=(FONT + ' Semibold', 9), tags=tag)
+                    self.create_text(bx, y + h / 2, text=t('banned'), fill=BANNED_RED, font=(FONT + ' Semibold', 9), tags=tag)
         mid, size = px(BOARD_W) / 2, px(40)
         top = (int(self['height']) - 2 * size - px(30)) / 2
-        self.create_text(mid, top, text='Pre-bans', fill=c['muted'], font=(FONT + ' Semibold', 8))
+        self.create_text(mid, top, text=t('prebans'), fill=c['muted'], font=(FONT + ' Semibold', 8))
         for s, side in enumerate(SIDES):
             x = mid + (px(24) if s else -px(24))
-            self.create_text(x, top + px(16), text='Opp.' if s else 'You', fill=SIDE_COLOR[side], font=(FONT + ' Semibold', 8))
+            self.create_text(x, top + px(16), text=t('side_opp' if s else 'side_me'), fill=SIDE_COLOR[side], font=(FONT + ' Semibold', 8))
             for i in range(2):
                 y, tag = top + px(46) + i * (size + px(4)), f'preban{side}{i}'
                 self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=c['slot']), tags=tag)
@@ -270,8 +271,8 @@ def tone(v):
 
 class Suggestions(HeroCanvas):
     """Bảng gợi ý của advisor.view(). rows: các tướng của từng dòng đang hiện (dòng cặp có 2 tướng)."""
-    COLUMNS = {'pick': (('Picked', 52), ('Win', 52), ('Ban risk', 58), ('Matches', 56)),
-               'preban': (('Picking first', 80), ('Picking second', 90)), 'ban': (('Banned', 60), ('Win', 60))}
+    COLUMNS = {'pick': (('picked', 52), ('win', 52), ('ban_risk', 66), ('matches', 56)),         # khoá chữ col_<tên> trong i18n
+               'preban': (('first', 80), ('second', 90)), 'ban': (('banned', 60), ('win', 60))}
 
     def __init__(self, parent, pictures, px, adviser, on_click, on_info):
         super().__init__(parent, pictures, px, on_click, on_info, width=px(BOARD_W),
@@ -304,7 +305,7 @@ class Suggestions(HeroCanvas):
             columns.insert(0, (name, x))
             x -= px(w)
         for name, right in columns:
-            self.label(right, top - px(8), name, 'muted', anchor='e')
+            self.label(right, top - px(8), t('col_' + name), 'muted', anchor='e')
         for n, row in enumerate(rows):
             y = top + n * px(ROW_H)
             self.row(0, y, width, y + px(ROW_H), (row['hero'],))
@@ -321,12 +322,12 @@ class Suggestions(HeroCanvas):
         y = top + len(rows) * px(ROW_H)
         if pairs:
             head = y + px(PAIR_HEAD) - px(10)
-            self.label(0, head, 'Both picks of this turn together', 'muted')
-            for (_, right), name in zip(columns[-2:], ('Picked', 'Win')):  # hai cột ngoài cùng: tên tướng của cặp có chỗ rộng hơn
+            self.label(0, head, t('card_pairs'), 'muted')
+            for (_, right), name in zip(columns[-2:], (t('col_picked'), t('col_win'))):  # hai cột ngoài cùng: tên tướng của cặp có chỗ rộng hơn
                 self.label(right, head, name, 'muted', anchor='e')
             self._pairs(pairs, y + px(PAIR_HEAD), columns[-2:])
         if v.get('risk'):
-            self.label(0, y + px(16), 'Your heroes, most likely to be banned first', 'muted')
+            self.label(0, y + px(16), t('risk_title'), 'muted')
             for i, row in enumerate(v['risk']):
                 x = px(22) + i * width / 4
                 self.create_image(x, y + px(48), image=self.pictures.icon(row['hero'], px(38)))
@@ -347,7 +348,7 @@ class Suggestions(HeroCanvas):
                 self.create_image(x + px(18), y + px(PAIR_H) / 2, image=self.pictures.icon(hero, px(30)))
                 self.label(x + px(38), y + (px(12) if guard else px(PAIR_H) / 2), self.adviser.name(hero), width=half - px(42))
                 if guard:
-                    self.label(x + px(38), y + px(26), 'on card 3, cannot be banned', 'muted', 7)
+                    self.label(x + px(38), y + px(26), t('on_guard'), 'muted', 7)
             for (_, right), (text, color) in zip(columns, ((f"{p['share']:.1%}", 'fg'),
                                                            (f"{p['win_change'] * 100:+.1f}", tone(p['win_change'])))):
                 self.label(right, y + px(PAIR_H) / 2, text, color, 10, True, 'e')
@@ -366,17 +367,17 @@ class Pairs(Suggestions):
         pairs = v.get('pairs') or []
         self.rows = [p['heroes'] for p in pairs]
         if not pairs:
-            self.create_text(0, 0, text='Turns where a player picks two heroes show three good pairs here.', anchor='nw',
+            self.create_text(0, 0, text=t('pairs_hint'), anchor='nw',
                              width=width, fill=colors['muted'], font=(FONT, 8))
             return
-        columns = [('Picked', width - px(60)), ('Win', width - px(4))]     # cùng chỗ với hai cột ngoài cùng của bảng gợi ý
+        columns = [(t('col_picked'), width - px(60)), (t('col_win'), width - px(4))]     # cùng chỗ với hai cột ngoài cùng của bảng gợi ý
         for name, right in columns:
             self.label(right, px(12), name, 'muted', anchor='e')
         self._pairs(pairs, px(20), columns)
 
 
 class HeroTable(ttk.Frame):
-    """Bảng tướng cuộn được. columns: [(tên, bề rộng)]; render(rows): [(tướng, [(chữ, màu)])]."""
+    """Bảng tướng cuộn được. columns: [(tên, bề rộng)], tên là khoá chữ col_<tên> trong i18n; render(rows): [(tướng, [(chữ, màu)])]."""
 
     def __init__(self, parent, pictures, px, names, on_info, columns, width, height):
         super().__init__(parent, style='CardInner.TFrame')
@@ -395,7 +396,7 @@ class HeroTable(ttk.Frame):
         right, x = [], width - px(4)
         for name, w in reversed(self.columns):
             right.insert(0, x)
-            c.label(x, px(10), name, 'muted', anchor='e')
+            c.label(x, px(10), t('col_' + name), 'muted', anchor='e')
             x -= px(w)
         c.label(0, px(10), title, bold=True, size=9)
         for n, (hero, cells) in enumerate(rows):
@@ -425,34 +426,33 @@ class HeroDetails(HeroCanvas):
         self.create_image(px(28), px(28), image=self.pictures.icon(hero, px(54)))
         self.label(px(66), px(18), name, size=13, bold=True)
         if d is None:
-            self.label(px(66), px(40), 'No matches with this hero in the data yet.', 'muted', 9)
+            self.label(px(66), px(40), t('no_hero_matches'), 'muted', 9)
             return
         self.label(px(66), px(40), f"{d['element']} {d['role']}".strip(), 'muted', 9)
-        stats = (('Matches', advisor.count_text(d['matches'])), ('Picked in', f"{d['pick_rate']:.0%}"),
-                 ('Win rate', f"{d['win_rate']:.0%}"), ('Ban risk', f"{d['ban_rate']:.0%}"), ('Pre-banned', f"{max(d['preban']):.0%}"))
+        stats = (('matches', advisor.count_text(d['matches'])), ('picked_in', f"{d['pick_rate']:.0%}"),
+                 ('win_rate', f"{d['win_rate']:.0%}"), ('ban_risk', f"{d['ban_rate']:.0%}"), ('prebanned', f"{max(d['preban']):.0%}"))
         for n, (title, value) in enumerate(stats):
             x = px(n * DETAILS_W / len(stats))
-            self.label(x, px(72), title, 'muted')
+            self.label(x, px(72), t('stat_' + title), 'muted')
             self.label(x, px(90), value, size=12, bold=True)
         self._steps(d['steps'], px(112))
         y = px(204)
         gear = d['gear']
         if gear:
-            end = self._items(0, y, 'Gear sets', 'sets', gear['sets'], items)
-            end = self._items(0, end + px(8), 'Artifacts', 'artifacts', gear['artifacts'], items)
+            end = self._items(0, y, t('gear_sets'), 'sets', gear['sets'], items)
+            end = self._items(0, end + px(8), t('artifacts'), 'artifacts', gear['artifacts'], items)
             self.create_text(0, end + px(8), anchor='nw', width=px(self.COL - 12), fill=colors['muted'], font=(FONT, 8),
-                             text=f"Gear from {advisor.count_text(gear['matches'])} matches of the last 30 days. "
-                                  f"The fastest hero at the start in {gear['first']:.0%} of them.")
+                             text=t('gear_from', matches=advisor.count_text(gear['matches']), first=f"{gear['first']:.0%}"))
         else:
             self.create_text(0, y, anchor='nw', width=px(self.COL - 12), fill=colors['muted'], font=(FONT, 8),
-                             text='No gear data for this hero yet. Press Update data in the Data tab.')
-        for title, key in (('Good with', 'with'), ('Strong against', 'good'), ('Weak against', 'bad')):
-            y = self._partners(px(DETAILS_W - self.COL), y, title, d[key], names) + px(8)
+                             text=t('no_gear'))
+        for title, key in (('good_with', 'with'), ('strong_against', 'good'), ('weak_against', 'bad')):
+            y = self._partners(px(DETAILS_W - self.COL), y, t(title), d[key], names) + px(8)
 
     def _steps(self, shares, y):
         """Cột: tướng này hay được chọn ở số thứ tự nào."""
         px, w, top = self.px, self.px(DETAILS_W) / 10, max(shares)
-        self.label(0, y + px(4), 'Pick number', 'muted')
+        self.label(0, y + px(4), t('pick_number'), 'muted')
         base, high = y + px(64), px(34)
         for n, v in enumerate(shares):
             x, h = n * w, max(1, round(high * v / top))
@@ -469,7 +469,7 @@ class HeroDetails(HeroCanvas):
 
     def _items(self, x, y, title, kind, rows, items):
         px = self.px
-        y = self._head(x, y, title, ((216, 'Used'), (268, 'Win rate')))
+        y = self._head(x, y, title, ((216, t('col_used')), (268, t('col_item_win'))))
         for r in rows[:5]:
             codes = sorted(set(r['code'].split('+')), key=r['code'].index)
             at = x
@@ -485,16 +485,16 @@ class HeroDetails(HeroCanvas):
 
     def _partners(self, x, y, title, rows, names):
         px = self.px
-        y = self._head(x, y, title, ((206, 'Win'), (274, 'Win rate')))
+        y = self._head(x, y, title, ((206, t('col_win')), (274, t('col_win_rate'))))
         if not rows:
-            self.label(x, y + px(13), 'Not enough matches.', 'muted')
+            self.label(x, y + px(13), t('not_enough'), 'muted')
             return y + px(26)
         for r in rows[:4]:
             self.row(x, y, x + px(self.COL), y + px(24), (r['hero'],))
             self.create_image(x + px(12), y + px(12), image=self.pictures.icon(r['hero'], px(21)))
             self.label(x + px(28), y + px(12), names.get(r['hero'], r['hero']), width=px(136))
             self.label(x + px(206), y + px(12), f"{r['win_change'] * 100:+.1f}", tone(r['win_change']), 9, True, 'e')
-            self.label(x + px(274), y + px(12), f"{r['win_rate']:.0%} of {advisor.count_text(r['matches'])}", 'muted', anchor='e')
+            self.label(x + px(274), y + px(12), t('rate_of', rate=f"{r['win_rate']:.0%}", count=advisor.count_text(r['matches'])), 'muted', anchor='e')
             y += px(24)
         return y
 
@@ -513,7 +513,8 @@ class HeroGrid(ttk.Frame):
         self.query = tk.StringVar(self)
         self.bar = ttk.Frame(self, style='CardInner.TFrame')
         self.bar.pack(fill='x', pady=(0, px(6)))
-        ttk.Label(self.bar, text='Search', style='Card.TLabel').pack(side='left', padx=(0, px(6)))
+        self.search_label = ttk.Label(self.bar, text=t('search'), style='Card.TLabel')
+        self.search_label.pack(side='left', padx=(0, px(6)))
         self.entry = ttk.Entry(self.bar, textvariable=self.query, width=24)
         self.entry.pack(side='left')
         body = ttk.Frame(self, style='CardInner.TFrame')
@@ -558,7 +559,7 @@ class HeroGrid(ttk.Frame):
             self.canvas.create_text(x, y + px(54), text=names[code], width=px(self.CELL_W - 4), anchor='n', justify='center',
                                     fill=c['fg'] if on else c['disabled'], font=(FONT, 7), tags='t' + code)
         if not self.shown:
-            self.canvas.create_text(px(8), px(8), text='No hero with that name.', anchor='nw', fill=c['muted'], font=(FONT, 9))
+            self.canvas.create_text(px(8), px(8), text=t('no_such_hero'), anchor='nw', fill=c['muted'], font=(FONT, 9))
         rows = -(-len(self.shown) // self.columns)
         self.canvas.configure(scrollregion=(0, 0, px(self.CELL_W) * self.columns, max(1, rows * px(self.CELL_H))))
         self.canvas.yview_moveto(0)

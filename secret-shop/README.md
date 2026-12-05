@@ -82,7 +82,7 @@ Everything the tool saves (settings, history, logs, screenshots, bug reports) is
 ## For developers
 
 Needs Python 3.12 on Windows. `run.bat` sets up `.venv` and starts the tool; `.venv\Scripts\python.exe tests\run_tests.py` runs the
-offline tests; `app.py --selftest` writes `selftest.txt` without clicking; `build_exe.bat` builds a standalone `dist\E7SecretShop.zip`.
+offline tests; `app.py --selftest` writes `selftest.txt` without clicking. The download is built from the main folder (see the main README).
 
 The tool captures the game with `PrintWindow` (works while it is covered), sends mouse messages to the game window (the real mouse does not
 move) and recognises screens and items by template matching.

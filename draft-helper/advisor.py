@@ -17,6 +17,7 @@ import sys
 import numpy as np
 
 import art
+from i18n import t
 from tracker import GUARD, SIDES, Draft, other
 from train import BANNABLE, MODEL, ORDER, ban_order, pair_order, pick_order, sigmoid
 
@@ -240,18 +241,16 @@ def view(adviser, d):
     n_picks = sum(d.count(s) for s in SIDES) if d else 0
     if not prebans and not n_picks:
         if d is None or d.stage is None:
-            return {'kind': 'preban', 'title': 'Pre-ban suggestions', 'rows': adviser.prebans(),
-                    'note': 'How often strong players pre-ban each hero.'}
+            return {'kind': 'preban', 'title': t('preban_title'), 'rows': adviser.prebans(), 'note': t('preban_note')}
     if d.first_pick is None:
-        return {'kind': 'wait', 'title': 'Reading the draft...', 'note': '', 'rows': []}
+        return {'kind': 'wait', 'title': t('reading'), 'note': '', 'rows': []}
     role = FIRST if d.first_pick == 'me' else SECOND
     turn = next_turn(d)
     if turn is None:
         got = adviser.bans(role, d.picks['me'], d.picks['opp']) if n_picks == 10 else None
         if got is None:
-            return {'kind': 'wait', 'title': 'Final ban', 'rows': [],
-                    'note': 'Some cards are not known. Click them to fill them in.'}
-        return {'kind': 'ban', 'title': 'Final ban', 'note': 'Opponent heroes, best ban first.', 'rows': got[0], 'risk': got[1]}
+            return {'kind': 'wait', 'title': t('final_ban'), 'rows': [], 'note': t('note_unknown')}
+        return {'kind': 'ban', 'title': t('final_ban'), 'note': t('note_ban'), 'rows': got[0], 'risk': got[1]}
     side, slot, no = turn
     cards = {s: d.picks[s][:max((i + 1 for i, h in enumerate(d.picks[s]) if h), default=0)] for s in SIDES}
     mine = side == 'me'
@@ -260,15 +259,15 @@ def view(adviser, d):
     rows = adviser.picks(*state, k=6, only_owned=mine)
     notes = []
     if None in cards['me'] + cards['opp'] or (d.stage and sum(len(c) for c in cards.values()) < no - 1):
-        notes.append('Some cards are not known. Click them to fill them in.')
+        notes.append(t('note_unknown'))
     if len(prebans) < 2:
-        notes.append('Add the pre-bans, the suggestions depend on them.')
+        notes.append(t('note_prebans'))
     if slot == GUARD and mine:
-        notes.append('This card cannot be banned: good for a hero with a high ban risk.')
+        notes.append(t('note_guard'))
     if not rows:
-        notes.append('None of your heroes fits here. Tick more in My heroes.' if mine else 'No data for this position.')
-    return {'kind': 'pick' if mine else 'opp_pick', 'title': f'Your pick #{no}' if mine else f"Opponent's pick #{no}",
-            'note': ' '.join(notes) if notes or mine else 'What strong players pick in their place.', 'rows': rows, 'pairs': pairs}
+        notes.append(t('note_none_mine') if mine else t('note_no_data'))
+    return {'kind': 'pick' if mine else 'opp_pick', 'title': t('pick_me' if mine else 'pick_opp', no=no),
+            'note': ' '.join(notes) if notes or mine else t('note_opp'), 'rows': rows, 'pairs': pairs}
 
 
 def count_text(n):
@@ -276,7 +275,7 @@ def count_text(n):
 
 
 def reason_text(adviser, row):
-    return ' · '.join(f"{'with' if kind == 'with' else 'vs'} {adviser.name(o)} {won:.0%} of {count_text(n)}"
+    return ' · '.join(t('reason_with' if kind == 'with' else 'reason_vs', name=adviser.name(o), rate=f'{won:.0%}', count=count_text(n))
                       for kind, o, n, won in row['reasons'])
 
 

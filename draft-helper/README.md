@@ -42,7 +42,7 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 per hero and the heroes you struggle against. The official page keeps only 100 matches; the tool adds new ones each time you open the tab.
 
 **Data tab:** each release ships with match data. **Update data** collects newer matches (about 40 minutes for 1,000 players; you can
-keep playing, and an interrupted update continues later; the number of players is under *Advanced*). Automatic update is off by
+keep playing, and an interrupted update continues later; the number of players and the language are under *Advanced*). Automatic update is off by
 default.
 
 ## How good is it?

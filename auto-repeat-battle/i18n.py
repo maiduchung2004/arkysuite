@@ -208,6 +208,7 @@ STRINGS = {
     'err_hotkey': {
         'en': 'Could not register the stop key {key}: {err}',
         'vi': 'Không đăng ký được phím dừng {key}: {err}'},
+    'hotkey_taken': {'en': 'this key is already used by another program', 'vi': 'phím này đang được chương trình khác dùng'},
     'title_running': {'en': 'Running', 'vi': 'Đang chạy'},
     'ask_close': {'en': 'The tool is running. Stop and close?', 'vi': 'Tool đang chạy. Dừng và đóng?'},
     'title_error': {'en': 'Error', 'vi': 'Lỗi'},
