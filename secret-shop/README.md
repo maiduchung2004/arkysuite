@@ -101,4 +101,4 @@ move) and recognises screens and items by template matching.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](../LICENSE).

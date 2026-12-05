@@ -99,4 +99,4 @@ nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.
 
 ## Giấy phép
 
-MIT, xem [LICENSE](../LICENSE).
+MIT, xem [LICENSE](../../LICENSE).
