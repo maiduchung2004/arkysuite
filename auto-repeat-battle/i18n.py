@@ -182,6 +182,7 @@ STRINGS = {
     'lbl_max_leif': {'en': 'Max Leif', 'vi': 'Leif tối đa'},
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
+    'btn_stop_plain': {'en': 'Stop', 'vi': 'Dừng'},
     'btn_record': {'en': 'Record', 'vi': 'Ghi hình'},
     'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
@@ -206,8 +207,8 @@ STRINGS = {
         'en': 'Open the stage (Ready or team screen), then press Start.',
         'vi': 'Mở bàn cần đánh (màn Ready hoặc màn xếp đội), rồi bấm Bắt đầu.'},
     'err_hotkey': {
-        'en': 'Could not register the stop key {key}: {err}',
-        'vi': 'Không đăng ký được phím dừng {key}: {err}'},
+        'en': 'Could not register the stop key {hotkey}: {err}',
+        'vi': 'Không đăng ký được phím dừng {hotkey}: {err}'},
     'hotkey_taken': {'en': 'this key is already used by another program', 'vi': 'phím này đang được chương trình khác dùng'},
     'title_running': {'en': 'Running', 'vi': 'Đang chạy'},
     'ask_close': {'en': 'The tool is running. Stop and close?', 'vi': 'Tool đang chạy. Dừng và đóng?'},

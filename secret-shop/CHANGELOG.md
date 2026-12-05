@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.1 — 2026-12-06
+
+- **Secret Shop's stop hotkey is now Ctrl+Alt+End by default.** The old default, Ctrl+Alt+S, is the screenshot key of
+  Zalo PC, so with Zalo open the hotkey did nothing. If you had kept the old default, it changes to the new one; a key you
+  chose yourself stays.
+- **The Stop button only shows a hotkey that works.** When another program holds the key, the button just says *Stop*
+  and the log says why (Secret Shop and Auto Repeat Battle).
+- **Fix: Auto Repeat Battle did not open when its stop key (F8) was taken by another program.** It now opens and says
+  in the log that F8 cannot be used.
+
 ## 2.1.0 — 2026-12-06
 
 - **Installer instead of a zip:** download `Arkysuite-Setup.exe` and run it. It installs Arkysuite for your Windows

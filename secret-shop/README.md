@@ -19,7 +19,7 @@ It is part of [Arkysuite](../README.md#install).
 - Limits on refreshes / Skystone and on purchases per item.
 - Checks every purchase and refresh against the gold and Skystone really spent; anything unexpected stops it and saves a screenshot.
 - About 4 seconds per refresh (1280×720 game window).
-- Live progress, history of every run, pause and resume, stop hotkey (**Ctrl+Alt+S** by default).
+- Live progress, history of every run, pause and resume, stop hotkey (**Ctrl+Alt+End** by default).
 - English / Vietnamese interface, light / dark theme.
 
 ## Use

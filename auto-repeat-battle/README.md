@@ -41,5 +41,5 @@ tool waits until you open it again. The *History* tab lists every run.
 ## For developers
 
 `python rbsc.py --selftest` checks the recognition on game screenshots (`calib/`, not published). `python tests/test_loop.py` runs the
-loop on a fake game window. **Record** (shown only when the tool runs with `--dev` or `ARKYSUITE_DEV=1`) saves screenshots and your own clicks to `calib\record_*\` without clicking in the game; use it
+loop on a fake game window; `python tests/test_stop_key.py` checks the Stop button when F8 is taken. **Record** (shown only when the tool runs with `--dev` or `ARKYSUITE_DEV=1`) saves screenshots and your own clicks to `calib\record_*\` without clicking in the game; use it
 for a new screen, then run `build_assets.py`.

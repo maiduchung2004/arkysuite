@@ -18,7 +18,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 - Giới hạn số lần refresh / Skystone và số lần mua từng món.
 - Đối chiếu mỗi lần mua và refresh với số vàng, Skystone thực sự bị trừ; có gì bất thường là dừng và lưu ảnh màn hình.
 - Khoảng 4 giây mỗi lần refresh (cửa sổ game 1280×720).
-- Theo dõi trực tiếp, lịch sử mọi lần chạy, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+S**).
+- Theo dõi trực tiếp, lịch sử mọi lần chạy, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**).
 - Giao diện tiếng Việt / English, nền Sáng / Tối.
 
 ## Cách dùng

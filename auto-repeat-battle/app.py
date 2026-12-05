@@ -242,7 +242,9 @@ class App:
         try:
             Hotkey(self.cfg.stop_hotkey, lambda: self.root.after(0, self.stop))
         except Exception as e:
-            self.write(t('err_hotkey', key=self.cfg.stop_hotkey, err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
+            self.write(t('err_hotkey', hotkey=self.cfg.stop_hotkey.upper(), err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
+            self._texts.remove(next(x for x in self._texts if x[0] is self.stop_btn))      # phím không dùng được: nút Dừng không ghi phím
+            self._tr(self.stop_btn, 'btn_stop_plain')
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn (fit_window)
         self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
         self.advanced.toggle()
@@ -700,7 +702,7 @@ class App:
         # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ
         ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton',
                    command=self.hide_tracker).pack(side='right', fill='y')
-        self.tr_stop = ttk.Button(frame, text=t('btn_stop', hotkey=self.cfg.stop_hotkey.upper()), command=self.stop,
+        self.tr_stop = ttk.Button(frame, text=self.stop_btn.cget('text'), command=self.stop,
                                   style='Danger.TButton', state=self.stop_btn.cget('state'))
         self.tr_stop.pack(side='right', fill='y', padx=(0, 6))
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',

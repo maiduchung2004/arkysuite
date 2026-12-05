@@ -24,7 +24,8 @@ from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin
                       play_sound)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
-DEFAULT_HOTKEY = 'ctrl+alt+s'
+DEFAULT_HOTKEY = 'ctrl+alt+end'      # End không ra ký tự khi đi với Ctrl+Alt (AltGr), khác với Ctrl+Alt+chữ cái
+OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'   # mặc định tới 2.1.0, trùng phím chụp màn hình của Zalo PC: đổi sang mặc định mới
 
 FONT = 'Segoe UI'
 # Màu chữ trong nhật ký theo loại dòng (khoá trong bảng màu)
@@ -312,6 +313,7 @@ class App:
         row.pack(fill='x', pady=(6, 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, 6))
         hotkey = str(self.settings.get('hotkey', DEFAULT_HOTKEY))
+        hotkey = DEFAULT_HOTKEY if hotkey == OLD_DEFAULT_HOTKEY else hotkey
         self.hotkey = hotkey if hotkey_ok(hotkey) else DEFAULT_HOTKEY
         self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.hotkey), width=16, command=self.capture_hotkey,
                                      style='Card.TButton')
@@ -512,7 +514,7 @@ class App:
         side, main = (self.pause_btn, self.stop_btn) if running else (self.scan_btn, self.start_btn)
         side.grid(row=0, column=0, sticky='ew')
         main.grid(row=0, column=1, sticky='ew', padx=(6, 0))
-        self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(self.hotkey)))
+        self.stop_btn.config(text=self.stop_text())
 
     def render_bar(self):
         """4 nút góc trên bên phải: biểu tượng theo trạng thái hiện tại, chữ chú thích theo ngôn ngữ."""
@@ -587,7 +589,7 @@ class App:
             self.hotkey_btn.config(text=t('hotkey_press'))
         if self.tracker:
             self.tr_stop.config(text=t('btn_stop'))
-        self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(self.hotkey)))
+        self.stop_btn.config(text=self.stop_text())
         self.show_sky_equiv()
         self.render_bar()
         self.update_pause_btn()
@@ -801,6 +803,10 @@ class App:
             self.log(t('log_hotkey_fail', e=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
             return False
 
+    def stop_text(self):
+        """Chữ nút Dừng: chỉ ghi phím tắt khi phím đã đăng ký được (chương trình khác giữ phím thì chỉ ghi Dừng)."""
+        return t('btn_stop_key', hotkey=hotkey_text(self.hotkey)) if self.hotkey_handle else t('btn_stop')
+
     def capture_hotkey(self):
         """Bấm vào ô phím tắt: chờ người dùng nhấn tổ hợp phím mới (Esc để huỷ)."""
         if self.capturing_hotkey:
@@ -828,7 +834,7 @@ class App:
             self.log(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
         elif name != self.hotkey and self.setup_hotkey(name):
             self.hotkey = name
-            self.stop_btn.config(text=t('btn_stop_key', hotkey=hotkey_text(name)))
+            self.stop_btn.config(text=self.stop_text())
             self.log(t('hotkey_set', hotkey=hotkey_text(name)))
         self.end_hotkey_capture()
         return 'break'
