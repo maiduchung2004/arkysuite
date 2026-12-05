@@ -39,16 +39,17 @@ something you opened yourself.
 
 | Setting | Meaning |
 |---|---|
-| Size + Apply | Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
-| Keep game on top | Unticking it or closing the tool restores the previous state |
-| Restore the game when minimized | Restores the game in the background without taking focus |
-| Max refreshes / Max Skystone | The same limit set two ways (1 refresh = 3 Skystone): fill one |
-| Max Covenant / Mystic / Friendship buys | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
-| Blank field | No limit. With no Skystone or refresh limit, the tool asks before it starts |
-| Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
-| Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
-| Sound when done, compact tracker | A sound at the end (another one on an error); a small always-on-top bar while it runs |
-| Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
+| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark |
+| Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
+| Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
+| Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
+| Compact tracker while running | A small always-on-top bar instead of the window while it runs |
+| *Advanced:* Size + Apply | Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus |
+| *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
+| *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
+| *Advanced:* Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
+| *Advanced:* Language | English or Vietnamese |
 
 ## Safety checks
 

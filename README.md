@@ -19,9 +19,9 @@ Three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one windo
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage, for example for Specialty Change quests | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft and suggests pre-bans, picks and the final ban | No |
 
-![Secret Shop](docs/screenshot-shop.png)
-![Auto Repeat Battle](docs/screenshot-repeat.png)
-![Draft Helper](docs/screenshot-draft.png)
+![Secret Shop](secret-shop/docs/screenshot-en.png)
+![Auto Repeat Battle](auto-repeat-battle/docs/screenshot.png)
+![Draft Helper](draft-helper/docs/screenshot-draft.png)
 
 ## Install
 
@@ -36,7 +36,7 @@ The program is not code-signed: if Windows shows *"Windows protected your PC"*, 
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
 `(Get-FileHash Arkysuite.zip).Hash` with `Arkysuite.zip.sha256`.
 
-**Update:** extract the new version over or next to the old one; your settings are kept.
+**Update:** when a new version is out, Arky (bottom left) tells you. Extract it over or next to the old one; your settings are kept.
 **Uninstall:** delete the program folder and the data folders below.
 
 ## Good to know
@@ -52,7 +52,8 @@ flag tools that click in other windows; you can [build it yourself](#run-from-so
 No account, no telemetry, no ads. Arkysuite does not read the game's memory, files or network traffic.
 Your data is in `%LOCALAPPDATA%\Arkysuite` (settings, logs, recorded drafts) and `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
 
-Only Draft Helper goes online:
+Arkysuite asks `api.github.com` at most once a day whether a new version is out (click the version number under Arky to turn this
+off). Apart from that, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|
@@ -70,7 +71,8 @@ Needs Python 3.12 on Windows.
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
-`build_exe.bat` builds `dist\Arkysuite.zip` and its SHA-256. `python tests\run_tests.py` tests the shared window (after steps 1 and 2;
+`build_exe.bat` builds `dist\Arkysuite.zip` and its SHA-256; before a release, raise `VERSION` in `shared/hub_link.py` and tag the
+release `v` + that number. `python tests\run_tests.py` tests the shared window (after steps 1 and 2;
 it never touches the game).
 
 | Path | Content |

@@ -17,14 +17,16 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 3. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
 
 **Tạm dừng** chờ trận đang đánh kết thúc; bạn dùng game, rồi quay lại bàn đó và bấm **Chạy tiếp**. Nếu game bị thu nhỏ, tool chờ tới khi
-bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy. Giao diện có tiếng Anh và tiếng Việt.
+bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy.
 
 | Cài đặt | Nghĩa |
 |---|---|
-| Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
-| Ghim game lên trên cùng | Tắt công tắc hoặc đóng tool thì cửa sổ game về lại như trước |
-| Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
-| Âm báo khi xong, thanh theo dõi nhỏ | Một tiếng báo khi xong; một thanh nhỏ thay cho cửa sổ trong lúc chạy |
+| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối |
+| Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
+| *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
+| *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
+| *Nâng cao:* Ngôn ngữ | Tiếng Việt hoặc English |
 
 ## An toàn
 
@@ -38,5 +40,5 @@ bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy. Giao diện c
 ## Cho nhà phát triển
 
 `python rbsc.py --selftest` kiểm tra phần nhận diện trên ảnh chụp game (`calib/`, không công bố). `python tests/test_loop.py` chạy vòng
-lặp trên một cửa sổ game giả. **Ghi hình** lưu ảnh màn hình và các click của chính bạn vào `calib\record_*\` mà không bấm gì vào game;
+lặp trên một cửa sổ game giả. **Ghi hình** (chỉ hiện khi chạy tool với `--dev` hoặc `ARKYSUITE_DEV=1`) lưu ảnh màn hình và các click của chính bạn vào `calib\record_*\` mà không bấm gì vào game;
 dùng nó cho một màn hình mới, rồi chạy `build_assets.py`.
