@@ -1,4 +1,5 @@
-"""Giao diện Draft Helper: cùng kiểu với các tool Epic Seven khác (ui_style.py). Chữ trên giao diện là tiếng Anh.
+"""Giao diện Draft Helper: cùng kiểu với các tool Epic Seven khác (ui_style.py). Chữ trên giao diện: tiếng Anh hoặc tiếng Việt
+(i18n.py).
 
     pythonw app.py                          # theo dõi cửa sổ game
     python app.py --video tran.mp4 --speed 4    # chạy thử trên video quay toàn màn hình game
@@ -27,12 +28,15 @@ from tkinter import messagebox, ttk
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
 import advisor
 import art
+import i18n
 import record
 import stove
 import watch
 from hub_link import TOOL_SIZE, EmbeddedRoot
+from i18n import t
 from tracker import GUARD, SIDES, Draft
 from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen
+from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
 
 APP_TITLE = 'Draft Helper'
@@ -40,31 +44,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.path.join(art.DATA, 'logs')
 SETTINGS = os.path.join(art.DATA, 'settings.json')
 TURN_SOUND = os.path.join(HERE, 'assets', 'turn.wav')
-DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': False, 'players': 1000, 'pos': None, 'account': None}
+DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': False, 'players': 1000, 'pos': None, 'account': None,
+            'language': None}           # language None: theo ngôn ngữ của Windows
 UPDATE_STATE = os.path.join(art.DATA, 'data', 'update.json')
 AUTO_DAYS, RESUME_DAYS = 3, 7       # tự cập nhật khi lần trước quá chừng này ngày; lần dở dang cũ hơn chừng này thì làm lại từ đầu
 AUTO_FIRST, AUTO_NEXT = 60_000, 1_800_000           # mili giây: lần xét đầu sau khi mở tool, và giữa các lần sau
-STAGES = {'my_turn': ('accent', 'Your turn'), 'opp_turn': ('muted', "Opponent's turn"), 'ban': ('warn', 'Final ban'),
-          'ready': ('ok', 'Draft finished')}
-STATUS = {'loading': ('muted', 'Loading'), 'no_game': ('muted', 'Waiting for the game'), 'hidden': ('warn', 'Game minimized'),
-          'bad_size': ('warn', 'Game window too narrow'), 'ok': ('ok', 'Watching'), 'video': ('accent', 'Video'),
-          'ended': ('muted', 'Video ended'), 'error': ('bad', 'Error')}
-PLAYERS = {'300 players, about 15 minutes': 300, '1000 players, about 40 minutes': 1000, '2000 players, about 80 minutes': 2000}
-HELP = '''Picked / Banned: how often strong players pick or ban this hero in this exact situation (estimate).
-
-Win: change in the chance to win, in percentage points, compared with the average choice here. Values above +10 are usually one third to one half too high.
-
-Ban risk: how often this hero is banned at the end when it can be banned. The third card cannot be banned.
-
-Matches: number of recorded matches with this hero. Trust small numbers less.
-
-Second line: the win rate of this hero with an ally or against an opponent, and the number of matches.
-
-Both picks of this turn together: pairs that strong players take in one turn. The hero that is banned more often goes to the third card when that card is part of the turn.
-
-Right-click any hero for gear sets, artifacts, allies and counters.
-
-The numbers come from other players' matches. They do not know your gear, speed or artifacts.'''
+# Màu của nhãn trạng thái; chữ là stage_<mã> / status_<mã> trong i18n
+STAGES = {'my_turn': 'accent', 'opp_turn': 'muted', 'ban': 'warn', 'ready': 'ok'}
+STATUS = {'loading': 'muted', 'no_game': 'muted', 'hidden': 'warn', 'bad_size': 'warn', 'ok': 'ok', 'video': 'accent', 'ended': 'muted',
+          'error': 'bad'}
+PLAYERS = {300: 15, 1000: 40, 2000: 80}             # số người chơi lấy trận: số phút cần khoảng chừng
 
 
 # ---------------------------------------------------------------- cài đặt
@@ -79,10 +68,10 @@ def load_settings(path=SETTINGS):
     pos, account = got.get('pos'), got.get('account')
     good = {'theme': got.get('theme') in PALETTES.keys(), 'topmost': type(got.get('topmost')) is bool,
             'compact': type(got.get('compact')) is bool, 'sound': type(got.get('sound')) is bool,
-            'auto_update': type(got.get('auto_update')) is bool, 'players': got.get('players') in PLAYERS.values(),
+            'auto_update': type(got.get('auto_update')) is bool, 'players': got.get('players') in PLAYERS,
             'pos': isinstance(pos, list) and len(pos) == 2 and all(type(x) is int for x in pos),
             'account': isinstance(account, dict) and type(account.get('no')) is int and type(account.get('name')) is str
-            and account.get('world') in record.SERVERS.values()}
+            and account.get('world') in record.SERVERS.values(), 'language': got.get('language') in i18n.LANGUAGES}
     return {k: got[k] if good[k] else v for k, v in DEFAULTS.items()}
 
 
@@ -122,7 +111,7 @@ def update_since(state, now):
 
 
 def day_text(iso):
-    return datetime.date.fromisoformat(str(iso)).strftime('%d %b %Y').lstrip('0')
+    return datetime.date.fromisoformat(str(iso)).strftime(t('date')).lstrip('0')
 
 
 def log_error(text):
@@ -155,7 +144,7 @@ class Watcher(threading.Thread):
                 rec.close()
         except Exception as e:
             log_error(traceback.format_exc())
-            self.post('status', ('error', f'{e} (details: logs/app_error.log)'))
+            self.post('status', ('error', str(e)))
 
     @property
     def draft(self):
@@ -169,9 +158,9 @@ class Updater(threading.Thread):
         super().__init__(daemon=True)
         self.post, self.players, self.auto = post, players, auto
         self.proc, self.stopped = None, False
-        self.steps = [('Getting hero names and pictures', ['art.py'], 0, 3),
-                      ('Collecting matches', ['stove.py', '--players', str(players), '--since', since.isoformat(timespec='seconds')], 3, 92),
-                      ('Learning from the matches', ['train.py'], 92, 100)]
+        self.steps = [(t('step_art'), ['art.py'], 0, 3),
+                      (t('step_matches'), ['stove.py', '--players', str(players), '--since', since.isoformat(timespec='seconds')], 3, 92),
+                      (t('step_learn'), ['train.py'], 92, 100)]
 
     def progress(self, line, low, high):
         """Phần trăm chung suy từ một dòng của stove.py, None nếu dòng không nói tiến độ."""
@@ -195,8 +184,8 @@ class Updater(threading.Thread):
                     for line in self.proc.stdout:
                         self.post('update', (self.progress(line, low, high), line.rstrip()))
                 if self.proc.returncode and not self.stopped:
-                    raise RuntimeError(f'{text}: failed, see the last lines above. The previous data still works.')
-            self.post('updated', (not self.stopped, 'Stopped. The next update continues from here.' if self.stopped else 'Done.'))
+                    raise RuntimeError(t('step_failed', step=text))
+            self.post('updated', (not self.stopped, t('update_stopped') if self.stopped else t('update_done')))
         except Exception as e:
             self.post('updated', (False, str(e)))
 
@@ -224,9 +213,9 @@ class Picker(tk.Toplevel):
         self.grid_ = HeroGrid(box, app.pictures, px, heroes, self._done, app.show_hero, columns=6, rows=4)
         self.grid_.pack(fill='both', expand=True)
         if can_clear:
-            ttk.Button(self.grid_.bar, text='Clear', style='Card.TButton', command=lambda: self._done(None)).pack(side='right')
+            ttk.Button(self.grid_.bar, text=t('btn_clear'), style='Card.TButton', command=lambda: self._done(None)).pack(side='right')
         if can_ban:
-            ttk.Button(self.grid_.bar, text='Mark as banned', style='Card.TButton',
+            ttk.Button(self.grid_.bar, text=t('btn_mark_banned'), style='Card.TButton',
                        command=lambda: self._done('ban')).pack(side='right', padx=px(6))
         self.grid_.draw(app.palette())
         self.configure(bg=app.palette()['card'])
@@ -290,13 +279,16 @@ class App:
         self.hub = root if isinstance(root, EmbeddedRoot) else None       # đang nằm trong cửa sổ chung Arkysuite
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
+            self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
+        i18n.set_language(self.cfg['language'] or i18n.detect())
+        self._texts = []                            # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self.msgs = queue.Queue()
         self.make_watcher = lambda: Watcher(out, self.post, video, speed)
         self.watcher, self.updater, self.picker, self.hero_win = None, None, None, None
         self.kind, self.heard = None, None          # loại gợi ý đang hiện; lượt đã báo bằng âm thanh
         self.record_fresh, self.record_busy, self.season = False, False, None
         self.warm_job, self.auto_job, self.auto_off = None, None, False     # auto_off: người dùng đã bấm Stop trong lần mở này
-        self.status, self.shown, self.save_job = ('loading', ''), None, None
+        self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
         root.title(APP_TITLE)
         root.resizable(False, False)
@@ -344,15 +336,14 @@ class App:
         except ValueError as e:
             kept = self.owned_path.replace('.txt', '_unreadable.txt')
             os.replace(self.owned_path, kept)
-            messagebox.showwarning(APP_TITLE, f'Your hero list could not be read ({e}).\nIt was kept as {os.path.basename(kept)}. '
-                                              'Please tick your heroes again in My heroes.')
+            messagebox.showwarning(APP_TITLE, t('owned_unreadable', error=e, file=os.path.basename(kept)))
             return set()
 
     def load_adviser(self):
         return advisor.Advisor(owned=self.owned) if os.path.exists(advisor.MODEL) else None
 
     def start_watcher(self):
-        self.status = ('loading', 'Preparing the hero pictures')
+        self.status = ('loading', None)
         self.watcher = self.make_watcher()
         self.watcher.start()
 
@@ -370,30 +361,37 @@ class App:
         # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
-                             {'sound': 'Play a sound when it is your turn', 'pin': 'Keep this window above the game',
-                              'size': 'Show only the suggestions / show everything', 'theme': 'Light or dark'})
+                             {key: t('tip_' + key) for key in IconBar.ORDER})
         self.icons.frame.pack(side='right')
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
         tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in range(4)]
         self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data = tabs
-        for tab, text in zip(tabs, ('Draft', 'My heroes', 'My record', 'Data')):
-            self.tabs.add(tab, text=text)
+        for tab, key in zip(tabs, ('draft', 'heroes', 'record', 'data')):
+            self.tabs.add(tab, text=t('tab_' + key))
         self.build_draft(px)
         self.build_heroes(px)
         self.build_record(px)
         self.build_data(px)
         self.tabs.bind('<<NotebookTabChanged>>', self.tab_changed)
 
-    def card(self, parent, title, **pack):
-        """Khung bo góc có dòng tiêu đề. Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
+    def _tr(self, widget, key, **kw):
+        """Đặt chữ cho widget theo ngôn ngữ đang dùng và ghi nhớ để đổi khi đổi ngôn ngữ."""
+        self._texts.append((widget, key, kw))
+        widget.configure(text=t(key, **kw))
+        return widget
+
+    def card(self, parent, key, **pack):
+        """Khung bo góc có dòng tiêu đề (khoá chữ, '' = tool tự đặt). Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
         px = self.skin.px
         frame = ttk.Frame(parent, style='Card.TFrame', padding=(px(12), px(8), px(12), px(10)))
         frame.pack(fill='both', **pack)
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x', pady=(0, px(6)))
-        label = ttk.Label(head, text=title, style='Section.TLabel')
+        label = ttk.Label(head, style='Section.TLabel')
         label.pack(side='left')
+        if key:
+            self._tr(label, key)
         body = ttk.Frame(frame, style='CardInner.TFrame')
         body.pack(fill='both', expand=True)
         return frame, head, label, body
@@ -402,36 +400,36 @@ class App:
         # Hai cột: bên trái bàn draft và dưới nó ba cặp tướng của lượt chọn hai tướng, bên phải gợi ý
         self.draft_left = ttk.Frame(self.tab_draft)
         self.draft_left.pack(side='left', fill='y')
-        self.board_card, head, _, body = self.card(self.draft_left, 'Draft')
-        self.clear_btn = ttk.Button(head, text='Clear', style='Card.TButton', command=self.clear_board)
+        _, head, _, body = self.card(self.draft_left, 'card_draft')
+        self.clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear_board), 'btn_clear')
         self.clear_btn.pack(side='right')
         self.first_btn = ttk.Button(head, style='Card.TButton', command=self.swap_first)
         self.first_btn.pack(side='right', padx=px(6))
-        Tip(self.first_btn, 'Click to change who picks first')
+        self.first_tip = Tip(self.first_btn, t('tip_first'))
         self.board = Board(body, self.pictures, px, self.names, self.edit, lambda key: self.show_hero(self.hero_at(key)))
         self.board.pack()
-        body = self.card(self.draft_left, 'Both picks of this turn together', expand=True, pady=(px(8), 0))[3]
+        body = self.card(self.draft_left, 'card_pairs', expand=True, pady=(px(8), 0))[3]
         self.pairs = Pairs(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.pairs.pack()
         self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
                                                                     padx=(px(8), 0))
         self.help_btn = ttk.Button(head, image=self.skin.images['info'], style='Info.TButton', cursor='hand2',
-                                   command=lambda: messagebox.showinfo('What the numbers mean', HELP, parent=self.root))
+                                   command=lambda: messagebox.showinfo(t('help_title'), t('help'), parent=self.root))
         self.help_btn.pack(side='left', padx=px(5))
-        ttk.Label(head, text='Right-click a hero for details', style='CardMuted.TLabel').pack(side='right')
+        self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'right_click_hint').pack(side='right')
         self.advice = Suggestions(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.advice.pack()
 
     def build_heroes(self, px):
         _, head, self.owned_label, body = self.card(self.tab_heroes, '', expand=True)
-        for text, on in (('Untick all', False), ('Tick all', True)):
-            ttk.Button(head, text=text, style='Card.TButton', command=lambda on=on: self.own_all(on)).pack(side='right', padx=(px(6), 0))
+        for key, on in (('untick_all', False), ('tick_all', True)):
+            self._tr(ttk.Button(head, style='Card.TButton', command=lambda on=on: self.own_all(on)), key).pack(side='right', padx=(px(6), 0))
         self.hero_grid = HeroGrid(body, self.pictures, px, self.heroes(), self.toggle_owned, self.show_hero,
                                   lambda code: code in self.owned, rows=5, columns=13, lazy=True)
         self.hero_grid.pack(fill='both', expand=True)
 
     def build_record(self, px):
-        _, _, _, body = self.card(self.tab_record, 'My account')
+        _, _, _, body = self.card(self.tab_record, 'my_account')
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x')
         self.account_box = ttk.Entry(row, width=36)
@@ -440,49 +438,47 @@ class App:
         self.server_box = ttk.Combobox(row, values=list(record.SERVERS), state='readonly', width=9, style='Card.TCombobox')
         self.server_box.bind('<<ComboboxSelected>>', lambda e: self.server_box.selection_clear())
         self.server_box.pack(side='left', padx=px(8))
-        self.record_btn = ttk.Button(row, text='Load', style='Accent.TButton', command=self.load_record)
+        self.record_btn = self._tr(ttk.Button(row, style='Accent.TButton', command=self.load_record), 'btn_load')
         self.record_btn.pack(side='left')
-        ttk.Label(body, text='Your player name, your account number, or the address of your record page on epic7.onstove.com/gg',
-                  style='CardMuted.TLabel').pack(anchor='w', pady=(px(6), 0))
+        self._tr(ttk.Label(body, style='CardMuted.TLabel'), 'account_hint').pack(anchor='w', pady=(px(6), 0))
         self.record_label = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(BOARD_W))
         self.record_label.pack(anchor='w', pady=(px(6), 0))
         account = self.cfg['account']
         self.server_box.set(next(k for k, v in record.SERVERS.items() if v == (account or {}).get('world', 'world_steam')))
         if account:
             self.account_box.insert(0, account['name'])
-        _, _, _, body = self.card(self.tab_record, 'Results', expand=True, pady=(px(8), 0))
+        _, _, _, body = self.card(self.tab_record, 'results', expand=True, pady=(px(8), 0))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x', pady=(0, px(8)))
         self.record_stats = {}
-        for n, (key, text) in enumerate((('all', 'All matches'), ('first', 'When you pick first'), ('second', 'When you pick second'))):
+        for n, (key, text) in enumerate((('all', 'all_matches'), ('first', 'when_first'), ('second', 'when_second'))):
             row.columnconfigure(n, weight=1, uniform='stats')
-            ttk.Label(row, text=text, style='CardMuted.TLabel').grid(row=0, column=n, sticky='w')
+            self._tr(ttk.Label(row, style='CardMuted.TLabel'), text).grid(row=0, column=n, sticky='w')
             self.record_stats[key] = ttk.Label(row, style='Big.TLabel')
             self.record_stats[key].grid(row=1, column=n, sticky='w')
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='both', expand=True)
         self.my_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                  (('Picked', 42), ('Banned', 48), ('Win', 36)), 512, 300)
+                                  (('picked', 42), ('banned', 48), ('win', 36)), 512, 300)
         self.my_table.pack(side='left', fill='y')
         self.opp_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                   (('Met', 36), ('You won', 52)), 512, 300)
+                                   (('met', 36), ('you_won', 52)), 512, 300)
         self.opp_table.pack(side='right', fill='y')
 
     def build_data(self, px):
-        _, _, _, body = self.card(self.tab_data, 'Match data', expand=True)
+        _, _, _, body = self.card(self.tab_data, 'match_data', expand=True)
         self.data_label = ttk.Label(body, style='Card.TLabel', justify='left')
         self.data_label.pack(anchor='w')
-        ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(BOARD_W),
-                  text='New matches come from the official match history. You can keep playing while it runs. '
-                       'If it is stopped, the next update continues from there.').pack(anchor='w', pady=(px(4), px(6)))
+        self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(BOARD_W)), 'data_hint').pack(
+            anchor='w', pady=(px(4), px(6)))
         self.auto_var = tk.BooleanVar(self.root, self.cfg['auto_update'])
-        ttk.Checkbutton(body, text=f'Update by itself when the last update is more than {AUTO_DAYS} days old', variable=self.auto_var,
-                        style='Switch.TCheckbutton', command=self.toggle_auto).pack(anchor='w', pady=(0, px(8)))
+        self._tr(ttk.Checkbutton(body, variable=self.auto_var, style='Switch.TCheckbutton', command=self.toggle_auto), 'auto_update',
+                 days=AUTO_DAYS).pack(anchor='w', pady=(0, px(8)))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x')
-        self.update_btn = ttk.Button(row, text='Update data', style='Accent.TButton', command=self.toggle_update)
+        self.update_btn = ttk.Button(row, text=t('btn_update'), style='Accent.TButton', command=self.toggle_update)
         self.update_btn.pack(side='left')
-        ttk.Button(row, text='Open recorded drafts', style='Card.TButton', command=self.open_drafts).pack(side='right')
+        self._tr(ttk.Button(row, style='Card.TButton', command=self.open_drafts), 'btn_drafts').pack(side='right')
         self.update_label = ttk.Label(body, style='CardMuted.TLabel')
         self.update_label.pack(anchor='w', pady=(px(6), 0))
         # Thanh tiến độ + nhật ký: chỉ hiện khi đang cập nhật (start_update / update_finished)
@@ -492,21 +488,26 @@ class App:
         self.log_box = tk.Text(self.update_view, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
                                wrap='word', padx=px(6), pady=px(4))
         self.log_box.pack(fill='both', expand=True, pady=(px(6), 0))
-        # Nâng cao: số người chơi lấy trận (mặc định đủ dùng)
+        # Nâng cao: số người chơi lấy trận (mặc định đủ dùng), ngôn ngữ (chung cho cả Arkysuite khi nằm trong cửa sổ chung)
         self.data_more = Expander(body, self.skin)
-        self.data_more.label.configure(text='Advanced')
-        row = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
-        row.pack(fill='x')
-        ttk.Label(row, text='How many players', style='Card.TLabel').pack(side='left', padx=(0, px(6)))
-        self.players_box = ttk.Combobox(row, values=list(PLAYERS), state='readonly', width=30, style='Card.TCombobox')
-        self.players_box.set(next(k for k, v in PLAYERS.items() if v == self.cfg['players']))
+        self._tr(self.data_more.label, 'advanced')
+        grid = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
+        grid.pack(fill='x')
+        self._tr(ttk.Label(grid, style='Card.TLabel'), 'players_label').grid(row=0, column=0, sticky='w', padx=(0, px(6)))
+        self.players_box = ttk.Combobox(grid, state='readonly', width=30, style='Card.TCombobox')
         self.players_box.bind('<<ComboboxSelected>>', self.players_chosen)
-        self.players_box.pack(side='left')
+        self.players_box.grid(row=0, column=1, sticky='w')
+        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lang_label').grid(row=1, column=0, sticky='w', padx=(0, px(6)), pady=(px(6), 0))
+        self.lang_box = ttk.Combobox(grid, values=list(i18n.LANGUAGES.values()), state='readonly', width=12, style='Card.TCombobox')
+        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
+        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.set_language(list(i18n.LANGUAGES)[self.lang_box.current()]))
+        self.lang_box.grid(row=1, column=1, sticky='w', pady=(px(6), 0))
+        self.show_players()
         self.show_data()
 
     # ------------------------------------------------------------ màu nền
     def apply_theme(self):
-        c, s, px = self.palette(), self.style, self.skin.px
+        c, s = self.palette(), self.style
         s.theme_use('clam')
         self.skin.apply(c)
         s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
@@ -551,7 +552,7 @@ class App:
                     darkcolor=c['card'])
         self.root.configure(bg=c['bg'])
         self.log_box.configure(bg=c['panel'], fg=c['fg'], selectbackground=c['accent'], selectforeground=c['accent_fg'])
-        for box in (self.players_box, self.server_box):
+        for box in (self.players_box, self.server_box, self.lang_box):
             drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
             box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
                         '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
@@ -572,6 +573,40 @@ class App:
     def set_theme(self, theme):
         if theme != self.cfg['theme']:
             self.toggle_theme()
+
+    # ------------------------------------------------------------ ngôn ngữ
+    def set_language(self, code):
+        """Từ ô Ngôn ngữ, hoặc từ cửa sổ chung khi tool khác đổi ngôn ngữ."""
+        self.lang_box.selection_clear()
+        self.cfg['language'] = code
+        if code != i18n.get_language():
+            i18n.set_language(code)
+            self.retranslate()
+        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
+        if self.hub:
+            self.hub.report(language=i18n.get_language())
+
+    def retranslate(self):
+        for widget, key, kw in self._texts:
+            widget.configure(text=t(key, **kw))
+        for tab, key in zip((self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data), ('draft', 'heroes', 'record', 'data')):
+            self.tabs.tab(tab, text=t('tab_data_busy' if tab is self.tab_data and self.updater else 'tab_' + key))
+        for key, tip in self.icons.tips.items():
+            tip.text = t('tip_' + key)
+        self.first_tip.text = t('tip_first')
+        self.update_btn.configure(text=t('btn_stop' if self.updater else 'btn_update'))
+        self.hero_grid.search_label.configure(text=t('search'))
+        self.hero_grid.draw()
+        self.show_players()
+        self.show_owned()
+        self.show_record()
+        self.show_data()
+        if self.picker and self.picker.winfo_exists():
+            self.picker.destroy()
+        if self.hero_win and self.hero_win.winfo_exists():
+            self.hero_win.show(self.hero_win.hero)
+        self.shown = None
+        self.render()
 
     def toggle_theme(self):
         self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
@@ -672,9 +707,8 @@ class App:
         kind, side, i = key
         d = self.board_draft
         now = self.hero_at(key)
-        owner = 'Your' if side == 'me' else "Opponent's"
         no = d.pick_no(side, i) if kind == 'pick' else None
-        title = f"{owner} {f'pick #{no}' if no else 'card ' + str(i + 1) if kind == 'pick' else f'pre-ban {i + 1}'}"
+        title = t(f"{'pick' if no else 'card' if kind == 'pick' else 'preban'}_{side}", no=no, n=i + 1)
         taken = self.taken(key)
 
         def choose(value):
@@ -739,7 +773,7 @@ class App:
                 d.stage = None                      # trận đã xong hoặc bàn tự điền: không còn chữ báo lượt
             turn = advisor.next_turn(d)
             v = advisor.view(self.adviser, d) if self.adviser else {
-                'kind': 'wait', 'title': 'No match data yet', 'rows': [], 'note': 'Open the Data tab and press Update data.'}
+                'kind': 'wait', 'title': t('no_data_title'), 'rows': [], 'note': t('no_data_note')}
             state = (d.stage, d.first_pick, d.prebans, {s: list(d.picks[s]) for s in SIDES}, {s: list(d.held[s]) for s in SIDES},
                      dict(d.banned), turn, v, self.status, live is None)
             return state, turn, v
@@ -748,13 +782,14 @@ class App:
             return
         self.shown = state
         c = self.palette()
-        color, text = STAGES[d.stage] if live is not None and d.stage else STATUS[self.status[0]]
+        code = self.status[0]
+        color, text = (STAGES[d.stage], t('stage_' + d.stage)) if live is not None and d.stage else (STATUS[code], t('status_' + code))
         self.pill.configure(text='● ' + text, style=f'{color}.Pill.TLabel')
         if self.hub:
             self.hub.report(status=[color, text])
-        detail = 'Click a card to correct it' if live is not None else self.status[1]
+        detail = t('click_to_correct') if live is not None else status_text(*self.status)
         self.detail.configure(text='' if live is None and self.status[0] in ('no_game', 'hidden') else detail)     # nhãn đã nói đủ
-        self.first_btn.configure(text={'me': 'You pick first', 'opp': 'Opponent picks first', None: 'Who picks first?'}[d.first_pick])
+        self.first_btn.configure(text=t('first_' + (d.first_pick or 'none')))
         self.clear_btn.state(['disabled' if live is not None else '!disabled'])
         self.locked(lambda: self.board.render(d, c, turn and turn[:2]))
         self.advice_title.configure(text=v['title'])
@@ -778,7 +813,7 @@ class App:
     # ------------------------------------------------------------ tướng của mình
     def show_owned(self):
         n, total = len(self.owned), len(self.hero_grid.heroes)
-        self.owned_label.configure(text=f'{n} of {total} heroes' if n else 'Click the heroes you own')
+        self.owned_label.configure(text=t('owned_count', n=n, total=total) if n else t('owned_none'))
 
     def owned_changed(self):
         self.show_owned()
@@ -821,7 +856,7 @@ class App:
             account = saved['no']                   # đã biết mã số, khỏi tải lại danh sách người chơi
         self.record_busy = True
         self.record_btn.state(['disabled'])
-        self.record_label.configure(text='Loading from the official match history...')
+        self.record_label.configure(text=t('record_loading'))
         threading.Thread(target=self.fetch_record, args=(account, world), daemon=True).start()
 
     def fetch_record(self, account, world):
@@ -832,7 +867,7 @@ class App:
             got, error = None, str(e)
         except Exception:
             log_error(traceback.format_exc())
-            got, error = None, 'The official match history did not answer. Try again later. Details: logs/app_error.log'
+            got, error = None, t('record_no_answer')
         self.post('record', (got, error))
 
     def record_loaded(self, got, error):
@@ -851,16 +886,16 @@ class App:
     def show_record(self):
         account, c = self.cfg['account'], self.palette()
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
-        rate = lambda n, won: f'{won / n:.0%}   {won} of {n}' if n else 'No matches'
+        rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=won, n=n) if n else t('no_matches')
         for key, label in self.record_stats.items():
             label.configure(text='-' if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]))
         if s:
-            text = f"{s['games']} matches saved, {day_text(s['days'][0])} to {day_text(s['days'][1])}."
+            text = t('record_saved', games=s['games'], start=day_text(s['days'][0]), end=day_text(s['days'][1]))
             if self.season:
-                text += ' Official total for {name}: {won} won, {lost} lost.'.format(**self.season)
+                text += t('record_season', **self.season)
             self.record_label.configure(text=text)
         elif account:
-            self.record_label.configure(text='No World Arena matches found for this account yet.')
+            self.record_label.configure(text=t('record_none'))
 
         def win(h):
             if not h['fought']:
@@ -869,21 +904,25 @@ class App:
         mine = [(h['hero'], [(str(h['picked']), 'fg'), (f"{1 - h['fought'] / h['picked']:.0%}", 'muted'), win(h)])
                 for h in (s['heroes'] if s else ())]
         hard = [(h['hero'], [(str(h['fought']), 'fg'), win(h)]) for h in (s['opponents'] if s else ())]
-        self.my_table.render('Your heroes', mine, c)
-        self.opp_table.render('Hardest opponents', hard, c, f'Heroes you fought at least {record.MIN_MET} times appear here.')
+        self.my_table.render(t('your_heroes'), mine, c)
+        self.opp_table.render(t('hardest'), hard, c, t('hardest_empty', n=record.MIN_MET))
 
     # ------------------------------------------------------------ dữ liệu trận
     def show_data(self):
         if self.adviser:
             m = self.adviser.m
             learned = datetime.datetime.fromtimestamp(os.path.getmtime(advisor.MODEL))
-            self.data_label.configure(text=f"{int(m['matches']):,} matches, {day_text(m['days'][0])} to {day_text(m['days'][1])}. "
-                                           f"Last update: {learned:%d %b %Y, %H:%M}.")
+            self.data_label.configure(text=t('data_summary', matches=f"{int(m['matches']):,}", start=day_text(m['days'][0]),
+                                             end=day_text(m['days'][1]), when=f'{day_text(learned.date())}, {learned:%H:%M}'))
         else:
-            self.data_label.configure(text='No match data yet. Press Update data.')
+            self.data_label.configure(text=t('data_none'))
+
+    def show_players(self):
+        self.players_box.configure(values=[t('players', n=n, minutes=m) for n, m in PLAYERS.items()])
+        self.players_box.current(list(PLAYERS).index(self.cfg['players']))
 
     def players_chosen(self, _=None):
-        self.cfg['players'] = PLAYERS[self.players_box.get()]
+        self.cfg['players'] = list(PLAYERS)[self.players_box.current()]
         self.players_box.selection_clear()
 
     def toggle_auto(self):
@@ -909,11 +948,11 @@ class App:
         state = load_update(self.update_state)
         state['since'] = update_since(state, datetime.datetime.now())
         save_update(state, self.update_state)
-        self.tabs.tab(self.tab_data, text='Data (updating)')
+        self.tabs.tab(self.tab_data, text=t('tab_data_busy'))
         self.log_box.configure(state='normal')
         self.log_box.delete('1.0', 'end')
         self.log_box.configure(state='disabled')
-        self.update_btn.configure(text='Stop', style='Danger.TButton')
+        self.update_btn.configure(text=t('btn_stop'), style='Danger.TButton')
         self.players_box.state(['disabled'])
         self.update_view.pack(fill='both', expand=True, after=self.update_label)
         self.updater = Updater(self.post, self.cfg['players'], state['since'], auto)
@@ -930,10 +969,10 @@ class App:
 
     def update_finished(self, ok, text):
         self.updater = None
-        self.tabs.tab(self.tab_data, text='Data')
+        self.tabs.tab(self.tab_data, text=t('tab_data'))
         self.show_progress(100 if ok else 0, text)
         self.update_view.pack_forget()          # dòng kết quả vẫn hiện ở update_label
-        self.update_btn.configure(text='Update data', style='Accent.TButton')
+        self.update_btn.configure(text=t('btn_update'), style='Accent.TButton')
         self.update_btn.state(['!disabled'])
         self.players_box.state(['!disabled', 'readonly'])
         if ok:
@@ -964,7 +1003,7 @@ class App:
         """Trả về False nếu người dùng chọn không đóng."""
         if self.updater:
             if not self.updater.auto and not (self.hub and self.hub.gone) and not messagebox.askyesno(
-                    APP_TITLE, 'The data update is still running. Close anyway? The next update continues from here.', parent=self.root):
+                    APP_TITLE, t('close_updating'), parent=self.root):
                 return False
             self.updater.stop()
         if self.save_job:
@@ -985,7 +1024,7 @@ class App:
 def report_error(exc, val, tb):
     """Lỗi trong giao diện: pythonw không có console, nên ghi ra file và báo bằng hộp thoại."""
     log_error(''.join(traceback.format_exception(exc, val, tb)))
-    messagebox.showerror(APP_TITLE, f'{val!r}\nDetails: logs/app_error.log')
+    messagebox.showerror(APP_TITLE, t('error_details', error=repr(val)))
 
 
 def single_instance(name='Local\\E7DraftHelper'):
@@ -1014,7 +1053,7 @@ def first_start():
     done = os.path.join(art.ART, 'complete')
     if not os.path.exists(done):
         def show(part):
-            EmbeddedRoot._send({'status': ['warn', f'First start: {part:.0%}']})
+            EmbeddedRoot._send({'status': ['warn', t('first_start', part=part)]})
         EmbeddedRoot._send({'loading': True})           # mọi file tải dở đều được tải lại khi chưa có file `complete`
         show(0)
         art.update(progress=lambda part: show(part * 0.3))
@@ -1035,6 +1074,7 @@ def main():
     mutex = single_instance()
     if not mutex:
         return
+    i18n.set_language(os.environ.get('ARKYSUITE_LANGUAGE') or load_settings()['language'] or i18n.detect())     # cho lần mở đầu
     if art.DATA != HERE:
         first_start()
     root = EmbeddedRoot(*a.embed) if a.embed else tk.Tk()

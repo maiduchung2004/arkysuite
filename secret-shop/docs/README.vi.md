@@ -80,7 +80,7 @@ Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) n�
 ## Cho nhà phát triển
 
 Cần Python 3.12 trên Windows. `run.bat` tạo `.venv` và mở tool; `.venv\Scripts\python.exe tests\run_tests.py` chạy test không cần game;
-`app.py --selftest` ghi `selftest.txt` mà không bấm gì; `build_exe.bat` dựng bản chạy riêng `dist\E7SecretShop.zip`.
+`app.py --selftest` ghi `selftest.txt` mà không bấm gì. Bản tải về được dựng từ thư mục gốc (xem README chính).
 
 Tool chụp game bằng `PrintWindow` (vẫn chụp được khi bị che), gửi thông điệp chuột thẳng vào cửa sổ game (chuột thật không di chuyển) và
 nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.

@@ -368,6 +368,7 @@ STRINGS = {
     'log_hotkey_fail': {
         'vi': 'Không đăng ký được phím tắt ({e}). Dùng nút Dừng.',
         'en': 'Could not register the hotkey ({e}). Use the Stop button.'},
+    'hotkey_taken': {'vi': 'phím này đang được chương trình khác dùng', 'en': 'this key is already used by another program'},
     'win_found': {'vi': 'Đã tìm thấy ({w} × {h})', 'en': 'Found ({w} × {h})'},
     'win_found_min': {'vi': 'Đã tìm thấy (đang thu nhỏ)', 'en': 'Found (minimized)'},
     'win_not_found':{'vi': 'KHÔNG tìm thấy cửa sổ "Epic Seven"', 'en': '"Epic Seven" window NOT found'},

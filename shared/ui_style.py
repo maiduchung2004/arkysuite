@@ -21,8 +21,7 @@ PALETTES = {
     'dark': {'bg': '#181336', 'panel': '#282154', 'card': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'disabled': '#7671a2',
              'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
              'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
-THEME_SYMBOL = {'light': '☾', 'dark': '☀'}     # nút đổi màu nền: đang Sáng -> mặt trăng, đang Tối -> mặt trời
-THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # như trên, cho thanh 4 nút (IconBar)
+THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
 BAR_ICONS = ('bell', 'bell_off', 'pin', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play')
 FONT = 'Segoe UI'
 

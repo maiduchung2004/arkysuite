@@ -1,10 +1,11 @@
 """Cho phép tool hiện bên trong cửa sổ chung Arkysuite. Cửa sổ chung và mọi tool cùng dùng file này.
 
-Cửa sổ chung mở tool bằng `app.py --embed <mã khung> <light|dark>`. Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
-Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"topmost": true}, {"compact": true},
+Cửa sổ chung mở tool bằng `app.py --embed <mã khung> <light|dark>`, ngôn ngữ ('en' / 'vi') ở biến môi trường ARKYSUITE_LANGUAGE.
+Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
+Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"topmost": true}, {"compact": true},
 {"hidden": true}, {"resizable": false}, {"minsize": [w, h]}, {"busy": true} (đang tự bấm vào game), {"stay": true} (người dùng chọn
 không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp).
-Cửa sổ chung -> tool: {"theme": "dark"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true}.
+Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true}.
 """
 import ctypes
 import json
@@ -67,6 +68,8 @@ class EmbeddedRoot(tk.Tk):
         super().__init__(use=frame)
         use_logo(self, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))        # tool nằm trong thư mục của cửa sổ chung
         self.theme, self.on_theme = theme, lambda value: None       # tool gán on_theme để đổi màu theo cửa sổ chung
+        self.language = os.environ.get('ARKYSUITE_LANGUAGE')        # ngôn ngữ chung; tool gán on_language để đổi theo
+        self.on_language = lambda value: None
         self.blocked, self.gone = None, False                       # tên tool khác đang tự bấm vào game; cửa sổ chung đã mất
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -110,6 +113,9 @@ class EmbeddedRoot(tk.Tk):
             message = self._inbox.get()
             if 'theme' in message:
                 self.on_theme(message['theme'])
+            if 'language' in message:
+                self.language = message['language']
+                self.on_language(message['language'])
             if 'blocked' in message:
                 self.blocked = message['blocked']
             if message.get('close'):

@@ -8,7 +8,6 @@ import os
 import queue
 import re
 import sys
-import time
 import tkinter as tk
 import traceback
 from datetime import datetime
@@ -17,7 +16,7 @@ from tkinter import messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
 import i18n
-from hotkey import Hotkey
+from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from rbsc import (DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow, Recorder,
@@ -61,6 +60,7 @@ class App:
         self.cfg = Settings.load()
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
+            self.cfg.language, self.hub.on_language = self.hub.language or self.cfg.language, self.set_language     # ngôn ngữ chung
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
         if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
@@ -74,7 +74,6 @@ class App:
         self.bot = None
         self.rec = None
         self.state = 'idle'
-        self.started_at = None
         self.elapsed = 0.0
         self.tracker = None
         self.history_reasons = {}
@@ -243,7 +242,7 @@ class App:
         try:
             Hotkey(self.cfg.stop_hotkey, lambda: self.root.after(0, self.stop))
         except Exception as e:
-            self.write(t('err_hotkey', key=self.cfg.stop_hotkey, err=e), 'warn')
+            self.write(t('err_hotkey', key=self.cfg.stop_hotkey, err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn (fit_window)
         self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
         self.advanced.toggle()
@@ -388,6 +387,14 @@ class App:
         i18n.set_language(self.cfg.language)
         self.retranslate()
         self.save_settings(quiet=True)
+        if self.hub:
+            self.hub.report(language=self.cfg.language)
+
+    def set_language(self, code):
+        """Từ cửa sổ chung: người dùng vừa đổi ngôn ngữ ở tool khác."""
+        if code in i18n.LANGUAGES and code != self.cfg.language:
+            self.lang_box.current(list(i18n.LANGUAGES).index(code))
+            self.change_language()
 
     def retranslate(self):
         for widget, key, kw, upper in self._texts:
@@ -802,7 +809,7 @@ class App:
         self.log_box.configure(state='disabled')
         self.tabs.select(0)
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update)
-        self.started_at, self.elapsed = time.time(), 0.0
+        self.elapsed = 0.0
         self.set_state('running')
         self.bot.start()
         if self.cfg.tracker:

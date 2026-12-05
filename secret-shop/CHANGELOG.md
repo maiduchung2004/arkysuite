@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 — 2026-12-06
 
+- **Installer instead of a zip:** download `Arkysuite-Setup.exe` and run it. It installs Arkysuite for your Windows
+  account only (no administrator rights), adds it to the Start menu (and the desktop if you like) and can be removed in
+  *Settings → Apps*. A new version installs over the old one and keeps your settings.
+- **One language for all of Arkysuite, English or Vietnamese:** Draft Helper and the shared window now also speak
+  Vietnamese. Arkysuite starts in the language of Windows; change it in a tool's *Advanced* section or by clicking the
+  version number under Arky, and every tool follows.
 - **Simpler window, one fixed size for every tool** (Arkysuite is 1280 × 720, 16:9, so switching tools never resizes
   it). Sound, pin, small bar and theme are four icons at the top right. *Items to buy* has the maximum number of buys
   next to each item (empty = no limit) and no gold prices. *Max Skystone* became **Refresh limit**, which shows the
@@ -13,6 +19,9 @@
   a day; click the version number under Arky to turn this off.
 - **New colours** in the dark and light themes, shared by all tools of Arkysuite: night purple with gold for *Start*, the
   progress bar and the open tab. *Pause* is now a plain button. Arky sits below the list of tools.
+
+## 2.0.0 — 2026-12-04
+
 - **The Vietnamese window is ~80 px narrower** (it was ~100 px wider than the English one): slimmer padding in the row of
   four buttons and a shorter note next to *Resource limits*.
 - **Fix: a lost connection right after pressing Refresh or Buy stopped the run** with "Clicked Refresh but the

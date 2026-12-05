@@ -20,7 +20,6 @@ Three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one windo
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft and suggests pre-bans, picks and the final ban | No |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
-![Auto Repeat Battle](auto-repeat-battle/docs/screenshot.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)
 
 ## Install
@@ -28,19 +27,23 @@ Three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one windo
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
 (tested with Steam).
 
-1. Download `Arkysuite.zip` from **Releases**.
-2. Extract it to a normal folder, for example `Documents\Arkysuite`.
-3. Run `Arkysuite.exe` and choose a tool on the left.
+1. Download `Arkysuite-Setup.exe` from **Releases**.
+2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.
+3. Open Arkysuite and choose a tool on the left.
 
 The program is not code-signed: if Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Some antivirus programs
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
-`(Get-FileHash Arkysuite.zip).Hash` with `Arkysuite.zip.sha256`.
+`(Get-FileHash Arkysuite-Setup.exe).Hash` with `Arkysuite-Setup.exe.sha256`.
 
-**Update:** when a new version is out, Arky (bottom left) tells you. Extract it over or next to the old one; your settings are kept.
-**Uninstall:** delete the program folder and the data folders below.
+**Update:** when a new version is out, Arky (bottom left) tells you. Run the new `Arkysuite-Setup.exe`: it replaces the old version
+and keeps your settings.
+**Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Your settings stay in the data folders below; delete them
+too if you want.
 
 ## Good to know
 
+- Arkysuite is in English and Vietnamese and starts in the language of Windows. Change it in a tool's *Advanced* section or by
+  clicking the version number under Arky; all tools follow.
 - Secret Shop and Auto Repeat Battle open only after you accept a warning (*I understand*) the first time.
 - Only one tool that clicks can run at a time.
 - Draft Helper's first start downloads about 42 MB of pictures (a minute or two; if you close it, the next start continues).
@@ -71,7 +74,7 @@ Needs Python 3.12 on Windows.
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
-`build_exe.bat` builds `dist\Arkysuite.zip` and its SHA-256; before a release, raise `VERSION` in `shared/hub_link.py` and tag the
+`build_exe.bat` builds `dist\Arkysuite-Setup.exe` and its SHA-256 (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)); before a release, raise `VERSION` in `shared/hub_link.py` and tag the
 release `v` + that number. `python tests\run_tests.py` tests the shared window (after steps 1 and 2;
 it never touches the game).
 

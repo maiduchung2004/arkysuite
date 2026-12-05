@@ -20,6 +20,7 @@ import cv2
 import advisor
 import art
 import vision
+from i18n import t
 from tracker import Tracker
 
 OUT = os.path.join(os.environ.get('ARKYSUITE_DATA') or os.path.dirname(os.path.abspath(__file__)), 'logs', 'drafts')
@@ -109,21 +110,31 @@ class Recorder:
                 self.tracker.draft = None
 
 
+def status_text(code, value):
+    """Chữ của một tình trạng (mã như watch_game, thêm 'loading', 'error', 'video', 'ended'): value là cỡ cửa sổ (rộng, cao),
+    lỗi, hoặc tên video."""
+    if code in ('video', 'ended'):
+        return value
+    w, h = value if isinstance(value, tuple) else (None, None)
+    return t('watch_' + code, w=w, h=h, error=value)
+
+
 def watch_game(rec, status=None, stop=None):
-    """Chạy tới khi `stop` (threading.Event) bật. status(mã, chữ) được gọi mỗi khi tình trạng cửa sổ game đổi."""
+    """Chạy tới khi `stop` (threading.Event) bật. status(mã, cỡ cửa sổ game hoặc None) được gọi mỗi khi tình trạng cửa sổ
+    game đổi."""
     import gamewin
-    status, stop = status or (lambda code, text: rec.log(text)), stop or threading.Event()
+    status, stop = status or (lambda code, value: rec.log(status_text(code, value))), stop or threading.Event()
     game, last = gamewin.GameWindow(), None
     while not stop.is_set():
         img = game.capture() if game.alive() or game.find() else None
         if not game.alive():
-            now = 'no_game', 'Waiting for the game window'
+            now = 'no_game', None
         elif img is None:
-            now = 'hidden', 'The game window is minimized'
+            now = 'hidden', None
         elif vision.DraftVision.canon(img) is None:
-            now = 'bad_size', f'Game window {img.shape[1]} x {img.shape[0]}: it must be 16:9 or wider'
+            now = 'bad_size', (img.shape[1], img.shape[0])
         else:
-            now = 'ok', f'Watching the game ({img.shape[1]} x {img.shape[0]})'
+            now = 'ok', (img.shape[1], img.shape[0])
         if now != last:
             status(*now)
             last = now

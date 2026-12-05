@@ -17,7 +17,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import e7bot
 import i18n
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
-from hotkey import Hotkey
+from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
@@ -202,7 +202,7 @@ class App:
         self.history_reasons = {}
         self._icons = {}
         self.settings = self.load_settings()
-        i18n.set_language(self.settings.get('language') or i18n.detect())
+        i18n.set_language((self.hub and self.hub.language) or self.settings.get('language') or i18n.detect())    # trong cửa sổ chung: ngôn ngữ chung
         self.lang_var = tk.StringVar(value=i18n.get_language())
         self.style = ttk.Style(self.root)
         self.skin = Skin(self.root, self.style)     # ảnh bo tròn: nút, công tắc, ô tích, khung
@@ -210,6 +210,7 @@ class App:
         if self.hub:
             self.theme_var.set(self.hub.theme)
             self.hub.on_theme = self.set_theme
+            self.hub.on_language = self.set_language
         if self.theme_var.get() not in THEMES:
             self.theme_var.set('light')
         self.style.theme_use('clam')
@@ -572,6 +573,8 @@ class App:
 
     def change_language(self):
         i18n.set_language(self.lang_var.get())
+        if self.hub:
+            self.hub.report(language=self.lang_var.get())
         for widget, key, kw, upper in self._texts:
             text = t(key, **kw)
             widget.config(text=text.upper() if upper else text)
@@ -597,6 +600,13 @@ class App:
         self.lang_box.selection_clear()
         self.lang_var.set(list(i18n.LANGUAGES)[self.lang_box.current()])
         self.change_language()
+
+    def set_language(self, code):
+        """Từ cửa sổ chung: người dùng vừa đổi ngôn ngữ ở tool khác."""
+        if code in i18n.LANGUAGES and code != self.lang_var.get():
+            self.lang_var.set(code)
+            self.lang_box.current(list(i18n.LANGUAGES).index(code))
+            self.change_language()
 
     # ------------------------------------------------------------ màu nền
     def set_theme(self, theme):
@@ -788,7 +798,7 @@ class App:
             self.hotkey_handle = handle
             return True
         except Exception as e:
-            self.log(t('log_hotkey_fail', e=e), 'warn')
+            self.log(t('log_hotkey_fail', e=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
             return False
 
     def capture_hotkey(self):
