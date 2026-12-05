@@ -21,28 +21,31 @@ Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tron
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối | Không |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
-![Auto Repeat Battle](../auto-repeat-battle/docs/screenshot.png)
-![Draft Helper](../draft-helper/docs/screenshot-draft.png)
+![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)
 
 ## Cài đặt
 
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
 (đã thử với bản Steam).
 
-1. Tải `Arkysuite.zip` ở trang **Releases**.
-2. Giải nén vào một thư mục bình thường, ví dụ `Documents\Arkysuite`.
-3. Chạy `Arkysuite.exe` rồi chọn một tool ở bên trái.
+1. Tải `Arkysuite-Setup.exe` ở trang **Releases**.
+2. Chạy file đó. Nó cài Arkysuite cho riêng tài khoản Windows của bạn (không cần quyền admin) và thêm vào menu Start.
+3. Mở Arkysuite rồi chọn một tool ở bên trái.
 
 Chương trình không có chữ ký số: nếu Windows hiện *"Windows protected your PC"*, bấm **More info → Run anyway**. Một số phần mềm diệt
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
-`(Get-FileHash Arkysuite.zip).Hash` với `Arkysuite.zip.sha256`.
+`(Get-FileHash Arkysuite-Setup.exe).Hash` với `Arkysuite-Setup.exe.sha256`.
 
-**Cập nhật:** khi có bản mới, Arky (góc dưới bên trái) sẽ báo. Giải nén bản mới đè lên hoặc cạnh bản cũ; cài đặt được giữ nguyên.
-**Gỡ cài đặt:** xoá thư mục chương trình và các thư mục dữ liệu ghi ở dưới.
+**Cập nhật:** khi có bản mới, Arky (góc dưới bên trái) sẽ báo. Chạy file `Arkysuite-Setup.exe` mới: nó thay bản cũ và giữ nguyên
+cài đặt của bạn.
+**Gỡ cài đặt:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Cài đặt của bạn vẫn còn trong các thư mục dữ liệu ghi ở
+dưới; muốn thì xoá luôn.
 
 ## Nên biết
 
-- Lần đầu mở Secret Shop hoặc Auto Repeat Battle, bạn phải đồng ý một cảnh báo (*I understand*) thì tool mới mở.
+- Arkysuite có tiếng Anh và tiếng Việt, lúc đầu theo ngôn ngữ của Windows. Đổi ở mục *Nâng cao* của một tool hoặc bấm vào số
+  phiên bản dưới Arky; mọi tool đổi theo.
+- Lần đầu mở Secret Shop hoặc Auto Repeat Battle, bạn phải đồng ý một cảnh báo (*Tôi đã hiểu*) thì tool mới mở.
 - Mỗi lúc chỉ chạy được một tool tự bấm.
 - Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh (một hai phút; nếu đóng giữa chừng, lần mở sau tải tiếp).
 - Nếu game chạy bằng quyền admin, Secret Shop tự mở lại bằng quyền admin trong cửa sổ riêng.
@@ -58,9 +61,9 @@ Ngoài ra chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|
-| Lần mở đầu tiên, *Update data* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
-| *Update data*, tự cập nhật | `e7api.onstove.com` (lịch sử trận chính thức, mỗi lần một yêu cầu) |
-| *My record* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
+| Lần mở đầu tiên, *Cập nhật dữ liệu* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
+| *Cập nhật dữ liệu*, tự cập nhật | `e7api.onstove.com` (lịch sử trận chính thức, mỗi lần một yêu cầu) |
+| *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
 
 Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm dữ liệu trận mới.
 
@@ -69,10 +72,10 @@ Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm d�
 Cần Python 3.12 trên Windows.
 
 1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle` và `draft-helper` (mỗi tool tự tạo môi trường Python riêng).
-2. Trong Draft Helper, mở *Data* và bấm **Update data** (khoảng 40 phút): dữ liệu trận không có trong repository.
+2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
-`build_exe.bat` dựng `dist\Arkysuite.zip` và mã SHA-256 của nó; trước mỗi lần phát hành, tăng `VERSION` trong `shared/hub_link.py`
+`build_exe.bat` dựng `dist\Arkysuite-Setup.exe` và mã SHA-256 của nó (cần [Inno Setup 6](https://jrsoftware.org/isdl.php)); trước mỗi lần phát hành, tăng `VERSION` trong `shared/hub_link.py`
 và đặt tag là `v` + số đó. `python tests\run_tests.py` kiểm tra cửa sổ chung (sau bước 1 và 2;
 không bao giờ đụng tới game).
 

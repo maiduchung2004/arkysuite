@@ -10,7 +10,6 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
-from ctypes import wintypes
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +38,8 @@ class HubTest(unittest.TestCase):
         self.latest = None
         self.net = mock.patch.object(hub, 'fetch_latest', lambda: self.asked.append(1) or self.latest)
         self.net.start()
+        self.lang = mock.patch.object(hub, 'detect_language', lambda: 'en')     # Windows tiếng gì thì test vẫn chạy bằng tiếng Anh
+        self.lang.start()
         self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
         self.h = None
 
@@ -55,6 +56,7 @@ class HubTest(unittest.TestCase):
             pass
         self.logs.stop()
         self.net.stop()
+        self.lang.stop()
         self.env.stop()
         time.sleep(0.2)
         self.h = self.shop = self.repeat = self.draft = None
@@ -132,8 +134,9 @@ class HubTest(unittest.TestCase):
                      '"latest": "new", "dismissed": 2}'):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
-            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'tool': 'secret-shop', 'pos': None, 'size': [640, 560], 'accepted': [],
-                                                                'updates': True, 'checked': 0, 'latest': None, 'dismissed': None})
+            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
+                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'checked': 0,
+                                                                'latest': None, 'dismissed': None})
 
     def test_new_version(self):
         """Có bản mới: Arky báo trong bong bóng thoại, nút Download mở trang tải về, × ẩn tới bản sau. Hỏi GitHub tối đa một lần
@@ -196,8 +199,13 @@ class HubTest(unittest.TestCase):
     def test_warning_before_a_tool_that_clicks(self):
         h = self.open(tool='secret-shop', accepted=[])
         shown = lambda: (h.notice_text.cget('text'), h.again.cget('text'), bool(h.cancel.winfo_manager()))      # noqa: E731
-        warning = lambda page: (hub.WARNING.format(page.name), 'I understand', True)                            # noqa: E731
+        warning = lambda page: (hub.t('warning', name=page.name), 'I understand', True)                         # noqa: E731
         self.pump()
+        self.assertEqual(shown(), warning(self.shop))
+        h.set_language('vi')                                                        # menu dưới Arky: đổi ngay chữ đang hiện
+        self.assertEqual(shown(), (hub.t('warning', name=self.shop.name), 'Tôi đã hiểu', True))
+        self.assertIn('tự bấm trong game', shown()[0])
+        h.set_language('en')
         self.assertEqual(shown(), warning(self.shop))
         h.cancel.invoke()                                                           # chưa có tool nào để quay lại
         self.assertIn('was not opened', shown()[0])
@@ -249,6 +257,15 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: h.cfg['theme'] == 'light', what='cửa sổ chung đổi màu')
         self.assertFalse(self.dark_bar())
         self.wait(lambda: self.ask(self.shop, 'out = a.theme_var.get()') == 'light', what='Secret Shop đổi màu')
+
+        # ngôn ngữ chung: đổi ở một tool thì cửa sổ chung và tool kia đổi theo; đổi ở cửa sổ chung thì mọi tool đổi theo
+        self.ask(self.draft, 'a.set_language("vi")')
+        self.wait(lambda: h.cfg['language'] == 'vi', what='cửa sổ chung đổi ngôn ngữ')
+        self.wait(lambda: self.shop.label.cget('text') == 'Chưa chạy', what='Secret Shop đổi ngôn ngữ')
+        self.assertEqual(self.ask(self.draft, 'out = a.tabs.tab(a.tab_heroes, "text")'), 'Tướng của tôi')
+        h.set_language('en')
+        self.wait(lambda: self.shop.label.cget('text') == 'Not started', what='Secret Shop đổi lại tiếng Anh')
+        self.wait(lambda: self.ask(self.draft, 'out = a.tabs.tab(a.tab_heroes, "text")') == 'My heroes', what='Draft Helper đổi lại')
 
         # thu gọn: chỉ còn gợi ý, danh sách tool ẩn đi
         self.ask(self.draft, 'a.toggle_compact()')

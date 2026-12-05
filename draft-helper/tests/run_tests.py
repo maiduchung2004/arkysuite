@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import advisor        # noqa: E402
 import app            # noqa: E402
 import art            # noqa: E402
+import i18n           # noqa: E402
 import record         # noqa: E402
 import stove          # noqa: E402
 import train          # noqa: E402
@@ -471,6 +472,10 @@ class Interface(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = lambda *p: os.path.join(self.tmp.name, *p)
         self.errors, self.sounds = [], []
+        detect = mock.patch.object(i18n, 'detect', lambda: 'en')       # Windows tiếng gì thì test vẫn chạy bằng tiếng Anh
+        detect.start()
+        self.addCleanup(detect.stop)
+        self.addCleanup(i18n.set_language, 'en')
 
     def open(self, **kw):
         root = tk.Tk()
@@ -610,6 +615,28 @@ class Interface(unittest.TestCase):
             self.wait(a, lambda: a.record_fresh)
             a.close()
         self.assertEqual(asked, [('nobody', 'world_steam'), ('Someone', 'world_steam'), (got['no'], got['world'])])
+        self.assertEqual(self.errors, [])
+
+    def test_vietnamese(self):
+        a = self.open(start=False)
+        a.lang_box.current(1)
+        a.lang_box.event_generate('<<ComboboxSelected>>')
+        a.root.update()
+        self.assertEqual((a.cfg['language'], a.advice_title['text'], a.tabs.tab(a.tab_data, 'text')), ('vi', 'Gợi ý pre-ban', 'Dữ liệu'))
+        self.assertEqual((a.first_btn['text'], a.players_box.get(), a.data_more.label['text']),
+                         ('Bạn pick trước', '1000 người chơi, khoảng 40 phút', 'Nâng cao'))
+        a.correct(('preban', 'me', 0), self.hero(a, 'Lisette'))
+        a.correct(('preban', 'opp', 0), self.hero(a, 'Notos'))
+        self.assertEqual(a.advice_title['text'], 'Pick #1 của bạn')
+        a.show_hero(self.hero(a, 'Lisette'))
+        self.assertEqual(a.pill['text'], '● Đang tải')
+        a.close()
+        b = self.open(start=False)                  # lần sau vẫn tiếng Việt, đổi lại tiếng Anh được
+        self.assertEqual((b.cfg['language'], b.tabs.tab(b.tab_heroes, 'text')), ('vi', 'Tướng của tôi'))
+        b.set_language('en')
+        self.assertEqual((b.advice_title['text'], b.tabs.tab(b.tab_heroes, 'text'), b.lang_box.get()),
+                         ('Pre-ban suggestions', 'My heroes', 'English'))
+        b.close()
         self.assertEqual(self.errors, [])
 
     def test_owned_heroes_and_settings_are_kept(self):

@@ -10,7 +10,7 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 
 Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 
-![Tab Draft](screenshot-draft.png)
+![Tab Draft](screenshot-draft-vi.png)
 
 ## Cách dùng
 
@@ -20,30 +20,30 @@ Game phải để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không b
 
 - **Khi có trận**, bàn draft chạy theo game; viền sáng đánh dấu lượt đang đi. Danh sách bên phải đổi theo tình huống:
   pre-ban, lượt pick của bạn, tướng đối thủ có thể pick, ban cuối.
-- **Đọc sai hoặc thiếu tướng:** bấm vào thẻ và chọn đúng tướng; tool giữ chỗ bạn đã sửa. *Clear* trả thẻ lại cho tool.
+- **Đọc sai hoặc thiếu tướng:** bấm vào thẻ và chọn đúng tướng; tool giữ chỗ bạn đã sửa. *Xoá* trả thẻ lại cho tool.
 - **Khi không có trận**, tự điền bàn; bấm vào một gợi ý để đặt tướng đó vào lượt kế tiếp.
 - **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau dưới bàn draft. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay bị ban hơn
   được đặt vào đó.
 
 | Cột | Nghĩa |
 |---|---|
-| Picked / Banned | Ước tính tỉ lệ người chơi giỏi sẽ pick / ban tướng này ở thế này |
-| Win | Thay đổi khả năng thắng, tính bằng điểm phần trăm, so với một lựa chọn trung bình ở thế này |
-| Ban risk | Tướng này bị ban thường xuyên đến đâu khi nằm ở thẻ ban được |
-| Matches | Số trận có tướng này trong dữ liệu; ít trận thì số liệu kém tin cậy |
+| Pick / Ban | Ước tính tỉ lệ người chơi giỏi sẽ pick / ban tướng này ở thế này |
+| Thắng | Thay đổi khả năng thắng, tính bằng điểm phần trăm, so với một lựa chọn trung bình ở thế này |
+| Rủi ro ban | Tướng này bị ban thường xuyên đến đâu khi nằm ở thẻ ban được |
+| Số trận | Số trận có tướng này trong dữ liệu; ít trận thì số liệu kém tin cậy |
 
 **Bấm chuột phải vào một tướng** để xem tỉ lệ thắng, thứ tự pick thường gặp, set đồ và artifact (30 ngày gần nhất), đồng đội hợp và
 tướng khắc chế.
 
-![Thẻ chi tiết của tướng](screenshot-hero.png)
+![Thẻ chi tiết của tướng](screenshot-hero-vi.png)
 
-**Tab My heroes:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn.
+**Tab Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn.
 
-**Tab My record:** nhập tên người chơi, mã số tài khoản hoặc địa chỉ trang lịch sử đấu chính thức của bạn để xem tỉ lệ thắng theo từng
+**Tab Thành tích:** nhập tên người chơi, mã số tài khoản hoặc địa chỉ trang lịch sử đấu chính thức của bạn để xem tỉ lệ thắng theo từng
 tướng và những tướng bạn khó thắng. Trang chính thức chỉ giữ 100 trận; tool thêm trận mới mỗi lần bạn mở tab.
 
-**Tab Data:** mỗi bản phát hành đã kèm dữ liệu trận. **Update data** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
-vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi nằm trong mục *Advanced*). Tự cập nhật mặc định tắt.
+**Tab Dữ liệu:** mỗi bản phát hành đã kèm dữ liệu trận. **Cập nhật dữ liệu** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
+vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi và ngôn ngữ nằm trong mục *Nâng cao*). Tự cập nhật mặc định tắt.
 
 ## Tool tốt đến đâu?
 

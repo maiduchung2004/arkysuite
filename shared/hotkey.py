@@ -27,6 +27,10 @@ def parse(name):
     return sum(MODIFIERS[m] for m in set(mods)), code
 
 
+class HotkeyTaken(OSError):
+    """Chương trình khác đã giữ tổ hợp phím này (Windows báo lỗi 1409)."""
+
+
 class Hotkey:
     """Gọi callback (ở luồng riêng) mỗi khi nhấn phím, tới khi remove(). OSError nếu chương trình khác đã giữ phím này."""
 
@@ -37,7 +41,7 @@ class Hotkey:
         self.thread.start()
         self.ready.wait()
         if self.error:
-            raise OSError('this key is already used by another program' if self.error == 1409 else f'Windows error {self.error}')
+            raise HotkeyTaken('this key is already used by another program') if self.error == 1409 else OSError(f'Windows error {self.error}')
 
     def _run(self):
         msg = wintypes.MSG()

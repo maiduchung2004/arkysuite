@@ -9,7 +9,7 @@ import sys
 
 TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py'),
          'auto-repeat-battle': ('app.py', 'i18n.py', 'rbsc.py'),
-         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'gamewin.py', 'record.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py',
+         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'gamewin.py', 'i18n.py', 'record.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py',
                           'watch.py', 'widgets.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [

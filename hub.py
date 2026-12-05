@@ -1,7 +1,8 @@
-"""Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện là tiếng Anh.
+"""Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện: tiếng Anh hoặc tiếng Việt (STRINGS).
 
 Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
-Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, việc đóng tool và báo khi có bản mới. Chỉ dùng thư viện
+Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool và báo khi có bản mới.
+Chỉ dùng thư viện
 có sẵn của Python.
 """
 import ctypes
@@ -39,12 +40,43 @@ FONT = 'Segoe UI'
 TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'secret-shop', 'assets', 'ui', 'covenant_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
          ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png'))]
-# Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo này
+# Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo 'warning'
 CLICKERS = ('secret-shop', 'auto-repeat-battle')
-WARNING = ('{} clicks inside the game for you.\n\n'
-           'This may break the Terms of Service of the game.\n'
-           'Your account may be suspended or permanently banned.\n\n'
-           'Use it at your own risk.')
+# Ngôn ngữ chung của cả Arkysuite: cửa sổ chung giữ cài đặt, báo cho các tool (hub_link), tool đổi thì báo lại để các tool khác đổi theo
+LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
+STRINGS = {
+    'not_open': {'en': 'Not open', 'vi': 'Chưa mở'},
+    'starting': {'en': 'Starting', 'vi': 'Đang mở'},
+    'stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
+    'starting_name': {'en': 'Starting {name}...', 'vi': 'Đang mở {name}...'},
+    'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
+    'btn_accept': {'en': 'I understand', 'vi': 'Tôi đã hiểu'},
+    'btn_cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
+    'warning': {'en': '{name} clicks inside the game for you.\n\n'
+                      'This may break the Terms of Service of the game.\n'
+                      'Your account may be suspended or permanently banned.\n\n'
+                      'Use it at your own risk.',
+                'vi': '{name} tự bấm trong game thay bạn.\n\n'
+                      'Việc này có thể vi phạm Điều khoản dịch vụ của game.\n'
+                      'Tài khoản của bạn có thể bị khoá tạm thời hoặc vĩnh viễn.\n\n'
+                      'Bạn tự chịu rủi ro khi dùng.'},
+    'not_set_up': {'en': '{name} is not set up yet.\nRun run.bat in this folder once, then close it and press Start:\n{folder}',
+                   'vi': '{name} chưa được cài.\nChạy run.bat trong thư mục này một lần, đóng nó rồi bấm Bắt đầu:\n{folder}'},
+    'not_opened': {'en': '{name} was not opened.\nChoose another tool on the left, or press Start to read the warning again.',
+                   'vi': 'Chưa mở {name}.\nChọn tool khác ở bên trái, hoặc bấm Bắt đầu để đọc lại cảnh báo.'},
+    'error': {'en': '{name} stopped because of an error.\nDetails: {log}', 'vi': '{name} đã dừng vì gặp lỗi.\nChi tiết: {log}'},
+    'closed': {'en': '{name} has closed.', 'vi': 'Đã đóng {name}.'},
+    'own_window': {'en': '{name} is already open in its own window.\nClose that window, then press Start.',
+                   'vi': '{name} đang mở ở cửa sổ riêng.\nĐóng cửa sổ đó rồi bấm Bắt đầu.'},
+    'still_finishing': {'en': '{name} is still finishing its work. Close it now anyway?',
+                        'vi': '{name} đang làm nốt việc dở. Vẫn đóng ngay?'},
+    'news': {'en': 'Version {version} is out!', 'vi': 'Đã có bản {version}!'},
+    'download': {'en': 'Download', 'vi': 'Tải về'},
+    'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
+    'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
+    'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
+}
+_lang = 'en'
 ICON_SIZES, ARKY_SIZES = (24, 32, 40, 48), (144, 180, 216, 288)
 # Bản mới: chỉ hỏi số phiên bản của bản phát hành mới nhất (trang công khai, không đăng nhập), tối đa một lần mỗi CHECK_EVERY giây
 LATEST_API = 'https://api.github.com/repos/maiduchung2004/arkysuite/releases/latest'
@@ -62,6 +94,19 @@ user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void_p
 gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+
+
+def t(key, **kw):
+    text = STRINGS[key][_lang]
+    return text.format(**kw) if kw else text
+
+
+def detect_language():
+    """Ngôn ngữ mặc định theo ngôn ngữ giao diện Windows: tiếng Việt -> 'vi', còn lại -> 'en' (như các tool)."""
+    try:
+        return 'vi' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x2A else 'en'
+    except (OSError, AttributeError):
+        return 'en'
 
 
 def version_tuple(text):
@@ -138,6 +183,7 @@ def load_settings(path=SETTINGS):
     accepted = got.get('accepted') if isinstance(got.get('accepted'), list) else []
     good = {k: v for k, v in pairs.items() if isinstance(v, list) and len(v) == 2 and all(type(n) is int for n in v)}
     return {'theme': got.get('theme') if got.get('theme') in ('light', 'dark') else 'dark',
+            'language': got.get('language') if got.get('language') in LANGUAGES else detect_language(),
             'tool': got.get('tool') if got.get('tool') in [t[0] for t in TOOLS] else TOOLS[0][0],
             'pos': good.get('pos'), 'size': good.get('size') or [640, 560],
             'accepted': [k for k in CLICKERS if k in accepted],
@@ -163,7 +209,7 @@ class Page:
 
     def __init__(self, hub, key, name, folder, icon):
         self.hub, self.key, self.name, self.folder = hub, key, name, folder
-        self.proc, self.frame, self.state, self.note = None, None, {}, 'Not open'
+        self.proc, self.frame, self.state, self.note = None, None, {}, 'not_open'      # note: khoá chữ của dòng trạng thái
         self.row = tk.Frame(hub.menu, cursor='hand2')
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
@@ -195,20 +241,21 @@ class Page:
             w.configure(bg=back)
         self.mark.configure(bg=c['gold'] if here else back)
         self.title.configure(fg=c['fg'])
-        color, text = self.state.get('status') or ('muted', self.note)
+        color, text = self.state.get('status') or ('muted', t(self.note))
         self.label.configure(text=text, fg=c.get(color, c['muted']))
 
     def start(self):
         """Mở tool trong khung mới. Lỗi của tool được ghi vào logs/<mã>.log."""
         python = [sys.executable, '--run'] if FROZEN else [os.path.join(self.folder, '.venv', 'Scripts', 'pythonw.exe')]
         if not FROZEN and not os.path.exists(os.path.join(self.folder, '.venv', 'installed.ok')):
-            return self.ended(f'{self.name} is not set up yet.\nRun run.bat in this folder once, then close it and press Start:\n{self.folder}')
-        self.state, self.note = {}, 'Starting'
+            return self.ended('not_set_up', folder=self.folder)
+        self.state, self.note = {}, 'starting'
         self.frame = tk.Frame(self.hub.content, container=True)
         os.makedirs(LOGS, exist_ok=True)
         with open(os.path.join(LOGS, self.key + '.log'), 'w', encoding='utf-8') as log:
             self.proc = subprocess.Popen([*python, *self.command(), '--embed', str(self.frame.winfo_id()), self.hub.cfg['theme']],
-                                         cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+                                         cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                                         env={**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language']})
         threading.Thread(target=self.listen, args=(self.proc,), daemon=True).start()
 
     def command(self):
@@ -235,13 +282,14 @@ class Page:
             except OSError:
                 pass                                # tool vừa thoát: listen() sẽ báo
 
-    def ended(self, text):
+    def ended(self, key, **kw):
+        """Tool đã thoát hoặc không mở được; khoá chữ của lời báo hiện ở chỗ của tool (tên tool tự thêm vào)."""
         if self.proc:
             try:
                 self.proc.stdin.close()
             except OSError:
                 pass                                # còn tin chưa gửi được
-        self.proc, self.state, self.note, self.text = None, {}, 'Stopped', text
+        self.proc, self.state, self.note, self.text = None, {}, 'stopped', (key, {'name': self.name, **kw})
         if self.frame:
             self.frame.destroy()
             self.frame = None
@@ -268,15 +316,16 @@ class Hub:
         self.notice_text = tk.Label(box, font=(FONT, 10), justify='center')
         self.notice_text.grid(columnspan=2)
         box.columnconfigure((0, 1), weight=1, uniform='button')
-        self.again, self.cancel = (tk.Button(box, text=text, font=(FONT, 9), relief='flat', bd=0, width=12, padx=self.px(6), pady=self.px(4), cursor='hand2',
+        self.again, self.cancel = (tk.Button(box, font=(FONT, 9), relief='flat', bd=0, width=12, padx=self.px(6), pady=self.px(4), cursor='hand2',
                                              command=command)
-                                   for text, command in (('Start', lambda: self.open(self.page)), ('Cancel', self.refuse)))
+                                   for command in (lambda: self.open(self.page), self.refuse))
         self.pages = [page(self, *tool) for tool in tools]
         self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
         self.arky = tk.Label(self.menu, image=self.picture, bd=0)
         # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
         # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
         self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.lang_var = tk.StringVar(root, self.cfg['language'])
         self.version_label = tk.Label(self.menu, text=f'v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2')
         self.version_label.bind('<Button-1>', self.version_menu)
         self.bubble = tk.Canvas(self.menu, width=self.px(BUBBLE[0]), height=self.px(BUBBLE[1]), highlightthickness=0, bd=0)
@@ -285,10 +334,11 @@ class Hub:
         self.news_close = tk.Label(self.bubble, text='\u2715', font=(FONT, 8), bd=0, cursor='hand2', width=2)
         self.bubble.create_window(self.px(BUBBLE[0] - 6), self.px(6), window=self.news_close, anchor='ne')
         self.news_close.bind('<Button-1>', lambda e: self.dismiss_news())
-        self.news_button = tk.Label(self.bubble, text='Download', compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
+        self.news_button = tk.Label(self.bubble, compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
         self.bubble.create_window(self.px(12), self.px(36), window=self.news_button, anchor='nw')
         self.news_button.bind('<Button-1>', lambda e: webbrowser.open(RELEASES))
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
+        self.use_language(self.cfg['language'])
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
             root.geometry('+{}+{}'.format(*pos))
@@ -384,7 +434,7 @@ class Hub:
         self.news_on = (self.cfg['updates'] and version_tuple(latest) > version_tuple(VERSION)
                         and version_tuple(latest) > version_tuple(self.cfg['dismissed']))
         if self.news_on:
-            self.bubble.itemconfigure(self.news, text=f'Version {latest.lstrip("v")} is out!')
+            self.bubble.itemconfigure(self.news, text=t('news', version=latest.lstrip('v')))
             self.draw_bubble()
         self.root.update_idletasks()
         self.seat_arky()                            # bong bóng vừa hiện / ẩn: cỡ danh sách không đổi nên không có <Configure>
@@ -412,9 +462,37 @@ class Hub:
         c = self.colors
         menu = tk.Menu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                        selectcolor=c['fg'])
-        menu.add_checkbutton(label='Tell me when a new version is out', variable=self.check_var, command=self.toggle_updates)
-        menu.add_command(label='Open the download page', command=lambda: webbrowser.open(RELEASES))
+        menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
+        menu.add_command(label=t('menu_download'), command=lambda: webbrowser.open(RELEASES))
+        languages = tk.Menu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                            selectcolor=c['fg'])
+        for code, name in LANGUAGES.items():
+            languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
+        menu.add_cascade(label=t('menu_language'), menu=languages)
         menu.tk_popup(event.x_root, event.y_root)
+
+    # ------------------------------------------------------------ ngôn ngữ chung
+    def use_language(self, code):
+        global _lang
+        _lang = self.cfg['language'] = code
+        self.lang_var.set(code)
+        self.news_button.configure(text=t('download'))
+        self.cancel.configure(text=t('btn_cancel'))
+
+    def set_language(self, code, source=None):
+        """Từ menu dưới Arky, hoặc từ tool `source` khi người dùng đổi ngôn ngữ trong tool đó: báo cho các tool còn lại."""
+        if code not in LANGUAGES or code == self.cfg['language']:
+            return
+        self.use_language(code)
+        for p in self.pages:
+            if p is not source:
+                p.send(language=code)
+        self.show_news()
+        if self.page.ready:
+            for p in self.pages:
+                p.paint()
+        else:
+            self.show()
 
     def toggle_updates(self):
         self.cfg['updates'] = self.check_var.get()
@@ -428,7 +506,7 @@ class Hub:
         if self.page and not self.must_ask(self.page):
             self.back = self.page
         self.page, self.cfg['tool'], self.refused = page, page.key, False
-        if page.proc is None and page.note == 'Not open' and not self.must_ask(page):
+        if page.proc is None and page.note == 'not_open' and not self.must_ask(page):
             page.start()
         self.show()
 
@@ -449,7 +527,7 @@ class Hub:
     def refuse(self):
         if self.back:
             return self.select(self.back)
-        self.refused, self.page.text = True, f'{self.page.name} was not opened.\nChoose another tool on the left, or press Start to read the warning again.'
+        self.refused, self.page.text = True, ('not_opened', {'name': self.page.name})
         self.show()
 
     def show(self):
@@ -461,15 +539,16 @@ class Hub:
                 w.pack_forget()
         if target is self.notice:
             ask, gap = self.must_ask(page) and not self.refused, self.px(14)
-            self.notice_text.configure(text=WARNING.format(page.name) if ask else page.text if page.proc is None else f'Starting {page.name}...')
+            self.notice_text.configure(text=t('warning', name=page.name) if ask else t(page.text[0], **page.text[1]) if page.proc is None
+                                       else t('starting_name', name=page.name))
             self.again.grid_remove()
             self.cancel.grid_remove()
             if ask:
-                self.again.configure(text='I understand')
+                self.again.configure(text=t('btn_accept'))
                 self.again.grid(row=1, column=0, columnspan=1, sticky='e', padx=self.px(5), pady=(gap, 0))
                 self.cancel.grid(row=1, column=1, sticky='w', padx=self.px(5), pady=(gap, 0))
             elif page.proc is None:
-                self.again.configure(text='Start')
+                self.again.configure(text=t('btn_start'))
                 self.again.grid(row=1, column=0, columnspan=2, sticky='', padx=0, pady=(gap, 0))
             box = self.notice_text.master
             box.update_idletasks()
@@ -542,6 +621,8 @@ class Hub:
             for p in self.pages:
                 if p is not page:
                     p.send(theme=message['theme'])
+        if 'language' in message:
+            self.set_language(message['language'], page)
         if 'hidden' in message:
             if message['hidden']:
                 self.root.withdraw()
@@ -568,11 +649,11 @@ class Hub:
         """Trả về True nếu cửa sổ chung đã đóng."""
         was_ready, was_hidden = page.ready, page.state.get('hidden')
         if code:
-            page.ended(f'{page.name} stopped because of an error.\nDetails: {os.path.join(LOGS, page.key + ".log")}')
+            page.ended('error', log=os.path.join(LOGS, page.key + '.log'))
         elif was_ready:
-            page.ended(f'{page.name} has closed.')
+            page.ended('closed')
         else:
-            page.ended(f'{page.name} is already open in its own window.\nClose that window, then press Start.')
+            page.ended('own_window')
         self.tell_busy()
         if self.closing:
             return self.close_next()
@@ -588,7 +669,7 @@ class Hub:
         """Đóng từng tool một (tool có thể hỏi lại, hoặc cần làm xong việc dở), xong hết mới đóng cửa sổ chung."""
         if self.closing:
             busy = next(p for p in self.pages if p.proc)
-            if messagebox.askyesno(TITLE, f'{busy.name} is still finishing its work. Close it now anyway?', parent=self.root) and busy.proc:
+            if messagebox.askyesno(TITLE, t('still_finishing', name=busy.name), parent=self.root) and busy.proc:
                 busy.proc.kill()
             return
         self.closing = True
