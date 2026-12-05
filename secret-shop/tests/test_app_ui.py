@@ -123,7 +123,7 @@ def main():
         pump(a.root)
         saved = json.load(open(app.SETTINGS, encoding='utf-8'))
         results.append(('bấm Bắt đầu -> tự lưu cài đặt (gồm tuỳ chọn mới)',
-                        saved.get('tap_delay') is True and saved.get('hotkey') == 'ctrl+alt+s'
+                        saved.get('tap_delay') is True and saved.get('hotkey') == 'ctrl+alt+end'
                         and 'tracker' in saved and 'sound' in saved, str({k: saved.get(k) for k in
                                                                           ('tap_delay', 'hotkey', 'sound')})))
         results.append(('bot nhận tuỳ chọn nhịp / vị trí click', a.bot.kw.get('tap_delay') is True
