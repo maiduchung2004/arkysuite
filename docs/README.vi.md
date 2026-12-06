@@ -26,7 +26,8 @@ Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tron
 ## Cài đặt
 
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
-(đã thử với bản Steam).
+(đã thử với bản Steam). Secret Shop chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
+MEmu): xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 
 1. Tải `Arkysuite-Setup.exe` ở trang **Releases**.
 2. Chạy file đó. Nó cài Arkysuite cho riêng tài khoản Windows của bạn (không cần quyền admin) và thêm vào menu Start.
