@@ -43,8 +43,8 @@ too if you want.
 
 ## Good to know
 
-- Arkysuite is in English and Vietnamese and starts in the language of Windows. Change it in a tool's *Advanced* section or by
-  clicking the version number under Arky; all tools follow.
+- Arkysuite is in English and Vietnamese and starts in the language of Windows. Change it by clicking the version number under Arky,
+  then *Language*; all tools follow.
 - Secret Shop and Auto Repeat Battle open only after you accept a warning (*I understand*) the first time.
 - Only one tool that clicks can run at a time.
 - Draft Helper's first start downloads about 42 MB of pictures (a minute or two; if you close it, the next start continues).

@@ -80,7 +80,8 @@ def main():
         results.append(('bấm lần nữa -> về Sáng', a.theme_var.get() == 'light' and a.root.cget('bg') == app.PALETTES['light']['bg'],
                         ''))
 
-        # ngôn ngữ
+        # ngôn ngữ (tool chạy riêng: có ô Ngôn ngữ trong Nâng cao; trong cửa sổ chung thì đổi ở menu dưới Arky)
+        results.append(('chạy riêng -> có ô Ngôn ngữ', a.lang_box.master.winfo_manager() == 'pack', a.lang_box.master.winfo_manager()))
         a.lang_box.current(list(i18n.LANGUAGES).index('en'))
         a.on_language_selected()
         results.append(('đổi sang English -> tab và trạng thái đổi theo',

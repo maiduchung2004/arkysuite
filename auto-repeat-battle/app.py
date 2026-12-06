@@ -97,7 +97,7 @@ class App:
         self.status_label.pack(side='left')
         self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin,
                                                'size': self.show_tracker, 'theme': self.toggle_theme},
-                           dict.fromkeys(IconBar.ORDER, ''))
+                           dict.fromkeys(IconBar.ORDER, ''), lang=i18n.get_language)
         self.bar.frame.pack(side='right')
 
         body = ttk.Frame(main)
@@ -159,7 +159,8 @@ class App:
         self.add_switch(adv, 'opt_tap_delay', 'tap_delay')
         self.add_switch(adv, 'opt_tap_offset', 'tap_offset', info=('title_tap_help', 'msg_tap_help'))
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(6, 0))
+        if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
+            row.pack(fill='x', pady=(6, 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, 6))
         self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
                                      style='Card.TCombobox')

@@ -1,15 +1,18 @@
 """Ảnh bo tròn cho giao diện (nút, công tắc, ô tích, khung): vẽ lúc chạy bằng OpenCV theo bảng màu và độ phóng màn
 hình, rồi gắn vào ttk làm "image element". Không cần file ảnh hay thư viện giao diện nào khác.
 Phần trong suốt của ảnh hiện màu `background` của style, nên mỗi vùng nền (nền cửa sổ / nền khung) chỉ cần đặt
-`background` đúng, không phải vẽ ảnh riêng."""
+`background` đúng, không phải vẽ ảnh riêng. Riêng 2 biểu tượng GitHub / Ủng hộ lấy mặt nạ từ assets/icon_*.png."""
 import base64
 import ctypes
+import os
 import tkinter as tk
 import winsound
 from tkinter import ttk
 
 import cv2
 import numpy as np
+
+import support
 
 SS = 4          # vẽ to gấp 4 rồi thu nhỏ: viền mịn
 # gold: nút chính (Start), thanh tiến độ, tab đang chọn; accent (xanh Arky): công tắc, ô tích, chữ nổi bật. Giữ khớp với PALETTES trong hub.py
@@ -22,7 +25,8 @@ PALETTES = {
              'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
              'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
-BAR_ICONS = ('bell', 'bell_off', 'pin', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play')
+BAR_ICONS = ('bell', 'bell_off', 'pin', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart')
+ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONT = 'Segoe UI'
 
 
@@ -185,8 +189,12 @@ def info_icon(size, color, ring=1.2):
 def bar_icon(kind, size, color):
     """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' (ghim),
     'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
-    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ."""
+    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT),
+    vẽ sẵn thành mặt nạ 256 px trong assets/icon_<kind>.png."""
     S = size * SS
+    if kind in ('github', 'heart'):
+        mask = cv2.imread(os.path.join(ASSETS, f'icon_{kind}.png'), cv2.IMREAD_UNCHANGED)[..., 3]
+        return _compose(size, size, [(cv2.resize(mask, (S, S), interpolation=cv2.INTER_AREA), color)])
     m = np.zeros((S, S), np.uint8)
     lw = max(1, int(round(0.11 * S)))
 
@@ -394,6 +402,7 @@ class Skin:
         for kind in BAR_ICONS:
             for suffix, color in tones.items():
                 self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
+        self._put('icon_github', bar_icon('github', px(18), c['fg']))      # logo GitHub chỉ được trắng / đen (brand.github.com)
         self._put('arrow_right', arrow_icon(px(12), c['muted'], False))     # mục gập / mở (Expander)
         self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
         # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
@@ -522,17 +531,31 @@ class Tip:
 
 
 class IconBar:
-    """4 nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền.
-    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút."""
+    """Nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền; cách ra một
+    khoảng là 2 nút liên kết chung của Arkysuite: GitHub, Ủng hộ (support.py).
+    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút.
+    `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của 2 nút liên kết."""
     ORDER = ('sound', 'pin', 'size', 'theme')
+    LINKS = ('github', 'sponsor')
 
-    def __init__(self, parent, skin, commands, tips):
-        self.skin, self.buttons, self.tips = skin, {}, {}
+    def __init__(self, parent, skin, commands, tips, lang=lambda: 'en'):
+        self.skin, self.buttons, self.tips, self.lang = skin, {}, {}, lang
         self.frame = ttk.Frame(parent)
         for key in self.ORDER:
             button = ttk.Button(self.frame, style='Icon.TButton', command=commands[key], takefocus=False)
             button.pack(side='left', padx=(skin.px(5) if self.buttons else 0, 0))
             self.buttons[key], self.tips[key] = button, Tip(button, tips[key])
+        self.link_tips = {}
+        for key, icon, command in (('github', 'github', support.open_repo), ('sponsor', 'heart', self.support)):
+            button = ttk.Button(self.frame, style='Icon.TButton', command=command, takefocus=False)
+            button.pack(side='left', padx=(skin.px(14) if key == 'github' else skin.px(5), 0))     # nhóm riêng
+            tip = self.link_tips[key] = Tip(button, '')
+            button.bind('<Enter>', lambda e, k=key, w=tip: setattr(w, 'text', support.text('tip_' + k, self.lang())), add='+')
+            self.buttons[key] = button
+            self.show(key, icon)
+
+    def support(self):
+        support.support_menu(self.buttons['sponsor'], self.skin.colors, self.lang())
 
     def show(self, key, icon, on=None, enabled=True, tip=None):
         """on: True = đang bật (màu nhấn), False = đang tắt (xám), None = nút hành động (màu chữ nhạt)."""

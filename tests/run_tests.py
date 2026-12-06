@@ -196,6 +196,44 @@ class HubTest(unittest.TestCase):
         self.assertEqual((h.cfg['checked'], h.cfg['latest']), (0, 'v' + hub.VERSION))
         self.assertFalse(news.winfo_ismapped())
 
+    def test_check_for_updates(self):
+        """Kiểm tra bản cập nhật (menu dưới Arky): hỏi GitHub ngay, kể cả khi đã tắt báo bản mới; luôn trả lời trong bong bóng,
+        kể cả bản đã bấm × trước đó; không hỏi được thì hỏi có mở trang tải về không."""
+        self.latest = 'v' + hub.VERSION
+        h = self.open(tool='secret-shop', accepted=[], updates=False)
+        news = h.bubble
+        self.pump(0.3)
+        self.assertEqual(self.asked, [])                        # đã tắt báo bản mới: không tự hỏi
+        h.check_now()
+        self.assertEqual(news.itemcget(h.news, 'text'), 'Checking for updates…')
+        h.check_now()                                           # đang hỏi: bấm thêm không hỏi thêm
+        self.wait(lambda: h.manual == 'latest', what='đã là bản mới nhất')
+        self.pump(0.3)
+        self.assertEqual(self.asked, [1])
+        self.assertTrue(news.winfo_ismapped())
+        self.assertEqual(news.itemcget(h.news, 'text'), f'You have the latest version ({hub.VERSION})')
+        self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'hidden')
+        h.news_close.event_generate('<Button-1>')               # ×: chỉ ẩn bong bóng, không ghi là bỏ qua bản nào
+        self.pump(0.3)
+        self.assertFalse(news.winfo_ismapped())
+        self.assertIsNone(hub.load_settings(self.settings)['dismissed'])
+        self.latest, h.cfg['dismissed'] = 'v99.0.0', 'v99.0.0'   # bản mới đã bấm × trước đó: hỏi tay thì vẫn báo
+        h.check_now()
+        self.wait(lambda: h.manual == 'news', what='có bản mới')
+        self.pump(0.3)
+        self.assertTrue(news.winfo_ismapped())
+        self.assertEqual(news.itemcget(h.news, 'text'), 'Version 99.0.0 is out!')
+        self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'normal')
+        h.news_close.event_generate('<Button-1>')
+        self.pump(0.3)
+        self.assertFalse(news.winfo_ismapped())
+        self.latest = None                                      # không vào được mạng: hộp thoại, Có -> mở trang tải về
+        with mock.patch.object(hub.messagebox, 'askyesno', return_value=True) as ask, mock.patch.object(hub.webbrowser, 'open') as browse:
+            h.check_now()
+            self.wait(lambda: ask.called, what='hộp thoại không kiểm tra được')
+            browse.assert_called_once_with(hub.RELEASES)
+        self.assertFalse(news.winfo_ismapped())
+
     def test_warning_before_a_tool_that_clicks(self):
         h = self.open(tool='secret-shop', accepted=[])
         shown = lambda: (h.notice_text.cget('text'), h.again.cget('text'), bool(h.cancel.winfo_manager()))      # noqa: E731
@@ -266,6 +304,17 @@ class HubTest(unittest.TestCase):
         h.set_language('en')
         self.wait(lambda: self.shop.label.cget('text') == 'Not started', what='Secret Shop đổi lại tiếng Anh')
         self.wait(lambda: self.ask(self.draft, 'out = a.tabs.tab(a.tab_heroes, "text")') == 'My heroes', what='Draft Helper đổi lại')
+        # trong cửa sổ chung, ngôn ngữ chỉ đổi ở menu dưới Arky: không có ô Ngôn ngữ trong Nâng cao của tool
+        self.assertEqual(self.ask(self.shop, 'out = a.lang_box.master.winfo_manager()'), '')
+        self.assertEqual(self.ask(self.draft, 'out = a.lang_box.winfo_manager()'), '')
+        # 2 nút liên kết chung ở cuối thanh biểu tượng: GitHub mở trang mã nguồn; Ủng hộ mở menu (mục chưa có thì mờ)
+        for page, bar in ((self.shop, 'bar'), (self.draft, 'icons')):
+            self.assertEqual(self.ask(page, f'import support; got = []; support.webbrowser.open = got.append; '
+                                            f'a.{bar}.buttons["github"].invoke(); out = got'), ['https://github.com/maiduchung2004/arkysuite'])
+        menu = self.ask(self.shop, 'import support; menus = []; tk.Menu.tk_popup = lambda m, x, y: menus.append(m); '
+                                   'support.QR_FILE = "missing.png"; a.bar.buttons["sponsor"].invoke(); m = menus[0]; '
+                                   'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1)]')
+        self.assertEqual(menu, [['GitHub Sponsors', 'normal'], ['Bank transfer QR (Vietnam) (coming soon)', 'disabled']])
 
         # thu gọn: chỉ còn gợi ý, danh sách tool ẩn đi
         self.ask(self.draft, 'a.toggle_compact()')
@@ -366,6 +415,7 @@ class HubTest(unittest.TestCase):
         self.ready(self.repeat)
         self.fits(self.repeat)
         self.assertEqual(self.ask(self.repeat, 'out = a.cfg.theme'), 'dark')            # cài đặt mặc định của tool là nền sáng
+        self.assertEqual(self.ask(self.repeat, 'out = a.lang_box.master.winfo_manager()'), '')   # ngôn ngữ: menu dưới Arky
         self.ask(self.repeat, 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')
         self.wait(lambda: h.root.state() == 'withdrawn', what='cửa sổ chung ẩn khi có thanh nhỏ')
         self.ask(self.repeat, 'a.hide_tracker()')
