@@ -6,7 +6,7 @@ import webbrowser
 from tkinter import ttk
 
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'
-SPONSOR_URL = 'https://github.com/sponsors/maiduchung2004'     # trang đang chờ GitHub duyệt (06/12): xem đã mở trước khi phát hành
+SPONSOR_URL = ''     # https://github.com/sponsors/maiduchung2004 khi GitHub duyệt xong (07/12 vẫn chờ); để trống: "coming soon"
 QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'donate_qr.png')
 
 TEXTS = {

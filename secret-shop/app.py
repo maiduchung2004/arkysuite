@@ -265,6 +265,7 @@ class App:
         # game, địa chỉ ADB nằm trong Nâng cao; ghim là nút góc trên)
         self.emu_window = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H), serial=self.settings.get('adb_serial') or None)
         self.search_id = 0                      # find_game: lần tìm giả lập mới nhất (kết quả cũ hơn thì bỏ)
+        self.searching = False                  # find_game: đang tìm giả lập ở luồng nền (Quét thử / Bắt đầu đang khoá)
         _, sec = self.section(left, 'sec_game')
         track = ttk.Frame(sec, style='SegTrack.TFrame')
         track.pack(anchor='w', pady=(0, 6))
@@ -920,6 +921,10 @@ class App:
         đầu khoá tới khi có kết quả, giao diện không đứng. Xong thì gọi then()."""
         self.search_id += 1
         if not self.emulator_mode() or self.bot:
+            if self.searching and not self.bot:     # về Steam khi lần tìm giả lập chưa xong: mở lại 2 nút lần tìm đó đã khoá
+                self.scan_btn.config(state='normal')
+                self.start_btn.config(state='normal')
+            self.searching = False
             self.find_window()
             then and then()
             return
@@ -945,13 +950,14 @@ class App:
             self.emu_window, self.window = game, game
             old.close()
             self.window_found, self.window_size = box[0], game.size
+            self.searching = False
             self.scan_btn.config(state='normal')
             self.start_btn.config(state='normal')
             self.show_window_status()
             then and then()
 
         threading.Thread(target=work, daemon=True).start()
-        self.window_found = False
+        self.window_found, self.searching = False, True
         self.win_label.config(text='● ' + t('emu_searching'), foreground=self.palette()['muted'])
         self.show_rows(None)
         self.scan_btn.config(state='disabled')
@@ -1016,6 +1022,10 @@ class App:
                 self.find_game()
 
     def show_emulator_status(self):
+        if self.searching:                      # đổi nền / ngôn ngữ khi đang tìm (find_game): vẫn báo đang tìm
+            self.win_label.config(text='● ' + t('emu_searching'), foreground=self.palette()['muted'])
+            self.show_rows(None)
+            return
         w, c = self.emu_window, self.palette()
         if self.window_found:
             text = (t('emu_found', name=w.emulator, w=w.size[0], h=w.size[1]) if w.size[0]

@@ -37,8 +37,8 @@ Chương trình không có chữ ký số: nếu Windows hiện *"Windows protec
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
 `(Get-FileHash Arkysuite-Setup.exe).Hash` với `Arkysuite-Setup.exe.sha256`.
 
-**Cập nhật:** khi có bản mới, Arky (góc dưới bên trái) sẽ báo. Chạy file `Arkysuite-Setup.exe` mới: nó thay bản cũ và giữ nguyên
-cài đặt của bạn.
+**Cập nhật:** khi có bản mới, Arky (góc dưới bên trái) sẽ báo; muốn tự kiểm tra, bấm vào số phiên bản dưới Arky rồi chọn
+*Kiểm tra bản cập nhật*. Chạy file `Arkysuite-Setup.exe` mới: nó thay bản cũ và giữ nguyên cài đặt của bạn.
 **Gỡ cài đặt:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Cài đặt của bạn vẫn còn trong các thư mục dữ liệu ghi ở
 dưới; muốn thì xoá luôn.
 
@@ -57,8 +57,8 @@ dưới; muốn thì xoá luôn.
 Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. Arkysuite không đọc bộ nhớ, file hay lưu lượng mạng của game.
 Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi) và `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
 
-Arkysuite hỏi `api.github.com` tối đa một lần mỗi ngày xem có bản mới không (bấm vào số phiên bản dưới Arky để tắt).
-Ngoài ra chỉ Draft Helper dùng internet:
+Arkysuite hỏi `api.github.com` tối đa một lần mỗi ngày xem có bản mới không (bấm vào số phiên bản dưới Arky để tắt), và khi bạn
+bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|
@@ -83,7 +83,7 @@ không bao giờ đụng tới game).
 | Đường dẫn | Nội dung |
 |---|---|
 | `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
-| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng |
+| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng, nút GitHub và Ủng hộ |
 | `secret-shop/`, `auto-repeat-battle/`, `draft-helper/` | Ba tool, mỗi tool một tiến trình riêng |
 | `docs/` | Trang web, logo và ảnh |
 | `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
