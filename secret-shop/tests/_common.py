@@ -72,6 +72,10 @@ def ui_data(settings=None):
     if not hasattr(app.App, 'real_setup_hotkey'):
         app.App.real_setup_hotkey = app.App.setup_hotkey      # giữ hàm thật cho test_stop_key (dùng với phím giả)
     app.App.setup_hotkey = lambda self, *a: True
+    app.detect_emulators = lambda: []                       # không bao giờ dò / kết nối giả lập thật
+    if not hasattr(app.AdbGame, 'real_find'):
+        app.AdbGame.real_find = app.AdbGame.find            # giữ hàm thật cho test_emulator (dùng với ADB giả)
+    app.AdbGame.find = lambda self, emulators=None: False
     return data
 
 

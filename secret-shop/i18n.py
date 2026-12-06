@@ -267,7 +267,59 @@ STRINGS = {
     'lim_max_friendship': {'vi': 'Mua Friendship tối đa', 'en': 'Max Friendship buys'},
     'lim_max_refreshes': {'vi': 'Refresh tối đa', 'en': 'Max refreshes'},
     'btn_find': {'vi': 'Tìm lại', 'en': 'Find again'},
-    'sec_game': {'vi': 'Cửa sổ game', 'en': 'Game window'},
+    'sec_game': {'vi': 'Game', 'en': 'Game'},
+    'src_steam': {'vi': 'Steam', 'en': 'Steam'},
+    'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
+    'emu_found': {'vi': '{name} ({w} × {h})', 'en': '{name} ({w} × {h})'},
+    'emu_found_nosize': {'vi': '{name} (chưa chụp được màn hình)', 'en': '{name} (cannot capture the screen yet)'},
+    'emu_none': {'vi': 'Không thấy giả lập nào đang chạy', 'en': 'No emulator is running'},
+    'emu_adb_off': {'vi': 'BlueStacks đang tắt ADB', 'en': 'ADB is off in BlueStacks'},
+    'emu_no_device': {'vi': 'Chưa kết nối được giả lập qua ADB', 'en': 'Cannot connect to the emulator over ADB'},
+    'emu_adb_refused': {'vi': 'Giả lập đang chặn lệnh ADB', 'en': 'The emulator is blocking ADB commands'},
+    'emu_help': {'vi': 'Cách bật ADB', 'en': 'How to turn on ADB'},
+    'btn_enable_adb': {'vi': 'Bật ADB giúp tôi', 'en': 'Turn on ADB for me'},
+    'title_enable_adb': {'vi': 'Bật ADB cho BlueStacks', 'en': 'Turn on ADB in BlueStacks'},
+    'msg_enable_adb': {
+        'vi': 'BlueStacks chỉ nhận thay đổi này khi mở lại.\n\nBấm OK rồi đóng BlueStacks (nút X ở góc trên bên phải). '
+              'BlueStacks đóng hẳn thì tool bật ADB. Sau đó mở lại BlueStacks, vào Epic Seven → Secret Shop rồi bấm '
+              'Tìm lại.',
+        'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
+              'right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, go to Epic Seven '
+              '→ Secret Shop and press Find again.'},
+    'emu_wait_close': {'vi': 'Đang chờ BlueStacks đóng…', 'en': 'Waiting for BlueStacks to close…'},
+    'emu_adb_on': {'vi': 'ADB đã bật: mở BlueStacks', 'en': 'ADB is on: open BlueStacks'},
+    'log_adb_enabled': {
+        'vi': 'Đã bật ADB cho BlueStacks. Mở lại BlueStacks, vào Secret Shop rồi bấm Tìm lại. (Cài đặt cũ của '
+              'BlueStacks được giữ ở {path})',
+        'en': 'ADB is now on in BlueStacks. Open BlueStacks again, go to the Secret Shop and press Find again. (The old '
+              'BlueStacks settings are kept in {path})'},
+    'log_adb_wait_over': {
+        'vi': 'Chờ quá 10 phút mà BlueStacks chưa đóng: chưa bật ADB. Bấm "Bật ADB giúp tôi" lần nữa khi sẵn sàng.',
+        'en': 'BlueStacks did not close within 10 minutes, so ADB was not turned on. Press "Turn on ADB for me" again '
+              'when ready.'},
+    'err_enable_adb': {
+        'vi': 'Không sửa được cài đặt của BlueStacks ({e}).\n\nHãy bật tay: trong BlueStacks mở Cài đặt → Nâng cao → '
+              'bật Android Debug Bridge (ADB).',
+        'en': 'Could not change the BlueStacks settings ({e}).\n\nTurn it on yourself: in BlueStacks open Settings → '
+              'Advanced → turn on Android Debug Bridge (ADB).'},
+    'err_emu_adb_off': {
+        'vi': 'BlueStacks đang tắt ADB nên tool không bấm được vào game. Bấm "Bật ADB giúp tôi" ở mục Game.',
+        'en': 'ADB is off in BlueStacks, so the tool cannot tap in the game. Press "Turn on ADB for me" under Game.'},
+    'adb_address': {'vi': 'Địa chỉ ADB:', 'en': 'ADB address:'},
+    'ph_auto': {'vi': 'tự dò', 'en': 'auto'},
+    'err_emu_none': {
+        'vi': 'Không kết nối được giả lập. Bật ADB trong giả lập (bấm "Cách bật ADB") rồi bấm Tìm lại.',
+        'en': 'Cannot connect to the emulator. Turn on ADB in the emulator (see "How to turn on ADB"), then press '
+              'Find again.'},
+    'err_emu_no_game': {
+        'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở game, vào Secret Shop rồi bấm lại.',
+        'en': 'Epic Seven is not open in the emulator ({name}). Open the game on the Secret Shop, then try again.'},
+    'err_emu_ratio': {
+        'vi': 'Màn hình giả lập đang là {w} × {h}. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang '
+              '(1280 × 720 hoặc 1920 × 1080) rồi bấm lại.',
+        'en': 'The emulator screen is {w} × {h}. In the emulator settings, choose a 16:9 landscape resolution '
+              '(1280 × 720 or 1920 × 1080), then try again.'},
+    'log_source': {'vi': 'Chạy trên: {where}', 'en': 'Running on: {where}'},
     'size_label': {'vi': 'Kích thước:', 'en': 'Size:'},
     'btn_apply': {'vi': 'Áp dụng', 'en': 'Apply'},
     'pin_game': {'vi': 'Ghim game lên trên cùng', 'en': 'Keep game on top'},

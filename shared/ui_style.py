@@ -368,6 +368,23 @@ class Skin:
         self._put('field_disabled', field(mix(c['bg'], c['card'], 0.5), mix(c['card'], c['border'], 0.4)))
         self._put('field_bad', field(c['panel'], c['bad'], 1.6))
         self._put('chevron', chevron(px(10), px(6), c['muted'], gap=px(7)))
+        # nút chia đoạn (chọn một trong vài lựa chọn luôn hiện đủ, vd. Steam / Giả lập): rãnh lõm, đoạn đang chọn nổi
+        # lên bằng nền sáng hơn (Apple HIG segmented control, Fluent SegmentedControl); không dùng màu nhấn
+        sr = px(5)
+        ssize, sb = 2 * sr + px(8), sr + px(2)
+        track = mix(c['card'], c['bg'], 0.6)
+
+        def seg(fill, border=None):
+            return stretch(rounded_rect(ssize, ssize, sr, fill, border), sb, sb, px(240), px(48))
+        self._put('seg_track', seg(track, mix(c['card'], c['border'], 0.55)))
+        self._put('seg_on', seg(c['panel'], mix(c['panel'], c['border'], 0.8)))
+        self._put('seg_off', seg(track))
+        self._put('seg_off_hover', seg(mix(track, c['panel'], 0.45)))
+        self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4)))
+        self.style.configure('Seg.TRadiobutton', foreground=c['muted'], font=(FONT, 9), anchor='center',
+                             padding=(px(12), px(2)))
+        self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
+                                                       ('active', c['fg'])])
         self._put('chevron_disabled', chevron(px(10), px(6), c['disabled'], gap=px(7)))
         # biểu tượng ⓘ cạnh tiêu đề mục (bấm để xem giải thích): xám nhạt, rê chuột thì màu nhấn
         self._put('info', info_icon(px(14), c['muted']))
@@ -442,6 +459,15 @@ class Skin:
                              height=0, sticky='nsew')
             s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': [
                 ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})])
+        sb = self.px(5) + self.px(2)
+        s.element_create('Seg.track', 'image', im['seg_track'], border=sb, padding=self.px(2), width=0, height=0,
+                         sticky='nsew')
+        s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])
+        s.element_create('Seg.button', 'image', im['seg_off'], ('disabled', 'selected', im['seg_on_disabled']),
+                         ('disabled', im['seg_off']), ('selected', im['seg_on']), ('active', im['seg_off_hover']),
+                         border=sb, padding=0, width=0, height=0, sticky='nsew')
+        s.layout('Seg.TRadiobutton', [('Seg.button', {'sticky': 'nsew', 'children': [
+            ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Radiobutton.label', {'sticky': ''})]})]})])
         s.element_create('Round.card', 'image', im['card'], border=cr + self.px(2), padding=0, width=0, height=0,
                          sticky='nsew')
         s.layout('Card.TFrame', [('Round.card', {'sticky': 'nsew'})])

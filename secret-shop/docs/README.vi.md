@@ -1,8 +1,8 @@
-# Tự refresh Secret Shop cho Epic Seven (Steam, PC)
+# Tự refresh Secret Shop cho Epic Seven (Steam hoặc giả lập Android, PC)
 
 [English](../README.md) | **Tiếng Việt**
 
-Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC) và mua **Covenant Bookmarks**, **Mystic Medals**,
+Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC, hoặc bản Android trong [giả lập](#giả-lập)) và mua **Covenant Bookmarks**, **Mystic Medals**,
 **Friendship Points** trong giới hạn bạn đặt. Tool chạy ngầm: chuột và bàn phím vẫn dùng bình thường, cửa sổ khác có thể che game.
 
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
@@ -23,27 +23,51 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
 
 ## Cách dùng
 
-Game phải để tiếng Anh và chạy ở chế độ cửa sổ.
+Game phải để tiếng Anh và chạy ở chế độ cửa sổ. Dùng giả lập thì xem mục [Giả lập](#giả-lập) trước.
 
 1. Trong game, mở **Secret Shop** và đóng hết popup.
-2. Chọn *Secret Shop* trong Arkysuite. Mục *Cửa sổ game* phải báo *Đã tìm thấy*.
+2. Chọn *Secret Shop* trong Arkysuite, rồi chọn **Steam** hoặc **Giả lập** ở đầu mục *Game*. Mục này phải báo *Đã tìm thấy*
+   (Steam) hoặc tên giả lập kèm độ phân giải màn hình.
 3. Bấm **Quét thử**: tool không bấm gì, chỉ cuộn danh sách và hiện số vàng / Skystone, các món nó đọc được. Kiểm tra lại các số.
 4. Tích các món cần mua, đặt giới hạn, bấm **Bắt đầu**. Nếu cần, tool tự đổi cửa sổ game về 16:9 trước (mặc định 1280 × 720).
 5. **Dừng** (hoặc phím tắt) dừng sau thao tác đang làm. **Tạm dừng** để bạn dùng game; quay lại shop rồi bấm **Chạy tiếp**.
 
 Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10 giây thì tool dừng hẳn, để không bấm nhầm vào thứ bạn vừa mở.
 
+## Giả lập
+
+Secret Shop cũng chạy được với bản Android của game trong giả lập trên PC: BlueStacks 5, MuMu Player 12, LDPlayer 9,
+NoxPlayer hoặc MEmu. Tool nói chuyện với giả lập qua ADB (Android Debug Bridge), giống công cụ của chính các giả lập, nên cửa
+sổ giả lập có thể bị cửa sổ khác che.
+
+1. Bật ADB trong giả lập:
+
+   | Giả lập | Bật ở đâu |
+   |---|---|
+   | BlueStacks 5 | Trong tool bấm **Bật ADB giúp tôi**, đóng BlueStacks khi được nhắc rồi mở lại. Bật tay: Settings → Advanced → bật **Android Debug Bridge (ADB)** → Save changes |
+   | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
+   | MuMu Player 12, NoxPlayer, MEmu | Thường đã bật sẵn |
+
+2. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang: **1280 × 720** hoặc **1920 × 1080**.
+3. Mở game (tiếng Anh) ở Secret Shop, rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
+
+Nếu tool không tìm thấy giả lập (ví dụ BlueStacks dùng Hyper-V, hoặc giả lập để mạng kiểu bridge), nhập địa chỉ ADB mà giả lập
+hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). Mở nhiều giả lập cùng lúc thì chọn một máy trong danh sách
+dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool không dùng được.
+
 ## Cài đặt trong tool
 
 | Mục | Ý nghĩa |
 |---|---|
+| Steam / Giả lập | Game đang chạy ở đâu. Tool nhớ lựa chọn của bạn; lần đầu tool chọn cái nó tìm thấy |
 | Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ trong lúc chạy |
-| *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
-| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
+| *Nâng cao:* Kích thước + Áp dụng | Chỉ với Steam. Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Chỉ với Steam. Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
+| *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
@@ -63,6 +87,10 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 |---|---|
 | Không thấy màn hình Secret Shop | Mở Secret Shop, đóng hết popup, để game tiếng Anh rồi bấm **Bắt đầu** lại |
 | Đang mở nhiều cửa sổ Epic Seven | Đóng bớt cửa sổ game |
+| BlueStacks đang tắt ADB | Bấm **Bật ADB giúp tôi** ở mục *Game*, đóng BlueStacks, mở lại vào Secret Shop rồi bấm **Tìm lại** |
+| Chưa kết nối được giả lập qua ADB / Giả lập đang chặn lệnh ADB | Bật ADB trong giả lập (xem [Giả lập](#giả-lập)) rồi bấm **Tìm lại** |
+| Epic Seven chưa mở trong giả lập | Mở game ở Secret Shop rồi bấm **Bắt đầu** lại |
+| Màn hình giả lập đang là R × C | Chọn 1280 × 720 hoặc 1920 × 1080 (16:9, nằm ngang) trong cài đặt giả lập |
 | Không cuộn được danh sách / Chuột thật di chuyển trên cửa sổ game liên tục | Không để chuột trên game khi tool chạy, rồi bắt đầu lại |
 | Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại và không bao giờ bấm lại Refresh / Buy. Nếu tool dừng, xem lại shop rồi bắt đầu lại |
 | Màn hình game đã đổi trong lúc chờ chuột thật | Quay lại Secret Shop rồi bắt đầu lại |

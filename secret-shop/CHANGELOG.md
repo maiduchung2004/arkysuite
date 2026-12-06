@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.0 — 2026-12-06
+
+- **Secret Shop runs in Android emulators.** It now works with the Android version of the game in BlueStacks 5,
+  MuMu Player 12, LDPlayer 9, NoxPlayer or MEmu, through ADB (Android Debug Bridge). Choose **Steam** or **Emulator** at the
+  top of the *Game* box. The tool finds a running emulator by itself, shows its name and screen size, and lets you pick one
+  when several are open. The emulator window can be covered or minimized while the tool runs.
+- **Turn on ADB for me (BlueStacks).** When ADB is off in BlueStacks, the *Game* box says so and offers a button that turns
+  it on: close BlueStacks when asked, open it again, then press **Find again**. A link explains how to turn ADB on by hand in
+  each emulator.
+- **Checks before an emulator run.** Before **Test scan** or **Start**, the tool checks that the emulator accepts taps, that
+  Epic Seven is open in it, and that the screen is 16:9 landscape (1280 × 720 or 1920 × 1080). The log says which game the
+  run uses, for example *Running on: BlueStacks (emulator-5554, 1920 × 1080)*.
+- *Advanced* shows only the options of the chosen game: *Size* and *Restore the game when minimized* for Steam, *ADB
+  address* for an emulator (leave it empty to let the tool find the emulator).
+
 ## 2.1.2 — 2026-12-06
 
 - **Secret Shop tells you when it restores a minimized game.** With *Restore the game when minimized* on (the default),
