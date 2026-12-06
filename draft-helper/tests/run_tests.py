@@ -619,6 +619,7 @@ class Interface(unittest.TestCase):
 
     def test_vietnamese(self):
         a = self.open(start=False)
+        self.assertEqual(a.lang_box.winfo_manager(), 'grid')        # chạy riêng: có ô Ngôn ngữ (cửa sổ chung: menu dưới Arky)
         a.lang_box.current(1)
         a.lang_box.event_generate('<<ComboboxSelected>>')
         a.root.update()

@@ -143,8 +143,9 @@ def detect_emulators(processes=None):
     return found
 
 
-def port_open(serial, timeout=0.3):
-    """True nếu có chương trình đang nghe ở địa chỉ host:cổng (thử mở kết nối TCP, đóng ngay)."""
+def port_open(serial, timeout=0.1):
+    """True nếu có chương trình đang nghe ở địa chỉ host:cổng (thử mở kết nối TCP, đóng ngay). Cổng mở ở localhost trả lời
+    trong ~2 ms; cổng đóng thì Windows chờ hết `timeout` (đo 06/12), nên thời hạn ngắn là đủ."""
     host, _, port = serial.rpartition(':')
     try:
         with socket.create_connection((host, int(port)), timeout=timeout):
@@ -294,6 +295,30 @@ class AdbGame:
             return None
         self.size = (img.shape[1], img.shape[0])
         return img
+
+    def read_size(self):
+        """Độ phân giải màn hình máy, chỉ đọc 12 byte đầu của screencap (rộng, cao, định dạng) rồi dừng: ~50 ms thay vì
+        ~280 ms tải cả khung hình 1920 x 1080 (đo 06/12). Không đọc được -> None, giữ size cũ."""
+        if not self.serial:
+            return None
+        try:
+            proc = subprocess.Popen([self.adb, '-s', self.serial, 'exec-out', 'screencap'], stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        except OSError:
+            return None
+        timer = threading.Timer(5, proc.kill)       # máy treo: không chờ mãi
+        timer.start()
+        try:
+            head = proc.stdout.read(12)
+        finally:
+            timer.cancel()
+            proc.kill()
+            proc.wait()
+        w, h = int.from_bytes(head[0:4], 'little'), int.from_bytes(head[4:8], 'little')
+        if len(head) < 12 or not w or not h:
+            return None
+        self.size = (w, h)
+        return self.size
 
     def capture(self):
         """Ảnh BGR đã chuẩn hoá về khung base, hoặc None nếu không chụp được."""

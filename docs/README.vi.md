@@ -44,8 +44,8 @@ dưới; muốn thì xoá luôn.
 
 ## Nên biết
 
-- Arkysuite có tiếng Anh và tiếng Việt, lúc đầu theo ngôn ngữ của Windows. Đổi ở mục *Nâng cao* của một tool hoặc bấm vào số
-  phiên bản dưới Arky; mọi tool đổi theo.
+- Arkysuite có tiếng Anh và tiếng Việt, lúc đầu theo ngôn ngữ của Windows. Đổi bằng cách bấm vào số phiên bản dưới Arky rồi chọn
+  *Ngôn ngữ*; mọi tool đổi theo.
 - Lần đầu mở Secret Shop hoặc Auto Repeat Battle, bạn phải đồng ý một cảnh báo (*Tôi đã hiểu*) thì tool mới mở.
 - Mỗi lúc chỉ chạy được một tool tự bấm.
 - Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh (một hai phút; nếu đóng giữa chừng, lần mở sau tải tiếp).

@@ -361,7 +361,7 @@ class App:
         # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
-                             {key: t('tip_' + key) for key in IconBar.ORDER})
+                             {key: t('tip_' + key) for key in IconBar.ORDER}, lang=i18n.get_language)
         self.icons.frame.pack(side='right')
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
@@ -488,7 +488,7 @@ class App:
         self.log_box = tk.Text(self.update_view, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
                                wrap='word', padx=px(6), pady=px(4))
         self.log_box.pack(fill='both', expand=True, pady=(px(6), 0))
-        # Nâng cao: số người chơi lấy trận (mặc định đủ dùng), ngôn ngữ (chung cho cả Arkysuite khi nằm trong cửa sổ chung)
+        # Nâng cao: số người chơi lấy trận (mặc định đủ dùng), ngôn ngữ (chỉ khi tool chạy riêng)
         self.data_more = Expander(body, self.skin)
         self._tr(self.data_more.label, 'advanced')
         grid = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
@@ -497,11 +497,13 @@ class App:
         self.players_box = ttk.Combobox(grid, state='readonly', width=30, style='Card.TCombobox')
         self.players_box.bind('<<ComboboxSelected>>', self.players_chosen)
         self.players_box.grid(row=0, column=1, sticky='w')
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lang_label').grid(row=1, column=0, sticky='w', padx=(0, px(6)), pady=(px(6), 0))
+        lang_label = self._tr(ttk.Label(grid, style='Card.TLabel'), 'lang_label')
         self.lang_box = ttk.Combobox(grid, values=list(i18n.LANGUAGES.values()), state='readonly', width=12, style='Card.TCombobox')
         self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
         self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.set_language(list(i18n.LANGUAGES)[self.lang_box.current()]))
-        self.lang_box.grid(row=1, column=1, sticky='w', pady=(px(6), 0))
+        if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
+            lang_label.grid(row=1, column=0, sticky='w', padx=(0, px(6)), pady=(px(6), 0))
+            self.lang_box.grid(row=1, column=1, sticky='w', pady=(px(6), 0))
         self.show_players()
         self.show_data()
 
