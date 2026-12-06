@@ -49,8 +49,8 @@
 - **Installer instead of a zip:** download `Arkysuite-Setup.exe` and run it. It installs Arkysuite for your Windows
   account only (no administrator rights), adds it to the Start menu (and the desktop if you like) and can be removed in
   *Settings → Apps*. A new version installs over the old one and keeps your settings.
-- **One language for all of Arkysuite, English or Vietnamese:** Draft Helper and the shared window now also speak
-  Vietnamese. Arkysuite starts in the language of Windows; change it in a tool's *Advanced* section or by clicking the
+- **One language for all of Arkysuite, English or Vietnamese:** Draft Helper and the shared window are now also
+  available in Vietnamese. Arkysuite starts in the language of Windows; change it in a tool's *Advanced* section or by clicking the
   version number under Arky, and every tool follows.
 - **Simpler window, one fixed size for every tool** (Arkysuite is 1280 × 720, 16:9, so switching tools never resizes
   it). Sound, pin, small bar and theme are four icons at the top right. *Items to buy* has the maximum number of buys
