@@ -599,23 +599,53 @@ class VersionTest(unittest.TestCase):
                 return self.body
         for body, want in ((b'{"tag_name": "v2.1.0", "html_url": "x"}', 'v2.1.0'), (b'{"tag_name": "latest"}', None), (b'[]', None),
                            (b'<html>', None)):
-            with mock.patch.object(hub.urllib.request, 'urlopen', return_value=Reply(body)) as get:
+            with mock.patch('urllib.request.urlopen', return_value=Reply(body)) as get:
                 self.assertEqual(hub.fetch_latest(), want, body)
             req = get.call_args[0][0]
             self.assertEqual(req.full_url, hub.LATEST_API)
             self.assertTrue(req.full_url.startswith('https://api.github.com/repos/maiduchung2004/arkysuite/'))
-        with mock.patch.object(hub.urllib.request, 'urlopen', side_effect=OSError('offline')):
+        with mock.patch('urllib.request.urlopen', side_effect=OSError('offline')):
             self.assertIsNone(hub.fetch_latest())
 
 
 class FrozenTest(unittest.TestCase):
     def test_only_known_scripts(self):
-        with mock.patch.object(hub.runpy, 'run_path') as run:
+        with mock.patch.object(hub.runpy, '_run_module_code') as run:
             for bad in ('../x.py', 'secret-shop/tests/run_tests.py', 'C:/x.py'):
                 self.assertEqual(hub.run_script(bad, []), 2)
             run.assert_not_called()
         for script in hub.SCRIPTS:
             self.assertTrue(os.path.exists(os.path.join(hub.HERE, script)), script)
+
+    def test_precompiled_code(self):
+        """Bản .exe chạy tool từ bản dịch sẵn trong __pycache__ (Arkysuite.spec) khi nó khớp file .py, như runpy.run_path:
+        __name__ '__main__', __file__ là file .py. File .py đã đổi thì chạy mã mới."""
+        import importlib.util
+        import py_compile
+        main = sys.modules['__main__']
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, 't'))
+            src, out = os.path.join(tmp, 't', 'app.py'), os.path.join(tmp, 'out.txt')
+
+            def run(compiled, source, mode):
+                body = 'import sys\nopen({!r}, "w").write(repr(({!r}, __name__, __file__, sys.argv)))\n'
+                with open(src, 'w', encoding='utf-8') as f:
+                    f.write(body.format(out, compiled))
+                py_compile.compile(src, cfile=importlib.util.cache_from_source(src), doraise=True, invalidation_mode=mode)
+                with open(src, 'w', encoding='utf-8') as f:
+                    f.write(body.format(out, source))
+                with mock.patch.object(hub, 'SCRIPTS', ('t/app.py',)), mock.patch.object(hub, 'HERE', tmp), \
+                        mock.patch.object(hub, 'DATA', tmp), mock.patch.dict(os.environ), mock.patch.object(sys, 'argv', ['x']), \
+                        mock.patch.object(sys, 'path', list(sys.path)), mock.patch.object(sys, 'stdout', sys.stdout), \
+                        mock.patch.object(sys, 'stderr', sys.stderr):
+                    self.assertEqual(hub.run_script('t/app.py', ['--a']), 0)
+                with open(out, encoding='utf-8') as f:
+                    return eval(f.read())
+            Mode = py_compile.PycInvalidationMode
+            path = os.path.join(tmp, 't/app.py')
+            self.assertEqual(run('pyc', 'py', Mode.UNCHECKED_HASH), ('pyc', '__main__', path, [path, '--a']))   # bản dịch sẵn được dùng
+            self.assertEqual(run('pyc', 'py', Mode.CHECKED_HASH)[0], 'py')         # không khớp file .py: chạy file .py
+            self.assertIs(sys.modules['__main__'], main)                           # như runpy: trả lại __main__ cũ
 
 
 if __name__ == '__main__':

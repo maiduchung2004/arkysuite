@@ -297,6 +297,7 @@ class Skin:
         self.images = {}
         self.colors = None
         self.created = False
+        self._drawn = {}        # bảng màu đã vẽ -> {tên ảnh: dữ liệu PNG}: đổi lại bảng màu đó thì không vẽ lại
 
     def px(self, n):
         return max(1, int(round(n * self.scale)))
@@ -306,7 +307,7 @@ class Skin:
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
 
     def _put(self, name, rgba):
-        data = png_data(rgba)
+        data = self._drawing[name] = png_data(rgba)
         if name in self.images:
             self.images[name].configure(data=data)
         else:
@@ -317,6 +318,13 @@ class Skin:
         if c == self.colors:                # lúc mở tool, hàm này được gọi hai lần với cùng bảng màu
             return
         self.colors, px = c, self.px
+        self._styles(c)
+        palette = tuple(sorted(c.items()))
+        if palette in self._drawn:              # bảng màu đã vẽ một lần (đổi nền qua lại): dùng lại ảnh đã vẽ
+            for name, data in self._drawn[palette].items():
+                self.images[name].configure(data=data)
+            return
+        self._drawing = {}
         # nút: 4 trạng thái cho mỗi kiểu
         r = px(5)
         size = 2 * r + px(8)
@@ -389,10 +397,6 @@ class Skin:
         self._put('seg_off', seg(track))
         self._put('seg_off_hover', seg(mix(track, c['panel'], 0.45)))
         self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4)))
-        self.style.configure('Seg.TRadiobutton', foreground=c['muted'], font=(FONT, 9), anchor='center',
-                             padding=(px(12), px(2)))
-        self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
-                                                       ('active', c['fg'])])
         self._put('chevron_disabled', chevron(px(10), px(6), c['disabled'], gap=px(7)))
         # biểu tượng ⓘ cạnh tiêu đề mục (bấm để xem giải thích): xám nhạt, rê chuột thì màu nhấn
         self._put('info', info_icon(px(14), c['muted']))
@@ -405,11 +409,6 @@ class Skin:
         self._put('icon_github', bar_icon('github', px(18), c['fg']))      # logo GitHub chỉ được trắng / đen (brand.github.com)
         self._put('arrow_right', arrow_icon(px(12), c['muted'], False))     # mục gập / mở (Expander)
         self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
-        # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
-        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['disabled'], font=(FONT, 8))
-        self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
-                             font=(FONT, 8))
-        self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 9))
         # thanh cuộn mảnh (không mũi tên) và tab có gạch chân
         tb = px(6)
         self._put('thumb', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.45)), 0, tb, None,
@@ -424,9 +423,23 @@ class Skin:
         for key in self.PILLS:
             self._put(f'pill_{key}', stretch(rounded_rect(ph + px(8), ph, ph / 2, mix(c['bg'], c[key], 0.16)),
                                              ph // 2, 0, px(240)))
+        self._drawn[palette] = self._drawing
         if not self.created:
             self._create(r, cr, fr, ph)
             self.created = True
+
+    def _styles(self, c):
+        """Style chữ theo bảng màu (không cần ảnh)."""
+        px = self.px
+        self.style.configure('Seg.TRadiobutton', foreground=c['muted'], font=(FONT, 9), anchor='center',
+                             padding=(px(12), px(2)))
+        self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
+                                                       ('active', c['fg'])])
+        # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
+        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['disabled'], font=(FONT, 8))
+        self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
+                             font=(FONT, 8))
+        self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 9))
 
     def _create(self, r, cr, fr, ph):
         s, im, px = self.style, self.images, self.px

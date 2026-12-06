@@ -29,7 +29,6 @@ import win32api
 import win32con
 import win32gui
 import win32process
-import win32ui
 
 from i18n import t
 from ocr import NumberReader
@@ -377,6 +376,7 @@ class GameWindow:
         if rect is None:
             return None
         ox, oy, w, h, cw, ch = rect
+        import win32ui          # nạp khi chụp lần đầu (~40 ms): không làm chậm lúc mở tool
         hwnd_dc = win32gui.GetWindowDC(self.hwnd)
         mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
         mem_dc = mfc_dc.CreateCompatibleDC()

@@ -46,9 +46,11 @@ class Recorder:
         return self.vision.names.get(code, code) if code else '?'
 
     def feed(self, t, img):
-        """Trả về True nếu đang trong một trận draft."""
+        """Trả về True nếu đang trong một trận draft. Đọc ảnh (15-20 ms) nằm ngoài `lock`: giao diện không phải chờ."""
         with self.lock:
-            reading = self.vision.read(img, self.tracker.known) if img is not None else None
+            known = self.tracker.known and {s: list(cards) for s, cards in self.tracker.known.items()}
+        reading = self.vision.read(img, known) if img is not None else None
+        with self.lock:
             for kind, data in self.tracker.update(t, reading):
                 if kind == 'end':
                     self.finish(data)

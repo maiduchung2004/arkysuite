@@ -3,7 +3,9 @@
 import ast
 import glob
 import importlib.metadata
+import importlib.util
 import os
+import py_compile
 import shutil
 import sys
 
@@ -41,6 +43,12 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='ass
 coll = COLLECT(exe, a.binaries, a.datas, name='Arkysuite', upx=False)
 for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json'):      # keep the dates: the app takes the newer copy
     shutil.copystat(f'draft-helper/{name}', os.path.join(coll.name, '_internal', 'draft-helper', name))
+# Precompile the tools' code: the .exe cannot write .pyc files, so every tool start compiled it again (20-35 ms).
+# CHECKED_HASH: Python compares the hash with the .py file before use, so file dates after installing do not matter
+for path, folder in code:
+    dest = os.path.join(coll.name, '_internal', folder, os.path.basename(path))
+    py_compile.compile(dest, cfile=importlib.util.cache_from_source(dest), dfile=f'{folder}/{os.path.basename(path)}',
+                       doraise=True, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)   # dfile: no build path inside
 shutil.copy2('LICENSE', coll.name)
 shutil.copy2(os.path.join(sys.base_prefix, 'LICENSE.txt'), os.path.join(coll.name, 'licenses-python.txt'))
 for package in ('opencv-python-headless', 'numpy', 'pywin32'):
