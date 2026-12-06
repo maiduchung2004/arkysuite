@@ -190,6 +190,8 @@ class App:
     def __init__(self, root=None):
         self.root = root or tk.Tk()
         self.hub = root if isinstance(root, EmbeddedRoot) else None      # đang nằm trong cửa sổ chung Arkysuite
+        if not self.hub:
+            self.root.withdraw()        # chạy riêng: dựng xong mới hiện, cửa sổ hiện một lần đã vẽ đủ (không loé trắng, đổi cỡ)
         self.root.title('E7 Secret Shop - Steam')
         self.root.resizable(False, False)       # cỡ cố định, chung cho mọi tool (TOOL_SIZE)
         self.q = queue.Queue()
@@ -481,6 +483,8 @@ class App:
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn
         self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
         self.advanced.toggle()
+        if not self.hub:
+            self.root.deiconify()       # thanh tiêu đề tối đặt lúc còn ẩn (apply_theme) vẫn giữ
         self.root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(150, self.poll)
 
@@ -1518,7 +1522,8 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons = {}
-        for row in e7bot.read_history():
+        rows = e7bot.read_history(limit=None)     # đọc history.csv một lần: 200 dòng mới nhất cho bảng, tất cả cho dòng tổng
+        for row in rows[:200]:
             when, minutes, refresh, sky, gold, cov, mys, fp, reason = row
             try:
                 gold = compact(int(gold)) or '0'
@@ -1526,7 +1531,7 @@ class App:
                 pass
             iid = self.history.insert('', 'end', values=(when[:16], minutes, refresh, sky, gold, cov, mys, fp))
             self.history_reasons[iid] = reason
-        self.totals = e7bot.history_totals(e7bot.read_history(limit=None))
+        self.totals = e7bot.history_totals(rows)
         self.render_totals()
         self.show_history_reason()
 

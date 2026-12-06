@@ -18,7 +18,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-import urllib.request
 import webbrowser
 from ctypes import wintypes
 from tkinter import messagebox
@@ -123,6 +122,7 @@ def version_tuple(text):
 
 def fetch_latest():
     """Tag của bản phát hành mới nhất trên GitHub (bỏ qua bản nháp, bản thử), None nếu không hỏi được. Chạy ở luồng riêng."""
+    import urllib.request                           # chỉ nạp khi cần (~23 ms): bản .exe chạy file này trước mỗi tool
     req = urllib.request.Request(LATEST_API, headers={'User-Agent': f'{TITLE}/{VERSION}', 'Accept': 'application/vnd.github+json'})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -160,8 +160,14 @@ def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None):
     half_w, half_h = w / 2 - radius, body / 2 - radius
     tri = ((tail[0], body - radius - 2), (tail[1], body - radius - 2), (tail[2], h)) if tail else None    # cạnh trên nằm sâu trong thân
     back, line, fill = _rgb(back), _rgb(edge or fill), _rgb(fill)
-    rows = []
+    # Các dòng ở đoạn thẳng giữa hai góc bo (trên đuôi) giống hệt nhau: tính một dòng rồi dùng lại; màu của mỗi độ phủ
+    # cũng chỉ tính một lần. Ảnh ra giống hệt từng điểm ảnh, nhanh gấp 2-3 lần
+    rows, straight, shades = [], None, {}
     for y in range(h):
+        plain = radius >= 2 and abs(y + 0.5 - body / 2) <= half_h and not (tri and y + 1 >= tri[0][1])
+        if plain and straight:
+            rows.append(straight)
+            continue
         row = []
         for x in range(w):
             qx, qy = abs(x + 0.5 - w / 2) - half_w, abs(y + 0.5 - body / 2) - half_h
@@ -170,9 +176,13 @@ def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None):
                 d = min(d, _triangle_distance(x + 0.5, y + 0.5, tri))
             outer = min(1, max(0, 0.5 - d))
             inner = min(1, max(0, 0.5 - d - 1)) if edge else outer
-            row.append('#' + ''.join(f'{round(b * (1 - outer) + e * (outer - inner) + f * inner):02x}'
-                                     for b, e, f in zip(back, line, fill)))
+            if (outer, inner) not in shades:
+                shades[outer, inner] = '#' + ''.join(f'{round(b * (1 - outer) + e * (outer - inner) + f * inner):02x}'
+                                                     for b, e, f in zip(back, line, fill))
+            row.append(shades[outer, inner])
         rows.append('{' + ' '.join(row) + '}')
+        if plain:
+            straight = rows[-1]
     image = tk.PhotoImage(master=master, width=w, height=h)
     image.put(' '.join(rows))
     return image
@@ -624,10 +634,15 @@ class Hub:
             self.menu.pack_forget()
         elif not self.menu.winfo_manager():
             self.menu.pack(side='left', fill='y', before=self.content)
+        w, h = s.get('minsize') or (1, 1)
+        menu_w = self.menu.winfo_reqwidth() if w > 1 else 0
+        # Cỡ nhỏ nhất đặt trước khi co cửa sổ về cỡ tool cần: lần đầu hiện một tool, cửa sổ không co về cỡ tự nhiên
+        # của tool rồi nở lại (tool phải xếp lại và vẽ lại hai lần)
+        root.minsize(w + menu_w, h)
         root.geometry('')                           # bỏ cỡ người dùng đã kéo ở tool trước
         root.update_idletasks()
-        w, h = s.get('minsize') or (1, 1)
-        root.minsize(w + (self.menu.winfo_reqwidth() if w > 1 else 0), h)
+        if menu_w and self.menu.winfo_reqwidth() != menu_w:  # danh sách tool vừa đổi bề rộng: đặt lại cho đúng
+            root.minsize(w + self.menu.winfo_reqwidth(), h)
         self.allow_resize(s.get('resizable', True))
         root.attributes('-topmost', s.get('topmost', False))
         self.keep_on_screen()
@@ -783,7 +798,11 @@ def run_script(script, args):
             setattr(sys, name, open(os.devnull, 'w', encoding='utf-8'))
     sys.argv, sys.path[:0] = [path, *args], [os.path.dirname(path)]
     try:
-        runpy.run_path(path, run_name='__main__')
+        # như runpy.run_path, nhưng dùng bản dịch sẵn trong __pycache__ (Arkysuite.spec) nếu khớp với file .py: mở tool
+        # khỏi dịch lại mã (bản .exe không ghi được .pyc)
+        import importlib.machinery
+        code = importlib.machinery.SourceFileLoader('__main__', path).get_code('__main__')
+        runpy._run_module_code(code, None, '__main__', pkg_name='', script_name=path)
     except SystemExit as e:
         if isinstance(e.code, str):
             print(e.code, file=sys.stderr)

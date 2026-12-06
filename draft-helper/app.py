@@ -287,6 +287,7 @@ class App:
         self.watcher, self.updater, self.picker, self.hero_win = None, None, None, None
         self.kind, self.heard = None, None          # loại gợi ý đang hiện; lượt đã báo bằng âm thanh
         self.record_fresh, self.record_busy, self.season = False, False, None
+        self.record_late = False                    # tab My record đang ẩn: bảng thành tích vẽ khi mở tab
         self.warm_job, self.auto_job, self.auto_off = None, None, False     # auto_off: người dùng đã bấm Stop trong lần mở này
         self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
@@ -844,6 +845,8 @@ class App:
 
     # ------------------------------------------------------------ thành tích của mình
     def tab_changed(self, _=None):
+        if self.record_late and self.tabs.select() == str(self.tab_record):
+            self.show_record()
         if self.tabs.select() == str(self.tab_record) and self.cfg['account'] and not self.record_fresh:
             self.load_record()
 
@@ -886,6 +889,10 @@ class App:
         self.show_record()
 
     def show_record(self):
+        if self.tabs.select() != str(self.tab_record):     # tab ẩn: vẽ khi mở tab, đổi màu / ngôn ngữ không phải chờ
+            self.record_late = True
+            return
+        self.record_late = False
         account, c = self.cfg['account'], self.palette()
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
         rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=won, n=n) if n else t('no_matches')
