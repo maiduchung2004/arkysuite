@@ -74,7 +74,6 @@ one in the list under the status line. Google Play Games for PC has no ADB, so t
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
 | *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
 | *Advanced:* Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
-| *Advanced:* Language | English or Vietnamese |
 
 ## Safety checks
 

@@ -1,8 +1,10 @@
 """Chạy trên giả lập (ADB): đọc ảnh screencap, dò giả lập / cổng, đổi toạ độ, nút chuyển Steam / Giả lập trên giao diện.
 ADB giả (không chạy adb.exe, không kết nối giả lập thật), dữ liệu tạm."""
+import io
 import os
 import sys
 import tempfile
+import time
 
 import numpy as np
 
@@ -98,12 +100,12 @@ def main():
 
     # 4. kết nối: emulator-5554 và 127.0.0.1:5555 là cùng một máy; máy lạ mang tên giả lập duy nhất đang chạy
     real_run, real_port = adb_game.run_adb, adb_game.port_open
-    real = {k: getattr(AdbGame, k) for k in ('capture_raw', 'game_open')}
+    real = {k: getattr(AdbGame, k) for k in ('capture_raw', 'read_size', 'game_open')}
     AdbGame.find = getattr(AdbGame, 'real_find', AdbGame.find)     # bộ test chung đã tắt hàm này (ui_data)
     fake = FakeAdb(['emulator-5554'], listening={'127.0.0.1:5555', '127.0.0.1:5565'})
     adb_game.run_adb = fake
     asked = []
-    adb_game.port_open = lambda s, timeout=0.3: asked.append(s) or s in fake.listening
+    adb_game.port_open = lambda s, timeout=0.1: asked.append(s) or s in fake.listening
     try:
         emus = [{'name': 'BlueStacks', 'pid': 0, 'adb': 'adb.exe',
                  'serials': ['127.0.0.1:5555', '127.0.0.1:5565', '127.0.0.1:5575']}]
@@ -136,6 +138,30 @@ def main():
                         img.shape == (543, 966, 3) and g.size == (1920, 1080) and sent[0] == 'input tap 960 539'
                         and y[1][0] > y[0][0] and y[1][1] < y[0][1], str(sent)))
         results.append(('Epic Seven đang mở (dumpsys window có epic7)', g.game_open(), ''))
+
+        # 5a. độ phân giải: chỉ đọc 12 byte đầu của screencap rồi dừng adb; không đọc được -> None, giữ cỡ cũ
+        real_popen, killed = adb_game.subprocess.Popen, []
+
+        class Screencap:
+            def __init__(self, data):
+                self.stdout = io.BytesIO(data)
+
+            def kill(self):
+                killed.append(self.stdout.tell())
+
+            def wait(self, timeout=None):
+                return 0
+        try:
+            adb_game.subprocess.Popen = lambda *a, **k: Screencap(raw_image(1280, 720, 16))
+            g7 = AdbGame(serial='emulator-5554')
+            g7.serial, g7.adb = 'emulator-5554', 'adb.exe'
+            got = g7.read_size()
+            adb_game.subprocess.Popen = lambda *a, **k: Screencap(b'')
+            lost = g7.read_size()
+        finally:
+            adb_game.subprocess.Popen = real_popen
+        results.append(('độ phân giải: đọc 12 byte đầu rồi dừng adb (không tải cả ảnh); không đọc được -> giữ cỡ cũ',
+                        got == (1280, 720) and killed[0] == 12 and lost is None and g7.size == (1280, 720), f'{got} {killed}'))
 
         # 5b. có máy nhưng chặn lệnh (BlueStacks tắt ADB vẫn cho chụp màn hình, chặn input / echo) -> không coi là tìm thấy
         def refuse(cmd, timeout=10):
@@ -178,7 +204,7 @@ def main():
 
     ui_data({'language': 'vi', 'source': 'emulator', 'limits': {'max_refreshes': 10}})
     app.AdbGame.find = fake_find
-    app.AdbGame.capture_raw = lambda self: setattr(self, 'size', (1600, 900))
+    app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
     app.AdbGame.game_open = lambda self: True
     errors = []
     real_error, real_steam = app.messagebox.showerror, app.GameWindow.find
@@ -198,10 +224,10 @@ def main():
         results.append(('chọn máy thứ hai -> bot điều khiển máy đó', a.emu_window.serial == 'emulator-5556'
                         and 'LDPlayer' in a.win_label.cget('text'), a.win_label.cget('text')))
         results.append(('16:9 + game đang mở -> sẵn sàng chạy', a.ready_window() and not errors, str(errors)))
-        app.AdbGame.capture_raw = lambda self: setattr(self, 'size', (1600, 1200))
+        app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 1200))
         results.append(('màn hình 4:3 -> không chạy, báo đổi độ phân giải 16:9', not a.ready_window()
                         and errors and '1600 × 1200' in errors[-1], errors[-1][:60] if errors else ''))
-        app.AdbGame.capture_raw = lambda self: setattr(self, 'size', (1600, 900))
+        app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
 
         state['found'] = False
         a.find_window()
@@ -251,6 +277,34 @@ def main():
                         a.window is a.steam_window and a.steam_adv.winfo_manager() == 'pack'
                         and not a.emu_adv.winfo_manager() and not a.fix_row.winfo_manager()
                         and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'), a.win_label.cget('text')))
+        # chuyển sang Giả lập: tìm ở luồng nền nên giao diện không đứng; đổi ý về Steam giữa chừng thì bỏ kết quả cũ
+        state['found'] = True
+
+        def slow_find(self, emulators=None):
+            time.sleep(0.4)                     # adb chậm (lần đầu sau khi bật máy: ~5 giây)
+            return fake_find(self, emulators)
+        app.AdbGame.find = slow_find
+        a.source_var.set('emulator')
+        t0 = time.perf_counter()
+        a.change_source()
+        spent = time.perf_counter() - t0
+        searching = (a.win_label.cget('text'), str(a.start_btn.cget('state')))
+        pump(a.root, 0.9)
+        results.append(('chuyển sang Giả lập -> báo đang tìm ngay, khoá Bắt đầu, giao diện không đứng; tìm xong hiện máy',
+                        spent < 0.1 and searching == ('● ' + i18n.t('emu_searching'), 'disabled') and a.window is a.emu_window
+                        and a.win_label.cget('text') == '● BlueStacks (1600 × 900)' and str(a.start_btn.cget('state')) == 'normal',
+                        f'{spent:.3f}s {searching} {a.win_label.cget("text")}'))
+        a.source_var.set('steam')
+        a.change_source()
+        a.source_var.set('emulator')
+        a.change_source()
+        a.source_var.set('steam')               # đổi ý khi chưa tìm xong
+        a.change_source()
+        pump(a.root, 0.9)
+        results.append(('đổi ý về Steam khi đang tìm giả lập -> bỏ kết quả cũ, vẫn ở Steam',
+                        a.window is a.steam_window and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'),
+                        a.win_label.cget('text')))
+        app.AdbGame.find = fake_find
         a.lock_settings(True)
         segs = [w for w, _ in a._settings_widgets if w.winfo_class() == 'TRadiobutton']
         results.append(('đang chạy -> nút chuyển bị khoá', len(segs) == 2

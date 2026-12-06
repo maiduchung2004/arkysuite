@@ -43,7 +43,7 @@ tướng khắc chế.
 tướng và những tướng bạn khó thắng. Trang chính thức chỉ giữ 100 trận; tool thêm trận mới mỗi lần bạn mở tab.
 
 **Tab Dữ liệu:** mỗi bản phát hành đã kèm dữ liệu trận. **Cập nhật dữ liệu** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
-vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi và ngôn ngữ nằm trong mục *Nâng cao*). Tự cập nhật mặc định tắt.
+vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi nằm trong mục *Nâng cao*). Tự cập nhật mặc định tắt.
 
 ## Tool tốt đến đâu?
 

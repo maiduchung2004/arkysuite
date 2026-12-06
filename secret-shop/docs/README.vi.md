@@ -71,7 +71,6 @@ dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
-| *Nâng cao:* Ngôn ngữ | Tiếng Việt hoặc English |
 
 ## Kiểm tra an toàn
 

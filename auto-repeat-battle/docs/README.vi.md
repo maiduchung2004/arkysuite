@@ -26,7 +26,6 @@ bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy.
 | *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
-| *Nâng cao:* Ngôn ngữ | Tiếng Việt hoặc English |
 
 ## An toàn
 

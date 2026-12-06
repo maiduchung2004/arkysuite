@@ -243,7 +243,8 @@ class App:
         self.sound_var = tk.BooleanVar(value=self.settings.get('sound', True))
         self.pin_var = tk.BooleanVar(value=self.settings.get('pin_game', False))
         self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin, 'size': self.show_tracker,
-                                               'theme': self.toggle_theme}, dict.fromkeys(IconBar.ORDER, ''))
+                                               'theme': self.toggle_theme}, dict.fromkeys(IconBar.ORDER, ''),
+                           lang=i18n.get_language)
         self.bar.frame.pack(side='right')
         self.theme_btn = self.bar.buttons['theme']
 
@@ -261,6 +262,7 @@ class App:
         # Game: chọn Steam / Giả lập (nút chia đoạn: hai lựa chọn luôn hiện đủ) + dòng trạng thái (cỡ cửa sổ, tự mở lại
         # game, địa chỉ ADB nằm trong Nâng cao; ghim là nút góc trên)
         self.emu_window = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H), serial=self.settings.get('adb_serial') or None)
+        self.search_id = 0                      # find_game: lần tìm giả lập mới nhất (kết quả cũ hơn thì bỏ)
         _, sec = self.section(left, 'sec_game')
         track = ttk.Frame(sec, style='SegTrack.TFrame')
         track.pack(anchor='w', pady=(0, 6))
@@ -272,10 +274,11 @@ class App:
             self._settings_widgets.append((seg, 'normal'))
         row = self.win_row = ttk.Frame(sec, style='CardInner.TFrame')
         row.pack(fill='x')
+        find_btn = self._tr(ttk.Button(row, command=self.find_game, style='Card.TButton'), 'btn_find')
+        find_btn.pack(side='right', padx=(12, 0))
         self.win_label = ttk.Label(row, text='', style='Card.TLabel')
-        self.win_label.pack(side='left')
-        find_btn = self._tr(ttk.Button(row, command=self.find_window, style='Card.TButton'), 'btn_find')
-        find_btn.pack(side='right')
+        self.win_label.pack(side='left', fill='x', expand=True)
+        self.win_label.bind('<Configure>', lambda e: self.win_label.config(wraplength=e.width))  # quá dài: xuống dòng
         self._settings_widgets.append((find_btn, 'normal'))     # đang chạy: không đổi cửa sổ bot đang điều khiển
         # Giả lập: chọn máy (chỉ hiện khi có nhiều máy) / "Bật ADB giúp tôi" (BlueStacks tắt ADB) + "Cách bật ADB"
         # (chỉ hiện khi chưa kết nối được)
@@ -368,7 +371,8 @@ class App:
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(6, 0))
+        if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
+            row.pack(fill='x', pady=(6, 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, 6))
         self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
                                      style='Card.TCombobox')
@@ -469,9 +473,7 @@ class App:
         self.change_language()
         self.apply_theme()
         self.show_source()
-        self.find_window()
-        if self.pin_var.get() and self.window_found:
-            self.pin_game(True)
+        self.find_game(then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True))
         self.setup_hotkey(self.hotkey)
         self.load_history()
         if not self.history_reasons:            # chưa chạy lần nào: nhật ký chỉ cách bắt đầu
@@ -899,7 +901,7 @@ class App:
             return self.window_found
         self.window_found = self.window.find()
         if self.window_found and self.emulator_mode():
-            self.window.capture_raw()           # lấy độ phân giải màn hình máy
+            self.window.read_size()             # lấy độ phân giải màn hình máy
             self.window_size = self.window.size
         elif self.window_found:
             import win32gui
@@ -907,6 +909,50 @@ class App:
             self.window_size = (w, h)
         self.show_window_status()
         return self.window_found
+
+    def find_game(self, then=None):
+        """Tìm game khi người dùng mở tool / bấm Tìm lại / đổi nguồn. Steam: tìm ngay (vài ms). Giả lập: tìm ở luồng nền vì
+        adb chậm (~0,2 giây, lần đầu sau khi bật máy ~5 giây khi bộ ADB tự khởi động): ô Game báo đang tìm, Quét thử / Bắt
+        đầu khoá tới khi có kết quả, giao diện không đứng. Xong thì gọi then()."""
+        self.search_id += 1
+        if not self.emulator_mode() or self.bot:
+            self.find_window()
+            then and then()
+            return
+        sid, old, box = self.search_id, self.emu_window, []
+        game = AdbGame(base=old.base, serial=old.wanted, adb=old.adb)
+
+        def work():
+            try:
+                found = game.find()
+                if found:
+                    game.read_size()
+            except Exception:                   # lỗi lạ khi dò: coi như không thấy, ô Game báo như thường
+                found = False
+            box.append(found)
+
+        def done():
+            if not box:
+                self.root.after(30, done)
+                return
+            if sid != self.search_id or not self.emulator_mode() or self.bot:
+                game.close()                    # đã có lần tìm mới hơn / đã về Steam: bỏ kết quả này
+                return
+            self.emu_window, self.window = game, game
+            old.close()
+            self.window_found, self.window_size = box[0], game.size
+            self.scan_btn.config(state='normal')
+            self.start_btn.config(state='normal')
+            self.show_window_status()
+            then and then()
+
+        threading.Thread(target=work, daemon=True).start()
+        self.window_found = False
+        self.win_label.config(text='● ' + t('emu_searching'), foreground=self.palette()['muted'])
+        self.show_rows(None)
+        self.scan_btn.config(state='disabled')
+        self.start_btn.config(state='disabled')
+        self.root.after(30, done)
 
     # ------------------------------------------------------------ Steam / Giả lập
     def emulator_mode(self):
@@ -940,7 +986,10 @@ class App:
         if self.pin_var.get() and self.window_found:
             self.pin_game(False)                # bỏ ghim cửa sổ cũ (trả về như trước)
         self.show_source()
-        self.find_window()
+        self.find_game(then=self.after_source)
+        self.fit_window()
+
+    def after_source(self):
         if self.pin_var.get() and self.window_found:
             self.pin_game(True)
         self.fit_window()
@@ -950,7 +999,7 @@ class App:
         self.device_box.selection_clear()
         i = self.device_box.current()
         if 0 <= i < len(self.emu_window.devices) and self.emu_window.select(self.emu_window.devices[i][1]):
-            self.emu_window.capture_raw()
+            self.emu_window.read_size()
             self.window_size = self.emu_window.size
             self.show_window_status()
 
@@ -960,7 +1009,7 @@ class App:
         if value != self.emu_window.wanted:
             self.emu_window.wanted = value
             if self.emulator_mode() and not self.bot:
-                self.find_window()
+                self.find_game()
 
     def show_emulator_status(self):
         w, c = self.emu_window, self.palette()

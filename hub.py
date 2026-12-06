@@ -72,6 +72,12 @@ STRINGS = {
                         'vi': '{name} đang làm nốt việc dở. Vẫn đóng ngay?'},
     'news': {'en': 'Version {version} is out!', 'vi': 'Đã có bản {version}!'},
     'download': {'en': 'Download', 'vi': 'Tải về'},
+    'menu_check': {'en': 'Check for updates', 'vi': 'Kiểm tra bản cập nhật'},
+    'checking': {'en': 'Checking for updates…', 'vi': 'Đang kiểm tra…'},
+    'up_to_date': {'en': 'You have the latest version ({version})', 'vi': 'Bạn đang dùng bản mới nhất ({version})'},
+    'check_failed': {'en': 'Could not check for updates. Check your internet connection or try again later.\n\n'
+                           'Open the download page instead?',
+                     'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
     'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
     'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
@@ -325,6 +331,7 @@ class Hub:
         # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
         # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
         self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.manual, self.manual_job = None, None   # Kiểm tra bản cập nhật (menu dưới Arky): 'checking' / 'latest' / 'news'
         self.lang_var = tk.StringVar(root, self.cfg['language'])
         self.version_label = tk.Label(self.menu, text=f'v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2')
         self.version_label.bind('<Button-1>', self.version_menu)
@@ -335,7 +342,7 @@ class Hub:
         self.bubble.create_window(self.px(BUBBLE[0] - 6), self.px(6), window=self.news_close, anchor='ne')
         self.news_close.bind('<Button-1>', lambda e: self.dismiss_news())
         self.news_button = tk.Label(self.bubble, compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
-        self.bubble.create_window(self.px(12), self.px(36), window=self.news_button, anchor='nw')
+        self.news_button_item = self.bubble.create_window(self.px(12), self.px(36), window=self.news_button, anchor='nw')
         self.news_button.bind('<Button-1>', lambda e: webbrowser.open(RELEASES))
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
@@ -389,7 +396,7 @@ class Hub:
         self.news_close.configure(bg=c['panel'], fg=c['muted'], activebackground=c['panel'])
         self.news_button.configure(fg=c['gold_fg'], bg=c['panel'])
         if self.news_on:
-            self.draw_bubble()
+            self.draw_bubble(short=self.manual in ('checking', 'latest'))
         for w in (self.content, self.notice, self.notice_text.master):
             w.configure(bg=c['bg'])
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
@@ -429,31 +436,76 @@ class Hub:
             self.save()
         self.show_news()
 
+    def check_now(self):
+        """Kiểm tra bản cập nhật do người dùng bấm: hỏi GitHub ngay, kể cả khi đã tắt báo bản mới hay mới hỏi gần đây, và luôn
+        trả lời trong bong bóng (đang kiểm tra / đã là bản mới nhất / có bản mới, kể cả bản đã bấm × trước đó). Không hỏi được
+        thì báo bằng hộp thoại và mời mở trang tải về."""
+        if self.manual == 'checking':
+            return
+        self.set_manual('checking')
+        threading.Thread(target=lambda: self.updates.put(('manual', fetch_latest())), daemon=True).start()
+
+    def got_manual(self, tag):
+        if tag:
+            self.cfg['latest'], self.cfg['checked'] = tag, int(time.time())
+            self.save()
+        if not tag:
+            self.set_manual(None)
+            if messagebox.askyesno(TITLE, t('check_failed'), parent=self.root):
+                webbrowser.open(RELEASES)
+        elif version_tuple(tag) > version_tuple(VERSION):
+            self.set_manual('news')
+        else:
+            self.set_manual('latest')
+            self.manual_job = self.root.after(8000, lambda: self.set_manual(None))     # tin vui: tự ẩn sau 8 giây
+
+    def set_manual(self, state):
+        if self.manual_job:
+            self.root.after_cancel(self.manual_job)
+            self.manual_job = None
+        self.manual = state
+        self.show_news()
+
     def show_news(self):
         latest = self.cfg['latest']
-        self.news_on = (self.cfg['updates'] and version_tuple(latest) > version_tuple(VERSION)
-                        and version_tuple(latest) > version_tuple(self.cfg['dismissed']))
+        newer = version_tuple(latest) > version_tuple(VERSION)
+        news = newer and (self.manual == 'news' or (self.cfg['updates'] and version_tuple(latest) > version_tuple(self.cfg['dismissed'])))
+        say = None
+        if self.manual in ('checking', 'latest'):   # chỉ có chữ, không có nút Tải về
+            say = t('checking') if self.manual == 'checking' else t('up_to_date', version=VERSION)
+        self.news_on = bool(say) or news
         if self.news_on:
-            self.bubble.itemconfigure(self.news, text=t('news', version=latest.lstrip('v')))
-            self.draw_bubble()
+            self.bubble.itemconfigure(self.news, text=say or t('news', version=latest.lstrip('v')),
+                                      width=self.px(BUBBLE[0] - 40) if say else 0)
+            self.bubble.itemconfigure(self.news_button_item, state='hidden' if say else 'normal')
+            self.draw_bubble(short=bool(say))
         self.root.update_idletasks()
         self.seat_arky()                            # bong bóng vừa hiện / ẩn: cỡ danh sách không đổi nên không có <Configure>
 
-    def draw_bubble(self):
+    def draw_bubble(self, short=False):
         """Nền bong bóng (màu nổi và viền mảnh như khung của các tool, bo 8 px) và nút Download (vàng như nút Start, bo 5 px),
-        vẽ một lần cho mỗi bảng màu."""
+        vẽ một lần cho mỗi bảng màu. short: bong bóng chỉ có chữ (không có nút), thấp vừa đủ cho chữ."""
         c, px, w, h = self.colors, self.px, self.px(BUBBLE[0]), self.px(BUBBLE[1])
-        if self.cfg['theme'] not in self.bubble_images:
+        if short:
+            self.bubble.update_idletasks()
+            h = self.bubble.bbox(self.news)[3] + px(10) + px(BUBBLE_TAIL)
+        key = (self.cfg['theme'], h)
+        if key not in self.bubble_images:
             tip = round(w * 0.42)                   # mũi đuôi chỉ xuống đầu Arky
-            self.bubble_images[self.cfg['theme']] = (
+            self.bubble_images[key] = (
                 rounded_image(self.root, w, h, px(8), c['menu'], c['panel'], _mix(c['panel'], c['border'], 0.55),
                               (tip - px(4), tip + px(10), tip - px(6), px(BUBBLE_TAIL))),
                 rounded_image(self.root, w - px(24), px(26), px(5), c['panel'], c['gold']))
-        back, button = self.bubble_images[self.cfg['theme']]
+        back, button = self.bubble_images[key]
+        self.bubble.configure(height=h)
         self.bubble.itemconfigure(self.bubble_back, image=back)
         self.news_button.configure(image=button)
 
     def dismiss_news(self):
+        if self.manual in ('checking', 'latest'):  # × trên tin "đang kiểm tra" / "đã là bản mới nhất": chỉ ẩn bong bóng
+            self.set_manual(None)
+            return
+        self.manual = None
         self.cfg['dismissed'] = self.cfg['latest']
         self.save()
         self.show_news()
@@ -462,8 +514,10 @@ class Hub:
         c = self.colors
         menu = tk.Menu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                        selectcolor=c['fg'])
+        menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
         menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
         menu.add_command(label=t('menu_download'), command=lambda: webbrowser.open(RELEASES))
+        menu.add_separator()
         languages = tk.Menu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                             selectcolor=c['fg'])
         for code, name in LANGUAGES.items():
@@ -601,7 +655,11 @@ class Hub:
     def poll(self):
         self.poll_job = self.root.after(50, self.poll)
         while not self.updates.empty():
-            self.got_latest(self.updates.get())
+            got = self.updates.get()
+            if isinstance(got, tuple):              # ('manual', tag): người dùng bấm Kiểm tra bản cập nhật
+                self.got_manual(got[1])
+            else:
+                self.got_latest(got)
         while not self.inbox.empty():
             page, proc, message = self.inbox.get()
             if proc is not page.proc:

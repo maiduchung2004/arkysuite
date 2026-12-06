@@ -26,7 +26,6 @@ tool waits until you open it again. The *History* tab lists every run.
 | *Advanced:* Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* Max minutes per battle | A battle that takes longer stops the run |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
-| *Advanced:* Language | English or Vietnamese |
 
 ## Safety
 

@@ -271,11 +271,12 @@ STRINGS = {
     'src_steam': {'vi': 'Steam', 'en': 'Steam'},
     'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
     'emu_found': {'vi': '{name} ({w} × {h})', 'en': '{name} ({w} × {h})'},
-    'emu_found_nosize': {'vi': '{name} (chưa chụp được màn hình)', 'en': '{name} (cannot capture the screen yet)'},
-    'emu_none': {'vi': 'Không thấy giả lập nào đang chạy', 'en': 'No emulator is running'},
+    'emu_found_nosize': {'vi': '{name} (chưa có màn hình)', 'en': '{name} (screen not ready)'},
+    'emu_none': {'vi': 'Không thấy giả lập đang chạy', 'en': 'No emulator is running'},
+    'emu_searching': {'vi': 'Đang tìm giả lập…', 'en': 'Looking for an emulator…'},
     'emu_adb_off': {'vi': 'BlueStacks đang tắt ADB', 'en': 'ADB is off in BlueStacks'},
-    'emu_no_device': {'vi': 'Chưa kết nối được giả lập qua ADB', 'en': 'Cannot connect to the emulator over ADB'},
-    'emu_adb_refused': {'vi': 'Giả lập đang chặn lệnh ADB', 'en': 'The emulator is blocking ADB commands'},
+    'emu_no_device': {'vi': 'Chưa kết nối được qua ADB', 'en': 'Cannot connect over ADB'},
+    'emu_adb_refused': {'vi': 'Giả lập đang chặn lệnh ADB', 'en': 'The emulator blocks ADB'},
     'emu_help': {'vi': 'Cách bật ADB', 'en': 'How to turn on ADB'},
     'btn_enable_adb': {'vi': 'Bật ADB giúp tôi', 'en': 'Turn on ADB for me'},
     'title_enable_adb': {'vi': 'Bật ADB cho BlueStacks', 'en': 'Turn on ADB in BlueStacks'},
@@ -286,7 +287,7 @@ STRINGS = {
         'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
               'right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, go to Epic Seven '
               '→ Secret Shop and press Find again.'},
-    'emu_wait_close': {'vi': 'Đang chờ BlueStacks đóng…', 'en': 'Waiting for BlueStacks to close…'},
+    'emu_wait_close': {'vi': 'Đang chờ BlueStacks đóng…', 'en': 'Waiting: close BlueStacks'},
     'emu_adb_on': {'vi': 'ADB đã bật: mở BlueStacks', 'en': 'ADB is on: open BlueStacks'},
     'log_adb_enabled': {
         'vi': 'Đã bật ADB cho BlueStacks. Mở lại BlueStacks, vào Secret Shop rồi bấm Tìm lại. (Cài đặt cũ của '
@@ -416,7 +417,7 @@ STRINGS = {
     'err_many_windows': {
         'vi': 'Đang mở {n} cửa sổ Epic Seven: tool không biết điều khiển cửa sổ nào. Hãy đóng bớt, chỉ để một cửa sổ.',
         'en': '{n} Epic Seven windows are open: the tool cannot tell which one to control. Close the others first.'},
-    'win_found_many': {'vi': 'Đang mở {n} cửa sổ game: chỉ để một', 'en': '{n} game windows open: keep only one'},
+    'win_found_many': {'vi': '{n} cửa sổ game: chỉ để một', 'en': '{n} game windows: keep one'},
     'hist_totals': {
         'vi': 'Tổng {runs:,} lần chạy · {refresh:,} refresh · {sky:,} Skystone · {gold} vàng',
         'en': '{runs:,} runs · {refresh:,} refreshes · {sky:,} Skystone · {gold} gold'},
@@ -428,7 +429,7 @@ STRINGS = {
     'hotkey_taken': {'vi': 'phím này đang được chương trình khác dùng', 'en': 'this key is already used by another program'},
     'win_found': {'vi': 'Đã tìm thấy ({w} × {h})', 'en': 'Found ({w} × {h})'},
     'win_found_min': {'vi': 'Đã tìm thấy (đang thu nhỏ)', 'en': 'Found (minimized)'},
-    'win_not_found':{'vi': 'KHÔNG tìm thấy cửa sổ "Epic Seven"', 'en': '"Epic Seven" window NOT found'},
+    'win_not_found':{'vi': 'Không tìm thấy game', 'en': 'Game not found'},
     'title_admin': {'vi': 'Cần quyền admin', 'en': 'Administrator rights needed'},
     'msg_admin': {
         'vi': 'Game đang chạy bằng quyền admin nên Windows chặn tool gửi click vào game.\n'
