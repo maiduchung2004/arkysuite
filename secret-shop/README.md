@@ -63,7 +63,7 @@ one in the list under the status line. Google Play Games for PC has no ADB, so t
 | Setting | Meaning |
 |---|---|
 | Steam / Emulator | Where the game runs. The tool remembers your choice; the first time it picks the one it finds |
-| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark |
+| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub and *Support Arkysuite* (coming soon) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
@@ -90,7 +90,7 @@ one in the list under the status line. Google Play Games for PC has no ADB, so t
 | Secret Shop screen not found | Open the Secret Shop, close all popups, set the game language to English, then press **Start** again |
 | Several Epic Seven windows are open | Close the extra game windows |
 | ADB is off in BlueStacks | Press **Turn on ADB for me** under *Game*, close BlueStacks, open it again on the Secret Shop, then press **Find again** |
-| Cannot connect to the emulator over ADB / The emulator is blocking ADB commands | Turn on ADB in the emulator (see [Emulators](#emulators)), then press **Find again** |
+| Cannot connect over ADB / The emulator blocks ADB | Turn on ADB in the emulator (see [Emulators](#emulators)), then press **Find again** |
 | Epic Seven is not open in the emulator | Open the game on the Secret Shop, then press **Start** again |
 | The emulator screen is W × H | Choose 1280 × 720 or 1920 × 1080 (16:9, landscape) in the emulator settings |
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |

@@ -60,7 +60,7 @@ dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool
 | Mục | Ý nghĩa |
 |---|---|
 | Steam / Giả lập | Game đang chạy ở đâu. Tool nhớ lựa chọn của bạn; lần đầu tool chọn cái nó tìm thấy |
-| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối |
+| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub và *Ủng hộ Arkysuite* (sắp có) |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
@@ -87,7 +87,7 @@ dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool
 | Không thấy màn hình Secret Shop | Mở Secret Shop, đóng hết popup, để game tiếng Anh rồi bấm **Bắt đầu** lại |
 | Đang mở nhiều cửa sổ Epic Seven | Đóng bớt cửa sổ game |
 | BlueStacks đang tắt ADB | Bấm **Bật ADB giúp tôi** ở mục *Game*, đóng BlueStacks, mở lại vào Secret Shop rồi bấm **Tìm lại** |
-| Chưa kết nối được giả lập qua ADB / Giả lập đang chặn lệnh ADB | Bật ADB trong giả lập (xem [Giả lập](#giả-lập)) rồi bấm **Tìm lại** |
+| Chưa kết nối được qua ADB / Giả lập đang chặn lệnh ADB | Bật ADB trong giả lập (xem [Giả lập](#giả-lập)) rồi bấm **Tìm lại** |
 | Epic Seven chưa mở trong giả lập | Mở game ở Secret Shop rồi bấm **Bắt đầu** lại |
 | Màn hình giả lập đang là R × C | Chọn 1280 × 720 hoặc 1920 × 1080 (16:9, nằm ngang) trong cài đặt giả lập |
 | Không cuộn được danh sách / Chuột thật di chuyển trên cửa sổ game liên tục | Không để chuột trên game khi tool chạy, rồi bắt đầu lại |

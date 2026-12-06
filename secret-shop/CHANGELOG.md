@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.3.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.3.0) - 2026-12-07
+
+### Changed
+
+- **The language is set in one place.** Inside Arkysuite, the tools no longer have their own *Language* row: click the
+  version number under Arky, then *Language*, and all tools follow.
+- **Secret Shop no longer freezes while it looks for an emulator.** The *Game* box says *Looking for an emulator…* at
+  once; *Test scan* and *Start* wait until the search ends.
+- **Shorter status lines in Secret Shop's *Game* box,** for example *Game not found* instead of *"Epic Seven" window NOT
+  found*.
+- **Faster and smoother.** The tools open faster, the Arkysuite window no longer shrinks and grows back when a tool
+  opens, Auto Repeat Battle's **Stop** reacts sooner, and Draft Helper's window no longer waits while it reads the game
+  screen.
+
+### Added
+
+- **Check for updates.** Click the version number under Arky, then *Check for updates* to find out at once whether a
+  new version is out. It works even when *Tell me when a new version is out* is off.
+- **GitHub and Support buttons.** Two new buttons at the top right of every tool: GitHub opens Arkysuite's page on
+  GitHub, and Support lists the ways to support Arkysuite, which are coming soon.
+
 ## [2.2.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.2.0) - 2026-12-06
 
 ### Added

@@ -193,7 +193,8 @@ def bar_icon(kind, size, color):
     vẽ sẵn thành mặt nạ 256 px trong assets/icon_<kind>.png."""
     S = size * SS
     if kind in ('github', 'heart'):
-        mask = cv2.imread(os.path.join(ASSETS, f'icon_{kind}.png'), cv2.IMREAD_UNCHANGED)[..., 3]
+        # imdecode + np.fromfile: cv2.imread không mở được đường dẫn có chữ tiếng Việt (Arkysuite cài trong thư mục user)
+        mask = cv2.imdecode(np.fromfile(os.path.join(ASSETS, f'icon_{kind}.png'), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]
         return _compose(size, size, [(cv2.resize(mask, (S, S), interpolation=cv2.INTER_AREA), color)])
     m = np.zeros((S, S), np.uint8)
     lw = max(1, int(round(0.11 * S)))
@@ -549,7 +550,6 @@ class IconBar:
     `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút.
     `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của 2 nút liên kết."""
     ORDER = ('sound', 'pin', 'size', 'theme')
-    LINKS = ('github', 'sponsor')
 
     def __init__(self, parent, skin, commands, tips, lang=lambda: 'en'):
         self.skin, self.buttons, self.tips, self.lang = skin, {}, {}, lang
