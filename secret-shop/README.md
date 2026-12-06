@@ -1,8 +1,8 @@
-# Epic Seven Secret Shop auto refresh (Steam, PC)
+# Epic Seven Secret Shop auto refresh (Steam or Android emulator, PC)
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Refreshes the **Secret Shop** in *Epic Seven* (Steam PC client) and buys **Covenant Bookmarks**, **Mystic Medals** and
+Refreshes the **Secret Shop** in *Epic Seven* (Steam PC client, or the Android game in an [emulator](#emulators)) and buys **Covenant Bookmarks**, **Mystic Medals** and
 **Friendship Points** within the limits you set. It works in the background: your mouse and keyboard stay free, and other windows
 may cover the game.
 
@@ -24,10 +24,11 @@ It is part of [Arkysuite](../README.md#install).
 
 ## Use
 
-The game must be in English and in windowed mode.
+The game must be in English and in windowed mode. On an emulator, first see [Emulators](#emulators).
 
 1. In the game, open the **Secret Shop** and close all popups.
-2. Choose *Secret Shop* in Arkysuite. *Game window* should say *Found*.
+2. Choose *Secret Shop* in Arkysuite, then **Steam** or **Emulator** at the top of the *Game* box. It should say *Found*
+   (Steam) or the emulator's name and screen size.
 3. Press **Test scan**: it does not click, it only scrolls the list and shows the gold / Skystone and items it reads. Check the numbers.
 4. Tick the items, set your limits, press **Start**. If needed, the tool first resizes the game to 16:9 (1280 × 720 by default).
 5. **Stop** (or the hotkey) stops after the current action. **Pause** lets you use the game; go back to the shop and press **Resume**.
@@ -35,17 +36,41 @@ The game must be in English and in windowed mode.
 If you move your mouse over the game, the tool waits; if the mouse keeps moving for 10 seconds, it stops, so it never clicks
 something you opened yourself.
 
+## Emulators
+
+Secret Shop also works with the Android version of the game in an emulator on your PC: BlueStacks 5, MuMu Player 12,
+LDPlayer 9, NoxPlayer or MEmu. It talks to the emulator through ADB (Android Debug Bridge), the same way the emulators'
+own tools do, so the emulator window can be covered by other windows.
+
+1. Turn on ADB in the emulator:
+
+   | Emulator | Where |
+   |---|---|
+   | BlueStacks 5 | In the tool, press **Turn on ADB for me**, close BlueStacks when asked, then open it again. By hand: Settings → Advanced → **Android Debug Bridge (ADB)** on → Save changes |
+   | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
+   | MuMu Player 12, NoxPlayer, MEmu | Usually on already |
+
+2. In the emulator settings, choose a 16:9 landscape resolution: **1280 × 720** or **1920 × 1080**.
+3. Open the game in English on the Secret Shop, then choose **Emulator** in the tool. The *Game* box shows the emulator's name
+   and screen size.
+
+If the tool cannot find the emulator (for example BlueStacks with Hyper-V, or an emulator in bridged network mode), type the
+ADB address the emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). With several emulators running, pick
+one in the list under the status line. Google Play Games for PC has no ADB, so the tool cannot use it.
+
 ## Settings
 
 | Setting | Meaning |
 |---|---|
+| Steam / Emulator | Where the game runs. The tool remembers your choice; the first time it picks the one it finds |
 | Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window while it runs |
-| *Advanced:* Size + Apply | Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
-| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time |
+| *Advanced:* Size + Apply | Steam only. Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Restore the game when minimized | Steam only. Restores the game in the background without taking focus, and writes a line in the log each time |
+| *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator itself |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
 | *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
 | *Advanced:* Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
@@ -65,6 +90,10 @@ something you opened yourself.
 |---|---|
 | Secret Shop screen not found | Open the Secret Shop, close all popups, set the game language to English, then press **Start** again |
 | Several Epic Seven windows are open | Close the extra game windows |
+| ADB is off in BlueStacks | Press **Turn on ADB for me** under *Game*, close BlueStacks, open it again on the Secret Shop, then press **Find again** |
+| Cannot connect to the emulator over ADB / The emulator is blocking ADB commands | Turn on ADB in the emulator (see [Emulators](#emulators)), then press **Find again** |
+| Epic Seven is not open in the emulator | Open the game on the Secret Shop, then press **Start** again |
+| The emulator screen is W × H | Choose 1280 × 720 or 1920 × 1080 (16:9, landscape) in the emulator settings |
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |
 | The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect and never clicks Refresh / Buy again. If it stops, check the shop and start again |
 | The game screen changed while waiting for the mouse | Go back to the Secret Shop and start again |

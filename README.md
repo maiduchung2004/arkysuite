@@ -25,7 +25,8 @@ Three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one windo
 ## Install
 
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
-(tested with Steam).
+(tested with Steam). Secret Shop also runs on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
+NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
 
 1. Download `Arkysuite-Setup.exe` from **Releases**.
 2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.

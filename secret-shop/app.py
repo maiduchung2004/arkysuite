@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 import tkinter as tk
 import zipfile
 from tkinter import font as tkfont, messagebox, ttk
@@ -17,6 +18,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import e7bot
 import i18n
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
+from adb_game import BLUESTACKS_CONF, AdbGame, detect_emulators, enable_bluestacks_adb
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
@@ -26,6 +28,10 @@ from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 DEFAULT_HOTKEY = 'ctrl+alt+end'      # End không ra ký tự khi đi với Ctrl+Alt (AltGr), khác với Ctrl+Alt+chữ cái
 OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'   # mặc định tới 2.1.0, trùng phím chụp màn hình của Zalo PC: đổi sang mặc định mới
+# "Cách bật ADB": mục Giả lập trong README đúng ngôn ngữ đang dùng
+EMU_HELP = {'en': 'https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators',
+            'vi': 'https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/docs/README.vi.md'
+                  '#gi%E1%BA%A3-l%E1%BA%ADp'}
 
 FONT = 'Segoe UI'
 # Màu chữ trong nhật ký theo loại dòng (khoá trong bảng màu)
@@ -90,7 +96,8 @@ def clean_settings(data):
     checks = {'targets': lambda v: isinstance(v, dict), 'limits': lambda v: isinstance(v, dict),
               'window_size': pair, 'app_pos': pair, 'tracker_pos': pair,
               'theme': lambda v: isinstance(v, str), 'language': lambda v: isinstance(v, str),
-              'hotkey': lambda v: isinstance(v, str), 'limit_master': lambda v: v is None or isinstance(v, str)}
+              'hotkey': lambda v: isinstance(v, str), 'limit_master': lambda v: v is None or isinstance(v, str),
+              'source': lambda v: v in ('steam', 'emulator'), 'adb_serial': lambda v: isinstance(v, str)}
     checks.update({k: lambda v: isinstance(v, bool) for k in ('auto_restore', 'pin_game', 'tap_delay', 'tap_offset',
                                                               'sound', 'tracker', 'diagnostics')})
     out = {k: v for k, v in data.items() if k not in checks or checks[k](v)}
@@ -188,8 +195,10 @@ class App:
         self.q = queue.Queue()
         self.bot = None
         self.scanning = False
+        self.adb_wait = None            # nút "Bật ADB giúp tôi": lúc bắt đầu chờ BlueStacks đóng
+        self.adb_turned_on = False      # đã bật ADB, chờ người dùng mở lại BlueStacks
         self.closing_since = None
-        self.window = GameWindow()
+        self.window = self.steam_window = GameWindow()     # Steam: cửa sổ "Epic Seven"; Giả lập: self.emu_window (ADB)
         self.window_found = False
         self.window_size = (0, 0)
         self.last_stats = None
@@ -249,15 +258,36 @@ class App:
         body.rowconfigure(0, weight=1)
 
         # ---------------- Cột trái: cài đặt
-        # Cửa sổ game: chỉ dòng trạng thái (cỡ cửa sổ, tự mở lại game nằm trong Nâng cao; ghim là nút góc trên)
+        # Game: chọn Steam / Giả lập (nút chia đoạn: hai lựa chọn luôn hiện đủ) + dòng trạng thái (cỡ cửa sổ, tự mở lại
+        # game, địa chỉ ADB nằm trong Nâng cao; ghim là nút góc trên)
+        self.emu_window = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H), serial=self.settings.get('adb_serial') or None)
         _, sec = self.section(left, 'sec_game')
-        row = ttk.Frame(sec, style='CardInner.TFrame')
+        track = ttk.Frame(sec, style='SegTrack.TFrame')
+        track.pack(anchor='w', pady=(0, 6))
+        self.source_var = tk.StringVar(value=self.initial_source())
+        for value, key in (('steam', 'src_steam'), ('emulator', 'src_emulator')):
+            seg = self._tr(ttk.Radiobutton(track, variable=self.source_var, value=value, style='Seg.TRadiobutton',
+                                           width=9, command=self.change_source), key)
+            seg.pack(side='left')
+            self._settings_widgets.append((seg, 'normal'))
+        row = self.win_row = ttk.Frame(sec, style='CardInner.TFrame')
         row.pack(fill='x')
         self.win_label = ttk.Label(row, text='', style='Card.TLabel')
         self.win_label.pack(side='left')
         find_btn = self._tr(ttk.Button(row, command=self.find_window, style='Card.TButton'), 'btn_find')
         find_btn.pack(side='right')
         self._settings_widgets.append((find_btn, 'normal'))     # đang chạy: không đổi cửa sổ bot đang điều khiển
+        # Giả lập: chọn máy (chỉ hiện khi có nhiều máy) / "Bật ADB giúp tôi" (BlueStacks tắt ADB) + "Cách bật ADB"
+        # (chỉ hiện khi chưa kết nối được)
+        self.emu_rows = ttk.Frame(sec, style='CardInner.TFrame')     # chỉ hiện khi có dòng cần hiện (xem show_rows)
+        self.device_box = ttk.Combobox(self.emu_rows, state='readonly', style='Card.TCombobox')
+        self.device_box.bind('<<ComboboxSelected>>', self.select_device)
+        self._settings_widgets.append((self.device_box, 'readonly'))
+        self.fix_row = ttk.Frame(self.emu_rows, style='CardInner.TFrame')
+        self.enable_btn = self._tr(ttk.Button(self.fix_row, command=self.enable_adb, style='Card.TButton'),
+                                   'btn_enable_adb')
+        self.help_link = self._tr(ttk.Label(self.fix_row, style='Help.TLabel', cursor='hand2'), 'emu_help')
+        self.help_link.bind('<Button-1>', lambda e: webbrowser.open(EMU_HELP.get(self.lang_var.get(), EMU_HELP['en'])))
         self._pinned = set()            # cửa sổ game (hwnd) tool này đã ghim
 
         # Vật phẩm: mỗi món một dòng gồm ô tích, giá và số lần mua tối đa (ô trống = không giới hạn)
@@ -293,7 +323,23 @@ class App:
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
-        row = ttk.Frame(adv, style='CardInner.TFrame')
+        src_adv = ttk.Frame(adv, style='CardInner.TFrame')     # phần chỉ dùng cho Steam / chỉ dùng cho giả lập
+        src_adv.pack(fill='x')
+        self.steam_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
+        self.emu_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
+        row = ttk.Frame(self.emu_adv, style='CardInner.TFrame')
+        row.pack(fill='x', pady=(0, 4))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'adb_address').pack(side='left', padx=(0, 6))
+        self.adb_var = tk.StringVar(value=self.settings.get('adb_serial', ''))
+        adb_entry = ttk.Entry(row, textvariable=self.adb_var, width=18)
+        adb_entry.pack(side='left')
+        adb_entry.bind('<Return>', lambda e: self.apply_adb_address())
+        adb_entry.bind('<FocusOut>', lambda e: self.apply_adb_address(), add='+')
+        self._settings_widgets.append((adb_entry, 'normal'))
+        hint = Placeholder(adb_entry, self.adb_var)
+        self._tr(hint.hint, 'ph_auto')
+        self._hints.append(hint)
+        row = ttk.Frame(self.steam_adv, style='CardInner.TFrame')
         row.pack(fill='x')
         self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, 6))
         self.size_box = ttk.Combobox(row, state='readonly', width=11, values=[size_text(s) for s in WINDOW_SIZES],
@@ -305,7 +351,7 @@ class App:
         apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_apply')
         apply_btn.pack(side='left', padx=6)
         self._settings_widgets += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
-        self.restore_var = self.add_switch(adv, 'auto_restore', 'auto_restore', True, pady=4)
+        self.restore_var = self.add_switch(self.steam_adv, 'auto_restore', 'auto_restore', True, pady=4)
         self.tap_delay_var = self.add_switch(adv, 'opt_tap_delay', 'tap_delay', False)
         self.tap_offset_var = self.add_switch(adv, 'opt_tap_offset', 'tap_offset', False, info=self.show_tap_help)
         self.diag_var = self.add_switch(adv, 'opt_diag', 'diagnostics', False)
@@ -422,6 +468,7 @@ class App:
 
         self.change_language()
         self.apply_theme()
+        self.show_source()
         self.find_window()
         if self.pin_var.get() and self.window_found:
             self.pin_game(True)
@@ -644,6 +691,7 @@ class App:
         s.configure('CardInner.TFrame', background=c['card'])
         s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'])
+        s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=(FONT, 9, 'underline'))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
                     font=(FONT + ' Semibold', 9))
         for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc (render_status chọn màu)
@@ -730,8 +778,11 @@ class App:
     def ensure_game_size(self):
         """Trước khi chạy / quét thử: cửa sổ game không đúng tỉ lệ 16:9 hoặc hẹp hơn khung chuẩn thì tự đổi về kích thước
         đang chọn (màn hình nhỏ: cỡ 16:9 lớn nhất vừa màn hình). Không đổi được mà ảnh vẫn đủ lớn để đọc thì chạy tiếp
-        kèm cảnh báo. Trả về False nếu không chạy được."""
+        kèm cảnh báo. Trả về False nếu không chạy được. Giả lập: không đổi cài đặt của giả lập (ready_window đã kiểm
+        tra tỉ lệ 16:9)."""
         import win32gui
+        if self.emulator_mode():
+            return True
         if self.window.minimized():
             if not self.restore_var.get():
                 return True                 # đã tắt "tự mở lại": bot chờ người dùng mở lại như trước
@@ -769,6 +820,8 @@ class App:
             'targets': {k: v.get() for k, v in self.target_vars.items()},
             'limits': {k: parse_int(v.get()) or 0 for k, v in self.limit_vars.items()},
             'auto_restore': self.restore_var.get(),
+            'source': self.source_var.get(),
+            'adb_serial': self.adb_var.get().strip(),
             'theme': self.theme_var.get(),
             'language': self.lang_var.get(),
             'window_size': list(WINDOW_SIZES[self.size_box.current()]),
@@ -845,14 +898,156 @@ class App:
         if self.bot:        # bot đang điều khiển cửa sổ này: không tìm lại (có thể chọn nhầm cửa sổ khác / mất cửa sổ)
             return self.window_found
         self.window_found = self.window.find()
-        if self.window_found:
+        if self.window_found and self.emulator_mode():
+            self.window.capture_raw()           # lấy độ phân giải màn hình máy
+            self.window_size = self.window.size
+        elif self.window_found:
             import win32gui
             _, _, w, h = win32gui.GetClientRect(self.window.hwnd)
             self.window_size = (w, h)
         self.show_window_status()
         return self.window_found
 
+    # ------------------------------------------------------------ Steam / Giả lập
+    def emulator_mode(self):
+        return self.source_var.get() == 'emulator'
+
+    def initial_source(self):
+        """Lựa chọn đã lưu; lần đầu: thấy cửa sổ Steam thì Steam, không thấy mà có giả lập đang chạy thì Giả lập."""
+        saved = self.settings.get('source')
+        if saved:
+            return saved
+        if self.steam_window.find():
+            return 'steam'
+        try:
+            return 'emulator' if detect_emulators() else 'steam'
+        except Exception:
+            return 'steam'
+
+    def show_source(self):
+        """Bot điều khiển nguồn đang chọn; mục Nâng cao chỉ hiện những tuỳ chọn dùng được với nguồn đó."""
+        emu = self.emulator_mode()
+        self.window = self.emu_window if emu else self.steam_window
+        if not emu:
+            self.emu_window.close()             # rời giả lập: đóng phiên adb shell mở sẵn
+        self.window_found = False
+        (self.steam_adv if emu else self.emu_adv).pack_forget()
+        (self.emu_adv if emu else self.steam_adv).pack(fill='x')
+
+    def change_source(self):
+        if self.bot or self.scanning:
+            return
+        if self.pin_var.get() and self.window_found:
+            self.pin_game(False)                # bỏ ghim cửa sổ cũ (trả về như trước)
+        self.show_source()
+        self.find_window()
+        if self.pin_var.get() and self.window_found:
+            self.pin_game(True)
+        self.fit_window()
+
+    def select_device(self, _event=None):
+        """Nhiều máy giả lập: chọn máy bot sẽ điều khiển."""
+        self.device_box.selection_clear()
+        i = self.device_box.current()
+        if 0 <= i < len(self.emu_window.devices) and self.emu_window.select(self.emu_window.devices[i][1]):
+            self.emu_window.capture_raw()
+            self.window_size = self.emu_window.size
+            self.show_window_status()
+
+    def apply_adb_address(self):
+        """Địa chỉ ADB tự nhập (vd. 127.0.0.1:5555 cho BlueStacks Hyper-V); để trống = tự dò."""
+        value = self.adb_var.get().strip() or None
+        if value != self.emu_window.wanted:
+            self.emu_window.wanted = value
+            if self.emulator_mode() and not self.bot:
+                self.find_window()
+
+    def show_emulator_status(self):
+        w, c = self.emu_window, self.palette()
+        if self.window_found:
+            text = (t('emu_found', name=w.emulator, w=w.size[0], h=w.size[1]) if w.size[0]
+                    else t('emu_found_nosize', name=w.emulator))
+        else:
+            text = t({'adb_no_emulator': 'emu_none', 'adb_off_bluestacks': 'emu_adb_off',
+                      'adb_refused': 'emu_adb_refused'}.get(w.problem, 'emu_no_device'))
+        if self.window_found or w.problem == 'adb_off_bluestacks':
+            self.adb_turned_on = False          # đã kết nối, hoặc BlueStacks mở lại mà ADB vẫn tắt: báo như thường
+        if not self.window_found and (self.adb_wait or self.adb_turned_on):
+            wait = bool(self.adb_wait)
+            self.win_label.config(text='● ' + t('emu_wait_close' if wait else 'emu_adb_on'),
+                                  foreground=c['warn' if wait else 'ok'])
+            self.show_rows(None)
+            return
+        self.win_label.config(text='● ' + text, foreground=c['ok'] if self.window_found else c['bad'])
+        if self.window_found and len(w.devices) > 1:
+            self.device_box.config(values=[f'{name} · {serial}' for name, serial in w.devices],
+                                   width=max(len(f'{n} · {s}') for n, s in w.devices))
+            self.device_box.current(next(i for i, (_, s) in enumerate(w.devices) if s == w.serial))
+            self.show_rows(self.device_box)
+        elif self.window_found:
+            self.show_rows(None)
+        else:
+            self.enable_btn.pack_forget()
+            self.help_link.pack_forget()
+            if w.problem == 'adb_off_bluestacks':
+                self.enable_btn.pack(side='left', padx=(0, 10))
+            self.help_link.pack(side='left')
+            self.show_rows(self.fix_row)
+
+    def show_rows(self, widget):
+        """Dòng phụ dưới trạng thái giả lập (ô chọn máy / "Cách bật ADB") hoặc không dòng nào. Không có dòng nào thì gỡ
+        luôn khung chứa: khung Tk không tự co lại khi hết nội dung, sẽ để lại khoảng trống."""
+        for w in (self.device_box, self.fix_row):
+            if w is not widget:
+                w.pack_forget()
+        if widget is None:
+            self.emu_rows.pack_forget()
+            return
+        widget.pack(anchor='w', pady=(6, 0))
+        self.emu_rows.pack(fill='x', after=self.win_row)
+
+    def enable_adb(self):
+        """Nút "Bật ADB giúp tôi" (BlueStacks tắt ADB). BlueStacks chỉ đọc cài đặt lúc mở (sửa file khi đang chạy không có
+        tác dụng), nên đợi người dùng đóng BlueStacks rồi mới bật công tắc ADB trong bluestacks.conf."""
+        if self.adb_wait or not messagebox.askokcancel(t('title_enable_adb'), t('msg_enable_adb')):
+            return
+        self.adb_wait = time.time()
+        self.wait_bluestacks()
+
+    def wait_bluestacks(self):
+        if not self.adb_wait:
+            return
+        if not self.emulator_mode():            # chuyển sang Steam: thôi chờ
+            self.adb_wait = None
+            return
+        try:
+            running = any(e['name'] == 'BlueStacks' for e in detect_emulators())
+        except Exception:
+            running = True                      # không biết chắc BlueStacks đã đóng: chưa ghi
+        if running:
+            if time.time() - self.adb_wait > 600:
+                self.adb_wait = None
+                self.log(t('log_adb_wait_over'), 'warn')
+            else:
+                self.root.after(1000, self.wait_bluestacks)
+            self.show_window_status()
+            return
+        self.adb_wait = None
+        try:
+            enable_bluestacks_adb()
+        except OSError as e:
+            self.show_window_status()
+            messagebox.showerror(t('title_error'), t('err_enable_adb', e=e))
+            return
+        self.adb_turned_on = True
+        self.log(t('log_adb_enabled', path=BLUESTACKS_CONF + '.arkysuite.bak'), 'done')
+        self.find_window()
+
     def show_window_status(self):
+        if self.emulator_mode():
+            self.show_emulator_status()
+            return
+        self.show_rows(None)
         if self.window_found and self.window.count > 1:
             text = t('win_found_many', n=self.window.count)
         elif self.window_found and self.window.minimized():
@@ -872,8 +1067,20 @@ class App:
             messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked))
             return False
         if not self.find_window():
-            messagebox.showerror(t('title_error'), t('err_no_window'))
+            key = 'err_no_window'
+            if self.emulator_mode():
+                key = 'err_emu_adb_off' if self.window.problem == 'adb_off_bluestacks' else 'err_emu_none'
+            messagebox.showerror(t('title_error'), t(key))
             return False
+        if self.emulator_mode():
+            w, h = self.window.size
+            if not self.window.game_open():
+                messagebox.showerror(t('title_error'), t('err_emu_no_game', name=self.window.emulator))
+                return False
+            if not w or abs(w / h - 16 / 9) > 0.02:
+                messagebox.showerror(t('title_error'), t('err_emu_ratio', w=w, h=h))
+                return False
+            return True
         if self.window.count > 1:
             messagebox.showerror(t('title_error'), t('err_many_windows', n=self.window.count))
             return False
@@ -959,6 +1166,10 @@ class App:
         self.lock_settings(True)
         if self.pin_var.get():
             self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
+        w, h = self.window_size
+        where = (f'{self.window.emulator} ({self.window.serial}, {w} × {h})' if self.emulator_mode()
+                 else f'Steam ({w} × {h})')
+        self.log(t('log_source', where=where))
         self.bot.start()
         self.render_stats(self.bot.stats)
         self.render_bar()
@@ -1029,6 +1240,8 @@ class App:
                 return
         if self.window.alive():
             self.pin_game(False)                # đóng tool: trả cửa sổ game về trạng thái trước khi ghim
+        if hasattr(self.window, 'close'):
+            self.window.close()                 # giả lập: đóng phiên adb shell mở sẵn
         self.root.destroy()
 
     def apply_pin(self):
@@ -1040,6 +1253,8 @@ class App:
     def pin_game(self, on):
         """Ghim cửa sổ game; bỏ ghim = trả về đúng trạng thái trước khi tool ghim lần đầu."""
         hwnd = self.window.hwnd
+        if not hwnd:
+            return False                        # giả lập chưa tìm thấy cửa sổ
         if on:
             remember_topmost(hwnd, self.window.is_topmost())
             self._pinned.add(hwnd)
@@ -1317,6 +1532,21 @@ def selftest():
     except Exception as e:
         lines.append(f'assets: ERROR {e!r}')
     lines.append(f'tool elevated: {e7bot.self_elevated()}')
+    try:
+        emus = detect_emulators()
+        lines.append('emulators: ' + (', '.join(f"{e['name']} (adb {'OK' if e['adb'] else 'missing'})" for e in emus)
+                                      or 'none running'))
+        if emus:
+            emu = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H))
+            if emu.find(emus):
+                img = emu.capture()
+                lines.append(f'emulator: {emu.emulator} {emu.serial} {emu.size[0]}x{emu.size[1]} '
+                             f'game open={emu.game_open()} shop={vision.is_shop(img) if img is not None and vision else None}')
+            else:
+                lines.append(f'emulator: not connected ({emu.problem})')
+            emu.close()
+    except Exception as e:
+        lines.append(f'emulator: ERROR {e!r}')
     win = GameWindow()
     if not win.find():
         lines.append('game window: not found')
