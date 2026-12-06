@@ -610,8 +610,10 @@ class Interface(unittest.TestCase):
             self.assertEqual(len(a.my_table.canvas.areas), 5)
             a.close()
             a = self.open(start=False)
-            self.assertEqual((a.account_box.get(), len(a.my_table.canvas.areas)), ('Someone', 5))
+            self.assertEqual(a.account_box.get(), 'Someone')
             a.tabs.select(a.tab_record)
+            a.root.update()
+            self.assertEqual(len(a.my_table.canvas.areas), 5)                 # bảng vẽ khi mở tab, từ trận đã lưu
             self.wait(a, lambda: a.record_fresh)
             a.close()
         self.assertEqual(asked, [('nobody', 'world_steam'), ('Someone', 'world_steam'), (got['no'], got['world'])])

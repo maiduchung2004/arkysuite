@@ -2,6 +2,7 @@
 
 Chữ trên giao diện là tiếng Anh.
 """
+import functools
 import os
 import tkinter as tk
 import tkinter.font as tkfont
@@ -40,6 +41,12 @@ def _resize(bgra, w, h):
     a = bgra[..., 3:].astype(np.float32) / 255
     out = cv2.resize(np.dstack([bgra[..., 2::-1] * a, a]), (w, h), interpolation=cv2.INTER_AREA)
     return out[..., :3] / np.maximum(out[..., 3:], 1e-3), out[..., 3:]
+
+
+@functools.lru_cache(maxsize=64)
+def _card_back(w, h, r, fill, border):
+    """Nền bo góc của thẻ pick (vẽ ở 4 lần độ phân giải: 3-6 ms). Thẻ cùng màu dùng chung; chép ra trước khi vẽ lên."""
+    return rounded_rect(w, h, r, fill, border, 1.6 if border else 1.0)
 
 
 class Pictures:
@@ -91,7 +98,7 @@ class Pictures:
         def make():
             color = SIDE_COLOR[side]
             fill = mix('#292a2d' if state == 'banned' else base, color, 0.30 if code else 0.07)
-            out = rounded_rect(w, h, r, fill, border, 1.6 if border else 1.0)
+            out = _card_back(w, h, r, fill, border).copy()
             src = _read('wide', code) if code else None
             if src is not None:
                 pw = min(round(w * 0.5), round(src.shape[1] * h / src.shape[0]))

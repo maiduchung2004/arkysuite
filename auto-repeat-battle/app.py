@@ -57,6 +57,8 @@ class App:
     def __init__(self, root):
         self.root = root
         self.hub = root if isinstance(root, EmbeddedRoot) else None      # đang nằm trong cửa sổ chung Arkysuite
+        if not self.hub:
+            root.withdraw()             # chạy riêng: dựng xong mới hiện, cửa sổ hiện một lần đã vẽ đủ (không loé trắng, đổi cỡ)
         self.cfg = Settings.load()
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
@@ -249,6 +251,8 @@ class App:
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn (fit_window)
         self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
         self.advanced.toggle()
+        if not self.hub:
+            root.deiconify()            # thanh tiêu đề tối đặt lúc còn ẩn (apply_theme) vẫn giữ
         root.protocol('WM_DELETE_WINDOW', self.close)
         root.after(100, self.pump)
         root.after(2000, self.watch_window)
@@ -614,7 +618,7 @@ class App:
             self.rec = None
             self.set_state('idle')
         self.render()
-        self.root.after(200, self.pump)
+        self.root.after(100 if self.state in BUSY else 200, self.pump)     # đang chạy: bấm Dừng thấy ngay; rảnh: nhẹ máy
 
     def set_state(self, state):
         self.state = state
@@ -631,6 +635,7 @@ class App:
         if self.tracker:
             self.tr_stop.config(state=self.stop_btn.cget('state'))
             self.tr_pause.config(state=self.pause_btn.cget('state'))
+        self.render()                           # nhãn trạng thái đổi ngay, không chờ lượt pump kế tiếp
 
     def finish(self, outcome):
         self.set_state(outcome)

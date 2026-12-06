@@ -1041,7 +1041,7 @@ class RepeatBot:
                 if in_battle and time.time() - battle_started > self.cfg.battle_timeout_min * 60:
                     raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
                                    + t('image', path=self.save_debug(img, 'battle_timeout')))
-            time.sleep(0.3 if in_battle and s is None else LOOP_SLEEP)    # đang đánh: xem thưa hơn cho nhẹ máy
+            self._stop.wait(0.3 if in_battle and s is None else LOOP_SLEEP)    # đang đánh: xem thưa hơn cho nhẹ máy; bấm Dừng thì thôi chờ ngay
 
     def _run(self):
         keep_awake(True)
