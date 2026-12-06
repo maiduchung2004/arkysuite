@@ -21,7 +21,7 @@ tool waits until you open it again. The *History* tab lists every run.
 
 | Setting | Meaning |
 |---|---|
-| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark |
+| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub and *Support Arkysuite* (coming soon) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* Max minutes per battle | A battle that takes longer stops the run |

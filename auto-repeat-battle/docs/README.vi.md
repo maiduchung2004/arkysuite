@@ -21,7 +21,7 @@ bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy.
 
 | Cài đặt | Nghĩa |
 |---|---|
-| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối |
+| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub và *Ủng hộ Arkysuite* (sắp có) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |

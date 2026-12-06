@@ -314,7 +314,7 @@ class HubTest(unittest.TestCase):
         menu = self.ask(self.shop, 'import support; menus = []; tk.Menu.tk_popup = lambda m, x, y: menus.append(m); '
                                    'support.QR_FILE = "missing.png"; a.bar.buttons["sponsor"].invoke(); m = menus[0]; '
                                    'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1)]')
-        self.assertEqual(menu, [['GitHub Sponsors', 'normal'], ['Bank transfer QR (Vietnam) (coming soon)', 'disabled']])
+        self.assertEqual(menu, [['GitHub Sponsors (coming soon)', 'disabled'], ['Bank transfer QR (Vietnam) (coming soon)', 'disabled']])
 
         # thu gọn: chỉ còn gợi ý, danh sách tool ẩn đi
         self.ask(self.draft, 'a.toggle_compact()')
@@ -606,6 +606,22 @@ class VersionTest(unittest.TestCase):
             self.assertTrue(req.full_url.startswith('https://api.github.com/repos/maiduchung2004/arkysuite/'))
         with mock.patch('urllib.request.urlopen', side_effect=OSError('offline')):
             self.assertIsNone(hub.fetch_latest())
+
+
+class IconTest(unittest.TestCase):
+    def test_icons_in_a_folder_with_vietnamese_letters(self):
+        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Ủng hộ vẫn đọc
+        được (cv2.imread trả None với đường dẫn như vậy, khi đó mọi tool lỗi ngay lúc mở)."""
+        import ui_style
+        folder = tempfile.mkdtemp(suffix='_Đức Nguyễn')
+        try:
+            for kind in ('github', 'heart'):
+                shutil.copy2(os.path.join(ui_style.ASSETS, f'icon_{kind}.png'), folder)
+            with mock.patch.object(ui_style, 'ASSETS', folder):
+                for kind in ('github', 'heart'):
+                    self.assertIsNotNone(ui_style.bar_icon(kind, 18, '#ffffff'))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 class FrozenTest(unittest.TestCase):

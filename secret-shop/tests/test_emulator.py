@@ -289,9 +289,12 @@ def main():
         a.change_source()
         spent = time.perf_counter() - t0
         searching = (a.win_label.cget('text'), str(a.start_btn.cget('state')))
+        a.show_window_status()                  # đổi nền / ngôn ngữ giữa lúc tìm: ô Game vẫn báo đang tìm
+        redrawn = a.win_label.cget('text')
         pump(a.root, 0.9)
-        results.append(('chuyển sang Giả lập -> báo đang tìm ngay, khoá Bắt đầu, giao diện không đứng; tìm xong hiện máy',
-                        spent < 0.1 and searching == ('● ' + i18n.t('emu_searching'), 'disabled') and a.window is a.emu_window
+        results.append(('chuyển sang Giả lập -> báo đang tìm ngay (cả khi vẽ lại), khoá Bắt đầu, giao diện không đứng; tìm xong hiện máy',
+                        spent < 0.1 and searching == ('● ' + i18n.t('emu_searching'), 'disabled') and redrawn == searching[0]
+                        and a.window is a.emu_window
                         and a.win_label.cget('text') == '● BlueStacks (1600 × 900)' and str(a.start_btn.cget('state')) == 'normal',
                         f'{spent:.3f}s {searching} {a.win_label.cget("text")}'))
         a.source_var.set('steam')
@@ -300,10 +303,12 @@ def main():
         a.change_source()
         a.source_var.set('steam')               # đổi ý khi chưa tìm xong
         a.change_source()
+        unlocked = (str(a.scan_btn.cget('state')), str(a.start_btn.cget('state')))
         pump(a.root, 0.9)
-        results.append(('đổi ý về Steam khi đang tìm giả lập -> bỏ kết quả cũ, vẫn ở Steam',
-                        a.window is a.steam_window and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'),
-                        a.win_label.cget('text')))
+        results.append(('đổi ý về Steam khi đang tìm giả lập -> bỏ kết quả cũ, vẫn ở Steam, mở lại Quét thử / Bắt đầu',
+                        a.window is a.steam_window and a.win_label.cget('text') == '● ' + i18n.t('win_not_found')
+                        and unlocked == ('normal', 'normal') and str(a.start_btn.cget('state')) == 'normal',
+                        f"{a.win_label.cget('text')} {unlocked}"))
         app.AdbGame.find = fake_find
         a.lock_settings(True)
         segs = [w for w, _ in a._settings_widgets if w.winfo_class() == 'TRadiobutton']

@@ -2,7 +2,7 @@
 
 Arkysuite runs on your PC only. It has no server and no accounts, and it never asks for a password.
 
-**Download it only from the Releases page of this repository** and compare the SHA-256 of the zip with the published one. Copies from other
+**Download it only from the Releases page of this repository** and compare the SHA-256 of `Arkysuite-Setup.exe` with the published `Arkysuite-Setup.exe.sha256`. Copies from other
 places may have been changed.
 
 **To report a problem** (a vulnerability, a suspicious copy, or anything in this repository that should not be here), use

@@ -36,8 +36,8 @@ The program is not code-signed: if Windows shows *"Windows protected your PC"*, 
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
 `(Get-FileHash Arkysuite-Setup.exe).Hash` with `Arkysuite-Setup.exe.sha256`.
 
-**Update:** when a new version is out, Arky (bottom left) tells you. Run the new `Arkysuite-Setup.exe`: it replaces the old version
-and keeps your settings.
+**Update:** when a new version is out, Arky (bottom left) tells you; to check yourself, click the version number under Arky, then
+*Check for updates*. Run the new `Arkysuite-Setup.exe`: it replaces the old version and keeps your settings.
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Your settings stay in the data folders below; delete them
 too if you want.
 
@@ -57,7 +57,7 @@ No account, no telemetry, no ads. Arkysuite does not read the game's memory, fil
 Your data is in `%LOCALAPPDATA%\Arkysuite` (settings, logs, recorded drafts) and `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
 
 Arkysuite asks `api.github.com` at most once a day whether a new version is out (click the version number under Arky to turn this
-off). Apart from that, only Draft Helper goes online:
+off), and when you click *Check for updates*. Apart from that, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|
@@ -82,7 +82,7 @@ it never touches the game).
 | Path | Content |
 |---|---|
 | `hub.py` | The shared window (standard library only) |
-| `shared/` | Code shared by the tools: link to the window, look, stop hotkey |
+| `shared/` | Code shared by the tools: link to the window, look, stop hotkey, GitHub and Support buttons |
 | `secret-shop/`, `auto-repeat-battle/`, `draft-helper/` | The tools, each in its own process |
 | `docs/` | Website, logo and pictures |
 | `Arkysuite.spec`, `build_exe.bat` | `.exe` build |
