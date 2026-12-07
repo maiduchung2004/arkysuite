@@ -8,7 +8,7 @@ Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫ
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
-Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 ## Cách dùng
 
