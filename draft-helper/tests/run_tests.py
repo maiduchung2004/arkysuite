@@ -40,6 +40,13 @@ def image(name):
     return cv2.imread(os.path.join(HERE, 'fixtures', name))
 
 
+def real_python():
+    """Bước sẽ bị stop() chạy bằng python thật, như trong bản exe. python.exe của venv chỉ là trình khởi chạy: nó mở python
+    thật làm tiến trình con rồi mới gắn con vào job để con chết theo nó. stop() rơi đúng giữa hai việc đó thì con sống sót,
+    giữ ống stdout và luồng Updater treo tới khi con xong (lỗi ngẫu nhiên khi máy bận)."""
+    return mock.patch.object(sys, 'executable', getattr(sys, '_base_executable', sys.executable))
+
+
 class FirstPicker(unittest.TestCase):
     def test_every_turn(self):
         counts = ((0, 0), (1, 0), (1, 2), (3, 2), (3, 4), (5, 4))        # (bên pick trước, bên pick sau) đầu mỗi lượt
@@ -704,9 +711,10 @@ class Interface(unittest.TestCase):
         self.assertNotIn('never', str(posts))
         u = app.Updater(lambda kind, data: posts.append((kind, data)), 300, datetime.datetime(2026, 12, 1))
         u.steps = [('Long', ['-c', 'import time; time.sleep(60)'], 0, 100)]
-        u.start()
-        while u.proc is None:
-            time.sleep(0.01)
+        with real_python():
+            u.start()
+            while u.proc is None:
+                time.sleep(0.01)
         u.stop()
         u.join(10)
         self.assertFalse(u.is_alive())
@@ -739,8 +747,9 @@ class Interface(unittest.TestCase):
             self.assertIsNone(a.updater)                                # mặc định không tự cập nhật
             a.auto_var.set(True)
             a.toggle_auto()
-            a.auto_check()
-            self.wait(a, lambda: made and made[0].proc)
+            with real_python():
+                a.auto_check()
+                self.wait(a, lambda: made and made[0].proc)
             self.assertEqual((made[0].auto, a.tabs.tab(a.tab_data, 'text')), (True, 'Data (updating)'))
             a.close()
             made[0].join(10)
