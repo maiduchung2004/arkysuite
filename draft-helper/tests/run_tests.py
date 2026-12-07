@@ -587,6 +587,38 @@ class Interface(unittest.TestCase):
         a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['sound'])
 
+    def test_corner_buttons_say_what_a_click_does(self):
+        """4 nút góc trên: chú thích nói việc nút sẽ làm nếu bấm lúc này; âm báo, ghim đang bật thì cả nút tô màu nhấn."""
+        a = self.open(start=False)
+        bar = a.icons
+
+        def look():
+            return [(bar.tips[key].text, bar.buttons[key]['style']) for key in bar.ORDER]
+
+        def toggle_all():
+            for toggle in (a.toggle_sound, a.toggle_topmost, a.toggle_compact, a.toggle_theme):
+                toggle()
+        # mặc định: có âm báo, ghim, hiện đầy đủ, nền tối
+        self.assertEqual(look(), [('Turn off the sound when it is your turn', 'On.Icon.TButton'),
+                                  ('Stop keeping this window above the game', 'On.Icon.TButton'),
+                                  ('Show only the suggestions', 'Icon.TButton'), ('Switch to the light theme', 'Icon.TButton')])
+        self.assertEqual(bar.buttons['pin']['image'][0], 'skin_icon_pin_on')
+        self.assertEqual(bar.buttons['sound']['image'][0], 'skin_icon_bell_on')
+        toggle_all()
+        self.assertEqual(look(), [('Turn on the sound when it is your turn', 'Icon.TButton'),
+                                  ('Keep this window above the game', 'Icon.TButton'),
+                                  ('Show everything', 'Icon.TButton'), ('Switch to the dark theme', 'Icon.TButton')])
+        self.assertEqual(bar.buttons['pin']['image'][0], 'skin_icon_pin_off_off')       # đinh ghim gạch chéo, màu xám
+        self.assertEqual(bar.buttons['sound']['image'][0], 'skin_icon_bell_off_off')    # chuông gạch chéo, màu xám
+        a.set_language('vi')                                            # đổi ngôn ngữ: chú thích theo trạng thái đang có
+        self.assertEqual([text for text, _ in look()],
+                         ['Bật âm báo khi tới lượt bạn', 'Giữ cửa sổ này trên game', 'Hiện đầy đủ', 'Chuyển sang nền tối'])
+        toggle_all()
+        self.assertEqual(look(), [('Tắt âm báo khi tới lượt bạn', 'On.Icon.TButton'), ('Thôi giữ cửa sổ này trên game', 'On.Icon.TButton'),
+                                  ('Chỉ hiện gợi ý', 'Icon.TButton'), ('Chuyển sang nền sáng', 'Icon.TButton')])
+        a.close()
+        self.assertEqual(self.errors, [])
+
     def test_my_record_tab(self):
         b = fixture('battle.json')
         got = {'no': b['nicknameno'], 'world': b['worldCode'], 'name': 'Someone', 'season': None}

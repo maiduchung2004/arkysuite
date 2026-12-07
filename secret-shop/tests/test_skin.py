@@ -2,10 +2,43 @@
 luôn bằng màu nền nơi đặt widget ở mọi trạng thái (17/11: theme 'clam' đổi nền khi nút bị khoá / rê chuột -> vệt trắng ở
 4 góc nút Pause / Stop). Không đụng tới game thật."""
 import sys
+import tkinter as tk
 
 from _common import report, ui_data
 import app
-from ui_style import hex_rgb, rounded_rect
+from ui_style import bar_icon, hex_rgb, rounded_rect
+
+
+def contrast(a, b):
+    """Tỉ lệ tương phản WCAG giữa 2 màu hex."""
+    def lum(h):
+        v = [x / 255 for x in hex_rgb(h)]
+        v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def centre(img):
+    """Màu điểm giữa một tk.PhotoImage."""
+    return tuple(img.get(img.width() // 2, img.height() // 2))
+
+
+def on_button(a):
+    """Nút góc đang bật (IconBar, 07/12) của tool `a`, đo trên ảnh đã vẽ: layout riêng, cả nút tô màu nhấn (rê chuột:
+    accent_hover), biểu tượng màu accent_fg; biểu tượng trên màu tô và màu tô trên nền tương phản >= 3:1 (nút đang bật
+    nhận ra trước hết nhờ màu tô). Mất layout thì ttk lặng lẽ lùi về nút thường, còn biểu tượng màu accent_fg nằm trên
+    nền panel gần như biến mất."""
+    c = a.palette()
+    try:
+        layout = str(a.style.layout('On.Icon.TButton')[0][0])
+        drawn = [centre(a.skin.images[k]) for k in ('IconOn.btn', 'IconOn.btn_hover', 'icon_bell_on')]
+    except (tk.TclError, KeyError) as e:
+        return False, repr(e)
+    want = [hex_rgb(c[k]) for k in ('accent', 'accent_hover', 'accent_fg')]
+    near = all(max(abs(x - y) for x, y in zip(d, w)) <= 2 for d, w in zip(drawn, want))
+    ratios = contrast(c['accent_fg'], c['accent']), contrast(c['accent'], c['bg'])
+    return layout == 'IconOn.button' and near and min(ratios) >= 3, f'{layout} {drawn} {ratios[0]:.2f} {ratios[1]:.2f}'
 
 
 def image_name(w):
@@ -33,7 +66,7 @@ def main():
             ui_data({'language': 'en', 'theme': theme})
             a = app.App()
             c, s = a.palette(), a.style
-            surfaces = {'bg': ('TButton', 'Accent.TButton', 'Row.TButton', 'Danger.TButton', 'Icon.TButton',
+            surfaces = {'bg': ('TButton', 'Accent.TButton', 'Row.TButton', 'Danger.TButton', 'Icon.TButton', 'On.Icon.TButton',
                                'TCombobox', 'TNotebook.Tab', 'Card.TFrame', 'ok.Pill.TLabel', 'warn.Pill.TLabel'),
                         'card': ('Card.TButton', 'Card.TLabel', 'TEntry', 'Bad.TEntry', 'Card.TCombobox',
                                  'TCheckbutton', 'Switch.TCheckbutton', 'A2.Switch.TCheckbutton')}
@@ -58,9 +91,21 @@ def main():
             edge = img[(img[..., 3] > 30) & (img[..., 3] < 225)]
             dark = (edge[:, :3].max(axis=1) < 0.8 * max(hex_rgb(c['accent']))).mean() if len(edge) else 1
             results.append((f'nền {theme}: mép bo tròn giữ đúng màu (không pha đen)', dark == 0, f'{dark:.0%} điểm ảnh mép bị tối'))
+            results.append((f'nền {theme}: nút góc đang bật tô cả nút màu nhấn, biểu tượng màu accent_fg, đủ tương phản',
+                            *on_button(a)))
+            a.toggle_theme()                        # đổi màu nền lúc tool đang mở: nút đang bật theo màu của nền mới
+            a.root.update_idletasks()               # không update(): hẹn giờ poll của tool cũ sẽ chạy sau khi tool bị đóng
+            results.append((f'nền {theme} rồi đổi màu nền lúc đang mở: nút góc đang bật vẫn đúng', *on_button(a)))
             a.root.destroy()
     finally:
         app.GameWindow.find, app.App.setup_hotkey, app.SETTINGS = real
+    # biểu tượng tắt = biểu tượng bật có gạch chéo (không chỉ khác màu): giữ phần lớn nét, phần gạch đủ thấy
+    for on, off in (('bell', 'bell_off'), ('pin', 'pin_off')):
+        a_ink, b_ink = (bar_icon(k, 36, '#000000')[..., 3] > 128 for k in (on, off))
+        kept = (a_ink & b_ink).sum() / max(1, a_ink.sum())
+        changed = (a_ink ^ b_ink).sum() / max(1, (a_ink | b_ink).sum())
+        results.append((f'biểu tượng {off}: vẫn là {on} nhưng có gạch chéo', kept >= 0.5 and changed >= 0.2,
+                        f'giữ {kept:.0%} nét, đổi {changed:.0%}'))
     return report(results)
 
 

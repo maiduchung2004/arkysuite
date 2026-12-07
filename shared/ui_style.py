@@ -25,7 +25,7 @@ PALETTES = {
              'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
              'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
-BAR_ICONS = ('bell', 'bell_off', 'pin', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart')
+BAR_ICONS = ('bell', 'bell_off', 'pin', 'pin_off', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart')
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONT = 'Segoe UI'
 
@@ -187,7 +187,7 @@ def info_icon(size, color, ring=1.2):
 
 
 def bar_icon(kind, size, color):
-    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' (ghim),
+    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
     'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
     nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT),
     vẽ sẵn thành mặt nạ 256 px trong assets/icon_<kind>.png."""
@@ -217,7 +217,7 @@ def bar_icon(kind, size, color):
         if kind == 'bell_off':                      # gạch chéo, chừa khe hở hai bên nét gạch
             cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, int(lw * 2.1), cv2.LINE_AA)
             stroke([(0.13, 0.13), (0.87, 0.87)])
-    elif kind == 'pin':                             # đinh ghim đứng rồi nghiêng 45° như 📌
+    elif kind in ('pin', 'pin_off'):                # đinh ghim đứng (như 'keep' của Material); nghiêng 45° thì gạch chéo thành dấu ×
         cv2.fillPoly(m, [np.array([p(0.31, 0.10), p(0.69, 0.10), p(0.69, 0.21), p(0.31, 0.21)], np.int32)], 255,
                      cv2.LINE_AA)
         cv2.fillPoly(m, [np.array([p(0.39, 0.21), p(0.61, 0.21), p(0.63, 0.46), p(0.37, 0.46)], np.int32)], 255,
@@ -225,7 +225,9 @@ def bar_icon(kind, size, color):
         cv2.fillPoly(m, [np.array([p(0.37, 0.46), p(0.63, 0.46), p(0.79, 0.59), p(0.21, 0.59)], np.int32)], 255,
                      cv2.LINE_AA)
         stroke([(0.5, 0.59), (0.5, 0.93)], max(1, int(round(0.075 * S))))
-        m = cv2.warpAffine(m, cv2.getRotationMatrix2D((S / 2, S / 2), -45, 1.0), (S, S), flags=cv2.INTER_LINEAR)
+        if kind == 'pin_off':                       # gạch chéo như chuông tắt
+            cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, int(lw * 2.1), cv2.LINE_AA)
+            stroke([(0.13, 0.13), (0.87, 0.87)])
     elif kind == 'shrink':
         a, b = 0.16, 0.38
         for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):       # một góc, lật ra 4 góc
@@ -333,6 +335,7 @@ class Skin:
             '': (c['panel'], c['hover'], c['border'], mix(c['panel'], c['border'], 0.8)),
             'Accent.': (c['gold'], c['gold_hover'], c['gold_hover'], None),
             'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25), None),
+            'IconOn.': (c['accent'], c['accent_hover'], c['accent_hover'], None),     # nút bật / tắt đang bật (IconBar)
         }
         b = r + px(2)
 
@@ -402,8 +405,8 @@ class Skin:
         # biểu tượng ⓘ cạnh tiêu đề mục (bấm để xem giải thích): xám nhạt, rê chuột thì màu nhấn
         self._put('info', info_icon(px(14), c['muted']))
         self._put('info_hover', info_icon(px(14), c['accent']))
-        # 4 nút góc trên bên phải (IconBar): thường / bật (màu nhấn) / tắt (xám) / khoá
-        tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent'], '_off': c['muted'], '_dis': c['disabled']}
+        # 4 nút góc trên bên phải (IconBar): thường / bật (trên nút tô màu nhấn) / tắt (xám) / khoá
+        tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent_fg'], '_off': c['muted'], '_dis': c['disabled']}
         for kind in BAR_ICONS:
             for suffix, color in tones.items():
                 self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
@@ -482,6 +485,13 @@ class Skin:
                              height=0, sticky='nsew')
             s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': [
                 ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})])
+        # nút bật / tắt đang bật: cả nút tô màu nhấn (WinUI ToggleButton, Apple HIG toggles); tên con của Icon.TButton để
+        # giữ padding mà mỗi tool đặt cho Icon.TButton
+        s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['IconOn.btn_disabled']),
+                         ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=border,
+                         padding=self.px(2), width=0, height=0, sticky='nsew')
+        s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': [
+            ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})])
         sb = self.px(5) + self.px(2)
         s.element_create('Seg.track', 'image', im['seg_track'], border=sb, padding=self.px(2), width=0, height=0,
                          sticky='nsew')
@@ -547,7 +557,8 @@ class Tip:
 class IconBar:
     """Nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền; cách ra một
     khoảng là 2 nút liên kết chung của Arkysuite: GitHub, Ủng hộ (support.py).
-    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút.
+    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút; nút đang
+    bật được tô cả nút màu nhấn, chú thích (tip) nói việc nút sẽ làm khi bấm lúc đó.
     `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của 2 nút liên kết."""
     ORDER = ('sound', 'pin', 'size', 'theme')
 
@@ -571,10 +582,11 @@ class IconBar:
         support.support_menu(self.buttons['sponsor'], self.skin.colors, self.lang())
 
     def show(self, key, icon, on=None, enabled=True, tip=None):
-        """on: True = đang bật (màu nhấn), False = đang tắt (xám), None = nút hành động (màu chữ nhạt)."""
+        """on: True = đang bật (cả nút tô màu nhấn), False = đang tắt (biểu tượng xám), None = nút hành động."""
         im, button = self.skin.images, self.buttons[key]
         tone = '' if on is None else '_on' if on else '_off'
-        button.configure(image=(im[f'icon_{icon}{tone}'], 'disabled', im[f'icon_{icon}_dis']))
+        button.configure(style='On.Icon.TButton' if on else 'Icon.TButton',
+                         image=(im[f'icon_{icon}{tone}'], 'disabled', im[f'icon_{icon}_dis']))
         button.state(['!disabled' if enabled else 'disabled'])
         if tip is not None:
             self.tips[key].text = tip
