@@ -5,7 +5,7 @@
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
 Three free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
-**auto repeat battle** and an **RTA (World Arena) draft helper**.
+**auto repeat battle** and an **RTA (World Arena) draft helper**. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
