@@ -9,7 +9,7 @@ may cover the game.
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
 
-It is part of [Arkysuite](../README.md#install).
+It is part of [Arkysuite](../README.md#install) and is available in English and **Vietnamese**.
 
 ![Screenshot](docs/screenshot-en.png)
 
