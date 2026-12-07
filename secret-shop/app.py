@@ -921,6 +921,8 @@ class App:
         """Tìm game khi người dùng mở tool / bấm Tìm lại / đổi nguồn. Steam: tìm ngay (vài ms). Giả lập: tìm ở luồng nền vì
         adb chậm (~0,2 giây, lần đầu sau khi bật máy ~5 giây khi bộ ADB tự khởi động): ô Game báo đang tìm, Quét thử / Bắt
         đầu khoá tới khi có kết quả, giao diện không đứng. Xong thì gọi then()."""
+        if self.scanning:                       # quét thử đang dùng máy hiện tại: không thay / đóng nó giữa chừng
+            return
         self.search_id += 1
         if not self.emulator_mode() or self.bot:
             if self.searching and not self.bot:     # về Steam khi lần tìm giả lập chưa xong: mở lại 2 nút lần tìm đó đã khoá
@@ -949,7 +951,12 @@ class App:
             if sid != self.search_id or not self.emulator_mode() or self.bot:
                 game.close()                    # đã có lần tìm mới hơn / đã về Steam: bỏ kết quả này
                 return
+            repin = self.pin_var.get() and old.hwnd in self._pinned and old.hwnd != game.hwnd
+            if repin:
+                self.pin_game(False)            # tìm lại ra máy / cửa sổ khác: bỏ ghim cửa sổ cũ, ghim cửa sổ mới
             self.emu_window, self.window = game, game
+            if repin and box[0]:
+                self.pin_game(True)
             old.close()
             self.window_found, self.window_size = box[0], game.size
             self.searching = False
@@ -1007,13 +1014,23 @@ class App:
         self.fit_window()
 
     def select_device(self, _event=None):
-        """Nhiều máy giả lập: chọn máy bot sẽ điều khiển."""
+        """Nhiều máy giả lập: chọn máy bot sẽ điều khiển. Đang quét thử / đang chạy thì không đổi (luồng đó đang dùng máy
+        cũ): ô chọn quay về máy cũ."""
         self.device_box.selection_clear()
+        w = self.emu_window
+        if self.bot or self.scanning:
+            self.device_box.current(next((i for i, (_, s) in enumerate(w.devices) if s == w.serial), 0))
+            return
         i = self.device_box.current()
+        pinned = self.pin_var.get() and self.window_found
+        if pinned:
+            self.pin_game(False)                # bỏ ghim cửa sổ của máy cũ (trả về như trước khi ghim)
         if 0 <= i < len(self.emu_window.devices) and self.emu_window.select(self.emu_window.devices[i][1]):
             self.emu_window.read_size()
             self.window_size = self.emu_window.size
             self.show_window_status()
+        if pinned:
+            self.pin_game(True)                 # ghim cửa sổ của máy vừa chọn
 
     def apply_adb_address(self):
         """Địa chỉ ADB tự nhập (vd. 127.0.0.1:5555 cho BlueStacks Hyper-V); để trống = tự dò."""
@@ -1176,6 +1193,7 @@ class App:
         self.render_status()
         self.scan_btn.config(state='disabled')
         self.start_btn.config(state='disabled')
+        self.device_box.config(state='disabled')    # quét trên máy đang chọn: không đổi máy giữa chừng
         self.log(t('log_scanning'))
 
         def work():
@@ -1434,6 +1452,7 @@ class App:
                     if not self.bot:
                         self.scan_btn.config(state='normal')
                         self.start_btn.config(state='normal')
+                        self.device_box.config(state='readonly')
                 elif kind == 'finish':
                     self.finish()
                 elif kind == 'report':

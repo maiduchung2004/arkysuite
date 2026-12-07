@@ -12,6 +12,33 @@ if ROOT not in sys.path:
 
 import e7bot  # noqa: E402
 
+SHARED = os.path.join(os.path.dirname(ROOT), 'shared')
+if SHARED not in sys.path:
+    sys.path.insert(0, SHARED)
+
+import adb_game  # noqa: E402
+
+if not hasattr(adb_game, 'real_adb_open'):
+    adb_game.real_adb_open = adb_game.adb_open      # hàm thật, cho test nói chuyện với adb server giả (_adb_fake)
+
+
+def _no_adb_server(serial, service, timeout=10.0):
+    raise adb_game.AdbServerDown('tests never talk to the real adb server')
+
+
+# Không test nào nói chuyện với adb server thật: giả lập có thể đang chạy trên máy chạy test (07/12: một test cũ chưa chặn
+# đường này đã bấm thật vào LDPlayer). Báo "không có server", chưa gửi gì, nên AdbGame dùng run_adb / subprocess giả của test
+adb_game.adb_open = _no_adb_server
+# Cổng đang nghe trên máy chạy test (giả lập thật nào đang mở) không được đổi kết quả test: coi như không biết chủ cổng nào,
+# find() đặt tên máy theo địa chỉ như trước. Test cần chủ cổng thì tự thay hàm này
+if not hasattr(adb_game, 'real_listening_pids'):
+    adb_game.real_listening_pids = adb_game.listening_pids
+adb_game.listening_pids = lambda: {}
+# ... và không mở kết nối TCP tới cổng ADB của giả lập thật (find() thử cổng trước khi connect): cổng nào cũng coi như đóng
+if not hasattr(adb_game, 'real_port_open'):
+    adb_game.real_port_open = adb_game.port_open
+adb_game.port_open = lambda serial, timeout=0.1: False
+
 
 class Done(Exception):
     """Dừng bot ngay khi nó bấm chuột (test chỉ cần biết bot định bấm vào đâu)."""

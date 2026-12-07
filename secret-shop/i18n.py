@@ -321,6 +321,12 @@ STRINGS = {
         'en': 'The emulator screen is {w} × {h}. In the emulator settings, choose a 16:9 landscape resolution '
               '(1280 × 720 or 1920 × 1080), then try again.'},
     'log_source': {'vi': 'Chạy trên: {where}', 'en': 'Running on: {where}'},
+    'log_emu_methods': {
+        'vi': 'Giả lập: chụp màn hình bằng {capture} ({ms} ms một ảnh), bấm bằng {touch}.',
+        'en': 'Emulator: screen capture with {capture} ({ms} ms per frame), taps with {touch}.'},
+    'log_emu_fallback': {
+        'vi': 'Giả lập: {old} lỗi, chuyển sang {new}.',
+        'en': 'Emulator: {old} failed, switched to {new}.'},
     'size_label': {'vi': 'Kích thước:', 'en': 'Size:'},
     'btn_apply': {'vi': 'Áp dụng', 'en': 'Apply'},
     'pin_game': {'vi': 'Ghim game lên trên cùng', 'en': 'Keep game on top'},

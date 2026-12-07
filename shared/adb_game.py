@@ -1,7 +1,10 @@
 """Epic Seven chạy trong giả lập Android (BlueStacks, MuMu, LDPlayer, Nox, MEmu), điều khiển qua ADB.
 Cùng các hàm với cửa sổ game bản Steam (find / capture / click / wheel / drag...), nên bot dùng được cả hai.
-- Chụp màn hình: `adb exec-out screencap` (ảnh thô, không mã hoá PNG nên nhanh hơn).
-- Click / vuốt: lệnh `input` qua một phiên `adb shell` mở sẵn (không tốn thời gian mở tiến trình mới mỗi lần bấm).
+- Nói thẳng với adb server (127.0.0.1:5037) qua socket như adb.exe vẫn làm, không mở adb.exe cho mỗi lệnh (mỗi lần mở
+  adb.exe tốn 50-110 ms); không nói được với server thì dùng adb.exe.
+- Chụp màn hình: cách chụp nhanh của giả lập nếu có (LDPlayer: ldopengl, MuMu: nemu_ipc; xem emu_capture), chỉ dùng khi ảnh
+  của nó khớp ảnh screencap; không thì `screencap` thô (không mã hoá PNG nên nhanh hơn).
+- Click / vuốt: MaaTouch (maatouch.py, chạy sẵn trong máy: vài ms mỗi lần bấm); không chạy được thì lệnh `input`.
 - Dùng adb.exe đi kèm giả lập: trộn hai phiên bản adb khác nhau thì máy chủ adb của nhau bị tắt (lỗi hay gặp nhất)."""
 import ctypes
 import os
@@ -31,11 +34,47 @@ EMULATORS = (
     ('Nox', ('Nox.exe',), ('nox_adb.exe', 'adb.exe'), ['127.0.0.1:%d' % p for p in (62001, 62025, 62026, 59865)]),
     ('MEmu', ('MEmu.exe',), ('adb.exe',), ['127.0.0.1:%d' % (21503 + 10 * i) for i in range(8)]),
 )
+# Chương trình nghe cổng ADB của máy (exe chính hoặc exe máy ảo của giả lập, chữ thường): biết chắc địa chỉ nào là của giả
+# lập nào. Địa chỉ theo quy ước thì trùng nhau: 07/12 BlueStacks giữ cổng 5555 (emulator-5554) mà tool tưởng là LDPlayer
+PORT_OWNERS = (
+    ('BlueStacks', ('hd-player.exe',)),
+    ('MuMu', ('mumuvmmheadless.exe', 'nemuheadless.exe', 'mumuplayer.exe', 'mumunxdevice.exe')),
+    ('LDPlayer', ('ld9boxheadless.exe', 'ldboxheadless.exe', 'ldvboxheadless.exe', 'dnplayer.exe')),
+    ('Nox', ('noxvmhandle.exe', 'nox.exe')),
+    ('MEmu', ('memuheadless.exe', 'memu.exe')),
+)
 BLUESTACKS_CONF = os.path.join(os.environ.get('PROGRAMDATA', r'C:\ProgramData'), 'BlueStacks_nxt', 'bluestacks.conf')
+FIT_DIFF = 12           # ảnh của cách chụp nhanh khớp ảnh screencap: chênh trung bình (0-255, ảnh thu nhỏ 1/8) tối đa
+FIT_MARGIN = 6          # ... và kém hẳn mọi cách lật khác ít nhất chừng này (ảnh gần như đối xứng thì không chọn được)
+PICK_TRIES = 5          # màn hình gần như một màu (đang tải) thì chưa so được: thử lại ở chừng này lần chụp đầu
+FAST_FAILS = 3          # cách chụp nhanh lỗi / ra ảnh đen (mà màn hình không đen) chừng này lần liền -> về screencap
+TAP_HOLD = 0.03         # MaaTouch: giữ ngón tay 30 ms rồi nhả (lệnh input tap nhả ngay, game vẫn nhận)
+FROZEN_SECS = 1.0       # cách chụp nhanh ra đúng một ảnh y hệt chừng này giây (shop luôn có vệt sáng chạy): so với screencap
+VERIFY_EVERY = 10.0     # ... và dù sao cũng so một lần mỗi chừng này giây
+
+
+def _server_port():
+    """Cổng của adb server: biến ANDROID_ADB_SERVER_PORT (adb.exe cũng đọc biến này), mặc định 5037."""
+    try:
+        return int(os.environ.get('ANDROID_ADB_SERVER_PORT') or 5037)
+    except ValueError:
+        return 5037
+
+
+ADB_PORT = _server_port()
 
 
 class AdbError(Exception):
     """Không nói chuyện được với giả lập qua ADB."""
+
+
+class AdbServerDown(AdbError):
+    """Không mở được kết nối tới adb server (chưa chạy / nghe cổng khác). Chưa gửi gì: dùng adb.exe thay thế."""
+
+
+class TouchNotSent(AdbError):
+    """MaaTouch hỏng trước khi gửi được gì của lần bấm / vuốt này (luồng đã đóng): bấm bằng lệnh input thay thế là an toàn.
+    Lỗi sau khi đã gửi thì là AdbError thường: lần bấm có thể đã tới game, không bấm lại."""
 
 
 def run_adb(adb, *args, timeout=10, binary=False):
@@ -47,6 +86,89 @@ def run_adb(adb, *args, timeout=10, binary=False):
     if res.returncode != 0:
         raise AdbError((res.stderr or res.stdout).decode('utf-8', 'replace').strip())
     return res.stdout if binary else res.stdout.decode('utf-8', 'replace')
+
+
+# ---------------------------------------------------------- adb server qua socket
+# Giao thức của adb server (AOSP packages/modules/adb/docs/dev/overview.md, services.md): mỗi yêu cầu là 4 chữ số hex độ
+# dài rồi nội dung; server trả OKAY, hoặc FAIL + 4 chữ số hex độ dài + lý do. "host:transport:<serial>" gắn kết nối với
+# một máy, rồi một dịch vụ trên cùng kết nối: "exec:<lệnh>" chạy lệnh không qua terminal (dữ liệu thô, như adb exec-out);
+# từ đó kết nối là luồng dữ liệu của lệnh (đọc stdout, ghi stdin), luồng đóng khi lệnh chạy xong.
+def _request(sock, text):
+    data = text.encode('utf-8')
+    sock.sendall(b'%04x' % len(data) + data)
+
+
+def read_exactly(sock, n):
+    """Đọc đúng n byte; luồng đóng trước khi đủ -> AdbError."""
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise AdbError('adb: stream closed')
+        buf += chunk
+    return bytes(buf)
+
+
+def _okay(sock):
+    status = read_exactly(sock, 4)
+    if status == b'OKAY':
+        return
+    if status == b'FAIL':
+        try:
+            reason = read_exactly(sock, int(read_exactly(sock, 4), 16)).decode('utf-8', 'replace')
+        except (AdbError, OSError, ValueError):
+            reason = ''
+        raise AdbError(reason or 'adb server: FAIL')
+    raise AdbError(f'adb server: unexpected reply {status!r}')
+
+
+def adb_open(serial, service, timeout=10.0):
+    """Mở dịch vụ `service` ('exec:screencap', 'exec:<lệnh>', 'sync:'...) của máy `serial` qua adb server. Trả về socket đã
+    qua bước bắt tay: từ đây là luồng dữ liệu của dịch vụ. `timeout`: thời hạn mỗi lần chờ dữ liệu.
+    Không kết nối được server -> AdbServerDown (chưa gửi gì); server / máy từ chối -> AdbError (kèm lý do của server)."""
+    try:
+        # server đang nghe ở localhost trả lời ~1 ms; không có server thì Windows chờ hết thời hạn (xem port_open)
+        sock = socket.create_connection(('127.0.0.1', ADB_PORT), timeout=1.0)
+    except OSError as e:
+        raise AdbServerDown(str(e)) from None
+    try:
+        sock.settimeout(timeout)
+        _request(sock, 'host:transport:' + serial)
+        _okay(sock)
+        _request(sock, service)
+        _okay(sock)
+    except AdbError:
+        sock.close()
+        raise
+    except OSError as e:
+        sock.close()
+        raise AdbError(str(e)) from None
+    return sock
+
+
+def read_all(sock, limit=256 << 20):
+    """Đọc tới khi luồng đóng (lệnh trong máy đã chạy xong). Khối 1 MB: ảnh màn hình thô nặng 3,7-8,3 MB."""
+    chunks, total = [], 0
+    while True:
+        chunk = sock.recv(1 << 20)
+        if not chunk:
+            return b''.join(chunks)
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > limit:
+            raise AdbError('adb: output too large')
+
+
+def adb_exec(serial, command, timeout=10.0):
+    """Như `adb -s <serial> exec-out <command>`, không mở adb.exe: đầu ra thô của lệnh, trả về khi lệnh đã chạy xong.
+    Quá `timeout` giây không có dữ liệu -> AdbError (lệnh có thể đã chạy: không tự gửi lại)."""
+    sock = adb_open(serial, 'exec:' + command, timeout)
+    try:
+        return read_all(sock)
+    except OSError as e:
+        raise AdbError(str(e)) from None
+    finally:
+        sock.close()
 
 
 def parse_screencap(data):
@@ -126,7 +248,8 @@ def running_processes():
 
 
 def detect_emulators(processes=None):
-    """Giả lập đang chạy: [{'name', 'pid', 'adb', 'serials'}] theo thứ tự trong EMULATORS."""
+    """Giả lập đang chạy: [{'name', 'pid', 'pids' (mọi tiến trình exe đó: một mỗi máy đang mở), 'adb', 'folder' (thư mục
+    chứa exe của giả lập), 'serials'}] theo thứ tự trong EMULATORS."""
     processes = running_processes() if processes is None else processes
     found = []
     for name, exes, adbs, serials in EMULATORS:
@@ -137,7 +260,8 @@ def detect_emulators(processes=None):
             adb = next((os.path.normpath(os.path.join(folder, a)) for a in adbs
                         if os.path.isfile(os.path.join(folder, a))), None)
             extra = bluestacks_ports() if name == 'BlueStacks' else []
-            found.append({'name': name, 'pid': pid, 'adb': adb,
+            pids = [p for p, e, _ in processes if e.lower() == exe.lower()]
+            found.append({'name': name, 'pid': pid, 'pids': pids, 'adb': adb, 'folder': folder,
                           'serials': list(dict.fromkeys(extra + serials))})
             break
     return found
@@ -154,6 +278,61 @@ def port_open(serial, timeout=0.1):
         return False
 
 
+def adb_address(serial):
+    """(địa chỉ IPv4, cổng) trên máy này mà adb server nối tới cho `serial`: 'emulator-5554' -> ('127.0.0.1', 5555) (adb tự
+    thấy máy nghe cổng N+1 và đặt tên emulator-N), '127.0.0.2:5555' -> ('127.0.0.2', 5555), 'localhost:P' -> ('127.0.0.1', P).
+    Địa chỉ khác -> None."""
+    m = re.fullmatch(r'emulator-(\d{1,5})', serial or '')
+    if m:
+        return '127.0.0.1', int(m.group(1)) + 1
+    m = re.fullmatch(r'(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}):(\d{1,5})', serial or '')
+    if m:
+        return ('127.0.0.1' if m.group(1) == 'localhost' else m.group(1)), int(m.group(2))
+    return None
+
+
+def adb_port(serial):
+    """Cổng của adb_address(serial), hoặc None."""
+    address = adb_address(serial)
+    return address[1] if address else None
+
+
+def port_owner(serial, table):
+    """pid của chương trình nhận kết nối adb server mở tới `serial` (theo `table` của listening_pids()): chương trình nghe
+    đúng địa chỉ đó, không có thì chương trình nghe 0.0.0.0 cùng cổng. Windows đưa kết nối tới chỗ nghe cụ thể nhất: 07/12
+    BlueStacks nghe 127.0.0.1:5555 cùng lúc LDPlayer nghe 0.0.0.0:5555, emulator-5554 là BlueStacks. None nếu không biết."""
+    address = adb_address(serial)
+    if address is None:
+        return None
+    return table.get(address) or table.get(('0.0.0.0', address[1]))
+
+
+def listening_pids():
+    """{(địa chỉ, cổng): pid} của các cổng TCP (IPv4) đang nghe trên máy này (GetExtendedTcpTable, không cần quyền admin),
+    {} nếu không đọc được."""
+    try:
+        get_table = ctypes.WinDLL('iphlpapi').GetExtendedTcpTable
+        size = ctypes.c_ulong(0)
+        for _ in range(5):                  # bảng có thể lớn lên giữa hai lần gọi
+            buf = ctypes.create_string_buffer(max(size.value, 4))
+            ret = get_table(buf, ctypes.byref(size), False, 2, 3, 0)  # AF_INET, TCP_TABLE_OWNER_PID_LISTENER
+            if ret == 0:
+                break
+            if ret != 122:                  # khác ERROR_INSUFFICIENT_BUFFER (size đã được sửa đúng cỡ, gọi lại)
+                return {}
+        else:
+            return {}
+        count = ctypes.c_ulong.from_buffer(buf).value
+        rows = (ctypes.c_ulong * (6 * count)).from_buffer(buf, 4)   # MIB_TCPROW_OWNER_PID: 6 DWORD mỗi dòng
+    except (OSError, AttributeError, ValueError):
+        return {}
+    found = {}
+    for i in range(count):                  # địa chỉ và cổng theo thứ tự byte mạng
+        addr, port, pid = rows[6 * i + 1], rows[6 * i + 2], rows[6 * i + 5]
+        found.setdefault((socket.inet_ntoa(addr.to_bytes(4, 'little')), socket.ntohs(port & 0xFFFF)), pid)
+    return found
+
+
 def list_devices(adb):
     """Thiết bị adb đang sẵn sàng: [serial]."""
     lines = run_adb(adb, 'devices').splitlines()[1:]
@@ -163,21 +342,49 @@ def list_devices(adb):
 class AdbGame:
     """Game trong giả lập. Toạ độ của bot tính trên khung chuẩn base (bản Steam), đổi sang độ phân giải của máy."""
 
+    # Cho bot (e7bot): giả lập không thu nhỏ / tràn màn hình được như cửa sổ Steam, nên trước mỗi lần bấm không cần chụp
+    # để kiểm tra cửa sổ; và thời gian chụp (screencap ~0,2 giây) đã là quãng chờ giữa hai lần chụp
+    via_adb = True
+
     def __init__(self, base=(966, 543), serial=None, adb=None):
         self.base = base
         self.wanted = serial                # địa chỉ người dùng tự nhập (trống: tự dò)
         self.serial, self.adb, self.emulator = None, adb, None
         self.size = (0, 0)                  # độ phân giải màn hình máy (ngang x dọc) ở lần chụp gần nhất
         self.devices = []                   # [(tên giả lập, serial)] dò được ở lần find() gần nhất
+        self.owners = {}                    # {serial: pid của chương trình nghe cổng ADB của máy, hoặc None}
+        self.owner = None                   # ... của máy đang chọn: cách chụp nhanh chỉ mở khi đúng là máy này
+        self.emulators = []                 # detect_emulators() ở lần find() gần nhất
+        self.info = {}                      # mục của self.emulators ứng với máy đang chọn (tên, thư mục cài, pid)
         self.count = 0
         self.hwnd = 0                       # cửa sổ của giả lập (để ghim / biết chuột thật có nằm trên game)
         self.problem = None                 # mã lỗi (i18n) khi find() không thấy: 'adb_off_bluestacks', 'adb_none'...
+        self.transport = None               # 'socket': nói thẳng với adb server; 'exe': adb.exe mỗi lệnh (server không nghe)
+        self.on_fallback = None             # bot đặt: hàm(cách cũ, cách mới) khi cách chụp / bấm nhanh hỏng giữa chừng
+        self.generation = 0                 # tăng mỗi lần close(): thứ mở dở lúc close() chạy thì đóng luôn, không giữ lại
         self._shell = None
         self._out = queue.Queue()
+        self._reset_methods()
+
+    def _reset_methods(self):
+        """Cách chụp / bấm của máy đang chọn: chọn lại ở lần chụp đầu sau khi tìm / đổi máy."""
+        self.picked = False                 # đã chọn cách chụp chưa (pick_capture)
+        self.pick_tries = 0
+        self.grabber = None                 # cách chụp nhanh đang dùng (emu_capture), None = screencap
+        self.fit = (None, False)            # (mã cv2.flip hoặc None, đổi R/B) để ảnh của nó khớp ảnh screencap
+        self.fast_fails = 0
+        self.checked_at = 0.0               # lần cuối so ảnh của cách chụp nhanh với screencap (time.monotonic)
+        self.stale = 0                      # số lần so liền không khớp (ảnh nhanh có đổi nhưng không giống screencap)
+        self.last_key, self.same_since = None, None     # ảnh nhanh gần nhất (mẫu thưa) và lúc nó bắt đầu không đổi
+        self.touch = None                   # MaaTouch đang chạy, None = lệnh input
+        self.touch_tried = False
+        self.methods = {}                   # cho nhật ký: {'capture', 'capture_ms', 'screencap_ms', 'touch'}
 
     # ---------------------------------------------------------- tìm giả lập
     def find(self, emulators=None) -> bool:
+        prev = self.serial                  # máy đã chọn (select): tìm lại lúc Bắt đầu / Quét thử vẫn giữ máy đó
         self.close()
+        self._reset_methods()
         self.devices, self.problem = [], None
         emulators = detect_emulators() if emulators is None else emulators
         adb = self.adb or next((e['adb'] for e in emulators if e['adb']), None)
@@ -186,7 +393,27 @@ class AdbGame:
             self.count = 0
             return False
         self.adb = adb
+        table = listening_pids()
+        emulator_of = {}
+
+        def owner_name(pid):
+            """Tên giả lập (PORT_OWNERS) của chương trình `pid`, hoặc None."""
+            if pid not in emulator_of:
+                path = _process_path(pid) if pid else None
+                exe = os.path.basename(path).lower() if path else None
+                emulator_of[pid] = next((n for n, exes in PORT_OWNERS if exe in exes), None)
+            return emulator_of[pid]
         wanted = [self.wanted] if self.wanted else [s for e in emulators for s in e['serials']]
+        if not self.wanted:
+            # Giả lập nghe 0.0.0.0:P bị chương trình khác nghe 127.0.0.1:P che (07/12: BlueStacks 127.0.0.1:5555, LDPlayer
+            # 0.0.0.0:5555), adb nối 127.0.0.1 thì tới chương trình kia: thử thêm 127.0.0.2:P, kết nối tới đó vào 0.0.0.0:P
+            for s in list(wanted):
+                address = adb_address(s)
+                if address and address[0] == '127.0.0.1':
+                    near, wide = table.get(address), table.get(('0.0.0.0', address[1]))
+                    if near and wide and near != wide and owner_name(wide):
+                        wanted.append('127.0.0.2:%d' % address[1])
+            wanted = list(dict.fromkeys(wanted))
         try:
             ready = list_devices(adb)
         except AdbError:
@@ -213,9 +440,14 @@ class AdbGame:
                 ready = []
             same = {'127.0.0.1:%d' % (int(s.split('-')[1]) + 1) for s in ready if re.fullmatch(r'emulator-\d+', s)}
         ready = [s for s in ready if s not in same]
+        owners = {s: port_owner(s, table) for s in ready}   # chương trình nhận kết nối ADB cho biết chắc máy của giả lập nào
         names = {s: e['name'] for e in emulators for s in e['serials']}
         other = emulators[0]['name'] if len(emulators) == 1 else 'Android'   # vd. BlueStacks còn hiện emulator-5554
-        self.devices = [(names.get(s, other), s) for s in ready if not self.wanted or s == self.wanted]
+        self.devices = [(owner_name(owners[s]) or names.get(s, other), s) for s in ready
+                        if not self.wanted or s == self.wanted]
+        if len(self.devices) > 1:           # nhiều máy: máy đang mở Epic Seven lên đầu (vd. BlueStacks đang chơi game khác)
+            self.devices.sort(key=lambda d: not self.game_open(d[1]))
+        self.owners = owners
         self.count = len(self.devices)
         if not self.devices:
             if any(e['name'] == 'BlueStacks' for e in emulators) and bluestacks_adb_enabled() is False:
@@ -223,7 +455,10 @@ class AdbGame:
             else:
                 self.problem = 'adb_no_device'
             return False
-        self.emulator, self.serial = self.devices[0]
+        self.emulator, self.serial = next((d for d in self.devices if d[1] == prev), self.devices[0])
+        self.owner = self.owners.get(self.serial)
+        self.emulators = emulators
+        self.info = next((e for e in emulators if e['name'] == self.emulator), {})
         try:
             self.shell('echo arky', timeout=5)
         except AdbError:        # BlueStacks tắt ADB: vẫn chụp được màn hình nhưng chặn lệnh bấm / vuốt (và cả echo)
@@ -231,8 +466,7 @@ class AdbGame:
             self.emulator = self.serial = None
             self.devices, self.count = [], 0
             return False
-        pid = next((e['pid'] for e in emulators if e['name'] == self.emulator), None)
-        self.hwnd = self._main_window(pid) if pid else 0
+        self.hwnd = self._device_window()
         return True
 
     def select(self, serial):
@@ -240,9 +474,40 @@ class AdbGame:
         for name, s in self.devices:
             if s == serial:
                 self.close()
+                self._reset_methods()
                 self.emulator, self.serial = name, s
+                self.owner = self.owners.get(s)
+                self.info = next((e for e in self.emulators if e['name'] == name), {})
+                self.hwnd = self._device_window()
                 return True
         return False
+
+    def _device_window(self):
+        """Cửa sổ của máy đang chọn (ghim, biết chuột thật có nằm trên game, biết đang thu nhỏ): cửa sổ của chương trình
+        nhận cổng ADB nếu nó có (BlueStacks: mỗi máy một HD-Player vừa nhận cổng vừa hiện màn hình), không thì cửa sổ chính
+        của giả lập (LDPlayer, MuMu...: cổng do máy ảo chạy ngầm nhận). Giả lập đó đang chạy nhiều máy thì cửa sổ của đúng
+        máy đang chọn (emu_capture.player_pid); không biết máy nào thì 0, không lấy nhầm cửa sổ máy khác."""
+        hwnd = self._main_window(self.owner) if self.owner else 0
+        if hwnd:
+            return hwnd
+        pid = self.info.get('pid')
+        if len(self.info.get('pids') or []) > 1:
+            try:
+                import emu_capture
+                pid = emu_capture.player_pid(self.info, self.serial, self.owner)
+            except Exception:
+                pid = None
+        return self._main_window(pid) if pid else 0
+
+    def _check_device(self):
+        """Báo AdbError nếu cổng ADB của máy đang chọn giờ do chương trình khác nhận (giả lập đóng / mở lại, adb server khởi
+        động lại khi hai giả lập cùng chạy): tên máy (vd. emulator-5554) khi đó có thể đã trỏ sang giả lập khác, bấm / chụp
+        sẽ tới nhầm máy. Không biết chủ cổng (lúc tìm hay lúc này) thì không chặn."""
+        if not self.owner:
+            return
+        now = port_owner(self.serial, listening_pids())
+        if now and now != self.owner:
+            raise AdbError('the ADB port of this device now belongs to another program (emulator closed or restarted?)')
 
     @staticmethod
     def _main_window(pid):
@@ -260,10 +525,10 @@ class AdbGame:
             return 0
         return found[0] if found else 0
 
-    def game_open(self):
-        """True nếu Epic Seven đang ở trên cùng trong máy."""
+    def game_open(self, serial=None):
+        """True nếu Epic Seven đang ở trên cùng trong máy `serial` (mặc định máy đang chọn)."""
         try:
-            out = run_adb(self.adb, '-s', self.serial, 'shell', 'dumpsys', 'window', timeout=10)
+            out = run_adb(self.adb, '-s', serial or self.serial, 'shell', 'dumpsys', 'window', timeout=10)
         except AdbError:
             return False
         focus = [ln for ln in out.splitlines() if 'mCurrentFocus' in ln or 'mFocusedApp' in ln]
@@ -286,21 +551,298 @@ class AdbGame:
         return False
 
     def capture_raw(self):
-        """Ảnh màn hình máy đúng độ phân giải thật, hoặc None."""
+        """Ảnh màn hình máy đúng độ phân giải thật, hoặc None. Lần chụp đầu sau khi kết nối chọn cách chụp (pick_capture)."""
         if not self.serial:
             return None
+        if not self.picked:
+            return self.pick_capture()
+        black = False
+        if self.grabber and self._iconic():             # thu nhỏ: ảnh của cách chụp nhanh có thể dừng ở lúc thu nhỏ
+            self.checked_at = 0.0                       # mở lại cửa sổ: ảnh nhanh đầu tiên được so với screencap
+        elif self.grabber:
+            img, black = self._fast_grab()
+            if img is not None:
+                return self._fresh(img)
         try:
-            img = parse_screencap(run_adb(self.adb, '-s', self.serial, 'exec-out', 'screencap', binary=True))
+            img = self._screencap()
         except AdbError:
             return None
+        if black and self.grabber and img.max() >= 10:      # cách chụp nhanh ra ảnh đen mà màn hình không đen
+            self._fast_failed()
+        return img
+
+    def _iconic(self):
+        """True nếu cửa sổ giả lập đang thu nhỏ (khi đó chụp bằng screencap: Android vẫn vẽ màn hình của nó)."""
+        if not self.hwnd:
+            return False
+        try:
+            return bool(ctypes.windll.user32.IsIconic(self.hwnd))
+        except Exception:
+            return False
+
+    def _fresh(self, img):
+        """Ảnh của cách chụp nhanh có còn là màn hình hiện tại không. Khi nó ra đúng một ảnh y hệt FROZEN_SECS giây, hoặc đã
+        VERIFY_EVERY giây chưa so, thì so với một ảnh screencap chụp ngay sau:
+        - khớp: dùng tiếp;
+        - không khớp: chụp nhanh lại một ảnh. Ảnh mới khớp screencap thì màn hình chỉ vừa đổi giữa hai lần chụp. Ảnh mới vẫn
+          y hệt ảnh cũ trong khi màn hình đã khác thì cách chụp nhanh đứng hình (giả lập ngừng vẽ cho nó): bỏ ngay. Ảnh có
+          đổi mà vẫn không khớp (đang chuyển cảnh?) thì tính một lần; FAST_FAILS lần so liền như vậy thì bỏ.
+        Trả về ảnh nên dùng (ảnh mới nhất nếu vừa so)."""
+        now = time.monotonic()
+        key = self._key(img)
+        if key != self.last_key:
+            self.last_key, self.same_since = key, now
+        if now - self.same_since < FROZEN_SECS and now - self.checked_at < VERIFY_EVERY:
+            return img
+        self.checked_at = now
+        try:
+            shot = self._screencap()
+        except AdbError:
+            return img
+        if self._same_picture(img, shot):
+            self.same_since, self.stale = time.monotonic(), 0   # màn hình thật cũng đứng yên: FROZEN_SECS nữa mới so lại
+            return shot
+        again, _ = self._fast_grab()
+        if again is None:                           # lỗi / ảnh đen (đã tính một lần hỏng)
+            return shot
+        if self._same_picture(again, shot):
+            self.last_key, self.same_since, self.stale = self._key(again), time.monotonic(), 0
+            return again
+        self.stale = FAST_FAILS if self._key(again) == key else self.stale + 1
+        if self.stale >= FAST_FAILS:
+            self.fast_fails = FAST_FAILS - 1
+            self._fast_failed()
+        return shot
+
+    @staticmethod
+    def _key(img):
+        """Mẫu thưa của ảnh: hai ảnh có cùng mẫu là (gần như chắc) cùng một ảnh."""
+        return img[::32, ::32].tobytes()
+
+    @staticmethod
+    def _same_picture(img, ref):
+        """Hai ảnh (cùng chiều, cùng màu) cho thấy cùng một màn hình: cùng cỡ, chênh trung bình trên ảnh thu nhỏ 1/8 không
+        quá FIT_DIFF."""
+        if img.shape != ref.shape:
+            return False
+        size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
+        a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
+        b = cv2.resize(img, size, interpolation=cv2.INTER_AREA).astype(np.int16)
+        return float(np.abs(a - b).mean()) <= FIT_DIFF
+
+    def _screencap(self):
+        """Ảnh `screencap` thô: qua adb server nếu được, không thì adb.exe. Lỗi -> AdbError."""
+        self._check_device()
+        if self.transport != 'exe':
+            try:
+                img = parse_screencap(adb_exec(self.serial, 'screencap'))
+                self.transport = 'socket'
+                self.size = (img.shape[1], img.shape[0])
+                return img
+            except AdbServerDown:
+                self.transport = 'exe'
+        img = parse_screencap(run_adb(self.adb, '-s', self.serial, 'exec-out', 'screencap', binary=True))
         self.size = (img.shape[1], img.shape[0])
         return img
+
+    def pick_capture(self):
+        """Lần chụp đầu sau khi kết nối: chụp bằng screencap (đo thời gian), rồi thử các cách chụp nhanh của giả lập
+        (emu_capture.open_all). Cách nào cho ảnh khớp ảnh screencap vừa chụp (cùng cỡ, đúng chiều, đúng màu; xem _fit) thì
+        đo tốc độ; giữ cách nhanh nhất, không có thì screencap. Màn hình gần như một màu (đang tải) thì chưa so được: thử
+        lại ở lần chụp sau (tối đa PICK_TRIES lần). Trả về ảnh screencap, hoặc None nếu không chụp được."""
+        t0 = time.perf_counter()
+        generation = self.generation
+        try:
+            ref = self._screencap()
+        except AdbError:
+            return None
+        if generation != self.generation:   # close() chạy trong lúc chụp: không chọn, không mở gì
+            return ref
+        shot_ms = (time.perf_counter() - t0) * 1000
+        self.pick_tries += 1
+        small = cv2.resize(ref, (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8)), interpolation=cv2.INTER_AREA)
+        if small.std() < 8 and self.pick_tries < PICK_TRIES:
+            return ref
+        self.picked = True
+        best, best_ms, fit = None, shot_ms, (None, False)
+        try:
+            import emu_capture
+            candidates = emu_capture.open_all(self.info, self.serial, self.size, owner=self.owner)
+        except Exception:                   # thiếu thư viện / lỗi lạ khi dò: dùng screencap
+            candidates = []
+        for cand in candidates:
+            try:
+                got = self._fit(cand.grab(), ref)
+                if got is not None:
+                    times = []
+                    for _ in range(3):
+                        t1 = time.perf_counter()
+                        cand.grab()
+                        times.append((time.perf_counter() - t1) * 1000)
+                    ms = sorted(times)[1]
+                    if ms < best_ms:
+                        best, best_ms, fit = cand, ms, got
+                        continue
+            except Exception:               # cách chụp lỗi khi thử: bỏ qua
+                pass
+            self._close_quietly(cand)
+        for cand in candidates:             # chỉ giữ cách nhanh nhất
+            if cand is not best:
+                self._close_quietly(cand)
+        if generation != self.generation:   # close() chạy trong lúc đang thử (vd. Tìm lại khi đang quét thử): không giữ lại
+            if best is not None:
+                self._close_quietly(best)
+            return ref
+        self.grabber, self.fit, self.fast_fails = best, fit, 0
+        self.checked_at = time.monotonic()
+        self.methods.update(capture=best.name if best else 'screencap', capture_ms=round(best_ms),
+                            screencap_ms=round(shot_ms))
+        return ref
+
+    @staticmethod
+    def _fit(img, ref):
+        """Cách lật / đổi kênh màu để ảnh `img` của một cách chụp nhanh khớp ảnh screencap `ref` vừa chụp: (mã cv2.flip
+        hoặc None, có đổi R/B không), hoặc None nếu không khớp (khác cỡ, chênh nhiều, ảnh gần như đối xứng nên không chắc
+        chiều). So trên ảnh thu nhỏ 1/8 vì màn hình có thể đã đổi chút giữa hai lần chụp (vệt sáng nền shop)."""
+        if img is None or img.shape != ref.shape:
+            return None
+        size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
+        a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
+        b = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+        scores = {}
+        for flip in (None, 0, 1, -1):
+            f = b if flip is None else cv2.flip(b, flip)
+            for swap in (False, True):
+                g = f[..., ::-1] if swap else f
+                scores[flip, swap] = float(np.abs(g.astype(np.int16) - a).mean())
+        flip, swap = min(scores, key=scores.get)
+        best = scores[flip, swap]
+        other = min(v for (fl, _), v in scores.items() if fl != flip)
+        if best > FIT_DIFF or other - best < FIT_MARGIN:
+            return None
+        if swap and scores[flip, False] - best < 2:       # ảnh gần như không màu: không đủ chắc để đổi kênh màu
+            swap = False
+        return flip, swap
+
+    def _fast_grab(self):
+        """(ảnh, False) từ cách chụp nhanh; (None, True) nếu nó ra ảnh đen (capture_raw so với screencap để biết màn hình có
+        thật đen không); (None, False) nếu lỗi / sai cỡ (đã tính một lần hỏng)."""
+        try:
+            img = self.grabber.grab()
+        except Exception:
+            img = None
+        if img is None or img.shape[:2] != (self.size[1], self.size[0]):
+            self._fast_failed()
+            return None, False
+        flip, swap = self.fit
+        if flip is not None:
+            img = cv2.flip(img, flip)
+        if swap:
+            img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        if img.max() < 10:
+            return None, True
+        self.fast_fails = 0
+        return img, False
+
+    def _fast_failed(self):
+        """Cách chụp nhanh hỏng FAST_FAILS lần liền (giả lập vừa đổi độ phân giải / đóng...): bỏ nó, dùng screencap."""
+        self.fast_fails += 1
+        if self.fast_fails < FAST_FAILS or not self.grabber:
+            return
+        name = self.grabber.name
+        self._close_quietly(self.grabber)
+        self.grabber, self.fast_fails = None, 0
+        self.methods['capture'] = 'screencap'
+        self.methods['capture_ms'] = self.methods.get('screencap_ms')
+        if self.on_fallback:
+            self.on_fallback(name, 'screencap')
+
+    @staticmethod
+    def _close_quietly(thing):
+        try:
+            thing.close()
+        except Exception:
+            pass
+
+    def prepare(self):
+        """Ngay trước khi bot chạy (trong luồng của bot): chọn cách chụp và mở MaaTouch (lần đầu ~1 giây) để lần bấm đầu
+        tiên không phải chờ. Màn hình đang tải (một màu) thì chụp lại vài lần cho tới khi chọn xong (tối đa PICK_TRIES lần),
+        để dòng nhật ký nói đúng cách đã chọn. Trả về cách đã chọn: {'capture', 'capture_ms', 'screencap_ms', 'touch'}."""
+        for _ in range(PICK_TRIES):
+            if self.picked:
+                break
+            if self.capture_raw() is None:      # chưa chụp được: bot tự chờ / báo lỗi ở lần chụp của nó
+                break
+            if not self.picked:
+                time.sleep(0.3)
+        self._start_touch()
+        return dict(self.methods)
+
+    def _start_touch(self):
+        """Mở MaaTouch một lần cho máy đang chọn. Cần adb server (một luồng mở suốt) và cỡ màn hình đã biết; không được thì
+        dùng lệnh input."""
+        if self.touch_tried or not self.serial:
+            return
+        self.touch_tried = True
+        self.methods['touch'] = 'input'
+        if self.transport != 'socket' or not self.size[0]:
+            return
+        generation = self.generation
+        try:
+            from maatouch import MaaTouch
+            touch = MaaTouch.start(self.serial, self.adb, self.size)
+        except Exception:                   # thiếu file, máy chặn app_process, MaaTouch báo cỡ màn hình khác...: dùng input
+            return
+        if generation != self.generation:   # close() chạy trong lúc đang mở: không giữ lại
+            self._close_quietly(touch)
+            return
+        self.touch = touch
+        self.methods['touch'] = 'MaaTouch'
+
+    def _drop_touch(self):
+        """MaaTouch hỏng giữa chừng (adb server khởi động lại, máy đóng...): từ giờ dùng lệnh input."""
+        if self.touch is not None:
+            self._close_quietly(self.touch)
+            self.touch = None
+            self.methods['touch'] = 'input'
+            if self.on_fallback:
+                self.on_fallback('MaaTouch', 'input')
+
+    def _input(self, args, timeout=10):
+        """Lệnh `input ...` (khi không có MaaTouch). Qua adb server: luồng đóng tức là lệnh đã chạy xong (đã bấm); lỗi sau
+        khi đã gửi thì báo lỗi, không gửi lại."""
+        self._check_device()
+        if self.transport != 'exe':
+            try:
+                adb_exec(self.serial, 'input ' + args, timeout)
+                return
+            except AdbServerDown:           # chưa gửi gì: dùng phiên adb shell
+                self.transport = 'exe'
+        self.shell('input ' + args)
 
     def read_size(self):
         """Độ phân giải màn hình máy, chỉ đọc 12 byte đầu của screencap (rộng, cao, định dạng) rồi dừng: ~50 ms thay vì
         ~280 ms tải cả khung hình 1920 x 1080 (đo 06/12). Không đọc được -> None, giữ size cũ."""
         if not self.serial:
             return None
+        if self.transport != 'exe':
+            try:
+                sock = adb_open(self.serial, 'exec:screencap', timeout=5)
+                try:
+                    head = read_exactly(sock, 12)
+                finally:
+                    sock.close()
+                self.transport = 'socket'
+            except AdbServerDown:
+                self.transport = 'exe'
+            except (AdbError, OSError):
+                return None
+            else:
+                w, h = int.from_bytes(head[0:4], 'little'), int.from_bytes(head[4:8], 'little')
+                if not w or not h:
+                    return None
+                self.size = (w, h)
+                return self.size
         try:
             proc = subprocess.Popen([self.adb, '-s', self.serial, 'exec-out', 'screencap'], stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
@@ -342,8 +884,21 @@ class AdbGame:
         return int(round(bx * w / self.base[0])), int(round(by * h / self.base[1]))
 
     def click(self, bx, by, hold=0.0):
+        """Bấm một lần. MaaTouch hỏng trước khi gửi được gì (TouchNotSent) thì bấm bằng input. Hỏng sau khi đã gửi thì không
+        bấm lại (lần bấm có thể đã tới game): bot luôn xem lại màn hình trước khi bấm lại, và lần bấm Xác nhận refresh chỉ
+        được bấm một lần."""
         x, y = self._to_device(bx, by)
-        self.shell(f'input tap {x} {y}')
+        self._start_touch()
+        if self.touch is not None:
+            try:
+                self.touch.tap(x, y, hold or TAP_HOLD)
+                return
+            except TouchNotSent:            # chưa gửi gì: bấm bằng input
+                self._drop_touch()
+            except Exception:
+                self._drop_touch()
+                return
+        self._input(f'tap {x} {y}')
 
     def wheel(self, bx, by, notches: int):
         """notches > 0: cuộn lên (vuốt xuống), < 0: cuộn xuống. Trên điện thoại cuộn bằng vuốt."""
@@ -355,7 +910,14 @@ class AdbGame:
         """Vuốt dọc chậm (600 ms) để danh sách không trôi quá đà."""
         x, y0 = self._to_device(bx, by0)
         _, y1 = self._to_device(bx, by1)
-        self.shell(f'input swipe {x} {y0} {x} {y1} 600')
+        self._start_touch()
+        if self.touch is not None:
+            try:
+                self.touch.swipe(x, y0, x, y1, 600)
+                return
+            except Exception:               # vuốt lại không sao: bot xem vị trí danh sách sau mỗi lần cuộn
+                self._drop_touch()
+        self._input(f'swipe {x} {y0} {x} {y1} 600')
 
     def cursor_on_game(self):
         """Vị trí chuột thật nếu nó đang nằm trên cửa sổ giả lập, ngược lại None."""
@@ -392,7 +954,9 @@ class AdbGame:
 
     # ---------------------------------------------------------- phiên adb shell mở sẵn
     def shell(self, command, timeout=10):
-        """Chạy một lệnh trong phiên adb shell mở sẵn và chờ nó xong."""
+        """Chạy một lệnh trong phiên adb shell mở sẵn và chờ nó xong. Chỉ gửi lại khi chưa gửi được (phiên đã đóng). Đã gửi
+        mà không thấy báo xong thì báo lỗi, không gửi lần hai: lệnh có thể đã chạy, và một lần bấm Xác nhận refresh gửi hai
+        lần là hai lần refresh."""
         for attempt in (1, 2):
             if self._shell is None or self._shell.poll() is not None:
                 self._open_shell()
@@ -401,7 +965,7 @@ class AdbGame:
                 self._shell.stdin.write(f'{command}; echo {mark}\n'.encode())
                 self._shell.stdin.flush()
             except OSError:
-                self.close()
+                self._close_shell()
                 continue
             deadline = time.time() + timeout
             while time.time() < deadline:
@@ -413,7 +977,8 @@ class AdbGame:
                     break
                 if mark in line:
                     return
-            self.close()
+            self._close_shell()
+            break
         raise AdbError(f'adb shell: {command}')
 
     def _open_shell(self):
@@ -434,6 +999,21 @@ class AdbGame:
         threading.Thread(target=read, daemon=True).start()
 
     def close(self):
+        """Đóng mọi thứ đã mở cho máy đang chọn: MaaTouch (dừng cả tiến trình trong máy), cách chụp nhanh, phiên adb shell.
+        Sau đó đối tượng chỉ còn chụp bằng screencap và bấm bằng input, không tự mở lại gì: một luồng còn dùng nó (vd. Quét
+        thử khi bấm Tìm lại) không mở thêm thứ mà không ai đóng. find() / select() mới cho chọn lại cách chụp / bấm."""
+        self.generation += 1
+        touch, grabber = self.touch, self.grabber
+        self.touch = self.grabber = None
+        self.picked = self.touch_tried = True
+        self.methods = {}
+        if touch is not None:
+            self._close_quietly(touch)
+        if grabber is not None:
+            self._close_quietly(grabber)
+        self._close_shell()
+
+    def _close_shell(self):
         if self._shell is not None:
             try:
                 self._shell.stdin.close()

@@ -48,12 +48,19 @@ sổ giả lập có thể bị cửa sổ khác che.
    | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
    | MuMu Player 12, NoxPlayer, MEmu | Thường đã bật sẵn |
 
-2. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang: **1280 × 720** hoặc **1920 × 1080**.
+2. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang: **1280 × 720** hoặc **1920 × 1080**. Với MuMu Player 12, tắt thêm
+   *Keep running in the background* (Settings → Other; giao diện tiếng Việt: *Tiếp tục chạy nền*, thẻ *Khác*), nếu không tool
+   không thấy được game.
 3. Mở game (tiếng Anh) ở Secret Shop, rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
 
 Nếu tool không tìm thấy giả lập (ví dụ BlueStacks dùng Hyper-V, hoặc giả lập để mạng kiểu bridge), nhập địa chỉ ADB mà giả lập
 hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). Mở nhiều giả lập cùng lúc thì chọn một máy trong danh sách
 dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool không dùng được.
+
+**Tốc độ:** tool dùng cách nhanh nhất mà tool biết cho từng giả lập. Với LDPlayer 9 và MuMu Player 12, tool có thể đọc màn hình
+thẳng từ giả lập; với các giả lập khác, tool chụp màn hình qua ADB nên chậm hơn. Tool bấm và vuốt qua MaaTouch, một chương trình
+nhỏ tool chép vào giả lập. Khi bấm **Bắt đầu**, nhật ký ghi tool đang dùng những cách nào. Cách nhanh hỏng giữa chừng thì tool tự
+chuyển sang cách chậm hơn và ghi một dòng vào nhật ký.
 
 ## Cài đặt trong tool
 
@@ -109,8 +116,13 @@ Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) n�
 Cần Python 3.12 trên Windows. `run.bat` tạo `.venv` và mở tool; `.venv\Scripts\python.exe tests\run_tests.py` chạy test không cần game;
 `app.py --selftest` ghi `selftest.txt` mà không bấm gì. Bản tải về được dựng từ thư mục gốc (xem README chính).
 
-Tool chụp game bằng `PrintWindow` (vẫn chụp được khi bị che), gửi thông điệp chuột thẳng vào cửa sổ game (chuột thật không di chuyển) và
-nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.
+Với Steam, tool chụp game bằng `PrintWindow` (vẫn chụp được khi bị che) và gửi thông điệp chuột thẳng vào cửa sổ game (chuột thật không
+di chuyển). Trong giả lập, `shared/adb_game.py` chụp màn hình và bấm qua socket của adb server; tool chỉ chạy adb.exe của giả lập để tìm
+máy, xem game đã mở chưa, hoặc khi server không trả lời. Ảnh màn hình lấy từ DLL của chính giả lập (`ldopengl` của LDPlayer, `nemu_ipc`
+của MuMu, xem `shared/emu_capture.py`) nếu giả lập có DLL đó và ảnh của DLL khớp với ảnh `screencap`, không thì lấy bằng `screencap`.
+Bấm và vuốt qua [MaaTouch](../../shared/maatouch/README.md#tiếng-việt) đi kèm (`shared/maatouch.py`), không được thì bằng `input`. Tool
+phân biệt các máy theo chương trình đang nghe ở cổng ADB của từng máy, nên vẫn tìm đúng giả lập khi BlueStacks và LDPlayer cùng dùng cổng
+5555. Dù chạy ở đâu, tool cũng nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.
 
 | File | Việc |
 |---|---|
@@ -126,4 +138,5 @@ nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.
 
 ## Giấy phép
 
-MIT, xem [LICENSE](../../LICENSE).
+MIT, xem [LICENSE](../../LICENSE). MaaTouch đi kèm (dùng để bấm trong giả lập) theo giấy phép Apache License 2.0: xem
+[shared/maatouch](../../shared/maatouch/README.md#tiếng-việt).
