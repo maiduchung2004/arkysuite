@@ -571,12 +571,14 @@ class App:
         self.stop_btn.config(text=self.stop_text())
 
     def render_bar(self):
-        """4 nút góc trên bên phải: biểu tượng theo trạng thái hiện tại, chữ chú thích theo ngôn ngữ."""
-        bar, sound, pin = self.bar, self.sound_var.get(), self.pin_var.get()
-        bar.show('sound', 'bell' if sound else 'bell_off', on=sound, tip=t('tip_sound'))
-        bar.show('pin', 'pin', on=pin, tip=t('tip_pin'))
+        """4 nút góc trên bên phải: biểu tượng theo trạng thái hiện tại, chữ chú thích theo ngôn ngữ, nói việc nút sẽ
+        làm khi bấm lúc này."""
+        bar, sound, pin, theme = self.bar, self.sound_var.get(), self.pin_var.get(), self.theme_var.get()
+        bar.show('sound', 'bell' if sound else 'bell_off', on=sound,
+                 tip=t('tip_sound_turn_off' if sound else 'tip_sound_turn_on'))
+        bar.show('pin', 'pin' if pin else 'pin_off', on=pin, tip=t('tip_unpin' if pin else 'tip_pin'))
         bar.show('size', 'shrink', enabled=bool(self.bot), tip=t('tip_tracker'))
-        bar.show('theme', THEME_ICON[self.theme_var.get()], tip=t('tip_theme'))
+        bar.show('theme', THEME_ICON[theme], tip=t('tip_to_light' if theme == 'dark' else 'tip_to_dark'))
 
     def toggle_sound(self):
         self.sound_var.set(not self.sound_var.get())

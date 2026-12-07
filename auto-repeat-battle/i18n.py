@@ -245,10 +245,13 @@ STRINGS = {
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
     'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
-    'tip_sound': {'en': 'Sound when a run ends', 'vi': 'Âm báo khi chạy xong'},
+    'tip_sound_turn_off': {'en': 'Turn off the sound when a run ends', 'vi': 'Tắt âm báo khi chạy xong'},
+    'tip_sound_turn_on': {'en': 'Turn on the sound when a run ends', 'vi': 'Bật âm báo khi chạy xong'},
+    'tip_unpin': {'en': 'Stop keeping the game window on top', 'vi': 'Bỏ ghim cửa sổ game'},
     'tip_pin': {'en': 'Keep the game window on top', 'vi': 'Ghim cửa sổ game lên trên cùng'},
     'tip_tracker': {'en': 'Show the small bar (while running)', 'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)'},
-    'tip_theme': {'en': 'Light or dark', 'vi': 'Nền sáng / tối'},
+    'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
+    'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
     'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
     'msg_tap_help': {
         'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '

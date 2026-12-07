@@ -53,10 +53,14 @@ STRINGS = {
     'first_start': {'en': 'First start: {part:.0%}', 'vi': 'Lần mở đầu: {part:.0%}'},
     'click_to_correct': {'en': 'Click a card to correct it', 'vi': 'Bấm vào thẻ để sửa'},
     # ------------------------------------------------------------------ 4 nút góc trên
-    'tip_sound': {'en': 'Play a sound when it is your turn', 'vi': 'Âm báo khi tới lượt bạn'},
+    'tip_sound_turn_off': {'en': 'Turn off the sound when it is your turn', 'vi': 'Tắt âm báo khi tới lượt bạn'},
+    'tip_sound_turn_on': {'en': 'Turn on the sound when it is your turn', 'vi': 'Bật âm báo khi tới lượt bạn'},
+    'tip_unpin': {'en': 'Stop keeping this window above the game', 'vi': 'Thôi giữ cửa sổ này trên game'},
     'tip_pin': {'en': 'Keep this window above the game', 'vi': 'Giữ cửa sổ này trên game'},
-    'tip_size': {'en': 'Show only the suggestions / show everything', 'vi': 'Chỉ hiện gợi ý / hiện đầy đủ'},
-    'tip_theme': {'en': 'Light or dark', 'vi': 'Nền sáng / tối'},
+    'tip_show_suggestions': {'en': 'Show only the suggestions', 'vi': 'Chỉ hiện gợi ý'},
+    'tip_show_all': {'en': 'Show everything', 'vi': 'Hiện đầy đủ'},
+    'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
+    'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
     # ------------------------------------------------------------------ tab
     'tab_draft': {'en': 'Draft', 'vi': 'Draft'},
     'tab_heroes': {'en': 'My heroes', 'vi': 'Tướng của tôi'},
