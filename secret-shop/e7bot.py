@@ -1586,6 +1586,13 @@ class ShopBot:
             # giả lập: chọn cách chụp / bấm trước (lần đầu ~1 giây) để lần bấm đầu không phải chờ, ghi lại cách đã chọn
             prepare = getattr(self.win, 'prepare', None)
             if prepare:
+                if self.auto_restore and self.win.minimized():     # MEmu chụp qua cửa sổ: mở lại trước khi chọn cách chụp
+                    self.win.restore_no_focus()
+                    self.log(t('log_restored'), 'warn')
+                    end = time.time() + 2.0
+                    while self.win.minimized() and time.time() < end:
+                        time.sleep(0.1)
+                    time.sleep(0.5)                                 # cho giả lập vẽ lại khung hình
                 try:
                     m = prepare()
                 except Exception:       # lỗi lạ: vẫn chạy, không ghi gì (AdbGame chọn lại ở lần chụp / bấm sau)

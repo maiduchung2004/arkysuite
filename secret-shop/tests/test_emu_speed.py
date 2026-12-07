@@ -192,6 +192,32 @@ def methods_log():
     return ok, '; '.join(f'{k}: {lines}' for k, (lines, _) in found.items())
 
 
+def restore_before_prepare():
+    """Giả lập chụp qua cửa sổ (MEmu) mà cửa sổ đang thu nhỏ lúc bấm Bắt đầu: bot mở lại cửa sổ (auto_restore, ghi nhật ký
+    như bản Steam) rồi mới chọn cách chụp (prepare); tắt auto_restore thì không mở, prepare vẫn chạy (bot chờ người dùng ở
+    lần chụp đầu)."""
+    out = {}
+    for auto in (True, False):
+        win = FakeAdbWindow()
+        state = {'min': True, 'restored': 0, 'prepared_min': None}
+        win.minimized = lambda: state['min']
+        win.restore_no_focus = lambda: state.update(min=False, restored=state['restored'] + 1)
+
+        def prepare():
+            state['prepared_min'] = state['min']
+            return dict(PICKED)
+        win.prepare, win.on_fallback = prepare, None
+        sink = []
+        temp_logs()
+        bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=auto,
+                            log=lambda m, level='info': sink.append((m, level)))
+        bot.ensure_shop = lambda timeout=10.0: (_ for _ in ()).throw(e7bot.StopRequested())
+        bot._run()
+        warned = [m for m, level in sink if level == 'warn' and m.endswith(e7bot.t('log_restored'))]
+        out[auto] = (state['restored'], state['prepared_min'], len(warned))
+    return out == {True: (1, False, 1), False: (0, True, 0)}, str(out)
+
+
 def fallback_log():
     """Cách chụp / bấm nhanh hỏng giữa chừng (AdbGame gọi on_fallback): một dòng cảnh báo trong nhật ký."""
     win = FakeAdbWindow()
@@ -408,6 +434,8 @@ def main():
               loops_no_sleep),
         check('nhật ký ghi cách chụp / bấm đã chọn (prepare lỗi / cửa sổ Steam: không ghi, vẫn chạy)', methods_log),
         check('cách chụp / bấm nhanh hỏng giữa chừng -> dòng cảnh báo trong nhật ký', fallback_log),
+        check('MEmu: cửa sổ thu nhỏ lúc bắt đầu -> mở lại (auto_restore) rồi mới chọn cách chụp; tắt auto_restore -> không '
+              'mở', restore_before_prepare),
         check('cuộn danh sách: giả lập không nghỉ SCROLL_SETTLE, cửa sổ Steam vẫn nghỉ', scroll_settle),
         check('giả lập, sau refresh: cả vòng quét chỉ vuốt một lần (xuống), không vuốt lên', after_refresh),
         check('giả lập, bắt đầu chạy: vuốt về mỗi phía một lần rồi mới quét, không vuốt xác nhận', run_start),

@@ -4,6 +4,8 @@ adb_game.pick_capture gọi open_all, so ảnh của từng cách với ảnh sc
 - MuMu 12 (từ 3.8.13; 4.1.26+, bản Global 5.21.3+): nemu_ipc (external_renderer_ipc.dll trong thư mục sdk của MuMu). Phải tắt
   'Keep running in the background' (Settings → Other) của MuMu: bật thì màn hình 0 là màn hình chính của MuMu, không phải game
   (screencap cũng vậy, nên tool không thấy game; trợ giúp của MuMu: script chụp màn hình không chạy được khi bật).
+- MEmu: chụp khung vẽ trong cửa sổ của giả lập bằng PrintWindow (WindowCapture). screencap của MEmu 9.5.9 thường ra ảnh trắng
+  tinh (đo 07/12 trong Secret Shop: 16/20 ảnh liền nhau), còn khung vẽ trong cửa sổ cho đúng màn hình (10/10 ảnh, 13 ms).
 - Giả lập khác: không có.
 Theo header của nhà sản xuất (MaaXYZ/EmulatorExtras) và cách dùng đã mô tả của Alas / MaaFramework; viết lại, không chép mã
 (Alas: GPL-3.0, MaaFramework: LGPL-3.0). Không kèm DLL nào: chỉ nạp DLL trong thư mục cài của giả lập.
@@ -31,6 +33,10 @@ CLOSE_WAIT = 2.0                # close() chờ giải phóng tối đa chừng 
 SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION, WAIT_TIMEOUT = 0x00100000, 0x1000, 0x102
 # thư mục có external_renderer_ipc.dll, tính từ thư mục cài MuMu, theo thứ tự thử
 MUMU_SDKS = ('shell\\sdk', 'nx_device\\12.0\\shell\\sdk', 'nx_main\\sdk', 'nx_device\\15.0\\shell\\sdk')
+WINDOW_EMULATORS = ('MEmu',)    # chụp qua cửa sổ (WindowCapture); adb_game.WINDOW_CAPTURE phải giống
+WINDOW_ASPECT = 0.01            # khung vẽ trong cửa sổ: tỉ lệ rộng / cao lệch tỉ lệ màn hình máy tối đa 1% (MEmu: 0,1-0,2%)
+WINDOW_MIN = 320                # ... và rộng ít nhất chừng này điểm ảnh (nút, thanh công cụ nhỏ hơn nhiều)
+PW_CLIENT_FULL = 3              # PrintWindow: PW_CLIENTONLY | PW_RENDERFULLCONTENT (đọc được khung OpenGL / DirectX)
 
 kernel32 = ctypes.WinDLL('kernel32')        # bản riêng: khai báo kiểu ở đây không đổi ctypes.windll.kernel32 dùng chung
 kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -38,6 +44,35 @@ kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 kernel32.WaitForSingleObject.restype = wintypes.DWORD
 kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')     # bản riêng, như kernel32
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+for _name, _res, _args in (
+        ('EnumChildWindows', wintypes.BOOL, (wintypes.HWND, WNDENUMPROC, wintypes.LPARAM)),
+        ('IsWindow', wintypes.BOOL, (wintypes.HWND,)),
+        ('IsWindowVisible', wintypes.BOOL, (wintypes.HWND,)),
+        ('IsIconic', wintypes.BOOL, (wintypes.HWND,)),
+        ('GetParent', wintypes.HWND, (wintypes.HWND,)),
+        ('GetClientRect', wintypes.BOOL, (wintypes.HWND, ctypes.POINTER(wintypes.RECT))),
+        ('GetWindowThreadProcessId', wintypes.DWORD, (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))),
+        ('PrintWindow', wintypes.BOOL, (wintypes.HWND, wintypes.HDC, wintypes.UINT))):
+    getattr(user32, _name).restype, getattr(user32, _name).argtypes = _res, _args
+for _name, _res, _args in (
+        ('CreateCompatibleDC', wintypes.HDC, (wintypes.HDC,)),
+        ('CreateDIBSection', wintypes.HBITMAP, (wintypes.HDC, ctypes.c_void_p, wintypes.UINT,
+                                                ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD)),
+        ('SelectObject', wintypes.HGDIOBJ, (wintypes.HDC, wintypes.HGDIOBJ)),
+        ('DeleteObject', wintypes.BOOL, (wintypes.HGDIOBJ,)),
+        ('DeleteDC', wintypes.BOOL, (wintypes.HDC,)),
+        ('GdiFlush', wintypes.BOOL, ())):
+    getattr(gdi32, _name).restype, getattr(gdi32, _name).argtypes = _res, _args
+
+
+class _BitmapInfo(ctypes.Structure):
+    """BITMAPINFO: BITMAPINFOHEADER (40 byte) + bảng màu (không dùng với ảnh 32 bit)."""
+    _fields_ = [('biSize', wintypes.DWORD), ('biWidth', wintypes.LONG), ('biHeight', wintypes.LONG),
+                ('biPlanes', wintypes.WORD), ('biBitCount', wintypes.WORD), ('biCompression', wintypes.DWORD),
+                ('biSizeImage', wintypes.DWORD), ('biXPelsPerMeter', wintypes.LONG), ('biYPelsPerMeter', wintypes.LONG),
+                ('biClrUsed', wintypes.DWORD), ('biClrImportant', wintypes.DWORD), ('bmiColors', wintypes.DWORD * 4)]
 # IScreenShotClass của ldopengl (đối tượng C++): hàm ảo thứ 1 là cap(), thứ 2 là release(). Gọi với ctypes.c_void_p(con trỏ
 # đối tượng) làm 'this' (số nguyên trần thì ctypes báo TypeError)
 LD_CAP = ctypes.WINFUNCTYPE(ctypes.c_void_p)(1, 'cap')
@@ -72,19 +107,27 @@ def run_console(args, timeout):
         raise CaptureError(f'{os.path.basename(args[0])}: no answer in {timeout:g} s') from None
 
 
-def open_all(info, serial, size, owner=None):
+def open_all(info, serial, size, owner=None, hwnd=0):
     """Các cách chụp nhanh mở được cho máy `serial` (địa chỉ ADB) của giả lập `info` (một mục của adb_game.detect_emulators(),
     có thể {}), nhanh nhất trước, hoặc []. `size`: (rộng, cao) màn hình máy theo screencap. `owner`: pid của chương trình
-    nghe cổng TCP mà adb server nối tới cho `serial` (None = không biết). Chỉ mở cách chụp chắc chắn đọc đúng máy ADB đó;
-    không chắc thì [] (adb_game dùng screencap: luôn đúng máy, chỉ chậm hơn). Mỗi giả lập có một cách (LDPlayer: ldopengl,
-    MuMu: nemu_ipc) nên danh sách có tối đa một cách. Không báo lỗi, không chờ quá ~OPEN_BUDGET giây."""
+    nghe cổng TCP mà adb server nối tới cho `serial` (None = không biết). `hwnd`: cửa sổ của đúng máy đó
+    (adb_game._device_window; 0 = không biết). Chỉ mở cách chụp chắc chắn đọc đúng máy ADB đó; không chắc thì [] (adb_game
+    dùng screencap: luôn đúng máy, chỉ chậm hơn). Mỗi giả lập có một cách (LDPlayer: ldopengl, MuMu: nemu_ipc, MEmu: chụp
+    qua cửa sổ) nên danh sách có tối đa một cách. Không báo lỗi, không chờ quá ~OPEN_BUDGET giây."""
     deadline = time.monotonic() + OPEN_BUDGET
     try:
-        opener = {'LDPlayer': _open_ldopengl, 'MuMu': _open_nemu_ipc}.get((info or {}).get('name'))
+        name = (info or {}).get('name')
         size = (int(size[0]), int(size[1]))
-        if opener is None or not serial or min(size) <= 0:
+        if not serial or min(size) <= 0:
             return []
-        cap = opener(info, serial, size, owner, deadline)
+        if name == 'LDPlayer':
+            cap = _open_ldopengl(info, serial, size, owner, deadline)
+        elif name == 'MuMu':
+            cap = _open_nemu_ipc(info, serial, size, owner, deadline)
+        elif name in WINDOW_EMULATORS:
+            cap = _open_window(info, size, hwnd, deadline)
+        else:
+            return []
     except Exception:               # thiếu file, chương trình / DLL lỗi, quá giờ...: adb_game dùng screencap
         return []
     return [] if cap is None else [cap]
@@ -150,7 +193,11 @@ def parse_list2(out):
 
 def mumu_sdk(folder):
     """(thư mục cài MuMu, đường dẫn external_renderer_ipc.dll): đi ngược lên từ thư mục exe của MuMu tối đa 3 cấp, ở mỗi
-    cấp thử các thư mục MUMU_SDKS theo thứ tự. Không thấy -> (None, None)."""
+    cấp thử các thư mục MUMU_SDKS theo thứ tự, lấy cấp CAO NHẤT có DLL. MuMu 12 bản 4.x trở lên và MuMu 6 có DLL cả trong
+    nx_device\\<bản Android>\\shell\\sdk lẫn nx_main\\sdk, mà nemu_connect cần đúng thư mục cài (thử 07/12 trên MuMu 6:
+    exe ở nx_device\\15.0\\shell, đưa nx_device\\15.0 thì không chụp được, đưa thư mục cài thì 6 ms một ảnh).
+    Không thấy -> (None, None)."""
+    found = (None, None)
     path = os.path.abspath(folder) if folder else None
     for _ in range(4):
         if not path:
@@ -158,10 +205,11 @@ def mumu_sdk(folder):
         for sub in MUMU_SDKS:
             dll = os.path.join(path, sub, 'external_renderer_ipc.dll')
             if os.path.isfile(dll):
-                return path, dll
+                found = (path, dll)
+                break
         parent = os.path.dirname(path)
         path = parent if parent != path else None
-    return None, None
+    return found
 
 
 def mumu_manager(info, root):
@@ -240,6 +288,63 @@ def _open_nemu_ipc(info, serial, size, owner, deadline):
     return NemuIpc(dll, root, index, pid, size, _left(deadline))
 
 
+def _open_window(info, size, hwnd, deadline):
+    """MEmu: khung vẽ trong cửa sổ `hwnd` (adb_game chỉ đưa cửa sổ khi biết chắc là của máy đang điều khiển: giả lập chạy
+    nhiều máy mà không biết máy nào thì 0). Cửa sổ phải thuộc một tiến trình của chính giả lập đó."""
+    pid = window_pid(hwnd) if hwnd else 0
+    if not pid or pid not in (info.get('pids') or [info.get('pid')]):
+        return None
+    return WindowCapture(hwnd, size, _left(deadline))
+
+
+def window_pid(hwnd):
+    """pid của tiến trình có cửa sổ `hwnd`; cửa sổ không còn -> 0."""
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def client_size(hwnd):
+    """(rộng, cao) vùng trong của cửa sổ, điểm ảnh thật (tool chạy ở chế độ DPI theo màn hình); lỗi -> (0, 0)."""
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+        return 0, 0
+    return rect.right - rect.left, rect.bottom - rect.top
+
+
+def fits_screen(w, h, size):
+    """Vùng w x h có thể là khung vẽ màn hình máy `size`: đủ rộng, cùng tỉ lệ (lệch tối đa WINDOW_ASPECT)."""
+    want = size[0] / size[1]
+    return w >= WINDOW_MIN and h > 0 and abs(w / h - want) <= WINDOW_ASPECT * want
+
+
+def render_window(top, size):
+    """Khung vẽ màn hình máy trong cửa sổ `top` của giả lập: trong các cửa sổ con đang hiện (cả cửa sổ con của cửa sổ con)
+    cùng tỉ lệ với màn hình máy (fits_screen) và diện tích ít nhất nửa cái lớn nhất trong số đó, cái nằm sâu nhất (bằng nhau
+    thì cái lớn hơn). MEmu 9.5.9 (xem 07/12): CenterWidgetWindow > RenderWindowWindow > subWin > subWin cùng một cỡ; subWin
+    trong cùng là khung OpenGL (lớp 'subWin' của bộ vẽ emugl). Khung chứa cả thanh tiêu đề / thanh công cụ thì khác tỉ lệ,
+    hoặc tình cờ gần 16:9 nhưng nằm nông hơn; cửa sổ ẩn (LaunchWidgetClassWindow 1600x900) bị bỏ. Không có -> 0."""
+    found = []
+
+    def each(hwnd, _):
+        try:
+            if user32.IsWindowVisible(hwnd):
+                w, h = client_size(hwnd)
+                if fits_screen(w, h, size):
+                    depth, parent = 0, user32.GetParent(hwnd)
+                    while parent and parent != top and depth < 32:
+                        depth, parent = depth + 1, user32.GetParent(parent)
+                    found.append((w * h, depth, hwnd))
+        except Exception:
+            pass
+        return True
+    user32.EnumChildWindows(top, WNDENUMPROC(each), 0)
+    if not found:
+        return 0
+    largest = max(area for area, _, _ in found)
+    return max((depth, area, hwnd) for area, depth, hwnd in found if 2 * area >= largest)[2]
+
+
 class _Process:
     """Tiến trình của máy giả lập. Giữ handle mở từ lúc máy còn chạy: biết chắc nó còn chạy không, kể cả khi pid được dùng
     lại cho tiến trình khác."""
@@ -264,6 +369,8 @@ class _Capture:
     của nó; người gọi chờ kết quả có hạn. Quá hạn / máy đã đóng: cách chụp hỏng hẳn (mọi lần chụp sau báo lỗi ngay, close()
     không chờ luồng đang kẹt trong DLL)."""
     name = ''
+    exact = True            # ảnh đúng cỡ màn hình máy `size` (WindowCapture: cỡ khung vẽ trong cửa sổ, cùng tỉ lệ)
+    needs_window = False    # chỉ chụp được khi cửa sổ giả lập không thu nhỏ
 
     def __init__(self, pid, size, timeout):
         self.size = size                    # (rộng, cao) của máy lúc mở
@@ -449,3 +556,84 @@ class NemuIpc(_Capture):
         if self._conn > 0:
             self._lib.nemu_disconnect(self._conn)
             self._conn = 0
+
+
+class WindowCapture(_Capture):
+    """Chụp khung vẽ màn hình máy trong cửa sổ `top` của giả lập bằng PrintWindow (PW_RENDERFULLCONTENT: đọc được khung
+    OpenGL / DirectX, như tool chụp cửa sổ game bản Steam). Cho giả lập có screencap hỏng (MEmu). Ảnh giữ cỡ thật của khung
+    vẽ (`native`, cùng tỉ lệ với màn hình máy `size`; nhỏ hơn màn hình máy khi cửa sổ nhỏ): adb_game đổi cỡ một lần, và
+    biết độ nét thật để bot báo cửa sổ quá nhỏ. Cửa sổ thu nhỏ / đóng, khung vẽ mất / khác tỉ lệ -> CaptureError. Gọi
+    PrintWindow trong luồng riêng như mọi cách chụp: cửa sổ của giả lập treo thì lần chụp hết hạn, không kẹt tool."""
+    name = 'PrintWindow'
+    exact = False
+    needs_window = True
+
+    def __init__(self, top, size, timeout=OPEN_BUDGET):
+        self.top, self.child, self.native = top, 0, (0, 0)
+        self._dc = self._bmp = self._old = self._bits = None
+        self._dib = (0, 0)
+        super().__init__(window_pid(top), size, timeout)
+
+    def _open(self):
+        self._check_alive()
+        self._find()
+
+    def _find(self):
+        if not user32.IsWindow(self.top) or user32.IsIconic(self.top):
+            raise CaptureError('PrintWindow: emulator window closed or minimized')
+        self.child = render_window(self.top, self.size)
+        if not self.child:
+            raise CaptureError('PrintWindow: no screen area in the emulator window')
+
+    def _capture(self):
+        self._check_alive()
+        if not user32.IsWindow(self.top) or user32.IsIconic(self.top):
+            raise CaptureError('PrintWindow: emulator window closed or minimized')
+        w, h = client_size(self.child) if user32.IsWindow(self.child) else (0, 0)
+        if not user32.IsWindowVisible(self.child) or not fits_screen(w, h, self.size):
+            self._find()                    # giả lập dựng lại khung vẽ (đổi cỡ cửa sổ, xoay màn hình...)
+            w, h = client_size(self.child)
+            if not fits_screen(w, h, self.size):
+                raise CaptureError('PrintWindow: screen area changed')
+        self._surface(w, h)
+        ctypes.memset(self._bits, 0, w * h * 4)     # vẽ hỏng thì ảnh đen (adb_game nhận ra), không phải ảnh cũ
+        if not user32.PrintWindow(self.child, self._dc, PW_CLIENT_FULL):
+            raise CaptureError('PrintWindow: failed')
+        gdi32.GdiFlush()                    # GDI vẽ xong vào bitmap rồi mới đọc
+        bgra = np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(self._bits), np.uint8).reshape(h, w, 4)
+        self.native = (w, h)
+        return cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)      # bản sao riêng
+
+    def _surface(self, w, h):
+        """Bitmap 32 bit BGRA (dòng trên cùng trước) w x h trong một DC bộ nhớ; giữ lại cho các lần chụp sau cùng cỡ."""
+        if self._dib == (w, h):
+            return
+        self._release()
+        dc = gdi32.CreateCompatibleDC(None)
+        if not dc:
+            raise CaptureError('PrintWindow: CreateCompatibleDC failed')
+        info = _BitmapInfo(biSize=40, biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32, biCompression=0)
+        bits = ctypes.c_void_p()
+        bmp = gdi32.CreateDIBSection(dc, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
+        if not bmp or not bits.value:
+            gdi32.DeleteDC(dc)
+            raise CaptureError('PrintWindow: CreateDIBSection failed')
+        self._old = gdi32.SelectObject(dc, bmp)
+        self._dc, self._bmp, self._bits, self._dib = dc, bmp, bits.value, (w, h)
+
+    def _release(self):
+        if self._dc:
+            if self._old:
+                gdi32.SelectObject(self._dc, self._old)
+            gdi32.DeleteDC(self._dc)
+        if self._bmp:
+            gdi32.DeleteObject(self._bmp)
+        self._dc = self._bmp = self._old = self._bits = None
+        self._dib = (0, 0)
+
+    def _release_quietly(self):
+        """DC / bitmap là của chính tool: giải phóng cả khi giả lập đã đóng (không gọi gì vào giả lập)."""
+        try:
+            self._release()
+        except Exception:
+            pass
