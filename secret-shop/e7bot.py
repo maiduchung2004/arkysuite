@@ -703,6 +703,9 @@ class ShopBot:
         self._diag_count = 0
         self._diag_saved = collections.deque()     # ảnh chẩn đoán thường (không phải ảnh lúc lỗi), cũ nhất trước
         self.win = window
+        self.adb = getattr(window, 'via_adb', False)    # giả lập (AdbGame): xem ready(), nap(), scroll_list()
+        self._grab_secs = 0.0               # lần chụp màn hình gần nhất mất bao lâu (giây), cho nap()
+        self._list_end = None               # giả lập: danh sách chắc chắn nằm đúng ở 'top' / 'bottom' (xem scroll_list)
         self.limits = limits
         self.targets = [k for k, on in targets.items() if on]
         self.auto_restore = auto_restore
@@ -822,6 +825,7 @@ class ShopBot:
         S = self.stats
         S.status = 'paused'
         S.begin_pause()
+        self._list_end = None       # người dùng có thể đã dùng game (cuộn danh sách...) trong lúc tạm dừng
         self.log(t('log_paused'), 'warn')
         self.emit()
         while self._pause.is_set() and not self.stopping:
@@ -846,6 +850,15 @@ class ShopBot:
     def sleep(self, t):
         self._stop.wait(t)
 
+    def nap(self, interval):
+        """Nghỉ giữa hai lần chụp màn hình. Giả lập (ADB): lần chụp vừa rồi (screencap ~0,2 giây) đã là quãng chờ, chỉ
+        nghỉ phần `interval` còn thiếu; cửa sổ Steam: nghỉ đủ `interval`."""
+        if getattr(self, 'adb', False):
+            interval -= self._grab_secs
+            if interval <= 0:
+                return
+        time.sleep(interval)
+
     def grab(self, timeout=15.0):
         """Chụp màn hình. Cửa sổ bị thu nhỏ / tràn ra ngoài màn hình / quá nhỏ thì tạm dừng chờ
         (tối đa WAIT_USER_TIMEOUT giây, bấm Dừng để thoát ngay)."""
@@ -857,7 +870,9 @@ class ShopBot:
                 raise BotError(t('err_game_closed'))
             self.watch_pointer()
             problem = None          # (thông báo khi chờ, lỗi nếu chờ quá lâu, trạng thái hiện trên giao diện)
+            start = time.perf_counter()
             img = self.win.capture()
+            self._grab_secs = time.perf_counter() - start
             if img is not None:
                 width = self.win.content_width()
                 if width >= MIN_CONTENT_W:
@@ -889,6 +904,8 @@ class ShopBot:
                 raise StopRequested()       # người dùng bấm Dừng khi bot đang chờ: không phải lỗi
             if time.time() > deadline:
                 raise BotError(warned[1] if warned else t('err_no_capture'))
+            # chưa chụp được (cửa sổ thu nhỏ / tràn màn hình / quá nhỏ, chưa có ảnh): người dùng có thể đã dùng game
+            self._list_end = None
             time.sleep(0.3)
 
     def watch_pointer(self):
@@ -901,6 +918,11 @@ class ShopBot:
         elif pos != self._cursor:
             self._cursor = pos
             self._cursor_moved = time.time()
+            self._list_end = None           # chuột thật di chuyển trên game: người dùng có thể đã cuộn danh sách
+
+    def pointer_watched(self):
+        """Bot có thấy chuột thật trên game không (watch_pointer). Giả lập chưa tìm ra cửa sổ (hwnd 0): không thấy."""
+        return getattr(self.win, 'cursor_on_game', None) is not None and getattr(self.win, 'hwnd', None) != 0
 
     def pointer_busy(self):
         return self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL
@@ -948,23 +970,31 @@ class ShopBot:
     def ready(self, check):
         """Ngay trước một thao tác: chờ chuột thật (nếu đang di chuyển trên game), rồi chụp màn hình (chờ nếu cửa sổ
         đang thu nhỏ / tràn màn hình / quá nhỏ). Nếu đã phải chờ chuột thì màn hình phải vẫn đúng như lúc bot kiểm
-        tra (`check(ảnh)`), không thì dừng: người dùng có thể đã đóng popup / mở màn hình khác trong lúc chờ."""
+        tra (`check(ảnh)`), không thì dừng: người dùng có thể đã đóng popup / mở màn hình khác trong lúc chờ.
+        Giả lập (ADB) không thu nhỏ / tràn màn hình được: không phải chờ chuột thì bấm luôn, không chụp."""
         paused = self.wait_pointer()
+        if self.adb and not paused:
+            return
         img = self.grab()
         if paused and check is not None and not check(img):
             path = self.save_debug(img, 'screen_changed')
             raise BotError(t('err_screen_changed', path=path))
 
-    def click(self, bx, by, check=None):
+    def click(self, bx, by, check=None, before_tap=None):
+        """`check(ảnh)`: xem ready(). `before_tap()`: xét ngay trước khi bấm, sau lúc nghỉ TAP_DELAY và ready() (người
+        dùng có thể đã bấm Dừng trong lúc đó); trả về False thì không bấm. Trả về True nếu đã bấm, False nếu không."""
         if self.tap_delay:
             time.sleep(random.uniform(*TAP_DELAY))
         self.ready(check)
         if self.tap_offset:
             bx, by = self._tap_point(bx, by)
+        if before_tap is not None and not before_tap():
+            return False
         if self.tap_delay:
             self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
         else:
             self.win.click(bx, by)
+        return True
 
     def wheel(self, bx, by, notches):
         self.ready(self.vision.is_shop)
@@ -999,7 +1029,7 @@ class ShopBot:
             else:
                 calm = 0
             prev = small
-            time.sleep(interval)
+            self.nap(interval)
             img = self.grab()
         return img
 
@@ -1011,7 +1041,7 @@ class ShopBot:
                 return img
             if time.time() > deadline:
                 return None
-            time.sleep(interval)
+            self.nap(interval)
 
     def save_debug(self, img, tag):
         os.makedirs(LOGS, exist_ok=True)
@@ -1102,11 +1132,12 @@ class ShopBot:
                             self.log(t('log_connection_lost'), 'warn')
                             self.diag(img, 'connection_error')
                         lost = True
+                        self._list_end = None   # game kết nối lại rồi mới quay về shop: không còn chắc danh sách ở đâu
                         self.wait_pointer()
                         if self.vision.is_connection_error(self.grab()):
                             self.click(*CONNECTION_TAP, check=self.vision.is_connection_error)
                         tapped = time.time()
-                time.sleep(0.05)
+                self.nap(0.05)
                 continue
             now = time.time()
             since = since or now
@@ -1129,7 +1160,7 @@ class ShopBot:
                     return done('mismatch', img, steady)
             if not read_any and now - since > 2.0:
                 return done('unread', img, None)
-            time.sleep(0.05)
+            self.nap(0.05)
         return 'connection' if lost else 'timeout', img, last
 
     # ---------------------------------------------------------- giới hạn
@@ -1216,11 +1247,12 @@ class ShopBot:
                     self.log(t('log_connection_lost_btn'), 'warn')
                     self.diag(img, 'connection_error')
                 lost = True
+                self._list_end = None   # game kết nối lại rồi mới quay về shop: không còn chắc danh sách ở đâu
                 self.wait_pointer()
                 if self.vision.is_connection_error(self.grab()):
                     self.click(*CONNECTION_TAP, check=self.vision.is_connection_error)
                 tapped = time.time()
-            time.sleep(0.05)
+            self.nap(0.05)
         if lost and time.time() < deadline:
             self.log(t('log_reconnected'))
         return found
@@ -1241,14 +1273,19 @@ class ShopBot:
             else:
                 calm = 0
             prev = cur
-            time.sleep(interval)
+            self.nap(interval)
 
-    def close_popup(self, confirm_point, is_popup, attempts=3, timeout=2.5, check=None):
+    def close_popup(self, confirm_point, is_popup, attempts=3, timeout=2.5, check=None, before_tap=None):
         """Bấm nút của popup tới khi popup đóng. Chỉ bấm lại khi popup vẫn còn.
-        `check(ảnh)`: điều kiện popup phải còn đúng nếu bot phải chờ chuột thật ngay trước khi bấm (mặc định is_popup)."""
+        `check(ảnh)`: điều kiện popup phải còn đúng nếu bot phải chờ chuột thật ngay trước khi bấm (mặc định is_popup).
+        `before_tap()`: xét sau khi nút đã đứng yên, rồi xét lại ngay trước khi bấm (trong click(), sau lúc nghỉ
+        TAP_DELAY / chờ chuột); trả về False thì không bấm, trả về None."""
         for _ in range(attempts):
             self.wait_settled(confirm_point)
-            self.click(*confirm_point, check=check or is_popup)
+            if before_tap is not None and not before_tap():
+                return None
+            if self.click(*confirm_point, check=check or is_popup, before_tap=before_tap) is False:
+                return None
             if self.wait_for(lambda im: not is_popup(im), timeout=timeout) is not None:
                 return True
             if not is_popup(self.grab()):
@@ -1260,17 +1297,34 @@ class ShopBot:
         Các dòng cách nhau 109px nhưng quãng cuộn là 163px, nên vị trí icon đồng vàng có thể trông
         như 'cuối' khi mới cuộn được nửa dòng. Vì vậy luôn xác nhận bằng cách cuộn thêm: tới tận cùng
         thì danh sách không nhúc nhích nữa.
+        Giả lập (ADB): không vuốt xác nhận (mỗi lần vuốt thấy rõ trên game và mất ~0,8 giây). Một lần vuốt (300px) dài
+        hơn cả quãng cuộn (162px), nên ngay sau lần vuốt về phía đích danh sách nằm đúng ở tận cùng; refresh xong thì
+        game đưa danh sách mới về đầu (self._list_end). Chưa chắc (bắt đầu chạy, sau tạm dừng, người dùng có thể đã
+        cuộn, không có `img`) thì vẫn vuốt một lần dù list_position đã báo tới nơi: danh sách lệch đúng một dòng cũng
+        trông như đầu / cuối, quét luôn là sót một dòng. Bot đã tự vuốt về phía đích trong lần gọi này thì tin lần vuốt
+        đó dù sau đó chuột thật có di chuyển (không thì chuột cứ chốc chốc lại di chuyển là vuốt mãi tới khi báo lỗi không
+        cuộn được). Quét xong (`on_arrive`) mà danh sách không còn ở đích (bị cuộn đi trong lúc bot mua) thì vuốt lại rồi
+        quét lại.
         `on_arrive(ảnh) -> ảnh mới`: gọi ngay khi danh sách có vẻ đã tới đích, trước khi cuộn xác nhận
         (để mua ngay, không phải chờ bước xác nhận).
         `img`: ảnh màn hình đã đứng yên từ bước trước (nếu có), khỏi phải chờ lại."""
         want = 'top' if to_top else 'bottom'
         notches = 6 if to_top else -6
         if img is None:
+            self._list_end = None       # không có ảnh của bước trước: không biết danh sách đang ở đâu
             img = self.wait_stable()
+        swiped = False                  # giả lập: bot đã tự vuốt về phía đích trong lần gọi này
         for attempt in range(7):
-            if self.vision.list_position(img) == want:
+            seen = self.vision.list_position(img)
+            if seen == want and (not self.adb or swiped or self._list_end == want):
                 if on_arrive:
                     img = on_arrive(img)
+                if self.adb:            # giả lập: đã chắc nằm đúng ở tận cùng, không vuốt xác nhận
+                    if self.stopping or self.vision.list_position(img) == want:
+                        return img
+                    # danh sách bị cuộn đi trong lúc mua (người dùng cuộn?): vuốt lại về đích rồi quét lại
+                    self._list_end, swiped = None, False
+                    continue
                 ref = self._small(img)
                 self.wheel(*LIST_POINT, 3 if to_top else -3)
                 self.sleep(SCROLL_SETTLE)
@@ -1279,11 +1333,18 @@ class ShopBot:
                     return nxt
                 img = nxt
                 continue
+            if self.adb:                # giả lập: mỗi lần vuốt thấy rõ trên game, ghi lại để xem khi người dùng báo lỗi
+                self.trace(f'swipe to the {want} (list looked: {seen})')
             if attempt < 4:
                 self.wheel(*LIST_POINT, notches)
             else:   # con lăn không ăn -> kéo danh sách
                 self.drag(LIST_POINT[0], *((150, 480) if to_top else (480, 150)))
-            self.sleep(SCROLL_SETTLE)
+            if self.adb:
+                # giả lập: lệnh vuốt trả về khi đã nhấc ngón tay, không cần nghỉ thêm; vuốt 300px (kéo 330px) dài hơn cả
+                # quãng cuộn 162px, nên danh sách đã nằm đúng ở tận cùng phía đích (chuột thật di chuyển thì xoá)
+                self._list_end, swiped = want, True
+            else:
+                self.sleep(SCROLL_SETTLE)
             img = self.wait_stable()
         path = self.save_debug(img, f'scroll_{want}_failed')
         raise BotError(t('err_scroll_top' if to_top else 'err_scroll_bottom', path=path))
@@ -1344,7 +1405,7 @@ class ShopBot:
             return rows, img
         deadline = time.time() + SOLD_RECHECK
         while time.time() < deadline and not self.stopping:
-            time.sleep(0.05)
+            self.nap(0.05)
             img = self.grab()
             rows = [(s, by) for s, by, ok in self.vision.find_item(img, key) if ok]
             if rows:
@@ -1383,7 +1444,7 @@ class ShopBot:
                 self.trace(f'list not back to normal {timeout:.1f}s after buying: Buy changed at {changed}, '
                            f'icons covered={covered} ({path})')
                 return img
-            time.sleep(0.05)
+            self.nap(0.05)
             img = self.grab()
 
     def buy(self, key, by, score):
@@ -1402,7 +1463,7 @@ class ShopBot:
         # sổ 960px: 0.76 -> báo nhầm "không phải Mystic Medals"; khung ngay sau 0.886). Xem lại trên khung mới.
         deadline = time.time() + POPUP_RECHECK
         while item_score < POPUP_ITEM_THRESHOLD and time.time() < deadline:
-            time.sleep(0.05)
+            self.nap(0.05)
             im = self.grab()
             if self.vision.is_buy_popup(im):
                 popup, item_score = im, self.vision.popup_item_score(im, key)
@@ -1462,10 +1523,20 @@ class ShopBot:
             self.log(t('log_refresh_cancelled'), 'warn')
             raise StopRequested()
         # Chỉ bấm Confirm 1 lần: popup còn hiện có thể do server chậm, bấm lại có thể refresh 2 lần
-        if not self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, attempts=1, timeout=SERVER_TIMEOUT):
+        closed = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, attempts=1, timeout=SERVER_TIMEOUT,
+                                  before_tap=lambda: not self.stopping)
+        if closed is None:          # bấm Dừng trước khi kịp bấm Confirm (chờ nút đứng yên / click() nghỉ) -> Cancel
+            self.close_popup(REFRESH_CANCEL, self.vision.is_refresh_popup)
+            self.log(t('log_refresh_cancelled'), 'warn')
+            raise StopRequested()
+        if not closed:
             path = self.save_debug(self.grab(), 'refresh_popup_stuck')
             raise BotError(t('err_refresh_popup_stuck', secs=SERVER_TIMEOUT, path=path))
 
+        # Đã bấm Confirm: game đưa danh sách mới về đầu, vòng quét sau khỏi vuốt lên (scroll_list). Trong lúc chờ kết
+        # quả mà mất kết nối / chuột thật di chuyển trên game thì không còn chắc (wait_result, watch_pointer xoá). Bot
+        # không thấy chuột thật (giả lập chưa tìm ra cửa sổ) thì không biết người dùng có cuộn không: không tin.
+        self._list_end = 'top' if getattr(self, 'adb', False) and self.pointer_watched() else None
         expected = stone_before - REFRESH_COST if stone_before is not None else None
         stopped = False
         try:
@@ -1512,6 +1583,17 @@ class ShopBot:
         try:
             if not self.targets:
                 raise BotError(t('err_no_targets'))
+            # giả lập: chọn cách chụp / bấm trước (lần đầu ~1 giây) để lần bấm đầu không phải chờ, ghi lại cách đã chọn
+            prepare = getattr(self.win, 'prepare', None)
+            if prepare:
+                try:
+                    m = prepare()
+                except Exception:       # lỗi lạ: vẫn chạy, không ghi gì (AdbGame chọn lại ở lần chụp / bấm sau)
+                    m = None
+                if m is not None:
+                    self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
+                               touch=m.get('touch', 'input')))
+                self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
             self.ensure_shop()
             self.baseline(0)
             self.baseline(1)

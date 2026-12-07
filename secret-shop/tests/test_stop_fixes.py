@@ -14,7 +14,10 @@ IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
 
 def fake_bot(stop_when=None):
     """Bot không có game: popup refresh luôn mở được, ghi lại các điểm bấm. `stop_when`: 'before' (đã bấm Dừng từ
-    trước), 'popup' (bấm Dừng ngay khi popup mở), 'confirm' (Dừng trong lúc chờ server sau khi bấm Confirm)."""
+    trước), 'popup' (bấm Dừng ngay khi popup mở), 'settle' (bấm Dừng trong lúc close_popup chờ nút Confirm đứng yên,
+    sau lần xét Dừng của refresh), 'tap_delay' (nhịp click ngẫu nhiên bật, click() thật bấm vào cửa sổ giả; bấm Dừng
+    trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
+    khi bấm Confirm)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = __import__('threading').Event()
     state = {'popup': False}
@@ -51,10 +54,18 @@ def fake_bot(stop_when=None):
     bot.log = lambda m, level='info': bot.logs.append(m)
     bot.grab = lambda timeout=15.0: IMG
     bot.save_debug = lambda im, tag: 'x.png'
-    bot.wait_settled = lambda point, **k: None
+    settled = []
+
+    def wait_settled(point, **k):
+        settled.append(point)
+        if stop_when == 'settle' and settled.count(e7bot.REFRESH_CONFIRM) == 2:     # lần chờ của close_popup
+            bot.stop()
+    bot.wait_settled = wait_settled
     clicks = []
 
-    def click(x, y, check=None):
+    def click(x, y, check=None, before_tap=None):
+        if before_tap is not None and not before_tap():
+            return False
         clicks.append((x, y))
         if (x, y) in (e7bot.REFRESH_BTN, (e7bot.BUY_BTN_X, 300)):
             state['popup'] = True
@@ -62,7 +73,13 @@ def fake_bot(stop_when=None):
                 bot.stop()
         elif (x, y) in (e7bot.REFRESH_CANCEL, e7bot.REFRESH_CONFIRM, e7bot.BUY_CONFIRM):
             state['popup'] = False
-    bot.click = click
+        return True
+    if stop_when == 'tap_delay':        # click() thật: nghỉ TAP_DELAY, ready(), rồi bấm vào cửa sổ giả
+        bot.win = type('W', (), {'click': lambda self, x, y, hold=None: click(x, y)})()
+        bot.tap_delay, bot.tap_offset, bot.adb = True, False, False
+        bot.wait_pointer = lambda: False
+    else:
+        bot.click = click
 
     def wait_result(which, expected, ok, **k):
         if stop_when == 'confirm':
@@ -75,8 +92,27 @@ def fake_bot(stop_when=None):
     return bot, clicks
 
 
+class StopInTapDelay:
+    """Đặt vào chỗ module time của e7bot: người dùng bấm Dừng đúng lúc click() đang nghỉ TAP_DELAY trong khi popup
+    refresh đang mở (ngay trước khi bấm Confirm). Các hàm khác của time giữ nguyên."""
+
+    def __init__(self, bot):
+        self.bot = bot
+
+    def sleep(self, secs):
+        if e7bot.TAP_DELAY[0] <= secs <= e7bot.TAP_DELAY[1] and self.bot.vision.is_refresh_popup(IMG):
+            self.bot.stop()
+        time.sleep(secs)
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
 def run(action, stop_when):
     bot, clicks = fake_bot(stop_when)
+    real_time = e7bot.time
+    if stop_when == 'tap_delay':
+        e7bot.time = StopInTapDelay(bot)
     try:
         if action == 'refresh':
             bot.refresh({'top': IMG})
@@ -85,6 +121,8 @@ def run(action, stop_when):
         out = 'done'
     except e7bot.StopRequested:
         out = 'stopped'
+    finally:
+        e7bot.time = real_time
     return out, clicks, bot
 
 
@@ -95,6 +133,16 @@ def main():
                     out == 'stopped' and not clicks and bot.stats.refreshes == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('refresh', 'popup')
     results.append(('Dừng khi popup refresh vừa mở -> bấm Cancel, không bấm Confirm, không tính refresh',
+                    out == 'stopped' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
+                    and bot.stats.refreshes == 0 and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
+    out, clicks, bot = run('refresh', 'settle')
+    results.append(('Dừng trong lúc close_popup chờ nút Confirm đứng yên -> bấm Cancel, không bấm Confirm, không tính '
+                    'refresh',
+                    out == 'stopped' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
+                    and bot.stats.refreshes == 0 and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
+    out, clicks, bot = run('refresh', 'tap_delay')
+    results.append(('Dừng trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm (nhịp click ngẫu nhiên) -> bấm '
+                    'Cancel, không bấm Confirm, không tính refresh',
                     out == 'stopped' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
                     and bot.stats.refreshes == 0 and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('refresh', None)
