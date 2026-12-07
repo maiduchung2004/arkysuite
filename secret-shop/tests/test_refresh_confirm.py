@@ -35,7 +35,7 @@ def run(linger):
     bot.wait_result = lambda which, exp, ok, **k: ('ok', img, exp)
     clicks = []
 
-    def click(x, y, check=None):
+    def click(x, y, check=None, before_tap=None):
         clicks.append((x, y))
         if state['until'] is None:
             state['until'] = time.time() + linger

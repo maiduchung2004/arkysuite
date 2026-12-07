@@ -50,13 +50,19 @@ own tools do, so the emulator window can be covered by other windows.
    | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
    | MuMu Player 12, NoxPlayer, MEmu | Usually on already |
 
-2. In the emulator settings, choose a 16:9 landscape resolution: **1280 × 720** or **1920 × 1080**.
+2. In the emulator settings, choose a 16:9 landscape resolution: **1280 × 720** or **1920 × 1080**. In MuMu Player 12, also turn
+   off *Keep running in the background* (Settings → Other), or the tool cannot see the game.
 3. Open the game in English on the Secret Shop, then choose **Emulator** in the tool. The *Game* box shows the emulator's name
    and screen size.
 
 If the tool cannot find the emulator (for example BlueStacks with Hyper-V, or an emulator in bridged network mode), type the
 ADB address the emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). With several emulators running, pick
 one in the list under the status line. Google Play Games for PC has no ADB, so the tool cannot use it.
+
+**Speed:** the tool uses the fastest way it knows for each emulator. In LDPlayer 9 and MuMu Player 12, it can read the screen
+straight from the emulator; in the others, it takes screenshots through ADB, which is slower. Taps and swipes go through
+MaaTouch, a small program the tool copies into the emulator. When you press **Start**, the log says which ways the tool uses.
+If a fast way stops working during a run, the tool switches to a slower one by itself and writes a line in the log.
 
 ## Settings
 
@@ -112,8 +118,14 @@ Everything the tool saves (settings, history, logs, screenshots, bug reports) is
 Needs Python 3.12 on Windows. `run.bat` sets up `.venv` and starts the tool; `.venv\Scripts\python.exe tests\run_tests.py` runs the
 offline tests; `app.py --selftest` writes `selftest.txt` without clicking. The download is built from the main folder (see the main README).
 
-The tool captures the game with `PrintWindow` (works while it is covered), sends mouse messages to the game window (the real mouse does not
-move) and recognises screens and items by template matching.
+With Steam, the tool captures the game with `PrintWindow` (works while it is covered) and sends mouse messages to the game window (the
+real mouse does not move). In an emulator, `shared/adb_game.py` sends screenshots and taps through the adb server's socket; it runs the
+emulator's adb.exe only to find devices, to check that the game is open, or when the server does not answer. Screenshots come from the
+emulator's own DLL (`ldopengl` in LDPlayer, `nemu_ipc` in MuMu, see `shared/emu_capture.py`) when it has one and the DLL's frames match
+those from `screencap`; otherwise they come from `screencap`. Taps and swipes go through the bundled
+[MaaTouch](../shared/maatouch/README.md) (`shared/maatouch.py`), otherwise through `input`. The tool tells the devices apart by the
+program that listens on each device's ADB port, so it finds the right emulator even when BlueStacks and LDPlayer both use port 5555.
+Either way, it recognises screens and items by template matching.
 
 | File | Purpose |
 |---|---|
@@ -129,4 +141,5 @@ move) and recognises screens and items by template matching.
 
 ## License
 
-MIT, see [LICENSE](../LICENSE).
+MIT, see [LICENSE](../LICENSE). The bundled MaaTouch (taps in emulators) is under the Apache License 2.0: see
+[shared/maatouch](../shared/maatouch/README.md).
