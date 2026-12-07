@@ -1,5 +1,6 @@
 """Giao diện mới: đổi màu nền / ngôn ngữ, tự đổi cửa sổ game về 16:9, chạy -> thanh theo dõi -> xong,
-nhật ký tô màu, bảng lịch sử, đổi phím tắt, tự lưu khi bấm Bắt đầu. Không bao giờ chạy bot thật."""
+nhật ký tô màu, bảng lịch sử, đổi phím tắt, tự lưu khi bấm Bắt đầu, chú thích và nút bật của 4 nút góc trên.
+Không bao giờ chạy bot thật."""
 import csv
 import ctypes
 import json
@@ -242,6 +243,37 @@ def main():
                          a.bot is None and errors == [i18n.t('err_many_windows', n=2)]
                          and '2' in a.win_label.cget('text'), f'{errors} {a.win_label.cget("text")}'))
         app.messagebox.showerror = no_dialog
+
+        # 4 nút góc trên (07/12): chú thích nói việc nút sẽ làm khi bấm lúc đó (không tả cả hai trạng thái), nút đang bật
+        # tô cả nút màu nhấn, chưa ghim -> đinh ghim gạch chéo. Lúc này: âm báo đã tắt (ở trên), chưa ghim, nền Sáng
+        a.lang_box.current(list(i18n.LANGUAGES).index('en'))
+        a.on_language_selected()
+        look = lambda key: (a.bar.tips[key].text, str(a.bar.buttons[key].cget('style')),
+                            str(a.bar.buttons[key].cget('image')[0]))
+        for key, name, want in (
+                ('sound', 'âm báo', [('Turn off the sound when a run ends', 'On.Icon.TButton', 'icon_bell_on'),
+                                     ('Turn on the sound when a run ends', 'Icon.TButton', 'icon_bell_off_off')]),
+                ('pin', 'ghim game', [('Stop keeping the game window on top', 'On.Icon.TButton', 'icon_pin_on'),
+                                      ('Keep the game window on top', 'Icon.TButton', 'icon_pin_off_off')]),
+                ('theme', 'màu nền', [('Switch to the light theme', 'Icon.TButton', 'icon_sun'),
+                                      ('Switch to the dark theme', 'Icon.TButton', 'icon_moon')])):
+            got = []
+            for _ in want:                      # bấm 2 lần: bật rồi tắt (màu nền: Tối rồi Sáng)
+                a.bar.buttons[key].invoke()
+                got.append(look(key))
+            results.append((f'nút {name}: bấm 2 lần -> chú thích nói việc sẽ làm khi bấm, nút bật tô cả nút, đúng biểu tượng',
+                            all(tip == w[0] and style == w[1] and image.endswith(w[2])
+                                for (tip, style, image), w in zip(got, want)), str(got)))
+        a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
+        a.on_language_selected()
+        tips = tuple(a.bar.tips[key].text for key in ('sound', 'pin', 'theme'))
+        for key in ('sound', 'pin', 'theme'):           # bật lại cả 3 rồi đọc chú thích tiếng Việt lúc đang bật
+            a.bar.buttons[key].invoke()
+        tips += tuple(a.bar.tips[key].text for key in ('sound', 'pin', 'theme'))
+        results.append(('tiếng Việt: chú thích theo trạng thái lúc này (âm báo tắt, chưa ghim, nền Sáng; rồi bật cả 3)',
+                        tips == ('Bật âm báo khi chạy xong', 'Ghim cửa sổ game lên trên cùng', 'Chuyển sang nền tối',
+                                 'Tắt âm báo khi chạy xong', 'Bỏ ghim cửa sổ game', 'Chuyển sang nền sáng'),
+                        str(tips)))
         a.on_close()
     finally:
         app.ShopBot, app.play_sound = real_bot, real_sound

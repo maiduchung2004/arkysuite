@@ -362,7 +362,7 @@ class App:
         # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
-                             {key: t('tip_' + key) for key in IconBar.ORDER}, lang=i18n.get_language)
+                             {key: self.bar_tip(key) for key in IconBar.ORDER}, lang=i18n.get_language)
         self.icons.frame.pack(side='right')
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
@@ -559,7 +559,7 @@ class App:
             drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
             box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
                         '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
-        self.icons.show('theme', THEME_ICON[self.cfg['theme']])
+        self.icons.show('theme', THEME_ICON[self.cfg['theme']], tip=self.bar_tip('theme'))
         self.hero_grid.draw(c)
         self.show_record()
         if self.hero_win and self.hero_win.winfo_exists():
@@ -595,7 +595,7 @@ class App:
         for tab, key in zip((self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data), ('draft', 'heroes', 'record', 'data')):
             self.tabs.tab(tab, text=t('tab_data_busy' if tab is self.tab_data and self.updater else 'tab_' + key))
         for key, tip in self.icons.tips.items():
-            tip.text = t('tip_' + key)
+            tip.text = self.bar_tip(key)
         self.first_tip.text = t('tip_first')
         self.update_btn.configure(text=t('btn_stop' if self.updater else 'btn_update'))
         self.hero_grid.search_label.configure(text=t('search'))
@@ -611,6 +611,14 @@ class App:
         self.shown = None
         self.render()
 
+    def bar_tip(self, key):
+        """Chú thích nút `key` của 4 nút góc trên: việc nút sẽ làm nếu bấm lúc này (theo trạng thái đang có)."""
+        c = self.cfg
+        return t({'sound': 'tip_sound_turn_off' if c['sound'] else 'tip_sound_turn_on',
+                  'pin': 'tip_unpin' if c['topmost'] else 'tip_pin',
+                  'size': 'tip_show_all' if c['compact'] else 'tip_show_suggestions',
+                  'theme': 'tip_to_light' if c['theme'] == 'dark' else 'tip_to_dark'}[key])
+
     def toggle_theme(self):
         self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
         self.apply_theme()
@@ -622,7 +630,7 @@ class App:
 
     def apply_topmost(self):
         self.root.attributes('-topmost', self.cfg['topmost'])
-        self.icons.show('pin', 'pin', on=self.cfg['topmost'])
+        self.icons.show('pin', 'pin' if self.cfg['topmost'] else 'pin_off', on=self.cfg['topmost'], tip=self.bar_tip('pin'))
 
     def toggle_sound(self):
         self.cfg['sound'] = not self.cfg['sound']
@@ -631,7 +639,7 @@ class App:
             self.chime()
 
     def apply_sound(self):
-        self.icons.show('sound', 'bell' if self.cfg['sound'] else 'bell_off', on=self.cfg['sound'])
+        self.icons.show('sound', 'bell' if self.cfg['sound'] else 'bell_off', on=self.cfg['sound'], tip=self.bar_tip('sound'))
 
     def chime(self):
         winsound.PlaySound(TURN_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
@@ -645,7 +653,7 @@ class App:
     def apply_compact(self):
         """Thu gọn: chỉ còn dòng trạng thái và gợi ý."""
         small, px = self.cfg['compact'], self.skin.px
-        self.icons.show('size', 'expand' if small else 'shrink')
+        self.icons.show('size', 'expand' if small else 'shrink', tip=self.bar_tip('size'))
         if small:
             self.tabs.select(self.tab_draft)
             self.draft_left.pack_forget()
