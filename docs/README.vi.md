@@ -5,7 +5,7 @@
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
 Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
-**tự đánh lặp một bàn (auto repeat battle)** và **trợ lý draft RTA (World Arena)**.
+**tự đánh lặp một bàn (auto repeat battle)** và **trợ lý draft RTA (World Arena)**. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
