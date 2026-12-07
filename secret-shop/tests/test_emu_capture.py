@@ -1,6 +1,7 @@
-"""Cách chụp nhanh của giả lập (shared/emu_capture.py): LDPlayer ldopengl, MuMu nemu_ipc. Chỉ có DLL giả (hàm C viết bằng
-Python qua ctypes, ảnh là mảng numpy của test) và chương trình giả: không nạp DLL thật của giả lập, không chạy ldconsole.exe /
-MuMuManager.exe / adb, không chạm giả lập đang chạy trên máy."""
+"""Cách chụp nhanh của giả lập (shared/emu_capture.py): LDPlayer ldopengl, MuMu nemu_ipc, MEmu chụp qua cửa sổ. Chỉ có DLL
+giả (hàm C viết bằng Python qua ctypes, ảnh là mảng numpy của test), chương trình giả và cửa sổ giả (cửa sổ Tk của một tiến
+trình con của test): không nạp DLL thật của giả lập, không chạy ldconsole.exe / MuMuManager.exe / adb, không chạm giả lập
+đang chạy trên máy."""
 import ctypes
 import json
 import os
@@ -409,6 +410,18 @@ def run(results, tmp):
     results.append(('MuMu: thư mục cài = đi ngược lên từ thư mục exe tối đa 3 cấp; DLL ở thư mục sdk đầu tiên có (theo thứ tự)',
                     found == [(mumu, shell_dll), (mumu, shell_dll), (None, None), (other, nx_dll), (None, None)],
                     str(found)))
+    # MuMu 6 (07/12) và MuMu 12 bản 4.x: exe trong nx_device\<bản Android>\shell, cạnh đó cũng có shell\sdk. nemu_connect
+    # cần thư mục cài (cấp cao nhất có DLL), không phải nx_device\<bản>
+    found6 = []
+    for version, want_sdk in (('15.0', ('nx_main', 'sdk')), ('12.0', ('nx_device', '12.0', 'shell', 'sdk'))):
+        root = os.path.join(tmp, 'MuMu6-' + version, 'MuMuPlayer')
+        touch(root, 'nx_main', 'sdk', 'external_renderer_ipc.dll')
+        touch(root, 'nx_device', version, 'shell', 'sdk', 'external_renderer_ipc.dll')
+        touch(root, 'nx_device', version, 'shell', 'MuMuNxDevice.exe')
+        want = (root, os.path.join(root, *want_sdk, 'external_renderer_ipc.dll'))
+        found6.append(emu_capture.mumu_sdk(os.path.join(root, 'nx_device', version, 'shell')) == want)
+    results.append(('MuMu 6 / MuMu 12 4.x: exe trong nx_device\\<bản>\\shell -> thư mục cài MuMuPlayer (không phải '
+                    'nx_device\\<bản>), DLL theo thứ tự MUMU_SDKS', found6 == [True, True], str(found6)))
 
     # 9. MuMu mở được theo cổng: RGBA lộn ngược -> BGR xuôi
     mumu_info = {'name': 'MuMu', 'pid': ME, 'pids': [ME], 'adb': os.path.join(mumu, 'shell', 'adb.exe'),
@@ -634,8 +647,96 @@ def run(results, tmp):
                     printed.strip() == b'0,LDPlayer' and isinstance(timed_out, CaptureError) and spent < 2.5
                     and hung_pid > 0 and stopped, f'{printed!r} {timed_out} {spent:.2f}s pid {hung_pid}'))
 
+    # 15. MEmu: chụp qua cửa sổ, trên cửa sổ Tk của một tiến trình con (như cửa sổ giả lập: tiến trình khác vẽ nó)
+    window_capture(results, base)
+
     results.append(('không nạp DLL thật, không chạy chương trình thật của giả lập; mọi luồng riêng đã dừng',
                     not BLOCKED and wait_until(lambda: not workers(), 3), f'{BLOCKED} {workers()}'))
+
+
+# Cửa sổ "giả lập" giả: thanh tiêu đề + thanh công cụ (khác tỉ lệ); khung chứa nội dung cả cửa sổ tình cờ gần 16:9
+# (693x390) và khung chứa 640x360 nằm nông hơn khung vẽ; khung vẽ 640x360 có hai ô màu; trong khung vẽ một ô 16:9 nhỏ hơn
+# nửa (400x225, nằm sâu hơn). In ra: cửa sổ ngoài cùng, khung vẽ, pid của chính nó
+FAKE_EMULATOR = r'''
+import ctypes, os, tkinter as tk
+ctypes.windll.shcore.SetProcessDpiAwareness(2)
+root = tk.Tk()
+root.title('Arkysuite test: fake emulator window')
+root.geometry('+40+40')
+tk.Frame(root, height=30, bg='#202020').pack(side='top', fill='x')
+tk.Frame(root, width=53, bg='#303030').pack(side='right', fill='y')
+outer = tk.Frame(root, width=640, height=360, bg='black')
+outer.pack(side='left')
+outer.pack_propagate(False)
+canvas = tk.Canvas(outer, width=640, height=360, bg='#1e3c5a', highlightthickness=0, bd=0)
+canvas.pack()
+canvas.create_rectangle(20, 20, 220, 120, fill='#c82828', outline='')
+canvas.create_rectangle(400, 220, 620, 340, fill='#28c8f0', outline='')
+tk.Canvas(canvas, width=400, height=225, bg='#000000', highlightthickness=0, bd=0).place(x=0, y=135)
+root.update()
+print(int(root.wm_frame(), 16), canvas.winfo_id(), os.getpid(), flush=True)
+root.after(30000, root.destroy)
+root.mainloop()
+'''
+
+
+def window_capture(results, python):
+    import adb_game
+    user32 = ctypes.windll.user32
+    size = (1280, 720)                      # màn hình máy (theo screencap); khung vẽ trong cửa sổ nhỏ hơn, cùng tỉ lệ
+    child = subprocess.Popen([python, '-I', '-c', FAKE_EMULATOR], stdout=subprocess.PIPE, text=True)
+    caps = []
+    try:
+        top, canvas, pid = map(int, child.stdout.readline().split())
+        time.sleep(0.3)
+        info = {'name': 'MEmu', 'pid': pid, 'pids': [pid], 'folder': '', 'adb': None}
+        found = emu_capture.render_window(top, size)
+        results.append(('cửa sổ giả lập: khung vẽ = cửa sổ con cùng tỉ lệ màn hình máy nằm sâu nhất (không phải khung chứa '
+                        'tình cờ gần 16:9, thanh tiêu đề / công cụ, ô 16:9 nhỏ hơn nửa)', found == canvas,
+                        f'{found:#x} vs {canvas:#x}'))
+        caps = emu_capture.open_all(info, '127.0.0.1:21503', size, hwnd=top)
+        cap = caps[0] if caps else None
+        times, img = [], None
+        for _ in range(3):
+            t0 = time.perf_counter()
+            img = cap.grab()
+            times.append(time.perf_counter() - t0)
+        colors = (img[70, 120].tolist(), img[280, 510].tolist(), img[60, 300].tolist())
+        results.append(('MEmu: open_all với cửa sổ của giả lập -> PrintWindow: ảnh BGR cỡ khung vẽ (640x360, không phóng to '
+                        'lên cỡ máy), đúng màu, nhanh', type(cap).__name__ == 'WindowCapture' and cap.name == 'PrintWindow'
+                        and img.shape == (360, 640, 3) and cap.native == (640, 360) and img.flags['C_CONTIGUOUS']
+                        and colors == ([40, 40, 200], [240, 200, 40], [90, 60, 30]) and max(times) < 0.5,
+                        f'{img.shape} {colors} {[round(t * 1000) for t in times]} ms'))
+        others = [emu_capture.open_all(info, '127.0.0.1:21503', size),
+                  emu_capture.open_all(dict(info, pid=ME, pids=[ME]), '127.0.0.1:21503', size, hwnd=top),
+                  emu_capture.open_all(dict(info, name='Nox'), '127.0.0.1:62001', size, hwnd=top)]
+        results.append(('MEmu: không biết cửa sổ (0) / cửa sổ không thuộc tiến trình của giả lập / giả lập khác -> không '
+                        'chụp qua cửa sổ', others == [[], [], []], str(others)))
+        user32.ShowWindow(top, 6)           # SW_MINIMIZE: cửa sổ của chính test
+        wait_until(lambda: user32.IsIconic(top), 2)
+        mini, _ = grab_error(cap)
+        g = adb_game.AdbGame()
+        g.hwnd = top
+        g.restore_no_focus()
+        restored = wait_until(lambda: not user32.IsIconic(top), 2)
+        time.sleep(0.3)
+        again = cap.grab()
+        results.append(('cửa sổ giả lập thu nhỏ -> CaptureError; AdbGame.restore_no_focus mở lại -> chụp lại được',
+                        isinstance(mini, CaptureError) and restored and again.shape == img.shape
+                        and again[70, 120].tolist() == [40, 40, 200], f'{mini} restored={restored}'))
+        child.kill()
+        child.wait(5)
+        dead, _ = grab_error(cap)
+        later, spent = grab_error(cap)
+        results.append(('giả lập đóng -> CaptureError, các lần sau lỗi ngay', isinstance(dead, CaptureError)
+                        and isinstance(later, CaptureError) and spent < 0.1, f'{dead} / {later}'))
+    except Exception as e:                  # lỗi bất ngờ: một dòng không đạt, các kiểm tra khác vẫn chạy
+        results.append(('chụp qua cửa sổ: không lỗi bất ngờ', False, repr(e)))
+    finally:
+        close_all(caps)
+        if child.poll() is None:
+            child.kill()
+        child.wait(5)
 
 
 if __name__ == '__main__':

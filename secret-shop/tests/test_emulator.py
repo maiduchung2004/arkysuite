@@ -244,7 +244,7 @@ def adb_layer():
             g.size = (img.shape[1], img.shape[0])
             return img.copy()
         g._screencap = shot
-        restore = with_modules(emu_capture=types.SimpleNamespace(open_all=lambda info, serial, size, owner=None: list(cands)))
+        restore = with_modules(emu_capture=types.SimpleNamespace(open_all=lambda info, serial, size, owner=None, hwnd=0: list(cands)))
         return g, restore
 
     flipped = FastCap('ldopengl', cv2.flip(ref, 0))
@@ -403,7 +403,7 @@ def adb_layer():
     g, restore = game([])
     try:
         sys.modules['emu_capture'] = types.SimpleNamespace(
-            open_all=lambda info, serial, size, owner=None: (g.close(), [raced])[1])
+            open_all=lambda info, serial, size, owner=None, hwnd=0: (g.close(), [raced])[1])
         got = g.capture_raw()
         g.capture_raw()
     finally:
@@ -426,6 +426,227 @@ def adb_layer():
     results.append(('đóng (Tìm lại) trong lúc chụp ảnh đầu để chọn cách chụp -> không mở cách chụp nhanh nào',
                     np.array_equal(got, ref) and g.grabber is None and late.grabs == 0 and not late.closed and g.picked,
                     f'grabs={late.grabs} closed={late.closed}'))
+
+    # d3. MEmu: screencap thường ra ảnh trắng tinh -> chụp qua cửa sổ (ảnh cỡ khung vẽ trong cửa sổ, nhỏ hơn màn hình máy)
+    results.extend(window_capture(game, ref))
+    return results + touch_and_shell()
+
+
+class WindowCap(FastCap):
+    """Chụp qua cửa sổ giả (như emu_capture.WindowCapture): ảnh cỡ khung vẽ (`native`), cần cửa sổ không thu nhỏ."""
+    exact, needs_window, native = False, True, (0, 0)
+
+    def grab(self):
+        img = super().grab()
+        self.native = (img.shape[1], img.shape[0])
+        return img
+
+
+def window_capture(game, ref):
+    results = []
+    white = np.full_like(ref, 255)
+    small = cv2.resize(ref, (240, 135), interpolation=cv2.INTER_AREA)       # khung vẽ 240x135, màn hình máy 320x180
+
+    def memu(cands, shots=None):
+        g, restore = game(cands, shots)
+        g.state = {'iconic': False}
+        g.info, g.hwnd, g._iconic = {'name': 'MEmu'}, 1, lambda: g.state['iconic']
+        return g, restore
+
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 30)
+    try:
+        first = g.capture_raw()
+        shown = g.capture()
+        width = g.content_width()
+        shots = g.screencaps
+    finally:
+        restore()
+    results.append(('MEmu: screencap trắng tinh mọi lần -> chụp qua cửa sổ, không so (cửa sổ của chính máy đó); ảnh cỡ '
+                    'khung vẽ, content_width = độ rộng khung vẽ; nhật ký PrintWindow',
+                    g.grabber is win and np.array_equal(first, small) and shown.shape == (90, 160, 3) and width == 240
+                    and shots == adb_game.PICTURE_TRIES and g.methods['capture'] == 'PrintWindow',
+                    f'{g.methods} shots={shots} width={width}'))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white, white, ref])
+    try:
+        first = g.capture()                 # ảnh đầu là ảnh screencap dùng để so (rộng 320)
+        width = g.content_width()
+    finally:
+        restore()
+    results.append(('MEmu: ảnh screencap có hình sau vài ảnh trắng -> so ảnh qua cửa sổ với nó (khác cỡ, cùng tỉ lệ) rồi dùng; '
+                    'content_width = độ rộng khung vẽ ngay từ ảnh đầu (cửa sổ nhỏ thì bot báo một lần, không chập chờn)',
+                    g.grabber is win and g.fit == (None, False) and first is not None and g.screencaps == 3
+                    and width == 240, f'{g.fit} {g.screencaps} width={width}'))
+    wrong = WindowCap('PrintWindow', cv2.resize(np.roll(ref, 100, axis=1), (240, 135)))
+    g, restore = memu([wrong])
+    try:
+        picked = []
+        for _ in range(adb_game.PICK_TRIES):
+            g.capture_raw()
+            picked.append(g.picked)
+    finally:
+        restore()
+    results.append(('MEmu: ảnh qua cửa sổ khác ảnh screencap -> chưa chọn, lần chụp sau thử lại; tới lần thứ PICK_TRIES mới '
+                    'về screencap', picked == [False] * (adb_game.PICK_TRIES - 1) + [True] and g.grabber is None
+                    and wrong.closed >= adb_game.PICK_TRIES, f'{picked} closed={wrong.closed}'))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 3 + [ref] * 20)
+    try:
+        g.state['iconic'] = True
+        waiting = [g.capture_raw() for _ in range(adb_game.PICK_TRIES + 2)]
+        before = (g.minimized(), g.picked, g.pick_tries, win.grabs, all(w is None for w in waiting), g.screencaps)
+        deferred = g.prepare()              # bot không tự mở lại (auto_restore tắt): chưa chọn gì, nhật ký không ghi gì
+        g.state['iconic'] = False
+        g.capture_raw()
+        picked = (g.picked, g.grabber is win, g.minimized())
+        g.state['iconic'] = True
+        hidden = (g.capture_raw(), g.minimized(), win.grabs)
+        g.state['iconic'] = False
+        back = g.capture_raw()
+    finally:
+        restore()
+    results.append(('MEmu: cửa sổ thu nhỏ -> không chụp gì, không có ảnh (bot chờ một lần, không chập chờn), chưa chọn cách '
+                    'chụp, không tính lần thử, minimized() = True (bot mở lại), prepare() = None; mở lại -> chọn chụp qua '
+                    'cửa sổ; thu nhỏ khi đang chạy -> không có ảnh (không lấy screencap trắng)',
+                    before == (True, False, 0, 0, True, 0) and deferred is None and picked == (True, True, False)
+                    and hidden[0] is None and hidden[1] and back is not None,
+                    f'{before} prepare={deferred} {picked} {hidden[1:]}'))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 200)
+    notes = []
+    try:
+        g.on_fallback = lambda old, new: notes.append((old, new))
+        g.capture_raw()                     # chọn chụp qua cửa sổ (screencap trắng: không so)
+        g.stale = 2                         # vài lần so không khớp trước đó: cách chụp mới đếm lại từ đầu
+        win.fail = True                     # khung vẽ mất (vd. đang đổi cỡ cửa sổ): FAST_FAILS lần liền hỏng
+        for _ in range(adb_game.FAST_FAILS):
+            g.capture_raw()
+        dropped = (g.grabber is None, g.picked, g.repicks, len(notes), g.stale)
+        win.fail = False
+        again = g.capture_raw()             # lần chụp sau: chọn lại, mở lại cách chụp qua cửa sổ
+        repicked = (g.grabber is win, g.picked, again is not None)
+        g.capture_raw()                     # một ảnh tốt: đếm lại từ đầu
+        reset = g.repicks
+    finally:
+        restore()
+    results.append(('MEmu: chụp qua cửa sổ hỏng FAST_FAILS lần liền -> chọn lại ở lần chụp sau, không về screencap (trắng '
+                    'tinh), không báo; ảnh tốt -> đếm lại', dropped == (True, False, 1, 0, 0)
+                    and repicked == (True, True, True) and reset == 0 and not notes,
+                    f'{dropped} {repicked} reset={reset} {notes}'))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 400)
+    notes = []
+    try:
+        g.on_fallback = lambda old, new: notes.append((old, new))
+        for _ in range(adb_game.WINDOW_REPICKS + 1):     # chọn được nhưng hỏng ngay sau đó, lần nào cũng vậy
+            win.fail = False
+            g.capture_raw()
+            win.fail = True
+            for _ in range(adb_game.FAST_FAILS):
+                g.capture_raw()
+        gave_up = (g.grabber is None, g.picked, g.methods.get('capture'), notes)
+    finally:
+        restore()
+    results.append(('MEmu: chọn lại WINDOW_REPICKS lần liền mà lần nào cũng hỏng ngay -> về screencap, báo một lần',
+                    gave_up == (True, True, 'screencap', [('PrintWindow', 'screencap')]), str(gave_up)))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 200)
+    notes = []
+    try:
+        g.on_fallback = lambda old, new: notes.append((old, new))
+        g.capture_raw()
+        win.fail = True                     # khung vẽ mất hẳn: lần chọn lại không mở được gì
+        for _ in range(adb_game.FAST_FAILS + adb_game.PICK_TRIES):
+            g.capture_raw()
+        lost = (g.grabber is None, g.picked, g.methods.get('capture'), notes)
+    finally:
+        restore()
+    results.append(('MEmu: chọn lại mà không mở được cách chụp qua cửa sổ (thử đủ PICK_TRIES lần) -> về screencap, báo một lần',
+                    lost == (True, True, 'screencap', [('PrintWindow', 'screencap')]), str(lost)))
+    win = WindowCap('PrintWindow', small)
+    moved = np.roll(ref, 100, axis=1)       # màn hình thật đã đổi (vd. bảng mua vừa hiện lên)
+    g, restore = memu([win], shots=[ref, moved, moved, moved])
+    notes = []
+    try:
+        g.on_fallback = lambda old, new: notes.append((old, new))
+        g.capture_raw()                     # chọn (so được với ảnh có hình)
+        g.capture_raw()                     # ảnh qua cửa sổ đầu tiên: nhớ mẫu
+        g.same_since -= adb_game.FROZEN_SECS + 1
+        g.capture_raw()                     # đứng hình -> so: screencap đã khác, chụp lại vẫn y ảnh cũ
+        frozen = (g.grabber is None, g.picked, g.repicks, g.methods.get('capture'), notes)
+    finally:
+        restore()
+    results.append(('MEmu: ảnh qua cửa sổ đứng hình (screencap có hình đã khác) -> bỏ hẳn, về screencap, báo một lần; không '
+                    'chọn lại (có thể lấy lại đúng cách chụp đứng hình đó)',
+                    frozen == (True, True, 0, 'screencap', [('PrintWindow', 'screencap')]), str(frozen)))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[white] * 13 + [ref] + [white] * 50)
+    try:
+        sys.modules['emu_capture'].render_window = lambda top, size: 7      # khung vẽ đo thẳng trong cửa sổ: rộng 240
+        sys.modules['emu_capture'].client_size = lambda hwnd: (240, 135)
+        g.capture_raw()                     # chọn chụp qua cửa sổ (screencap trắng: không so)
+        win.fail = True
+        for _ in range(adb_game.FAST_FAILS):    # hỏng -> chờ chọn lại
+            g.capture_raw()
+        gap = g.capture()                   # lần chọn lại chưa được (cửa sổ vẫn hỏng): bot nhận ảnh screencap rộng 320
+        gap_width = (gap is not None, g.frame_width, g.content_width(), g.picked)
+    finally:
+        restore()
+    results.append(('MEmu đang chờ chọn lại cách chụp qua cửa sổ: content_width = độ rộng khung vẽ đo thẳng (240), không '
+                    'phải của ảnh screencap (320): cửa sổ nhỏ không lọt qua kiểm tra cỡ', gap_width == (True, 320, 240, False),
+                    str(gap_width)))
+    win = WindowCap('PrintWindow', small)
+    win.fail = True                         # khung vẽ chưa chụp được, screencap trắng tinh: chưa chọn được gì
+    g, restore = memu([win], shots=[white] * 30)
+    try:
+        none_yet = (g.prepare(), g.picked)
+    finally:
+        restore()
+    results.append(('prepare(): chưa chọn được cách chụp -> None (nhật ký không ghi "screencap")', none_yet == (None, False),
+                    str(none_yet)))
+    win = WindowCap('PrintWindow', small)
+    g, restore = memu([win], shots=[ref] + [white] * 10)
+    try:
+        g.capture_raw()                     # chọn (so được với ảnh có hình)
+        g.capture_raw()                     # ảnh qua cửa sổ đầu tiên: nhớ mẫu
+        g.same_since -= adb_game.FROZEN_SECS + 1
+        before = g.screencaps
+        frozen = g.capture_raw()            # đứng hình -> so với screencap: trắng tinh, chưa so được
+        waited = g.capture_raw()            # vừa thử: FROZEN_SECS nữa mới thử lại
+        checks = g.screencaps - before
+        win.frame = np.zeros_like(small)    # màn hình đen (đang tải?), screencap trắng: không biết -> không có ảnh
+        dark = g.capture_raw()
+    finally:
+        restore()
+    results.append(('MEmu đang chụp qua cửa sổ: screencap trắng tinh khi so -> giữ ảnh qua cửa sổ, không tính hỏng; ảnh '
+                    'đen mà screencap trắng -> không có ảnh, không tính hỏng', np.array_equal(frozen, small)
+                    and np.array_equal(waited, small) and checks == 1 and dark is None and g.grabber is win
+                    and g.fast_fails == 0 and g.stale == 0, f'checks={checks} fails={g.fast_fails} stale={g.stale}'))
+    g, restore = game([], shots=[ref, white, ref])
+    try:
+        g.capture_raw()
+        none = g.capture_raw()              # chỉ screencap: ảnh trắng tinh -> không có ảnh (không đưa ảnh trắng cho bot)
+        pic = g.capture_raw()
+    finally:
+        restore()
+    results.append(('chỉ có screencap: ảnh trắng tinh -> None; ảnh có hình -> dùng', none is None and pic is not None
+                    and adb_game.no_picture(white) and not adb_game.no_picture(ref), ''))
+    g, restore = memu([])
+    try:
+        g.hwnd = 0                          # MEmu nhiều máy, không biết cửa sổ nào: không chờ cửa sổ
+        g.state['iconic'] = True
+        no_window = (g.minimized(), g.capture_raw() is not None, g.picked)
+    finally:
+        restore()
+    results.append(('MEmu không biết cửa sổ của máy -> minimized() = False, chọn screencap ngay (không thử lại)', no_window == (False, True, True),
+                    str(no_window)))
+    return results
+
+
+def touch_and_shell():
+    results = []
+    ref = picture()
 
     # e. MaaTouch: bấm / vuốt qua MaaTouch; hỏng giữa chừng -> không bấm lại lần đó, từ lần sau dùng input
     restore = with_modules(maatouch=types.SimpleNamespace(MaaTouch=FakeTouch))
@@ -663,6 +884,30 @@ def main():
                         and gb.serial == '127.0.0.2:5555' and gb.owner == 222 and gb.info.get('name') == 'LDPlayer'
                         and [c[1] for c in both.calls if c[0] == 'connect'] == ['127.0.0.2:5555'],
                         f'{gb.devices} {gb.owner} {[c for c in both.calls if c[0] == "connect"]}'))
+        # 4b2. một máy nghe hai cổng ADB (07/12: MuMu 6 nghe 16384 và 7555, cùng một MuMuNxDevice.exe): một dòng, giữ cổng
+        # 16384 (MuMuManager và nemu_ipc tìm máy theo cổng đó) dù adb liệt kê 7555 trước; không biết chủ cổng -> giữ cả hai
+        mumu = [{'name': 'MuMu', 'pid': 0, 'adb': 'adb.exe',
+                 'serials': ['127.0.0.1:%d' % (16384 + 32 * i) for i in range(8)] + ['127.0.0.1:7555']}]
+        mumu_exe = r'C:\Program Files\Netease\MuMuPlayer\nx_device\15.0\shell\MuMuNxDevice.exe'
+        listed = []
+        try:
+            adb_game.run_adb = FakeAdb(['127.0.0.1:7555', '127.0.0.1:16384'])
+            adb_game._process_path = lambda pid: mumu_exe if pid == 24600 else None
+            adb_game.port_open = lambda s, timeout=0.1: False
+            for table in ({('127.0.0.1', 16384): 24600, ('127.0.0.1', 7555): 24600}, {}):
+                adb_game.listening_pids = lambda table=table: table
+                gm = AdbGame()
+                gm.shell = lambda cmd, timeout=10: None
+                gm.find(mumu)
+                listed.append((gm.devices, gm.serial, gm.owner))
+        finally:
+            adb_game.run_adb, adb_game._process_path, adb_game.listening_pids = fake, real_path, real_listen
+            adb_game.port_open = real_open
+        results.append(('một máy nghe hai cổng ADB (MuMu 6: 16384 và 7555) -> một dòng, cổng 16384; không biết chủ cổng -> '
+                        'cả hai như cũ', listed == [
+                            ([('MuMu', '127.0.0.1:16384')], '127.0.0.1:16384', 24600),
+                            ([('MuMu', '127.0.0.1:7555'), ('MuMu', '127.0.0.1:16384')], '127.0.0.1:7555', None)],
+                        str(listed)))
         # 4c. cổng ADB của máy đang chọn đổi chủ (giả lập đóng / mở lại, adb server khởi động lại): không bấm, không chụp
         # (tên máy có thể đã trỏ sang giả lập khác); không biết chủ cổng -> như cũ
         sent_b, blocked = [], []

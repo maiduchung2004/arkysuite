@@ -3,7 +3,8 @@ Cùng các hàm với cửa sổ game bản Steam (find / capture / click / whee
 - Nói thẳng với adb server (127.0.0.1:5037) qua socket như adb.exe vẫn làm, không mở adb.exe cho mỗi lệnh (mỗi lần mở
   adb.exe tốn 50-110 ms); không nói được với server thì dùng adb.exe.
 - Chụp màn hình: cách chụp nhanh của giả lập nếu có (LDPlayer: ldopengl, MuMu: nemu_ipc; xem emu_capture), chỉ dùng khi ảnh
-  của nó khớp ảnh screencap; không thì `screencap` thô (không mã hoá PNG nên nhanh hơn).
+  của nó khớp ảnh screencap; không thì `screencap` thô (không mã hoá PNG nên nhanh hơn). MEmu: screencap thường ra ảnh
+  trắng tinh, nên chụp khung vẽ trong cửa sổ của giả lập (PrintWindow); screencap chỉ để so khi nó có hình.
 - Click / vuốt: MaaTouch (maatouch.py, chạy sẵn trong máy: vài ms mỗi lần bấm); không chạy được thì lệnh `input`.
 - Dùng adb.exe đi kèm giả lập: trộn hai phiên bản adb khác nhau thì máy chủ adb của nhau bị tắt (lỗi hay gặp nhất)."""
 import ctypes
@@ -51,6 +52,25 @@ FAST_FAILS = 3          # cách chụp nhanh lỗi / ra ảnh đen (mà màn hì
 TAP_HOLD = 0.03         # MaaTouch: giữ ngón tay 30 ms rồi nhả (lệnh input tap nhả ngay, game vẫn nhận)
 FROZEN_SECS = 1.0       # cách chụp nhanh ra đúng một ảnh y hệt chừng này giây (shop luôn có vệt sáng chạy): so với screencap
 VERIFY_EVERY = 10.0     # ... và dù sao cũng so một lần mỗi chừng này giây
+PICTURE_TRIES = 10      # chọn cách chụp mà screencap ra ảnh trắng tinh (MEmu: 16/19 ảnh, ảnh có hình thì đúng màn hình
+                        # lúc đó): chụp tối đa chừng này lần (~2,5 giây) để có ảnh so
+WINDOW_CAPTURE = ('MEmu',)  # giả lập chụp qua cửa sổ (emu_capture.WINDOW_EMULATORS): cần cửa sổ không thu nhỏ
+WINDOW_REPICKS = 3      # chụp qua cửa sổ hỏng FAST_FAILS lần liền: chọn lại từ đầu, tối đa chừng này lần liền không ra ảnh
+                        # nào (screencap của giả lập đó thường trắng tinh, không thay được), rồi mới về screencap
+SW_SHOWNOACTIVATE = 4
+
+
+def no_picture(img):
+    """True nếu ảnh screencap trắng tinh từ mép này sang mép kia: MEmu 9.5.9 trả ảnh như vậy thay cho màn hình (đo 07/12 trong
+    Secret Shop đứng yên: 16/20 ảnh liền nhau, cả screencap -p). Màn hình game thật không như vậy (chớp trắng chuyển cảnh
+    thì ảnh sau đã khác)."""
+    return img is not None and img.size > 0 and int(img[::4, ::4].min()) >= 250
+
+
+def same_aspect(shape, ref):
+    """Hai ảnh (shape của numpy) cùng tỉ lệ rộng / cao (lệch tối đa 2%): ảnh chụp qua cửa sổ nhỏ hơn màn hình máy."""
+    a, b = shape[1] / max(1, shape[0]), ref[1] / max(1, ref[0])
+    return abs(a - b) <= 0.02 * b
 
 
 def _server_port():
@@ -370,6 +390,7 @@ class AdbGame:
         """Cách chụp / bấm của máy đang chọn: chọn lại ở lần chụp đầu sau khi tìm / đổi máy."""
         self.picked = False                 # đã chọn cách chụp chưa (pick_capture)
         self.pick_tries = 0
+        self.repicks = 0                    # số lần liền chọn lại vì chụp qua cửa sổ hỏng (_fast_failed, WINDOW_REPICKS)
         self.grabber = None                 # cách chụp nhanh đang dùng (emu_capture), None = screencap
         self.fit = (None, False)            # (mã cv2.flip hoặc None, đổi R/B) để ảnh của nó khớp ảnh screencap
         self.fast_fails = 0
@@ -379,6 +400,7 @@ class AdbGame:
         self.touch = None                   # MaaTouch đang chạy, None = lệnh input
         self.touch_tried = False
         self.methods = {}                   # cho nhật ký: {'capture', 'capture_ms', 'screencap_ms', 'touch'}
+        self.frame_width = 0                # độ rộng thật của ảnh vừa chụp (content_width)
 
     # ---------------------------------------------------------- tìm giả lập
     def find(self, emulators=None) -> bool:
@@ -441,6 +463,15 @@ class AdbGame:
             same = {'127.0.0.1:%d' % (int(s.split('-')[1]) + 1) for s in ready if re.fullmatch(r'emulator-\d+', s)}
         ready = [s for s in ready if s not in same]
         owners = {s: port_owner(s, table) for s in ready}   # chương trình nhận kết nối ADB cho biết chắc máy của giả lập nào
+        # Một máy nghe hai cổng ADB thì hiện hai dòng (07/12: MuMu 6 nghe 16384 và 7555, cùng một MuMuNxDevice.exe). Mỗi máy
+        # ảo là một tiến trình riêng: mỗi chương trình nghe cổng chỉ giữ một địa chỉ, địa chỉ đứng trước trong danh sách của
+        # giả lập (16384 + 32 i: MuMuManager và nemu_ipc tìm máy theo cổng này). Không biết chủ cổng -> giữ như cũ
+        rank = {s: i for i, s in enumerate(wanted)}
+        first = {}
+        for s in sorted(ready, key=lambda s: rank.get(s, len(rank))):
+            if owners[s]:
+                first.setdefault(owners[s], s)
+        ready = [s for s in ready if not owners[s] or first[owners[s]] == s]
         names = {s: e['name'] for e in emulators for s in e['serials']}
         other = emulators[0]['name'] if len(emulators) == 1 else 'Android'   # vd. BlueStacks còn hiện emulator-5554
         self.devices = [(owner_name(owners[s]) or names.get(s, other), s) for s in ready
@@ -511,6 +542,8 @@ class AdbGame:
 
     @staticmethod
     def _main_window(pid):
+        """Cửa sổ lớn nhất (thu nhỏ thì tính cỡ lúc mở) trong các cửa sổ đang hiện, có tiêu đề, của tiến trình `pid` (không
+        phải hộp thoại / quảng cáo của giả lập đang nằm trên: MEmu mở nhiều cửa sổ cùng tên 'MEmu'); không có -> 0."""
         import win32gui
         import win32process
         found = []
@@ -518,12 +551,13 @@ class AdbGame:
         def cb(h, _):
             if win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h) \
                     and win32process.GetWindowThreadProcessId(h)[1] == pid:
-                found.append(h)
+                rect = win32gui.GetWindowPlacement(h)[4] if win32gui.IsIconic(h) else win32gui.GetWindowRect(h)
+                found.append(((rect[2] - rect[0]) * (rect[3] - rect[1]), h))
         try:
             win32gui.EnumWindows(cb, None)
         except Exception:
             return 0
-        return found[0] if found else 0
+        return max(found, key=lambda f: f[0])[1] if found else 0
 
     def game_open(self, serial=None):
         """True nếu Epic Seven đang ở trên cùng trong máy `serial` (mặc định máy đang chọn)."""
@@ -539,19 +573,33 @@ class AdbGame:
         return bool(self.serial)
 
     def minimized(self) -> bool:
-        return False                        # ADB vẫn chụp / bấm được khi cửa sổ giả lập bị thu nhỏ
+        """True khi cần cửa sổ giả lập để chụp (chụp qua cửa sổ, kể cả lúc chưa chọn cách chụp của giả lập đó) mà cửa sổ
+        đang thu nhỏ: bot mở lại (auto_restore) hoặc chờ người dùng mở. Cách chụp khác vẫn chụp / bấm được khi thu nhỏ."""
+        return self._needs_window() and self._iconic()
 
     def offscreen(self) -> bool:
         return False
 
     def restore_no_focus(self):
-        pass
+        """Mở lại cửa sổ giả lập đang thu nhỏ, không lấy focus (như cửa sổ game bản Steam)."""
+        if self.hwnd:
+            try:
+                ctypes.windll.user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
+            except Exception:
+                pass
+
+    def _needs_window(self):
+        """Cách chụp đang dùng cần cửa sổ giả lập (PrintWindow), hoặc chưa chọn cách chụp mà giả lập này chụp qua cửa sổ."""
+        if self.grabber is not None:
+            return bool(getattr(self.grabber, 'needs_window', False))
+        return not self.picked and self.info.get('name') in WINDOW_CAPTURE and bool(self.hwnd)
 
     def needs_admin(self):
         return False
 
     def capture_raw(self):
-        """Ảnh màn hình máy đúng độ phân giải thật, hoặc None. Lần chụp đầu sau khi kết nối chọn cách chụp (pick_capture)."""
+        """Ảnh màn hình máy, hoặc None. Cỡ: độ phân giải thật của máy; chụp qua cửa sổ thì cỡ khung vẽ trong cửa sổ (cùng
+        tỉ lệ). Lần chụp đầu sau khi kết nối chọn cách chụp (pick_capture). screencap trắng tinh (MEmu) -> None."""
         if not self.serial:
             return None
         if not self.picked:
@@ -559,6 +607,8 @@ class AdbGame:
         black = False
         if self.grabber and self._iconic():             # thu nhỏ: ảnh của cách chụp nhanh có thể dừng ở lúc thu nhỏ
             self.checked_at = 0.0                       # mở lại cửa sổ: ảnh nhanh đầu tiên được so với screencap
+            if getattr(self.grabber, 'needs_window', False):
+                return None                             # chụp qua cửa sổ: bot mở lại cửa sổ (minimized) hoặc chờ
         elif self.grabber:
             img, black = self._fast_grab()
             if img is not None:
@@ -566,6 +616,8 @@ class AdbGame:
         try:
             img = self._screencap()
         except AdbError:
+            return None
+        if no_picture(img):             # screencap không cho hình: không có ảnh, cũng không biết cách chụp nhanh có hỏng
             return None
         if black and self.grabber and img.max() >= 10:      # cách chụp nhanh ra ảnh đen mà màn hình không đen
             self._fast_failed()
@@ -599,6 +651,9 @@ class AdbGame:
             shot = self._screencap()
         except AdbError:
             return img
+        if no_picture(shot):            # screencap không cho hình (MEmu): chưa so được, FROZEN_SECS nữa thử lại
+            self.same_since = now
+            return img
         if self._same_picture(img, shot):
             self.same_since, self.stale = time.monotonic(), 0   # màn hình thật cũng đứng yên: FROZEN_SECS nữa mới so lại
             return shot
@@ -611,7 +666,7 @@ class AdbGame:
         self.stale = FAST_FAILS if self._key(again) == key else self.stale + 1
         if self.stale >= FAST_FAILS:
             self.fast_fails = FAST_FAILS - 1
-            self._fast_failed()
+            self._fast_failed(repick=False)     # ảnh cũ / sai: bỏ hẳn, kể cả chụp qua cửa sổ (chọn lại có thể lấy lại nó)
         return shot
 
     @staticmethod
@@ -621,9 +676,9 @@ class AdbGame:
 
     @staticmethod
     def _same_picture(img, ref):
-        """Hai ảnh (cùng chiều, cùng màu) cho thấy cùng một màn hình: cùng cỡ, chênh trung bình trên ảnh thu nhỏ 1/8 không
-        quá FIT_DIFF."""
-        if img.shape != ref.shape:
+        """Hai ảnh (cùng chiều, cùng màu) cho thấy cùng một màn hình: cùng tỉ lệ (ảnh chụp qua cửa sổ nhỏ hơn), chênh trung
+        bình trên ảnh thu nhỏ 1/8 của `ref` không quá FIT_DIFF."""
+        if img.ndim != 3 or not same_aspect(img.shape, ref.shape):
             return False
         size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
         a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
@@ -647,41 +702,59 @@ class AdbGame:
 
     def pick_capture(self):
         """Lần chụp đầu sau khi kết nối: chụp bằng screencap (đo thời gian), rồi thử các cách chụp nhanh của giả lập
-        (emu_capture.open_all). Cách nào cho ảnh khớp ảnh screencap vừa chụp (cùng cỡ, đúng chiều, đúng màu; xem _fit) thì
-        đo tốc độ; giữ cách nhanh nhất, không có thì screencap. Màn hình gần như một màu (đang tải) thì chưa so được: thử
-        lại ở lần chụp sau (tối đa PICK_TRIES lần). Trả về ảnh screencap, hoặc None nếu không chụp được."""
+        (emu_capture.open_all). Cách nào cho ảnh khớp ảnh screencap vừa chụp (cùng cỡ / chụp qua cửa sổ thì cùng tỉ lệ, đúng
+        chiều, đúng màu; xem _fit) thì đo tốc độ; giữ cách nhanh nhất, không có thì screencap. Màn hình gần như một màu
+        (đang tải) thì chưa so được: thử lại ở lần chụp sau (tối đa PICK_TRIES lần).
+        Giả lập chụp qua cửa sổ (MEmu, screencap thường trắng tinh):
+        - cửa sổ đang thu nhỏ: không chụp gì, chưa chọn, không tính vào PICK_TRIES, trả về None (bot mở lại cửa sổ hoặc chờ
+          một lần như cửa sổ Steam: minimized());
+        - screencap trắng tinh: chụp lại tối đa PICTURE_TRIES lần để có ảnh so; vẫn không có thì dùng cách chụp qua cửa sổ
+          mà không so (cửa sổ của chính máy đó; _fresh so sau, khi screencap có hình);
+        - ảnh qua cửa sổ không khớp ảnh so: thử lại ở lần chụp sau, tới lần thứ PICK_TRIES mới về screencap.
+        Trả về ảnh screencap (ảnh qua cửa sổ khi screencap không có hình), hoặc None nếu chưa có ảnh."""
+        if self._needs_window() and self._iconic():
+            return None                     # không đưa ảnh screencap lúc có lúc không: bot sẽ báo / chờ chập chờn
         t0 = time.perf_counter()
         generation = self.generation
         try:
             ref = self._screencap()
         except AdbError:
             return None
+        shown = None if no_picture(ref) else ref    # ảnh trả về cho bot: screencap trắng tinh thì không có ảnh
         if generation != self.generation:   # close() chạy trong lúc chụp: không chọn, không mở gì
-            return ref
+            return shown
         shot_ms = (time.perf_counter() - t0) * 1000
         self.pick_tries += 1
-        small = cv2.resize(ref, (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8)), interpolation=cv2.INTER_AREA)
-        if small.std() < 8 and self.pick_tries < PICK_TRIES:
-            return ref
+        last = self.pick_tries >= PICK_TRIES
+        if shown is None:
+            ref = self._picture_shot(PICTURE_TRIES - 1)
+        if ref is not None:
+            small = cv2.resize(ref, (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8)), interpolation=cv2.INTER_AREA)
+            if small.std() < 8 and not last:
+                return ref
         self.picked = True
-        best, best_ms, fit = None, shot_ms, (None, False)
+        best, best_ms, fit, frame = None, shot_ms, (None, False), None
         try:
             import emu_capture
-            candidates = emu_capture.open_all(self.info, self.serial, self.size, owner=self.owner)
+            candidates = emu_capture.open_all(self.info, self.serial, self.size, owner=self.owner, hwnd=self.hwnd)
         except Exception:                   # thiếu thư viện / lỗi lạ khi dò: dùng screencap
             candidates = []
         for cand in candidates:
+            window = bool(getattr(cand, 'needs_window', False))
             try:
-                got = self._fit(cand.grab(), ref)
+                if ref is not None:
+                    got = self._fit(cand.grab(), ref, getattr(cand, 'exact', True))
+                else:                       # screencap không có hình: chỉ dùng được cách chụp qua cửa sổ, không so
+                    got = (None, False) if window and cand.grab() is not None else None
                 if got is not None:
                     times = []
                     for _ in range(3):
                         t1 = time.perf_counter()
-                        cand.grab()
+                        img = cand.grab()
                         times.append((time.perf_counter() - t1) * 1000)
                     ms = sorted(times)[1]
-                    if ms < best_ms:
-                        best, best_ms, fit = cand, ms, got
+                    if ms < best_ms or window:      # chụp qua cửa sổ: screencap của giả lập đó không dùng được
+                        best, best_ms, fit, frame = cand, ms, got, img
                         continue
             except Exception:               # cách chụp lỗi khi thử: bỏ qua
                 pass
@@ -693,18 +766,47 @@ class AdbGame:
             if best is not None:
                 self._close_quietly(best)
             return ref
+        if best is None and self.info.get('name') in WINDOW_CAPTURE and self.hwnd and not last:
+            self.picked = False             # chụp qua cửa sổ chưa được (cửa sổ vừa mở lại chưa vẽ...): lần chụp sau thử lại
+            return ref
         self.grabber, self.fit, self.fast_fails = best, fit, 0
         self.checked_at = time.monotonic()
+        old = self.methods.get('capture')
         self.methods.update(capture=best.name if best else 'screencap', capture_ms=round(best_ms),
                             screencap_ms=round(shot_ms))
+        if best is None and self.repicks and old not in (None, 'screencap') and self.on_fallback:
+            self.on_fallback(old, 'screencap')      # chọn lại sau khi chụp qua cửa sổ hỏng mà không được: báo người dùng
+        if ref is None and best is not None:
+            return self._fitted(frame)
         return ref
 
+    def _picture_shot(self, tries):
+        """Ảnh screencap có hình (không trắng tinh), chụp tối đa `tries` lần; không có -> None."""
+        for _ in range(tries):
+            try:
+                img = self._screencap()
+            except AdbError:
+                return None
+            if not no_picture(img):
+                return img
+        return None
+
+    def _fitted(self, img):
+        """Ảnh của cách chụp nhanh đã lật / đổi kênh màu theo self.fit (cho khớp ảnh screencap)."""
+        flip, swap = self.fit
+        if flip is not None:
+            img = cv2.flip(img, flip)
+        if swap:
+            img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        return img
+
     @staticmethod
-    def _fit(img, ref):
+    def _fit(img, ref, exact=True):
         """Cách lật / đổi kênh màu để ảnh `img` của một cách chụp nhanh khớp ảnh screencap `ref` vừa chụp: (mã cv2.flip
         hoặc None, có đổi R/B không), hoặc None nếu không khớp (khác cỡ, chênh nhiều, ảnh gần như đối xứng nên không chắc
-        chiều). So trên ảnh thu nhỏ 1/8 vì màn hình có thể đã đổi chút giữa hai lần chụp (vệt sáng nền shop)."""
-        if img is None or img.shape != ref.shape:
+        chiều). `exact` = False: ảnh chụp qua cửa sổ, chỉ cần cùng tỉ lệ. So trên ảnh thu nhỏ 1/8 của `ref` vì màn hình có
+        thể đã đổi chút giữa hai lần chụp (vệt sáng nền shop)."""
+        if img is None or img.ndim != 3 or (img.shape != ref.shape if exact else not same_aspect(img.shape, ref.shape)):
             return None
         size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
         a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
@@ -731,27 +833,35 @@ class AdbGame:
             img = self.grabber.grab()
         except Exception:
             img = None
-        if img is None or img.shape[:2] != (self.size[1], self.size[0]):
+        want = (self.size[1], self.size[0])
+        if img is None or img.ndim != 3 or (img.shape[:2] != want if getattr(self.grabber, 'exact', True)
+                                             else not same_aspect(img.shape, want)):
             self._fast_failed()
             return None, False
-        flip, swap = self.fit
-        if flip is not None:
-            img = cv2.flip(img, flip)
-        if swap:
-            img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+        img = self._fitted(img)
         if img.max() < 10:
             return None, True
-        self.fast_fails = 0
+        self.fast_fails = self.repicks = 0
         return img, False
 
-    def _fast_failed(self):
-        """Cách chụp nhanh hỏng FAST_FAILS lần liền (giả lập vừa đổi độ phân giải / đóng...): bỏ nó, dùng screencap."""
+    def _fast_failed(self, repick=True):
+        """Cách chụp nhanh hỏng FAST_FAILS lần liền (giả lập vừa đổi độ phân giải / đóng...): bỏ nó, dùng screencap. Chụp
+        qua cửa sổ mà hỏng vì lỗi / ảnh đen (MEmu: screencap thường trắng tinh, không thay được; khung vẽ có thể vừa được
+        dựng lại khi đổi cỡ / mở lại cửa sổ): chọn lại từ đầu ở lần chụp sau, tối đa WINDOW_REPICKS lần liền không ra ảnh
+        nào, rồi mới về screencap. `repick` = False (ảnh đứng hình / sai màn hình, _fresh): bỏ hẳn."""
         self.fast_fails += 1
-        if self.fast_fails < FAST_FAILS or not self.grabber:
+        grabber, generation = self.grabber, self.generation
+        if self.fast_fails < FAST_FAILS or grabber is None:
             return
-        name = self.grabber.name
-        self._close_quietly(self.grabber)
+        name = grabber.name
+        self._close_quietly(grabber)
         self.grabber, self.fast_fails = None, 0
+        if (repick and getattr(grabber, 'needs_window', False) and self.repicks < WINDOW_REPICKS
+                and generation == self.generation):     # (close() vừa chạy thì không: sau close() không mở lại gì)
+            self.repicks += 1
+            self.picked, self.pick_tries = False, 0
+            self.stale, self.last_key, self.same_since = 0, None, None    # cách chụp mới bắt đầu đếm lại
+            return
         self.methods['capture'] = 'screencap'
         self.methods['capture_ms'] = self.methods.get('screencap_ms')
         if self.on_fallback:
@@ -767,15 +877,18 @@ class AdbGame:
     def prepare(self):
         """Ngay trước khi bot chạy (trong luồng của bot): chọn cách chụp và mở MaaTouch (lần đầu ~1 giây) để lần bấm đầu
         tiên không phải chờ. Màn hình đang tải (một màu) thì chụp lại vài lần cho tới khi chọn xong (tối đa PICK_TRIES lần),
-        để dòng nhật ký nói đúng cách đã chọn. Trả về cách đã chọn: {'capture', 'capture_ms', 'screencap_ms', 'touch'}."""
+        để dòng nhật ký nói đúng cách đã chọn. Trả về cách đã chọn: {'capture', 'capture_ms', 'screencap_ms', 'touch'}; None
+        nếu chưa chọn được (cửa sổ giả lập cần để chụp đang thu nhỏ, chưa chụp được...: chọn sau, ở lần chụp của bot)."""
         for _ in range(PICK_TRIES):
-            if self.picked:
+            if self.picked or self.minimized():     # cửa sổ cần để chụp đang thu nhỏ: bot mở lại / chờ rồi mới chọn
                 break
             if self.capture_raw() is None:      # chưa chụp được: bot tự chờ / báo lỗi ở lần chụp của nó
                 break
             if not self.picked:
                 time.sleep(0.3)
         self._start_touch()
+        if not self.picked:                 # đừng để nhật ký ghi "screencap" khi chưa chọn gì
+            return None
         return dict(self.methods)
 
     def _start_touch(self):
@@ -867,12 +980,29 @@ class AdbGame:
         img = self.capture_raw()
         if img is None or img.max() < 10:
             return None
-        w, h = self.size
+        w = self.frame_width = img.shape[1]
         interp = cv2.INTER_AREA if w > self.base[0] else cv2.INTER_LINEAR
         return cv2.resize(img, self.base, interpolation=interp)
 
     def content_width(self):
-        return self.size[0]
+        """Độ rộng thật của ảnh bot thấy. Chụp qua cửa sổ (đang dùng, hoặc chưa chọn / đang chọn lại mà giả lập này chụp qua
+        cửa sổ): độ rộng khung vẽ trong cửa sổ giả lập, cả khi ảnh vừa rồi là ảnh screencap (rộng hơn): cửa sổ nhỏ thì bot báo
+        quá nhỏ một lần, như bản Steam, không lúc báo lúc không. Không thì độ rộng ảnh vừa chụp, chưa chụp thì độ phân giải
+        ngang của máy."""
+        if self._needs_window():
+            width = getattr(self.grabber, 'native', (0, 0))[0] or self._window_width()
+            if width:
+                return width
+        return self.frame_width or self.size[0]
+
+    def _window_width(self):
+        """Độ rộng khung vẽ trong cửa sổ giả lập, đo thẳng (chưa có cách chụp qua cửa sổ nào đang chạy); không đo được -> 0."""
+        try:
+            import emu_capture
+            child = emu_capture.render_window(self.hwnd, self.size)
+            return emu_capture.client_size(child)[0] if child else 0
+        except Exception:
+            return 0
 
     def _to_device(self, bx, by):
         w, h = self.size
