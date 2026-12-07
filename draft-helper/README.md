@@ -8,7 +8,7 @@ It only takes pictures of the window: it does not click and does not read the ga
 > Tested only on recorded matches, not yet in a live World Arena match. Nobody has confirmed that the publisher allows tools like
 > this. See the [disclaimer](../README.md#disclaimer).
 
-It is part of [Arkysuite](../README.md#install).
+It is part of [Arkysuite](../README.md#install) and is available in English and **Vietnamese**.
 
 ![Draft tab](docs/screenshot-draft.png)
 

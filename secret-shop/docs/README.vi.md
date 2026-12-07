@@ -8,7 +8,7 @@ Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC, hoặc b�
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
-Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 ![Ảnh giao diện](screenshot-vi.png)
 

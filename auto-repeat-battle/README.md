@@ -8,7 +8,7 @@ It clicks in the background: other windows may cover the game, and your mouse st
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
 
-It is part of [Arkysuite](../README.md#install).
+It is part of [Arkysuite](../README.md#install) and is available in English and **Vietnamese**.
 
 ## Use
 

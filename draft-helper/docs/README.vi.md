@@ -8,7 +8,7 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 > Mới thử trên các trận đã ghi lại, chưa thử trong trận World Arena đang diễn ra. Chưa ai xác nhận nhà phát hành cho phép các tool
 > như thế này. Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
-Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt).
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 ![Tab Draft](screenshot-draft-vi.png)
 
