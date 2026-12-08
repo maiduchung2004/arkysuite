@@ -112,12 +112,24 @@ class Pictures:
         """Ô bo góc khử răng cưa (nền nút lọc, nền tướng dưới chuột)."""
         return self._keep(('tile', w, h, r, fill, border), lambda: rounded_rect(w, h, r, fill, border, 1.5))
 
+    def bar(self, w, h, split, left, right):
+        """Thanh bo tròn hai màu (khả năng thắng): `left` tới cột split, `right` sau đó, khe 2 điểm ảnh ở giữa."""
+        def make():
+            out = rounded_rect(w, h, h / 2, right).copy()
+            out[:, :split] = rounded_rect(w, h, h / 2, left)[:, :split]
+            if 0 < split < w:
+                out[:, max(0, split - 1):split + 1] = 0
+            return out
+        return self._keep(('bar', w, h, split, left, right), make)
+
     def card(self, code, side, w, h, r, base, border, state):
         """Thẻ pick: nền màu của bên, ảnh dọc sát mép ngoài và mờ dần vào trong. state: '' | 'banned' | 'held'."""
         def make():
             color = SIDE_COLOR[side]
-            fill = mix('#292a2d' if state == 'banned' else base, color, 0.30 if code else 0.07)
-            out = _card_back(w, h, r, fill, border).copy()
+            light = sum(hex_rgb(base)) > 600
+            fill = mix('#292a2d' if state == 'banned' else base, color, 0.30 if code else 0.10 if light else 0.07)
+            edge = border or (mix(base, color, 0.25) if light and not code else None)    # ô trống trên nền sáng: viền nhạt
+            out = _card_back(w, h, r, fill, edge).copy()
             src = _read('wide', code) if code else None
             if src is not None:
                 pw = min(round(w * 0.5), round(src.shape[1] * h / src.shape[0]))
@@ -229,7 +241,7 @@ class Board(tk.Canvas):
                                      anchor='e' if mine else 'w', justify='right' if mine else 'left', tags=tag,
                                      fill=color, font=(FONT, 8))
                 elif i == GUARD:
-                    self.create_text(x + w / 2, y + h / 2, text=t('cannot_be_banned'), fill=c['disabled'], font=(FONT, 8), tags=tag)
+                    self.create_text(x + w / 2, y + h / 2, text=t('cannot_be_banned'), fill=c['muted'], font=(FONT, 8), tags=tag)
                 if banned:
                     bx = x + px(44) if mine else x + w - px(44)
                     self.create_text(bx, y + h / 2, text=t('banned'), fill=BANNED_RED, font=(FONT + ' Semibold', 9), tags=tag)
@@ -244,25 +256,28 @@ class Board(tk.Canvas):
         self.create_text(mid, top, text=t('prebans'), fill=c['muted'], font=(FONT + ' Semibold', 8))
         for s, side in enumerate(SIDES):
             x = mid + (px(24) if s else -px(24))
-            self.create_text(x, top + px(16), text=t('side_opp' if s else 'side_me'), fill=SIDE_COLOR[side], font=(FONT + ' Semibold', 8))
+            self.create_text(x, top + px(16), text=t('side_opp' if s else 'side_me'), fill=c['bad'] if s else c['accent'],
+                             font=(FONT + ' Semibold', 8))
             for i in range(2):
                 y, tag = top + px(46) + i * (size + px(4)), f'preban{side}{i}'
                 self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=c['slot']), tags=tag)
                 if d.prebans[side][i] is None:
-                    self.create_text(x, y, text='+', fill='#ffffff' if c['slot'] else c['muted'], font=(FONT, 12), tags=tag)
+                    self.create_text(x, y, text='+', fill=c['accent'] if c['slot'] else c['muted'], font=(FONT, 12), tags=tag)
 
     def _win(self, mid, win, c):
-        """Thanh khả năng thắng ở đầu cột giữa: phần của mình màu xanh bên trái, của đối thủ màu đỏ bên phải."""
+        """Thanh khả năng thắng ở đầu cột giữa: phần của mình bên trái, của đối thủ bên phải, cùng màu với số bên dưới."""
         px, half = self.px, self.px(46)
         self.create_text(mid, px(8), text=t('win_chance'), fill=c['muted'], font=(FONT + ' Semibold', 8), tags='win')
-        top, bottom = px(18), px(26)
-        if win is None:
-            self.create_rectangle(mid - half, top, mid + half, bottom, fill=c['border'], outline='', tags='win')
-            self.create_text(mid, px(37), text='-', fill=c['muted'], font=(FONT + ' Semibold', 9), tags='win')
+        top, height = px(17), px(10)
+        if win is None:                                 # chưa có tướng: rãnh nhạt, hai gạch ở chỗ hai con số
+            track = mix(c['card'], c['border'], 0.45)
+            self.create_image(mid - half, top, anchor='nw', tags='win', image=self.pictures.bar(2 * half, height, 0, track, track))
+            for x, anchor in ((mid - half, 'w'), (mid + half, 'e')):
+                self.create_text(x, px(37), text='-', anchor=anchor, fill=c['disabled'], font=(FONT + ' Semibold', 9), tags='win')
             return
-        split = mid - half + round(2 * half * win)
-        self.create_rectangle(mid - half, top, split, bottom, fill=SIDE_COLOR['me'], outline='', tags='win')
-        self.create_rectangle(split, top, mid + half, bottom, fill=SIDE_COLOR['opp'], outline='', tags='win')
+        split = round(2 * half * win)
+        self.create_image(mid - half, top, anchor='nw', tags='win', image=self.pictures.bar(
+            2 * half, height, split, mix(c['card'], c['accent'], 0.85), mix(c['card'], c['bad'], 0.85)))
         mine = round(win * 100)
         for x, anchor, side, pct in ((mid - half, 'w', 'me', mine), (mid + half, 'e', 'opp', 100 - mine)):
             self.create_text(x, px(37), text=f'{pct}%', anchor=anchor, fill=c['accent'] if side == 'me' else c['bad'],
@@ -418,15 +433,20 @@ class Pairs(Suggestions):
     def __init__(self, parent, pictures, px, adviser, on_click, on_info):
         super().__init__(parent, pictures, px, adviser, on_click, on_info)
         self.configure(height=px(20) + 3 * px(PAIR_H))
+        self.last = None
+        # khung giãn theo cửa sổ: lời nhắc nằm giữa phần trống, vẽ lại khi khung đổi cỡ
+        self.bind('<Configure>', lambda e: self.last and not self.rows and self.render(*self.last), add='+')
 
     def render(self, v, colors):
         px, width = self.px, int(self['width'])
+        self.last = v, colors
         self.clear(colors)
         pairs = v.get('pairs') or []
         self.rows = [p['heroes'] for p in pairs]
         if not pairs:
-            self.create_text(0, 0, text=t('pairs_hint'), anchor='nw',
-                             width=width, fill=colors['muted'], font=(FONT, 8))
+            height = self.winfo_height() if self.winfo_height() > 1 else int(self['height'])
+            self.create_text(width / 2, height / 2, text=t('pairs_hint'), anchor='center', justify='center',
+                             width=min(width - px(40), px(360)), fill=colors['muted'], font=(FONT, 9))
             return
         columns = [(t('col_picked'), width - px(60)), (t('col_win'), width - px(4))]     # cùng chỗ với hai cột ngoài cùng của bảng gợi ý
         for name, right in columns:
@@ -443,10 +463,19 @@ class HeroTable(ttk.Frame):
         self.canvas = HeroCanvas(self, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(width) - px(14),
                                  height=px(height))
         self.canvas.pack(side='left', fill='both', expand=True)
-        scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
-        scroll.pack(side='right', fill='y')
-        self.canvas.configure(yscrollcommand=scroll.set, yscrollincrement=1)
+        self.scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self._scrolled, yscrollincrement=1)
         self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-e.delta // 120 * px(40), 'units'))
+
+    def _scrolled(self, first, last):
+        """Thanh cuộn chỉ hiện khi bảng dài hơn chỗ (bảng trống không còn thanh xám dọc cả thẻ); cột chữ không dịch vì bảng
+        vẽ theo bề rộng đã đặt của canvas."""
+        need = float(first) > 0 or float(last) < 1
+        if need and not self.scroll.winfo_manager():
+            self.scroll.pack(side='right', fill='y')
+        elif not need and self.scroll.winfo_manager():
+            self.scroll.pack_forget()
+        self.scroll.set(first, last)
 
     def render(self, title, rows, colors, empty=''):
         c, px, width, h = self.canvas, self.px, int(self.canvas['width']), self.px(30)
@@ -514,7 +543,8 @@ class HeroDetails(HeroCanvas):
         base, high = y + px(64), px(34)
         for n, v in enumerate(shares):
             x, h = n * w, max(1, round(high * v / top))
-            self.create_rectangle(x + px(8), base - h, x + w - px(8), base, fill=self.colors['accent'], outline='')
+            fill = self.colors['accent'] if v == top else mix(self.colors['card'], self.colors['accent'], 0.45)   # chỉ cột cao nhất đậm
+            self.create_rectangle(x + px(8), base - h, x + w - px(8), base, fill=fill, outline='')
             self.label(x + w / 2, base - h - px(7), f'{v:.0%}', size=7, anchor='center')
             self.label(x + w / 2, base + px(9), f'#{n + 1}', 'muted', 7, anchor='center')
 
@@ -580,7 +610,7 @@ class HeroGrid(ttk.Frame):
         self.entry.pack(side='left')
         row = ttk.Frame(self, style='CardInner.TFrame')
         row.pack(fill='x', pady=(0, px(8)))
-        self.filters = tk.Canvas(row, height=px(self.CHIP), highlightthickness=0, cursor='hand2',
+        self.filters = tk.Canvas(row, height=px(self.CHIP), highlightthickness=0,
                                  width=px(self.CHIP_STEP) * sum(len(keys) for _, keys in FILTERS) + px(self.CHIP_GAP))
         self.filters.pack(side='left')
         self.found = ttk.Label(row, style='CardMuted.TLabel')       # số tướng khớp, chỉ khi đang tìm hoặc lọc
@@ -589,6 +619,9 @@ class HeroGrid(ttk.Frame):
             for key in keys:
                 self.filters.tag_bind('f' + key, '<Button-1>', lambda e, kind=kind, key=key: self.toggle(kind, key))
                 Tip(self.filters, (advisor.ELEMENTS if kind == 'element' else advisor.ROLES)[key], 'f' + key)
+                for event, on in (('<Enter>', True), ('<Leave>', False)):
+                    self.filters.tag_bind('f' + key, event, lambda e, key=key, on=on: self._chip_hover(key, on), add='+')
+        self.chips = {}                             # nút lọc -> (nền thường, nền khi rê chuột), dựng ở _draw_filters
         body = ttk.Frame(self, style='CardInner.TFrame')
         body.pack(fill='both', expand=True)
         self.canvas = tk.Canvas(body, width=px(self.CELL_W) * columns, height=px(self.CELL_H) * rows, highlightthickness=0)
@@ -632,6 +665,8 @@ class HeroGrid(ttk.Frame):
         y = chip / 2
         rest, chosen = (self.pictures.tile(chip, chip, px(7), mix(c['card'], c['border'], 0.22)),
                         self.pictures.tile(chip, chip, px(7), mix(c['card'], c['accent'], 0.28), c['accent']))
+        hover = {rest: self.pictures.tile(chip, chip, px(7), mix(c['card'], c['border'], 0.45)),
+                 chosen: self.pictures.tile(chip, chip, px(7), mix(c['card'], c['accent'], 0.40), c['accent'])}
         for n, (kind, keys) in enumerate(FILTERS):
             if n:
                 line = x - px(self.CHIP_STEP) / 2 + px(self.CHIP_GAP) / 2
@@ -639,9 +674,17 @@ class HeroGrid(ttk.Frame):
                 x += px(self.CHIP_GAP)
             for key in keys:
                 on = key in self.picked[kind]
-                f.create_image(x, y, image=chosen if on else rest, tags='f' + key)
+                back = chosen if on else rest
+                self.chips[key] = back, hover[back]
+                f.create_image(x, y, image=back, tags=('f' + key, 'b' + key))
                 f.create_image(x, y, image=self.pictures.badge(key, size, light, bool(self.picked[kind]) and not on), tags='f' + key)
                 x += px(self.CHIP_STEP)
+
+    def _chip_hover(self, key, on):
+        """Rê chuột vào nút lọc: nền đậm hơn một chút và con trỏ bàn tay (chỉ trên nút, không trên khe giữa các nút)."""
+        if key in self.chips:
+            self.filters.itemconfigure('b' + key, image=self.chips[key][on])
+        self.filters.configure(cursor='hand2' if on else '')
 
     def _hover(self, e):
         """Nền nổi bo góc dưới tướng đang trỏ chuột."""
@@ -674,13 +717,16 @@ class HeroGrid(ttk.Frame):
         self.late = self.lazy and not self.canvas.winfo_viewable()
         if self.late:
             return
+        if self.query.get().strip() and self.shown:     # đang gõ: Enter sẽ chọn tướng đầu tiên, viền màu nhấn cho biết đó là ai
+            self.canvas.create_image(px(2), 0, anchor='nw', image=self.pictures.tile(
+                px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(8), mix(c['card'], c['accent'], 0.18), c['accent']))
         for n, code in enumerate(self.shown):
             x = (n % self.columns + 0.5) * px(self.CELL_W)
             y = n // self.columns * px(self.CELL_H)
             on = self.is_on(code)
             self.canvas.create_image(x, y + px(4), image=self.pictures.icon(code, px(self.ICON), not on), anchor='n', tags='i' + code)
             self.canvas.create_text(x, y + px(54), text=names[code], width=px(self.CELL_W - 4), anchor='n', justify='center',
-                                    fill=c['fg'] if on else c['disabled'], font=(FONT, 7), tags='t' + code)
+                                    fill=c['fg'] if on else c['muted'], font=(FONT, 7), tags='t' + code)
         if not self.shown:
             self.canvas.create_text(px(8), px(8), text=t('no_such_hero'), anchor='nw', fill=c['muted'], font=(FONT, 9))
         rows = -(-len(self.shown) // self.columns)
@@ -691,7 +737,7 @@ class HeroGrid(ttk.Frame):
         """Vẽ lại sáng / xám của một tướng."""
         on = self.is_on(code)
         self.canvas.itemconfigure('i' + code, image=self.pictures.icon(code, self.px(self.ICON), not on))
-        self.canvas.itemconfigure('t' + code, fill=self.colors['fg'] if on else self.colors['disabled'])
+        self.canvas.itemconfigure('t' + code, fill=self.colors['fg'] if on else self.colors['muted'])
 
     def _at(self, e):
         col = int(e.x // self.px(self.CELL_W))

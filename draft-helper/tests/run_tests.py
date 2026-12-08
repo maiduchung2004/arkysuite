@@ -836,7 +836,7 @@ class Interface(unittest.TestCase):
         a = self.open(start=False)
         board = a.board
         texts = lambda tag: [board.itemcget(i, 'text') for i in board.find_withtag(tag) if board.type(i) == 'text']
-        self.assertEqual(texts('win'), ['Win chance', '-'])
+        self.assertEqual(texts('win'), ['Win chance', '-', '-'])                  # chưa có tướng: gạch ở chỗ hai con số
         zio = self.hero(a, 'Zio')
         a.correct(('pick', 'opp', 0), zio)
         win = advisor.win_chance(a.adviser, a.board_draft)
@@ -1383,12 +1383,12 @@ class Interface(unittest.TestCase):
         note = next(widget for widget, key, _ in a._texts if key == 'speed_note')
         self.assertEqual(note['text'], 'Battles start with a small random push (up to 5%), so with close speeds either one may move first. '
                                        'Skills, artifacts or exclusive equipment that add combat readiness at the start are not counted.')
-        self.assertEqual(look(), ('You move first: -', 'Speed for a sure first turn: -'))
+        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))     # chưa đủ số: lời nhắc, không gạch
         for text in ('3x0', '3²', '①'):                                # chỉ nhận chữ số int() đọc được: '²', '①' qua được isdigit
             a.speed_boxes[0].insert(0, text)
             self.assertEqual(a.speed_boxes[0].get(), '')
         a.speed_boxes[0].insert(0, '300')
-        self.assertEqual(look(), ('You move first: -', 'Speed for a sure first turn: -'))
+        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))
         a.speed_boxes[2].insert(0, '282')                               # ô đối thủ trống được bỏ qua
         self.assertEqual(look(), ('You move first: 100%', 'Speed for a sure first turn: 297'))
         a.speed_boxes[0].delete(0, 'end')
