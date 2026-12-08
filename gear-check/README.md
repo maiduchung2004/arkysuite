@@ -32,20 +32,22 @@ your target.
 Wrong input gets a red border: a substat that repeats the main stat or another substat, more substats than the rarity and
 enhancement allow, or a value that cannot belong to an item of that level, rarity and enhancement. The line under the substats
 says what to check, for example *Speed 40 does not fit a level 85 Epic item at +15; check it.* Until you fix it, the Score card
-shows no chance, advice or verdict, only *Check the values first.* Check the enhancement first: it is the value most often left
-wrong, because *Clear* sets it back to +0. When the values fit another enhancement, the red border is on *Enhancement*, not on
-the values. When they fit no enhancement at all, the red border is on the values.
+shows *Check the values first.* instead of the chance, advice and verdict. If the problem is a value that does not fit, the card
+still shows the scores. Check the enhancement first: it is the value most often left wrong, because *Clear* sets it back to +0.
+When the values fit another enhancement, the red border is on *Enhancement*, not on the values. When they fit no enhancement at
+all, the red border is on the values.
 
 The bug and speech bubble buttons in the top right corner are *Report a problem* and *Send feedback*: they
 open a small window, and from there your browser on a GitHub form or the report page (to send privately, without an account).
-*Report a problem* shows the technical details Arkysuite adds (version, Windows, your target score and the item's rarity, level
-and enhancement). Nothing is posted until you press the send button there; the technical details shown in the window travel in
+*Report a problem* shows the technical details Arkysuite adds (version, Windows, your target score, the item's rarity, level and
+enhancement, and the last error). It can also make a file to attach, with your settings (including the item's stats) and the error
+log. Nothing is posted until you press the send button there; the technical details shown in the window travel in
 the link your browser opens.
 
 ## How the score works
 
 The score is the *Equipment Score* that the game shows for an item. The game does not publish how it is worked out. The
-formula below was found from 192 items in screenshots of the game (levels 85, 88 and 90, from +0 to +15, every main stat), and
+formula below was found from 208 items in screenshots of the game (levels 85, 88 and 90, from +0 to +15, every main stat), and
 it gives the game's score for every one of them: each stat value times a weight, added up, without the fraction.
 
 | Substat | Weight |
@@ -69,7 +71,7 @@ it gives the game's score for every one of them: each stat value times a weight,
 | Speed | 0.586 |
 
 The main stat counts with its full value, while the game shows a whole number: it rounds a % main stat and drops the fraction of
-Speed and flat main stats (Speed 17.6 shows as 17, Attack % 33.6 as 34). The screenshots had no Speed boots at +15, so the weight of a Speed main stat is the least certain: for such boots the score can be 1 point off.
+Speed and flat main stats (Speed 17.6 shows as 17, Attack % 33.6 as 34).
 
 The *Fribbels gear score* line is the gear score of the [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer):
 substats only, with the same weights except for flat stats (Attack 3.46/39, Defense 4.99/31, Health 3.09/174).
@@ -105,6 +107,6 @@ Reading the item from the game window is planned.
 |---|---|
 | `score.py` | Weights, main stat values, roll values and their chances, rolls per substat, reforge, simulation, advice (no window code) |
 | `app.py`, `i18n.py` | Window and texts |
-| `tests/fixtures/game_scores.json` | The 192 items from the game with their scores; the tests check the formula against every one |
+| `tests/fixtures/game_scores.json` | The 208 items from the game with their scores; the tests check the formula against every one |
 
 Tests: `.venv\Scripts\python.exe tests\run_tests.py` (a few seconds).

@@ -28,19 +28,20 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (t�
 
 Ô nhập sai có viền đỏ: chỉ số phụ trùng chỉ số chính hoặc trùng chỉ số phụ khác, nhiều chỉ số phụ hơn độ hiếm và mức cường hoá cho
 phép, hoặc giá trị không thể có ở món đồ có cấp, độ hiếm và mức cường hoá đó. Dòng dưới các chỉ số phụ cho biết cần kiểm tra gì, ví dụ
-*Speed 40 không khớp với trang bị Epic cấp 85 ở +15; hãy kiểm tra lại.* Khi chưa sửa, thẻ **Điểm** không đưa khả năng, lời khuyên hay
-đánh giá nào, chỉ hiện *Kiểm tra lại các chỉ số trước.* Hãy kiểm tra mức cường hoá trước: đây là giá trị hay bị để sai nhất, vì
-*Xoá* đưa nó về +0. Khi các giá trị khớp với một mức cường hoá khác, viền đỏ nằm ở ô *Cường hoá* chứ không ở các giá trị. Khi
-chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.
+*Speed 40 không khớp với trang bị Epic cấp 85 ở +15; hãy kiểm tra lại.* Khi chưa sửa, thẻ **Điểm** hiện *Kiểm tra lại các chỉ số
+trước.* thay cho khả năng, lời khuyên và đánh giá. Nếu lỗi là một giá trị không khớp, thẻ vẫn hiện các điểm. Hãy kiểm tra mức
+cường hoá trước: đây là giá trị hay bị để sai nhất, vì *Xoá* đưa nó về +0. Khi các giá trị khớp với một mức cường hoá khác, viền
+đỏ nằm ở ô *Cường hoá* chứ không ở các giá trị. Khi chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.
 
 Hai nút hình con bọ và bong bóng chat ở góc trên bên phải là *Báo lỗi* và *Góp ý*: chúng mở một cửa sổ nhỏ, từ đó
 mở trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). *Báo lỗi* cho bạn xem phần thông tin kỹ
-thuật Arkysuite thêm vào (phiên bản, Windows, điểm mục tiêu và độ hiếm, cấp, mức cường hoá của món đồ). Chưa có gì được đăng cho
-tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt mở.
+thuật Arkysuite thêm vào (phiên bản, Windows, điểm mục tiêu, độ hiếm, cấp, mức cường hoá của món đồ và lỗi gần nhất). Cửa sổ này
+còn tạo được file để gửi kèm, gồm cài đặt (cả chỉ số của món đồ) và log lỗi. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông
+tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt mở.
 
 ## Cách tính điểm
 
-Điểm là *Equipment Score* mà game hiện cho mỗi món đồ. Game không công bố cách tính. Công thức dưới đây được dò ra từ 192 món đồ
+Điểm là *Equipment Score* mà game hiện cho mỗi món đồ. Game không công bố cách tính. Công thức dưới đây được dò ra từ 208 món đồ
 trong ảnh chụp game (cấp 85, 88 và 90, từ +0 tới +15, đủ mọi chỉ số chính) và ra đúng điểm của game ở từng món: giá trị từng
 chỉ số nhân với một hệ số, cộng lại, rồi bỏ phần lẻ.
 
@@ -65,7 +66,7 @@ chỉ số nhân với một hệ số, cộng lại, rồi bỏ phần lẻ.
 | Speed | 0,586 |
 
 Chỉ số chính được tính đủ cả phần lẻ, còn game hiện số nguyên: chỉ số % được làm tròn, Speed và chỉ số cố định bỏ phần lẻ (Speed
-17,6 hiện là 17, Attack % 33,6 hiện là 34). Trong ảnh chưa có giày Speed +15, nên hệ số của chỉ số chính Speed kém chắc nhất: với giày như vậy, điểm có thể lệch 1.
+17,6 hiện là 17, Attack % 33,6 hiện là 34).
 
 Dòng *Gear score của Fribbels* là gear score của [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer):
 chỉ tính chỉ số phụ, cùng hệ số trừ chỉ số cố định (Attack 3,46/39, Defense 4,99/31, Health 3,09/174).
@@ -100,6 +101,6 @@ theo cấp và độ hiếm của món đồ và khả năng ra từng giá tr�
 |---|---|
 | `score.py` | Hệ số, giá trị chỉ số chính, giá trị roll và khả năng ra từng giá trị, số roll của từng chỉ số phụ, reforge, giả lập, lời khuyên (không có mã giao diện) |
 | `app.py`, `i18n.py` | Cửa sổ và chữ hiển thị |
-| `tests/fixtures/game_scores.json` | 192 món đồ trong game cùng điểm của chúng; test kiểm tra công thức với từng món |
+| `tests/fixtures/game_scores.json` | 208 món đồ trong game cùng điểm của chúng; test kiểm tra công thức với từng món |
 
 Test: `.venv\Scripts\python.exe tests\run_tests.py` (vài giây).

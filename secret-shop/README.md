@@ -18,7 +18,8 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 - Buys Covenant Bookmarks (184,000 gold), Mystic Medals (280,000 gold) and Friendship Points (18,000 gold).
 - Limits on refreshes / Skystone and on purchases per item.
 - Checks every purchase and refresh against the gold and Skystone really spent; anything unexpected stops it and saves a screenshot.
-- About 4 seconds per refresh (1280×720 game window).
+- About 4 seconds per refresh with Steam (1280×720 game window); in an emulator about 5 to 6 seconds in LDPlayer 9, MuMu Player
+  and MEmu, and about 11 seconds in BlueStacks.
 - Live progress, history of every run, pause and resume, stop hotkey (**Ctrl+Alt+End** by default).
 - **Summon Planner** tab (from version 2.4.0): estimates how many refreshes, how much Skystone and how much gold a summon goal
   takes. It only calculates and never clicks; see [Summon Planner](#summon-planner).
@@ -79,7 +80,8 @@ The **Summon Planner** tab (from version 2.4.0) estimates how many refreshes a s
 Mystic Medals, Skystone and gold you have, and the bookmarks and medals you want. Next to each *Want* field the tab shows how
 many pulls that is (5 bookmarks or 50 medals per pull). The Gold field also takes K / M / B, for example 25M. The goal presets
 fill in **Limited guarantee (121 pulls)**, which is 605 bookmarks (a limited banner gives its hero on pull 121 at the latest),
-and **Mystic guarantee (201 pulls)**, which is 10,050 medals.
+and **Mystic guarantee (201 pulls)**, which is 10,050 medals; **10 Covenant pulls** and **10 Mystic pulls** fill in 50 bookmarks
+and 500 medals.
 
 The plan shows:
 
@@ -119,6 +121,7 @@ history does not change them.
 - Before it confirms a purchase, the item in the popup must be the target item; otherwise it cancels and stops.
 - After a purchase, gold must drop by exactly the price. After a refresh, Skystone must drop by exactly 3 and the list must change.
   **Confirm** of a refresh is pressed only once, so a slow server cannot cause a double refresh.
+- If you press **Stop** while the refresh popup is open, the tool presses *Cancel*, so no Skystone is spent (from version 2.4.0).
 - After waiting for your mouse, it checks the screen again before it clicks.
 - If the game loses its connection, it taps the message so the game reconnects. Any other unknown screen stops it and saves a screenshot.
 
@@ -151,13 +154,15 @@ send button there; the technical details shown in the window travel in the link 
 again first.
 
 **Delete runs from the history** (from version 2.4.0): in the *History* tab, select one or more runs (Ctrl+click or Shift+click,
-Ctrl+A for all) and press **Delete**, the Delete key, or right-click and choose **Delete**. The runs are removed at once, and the
+Ctrl+A for every run in the table, which shows the 200 newest) and press **Delete**, the Delete key, or right-click and choose
+**Delete** (**Delete N runs** when several are selected). The runs are removed at once, and the
 totals are recalculated. **Delete all** asks first. To bring the runs back, press **Undo** next to
-"Deleted … runs" (or Ctrl+Z) before you select another run, start the tool again or close it. Both buttons are off while the
-tool runs. If `history.csv` is open in Excel, close it first.
+"Deleted … runs" (or Ctrl+Z) before you select another run, start the tool again or close it. **Delete** and **Delete all** are off
+while the tool runs. If `history.csv` is open in Excel, close it first.
 
-Everything the tool saves (settings, history, logs, screenshots, bug reports) is in `%LOCALAPPDATA%\E7SecretShop`
-(**Open data folder** in the *History* tab).
+Everything the tool saves (settings, history, logs, screenshots, bug reports) is in `%LOCALAPPDATA%\Arkysuite\secret-shop`
+(**Open data folder** in the *History* tab). Up to version 2.3.0 it was in `%LOCALAPPDATA%\E7SecretShop`; the first start of a newer version
+moves it there and says so in the log.
 
 ## For developers
 

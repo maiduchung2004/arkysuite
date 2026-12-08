@@ -528,6 +528,9 @@ STRINGS = {
         'en': 'The history was changed outside the tool, so nothing was deleted. The table has been reloaded: select '
               'the runs again, then delete.'},
     'err_history_delete': {'vi': 'Không sửa được lịch sử: {e}', 'en': 'Could not change the history: {e}'},
+    'log_moved_data': {
+        'vi': 'Đã chuyển dữ liệu (cài đặt, lịch sử, log) từ {old} sang {path}.',
+        'en': 'Moved your data (settings, history, logs) from {old} to {path}.'},
     'log_migrated_both': {
         'vi': 'Đã chép cài đặt và lịch sử từ {old} sang {path}.',
         'en': 'Copied the settings and history from {old} to {path}.'},

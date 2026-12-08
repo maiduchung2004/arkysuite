@@ -51,7 +51,7 @@ CUT_NOTE = '… (full details on the clipboard: Ctrl+V)'
 # Thư mục chương trình: bản .exe là thư mục chứa Arkysuite.exe; chạy từ mã nguồn là thư mục e7-tools
 APP_DIR = (os.path.dirname(sys.executable) if getattr(sys, 'frozen', False)
            else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DATA_FOLDERS = ('Arkysuite', 'E7SecretShop')     # thư mục dữ liệu trong %LOCALAPPDATA%
+DATA_FOLDERS = ('Arkysuite', 'E7SecretShop')     # thư mục dữ liệu trong %LOCALAPPDATA% (E7SecretShop: Secret Shop đến 2.3.0)
 COMMON_USERS = ('admin', 'administrator', 'user', 'public')     # tên người dùng Windows chung chung: chỉ che trong đường dẫn
 FONT = 'Segoe UI'
 

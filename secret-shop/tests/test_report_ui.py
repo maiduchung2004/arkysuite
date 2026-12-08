@@ -147,7 +147,7 @@ def main():
         return real_app[3]()
 
     os.environ['LOCALAPPDATA'] = local
-    e7bot.DATA = os.path.join(local, 'E7SecretShop')
+    e7bot.DATA = os.path.join(local, 'Arkysuite', 'secret-shop')
     app.GameWindow.find = lambda self: False            # không bao giờ tìm / chụp cửa sổ game thật
     app.messagebox.showerror = lambda *a, **k: errors.append(a)
     shared_report.messagebox.askyesno = lambda *a, **k: asks.append(a) or answer[0]

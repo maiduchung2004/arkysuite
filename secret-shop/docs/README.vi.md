@@ -17,7 +17,8 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 - Mua Covenant Bookmarks (184,000 vàng), Mystic Medals (280,000 vàng), Friendship Points (18,000 vàng).
 - Giới hạn số lần refresh / Skystone và số lần mua từng món.
 - Đối chiếu mỗi lần mua và refresh với số vàng, Skystone thực sự bị trừ; có gì bất thường là dừng và lưu ảnh màn hình.
-- Khoảng 4 giây mỗi lần refresh (cửa sổ game 1280×720).
+- Khoảng 4 giây mỗi lần refresh với Steam (cửa sổ game 1280×720); với giả lập, khoảng 5 đến 6 giây ở LDPlayer 9, MuMu Player
+  và MEmu, khoảng 11 giây ở BlueStacks.
 - Theo dõi trực tiếp, lịch sử mọi lần chạy, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**).
 - Tab **Kế hoạch triệu hồi** (từ bản 2.4.0): ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh, bao nhiêu Skystone
   và bao nhiêu vàng. Tab này chỉ tính toán, không bấm gì; xem [Kế hoạch triệu hồi](#kế-hoạch-triệu-hồi).
@@ -76,7 +77,7 @@ Tab **Kế hoạch triệu hồi** (từ bản 2.4.0) ước tính một mục t
 Bookmarks, Mystic Medals, Skystone, vàng đang có và số bookmark, medal muốn có. Cạnh mỗi ô *Muốn có*, tab hiện số đó bằng bao
 nhiêu lượt (mỗi lượt 5 bookmark hoặc 50 medal). Ô vàng nhận thêm K / M / B, ví dụ 25M. Các mục tiêu có sẵn điền **Chắc chắn ra
 tướng giới hạn (121 lượt)**, tức 605 bookmark (banner giới hạn chắc chắn ra tướng muộn nhất ở lượt thứ 121), và **Chắc chắn ra
-tướng Mystic (201 lượt)**, tức 10,050 medal.
+tướng Mystic (201 lượt)**, tức 10,050 medal; **10 lượt Covenant** và **10 lượt Mystic** điền 50 bookmark và 500 medal.
 
 Kế hoạch cho biết:
 
@@ -115,6 +116,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 - Trước khi xác nhận mua, món trong popup phải đúng món cần mua; sai thì tool bấm huỷ và dừng.
 - Sau khi mua, vàng phải giảm đúng bằng giá. Sau khi refresh, Skystone phải giảm đúng 3 và danh sách phải đổi.
   Nút **Confirm** của refresh chỉ được bấm một lần, nên server chậm cũng không gây refresh hai lần.
+- Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone (từ bản 2.4.0).
 - Sau khi chờ chuột của bạn, tool kiểm tra lại màn hình rồi mới bấm.
 - Game mất kết nối thì tool chạm vào thông báo để game kết nối lại. Gặp màn hình lạ khác thì dừng và lưu ảnh.
 
@@ -147,13 +149,15 @@ thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-v�
 lỗi xảy ra lại trước.
 
 **Xoá lần chạy khỏi lịch sử** (từ bản 2.4.0): ở tab *Lịch sử*, chọn một hoặc nhiều lần chạy (Ctrl+bấm hoặc Shift+bấm, Ctrl+A để
-chọn hết) rồi bấm **Xoá**, phím Delete, hoặc bấm chuột phải và chọn **Xoá**. Các lần chạy mất ngay, số tổng được tính
+chọn mọi lần chạy trong bảng, tức 200 lần mới nhất) rồi bấm **Xoá**, phím Delete, hoặc bấm chuột phải và chọn **Xoá**
+(**Xoá N lần chạy** khi chọn nhiều). Các lần chạy mất ngay, số tổng được tính
 lại. **Xoá tất cả** hỏi lại trước. Muốn lấy lại, bấm **Hoàn tác** cạnh dòng "Đã xoá … lần chạy" (hoặc Ctrl+Z) trước khi
-chọn lần chạy khác, chạy tool lần nữa hay đóng tool. Hai nút này tắt khi tool đang chạy. Nếu `history.csv` đang mở trong
-Excel, hãy đóng nó trước.
+chọn lần chạy khác, chạy tool lần nữa hay đóng tool. Nút **Xoá** và **Xoá tất cả** tắt khi tool đang chạy. Nếu `history.csv`
+đang mở trong Excel, hãy đóng nó trước.
 
-Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) nằm ở `%LOCALAPPDATA%\E7SecretShop` (nút **Mở thư mục dữ liệu** ở tab
-*Lịch sử*).
+Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) nằm ở `%LOCALAPPDATA%\Arkysuite\secret-shop` (nút **Mở thư mục dữ liệu** ở
+tab *Lịch sử*). Đến bản 2.3.0 dữ liệu nằm ở `%LOCALAPPDATA%\E7SecretShop`; lần mở đầu tiên của bản mới hơn tự chuyển
+sang và ghi lại trong log.
 
 ## Cho nhà phát triển
 

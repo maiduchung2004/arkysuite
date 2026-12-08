@@ -1,9 +1,9 @@
 """Chấm điểm trang bị Epic Seven như Equipment Score trong game, đoán số lần roll của từng chỉ số phụ, cộng thêm khi reforge
 và giả lập các lần cường hoá còn lại. Không dùng Tk: chỉ có hàm thuần, test được riêng.
 
-Equipment Score: game không công bố cách tính. Công thức ở đây dò từ 192 món đồ cấp 85, 88, 90 trong ảnh chụp túi đồ (08/12,
+Equipment Score: game không công bố cách tính. Công thức ở đây dò từ 208 món đồ cấp 85, 88, 90 trong ảnh chụp túi đồ (08/12,
 tests/fixtures/game_scores.json): phần nguyên của tổng (giá trị × hệ số) của các chỉ số phụ và của chỉ số chính, chỉ số chính
-lấy giá trị thật (game hiện số đã làm tròn). Bộ hệ số SUB_WEIGHTS / MAIN_WEIGHTS ra đúng điểm của cả 192 món.
+lấy giá trị thật (game hiện số đã làm tròn). Bộ hệ số SUB_WEIGHTS / MAIN_WEIGHTS ra đúng điểm của cả 208 món.
 Các con số khác (giá trị của một lần roll và khả năng của từng giá trị, bảng reforge, lúc chỉ số phụ mới xuất hiện, chỉ số chính
 ở +15) lấy từ mã nguồn của Fribbels Epic 7 Optimizer (github.com/fribbels/Fribbels-Epic-7-Optimizer, app/js/lib/itemSimulator.js
 và reforge.js). Kho đó không ghi giấy phép cho phần mã này: chỉ lấy số liệu của game, mã ở đây tự viết.
@@ -26,8 +26,8 @@ FLAT = ('atk', 'def', 'hp')
 SUB_WEIGHTS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
                'atk': 0.095, 'def': 2 / 15, 'hp': 0.02}
 # hệ số của chỉ số chính: 26 / giá trị ở +15 của đồ cấp 90 với chỉ số %, Crit Chance, Crit Damage và Defense. Attack, Health và
-# Speed không theo quy tắc đó: lấy giữa khoảng mà 192 món cho phép (Attack 0.04968..0.05, Health 0.009242..0.009312, Speed
-# 0.5795..0.5929). Chưa có ảnh giày Speed +15 nên hệ số Speed kém chắc nhất: món Speed +15 có thể lệch 1 điểm.
+# Speed không theo quy tắc đó: lấy giữa khoảng mà 208 món cho phép (Attack 0.04968..0.05, Health 0.009242..0.009312, Speed
+# 0.5854..0.5873, hẹp lại nhờ 15 đôi giày Speed +15 cấp 85, 88, 90 thêm vào ngày 08/12).
 MAIN_WEIGHTS = {'atk_pct': 0.4, 'def_pct': 0.4, 'hp_pct': 0.4, 'eff': 0.4, 'res': 0.4, 'cc': 26 / 60, 'cd': 26 / 70,
                 'def': 26 / 310, 'atk': 0.0498, 'hp': 0.00928, 'spd': 0.586}
 # gear score của Fribbels Optimizer, chỉ tính chỉ số phụ: một dòng nhỏ để so với Fribbels. Chỉ số cố định quy đổi theo giá trị
@@ -42,7 +42,7 @@ LEVELS = (85, 88, 90)
 REFORGE_LEVEL, REFORGED_LEVEL = 85, 90      # chỉ đồ cấp 85 ở +15 reforge được (thành cấp 90)
 MAX_ENHANCE, ROLL_EVERY = 15, 3             # mỗi +3 là một lần roll: +3, +6, +9, +12, +15
 # Ô Cường hoá chỉ có các mốc chỉ số phụ đổi. Chỉ số chính thì tăng ở mọi +1 (MAIN_GROWTH): món đồ ở giữa hai mốc (vd. +4, +10:
-# 2 trong 192 món của fixture) nhập ở mốc ngay dưới thì số roll, phần giả lập và lời khuyên vẫn đúng, còn chỉ số chính và điểm
+# 2 trong 208 món của fixture) nhập ở mốc ngay dưới thì số roll, phần giả lập và lời khuyên vẫn đúng, còn chỉ số chính và điểm
 # hiện tại là của mốc đó, thấp hơn số game hiện tối đa 4 điểm (cấp 88 Speed: +14 so với +12 kém 3.43)
 ENHANCE_STEPS = tuple(range(0, MAX_ENHANCE + 1, ROLL_EVERY))
 MAX_SUBS, MAX_ROLLS = 4, 6                  # một chỉ số phụ có nhiều nhất 6 lần roll (xuất hiện + 5 lần nâng)

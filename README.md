@@ -55,7 +55,7 @@ too if you want.
 ## Your data and the network
 
 No account, no telemetry, no ads. Arkysuite does not read the game's memory, files or network traffic.
-Your data is in `%LOCALAPPDATA%\Arkysuite` (settings, logs, recorded drafts) and `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
+Your data is in `%LOCALAPPDATA%\Arkysuite` (settings, logs, recorded drafts; Secret Shop in its `secret-shop` folder). Up to version 2.3.0 Secret Shop kept its data in `%LOCALAPPDATA%\E7SecretShop`; the first start of a newer version moves it.
 
 Arkysuite asks `api.github.com` at most once a day whether a new version is out (click the version number under Arky to turn this
 off), and when you click *Check for updates*. Apart from that, only Draft Helper goes online; *Report a problem* and *Send feedback*
@@ -66,7 +66,7 @@ only open your browser:
 | First start, *Update data* | `static-pubcomm.onstove.com` (official hero and item lists, item pictures), `raw.githubusercontent.com` / `api.github.com` (hero pictures from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Update data*, automatic update | `e7api.onstove.com` (official match history, one request at a time) |
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
-| *Report a problem*, *Send feedback* (from version 2.4.0) | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`, then `tally.so` once the private form is ready). Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
+| *Report a problem*, *Send feedback* (from version 2.4.0) | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`), which sends a private report on to the form on `tally.so`. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
 
 The automatic update is **off by default**; each release already ships with recent match data.
 
@@ -85,7 +85,7 @@ it never touches the game).
 | Path | Content |
 |---|---|
 | `hub.py` | The shared window (standard library only) |
-| `shared/` | Code shared by the tools: link to the window, look, stop hotkey, GitHub and Support buttons, the Report a problem / Send feedback window |
+| `shared/` | Code shared by the tools: link to the window, look, number format, stop hotkey, emulator connection (ADB, screen capture, MaaTouch), GitHub and Support buttons, the Report a problem / Send feedback window |
 | `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | The tools, each in its own process |
 | `docs/` | Website, logo and pictures |
 | `Arkysuite.spec`, `build_exe.bat` | `.exe` build |
@@ -97,19 +97,20 @@ players' names, so most Secret Shop tests and the Auto Repeat Battle self-test c
 ## Problems and ideas
 
 Every tool has two buttons in its top right corner (from version 2.4.0): **Report a problem** (bug icon) and **Send feedback**
-(speech bubble icon). Click the version number under Arky for both in a menu. Both first open a small window, and from there your
-browser. The *Report a problem* window shows the technical details Arkysuite adds to a report: version, Windows and what the tool
-was doing, with your Windows user name, computer name and folders replaced by `<…>`. It can also make a file with logs and settings
-to attach; game screenshots go in only if you tick them, because they can show player names. Then you choose a route, and your
-browser opens it:
+(speech bubble icon). Click the version number under Arky for both in a menu. When a tool stops because of an error, the Arkysuite
+window also shows **Report this problem** next to **Start**. Both first open a small window, and from there your browser. The
+*Report a problem* window shows the technical details Arkysuite adds to a report: version, Windows and what the tool was doing, with
+your Windows user name, computer name and folders replaced by `<…>`. It can also make a file with logs and settings to attach; game
+screenshots go in only if you tick them, because they can show player names. Then you choose a route, and your browser opens it:
 
 - **Continue on GitHub**: a public issue with the details filled in. Needs a free GitHub account.
 - **Send privately**: a form that only the developer reads. No account needed. Your browser opens it with the
   details filled in.
 
 Arkysuite sends nothing itself. Nothing is posted until you press the send button there; the technical details shown in the window
-travel in the link your browser opens (untick *Include technical details* to leave them out). Without a GitHub account or with
-an older version, start from the [report page](https://maiduchung2004.github.io/arkysuite/report/). Write the tool, version, game
+travel in the link your browser opens (untick *Include technical details* to leave them out). Arkysuite also copies them, with the
+last log lines, to your clipboard, so you can paste them with Ctrl+V if the form is empty. Without a GitHub account or with an older
+version, start from the [report page](https://maiduchung2004.github.io/arkysuite/report/). Write the tool, version, game
 window size and what you expected; before version 2.4.0, Secret Shop's **Create bug report** (*History* tab) makes the file to
 attach. Security problems: [SECURITY.md](SECURITY.md).
 
@@ -126,4 +127,5 @@ attach. Security problems: [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). It covers the code, not the game's names and images.
+MIT, see [LICENSE](LICENSE). It covers the code, not the game's names and images. The bundled MaaTouch (taps in emulators) is under
+the Apache License 2.0: see [shared/maatouch](shared/maatouch/README.md).
