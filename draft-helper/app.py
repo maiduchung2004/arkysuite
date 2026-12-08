@@ -472,7 +472,7 @@ class App:
         self.first_btn.pack(side='right', padx=px(6))
         self.first_tip = Tip(self.first_btn, t('tip_first'))
         row = ttk.Frame(body, style='CardInner.TFrame')        # hạng hai bên và luật Warfare: đổi gợi ý pick
-        row.pack(fill='x', pady=(0, px(8)))
+        row.pack(fill='x', pady=(0, px(10)))
         self.context_boxes = {}
         # hai ô hạng trên một dòng, luật Warfare một dòng riêng: tên luật dài ("Tăng sát thương Soul Burn")
         for key, label, width, r, c in (('my_grade', 'my_rank', 14, 0, 0), ('opp_grade', 'opp_rank', 14, 0, 2),
@@ -481,15 +481,17 @@ class App:
                                                                       pady=(px(4) if r else 0, 0))
             box = ttk.Combobox(row, state='readonly', width=width, style='Card.TCombobox')
             box.bind('<<ComboboxSelected>>', lambda e, key=key: self.context_chosen(key))
-            box.grid(row=r, column=c + 1, columnspan=3 if r else 1, sticky='w', pady=(px(4) if r else 0, 0))
+            box.grid(row=r, column=c + 1, columnspan=3 if r else 1, sticky='ew', pady=(px(4) if r else 0, 0))
             self.context_boxes[key] = box
+        for c in (1, 3):                                    # các ô giãn tới mép phải bàn draft
+            row.columnconfigure(c, weight=1, uniform='context')
         self.context_tip = Tip(row, t('tip_context'))
         self.board = Board(body, self.pictures, px, self.names, self.edit, lambda key: self.show_hero(self.hero_at(key)))
         self.board.pack()
         self.show_context()
         body = self.card(self.draft_left, 'card_pairs', expand=True, pady=(px(8), 0))[3]
         self.pairs = Pairs(body, self.pictures, px, self.adviser, self.take, self.show_hero)
-        self.pairs.pack()
+        self.pairs.pack(fill='both', expand=True)
         self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
                                                                     padx=(px(8), 0))
         self.help_btn = ttk.Button(head, image=self.skin.images['info'], style='Info.TButton', cursor='hand2',
@@ -513,19 +515,20 @@ class App:
         holders = [ttk.Frame(self.tab_speed) for _ in range(2)]
         for n, holder in enumerate(holders):
             self.tab_speed.columnconfigure(n, weight=1, uniform='speed')
-            holder.grid(row=0, column=n, sticky='new', padx=(0, px(4)) if n == 0 else (px(4), 0))
-        _, _, _, body = self.card(holders[0], 'speed_first')
+            holder.grid(row=0, column=n, sticky='nsew', padx=(0, px(4)) if n == 0 else (px(4), 0))     # hai thẻ cao bằng nhau
+        _, _, _, body = self.card(holders[0], 'speed_first', expand=True)
         # chỉ nhận chữ số mà int() đọc được: isdecimal, không phải isdigit (isdigit nhận cả '²', int('²') báo lỗi)
         check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 4)), '%P')
         self.speed_vars = [tk.StringVar(self.root) for _ in range(6)]          # 0: tốc độ của mình, 1-5: đối thủ
         self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_mine').pack(anchor='w')
-        self.speed_boxes = [ttk.Entry(body, textvariable=self.speed_vars[0], width=6, validate='key', validatecommand=check)]
+        self.speed_boxes = [ttk.Entry(body, textvariable=self.speed_vars[0], width=5, justify='center', validate='key',
+                                      validatecommand=check)]
         self.speed_boxes[0].pack(anchor='w', pady=(px(2), px(8)))
         self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_enemies').pack(anchor='w')
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(anchor='w', pady=(px(2), px(12)))
         for var in self.speed_vars[1:]:
-            self.speed_boxes.append(ttk.Entry(row, textvariable=var, width=5, validate='key', validatecommand=check))
+            self.speed_boxes.append(ttk.Entry(row, textvariable=var, width=5, justify='center', validate='key', validatecommand=check))
             self.speed_boxes[-1].pack(side='left', padx=(0, px(6)))
         for var in self.speed_vars:
             var.trace_add('write', lambda *_: self.show_speed())
@@ -535,11 +538,13 @@ class App:
         self.speed_sure.pack(anchor='w', pady=(px(2), 0))
         self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(470)), 'speed_note',
                  cr=f'{RANDOM_CR:g}').pack(anchor='w', pady=(px(12), 0))
-        _, _, _, body = self.card(holders[1], 'speed_real')
+        _, _, _, body = self.card(holders[1], 'speed_real', expand=True)
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(anchor='w', pady=(0, px(10)))
         self.h2h_btns = {}
         for side in ('a', 'b'):
+            if side == 'b':                                 # hai nút là hai bên của một phép so
+                ttk.Label(row, text='vs', style='CardMuted.TLabel').pack(side='left', padx=(0, px(8)))
             btn = ttk.Button(row, style='Card.TButton', compound='left', command=lambda side=side: self.choose_h2h(side))
             btn.pack(side='left', padx=(0, px(8)))
             btn.bind('<Button-3>', lambda e, side=side: self.show_hero(self.h2h[side]))      # chuột phải: chi tiết tướng
@@ -590,7 +595,7 @@ class App:
         self.opp_table.pack(side='right', fill='y')
 
     def build_data(self, px):
-        _, _, _, body = self.card(self.tab_data, 'match_data', expand=True)
+        self.data_card, _, _, body = self.card(self.tab_data, 'match_data')        # giãn hết tab chỉ khi đang cập nhật (nhật ký)
         self.data_label = ttk.Label(body, style='Card.TLabel', justify='left')
         self.data_label.pack(anchor='w')
         self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(BOARD_W)), 'data_hint').pack(
@@ -602,7 +607,7 @@ class App:
         row.pack(fill='x')
         self.update_btn = ttk.Button(row, text=t('btn_update'), style='Accent.TButton', command=self.toggle_update)
         self.update_btn.pack(side='left')
-        self._tr(ttk.Button(row, style='Card.TButton', command=self.open_drafts), 'btn_drafts').pack(side='right')
+        self._tr(ttk.Button(row, style='Card.TButton', command=self.open_drafts), 'btn_drafts').pack(side='left', padx=(px(8), 0))
         self.update_label = ttk.Label(body, style='CardMuted.TLabel')
         self.update_label.pack(anchor='w', pady=(px(6), 0))
         # Thanh tiến độ + nhật ký: chỉ hiện khi đang cập nhật (start_update / update_finished)
@@ -1033,8 +1038,11 @@ class App:
         """Ô Ai đi trước: tính lại sau mỗi lần gõ và khi đổi ngôn ngữ. Ô đối thủ để trống thì bỏ qua."""
         mine, *others = [int(var.get()) if var.get() and int(var.get()) > 0 else None for var in self.speed_vars]
         others = [s for s in others if s]
-        self.speed_result.configure(text=t('speed_chance', pct=percent(first_chance(mine, others)) if mine and others else '-'))
-        self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others) if others else '-'))
+        if mine and others:
+            self.speed_result.configure(text=t('speed_chance', pct=percent(first_chance(mine, others))), style='Big.TLabel')
+        else:                                               # chưa đủ số: lời nhắc nhạt thay cho '-'
+            self.speed_result.configure(text=t('speed_empty_hint'), style='CardMuted.TLabel')
+        self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others)) if others else '')
 
     def choose_h2h(self, side):
         """Bấm nút tướng a / b của ô Trong trận thật: mở cửa sổ chọn tướng như ở bàn draft."""
@@ -1170,7 +1178,8 @@ class App:
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
         rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=number(won), n=number(n)) if n else t('no_matches')
         for key, label in self.record_stats.items():
-            label.configure(text='-' if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]))
+            label.configure(text='-' if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]),
+                            foreground=c['disabled'] if not s else '')     # chưa có số: gạch nhạt, không như số thật
         if s:
             text = t('record_saved', games=number(s['games']), start=day_text(s['days'][0]), end=day_text(s['days'][1]))
             if self.season:
@@ -1186,7 +1195,7 @@ class App:
         mine = [(h['hero'], [(str(h['picked']), 'fg'), (f"{1 - h['fought'] / h['picked']:.0%}", 'muted'), win(h)])
                 for h in (s['heroes'] if s else ())]
         hard = [(h['hero'], [(str(h['fought']), 'fg'), win(h)]) for h in (s['opponents'] if s else ())]
-        self.my_table.render(t('your_heroes'), mine, c)
+        self.my_table.render(t('your_heroes'), mine, c, t('mine_empty'))
         self.opp_table.render(t('hardest'), hard, c, t('hardest_empty', n=record.MIN_MET))
 
     # ------------------------------------------------------------ dữ liệu trận
@@ -1236,6 +1245,7 @@ class App:
         self.log_box.configure(state='disabled')
         self.update_btn.configure(text=t('btn_stop'), style='Danger.TButton')
         self.players_box.state(['disabled'])
+        self.data_card.pack_configure(expand=True)
         self.update_view.pack(fill='both', expand=True, after=self.update_label)
         self.updater = Updater(self.post, self.cfg['players'], state['since'], auto)
         self.updater.start()
@@ -1255,6 +1265,7 @@ class App:
         self.tabs.tab(self.tab_data, text=t('tab_data'))
         self.show_progress(100 if ok else 0, text)
         self.update_view.pack_forget()          # dòng kết quả vẫn hiện ở update_label
+        self.data_card.pack_configure(expand=False)
         self.update_btn.configure(text=t('btn_update'), style='Accent.TButton')
         self.update_btn.state(['!disabled'])
         self.players_box.state(['!disabled', 'readonly'])

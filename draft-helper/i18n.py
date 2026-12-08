@@ -225,6 +225,8 @@ STRINGS = {
     'speed_enemies': {'en': 'Enemy speeds', 'vi': 'Tốc độ đối thủ'},
     'speed_chance': {'en': 'You move first: {pct}', 'vi': 'Bạn đi trước: {pct}'},
     'speed_sure': {'en': 'Speed for a sure first turn: {speed}', 'vi': 'Tốc độ để chắc chắn đi trước: {speed}'},
+    'speed_empty_hint': {'en': 'Type your speed and at least one enemy speed.',
+                         'vi': 'Nhập tốc độ của bạn và ít nhất một tốc độ đối thủ.'},
     'speed_note': {'en': 'Battles start with a small random push (up to {cr}%), so with close speeds either one may move first. '
                          'Skills, artifacts or exclusive equipment that add combat readiness at the start are not counted.',
                    'vi': 'Lúc vào trận, thanh lượt được cộng thêm một chút ngẫu nhiên (tới {cr}%), nên tốc độ sát nhau thì ai '
@@ -278,6 +280,7 @@ STRINGS = {
     'hardest': {'en': 'Hardest opponents', 'vi': 'Đối thủ khó nhất'},
     'hardest_empty': {'en': 'Heroes you fought at least {n} times appear here.',
                       'vi': 'Tướng bạn đã gặp ít nhất {n} lần sẽ hiện ở đây.'},
+    'mine_empty': {'en': 'Heroes you picked appear here.', 'vi': 'Tướng bạn đã chọn sẽ hiện ở đây.'},
     'err_no_list': {'en': 'The official site has no player list for {server} yet. Use your account number.',
                     'vi': 'Trang chính thức chưa có danh sách người chơi của {server}. Hãy dùng mã số tài khoản.'},
     'err_no_player': {'en': 'No player called {name} on {server}.', 'vi': 'Không có người chơi tên {name} ở {server}.'},
