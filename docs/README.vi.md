@@ -96,10 +96,10 @@ nên phần lớn test của Secret Shop và bài tự kiểm tra của Auto Rep
 
 ## Lỗi và góp ý
 
-Mỗi tool có hai nút ở góc trên bên phải (từ bản 2.4.0): **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat). Menu dưới số
-phiên bản (dưới Arky) cũng có hai mục này. Khi một tool dừng vì lỗi, cửa sổ Arkysuite còn có nút **Báo lỗi này** cạnh nút **Bắt
-đầu**. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Cửa sổ *Báo lỗi* cho bạn xem phần thông tin kỹ thuật Arkysuite
-gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>`. Cửa sổ
+Mỗi tool có hai nút ở góc trên bên phải (từ bản 2.4.0): **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat). Khi một
+tool dừng vì lỗi, cửa sổ Arkysuite còn có nút **Báo lỗi này** cạnh nút **Bắt
+đầu**. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Trong cửa sổ *Báo lỗi*, bấm **Xem** để xem phần thông tin kỹ thuật
+Arkysuite gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>`. Cửa sổ
 này còn tạo được file gồm log và cài đặt để gửi kèm; ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người
 chơi. Sau đó bạn chọn một cách gửi và trình duyệt sẽ mở ra:
 

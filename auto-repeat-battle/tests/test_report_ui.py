@@ -4,7 +4,8 @@
   ngôn ngữ đang dùng, file báo lỗi = log của 3 lần chạy gần nhất + logs/app_error.log (không có ảnh game);
 - lỗi bất ngờ trong giao diện: vẫn ghi logs/app_error.log, mời báo lỗi một lần mỗi lần chạy, không bao giờ mời khi đang
   chạy (khi đó: hộp thoại báo lỗi cũ, và lần mời vẫn còn cho lỗi sau);
-- trong cửa sổ chung: menu Báo lỗi… / Góp ý… dưới Arky (hub.on_report) mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ;
+- trong cửa sổ chung: nút góc mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ (menu Báo lỗi… / Góp ý… dưới Arky đã bỏ, 08/12);
+- ô khoá (vd. ô Mua tối đa của hàng Leif) mờ theo màu c['disabled'] của bảng màu, như Secret Shop, ở cả nền sáng và tối;
 - thanh nút rộng thêm vẫn vừa cỡ cửa sổ cố định (TOOL_SIZE) ở tỉ lệ 100 % và 150 %, cả hai ngôn ngữ, mọi chữ trạng thái.
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm (cả %LOCALAPPDATA%), không đụng tới game. Không mở trình duyệt, không
 chạy chương trình nào, không chép vào clipboard thật (report.open_link / copy_text / reveal, webbrowser.open và
@@ -146,6 +147,29 @@ def window_checks(a, results):
     missing = [w for w in want if w not in details]
     results.append(('thông tin kỹ thuật: phiên bản, cỡ cửa sổ game, trạng thái, cài đặt chạy, lý do dừng gần nhất',
                     not missing, f'thiếu {missing}' if missing else details.strip().replace('\n', ' / ')))
+    # cửa sổ gọn (08/12): không câu giới thiệu; ô tích, ghi chú đã che tên và nút Xem ▸ cùng một dòng; ô chữ đóng sẵn
+    box, toggle = rw.widgets['details_box'], rw.widgets.get('details_toggle')
+    same_row = toggle is not None and rw.widgets['details_include'].master is toggle.master \
+        is rw.widgets['details_scrubbed'].master
+    results.append(('cửa sổ gọn: không câu giới thiệu, ô tích + "đã che tên" + Xem ▸ một dòng, ô thông tin kỹ thuật đóng sẵn',
+                    'intro' not in rw.widgets and same_row and not box.master.winfo_manager()
+                    and toggle.cget('text') == 'Xem ▸', f'{toggle.cget("text") if toggle else "không có nút Xem"} | '
+                    f'ô chữ {"hiện" if box.master.winfo_manager() else "ẩn"}'))
+    if toggle is not None:
+        a.root.update()                         # nút chữ phải hiện rồi mới nhận cú bấm chuột giả
+        toggle.event_generate('<Button-1>')
+        a.root.update()
+        shown = (box.winfo_ismapped(), toggle.cget('text'))
+        toggle.focus_force()                    # phím Enter tới nút chữ đang được chọn (focus)
+        toggle.event_generate('<Return>')
+        a.root.update()
+        results.append(('bấm Xem ▸ -> ô thông tin kỹ thuật hiện, chữ thành Ẩn ▾; Enter -> ẩn lại',
+                        shown == (True, 'Ẩn ▾') and not box.master.winfo_manager() and toggle.cget('text') == 'Xem ▸',
+                        f'sau khi bấm {shown}, sau Enter {toggle.cget("text")}'))
+    file_row = rw.widgets['file_title'].master
+    results.append(('File log (không bắt buộc) và nút Tạo file cùng một dòng',
+                    rw.widgets['file_title'].cget('text') == 'File log (không bắt buộc)'
+                    and rw.widgets['file_create'].master.master is file_row, rw.widgets['file_title'].cget('text')))
     old = rw.widgets.get('old_version')
     results.append(('cửa sổ chung đã biết bản 9.9.9 -> nhắc cập nhật trước', old is not None and '9.9.9' in old.cget('text'),
                     old.cget('text') if old else 'không có'))
@@ -169,6 +193,12 @@ def window_checks(a, results):
     results.append(('Tạo file -> zip trong <thư mục dữ liệu tạm>\\reports, có details.txt và đúng các file trên',
                     made and os.path.dirname(rw.file or '') == os.path.join(DATA, 'reports')
                     and inside == sorted(names + ['details.txt']), f'{rw.file} {inside}'))
+    # lượt 2 (08/12): không tiêu đề trong cửa sổ; sau khi tạo file: nút thành Tạo lại, dòng báo không có tên file
+    done, label = rw.widgets['file_done'].cget('text'), rw.widgets['file_create'].cget('text')
+    results.append(('không tiêu đề trong cửa sổ; đã tạo file -> nút "Tạo lại", dòng báo ngắn không có tên file',
+                    'heading' not in rw.widgets and label == 'Tạo lại' and done.startswith('Đã tạo file (')
+                    and done.endswith(' MB). Đính kèm vào form.') and os.path.basename(rw.file or '?') not in done,
+                    f'{label} | {done}'))
 
     rw.go('github')
     url = opened[-1] if opened else ''
@@ -248,6 +278,20 @@ def error_checks(a, results):
         win.report.close()
 
 
+def entry_checks(a, results):
+    """Ô khoá (ô Mua tối đa của hàng Leif khi chưa bật mua) mờ theo c['disabled'] như Secret Shop (bản cũ: c['muted'])."""
+    a.buy_var.set(False)
+    a.update_leif_row()
+    for _ in range(2):                          # nền hiện tại, rồi nền kia; cuối cùng trở về nền ban đầu
+        theme, c = a.cfg.theme, a.palette()
+        got = [str(color) for state, color in ((tuple(str(s) for s in m[:-1]), m[-1])
+                                               for m in a.style.map('TEntry', 'foreground')) if state == ('disabled',)]
+        results.append((f'nền {theme}: ô khoá (TEntry disabled) mờ theo c["disabled"] {c["disabled"]}',
+                        got == [c['disabled']] and a.leif_entry.instate(['disabled']), f'{got} (muted {c["muted"]})'))
+        a.toggle_theme()
+        a.root.update()
+
+
 class FakeHub(app.EmbeddedRoot):
     """Cửa sổ gốc như khi tool nằm trong cửa sổ chung (app.App thấy self.hub), nhưng là một cửa sổ Tk thường: không nhúng vào
     khung nào, không đọc stdin, không giữ máy thức; tin nhắn gửi cho cửa sổ chung được ghi lại thay vì ghi ra stdout."""
@@ -257,7 +301,6 @@ class FakeHub(app.EmbeddedRoot):
         self.attributes('-alpha', 0.01)
         self.theme, self.on_theme = 'light', lambda value: None
         self.language, self.on_language = lang, lambda value: None
-        self.on_report = lambda kind: None                          # mặc định như hub_link (shared contract U6)
         self.blocked, self.gone = None, False
         self._on_close, self._sent, self.messages = self.destroy, {}, []
 
@@ -266,36 +309,35 @@ class FakeHub(app.EmbeddedRoot):
 
 
 def hub_checks(results):
-    """Tool đang chạy trong cửa sổ chung: menu Báo lỗi… / Góp ý… dưới Arky gửi {'report': kind} cho tool (hub.on_report).
-    Tool phải mở cửa sổ báo lỗi của chính nó (đủ thông tin, file báo lỗi), không để cửa sổ chung mở cửa sổ thứ hai nghèo hơn."""
+    """Tool đang chạy trong cửa sổ chung: nút góc mở cửa sổ báo lỗi của chính tool (đủ thông tin, file báo lỗi, ngôn ngữ
+    chung), bấm lại vẫn chỉ một cửa sổ. Menu Báo lỗi… / Góp ý… dưới Arky đã bỏ (08/12): tool không còn đặt hub.on_report."""
     with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:
         json.dump({'language': 'en', 'theme': 'light', 'pin_game': False}, f)
     hub = FakeHub('vi')
     try:
         a = app.App(hub)
         hub.update()
-        results.append(('trong cửa sổ chung: tool nhận menu Báo lỗi / Góp ý của cửa sổ chung (hub.on_report)',
-                        a.hub is hub and getattr(hub.on_report, '__self__', None) is a, repr(hub.on_report)))
-        hub.on_report('bug')                    # như _poll nhận {'report': 'bug'}
+        results.append(('trong cửa sổ chung: tool không còn nhận menu Báo lỗi / Góp ý (không đặt hub.on_report)',
+                        a.hub is hub and 'on_report' not in vars(hub), str(sorted(k for k in vars(hub) if k.startswith('on_')))))
+        a.bar.buttons['report'].invoke()
         hub.update()
         win = report.window(KEY)
         rw = win.report if win else None
-        results.append(('menu Báo lỗi… -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
+        results.append(('nút Báo lỗi trong cửa sổ chung -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
                         rw is not None and (rw.kind, win.title(), rw.ctx is a.report_ctx, rw.c is a.skin.colors)
                         == ('bug', 'Báo lỗi', True, True) and 'file_create' in rw.widgets,
                         f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}' if rw else 'không có cửa sổ'))
-        a.bar.buttons['report'].invoke()        # bấm thêm nút góc: vẫn chỉ một cửa sổ báo lỗi
+        a.bar.buttons['report'].invoke()        # bấm lại nút góc: vẫn chỉ một cửa sổ báo lỗi
         hub.update()
         # cửa sổ còn ở trang đầu được dựng lại cho thông tin mới (report.open_report), nhưng vẫn chỉ có một cửa sổ
         opened = [w for w in hub.winfo_children() if getattr(w, 'report', None) and w.winfo_exists()]
-        results.append(('nút góc sau menu -> vẫn đúng một cửa sổ Báo lỗi',
+        results.append(('bấm lại nút góc -> vẫn đúng một cửa sổ Báo lỗi',
                         len(opened) == 1 and report.window(KEY) is opened[0] and opened[0].report.kind == 'bug',
                         str(opened)))
-        win = report.window(KEY)
-        hub.on_report('idea')
+        a.bar.buttons['feedback'].invoke()
         hub.update()
         new = report.window(KEY)
-        results.append(('menu Góp ý… -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea'
+        results.append(('nút Góp ý trong cửa sổ chung -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea'
                         and new.title() == 'Góp ý', f'{new.report.kind} | {new.title()}' if new else 'không có cửa sổ'))
         if new:
             new.report.close()
@@ -343,9 +385,10 @@ def main():
             safe(results, 'nút Báo lỗi / Góp ý trên thanh của tool', lambda: bar_checks(a, results))
             safe(results, 'cửa sổ Báo lỗi / Góp ý của tool', lambda: window_checks(a, results))
             safe(results, 'mời báo lỗi sau lỗi bất ngờ', lambda: error_checks(a, results))
+            safe(results, 'ô khoá mờ theo c["disabled"]', lambda: entry_checks(a, results))
         finally:
             a.root.destroy()
-        safe(results, 'menu Báo lỗi / Góp ý của cửa sổ chung', lambda: hub_checks(results))
+        safe(results, 'nút Báo lỗi / Góp ý trong cửa sổ chung', lambda: hub_checks(results))
         safe(results, 'bề rộng ở 100 % / 150 %', lambda: width_checks(results))
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

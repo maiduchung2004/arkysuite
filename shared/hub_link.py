@@ -71,7 +71,6 @@ class EmbeddedRoot(tk.Tk):
         self.theme, self.on_theme = theme, lambda value: None       # tool gán on_theme để đổi màu theo cửa sổ chung
         self.language = os.environ.get('ARKYSUITE_LANGUAGE')        # ngôn ngữ chung; tool gán on_language để đổi theo
         self.on_language = lambda value: None
-        self.on_report = lambda kind: None                          # tool gán on_report: mở cửa sổ Báo lỗi ('bug') / Góp ý ('idea')
         self.blocked, self.gone = None, False                       # tên tool khác đang tự bấm vào game; cửa sổ chung đã mất
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -120,8 +119,6 @@ class EmbeddedRoot(tk.Tk):
                 self.on_language(message['language'])
             if 'blocked' in message:
                 self.blocked = message['blocked']
-            if 'report' in message:
-                self.on_report(message['report'])
             if message.get('close'):
                 self.gone = 'gone' in message           # không còn ai để hỏi lại
                 if self._on_close() is False:

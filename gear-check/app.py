@@ -222,7 +222,6 @@ class App:
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
-            self.hub.on_report = self.open_report       # menu Báo lỗi / Góp ý của cửa sổ chung: mở cửa sổ báo lỗi của tool này
         if self.cfg['theme'] not in PALETTES:
             self.cfg['theme'] = 'dark'
         i18n.set_language(self.cfg['language'] or i18n.detect())
@@ -641,7 +640,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi
     def open_report(self, kind):
-        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của Gear Check: từ hai nút góc trên và từ menu của cửa sổ chung."""
+        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của Gear Check: từ hai nút góc trên."""
         report.open_report(self.root, kind, self.ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):

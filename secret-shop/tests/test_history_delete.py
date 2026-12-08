@@ -225,6 +225,20 @@ def ui_tests(results):
         results.append(('nút Xoá đang tắt -> chú thích nói vì sao ("Select one or more runs first…")',
                         a.hist_tips[0].text == a_t('tip_hist_pick_first')
                         and a.hist_tips[1].text == a_t('tip_hist_delete_all'), a.hist_tips[0].text))
+        # 08/12: Xoá, Xoá tất cả chuyển xuống hàng dưới bảng, cạnh Mở thư mục dữ liệu (một khung, bên phải); bỏ nút Báo lỗi
+        actions = a.hist_delete_btn.master
+        order = [str(b.cget('text')) for b in actions.pack_slaves()]
+        results.append(('hàng dưới bảng: Delete, Delete all, Open data folder cùng một khung bên phải dòng lý do',
+                        actions is a.hist_delete_all_btn.master and actions.master is a.history_reason.master
+                        and actions.pack_info().get('side') == 'right'
+                        and order == [a_t('btn_hist_delete'), a_t('btn_hist_delete_all'), a_t('btn_open_data')],
+                        str(order)))
+
+        def report_buttons():
+            tab = a.root.nametowidget(a.tabs.tabs()[1])
+            return [str(b.cget('text')) for b in descendants(tab) if isinstance(b, (ttk.Button, tk.Button))
+                    and str(b.cget('text')) in ('Report a problem', 'Báo lỗi')]
+        results.append(('tab History không còn nút "Report a problem"', report_buttons() == [], str(report_buttons())))
 
         tree.selection_set(rows[0])
         pump(a.root, 0.2)
@@ -451,6 +465,7 @@ def ui_tests(results):
                         a.hist_delete_btn.cget('text') == 'Xoá' and a.hist_delete_all_btn.cget('text') == 'Xoá tất cả'
                         and a.hist_tips[0].text == app.t('tip_hist_pick_first') and a.undo_btn.cget('text') == 'Hoàn tác'
                         and a.history_reason.cget('text') == 'Đã xoá 3 lần chạy.', a.history_reason.cget('text')))
+        results.append(('tab Lịch sử (tiếng Việt) không còn nút "Báo lỗi"', report_buttons() == [], str(report_buttons())))
 
         a.undo_btn.invoke()
         pump(a.root, 0.2)

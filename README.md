@@ -97,9 +97,9 @@ players' names, so most Secret Shop tests and the Auto Repeat Battle self-test c
 ## Problems and ideas
 
 Every tool has two buttons in its top right corner (from version 2.4.0): **Report a problem** (bug icon) and **Send feedback**
-(speech bubble icon). Click the version number under Arky for both in a menu. When a tool stops because of an error, the Arkysuite
-window also shows **Report this problem** next to **Start**. Both first open a small window, and from there your browser. The
-*Report a problem* window shows the technical details Arkysuite adds to a report: version, Windows and what the tool was doing, with
+(speech bubble icon). When a tool stops because of an error, the Arkysuite
+window also shows **Report this problem** next to **Start**. Both first open a small window, and from there your browser. In the
+*Report a problem* window, **Show** opens the technical details Arkysuite adds to a report: version, Windows and what the tool was doing, with
 your Windows user name, computer name and folders replaced by `<…>`. It can also make a file with logs and settings to attach; game
 screenshots go in only if you tick them, because they can show player names. Then you choose a route, and your browser opens it:
 
