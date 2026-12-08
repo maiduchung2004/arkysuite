@@ -1,5 +1,38 @@
 # Changelog
 
+## [2.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.4.0) - 2026-12-08
+
+### Changed
+
+- **Secret Shop is much faster in Android emulators:** about 5 to 6 seconds per refresh in LDPlayer 9, MuMu Player and MEmu
+  (LDPlayer 9 took about 19 seconds before). The log names the capture and tap methods it uses.
+- **Secret Shop keeps its data in `%LOCALAPPDATA%\Arkysuite\secret-shop`,** next to the other tools. The first start of
+  this version moves your settings and history from `%LOCALAPPDATA%\E7SecretShop` and says so in the log.
+- **Stop during a refresh no longer spends Skystone.** If you press **Stop** while the tool waits to confirm a refresh, it
+  presses *Cancel* in the game.
+- **The corner buttons show whether they are on.** A toggle that is on is filled; one that is off has a slashed grey icon.
+  Tooltips say what a click does, for example *Stop keeping the game window on top*.
+- **Numbers look the same in both languages,** for example 35,382 and 4.2%.
+
+### Added
+
+- **Gear Check, a new tool.** Enter an item's level, rarity, enhancement, main stat and substats to see the Equipment
+  Score the game shows for it, its score after reforge, and the chance that enhancing it further reaches your target score.
+- **Speed tab in Draft Helper.** Enter your speed and up to five enemy speeds to see your chance of moving first and the
+  speed that always moves first, or pick two heroes to see which one usually starts with more combat readiness in real
+  World Arena matches.
+- **Summon Planner in Secret Shop.** It estimates how many refreshes, how much Skystone and how much gold a summon goal
+  takes. It only calculates and never clicks.
+- **Delete runs from Secret Shop's History,** one by one or all at once, with **Undo** (or Ctrl+Z).
+- **Report a problem and Send feedback buttons** in every tool, and in the menu under Arky. *Report a problem* first shows
+  the technical details it adds, with personal data removed; both open a form in your browser, and nothing is sent until
+  you send it. When a tool stops because of an error, the Arkysuite window shows **Report this problem** next to **Start**.
+  In Secret Shop's *History* tab, *Create bug report* became **Report a problem**.
+
+### Fixed
+
+- **Secret Shop reads the shop in MEmu,** where gold and Skystone showed *?*, and lists a MuMu Player 6 device once.
+
 ## [2.3.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.3.0) - 2026-12-07
 
 ### Changed

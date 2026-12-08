@@ -56,7 +56,7 @@ dưới; muốn thì xoá luôn.
 ## Dữ liệu của bạn và mạng
 
 Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. Arkysuite không đọc bộ nhớ, file hay lưu lượng mạng của game.
-Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi) và `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
+Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi; Secret Shop ở thư mục `secret-shop`). Đến bản 2.3.0, Secret Shop lưu dữ liệu ở `%LOCALAPPDATA%\E7SecretShop`; lần mở đầu tiên của bản mới hơn sẽ tự chuyển sang.
 
 Arkysuite hỏi `api.github.com` tối đa một lần mỗi ngày xem có bản mới không (bấm vào số phiên bản dưới Arky để tắt), và khi bạn
 bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet; nút *Báo lỗi* và *Góp ý* chỉ mở trình duyệt của bạn:
@@ -66,7 +66,7 @@ bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng intern
 | Lần mở đầu tiên, *Cập nhật dữ liệu* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Cập nhật dữ liệu*, tự cập nhật | `e7api.onstove.com` (lịch sử trận chính thức, mỗi lần một yêu cầu) |
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
-| *Báo lỗi*, *Góp ý* (từ bản 2.4.0) | Arkysuite không tự kết nối: nó mở trình duyệt của bạn tới `github.com` hoặc trang báo lỗi (`maiduchung2004.github.io`, rồi `tally.so` khi form gửi riêng đã có). Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt mở |
+| *Báo lỗi*, *Góp ý* (từ bản 2.4.0) | Arkysuite không tự kết nối: nó mở trình duyệt của bạn tới `github.com` hoặc trang báo lỗi (`maiduchung2004.github.io`), trang này chuyển báo lỗi gửi riêng sang form trên `tally.so`. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt mở |
 
 Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm dữ liệu trận mới.
 
@@ -85,7 +85,7 @@ không bao giờ đụng tới game).
 | Đường dẫn | Nội dung |
 |---|---|
 | `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
-| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng, nút GitHub và Ủng hộ, cửa sổ Báo lỗi / Góp ý |
+| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, cách ghi số, phím tắt dừng, kết nối giả lập (ADB, chụp màn hình, MaaTouch), nút GitHub và Ủng hộ, cửa sổ Báo lỗi / Góp ý |
 | `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | Bốn tool, mỗi tool một tiến trình riêng |
 | `docs/` | Trang web, logo và ảnh |
 | `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
@@ -97,18 +97,20 @@ nên phần lớn test của Secret Shop và bài tự kiểm tra của Auto Rep
 ## Lỗi và góp ý
 
 Mỗi tool có hai nút ở góc trên bên phải (từ bản 2.4.0): **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat). Menu dưới số
-phiên bản (dưới Arky) cũng có hai mục này. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Cửa sổ *Báo lỗi* cho bạn
-xem phần thông tin kỹ thuật Arkysuite gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư
-mục đã được thay bằng `<…>`. Cửa sổ này còn tạo được file gồm log và cài đặt để gửi kèm; ảnh chụp game chỉ được thêm khi bạn tích
-chọn, vì ảnh có thể hiện tên người chơi. Sau đó bạn chọn một cách gửi và trình duyệt sẽ mở ra:
+phiên bản (dưới Arky) cũng có hai mục này. Khi một tool dừng vì lỗi, cửa sổ Arkysuite còn có nút **Báo lỗi này** cạnh nút **Bắt
+đầu**. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Cửa sổ *Báo lỗi* cho bạn xem phần thông tin kỹ thuật Arkysuite
+gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>`. Cửa sổ
+này còn tạo được file gồm log và cài đặt để gửi kèm; ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người
+chơi. Sau đó bạn chọn một cách gửi và trình duyệt sẽ mở ra:
 
 - **Tiếp tục trên GitHub**: một issue công khai, thông tin kỹ thuật đã điền sẵn. Cần tài khoản GitHub (miễn phí).
 - **Gửi riêng**: một form chỉ người làm Arkysuite đọc được. Không cần tài khoản. Trình duyệt mở form với thông tin kỹ thuật đã
   điền sẵn.
 
 Arkysuite không tự gửi gì cả. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường
-dẫn trình duyệt mở (bỏ tích *Gửi kèm thông tin kỹ thuật* nếu không muốn gửi kèm). Không có tài khoản GitHub hoặc dùng
-bản cũ hơn? Hãy bắt đầu từ [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/). Ghi rõ tool, phiên bản, cỡ cửa sổ game
+dẫn trình duyệt mở (bỏ tích *Gửi kèm thông tin kỹ thuật* nếu không muốn gửi kèm). Arkysuite còn chép thông tin này, kèm các dòng
+log cuối, vào clipboard để bạn dán bằng Ctrl+V nếu ô trong form còn trống. Không có tài khoản GitHub hoặc dùng bản cũ hơn?
+Hãy bắt đầu từ [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/). Ghi rõ tool, phiên bản, cỡ cửa sổ game
 và điều bạn mong đợi; trước bản 2.4.0, nút **Đóng gói báo lỗi** (tab *Lịch sử*) của Secret Shop tạo file để gửi kèm. Vấn đề bảo mật:
 [SECURITY.md](../SECURITY.md).
 
@@ -126,4 +128,5 @@ và điều bạn mong đợi; trước bản 2.4.0, nút **Đóng gói báo l�
 
 ## Giấy phép
 
-MIT, xem [LICENSE](../LICENSE). Giấy phép áp dụng cho mã nguồn, không áp dụng cho tên gọi và hình ảnh của game.
+MIT, xem [LICENSE](../LICENSE). Giấy phép áp dụng cho mã nguồn, không áp dụng cho tên gọi và hình ảnh của game. MaaTouch đi kèm
+(dùng để bấm trong giả lập) theo giấy phép Apache License 2.0: xem [shared/maatouch](../shared/maatouch/README.md#tiếng-việt).

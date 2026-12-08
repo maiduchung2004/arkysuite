@@ -52,11 +52,11 @@ class Score(unittest.TestCase):
         self.assertEqual(score.game_score(None, [], 85, 0), 0)
 
     def test_game_scores_of_real_items(self):
-        """192 món trong ảnh chụp túi đồ (cấp 85, 88, 90; +0 tới +15; mọi chỉ số chính): chỉ số chính tool tính ra đúng số game
+        """208 món trong ảnh chụp túi đồ (cấp 85, 88, 90; +0 tới +15; mọi chỉ số chính): chỉ số chính tool tính ra đúng số game
         hiện, và Equipment Score đúng từng món."""
         with open(os.path.join(HERE, 'fixtures', 'game_scores.json'), encoding='utf-8') as f:
             cards = json.load(f)
-        self.assertEqual(len(cards), 192)
+        self.assertEqual(len(cards), 208)
         self.assertEqual({c['main'] for c in cards}, set(score.STATS))
         for c in cards:
             subs = [tuple(s) for s in c['subs']]
