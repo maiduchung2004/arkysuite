@@ -21,3 +21,4 @@ calib/
 build/
 dist/
 *.lnk
+reports/

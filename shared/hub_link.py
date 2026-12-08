@@ -5,7 +5,8 @@ Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
 Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"topmost": true}, {"compact": true},
 {"hidden": true}, {"resizable": false}, {"minsize": [w, h]}, {"busy": true} (đang tự bấm vào game), {"stay": true} (người dùng chọn
 không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp).
-Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true}.
+Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true},
+{"report": "bug" | "idea"} (menu Báo lỗi… / Góp ý… dưới Arky: tool mở cửa sổ Báo lỗi / Góp ý của chính nó).
 """
 import ctypes
 import json
@@ -70,6 +71,7 @@ class EmbeddedRoot(tk.Tk):
         self.theme, self.on_theme = theme, lambda value: None       # tool gán on_theme để đổi màu theo cửa sổ chung
         self.language = os.environ.get('ARKYSUITE_LANGUAGE')        # ngôn ngữ chung; tool gán on_language để đổi theo
         self.on_language = lambda value: None
+        self.on_report = lambda kind: None                          # tool gán on_report: mở cửa sổ Báo lỗi ('bug') / Góp ý ('idea')
         self.blocked, self.gone = None, False                       # tên tool khác đang tự bấm vào game; cửa sổ chung đã mất
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -118,6 +120,8 @@ class EmbeddedRoot(tk.Tk):
                 self.on_language(message['language'])
             if 'blocked' in message:
                 self.blocked = message['blocked']
+            if 'report' in message:
+                self.on_report(message['report'])
             if message.get('close'):
                 self.gone = 'gone' in message           # không còn ai để hỏi lại
                 if self._on_close() is False:

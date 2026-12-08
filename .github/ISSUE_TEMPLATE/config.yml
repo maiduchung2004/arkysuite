@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Không có tài khoản GitHub? / No GitHub account?"
+    url: https://maiduchung2004.github.io/arkysuite/report/
+    about: "Trang báo lỗi của Arkysuite: cách gửi riêng, không cần tài khoản. / The Arkysuite report page: how to send a report privately, with no account."
+  - name: "Báo lỗ hổng bảo mật / Report a vulnerability"
+    url: https://github.com/maiduchung2004/arkysuite/security/advisories/new
+    about: "Báo riêng cho người làm Arkysuite, không đăng công khai. / Tell the developer privately, without posting it in public."

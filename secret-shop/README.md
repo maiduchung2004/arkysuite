@@ -20,6 +20,8 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 - Checks every purchase and refresh against the gold and Skystone really spent; anything unexpected stops it and saves a screenshot.
 - About 4 seconds per refresh (1280×720 game window).
 - Live progress, history of every run, pause and resume, stop hotkey (**Ctrl+Alt+End** by default).
+- **Summon Planner** tab (from version 2.4.0): estimates how many refreshes, how much Skystone and how much gold a summon goal
+  takes. It only calculates and never clicks; see [Summon Planner](#summon-planner).
 - English / Vietnamese interface, light / dark theme.
 
 ## Use
@@ -60,22 +62,59 @@ ADB address the emulator shows in *Advanced → ADB address* (for example `127.0
 one in the list under the status line. Google Play Games for PC has no ADB, so the tool cannot use it.
 
 **Speed:** the tool uses the fastest way it knows for each emulator. In LDPlayer 9 and MuMu Player 12, it can read the screen
-straight from the emulator; in the others, it takes screenshots through ADB, which is slower. Taps and swipes go through
-MaaTouch, a small program the tool copies into the emulator. When you press **Start**, the log says which ways the tool uses.
-If a fast way stops working during a run, the tool switches to a slower one by itself and writes a line in the log.
+straight from the emulator, and in MEmu from the emulator window; in the others, it takes screenshots through ADB, which is
+slower. Taps and swipes go through MaaTouch, a small program the tool copies into the emulator. When you press **Start**, the log
+says which ways the tool uses. If a fast way stops working during a run, the tool switches to a slower one by itself and writes
+a line in the log.
+
+**MEmu** (from version 2.4.0): MEmu's ADB screenshots often come out blank, so the tool reads the game from the MEmu window
+instead. The window can be covered, but keep the game picture inside it at least 720 pixels wide (the window itself is a little
+wider because of MEmu's toolbar) and do not minimize the window. If it is minimized, the tool opens it again in the background
+while *Advanced → Restore the game when minimized* is on (this switch shows when MEmu is connected). Run only one MEmu instance
+at a time: with two or more, the tool cannot tell their windows apart and cannot read the game.
+
+## Summon Planner
+
+The **Summon Planner** tab (from version 2.4.0) estimates how many refreshes a summon goal takes. Enter the Covenant Bookmarks,
+Mystic Medals, Skystone and gold you have, and the bookmarks and medals you want. Next to each *Want* field the tab shows how
+many pulls that is (5 bookmarks or 50 medals per pull). The Gold field also takes K / M / B, for example 25M. The goal presets
+fill in **Limited guarantee (121 pulls)**, which is 605 bookmarks (a limited banner gives its hero on pull 121 at the latest),
+and **Mystic guarantee (201 pulls)**, which is 10,050 medals.
+
+The plan shows:
+
+- about how many refreshes the goal takes, and how many are enough in 9 of 10 cases;
+- the Skystone for those refreshes (3 per refresh), and in how many cases the Skystone you have is enough;
+- the gold for the purchases, and whether you have enough. When Friendship Points are ticked under *Items to buy*, the gold
+  also includes the Friendship Points the tool is likely to buy during those refreshes (18,000 gold each);
+- a warning when the goal needs an item that is not ticked under *Items to buy*, because the tool buys only ticked items.
+
+**Rates:** the plan needs the chance that a refresh shows each item. It starts from typical rates. Covenant Bookmarks show up
+in 4.2% of refreshes and Mystic Medals in 1.1%, from the [epic7db currency guide](https://epic7db.com/guides/epic-seven-currency-guide)
+(about 71 Skystone per Covenant Bookmarks purchase and about 271 per Mystic Medals purchase). Friendship Points show up in 48%,
+from the author's history (904 Friendship, 79 Covenant and 14 Mystic purchases in 1,883 refreshes). That history has only 14
+Mystic purchases (0.74%), too few to know the rate: 14 purchases fit any real rate from about 0.41% to 1.25%, 1.1% included.
+
+Your own history (*History* tab) then adjusts the typical rates: rate used = (your purchases + 2,000 × typical rate) / (your
+refreshes + 2,000), so a short history changes them a little and a long history more. The line *Rates used* shows the rates
+and where they come from, for example "Rates used: Covenant 4.2%, Mystic 0.93% per refresh (typical rates adjusted by the 1,883
+refreshes in your history)". The history counts purchases, not how often an item showed up. So runs in which an item was not
+ticked, or had reached its *Max buys* while the tool kept refreshing for other items, lower that item's rate and make its plan
+longer. When Friendship Points are ticked, the gold estimate assumes at least the typical 48% for them, even if runs without
+Friendship Points have lowered their rate in your history.
 
 ## Settings
 
 | Setting | Meaning |
 |---|---|
 | Steam / Emulator | Where the game runs. The tool remembers your choice; the first time it picks the one it finds |
-| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub and *Support Arkysuite* (coming soon) |
+| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window while it runs |
 | *Advanced:* Size + Apply | Steam only. Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
-| *Advanced:* Restore the game when minimized | Steam only. Restores the game in the background without taking focus, and writes a line in the log each time |
+| *Advanced:* Restore the game when minimized | Steam, and MEmu (read from its window). Restores the game in the background without taking focus, and writes a line in the log each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator itself |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
 | *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
@@ -104,11 +143,18 @@ If a fast way stops working during a run, the tool switches to a slower one by i
 | The game screen changed while waiting for the mouse | Go back to the Secret Shop and start again |
 | Administrator rights needed / Windows blocks the tool from clicking the game | The game runs as administrator: answer **Yes** to reopen the tool as administrator |
 | Could not read gold / Skystone | Choose 1280 × 720 or larger and press **Apply** |
-| The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (the tool waits up to 5 minutes) |
+| The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
-**Report a problem:** press **Create bug report** (*History* tab) and attach the zip it shows. For a better report, tick
-*Save diagnostic images* and make the problem happen again first.
+**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right, or
+**Report a problem…** in the *History* tab, open a small window that shows the technical details Arkysuite adds before anything is
+sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
+makes a zip to attach to the form: a new self-test, your settings, the history and the logs of the last five runs. Game screenshots go
+in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub
+account) or **Send privately** (no account needed). Your browser opens the form. Nothing is posted until you press the
+send button there; the technical details shown in the window travel in the link your browser opens. The serial number of a real phone connected over ADB is replaced by `<device>`. See
+[Problems and ideas](../README.md#problems-and-ideas). For a better report, tick *Save diagnostic images* and make the problem happen
+again first.
 
 Everything the tool saves (settings, history, logs, screenshots, bug reports) is in `%LOCALAPPDATA%\E7SecretShop`
 (**Open data folder** in the *History* tab).
@@ -122,7 +168,8 @@ With Steam, the tool captures the game with `PrintWindow` (works while it is cov
 real mouse does not move). In an emulator, `shared/adb_game.py` sends screenshots and taps through the adb server's socket; it runs the
 emulator's adb.exe only to find devices, to check that the game is open, or when the server does not answer. Screenshots come from the
 emulator's own DLL (`ldopengl` in LDPlayer, `nemu_ipc` in MuMu, see `shared/emu_capture.py`) when it has one and the DLL's frames match
-those from `screencap`; otherwise they come from `screencap`. Taps and swipes go through the bundled
+those from `screencap`; otherwise they come from `screencap`. MEmu, whose `screencap` frames are mostly white, is read from its
+render window with `PrintWindow` (`WindowCapture` in `shared/emu_capture.py`). Taps and swipes go through the bundled
 [MaaTouch](../shared/maatouch/README.md) (`shared/maatouch.py`), otherwise through `input`. The tool tells the devices apart by the
 program that listens on each device's ADB port, so it finds the right emulator even when BlueStacks and LDPlayer both use port 5555.
 Either way, it recognises screens and items by template matching.
@@ -132,7 +179,8 @@ Either way, it recognises screens and items by template matching.
 | `app.py` | Interface (Tkinter) |
 | `e7bot.py` | Engine: capture, clicks, recognition, main loop, limits |
 | `ocr.py` | Reads gold / Skystone with two independent digit readers; a number counts only when both agree |
-| `i18n.py` | Interface text in English and Vietnamese |
+| `i18n.py` | Interface text in English and Vietnamese (except the Summon Planner tab) |
+| `planner.py` | Summon Planner tab: typical rates adjusted by the history, estimates of refreshes / Skystone / gold (with its own English and Vietnamese text) |
 | `build_assets.py` | Builds the templates in `assets/` from the screenshots in `calib/` |
 | `check_vision.py`, `tests/` | Offline checks on the screenshots in `calib/` |
 

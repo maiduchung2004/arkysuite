@@ -9,10 +9,11 @@ import py_compile
 import shutil
 import sys
 
-TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py'),
+TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'),
          'auto-repeat-battle': ('app.py', 'i18n.py', 'rbsc.py'),
-         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'gamewin.py', 'i18n.py', 'record.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py',
-                          'watch.py', 'widgets.py')}
+         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'gamewin.py', 'i18n.py', 'record.py', 'speed.py', 'stove.py', 'tracker.py', 'train.py',
+                          'vision.py', 'watch.py', 'widgets.py'),
+         'gear-check': ('app.py', 'i18n.py', 'score.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [
     ('assets/*.png', 'assets'), ('assets/arkysuite.ico', 'assets'),
@@ -22,6 +23,7 @@ datas = code + [
     ('draft-helper/assets/labels', 'draft-helper/assets/labels'), ('draft-helper/assets/turn.wav', 'draft-helper/assets'),
     ('draft-helper/assets/heroes.json', 'draft-helper/assets'), ('draft-helper/assets/items.json', 'draft-helper/assets'),
     ('draft-helper/data/model.npz', 'draft-helper/data'), ('draft-helper/data/gear.json', 'draft-helper/data'),
+    ('draft-helper/data/speed.json', 'draft-helper/data'),
     ('shared/maatouch', 'shared/maatouch'),         # MaaTouch: fast taps in emulators (Apache-2.0, see its README.md)
 ]
 
@@ -42,7 +44,7 @@ a.binaries = [b for b in a.binaries if 'opencv_videoio_ffmpeg' not in b[0]]     
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='assets/arkysuite.ico', console=False, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, name='Arkysuite', upx=False)
-for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json'):      # keep the dates: the app takes the newer copy
+for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json', 'data/speed.json'):      # keep the dates: the app takes the newer copy
     shutil.copystat(f'draft-helper/{name}', os.path.join(coll.name, '_internal', 'draft-helper', name))
 # Precompile the tools' code: the .exe cannot write .pyc files, so every tool start compiled it again (20-35 ms).
 # CHECKED_HASH: Python compares the hash with the .py file before use, so file dates after installing do not matter

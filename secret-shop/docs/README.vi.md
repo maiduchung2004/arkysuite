@@ -19,6 +19,8 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 - Đối chiếu mỗi lần mua và refresh với số vàng, Skystone thực sự bị trừ; có gì bất thường là dừng và lưu ảnh màn hình.
 - Khoảng 4 giây mỗi lần refresh (cửa sổ game 1280×720).
 - Theo dõi trực tiếp, lịch sử mọi lần chạy, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**).
+- Tab **Kế hoạch triệu hồi** (từ bản 2.4.0): ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh, bao nhiêu Skystone
+  và bao nhiêu vàng. Tab này chỉ tính toán, không bấm gì; xem [Kế hoạch triệu hồi](#kế-hoạch-triệu-hồi).
 - Giao diện tiếng Việt / English, nền Sáng / Tối.
 
 ## Cách dùng
@@ -58,22 +60,59 @@ hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). M�
 dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool không dùng được.
 
 **Tốc độ:** tool dùng cách nhanh nhất mà tool biết cho từng giả lập. Với LDPlayer 9 và MuMu Player 12, tool có thể đọc màn hình
-thẳng từ giả lập; với các giả lập khác, tool chụp màn hình qua ADB nên chậm hơn. Tool bấm và vuốt qua MaaTouch, một chương trình
-nhỏ tool chép vào giả lập. Khi bấm **Bắt đầu**, nhật ký ghi tool đang dùng những cách nào. Cách nhanh hỏng giữa chừng thì tool tự
-chuyển sang cách chậm hơn và ghi một dòng vào nhật ký.
+thẳng từ giả lập, với MEmu thì đọc từ cửa sổ giả lập; với các giả lập khác, tool chụp màn hình qua ADB nên chậm hơn. Tool bấm và
+vuốt qua MaaTouch, một chương trình nhỏ tool chép vào giả lập. Khi bấm **Bắt đầu**, nhật ký ghi tool đang dùng những cách nào. Cách
+nhanh hỏng giữa chừng thì tool tự chuyển sang cách chậm hơn và ghi một dòng vào nhật ký.
+
+**MEmu** (từ bản 2.4.0): ảnh chụp qua ADB của MEmu thường ra trắng trơn, nên tool đọc game từ cửa sổ MEmu. Cửa sổ có thể bị
+che, nhưng phần hình game trong cửa sổ phải rộng ít nhất 720 px (cả cửa sổ rộng hơn một chút vì có thanh công cụ của MEmu) và cửa
+sổ không được thu nhỏ. Nếu cửa sổ bị thu nhỏ, tool tự mở lại ở phía sau khi bật *Nâng cao → Tự mở lại game khi bị thu nhỏ* (công
+tắc này hiện ra khi kết nối với MEmu). Mỗi lần chỉ mở một máy MEmu: mở từ hai máy trở lên thì tool không phân biệt được cửa sổ nên
+không đọc được game.
+
+## Kế hoạch triệu hồi
+
+Tab **Kế hoạch triệu hồi** (từ bản 2.4.0) ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh. Nhập số Covenant
+Bookmarks, Mystic Medals, Skystone, vàng đang có và số bookmark, medal muốn có. Cạnh mỗi ô *Muốn có*, tab hiện số đó bằng bao
+nhiêu lượt (mỗi lượt 5 bookmark hoặc 50 medal). Ô vàng nhận thêm K / M / B, ví dụ 25M. Các mục tiêu có sẵn điền **Chắc chắn ra
+tướng giới hạn (121 lượt)**, tức 605 bookmark (banner giới hạn chắc chắn ra tướng muộn nhất ở lượt thứ 121), và **Chắc chắn ra
+tướng Mystic (201 lượt)**, tức 10,050 medal.
+
+Kế hoạch cho biết:
+
+- cần khoảng bao nhiêu lần refresh, và bao nhiêu lần là đủ trong 9/10 trường hợp;
+- số Skystone cho chừng ấy lần refresh (3 Skystone mỗi lần), và Skystone đang có đủ trong bao nhiêu phần trăm trường hợp;
+- số vàng để mua, và có đủ vàng không. Khi Friendship Points được tích ở mục *Vật phẩm cần mua*, số vàng tính cả số lần mua
+  Friendship Points ước tính trong chừng ấy lần refresh (18,000 vàng mỗi lần);
+- cảnh báo khi mục tiêu cần một món chưa được tích ở mục *Vật phẩm cần mua*, vì tool chỉ mua các món đã chọn.
+
+**Tỉ lệ:** để tính, tab cần biết mỗi lần refresh có bao nhiêu khả năng ra từng món. Tab bắt đầu từ tỉ lệ thường gặp. Covenant
+Bookmarks hiện ra ở 4.2% số lần refresh và Mystic Medals ở 1.1%, theo
+[hướng dẫn tiền tệ của epic7db](https://epic7db.com/guides/epic-seven-currency-guide) (khoảng 71 Skystone cho mỗi lần mua
+Covenant Bookmarks và khoảng 271 cho mỗi lần mua Mystic Medals). Friendship Points hiện ra ở 48%, theo lịch sử của tác giả (904
+lần mua Friendship, 79 lần mua Covenant và 14 lần mua Mystic trong 1,883 lần refresh). Lịch sử đó chỉ có 14 lần mua Mystic
+(0.74%), quá ít để biết chắc tỉ lệ: 14 lần mua khớp với mọi tỉ lệ thật trong khoảng 0.41% đến 1.25%, kể cả 1.1%.
+
+Lịch sử của chính bạn (tab *Lịch sử*) sau đó điều chỉnh tỉ lệ thường gặp: tỉ lệ dùng để tính = (số lần mua của bạn + 2,000 × tỉ
+lệ thường gặp) / (số lần refresh của bạn + 2,000), nên lịch sử ngắn làm tỉ lệ đổi ít, lịch sử dài làm đổi nhiều hơn. Dòng *Tỉ lệ
+dùng để tính* cho biết tỉ lệ và nguồn của nó, ví dụ "Tỉ lệ dùng để tính: Covenant 4.2%, Mystic 0.93% mỗi lần refresh (tỉ lệ
+thường gặp, điều chỉnh theo 1,883 lần refresh trong lịch sử của bạn)". Lịch sử ghi số lần mua, không ghi số lần món đó hiện ra.
+Vì vậy những lần chạy không tích một món, hoặc món đó đã đủ *Mua tối đa* trong khi tool vẫn refresh tìm món khác, làm tỉ lệ của
+món đó thấp đi và kế hoạch cho món đó dài ra. Khi Friendship Points được tích, số vàng ước tính dùng ít nhất tỉ lệ thường gặp 48%
+cho Friendship Points, kể cả khi những lần chạy không tích Friendship Points đã làm tỉ lệ của món này trong lịch sử thấp đi.
 
 ## Cài đặt trong tool
 
 | Mục | Ý nghĩa |
 |---|---|
 | Steam / Giả lập | Game đang chạy ở đâu. Tool nhớ lựa chọn của bạn; lần đầu tool chọn cái nó tìm thấy |
-| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub và *Ủng hộ Arkysuite* (sắp có) |
+| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub, *Báo lỗi*, *Góp ý* và *Ủng hộ Arkysuite* (sắp có) |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Kích thước + Áp dụng | Chỉ với Steam. Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
-| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Chỉ với Steam. Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Với Steam, và MEmu (đọc từ cửa sổ). Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
 | *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
@@ -102,11 +141,18 @@ chuyển sang cách chậm hơn và ghi một dòng vào nhật ký.
 | Màn hình game đã đổi trong lúc chờ chuột thật | Quay lại Secret Shop rồi bắt đầu lại |
 | Cần quyền admin / Windows chặn tool gửi click vào game | Game đang chạy bằng quyền admin: chọn **Yes** để mở lại tool bằng quyền admin |
 | Không đọc được số vàng / Skystone | Chọn cỡ từ 1280 × 720 trở lên rồi bấm **Áp dụng** |
-| Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (tool chờ tối đa 5 phút) |
+| Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
-**Báo lỗi:** bấm **Đóng gói báo lỗi** (tab *Lịch sử*) và gửi kèm file zip tool mở ra. Muốn báo lỗi rõ hơn, bật *Lưu ảnh chẩn đoán*
-rồi cho lỗi xảy ra lại trước.
+**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải, hoặc nút **Báo lỗi…** ở tab
+*Lịch sử*, mở một cửa sổ nhỏ cho bạn xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
+chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **Tạo file** tạo một file zip để đính kèm vào form: phần tự kiểm tra mới, cài
+đặt, lịch sử và log của năm lần chạy gần nhất. Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên trong game của
+bạn. Sau đó chọn **Tiếp tục trên GitHub** (công khai, cần tài khoản GitHub miễn phí) hoặc **Gửi riêng** (không cần tài khoản):
+trình duyệt mở form. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình
+duyệt mở. Số serial của điện thoại thật nối qua ADB được
+thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Muốn báo lỗi rõ hơn, bật *Lưu ảnh chẩn đoán* rồi cho
+lỗi xảy ra lại trước.
 
 Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) nằm ở `%LOCALAPPDATA%\E7SecretShop` (nút **Mở thư mục dữ liệu** ở tab
 *Lịch sử*).
@@ -120,6 +166,8 @@ Với Steam, tool chụp game bằng `PrintWindow` (vẫn chụp được khi b�
 di chuyển). Trong giả lập, `shared/adb_game.py` chụp màn hình và bấm qua socket của adb server; tool chỉ chạy adb.exe của giả lập để tìm
 máy, xem game đã mở chưa, hoặc khi server không trả lời. Ảnh màn hình lấy từ DLL của chính giả lập (`ldopengl` của LDPlayer, `nemu_ipc`
 của MuMu, xem `shared/emu_capture.py`) nếu giả lập có DLL đó và ảnh của DLL khớp với ảnh `screencap`, không thì lấy bằng `screencap`.
+MEmu cho ảnh `screencap` gần như toàn trắng nên được đọc từ cửa sổ vẽ của nó bằng `PrintWindow` (`WindowCapture` trong
+`shared/emu_capture.py`).
 Bấm và vuốt qua [MaaTouch](../../shared/maatouch/README.md#tiếng-việt) đi kèm (`shared/maatouch.py`), không được thì bằng `input`. Tool
 phân biệt các máy theo chương trình đang nghe ở cổng ADB của từng máy, nên vẫn tìm đúng giả lập khi BlueStacks và LDPlayer cùng dùng cổng
 5555. Dù chạy ở đâu, tool cũng nhận ra màn hình, vật phẩm bằng so khớp ảnh mẫu.
@@ -129,7 +177,8 @@ phân biệt các máy theo chương trình đang nghe ở cổng ADB của từ
 | `app.py` | Giao diện (Tkinter) |
 | `e7bot.py` | Lõi: chụp, bấm, nhận diện, vòng lặp chính, giới hạn |
 | `ocr.py` | Đọc vàng / Skystone bằng hai bộ đọc chữ số độc lập; chỉ tin số khi cả hai khớp nhau |
-| `i18n.py` | Chữ trên giao diện bằng tiếng Anh và tiếng Việt |
+| `i18n.py` | Chữ trên giao diện bằng tiếng Anh và tiếng Việt (trừ tab Kế hoạch triệu hồi) |
+| `planner.py` | Tab Kế hoạch triệu hồi: tỉ lệ thường gặp điều chỉnh theo lịch sử, ước tính số lần refresh / Skystone / vàng (có chữ tiếng Anh và tiếng Việt riêng) |
 | `build_assets.py` | Dựng ảnh mẫu trong `assets/` từ ảnh chụp trong `calib/` |
 | `check_vision.py`, `tests/` | Kiểm tra không cần game trên ảnh chụp trong `calib/` |
 

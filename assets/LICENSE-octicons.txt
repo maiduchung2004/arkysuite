@@ -1,6 +1,7 @@
-The GitHub and heart icons of Arkysuite (assets/icon_github.png, assets/icon_heart.png) are drawn from Octicons
-by GitHub, https://github.com/primer/octicons, under this licence. The GitHub mark is a trademark of GitHub, Inc.,
-used here only to link to Arkysuite's page on GitHub.
+The GitHub, heart, bug and comment icons of Arkysuite (assets/icon_github.png, assets/icon_heart.png,
+assets/icon_bug.png, assets/icon_comment.png) are drawn from Octicons by GitHub (mark-github-24, heart-fill-24,
+bug-24 with a filled body, comment-fill-24), https://github.com/primer/octicons, under this licence. The GitHub mark
+is a trademark of GitHub, Inc., used here only to link to Arkysuite's page on GitHub.
 
 MIT License
 

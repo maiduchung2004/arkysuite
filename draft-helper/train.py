@@ -1,4 +1,4 @@
-"""Học từ data/matches.db và ghi data/model.npz, data/gear.json cho advisor.py.
+"""Học từ data/matches.db và ghi data/model.npz, data/gear.json cho advisor.py, data/speed.json cho tab Speed.
 
 Bốn phần, đều là mô hình tuyến tính nhỏ nên giải thích được từng gợi ý:
 - pick:     tướng nào người chơi hạng cao chọn ở lượt này, biết đồng đội, đối thủ đã pick và 4 pre-ban (softmax)
@@ -6,8 +6,10 @@ Bốn phần, đều là mô hình tuyến tính nhỏ nên giải thích đư�
 - ban:      thẻ nào của đối thủ bị ban sau draft (softmax trên 4 thẻ ban được)
 - preban:   tần suất pre-ban theo bên pick trước / sau
 gear.json chỉ là số đếm: set đồ, artifact, thanh lượt đầu trận của từng tướng trong GEAR_DAYS ngày gần nhất.
+speed.json (tab Speed, speed.save_table): với mọi cặp tướng cùng ra trận, trên các trận có thanh lượt trong speed.SPEED_DAYS
+ngày gần nhất, tướng nào có thanh lượt đầu trận cao hơn; ghi cả ngày đầu và ngày cuối của các trận đó.
 
-    python train.py              # học trên mọi trận, ghi data/model.npz
+    python train.py              # học trên mọi trận, ghi data/model.npz, data/gear.json, data/speed.json
     python train.py --evaluate   # học trên trận trước ngày TEST_FROM, chấm trên trận từ ngày đó; không ghi model
 """
 import argparse
@@ -20,6 +22,8 @@ import time
 from collections import defaultdict
 
 import numpy as np
+
+import speed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or HERE
@@ -589,4 +593,5 @@ if __name__ == '__main__':
     else:
         save_model(data)
         print(f'saved {os.path.relpath(MODEL, DATA)}, gear of {save_gear()} matches')
+        print(f'saved {os.path.relpath(speed.SPEED, DATA)}, {speed.save_table(DB)} hero pairs')
     print(f'{time.time() - start:.0f} s')

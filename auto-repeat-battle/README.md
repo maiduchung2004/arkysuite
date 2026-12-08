@@ -21,11 +21,17 @@ tool waits until you open it again. The *History* tab lists every run.
 
 | Setting | Meaning |
 |---|---|
-| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub and *Support Arkysuite* (coming soon) |
+| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* Max minutes per battle | A battle that takes longer stops the run |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
+
+The **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) buttons at the top right (from version 2.4.0) open a small
+window, and from there your browser on a GitHub form or on the [report page](https://maiduchung2004.github.io/arkysuite/report/)
+(to send privately, without an account). A problem report adds technical details that you see first (game window
+size, run settings, why the last run stopped) and can include a file with the logs of the last three runs. Nothing is posted until
+you press the send button there; the technical details shown in the window travel in the link your browser opens.
 
 ## Safety
 

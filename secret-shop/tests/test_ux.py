@@ -26,6 +26,7 @@ class FakeBot:
 
 def main():
     results = []
+    default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
     i18n.set_language('vi')
 
     # 1. chỉ một tool: lần gọi thứ hai cùng tên -> False
@@ -92,7 +93,11 @@ def main():
 
     # 3-6: giao diện
     ui_data({'language': 'vi', 'limits': {'max_refreshes': 10}})
-    game = tk.Toplevel()
+    # Cửa sổ game giả có master riêng, test tự đóng: tk.Toplevel() không có master tự tạo một cửa sổ Tk mặc định không
+    # ai đóng, còn sống suốt các module chạy sau trong cùng tiến trình run_tests.py (đã làm hỏng một test của planner)
+    owner = tk.Tk()
+    owner.withdraw()                    # chỉ làm master, không cần hiện
+    game = tk.Toplevel(owner)
     game.geometry('1280x720+40+40')
     game.update()
     hwnd = ctypes.windll.user32.GetParent(game.winfo_id())
@@ -195,7 +200,9 @@ def main():
         a.on_close()
     finally:
         app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror = real
-        game.destroy()
+        owner.destroy()                 # đóng cả cửa sổ game giả
+    results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
+                    tk._default_root is default_root, repr(tk._default_root)))
     return report(results)
 
 

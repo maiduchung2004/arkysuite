@@ -5,27 +5,31 @@ import json
 import os
 import queue
 import re
-import subprocess
+import shutil
 import sys
 import threading
 import time
+import traceback
 import webbrowser
 import tkinter as tk
-import zipfile
 from tkinter import font as tkfont, messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
 import e7bot
 import i18n
+import numfmt
+import planner
+import report
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
-from adb_game import BLUESTACKS_CONF, AdbGame, detect_emulators, enable_bluestacks_adb
-from hotkey import Hotkey, HotkeyTaken
+from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators, enable_bluestacks_adb
+from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
                       play_sound)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
+TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
 DEFAULT_HOTKEY = 'ctrl+alt+end'      # End không ra ký tự khi đi với Ctrl+Alt (AltGr), khác với Ctrl+Alt+chữ cái
 OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'   # mặc định tới 2.1.0, trùng phím chụp màn hình của Zalo PC: đổi sang mặc định mới
 # "Cách bật ADB": mục Giả lập trong README đúng ngôn ngữ đang dùng
@@ -72,6 +76,13 @@ MODIFIER_KEYSYMS = {'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Shift_L', 'Shif
                     'Meta_L', 'Meta_R', 'Super_L', 'Super_R', 'Caps_Lock', 'Num_Lock'}
 TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))     # bit trong event.state của Tk trên Windows
 
+# Cài đặt trong file báo lỗi (report.settings_text): chỉ các khoá này; mục tiêu, giới hạn và số của Kế hoạch triệu hồi
+# tách ra từng dòng (report_settings)
+REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
+                   + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'diagnostics', 'tracker', 'sound', 'hotkey',
+                      'window_size', 'theme', 'language'] + [f'planner.{key}' for key, _, _ in planner.FIELDS])
+ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")      # máy trong lỗi của adb: device 'R5CT...' not found
+
 
 def size_text(size):
     return f'{size[0]} × {size[1]}'
@@ -97,7 +108,8 @@ def clean_settings(data):
               'window_size': pair, 'app_pos': pair, 'tracker_pos': pair,
               'theme': lambda v: isinstance(v, str), 'language': lambda v: isinstance(v, str),
               'hotkey': lambda v: isinstance(v, str), 'limit_master': lambda v: v is None or isinstance(v, str),
-              'source': lambda v: v in ('steam', 'emulator'), 'adb_serial': lambda v: isinstance(v, str)}
+              'source': lambda v: v in ('steam', 'emulator'), 'adb_serial': lambda v: isinstance(v, str),
+              'planner': lambda v: isinstance(v, dict)}
     checks.update({k: lambda v: isinstance(v, bool) for k in ('auto_restore', 'pin_game', 'tap_delay', 'tap_offset',
                                                               'sound', 'tracker', 'diagnostics')})
     out = {k: v for k, v in data.items() if k not in checks or checks[k](v)}
@@ -192,7 +204,7 @@ class App:
         self.hub = root if isinstance(root, EmbeddedRoot) else None      # đang nằm trong cửa sổ chung Arkysuite
         if not self.hub:
             self.root.withdraw()        # chạy riêng: dựng xong mới hiện, cửa sổ hiện một lần đã vẽ đủ (không loé trắng, đổi cỡ)
-        self.root.title('E7 Secret Shop - Steam')
+        self.root.title(TITLE + ' - Steam')
         self.root.resizable(False, False)       # cỡ cố định, chung cho mọi tool (TOOL_SIZE)
         self.q = queue.Queue()
         self.bot = None
@@ -223,10 +235,24 @@ class App:
             self.theme_var.set(self.hub.theme)
             self.hub.on_theme = self.set_theme
             self.hub.on_language = self.set_language
+            self.hub.on_report = self.open_report   # menu Báo lỗi… / Góp ý… của cửa sổ chung: mở cửa sổ của chính tool
         if self.theme_var.get() not in THEMES:
             self.theme_var.set('light')
         self.style.theme_use('clam')
         self.skin.apply(self.palette())     # ảnh vẽ sẵn (biểu tượng ⓘ...) cần có trước khi dựng giao diện
+        # Báo lỗi / Góp ý (shared/report.py): hai nút góc trên, nút Báo lỗi… ở tab Lịch sử, lời mời sau một lỗi bất ngờ.
+        # make_file chạy ở luồng riêng (không đụng widget / biến Tk); busy: bot đang chạy / đang quét thử
+        self.last_error = ''                # lỗi bất ngờ gần nhất trong giao diện (report_error)
+        self._error_seen = ''               # ... nguyên văn, để lỗi lặp lại liền (mỗi lần poll) chỉ ghi một lần
+        # mọi số serial máy Android thật đã thấy trong lần chạy tool này (remember_devices): lần tìm mới thay máy cũ mà
+        # nhật ký vẫn còn serial cũ -> hide_devices vẫn che. frozenset gán lại cả cục: luồng tạo file báo lỗi đọc an toàn
+        self._seen_serials = frozenset()
+        self.report_making = False          # đang tạo file báo lỗi (tự kiểm tra có thể đang nối ADB): Bắt đầu / Quét thử chờ
+        self.report_ctx = {'tool': TITLE, 'key': 'secret-shop', 'version': VERSION, 'data': e7bot.DATA,
+                           'details': self.report_details, 'last_error': lambda: self.hide_devices(self.last_error),
+                           'log_tail': self.report_log_tail, 'make_file': self.files_for_report, 'pictures': 'game', 'busy_note': True,
+                           'busy': self.busy, 'latest': lambda: report.latest_known()}
+        self.root.report_callback_exception = self.report_error
         self._texts = []        # (widget, key, tham số, viết hoa) để đổi chữ khi đổi ngôn ngữ
         self._settings_widgets = []     # (widget, trạng thái bình thường): khoá lại khi bot đang chạy
         pos = self.settings.get('app_pos')
@@ -237,7 +263,7 @@ class App:
         main.pack(fill='both', expand=True)
 
         # Hàng trên cùng (giống mọi tool trong Arkysuite): trạng thái bên trái; 4 nút cố định bên phải: âm báo khi
-        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền
+        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền; rồi nhóm liên kết GitHub, Báo lỗi, Góp ý, Ủng hộ
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, 8))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
@@ -246,7 +272,7 @@ class App:
         self.pin_var = tk.BooleanVar(value=self.settings.get('pin_game', False))
         self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin, 'size': self.show_tracker,
                                                'theme': self.toggle_theme}, dict.fromkeys(IconBar.ORDER, ''),
-                           lang=i18n.get_language)
+                           lang=i18n.get_language, report=self.open_report)
         self.bar.frame.pack(side='right')
         self.theme_btn = self.bar.buttons['theme']
 
@@ -270,11 +296,13 @@ class App:
         track = ttk.Frame(sec, style='SegTrack.TFrame')
         track.pack(anchor='w', pady=(0, 6))
         self.source_var = tk.StringVar(value=self.initial_source())
+        self.source_btns = []                   # khoá khi bot đang chạy (lock_settings) và khi đang quét thử (scan)
         for value, key in (('steam', 'src_steam'), ('emulator', 'src_emulator')):
             seg = self._tr(ttk.Radiobutton(track, variable=self.source_var, value=value, style='Seg.TRadiobutton',
                                            width=9, command=self.change_source), key)
             seg.pack(side='left')
             self._settings_widgets.append((seg, 'normal'))
+            self.source_btns.append(seg)
         row = self.win_row = ttk.Frame(sec, style='CardInner.TFrame')
         row.pack(fill='x')
         find_btn = self._tr(ttk.Button(row, command=self.find_game, style='Card.TButton'), 'btn_find')
@@ -358,6 +386,9 @@ class App:
         apply_btn.pack(side='left', padx=6)
         self._settings_widgets += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
         self.restore_var = self.add_switch(self.steam_adv, 'auto_restore', 'auto_restore', True, pady=4)
+        # Giả lập chụp qua cửa sổ (MEmu): thu nhỏ thì không chụp được -> cùng công tắc, chỉ hiện khi máy đang chọn là loại đó
+        self.emu_restore = ttk.Frame(self.emu_adv, style='CardInner.TFrame')
+        self.add_switch(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
         self.tap_delay_var = self.add_switch(adv, 'opt_tap_delay', 'tap_delay', False)
         self.tap_offset_var = self.add_switch(adv, 'opt_tap_offset', 'tap_offset', False, info=self.show_tap_help)
         self.diag_var = self.add_switch(adv, 'opt_diag', 'diagnostics', False)
@@ -455,7 +486,7 @@ class App:
         bottom = ttk.Frame(tab, padding=(6, 4))
         bottom.pack(side='bottom', fill='x')
         self._tr(ttk.Button(bottom, command=self.open_data_folder), 'btn_open_data').pack(side='right')
-        self.report_btn = self._tr(ttk.Button(bottom, command=self.make_report), 'btn_report')
+        self.report_btn = self._tr(ttk.Button(bottom, command=self.open_report), 'btn_report')     # cửa sổ Báo lỗi
         self.report_btn.pack(side='right', padx=(0, 6))
         self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
@@ -472,6 +503,13 @@ class App:
         scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
         self.history.bind('<<TreeviewSelect>>', lambda e: self.show_history_reason())
+        # Kế hoạch triệu hồi: chỉ tính toán từ lịch sử, không đụng tới game (planner.py). Planner biết món nào đang được
+        # tích mua (bot mua cả Friendship: tốn thêm vàng); tích / bỏ tích một món thì planner tính lại
+        self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, e7bot.LOGS, self.settings.get('planner', {}),
+                                          ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
+        self.tabs.add(self.planner)
+        for var in self.target_vars.values():
+            var.trace_add('write', lambda *a: self.planner.schedule())
 
         self.change_language()
         self.apply_theme()
@@ -510,11 +548,11 @@ class App:
             self._icons[key] = img
         return self._icons[key]
 
-    def add_switch(self, parent, key, setting, default, lock=True, command=None, pady=0, info=None):
+    def add_switch(self, parent, key, setting, default, lock=True, command=None, pady=0, info=None, var=None):
         """Công tắc gạt (chữ `key`, giá trị đã lưu `setting`, mặc định `default`); `lock`: khoá khi bot đang chạy;
-        `info`: hàm của biểu tượng ⓘ đặt ngay sau công tắc. Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES
-        khung hình (~70 ms) thay vì nhảy ngay. Trả về biến."""
-        var = tk.BooleanVar(value=self.settings.get(setting, default))
+        `info`: hàm của biểu tượng ⓘ đặt ngay sau công tắc; `var`: dùng chung biến của một công tắc khác (cùng cài đặt ở
+        hai chỗ). Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES khung hình (~70 ms) thay vì nhảy ngay. Trả về biến."""
+        var = var or tk.BooleanVar(value=self.settings.get(setting, default))
         if info:
             row = ttk.Frame(parent, style='CardInner.TFrame')
             row.pack(anchor='w', pady=(pady, 0))
@@ -638,6 +676,8 @@ class App:
             widget.config(text=text.upper() if upper else text)
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
+        self.tabs.tab(2, text=planner.pt('tab_planner'))
+        self.planner.retranslate()
         for name, key, _ in HISTORY_COLUMNS:
             self.history.heading(name, text=t(key) if key in i18n.STRINGS else key,
                                  anchor='w' if name == 'when' else 'e')    # tiêu đề căn như số trong cột
@@ -646,6 +686,7 @@ class App:
         if self.tracker:
             self.tr_stop.config(text=t('btn_stop'))
         self.stop_btn.config(text=self.stop_text())
+        self.show_title()
         self.show_sky_equiv()
         self.render_bar()
         self.update_pause_btn()
@@ -843,6 +884,7 @@ class App:
             'diagnostics': self.diag_var.get(),
             'hotkey': self.hotkey,
             'tracker_pos': self.tracker_position(),
+            'planner': self.planner.values(),
         }
         try:       # ghi ra file tạm rồi thay hẳn: tắt máy / đầy ổ giữa chừng không làm hỏng settings.json đang có
             os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
@@ -955,6 +997,7 @@ class App:
             if repin:
                 self.pin_game(False)            # tìm lại ra máy / cửa sổ khác: bỏ ghim cửa sổ cũ, ghim cửa sổ mới
             self.emu_window, self.window = game, game
+            self.remember_devices()
             if repin and box[0]:
                 self.pin_game(True)
             old.close()
@@ -998,9 +1041,16 @@ class App:
         self.window_found = False
         (self.steam_adv if emu else self.emu_adv).pack_forget()
         (self.emu_adv if emu else self.steam_adv).pack(fill='x')
+        self.show_title()
+
+    def show_title(self):
+        """Tên cửa sổ (khi chạy riêng) theo nguồn đang chọn: Secret Shop - Steam / - Emulator."""
+        self.root.title(TITLE + ' - ' + t('src_emulator' if self.emulator_mode() else 'src_steam'))
 
     def change_source(self):
         if self.bot or self.scanning:
+            # nút đã đổi biến trước khi gọi hàm này: trả nút về nguồn bot / lần quét đang dùng (như ô chọn máy)
+            self.source_var.set('emulator' if self.window is self.emu_window else 'steam')
             return
         if self.pin_var.get() and self.window_found:
             self.pin_game(False)                # bỏ ghim cửa sổ cũ (trả về như trước)
@@ -1026,6 +1076,7 @@ class App:
         if pinned:
             self.pin_game(False)                # bỏ ghim cửa sổ của máy cũ (trả về như trước khi ghim)
         if 0 <= i < len(self.emu_window.devices) and self.emu_window.select(self.emu_window.devices[i][1]):
+            self.remember_devices()
             self.emu_window.read_size()
             self.window_size = self.emu_window.size
             self.show_window_status()
@@ -1036,6 +1087,7 @@ class App:
         """Địa chỉ ADB tự nhập (vd. 127.0.0.1:5555 cho BlueStacks Hyper-V); để trống = tự dò."""
         value = self.adb_var.get().strip() or None
         if value != self.emu_window.wanted:
+            self.remember_devices()             # địa chỉ cũ có thể đã nằm trong nhật ký
             self.emu_window.wanted = value
             if self.emulator_mode() and not self.bot:
                 self.find_game()
@@ -1061,6 +1113,13 @@ class App:
             self.show_rows(None)
             return
         self.win_label.config(text='● ' + text, foreground=c['ok'] if self.window_found else c['bad'])
+        by_window = self.window_found and w.emulator in WINDOW_CAPTURE
+        if by_window != bool(self.emu_restore.winfo_manager()):
+            if by_window:
+                self.emu_restore.pack(fill='x')
+            else:
+                self.emu_restore.pack_forget()
+            self.fit_window()
         if self.window_found and len(w.devices) > 1:
             self.device_box.config(values=[f'{name} · {serial}' for name, serial in w.devices],
                                    width=max(len(f'{n} · {s}') for n, s in w.devices))
@@ -1185,6 +1244,9 @@ class App:
     def scan(self):
         if self.bot or self.scanning:
             return
+        if self.report_making:                  # tự kiểm tra của file báo lỗi có thể đang nối ADB: không mở thêm kết nối
+            self.log(t('log_report_making'), 'warn')
+            return
         if not self.ready_window() or not self.check_admin() or not self.ensure_game_size():
             return
         self.scanning = True
@@ -1194,11 +1256,16 @@ class App:
         self.scan_btn.config(state='disabled')
         self.start_btn.config(state='disabled')
         self.device_box.config(state='disabled')    # quét trên máy đang chọn: không đổi máy giữa chừng
+        for seg in self.source_btns:                # ... và không đổi Steam / Giả lập giữa chừng
+            seg.config(state='disabled')
         self.log(t('log_scanning'))
+        # biến Tk: đọc ở luồng giao diện. Bot của lần quét theo công tắc này như khi Bắt đầu (Steam lẫn giả lập)
+        restore = self.restore_var.get()
 
         def work():
             try:
-                result = scan_once(self.window)
+                result = scan_once(self.window, auto_restore=restore,
+                                   log=lambda m, level='info': self.q.put(('log', (m, level))))
             except Exception as e:
                 result = t('scan_error', e=repr(e))
             self.q.put(('scan_done', result))
@@ -1207,6 +1274,9 @@ class App:
 
     def start(self):
         if self.bot or self.scanning:
+            return
+        if self.report_making:                  # như scan(): chờ file báo lỗi tạo xong
+            self.log(t('log_report_making'), 'warn')
             return
         if not self.ready_window():
             return
@@ -1250,7 +1320,10 @@ class App:
         if self.pin_var.get():
             self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
         w, h = self.window_size
-        where = (f'{self.window.emulator} ({self.window.serial}, {w} × {h})' if self.emulator_mode()
+        if self.emulator_mode():
+            self.remember_devices()
+        # serial máy Android thật hiện là <device> (giả lập giữ nguyên): số máy không vào nhật ký / báo lỗi
+        where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.log(t('log_source', where=where))
         self.bot.start()
@@ -1348,18 +1421,112 @@ class App:
         before = topmost_before(hwnd)
         return before is None or self.window.set_topmost(before)
 
-    def make_report(self):
-        """Đóng gói báo lỗi (chạy nền): tự kiểm tra rồi nén cài đặt, lịch sử, log, ảnh lỗi / chẩn đoán gần nhất vào một
-        file zip; xong thì mở File Explorer tại file đó."""
-        self.report_btn.config(state='disabled')
-        self.log(t('log_report_start'))
+    # ------------------------------------------------------------ báo lỗi / góp ý
+    def open_report(self, kind='bug'):
+        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: nút con bọ / bong bóng thoại ở góc trên và nút
+        Báo lỗi… ở tab Lịch sử. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
+        if kind == 'bug':
+            self.save_settings()            # file báo lỗi đọc cài đặt đã lưu: lưu trước cho khớp với giao diện lúc này
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
-        def work():
+    def busy(self):
+        """Bot đang chạy hoặc đang quét thử: cửa sổ Báo lỗi không tự kiểm tra lại (không mở thêm kết nối ADB), không mời
+        báo lỗi bằng hộp thoại đè lên game."""
+        return bool(self.bot or self.scanning)
+
+    def report_details(self):
+        """Các dòng riêng của Secret Shop trong phần thông tin kỹ thuật (nhãn tiếng Anh): game ở đâu và cỡ, cách chụp /
+        bấm, trạng thái, lý do dừng gần nhất, tuỳ chọn. Không có số serial của máy Android thật, tài khoản hay tên trong
+        game. Chạy ở luồng giao diện (lúc mở cửa sổ)."""
+        w = self.window
+
+        def on(var):
+            return 'on' if var.get() else 'off'
+        lines = [('Tool window', 'inside Arkysuite' if self.hub else 'standalone')]
+        if self.emulator_mode():
+            where = (f'emulator {w.emulator}' if self.window_found
+                     else f'emulator not connected ({"searching" if self.searching else w.problem or "not found"})')
+            size = f'screen {w.size[0]} x {w.size[1]}' if w.size[0] else 'screen size unknown'
+            if w.frame_width:
+                size += f', frame {w.frame_width} px'
+            capture = w.methods.get('capture') or 'not chosen yet'
+            if w.methods.get('capture_ms') is not None:
+                capture += f' ({numfmt.number(w.methods["capture_ms"])} ms)'
+            lines += [('Game', f'{where}, {size}'), ('Capture', capture), ('Input', w.methods.get('touch') or 'not chosen yet'),
+                      ('ADB', f'{w.transport or "not connected"}, address {"typed" if w.wanted else "automatic"}')]
+        else:
+            found = self.window_found and w.alive()
+            where = (f'Steam, window {self.window_size[0]} x {self.window_size[1]}, content {w.content_width()} px'
+                     if found else 'Steam, game window not found')
+            lines += [('Game', where), ('Capture', 'PrintWindow'), ('Input', 'PostMessage')]
+        status = self.last_stats.status if self.last_stats is not None and self.run_state == 'running' else None
+        lines += [('Run state', self.run_state + (f' ({status})' if status else '')),
+                  ('Last stop', next(iter(self.history_reasons.values()), '') or 'none'),
+                  ('Options', f'diagnostics {on(self.diag_var)}, random tap delay {on(self.tap_delay_var)}, random tap '
+                              f'offset {on(self.tap_offset_var)}, restore minimized game {on(self.restore_var)}')]
+        return [(label, self.hide_devices(str(value))) for label, value in lines]
+
+    def report_log_tail(self):
+        """Các dòng cuối của nhật ký cho báo lỗi (luồng giao diện), số serial máy Android thật đã thay."""
+        lines = self.log_box.get('1.0', 'end-1c').splitlines()[-report.LOG_LINES:]
+        return self.hide_devices('\n'.join(lines))
+
+    def hide_devices(self, text):
+        """Số serial của máy Android thật (không phải giả lập) -> <device> trong chữ của báo lỗi: các máy dò thấy ở lần
+        tìm gần nhất, địa chỉ tự nhập, mọi máy đã thấy trong lần chạy tool này (remember_devices: lần tìm mới đã thay máy
+        cũ mà nhật ký còn serial cũ), và máy nêu trong lỗi của adb (device '...'). Không đụng Tk: chạy được ở luồng riêng."""
+        w = self.emu_window
+        seen = self._seen_serials | {s for _, s in w.devices} | {w.serial, w.wanted}
+        for serial in sorted(seen, key=lambda s: -len(s or '')):
+            if serial and device_text(serial) != serial:
+                text = re.sub(rf'(?<![\w.:-]){re.escape(serial)}(?![\w.:-])', '<device>', text)
+        return ADB_DEVICE.sub(lambda m: m.group(1) + device_text(m.group(2)) + m.group(3), text)
+
+    def remember_devices(self):
+        """Thêm số serial máy Android thật của lần tìm / máy đang chọn / địa chỉ tự nhập vào _seen_serials (cả lần chạy
+        tool): gọi sau mỗi lần tìm (find_game), chọn máy, đổi địa chỉ ADB và lúc Bắt đầu."""
+        w = self.emu_window
+        found = {s for _, s in w.devices} | {w.serial, w.wanted}
+        self._seen_serials = self._seen_serials | {s for s in found if s and device_text(s) != s}
+
+    def files_for_report(self, pictures):
+        """ctx['make_file'] của cửa sổ Báo lỗi (luồng riêng): bot đang chạy / đang quét thử thì không tự kiểm tra lại.
+        Trong lúc tạo (report_making), Bắt đầu / Quét thử bị từ chối: bot không chạy song song với lần tự kiểm tra đang
+        nối ADB (tự kiểm tra chỉ xem bot có chạy không một lần, lúc bắt đầu)."""
+        self.report_making = True
+        try:
+            return report_files(pictures, live=not self.busy(), hide=self.hide_devices)
+        finally:
+            self.report_making = False
+
+    def report_error(self, exc, val, tb):
+        """Lỗi bất ngờ trong giao diện (callback của Tk): ghi logs/app_error.log như các tool khác (chạy bằng pythonw không
+        có console) và một dòng đỏ trong nhật ký, rồi mời báo lỗi một lần mỗi lần chạy (report.ask_after_error). Bot đang
+        chạy thì chỉ ghi, không bật hộp nào đè lên game (Secret Shop chưa từng có hộp báo lỗi riêng). Cùng một lỗi lặp lại
+        liền (vd. mỗi lần poll) chỉ ghi lần đầu."""
+        text = ''.join(traceback.format_exception(exc, val, tb))
+        if text == self._error_seen:
+            return
+        self._error_seen = text
+        try:
+            os.makedirs(e7bot.LOGS, exist_ok=True)
+            with open(os.path.join(e7bot.LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
+                f.write(f'--- {time.strftime("%Y-%m-%d %H:%M:%S")}\n{text}\n')
+        except OSError:
+            pass
+        if sys.stderr:                      # như trước (Tk in ra stderr): trong cửa sổ chung là logs/secret-shop.log
             try:
-                self.q.put(('report', build_report()))
-            except Exception as e:
-                self.q.put(('report_fail', repr(e)))
-        threading.Thread(target=work, daemon=True).start()
+                sys.stderr.write('Exception in Tkinter callback\n' + text)
+            except (OSError, ValueError):
+                pass
+        frames = ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))      # loại lỗi, nội dung, 3 bước cuối
+        self.last_error = ''.join(traceback.format_exception_only(exc, val)).strip() + '\n' + frames.rstrip()
+        short = f'{exc.__name__}: {val}'
+        try:
+            self.log(t('err_app', e=short), 'error')
+            report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(), short)
+        except Exception:                   # cửa sổ đang đóng...: lỗi đã nằm trong app_error.log
+            pass
 
     def open_data_folder(self):
         os.makedirs(e7bot.DATA, exist_ok=True)
@@ -1375,7 +1542,7 @@ class App:
             return
         self.tracker_pos = [self.root.winfo_x(), self.root.winfo_y()]
         tr = tk.Toplevel(self.root)
-        tr.title('E7 Secret Shop')
+        tr.title(TITLE)
         tr.resizable(False, False)
         tr.attributes('-topmost', True)
         # cửa sổ thường (không phải toolwindow): có nút thu nhỏ + có trên taskbar để mở lại sau khi thu nhỏ
@@ -1453,15 +1620,10 @@ class App:
                         self.scan_btn.config(state='normal')
                         self.start_btn.config(state='normal')
                         self.device_box.config(state='readonly')
+                        for seg in self.source_btns:
+                            seg.config(state='normal')
                 elif kind == 'finish':
                     self.finish()
-                elif kind == 'report':
-                    self.report_btn.config(state='normal')
-                    self.log(t('log_report_done', path=data), 'done')
-                    reveal(data)
-                elif kind == 'report_fail':
-                    self.report_btn.config(state='normal')
-                    self.log(t('err_report', e=data), 'error')
         except queue.Empty:
             pass
         if self.bot:
@@ -1565,6 +1727,7 @@ class App:
         self.totals = e7bot.history_totals(rows)
         self.render_totals()
         self.show_history_reason()
+        self.planner.reload_history()
 
     def render_totals(self):
         """Hai dòng tổng cộng mọi lần chạy ở tab Lịch sử, kèm trung bình bao nhiêu Skystone ra một lần mua mỗi món."""
@@ -1607,7 +1770,7 @@ class App:
 def selftest():
     """--selftest: kiểm tra bản cài (ảnh mẫu, cửa sổ game; chỉ chụp màn hình, không bấm gì),
     ghi kết quả ra selftest.txt trong thư mục dữ liệu. Trả về mã thoát 0 nếu ảnh mẫu tải được."""
-    lines = [f'E7 Secret Shop (Arkysuite {VERSION})', f'frozen={getattr(sys, "frozen", False)} code={e7bot.ROOT} '
+    lines = [f'{TITLE} (Arkysuite {VERSION})', f'frozen={getattr(sys, "frozen", False)} code={e7bot.ROOT} '
              f'data={e7bot.DATA}']
     vision = None
     try:
@@ -1625,7 +1788,7 @@ def selftest():
             emu = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H))
             if emu.find(emus):
                 img = emu.capture()
-                lines.append(f'emulator: {emu.emulator} {emu.serial} {emu.size[0]}x{emu.size[1]} '
+                lines.append(f'emulator: {emu.emulator} {device_text(emu.serial)} {emu.size[0]}x{emu.size[1]} '
                              f'game open={emu.game_open()} shop={vision.is_shop(img) if img is not None and vision else None}')
             else:
                 lines.append(f'emulator: not connected ({emu.problem})')
@@ -1656,54 +1819,91 @@ def selftest():
     return 0 if vision is not None else 1
 
 
-def hide_home(data):
-    """Thay thư mục người dùng (có tên người dùng Windows) trong nội dung file, kể cả dạng \\\\ của JSON / repr và dạng /."""
-    home = os.environ.get('USERPROFILE') or os.path.expanduser('~')
-    for form in (home.replace('\\', '\\\\'), home, home.replace('\\', '/')):
-        data = re.sub(re.escape(form.encode()), b'%USERPROFILE%', data, flags=re.I)
-    return data
+def device_text(serial):
+    """Số serial ADB trong chữ của báo lỗi / tự kiểm tra: của giả lập (emulator-5554, 127.0.0.1:5555) thì giữ, của máy
+    Android thật (số máy, địa chỉ mạng) thì <device>."""
+    return serial if serial and report.EMULATOR_SERIAL.fullmatch(serial) else '<device>'
 
 
-def build_report():
-    """File zip để báo lỗi trong <dữ liệu>/reports: selftest.txt (chạy mới), settings.json, history.csv, 5 log chạy
-    gần nhất, 20 ảnh lỗi gần nhất, ảnh lúc lỗi của 2 lần chạy gần nhất và 60 ảnh chẩn đoán mới nhất. Tên người dùng Windows
-    trong đường dẫn được thay bằng %USERPROFILE%. Trả về đường dẫn file zip."""
-    selftest()
-    logs = e7bot.LOGS
+def report_settings(settings):
+    """Cài đặt cho file báo lỗi: chỉ các khoá REPORT_SETTINGS, giá trị đúng / sai, số hoặc lựa chọn đã biết; chữ khác thành
+    <text> (report.settings_text). Địa chỉ ADB tự nhập chỉ hiện khi là địa chỉ của giả lập."""
+    flat = dict(settings)
+    for group in ('targets', 'limits', 'planner'):
+        flat.update({f'{group}.{k}': v for k, v in (settings.get(group) or {}).items()})
+    if isinstance(settings.get('window_size'), list):
+        flat['window_size'] = size_text(settings['window_size'])
+    adb = str(settings.get('adb_serial') or '')
+    flat['adb_address'] = device_text(adb) if adb else 'automatic'
+    hotkey = settings.get('hotkey')
+    try:
+        parse_hotkey(hotkey)                # phím tắt hợp lệ (chọn bằng cách nhấn phím, không phải chữ gõ tay): hiện ra
+    except (ValueError, AttributeError):
+        hotkey = DEFAULT_HOTKEY
+    choices = {'source': ('steam', 'emulator'), 'theme': THEMES, 'language': tuple(i18n.LANGUAGES),
+               'window_size': [size_text(s) for s in WINDOW_SIZES], 'hotkey': (DEFAULT_HOTKEY, hotkey),
+               'adb_address': (flat['adb_address'],)}
+    return report.settings_text(flat, REPORT_SETTINGS, choices)
+
+
+def report_files(pictures, live=True, hide=None):
+    """Các file của file báo lỗi (ctx['make_file'] của cửa sổ Báo lỗi; chạy ở luồng riêng, không đụng Tk): selftest.txt
+    (tự kiểm tra mới, chỉ khi `live`: bot đang chạy thì không, để không mở thêm kết nối ADB), cài đặt đã lưu
+    (report_settings), history.csv, cuối app_error.log, 5 log chạy gần nhất; tích `pictures` thì thêm 20 ảnh lỗi gần nhất,
+    ảnh lúc lỗi của 2 lần chạy gần nhất và 60 ảnh chẩn đoán mới nhất (report.make_zip lấy ảnh mới trước tới khi đủ cỡ).
+    `hide`: thay số serial máy Android thật trong chữ (file nào có thay thì chép ra reports/parts). report.make_zip che
+    tiếp tên người dùng, thư mục... Trả về [(tên trong zip, đường dẫn, là chữ?)]."""
+    logs, parts = e7bot.LOGS, os.path.join(e7bot.DATA, 'reports', 'parts')
+    shutil.rmtree(parts, ignore_errors=True)       # phần của lần trước
+    os.makedirs(parts, exist_ok=True)
 
     def newest(pattern, n):
         return sorted(glob.glob(pattern), key=os.path.getmtime)[-n:]
-    files = [(os.path.join(e7bot.DATA, name), name) for name in ('selftest.txt', 'settings.json')]
-    picked = ([os.path.join(logs, 'history.csv')] + newest(os.path.join(logs, 'run_*.log'), 5)
-              + newest(os.path.join(logs, '*.png'), 20))
-    # ảnh lúc lỗi của 2 lần chạy gần nhất + 60 ảnh chẩn đoán mới nhất của lần chạy cuối: đủ để xem, file vẫn nhẹ
-    folders = [d for d in sorted(glob.glob(os.path.join(logs, 'diag', 'run_*')), key=os.path.getmtime)
-               if glob.glob(os.path.join(d, '*.jpg'))]
-    for folder in folders[-2:]:
-        picked += sorted(glob.glob(os.path.join(folder, '*_error_*.jpg')))
-    if folders:
-        normal = [f for f in sorted(glob.glob(os.path.join(folders[-1], '*.jpg'))) if '_error_' not in f]
-        picked += normal[-60:]
-    files += [(f, 'logs/' + os.path.relpath(f, logs).replace(os.sep, '/')) for f in picked]
-    out = os.path.join(e7bot.DATA, 'reports')
-    os.makedirs(out, exist_ok=True)
-    path = os.path.join(out, f'E7SecretShop-report-{time.strftime("%Y%m%d_%H%M%S")}.zip')
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        for src, name in files:
-            if os.path.isfile(src) and name.endswith(('.png', '.jpg')):
-                z.write(src, name)
-            elif os.path.isfile(src):
-                with open(src, 'rb') as f:
-                    z.writestr(name, hide_home(f.read()))
-    return path
 
-
-def reveal(path):
-    """Mở File Explorer và chọn sẵn file `path`."""
+    def text_file(arc, path):
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                value = f.read()
+        except OSError:
+            return None
+        clean = hide(value) if hide else value
+        if clean != value:
+            path = os.path.join(parts, arc.replace('/', '_'))
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(clean)
+        return arc, path, True
+    files = []
+    if live:
+        path = os.path.join(e7bot.DATA, 'selftest.txt')
+        try:
+            selftest()
+        except Exception as e:              # tự kiểm tra hỏng: vẫn tạo được file báo lỗi, kèm lỗi đó
+            path = os.path.join(parts, 'selftest.txt')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(f'self-test failed: {e!r}\n')
+        files.append(text_file('selftest.txt', path))
     try:
-        subprocess.Popen(f'explorer /select,"{path}"')
-    except OSError:
-        pass
+        with open(SETTINGS, encoding='utf-8') as f:
+            saved = clean_settings(json.load(f))
+    except (OSError, ValueError):
+        saved = {}
+    with open(os.path.join(parts, 'settings.txt'), 'w', encoding='utf-8') as f:
+        f.write(report_settings(saved) + '\n')
+    files.append(('settings.txt', os.path.join(parts, 'settings.txt'), True))
+    for path in ([os.path.join(logs, name) for name in ('history.csv', e7bot.HISTORY_PENDING, 'app_error.log')]
+                 + newest(os.path.join(logs, 'run_*.log'), 5)):
+        if os.path.isfile(path):
+            files.append(text_file('logs/' + os.path.basename(path), path))
+    if pictures:
+        picked = newest(os.path.join(logs, '*.png'), 20)
+        folders = [d for d in sorted(glob.glob(os.path.join(logs, 'diag', 'run_*')), key=os.path.getmtime)
+                   if glob.glob(os.path.join(d, '*.jpg'))]
+        for folder in folders[-2:]:
+            picked += sorted(glob.glob(os.path.join(folder, '*_error_*.jpg')))
+        if folders:
+            picked += [f for f in sorted(glob.glob(os.path.join(folders[-1], '*.jpg'))) if '_error_' not in f][-60:]
+        files += [('logs/' + os.path.relpath(f, logs).replace(os.sep, '/'), f, False) for f in picked]
+    return [f for f in files if f]
 
 
 def single_instance(name='Local\\E7SecretShop', bring_to_front=True):
@@ -1721,7 +1921,8 @@ def single_instance(name='Local\\E7SecretShop', bring_to_front=True):
     import win32process
 
     def bring(hwnd, _):
-        if (win32gui.IsWindowVisible(hwnd) and win32gui.GetWindowText(hwnd).startswith('E7 Secret Shop')
+        if (win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == 'TkTopLevel'   # cửa sổ Tk: không nhầm trình duyệt
+                and win32gui.GetWindowText(hwnd).startswith((TITLE, 'E7 ' + TITLE))     # bản tới 2.3: "E7 Secret Shop"
                 and win32process.GetWindowThreadProcessId(hwnd)[1] != os.getpid()):
             try:
                 win32gui.ShowWindow(hwnd, 9)        # SW_RESTORE

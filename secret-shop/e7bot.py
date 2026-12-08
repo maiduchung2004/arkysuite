@@ -241,6 +241,16 @@ class BotError(Exception):
     """Lỗi khiến bot phải dừng (màn hình lạ, thao tác không có tác dụng...)."""
 
 
+class WindowProblem(BotError):
+    """Cửa sổ game bị thu nhỏ / tràn ra ngoài màn hình / quá nhỏ mà bot không chờ người dùng sửa (wait_user=False, quét
+    thử). Chữ của lỗi là chữ khi chạy (err_minimized...); scan_once đổi sang chữ của quét thử (_scan_error). `kind`:
+    'wait_minimized' / 'wait_offscreen' / 'wait_small' (như Stats.status); `width`: bề rộng vùng game khi quá nhỏ."""
+
+    def __init__(self, msg, kind, width=None):
+        super().__init__(msg)
+        self.kind, self.width = kind, width
+
+
 class StopRequested(Exception):
     """Người dùng bấm Dừng trong lúc bot đang chờ (không phải lỗi)."""
 
@@ -694,7 +704,7 @@ def run_estimate(s: Stats, L: Limits):
 class ShopBot:
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
                  auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
-                 diagnostics=False):
+                 diagnostics=False, wait_user=True):
         self.diagnostics = diagnostics      # lưu khung hình quanh mỗi lần mua / refresh (logs/diag/run_*/)
         self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh) gần nhất, lưu lại khi có lỗi
         self._recent_at = 0.0
@@ -709,6 +719,9 @@ class ShopBot:
         self.limits = limits
         self.targets = [k for k, on in targets.items() if on]
         self.auto_restore = auto_restore
+        # cửa sổ game thu nhỏ (tắt tự mở lại) / tràn màn hình / quá nhỏ: chờ người dùng sửa tới WAIT_USER_TIMEOUT giây;
+        # False (quét thử, không có nút Dừng): báo lỗi luôn, không chờ
+        self.wait_user = wait_user
         self.tap_delay = tap_delay          # nghỉ / giữ chuột ngẫu nhiên (TAP_DELAY, TAP_HOLD)
         self.tap_offset = tap_offset        # lệch vị trí click ngẫu nhiên (TAP_OFFSET)
         self.vision = Vision()
@@ -869,7 +882,8 @@ class ShopBot:
             if not self.win.alive():
                 raise BotError(t('err_game_closed'))
             self.watch_pointer()
-            problem = None          # (thông báo khi chờ, lỗi nếu chờ quá lâu, trạng thái hiện trên giao diện)
+            problem = None          # (thông báo khi chờ, lỗi nếu chờ quá lâu, trạng thái hiện trên giao diện,
+                                    #  bề rộng vùng game nếu quá nhỏ)
             start = time.perf_counter()
             img = self.win.capture()
             self._grab_secs = time.perf_counter() - start
@@ -882,7 +896,11 @@ class ShopBot:
                         self.emit()
                     self._remember(img)
                     return img
-                problem = (t('wait_small', width=width, min=MIN_CONTENT_W), t('err_small', width=width), 'wait_small')
+            # có ảnh mà bề rộng 0 (vùng client rỗng) / đã thu nhỏ: game vừa bị thu nhỏ ngay sau lần chụp này -> để nhánh
+            # thu nhỏ bên dưới xử lý (không còn thu nhỏ thì chụp lại), không báo "quá nhỏ (0px) - kéo rộng"
+            if img is not None and width and not self.win.minimized():
+                problem = (t('wait_small', width=width, min=MIN_CONTENT_W), t('err_small', width=width), 'wait_small',
+                           width)
             elif self.win.minimized():
                 if self.auto_restore:
                     self.win.restore_no_focus()
@@ -890,10 +908,12 @@ class ShopBot:
                         self.log(t('log_restored'), 'warn')
                         restored = True
                 else:
-                    problem = (t('wait_minimized'), t('err_minimized'), 'wait_minimized')
+                    problem = (t('wait_minimized'), t('err_minimized'), 'wait_minimized', None)
             elif self.win.offscreen():
-                problem = (t('wait_offscreen'), t('err_offscreen'), 'wait_offscreen')
+                problem = (t('wait_offscreen'), t('err_offscreen'), 'wait_offscreen', None)
             if problem and problem != warned:
+                if not self.wait_user:      # quét thử: báo luôn, scan_once đổi sang chữ của quét thử
+                    raise WindowProblem(problem[1], problem[2], problem[3])
                 self.log(problem[0], 'warn')
                 warned = problem
                 deadline = time.time() + WAIT_USER_TIMEOUT
@@ -1587,12 +1607,7 @@ class ShopBot:
             prepare = getattr(self.win, 'prepare', None)
             if prepare:
                 if self.auto_restore and self.win.minimized():     # MEmu chụp qua cửa sổ: mở lại trước khi chọn cách chụp
-                    self.win.restore_no_focus()
-                    self.log(t('log_restored'), 'warn')
-                    end = time.time() + 2.0
-                    while self.win.minimized() and time.time() < end:
-                        time.sleep(0.1)
-                    time.sleep(0.5)                                 # cho giả lập vẽ lại khung hình
+                    restore_emulator(self.win, self.log)
                 try:
                     m = prepare()
                 except Exception:       # lỗi lạ: vẫn chạy, không ghi gì (AdbGame chọn lại ở lần chụp / bấm sau)
@@ -1768,36 +1783,59 @@ def read_history(limit=200):
     return out[::-1][:limit]
 
 
-def scan_once(window: GameWindow):
+def restore_emulator(win, log):
+    """Giả lập chụp qua cửa sổ (MEmu) đang thu nhỏ: mở lại không lấy focus, chờ tối đa 2 giây cho cửa sổ hiện lại,
+    rồi chờ thêm cho giả lập vẽ lại khung hình (cửa sổ thu nhỏ thì không chụp được)."""
+    win.restore_no_focus()
+    log(t('log_restored'), 'warn')
+    end = time.time() + 2.0
+    while win.minimized() and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.5)
+
+
+def scan_once(window: GameWindow, auto_restore=False, log=None):
     """Quét thử cả nửa trên và nửa dưới danh sách (chỉ cuộn, không bấm nút nào).
-    Trả về báo cáo dạng chữ và lưu ảnh đánh dấu."""
+    Trả về báo cáo dạng chữ và lưu ảnh đánh dấu. auto_restore: giả lập chụp qua cửa sổ đang thu nhỏ thì mở lại trước
+    (Steam: ensure_game_size của app đã mở lại); game bị thu nhỏ giữa lúc quét thì bot của lần quét mở lại như khi chạy
+    (tắt: báo luôn, không chờ người dùng vì quét thử không có nút Dừng). `log`: nhật ký (đã tự mở lại, chuột trên
+    game...)."""
     if not window.alive():
         return t('scan_no_window')
+    if auto_restore and getattr(window, 'prepare', None) and window.minimized():
+        restore_emulator(window, log or (lambda *a: None))
     if window.offscreen():
         return t('scan_offscreen')
     img = window.capture()
     if img is None:
         return t('scan_no_capture')
-    if window.content_width() < MIN_CONTENT_W:
-        return t('scan_small', width=window.content_width(), min=MIN_CONTENT_W)
-    bot = ShopBot(window, Limits(), {k: True for k in ITEMS}, log=lambda *a: None)
+    width = window.content_width()
+    if width < MIN_CONTENT_W:       # bề rộng 0 (vùng client rỗng) / thu nhỏ: game vừa bị thu nhỏ ngay sau khi chụp
+        return (t('scan_small', width=width, min=MIN_CONTENT_W) if width and not window.minimized() else
+                t('scan_minimized'))
+    bot = ShopBot(window, Limits(), {k: True for k in ITEMS}, auto_restore=auto_restore, log=log or (lambda *a: None),
+                  wait_user=False)
     v = bot.vision
     lines = []
     if not v.is_shop(img):
         return t('scan_not_shop')
     if v.resource_boxes(img)[0] is None:
         lines.append(t('scan_no_icons'))
-    gold, stone = bot.read_steady(0), bot.read_steady(1)
+    try:
+        gold, stone = bot.read_steady(0), bot.read_steady(1)
+    except BotError as e:       # cửa sổ bị thu nhỏ (tắt tự mở lại) / tràn màn hình / quá nhỏ giữa lúc quét
+        return '\n'.join(lines + [_scan_error(e)])
     lines.append(t('scan_resources', gold=_fmt(gold), stone=_fmt(stone)))
     if gold is None or stone is None:
         lines.append(t('hint_unreadable'))
     os.makedirs(LOGS, exist_ok=True)
+    saved = False                   # đã lưu ảnh đánh dấu của nửa nào chưa (chưa thì không chỉ tới ảnh cũ / không có)
     for to_top in (True, False):
         half = t('scan_top_half') if to_top else t('scan_bottom_half')
         try:
             img = bot.scroll_list(to_top)
         except BotError as e:
-            lines.append(f'{half}: {e}')
+            lines.append(f'{half}: {_scan_error(e)}')
             continue
         marked = img.copy()
         parts = []
@@ -1811,10 +1849,25 @@ def scan_once(window: GameWindow):
                 cv2.rectangle(marked, (424, y), (481, y + 57), (0, 255, 0) if a else (0, 0, 255), 2)
                 cv2.circle(marked, (BUY_BTN_X, by), 6, (0, 255, 255), 2)
         path = os.path.join(LOGS, f'scan_{"top" if to_top else "bottom"}.png')
-        imwrite(path, marked)
+        if imwrite(path, marked):
+            saved = True
         lines.append(f'{half}: ' + ' | '.join(parts))
-    lines.append(t('scan_marked', path=os.path.join(LOGS, 'scan_top.png')))
+    if saved:
+        lines.append(t('scan_marked', path=os.path.join(LOGS, 'scan_top.png')))
     return '\n'.join(lines)
+
+
+def _scan_error(e):
+    """Lỗi giữa lúc quét thử -> chữ trong báo cáo. Cửa sổ game bị thu nhỏ / tràn ra ngoài màn hình / quá nhỏ
+    (WindowProblem): chữ của quét thử, nói cách sửa rồi quét lại như khi thấy lúc bắt đầu quét. Lỗi khác: giữ nguyên."""
+    kind = getattr(e, 'kind', None)
+    if kind == 'wait_minimized':
+        return t('scan_minimized')
+    if kind == 'wait_offscreen':
+        return t('scan_offscreen')
+    if kind == 'wait_small':
+        return t('scan_small', width=e.width, min=MIN_CONTENT_W)
+    return str(e)
 
 
 def _fmt(n):
