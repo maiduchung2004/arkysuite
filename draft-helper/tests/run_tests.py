@@ -197,6 +197,26 @@ class Suggestions(unittest.TestCase):
             self.assertEqual(max(got, key=lambda h: got[h]['win_change']), self.STRONG)
             self.assertGreater(got[self.STRONG]['win_change'], 0.1)
 
+    def test_win_chance(self):
+        """Khả năng thắng trên bàn: tướng mạnh làm tăng, hai bên cộng lại 100 %, tướng bị ban sau draft không còn được tính."""
+        self.assertIsNone(self.a.win(advisor.FIRST, [None], []))
+        base = self.a.win(advisor.FIRST, ['c0010'], ['c0011'])
+        self.assertGreater(self.a.win(advisor.FIRST, [self.STRONG], ['c0011']), base + 0.1)
+        mine, theirs = [self.STRONG, 'c0010', 'c0011', 'c0012', 'c0013'], ['c0014', 'c0015', 'c0016', 'c0017', 'c0018']
+        for banned in ((None, None), (1, 3), (None, 3)):
+            got = self.a.win(advisor.FIRST, mine, theirs, banned) + self.a.win(advisor.SECOND, theirs, mine, banned[::-1])
+            self.assertAlmostEqual(got, 1, 5)
+        self.assertLess(self.a.win(advisor.FIRST, mine, theirs, (0, 3)), self.a.win(advisor.FIRST, mine, theirs, (1, 3)) - 0.05)
+        # bàn chưa đủ tướng: bên có nhiều tướng hơn không được cộng sẵn; trung bình (theo số lần được chọn) của một tướng đứng
+        # một mình đúng bằng khả năng thắng khi chưa có tướng nào (chỉ phần pick trước)
+        z = [np.log(p / (1 - p)) for p in (self.a.win(advisor.FIRST, [h], []) for h in self.a.codes)]
+        self.assertAlmostEqual(np.average(z, weights=self.a.m['n_hero'][0]), float(self.a.m['v5_bias']), 4)
+
+    def test_first_rate(self):
+        """Tỉ lệ đi trước trên thẻ đối thủ: từ gear.json, tướng có ít hơn MIN_FIRST trận thì không ghi."""
+        with mock.patch.object(self.a, 'gear', {'heroes': {'c0001': {'n': 40, 'first': 30}, 'c0002': {'n': 29, 'first': 29}}}):
+            self.assertEqual([self.a.first_rate(h) for h in ('c0001', 'c0002', 'c0003')], [0.75, None, None])
+
     def test_only_owned(self):
         got = self.few.picks(advisor.SECOND, [], ['c0010'], ['c0012', 'c0013', 'c0014', 'c0005'], k=24)
         self.assertEqual([s['hero'] for s in got], ['c0006'])
@@ -327,6 +347,80 @@ class Suggestions(unittest.TestCase):
         self.few.set_owned([])
         self.assertTrue(self.few.owned.all())                           # danh sách rỗng = mọi tướng
         self.few.set_owned(['c0005', 'c0006'])
+
+
+class GradesAndRules(unittest.TestCase):
+    """Hạng và luật Warfare, trên 5000 trận giả: ở hạng Legend bên pick trước hay lấy LEGEND đầu tiên, khi có luật RULE thì
+    hay lấy RULED; bên có STRONG thắng nhiều hơn chỉ khi bên đó ở hạng Master. Mỗi bên có hạng riêng."""
+    LEGEND, RULED, STRONG, RULE = 'c0020', 'c0021', 'c0022', 'rta_cs_dodge_down_desc'
+
+    @classmethod
+    def setUpClass(cls):
+        rng = np.random.default_rng(5)
+        codes = [f'c{i:04d}' for i in range(24)]
+        rows = []
+        for _ in range(5000):
+            grade, rule = rng.choice(['legend', 'master'], 2), rng.choice(['', cls.RULE], p=[0.7, 0.3])
+            favourite = {'legend': 20} if grade[train.ORDER[0][0]] == 'legend' else {}
+            if rule:
+                favourite = {'rule': 21}
+            free = list(rng.permutation(24))
+            pre = [free.pop() for _ in range(4)]
+            team = [[], []]
+            for n, (side, _) in enumerate(train.ORDER):
+                want = next(iter(favourite.values())) if n == 0 and favourite and rng.random() < 0.8 else free[-1]
+                want = want if want in free else free[-1]
+                free.remove(want)
+                team[side].append(want)
+            z = 1.5 * ((22 in team[0]) * (grade[0] == 'master') - (22 in team[1]) * (grade[1] == 'master'))
+            banned = [t[rng.choice(train.BANNABLE)] for t in team]
+            text = lambda ids: ' '.join(codes[i] for i in ids)
+            rows.append(('2026-11-20', text(team[0]), text(team[1]), text(pre[:2]), text(pre[2:]), codes[banned[0]],
+                         codes[banned[1]], int(rng.random() < 1 / (1 + np.exp(-z))), *rng.integers(0, 500, 2), *grade, rule))
+        cls.data = train.Data(codes, rows, [cls.RULE])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'model.npz')
+            train.save_model(cls.data, path)
+            cls.a = advisor.Advisor(path)
+
+    def tearDown(self):
+        self.a.set_context()
+
+    def share(self, hero, **context):
+        """Tỉ lệ chọn `hero` ở lượt đầu của bên pick trước, với hạng của mình / luật trong context."""
+        self.a.set_context(**context)
+        grade = self.a.grade['me']
+        rows = self.a.picks(advisor.FIRST, [], [], ['c0010', 'c0011', 'c0012', 'c0013'], k=24, only_owned=False, grade=grade)
+        return next(r['share'] for r in rows if r['hero'] == hero)
+
+    def test_suggestions_follow_rank_and_rule(self):
+        self.assertEqual((self.a.grades, self.a.rules), (list(train.GRADES), [self.RULE]))
+        self.assertGreater(self.share(self.LEGEND, me='legend'), 1.5 * self.share(self.LEGEND, me='master'))     # ít trận, học 3 vòng: chưa sát 0,8 / 0,04
+        self.assertGreater(self.share(self.RULED, me='master', rule=self.RULE), 1.5 * self.share(self.RULED, me='master'))
+        self.assertEqual(self.a.grade, {'me': self.a.grades.index('master'), 'opp': None})
+        self.a.set_context(me='diamond', rule='rta_cs_unknown_desc')           # chưa học: như không chọn
+        self.assertEqual((self.a.grade['me'], self.a.rule), (None, None))
+
+    def test_win_chance_ignores_rank(self):
+        """Khả năng thắng chỉ tính theo tướng (train.VALUE_L2: hạng và luật không học), dù STRONG mạnh hơn ở Master."""
+        others = ['c0001', 'c0002', 'c0003', 'c0004']
+        mine, theirs = [self.STRONG, *others], ['c0005', 'c0006', 'c0007', 'c0008', 'c0009']
+        master, legend = (self.a.grades.index(g) for g in ('master', 'legend'))
+        base = self.a.win(advisor.FIRST, mine, theirs)
+        for grades in ((master, master), (legend, legend), (master, legend)):
+            self.assertAlmostEqual(self.a.win(advisor.FIRST, mine, theirs, grades=grades), base, places=6)
+
+    def test_model_matches_training_formula(self):
+        """Hàng hạng và hàng luật trong advisor trùng với cột hạng và cột luật của train.pick_inputs."""
+        d, m = self.data.take(slice(0, 40)), self.a.m
+        z, _ = train.pick_logits(m['pick'].astype(np.float32), d, 5)
+        for i in range(len(d)):
+            fp, sp = (list(map(int, d.picks[i, s])) for s in (0, 1))
+            self.a.grade = {'me': None, 'opp': None}
+            self.a.rule = int(d.rule[i]) if d.rule[i] >= 0 else None
+            p = self.a._shares(1, sp[:2], fp[:3], list(map(int, d.prebans[i].ravel())), 2, int(d.grade[i, 1]))
+            q = np.exp(z[i] - z[i].max())
+            np.testing.assert_allclose(p, q / q.sum(), atol=1e-5)
 
 
 class Vision(unittest.TestCase):
@@ -737,6 +831,84 @@ class Interface(unittest.TestCase):
         a.close()
         self.assertEqual(self.errors, [])
 
+    def test_hero_filters_and_board_numbers(self):
+        """Nút lọc hệ / class của ô tìm tướng; thanh khả năng thắng và tỉ lệ đi trước trên bàn draft."""
+        a = self.open(start=False)
+        board = a.board
+        texts = lambda tag: [board.itemcget(i, 'text') for i in board.find_withtag(tag) if board.type(i) == 'text']
+        self.assertEqual(texts('win'), ['Win chance', '-'])
+        zio = self.hero(a, 'Zio')
+        a.correct(('pick', 'opp', 0), zio)
+        win = advisor.win_chance(a.adviser, a.board_draft)
+        self.assertEqual(texts('win'), ['Win chance', f'{round(win * 100)}%', f'{100 - round(win * 100)}%'])
+        self.assertEqual(texts('first'), [f'{a.adviser.first_rate(zio):.0%} first'])
+        a.correct(('pick', 'me', 0), zio)                               # thẻ của mình không ghi tỉ lệ đi trước
+        a.correct(('pick', 'opp', 0), None)
+        self.assertEqual(texts('first'), [])
+        a.edit(('pick', 'opp', 0))
+        grid = a.picker.grid_
+        everyone = len(grid.shown)
+        self.assertTrue(grid.filters.tag_bind('ffire', '<Button-1>'))
+        grid.toggle('element', 'fire')
+        self.assertEqual(grid.picked['element'], {'fire'})
+        self.assertTrue(0 < len(grid.shown) < everyone)
+        self.assertEqual({a.info[c]['element'] for c in grid.shown}, {'fire'})
+        grid.toggle('element', 'ice')
+        grid.toggle('role', 'mage')
+        self.assertEqual({(a.info[c]['element'], a.info[c]['role']) for c in grid.shown}, {('fire', 'mage'), ('ice', 'mage')})
+        self.assertEqual(grid.found['text'], f'{len(grid.shown)} found')
+        grid._hover(types.SimpleNamespace(x=a.skin.px(grid.CELL_W) * 1.5, y=a.skin.px(10)))     # chuột trên tướng thứ hai
+        self.assertEqual((grid.hot, len(grid.canvas.find_withtag('hover'))), (grid.shown[1], 1))
+        grid._hover(None)
+        self.assertEqual(grid.canvas.find_withtag('hover'), ())
+        grid.query.set('qqqq')
+        self.assertEqual([grid.canvas.itemcget(i, 'text') for i in grid.canvas.find_all()], ['No hero matches.'])
+        a.picker.destroy()
+        a.tabs.select(a.tab_heroes)
+        a.hero_grid.toggle('role', 'knight')                            # Tích tất cả chỉ tích các tướng đang hiện
+        a.own_all(True)
+        self.assertEqual({a.info[c]['role'] for c in a.owned}, {'knight'})
+        a.toggle_theme()                                                # nền sáng: biểu tượng class đổi sang màu tối
+        self.assertIn(('badge', 'knight', a.skin.px(app.HeroGrid.BADGE), True, False), a.pictures.cache)
+        a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_rank_and_warfare_rule(self):
+        """Ba ô hạng / luật Warfare trên tab Draft: lưu vào cài đặt, đưa vào advisor, đổi chữ theo ngôn ngữ."""
+        a = self.open(start=False)
+        boxes = a.context_boxes
+        self.assertEqual(boxes['my_grade']['values'][:2], ('Not set', 'Legend'))
+        self.assertEqual(len(boxes['opp_grade']['values']), 1 + len(advisor.GRADES))
+        self.assertEqual(boxes['rule']['values'][0], 'No rule')
+        self.assertEqual(len(boxes['rule']['values']), 1 + len(a.adviser.rules))
+        for key, n in (('my_grade', 1), ('opp_grade', 4)):
+            boxes[key].current(n)
+            a.context_chosen(key)
+        self.assertEqual((a.cfg['my_grade'], a.cfg['opp_grade']), ('legend', 'champion'))
+        known = lambda g: a.adviser.grades.index(g) if g in a.adviser.grades else None
+        self.assertEqual(a.adviser.grade, {'me': known('legend'), 'opp': known('champion')})
+        a.cfg['rule'] = 'rta_cs_dodge_down_desc'                       # luật Warfare chỉ có ở trận Champion trở lên
+        self.assertEqual(a.rule_now(), 'rta_cs_dodge_down_desc')
+        boxes['opp_grade'].current(1 + advisor.GRADES.index('master'))
+        a.context_chosen('opp_grade')
+        self.assertEqual((a.rule_now(), a.cfg['rule'], boxes['rule'].current()), (None, 'rta_cs_dodge_down_desc', 0))
+        self.assertIn('disabled', boxes['rule'].state())
+        a.cfg['rule'] = None                                            # chưa lưu luật nào: vẫn khoá
+        a.show_context()
+        self.assertIn('disabled', boxes['rule'].state())
+        a.cfg['rule'] = 'rta_cs_dodge_down_desc'
+        boxes['opp_grade'].current(4)
+        a.context_chosen('opp_grade')
+        self.assertEqual(app.rule_text('rta_cs_dodge_down_desc'), 'Evasion down')
+        self.assertEqual(app.rule_text('rta_cs_soul_gain_10_desc'), 'Soul gain 10')         # luật chưa có chữ: theo mã
+        a.set_language('vi')
+        self.assertEqual((boxes['my_grade'].get(), boxes['rule']['values'][0]), ('Legend', 'Không có luật'))
+        a.close()
+        b = self.open(start=False)
+        self.assertEqual((b.cfg['my_grade'], b.context_boxes['opp_grade'].get()), ('legend', 'Champion'))
+        b.close()
+        self.assertEqual(self.errors, [])
+
     def test_mouse_on_a_pair(self):
         a = self.open(start=False)
         a.correct(('pick', 'me', 0), self.hero(a, 'Estelle'))
@@ -1070,13 +1242,16 @@ class Interface(unittest.TestCase):
         theme, language, players làm phép `in` báo lỗi (unhashable), còn 1000.0 lọt qua rồi thành --players 1000.0."""
         path = self.path('settings.json')
         good = {'theme': 'light', 'topmost': False, 'compact': True, 'sound': False, 'auto_update': True, 'players': 2000,
-                'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi'}
+                'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi',
+                'my_grade': 'legend', 'opp_grade': 'gold', 'rule': 'rta_cs_dodge_down_desc'}
         bad = {'theme': ['light'], 'topmost': 1, 'compact': 'yes', 'sound': None, 'auto_update': 1.0, 'players': 2000.0,
-               'pos': [10.5, 20], 'account': {'no': 2 ** 70, 'name': 'Someone', 'world': 'world_global'}, 'language': {'vi': 1}}
+               'pos': [10.5, 20], 'account': {'no': 2 ** 70, 'name': 'Someone', 'world': 'world_global'}, 'language': {'vi': 1},
+               'my_grade': ['legend'], 'opp_grade': 'diamond', 'rule': 5}
         others = [('theme', 2.5), ('theme', {}), ('players', [2000]), ('players', True), ('language', ['vi']), ('language', 1.0),
                   ('account', {'no': 7.0, 'name': 'Someone', 'world': 'world_global'}),
                   ('account', {'no': 7, 'name': ['Someone'], 'world': 'world_global'}),
-                  ('account', {'no': 7, 'name': 'Someone', 'world': ['world_global']}), ('account', {'no': 0, 'name': 'x', 'world': 'world_global'})]
+                  ('account', {'no': 7, 'name': 'Someone', 'world': ['world_global']}), ('account', {'no': 0, 'name': 'x', 'world': 'world_global'}),
+                  ('rule', ''), ('rule', 'x' * 81), ('my_grade', 3)]
         for key, value in [*bad.items(), *others]:
             with open(path, 'w') as f:
                 json.dump({**good, key: value}, f)

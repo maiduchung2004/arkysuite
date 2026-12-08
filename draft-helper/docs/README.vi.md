@@ -24,6 +24,14 @@ Game phải để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không b
 - **Khi không có trận**, tự điền bàn; bấm vào một gợi ý để đặt tướng đó vào lượt kế tiếp.
 - **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau dưới bàn draft. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay bị ban hơn
   được đặt vào đó.
+- **Hạng bạn, Hạng đ.thủ và Warfare** phía trên bàn draft: người chơi mỗi hạng chọn tướng khác nhau, và có tướng được chọn nhiều hơn
+  khi có luật Warfare (luật riêng của một số trận từ Champion trở lên); gợi ý pick đi theo lựa chọn ở đó. Chúng không làm đổi khả năng
+  thắng và gợi ý ban cuối. Không
+  biết thì để *Không chọn* / *Không có luật*.
+- **Khả năng thắng** ở đầu bàn draft: khả năng thắng của bạn với các tướng đang có trên bàn, tính lại sau mỗi lượt pick. Chỉ tính theo
+  tướng, không tính trình độ người chơi, trang bị hay tốc độ; khi đủ 10 tướng, nó đoán đúng bên thắng ở 62,4 % số trận (xem bên dưới).
+- **"98% đi trước"** trên thẻ đối thủ: tỉ lệ tướng đó vào trận với thanh lượt đầy (đi trước) trong các trận thật 30 ngày gần nhất.
+  Có tính cả kỹ năng và artifact làm đầy thanh lượt lúc vào trận.
 
 | Cột | Nghĩa |
 |---|---|
@@ -37,7 +45,8 @@ tướng khắc chế.
 
 ![Thẻ chi tiết của tướng](screenshot-hero-vi.png)
 
-**Tab Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn.
+**Tab Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn. Các nút hệ và class dưới ô tìm chỉ hiện
+tướng thuộc hệ và class đã chọn, ở tab này và ở cửa sổ mở ra khi bấm vào một thẻ.
 
 **Tab Tốc độ** (từ bản 2.4.0): nhập tốc độ của bạn và tối đa năm tốc độ đối thủ để xem khả năng bạn đi trước và tốc độ để chắc chắn
 đi trước (lúc vào trận, thanh lượt được cộng thêm ngẫu nhiên tới 5%, nên tốc độ sát nhau thì ai cũng có thể đi trước; không tính kỹ
@@ -91,7 +100,7 @@ Giới hạn:
 | `watch.py`, `verify.py` | Chạy trong console; đối chiếu các lượt draft đã ghi với lịch sử chính thức |
 
 Ảnh tướng lấy từ dự án cộng đồng [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp), vì trang chính thức không có ảnh
-skin và ảnh thẻ pick. Dự án đó không ghi giấy phép, nên ảnh được tải về khi dùng lần đầu và không nằm trong repository này. Tên của người
-chơi khác không được lưu.
+skin và ảnh thẻ pick. Dự án đó không ghi giấy phép, nên ảnh được tải về khi dùng lần đầu và không nằm trong repository này. Biểu tượng hệ
+và class của ô tìm tướng lấy từ cùng dự án và nằm trong `assets/icons` (xem `SOURCE.md` ở đó). Tên của người chơi khác không được lưu.
 
 Test: `.venv\Scripts\python.exe tests\run_tests.py` (khoảng 100 giây; cần ảnh đã tải về và `data/model.npz`).

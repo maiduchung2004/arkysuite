@@ -19,12 +19,13 @@ import numpy as np
 import art
 from i18n import t
 from tracker import GUARD, SIDES, Draft, other
-from train import BANNABLE, MODEL, ORDER, ban_order, pair_order, pick_order, sigmoid
+from train import BANNABLE, GRADES, MODEL, ORDER, ban_order, pair_order, pick_order, sigmoid
 
 OWNED = os.path.join(os.environ.get('ARKYSUITE_DATA') or os.path.dirname(os.path.abspath(__file__)), 'owned.txt')
 FIRST, SECOND = 0, 1
 MIN_PAIR = 30              # số trận tối thiểu để nêu một cặp tướng làm lý do
 MIN_DETAIL = 100           # và để vào danh sách hợp / khắc chế ở thẻ chi tiết
+MIN_FIRST = 30             # số trận có thanh lượt tối thiểu để ghi tỉ lệ đi trước trên thẻ tướng đối thủ
 PAIR_POOL, PAIR_MATES = 12, 4      # gợi ý cặp: xét chừng này tướng đầu, mỗi tướng thêm chừng này bạn ghép
 ELEMENTS = {'fire': 'Fire', 'ice': 'Ice', 'wind': 'Earth', 'light': 'Light', 'dark': 'Dark'}
 ROLES = {'knight': 'Knight', 'warrior': 'Warrior', 'assassin': 'Thief', 'ranger': 'Ranger', 'mage': 'Mage', 'manauser': 'Soul Weaver'}
@@ -43,8 +44,15 @@ class Advisor:
         self.names = {c: h['name'] for c, h in self.info.items()}
         self.n = len(self.codes)
         self.w = self.m['pick'].astype(np.float32)
+        # hạng và luật Warfare mô hình đã học (model.npz cũ không có: bỏ qua), và lựa chọn của người dùng (chỉ số hoặc None)
+        self.grades = [str(g) for g in self.m.get('grades', ())]
+        self.rules = [str(r) for r in self.m.get('rules', ())]
+        self.grade, self.rule = {'me': None, 'opp': None}, None
         self.ban_rate = (self.m['n_banned'] + 5) / (self.m['n_bannable'] + 20)
         self.set_owned(owned)
+        n, pairs = self.m['n_hero'][0].astype(np.float64), self.m['n_ally'][0].astype(np.float64)
+        self._mean_value = {k: (n / max(n.sum(), 1), float((self.m[k + 'ally'] * pairs).sum() / max(pairs.sum(), 1)))
+                            for k in ('v5_', 'v4_')}        # trọng số theo số lần được chọn, và trung bình một cặp đồng đội
         try:
             with open(os.path.join(os.path.dirname(path), 'gear.json'), encoding='utf-8') as f:
                 self.gear = json.load(f)
@@ -56,6 +64,23 @@ class Advisor:
         self.owned = np.full(self.n, not codes)
         self.owned[self._ids(codes or ())] = True
 
+    def set_context(self, me=None, opp=None, rule=None):
+        """Hạng của mình, của đối thủ (train.GRADES) và luật Warfare của trận (mã luật); None, hoặc giá trị mô hình chưa học,
+        = không rõ / không có luật."""
+        self.grade = {side: self.grades.index(g) if g in self.grades else None for side, g in (('me', me), ('opp', opp))}
+        self.rule = self.rules.index(rule) if rule in self.rules else None
+
+    def _hero_value(self, k, grade):
+        """Giá trị thắng (logit) của từng tướng trong mô hình k ('v5_' / 'v4_'), ở hạng `grade` và luật đang chọn."""
+        v = self.m[k + 'hero']
+        if grade is not None and k + 'grade' in self.m:
+            v = v + self.m[k + 'grade'][grade]
+        elif k + 'grade_any' in self.m:                 # không rõ hạng: trung bình các hạng
+            v = v + self.m[k + 'grade_any']
+        if self.rule is not None and k + 'rule' in self.m:
+            v = v + self.m[k + 'rule'][self.rule]
+        return v
+
     def name(self, code):
         return self.names.get(code, code)
 
@@ -64,30 +89,34 @@ class Advisor:
         return [self.ix[c] for c in codes if c in self.ix]
 
     # ------------------------------------------------------------ pick
-    def _logits(self, role, mine, theirs, prebans, n_mine):
-        step = ORDER.index((role, n_mine))
+    def _logits(self, role, mine, theirs, prebans, n_mine, grade=None):
+        step, extra = ORDER.index((role, n_mine)), 10 + 3 * self.n           # hàng hạng, rồi hàng luật (train.pick_inputs)
         rows = [step] + [10 + a for a in mine] + [10 + self.n + e for e in theirs] + [10 + 2 * self.n + p for p in set(prebans)]
+        if grade is not None and len(self.w) > extra:
+            rows.append(extra + grade)
+        if self.rule is not None and len(self.w) > extra + len(self.grades):
+            rows.append(extra + len(self.grades) + self.rule)
         z = self.w[rows].sum(0)
         z[mine + theirs + prebans] = -np.inf
         return z
 
-    def _shares(self, role, mine, theirs, prebans, n_mine):
-        return _softmax(self._logits(role, mine, theirs, prebans, n_mine))
+    def _shares(self, role, mine, theirs, prebans, n_mine, grade=None):
+        return _softmax(self._logits(role, mine, theirs, prebans, n_mine, grade))
 
-    def _strength(self, mine, theirs):
-        """Điểm thắng (logit) của từng tướng khi đi cùng `mine` và gặp `theirs`."""
-        return self.m['v5_hero'] + self.m['v5_ally'][:, mine].sum(1) + self.m['v5_enemy'][:, theirs].sum(1)
+    def _strength(self, mine, theirs, grade=None):
+        """Điểm thắng (logit) của từng tướng khi đi cùng `mine` và gặp `theirs`, ở hạng `grade` của bên chọn."""
+        return self._hero_value('v5_', grade) + self.m['v5_ally'][:, mine].sum(1) + self.m['v5_enemy'][:, theirs].sum(1)
 
-    def picks(self, role, mine, theirs, prebans=(), k=6, only_owned=True):
-        """Gợi ý cho thẻ kế tiếp của bên `role`. mine, theirs theo thứ tự pick, None = thẻ chưa đọc được.
-        Mỗi mục: hero, share, win_change, ban_rate, matches, reasons."""
+    def picks(self, role, mine, theirs, prebans=(), k=6, only_owned=True, grade=None):
+        """Gợi ý cho thẻ kế tiếp của bên `role` (hạng `grade`: chỉ số trong self.grades hoặc None). mine, theirs theo thứ tự
+        pick, None = thẻ chưa đọc được. Mỗi mục: hero, share, win_change, ban_rate, matches, reasons."""
         n_mine = len(mine)
         if n_mine >= 5:
             return []
         mine, theirs, prebans = self._ids(mine), self._ids(theirs), self._ids(prebans)
-        share = self._shares(role, mine, theirs, prebans, n_mine)
+        share = self._shares(role, mine, theirs, prebans, n_mine, grade)
         # gain so với lựa chọn trung bình của người chơi hạng cao ở thế này
-        score, gain = pick_order(share, self._strength(mine, theirs))
+        score, gain = pick_order(share, self._strength(mine, theirs, grade))
         if only_owned:
             score = np.where(self.owned, score, -np.inf)
         out = []
@@ -99,15 +128,15 @@ class Advisor:
                         'matches': int(self.m['n_hero'][0, h]), 'reasons': self._reasons(h, share, mine, theirs)})
         return out
 
-    def pairs(self, role, mine, theirs, prebans=(), k=3, only_owned=True):
+    def pairs(self, role, mine, theirs, prebans=(), k=3, only_owned=True, grade=None):
         """Gợi ý cặp cho hai thẻ kế tiếp của bên `role`; [] nếu lượt này chỉ chọn một tướng hoặc đang ở tướng thứ hai.
         Mỗi mục: heroes theo thứ tự thẻ, share, win_change, guard = tướng ở thẻ 3 (không bị ban được) hoặc None."""
         n_mine = len(mine)
         if n_mine >= 5 or (role, n_mine) not in PAIR_TURNS:
             return []
         mine, theirs, prebans = self._ids(mine), self._ids(theirs), self._ids(prebans)
-        z1, strength = self._logits(role, mine, theirs, prebans, n_mine), self._strength(mine, theirs)
-        z2 = self._logits(role, mine, theirs, prebans, n_mine + 1)
+        z1, strength = self._logits(role, mine, theirs, prebans, n_mine, grade), self._strength(mine, theirs, grade)
+        z2 = self._logits(role, mine, theirs, prebans, n_mine + 1, grade)
         first, (score, _) = _softmax(z1), pick_order(_softmax(z1), strength)
 
         def second(heroes):
@@ -178,6 +207,39 @@ class Advisor:
         z += (m['v4_ally'][np.ix_(a, a)].sum() - m['v4_ally'][np.ix_(b, b)].sum()) / 2
         return sigmoid(z + (m['v4_bias'] if role == FIRST else -m['v4_bias']))
 
+    def win(self, role, mine, theirs, banned=(None, None), grades=(None, None)):
+        """Khả năng thắng (0-1) của bên `role` theo các tướng đã có trên bàn, theo thứ tự thẻ (None = thẻ chưa đọc được); chỉ
+        tính tướng, không tính trình độ người chơi hay trang bị. banned = (thẻ bị ban của bên role, của bên kia): đủ 10 tướng
+        và biết cả hai thẻ bị ban thì tính 4 đấu 4. grades = (hạng của bên role, của bên kia), chỉ số hoặc None; luật Warfare
+        theo set_context. None nếu chưa có tướng nào trong dữ liệu.
+
+        Mô hình chỉ học trên bàn đủ tướng, nơi một hằng số cộng vào mọi tướng (hay mọi cặp đồng đội) tự triệt tiêu, nên mức
+        chung của chúng không được học: tướng hay được chọn có giá trị trung bình khoảng +0,11. Trừ đi trung bình theo số lần
+        được chọn để bên đang có nhiều tướng hơn không được cộng sẵn (như điền thẻ trống bằng một tướng trung bình); bàn đủ
+        tướng không đổi."""
+        four = None not in banned and len(mine) == len(theirs) == 5 and None not in [*mine, *theirs]
+        if four:
+            mine = [h for i, h in enumerate(mine) if i != banned[0]]
+            theirs = [h for i, h in enumerate(theirs) if i != banned[1]]
+        a, b = (np.array(self._ids(h for h in team if h), int) for team in (mine, theirs))
+        if not len(a) and not len(b):
+            return None
+        m, k = self.m, 'v4_' if four else 'v5_'
+        weight, ally = self._mean_value[k]
+        level = (m[k + 'hero'] + m.get(k + 'grade_any', 0)) @ weight           # mức chung của tướng, giống nhau cho hai bên
+        z = m[k + 'enemy'][np.ix_(a, b)].sum() - level * (len(a) - len(b))
+        for team, grade, sign in ((a, grades[0], 1), (b, grades[1], -1)):
+            z += sign * self._hero_value(k, grade)[team].sum()
+        z += (m[k + 'ally'][np.ix_(a, a)].sum() - m[k + 'ally'][np.ix_(b, b)].sum()) / 2
+        z -= ally * (len(a) * (len(a) - 1) - len(b) * (len(b) - 1)) / 2
+        return float(sigmoid(z + (m[k + 'bias'] if role == FIRST else -m[k + 'bias'])))
+
+    def first_rate(self, code):
+        """Tỉ lệ trận tướng này có thanh lượt đầu trận cao nhất (đi trước) trong dữ liệu trang bị (gear.json, 30 ngày gần
+        nhất); None nếu ít hơn MIN_FIRST trận."""
+        g = self.gear['heroes'].get(code)
+        return g['first'] / g['n'] if g and g['n'] >= MIN_FIRST else None
+
     # ------------------------------------------------------------ pre-ban
     def prebans(self, k=6):
         """Tướng người chơi hạng cao hay pre-ban nhất: hero, first / second = tỉ lệ khi pick trước / sau."""
@@ -231,6 +293,14 @@ def next_turn(d):
     return turns[0]
 
 
+def win_chance(adviser, d):
+    """Khả năng thắng của mình theo bàn `d`; None khi chưa biết ai pick trước hoặc chưa có tướng nào."""
+    if d.first_pick is None:
+        return None
+    return adviser.win(FIRST if d.first_pick == 'me' else SECOND, d.picks['me'], d.picks['opp'], (d.banned['me'], d.banned['opp']),
+                       (adviser.grade['me'], adviser.grade['opp']))
+
+
 def view(adviser, d):
     """Nên hiện gì cho trận `d` (tracker.Draft hoặc None): dict kind, title, note, rows; kind 'ban' có thêm risk, hai kind
     pick có thêm pairs (rỗng nếu lượt này chỉ chọn một tướng).
@@ -255,8 +325,8 @@ def view(adviser, d):
     cards = {s: d.picks[s][:max((i + 1 for i, h in enumerate(d.picks[s]) if h), default=0)] for s in SIDES}
     mine = side == 'me'
     state = (role if mine else 1 - role, cards[side], cards[other(side)], prebans)
-    pairs = adviser.pairs(*state, only_owned=mine)
-    rows = adviser.picks(*state, k=6, only_owned=mine)
+    pairs = adviser.pairs(*state, only_owned=mine, grade=adviser.grade[side])
+    rows = adviser.picks(*state, k=6, only_owned=mine, grade=adviser.grade[side])
     notes = []
     if None in cards['me'] + cards['opp'] or (d.stage and sum(len(c) for c in cards.values()) < no - 1):
         notes.append(t('note_unknown'))

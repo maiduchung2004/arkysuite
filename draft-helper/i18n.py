@@ -89,6 +89,8 @@ STRINGS = {
               'Both picks of this turn together: pairs that strong players take in one turn. The hero that is banned more '
               'often goes to the third card when that card is part of the turn.\n\n'
               'Right-click any hero for gear sets, artifacts, allies and counters.\n\n'
+              'Win chance (top of the board): your chance to win with the heroes on the board, from heroes only.\n\n'
+              '"first" on an opponent card: how often that hero started real matches with a full turn bar (moved first).\n\n'
               "The numbers come from other players' matches. They do not know your gear, speed or artifacts.",
         'vi': 'Pick / Ban: tỉ lệ người chơi giỏi pick hoặc ban tướng này đúng trong tình huống này (ước tính).\n\n'
               'Thắng: khả năng thắng tăng hay giảm bao nhiêu điểm phần trăm so với lựa chọn trung bình ở đây. Giá trị trên '
@@ -99,6 +101,8 @@ STRINGS = {
               'Cặp tướng pick cùng lượt: các cặp người chơi giỏi lấy trong một lượt. Tướng hay bị ban hơn được đặt vào '
               'thẻ thứ ba khi thẻ đó thuộc lượt này.\n\n'
               'Chuột phải vào tướng bất kỳ để xem bộ trang bị, artifact, tướng hợp và tướng khắc chế.\n\n'
+              'Khả năng thắng (đầu bàn draft): khả năng thắng của bạn với các tướng trên bàn, chỉ tính theo tướng.\n\n'
+              '"đi trước" trên thẻ đối thủ: tỉ lệ tướng đó vào trận với thanh lượt đầy (đi trước) trong các trận thật.\n\n'
               'Các con số lấy từ trận của người chơi khác. Chúng không biết trang bị, tốc độ hay artifact của bạn.'},
     # bàn draft
     'cannot_be_banned': {'en': 'Cannot be banned', 'vi': 'Không bị ban được'},
@@ -106,6 +110,40 @@ STRINGS = {
     'prebans': {'en': 'Pre-bans', 'vi': 'Pre-ban'},
     'side_me': {'en': 'You', 'vi': 'Bạn'},
     'side_opp': {'en': 'Opp.', 'vi': 'Đ.thủ'},
+    'my_rank': {'en': 'Your rank', 'vi': 'Hạng bạn'},
+    'opp_rank': {'en': 'Opp. rank', 'vi': 'Hạng đ.thủ'},
+    'warfare': {'en': 'Warfare', 'vi': 'Warfare'},
+    'rank_any': {'en': 'Not set', 'vi': 'Không chọn'},
+    'grade_legend': {'en': 'Legend', 'vi': 'Legend'},
+    'grade_emperor': {'en': 'Emperor', 'vi': 'Emperor'},
+    'grade_warlord': {'en': 'Warlord', 'vi': 'Warlord'},
+    'grade_champion': {'en': 'Champion', 'vi': 'Champion'},
+    'grade_challenger': {'en': 'Challenger', 'vi': 'Challenger'},
+    'grade_master': {'en': 'Master', 'vi': 'Master'},
+    'grade_gold': {'en': 'Gold or lower', 'vi': 'Gold trở xuống'},
+    'rule_none': {'en': 'No rule', 'vi': 'Không có luật'},
+    'rule_heal_shield': {'en': 'Healing and barriers up', 'vi': 'Tăng hồi máu, lá chắn'},
+    'rule_dodge_down': {'en': 'Evasion down', 'vi': 'Giảm né tránh'},
+    'rule_resist_50': {'en': 'Effect Resistance +50%', 'vi': 'Kháng hiệu ứng +50%'},
+    'rule_soulburn': {'en': 'Soul Burn damage up', 'vi': 'Tăng sát thương Soul Burn'},
+    'tip_context': {'en': 'Ranks and the Warfare rule change the pick suggestions: players at each rank pick differently,\n'
+                          'and some heroes are picked more under a rule.\n'
+                          'They do not change the win chance or the suggestions for the last ban.\n'
+                          'Warfare rules are used only in matches of Champion and higher.',
+                    'vi': 'Hạng và luật Warfare làm đổi gợi ý pick: người chơi mỗi hạng chọn tướng khác nhau,\n'
+                          'và có tướng được chọn nhiều hơn khi có luật.\n'
+                          'Chúng không làm đổi khả năng thắng và gợi ý ban cuối.\n'
+                          'Luật Warfare chỉ có ở trận từ Champion trở lên.'},
+    'win_chance': {'en': 'Win chance', 'vi': 'Khả năng thắng'},
+    'tip_win': {'en': "Your chance to win with the heroes on the board, from the matches of strong players.\n"
+                      "Players' skill, gear and speed are not counted, so use it only as a hint.",
+                'vi': 'Khả năng thắng của bạn với các tướng trên bàn, tính từ trận của người chơi giỏi.\n'
+                      'Không tính trình độ người chơi, trang bị và tốc độ, nên chỉ để tham khảo.'},
+    'first_rate': {'en': '{pct} first', 'vi': '{pct} đi trước'},
+    'tip_first_rate': {'en': 'How often this hero started with a full turn bar (moved first) in real matches of the last 30 days.\n'
+                             'Skills and artifacts that fill the bar at the start are counted too.',
+                       'vi': 'Tỉ lệ tướng này vào trận với thanh lượt đầy (đi trước) trong các trận thật 30 ngày qua.\n'
+                             'Có tính cả kỹ năng và artifact làm đầy thanh lượt lúc vào trận.'},
     # tiêu đề cửa sổ chọn tướng, tiêu đề bảng gợi ý
     'pick_me': {'en': 'Your pick #{no}', 'vi': 'Pick #{no} của bạn'},
     'pick_opp': {'en': "Opponent's pick #{no}", 'vi': 'Pick #{no} của đối thủ'},
@@ -170,7 +208,8 @@ STRINGS = {
     'not_enough': {'en': 'Not enough matches.', 'vi': 'Chưa đủ trận.'},
     'rate_of': {'en': '{rate} of {count}', 'vi': '{rate} / {count}'},
     'search': {'en': 'Search', 'vi': 'Tìm'},
-    'no_such_hero': {'en': 'No hero with that name.', 'vi': 'Không có tướng nào tên như vậy.'},
+    'no_such_hero': {'en': 'No hero matches.', 'vi': 'Không có tướng nào khớp.'},
+    'heroes_found': {'en': '{n} found', 'vi': 'Có {n} tướng'},
     # ------------------------------------------------------------------ tab My heroes
     'untick_all': {'en': 'Untick all', 'vi': 'Bỏ tích tất cả'},
     'tick_all': {'en': 'Tick all', 'vi': 'Tích tất cả'},
