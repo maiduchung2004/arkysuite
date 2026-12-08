@@ -76,10 +76,12 @@ STRINGS = {
     'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     # ------------------------------------------------------------------ thẻ Điểm
     'card_score': {'en': 'Score', 'vi': 'Điểm'},
-    'score_empty': {'en': "Type the item's main stat and substats to see its score.",
-                    'vi': 'Nhập chỉ số chính và các chỉ số phụ để xem điểm.'},
+    # thẻ Điểm lúc chưa nhập gì: tool để làm gì
+    'score_empty': {'en': "Type an item's stats to see its score and whether it is worth enhancing.",
+                    'vi': 'Nhập chỉ số của một món đồ để xem điểm và có nên cường hoá tiếp không.'},
     'check_first': {'en': 'Check the values first.', 'vi': 'Kiểm tra lại các chỉ số trước.'},
-    'gear_score': {'en': 'Gear score {score}', 'vi': 'Điểm trang bị {score}'},
+    'equipment_score': {'en': 'Equipment Score {score}', 'vi': 'Điểm trang bị {score}'},     # như Equipment Score trong game
+    'fribbels_score': {'en': 'Fribbels gear score: {score}', 'vi': 'Gear score của Fribbels: {score}'},
     'after_reforge': {'en': 'After reforge: {score}', 'vi': 'Sau khi reforge: {score}'},
     'sec_future': {'en': 'If you keep enhancing', 'vi': 'Nếu cường hoá tiếp'},
     'sec_target': {'en': 'Against your target', 'vi': 'So với mục tiêu'},
@@ -108,10 +110,12 @@ STRINGS = {
     'verdict_note': {'en': 'Good: your target or more. Great: {great} or more. Weak: under your target.',
                      'vi': 'Tốt: từ mục tiêu trở lên. Rất tốt: từ {great} trở lên. Yếu: dưới mục tiêu.'},
     'need_target': {'en': 'Type a target score.', 'vi': 'Nhập điểm mục tiêu.'},
-    'footnote': {'en': 'Score = Fribbels gear score: % stats ×1, Speed ×2, Crit Chance ×1.6, Crit Damage ×1.14, '
-                       'flat stats converted.',
-                 'vi': 'Điểm = gear score của Fribbels: chỉ số % ×1, Speed ×2, Crit Chance ×1.6, Crit Damage ×1.14, '
-                       'chỉ số cố định được quy đổi.'},
+    'footnote': {'en': 'Score = the Equipment Score the game shows: substats (% stats ×1, Speed ×2, Crit Chance ×1.6, '
+                       'Crit Damage ×1.14, flat stats converted) plus the main stat, also converted. The Fribbels gear score '
+                       'counts the substats only.',
+                 'vi': 'Điểm = Equipment Score mà game hiện: chỉ số phụ (chỉ số % ×1, Speed ×2, Crit Chance ×1.6, '
+                       'Crit Damage ×1.14, chỉ số cố định được quy đổi) cộng chỉ số chính (cũng được quy đổi). Gear score của '
+                       'Fribbels chỉ tính chỉ số phụ.'},
     # ------------------------------------------------------------------ lỗi
     'error_details': {'en': '{error}\nDetails: logs/app_error.log', 'vi': '{error}\nChi tiết: logs/app_error.log'},
 }
