@@ -2,8 +2,8 @@
 
 [English](../README.md) | **Tiếng Việt**
 
-Nhập chỉ số của một món trang bị *Epic Seven*. Gear Check cho biết gear score của nó, điểm sau khi reforge, và nếu món đồ chưa tới +15
-thì giả lập các lần cường hoá còn lại nhiều lần để cho biết bạn có nên cường hoá tiếp không.
+Nhập chỉ số của một món trang bị *Epic Seven*. Gear Check cho biết điểm mà game hiện cho món đó (*Equipment Score*), điểm sau khi
+reforge, và nếu món đồ chưa tới +15 thì giả lập các lần cường hoá còn lại nhiều lần để cho biết bạn có nên cường hoá tiếp không.
 Tool không đụng tới game: chỉ tính trên các con số bạn nhập.
 
 Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (từ bản 2.4.0), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
@@ -11,12 +11,17 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (t�
 ## Cách dùng
 
 1. Trong game, mở món trang bị. Ở thẻ **Trang bị**, chọn cấp trang bị (85, 88 hoặc 90), độ hiếm, mức cường hoá và chỉ số chính.
+   Ô cường hoá chỉ có +0, +3, +6, +9, +12 và +15: chỉ số phụ chỉ đổi ở các mốc này. Món đồ ở giữa hai mốc (ví dụ +10) thì chọn
+   mốc ngay dưới (+9): số roll và lời khuyên vẫn như vậy, nhưng chỉ số chính tăng ở mọi +1, nên tool hiện chỉ số chính của +9 và
+   Điểm trang bị có thể thấp hơn số game hiện tới 4 điểm. Tool tự tính giá trị chỉ số chính theo cấp, chỉ số chính và mức cường
+   hoá, rồi hiện cạnh ô chỉ số chính.
 2. Chọn từng chỉ số phụ và nhập giá trị như game hiện (không gõ dấu %). Cột *Số roll* cho biết mỗi chỉ số phụ đã được roll mấy lần,
    suy ra từ giá trị của nó.
 3. Thẻ **Điểm** cập nhật ngay khi bạn gõ:
-   - **Điểm trang bị** hiện tại, và **Sau khi reforge** với đồ cấp 85 ở +15.
+   - **Điểm trang bị** hiện tại, đúng số game hiện với món đồ ở một mốc, và **Sau khi reforge** với đồ cấp 85 ở +15. Một dòng nhỏ hơn cho gear score
+     của Fribbels (chỉ tính chỉ số phụ) để so.
    - Dưới +15, mục **Nếu cường hoá tiếp**: điểm thường gặp ở +15 (đồ cấp 85: sau khi reforge), khả năng đạt **Điểm mục tiêu**
-     (mặc định 60) và lời khuyên: *Nên cường hoá tiếp*, *Tuỳ bạn* hoặc *Nên dừng*.
+     (mặc định 85) và lời khuyên: *Nên cường hoá tiếp*, *Tuỳ bạn* hoặc *Nên dừng*.
    - Ở +15: *Rất tốt*, *Tốt* hoặc *Yếu* so với mục tiêu.
 
 *Xoá* xoá chỉ số chính, các chỉ số phụ và mức cường hoá, giữ nguyên cấp và độ hiếm. Tool nhớ món đồ gần nhất và điểm mục tiêu của bạn.
@@ -35,8 +40,9 @@ tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa s�
 
 ## Cách tính điểm
 
-Điểm là gear score của [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer): giá trị từng chỉ số phụ nhân
-với một hệ số rồi cộng lại. Chỉ số chính không được tính.
+Điểm là *Equipment Score* mà game hiện cho mỗi món đồ. Game không công bố cách tính. Công thức dưới đây được dò ra từ 192 món đồ
+trong ảnh chụp game (cấp 85, 88 và 90, từ +0 tới +15, đủ mọi chỉ số chính) và ra đúng điểm của game ở từng món: giá trị từng
+chỉ số nhân với một hệ số, cộng lại, rồi bỏ phần lẻ.
 
 | Chỉ số phụ | Hệ số |
 |---|---|
@@ -44,9 +50,25 @@ với một hệ số rồi cộng lại. Chỉ số chính không được tín
 | Speed | 2 |
 | Critical Hit Chance | 1,6 |
 | Critical Hit Damage | 8/7 (khoảng 1,14) |
-| Attack (cố định) | 3,46/39 |
-| Defense (cố định) | 4,99/31 |
-| Health (cố định) | 3,09/174 |
+| Attack (cố định) | 0,095 |
+| Defense (cố định) | 2/15 (khoảng 0,133) |
+| Health (cố định) | 0,02 |
+
+| Chỉ số chính | Hệ số |
+|---|---|
+| Attack %, Defense %, Health %, Effectiveness, Effect Resistance | 0,4 |
+| Critical Hit Chance | 26/60 (khoảng 0,433) |
+| Critical Hit Damage | 26/70 (khoảng 0,371) |
+| Defense | 26/310 (khoảng 0,084) |
+| Attack | 0,0498 |
+| Health | 0,00928 |
+| Speed | 0,586 |
+
+Chỉ số chính được tính đủ cả phần lẻ, còn game hiện số nguyên: chỉ số % được làm tròn, Speed và chỉ số cố định bỏ phần lẻ (Speed
+17,6 hiện là 17, Attack % 33,6 hiện là 34). Trong ảnh chưa có giày Speed +15, nên hệ số của chỉ số chính Speed kém chắc nhất: với giày như vậy, điểm có thể lệch 1.
+
+Dòng *Gear score của Fribbels* là gear score của [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer):
+chỉ tính chỉ số phụ, cùng hệ số trừ chỉ số cố định (Attack 3,46/39, Defense 4,99/31, Health 3,09/174).
 
 ## Phần giả lập và giới hạn
 
@@ -76,7 +98,8 @@ theo cấp và độ hiếm của món đồ và khả năng ra từng giá tr�
 
 | File | Việc |
 |---|---|
-| `score.py` | Hệ số, giá trị roll và khả năng ra từng giá trị, số roll của từng chỉ số phụ, reforge, giả lập, lời khuyên (không có mã giao diện) |
+| `score.py` | Hệ số, giá trị chỉ số chính, giá trị roll và khả năng ra từng giá trị, số roll của từng chỉ số phụ, reforge, giả lập, lời khuyên (không có mã giao diện) |
 | `app.py`, `i18n.py` | Cửa sổ và chữ hiển thị |
+| `tests/fixtures/game_scores.json` | 192 món đồ trong game cùng điểm của chúng; test kiểm tra công thức với từng món |
 
 Test: `.venv\Scripts\python.exe tests\run_tests.py` (vài giây).

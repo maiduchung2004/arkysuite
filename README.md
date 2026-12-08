@@ -18,7 +18,7 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 | [Secret Shop](secret-shop/README.md) | Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points within your limits; plans how many refreshes a summon goal takes (from version 2.4.0) | Yes |
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage, for example for Specialty Change quests | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft and suggests pre-bans, picks and the final ban; tells who moves first (from version 2.4.0) | No |
-| [Gear Check](gear-check/README.md) | Scores an item, shows its score after reforge and the chance that enhancing it further reaches your target score (from version 2.4.0) | No |
+| [Gear Check](gear-check/README.md) | Gives an item the score the game shows for it (Equipment Score), its score after reforge and the chance that enhancing it further reaches your target score (from version 2.4.0) | No |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)

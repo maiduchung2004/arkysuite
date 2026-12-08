@@ -2,8 +2,9 @@
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Type the stats of an *Epic Seven* item. Gear Check gives its gear score, the score after reforge, and, if the item is not at +15
-yet, simulates the remaining enhancements many times to tell you whether it is worth enhancing further.
+Type the stats of an *Epic Seven* item. Gear Check gives the score the game shows for it (*Equipment Score*), the score after
+reforge, and, if the item is not at +15 yet, simulates the remaining enhancements many times to tell you whether it is worth
+enhancing further.
 It does not touch the game: it only works with the numbers you type.
 
 It is part of [Arkysuite](../README.md#install) (from version 2.4.0) and is available in English and **Vietnamese**.
@@ -11,12 +12,18 @@ It is part of [Arkysuite](../README.md#install) (from version 2.4.0) and is avai
 ## Use
 
 1. In the game, open the item. In the **Item** card choose its gear level (85, 88 or 90), rarity, enhancement and main stat.
+   The enhancement list has only +0, +3, +6, +9, +12 and +15: the substats change only at these steps. For an item between two
+   steps (for example +10), choose the step below (+9): the rolls and the advice stay the same, but the main stat grows at every
+   +1, so the tool shows the main stat of +9 and an Equipment Score up to 4 points lower than the game's. The tool works out the
+   main stat value from the level, the main stat and the enhancement, and shows it next to the main stat.
 2. Choose each substat and type its value as the game shows it (without the % sign). *Rolls* shows how many times each substat was
    rolled, worked out from its value.
 3. The **Score** card updates as you type:
-   - **Gear score** of the item now, and **After reforge** for a level 85 item at +15.
+   - **Equipment Score** of the item now, the same number the game shows for an item at one of these steps, and **After
+     reforge** for a level 85 item at +15.
+     A smaller line gives the Fribbels gear score (substats only) to compare.
    - Below +15, **If you keep enhancing**: the usual score at +15 (after reforge for level 85), the chance to reach your
-     **Target score** (60 by default) and the advice: *Keep enhancing*, *Borderline* or *Stop here*.
+     **Target score** (85 by default) and the advice: *Keep enhancing*, *Borderline* or *Stop here*.
    - At +15: *Great*, *Good* or *Weak* against your target.
 
 *Clear* empties the main stat, the substats and the enhancement, and keeps the level and rarity. The tool remembers the last item and
@@ -37,8 +44,9 @@ the link your browser opens.
 
 ## How the score works
 
-The score is the gear score of the [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer): each substat value
-times a weight, added up. The main stat does not count.
+The score is the *Equipment Score* that the game shows for an item. The game does not publish how it is worked out. The
+formula below was found from 192 items in screenshots of the game (levels 85, 88 and 90, from +0 to +15, every main stat), and
+it gives the game's score for every one of them: each stat value times a weight, added up, without the fraction.
 
 | Substat | Weight |
 |---|---|
@@ -46,9 +54,25 @@ times a weight, added up. The main stat does not count.
 | Speed | 2 |
 | Critical Hit Chance | 1.6 |
 | Critical Hit Damage | 8/7 (about 1.14) |
-| Attack (flat) | 3.46/39 |
-| Defense (flat) | 4.99/31 |
-| Health (flat) | 3.09/174 |
+| Attack (flat) | 0.095 |
+| Defense (flat) | 2/15 (about 0.133) |
+| Health (flat) | 0.02 |
+
+| Main stat | Weight |
+|---|---|
+| Attack %, Defense %, Health %, Effectiveness, Effect Resistance | 0.4 |
+| Critical Hit Chance | 26/60 (about 0.433) |
+| Critical Hit Damage | 26/70 (about 0.371) |
+| Defense | 26/310 (about 0.084) |
+| Attack | 0.0498 |
+| Health | 0.00928 |
+| Speed | 0.586 |
+
+The main stat counts with its full value, while the game shows a whole number: it rounds a % main stat and drops the fraction of
+Speed and flat main stats (Speed 17.6 shows as 17, Attack % 33.6 as 34). The screenshots had no Speed boots at +15, so the weight of a Speed main stat is the least certain: for such boots the score can be 1 point off.
+
+The *Fribbels gear score* line is the gear score of the [Fribbels Epic 7 Optimizer](https://github.com/fribbels/Fribbels-Epic-7-Optimizer):
+substats only, with the same weights except for flat stats (Attack 3.46/39, Defense 4.99/31, Health 3.09/174).
 
 ## The simulation and its limits
 
@@ -79,7 +103,8 @@ Reading the item from the game window is planned.
 
 | File | Purpose |
 |---|---|
-| `score.py` | Weights, roll values and their chances, rolls per substat, reforge, simulation, advice (no window code) |
+| `score.py` | Weights, main stat values, roll values and their chances, rolls per substat, reforge, simulation, advice (no window code) |
 | `app.py`, `i18n.py` | Window and texts |
+| `tests/fixtures/game_scores.json` | The 192 items from the game with their scores; the tests check the formula against every one |
 
 Tests: `.venv\Scripts\python.exe tests\run_tests.py` (a few seconds).
