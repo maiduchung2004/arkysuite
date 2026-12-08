@@ -51,7 +51,12 @@ LOGS = os.path.join(art.DATA, 'logs')
 SETTINGS = os.path.join(art.DATA, 'settings.json')
 TURN_SOUND = os.path.join(HERE, 'assets', 'turn.wav')
 DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': False, 'players': 1000, 'pos': None, 'account': None,
-            'language': None}           # language None: theo ngôn ngữ của Windows
+            'language': None,           # language None: theo ngôn ngữ của Windows
+            'my_grade': None, 'opp_grade': None, 'rule': None}      # hạng hai bên (advisor.GRADES), luật Warfare; None = không rõ / không có
+# luật Warfare đã gặp trong lịch sử đấu (mã của game -> khoá chữ); luật lạ thì ghi theo mã (rule_text)
+WARFARE_GRADES = advisor.GRADES[:advisor.GRADES.index('champion') + 1]      # luật Warfare chỉ có ở trận Champion trở lên
+RULE_TEXT = {'rta_cs_heal_shield_up_desc': 'rule_heal_shield', 'rta_cs_dodge_down_desc': 'rule_dodge_down',
+             'rta_cs_resist_up_50_desc': 'rule_resist_50', 'rta_cs_soulburn_dmg_up_desc': 'rule_soulburn'}
 UPDATE_STATE = os.path.join(art.DATA, 'data', 'update.json')
 AUTO_DAYS, RESUME_DAYS = 3, 7       # tự cập nhật khi lần trước quá chừng này ngày; lần dở dang cũ hơn chừng này thì làm lại từ đầu
 AUTO_FIRST, AUTO_NEXT = 60_000, 1_800_000           # mili giây: lần xét đầu sau khi mở tool, và giữa các lần sau
@@ -86,7 +91,9 @@ def load_settings(path=SETTINGS):
             # mã số tài khoản: số nguyên dương SQLite giữ được (lớn hơn thì record.summary báo OverflowError)
             'account': isinstance(account, dict) and type(account.get('no')) is int and 0 < account['no'] < 2 ** 63
             and type(account.get('name')) is str and word(account.get('world'), record.SERVERS.values()),
-            'language': word(got.get('language'), i18n.LANGUAGES)}
+            'language': word(got.get('language'), i18n.LANGUAGES),
+            'my_grade': word(got.get('my_grade'), advisor.GRADES), 'opp_grade': word(got.get('opp_grade'), advisor.GRADES),
+            'rule': type(got.get('rule')) is str and 0 < len(got['rule']) <= 80}
     return {k: got[k] if good[k] else v for k, v in DEFAULTS.items()}
 
 
@@ -227,6 +234,13 @@ class Updater(threading.Thread):
             self.proc.kill()
 
 
+def rule_text(code):
+    """Tên luật Warfare để hiện: luật đã biết lấy chữ trong i18n, luật lạ ghi theo mã của game."""
+    if code in RULE_TEXT:
+        return t(RULE_TEXT[code])
+    return code.removeprefix('rta_cs_').removesuffix('_desc').replace('_', ' ').capitalize()
+
+
 # ---------------------------------------------------------------- cửa sổ chọn tướng
 class Picker(tk.Toplevel):
     """Chọn tướng cho một ô của bàn draft. choose(giá trị): code, None = xoá ô, 'ban' = đánh dấu bị ban."""
@@ -242,7 +256,7 @@ class Picker(tk.Toplevel):
         px = app.skin.px
         box = ttk.Frame(self, style='CardInner.TFrame', padding=px(10))
         box.pack(fill='both', expand=True)
-        self.grid_ = HeroGrid(box, app.pictures, px, heroes, self._done, app.show_hero, columns=6, rows=4)
+        self.grid_ = HeroGrid(box, app.pictures, px, heroes, self._done, app.show_hero, columns=6, rows=4, info=app.info)
         self.grid_.pack(fill='both', expand=True)
         if can_clear:
             ttk.Button(self.grid_.bar, text=t('btn_clear'), style='Card.TButton', command=lambda: self._done(None)).pack(side='right')
@@ -344,6 +358,7 @@ class App:
         self.skin.apply(self.palette())
         self.pictures = Pictures(root)
         self.names, self.items = art.hero_names() if os.path.exists(art.HEROES) else {}, art.item_names()
+        self.info = art.hero_info() if os.path.exists(art.HEROES) else {}       # hệ và class, cho nút lọc của ô tìm tướng
         self.owned = self.read_owned()
         self.adviser = self.load_adviser()
         self.build()
@@ -384,7 +399,11 @@ class App:
             return set()
 
     def load_adviser(self):
-        return advisor.Advisor(owned=self.owned) if os.path.exists(advisor.MODEL) else None
+        if not os.path.exists(advisor.MODEL):
+            return None
+        adviser = advisor.Advisor(owned=self.owned)
+        adviser.set_context(self.cfg['my_grade'], self.cfg['opp_grade'], self.rule_now())
+        return adviser
 
     def start_watcher(self):
         self.status = ('loading', None)
@@ -452,8 +471,22 @@ class App:
         self.first_btn = ttk.Button(head, style='Card.TButton', command=self.swap_first)
         self.first_btn.pack(side='right', padx=px(6))
         self.first_tip = Tip(self.first_btn, t('tip_first'))
+        row = ttk.Frame(body, style='CardInner.TFrame')        # hạng hai bên và luật Warfare: đổi gợi ý pick
+        row.pack(fill='x', pady=(0, px(8)))
+        self.context_boxes = {}
+        # hai ô hạng trên một dòng, luật Warfare một dòng riêng: tên luật dài ("Tăng sát thương Soul Burn")
+        for key, label, width, r, c in (('my_grade', 'my_rank', 14, 0, 0), ('opp_grade', 'opp_rank', 14, 0, 2),
+                                         ('rule', 'warfare', 26, 1, 0)):
+            self._tr(ttk.Label(row, style='Card.TLabel'), label).grid(row=r, column=c, sticky='w', padx=(px(10) if c else 0, px(4)),
+                                                                      pady=(px(4) if r else 0, 0))
+            box = ttk.Combobox(row, state='readonly', width=width, style='Card.TCombobox')
+            box.bind('<<ComboboxSelected>>', lambda e, key=key: self.context_chosen(key))
+            box.grid(row=r, column=c + 1, columnspan=3 if r else 1, sticky='w', pady=(px(4) if r else 0, 0))
+            self.context_boxes[key] = box
+        self.context_tip = Tip(row, t('tip_context'))
         self.board = Board(body, self.pictures, px, self.names, self.edit, lambda key: self.show_hero(self.hero_at(key)))
         self.board.pack()
+        self.show_context()
         body = self.card(self.draft_left, 'card_pairs', expand=True, pady=(px(8), 0))[3]
         self.pairs = Pairs(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.pairs.pack()
@@ -471,7 +504,7 @@ class App:
         for key, on in (('untick_all', False), ('tick_all', True)):
             self._tr(ttk.Button(head, style='Card.TButton', command=lambda on=on: self.own_all(on)), key).pack(side='right', padx=(px(6), 0))
         self.hero_grid = HeroGrid(body, self.pictures, px, self.heroes(), self.toggle_owned, self.show_hero,
-                                  lambda code: code in self.owned, rows=5, columns=13, lazy=True)
+                                  lambda code: code in self.owned, rows=5, columns=13, lazy=True, info=self.info)
         self.hero_grid.pack(fill='both', expand=True)
 
     def build_speed(self, px):
@@ -645,7 +678,7 @@ class App:
                     darkcolor=c['card'])
         self.root.configure(bg=c['bg'])
         self.log_box.configure(bg=c['panel'], fg=c['fg'], selectbackground=c['accent'], selectforeground=c['accent_fg'])
-        for box in (self.players_box, self.server_box, self.lang_box):
+        for box in (self.players_box, self.server_box, self.lang_box, *self.context_boxes.values()):
             drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
             box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
                         '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
@@ -688,6 +721,8 @@ class App:
             tip.text = self.bar_tip(key)
         self.show_size()
         self.first_tip.text = t('tip_first')
+        self.context_tip.text = t('tip_context')
+        self.show_context()
         self.update_btn.configure(text=t('btn_stop' if self.updater else 'btn_update'))
         self.hero_grid.search_label.configure(text=t('search'))
         self.hero_grid.draw()
@@ -835,6 +870,43 @@ class App:
         self.picker = Picker(self, title, [(c, n) for c, n in self.heroes() if c not in taken], choose, can_clear=bool(now),
                              can_ban=kind == 'pick' and i != GUARD and bool(now) and d.banned[side] != i)
 
+    def context_choices(self, key):
+        """[(giá trị lưu trong cài đặt, chữ hiện)] của ô hạng / luật Warfare; mục đầu là None (không rõ / không có luật)."""
+        if key == 'rule':
+            rules = self.adviser.rules if self.adviser else []
+            return [(None, t('rule_none'))] + [(r, rule_text(r)) for r in rules]
+        return [(None, t('rank_any'))] + [(g, t('grade_' + g)) for g in advisor.GRADES]
+
+    def rule_blocked(self):
+        """Một hạng đã chọn thấp hơn Champion: trận đó không có luật Warfare."""
+        return any(self.cfg[k] and self.cfg[k] not in WARFARE_GRADES for k in ('my_grade', 'opp_grade'))
+
+    def rule_now(self):
+        """Luật Warfare dùng cho gợi ý (None khi rule_blocked)."""
+        return None if self.rule_blocked() else self.cfg['rule']
+
+    def show_context(self):
+        """Chữ và lựa chọn đang có của ba ô hạng / luật; gọi khi dựng, khi đổi ngôn ngữ, khi có mô hình mới và khi đổi
+        hạng (ô Warfare mờ đi và ghi Không có luật khi hạng thấp hơn Champion, nhưng vẫn nhớ luật đã chọn)."""
+        for key, box in self.context_boxes.items():
+            choices = self.context_choices(key)
+            values = [value for value, _ in choices]
+            now = self.rule_now() if key == 'rule' else self.cfg[key]
+            box.configure(values=[text for _, text in choices])
+            box.current(values.index(now) if now in values else 0)
+            usable = len(choices) > 1 and (key != 'rule' or not self.rule_blocked())
+            box.state(['!disabled', 'readonly'] if usable else ['disabled'])
+
+    def context_chosen(self, key):
+        box = self.context_boxes[key]
+        self.cfg[key] = self.context_choices(key)[box.current()][0]
+        box.selection_clear()
+        if self.adviser:
+            self.adviser.set_context(self.cfg['my_grade'], self.cfg['opp_grade'], self.rule_now())
+        self.show_context()
+        self.shown = None
+        self.render()
+
     def take(self, heroes, hero):
         """Bấm vào một dòng gợi ý. Đang tự điền bàn: đặt các tướng của dòng vào lượt kế tiếp; còn lại: xem chi tiết."""
         turn = advisor.next_turn(self.board_draft)
@@ -888,10 +960,12 @@ class App:
             turn = advisor.next_turn(d)
             v = advisor.view(self.adviser, d) if self.adviser else {
                 'kind': 'wait', 'title': t('no_data_title'), 'rows': [], 'note': t('no_data_note')}
+            win = advisor.win_chance(self.adviser, d) if self.adviser else None
+            first = {h: self.adviser.first_rate(h) for h in d.picks['opp'] if h} if self.adviser else {}
             state = (d.stage, d.first_pick, d.prebans, {s: list(d.picks[s]) for s in SIDES}, {s: list(d.held[s]) for s in SIDES},
-                     dict(d.banned), turn, v, self.status, live is None)
-            return state, turn, v
-        state, turn, v = self.locked(look)
+                     dict(d.banned), turn, v, self.status, live is None, win, first)
+            return state, turn, v, win, first
+        state, turn, v, win, first = self.locked(look)
         if state == self.shown:
             return
         self.shown = state
@@ -905,7 +979,7 @@ class App:
         self.detail.configure(text='' if live is None and self.status[0] in ('no_game', 'hidden') else detail)     # nhãn đã nói đủ
         self.first_btn.configure(text=t('first_' + (d.first_pick or 'none')))
         self.clear_btn.state(['disabled' if live is not None else '!disabled'])
-        self.locked(lambda: self.board.render(d, c, turn and turn[:2]))
+        self.locked(lambda: self.board.render(d, c, turn and turn[:2], win, first))
         self.advice_title.configure(text=v['title'])
         self.kind = v['kind']
         self.advice.render(v, c, pairs=self.cfg['compact'])
@@ -1194,9 +1268,12 @@ class App:
             self.root.after(5000, self.use_new_data)
             return
         self.names.update(art.hero_names())
+        self.info.update(art.hero_info())
         self.items = art.item_names()
         self.adviser = self.advice.adviser = self.pairs.adviser = self.load_adviser()
         self.hero_grid.set_heroes(self.heroes())
+        self.show_context()
+        self.shown = None
         self.show_owned()
         self.show_data()
         self.start_h2h()                            # dữ liệu trận mới: đếm lại

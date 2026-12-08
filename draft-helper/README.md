@@ -24,6 +24,13 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 - **Without a match** fill the board yourself; click a suggestion to put it into the next turn.
 - **Two-pick turns** also show three good pairs under the board. If the turn includes the third card (which cannot be banned), the hero
   banned more often goes there.
+- **Your rank, Opp. rank and Warfare** above the board: players at each rank pick different heroes, and some heroes are picked
+  more under a Warfare rule (the special rule of some matches of Champion and higher); the pick suggestions follow what you choose there. They do not
+  change the win chance or the last-ban suggestions. Leave them on *Not set* / *No rule* when you do not know.
+- **Win chance** at the top of the board: your chance to win with the heroes on the board, updated after each pick. It counts heroes
+  only, not players' skill, gear or speed; with all 10 heroes it names the winner right in 62.4 % of matches (see below).
+- **"98% first"** on an opponent card: how often that hero started with a full turn bar (moved first) in real matches of the last 30
+  days. Skills and artifacts that fill the bar at the start are counted too.
 
 | Column | Meaning |
 |---|---|
@@ -36,7 +43,8 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 
 ![Hero details](docs/screenshot-hero.png)
 
-**My heroes tab:** tick the heroes you own; only those are suggested for your turns.
+**My heroes tab:** tick the heroes you own; only those are suggested for your turns. The element and class buttons under the search
+box show only heroes of the chosen elements and classes, here and in the window that opens when you click a card.
 
 **Speed tab** (from version 2.4.0): type your speed and up to five enemy speeds to see your chance of moving first and the speed
 that always moves first (each battle adds a small random push of up to 5% combat readiness, so with close speeds either one may move
@@ -93,6 +101,7 @@ Limits:
 
 Hero pictures come from the community project [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp), because the official
 page has no pictures of skins and pick cards. That project states no licence, so they are downloaded on first use and are not in this
-repository. Names of other players are not stored.
+repository. The element and class icons of the hero search come from the same project and are in `assets/icons` (see `SOURCE.md`
+there). Names of other players are not stored.
 
 Tests: `.venv\Scripts\python.exe tests\run_tests.py` (about 100 seconds; needs the downloaded pictures and `data/model.npz`).
