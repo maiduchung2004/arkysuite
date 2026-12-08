@@ -3,10 +3,11 @@ luôn bằng màu nền nơi đặt widget ở mọi trạng thái (17/11: theme
 4 góc nút Pause / Stop). Không đụng tới game thật."""
 import sys
 import tkinter as tk
+from collections import Counter
 
 from _common import report, ui_data
 import app
-from ui_style import bar_icon, hex_rgb, rounded_rect
+from ui_style import bar_icon, hex_rgb, mix, rounded_rect
 
 
 def contrast(a, b):
@@ -39,6 +40,30 @@ def on_button(a):
     near = all(max(abs(x - y) for x, y in zip(d, w)) <= 2 for d, w in zip(drawn, want))
     ratios = contrast(c['accent_fg'], c['accent']), contrast(c['accent'], c['bg'])
     return layout == 'IconOn.button' and near and min(ratios) >= 3, f'{layout} {drawn} {ratios[0]:.2f} {ratios[1]:.2f}'
+
+
+def ink_color(img):
+    """Màu phần nét của một tk.PhotoImage: màu hay gặp nhất trong các điểm ảnh không trong suốt."""
+    seen = Counter(tuple(img.get(x, y)) for y in range(img.height()) for x in range(img.width())
+                   if not img.transparency_get(x, y))
+    return seen.most_common(1)[0][0] if seen else None
+
+
+def mask_icons(a):
+    """Biểu tượng Báo lỗi (con bọ) / Góp ý (bong bóng thoại) của nhóm nút liên kết (08/12): đủ 4 màu (thường / bật / tắt /
+    khoá) như các nút góc khác, màu thường là màu biểu tượng thường (pha fg với muted), không ép màu chữ như logo GitHub."""
+    c, im = a.palette(), a.skin.images
+    normal = hex_rgb(mix(c['fg'], c['muted'], 0.3))
+    try:
+        missing = [f'icon_{k}{t}' for k in ('bug', 'comment') for t in ('', '_on', '_off', '_dis') if f'icon_{k}{t}' not in im]
+        got = {k: ink_color(im[f'icon_{k}']) for k in ('bug', 'comment', 'github')}
+    except KeyError as e:
+        return False, f'thiếu ảnh {e}'
+
+    def near(color, want):
+        return color is not None and max(abs(x - y) for x, y in zip(color, want)) <= 2
+    ok = not missing and near(got['bug'], normal) and near(got['comment'], normal) and near(got['github'], hex_rgb(c['fg']))
+    return ok, f'thiếu {missing} màu {got} thường={normal}'
 
 
 def image_name(w):
@@ -93,6 +118,8 @@ def main():
             results.append((f'nền {theme}: mép bo tròn giữ đúng màu (không pha đen)', dark == 0, f'{dark:.0%} điểm ảnh mép bị tối'))
             results.append((f'nền {theme}: nút góc đang bật tô cả nút màu nhấn, biểu tượng màu accent_fg, đủ tương phản',
                             *on_button(a)))
+            results.append((f'nền {theme}: biểu tượng Báo lỗi / Góp ý đủ 4 màu, màu thường như các nút góc khác '
+                            f'(logo GitHub vẫn màu chữ)', *mask_icons(a)))
             a.toggle_theme()                        # đổi màu nền lúc tool đang mở: nút đang bật theo màu của nền mới
             a.root.update_idletasks()               # không update(): hẹn giờ poll của tool cũ sẽ chạy sau khi tool bị đóng
             results.append((f'nền {theme} rồi đổi màu nền lúc đang mở: nút góc đang bật vẫn đúng', *on_button(a)))
@@ -106,6 +133,21 @@ def main():
         changed = (a_ink ^ b_ink).sum() / max(1, (a_ink | b_ink).sum())
         results.append((f'biểu tượng {off}: vẫn là {on} nhưng có gạch chéo', kept >= 0.5 and changed >= 0.2,
                         f'giữ {kept:.0%} nét, đổi {changed:.0%}'))
+    # Báo lỗi (con bọ) / Góp ý (bong bóng thoại): đậm và to gần bằng trái tim Ủng hộ đứng cạnh, nằm giữa ô
+    def shape(kind):
+        ink = bar_icon(kind, 36, '#000000')[..., 3] / 255
+        ys, xs = (ink > 0.5).nonzero()
+        return ink.mean(), max(xs.max() - xs.min(), ys.max() - ys.min()) + 1, (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    try:
+        heart = shape('heart')
+        for kind in ('bug', 'comment'):
+            weight, span, x, y = shape(kind)
+            ok = (0.75 <= weight / heart[0] <= 1.25 and 0.85 <= span / heart[1] <= 1.15
+                  and max(abs(x - 17.5), abs(y - 17.5)) <= 1.5)
+            results.append((f'biểu tượng {kind}: đậm, to gần bằng trái tim Ủng hộ và nằm giữa ô', ok,
+                            f'độ đậm {weight / heart[0]:.2f}, cỡ {span}/{heart[1]} px, tâm ({x}, {y})'))
+    except Exception as e:                          # bản cũ: chưa có mặt nạ con bọ / bong bóng
+        results.append(('biểu tượng bug / comment vẽ được từ mặt nạ', False, repr(e)))
     return report(results)
 
 

@@ -41,6 +41,7 @@ class FakeBot:
 
 def main():
     results = []
+    default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
     ui_data({'language': 'vi', 'theme': 'light', 'limits': {'max_refreshes': 10}})
     os.makedirs(e7bot.LOGS)
     with open(os.path.join(e7bot.LOGS, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:
@@ -51,7 +52,11 @@ def main():
     sounds = []
     app.ShopBot = FakeBot
     app.play_sound = lambda ok: sounds.append(ok)
-    game = tk.Toplevel()
+    # Cửa sổ game giả có master riêng, test tự đóng: tk.Toplevel() không có master tự tạo một cửa sổ Tk mặc định không
+    # ai đóng, còn sống suốt các module chạy sau trong cùng tiến trình run_tests.py (đã làm hỏng một test của planner)
+    owner = tk.Tk()
+    owner.withdraw()                    # chỉ làm master, không cần hiện
+    game = tk.Toplevel(owner)
     game.title('fake game')
     game.geometry('900x600+40+40')                 # không phải 16:9 -> tool phải tự đổi
     game.update()
@@ -100,6 +105,23 @@ def main():
                         len(rows) == 1 and values[0] == '2026-11-14 18:20' and values[4] == '2.5M'
                         and a.history_reason.cget('text') == 'Đã đủ 10 lần refresh.', str(values)))
 
+        # Kế hoạch triệu hồi biết món nào đang được tích mua (vàng cho Friendship): bỏ tích Friendship -> ticked() của
+        # planner thấy ngay và planner được hẹn tính lại (schedule); tích lại -> như cũ
+        marks, real_schedule = [], a.planner.schedule
+        a.planner.schedule = lambda: marks.append(a.planner.ticked().get('friendship')) or real_schedule()
+        try:
+            before = a.planner.ticked()
+            a.target_vars['friendship'].set(False)
+            after = a.planner.ticked()
+            a.target_vars['friendship'].set(True)
+        finally:
+            del a.planner.schedule
+        pump(a.root, 0.5)                       # lần tính lại đã hẹn chạy xong, không lỗi
+        results.append(('bỏ tích Friendship -> planner thấy qua ticked() và được hẹn tính lại (schedule)',
+                        before == {'covenant': True, 'mystic': True, 'friendship': True}
+                        and after == {'covenant': True, 'mystic': True, 'friendship': False} and marks == [False, True],
+                        f'{before} -> {after}, schedule: {marks}'))
+
         # cửa sổ game không phải 16:9 -> tự đổi về kích thước đang chọn
         results.append(('900x600 cần đổi, 1280x720 / 1366x768 thì không',
                         app.needs_resize(900, 600) and not app.needs_resize(1280, 720)
@@ -120,6 +142,23 @@ def main():
                         and not win32gui.IsIconic(hwnd), str(size)))
         results.append(('tự mở lại game -> nhật ký ghi một dòng', a.log_box.get('1.0', 'end').count(i18n.t('log_restored')) == 1,
                         a.log_box.get('1.0', 'end')[-200:]))
+
+        # Quét thử trên Steam: bot của lần quét theo đúng công tắc "Tự mở lại" như khi Bắt đầu (game bị thu nhỏ giữa lúc
+        # quét: bật -> mở lại, tắt -> không mở); scan_once giả, không quét gì
+        scans, real_scan = [], app.scan_once
+        app.scan_once = lambda win, **kw: scans.append((win, kw)) or 'ok'
+        try:
+            for on in (True, False):
+                a.restore_var.set(on)
+                a.scan()
+                pump(a.root, 0.4)               # luồng quét giả xong, hàng đợi trả 'scan_done'
+        finally:
+            app.scan_once = real_scan
+            a.restore_var.set(True)
+        results.append(('Quét thử Steam: truyền đúng công tắc "Tự mở lại" + nhật ký xuống scan_once',
+                        [kw.get('auto_restore') for _, kw in scans] == [True, False]
+                        and all(win is a.steam_window and callable(kw.get('log')) for win, kw in scans)
+                        and not a.scanning, str([kw.get('auto_restore') for _, kw in scans])))
 
         # bấm Bắt đầu -> tự lưu, thanh theo dõi hiện, cửa sổ chính ẩn
         a.tap_delay_var.set(True)
@@ -279,7 +318,9 @@ def main():
         app.ShopBot, app.play_sound = real_bot, real_sound
         app.GameWindow.find, app.GameWindow.needs_admin = real_find, real_needs_admin
         app.messagebox.showerror, app.messagebox.askyesno = real_boxes
-        game.destroy()
+        owner.destroy()                 # đóng cả cửa sổ game giả
+    results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
+                    tk._default_root is default_root, repr(tk._default_root)))
     return report(results)
 
 

@@ -1,8 +1,8 @@
 """Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện: tiếng Anh hoặc tiếng Việt (STRINGS).
 
 Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
-Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool và báo khi có bản mới.
-Chỉ dùng thư viện
+Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool và báo khi có bản mới,
+cùng Báo lỗi / Góp ý (shared/report.py: menu dưới Arky, nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng thư viện
 có sẵn của Python.
 """
 import ctypes
@@ -25,20 +25,23 @@ from tkinter import messagebox
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
 from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, use_logo      # noqa: E402
+import report                                       # noqa: E402  (Báo lỗi / Góp ý: chỉ dùng thư viện có sẵn)
 
 TITLE = 'Arkysuite'
 FROZEN = getattr(sys, 'frozen', False)             # bản .exe: dữ liệu người dùng nằm ngoài thư mục chương trình
 DATA = os.path.join(os.environ['LOCALAPPDATA'], TITLE) if FROZEN else HERE
 SETTINGS = os.path.join(DATA, 'settings.json')
 LOGS = os.path.join(DATA, 'logs')
+HUB_LOG_MAX = 200_000                               # byte: logs/hub.log lớn hơn thì chỉ giữ nửa mới nhất
 # Bản .exe chỉ chạy được các file này qua --run
-SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py',
+SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py',
            'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
 # (mã, tên, thư mục, biểu tượng {cỡ} điểm ảnh)
 TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'secret-shop', 'assets', 'ui', 'covenant_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
-         ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png'))]
+         ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png')),
+         ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png'))]
 # Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo 'warning'
 CLICKERS = ('secret-shop', 'auto-repeat-battle')
 # Ngôn ngữ chung của cả Arkysuite: cửa sổ chung giữ cài đặt, báo cho các tool (hub_link), tool đổi thì báo lại để các tool khác đổi theo
@@ -51,6 +54,7 @@ STRINGS = {
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_accept': {'en': 'I understand', 'vi': 'Tôi đã hiểu'},
     'btn_cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
+    'btn_report_this': {'en': 'Report this problem', 'vi': 'Báo lỗi này'},
     'warning': {'en': '{name} clicks inside the game for you.\n\n'
                       'This may break the Terms of Service of the game.\n'
                       'Your account may be suspended or permanently banned.\n\n'
@@ -63,7 +67,7 @@ STRINGS = {
                    'vi': '{name} chưa được cài.\nChạy run.bat trong thư mục này một lần, đóng nó rồi bấm Bắt đầu:\n{folder}'},
     'not_opened': {'en': '{name} was not opened.\nChoose another tool on the left, or press Start to read the warning again.',
                    'vi': 'Chưa mở {name}.\nChọn tool khác ở bên trái, hoặc bấm Bắt đầu để đọc lại cảnh báo.'},
-    'error': {'en': '{name} stopped because of an error.\nDetails: {log}', 'vi': '{name} đã dừng vì gặp lỗi.\nChi tiết: {log}'},
+    'error': {'en': '{name} stopped because of an error.', 'vi': '{name} đã dừng vì gặp lỗi.'},
     'closed': {'en': '{name} has closed.', 'vi': 'Đã đóng {name}.'},
     'own_window': {'en': '{name} is already open in its own window.\nClose that window, then press Start.',
                    'vi': '{name} đang mở ở cửa sổ riêng.\nĐóng cửa sổ đó rồi bấm Bắt đầu.'},
@@ -80,6 +84,8 @@ STRINGS = {
     'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
     'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
+    'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
+    'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'},
 }
 _lang = 'en'
 ICON_SIZES, ARKY_SIZES = (24, 32, 40, 48), (144, 180, 216, 288)
@@ -209,6 +215,44 @@ def load_settings(path=SETTINGS):
             'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None}                # bản mới đã bấm × để ẩn
 
 
+def log_tail(path, lines=report.LOG_LINES, size=64_000):
+    """Các dòng cuối của một file log (chỉ đọc `size` byte cuối), '' nếu chưa có hoặc không đọc được. Log là UTF-8 (Page.start);
+    log ghi trước bản này theo bảng mã ANSI của Windows ('mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó, để tên
+    người dùng có dấu (C:\\Users\\Hoàng) vẫn đúng chữ (report.py mới che được)."""
+    try:
+        with open(path, 'rb') as f:
+            start = max(0, f.seek(0, 2) - size)
+            f.seek(start)
+            data = f.read()
+    except OSError:
+        return ''
+    if start:                                       # dòng đầu bị cắt (có thể giữa một chữ nhiều byte): bỏ
+        data = data[data.find(b'\n') + 1:]
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        text = data.decode('mbcs', errors='replace')
+    return '\n'.join(text.splitlines()[-lines:])
+
+
+def log_error(text):
+    """Nối lỗi của chính cửa sổ chung vào logs/hub.log (bản .exe không có cửa sổ dòng lệnh: lỗi chỉ còn ở đây). File lớn hơn
+    HUB_LOG_MAX byte thì chỉ giữ nửa mới nhất, bắt đầu ở đầu một dòng."""
+    path = os.path.join(LOGS, 'hub.log')
+    try:
+        os.makedirs(LOGS, exist_ok=True)
+        with open(path, 'a', encoding='utf-8', errors='replace') as f:
+            f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} Arkysuite {VERSION}\n{text.rstrip()}\n\n')
+        if os.path.getsize(path) > HUB_LOG_MAX:
+            with open(path, 'rb') as f:
+                f.seek(-(HUB_LOG_MAX // 2), 2)
+                keep = f.read()
+            with open(path, 'wb') as f:
+                f.write(keep[keep.find(b'\n') + 1:])
+    except OSError:
+        pass                                        # không ghi được log (ổ đầy, không có quyền): bỏ qua
+
+
 def work_area(x, y):
     """Vùng dùng được (trừ taskbar) của màn hình chứa điểm (x, y), None nếu điểm đó nằm ngoài mọi màn hình."""
     class Info(ctypes.Structure):
@@ -226,6 +270,7 @@ class Page:
     def __init__(self, hub, key, name, folder, icon):
         self.hub, self.key, self.name, self.folder = hub, key, name, folder
         self.proc, self.frame, self.state, self.note = None, None, {}, 'not_open'      # note: khoá chữ của dòng trạng thái
+        self.code = None                            # mã thoát của lần chạy trước (thông tin kỹ thuật khi báo lỗi)
         self.row = tk.Frame(hub.menu, cursor='hand2')
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
@@ -250,6 +295,11 @@ class Page:
     def ready(self):
         return self.proc is not None and bool(self.state.get('ready'))
 
+    @property
+    def failed(self):
+        """Tool đã dừng vì lỗi và chưa mở lại (khung thông báo có nút Báo lỗi này)."""
+        return self.proc is None and getattr(self, 'text', ('',))[0] == 'error'
+
     def paint(self, hover=False):
         c, here = self.hub.colors, self.hub.page is self
         back = c['bg'] if here else c['hover'] if hover else c['menu']
@@ -261,17 +311,24 @@ class Page:
         self.label.configure(text=text, fg=c.get(color, c['muted']))
 
     def start(self):
-        """Mở tool trong khung mới. Lỗi của tool được ghi vào logs/<mã>.log."""
+        """Mở tool trong khung mới. Lỗi của tool được ghi vào logs/<mã>.log; log của lần chạy trước thành logs/<mã>.prev.log."""
         python = [sys.executable, '--run'] if FROZEN else [os.path.join(self.folder, '.venv', 'Scripts', 'pythonw.exe')]
         if not FROZEN and not os.path.exists(os.path.join(self.folder, '.venv', 'installed.ok')):
             return self.ended('not_set_up', folder=self.folder)
         self.state, self.note = {}, 'starting'
         self.frame = tk.Frame(self.hub.content, container=True)
         os.makedirs(LOGS, exist_ok=True)
-        with open(os.path.join(LOGS, self.key + '.log'), 'w', encoding='utf-8') as log:
+        path = os.path.join(LOGS, self.key + '.log')
+        try:
+            os.replace(path, os.path.join(LOGS, self.key + '.prev.log'))    # mở lại sau lỗi: lỗi vừa gặp vẫn còn để báo
+        except OSError:
+            pass                                    # lần đầu: chưa có log
+        env = {**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language']}
+        if not FROZEN:                              # log của tool là UTF-8 như bản .exe (run_script), không theo bảng mã ANSI
+            env['PYTHONIOENCODING'] = 'utf-8:backslashreplace'      # của Windows: tên người dùng có dấu không thoát khỏi report.scrub
+        with open(path, 'w', encoding='utf-8') as log:
             self.proc = subprocess.Popen([*python, *self.command(), '--embed', str(self.frame.winfo_id()), self.hub.cfg['theme']],
-                                         cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
-                                         env={**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language']})
+                                         cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env)
         threading.Thread(target=self.listen, args=(self.proc,), daemon=True).start()
 
     def command(self):
@@ -314,6 +371,8 @@ class Page:
 class Hub:
     def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page):
         self.root, self.settings_path, self.cfg = root, settings, load_settings(settings)
+        self.crash = ''                             # lỗi gần nhất của chính cửa sổ chung (traceback), cho báo lỗi
+        root.report_callback_exception = self.crashed       # lỗi trong hàm Tk gọi: ghi vào logs/hub.log, mời báo lỗi
         self.inbox, self.page, self.closing, self.brushes = queue.Queue(), None, False, False
         self.back, self.refused = None, False       # tool để quay lại khi không đồng ý; không đồng ý mà chưa có tool nào để quay lại
         self.scale = root.winfo_fpixels('1i') / 96
@@ -335,6 +394,9 @@ class Hub:
         self.again, self.cancel = (tk.Button(box, font=(FONT, 9), relief='flat', bd=0, width=12, padx=self.px(6), pady=self.px(4), cursor='hand2',
                                              command=command)
                                    for command in (lambda: self.open(self.page), self.refuse))
+        # Tool vừa dừng vì lỗi: nút Báo lỗi này cạnh nút Bắt đầu, cùng kiểu, rộng theo chữ (chữ tiếng Anh dài hơn 12 ký tự)
+        self.report_this = tk.Button(box, font=(FONT, 9), relief='flat', bd=0, padx=self.px(10), pady=self.px(4), cursor='hand2',
+                                     command=lambda: self.open_report('bug', error=self.tool_error(self.page)))
         self.pages = [page(self, *tool) for tool in tools]
         self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
         self.arky = tk.Label(self.menu, image=self.picture, bd=0)
@@ -412,6 +474,7 @@ class Hub:
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
         self.again.configure(bg=c['gold'], fg=c['gold_fg'], activebackground=c['gold'], activeforeground=c['gold_fg'])
         self.cancel.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
+        self.report_this.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
         for p in self.pages:
             p.paint()
         self.title_bar()
@@ -533,6 +596,9 @@ class Hub:
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)
+        menu.add_separator()                        # Báo lỗi / Góp ý cho tool đang chọn, kể cả khi tool đó không mở được
+        menu.add_command(label=t('menu_report'), command=lambda: self.report_menu('bug'))
+        menu.add_command(label=t('menu_feedback'), command=lambda: self.report_menu('idea'))
         menu.tk_popup(event.x_root, event.y_root)
 
     # ------------------------------------------------------------ ngôn ngữ chung
@@ -542,6 +608,7 @@ class Hub:
         self.lang_var.set(code)
         self.news_button.configure(text=t('download'))
         self.cancel.configure(text=t('btn_cancel'))
+        self.report_this.configure(text=t('btn_report_this'))
 
     def set_language(self, code, source=None):
         """Từ menu dưới Arky, hoặc từ tool `source` khi người dùng đổi ngôn ngữ trong tool đó: báo cho các tool còn lại."""
@@ -607,13 +674,18 @@ class Hub:
                                        else t('starting_name', name=page.name))
             self.again.grid_remove()
             self.cancel.grid_remove()
+            self.report_this.grid_remove()
             if ask:
                 self.again.configure(text=t('btn_accept'))
                 self.again.grid(row=1, column=0, columnspan=1, sticky='e', padx=self.px(5), pady=(gap, 0))
                 self.cancel.grid(row=1, column=1, sticky='w', padx=self.px(5), pady=(gap, 0))
             elif page.proc is None:
                 self.again.configure(text=t('btn_start'))
-                self.again.grid(row=1, column=0, columnspan=2, sticky='', padx=0, pady=(gap, 0))
+                if page.failed:                     # dừng vì lỗi: Bắt đầu và Báo lỗi này cạnh nhau, rộng bằng nhau
+                    self.again.grid(row=1, column=0, columnspan=1, sticky='ew', padx=self.px(5), pady=(gap, 0))
+                    self.report_this.grid(row=1, column=1, sticky='ew', padx=self.px(5), pady=(gap, 0))
+                else:
+                    self.again.grid(row=1, column=0, columnspan=2, sticky='', padx=0, pady=(gap, 0))
             box = self.notice_text.master
             box.update_idletasks()
             self.notice.configure(width=max(self.cfg['size'][0], self.px(TOOL_SIZE[0]), box.winfo_reqwidth() + 2 * gap),       # màn hình phóng to 200 %: chữ không bị cắt
@@ -721,8 +793,9 @@ class Hub:
     def tool_ended(self, page, code):
         """Trả về True nếu cửa sổ chung đã đóng."""
         was_ready, was_hidden = page.ready, page.state.get('hidden')
+        page.code = code
         if code:
-            page.ended('error', log=os.path.join(LOGS, page.key + '.log'))
+            page.ended('error')
         elif was_ready:
             page.ended('closed')
         else:
@@ -736,6 +809,90 @@ class Hub:
             self.show()
         page.paint()
         return False
+
+    # ------------------------------------------------------------ báo lỗi, góp ý (shared/report.py)
+    def report_menu(self, kind):
+        """Mục Báo lỗi… / Góp ý… của menu dưới Arky. Tool đang chọn đã mở xong và còn chạy: nhờ nó mở cửa sổ của chính nó (hub_link
+        {'report': kind}; cửa sổ đó biết game, cách chụp, ảnh…), không mở thêm cửa sổ thứ hai nghèo hơn. Chưa mở, đang mở, đã
+        dừng: cửa sổ chung mở cửa sổ của mình."""
+        page = self.page
+        if page.ready and page.proc.poll() is None:
+            return page.send(report=kind)
+        return self.open_report(kind)
+
+    def open_report(self, kind, error=None):
+        """Cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') cho tool đang chọn (menu dưới Arky, nút Báo lỗi này), dùng được cả khi
+        tool đó không mở được: cửa sổ chung chỉ đọc log của nó. Màu và ngôn ngữ của cửa sổ chung."""
+        return report.open_report(self.root, kind, self.report_ctx(self.page), self.colors, self.cfg['language'], error=error)
+
+    def report_ctx(self, page):
+        """ctx của report.py cho tool `page`, hoặc cho chính cửa sổ chung ('Arkysuite', khoá 'hub') khi page là None. Không hỏi
+        mạng: bản mới nhất là kết quả đã lưu. make_file chạy ở luồng riêng nên chỉ dùng tên file, không đụng tới Tk."""
+        key, folder = page.key if page else 'hub', LOGS
+        names = ([page.key + '.log', page.key + '.prev.log'] if page
+                 else [p.key + ext for p in self.pages for ext in ('.log', '.prev.log')]) + ['hub.log']
+
+        def make_file(pictures):
+            return [('logs/' + n, os.path.join(folder, n), True) for n in names if os.path.isfile(os.path.join(folder, n))]
+        return {'tool': page.name if page else TITLE, 'key': key, 'version': VERSION, 'data': DATA,
+                'details': self.report_details,
+                'last_error': lambda: self.tool_error(page) if page else self.crash,
+                'log_tail': lambda: log_tail(os.path.join(folder, key + '.log')),
+                'make_file': make_file, 'pictures': None, 'busy': lambda: False, 'latest': lambda: self.cfg['latest']}
+
+    def report_details(self):
+        """Thông tin kỹ thuật (tiếng Anh) cho báo lỗi: mỗi tool đang mở hay không, mã thoát của lần chạy trước."""
+        lines = []
+        for p in self.pages:
+            if p.proc:
+                state = ('running' if p.state.get('busy') else 'open') if p.ready else 'starting'
+                state += '' if p.code is None else f', last exit code {p.code}'
+            elif p.code is not None:
+                state = f'stopped, exit code {p.code}'
+            else:
+                state = 'not set up' if getattr(p, 'text', ('',))[0] == 'not_set_up' else 'not open'
+            lines.append((p.name, state))
+        return lines
+
+    def tool_error(self, page):
+        """Lỗi của tool vừa dừng vì lỗi: cuối log của nó, từ dòng Traceback cuối cùng nếu có; '' nếu tool không dừng vì lỗi."""
+        if page is None or not page.failed:
+            return ''
+        text = log_tail(os.path.join(LOGS, page.key + '.log'))
+        text = text[max(0, text.rfind('Traceback (most recent call last)')):].strip()
+        lines = text.splitlines()
+        if len(lines) > 1 and lines[0].startswith('Traceback'):    # dòng lỗi lên đầu: ô thông tin kỹ thuật chỉ hiện dòng đầu
+            return '\n'.join([lines[-1]] + lines[1:-1])
+        return text
+
+    def crashed(self, kind, value, tb):
+        """Lỗi bất ngờ của chính cửa sổ chung (root.report_callback_exception; sys.excepthook qua excepthook): ghi vào
+        logs/hub.log (và ra cửa sổ dòng lệnh nếu có, như trước), rồi mời báo lỗi một lần mỗi lần chạy. Không mời khi một tool
+        đang chạy (không bật hộp thoại đè lên game; lần mời vẫn còn). Không bao giờ gây thêm lỗi."""
+        text = ''.join(traceback.format_exception(kind, value, tb))
+        self.crash = text.strip()
+        log_error(text)
+        try:
+            if sys.stderr:
+                sys.stderr.write(text)
+            if not any(p.state.get('busy') for p in self.pages):
+                report.ask_after_error(self.root, self.report_ctx(None), PALETTES[self.cfg['theme']], self.cfg['language'],
+                                       ''.join(traceback.format_exception_only(kind, value)).strip())
+        except Exception:                           # cửa sổ chung đang đóng / dựng dở: đã ghi lại là đủ
+            log_error(traceback.format_exc())
+
+    def excepthook(self, kind, value, tb):
+        """sys.excepthook (main): lỗi thoát ra ngoài vòng chờ của Tk, sau đó chương trình tắt. Như crashed, rồi chờ người dùng
+        đóng cửa sổ Báo lỗi nếu vừa mở nó. Ctrl+C khi chạy từ dòng lệnh không phải lỗi."""
+        if issubclass(kind, KeyboardInterrupt):
+            return sys.__excepthook__(kind, value, tb)
+        self.crashed(kind, value, tb)
+        win = report.window('hub')
+        if win is not None:
+            try:
+                win.wait_window()
+            except tk.TclError:
+                pass
 
     # ------------------------------------------------------------ đóng
     def close(self):
@@ -824,7 +981,12 @@ def main():
     if not mutex:
         return 0
     root = tk.Tk()
-    Hub(root)
+    try:
+        hub = Hub(root)
+    except Exception:
+        log_error(traceback.format_exc())           # bản .exe không có cửa sổ dòng lệnh: lỗi lúc dựng cửa sổ chung chỉ còn ở đây
+        raise
+    sys.excepthook = hub.excepthook                 # lỗi thoát ra ngoài Tk: ghi vào logs/hub.log, mời báo lỗi
     root.mainloop()
     return 0
 

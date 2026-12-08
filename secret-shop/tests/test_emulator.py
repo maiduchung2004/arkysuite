@@ -6,13 +6,14 @@ import os
 import queue
 import sys
 import tempfile
+import threading
 import time
 import types
 
 import cv2
 import numpy as np
 
-from _common import pump, report, ui_data
+from _common import FakeWindow, pump, report, temp_logs, ui_data
 import app  # noqa: I001  (thêm thư mục shared vào sys.path)
 import adb_game
 import i18n
@@ -1052,7 +1053,7 @@ def main():
     state = {'found': True}
 
     def fake_find(self, emulators=None):
-        self.devices = [('BlueStacks', 'emulator-5554'), ('LDPlayer', 'emulator-5556')] if state['found'] else []
+        self.devices = state.get('devices', [('BlueStacks', 'emulator-5554'), ('LDPlayer', 'emulator-5556')]) if state['found'] else []
         self.problem = None if state['found'] else state.get('problem', 'adb_off_bluestacks')
         self.count = len(self.devices)
         if self.devices:
@@ -1104,6 +1105,59 @@ def main():
         a.device_box.current(1)
         a.select_device()
         results.append(('16:9 + game đang mở -> sẵn sàng chạy', a.ready_window() and not errors, str(errors)))
+        scans, real_scan = [], app.scan_once
+        app.scan_once = lambda win, **kw: scans.append((win, kw)) or 'ok'
+        try:
+            for on in (True, False):
+                a.restore_var.set(on)
+                a.scan()
+                pump(a.root, 0.4)                   # luồng quét giả xong, hàng đợi trả 'scan_done'
+        finally:
+            app.scan_once = real_scan
+            a.restore_var.set(True)
+        results.append(('Quét thử trên giả lập: truyền "Tự mở lại" + nhật ký xuống scan_once (MEmu thu nhỏ: mở lại rồi mới chụp)',
+                        [kw.get('auto_restore') for _, kw in scans] == [True, False]
+                        and all(win is a.emu_window and callable(kw.get('log')) for win, kw in scans) and not a.scanning,
+                        str([kw.get('auto_restore') for _, kw in scans])))
+        # Đang quét thử: hai nút Steam / Giả lập bị khoá như ô chọn máy (bấm không có tác dụng). Đổi nguồn bằng code
+        # (nút đổi biến trước rồi mới gọi change_source) -> nút quay về nguồn đang quét, cửa sổ bot dùng và tên cửa sổ
+        # giữ nguyên. Quét xong -> mở lại hai nút
+        go, real_scan = threading.Event(), app.scan_once
+        app.scan_once = lambda win, **kw: go.wait(5) and 'ok'
+        segs = {s.cget('value'): s for s, _ in a._settings_widgets if s.winfo_class() == 'TRadiobutton'}
+        title, window = a.root.title(), a.window
+        try:
+            a.scan()
+            pump(a.root, 0.1)
+            locked = [s.instate(['disabled']) for s in segs.values()]
+            segs['steam'].invoke()
+            clicked = (a.source_var.get(), a.window is window, a.root.title() == title)
+            a.source_var.set('steam')
+            a.change_source()
+            direct = (a.source_var.get(), a.window is window, a.root.title() == title)
+            go.set()
+            pump(a.root, 0.4)
+            unlocked = [s.instate(['!disabled']) for s in segs.values()]
+        finally:
+            app.scan_once = real_scan
+            go.set()
+            a.source_var.set('emulator')            # code cũ để nút ở Steam: đặt lại để các bước sau chạy như trước
+        results.append(('đang quét thử -> nút Steam / Giả lập bị khoá; đổi nguồn giữa chừng -> nút quay về Giả lập, '
+                        'cửa sổ bot dùng + tên cửa sổ giữ nguyên; quét xong -> mở lại hai nút',
+                        len(segs) == 2 and all(locked) and clicked == ('emulator', True, True)
+                        and direct == ('emulator', True, True) and all(unlocked) and not a.scanning,
+                        f'khoá {locked}, bấm {clicked}, gọi {direct}, sau {unlocked}'))
+        results.append(('tên cửa sổ theo nguồn: Giả lập', a.root.title() == 'Secret Shop - ' + i18n.t('src_emulator'),
+                        a.root.title()))
+        hidden_before = a.emu_restore.winfo_manager()
+        state['devices'] = [('MEmu', '127.0.0.1:21503')]
+        a.find_window()
+        shown = a.emu_restore.winfo_manager()
+        del state['devices']
+        a.find_window()
+        results.append(('Nâng cao (Giả lập): công tắc "Tự mở lại game" chỉ hiện với giả lập chụp qua cửa sổ (MEmu), cùng cài đặt '
+                        'với Steam', not hidden_before and shown == 'pack' and not a.emu_restore.winfo_manager(),
+                        f'{hidden_before!r} {shown!r} {a.emu_restore.winfo_manager()!r}'))
         app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 1200))
         results.append(('màn hình 4:3 -> không chạy, báo đổi độ phân giải 16:9', not a.ready_window()
                         and errors and '1600 × 1200' in errors[-1], errors[-1][:60] if errors else ''))
@@ -1157,6 +1211,7 @@ def main():
                         a.window is a.steam_window and a.steam_adv.winfo_manager() == 'pack'
                         and not a.emu_adv.winfo_manager() and not a.fix_row.winfo_manager()
                         and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'), a.win_label.cget('text')))
+        results.append(('tên cửa sổ theo nguồn: Steam', a.root.title() == 'Secret Shop - Steam', a.root.title()))
         # chuyển sang Giả lập: tìm ở luồng nền nên giao diện không đứng; đổi ý về Steam giữa chừng thì bỏ kết quả cũ
         state['found'] = True
 
@@ -1217,8 +1272,224 @@ def main():
         app.messagebox.showerror, app.GameWindow.find = real_error, real_steam
         for k, v in real.items():
             setattr(AdbGame, k, v)
+    results += scan_restore()
+    results += scan_minimized_midway()
+    results += scan_window_problems()
+    results += minimized_after_capture()
     results += adb_layer()
     return report(results)
+
+
+def scan_restore():
+    """Quét thử: giả lập chụp qua cửa sổ (MEmu) đang thu nhỏ -> bật "Tự mở lại" thì mở lại (không lấy focus) rồi mới chụp;
+    tắt thì không mở, báo không chụp được. Cửa sổ Steam: scan_once không tự mở (ensure_game_size của app đã mở)."""
+    import e7bot
+
+    class Win:
+        def __init__(self, emulator=True):
+            self.iconic, self.events = True, []
+            if emulator:
+                self.prepare = dict             # có prepare = cửa sổ giả lập (AdbGame)
+
+        def alive(self):
+            return True
+
+        def offscreen(self):
+            return False
+
+        def minimized(self):
+            return self.iconic
+
+        def restore_no_focus(self):
+            self.events.append('restore')
+            self.iconic = False
+
+        def capture(self):
+            self.events.append('capture-iconic' if self.iconic else 'capture')
+            return None
+
+    out, logs = [], []
+    w = Win()
+    got = e7bot.scan_once(w, auto_restore=True, log=lambda m, level='info': logs.append((m, level)))
+    out.append(('Quét thử, MEmu thu nhỏ + Tự mở lại -> mở lại (không lấy focus) rồi mới chụp, nhật ký báo đã mở lại',
+                w.events == ['restore', 'capture'] and logs == [(i18n.t('log_restored'), 'warn')]
+                and got == i18n.t('scan_no_capture'), f'{w.events} {logs}'))
+    w = Win()
+    got = e7bot.scan_once(w, auto_restore=False)
+    out.append(('Quét thử, MEmu thu nhỏ, tắt Tự mở lại -> không mở, báo không chụp được (cửa sổ bị thu nhỏ?)',
+                w.events == ['capture-iconic'] and got == i18n.t('scan_no_capture'), str(w.events)))
+    w = Win(emulator=False)
+    e7bot.scan_once(w, auto_restore=True)
+    out.append(('Quét thử, cửa sổ Steam -> scan_once không tự mở lại (ensure_game_size của app lo)',
+                w.events == ['capture-iconic'], str(w.events)))
+    return out
+
+
+def scan_minimized_midway():
+    """Quét thử, MEmu bị thu nhỏ giữa chừng (ngay sau khung hình đầu): bot của lần quét theo công tắc "Tự mở lại" như
+    khi Bắt đầu. Bật: mở lại (không lấy focus), nhật ký ghi một dòng, quét tiếp hết hai nửa. Tắt: không mở, không chờ
+    người dùng mở lại (quét thử không có nút Dừng), báo cửa sổ đang bị thu nhỏ bằng chữ của quét thử (mở lại rồi quét
+    lại). Ảnh shop thật trong calib/, không đụng game."""
+    import e7bot
+    temp_logs()                                 # ảnh đánh dấu scan_top / scan_bottom ghi vào thư mục tạm
+
+    class Win(FakeWindow):
+        def __init__(self):
+            super().__init__('shop_1.png', 'shop_fp_sold.png', start='top')
+            self.iconic, self.shots, self.restores = False, 0, 0
+            self.prepare = dict                 # có prepare = cửa sổ giả lập (AdbGame)
+
+        def minimized(self):
+            return self.iconic
+
+        def restore_no_focus(self):
+            self.restores += 1
+            self.iconic = False
+
+        def capture(self):
+            if not self.iconic:
+                self.shots += 1
+                self.iconic = self.shots == 2   # người dùng thu nhỏ MEmu ngay sau khung hình đầu của lần quét
+            return None if self.iconic else super().capture()
+
+    out = []
+    for on in (True, False):
+        w, logs = Win(), []
+        t0 = time.time()
+        got = e7bot.scan_once(w, auto_restore=on, log=lambda m, level='info': logs.append((m, level)))
+        secs = time.time() - t0
+        notes = [m for m, level in logs if m.endswith(i18n.t('log_restored')) and level == 'warn']
+        if on:
+            out.append(('Quét thử, MEmu thu nhỏ giữa chừng + bật Tự mở lại -> bot của lần quét mở lại, nhật ký ghi một '
+                        'dòng, quét tiếp hết hai nửa', w.restores == 1 and len(notes) == 1
+                        and i18n.t('scan_bottom_half') in got, f'{w.restores} lần mở, {logs}, {got[:80]!r}'))
+        else:
+            out.append(('Quét thử, MEmu thu nhỏ giữa chừng + tắt Tự mở lại -> không mở, không chờ (không có nút Dừng), '
+                        'báo cửa sổ đang bị thu nhỏ - mở lại rồi quét lại', w.restores == 0 and not notes and secs < 5
+                        and got.splitlines()[-1] == i18n.t('scan_minimized'),
+                        f'{w.restores} lần mở, {secs:.1f}s, {got[:80]!r}'))
+    return out
+
+
+def scan_window_problems():
+    """Quét thử (không chờ người dùng), cửa sổ Steam bị thu nhỏ (tắt "Tự mở lại") / tràn ra ngoài màn hình / quá nhỏ giữa
+    chừng -> báo bằng chữ của quét thử như khi thấy lúc bắt đầu quét (nói cách sửa rồi quét lại; quá nhỏ thì nói bề rộng
+    tối thiểu), cả lúc đọc vàng / Skystone lẫn dòng của từng nửa. Hai nửa đều hỏng -> không có dòng "Ảnh đánh dấu" (không
+    nửa nào lưu ảnh: không chỉ tới ảnh cũ / không có); một nửa lưu được -> vẫn có. Ảnh shop thật trong calib/, không đụng
+    game."""
+    import e7bot
+    temp_logs()                                 # ảnh đánh dấu scan_top / scan_bottom ghi vào thư mục tạm
+
+    class Win(FakeWindow):
+        """Gặp `problem` ('minimized' / 'offscreen' / 'small') từ lúc `when` rồi giữ nguyên: 'read' = ngay sau khung hình
+        đầu (đang đọc vàng / Skystone), 'top' = lần cuộn đầu (nửa trên), 'bottom' = lần cuộn thứ hai (nửa dưới)."""
+
+        def __init__(self, problem, when):
+            super().__init__('shop_1.png', 'shop_fp_sold.png', start='top')
+            self.problem, self.when, self.shots, self.wheels, self.bad = problem, when, 0, 0, False
+
+        def wheel(self, x, y, notches):
+            super().wheel(x, y, notches)
+            self.wheels += 1
+            self.bad = self.bad or self.wheels == {'top': 1, 'bottom': 2}.get(self.when)
+
+        def minimized(self):
+            return self.bad and self.problem == 'minimized'
+
+        def offscreen(self):
+            return self.bad and self.problem == 'offscreen'
+
+        def content_width(self):
+            return 600 if self.bad and self.problem == 'small' else super().content_width()
+
+        def capture(self):                      # thu nhỏ / tràn màn hình: không chụp được (như GameWindow.capture)
+            self.shots += 1
+            self.bad = self.bad or (self.when == 'read' and self.shots == 2)
+            return None if self.bad and self.problem != 'small' else super().capture()
+
+    texts = {'minimized': i18n.t('scan_minimized'), 'offscreen': i18n.t('scan_offscreen'),
+             'small': i18n.t('scan_small', width=600, min=e7bot.MIN_CONTENT_W)}
+    names = {'minimized': 'bị thu nhỏ', 'offscreen': 'tràn màn hình', 'small': 'quá nhỏ (600px)'}
+    top, bottom = i18n.t('scan_top_half'), i18n.t('scan_bottom_half')
+    marked = i18n.t('scan_marked', path=os.path.join(e7bot.LOGS, 'scan_top.png'))
+    out = []
+    for problem, text in texts.items():
+        got = e7bot.scan_once(Win(problem, 'read'), auto_restore=False)
+        out.append((f'Quét thử, cửa sổ game {names[problem]} lúc đọc vàng / Skystone -> chữ của quét thử (nói cách sửa '
+                    'rồi quét lại)', got.splitlines()[-1] == text, repr(got[-90:])))
+        lines = e7bot.scan_once(Win(problem, 'top'), auto_restore=False).splitlines()
+        out.append((f'Quét thử, cửa sổ game {names[problem]} lúc cuộn nửa trên -> dòng của cả hai nửa cùng chữ của '
+                    'quét thử; không nửa nào lưu ảnh -> không có dòng "Ảnh đánh dấu"',
+                    f'{top}: {text}' in lines and f'{bottom}: {text}' in lines and marked not in lines,
+                    repr(lines[-3:])))
+    lines = e7bot.scan_once(Win('minimized', 'bottom'), auto_restore=False).splitlines()
+    out.append(('Quét thử, cửa sổ game bị thu nhỏ lúc cuộn nửa dưới -> nửa trên vẫn quét xong, đã lưu ảnh nên vẫn có '
+                'dòng "Ảnh đánh dấu"', f'{bottom}: {texts["minimized"]}' in lines and lines[-1] == marked
+                and any(line.startswith(f'{top}: ') and line != f'{top}: {texts["minimized"]}' for line in lines),
+                repr(lines[-3:])))
+    return out
+
+
+def minimized_after_capture():
+    """Cửa sổ Steam bị thu nhỏ ngay sau một lần chụp: ảnh đã có, nhưng lúc đọc bề rộng thì vùng client đã rỗng (0px, như
+    GetClientRect của cửa sổ đang thu nhỏ) và minimized() là True -> báo bị thu nhỏ, không báo "quá nhỏ (0px) - kéo rộng
+    ít nhất 720px". Quét thử: lúc bắt đầu quét và lúc đọc vàng / Skystone. Bắt đầu: tự mở lại (bật "Tự mở lại") hoặc chờ
+    người dùng mở lại (tắt), không có dòng / trạng thái quá nhỏ. Ảnh shop thật trong calib/, không đụng game."""
+    import e7bot
+    temp_logs()
+
+    class Win(FakeWindow):
+        """Bị thu nhỏ ngay sau lần chụp thứ `at` (vẫn trả về ảnh của lần đó); sau đó không chụp được (như
+        GameWindow.capture). `user`: người dùng mở lại ngay ở lần chụp hỏng đầu tiên."""
+
+        def __init__(self, at, user=False):
+            super().__init__('shop_1.png', 'shop_fp_sold.png', start='top')
+            self.at, self.user, self.shots, self.iconic, self.restores = at, user, 0, False, 0
+
+        def minimized(self):
+            return self.iconic
+
+        def restore_no_focus(self):
+            self.restores += 1
+            self.iconic = False
+
+        def content_width(self):                # GetClientRect của cửa sổ đang thu nhỏ: rỗng -> 0
+            return 0 if self.iconic else super().content_width()
+
+        def capture(self):
+            if self.iconic:                     # đang thu nhỏ: không chụp được
+                self.iconic = not self.user
+                return None
+            self.shots += 1
+            img = super().capture()
+            self.iconic = self.shots == self.at
+            return img
+
+    small = i18n.t('wait_small', width=0, min=e7bot.MIN_CONTENT_W)
+    out = []
+    got = e7bot.scan_once(Win(1), auto_restore=False)
+    out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khung hình đầu (bề rộng đọc ra 0) -> báo bị thu nhỏ, không '
+                'báo quá nhỏ (0px)', got == i18n.t('scan_minimized'), repr(got)))
+    got = e7bot.scan_once(Win(2), auto_restore=False)
+    out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khi chụp lúc đọc vàng / Skystone (bề rộng đọc ra 0) -> báo '
+                'bị thu nhỏ, không báo quá nhỏ (0px)', got.splitlines()[-1] == i18n.t('scan_minimized'),
+                repr(got[-90:])))
+    for restore in (True, False):
+        w, logs, seen = Win(1, user=not restore), [], []
+        bot = e7bot.ShopBot(w, e7bot.Limits(), {'friendship': True}, auto_restore=restore,
+                            log=lambda m, level='info': logs.append(m), on_stats=lambda s: seen.append(s.status))
+        img = bot.grab()
+        wrong = [m for m in logs if m.endswith(small)]
+        if restore:
+            out.append(('Bắt đầu, bật Tự mở lại, game Steam bị thu nhỏ ngay sau khi chụp -> tự mở lại (nhật ký ghi '
+                        'một dòng), không báo quá nhỏ (0px)', img is not None and w.restores == 1 and not wrong
+                        and len(logs) == 1 and logs[0].endswith(i18n.t('log_restored')),
+                        f'{w.restores} lần mở, {logs}'))
+        else:
+            out.append(('Bắt đầu, tắt Tự mở lại, game Steam bị thu nhỏ ngay sau khi chụp -> "Đang chờ: game bị thu '
+                        'nhỏ", mở lại -> chạy tiếp; không báo quá nhỏ (0px)', img is not None and not wrong
+                        and seen == ['wait_minimized', None], f'{seen} {logs}'))
+    return out
 
 
 if __name__ == '__main__':

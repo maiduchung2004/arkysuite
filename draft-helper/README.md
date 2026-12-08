@@ -38,12 +38,25 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 
 **My heroes tab:** tick the heroes you own; only those are suggested for your turns.
 
+**Speed tab** (from version 2.4.0): type your speed and up to five enemy speeds to see your chance of moving first and the speed
+that always moves first (each battle adds a small random push of up to 5% combat readiness, so with close speeds either one may move
+first; skills, artifacts or exclusive equipment that add combat readiness at the start are not counted). On the right, choose two
+heroes to see how often each one starts ahead of the other in real World Arena matches of the last 30 days, and by how much; these
+numbers come with each release and are refreshed by **Update data**.
+
 **My record tab:** enter your player name, account number or the address of your official match history page to see your win rate
 per hero and the heroes you struggle against. The official page keeps only 100 matches; the tool adds new ones each time you open the tab.
 
 **Data tab:** each release ships with match data. **Update data** collects newer matches (about 40 minutes for 1,000 players; you can
 keep playing, and an interrupted update continues later; the number of players is under *Advanced*). Automatic update is off by
 default.
+
+**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right open a small
+window, and from there your browser on a GitHub form or the report page (to send privately, without an account). The buttons are
+hidden while the window shows only the suggestions; see [Problems and ideas](../README.md#problems-and-ideas). Nothing is posted
+until you press the send button there; the technical details shown in the window travel in the link your browser opens. Your
+account name and number are never added, and recorded draft pictures, which show both players' names, go into the report file
+only if you tick them.
 
 ## How good is it?
 
@@ -72,8 +85,9 @@ Limits:
 | File | Purpose |
 |---|---|
 | `gamewin.py`, `vision.py`, `tracker.py` | Capture the window, read one picture, join the readings into one draft |
-| `app.py`, `widgets.py` | Window, board, lists, data update |
-| `stove.py`, `train.py`, `advisor.py` | Collect matches, learn from them (`train.py --evaluate` repeats the test above), compute suggestions |
+| `app.py`, `widgets.py`, `i18n.py` | Window, board, lists, data update; interface text in English and Vietnamese |
+| `stove.py`, `train.py`, `advisor.py` | Collect matches; learn from them and write `data/model.npz`, `data/gear.json` and `data/speed.json` (`train.py --evaluate` repeats the test above); compute suggestions |
+| `speed.py` | Speed tab: chance of moving first, and two heroes compared in real matches (`data/speed.json`) |
 | `art.py`, `record.py` | Names and pictures; your own record |
 | `watch.py`, `verify.py` | Run in the console; compare recorded drafts with the official history |
 

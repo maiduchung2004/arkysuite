@@ -1,5 +1,5 @@
 """Chẩn đoán: lưu khung hình khi có lỗi (luôn), quanh mỗi lần mua / refresh (khi bật), chỉ giữ 5 lần chạy gần nhất,
-và nút "Đóng gói báo lỗi" nén đủ thứ cần thiết vào một file zip. Không đụng tới game thật."""
+và nút Tạo file của cửa sổ Báo lỗi nén đủ thứ cần thiết vào một file zip. Không đụng tới game thật."""
 import glob
 import json
 import os
@@ -9,6 +9,7 @@ import zipfile
 
 from _common import FakeWindow, e7bot, report, temp_logs
 import app
+import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
 
 
 def run_bot(diagnostics):
@@ -74,32 +75,37 @@ def main():
         e7bot.imwrite_jpg(os.path.join(run_dir, f'{i:04d}_120000_refresh_result.jpg'), img)
     for i in range(5):
         e7bot.imwrite_jpg(os.path.join(run_dir, f'{100 + i:04d}_120000_error_-{i}.00s.jpg'), img)
-    with open(os.path.join(logs, 'run_20261115_120000.log'), 'w') as f:
-        f.write('x')
+    home = os.path.join(os.environ['USERPROFILE'], 'x')
+    with open(os.path.join(logs, 'run_20261115_120000.log'), 'w', encoding='utf-8') as f:
+        f.write(f'x {home}')
 
-    # đóng gói báo lỗi
+    # file báo lỗi (cửa sổ Báo lỗi -> Tạo file): app.report_files chọn file, report.make_zip che và nén
     data = tempfile.mkdtemp()
-    real = e7bot.DATA, app.selftest
-    e7bot.DATA = data
+    real = e7bot.DATA, app.selftest, app.SETTINGS
+    e7bot.DATA, app.SETTINGS = data, os.path.join(data, 'settings.json')
     app.selftest = lambda: open(os.path.join(data, 'selftest.txt'), 'w').write('selftest ok') and 0
-    with open(os.path.join(data, 'settings.json'), 'w') as f:
-        json.dump({'theme': 'dark', 'path': os.path.join(os.environ['USERPROFILE'], 'x')}, f)
+    with open(app.SETTINGS, 'w') as f:
+        json.dump({'theme': 'dark', 'path': home}, f)
     with open(os.path.join(logs, 'history.csv'), 'w', encoding='utf-8-sig') as f:
         f.write('h\n')
     try:
-        path = app.build_report()
+        jpgs = [arc for arc, _, is_text in app.report_files(True) if not is_text]
+        path = shared_report.make_zip({'key': 'secret-shop', 'data': data, 'make_file': app.report_files}, True,
+                                      details='details')
     finally:
-        e7bot.DATA, app.selftest = real
-    names = zipfile.ZipFile(path).namelist()
-    kept = zipfile.ZipFile(path).read('settings.json').decode()
-    results.append(('file báo lỗi không có tên người dùng Windows', json.loads(kept)['path'] == '%USERPROFILE%' + os.sep + 'x', kept))
-    results.append(('đóng gói báo lỗi -> zip có selftest, settings, history, log chạy, ảnh chẩn đoán',
-                    path.startswith(os.path.join(data, 'reports')) and {'selftest.txt', 'settings.json',
+        e7bot.DATA, app.selftest, app.SETTINGS = real
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        kept = z.read('settings.txt').decode() + z.read('logs/run_20261115_120000.log').decode()
+    results.append(('file báo lỗi không có tên người dùng Windows (log: %USERPROFILE%, cài đặt: chỉ các khoá đã chọn)',
+                    'theme: dark' in kept and 'path' not in kept and os.environ['USERPROFILE'] not in kept
+                    and '%USERPROFILE%' + os.sep + 'x' in kept, kept[-200:]))
+    results.append(('file báo lỗi -> zip có selftest, settings, history, log chạy, ảnh chẩn đoán',
+                    path.startswith(os.path.join(data, 'reports')) and {'selftest.txt', 'settings.txt',
                                                                         'logs/history.csv'} <= set(names)
                     and any(n.startswith('logs/run_') and n.endswith('.log') for n in names)
                     and any(n.startswith('logs/diag/') and n.endswith('.jpg') for n in names),
                     f'{len(names)} file'))
-    jpgs = [n for n in names if n.endswith('.jpg')]
     results.append(('file báo lỗi gọn: 5 ảnh lúc lỗi + 60 ảnh chẩn đoán mới nhất (không lấy cả 100)',
                     len(jpgs) == 65 and sum('_error_' in n for n in jpgs) == 5
                     and not any('0039_' in n for n in jpgs) and any('0099_' in n for n in jpgs), f'{len(jpgs)} ảnh'))

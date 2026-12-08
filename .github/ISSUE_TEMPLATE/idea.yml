@@ -1,0 +1,36 @@
+# Arkysuite opens this form with tool and version filled in from the link (ids are part of the link: never rename them)
+name: "Góp ý / Send feedback"
+description: "Ý tưởng, mong muốn hoặc nhận xét về Arkysuite. / Ideas, wishes or comments about Arkysuite."
+title: "[Feedback] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bạn viết bằng tiếng Việt hay tiếng Anh đều được. Trang này **công khai**: đừng ghi mật khẩu, địa chỉ e-mail hay số điện thoại.
+        Không có tài khoản GitHub, hoặc không muốn đăng công khai? Dùng [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/).
+
+        Write in Vietnamese or English. This page is **public**: do not write passwords, e-mail addresses or phone numbers.
+        No GitHub account, or rather not post in public? Use the [report page](https://maiduchung2004.github.io/arkysuite/report/).
+  - type: input
+    id: tool
+    attributes:
+      label: "Tool"
+      description: "Tool bạn muốn góp ý, hoặc cả Arkysuite. / The tool your idea is about, or Arkysuite as a whole."
+      placeholder: "Secret Shop"
+  - type: input
+    id: version
+    attributes:
+      label: "Phiên bản / Version"
+      description: "Số dưới Arky, góc dưới bên trái cửa sổ Arkysuite. / The number under Arky, at the bottom left of the Arkysuite window."
+      placeholder: "2.4.0"
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Ý tưởng hoặc góp ý của bạn / Your idea or feedback"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "Nó giúp bạn thế nào? / How would it help you?"

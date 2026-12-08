@@ -39,11 +39,23 @@ tướng khắc chế.
 
 **Tab Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn.
 
+**Tab Tốc độ** (từ bản 2.4.0): nhập tốc độ của bạn và tối đa năm tốc độ đối thủ để xem khả năng bạn đi trước và tốc độ để chắc chắn
+đi trước (lúc vào trận, thanh lượt được cộng thêm ngẫu nhiên tới 5%, nên tốc độ sát nhau thì ai cũng có thể đi trước; không tính kỹ
+năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào trận). Bên phải, chọn hai tướng để xem trong các trận World Arena thật
+của 30 ngày gần nhất, mỗi tướng vào trận với thanh lượt cao hơn tướng kia ở bao nhiêu phần trăm số trận và cao hơn khoảng bao nhiêu;
+số liệu này đi kèm mỗi bản phát hành và được làm mới khi bấm **Cập nhật dữ liệu**.
+
 **Tab Thành tích:** nhập tên người chơi, mã số tài khoản hoặc địa chỉ trang lịch sử đấu chính thức của bạn để xem tỉ lệ thắng theo từng
 tướng và những tướng bạn khó thắng. Trang chính thức chỉ giữ 100 trận; tool thêm trận mới mỗi lần bạn mở tab.
 
 **Tab Dữ liệu:** mỗi bản phát hành đã kèm dữ liệu trận. **Cập nhật dữ liệu** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
 vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi nằm trong mục *Nâng cao*). Tự cập nhật mặc định tắt.
+
+**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ, từ đó mở
+trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). Hai nút này ẩn khi cửa sổ chỉ hiện gợi ý; xem
+[Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong
+cửa sổ nằm trong đường dẫn trình duyệt mở. Tên và mã số tài khoản của bạn không bao giờ được gửi kèm, còn ảnh lượt draft đã lưu (có tên
+của cả hai người chơi) chỉ được thêm vào file báo lỗi khi bạn tích chọn.
 
 ## Tool tốt đến đâu?
 
@@ -72,8 +84,9 @@ Giới hạn:
 | File | Việc |
 |---|---|
 | `gamewin.py`, `vision.py`, `tracker.py` | Chụp cửa sổ, đọc một ảnh, ghép các lần đọc thành một lượt draft |
-| `app.py`, `widgets.py` | Cửa sổ, bàn draft, danh sách, cập nhật dữ liệu |
-| `stove.py`, `train.py`, `advisor.py` | Thu thập trận, học từ đó (`train.py --evaluate` chạy lại phép thử ở trên), tính gợi ý |
+| `app.py`, `widgets.py`, `i18n.py` | Cửa sổ, bàn draft, danh sách, cập nhật dữ liệu; chữ giao diện tiếng Anh và tiếng Việt |
+| `stove.py`, `train.py`, `advisor.py` | Thu thập trận; học từ đó và ghi `data/model.npz`, `data/gear.json`, `data/speed.json` (`train.py --evaluate` chạy lại phép thử ở trên); tính gợi ý |
+| `speed.py` | Tab Tốc độ: khả năng đi trước, và so hai tướng trong trận thật (`data/speed.json`) |
 | `art.py`, `record.py` | Tên và ảnh; thành tích của bạn |
 | `watch.py`, `verify.py` | Chạy trong console; đối chiếu các lượt draft đã ghi với lịch sử chính thức |
 

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo lỗi / Report a problem | Arkysuite</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Báo lỗi hoặc góp ý cho Arkysuite, trên GitHub hoặc gửi riêng. Report a problem or send feedback about Arkysuite, on GitHub or privately.">
+<meta name="theme-color" content="#1a1446">
+<link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
+<link rel="preload" href="../fonts/baloo2-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<style>
+/* Riêng trang báo lỗi: Arky nhỏ hơn trang chủ, dòng tiếng Anh dưới tiêu đề tiếng Việt, ô thông tin kỹ thuật và nút trong phần nội dung */
+[hidden] { display: none !important; }
+.hero.report .arky { width: min(100%, 320px); }
+.sub { margin: 8px 0 0; color: #e6e4ff; font: 600 clamp(22px, 2.6vw, 30px)/1.2 "Baloo 2", "Segoe UI", system-ui, sans-serif; }
+.lead + .lead { margin-top: -10px; }
+h2 .en { display: block; margin-top: 2px; color: var(--soft); font-size: .62em; font-weight: 600; }
+main .button { color: #13213d; background: var(--gold); box-shadow: 0 4px 0 var(--navy); cursor: pointer; }
+main .button.second { background: #dff1ff; }
+main .button:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--navy); }
+main .button:focus-visible, #details:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+label { display: block; margin-top: 10px; font-weight: 600; }
+#details { display: block; width: 100%; max-width: 100ch; height: 13em; margin: 6px 0 14px; padding: 10px 12px; resize: vertical;
+           color: var(--ink); background: light-dark(#f6f8fc, #1b1645); border: 2px solid var(--line); border-radius: 10px;
+           font: 14px/1.5 Consolas, "Cascadia Mono", monospace; }
+#copied { align-self: center; color: var(--soft); font-size: 15px; }
+.go { margin-top: 26px; }
+.go + .note { margin-top: 10px; }
+@media (max-width: 860px) { .hero.report .arky { width: 200px; } }
+/* Mở từ nút Gửi riêng khi form chưa có: hero gọn (bỏ hai dòng giới thiệu và Arky) để lời báo 'sắp có' và ô thông tin
+   kỹ thuật nằm ngay màn hình đầu, kể cả laptop 1366x768 */
+.hero.report.compact .lead, .hero.report.compact .arky { display: none; }
+.hero.report.compact .words { padding-block: 8px 0; }
+#private { padding-top: 0; }                            /* chỉ hiện cùng hero gọn: phần nền dưới vòng cung đã đủ khoảng trống */
+@media (prefers-reduced-motion: reduce) { main .button:hover { transform: none; } }
+</style>
+<script>
+// Đường dẫn form Tally gửi riêng: người làm Arkysuite điền vào khi form đã có (vd. 'https://tally.so/r/xxxxxx').
+// Còn trống: trang báo form sắp có, cho xem / chép thông tin kỹ thuật và chỉ đường sang GitHub.
+const FORM = 'https://tally.so/r/0VxbB9';
+
+// Phần sau # do Arkysuite tạo (report.private_link) nhưng ai cũng sửa được: chỉ dùng làm chữ (textContent / .value) và làm
+// giá trị tham số trong đường dẫn do trang này tự dựng; không bao giờ mở hay gắn một đường dẫn lấy từ nó.
+const ISSUES = 'https://github.com/maiduchung2004/arkysuite/issues/new';
+const MAX_LINK = 2000;                                  // như report.MAX_LINK: Windows / GitHub có thể cắt hoặc từ chối link dài hơn
+const CUT_NOTE = '… (full details on the clipboard: Ctrl+V)';
+
+function cut(text, n) {                                 // cắt theo ký tự Unicode, không tách đôi một ký tự ngoài BMP
+  return Array.from(text).slice(0, n).join('');
+}
+
+function readHash() {
+  const q = new URLSearchParams(location.hash.replace(/^#/, ''));
+  return {
+    toForm: q.get('go') === 'private',
+    kind: q.get('kind') === 'idea' ? 'idea' : 'bug',
+    lang: q.get('lang') === 'en' ? 'en' : 'vi',
+    tool: q.get('tool') || '',
+    version: q.get('version') || '',
+    env: q.get('env') || '',
+  };
+}
+
+function formLink(h) {                                  // form riêng: chỉ 5 tham số này, mỗi giá trị tối đa 1.500 ký tự
+  const p = new URLSearchParams({kind: h.kind, tool: cut(h.tool, 1500), version: cut(h.version, 1500), lang: h.lang,
+                                 details: cut(h.env, 1500)});
+  return FORM + (FORM.includes('?') ? '&' : '?') + p;
+}
+
+function githubLink(h) {                                // form issue trên GitHub, điền sẵn theo id; cả đường dẫn ≤ MAX_LINK
+  const idea = h.kind === 'idea', tool = cut(h.tool, 40), version = cut(h.version, 20);
+  const make = env => {
+    const p = new URLSearchParams({template: idea ? 'idea.yml' : 'bug.yml'});
+    if (tool && !idea) p.set('title', '[' + tool + '] ');
+    if (tool) p.set('tool', tool);
+    if (version) p.set('version', version);
+    if (env && !idea) p.set('env', env);
+    return ISSUES + '?' + p;
+  };
+  if (make(h.env).length <= MAX_LINK) return make(h.env);
+  const chars = Array.from(h.env);                      // dài quá: giữ nhiều chữ nhất còn vừa, cuối thêm lời nhắc dán
+  let lo = 0, hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (make(chars.slice(0, mid).join('') + CUT_NOTE).length <= MAX_LINK) lo = mid; else hi = mid - 1;
+  }
+  return make(chars.slice(0, lo).join('') + CUT_NOTE);
+}
+
+function forward(h) {                                   // đã có form riêng: chuyển ngay, trang này không ở lại trong lịch sử
+  if (h.toForm && FORM) location.replace(formLink(h));
+}
+
+function render(h) {
+  const el = id => document.getElementById(id);
+  for (const x of document.querySelectorAll('.form-soon')) x.hidden = Boolean(FORM);
+  for (const x of document.querySelectorAll('.form-ready')) x.hidden = !FORM;
+  if (FORM) for (const a of document.querySelectorAll('a.form-link')) a.href = FORM;
+  el('forwarding').hidden = !(h.toForm && FORM);
+  el('private').hidden = !(h.toForm && !FORM);
+  el('overview').hidden = h.toForm;
+  document.querySelector('.hero.report').classList.toggle('compact', h.toForm && !FORM);
+  if (h.toForm && FORM) el('forward-link').href = formLink(h);
+  if (h.toForm && !FORM) {
+    el('details').value = cut(h.env, 4000);
+    el('details-part').hidden = !h.env;
+    el('copied').textContent = '';
+    el('to-github').href = githubLink(h);
+  }
+}
+
+async function copyDetails() {
+  const box = document.getElementById('details');
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(box.value);
+    ok = true;
+  } catch (e) {                                         // không có Clipboard API (http thường, trình duyệt cũ): chọn chữ rồi chép kiểu cũ
+    box.focus();
+    box.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+  }
+  document.getElementById('copied').textContent = ok ? 'Đã chép. / Copied.'
+    : 'Chưa chép được: chọn chữ trong ô rồi bấm Ctrl+C. / Could not copy: select the text in the box and press Ctrl+C.';
+}
+
+forward(readHash());
+document.addEventListener('DOMContentLoaded', () => {
+  render(readHash());
+  document.getElementById('copy').addEventListener('click', copyDetails);
+});
+addEventListener('hashchange', () => { const h = readHash(); forward(h); render(h); });
+</script>
+</head>
+<body>
+<header class="sky">
+  <nav class="wrap bar" aria-label="Site" lang="en">
+    <a class="brand" href="../"><img src="../logo.png" width="36" height="36" alt="">Arkysuite</a>
+    <a href="../#install">Install</a>
+    <a href="../#questions">Questions</a>
+    <a href="https://github.com/maiduchung2004/arkysuite">GitHub</a>
+  </nav>
+  <div class="wrap hero report">
+    <div class="words">
+      <h1>Báo lỗi và góp&nbsp;ý</h1>
+      <p class="sub" lang="en">Report a problem or send feedback</p>
+      <p class="lead">Mọi báo lỗi đều được đọc. Lỗi nặng được sửa trong bản cập nhật sớm; góp ý được gom lại cho bản sau.</p>
+      <p class="lead" lang="en">Every report is read. Serious problems are fixed in a quick update; ideas are collected for the next version.</p>
+    </div>
+    <img class="arky" src="../arky.svg" width="540" height="535" alt="">
+  </div>
+  <div class="collar">
+    <svg viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="gold"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#f29a1f"/></linearGradient></defs>
+      <path d="M0 20 Q720 140 1440 20 V130 H0Z" style="fill:var(--bg)"/>
+      <g fill="none"><path d="M-20 18 Q720 141 1460 18" stroke="#173a66" stroke-width="30" vector-effect="non-scaling-stroke"/><path d="M-20 18 Q720 141 1460 18" stroke="url(#gold)" stroke-width="18" vector-effect="non-scaling-stroke"/></g>
+    </svg>
+    <div class="ground"></div>
+    <nav class="wrap gems" aria-label="Tools" lang="en">
+      <a href="../secret-shop/">Secret Shop</a>
+      <a href="../draft-helper/">Draft Helper</a>
+      <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
+    </nav>
+  </div>
+</header>
+<main>
+<section class="wrap" id="forwarding" hidden>
+  <h2>Đang mở form gửi riêng…<span class="en" lang="en">Opening the private form…</span></h2>
+  <p><a id="forward-link" href="./">Mở form gửi riêng <span lang="en">/ Open the private form</span></a></p>
+</section>
+<section class="wrap" id="private" hidden>
+  <h2>Form gửi riêng sắp có<span class="en" lang="en">The private form is coming soon</span></h2>
+  <div class="halves">
+    <p>Form gửi riêng (không cần tài khoản, chỉ người làm Arkysuite đọc được) chưa sẵn sàng. Trong lúc chờ, bạn có thể báo trên GitHub: cần tài khoản GitHub (miễn phí), và nội dung ở đó là công khai.</p>
+    <p lang="en">The private form (no account needed, only the developer reads it) is not ready yet. Until then, you can report on GitHub: it needs a free GitHub account, and reports there are public.</p>
+  </div>
+  <div id="details-part">
+    <label for="details">Thông tin kỹ thuật <span lang="en">/ Technical details</span></label>
+    <textarea id="details" rows="9" readonly spellcheck="false"></textarea>
+    <div class="buttons">
+      <button type="button" class="button second" id="copy">Chép <span lang="en">/ Copy</span></button>
+      <span id="copied" role="status"></span>
+    </div>
+  </div>
+  <div class="buttons go">
+    <a class="button" id="to-github" href="https://github.com/maiduchung2004/arkysuite/issues/new/choose">Tiếp tục trên GitHub <span lang="en">/ Continue on GitHub</span></a>
+  </div>
+  <p class="note">Công khai. Cần tài khoản GitHub (miễn phí). <span lang="en">/ Public. Needs a free GitHub account.</span></p>
+</section>
+<div id="overview">
+<section class="wrap">
+  <h2>Hai cách gửi<span class="en" lang="en">Two ways to send it</span></h2>
+  <div class="halves">
+    <div>
+      <h3>Trên GitHub (công khai)</h3>
+      <p>Bạn mở một issue trên GitHub: ai cũng đọc được, và bạn theo dõi được tới khi lỗi được sửa. Cần tài khoản GitHub (miễn phí). Đừng ghi mật khẩu, địa chỉ e-mail hay số điện thoại.</p>
+      <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=bug.yml">Báo lỗi trên GitHub</a> · <a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=idea.yml">Góp ý trên GitHub</a></p>
+      <h3>Gửi riêng</h3>
+      <p>Không cần tài khoản. Chỉ người làm Arkysuite đọc được. <span class="form-soon">Form này sắp có.</span></p>
+      <p class="more form-ready" hidden><a class="form-link" href="./">Mở form gửi riêng</a></p>
+    </div>
+    <div lang="en">
+      <h3>On GitHub (public)</h3>
+      <p>You open an issue on GitHub: anyone can read it, and you can follow it until the problem is fixed. Needs a free GitHub account. Do not write passwords, e-mail addresses or phone numbers.</p>
+      <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=bug.yml">Report a problem on GitHub</a> · <a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=idea.yml">Send feedback on GitHub</a></p>
+      <h3>Send privately</h3>
+      <p>No account needed. Only the developer reads it. <span class="form-soon">This form is coming soon.</span></p>
+      <p class="more form-ready" hidden><a class="form-link" href="./">Open the private form</a></p>
+    </div>
+  </div>
+</section>
+<section class="mint">
+  <div class="wrap">
+    <h2>Từ Arkysuite<span class="en" lang="en">From Arkysuite</span></h2>
+    <div class="halves">
+      <div>
+        <p>Từ bản 2.4.0, mỗi tool có hai nút ở góc trên bên phải: nút hình con bọ là <b>Báo lỗi</b>, nút hình bong bóng chat là <b>Góp ý</b>. Cửa sổ Arkysuite có hai mục này trong menu dưới số phiên bản (góc dưới bên trái, dưới Arky).</p>
+        <p>Arkysuite điền sẵn thông tin kỹ thuật (phiên bản, Windows, tool đang làm gì), thay tên người dùng Windows, tên máy và thư mục bằng &lt;…&gt; rồi chép sẵn cho bạn. Bạn xem hết trước khi gửi; Arkysuite không tự gửi gì cả.</p>
+      </div>
+      <div lang="en">
+        <p>From version 2.4.0, every tool has two buttons in its top right corner: the bug is <b>Report a problem</b>, the speech bubble is <b>Send feedback</b>. The Arkysuite window has both in the menu under the version number (bottom left, under Arky).</p>
+        <p>Arkysuite fills in the technical details (version, Windows, what the tool was doing), replaces your Windows user name, computer name and folders with &lt;…&gt; and copies them for you. You see everything before you send it; Arkysuite never sends anything by itself.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="cream">
+  <div class="wrap">
+    <h2>Nên ghi những gì<span class="en" lang="en">What to write</span></h2>
+    <div class="halves">
+      <div>
+        <ul>
+          <li>Tool nào, phiên bản nào (số dưới Arky).</li>
+          <li>Bạn đã làm gì, bạn mong điều gì và điều gì đã xảy ra.</li>
+          <li>Cỡ cửa sổ game, hoặc tên giả lập nếu bạn dùng giả lập.</li>
+          <li>Trước bản 2.4.0: nút <b>Đóng gói báo lỗi</b> (tab <i>Lịch sử</i>) của Secret Shop tạo file zip để gửi kèm.</li>
+        </ul>
+        <p>Ảnh chụp game có thể hiện tên trong game của bạn và của người chơi khác. Lỗ hổng bảo mật: đừng đăng công khai, hãy <a href="https://github.com/maiduchung2004/arkysuite/security/advisories/new">báo riêng trên GitHub</a>.</p>
+      </div>
+      <div lang="en">
+        <ul>
+          <li>Which tool and which version (the number under Arky).</li>
+          <li>What you did, what you expected and what happened instead.</li>
+          <li>The game window size, or the emulator's name if you use one.</li>
+          <li>Before version 2.4.0: Secret Shop's <b>Create bug report</b> button (<i>History</i> tab) makes a zip file to attach.</li>
+        </ul>
+        <p>Game screenshots can show your in-game name and other players' names. Security problems: do not post them in public; <a href="https://github.com/maiduchung2004/arkysuite/security/advisories/new">report them privately on GitHub</a>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</div>
+</main>
+<footer lang="en">
+  <div class="wrap">
+    <p>Arkysuite is an unofficial fan project. It is not affiliated with, endorsed by or supported by Smilegate, Super Creative, STOVE or Steam. <i>Epic Seven</i>, its characters and all related names and images belong to their owners.</p>
+    <p>Free under the <a href="https://github.com/maiduchung2004/arkysuite/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/maiduchung2004/arkysuite">Source code</a>, <a href="https://github.com/maiduchung2004/arkysuite/releases">all versions</a>. <a href="./" aria-current="page"><span lang="vi">Báo lỗi</span> / Report a problem</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

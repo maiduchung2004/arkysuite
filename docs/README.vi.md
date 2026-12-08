@@ -4,8 +4,8 @@
 
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
-Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
-**tự đánh lặp một bàn (auto repeat battle)** và **trợ lý draft RTA (World Arena)**. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
+Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
+**tự đánh lặp một bàn (auto repeat battle)**, **trợ lý draft RTA (World Arena)** và **chấm điểm trang bị** (từ bản 2.4.0). Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -16,9 +16,10 @@ Ba tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tron
 
 | Tool | Làm gì | Bấm thay bạn? |
 |---|---|---|
-| [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt | Có |
+| [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt; tính số lần refresh cần cho mục tiêu triệu hồi (từ bản 2.4.0) | Có |
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn, ví dụ cho nhiệm vụ Specialty Change | Có |
-| [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối | Không |
+| [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối; cho biết ai đi trước (từ bản 2.4.0) | Không |
+| [Gear Check](../gear-check/docs/README.vi.md) | Chấm điểm một món đồ, cho biết điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp (từ bản 2.4.0) | Không |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
 ![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)
@@ -58,13 +59,14 @@ Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. 
 Dữ liệu của bạn nằm ở `%LOCALAPPDATA%\Arkysuite` (cài đặt, log, các lượt draft đã ghi) và `%LOCALAPPDATA%\E7SecretShop` (Secret Shop).
 
 Arkysuite hỏi `api.github.com` tối đa một lần mỗi ngày xem có bản mới không (bấm vào số phiên bản dưới Arky để tắt), và khi bạn
-bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet:
+bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet; nút *Báo lỗi* và *Góp ý* chỉ mở trình duyệt của bạn:
 
 | Khi nào | Kết nối tới |
 |---|---|
 | Lần mở đầu tiên, *Cập nhật dữ liệu* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Cập nhật dữ liệu*, tự cập nhật | `e7api.onstove.com` (lịch sử trận chính thức, mỗi lần một yêu cầu) |
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
+| *Báo lỗi*, *Góp ý* (từ bản 2.4.0) | Arkysuite không tự kết nối: nó mở trình duyệt của bạn tới `github.com` hoặc trang báo lỗi (`maiduchung2004.github.io`, rồi `tally.so` khi form gửi riêng đã có). Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt mở |
 
 Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm dữ liệu trận mới.
 
@@ -72,7 +74,7 @@ Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm d�
 
 Cần Python 3.12 trên Windows.
 
-1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle` và `draft-helper` (mỗi tool tự tạo môi trường Python riêng).
+1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper` và `gear-check` (mỗi tool tự tạo môi trường Python riêng).
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
@@ -83,8 +85,8 @@ không bao giờ đụng tới game).
 | Đường dẫn | Nội dung |
 |---|---|
 | `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
-| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng, nút GitHub và Ủng hộ |
-| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/` | Ba tool, mỗi tool một tiến trình riêng |
+| `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, phím tắt dừng, nút GitHub và Ủng hộ, cửa sổ Báo lỗi / Góp ý |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | Bốn tool, mỗi tool một tiến trình riêng |
 | `docs/` | Trang web, logo và ảnh |
 | `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
 | `tests/` | Test của cửa sổ chung |
@@ -94,8 +96,21 @@ nên phần lớn test của Secret Shop và bài tự kiểm tra của Auto Rep
 
 ## Lỗi và góp ý
 
-Mở một issue, ghi rõ tool, phiên bản, cỡ cửa sổ game và điều bạn mong đợi. Với Secret Shop, đính kèm file tạo bởi
-**Create bug report** (tab *History*). Ảnh chụp màn hình có thể lộ tên người chơi của bạn. Vấn đề bảo mật: [SECURITY.md](../SECURITY.md).
+Mỗi tool có hai nút ở góc trên bên phải (từ bản 2.4.0): **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat). Menu dưới số
+phiên bản (dưới Arky) cũng có hai mục này. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Cửa sổ *Báo lỗi* cho bạn
+xem phần thông tin kỹ thuật Arkysuite gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư
+mục đã được thay bằng `<…>`. Cửa sổ này còn tạo được file gồm log và cài đặt để gửi kèm; ảnh chụp game chỉ được thêm khi bạn tích
+chọn, vì ảnh có thể hiện tên người chơi. Sau đó bạn chọn một cách gửi và trình duyệt sẽ mở ra:
+
+- **Tiếp tục trên GitHub**: một issue công khai, thông tin kỹ thuật đã điền sẵn. Cần tài khoản GitHub (miễn phí).
+- **Gửi riêng**: một form chỉ người làm Arkysuite đọc được. Không cần tài khoản. Trình duyệt mở form với thông tin kỹ thuật đã
+  điền sẵn.
+
+Arkysuite không tự gửi gì cả. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường
+dẫn trình duyệt mở (bỏ tích *Gửi kèm thông tin kỹ thuật* nếu không muốn gửi kèm). Không có tài khoản GitHub hoặc dùng
+bản cũ hơn? Hãy bắt đầu từ [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/). Ghi rõ tool, phiên bản, cỡ cửa sổ game
+và điều bạn mong đợi; trước bản 2.4.0, nút **Đóng gói báo lỗi** (tab *Lịch sử*) của Secret Shop tạo file để gửi kèm. Vấn đề bảo mật:
+[SECURITY.md](../SECURITY.md).
 
 ## Tuyên bố miễn trách nhiệm
 

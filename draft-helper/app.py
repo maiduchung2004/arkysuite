@@ -5,10 +5,12 @@
     python app.py --video tran.mp4 --speed 4    # chạy thử trên video quay toàn màn hình game
 
 Tab Draft: bàn draft + gợi ý. Có trận thì bàn chạy theo game; không có trận thì tự điền để thử. Bấm vào thẻ để sửa.
-Tab My heroes: tướng mình có (owned.txt). Tab My record: thành tích của mình từ lịch sử đấu chính thức. Tab Data: tải trận
+Tab My heroes: tướng mình có (owned.txt). Tab Speed: ai đi trước theo tốc độ gõ vào, và hai tướng so tốc độ trong trận thật
+(speed.py). Tab My record: thành tích của mình từ lịch sử đấu chính thức. Tab Data: tải trận
 mới và học lại, chạy ở tiến trình riêng; tự chạy khi lần trước đã quá AUTO_DAYS ngày. Bấm chuột phải vào một tướng ở bất cứ đâu để xem chi tiết.
 """
 import argparse
+import collections
 import ctypes
 import datetime
 import json
@@ -18,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -30,10 +33,13 @@ import advisor
 import art
 import i18n
 import record
+import report
 import stove
 import watch
-from hub_link import TOOL_SIZE, EmbeddedRoot
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot
 from i18n import t
+from numfmt import number, percent
+from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
 from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen
 from watch import status_text
@@ -54,11 +60,16 @@ STAGES = {'my_turn': 'accent', 'opp_turn': 'muted', 'ban': 'warn', 'ready': 'ok'
 STATUS = {'loading': 'muted', 'no_game': 'muted', 'hidden': 'warn', 'bad_size': 'warn', 'ok': 'ok', 'video': 'accent', 'ended': 'muted',
           'error': 'bad'}
 PLAYERS = {300: 15, 1000: 40, 2000: 80}             # số người chơi lấy trận: số phút cần khoảng chừng
+TABS = ('draft', 'heroes', 'speed', 'record', 'data')
+# Báo lỗi (report.py): cài đặt đi kèm file báo lỗi (không bao giờ có tài khoản), số lượt draft mới nhất lấy ảnh khi người chơi tích
+REPORT_SETTINGS = ('theme', 'topmost', 'compact', 'sound', 'auto_update', 'players', 'language')
+REPORT_DRAFTS = 5
 
 
 # ---------------------------------------------------------------- cài đặt
 def load_settings(path=SETTINGS):
-    """Giá trị sai kiểu hoặc lạ thì dùng mặc định."""
+    """Giá trị sai kiểu hoặc lạ thì dùng mặc định. Xét kiểu trước khi tra trong bảng: list hay dict làm `in` báo lỗi
+    (unhashable), còn 1000.0 == 1000 nên số thực lọt qua phép `in` rồi hỏng ở chỗ khác (--players 1000.0)."""
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
@@ -66,12 +77,16 @@ def load_settings(path=SETTINGS):
         got = {}
     got = got if isinstance(got, dict) else {}
     pos, account = got.get('pos'), got.get('account')
-    good = {'theme': got.get('theme') in PALETTES.keys(), 'topmost': type(got.get('topmost')) is bool,
+    word = lambda x, table: type(x) is str and x in table
+    good = {'theme': word(got.get('theme'), PALETTES), 'topmost': type(got.get('topmost')) is bool,
             'compact': type(got.get('compact')) is bool, 'sound': type(got.get('sound')) is bool,
-            'auto_update': type(got.get('auto_update')) is bool, 'players': got.get('players') in PLAYERS,
+            'auto_update': type(got.get('auto_update')) is bool,
+            'players': type(got.get('players')) is int and got.get('players') in PLAYERS,
             'pos': isinstance(pos, list) and len(pos) == 2 and all(type(x) is int for x in pos),
-            'account': isinstance(account, dict) and type(account.get('no')) is int and type(account.get('name')) is str
-            and account.get('world') in record.SERVERS.values(), 'language': got.get('language') in i18n.LANGUAGES}
+            # mã số tài khoản: số nguyên dương SQLite giữ được (lớn hơn thì record.summary báo OverflowError)
+            'account': isinstance(account, dict) and type(account.get('no')) is int and 0 < account['no'] < 2 ** 63
+            and type(account.get('name')) is str and word(account.get('world'), record.SERVERS.values()),
+            'language': word(got.get('language'), i18n.LANGUAGES)}
     return {k: got[k] if good[k] else v for k, v in DEFAULTS.items()}
 
 
@@ -114,7 +129,24 @@ def day_text(iso):
     return datetime.date.fromisoformat(str(iso)).strftime(t('date')).lstrip('0')
 
 
-def log_error(text):
+_last_error = ''        # lỗi gần nhất của lần chạy này, bản gọn (short_error): dòng "Last error" của báo lỗi
+
+
+def short_error(error):
+    """Lỗi gọn cho báo lỗi: loại lỗi và lời báo trước (phần thông tin kỹ thuật bị cắt từ cuối thì vẫn còn), rồi 3 khung gọi
+    trong cùng, không có giá trị biến. '' nếu `error` không phải ngoại lệ."""
+    if not isinstance(error, BaseException):
+        return ''
+    head = ''.join(traceback.format_exception_only(type(error), error)).strip()
+    frames = traceback.format_list(traceback.extract_tb(error.__traceback__)[-3:])
+    return '\n'.join([head] + [frame.rstrip() for frame in frames])
+
+
+def log_error(text, error=None):
+    """Ghi lỗi vào logs/app_error.log và nhớ bản gọn của nó cho báo lỗi. error: ngoại lệ; mặc định là lỗi đang được xử lý
+    (gọi trong khối except)."""
+    global _last_error
+    _last_error = short_error(error if error is not None else sys.exc_info()[1]) or text.strip()
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n')
@@ -272,14 +304,15 @@ class HeroWindow(tk.Toplevel):
 # ---------------------------------------------------------------- cửa sổ chính
 class App:
     def __init__(self, root, video=None, speed=1.0, out=watch.OUT, settings=SETTINGS, owned=advisor.OWNED, record_db=record.DB,
-                 update_state=UPDATE_STATE, start=True):
+                 update_state=UPDATE_STATE, start=True, speed_file=SPEED):
         self.root, self.settings_path, self.owned_path = root, settings, owned
-        self.record_db, self.update_state = record_db, update_state
+        self.record_db, self.update_state, self.speed_file = record_db, update_state, speed_file
         self.cfg = load_settings(settings)
         self.hub = root if isinstance(root, EmbeddedRoot) else None       # đang nằm trong cửa sổ chung Arkysuite
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
+            self.hub.on_report = self.open_report       # menu Báo lỗi / Góp ý của cửa sổ chung: mở cửa sổ báo lỗi của chính tool này
         i18n.set_language(self.cfg['language'] or i18n.detect())
         self._texts = []                            # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self.msgs = queue.Queue()
@@ -288,9 +321,20 @@ class App:
         self.kind, self.heard = None, None          # loại gợi ý đang hiện; lượt đã báo bằng âm thanh
         self.record_fresh, self.record_busy, self.season = False, False, None
         self.record_late = False                    # tab My record đang ẩn: bảng thành tích vẽ khi mở tab
+        # tab Speed, ô Trong trận thật: hai tướng a, b; got = kết quả speed.head_to_head; error = khoá chữ báo lỗi;
+        # matches = số trận có thanh lượt mà speed.json đếm từ đó; days = [ngày đầu, ngày cuối] của các trận đó ([] với file cũ)
+        self.h2h = {'a': None, 'b': None, 'busy': False, 'got': None, 'error': None, 'matches': None, 'days': None}
         self.warm_job, self.auto_job, self.auto_off = None, None, False     # auto_off: người dùng đã bấm Stop trong lần mở này
         self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
+        # Báo lỗi / Góp ý (report.py): nút ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error). File báo lỗi nằm
+        # ở thư mục dữ liệu (nơi có settings.json); notes: nhật ký của lần chạy này (tình trạng cửa sổ game, cập nhật dữ liệu)
+        self.drafts, self.notes = out, collections.deque(maxlen=report.LOG_LINES)
+        self.report_ctx = {'tool': APP_TITLE, 'key': 'draft-helper', 'version': VERSION,
+                           'data': os.path.dirname(os.path.abspath(settings)), 'details': self.report_details,
+                           'last_error': lambda: _last_error, 'log_tail': lambda: '\n'.join(self.notes),
+                           'make_file': self.report_files, 'pictures': 'drafts', 'busy': lambda: self.live is not None,
+                           'latest': report.latest_known, 'names': self.report_names}
         root.title(APP_TITLE)
         root.resizable(False, False)
         if on_screen(self.cfg['pos']):
@@ -359,19 +403,21 @@ class App:
         self.pill.pack(side='left')
         self.detail = ttk.Label(head, style='Muted.TLabel', wraplength=px(330))
         self.detail.pack(side='left', padx=px(8))
-        # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền
+        # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền; rồi nhóm nút
+        # liên kết: GitHub, Báo lỗi, Góp ý, Ủng hộ (ẩn khi thu gọn: show_size)
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
-                             {key: self.bar_tip(key) for key in IconBar.ORDER}, lang=i18n.get_language)
+                             {key: self.bar_tip(key) for key in IconBar.ORDER}, lang=i18n.get_language, report=self.open_report)
         self.icons.frame.pack(side='right')
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
-        tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in range(4)]
-        self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data = tabs
-        for tab, key in zip(tabs, ('draft', 'heroes', 'record', 'data')):
+        tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in TABS]
+        self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data = tabs
+        for tab, key in zip(tabs, TABS):
             self.tabs.add(tab, text=t('tab_' + key))
         self.build_draft(px)
         self.build_heroes(px)
+        self.build_speed(px)
         self.build_record(px)
         self.build_data(px)
         self.tabs.bind('<<NotebookTabChanged>>', self.tab_changed)
@@ -428,6 +474,51 @@ class App:
         self.hero_grid = HeroGrid(body, self.pictures, px, self.heroes(), self.toggle_owned, self.show_hero,
                                   lambda code: code in self.owned, rows=5, columns=13, lazy=True)
         self.hero_grid.pack(fill='both', expand=True)
+
+    def build_speed(self, px):
+        # Hai thẻ cạnh nhau, rộng bằng nhau, cao vừa nội dung: bên trái tính ai đi trước từ tốc độ gõ vào, bên phải so hai tướng
+        # trong trận thật
+        holders = [ttk.Frame(self.tab_speed) for _ in range(2)]
+        for n, holder in enumerate(holders):
+            self.tab_speed.columnconfigure(n, weight=1, uniform='speed')
+            holder.grid(row=0, column=n, sticky='new', padx=(0, px(4)) if n == 0 else (px(4), 0))
+        _, _, _, body = self.card(holders[0], 'speed_first')
+        # chỉ nhận chữ số mà int() đọc được: isdecimal, không phải isdigit (isdigit nhận cả '²', int('²') báo lỗi)
+        check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 4)), '%P')
+        self.speed_vars = [tk.StringVar(self.root) for _ in range(6)]          # 0: tốc độ của mình, 1-5: đối thủ
+        self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_mine').pack(anchor='w')
+        self.speed_boxes = [ttk.Entry(body, textvariable=self.speed_vars[0], width=6, validate='key', validatecommand=check)]
+        self.speed_boxes[0].pack(anchor='w', pady=(px(2), px(8)))
+        self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_enemies').pack(anchor='w')
+        row = ttk.Frame(body, style='CardInner.TFrame')
+        row.pack(anchor='w', pady=(px(2), px(12)))
+        for var in self.speed_vars[1:]:
+            self.speed_boxes.append(ttk.Entry(row, textvariable=var, width=5, validate='key', validatecommand=check))
+            self.speed_boxes[-1].pack(side='left', padx=(0, px(6)))
+        for var in self.speed_vars:
+            var.trace_add('write', lambda *_: self.show_speed())
+        self.speed_result = ttk.Label(body, style='Big.TLabel')
+        self.speed_result.pack(anchor='w')
+        self.speed_sure = ttk.Label(body, style='Card.TLabel')
+        self.speed_sure.pack(anchor='w', pady=(px(2), 0))
+        self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(470)), 'speed_note',
+                 cr=f'{RANDOM_CR:g}').pack(anchor='w', pady=(px(12), 0))
+        _, _, _, body = self.card(holders[1], 'speed_real')
+        row = ttk.Frame(body, style='CardInner.TFrame')
+        row.pack(anchor='w', pady=(0, px(10)))
+        self.h2h_btns = {}
+        for side in ('a', 'b'):
+            btn = ttk.Button(row, style='Card.TButton', compound='left', command=lambda side=side: self.choose_h2h(side))
+            btn.pack(side='left', padx=(0, px(8)))
+            btn.bind('<Button-3>', lambda e, side=side: self.show_hero(self.h2h[side]))      # chuột phải: chi tiết tướng
+            self.h2h_btns[side] = btn
+        self.h2h_head = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(470))
+        self.h2h_head.pack(anchor='w')
+        self.h2h_line = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(470))
+        self.h2h_source = ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(470))
+        self.h2h_source.pack(anchor='w', pady=(px(12), 0))
+        self.show_speed()
+        self.show_h2h()
 
     def build_record(self, px):
         _, _, _, body = self.card(self.tab_record, 'my_account')
@@ -592,16 +683,19 @@ class App:
     def retranslate(self):
         for widget, key, kw in self._texts:
             widget.configure(text=t(key, **kw))
-        for tab, key in zip((self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data), ('draft', 'heroes', 'record', 'data')):
+        for tab, key in zip((self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data), TABS):
             self.tabs.tab(tab, text=t('tab_data_busy' if tab is self.tab_data and self.updater else 'tab_' + key))
         for key, tip in self.icons.tips.items():
             tip.text = self.bar_tip(key)
+        self.show_size()
         self.first_tip.text = t('tip_first')
         self.update_btn.configure(text=t('btn_stop' if self.updater else 'btn_update'))
         self.hero_grid.search_label.configure(text=t('search'))
         self.hero_grid.draw()
         self.show_players()
         self.show_owned()
+        self.show_speed()
+        self.show_h2h()
         self.show_record()
         self.show_data()
         if self.picker and self.picker.winfo_exists():
@@ -650,10 +744,18 @@ class App:
         self.shown = None                       # ba cặp đổi chỗ: dưới bàn draft hay cuối bảng gợi ý
         self.render()
 
+    def show_size(self):
+        """Nút thu gọn / hiện đủ theo chế độ đang dùng (biểu tượng, chú thích). Thu gọn thì ẩn cả nhóm nút liên kết (GitHub,
+        Báo lỗi, Góp ý, Ủng hộ): có thêm Báo lỗi và Góp ý, dòng trạng thái rộng hơn phần gợi ý nên cửa sổ thu gọn rộng ra
+        (đo ở 100 % và 150 %). apply_compact và retranslate cùng gọi."""
+        small = self.cfg['compact']
+        self.icons.show('size', 'expand' if small else 'shrink', tip=self.bar_tip('size'))
+        self.icons.show_links(not small)
+
     def apply_compact(self):
         """Thu gọn: chỉ còn dòng trạng thái và gợi ý."""
         small, px = self.cfg['compact'], self.skin.px
-        self.icons.show('size', 'expand' if small else 'shrink', tip=self.bar_tip('size'))
+        self.show_size()
         if small:
             self.tabs.select(self.tab_draft)
             self.draft_left.pack_forget()
@@ -757,8 +859,10 @@ class App:
                 kind, data = self.msgs.get_nowait()
                 if kind == 'status':
                     self.status = data
+                    self.note('game window: ' + self.status_line())
                 else:
-                    {'update': self.show_progress, 'updated': self.update_finished, 'record': self.record_loaded}[kind](*data)
+                    {'update': self.show_progress, 'updated': self.update_finished, 'record': self.record_loaded,
+                     'speed': self.h2h_loaded}[kind](*data)
         except queue.Empty:
             pass
         self.render()
@@ -851,6 +955,94 @@ class App:
                 self.hero_grid.refresh(code)
         self.owned_changed()
 
+    # ------------------------------------------------------------ tốc độ
+    def show_speed(self):
+        """Ô Ai đi trước: tính lại sau mỗi lần gõ và khi đổi ngôn ngữ. Ô đối thủ để trống thì bỏ qua."""
+        mine, *others = [int(var.get()) if var.get() and int(var.get()) > 0 else None for var in self.speed_vars]
+        others = [s for s in others if s]
+        self.speed_result.configure(text=t('speed_chance', pct=percent(first_chance(mine, others)) if mine and others else '-'))
+        self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others) if others else '-'))
+
+    def choose_h2h(self, side):
+        """Bấm nút tướng a / b của ô Trong trận thật: mở cửa sổ chọn tướng như ở bàn draft."""
+        other = self.h2h['b' if side == 'a' else 'a']
+
+        def choose(code):
+            self.h2h[side] = code
+            self.start_h2h()
+        if self.picker and self.picker.winfo_exists():
+            self.picker.destroy()
+        self.picker = Picker(self, t('choose_hero'), [(c, n) for c, n in self.heroes() if c != other], choose, can_clear=False,
+                             can_ban=False)
+
+    def start_h2h(self):
+        """Đọc data/speed.json ở luồng riêng, kết quả về qua post / poll."""
+        h = self.h2h
+        h.update(got=None, error=None, busy=bool(h['a'] and h['b']))
+        if h['busy']:
+            threading.Thread(target=self.fetch_h2h, args=(h['a'], h['b']), daemon=True).start()
+        self.show_h2h()
+
+    def fetch_h2h(self, a, b):
+        """Chạy ở luồng riêng."""
+        try:
+            if os.path.exists(self.speed_file):
+                table = load_table(self.speed_file)
+                got, matches, days, error = head_to_head(table, a, b), table['matches'], table['days'], None
+            else:
+                got, matches, days, error = None, None, None, 'data_none'
+        except Exception:
+            log_error(traceback.format_exc())
+            got, matches, days, error = None, None, None, 'h2h_error'
+        self.post('speed', (a, b, got, matches, days, error))
+
+    def h2h_loaded(self, a, b, got, matches, days, error):
+        h = self.h2h
+        if (a, b) != (h['a'], h['b']):             # đã đổi tướng trong lúc đếm: kết quả của lần mới sẽ tới sau
+            return
+        h.update(busy=False, got=got, error=error, matches=matches, days=days)     # lỗi: không còn số liệu nên bỏ dòng nguồn
+        self.show_h2h()
+
+    def show_h2h(self):
+        """Ô Trong trận thật theo self.h2h: gọi khi chọn tướng, khi có kết quả và khi đổi ngôn ngữ."""
+        h, px = self.h2h, self.skin.px
+        name = lambda code: self.names.get(code, code)
+        for side, btn in self.h2h_btns.items():
+            code = h[side]
+            btn.configure(text=name(code) if code else t('choose_hero'), image=self.pictures.icon(code, px(28)) if code else '')
+        got, a, b = h['got'], name(h['a']), name(h['b'])
+        head, line = '', ''
+        if not (h['a'] and h['b']):
+            head = t('h2h_hint')
+        elif h['busy']:
+            head = t('h2h_loading')
+        elif h['error']:
+            head = t(h['error'])
+        elif got['n'] < MIN_PAIR:                 # speed.json chỉ giữ cặp có đủ trận
+            head = t('h2h_few', n=MIN_PAIR)
+        else:
+            # Ghi cả hai bên: trận hai tướng bằng thanh lượt không thuộc bên nào, nên chỉ ghi phần của b thì người đọc lấy
+            # 100% trừ đi và tưởng đó là phần của a
+            n = got['n']
+            head = t('h2h_ahead', a=a, b=b, pct=percent(got['b_ahead'] / n), pct_a=percent(got['a_ahead'] / n), n=number(n))
+            x = round((got['ratio'] - 1) * 100) if got['ratio'] else 0
+            if x >= 100:                # thanh lượt cũng ghi bằng %, nên 'cao hơn khoảng 107%' đọc như vượt 100%: ghi 'gấp 2.1 lần'
+                line = t('h2h_times', a=a, b=b, k=f"{got['ratio']:.1f}")
+            else:
+                line = t('h2h_same', a=a, b=b) if x == 0 else t('h2h_faster' if x > 0 else 'h2h_slower', a=a, b=b, x=abs(x))
+            if got['ties']:
+                line = t('h2h_ties', pct=percent(got['ties'] / n)) + '\n' + line
+        self.h2h_head.configure(text=head, style='Big.TLabel' if line else 'Card.TLabel')
+        self.h2h_line.configure(text=line)
+        if line:
+            self.h2h_line.pack(anchor='w', pady=(px(4), 0), after=self.h2h_head)
+        else:
+            self.h2h_line.pack_forget()
+        days = h['days']                            # khoảng ngày của các trận; speed.json cũ không có
+        period = {'start': day_text(days[0]), 'end': day_text(days[-1])} if days else {}
+        self.h2h_source.configure(text=t('h2h_source_days' if days else 'h2h_source', matches=number(h['matches']), **period)
+                                  if h['matches'] else '')
+
     # ------------------------------------------------------------ thành tích của mình
     def tab_changed(self, _=None):
         if self.record_late and self.tabs.select() == str(self.tab_record):
@@ -903,11 +1095,11 @@ class App:
         self.record_late = False
         account, c = self.cfg['account'], self.palette()
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
-        rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=won, n=n) if n else t('no_matches')
+        rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=number(won), n=number(n)) if n else t('no_matches')
         for key, label in self.record_stats.items():
             label.configure(text='-' if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]))
         if s:
-            text = t('record_saved', games=s['games'], start=day_text(s['days'][0]), end=day_text(s['days'][1]))
+            text = t('record_saved', games=number(s['games']), start=day_text(s['days'][0]), end=day_text(s['days'][1]))
             if self.season:
                 text += t('record_season', **self.season)
             self.record_label.configure(text=text)
@@ -935,7 +1127,7 @@ class App:
             self.data_label.configure(text=t('data_none'))
 
     def show_players(self):
-        self.players_box.configure(values=[t('players', n=n, minutes=m) for n, m in PLAYERS.items()])
+        self.players_box.configure(values=[t('players', n=number(n), minutes=m) for n, m in PLAYERS.items()])
         self.players_box.current(list(PLAYERS).index(self.cfg['players']))
 
     def players_chosen(self, _=None):
@@ -978,6 +1170,7 @@ class App:
     def show_progress(self, percent, text):
         if percent is not None:
             self.bar.configure(value=percent)
+        self.note('update: ' + text)
         self.update_label.configure(text=text)
         self.log_box.configure(state='normal')
         self.log_box.insert('end', text + '\n')
@@ -1007,6 +1200,7 @@ class App:
         self.hero_grid.set_heroes(self.heroes())
         self.show_owned()
         self.show_data()
+        self.start_h2h()                            # dữ liệu trận mới: đếm lại
         if self.watcher:
             self.watcher.stopping.set()
         self.start_watcher()
@@ -1014,6 +1208,62 @@ class App:
     def open_drafts(self):
         os.makedirs(watch.OUT, exist_ok=True)
         os.startfile(watch.OUT)
+
+    # ------------------------------------------------------------ báo lỗi, góp ý
+    def open_report(self, kind):
+        """Nút Báo lỗi ('bug') / Góp ý ('idea') ở góc trên: cửa sổ chung của Arkysuite (report.py), theo màu nền và ngôn ngữ
+        đang dùng."""
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
+
+    def note(self, text):
+        """Thêm một dòng vào nhật ký của lần chạy này (báo lỗi: các dòng log cuối; chỉ giữ report.LOG_LINES dòng mới nhất)."""
+        self.notes.append(f'{datetime.datetime.now():%H:%M:%S} {text}')
+
+    def status_line(self):
+        """Tình trạng cửa sổ game bằng mã (tiếng Anh): 'ok (1920 x 1080)', 'no_game'... Không ghi tên video hay lời báo lỗi."""
+        code, value = self.status
+        return code + (' ({} x {})'.format(*value) if isinstance(value, tuple) else '')
+
+    def report_details(self):
+        """Các dòng riêng của Draft Helper trong phần thông tin kỹ thuật (tiếng Anh). Tài khoản chỉ ghi có / chưa và server,
+        không bao giờ ghi tên hay mã số (report_names: chỗ nào khác còn nhắc tới cũng bị che)."""
+        c, account, m = self.cfg, self.cfg['account'], self.adviser and self.adviser.m
+        data = 'none'
+        if m:
+            learned = datetime.datetime.fromtimestamp(os.path.getmtime(advisor.MODEL))
+            data = f"{number(int(m['matches']))} matches, {m['days'][0]} to {m['days'][1]}, learned {learned:%Y-%m-%d %H:%M}"
+        server = account and next((k for k, v in record.SERVERS.items() if v == account['world']), '?')
+        return [('Compact', 'on' if c['compact'] else 'off'), ('Automatic update', 'on' if c['auto_update'] else 'off'),
+                ('Match data', data), ('Account', f'set (server: {server})' if account else 'not set'),
+                ('Game window', self.status_line())]
+
+    def report_names(self):
+        """Tên và mã số tài khoản của người chơi (đã lưu, và điều đang gõ ở tab My record): báo lỗi che thành <player>."""
+        account, typed = self.cfg['account'] or {}, self.account_box.get().strip()
+        found = None
+        try:
+            found = record.parse_account(typed)[0] if typed else None
+        except ValueError:          # '²', '٣'...: isdigit() nhận mà int() không đổi được; vẫn che tên, mã số đã lưu và điều đang gõ
+            pass
+        return [str(x) for x in (account.get('name'), account.get('no'), typed, found) if x]
+
+    def report_files(self, pictures):
+        """Phần file của báo lỗi (report.make_zip gọi ở luồng riêng: không đụng tới Tk): cuối logs/app_error.log, các cài đặt
+        trong REPORT_SETTINGS (report.settings_text); người chơi tích thì thêm ảnh và draft.json của REPORT_DRAFTS lượt draft
+        mới nhất (ảnh có tên của cả hai người chơi)."""
+        cfg = {k: v for k, v in dict(self.cfg).items() if v is not None}        # ngôn ngữ None (theo Windows): (not set)
+        path = os.path.join(tempfile.gettempdir(), 'Arkysuite-draft-helper-settings.txt')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(report.settings_text(cfg, REPORT_SETTINGS, {'theme': list(PALETTES), 'language': list(i18n.LANGUAGES)}) + '\n')
+        files = [('logs/app_error.log', os.path.join(LOGS, 'app_error.log'), True), ('settings.txt', path, True)]
+        if pictures and os.path.isdir(self.drafts):
+            folders = [name for name in sorted(os.listdir(self.drafts), reverse=True)     # tên thư mục là ngày giờ: mới trước
+                       if os.path.isdir(os.path.join(self.drafts, name))]
+            for name in folders[:REPORT_DRAFTS]:
+                folder = os.path.join(self.drafts, name)
+                files += [(f'drafts/{name}/{file}', os.path.join(folder, file), file == 'draft.json')
+                          for file in sorted(os.listdir(folder)) if file.endswith('.jpg') or file == 'draft.json']
+        return files
 
     # ------------------------------------------------------------ đóng
     def close(self):
@@ -1038,10 +1288,19 @@ class App:
         self.root.destroy()
 
 
-def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi ra file và báo bằng hộp thoại."""
-    log_error(''.join(traceback.format_exception(exc, val, tb)))
-    messagebox.showerror(APP_TITLE, t('error_details', error=repr(val)))
+def report_error(exc, val, tb, app=None):
+    """Lỗi trong giao diện: pythonw không có console, nên ghi ra file. `app`: cửa sổ đã dựng xong (main gắn vào); lần đầu
+    trong lần chạy này hỏi có muốn báo lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này). Các lần sau, khi
+    đang đọc một lượt draft trong game (không bật thêm cửa sổ hỏi giữa lúc draft), hoặc chưa có cửa sổ: hộp thoại như cũ."""
+    log_error(''.join(traceback.format_exception(exc, val, tb)), val)
+    try:
+        asked = app is not None and report.ask_after_error(app.root, app.report_ctx, app.skin.colors, i18n.get_language(),
+                                                           ''.join(traceback.format_exception_only(exc, val)).strip())
+    except Exception:                               # chính phần báo lỗi cũng lỗi: ghi lại (lỗi gần nhất vẫn là lỗi gốc), báo như cũ
+        log_error(traceback.format_exc(), val)
+        asked = False
+    if not asked:
+        messagebox.showerror(APP_TITLE, t('error_details', error=repr(val)))
 
 
 def single_instance(name='Local\\E7DraftHelper'):
@@ -1060,8 +1319,10 @@ def single_instance(name='Local\\E7DraftHelper'):
 
 def first_start():
     """Bản .exe: chép dữ liệu đi kèm (mới hơn bản đang có) ra thư mục dữ liệu, và tải ảnh tướng ở lần mở đầu tiên."""
-    for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json'):
+    for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json', 'data/speed.json'):
         src, dst = os.path.join(HERE, name), os.path.join(art.DATA, *name.split('/'))
+        if not os.path.exists(src):                 # bản build chưa kèm file này
+            continue
         if not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
@@ -1096,7 +1357,8 @@ def main():
         first_start()
     root = EmbeddedRoot(*a.embed) if a.embed else tk.Tk()
     root.report_callback_exception = report_error
-    App(root, a.video, a.speed, os.path.join(LOGS, 'video_drafts') if a.video else watch.OUT)
+    window = App(root, a.video, a.speed, os.path.join(LOGS, 'video_drafts') if a.video else watch.OUT)
+    root.report_callback_exception = lambda exc, val, tb: report_error(exc, val, tb, window)     # đã có cửa sổ: mời báo lỗi
     root.mainloop()
 
 
