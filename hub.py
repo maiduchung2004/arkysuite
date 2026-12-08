@@ -2,7 +2,7 @@
 
 Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
 Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool và báo khi có bản mới,
-cùng Báo lỗi / Góp ý (shared/report.py: menu dưới Arky, nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng thư viện
+cùng Báo lỗi (shared/report.py: nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng thư viện
 có sẵn của Python.
 """
 import ctypes
@@ -38,7 +38,7 @@ SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.
            'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
 # (mã, tên, thư mục, biểu tượng {cỡ} điểm ảnh)
-TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'secret-shop', 'assets', 'ui', 'covenant_{}.png')),
+TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'assets', 'shop_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
          ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png')),
          ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png'))]
@@ -84,11 +84,9 @@ STRINGS = {
     'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
     'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
-    'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
-    'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'},
 }
 _lang = 'en'
-ICON_SIZES, ARKY_SIZES = (24, 32, 40, 48), (144, 180, 216, 288)
+ICON_SIZES, ARKY_SIZES = (16, 20, 24, 28, 32, 40, 48), (144, 180, 216, 288)
 # Bản mới: chỉ hỏi số phiên bản của bản phát hành mới nhất (trang công khai, không đăng nhập), tối đa một lần mỗi CHECK_EVERY giây
 LATEST_API = 'https://api.github.com/repos/maiduchung2004/arkysuite/releases/latest'
 RELEASES = 'https://github.com/maiduchung2004/arkysuite/releases/latest'
@@ -275,8 +273,10 @@ class Page:
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
         self.mark.pack(side='left', fill='y')
-        self.icon = hub.load_icon(icon)
-        self.image = tk.Label(self.row, image=self.icon, bd=0, width=hub.px(34))
+        # Hình của game (make_icons.py); bản _light_ có bóng đậm hơn cho giao diện sáng, thiếu thì dùng chung bản tối
+        dark = hub.load_icon(icon)
+        self.icons = {'dark': dark, 'light': hub.load_icon(icon.replace('_{}', '_light_{}')) or dark}
+        self.image = tk.Label(self.row, image=self.icons[hub.cfg['theme']], bd=0, width=hub.px(34))
         self.image.pack(side='left', padx=hub.px(6), pady=hub.px(8))
         box = tk.Frame(self.row)
         box.pack(side='left', fill='x', expand=True, padx=(0, hub.px(10)))
@@ -306,6 +306,7 @@ class Page:
         for w in self.parts:
             w.configure(bg=back)
         self.mark.configure(bg=c['gold'] if here else back)
+        self.image.configure(image=self.icons[self.hub.cfg['theme']])
         self.title.configure(fg=c['fg'])
         color, text = self.state.get('status') or ('muted', t(self.note))
         self.label.configure(text=text, fg=c.get(color, c['muted']))
@@ -399,6 +400,10 @@ class Hub:
                                      command=lambda: self.open_report('bug', error=self.tool_error(self.page)))
         self.pages = [page(self, *tool) for tool in tools]
         self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
+        # Bộ biểu cảm (make_logo.py): mặt hợp với tình huống, xem arky_mood; thiếu ảnh thì giữ mặt thường
+        self.moods = {m: self.load_icon(os.path.join(HERE, 'assets', f'arky_{m}_{{}}.png'), ARKY_SIZES, 144) or self.picture
+                      for m in ('happy', 'update', 'sad')}
+        self.moods['idle'], self.mood = self.picture, 'idle'
         self.arky = tk.Label(self.menu, image=self.picture, bd=0)
         # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
         # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
@@ -523,9 +528,10 @@ class Hub:
             self.cfg['latest'], self.cfg['checked'] = tag, int(time.time())
             self.save()
         if not tag:
-            self.set_manual(None)
+            self.set_manual('failed')                   # Arky buồn trong lúc hộp thoại báo không kiểm tra được còn mở
             if messagebox.askyesno(TITLE, t('check_failed'), parent=self.root):
                 webbrowser.open(RELEASES)
+            self.set_manual(None)
         elif version_tuple(tag) > version_tuple(VERSION):
             self.set_manual('news')
         else:
@@ -552,8 +558,24 @@ class Hub:
                                       width=self.px(BUBBLE[0] - 40) if say else 0)
             self.bubble.itemconfigure(self.news_button_item, state='hidden' if say else 'normal')
             self.draw_bubble(short=bool(say))
+        self.arky_mood()
         self.root.update_idletasks()
         self.seat_arky()                            # bong bóng vừa hiện / ẩn: cỡ danh sách không đổi nên không có <Configure>
+
+    def arky_mood(self):
+        """Mặt Arky theo tình huống: buồn khi một tool dừng vì lỗi hay không kiểm tra được bản cập nhật, vui khi vừa kiểm tra và
+        đã là bản mới nhất, lấp lánh khi bong bóng báo có bản mới, còn lại mặt thường."""
+        if self.manual == 'failed' or any(p.failed for p in self.pages):
+            mood = 'sad'
+        elif self.manual == 'latest':
+            mood = 'happy'
+        elif self.news_on and self.manual != 'checking':
+            mood = 'update'
+        else:
+            mood = 'idle'
+        if mood != self.mood:
+            self.mood = mood
+            self.arky.configure(image=self.moods[mood])
 
     def draw_bubble(self, short=False):
         """Nền bong bóng (màu nổi và viền mảnh như khung của các tool, bo 8 px) và nút Download (vàng như nút Start, bo 5 px),
@@ -596,9 +618,6 @@ class Hub:
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)
-        menu.add_separator()                        # Báo lỗi / Góp ý cho tool đang chọn, kể cả khi tool đó không mở được
-        menu.add_command(label=t('menu_report'), command=lambda: self.report_menu('bug'))
-        menu.add_command(label=t('menu_feedback'), command=lambda: self.report_menu('idea'))
         menu.tk_popup(event.x_root, event.y_root)
 
     # ------------------------------------------------------------ ngôn ngữ chung
@@ -756,6 +775,7 @@ class Hub:
                     return
             else:
                 self.tool_said(page, message)
+            self.arky_mood()                        # tool vừa dừng vì lỗi / mở lại
 
     def tool_said(self, page, message):
         if message.pop('stay', False):
@@ -811,17 +831,8 @@ class Hub:
         return False
 
     # ------------------------------------------------------------ báo lỗi, góp ý (shared/report.py)
-    def report_menu(self, kind):
-        """Mục Báo lỗi… / Góp ý… của menu dưới Arky. Tool đang chọn đã mở xong và còn chạy: nhờ nó mở cửa sổ của chính nó (hub_link
-        {'report': kind}; cửa sổ đó biết game, cách chụp, ảnh…), không mở thêm cửa sổ thứ hai nghèo hơn. Chưa mở, đang mở, đã
-        dừng: cửa sổ chung mở cửa sổ của mình."""
-        page = self.page
-        if page.ready and page.proc.poll() is None:
-            return page.send(report=kind)
-        return self.open_report(kind)
-
     def open_report(self, kind, error=None):
-        """Cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') cho tool đang chọn (menu dưới Arky, nút Báo lỗi này), dùng được cả khi
+        """Cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') cho tool đang chọn (nút Báo lỗi này), dùng được cả khi
         tool đó không mở được: cửa sổ chung chỉ đọc log của nó. Màu và ngôn ngữ của cửa sổ chung."""
         return report.open_report(self.root, kind, self.report_ctx(self.page), self.colors, self.cfg['language'], error=error)
 

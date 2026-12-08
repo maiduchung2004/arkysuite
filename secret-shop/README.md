@@ -143,9 +143,8 @@ history does not change them.
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
-**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right, or
-**Report a problem** in the *History* tab, open a small window that shows the technical details Arkysuite adds before anything is
-sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
+**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right open a small window where **Show** opens the technical details Arkysuite adds before anything
+is sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
 makes a zip to attach to the form: a new self-test, your settings, the history and the logs of the last five runs. Game screenshots go
 in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub
 account) or **Send privately** (no account needed). Your browser opens the form. Nothing is posted until you press the

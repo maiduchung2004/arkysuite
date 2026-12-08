@@ -138,8 +138,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
-**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải, hoặc nút **Báo lỗi** ở tab
-*Lịch sử*, mở một cửa sổ nhỏ cho bạn xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
+**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ; bấm **Xem** ở đó để xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
 chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **Tạo file** tạo một file zip để đính kèm vào form: phần tự kiểm tra mới, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên trong game của
 bạn. Sau đó chọn **Tiếp tục trên GitHub** (công khai, cần tài khoản GitHub miễn phí) hoặc **Gửi riêng** (không cần tài khoản):

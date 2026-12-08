@@ -719,7 +719,7 @@ class Placeholder:
     def __init__(self, entry, var, text=''):
         self.entry, self.var = entry, var
         self.hint = ttk.Label(entry, text=text, style='Hint.TLabel', cursor='xterm')
-        self.hint.bind('<Button-1>', lambda e: entry.focus_set())
+        self.hint.bind('<Button-1>', lambda e: entry.instate(['disabled']) or entry.focus_set())     # ô khoá: không vào gõ
         var.trace_add('write', lambda *a: self.refresh())
         entry.bind('<FocusIn>', lambda e: self.refresh(), add='+')
         entry.bind('<FocusOut>', lambda e: self.refresh(), add='+')
