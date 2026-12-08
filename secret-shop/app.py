@@ -2137,8 +2137,11 @@ def main():
         return selftest()
     if not single_instance():
         return 0
+    moved = e7bot.move_old_data()           # trước migrate_data: dữ liệu của 2.3.0 mới hơn bản cạnh chương trình
     copied = e7bot.migrate_data()
     app = App(EmbeddedRoot(*sys.argv[2:4]) if sys.argv[1:2] == ['--embed'] else None)     # --embed <khung> <màu nền>
+    if moved:
+        app.log(t('log_moved_data', old=e7bot.OLD_DATA, path=e7bot.DATA))
     if copied:
         what = 'both' if len(copied) == 2 else 'settings' if copied == ['settings.json'] else 'logs'
         app.log(t('log_migrated_' + what, old=e7bot.LEGACY_DATA, path=e7bot.DATA))

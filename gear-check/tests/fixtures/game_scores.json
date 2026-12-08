@@ -190,5 +190,21 @@
  {"level": 90, "enhance": 15, "main": "hp", "main_shown": 2835, "subs": [["cc", 18], ["spd", 7], ["hp_pct", 5], ["atk_pct", 24]], "score": 98},
  {"level": 90, "enhance": 15, "main": "hp", "main_shown": 2835, "subs": [["atk_pct", 27], ["spd", 7], ["cd", 14], ["eff", 17]], "score": 100},
  {"level": 90, "enhance": 15, "main": "hp", "main_shown": 2835, "subs": [["atk_pct", 23], ["spd", 14], ["cc", 5], ["cd", 15]], "score": 102},
- {"level": 90, "enhance": 15, "main": "hp_pct", "main_shown": 65, "subs": [["def_pct", 7], ["spd", 13], ["res", 31], ["eff", 8]], "score": 98}
+ {"level": 90, "enhance": 15, "main": "hp_pct", "main_shown": 65, "subs": [["def_pct", 7], ["spd", 13], ["res", 31], ["eff", 8]], "score": 98},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 17], ["def_pct", 12], ["res", 4], ["eff", 21]], "score": 77},
+ {"level": 90, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["atk_pct", 27], ["atk", 58], ["cc", 15], ["cd", 13]], "score": 97},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["atk_pct", 6], ["hp_pct", 21], ["def_pct", 7], ["res", 28]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["hp_pct", 22], ["def_pct", 21], ["eff", 6], ["res", 13]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["hp_pct", 21], ["def_pct", 13], ["cc", 9], ["cd", 12]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["atk_pct", 21], ["hp_pct", 21], ["def_pct", 6], ["eff", 14]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["atk_pct", 21], ["hp_pct", 14], ["def_pct", 7], ["cd", 18]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["atk_pct", 20], ["def_pct", 6], ["cc", 13], ["cd", 13]], "score": 88},
+ {"level": 88, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["hp_pct", 24], ["def_pct", 15], ["atk_pct", 21], ["eff", 8]], "score": 94},
+ {"level": 90, "enhance": 15, "main": "spd", "main_shown": 45, "subs": [["def_pct", 33], ["hp_pct", 24], ["eff", 8], ["res", 8]], "score": 99},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 13], ["def_pct", 19], ["cc", 3], ["cd", 16]], "score": 78},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["atk_pct", 12], ["hp_pct", 6], ["cc", 11], ["cd", 18]], "score": 79},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 20], ["def_pct", 13], ["eff", 19], ["res", 6]], "score": 81},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["atk_pct", 19], ["hp_pct", 6], ["cc", 12], ["cd", 12]], "score": 81},
+ {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 20], ["def_pct", 13], ["eff", 19], ["res", 6]], "score": 81},
+ {"level": 85, "enhance": 15, "main": "hp_pct", "main_shown": 60, "subs": [["cc", 10], ["atk", 111], ["atk_pct", 12], ["cd", 7]], "score": 70}
 ]

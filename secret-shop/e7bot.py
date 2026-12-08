@@ -36,8 +36,11 @@ from ocr import NumberReader
 ROOT = os.path.dirname(os.path.abspath(__file__))           # code + assets/ (bản .exe: thư mục giải nén bên trong)
 # Chỗ lưu settings.json / logs/ của bản cũ: cạnh file .exe (bản đóng gói) hoặc cạnh code (chạy bằng Python)
 LEGACY_DATA = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else ROOT
-# Từ bản này: %LOCALAPPDATA%\E7SecretShop, nên giải nén bản mới / đóng gói lại không làm mất cài đặt và lịch sử
-DATA = os.path.join(os.environ['LOCALAPPDATA'], 'E7SecretShop') if os.environ.get('LOCALAPPDATA') else LEGACY_DATA
+# Đến bản 2.3.0: %LOCALAPPDATA%\E7SecretShop. Từ 2.4.0: %LOCALAPPDATA%\Arkysuite\secret-shop, cạnh dữ liệu của các tool khác;
+# lần chạy đầu move_old_data() chuyển dữ liệu cũ sang
+_LOCAL = os.environ.get('LOCALAPPDATA')
+OLD_DATA = os.path.join(_LOCAL, 'E7SecretShop') if _LOCAL else None
+DATA = os.path.join(_LOCAL, 'Arkysuite', 'secret-shop') if _LOCAL else LEGACY_DATA
 ASSETS = os.path.join(ROOT, 'assets')
 LOGS = os.path.join(DATA, 'logs')
 
@@ -166,6 +169,37 @@ def imwrite_jpg(path, img, quality=85):
     if ok:
         buf.tofile(path)
     return ok
+
+
+def move_old_data(old=None, new=None):
+    """Chuyển dữ liệu ở %LOCALAPPDATA%\\E7SecretShop (đến bản 2.3.0) sang DATA một lần. Mỗi mục chưa có ở DATA được dời
+    (đổi tên, cùng ổ đĩa nên không mất gì giữa chừng); dời không được (file đang mở) thì chép, giữ bản cũ. Không ghi đè thứ đã có
+    ở DATA. Thư mục cũ trống thì xoá. Trả về True nếu đã chuyển ít nhất một mục."""
+    old, new = old or OLD_DATA, new or DATA
+    if not old or not os.path.isdir(old) or os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(new)):
+        return False
+    moved = False
+    try:
+        os.makedirs(new, exist_ok=True)
+        for name in os.listdir(old):
+            src, dst = os.path.join(old, name), os.path.join(new, name)
+            if os.path.lexists(dst):
+                continue
+            try:
+                os.rename(src, dst)
+            except OSError:
+                part = dst + '.part'            # chép vào tên tạm rồi đổi tên: chép hỏng giữa chừng thì lần sau chép lại
+                shutil.rmtree(part, ignore_errors=True)
+                if os.path.isdir(src):
+                    shutil.copytree(src, part)
+                else:
+                    shutil.copy2(src, part)
+                os.rename(part, dst)
+            moved = True
+        os.rmdir(old)                           # chỉ xoá được khi đã trống
+    except OSError:
+        pass
+    return moved
 
 
 def migrate_data(old=None, new=None):
