@@ -1744,6 +1744,8 @@ def _append_history(path, header, rows):
     try:
         with open(tmp, 'w', newline='', encoding='utf-8-sig') as f:
             csv.writer(f).writerows((old or [header]) + rows)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -1781,6 +1783,106 @@ def read_history(limit=200):
         if len(row) == 9:
             out.append(row)
     return out[::-1][:limit]
+
+
+def history_files():
+    """Hai file lịch sử, theo thứ tự read_history đọc: history.csv rồi các dòng đang chờ ghi."""
+    return [os.path.join(LOGS, name) for name in ('history.csv', HISTORY_PENDING)]
+
+
+def snapshot_history():
+    """{đường dẫn: nội dung (bytes), None nếu chưa có file} của history_files(): để hoàn tác một lần xoá."""
+    out = {}
+    for path in history_files():
+        try:
+            with open(path, 'rb') as f:
+                out[path] = f.read()
+        except FileNotFoundError:
+            out[path] = None
+    return out
+
+
+def _write_bytes(path, data):
+    """Ghi cả file qua file tạm rồi os.replace (không để file nửa nọ nửa kia); data None thì xoá file.
+    PermissionError nếu file đang bị khoá (mở trong Excel)."""
+    if data is None:
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    tmp = path + '.tmp'
+    try:
+        with open(tmp, 'wb') as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())            # nội dung xuống đĩa trước khi đổi tên: mất điện ngay sau đó không để file rỗng
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _write_snapshot(old, new):
+    """Ghi các file có nội dung khác nhau giữa hai ảnh chụp `old` -> `new`. Một file bị khoá: trả lại các file đã ghi
+    như `old` rồi báo PermissionError, để không file nào đổi một nửa."""
+    written = []
+    try:
+        for path, data in new.items():
+            if data != old.get(path):
+                _write_bytes(path, data)
+                written.append(path)
+    except PermissionError:
+        for path in written:
+            _write_bytes(path, old.get(path))
+        raise
+
+
+def delete_history(rows):
+    """Xoá các lần chạy `rows` (các dòng như read_history trả về) khỏi history.csv / history_pending.csv. Mỗi dòng được
+    chọn xoá đúng một dòng trong file, dòng mới nhất trước (hai dòng giống hệt nhau: chọn một thì còn một). File cũ 8 cột
+    được thêm cột Friendship như _append_history; file được ghi lại thành UTF-8 qua file tạm; history_pending.csv hết dòng
+    thì xoá luôn. Trả về (trước, sau): hai ảnh chụp snapshot_history() để hoàn tác (restore_history) và số dòng đã xoá.
+    PermissionError nếu một file đang bị khoá: khi đó không file nào bị đổi."""
+    want = collections.Counter(tuple(row) for row in rows)
+    before = snapshot_history()
+    after, removed = {}, 0
+    for path in reversed(history_files()):         # dòng mới nhất trước: history_pending.csv, rồi cuối history.csv
+        data = before[path]
+        if data is None:
+            after[path] = None
+            continue
+        table, _ = _read_csv(path)
+        header, body = (table[0], table[1:]) if table else ([], [])
+        if header and 'Friendship' not in header:
+            header = header[:-1] + ['Friendship'] + header[-1:]
+        keep = []
+        for row in reversed(body):
+            full = row[:-1] + [''] + row[-1:] if len(row) == 8 else row
+            if len(full) == 9 and want[tuple(full)] > 0:
+                want[tuple(full)] -= 1
+                removed += 1
+                continue
+            keep.append(full)
+        if len(keep) == len(body):                  # không xoá dòng nào ở file này: để nguyên từng byte
+            after[path] = data
+            continue
+        if not keep and path.endswith(HISTORY_PENDING):
+            after[path] = None
+            continue
+        text = io.StringIO()
+        csv.writer(text).writerows(([header] if header else []) + keep[::-1])
+        after[path] = text.getvalue().encode('utf-8-sig')
+    after = {path: after[path] for path in history_files()}
+    _write_snapshot(before, after)
+    return before, after, removed
+
+
+def restore_history(before, after):
+    """Hoàn tác delete_history: ghi lại `before` nếu các file vẫn đúng như `after` (chưa có lần chạy mới ghi thêm, chưa
+    sửa tay). Trả về True nếu đã hoàn tác; PermissionError nếu file đang bị khoá."""
+    if snapshot_history() != after:
+        return False
+    _write_snapshot(after, before)
+    return True
 
 
 def restore_emulator(win, log):

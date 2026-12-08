@@ -403,7 +403,7 @@ STRINGS = {
     'tip_tracker': {'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)', 'en': 'Show the small bar (while running)'},
     'tip_to_light': {'vi': 'Chuyển sang nền sáng', 'en': 'Switch to the light theme'},
     'tip_to_dark': {'vi': 'Chuyển sang nền tối', 'en': 'Switch to the dark theme'},
-    'btn_report': {'vi': 'Báo lỗi…', 'en': 'Report a problem…'},       # mở cửa sổ Báo lỗi (shared/report.py)
+    'btn_report': {'vi': 'Báo lỗi', 'en': 'Report a problem'},       # mở cửa sổ Báo lỗi (shared/report.py)
     'err_app': {'vi': 'Đã có lỗi: {e}. Chi tiết: logs\\app_error.log',      # lỗi của cửa sổ (report_error), không phải lần chạy
                 'en': 'Something went wrong: {e}. Details: logs\\app_error.log'},
     'hotkey_press': {'vi': 'Nhấn phím... (Esc: huỷ)', 'en': 'Press keys... (Esc: cancel)'},
@@ -486,6 +486,48 @@ STRINGS = {
     'hist_empty': {'vi': 'Chưa có lần chạy nào.', 'en': 'No runs yet.'},
     'btn_open_data': {'vi': 'Mở thư mục dữ liệu', 'en': 'Open data folder'},
     'err_open_data': {'vi': 'Không mở được thư mục dữ liệu: {e}', 'en': 'Could not open the data folder: {e}'},
+    # xoá lịch sử: nút trên bảng (chọn nhiều dòng bằng Ctrl / Shift), phím Delete, menu chuột phải; xoá dòng có Hoàn tác,
+    # xoá tất cả thì hỏi lại trước
+    'btn_hist_delete': {'vi': 'Xoá', 'en': 'Delete'},
+    'btn_hist_delete_all': {'vi': 'Xoá tất cả', 'en': 'Delete all'},
+    'tip_hist_delete': {'vi': 'Xoá các lần chạy đang chọn (phím Delete)', 'en': 'Delete the selected runs (Delete key)'},
+    'tip_hist_delete_all': {'vi': 'Xoá mọi lần chạy trong Lịch sử', 'en': 'Delete every run in History'},
+    # chú thích khi nút đang tắt: nói vì sao
+    'tip_hist_pick_first': {'vi': 'Chọn trước một hoặc nhiều lần chạy (Ctrl / Shift + bấm để chọn nhiều)',
+                            'en': 'Select one or more runs first (Ctrl or Shift + click for several)'},
+    'tip_hist_none': {'vi': 'Lịch sử đang trống', 'en': 'History is empty'},
+    'tip_hist_running': {'vi': 'Không dùng được khi tool đang chạy', 'en': 'Not available while the tool is running'},
+    'menu_hist_delete_n': {'vi': 'Xoá {n} lần chạy', 'en': 'Delete {n} runs'},
+    'hist_selected': {'vi': 'Đã chọn {n} lần chạy.', 'en': '{n} runs selected.'},
+    'hist_deleted_one': {'vi': 'Đã xoá 1 lần chạy.', 'en': 'Deleted 1 run.'},
+    'hist_deleted': {'vi': 'Đã xoá {n:,} lần chạy.', 'en': 'Deleted {n:,} runs.'},
+    'hist_restored_one': {'vi': 'Đã khôi phục 1 lần chạy.', 'en': 'Restored 1 run.'},
+    'hist_restored': {'vi': 'Đã khôi phục {n:,} lần chạy.', 'en': 'Restored {n:,} runs.'},
+    'btn_undo': {'vi': 'Hoàn tác', 'en': 'Undo'},
+    'title_delete_all': {'vi': 'Xoá toàn bộ lịch sử?', 'en': 'Delete all history?'},
+    'msg_delete_all': {
+        'vi': 'Cả {runs:,} lần chạy ({refresh:,} lần refresh) sẽ bị xoá khỏi Lịch sử, các số tổng tính lại từ đầu. '
+              'Trong game không có gì thay đổi. Ngay sau đó, bấm Hoàn tác để lấy lại.',
+        'en': "All {runs:,} runs ({refresh:,} refreshes) will be deleted from History, and the totals start again from "
+              "zero. Nothing changes in the game. Right after, Undo brings them back."},
+    'msg_delete_all_one': {
+        'vi': 'Lần chạy duy nhất ({refresh:,} lần refresh) sẽ bị xoá khỏi Lịch sử, các số tổng tính lại từ đầu. '
+              'Trong game không có gì thay đổi. Ngay sau đó, bấm Hoàn tác để lấy lại.',
+        'en': "The only run ({refresh:,} refreshes) will be deleted from History, and the totals start again from zero. "
+              "Nothing changes in the game. Right after, Undo brings it back."},
+    'btn_delete_all': {'vi': 'Xoá tất cả', 'en': 'Delete all'},
+    'btn_cancel': {'vi': 'Huỷ', 'en': 'Cancel'},
+    'err_history_locked': {
+        'vi': 'history.csv đang mở trong chương trình khác (Excel?). Đóng file đó rồi thử lại.',
+        'en': 'history.csv is open in another program (Excel?). Close it, then try again.'},
+    'err_history_changed': {
+        'vi': 'Không hoàn tác được: lịch sử đã thay đổi sau khi xoá.',
+        'en': 'Cannot undo: the history changed after the delete.'},
+    'err_history_stale': {
+        'vi': 'Lịch sử đã bị sửa ngoài tool nên chưa xoá gì. Bảng đã được nạp lại: hãy chọn lại rồi xoá.',
+        'en': 'The history was changed outside the tool, so nothing was deleted. The table has been reloaded: select '
+              'the runs again, then delete.'},
+    'err_history_delete': {'vi': 'Không sửa được lịch sử: {e}', 'en': 'Could not change the history: {e}'},
     'log_migrated_both': {
         'vi': 'Đã chép cài đặt và lịch sử từ {old} sang {path}.',
         'en': 'Copied the settings and history from {old} to {path}.'},

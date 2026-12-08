@@ -1,13 +1,12 @@
-"""Kiểm tra Kế hoạch triệu hồi (planner.py): tỉ lệ từ lịch sử, phép tính, mô phỏng, chữ hai ngôn ngữ, giao diện (Tk ẩn,
-2 ngôn ngữ). Chạy riêng: secret-shop\\.venv\\Scripts\\python.exe secret-shop\\tests\\test_planner.py; cũng nằm trong
-run_tests.py (main()). Không đụng game / giả lập / adb; lịch sử luôn ở thư mục tạm, không đọc dữ liệu thật của người dùng."""
+"""Kiểm tra Kế hoạch triệu hồi (planner.py): tỉ lệ theo bảng của game, phép tính, mô phỏng, chữ hai ngôn ngữ, giao diện (Tk
+ẩn, 2 ngôn ngữ). Chạy riêng: secret-shop\\.venv\\Scripts\\python.exe secret-shop\\tests\\test_planner.py; cũng nằm trong
+run_tests.py (main()). Không đụng game / giả lập / adb, không đọc dữ liệu thật của người dùng."""
 import ast
+import math
 import os
 import re
-import shutil
 import string
 import sys
-import tempfile
 import time
 import tkinter as tk
 import traceback
@@ -23,19 +22,12 @@ import i18n         # noqa: E402
 import numfmt       # noqa: E402
 import planner      # noqa: E402
 from hub_link import TOOL_SIZE  # noqa: E402
-from planner import (BOOKMARKS_PER_PULL, CAP, COVENANT_ITEM, FRIENDSHIP_GOLD, LIMITED_GUARANTEE_PULLS,  # noqa: E402
-                     MEDALS_PER_PULL, MYSTIC_GUARANTEE_PULLS, MYSTIC_ITEM, PRIOR_REFRESHES, REFRESH_SKYSTONE,
-                     TYPICAL_RATES)
+import numpy as np  # noqa: E402
+from planner import (BOOKMARKS_PER_PULL, CAP, COVENANT_ITEM, FRIENDSHIP_GOLD, GAME_RATES,  # noqa: E402
+                     LIMITED_GUARANTEE_PULLS, MEDALS_PER_PULL, MYSTIC_GUARANTEE_PULLS, MYSTIC_ITEM, REFRESH_SKYSTONE)
 
-HEADER_VI = 'Bắt đầu,Thời gian (phút),Refresh,Skystone đã tiêu,Vàng đã tiêu,Covenant,Mystic,Friendship,Lý do dừng'
-AUTHOR_ROW = '2026-11-14,1.0,1883,5649,0,79,14,904,x'       # lịch sử của tác giả (07/12): 1,883 lần refresh
 NONE_TICKED = {'covenant': False, 'mystic': False, 'friendship': False}
 NB = '\u00a0'       # dấu cách không ngắt dòng trong planner.STRINGS ('tỉ lệ', 'K / M / B')
-
-
-def write(folder, name, lines, encoding='utf-8-sig'):
-    with open(os.path.join(folder, name), 'w', encoding=encoding, newline='') as f:
-        f.write('\r\n'.join(lines) + '\r\n')
 
 
 def style_like_app(root):
@@ -56,82 +48,54 @@ def style_like_app(root):
     return skin
 
 
-class HistoryTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.mkdtemp()
+class RatesTest(unittest.TestCase):
+    """Tỉ lệ một lần refresh có món đó (GAME_RATES) tính lại từ bảng tỉ lệ Secret Shop Lv.13 trong game (GAME_TABLE)."""
 
-    def tearDown(self):
-        shutil.rmtree(self.dir, ignore_errors=True)
+    def groups(self):
+        """(tỉ lệ, số món) của cả bảng, tỉ lệ chia cho tổng (cộng lại 1). Trang bị chiếm hết phần còn lại tới 100%: 91 món
+        đủ tỉ lệ + một phần lẻ."""
+        g = planner.GAME_TABLE
+        hero, heroes = g['hero']
+        rest = 100 - g['friendship'] - g['covenant'] - g['mystic'] - hero * heroes
+        count = int(rest // g['equipment'])
+        out = [(g['friendship'], 1), (g['covenant'], 1), (g['mystic'], 1), (hero, heroes), (g['equipment'], count),
+               (rest - count * g['equipment'], 1)]
+        total = sum(w * n for w, n in out)
+        return [(w / total, n) for w, n in out], count
 
-    def test_rates_from_history_with_pending(self):
-        write(self.dir, 'history.csv', [
-            HEADER_VI,
-            '2026-11-14 20:56:26,1.0,200,600,1000000,3,1,7,Đã đủ 200 lần refresh.',
-            '2026-11-15 10:00:00,2.0,100,300,500000,2,0,2,"Dừng, theo người dùng"',
-            '2026-11-15 11:00:00,1.0,50,150,0,1,0,Đã dừng',          # file cũ 8 cột (chưa có Friendship)
-            'dòng hỏng',
-        ])
-        write(self.dir, 'history_pending.csv', [HEADER_VI, '2026-11-16 09:00:00,1.0,150,450,0,4,2,0,Xong'])
-        counts = planner.history_counts(self.dir)
-        self.assertEqual(counts, {'refreshes': 500, 'covenant': 10, 'mystic': 3, 'friendship': 9,
-                                  'friendship_refreshes': 450})   # dòng 8 cột không tính cho Friendship
-        rates = planner.rates_used(counts)
-        k = PRIOR_REFRESHES
-        self.assertAlmostEqual(rates['covenant'], (10 + k * TYPICAL_RATES['covenant']) / (500 + k))
-        self.assertAlmostEqual(rates['mystic'], (3 + k * TYPICAL_RATES['mystic']) / (500 + k))
-        self.assertAlmostEqual(rates['friendship'], (9 + k * TYPICAL_RATES['friendship']) / (450 + k))
+    def chance(self, groups, j, slots, t_max=80.0, steps=100_001):
+        """Xác suất món của nhóm j (một món) nằm trong `slots` món của một lần refresh, bốc lần lượt theo tỉ lệ, không
+        hoàn lại. Thứ tự bốc = thứ tự reo của các đồng hồ T_i ~ Exp(w_i) độc lập: món j được bày khi ít hơn `slots` đồng
+        hồ khác reo trước nó -> tích phân của w_j e^(-w_j t) P(N_j(t) < slots) theo t."""
+        t = np.linspace(0, t_max, steps)
+        pmf = np.zeros((slots, steps))
+        pmf[0] = 1
+        for idx, (w, n) in enumerate(groups):
+            n -= idx == j
+            if n <= 0:
+                continue
+            q = 1 - np.exp(-w * t)
+            g = np.array([math.comb(n, k) * q ** k * (1 - q) ** (n - k) for k in range(slots)])
+            new = np.zeros_like(pmf)
+            for a in range(slots):
+                for b in range(slots - a):
+                    new[a + b] += pmf[a] * g[b]
+            pmf = new
+        w = groups[j][0]
+        f = w * np.exp(-w * t) * pmf.sum(axis=0)
+        return float(np.sum((f[1:] + f[:-1]) / 2 * np.diff(t)))
 
-    def test_ansi_file_still_read(self):
-        with open(os.path.join(self.dir, 'history.csv'), 'wb') as f:
-            f.write(b'B\xe9t \xe9\xe2u,x,Refresh,a,b,Covenant,Mystic,Friendship,r\r\n'
-                    b'2026-11-14,1.0,400,1200,0,8,2,0,L\xfd do\r\n')
-        self.assertEqual(planner.history_counts(self.dir), {'refreshes': 400, 'covenant': 8, 'mystic': 2,
-                                                            'friendship': 0, 'friendship_refreshes': 400})
+    def test_game_rates_from_table(self):
+        groups, equipment = self.groups()
+        self.assertEqual(equipment, 91)
+        for j, item in enumerate(('friendship', 'covenant', 'mystic')):
+            self.assertAlmostEqual(self.chance(groups, j, planner.SHOP_SLOTS), GAME_RATES[item], places=6, msg=item)
 
-    def test_odd_cells_do_not_break_counts(self):
-        # số khổng lồ / inf do sửa tay bằng Excel: không làm hỏng phép tính
-        write(self.dir, 'history.csv', [HEADER_VI, '2026-11-14,1.0,inf,0,0,1e400,nan,9' + '9' * 400 + ',x'])
-        counts = planner.history_counts(self.dir)
-        self.assertEqual(counts['refreshes'], 0)
-        self.assertLessEqual(counts['friendship'], planner.MAX_AMOUNT)
-        planner.rates_used(counts)
-
-    def test_no_history_uses_typical_rates(self):
-        rates = planner.rates_used(planner.history_counts(os.path.join(self.dir, 'missing')))
-        self.assertEqual(rates['refreshes'], 0)
-        for item, typical in TYPICAL_RATES.items():
-            self.assertAlmostEqual(rates[item], typical)
-
-    def test_typical_rates_from_sources(self):
-        # planner-4: epic7db (71 / 271 Skystone mỗi lần mua -> 4.2% / 1.1%), Friendship 48% (904 / 1,883)
-        self.assertEqual(TYPICAL_RATES, {'covenant': 0.042, 'mystic': 0.011, 'friendship': 0.48})
-        self.assertAlmostEqual(TYPICAL_RATES['covenant'], REFRESH_SKYSTONE / 71, places=3)
-        self.assertAlmostEqual(TYPICAL_RATES['mystic'], REFRESH_SKYSTONE / 271, places=3)
-
-    def test_history_blends_with_typical_rates(self):
-        """planner-3: lịch sử chỉ kéo tỉ lệ thường gặp đi (ngắn ít, dài nhiều), không thay hẳn ở một ngưỡng: mua thêm
-        một Mystic trong 300 lần refresh không làm kế hoạch Mystic dài gấp đôi."""
-        def mystic_plan(bought, refreshes=300):
-            rates = planner.rates_used({'refreshes': refreshes, 'covenant': 13, 'mystic': bought})
-            return planner.plan({}, {'mystic': MYSTIC_GUARANTEE_PULLS * MEDALS_PER_PULL}, rates)['refresh_median']
-        none, one, four = mystic_plan(0), mystic_plan(1), mystic_plan(4)
-        self.assertLess(abs(one - none) / none, 0.1, (none, one))
-        self.assertLess(abs(four - none) / none, 0.25, (none, four))
-        short = planner.rates_used({'refreshes': 100, 'mystic': 0})['mystic']
-        long = planner.rates_used({'refreshes': 20_000, 'mystic': 0})['mystic']
-        self.assertGreater(short, 0.9 * TYPICAL_RATES['mystic'])    # 100 lần refresh không mua được: gần như không đổi
-        self.assertLess(long, 0.2 * TYPICAL_RATES['mystic'])        # 20,000 lần không mua được: thấp hẳn
-        self.assertGreater(long, 0)                                 # nhưng không bao giờ 0 ("không bao giờ ra")
-
-    def test_author_history_rates(self):
-        rates = planner.rates_used({'refreshes': 1883, 'covenant': 79, 'mystic': 14, 'friendship': 904})
-        self.assertEqual((numfmt.rate(rates['covenant']), numfmt.rate(rates['mystic']),
-                          numfmt.rate(rates['friendship'])), ('4.2%', '0.93%', '48%'))
-
-    def test_default_dir_mirrors_app(self):
-        if os.environ.get('LOCALAPPDATA'):
-            self.assertEqual(planner.default_history_dir(),
-                             os.path.join(os.environ['LOCALAPPDATA'], 'E7SecretShop', 'logs'))
+    def test_rates_shown(self):
+        # 4.2808% / 1.1174% -> chữ 4.28% / 1.12% (numfmt.rate: tối đa 2 chữ số thập phân)
+        self.assertEqual((numfmt.rate(GAME_RATES['covenant']), numfmt.rate(GAME_RATES['mystic']),
+                          numfmt.rate(GAME_RATES['friendship'])), ('4.28%', '1.12%', '72.55%'))
+        self.assertEqual(planner.SHOP_LEVEL, 13)
 
 
 class MathTest(unittest.TestCase):
@@ -160,33 +124,27 @@ class MathTest(unittest.TestCase):
         """planner-5: bot mua cả Friendship (chọn sẵn) trong những lần refresh đó: 25M vàng không đủ cho bảo đảm banner
         giới hạn khi có Friendship."""
         have, want = {'gold': 25_000_000}, {'covenant': 605}
-        alone = planner.plan(have, want, TYPICAL_RATES)
+        alone = planner.plan(have, want, GAME_RATES)
         self.assertEqual(alone['gold_short'], 0)
-        r = planner.plan(have, want, TYPICAL_RATES, friendship=True)
-        fr = round(TYPICAL_RATES['friendship'] * r['refresh_median'])
+        r = planner.plan(have, want, GAME_RATES, friendship=True)
+        fr = round(GAME_RATES['friendship'] * r['refresh_median'])
         self.assertEqual(r['fr_buys'], fr)
         self.assertEqual(r['gold'], 121 * COVENANT_ITEM[1] + fr * FRIENDSHIP_GOLD)
         self.assertGreater(r['gold_short'], 0)
-        r = planner.plan(have, {'covenant': 10 ** 9}, TYPICAL_RATES, friendship=True)     # không có số lần refresh
+        r = planner.plan(have, {'covenant': 10 ** 9}, GAME_RATES, friendship=True)        # không có số lần refresh
         self.assertEqual((r['status'], r['fr_buys']), ('beyond', None))
 
-    def test_friendship_gold_uses_at_least_the_typical_rate(self):
-        """Lịch sử chỉ ghi số lần mua: 5,000 lần refresh bỏ tích Friendship (0 lần mua) kéo tỉ lệ Friendship theo lịch sử
-        xuống 13.71%. Nay tích Friendship thì bot mua theo tỉ lệ thật: vàng ước tính dùng tỉ lệ lớn hơn (ở đây tỉ lệ thường
-        gặp 48%), nên bảo đảm banner giới hạn với 35M vàng là thiếu vàng (trước đây: khoảng 395 lần mua Friendship, 29.37M,
-        'đủ vàng', mà bot cần khoảng 47M). Lịch sử có Friendship cao hơn tỉ lệ thường gặp thì dùng tỉ lệ theo lịch sử."""
-        have, want = {'gold': 35_000_000}, {'covenant': LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL}
-        low = planner.rates_used({'refreshes': 5_000, 'covenant': 210, 'mystic': 55, 'friendship': 0})
-        self.assertEqual(numfmt.rate(low['friendship']), '13.71%')
-        r = planner.plan(have, want, low, friendship=True)
-        fr = round(TYPICAL_RATES['friendship'] * r['refresh_median'])
-        self.assertEqual(r['fr_buys'], fr)
-        self.assertEqual(r['gold'], 121 * COVENANT_ITEM[1] + fr * FRIENDSHIP_GOLD)
-        self.assertGreater(r['gold_short'], 0)
-        high = planner.rates_used({'refreshes': 5_000, 'covenant': 210, 'mystic': 55, 'friendship': 3_000})
-        self.assertGreater(high['friendship'], TYPICAL_RATES['friendship'])
-        r = planner.plan(have, want, high, friendship=True)
-        self.assertEqual(r['fr_buys'], round(high['friendship'] * r['refresh_median']))
+    def test_friendship_rate_from_the_game_table(self):
+        """Vàng cho Friendship theo tỉ lệ trong `rates` (bảng của game: 72.5% số lần refresh); thiếu 'friendship' thì
+        dùng GAME_RATES['friendship']."""
+        want = {'covenant': LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL}
+        given = planner.plan({}, want, GAME_RATES, friendship=True)
+        missing = planner.plan({}, want, {'covenant': GAME_RATES['covenant'], 'mystic': GAME_RATES['mystic']},
+                               friendship=True)
+        self.assertEqual(given, missing)
+        self.assertEqual(given['fr_buys'], round(0.725463 * given['refresh_median']))
+        half = planner.plan({}, want, dict(GAME_RATES, friendship=GAME_RATES['friendship'] / 2), friendship=True)
+        self.assertEqual(half['fr_buys'], round(GAME_RATES['friendship'] / 2 * half['refresh_median']))
 
     def test_simulation_deterministic(self):
         a = planner.simulate(50, 3, 0.012, 0.004, seed=5)
@@ -215,12 +173,12 @@ class MathTest(unittest.TestCase):
         """planner-8: Mystic cần nhiều lần refresh hơn; thêm mục tiêu Covenant không được ra ít lần refresh hơn (mỗi món
         một dãy số ngẫu nhiên riêng: từng lần thử của Mystic giữ nguyên)."""
         for mystic, covenant in ((10_050, 605), (10_000, 600), (500, 50), (2_500, 50)):
-            alone = planner.plan({}, {'mystic': mystic}, TYPICAL_RATES)
-            both = planner.plan({}, {'mystic': mystic, 'covenant': covenant}, TYPICAL_RATES)
+            alone = planner.plan({}, {'mystic': mystic}, GAME_RATES)
+            both = planner.plan({}, {'mystic': mystic, 'covenant': covenant}, GAME_RATES)
             self.assertGreaterEqual(both['refresh_median'], alone['refresh_median'], (mystic, covenant))
             self.assertGreaterEqual(both['refresh_p90'], alone['refresh_p90'], (mystic, covenant))
-        runs_alone = planner.simulate(0, 201, TYPICAL_RATES['covenant'], TYPICAL_RATES['mystic'])
-        runs_both = planner.simulate(121, 201, TYPICAL_RATES['covenant'], TYPICAL_RATES['mystic'])
+        runs_alone = planner.simulate(0, 201, GAME_RATES['covenant'], GAME_RATES['mystic'])
+        runs_both = planner.simulate(121, 201, GAME_RATES['covenant'], GAME_RATES['mystic'])
         self.assertTrue((runs_both >= runs_alone).all())
 
     def test_skystone_chance(self):
@@ -321,7 +279,7 @@ class StringsTest(unittest.TestCase):
                 self.assertNotIn(' %', text, (key, lang))
 
     def test_no_luck_wording(self):
-        # planner-2: tỉ lệ là tỉ lệ thường gặp điều chỉnh theo lịch sử, không phải "độ may" của người chơi
+        # planner-2: tỉ lệ là tỉ lệ của game, không phải "độ may" của người chơi
         for texts in planner.STRINGS.values():
             for text in texts.values():
                 self.assertNotRegex(text, r'(?i)luck|độ may|pity')
@@ -344,7 +302,8 @@ class StringsTest(unittest.TestCase):
     def test_used_keys_exist(self):
         used = self.used_keys(planner.__file__, ('pt', '_tr'))
         used |= self.used_keys(os.path.join(TOOL, 'app.py'), ('pt',))       # app.py: planner.pt('tab_planner')
-        self.assertIn('rates_history_one', used)
+        self.assertIn('rates', used)
+        self.assertTrue({'want_pull', 'want_pulls'} <= used, used)     # cả hai nhánh của pt('a' if ... else 'b')
         self.assertFalse(used - set(planner.STRINGS), sorted(used - set(planner.STRINGS)))
         self.assertIn('box_items', i18n.STRINGS)            # tên mục Vật phẩm cần mua trong cảnh báo
 
@@ -364,9 +323,10 @@ class StringsTest(unittest.TestCase):
 
 
 class UiTest(unittest.TestCase):
+    RATES_EN = 'Rates: Covenant 4.28%, Mystic 1.12% per refresh, from the Secret Shop Lv.13 rate table in the game'
+    RATES_VI = f'Tỉ{NB}lệ: Covenant 4.28%, Mystic 1.12% mỗi lần refresh, theo bảng tỉ{NB}lệ Secret Shop Lv.13 trong game'
+
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        write(self.dir, 'history.csv', [HEADER_VI, '2026-11-14,1.0,1000,3000,0,40,8,0,x'])
         self.root = tk.Tk()
         self.root.withdraw()
         # lỗi trong callback của Tk (trace của biến, after, nút, sự kiện) bị tkinter bắt rồi chỉ in ra qua
@@ -378,11 +338,10 @@ class UiTest(unittest.TestCase):
     def tearDown(self):
         i18n.set_language(self.lang)
         self.root.destroy()
-        shutil.rmtree(self.dir, ignore_errors=True)
         self.assertEqual([''.join(traceback.format_exception(*e)) for e in self.callback_errors], [])
 
     def build(self, settings=None, ticked=None, px=None):
-        tab = planner.PlannerTab(self.root, px or (lambda n: n), i18n.t, self.dir, settings or {}, ticked=ticked)
+        tab = planner.PlannerTab(self.root, px or (lambda n: n), i18n.t, settings or {}, ticked=ticked)
         tab.pack(fill='both', expand=True)
         self.root.update_idletasks()
         return tab
@@ -400,17 +359,11 @@ class UiTest(unittest.TestCase):
             time.sleep(0.01)
         self.assertIsNone(tab._job)
 
-    def rates_line(self, n, covenant=40, mystic=8):
-        rates = planner.rates_used({'refreshes': n, 'covenant': covenant, 'mystic': mystic})
-        return numfmt.rate(rates['covenant']), numfmt.rate(rates['mystic'])
-
     def test_english(self):
         i18n.set_language('en')
         tab = self.build()
         self.assertIn('Enter what you want', tab.big.cget('text'))
-        c, m = self.rates_line(1000)
-        self.assertEqual(tab.lines['rates'].cget('text'), f'Rates used: Covenant {c}, Mystic {m} per refresh '
-                                                          '(typical rates adjusted by the 1,000 refreshes in your history)')
+        self.assertEqual(tab.lines['rates'].cget('text'), self.RATES_EN)
         self.type_and_wait(tab, {'covenant_owned': '100', 'covenant_wanted': '600', 'skystone_owned': '30,000',
                                  'gold_owned': '25M'})
         text = tab.big.cget('text')
@@ -457,45 +410,12 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.vars['covenant_wanted'].get(), '600')
         self.assertEqual(tab.vars['mystic_owned'].get(), '')       # giá trị sai kiểu trong settings bị bỏ
         self.assertRegex(tab.lines['sky_enough'].cget('text'), r'^Đủ Skystone trong (<1|\d+|>99)% trường hợp$')
-        c, m = self.rates_line(1000)
-        self.assertEqual(tab.lines['rates'].cget('text'),
-                         f'Tỉ{NB}lệ dùng để tính: Covenant {c}, Mystic {m} mỗi lần refresh (tỉ{NB}lệ thường gặp, điều '
-                         'chỉnh theo 1,000 lần refresh trong lịch sử của bạn)')
+        self.assertEqual(tab.lines['rates'].cget('text'), self.RATES_VI)
         i18n.set_language('en')
         tab.retranslate()
         self.assertRegex(tab.big.cget('text'), r'^About [\d,]+ refreshes$')
-        self.assertTrue(tab.lines['rates'].cget('text').startswith('Rates used: '))
+        self.assertEqual(tab.lines['rates'].cget('text'), self.RATES_EN)
         self.assertEqual(planner.pt('tab_planner'), 'Summon Planner')
-
-    def test_typical_rates_line(self):
-        i18n.set_language('en')
-        shutil.rmtree(self.dir)
-        os.makedirs(self.dir)
-        tab = self.build()
-        self.assertEqual(tab.lines['rates'].cget('text'),
-                         'Rates used: Covenant 4.2%, Mystic 1.1% per refresh (typical rates)')
-        i18n.set_language('vi')
-        tab.retranslate()
-        self.assertEqual(tab.lines['rates'].cget('text'),
-                         f'Tỉ{NB}lệ dùng để tính: Covenant 4.2%, Mystic 1.1% mỗi lần refresh (tỉ{NB}lệ thường gặp)')
-        write(self.dir, 'history.csv', [HEADER_VI, '2026-11-14,1.0,1,3,0,0,0,0,x'])
-        i18n.set_language('en')
-        tab.reload_history()
-        self.assertTrue(tab.lines['rates'].cget('text').endswith('(typical rates adjusted by the 1 refresh in your '
-                                                                 'history)'))
-
-    def test_author_history_line(self):
-        # chữ quyết định cho dòng tỉ lệ (lịch sử 1,883 lần refresh của tác giả)
-        write(self.dir, 'history.csv', [HEADER_VI, AUTHOR_ROW])
-        i18n.set_language('en')
-        tab = self.build()
-        self.assertEqual(tab.lines['rates'].cget('text'), 'Rates used: Covenant 4.2%, Mystic 0.93% per refresh '
-                                                          '(typical rates adjusted by the 1,883 refreshes in your history)')
-        i18n.set_language('vi')
-        tab.retranslate()
-        self.assertEqual(tab.lines['rates'].cget('text'),
-                         f'Tỉ{NB}lệ dùng để tính: Covenant 4.2%, Mystic 0.93% mỗi lần refresh (tỉ{NB}lệ thường gặp, điều '
-                         'chỉnh theo 1,883 lần refresh trong lịch sử của bạn)')
 
     def test_bad_input_marks_the_field(self):
         """planner-13: ô sai viền đỏ (Bad.TEntry), sửa thì hết đỏ ngay; chữ K / M / B chỉ gõ được ở ô vàng."""
@@ -616,7 +536,7 @@ class UiTest(unittest.TestCase):
         """planner-16: trung vị dưới trần mà 9/10 trường hợp vượt trần: 'Để chắc 9/10: hơn ...', không nói 9/10 trường hợp
         cần hơn trần."""
         tab = self.build()
-        tab.rates = dict(planner.rates_used({'refreshes': 0}), mystic=0.004)
+        tab.rates = dict(GAME_RATES, mystic=0.004)
         for lang, line in (('en', 'To be 90% sure: more than 200,000 refreshes'),
                            ('vi', 'Để chắc 9/10: hơn 200,000 lần refresh')):
             i18n.set_language(lang)
@@ -652,16 +572,15 @@ class UiTest(unittest.TestCase):
         tab.apply_preset('covenant_wanted', 10 ** 9)    # quá trần + Friendship: không phán đủ / thiếu vàng
         self.assertTrue(tab.lines['gold'].cget('text').endswith('chưa tính Friendship'))
 
-    def test_friendship_history_does_not_hide_a_gold_shortfall(self):
-        """Lịch sử 5,000 lần refresh bỏ tích Friendship (0 lần mua): nay tích Friendship, bảo đảm banner giới hạn, 35M vàng
-        -> dòng vàng báo thiếu vàng (vàng Friendship theo tỉ lệ thường gặp 48%), không báo 'đủ vàng' như trước."""
-        write(self.dir, 'history.csv', [HEADER_VI, '2026-11-14,60.0,5000,15000,0,210,55,0,x'])
+    def test_friendship_gold_shortfall(self):
+        """Tích Friendship, bảo đảm banner giới hạn, 35M vàng -> dòng vàng báo thiếu vàng: bot mua Friendship ở khoảng
+        72.5% số lần refresh (bảng của game), 18,000 vàng mỗi lần."""
         i18n.set_language('en')
         tab = self.build({'gold_owned': 35_000_000})
-        self.assertEqual(numfmt.rate(tab.rates['friendship']), '13.71%')
         tab.preset_buttons['preset_limited'].invoke()
         r = tab.result
-        self.assertEqual(r['fr_buys'], round(TYPICAL_RATES['friendship'] * r['refresh_median']))
+        self.assertEqual(r['fr_buys'], round(GAME_RATES['friendship'] * r['refresh_median']))
+        self.assertGreater(r['gold_short'], 0)
         self.assertEqual(tab.lines['gold'].cget('text'),
                          f'Gold: {planner.fmt_gold(r["gold"])} for 121 Covenant + 0 Mystic + about '
                          f'{numfmt.number(r["fr_buys"])} Friendship buys · short of '
@@ -722,7 +641,7 @@ class UiTest(unittest.TestCase):
         skin = style_like_app(self.root)
         share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
         i18n.set_language('en')
-        tab = planner.PlannerTab(self.root, skin.px, i18n.t, self.dir, {})
+        tab = planner.PlannerTab(self.root, skin.px, i18n.t, {})
         tab.place(x=0, y=0, width=share, height=skin.px(TOOL_SIZE[1]))
 
         def boxes():
@@ -752,14 +671,10 @@ class UiTest(unittest.TestCase):
         số dòng được so với một nhãn thật cùng style ở mỗi bề ngang."""
         phrase = re.compile(rf'(?i)tỉ[ {NB}]lệ|K[ {NB}]/[ {NB}]M[ {NB}]/[ {NB}]B')
         skin = style_like_app(self.root)
-        write(self.dir, 'history.csv', [HEADER_VI, AUTHOR_ROW])
         i18n.set_language('vi')
         tab = self.build(px=skin.px)
         rates, hint = tab.lines['rates'], tab.lines['p90']
-        texts = [rates.cget('text')]                    # tỉ lệ thường gặp, điều chỉnh theo 1,883 lần refresh
-        write(self.dir, 'history.csv', [HEADER_VI])
-        tab.reload_history()
-        texts.append(rates.cget('text'))                # tỉ lệ thường gặp
+        texts = [rates.cget('text')]                    # tỉ lệ ... theo bảng tỉ lệ Secret Shop Lv.13
         tab.vars['skystone_owned'].set('1,00')
         tab.recalculate()
         texts.append(hint.cget('text'))                 # chữ nhắc ô sai
@@ -794,9 +709,8 @@ class UiTest(unittest.TestCase):
                 self.assertFalse([s for s in starts for a, b in spans if a < s < b], (width, broken))
 
     def test_width_fits_tool_size(self):
-        """planner-1: tab Kế hoạch (tiếng Việt, lịch sử 1,883 lần refresh) không bao giờ xin rộng hơn phần của nó trong
-        cửa sổ cỡ TOOL_SIZE, ở mọi trạng thái, cả khi chưa mở tab (notebook xin chỗ theo tab rộng nhất)."""
-        write(self.dir, 'history.csv', [HEADER_VI, AUTHOR_ROW])
+        """planner-1: tab Kế hoạch (cả hai ngôn ngữ) không bao giờ xin rộng hơn phần của nó trong cửa sổ cỡ TOOL_SIZE, ở
+        mọi trạng thái, cả khi chưa mở tab (notebook xin chỗ theo tab rộng nhất)."""
         skin = style_like_app(self.root)
         # phần của tab: TOOL_SIZE trừ lề cửa sổ (2 x 14), cột cài đặt bên trái (272), vạch ngăn (2 x 14 + 2), viền notebook
         share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
@@ -811,8 +725,7 @@ class UiTest(unittest.TestCase):
         )
         for lang in ('vi', 'en'):
             i18n.set_language(lang)
-            tab = planner.PlannerTab(self.root, skin.px, i18n.t, self.dir, {}, ticked=lambda: NONE_TICKED)
-            self.assertEqual(tab.rates['refreshes'], 1883)          # dòng tỉ lệ dài nhất (kèm số lần refresh)
+            tab = planner.PlannerTab(self.root, skin.px, i18n.t, {}, ticked=lambda: NONE_TICKED)
             for values in states:
                 for key, var in tab.vars.items():
                     var.set(values.get(key, ''))

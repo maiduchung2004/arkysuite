@@ -1,4 +1,5 @@
 """Giao diện cho tool refresh Secret Shop - Epic Seven (Steam)."""
+import collections
 import ctypes
 import glob
 import json
@@ -25,8 +26,8 @@ from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators,
 from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
-                      play_sound)
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, confirm, dark_title_bar,
+                      flash_taskbar, mix, play_sound)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
@@ -489,12 +490,39 @@ class App:
         self.report_btn = self._tr(ttk.Button(bottom, command=self.open_report), 'btn_report')     # cửa sổ Báo lỗi
         self.report_btn.pack(side='right', padx=(0, 6))
         self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
-        self.history_reason.pack(side='left', fill='x', expand=True)
-        self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', justify='left', padding=(6, 4, 6, 4))
-        self.history_totals.pack(side='top', fill='x')
+        self.history_reason.pack(side='left')
+        # Hoàn tác lần xoá vừa rồi: chỉ hiện ngay sau một lần xoá, cạnh dòng "Đã xoá ..." (show_history_reason)
+        self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete), 'btn_undo')
+        # Hàng trên bảng: số tổng bên trái, nút Xoá / Xoá tất cả bên phải: lệnh của bảng đặt ngay cạnh bảng, tách khỏi
+        # hai nút hỗ trợ ở dưới (bấm nhầm). Xoá dòng: Hoàn tác được; Xoá tất cả: hỏi lại trước (confirm)
+        head = ttk.Frame(tab)
+        head.pack(side='top', fill='x')
+        actions = ttk.Frame(head, padding=(0, 6, 6, 0))
+        actions.pack(side='right', anchor='n')
+        im = self.skin.images
+        self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history, compound='left',
+                                                   image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
+                                        'btn_hist_delete')
+        self.hist_delete_btn.pack(side='left')
+        # Xoá tất cả (hiếm dùng, xoá cả các lần chạy bảng không hiện) cách Xoá một khoảng trống rộng, không có hình thùng
+        # rác: không trông như cặp nút sinh đôi để bấm nhầm (Fluent: tách nhóm bằng khoảng trắng); hỏi lại + Hoàn tác được
+        self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history), 'btn_hist_delete_all')
+        self.hist_delete_all_btn.pack(side='left', padx=(self.skin.px(16), 0))
+        self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
+        self.history_totals = ttk.Label(head, text='', style='Muted.TLabel', justify='left', padding=(6, 4, 6, 4))
+        self.history_totals.pack(side='left', fill='x', expand=True)
+        # số tổng xuống dòng trong phần còn lại bên trái hai nút: không bao giờ đẩy nút ra ngoài / nới rộng cửa sổ
+        self.history_totals.config(wraplength=self.skin.px(planner.TAB_W - 260))
+        head.bind('<Configure>', lambda e: self.history_totals.config(
+            wraplength=max(self.skin.px(200), e.width - actions.winfo_reqwidth() - self.skin.px(16))))
         self.totals = None
+        self.history_rows = {}          # iid -> dòng lịch sử (9 cột): xoá đúng dòng đó trong file
+        self.history_undo = None        # (ảnh chụp trước, sau, số dòng) của lần xoá vừa rồi: nút Hoàn tác
+        self.history_note = None        # ('deleted' / 'restored', số dòng): dòng chữ dưới bảng sau khi xoá / hoàn tác
+        self.history_popup = None       # menu chuột phải của bảng (history_menu)
+        self.history_marked = set()     # các dòng vừa được Hoàn tác (được chọn lại): dòng "Đã khôi phục ..." còn hiện
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=10,
-                                    selectmode='browse')
+                                    selectmode='extended')      # chọn nhiều dòng bằng Ctrl / Shift để xoá một lần
         for name, _, width in HISTORY_COLUMNS:
             self.history.column(name, width=width, minwidth=width, anchor='w' if name == 'when' else 'e',
                                 stretch=name == 'when')
@@ -502,10 +530,18 @@ class App:
         self.history.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
-        self.history.bind('<<TreeviewSelect>>', lambda e: self.show_history_reason())
-        # Kế hoạch triệu hồi: chỉ tính toán từ lịch sử, không đụng tới game (planner.py). Planner biết món nào đang được
-        # tích mua (bot mua cả Friendship: tốn thêm vàng); tích / bỏ tích một món thì planner tính lại
-        self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, e7bot.LOGS, self.settings.get('planner', {}),
+        self.history.bind('<<TreeviewSelect>>', lambda e: self.on_history_select())
+        self.history.bind('<Delete>', lambda e: self.delete_selected_history())
+        for key in ('a', 'A'):                  # 'A': khi bật Caps Lock
+            self.history.bind(f'<Control-{key}>',
+                              lambda e: self.history.selection_set(self.history.get_children()) or 'break')
+        for key in ('z', 'Z'):
+            self.history.bind(f'<Control-{key}>', lambda e: self.undo_history_delete())
+        self.history.bind('<Escape>', lambda e: self.history.selection_set(()))     # bỏ chọn
+        self.history.bind('<Button-3>', self.history_menu)
+        # Kế hoạch triệu hồi: chỉ tính toán theo bảng tỉ lệ của game, không đụng tới game (planner.py). Planner biết món
+        # nào đang được tích mua (bot mua cả Friendship: tốn thêm vàng); tích / bỏ tích một món thì planner tính lại
+        self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, self.settings.get('planner', {}),
                                           ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
         self.tabs.add(self.planner)
         for var in self.target_vars.values():
@@ -1311,6 +1347,8 @@ class App:
             return
         self.run_limits = limits
         self.run_state = 'running'
+        self.forget_history_undo()              # lần chạy này sẽ ghi thêm vào history.csv: không hoàn tác lần xoá cũ nữa
+        self.show_history_reason()              # khoá nút Xoá / Xoá tất cả tới khi dừng (finish nạp lại lịch sử)
         self.start_btn.config(state='disabled')
         self.scan_btn.config(state='disabled')
         self.stop_btn.config(state='normal')
@@ -1714,7 +1752,7 @@ class App:
 
     def load_history(self):
         self.history.delete(*self.history.get_children())
-        self.history_reasons = {}
+        self.history_reasons, self.history_rows = {}, {}
         rows = e7bot.read_history(limit=None)     # đọc history.csv một lần: 200 dòng mới nhất cho bảng, tất cả cho dòng tổng
         for row in rows[:200]:
             when, minutes, refresh, sky, gold, cov, mys, fp, reason = row
@@ -1723,11 +1761,148 @@ class App:
             except ValueError:
                 pass
             iid = self.history.insert('', 'end', values=(when[:16], minutes, refresh, sky, gold, cov, mys, fp))
-            self.history_reasons[iid] = reason
+            self.history_reasons[iid], self.history_rows[iid] = reason, row
         self.totals = e7bot.history_totals(rows)
         self.render_totals()
         self.show_history_reason()
-        self.planner.reload_history()
+
+    # ------------------------------------------------------------ xoá lịch sử
+    def update_history_buttons(self):
+        """Xoá: khi có dòng đang chọn; Xoá tất cả: khi có lần chạy; cả hai khoá khi bot đang chạy (bot ghi thêm một dòng
+        vào history.csv lúc dừng). Chú thích nói nút làm gì, hoặc vì sao nút đang tắt."""
+        idle, selected = not self.bot, bool(self.history.selection())
+        self.hist_delete_btn.state(['!disabled' if idle and selected else 'disabled'])
+        self.hist_delete_all_btn.state(['!disabled' if idle and self.history_rows else 'disabled'])
+        if not idle:
+            tips = t('tip_hist_running'), t('tip_hist_running')
+        else:
+            tips = (t('tip_hist_delete') if selected else t('tip_hist_pick_first'),
+                    t('tip_hist_delete_all') if self.history_rows else t('tip_hist_none'))
+        self.hist_tips[0].text, self.hist_tips[1].text = tips
+
+    def on_history_select(self):
+        """Chọn dòng khác: dòng "Đã xoá ... / Hoàn tác" của lần xoá trước biến mất (chỉ khi người dùng chọn dòng: bảng
+        được nạp lại sau khi xoá cũng phát <<TreeviewSelect>> với lựa chọn rỗng, Hoàn tác thì chọn lại đúng các dòng vừa
+        khôi phục)."""
+        selected = self.history.selection()
+        if selected and set(selected) != self.history_marked:
+            self.forget_history_undo()
+        self.show_history_reason()
+
+    def forget_history_undo(self):
+        self.history_undo = self.history_note = None
+        self.history_marked = set()
+
+    def history_menu(self, event):
+        """Menu chuột phải trên bảng: chỉ Xoá các dòng đang chọn ("Xoá 3 lần chạy" khi chọn nhiều). Bấm phải vào một dòng
+        chưa chọn thì chọn riêng dòng đó trước (như Windows Explorer). Xoá tất cả không có ở đây: lệnh đó xoá cả các lần
+        chạy bảng không hiện, chỉ có ở nút trên bảng."""
+        row = self.history.identify_row(event.y)
+        if row and row not in self.history.selection():
+            self.history.selection_set(row)
+            self.history.focus(row)
+        selected = self.history.selection()
+        if not selected:                        # bấm phải vào chỗ trống, chưa chọn dòng nào: không có gì để xoá
+            return 'break'
+        self.update_history_buttons()
+        c = self.skin.colors
+        if self.history_popup is None:          # một menu dùng lại (mỗi lần bấm phải không tạo thêm widget)
+            self.history_popup = tk.Menu(self.history, tearoff=0, bd=0)
+        menu = self.history_popup
+        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                    disabledforeground=c['disabled'])          # theo màu nền hiện tại
+        menu.delete(0, 'end')
+        label = t('menu_hist_delete_n', n=len(selected)) if len(selected) > 1 else t('btn_hist_delete')
+        menu.add_command(label=label, command=self.delete_selected_history, accelerator='Del',
+                         state='disabled' if self.bot else 'normal')
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return 'break'
+
+    def delete_selected_history(self):
+        selected = self.history.selection()
+        if self.bot or not selected:
+            return
+        self.delete_history_rows([self.history_rows[iid] for iid in selected if iid in self.history_rows], undo=True)
+
+    def ask_delete_all(self):
+        """Hỏi lại trước khi xoá tất cả (hộp thoại cùng màu tool, nút Huỷ được chọn sẵn). Test thay hàm này."""
+        T = self.totals or {'runs': 0, 'refresh': 0}
+        return confirm(self.root, self.skin.colors, t('title_delete_all'),
+                       t('msg_delete_all_one' if T['runs'] == 1 else 'msg_delete_all', runs=T['runs'], refresh=T['refresh']),
+                       t('btn_delete_all'), t('btn_cancel'))
+
+    def delete_all_history(self):
+        if self.bot or not self.history_rows or not self.ask_delete_all():
+            return
+        self.delete_history_rows(e7bot.read_history(limit=None), undo=True)     # Hoàn tác được như xoá từng dòng
+
+    def delete_history_rows(self, rows, undo):
+        """Xoá `rows` khỏi file lịch sử rồi nạp lại bảng và số tổng. `undo`: giữ ảnh chụp trước khi xoá (và các dòng đã
+        xoá) để nút Hoàn tác ghi lại như cũ rồi chọn lại các dòng đó."""
+        try:
+            before, after, removed = e7bot.delete_history(rows)
+        except PermissionError:
+            messagebox.showerror(t('title_error'), t('err_history_locked'), parent=self.root)
+            return
+        except OSError as e:
+            messagebox.showerror(t('title_error'), t('err_history_delete', e=e), parent=self.root)
+            return
+        first = min((self.history.index(iid) for iid in self.history.selection()), default=0)
+        self.forget_history_undo()
+        if rows and not removed:                # file đã bị sửa ngoài tool (Excel lưu lại...) từ lúc bảng được nạp
+            self.load_history()
+            self.history.focus_set()
+            messagebox.showerror(t('title_error'), t('err_history_stale'), parent=self.root)
+            return
+        self.history_undo = (before, after, removed, rows) if undo and removed else None
+        self.history_note = ('deleted', removed)
+        self.load_history()
+        # nút Xoá vừa tắt: bàn phím quay về bảng, đứng ở dòng ngay sau chỗ vừa xoá (mũi tên / Delete / Ctrl+Z dùng tiếp được)
+        kids = self.history.get_children()
+        if kids:
+            self.history.focus(kids[min(first, len(kids) - 1)])
+        self.history.focus_set()
+
+    def undo_history_delete(self):
+        if self.bot or not self.history_undo:
+            return
+        before, after, removed, rows = self.history_undo
+        try:
+            ok = e7bot.restore_history(before, after)
+        except PermissionError:
+            messagebox.showerror(t('title_error'), t('err_history_locked'), parent=self.root)
+            return
+        except OSError as e:
+            messagebox.showerror(t('title_error'), t('err_history_delete', e=e), parent=self.root)
+            return
+        self.forget_history_undo()
+        if not ok:
+            messagebox.showerror(t('title_error'), t('err_history_changed'), parent=self.root)
+            self.load_history()
+            self.history.focus_set()
+            return
+        self.history_note = ('restored', removed)
+        self.load_history()
+        # chọn lại các lần chạy vừa khôi phục và cuộn tới đó: thấy ngay chúng đã về chỗ cũ
+        want = collections.Counter(tuple(row) for row in rows)
+        back = []
+        for iid, row in self.history_rows.items():
+            if want[tuple(row)] > 0:
+                want[tuple(row)] -= 1
+                back.append(iid)
+        self.history_marked = set(back)
+        if back:
+            self.history.selection_set(back)
+            self.history.focus(back[0])
+            self.history.see(back[0])
+        self.history.focus_set()
+        self.show_history_reason()
+        # các <<TreeviewSelect>> của lần nạp lại / chọn lại ở trên chạy trước (idle chạy khi hàng đợi trống); sau đó bấm vào
+        # dòng nào, kể cả dòng vừa khôi phục, cũng hiện lý do dừng của dòng đó như thường
+        self.history.after_idle(lambda: setattr(self, 'history_marked', set()))
 
     def render_totals(self):
         """Hai dòng tổng cộng mọi lần chạy ở tab Lịch sử, kèm trung bình bao nhiêu Skystone ra một lần mua mỗi món."""
@@ -1743,12 +1918,28 @@ class App:
         self.history_totals.config(text=line1 + '\n' + ' · '.join(items))
 
     def show_history_reason(self):
+        """Dòng chữ dưới bảng: lý do dừng của dòng đang chọn, số dòng đang chọn, hoặc "Đã xoá N lần chạy" (+ nút Hoàn
+        tác) / "Đã khôi phục N lần chạy" ngay sau khi xoá / hoàn tác; nút Xoá / Xoá tất cả theo đó."""
         selected = self.history.selection()
-        if selected:
+        if self.history_note and (not selected or set(selected) == self.history_marked):
+            kind, n = self.history_note
+            if kind == 'deleted':
+                text = t('hist_deleted_one' if n == 1 else 'hist_deleted', n=n)
+            else:
+                text = t('hist_restored_one' if n == 1 else 'hist_restored', n=n)
+        elif len(selected) > 1:
+            text = t('hist_selected', n=len(selected))
+        elif selected:
             text = self.history_reasons.get(selected[0], '')
         else:
             text = t('hist_pick') if self.history_reasons else t('hist_empty')
         self.history_reason.config(text=text)
+        if self.history_undo and not selected and not self.bot:
+            if not self.undo_btn.winfo_manager():
+                self.undo_btn.pack(side='left', padx=(8, 0), after=self.history_reason)
+        elif self.undo_btn.winfo_manager():
+            self.undo_btn.pack_forget()
+        self.update_history_buttons()
 
     def log(self, msg, level='info'):
         """Thêm một dòng vào nhật ký: giờ màu xám, nội dung tô màu theo loại (mua / cảnh báo / lỗi / xong)."""

@@ -218,13 +218,13 @@ def main():
                         tips_en == ['Report a problem', 'Send feedback'] and tips_vi == ['Báo lỗi', 'Góp ý'],
                         f'{tips_en} {tips_vi}'))
         results.append(('nút Báo lỗi… ở tab Lịch sử mở cửa sổ Báo lỗi (tiếng Việt), không tự tạo zip / tự kiểm tra',
-                        button_vi == 'Báo lỗi…' and win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
+                        button_vi == 'Báo lỗi' and win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
                         and not os.path.isdir(reports) and selftests == [],
                         f'{button_vi!r} {win and (win.report.kind, win.report.lang)}'))
         win.report.close()
         a.lang_box.current(list(i18n.LANGUAGES).index('en'))
         a.on_language_selected()
-        results.append(('nút ở tab Lịch sử, tiếng Anh: Report a problem…', a.report_btn.cget('text') == 'Report a problem…',
+        results.append(('nút ở tab Lịch sử, tiếng Anh: Report a problem', a.report_btn.cget('text') == 'Report a problem',
                         a.report_btn.cget('text')))
 
         # ---- lỗi bất ngờ trong giao diện: logs/app_error.log + dòng đỏ, mời báo lỗi một lần, không khi đang chạy
