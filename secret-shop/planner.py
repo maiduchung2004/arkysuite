@@ -1,10 +1,9 @@
 """Kế hoạch triệu hồi (Summon Planner) của Secret Shop: người chơi nhập số Covenant Bookmarks / Mystic Medals / Skystone /
-vàng đang có và số bookmark / medal muốn có; tool ước tính cần bao nhiêu lần refresh, bao nhiêu Skystone và vàng, theo tỉ lệ
-thường gặp của từng món, điều chỉnh theo lịch sử chạy (logs/history.csv + history_pending.csv).
+vàng đang có và số bookmark / medal muốn có; tool ước tính cần bao nhiêu lần refresh, bao nhiêu Skystone và vàng, theo bảng
+tỉ lệ Secret Shop Lv.13 mà game công bố (GAME_RATES).
 
-Chỉ đọc lịch sử, không bao giờ đụng tới game / giả lập / adb. Không cần e7bot (nặng: cv2, win32): đường dẫn dữ liệu và
-cách đọc CSV chép lại y như e7bot (DATA / LOGS, _read_csv, read_history). Cần thư mục shared/ trong sys.path (numfmt,
-hub_link) - app.py đã thêm trước khi import planner.
+Chỉ tính toán: không đọc lịch sử, không bao giờ đụng tới game / giả lập / adb. Không cần e7bot (nặng: cv2, win32). Cần thư
+mục shared/ trong sys.path (numfmt, hub_link) - app.py đã thêm trước khi import planner.
 
 Gắn vào app.py (bản tab của Secret Shop) - các dòng cần dán:
 
@@ -12,7 +11,7 @@ Gắn vào app.py (bản tab của Secret Shop) - các dòng cần dán:
     import planner
 
     # __init__, ngay sau khối tạo tab Lịch sử (sau self.history.bind('<<TreeviewSelect>>', ...)):
-    self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, e7bot.LOGS, self.settings.get('planner', {}),
+    self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, self.settings.get('planner', {}),
                                       ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
     self.tabs.add(self.planner)
 
@@ -23,21 +22,14 @@ Gắn vào app.py (bản tab của Secret Shop) - các dòng cần dán:
     self.tabs.tab(2, text=planner.pt('tab_planner'))
     self.planner.retranslate()
 
-    # load_history(), cuối hàm (chạy xong một lần thì tỉ lệ cập nhật theo lịch sử mới):
-    self.planner.reload_history()
-
     # save_settings(), trong dict data:
     'planner': self.planner.values(),
 
     # clean_settings(), trong checks (tuỳ chọn; PlannerTab tự bỏ giá trị sai kiểu / quá lớn):
     'planner': lambda v: isinstance(v, dict),
 """
-import csv
-import io
 import math
-import os
 import re
-import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -64,15 +56,17 @@ MYSTIC_ITEM = (50, 280_000)     # 50 Mystic Medals, 280,000 vàng
 FRIENDSHIP_GOLD = 18_000        # Friendship Points, 18,000 vàng
 ITEM_NAMES = {'covenant': 'Covenant Bookmarks', 'mystic': 'Mystic Medals'}     # = e7bot.ITEMS[...]['name'] (ô Vật phẩm)
 
-# Tỉ lệ thường gặp: xác suất một lần refresh có món đó (trò chơi không công bố). Covenant 4.2%, Mystic 1.1%: hướng dẫn
-# tiền tệ của epic7db (khoảng 71 Skystone cho mỗi lần mua Covenant Bookmarks -> 3 / 71 = 4.2%, khoảng 271 cho mỗi lần mua
-# Mystic Medals -> 3 / 271 = 1.1%). Lịch sử của tác giả (07/12/2026, 1,883 lần refresh) khớp với Covenant (79 lần mua)
-# và cho Friendship 48% (904 lần mua); Mystic ở đó chỉ 14 lần (0.74%), quá ít để biết chắc: 14 lần mua khớp với mọi tỉ lệ
-# thật trong khoảng 0.41-1.25% (khoảng tin cậy 95%), kể cả 1.1%
-TYPICAL_RATES = {'covenant': 0.042, 'mystic': 0.011, 'friendship': 0.48}
-# Tỉ lệ dùng để tính = (số lần mua + PRIOR_REFRESHES x tỉ lệ thường gặp) / (số lần refresh + PRIOR_REFRESHES): tỉ lệ của shop
-# như nhau với mọi tài khoản, lịch sử chỉ là thêm mẫu - lịch sử ngắn kéo tỉ lệ đi một chút, lịch sử dài kéo nhiều
-PRIOR_REFRESHES = 2000
+# Bảng tỉ lệ Secret Shop Lv.13 trong game (08/12/2026): tỉ lệ của từng món trong bảng, cả bảng cộng lại 100% - Friendship
+# Points 19.1772874%, Covenant Bookmarks 0.6602509%, Mystic Medals 0.1700646%, 150 tướng x 0.1997159%, phần còn lại là
+# trang bị (0.5496043% mỗi món). Mỗi lần refresh shop bày SHOP_SLOTS món khác nhau, bốc lần lượt theo tỉ lệ đó (bốc không
+# hoàn lại), nên xác suất một lần refresh có món đó lớn hơn tỉ lệ trong bảng. GAME_RATES = xác suất đó, tính chính xác bằng
+# tích phân (thứ tự bốc không hoàn lại theo trọng số = thứ tự reo của các đồng hồ mũ độc lập), khớp mô phỏng 2 triệu lần
+# refresh; tests/test_planner.py tính lại từ GAME_TABLE
+SHOP_LEVEL = 13
+SHOP_SLOTS = 6
+GAME_TABLE = {'friendship': 19.1772874, 'covenant': 0.6602509, 'mystic': 0.1700646, 'hero': (0.1997159, 150),
+              'equipment': 0.5496043}         # % trong bảng; 'equipment': mỗi món, chiếm hết phần còn lại tới 100%
+GAME_RATES = {'covenant': 0.042808, 'mystic': 0.011174, 'friendship': 0.725463}
 
 # Mô phỏng Monte Carlo: số lần thử, hạt giống (cùng đầu vào -> cùng kết quả), trần số lần refresh
 TRIALS = 4000
@@ -86,8 +80,6 @@ DEBOUNCE_MS = 250               # gõ xong ngần ấy ms mới tính lại
 MAX_AMOUNT = 10 ** 10
 MAX_CHARS = 14
 
-HISTORY_FILES = ('history.csv', 'history_pending.csv')     # = e7bot.HISTORY_PENDING
-COL_REFRESH, COL_COVENANT, COL_MYSTIC, COL_FRIENDSHIP = 2, 5, 6, 7    # cột trong history.csv (9 cột, xem e7bot.read_history)
 UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))
 
 # Ô nhập: (khoá trong settings, cột 'have' / 'want', hàng)
@@ -155,13 +147,9 @@ STRINGS = {
     'gold_short': {'en': 'short of {n} gold', 'vi': 'thiếu {n} vàng'},
     'unticked': {'en': 'Not selected under {box}: {items}. The tool buys only selected items.',
                  'vi': 'Chưa chọn ở mục {box}: {items}. Tool chỉ mua các món đã chọn.'},
-    'rates': {'en': 'Rates used: Covenant {c}, Mystic {m} per refresh ({how})',
-              'vi': 'Tỉ\u00a0lệ dùng để tính: Covenant {c}, Mystic {m} mỗi lần refresh ({how})'},
-    'rates_typical': {'en': 'typical rates', 'vi': 'tỉ\u00a0lệ thường gặp'},
-    'rates_history': {'en': 'typical rates adjusted by the {n} refreshes in your history',
-                      'vi': 'tỉ\u00a0lệ thường gặp, điều chỉnh theo {n} lần refresh trong lịch sử của bạn'},
-    'rates_history_one': {'en': 'typical rates adjusted by the {n} refresh in your history',
-                          'vi': 'tỉ\u00a0lệ thường gặp, điều chỉnh theo {n} lần refresh trong lịch sử của bạn'},
+    'rates': {'en': 'Rates: Covenant {c}, Mystic {m} per refresh, from the Secret Shop Lv.{lv} rate table in the game',
+              'vi': 'Tỉ\u00a0lệ: Covenant {c}, Mystic {m} mỗi lần refresh, theo bảng tỉ\u00a0lệ Secret Shop Lv.{lv} '
+                    'trong game'},
 }
 
 
@@ -170,85 +158,6 @@ def pt(key, **kw):
     entry = STRINGS[key]
     text = entry.get(i18n.get_language(), entry['en'])
     return text.format(**kw) if kw else text
-
-
-# ---------------------------------------------------------------- Lịch sử -> tỉ lệ
-def default_history_dir():
-    """Thư mục logs/ của Secret Shop, y như e7bot.LOGS: %LOCALAPPDATA%\\E7SecretShop\\logs (cả bản chạy bằng Python lẫn
-    bản .exe); máy không có LOCALAPPDATA thì cạnh file .exe (bản đóng gói) hoặc cạnh code."""
-    if os.environ.get('LOCALAPPDATA'):
-        data = os.path.join(os.environ['LOCALAPPDATA'], 'E7SecretShop')
-    elif getattr(sys, 'frozen', False):
-        data = os.path.dirname(sys.executable)
-    else:
-        data = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(data, 'logs')
-
-
-def read_csv_rows(path):
-    """Các dòng của một file CSV (như e7bot._read_csv): UTF-8 (có / không BOM); file bị Excel lưu lại kiểu ANSI thì đọc
-    theo mã ANSI của Windows."""
-    with open(path, 'rb') as f:
-        raw = f.read()
-    try:
-        text = raw.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        try:
-            text = raw.decode('mbcs', errors='replace')
-        except LookupError:             # không phải Windows
-            text = raw.decode('latin-1')
-    return list(csv.reader(io.StringIO(text, newline='')))
-
-
-def read_history_rows(folder):
-    """Các dòng lịch sử (bỏ dòng tiêu đề mỗi file) của history.csv + history_pending.csv, như e7bot.read_history:
-    file cũ 8 cột (chưa có Friendship) thì thêm cột trống; dòng hỏng thì bỏ."""
-    rows = []
-    for name in HISTORY_FILES:
-        try:
-            rows += read_csv_rows(os.path.join(folder, name))[1:]
-        except (OSError, csv.Error):
-            pass
-    out = []
-    for row in rows:
-        if len(row) == 8:
-            row = row[:-1] + [''] + row[-1:]
-        if len(row) == 9:
-            out.append(row)
-    return out
-
-
-def _num(text):
-    """Ô số trong lịch sử -> số nguyên trong [0, MAX_AMOUNT]; ô trống / hỏng / số khổng lồ (sửa tay bằng Excel) -> 0 hoặc
-    MAX_AMOUNT, không làm hỏng phép tính."""
-    try:
-        return min(MAX_AMOUNT, max(0, int(float(text))))
-    except (ValueError, OverflowError):
-        return 0
-
-
-def history_counts(folder):
-    """Tổng trong lịch sử ở `folder`: 'refreshes' (số lần refresh), 'covenant' / 'mystic' / 'friendship' (số lần mua mỗi
-    món) và 'friendship_refreshes' (số lần refresh của các dòng có cột Friendship - file cũ 8 cột không có)."""
-    rows = read_history_rows(folder)
-    return {'refreshes': sum(_num(r[COL_REFRESH]) for r in rows),
-            'covenant': sum(_num(r[COL_COVENANT]) for r in rows),
-            'mystic': sum(_num(r[COL_MYSTIC]) for r in rows),
-            'friendship': sum(_num(r[COL_FRIENDSHIP]) for r in rows),
-            'friendship_refreshes': sum(_num(r[COL_REFRESH]) for r in rows if r[COL_FRIENDSHIP].strip())}
-
-
-def rates_used(counts):
-    """Tỉ lệ mỗi lần refresh có món Covenant / Mystic / Friendship dùng để tính: tỉ lệ thường gặp điều chỉnh theo lịch sử,
-    (số lần mua + PRIOR_REFRESHES x tỉ lệ thường gặp) / (số lần refresh + PRIOR_REFRESHES). Lịch sử ghi số lần MUA chứ
-    không ghi số lần món đó hiện ra: những lần chạy không chọn món đó, hoặc món đó đã đủ "Mua tối đa" mà bot vẫn refresh
-    tìm món khác, làm tỉ lệ món đó thấp đi. Trả về {'covenant', 'mystic', 'friendship', 'refreshes'}."""
-    n = counts.get('refreshes', 0)
-    out = {'refreshes': n}
-    for item, typical in TYPICAL_RATES.items():
-        seen = counts.get('friendship_refreshes', n) if item == 'friendship' else n
-        out[item] = min(1.0, (counts.get(item, 0) + PRIOR_REFRESHES * typical) / (seen + PRIOR_REFRESHES))
-    return out
 
 
 # ---------------------------------------------------------------- Tính toán
@@ -285,9 +194,9 @@ def simulate(cov_buys, mys_buys, p_cov, p_mys, trials=TRIALS, seed=SEED):
 
 def plan(have, want, rates, trials=TRIALS, seed=SEED, cap=CAP, friendship=False):
     """Kế hoạch cho đầu vào `have` {'covenant', 'mystic', 'skystone', 'gold'}, `want` {'covenant', 'mystic'} và tỉ lệ
-    `rates` {'covenant', 'mystic', 'friendship'} (rates_used; thiếu 'friendship' thì dùng tỉ lệ thường gặp).
+    `rates` {'covenant', 'mystic', 'friendship'} (GAME_RATES; thiếu 'friendship' thì dùng GAME_RATES['friendship']).
     friendship: app đang chọn mua Friendship Points -> bot mua cả món đó trong những lần refresh này, vàng cần có thêm số
-    lần mua Friendship dự tính (tỉ lệ, ít nhất bằng tỉ lệ thường gặp, x số lần refresh trung vị) x FRIENDSHIP_GOLD.
+    lần mua Friendship dự tính (tỉ lệ x số lần refresh trung vị) x FRIENDSHIP_GOLD.
     Trả về dict:
       status: 'empty' (chưa nhập mục tiêu) / 'done' (đã đủ) / 'ok' / 'beyond' (trung vị > cap) / 'impossible' (tỉ lệ 0)
       cov_buys, mys_buys, friendship, fr_buys (số lần mua Friendship dự tính; None nếu có chọn mà không tính được vì
@@ -332,10 +241,8 @@ def plan(have, want, rates, trials=TRIALS, seed=SEED, cap=CAP, friendship=False)
     else:
         hits = int(np.count_nonzero(runs * REFRESH_SKYSTONE <= sky))
         chance = min(max(hits, 1), trials - 1) / trials
-    # Friendship: tỉ lệ lớn hơn trong hai tỉ lệ thường gặp / tỉ lệ dùng để tính. Lịch sử chỉ ghi số lần MUA: những lần chạy
-    # bỏ tích Friendship (hay gặp, để đỡ tốn vàng) kéo tỉ lệ theo lịch sử xuống, mà lần này có tích thì bot mua theo tỉ lệ
-    # thật -> vàng ước tính quá thấp, báo "đủ vàng" mà chạy thì hết vàng. Ước tính vàng dư mới là phía an toàn
-    fr_rate = max(TYPICAL_RATES['friendship'], rates.get('friendship', TYPICAL_RATES['friendship']))
+    # Friendship: món hay gặp nhất (72.5% số lần refresh theo bảng của game), bot mua mỗi lần thấy khi món đó được chọn
+    fr_rate = rates.get('friendship', GAME_RATES['friendship'])
     fr_buys = int(round(fr_rate * median)) if friendship else 0
     gold += fr_buys * FRIENDSHIP_GOLD
     out.update(refresh_median=median, skystone_median=median * REFRESH_SKYSTONE, sky_chance=chance,
@@ -388,15 +295,14 @@ class PlannerTab(ttk.Frame):
     Bad.TEntry: ô nhập sai).
 
     skin_px: hàm đổi điểm ảnh theo độ phóng màn hình (Skin.px); t: hàm chữ của app (tên mục Vật phẩm cần mua trong cảnh
-    báo; chữ riêng của planner lấy bằng pt); history_dir: thư mục logs/ (mặc định như e7bot.LOGS); settings: dict các số
-    đã nhập lần trước (values() trả về dict để lưu lại); ticked: hàm trả về {'covenant', 'mystic', 'friendship': bool} -
-    món nào đang được chọn mua trong app (None: coi như chọn cả ba). App gọi schedule() mỗi khi một ô tích thay đổi."""
+    báo; chữ riêng của planner lấy bằng pt); settings: dict các số đã nhập lần trước (values() trả về dict để lưu lại);
+    ticked: hàm trả về {'covenant', 'mystic', 'friendship': bool} - món nào đang được chọn mua trong app (None: coi như
+    chọn cả ba). App gọi schedule() mỗi khi một ô tích thay đổi."""
 
-    def __init__(self, parent, skin_px=None, t=None, history_dir=None, settings=None, ticked=None):
+    def __init__(self, parent, skin_px=None, t=None, settings=None, ticked=None):
         super().__init__(parent, padding=PAD)       # lề cả bốn phía: thẻ bo góc không dính viền khung notebook
         self.px = skin_px or (lambda n: n)
         self.t = t
-        self.history_dir = history_dir or default_history_dir()
         self.ticked = ticked or (lambda: {'covenant': True, 'mystic': True, 'friendship': True})
         saved = settings if isinstance(settings, dict) else {}
         keys = {key for key, _, _ in FIELDS}
@@ -405,7 +311,7 @@ class PlannerTab(ttk.Frame):
         self._texts = []        # (widget, khoá, tham số, viết hoa): đổi chữ khi đổi ngôn ngữ
         self._job = None
         self._ticks = {}
-        self.rates = rates_used({})
+        self.rates = dict(GAME_RATES)       # test đổi được (vd. Mystic thấp hơn để thử chữ "hơn 200,000 lần refresh")
         self.result = None
         self.vars, self.entries, self.pull_labels = {}, {}, {}
 
@@ -420,7 +326,7 @@ class PlannerTab(ttk.Frame):
         card, sec = self._card(1, 'sec_plan')
         card.grid(padx=(PAD - PAD // 2, 0))
         self._build_plan(sec)
-        self.reload_history()
+        self.recalculate()
 
     # ------------------------------------------------------------ dựng giao diện
     def _tr(self, widget, key, upper=False, **kw):
@@ -526,14 +432,6 @@ class PlannerTab(ttk.Frame):
             pass
 
     # ------------------------------------------------------------ dữ liệu
-    def reload_history(self):
-        """Đọc lại lịch sử (sau mỗi lần chạy) để cập nhật tỉ lệ dùng để tính, rồi tính lại ngay."""
-        try:
-            self.rates = rates_used(history_counts(self.history_dir))
-        except Exception:           # lịch sử hỏng kiểu lạ: vẫn dùng được với tỉ lệ thường gặp
-            self.rates = rates_used({})
-        self.recalculate()
-
     def values(self):
         """Các số hợp lệ đang nhập (để app lưu vào settings.json['planner'])."""
         out = dict(self._saved)
@@ -658,11 +556,8 @@ class PlannerTab(ttk.Frame):
         return pt('unticked', box=(self.t or i18n.t)('box_items'), items=', '.join(names))
 
     def rates_text(self):
-        """Dòng tỉ lệ dùng để tính, nói rõ đó là tỉ lệ thường gặp (điều chỉnh theo bao nhiêu lần refresh trong lịch sử)."""
-        r = self.rates
-        n = r['refreshes']
-        how = pt('rates_history_one' if n == 1 else 'rates_history', n=numfmt.number(n)) if n else pt('rates_typical')
-        return pt('rates', c=numfmt.rate(r['covenant']), m=numfmt.rate(r['mystic']), how=how)
+        """Dòng tỉ lệ dùng để tính và nguồn của nó: bảng tỉ lệ Secret Shop Lv.13 trong game."""
+        return pt('rates', c=numfmt.rate(self.rates['covenant']), m=numfmt.rate(self.rates['mystic']), lv=SHOP_LEVEL)
 
     def retranslate(self):
         """Đổi ngôn ngữ: chữ cố định + kết quả (cả chữ số lượt, cảnh báo, dòng tỉ lệ: đều dựng lại trong recalculate)."""

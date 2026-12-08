@@ -28,7 +28,8 @@ PALETTES = {
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
 BAR_ICONS = ('bell', 'bell_off', 'pin', 'pin_off', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart', 'bug',
              'comment')
-MASK_ICONS = ('github', 'heart', 'bug', 'comment')     # vẽ sẵn thành mặt nạ trong assets/icon_<tên>.png (Octicons, MIT)
+MASK_ICONS = ('github', 'heart', 'bug', 'comment')     # vẽ sẵn thành mặt nạ trong assets/icon_<tên>.png (Octicons, MIT; con bọ:
+#                                                         Material Symbols, Apache 2.0)
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONT = 'Segoe UI'
 
@@ -192,8 +193,8 @@ def info_icon(size, color, ring=1.2):
 def bar_icon(kind, size, color):
     """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
     'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
-    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ), 'bug' (Báo lỗi: con bọ,
-    thân tô kín), 'comment' (Góp ý: bong bóng thoại) lấy từ Octicons (MIT), vẽ sẵn thành mặt nạ 256 px trong
+    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ), 'comment' (Góp ý: bong bóng thoại)
+    lấy từ Octicons (MIT); 'bug' (Báo lỗi: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
     assets/icon_<kind>.png."""
     S = size * SS
     if kind in MASK_ICONS:
@@ -259,6 +260,12 @@ def bar_icon(kind, size, color):
     elif kind == 'moon':
         cv2.circle(m, p(0.46, 0.54), int(0.37 * S), 255, -1, cv2.LINE_AA)
         cv2.circle(m, p(0.66, 0.36), int(0.31 * S), 0, -1, cv2.LINE_AA)
+    elif kind == 'trash':                           # thùng rác (nút Xoá): nắp + quai, thân thon dần, hai vạch dọc
+        stroke([(0.14, 0.25), (0.86, 0.25)])
+        stroke([(0.37, 0.25), (0.40, 0.12), (0.60, 0.12), (0.63, 0.25)], max(1, int(round(0.09 * S))))
+        stroke([(0.24, 0.35), (0.30, 0.89), (0.70, 0.89), (0.76, 0.35)])
+        for top, bottom in (((0.43, 0.45), (0.44, 0.77)), ((0.57, 0.45), (0.56, 0.77))):
+            stroke([top, bottom], max(1, int(round(0.08 * S))))
     return _compose(size, size, [(m, color)])
 
 
@@ -415,6 +422,9 @@ class Skin:
             for suffix, color in tones.items():
                 self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
         self._put('icon_github', bar_icon('github', px(18), c['fg']))      # logo GitHub chỉ được trắng / đen (brand.github.com)
+        # biểu tượng nhỏ đứng trước chữ của nút thường (vd. thùng rác của nút Xoá): màu chữ / mờ khi khoá, chừa khe tới chữ
+        for name, color in (('', mix(c['fg'], c['muted'], 0.3)), ('_dis', c['disabled'])):
+            self._put(f'btn_trash{name}', np.pad(bar_icon('trash', px(14), color), ((0, 0), (0, px(5)), (0, 0))))
         self._put('arrow_right', arrow_icon(px(12), c['muted'], False))     # mục gập / mở (Expander)
         self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
         # thanh cuộn mảnh (không mũi tên) và tab có gạch chân
@@ -522,6 +532,65 @@ class Skin:
             s.layout(style, [('Checkbutton.padding', {'sticky': 'nsew', 'children': [
                 (ind, {'side': 'left', 'sticky': ''}),
                 ('Checkbutton.label', {'side': 'left', 'sticky': 'nsew'})]})])
+
+
+def confirm(widget, colors, title, message, action, cancel, danger=True):
+    """Hộp thoại hỏi lại trước một việc khó đảo ngược (Fluent ContentDialog, Apple HIG alert): tiêu đề là câu hỏi, nút
+    chính gọi đúng tên việc (vd. "Xoá tất cả", màu đỏ khi `danger`), nút Huỷ bên phải và được chọn sẵn; Esc, Enter trên
+    nút Huỷ hay đóng cửa sổ đều là Huỷ. Cùng màu với tool, nằm giữa cửa sổ tool, chặn tool tới khi trả lời (modal).
+    Trả về True nếu bấm nút chính."""
+    from report import ReportWindow         # vùng dùng được của màn hình chứa tool (report không import module này)
+    c, owner = colors, widget.winfo_toplevel()
+    scale = owner.winfo_fpixels('1i') / 96          # cỡ theo độ phóng màn hình, như Skin
+
+    def px(n):
+        return max(1, round(n * scale))
+    win = tk.Toplevel(owner, bg=c['bg'], padx=px(20), pady=px(16))
+    win.withdraw()                          # đặt đúng chỗ rồi mới hiện (không loé ở góc màn hình)
+    win.title(title)
+    win.resizable(False, False)
+    win.transient(owner)
+    answer = []
+
+    def choose(ok):
+        if ok:
+            answer.append(True)
+        win.destroy()
+    tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=(FONT + ' Semibold', 11), anchor='w',
+             justify='left').pack(fill='x')
+    tk.Label(win, text=message, bg=c['bg'], fg=c['muted'], font=(FONT, 9), wraplength=px(360), anchor='w',
+             justify='left').pack(fill='x', pady=(px(6), px(16)))
+    # nút đang được chọn (phím Enter bấm nút đó) có viền: thấy rõ Huỷ được chọn sẵn, Tab sang nút chính cũng thấy
+    s = ttk.Style(win)
+    for kind in ('', 'Danger.'):
+        s.layout(f'Dlg.{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': [
+            ('Button.focus', {'sticky': 'nsew', 'children': [
+                ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})]})])
+        s.configure(f'Dlg.{kind}TButton', focuscolor=c['fg'] if kind else c['accent'], focusthickness=1)
+    row = ttk.Frame(win)
+    row.pack(fill='x')
+    no = ttk.Button(row, text=cancel, command=lambda: choose(False), style='Dlg.TButton')
+    no.pack(side='right')
+    yes = ttk.Button(row, text=action, command=lambda: choose(True),
+                     style='Dlg.Danger.TButton' if danger else 'Dlg.TButton')
+    yes.pack(side='right', padx=(0, px(8)))
+    for button in (yes, no):
+        button.bind('<Return>', lambda e, b=button: b.invoke())
+    win.bind('<Escape>', lambda e: choose(False))
+    win.protocol('WM_DELETE_WINDOW', lambda: choose(False))
+    dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
+    win.update_idletasks()
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+    x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
+    y = owner.winfo_rooty() + (owner.winfo_height() - h) // 3
+    left, top, right, bottom = ReportWindow.work_area(owner)       # giữ trong màn hình của tool, không tràn mép
+    x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - px(40)))
+    win.geometry(f'+{x}+{y}')
+    win.deiconify()
+    no.focus_set()
+    win.grab_set()
+    owner.wait_window(win)
+    return bool(answer)
 
 
 class Tip:
