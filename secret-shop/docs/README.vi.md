@@ -86,20 +86,12 @@ Kế hoạch cho biết:
   Friendship Points ước tính trong chừng ấy lần refresh (18,000 vàng mỗi lần);
 - cảnh báo khi mục tiêu cần một món chưa được tích ở mục *Vật phẩm cần mua*, vì tool chỉ mua các món đã chọn.
 
-**Tỉ lệ:** để tính, tab cần biết mỗi lần refresh có bao nhiêu khả năng ra từng món. Tab bắt đầu từ tỉ lệ thường gặp. Covenant
-Bookmarks hiện ra ở 4.2% số lần refresh và Mystic Medals ở 1.1%, theo
-[hướng dẫn tiền tệ của epic7db](https://epic7db.com/guides/epic-seven-currency-guide) (khoảng 71 Skystone cho mỗi lần mua
-Covenant Bookmarks và khoảng 271 cho mỗi lần mua Mystic Medals). Friendship Points hiện ra ở 48%, theo lịch sử của tác giả (904
-lần mua Friendship, 79 lần mua Covenant và 14 lần mua Mystic trong 1,883 lần refresh). Lịch sử đó chỉ có 14 lần mua Mystic
-(0.74%), quá ít để biết chắc tỉ lệ: 14 lần mua khớp với mọi tỉ lệ thật trong khoảng 0.41% đến 1.25%, kể cả 1.1%.
-
-Lịch sử của chính bạn (tab *Lịch sử*) sau đó điều chỉnh tỉ lệ thường gặp: tỉ lệ dùng để tính = (số lần mua của bạn + 2,000 × tỉ
-lệ thường gặp) / (số lần refresh của bạn + 2,000), nên lịch sử ngắn làm tỉ lệ đổi ít, lịch sử dài làm đổi nhiều hơn. Dòng *Tỉ lệ
-dùng để tính* cho biết tỉ lệ và nguồn của nó, ví dụ "Tỉ lệ dùng để tính: Covenant 4.2%, Mystic 0.93% mỗi lần refresh (tỉ lệ
-thường gặp, điều chỉnh theo 1,883 lần refresh trong lịch sử của bạn)". Lịch sử ghi số lần mua, không ghi số lần món đó hiện ra.
-Vì vậy những lần chạy không tích một món, hoặc món đó đã đủ *Mua tối đa* trong khi tool vẫn refresh tìm món khác, làm tỉ lệ của
-món đó thấp đi và kế hoạch cho món đó dài ra. Khi Friendship Points được tích, số vàng ước tính dùng ít nhất tỉ lệ thường gặp 48%
-cho Friendship Points, kể cả khi những lần chạy không tích Friendship Points đã làm tỉ lệ của món này trong lịch sử thấp đi.
+**Tỉ lệ:** tab dùng bảng tỉ lệ Secret Shop Lv.13 mà game công bố. Bảng cho mỗi món một tỉ lệ: Friendship Points 19.18%,
+Covenant Bookmarks 0.66%, Mystic Medals 0.17%, mỗi tướng trong 150 tướng 0.2%, còn lại là trang bị. Mỗi lần refresh shop bày
+6 món khác nhau, bốc lần lượt theo các tỉ lệ đó, nên khả năng một lần refresh có một món cao hơn tỉ lệ của món đó trong bảng:
+Covenant Bookmarks hiện ra ở 4.28% số lần refresh (khoảng 70 Skystone cho mỗi lần mua), Mystic Medals ở 1.12% (khoảng 268
+Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối của kế hoạch ghi tỉ lệ và nguồn của nó: "Tỉ lệ: Covenant
+4.28%, Mystic 1.12% mỗi lần refresh, theo bảng tỉ lệ Secret Shop Lv.13 trong game". Lịch sử của bạn không làm đổi các tỉ lệ này.
 
 ## Cài đặt trong tool
 
@@ -144,7 +136,7 @@ cho Friendship Points, kể cả khi những lần chạy không tích Friendshi
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
-**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải, hoặc nút **Báo lỗi…** ở tab
+**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải, hoặc nút **Báo lỗi** ở tab
 *Lịch sử*, mở một cửa sổ nhỏ cho bạn xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
 chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **Tạo file** tạo một file zip để đính kèm vào form: phần tự kiểm tra mới, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên trong game của
@@ -153,6 +145,12 @@ trình duyệt mở form. Chưa có gì được đăng cho tới khi bạn bấ
 duyệt mở. Số serial của điện thoại thật nối qua ADB được
 thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Muốn báo lỗi rõ hơn, bật *Lưu ảnh chẩn đoán* rồi cho
 lỗi xảy ra lại trước.
+
+**Xoá lần chạy khỏi lịch sử** (từ bản 2.4.0): ở tab *Lịch sử*, chọn một hoặc nhiều lần chạy (Ctrl+bấm hoặc Shift+bấm, Ctrl+A để
+chọn hết) rồi bấm **Xoá**, phím Delete, hoặc bấm chuột phải và chọn **Xoá**. Các lần chạy mất ngay, số tổng được tính
+lại. **Xoá tất cả** hỏi lại trước. Muốn lấy lại, bấm **Hoàn tác** cạnh dòng "Đã xoá … lần chạy" (hoặc Ctrl+Z) trước khi
+chọn lần chạy khác, chạy tool lần nữa hay đóng tool. Hai nút này tắt khi tool đang chạy. Nếu `history.csv` đang mở trong
+Excel, hãy đóng nó trước.
 
 Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) nằm ở `%LOCALAPPDATA%\E7SecretShop` (nút **Mở thư mục dữ liệu** ở tab
 *Lịch sử*).
@@ -178,7 +176,7 @@ phân biệt các máy theo chương trình đang nghe ở cổng ADB của từ
 | `e7bot.py` | Lõi: chụp, bấm, nhận diện, vòng lặp chính, giới hạn |
 | `ocr.py` | Đọc vàng / Skystone bằng hai bộ đọc chữ số độc lập; chỉ tin số khi cả hai khớp nhau |
 | `i18n.py` | Chữ trên giao diện bằng tiếng Anh và tiếng Việt (trừ tab Kế hoạch triệu hồi) |
-| `planner.py` | Tab Kế hoạch triệu hồi: tỉ lệ thường gặp điều chỉnh theo lịch sử, ước tính số lần refresh / Skystone / vàng (có chữ tiếng Anh và tiếng Việt riêng) |
+| `planner.py` | Tab Kế hoạch triệu hồi: tỉ lệ theo bảng Secret Shop Lv.13 của game, ước tính số lần refresh / Skystone / vàng (có chữ tiếng Anh và tiếng Việt riêng) |
 | `build_assets.py` | Dựng ảnh mẫu trong `assets/` từ ảnh chụp trong `calib/` |
 | `check_vision.py`, `tests/` | Kiểm tra không cần game trên ảnh chụp trong `calib/` |
 

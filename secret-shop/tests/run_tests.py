@@ -11,7 +11,7 @@ import check_vision  # noqa: E402
 TESTS = ['test_i18n', 'test_parse_int', 'test_limits_ui', 'test_flow', 'test_refresh_confirm', 'test_speed', 'test_resize', 'test_pin',
          'test_multi_buy', 'test_wait_result', 'test_new_list', 'test_numbers', 'test_group_a', 'test_diag', 'test_ux', 'test_pointer', 'test_tap', 'test_admin', 'test_data', 'test_estimate', 'test_hotkey', 'test_app_ui',
          'test_connection', 'test_skin', 'test_after_buy', 'test_buy_popup',
-         'test_stop_fixes', 'test_history_find',
+         'test_stop_fixes', 'test_history_find', 'test_history_delete',
          'test_pause_settings', 'test_stop_key', 'test_emulator',
          'test_emu_capture', 'test_maatouch', 'test_emu_speed', 'test_planner', 'test_report_ui']
 

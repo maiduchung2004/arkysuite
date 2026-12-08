@@ -59,6 +59,7 @@ for path, folder in code:
 shutil.copy2('LICENSE', coll.name)
 shutil.copy2(os.path.join(sys.base_prefix, 'LICENSE.txt'), os.path.join(coll.name, 'licenses-python.txt'))
 shutil.copy2(os.path.join('assets', 'LICENSE-octicons.txt'), os.path.join(coll.name, 'licenses-octicons.txt'))
+shutil.copy2(os.path.join('assets', 'LICENSE-material-symbols.txt'), os.path.join(coll.name, 'licenses-material-symbols.txt'))
 shutil.copy2(os.path.join('shared', 'maatouch', 'LICENSE'), os.path.join(coll.name, 'licenses-maatouch.txt'))
 for package in ('opencv-python-headless', 'numpy', 'pywin32'):
     with open(os.path.join(coll.name, f'licenses-{package}.txt'), 'w', encoding='utf-8') as out:

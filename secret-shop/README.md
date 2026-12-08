@@ -89,19 +89,13 @@ The plan shows:
   also includes the Friendship Points the tool is likely to buy during those refreshes (18,000 gold each);
 - a warning when the goal needs an item that is not ticked under *Items to buy*, because the tool buys only ticked items.
 
-**Rates:** the plan needs the chance that a refresh shows each item. It starts from typical rates. Covenant Bookmarks show up
-in 4.2% of refreshes and Mystic Medals in 1.1%, from the [epic7db currency guide](https://epic7db.com/guides/epic-seven-currency-guide)
-(about 71 Skystone per Covenant Bookmarks purchase and about 271 per Mystic Medals purchase). Friendship Points show up in 48%,
-from the author's history (904 Friendship, 79 Covenant and 14 Mystic purchases in 1,883 refreshes). That history has only 14
-Mystic purchases (0.74%), too few to know the rate: 14 purchases fit any real rate from about 0.41% to 1.25%, 1.1% included.
-
-Your own history (*History* tab) then adjusts the typical rates: rate used = (your purchases + 2,000 × typical rate) / (your
-refreshes + 2,000), so a short history changes them a little and a long history more. The line *Rates used* shows the rates
-and where they come from, for example "Rates used: Covenant 4.2%, Mystic 0.93% per refresh (typical rates adjusted by the 1,883
-refreshes in your history)". The history counts purchases, not how often an item showed up. So runs in which an item was not
-ticked, or had reached its *Max buys* while the tool kept refreshing for other items, lower that item's rate and make its plan
-longer. When Friendship Points are ticked, the gold estimate assumes at least the typical 48% for them, even if runs without
-Friendship Points have lowered their rate in your history.
+**Rates:** the plan uses the Secret Shop Lv.13 rate table that the game publishes. The table gives each item a share:
+Friendship Points 19.18%, Covenant Bookmarks 0.66%, Mystic Medals 0.17%, each of 150 heroes 0.2%, and equipment the rest.
+Each refresh shows 6 different items, drawn one after another by these shares, so the chance that a refresh shows an item is
+higher than its share: Covenant Bookmarks show up in 4.28% of refreshes (about 70 Skystone per purchase), Mystic Medals in
+1.12% (about 268 Skystone per purchase) and Friendship Points in 72.5%. The last line of the plan names the rates and their
+source: "Rates: Covenant 4.28%, Mystic 1.12% per refresh, from the Secret Shop Lv.13 rate table in the game". Your own
+history does not change them.
 
 ## Settings
 
@@ -147,7 +141,7 @@ Friendship Points have lowered their rate in your history.
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
 **Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right, or
-**Report a problem…** in the *History* tab, open a small window that shows the technical details Arkysuite adds before anything is
+**Report a problem** in the *History* tab, open a small window that shows the technical details Arkysuite adds before anything is
 sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
 makes a zip to attach to the form: a new self-test, your settings, the history and the logs of the last five runs. Game screenshots go
 in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub
@@ -155,6 +149,12 @@ account) or **Send privately** (no account needed). Your browser opens the form.
 send button there; the technical details shown in the window travel in the link your browser opens. The serial number of a real phone connected over ADB is replaced by `<device>`. See
 [Problems and ideas](../README.md#problems-and-ideas). For a better report, tick *Save diagnostic images* and make the problem happen
 again first.
+
+**Delete runs from the history** (from version 2.4.0): in the *History* tab, select one or more runs (Ctrl+click or Shift+click,
+Ctrl+A for all) and press **Delete**, the Delete key, or right-click and choose **Delete**. The runs are removed at once, and the
+totals are recalculated. **Delete all** asks first. To bring the runs back, press **Undo** next to
+"Deleted … runs" (or Ctrl+Z) before you select another run, start the tool again or close it. Both buttons are off while the
+tool runs. If `history.csv` is open in Excel, close it first.
 
 Everything the tool saves (settings, history, logs, screenshots, bug reports) is in `%LOCALAPPDATA%\E7SecretShop`
 (**Open data folder** in the *History* tab).
@@ -180,7 +180,7 @@ Either way, it recognises screens and items by template matching.
 | `e7bot.py` | Engine: capture, clicks, recognition, main loop, limits |
 | `ocr.py` | Reads gold / Skystone with two independent digit readers; a number counts only when both agree |
 | `i18n.py` | Interface text in English and Vietnamese (except the Summon Planner tab) |
-| `planner.py` | Summon Planner tab: typical rates adjusted by the history, estimates of refreshes / Skystone / gold (with its own English and Vietnamese text) |
+| `planner.py` | Summon Planner tab: rates from the game's Secret Shop Lv.13 table, estimates of refreshes / Skystone / gold (with its own English and Vietnamese text) |
 | `build_assets.py` | Builds the templates in `assets/` from the screenshots in `calib/` |
 | `check_vision.py`, `tests/` | Offline checks on the screenshots in `calib/` |
 
