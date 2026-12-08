@@ -1,0 +1,49 @@
+# Arkysuite opens this form with tool, version and env filled in from the link (ids are part of the link: never rename them)
+name: "Báo lỗi / Report a problem"
+description: "Một tool chạy sai, hiện lỗi hoặc dừng giữa chừng. / A tool does something wrong, shows an error or stops."
+title: "[Tool] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bạn viết bằng tiếng Việt hay tiếng Anh đều được. Trang này **công khai**: đừng ghi mật khẩu, địa chỉ e-mail hay số điện thoại.
+        Muốn gửi kèm file (file báo lỗi .zip, ảnh chụp), hãy kéo thả file vào ô *Chuyện gì đã xảy ra?*. Ai cũng xem được file gửi ở đây, và ảnh chụp game có thể hiện tên trong game của bạn và của người chơi khác.
+        Không có tài khoản GitHub, hoặc không muốn đăng công khai? Dùng [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/).
+
+        Write in Vietnamese or English. This page is **public**: do not write passwords, e-mail addresses or phone numbers.
+        To add a file (the report .zip, screenshots), drag it into the *What happened?* box. Anyone can see the files you add here, and game screenshots can show your in-game name and other players' names.
+        No GitHub account, or rather not post in public? Use the [report page](https://maiduchung2004.github.io/arkysuite/report/).
+  - type: input
+    id: tool
+    attributes:
+      label: "Tool"
+      description: "Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check hoặc cửa sổ Arkysuite. / Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check or the Arkysuite window."
+      placeholder: "Secret Shop"
+  - type: input
+    id: version
+    attributes:
+      label: "Phiên bản / Version"
+      description: "Số dưới Arky, góc dưới bên trái cửa sổ Arkysuite. / The number under Arky, at the bottom left of the Arkysuite window."
+      placeholder: "2.4.0"
+  - type: textarea
+    id: what
+    attributes:
+      label: "Chuyện gì đã xảy ra? / What happened?"
+      description: "Bạn đã làm gì, bạn mong điều gì và điều gì đã xảy ra. Kéo thả file vào ô này để gửi kèm. / What you did, what you expected and what happened instead. Drag files into this box to add them."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Làm sao để lỗi xảy ra lại (nếu biết) / How to make it happen again (if you know)"
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: env
+    attributes:
+      label: "Thông tin kỹ thuật (Arkysuite tự điền) / Technical details (filled in by Arkysuite)"
+      description: "Từ bản 2.4.0, Arkysuite tự điền ô này; nếu ô trống, bấm Ctrl+V để dán. Với bản cũ hơn, ghi cỡ cửa sổ game hoặc tên giả lập. / From version 2.4.0, Arkysuite fills in this box; if it is empty, paste with Ctrl+V. With an older version, write the game window size or the emulator's name."
+      render: text

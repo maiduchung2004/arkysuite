@@ -10,7 +10,11 @@ import sys
 import tempfile
 import time
 import tkinter as tk
+import tkinter.font as tkfont
+import traceback
+import types
 import unittest
+import zipfile
 from unittest import mock
 
 import cv2
@@ -23,6 +27,8 @@ import app            # noqa: E402
 import art            # noqa: E402
 import i18n           # noqa: E402
 import record         # noqa: E402
+import report         # noqa: E402  (shared/report.py: app.py đã thêm shared vào sys.path)
+import speed          # noqa: E402
 import stove          # noqa: E402
 import train          # noqa: E402
 import verify         # noqa: E402
@@ -38,6 +44,19 @@ def fixture(name):
 
 def image(name):
     return cv2.imread(os.path.join(HERE, 'fixtures', name))
+
+
+def speed_db(path, rows):
+    """Thêm trận vào một data/matches.db giả. rows: [(ngày, pick trước, pick sau, thanh lượt pick trước, thanh lượt pick sau)];
+    thanh lượt: số, None = tướng bị ban ('::'), '' = trận không ghi thanh lượt của tướng đó."""
+    gear = lambda bars: ' '.join('::' if bar is None else f'efa01:set_speed:{bar}' for bar in bars)
+    store = stove.Store(path)
+    first = store.db.execute('SELECT count(*) FROM matches').fetchone()[0] + 1
+    for seq, (day, fp, sp, fp_bars, sp_bars) in enumerate(rows, first):
+        store.db.execute('INSERT INTO matches(seq, day, fp_picks, sp_picks) VALUES(?,?,?,?)', (seq, day, fp, sp))
+        store.db.execute('INSERT INTO builds VALUES(?,?,?)', (seq, gear(fp_bars), gear(sp_bars)))
+    store.db.commit()
+    store.db.close()
 
 
 def real_python():
@@ -471,6 +490,140 @@ class Stove(unittest.TestCase):
         self.assertEqual([record.verdict(*x) for x in ((1, 2, 0.5), (45, 50, 0.5), (5, 50, 0.5), (0, 5, 0.0))], [0, 1, -1, 0])
 
 
+class Speed(unittest.TestCase):
+    R = speed.RANDOM_CR
+
+    def test_start_bars(self):
+        bars = speed.start_bars([300, 150], np.random.default_rng(1))
+        self.assertTrue(100 <= bars[0] <= 100 + self.R and 50 <= bars[1] <= 50 + self.R, bars)
+        self.assertRaises(ValueError, speed.start_bars, [0, 100], np.random.default_rng(1))
+
+    def test_first_chance(self):
+        self.assertEqual(speed.first_chance(250, [250]), 0.5)
+        self.assertAlmostEqual(speed.first_chance(250, [250, 250, 250]), 0.25, places=12)
+        self.assertEqual((speed.first_chance(400, [250, 300]), speed.first_chance(200, [300, 100])), (1.0, 0.0))
+        for mine in (270, 276, 280, 282, 285, 290, 296):
+            # hai tướng: có công thức. d = chênh lệch phần cố định; phần ngẫu nhiên là hiệu hai biến đều (phân bố tam giác)
+            top = max(mine, 282)
+            d = 100 * (mine - 282) / top
+            exact = 1 - (self.R - d) ** 2 / (2 * self.R ** 2) if d >= 0 else max(0, self.R + d) ** 2 / (2 * self.R ** 2)
+            self.assertAlmostEqual(speed.first_chance(mine, [282]), exact, places=12, msg=mine)
+        # nhiều tướng: so với 1 triệu lần thử (cách cũ thử 20.000 lần: 300 với 295/296/290/299/300 ra 0,328, đúng là 0,323)
+        rng = np.random.default_rng(3)
+        for mine, others in ((300, [295, 296, 290, 299, 300]), (277, [282, 270]), (290, [282, 300, 287])):
+            bars = speed._bars([mine, *others], rng, 1_000_000)
+            rolled = float((bars[:, 0] > bars[:, 1:].max(1)).mean())
+            self.assertAlmostEqual(speed.first_chance(mine, others), rolled, delta=0.002, msg=(mine, others))
+
+    def test_only_a_sure_result_shows_0_or_100(self):
+        """0% và 100% chỉ khi chắc chắn. Cách thử ngẫu nhiên cũ ghi 241 với 229 là 100% trong khi tốc độ chắc chắn đi trước
+        là 242, và 134 với 141 là 0% dù vẫn có thể đi trước."""
+        def check(mine, others):
+            text, top = app.percent(speed.first_chance(mine, others)), max(mine, *others)
+            if text == '100%':
+                self.assertGreaterEqual(mine, speed.sure_first(others), (mine, others))
+            elif text == '0%':                          # có tướng hơn hẳn phần ngẫu nhiên
+                self.assertTrue(any(100 * (o - mine) / top >= self.R for o in others), (mine, others))
+        for mine in range(100, 451):
+            for enemy in range(100, 401):
+                check(mine, [enemy])
+        rng = np.random.default_rng(7)
+        for _ in range(20_000):
+            mine = int(rng.integers(100, 400))
+            check(mine, [int(s) for s in rng.integers(int(mine * 0.9), int(mine * 1.1) + 1, rng.integers(1, 6))])
+        self.assertEqual([app.percent(speed.first_chance(*x)) for x in ((241, [229]), (134, [141]), (317, [332]), (9500, [9999]))],
+                         ['>99%', '<1%', '<1%', '<1%'])
+        self.assertGreater(speed.first_chance(9500, [9999] * 5), 0)                 # cỡ 1e-17 mà vẫn dương
+
+    def test_exact_shortcuts_agree_with_rolling(self):
+        """1 và 0 tính thẳng: thử thật nhiều lần cũng không lần nào ra khác."""
+        rng = np.random.default_rng(5)
+        for mine, others, sure in ((297, [282, 250], True), (250, [282, 270], False)):
+            bars = speed._bars([mine, *others], rng, 50_000)
+            ahead = bars[:, 0] > bars[:, 1:].max(1)
+            self.assertTrue(ahead.all() if sure else not ahead.any())
+            self.assertEqual(speed.first_chance(mine, others), 1.0 if sure else 0.0)
+
+    def test_sure_first(self):
+        s = speed.sure_first([282, 250])
+        self.assertEqual(s, 297)
+        self.assertEqual(speed.first_chance(s, [282, 250]), 1.0)
+        self.assertLess(speed.first_chance(s - 2, [282, 250]), 1.0)
+        for o in range(100, 400):                       # đúng là số nhỏ nhất: chậm hơn 1 thì phần ngẫu nhiên đảo được
+            s = speed.sure_first([o])
+            self.assertLessEqual(100 * o / s + self.R, 100 + 1e-9)
+            self.assertGreater(100 * o / (s - 1) + self.R, 100)
+
+    def test_percent(self):
+        self.assertEqual([app.percent(p) for p in (0, 0.001, 0.005, 0.734, 0.996, 1)], ['0%', '<1%', '<1%', '73%', '>99%', '100%'])
+
+    def test_head_to_head(self):
+        a, b, x = 'c1001', 'c1002', 'c1003'
+        rows = [('2026-11-20', f'{a} {b} {x} c2001 c2002', 'c3001 c3002 c3003 c3004 c3005', [100, 90, 80, 70, 60], [50] * 5),   # cùng đội
+                ('2026-11-21', f'{a} c2001 c2002 c2003 c2004', f'c3001 {b} c3002 c3003 c3004', [80, 1, 1, 1, 1], [1, 100, 1, 1, 1]),
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [90] * 5, [90] * 5),           # bằng nhau
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [None, 1, 1, 1, 1], [9] * 5),  # a bị ban
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [70] * 5, [''] * 5),           # thiếu thanh lượt
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', 'c3001 c3002 c3003 c3004 c3005', [70] * 5, [70] * 5),            # không có b
+                ('2026-10-23', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [100, 50, 1, 1, 1], [1] * 5),     # vừa đủ 30 ngày
+                ('2026-10-22', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [50, 100, 1, 1, 1], [1] * 5)]     # quá 30 ngày
+        none = {'n': 0, 'a_ahead': 0, 'b_ahead': 0, 'ties': 0, 'ratio': None}
+        self.assertEqual(speed.SPEED_DAYS, 30)
+        with tempfile.TemporaryDirectory() as folder:
+            db, path = os.path.join(folder, 'matches.db'), os.path.join(folder, 'speed.json')
+            speed_db(db, rows)
+            got = speed.pair_stats(db, min_n=1)                             # 30 ngày tính lùi từ trận mới nhất (22/11)
+            self.assertEqual((got['matches'], got['days']), (7, ['2026-10-23', '2026-11-22']))
+            self.assertIn([got['heroes'].index(a), got['heroes'].index(b), 4, 1, 2, 1.125], got['pairs'])     # trung vị của 0,9 1 1,25 2
+            self.assertEqual(speed.pair_stats(db, min_n=1, days=60)['matches'], 8)
+            self.assertEqual(speed.save_table(db, path), len(speed.pair_stats(db)['pairs']))
+            self.assertEqual(speed.save_table(db, path), 0)                 # mặc định: cặp ít hơn MIN_PAIR trận không được ghi
+            self.assertEqual((speed.load_table(path)['matches'], speed.head_to_head(speed.load_table(path), a, b)), (7, none))
+            speed.save_table(db, path, min_n=1)
+            table = speed.load_table(path)
+            self.assertEqual(table['days'], ['2026-10-23', '2026-11-22'])
+            self.assertEqual(speed.head_to_head(table, a, b), {'n': 4, 'a_ahead': 1, 'b_ahead': 2, 'ties': 1, 'ratio': 1.125})
+            self.assertEqual(speed.head_to_head(table, b, a), {'n': 4, 'a_ahead': 2, 'b_ahead': 1, 'ties': 1, 'ratio': 1 / 1.125})
+            self.assertEqual(speed.head_to_head(table, a, x), {'n': 1, 'a_ahead': 1, 'b_ahead': 0, 'ties': 0, 'ratio': 0.8})
+            self.assertEqual((speed.head_to_head(table, a, 'c9999'), speed.head_to_head(table, a, a)), (none, none))
+            with open(path, encoding='utf-8') as f:
+                saved = json.load(f)
+            del saved['days']                                               # speed.json của bản trước chưa ghi ngày: vẫn đọc được
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(saved, f)
+            self.assertEqual((speed.load_table(path)['days'], speed.load_table(path)['pairs']), ([], table['pairs']))
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump({**saved, 'days': ['2026-13-01', '2026-11-22']}, f)
+            self.assertRaises(ValueError, speed.load_table, path)
+
+
+class Docs(unittest.TestCase):
+    """README tiếng Anh (README.md) và tiếng Việt (docs/README.vi.md)."""
+    ROOT = os.path.dirname(HERE)
+
+    def readmes(self):
+        out = []
+        for name in ('README.md', os.path.join('docs', 'README.vi.md')):
+            with open(os.path.join(self.ROOT, name), encoding='utf-8') as f:
+                out.append((name, f.read()))
+        return out
+
+    def test_developer_table_lists_every_file(self):
+        files = sorted(f for f in os.listdir(self.ROOT) if f.endswith('.py'))
+        self.assertIn('speed.py', files)
+        for name, text in self.readmes():
+            rows = [line for line in text.splitlines() if line.startswith('| `')]      # bảng file cho nhà phát triển
+            for file in files:
+                self.assertTrue(any(f'`{file}`' in row for row in rows), (name, file))
+            self.assertIn('data/speed.json', next(row for row in rows if '`train.py`' in row), name)     # train.py ghi cả speed.json
+
+    def test_plain_english(self):
+        """Không dùng thành ngữ: nhiều người đọc bản tiếng Anh không nói tiếng Anh từ nhỏ, máy dịch cũng dễ dịch sai."""
+        english = [text['en'] for text in i18n.STRINGS.values()] + [self.readmes()[0][1]]
+        for idiom in ('coin toss', 'your call', 'pays off', 'plays out'):
+            self.assertEqual([text for text in english if idiom in text.lower()], [], idiom)
+
+
 class Interface(unittest.TestCase):
     """Giao diện thật (cửa sổ gần như trong suốt), dữ liệu và file cài đặt để ở thư mục tạm."""
 
@@ -484,9 +637,11 @@ class Interface(unittest.TestCase):
         self.addCleanup(detect.stop)
         self.addCleanup(i18n.set_language, 'en')
 
-    def open(self, **kw):
+    def open(self, scaling=None, **kw):
         root = tk.Tk()
         root.attributes('-alpha', 0.01)
+        if scaling:                                 # điểm ảnh mỗi point: 96 / 72 = 100 %, 144 / 72 = 150 %
+            root.tk.call('tk', 'scaling', scaling)
         root.report_callback_exception = lambda *e: self.errors.append(e[1])
         a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
                     record_db=self.path('my.db'), update_state=self.path('update.json'), **kw)
@@ -503,6 +658,37 @@ class Interface(unittest.TestCase):
 
     def hero(self, a, name):
         return advisor.find_codes([name], a.names)[0]
+
+    def reporting(self):
+        """Báo lỗi / Góp ý (report.py) trong test: không mở trình duyệt (report.open_link, webbrowser.open chỉ ghi lại), không
+        đụng clipboard, Explorer hay %LOCALAPPDATA% thật (latest_known đọc thư mục tạm); log lỗi và file cài đặt tạm của báo
+        lỗi nằm trong thư mục tạm; hỏi / trả lời có báo lỗi không bằng hàm giả; cửa sổ báo lỗi gần như trong suốt. Trả về nơi
+        ghi lại: opened (đường dẫn mở trình duyệt), copied, asked (câu hỏi), boxes (hộp thoại báo lỗi cũ), answer."""
+        rec = types.SimpleNamespace(opened=[], copied=[], browser=[], asked=[], boxes=[], answer=False)
+        real = tk.Toplevel.__init__
+
+        def faint(top, *args, **kw):
+            real(top, *args, **kw)
+            top.attributes('-alpha', 0.01)
+        patches = [mock.patch.object(report, 'open_link', lambda url: rec.opened.append(url) or True),
+                   mock.patch.object(report, 'copy_text', lambda widget, value: rec.copied.append(value)),
+                   mock.patch.object(report, 'reveal', lambda path: None),
+                   mock.patch('webbrowser.open', lambda url, *a, **k: rec.browser.append(url)),
+                   mock.patch.object(report.messagebox, 'askyesno',
+                                     lambda title, message, **k: rec.asked.append((title, message, k.get('icon'))) or rec.answer),
+                   mock.patch.object(app.messagebox, 'showerror', lambda title, message, **k: rec.boxes.append((title, message))),
+                   mock.patch.dict(os.environ, {'LOCALAPPDATA': self.path('local')}),
+                   mock.patch.object(tempfile, 'tempdir', self.path()),
+                   mock.patch.object(app, 'LOGS', self.path('logs')),
+                   mock.patch.object(app, '_last_error', '', create=True),
+                   mock.patch.object(tk.Toplevel, '__init__', faint)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        report._asked.discard('draft-helper')                           # mỗi test như một lần chạy mới
+        self.addCleanup(report._asked.discard, 'draft-helper')
+        self.addCleanup(lambda: [win.report.close() for win in list(report._windows.values())])
+        return rec
 
     def test_fill_the_board_by_hand(self):
         a = self.open(start=False)
@@ -619,6 +805,204 @@ class Interface(unittest.TestCase):
         a.close()
         self.assertEqual(self.errors, [])
 
+    def test_report_and_feedback_buttons(self):
+        """Báo lỗi (con bọ) và Góp ý (bong bóng thoại) ở góc trên (từ bản 2.4.0): giữa GitHub và Ủng hộ, chú thích tiếng Anh /
+        tiếng Việt khi rê chuột; bấm thì mở cửa sổ báo lỗi chung (report.py) của Draft Helper theo ngôn ngữ và màu nền đang
+        dùng, với các dòng riêng của tool và ô tích ảnh lượt draft (cảnh báo tên hai người chơi) tắt sẵn."""
+        rec = self.reporting()
+        a = self.open(start=False)
+        bar = a.icons
+        self.assertEqual([next(k for k, w in bar.buttons.items() if w is shown) for shown in bar.frame.pack_slaves()],
+                         [*bar.ORDER, 'github', 'report', 'feedback', 'sponsor'])
+        self.assertEqual([str(bar.buttons[k]['image'][0]) for k in ('report', 'feedback')], ['skin_icon_bug', 'skin_icon_comment'])
+
+        def tip(key):
+            """Chữ chú thích sau khi rê chuột vào nút (rời chuột ngay: không mở cửa sổ chú thích)."""
+            bar.buttons[key].event_generate('<Enter>')
+            text = bar.link_tips[key].text
+            bar.buttons[key].event_generate('<Leave>')
+            return text
+        self.assertEqual((tip('report'), tip('feedback')), ('Report a problem', 'Send feedback'))
+        a.set_language('vi')
+        self.assertEqual((tip('report'), tip('feedback')), ('Báo lỗi', 'Góp ý'))
+        bar.buttons['report'].invoke()
+        rw = report.window('draft-helper').report
+        self.assertEqual((rw.kind, rw.lang, rw.win.title(), rw.c), ('bug', 'vi', 'Báo lỗi', app.PALETTES['dark']))
+        details = rw.widgets['details_box'].get('1.0', 'end-1c')
+        self.assertEqual(details, report.details_text(a.report_ctx, 'vi'))
+        self.assertIn(' · Draft Helper · language vi\n', details)
+        for line in ('Compact: off', 'Automatic update: off', 'Account: not set', 'Game window: loading', 'Last error: none'):
+            self.assertIn('\n' + line, details)
+        self.assertRegex(details, r'\nMatch data: \d{1,3}(,\d{3})* matches, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, learned \d{4}-\d\d-\d\d \d\d:\d\d\n')
+        check = rw.widgets['file_pictures'].check
+        self.assertEqual((check.label['text'], rw.pictures.get()), (report.text('file_drafts', 'vi'), False))
+        rw.go('github')
+        self.assertEqual(rec.opened, [rw.url])
+        self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BDraft%20Helper%5D%20&tool=Draft%20Helper&'))
+        self.assertEqual(rec.copied, [report.full_text(a.report_ctx, 'vi')])
+        rw.close()
+        a.toggle_theme()                                                # nền sáng: cửa sổ theo màu mới
+        bar.buttons['feedback'].invoke()
+        rw = report.window('draft-helper').report
+        self.assertEqual((rw.kind, rw.win.title(), rw.c), ('idea', 'Góp ý', app.PALETTES['light']))
+        rw.go('private')
+        self.assertTrue(rec.opened[-1].startswith(report.REPORT_PAGE + '#go=private&kind=idea&tool=Draft%20Helper&'))
+        rw.close()
+        a.close()
+        self.assertEqual((rec.browser, self.errors), ([], []))
+
+    def test_offer_to_report_after_an_error(self):
+        """Lỗi bất ngờ trong giao diện (report_error, như main() gắn với cửa sổ): ghi vào logs/app_error.log như cũ; lần đầu
+        trong lần chạy hỏi có muốn báo lỗi không (Có: cửa sổ Báo lỗi kèm lỗi đó), các lần sau là hộp thoại cũ. Đang đọc một
+        lượt draft trong game thì không hỏi (hộp thoại cũ) và chưa tính là đã hỏi."""
+        rec = self.reporting()
+        a = self.open(start=False)
+
+        def fail(n):
+            try:
+                raise ValueError(f'broken {n}')
+            except ValueError as e:
+                app.report_error(ValueError, e, e.__traceback__, a)
+        with mock.patch.object(app.App, 'live', property(lambda self: Draft(0))):         # đang có một lượt draft
+            fail(0)
+        self.assertEqual((rec.asked, rec.boxes), ([], [('Draft Helper', "ValueError('broken 0')\nDetails: logs/app_error.log")]))
+        rec.answer = True
+        fail(1)
+        self.assertEqual(rec.asked, [('Draft Helper', report.text('ask_error', 'en', error='ValueError: broken 1'), 'error')])
+        rw = report.window('draft-helper').report
+        self.assertEqual((rw.kind, rw.lang), ('bug', 'en'))
+        self.assertIn('\nLast error: ValueError: broken 1\n  File "', rw.details)        # loại lỗi trước, rồi khung gọi
+        rw.close()
+        fail(2)
+        self.assertEqual((len(rec.asked), len(rec.boxes), rec.boxes[-1][1]), (1, 2, "ValueError('broken 2')\nDetails: logs/app_error.log"))
+        with open(self.path('logs', 'app_error.log'), encoding='utf-8') as f:
+            log = f.read()
+        self.assertEqual([n for n in range(3) if f'ValueError: broken {n}' in log], [0, 1, 2])
+        a.close()
+        self.assertEqual((rec.browser, self.errors), ([], []))
+
+    def test_report_never_names_the_account(self):
+        """Tài khoản ở tab My record (tên trong game, mã số) không bao giờ có trong báo lỗi: phần thông tin kỹ thuật chỉ ghi
+        'set (server: Global)'; chỗ khác có nhắc tới (lỗi, log) thì bị che thành <player>, kể cả tài khoản đang gõ chưa tải.
+        File báo lỗi: cuối app_error.log, các cài đặt đã chọn (không có tài khoản, vị trí); ảnh lượt draft chỉ khi tích."""
+        rec = self.reporting()
+        name, no, typed = 'Nguyễn Bình', 987654321, 123456789
+        with open(self.path('settings.json'), 'w', encoding='utf-8') as f:
+            json.dump({'account': {'no': no, 'name': name, 'world': 'world_global'}, 'theme': 'light', 'pos': [10, 20]}, f)
+        folder = self.path('drafts', '20261208_201500_123')
+        os.makedirs(folder)
+        for file, data in (('01_pick.jpg', b'jpg' * 100), ('draft.json', b'{"picks": {"me": [], "opp": []}}')):
+            with open(os.path.join(folder, file), 'wb') as f:
+                f.write(data)
+        a = self.open(start=False)
+        self.assertEqual(a.account_box.get(), name)
+        try:
+            raise RuntimeError(f'getBattleList nick_no={no} failed for {name}')
+        except RuntimeError:
+            app.log_error(traceback.format_exc())
+        a.note(f'record: {name} ({no})')
+        a.account_box.delete(0, 'end')                                 # gõ tài khoản khác, chưa bấm Load
+        a.account_box.insert(0, f'https://epic7.onstove.com/en/gg/battlerecord/world_global/{typed}')
+        app.log_error(f'HTTP Error 500 for getUserInfo nick_no={typed}')
+        details, full = report.details_text(a.report_ctx, 'en'), report.full_text(a.report_ctx, 'en')
+        self.assertIn('\nAccount: set (server: Global)\n', details)
+        self.assertIn('\nLast error: HTTP Error 500 for getUserInfo nick_no=<player>', details)
+        self.assertIn('record: <player> (<player>)', full)
+        with zipfile.ZipFile(report.make_zip(a.report_ctx, False)) as z:
+            self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/app_error.log', 'settings.txt'])
+            texts = [z.read(n).decode('utf-8') for n in z.namelist()]
+            self.assertIn('nick_no=<player> failed for <player>', z.read('logs/app_error.log').decode('utf-8'))
+            self.assertEqual(z.read('settings.txt').decode('utf-8').splitlines(),
+                             ['theme: light', 'topmost: true', 'compact: false', 'sound: true', 'auto_update: false', 'players: 1000',
+                              'language: (not set)'])
+        with zipfile.ZipFile(report.make_zip(a.report_ctx, True)) as z:      # tích ảnh: thêm ảnh và draft.json của lượt draft
+            self.assertEqual(sorted(z.namelist()), ['details.txt', 'drafts/20261208_201500_123/01_pick.jpg',
+                                                    'drafts/20261208_201500_123/draft.json', 'logs/app_error.log', 'settings.txt'])
+            texts += [z.read(n).decode('utf-8') for n in z.namelist() if not n.endswith('.jpg')]
+        for text in [details, full, *texts]:
+            for secret in (name, str(no), str(typed)):
+                self.assertNotIn(secret, text)
+        a.close()
+        self.assertEqual((rec.browser, self.errors), ([], []))
+
+    def test_report_names_survive_odd_digits(self):
+        """Ô tài khoản có chữ số mà isdigit() nhận nhưng int() không đổi được ('²', '٣²'): report_names không được lỗi (lỗi
+        thì báo lỗi bỏ hết tên, không che gì), vẫn trả về tên, mã số đã lưu và điều đang gõ."""
+        rec = self.reporting()
+        name, no = 'Kise', 987654321
+        with open(self.path('settings.json'), 'w', encoding='utf-8') as f:
+            json.dump({'account': {'no': no, 'name': name, 'world': 'world_global'}}, f)
+        a = self.open(start=False)
+        app.log_error(f'getBattleList nick_no={no} failed for {name}')
+        for typed in ('²', '٣²'):
+            a.account_box.delete(0, 'end')
+            a.account_box.insert(0, typed)
+            self.assertEqual(a.report_names(), [name, str(no), typed])
+            details = report.details_text(a.report_ctx, 'en')
+            self.assertIn('\nLast error: getBattleList nick_no=<player> failed for <player>', details)
+            for secret in (name, str(no)):
+                self.assertNotIn(secret, details)
+        a.close()
+        self.assertEqual((rec.browser, self.errors), ([], []))
+
+    def test_hub_menu_opens_this_tools_report(self):
+        """Trong cửa sổ chung: menu Báo lỗi / Góp ý dưới Arky gửi {'report': kind} cho tool đang chạy (hub_link gọi on_report);
+        Draft Helper mở cửa sổ báo lỗi của chính mình (thông tin riêng của tool, ô tích ảnh), không phải cửa sổ của cửa sổ chung."""
+        rec = self.reporting()
+
+        class Hub(tk.Tk):
+            """Thay EmbeddedRoot (không cần khung của cửa sổ chung, không đọc stdin): ghi lại điều tool báo."""
+            def __init__(self):
+                super().__init__()
+                self.attributes('-alpha', 0.01)
+                self.theme, self.language, self.blocked, self.gone, self.sent = 'dark', 'vi', None, False, []
+                self.on_theme = self.on_language = self.on_report = lambda value: None
+
+            def report(self, **state):
+                self.sent.append(state)
+        with mock.patch.object(app, 'EmbeddedRoot', Hub):
+            root = Hub()
+            root.report_callback_exception = lambda *e: self.errors.append(e[1])
+            a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
+                        record_db=self.path('my.db'), update_state=self.path('update.json'), start=False)
+            root.update()
+            self.assertIs(a.hub, root)
+            for kind, title in (('bug', 'Báo lỗi'), ('idea', 'Góp ý')):
+                root.on_report(kind)
+                rw = report.window('draft-helper').report
+                self.assertEqual((rw.kind, rw.lang, rw.win.title(), rw.c), (kind, 'vi', title, app.PALETTES['dark']))
+                if kind == 'bug':                                       # thông tin kỹ thuật của Draft Helper, ô tích ảnh lượt draft
+                    details = rw.widgets['details_box'].get('1.0', 'end-1c')
+                    self.assertEqual(details, report.details_text(a.report_ctx, 'vi'))
+                    self.assertIn(' · Draft Helper · language vi\n', details)
+                    self.assertIn('\nAccount: not set\n', details)
+                    self.assertEqual(rw.widgets['file_pictures'].check.label['text'], report.text('file_drafts', 'vi'))
+                rw.close()
+            a.close()
+        self.assertEqual((rec.opened, rec.browser, self.errors), ([], [], []))
+
+    def test_link_buttons_hidden_when_compact(self):
+        """Thu gọn (chỉ hiện gợi ý): ẩn cả nhóm nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ). Có thêm Báo lỗi và Góp ý thì dòng
+        trạng thái rộng hơn phần gợi ý, nên cửa sổ thu gọn rộng ra (đo được 552 -> 595 px ở 100 %, 825 -> 830 px ở 150 %, game
+        đang mở). Ở 100 % và 150 %, hai thứ tiếng, cả khi đổi ngôn ngữ lúc đang thu gọn; hiện đầy đủ thì nhóm nút hiện lại."""
+        links = ['github', 'report', 'feedback', 'sponsor']
+        for scaling in (96 / 72, 144 / 72):
+            a = self.open(start=False, scaling=scaling)
+            bar, head = a.icons, a.icons.frame.master
+            shown = lambda: [next(k for k, w in bar.buttons.items() if w is s) for s in bar.frame.pack_slaves()]
+            self.assertEqual(shown(), [*bar.ORDER, *links])
+            a.status = ('ok', (1920, 1080))                            # game đang mở: dòng chi tiết 'Watching the game (1920 x 1080)'
+            a.toggle_compact()
+            for lang in ('en', 'vi'):
+                a.set_language(lang)
+                a.root.update_idletasks()
+                self.assertEqual(shown(), list(bar.ORDER), (scaling, lang))
+                self.assertLessEqual(head.winfo_reqwidth(), a.tabs.winfo_reqwidth(), (scaling, lang))     # không rộng hơn gợi ý
+            a.toggle_compact()
+            self.assertEqual(shown(), [*bar.ORDER, *links])
+            a.close()
+        self.assertEqual(self.errors, [])
+
     def test_my_record_tab(self):
         b = fixture('battle.json')
         got = {'no': b['nicknameno'], 'world': b['worldCode'], 'name': 'Someone', 'season': None}
@@ -666,7 +1050,7 @@ class Interface(unittest.TestCase):
         a.root.update()
         self.assertEqual((a.cfg['language'], a.advice_title['text'], a.tabs.tab(a.tab_data, 'text')), ('vi', 'Gợi ý pre-ban', 'Dữ liệu'))
         self.assertEqual((a.first_btn['text'], a.players_box.get(), a.data_more.label['text']),
-                         ('Bạn pick trước', '1000 người chơi, khoảng 40 phút', 'Nâng cao'))
+                         ('Bạn pick trước', '1,000 người chơi, khoảng 40 phút', 'Nâng cao'))       # số kiểu của game ở cả hai thứ tiếng
         a.correct(('preban', 'me', 0), self.hero(a, 'Lisette'))
         a.correct(('preban', 'opp', 0), self.hero(a, 'Notos'))
         self.assertEqual(a.advice_title['text'], 'Pick #1 của bạn')
@@ -697,6 +1081,31 @@ class Interface(unittest.TestCase):
         with open(self.path('settings.json'), 'w') as f:
             f.write('{"theme": "pink", "players": "x", "pos": [1], "compact": 3}')
         self.assertEqual(app.load_settings(self.path('settings.json')), app.DEFAULTS)
+        self.assertEqual(self.errors, [])
+
+    def test_settings_of_the_wrong_type(self):
+        """settings.json sửa tay: giá trị sai kiểu thì dùng mặc định, không làm hỏng tool lúc mở. Trước đây list / dict ở
+        theme, language, players làm phép `in` báo lỗi (unhashable), còn 1000.0 lọt qua rồi thành --players 1000.0."""
+        path = self.path('settings.json')
+        good = {'theme': 'light', 'topmost': False, 'compact': True, 'sound': False, 'auto_update': True, 'players': 2000,
+                'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi'}
+        bad = {'theme': ['light'], 'topmost': 1, 'compact': 'yes', 'sound': None, 'auto_update': 1.0, 'players': 2000.0,
+               'pos': [10.5, 20], 'account': {'no': 2 ** 70, 'name': 'Someone', 'world': 'world_global'}, 'language': {'vi': 1}}
+        others = [('theme', 2.5), ('theme', {}), ('players', [2000]), ('players', True), ('language', ['vi']), ('language', 1.0),
+                  ('account', {'no': 7.0, 'name': 'Someone', 'world': 'world_global'}),
+                  ('account', {'no': 7, 'name': ['Someone'], 'world': 'world_global'}),
+                  ('account', {'no': 7, 'name': 'Someone', 'world': ['world_global']}), ('account', {'no': 0, 'name': 'x', 'world': 'world_global'})]
+        for key, value in [*bad.items(), *others]:
+            with open(path, 'w') as f:
+                json.dump({**good, key: value}, f)
+            self.assertEqual(app.load_settings(path), {**good, key: app.DEFAULTS[key]}, (key, value))
+        with open(path, 'w') as f:
+            json.dump(bad, f)
+        self.assertEqual(app.load_settings(path), app.DEFAULTS)
+        a = self.open(start=False)                                      # mở được, theo mặc định
+        self.assertEqual((a.cfg['theme'], a.cfg['players'], type(a.cfg['players']), a.players_box.get(), i18n.get_language()),
+                         ('dark', 1000, int, '1,000 players, about 40 minutes', 'en'))
+        a.close()
         self.assertEqual(self.errors, [])
 
     def test_follows_a_draft(self):
@@ -805,6 +1214,124 @@ class Interface(unittest.TestCase):
             self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật
             a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['auto_update'])
+        self.assertEqual(self.errors, [])
+
+    def test_speed_tab(self):
+        db, table = self.path('matches.db'), self.path('speed.json')
+        a = self.open(start=False, speed_file=table)
+        self.assertEqual([a.tabs.tab(tab, 'text') for tab in a.tabs.tabs()], ['Draft', 'My heroes', 'Speed', 'My record', 'Data'])
+        a.tabs.select(a.tab_speed)
+        a.root.update()
+        look = lambda: (a.speed_result['text'], a.speed_sure['text'])
+        note = next(widget for widget, key, _ in a._texts if key == 'speed_note')
+        self.assertEqual(note['text'], 'Battles start with a small random push (up to 5%), so with close speeds either one may move first. '
+                                       'Skills, artifacts or exclusive equipment that add combat readiness at the start are not counted.')
+        self.assertEqual(look(), ('You move first: -', 'Speed for a sure first turn: -'))
+        for text in ('3x0', '3²', '①'):                                # chỉ nhận chữ số int() đọc được: '²', '①' qua được isdigit
+            a.speed_boxes[0].insert(0, text)
+            self.assertEqual(a.speed_boxes[0].get(), '')
+        a.speed_boxes[0].insert(0, '300')
+        self.assertEqual(look(), ('You move first: -', 'Speed for a sure first turn: -'))
+        a.speed_boxes[2].insert(0, '282')                               # ô đối thủ trống được bỏ qua
+        self.assertEqual(look(), ('You move first: 100%', 'Speed for a sure first turn: 297'))
+        a.speed_boxes[0].delete(0, 'end')
+        a.speed_boxes[0].insert(0, '282')
+        self.assertEqual(look(), ('You move first: 50%', 'Speed for a sure first turn: 297'))
+        a.speed_boxes[3].insert(0, '400')
+        self.assertEqual(look(), ('You move first: 0%', 'Speed for a sure first turn: 422'))
+        a.speed_boxes[3].delete(0, 'end')
+        for box, value in ((0, '241'), (2, '229')):                     # chưa chắc chắn thì không ghi 100% (cần 242)
+            a.speed_boxes[box].delete(0, 'end')
+            a.speed_boxes[box].insert(0, value)
+        self.assertEqual(look(), ('You move first: >99%', 'Speed for a sure first turn: 242'))
+        for box in (0, 2):
+            a.speed_boxes[box].delete(0, 'end')
+            a.speed_boxes[box].insert(0, '282')
+        # Trong trận thật: chọn hai tướng bằng cửa sổ chọn tướng
+        self.assertEqual(a.h2h_head['text'], 'Choose two heroes to see which one usually starts with more combat readiness.')
+        for side, name in (('a', 'Arbiter Vildred'), ('b', 'Lone Crescent Bellona')):
+            a.choose_h2h(side)
+            self.assertEqual(a.picker.title(), 'Choose a hero')
+            a.picker.grid_.query.set(name.lower())
+            a.picker.grid_.on_click(a.picker.grid_.shown[0])
+            self.assertEqual(a.h2h_btns[side]['text'], name)
+        self.wait(a, lambda: not a.h2h['busy'])
+        self.assertEqual(a.h2h_head['text'], 'No match data yet. Press Update data.')            # chưa có data/speed.json
+        x, y = self.hero(a, 'Arbiter Vildred'), self.hero(a, 'Lone Crescent Bellona')
+        row = lambda day, bar_x, bar_y: (day, f'{x} c2001 c2002 c2003 c2004', f'c3001 {y} c3002 c3003 c3004', [bar_x] * 5, [bar_y] * 5)
+        speed_db(db, [row('2026-11-20', 100, 95)] * 10)
+        speed.save_table(db, table)
+        a.start_h2h()
+        self.assertEqual(a.h2h_head['text'], 'Looking through the matches...')
+        self.wait(a, lambda: not a.h2h['busy'])
+        self.assertEqual(a.h2h_head['text'], 'Not enough matches with both heroes (fewer than 30)')
+        speed_db(db, [row('2026-11-21', 90, 100)] * 30 + [row('2026-11-21', 90, 90)] * 10)       # 10 trận bằng thanh lượt
+        speed.save_table(db, table)
+        a.start_h2h()
+        self.wait(a, lambda: not a.h2h['busy'])
+        texts = lambda: (a.h2h_head['text'], a.h2h_line['text'], a.h2h_source['text'])
+        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 60% of 50 matches, Arbiter Vildred in 20%',
+                                   'In 20% both start with equal combat readiness, so they may move in either order\n'
+                                   'Lone Crescent Bellona usually starts with about 11% more combat readiness than Arbiter Vildred',
+                                   'From 50 World Arena matches with gear data, 20 Nov 2026 to 21 Nov 2026'))
+        self.assertEqual(a.h2h_head['style'], 'Big.TLabel')
+        # Một cặp thật của speed.json: b cao hơn ở 120 trận, a ở 111, bằng nhau 46. Chỉ ghi '43%' của b thì người đọc tưởng a
+        # cao hơn ở 57%, nên ghi cả hai bên và phần bằng nhau
+        a.h2h_loaded(x, y, {'n': 277, 'a_ahead': 111, 'b_ahead': 120, 'ties': 46, 'ratio': 1.03}, 35382, ['2026-11-01', '2026-11-29'],
+                     None)
+        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 43% of 277 matches, Arbiter Vildred in 40%',
+                                   'In 17% both start with equal combat readiness, so they may move in either order\n'
+                                   'Lone Crescent Bellona usually starts with about 3% more combat readiness than Arbiter Vildred',
+                                   'From 35,382 World Arena matches with gear data, 1 Nov 2026 to 29 Nov 2026'))
+        a.h2h_loaded(x, y, {'n': 1200, 'a_ahead': 600, 'b_ahead': 600, 'ties': 0, 'ratio': 1.001}, 1200, [], None)   # file cũ: không ngày
+        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 50% of 1,200 matches, Arbiter Vildred in 50%',
+                                   'Lone Crescent Bellona usually starts with about the same combat readiness as Arbiter Vildred',
+                                   'From 1,200 World Arena matches with gear data'))
+        # Thanh lượt cũng ghi bằng %, nên '107% more combat readiness' đọc như vượt 100%: từ gấp đôi trở lên ghi 'gấp … lần'
+        a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 30, 'b_ahead': 270, 'ties': 0, 'ratio': 2.07}, 300, [], None)
+        self.assertEqual(a.h2h_line['text'],
+                         'Lone Crescent Bellona usually starts with about 2.1 times as much combat readiness as Arbiter Vildred')
+        a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 270, 'b_ahead': 30, 'ties': 0, 'ratio': 1 / 2.07}, 300, [], None)
+        self.assertEqual(a.h2h_line['text'], 'Lone Crescent Bellona usually starts with about 52% less combat readiness than Arbiter Vildred')
+        with open(table, 'w') as f:                                     # file hỏng: báo lỗi, ghi log, bỏ dòng nguồn của số liệu cũ
+            f.write('{"matches": 5')
+        with mock.patch.object(app, 'LOGS', self.path('logs')):
+            a.start_h2h()
+            self.wait(a, lambda: not a.h2h['busy'])
+        self.assertEqual(texts(), ('The match data could not be read. Details: logs/app_error.log', '', ''))
+        self.assertTrue(os.path.exists(self.path('logs', 'app_error.log')))
+        speed.save_table(db, table)
+        a.start_h2h()
+        self.wait(a, lambda: not a.h2h['busy'])
+        a.set_language('vi')                                            # mọi chữ của tab đổi theo ngôn ngữ
+        self.assertEqual(a.tabs.tab(a.tab_speed, 'text'), 'Tốc độ')
+        self.assertEqual(look(), ('Bạn đi trước: 50%', 'Tốc độ để chắc chắn đi trước: 297'))
+        self.assertEqual(note['text'], 'Lúc vào trận, thanh lượt được cộng thêm một chút ngẫu nhiên (tới 5%), nên tốc độ sát nhau thì ai '
+                                       'cũng có thể đi trước. Không tính kỹ năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào trận.')
+        self.assertEqual(texts(), ('Lone Crescent Bellona vào trận với thanh lượt cao hơn Arbiter Vildred ở 60% trong số 50 trận, '
+                                   'Arbiter Vildred cao hơn ở 20%',
+                                   'Ở 20% số trận đó, hai tướng vào trận với thanh lượt bằng nhau, nên tướng nào cũng có thể đi trước tướng kia\n'
+                                   'Lone Crescent Bellona thường vào trận với thanh lượt cao hơn Arbiter Vildred khoảng 11%',
+                                   'Từ 50 trận World Arena có dữ liệu trang bị, trong khoảng 20/11/2026 tới 21/11/2026'))
+        a.toggle_theme()
+        a.toggle_compact()
+        self.assertEqual(a.tabs.select(), str(a.tab_draft))
+        a.toggle_compact()
+        a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_tie_line_fits_one_line(self):
+        """Dòng bằng thanh lượt (h2h_ties) tiếng Anh nằm gọn trên một dòng của ô Trong trận thật ở 100-175%, còn chừa ít nhất
+        5% bề rộng (464/470 px là quá sát). Dài hơn thì ttk xuống dòng, để lại một mẩu ngắn ngay trên dòng 'usually starts...'."""
+        a = self.open(start=False)
+        font = tkfont.Font(root=a.root, font=a.style.lookup('Card.TLabel', 'font'))          # chữ của h2h_line: Segoe UI 9
+        wrap = a.root.winfo_pixels(a.h2h_line['wraplength']) / a.skin.scale                # px(470) quy về 100%
+        for scale in (1, 1.25, 1.5, 1.75):
+            sized = tkfont.Font(root=a.root, family=font.actual('family'), size=-round(font.actual('size') * 96 / 72 * scale))
+            for pct in ('100%', '>99%'):                                            # phần trăm dài nhất mà percent() ghi ra
+                width = sized.measure(i18n.STRINGS['h2h_ties']['en'].format(pct=pct))
+                self.assertLessEqual(width, 0.95 * round(wrap * scale), (scale, pct))
+        a.close()
         self.assertEqual(self.errors, [])
 
     def test_unreadable_hero_list_is_kept(self):

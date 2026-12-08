@@ -10,17 +10,19 @@ import re
 import sys
 import tkinter as tk
 import traceback
+from dataclasses import asdict
 from datetime import datetime
 from tkinter import messagebox, ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
 import i18n
+import report
 from hotkey import Hotkey, HotkeyTaken
-from hub_link import TOOL_SIZE, EmbeddedRoot, remember_topmost, topmost_before
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from rbsc import (DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow, Recorder,
-                  RepeatBot, Settings, read_history)
+from rbsc import (DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow,
+                  Recorder, RepeatBot, Settings, read_history)
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
                       on_screen, play_sound)
 
@@ -63,6 +65,7 @@ class App:
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg.language, self.hub.on_language = self.hub.language or self.cfg.language, self.set_language     # ngôn ngữ chung
+            self.hub.on_report = self.open_report      # menu Báo lỗi / Góp ý của cửa sổ chung mở cửa sổ báo lỗi của tool
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
         if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
@@ -92,14 +95,22 @@ class App:
 
         main = ttk.Frame(root, padding=(14, 10, 14, 12))
         main.pack(fill='both', expand=True)
-        # Hàng trên: trạng thái bên trái; 4 nút cố định bên phải (âm báo, ghim game, thanh theo dõi nhỏ, màu nền)
+        # Báo lỗi / Góp ý (shared/report.py): thông tin kỹ thuật riêng của tool (report_details), file báo lỗi = log của 3 lần
+        # chạy gần nhất + phần cuối logs/app_error.log, không có ảnh game; đang chạy (busy) thì không mời báo lỗi sau lỗi
+        self.report_ctx = {'tool': APP_TITLE, 'key': 'auto-repeat-battle', 'version': VERSION, 'data': DATA,
+                           'details': self.report_details, 'last_error': lambda: _LAST_ERROR,
+                           'log_tail': lambda: self.log_box.get('1.0', 'end'), 'make_file': self.report_files,
+                           'pictures': None, 'busy': lambda: self.state in BUSY, 'latest': report.latest_known}
+        # Hàng trên: trạng thái bên trái; bên phải 4 nút cố định (âm báo, ghim game, thanh theo dõi nhỏ, màu nền) rồi nhóm
+        # nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ)
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, 8))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
         self.status_label.pack(side='left')
         self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin,
                                                'size': self.show_tracker, 'theme': self.toggle_theme},
-                           dict.fromkeys(IconBar.ORDER, ''), lang=i18n.get_language)
+                           dict.fromkeys(IconBar.ORDER, ''), lang=i18n.get_language,
+                           report=self.open_report)
         self.bar.frame.pack(side='right')
 
         body = ttk.Frame(main)
@@ -256,6 +267,8 @@ class App:
         root.protocol('WM_DELETE_WINDOW', self.close)
         root.after(100, self.pump)
         root.after(2000, self.watch_window)
+        global _APP
+        _APP = self                     # lỗi trong giao diện (report_error): mời báo lỗi trên cửa sổ này
 
     # ------------------------------------------------------------ dựng giao diện
     def _tr(self, widget, key, upper=False, **kw):
@@ -766,6 +779,48 @@ class App:
         os.makedirs(LOGS, exist_ok=True)
         os.startfile(LOGS)
 
+    # ------------------------------------------------------------ báo lỗi (shared/report.py)
+    def open_report(self, kind):
+        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool: từ nút góc trên, và từ menu dưới Arky của cửa sổ chung
+        khi tool đang chạy trong đó (hub.on_report), để chỉ có một cửa sổ báo lỗi, có đủ thông tin của tool."""
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
+
+    def report_details(self):
+        """Dòng thông tin kỹ thuật riêng của tool trong cửa sổ Báo lỗi (nhãn tiếng Anh): cỡ cửa sổ game, trạng thái, cài đặt
+        chạy (chỉ đúng / sai, số hoặc lựa chọn đã biết: report.settings_text), lý do dừng của lần chạy gần nhất. Chỉ đọc
+        cửa sổ game đã tìm thấy, không tìm lại, không bấm gì."""
+        if not self.window.alive():
+            game = 'not found'
+        elif self.window.minimized():
+            game = 'minimized'
+        else:
+            w, h = self.window.client_size()
+            game = f'{w}x{h}' + (' (not 16:9 or narrower than 960)' if needs_resize(w, h) else '')
+        cfg = dict(asdict(self.cfg), window_size='x'.join(str(n) for n in self.cfg.window_size or ()))
+        choices = {'window_size': [f'{a}x{b}' for a, b in WINDOW_SIZES], 'theme': list(PALETTES),
+                   'stop_hotkey': [f'f{n}' for n in range(1, 25)]}
+
+        def settings(keys):
+            return report.settings_text(cfg, keys, choices).replace('\n', ', ')
+        last = next(iter(read_history(limit=1)), {})        # lần chạy gần nhất (dòng mới nhất của tab Lịch sử)
+        return [('Game window', game), ('Run state', self.state),
+                ('Run settings', settings(('runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif', 'battle_timeout_min',
+                                           'tap_delay', 'tap_offset'))),
+                ('Options', settings(('window_size', 'pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
+                ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
+
+    @staticmethod
+    def report_files(pictures):
+        """Các file cho file báo lỗi: log của 3 lần chạy gần nhất và logs/app_error.log (report.make_zip chỉ lấy phần cuối và
+        che thông tin cá nhân). make_zip gọi hàm này ở luồng riêng: không đụng tới Tk. Tool này không gửi kèm ảnh game."""
+        try:
+            names = sorted(n for n in os.listdir(LOGS) if n.startswith('run_') and n.endswith('.log'))[-3:]
+        except OSError:
+            names = []
+        if os.path.isfile(os.path.join(LOGS, 'app_error.log')):
+            names.append('app_error.log')
+        return [(f'logs/{name}', os.path.join(LOGS, name), True) for name in names]
+
     # ------------------------------------------------------------ thao tác
     @staticmethod
     def read_number(var, low, allow_empty=False):
@@ -865,12 +920,27 @@ class App:
         self.root.destroy()
 
 
+_APP = None             # cửa sổ tool đang mở (App): report_error mời báo lỗi trên nó
+_LAST_ERROR = ''        # lỗi gần nhất trong giao diện (loại, nội dung, 3 khung gọi cuối): dòng "Last error" của báo lỗi
+
+
 def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log và báo bằng hộp thoại."""
+    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log. Lỗi đầu tiên trong lần chạy này: hỏi
+    có muốn báo lỗi không (report.ask_after_error; không bao giờ hỏi khi đang chạy: không bật cửa sổ đè lên game); các lỗi
+    sau, hoặc đang chạy: hộp thoại báo lỗi như cũ."""
+    global _LAST_ERROR
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}\n{"".join(traceback.format_exception(exc, val, tb))}')
-    messagebox.showerror(t('title_error'), f'{val!r}\n{t("err_details")}')
+    error = ''.join(traceback.format_exception_only(exc, val)).strip()
+    _LAST_ERROR = '\n'.join([error] + [frame.rstrip() for frame in traceback.format_tb(tb)[-3:]])
+    try:
+        asked = _APP is not None and report.ask_after_error(_APP.root, _APP.report_ctx, _APP.skin.colors,
+                                                             i18n.get_language(), error)
+    except Exception:                   # cửa sổ tool đang đóng...: vẫn báo bằng hộp thoại cũ
+        asked = False
+    if not asked:
+        messagebox.showerror(t('title_error'), f'{val!r}\n{t("err_details")}')
 
 
 _INSTANCE_MUTEX = None

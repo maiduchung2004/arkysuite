@@ -1,5 +1,6 @@
-"""Hai nút liên kết cố định ở cuối thanh biểu tượng của mọi tool: GitHub (trang mã nguồn) và Ủng hộ (GitHub Sponsors /
-mã QR chuyển khoản trong nước). Chữ song ngữ ở đây vì cả 3 tool dùng chung."""
+"""Nhóm nút liên kết cố định ở cuối thanh biểu tượng của mọi tool: GitHub (trang mã nguồn), Báo lỗi và Góp ý (mở cửa sổ
+của report.py, chỉ có khi tool truyền report= cho IconBar) và Ủng hộ (GitHub Sponsors / mã QR chuyển khoản trong nước).
+Chữ song ngữ ở đây vì cả 4 tool dùng chung."""
 import os
 import tkinter as tk
 import webbrowser
@@ -12,6 +13,8 @@ QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TEXTS = {
     'tip_github': {'en': 'Arkysuite on GitHub\ngithub.com/maiduchung2004/arkysuite',
                    'vi': 'Arkysuite trên GitHub\ngithub.com/maiduchung2004/arkysuite'},
+    'tip_report': {'en': 'Report a problem', 'vi': 'Báo lỗi'},
+    'tip_feedback': {'en': 'Send feedback', 'vi': 'Góp ý'},
     'tip_sponsor': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'menu_sponsors': {'en': 'GitHub Sponsors', 'vi': 'GitHub Sponsors'},
     'menu_qr': {'en': 'Bank transfer QR (Vietnam)', 'vi': 'Chuyển khoản bằng mã QR'},

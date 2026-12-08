@@ -1,6 +1,7 @@
-"""Test cửa sổ chung với ba tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
+"""Test cửa sổ chung với bốn tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
 import ctypes
 import gc
+import io
 import json
 import os
 import shutil
@@ -9,7 +10,9 @@ import sys
 import tempfile
 import time
 import tkinter as tk
+import types
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,9 +20,37 @@ sys.path.insert(0, os.path.dirname(HERE))
 import hub  # noqa: E402
 import hotkey  # noqa: E402
 import hub_link  # noqa: E402
+import report  # noqa: E402
 
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 user32 = ctypes.windll.user32
+# host.py (test_hub_killed) nạp file này rồi dựng cửa sổ chung ở tiến trình riêng: log của các tool (và logs/<tool>.prev.log khi
+# mở lại) vào thư mục tạm của test, không vào logs/ của thư mục mã nguồn
+if os.environ.get('HUB_TEST_DIR'):
+    hub.LOGS = os.path.join(os.environ['HUB_TEST_DIR'], 'logs')
+
+
+def patient(action, secs=2.0):
+    """Windows: file vừa được os.replace có thể còn bị khoá một lúc (trình diệt virus quét) → PermissionError [Errno 13].
+    Thử lại tới `secs` giây: lỗi này từng làm bộ test đỏ chập chờn, cả trên bản chưa sửa gì (07/12)."""
+    end = time.time() + secs
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.05)
+
+
+def read_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def read_text(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
 
 
 class TestPage(hub.Page):
@@ -40,6 +71,14 @@ class HubTest(unittest.TestCase):
         self.net.start()
         self.lang = mock.patch.object(hub, 'detect_language', lambda: 'en')     # Windows tiếng gì thì test vẫn chạy bằng tiếng Anh
         self.lang.start()
+        # Hộp thoại Có / Không của cửa sổ chung không bao giờ hiện thật (lỗi bất ngờ trong cửa sổ chung giờ hỏi có muốn báo lỗi
+        # không): ghi lại rồi trả lời self.answer
+        self.dialogs, self.answer = [], False
+        ask = mock.patch.object(hub.messagebox, 'askyesno', lambda title, message, **kw: self.dialogs.append((title, message, kw.get('icon')))
+                                or self.answer)
+        ask.start()
+        self.addCleanup(ask.stop)
+        report._asked.clear()
         self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
         self.h = None
 
@@ -59,7 +98,9 @@ class HubTest(unittest.TestCase):
         self.lang.stop()
         self.env.stop()
         time.sleep(0.2)
-        self.h = self.shop = self.repeat = self.draft = None
+        self.h = self.shop = self.repeat = self.draft = self.gear = None
+        report._windows.clear()                     # cửa sổ báo lỗi (đã đóng cùng cửa sổ chung) cũng phải dọn ở luồng chính
+        report._asked.clear()
         gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -69,8 +110,14 @@ class HubTest(unittest.TestCase):
             json.dump({'accepted': hub.CLICKERS, **settings}, f)
         root = tk.Tk()
         root.attributes('-alpha', 0.01)
+        # Cửa sổ gần như trong suốt nhưng vẫn nhận chuột: một cú bấm thật (người đang dùng máy, bộ test khác chạy cùng lúc) trúng
+        # dòng Auto Repeat Battle trong danh sách là chọn nhầm tool, test_warning_before_a_tool_that_clicks từng đỏ chập chờn vì vậy.
+        # WS_EX_TRANSPARENT: chuột đi xuyên qua; test chỉ dùng invoke / event_generate
+        root.update_idletasks()
+        frame = user32.GetParent(root.winfo_id())
+        user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)     # GWL_EXSTYLE: WS_EX_LAYERED | WS_EX_TRANSPARENT
         self.h = hub.Hub(root, self.settings, page=TestPage)
-        self.shop, self.repeat, self.draft = self.h.pages
+        self.shop, self.repeat, self.draft, self.gear = self.h.pages
         return self.h
 
     def wait(self, done, secs=25, what='điều kiện'):
@@ -99,11 +146,10 @@ class HubTest(unittest.TestCase):
         path, out = (os.path.join(self.tmp, page.key + ext) for ext in ('.cmd', '.out'))
         with open(path + '.tmp', 'w', encoding='utf-8') as f:
             f.write(code)
-        os.replace(path + '.tmp', path)
+        patient(lambda: os.replace(path + '.tmp', path))
         self.wait(lambda: os.path.exists(out), what=f'trả lời của {page.key}')
-        with open(out, encoding='utf-8') as f:
-            got = json.load(f)
-        os.remove(out)
+        got = patient(lambda: read_json(out))
+        patient(lambda: os.remove(out))
         self.assertFalse(isinstance(got, str) and got.startswith('ERROR'), got)
         return got
 
@@ -451,6 +497,17 @@ class HubTest(unittest.TestCase):
         self.ask(self.repeat, 'app.messagebox.askyesno = lambda *a, **k: True')
         self.close_all()
 
+    def test_gear_check(self):
+        h = self.open(tool='gear-check', accepted=[])
+        self.ready(self.gear)                                                       # chỉ tính toán: không hỏi cảnh báo
+        self.fits(self.gear)
+        self.assertEqual(self.ask(self.gear, 'out = a.lang_box.master.winfo_manager()'), '')    # ngôn ngữ: menu dưới Arky
+        self.assertEqual(self.ask(self.gear, 'out = app.i18n.t("card_item")'), 'Item')
+        h.set_language('vi')
+        self.wait(lambda: self.ask(self.gear, 'out = app.i18n.t("card_item")') == 'Trang bị', what='Gear Check đổi ngôn ngữ theo')
+        h.set_language('en')
+        self.close_all()
+
     def test_two_tools_pin_the_game(self):
         """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
         self.open(tool='secret-shop')
@@ -554,6 +611,327 @@ class HubTest(unittest.TestCase):
             kernel32.CloseHandle(handle)
             self.assertTrue(os.path.exists(out) and stopped, f'{key}: dừng = {stopped}')
 
+    # ------------------------------------------------------------ báo lỗi, góp ý (shared/report.py)
+    def reports(self):
+        """Báo lỗi / Góp ý trong test: không mở trình duyệt, không đụng clipboard hay Explorer; cửa sổ báo lỗi gần như trong suốt,
+        menu chỉ được giữ lại (không hiện ra); file báo lỗi vào thư mục tạm. Trả về nơi ghi lại các lời gọi."""
+        got = types.SimpleNamespace(opened=[], copied=[], revealed=[], browser=[], menus=[])
+        real_top = tk.Toplevel.__init__
+
+        def faint(top, *args, **kw):
+            real_top(top, *args, **kw)
+            top.attributes('-alpha', 0.01)
+        for p in (mock.patch.object(report, 'open_link', lambda url: got.opened.append(url) or True),
+                  mock.patch.object(report, 'copy_text', lambda widget, value: got.copied.append(value)),
+                  mock.patch.object(report, 'reveal', got.revealed.append),
+                  mock.patch('webbrowser.open', lambda url, *a, **k: got.browser.append(url)),
+                  mock.patch.object(tk.Menu, 'tk_popup', lambda menu, x, y: got.menus.append(menu)),
+                  mock.patch.object(tk.Toplevel, '__init__', faint),
+                  mock.patch.object(hub, 'DATA', self.tmp)):
+            p.start()
+            self.addCleanup(p.stop)
+        return got
+
+    def menu(self, got):
+        """Bấm vào số phiên bản: menu dưới Arky. Trả về [(loại mục, chữ)] và chính menu."""
+        self.h.version_menu(types.SimpleNamespace(x_root=0, y_root=0))
+        m = got.menus[-1]
+        return [(m.type(i), '' if m.type(i) == 'separator' else m.entrycget(i, 'label')) for i in range(m.index('end') + 1)], m
+
+    def crashing(self, word, code=3):
+        """Tool giả (thay child.py): ghi `word` rồi một lỗi vào stderr (tức logs/<tool>.log), thoát với mã `code`."""
+        path = os.path.join(self.tmp, f'crash_{word}.py')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(f'import sys\nsys.stderr.write({word!r} + "\\n")\n'
+                    'sys.stderr.write("Traceback (most recent call last):\\n  File \\"x.py\\", line 1, in <module>\\nValueError: boom\\n")\n'
+                    f'sys.exit({code})\n')
+        return mock.patch.object(TestPage, 'command', lambda page: [path])
+
+    def test_report_and_feedback_in_the_menu(self):
+        """Menu dưới Arky: sau các mục cũ một vạch ngăn, rồi Báo lỗi… / Góp ý… cho tool đang chọn, cả khi tool đó chưa mở. Mở cửa
+        sổ của report.py (màu, ngôn ngữ, bản mới nhất đã lưu, log và thư mục dữ liệu của cửa sổ chung), rồi trình duyệt."""
+        got = self.reports()
+        h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0')            # cảnh báo: Secret Shop chưa mở
+        os.makedirs(hub.LOGS, exist_ok=True)
+        for name in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log', 'draft-helper.log'):
+            with open(os.path.join(hub.LOGS, name), 'w', encoding='utf-8') as f:
+                f.write(f'{name} line\n')
+        for lang, want in (('en', ('Report a problem…', 'Send feedback…')), ('vi', ('Báo lỗi…', 'Góp ý…'))):
+            h.set_language(lang)
+            items, m = self.menu(got)
+            self.assertEqual([kind for kind, _ in items], ['command', 'checkbutton', 'command', 'separator', 'cascade', 'separator',
+                                                           'command', 'command'])
+            self.assertEqual(tuple(label for _, label in items[-2:]), want)
+            end = m.index('end')
+            m.invoke(end - 1)                                                       # Báo lỗi…
+            rw = report.window('secret-shop').report
+            self.assertEqual((rw.kind, rw.lang, rw.ctx['tool'], rw.ctx['key'], rw.c), ('bug', lang, 'Secret Shop', 'secret-shop',
+                                                                                       hub.PALETTES['dark']))
+            self.assertIn('old_version', rw.widgets)                                # bản mới nhất: kết quả đã lưu, không hỏi mạng
+            for line in ('Secret Shop: not open', 'Auto Repeat Battle: not open', 'Draft Helper: not open', 'Gear Check: not open',
+                         'Last error: none'):
+                self.assertIn('\n' + line, rw.details)
+            self.assertEqual(rw.ctx['make_file'](False), [('logs/' + n, os.path.join(hub.LOGS, n), True)
+                                                          for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
+            if lang == 'en':                                                        # file báo lỗi: trong thư mục dữ liệu của cửa sổ chung
+                rw.make_file()
+                self.wait(lambda: rw.file is not None, what='file báo lỗi')
+                self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))
+                with zipfile.ZipFile(rw.file) as z:
+                    self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/hub.log', 'logs/secret-shop.log',
+                                                            'logs/secret-shop.prev.log'])
+            rw.go('github')
+            self.assertTrue(got.opened[-1].startswith(f'{report.ISSUE_URL}?template=bug.yml&title=%5BSecret%20Shop%5D%20'
+                                                      f'&tool=Secret%20Shop&version={hub.VERSION}&env='), got.opened[-1])
+            self.assertTrue(got.copied[-1].startswith(rw.details))
+            self.assertIn('\nLast log lines:\nsecret-shop.log line', got.copied[-1])        # log của tool đang chọn
+            self.assertIn('next', rw.widgets)
+            rw.close()
+            m.invoke(end)                                                           # Góp ý…
+            rw = report.window('secret-shop').report
+            self.assertEqual((rw.kind, rw.lang, rw.ctx['tool']), ('idea', lang, 'Secret Shop'))
+            rw.go('private')
+            self.assertEqual(got.opened[-1], f'{report.REPORT_PAGE}#go=private&kind=idea&tool=Secret%20Shop&version={hub.VERSION}'
+                                             f'&lang={lang}')
+            rw.close()
+        self.assertEqual(len(got.opened), 4)
+        self.assertEqual(got.browser, [])
+
+    def test_report_a_tool_that_stopped_with_an_error(self):
+        """Tool dừng vì lỗi: lời báo không còn đường dẫn log; nút Báo lỗi này cạnh nút Bắt đầu, chỉ khi dừng vì lỗi, mở cửa sổ
+        Báo lỗi với cuối log của tool (menu dưới Arky cũng vậy). Mở lại tool: log cũ thành <tool>.prev.log."""
+        got = self.reports()
+        with self.crashing('first'):
+            h = self.open(tool='draft-helper', accepted=[])
+            self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi')
+        self.pump(0.2)
+        panel = lambda: (h.notice_text.cget('text'), h.again.cget('text'), h.report_this.cget('text'),       # noqa: E731
+                         h.again.winfo_manager(), h.report_this.winfo_manager())
+        self.assertEqual(panel(), ('Draft Helper stopped because of an error.', 'Start', 'Report this problem', 'grid', 'grid'))
+        self.assertNotIn(hub.LOGS, h.notice_text.cget('text'))
+        # cạnh nhau, rộng bằng nhau, cùng kiểu với các nút khác của khung thông báo
+        self.assertEqual([(int(b.grid_info()['row']), int(b.grid_info()['column'])) for b in (h.again, h.report_this)], [(1, 0), (1, 1)])
+        self.assertEqual(h.again.winfo_width(), h.report_this.winfo_width())
+        self.assertEqual((h.report_this.cget('font'), h.report_this.cget('bg'), h.report_this.cget('relief')),
+                         (h.cancel.cget('font'), h.cancel.cget('bg'), 'flat'))
+        h.set_language('vi')
+        self.assertEqual(panel()[:3], ('Draft Helper đã dừng vì gặp lỗi.', 'Bắt đầu', 'Báo lỗi này'))
+        h.set_language('en')
+        h.report_this.invoke()
+        rw = report.window('draft-helper').report
+        self.assertEqual((rw.kind, rw.ctx['tool'], rw.ctx['key']), ('bug', 'Draft Helper', 'draft-helper'))
+        self.assertIn('\nDraft Helper: stopped, exit code 3\n', rw.details)
+        # dòng lỗi lên đầu (ô thông tin kỹ thuật chỉ hiện dòng đầu), rồi các khung của Traceback cuối, không có 'first'
+        self.assertIn('\nLast error: ValueError: boom\n  File ', rw.details)
+        self.assertNotIn('first', rw.details)
+        rw.close()
+        _, m = self.menu(got)                                                       # menu dưới Arky: cũng có lỗi đó
+        m.invoke(m.index('end') - 1)
+        self.assertIn('\nLast error: ValueError: boom\n', report.window('draft-helper').report.details)
+        report.window('draft-helper').report.close()
+
+        with self.crashing('second'):                                               # mở lại: log cũ thành .prev.log
+            h.again.invoke()
+            self.assertEqual((h.again.winfo_manager(), h.report_this.winfo_manager()), ('', ''))        # đang mở: không có nút
+            self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi lần nữa')
+        self.assertTrue(read_text(os.path.join(hub.LOGS, 'draft-helper.prev.log')).startswith('first\nTraceback'))
+        self.assertTrue(read_text(os.path.join(hub.LOGS, 'draft-helper.log')).startswith('second\nTraceback'))
+
+        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):     # thoát với mã 0: không phải lỗi
+            h.again.invoke()
+            self.wait(lambda: self.draft.proc is None, what='thoát')
+        self.assertIn('already open', h.notice_text.cget('text'))
+        self.assertEqual((h.again.winfo_manager(), h.report_this.winfo_manager()), ('grid', ''))
+        self.assertEqual(h.tool_error(self.draft), '')
+        self.assertIn('\nDraft Helper: stopped, exit code 0\n', report.details_text(h.report_ctx(self.draft), 'en'))
+        h.select(self.shop)                                                         # cảnh báo trước tool tự bấm: không có nút
+        self.assertIn('clicks inside the game', h.notice_text.cget('text'))
+        self.assertEqual(h.report_this.winfo_manager(), '')
+        self.assertEqual(got.browser, [])
+
+    def test_tool_logs_are_utf8(self):
+        """logs/<tool>.log là UTF-8 (PYTHONIOENCODING cho tool, như bản .exe), không theo bảng mã ANSI của Windows: thư mục người
+        dùng có dấu trong lỗi của tool đọc lại đúng chữ, nên report.scrub che được (trước đây 'ễ' thành \\u1ec5, 'à' thành byte
+        0xE0 rồi thành dấu hỏi: tên lọt ra ngoài)."""
+        home = 'C:\\Users\\Nguyễn Hoàng'
+        path = os.path.join(self.tmp, 'crash_utf8.py')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(f'import sys\nsys.stderr.write("PermissionError: " + {home + chr(92) + "AppData"!r} + "\\n")\nsys.exit(3)\n')
+        envs, real = [], subprocess.Popen
+        with mock.patch.dict(os.environ), mock.patch.object(TestPage, 'command', lambda page: [path]), \
+                mock.patch.object(hub.subprocess, 'Popen', lambda *a, **k: envs.append(k['env']) or real(*a, **k)):
+            for name in ('PYTHONUTF8', 'PYTHONIOENCODING'):    # máy đã bật sẵn UTF-8 cho Python: test không còn ý nghĩa
+                os.environ.pop(name, None)
+            self.open(tool='draft-helper', accepted=[])
+            self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi')
+        self.assertEqual((envs[0]['PYTHONIOENCODING'], envs[0]['ARKYSUITE_LANGUAGE']), ('utf-8:backslashreplace', 'en'))
+        log = os.path.join(hub.LOGS, 'draft-helper.log')
+        with open(log, 'rb') as f:
+            self.assertIn(f'{home}\\AppData'.encode('utf-8'), f.read())
+        tail = hub.log_tail(log)
+        self.assertEqual(tail, f'PermissionError: {home}\\AppData')
+        with mock.patch.dict(os.environ, USERPROFILE=home):
+            self.assertEqual(report.scrub(tail), 'PermissionError: %USERPROFILE%\\AppData')
+
+    def test_log_tail_reads_old_ansi_logs(self):
+        """Log ghi trước bản sửa (bảng mã ANSI của Windows, 'mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó. Log UTF-8
+        bị cắt giữa một chữ nhiều byte (chỉ đọc `size` byte cuối) vẫn là UTF-8: bỏ dòng đầu bị cắt."""
+        path, text = os.path.join(self.tmp, 'old.log'), 'C:\\Users\\Hoàng\\AppData'
+        try:
+            data = text.encode('mbcs', 'strict')
+        except UnicodeEncodeError:
+            self.skipTest('bảng mã ANSI của máy này không có chữ à')
+        self.assertNotEqual(data, text.encode('utf-8'))
+        with open(path, 'wb') as f:
+            f.write(b'Traceback (most recent call last):\r\nPermissionError: ' + data + b'\r\n')
+        self.assertEqual(hub.log_tail(path), f'Traceback (most recent call last):\nPermissionError: {text}')
+        data = ('ễ' * 10 + '\nNguyễn Hoàng\n').encode('utf-8')
+        with open(path, 'wb') as f:
+            f.write(data)
+        self.assertEqual(hub.log_tail(path), 'ễ' * 10 + '\nNguyễn Hoàng')
+        self.assertEqual(hub.log_tail(path, size=len(data) - 1), 'Nguyễn Hoàng')      # bắt đầu ở byte thứ 2 của 'ễ'
+
+    def test_report_menu_asks_the_running_tool(self):
+        """Menu Báo lỗi… / Góp ý… dưới Arky khi tool đang chọn đã mở xong và còn chạy: cửa sổ chung nhờ tool mở cửa sổ của chính
+        nó (hub_link {'report': kind}), không mở cửa sổ thứ hai. Tool vừa chết (cửa sổ chung chưa biết), đang mở hay chưa mở:
+        cửa sổ Báo lỗi của cửa sổ chung như trước."""
+        got = self.reports()
+        self.open(tool='secret-shop', accepted=[])
+        sent, code = io.BytesIO(), [None]
+        self.shop.proc, self.shop.state = types.SimpleNamespace(stdin=sent, poll=lambda: code[0]), {'ready': True}     # tool giả
+        try:
+            for kind, item in (('bug', 1), ('idea', 0)):
+                _, m = self.menu(got)
+                m.invoke(m.index('end') - item)
+                self.assertIsNone(report.window('secret-shop'), kind)
+            self.assertEqual([json.loads(line) for line in sent.getvalue().splitlines()], [{'report': 'bug'}, {'report': 'idea'}])
+            for state, code[0] in (({'ready': True}, 1), ({}, None)):              # vừa chết / đang mở (chưa báo ready)
+                self.shop.state = state
+                _, m = self.menu(got)
+                m.invoke(m.index('end') - 1)
+                rw = report.window('secret-shop').report
+                self.assertEqual((rw.kind, rw.ctx['tool'], rw.ctx['key']), ('bug', 'Secret Shop', 'secret-shop'))
+                rw.close()
+            self.assertEqual(len(sent.getvalue().splitlines()), 2)
+        finally:
+            self.shop.proc, self.shop.state = None, {}
+        _, m = self.menu(got)                                                       # chưa mở
+        m.invoke(m.index('end'))
+        self.assertEqual(report.window('secret-shop').report.kind, 'idea')
+        report.window('secret-shop').report.close()
+        self.assertEqual((got.opened, got.browser), ([], []))
+
+    def test_embedded_tool_gets_the_report_message(self):
+        """hub_link.EmbeddedRoot: tin {'report': kind} của cửa sổ chung gọi on_report của tool; tool chưa gán thì không làm gì."""
+        host = tk.Tk()
+        host.attributes('-alpha', 0.01)
+        frame = tk.Frame(host, container=True, width=40, height=40)
+        frame.pack()
+        host.update_idletasks()
+        # không đọc stdin của test (luồng _read), không ghi tin ra stdout
+        with mock.patch.object(hub_link.threading, 'Thread'), mock.patch.object(hub_link.EmbeddedRoot, '_send', staticmethod(lambda m: None)):
+            root = hub_link.EmbeddedRoot(str(frame.winfo_id()), 'dark')
+            try:
+                root._inbox.put({'report': 'bug'})
+                root._poll()                                                        # mặc định: không làm gì, không lỗi
+                got = []
+                root.on_report = got.append
+                root._inbox.put({'report': 'idea', 'theme': 'light'})
+                root._poll()
+                self.assertEqual(got, ['idea'])
+            finally:
+                root.destroy()
+                host.destroy()
+
+    def test_errors_of_the_hub_itself(self):
+        """Lỗi của chính cửa sổ chung (hàm Tk gọi, sys.excepthook): nối vào logs/hub.log, vẫn in ra như trước, mời báo lỗi một lần
+        mỗi lần chạy, không mời khi một tool đang chạy (lần mời vẫn còn). Có: cửa sổ Báo lỗi của Arkysuite với lỗi đó."""
+        got = self.reports()
+        h = self.open(tool='secret-shop', accepted=[])
+        log = os.path.join(hub.LOGS, 'hub.log')
+        self.assertEqual(h.root.report_callback_exception, h.crashed)
+        self.shop.state['busy'] = True                                              # một tool đang chạy: chỉ ghi lại
+        with mock.patch('sys.stderr', io.StringIO()) as err:
+            h.root.after(0, lambda: 1 / 0)
+            self.pump(0.3)
+        self.assertIn('ZeroDivisionError: division by zero', err.getvalue())
+        self.assertIn('Traceback (most recent call last):', read_text(log))
+        self.assertIn('ZeroDivisionError: division by zero', read_text(log))
+        self.assertEqual(self.dialogs, [])
+        self.shop.state['busy'], self.answer = False, True
+        with mock.patch('sys.stderr', io.StringIO()):
+            h.root.after(0, lambda: {}['missing'])
+            self.pump(0.3)
+        self.assertEqual(self.dialogs, [('Arkysuite', report.text('ask_error', 'en', error="KeyError: 'missing'"), 'error')])
+        win = report.window('hub')
+        rw = win.report
+        self.assertEqual((rw.kind, rw.lang, rw.ctx['tool'], rw.ctx['key']), ('bug', 'en', 'Arkysuite', 'hub'))
+        self.assertIn('\nLast error: Traceback (most recent call last):\n', rw.details)
+        self.assertIn("KeyError: 'missing'", rw.details)
+        self.assertIn('\nSecret Shop: not open', rw.details)
+        self.assertEqual([arc for arc, _, _ in rw.ctx['make_file'](False)], ['logs/hub.log'])
+        # sys.excepthook (lỗi thoát ra ngoài Tk): ghi lại; đã mời rồi thì không mời nữa; chờ đóng cửa sổ Báo lỗi đang mở
+        h.root.after(300, rw.close)
+        start = time.time()
+        try:
+            raise ValueError('after the loop')
+        except ValueError:
+            with mock.patch('sys.stderr', io.StringIO()):
+                h.excepthook(*sys.exc_info())
+        self.assertGreater(time.time() - start, 0.2)
+        self.assertFalse(win.winfo_exists())
+        self.assertIn('ValueError: after the loop', read_text(log))
+        self.assertEqual(len(self.dialogs), 1)
+        with mock.patch('sys.stderr', io.StringIO()) as err:                       # Ctrl+C khi chạy từ dòng lệnh: không phải lỗi
+            h.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
+        self.assertIn('KeyboardInterrupt', err.getvalue())
+        self.assertNotIn('KeyboardInterrupt', read_text(log))
+        self.assertEqual(got.browser, [])
+
+    def test_hub_log_keeps_the_newest_half(self):
+        os.makedirs(hub.LOGS)
+        log = os.path.join(hub.LOGS, 'hub.log')
+        with open(log, 'w', encoding='utf-8', newline='\n') as f:
+            f.writelines(f'old line {i:05d}\n' for i in range(15000))               # 240,000 byte
+        hub.log_error('Traceback (most recent call last):\nValueError: new')
+        size, text = os.path.getsize(log), read_text(log)
+        self.assertTrue(hub.HUB_LOG_MAX // 2 - 16 <= size <= hub.HUB_LOG_MAX // 2, size)
+        self.assertRegex(text, r'^old line \d{5}\n')                                 # bắt đầu ở đầu một dòng
+        self.assertNotIn('old line 00000', text)
+        self.assertIn('old line 14999\n', text)
+        self.assertTrue(text.endswith(f' Arkysuite {hub.VERSION}\nTraceback (most recent call last):\nValueError: new\n\n'), text[-200:])
+        hub.log_error('KeyError: 2')                                                # dưới giới hạn: chỉ nối thêm
+        self.assertTrue(read_text(log).startswith(text))
+        self.assertTrue(read_text(log).endswith('\nKeyError: 2\n\n'))
+
+    def test_main_logs_errors_and_sets_the_excepthook(self):
+        """main: lỗi lúc dựng cửa sổ chung vào logs/hub.log (bản .exe không có cửa sổ dòng lệnh); dựng xong thì sys.excepthook là
+        Hub.excepthook."""
+        made = []
+
+        class Root:
+            def mainloop(self):
+                made.append('loop')
+
+        class Built:
+            def __init__(self, root):
+                made.append(self)
+
+            def excepthook(self, *exc):
+                pass
+
+        def broken(root):
+            raise ValueError('cannot build the window')
+        with mock.patch.object(hub, 'single_instance', return_value=1), mock.patch.object(hub.tk, 'Tk', Root), \
+                mock.patch.object(sys, 'excepthook', sys.excepthook):
+            with mock.patch.object(hub, 'Hub', Built):
+                self.assertEqual(hub.main(), 0)
+                self.assertEqual(sys.excepthook, made[0].excepthook)
+                self.assertEqual(made[1:], ['loop'])
+            with mock.patch.object(hub, 'Hub', broken), self.assertRaises(ValueError):
+                hub.main()
+        self.assertIn('ValueError: cannot build the window', read_text(os.path.join(hub.LOGS, 'hub.log')))
+
 
 class HotkeyTest(unittest.TestCase):
     KEY = 'ctrl+alt+shift+f23'
@@ -577,6 +955,19 @@ class HotkeyTest(unittest.TestCase):
         for bad in ('', 'ctrl', 'f25', 'win+s', 'é'):
             with self.assertRaises(ValueError):
                 hotkey.parse(bad)
+
+
+class NumFmtTest(unittest.TestCase):
+    """shared/numfmt.py: một kiểu ghi số và % cho mọi tool, cả hai thứ tiếng (35,382 và 4.2%, không cách trước %)."""
+
+    def test_formats(self):
+        from numfmt import number, percent, rate      # shared/ đã có trong sys.path (qua hub)
+        self.assertEqual([number(35382), number(5000), number(12.6)], ['35,382', '5,000', '13'])
+        self.assertEqual([percent(0), percent(1), percent(0.73), percent(0.196)], ['0%', '100%', '73%', '20%'])
+        # 0% / 100% chỉ khi chắc chắn; 0.005 làm tròn thành '0%' nên cũng là '<1%'
+        self.assertEqual([percent(0.005), percent(0.004), percent(0.995), percent(0.0051)], ['<1%', '<1%', '>99%', '1%'])
+        self.assertEqual([percent(0.0004, 1), percent(0.9996, 1), percent(0.735, 1)], ['<0.1%', '>99.9%', '73.5%'])
+        self.assertEqual([rate(0.042), rate(0.0074), rate(0.48), rate(0.011)], ['4.2%', '0.74%', '48%', '1.1%'])
 
 
 class VersionTest(unittest.TestCase):
@@ -610,15 +1001,16 @@ class VersionTest(unittest.TestCase):
 
 class IconTest(unittest.TestCase):
     def test_icons_in_a_folder_with_vietnamese_letters(self):
-        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Ủng hộ vẫn đọc
-        được (cv2.imread trả None với đường dẫn như vậy, khi đó mọi tool lỗi ngay lúc mở)."""
+        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Báo lỗi / Góp ý /
+        Ủng hộ vẫn đọc được (cv2.imread trả None với đường dẫn như vậy, khi đó mọi tool lỗi ngay lúc mở)."""
         import ui_style
         folder = tempfile.mkdtemp(suffix='_Đức Nguyễn')
         try:
-            for kind in ('github', 'heart'):
+            self.assertLessEqual({'github', 'heart', 'bug', 'comment'}, set(ui_style.MASK_ICONS))
+            for kind in ui_style.MASK_ICONS:
                 shutil.copy2(os.path.join(ui_style.ASSETS, f'icon_{kind}.png'), folder)
             with mock.patch.object(ui_style, 'ASSETS', folder):
-                for kind in ('github', 'heart'):
+                for kind in ui_style.MASK_ICONS:
                     self.assertIsNotNone(ui_style.bar_icon(kind, 18, '#ffffff'))
         finally:
             shutil.rmtree(folder, ignore_errors=True)
@@ -662,6 +1054,13 @@ class FrozenTest(unittest.TestCase):
             self.assertEqual(run('pyc', 'py', Mode.UNCHECKED_HASH), ('pyc', '__main__', path, [path, '--a']))   # bản dịch sẵn được dùng
             self.assertEqual(run('pyc', 'py', Mode.CHECKED_HASH)[0], 'py')         # không khớp file .py: chạy file .py
             self.assertIs(sys.modules['__main__'], main)                           # như runpy: trả lại __main__ cũ
+
+
+def load_tests(loader, tests, pattern):
+    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), sau các test ở đây."""
+    import test_report
+    tests.addTests(loader.loadTestsFromModule(test_report))
+    return tests
 
 
 if __name__ == '__main__':

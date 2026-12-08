@@ -7,6 +7,7 @@ import faulthandler
 import json
 import os
 import sys
+import time
 import tkinter as tk
 
 folder, sys.argv = sys.argv[1], ['app.py', *sys.argv[2:]]
@@ -27,13 +28,30 @@ tk.Toplevel.__init__ = faint
 app.single_instance = lambda *args: 1
 
 
+def patient(action, secs=2.0):
+    """Windows: file vừa được os.replace / vừa đóng có thể còn bị khoá một lúc (trình diệt virus quét) → PermissionError.
+    Thử lại tới `secs` giây (lỗi này từng làm bộ test cửa sổ chung đỏ chập chờn)."""
+    end = time.time() + secs
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.05)
+
+
+def read_text(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
 def follow(a):
     faulthandler.dump_traceback_later(8)                        # giao diện treo quá 8 giây: ghi ra log chỗ đang kẹt
     path = os.path.join(TMP, key + '.cmd')
     if os.path.exists(path):
-        with open(path, encoding='utf-8') as f:
-            code = f.read()
-        os.remove(path)
+        code = patient(lambda: read_text(path))
+        patient(lambda: os.remove(path))                        # xoá xong mới chạy: không bao giờ chạy một lệnh hai lần
         scope = {'a': a, 'app': app, 'tk': tk}
         try:
             exec(code, scope)
@@ -42,7 +60,7 @@ def follow(a):
             out = f'ERROR {e!r}'
         with open(path + '.tmp', 'w', encoding='utf-8') as f:
             json.dump(out, f)
-        os.replace(path + '.tmp', os.path.join(TMP, key + '.out'))
+        patient(lambda: os.replace(path + '.tmp', os.path.join(TMP, key + '.out')))
     a.root.after(50, follow, a)
 
 
@@ -109,6 +127,9 @@ elif key == 'auto-repeat-battle':
             return 5
     app.RepeatBot = FakeRepeat
     app.App = watched(app.App)
+elif key == 'gear-check':
+    real = app.App
+    app.App = watched(lambda root, *args: real(root, settings=os.path.join(TMP, 'gear_settings.json')))
 else:
     paths = {k: os.path.join(TMP, v) for k, v in (('settings', 'draft_settings.json'), ('owned', 'owned.txt'), ('out', 'drafts'),
                                                   ('record_db', 'my_matches.db'), ('update_state', 'update.json'))}

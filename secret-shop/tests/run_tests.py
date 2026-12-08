@@ -13,7 +13,7 @@ TESTS = ['test_i18n', 'test_parse_int', 'test_limits_ui', 'test_flow', 'test_ref
          'test_connection', 'test_skin', 'test_after_buy', 'test_buy_popup',
          'test_stop_fixes', 'test_history_find',
          'test_pause_settings', 'test_stop_key', 'test_emulator',
-         'test_emu_capture', 'test_maatouch', 'test_emu_speed']
+         'test_emu_capture', 'test_maatouch', 'test_emu_speed', 'test_planner', 'test_report_ui']
 
 
 def main():
