@@ -19,7 +19,7 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 | [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt; tính số lần refresh cần cho mục tiêu triệu hồi (từ bản 2.4.0) | Có |
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn, ví dụ cho nhiệm vụ Specialty Change | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena và gợi ý pre-ban, pick, ban cuối; cho biết ai đi trước (từ bản 2.4.0) | Không |
-| [Gear Check](../gear-check/docs/README.vi.md) | Chấm điểm một món đồ, cho biết điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp (từ bản 2.4.0) | Không |
+| [Gear Check](../gear-check/docs/README.vi.md) | Chấm điểm một món đồ đúng như điểm game hiện (Equipment Score), cho biết điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp (từ bản 2.4.0) | Không |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
 ![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)

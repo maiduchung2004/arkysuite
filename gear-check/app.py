@@ -4,8 +4,8 @@
     pythonw app.py                          # chạy riêng
     pythonw app.py --embed <khung> <màu>    # trong cửa sổ chung Arkysuite
 
-Người chơi gõ chỉ số của một trang bị (thẻ Trang bị); thẻ Điểm hiện gear score, điểm sau khi reforge (đồ cấp 85 ở +15) và,
-nếu chưa tới +15, kết quả giả lập các lần cường hoá còn lại kèm lời khuyên có nên cường hoá tiếp không (score.py).
+Người chơi gõ chỉ số của một trang bị (thẻ Trang bị; tool tự tính giá trị chỉ số chính); thẻ Điểm hiện Equipment Score như trong
+game, điểm sau khi reforge (đồ cấp 85 ở +15) và, nếu chưa tới +15, kết quả giả lập các lần cường hoá còn lại kèm lời khuyên có nên cường hoá tiếp không (score.py).
 Đọc trang bị từ cửa sổ game: để sau.
 """
 import argparse
@@ -46,7 +46,8 @@ DEBOUNCE = 200                              # mili giây: gõ xong chừng này 
 ADVICE = {score.KEEP: 'ok', score.MAYBE: 'warn', score.STOP: 'bad'}            # màu nhãn lời khuyên
 VERDICT = {'great': 'ok', 'good': 'accent', 'weak': 'bad'}
 EMPTY_ITEM = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'main': None, 'subs': [{'stat': None, 'value': None}] * ROWS}
-DEFAULTS = {'theme': 'dark', 'topmost': False, 'language': None, 'pos': None, 'target': 60,
+# target_score: điểm mục tiêu theo Equipment Score của game (khoá mới: 'target' cũ là gear score của Fribbels, thấp hơn ~25)
+DEFAULTS = {'theme': 'dark', 'topmost': False, 'language': None, 'pos': None, 'target_score': 85,
             'item': EMPTY_ITEM}             # language None: theo ngôn ngữ của Windows
 
 
@@ -57,10 +58,12 @@ def clean_item(got):
     subs = got.get('subs') if isinstance(got.get('subs'), list) else []
     subs = [s if isinstance(s, dict) else {} for s in subs[:ROWS]] + [{}] * (ROWS - len(subs[:ROWS]))
     number = lambda x, low, high: type(x) is int and low <= x <= high
-    # cấp: đúng kiểu int (85.0 == 85 nhưng '85.0' trong ô Cấp làm int() lỗi lúc mở tool)
+    enhance = got.get('enhance') if number(got.get('enhance'), 0, score.MAX_ENHANCE) else 0
+    # cấp: đúng kiểu int (85.0 == 85 nhưng '85.0' trong ô Cấp làm int() lỗi lúc mở tool); cường hoá: về mốc ngay dưới
+    # (ô Cường hoá chỉ có các mốc +0, +3, … +15)
     return {'level': got.get('level') if type(got.get('level')) is int and got.get('level') in score.LEVELS else 85,
             'rarity': got.get('rarity') if got.get('rarity') in score.RARITIES else 'Epic',
-            'enhance': got.get('enhance') if number(got.get('enhance'), 0, score.MAX_ENHANCE) else 0,
+            'enhance': enhance - enhance % score.ROLL_EVERY,
             'main': got.get('main') if got.get('main') in score.STATS else None,
             'subs': [{'stat': s.get('stat') if s.get('stat') in score.STATS else None,
                       'value': s.get('value') if number(s.get('value'), 1, 9999) else None} for s in subs]}
@@ -74,12 +77,12 @@ def load_settings(path=SETTINGS):
     except (OSError, ValueError):
         got = {}
     got = got if isinstance(got, dict) else {}
-    pos, target = got.get('pos'), got.get('target')
+    pos, target = got.get('pos'), got.get('target_score')
     known = lambda x, names: isinstance(x, str) and x in names        # list / dict không băm được: `in` dict sẽ lỗi
     good = {'theme': known(got.get('theme'), PALETTES), 'topmost': type(got.get('topmost')) is bool,
             'language': known(got.get('language'), i18n.LANGUAGES),
             'pos': isinstance(pos, list) and len(pos) == 2 and all(type(x) is int for x in pos),
-            'target': 'target' in got and (target is None or (type(target) is int and 0 < target < 1000)),   # None = ô trống
+            'target_score': 'target_score' in got and (target is None or (type(target) is int and 0 < target < 1000)),  # None: trống
             'item': 'item' in got}
     cfg = {k: got[k] if good[k] else v for k, v in DEFAULTS.items()}
     cfg['item'] = clean_item(cfg['item'])
@@ -130,7 +133,8 @@ def evaluate(item, target):
     """Kết quả cho trang bị `item` (dạng clean_item) và điểm mục tiêu `target` (None = chưa nhập). Trả về dict:
     state: 'incomplete' (còn thiếu) / 'bad' (nhập sai, chưa tính được) / 'ok'; hint: (khoá chữ, tham số) hoặc None;
     marks: tên các ô cần sửa (viền đỏ): 'rarity', 'enhance', 'main', 'stat<dòng>', 'value<dòng>';
-    rolls: {số dòng: số lần roll}; khi 'ok' thêm score, odd, level, enhance. Có giá trị không thể có (odd): chỉ có điểm
+    rolls: {số dòng: số lần roll}; main_shown: (chỉ số chính, giá trị như game hiện) hoặc None; khi 'ok' thêm score
+    (Equipment Score), fribbels (gear score của Fribbels), odd, level, enhance. Có giá trị không thể có (odd): chỉ có điểm
     hiện tại, không đoán số roll, không giả lập, không có khả năng, lời khuyên hay đánh giá. Còn lại: reforged (cấp 85 ở
     +15), sim + chance + pct + advice (chưa tới +15) hoặc final + verdict (đã +15)."""
     level, rarity, main = item['level'], item['rarity'], item['main']
@@ -139,7 +143,8 @@ def evaluate(item, target):
     rows = item['subs']
     chosen = [r['stat'] for r in rows if r['stat']]
     filled = [(i, r['stat'], r['value']) for i, r in enumerate(rows) if r['stat'] and r['value']]
-    view = {'state': 'incomplete', 'hint': None, 'rolls': {}, 'marks': set()}
+    view = {'state': 'incomplete', 'hint': None, 'rolls': {}, 'marks': set(),
+            'main_shown': (main, score.main_shown(main, level, enhance)) if main else None}
     same = {f'stat{i}' for i, r in enumerate(rows) if r['stat'] and (r['stat'] == main or chosen.count(r['stat']) > 1)}
     if same:                                        # trùng chỉ số chính hoặc trùng nhau: tô đỏ các ô trùng
         view.update(state='bad', hint=('hint_same', {}), marks=same | ({'main'} if main in chosen else set()))
@@ -160,7 +165,8 @@ def evaluate(item, target):
         return view
     subs = [(s, v) for _, s, v in filled]
     rolls, odd = score.infer_rolls(subs, rarity, enhance, level)
-    view.update(state='ok', odd=odd, score=score.gear_score(subs), level=level, enhance=enhance)
+    view.update(state='ok', odd=odd, score=score.game_score(main, subs, level, enhance), fribbels=score.fribbels_score(subs),
+                level=level, enhance=enhance)
     if odd:                     # giá trị không thể có: không kết luận gì từ chúng, chỉ nói cần kiểm tra gì
         where = {'level': level, 'rarity': rarity, 'enhance': enhance}
         wrong = score.misfits(subs, rarity, enhance, level)
@@ -186,7 +192,7 @@ def evaluate(item, target):
         return view
     view['rolls'] = {i: n for (i, _, _), n in zip(filled, rolls)}
     if level == score.REFORGE_LEVEL and enhance >= score.MAX_ENHANCE:
-        view['reforged'] = score.final_score(subs, rolls, level, enhance)
+        view['reforged'] = score.final_score(main, subs, rolls, level, enhance)
     if enhance < score.MAX_ENHANCE:
         sims = score.simulate(main, subs, rarity, enhance, level, trials=TRIALS)
         view['sim'] = {'median': score.percentile(sims, 50), 'p10': score.percentile(sims, 10),
@@ -237,7 +243,7 @@ class App:
         self.skin.apply(self.palette())
         self.build()
         self.show_item(self.cfg['item'])
-        self.target_var.set('' if self.cfg['target'] is None else str(self.cfg['target']))
+        self.target_var.set('' if self.cfg['target_score'] is None else str(self.cfg['target_score']))
         self.loading = False
         self.apply_theme()
         self.recalc()
@@ -315,13 +321,16 @@ class App:
         names = [score.NAMES[s] for s in score.STATS]
         self.level_box = self.combo(grid, [str(n) for n in score.LEVELS], 8)
         self.rarity_box = self.combo(grid, list(score.RARITIES), 8)
-        self.enhance_box = self.combo(grid, [f'+{n}' for n in range(score.MAX_ENHANCE + 1)], 8)
+        self.enhance_box = self.combo(grid, [f'+{n}' for n in score.ENHANCE_STEPS], 8)      # chỉ các mốc +0, +3, … +15
         self.main_box = self.combo(grid, names, 22)
         for row, (key, box) in enumerate((('lbl_level', self.level_box), ('lbl_rarity', self.rarity_box),
                                           ('lbl_enhance', self.enhance_box), ('lbl_main', self.main_box))):
             self._tr(ttk.Label(grid, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w', padx=(0, px(12)),
                                                                      pady=px(2))
             box.grid(row=row, column=1, sticky='w', pady=px(2))
+        # giá trị chỉ số chính do tool tính (theo cấp, chỉ số và mức cường hoá), như game hiện: không có ô nhập
+        self.main_value = ttk.Label(grid, style='Card.TLabel')
+        self.main_value.grid(row=3, column=2, sticky='w', padx=(px(8), 0), pady=px(2))
         table = ttk.Frame(body, style='CardInner.TFrame')
         table.pack(fill='x', pady=(px(14), 0))
         self._tr(ttk.Label(table, style='CardStrong.TLabel'), 'lbl_subs').grid(row=0, column=0, sticky='w')
@@ -366,6 +375,7 @@ class App:
         self.empty = ttk.Label(body, style='CardBody.TLabel', justify='left', wraplength=wrap)     # chữ theo trạng thái: render()
         self.score_label = ttk.Label(body, style='Score.TLabel')
         self.reforge_label = ttk.Label(body, style='Big.TLabel')
+        self.fribbels_label = ttk.Label(body, style='CardMuted.TLabel')     # gear score của Fribbels: dòng nhỏ để so
         self.plan = ttk.Frame(body, style='CardInner.TFrame')
         ttk.Separator(self.plan).pack(fill='x', pady=(0, px(10)))
         self.plan_title = ttk.Label(self.plan, style='Section.TLabel')
@@ -535,8 +545,8 @@ class App:
         if self.calc_job:
             self.root.after_cancel(self.calc_job)
         self.calc_job = None
-        self.cfg['item'], self.cfg['target'] = self.read_item(), self.read_target()
-        self.view = evaluate(self.cfg['item'], self.cfg['target'])
+        self.cfg['item'], self.cfg['target_score'] = self.read_item(), self.read_target()
+        self.view = evaluate(self.cfg['item'], self.cfg['target_score'])
         self.render()
         self.save()
 
@@ -552,6 +562,8 @@ class App:
         marks = v.get('marks', ())                  # ô cần sửa: viền đỏ (sửa xong, lần tính sau hết đỏ)
         for key, box in (('rarity', self.rarity_box), ('enhance', self.enhance_box), ('main', self.main_box)):
             box.configure(style='Bad.Card.TCombobox' if key in marks else 'Card.TCombobox')
+        shown = v.get('main_shown')
+        self.main_value.configure(text='' if not shown else numfmt.number(shown[1]) + ('%' if shown[0] in score.PERCENT else ''))
         for i, row in enumerate(self.rows):
             stat = {name: key for key, name in score.NAMES.items()}.get(row['box'].get())
             row['unit'].configure(text='%' if stat in score.PERCENT else '')
@@ -565,7 +577,7 @@ class App:
         elif not hint and v['state'] == 'ok':
             hint = ('hint_rolls', {})
         self.hint.configure(text=t(hint[0], **hint[1]) if hint else '', style='CardWarn.TLabel' if warn else 'CardMuted.TLabel')
-        for widget in (self.empty, self.score_label, self.reforge_label, self.plan):
+        for widget in (self.empty, self.score_label, self.reforge_label, self.fribbels_label, self.plan):
             widget.pack_forget()
         for widget in (self.line1, self.line2, self.advice, self.plan_note, self.check):
             widget.pack_forget()
@@ -578,18 +590,20 @@ class App:
             color, status = ('warn', t('st_check')) if bad else ('muted', t('st_enter'))
             return self.show_status(color, status)
         num = numfmt.number             # mọi số trên thẻ: kiểu của game ở cả hai ngôn ngữ (3,017), như dòng nhắc
-        self.score_label.configure(text=t('gear_score', score=num(v['score'])))
+        self.score_label.configure(text=t('equipment_score', score=num(v['score'])))
         self.score_label.pack(anchor='w')
         if 'reforged' in v:
             self.reforge_label.configure(text=t('after_reforge', score=num(v['reforged'])))
             self.reforge_label.pack(anchor='w', pady=(px(2), 0))
+        self.fribbels_label.configure(text=t('fribbels_score', score=num(v['fribbels'])))
+        self.fribbels_label.pack(anchor='w', pady=(px(4), 0))
         self.plan.pack(fill='x', pady=(px(14), 0))
         if v['odd']:                    # giá trị không thể có: không khả năng, lời khuyên hay đánh giá; chỉ một dòng nhắc
             self.plan_title.configure(text=t('sec_future' if v['enhance'] < score.MAX_ENHANCE else 'sec_target'))
             self.check.configure(text=t('check_first'))
             self.check.pack(anchor='w')
             return self.show_status('warn', t('st_score', score=num(v['score'])))
-        target, color = self.cfg['target'], 'accent'
+        target, color = self.cfg['target_score'], 'accent'
         if 'sim' in v:
             sim = v['sim']
             self.plan_title.configure(text=t('sec_future'))
@@ -633,7 +647,7 @@ class App:
     def report_details(self):
         """Dòng riêng của Gear Check trong phần thông tin kỹ thuật của báo lỗi (nhãn tiếng Anh): điểm mục tiêu, độ hiếm, cấp
         và mức cường hoá của món đồ đang xem."""
-        item, target = self.cfg['item'], self.cfg['target']
+        item, target = self.cfg['item'], self.cfg['target_score']
         return [('Target score', 'not set' if target is None else numfmt.number(target)),
                 ('Item', f"{item['rarity']}, level {item['level']}, +{item['enhance']}")]
 
@@ -644,7 +658,7 @@ class App:
         cfg = dict(self.cfg)
         item = cfg['item']
         values = {'theme': cfg['theme'], 'topmost': cfg['topmost'], 'language': cfg['language'] or 'auto',
-                  'target': 'none' if cfg['target'] is None else cfg['target'], 'level': item['level'],
+                  'target': 'none' if cfg['target_score'] is None else cfg['target_score'], 'level': item['level'],
                   'rarity': item['rarity'], 'enhance': item['enhance'], 'main': item['main'] or 'none'}
         for i, sub in enumerate(item['subs'], 1):
             values[f'sub{i}_stat'], values[f'sub{i}_value'] = sub['stat'] or 'none', sub['value'] or 'none'

@@ -39,7 +39,11 @@ for path, _ in code:
                 wanted |= {node.module} | ({f'{node.module}.{a.name}' for a in node.names} if node.module in ('tkinter', 'concurrent', 'urllib') else set())
 wanted = sorted(n for n in wanted if n.split('.')[0] not in own)
 
-a = Analysis(['hub.py'], pathex=['shared'], datas=datas, hiddenimports=wanted, excludes=['matplotlib', 'PIL', 'pytest', 'pyflakes'])
+# The shared modules stay only as files in _internal/shared (hub.py adds that folder to sys.path). A second copy inside
+# the .exe would win every import, and its paths from __file__ (assets/, the QR picture) would point one folder too high:
+# 08/12 the tools crashed on assets/icon_github.png once hub.py imported report -> support -> ui_style.
+shared_modules = sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob('shared/*.py'))
+a = Analysis(['hub.py'], datas=datas, hiddenimports=wanted, excludes=['matplotlib', 'PIL', 'pytest', 'pyflakes'] + shared_modules)
 a.binaries = [b for b in a.binaries if 'opencv_videoio_ffmpeg' not in b[0]]      # only for playing video files
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='assets/arkysuite.ico', console=False, upx=False)
