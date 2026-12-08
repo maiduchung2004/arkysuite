@@ -54,7 +54,7 @@
     </g></g>
     <rect x="4.5" y="4.5" width="503" height="503" rx="111.5" fill="none" stroke="#16325c" stroke-width="9"/>
   </g>
-  <!-- cỡ vừa: 32 đến 48 px, nét dày hơn, mắt miệng to hơn -->
+  <!-- cỡ vừa: 32 đến 48 px, nét dày hơn, mắt miệng to hơn, có viền -->
   <g id="medium" display="none" clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.6352) translate(-122 14)">
     <clipPath id="me1">
     <path d="M178 54 C236 130 300 180 345 222 C386 264 416 304 436 342 L310 470 C262 424 240 352 230 290 C222 220 208 140 178 54 Z"/>
@@ -103,7 +103,10 @@
     <g transform="translate(680 488) scale(1.15) translate(-680 -470)">
     <path d="M641 484 C662 487 680 478 694 470 C701 477 709 482 719 482 C723 508 718 534 700 547 C682 559 656 560 643 547 C627 532 624 506 641 484 Z" fill="#e8636f" stroke="#16325c" stroke-width="11" stroke-linejoin="round"/>
     </g>
-  </g></g>
+  </g>
+    <!-- viền như cỡ lớn, dày hơn: ô icon không lẫn vào thanh tác vụ sáng (mép mây trắng) -->
+    <rect x="8.5" y="8.5" width="495" height="495" rx="107.5" fill="none" stroke="#16325c" stroke-width="17"/>
+  </g>
   <!-- cỡ nhỏ: tới 24 px, chỉ có đầu -->
   <g id="small" display="none" clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.7420) translate(-196 -60)">
     <clipPath id="se1">
