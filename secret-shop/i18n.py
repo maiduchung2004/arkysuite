@@ -403,7 +403,6 @@ STRINGS = {
     'tip_tracker': {'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)', 'en': 'Show the small bar (while running)'},
     'tip_to_light': {'vi': 'Chuyển sang nền sáng', 'en': 'Switch to the light theme'},
     'tip_to_dark': {'vi': 'Chuyển sang nền tối', 'en': 'Switch to the dark theme'},
-    'btn_report': {'vi': 'Báo lỗi', 'en': 'Report a problem'},       # mở cửa sổ Báo lỗi (shared/report.py)
     'err_app': {'vi': 'Đã có lỗi: {e}. Chi tiết: logs\\app_error.log',      # lỗi của cửa sổ (report_error), không phải lần chạy
                 'en': 'Something went wrong: {e}. Details: logs\\app_error.log'},
     'hotkey_press': {'vi': 'Nhấn phím... (Esc: huỷ)', 'en': 'Press keys... (Esc: cancel)'},

@@ -58,60 +58,52 @@ FONT = 'Segoe UI'
 TEXTS = {
     'title_bug': {'en': 'Report a problem', 'vi': 'Báo lỗi'},
     'title_idea': {'en': 'Send feedback', 'vi': 'Góp ý'},
-    'intro_bug': {'en': 'You write the report in your browser, in Vietnamese or English. Arkysuite only adds the technical '
-                        'details below.',
-                  'vi': 'Bạn viết nội dung báo lỗi trên trình duyệt, bằng tiếng Việt hoặc tiếng Anh. Arkysuite chỉ thêm phần '
-                        'thông tin kỹ thuật bên dưới.'},
     'intro_idea': {'en': 'Ideas, wishes and comments are welcome, in Vietnamese or English.',
                    'vi': 'Mọi ý tưởng, mong muốn hay nhận xét đều được đón nhận, viết bằng tiếng Việt hoặc tiếng Anh.'},
     'old_version': {'en': 'You have version {have}; version {latest} is out. Please update first: the problem may already be '
                           'fixed.',
                     'vi': 'Bạn đang dùng bản {have}, đã có bản {latest}. Hãy cập nhật trước: có thể lỗi đã được sửa.'},
     'download': {'en': 'Download', 'vi': 'Tải về'},
-    'details_title': {'en': 'Technical details (added to your report)', 'vi': 'Thông tin kỹ thuật (gửi kèm báo lỗi)'},
     'details_include': {'en': 'Include technical details', 'vi': 'Gửi kèm thông tin kỹ thuật'},
-    'details_scrubbed': {'en': 'Your Windows user name, computer name and folders are replaced with <…>. Please read the text '
-                               'before you send it.',
-                         'vi': 'Tên người dùng Windows, tên máy và thư mục đã được thay bằng <…>. Hãy đọc lại trước khi gửi.'},
-    'file_title': {'en': 'Report file (logs and settings, optional)', 'vi': 'File báo lỗi (log và cài đặt, không bắt buộc)'},
+    'details_scrubbed': {'en': '(user and computer names hidden)', 'vi': '(đã che tên người dùng, tên máy)'},
+    'details_show': {'en': 'Show ▸', 'vi': 'Xem ▸'},
+    'details_hide': {'en': 'Hide ▾', 'vi': 'Ẩn ▾'},
+    'file_title': {'en': 'Log file (optional)', 'vi': 'File log (không bắt buộc)'},
     'file_create': {'en': 'Create file', 'vi': 'Tạo file'},
-    'file_pictures': {'en': "Add game screenshots (they can show your in-game name and other players' names)",
-                      'vi': 'Thêm ảnh chụp game (ảnh có thể hiện tên trong game của bạn và của người chơi khác)'},
-    'file_drafts': {'en': "Add recorded draft pictures (they show both players' names)",
-                    'vi': 'Thêm ảnh lượt draft đã lưu (ảnh có tên của cả hai người chơi)'},
-    'file_done': {'en': '{name} ({size} MB). Attach it on the form.', 'vi': '{name} ({size} MB). Đính kèm file này vào form.'},
+    'file_pictures': {'en': 'Add game screenshots (they show player names), then press Create again',
+                      'vi': 'Kèm ảnh chụp game (có tên người chơi), rồi bấm Tạo lại'},
+    'file_drafts': {'en': 'Add recorded draft pictures (they show both players\' names), then press Create again',
+                    'vi': 'Kèm ảnh lượt draft đã lưu (có tên hai người chơi), rồi bấm Tạo lại'},
+    'file_done': {'en': 'File created ({size} MB). Attach it on the form.', 'vi': 'Đã tạo file ({size} MB). Đính kèm vào form.'},
+    'file_again': {'en': 'Create again', 'vi': 'Tạo lại'},
     'file_show': {'en': 'Show in folder', 'vi': 'Mở thư mục chứa file'},
     'file_busy': {'en': 'A run is going: the file is made without the self-test.',
                   'vi': 'Tool đang chạy: file được tạo mà không có phần tự kiểm tra.'},
     'file_making': {'en': 'Creating the file…', 'vi': 'Đang tạo file…'},
     'file_failed': {'en': 'The file could not be created: {error}', 'vi': 'Không tạo được file: {error}'},
     'go_github': {'en': 'Continue on GitHub', 'vi': 'Tiếp tục trên GitHub'},
-    'go_github_note': {'en': 'Public. Needs a free GitHub account.', 'vi': 'Công khai. Cần tài khoản GitHub (miễn\u00a0phí).'},   # \u00a0 = dấu cách không tách dòng: không để 'phí).' một mình ở dòng sau
+    'go_github_note': {'en': 'Public, needs a GitHub account', 'vi': 'Công khai, cần tài khoản GitHub'},
     'go_private': {'en': 'Send privately', 'vi': 'Gửi riêng'},
-    'go_private_note': {'en': 'No account needed. Only the developer reads it.',
-                        'vi': 'Không cần tài khoản. Chỉ người làm Arkysuite đọc được.'},
-    'next_bug': {'en': 'Your browser is open. Write what happened, then press the send button at the bottom of the form (on '
-                       'GitHub: the green Create button). Nothing is posted until you press it. If the technical details box '
-                       'is empty, paste them with Ctrl+V.',
-                 'vi': 'Trình duyệt đã mở. Viết lại chuyện đã xảy ra rồi bấm nút gửi ở cuối form (trên GitHub là nút xanh '
-                       'Create). Chưa có gì được đăng cho tới khi bạn bấm nút đó. Nếu ô thông tin kỹ thuật trống, bấm Ctrl+V '
-                       'để dán.'},
+    'go_private_note': {'en': 'No account, only the developer reads it', 'vi': 'Không cần tài khoản, chỉ tác giả đọc'},
+    'next_bug': {'en': 'Your browser is open. Write what happened, then press the send button at the bottom of the form. If '
+                       'the technical details box is empty, press Ctrl+V.',
+                 'vi': 'Trình duyệt đã mở. Viết chuyện đã xảy ra rồi bấm nút gửi ở cuối form. Nếu ô thông tin kỹ thuật trống, '
+                       'bấm Ctrl+V.'},
     'next_idea': {'en': 'Your browser is open. Write your idea, then press the send button at the bottom of the form.',
                   'vi': 'Trình duyệt đã mở. Viết góp ý của bạn rồi bấm nút gửi ở cuối form.'},
-    'next_file': {'en': '{name} is ready: drag it into the form (on GitHub: into the "What happened?" box).',
-                  'vi': '{name} đã sẵn sàng: kéo thả file vào form (trên GitHub: vào ô "Chuyện gì đã xảy ra?").'},
+    'next_file': {'en': 'Drag the report file into the form (Show in folder finds it).',
+                  'vi': 'Kéo thả file báo lỗi vào form (Mở thư mục chứa file để tìm).'},
     'next_hidden': {'en': "If you don't see your browser, it may be behind the game window.",
                     'vi': 'Nếu không thấy trình duyệt, có thể nó đang nằm sau cửa sổ game.'},
-    'thanks': {'en': 'Thank you! Every report is read. Serious problems are fixed in a quick update; ideas are collected for '
-                     'the next version.',
-               'vi': 'Cảm ơn bạn! Mọi báo lỗi đều được đọc. Lỗi nặng được sửa trong bản cập nhật sớm; góp ý được gom lại cho '
-                     'bản sau.'},
-    'copy_again': {'en': 'Copy again', 'vi': 'Chép lại'},
+    'thanks': {'en': 'Thank you! Every report and idea is read.', 'vi': 'Cảm ơn bạn! Mọi báo lỗi và góp ý đều được đọc.'},
     'open_again': {'en': 'Open the page again', 'vi': 'Mở lại trang'},
     'close': {'en': 'Close', 'vi': 'Đóng'},
     'no_browser': {'en': 'Your browser did not open. Copy this link into it:',
                    'vi': 'Không mở được trình duyệt. Hãy chép đường dẫn này vào trình duyệt:'},
     'copy_link': {'en': 'Copy link', 'vi': 'Chép đường dẫn'},
+    'copy_details': {'en': 'Copy details', 'vi': 'Chép thông tin'},
+    'next_paste_details': {'en': 'If the technical details box is empty, press Copy details, then Ctrl+V.',
+                           'vi': 'Nếu ô thông tin kỹ thuật trống, bấm Chép thông tin rồi Ctrl+V.'},
     'ask_error': {'en': 'Something went wrong: {error}\n\nReport this problem? You see everything before it leaves your PC.',
                   'vi': 'Đã có lỗi: {error}\n\nBáo lỗi này? Bạn sẽ xem hết nội dung trước khi nó rời khỏi máy.'},
 }
@@ -640,9 +632,12 @@ class _Check:
                               highlightbackground=c['bg'], highlightcolor=c['accent'])
         self.frame.check = self                     # widgets[...] là khung này; test bấm qua frame.check.toggle()
         self.size = px(16)
-        line = tkfont.Font(root=parent, family=FONT, size=10).metrics('linespace')
+        # tâm ô ngang tâm chữ thường / chữ hoa của dòng đầu (0,3 em trên đường chân chữ), không phải tâm cả dòng: dòng chữ
+        # Segoe UI chừa chỗ cho dấu tiếng Việt phía trên nên tâm dòng cao hơn chữ ~4 px, ô trông bị lệch lên (Đại ca 08/12)
+        ascent = tkfont.Font(root=parent, family=FONT, size=10).metrics('ascent')
+        em = parent.winfo_fpixels('1p') * 10
         self.box = tk.Label(self.frame, bg=c['bg'], bd=0)
-        self.box.pack(side='left', anchor='n', pady=(max(0, (line - self.size) // 2), 0))
+        self.box.pack(side='left', anchor='n', pady=(max(0, round(1 + ascent - 0.3 * em - self.size / 2)), 0))   # 1: pady của nhãn
         self.label = tk.Label(self.frame, text=label, bg=c['bg'], fg=c['fg'], font=(FONT, 10), justify='left', anchor='w',
                               wraplength=owner.inner - self.size - px(12))
         self.label.pack(side='left', fill='x', padx=(px(8), 0))
@@ -748,7 +743,8 @@ class ReportWindow:
     các khoá cả hai có: bg, panel, hover, fg, muted, border, accent, bad. Các widget có tên nằm trong `widgets` (cho test)."""
     WIDTH = 520             # px ở tỉ lệ 100 %
     ENTER_WAIT = 0.6        # giây đầu sau khi mở cửa sổ: bỏ qua Enter (Enter vừa bấm "Có" ở hộp hỏi, hay đang giữ Enter)
-    SHORT_DETAILS = 4       # số dòng của ô thông tin kỹ thuật khi cửa sổ cao hơn màn hình (bình thường 7)
+    DETAILS_LINES = 7       # số dòng của ô thông tin kỹ thuật
+    SHORT_DETAILS = 4       # số dòng của ô đó khi cửa sổ cao hơn màn hình
 
     def __init__(self, parent, kind, ctx, colors, lang):
         self.kind, self.ctx, self.c, self.lang = kind, ctx, colors, lang
@@ -779,10 +775,6 @@ class ReportWindow:
         self.win.update_idletasks()
         left, top, right, bottom = self.work_area(owner)
         bar = self.px(40)                           # thanh tiêu đề và viền (reqheight chỉ tính phần trong)
-        box = self.widgets.get('details_box')
-        if box is not None and self.win.winfo_reqheight() + bar > bottom - top:
-            box.configure(height=self.SHORT_DETAILS)        # vẫn cao hơn vùng màn hình: ô thông tin thấp lại (cuộn được)
-            self.win.update_idletasks()
         w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
         x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
         y = owner.winfo_rooty() + (owner.winfo_height() - h) // 3
@@ -824,7 +816,6 @@ class ReportWindow:
         self.body = tk.Frame(self.win, bg=self.c['bg'], padx=self.pad, pady=self.px(16))
         self.body.pack(fill='both', expand=True)
         tk.Frame(self.body, bg=self.c['bg'], width=self.inner, height=1).pack()     # cố định bề rộng: chữ xuống dòng bên trong
-        self.label(self.body, 'heading', text('title_' + self.kind, self.lang), font=(FONT + ' Semibold', 11))
         return self.body
 
     def label(self, parent, name, value, fg=None, font=(FONT, 10), pady=(0, 0), wrap=None):
@@ -834,9 +825,6 @@ class ReportWindow:
         w.pack(fill='x', anchor='w', pady=pady)
         self.widgets[name] = w
         return w
-
-    def section(self, parent, key):
-        return self.label(parent, key, text(key, self.lang), font=(FONT + ' Semibold', 10), pady=(self.px(14), self.px(4)))
 
     def button(self, parent, name, label, command, main=False):
         """Nút phẳng: nút chính tô màu nhấn, nút khác nền panel viền 1 px; rê chuột đổi màu; viền focus khi chọn bằng Tab.
@@ -903,7 +891,8 @@ class ReportWindow:
     def main_panel(self):
         c, px = self.c, self.px
         body = self.new_body()
-        self.label(body, 'intro', text('intro_' + self.kind, self.lang), pady=(px(4), 0))
+        if self.kind == 'idea':                     # báo lỗi: không có câu giới thiệu, chỉ những gì cần chọn (Đại ca 08/12)
+            self.label(body, 'intro', text('intro_idea', self.lang), pady=(px(4), 0))
         if self.kind == 'bug':
             have, latest = self.ctx.get('version', ''), _call(self.ctx, 'latest')
             if _version(latest) and _version(latest) > _version(have):
@@ -921,9 +910,10 @@ class ReportWindow:
         row.pack(fill='x', pady=(px(18), 0))
         row.columnconfigure((0, 1), weight=1, uniform='go')
         gap = px(12)
-        for col, route in enumerate(('github', 'private')):
+        # Gửi riêng là nút chính, bên trái (Enter bấm nút này): phần lớn người chơi không có tài khoản GitHub (Đại ca 08/12)
+        for col, route in enumerate(('private', 'github')):
             b = self.button(row, 'go_' + route, text('go_' + route, self.lang), lambda r=route: self.go(r),
-                            main=route == 'github')
+                            main=route == 'private')
             b.master.grid(row=0, column=col, sticky='ew', padx=(0, gap // 2) if col == 0 else (gap // 2, 0))
             note = tk.Label(row, text=text(f'go_{route}_note', self.lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9),
                             justify='left', anchor='nw', wraplength=(self.inner - gap) // 2)
@@ -931,11 +921,18 @@ class ReportWindow:
             self.widgets[f'go_{route}_note'] = note
 
     def details_part(self, body):
+        """Một dòng: ô tích Gửi kèm thông tin kỹ thuật, ghi chú đã che tên, nút chữ Xem ▸ mở / đóng ô chữ (đóng sẵn: cửa sổ
+        gọn; người chơi vẫn xem được hết trước khi gửi)."""
         c, px = self.c, self.px
-        self.section(body, 'details_title')
+        row = tk.Frame(body, bg=c['bg'])
+        row.pack(fill='x', pady=(px(12), 0))
+        toggle = tk.Label(row, text=text('details_show', self.lang), bg=c['bg'], fg=c['accent'], font=(FONT, 10),
+                          cursor='hand2', takefocus=1, highlightthickness=px(1), highlightbackground=c['bg'],
+                          highlightcolor=c['accent'])
+        toggle.pack(side='right', anchor='n')
+        self.widgets['details_toggle'] = toggle
         box = tk.Frame(body, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
-        box.pack(fill='x')
-        view = tk.Text(box, height=7, width=1, wrap='word', font=(FONT, 9), bg=c['panel'], fg=c['fg'], relief='flat', bd=0,
+        view = tk.Text(box, height=self.DETAILS_LINES, width=1, wrap='word', font=(FONT, 9), bg=c['panel'], fg=c['fg'], relief='flat', bd=0,
                        highlightthickness=0, padx=px(8), pady=px(6), insertbackground=c['fg'], selectbackground=c['accent'],
                        selectforeground=self.on_accent, inactiveselectbackground=c['hover'], cursor='arrow',
                        takefocus=1)                 # Tab tới được (ô 'disabled' mặc định bị Tab bỏ qua), phím mũi tên cuộn
@@ -954,33 +951,68 @@ class ReportWindow:
         view.bind('<FocusIn>', lambda e: box.configure(highlightbackground=c['accent']))
         view.bind('<FocusOut>', lambda e: box.configure(highlightbackground=c['border']))
         self.widgets['details_box'] = view
-        check = _Check(self, body, text('details_include', self.lang), self.include)
-        check.frame.pack(fill='x', pady=(px(6), 0))
+        check = _Check(self, row, text('details_include', self.lang), self.include)
+        check.frame.pack(side='left', anchor='n')
+        toggle.lift()                               # Tab: ô tích trước, rồi Xem ▸ (thứ tự trên màn hình)
         self.widgets['details_include'] = check.frame
         # bỏ tích: chữ trong ô mờ đi (chỉ dòng phiên bản / tool được gửi)
         self.include.trace_add('write', lambda *a: view.winfo_exists() and view.configure(
             fg=c['fg'] if self.include.get() else c['muted']))
-        self.label(body, 'details_scrubbed', text('details_scrubbed', self.lang), fg=c['muted'], font=(FONT, 9),
-                   pady=(px(2), 0))
+        note = tk.Label(row, text=text('details_scrubbed', self.lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9))
+        note.pack(side='left', anchor='n', padx=(px(4), 0), pady=(px(3), 0))
+        self.widgets['details_scrubbed'] = note
+
+        def show(event=None):
+            opened = not box.winfo_manager()
+            if opened:
+                box.pack(fill='x', after=row, pady=(px(6), 0))
+            else:
+                box.pack_forget()
+            toggle.configure(text=text('details_hide' if opened else 'details_show', self.lang))
+            self.keep_on_screen()
+            return 'break'
+        for key in ('<Button-1>', '<space>', '<Return>'):
+            toggle.bind(key, show)
+
+    def keep_on_screen(self):
+        """Cửa sổ vừa cao lên (mở ô thông tin kỹ thuật): ô chữ thấp lại nếu cửa sổ cao hơn vùng màn hình, rồi đẩy cửa sổ lên
+        cho đáy không lọt xuống dưới taskbar."""
+        self.win.update_idletasks()
+        left, top, right, bottom = self.work_area(self.win)
+        bar = self.px(40)
+        box = self.widgets.get('details_box')
+        if box is not None and box.master.winfo_manager():
+            box.configure(height=self.DETAILS_LINES)            # cao lại như thường (vd. cửa sổ đã sang màn hình lớn hơn)
+            self.win.update_idletasks()
+            if self.win.winfo_reqheight() + bar > bottom - top:
+                box.configure(height=self.SHORT_DETAILS)        # vẫn cao hơn vùng màn hình: ô thấp lại (cuộn được)
+                self.win.update_idletasks()
+        h = self.win.winfo_reqheight()
+        if self.win.winfo_y() + h + bar > bottom:
+            self.win.geometry(f'+{self.win.winfo_x()}+{max(top, bottom - h - bar)}')
 
     def file_part(self, body):
+        """Một dòng: File log (không bắt buộc) bên trái, nút Tạo file bên phải. Ô tích kèm ảnh game (ít dùng, có tên người chơi)
+        chỉ hiện sau khi đã tạo file một lần (file_made)."""
         c, px = self.c, self.px
-        self.section(body, 'file_title')
         self.picture_check = None
         kind = self.ctx.get('pictures')
         if kind in ('game', 'drafts'):
             self.picture_check = _Check(self, body, text('file_drafts' if kind == 'drafts' else 'file_pictures', self.lang),
                                         self.pictures)
-            self.picture_check.frame.pack(fill='x', pady=(0, px(6)))
             self.widgets['file_pictures'] = self.picture_check.frame
         self.busy_note = tk.Label(body, text=text('file_busy', self.lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9),
                                   justify='left', anchor='w', wraplength=self.inner)
         self.widgets['file_busy'] = self.busy_note
         self.file_row = tk.Frame(body, bg=c['bg'])
-        self.file_row.pack(fill='x')
-        self.button(self.file_row, 'file_create', text('file_create', self.lang), self.make_file).master.pack(side='left')
+        self.file_row.pack(fill='x', pady=(px(10), 0))
+        title = tk.Label(self.file_row, text=text('file_title', self.lang), bg=c['bg'], fg=c['fg'], font=(FONT, 10))
+        title.pack(side='left')
+        self.widgets['file_title'] = title
+        self.button(self.file_row, 'file_create', text('file_create', self.lang), self.make_file).master.pack(side='right')
         self.show_button = self.button(self.file_row, 'file_show', text('file_show', self.lang),
                                        lambda: self.file and reveal(self.file))
+        self.show_button.master.lower(self.widgets['file_create'].master)    # Tab: Mở thư mục (bên trái) trước Tạo lại
         self.file_note = self.label(body, 'file_done', '', pady=(px(4), 0))
         self.file_note.pack_forget()
         self.watch_busy()
@@ -991,7 +1023,7 @@ class ReportWindow:
         if not self.busy_note.winfo_exists():
             return
         if self.ctx.get('busy_note') and _call(self.ctx, 'busy', False):     # chỉ tool có phần bị bỏ khi đang chạy
-            self.busy_note.pack(fill='x', anchor='w', before=self.file_row, pady=(0, self.px(6)))
+            self.busy_note.pack(fill='x', anchor='w', after=self.file_row, pady=(self.px(4), 0))   # ghi chú của dòng File log
         else:
             self.busy_note.pack_forget()
         self.busy_job = self.win.after(1000, self.watch_busy)
@@ -1026,9 +1058,13 @@ class ReportWindow:
             self.file = result['path']
             size = max(0.1, os.path.getsize(self.file) / 1_000_000)
             # số kiểu numfmt (dấu chấm thập phân, dấu phẩy hàng nghìn) ở cả hai ngôn ngữ
-            self.file_note.configure(text=text('file_done', self.lang, name=os.path.basename(self.file),
-                                               size=f'{size:,.1f}'), fg=self.c['fg'])
-            self.show_button.master.pack(side='left', padx=(self.px(8), 0))
+            self.file_note.configure(text=text('file_done', self.lang, size=f'{size:,.1f}'), fg=self.c['fg'])
+            self.widgets['file_create'].configure(text=text('file_again', self.lang))      # bấm lần nữa: tạo lại
+            self.show_button.master.pack(side='right', padx=(0, self.px(8)))
+            if self.picture_check and not self.picture_check.frame.winfo_manager():
+                self.picture_check.frame.pack(fill='x', after=self.file_note, pady=(self.px(6), 0))
+                self.picture_check.frame.lift(self.file_note)                # Tab: ngay sau dòng file, trước hai nút gửi
+                self.keep_on_screen()
         else:
             error = result.get('error')
             self.file_note.configure(text=text('file_failed', self.lang, error=f'{type(error).__name__}: {error}'),
@@ -1078,22 +1114,25 @@ class ReportWindow:
             link.pack(side='left', fill='both', expand=True, ipady=px(4))
             self.widgets['link'] = link
         words = text('next_' + ('idea' if self.kind == 'idea' else 'bug'), self.lang)
-        if not opened:
-            words = words.split('. ', 1)[-1]        # bỏ câu đầu "Trình duyệt đã mở." vì trình duyệt không mở
+        if not opened:                              # bỏ câu đầu "Trình duyệt đã mở." vì trình duyệt không mở
+            parts = words.split('. ')[1:]
+            if self.clip is not None:               # nút Chép đường dẫn thay mất thông tin trong clipboard: nút Chép thông tin
+                parts[-1] = text('next_paste_details', self.lang)
+            words = '. '.join(parts)
         self.label(body, 'next', words, pady=(0 if not opened else px(4), 0))
         has_file = bool(self.file) and os.path.isfile(self.file)     # file báo lỗi vừa tạo: nhắc kéo thả vào form
         if has_file:
-            self.label(body, 'next_file', text('next_file', self.lang, name=os.path.basename(self.file)), pady=(px(6), 0))
+            self.label(body, 'next_file', text('next_file', self.lang), pady=(px(6), 0))
         if opened:
             self.label(body, 'next_hidden', text('next_hidden', self.lang), fg=c['muted'], font=(FONT, 9), pady=(px(6), 0))
         self.label(body, 'thanks', text('thanks', self.lang), pady=(px(12), 0))
         row = tk.Frame(body, bg=c['bg'])
         row.pack(fill='x', pady=(px(18), 0))
         buttons = [('close', self.close, True), ('open_again', self.open_again, False)]
-        if self.clip is not None:                   # góp ý không chép gì: không có nút "Chép lại"
-            buttons.append(('copy_again', lambda: copy_text(self.win, self.clip), False))
         if has_file:
             buttons.append(('file_show', lambda: reveal(self.file), False))
+        if not opened and self.clip is not None:
+            buttons.append(('copy_details', lambda: copy_text(self.win, self.clip), False))
         for name, command, main in buttons:
             self.button(row, name, text(name, self.lang), command, main=main).master.pack(side='right',
                                                                                            padx=(px(8), 0))
@@ -1103,6 +1142,9 @@ class ReportWindow:
         self.win.update_idletasks()
 
     def open_again(self):
+        """Mở lại trang; báo lỗi: chép lại thông tin vào clipboard (thay cho nút Chép lại riêng, Đại ca 08/12)."""
+        if self.clip is not None:
+            copy_text(self.win, self.clip)
         opened = open_link(self.url)
         if opened == ('no_browser' in self.widgets):            # đổi giữa có / không có dòng "không mở được trình duyệt"
             self.next_panel(opened)

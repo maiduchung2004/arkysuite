@@ -65,7 +65,6 @@ class App:
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg.language, self.hub.on_language = self.hub.language or self.cfg.language, self.set_language     # ngôn ngữ chung
-            self.hub.on_report = self.open_report      # menu Báo lỗi / Góp ý của cửa sổ chung mở cửa sổ báo lỗi của tool
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
         if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
@@ -479,7 +478,7 @@ class App:
         s.configure('Big.TButton', padding=(6, 5), font=(FONT, 10))     # hàng nút dưới cột trái: cao hơn nút thường
         s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên, nút của thanh theo dõi
         s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
-        s.map('TEntry', foreground=[('disabled', c['muted'])])
+        s.map('TEntry', foreground=[('disabled', c['disabled'])])     # ô khoá mờ như ô của Secret Shop
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
@@ -781,8 +780,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi (shared/report.py)
     def open_report(self, kind):
-        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool: từ nút góc trên, và từ menu dưới Arky của cửa sổ chung
-        khi tool đang chạy trong đó (hub.on_report), để chỉ có một cửa sổ báo lỗi, có đủ thông tin của tool."""
+        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool, từ nút góc trên."""
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):

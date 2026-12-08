@@ -236,7 +236,6 @@ class App:
             self.theme_var.set(self.hub.theme)
             self.hub.on_theme = self.set_theme
             self.hub.on_language = self.set_language
-            self.hub.on_report = self.open_report   # menu Báo lỗi… / Góp ý… của cửa sổ chung: mở cửa sổ của chính tool
         if self.theme_var.get() not in THEMES:
             self.theme_var.set('light')
         self.style.theme_use('clam')
@@ -342,7 +341,10 @@ class App:
             check.grid(row=row_no, column=0, sticky='w')
             self._settings_widgets.append((check, 'normal'))
             self.target_vars[key] = var
-            self.limit_entry(sec, BUY_LIMITS[key], saved).grid(row=row_no, column=1, padx=(8, 0), pady=1)
+            entry = self.limit_entry(sec, BUY_LIMITS[key], saved, enabled=var.get)    # bỏ tích: ô mua tối đa mờ đi
+            entry.grid(row=row_no, column=1, padx=(8, 0), pady=1)
+            var.trace_add('write', lambda *a, c=check, e=entry, v=var: c.instate(['disabled'])
+                          or self.set_entry_state(e, 'normal' if v.get() else 'disabled'))
 
         # Giới hạn refresh (tổng Skystone tương ứng hiện ngay bên cạnh)
         _, sec = self.section(left, 'sec_refresh')
@@ -484,37 +486,34 @@ class App:
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
+        # Hàng dưới bảng: dòng lý do / "Đã xoá ..." (+ Hoàn tác) bên trái; bên phải Xoá, Xoá tất cả, Mở thư mục dữ liệu.
+        # Xoá dòng: Hoàn tác được; Xoá tất cả: hỏi lại trước (confirm)
         bottom = ttk.Frame(tab, padding=(6, 4))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_data_folder), 'btn_open_data').pack(side='right')
-        self.report_btn = self._tr(ttk.Button(bottom, command=self.open_report), 'btn_report')     # cửa sổ Báo lỗi
-        self.report_btn.pack(side='right', padx=(0, 6))
-        self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
-        self.history_reason.pack(side='left')
-        # Hoàn tác lần xoá vừa rồi: chỉ hiện ngay sau một lần xoá, cạnh dòng "Đã xoá ..." (show_history_reason)
-        self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete), 'btn_undo')
-        # Hàng trên bảng: số tổng bên trái, nút Xoá / Xoá tất cả bên phải: lệnh của bảng đặt ngay cạnh bảng, tách khỏi
-        # hai nút hỗ trợ ở dưới (bấm nhầm). Xoá dòng: Hoàn tác được; Xoá tất cả: hỏi lại trước (confirm)
-        head = ttk.Frame(tab)
-        head.pack(side='top', fill='x')
-        actions = ttk.Frame(head, padding=(0, 6, 6, 0))
-        actions.pack(side='right', anchor='n')
+        actions = ttk.Frame(bottom)
+        actions.pack(side='right')
         im = self.skin.images
         self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history, compound='left',
                                                    image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
                                         'btn_hist_delete')
         self.hist_delete_btn.pack(side='left')
-        # Xoá tất cả (hiếm dùng, xoá cả các lần chạy bảng không hiện) cách Xoá một khoảng trống rộng, không có hình thùng
-        # rác: không trông như cặp nút sinh đôi để bấm nhầm (Fluent: tách nhóm bằng khoảng trắng); hỏi lại + Hoàn tác được
+        # Xoá tất cả (hiếm dùng, xoá cả các lần chạy bảng không hiện): không có hình thùng rác nên không trông như cặp nút
+        # sinh đôi để bấm nhầm; hỏi lại + Hoàn tác được. Cách Xoá như mọi cặp nút khác (Đại ca 08/12: khoảng rộng trông kì)
         self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history), 'btn_hist_delete_all')
-        self.hist_delete_all_btn.pack(side='left', padx=(self.skin.px(16), 0))
+        self.hist_delete_all_btn.pack(side='left', padx=(6, 0))
         self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
-        self.history_totals = ttk.Label(head, text='', style='Muted.TLabel', justify='left', padding=(6, 4, 6, 4))
-        self.history_totals.pack(side='left', fill='x', expand=True)
-        # số tổng xuống dòng trong phần còn lại bên trái hai nút: không bao giờ đẩy nút ra ngoài / nới rộng cửa sổ
-        self.history_totals.config(wraplength=self.skin.px(planner.TAB_W - 260))
-        head.bind('<Configure>', lambda e: self.history_totals.config(
-            wraplength=max(self.skin.px(200), e.width - actions.winfo_reqwidth() - self.skin.px(16))))
+        self._tr(ttk.Button(actions, command=self.open_data_folder), 'btn_open_data').pack(side='left', padx=(self.skin.px(16), 0))
+        self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
+        self.history_reason.pack(side='left')
+        # Hoàn tác lần xoá vừa rồi: chỉ hiện ngay sau một lần xoá, cạnh dòng "Đã xoá ..." (show_history_reason)
+        self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete), 'btn_undo')
+        # dòng lý do xuống dòng trong phần còn lại bên trái các nút: không bao giờ đẩy nút ra ngoài / nới rộng cửa sổ
+        bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
+            self.skin.px(120), e.width - actions.winfo_reqwidth() - self.undo_btn.winfo_reqwidth() - self.skin.px(24))))
+        self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', justify='left', padding=(6, 4, 6, 4))
+        self.history_totals.pack(side='top', fill='x')
+        self.history_totals.config(wraplength=self.skin.px(planner.TAB_W - 16))
+        tab.bind('<Configure>', lambda e: self.history_totals.config(wraplength=max(self.skin.px(200), e.width - self.skin.px(16))))
         self.totals = None
         self.history_rows = {}          # iid -> dòng lịch sử (9 cột): xoá đúng dòng đó trong file
         self.history_undo = None        # (ảnh chụp trước, sau, số dòng) của lần xoá vừa rồi: nút Hoàn tác
@@ -614,21 +613,30 @@ class App:
         except tk.TclError:             # cửa sổ đã đóng giữa chừng
             pass
 
-    def limit_entry(self, parent, key, saved):
+    def limit_entry(self, parent, key, saved, enabled=None):
         """Ô nhập một giới hạn (chỉ gõ / dán được chữ số + dấu ngăn cách; chữ khác bị chặn); ô trống hiện chữ mờ
-        "không giới hạn". Trả về ô nhập (nơi gọi tự đặt vị trí)."""
+        "không giới hạn". `enabled`: hàm trả về False khi ô phải tắt (vật phẩm không tích). Trả về ô nhập."""
         val = saved.get(key, 0)
         var = tk.StringVar(value=f'{val:,}' if val else '')
         entry = ttk.Entry(parent, textvariable=var, width=10, justify='right', validate='key',
                           validatecommand=(parent.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None),
                                            '%P'))
         var.trace_add('write', lambda *a: entry.config(style='TEntry'))    # sửa ô bị tô đỏ -> hết đỏ
-        self._settings_widgets.append((entry, 'normal'))
+        self._settings_widgets.append((entry, (lambda: 'normal' if enabled() else 'disabled') if enabled else 'normal'))
         self.limit_vars[key], self.limit_entries[key] = var, entry
         hint = Placeholder(entry, var)
         self._tr(hint.hint, 'ph_no_limit')
         self._hints.append(hint)
+        if enabled and not enabled():
+            self.set_entry_state(entry, 'disabled')
         return entry
+
+    def set_entry_state(self, entry, state):
+        """Bật / tắt một ô giới hạn; chữ mờ "không giới hạn" đổi màu theo."""
+        entry.config(state=state)
+        for hint in self._hints:
+            if hint.entry is entry:
+                hint.refresh()
 
     def show_sky_equiv(self):
         """Cạnh ô Refresh tối đa: tổng Skystone tương ứng (mỗi refresh 3 Skystone)."""
@@ -797,7 +805,7 @@ class App:
         s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên, nút của thanh theo dõi
         # ô nhập bo góc (ảnh vẽ sẵn; Bad.TEntry = viền đỏ khi nhập sai); mọi ô nhập đều nằm trong khung bo góc
         s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
-        s.map('TEntry', foreground=[('disabled', c['muted'])])
+        s.map('TEntry', foreground=[('disabled', c['disabled'])])     # ô khoá mờ như ô tích khoá và chữ "không giới hạn"
         # ô tích (vật phẩm) và công tắc (tuỳ chọn): ảnh vẽ sẵn; mọi ô tích / công tắc đều nằm trong khung bo góc
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
@@ -1317,6 +1325,9 @@ class App:
         if not self.ready_window():
             return
         values = {k: parse_int(v.get()) for k, v in self.limit_vars.items()}
+        for item, var in self.target_vars.items():     # ô mờ của vật phẩm không tích: không kiểm, không dùng
+            if not var.get() and values[BUY_LIMITS[item]] is None:
+                values[BUY_LIMITS[item]] = 0
         bad = [k for k in LIMIT_FIELDS if values[k] is None]
         for key in LIMIT_FIELDS:                # tô đỏ đúng ô nhập sai (sửa ô đó thì hết đỏ)
             self.limit_entries[key].config(style='Bad.TEntry' if key in bad else 'TEntry')
@@ -1373,7 +1384,7 @@ class App:
     def lock_settings(self, locked):
         """Khoá các ô cài đặt khi bot đang chạy (bot đã đọc cài đặt lúc bấm Bắt đầu, sửa giữa chừng không có tác dụng)."""
         for widget, normal in self._settings_widgets:
-            widget.config(state='disabled' if locked else normal)
+            widget.config(state='disabled' if locked else normal() if callable(normal) else normal)
         for hint in self._hints:
             hint.refresh()
 
@@ -1461,8 +1472,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi / góp ý
     def open_report(self, kind='bug'):
-        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: nút con bọ / bong bóng thoại ở góc trên và nút
-        Báo lỗi… ở tab Lịch sử. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
+        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: nút con bọ / bong bóng thoại ở góc trên. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
         if kind == 'bug':
             self.save_settings()            # file báo lỗi đọc cài đặt đã lưu: lưu trước cho khớp với giao diện lúc này
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
@@ -1590,8 +1600,9 @@ class App:
         self.tr_status.pack(side='left', padx=(0, 6))
         self.tr_items = {}
         for key in list(ITEMS) + ['skystone']:
-            self.tr_items[key] = ttk.Label(frame, image=self.icon(key, 16, gap=3), compound='left')
-            self.tr_items[key].pack(side='left', padx=(6, 0))
+            # icon sát số của nó, các cặp icon-số cách nhau rộng hơn: không đọc nhầm số sang icon kế bên (Đại ca 08/12)
+            self.tr_items[key] = ttk.Label(frame, image=self.icon(key, 16, gap=1), compound='left')
+            self.tr_items[key].pack(side='left', padx=(14 if self.tr_items else 6, 0))
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')     # thời gian đã chạy
         self.tr_time.pack(side='left', padx=(10, 10))
         # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ

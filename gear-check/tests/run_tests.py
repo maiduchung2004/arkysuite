@@ -905,6 +905,17 @@ class Report(unittest.TestCase):
         self.assertEqual(lines[2:], ['Target score: 75', 'Item: Heroic, level 85, +6', 'Last error: none'])
         self.assertIn('file_create', rw.widgets)
         self.assertNotIn('file_pictures', rw.widgets)               # Gear Check không có ảnh
+        # bố cục gọn (08/12): không lời dẫn, phần file một dòng, ô thông tin kỹ thuật đóng sẵn tới khi bấm Xem ▸
+        self.assertNotIn('intro', rw.widgets)
+        self.assertEqual(rw.widgets['file_title'].cget('text'), 'Log file (optional)')
+        self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), '')
+        for w in (a.root, rw.win):                                  # nút chữ phải hiện rồi mới nhận cú bấm chuột giả
+            w.attributes('-alpha', 0.0)                             # có hiện thì cũng không thấy
+        a.root.deiconify()
+        rw.win.update()
+        rw.widgets['details_toggle'].event_generate('<Button-1>')
+        self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), 'pack')
+        self.assertEqual(rw.widgets['details_toggle'].cget('text'), 'Hide ▾')
         rw.go('github')
         self.assertEqual(self.opened, [rw.url])
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BGear%20Check%5D%20&tool=Gear%20Check&'
@@ -923,47 +934,6 @@ class Report(unittest.TestCase):
         rw = report.window('gear-check').report
         self.assertEqual((rw.kind, rw.lang, rw.c), ('bug', 'vi', app.PALETTES['dark']))
         self.assertIn('\nTarget score: not set\n', rw.details)
-
-    def test_hub_menu_opens_the_tools_own_report_window(self):
-        """Nằm trong cửa sổ chung: Gear Check gán hub.on_report cạnh on_theme / on_language, nên menu Báo lỗi / Góp ý của
-        cửa sổ chung ({'report': kind}) mở cửa sổ báo lỗi của chính Gear Check (có điểm mục tiêu, món đồ, file báo lỗi), theo
-        ngôn ngữ và màu của cửa sổ chung, thay vì cửa sổ thứ hai nghèo hơn của cửa sổ chung (U6, 08/12). Cửa sổ chung giả:
-        một tk.Tk ẩn có các thuộc tính của EmbeddedRoot, không đọc stdin, không gửi gì."""
-        sent = []
-
-        class FakeHub(tk.Tk):
-            def __init__(hub):
-                super().__init__()
-                hub.withdraw()
-                hub.theme, hub.language = 'dark', 'vi'
-                hub.on_theme = hub.on_language = hub.on_report = lambda value: None
-
-            def report(hub, **state):
-                sent.append(state)
-
-        with mock.patch.object(app, 'EmbeddedRoot', FakeHub):
-            root = FakeHub()
-            try:
-                b = app.App(root, settings=self.path)
-                self.assertIs(b.hub, root)
-                self.assertIsNone(report.window('gear-check'))
-                b.target_var.set('75')
-                b.recalc()
-                root.on_report('bug')
-                win = report.window('gear-check')
-                self.assertIsNotNone(win, 'hub.on_report chưa mở cửa sổ báo lỗi của Gear Check')
-                rw = win.report
-                self.assertEqual((rw.kind, rw.lang, rw.c, win.title()), ('bug', 'vi', app.PALETTES['dark'], 'Báo lỗi'))
-                self.assertIn('\nTarget score: 75\n', rw.details)
-                self.assertIn('file_create', rw.widgets)
-                root.on_report('idea')
-                idea = report.window('gear-check').report
-                self.assertEqual((idea.kind, idea.win.title()), ('idea', 'Góp ý'))
-                self.assertFalse(win.winfo_exists())                    # một cửa sổ mỗi tool
-                idea.close()
-            finally:
-                root.destroy()
-        self.assertEqual((self.opened, self.copied), ([], []))      # chỉ mở cửa sổ: chưa mở trình duyệt, chưa chép gì
 
     def test_unexpected_error_asks_once_per_session(self):
         """Lỗi bất ngờ: ghi vào logs/app_error.log như trước; lần đầu trong lần chạy hỏi có muốn báo lỗi không (tên tool, biểu

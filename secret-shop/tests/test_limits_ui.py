@@ -59,6 +59,57 @@ def run():
                     str(e['max_mystic'].cget('state')) == 'normal'
                     and hint_shown(a, 'max_mystic') == (True, 'Hint.TLabel'), str(hint_shown(a, 'max_mystic'))))
 
+    # 08/12: bỏ tích một món -> ô Mua tối đa của nó mờ đi (khoá), tích lại -> mở; khoá / mở khi chạy giữ đúng trạng thái
+    tv = a.target_vars
+    tv['covenant'].set(False)
+    a.root.update()
+    results.append(('bỏ tích Covenant -> ô Mua tối đa khoá, chữ mờ theo nền ô khoá',
+                    str(e['max_covenant'].cget('state')) == 'disabled'
+                    and hint_shown(a, 'max_covenant') == (True, 'HintOff.TLabel')
+                    and str(e['max_mystic'].cget('state')) == 'normal', str(hint_shown(a, 'max_covenant'))))
+    a.lock_settings(True)
+    a.lock_settings(False)
+    results.append(('chạy xong -> ô của món không tích vẫn khoá, ô món có tích mở',
+                    str(e['max_covenant'].cget('state')) == 'disabled' and str(e['max_mystic'].cget('state')) == 'normal',
+                    f"{e['max_covenant'].cget('state')} / {e['max_mystic'].cget('state')}"))
+    tv['covenant'].set(True)
+    a.root.update()
+    results.append(('tích lại -> ô mở, chữ mờ thường',
+                    str(e['max_covenant'].cget('state')) == 'normal'
+                    and hint_shown(a, 'max_covenant') == (True, 'Hint.TLabel'), str(hint_shown(a, 'max_covenant'))))
+    # 08/12: bấm vào chữ mờ của ô đang khoá (món không tích, ô trống) -> không vào gõ, chữ mờ vẫn hiện
+    tv['mystic'].set(False)
+    v['max_mystic'].set('')
+    e['max_refreshes'].focus_set()
+    a.root.update()
+    hint = next(h for h in a._hints if h.entry is e['max_mystic'])
+    hint.hint.event_generate('<Button-1>', x=2, y=2)
+    a.root.update()
+    focus = str(a.root.tk.call('focus', '-lastfor', a.root))
+    results.append(('bỏ tích Mystic, bấm vào chữ mờ của ô Mua tối đa -> ô không nhận bàn phím, chữ mờ vẫn hiện (ô khoá)',
+                    hint_shown(a, 'max_mystic') == (True, 'HintOff.TLabel') and focus != str(e['max_mystic']),
+                    f"{hint_shown(a, 'max_mystic')} focus={focus}"))
+    tv['mystic'].set(True)
+    a.root.update()
+    # ô khoá có số sai không chặn Bắt đầu (người dùng không sửa được ô khoá): bỏ tích cả 3 món -> lỗi "chưa chọn món"
+    errors, real_ready, real_error = [], a.ready_window, app.messagebox.showerror
+    a.ready_window = lambda: True
+    app.messagebox.showerror = lambda title, msg, **kw: errors.append(title)
+    try:
+        v['max_covenant'].set('1,2,3')
+        for var in tv.values():
+            var.set(False)
+        a.start()
+    finally:
+        a.ready_window, app.messagebox.showerror = real_ready, real_error
+    results.append(('số sai trong ô khoá -> không báo ô sai, không tô đỏ',
+                    errors == [app.t('title_error')] and a.bot is None
+                    and str(e['max_covenant'].cget('style')) != 'Bad.TEntry', str(errors)))
+    for var in tv.values():
+        var.set(True)
+    v['max_covenant'].set('')
+    a.root.update()
+
     # gõ / dán: ô số chỉ nhận chữ số + dấu ngăn cách; chữ khác bị chặn
     for key, text, want in (('max_covenant', 'abc', ''), ('max_covenant', '12a', ''), ('max_covenant', '-5', ''),
                             ('max_covenant', '1,000', '1,000'), ('max_mystic', '5M', ''), ('max_mystic', '30', '30')):

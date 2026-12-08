@@ -312,7 +312,6 @@ class App:
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
-            self.hub.on_report = self.open_report       # menu Báo lỗi / Góp ý của cửa sổ chung: mở cửa sổ báo lỗi của chính tool này
         i18n.set_language(self.cfg['language'] or i18n.detect())
         self._texts = []                            # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self.msgs = queue.Queue()

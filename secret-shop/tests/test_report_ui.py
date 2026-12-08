@@ -1,5 +1,5 @@
 """Báo lỗi / Góp ý (shared/report.py) trong Secret Shop: hai nút góc trên (con bọ, bong bóng thoại) có chú thích tiếng Anh /
-tiếng Việt và mở cửa sổ Báo lỗi / Góp ý; nút Báo lỗi… ở tab Lịch sử mở cửa sổ (không tạo zip ngay); lỗi bất ngờ trong giao
+tiếng Việt và mở cửa sổ Báo lỗi / Góp ý (không tạo zip ngay); lỗi bất ngờ trong giao
 diện ghi logs/app_error.log rồi mời báo lỗi một lần mỗi lần chạy, không bao giờ khi đang chạy; file báo lỗi không có số
 serial máy Android thật hay chữ tự do của cài đặt, ảnh game chỉ khi tích, không tự kiểm tra lại (dò giả lập, kết nối ADB)
 khi đang chạy; cửa sổ vẫn mở đúng cỡ TOOL_SIZE ở 100% và 150% trên mọi tab, còn dư ít nhất 8 px.
@@ -51,7 +51,6 @@ class FakeHub(app.EmbeddedRoot):
         self.attributes('-alpha', 0.01)
         self.theme, self.on_theme = 'light', lambda value: None
         self.language, self.on_language = lang, lambda value: None
-        self.on_report = lambda kind: None                          # mặc định như hub_link (shared contract U6)
         self.blocked, self.gone = None, False
         self._on_close, self._sent, self.messages = self.destroy, {}, []
 
@@ -209,23 +208,21 @@ def main():
 
         a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
         a.on_language_selected()
-        tips_vi, button_vi = tips(), a.report_btn.cget('text')
-        a.report_btn.invoke()                           # nút Báo lỗi… ở tab Lịch sử
+        tips_vi = tips()
+        bar.buttons['report'].invoke()                  # con bọ, tiếng Việt
         pump(a.root, 0.2)
         win = shared_report.window('secret-shop')
         reports = os.path.join(e7bot.DATA, 'reports')
         results.append(('chú thích 2 nút: tiếng Anh / tiếng Việt',
                         tips_en == ['Report a problem', 'Send feedback'] and tips_vi == ['Báo lỗi', 'Góp ý'],
                         f'{tips_en} {tips_vi}'))
-        results.append(('nút Báo lỗi… ở tab Lịch sử mở cửa sổ Báo lỗi (tiếng Việt), không tự tạo zip / tự kiểm tra',
-                        button_vi == 'Báo lỗi' and win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
+        results.append(('con bọ (tiếng Việt) mở cửa sổ Báo lỗi tiếng Việt, không tự tạo zip / tự kiểm tra',
+                        win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
                         and not os.path.isdir(reports) and selftests == [],
-                        f'{button_vi!r} {win and (win.report.kind, win.report.lang)}'))
+                        f'{win and (win.report.kind, win.report.lang)}'))
         win.report.close()
         a.lang_box.current(list(i18n.LANGUAGES).index('en'))
         a.on_language_selected()
-        results.append(('nút ở tab Lịch sử, tiếng Anh: Report a problem', a.report_btn.cget('text') == 'Report a problem',
-                        a.report_btn.cget('text')))
 
         # ---- lỗi bất ngờ trong giao diện: logs/app_error.log + dòng đỏ, mời báo lỗi một lần, không khi đang chạy
         sys.stderr = io.StringIO()      # Tk in lỗi ra stderr như trước: gom lại cho kết quả test gọn
@@ -286,7 +283,7 @@ def main():
             with open(path, 'wb') as f:
                 f.write(b'picture')
         a.log(f'Connected to {SERIAL}')
-        a.report_btn.invoke()
+        bar.buttons['report'].invoke()
         pump(a.root, 0.2)
         rw = shared_report.window('secret-shop').report
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:     # sửa tay: chữ tự do, khoá lạ
@@ -296,7 +293,9 @@ def main():
         app.selftest = selftest_spy
         app.detect_emulators = lambda: detects.append(1) or [{'name': 'LDPlayer', 'adb': 'adb.exe'}]
         app.AdbGame, FakeAdbGame.made = FakeAdbGame, 0
+        hidden = rw.widgets['file_pictures'].winfo_manager()    # bố cục gọn: ô tích ảnh chỉ hiện sau lần tạo file đầu
         files = make_file(a, rw)
+        shown = rw.widgets['file_pictures'].winfo_manager()
         text = '\n'.join(v for v in files.values() if v)
         settings = files.get('settings.txt') or ''
         results.append(('Tạo file: tự kiểm tra mới (giả lập, máy giả), cài đặt, lịch sử, log chạy, app_error.log; không ảnh '
@@ -316,6 +315,8 @@ def main():
                                                     'targets.covenant: true', 'limits.max_refreshes: 10',
                                                     'planner.covenant_wanted: 605', 'source: emulator'))
                         and 'Arkyna' not in text and 'player_name' not in text, settings))
+        results.append(('ô tích "thêm ảnh chụp game" ẩn tới khi đã tạo file một lần, rồi mới hiện (bố cục gọn)',
+                        (hidden, shown) == ('', 'pack'), f'{hidden!r} -> {shown!r}'))
         rw.picture_check.toggle()
         files = make_file(a, rw)
         results.append(('tích "thêm ảnh chụp game" -> có ảnh lỗi + ảnh chẩn đoán',
@@ -409,27 +410,24 @@ def main():
                         ' '.join(f'{s[0]}/{s[1]}/tab{s[2]}:{s[3]}<={s[4]}' for s in sizes if not s[-1]) or
                         f'dư ít nhất {min(s[4] - s[3] for s in sizes)} px'))
 
-        # ---- trong cửa sổ chung: menu Báo lỗi… / Góp ý… gửi {'report': kind} -> tool mở cửa sổ của chính nó
+        # ---- trong cửa sổ chung: con bọ / bong bóng thoại góc trên mở cửa sổ của chính tool, theo ngôn ngữ chung
         ui_data({'language': 'en', 'theme': 'light', 'source': 'steam', 'limits': {'max_refreshes': 10}})
         hub = FakeHub('vi')
         a = app.App(hub)
         pump(a.root, 0.2)
-        results.append(('trong cửa sổ chung: tool nhận menu Báo lỗi / Góp ý của cửa sổ chung (hub.on_report = open_report)',
-                        a.hub is hub and getattr(hub.on_report, '__self__', None) is a
-                        and getattr(hub.on_report, '__func__', None) is app.App.open_report, repr(hub.on_report)))
-        hub.on_report('bug')            # như hub_link._poll nhận {'report': 'bug'}
+        a.bar.buttons['report'].invoke()
         pump(a.root, 0.2)
         win = shared_report.window('secret-shop')
         rw = win.report if win else None
-        results.append(('menu Báo lỗi… -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có ảnh game, '
-                        'ngôn ngữ chung)',
+        results.append(('trong cửa sổ chung: con bọ -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có '
+                        'ảnh game, ngôn ngữ chung)',
                         rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
                         and 'file_create' in rw.widgets and 'file_pictures' in rw.widgets,
                         f'{rw.kind} {rw.lang} {rw.ctx.get("tool")}' if rw else 'không có cửa sổ'))
-        hub.on_report('idea')
+        a.bar.buttons['feedback'].invoke()
         pump(a.root, 0.2)
         new = shared_report.window('secret-shop')
-        results.append(('menu Góp ý… -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea',
+        results.append(('trong cửa sổ chung: bong bóng thoại -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea',
                         new.report.kind if new else 'không có cửa sổ'))
         if new:
             new.report.close()

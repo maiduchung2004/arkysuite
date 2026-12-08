@@ -834,8 +834,26 @@ class Interface(unittest.TestCase):
         for line in ('Compact: off', 'Automatic update: off', 'Account: not set', 'Game window: loading', 'Last error: none'):
             self.assertIn('\n' + line, details)
         self.assertRegex(details, r'\nMatch data: \d{1,3}(,\d{3})* matches, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, learned \d{4}-\d\d-\d\d \d\d:\d\d\n')
+        # bản gọn (08/12): ô thông tin kỹ thuật đóng sẵn, nút chữ Xem ▸ / Ẩn ▾ mở / đóng
+        toggle, box = rw.widgets['details_toggle'], rw.widgets['details_box'].master
+        self.assertEqual((toggle['text'], box.winfo_manager()), ('Xem ▸', ''))
+        rw.win.update()                                                 # sự kiện chuột chỉ tới nút đã hiện trên màn hình
+        toggle.event_generate('<Button-1>')
+        self.assertEqual((toggle['text'], box.winfo_manager()), ('Ẩn ▾', 'pack'))
+        toggle.event_generate('<Button-1>')
+        self.assertEqual((toggle['text'], box.winfo_manager()), ('Xem ▸', ''))
+        self.assertEqual(rw.widgets['file_title']['text'], 'File log (không bắt buộc)')
         check = rw.widgets['file_pictures'].check
         self.assertEqual((check.label['text'], rw.pictures.get()), (report.text('file_drafts', 'vi'), False))
+        self.assertEqual(check.frame.winfo_manager(), '')                 # ô tích ảnh chỉ hiện sau khi đã tạo file một lần
+        rw.make_file()
+        for _ in range(100):
+            a.root.update()
+            if rw.file:
+                break
+            time.sleep(0.05)
+        self.assertTrue(rw.file and os.path.isfile(rw.file) and rw.file.startswith(self.path('reports')))   # file ở thư mục tạm
+        self.assertEqual((check.frame.winfo_manager(), rw.show_button.master.winfo_manager()), ('pack', 'pack'))
         rw.go('github')
         self.assertEqual(rec.opened, [rw.url])
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BDraft%20Helper%5D%20&tool=Draft%20Helper&'))
@@ -944,42 +962,6 @@ class Interface(unittest.TestCase):
                 self.assertNotIn(secret, details)
         a.close()
         self.assertEqual((rec.browser, self.errors), ([], []))
-
-    def test_hub_menu_opens_this_tools_report(self):
-        """Trong cửa sổ chung: menu Báo lỗi / Góp ý dưới Arky gửi {'report': kind} cho tool đang chạy (hub_link gọi on_report);
-        Draft Helper mở cửa sổ báo lỗi của chính mình (thông tin riêng của tool, ô tích ảnh), không phải cửa sổ của cửa sổ chung."""
-        rec = self.reporting()
-
-        class Hub(tk.Tk):
-            """Thay EmbeddedRoot (không cần khung của cửa sổ chung, không đọc stdin): ghi lại điều tool báo."""
-            def __init__(self):
-                super().__init__()
-                self.attributes('-alpha', 0.01)
-                self.theme, self.language, self.blocked, self.gone, self.sent = 'dark', 'vi', None, False, []
-                self.on_theme = self.on_language = self.on_report = lambda value: None
-
-            def report(self, **state):
-                self.sent.append(state)
-        with mock.patch.object(app, 'EmbeddedRoot', Hub):
-            root = Hub()
-            root.report_callback_exception = lambda *e: self.errors.append(e[1])
-            a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
-                        record_db=self.path('my.db'), update_state=self.path('update.json'), start=False)
-            root.update()
-            self.assertIs(a.hub, root)
-            for kind, title in (('bug', 'Báo lỗi'), ('idea', 'Góp ý')):
-                root.on_report(kind)
-                rw = report.window('draft-helper').report
-                self.assertEqual((rw.kind, rw.lang, rw.win.title(), rw.c), (kind, 'vi', title, app.PALETTES['dark']))
-                if kind == 'bug':                                       # thông tin kỹ thuật của Draft Helper, ô tích ảnh lượt draft
-                    details = rw.widgets['details_box'].get('1.0', 'end-1c')
-                    self.assertEqual(details, report.details_text(a.report_ctx, 'vi'))
-                    self.assertIn(' · Draft Helper · language vi\n', details)
-                    self.assertIn('\nAccount: not set\n', details)
-                    self.assertEqual(rw.widgets['file_pictures'].check.label['text'], report.text('file_drafts', 'vi'))
-                rw.close()
-            a.close()
-        self.assertEqual((rec.opened, rec.browser, self.errors), ([], [], []))
 
     def test_link_buttons_hidden_when_compact(self):
         """Thu gọn (chỉ hiện gợi ý): ẩn cả nhóm nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ). Có thêm Báo lỗi và Góp ý thì dòng

@@ -1,4 +1,4 @@
-"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png từ docs/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png (cả bộ biểu cảm arky_<mood>_*.png) từ docs/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
 import os
 import pathlib
 import struct
@@ -51,6 +51,32 @@ def ico(pictures):
     return head + body
 
 
+INK = '#16325c'
+SPARK = (f'<path d="M0 -34 C4 -10 10 -4 34 0 C10 4 4 10 0 34 C-4 10 -10 4 -34 0 C-10 -4 -4 -10 0 -34 Z" fill="#ffe75c" stroke="{INK}" '
+         'stroke-width="5" stroke-linejoin="round" transform="translate({x} {y}) scale({s})"/>')
+
+
+def moods(svg):
+    """Bộ biểu cảm của Arky cho cửa sổ chung, đổi mắt / miệng của docs/arky.svg: idle (như cũ), happy (mắt cười, đã là bản mới
+    nhất), update (sao lấp lánh, có bản mới), sad (lông mày cụp, miệng mếu, giọt nước mắt: tool dừng vì lỗi, không kiểm tra được)."""
+    a, b = svg.index('    <path d="M516 400'), svg.index('    <path d="M508 506')        # mắt; sau đó là vệt má (giữ)
+    c, d = svg.index('    <path d="M641 484'), svg.index('  </g>\n</svg>')               # miệng
+    eyes, mouth = svg[a:b], svg[c:d]
+    tear = (f'<path d="M520 508 C512 524 506 536 506 546 C506 560 516 568 528 568 C540 568 548 558 546 546 C544 534 532 522 520 508 Z" '
+            f'fill="#a8dcff" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>')
+    faces = {
+        'idle': (eyes, mouth),
+        'happy': (f'<path d="M514 470 C528 432 574 426 594 466 M731 450 C744 414 786 410 801 446" fill="none" stroke="{INK}" '
+                  'stroke-width="12" stroke-linecap="round"/>\n', mouth),
+        'update': (eyes + ''.join(SPARK.format(x=x, y=y, s=s) for x, y, s in ((455, 335, 1.3), (410, 430, .8), (880, 300, 1.1))) + '\n',
+                   mouth),
+        'sad': (eyes + f'<path d="M512 396 C534 388 558 380 584 376 M728 362 C748 360 768 366 786 378" fill="none" stroke="{INK}" '
+                'stroke-width="10" stroke-linecap="round"/>' + tear + '\n',
+                f'<path d="M646 536 C660 512 694 506 712 526" fill="none" stroke="{INK}" stroke-width="10" stroke-linecap="round"/>\n'),
+    }
+    return {mood: svg[:a] + e + svg[b:c] + m + svg[d:] for mood, (e, m) in faces.items()}
+
+
 if __name__ == '__main__':
     with open(os.path.join(HERE, 'assets', 'logo.svg'), encoding='utf-8') as f:
         svg = f.read()
@@ -61,6 +87,8 @@ if __name__ == '__main__':
     cv2.imwrite(os.path.join(HERE, 'docs', 'logo.png'), shrink(large, 256))
     cv2.imwrite(os.path.join(HERE, 'docs', 'favicon.png'), shrink(medium, 96))
     with open(os.path.join(HERE, 'docs', 'arky.svg'), encoding='utf-8') as f:
-        arky = render(f.read().replace('width="540" height="535"', f'width="{S}" height="{S}"'))
-    for n in (144, 180, 216, 288):                      # ARKY_SIZES trong hub.py
-        cv2.imwrite(os.path.join(HERE, 'assets', f'arky_{n}.png'), shrink(arky, n))
+        arky = f.read()
+    for mood, face in moods(arky).items():
+        picture = render(face.replace('width="540" height="535"', f'width="{S}" height="{S}"'))
+        for n in (144, 180, 216, 288):                  # ARKY_SIZES trong hub.py
+            cv2.imwrite(os.path.join(HERE, 'assets', f'arky_{n}.png' if mood == 'idle' else f'arky_{mood}_{n}.png'), shrink(picture, n))
