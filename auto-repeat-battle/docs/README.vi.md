@@ -28,7 +28,7 @@ bạn mở lại (hoặc tự mở lại nếu bật *Tự mở lại game khi b
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần. Mặc định tắt: tool chờ tới khi bạn mở game lại |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
 
-Nút **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat) ở góc trên bên phải (từ bản 2.4.0) mở một cửa sổ nhỏ, từ đó mở trình
+Nút **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat) ở góc trên bên phải (ra mắt ở bản 1.4.0) mở một cửa sổ nhỏ, từ đó mở trình
 duyệt tới form trên GitHub hoặc [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/) (gửi riêng, không cần tài
 khoản). Báo lỗi có thêm thông tin kỹ thuật mà bạn được xem trước (cỡ cửa sổ game, cài đặt chạy, lý do lần chạy trước dừng lại) và có
 thể kèm một file gồm log của ba lần chạy gần nhất. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong

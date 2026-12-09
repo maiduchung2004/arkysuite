@@ -28,7 +28,7 @@ tool waits until you open it again (or restores it itself with *Restore the game
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time. Off by default: the tool waits until you open the game again |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
-The **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) buttons at the top right (from version 2.4.0) open a small
+The **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) buttons at the top right (introduced in 1.4.0) open a small
 window, and from there your browser on a GitHub form or on the [report page](https://maiduchung2004.github.io/arkysuite/report/)
 (to send privately, without an account). A problem report adds technical details that you see first (game window
 size, run settings, why the last run stopped) and can include a file with the logs of the last three runs. Nothing is posted until
