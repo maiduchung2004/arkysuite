@@ -1095,7 +1095,7 @@ class Report(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_readmes_quote_the_app(self):
-        """README tiếng Anh và tiếng Việt: trích đúng chữ của app, đúng lúc thêm chỉ số phụ, có đánh dấu bản 2.4.0 (tool và
+        """README tiếng Anh và tiếng Việt: trích đúng chữ của app, đúng lúc thêm chỉ số phụ, có đánh dấu bản 1.4.0 (tool và
         hai nút Báo lỗi / Góp ý ở góc trên). Thành ngữ: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms)."""
         folder, texts = os.path.dirname(HERE), {}
         for lang, name in (('en', 'README.md'), ('vi', os.path.join('docs', 'README.vi.md'))):
@@ -1114,9 +1114,9 @@ class Docs(unittest.TestCase):
                     has(lang, f'*{support.text(key, lang)}*')
         finally:
             i18n.set_language('en')
-        # một dấu ở dòng giới thiệu tool, một ở hai nút Báo lỗi / Góp ý (08/12)
-        self.assertEqual(texts['en'].count('(from version 2.4.0)'), 1)
-        self.assertEqual(texts['vi'].count('(từ bản 2.4.0)'), 1)
+        # Giữ số phiên bản ra mắt Gear Check khi Arkysuite đổi cách đánh số.
+        self.assertEqual(texts['en'].count('(introduced in 1.4.0)'), 1)
+        self.assertEqual(texts['vi'].count('(ra mắt ở bản 1.4.0)'), 1)
         has('en', 'top right corner are *Report a problem* and *Send feedback*')
         has('vi', 'góc trên bên phải là *Báo lỗi* và *Góp ý*')
         # các nút mở cửa sổ nhỏ, rồi form GitHub hoặc trang báo lỗi; form riêng đã có (08/12); thông tin kỹ thuật đi trong đường dẫn

@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.4.0) - 2026-12-08
+## [1.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.4.0) - 2026-12-08
 
 ### Changed
 
@@ -33,7 +33,7 @@
 
 - **Secret Shop reads the shop in MEmu,** where gold and Skystone showed *?*, and lists a MuMu Player 6 device once.
 
-## [2.3.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.3.0) - 2026-12-07
+## [1.3.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.3.0) - 2026-12-07
 
 ### Changed
 
@@ -54,7 +54,7 @@
 - **GitHub and Support buttons.** Two new buttons at the top right of every tool: GitHub opens Arkysuite's page on
   GitHub, and Support lists the ways to support Arkysuite, which are coming soon.
 
-## [2.2.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.2.0) - 2026-12-06
+## [1.2.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.2.0) - 2026-12-06
 
 ### Added
 
@@ -71,7 +71,7 @@
   Epic Seven is open in it, and that the screen is 16:9 landscape (1280 × 720 or 1920 × 1080). The log says which game the
   run uses, for example *Running on: BlueStacks (emulator-5554, 1920 × 1080)*.
 
-## [2.1.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.1.2) - 2026-12-06
+## [1.1.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.1.2) - 2026-12-06
 
 ### Changed
 
@@ -81,7 +81,7 @@
 - **Clearer message when the Secret Shop screen is not found.** It now says what to do: open the Secret Shop in the
   game, close all popups, then press **Start** again.
 
-## [2.1.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.1.1) - 2026-12-06
+## [1.1.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.1.1) - 2026-12-06
 
 ### Changed
 
@@ -96,7 +96,7 @@
 - **Auto Repeat Battle opens when its stop key (F8) is taken by another program.** Before, it did not open; now it says
   in the log that F8 cannot be used.
 
-## [2.1.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.1.0) - 2026-12-06
+## [1.1.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.1.0) - 2026-12-06
 
 ### Changed
 
@@ -122,7 +122,7 @@
 - **New versions:** Arky (bottom left) tells you when a new Arkysuite version is out. Arkysuite asks GitHub at most once
   a day; click the version number under Arky to turn this off.
 
-## [2.0.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v2.0.0) - 2026-12-04
+## [1.0.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.0.1) - 2026-12-04
 
 _E7 Secret Shop becomes Arkysuite: three tools in one window, started from `Arkysuite.exe` in `Arkysuite.zip`. Settings
 from E7 Secret Shop 1.0.0 are kept._
@@ -181,7 +181,7 @@ from E7 Secret Shop 1.0.0 are kept._
 - **Find is disabled during a run,** because finding the window again could switch the tool to another Epic Seven
   window.
 
-## [1.0.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.0.0) - 2026-11-14
+## [1.0.0](https://github.com/maiduchung2004/arkysuite/tree/v1.0.0) - 2026-11-14
 
 _First public release, as E7 Secret Shop._
 

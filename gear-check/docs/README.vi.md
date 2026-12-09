@@ -6,7 +6,7 @@ Nhập chỉ số của một món trang bị *Epic Seven*. Gear Check cho biế
 reforge, và nếu món đồ chưa tới +15 thì giả lập các lần cường hoá còn lại nhiều lần để cho biết bạn có nên cường hoá tiếp không.
 Tool không đụng tới game: chỉ tính trên các con số bạn nhập.
 
-Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (từ bản 2.4.0), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắt ở bản 1.4.0), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 ## Cách dùng
 

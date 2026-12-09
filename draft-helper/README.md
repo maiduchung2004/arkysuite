@@ -46,7 +46,7 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 **My heroes tab:** tick the heroes you own; only those are suggested for your turns. The element and class buttons under the search
 box show only heroes of the chosen elements and classes, here and in the window that opens when you click a card.
 
-**Speed tab** (from version 2.4.0): type your speed and up to five enemy speeds to see your chance of moving first and the speed
+**Speed tab** (introduced in 1.4.0): type your speed and up to five enemy speeds to see your chance of moving first and the speed
 that always moves first (each battle adds a small random push of up to 5% combat readiness, so with close speeds either one may move
 first; skills, artifacts or exclusive equipment that add combat readiness at the start are not counted). On the right, choose two
 heroes to see how often each one starts ahead of the other in real World Arena matches of the last 30 days, and by how much; these
@@ -59,7 +59,7 @@ per hero and the heroes you struggle against. The official page keeps only 100 m
 keep playing, and an interrupted update continues later; the number of players is under *Advanced*). Automatic update is off by
 default.
 
-**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right open a small
+**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug and speech bubble buttons at the top right open a small
 window, and from there your browser on a GitHub form or the report page (to send privately, without an account). The buttons are
 hidden while the window shows only the suggestions; see [Problems and ideas](../README.md#problems-and-ideas). Nothing is posted
 until you press the send button there; the technical details shown in the window travel in the link your browser opens. Your

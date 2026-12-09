@@ -20,7 +20,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 - Khoảng 4 giây mỗi lần refresh với Steam (cửa sổ game 1280×720); với giả lập, khoảng 5 đến 6 giây ở LDPlayer 9, MuMu Player
   và MEmu, khoảng 11 giây ở BlueStacks.
 - Theo dõi trực tiếp, lịch sử mọi lần chạy, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**).
-- Tab **Kế hoạch triệu hồi** (từ bản 2.4.0): ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh, bao nhiêu Skystone
+- Tab **Kế hoạch triệu hồi** (ra mắt ở bản 1.4.0): ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh, bao nhiêu Skystone
   và bao nhiêu vàng. Tab này chỉ tính toán, không bấm gì; xem [Kế hoạch triệu hồi](#kế-hoạch-triệu-hồi).
 - Giao diện tiếng Việt / English, nền Sáng / Tối.
 
@@ -65,7 +65,7 @@ thẳng từ giả lập, với MEmu thì đọc từ cửa sổ giả lập; v�
 vuốt qua MaaTouch, một chương trình nhỏ tool chép vào giả lập. Khi bấm **Bắt đầu**, nhật ký ghi tool đang dùng những cách nào. Cách
 nhanh hỏng giữa chừng thì tool tự chuyển sang cách chậm hơn và ghi một dòng vào nhật ký.
 
-**MEmu** (từ bản 2.4.0): ảnh chụp qua ADB của MEmu thường ra trắng trơn, nên tool đọc game từ cửa sổ MEmu. Cửa sổ có thể bị
+**MEmu** (ra mắt ở bản 1.4.0): ảnh chụp qua ADB của MEmu thường ra trắng trơn, nên tool đọc game từ cửa sổ MEmu. Cửa sổ có thể bị
 che, nhưng phần hình game trong cửa sổ phải rộng ít nhất 720 px (cả cửa sổ rộng hơn một chút vì có thanh công cụ của MEmu) và cửa
 sổ không được thu nhỏ. Nếu cửa sổ bị thu nhỏ, tool tự mở lại ở phía sau khi bật *Nâng cao → Tự mở lại game khi bị thu nhỏ* (công
 tắc này hiện ra khi kết nối với MEmu). Mỗi lần chỉ mở một máy MEmu: mở từ hai máy trở lên thì tool không phân biệt được cửa sổ nên
@@ -73,7 +73,7 @@ không đọc được game.
 
 ## Kế hoạch triệu hồi
 
-Tab **Kế hoạch triệu hồi** (từ bản 2.4.0) ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh. Nhập số Covenant
+Tab **Kế hoạch triệu hồi** (ra mắt ở bản 1.4.0) ước tính một mục tiêu triệu hồi cần khoảng bao nhiêu lần refresh. Nhập số Covenant
 Bookmarks, Mystic Medals, Skystone, vàng đang có và số bookmark, medal muốn có. Cạnh mỗi ô *Muốn có*, tab hiện số đó bằng bao
 nhiêu lượt (mỗi lượt 5 bookmark hoặc 50 medal). Ô vàng nhận thêm K / M / B, ví dụ 25M. Các mục tiêu có sẵn điền **Chắc chắn ra
 tướng giới hạn (121 lượt)**, tức 605 bookmark (banner giới hạn chắc chắn ra tướng muộn nhất ở lượt thứ 121), và **Chắc chắn ra
@@ -115,7 +115,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 - Trước khi xác nhận mua, món trong popup phải đúng món cần mua; sai thì tool bấm huỷ và dừng.
 - Sau khi mua, vàng phải giảm đúng bằng giá. Sau khi refresh, Skystone phải giảm đúng 3 và danh sách phải đổi.
   Nút **Confirm** của refresh chỉ được bấm một lần, nên server chậm cũng không gây refresh hai lần.
-- Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone (từ bản 2.4.0).
+- Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone (ra mắt ở bản 1.4.0).
 - Sau khi chờ chuột của bạn, tool kiểm tra lại màn hình rồi mới bấm.
 - Game mất kết nối thì tool chạm vào thông báo để game kết nối lại. Gặp màn hình lạ khác thì dừng và lưu ảnh.
 
@@ -137,7 +137,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
-**Báo lỗi** và **Góp ý** (từ bản 2.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ; bấm **Xem** ở đó để xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
+**Báo lỗi** và **Góp ý** (ra mắt ở bản 1.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ; bấm **Xem** ở đó để xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
 chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **Tạo file** tạo một file zip để đính kèm vào form: phần tự kiểm tra mới, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên trong game của
 bạn. Sau đó chọn **Tiếp tục trên GitHub** (công khai, cần tài khoản GitHub miễn phí) hoặc **Gửi riêng** (không cần tài khoản):
@@ -146,7 +146,7 @@ duyệt mở. Số serial của điện thoại thật nối qua ADB được
 thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Tool luôn lưu ảnh quanh mỗi lần mua và refresh, cùng vài
 giây ngay trước lỗi, vào `logs/diag/` (5 lần chạy gần nhất); tích *Kèm ảnh chụp game* để thêm các ảnh mới nhất vào file báo lỗi.
 
-**Xoá lần chạy khỏi lịch sử** (từ bản 2.4.0): ở tab *Lịch sử*, chọn một hoặc nhiều lần chạy (Ctrl+bấm hoặc Shift+bấm, Ctrl+A để
+**Xoá lần chạy khỏi lịch sử** (ra mắt ở bản 1.4.0): ở tab *Lịch sử*, chọn một hoặc nhiều lần chạy (Ctrl+bấm hoặc Shift+bấm, Ctrl+A để
 chọn mọi lần chạy trong bảng, tức 200 lần mới nhất) rồi bấm **Xoá**, phím Delete, hoặc bấm chuột phải và chọn **Xoá**
 (**Xoá N lần chạy** khi chọn nhiều). Các lần chạy mất ngay, số tổng được tính
 lại. **Xoá tất cả** hỏi lại trước. Muốn lấy lại, bấm **Hoàn tác** cạnh dòng "Đã xoá … lần chạy" (hoặc Ctrl+Z) trước khi
@@ -154,7 +154,7 @@ chọn lần chạy khác, chạy tool lần nữa hay đóng tool. Nút **Xoá*
 đang mở trong Excel, hãy đóng nó trước.
 
 Mọi thứ tool lưu (cài đặt, lịch sử, log, ảnh, file báo lỗi) nằm ở `%LOCALAPPDATA%\Arkysuite\secret-shop` (nút **Mở thư mục dữ liệu** ở
-tab *Lịch sử*). Đến bản 2.3.0 dữ liệu nằm ở `%LOCALAPPDATA%\E7SecretShop`; lần mở đầu tiên của bản mới hơn tự chuyển
+tab *Lịch sử*). Đến bản 1.3.0 dữ liệu nằm ở `%LOCALAPPDATA%\E7SecretShop`; lần mở đầu tiên của bản mới hơn tự chuyển
 sang và ghi lại trong log.
 
 ## Cho nhà phát triển

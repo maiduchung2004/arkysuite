@@ -7,7 +7,7 @@ reforge, and, if the item is not at +15 yet, simulates the remaining enhancement
 enhancing further.
 It does not touch the game: it only works with the numbers you type.
 
-It is part of [Arkysuite](../README.md#install) (from version 2.4.0) and is available in English and **Vietnamese**.
+It is part of [Arkysuite](../README.md#install) (introduced in 1.4.0) and is available in English and **Vietnamese**.
 
 ## Use
 
