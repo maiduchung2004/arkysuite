@@ -17,14 +17,15 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 3. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
 
 **Tạm dừng** chờ trận đang đánh kết thúc; bạn dùng game, rồi quay lại bàn đó và bấm **Chạy tiếp**. Nếu game bị thu nhỏ, tool chờ tới khi
-bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy.
+bạn mở lại (hoặc tự mở lại nếu bật *Tự mở lại game khi bị thu nhỏ*). Tab *Lịch sử* liệt kê mọi lần chạy.
 
 | Cài đặt | Nghĩa |
 |---|---|
 | Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub, *Báo lỗi*, *Góp ý* và *Ủng hộ Arkysuite* (sắp có) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
-| *Nâng cao:* Kích thước + Áp dụng | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Cỡ game + Đổi | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần. Mặc định tắt: tool chờ tới khi bạn mở game lại |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
 
 Nút **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat) ở góc trên bên phải (từ bản 2.4.0) mở một cửa sổ nhỏ, từ đó mở trình

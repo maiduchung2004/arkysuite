@@ -90,8 +90,9 @@ NEW_LIST_ICON_DIFF = 15                  # một ô icon chênh hơn mức này 
 POST_BUY_SETTLE = 2.0
 SOLD_RECHECK = 0.5
 # Chẩn đoán: luôn giữ ~15 giây khung hình gần nhất trong bộ nhớ (30 khung, mỗi 0.5s, nén JPEG sẵn: vài MB RAM) để lưu
-# lại khi có lỗi (đủ cho cả lần chờ kết quả refresh dài nhất, 12s); bật "Lưu ảnh chẩn đoán" thì lưu thêm khung hình quanh
-# mỗi lần mua / refresh, cuốn chiếu: chỉ giữ 300 ảnh mới nhất mỗi lần chạy (ảnh lúc lỗi không bao giờ bị xoá).
+# lại khi có lỗi (đủ cho cả lần chờ kết quả refresh dài nhất, 12s); lưu thêm khung hình quanh mỗi lần mua / refresh
+# (luôn bật từ 09/12, trước là công tắc "Lưu ảnh chẩn đoán"), cuốn chiếu: chỉ giữ 300 ảnh mới nhất mỗi lần chạy (ảnh
+# lúc lỗi không bao giờ bị xoá).
 # Ảnh nằm ở logs/diag/run_*/, chỉ giữ 5 lần chạy gần nhất.
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG_MAX_IMAGES = 300
@@ -738,7 +739,7 @@ def run_estimate(s: Stats, L: Limits):
 class ShopBot:
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
                  auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
-                 diagnostics=False, wait_user=True):
+                 diagnostics=True, wait_user=True):
         self.diagnostics = diagnostics      # lưu khung hình quanh mỗi lần mua / refresh (logs/diag/run_*/)
         self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh) gần nhất, lưu lại khi có lỗi
         self._recent_at = 0.0
@@ -824,7 +825,8 @@ class ShopBot:
         return os.path.join(self._diag_dir, f'{self._diag_count:04d}_{datetime.now():%H%M%S}_{tag}.jpg')
 
     def diag(self, img, tag):
-        """Chế độ chẩn đoán: lưu khung hình (JPEG) quanh mỗi lần mua / refresh để người dùng gửi kèm khi báo lỗi."""
+        """Lưu khung hình (JPEG) quanh mỗi lần mua / refresh để người dùng gửi kèm khi báo lỗi (bài thử tắt bằng
+        bot.diagnostics = False)."""
         if not getattr(self, 'diagnostics', False) or img is None:
             return
         try:
@@ -837,7 +839,7 @@ class ShopBot:
             pass
 
     def dump_recent(self, tag='error'):
-        """Có lỗi: lưu ~15 giây khung hình ngay trước đó (luôn làm, kể cả khi tắt chế độ chẩn đoán)."""
+        """Có lỗi: lưu ~15 giây khung hình ngay trước đó (luôn làm, kể cả khi bot.diagnostics = False)."""
         frames = list(self._recent)
         if not frames:
             return
@@ -1950,7 +1952,7 @@ def scan_once(window: GameWindow, auto_restore=False, log=None):
         return (t('scan_small', width=width, min=MIN_CONTENT_W) if width and not window.minimized() else
                 t('scan_minimized'))
     bot = ShopBot(window, Limits(), {k: True for k in ITEMS}, auto_restore=auto_restore, log=log or (lambda *a: None),
-                  wait_user=False)
+                  wait_user=False, diagnostics=False)     # quét thử lưu ảnh đánh dấu riêng, không lưu ảnh chẩn đoán
     v = bot.vision
     lines = []
     if not v.is_shop(img):

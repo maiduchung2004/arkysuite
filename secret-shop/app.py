@@ -80,7 +80,7 @@ TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))     # bit
 # Cài đặt trong file báo lỗi (report.settings_text): chỉ các khoá này; mục tiêu, giới hạn và số của Kế hoạch triệu hồi
 # tách ra từng dòng (report_settings)
 REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
-                   + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'diagnostics', 'tracker', 'sound', 'hotkey',
+                   + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'tracker', 'sound', 'hotkey',
                       'window_size', 'theme', 'language'] + [f'planner.{key}' for key, _, _ in planner.FIELDS])
 ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")      # máy trong lỗi của adb: device 'R5CT...' not found
 
@@ -112,7 +112,7 @@ def clean_settings(data):
               'source': lambda v: v in ('steam', 'emulator'), 'adb_serial': lambda v: isinstance(v, str),
               'planner': lambda v: isinstance(v, dict)}
     checks.update({k: lambda v: isinstance(v, bool) for k in ('auto_restore', 'pin_game', 'tap_delay', 'tap_offset',
-                                                              'sound', 'tracker', 'diagnostics')})
+                                                              'sound', 'tracker')})
     out = {k: v for k, v in data.items() if k not in checks or checks[k](v)}
     if 'targets' in out:
         out['targets'] = {k: v for k, v in out['targets'].items() if isinstance(v, bool)}
@@ -280,7 +280,9 @@ class App:
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsw')        # cao hết cửa sổ: hàng nút nằm sát đáy
-        ttk.Separator(body, orient='vertical').grid(row=0, column=1, sticky='ns', padx=14)
+        # đường chia phẳng 1 px (ttk.Separator khắc nổi 2 px), màu tô trong apply_theme
+        self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
+        self.divider.grid(row=0, column=1, sticky='ns', padx=14)
         right = ttk.Frame(body)
         right.grid(row=0, column=2, sticky='nsew')
         body.columnconfigure(2, weight=1)
@@ -293,7 +295,7 @@ class App:
         self.search_id = 0                      # find_game: lần tìm giả lập mới nhất (kết quả cũ hơn thì bỏ)
         self.searching = False                  # find_game: đang tìm giả lập ở luồng nền (Quét thử / Bắt đầu đang khoá)
         _, sec = self.section(left, 'sec_game')
-        track = ttk.Frame(sec, style='SegTrack.TFrame')
+        track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))   # lộ viền bo tròn của rãnh quanh hai đoạn
         track.pack(anchor='w', pady=(0, 6))
         self.source_var = tk.StringVar(value=self.initial_source())
         self.source_btns = []                   # khoá khi bot đang chạy (lock_settings) và khi đang quét thử (scan)
@@ -369,7 +371,7 @@ class App:
         self._tr(ttk.Label(row, style='Card.TLabel'), 'adb_address').pack(side='left', padx=(0, 6))
         self.adb_var = tk.StringVar(value=self.settings.get('adb_serial', ''))
         adb_entry = ttk.Entry(row, textvariable=self.adb_var, width=18)
-        adb_entry.pack(side='left')
+        adb_entry.pack(side='right')                # nhãn trái, ô phải: mép phải thẳng các ô của thẻ
         adb_entry.bind('<Return>', lambda e: self.apply_adb_address())
         adb_entry.bind('<FocusOut>', lambda e: self.apply_adb_address(), add='+')
         self._settings_widgets.append((adb_entry, 'normal'))
@@ -384,9 +386,10 @@ class App:
         saved_size = tuple(self.settings.get('window_size', DEFAULT_SIZE))
         self.size_box.current(WINDOW_SIZES.index(saved_size if saved_size in WINDOW_SIZES else DEFAULT_SIZE))
         self.size_box.bind('<<ComboboxSelected>>', lambda e: self.size_box.selection_clear())
-        self.size_box.pack(side='left')
-        apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_apply')
-        apply_btn.pack(side='left', padx=6)
+        apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_set_size')
+        apply_btn.pack(side='right')
+        self.apply_tip = Tip(apply_btn, t('tip_set_size'))
+        self.size_box.pack(side='right', padx=(0, 6))
         self._settings_widgets += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
         self.restore_var = self.add_switch(self.steam_adv, 'auto_restore', 'auto_restore', True, pady=4)
         # Giả lập chụp qua cửa sổ (MEmu): thu nhỏ thì không chụp được -> cùng công tắc, chỉ hiện khi máy đang chọn là loại đó
@@ -394,7 +397,6 @@ class App:
         self.add_switch(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
         self.tap_delay_var = self.add_switch(adv, 'opt_tap_delay', 'tap_delay', False)
         self.tap_offset_var = self.add_switch(adv, 'opt_tap_offset', 'tap_offset', False, info=self.show_tap_help)
-        self.diag_var = self.add_switch(adv, 'opt_diag', 'diagnostics', False)
         row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x', pady=(6, 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, 6))
@@ -403,7 +405,7 @@ class App:
         self.hotkey = hotkey if hotkey_ok(hotkey) else DEFAULT_HOTKEY
         self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.hotkey), width=16, command=self.capture_hotkey,
                                      style='Card.TButton')
-        self.hotkey_btn.pack(side='left')
+        self.hotkey_btn.pack(side='right')
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
@@ -415,7 +417,7 @@ class App:
                                      style='Card.TCombobox')
         self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
         self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
-        self.lang_box.pack(side='left')
+        self.lang_box.pack(side='right')
 
         # Nút: chưa chạy = Quét thử + Bắt đầu (nút chính, rộng gấp đôi); đang chạy = Tạm dừng + Dừng (kèm phím tắt)
         row = ttk.Frame(left)
@@ -481,6 +483,10 @@ class App:
         self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=(FONT, 9), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
+        # dòng dài xuống dòng thẳng dưới nội dung, không quay về dưới giờ: thụt đúng bề rộng phần giờ "00:00:00  "
+        indent = tkfont.Font(font=self.log_box.cget('font')).measure('00:00:00  ')
+        for tag in LOG_COLORS:
+            self.log_box.tag_configure(tag, lmargin2=indent)
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
@@ -525,10 +531,12 @@ class App:
         for name, _, width in HISTORY_COLUMNS:
             self.history.column(name, width=width, minwidth=width, anchor='w' if name == 'when' else 'e',
                                 stretch=name == 'when')
-        scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
+        self.history_scroll = scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
         self.history.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
+        # chưa có lần chạy: chữ mờ giữa vùng bảng trống (load_history hiện / ẩn)
+        self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
         self.history.bind('<<TreeviewSelect>>', lambda e: self.on_history_select())
         self.history.bind('<Delete>', lambda e: self.delete_selected_history())
         for key in ('a', 'A'):                  # 'A': khi bật Caps Lock
@@ -718,6 +726,7 @@ class App:
         for widget, key, kw, upper in self._texts:
             text = t(key, **kw)
             widget.config(text=text.upper() if upper else text)
+        self.apply_tip.text = t('tip_set_size')
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
         self.tabs.tab(2, text=planner.pt('tab_planner'))
@@ -815,12 +824,14 @@ class App:
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
         s.configure('TSeparator', background=c['border'])
-        s.configure('Run.Horizontal.TProgressbar', background=c['gold'], troughcolor=c['hover'],
+        s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'],
                     bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
+        s.configure('TNotebook', background=c['bg'], bordercolor=mix(c['card'], c['border'], 0.55), tabmargins=(0, 0, 0, 0))
         # tab gạch chân (ảnh vẽ sẵn): tab đang chọn chữ đậm màu + gạch màu nhấn
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
-        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])])
+        # 'clam' đổi padding của tab đang chọn (6 4 6 2): chữ nhảy 3-6 px khi chuyển tab -> giữ đúng padding như tab thường
+        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
+              padding=[('selected', (12, 3, 12, 5))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
@@ -830,7 +841,9 @@ class App:
         # thanh cuộn mảnh (ảnh con trượt vẽ sẵn, không mũi tên)
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
+        s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])     # "Chưa có lần chạy nào." giữa bảng
         self.root.configure(bg=c['bg'])
+        self.divider.config(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
@@ -925,7 +938,6 @@ class App:
             'tap_offset': self.tap_offset_var.get(),
             'sound': self.sound_var.get(),
             'tracker': self.tracker_var.get(),
-            'diagnostics': self.diag_var.get(),
             'hotkey': self.hotkey,
             'tracker_pos': self.tracker_position(),
             'planner': self.planner.values(),
@@ -1351,8 +1363,7 @@ class App:
                                log=lambda m, level='info': self.q.put(('log', (m, level))),
                                on_stats=lambda s: self.q.put(('stats', s)),
                                on_finish=lambda r: self.q.put(('finish', r)),
-                               tap_delay=self.tap_delay_var.get(), tap_offset=self.tap_offset_var.get(),
-                               diagnostics=self.diag_var.get())
+                               tap_delay=self.tap_delay_var.get(), tap_offset=self.tap_offset_var.get())
         except Exception as e:
             messagebox.showerror(t('title_error'), t('err_start', e=repr(e)))
             return
@@ -1510,7 +1521,7 @@ class App:
         status = self.last_stats.status if self.last_stats is not None and self.run_state == 'running' else None
         lines += [('Run state', self.run_state + (f' ({status})' if status else '')),
                   ('Last stop', next(iter(self.history_reasons.values()), '') or 'none'),
-                  ('Options', f'diagnostics {on(self.diag_var)}, random tap delay {on(self.tap_delay_var)}, random tap '
+                  ('Options', f'random tap delay {on(self.tap_delay_var)}, random tap '
                               f'offset {on(self.tap_offset_var)}, restore minimized game {on(self.restore_var)}')]
         return [(label, self.hide_devices(str(value))) for label, value in lines]
 
@@ -1680,6 +1691,7 @@ class App:
 
     def finish(self):
         stats, failed = self.bot.stats, self.bot.failed
+        user_stop = self.run_state == 'stopping'     # người dùng tự bấm Dừng (đang ngồi ở máy): đọc trước khi ghi đè
         self.bot = None
         self.run_state = 'failed' if failed else 'done'
         self.render_stats(stats)                # bot đã dừng: không còn hiện "còn ~..."
@@ -1693,8 +1705,12 @@ class App:
         self.hide_tracker()
         self.render_status()
         self.load_history()
+        # âm báo: lỗi -> âm lỗi (kể cả đã bấm Dừng trước đó); xong bình thường -> âm xong; người dùng tự dừng -> im lặng
         if self.sound_var.get():
-            play_sound(not failed)
+            if failed:
+                play_sound(False)
+            elif not user_stop:
+                play_sound(True)
         flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))     # GA_ROOT: cửa sổ ngoài cùng
 
     def render_status(self):
@@ -1774,6 +1790,15 @@ class App:
             iid = self.history.insert('', 'end', values=(when[:16], minutes, refresh, sky, gold, cov, mys, fp))
             self.history_reasons[iid], self.history_rows[iid] = reason, row
         self.totals = e7bot.history_totals(rows)
+        # chưa có lần chạy: bỏ dải trống của dòng tổng, hiện chữ giữa bảng; có thì dòng tổng về lại trên bảng
+        if rows:
+            self.history_empty.place_forget()
+            if not self.history_totals.winfo_manager():
+                self.history_totals.pack(side='top', fill='x', before=self.history_scroll)
+        else:
+            self.history_totals.pack_forget()
+            self.history_empty.place(in_=self.history, relx=.5, rely=.5, anchor='center')
+            self.history_empty.lift()
         self.render_totals()
         self.show_history_reason()
 
@@ -1943,7 +1968,7 @@ class App:
         elif selected:
             text = self.history_reasons.get(selected[0], '')
         else:
-            text = t('hist_pick') if self.history_reasons else t('hist_empty')
+            text = t('hist_pick') if self.history_reasons else ''      # trống: chữ mờ giữa bảng đã báo
         self.history_reason.config(text=text)
         if self.history_undo and not selected and not self.bot:
             if not self.undo_btn.winfo_manager():

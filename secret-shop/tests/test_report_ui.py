@@ -197,7 +197,7 @@ def main():
                         f'{got} {parts} {idea and idea.report.kind}'))
         results.append(('thông tin kỹ thuật của Secret Shop: giả lập, cách nối ADB, trạng thái, tuỳ chọn; không có số serial',
                         all(s in details for s in ('Game: emulator not connected', 'ADB: not connected, address typed',
-                                                   'Run state: idle', 'Options: diagnostics'))
+                                                   'Run state: idle', 'Options: random tap delay'))
                         and SERIAL not in details, details))
         idea.report.go('github')
         results.append(('Góp ý -> Tiếp tục trên GitHub: mở form qua report.open_link (đã thay), không mở trình duyệt thật, '

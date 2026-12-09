@@ -739,7 +739,7 @@ class Interface(unittest.TestCase):
         root.report_callback_exception = lambda *e: self.errors.append(e[1])
         a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
                     record_db=self.path('my.db'), update_state=self.path('update.json'), **kw)
-        a.chime = lambda: self.sounds.append(a.live.stage if a.live else None)
+        a.chime = lambda path=app.TURN_SOUND: self.sounds.append(a.live.stage if a.live else None)
         root.update()
         return a
 
@@ -944,6 +944,40 @@ class Interface(unittest.TestCase):
             self.assertEqual(len(self.sounds), 8)
         a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['sound'])
+
+    def test_turn_ban_and_update_sounds(self):
+        """Tới lượt pick: turn.wav, tới lúc ban: ban.wav; cập nhật dữ liệu xong: done, lỗi: error, tự bấm Dừng: im."""
+        a, files, results = self.open(start=False), [], []
+        del a.chime                                                     # âm báo thật, chỉ thay chỗ phát
+        a.use_new_data = lambda: None                                   # không nạp lại mô hình
+        draft = types.SimpleNamespace(stage=None)
+        with mock.patch.object(app, 'play_file', lambda path: files.append(os.path.basename(path)) or True),                 mock.patch.object(app, 'play_sound', results.append),                 mock.patch.object(app.App, 'live', property(lambda self: draft)):
+            for stage in ('my_turn', 'my_turn', 'opp_turn', 'ban', 'ban'):
+                draft.stage = stage
+                a.alert()
+            self.assertEqual(files, ['turn.wav', 'ban.wav'])
+            a.toggle_sound()                                            # tắt: không kêu
+            a.toggle_sound()                                            # bật lại: nghe thử tiếng tới lượt
+            self.assertEqual(files, ['turn.wav', 'ban.wav', 'turn.wav'])
+            a.update_finished(True, 'done')
+            a.update_finished(False, i18n.t('update_stopped'))
+            a.update_finished(False, 'boom')
+            self.assertEqual(results, [True, False])
+            a.cfg['sound'] = False
+            a.update_finished(True, 'done')
+            self.assertEqual(results, [True, False])
+        a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_tab_labels_do_not_jump(self):
+        """Tab đang chọn và tab khác cùng lề: chữ tab không nhảy khi đổi tab (theme clam tự đổi lề tab đang chọn)."""
+        a = self.open(start=False)
+        for _ in range(2):                                              # cả nền tối lẫn nền sáng
+            look = lambda *state: a.style.lookup('TNotebook.Tab', 'padding', state)
+            self.assertEqual(look('selected'), look())
+            a.toggle_theme()
+        a.close()
+        self.assertEqual(self.errors, [])
 
     def test_corner_buttons_say_what_a_click_does(self):
         """4 nút góc trên: chú thích nói việc nút sẽ làm nếu bấm lúc này; âm báo, ghim đang bật thì cả nút tô màu nhấn."""

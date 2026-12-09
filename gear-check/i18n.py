@@ -41,6 +41,8 @@ STRINGS = {
     # ------------------------------------------------------------------ thẻ Trang bị
     'card_item': {'en': 'Item', 'vi': 'Trang bị'},
     'btn_clear': {'en': 'Clear', 'vi': 'Xoá'},
+    'tip_clear': {'en': 'Clear the main stat, substats and enhancement. Level and rarity stay.',
+                  'vi': 'Xoá chỉ số chính, các dòng phụ và mức cường hoá. Cấp và độ hiếm giữ nguyên.'},
     'lbl_level': {'en': 'Gear level', 'vi': 'Cấp trang bị'},
     'lbl_rarity': {'en': 'Rarity', 'vi': 'Độ hiếm'},
     'lbl_enhance': {'en': 'Enhancement', 'vi': 'Cường hoá'},

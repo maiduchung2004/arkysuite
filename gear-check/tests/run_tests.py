@@ -436,9 +436,9 @@ class Interface(unittest.TestCase):
     def test_type_an_item(self):
         a = self.a
         self.assertEqual(a.pill.cget('text'), '● Type an item')
-        self.assertFalse(a.score_label.winfo_manager())
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
-        self.assertFalse(a.score_label.winfo_manager())                     # chưa tính ngay: chờ gõ xong
+        self.assertEqual(a.score_label.cget('text'), 'Equipment Score —')  # chưa tính ngay: chờ gõ xong
         self.wait_calc()
         # 8 + 8 + 6.86 + 8 = 30.86, chỉ số chính Health 540 × 1.6 = 864 × 0.00928 = 8.02 -> 38
         self.assertEqual(a.score_label.cget('text'), 'Equipment Score 38')
@@ -649,6 +649,69 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.line1.cget('text'), 'At +15 and reforged: usually 2,345 (from 2,345 to 2,345)')
         self.assertEqual(a.line2.cget('text'), 'Chance to reach 998: 100%')
 
+    def test_empty_score_card_keeps_score_line(self):
+        """Chưa đủ chỉ số: thẻ Điểm vẫn có dòng điểm ở trên cùng ('—' chữ mờ), lời nhắc ở dưới; có điểm thì về Score.TLabel."""
+        a = self.a
+        self.assertEqual(a.score_label.winfo_manager(), 'pack')
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
+        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'foreground'), app.PALETTES['light']['disabled'])
+        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'font'), a.style.lookup('Score.TLabel', 'font'))
+        self.assertEqual(a.empty.winfo_manager(), 'pack')
+        slaves = a.empty.master.pack_slaves()                               # dòng điểm ở trên, lời nhắc ở dưới
+        self.assertLess(slaves.index(a.score_label), slaves.index(a.empty))
+        self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
+        self.wait_calc()
+        self.assertEqual(str(a.score_label.cget('style')), 'Score.TLabel')
+        self.assertEqual(a.empty.winfo_manager(), '')
+        a.clear()                                                           # trống lại: lại '—' chữ mờ
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
+        a.set_language('vi')
+        self.assertEqual(a.score_label.cget('text'), 'Điểm trang bị —')
+
+    def test_unset_boxes_are_muted(self):
+        """Ô chưa chọn: dòng phụ hiện '—' (không phải '-'), ô chính trống; cả hai chữ mờ ('Unset.Card.TCombobox'), vẫn đọc là
+        chưa chọn; chọn rồi thì về 'Card.TCombobox', sai thì vẫn viền đỏ."""
+        a, c = self.a, app.PALETTES['light']
+        self.assertEqual(app.NONE, '—')
+        self.assertEqual(list(a.rows[0]['box'].cget('values'))[0], '—')
+        self.assertEqual([r['box'].get() for r in a.rows], ['—'] * 4)
+        self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
+                         ['Unset.Card.TCombobox'] * 5)
+        self.assertEqual(a.style.lookup('Unset.Card.TCombobox', 'foreground', ['readonly']), c['muted'])
+        self.assertEqual(a.style.lookup('Unset.Card.TCombobox', 'foreground', ['disabled']), c['disabled'])
+        self.assertEqual(a.style.lookup('Card.TCombobox', 'foreground', ['readonly']), c['fg'])
+        self.assertEqual([s['stat'] for s in a.read_item()['subs']], [None] * 4)
+        self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5')])
+        self.wait_calc()
+        self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
+                         ['Card.TCombobox'] * 3 + ['Unset.Card.TCombobox'] * 2)
+        a.rows[2]['box'].set('Health')                                      # trùng chỉ số chính: viền đỏ thắng chữ mờ
+        a.changed()
+        self.wait_calc()
+        self.assertEqual(str(a.rows[2]['box'].cget('style')), 'Bad.Card.TCombobox')
+        a.rows[2]['box'].set(app.NONE)                                      # chọn lại '—': chưa chọn, chữ mờ
+        a.changed()
+        self.wait_calc()
+        self.assertIsNone(a.read_item()['subs'][2]['stat'])
+        self.assertEqual(str(a.rows[2]['box'].cget('style')), 'Unset.Card.TCombobox')
+        a.toggle_theme()                                                    # nền tối: màu mờ của nền tối
+        self.assertEqual(a.style.lookup('Unset.Card.TCombobox', 'foreground', ['readonly']), app.PALETTES['dark']['muted'])
+        a.clear()
+        self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
+                         ['Unset.Card.TCombobox'] * 5)
+
+    def test_clear_button_tip(self):
+        """Nút Xoá có chú thích nói rõ xoá gì, giữ gì; đổi ngôn ngữ thì đổi chữ chú thích."""
+        a = self.a
+        self.assertEqual(a.clear_btn.cget('text'), 'Clear')
+        self.assertIsInstance(a.clear_tip, app.Tip)
+        self.assertIs(a.clear_tip.widget, a.clear_btn)
+        self.assertEqual(a.clear_tip.text, 'Clear the main stat, substats and enhancement. Level and rarity stay.')
+        a.set_language('vi')
+        self.assertEqual(a.clear_tip.text, 'Xoá chỉ số chính, các dòng phụ và mức cường hoá. Cấp và độ hiếm giữ nguyên.')
+        a.set_language('en')
+        self.assertEqual(a.clear_tip.text, i18n.STRINGS['tip_clear']['en'])
+
     def test_wrong_input_is_marked(self):
         a = self.a
         self.type_item(main='Speed', subs=[('Speed', '4'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
@@ -689,7 +752,7 @@ class Interface(unittest.TestCase):
     def test_dropdowns_show_every_row(self):
         a = self.a
         heights = [int(str(b.cget('height'))) for b in (a.enhance_box, a.main_box, a.rows[0]['box'], a.level_box)]
-        self.assertEqual(heights, [6, 11, 12, 3])                     # +0, +3, … +15; 11 chỉ số, '-' + 11 chỉ số, 3 cấp
+        self.assertEqual(heights, [6, 11, 12, 3])                     # +0, +3, … +15; 11 chỉ số, '—' + 11 chỉ số, 3 cấp
         self.assertEqual(list(a.enhance_box.cget('values')), ['+0', '+3', '+6', '+9', '+12', '+15'])
 
     def test_alone_shows_once_at_full_size(self):
