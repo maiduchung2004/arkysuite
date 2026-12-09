@@ -153,6 +153,9 @@ STRINGS = {
         'en': 'Game minimized: waiting until it is restored.',
         'vi': 'Game bị thu nhỏ: chờ mở lại.'},
     'log_restored': {'en': 'Game restored: continuing.', 'vi': 'Game đã mở lại: chạy tiếp.'},
+    'log_auto_restored': {
+        'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.',
+        'vi': 'Game bị thu nhỏ: đã tự mở lại. Đừng thu nhỏ game khi tool đang chạy.'},
     'rec_begin': {
         'en': 'Recording to {folder} (capture only, no clicks). Play one battle yourself, then press Stop.',
         'vi': 'Ghi hình vào {folder} (chỉ chụp, không bấm). Tự đánh 1 trận rồi bấm Dừng.'},
@@ -218,8 +221,9 @@ STRINGS = {
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
     # cửa sổ game: cỡ, ghim
-    'size_label': {'en': 'Size', 'vi': 'Kích thước'},
-    'btn_apply': {'en': 'Apply', 'vi': 'Áp dụng'},
+    'size_label': {'en': 'Game size', 'vi': 'Cỡ game'},
+    'btn_set_size': {'en': 'Set', 'vi': 'Đổi'},
+    'tip_set_size': {'en': 'Resize the game window to this size now', 'vi': 'Đổi cửa sổ game sang cỡ này ngay'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
     'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
     'size_auto': {
@@ -239,6 +243,7 @@ STRINGS = {
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
     # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
+    'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},

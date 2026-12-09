@@ -253,9 +253,9 @@ STRINGS = {
         'en': 'Gold: {gold} | Skystone: {stone}'},
     'hint_unreadable': {
         'vi': 'Không đọc được số vàng / Skystone: thường do cửa sổ game nhỏ hoặc ảnh mờ. '
-              'Hãy chọn kích thước cửa sổ game từ 1280 × 720 trở lên rồi bấm Áp dụng.',
+              'Hãy chọn kích thước cửa sổ game từ 1280 × 720 trở lên rồi bấm Đổi.',
         'en': 'Could not read gold / Skystone: usually the game window is small or the image is blurry. '
-              'Choose a game window size of 1280 × 720 or larger and press Apply.'},
+              'Choose a game window size of 1280 × 720 or larger and press Set.'},
     'scan_top_half':{'vi': 'Nửa trên (dòng 1-4)', 'en': 'Top half (rows 1-4)'},
     'scan_bottom_half': {'vi': 'Nửa dưới (dòng 3-6)', 'en': 'Bottom half (rows 3-6)'},
     'scan_in_stock': {'vi': 'còn hàng', 'en': 'in stock'},
@@ -330,8 +330,9 @@ STRINGS = {
     'log_emu_fallback': {
         'vi': 'Giả lập: {old} lỗi, chuyển sang {new}.',
         'en': 'Emulator: {old} failed, switched to {new}.'},
-    'size_label': {'vi': 'Kích thước:', 'en': 'Size:'},
-    'btn_apply': {'vi': 'Áp dụng', 'en': 'Apply'},
+    'size_label': {'vi': 'Cỡ game:', 'en': 'Game size:'},
+    'btn_set_size': {'vi': 'Đổi', 'en': 'Set'},
+    'tip_set_size': {'vi': 'Đổi cửa sổ game sang cỡ này ngay', 'en': 'Resize the game window to this size now'},
     'pin_game': {'vi': 'Ghim game lên trên cùng', 'en': 'Keep game on top'},
     'pin_fail': {'vi': 'Không ghim được cửa sổ game.', 'en': 'Could not pin the game window.'},
     'size_applied':{'vi': 'Đã đổi cửa sổ game thành {w} × {h}.', 'en': 'Game window resized to {w} × {h}.'},
@@ -388,7 +389,6 @@ STRINGS = {
     'opt_tap_offset': {'vi': 'Vị trí click ngẫu nhiên', 'en': 'Random tap offset'},
     'opt_tracker': {'vi': 'Thanh theo dõi nhỏ khi chạy', 'en': 'Compact tracker while running'},
     'opt_hotkey': {'vi': 'Phím tắt dừng:', 'en': 'Stop hotkey:'},
-    'opt_diag': {'vi': 'Lưu ảnh chẩn đoán', 'en': 'Save diagnostic images'},
     'sec_refresh': {'vi': 'Giới hạn refresh', 'en': 'Refresh limit'},
     'max_buys': {'vi': 'Mua tối đa', 'en': 'Max buys'},
     'sky_equiv': {'vi': '= {n:,} Skystone', 'en': '= {n:,} Skystone'},

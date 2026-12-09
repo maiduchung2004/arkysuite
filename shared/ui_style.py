@@ -60,11 +60,24 @@ def flash_taskbar(hwnd):
         pass
 
 
-def play_sound(ok):
+def play_file(path):
+    """Phát một file WAV, không chờ. SND_NODEFAULT: thiếu file thì không phát tiếng mặc định của Windows. Trả về False khi
+    không phát được."""
     try:
-        winsound.PlaySound('SystemAsterisk' if ok else 'SystemExclamation', winsound.SND_ALIAS | winsound.SND_ASYNC)
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        return True
     except RuntimeError:
-        pass
+        return False
+
+
+def play_sound(ok):
+    """Âm báo chạy xong (ok) / dừng vì lỗi: assets/done.wav, assets/error.wav (make_sounds.py), không dùng âm của Windows:
+    tuỳ máy, âm báo lỗi của Windows có khi để trống (im lặng) và hay trùng với âm báo xong. Thiếu file: tiếng bíp của Windows."""
+    if not play_file(os.path.join(ASSETS, 'done.wav' if ok else 'error.wav')):
+        try:
+            winsound.MessageBeep(winsound.MB_ICONASTERISK if ok else winsound.MB_ICONHAND)
+        except RuntimeError:
+            pass
 
 
 def on_screen(pos):
@@ -436,6 +449,10 @@ class Skin:
         self._put('tab', stretch(underline(px(12), px(12), px(2), c['bg']), px(4), 0, px(160)))
         self._put('tab_hover', stretch(underline(px(12), px(12), px(2), c['border']), px(4), 0, px(160)))
         self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['gold']), px(4), 0, px(160)))
+        # thanh tiến độ: rãnh mảnh bo tròn, nhạt khi chưa chạy; phần đã chạy màu vàng
+        bh = px(6)
+        self._put('pbar_trough', stretch(rounded_rect(px(24), bh, bh / 2, mix(c['bg'], c['hover'], 0.7)), px(3), 0, px(400)))
+        self._put('pbar', stretch(rounded_rect(px(24), bh, bh / 2, c['gold']), px(3), 0, px(400)))
         # nhãn trạng thái dạng viên thuốc: nền nhạt cùng màu chữ
         ph = px(22)
         for key in self.PILLS:
@@ -449,8 +466,10 @@ class Skin:
     def _styles(self, c):
         """Style chữ theo bảng màu (không cần ảnh)."""
         px = self.px
-        self.style.configure('Seg.TRadiobutton', foreground=c['muted'], font=(FONT, 9), anchor='center',
-                             padding=(px(12), px(2)))
+        # góc trong suốt của mỗi đoạn lộ màu rãnh, góc của rãnh lộ màu thẻ: cả nút đọc thành một khối bo tròn
+        self.style.configure('Seg.TRadiobutton', foreground=c['muted'], background=mix(c['card'], c['bg'], 0.6),
+                             font=(FONT, 9), anchor='center', padding=(px(12), px(2)))
+        self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
         # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
@@ -478,6 +497,10 @@ class Skin:
                          ('active', im['thumb_hover']), border=(0, px(6), 0, px(6)), height=0, sticky='ns')
         s.layout('Vertical.TScrollbar', [('Vertical.Scrollbar.trough', {'sticky': 'ns', 'children': [
             ('Thin.thumb', {'expand': '1', 'sticky': 'nswe'})]})])
+        s.element_create('Run.trough', 'image', im['pbar_trough'], border=(px(3), 0), sticky='ew')
+        s.element_create('Run.pbar', 'image', im['pbar'], border=(px(3), 0), sticky='nsw')
+        s.layout('Run.Horizontal.TProgressbar', [('Run.trough', {'sticky': 'ew', 'children': [
+            ('Run.pbar', {'side': 'left', 'sticky': 'ns'})]})])
         # tab: gạch chân màu nhấn ở tab đang chọn
         s.element_create('Underline.tab', 'image', im['tab'], ('selected', im['tab_selected']),
                          ('active', im['tab_hover']), border=(px(4), px(2), px(4), px(4)), width=0, height=0,
@@ -707,7 +730,9 @@ class Expander:
     def show(self):
         self.arrow.configure(image=self.skin.images['arrow_down' if self.opened else 'arrow_right'])
         if self.opened:
-            self.body.pack(fill='x', after=self.head, pady=(self.skin.px(4), 0))
+            # thân thụt vào thẳng với chữ của dòng tiêu đề (sau mũi tên + khe 3 px): nhìn là biết thuộc mục gập / mở
+            indent = self.arrow.winfo_reqwidth() + self.skin.px(3)
+            self.body.pack(fill='x', after=self.head, pady=(self.skin.px(4), 0), padx=(indent, 0))
         else:
             self.body.pack_forget()
 

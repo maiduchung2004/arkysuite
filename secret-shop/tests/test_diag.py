@@ -1,4 +1,4 @@
-"""Chẩn đoán: lưu khung hình khi có lỗi (luôn), quanh mỗi lần mua / refresh (khi bật), chỉ giữ 5 lần chạy gần nhất,
+"""Chẩn đoán: lưu khung hình khi có lỗi (luôn), quanh mỗi lần mua / refresh (luôn từ 09/12; bài thử tắt được), chỉ giữ 5 lần chạy gần nhất,
 và nút Tạo file của cửa sổ Báo lỗi nén đủ thứ cần thiết vào một file zip. Không đụng tới game thật."""
 import glob
 import json
@@ -22,11 +22,15 @@ def run_bot(diagnostics):
 
 def main():
     results = []
+    # 09/12: bỏ công tắc "Lưu ảnh chẩn đoán", tool luôn lưu (app tạo ShopBot không truyền diagnostics); quét thử thì không
+    default = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    results.append(('mặc định luôn lưu ảnh quanh mỗi lần mua / refresh (không còn công tắc)', default.diagnostics is True,
+                    str(default.diagnostics)))
     logs, off = run_bot(False)
     results.append(('lỗi khi đang chạy (tắt chẩn đoán) -> vẫn lưu khung hình (tới ~15 giây) trước lỗi',
                     off and all('_error_' in f for f in off) and len(off) <= e7bot.RECENT_FRAMES, f'{len(off)} ảnh'))
     logs, on = run_bot(True)
-    results.append(('bật chẩn đoán -> lưu thêm khung hình lúc quyết định mua', any('buy_friendship_decision' in f for f in on),
+    results.append(('chẩn đoán (mặc định) -> lưu thêm khung hình lúc quyết định mua', any('buy_friendship_decision' in f for f in on),
                     ', '.join(on[:3])))
     text = open(glob.glob(os.path.join(logs, 'run_*.log'))[0], encoding='utf-8').read()
     results.append(('log ghi trạng thái chẩn đoán + nơi lưu ảnh lỗi', 'diagnostics=True' in text
@@ -66,6 +70,22 @@ def main():
     results.append(('đầy 5 ảnh -> giữ 5 ảnh mới nhất (frame3..frame7), 3 ảnh lúc lỗi vẫn còn',
                     [n.split('_')[-1] for n in normal] == [f'frame{i}.jpg' for i in range(3, 8)]
                     and sum('_error_' in n for n in names) == 3, ', '.join(names)))
+
+    # Quét thử không lưu ảnh chẩn đoán: không mở log nên không dọn logs/diag, một thư mục mới sẽ đẩy ảnh của lần chạy thật
+    seen = []
+
+    class Spy(e7bot.ShopBot):
+        def __init__(self, *a, **kw):
+            seen.append(kw.get('diagnostics', True))
+            raise RuntimeError('spy')
+    real_bot, e7bot.ShopBot = e7bot.ShopBot, Spy
+    try:
+        e7bot.scan_once(FakeWindow('shop_1.png', 'shop_fp_sold.png'))
+    except RuntimeError:
+        pass
+    finally:
+        e7bot.ShopBot = real_bot
+    results.append(('Quét thử tạo ShopBot với diagnostics=False', seen == [False], str(seen)))
 
     # file báo lỗi chỉ lấy ảnh lúc lỗi + 60 ảnh mới nhất
     logs = temp_logs()

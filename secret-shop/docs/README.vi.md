@@ -104,11 +104,10 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ trong lúc chạy |
-| *Nâng cao:* Kích thước + Áp dụng | Chỉ với Steam. Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Cỡ game + Đổi | Chỉ với Steam. Kích thước cửa sổ game (16:9). **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Với Steam, và MEmu (đọc từ cửa sổ). Mở lại game ở phía sau, không chiếm focus, và ghi một dòng vào nhật ký mỗi lần mở lại |
 | *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
 | *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
-| *Nâng cao:* Lưu ảnh chẩn đoán | Lưu ảnh quanh mỗi lần mua và refresh vào `logs/diag/` để báo lỗi. Mặc định tắt |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn tổ hợp phím: Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
 
 ## Kiểm tra an toàn
@@ -134,7 +133,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại và không bao giờ bấm lại Refresh / Buy. Nếu tool dừng, xem lại shop rồi bắt đầu lại |
 | Màn hình game đã đổi trong lúc chờ chuột thật | Quay lại Secret Shop rồi bắt đầu lại |
 | Cần quyền admin / Windows chặn tool gửi click vào game | Game đang chạy bằng quyền admin: chọn **Yes** để mở lại tool bằng quyền admin |
-| Không đọc được số vàng / Skystone | Chọn cỡ từ 1280 × 720 trở lên rồi bấm **Áp dụng** |
+| Không đọc được số vàng / Skystone | Chọn cỡ từ 1280 × 720 trở lên rồi bấm **Đổi** |
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
@@ -144,8 +143,8 @@ chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **T�
 bạn. Sau đó chọn **Tiếp tục trên GitHub** (công khai, cần tài khoản GitHub miễn phí) hoặc **Gửi riêng** (không cần tài khoản):
 trình duyệt mở form. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình
 duyệt mở. Số serial của điện thoại thật nối qua ADB được
-thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Muốn báo lỗi rõ hơn, bật *Lưu ảnh chẩn đoán* rồi cho
-lỗi xảy ra lại trước.
+thay bằng `<device>`. Xem [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Tool luôn lưu ảnh quanh mỗi lần mua và refresh, cùng vài
+giây ngay trước lỗi, vào `logs/diag/` (5 lần chạy gần nhất); tích *Kèm ảnh chụp game* để thêm các ảnh mới nhất vào file báo lỗi.
 
 **Xoá lần chạy khỏi lịch sử** (từ bản 2.4.0): ở tab *Lịch sử*, chọn một hoặc nhiều lần chạy (Ctrl+bấm hoặc Shift+bấm, Ctrl+A để
 chọn mọi lần chạy trong bảng, tức 200 lần mới nhất) rồi bấm **Xoá**, phím Delete, hoặc bấm chuột phải và chọn **Xoá**

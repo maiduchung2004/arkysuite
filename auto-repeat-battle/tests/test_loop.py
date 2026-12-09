@@ -83,6 +83,8 @@ class FakeWindow:
         self.battles = 0
         self.minimize = minimize        # bấm CLEAR trận đầu -> cửa sổ game bị thu nhỏ ngần ấy giây
         self.min_until = 0.0
+        self.restores = 0             # số lần tool tự mở lại cửa sổ (công tắc auto_restore)
+        self.restore_fails = False    # cửa sổ không chịu mở lại (tool phải chờ người dùng)
         self.conn_taps = conn_taps      # bấm Try again lần đầu -> mất kết nối: phải chạm vào dải ngần ấy lần
         self.conn_spin = conn_spin      # vòng xoay chờ server trước mỗi lần game báo mất kết nối (giây)
         self.conn_until = None
@@ -108,6 +110,11 @@ class FakeWindow:
 
     def minimized(self):
         return time.time() < self.min_until
+
+    def restore_no_focus(self):
+        self.restores += 1
+        if not self.restore_fails:
+            self.min_until = 0.0
 
     def cursor_on_game(self):
         return None
@@ -443,6 +450,31 @@ def main():
         and bot.elapsed() < wall - 2.9
     print('OK  ' if good else 'FAIL', 'game bị thu nhỏ -> chờ rồi chạy tiếp:', bot.result,
           f'chờ {bot.paused_secs:.1f}s, báo {waits}/{backs}')
+    ok &= good
+
+    # 13h') bật "Tự mở lại game khi bị thu nhỏ" (09/12): tool tự mở lại cửa sổ (không chờ người dùng), ghi một dòng, chạy
+    # tiếp; mặc định tắt (13g chờ như trước)
+    win = FakeWindow(minimize=30.0)
+    t0 = time.time()
+    bot, logs = run(win, runs=2, auto_restore=True)
+    auto = sum('đã tự mở lại' in m for m in logs)
+    waits = sum('chờ mở lại' in m for m in logs)
+    good = (bot.result == 'Xong 2 trận.' and win.restores == 1 and auto == 1 and waits == 0
+            and time.time() - t0 < 25 and Settings().auto_restore is False)
+    print('OK  ' if good else 'FAIL', 'bật tự mở lại -> tool mở lại game, không chờ:', bot.result,
+          f'mở lại {win.restores} lần, báo {auto}, chờ {waits}')
+    ok &= good
+
+    # 13h'') bật tự mở lại nhưng cửa sổ không chịu mở lại: không báo "đã tự mở lại", chờ người dùng như khi tắt (một
+    # dòng, không lặp mỗi giây), thời gian chờ tính như tạm dừng
+    win = FakeWindow(minimize=3.0)
+    win.restore_fails = True
+    bot, logs = run(win, runs=2, auto_restore=True)
+    auto = sum('đã tự mở lại' in m for m in logs)
+    waits = sum('chờ mở lại' in m for m in logs)
+    good = bot.result == 'Xong 2 trận.' and win.restores == 1 and auto == 0 and waits == 1 and bot.paused_secs >= 1.5
+    print('OK  ' if good else 'FAIL', 'mở lại không được -> chờ người dùng:', bot.result,
+          f'thử mở {win.restores} lần, báo {auto}, chờ {waits}, chờ {bot.paused_secs:.1f}s')
     ok &= good
 
     # 14) màn lạ đứng yên (giả lập thua trận) -> dừng với lỗi, không bấm gì

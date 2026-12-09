@@ -25,7 +25,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-import winsound
 from tkinter import messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
@@ -41,7 +40,7 @@ from i18n import t
 from numfmt import number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
-from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen
+from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen, play_file, play_sound
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
 
@@ -49,7 +48,8 @@ APP_TITLE = 'Draft Helper'
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGS = os.path.join(art.DATA, 'logs')
 SETTINGS = os.path.join(art.DATA, 'settings.json')
-TURN_SOUND = os.path.join(HERE, 'assets', 'turn.wav')
+TURN_SOUND = os.path.join(HERE, 'assets', 'turn.wav')            # tới lượt mình pick
+BAN_SOUND = os.path.join(HERE, 'assets', 'ban.wav')              # tới lúc ban
 DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': False, 'players': 1000, 'pos': None, 'account': None,
             'language': None,           # language None: theo ngôn ngữ của Windows
             'my_grade': None, 'opp_grade': None, 'rule': None}      # hạng hai bên (advisor.GRADES), luật Warfare; None = không rõ / không có
@@ -672,11 +672,12 @@ class App:
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
-        s.configure('Run.Horizontal.TProgressbar', background=c['gold'], troughcolor=c['hover'], bordercolor=c['hover'],
+        s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'],
                     lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
-        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])])
+        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],     # tab đang chọn giữ đúng lề: chữ không nhảy
+              padding=[('selected', s.configure('TNotebook.Tab', 'padding'))])
         s.layout('Bare.TNotebook.Tab', [])
         s.configure('Bare.TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
         s.configure('TScrollbar', background=c['card'], troughcolor=c['card'], bordercolor=c['card'], lightcolor=c['card'],
@@ -774,8 +775,8 @@ class App:
     def apply_sound(self):
         self.icons.show('sound', 'bell' if self.cfg['sound'] else 'bell_off', on=self.cfg['sound'], tip=self.bar_tip('sound'))
 
-    def chime(self):
-        winsound.PlaySound(TURN_SOUND, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+    def chime(self, path=TURN_SOUND):
+        play_file(path)                         # không bao giờ báo lỗi (thiếu file, máy không có loa)
 
     def toggle_compact(self):
         self.cfg['compact'] = not self.cfg['compact']
@@ -949,7 +950,7 @@ class App:
         """Âm báo khi tới lượt mình pick hoặc tới lúc ban."""
         stage = self.live.stage if self.live is not None else None
         if stage != self.heard and stage in ('my_turn', 'ban') and self.cfg['sound']:
-            self.chime()
+            self.chime(TURN_SOUND if stage == 'my_turn' else BAN_SOUND)
         self.heard = stage
 
     def render(self):
@@ -1269,6 +1270,8 @@ class App:
         self.update_btn.configure(text=t('btn_update'), style='Accent.TButton')
         self.update_btn.state(['!disabled'])
         self.players_box.state(['!disabled', 'readonly'])
+        if self.cfg['sound'] and (ok or text != t('update_stopped')):     # tự bấm Dừng: không kêu (người dùng đang ở máy)
+            play_sound(ok)                      # xong: done.wav, dừng vì lỗi: error.wav
         if ok:
             save_update({'since': None, 'finished': datetime.datetime.now()}, self.update_state)
             self.use_new_data()

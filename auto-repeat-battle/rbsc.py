@@ -558,6 +558,7 @@ class Settings:
     pin_game: bool = False               # ghim cửa sổ game lên trên cùng
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
+    auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
     sound: bool = True                   # âm báo khi chạy xong
     tracker: bool = True                 # thu nhỏ thành thanh theo dõi khi chạy
     app_pos: list = None                 # vị trí cửa sổ tool lần trước
@@ -728,7 +729,13 @@ class RepeatBot:
             if not self.win.alive():
                 raise BotError(t('err_game_closed'))
             if self.win.minimized():
-                self.wait_restored()
+                if self.cfg.auto_restore:       # công tắc "Tự mở lại game khi bị thu nhỏ": mở lại, không chiếm focus
+                    self.win.restore_no_focus()
+                    self._stop.wait(1.0)        # game vẽ lại khung hình sau khi được mở lại
+                    if not self.win.minimized():
+                        self.log(t('log_auto_restored'), 'warn')
+                if self.win.minimized():        # tắt công tắc / mở lại không được: chờ người dùng mở lại
+                    self.wait_restored()
                 deadline = time.time() + timeout
                 continue
             img = self.win.capture()
