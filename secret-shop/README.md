@@ -109,11 +109,10 @@ history does not change them.
 | Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window while it runs |
-| *Advanced:* Size + Apply | Steam only. Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Game size + Set | Steam only. Game window size (16:9). **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* Restore the game when minimized | Steam, and MEmu (read from its window). Restores the game in the background without taking focus, and writes a line in the log each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator itself |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. Off by default. They do **not** protect your account |
-| *Advanced:* Save diagnostic images | Saves screenshots around every purchase and refresh in `logs/diag/` for bug reports. Off by default |
 | *Advanced:* Stop hotkey | Click the box and press the keys: Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
 
 ## Safety checks
@@ -139,7 +138,7 @@ history does not change them.
 | The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect and never clicks Refresh / Buy again. If it stops, check the shop and start again |
 | The game screen changed while waiting for the mouse | Go back to the Secret Shop and start again |
 | Administrator rights needed / Windows blocks the tool from clicking the game | The game runs as administrator: answer **Yes** to reopen the tool as administrator |
-| Could not read gold / Skystone | Choose 1280 × 720 or larger and press **Apply** |
+| Could not read gold / Skystone | Choose 1280 × 720 or larger and press **Set** |
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
@@ -149,8 +148,8 @@ makes a zip to attach to the form: a new self-test, your settings, the history a
 in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub
 account) or **Send privately** (no account needed). Your browser opens the form. Nothing is posted until you press the
 send button there; the technical details shown in the window travel in the link your browser opens. The serial number of a real phone connected over ADB is replaced by `<device>`. See
-[Problems and ideas](../README.md#problems-and-ideas). For a better report, tick *Save diagnostic images* and make the problem happen
-again first.
+[Problems and ideas](../README.md#problems-and-ideas). The tool always saves screenshots around each purchase and
+refresh, and the last seconds before an error, in `logs/diag/` (last 5 runs); tick *Add game screenshots* to add the newest of them to the report file.
 
 **Delete runs from the history** (from version 2.4.0): in the *History* tab, select one or more runs (Ctrl+click or Shift+click,
 Ctrl+A for every run in the table, which shows the 200 newest) and press **Delete**, the Delete key, or right-click and choose

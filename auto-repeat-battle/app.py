@@ -23,8 +23,8 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost
 from i18n import t
 from rbsc import (DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow,
                   Recorder, RepeatBot, Settings, read_history)
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, dark_title_bar, flash_taskbar, mix,
-                      on_screen, play_sound)
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, dark_title_bar, flash_taskbar,
+                      mix, on_screen, play_sound)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -116,7 +116,9 @@ class App:
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsew')        # cao hết cửa sổ: hàng nút nằm sát đáy
-        ttk.Separator(body, orient='vertical').grid(row=0, column=1, sticky='ns', padx=14)
+        # vạch chia hai cột: khung phẳng 1 px (màu đặt trong apply_theme), nhạt hơn ttk.Separator
+        self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
+        self.divider.grid(row=0, column=1, sticky='ns', padx=14)
         right = ttk.Frame(body)
         right.grid(row=0, column=2, sticky='nsew')
         body.columnconfigure(0, minsize=276)        # vừa hàng nút tiếng Việt: hai ngôn ngữ rộng như nhau
@@ -153,21 +155,24 @@ class App:
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
+        # chữ bên trái, ô + nút bên phải: mép phải thẳng với các ô số bên dưới
         row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x')
         self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, 6))
+        apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_set_size')
+        apply_btn.pack(side='right')
+        self.apply_tip = Tip(apply_btn, t('tip_set_size'))
         self.size_box = ttk.Combobox(row, state='readonly', width=11, values=[size_text(s) for s in WINDOW_SIZES],
                                      style='Card.TCombobox')
         self.size_box.current(WINDOW_SIZES.index(tuple(self.cfg.window_size)))
         self.size_box.bind('<<ComboboxSelected>>', lambda e: self.on_size_selected())
-        self.size_box.pack(side='left')
-        apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_apply')
-        apply_btn.pack(side='left', padx=6)
+        self.size_box.pack(side='right', padx=(0, 6))
         self._lockable += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
         grid = ttk.Frame(adv, style='CardInner.TFrame')
         grid.pack(fill='x', pady=(6, 2))
         self.timeout_var, self.timeout_entry = self.number_row(grid, 'lbl_timeout',
                                                                f'{self.cfg.battle_timeout_min:g}', 0, decimal=True)
+        self.add_switch(adv, 'auto_restore', 'auto_restore')
         self.add_switch(adv, 'opt_tap_delay', 'tap_delay')
         self.add_switch(adv, 'opt_tap_offset', 'tap_offset', info=('title_tap_help', 'msg_tap_help'))
         row = ttk.Frame(adv, style='CardInner.TFrame')
@@ -178,7 +183,7 @@ class App:
                                      style='Card.TCombobox')
         self.lang_box.current(list(i18n.LANGUAGES).index(self.cfg.language))
         self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.change_language())
-        self.lang_box.pack(side='left')
+        self.lang_box.pack(side='right')
 
         # Nút: chưa chạy = Bắt đầu (chế độ nhà phát triển: thêm Ghi hình); đang chạy = Tạm dừng + Dừng (F8)
         row = ttk.Frame(left)
@@ -237,11 +242,13 @@ class App:
         for name, _, width in HISTORY_COLUMNS:
             self.history.column(name, width=width, minwidth=width, anchor='w' if name in ('started', 'outcome')
                                 else 'e', stretch=name == 'started')
-        scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
-        self.history.config(yscrollcommand=scroll.set)
-        scroll.pack(side='right', fill='y')
+        self.history_scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
+        self.history.config(yscrollcommand=self.history_scroll.set)
+        self.history_scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
         self.history.bind('<<TreeviewSelect>>', lambda e: self.show_history_reason())
+        # chưa có lần chạy: chữ mờ giữa bảng trống (load_history đặt / gỡ)
+        self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
 
         self.apply_theme()
         self.retranslate()
@@ -422,6 +429,7 @@ class App:
         for widget, key, kw, upper in self._texts:
             text = t(key, **kw)
             widget.config(text=text.upper() if upper else text)
+        self.apply_tip.text = t('tip_set_size')
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
         for name, key, _ in HISTORY_COLUMNS:
@@ -485,21 +493,24 @@ class App:
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
-        s.configure('TSeparator', background=c['border'])
-        s.configure('Run.Horizontal.TProgressbar', background=c['gold'], troughcolor=c['hover'],
+        s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'],
                     bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
-        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])])
+        # 'clam' cho tab đang chọn lề khác (6 4 6 2) -> chữ tab nhảy khi đổi tab: dùng đúng lề đã đặt
+        s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
+              padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
         s.configure('Treeview.Heading', background=c['bg'], foreground=c['muted'], bordercolor=c['border'],
                     lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=(FONT, 8))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
+        s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])     # chữ mờ trên bảng Lịch sử trống
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
         self.root.configure(bg=c['bg'])
+        self.divider.config(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
@@ -656,7 +667,9 @@ class App:
         self.set_state(outcome)
         self.hide_tracker()
         self.load_history()
-        if self.cfg.sound:
+        # người dùng tự dừng (nút Dừng, thanh theo dõi, phím dừng): đang ở máy -> không kêu; xong: âm xong; lỗi (kể cả
+        # lỗi xảy ra sau khi đã bấm Dừng, bot ghi 'failed'): âm lỗi
+        if self.cfg.sound and outcome != 'stopped':
             play_sound(outcome == 'done')
         flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))     # GA_ROOT: cửa sổ ngoài cùng
 
@@ -764,6 +777,12 @@ class App:
             return sum(int(r.get(key) or 0) for r in rows if (r.get(key) or '0').isdigit())
         self.history_totals.config(text=t('hist_totals', runs=len(rows), battles=total('battles'),
                                           leif=total('leif')) if rows else '')
+        if rows:                # có lần chạy: dải tổng trên bảng (trước thanh cuộn như lúc dựng), bỏ chữ mờ
+            self.history_totals.pack(side='top', fill='x', before=self.history_scroll)
+            self.history_empty.place_forget()
+        else:                   # trống: không để dải tổng trống, chữ mờ giữa bảng
+            self.history_totals.pack_forget()
+            self.history_empty.place(in_=self.history, relx=.5, rely=.5, anchor='center')
         self.show_history_reason()
 
     def show_history_reason(self):
@@ -771,7 +790,7 @@ class App:
         if selected:
             text = self.history_reasons.get(selected[0], '')
         else:
-            text = t('hist_pick') if self.history_reasons else t('hist_empty')
+            text = t('hist_pick') if self.history_reasons else ''      # trống: chữ mờ giữa bảng đã báo
         self.history_reason.config(text=text)
 
     def open_logs(self):
@@ -803,7 +822,7 @@ class App:
         last = next(iter(read_history(limit=1)), {})        # lần chạy gần nhất (dòng mới nhất của tab Lịch sử)
         return [('Game window', game), ('Run state', self.state),
                 ('Run settings', settings(('runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif', 'battle_timeout_min',
-                                           'tap_delay', 'tap_offset'))),
+                                           'tap_delay', 'tap_offset', 'auto_restore'))),
                 ('Options', settings(('window_size', 'pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
                 ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
 

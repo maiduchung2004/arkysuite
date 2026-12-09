@@ -26,7 +26,7 @@ import report
 import score
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot
 from i18n import t
-from ui_style import PALETTES, THEME_ICON, IconBar, Skin, dark_title_bar, mix, on_screen
+from ui_style import PALETTES, THEME_ICON, IconBar, Skin, Tip, dark_title_bar, mix, on_screen
 
 APP_TITLE = 'Gear Check'
 FONT = 'Segoe UI'
@@ -39,7 +39,7 @@ REPORT_KEY = 'gear-check'                   # khoá của tool trong báo lỗi 
 REPORT_SETTINGS = os.path.join(tempfile.gettempdir(), 'Arkysuite-gear-check-settings.txt')
 ROWS = 4                                    # số dòng chỉ số phụ
 ITEM_W = 400                                # px ở tỉ lệ 100 %: độ rộng thẻ Trang bị
-NONE = '-'                                  # dòng chỉ số phụ chưa chọn chỉ số
+NONE = '—'                                  # dòng chỉ số phụ chưa chọn chỉ số (gạch dài, chữ mờ: 'Unset.Card.TCombobox')
 TRIALS = 5000                               # số lần cường hoá giả lập
 GREAT_MARGIN = 10                           # đã xong: từ mục tiêu + chừng này điểm trở lên là "Rất tốt"
 DEBOUNCE = 200                              # mili giây: gõ xong chừng này mới tính lại
@@ -314,7 +314,9 @@ class App:
         column.pack(side='left', fill='y')
         column.pack_propagate(False)
         _, head, _, body = self.card(column, 'card_item', expand=True)
-        self._tr(ttk.Button(head, style='Card.TButton', command=self.clear), 'btn_clear').pack(side='right')
+        self.clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear), 'btn_clear')
+        self.clear_btn.pack(side='right')
+        self.clear_tip = Tip(self.clear_btn, t('tip_clear'))        # nói rõ nút xoá gì, giữ gì
         grid = ttk.Frame(body, style='CardInner.TFrame')
         grid.pack(fill='x')
         names = [score.NAMES[s] for s in score.STATS]
@@ -368,7 +370,9 @@ class App:
     def build_score(self, parent, px):
         """Thẻ Điểm: điểm hiện tại, sau khi reforge, và phần "Nếu cường hoá tiếp" / "So với mục tiêu"."""
         _, _, _, body = self.card(parent, 'card_score', side='left', expand=True, padx=(px(8), 0))
-        wrap = px(560)
+        # độ rộng thật bên trong thẻ Điểm (cửa sổ cố định cỡ TOOL_SIZE): 1096 - lề cửa sổ 12 + 12 - thẻ Trang bị 400 - khe 8
+        # - lề trong thẻ 12 + 12 = 640 px ở tỉ lệ 100 %; tính theo từng px() như lúc dựng để khớp cả ở tỉ lệ khác
+        wrap = px(TOOL_SIZE[0]) - 2 * px(12) - px(ITEM_W) - px(8) - 2 * px(12)
         self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=wrap), 'footnote').pack(
             side='bottom', anchor='w', pady=(px(10), 0))
         self.empty = ttk.Label(body, style='CardBody.TLabel', justify='left', wraplength=wrap)     # chữ theo trạng thái: render()
@@ -417,6 +421,7 @@ class App:
         s.configure('CardWarn.TLabel', background=c['card'], foreground=c['warn'], font=(FONT, 8))
         s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 12))
         s.configure('Score.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 24))
+        s.configure('ScoreMuted.TLabel', background=c['card'], foreground=c['disabled'], font=(FONT + ' Semibold', 24))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.2), font=(FONT + ' Semibold', 10))
         for key in Skin.PILLS:
             s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0, font=(FONT + ' Semibold', 9))
@@ -432,6 +437,8 @@ class App:
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Card.TCombobox', background=c['card'])
+        # ô chưa chọn (chỉ số chính trống, dòng phụ '—'): chữ mờ; bố cục và nền lấy từ 'Card.TCombobox'
+        s.map('Unset.Card.TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['muted'])])
         # ô cần sửa: viền đỏ như ô nhập Bad.TEntry (ảnh 'Bad.Round.field' của Skin), cho cả ô chọn
         s.layout('Bad.Card.TCombobox', [('Bad.Round.field', {'sticky': 'nswe', 'children': [
             ('Chevron.arrow', {'side': 'right', 'sticky': ''}),
@@ -491,6 +498,7 @@ class App:
             widget.configure(text=t(key, **kw))
         for key in ('pin', 'theme'):
             self.icons.tips[key].text = self.bar_tip(key)
+        self.clear_tip.text = t('tip_clear')
         self.render()
 
     # ------------------------------------------------------------ ô nhập
@@ -559,8 +567,10 @@ class App:
     def render(self):
         v = self.view
         marks = v.get('marks', ())                  # ô cần sửa: viền đỏ (sửa xong, lần tính sau hết đỏ)
+        names = {name: key for key, name in score.NAMES.items()}
         for key, box in (('rarity', self.rarity_box), ('enhance', self.enhance_box), ('main', self.main_box)):
-            box.configure(style='Bad.Card.TCombobox' if key in marks else 'Card.TCombobox')
+            unset = key == 'main' and box.get() not in names            # chỉ số chính chưa chọn: chữ mờ
+            box.configure(style='Bad.Card.TCombobox' if key in marks else 'Unset.Card.TCombobox' if unset else 'Card.TCombobox')
         shown = v.get('main_shown')
         self.main_value.configure(text='' if not shown else numfmt.number(shown[1]) + ('%' if shown[0] in score.PERCENT else ''))
         for i, row in enumerate(self.rows):
@@ -568,7 +578,8 @@ class App:
             row['unit'].configure(text='%' if stat in score.PERCENT else '')
             n = v['rolls'].get(i)
             row['rolls'].configure(text=f'×{n}' if n else '')
-            row['box'].configure(style='Bad.Card.TCombobox' if f'stat{i}' in marks else 'Card.TCombobox')
+            row['box'].configure(style='Bad.Card.TCombobox' if f'stat{i}' in marks else 'Card.TCombobox' if stat
+                                 else 'Unset.Card.TCombobox')        # dòng '—' (chưa chọn chỉ số): chữ mờ
             row['entry'].configure(style='Bad.TEntry' if f'value{i}' in marks else 'TEntry')
         hint, warn = v['hint'], v['state'] == 'bad' or v.get('odd')
         if not hint and self.level_box.get() == str(score.REFORGED_LEVEL):
@@ -585,11 +596,14 @@ class App:
             bad = v['state'] == 'bad'
             self.empty.configure(text=t('check_first' if bad else 'score_empty'),
                                  style='CardBodyMuted.TLabel' if bad else 'CardBody.TLabel')
-            self.empty.pack(anchor='w')
+            # dòng điểm vẫn giữ chỗ ở trên cùng, số là '—' chữ mờ; cách nhập / cần kiểm tra ở dưới
+            self.score_label.configure(text=t('equipment_score', score='—'), style='ScoreMuted.TLabel')
+            self.score_label.pack(anchor='w')
+            self.empty.pack(anchor='w', pady=(px(4), 0))
             color, status = ('warn', t('st_check')) if bad else ('muted', t('st_enter'))
             return self.show_status(color, status)
         num = numfmt.number             # mọi số trên thẻ: kiểu của game ở cả hai ngôn ngữ (3,017), như dòng nhắc
-        self.score_label.configure(text=t('equipment_score', score=num(v['score'])))
+        self.score_label.configure(text=t('equipment_score', score=num(v['score'])), style='Score.TLabel')
         self.score_label.pack(anchor='w')
         if 'reforged' in v:
             self.reforge_label.configure(text=t('after_reforge', score=num(v['reforged'])))

@@ -17,14 +17,15 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 3. Press **Start**. Stop with **Stop** or **F8**.
 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized, the
-tool waits until you open it again. The *History* tab lists every run.
+tool waits until you open it again (or restores it itself with *Restore the game when minimized*). The *History* tab lists every run.
 
 | Setting | Meaning |
 |---|---|
 | Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
 | Compact tracker while running | A small bar instead of the window while it runs |
-| *Advanced:* Size + Apply | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Game size + Set | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* Max minutes per battle | A battle that takes longer stops the run |
+| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time. Off by default: the tool waits until you open the game again |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
 The **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) buttons at the top right (from version 2.4.0) open a small

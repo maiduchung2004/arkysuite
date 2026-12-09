@@ -408,18 +408,22 @@ class PlannerTab(ttk.Frame):
         self.big = ttk.Label(sec, style='CardValue.TLabel', text='', wraplength=wrap)
         self.big.pack(anchor='w')
         self.lines = {}
+        self._pady = {}                 # khoảng cách gốc của từng dòng: render xếp lại đúng thứ tự, đúng khoảng cách
         for key, style, pady in (('p90', 'CardMuted.TLabel', (0, 6)), ('warn', 'Card.TLabel', (0, 6)),
                                  ('sky', 'Card.TLabel', 0), ('sky_enough', 'Card.TLabel', 0),
                                  ('gold', 'Card.TLabel', 0), ('rates', 'CardMuted.TLabel', (8, 0))):
             label = ttk.Label(sec, style=style, text='', justify='left', wraplength=wrap)
             label.pack(anchor='w', fill='x', pady=pady)
             self.lines[key] = label
-        self.lines['warn'].pack_forget()        # chỉ hiện khi có món muốn mua mà chưa chọn (show_warning)
+            self._pady[key] = pady
+        self.lines['warn'].pack_forget()        # chỉ hiện khi có món muốn mua mà chưa chọn (render)
         self.lines['warn'].bind('<<ThemeChanged>>', self._paint_warning)
         sec.bind('<Configure>', self._wrap)
 
     def _wrap(self, event):
-        width = max(self.px(120), event.width - self.px(4))
+        # chừa 12 px (không phải 4): chữ xuống dòng theo đúng bề rộng ô thì ô lại xin đúng bề rộng đó, cửa sổ hết chỗ dư (đường
+        # chia cột mỏng đi 1 px đã đủ làm dòng "Tỉ lệ" thêm một chữ, cửa sổ chỉ còn dư 5 px)
+        width = max(self.px(120), event.width - self.px(12))
         for label in (self.big, *self.lines.values()):
             label.config(wraplength=width)
 
@@ -525,18 +529,16 @@ class PlannerTab(ttk.Frame):
             lines['gold'] = self.gold_text(r)
             lines['warn'] = self.unticked_text(r)
         self.big.config(text=big)
+        # dòng trống ẩn hẳn (không để dòng '' chiếm chỗ làm dòng "Tỉ lệ: ..." trôi giữa khung): bỏ hết rồi xếp lại các dòng
+        # có chữ theo thứ tự cố định
         for key, label in self.lines.items():
             label.config(text=lines[key])
-        self.show_warning(bool(lines['warn']))
-
-    def show_warning(self, on):
-        """Hiện / ẩn dòng cảnh báo (ẩn hẳn chứ không để dòng trống, để các dòng dưới không bị đẩy xuống)."""
-        label = self.lines['warn']
-        if on and not label.winfo_manager():
-            label.pack(anchor='w', fill='x', pady=(0, 6), after=self.lines['p90'])
-            self._paint_warning()
-        elif not on and label.winfo_manager():
             label.pack_forget()
+        for key, label in self.lines.items():
+            if lines[key]:
+                label.pack(anchor='w', fill='x', pady=self._pady[key])
+        if lines['warn']:
+            self._paint_warning()
 
     def gold_text(self, r):
         """Dòng vàng: vàng cần cho số lần mua Covenant + Mystic (+ Friendship dự tính khi app có chọn Friendship) và đủ /

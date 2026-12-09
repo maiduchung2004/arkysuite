@@ -105,6 +105,105 @@ def main():
                         len(rows) == 1 and values[0] == '2026-11-14 18:20' and values[4] == '2.5M'
                         and a.history_reason.cget('text') == 'Đã đủ 10 lần refresh.', str(values)))
 
+        # lịch sử trống (09/12): không còn dải trống của dòng tổng, chữ "Chưa có lần chạy nào." mờ giữa bảng; có lần chạy
+        # lại thì dòng tổng về trên bảng (trước thanh cuộn), chữ giữa bảng ẩn
+        hist_csv = os.path.join(e7bot.LOGS, 'history.csv')
+        saved_csv = open(hist_csv, encoding='utf-8-sig').read()
+        with open(hist_csv, 'w', newline='', encoding='utf-8-sig') as f:
+            csv.writer(f).writerow(['a'] * 9)
+        a.load_history()
+        pump(a.root)
+        pal = app.PALETTES[a.theme_var.get()]
+        empty = (a.history_totals.winfo_manager(), a.history_empty.winfo_manager(), a.history_empty.cget('text'),
+                 a.style.lookup('Empty.TLabel', 'background'), a.style.lookup('Empty.TLabel', 'foreground'),
+                 a.history_reason.cget('text'))     # chân trang không nhắc lại "Chưa có lần chạy nào."
+        with open(hist_csv, 'w', newline='', encoding='utf-8-sig') as f:
+            f.write(saved_csv)
+        a.load_history()
+        pump(a.root)
+        slaves = a.history_totals.master.pack_slaves()
+        results.append(('lịch sử trống -> ẩn dòng tổng, chữ mờ giữa bảng; có lần chạy -> dòng tổng trên bảng, chữ ẩn',
+                        empty == ('', 'place', 'Chưa có lần chạy nào.', pal['panel'], pal['muted'], '')
+                        and a.history_empty.winfo_manager() == '' and a.history_totals in slaves
+                        and slaves.index(a.history_totals) < slaves.index(a.history_scroll)
+                        and len(a.history.get_children()) == 1, f'{empty} {a.history_empty.winfo_manager()!r}'))
+
+        # đường chia cột phẳng 1 px, khung notebook cùng màu viền thẻ; tab đang chọn giữ đúng padding tab thường (chữ không
+        # nhảy khi chuyển tab); dòng nhật ký dài xuống dòng thẳng dưới nội dung (thụt bằng phần giờ)
+        divider = getattr(a, 'divider', None)
+        results.append(('đường chia cột: tk.Frame 1 px màu mix(nền, viền); viền notebook = mix(thẻ, viền, 0.55)',
+                        isinstance(divider, tk.Frame) and int(divider.cget('width')) == 1
+                        and divider.cget('bg') == app.mix(pal['bg'], pal['border'], 0.5)
+                        and a.style.lookup('TNotebook', 'bordercolor') == app.mix(pal['card'], pal['border'], 0.55),
+                        repr(divider)))
+        # thanh tiến trình bo tròn: góc trong suốt của ảnh rãnh lộ 'background' của style -> phải là màu nền sau thanh, không
+        # phải màu nhấn (trước đây: chấm vàng ở bốn góc thanh rỗng)
+        results.append(('thanh tiến trình: nền style = màu nền sau thanh (góc bo tròn không lộ màu nhấn)',
+                        a.style.lookup('Run.Horizontal.TProgressbar', 'background') == pal['bg'],
+                        a.style.lookup('Run.Horizontal.TProgressbar', 'background')))
+        pads = [str(a.style.lookup('TNotebook.Tab', 'padding', state)) for state in ([], ['selected'], ['active'])]
+        results.append(('tab đang chọn cùng padding với tab thường (chữ không nhảy)', len(set(pads)) == 1, str(pads)))
+        indent = app.tkfont.Font(font=a.log_box.cget('font')).measure('00:00:00  ')
+        margins = {tag: str(a.log_box.tag_cget(tag, 'lmargin2')) for tag in app.LOG_COLORS}
+        results.append(('nhật ký: mọi loại dòng thụt dòng sau bằng phần giờ', indent > 0
+                        and set(margins.values()) == {str(indent)}, f'{indent} {margins}'))
+
+        # Nâng cao (09/12): thân thụt vào thẳng chữ "Nâng cao"; hàng nhãn + ô: nhãn trái, ô sát mép phải, mọi hàng thẳng một
+        # mép; chữ "Cỡ game" không chồng lên ô (tiếng Việt, hàng dài nhất)
+        opened = a.advanced.opened
+        if not opened:
+            a.advanced.toggle()
+        pump(a.root)
+        try:
+            def right(w):
+                return w.winfo_rootx() + w.winfo_width()
+            body_x, title_x = a.advanced.body.winfo_rootx(), a.advanced.label.winfo_rootx()
+            controls = [w for w in (a.size_box, a.hotkey_btn, a.lang_box) if w.winfo_ismapped()]
+            apply_btn = next((w for w in a.size_box.master.winfo_children() if w.winfo_class() == 'TButton'), None)
+            size_label = next(w for w in a.size_box.master.winfo_children() if w.winfo_class() == 'TLabel')
+            edges = {right(w) for w in controls if w is not a.size_box}
+            if a.size_box.winfo_ismapped():
+                edges.add(right(apply_btn))
+            results.append(('Nâng cao: thân thẳng chữ "Nâng cao"; ô sát mép phải, thẳng một mép; "Cỡ game" không chồng ô; '
+                            'nút "Đổi" có chú thích',
+                            body_x == title_x and len(controls) >= 2 and len(edges) == 1
+                            and right(a.advanced.body) - max(edges) <= 2
+                            and (not a.size_box.winfo_ismapped() or right(size_label) < a.size_box.winfo_rootx())
+                            and size_label.cget('text') == 'Cỡ game:'
+                            and not hasattr(a, 'diag_var')                          # bỏ công tắc Lưu ảnh chẩn đoán (09/12)
+                            and 'Lưu ảnh chẩn đoán' not in [w.cget('text') for w in a.advanced.body.winfo_children()
+                                                            if w.winfo_class() == 'TCheckbutton']
+                            and apply_btn.cget('text') == 'Đổi'                     # nút ngắn thay "Áp dụng" (09/12)
+                            and a.apply_tip.text == 'Đổi cửa sổ game sang cỡ này ngay',
+                            f'thân {body_x} / chữ {title_x}, mép {sorted(edges)} / thân {right(a.advanced.body)}, '
+                            f'{size_label.cget("text")} / {apply_btn.cget("text")}'))
+        finally:
+            if not opened:
+                a.advanced.toggle()
+            pump(a.root)
+
+        # Kế hoạch triệu hồi: dòng kết quả trống ẩn hẳn, dòng "Tỉ lệ: ..." luôn ngay dưới các dòng có chữ, đúng thứ tự
+        def plan_lines():
+            pump(a.root)
+            shown = [w for w in a.planner.big.master.pack_slaves() if w in a.planner.lines.values()]
+            keys = [k for k, w in a.planner.lines.items() if w in shown]
+            return keys, [k for k in keys if not a.planner.lines[k].cget('text')], \
+                [k for w in shown for k, v in a.planner.lines.items() if v is w]
+        wanted_before = a.planner.vars['covenant_wanted'].get()
+        a.planner.recalculate()
+        first = plan_lines()
+        a.planner.vars['covenant_wanted'].set('605')
+        a.target_vars['covenant'].set(False)
+        a.planner.recalculate()
+        warned = plan_lines()
+        a.target_vars['covenant'].set(True)
+        a.planner.vars['covenant_wanted'].set(wanted_before)
+        a.planner.recalculate()
+        results.append(('Kế hoạch: chỉ xếp các dòng có chữ, theo thứ tự cố định, "Tỉ lệ" cuối',
+                        first[2][-1] == 'rates' and not first[1] and 'sky' not in first[0] and first[2] == first[0]
+                        and warned[2][-1] == 'rates' and 'warn' in warned[0] and not warned[1]
+                        and warned[2] == warned[0] and plan_lines() == first, f'{first} | {warned}'))
+
         # Kế hoạch triệu hồi biết món nào đang được tích mua (vàng cho Friendship): bỏ tích Friendship -> ticked() của
         # planner thấy ngay và planner được hẹn tính lại (schedule); tích lại -> như cũ
         marks, real_schedule = [], a.planner.schedule
@@ -169,8 +268,9 @@ def main():
                         saved.get('tap_delay') is True and saved.get('hotkey') == 'ctrl+alt+end'
                         and 'tracker' in saved and 'sound' in saved, str({k: saved.get(k) for k in
                                                                           ('tap_delay', 'hotkey', 'sound')})))
-        results.append(('bot nhận tuỳ chọn nhịp / vị trí click', a.bot.kw.get('tap_delay') is True
-                        and a.bot.kw.get('tap_offset') is False, str(a.bot.kw)))
+        results.append(('bot nhận tuỳ chọn nhịp / vị trí click; ảnh chẩn đoán luôn lưu (không truyền tắt)',
+                        a.bot.kw.get('tap_delay') is True and a.bot.kw.get('tap_offset') is False
+                        and a.bot.kw.get('diagnostics', True) is True, str(a.bot.kw)))
         results.append(('đang chạy -> thanh theo dõi hiện, cửa sổ chính ẩn',
                         a.tracker is not None and a.tracker.winfo_viewable() and a.root.state() == 'withdrawn',
                         a.root.state()))
@@ -272,6 +372,23 @@ def main():
         pump(a.root, 0.5)
         results.append(('tắt thanh theo dõi / âm báo -> không hiện, không kêu', no_tracker and sounds == [False]
                         and a.status_label.cget('text').endswith('Đã xong'), a.status_label.cget('text')))
+
+        # âm báo bật lại (09/12): người dùng tự bấm Dừng, bot dừng không lỗi -> im lặng (đang ngồi ở máy);
+        # chạy xong bình thường -> âm xong
+        a.sound_var.set(True)
+        heard = []
+        for user_stop in (True, False):
+            del sounds[:]
+            a.start()
+            pump(a.root)
+            if user_stop:
+                a.stop()
+            a.q.put(('finish', 'ok'))
+            pump(a.root, 0.5)
+            heard.append(list(sounds))
+        results.append(('tự bấm Dừng rồi bot dừng không lỗi -> không kêu; chạy xong bình thường -> âm xong',
+                        heard == [[], [True]] and a.bot is None, str(heard)))
+        a.sound_var.set(False)                  # các nút góc trên ở dưới đọc lúc âm báo đang tắt
 
         # đang mở 2 cửa sổ Epic Seven -> báo lỗi, không chạy
         errors = []
