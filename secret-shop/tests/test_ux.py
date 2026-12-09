@@ -113,7 +113,7 @@ def main():
         # TOOL_SIZE đủ rộng cho cả "414 / 1,000")
         early = e7bot.Stats()
         early.skystone_spent = 414
-        a.run_limits = e7bot.Limits(skystone_budget=1000)
+        a.run_limits = e7bot.Limits(max_refreshes=334)         # 334 lần x 3 = 1,002 Skystone
         a.render_stats(early)
         pump(a.root)
         early_text = a.card_values['sky'].cget('text')
@@ -123,8 +123,8 @@ def main():
             pump(a.root, 0.02)
             seen.add((a.card_values['sky'].cget('text'), a.root.winfo_width()))
         a.render_stats(None)
-        results.append(('ô Skystone vẽ trước khi xếp xong bố cục, cỡ cố định -> chọn đúng "414 / 1,000", không nháy',
-                        early_text == '414 / 1,000' and len(seen) == 1, f'{early_text} {seen}'))
+        results.append(('ô Skystone vẽ trước khi xếp xong bố cục, cỡ cố định -> chọn đúng "414 / 1,002", không nháy',
+                        early_text == '414 / 1,002' and len(seen) == 1, f'{early_text} {seen}'))
         log = a.log_box.get('1.0', 'end')
         results.append(('lần đầu (chưa có lịch sử) -> nhật ký hiện cách bắt đầu', i18n.t('hint_first_run') in log, ''))
 
@@ -185,7 +185,7 @@ def main():
         # rộng -> đầy đủ, hẹp -> chỉ "414", kéo rộng lại -> đầy đủ (không cần cập nhật số). Cửa sổ có cỡ cố định, nên bỏ cỡ nhỏ
         # nhất để thử ô hẹp như cửa sổ cũ (900px)
         stats.skystone_spent = 414
-        a.run_limits.skystone_budget = 1000
+        a.run_limits.max_refreshes = 334
         a.root.minsize(1, 1)
         texts = []
         for i, w in enumerate((1500, 900, 1500)):
@@ -195,8 +195,8 @@ def main():
                 a.render_stats(stats)
                 pump(a.root, 0.2)
             texts.append(a.card_values['sky'].cget('text'))
-        results.append(('ô Skystone: rộng -> "414 / 1,000", hẹp -> "414", rộng lại -> đầy đủ',
-                        texts == ['414 / 1,000', '414', '414 / 1,000'], str(texts)))
+        results.append(('ô Skystone: rộng -> "414 / 1,002", hẹp -> "414", rộng lại -> đầy đủ',
+                        texts == ['414 / 1,002', '414', '414 / 1,002'], str(texts)))
         a.on_close()
     finally:
         app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror = real

@@ -30,6 +30,12 @@ EDGE = 2             # ký tự sát mép vùng đọc = con số có thể bị
 MAX_START = 9        # con số bắt đầu cách mép trái vùng đọc (sát icon) khoảng 4px
 
 
+def is_digit(w, h, a):
+    """Một vùng sáng liền (rộng w, cao h, a điểm ảnh) có cỡ của một chữ số. Dùng chung cho k-NN (segment_ex) và ảnh
+    mẫu (glyph_boxes) để hai bên luôn cắt chữ số giống nhau."""
+    return 9 <= h <= 20 and w <= 13 and a >= 8
+
+
 def segment_ex(img, box):
     """Tách con số đầu tiên (tính từ trái) trong vùng `box`.
     Trả về (tokens, (x_trái, x_phải) theo tọa độ ảnh) hoặc ([], None) nếu không chắc chắn.
@@ -41,7 +47,7 @@ def segment_ex(img, box):
     digits, small = [], []
     for i in range(1, n):
         x, y, w, h, a = (int(v) for v in st[i])
-        if 9 <= h <= 20 and w <= 13 and a >= 8:
+        if is_digit(w, h, a):
             g = gray[y:y + h, x:x + w].astype(np.float32)
             g = (g - g.min()) / max(1.0, float(g.max() - g.min()))
             digits.append((x, w, y, h, cv2.resize(g, GLYPH, interpolation=cv2.INTER_AREA).ravel()))
@@ -83,8 +89,7 @@ def glyph_boxes(gray):
     """(x, y, w, h) từng chữ số (tách bằng ngưỡng sáng), trái -> phải. Chỉ dùng khi tạo ảnh mẫu."""
     mask = (gray > WHITE_THRESHOLD).astype(np.uint8)
     n, _, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-    out = [tuple(int(v) for v in st[i][:4]) for i in range(1, n)
-           if 9 <= st[i][3] <= 20 and st[i][2] <= 13 and st[i][4] >= 8]
+    out = [tuple(int(v) for v in st[i][:4]) for i in range(1, n) if is_digit(st[i][2], st[i][3], st[i][4])]
     return sorted(out)
 
 
@@ -218,13 +223,7 @@ def build_samples(images_with_truth, widths):
     X, Y = [], []
     for img, values, boxes in images_with_truth:
         for W in widths:
-            if W == img.shape[1]:
-                norm = img
-            else:
-                H = round(W * img.shape[0] / img.shape[1])
-                sim = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA if W < img.shape[1] else cv2.INTER_CUBIC)
-                norm = cv2.resize(sim, (img.shape[1], img.shape[0]),
-                                  interpolation=cv2.INTER_AREA if W > img.shape[1] else cv2.INTER_LINEAR)
+            norm = simulate_width(img, W)
             for box, val in zip(boxes, values):
                 digits = [v for kind, v in segment(norm, box) if kind == 'd']
                 text = str(val)

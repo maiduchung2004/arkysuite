@@ -11,20 +11,11 @@ import sys
 import numpy as np
 
 import e7bot
+from build_assets import CALIB_TRUTH as TRUTH, LIVE_TRUTH     # số thật trên ảnh, một chỗ duy nhất
 
 CALIB = os.path.join(e7bot.ROOT, 'calib')
-TRUTH = {
-    'shop_1.png': (138489818, 20568),
-    'shop_fp_sold.png': (138471818, 20568),
-    'shop_mystic.png': (138471818, 20562),
-    'shop_mystic_sold.png': (138191818, 20562),
-    'shop_covenant.png': (138191818, 20541),
-    'shop_covenant_sold.png': (138007818, 20541),
-    'live_1090.png': (143902235, 20566),
-}
 # Nền shop mới có vệt sáng trôi (14/11/2026): f*.png = 12 giây ở cuối danh sách, top_*.png = đầu danh sách
 LIVE = os.path.join(CALIB, 'live_20261114')
-LIVE_TRUTH = (169820513, 24761)
 LIVE_B = os.path.join(CALIB, 'live_20261114b')   # cùng ngày, ánh nền khác
 LIVE_B_TRUTH = (169820513, 24743)
 # Vật phẩm mục tiêu có trên từng ảnh: {key: còn_hàng}; ảnh không liệt kê ở đây = không có mục tiêu nào

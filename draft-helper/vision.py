@@ -56,7 +56,9 @@ class Matcher:
                 q.append(cv2.getRectSubPix(canon, self.size, (cx + dx, cy + dy)).reshape(-1))
         q = np.stack(q, axis=1).astype(np.float32)
         num = self.tmpl @ q
-        var = self.mask @ (q * q) - (self.mask @ q) ** 2 / self.n[:, None]
+        m = self.mask @ np.hstack([q, q * q])          # một phép nhân cho cả tổng và tổng bình phương
+        mq, mqq = m[:, :q.shape[1]], m[:, q.shape[1]:]
+        var = mqq - mq ** 2 / self.n[:, None]
         score = num / np.sqrt(self.norm2[:, None] * np.maximum(var, self.n[:, None]))   # sàn: độ lệch chuẩn 1
         shift = score.argmax(1)
         rows = np.arange(len(shift))
@@ -134,11 +136,17 @@ class DraftVision:
 
     # ------------------------------------------------------------ đọc ảnh
     @staticmethod
+    def fits(img):
+        """Ảnh client đủ cao và không hẹp hơn 16:9 (canon() đọc được)."""
+        h, w = img.shape[:2]
+        return h >= 300 and w / h >= 1.76
+
+    @staticmethod
     def canon(img):
         """Ảnh client BGR -> ảnh cao 428 px, hoặc None nếu cửa sổ hẹp hơn 16:9."""
-        h, w = img.shape[:2]
-        if h < 300 or w / h < 1.76:
+        if not DraftVision.fits(img):
             return None
+        h, w = img.shape[:2]
         interp = cv2.INTER_AREA if h > CANON_H else cv2.INTER_LINEAR
         return cv2.resize(img, (round(w * CANON_H / h), CANON_H), interpolation=interp)
 

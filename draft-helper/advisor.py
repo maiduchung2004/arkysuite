@@ -17,11 +17,12 @@ import sys
 import numpy as np
 
 import art
+import stove
 from i18n import t
 from tracker import GUARD, SIDES, Draft, other
-from train import BANNABLE, GRADES, MODEL, ORDER, ban_order, pair_order, pick_order, sigmoid
+from train import BANNABLE, GRADES, MODEL, ORDER, _softmax, ban_order, pair_order, pick_order, sigmoid
 
-OWNED = os.path.join(os.environ.get('ARKYSUITE_DATA') or os.path.dirname(os.path.abspath(__file__)), 'owned.txt')
+OWNED = os.path.join(stove.DATA, 'owned.txt')
 FIRST, SECOND = 0, 1
 MIN_PAIR = 30              # số trận tối thiểu để nêu một cặp tướng làm lý do
 MIN_DETAIL = 100           # và để vào danh sách hợp / khắc chế ở thẻ chi tiết
@@ -137,7 +138,8 @@ class Advisor:
         mine, theirs, prebans = self._ids(mine), self._ids(theirs), self._ids(prebans)
         z1, strength = self._logits(role, mine, theirs, prebans, n_mine, grade), self._strength(mine, theirs, grade)
         z2 = self._logits(role, mine, theirs, prebans, n_mine + 1, grade)
-        first, (score, _) = _softmax(z1), pick_order(_softmax(z1), strength)
+        first = _softmax(z1)
+        score, _ = pick_order(first, strength)
 
         def second(heroes):
             """Xác suất chọn tướng thứ hai (cột) khi tướng thứ nhất là `heroes` (dòng)."""
@@ -152,8 +154,8 @@ class Advisor:
         c = np.unique(np.concatenate(pool + mates))
         c = c[z1[c] > -np.inf]
         joint = first[c][:, None] * second(c)[:, c]
-        score, gain = pair_order(joint + joint.T, strength[c][:, None] + strength[c] + self.m['v5_ally'][np.ix_(c, c)])
         joint = joint + joint.T
+        score, gain = pair_order(joint, strength[c][:, None] + strength[c] + self.m['v5_ally'][np.ix_(c, c)])
         score[~allowed[c]] = score[:, ~allowed[c]] = -np.inf
         out, slots = [], (n_mine, n_mine + 1)
         for flat in np.argsort(-score, axis=None)[:k]:
@@ -271,11 +273,6 @@ class Advisor:
                 'preban': [float(x) for x in m['preban'][:, h]], 'steps': [float(x) for x in steps / steps.sum()], 'gear': gear,
                 'with': partners(m['v5_ally'][h], 'n_ally', 1), 'good': partners(m['v5_enemy'][h], 'n_enemy', 1),
                 'bad': partners(m['v5_enemy'][h], 'n_enemy', -1)}
-
-
-def _softmax(z):
-    p = np.exp(z - z.max(-1, keepdims=True))
-    return p / p.sum(-1, keepdims=True)
 
 
 def next_turn(d):

@@ -2,39 +2,21 @@
 vạch chia hai cột là khung phẳng 1 px, tab đang chọn / không chọn cùng lề (chữ không nhảy), hàng Cỡ game và Ngôn ngữ
 trong mục Nâng cao thẳng mép phải với các ô số, tab Lịch sử trống không có dải trống mà có chữ mờ giữa bảng. Phím tắt giả
 (không đăng ký phím thật), âm báo giả, dữ liệu tạm, không đụng tới game."""
-import json
 import os
-import shutil
 import sys
-import tempfile
 import tkinter as tk
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
-import app  # noqa: E402
+import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+from _common import SOUNDS, report
 import rbsc  # noqa: E402
 from i18n import t  # noqa: E402
 from ui_style import PALETTES, mix  # noqa: E402
 
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
-TMP = tempfile.mkdtemp()
-rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'settings.json'), os.path.join(TMP, 'logs')
-rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
-rbsc.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
-app.Hotkey = lambda name, callback: None      # phím tắt giả: không đăng ký phím thật
-SOUNDS = []
-app.play_sound = SOUNDS.append                # âm báo giả: ghi lại play_sound(ok), không phát tiếng thật
-app.flash_taskbar = lambda hwnd: None         # không nháy nút trên thanh tác vụ
+app = _common.setup_app()
 
 
 def open_app():
-    with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:      # âm báo bật, nền sáng, tiếng Anh
-        json.dump({'sound': True, 'theme': 'light', 'language': 'en'}, f)
-    root = tk.Tk()
-    root.attributes('-alpha', 0.01)
-    a = app.App(root)
-    root.update()
-    return a
+    return _common.open_app({'sound': True, 'theme': 'light', 'language': 'en'})     # âm báo bật, nền sáng, tiếng Anh
 
 
 def right(w):
@@ -177,10 +159,7 @@ def main():
         results += history_checks(a)
     finally:
         a.root.destroy()
-        shutil.rmtree(TMP, ignore_errors=True)
-    for name, ok, detail in results:
-        print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
-    return all(ok for _, ok, _ in results)
+    return report(results)
 
 
 if __name__ == '__main__':

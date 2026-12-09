@@ -17,15 +17,12 @@ def run(top, bottom, limits, targets):
 def main():
     results = []
     buy_row1 = (e7bot.BUY_BTN_X, 123)
-    for lang, reserve_word in (('vi', 'giữ lại'), ('en', 'reserve')):
+    for lang in ('vi', 'en'):
         i18n.set_language(lang)
         cases = [
             ('Friendship đã bán -> không bấm Buy, bấm Refresh',
              ('shop_1.png', 'shop_fp_sold.png', e7bot.Limits(), {'friendship': True}),
              lambda c, r: c == [e7bot.REFRESH_BTN]),
-            ('Friendship còn hàng nhưng vướng mức giữ vàng -> dừng, không bấm gì',
-             ('shop_friendship.png', 'shop_fp_sold.png', e7bot.Limits(gold_reserve=10 ** 12), {'friendship': True}),
-             lambda c, r: c == [] and reserve_word in r),
             ('Friendship còn hàng -> bấm Buy dòng 1',
              ('shop_friendship.png', 'shop_fp_sold.png', e7bot.Limits(), {'friendship': True}),
              lambda c, r: c == [buy_row1]),

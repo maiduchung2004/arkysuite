@@ -5,7 +5,6 @@ import io
 import os
 import queue
 import sys
-import tempfile
 import threading
 import time
 import types
@@ -13,7 +12,7 @@ import types
 import cv2
 import numpy as np
 
-from _common import FakeWindow, pump, report, temp_logs, ui_data
+from _common import FakeWindow, pump, report, scratch, temp_logs, ui_data
 import app  # noqa: I001  (thêm thư mục shared vào sys.path)
 import adb_game
 import i18n
@@ -774,7 +773,7 @@ def main():
     results.append(('screencap thô (đầu 12 / 16 byte) -> ảnh BGR, dữ liệu hỏng -> báo lỗi', ok and bad, ''))
 
     # 2. BlueStacks: cổng trong bluestacks.conf (Hyper-V đổi cổng) và công tắc ADB
-    tmp = tempfile.mkdtemp()
+    tmp = scratch()
     conf = os.path.join(tmp, 'bluestacks.conf')
     with open(conf, 'w', encoding='utf-8') as f:
         f.write('bst.enable_adb_access="0"\nbst.instance.Pie64.status.adb_port="5555"\n'
@@ -861,7 +860,7 @@ def main():
                                                          'localhost:5557', 'emulator-5556', '192.168.1.5:5555')]
         results.append(('bảng cổng đang nghe (GetExtendedTcpTable) -> đúng pid; chủ cổng: nghe đúng địa chỉ trước, 0.0.0.0 sau',
                         mine == os.getpid() and owners == [111, 111, 222, 333, 333, None]
-                        and [adb_game.adb_port(s) for s in ('127.0.0.1:5555', 'emulator-5554', 'localhost:16384',
+                        and [(adb_game.adb_address(s) or (None, None))[1] for s in ('127.0.0.1:5555', 'emulator-5554', 'localhost:16384',
                                                             '192.168.1.5:5555')] == [5555, 5555, 16384, None],
                         f'{mine} {os.getpid()} {owners}'))
         # 4b. BlueStacks nghe 127.0.0.1:5555, LDPlayer nghe 0.0.0.0:5555 (07/12): tìm thêm LDPlayer ở 127.0.0.2:5555; máy

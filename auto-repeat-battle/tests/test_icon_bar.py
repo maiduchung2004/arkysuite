@@ -2,26 +2,13 @@
 lúc đó; nút đang bật tô cả nút màu nhấn (On.Icon.TButton), đang tắt là nút thường (Icon.TButton); chưa ghim thì biểu
 tượng là đinh ghim gạch chéo. Nhóm nút liên kết khi tool truyền report= (Báo lỗi, Góp ý: link_checks). Phím tắt giả (không
 đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
-import json
-import os
-import shutil
 import sys
-import tempfile
 import tkinter as tk
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
-import app  # noqa: E402
-import rbsc  # noqa: E402
+import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+from _common import report
 from ui_style import IconBar  # noqa: E402
 
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
-TMP = tempfile.mkdtemp()
-rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'settings.json'), os.path.join(TMP, 'logs')
-rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
-rbsc.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
-app.Hotkey = lambda name, callback: None      # phím tắt giả: không đăng ký phím thật
-app.play_sound = lambda ok: None              # bật lại âm báo: không phát tiếng thật
 ON, OFF = 'On.Icon.TButton', 'Icon.TButton'
 # tên ảnh = skin_icon_<biểu tượng><màu>: chưa ghim = 'pin_off' (gạch chéo) + '_off' (xám). 'icon_pin_off' là tên bản cũ
 # hiện khi chưa ghim (đinh ghim không gạch chéo); nay không nút nào dùng tên này
@@ -29,13 +16,8 @@ PIN_OFF = 'icon_pin_off_off'
 
 
 def open_app():
-    with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:      # lúc mở: âm báo bật, chưa ghim, nền sáng, tiếng Anh
-        json.dump({'sound': True, 'pin_game': False, 'theme': 'light', 'language': 'en'}, f)
-    root = tk.Tk()
-    root.attributes('-alpha', 0.01)
-    a = app.App(root)
-    root.update()
-    return a
+    # lúc mở: âm báo bật, chưa ghim, nền sáng, tiếng Anh
+    return _common.open_app({'sound': True, 'pin_game': False, 'theme': 'light', 'language': 'en'})
 
 
 def click(a, key):
@@ -158,10 +140,7 @@ def main():
         results += link_checks(a)
     finally:
         a.root.destroy()
-        shutil.rmtree(TMP, ignore_errors=True)
-    for name, ok, detail in results:
-        print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
-    return all(ok for _, ok, _ in results)
+    return report(results)
 
 
 if __name__ == '__main__':

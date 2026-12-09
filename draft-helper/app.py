@@ -35,12 +35,13 @@ import record
 import report
 import stove
 import watch
-from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
 from numfmt import number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
-from ui_style import PALETTES, THEME_ICON, Expander, IconBar, Skin, dark_title_bar, mix, on_screen, play_file, play_sound
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, apply_base_styles, color_dropdown, dark_title_bar, mix, on_screen,
+                      play_file, play_sound)
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
 
@@ -98,9 +99,7 @@ def load_settings(path=SETTINGS):
 
 
 def save_settings(cfg, path=SETTINGS):
-    with open(path + '.part', 'w', encoding='utf-8') as f:
-        json.dump(cfg, f, indent=1)
-    os.replace(path + '.part', path)
+    report.write_json(path, cfg)
 
 
 def load_update(path=UPDATE_STATE):
@@ -114,10 +113,7 @@ def load_update(path=UPDATE_STATE):
 
 
 def save_update(state, path=UPDATE_STATE):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + '.part', 'w', encoding='utf-8') as f:
-        json.dump({k: v and v.isoformat(timespec='seconds') for k, v in state.items()}, f)
-    os.replace(path + '.part', path)
+    report.write_json(path, {k: v and v.isoformat(timespec='seconds') for k, v in state.items()}, indent=None)
 
 
 def update_due(state, now):
@@ -136,24 +132,14 @@ def day_text(iso):
     return datetime.date.fromisoformat(str(iso)).strftime(t('date')).lstrip('0')
 
 
-_last_error = ''        # lỗi gần nhất của lần chạy này, bản gọn (short_error): dòng "Last error" của báo lỗi
-
-
-def short_error(error):
-    """Lỗi gọn cho báo lỗi: loại lỗi và lời báo trước (phần thông tin kỹ thuật bị cắt từ cuối thì vẫn còn), rồi 3 khung gọi
-    trong cùng, không có giá trị biến. '' nếu `error` không phải ngoại lệ."""
-    if not isinstance(error, BaseException):
-        return ''
-    head = ''.join(traceback.format_exception_only(type(error), error)).strip()
-    frames = traceback.format_list(traceback.extract_tb(error.__traceback__)[-3:])
-    return '\n'.join([head] + [frame.rstrip() for frame in frames])
+_last_error = ''        # lỗi gần nhất của lần chạy này, bản gọn (report.short_error): dòng "Last error" của báo lỗi
 
 
 def log_error(text, error=None):
     """Ghi lỗi vào logs/app_error.log và nhớ bản gọn của nó cho báo lỗi. error: ngoại lệ; mặc định là lỗi đang được xử lý
     (gọi trong khối except)."""
     global _last_error
-    _last_error = short_error(error if error is not None else sys.exc_info()[1]) or text.strip()
+    _last_error = report.short_error(error if error is not None else sys.exc_info()[1]) or text.strip()
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n')
@@ -430,7 +416,7 @@ class App:
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
         tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in TABS]
-        self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data = tabs
+        self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data = self.tab_frames = tabs
         for tab, key in zip(tabs, TABS):
             self.tabs.add(tab, text=t('tab_' + key))
         self.build_draft(px)
@@ -641,37 +627,20 @@ class App:
         c, s = self.palette(), self.style
         s.theme_use('clam')
         self.skin.apply(c)
-        s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                    selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=(FONT, 9))
-        s.map('.', foreground=[('disabled', c['disabled'])])
-        for style in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):      # nền ảnh bo tròn = màu 4 góc, không đổi theo chuột
-            s.map(style, background=[])
-        s.configure('TLabel', background=c['bg'], foreground=c['fg'])
+        apply_base_styles(s, c, FONT)       # phần chung: '.', nhãn, khung bo góc, nút, ô nhập, viên trạng thái
         s.configure('Muted.TLabel', foreground=c['muted'], font=(FONT, 8))
-        s.configure('Card.TFrame', background=c['bg'])
-        s.configure('CardInner.TFrame', background=c['card'])
-        s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 12))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.2), font=(FONT + ' Semibold', 10))
-        for key in Skin.PILLS:
-            s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0, font=(FONT + ' Semibold', 9))
-        s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)
-        s.map('TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Card.TButton', background=c['card'])
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
             s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Icon.TButton', padding=(5, 4))       # 4 nút ảnh biểu tượng góc trên
         s.layout('Info.TButton', [('Button.label', {'sticky': 'nswe'})])
         s.configure('Info.TButton', background=c['card'], padding=0)
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
-        s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
         s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Card.TCombobox', background=c['card'])
         s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'],
                     lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
@@ -685,9 +654,7 @@ class App:
         self.root.configure(bg=c['bg'])
         self.log_box.configure(bg=c['panel'], fg=c['fg'], selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for box in (self.players_box, self.server_box, self.lang_box, *self.context_boxes.values()):
-            drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
-            box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
-                        '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
+            color_dropdown(box, c)
         self.icons.show('theme', THEME_ICON[self.cfg['theme']], tip=self.bar_tip('theme'))
         self.hero_grid.draw(c)
         self.show_record()
@@ -721,7 +688,7 @@ class App:
     def retranslate(self):
         for widget, key, kw in self._texts:
             widget.configure(text=t(key, **kw))
-        for tab, key in zip((self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data), TABS):
+        for tab, key in zip(self.tab_frames, TABS):
             self.tabs.tab(tab, text=t('tab_data_busy' if tab is self.tab_data and self.updater else 'tab_' + key))
         for key, tip in self.icons.tips.items():
             tip.text = self.bar_tip(key)
@@ -1393,20 +1360,6 @@ def report_error(exc, val, tb, app=None):
         messagebox.showerror(APP_TITLE, t('error_details', error=repr(val)))
 
 
-def single_instance(name='Local\\E7DraftHelper'):
-    """Chỉ chạy một cửa sổ; đã có thì đưa cửa sổ đó lên trước và trả về None. Giữ giá trị trả về tới khi thoát."""
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    mutex = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
-        return mutex
-    hwnd = ctypes.windll.user32.FindWindowW('TkTopLevel', APP_TITLE)
-    if hwnd:
-        ctypes.windll.user32.ShowWindow(hwnd, 9)
-        ctypes.windll.user32.SetForegroundWindow(hwnd)
-    return None
-
-
 def first_start():
     """Bản .exe: chép dữ liệu đi kèm (mới hơn bản đang có) ra thư mục dữ liệu, và tải ảnh tướng ở lần mở đầu tiên."""
     for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json', 'data/speed.json'):
@@ -1439,7 +1392,8 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except (OSError, AttributeError):
         pass
-    mutex = single_instance()
+    # chỉ chạy một cửa sổ; đã có thì đưa cửa sổ đó lên trước (kể cả khi nó đang ẩn)
+    mutex = single_instance('Local\\E7DraftHelper', APP_TITLE, visible_only=False)
     if not mutex:
         return
     i18n.set_language(os.environ.get('ARKYSUITE_LANGUAGE') or load_settings()['language'] or i18n.detect())     # cho lần mở đầu

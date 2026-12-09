@@ -1,6 +1,8 @@
 """Dùng chung cho các test: đường dẫn tool, cửa sổ game giả lập bằng ảnh trong calib/, chuẩn bị test giao diện."""
+import atexit
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -17,6 +19,11 @@ if SHARED not in sys.path:
     sys.path.insert(0, SHARED)
 
 import adb_game  # noqa: E402
+
+# tests/ ở gốc repo: đồ giả dùng chung (fakes.FakeHub, fakes.sandbox_report)
+REPO_TESTS = os.path.join(os.path.dirname(ROOT), 'tests')
+if REPO_TESTS not in sys.path:
+    sys.path.append(REPO_TESTS)
 
 if not hasattr(adb_game, 'real_adb_open'):
     adb_game.real_adb_open = adb_game.adb_open      # hàm thật, cho test nói chuyện với adb server giả (_adb_fake)
@@ -80,9 +87,31 @@ class FakeWindow:
         raise Done()
 
 
+def scratch():
+    """Thư mục tạm cho một test, tự xoá khi tiến trình test thoát (không để lại hàng nghìn thư mục trong %TEMP%)."""
+    d = tempfile.mkdtemp(prefix='ss_test_')
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
+def lock(path):
+    """Mở file như Excel: người khác chỉ được đọc, không được ghi / thay thế / xoá. Trả về handle (đóng bằng .Close())."""
+    import win32con
+    import win32file
+    return win32file.CreateFile(path, win32con.GENERIC_READ, win32file.FILE_SHARE_READ, None,
+                                win32con.OPEN_EXISTING, 0, None)
+
+
+def widgets(w):
+    """w và mọi widget con cháu của nó (duyệt sâu, cha trước con)."""
+    yield w
+    for child in w.winfo_children():
+        yield from widgets(child)
+
+
 def temp_logs():
     """Cho bot ghi logs/history vào thư mục tạm thay vì logs/ thật."""
-    e7bot.LOGS = tempfile.mkdtemp()
+    e7bot.LOGS = scratch()
     return e7bot.LOGS
 
 
@@ -90,7 +119,7 @@ def ui_data(settings=None):
     """Chuẩn bị test giao diện: thư mục dữ liệu tạm (logs + settings.json, ghi `settings` nếu có), không đăng ký phím tắt
     toàn cục. Trả về thư mục dữ liệu."""
     import app
-    data = tempfile.mkdtemp()
+    data = scratch()
     e7bot.LOGS = os.path.join(data, 'logs')
     app.SETTINGS = os.path.join(data, 'settings.json')
     if settings is not None:

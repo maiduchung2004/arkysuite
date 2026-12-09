@@ -8,10 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 from types import SimpleNamespace
 
-import win32con
-import win32file
-
-from _common import e7bot, pump, report, temp_logs, ui_data
+from _common import e7bot, lock, pump, report, temp_logs, ui_data, widgets
 
 HEADER = ['Bắt đầu', 'Phút', 'Refresh', 'Skystone', 'Vàng', 'Covenant', 'Mystic', 'Friendship', 'Lý do dừng']
 R1 = ['2026-12-01 10:00:00', '5.0', '10', '30', '1000000', '0', '0', '7', 'Reached 10 refreshes.']
@@ -32,12 +29,6 @@ def read_bytes(path):
             return f.read()
     except FileNotFoundError:
         return None
-
-
-def lock(path):
-    """Mở file như Excel: người khác chỉ được đọc, không được ghi / thay thế / xoá."""
-    return win32file.CreateFile(path, win32con.GENERIC_READ, win32file.FILE_SHARE_READ, None,
-                                win32con.OPEN_EXISTING, 0, None)
 
 
 def bot_with(refreshes):
@@ -151,12 +142,6 @@ def file_tests(results):
                     str(table)))
 
 
-def descendants(widget):
-    for child in widget.winfo_children():
-        yield child
-        yield from descendants(child)
-
-
 def answer_confirm(a, title, act, seen):
     """Khi hộp thoại hỏi lại `title` hiện ra: ghi lại chữ / kiểu nút / nút được chọn sẵn vào `seen`, rồi `act(hộp thoại,
     nút chính, nút Huỷ)`. Không thấy hộp thoại trong 5 giây thì đóng mọi cửa sổ con (test không bao giờ treo)."""
@@ -178,9 +163,9 @@ def answer_confirm(a, title, act, seen):
             return
         dlg = dialogs[0]
         dlg.update()
-        buttons = {str(b.cget('text')): b for b in descendants(dlg) if isinstance(b, ttk.Button)}
+        buttons = {str(b.cget('text')): b for b in widgets(dlg) if isinstance(b, ttk.Button)}
         yes, no = buttons.get(a_t('btn_delete_all')), buttons.get(a_t('btn_cancel'))
-        seen.update(texts=[w.cget('text') for w in descendants(dlg) if isinstance(w, tk.Label)],
+        seen.update(texts=[w.cget('text') for w in widgets(dlg) if isinstance(w, tk.Label)],
                     danger=yes is not None and str(yes.cget('style')) == 'Dlg.Danger.TButton',
                     cancel_first=no is not None and str(dlg.tk.call('focus', '-lastfor', dlg)) == str(no),
                     modal=str(dlg.grab_current()) == str(dlg), bg=dlg.cget('bg'))
@@ -236,7 +221,7 @@ def ui_tests(results):
 
         def report_buttons():
             tab = a.root.nametowidget(a.tabs.tabs()[1])
-            return [str(b.cget('text')) for b in descendants(tab) if isinstance(b, (ttk.Button, tk.Button))
+            return [str(b.cget('text')) for b in widgets(tab) if isinstance(b, (ttk.Button, tk.Button))
                     and str(b.cget('text')) in ('Report a problem', 'Báo lỗi')]
         results.append(('tab History không còn nút "Report a problem"', report_buttons() == [], str(report_buttons())))
 

@@ -3,14 +3,13 @@
 import csv
 import os
 import sys
-import tempfile
 
-from _common import e7bot, report
+from _common import e7bot, report, scratch
 
 
 def main():
     results = []
-    old, new = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), 'E7SecretShop')
+    old, new = scratch(), os.path.join(scratch(), 'E7SecretShop')
     with open(os.path.join(old, 'settings.json'), 'w') as f:
         f.write('{"theme": "dark"}')
     os.makedirs(os.path.join(old, 'logs'))
@@ -34,7 +33,7 @@ def main():
 
     # %LOCALAPPDATA%\E7SecretShop (đến 2.3.0) -> DATA: dời cả thư mục, xoá thư mục cũ đã trống
     def make_old(theme):
-        old = os.path.join(tempfile.mkdtemp(), 'E7SecretShop')
+        old = os.path.join(scratch(), 'E7SecretShop')
         os.makedirs(os.path.join(old, 'logs'))
         os.makedirs(os.path.join(old, 'reports'))
         with open(os.path.join(old, 'settings.json'), 'w') as f:
@@ -45,7 +44,7 @@ def main():
             f.write('z')
         return old
 
-    old, new = make_old('dark'), os.path.join(tempfile.mkdtemp(), 'Arkysuite', 'secret-shop')
+    old, new = make_old('dark'), os.path.join(scratch(), 'Arkysuite', 'secret-shop')
     moved = e7bot.move_old_data(old, new)
     results.append(('E7SecretShop -> chỗ mới: dời hết, xoá thư mục cũ', moved and not os.path.exists(old)
                     and open(os.path.join(new, 'settings.json')).read() == '{"theme": "dark"}'
@@ -62,7 +61,7 @@ def main():
                     and os.path.isfile(os.path.join(new, 'logs', 'history.csv'))
                     and os.path.isfile(os.path.join(old, 'settings.json')), str(sorted(os.listdir(old)))))
 
-    old, new = make_old('dark'), os.path.join(tempfile.mkdtemp(), 'secret-shop')
+    old, new = make_old('dark'), os.path.join(scratch(), 'secret-shop')
     real_rename = os.rename
 
     def busy(src, dst):                     # file đang mở: không đổi tên được ra khỏi thư mục cũ
@@ -80,7 +79,7 @@ def main():
                     and os.path.isfile(os.path.join(old, 'settings.json'))
                     and not [n for n in os.listdir(new) if n.endswith('.part')], str(sorted(os.listdir(new)))))
 
-    logs = tempfile.mkdtemp()
+    logs = scratch()
     e7bot.LOGS = logs
     results.append(('chưa có lịch sử -> danh sách rỗng', e7bot.read_history() == [], ''))
     with open(os.path.join(logs, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:

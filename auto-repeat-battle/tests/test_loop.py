@@ -8,18 +8,11 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
+import _common  # noqa: E402,F401  (trước rbsc: log / ảnh lỗi / lịch sử ghi vào thư mục tạm, tự xoá khi thoát)
 import rbsc  # noqa: E402
 import i18n  # noqa: E402
 
 i18n.set_language('vi')       # các kiểm tra bên dưới so chữ tiếng Việt
-# log / ảnh lỗi / lịch sử của bài thử ghi vào thư mục tạm, không lẫn vào logs/ thật
-import tempfile  # noqa: E402
-
-rbsc.LOGS = tempfile.mkdtemp(prefix='rbsc_test_')
-rbsc.HISTORY = os.path.join(rbsc.LOGS, 'history.csv')
-rbsc.DIAG = os.path.join(rbsc.LOGS, 'diag')
 from rbsc import CALIB, BASE_H, BASE_W, RepeatBot, Settings, imread  # noqa: E402
 
 import cv2  # noqa: E402

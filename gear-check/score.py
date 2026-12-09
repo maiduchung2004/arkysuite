@@ -238,14 +238,15 @@ def final_score(main, subs, rolls, level, enhance):
     return game_score(main, subs, level, enhance)
 
 
-def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0):
+def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
     """Giả lập `trials` lần cường hoá từ +`enhance` tới +15, chưa tính reforge. Trả về 3 mảng (trials × 4): chỉ số (vị trí
     trong STATS, -1 = chưa có), giá trị, số lần roll.
     Lần roll thứ r (ở +3r): trang bị có ít hơn min(r, 4) chỉ số phụ thì thêm một chỉ số mới (ngẫu nhiên trong các chỉ số khác
     chỉ số chính và chưa có; bản % và bản cố định của cùng một chỉ số là hai chỉ số khác nhau), không thì nâng một chỉ số phụ
     đang có, khả năng như nhau. Vậy chỉ số còn thiếu đến ở các lần roll cuối (expected_subs). Giá trị mỗi lần roll rút theo
-    khả năng trong ROLLS (rng.choice)."""
-    rolls, _ = infer_rolls(subs, rarity, enhance, level)
+    khả năng trong ROLLS (rng.choice). rolls: số lần roll của từng chỉ số phụ nếu đã có (infer_rolls), để khỏi tính lại."""
+    if rolls is None:
+        rolls, _ = infer_rolls(subs, rarity, enhance, level)
     rng = np.random.default_rng(seed)
     every = np.arange(trials)
     stat = np.full((trials, MAX_SUBS), -1)
@@ -280,13 +281,14 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0):
     return stat, value, count
 
 
-def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0):
+def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
     """Equipment Score ở +15 của `trials` lần cường hoá giả lập từ +`enhance` (roll_out; đồ cấp 85: tính cả reforge, chỉ số
-    chính của cấp 90). Trả về mảng điểm đã sắp xếp. Đã ở +15 (hoặc cấp 90) thì chỉ có một giá trị."""
-    if level == REFORGED_LEVEL or enhance >= MAX_ENHANCE:
+    chính của cấp 90). Trả về mảng điểm đã sắp xếp. Đã ở +15 (hoặc cấp 90) thì chỉ có một giá trị. rolls: như roll_out."""
+    if rolls is None:
         rolls, _ = infer_rolls(subs, rarity, enhance, level)
+    if level == REFORGED_LEVEL or enhance >= MAX_ENHANCE:
         return np.array([final_score(main, subs, rolls, level, MAX_ENHANCE)], float)
-    stat, value, count = roll_out(main, subs, rarity, enhance, level, trials, seed)
+    stat, value, count = roll_out(main, subs, rarity, enhance, level, trials, seed, rolls)
     used = stat >= 0
     safe = np.where(used, stat, 0)
     end = level

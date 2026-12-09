@@ -8,17 +8,17 @@ import io
 import json
 import os
 import sys
-import tempfile
 import threading
 import time
 import tkinter as tk
-import webbrowser
 import zipfile
+from types import SimpleNamespace
 
-from _common import e7bot, pump, report, ui_data
+from _common import e7bot, pump, report, scratch, ui_data
 import app
 import i18n
 import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
+from fakes import FakeHub, sandbox_report     # tests/ ở gốc repo (_common thêm vào sys.path)
 from hub_link import TOOL_SIZE
 
 SERIAL = 'R5CT0001'                 # số serial của một máy Android thật (giả): địa chỉ tự nhập trong ô ADB
@@ -40,22 +40,6 @@ class FakeBot:
 
     def stop(self):
         pass
-
-
-class FakeHub(app.EmbeddedRoot):
-    """Cửa sổ gốc như khi tool nằm trong cửa sổ chung (app.App thấy self.hub), nhưng là một cửa sổ Tk thường: không nhúng vào
-    khung nào, không đọc stdin, không giữ máy thức; tin nhắn gửi cho cửa sổ chung được ghi lại thay vì ghi ra stdout."""
-
-    def __init__(self, lang):
-        tk.Tk.__init__(self)
-        self.attributes('-alpha', 0.01)
-        self.theme, self.on_theme = 'light', lambda value: None
-        self.language, self.on_language = lang, lambda value: None
-        self.blocked, self.gone = None, False
-        self._on_close, self._sent, self.messages = self.destroy, {}, []
-
-    def _send(self, message):
-        self.messages.append(message)
 
 
 class PhoneGame(app.AdbGame):
@@ -129,17 +113,20 @@ def close(a):
 def main():
     results = []
     default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
-    local = tempfile.mkdtemp()          # %LOCALAPPDATA% tạm: không đọc / ghi dữ liệu thật của người dùng
+    local = scratch()          # %LOCALAPPDATA% tạm: không đọc / ghi dữ liệu thật của người dùng
     os.makedirs(os.path.join(local, 'Arkysuite'))
     with open(os.path.join(local, 'Arkysuite', 'settings.json'), 'w', encoding='utf-8') as f:
         json.dump({'latest': 'v99.0.0'}, f)         # cửa sổ chung đã biết có bản mới hơn (report.latest_known)
     real_env, real_data, real_stderr = os.environ.get('LOCALAPPDATA'), e7bot.DATA, sys.stderr
     real_app = app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest
-    real_boxes = app.messagebox.showerror, shared_report.messagebox.askyesno
+    real_error = app.messagebox.showerror
     real_bot, real_files = app.ShopBot, app.report_files
-    real_links = shared_report.open_link, shared_report.copy_text, shared_report.reveal, webbrowser.open
-    opened, copied, browsed, errors, asks, selftests, detects = [], [], [], [], [], [], []
-    answer = [False]                    # trả lời hộp "Báo lỗi này?"
+    # Báo lỗi / Góp ý trong hộp cát: không mở trình duyệt, không gửi gì, không đụng clipboard thật; rec.answer = trả lời
+    # hộp "Báo lỗi này?" (mặc định Không)
+    rec = SimpleNamespace(answer=False)
+    sandbox = sandbox_report(rec)
+    opened, copied, browsed, asks = rec.opened, rec.copied, rec.browser, rec.asked
+    errors, selftests, detects = [], [], []
 
     def selftest_spy():
         selftests.append(1)
@@ -149,11 +136,8 @@ def main():
     e7bot.DATA = os.path.join(local, 'Arkysuite', 'secret-shop')
     app.GameWindow.find = lambda self: False            # không bao giờ tìm / chụp cửa sổ game thật
     app.messagebox.showerror = lambda *a, **k: errors.append(a)
-    shared_report.messagebox.askyesno = lambda *a, **k: asks.append(a) or answer[0]
-    shared_report.open_link = lambda url: opened.append(url) or True       # không mở trình duyệt, không gửi gì
-    shared_report.copy_text = lambda widget, value: copied.append(value)   # không đụng clipboard thật
-    shared_report.reveal = lambda path: None
-    webbrowser.open = lambda *a, **k: browsed.append(a) or True
+    for p in sandbox:
+        p.start()
     a = None
     try:
         ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator', 'adb_serial': SERIAL,
@@ -256,7 +240,7 @@ def main():
         logged = open(log_path, encoding='utf-8').read()
         results.append(('đang chạy: lỗi bất ngờ chỉ ghi lại, không hỏi, không bật hộp nào đè lên game (lời mời để dành)',
                         running == (1, False, None) and logged.count('RuntimeError:') == 2 and errors == [], str(running)))
-        answer[0] = True
+        rec.answer = True
         a.root.after(0, third)
         pump(a.root, 0.3)
         win = shared_report.window('secret-shop')
@@ -445,9 +429,10 @@ def main():
             os.environ['LOCALAPPDATA'] = real_env
         e7bot.DATA, sys.stderr = real_data, real_stderr
         app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest = real_app
-        app.messagebox.showerror, shared_report.messagebox.askyesno = real_boxes
+        app.messagebox.showerror = real_error
         app.ShopBot, app.report_files = real_bot, real_files
-        shared_report.open_link, shared_report.copy_text, shared_report.reveal, webbrowser.open = real_links
+        for p in sandbox:
+            p.stop()
         shared_report._windows.pop('secret-shop', None)
         shared_report._asked.add('secret-shop')     # như ui_data: test chạy sau không bật hộp mời thật
     results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',

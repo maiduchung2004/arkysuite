@@ -3,10 +3,7 @@ nút Tìm cửa sổ bị khoá khi bot đang chạy và không đổi cửa s�
 import os
 import sys
 
-import win32con
-import win32file
-
-from _common import e7bot, report, temp_logs, ui_data
+from _common import e7bot, lock, report, temp_logs, ui_data
 
 HEADER = ['Bắt đầu', 'Phút', 'Refresh', 'Skystone', 'Vàng', 'Covenant', 'Mystic', 'Friendship', 'Lý do dừng']
 
@@ -17,12 +14,6 @@ def bot_with(reason_logs, refreshes):
     bot.stats.refreshes = refreshes
     bot.log = lambda m, level='info': reason_logs.append(m)
     return bot
-
-
-def lock(path):
-    """Mở file như Excel: người khác chỉ được đọc, không được ghi / thay thế."""
-    return win32file.CreateFile(path, win32con.GENERIC_READ, win32file.FILE_SHARE_READ, None,
-                                win32con.OPEN_EXISTING, 0, None)
 
 
 def main():

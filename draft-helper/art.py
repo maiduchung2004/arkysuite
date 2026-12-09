@@ -17,8 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get('ARKYSUITE_DATA') or HERE         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\draft-helper
+import stove
+
+DATA = stove.DATA          # thư mục dữ liệu (định nghĩa ở stove.py); bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\draft-helper
 ART = os.path.join(DATA, 'assets', 'art')
 HEROES = os.path.join(DATA, 'assets', 'heroes.json')
 ITEMS = os.path.join(DATA, 'assets', 'items.json')

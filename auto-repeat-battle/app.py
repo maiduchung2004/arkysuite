@@ -16,15 +16,17 @@ from tkinter import messagebox, ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
+import hub_link
 import i18n
 import report
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from rbsc import (DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow,
-                  Recorder, RepeatBot, Settings, read_history)
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, dark_title_bar, flash_taskbar,
-                      mix, on_screen, play_sound)
+from rbsc import (DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, GameWindow, Recorder,
+                  RepeatBot, Settings, read_history)
+from steam_window import needs_resize, size_text    # noqa: F401  (vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ)
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, color_dropdown,
+                      dark_title_bar, flash_taskbar, mix, on_screen, play_sound)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -44,15 +46,6 @@ def duration(seconds):
     h, rest = divmod(seconds, 3600)
     m, s = divmod(rest, 60)
     return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
-
-
-def size_text(size):
-    return f'{size[0]} × {size[1]}'
-
-
-def needs_resize(cw, ch):
-    """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn MIN_SHARP_W."""
-    return ch <= 0 or cw < MIN_SHARP_W or abs(cw / ch - 16 / 9) > 0.01
 
 
 class App:
@@ -456,43 +449,23 @@ class App:
         s = self.style
         s.theme_use('clam')
         self.skin.apply(c)
-        s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                    selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=(FONT, 9))
-        s.map('.', foreground=[('disabled', c['disabled'])])
-        # 'clam' tự đổi `background` khi khoá / rê chuột / bấm; với ảnh bo tròn, `background` là màu 4 góc -> bỏ hết
-        for style in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):
-            s.map(style, background=[])
-        s.configure('TLabel', background=c['bg'], foreground=c['fg'])
+        apply_base_styles(s, c, FONT)       # phần chung của mọi tool (shared/ui_style.py), rồi style riêng của tool
         s.configure('Muted.TLabel', foreground=c['muted'])
-        s.configure('Card.TFrame', background=c['bg'])
-        s.configure('CardInner.TFrame', background=c['card'])
-        s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
-        s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
                     font=(FONT + ' Semibold', 9))
-        for key in Skin.PILLS:
-            s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
-                        font=(FONT + ' Semibold', 9))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 14))
-        s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
-        s.map('TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Card.TButton', background=c['card'])
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
             s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
             s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=(FONT + ' Semibold', 10))
         s.configure('Big.TButton', padding=(6, 5), font=(FONT, 10))     # hàng nút dưới cột trái: cao hơn nút thường
-        s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên, nút của thanh theo dõi
-        s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])     # ô khoá mờ như ô của Secret Shop
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Card.TCombobox', background=c['card'])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'],
                     bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
@@ -516,9 +489,7 @@ class App:
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
         for box in (self.size_box, self.lang_box):      # danh sách thả xuống (Listbox riêng của Tk)
-            listbox = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
-            box.tk.call(listbox, 'configure', '-background', c['panel'], '-foreground', c['fg'],
-                        '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
+            color_dropdown(box, c)
         self.render_bar()
         self.find_window()
         dark = self.cfg.theme == 'dark'
@@ -765,13 +736,13 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons = {}
-        for row in read_history():
+        rows = read_history(limit=None)     # đọc file một lần: 200 dòng mới nhất cho bảng, tất cả cho dải tổng
+        for row in rows[:200]:
             outcome = row.get('outcome', '')
             iid = self.history.insert('', 'end', values=(
                 row.get('started', '')[:16], row.get('minutes', ''), f"{row.get('battles', '')}/{row.get('target', '')}",
                 row.get('leif', ''), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
-        rows = read_history(limit=None)
 
         def total(key):
             return sum(int(r.get(key) or 0) for r in rows if (r.get(key) or '0').isdigit())
@@ -960,36 +931,10 @@ def report_error(exc, val, tb):
         messagebox.showerror(t('title_error'), f'{val!r}\n{t("err_details")}')
 
 
-_INSTANCE_MUTEX = None
-
-
 def single_instance(name='Local\\E7AutoRepeatBattle'):
     """Chỉ cho chạy một tool (hai tool cùng điều khiển một game sẽ bấm loạn). Đã có tool đang chạy thì đưa cửa sổ của
-    nó lên trước và trả về False."""
-    global _INSTANCE_MUTEX
-    import win32gui
-    import win32process
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _INSTANCE_MUTEX = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:          # ERROR_ALREADY_EXISTS
-        return True
-
-    def bring(hwnd, _):
-        if (win32gui.IsWindowVisible(hwnd) and win32gui.GetWindowText(hwnd) == APP_TITLE
-                and win32process.GetWindowThreadProcessId(hwnd)[1] != os.getpid()):
-            try:
-                win32gui.ShowWindow(hwnd, 9)        # SW_RESTORE
-                win32gui.SetForegroundWindow(hwnd)
-            except Exception:
-                pass
-            return False
-        return True
-    try:
-        win32gui.EnumWindows(bring, None)
-    except Exception:
-        pass
-    return False
+    nó lên trước và trả về False (shared/hub_link.py; như trước: tìm cửa sổ theo tiêu đề, không xét lớp cửa sổ)."""
+    return hub_link.single_instance(name, APP_TITLE, tk_only=False, on_fail=True) is not None
 
 
 def main():
