@@ -26,9 +26,6 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 
 ## Cài đặt
 
-Bộ cài Windows hiện tại là [Arkysuite 1.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.4.0), trước đây mang số `2.4.0`.
-Bản phát hành E7 Secret Shop `v1.0.0` cũ đã được gỡ. Bạn vẫn có thể xem [mã nguồn ở tag cũ](https://github.com/maiduchung2004/arkysuite/tree/v1.0.0).
-
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
 (đã thử với bản Steam). Secret Shop chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
 MEmu): xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
@@ -41,9 +38,8 @@ Chương trình không có chữ ký số: nếu Windows hiện *"Windows protec
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
 `(Get-FileHash Arkysuite-Setup.exe).Hash` với `Arkysuite-Setup.exe.sha256`.
 
-Arky chỉ báo khi số phiên bản cao hơn bản đang cài. Người đang dùng bản `2.x` cần tải `1.4.0` thủ công từ GitHub Releases. Để kiểm tra
-trong ứng dụng, bấm số phiên bản dưới Arky rồi chọn **Kiểm tra bản cập nhật**. Bộ cài thay thế phiên bản
-đang dùng và giữ nguyên cài đặt của bạn.
+Để kiểm tra bản cập nhật, bấm số phiên bản dưới Arky rồi chọn **Kiểm tra bản cập nhật**. Bộ cài thay thế phiên bản đang dùng và giữ
+nguyên cài đặt của bạn.
 
 **Gỡ cài đặt:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Cài đặt của bạn vẫn còn trong các thư mục dữ liệu ghi ở
 dưới; muốn thì xoá luôn.
