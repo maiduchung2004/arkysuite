@@ -37,7 +37,24 @@ wanted = sorted(n for n in wanted if n.split('.')[0] not in own)
 a = Analysis(['hub.py'], pathex=['shared'], datas=datas, hiddenimports=wanted, excludes=['matplotlib', 'PIL', 'pytest', 'pyflakes'])
 a.binaries = [b for b in a.binaries if 'opencv_videoio_ffmpeg' not in b[0]]      # only for playing video files
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='assets/arkysuite.ico', console=False, upx=False)
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo,
+)
+
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=(1, 0, 1, 0), prodvers=(1, 0, 1, 0), fileType=1),
+    kids=[
+        StringFileInfo([StringTable('040904B0', [
+            StringStruct('FileDescription', 'Arkysuite'),
+            StringStruct('FileVersion', '1.0.1'),
+            StringStruct('ProductName', 'Arkysuite'),
+            StringStruct('ProductVersion', '1.0.1'),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])]),
+    ],
+)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='assets/arkysuite.ico',
+          console=False, upx=False, version=version_info)
 coll = COLLECT(exe, a.binaries, a.datas, name='Arkysuite', upx=False)
 for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json'):      # keep the dates: the app takes the newer copy
     shutil.copystat(f'draft-helper/{name}', os.path.join(coll.name, '_internal', 'draft-helper', name))
