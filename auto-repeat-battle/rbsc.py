@@ -24,13 +24,12 @@ from datetime import datetime
 
 import cv2
 import numpy as np
-import pywintypes
 import win32api
-import win32con
-import win32gui
-import win32ui
 
-from i18n import t
+from i18n import t      # i18n.py tự thêm shared/ vào sys.path
+import steam_window
+# dùng ở đây và để app.py, build_assets.py, tests nhập từ rbsc như trước
+from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or ROOT         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\auto-repeat-battle
@@ -39,8 +38,7 @@ LOGS = os.path.join(DATA, 'logs')
 CALIB = os.path.join(DATA, 'calib')
 SETTINGS = os.path.join(DATA, 'settings.json')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543)
-BASE_W, BASE_H = 966, 543
+# ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H = 966x543)
 READY_TITLE_REGION = (0, 0, 140, 60)
 START_REGION = (780, 465, 925, 530)
 START_BTN = (850, 498)
@@ -97,13 +95,8 @@ STORY_SPREAD = (8, 6)
 SKIP_TEXT_REGION = (310, 210, 660, 280)
 SKIP_BUTTONS_REGION = (300, 305, 670, 390)
 SKIP_CONFIRM = (564, 347)
-# Game mất kết nối (giống Secret Shop, ảnh 15/11): màn hình tối + vòng xoay chờ server (~8 s), rồi dải xanh ngang màn
-# hình "There was a connection error. Please try to connect again." -> chạm vào dải để game kết nối lại. Dải là lớp phủ
-# chung của game, cùng vị trí trên mọi màn. Nhận theo hình dạng / màu (không theo chữ).
-CONN_EDGES = (155, 386)                  # viền xám sáng trên / dưới của dải, chạy suốt chiều ngang
-CONN_BAND_ROW = 370                      # trong dải: xanh dương (B > R) suốt chiều ngang
-CONN_PLAIN_Y = (300, 378)                # nửa dưới dải không có nút
-CONNECTION_TAP = (200, 270)              # chạm để kết nối lại (trên dải, không phải nút nào)
+# Game mất kết nối (giống Secret Shop, ảnh 15/11): dải xanh "There was a connection error..." -> chạm vào dải
+# (CONNECTION_TAP) để game kết nối lại. Phép nhận dải và các CONN_* nằm ở shared/steam_window.py.
 CONNECTION_RETAP = 3.0                   # dải vẫn còn thì chạm lại sau ngần ấy giây
 CONNECTION_WAIT = 120.0                  # mất kết nối liên tục quá ngần ấy giây (không về được màn nào) -> dừng
 
@@ -137,13 +130,11 @@ STILL_DIFF = 2.0           # chênh lệch trung bình (ảnh xám thu nhỏ) d�
 # màn Ready bị phủ tối mà không phải popup đã biết quá ngần ấy giây -> dừng. Trước 4 s; nâng lên 12 s vì vòng xoay chờ
 # server cũng phủ tối màn Ready ~8 s trước khi game báo mất kết nối.
 UNKNOWN_POPUP_WAIT = 12.0
-CLICK_MOVE_DELAY = 0.04
-CLICK_HOLD = 0.12
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 ENERGY_PER_LEIF = 80
-MIN_SHARP_W = 960          # cửa sổ game hẹp hơn mức này hoặc không đúng 16:9 thì tự đổi cỡ khi bắt đầu chạy
+# MIN_SHARP_W (960, steam_window): cửa sổ game hẹp hơn mức này hoặc không đúng 16:9 thì tự đổi cỡ khi bắt đầu chạy
 WINDOW_SIZES = [(960, 540), (1024, 576), (1280, 720), (1600, 900), (1920, 1080)]
 DEFAULT_SIZE = (1280, 720)
 # "Nhịp click ngẫu nhiên": thời gian chờ trước mỗi click thành ngẫu nhiên trong [chờ, chờ + TAP_JITTER] (chờ ổn định
@@ -169,28 +160,6 @@ except Exception:
     pass
 
 
-def imread(path, flags=cv2.IMREAD_COLOR):
-    """cv2.imread không mở được đường dẫn có ký tự tiếng Việt -> đọc bằng numpy."""
-    try:
-        return cv2.imdecode(np.fromfile(path, dtype=np.uint8), flags)
-    except (OSError, ValueError):
-        return None
-
-
-def imwrite(path, img):
-    ok, buf = cv2.imencode('.png', img)
-    if ok:
-        buf.tofile(path)
-    return ok
-
-
-def keep_awake(on):
-    try:        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))
-    except Exception:
-        pass
-
-
 class BotError(Exception):
     """Lỗi khiến bot phải dừng (màn hình lạ, thao tác không có tác dụng...)."""
 
@@ -204,166 +173,12 @@ class Finished(Exception):
 
 
 # ================================================================== Cửa sổ game
-class GameWindow:
-    TITLES = ('Epic Seven', '에픽세븐')
+class GameWindow(steam_window.GameWindow):
+    """Cửa sổ game bản Steam (shared/steam_window.py); lỗi báo bằng BotError theo ngôn ngữ của tool."""
+    NO_RECT_ERROR = 'err_no_rect'
 
-    def __init__(self):
-        self.hwnd = 0
-
-    def find(self) -> bool:
-        found = []
-
-        def cb(h, _):
-            if win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h) in self.TITLES:
-                found.append((win32gui.GetClassName(h) == 'GLFW30', h))
-
-        win32gui.EnumWindows(cb, None)
-        found.sort(reverse=True)  # ưu tiên cửa sổ GLFW của bản Steam
-        self.hwnd = found[0][1] if found else 0
-        return bool(self.hwnd)
-
-    def alive(self) -> bool:
-        return bool(self.hwnd) and win32gui.IsWindow(self.hwnd)
-
-    def minimized(self) -> bool:
-        return bool(win32gui.IsIconic(self.hwnd))
-
-    def restore_no_focus(self):
-        win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWNOACTIVATE)
-
-    def set_topmost(self, on):
-        """Ghim / bỏ ghim cửa sổ game lên trên mọi cửa sổ khác (không chiếm focus). Trả về True nếu được."""
-        after = win32con.HWND_TOPMOST if on else win32con.HWND_NOTOPMOST
-        flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
-        try:
-            win32gui.SetWindowPos(self.hwnd, after, 0, 0, 0, 0, flags)
-        except Exception:
-            return False
-        return self.is_topmost() == bool(on)
-
-    def is_topmost(self):
-        return bool(win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
-
-    def client_size(self):
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        return cw, ch
-
-    def set_client_size(self, w, h, shrink=False):
-        """Đổi vùng hiển thị (client) của cửa sổ game thành w x h (như tool Secret Shop): giữ vị trí nếu được, không
-        chiếm focus, không để tràn ra ngoài màn hình. `shrink`: màn hình không đủ chỗ thì dùng kích thước 16:9 lớn nhất
-        vừa màn hình (nếu vẫn rộng ít nhất MIN_SHARP_W). Trả về None nếu được, hoặc khoá chữ lỗi (i18n)."""
-        if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
-            self.restore_no_focus()
-        if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
-            return 'size_fail_fullscreen'
-        left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch                   # viền + thanh tiêu đề
-        monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
-        ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
-        if shrink and (w + fw > mr - ml or h + fh > mb - mt):
-            fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
-            fit -= fit % 16                                             # 16:9 chẵn điểm ảnh
-            if fit >= MIN_SHARP_W:
-                w, h = fit, fit * 9 // 16
-        ww, wh = w + fw, h + fh
-        if ww > mr - ml or wh > mb - mt:
-            return 'size_fail_too_big'
-        x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
-        win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        return None if (cw, ch) == (w, h) else 'size_fail_other'
-
-    def cursor_on_game(self):
-        """Vị trí chuột thật nếu nó đang nằm trên cửa sổ game (không bị cửa sổ khác che), ngược lại None."""
-        try:
-            pos = win32gui.GetCursorPos()
-            under = win32gui.WindowFromPoint(pos)
-        except pywintypes.error:
-            return None
-        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None   # GA_ROOT
-
-    def _post(self, msg, wparam, lparam):
-        try:
-            win32gui.PostMessage(self.hwnd, msg, wparam, lparam)
-        except pywintypes.error as e:
-            if e.winerror == 5:
-                raise BotError(t('err_need_admin')) from None
-            raise
-
-    def _content_rect(self):
-        """Vùng hiển thị game (16:9) bên trong client, phòng khi có viền đen."""
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        if cw <= 0 or ch <= 0:
-            return None
-        ratio = BASE_W / BASE_H
-        if cw / ch > ratio + 0.01:
-            w = int(round(ch * ratio))
-            return (cw - w) // 2, 0, w, ch, cw, ch
-        if cw / ch < ratio - 0.01:
-            h = int(round(cw / ratio))
-            return 0, (ch - h) // 2, cw, h, cw, ch
-        return 0, 0, cw, ch, cw, ch
-
-    def capture(self):
-        """Ảnh BGR đã chuẩn hóa về 966x543, hoặc None nếu không chụp được."""
-        if not self.alive() or self.minimized():
-            return None
-        rect = self._content_rect()
-        if rect is None:
-            return None
-        ox, oy, w, h, cw, ch = rect
-        hwnd_dc = win32gui.GetWindowDC(self.hwnd)
-        mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
-        mem_dc = mfc_dc.CreateCompatibleDC()
-        bmp = win32ui.CreateBitmap()
-        try:
-            bmp.CreateCompatibleBitmap(mfc_dc, cw, ch)
-            mem_dc.SelectObject(bmp)
-            if not ctypes.windll.user32.PrintWindow(self.hwnd, mem_dc.GetSafeHdc(), 3):   # CLIENTONLY|RENDERFULL
-                return None
-            raw = np.frombuffer(bmp.GetBitmapBits(True), dtype=np.uint8).reshape(ch, cw, 4)
-            img = raw[oy:oy + h, ox:ox + w, :3]
-        finally:
-            try:
-                win32gui.DeleteObject(bmp.GetHandle())
-            except Exception:
-                pass
-            mem_dc.DeleteDC()
-            mfc_dc.DeleteDC()
-            win32gui.ReleaseDC(self.hwnd, hwnd_dc)
-        if img.size == 0 or img.max() < 10:
-            return None
-        interp = cv2.INTER_AREA if w > BASE_W else cv2.INTER_LINEAR
-        return cv2.resize(img, (BASE_W, BASE_H), interpolation=interp)
-
-    def content_width(self):
-        rect = self._content_rect()
-        return rect[2] if rect else 0
-
-    def to_base(self, sx, sy):
-        """Tọa độ màn hình -> tọa độ trên khung chuẩn (None nếu nằm ngoài vùng game)."""
-        rect = self._content_rect()
-        if rect is None:
-            return None
-        ox, oy, w, h, _, _ = rect
-        cx, cy = win32gui.ScreenToClient(self.hwnd, (sx, sy))
-        bx, by = (cx - ox) * BASE_W / w, (cy - oy) * BASE_H / h
-        return (round(bx), round(by)) if 0 <= bx < BASE_W and 0 <= by < BASE_H else None
-
-    def click(self, bx, by, hold=CLICK_HOLD):
-        rect = self._content_rect()
-        if rect is None:
-            raise BotError(t('err_no_rect'))
-        ox, oy, w, h, _, _ = rect
-        lp = win32api.MAKELONG(int(ox + bx * w / BASE_W), int(oy + by * h / BASE_H))
-        self._post(win32con.WM_MOUSEMOVE, 0, lp)
-        time.sleep(CLICK_MOVE_DELAY)
-        self._post(win32con.WM_MOUSEMOVE, 0, lp)
-        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lp)
-        time.sleep(hold)
-        self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)
-        self._post(win32con.WM_LBUTTONUP, 0, lp)
+    def error(self, key):
+        return BotError(t(key))
 
 
 # ================================================================== Nhận diện màn hình
@@ -406,12 +221,17 @@ class Vision:
         _, mx, _, loc = cv2.minMaxLoc(res)
         return float(mx), (loc[0] + x0, loc[1] + y0)
 
-    def _mark(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu) - popup phủ tối màn hình nhưng hình dạng vẫn khớp."""
+    def _locate(self, img, name, region):
+        """(độ khớp, độ sáng so với ảnh mẫu, (x, y, rộng, cao) chỗ khớp nhất) - popup phủ tối màn hình nhưng hình dạng
+        vẫn khớp."""
         tmpl = self.t[name]
         score, (x, y) = self.best(img, tmpl, region)
         th, tw = tmpl.shape[:2]
-        return score, img[y:y + th, x:x + tw].mean() / max(1.0, tmpl.mean())
+        return score, img[y:y + th, x:x + tw].mean() / max(1.0, tmpl.mean()), (x, y, tw, th)
+
+    def _mark(self, img, name, region):
+        """(độ khớp, độ sáng so với ảnh mẫu)."""
+        return self._locate(img, name, region)[:2]
 
     def ready_state(self, img):
         """'ready': màn Ready không bị che; 'covered': màn Ready bị popup / vòng chờ phủ tối; None: màn khác."""
@@ -425,16 +245,9 @@ class Vision:
         score, bright = self._mark(img, name, region)
         return score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT
 
-    @staticmethod
-    def is_connection_error(img):
-        """Dải xanh "There was a connection error. Please try to connect again." của game (chép từ Secret Shop)."""
-        x = slice(20, BASE_W - 20)
-
-        def edge(y):    # sáng nhất trong ±3px (mọi cỡ cửa sổ), cột tối nhất trên cả chiều ngang
-            return img[y - 3:y + 3, x].astype(np.float32).mean(axis=2).max(axis=0).min()
-        b, _, r = img[CONN_BAND_ROW, x].astype(np.float32).T
-        return bool(edge(CONN_EDGES[0]) > 35 and edge(CONN_EDGES[1]) > 35 and (b - r).min() > 25
-                    and img[CONN_PLAIN_Y[0]:CONN_PLAIN_Y[1], x].max() < 115)
+    # Dải xanh "There was a connection error. Please try to connect again." của game, nửa dưới dải trống (dùng chung
+    # với Secret Shop: shared/steam_window.py)
+    is_connection_error = staticmethod(steam_window.connection_error)
 
     def screen(self, img):
         """Tên màn hình đang hiện: 'connection' (game báo mất kết nối), 'energy_popup', 'ready', 'covered' (màn Ready
@@ -485,11 +298,9 @@ class Vision:
 
     def skip_point(self, img):
         '''Tâm nút "Skip >" ở góc trên phải nếu đang hiện (sáng: popup phủ lên làm tối nút), ngược lại None.'''
-        score, bright = self._mark(img, 'skip_btn', SKIP_CORNER_REGION)
+        score, bright, (x, y, tw, th) = self._locate(img, 'skip_btn', SKIP_CORNER_REGION)
         if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
             return None
-        _, (x, y) = self.best(img, self.t['skip_btn'], SKIP_CORNER_REGION)
-        th, tw = self.t['skip_btn'].shape[:2]
         return x + tw // 2, y + th // 2
 
     def tap_close_point(self, img):
@@ -500,12 +311,8 @@ class Vision:
         th, tw = self.t['tap_close'].shape[:2]
         return x + tw // 2, y + th // 3          # giữa dòng chữ (mũi tên nằm ở phần dưới ảnh mẫu)
 
-    def is_ready(self, img):
-        return self.ready_state(img) == 'ready'
-
     def auto_on(self, img):
-        score, bright = self._mark(img, 'auto_on', AUTO_REGION)
-        return score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT
+        return self._bright_match(img, 'auto_on', AUTO_REGION)
 
     def no_supporter(self, img):
         """Màn Ready chưa chọn supporter: ô Supporter trống, không có công tắc AUTO để kiểm tra."""
@@ -582,6 +389,11 @@ class Settings:
 
 
 # ================================================================== Bot
+def small_gray(img):
+    """Ảnh xám thu nhỏ 240x135 (int16) để so hai khung hình: màn hình đứng yên / đã đổi."""
+    return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (240, 135), interpolation=cv2.INTER_AREA).astype(np.int16)
+
+
 class RepeatBot:
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None):
         self.win = window
@@ -920,11 +732,6 @@ class RepeatBot:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
-    @staticmethod
-    def _small(img):
-        return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (240, 135), interpolation=cv2.INTER_AREA).astype(
-            np.int16)
-
     def _loop(self):
         v = self.vision
         img = self.grab()
@@ -958,7 +765,7 @@ class RepeatBot:
                 last_screen = s
             if s is not None:
                 known_at = time.time()
-            small = self._small(img)
+            small = small_gray(img)
             if ref is None or np.abs(small - ref).mean() > STILL_DIFF:
                 ref, still_since = small, time.time()
             if s != 'covered':
@@ -1134,10 +941,6 @@ class Recorder:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
-    def _small(self, img):
-        return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (240, 135), interpolation=cv2.INTER_AREA).astype(
-            np.int16)
-
     def _save(self, img, tag):
         self.saved += 1
         name = f'{self.saved:04d}_{datetime.now():%H%M%S}_{tag}.png'
@@ -1175,7 +978,7 @@ class Recorder:
                 next_capture = time.time() + self.EVERY
                 img = self.win.capture()
                 if img is not None:
-                    small = self._small(img)
+                    small = small_gray(img)
                     if last_small is None or (np.abs(small - last_small).mean() > self.CHANGE
                                                and time.time() - last_saved_at > self.MIN_GAP):
                         self._save(img, 'screen')
@@ -1197,7 +1000,7 @@ def selftest():
     ready, popup, other = load('ready.png'), load('purchase_energy.png'), load('sc_quests.png')
     info = v.energy_popup(popup)
     checks = {
-        'ready: is_ready': v.is_ready(ready),
+        'ready: ready': v.ready_state(ready) == 'ready',
         'ready: auto_on': v.auto_on(ready),
         'ready: not energy popup': not v.is_energy_popup(ready),
         'popup: ready covered': v.ready_state(popup) == 'covered',
@@ -1263,12 +1066,13 @@ def selftest():
     checks['hard stage: clear'] = v.screen(imread(os.path.join(CALIB, 'live_20261126_hard', 'clear_top.png'))) == 'clear'
     # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua (26/11); popup không được nhầm với dải mất kết nối
     story = os.path.join(CALIB, 'user_20261126_story')
-    checks['story scene: skip button'] = v.screen(imread(os.path.join(story, 'story.png'))) == 'skip'
+    scene = imread(os.path.join(story, 'story.png'))
+    checks['story scene: skip button'] = v.screen(scene) == 'skip'
     checks['dark story scene: skip button'] = v.screen(imread(os.path.join(story, 'story2.png'))) == 'skip'
     checks['battle cutscene: skip button'] = v.screen(
         imread(os.path.join(CALIB, 'live_20261126_story', 'battle_cutscene.png'))) == 'skip'
-    checks['skip button: point on the button'] = v.skip_point(imread(os.path.join(story, 'story.png'))) is not None and \
-        abs(v.skip_point(imread(os.path.join(story, 'story.png')))[0] - 922) <= 6
+    point = v.skip_point(scene)
+    checks['skip button: point on the button'] = point is not None and abs(point[0] - 922) <= 6
     checks['skip popup: story_skip'] = v.screen(imread(os.path.join(story, 'skip_popup.png'))) == 'story_skip'
     # Màn thông tin bàn Episode 3 (26/11): ảnh nền tối, thêm nút Trust Level bên trái 2 nút tròn
     checks['dark stage info: stage'] = v.screen(imread(os.path.join(CALIB, 'live_20261126_ep3', 'stage_dark.png'))) == 'stage'

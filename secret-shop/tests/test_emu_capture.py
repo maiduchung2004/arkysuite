@@ -8,13 +8,12 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 import numpy as np
 
-from _common import report  # noqa: I001  (trước mọi thứ: chặn adb server thật, thêm thư mục shared vào sys.path)
+from _common import report, scratch  # noqa: I001  (trước mọi thứ: chặn adb server thật, thêm thư mục shared vào sys.path)
 import emu_capture
 from emu_capture import CaptureError
 
@@ -200,7 +199,7 @@ BEFORE = set()
 def main():
     results = []
     BEFORE.update(threading.enumerate())
-    tmp = tempfile.mkdtemp()
+    tmp = scratch()
     try:
         run(results, tmp)
     finally:

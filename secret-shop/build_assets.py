@@ -11,6 +11,18 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CALIB = os.path.join(ROOT, 'calib')
 ASSETS = os.path.join(ROOT, 'assets')
 
+# Số vàng / Skystone thật trên ảnh hiệu chỉnh (check_vision.py dùng lại để kiểm tra bộ đọc)
+CALIB_TRUTH = {
+    'shop_1.png': (138489818, 20568),
+    'shop_fp_sold.png': (138471818, 20568),
+    'shop_mystic.png': (138471818, 20562),
+    'shop_mystic_sold.png': (138191818, 20562),
+    'shop_covenant.png': (138191818, 20541),
+    'shop_covenant_sold.png': (138007818, 20541),
+    'live_1090.png': (143902235, 20566),      # ảnh chụp thật ở cửa sổ 1090x613
+}
+LIVE_TRUTH = (169820513, 24761)               # calib/live_20261114 (cửa sổ 901px)
+
 
 def load(name):
     img = cv2.imdecode(np.fromfile(os.path.join(CALIB, name), dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -63,7 +75,6 @@ def build_ui_icons():
 
 
 def main():
-    os.makedirs(os.path.join(ASSETS, 'digits'), exist_ok=True)
     build_ui_icons()
 
     # Icon vật phẩm (phần bên trong khung icon, gồm cả số lượng 5 / 50)
@@ -89,18 +100,9 @@ def main():
     from e7bot import find_resource_boxes
     from ocr import build_samples
     gold_icon, stone_icon = load_asset('res_gold.png'), load_asset('res_stone.png')
-    samples = {
-        'shop_1.png': (138489818, 20568),
-        'shop_fp_sold.png': (138471818, 20568),
-        'shop_mystic.png': (138471818, 20562),
-        'shop_mystic_sold.png': (138191818, 20562),
-        'shop_covenant.png': (138191818, 20541),
-        'shop_covenant_sold.png': (138007818, 20541),
-        'live_1090.png': (143902235, 20566),      # ảnh chụp thật ở cửa sổ 1090x613
-    }
     widths = list(range(600, 1801, 60)) + [966]
     items = []
-    for n, v in samples.items():
+    for n, v in CALIB_TRUTH.items():
         img = load(n)
         boxes = find_resource_boxes(img, gold_icon, stone_icon)
         if boxes[0] is None:
@@ -112,7 +114,7 @@ def main():
     live = []
     for n in sorted(os.listdir(os.path.join(CALIB, 'live_20261114'))):
         img = load(os.path.join('live_20261114', n))
-        live.append((img, (169820513, 24761), find_resource_boxes(img, gold_icon, stone_icon)))
+        live.append((img, LIVE_TRUTH, find_resource_boxes(img, gold_icon, stone_icon)))
     Xl, Yl = build_samples(live, [img.shape[1]])
     X, Y = np.vstack([X, Xl]), np.concatenate([Y, Yl])
     missing = sorted(set(range(10)) - set(Y.tolist()))
@@ -125,10 +127,9 @@ def main():
 
 # Ảnh chụp thật ở nhiều cỡ cửa sổ (game vẽ chữ theo cỡ cửa sổ) và số vàng / Skystone trên ảnh
 GLYPH_LIVE = {
-    'shop_1.png': (138489818, 20568), 'shop_covenant.png': (138191818, 20541),
-    'shop_covenant_sold.png': (138007818, 20541), 'shop_mystic_sold.png': (138191818, 20562),
-    'live_1090.png': (143902235, 20566),                                            # 1090 px
-    'live_20261114/f000_00.02.png': (169820513, 24761),                              # 901 px
+    **{n: CALIB_TRUTH[n] for n in ('shop_1.png', 'shop_covenant.png', 'shop_covenant_sold.png',
+                                   'shop_mystic_sold.png', 'live_1090.png')},       # live_1090: 1090 px
+    'live_20261114/f000_00.02.png': LIVE_TRUTH,                                      # 901 px
     'live_20261115_960/skystone_24414.png': (172656100, 24414),                      # 960 px
     'live_20261115_1280/gold_141930375_partial.png': (141930375, 21169),             # 1159 px
     'live_20261115_1280/gold_170080100.png': (170080100, 23811),                     # 1280 px

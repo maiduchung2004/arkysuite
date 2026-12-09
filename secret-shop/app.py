@@ -17,6 +17,7 @@ from tkinter import font as tkfont, messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
 import e7bot
+import hub_link
 import i18n
 import numfmt
 import planner
@@ -26,8 +27,10 @@ from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators,
 from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, confirm, dark_title_bar,
-                      flash_taskbar, mix, play_sound)
+from numfmt import UNITS, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
+from steam_window import needs_resize, size_text
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, color_dropdown,
+                      confirm, dark_title_bar, flash_taskbar, mix, play_sound)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
@@ -52,7 +55,6 @@ STATUS_COLORS = {'idle': 'muted', 'scanning': 'accent', 'running': 'ok', 'pointe
 # refresh); settings.json cũ chỉ có Skystone tối đa thì đổi ra số refresh lúc mở tool.
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
-UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))
 THEMES = ['light', 'dark']
 # Kích thước vùng hiển thị của game (16:9, đều rộng >= e7bot.MIN_SHARP_W nên ảnh không bị mờ)
 # Đóng tool khi bot đang chạy: chờ bot xong thao tác dở dang (popup refresh tới SERVER_TIMEOUT, rồi chờ server tới
@@ -85,15 +87,6 @@ REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] +
 ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")      # máy trong lỗi của adb: device 'R5CT...' not found
 
 
-def size_text(size):
-    return f'{size[0]} × {size[1]}'
-
-
-def needs_resize(cw, ch):
-    """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn khung chuẩn (ảnh mờ, đọc số kém)."""
-    return ch <= 0 or cw < e7bot.MIN_SHARP_W or abs(cw / ch - 16 / 9) > 0.01
-
-
 def clean_settings(data):
     """Bỏ các giá trị sai kiểu trong settings.json (sửa tay / ghi dở) để mục đó dùng mặc định, thay vì làm tool không mở
     được. Giới hạn phải là số nguyên >= 0, mục tiêu / công tắc là true / false, vị trí / cỡ cửa sổ là [số, số]."""
@@ -119,22 +112,6 @@ def clean_settings(data):
     if 'limits' in out:
         out['limits'] = {k: v for k, v in out['limits'].items() if is_int(v) and v >= 0}
     return out
-
-
-def parse_int(text):
-    """'' -> 0 (không giới hạn); '1000' / '1,000' / '1.000' / '1 000' -> 1000;
-    có đơn vị K / M / B (dấu . hoặc , trước đơn vị là phần thập phân, tối đa 3 chữ số):
-    '500k' -> 500000, '1.5M' / '1,5M' -> 1500000, '1.234M' -> 1234000;
-    còn lại (chữ, số lẻ không đơn vị như '1.5', nhóm sai như '1,00') -> None (không hợp lệ)."""
-    s = text.strip()
-    if not s:
-        return 0
-    if re.fullmatch(r'\d+|\d{1,3}([,. ]\d{3})+', s):
-        return int(re.sub(r'[,. ]', '', s))
-    m = re.fullmatch(r'(\d+(?:[.,]\d{1,3})?)\s*([kmbKMB])', s)
-    if m:
-        return int(round(float(m.group(1).replace(',', '.')) * dict(UNITS)[m.group(2).upper()]))
-    return None
 
 
 def compact(n):
@@ -778,42 +755,20 @@ class App:
         s = self.style
         s.theme_use('clam')
         self.skin.apply(c)
-        base = (FONT, 9)
-        s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                    selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=base)
-        s.map('.', foreground=[('disabled', c['disabled'])])
-        # 'clam' tự đổi `background` khi khoá / rê chuột / bấm (xám rất sáng). Với ảnh bo tròn, `background` là màu ở
-        # 4 góc trong suốt -> hiện vệt trắng ở góc (17/11: nút Pause / Stop khi khoá). Bỏ hết, màu góc luôn = màu nền.
-        for style in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):
-            s.map(style, background=[])
-        s.configure('TLabel', background=c['bg'], foreground=c['fg'])
+        apply_base_styles(s, c, FONT)       # phần chung: '.', TLabel, khung, nút, ô nhập, viên thuốc (ui_style)
         s.configure('Muted.TLabel', foreground=c['muted'])
-        # khung bo góc: ảnh vẽ sẵn (ui_style); `background` = màu hiện ở 4 góc ngoài khung = nền cửa sổ
-        s.configure('Card.TFrame', background=c['bg'])
-        s.configure('CardInner.TFrame', background=c['card'])
-        s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'])
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=(FONT, 9, 'underline'))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
                     font=(FONT + ' Semibold', 9))
-        for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc (render_status chọn màu)
-            s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
-                        font=(FONT + ' Semibold', 9))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 14))
-        # nút bo tròn (ảnh vẽ sẵn, đổi màu khi rê chuột / bấm); `background` = màu ở 4 góc = nền nơi đặt nút
-        s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
-        s.map('TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Card.TButton', background=c['card'])
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):     # Start / Dừng
             s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
             s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=(FONT + ' Semibold', 10))
         s.configure('Big.TButton', padding=(6, 5), font=(FONT, 10))     # hàng nút dưới cột trái: cao hơn nút thường
-        s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên, nút của thanh theo dõi
         # ô nhập bo góc (ảnh vẽ sẵn; Bad.TEntry = viền đỏ khi nhập sai); mọi ô nhập đều nằm trong khung bo góc
-        s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])     # ô khoá mờ như ô tích khoá và chữ "không giới hạn"
         # ô tích (vật phẩm) và công tắc (tuỳ chọn): ảnh vẽ sẵn; mọi ô tích / công tắc đều nằm trong khung bo góc
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
@@ -822,7 +777,6 @@ class App:
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Card.TCombobox', background=c['card'])
         s.configure('TSeparator', background=c['border'])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'],
                     bordercolor=c['hover'], lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
@@ -850,9 +804,7 @@ class App:
             self.log_box.tag_configure(tag, foreground=c[key])
         # danh sách thả xuống của các ô chọn (Listbox riêng của Tk, không theo ttk.Style)
         for box in (self.size_box, self.lang_box):
-            listbox = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
-            box.tk.call(listbox, 'configure', '-background', c['panel'], '-foreground', c['fg'],
-                        '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
+            color_dropdown(box, c)
         self.render_bar()
         self.show_window_status()
         self.render_status()
@@ -1352,7 +1304,7 @@ class App:
         if not any(targets.values()):
             messagebox.showerror(t('title_error'), t('err_no_targets'))
             return
-        if not (limits.skystone_budget or limits.max_refreshes):
+        if not limits.max_refreshes:
             if not messagebox.askyesno(t('title_no_limit'), t('msg_no_limit')):
                 return
         if not self.check_admin() or not self.ensure_game_size():
@@ -1752,7 +1704,7 @@ class App:
             self.now_frame.pack_forget()
             return
         L = self.run_limits
-        sky_cap = L.skystone_budget or L.max_refreshes * e7bot.REFRESH_COST
+        sky_cap = L.max_refreshes * e7bot.REFRESH_COST
         self.card_values['time'].config(text=clock(s.elapsed()))
         self._sky_text = (f'{s.skystone_spent:,}' + (f' / {sky_cap:,}' if sky_cap else ''), f'{s.skystone_spent:,}')
         self.fit_sky_card()
@@ -2135,34 +2087,12 @@ def report_files(pictures, live=True, hide=None):
 
 def single_instance(name='Local\\E7SecretShop', bring_to_front=True):
     """Chỉ cho chạy một tool: hai tool cùng điều khiển một game sẽ bấm loạn. Đã có tool đang chạy thì đưa cửa sổ của nó
-    lên trước và trả về False. Giữ handle mutex tới khi thoát chương trình."""
+    (cửa sổ Tk đang hiện; bản tới 2.3 tên "E7 Secret Shop") lên trước và trả về False. Giữ handle mutex tới khi thoát."""
     global _INSTANCE_MUTEX
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _INSTANCE_MUTEX = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:          # ERROR_ALREADY_EXISTS
-        return True
-    if not bring_to_front:
-        return False
-    import win32gui
-    import win32process
-
-    def bring(hwnd, _):
-        if (win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == 'TkTopLevel'   # cửa sổ Tk: không nhầm trình duyệt
-                and win32gui.GetWindowText(hwnd).startswith((TITLE, 'E7 ' + TITLE))     # bản tới 2.3: "E7 Secret Shop"
-                and win32process.GetWindowThreadProcessId(hwnd)[1] != os.getpid()):
-            try:
-                win32gui.ShowWindow(hwnd, 9)        # SW_RESTORE
-                win32gui.SetForegroundWindow(hwnd)
-            except Exception:
-                pass
-            return False
-        return True
-    try:
-        win32gui.EnumWindows(bring, None)
-    except Exception:
-        pass
-    return False
+    # on_fail=True: CreateMutexW hỏng (NULL, vd. bản admin đang giữ mutex) vẫn cho chạy như trước
+    _INSTANCE_MUTEX = hub_link.single_instance(name, (TITLE, 'E7 ' + TITLE), prefix=True, front=bring_to_front,
+                                               on_fail=True)
+    return _INSTANCE_MUTEX is not None
 
 
 _INSTANCE_MUTEX = None

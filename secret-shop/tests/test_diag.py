@@ -4,10 +4,9 @@ import glob
 import json
 import os
 import sys
-import tempfile
 import zipfile
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, e7bot, report, scratch, temp_logs
 import app
 import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
 
@@ -100,7 +99,7 @@ def main():
         f.write(f'x {home}')
 
     # file báo lỗi (cửa sổ Báo lỗi -> Tạo file): app.report_files chọn file, report.make_zip che và nén
-    data = tempfile.mkdtemp()
+    data = scratch()
     real = e7bot.DATA, app.selftest, app.SETTINGS
     e7bot.DATA, app.SETTINGS = data, os.path.join(data, 'settings.json')
     app.selftest = lambda: open(os.path.join(data, 'selftest.txt'), 'w').write('selftest ok') and 0

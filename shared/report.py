@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import traceback
 import unicodedata
 import urllib.parse
 import webbrowser
@@ -310,11 +311,11 @@ def latest_known():
             latest = json.load(f).get('latest')
     except (OSError, ValueError, KeyError, AttributeError, TypeError):
         return None
-    return latest if _version(latest) else None
+    return latest if version_tuple(latest) else None
 
 
-def _version(value):
-    """'v2.10.0' -> (2, 10, 0); không phải số phiên bản -> ()."""
+def version_tuple(value):
+    """'v2.10.0' -> (2, 10, 0), để so sánh hai phiên bản; không phải số phiên bản -> (). Dùng chung với hub.py."""
     m = re.fullmatch(r'[vV]?(\d+(?:\.\d+)*)', value) if isinstance(value, str) else None
     return tuple(int(n) for n in m.group(1).split('.')) if m else ()
 
@@ -403,7 +404,7 @@ def _log_tail(value):
     return '\n'.join(_cut(line, LOG_WIDTH) for line in lines)
 
 
-def _full(ctx, lang, details):
+def _full(ctx, details):
     """Chữ chép vào clipboard / details.txt: `details` + các dòng log cuối + toàn bộ lỗi gần nhất, đã che."""
     error = _last_error(ctx)
     parts = [details, '', 'Last log lines:', _log_tail(_call(ctx, 'log_tail', '')) or 'none']
@@ -413,7 +414,55 @@ def _full(ctx, lang, details):
 
 
 def full_text(ctx, lang):
-    return _full(ctx, lang, details_text(ctx, lang))
+    return _full(ctx, details_text(ctx, lang))
+
+
+# ------------------------------------------------------------ giúp các tool dựng ctx (log, lỗi gần nhất) và lưu file
+def log_tail(path, lines=LOG_LINES, size=64_000):
+    """Các dòng cuối của một file log (chỉ đọc `size` byte cuối), '' nếu chưa có hoặc không đọc được. Log là UTF-8;
+    log ghi trước bản 2.4 theo bảng mã ANSI của Windows ('mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó, để
+    tên người dùng có dấu (C:\\Users\\Hoàng) vẫn đúng chữ (scrub mới che được)."""
+    try:
+        with open(path, 'rb') as f:
+            start = max(0, f.seek(0, 2) - size)
+            f.seek(start)
+            data = f.read()
+    except OSError:
+        return ''
+    if start:                                       # dòng đầu bị cắt (có thể giữa một chữ nhiều byte): bỏ
+        data = data[data.find(b'\n') + 1:]
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        text = data.decode('mbcs', errors='replace')
+    return '\n'.join(text.splitlines()[-lines:])
+
+
+def short_error(error):
+    """Lỗi gọn cho báo lỗi: loại lỗi và lời báo trước (phần thông tin kỹ thuật bị cắt từ cuối thì vẫn còn), rồi 3 khung gọi
+    trong cùng, không có giá trị biến. '' nếu `error` không phải ngoại lệ."""
+    if not isinstance(error, BaseException):
+        return ''
+    head = ''.join(traceback.format_exception_only(type(error), error)).strip()
+    frames = traceback.format_list(traceback.extract_tb(error.__traceback__)[-3:])
+    return '\n'.join([head] + [frame.rstrip() for frame in frames])
+
+
+def error_text(exc, val, tb):
+    """Như short_error nhưng nhận (loại, giá trị, traceback) của report_callback_exception / sys.excepthook: dòng
+    "loại lỗi: lời nhắn" rồi 3 khung gọi cuối (scrub che đường dẫn trước khi gửi)."""
+    return (''.join(traceback.format_exception_only(exc, val))
+            + ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))).rstrip()
+
+
+def write_json(path, obj, indent=1):
+    """Ghi JSON an toàn: ghi ra <path>.part rồi thay file cũ (tắt ngang giữa chừng không làm hỏng file). Tạo thư mục nếu thiếu."""
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path + '.part', 'w', encoding='utf-8') as f:
+        json.dump(obj, f, indent=indent)
+    os.replace(path + '.part', path)
 
 
 def _q(value):
@@ -548,28 +597,29 @@ def make_zip(ctx, pictures, lang='en', details=None):
 
 
 # ------------------------------------------------------------ cửa sổ
-def _rgb(color):
+def rgb(color):
     color = color.lstrip('#')
     return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def _mix(a, b, t):
+def mix(a, b, t):
     """Màu giữa a và b (t = 0 -> a, 1 -> b)."""
-    return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(_rgb(a), _rgb(b)))
+    return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(rgb(a), rgb(b)))
 
 
 def _dark(colors):
-    r, g, b = _rgb(colors['bg'])
+    r, g, b = rgb(colors['bg'])
     return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5
 
 
-def _title_bar(win, colors):
-    """Thanh tiêu đề tối / sáng cùng màu nền (như ui_style.dark_title_bar; không nạp ui_style vì nó cần cv2)."""
+def title_bar(win, colors):
+    """Thanh tiêu đề tối / sáng (Windows 10 2004+; tối khi nền colors['bg'] tối), cùng màu nền cửa sổ (Windows 11); không hỗ
+    trợ thì bỏ qua. Bản duy nhất: ui_style.dark_title_bar và cửa sổ chung (hub.py) cũng gọi hàm này."""
     try:
         win.update_idletasks()
         hwnd, value = ctypes.windll.user32.GetParent(win.winfo_id()), ctypes.c_int(int(_dark(colors)))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
-        r, g, b = _rgb(colors['bg'])
+        r, g, b = rgb(colors['bg'])
         value = ctypes.c_int(r | g << 8 | b << 16)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))   # DWMWA_CAPTION_COLOR
         ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)     # chỉ vẽ lại khung, không lấy focus
@@ -610,11 +660,11 @@ def _box_data(size, on, fill, edge, mark, bg, bw):
     for py in range(size):
         row = []
         for px in range(size):
-            color = _rgb(bg)
+            color = rgb(bg)
             for layer, test in layers:
                 a = sum(test(px + sx, py + sy) for sx in steps for sy in steps) / 9
                 if a:
-                    color = tuple(c + (l - c) * a for c, l in zip(color, _rgb(layer)))
+                    color = tuple(c + (l - c) * a for c, l in zip(color, rgb(layer)))
             row.append('#' + ''.join(f'{round(c):02x}' for c in color))
         rows.append('{' + ' '.join(row) + '}')
     _boxes[key] = ' '.join(rows)
@@ -676,10 +726,10 @@ class _Check:
     def draw(self):
         c, on = self.owner.c, bool(self.var.get())
         hot = self.hot and self.enabled
-        off_color = _mix(c['muted'], c['bg'], 0.45)
+        off_color = mix(c['muted'], c['bg'], 0.45)
         if on:
             fill = c['accent'] if self.enabled else off_color
-            fill = _mix(c['accent'], c['fg'], 0.2) if hot else fill
+            fill = mix(c['accent'], c['fg'], 0.2) if hot else fill
             data = _box_data(self.size, True, fill, fill, self.owner.on_accent, c['bg'], 1.3)
         elif self.enabled:
             data = _box_data(self.size, False, c['hover'] if hot else c['panel'], c['fg'] if hot else c['muted'],
@@ -771,7 +821,7 @@ class ReportWindow:
         self.include = tk.BooleanVar(self.win, True)
         self.pictures = tk.BooleanVar(self.win, False)
         self.main_panel()
-        _title_bar(self.win, colors)
+        title_bar(self.win, colors)
         self.win.update_idletasks()
         left, top, right, bottom = self.work_area(owner)
         bar = self.px(40)                           # thanh tiêu đề và viền (reqheight chỉ tính phần trong)
@@ -831,10 +881,10 @@ class ReportWindow:
         Trả về nút; đặt nút bằng pack / grid khung bọc nó (button.master)."""
         c = self.c
         fill, fg = (c['accent'], self.on_accent) if main else (c['panel'], c['fg'])
-        hover = _mix(c['accent'], c['fg'], 0.2) if main else c['hover']
+        hover = mix(c['accent'], c['fg'], 0.2) if main else c['hover']
         edge = tk.Frame(parent, bg=c['accent'] if main else c['border'], padx=1, pady=1)
         b = tk.Button(edge, text=label, command=command, font=(FONT, 10), bg=fill, fg=fg, activebackground=hover,
-                      activeforeground=fg, disabledforeground=_mix(fg, fill, 0.55), relief='flat', overrelief='flat', bd=0,
+                      activeforeground=fg, disabledforeground=mix(fg, fill, 0.55), relief='flat', overrelief='flat', bd=0,
                       highlightthickness=self.px(2), highlightbackground=fill, highlightcolor=fg if main else c['accent'],
                       padx=self.px(12), pady=self.px(3), cursor='hand2')
         b.pack(fill='both', expand=True)
@@ -895,7 +945,7 @@ class ReportWindow:
             self.label(body, 'intro', text('intro_idea', self.lang), pady=(px(4), 0))
         if self.kind == 'bug':
             have, latest = self.ctx.get('version', ''), _call(self.ctx, 'latest')
-            if _version(latest) and _version(latest) > _version(have):
+            if version_tuple(latest) and version_tuple(latest) > version_tuple(have):
                 box = tk.Frame(body, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'], padx=px(12),
                                pady=px(8))
                 box.pack(fill='x', pady=(px(12), 0))
@@ -944,7 +994,7 @@ class ReportWindow:
         view.bind('<Home>', lambda e: view.yview_moveto(0) or 'break')
         view.bind('<End>', lambda e: view.yview_moveto(1) or 'break')
         bar = tk.Canvas(box, width=px(10), height=1, bg=c['panel'], highlightthickness=0, bd=0)   # cao theo ô chữ (mặc định 7 cm)
-        self.scroll = _Scroll(bar, view.yview, _mix(c['panel'], c['muted'], 0.45), _mix(c['panel'], c['muted'], 0.8))
+        self.scroll = _Scroll(bar, view.yview, mix(c['panel'], c['muted'], 0.45), mix(c['panel'], c['muted'], 0.8))
         view.configure(yscrollcommand=self.scroll.set)
         bar.pack(side='right', fill='y', padx=(0, px(2)), pady=px(3))
         view.pack(side='left', fill='both', expand=True)
@@ -1030,7 +1080,7 @@ class ReportWindow:
 
     def make_file(self):
         """Tạo file báo lỗi ở luồng riêng (selftest của Secret Shop mất vài giây); phần gọi tool cần Tk chạy ở đây trước."""
-        details = _full(self.ctx, self.lang, self.details)
+        details = _full(self.ctx, self.details)
         snapshot = dict(self.ctx, names=lambda n=tuple(_names(self.ctx)): n)
         pictures, result = bool(self.pictures.get()), {}
 
@@ -1086,7 +1136,7 @@ class ReportWindow:
         nằm trong đường dẫn), mở form (GitHub hoặc trang gửi riêng), chuyển sang phần "bước tiếp theo"."""
         include = self.kind == 'bug' and self.include.get()
         if self.kind == 'bug':
-            self.clip = _full(self.ctx, self.lang, self.details) if include else intro_line(self.ctx, self.lang)
+            self.clip = _full(self.ctx, self.details) if include else intro_line(self.ctx, self.lang)
         details = self.details if include else None
         self.url = (github_link(self.kind, self.ctx, details) if route == 'github'
                     else private_link(self.kind, self.ctx, details, self.lang))

@@ -21,6 +21,7 @@ import hub  # noqa: E402
 import hotkey  # noqa: E402
 import hub_link  # noqa: E402
 import report  # noqa: E402
+from fakes import sandbox_report  # noqa: E402
 
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 user32 = ctypes.windll.user32
@@ -637,10 +638,7 @@ class HubTest(unittest.TestCase):
         def faint(top, *args, **kw):
             real_top(top, *args, **kw)
             top.attributes('-alpha', 0.01)
-        for p in (mock.patch.object(report, 'open_link', lambda url: got.opened.append(url) or True),
-                  mock.patch.object(report, 'copy_text', lambda widget, value: got.copied.append(value)),
-                  mock.patch.object(report, 'reveal', got.revealed.append),
-                  mock.patch('webbrowser.open', lambda url, *a, **k: got.browser.append(url)),
+        for p in (*sandbox_report(got, ask=False),
                   mock.patch.object(tk.Menu, 'tk_popup', lambda menu, x, y: got.menus.append(menu)),
                   mock.patch.object(tk.Toplevel, '__init__', faint),
                   mock.patch.object(hub, 'DATA', self.tmp)):
@@ -929,6 +927,75 @@ class NumFmtTest(unittest.TestCase):
         self.assertEqual([percent(0.005), percent(0.004), percent(0.995), percent(0.0051)], ['<1%', '<1%', '>99%', '1%'])
         self.assertEqual([percent(0.0004, 1), percent(0.9996, 1), percent(0.735, 1)], ['<0.1%', '>99.9%', '73.5%'])
         self.assertEqual([rate(0.042), rate(0.0074), rate(0.48), rate(0.011)], ['4.2%', '0.74%', '48%', '1.1%'])
+
+    def test_parse_number(self):
+        from numfmt import parse_number
+        good = {'': 0, ' ': 0, '1000': 1000, '1,000': 1000, '1.000': 1000, '1 000': 1000, '12,345,678': 12345678,
+                '500k': 500_000, '1.5M': 1_500_000, '1,5M': 1_500_000, '1.234M': 1_234_000, '2 B': 2 * 10 ** 9, '25m': 25_000_000}
+        self.assertEqual({s: parse_number(s) for s in good}, good)
+        self.assertEqual([parse_number(s) for s in ('abc', '1.5', '1,00', '1.2345M', '-5', 'k')], [None] * 6)
+        self.assertEqual([parse_number(s, units=False) for s in ('500k', '1,000', '')], [None, 1000, 0])
+
+
+class SharedHelpersTest(unittest.TestCase):
+    """Phần chung trong shared/: bộ máy chữ hai ngôn ngữ (lang.py), lỗi gọn và file JSON của report.py."""
+
+    def test_lang(self):
+        import lang
+        strings = {'hi': {'en': 'Hello {name}', 'vi': 'Chào {name}'}, 'plain': {'en': 'a {b}', 'vi': 'à {b}'}}
+        text = lang.Lang(strings, {'en': 'English', 'vi': 'Tiếng Việt'})
+        self.assertEqual((text.get_language(), text.t('hi', name='An'), text.t('plain')), ('en', 'Hello An', 'a {b}'))
+        text.set_language('vi')
+        self.assertEqual((text.get_language(), text.t('hi', name='An')), ('vi', 'Chào An'))
+        text.set_language('fr')                     # mã lạ -> tiếng Anh
+        self.assertEqual(text.get_language(), 'en')
+        self.assertIn(lang.detect(), ('en', 'vi'))
+        self.assertIs(hub.detect_language, lang.detect)
+
+    def test_errors_and_json(self):
+        try:
+            raise ValueError('bad value')
+        except ValueError as e:
+            short, full = report.short_error(e), report.error_text(type(e), e, e.__traceback__)
+        self.assertTrue(short.startswith('ValueError: bad value\n  File '), short)
+        self.assertEqual(short, full)
+        self.assertEqual(report.short_error('not an error'), '')
+        folder = tempfile.mkdtemp(prefix='arkysuite-json-test-')
+        try:
+            path = os.path.join(folder, 'new', 'cfg.json')
+            report.write_json(path, {'a': 1})
+            report.write_json(path, {'b': [1, 2]}, indent=None)
+            with open(path, encoding='utf-8') as f:
+                self.assertEqual(json.load(f), {'b': [1, 2]})
+            self.assertEqual(os.listdir(os.path.dirname(path)), ['cfg.json'])      # không còn file .part
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+class DocsTest(unittest.TestCase):
+    """README của cửa sổ chung và mọi tool (tiếng Anh và docs/README.vi.md), cùng chữ tiếng Anh trên giao diện của các tool:
+    không dùng thành ngữ (người đọc tiếng Anh không phải tiếng mẹ đẻ, bản dịch máy hiểu sai). Một danh sách cho cả bộ tool."""
+    IDIOMS = ('coin toss', 'your call', 'pays off', 'plays out', 'chơi thử')
+    ROOT = os.path.dirname(HERE)
+    TOOLS = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check')
+
+    def english_strings(self, tool):
+        """Chữ tiếng Anh trong i18n.py của `tool` (nạp riêng theo đường dẫn: bốn tool đều có module tên i18n)."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(f'i18n_{tool.replace("-", "_")}', os.path.join(self.ROOT, tool, 'i18n.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return [text['en'] for text in module.STRINGS.values()]
+
+    def test_no_idioms(self):
+        texts = []
+        for folder in ('', *self.TOOLS):
+            for name in ('README.md', os.path.join('docs', 'README.vi.md')):
+                with open(os.path.join(self.ROOT, folder, name), encoding='utf-8') as f:
+                    texts.append((os.path.join(folder, name), f.read()))
+        texts += [(f'{tool}/i18n.py', text) for tool in self.TOOLS for text in self.english_strings(tool)]
+        found = [(where, idiom) for where, text in texts for idiom in self.IDIOMS if idiom in text.lower()]
+        self.assertEqual(found, [])
 
 
 class VersionTest(unittest.TestCase):

@@ -24,9 +24,10 @@ import i18n
 import numfmt
 import report
 import score
-from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
-from ui_style import PALETTES, THEME_ICON, IconBar, Skin, Tip, dark_title_bar, mix, on_screen
+from ui_style import (PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, mix,
+                      on_screen)
 
 APP_TITLE = 'Gear Check'
 FONT = 'Segoe UI'
@@ -46,6 +47,7 @@ DEBOUNCE = 200                              # mili giây: gõ xong chừng này 
 ADVICE = {score.KEEP: 'ok', score.MAYBE: 'warn', score.STOP: 'bad'}            # màu nhãn lời khuyên
 VERDICT = {'great': 'ok', 'good': 'accent', 'weak': 'bad'}
 EMPTY_ITEM = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'main': None, 'subs': [{'stat': None, 'value': None}] * ROWS}
+KEY_OF = {name: key for key, name in score.NAMES.items()}       # tên chỉ số trên ô chọn -> khoá (score.NAMES đảo ngược)
 # target_score: điểm mục tiêu theo Equipment Score của game (khoá mới: 'target' cũ là gear score của Fribbels, thấp hơn ~25)
 DEFAULTS = {'theme': 'dark', 'topmost': False, 'language': None, 'pos': None, 'target_score': 85,
             'item': EMPTY_ITEM}             # language None: theo ngôn ngữ của Windows
@@ -90,10 +92,7 @@ def load_settings(path=SETTINGS):
 
 
 def save_settings(cfg, path=SETTINGS):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + '.part', 'w', encoding='utf-8') as f:
-        json.dump(cfg, f, indent=1)
-    os.replace(path + '.part', path)
+    report.write_json(path, cfg)
 
 
 def log_error(text):
@@ -105,20 +104,9 @@ def log_error(text):
 last_error = ''         # lỗi bất ngờ gần nhất trong lần chạy này (report_error), cho báo lỗi
 
 
-def error_text(exc, val, tb):
-    """Lỗi cho báo lỗi: dòng "loại lỗi: lời nhắn" rồi 3 khung gọi cuối (report.scrub che đường dẫn trước khi gửi)."""
-    return (''.join(traceback.format_exception_only(exc, val))
-            + ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))).rstrip()
-
-
 def log_tail():
-    """Phần cuối của logs/app_error.log (log duy nhất của tool) cho báo lỗi (report chỉ giữ 30 dòng cuối); '' nếu chưa có."""
-    try:
-        with open(os.path.join(LOGS, 'app_error.log'), 'rb') as f:
-            f.seek(max(0, f.seek(0, 2) - 64_000))
-            return f.read().decode('utf-8', errors='replace')
-    except OSError:
-        return ''
+    """Phần cuối của logs/app_error.log (log duy nhất của tool) cho báo lỗi; '' nếu chưa có (report.log_tail)."""
+    return report.log_tail(os.path.join(LOGS, 'app_error.log'))
 
 
 # ---------------------------------------------------------------- tính toán
@@ -173,7 +161,7 @@ def evaluate(item, target):
         # các mốc roll khác mốc đã chọn (+0, +3, … +15; giá trị chỉ đổi ở các mốc này, nên thử chúng là đủ) mà trang bị ở đó
         # có đúng số chỉ số phụ đã nhập (Heroic +12 có 4, không phải 3); đồ cấp 90 luôn ở +15, không có mốc nào khác
         steps = [] if level == score.REFORGED_LEVEL else [
-            e for e in range(0, score.MAX_ENHANCE + 1, score.ROLL_EVERY)
+            e for e in score.ENHANCE_STEPS
             if e // score.ROLL_EVERY != enhance // score.ROLL_EVERY and score.expected_subs(rarity, e) == len(subs)]
         if any(not score.infer_rolls(subs, rarity, e, level)[1] for e in steps):
             # cả bộ khớp với một mức cường hoá khác (món đã cường hoá nhập lúc ô Cường hoá còn +0 sau Xoá, món +0 nhập lúc ô
@@ -194,7 +182,7 @@ def evaluate(item, target):
     if level == score.REFORGE_LEVEL and enhance >= score.MAX_ENHANCE:
         view['reforged'] = score.final_score(main, subs, rolls, level, enhance)
     if enhance < score.MAX_ENHANCE:
-        sims = score.simulate(main, subs, rarity, enhance, level, trials=TRIALS)
+        sims = score.simulate(main, subs, rarity, enhance, level, trials=TRIALS, rolls=rolls)
         view['sim'] = {'median': score.percentile(sims, 50), 'p10': score.percentile(sims, 10),
                        'p90': score.percentile(sims, 90), 'reforged': level == score.REFORGE_LEVEL}
         if target is not None:
@@ -403,17 +391,7 @@ class App:
         c, s = self.palette(), self.style
         s.theme_use('clam')
         self.skin.apply(c)
-        s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                    selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=(FONT, 9))
-        s.map('.', foreground=[('disabled', c['disabled'])])
-        for style in ('.', 'TButton', 'TEntry', 'TCombobox'):      # nền ảnh bo tròn = màu 4 góc, không đổi theo chuột
-            s.map(style, background=[])
-        s.configure('TLabel', background=c['bg'], foreground=c['fg'])
-        s.configure('Muted.TLabel', foreground=c['muted'], font=(FONT, 8))
-        s.configure('Card.TFrame', background=c['bg'])
-        s.configure('CardInner.TFrame', background=c['card'])
-        s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
+        apply_base_styles(s, c, FONT)               # phần chung của mọi tool (ui_style); dưới đây là style riêng của Gear Check
         s.configure('CardBody.TLabel', background=c['card'], foreground=c['fg'], font=(FONT, 10))
         s.configure('CardBodyMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 10))
         s.configure('CardStrong.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 9))
@@ -424,19 +402,12 @@ class App:
         s.configure('ScoreMuted.TLabel', background=c['card'], foreground=c['disabled'], font=(FONT + ' Semibold', 24))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.2), font=(FONT + ' Semibold', 10))
         for key in Skin.PILLS:
-            s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0, font=(FONT + ' Semibold', 9))
             # nhãn lời khuyên nằm trong thẻ: góc trong suốt của viên thuốc là màu thẻ (bố cục lấy từ '<màu>.Pill.TLabel')
             s.configure(f'Card.{key}.Pill.TLabel', background=c['card'], foreground=c[key], padding=0,
                         font=(FONT + ' Semibold', 10))
-        s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)
-        s.map('TButton', foreground=[('disabled', c['disabled'])])
-        s.configure('Card.TButton', background=c['card'])
-        s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng góc trên
-        s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
         s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Card.TCombobox', background=c['card'])
         # ô chưa chọn (chỉ số chính trống, dòng phụ '—'): chữ mờ; bố cục và nền lấy từ 'Card.TCombobox'
         s.map('Unset.Card.TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['muted'])])
         # ô cần sửa: viền đỏ như ô nhập Bad.TEntry (ảnh 'Bad.Round.field' của Skin), cho cả ô chọn
@@ -446,9 +417,7 @@ class App:
         s.configure('TSeparator', background=mix(c['card'], c['border'], 0.6))
         self.root.configure(bg=c['bg'])
         for box in self.boxes:                      # danh sách thả xuống (Listbox riêng của Tk)
-            drop = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
-            box.tk.call(drop, 'configure', '-background', c['panel'], '-foreground', c['fg'],
-                        '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
+            color_dropdown(box, c)
         self.icons.show('theme', THEME_ICON[self.cfg['theme']], tip=self.bar_tip('theme'))
         self.apply_topmost()
         self.render()
@@ -514,10 +483,9 @@ class App:
         self.lock_enhance()
 
     def read_item(self):
-        keys = {name: key for key, name in score.NAMES.items()}
         return {'level': int(self.level_box.get()), 'rarity': self.rarity_box.get(),
-                'enhance': int(self.enhance_box.get().lstrip('+')), 'main': keys.get(self.main_box.get()),
-                'subs': [{'stat': keys.get(row['box'].get()),
+                'enhance': int(self.enhance_box.get().lstrip('+')), 'main': KEY_OF.get(self.main_box.get()),
+                'subs': [{'stat': KEY_OF.get(row['box'].get()),
                           'value': int(row['var'].get()) if row['var'].get() and int(row['var'].get()) else None}
                          for row in self.rows]}
 
@@ -567,14 +535,13 @@ class App:
     def render(self):
         v = self.view
         marks = v.get('marks', ())                  # ô cần sửa: viền đỏ (sửa xong, lần tính sau hết đỏ)
-        names = {name: key for key, name in score.NAMES.items()}
         for key, box in (('rarity', self.rarity_box), ('enhance', self.enhance_box), ('main', self.main_box)):
-            unset = key == 'main' and box.get() not in names            # chỉ số chính chưa chọn: chữ mờ
+            unset = key == 'main' and box.get() not in KEY_OF           # chỉ số chính chưa chọn: chữ mờ
             box.configure(style='Bad.Card.TCombobox' if key in marks else 'Unset.Card.TCombobox' if unset else 'Card.TCombobox')
         shown = v.get('main_shown')
         self.main_value.configure(text='' if not shown else numfmt.number(shown[1]) + ('%' if shown[0] in score.PERCENT else ''))
         for i, row in enumerate(self.rows):
-            stat = {name: key for key, name in score.NAMES.items()}.get(row['box'].get())
+            stat = KEY_OF.get(row['box'].get())
             row['unit'].configure(text='%' if stat in score.PERCENT else '')
             n = v['rolls'].get(i)
             row['rolls'].configure(text=f'×{n}' if n else '')
@@ -697,7 +664,7 @@ def report_error(exc, val, tb):
     lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này); các lần sau báo bằng hộp thoại như cũ."""
     global last_error
     log_error(''.join(traceback.format_exception(exc, val, tb)))
-    last_error = error_text(exc, val, tb)
+    last_error = report.error_text(exc, val, tb)
     shown = App.current
     try:
         asked = shown is not None and report.ask_after_error(shown.root, shown.ctx, shown.skin.colors, i18n.get_language(),
@@ -709,20 +676,6 @@ def report_error(exc, val, tb):
         messagebox.showerror(APP_TITLE, t('error_details', error=repr(val)))
 
 
-def single_instance(name='Local\\E7GearCheck'):
-    """Chỉ chạy một cửa sổ; đã có thì đưa cửa sổ đó lên trước và trả về None. Giữ giá trị trả về tới khi thoát."""
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    mutex = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
-        return mutex
-    hwnd = ctypes.windll.user32.FindWindowW('TkTopLevel', APP_TITLE)
-    if hwnd:
-        ctypes.windll.user32.ShowWindow(hwnd, 9)
-        ctypes.windll.user32.SetForegroundWindow(hwnd)
-    return None
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--embed', nargs=2, metavar=('FRAME', 'THEME'), help='used by Arkysuite')
@@ -731,7 +684,8 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except (OSError, AttributeError):
         pass
-    mutex = single_instance()
+    # chỉ chạy một cửa sổ (hub_link): đã có thì đưa cửa sổ đó lên trước; cửa sổ đang ẩn cũng tính, như FindWindowW trước đây
+    mutex = single_instance('Local\\E7GearCheck', APP_TITLE, visible_only=False)
     if not mutex:
         return
     i18n.set_language(os.environ.get('ARKYSUITE_LANGUAGE') or load_settings()['language'] or i18n.detect())     # cho lần mở đầu

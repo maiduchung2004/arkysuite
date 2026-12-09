@@ -1,22 +1,14 @@
 """Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
 chọn (cùng cách làm với tool Secret Shop)."""
 
+import os
+import sys
+
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in sys.path:         # rbsc.py --selftest / --record, build_assets.py chạy không qua app.py
+    sys.path.append(_SHARED)
+
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
-_lang = 'en'
-
-
-def set_language(code):
-    global _lang
-    _lang = code if code in LANGUAGES else 'en'
-
-
-def get_language():
-    return _lang
-
-
-def t(key, **kw):
-    text = STRINGS[key][_lang]
-    return text.format(**kw) if kw else text
 
 
 STRINGS = {
@@ -300,3 +292,8 @@ STRINGS = {
     'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
 }
+
+from lang import Lang  # noqa: E402  (bộ máy chữ chung: shared/lang.py)
+
+_lang = Lang(STRINGS, LANGUAGES)
+t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

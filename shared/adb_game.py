@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-NO_WINDOW = 0x08000000                  # CREATE_NO_WINDOW: adb.exe không bật cửa sổ console khi tool chạy từ exe
+NO_WINDOW = subprocess.CREATE_NO_WINDOW  # adb.exe không bật cửa sổ console khi tool chạy từ exe
 GAME_PACKAGE = 'epic7'                  # com.stove.epic7.google ... (tên gói có chữ epic7)
 
 # (tên, tiến trình của giả lập, tên adb trong thư mục cài, địa chỉ ADB thường gặp)
@@ -191,12 +191,17 @@ def adb_exec(serial, command, timeout=10.0):
         sock.close()
 
 
+def screencap_size(head):
+    """(rộng, cao) trong đầu ảnh thô của `screencap` (8 byte đầu)."""
+    return int.from_bytes(head[0:4], 'little'), int.from_bytes(head[4:8], 'little')
+
+
 def parse_screencap(data):
     """Ảnh thô của `screencap` -> ảnh BGR. Đầu ảnh: rộng, cao, định dạng (+ không gian màu từ Android 9) rồi tới
     rộng x cao x 4 byte RGBA."""
     if len(data) < 12:
         raise AdbError('screencap: no data')
-    w, h = int.from_bytes(data[0:4], 'little'), int.from_bytes(data[4:8], 'little')
+    w, h = screencap_size(data)
     size = w * h * 4
     head = len(data) - size
     if w <= 0 or h <= 0 or head not in (12, 16):
@@ -205,20 +210,27 @@ def parse_screencap(data):
     return cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGR)
 
 
+def _read_conf(conf):
+    """Chữ của bluestacks.conf, None nếu không đọc được."""
+    try:
+        with open(conf, encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def bluestacks_ports(conf=BLUESTACKS_CONF):
     """Cổng ADB đang dùng của các máy BlueStacks (bản Hyper-V đổi cổng mỗi lần mở)."""
-    try:
-        text = open(conf, encoding='utf-8', errors='replace').read()
-    except OSError:
+    text = _read_conf(conf)
+    if text is None:
         return []
     return ['127.0.0.1:' + p for p in re.findall(r'^bst\.instance\.[^.]+\.status\.adb_port="(\d+)"', text, re.M)]
 
 
 def bluestacks_adb_enabled(conf=BLUESTACKS_CONF):
     """False nếu BlueStacks đang tắt Android Debug Bridge (Settings > Advanced), None nếu không rõ."""
-    try:
-        text = open(conf, encoding='utf-8', errors='replace').read()
-    except OSError:
+    text = _read_conf(conf)
+    if text is None:
         return None
     m = re.search(r'^bst\.enable_adb_access="(\d)"', text, re.M)
     return None if not m else m.group(1) == '1'
@@ -311,10 +323,10 @@ def adb_address(serial):
     return None
 
 
-def adb_port(serial):
-    """Cổng của adb_address(serial), hoặc None."""
-    address = adb_address(serial)
-    return address[1] if address else None
+def twins(ready):
+    """Địa chỉ TCP trùng máy với các máy 'emulator-N' trong `ready`: emulator-5554 và 127.0.0.1:5555 là cùng một máy (cổng
+    điều khiển và cổng adb)."""
+    return {'127.0.0.1:%d' % (int(s.split('-')[1]) + 1) for s in ready if re.fullmatch(r'emulator-\d+', s)}
 
 
 def port_owner(serial, table):
@@ -441,7 +453,7 @@ class AdbGame:
         except AdbError:
             ready = []
         # emulator-5554 và 127.0.0.1:5555 là cùng một máy (cổng điều khiển và cổng adb): chỉ giữ một
-        same = {'127.0.0.1:%d' % (int(s.split('-')[1]) + 1) for s in ready if re.fullmatch(r'emulator-\d+', s)}
+        same = twins(ready)
         # emulator-5554 thì adb tự thấy, còn cổng TCP phải connect. Chỉ connect cổng chưa có máy và đang mở: adb connect tới
         # cổng đóng mất ~2 giây mỗi cổng (đo 06/12: 7 cổng của BlueStacks = 12-15 giây đứng hình). Thử các cổng cùng lúc:
         # trên Windows cổng đóng ở localhost cũng chờ hết thời hạn thử
@@ -460,7 +472,7 @@ class AdbGame:
                 ready = list_devices(adb)
             except AdbError:
                 ready = []
-            same = {'127.0.0.1:%d' % (int(s.split('-')[1]) + 1) for s in ready if re.fullmatch(r'emulator-\d+', s)}
+            same = twins(ready)
         ready = [s for s in ready if s not in same]
         owners = {s: port_owner(s, table) for s in ready}   # chương trình nhận kết nối ADB cho biết chắc máy của giả lập nào
         # Một máy nghe hai cổng ADB thì hiện hai dòng (07/12: MuMu 6 nghe 16384 và 7555, cùng một MuMuNxDevice.exe). Mỗi máy
@@ -675,14 +687,17 @@ class AdbGame:
         return img[::32, ::32].tobytes()
 
     @staticmethod
+    def _eighth(img, ref):
+        """Ảnh `img` thu nhỏ (INTER_AREA) về 1/8 cỡ của `ref`, chưa đổi kiểu số: để so hai ảnh trên ảnh nhỏ."""
+        return cv2.resize(img, (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8)), interpolation=cv2.INTER_AREA)
+
+    @staticmethod
     def _same_picture(img, ref):
         """Hai ảnh (cùng chiều, cùng màu) cho thấy cùng một màn hình: cùng tỉ lệ (ảnh chụp qua cửa sổ nhỏ hơn), chênh trung
         bình trên ảnh thu nhỏ 1/8 của `ref` không quá FIT_DIFF."""
         if img.ndim != 3 or not same_aspect(img.shape, ref.shape):
             return False
-        size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
-        a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
-        b = cv2.resize(img, size, interpolation=cv2.INTER_AREA).astype(np.int16)
+        a, b = AdbGame._eighth(ref, ref).astype(np.int16), AdbGame._eighth(img, ref).astype(np.int16)
         return float(np.abs(a - b).mean()) <= FIT_DIFF
 
     def _screencap(self):
@@ -729,7 +744,7 @@ class AdbGame:
         if shown is None:
             ref = self._picture_shot(PICTURE_TRIES - 1)
         if ref is not None:
-            small = cv2.resize(ref, (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8)), interpolation=cv2.INTER_AREA)
+            small = self._eighth(ref, ref)
             if small.std() < 8 and not last:
                 return ref
         self.picked = True
@@ -808,9 +823,7 @@ class AdbGame:
         thể đã đổi chút giữa hai lần chụp (vệt sáng nền shop)."""
         if img is None or img.ndim != 3 or (img.shape != ref.shape if exact else not same_aspect(img.shape, ref.shape)):
             return None
-        size = (max(1, ref.shape[1] // 8), max(1, ref.shape[0] // 8))
-        a = cv2.resize(ref, size, interpolation=cv2.INTER_AREA).astype(np.int16)
-        b = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+        a, b = AdbGame._eighth(ref, ref).astype(np.int16), AdbGame._eighth(img, ref)
         scores = {}
         for flip in (None, 0, 1, -1):
             f = b if flip is None else cv2.flip(b, flip)
@@ -951,7 +964,7 @@ class AdbGame:
             except (AdbError, OSError):
                 return None
             else:
-                w, h = int.from_bytes(head[0:4], 'little'), int.from_bytes(head[4:8], 'little')
+                w, h = screencap_size(head)
                 if not w or not h:
                     return None
                 self.size = (w, h)
@@ -969,7 +982,7 @@ class AdbGame:
             timer.cancel()
             proc.kill()
             proc.wait()
-        w, h = int.from_bytes(head[0:4], 'little'), int.from_bytes(head[4:8], 'little')
+        w, h = screencap_size(head)
         if len(head) < 12 or not w or not h:
             return None
         self.size = (w, h)

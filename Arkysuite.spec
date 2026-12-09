@@ -30,7 +30,7 @@ datas = code + [
 
 # Modules the tools import: PyInstaller cannot see them in data files
 own = {os.path.splitext(os.path.basename(f))[0] for f, _ in code}
-wanted = {'pywintypes', 'win32timezone'}
+wanted = {'win32timezone'}      # pywin32 imports it at run time; the AST scan below cannot see it
 for path, _ in code:
     with open(path, encoding='utf-8') as f:
         for node in ast.walk(ast.parse(f.read())):

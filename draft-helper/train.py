@@ -27,9 +27,9 @@ from collections import defaultdict
 import numpy as np
 
 import speed
+import stove
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get('ARKYSUITE_DATA') or HERE
+DATA = stove.DATA      # thư mục dữ liệu: định nghĩa một chỗ ở stove.py
 MIN_MATCHES = 10000       # ít trận hơn thì không học lại: kết quả sẽ kém hơn model đang có
 DB = os.path.join(DATA, 'data', 'matches.db')
 MODEL = os.path.join(DATA, 'data', 'model.npz')
@@ -161,8 +161,9 @@ def _mask_gone(logits, gone):
 
 
 def _softmax(z):
-    z = np.exp(z - z.max(1, keepdims=True))
-    return z / z.sum(1, keepdims=True)
+    """Softmax theo trục cuối (mảng 1 chiều hay 2 chiều); advisor.py cũng dùng."""
+    z = np.exp(z - z.max(-1, keepdims=True))
+    return z / z.sum(-1, keepdims=True)
 
 
 class Adam:

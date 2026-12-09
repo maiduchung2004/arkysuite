@@ -40,6 +40,51 @@ def topmost_before(hwnd):
     return {1: False, 2: True}.get(ctypes.windll.user32.RemovePropW(wintypes.HWND(hwnd), PINNED))
 
 
+_MUTEXES = []           # handle mutex của single_instance: giữ tới khi thoát chương trình
+
+
+def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True, front=True, on_fail=None):
+    """Chỉ chạy một cửa sổ chung / một tool (hai tool cùng điều khiển một game sẽ bấm loạn). Lần đầu: trả về handle mutex
+    `name` (giữ ở _MUTEXES tới khi thoát). Đã có bản đang chạy: đưa cửa sổ của nó lên trước (front) và trả về None.
+    Cửa sổ cần tìm: tiêu đề đúng một trong `titles` (prefix: bắt đầu bằng), lớp 'TkTopLevel' (tk_only: không nhầm trình
+    duyệt đang mở trang cùng tên), đang hiện (visible_only: cửa sổ chung đang ẩn = Secret Shop đang hiện thanh theo dõi
+    nhỏ), không thuộc tiến trình này; lấy cửa sổ đầu tiên theo thứ tự trên màn hình. Chỉ dùng ctypes (cửa sổ chung và
+    Gear Check không có pywin32). Không tạo được mutex (lỗi khác 183, vd. bản kia chạy quyền admin): trả về `on_fail`
+    (Secret Shop / Auto Repeat Battle truyền True để vẫn mở như trước)."""
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    mutex = kernel32.CreateMutexW(None, False, name)
+    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
+        if not mutex:
+            return on_fail
+        _MUTEXES.append(mutex)
+        return mutex
+    if front:
+        user32, pid, found = ctypes.windll.user32, os.getpid(), []
+        titles = (titles,) if isinstance(titles, str) else tuple(titles)
+
+        def check(hwnd, _):
+            buf, owner = ctypes.create_unicode_buffer(512), wintypes.DWORD()
+            if tk_only and (not user32.GetClassNameW(hwnd, buf, 512) or buf.value != 'TkTopLevel'):
+                return True
+            user32.GetWindowTextW(hwnd, buf, 512)
+            if not (buf.value.startswith(titles) if prefix else buf.value in titles):
+                return True
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid or (visible_only and not user32.IsWindowVisible(hwnd)):
+                return True
+            found.append(hwnd)
+            return False                            # dừng ở cửa sổ đầu tiên
+        try:
+            user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(check), 0)
+        except (OSError, ctypes.ArgumentError):
+            pass
+        for hwnd in found:
+            user32.ShowWindow(hwnd, 9)              # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+    return None
+
+
 def use_logo(root, folder):
     """Logo của cửa sổ chung cho mọi cửa sổ của `root`, và gộp chúng vào một nút trên thanh tác vụ."""
     try:

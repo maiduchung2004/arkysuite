@@ -35,6 +35,9 @@ import verify         # noqa: E402
 import vision         # noqa: E402
 from tracker import END_AFTER, SIDES, Draft, Tracker, first_picker, other      # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))     # tests/ ở gốc repo: đồ giả dùng chung
+from fakes import sandbox_report    # noqa: E402
+
 
 def fixture(name):
     path = os.path.join(HERE, 'fixtures', name)
@@ -710,12 +713,7 @@ class Docs(unittest.TestCase):
             for file in files:
                 self.assertTrue(any(f'`{file}`' in row for row in rows), (name, file))
             self.assertIn('data/speed.json', next(row for row in rows if '`train.py`' in row), name)     # train.py ghi cả speed.json
-
-    def test_plain_english(self):
-        """Không dùng thành ngữ: nhiều người đọc bản tiếng Anh không nói tiếng Anh từ nhỏ, máy dịch cũng dễ dịch sai."""
-        english = [text['en'] for text in i18n.STRINGS.values()] + [self.readmes()[0][1]]
-        for idiom in ('coin toss', 'your call', 'pays off', 'plays out'):
-            self.assertEqual([text for text in english if idiom in text.lower()], [], idiom)
+    # Không dùng thành ngữ trong chữ tiếng Anh: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms) xét chung cho mọi tool
 
 
 class Interface(unittest.TestCase):
@@ -764,12 +762,7 @@ class Interface(unittest.TestCase):
         def faint(top, *args, **kw):
             real(top, *args, **kw)
             top.attributes('-alpha', 0.01)
-        patches = [mock.patch.object(report, 'open_link', lambda url: rec.opened.append(url) or True),
-                   mock.patch.object(report, 'copy_text', lambda widget, value: rec.copied.append(value)),
-                   mock.patch.object(report, 'reveal', lambda path: None),
-                   mock.patch('webbrowser.open', lambda url, *a, **k: rec.browser.append(url)),
-                   mock.patch.object(report.messagebox, 'askyesno',
-                                     lambda title, message, **k: rec.asked.append((title, message, k.get('icon'))) or rec.answer),
+        patches = [*sandbox_report(rec),                                # trình duyệt, clipboard, Explorer, câu hỏi: giả
                    mock.patch.object(app.messagebox, 'showerror', lambda title, message, **k: rec.boxes.append((title, message))),
                    mock.patch.dict(os.environ, {'LOCALAPPDATA': self.path('local')}),
                    mock.patch.object(tempfile, 'tempdir', self.path()),

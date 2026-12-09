@@ -133,8 +133,9 @@ class Store:
         self.db.executescript(SCHEMA)
 
     def add_matches(self, battles):
-        good = [b for b in battles if parse_battle(b)]
-        rows = [parse_battle(b) for b in good]
+        parsed = [(b, row) for b in battles if (row := parse_battle(b))]
+        good = [b for b, _ in parsed]
+        rows = [row for _, row in parsed]
         before = self.db.total_changes
         self.db.executemany(f'INSERT OR IGNORE INTO matches VALUES({",".join("?" * 19)})', rows)
         new = self.db.total_changes - before

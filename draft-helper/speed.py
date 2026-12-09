@@ -21,11 +21,13 @@ from array import array
 
 import numpy as np
 
+import stove
+
 RANDOM_CR = 5.0         # số điểm phần trăm thanh lượt ngẫu nhiên cộng thêm lúc vào trận, đều trong 0..RANDOM_CR
 MIN_PAIR = 30           # cặp tướng có ít trận chung hơn chừng này thì không ghi vào speed.json, không kết luận
 SPEED_DAYS = 30         # speed.json chỉ đếm trận trong chừng này ngày, tính lùi từ trận mới nhất (như gear.json): bản cân bằng
                         # đổi tốc độ hay thanh lượt đầu trận của tướng thì số liệu cũ không còn đúng
-SPEED = os.path.join(os.environ.get('ARKYSUITE_DATA') or os.path.dirname(os.path.abspath(__file__)), 'data', 'speed.json')
+SPEED = os.path.join(stove.DATA, 'data', 'speed.json')
 
 
 def _bars(speeds, rng, size=None):

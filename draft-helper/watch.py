@@ -19,11 +19,12 @@ import cv2
 
 import advisor
 import art
+import stove
 import vision
 from i18n import t
 from tracker import Tracker
 
-OUT = os.path.join(os.environ.get('ARKYSUITE_DATA') or os.path.dirname(os.path.abspath(__file__)), 'logs', 'drafts')
+OUT = os.path.join(stove.DATA, 'logs', 'drafts')
 IDLE, ACTIVE = 1.0, 0.25            # giây giữa hai lần đọc khi chưa / đang draft
 STAGE_TEXT = {'my_turn': 'your turn', 'opp_turn': "opponent's turn", 'ban': 'final ban', 'ready': 'formation'}
 SIDE_TEXT = {'me': 'YOU', 'opp': 'OPP'}
@@ -133,7 +134,7 @@ def watch_game(rec, status=None, stop=None):
             now = 'no_game', None
         elif img is None:
             now = 'hidden', None
-        elif vision.DraftVision.canon(img) is None:
+        elif not vision.DraftVision.fits(img):
             now = 'bad_size', (img.shape[1], img.shape[0])
         else:
             now = 'ok', (img.shape[1], img.shape[0])
