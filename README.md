@@ -25,9 +25,6 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 
 ## Install
 
-The current Windows installer is [Arkysuite 1.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.4.0), previously numbered `2.4.0`.
-The old E7 Secret Shop `v1.0.0` release was removed. Its [source tag](https://github.com/maiduchung2004/arkysuite/tree/v1.0.0) is still available.
-
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
 (tested with Steam). Secret Shop also runs on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
 NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
@@ -40,9 +37,8 @@ The program is not code-signed: if Windows shows *"Windows protected your PC"*, 
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
 `(Get-FileHash Arkysuite-Setup.exe).Hash` with `Arkysuite-Setup.exe.sha256`.
 
-Arky only announces version numbers higher than the one you have installed. Users on `2.x` need to download `1.4.0` manually from
-GitHub Releases. To check from the app, click the version number under Arky and choose
-**Check for updates**. Running the installer replaces the installed version and keeps your settings.
+To check for updates, click the version number under Arky and choose **Check for updates**. Running the installer replaces the
+installed version and keeps your settings.
 
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Your settings stay in the data folders below; delete them
 too if you want.
