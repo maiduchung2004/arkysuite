@@ -4,29 +4,6 @@ tỉ lệ Secret Shop Lv.13 mà game công bố (GAME_RATES).
 
 Chỉ tính toán: không đọc lịch sử, không bao giờ đụng tới game / giả lập / adb. Không cần e7bot (nặng: cv2, win32). Cần thư
 mục shared/ trong sys.path (numfmt, hub_link) - app.py đã thêm trước khi import planner.
-
-Gắn vào app.py (bản tab của Secret Shop) - các dòng cần dán:
-
-    # đầu file, cạnh các import khác
-    import planner
-
-    # __init__, ngay sau khối tạo tab Lịch sử (sau self.history.bind('<<TreeviewSelect>>', ...)):
-    self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, self.settings.get('planner', {}),
-                                      ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
-    self.tabs.add(self.planner)
-
-    # mỗi khi một ô tích vật phẩm đổi (món nào được mua đổi -> cảnh báo và vàng cần đổi):
-    self.planner.schedule()
-
-    # change_language(), cạnh self.tabs.tab(1, text=t('tab_history')):
-    self.tabs.tab(2, text=planner.pt('tab_planner'))
-    self.planner.retranslate()
-
-    # save_settings(), trong dict data:
-    'planner': self.planner.values(),
-
-    # clean_settings(), trong checks (tuỳ chọn; PlannerTab tự bỏ giá trị sai kiểu / quá lớn):
-    'planner': lambda v: isinstance(v, dict),
 """
 import math
 import re
@@ -38,6 +15,7 @@ import numpy as np
 import i18n
 import numfmt
 from hub_link import TOOL_SIZE
+from numfmt import UNITS
 
 # ---------------------------------------------------------------- Số liệu game
 # Đã kiểm tra (07/12): mỗi lượt triệu hồi 5 Covenant Bookmarks / 50 Mystic Medals. Banner giới hạn: thông báo chính thức
@@ -79,8 +57,6 @@ DEBOUNCE_MS = 250               # gõ xong ngần ấy ms mới tính lại
 # thì ô vẫn nhận
 MAX_AMOUNT = 10 ** 10
 MAX_CHARS = 14
-
-UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))
 
 # Ô nhập: (khoá trong settings, cột 'have' / 'want', hàng)
 FIELDS = (('covenant_owned', 0, 0), ('covenant_wanted', 1, 0), ('mystic_owned', 0, 1), ('mystic_wanted', 1, 1),
@@ -254,20 +230,14 @@ def plan(have, want, rates, trials=TRIALS, seed=SEED, cap=CAP, friendship=False)
 # ---------------------------------------------------------------- Định dạng số
 def parse_amount(text, units=True):
     """'' -> 0; '1000' / '1,000' / '1.000' / '1 000' -> 1000; có đơn vị K / M / B (chỉ khi `units`, tức ô vàng):
-    '25M' -> 25000000, '1.5M' / '1,5M' -> 1500000; còn lại -> None (không hợp lệ). Như parse_int của app.py.
+    '25M' -> 25000000, '1.5M' / '1,5M' -> 1500000; còn lại -> None (không hợp lệ). Đọc bằng numfmt.parse_number (như parse_int của app.py).
     Dài hơn MAX_CHARS ký tự hoặc lớn hơn MAX_AMOUNT -> None (không đổi chuỗi khổng lồ ra số, không tràn số khi tính)."""
     s = text.strip()
     if not s:
         return 0
     if len(s) > MAX_CHARS:
         return None
-    n = None
-    if re.fullmatch(r'\d+|\d{1,3}([,. ]\d{3})+', s):
-        n = int(re.sub(r'[,. ]', '', s))
-    elif units:
-        m = re.fullmatch(r'(\d+(?:[.,]\d{1,3})?)\s*([kmbKMB])', s)
-        if m:
-            n = int(round(float(m.group(1).replace(',', '.')) * dict(UNITS)[m.group(2).upper()]))
+    n = numfmt.parse_number(s, units)
     return n if n is not None and n <= MAX_AMOUNT else None
 
 

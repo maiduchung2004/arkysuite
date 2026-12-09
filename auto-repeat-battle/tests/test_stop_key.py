@@ -1,20 +1,10 @@
 """Chữ nút Dừng khi phím tắt dừng (F8) không đăng ký được: chỉ ghi Dừng, cả sau khi đổi ngôn ngữ và trên thanh theo dõi.
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
-import os
 import sys
-import tempfile
-import tkinter as tk
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
-import app  # noqa: E402
-import rbsc  # noqa: E402
+import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt giả
+from _common import report
 from hotkey import HotkeyTaken  # noqa: E402
-
-TMP = tempfile.mkdtemp()
-rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'settings.json'), os.path.join(TMP, 'logs')
-rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
-rbsc.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
 
 
 def taken(name, callback):
@@ -22,12 +12,7 @@ def taken(name, callback):
 
 
 def open_app(key):
-    app.Hotkey = key
-    root = tk.Tk()
-    root.attributes('-alpha', 0.01)
-    a = app.App(root)
-    root.update()
-    return a
+    return _common.open_app(hotkey=key)
 
 
 def main():
@@ -48,9 +33,7 @@ def main():
     a.root.update()
     results.append(('thanh theo dõi nhỏ ghi giống nút Dừng', a.tr_stop.cget('text') == 'Dừng', a.tr_stop.cget('text')))
     a.root.destroy()
-    for name, ok, detail in results:
-        print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
-    return all(ok for _, ok, _ in results)
+    return report(results)
 
 
 if __name__ == '__main__':

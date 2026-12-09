@@ -23,8 +23,10 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'shared'))
+sys.path.append(HERE)
 import report  # noqa: E402
 import support  # noqa: E402
+from fakes import sandbox_report  # noqa: E402
 
 USER = 'Nguyễn Văn An'                          # tên người dùng Windows giả, có chữ ngoài ASCII
 PROFILE = 'C:\\Users\\' + USER
@@ -495,9 +497,7 @@ class TkCase(Fake):
     def setUp(self):
         super().setUp()
         self.opened, self.copied, self.revealed, self.browser_ok = [], [], [], True
-        for p in (mock.patch.object(report, 'open_link', lambda url: self.opened.append(url) or self.browser_ok),
-                  mock.patch.object(report, 'copy_text', lambda widget, value: self.copied.append(value)),
-                  mock.patch.object(report, 'reveal', lambda path: self.revealed.append(path))):
+        for p in sandbox_report(self, ask=False):  # open_link trả về self.browser_ok; webbrowser.open vẫn ghi vào self.browser
             p.start()
             self.addCleanup(p.stop)
 

@@ -5,7 +5,7 @@ import sys
 import tkinter as tk
 from collections import Counter
 
-from _common import report, ui_data
+from _common import report, ui_data, widgets
 import app
 from ui_style import bar_icon, hex_rgb, mix, rounded_rect
 
@@ -72,12 +72,6 @@ def image_name(w):
     return ' '.join(map(str, img)) if isinstance(img, tuple) else str(img)
 
 
-def all_widgets(w):
-    out = [w]
-    for child in w.winfo_children():
-        out += all_widgets(child)
-    return out
-
 STATES = ([], ['disabled'], ['active'], ['pressed'], ['focus'], ['selected'], ['readonly'], ['hover'],
           ['readonly', 'focus'], ['active', 'selected'], ['disabled', 'selected'])
 
@@ -101,7 +95,7 @@ def main():
             results.append((f'nền {theme}: màu 4 góc của nút / ô nhập / ô chọn / tab / khung / nhãn = màu nền ở mọi '
                             f'trạng thái (khoá, rê chuột, bấm...)', not wrong, str(wrong[:4])))
             # biểu tượng ⓘ cạnh tiêu đề mục Giới hạn / Tuỳ chọn (thay nút ? / i, 25/11)
-            icons = [w for w in all_widgets(a.root) if w.winfo_class() == 'TLabel'
+            icons = [w for w in widgets(a.root) if w.winfo_class() == 'TLabel'
                      and image_name(w) == str(a.skin.images['info'])]
             icons_ok = len(icons) == 2
             if icons_ok:

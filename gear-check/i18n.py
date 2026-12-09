@@ -1,32 +1,13 @@
 """Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
 chọn (cùng cách làm với các tool khác của Arkysuite). Tên chỉ số và độ hiếm giữ tiếng Anh như trong game (score.NAMES)."""
-import ctypes
+import os
+import sys
+
+SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')    # shared/lang.py
+if SHARED not in sys.path:
+    sys.path.append(SHARED)
 
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
-_lang = 'en'
-
-
-def detect():
-    """Ngôn ngữ mặc định theo ngôn ngữ giao diện Windows: tiếng Việt -> 'vi', còn lại -> 'en'."""
-    try:
-        return 'vi' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x2A else 'en'
-    except Exception:
-        return 'en'
-
-
-def set_language(code):
-    global _lang
-    _lang = code if code in LANGUAGES else 'en'
-
-
-def get_language():
-    return _lang
-
-
-def t(key, **kw):
-    text = STRINGS[key][_lang]
-    return text.format(**kw) if kw else text
-
 
 STRINGS = {
     # ------------------------------------------------------------------ trạng thái
@@ -121,3 +102,9 @@ STRINGS = {
     # ------------------------------------------------------------------ lỗi
     'error_details': {'en': '{error}\nDetails: logs/app_error.log', 'vi': '{error}\nChi tiết: logs/app_error.log'},
 }
+
+
+from lang import Lang, detect      # noqa: E402,F401  bộ máy chữ chung (shared/lang.py)
+
+_lang = Lang(STRINGS, LANGUAGES)
+t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

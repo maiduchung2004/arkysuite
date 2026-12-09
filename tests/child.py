@@ -25,7 +25,7 @@ def faint(self, *args, **kw):           # cửa sổ con gần như trong suốt
 
 
 tk.Toplevel.__init__ = faint
-app.single_instance = lambda *args: 1
+app.single_instance = lambda *args, **kw: 1
 
 
 def patient(action, secs=2.0):

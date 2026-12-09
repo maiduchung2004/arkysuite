@@ -36,16 +36,43 @@ FONT = 'Segoe UI'
 
 def dark_title_bar(window, dark):
     """Thanh tiêu đề tối / sáng (Windows 10 2004+), cùng màu nền cửa sổ (Windows 11); không hỗ trợ thì bỏ qua."""
-    try:
-        window.update_idletasks()
-        hwnd, value = ctypes.windll.user32.GetParent(window.winfo_id()), ctypes.c_int(int(dark))
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
-        r, g, b = hex_rgb(PALETTES['dark' if dark else 'light']['bg'])
-        value = ctypes.c_int(r | g << 8 | b << 16)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))       # DWMWA_CAPTION_COLOR
-        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)      # chỉ vẽ lại khung, không lấy focus
-    except (OSError, AttributeError):
-        pass
+    import report                                   # chỉ thư viện có sẵn; nạp lúc dùng như confirm()
+    report.title_bar(window, PALETTES['dark' if dark else 'light'])
+
+
+def apply_base_styles(style, c, font=FONT):
+    """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
+    nhãn, khung bo góc, nút, ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc. Mỗi tool thêm style riêng sau đó."""
+    s = style
+    s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
+                lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
+                selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=(font, 9))
+    s.map('.', foreground=[('disabled', c['disabled'])])
+    # 'clam' tự đổi `background` khi khoá / rê chuột / bấm (xám rất sáng). Với ảnh bo tròn, `background` là màu ở
+    # 4 góc trong suốt -> hiện vệt trắng ở góc (17/11: nút Pause / Stop khi khoá). Bỏ hết, màu góc luôn = màu nền.
+    for name in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):
+        s.map(name, background=[])
+    s.configure('TLabel', background=c['bg'], foreground=c['fg'])
+    # khung bo góc: ảnh vẽ sẵn (Skin); `background` = màu hiện ở 4 góc ngoài khung = nền cửa sổ
+    s.configure('Card.TFrame', background=c['bg'])
+    s.configure('CardInner.TFrame', background=c['card'])
+    s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
+    for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc
+        s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0, font=(font + ' Semibold', 9))
+    # nút bo tròn (ảnh vẽ sẵn, đổi màu khi rê chuột / bấm); `background` = màu ở 4 góc = nền nơi đặt nút
+    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
+    s.map('TButton', foreground=[('disabled', c['disabled'])])
+    s.configure('Card.TButton', background=c['card'])
+    s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên
+    s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
+    s.configure('Card.TCombobox', background=c['card'])
+
+
+def color_dropdown(box, c):
+    """Tô danh sách thả xuống của ô chọn `box` (Listbox riêng của Tk, không theo ttk.Style) theo bảng màu c."""
+    listbox = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
+    box.tk.call(listbox, 'configure', '-background', c['panel'], '-foreground', c['fg'],
+                '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
 
 
 def flash_taskbar(hwnd):

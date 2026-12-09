@@ -10,7 +10,6 @@ import json
 import math
 import os
 import queue
-import re
 import runpy
 import subprocess
 import sys
@@ -24,8 +23,11 @@ from tkinter import messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
-from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, use_logo      # noqa: E402
+from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, single_instance, use_logo      # noqa: E402
+from lang import Lang, detect as detect_language    # noqa: E402
 import report                                       # noqa: E402  (Báo lỗi / Góp ý: chỉ dùng thư viện có sẵn)
+import support                                      # noqa: E402
+from report import log_tail, mix, rgb, version_tuple    # noqa: E402  (tests gọi hub.<tên>)
 
 TITLE = 'Arkysuite'
 FROZEN = getattr(sys, 'frozen', False)             # bản .exe: dữ liệu người dùng nằm ngoài thư mục chương trình
@@ -85,11 +87,12 @@ STRINGS = {
     'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
 }
-_lang = 'en'
+_text = Lang(STRINGS, LANGUAGES)
+t = _text.t
 ICON_SIZES, ARKY_SIZES = (16, 20, 24, 28, 32, 40, 48), (144, 180, 216, 288)
 # Bản mới: chỉ hỏi số phiên bản của bản phát hành mới nhất (trang công khai, không đăng nhập), tối đa một lần mỗi CHECK_EVERY giây
-LATEST_API = 'https://api.github.com/repos/maiduchung2004/arkysuite/releases/latest'
-RELEASES = 'https://github.com/maiduchung2004/arkysuite/releases/latest'
+LATEST_API = support.REPO_URL.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases/latest'
+RELEASES = report.RELEASES_URL
 CHECK_EVERY = 24 * 3600
 BUBBLE, BUBBLE_TAIL = (164, 82), 10                 # bong bóng thoại của Arky (px ở tỉ lệ 100 %), cao gồm cả đuôi
 # Bảng màu: lấy từ các tool (shared/ui_style.py) để hai phần liền nhau
@@ -105,25 +108,6 @@ user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void
 gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
 
 
-def t(key, **kw):
-    text = STRINGS[key][_lang]
-    return text.format(**kw) if kw else text
-
-
-def detect_language():
-    """Ngôn ngữ mặc định theo ngôn ngữ giao diện Windows: tiếng Việt -> 'vi', còn lại -> 'en' (như các tool)."""
-    try:
-        return 'vi' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x2A else 'en'
-    except (OSError, AttributeError):
-        return 'en'
-
-
-def version_tuple(text):
-    """'v2.10.0' -> (2, 10, 0), để so sánh hai phiên bản; không phải số phiên bản -> ()."""
-    m = re.fullmatch(r'v?(\d+(?:\.\d+)*)', text) if isinstance(text, str) else None
-    return tuple(int(n) for n in m.group(1).split('.')) if m else ()
-
-
 def fetch_latest():
     """Tag của bản phát hành mới nhất trên GitHub (bỏ qua bản nháp, bản thử), None nếu không hỏi được. Chạy ở luồng riêng."""
     import urllib.request                           # chỉ nạp khi cần (~23 ms): bản .exe chạy file này trước mỗi tool
@@ -134,14 +118,6 @@ def fetch_latest():
     except (OSError, ValueError, AttributeError):
         return None
     return tag if version_tuple(tag) else None
-
-
-def _rgb(color):
-    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
-
-
-def _mix(a, b, t):
-    return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(_rgb(a), _rgb(b)))
 
 
 def _triangle_distance(x, y, points):
@@ -163,7 +139,7 @@ def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None):
     body = h - (tail[3] if tail else 0)
     half_w, half_h = w / 2 - radius, body / 2 - radius
     tri = ((tail[0], body - radius - 2), (tail[1], body - radius - 2), (tail[2], h)) if tail else None    # cạnh trên nằm sâu trong thân
-    back, line, fill = _rgb(back), _rgb(edge or fill), _rgb(fill)
+    back, line, fill = rgb(back), rgb(edge or fill), rgb(fill)
     # Các dòng ở đoạn thẳng giữa hai góc bo (trên đuôi) giống hệt nhau: tính một dòng rồi dùng lại; màu của mỗi độ phủ
     # cũng chỉ tính một lần. Ảnh ra giống hệt từng điểm ảnh, nhanh gấp 2-3 lần
     rows, straight, shades = [], None, {}
@@ -213,26 +189,6 @@ def load_settings(path=SETTINGS):
             'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None}                # bản mới đã bấm × để ẩn
 
 
-def log_tail(path, lines=report.LOG_LINES, size=64_000):
-    """Các dòng cuối của một file log (chỉ đọc `size` byte cuối), '' nếu chưa có hoặc không đọc được. Log là UTF-8 (Page.start);
-    log ghi trước bản này theo bảng mã ANSI của Windows ('mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó, để tên
-    người dùng có dấu (C:\\Users\\Hoàng) vẫn đúng chữ (report.py mới che được)."""
-    try:
-        with open(path, 'rb') as f:
-            start = max(0, f.seek(0, 2) - size)
-            f.seek(start)
-            data = f.read()
-    except OSError:
-        return ''
-    if start:                                       # dòng đầu bị cắt (có thể giữa một chữ nhiều byte): bỏ
-        data = data[data.find(b'\n') + 1:]
-    try:
-        text = data.decode('utf-8')
-    except UnicodeDecodeError:
-        text = data.decode('mbcs', errors='replace')
-    return '\n'.join(text.splitlines()[-lines:])
-
-
 def log_error(text):
     """Nối lỗi của chính cửa sổ chung vào logs/hub.log (bản .exe không có cửa sổ dòng lệnh: lỗi chỉ còn ở đây). File lớn hơn
     HUB_LOG_MAX byte thì chỉ giữ nửa mới nhất, bắt đầu ở đầu một dòng."""
@@ -269,6 +225,7 @@ class Page:
         self.hub, self.key, self.name, self.folder = hub, key, name, folder
         self.proc, self.frame, self.state, self.note = None, None, {}, 'not_open'      # note: khoá chữ của dòng trạng thái
         self.code = None                            # mã thoát của lần chạy trước (thông tin kỹ thuật khi báo lỗi)
+        self.text = ('', {})                        # lời báo ở chỗ của tool khi nó không chạy: (khoá chữ, tham số), xem ended
         self.row = tk.Frame(hub.menu, cursor='hand2')
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
@@ -298,7 +255,7 @@ class Page:
     @property
     def failed(self):
         """Tool đã dừng vì lỗi và chưa mở lại (khung thông báo có nút Báo lỗi này)."""
-        return self.proc is None and getattr(self, 'text', ('',))[0] == 'error'
+        return self.proc is None and self.text[0] == 'error'
 
     def paint(self, hover=False):
         c, here = self.hub.colors, self.hub.page is self
@@ -493,13 +450,7 @@ class Hub:
 
     def title_bar(self):
         """Thanh tiêu đề theo màu đang dùng (Windows 11: cùng màu nền cửa sổ; bản cũ hơn: tối / sáng)."""
-        self.root.update_idletasks()
-        hwnd, value = user32.GetParent(self.root.winfo_id()), ctypes.c_int(int(self.cfg['theme'] == 'dark'))
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
-        r, g, b = (n >> 8 for n in self.root.winfo_rgb(self.colors['bg']))
-        value = ctypes.c_int(r | g << 8 | b << 16)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(value), ctypes.sizeof(value))       # DWMWA_CAPTION_COLOR
-        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)          # chỉ vẽ lại khung, không lấy focus
+        report.title_bar(self.root, self.colors)
 
     # ------------------------------------------------------------ bản mới
     def check_updates(self):
@@ -508,10 +459,13 @@ class Hub:
         if self.cfg['updates'] and not 0 <= time.time() - self.cfg['checked'] < CHECK_EVERY:
             threading.Thread(target=lambda: self.updates.put(fetch_latest()), daemon=True).start()
 
-    def got_latest(self, tag):
+    def remember_latest(self, tag):
         if tag:                                     # không hỏi được: không ghi lại, lần mở sau hỏi tiếp
             self.cfg['latest'], self.cfg['checked'] = tag, int(time.time())
             self.save()
+
+    def got_latest(self, tag):
+        self.remember_latest(tag)
         self.show_news()
 
     def check_now(self):
@@ -524,9 +478,7 @@ class Hub:
         threading.Thread(target=lambda: self.updates.put(('manual', fetch_latest())), daemon=True).start()
 
     def got_manual(self, tag):
-        if tag:
-            self.cfg['latest'], self.cfg['checked'] = tag, int(time.time())
-            self.save()
+        self.remember_latest(tag)
         if not tag:
             self.set_manual('failed')                   # Arky buồn trong lúc hộp thoại báo không kiểm tra được còn mở
             if messagebox.askyesno(TITLE, t('check_failed'), parent=self.root):
@@ -588,7 +540,7 @@ class Hub:
         if key not in self.bubble_images:
             tip = round(w * 0.42)                   # mũi đuôi chỉ xuống đầu Arky
             self.bubble_images[key] = (
-                rounded_image(self.root, w, h, px(8), c['menu'], c['panel'], _mix(c['panel'], c['border'], 0.55),
+                rounded_image(self.root, w, h, px(8), c['menu'], c['panel'], mix(c['panel'], c['border'], 0.55),
                               (tip - px(4), tip + px(10), tip - px(6), px(BUBBLE_TAIL))),
                 rounded_image(self.root, w - px(24), px(26), px(5), c['panel'], c['gold']))
         back, button = self.bubble_images[key]
@@ -622,8 +574,8 @@ class Hub:
 
     # ------------------------------------------------------------ ngôn ngữ chung
     def use_language(self, code):
-        global _lang
-        _lang = self.cfg['language'] = code
+        _text.set_language(code)
+        self.cfg['language'] = code
         self.lang_var.set(code)
         self.news_button.configure(text=t('download'))
         self.cancel.configure(text=t('btn_cancel'))
@@ -861,7 +813,7 @@ class Hub:
             elif p.code is not None:
                 state = f'stopped, exit code {p.code}'
             else:
-                state = 'not set up' if getattr(p, 'text', ('',))[0] == 'not_set_up' else 'not open'
+                state = 'not set up' if p.text[0] == 'not_set_up' else 'not open'
             lines.append((p.name, state))
         return lines
 
@@ -939,20 +891,6 @@ class Hub:
             json.dump(self.cfg, f, indent=1)
 
 
-def single_instance(name='Local\\E7Tools'):
-    """Chỉ chạy một cửa sổ chung; đã có thì đưa nó lên trước và trả về None. Giữ giá trị trả về tới khi thoát."""
-    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    mutex = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
-        return mutex
-    hwnd = user32.FindWindowW('TkTopLevel', TITLE)
-    if hwnd and user32.IsWindowVisible(hwnd):       # đang ẩn = Secret Shop đang hiện thanh theo dõi nhỏ
-        user32.ShowWindow(hwnd, 9)
-        user32.SetForegroundWindow(hwnd)
-    return None
-
-
 def run_script(script, args):
     """Bản .exe: `Arkysuite.exe --run <file> ...` chạy một tool như `python <file> ...` (file .exe thay cho Python)."""
     if script not in SCRIPTS:
@@ -988,7 +926,7 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(2)          # phải giống các tool, nếu không Windows không cho ghép
     except (OSError, AttributeError):
         pass
-    mutex = single_instance()
+    mutex = single_instance('Local\\E7Tools', TITLE)        # chỉ một cửa sổ chung (hub_link.single_instance)
     if not mutex:
         return 0
     root = tk.Tk()

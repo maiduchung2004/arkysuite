@@ -1,30 +1,14 @@
-"""Chữ hiển thị của tool bằng tiếng Việt / tiếng Anh.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang chọn."""
-import ctypes
+"""Chữ hiển thị của tool bằng tiếng Việt / tiếng Anh.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang chọn.
+Bộ máy chữ (detect, Lang) nằm ở shared/lang.py; ở đây chỉ có bảng chữ của Secret Shop."""
+import os
+import sys
+
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in sys.path:         # CLI / test nạp i18n trước app.py (app.py mới thêm shared/ vào sys.path)
+    sys.path.append(_SHARED)
+from lang import Lang, detect      # noqa: E402,F401
 
 LANGUAGES = {'vi': 'Tiếng Việt', 'en': 'English'}
-_lang = 'en'
-
-
-def detect():
-    """Ngôn ngữ mặc định theo ngôn ngữ giao diện Windows: tiếng Việt -> 'vi', còn lại -> 'en'."""
-    try:
-        return 'vi' if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x2A else 'en'
-    except Exception:
-        return 'en'
-
-
-def set_language(code):
-    global _lang
-    _lang = code if code in LANGUAGES else 'en'
-
-
-def get_language():
-    return _lang
-
-
-def t(key, **kw):
-    text = STRINGS[key][_lang]
-    return text.format(**kw) if kw else text
 
 
 STRINGS = {
@@ -86,36 +70,15 @@ STRINGS = {
     'stop_max_refreshes': {
         'vi': 'Đã đủ {n} lần refresh.',
         'en': 'Reached {n} refreshes.'},
-    'stop_sky_budget': {
-        'vi': 'Đã tiêu hết ngân sách {n:,} Skystone.',
-        'en': 'Used up the {n:,} Skystone budget.'},
     'stop_sky_short': {
         'vi': 'Không đủ Skystone để refresh.',
         'en': 'Not enough Skystone to refresh.'},
-    'stop_sky_unread': {
-        'vi': 'Không đọc được số Skystone để kiểm tra mức giữ lại.',
-        'en': 'Could not read Skystone to check the reserve.'},
-    'stop_sky_reserve': {
-        'vi': 'Skystone còn {stone:,}, chạm mức giữ lại {reserve:,}.',
-        'en': 'Skystone is at {stone:,}, the reserve is {reserve:,}.'},
-    'stop_minutes': {
-        'vi': 'Đã chạy đủ {n} phút.',
-        'en': 'Ran for {n} minutes.'},
     'stop_all_bought': {
         'vi': 'Đã mua đủ số lượng mục tiêu.',
         'en': 'All purchase targets reached.'},
-    'buy_gold_budget': {
-        'vi': 'Ngân sách vàng không đủ để mua {name}.',
-        'en': 'The gold budget is not enough to buy {name}.'},
     'buy_gold_short': {
         'vi': 'Không đủ vàng mua {name}.',
         'en': 'Not enough gold to buy {name}.'},
-    'buy_gold_unread': {
-        'vi': 'Không đọc được số vàng để kiểm tra mức giữ lại.',
-        'en': 'Could not read gold to check the reserve.'},
-    'buy_gold_reserve': {
-        'vi': 'Mua {name} sẽ làm vàng xuống dưới mức giữ lại {reserve:,}.',
-        'en': 'Buying {name} would take gold below the reserve of {reserve:,}.'},
     'err_not_shop': {
         'vi': 'Không thấy màn hình Secret Shop: mở Secret Shop trong game, đóng hết popup rồi bấm Bắt đầu lại. '
               'Tool chỉ hỗ trợ game để ngôn ngữ English. (Ảnh lưu tại {path})',
@@ -582,3 +545,6 @@ STRINGS = {
                              'en': 'Stopped while waiting for the server: the action already confirmed is counted '
                                    'as done.'},
 }
+
+_lang = Lang(STRINGS, LANGUAGES)
+t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

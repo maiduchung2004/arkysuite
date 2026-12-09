@@ -16,7 +16,6 @@ import ctypes
 import json
 import os
 import queue
-import re
 import subprocess
 import threading
 import time
@@ -25,7 +24,10 @@ from ctypes import wintypes
 import cv2
 import numpy as np
 
-NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW: ldconsole.exe / MuMuManager.exe không bật cửa sổ console
+# adb_game chỉ nạp file này lúc chọn cách chụp (pick_capture), nên nạp ngược ở đây không vòng
+from adb_game import WINDOW_CAPTURE as WINDOW_EMULATORS, adb_address      # chụp qua cửa sổ (WindowCapture): MEmu
+
+NO_WINDOW = subprocess.CREATE_NO_WINDOW     # ldconsole.exe / MuMuManager.exe không bật cửa sổ console
 OPEN_BUDGET = 3.0               # open_all chờ tối đa chừng này giây (cả chạy ldconsole / MuMuManager lẫn nạp DLL)
 CONSOLE_TIMEOUT = 5.0           # ldconsole list2 / MuMuManager info, trong phần còn lại của OPEN_BUDGET
 GRAB_TIMEOUT = 1.0              # một lần chụp quá chừng này giây -> CaptureError, bỏ hẳn cách chụp
@@ -33,7 +35,6 @@ CLOSE_WAIT = 2.0                # close() chờ giải phóng tối đa chừng 
 SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION, WAIT_TIMEOUT = 0x00100000, 0x1000, 0x102
 # thư mục có external_renderer_ipc.dll, tính từ thư mục cài MuMu, theo thứ tự thử
 MUMU_SDKS = ('shell\\sdk', 'nx_device\\12.0\\shell\\sdk', 'nx_main\\sdk', 'nx_device\\15.0\\shell\\sdk')
-WINDOW_EMULATORS = ('MEmu',)    # chụp qua cửa sổ (WindowCapture); adb_game.WINDOW_CAPTURE phải giống
 WINDOW_ASPECT = 0.01            # khung vẽ trong cửa sổ: tỉ lệ rộng / cao lệch tỉ lệ màn hình máy tối đa 1% (MEmu: 0,1-0,2%)
 WINDOW_MIN = 320                # ... và rộng ít nhất chừng này điểm ảnh (nút, thanh công cụ nhỏ hơn nhiều)
 PW_CLIENT_FULL = 3              # PrintWindow: PW_CLIENTONLY | PW_RENDERFULLCONTENT (đọc được khung OpenGL / DirectX)
@@ -158,12 +159,9 @@ def player_pid(info, serial, owner, timeout=2.0):
 
 def serial_port(serial):
     """Cổng ADB trên máy này của địa chỉ: '127.0.0.1:5555' / 'localhost:5555' -> 5555, 'emulator-5554' -> 5555 (cổng điều
-    khiển + 1, quy ước của adb). Địa chỉ khác -> None."""
-    m = re.fullmatch(r'(?:127\.0\.0\.1|localhost):(\d{1,5})', serial or '')
-    if m:
-        return int(m.group(1))
-    m = re.fullmatch(r'emulator-(\d{1,5})', serial or '')
-    return int(m.group(1)) + 1 if m else None
+    khiển + 1, quy ước của adb). Địa chỉ khác (cả 127.0.0.2:5555) -> None."""
+    address = adb_address(serial)
+    return address[1] if address and address[0] == '127.0.0.1' else None
 
 
 def mumu_index(serial):

@@ -12,45 +12,41 @@ chạy chương trình nào, không chép vào clipboard thật (report.open_lin
 subprocess.Popen là hàm giả); hộp thoại là hàm giả; mọi cửa sổ con gần như trong suốt."""
 import json
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import tkinter as tk
-import webbrowser
 import zipfile
 from tkinter import messagebox
+from types import SimpleNamespace
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
-TMP = tempfile.mkdtemp()
-os.environ['LOCALAPPDATA'] = os.path.join(TMP, 'localappdata')     # report.latest_known không đọc cài đặt thật của cửa sổ chung
-import app  # noqa: E402
+import _common      # trước app / rbsc: dữ liệu tạm (cả %LOCALAPPDATA%), không tìm game, phím tắt / âm báo giả
+from _common import DATA
+from fakes import FakeHub, sandbox_report  # noqa: E402
 import i18n  # noqa: E402
 import rbsc  # noqa: E402
 import report  # noqa: E402
 from hub_link import TOOL_SIZE, VERSION  # noqa: E402
 from ui_style import PALETTES, IconBar  # noqa: E402
 
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
-DATA = os.path.join(TMP, 'data')
-rbsc.SETTINGS, app.LOGS, app.DATA = os.path.join(TMP, 'settings.json'), os.path.join(DATA, 'logs'), DATA
-rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
-rbsc.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
-app.Hotkey = lambda name, callback: None      # phím tắt giả: không đăng ký phím thật
-app.play_sound = lambda ok: None
+app = _common.setup_app()
 KEY = 'auto-repeat-battle'
-opened, copied, started, asked, shown = [], [], [], [], []
-answer = [False]                              # câu trả lời của hộp thoại "Báo lỗi này?"
-report.open_link = lambda url: opened.append(url) or True
-report.copy_text = lambda widget, value: copied.append(value)
-report.reveal = lambda path: started.append(('reveal', path))
-webbrowser.open = lambda *args, **kw: started.append(('webbrowser.open', args)) or True
-subprocess.Popen = lambda *args, **kw: started.append(('Popen', args))
-messagebox.askyesno = lambda *args, **kw: asked.append((args, kw)) or answer[0]
+# report.open_link / copy_text / reveal, webbrowser.open, messagebox.askyesno giả (tests/fakes.py): REC.opened, REC.copied,
+# REC.revealed, REC.browser, REC.asked = (tiêu đề, lời hỏi, icon); REC.answer = câu trả lời của hộp thoại "Báo lỗi này?"
+REC = SimpleNamespace(answer=False)
+for _patch in sandbox_report(REC):
+    _patch.start()
+POPEN, shown = [], []
+subprocess.Popen = lambda *args, **kw: POPEN.append(args)
 messagebox.showerror = lambda *args, **kw: shown.append((args, kw))
+
+
+def started():
+    """Mọi lần mở trình duyệt / Explorer / chương trình (phải luôn rỗng)."""
+    return REC.browser + [('reveal', path) for path in REC.revealed] + [('Popen', args) for args in POPEN]
+
+
 real_top = tk.Toplevel.__init__
 
 
@@ -65,16 +61,8 @@ tk.Toplevel.__init__ = faint
 def open_app(lang='en', scaling=None):
     """Mở tool như main(): report_callback_exception = report_error. scaling: điểm ảnh mỗi point của Tk (96 dpi = 100 %:
     96 / 72; 144 dpi = 150 %: 2.0), đặt trước khi dựng giao diện như khi Windows phóng to màn hình."""
-    with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:
-        json.dump({'language': lang, 'theme': 'light', 'pin_game': False, 'runs': 25, 'tap_delay': True}, f)
-    root = tk.Tk()
-    if scaling:
-        root.tk.call('tk', 'scaling', scaling)
-    root.attributes('-alpha', 0.01)
-    root.report_callback_exception = app.report_error
-    a = app.App(root)
-    root.update()
-    return a
+    return _common.open_app({'language': lang, 'theme': 'light', 'pin_game': False, 'runs': 25, 'tap_delay': True},
+                            scaling, report_errors=True)
 
 
 def pump(a, done, secs=10.0):
@@ -132,8 +120,8 @@ def window_checks(a, results):
         write(os.path.join(app.LOGS, f'run_2026120{day}_100000.log'), f'10:00:0{day} run {day}\n')
     write(os.path.join(app.LOGS, 'app_error.log'), '--- 2026-12-07 10:00:00\nTraceback: old error\n')
     write(os.path.join(os.environ['LOCALAPPDATA'], 'Arkysuite', 'settings.json'), json.dumps({'latest': '9.9.9'}))
-    opened.clear()
-    copied.clear()
+    REC.opened.clear()
+    REC.copied.clear()
     a.bar.buttons['report'].invoke()
     win = report.window(KEY)
     rw = win.report
@@ -201,11 +189,11 @@ def window_checks(a, results):
                     f'{label} | {done}'))
 
     rw.go('github')
-    url = opened[-1] if opened else ''
+    url = REC.opened[-1] if REC.opened else ''
     results.append(('Tiếp tục trên GitHub -> form bug.yml, tiêu đề [Auto Repeat Battle], có thông tin kỹ thuật',
                     url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BAuto%20Repeat%20Battle%5D%20&tool=Auto%20'
                                    f'Repeat%20Battle&version={VERSION}&env=') and 'labels=' not in url, url[:160]))
-    clip = copied[-1] if copied else ''
+    clip = REC.copied[-1] if REC.copied else ''
     hint = i18n.STRINGS['hint']['en']           # dòng đầu của nhật ký, viết lúc mở tool (tiếng Anh)
     results.append(('clipboard: thông tin kỹ thuật + các dòng nhật ký cuối của tool',
                     'Game window: not found' in clip and f'Last log lines:\n{hint}' in clip, clip[-120:].replace('\n', ' / ')))
@@ -219,13 +207,13 @@ def window_checks(a, results):
                     and new.report.c['bg'] == PALETTES['dark']['bg'] and new.title() == 'Góp ý',
                     f'{new.report.kind if new else None} | {new.title() if new else ""}'))
     new.report.go('private')
-    url = opened[-1]
+    url = REC.opened[-1]
     results.append(('Gửi riêng -> trang báo lỗi, loại góp ý, tiếng Việt, không có thông tin kỹ thuật',
                     url.startswith(f'{report.REPORT_PAGE}#go=private&kind=idea&tool=Auto%20Repeat%20Battle&version={VERSION}'
                                    '&lang=vi') and '&env=' not in url, url))
     new.report.close()
     a.toggle_theme()
-    results.append(('không mở trình duyệt / chương trình thật nào', started == [], str(started)))
+    results.append(('không mở trình duyệt / chương trình thật nào', started() == [], str(started())))
 
 
 def error_checks(a, results):
@@ -235,43 +223,43 @@ def error_checks(a, results):
     def fail(error):
         def boom():
             raise error
-        before = len(asked), len(shown)
+        before = len(REC.asked), len(shown)
         a.root.after(0, boom)
-        pump(a, lambda: (len(asked), len(shown)) != before, secs=5)
+        pump(a, lambda: (len(REC.asked), len(shown)) != before, secs=5)
 
     report._asked.clear()
-    asked.clear()
+    REC.asked.clear()
     shown.clear()
-    answer[0] = False
+    REC.answer = False
     a.set_language('en')
     a.root.update()
     fail(ValueError('boom one'))
     with open(log, encoding='utf-8') as f:
         logged = f.read()
-    ok = len(asked) == 1 and not shown and 'ValueError: boom one' in logged
-    args, kw = asked[0] if asked else ((), {})
+    ok = len(REC.asked) == 1 and not shown and 'ValueError: boom one' in logged
+    title, message, icon = REC.asked[0] if REC.asked else (None, '', None)
     results.append(('lỗi đầu tiên -> ghi app_error.log như cũ, hỏi "Report this problem?" (biểu tượng lỗi), không hộp thoại cũ',
-                    ok and args[:1] == ('Auto Repeat Battle',) and kw.get('icon') == 'error'
-                    and args[1].startswith('Something went wrong: ValueError: boom one\n\nReport this problem?'),
-                    str(args)[:160]))
+                    ok and title == 'Auto Repeat Battle' and icon == 'error'
+                    and message.startswith('Something went wrong: ValueError: boom one\n\nReport this problem?'),
+                    str((title, message))[:160]))
     results.append(('trả lời Không -> không mở cửa sổ báo lỗi', report.window(KEY) is None, str(report.window(KEY))))
     fail(KeyError('boom two'))
     results.append(('lỗi thứ hai cùng lần chạy -> không hỏi lại, hộp thoại báo lỗi cũ',
-                    len(asked) == 1 and len(shown) == 1 and shown[0][0] == (app.t('title_error'),
+                    len(REC.asked) == 1 and len(shown) == 1 and shown[0][0] == (app.t('title_error'),
                                                                             f"KeyError('boom two')\n{app.t('err_details')}"),
                     str(shown)[:160]))
     report._asked.clear()                     # lần chạy mới của tool
     a.state = 'running'                       # đang chạy: không bật cửa sổ nào đè lên game
     fail(RuntimeError('boom three'))
-    results.append(('đang chạy -> không hỏi, hộp thoại báo lỗi cũ', len(asked) == 1 and len(shown) == 2,
-                    f'hỏi {len(asked)}, hộp thoại cũ {len(shown)}'))
+    results.append(('đang chạy -> không hỏi, hộp thoại báo lỗi cũ', len(REC.asked) == 1 and len(shown) == 2,
+                    f'hỏi {len(REC.asked)}, hộp thoại cũ {len(shown)}'))
     a.state = 'idle'
-    answer[0] = True
+    REC.answer = True
     fail(ZeroDivisionError('boom four'))
     win = report.window(KEY)
     details = win.report.widgets['details_box'].get('1.0', 'end') if win else ''
     results.append(('chạy xong, lỗi kế tiếp -> vẫn hỏi (lần đang chạy không tính); Có -> cửa sổ Báo lỗi kèm lỗi đó',
-                    len(asked) == 2 and len(shown) == 2 and win is not None and win.report.kind == 'bug'
+                    len(REC.asked) == 2 and len(shown) == 2 and win is not None and win.report.kind == 'bug'
                     and 'Last error: ZeroDivisionError: boom four' in details and 'in boom' in details,
                     details[details.find('Last error'):][:160].replace('\n', ' / ')))
     if win:
@@ -290,22 +278,6 @@ def entry_checks(a, results):
                         got == [c['disabled']] and a.leif_entry.instate(['disabled']), f'{got} (muted {c["muted"]})'))
         a.toggle_theme()
         a.root.update()
-
-
-class FakeHub(app.EmbeddedRoot):
-    """Cửa sổ gốc như khi tool nằm trong cửa sổ chung (app.App thấy self.hub), nhưng là một cửa sổ Tk thường: không nhúng vào
-    khung nào, không đọc stdin, không giữ máy thức; tin nhắn gửi cho cửa sổ chung được ghi lại thay vì ghi ra stdout."""
-
-    def __init__(self, lang):
-        tk.Tk.__init__(self)
-        self.attributes('-alpha', 0.01)
-        self.theme, self.on_theme = 'light', lambda value: None
-        self.language, self.on_language = lang, lambda value: None
-        self.blocked, self.gone = None, False
-        self._on_close, self._sent, self.messages = self.destroy, {}, []
-
-    def _send(self, message):
-        self.messages.append(message)
 
 
 def hub_checks(results):
@@ -343,7 +315,7 @@ def hub_checks(results):
             new.report.close()
     finally:
         hub.destroy()
-    results.append(('không mở trình duyệt / chương trình thật nào (cửa sổ chung)', started == [], str(started)))
+    results.append(('không mở trình duyệt / chương trình thật nào (cửa sổ chung)', started() == [], str(started())))
 
 
 def width_checks(results):
@@ -379,22 +351,17 @@ def width_checks(results):
 
 def main():
     results = []
+    a = open_app('en')
     try:
-        a = open_app('en')
-        try:
-            safe(results, 'nút Báo lỗi / Góp ý trên thanh của tool', lambda: bar_checks(a, results))
-            safe(results, 'cửa sổ Báo lỗi / Góp ý của tool', lambda: window_checks(a, results))
-            safe(results, 'mời báo lỗi sau lỗi bất ngờ', lambda: error_checks(a, results))
-            safe(results, 'ô khoá mờ theo c["disabled"]', lambda: entry_checks(a, results))
-        finally:
-            a.root.destroy()
-        safe(results, 'nút Báo lỗi / Góp ý trong cửa sổ chung', lambda: hub_checks(results))
-        safe(results, 'bề rộng ở 100 % / 150 %', lambda: width_checks(results))
+        safe(results, 'nút Báo lỗi / Góp ý trên thanh của tool', lambda: bar_checks(a, results))
+        safe(results, 'cửa sổ Báo lỗi / Góp ý của tool', lambda: window_checks(a, results))
+        safe(results, 'mời báo lỗi sau lỗi bất ngờ', lambda: error_checks(a, results))
+        safe(results, 'ô khoá mờ theo c["disabled"]', lambda: entry_checks(a, results))
     finally:
-        shutil.rmtree(TMP, ignore_errors=True)
-    for name, ok, detail in results:
-        print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
-    return bool(results) and all(ok for _, ok, _ in results)
+        a.root.destroy()
+    safe(results, 'nút Báo lỗi / Góp ý trong cửa sổ chung', lambda: hub_checks(results))
+    safe(results, 'bề rộng ở 100 % / 150 %', lambda: width_checks(results))
+    return _common.report(results)
 
 
 if __name__ == '__main__':

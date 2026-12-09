@@ -18,20 +18,21 @@ import shutil
 import sys
 import threading
 import time
-from ctypes import wintypes
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 import cv2
 import numpy as np
 import pywintypes
-import win32api
-import win32con
-import win32gui
 import win32process
 
-from i18n import t
+from i18n import t      # i18n thêm shared/ vào sys.path
 from ocr import NumberReader
+import steam_window
+from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
+                          CONN_PLAIN_Y, CONNECTION_TAP, MIN_SHARP_W, connection_band, connection_plain, imread,
+                          imwrite, imwrite_jpg, keep_awake, process_elevated)
+from steam_window import is_elevated as self_elevated
 
 ROOT = os.path.dirname(os.path.abspath(__file__))           # code + assets/ (bản .exe: thư mục giải nén bên trong)
 # Chỗ lưu settings.json / logs/ của bản cũ: cạnh file .exe (bản đóng gói) hoặc cạnh code (chạy bằng Python)
@@ -44,8 +45,7 @@ DATA = os.path.join(_LOCAL, 'Arkysuite', 'secret-shop') if _LOCAL else LEGACY_DA
 ASSETS = os.path.join(ROOT, 'assets')
 LOGS = os.path.join(DATA, 'logs')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543)
-BASE_W, BASE_H = 966, 543
+# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543: steam_window.BASE_W / BASE_H)
 # Thanh tài nguyên căn lề phải và dịch chuyển khi icon sự kiện xuất hiện/biến mất,
 # nên vị trí số được tính từ icon đồng vàng / Skystone tìm thấy trên ảnh.
 TOPBAR_REGION = (380, 0, BASE_W, 50)
@@ -76,12 +76,10 @@ SERVER_TIMEOUT = 12.0                    # thời gian tối đa chờ server x�
 # Game mất kết nối: màn hình tối + vòng xoay chờ server (~8s), rồi dải xanh ngang màn hình "There was a connection
 # error. Please try to connect again." (phải chạm vào màn hình, game kết nối lại và quay về Secret Shop).
 # Trong lúc màn hình shop bị phủ tối, chờ thêm (tối đa CONNECTION_WAIT giây tính từ lúc bấm xác nhận).
+# Dải nhận theo steam_window.CONN_EDGES / CONN_BAND_ROW / CONN_PLAIN_Y (nửa dưới dải không có nút: popup Refresh / Buy
+# cùng kiểu thì có nút); chạm vào steam_window.CONNECTION_TAP để kết nối lại (trên dải, phía dưới là nhân vật chủ shop).
 CONNECTION_WAIT = 60.0
-CONN_EDGES = (155, 386)                  # viền xám sáng trên / dưới của dải, chạy suốt chiều ngang
-CONN_BAND_ROW = 370                      # trong dải: xanh dương (B > R) suốt chiều ngang
-CONN_PLAIN_Y = (300, 378)                # nửa dưới dải không có nút (popup Refresh / Buy cùng kiểu thì có nút)
 CONN_RETRY_REGION = (400, 305, 570, 385)  # hoặc có dòng "Tap to retry" (game tự thử lại không được, chờ người chạm)
-CONNECTION_TAP = (200, 270)              # chạm để kết nối lại: trên dải, phía dưới là nhân vật chủ shop (không có nút)
 COIN_TO_BUY = 51                         # tâm nút Buy = đỉnh icon đồng vàng ở cột giá + 51
 ICON_X, ICON_SIZE = 424, 57              # ô icon vật phẩm của mỗi dòng: x 424-481, đỉnh = tâm nút Buy - BUY_BTN_DY
 NEW_LIST_ICON_DIFF = 15                  # một ô icon chênh hơn mức này = vật phẩm khác (đo: khác >= 37, cùng <= 1)
@@ -99,11 +97,7 @@ DIAG_MAX_IMAGES = 300
 DIAG_KEEP_RUNS = 5
 HISTORY_PENDING = 'history_pending.csv'    # dòng lịch sử chưa ghi được vì history.csv đang bị khoá (Excel)
 SCROLL_SETTLE = 0.05                     # nghỉ sau khi cuộn (đo 14/11: danh sách dừng ngay khi lệnh cuộn xong)
-CLICK_MOVE_DELAY = 0.04                # đặt chuột tới vị trí trước khi nhấn
-CLICK_HOLD = 0.12                        # thời gian giữ chuột (nhấn quá nhanh game có thể bỏ qua)
-# Hẹp hơn mức này thì tool tự phóng cửa sổ game khi bắt đầu chạy (đo 15/11/2026 trên game: 960x540 đọc số 40/40
-# khung như 1280x720, không sai lần nào).
-MIN_SHARP_W = 960
+# Click (CLICK_MOVE_DELAY, CLICK_HOLD) và bề rộng tool tự phóng cửa sổ game (MIN_SHARP_W): xem steam_window
 MIN_CONTENT_W = 720                      # nhỏ hơn thì chữ số quá nhỏ để đọc chắc chắn
 WAIT_USER_TIMEOUT = 300.0                # chờ người dùng mở lại / kéo cửa sổ game vào màn hình
 # Chuột thật di chuyển trên cửa sổ game làm lệch click / cuộn của tool: tạm dừng tới khi chuột đứng yên
@@ -148,28 +142,6 @@ try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
-
-
-def imread(path, flags=cv2.IMREAD_COLOR):
-    """cv2.imread không mở được đường dẫn có ký tự tiếng Việt -> đọc bằng numpy."""
-    try:
-        return cv2.imdecode(np.fromfile(path, dtype=np.uint8), flags)
-    except (OSError, ValueError):
-        return None
-
-
-def imwrite(path, img):
-    ok, buf = cv2.imencode('.png', img)
-    if ok:
-        buf.tofile(path)
-    return ok
-
-
-def imwrite_jpg(path, img, quality=85):
-    ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    if ok:
-        buf.tofile(path)
-    return ok
 
 
 def move_old_data(old=None, new=None):
@@ -225,53 +197,6 @@ def migrate_data(old=None, new=None):
     return copied
 
 
-_kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-_advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
-_kernel32.OpenProcess.restype = wintypes.HANDLE
-_kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-_kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-_advapi32.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
-_advapi32.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-                                          ctypes.POINTER(wintypes.DWORD))
-
-
-def process_elevated(pid):
-    """True: tiến trình chạy bằng quyền admin (không mở được vì quyền cao hơn cũng tính là True);
-    False: quyền thường; None: không rõ."""
-    handle = _kernel32.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return True if ctypes.get_last_error() == 5 else None      # ERROR_ACCESS_DENIED
-    try:
-        token = wintypes.HANDLE()
-        if not _advapi32.OpenProcessToken(handle, 0x0008, ctypes.byref(token)):   # TOKEN_QUERY
-            return True if ctypes.get_last_error() == 5 else None
-        try:
-            elevated, size = wintypes.DWORD(), wintypes.DWORD()
-            if not _advapi32.GetTokenInformation(token, 20, ctypes.byref(elevated), 4, ctypes.byref(size)):
-                return None                                         # 20 = TokenElevation
-            return bool(elevated.value)
-        finally:
-            _kernel32.CloseHandle(token)
-    finally:
-        _kernel32.CloseHandle(handle)
-
-
-def keep_awake(on):
-    """Trong lúc chạy: không cho máy ngủ / tắt màn hình / khoá màn hình vì để lâu không dùng (máy ngủ thì game ngừng
-    vẽ, lần chạy hỏng). Chỉ áp dụng cho luồng gọi hàm; tắt lại khi chạy xong. Không chặn được khoá tay (Win+L)."""
-    try:        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
-        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))
-    except Exception:
-        pass
-
-
-def self_elevated():
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
-
-
 class BotError(Exception):
     """Lỗi khiến bot phải dừng (màn hình lạ, thao tác không có tác dụng...)."""
 
@@ -291,51 +216,14 @@ class StopRequested(Exception):
 
 
 # ================================================================== Cửa sổ game
-class GameWindow:
-    TITLES = ('Epic Seven', '에픽세븐')
+class GameWindow(steam_window.GameWindow):
+    """Cửa sổ game bản Steam (shared/steam_window.py) với cách chạy riêng của Secret Shop: không chụp khi một phần vùng
+    game nằm ngoài màn hình, click khi không có vùng game báo err_minimized, lỗi là BotError theo ngôn ngữ đang chọn."""
+    CHECK_OFFSCREEN = True
+    NO_RECT_ERROR = 'err_minimized'
 
-    def __init__(self, title: str | None = None):
-        self.title = title
-        self.hwnd = 0
-        self.count = 0          # số cửa sổ game tìm thấy ở lần find() gần nhất (> 1: không biết điều khiển cái nào)
-
-    def find(self) -> bool:
-        found = []
-
-        def cb(h, _):
-            if not win32gui.IsWindowVisible(h):
-                return
-            t = win32gui.GetWindowText(h)
-            if (self.title and t == self.title) or (not self.title and t in self.TITLES):
-                found.append((win32gui.GetClassName(h) == 'GLFW30', h))
-
-        win32gui.EnumWindows(cb, None)
-        found.sort(reverse=True)  # ưu tiên cửa sổ GLFW của bản Steam
-        self.hwnd = found[0][1] if found else 0
-        self.count = len(found)
-        return bool(self.hwnd)
-
-    def alive(self) -> bool:
-        return bool(self.hwnd) and win32gui.IsWindow(self.hwnd)
-
-    def minimized(self) -> bool:
-        return bool(win32gui.IsIconic(self.hwnd))
-
-    def restore_no_focus(self):
-        win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWNOACTIVATE)
-
-    def set_topmost(self, on):
-        """Ghim / bỏ ghim cửa sổ game lên trên mọi cửa sổ khác (không chiếm focus). Trả về True nếu được."""
-        after = win32con.HWND_TOPMOST if on else win32con.HWND_NOTOPMOST
-        flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
-        try:
-            win32gui.SetWindowPos(self.hwnd, after, 0, 0, 0, 0, flags)
-        except Exception:
-            return False
-        return self.is_topmost() == bool(on)
-
-    def is_topmost(self):
-        return bool(win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
+    def error(self, key):
+        return BotError(t(key))
 
     def needs_admin(self):
         """Game chạy bằng quyền admin mà tool thì không: Windows sẽ chặn click / chụp màn hình của tool."""
@@ -345,153 +233,6 @@ class GameWindow:
             return False
         return process_elevated(pid) is True and not self_elevated()
 
-    def cursor_on_game(self):
-        """Vị trí chuột thật nếu nó đang nằm trên cửa sổ game (không bị cửa sổ khác che), ngược lại None."""
-        try:
-            pos = win32gui.GetCursorPos()
-            under = win32gui.WindowFromPoint(pos)
-        except pywintypes.error:            # màn hình khoá / desktop khác
-            return None
-        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None   # GA_ROOT
-
-    def _post(self, msg, wparam, lparam):
-        """PostMessage vào cửa sổ game. Windows chặn (game chạy bằng quyền admin, tool thì không) -> báo rõ."""
-        try:
-            win32gui.PostMessage(self.hwnd, msg, wparam, lparam)
-        except pywintypes.error as e:
-            if e.winerror == 5:
-                raise BotError(t('err_need_admin')) from None
-            raise
-
-    def set_client_size(self, w, h, shrink=False):
-        """Đổi vùng hiển thị (client) của cửa sổ game thành w x h: giữ vị trí nếu được, không chiếm focus,
-        không để tràn ra ngoài màn hình. `shrink`: màn hình không đủ chỗ thì dùng kích thước 16:9 lớn nhất vừa màn
-        hình (nếu vẫn rộng ít nhất MIN_SHARP_W). Trả về None nếu được, hoặc mã chữ lỗi (i18n)."""
-        if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
-            self.restore_no_focus()
-        if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
-            return 'size_fail_fullscreen'
-        left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch                   # viền + thanh tiêu đề
-        monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
-        ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
-        if shrink and (w + fw > mr - ml or h + fh > mb - mt):
-            fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
-            fit -= fit % 16                                             # 16:9 chẵn điểm ảnh
-            if fit >= MIN_SHARP_W:
-                w, h = fit, fit * 9 // 16
-        ww, wh = w + fw, h + fh
-        if ww > mr - ml or wh > mb - mt:
-            return 'size_fail_too_big'
-        x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
-        win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        return None if (cw, ch) == (w, h) else 'size_fail_other'
-
-    def _content_rect(self):
-        """Vùng hiển thị game (16:9) bên trong client, phòng khi có viền đen."""
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        if cw <= 0 or ch <= 0:
-            return None
-        ratio = BASE_W / BASE_H
-        if cw / ch > ratio + 0.01:
-            w = int(round(ch * ratio))
-            return (cw - w) // 2, 0, w, ch, cw, ch
-        if cw / ch < ratio - 0.01:
-            h = int(round(cw / ratio))
-            return 0, (ch - h) // 2, cw, h, cw, ch
-        return 0, 0, cw, ch, cw, ch
-
-    def offscreen(self) -> bool:
-        """Một phần vùng game nằm ngoài mọi màn hình (phần đó chụp ra toàn màu đen)."""
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        if cw <= 0 or ch <= 0:
-            return False
-        x0, y0 = win32gui.ClientToScreen(self.hwnd, (0, 0))
-        x1, y1 = x0 + cw - 1, y0 + ch - 1
-        return any(win32api.MonitorFromPoint(pt, win32con.MONITOR_DEFAULTTONULL) is None
-                   for pt in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)))
-
-    def capture(self):
-        """Ảnh BGR đã chuẩn hóa về 966x543, hoặc None nếu không chụp được."""
-        if not self.alive() or self.minimized() or self.offscreen():
-            return None
-        rect = self._content_rect()
-        if rect is None:
-            return None
-        ox, oy, w, h, cw, ch = rect
-        import win32ui          # nạp khi chụp lần đầu (~40 ms): không làm chậm lúc mở tool
-        hwnd_dc = win32gui.GetWindowDC(self.hwnd)
-        mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
-        mem_dc = mfc_dc.CreateCompatibleDC()
-        bmp = win32ui.CreateBitmap()
-        try:
-            bmp.CreateCompatibleBitmap(mfc_dc, cw, ch)
-            mem_dc.SelectObject(bmp)
-            # 1 = PW_CLIENTONLY, 2 = PW_RENDERFULLCONTENT
-            if not ctypes.windll.user32.PrintWindow(self.hwnd, mem_dc.GetSafeHdc(), 3):
-                return None
-            raw = np.frombuffer(bmp.GetBitmapBits(True), dtype=np.uint8).reshape(ch, cw, 4)
-            img = raw[oy:oy + h, ox:ox + w, :3]
-        finally:
-            try:            # bitmap tạo hỏng thì GetHandle lỗi: không để lỗi này che mất lỗi gốc
-                win32gui.DeleteObject(bmp.GetHandle())
-            except Exception:
-                pass
-            mem_dc.DeleteDC()
-            mfc_dc.DeleteDC()
-            win32gui.ReleaseDC(self.hwnd, hwnd_dc)
-        if img.size == 0 or img.max() < 10:
-            return None
-        interp = cv2.INTER_AREA if w > BASE_W else cv2.INTER_LINEAR
-        return cv2.resize(img, (BASE_W, BASE_H), interpolation=interp)
-
-    def content_width(self):
-        rect = self._content_rect()
-        return rect[2] if rect else 0
-
-    def _to_client(self, bx, by):
-        rect = self._content_rect()
-        if rect is None:
-            raise BotError(t('err_minimized'))
-        ox, oy, w, h, _, _ = rect
-        return int(ox + bx * w / BASE_W), int(oy + by * h / BASE_H)
-
-    def click(self, bx, by, hold=CLICK_HOLD):
-        x, y = self._to_client(bx, by)
-        lp = win32api.MAKELONG(x, y)
-        self._post(win32con.WM_MOUSEMOVE, 0, lp)
-        time.sleep(CLICK_MOVE_DELAY)
-        self._post(win32con.WM_MOUSEMOVE, 0, lp)
-        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lp)
-        time.sleep(hold)
-        self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)
-        self._post(win32con.WM_LBUTTONUP, 0, lp)
-
-    def wheel(self, bx, by, notches: int):
-        """notches > 0: cuộn lên, < 0: cuộn xuống."""
-        x, y = self._to_client(bx, by)
-        sx, sy = win32gui.ClientToScreen(self.hwnd, (x, y))
-        self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x, y))
-        delta = 120 if notches > 0 else -120
-        for _ in range(abs(notches)):
-            self._post(win32con.WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, win32api.MAKELONG(sx & 0xFFFF, sy & 0xFFFF))
-            time.sleep(0.03)
-
-    def drag(self, bx, by0, by1, steps=15):
-        """Kéo dọc (dự phòng khi cuộn bằng con lăn không có tác dụng)."""
-        x, y0 = self._to_client(bx, by0)
-        _, y1 = self._to_client(bx, by1)
-        self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x, y0))
-        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32api.MAKELONG(x, y0))
-        for i in range(1, steps + 1):
-            y = int(y0 + (y1 - y0) * i / steps)
-            self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, win32api.MAKELONG(x, y))
-            time.sleep(0.02)
-        time.sleep(0.1)  # dừng lại trước khi nhả để không bị "vuốt" quá đà
-        self._post(win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(x, y1))
-
 
 def find_resource_boxes(img, gold_icon, stone_icon):
     """Vùng chứa số vàng / Skystone, tính từ vị trí icon trên thanh tài nguyên
@@ -500,7 +241,8 @@ def find_resource_boxes(img, gold_icon, stone_icon):
     def red_minus_blue(im):
         return im[:, :, 2].astype(np.float32) - im[:, :, 0].astype(np.float32)
 
-    sg, (gx, _) = Vision.best(red_minus_blue(img), red_minus_blue(gold_icon), TOPBAR_REGION)
+    # chỉ đổi phần ảnh Vision.best tìm (TOPBAR_REGION bắt đầu từ hàng 0 nên tọa độ giữ nguyên)
+    sg, (gx, _) = Vision.best(red_minus_blue(img[:TOPBAR_REGION[3]]), red_minus_blue(gold_icon), TOPBAR_REGION)
     ss, (sx, _) = Vision.best(img, stone_icon, TOPBAR_REGION)
     if sg < 0.85 or ss < 0.75 or not 60 < sx - gx < 400:
         return None, None
@@ -576,16 +318,11 @@ class Vision:
     def is_connection_error(self, img):
         """Dải xanh "There was a connection error. Please try to connect again." của game. Nhận theo hình dạng / màu
         (không theo chữ, nên không phụ thuộc ngôn ngữ game); popup Refresh / Buy cùng kiểu dải nhưng có nút."""
-        x = slice(20, BASE_W - 20)
-
-        def edge(y):    # sáng nhất trong ±3px (mọi cỡ cửa sổ), cột tối nhất trên cả chiều ngang
-            return img[y - 3:y + 3, x].astype(np.float32).mean(axis=2).max(axis=0).min()
-        b, _, r = img[CONN_BAND_ROW, x].astype(np.float32).T
-        if not (edge(CONN_EDGES[0]) > 35 and edge(CONN_EDGES[1]) > 35 and (b - r).min() > 25):
+        if not connection_band(img):
             return False
         # lúc đầu game đếm ngược 3-2-1 rồi tự thử lại (nửa dưới dải trống); không được thì hiện "Tap to retry" (30/11:
         # trước đây tool không nhận ra kiểu này nên chỉ chạm một lần lúc đang đếm ngược, game bỏ qua lần chạm đó)
-        if (img[CONN_PLAIN_Y[0]:CONN_PLAIN_Y[1], x].max() >= 115
+        if (not connection_plain(img)
                 and self.best(img, self.conn_retry, CONN_RETRY_REGION)[0] < CONN_RETRY_THRESHOLD):
             return False
         return not self.is_refresh_popup(img) and not self.is_buy_popup(img)
@@ -663,15 +400,12 @@ class Vision:
 # ================================================================== Cấu hình & thống kê
 @dataclass
 class Limits:
-    skystone_budget: int = 0     # tối đa Skystone được tiêu (0 = không giới hạn)
-    skystone_reserve: int = 0    # luôn giữ lại ít nhất bấy nhiêu Skystone
-    gold_budget: int = 0
-    gold_reserve: int = 0
+    """Giới hạn của một lần chạy (0 = không giới hạn). 30/11 và 05/12: bỏ Skystone / vàng tối đa, giữ lại Skystone / vàng
+    và thời gian chạy tối đa khỏi giao diện; settings.json cũ chỉ có Skystone tối đa thì app.py đổi ra số refresh."""
     max_covenant: int = 0        # số lần mua tối đa
     max_mystic: int = 0
     max_friendship: int = 0
     max_refreshes: int = 0
-    max_minutes: int = 0
 
 
 @dataclass
@@ -709,29 +443,19 @@ class Stats:
 
 def run_estimate(s: Stats, L: Limits):
     """(phần đã xong 0..1, số giây còn lại, tổng số refresh dự kiến); phần nào không biết thì None.
-    Tính theo giới hạn sẽ chạm trước: số lần refresh (Refresh tối đa / Skystone được tiêu / Skystone hiện có
-    trừ mức giữ lại) hoặc thời gian chạy tối đa. Mua đủ vật phẩm thì không đoán trước được nên không tính."""
+    Tính theo giới hạn sẽ chạm trước: Refresh tối đa hoặc số Skystone hiện có. Mua đủ vật phẩm thì không đoán trước
+    được nên không tính."""
     caps = []
     if L.max_refreshes:
         caps.append(L.max_refreshes)
-    if L.skystone_budget:
-        caps.append(L.skystone_budget // REFRESH_COST)
     if s.skystone is not None:
-        caps.append(s.refreshes + max(0, s.skystone - L.skystone_reserve) // REFRESH_COST)
+        caps.append(s.refreshes + s.skystone // REFRESH_COST)
     total = max(min(caps), s.refreshes) if caps else None
-    elapsed = s.elapsed()
     fraction = eta = None
     if total is not None:
         fraction = s.refreshes / total if total else 1.0
         if s.refreshes:
-            eta = (total - s.refreshes) * elapsed / s.refreshes
-    # Chưa refresh lần nào thì chưa biết tốc độ: chưa so được với giới hạn thời gian (trừ khi chỉ có giới hạn đó)
-    if L.max_minutes and (total is None or s.refreshes):
-        limit = L.max_minutes * 60
-        time_eta = max(0.0, limit - elapsed)
-        if eta is None or time_eta < eta:
-            eta = time_eta
-            fraction = min(1.0, elapsed / limit)
+            eta = (total - s.refreshes) * s.elapsed() / s.refreshes
     return fraction, eta, total
 
 
@@ -1224,17 +948,8 @@ class ShopBot:
         L, S = self.limits, self.stats
         if L.max_refreshes and S.refreshes >= L.max_refreshes:
             return t('stop_max_refreshes', n=L.max_refreshes)
-        if L.skystone_budget and S.skystone_spent + REFRESH_COST > L.skystone_budget:
-            return t('stop_sky_budget', n=L.skystone_budget)
         if S.skystone is not None and S.skystone < REFRESH_COST:
             return t('stop_sky_short')
-        if L.skystone_reserve:
-            if S.skystone is None:
-                return t('stop_sky_unread')
-            if S.skystone - REFRESH_COST < L.skystone_reserve:
-                return t('stop_sky_reserve', stone=S.skystone, reserve=L.skystone_reserve)
-        if L.max_minutes and S.elapsed() >= L.max_minutes * 60:
-            return t('stop_minutes', n=L.max_minutes)
         caps = {'covenant': L.max_covenant, 'mystic': L.max_mystic, 'friendship': L.max_friendship}
         if self.targets and all(caps[k] and S.bought[k] >= caps[k] for k in self.targets):
             return t('stop_all_bought')
@@ -1248,15 +963,8 @@ class ShopBot:
         cap = {'covenant': L.max_covenant, 'mystic': L.max_mystic, 'friendship': L.max_friendship}[key]
         if cap and S.bought[key] >= cap:
             return False, None
-        if L.gold_budget and S.gold_spent + price > L.gold_budget:
-            return False, t('buy_gold_budget', name=name)
         if S.gold is not None and S.gold < price:
             return False, t('buy_gold_short', name=name)
-        if L.gold_reserve:
-            if S.gold is None:
-                return False, t('buy_gold_unread')
-            if S.gold - price < L.gold_reserve:
-                return False, t('buy_gold_reserve', name=name, reserve=L.gold_reserve)
         return True, None
 
     # ---------------------------------------------------------- thao tác

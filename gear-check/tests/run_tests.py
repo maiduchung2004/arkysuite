@@ -17,12 +17,14 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))     # tests/fakes.py ở gốc repo
 import app      # noqa: E402
 import i18n     # noqa: E402
 import numfmt   # noqa: E402
 import report   # noqa: E402
 import score    # noqa: E402
 import support  # noqa: E402
+from fakes import sandbox_report    # noqa: E402
 
 sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
 
@@ -889,21 +891,15 @@ class Report(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, 'settings.json')
-        self.opened, self.copied, self.browser, self.asked, self.boxes, self.answer = [], [], [], [], [], False
-
-        def ask(title, message, **kw):
-            self.asked.append((title, message, kw.get('icon')))
-            return self.answer
+        self.boxes, self.answer = [], False
+        # trình duyệt, clipboard, Explorer và hộp thoại hỏi: đồ giả chung (tests/fakes.py), ghi vào self.opened, self.copied,
+        # self.browser, self.asked; hộp thoại hỏi trả về self.answer
         for p in (mock.patch.object(app, 'DATA', self.tmp.name),
                   mock.patch.object(app, 'LOGS', os.path.join(self.tmp.name, 'logs')),
                   mock.patch.object(app, 'REPORT_SETTINGS', os.path.join(self.tmp.name, 'report-settings.txt')),
                   mock.patch.object(app, 'last_error', ''),
                   mock.patch.dict(os.environ, {'LOCALAPPDATA': os.path.join(self.tmp.name, 'local')}),
-                  mock.patch.object(report, 'open_link', lambda url: self.opened.append(url) or True),
-                  mock.patch.object(report, 'copy_text', lambda widget, value: self.copied.append(value)),
-                  mock.patch.object(report, 'reveal', lambda path: None),
-                  mock.patch('webbrowser.open', lambda url, *a, **k: self.browser.append(url)),
-                  mock.patch.object(report.messagebox, 'askyesno', ask),
+                  *sandbox_report(self),
                   mock.patch.object(app.messagebox, 'showerror', lambda *a, **k: self.boxes.append(a))):
             p.start()
             self.addCleanup(p.stop)
@@ -1100,14 +1096,14 @@ class Report(unittest.TestCase):
 class Docs(unittest.TestCase):
     def test_readmes_quote_the_app(self):
         """README tiếng Anh và tiếng Việt: trích đúng chữ của app, đúng lúc thêm chỉ số phụ, có đánh dấu bản 2.4.0 (tool và
-        hai nút Báo lỗi / Góp ý ở góc trên), không dùng thành ngữ."""
+        hai nút Báo lỗi / Góp ý ở góc trên). Thành ngữ: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms)."""
         folder, texts = os.path.dirname(HERE), {}
         for lang, name in (('en', 'README.md'), ('vi', os.path.join('docs', 'README.vi.md'))):
             with open(os.path.join(folder, name), encoding='utf-8') as f:
                 texts[lang] = ' '.join(f.read().split())                     # bỏ xuống dòng giữa câu
         has = lambda lang, part: self.assertTrue(part in texts[lang], f'{lang}: thiếu {part!r}')    # lỗi không in cả README
         try:
-            for lang, text in texts.items():
+            for lang in texts:
                 i18n.set_language(lang)
                 for key in ('card_item', 'card_score', 'sec_future', 'lbl_target', 'lbl_rolls', 'btn_clear', 'adv_keep',
                             'adv_maybe', 'adv_stop', 'verdict_great', 'verdict_good', 'verdict_weak', 'check_first',
@@ -1116,8 +1112,6 @@ class Docs(unittest.TestCase):
                 has(lang, '*{}*'.format(i18n.t('hint_odd_stat', stat='Speed', value='40', level=85, rarity='Epic', enhance=15)))
                 for key in ('tip_report', 'tip_feedback'):         # hai nút góc trên: đúng tên trong chú thích của nút
                     has(lang, f'*{support.text(key, lang)}*')
-                for idiom in ('Your call', 'plays out', 'coin toss', 'chơi thử'):
-                    self.assertFalse(idiom in text, f'{lang}: còn {idiom!r}')
         finally:
             i18n.set_language('en')
         # một dấu ở dòng giới thiệu tool, một ở hai nút Báo lỗi / Góp ý (08/12)
