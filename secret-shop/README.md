@@ -21,7 +21,7 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 - About 4 seconds per refresh with Steam (1280×720 game window); in an emulator about 5 to 6 seconds in LDPlayer 9, MuMu Player
   and MEmu, and about 11 seconds in BlueStacks.
 - Live progress, history of every run, pause and resume, stop hotkey (**Ctrl+Alt+End** by default).
-- **Summon Planner** tab (from version 2.4.0): estimates how many refreshes, how much Skystone and how much gold a summon goal
+- **Summon Planner** tab (introduced in 1.4.0): estimates how many refreshes, how much Skystone and how much gold a summon goal
   takes. It only calculates and never clicks; see [Summon Planner](#summon-planner).
 - English / Vietnamese interface, light / dark theme.
 
@@ -68,7 +68,7 @@ slower. Taps and swipes go through MaaTouch, a small program the tool copies int
 says which ways the tool uses. If a fast way stops working during a run, the tool switches to a slower one by itself and writes
 a line in the log.
 
-**MEmu** (from version 2.4.0): MEmu's ADB screenshots often come out blank, so the tool reads the game from the MEmu window
+**MEmu** (introduced in 1.4.0): MEmu's ADB screenshots often come out blank, so the tool reads the game from the MEmu window
 instead. The window can be covered, but keep the game picture inside it at least 720 pixels wide (the window itself is a little
 wider because of MEmu's toolbar) and do not minimize the window. If it is minimized, the tool opens it again in the background
 while *Advanced → Restore the game when minimized* is on (this switch shows when MEmu is connected). Run only one MEmu instance
@@ -76,7 +76,7 @@ at a time: with two or more, the tool cannot tell their windows apart and cannot
 
 ## Summon Planner
 
-The **Summon Planner** tab (from version 2.4.0) estimates how many refreshes a summon goal takes. Enter the Covenant Bookmarks,
+The **Summon Planner** tab (introduced in 1.4.0) estimates how many refreshes a summon goal takes. Enter the Covenant Bookmarks,
 Mystic Medals, Skystone and gold you have, and the bookmarks and medals you want. Next to each *Want* field the tab shows how
 many pulls that is (5 bookmarks or 50 medals per pull). The Gold field also takes K / M / B, for example 25M. The goal presets
 fill in **Limited guarantee (121 pulls)**, which is 605 bookmarks (a limited banner gives its hero on pull 121 at the latest),
@@ -120,7 +120,7 @@ history does not change them.
 - Before it confirms a purchase, the item in the popup must be the target item; otherwise it cancels and stops.
 - After a purchase, gold must drop by exactly the price. After a refresh, Skystone must drop by exactly 3 and the list must change.
   **Confirm** of a refresh is pressed only once, so a slow server cannot cause a double refresh.
-- If you press **Stop** while the refresh popup is open, the tool presses *Cancel*, so no Skystone is spent (from version 2.4.0).
+- If you press **Stop** while the refresh popup is open, the tool presses *Cancel*, so no Skystone is spent (introduced in 1.4.0).
 - After waiting for your mouse, it checks the screen again before it clicks.
 - If the game loses its connection, it taps the message so the game reconnects. Any other unknown screen stops it and saves a screenshot.
 
@@ -142,7 +142,7 @@ history does not change them.
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
-**Report a problem** and **Send feedback** (from version 2.4.0): the bug and speech bubble buttons at the top right open a small window where **Show** opens the technical details Arkysuite adds before anything
+**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug and speech bubble buttons at the top right open a small window where **Show** opens the technical details Arkysuite adds before anything
 is sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
 makes a zip to attach to the form: a new self-test, your settings, the history and the logs of the last five runs. Game screenshots go
 in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub
@@ -151,7 +151,7 @@ send button there; the technical details shown in the window travel in the link 
 [Problems and ideas](../README.md#problems-and-ideas). The tool always saves screenshots around each purchase and
 refresh, and the last seconds before an error, in `logs/diag/` (last 5 runs); tick *Add game screenshots* to add the newest of them to the report file.
 
-**Delete runs from the history** (from version 2.4.0): in the *History* tab, select one or more runs (Ctrl+click or Shift+click,
+**Delete runs from the history** (introduced in 1.4.0): in the *History* tab, select one or more runs (Ctrl+click or Shift+click,
 Ctrl+A for every run in the table, which shows the 200 newest) and press **Delete**, the Delete key, or right-click and choose
 **Delete** (**Delete N runs** when several are selected). The runs are removed at once, and the
 totals are recalculated. **Delete all** asks first. To bring the runs back, press **Undo** next to
@@ -159,7 +159,7 @@ totals are recalculated. **Delete all** asks first. To bring the runs back, pres
 while the tool runs. If `history.csv` is open in Excel, close it first.
 
 Everything the tool saves (settings, history, logs, screenshots, bug reports) is in `%LOCALAPPDATA%\Arkysuite\secret-shop`
-(**Open data folder** in the *History* tab). Up to version 2.3.0 it was in `%LOCALAPPDATA%\E7SecretShop`; the first start of a newer version
+(**Open data folder** in the *History* tab). Up to version 1.3.0 it was in `%LOCALAPPDATA%\E7SecretShop`; the first start of a newer version
 moves it there and says so in the log.
 
 ## For developers

@@ -1,5 +1,5 @@
 ; Inno Setup 6: dist\Arkysuite\ (from Arkysuite.spec) -> dist\Arkysuite-Setup.exe. Used by build_exe.bat, which passes the version:
-;   ISCC.exe /DAppVersion=2.1.0 Arkysuite.iss
+;   ISCC.exe /DAppVersion=1.1.0 Arkysuite.iss
 ; Installs for the current user only (no administrator rights) in %LOCALAPPDATA%\Programs\Arkysuite, with Start menu and desktop
 ; shortcuts and an uninstaller. Settings and logs stay in %LOCALAPPDATA%\Arkysuite, also after an uninstall.
 #ifndef AppVersion

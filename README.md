@@ -5,7 +5,7 @@
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
 Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
-**auto repeat battle**, an **RTA (World Arena) draft helper** and a **gear score checker** (from version 2.4.0). The tools are available in English and **Vietnamese**.
+**auto repeat battle**, an **RTA (World Arena) draft helper** and a **gear score checker**. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -15,21 +15,24 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 
 | Tool | What it does | Clicks for you? |
 |---|---|---|
-| [Secret Shop](secret-shop/README.md) | Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points within your limits; plans how many refreshes a summon goal takes (from version 2.4.0) | Yes |
+| [Secret Shop](secret-shop/README.md) | Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points within your limits. Estimates how many refreshes a summon goal takes | Yes |
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage, for example for Specialty Change quests | Yes |
-| [Draft Helper](draft-helper/README.md) | Reads a World Arena draft and suggests pre-bans, picks and the final ban; tells who moves first (from version 2.4.0) | No |
-| [Gear Check](gear-check/README.md) | Gives an item the score the game shows for it (Equipment Score), its score after reforge and the chance that enhancing it further reaches your target score (from version 2.4.0) | No |
+| [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
+| [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)
 
 ## Install
 
+The current Windows installer is [Arkysuite 1.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.4.0), previously numbered `2.4.0`.
+The old E7 Secret Shop `v1.0.0` release was removed. Its [source tag](https://github.com/maiduchung2004/arkysuite/tree/v1.0.0) is still available.
+
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
 (tested with Steam). Secret Shop also runs on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
 NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
 
-1. Download `Arkysuite-Setup.exe` from **Releases**.
+1. Download `Arkysuite-Setup.exe` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.
 3. Open Arkysuite and choose a tool on the left.
 
@@ -37,8 +40,10 @@ The program is not code-signed: if Windows shows *"Windows protected your PC"*, 
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
 `(Get-FileHash Arkysuite-Setup.exe).Hash` with `Arkysuite-Setup.exe.sha256`.
 
-**Update:** when a new version is out, Arky (bottom left) tells you; to check yourself, click the version number under Arky, then
-*Check for updates*. Run the new `Arkysuite-Setup.exe`: it replaces the old version and keeps your settings.
+Arky only announces version numbers higher than the one you have installed. Users on `2.x` need to download `1.4.0` manually from
+GitHub Releases. To check from the app, click the version number under Arky and choose
+**Check for updates**. Running the installer replaces the installed version and keeps your settings.
+
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Your settings stay in the data folders below; delete them
 too if you want.
 
@@ -55,7 +60,8 @@ too if you want.
 ## Your data and the network
 
 No account, no telemetry, no ads. Arkysuite does not read the game's memory, files or network traffic.
-Your data is in `%LOCALAPPDATA%\Arkysuite` (settings, logs, recorded drafts; Secret Shop in its `secret-shop` folder). Up to version 2.3.0 Secret Shop kept its data in `%LOCALAPPDATA%\E7SecretShop`; the first start of a newer version moves it.
+Your data is in `%LOCALAPPDATA%\Arkysuite`, including settings, logs and recorded drafts. Secret Shop uses its `secret-shop` subfolder.
+On first start, Secret Shop can migrate data from `%LOCALAPPDATA%\E7SecretShop`, the location it used through `1.3.0`.
 
 Arkysuite asks `api.github.com` at most once a day whether a new version is out (click the version number under Arky to turn this
 off), and when you click *Check for updates*. Apart from that, only Draft Helper goes online; *Report a problem* and *Send feedback*
@@ -66,7 +72,7 @@ only open your browser:
 | First start, *Update data* | `static-pubcomm.onstove.com` (official hero and item lists, item pictures), `raw.githubusercontent.com` / `api.github.com` (hero pictures from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Update data*, automatic update | `e7api.onstove.com` (official match history, one request at a time) |
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
-| *Report a problem*, *Send feedback* (from version 2.4.0) | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`), which sends a private report on to the form on `tally.so`. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
+| *Report a problem*, *Send feedback* | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`), which sends a private report on to the form on `tally.so`. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
 
 The automatic update is **off by default**; each release already ships with recent match data.
 
@@ -78,9 +84,9 @@ Needs Python 3.12 on Windows.
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
-`build_exe.bat` builds `dist\Arkysuite-Setup.exe` and its SHA-256 (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)); before a release, raise `VERSION` in `shared/hub_link.py` and tag the
-release `v` + that number. `python tests\run_tests.py` tests the shared window (after steps 1 and 2;
-it never touches the game).
+`build_exe.bat` builds `dist\Arkysuite-Setup.exe` and its SHA-256. It requires [Inno Setup 6](https://jrsoftware.org/isdl.php) and reads
+`VERSION` from [`shared/hub_link.py`](shared/hub_link.py). Use the same number with a `v` prefix for the release tag. After steps 1
+and 2, `python tests\run_tests.py` tests the shared window without opening the game.
 
 | Path | Content |
 |---|---|
@@ -96,8 +102,7 @@ players' names, so most Secret Shop tests and the Auto Repeat Battle self-test c
 
 ## Problems and ideas
 
-Every tool has two buttons in its top right corner (from version 2.4.0): **Report a problem** (bug icon) and **Send feedback**
-(speech bubble icon). When a tool stops because of an error, the Arkysuite
+Every tool has **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) in the top right corner. When a tool stops because of an error, the Arkysuite
 window also shows **Report this problem** next to **Start**. Both first open a small window, and from there your browser. In the
 *Report a problem* window, **Show** opens the technical details Arkysuite adds to a report: version, Windows and what the tool was doing, with
 your Windows user name, computer name and folders replaced by `<…>`. It can also make a file with logs and settings to attach; game
@@ -111,8 +116,8 @@ Arkysuite sends nothing itself. Nothing is posted until you press the send butto
 travel in the link your browser opens (untick *Include technical details* to leave them out). Arkysuite also copies them, with the
 last log lines, to your clipboard, so you can paste them with Ctrl+V if the form is empty. Without a GitHub account or with an older
 version, start from the [report page](https://maiduchung2004.github.io/arkysuite/report/). Write the tool, version, game
-window size and what you expected; before version 2.4.0, Secret Shop's **Create bug report** (*History* tab) makes the file to
-attach. Security problems: [SECURITY.md](SECURITY.md).
+window size and what you expected. If your copy of Secret Shop has **Create bug report** in the *History* tab, use it to make the
+file to attach. For security problems, see [SECURITY.md](SECURITY.md).
 
 ## Disclaimer
 
