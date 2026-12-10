@@ -3,6 +3,7 @@ danh sách mới đã hiện được hơn 1.5s -> tool báo nhầm "trừ sai")
 import sys
 import threading
 import time
+from unittest.mock import Mock
 
 import numpy as np
 
@@ -28,8 +29,8 @@ def run(script, before=24447, cost=3, timeout=4.0):
         def is_shop_covered(self, img):
             return False
 
-        def read_resources(self, img, expect=(None, None)):
-            return None, value()
+        def read_resource(self, img, which, expected=None):
+            return value()
     bot.vision = Vision()
     bot.grab = lambda timeout=15.0: (time.sleep(0.017), IMG)[1]
     status, _, val = bot.wait_result(1, before - cost, lambda im: True, timeout=timeout, before=before)
@@ -52,6 +53,20 @@ def main():
                     and val == 24447, f'{status} {val} {secs:.1f}s'))
     status, val, secs = run([(0.2, 24447), (99, 24450)])
     results.append(('số lớn hơn trước (đọc sai) -> báo lỗi', status == 'mismatch', f'{status} {val}'))
+    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    frames = [IMG.copy() for _ in range(3)]
+    bot.grab = Mock(side_effect=frames)
+    bot.nap = lambda interval: None
+    bot.vision = Mock()
+    bot.vision.is_shop.return_value = True
+    bot.vision.is_shop_covered.return_value = False
+    bot.vision.read_resource.return_value = 24444
+    status, img, val = bot.wait_result(1, 24444, lambda im: True, first_frame=IMG)
+    reads = bot.vision.read_resource.call_args_list
+    results.append(('ảnh popup vừa đóng làm mốc, vẫn cần ba khung mới khớp số Skystone',
+                    status == 'ok' and img is frames[-1] and val == 24444 and bot.grab.call_count == 3
+                    and len(reads) == 3 and all(call.args[0] is frame for call, frame in zip(reads, frames)),
+                    f'{status}, chụp {bot.grab.call_count} lần, đọc {len(reads)} lần'))
     return report(results)
 
 

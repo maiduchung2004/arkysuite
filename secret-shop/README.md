@@ -59,8 +59,9 @@ own tools do, so the emulator window can be covered by other windows.
    and screen size.
 
 If the tool cannot find the emulator (for example BlueStacks with Hyper-V, or an emulator in bridged network mode), type the
-ADB address the emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). With several emulators running, pick
-one in the list under the status line. Google Play Games for PC has no ADB, so the tool cannot use it.
+ADB address the emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). Use **Choose emulator** under
+*Game* to select a specific device, or leave it on **Automatic**. The tool remembers a specific selection and asks you to
+reconnect it or pick another device if it goes offline. Google Play Games for PC has no ADB, so the tool cannot use it.
 
 **Speed:** the tool uses the fastest way it knows for each emulator. In LDPlayer 9 and MuMu Player 12, it can read the screen
 straight from the emulator, and in MEmu from the emulator window; in the others, it takes screenshots through ADB, which is

@@ -154,6 +154,7 @@ class GameWindow:
     MIN_SHARP_W = MIN_SHARP_W              # set_client_size(shrink=True) không thu nhỏ hẹp hơn mức này
     CLICK_MOVE_DELAY = CLICK_MOVE_DELAY
     CLICK_HOLD = CLICK_HOLD                # click() không truyền hold thì giữ chuột ngần ấy giây
+    WHEEL_INTERVAL = 0.03                  # khoảng nghỉ giữa các nấc cuộn
     CHECK_OFFSCREEN = False                # capture() trả None khi một phần vùng game nằm ngoài màn hình (Secret Shop)
     NO_RECT_ERROR = 'err_no_rect'          # khoá lỗi khi click / cuộn mà không có vùng game (Secret Shop: err_minimized)
     ADMIN_ERROR = 'err_need_admin'         # khoá lỗi khi Windows chặn PostMessage (game chạy bằng quyền admin)
@@ -377,7 +378,7 @@ class GameWindow:
         delta = 120 if notches > 0 else -120
         for _ in range(abs(notches)):
             self._post(win32con.WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, win32api.MAKELONG(sx & 0xFFFF, sy & 0xFFFF))
-            time.sleep(0.03)
+            time.sleep(self.WHEEL_INTERVAL)
 
     def drag(self, bx, by0, by1, steps=15):
         """Kéo dọc (dự phòng khi cuộn bằng con lăn không có tác dụng)."""

@@ -190,7 +190,20 @@ class HubTest(unittest.TestCase):
                 f.write(text)
             self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
                                                                 'size': [640, 560], 'accepted': [], 'updates': True, 'checked': 0,
+                                                                'checklist': {'server': '', 'enabled': False, 'progress': {}},
                                                                 'latest': None, 'dismissed': None})
+
+    def test_tray_relaunch_restores_the_hidden_hub(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        with mock.patch.object(ctypes.windll.shell32, 'Shell_NotifyIconW', return_value=True):
+            try:
+                h.hide_to_tray()
+                self.assertEqual(h.root.state(), 'withdrawn')
+                hub.reopen()
+                self.wait(lambda: h.root.state() == 'normal', what='restore from the notification area')
+                self.assertFalse(h.tray_hidden)
+            finally:
+                h.close()
 
     def test_new_version(self):
         """Có bản mới: Arky báo trong bong bóng thoại, nút Download mở trang tải về, × ẩn tới bản sau. Hỏi GitHub tối đa một lần
@@ -674,7 +687,9 @@ class HubTest(unittest.TestCase):
         for lang in ('en', 'vi'):
             h.set_language(lang)
             items, _ = self.menu(got)
-            self.assertEqual([kind for kind, _ in items], ['command', 'checkbutton', 'command', 'separator', 'cascade'])
+            self.assertEqual([kind for kind, _ in items], ['command', 'checkbutton', 'command', 'separator', 'cascade',
+                                                           'separator', 'command', 'command'])
+            self.assertEqual([label for _, label in items[-2:]], [hub.t('menu_checklist'), hub.t('menu_hide')])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…'} & {label for _, label in items}, items)
             h.open_report('bug')                                                    # Báo lỗi
             rw = report.window('secret-shop').report
