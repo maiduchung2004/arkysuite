@@ -12,6 +12,7 @@ SIDES = ('me', 'opp')
 
 CONFIRM = 2          # số lần đọc liên tiếp giống nhau để nhận một thẻ / một ban
 REPLACE = 4          # số lần liên tiếp để thay thẻ đã nhận
+TURN_SETTLE = 0.75   # giây chờ thẻ đối thủ kịp chốt khi màn hình vừa chuyển sang lượt mình / lúc ban
 END_AFTER = 12.0     # giây không thấy màn draft thì coi như trận draft đã xong
 
 
@@ -46,6 +47,7 @@ class Draft:
         self.folder = None                          # nơi watch.Recorder lưu trận này
         self.fixed = {}                             # ô người dùng sửa tay: khoá -> giá trị; máy đọc không ghi đè
         self._run = {}                              # (loại, bên, vị trí) -> (giá trị, số lần liên tiếp)
+        self._wait = None                           # (stage đang chờ chuyển, mốc thời gian bắt đầu chờ)
         self._first = Counter()
         self._prebans = [Counter() for _ in range(4)]
 
@@ -138,20 +140,28 @@ class Tracker:
             self._changed = 0
             events.append(('start', d))
         d.last = t
-        if stage != d.stage:
-            d.stage = stage
-            events.append(('stage', stage))
         for side in SIDES:
             for i, card in enumerate(reading[side]):
                 self._card(d, side, i, card, events)
-        if stage in ('my_turn', 'opp_turn'):
+        waiting = False
+        if self._opp_settling(d, stage):
+            if not d._wait or d._wait[0] != stage:
+                d._wait = (stage, t)
+            waiting = t - d._wait[1] < TURN_SETTLE
+        else:
+            d._wait = None
+        if not waiting and stage != d.stage:
+            d._wait = None
+            d.stage = stage
+            events.append(('stage', stage))
+        if not waiting and stage in ('my_turn', 'opp_turn'):
             # chỉ suy khi các thẻ đã chốt liền nhau từ trên xuống (không sót thẻ nào)
             n = {s: d.count(s) for s in SIDES}
             if all(all(d.picks[s][:n[s]]) for s in SIDES):
                 first = first_picker('me' if stage == 'my_turn' else 'opp', n['me'], n['opp'])
                 if first:
                     d._first[first] += 1
-            for i, p in enumerate(reading['prebans']):
+            for i, p in enumerate(reading['prebans'] or ()):
                 if p['hero']:
                     d._prebans[i][p['hero']] += 1
         elif stage == 'ready':
@@ -176,6 +186,13 @@ class Tracker:
                      for p, k in zip(reading['prebans'] or (), d.read_prebans))
         self._changed = self._changed + 1 if differ >= 2 else 0
         return self._changed >= REPLACE
+
+    @staticmethod
+    def _opp_settling(d, stage):
+        """Đang từ lượt đối thủ chuyển sang lượt mình hoặc lúc ban, nhưng thẻ đối thủ vừa chọn chưa kịp chốt."""
+        if d.stage != 'opp_turn':
+            return False
+        return (stage == 'my_turn' and d.count('opp') <= d.count('me')) or (stage == 'ban' and d.count('opp') < 5)
 
     @staticmethod
     def _same(d, key, value):

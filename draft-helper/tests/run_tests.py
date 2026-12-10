@@ -114,6 +114,36 @@ class Tracking(unittest.TestCase):
         self.assertEqual(tracker.update(END_AFTER, None), [])
         self.assertEqual(tracker.update(END_AFTER + 1, None)[0][0], 'end')
 
+    def test_waits_for_opponent_card_on_turn_switch(self):
+        """Chuyển opp_turn -> my_turn (hoặc ban): giữ tạm lượt đối thủ cho tới khi thẻ đối thủ chốt xong, hoặc quá TURN_SETTLE."""
+        def frame(stage, me=(), opp=()):
+            cards = lambda hs: [{'hero': h, 'state': 'locked' if h else 'empty', 'dimmed': False}
+                                for h in [*hs, *([None] * (5 - len(hs)))]]
+            return {'stage': stage, 'me': cards(me), 'opp': cards(opp), 'prebans': [{'hero': None}] * 4}
+
+        tracker = Tracker()
+        tracker.update(0.0, frame('opp_turn'))
+        tracker.update(0.25, frame('opp_turn'))
+        self.assertEqual(tracker.draft.stage, 'opp_turn')
+        # Frame đầu báo my_turn nhưng thẻ #1 của đối thủ mới thấy lần 1 (chưa đủ CONFIRM) -> giữ opp_turn
+        ev1 = tracker.update(10.0, frame('my_turn', opp=['c0001']))
+        self.assertEqual((tracker.draft.stage, ev1), ('opp_turn', []))
+        # Frame sau thẻ đối thủ đủ CONFIRM -> chốt thẻ và chuyển sang my_turn ngay cùng lúc
+        ev2 = tracker.update(10.25, frame('my_turn', opp=['c0001']))
+        self.assertEqual((tracker.draft.stage, tracker.draft.picks['opp'][0]), ('my_turn', 'c0001'))
+        self.assertEqual([k for k, _ in ev2], ['pick', 'stage'])
+
+        # Nếu thẻ đối thủ mãi không đọc được -> sau TURN_SETTLE vẫn chuyển sang my_turn để người dùng sửa tay
+        tracker2 = Tracker()
+        tracker2.update(0.0, frame('opp_turn'))
+        tracker2.update(0.25, frame('opp_turn'))
+        tracker2.update(10.0, frame('my_turn'))
+        self.assertEqual(tracker2.draft.stage, 'opp_turn')
+        tracker2.update(10.5, frame('my_turn'))
+        self.assertEqual(tracker2.draft.stage, 'opp_turn')
+        ev_timeout = tracker2.update(10.8, frame('my_turn'))
+        self.assertEqual((tracker2.draft.stage, ev_timeout), ('my_turn', [('stage', 'my_turn')]))
+
 
 class Corrections(unittest.TestCase):
     def reads(self):
@@ -1030,7 +1060,7 @@ class Interface(unittest.TestCase):
         details = rw.widgets['details_box'].get('1.0', 'end-1c')
         self.assertEqual(details, report.details_text(a.report_ctx, 'vi'))
         self.assertIn(' · Draft Helper · language vi\n', details)
-        for line in ('Compact: off', 'Automatic update: off', 'Account: not set', 'Game window: loading', 'Last error: none'):
+        for line in ('Compact: off', 'Automatic update: on', 'Account: not set', 'Game window: loading', 'Last error: none'):
             self.assertIn('\n' + line, details)
         self.assertRegex(details, r'\nMatch data: \d{1,3}(,\d{3})* matches, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, learned \d{4}-\d\d-\d\d \d\d:\d\d\n')
         # bản gọn (08/12): ô thông tin kỹ thuật đóng sẵn, nút chữ Xem ▸ / Ẩn ▾ mở / đóng
@@ -1130,7 +1160,7 @@ class Interface(unittest.TestCase):
             texts = [z.read(n).decode('utf-8') for n in z.namelist()]
             self.assertIn('nick_no=<player> failed for <player>', z.read('logs/app_error.log').decode('utf-8'))
             self.assertEqual(z.read('settings.txt').decode('utf-8').splitlines(),
-                             ['theme: light', 'topmost: true', 'compact: false', 'sound: true', 'auto_update: false', 'players: 1000',
+                             ['theme: light', 'topmost: true', 'compact: false', 'sound: true', 'auto_update: true', 'players: 1000',
                               'language: (not set)'])
         with zipfile.ZipFile(report.make_zip(a.report_ctx, True)) as z:      # tích ảnh: thêm ảnh và draft.json của lượt draft
             self.assertEqual(sorted(z.namelist()), ['details.txt', 'drafts/20261208_201500_123/01_pick.jpg',
@@ -1268,7 +1298,7 @@ class Interface(unittest.TestCase):
         """settings.json sửa tay: giá trị sai kiểu thì dùng mặc định, không làm hỏng tool lúc mở. Trước đây list / dict ở
         theme, language, players làm phép `in` báo lỗi (unhashable), còn 1000.0 lọt qua rồi thành --players 1000.0."""
         path = self.path('settings.json')
-        good = {'theme': 'light', 'topmost': False, 'compact': True, 'sound': False, 'auto_update': True, 'players': 2000,
+        good = {'theme': 'light', 'topmost': False, 'compact': True, 'sound': False, 'auto_update': False, 'players': 2000,
                 'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi',
                 'my_grade': 'legend', 'opp_grade': 'gold', 'rule': 'rta_cs_dodge_down_desc'}
         bad = {'theme': ['light'], 'topmost': 1, 'compact': 'yes', 'sound': None, 'auto_update': 1.0, 'players': 2000.0,
@@ -1354,7 +1384,12 @@ class Interface(unittest.TestCase):
         self.assertEqual(app.update_since({'since': day(2), 'finished': day(6)}, now), day(2))
         for since in (None, day(8)):
             self.assertEqual(app.update_since({'since': since, 'finished': day(9)}, now), now - datetime.timedelta(hours=20))
-        self.assertEqual(app.load_update(self.path('none.json')), {'since': None, 'finished': None})
+        self.assertEqual(app.load_update(self.path('none.json')), {'since': None, 'finished': None, 'art': None})
+        self.assertTrue(app.art_due({'since': None, 'finished': None, 'art': None}, now))
+        self.assertFalse(app.art_due({'since': None, 'finished': day(0.5), 'art': None}, now))
+        self.assertTrue(app.art_due({'since': None, 'finished': day(1.5), 'art': None}, now))
+        self.assertFalse(app.art_due({'since': None, 'finished': day(2.0), 'art': day(0.5)}, now))
+        self.assertTrue(app.art_due({'since': None, 'finished': day(2.0), 'art': day(1.1)}, now))
 
     def test_updates_by_itself(self):
         """Quá hạn thì tự chạy; đóng tool giữa chừng không hỏi và lần sau làm tiếp từ cùng mốc; xong rồi thì thôi."""
@@ -1368,10 +1403,7 @@ class Interface(unittest.TestCase):
             return made[-1]
         with mock.patch.object(app, 'Updater', updater), mock.patch.object(app.messagebox, 'askyesno') as ask:
             a = self.open(start=False)
-            a.auto_check()
-            self.assertIsNone(a.updater)                                # mặc định không tự cập nhật
-            a.auto_var.set(True)
-            a.toggle_auto()
+            self.assertTrue(a.cfg['auto_update'])                       # mặc định bật tự cập nhật
             with real_python():
                 a.auto_check()
                 self.wait(a, lambda: made and made[0].proc)
@@ -1398,6 +1430,23 @@ class Interface(unittest.TestCase):
             self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật
             a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['auto_update'])
+        self.assertEqual(self.errors, [])
+
+    def test_art_checks_daily_between_full_updates(self):
+        """Giữa hai đợt cập nhật dữ liệu 3 ngày, mỗi ngày tự chạy nhanh art.py một lần và nạp lại khi có ảnh mới."""
+        state = self.path('update.json')
+        app.save_update({'since': None, 'finished': datetime.datetime.now() - datetime.timedelta(days=2), 'art': None}, state)
+        calls, reloaded = [], []
+        a = self.open(start=False)
+        with mock.patch.object(art, 'update', side_effect=lambda log=print: (calls.append(1), 2)[1]), \
+                mock.patch.object(a, 'use_new_art', side_effect=lambda: reloaded.append(1)):
+            a.auto_check()
+            self.wait(a, lambda: not a.art_busy and len(reloaded) == 1)
+            self.assertEqual((len(calls), len(reloaded)), (1, 1))
+            self.assertIsNotNone(app.load_update(state)['art'])
+            a.auto_check()                                              # vừa kiểm xong: không chạy lại trong ngày
+            self.assertEqual((len(calls), a.art_busy), (1, False))
+        a.close()
         self.assertEqual(self.errors, [])
 
     def test_speed_tab(self):
