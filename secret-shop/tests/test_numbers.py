@@ -22,8 +22,11 @@ def main():
              (('live_20261115_1280', 'gold_170080100.png'), (170080100, 23811)),
              (('live_20261115_1280', 'gold_141930375_partial.png'), (141930375, 21169))]
     for path, want in cases:
-        got = v.read_resources(frame(*path))
+        img = frame(*path)
+        got = v.read_resources(img)
         results.append((f'khung lỗi {path[-1]}: đọc đúng {want}', got == want, str(got)))
+        individual = tuple(v.read_resource(img, which, expected) for which, expected in enumerate(want))
+        results.append((f'khung lỗi {path[-1]}: đọc riêng từng tài nguyên', individual == want, str(individual)))
 
     # 17/11, cửa sổ 1024px: dấu "+" trắng trên icon Skystone sát con số bị bộ đọc 2 khớp nhầm thành "1" ("119,844")
     img = frame('live_20261117_1024', 'sky_19844_plus_sign.png')

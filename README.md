@@ -80,6 +80,11 @@ Needs Python 3.12 on Windows.
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
+When running the current source tree, click the version number under Arky to open **Checklist** or **Hide in notification area**.
+These two options are still in development. Select your server and enable
+reminders to get one Windows notification per reset period for unfinished tasks, during the final two hours. Reminders run while
+Arkysuite is open, including when it is hidden in the notification area.
+
 `build_exe.bat` builds `dist\Arkysuite-Setup.exe` and its SHA-256. It requires [Inno Setup 6](https://jrsoftware.org/isdl.php) and reads
 `VERSION` from [`shared/hub_link.py`](shared/hub_link.py). Use the same number with a `v` prefix for the release tag. After steps 1
 and 2, `python tests\run_tests.py` tests the shared window without opening the game.

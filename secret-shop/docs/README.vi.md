@@ -57,8 +57,9 @@ sổ giả lập có thể bị cửa sổ khác che.
 3. Mở game (tiếng Anh) ở Secret Shop, rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
 
 Nếu tool không tìm thấy giả lập (ví dụ BlueStacks dùng Hyper-V, hoặc giả lập để mạng kiểu bridge), nhập địa chỉ ADB mà giả lập
-hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). Mở nhiều giả lập cùng lúc thì chọn một máy trong danh sách
-dưới dòng trạng thái. Google Play Games trên PC không có ADB nên tool không dùng được.
+hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). Dùng mục **Chọn giả lập** trong khung *Game* để chọn một máy
+cụ thể, hoặc để **Tự động**. Tool ghi nhớ máy đã chọn. Khi máy đó mất kết nối, hãy mở lại máy hoặc chọn máy khác.
+Google Play Games trên PC không có ADB nên tool không dùng được.
 
 **Tốc độ:** tool dùng cách nhanh nhất mà tool biết cho từng giả lập. Với LDPlayer 9 và MuMu Player 12, tool có thể đọc màn hình
 thẳng từ giả lập, với MEmu thì đọc từ cửa sổ giả lập; với các giả lập khác, tool chụp màn hình qua ADB nên chậm hơn. Tool bấm và

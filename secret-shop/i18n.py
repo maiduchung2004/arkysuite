@@ -236,6 +236,10 @@ STRINGS = {
     'sec_game': {'vi': 'Game', 'en': 'Game'},
     'src_steam': {'vi': 'Steam', 'en': 'Steam'},
     'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
+    'emu_choose': {'vi': 'Chọn giả lập', 'en': 'Choose emulator'},
+    'emu_auto': {'vi': 'Tự động', 'en': 'Automatic'},
+    'emu_choice_offline': {'vi': '{name} (chưa kết nối)', 'en': '{name} (not connected)'},
+    'emu_preferred_missing': {'vi': 'Máy đã chọn chưa kết nối', 'en': 'Selected emulator is not connected'},
     'emu_found': {'vi': '{name} ({w} × {h})', 'en': '{name} ({w} × {h})'},
     'emu_found_nosize': {'vi': '{name} (chưa có màn hình)', 'en': '{name} (screen not ready)'},
     'emu_none': {'vi': 'Không thấy giả lập đang chạy', 'en': 'No emulator is running'},
@@ -278,6 +282,9 @@ STRINGS = {
         'vi': 'Không kết nối được giả lập. Bật ADB trong giả lập (bấm "Cách bật ADB") rồi bấm Tìm lại.',
         'en': 'Cannot connect to the emulator. Turn on ADB in the emulator (see "How to turn on ADB"), then press '
               'Find again.'},
+    'err_emu_preferred_missing': {
+        'vi': 'Mở lại giả lập đã chọn rồi bấm Tìm lại, hoặc chọn máy khác trong mục Game.',
+        'en': 'Reopen the selected emulator and press Find again, or choose another emulator under Game.'},
     'err_emu_no_game': {
         'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở game, vào Secret Shop rồi bấm lại.',
         'en': 'Epic Seven is not open in the emulator ({name}). Open the game on the Secret Shop, then try again.'},
@@ -422,10 +429,10 @@ STRINGS = {
     'status_wait_offscreen': {'vi': 'Đang chờ: game tràn ra ngoài màn hình', 'en': 'Waiting: the game is off-screen'},
     'status_wait_small': {'vi': 'Đang chờ: cửa sổ game quá nhỏ', 'en': 'Waiting: the game window is too small'},
     'hint_first_run': {
-        'vi': 'Bắt đầu thế nào: 1) Mở game, vào Secret Shop và đóng hết popup. 2) Bấm Quét thử để chắc tool đọc đúng số '
-              'vàng / Skystone. 3) Tích vật phẩm cần mua, đặt giới hạn rồi bấm Bắt đầu.',
-        'en': 'Getting started: 1) Open the game on the Secret Shop and close all popups. 2) Press Test scan to check the '
-              'tool reads your gold / Skystone correctly. 3) Tick the items to buy, set your limits, press Start.'},
+        'vi': 'Vào Secret Shop, đóng popup. Bấm Quét thử để kiểm tra vàng và Skystone. '
+              'Chọn vật phẩm, đặt giới hạn rồi bấm Bắt đầu.',
+        'en': 'Open Secret Shop and close any pop-ups. Use Test scan to check gold and Skystone. '
+              'Choose items, set limits, then press Start.'},
     'status_done': {'vi': 'Đã xong', 'en': 'Finished'},
     'status_failed': {'vi': 'Dừng do lỗi', 'en': 'Stopped by an error'},
     'card_time': {'vi': 'Thời gian', 'en': 'Elapsed'},

@@ -96,7 +96,7 @@ RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG_MAX_IMAGES = 300
 DIAG_KEEP_RUNS = 5
 HISTORY_PENDING = 'history_pending.csv'    # dòng lịch sử chưa ghi được vì history.csv đang bị khoá (Excel)
-SCROLL_SETTLE = 0.05                     # nghỉ sau khi cuộn (đo 14/11: danh sách dừng ngay khi lệnh cuộn xong)
+SCROLL_SETTLE = 0.02                     # Steam: nghỉ sau nấc cuối rồi chụp để kiểm tra danh sách đứng yên
 # Click (CLICK_MOVE_DELAY, CLICK_HOLD) và bề rộng tool tự phóng cửa sổ game (MIN_SHARP_W): xem steam_window
 MIN_CONTENT_W = 720                      # nhỏ hơn thì chữ số quá nhỏ để đọc chắc chắn
 WAIT_USER_TIMEOUT = 300.0                # chờ người dùng mở lại / kéo cửa sổ game vào màn hình
@@ -221,6 +221,7 @@ class GameWindow(steam_window.GameWindow):
     game nằm ngoài màn hình, click khi không có vùng game báo err_minimized, lỗi là BotError theo ngôn ngữ đang chọn."""
     CHECK_OFFSCREEN = True
     NO_RECT_ERROR = 'err_minimized'
+    WHEEL_INTERVAL = 0.008
 
     def error(self, key):
         return BotError(t(key))
@@ -395,6 +396,11 @@ class Vision:
         if gold_box is None:
             return None, None
         return self.numbers.read(img, gold_box, expect[0]), self.numbers.read(img, stone_box, expect[1])
+
+    def read_resource(self, img, which, expected=None):
+        """Dùng cùng vùng nhận diện và bộ đọc số cho tài nguyên đang kiểm tra."""
+        box = self.resource_boxes(img)[which]
+        return self.numbers.read(img, box, expected) if box is not None else None
 
 
 # ================================================================== Cấu hình & thống kê
@@ -848,7 +854,7 @@ class ShopBot:
         while time.time() < deadline:
             if img is None:
                 img = self.grab()
-            val = self.vision.read_resources(img)[which] if self.vision.is_shop(img) else None
+            val = self.vision.read_resource(img, which) if self.vision.is_shop(img) else None
             img = None
             vals = (vals + [val])[-3:]
             if len(vals) == 3 and vals[0] is not None and vals.count(vals[0]) == 3:
@@ -870,7 +876,7 @@ class ShopBot:
         self._set_resource(which, val)
         return val
 
-    def wait_result(self, which, expected, settled_ok, timeout=SERVER_TIMEOUT, before=None):
+    def wait_result(self, which, expected, settled_ok, timeout=SERVER_TIMEOUT, before=None, first_frame=None):
         """Chờ server trả kết quả sau khi xác nhận mua / refresh.
         Trạng thái 'đã ổn định' = màn hình shop + không còn chuyển động + settled_ok(ảnh) đúng
         (danh sách đã đổi / dòng đã bán). Khi đã ổn định:
@@ -882,7 +888,8 @@ class ShopBot:
           'unread'   : ổn định 2s mà không đọc được số nào.
         Màn hình shop bị phủ tối (game chờ server / báo mất kết nối) -> chờ thêm, tối đa CONNECTION_WAIT giây; game báo
         mất kết nối -> chạm vào dải thông báo để game kết nối lại (không bấm lại Refresh / Buy).
-        Hết giờ -> 'timeout' ('connection' nếu game đã báo mất kết nối). Trả về (trạng_thái, ảnh, giá_trị)."""
+        Hết giờ -> 'timeout' ('connection' nếu game đã báo mất kết nối). Trả về (trạng_thái, ảnh, giá_trị).
+        `first_frame`: ảnh vừa thấy popup đóng, dùng làm khung đầu tiên để so chuyển động."""
         prev = None
         vals = []
         last = None
@@ -899,7 +906,8 @@ class ShopBot:
                 self.log(t('log_reconnected'))
             return result
         while time.time() < deadline:
-            img = self.grab()
+            img = self.grab() if first_frame is None else first_frame
+            first_frame = None
             small = self._small(img)
             calm = prev is not None and np.abs(small - prev).mean() < STILL_DIFF
             prev = small
@@ -921,7 +929,7 @@ class ShopBot:
                 continue
             now = time.time()
             since = since or now
-            val = self.vision.read_resources(img, (expected, None) if which == 0 else (None, expected))[which]
+            val = self.vision.read_resource(img, which, expected)
             if val is not None:
                 last = val
                 read_any = True
@@ -1021,15 +1029,17 @@ class ShopBot:
             self.log(t('log_reconnected'))
         return found
 
-    def wait_settled(self, point, timeout=1.5, interval=0.04):
-        """Chờ vùng quanh nút `point` hết animation (popup mở ra có hiệu ứng ~0.1-0.2s)."""
+    def wait_settled(self, point, timeout=1.5, interval=0.04, first_frame=None):
+        """Chờ vùng quanh nút `point` hết animation, có thể bắt đầu bằng ảnh vừa thấy popup."""
         x, y = point
         region = (slice(max(0, y - 22), y + 22), slice(max(0, x - 75), x + 75))
         prev = None
         calm = 0
         deadline = time.time() + timeout
         while time.time() < deadline:
-            cur = self.grab()[region].astype(np.int16)
+            img = self.grab() if first_frame is None else first_frame
+            first_frame = None
+            cur = img[region].astype(np.int16)
             if prev is not None and np.abs(cur - prev).mean() < 1.0:
                 calm += 1
                 if calm >= 3:
@@ -1039,29 +1049,33 @@ class ShopBot:
             prev = cur
             self.nap(interval)
 
-    def close_popup(self, confirm_point, is_popup, attempts=3, timeout=2.5, check=None, before_tap=None):
+    def close_popup(self, confirm_point, is_popup, attempts=3, timeout=2.5, check=None, before_tap=None, first_frame=None):
         """Bấm nút của popup tới khi popup đóng. Chỉ bấm lại khi popup vẫn còn.
+        Trả về (trạng thái, ảnh popup vừa đóng). Trạng thái là True nếu đã đóng, False nếu vẫn mở.
         `check(ảnh)`: điều kiện popup phải còn đúng nếu bot phải chờ chuột thật ngay trước khi bấm (mặc định is_popup).
         `before_tap()`: xét sau khi nút đã đứng yên, rồi xét lại ngay trước khi bấm (trong click(), sau lúc nghỉ
-        TAP_DELAY / chờ chuột); trả về False thì không bấm, trả về None."""
+        TAP_DELAY / chờ chuột). Nếu callback trả về False thì dừng với trạng thái None."""
         for _ in range(attempts):
-            self.wait_settled(confirm_point)
+            self.wait_settled(confirm_point, first_frame=first_frame)
+            first_frame = None
             if before_tap is not None and not before_tap():
-                return None
+                return None, None
             if self.click(*confirm_point, check=check or is_popup, before_tap=before_tap) is False:
-                return None
-            if self.wait_for(lambda im: not is_popup(im), timeout=timeout) is not None:
-                return True
-            if not is_popup(self.grab()):
-                return True
-        return False
+                return None, None
+            img = self.wait_for(lambda im: not is_popup(im), timeout=timeout)
+            if img is not None:
+                return True, img
+            img = self.grab()
+            if not is_popup(img):
+                return True, img
+        return False, None
 
     def scroll_list(self, to_top, on_arrive=None, img=None):
         """Cuộn danh sách lên đầu / xuống cuối.
         Các dòng cách nhau 109px nhưng quãng cuộn là 163px, nên vị trí icon đồng vàng có thể trông
         như 'cuối' khi mới cuộn được nửa dòng. Vì vậy luôn xác nhận bằng cách cuộn thêm: tới tận cùng
         thì danh sách không nhúc nhích nữa.
-        Giả lập (ADB): không vuốt xác nhận (mỗi lần vuốt thấy rõ trên game và mất ~0,8 giây). Một lần vuốt (300px) dài
+        Giả lập (ADB): không vuốt xác nhận. Một lần vuốt (tối đa 300px) dài
         hơn cả quãng cuộn (162px), nên ngay sau lần vuốt về phía đích danh sách nằm đúng ở tận cùng; refresh xong thì
         game đưa danh sách mới về đầu (self._list_end). Chưa chắc (bắt đầu chạy, sau tạm dừng, người dùng có thể đã
         cuộn, không có `img`) thì vẫn vuốt một lần dù list_position đã báo tới nơi: danh sách lệch đúng một dòng cũng
@@ -1235,7 +1249,7 @@ class ShopBot:
                     self.trace(f'buy popup: {name} matched {item_score:.2f} once the popup finished opening')
         if item_score < POPUP_ITEM_THRESHOLD:
             path = self.save_debug(popup, 'buy_wrong_item')
-            closed = self.close_popup(BUY_CANCEL, self.vision.is_buy_popup)
+            closed, _ = self.close_popup(BUY_CANCEL, self.vision.is_buy_popup)
             raise BotError(t('err_wrong_item' if closed else 'err_wrong_item_open', name=name, score=item_score,
                              path=path))
 
@@ -1243,14 +1257,16 @@ class ShopBot:
             return self.vision.is_buy_popup(im) and self.vision.popup_item_score(im, key) >= POPUP_ITEM_THRESHOLD
 
         self.diag(popup, f'buy_{key}_popup')
-        if not self.close_popup(BUY_CONFIRM, self.vision.is_buy_popup, check=same_popup):
+        closed, after_popup = self.close_popup(BUY_CONFIRM, self.vision.is_buy_popup, check=same_popup,
+                                              first_frame=popup)
+        if not closed:
             raise BotError(t('err_buy_popup_stuck'))
 
         expected = gold_before - price if gold_before is not None else None
         stopped = False
         try:
             img = self.confirm('buy', 0, gold_before, expected, lambda im: not self.vision.buy_available(im, by),
-                               f'buy_{key}', name=name)
+                               f'buy_{key}', first_frame=after_popup, name=name)
         except StopRequested:       # đã bấm Confirm: game đã trừ vàng dù tool chưa kịp thấy kết quả
             stopped = True
             self.log(t('log_stop_unconfirmed'), 'warn')
@@ -1277,18 +1293,19 @@ class ShopBot:
         self.diag(views.get('bottom'), 'refresh_before')
         if self.stopping:           # bấm Dừng lúc đang đọc Skystone: chưa refresh thì thôi
             raise StopRequested()
-        if self.click_until(REFRESH_BTN, self.vision.is_refresh_popup) is None:
+        popup = self.click_until(REFRESH_BTN, self.vision.is_refresh_popup)
+        if popup is None:
             path = self.save_debug(self.grab(), 'refresh_no_popup')
             raise BotError(t('err_no_refresh_popup', path=path))
         # bấm Dừng lúc popup đang mở: bấm Cancel, không tốn Skystone (xét lại ngay trước khi bấm Confirm)
-        self.wait_settled(REFRESH_CONFIRM)
         if self.stopping:
             self.close_popup(REFRESH_CANCEL, self.vision.is_refresh_popup)
             self.log(t('log_refresh_cancelled'), 'warn')
             raise StopRequested()
         # Chỉ bấm Confirm 1 lần: popup còn hiện có thể do server chậm, bấm lại có thể refresh 2 lần
-        closed = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, attempts=1, timeout=SERVER_TIMEOUT,
-                                  before_tap=lambda: not self.stopping)
+        closed, after_popup = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, attempts=1,
+                                               timeout=SERVER_TIMEOUT, before_tap=lambda: not self.stopping,
+                                               first_frame=popup)
         if closed is None:          # bấm Dừng trước khi kịp bấm Confirm (chờ nút đứng yên / click() nghỉ) -> Cancel
             self.close_popup(REFRESH_CANCEL, self.vision.is_refresh_popup)
             self.log(t('log_refresh_cancelled'), 'warn')
@@ -1304,7 +1321,7 @@ class ShopBot:
         expected = stone_before - REFRESH_COST if stone_before is not None else None
         stopped = False
         try:
-            img = self.confirm('refresh', 1, stone_before, expected, new_list, 'refresh')
+            img = self.confirm('refresh', 1, stone_before, expected, new_list, 'refresh', first_frame=after_popup)
         except StopRequested:       # đã bấm Confirm: game đã trừ Skystone dù tool chưa kịp thấy kết quả
             stopped = True
             self.log(t('log_stop_unconfirmed'), 'warn')
@@ -1315,11 +1332,11 @@ class ShopBot:
             raise StopRequested()
         return img
 
-    def confirm(self, kind, which, before, expected, settled_ok, tag, **names):
+    def confirm(self, kind, which, before, expected, settled_ok, tag, *, first_frame=None, **names):
         """Chờ server xác nhận mua / refresh (`kind` 'buy' / 'refresh'; `which` 0 = vàng, 1 = Skystone) rồi cập nhật số.
         Không xác nhận được -> dừng (báo rõ nếu game mất kết nối); không đọc được số -> dùng số dự kiến.
         Trả về ảnh cuối cùng."""
-        status, img, after = self.wait_result(which, expected, settled_ok, before=before)
+        status, img, after = self.wait_result(which, expected, settled_ok, before=before, first_frame=first_frame)
         self.diag(img, f'{tag}_result_{status}')
         if status in ('timeout', 'mismatch', 'connection'):
             path = self.save_debug(img if img is not None else self.grab(), f'{kind}_unverified')
@@ -1396,7 +1413,8 @@ class ShopBot:
                 if self.pause_point():          # người dùng có thể đã mua / refresh tay: quét lại từ đầu
                     img = None
                     continue
-                self.baseline(1)
+                # Dùng ảnh vừa quét nửa dưới làm khung đầu tiên trong ba khung đọc Skystone.
+                self.baseline(1, img)
                 stop_reason = self.limit_before_refresh()
                 if stop_reason:
                     reason = stop_reason

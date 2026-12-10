@@ -25,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
 from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, single_instance, use_logo      # noqa: E402
 from lang import Lang, detect as detect_language    # noqa: E402
+from checklist import Checklist, SERVERS           # noqa: E402
+from tray import Tray, reopen                       # noqa: E402
 import report                                       # noqa: E402  (Báo lỗi / Góp ý: chỉ dùng thư viện có sẵn)
 import support                                      # noqa: E402
 from report import log_tail, mix, rgb, version_tuple    # noqa: E402  (tests gọi hub.<tên>)
@@ -86,6 +88,12 @@ STRINGS = {
     'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
     'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
+    'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
+    'menu_hide': {'en': 'Hide in notification area', 'vi': 'Ẩn xuống khay hệ thống'},
+    'menu_restore': {'en': 'Open Arkysuite', 'vi': 'Mở Arkysuite'},
+    'menu_exit': {'en': 'Exit Arkysuite', 'vi': 'Thoát Arkysuite'},
+    'tray_failed': {'en': 'Windows could not show the Arkysuite tray icon.',
+                    'vi': 'Windows không hiện được biểu tượng Arkysuite trong khay hệ thống.'},
 }
 _text = Lang(STRINGS, LANGUAGES)
 t = _text.t
@@ -177,12 +185,19 @@ def load_settings(path=SETTINGS):
     got = got if isinstance(got, dict) else {}
     pairs = {k: got.get(k) for k in ('pos', 'size')}
     accepted = got.get('accepted') if isinstance(got.get('accepted'), list) else []
+    checklist = got.get('checklist')
+    checklist = checklist if isinstance(checklist, dict) else {}
+    progress = checklist.get('progress')
+    progress = {k: v for k, v in progress.items() if k in SERVERS and isinstance(v, dict)} if isinstance(progress, dict) else {}
+    server = checklist.get('server')
     good = {k: v for k, v in pairs.items() if isinstance(v, list) and len(v) == 2 and all(type(n) is int for n in v)}
     return {'theme': got.get('theme') if got.get('theme') in ('light', 'dark') else 'dark',
             'language': got.get('language') if got.get('language') in LANGUAGES else detect_language(),
             'tool': got.get('tool') if got.get('tool') in [t[0] for t in TOOLS] else TOOLS[0][0],
             'pos': good.get('pos'), 'size': good.get('size') or [640, 560],
             'accepted': [k for k in CLICKERS if k in accepted],
+            'checklist': {'server': server if isinstance(server, str) and server in SERVERS else '',
+                          'enabled': checklist.get('enabled') is True, 'progress': progress},
             'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,           # báo khi có bản mới
             'checked': got.get('checked') if type(got.get('checked')) is int else 0,                    # lần cuối hỏi GitHub
             'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
@@ -332,6 +347,7 @@ class Hub:
         self.crash = ''                             # lỗi gần nhất của chính cửa sổ chung (traceback), cho báo lỗi
         root.report_callback_exception = self.crashed       # lỗi trong hàm Tk gọi: ghi vào logs/hub.log, mời báo lỗi
         self.inbox, self.page, self.closing, self.brushes = queue.Queue(), None, False, False
+        self.tray, self.tray_hidden = None, False
         self.back, self.refused = None, False       # tool để quay lại khi không đồng ý; không đồng ý mà chưa có tool nào để quay lại
         self.scale = root.winfo_fpixels('1i') / 96
         root.title(TITLE)
@@ -380,6 +396,9 @@ class Hub:
         self.news_button.bind('<Button-1>', lambda e: webbrowser.open(RELEASES))
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
+        self.checklist = Checklist(root, self.cfg['checklist'], self.save, self.notify_checklist,
+                                   lambda: self.cfg['language'])
+        root.bind('<Destroy>', self.destroy_tray, add='+')
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
             root.geometry('+{}+{}'.format(*pos))
@@ -570,7 +589,64 @@ class Hub:
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)
+        menu.add_separator()
+        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
+        menu.add_command(label=t('menu_hide'), command=self.hide_to_tray)
         menu.tk_popup(event.x_root, event.y_root)
+
+    def show_tray(self):
+        try:
+            if not self.tray:
+                self.tray = Tray(self.root, os.path.join(HERE, 'assets', 'arkysuite.ico'), self.restore_from_tray,
+                                 self.tray_menu, self.checklist.open, self.reopen_from_tray)
+            return self.tray.show()
+        except OSError:
+            return False
+
+    def hide_to_tray(self):
+        if not self.show_tray():
+            messagebox.showerror(TITLE, t('tray_failed'), parent=self.root)
+            return
+        if self.root.state() == 'normal':
+            self.cfg['pos'] = [self.root.winfo_x(), self.root.winfo_y()]
+        if self.checklist.window:
+            self.checklist.close_window()
+        self.tray_hidden = True
+        self.root.withdraw()
+
+    def restore_from_tray(self):
+        self.tray_hidden = False
+        if not any(page.state.get('hidden') for page in self.pages):
+            self.root.deiconify()
+            self.root.lift()
+
+    def reopen_from_tray(self):
+        if self.tray_hidden:
+            self.restore_from_tray()
+
+    def tray_menu(self, x, y):
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label=t('menu_restore'), command=self.restore_from_tray)
+        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
+        menu.add_separator()
+        menu.add_command(label=t('menu_exit'), command=self.exit_from_tray)
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def exit_from_tray(self):
+        self.restore_from_tray()
+        self.close()
+
+    def notify_checklist(self, title, body):
+        return not self.closing and self.show_tray() and self.tray.notify(title, body)
+
+    def destroy_tray(self, event):
+        if event.widget is self.root:
+            self.checklist.close()
+            if self.tray:
+                self.tray.close()
 
     # ------------------------------------------------------------ ngôn ngữ chung
     def use_language(self, code):
@@ -712,6 +788,10 @@ class Hub:
     # ------------------------------------------------------------ tin của các tool
     def poll(self):
         self.poll_job = self.root.after(50, self.poll)
+        if self.tray:
+            self.tray.poll()
+            if not self.tray.window:
+                return
         while not self.updates.empty():
             got = self.updates.get()
             if isinstance(got, tuple):              # ('manual', tag): người dùng bấm Kiểm tra bản cập nhật
@@ -743,7 +823,7 @@ class Hub:
         if 'hidden' in message:
             if message['hidden']:
                 self.root.withdraw()
-            else:
+            elif not self.tray_hidden:
                 self.root.deiconify()
                 self.root.lift()
         if {'busy', 'ready'} & set(message):
@@ -775,7 +855,7 @@ class Hub:
         self.tell_busy()
         if self.closing:
             return self.close_next()
-        if was_hidden:
+        if was_hidden and not self.tray_hidden:
             self.root.deiconify()
         if page is self.page:
             self.show()
@@ -928,6 +1008,7 @@ def main():
         pass
     mutex = single_instance('Local\\E7Tools', TITLE)        # chỉ một cửa sổ chung (hub_link.single_instance)
     if not mutex:
+        reopen()
         return 0
     root = tk.Tk()
     try:

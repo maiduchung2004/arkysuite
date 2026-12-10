@@ -33,7 +33,7 @@ def run(v, first, later):
     def close_popup(point, is_popup, check=None, **k):
         if point == e7bot.BUY_CONFIRM:
             raise Reached()             # qua được bước kiểm tra món -> sắp bấm Buy trong popup
-        return True
+        return True, later
     bot.close_popup = close_popup
     t0 = time.time()
     try:
