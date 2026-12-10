@@ -262,7 +262,10 @@ class Board(tk.Canvas):
                 y, tag = top + px(46) + i * (size + px(4)), f'preban{side}{i}'
                 self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=c['slot']), tags=tag)
                 if d.prebans[side][i] is None:
-                    self.create_text(x, y, text='+', fill=c['accent'] if c['slot'] else c['muted'], font=(FONT, 12), tags=tag)
+                    cx, cy, arm = round(x), round(y), max(4, px(5))
+                    plus_color, plus_w = c['accent'] if c['slot'] else c['muted'], max(1, round(px(1.5)))
+                    self.create_line(cx - arm, cy, cx + arm + 1, cy, fill=plus_color, width=plus_w, tags=tag)
+                    self.create_line(cx, cy - arm, cx, cy + arm + 1, fill=plus_color, width=plus_w, tags=tag)
 
     def _win(self, mid, win, c):
         """Thanh khả năng thắng ở đầu cột giữa: phần của mình bên trái, của đối thủ bên phải, cùng màu với số bên dưới."""

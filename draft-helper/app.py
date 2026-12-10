@@ -51,7 +51,7 @@ LOGS = os.path.join(art.DATA, 'logs')
 SETTINGS = os.path.join(art.DATA, 'settings.json')
 TURN_SOUND = os.path.join(HERE, 'assets', 'turn.wav')            # tới lượt mình pick
 BAN_SOUND = os.path.join(HERE, 'assets', 'ban.wav')              # tới lúc ban
-DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': False, 'players': 1000, 'pos': None, 'account': None,
+DEFAULTS = {'theme': 'dark', 'topmost': True, 'compact': False, 'sound': True, 'auto_update': True, 'players': 1000, 'pos': None, 'account': None,
             'language': None,           # language None: theo ngôn ngữ của Windows
             'my_grade': None, 'opp_grade': None, 'rule': None}      # hạng hai bên (advisor.GRADES), luật Warfare; None = không rõ / không có
 # luật Warfare đã gặp trong lịch sử đấu (mã của game -> khoá chữ); luật lạ thì ghi theo mã (rule_text)
@@ -59,7 +59,7 @@ WARFARE_GRADES = advisor.GRADES[:advisor.GRADES.index('champion') + 1]      # lu
 RULE_TEXT = {'rta_cs_heal_shield_up_desc': 'rule_heal_shield', 'rta_cs_dodge_down_desc': 'rule_dodge_down',
              'rta_cs_resist_up_50_desc': 'rule_resist_50', 'rta_cs_soulburn_dmg_up_desc': 'rule_soulburn'}
 UPDATE_STATE = os.path.join(art.DATA, 'data', 'update.json')
-AUTO_DAYS, RESUME_DAYS = 3, 7       # tự cập nhật khi lần trước quá chừng này ngày; lần dở dang cũ hơn chừng này thì làm lại từ đầu
+AUTO_DAYS, ART_DAYS, RESUME_DAYS = 3, 1, 7       # tự cập nhật dữ liệu / kiểm ảnh tướng mới / bỏ lần dở dang quá cũ
 AUTO_FIRST, AUTO_NEXT = 60_000, 1_800_000           # mili giây: lần xét đầu sau khi mở tool, và giữa các lần sau
 # Màu của nhãn trạng thái; chữ là stage_<mã> / status_<mã> trong i18n
 STAGES = {'my_turn': 'accent', 'opp_turn': 'muted', 'ban': 'warn', 'ready': 'ok'}
@@ -103,13 +103,14 @@ def save_settings(cfg, path=SETTINGS):
 
 
 def load_update(path=UPDATE_STATE):
-    """Tiến độ cập nhật dữ liệu: finished = lần xong gần nhất; since = mốc --since của lần đang dở, None nếu không dở."""
+    """Tiến độ cập nhật dữ liệu: finished = lần xong gần nhất; since = mốc --since của lần đang dở, None nếu không dở;
+    art = lần kiểm ảnh tướng mới gần nhất."""
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
-        return {k: datetime.datetime.fromisoformat(got[k]) if got[k] else None for k in ('since', 'finished')}
+        return {k: datetime.datetime.fromisoformat(got[k]) if got.get(k) else None for k in ('since', 'finished', 'art')}
     except (OSError, ValueError, KeyError, TypeError):
-        return {'since': None, 'finished': None}
+        return {'since': None, 'finished': None, 'art': None}
 
 
 def save_update(state, path=UPDATE_STATE):
@@ -118,6 +119,11 @@ def save_update(state, path=UPDATE_STATE):
 
 def update_due(state, now):
     return state['finished'] is None or now - state['finished'] > datetime.timedelta(days=AUTO_DAYS)
+
+
+def art_due(state, now):
+    last = max((t for t in (state.get('art'), state.get('finished')) if t is not None), default=None)
+    return last is None or now - last > datetime.timedelta(days=ART_DAYS)
 
 
 def update_since(state, now):
@@ -323,7 +329,7 @@ class App:
         # tab Speed, ô Trong trận thật: hai tướng a, b; got = kết quả speed.head_to_head; error = khoá chữ báo lỗi;
         # matches = số trận có thanh lượt mà speed.json đếm từ đó; days = [ngày đầu, ngày cuối] của các trận đó ([] với file cũ)
         self.h2h = {'a': None, 'b': None, 'busy': False, 'got': None, 'error': None, 'matches': None, 'days': None}
-        self.warm_job, self.auto_job, self.auto_off = None, None, False     # auto_off: người dùng đã bấm Stop trong lần mở này
+        self.warm_job, self.auto_job, self.auto_off, self.art_busy = None, None, False, False     # auto_off: người dùng đã bấm Stop trong lần mở này
         self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
         # Báo lỗi / Góp ý (report.py): nút ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error). File báo lỗi nằm
@@ -905,8 +911,8 @@ class App:
                     self.status = data
                     self.note('game window: ' + self.status_line())
                 else:
-                    {'update': self.show_progress, 'updated': self.update_finished, 'record': self.record_loaded,
-                     'speed': self.h2h_loaded}[kind](*data)
+                    {'update': self.show_progress, 'updated': self.update_finished, 'art': self.art_finished,
+                     'record': self.record_loaded, 'speed': self.h2h_loaded}[kind](*data)
         except queue.Empty:
             pass
         self.render()
@@ -1191,9 +1197,52 @@ class App:
 
     def auto_check(self):
         self.auto_job = self.root.after(AUTO_NEXT, self.auto_check)
-        if (self.cfg['auto_update'] and not self.auto_off and not self.updater and self.live is None
-                and update_due(load_update(self.update_state), datetime.datetime.now())):
+        if not self.cfg['auto_update'] or self.auto_off or self.updater or self.live is not None:
+            return
+        state, now = load_update(self.update_state), datetime.datetime.now()
+        if update_due(state, now):
             self.start_update(auto=True)
+        elif not self.art_busy and art_due(state, now):
+            self.start_art_update()
+
+    def start_art_update(self):
+        """Kiểm nhanh ảnh tướng mới ở nền (art.py, ~2 giây) để không phải chờ đợt cập nhật dữ liệu 3 ngày."""
+        self.art_busy = True
+        threading.Thread(target=self._run_art_update, daemon=True).start()
+
+    def _run_art_update(self):
+        try:
+            new = art.update(log=lambda text: None)
+        except Exception as e:
+            self.post('art', (None, str(e)))
+            return
+        self.post('art', (new, None))
+
+    def art_finished(self, new, error):
+        self.art_busy = False
+        if error is not None:
+            self.note('art check failed: ' + error)
+            return
+        state = load_update(self.update_state)
+        state['art'] = datetime.datetime.now()
+        save_update(state, self.update_state)
+        self.note(f'art check: {new} new pictures')
+        if new:
+            self.use_new_art()
+
+    def use_new_art(self):
+        """Nạp lại tên tướng, ảnh giao diện và ảnh nhận diện sau khi có ảnh tướng mới, không cắt ngang trận đang draft."""
+        if self.live is not None:
+            self.root.after(5000, self.use_new_art)
+            return
+        self.names.update(art.hero_names())
+        self.info.update(art.hero_info())
+        self.pictures.cache = {k: v for k, v in self.pictures.cache.items() if k[0] not in ('icon', 'card')}
+        self.hero_grid.set_heroes(self.heroes())
+        self.shown = None
+        if self.watcher:
+            self.watcher.stopping.set()
+            self.start_watcher()
 
     def toggle_update(self):
         if self.updater:
@@ -1240,7 +1289,8 @@ class App:
         if self.cfg['sound'] and (ok or text != t('update_stopped')):     # tự bấm Dừng: không kêu (người dùng đang ở máy)
             play_sound(ok)                      # xong: done.wav, dừng vì lỗi: error.wav
         if ok:
-            save_update({'since': None, 'finished': datetime.datetime.now()}, self.update_state)
+            now = datetime.datetime.now()
+            save_update({'since': None, 'finished': now, 'art': now}, self.update_state)
             self.use_new_data()
 
     def use_new_data(self):
@@ -1370,7 +1420,7 @@ def first_start():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             if dst == advisor.MODEL:                # dữ liệu đi kèm còn mới thì chưa cần tự cập nhật
-                save_update({'since': None, 'finished': datetime.datetime.fromtimestamp(os.path.getmtime(src))})
+                save_update({'since': None, 'finished': datetime.datetime.fromtimestamp(os.path.getmtime(src)), 'art': None})
     done = os.path.join(art.ART, 'complete')
     if not os.path.exists(done):
         def show(part):
