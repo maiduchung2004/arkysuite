@@ -794,6 +794,11 @@
   "name": "Estelle",
   "role": "knight"
  },
+ "c1189": {
+  "element": "wind",
+  "name": "Nil",
+  "role": "manauser"
+ },
  "c1191": {
   "element": "fire",
   "name": "Mei Lin",
@@ -1258,6 +1263,11 @@
   "element": "light",
   "name": "Bunny Girl Great Detective Moro",
   "role": "assassin"
+ },
+ "c2188": {
+  "element": "aether",
+  "name": "Psyche",
+  "role": "knight"
  },
  "c3001": {
   "element": "fire",
