@@ -6,6 +6,7 @@ Game giả bằng ảnh trong calib/: không đụng tới giả lập hay adb t
 import os
 import sys
 import time
+from unittest.mock import Mock
 
 from _common import CALIB, FakeWindow, e7bot, report, temp_logs     # _common trước tiên: chặn adb server thật
 
@@ -39,6 +40,19 @@ def make_bot(win, logs=None):
     temp_logs()
     sink = [] if logs is None else logs
     return e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': sink.append((m, level)))
+
+
+def popup_settle_frames():
+    popup = e7bot.imread(os.path.join(CALIB, 'popup_refresh.png'))
+    moving = popup // 2
+    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.nap = lambda interval: None
+    used = []
+    for seed in (None, popup, moving):
+        bot.grab = Mock(side_effect=[popup] * 4)
+        bot.wait_settled(e7bot.REFRESH_CONFIRM, first_frame=seed)
+        used.append(bot.grab.call_count)
+    return used == [4, 3, 4], f'không có ảnh / ảnh ổn định / ảnh còn chuyển động: {used}'
 
 
 def check(name, fn):
@@ -113,7 +127,7 @@ def loops_no_sleep():
         win.frames[name] = e7bot.imread(os.path.join(CALIB, name))
     bot = make_bot(win)
     bot.click_until = lambda point, cond, **k: win.frames['popup_buy.png']     # popup mua của món khác (Friendship)
-    bot.close_popup = lambda *a, **k: True                                      # huỷ popup sai món, không bấm gì
+    bot.close_popup = lambda *a, **k: (True, None)                             # huỷ popup sai món, không bấm gì
     before = e7bot.imread(os.path.join(CALIB, 'shop_1.png'))
 
     def wrong_item():
@@ -280,7 +294,8 @@ def run_cycles(win, mouse=(), scan=None):
         if scan is not None and scan(win):
             img = win.capture()
         return img, None
-    bot.scan_and_buy = scan_and_buy
+    bot.scan_and_buy = Mock(side_effect=scan_and_buy)
+    bot.baseline = Mock(wraps=bot.baseline)
 
     def click_until(point, cond, **k):
         if point != e7bot.REFRESH_BTN:                  # không mua gì: on_arrive giả không bấm Buy
@@ -292,7 +307,7 @@ def run_cycles(win, mouse=(), scan=None):
         return win.capture()                            # popup refresh giả (wait_settled / close_popup cũng giả)
     bot.click_until = click_until
     bot.wait_settled = lambda point, **k: None
-    bot.close_popup = lambda point, is_popup, **k: True
+    bot.close_popup = lambda point, is_popup, **k: (True, None)
 
     def wait_result(which, expected, settled_ok, **k):
         win.pos = 'top'                                 # danh sách mới, game đưa về đầu
@@ -319,6 +334,14 @@ def moves(events):
 
 
 FULL_CYCLE = [('swipe', 'top'), ('arrive', 'top'), ('swipe', 'bottom'), ('arrive', 'bottom')]
+
+
+def refresh_baseline_frame():
+    win = recording(FakeAdbWindow('shop_1.png', 'shop_fp_sold.png', delay=0.005))
+    _, bot = run_cycles(win)
+    last_scan = bot.scan_and_buy.call_args.args[0]
+    which, img = bot.baseline.call_args.args
+    return not bot.failed and which == 1 and img is last_scan, f'dùng lại ảnh nửa dưới: {img is last_scan}'
 
 
 def adb_cycle(which, want=FULL_CYCLE, start='top', mouse=(), scan=None, hwnd=None):
@@ -411,7 +434,9 @@ def steam_cycles():
     s = ('sleep', e7bot.SCROLL_SETTLE)
     old = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
            ('arrive', 'bottom'), ('wheel', x, y, -3), s]
-    return cycles == [old, old] and not bot.failed, f'các vòng quét: {cycles}'
+    frames = [call.args[1] for call in bot.baseline.call_args_list if len(call.args) == 2 and call.args[0] == 1]
+    reused = len(frames) == 2 and all(img is not None and bot.vision.list_position(img) == 'bottom' for img in frames)
+    return cycles == [old, old] and not bot.failed and reused, f'các vòng quét: {cycles}; dùng lại ảnh: {reused}'
 
 
 def scan_once_swipes():
@@ -430,6 +455,7 @@ def main():
         check('giả lập: chưa phải chờ chuột -> bấm luôn, không chụp (Steam vẫn chụp); đã chờ chuột -> chụp, kiểm tra '
               'lại màn hình', ready_grabs),
         check('nap(): giả lập trừ thời gian lần chụp vừa rồi, cửa sổ Steam nghỉ đủ', naps),
+        check('dùng ảnh popup vừa hiện làm mốc, vẫn chờ đủ ba lần so khớp', popup_settle_frames),
         check('giả lập: các vòng chờ giữa hai lần chụp không nghỉ thêm khi lần chụp đã lâu hơn quãng nghỉ',
               loops_no_sleep),
         check('nhật ký ghi cách chụp / bấm đã chọn (prepare lỗi / cửa sổ Steam: không ghi, vẫn chạy)', methods_log),
@@ -437,6 +463,7 @@ def main():
         check('MEmu: cửa sổ thu nhỏ lúc bắt đầu -> mở lại (auto_restore) rồi mới chọn cách chụp; tắt auto_restore -> không '
               'mở', restore_before_prepare),
         check('cuộn danh sách: giả lập không nghỉ SCROLL_SETTLE, cửa sổ Steam vẫn nghỉ', scroll_settle),
+        check('giả lập: dùng lại ảnh quét nửa dưới để bắt đầu đọc Skystone trước refresh', refresh_baseline_frame),
         check('giả lập, sau refresh: cả vòng quét chỉ vuốt một lần (xuống), không vuốt lên', after_refresh),
         check('giả lập, bắt đầu chạy: vuốt về mỗi phía một lần rồi mới quét, không vuốt xác nhận', run_start),
         check('giả lập, bắt đầu chạy mà danh sách lệch một dòng (trông như đầu): vẫn vuốt lên rồi mới quét', false_top),
@@ -446,7 +473,7 @@ def main():
         check('giả lập: danh sách bị cuộn đi trong lúc mua -> vuốt lại về đích, quét lại', moved_while_buying),
         check('giả lập: chuột thật chốc chốc di chuyển -> tin lần vuốt của bot, không vuốt mãi rồi báo lỗi',
               mouse_while_swiping),
-        check('cửa sổ Steam: vẫn cuộn xác nhận như trước (cùng lệnh cuộn, cùng lúc nghỉ)', steam_cycles),
+        check('cửa sổ Steam: cuộn xác nhận rồi dùng lại ảnh nửa dưới để đọc Skystone', steam_cycles),
         check('quét thử trên giả lập: vuốt lên một lần, xuống một lần, đủ ảnh hai nửa', scan_once_swipes),
     ])
 

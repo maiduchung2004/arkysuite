@@ -694,6 +694,29 @@ def touch_and_shell():
         g.drag(600, 300, 400)
         results.append(('MaaTouch vuốt lỗi -> vuốt lại bằng input (cuộn thêm không sao)', len(g.sent) == 1
                         and g.sent[0].startswith('swipe ') and g.sent[0].endswith(' 600'), str(g.sent)))
+        g = touch_game()
+        g.emulator = 'LDPlayer'
+        g.wheel(640, 300, -6)
+        fast_touch = g.touch
+        fast_touch.fail = 'swipe'
+        g.wheel(640, 300, 6)
+        g.drag(640, 480, 150)
+        results.append(('LDPlayer: vuốt hết danh sách 240 ms qua MaaTouch hoặc input, kéo dự phòng 600 ms',
+                        [swipe[-1] for swipe in fast_touch.swipes] == [240]
+                        and [command.split()[-1] for command in g.sent] == ['240', '600'],
+                        f'{fast_touch.swipes} {g.sent}'))
+        for emulator in ('MuMu', 'BlueStacks', 'MEmu'):
+            g = touch_game()
+            g.emulator = emulator
+            g.wheel(640, 300, -6)
+            fast_touch = g.touch
+            g.wheel(640, 300, 3)
+            fast_touch.fail = 'swipe'
+            g.wheel(640, 300, 6)
+            results.append((f'{emulator}: vuốt dài 240 ms với MaaTouch, vuốt ngắn và ADB giữ 600 ms',
+                            [swipe[-1] for swipe in fast_touch.swipes] == [240, 600]
+                            and [command.split()[-1] for command in g.sent] == ['600'],
+                            f'{fast_touch.swipes} {g.sent}'))
         FakeTouch.refuse = True
         g = touch_game()
         g.click(483, 271)
@@ -866,24 +889,29 @@ def main():
         # 4b. BlueStacks nghe 127.0.0.1:5555, LDPlayer nghe 0.0.0.0:5555 (07/12): tìm thêm LDPlayer ở 127.0.0.2:5555; máy
         # đang mở Epic Seven lên đầu (BlueStacks đang chơi game khác)
         both = FakeAdb(['emulator-5554'], listening={'127.0.0.2:5555'}, e7={'127.0.0.2:5555'})
-        pids = {111: r'C:\Program Files\BlueStacks_nxt\HD-Player.exe', 222: r'C:\Program Files\ldplayer9box\Ld9BoxHeadless.exe'}
+        ld_adb = r'C:\LDPlayer\LDPlayer9\adb.exe'
+        pids = {111: r'C:\Program Files\BlueStacks_nxt\HD-Player.exe',
+                222: r'C:\Program Files\ldplayer9box\Ld9BoxHeadless.exe', 333: ld_adb}
         real_open = adb_game.port_open
+        probed = []
         try:
             adb_game.run_adb = both
-            adb_game.listening_pids = lambda: {('127.0.0.1', 5555): 111, ('0.0.0.0', 5555): 222}
+            adb_game.listening_pids = lambda: {('127.0.0.1', 5555): 111, ('0.0.0.0', 5555): 222,
+                                              ('127.0.0.1', adb_game.ADB_PORT): 333}
             adb_game._process_path = lambda pid: pids.get(pid)
-            adb_game.port_open = lambda s, timeout=0.1: s in both.listening
+            adb_game.port_open = lambda s, timeout=0.1: probed.append(s) or s in both.listening
             gb = AdbGame()
             gb.shell = lambda cmd, timeout=10: None
-            found_both = gb.find(two)
+            found_both = gb.find([two[0], dict(two[1], adb=ld_adb)])
         finally:
             adb_game.run_adb, adb_game._process_path, adb_game.listening_pids = fake, real_path, real_listen
             adb_game.port_open = real_open
         results.append(('LDPlayer bị BlueStacks che cổng 5555 -> tìm thêm 127.0.0.2:5555, đúng tên; máy mở Epic Seven lên đầu',
                         found_both and gb.devices == [('LDPlayer', '127.0.0.2:5555'), ('BlueStacks', 'emulator-5554')]
                         and gb.serial == '127.0.0.2:5555' and gb.owner == 222 and gb.info.get('name') == 'LDPlayer'
-                        and [c[1] for c in both.calls if c[0] == 'connect'] == ['127.0.0.2:5555'],
+                        and [c[1] for c in both.calls if c[0] == 'connect'] == ['127.0.0.2:5555'] and not probed,
                         f'{gb.devices} {gb.owner} {[c for c in both.calls if c[0] == "connect"]}'))
+        results.append(('hai giả lập dùng chung ADB server -> dùng bộ ADB đang chạy', gb.adb == ld_adb, str(gb.adb)))
         # 4b2. một máy nghe hai cổng ADB (07/12: MuMu 6 nghe 16384 và 7555, cùng một MuMuNxDevice.exe): một dòng, giữ cổng
         # 16384 (MuMuManager và nemu_ipc tìm máy theo cổng đó) dù adb liệt kê 7555 trước; không biết chủ cổng -> giữ cả hai
         mumu = [{'name': 'MuMu', 'pid': 0, 'adb': 'adb.exe',
@@ -993,7 +1021,8 @@ def main():
         y = [int(c.split()[3]) for c in sent[1:]], [int(c.split()[5]) for c in sent[1:]]
         results.append(('chụp -> 966x543; click (483, 271) -> input tap 960 539; cuộn lên = vuốt xuống, cuộn xuống = vuốt lên',
                         img.shape == (543, 966, 3) and g.size == (1920, 1080) and sent[0] == 'input tap 960 539'
-                        and y[1][0] > y[0][0] and y[1][1] < y[0][1], str(sent)))
+                        and y[1][0] > y[0][0] and y[1][1] < y[0][1]
+                        and all(c.endswith(' 600') for c in sent[1:]), str(sent)))
         results.append(('Epic Seven đang mở (dumpsys window có epic7)', g.game_open(), ''))
 
         # 5a. độ phân giải: chỉ đọc 12 byte đầu của screencap rồi dừng adb; không đọc được -> None, giữ cỡ cũ
@@ -1076,16 +1105,22 @@ def main():
                         a.win_label.cget('text')))
         results.append(('Nâng cao (Giả lập): có Địa chỉ ADB, không có Kích thước / Tự mở lại game',
                         a.emu_adv.winfo_manager() == 'pack' and not a.steam_adv.winfo_manager(), ''))
-        a.device_box.current(1)
+        a.device_box.current(2)
         a.select_device()
         results.append(('chọn máy thứ hai -> bot điều khiển máy đó', a.emu_window.serial == 'emulator-5556'
                         and 'LDPlayer' in a.win_label.cget('text'), a.win_label.cget('text')))
+        a.find_game()
+        pump(a.root)
+        results.append(('Tìm lại giữ máy đã chọn và lưu lựa chọn vào cài đặt',
+                        a.emu_window.serial == 'emulator-5556'
+                        and a.load_settings().get('emulator_choice') == ['LDPlayer', 'emulator-5556'],
+                        str(a.emulator_choice)))
         a.scanning = True                   # đang quét thử trên máy thứ hai
-        a.device_box.current(0)
+        a.device_box.current(1)
         a.select_device()
         a.scanning = False
         results.append(('đang quét thử -> không đổi máy, ô chọn quay về máy đang quét', a.emu_window.serial == 'emulator-5556'
-                        and a.device_box.current() == 1, f'{a.emu_window.serial} {a.device_box.current()}'))
+                        and a.device_box.current() == 2, f'{a.emu_window.serial} {a.device_box.current()}'))
         a.scanning = True
         sid, same = a.search_id, a.emu_window
         a.find_game()
@@ -1095,13 +1130,13 @@ def main():
         pins, real_pin = [], a.pin_game
         a.pin_game = lambda on: pins.append((on, a.emu_window.serial))
         a.pin_var.set(True)
-        a.device_box.current(0)
+        a.device_box.current(1)
         a.select_device()
         a.pin_var.set(False)
         a.pin_game = real_pin
         results.append(('ghim cửa sổ game + đổi máy -> bỏ ghim cửa sổ máy cũ, ghim cửa sổ máy mới',
                         pins == [(False, 'emulator-5556'), (True, 'emulator-5554')], str(pins)))
-        a.device_box.current(1)
+        a.device_box.current(2)
         a.select_device()
         results.append(('16:9 + game đang mở -> sẵn sàng chạy', a.ready_window() and not errors, str(errors)))
         scans, real_scan = [], app.scan_once
@@ -1151,7 +1186,17 @@ def main():
         hidden_before = a.emu_restore.winfo_manager()
         state['devices'] = [('MEmu', '127.0.0.1:21503')]
         a.find_window()
+        results.append(('máy đã chọn mất kết nối -> giữ ô chọn, Bắt đầu báo chọn lại',
+                        a.device_box.get() == i18n.t('emu_choice_offline', name='LDPlayer')
+                        and not a.ready_window() and errors[-1] == i18n.t('err_emu_preferred_missing'),
+                        a.device_box.get()))
+        a.device_box.current(0)
+        a.select_device()
+        pump(a.root)
         shown = a.emu_restore.winfo_manager()
+        results.append(('chỉ có một giả lập -> mục Chọn giả lập vẫn hiện',
+                        a.emu_rows.winfo_manager() == 'pack' and a.device_box.winfo_manager() == 'pack'
+                        and len(a.device_box.cget('values')) == 2, str(a.device_box.cget('values'))))
         del state['devices']
         a.find_window()
         results.append(('Nâng cao (Giả lập): công tắc "Tự mở lại game" chỉ hiện với giả lập chụp qua cửa sổ (MEmu), cùng cài đặt '
@@ -1165,10 +1210,11 @@ def main():
         state['found'] = False
         a.find_window()
         pump(a.root)
-        results.append(('BlueStacks tắt ADB -> trạng thái báo lý do, hiện "Bật ADB giúp tôi" + "Cách bật ADB", ẩn ô chọn máy',
+        results.append(('BlueStacks tắt ADB -> hiện trợ giúp và giữ ô chọn máy ở trạng thái khoá',
                         a.win_label.cget('text') == '● ' + i18n.t('emu_adb_off') and a.help_link.winfo_manager() == 'pack'
                         and a.enable_btn.winfo_manager() == 'pack' and a.fix_row.winfo_manager() == 'pack'
-                        and not a.device_box.winfo_manager(), a.win_label.cget('text')))
+                        and a.device_box.winfo_manager() == 'pack' and a.device_box.instate(['disabled']),
+                        a.win_label.cget('text')))
         results.append(('BlueStacks tắt ADB -> Bắt đầu báo bấm "Bật ADB giúp tôi"', not a.ready_window()
                         and errors[-1] == i18n.t('err_emu_adb_off'), errors[-1][:60]))
 

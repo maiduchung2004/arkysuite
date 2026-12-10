@@ -50,6 +50,9 @@ FIT_MARGIN = 6          # ... và kém hẳn mọi cách lật khác ít nhất 
 PICK_TRIES = 5          # màn hình gần như một màu (đang tải) thì chưa so được: thử lại ở chừng này lần chụp đầu
 FAST_FAILS = 3          # cách chụp nhanh lỗi / ra ảnh đen (mà màn hình không đen) chừng này lần liền -> về screencap
 TAP_HOLD = 0.03         # MaaTouch: giữ ngón tay 30 ms rồi nhả (lệnh input tap nhả ngay, game vẫn nhận)
+SWIPE_MS = 600          # thời gian vuốt mặc định và kéo dự phòng
+LDPLAYER_SCROLL_MS = 240
+FAST_TOUCH_SCROLL_MS = 240  # MuMu / BlueStacks / MEmu: chỉ rút ngắn vuốt dài qua MaaTouch
 FROZEN_SECS = 1.0       # cách chụp nhanh ra đúng một ảnh y hệt chừng này giây (shop luôn có vệt sáng chạy): so với screencap
 VERIFY_EVERY = 10.0     # ... và dù sao cũng so một lần mỗi chừng này giây
 PICTURE_TRIES = 10      # chọn cách chụp mà screencap ra ảnh trắng tinh (MEmu: 16/19 ảnh, ảnh có hình thì đúng màn hình
@@ -421,13 +424,19 @@ class AdbGame:
         self._reset_methods()
         self.devices, self.problem = [], None
         emulators = detect_emulators() if emulators is None else emulators
-        adb = self.adb or next((e['adb'] for e in emulators if e['adb']), None)
+        table = listening_pids()
+        clients = [e['adb'] for e in emulators if e['adb']]
+        server_pid = table.get(('127.0.0.1', ADB_PORT)) or table.get(('0.0.0.0', ADB_PORT))
+        server_path = _process_path(server_pid) if server_pid else None
+        server_client = next((path for path in clients if server_path and
+                              os.path.normcase(path) == os.path.normcase(server_path)), None)
+        # Dùng cùng bộ ADB với server đang chạy để giữ kết nối sẵn có khi mở nhiều giả lập.
+        adb = self.adb or server_client or next(iter(clients), None)
         if not adb:
             self.problem = 'adb_no_emulator' if not emulators else 'adb_not_found'
             self.count = 0
             return False
         self.adb = adb
-        table = listening_pids()
         emulator_of = {}
 
         def owner_name(pid):
@@ -454,14 +463,15 @@ class AdbGame:
             ready = []
         # emulator-5554 và 127.0.0.1:5555 là cùng một máy (cổng điều khiển và cổng adb): chỉ giữ một
         same = twins(ready)
-        # emulator-5554 thì adb tự thấy, còn cổng TCP phải connect. Chỉ connect cổng chưa có máy và đang mở: adb connect tới
-        # cổng đóng mất ~2 giây mỗi cổng (đo 06/12: 7 cổng của BlueStacks = 12-15 giây đứng hình). Thử các cổng cùng lúc:
-        # trên Windows cổng đóng ở localhost cũng chờ hết thời hạn thử
+        # ADB tự thấy emulator-5554. Với cổng TCP tự dò, dùng bảng cổng đang nghe để tránh thử cổng localhost đã đóng.
+        # Nếu không đọc được bảng, thử các cổng song song. Địa chỉ tự nhập luôn được connect.
         tcp = [s for s in wanted if ':' in s and s not in ready and s not in same]
-        probe = [s for s in tcp if s != self.wanted]        # địa chỉ người dùng tự nhập thì connect luôn
-        with ThreadPoolExecutor(max_workers=16) as pool:
-            listening = dict(zip(probe, pool.map(port_open, probe)))
-        todo = [s for s in tcp if s == self.wanted or listening.get(s)]
+        probe = [s for s in tcp if s != self.wanted and not (table and adb_address(s))]
+        listening = set()
+        if probe:
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                listening = {s for s, opened in zip(probe, pool.map(port_open, probe)) if opened}
+        todo = [s for s in tcp if s == self.wanted or s in listening or port_owner(s, table)]
         for s in todo:
             try:
                 run_adb(adb, 'connect', s, timeout=3)
@@ -1047,20 +1057,23 @@ class AdbGame:
         """notches > 0: cuộn lên (vuốt xuống), < 0: cuộn xuống. Trên điện thoại cuộn bằng vuốt."""
         step = 60 * max(1, min(abs(notches), 5))
         by1 = by + step if notches > 0 else by - step
-        self.drag(bx, by, max(0, min(self.base[1] - 1, by1)))
+        full_scroll = abs(notches) >= 5
+        duration_ms = LDPLAYER_SCROLL_MS if self.emulator == 'LDPlayer' and full_scroll else SWIPE_MS
+        touch_ms = FAST_TOUCH_SCROLL_MS if self.emulator in ('MuMu', 'BlueStacks', 'MEmu') and full_scroll else duration_ms
+        self.drag(bx, by, max(0, min(self.base[1] - 1, by1)), duration_ms=duration_ms, touch_ms=touch_ms)
 
-    def drag(self, bx, by0, by1, steps=15):
-        """Vuốt dọc chậm (600 ms) để danh sách không trôi quá đà."""
+    def drag(self, bx, by0, by1, steps=15, *, duration_ms=SWIPE_MS, touch_ms=None):
+        """Vuốt dọc theo thời gian chỉ định, mặc định 600 ms."""
         x, y0 = self._to_device(bx, by0)
         _, y1 = self._to_device(bx, by1)
         self._start_touch()
         if self.touch is not None:
             try:
-                self.touch.swipe(x, y0, x, y1, 600)
+                self.touch.swipe(x, y0, x, y1, duration_ms if touch_ms is None else touch_ms)
                 return
             except Exception:               # vuốt lại không sao: bot xem vị trí danh sách sau mỗi lần cuộn
                 self._drop_touch()
-        self._input(f'swipe {x} {y0} {x} {y1} 600')
+        self._input(f'swipe {x} {y0} {x} {y1} {duration_ms}')
 
     def cursor_on_game(self):
         """Vị trí chuột thật nếu nó đang nằm trên cửa sổ giả lập, ngược lại None."""

@@ -12,13 +12,15 @@ from _common import CALIB, e7bot, report
 IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
 
 
-def fake_bot(stop_when=None):
+def fake_bot(stop_when=None, adb=False):
     """Bot không có game: popup refresh luôn mở được, ghi lại các điểm bấm. `stop_when`: 'before' (đã bấm Dừng từ
     trước), 'popup' (bấm Dừng ngay khi popup mở), 'settle' (bấm Dừng trong lúc close_popup chờ nút Confirm đứng yên,
     sau lần xét Dừng của refresh), 'tap_delay' (nhịp click ngẫu nhiên bật, click() thật bấm vào cửa sổ giả; bấm Dừng
     trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
     khi bấm Confirm)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.adb = adb
+    bot.win = None
     bot._stop = __import__('threading').Event()
     state = {'popup': False}
 
@@ -54,11 +56,12 @@ def fake_bot(stop_when=None):
     bot.log = lambda m, level='info': bot.logs.append(m)
     bot.grab = lambda timeout=15.0: IMG
     bot.save_debug = lambda im, tag: 'x.png'
-    settled = []
+    bot.settled = []
 
     def wait_settled(point, **k):
-        settled.append(point)
-        if stop_when == 'settle' and settled.count(e7bot.REFRESH_CONFIRM) == 2:     # lần chờ của close_popup
+        bot.settled.append(point)
+        bot.settle_first_frame = k.get('first_frame')
+        if stop_when == 'settle' and point == e7bot.REFRESH_CONFIRM:
             bot.stop()
     bot.wait_settled = wait_settled
     clicks = []
@@ -76,12 +79,13 @@ def fake_bot(stop_when=None):
         return True
     if stop_when == 'tap_delay':        # click() thật: nghỉ TAP_DELAY, ready(), rồi bấm vào cửa sổ giả
         bot.win = type('W', (), {'click': lambda self, x, y, hold=None: click(x, y)})()
-        bot.tap_delay, bot.tap_offset, bot.adb = True, False, False
+        bot.tap_delay, bot.tap_offset = True, False
         bot.wait_pointer = lambda: False
     else:
         bot.click = click
 
     def wait_result(which, expected, ok, **k):
+        bot.result_first_frame = k.get('first_frame')
         if stop_when == 'confirm':
             bot.stop()
             raise e7bot.StopRequested()
@@ -108,8 +112,8 @@ class StopInTapDelay:
         return getattr(time, name)
 
 
-def run(action, stop_when):
-    bot, clicks = fake_bot(stop_when)
+def run(action, stop_when, adb=False):
+    bot, clicks = fake_bot(stop_when, adb=adb)
     real_time = e7bot.time
     if stop_when == 'tap_delay':
         e7bot.time = StopInTapDelay(bot)
@@ -146,9 +150,22 @@ def main():
                     out == 'stopped' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
                     and bot.stats.refreshes == 0 and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('refresh', None)
-    results.append(('không Dừng -> refresh bình thường (Confirm 1 lần)',
-                    out == 'done' and clicks.count(e7bot.REFRESH_CONFIRM) == 1 and bot.stats.refreshes == 1,
+    results.append(('Steam: dùng ảnh popup cho cả hai bước, chờ và bấm Confirm một lần',
+                    out == 'done' and clicks.count(e7bot.REFRESH_CONFIRM) == 1 and bot.stats.refreshes == 1
+                    and bot.settled == [e7bot.REFRESH_CONFIRM]
+                    and bot.settle_first_frame is IMG and bot.result_first_frame is IMG,
                     f'{out}, {clicks}'))
+    out, clicks, bot = run('refresh', None, adb=True)
+    results.append(('giả lập: chỉ chờ nút Confirm một lượt, rồi bấm Confirm một lần',
+                    out == 'done' and bot.settled == [e7bot.REFRESH_CONFIRM]
+                    and clicks.count(e7bot.REFRESH_CONFIRM) == 1 and bot.stats.refreshes == 1
+                    and bot.settle_first_frame is IMG and bot.result_first_frame is IMG,
+                    f'{out}, chờ {bot.settled}, bấm {clicks}'))
+    for stop_when in ('popup', 'settle', 'tap_delay'):
+        out, clicks, bot = run('refresh', stop_when, adb=True)
+        results.append((f'giả lập: Dừng trước Confirm ({stop_when}) -> chỉ bấm Cancel trong popup',
+                        out == 'stopped' and clicks == [e7bot.REFRESH_BTN, e7bot.REFRESH_CANCEL]
+                        and bot.stats.refreshes == 0 and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('refresh', 'confirm')
     results.append(('Dừng khi đang chờ server sau Confirm refresh -> vẫn tính 1 refresh / 3 Skystone',
                     out == 'stopped' and bot.stats.refreshes == 1 and bot.stats.skystone_spent == e7bot.REFRESH_COST,

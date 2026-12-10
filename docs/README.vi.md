@@ -80,6 +80,11 @@ Cần Python 3.12 trên Windows.
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
+Khi chạy từ mã nguồn hiện tại, bấm số phiên bản dưới Arky để mở **Danh sách việc cần làm** hoặc chọn **Ẩn xuống khay hệ thống**.
+Hai tùy chọn này đang được phát triển. Chọn máy chủ và
+bật nhắc để Windows báo một lần mỗi kỳ reset cho các việc chưa tích, trong hai giờ cuối. Lời nhắc chạy khi Arkysuite đang mở, kể cả
+khi cửa sổ đã ẩn xuống khay.
+
 `build_exe.bat` dựng `dist\Arkysuite-Setup.exe` và mã SHA-256. Script cần [Inno Setup 6](https://jrsoftware.org/isdl.php) và đọc `VERSION`
 từ [`shared/hub_link.py`](../shared/hub_link.py). Khi phát hành, dùng cùng số phiên bản và thêm tiền tố `v` cho tag. Sau bước 1 và 2,
 `python tests\run_tests.py` kiểm tra cửa sổ chung mà không mở game.
