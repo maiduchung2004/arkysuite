@@ -5,7 +5,7 @@
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
 Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
-**tự đánh lặp một bàn (auto repeat battle)**, **trợ lý draft RTA (World Arena)** và **chấm điểm trang bị**. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
+**tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)** và **chấm điểm trang bị** — kèm **ứng dụng Android** cho Secret Shop. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -17,7 +17,7 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 | Tool | Làm gì | Bấm thay bạn? |
 |---|---|---|
 | [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt. Tính số lần refresh cần cho mục tiêu triệu hồi | Có |
-| [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn, ví dụ cho nhiệm vụ Specialty Change | Có |
+| [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn hoặc tự chạy qua các bàn Cốt truyện, có giới hạn Leif và thời gian | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp | Không |
 
@@ -27,12 +27,14 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 ## Cài đặt
 
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
-(đã thử với bản Steam). Secret Shop chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
+(đã thử với bản Steam). Secret Shop và Auto Repeat Battle chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
 MEmu): xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 
 1. Tải `Arkysuite-Setup.exe` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Chạy file đó. Nó cài Arkysuite cho riêng tài khoản Windows của bạn (không cần quyền admin) và thêm vào menu Start.
 3. Mở Arkysuite rồi chọn một tool ở bên trái.
+
+**Bản Android (Secret Shop):** Tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (cần Android 8.0 trở lên). Mở ứng dụng, cấp quyền **Dịch vụ hỗ trợ tiếp cận** và **Hiển thị trên ứng dụng khác**, rồi bấm **Mở bảng nổi** trên màn hình Secret Shop trong game.
 
 Chương trình không có chữ ký số: nếu Windows hiện *"Windows protected your PC"*, bấm **More info → Run anyway**. Một số phần mềm diệt
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
@@ -53,6 +55,7 @@ dưới; muốn thì xoá luôn.
 - Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh (một hai phút; nếu đóng giữa chừng, lần mở sau tải tiếp).
 - Nếu game chạy bằng quyền admin, Secret Shop tự mở lại bằng quyền admin trong cửa sổ riêng.
 - Draft Helper đã đọc đúng mọi pick và ban trong 28 trận được ghi lại, nhưng chưa được thử trong trận đang diễn ra.
+- Bấm số phiên bản dưới Arky để mở **Danh sách việc cần làm** (chọn máy chủ và bật nhắc để Windows báo một lần mỗi kỳ reset cho các việc chưa tích trong hai giờ cuối) hoặc bật **Đóng xuống khay hệ thống**. Lời nhắc chạy khi Arkysuite đang mở, kể cả khi cửa sổ đã ẩn xuống khay.
 
 ## Dữ liệu của bạn và mạng
 
@@ -70,7 +73,7 @@ bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng intern
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
 | *Báo lỗi*, *Góp ý* | Arkysuite mở trình duyệt tới `github.com` hoặc trang báo lỗi (`maiduchung2004.github.io`), nơi dẫn đến form gửi riêng trên `tally.so`. Đường dẫn mở trong trình duyệt chứa thông tin kỹ thuật hiện trong cửa sổ. Bạn bấm nút gửi trên trang để đăng báo cáo |
 
-Tự cập nhật **mặc định tắt**; mỗi bản phát hành đã kèm dữ liệu trận mới.
+Tự cập nhật **mặc định bật** trong Draft Helper; mỗi bản phát hành cũng đã kèm dữ liệu trận mới.
 
 ## Chạy từ mã nguồn
 
@@ -80,11 +83,6 @@ Cần Python 3.12 trên Windows.
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
-Khi chạy từ mã nguồn hiện tại, bấm số phiên bản dưới Arky để mở **Danh sách việc cần làm** hoặc chọn **Ẩn xuống khay hệ thống**.
-Hai tùy chọn này đang được phát triển. Chọn máy chủ và
-bật nhắc để Windows báo một lần mỗi kỳ reset cho các việc chưa tích, trong hai giờ cuối. Lời nhắc chạy khi Arkysuite đang mở, kể cả
-khi cửa sổ đã ẩn xuống khay.
-
 `build_exe.bat` dựng `dist\Arkysuite-Setup.exe` và mã SHA-256. Script cần [Inno Setup 6](https://jrsoftware.org/isdl.php) và đọc `VERSION`
 từ [`shared/hub_link.py`](../shared/hub_link.py). Khi phát hành, dùng cùng số phiên bản và thêm tiền tố `v` cho tag. Sau bước 1 và 2,
 `python tests\run_tests.py` kiểm tra cửa sổ chung mà không mở game.
@@ -93,7 +91,8 @@ từ [`shared/hub_link.py`](../shared/hub_link.py). Khi phát hành, dùng cùng
 |---|---|
 | `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
 | `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, cách ghi số, phím tắt dừng, kết nối giả lập (ADB, chụp màn hình, MaaTouch), nút GitHub và Ủng hộ, cửa sổ Báo lỗi / Góp ý |
-| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | Bốn tool, mỗi tool một tiến trình riêng |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | Bốn tool bản PC, mỗi tool một tiến trình riêng |
+| `android/` | Ứng dụng Android cho Secret Shop (`:core` Kotlin/JVM + `:app`) |
 | `docs/` | Trang web, logo và ảnh |
 | `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
 | `tests/` | Test của cửa sổ chung |

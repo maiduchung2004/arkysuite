@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.5.0) - 2026-12-11
+
+### Added
+
+- **Arkysuite for Android (Secret Shop).** An Android app (Android 8.0+) with a floating panel that refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points directly on your phone or emulator, in English and Vietnamese.
+- **Auto Repeat Battle: Story mode, Android emulators and unlimited runs.** Choose **Story** to advance to the next stage automatically (skipping story scenes and closing *Story Clear* popups), run on Android emulators (BlueStacks, MuMu, LDPlayer, NoxPlayer, MEmu), or leave the battle count blank to run without a limit.
+- **Checklist and notification area in the Arkysuite window.** Click the version number under Arky to open the daily/weekly **Checklist** with optional Windows reset reminders, or enable **Close to notification area** so closing the window hides it in the notification area.
+- **Draft Helper: hero filters, win chance, first-turn rate, rank and Warfare rule.** Filter heroes by element and class, see a live win-chance bar on the board and each opponent hero's first-turn rate, and set ranks and the Warfare rule to match your league.
+- **Completion and alert sounds across the tools.** Tools play a sound when a run finishes or stops on an error (quiet when you stop it yourself), and Draft Helper plays distinct sounds for turns, bans and data updates.
+
+### Changed
+
+- **Game-art tool icons, Arky moods and a simpler Report window.** The left sidebar uses the game's lobby icons, Arky changes expression for updates and errors, and the *Report a problem* window hides technical details behind a **Show** link with **Send privately** as the main action.
+- **Draft Helper keeps data and hero pictures fresh.** Automatic match-data updates are now on by default, and Draft Helper checks once a day for new hero art.
+- **Auto Repeat Battle taps faster and adds a Restore switch.** A new Advanced switch lets Auto Repeat Battle restore a minimized game window without taking focus, and limits are grouped into a dedicated **Limits** card.
+- **Secret Shop always keeps diagnostic screenshots for the last 5 runs.** The *Save diagnostic images* toggle is removed, emulator selection and scroll timing are improved, and *Test scan* still saves no images.
+
+### Fixed
+
+- **Draft Helper waits for turn transitions to settle** before reading the next pick, avoiding misreads during animations, and centers the pre-ban plus marker.
+
 ## [1.4.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.4.0) - 2026-12-08
 
 ### Changed

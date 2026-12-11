@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // Arkysuite for Android: the app module (SPEC.md 1.1).
 // AGP 9 builds Kotlin itself, so only com.android.application is applied here (no kotlin-android plugin).
 plugins {
@@ -14,8 +16,20 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.5.0"
     }
+
+    val signingPropsFile = (System.getenv("ARKYSUITE_SIGNING_PROPS")?.let { file(it) }
+        ?: file("${System.getProperty("user.home")}/Android/arkysuite-signing.properties"))
+    val releaseSigning = if (signingPropsFile.isFile) {
+        val p = Properties().apply { signingPropsFile.inputStream().use(::load) }
+        signingConfigs.create("release") {
+            storeFile = file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    } else null
 
     buildFeatures {
         buildConfig = true
@@ -23,6 +37,7 @@ android {
 
     buildTypes {
         release {
+            if (releaseSigning != null) signingConfig = releaseSigning
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
