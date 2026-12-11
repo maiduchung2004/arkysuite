@@ -72,6 +72,7 @@
     <string name="btn_start_overlay">Mở bảng nổi</string>
     <string name="look_top_app">Ứng dụng đang mở: %1$s</string>
     <string name="err_game_not_on_top">Epic Seven không còn ở trên cùng (mở ứng dụng khác, thanh thông báo hoặc hộp thoại) - đã dừng, không bấm.</string>
+    <string name="log_gate_blocked">Cửa sổ đang ở trên cùng: %1$s</string>
     <string name="err_capture_stopped">Việc chụp màn hình đã bị dừng (do Android hoặc khóa màn hình).</string>
     <string name="err_screen_off">Màn hình đã tắt - đã dừng.</string>
     <string name="err_uncertain_buy">Đã mua %1$s nhưng không đọc được số vàng sau đó nên chưa chứng minh được giao dịch - đã dừng. Hãy xem lại shop. Ảnh: %2$s</string>

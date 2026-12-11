@@ -29,7 +29,11 @@ object A11yForegroundGate : ForegroundGate {
     override fun gameOnTop(): Boolean =
         TapService.current() != null && GamePackages.matches(TapService.topPackage, patterns)
 
-    override fun topPackage(): String? = TapService.topPackage
+    override fun topPackage(): String? {
+        val pkg = TapService.topPackage ?: return "none (service=${TapService.current() != null})"
+        val cls = TapService.topClass
+        return if (cls.isNullOrBlank()) pkg else "$pkg ($cls)"
+    }
 }
 
 /** Time windows of our own gestures, so PanelTouchWatch does not count them as the user's touches (SPEC 5.2 step 5).
