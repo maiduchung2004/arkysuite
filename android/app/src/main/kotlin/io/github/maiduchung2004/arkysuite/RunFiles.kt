@@ -274,7 +274,9 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     }
 }
 
-/** Writes each event as a formatted line (current language) to logs/run_<id>.log and hands it to the UI. */
+/** Writes each event as a formatted line (current language) to logs/run_<id>.log and hands it to the UI.
+ *  The file stays open for the run: TRACE lines are buffered, every other line flushes them to disk, [close]
+ *  flushes the rest (so the bot thread does not open and close the file for every trace line). */
 class AndroidBotLog(
     private val ctx: Context,
     runId: String,
@@ -283,6 +285,8 @@ class AndroidBotLog(
     private val file = RunFiles.logFile(ctx, runId)
     private val fileFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val uiFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private var writer: java.io.Writer? = null      // guarded by this; opened on the first line
+    private var closed = false
 
     init {
         file.parentFile?.mkdirs()
@@ -298,9 +302,35 @@ class AndroidBotLog(
     fun line(wallMs: Long, level: String, text: String) {
         val date = Date(wallMs)
         val formatted = "${fileFmt.format(date)} [$level] $text"
-        runCatching { file.appendText("$formatted\n", Charsets.UTF_8) }
+        write("$formatted\n", flush = level != "TRACE")
         if (BuildConfig.DEBUG) Log.d("Arkysuite", formatted)
         if (level != "TRACE") LiveLog.push("${uiFmt.format(date)} [$level] $text")
+    }
+
+    /** Flushes and closes the file; later lines are appended (and flushed) one by one. */
+    @Synchronized
+    fun close() {
+        closed = true
+        runCatching { writer?.close() }
+        writer = null
+    }
+
+    /** Caller holds this. A write error drops the writer; the next line opens it again. */
+    private fun write(s: String, flush: Boolean) {
+        try {
+            val w = writer ?: java.io.BufferedWriter(java.io.OutputStreamWriter(
+                FileOutputStream(file, true), Charsets.UTF_8), BUF_CHARS).also { writer = it }
+            w.write(s)
+            if (flush || closed) w.flush()
+            if (closed) { w.close(); writer = null }
+        } catch (e: java.io.IOException) {
+            runCatching { writer?.close() }
+            writer = null
+        }
+    }
+
+    private companion object {
+        const val BUF_CHARS = 16 * 1024
     }
 }
 

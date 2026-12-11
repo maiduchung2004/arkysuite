@@ -650,4 +650,45 @@ class ShopBotTest {
         assertEquals(StopReason.TAP_FAILED, bot.run())
         assertEquals(1, g.tapperCalls)          // the swipe at x 615-665 is outside the panel, the Buy row is not
     }
+
+    private fun traces(g: FakeGame) = g.logs.filter { it.key == "trace" }.map { it.args.first() }
+
+    /** Speed-up: after a proved refresh the Skystone before the next refresh is one read of the expected value. */
+    @Test fun skystoneBeforeRefreshIsOneReadWhenItMatches() {
+        val g = FakeGame()
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 2, bot.stats.refreshes)
+        assertTrue(m, traces(g).any { it.startsWith("baseline quick which=1") })
+        assertEquals(994L, bot.stats.skystone)
+    }
+
+    /** The one-read shortcut never hides a change: a lower Skystone than expected still stops with RESOURCE_LOW. */
+    @Test fun skystoneBelowExpectedStillStopsAfterShortcut() {
+        val g = FakeGame()
+        g.onDrag = { toTop -> if (!toTop && g.count("refresh_confirm") == 1) g.stone -= 10 }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 3))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.RESOURCE_LOW, r)
+        assertEquals(m, listOf("Skystone", "987", "997", "diag/resource_mismatch.jpg"), bot.stopArgs)
+        assertEquals(m, 1, g.count("refresh_confirm"))
+        assertFalse(m, traces(g).any { it.startsWith("baseline quick which=1") })
+    }
+
+    /** Speed-up: a row of an item bought earlier in the round that looks sold at the other end of the list is not
+     *  re-checked for SOLD_RECHECK (each item appears at most once per list). */
+    @Test fun itemBoughtInRoundIsNotRecheckedAtTheOtherEnd() {
+        // row 2 is visible at the top (Buy y 341) and at the bottom (Buy y 179)
+        val g = FakeGame(listOf(null, null, FRIENDSHIP, null, null, null))
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 1), listOf(FRIENDSHIP))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 1, bot.stats.bought[FRIENDSHIP])
+        val scans = traces(g).filter { it.startsWith("scanAndBuy ") }
+        // round 1: top (buys), bottom (sold row seen); the bottom scan must not wait for the re-check
+        val bottomMs = scans[1].removePrefix("scanAndBuy ").substringBefore("ms").toLong()
+        assertTrue("$m scans=$scans", bottomMs < ShopBot.SOLD_RECHECK)
+        assertFalse(m, "friendship_available_again" in g.diagTags)
+    }
 }

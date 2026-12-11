@@ -587,6 +587,7 @@ class OverlayService : Service(), PanelView.Listener {
             log.line(MonotonicClock.wallMs(), "DONE", summary)
             runCatching { RunFiles.appendHistory(this, runId, st, reason.key, MonotonicClock.nowMs()) }
         }
+        log.close()                                 // flush the buffered trace lines of this run
         val reasonText = Strings.stop(ui, reason, args)
         Prefs.setLastRun(this, listOfNotNull(summary, reasonText).joinToString("\n"))
         runCatching { RunFiles.pruneRuns(this) }
