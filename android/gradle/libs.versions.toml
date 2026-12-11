@@ -1,0 +1,14 @@
+# Versions checked 09/12/2026: AGP 9.4.1 + Gradle 9.8.1 + Kotlin 2.5.0 is inside Kotlin's tested range.
+# AGP 9 builds Kotlin in: :app applies only com.android.application. The kotlin-jvm plugin declared in the root
+# build puts Kotlin Gradle Plugin 2.5.0 on the build classpath, so AGP's built-in Kotlin uses 2.5.0 too.
+[versions]
+agp = "9.4.1"
+kotlin = "2.5.0"
+junit4 = "4.13.2"
+
+[libraries]
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

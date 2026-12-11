@@ -1,0 +1,265 @@
+package io.github.maiduchung2004.arkysuite.core.image
+
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * cv2.resize(..., INTER_AREA), written down from OpenCV's documented behaviour (SPEC.md 1.3). The parity data in
+ * parity/synthetic.json and the local fixtures are the ground truth.
+ */
+object Resize {
+
+    /**
+     * cv2.resize(src, (dw, dh), INTER_AREA) for uint8, ONLY when sw >= dw and sh >= dh (downscale; the capture path).
+     * Same size -> copy. Integer factors -> box average. Otherwise the area weight table.
+     */
+    fun areaU8(src: Img, dw: Int, dh: Int): Img = areaU8(src, 0, 0, src.width, src.height, dw, dh)
+
+    /** [areaU8] of the sub-rectangle (x0, y0, sw, sh) of [src], without copying it first. */
+    fun areaU8(src: Img, x0: Int, y0: Int, sw: Int, sh: Int, dw: Int, dh: Int): Img {
+        require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
+        require(x0 >= 0 && y0 >= 0 && x0 + sw <= src.width && y0 + sh <= src.height) { "rect outside the image" }
+        require(sw >= dw && sh >= dh) { "areaU8 only downscales (${sw}x$sh -> ${dw}x$dh)" }
+        val cn = src.channels
+        val stride = src.width * cn
+        val s = src.data
+        if (sw == dw && sh == dh) {
+            val out = ByteArray(dw * dh * cn)
+            for (y in 0 until dh) System.arraycopy(s, (y0 + y) * stride + x0 * cn, out, y * dw * cn, dw * cn)
+            return Img(dw, dh, cn, out)
+        }
+        val scaleX = 1.0 / (dw.toDouble() / sw)
+        val scaleY = 1.0 / (dh.toDouble() / sh)
+        val iscaleX = scaleX.roundToInt()
+        val iscaleY = scaleY.roundToInt()
+        if (abs(scaleX - iscaleX) < EPS && abs(scaleY - iscaleY) < EPS) {
+            return boxU8(if (x0 == 0 && y0 == 0 && sw == src.width && sh == src.height) src else src.crop(x0, y0, x0 + sw, y0 + sh),
+                dw, dh, iscaleX, iscaleY)
+        }
+
+        val xt = areaTable(sw, dw, scaleX)
+        val yt = areaTable(sh, dh, scaleY)
+        val out = ByteArray(dw * dh * cn)
+        val sum = FloatArray(dw * cn)
+        // horizontal pass of one source row, cached: neighbouring destination rows share their boundary source row
+        var bufA = FloatArray(dw * cn)
+        var rowA = -1
+        var bufB = FloatArray(dw * cn)
+        var rowB = -1
+        fun hrow(sy: Int): FloatArray {
+            if (sy == rowA) return bufA
+            if (sy == rowB) return bufB
+            // evict the older one (rows come in ascending order)
+            val t = bufA; bufA = bufB; rowA = rowB; bufB = t; rowB = sy
+            val buf = bufB
+            java.util.Arrays.fill(buf, 0f)
+            val rowOff = (y0 + sy) * stride + x0 * cn
+            for (dx in 0 until dw) {
+                val di = dx * cn
+                for (k in xt.start[dx] until xt.start[dx + 1]) {
+                    val a = xt.alpha[k]
+                    val si = rowOff + xt.si[k] * cn
+                    for (c in 0 until cn) buf[di + c] += (s[si + c].toInt() and 0xFF) * a
+                }
+            }
+            return buf
+        }
+        for (dy in 0 until dh) {
+            var first = true
+            for (j in yt.start[dy] until yt.start[dy + 1]) {
+                val beta = yt.alpha[j]
+                val buf = hrow(yt.si[j])
+                if (first) {
+                    for (i in sum.indices) sum[i] = beta * buf[i]
+                    first = false
+                } else {
+                    for (i in sum.indices) sum[i] += beta * buf[i]
+                }
+            }
+            val o = dy * dw * cn
+            for (i in sum.indices) out[o + i] = satU8(sum[i])
+        }
+        return Img(dw, dh, cn, out)
+    }
+
+    /**
+     * cv2.resize(src, (dw, dh), INTER_AREA) for float32, all cases: area table when both axes shrink (or keep),
+     * else OpenCV's linear path with "area" coefficients (horizontal pass first, then vertical, in float).
+     */
+    fun areaF32(src: FImg, dw: Int, dh: Int): FImg {
+        require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
+        val sw = src.width
+        val sh = src.height
+        require(sw > 0 && sh > 0) { "empty source" }
+        if (sw == dw && sh == dh) return FImg(sw, sh, src.data.copyOf())
+        val invX = dw.toDouble() / sw
+        val invY = dh.toDouble() / sh
+        val scaleX = 1.0 / invX
+        val scaleY = 1.0 / invY
+        val s = src.data
+        if (scaleX >= 1.0 && scaleY >= 1.0) {
+            val iscaleX = scaleX.roundToInt()
+            val iscaleY = scaleY.roundToInt()
+            if (abs(scaleX - iscaleX) < EPS && abs(scaleY - iscaleY) < EPS) {
+                val area = iscaleX * iscaleY
+                val sc = 1f / area
+                val out = FloatArray(dw * dh)
+                for (dy in 0 until dh) for (dx in 0 until dw) {
+                    var acc = 0f
+                    for (yy in 0 until iscaleY) for (xx in 0 until iscaleX) {
+                        acc += s[(dy * iscaleY + yy) * sw + dx * iscaleX + xx]
+                    }
+                    out[dy * dw + dx] = acc * sc
+                }
+                return FImg(dw, dh, out)
+            }
+            val xt = areaTable(sw, dw, scaleX)
+            val yt = areaTable(sh, dh, scaleY)
+            val out = FloatArray(dw * dh)
+            val buf = FloatArray(dw)
+            val sum = FloatArray(dw)
+            for (dy in 0 until dh) {
+                var first = true
+                for (j in yt.start[dy] until yt.start[dy + 1]) {
+                    val sy = yt.si[j]
+                    val beta = yt.alpha[j]
+                    java.util.Arrays.fill(buf, 0f)
+                    for (dx in 0 until dw) {
+                        for (k in xt.start[dx] until xt.start[dx + 1]) buf[dx] += s[sy * sw + xt.si[k]] * xt.alpha[k]
+                    }
+                    if (first) {
+                        for (i in 0 until dw) sum[i] = beta * buf[i]
+                        first = false
+                    } else {
+                        for (i in 0 until dw) sum[i] += beta * buf[i]
+                    }
+                }
+                System.arraycopy(sum, 0, out, dy * dw, dw)
+            }
+            return FImg(dw, dh, out)
+        }
+        // Linear path with area coefficients (at least one axis enlarges).
+        val xs = IntArray(dw)
+        val xf = FloatArray(dw)
+        for (dx in 0 until dw) {
+            var sx = floor(dx * scaleX).toInt()
+            var fx = ((dx + 1) - (sx + 1) * invX).toFloat()
+            fx = if (fx <= 0f) 0f else fx - floor(fx.toDouble()).toFloat()
+            if (sx < 0) { sx = 0; fx = 0f }
+            if (sx >= sw - 1) { sx = sw - 1; fx = 0f }
+            xs[dx] = sx
+            xf[dx] = fx
+        }
+        val ys = IntArray(dh)
+        val yf = FloatArray(dh)
+        for (dy in 0 until dh) {
+            var sy = floor(dy * scaleY).toInt()
+            var fy = ((dy + 1) - (sy + 1) * invY).toFloat()
+            fy = if (fy <= 0f) 0f else fy - floor(fy.toDouble()).toFloat()
+            if (sy < 0) { sy = 0; fy = 0f }
+            if (sy >= sh - 1) { sy = sh - 1; fy = 0f }
+            ys[dy] = sy
+            yf[dy] = fy
+        }
+        // horizontal pass on every source row
+        val hrows = FloatArray(sh * dw)
+        for (y in 0 until sh) {
+            val ro = y * sw
+            for (dx in 0 until dw) {
+                val sx = xs[dx]
+                val fx = xf[dx]
+                val a0 = 1f - fx
+                hrows[y * dw + dx] = if (sx + 1 < sw) s[ro + sx] * a0 + s[ro + sx + 1] * fx else s[ro + sx] * a0
+            }
+        }
+        val out = FloatArray(dw * dh)
+        for (dy in 0 until dh) {
+            val sy = ys[dy]
+            val fy = yf[dy]
+            val b0 = 1f - fy
+            val r0 = sy * dw
+            val r1 = min(sy + 1, sh - 1) * dw
+            for (dx in 0 until dw) out[dy * dw + dx] = hrows[r0 + dx] * b0 + hrows[r1 + dx] * fy
+        }
+        return FImg(dw, dh, out)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private const val EPS = 2.220446049250313e-16   // DBL_EPSILON
+
+    /** Weight table, grouped by destination index: entries start[d] until start[d+1]. Immutable once built. */
+    private class AreaTab(val start: IntArray, val si: IntArray, val alpha: FloatArray)
+
+    /**
+     * Built tables by (n, dn): the capture path resizes the same sizes every frame. The scale is a pure function of
+     * (n, dn), so a cached table equals a fresh one. Bounded: cleared when it grows past [TAB_CACHE_MAX] sizes.
+     */
+    private val tabCache = java.util.concurrent.ConcurrentHashMap<Long, AreaTab>()
+    private const val TAB_CACHE_MAX = 64
+
+    private fun areaTable(n: Int, dn: Int, scale: Double): AreaTab {
+        val key = (n.toLong() shl 32) or dn.toLong()
+        tabCache[key]?.let { return it }
+        if (tabCache.size >= TAB_CACHE_MAX) tabCache.clear()
+        return buildAreaTable(n, dn, scale).also { tabCache[key] = it }
+    }
+
+    private fun buildAreaTable(n: Int, dn: Int, scale: Double): AreaTab {
+        val start = IntArray(dn + 1)
+        // per destination: at most floor(scale) whole cells plus two partial ones (+1 slack for float rounding)
+        val cap = dn * (floor(scale).toInt() + 3)
+        val si = IntArray(cap)
+        val al = FloatArray(cap)
+        var k = 0
+        for (d in 0 until dn) {
+            start[d] = k
+            val f1 = d * scale
+            val f2 = f1 + scale
+            val cell = min(scale, n - f1)
+            var s2 = floor(f2).toInt()
+            s2 = min(s2, n - 1)
+            var s1 = ceil(f1).toInt()
+            s1 = min(s1, s2)
+            if (s1 - f1 > 1e-3) {
+                si[k] = s1 - 1; al[k] = ((s1 - f1) / cell).toFloat(); k++
+            }
+            for (s in s1 until s2) {
+                si[k] = s; al[k] = (1.0 / cell).toFloat(); k++
+            }
+            if (f2 - s2 > 1e-3) {
+                si[k] = s2; al[k] = (min(min(f2 - s2, 1.0), cell) / cell).toFloat(); k++
+            }
+        }
+        start[dn] = k
+        return AreaTab(start, si.copyOf(k), al.copyOf(k))
+    }
+
+    /** Integer-factor box mean (OpenCV resizeAreaFast). 2x2 on uint8 rounds half up like its SIMD path. */
+    private fun boxU8(src: Img, dw: Int, dh: Int, fx: Int, fy: Int): Img {
+        val cn = src.channels
+        val sw = src.width
+        val s = src.data
+        val out = ByteArray(dw * dh * cn)
+        val area = fx * fy
+        val sc = 1f / area
+        for (dy in 0 until dh) for (dx in 0 until dw) for (c in 0 until cn) {
+            var acc = 0
+            for (yy in 0 until fy) {
+                val ro = ((dy * fy + yy) * sw + dx * fx) * cn + c
+                for (xx in 0 until fx) acc += s[ro + xx * cn].toInt() and 0xFF
+            }
+            out[(dy * dw + dx) * cn + c] = if (area == 4) ((acc + 2) shr 2).toByte() else satU8(acc * sc)
+        }
+        return Img(dw, dh, cn, out)
+    }
+
+    /** saturate_cast<uchar>(float): round to nearest, ties to even (cvRound), clamp 0..255. */
+    private fun satU8(v: Float): Byte {
+        val r = Math.rint(v.toDouble()).toInt()
+        return (if (r < 0) 0 else if (r > 255) 255 else r).toByte()
+    }
+}

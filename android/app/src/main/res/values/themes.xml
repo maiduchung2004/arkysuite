@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Arkysuite" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/arky_primary</item>
+        <item name="colorOnPrimary">@color/arky_on_primary</item>
+        <item name="android:windowBackground">@color/arky_bg</item>
+        <item name="android:textColorPrimary">@color/arky_fg</item>
+        <item name="android:textColorSecondary">@color/arky_muted</item>
+    </style>
+</resources>
