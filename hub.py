@@ -86,10 +86,9 @@ STRINGS = {
                            'Open the download page instead?',
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
     'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
-    'menu_download': {'en': 'Open the download page', 'vi': 'Mở trang tải về'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
-    'menu_hide': {'en': 'Hide in notification area', 'vi': 'Ẩn xuống khay hệ thống'},
+    'menu_close_tray': {'en': 'Close to notification area', 'vi': 'Đóng xuống khay hệ thống'},
     'menu_restore': {'en': 'Open Arkysuite', 'vi': 'Mở Arkysuite'},
     'menu_exit': {'en': 'Exit Arkysuite', 'vi': 'Thoát Arkysuite'},
     'tray_failed': {'en': 'Windows could not show the Arkysuite tray icon.',
@@ -199,6 +198,7 @@ def load_settings(path=SETTINGS):
             'checklist': {'server': server if isinstance(server, str) and server in SERVERS else '',
                           'enabled': checklist.get('enabled') is True, 'progress': progress},
             'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,           # báo khi có bản mới
+            'close_to_tray': got.get('close_to_tray') is True,                                        # bấm X thu xuống khay hệ thống
             'checked': got.get('checked') if type(got.get('checked')) is int else 0,                    # lần cuối hỏi GitHub
             'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
             'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None}                # bản mới đã bấm × để ẩn
@@ -381,6 +381,7 @@ class Hub:
         # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
         # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
         self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
         self.manual, self.manual_job = None, None   # Kiểm tra bản cập nhật (menu dưới Arky): 'checking' / 'latest' / 'news'
         self.lang_var = tk.StringVar(root, self.cfg['language'])
         self.version_label = tk.Label(self.menu, text=f'v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2')
@@ -580,19 +581,22 @@ class Hub:
         c = self.colors
         menu = tk.Menu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                        selectcolor=c['fg'])
-        menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
-        menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
-        menu.add_command(label=t('menu_download'), command=lambda: webbrowser.open(RELEASES))
+        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
         menu.add_separator()
         languages = tk.Menu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                             selectcolor=c['fg'])
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)
+        menu.add_checkbutton(label=t('menu_close_tray'), variable=self.tray_var, command=self.toggle_close_tray)
+        menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
         menu.add_separator()
-        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
-        menu.add_command(label=t('menu_hide'), command=self.hide_to_tray)
+        menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
         menu.tk_popup(event.x_root, event.y_root)
+
+    def toggle_close_tray(self):
+        self.cfg['close_to_tray'] = self.tray_var.get()
+        self.save()
 
     def show_tray(self):
         try:
@@ -637,7 +641,7 @@ class Hub:
 
     def exit_from_tray(self):
         self.restore_from_tray()
-        self.close()
+        self.close(force=True)
 
     def notify_checklist(self, title, body):
         return not self.closing and self.show_tray() and self.tray.notify(title, body)
@@ -938,8 +942,12 @@ class Hub:
                 pass
 
     # ------------------------------------------------------------ đóng
-    def close(self):
-        """Đóng từng tool một (tool có thể hỏi lại, hoặc cần làm xong việc dở), xong hết mới đóng cửa sổ chung."""
+    def close(self, force=False):
+        """Đóng từng tool một (tool có thể hỏi lại, hoặc cần làm xong việc dở), xong hết mới đóng cửa sổ chung.
+        Khi bật "Đóng xuống khay hệ thống" và bấm X (force=False): ẩn xuống khay thay vì thoát."""
+        if not force and not self.closing and self.cfg.get('close_to_tray'):
+            self.hide_to_tray()
+            return
         if self.closing:
             busy = next(p for p in self.pages if p.proc)
             if messagebox.askyesno(TITLE, t('still_finishing', name=busy.name), parent=self.root) and busy.proc:

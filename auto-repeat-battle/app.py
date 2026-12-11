@@ -157,7 +157,7 @@ class App:
                                            width=11, command=self.change_mode), key)
             seg.pack(side='left')
             self._lockable.append((seg, 'normal'))
-        self.runs_var, self.runs_entry = self.number_row(sec, 'lbl_runs', self.cfg.runs, 1)
+        self.runs_var, self.runs_entry = self.number_row(sec, 'lbl_runs', self.cfg.runs or '', 1, no_limit=True)
         self.runs_label = next(w for w in sec.grid_slaves(row=1, column=0))
 
         _, sec = self.section(left, 'sec_limits')
@@ -280,6 +280,7 @@ class App:
         self.emu.find_game(then=lambda: self.cfg.pin_game and self.emu.window_found and self.pin_game(True))
         self.load_history()
         self.render()
+        self._showing_hint = True
         self.write(t('hint'), 'info', stamp=False)
         try:
             Hotkey(self.cfg.stop_hotkey, lambda: self.root.after(0, self.stop))
@@ -474,6 +475,12 @@ class App:
         self.show_title()
         self.emu.show_window_status()
         self.load_history()
+        if getattr(self, '_showing_hint', False):
+            self.log_box.configure(state='normal')
+            self.log_box.delete('1.0', 'end')
+            self.log_box.configure(state='disabled')
+            self.write(t('hint'), 'info', stamp=False)
+            self._showing_hint = True
         self.render()
 
     def set_theme(self, theme):
@@ -646,6 +653,8 @@ class App:
 
     def write(self, msg, level='info', stamp=True):
         """Một dòng nhật ký: giờ màu xám, nội dung tô màu theo loại. Dòng của bot đã có giờ ở đầu."""
+        if stamp:
+            self._showing_hint = False
         at_end = self.log_box.yview()[1] >= 0.999       # đang kéo lên đọc dòng cũ thì không giật về cuối
         self.log_box.configure(state='normal')
         if stamp:
@@ -719,16 +728,20 @@ class App:
         if not bot:
             return
         runs, total = bot.runs_done, bot.cfg.runs
+        total_text = str(total) if total else '∞'
         running = self.state in ('running', 'stopping')
         if running:
             self.elapsed = bot.elapsed()           # không tính lúc tạm dừng
-        self.card_values['runs'].config(text=f'{runs} / {total}')
+        self.card_values['runs'].config(text=f'{runs} / {total_text}')
         self.card_values['leif'].config(text=str(bot.leif_used))
         self.card_values['time'].config(text=duration(self.elapsed))
         self.progress['value'] = runs / total if total else 0
         if running and runs:
-            left = self.elapsed / runs * (total - runs)
-            self.progress_label.config(text=t('eta', per=f'{self.elapsed / runs:.0f}', left=duration(left)))
+            if total:
+                left = self.elapsed / runs * (total - runs)
+                self.progress_label.config(text=t('eta', per=f'{self.elapsed / runs:.0f}', left=duration(left)))
+            else:
+                self.progress_label.config(text=t('eta_unlimited', per=f'{self.elapsed / runs:.0f}'))
         elif running:
             self.progress_label.config(text=t('first_battle'))
         else:      # lý do dừng, bỏ phần " Image: <đường dẫn>" (đường dẫn đầy đủ vẫn có trong nhật ký)
@@ -737,7 +750,7 @@ class App:
         if self.tracker:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
             runs_lbl = t('card_stages' if bot.cfg.mode == 'story' else 'card_runs')
-            self.tr_runs.config(text=f'{runs_lbl} {runs} / {total}')
+            self.tr_runs.config(text=f'{runs_lbl} {runs} / {total_text}')
             self.tr_leif.config(text=f'Leif {bot.leif_used}')
             self.tr_time.config(text=duration(self.elapsed))
 
@@ -797,8 +810,10 @@ class App:
         rows = read_history(limit=None)     # đọc file một lần: 200 dòng mới nhất cho bảng, tất cả cho dải tổng
         for row in rows[:200]:
             outcome = row.get('outcome', '')
+            target = row.get('target', '')
+            target_text = '∞' if target == '0' else target
             iid = self.history.insert('', 'end', values=(
-                row.get('started', '')[:16], row.get('minutes', ''), f"{row.get('battles', '')}/{row.get('target', '')}",
+                row.get('started', '')[:16], row.get('minutes', ''), f"{row.get('battles', '')}/{target_text}",
                 row.get('leif', ''), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
 
@@ -891,7 +906,7 @@ class App:
 
     def save_settings(self, quiet=False):
         """Đọc các ô nhập vào self.cfg rồi lưu. quiet=False: ô sai bị tô đỏ và trả về False (không lưu)."""
-        checks = ((self.runs_var, self.runs_entry, 1, False, 'runs', int),
+        checks = ((self.runs_var, self.runs_entry, 0, True, 'runs', int),
                   (self.timeout_var, self.timeout_entry, 1, False, 'battle_timeout_min', float),
                   (self.minutes_var, self.minutes_entry, 0, True, 'max_minutes', float),
                   (self.leif_var, self.leif_entry, 0, True, 'max_leif', int))
@@ -936,11 +951,13 @@ class App:
         if self.cfg.pin_game:
             self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
         self.emu.remember_devices()
+        self._showing_hint = False
         self.log_box.configure(state='normal')
         self.log_box.delete('1.0', 'end')
         self.log_box.configure(state='disabled')
         self.tabs.select(0)
-        w, h = self.window.size if self.emulator_mode() else self.window.client_size()
+        w, h = (self.window.size if self.emulator_mode()
+                else self.window.client_size() if self.window.alive() else (0, 0))
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))

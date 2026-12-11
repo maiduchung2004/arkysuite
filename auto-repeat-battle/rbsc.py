@@ -814,7 +814,10 @@ class RepeatBot:
         return False
 
     def done(self):
-        return self.runs_done >= self.cfg.runs
+        return self.cfg.runs > 0 and self.runs_done >= self.cfg.runs
+
+    def total_text(self):
+        return str(self.cfg.runs) if self.cfg.runs > 0 else '∞'
 
     def time_up(self):
         """Đã chạy quá giới hạn thời gian (không tính lúc tạm dừng; chỉ xét giữa hai trận: trận đang đánh luôn được
@@ -841,8 +844,8 @@ class RepeatBot:
         entered_stage = None                    # vùng tên bàn lúc bấm Ready (nếu game tự sang bàn mới thì khỏi bấm)
         stage_entered = False                   # vừa bấm Ready từ màn stage (nhận diện bàn chỉ có cốt truyện)
         story_skipped = False                   # vừa bấm Confirm bỏ qua cốt truyện sau khi vào từ màn stage
-        buy = t('buy_on', max=self.cfg.max_leif or t('unlimited')) if self.cfg.buy_energy_with_leif else t('buy_off')
-        self.log(t('log_begin_story' if story_mode else 'log_begin', runs=self.cfg.runs, buy=buy))
+        buy = t('buy_on', max=self.cfg.max_leif or '∞') if self.cfg.buy_energy_with_leif else t('buy_off')
+        self.log(t('log_begin_story' if story_mode else 'log_begin', runs=self.total_text(), buy=buy))
         if self.cfg.max_minutes > 0:
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
         in_battle, battle_started, clear_seen = False, 0.0, False
@@ -901,7 +904,7 @@ class RepeatBot:
                 # Màn thua cũng có nút Try again (26/11): trận vừa bấm Start mà kết thúc ở Try again, không qua màn CLEAR
                 # -> coi là thua, dừng hẳn (người dùng chọn: thua thì dừng), không bấm Try again
                 if s == 'try_again' and in_battle and not clear_seen:
-                    raise BotError(t('err_defeat', n=self.runs_done + 1, total=self.cfg.runs)
+                    raise BotError(t('err_defeat', n=self.runs_done + 1, total=self.total_text())
                                    + t('image', path=self.save_debug(img, 'defeat')))
                 if story_mode and s == 'stage' and not need_next and stage_entered and story_skipped:
                     # Bàn chỉ có cốt truyện (không đánh): đã Skip xong và quay lại màn stage -> sang bàn kế tiếp
@@ -923,7 +926,7 @@ class RepeatBot:
                         self.log(t('warn_no_supporter'), 'warn')
                     self.act(START_BTN, 'ready', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time(), False
-                    self.log(t('log_started', n=self.runs_done + 1, total=self.cfg.runs))
+                    self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 elif s == 'try_again':
                     if story_mode:
                         self.act(LEAVE_BTN, 'try_again', 'Leave')
@@ -958,7 +961,7 @@ class RepeatBot:
                     self.runs_done += 1
                     if story_mode:
                         need_next, stage_entered, story_skipped = True, False, False
-                    self.log(t('log_won', n=self.runs_done, total=self.cfg.runs,
+                    self.log(t('log_won', n=self.runs_done, total=self.total_text(),
                                secs=f'{time.time() - battle_started:.0f}'), 'win')
                     self.on_update(self)
                 self.act(RESULT_CONFIRM, 'result', 'Confirm')
