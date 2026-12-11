@@ -92,7 +92,17 @@ def advanced_checks(a, lang):
         results.append((f'[{lang}] nút ngắn {want[lang][0]!r} + chú thích theo ngôn ngữ', got == want[lang], str(got)))
         # 09/12: công tắc "Tự mở lại game khi bị thu nhỏ" trong Nâng cao, mặc định tắt (tool chờ như trước)
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
-        switches = [w.cget('text') for w in a.advanced.body.winfo_children() if w.winfo_class() == 'TCheckbutton']
+        switches = []
+        stack = [a.advanced.body]
+        while stack:
+            parent = stack.pop()
+            for w in parent.winfo_children():
+                if not w.winfo_manager():
+                    continue
+                if w.winfo_class() == 'TCheckbutton':
+                    switches.append(w.cget('text'))
+                else:
+                    stack.append(w)
         results.append((f'[{lang}] công tắc {name!r} trong Nâng cao, mặc định tắt',
                         name in switches and a.cfg.auto_restore is False, ' | '.join(switches)))
         fits = (right(label) <= a.size_box.winfo_rootx() and right(lang_label) <= a.lang_box.winfo_rootx()
