@@ -8,10 +8,13 @@ _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if _SHARED not in sys.path:         # rbsc.py --selftest / --record, build_assets.py chạy không qua app.py
     sys.path.append(_SHARED)
 
+from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
+
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 
 STRINGS = {
+    **EMU_TEXTS,
     # ------------------------------------------------------------------ engine (rbsc.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
@@ -79,16 +82,29 @@ STRINGS = {
     'log_begin': {
         'en': 'Start: {runs} battles, buy Energy with Leif: {buy}.',
         'vi': 'Bắt đầu: {runs} trận, mua Energy bằng Leif: {buy}.'},
+    'log_begin_story': {
+        'en': 'Start (Story): {runs} stages, buy Energy with Leif: {buy}.',
+        'vi': 'Bắt đầu (Cốt truyện): {runs} bàn, mua Energy bằng Leif: {buy}.'},
+    'log_next_stage': {
+        'en': 'Moved to the next stage.',
+        'vi': 'Đã chuyển sang bàn tiếp theo.'},
     'buy_on': {'en': 'on (max {max})', 'vi': 'bật (tối đa {max})'},
     'buy_off': {'en': 'off', 'vi': 'tắt'},
     'unlimited': {'en': 'unlimited', 'vi': 'không giới hạn'},
     'done_runs': {'en': 'Finished {runs} battles.', 'vi': 'Xong {runs} trận.'},
+    'done_story_runs': {'en': 'Cleared {runs} stages.', 'vi': 'Đã qua {runs} bàn.'},
+    'done_story_end': {
+        'en': 'No next stage in this chapter (cleared {runs} stages).',
+        'vi': 'Hết bàn mới trong chương (đã qua {runs} bàn).'},
     'log_time_limit': {
         'en': 'Time limit: stop after {mins} min (the current battle is finished first).',
         'vi': 'Giới hạn thời gian: dừng sau {mins} phút (đánh xong trận đang dở rồi mới dừng).'},
     'done_time': {
         'en': 'Time limit of {mins} min reached: finished {runs} battles.',
         'vi': 'Hết {mins} phút đã đặt: đã đánh {runs} trận.'},
+    'done_story_time': {
+        'en': 'Time limit of {mins} min reached: cleared {runs} stages.',
+        'vi': 'Hết {mins} phút đã đặt: đã qua {runs} bàn.'},
     'log_started': {
         'en': 'Battle {n}/{total}: pressed Start.',
         'vi': 'Trận {n}/{total}: đã bấm Start.'},
@@ -102,8 +118,8 @@ STRINGS = {
         'en': 'An unknown screen stayed still for over {secs} s (battle lost or unknown popup?): stopped.',
         'vi': 'Màn hình lạ đứng yên quá {secs} giây (có thể đã thua trận hoặc có popup lạ): dừng.'},
     'err_defeat': {
-        'en': 'The battle ended on Try again without a CLEAR screen: probably lost. Stopped (Try again not pressed).',
-        'vi': 'Trận kết thúc ở màn Try again mà không có màn CLEAR: có thể đã thua. Dừng (không bấm Try again).'},
+        'en': 'Battle {n}/{total} ended on Try again without a CLEAR screen: probably lost. Stopped (Try again not pressed).',
+        'vi': 'Trận {n}/{total} kết thúc ở màn Try again mà không có màn CLEAR: có thể đã thua. Dừng (không bấm Try again).'},
     'err_battle_timeout': {
         'en': 'A battle took longer than {mins} min: stopped.',
         'vi': 'Trận kéo dài quá {mins} phút: dừng.'},
@@ -162,19 +178,37 @@ STRINGS = {
         'vi': 'Không tìm thấy cửa sổ Epic Seven (bản Steam).'},
 
     # ------------------------------------------------------------------ giao diện (app.py)
-    'sec_game': {'en': 'Game window', 'vi': 'Cửa sổ game'},
+    'sec_game': {'en': 'Game', 'vi': 'Game'},
     'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
     'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
     'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
+    # 3 câu riêng nhắc bàn đánh (các chuỗi Steam / Giả lập khác dùng chung từ shared/emu_source.py)
+    'msg_enable_adb': {
+        'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
+              'right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, open the stage in '
+              'Epic Seven and press Find again.',
+        'vi': 'BlueStacks chỉ nhận thay đổi này khi mở lại.\n\nBấm OK rồi đóng BlueStacks (nút X ở góc trên bên phải). '
+              'BlueStacks đóng hẳn thì tool bật ADB. Sau đó mở lại BlueStacks, vào bàn cần đánh trong Epic Seven rồi '
+              'bấm Tìm lại.'},
+    'log_adb_enabled': {
+        'en': 'ADB is now on in BlueStacks. Open BlueStacks again, open the stage and press Find again. (The old '
+              'BlueStacks settings are kept in {path})',
+        'vi': 'Đã bật ADB cho BlueStacks. Mở lại BlueStacks, vào bàn cần đánh rồi bấm Tìm lại. (Cài đặt cũ của '
+              'BlueStacks được giữ ở {path})'},
+    'err_emu_no_game': {
+        'en': 'Epic Seven is not open in the emulator ({name}). Open the stage, then try again.',
+        'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở bàn cần đánh rồi bấm lại.'},
     'sec_battles': {'en': 'Battles', 'vi': 'Trận đấu'},
+    'mode_repeat': {'en': 'Repeat stage', 'vi': 'Lặp một bàn'},
+    'mode_story': {'en': 'Story', 'vi': 'Cốt truyện'},
     'lbl_runs': {'en': 'Battles to run', 'vi': 'Số trận cần đánh'},
+    'lbl_stages': {'en': 'Stages to clear', 'vi': 'Số bàn cần qua'},
     'lbl_timeout': {'en': 'Max minutes per battle', 'vi': 'Một trận tối đa (phút)'},
     'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
-    'sec_energy': {'en': 'Energy', 'vi': 'Energy'},
+    'sec_limits': {'en': 'Limits', 'vi': 'Giới hạn'},
     'opt_buy': {
-        'en': 'Buy Energy with Leif',
-        'vi': 'Mua Energy bằng Leif'},
-    'lbl_max_leif': {'en': 'Max Leif', 'vi': 'Leif tối đa'},
+        'en': 'Use Leif',
+        'vi': 'Dùng Leif'},
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
     'btn_stop_plain': {'en': 'Stop', 'vi': 'Dừng'},
@@ -182,6 +216,7 @@ STRINGS = {
     'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
     'card_runs': {'en': 'Battles', 'vi': 'Trận'},
+    'card_stages': {'en': 'Stages', 'vi': 'Bàn'},
     'card_leif': {'en': 'Leif used', 'vi': 'Leif đã dùng'},
     'card_time': {'en': 'Time', 'vi': 'Thời gian'},
     'st_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},

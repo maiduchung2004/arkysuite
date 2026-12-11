@@ -29,11 +29,22 @@ LOGS = os.path.join(DATA, 'logs')
 SETTINGS = os.path.join(TMP, 'settings.json')
 
 import rbsc  # noqa: E402
+import adb_game  # noqa: E402  (rbsc -> i18n đã thêm shared/ vào sys.path)
 
 rbsc.SETTINGS, rbsc.LOGS = SETTINGS, LOGS
 rbsc.HISTORY = os.path.join(LOGS, 'history.csv')
 rbsc.DIAG = os.path.join(LOGS, 'diag')
 rbsc.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
+
+
+def _no_adb_server(serial, service, timeout=10.0):
+    raise adb_game.AdbServerDown('tests never talk to the real adb server')
+
+
+adb_game.adb_open = _no_adb_server
+adb_game.listening_pids = lambda: {}
+adb_game.port_open = lambda serial, timeout=0.1: False
+adb_game.detect_emulators = lambda processes=None: []
 SOUNDS = []                                   # play_sound(ok) của các lần chạy xong (không phát tiếng thật)
 
 

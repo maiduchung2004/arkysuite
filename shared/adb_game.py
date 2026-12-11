@@ -1180,3 +1180,15 @@ class AdbGame:
             except subprocess.TimeoutExpired:
                 self._shell.kill()
             self._shell = None
+
+
+def restore_emulator(win, on_restored=None):
+    """Giả lập chụp qua cửa sổ (MEmu) đang thu nhỏ: mở lại không lấy focus, chờ tối đa 2 giây cho cửa sổ hiện lại,
+    rồi chờ thêm cho giả lập vẽ lại khung hình (cửa sổ thu nhỏ thì không chụp được)."""
+    win.restore_no_focus()
+    if on_restored:
+        on_restored()
+    end = time.time() + 2.0
+    while win.minimized() and time.time() < end:
+        time.sleep(0.1)
+    time.sleep(0.5)

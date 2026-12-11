@@ -19,6 +19,8 @@ R2 = 'record_20261125_162412/'       # bản ghi đoạn vào màn xếp đội 
 CROPS = {
     'ready_title': (U + 'ready.png', (10, 10, 110, 45)),            # mũi tên Back + chữ "Ready" góc trên trái
     'start_btn': (U + 'ready.png', (815, 482, 890, 515)),           # chữ "Start" trên nút xanh
+    # bàn cốt truyện chưa qua lần đầu (11/12): nút Start phát sáng vàng, ghi "Start Quest"
+    'start_quest_btn': ('emu_20261211/ready_start_quest.png', (820, 482, 916, 515)),
     'auto_on': (U + 'ready.png', (545, 398, 662, 422)),             # công tắc AUTO đang bật (xanh, núm bên phải)
     # ô Supporter trống (chưa chọn supporter): màn Ready khi đó không có công tắc AUTO
     'no_supporter': (U + 'ready_no_supporter.png', (570, 333, 640, 395)),

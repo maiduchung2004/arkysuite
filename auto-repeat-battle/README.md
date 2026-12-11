@@ -2,7 +2,8 @@
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Replays one *Epic Seven* stage (Steam client), for example for the Specialty Change quest "Eliminate 350 Wild Plants".
+Replays one *Epic Seven* stage or advances through **Story** stages automatically on **Steam** or an **Android emulator**
+(BlueStacks, LDPlayer, MuMu, MEmu over ADB), for example for Specialty Change quests or clearing Episode chapters.
 It clicks in the background: other windows may cover the game, and your mouse stays free.
 
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
@@ -12,9 +13,13 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 
 ## Use
 
-1. Open the stage: its info screen (**Ready**), the team screen (**Start**, with **AUTO** on) or the **Try again** screen.
-2. Enter the number of battles. Optional: **Buy Energy with Leif** with a Leif limit, and **Stop after (minutes)** (blank = no limit).
-3. Press **Start**. Stop with **Stop** or **F8**.
+1. Choose **Steam** or **Emulator** under **Game** (for emulators, enable ADB and use a 16:9 landscape resolution; see the
+   [emulator guide](../secret-shop/README.md#emulators)).
+2. Choose **Repeat stage** (replay the same stage) or **Story** (advance to the next stage after each clear, skipping story scenes
+   and closing *Story Clear* popups).
+3. Open the stage: its info screen (**Ready**), the team screen (**Start** / **Start Quest**, with **AUTO** on) or the **Try again** screen.
+4. Enter the number of battles / stages. Optional limits: **Use Leif** (with a max Leif limit), **Stop after (minutes)**, and **Max minutes per battle** (blank = no limit).
+5. Press **Start**. Stop with **Stop** or **F8**.
 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized, the
 tool waits until you open it again (or restores it itself with *Restore the game when minimized*). The *History* tab lists every run.
@@ -23,8 +28,9 @@ tool waits until you open it again (or restores it itself with *Restore the game
 |---|---|
 | Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
 | Compact tracker while running | A small bar instead of the window while it runs |
-| *Advanced:* Game size + Set | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
-| *Advanced:* Max minutes per battle | A battle that takes longer stops the run |
+| *Advanced:* Game size + Set *(Steam)* | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* ADB address *(Emulator)* | Optional manual ADB address (for example `127.0.0.1:5555`); leave blank for auto-detection |
+| *Limits:* Max minutes per battle | A battle that takes longer stops the run |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time. Off by default: the tool waits until you open the game again |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
