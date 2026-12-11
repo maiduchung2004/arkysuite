@@ -280,7 +280,10 @@ buffered frame twice and make a moving list look still (which made the bot drag 
 - `TapService` (`res/xml/tap_service.xml`): `typeWindowStateChanged` only, `canPerformGestures=true`,
   `canRetrieveWindowContent=false`, no package filter (the gate must see every app). It sends gestures and records
   the foreground package; it never reads window content. Window events from our own package: the panel (a View)
-  is ignored, our activities and dialogs close the gate.
+  is ignored, our activities and dialogs close the gate. Non-fullscreen events from other packages only update the
+  foreground package when their class name looks like a blocking window (Activity, Dialog, Alert, Notification,
+  Shade, StatusBar, Keyguard, Recents, Launcher, InCall, Permission), ignoring small vendor/system overlays
+  (Game Turbo handles, gesture bars, recording pills, toasts).
 - `AccessibilityTapper`: one `StrokeDescription` per gesture (a point for a tap, a line for a swipe), blocking the
   bot thread until `onCompleted` (COMPLETED), `onCancelled` or timeout (CANCELLED); `false` from
   `dispatchGesture` = NOT_SENT.

@@ -185,6 +185,13 @@ class ShopBot(
         log("log_touch_back")
     }
 
+    private fun requireGameOnTop() {
+        if (!io.gate.gameOnTop()) {
+            log("log_gate_blocked", listOf(io.gate.topPackage() ?: "none"), Level.WARN)
+            throw BotError(StopReason.GAME_NOT_ON_TOP)
+        }
+    }
+
     // ------------------------------------------------------------------ gestures
     /** Android ready(): wait for the user, then always a fresh frame, the gate and the screen check. */
     private fun ready(check: ((Img) -> Boolean)?) {
@@ -192,7 +199,7 @@ class ShopBot(
         val t0 = now()
         val img = grab()
         val grabMs = now() - t0
-        if (!io.gate.gameOnTop()) throw BotError(StopReason.GAME_NOT_ON_TOP)
+        requireGameOnTop()
         val tCheck = now()
         if (check != null && !check(img)) {
             val path = save(img, "screen_changed")
@@ -221,7 +228,7 @@ class ShopBot(
         if (beforeTap != null && !beforeTap()) return null
         val hold = plan.holdMs()
         val (dx, dy) = toDevice(bx, by)
-        if (!io.gate.gameOnTop()) throw BotError(StopReason.GAME_NOT_ON_TOP)
+        requireGameOnTop()
         gestures++
         val r = io.tapper.tap(dx, dy, hold)
         trace("tap ${b.name} base=(${f1(bx)}, ${f1(by)}) hold=${hold}ms -> $r")
@@ -239,7 +246,7 @@ class ShopBot(
         repeat(2) {
             val a = toDevice(x, y0)
             val b = toDevice(x, y1)
-            if (!io.gate.gameOnTop()) throw BotError(StopReason.GAME_NOT_ON_TOP)
+            requireGameOnTop()
             gestures++
             val start = now()
             val r = io.tapper.drag(a.first, a.second, b.second, durationMs)
