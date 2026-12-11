@@ -18,7 +18,7 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 2. Choose **Repeat stage** (replay the same stage) or **Story** (advance to the next stage after each clear, skipping story scenes
    and closing *Story Clear* popups).
 3. Open the stage: its info screen (**Ready**), the team screen (**Start** / **Start Quest**, with **AUTO** on) or the **Try again** screen.
-4. Enter the number of battles / stages. Optional limits: **Use Leif** (with a max Leif limit), **Stop after (minutes)**, and **Max minutes per battle** (blank = no limit).
+4. Enter the number of battles / stages (leave blank for unlimited). Optional limits: **Use Leif** (with a max Leif limit), **Stop after (minutes)**, and **Max minutes per battle** (blank = no limit).
 5. Press **Start**. Stop with **Stop** or **F8**.
 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized, the

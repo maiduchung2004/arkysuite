@@ -194,7 +194,7 @@ def window_checks(a, results):
                     url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BAuto%20Repeat%20Battle%5D%20&tool=Auto%20'
                                    f'Repeat%20Battle&version={VERSION}&env=') and 'labels=' not in url, url[:160]))
     clip = REC.copied[-1] if REC.copied else ''
-    hint = i18n.STRINGS['hint']['en']           # dòng đầu của nhật ký, viết lúc mở tool (tiếng Anh)
+    hint = i18n.STRINGS['hint']['vi']           # dòng đầu của nhật ký tự đổi theo ngôn ngữ đang chọn (tiếng Việt)
     results.append(('clipboard: thông tin kỹ thuật + các dòng nhật ký cuối của tool',
                     'Game window: not found' in clip and f'Last log lines:\n{hint}' in clip, clip[-120:].replace('\n', ' / ')))
 

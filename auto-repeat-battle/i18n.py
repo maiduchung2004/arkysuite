@@ -90,7 +90,6 @@ STRINGS = {
         'vi': 'Đã chuyển sang bàn tiếp theo.'},
     'buy_on': {'en': 'on (max {max})', 'vi': 'bật (tối đa {max})'},
     'buy_off': {'en': 'off', 'vi': 'tắt'},
-    'unlimited': {'en': 'unlimited', 'vi': 'không giới hạn'},
     'done_runs': {'en': 'Finished {runs} battles.', 'vi': 'Xong {runs} trận.'},
     'done_story_runs': {'en': 'Cleared {runs} stages.', 'vi': 'Đã qua {runs} bàn.'},
     'done_story_end': {
@@ -232,10 +231,13 @@ STRINGS = {
     'eta': {
         'en': '~{per} s per battle · about {left} left',
         'vi': 'Mỗi trận ~{per} giây · còn khoảng {left}'},
+    'eta_unlimited': {
+        'en': '~{per} s per battle',
+        'vi': 'Mỗi trận ~{per} giây'},
     'first_battle': {'en': 'Running the first battle...', 'vi': 'Đang đánh trận đầu tiên...'},
     'hint': {
-        'en': 'Open the stage (Ready or team screen), then press Start.',
-        'vi': 'Mở bàn cần đánh (màn Ready hoặc màn xếp đội), rồi bấm Bắt đầu.'},
+        'en': 'Open the stage (Ready or team screen), then press Start. Make sure your current team is strong enough to clear this stage and the ones after it.',
+        'vi': 'Mở bàn cần đánh (màn Ready hoặc màn xếp đội), rồi bấm Bắt đầu. Đảm bảo đội hình đang dùng đủ mạnh để qua bàn này và các bàn sau.'},
     'err_hotkey': {
         'en': 'Could not register the stop key {hotkey}: {err}',
         'vi': 'Không đăng ký được phím dừng {hotkey}: {err}'},
