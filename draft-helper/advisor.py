@@ -20,7 +20,7 @@ import art
 import stove
 from i18n import t
 from tracker import GUARD, SIDES, Draft, other
-from train import BANNABLE, GRADES, MODEL, ORDER, _softmax, ban_order, pair_order, pick_order, sigmoid
+from train import BANNABLE, GRADES as GRADES, MODEL, ORDER, _softmax, ban_order, pair_order, pick_order, sigmoid
 
 OWNED = os.path.join(stove.DATA, 'owned.txt')
 FIRST, SECOND = 0, 1

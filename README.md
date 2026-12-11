@@ -5,7 +5,7 @@
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
 Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
-**auto repeat battle**, an **RTA (World Arena) draft helper** and a **gear score checker**. The tools are available in English and **Vietnamese**.
+**auto repeat battle**, an **RTA (World Arena) draft helper** and a **gear score checker** — plus an **Android app** for Secret Shop. All tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -16,7 +16,7 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 | Tool | What it does | Clicks for you? |
 |---|---|---|
 | [Secret Shop](secret-shop/README.md) | Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points within your limits. Estimates how many refreshes a summon goal takes | Yes |
-| [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage, for example for Specialty Change quests | Yes |
+| [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage or advances through Story stages automatically, with optional Leif and time limits | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
 
@@ -26,12 +26,14 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 ## Install
 
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
-(tested with Steam). Secret Shop also runs on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
+(tested with Steam). Secret Shop and Auto Repeat Battle also run on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
 NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
 
 1. Download `Arkysuite-Setup.exe` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.
 3. Open Arkysuite and choose a tool on the left.
+
+**Android (Secret Shop):** Download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (requires Android 8.0 or newer). Open the app, grant Accessibility and Overlay permissions, and tap **Start overlay** over the Secret Shop in the game.
 
 The program is not code-signed: if Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Some antivirus programs
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
@@ -52,6 +54,7 @@ too if you want.
 - Draft Helper's first start downloads about 42 MB of pictures (a minute or two; if you close it, the next start continues).
 - If the game runs as administrator, Secret Shop reopens itself as administrator in its own window.
 - Draft Helper read every pick and ban correctly in 28 recorded matches, but has not been tried in a live match yet.
+- Click the version number under Arky to open **Checklist** (select your server and enable reminders for one Windows notification per reset period during the final two hours) or enable **Close to notification area**. Reminders run while Arkysuite is open, including when it is hidden in the notification area.
 
 ## Your data and the network
 
@@ -70,7 +73,7 @@ only open your browser:
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
 | *Report a problem*, *Send feedback* | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`), which sends a private report on to the form on `tally.so`. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
 
-The automatic update is **off by default**; each release already ships with recent match data.
+The automatic update is **on by default** in Draft Helper; each release also ships with recent match data.
 
 ## Run from source
 
@@ -80,11 +83,6 @@ Needs Python 3.12 on Windows.
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
-When running the current source tree, click the version number under Arky to open **Checklist** or **Hide in notification area**.
-These two options are still in development. Select your server and enable
-reminders to get one Windows notification per reset period for unfinished tasks, during the final two hours. Reminders run while
-Arkysuite is open, including when it is hidden in the notification area.
-
 `build_exe.bat` builds `dist\Arkysuite-Setup.exe` and its SHA-256. It requires [Inno Setup 6](https://jrsoftware.org/isdl.php) and reads
 `VERSION` from [`shared/hub_link.py`](shared/hub_link.py). Use the same number with a `v` prefix for the release tag. After steps 1
 and 2, `python tests\run_tests.py` tests the shared window without opening the game.
@@ -93,7 +91,8 @@ and 2, `python tests\run_tests.py` tests the shared window without opening the g
 |---|---|
 | `hub.py` | The shared window (standard library only) |
 | `shared/` | Code shared by the tools: link to the window, look, number format, stop hotkey, emulator connection (ADB, screen capture, MaaTouch), GitHub and Support buttons, the Report a problem / Send feedback window |
-| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | The tools, each in its own process |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | The PC tools, each in its own process |
+| `android/` | Android app for Secret Shop (`:core` Kotlin/JVM + `:app`) |
 | `docs/` | Website, logo and pictures |
 | `Arkysuite.spec`, `build_exe.bat` | `.exe` build |
 | `tests/` | Tests of the shared window |
