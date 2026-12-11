@@ -27,6 +27,7 @@ import pywintypes
 import win32process
 
 from i18n import t      # i18n thêm shared/ vào sys.path
+from adb_game import restore_emulator
 from ocr import NumberReader
 import steam_window
 from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
@@ -1368,7 +1369,7 @@ class ShopBot:
             prepare = getattr(self.win, 'prepare', None)
             if prepare:
                 if self.auto_restore and self.win.minimized():     # MEmu chụp qua cửa sổ: mở lại trước khi chọn cách chụp
-                    restore_emulator(self.win, self.log)
+                    restore_emulator(self.win, lambda: self.log(t('log_restored'), 'warn'))
                 try:
                     m = prepare()
                 except Exception:       # lỗi lạ: vẫn chạy, không ghi gì (AdbGame chọn lại ở lần chụp / bấm sau)
@@ -1647,17 +1648,6 @@ def restore_history(before, after):
     return True
 
 
-def restore_emulator(win, log):
-    """Giả lập chụp qua cửa sổ (MEmu) đang thu nhỏ: mở lại không lấy focus, chờ tối đa 2 giây cho cửa sổ hiện lại,
-    rồi chờ thêm cho giả lập vẽ lại khung hình (cửa sổ thu nhỏ thì không chụp được)."""
-    win.restore_no_focus()
-    log(t('log_restored'), 'warn')
-    end = time.time() + 2.0
-    while win.minimized() and time.time() < end:
-        time.sleep(0.1)
-    time.sleep(0.5)
-
-
 def scan_once(window: GameWindow, auto_restore=False, log=None):
     """Quét thử cả nửa trên và nửa dưới danh sách (chỉ cuộn, không bấm nút nào).
     Trả về báo cáo dạng chữ và lưu ảnh đánh dấu. auto_restore: giả lập chụp qua cửa sổ đang thu nhỏ thì mở lại trước
@@ -1667,7 +1657,7 @@ def scan_once(window: GameWindow, auto_restore=False, log=None):
     if not window.alive():
         return t('scan_no_window')
     if auto_restore and getattr(window, 'prepare', None) and window.minimized():
-        restore_emulator(window, log or (lambda *a: None))
+        restore_emulator(window, (lambda: log(t('log_restored'), 'warn')) if log else None)
     if window.offscreen():
         return t('scan_offscreen')
     img = window.capture()

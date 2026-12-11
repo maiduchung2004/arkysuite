@@ -143,6 +143,8 @@ class FakeWindow:
         # "Vị trí click ngẫu nhiên": cú bấm phải nằm trong ±TAP_OFFSET quanh đúng một nút của màn đang hiện; quy về
         # tâm nút đó (nút ở các màn khác nhau có thể gần nhau: Start / Confirm / Try again đều ở góc dưới phải)
         known = ([rbsc.PE_BUY, rbsc.PE_CANCEL, rbsc.PE_LEIF_OPTION] if self.state == 'energy_popup'
+                 else [rbsc.TRY_AGAIN, rbsc.LEAVE_BTN] if self.state == 'try_again'
+                 else [rbsc.STAGE_READY, rbsc.NEXT_STAGE_BTN] if self.state == 'stage'
                  else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
         tol = {'quick': rbsc.QUICK_SPREAD, 'story': rbsc.STORY_SPREAD}.get(self.state, rbsc.TAP_OFFSET)  # nút nhỏ: lệch ít
         near = [p for p in known if abs(bx - p[0]) <= tol[0] and abs(by - p[1]) <= tol[1]]
@@ -158,6 +160,14 @@ class FakeWindow:
                 self.state = self.back_to
             elif (bx, by) != rbsc.PE_LEIF_OPTION:
                 raise AssertionError(f'click lạ trên popup: {(bx, by)}')
+            return
+        if self.state == 'try_again' and (bx, by) == rbsc.LEAVE_BTN:
+            self.state = 'stage'
+            return
+        if self.state == 'stage' and (bx, by) == rbsc.NEXT_STAGE_BTN:
+            if getattr(self, 'stage_idx', 0) + 1 < len(getattr(self, 'stage_frames', ())):
+                self.stage_idx += 1
+                FRAMES['stage'] = self.stage_frames[self.stage_idx]
             return
         point, nxt = BUTTONS[self.state]
         assert (bx, by) == point, f'{self.state}: bấm {(bx, by)} thay vì {point}'
@@ -474,10 +484,50 @@ def main():
     rbsc.STATIC_LIMIT = 1.0
     win = FakeWindow()
     FRAMES['lost'] = FRAMES['battle']
+    old_ready = BUTTONS['ready']
     BUTTONS['ready'] = (rbsc.START_BTN, 'lost')
     bot, logs = run(win, runs=2)
+    BUTTONS['ready'] = old_ready
     good = bot.runs_done == 0 and 'đứng yên' in bot.result and len(win.clicks) == 1
     print('OK  ' if good else 'FAIL', 'màn lạ đứng yên:', bot.result.split(' Ảnh:')[0])
+    ok &= good
+
+    # 15) Chế độ Cốt truyện: qua bàn 1 (Try again -> Leave -> Next stage), qua bàn 2 -> đủ 2 bàn dừng;
+    # và khi hết bàn mới trong chương (bấm Next stage tên bàn không đổi) -> dừng sạch, không bấm Try again
+    orig_stage = FRAMES['stage']
+    stage2 = orig_stage.copy()
+    cv2.rectangle(stage2, (70, 160), (230, 192), (240, 240, 240), -1)   # tên bàn khác hẳn ở STAGE_TITLE_REGION
+    try:
+        win = FakeWindow(start='stage')
+        win.stage_frames, win.stage_idx = [orig_stage, stage2], 0
+        bot, logs = run(win, runs=2, mode='story')
+        used_leave = ('try_again', rbsc.LEAVE_BTN) in win.clicks
+        used_next = ('stage', rbsc.NEXT_STAGE_BTN) in win.clicks
+        no_try_again = ('try_again', rbsc.TRY_AGAIN) not in win.clicks
+        good = bot.result == 'Đã qua 2 bàn.' and used_leave and used_next and no_try_again and win.stage_idx == 1
+        print('OK  ' if good else 'FAIL', 'Cốt truyện (2 bàn):', bot.result, f'leave={used_leave} next={used_next}')
+        ok &= good
+
+        # Bàn cuối chương: chỉ có 1 bàn, bấm Next stage tên bàn không đổi -> dừng hết bàn mới
+        FRAMES['stage'] = orig_stage
+        win = FakeWindow(start='stage')
+        win.stage_frames, win.stage_idx = [orig_stage], 0
+        bot, logs = run(win, runs=5, mode='story')
+        good = bot.outcome == 'done' and 'Hết bàn mới' in bot.result and bot.runs_done == 1
+        print('OK  ' if good else 'FAIL', 'Cốt truyện (hết chương):', bot.result)
+        ok &= good
+    finally:
+        FRAMES['stage'] = orig_stage
+
+    # 16) Giả lập (via_adb = True): gọi prepare(), không chờ chuột thật (cursor_on_game không làm kẹt), đánh xong 1 trận
+    win = FakeWindow()
+    win.via_adb = True
+    prepared = []
+    win.prepare = lambda: prepared.append(1) or {'capture': 'MuMu', 'capture_ms': 12, 'touch': 'MaaTouch'}
+    win.cursor_on_game = lambda: (500, 300)                             # chuột thật trên cửa sổ: ADB bỏ qua
+    bot, logs = run(win, runs=1)
+    good = bot.result == 'Xong 1 trận.' and prepared == [1] and any('MaaTouch' in m for m in logs)
+    print('OK  ' if good else 'FAIL', 'giả lập (via_adb):', bot.result, f'prepare={prepared}')
     ok &= good
     return ok
 

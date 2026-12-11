@@ -19,11 +19,13 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import hub_link
 import i18n
 import report
+from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
+from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from rbsc import (DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, GameWindow, Recorder,
-                  RepeatBot, Settings, read_history)
+from rbsc import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, GameWindow,
+                  Recorder, RepeatBot, Settings, read_history)
 from steam_window import needs_resize, size_text    # noqa: F401  (vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ)
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, color_dropdown,
                       dark_title_bar, flash_taskbar, mix, on_screen, play_sound)
@@ -75,7 +77,7 @@ class App:
         self.tracker = None
         self.history_reasons = {}
         self.msgs = queue.Queue()
-        self.window = GameWindow()
+        self.steam_window = GameWindow()
         root.title(APP_TITLE)
         root.resizable(False, False)
         if on_screen(self.cfg.app_pos):
@@ -90,9 +92,10 @@ class App:
         # Báo lỗi / Góp ý (shared/report.py): thông tin kỹ thuật riêng của tool (report_details), file báo lỗi = log của 3 lần
         # chạy gần nhất + phần cuối logs/app_error.log, không có ảnh game; đang chạy (busy) thì không mời báo lỗi sau lỗi
         self.report_ctx = {'tool': APP_TITLE, 'key': 'auto-repeat-battle', 'version': VERSION, 'data': DATA,
-                           'details': self.report_details, 'last_error': lambda: _LAST_ERROR,
-                           'log_tail': lambda: self.log_box.get('1.0', 'end'), 'make_file': self.report_files,
-                           'pictures': None, 'busy': lambda: self.state in BUSY, 'latest': report.latest_known}
+                           'details': self.report_details, 'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
+                           'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
+                           'make_file': self.report_files, 'pictures': None, 'busy': lambda: self.state in BUSY,
+                           'latest': report.latest_known}
         # Hàng trên: trạng thái bên trái; bên phải 4 nút cố định (âm báo, ghim game, thanh theo dõi nhỏ, màu nền) rồi nhóm
         # nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ)
         header = ttk.Frame(main)
@@ -119,37 +122,65 @@ class App:
         body.rowconfigure(0, weight=1)
 
         # ---------------- Cột trái: cài đặt
-        # Cửa sổ game: chỉ dòng trạng thái (cỡ cửa sổ nằm trong Nâng cao; ghim là nút góc trên)
+        # Game: chọn Steam / Giả lập (shared/emu_source.py)
+        self.emu = EmulatorSource(
+            root=self.root, skin=self.skin, steam_window=self.steam_window,
+            base=(BASE_W, BASE_H), t=t, tr=self._tr, get_lang=i18n.get_language,
+            palette=self.palette, is_bot=lambda: self.state in BUSY,
+            is_pinned=lambda: self.cfg.pin_game, pinned_hwnds=self._pinned,
+            pin_game=lambda on: self.pin_game(on), fit_window=self.fit_window,
+            log=lambda msg, level='info': self.write(msg, level),
+            save_settings=lambda: self.save_settings(quiet=True),
+            on_title=self.show_title, on_steam_status=self._show_steam_status,
+            lock_on_search=lambda: (self.start_btn, self.rec_btn),
+            settings_widgets=self._lockable, hints=self._hints,
+            saved_source=self.cfg.source, adb_serial=self.cfg.adb_serial or '',
+            emulator_choice=self.cfg.emulator_choice or (),
+            adb_cls=lambda: AdbGame, detect_fn=lambda: detect_emulators(),
+            enable_adb_fn=lambda: enable_bluestacks_adb(),
+            ask_fn=lambda title, msg: messagebox.askokcancel(title, msg, parent=self.root),
+            err_fn=lambda title, msg: messagebox.showerror(title, msg, parent=self.root))
         _, sec = self.section(left, 'sec_game')
-        row = ttk.Frame(sec, style='CardInner.TFrame')
-        row.pack(fill='x')
-        self.win_label = ttk.Label(row, text='', style='Card.TLabel')
-        self.win_label.pack(side='left')
-        self._tr(ttk.Button(row, command=self.find_window, style='Card.TButton'), 'btn_find').pack(
-            side='right', padx=(12, 0))
+        self.emu.build_game_card(sec)
+        self.source_var, self.win_label = self.emu.source_var, self.emu.win_label
+        self.device_box, self.adb_var = self.emu.device_box, self.emu.adb_var
 
         _, sec = self.section(left, 'sec_battles')
-        self.runs_var, self.runs_entry = self.number_row(sec, 'lbl_runs', self.cfg.runs, 0)
+        sec.columnconfigure(0, weight=1)
+        track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
+        track.grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 6))
+        if self.cfg.mode not in ('repeat', 'story'):
+            self.cfg.mode = 'repeat'
+        self.mode_var = tk.StringVar(value=self.cfg.mode)
+        for value, key in (('repeat', 'mode_repeat'), ('story', 'mode_story')):
+            seg = self._tr(ttk.Radiobutton(track, variable=self.mode_var, value=value, style='Seg.TRadiobutton',
+                                           width=11, command=self.change_mode), key)
+            seg.pack(side='left')
+            self._lockable.append((seg, 'normal'))
+        self.runs_var, self.runs_entry = self.number_row(sec, 'lbl_runs', self.cfg.runs, 1)
+        self.runs_label = next(w for w in sec.grid_slaves(row=1, column=0))
+
+        _, sec = self.section(left, 'sec_limits')
+        sec.columnconfigure(0, weight=1)
+        left_cell = ttk.Frame(sec, style='CardInner.TFrame')
+        left_cell.grid(row=0, column=0, sticky='w', padx=(0, 10), pady=1)
+        self.buy_var = self.add_switch(left_cell, 'opt_buy', 'buy_energy_with_leif', command=self.update_leif_row,
+                                       info=('title_energy_help', 'msg_energy_help'), energy=ENERGY_PER_LEIF)
+        self.leif_var, self.leif_entry = self.number_entry(sec, self.cfg.max_leif or '', 0, no_limit=True)
         self.minutes_var, self.minutes_entry = self.number_row(sec, 'lbl_max_minutes',
                                                                f'{self.cfg.max_minutes:g}' if self.cfg.max_minutes
                                                                else '', 1, decimal=True, no_limit=True)
-
-        head, sec = self.section(left, 'sec_energy')
-        self.help_button(head, 'title_energy_help', 'msg_energy_help')
-        self.buy_var = self.add_switch(sec, 'opt_buy', 'buy_energy_with_leif', command=self.update_leif_row,
-                                       energy=ENERGY_PER_LEIF)
-        grid = ttk.Frame(sec, style='CardInner.TFrame')
-        grid.pack(fill='x', pady=(6, 0))
-        self.leif_var, self.leif_entry = self.number_row(grid, 'lbl_max_leif', self.cfg.max_leif or '', 0,
-                                                         no_limit=True)
+        self.timeout_var, self.timeout_entry = self.number_row(sec, 'lbl_timeout',
+                                                               f'{self.cfg.battle_timeout_min:g}', 2, decimal=True)
 
         _, sec = self.section(left, 'sec_options')
         self.add_switch(sec, 'opt_tracker', 'tracker', lock=False)
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
+        self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
         # chữ bên trái, ô + nút bên phải: mép phải thẳng với các ô số bên dưới
-        row = ttk.Frame(adv, style='CardInner.TFrame')
+        row = ttk.Frame(self.steam_adv, style='CardInner.TFrame')
         row.pack(fill='x')
         self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, 6))
         apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_set_size')
@@ -161,12 +192,9 @@ class App:
         self.size_box.bind('<<ComboboxSelected>>', lambda e: self.on_size_selected())
         self.size_box.pack(side='right', padx=(0, 6))
         self._lockable += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
-        grid = ttk.Frame(adv, style='CardInner.TFrame')
-        grid.pack(fill='x', pady=(6, 2))
-        self.timeout_var, self.timeout_entry = self.number_row(grid, 'lbl_timeout',
-                                                               f'{self.cfg.battle_timeout_min:g}', 0, decimal=True)
-        self.add_switch(adv, 'auto_restore', 'auto_restore')
-        self.add_switch(adv, 'opt_tap_delay', 'tap_delay')
+        self.restore_var = self.add_switch(self.steam_adv, 'auto_restore', 'auto_restore', pady=4)
+        self.add_switch(self.emu_restore, 'auto_restore', 'auto_restore', var=self.restore_var)
+        self.add_switch(adv, 'opt_tap_delay', 'tap_delay', pady=2)
         self.add_switch(adv, 'opt_tap_offset', 'tap_offset', info=('title_tap_help', 'msg_tap_help'))
         row = ttk.Frame(adv, style='CardInner.TFrame')
         if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
@@ -196,11 +224,13 @@ class App:
         cards = ttk.Frame(right)
         cards.pack(fill='x')
         self.card_values = {}
+        self.card_titles = {}
         for i, key in enumerate(('runs', 'leif', 'time')):
             card = ttk.Frame(cards, style='Card.TFrame', padding=(9, 5, 6, 6))
             card.grid(row=0, column=i, sticky='nsew', padx=(0 if i == 0 else 6, 0))
             cards.columnconfigure(i, weight=1, uniform='card')
-            self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key).pack(anchor='w')
+            self.card_titles[key] = self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key)
+            self.card_titles[key].pack(anchor='w')
             self.card_values[key] = ttk.Label(card, text='-', style='CardValue.TLabel')
             self.card_values[key].pack(anchor='w')
         self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
@@ -246,9 +276,8 @@ class App:
         self.apply_theme()
         self.retranslate()
         self.update_leif_row()
-        self.find_window()
-        if self.cfg.pin_game and self.window.alive():
-            self.pin_game(True)
+        self.emu.show_source()
+        self.emu.find_game(then=lambda: self.cfg.pin_game and self.emu.window_found and self.pin_game(True))
         self.load_history()
         self.render()
         self.write(t('hint'), 'info', stamp=False)
@@ -296,11 +325,7 @@ class App:
         icon.bind('<Leave>', lambda e: icon.config(image=self.skin.images['info']))
         icon.bind('<Button-1>', lambda e: messagebox.showinfo(t(title), t(message), parent=self.root))
 
-    def number_row(self, parent, key, value, row, decimal=False, no_limit=False):
-        if parent.grid_size() == (0, 0):
-            parent.columnconfigure(0, weight=1)
-        self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w', padx=(0, 10),
-                                                                   pady=1)
+    def number_entry(self, parent, value, row, decimal=False, no_limit=False):
         var = tk.StringVar(value=str(value))
         # chỉ gõ / dán được chữ số (ô phút: thêm một dấu . hoặc , thập phân); chữ cái, dấu trừ bị chặn ngay khi gõ
         pattern = r'\d*([.,]\d*)?' if decimal else r'\d*'
@@ -315,10 +340,17 @@ class App:
             self._hints.append(hint)
         return var, entry
 
-    def add_switch(self, parent, key, attr, lock=True, command=None, pady=0, info=None, **kw):
+    def number_row(self, parent, key, value, row, decimal=False, no_limit=False):
+        if parent.grid_size() == (0, 0):
+            parent.columnconfigure(0, weight=1)
+        self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w', padx=(0, 10),
+                                                                   pady=1)
+        return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit)
+
+    def add_switch(self, parent, key, attr, lock=True, command=None, pady=0, info=None, var=None, **kw):
         """Công tắc gạt gắn với self.cfg.<attr>: bật / tắt là lưu ngay; `lock`: khoá khi đang chạy; `info`: (tiêu đề,
         nội dung) của biểu tượng ⓘ đặt ngay sau công tắc. Trả về biến."""
-        var = tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
+        var = var if var is not None else tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         if info:
             row = ttk.Frame(parent, style='CardInner.TFrame')
             row.pack(anchor='w', pady=(pady, 0))
@@ -353,6 +385,16 @@ class App:
     def update_leif_row(self):
         busy = self.state in BUSY
         self.leif_entry.config(state='normal' if self.buy_var.get() and not busy else 'disabled')
+
+    def update_mode_labels(self):
+        story = self.mode_var.get() == 'story'
+        self.runs_label.config(text=t('lbl_stages' if story else 'lbl_runs'))
+        self.card_titles['runs'].config(text=t('card_stages' if story else 'card_runs'))
+
+    def change_mode(self):
+        self.cfg.mode = self.mode_var.get()
+        self.update_mode_labels()
+        self.save_settings(quiet=True)
         for hint in self._hints:                # chữ mờ theo nền ô (khoá / mở)
             hint.refresh()
 
@@ -428,7 +470,9 @@ class App:
         for name, key, _ in HISTORY_COLUMNS:
             self.history.heading(name, text=t(key), anchor='w' if name in ('started', 'outcome') else 'e')
         self.render_bar()
-        self.find_window()
+        self.update_mode_labels()
+        self.show_title()
+        self.emu.show_window_status()
         self.load_history()
         self.render()
 
@@ -451,6 +495,7 @@ class App:
         self.skin.apply(c)
         apply_base_styles(s, c, FONT)       # phần chung của mọi tool (shared/ui_style.py), rồi style riêng của tool
         s.configure('Muted.TLabel', foreground=c['muted'])
+        s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=(FONT, 9, 'underline'))
         s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
                     font=(FONT + ' Semibold', 9))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
@@ -488,10 +533,10 @@ class App:
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        for box in (self.size_box, self.lang_box):      # danh sách thả xuống (Listbox riêng của Tk)
+        for box in (self.size_box, self.lang_box, self.device_box):      # danh sách thả xuống (Listbox riêng của Tk)
             color_dropdown(box, c)
         self.render_bar()
-        self.find_window()
+        self.emu.show_window_status()
         dark = self.cfg.theme == 'dark'
         dark_title_bar(self.root, dark)
         if self.tracker:
@@ -500,11 +545,23 @@ class App:
         if self.hub:
             self.hub.report(theme=self.cfg.theme)
 
-    # ------------------------------------------------------------ cửa sổ game
+    # ------------------------------------------------------------ cửa sổ game / giả lập
+    @property
+    def window(self):
+        return self.emu.window
+
+    def emulator_mode(self):
+        return self.emu.emulator_mode()
+
+    def show_title(self):
+        self.root.title(APP_TITLE + ' - ' + t('src_emulator' if self.emulator_mode() else 'src_steam'))
+
     def find_window(self):
-        found = self.window.find()
+        return self.emu.find_window()
+
+    def _show_steam_status(self):
         c = self.palette()
-        if not found:
+        if not self.emu.window_found:
             self.win_label.config(text=t('win_missing'), foreground=c['bad'])
         elif self.window.minimized():
             self.win_label.config(text=t('win_minimized'), foreground=c['warn'])
@@ -512,10 +569,9 @@ class App:
             w, h = self.window.client_size()
             ok = not needs_resize(w, h)
             self.win_label.config(text=t('win_found', w=w, h=h), foreground=c['ok'] if ok else c['warn'])
-        return found
 
     def watch_window(self):
-        if self.state not in BUSY:
+        if self.state not in BUSY and not self.emulator_mode():
             self.find_window()
         self.root.after(2000, self.watch_window)
 
@@ -628,6 +684,7 @@ class App:
         for widget, normal in self._lockable:
             widget.config(state='disabled' if busy else normal)
         self.update_leif_row()
+        self.emu.update_device_box()
         self.render_bar()
         if self.tracker:
             self.tr_stop.config(state=self.stop_btn.cget('state'))
@@ -679,7 +736,8 @@ class App:
             self.progress_label.config(text=(bot.result or '').split(marker)[0])
         if self.tracker:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
-            self.tr_runs.config(text=f'{t("card_runs")} {runs} / {total}')
+            runs_lbl = t('card_stages' if bot.cfg.mode == 'story' else 'card_runs')
+            self.tr_runs.config(text=f'{runs_lbl} {runs} / {total}')
             self.tr_leif.config(text=f'Leif {bot.leif_used}')
             self.tr_time.config(text=duration(self.elapsed))
 
@@ -777,25 +835,35 @@ class App:
         """Dòng thông tin kỹ thuật riêng của tool trong cửa sổ Báo lỗi (nhãn tiếng Anh): cỡ cửa sổ game, trạng thái, cài đặt
         chạy (chỉ đúng / sai, số hoặc lựa chọn đã biết: report.settings_text), lý do dừng của lần chạy gần nhất. Chỉ đọc
         cửa sổ game đã tìm thấy, không tìm lại, không bấm gì."""
-        if not self.window.alive():
+        if self.emulator_mode():
+            w = self.emu.emu_window
+            game = (f'{w.emulator} ({device_text(w.serial)}, {w.size[0]}x{w.size[1]})' if self.emu.window_found
+                    else f'emulator not connected ({"searching" if self.emu.searching else w.problem or "not found"})')
+        elif not self.window.alive():
             game = 'not found'
         elif self.window.minimized():
             game = 'minimized'
         else:
             w, h = self.window.client_size()
             game = f'{w}x{h}' + (' (not 16:9 or narrower than 960)' if needs_resize(w, h) else '')
-        cfg = dict(asdict(self.cfg), window_size='x'.join(str(n) for n in self.cfg.window_size or ()))
-        choices = {'window_size': [f'{a}x{b}' for a, b in WINDOW_SIZES], 'theme': list(PALETTES),
+        adb = (self.adb_var.get() or '').strip()
+        cfg = dict(asdict(self.cfg), window_size='x'.join(str(n) for n in self.cfg.window_size or ()),
+                   source=self.source_var.get(), adb_address=device_text(adb) if adb else 'automatic')
+        choices = {'source': ('steam', 'emulator'), 'adb_address': (cfg['adb_address'],),
+                   'mode': ('repeat', 'story'),
+                   'window_size': [f'{a}x{b}' for a, b in WINDOW_SIZES], 'theme': list(PALETTES),
                    'stop_hotkey': [f'f{n}' for n in range(1, 25)]}
 
         def settings(keys):
             return report.settings_text(cfg, keys, choices).replace('\n', ', ')
         last = next(iter(read_history(limit=1)), {})        # lần chạy gần nhất (dòng mới nhất của tab Lịch sử)
-        return [('Game window', game), ('Run state', self.state),
-                ('Run settings', settings(('runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif', 'battle_timeout_min',
-                                           'tap_delay', 'tap_offset', 'auto_restore'))),
-                ('Options', settings(('window_size', 'pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
-                ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
+        lines = [('Game window', game), ('Run state', self.state),
+                 ('Run settings', settings(('runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif',
+                                            'battle_timeout_min', 'tap_delay', 'tap_offset', 'auto_restore',
+                                            'source', 'adb_address', 'mode'))),
+                 ('Options', settings(('window_size', 'pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
+                 ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
+        return [(label, self.emu.hide_devices(str(val))) for label, val in lines]
 
     @staticmethod
     def report_files(pictures):
@@ -838,6 +906,10 @@ class App:
             setattr(self.cfg, attr, cast(value))
         if not ok:
             return False
+        self.cfg.source = self.source_var.get()
+        self.cfg.mode = self.mode_var.get()
+        self.cfg.adb_serial = self.adb_var.get().strip()
+        self.cfg.emulator_choice = list(self.emu.emulator_choice)
         if self.tracker:
             self.cfg.tracker_pos = [self.tracker.winfo_x(), self.tracker.winfo_y()]
         elif self.root.winfo_viewable():
@@ -845,23 +917,33 @@ class App:
         self.cfg.save()
         return True
 
+    def ready_window(self):
+        if self.hub and self.hub.blocked:
+            messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked), parent=self.root)
+            return False
+        if not self.find_window():
+            messagebox.showerror(t('title_error'), t(self.emu.not_found_error_key()), parent=self.root)
+            return False
+        if self.emulator_mode():
+            return self.emu.ready_emulator()
+        return self.ensure_game_size()
+
     def start(self):
         if not self.save_settings():
             return
-        if self.hub and self.hub.blocked:
-            messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked), parent=self.root)
-            return
-        if not self.find_window():
-            messagebox.showerror('Epic Seven', t('err_no_window'), parent=self.root)
-            return
-        if not self.ensure_game_size():
+        if not self.ready_window():
             return
         if self.cfg.pin_game:
             self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
+        self.emu.remember_devices()
         self.log_box.configure(state='normal')
         self.log_box.delete('1.0', 'end')
         self.log_box.configure(state='disabled')
         self.tabs.select(0)
+        w, h = self.window.size if self.emulator_mode() else self.window.client_size()
+        where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
+                 else f'Steam ({w} × {h})')
+        self.write(t('log_source', where=where))
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update)
         self.elapsed = 0.0
         self.set_state('running')
@@ -871,7 +953,7 @@ class App:
 
     def record(self):
         if not self.find_window():
-            messagebox.showerror('Epic Seven', t('err_no_window'), parent=self.root)
+            messagebox.showerror(t('title_error'), t(self.emu.not_found_error_key()), parent=self.root)
             return
         self.rec = Recorder(self.window, on_log=self.on_log)
         self.set_state('recording')
@@ -905,6 +987,7 @@ class App:
         self.save_settings(quiet=True)
         if self.window.alive():
             self.pin_game(False)                # đóng tool: trả cửa sổ game về trạng thái trước khi ghim
+        self.emu.close()
         self.root.destroy()
 
 
