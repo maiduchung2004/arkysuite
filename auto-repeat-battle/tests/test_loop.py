@@ -360,6 +360,15 @@ def main():
     print('OK  ' if good else 'FAIL', 'giới hạn thời gian:', bot.result, f'runs={bot.runs_done}')
     ok &= good
 
+    # 13b2) chạy vô hạn (runs=0): không dừng vì đủ trận, chỉ dừng khi hết Energy; log hiện "X/∞"
+    win = FakeWindow(energy=3)
+    bot, logs = run(win, runs=0)
+    good = bot.runs_done == 3 and bot.result.startswith('Hết Energy') and not bot.done() \
+        and bot.total_text() == '∞' and any('3/∞' in m for m in logs) and any('∞ trận' in m for m in logs) \
+        and all(p != rbsc.PE_BUY for _, p in win.clicks)
+    print('OK  ' if good else 'FAIL', 'chạy vô hạn:', bot.result, f'runs={bot.runs_done}')
+    ok &= good
+
     # 13c) mất kết nối sau Try again: vòng xoay -> dải báo lỗi (2 lần) -> chạm vào dải -> game về Try again -> chạy tiếp
     rbsc.CONNECTION_RETAP = 0.5
     win = FakeWindow(conn_taps=2, conn_spin=1.0)

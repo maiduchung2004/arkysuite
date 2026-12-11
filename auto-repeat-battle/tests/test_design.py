@@ -163,8 +163,17 @@ def main():
         results += divider_checks(a)
         results += tab_checks(a)
         results += advanced_checks(a, 'en')
+        en_hint = a.log_box.get('1.0', 'end').strip()
         a.set_language('vi')
         a.root.update()
+        vi_hint = a.log_box.get('1.0', 'end').strip()
+        results.append(('đổi ngôn ngữ -> câu hướng dẫn đầu tiên trong Log đổi theo',
+                        'strong enough' in en_hint and 'đủ mạnh' in vi_hint and en_hint != vi_hint,
+                        f'{en_hint[:35]} -> {vi_hint[:35]}'))
+        a.runs_var.set('')
+        ok_unlim = a.save_settings()
+        results.append(('ô số trận để trống -> lưu thành 0 (chạy vô hạn)',
+                        ok_unlim and a.cfg.runs == 0, f'ok={ok_unlim} runs={a.cfg.runs}'))
         results += advanced_checks(a, 'vi')
         results += history_checks(a)
     finally:

@@ -18,7 +18,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 2. Chọn **Lặp một bàn** (đánh lại cùng một bàn) hoặc **Cốt truyện** (đánh xong tự chuyển sang bàn tiếp theo, tự bỏ qua cảnh truyện
    và đóng popup *Story Clear*).
 3. Mở bàn cần đánh: màn thông tin bàn (nút **Ready**), màn xếp đội (nút **Start** / **Start Quest**, đã bật **AUTO**) hoặc màn **Try again**.
-4. Nhập số trận / số bàn. Tuỳ chọn giới hạn: **Dùng Leif** (kèm số Leif tối đa), **Dừng sau (phút)** và **Một trận tối đa (phút)** (để trống = không giới hạn).
+4. Nhập số trận / số bàn (để trống = chạy vô hạn). Tuỳ chọn giới hạn: **Dùng Leif** (kèm số Leif tối đa), **Dừng sau (phút)** và **Một trận tối đa (phút)** (để trống = không giới hạn).
 5. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
 
 **Tạm dừng** chờ trận đang đánh kết thúc; bạn dùng game, rồi quay lại bàn đó và bấm **Chạy tiếp**. Nếu game bị thu nhỏ, tool chờ tới khi
