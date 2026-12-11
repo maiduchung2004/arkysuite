@@ -254,12 +254,6 @@ class EmulatorSource:
             self._pin_game(True)
         self._fit_window()
 
-    def lock_source(self, locked):
-        state = 'disabled' if locked else 'normal'
-        for seg in self.source_btns:
-            seg.config(state=state)
-        self.update_device_box()
-
     # ------------------------------------------------------------ tìm cửa sổ / giả lập
     @staticmethod
     def find_emulator(game, choice):
