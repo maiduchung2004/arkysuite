@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: a shop bag with a small "A" cut-out (monochrome, drawn by hand). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M8,7V6a4,4 0,0 1,8 0v1h3.2l1,14H3.8l1,-14H8zM10,7h4V6a2,2 0,0 0,-4 0v1zM12,10.2l-3.4,8.3h2.1l0.6,-1.6h1.4l0.6,1.6h2.1L12,10.2zM12,13.7l-0.5,1.6h1l-0.5,-1.6z" />
+</vector>

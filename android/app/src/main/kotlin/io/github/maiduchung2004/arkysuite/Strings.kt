@@ -1,0 +1,76 @@
+package io.github.maiduchung2004.arkysuite
+
+import android.content.Context
+import android.content.res.Configuration
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.text.Level
+import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import java.util.Locale
+
+/** Texts for log keys and stop reasons (SPEC 5.8). Keys are string resource names looked up by name, so
+ *  res/raw/keep.xml keeps their prefixes (log_, err_, stop_, buy_, hint_, wait_) through resource shrinking. */
+object Strings {
+    private const val MAX_ARGS = 9
+
+    /** A context in the app language. On API 33+ the system applies the per-app language everywhere; on older
+     *  versions AppCompat only does it for activities, so services (panel, notification, logs) use this. */
+    fun localized(ctx: Context): Context {
+        val lang = Prefs.sp(ctx).getString(Prefs.LANGUAGE, "system") ?: "system"
+        if (lang != "en" && lang != "vi") return ctx
+        val conf = Configuration(ctx.resources.configuration)
+        conf.setLocale(Locale.forLanguageTag(lang))
+        return ctx.createConfigurationContext(conf)
+    }
+
+    /** The string named [key] formatted with [args]; unknown keys come back as "key: args". Missing arguments
+     *  are shown as "-" so a short argument list never crashes the UI. */
+    fun byKey(ctx: Context, key: String, args: List<String>): String {
+        // Nested keys (ShopBot): err_connection carries the inner reason key + its arguments; log_skip carries the
+        // item name + the reason key (buy_gold_short takes the item name).
+        if (key == "err_connection" && args.isNotEmpty() && idOf(ctx, args[0]) != 0) {
+            return byKey(ctx, key, listOf(byKey(ctx, args[0], args.drop(1))))
+        }
+        if (key == "log_skip" && args.size >= 2 && idOf(ctx, args[1]) != 0) {
+            return byKey(ctx, key, listOf(args[0], byKey(ctx, args[1], listOf(args[0]))))
+        }
+        val id = idOf(ctx, key)
+        if (id == 0) return if (args.isEmpty()) key else "$key: ${args.joinToString(", ")}"
+        val shown = if (key == "err_resource_low") localizeResource(ctx, args) else args
+        val padded: Array<Any> = Array(maxOf(MAX_ARGS, shown.size)) { i -> shown.getOrElse(i) { "-" } }
+        return try {
+            ctx.getString(id, *padded)
+        } catch (e: java.util.IllegalFormatException) {
+            ctx.getString(id) + " " + shown.joinToString(", ")
+        }
+    }
+
+    /** err_resource_low names the resource in English ("gold" / "Skystone"): show it in the app language. */
+    private fun localizeResource(ctx: Context, args: List<String>): List<String> {
+        val res = when (args.firstOrNull()?.lowercase()) {
+            "gold" -> R.string.gold
+            "skystone" -> R.string.skystone
+            else -> return args
+        }
+        return listOf(ctx.getString(res)) + args.drop(1)
+    }
+
+    @Suppress("DiscouragedApi")
+    private fun idOf(ctx: Context, key: String): Int =
+        if (key.isEmpty() || !key.all { it.isLetterOrDigit() || it == '_' }) 0
+        else ctx.resources.getIdentifier(key, "string", ctx.packageName)
+
+    fun event(ctx: Context, e: LogEvent): String =
+        if (e.level == Level.TRACE || e.key == "trace") "(trace) " + e.args.joinToString(" ") else byKey(ctx, e.key, e.args)
+
+    fun stop(ctx: Context, reason: StopReason, args: List<String> = emptyList()): String = byKey(ctx, reason.key, args)
+
+    /** dur_hm / dur_ms / dur_s like the PC tool. */
+    fun duration(ctx: Context, ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return when {
+            s >= 3600 -> ctx.getString(R.string.dur_hm, (s / 3600).toString(), ((s % 3600) / 60).toString())
+            s >= 60 -> ctx.getString(R.string.dur_ms, (s / 60).toString(), (s % 60).toString())
+            else -> ctx.getString(R.string.dur_s, s.toString())
+        }
+    }
+}

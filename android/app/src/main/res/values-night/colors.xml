@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Arkysuite Dark palette (synced with PC hub.py PALETTES['dark']) -->
+    <color name="arky_bg">#FF181336</color>
+    <color name="arky_bar">#FF211B48</color>
+    <color name="arky_card">#FF282154</color>
+    <color name="arky_border">#FF5D549A</color>
+    <color name="arky_fg">#FFF0F0FC</color>
+    <color name="arky_muted">#FFAAA8D0</color>
+    <color name="arky_primary">#FF5C9BFF</color>
+    <color name="arky_on_primary">#FF120E29</color>
+    <color name="arky_gold">#FFFFC83D</color>
+    <color name="arky_gold_fg">#FF181336</color>
+    <color name="arky_warn_bg">#FF3A2A1A</color>
+    <color name="arky_ok_bg">#FF1B352A</color>
+    <color name="ok_green">#FF81D8A5</color>
+    <color name="warn_amber">#FFFFB766</color>
+    <color name="err_red">#FFFF8D93</color>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Log and stop-reason texts are looked up by key name at run time (Strings.byKey: LogEvent keys and StopReason.key),
+     so the shrinker keeps exactly those prefixes. A new key read by name must use one of them (or be added here). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/log_*,@string/err_*,@string/stop_*,@string/buy_*,@string/hint_*,@string/wait_*" />
