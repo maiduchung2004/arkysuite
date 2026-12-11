@@ -1,0 +1,18 @@
+# Gradle / IDE
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Signing keys never go into git
+*.keystore
+*.jks
+
+# Local only: game frames show other players' names (SPEC.md 4.2)
+core/src/test/resources/fixtures/

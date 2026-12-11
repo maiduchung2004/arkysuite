@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFC94A</color>
+    <!-- Arkysuite Light palette (synced with PC hub.py PALETTES['light']) -->
+    <color name="arky_bg">#FFF5F3FC</color>
+    <color name="arky_bar">#FFEAE6F8</color>
+    <color name="arky_card">#FFFFFFFF</color>
+    <color name="arky_border">#FFCBC5E3</color>
+    <color name="arky_fg">#FF1C1640</color>
+    <color name="arky_muted">#FF615B84</color>
+    <color name="arky_primary">#FF2359B3</color>
+    <color name="arky_on_primary">#FFFFFFFF</color>
+    <color name="arky_gold">#FFF5B21A</color>
+    <color name="arky_gold_fg">#FF1C1640</color>
+    <color name="arky_warn_bg">#FFFFF4E0</color>
+    <color name="arky_ok_bg">#FFE6F6EC</color>
+    <!-- Floating overlay (always dark translucent over the game) -->
+    <color name="panel_bg">#EB1B1638</color>
+    <color name="panel_stroke">#4D8FCBFF</color>
+    <color name="panel_btn_sec">#FF362E6C</color>
+    <color name="panel_text">#FFF0F0FC</color>
+    <color name="panel_text_dim">#FFAAA8D0</color>
+    <color name="dot_idle">#FF8A9099</color>
+    <color name="dot_run">#FF3FB950</color>
+    <color name="dot_error">#FFFF6B73</color>
+    <color name="stop_red">#FFD73A49</color>
+    <color name="ok_green">#FF146B30</color>
+    <color name="warn_amber">#FF8C4A00</color>
+    <color name="err_red">#FFB5263D</color>
+</resources>
