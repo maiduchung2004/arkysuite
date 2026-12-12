@@ -20,7 +20,7 @@ which plays the event of the same name — plus an **Android app** for Secret Sh
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage or advances through Story stages automatically, with optional Leif and time limits | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
-| [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100% and Challenge when all 4 conditions are met. Steam, or on the phone with the Android app | Yes |
+| [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and claims Mission and Request rewards. Steam, or on the phone with the Android app | Yes |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)

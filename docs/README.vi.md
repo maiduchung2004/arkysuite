@@ -21,7 +21,7 @@ Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn hoặc tự chạy qua các bàn Cốt truyện, có giới hạn Leif và thời gian | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp | Không |
-| [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100% và bấm Challenge khi đủ 4 điều kiện. Bản Steam, hoặc trên điện thoại với ứng dụng Android | Có |
+| [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và nhận thưởng Mission, Request. Bản Steam, hoặc trên điện thoại với ứng dụng Android | Có |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
 ![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)

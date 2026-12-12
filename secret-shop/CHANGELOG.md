@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.7.0) - 2026-12-12
+
+### Added
+
+- **Artena's Idle Forge claims Daily Delivery rewards.** On PC and Android, when the **Request** button shows its orange dot, the tool opens Daily Delivery, claims every finished delivery and closes it. After a claim, it does not open Request again until your server's next daily reset.
+- **Artena's Idle Forge: choose your server.** A new **Server** setting at the top of the settings (Asia, Korea, Japan, Europe, Global or Foundry; Global at first) tells the tool when the game day resets.
+
+### Fixed
+
+- **Artena's Idle Forge now also sells at your item count when the storage holds 1,000 items or more.** The tool could not read a 4-digit count such as 1080/1370, so it sold only when the storage was full.
+- **Android no longer waits forever or stops when you come back to the game.** On some phones (such as Xiaomi), after you came back from the home screen or the recent apps, or tapped **Start** right after allowing screen sharing, Artena's Idle Forge kept waiting for the game and Secret Shop stopped with "Epic Seven is no longer in front". The tools now check the screen and go on when it shows the game.
+
 ## [1.6.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.6.0) - 2026-12-12
 
 ### Changed
