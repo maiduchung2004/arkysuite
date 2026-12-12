@@ -9,14 +9,17 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -24,6 +27,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,7 +47,10 @@ import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
+import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
+import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
 
 /** Permission checks shared by the main screen and onboarding (SPEC 5.3 step 1, 5.5). */
 object Perms {
@@ -56,7 +64,8 @@ object Perms {
     fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && a11y(ctx)
 }
 
-/** Main screen: Top Bar (tool name + PC toolbar actions + Menu), update banner, 3-tab Bottom Bar (Shop / Log / History). */
+/** Main screen: Top Bar (tool picker + PC toolbar actions + Menu), update banner, 3-tab Bottom Bar (the tool's settings
+ *  tab / Log / History). The settings, history and last run shown are those of the selected tool (pref "tool"). */
 class MainActivity : AppCompatActivity() {
 
     private enum class Tab { SHOP, LOG, HISTORY }
@@ -64,8 +73,6 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = Tab.SHOP
     private var permsExpanded = false
     private var advancedExpanded = false
-    /** Opened by the floating panel's settings button: Save returns to the game, as the panel expects. */
-    private var openedFromPanel = false
 
     private lateinit var root: LinearLayout
     private lateinit var soundBtn: ImageView
@@ -77,21 +84,28 @@ class MainActivity : AppCompatActivity() {
     private val tabViews = mutableMapOf<Tab, Pair<View, TextView>>()
 
     // Inline Shop settings references (kept while on SHOP tab)
-    private val itemSwitches = mutableMapOf<Item, MaterialSwitch>()
-    private val itemMaxFields = mutableMapOf<Item, EditText>()
     private var maxRefreshesField: EditText? = null
     private var budgetField: EditText? = null
     private var skyEquivView: TextView? = null
-    private var randomDelaySwitch: MaterialSwitch? = null
-    private var randomOffsetSwitch: MaterialSwitch? = null
-    private var packagesField: EditText? = null
     private var topAppView: TextView? = null
+    private lateinit var toolTitle: TextView
+
+    /** A settings text field that saves itself (autosave): [check] gives the error text or null, [save] stores
+     *  the value. A disabled field (item switched off, Sell items off) is not read and keeps its saved value. */
+    private class AutoField(val edit: EditText, val check: () -> String?, val save: () -> Unit)
+
+    /** The text fields of the settings tab on screen, in screen order (the first invalid one gets the focus). */
+    private val autoFields = mutableListOf<AutoField>()
 
     // Log tab: one TextView updated in place (coalesced), instead of one view per line rebuilt per log line.
     private var logView: TextView? = null
     private var logLines: List<String> = emptyList()
     private var logRefreshPosted = false
     private val logRefresh = Runnable { logRefreshPosted = false; refreshLogView() }
+    // Log tab: the run opened from a History card (null = the selected tool's latest run, live while it runs) and
+    // LiveLog.runCount at that time (a session started since then brings the Log tab back to the live run).
+    private var shownRunId: String? = null
+    private var shownRunCount = 0
 
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val data = res.data
@@ -102,7 +116,7 @@ class MainActivity : AppCompatActivity() {
                 .putExtra(OverlayService.EXTRA_DATA, data)
             ContextCompat.startForegroundService(this, i)
             Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_LONG).show()
-            moveTaskToBack(true)
+            showGame()
         } else {
             Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_LONG).show()
         }
@@ -112,26 +126,17 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleDebugExtras(intent)
-        // A recreate (theme or language change) keeps the intent: restore the flag instead of reading it again,
-        // or a later Save would send the app to the background unasked.
-        openedFromPanel = savedInstanceState?.getBoolean(STATE_FROM_PANEL) ?: (intent?.action == ACTION_SETTINGS)
         buildShell()
         setContentView(root)
         checkUpdates(manual = false)
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_FROM_PANEL, openedFromPanel)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDebugExtras(intent)
-        openedFromPanel = intent.action == ACTION_SETTINGS
-        if (openedFromPanel) {
-            // The panel's settings button: show the settings (Shop tab) from the top; onResume renders it.
+        if (intent.action == ACTION_SETTINGS) {
+            // The panel's settings button: show the settings (first tab) from the top; onResume renders it.
             currentTab = Tab.SHOP
             updateBottomBar()
             contentScroll.scrollTo(0, 0)
@@ -160,7 +165,9 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         LiveLog.onChange = {
             runOnUiThread {
-                if (currentTab == Tab.LOG && !logRefreshPosted) {
+                // a run opened from History does not change with live lines, only when a new session starts
+                if (currentTab == Tab.LOG && !logRefreshPosted &&
+                    (shownRunId == null || LiveLog.runCount != shownRunCount)) {
                     logRefreshPosted = true
                     root.postDelayed(logRefresh, LOG_REFRESH_MS)
                 }
@@ -171,6 +178,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        // Autosave: a field still being typed in is saved too (when valid) before the panel re-reads the settings.
+        flushSettings(showErrors = false)
         LiveLog.onChange = null
         root.removeCallbacks(logRefresh)
         logRefreshPosted = false
@@ -190,18 +199,27 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_bar))
-            setPadding(Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 8f),
-                Ui.dp(this@MainActivity, 8f), Ui.dp(this@MainActivity, 8f))
+            // 4 dp + the 48 dp icon buttons = the former 56 dp bar (8 dp + 40 dp buttons)
+            setPadding(Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 4f),
+                Ui.dp(this@MainActivity, 8f), Ui.dp(this@MainActivity, 4f))
         }
-        topBar.addView(TextView(this).apply {
-            setText(R.string.tool_secret_shop)
+        toolTitle = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
             typeface = Typeface.DEFAULT_BOLD
             setPadding(Ui.dp(this@MainActivity, 4f), Ui.dp(this@MainActivity, 6f),
                 Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 6f))
-        })
-        topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            minHeight = Ui.dp(this@MainActivity, 48f)   // touch target
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = getString(R.string.title_pick_tool)
+            setOnClickListener { showToolPicker() }
+            // "Artena's Idle Forge ▾" on a narrow phone: one line, shrinks to 12 sp, then "…"
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+        // the title takes the room left of the icons (wrap_content would push them out on a narrow screen)
+        topBar.addView(toolTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         soundBtn = Ui.iconBtn(this, R.drawable.ic_sound_on, getString(R.string.cd_sound)) { toggleSound() }
         themeBtn = Ui.iconBtn(this, R.drawable.ic_theme_dark, getString(R.string.cd_theme)) { toggleTheme() }
@@ -220,8 +238,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_gold))
-            setPadding(Ui.dp(this@MainActivity, 14f), Ui.dp(this@MainActivity, 8f),
-                Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 8f))
+            // no vertical padding: the 48 dp Download button sets the height
+            setPadding(Ui.dp(this@MainActivity, 14f), 0, Ui.dp(this@MainActivity, 10f), 0)
             visibility = View.GONE
         }
         updateText = TextView(this).apply {
@@ -234,12 +252,16 @@ class MainActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_gold_fg))
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f),
-                Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f))
-            background = GradientDrawable().apply {
+            // 48 dp touch target; the outlined box keeps its size (inset 11 dp, so 4 dp around the text as before)
+            val inset = Ui.dp(this@MainActivity, 11f)
+            setPadding(Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f) + inset,
+                Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f) + inset)
+            minHeight = Ui.dp(this@MainActivity, 48f)
+            gravity = Gravity.CENTER
+            background = InsetDrawable(GradientDrawable().apply {
                 cornerRadius = Ui.dp(this@MainActivity, 8f).toFloat()
                 setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_gold_fg))
-            }
+            }, 0, inset, 0, inset)
             setOnClickListener {
                 UpdateChecker.openUrl(this@MainActivity,
                     Prefs.foundUpdate(this@MainActivity)?.second ?: UpdateChecker.RELEASES_URL)
@@ -274,7 +296,10 @@ class MainActivity : AppCompatActivity() {
             val wrap = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = Ui.dp(this@MainActivity, 48f)   // touch target
+                Ui.ripple(this, borderless = false)
                 isClickable = true
+                isFocusable = true
                 setOnClickListener {
                     if (currentTab != tab) {
                         currentTab = tab
@@ -302,6 +327,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshTopBar() {
+        val tool = Prefs.tool(this)
+        toolTitle.text = getString(R.string.tool_picker, getString(tool.nameRes))
+        tabViews[Tab.SHOP]?.second?.setText(if (tool == Tool.IDLE_FORGE) R.string.tab_forge else R.string.tab_shop)
         val s = Prefs.load(this)
         soundBtn.setImageResource(if (s.soundEnabled) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
         themeBtn.setImageResource(if (isDarkActive()) R.drawable.ic_theme_light else R.drawable.ic_theme_dark)
@@ -335,6 +363,7 @@ class MainActivity : AppCompatActivity() {
         Prefs.setSoundEnabled(this, next)
         refreshTopBar()
         Toast.makeText(this, if (next) R.string.btn_sound_on else R.string.btn_sound_off, Toast.LENGTH_SHORT).show()
+        if (next) SoundAlert.play(this, false)      // vừa bật: nghe thử âm chạy xong (như bản PC)
     }
 
     private fun toggleTheme() {
@@ -347,7 +376,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.report_title)
             .setItems(items) { _, which ->
-                if (which == 0) Screens.shareLastRun(this) else UpdateChecker.openUrl(this, UpdateChecker.ISSUES_URL)
+                if (which == 0) Screens.shareRun(this) else UpdateChecker.openUrl(this, UpdateChecker.ISSUES_URL)
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
@@ -379,6 +408,29 @@ class MainActivity : AppCompatActivity() {
             true
         }
         pm.show()
+    }
+
+    /** Secret Shop / Idle Forge. Not while a run is going on (the panel and the bot belong to the running tool). */
+    private fun showToolPicker() {
+        if (OverlayService.sessionActive) {
+            Toast.makeText(this, R.string.msg_tool_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val tools = Tool.entries
+        val labels = tools.map { getString(it.nameRes) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.title_pick_tool)
+            .setSingleChoiceItems(labels, tools.indexOf(Prefs.tool(this))) { dlg, which ->
+                dlg.dismiss()
+                if (tools[which] != Prefs.tool(this)) {
+                    Prefs.setTool(this, tools[which])
+                    shownRunId = null
+                    refreshTopBar()
+                    renderTab()
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun showLanguageDialog() {
@@ -423,6 +475,11 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ Tab Rendering
     private fun renderTab() {
+        // Autosave: keep what was typed in a field that still has the focus (tab, tool or section change).
+        flushSettings(showErrors = false)
+        autoFields.clear()
+        maxRefreshesField = null
+        budgetField = null
         contentCol.removeAllViews()
         logView = null
         when (currentTab) {
@@ -440,6 +497,8 @@ class MainActivity : AppCompatActivity() {
         if (ready && !permsExpanded) {
             val bar = Ui.card(this, R.color.arky_ok_bg, R.color.ok_green)
             bar.setPadding(Ui.dp(this, 12f), Ui.dp(this, 8f), Ui.dp(this, 12f), Ui.dp(this, 8f))
+            bar.minimumHeight = Ui.dp(this, 48f)   // touch target
+            bar.gravity = Gravity.CENTER_VERTICAL
             val r = Ui.row(this)
             r.addView(TextView(this).apply {
                 text = "✓  ${getString(R.string.perm_all_ready)}"
@@ -471,6 +530,7 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
                 })
                 head.setOnClickListener { permsExpanded = false; renderTab() }
+                head.minimumHeight = Ui.dp(this, 48f)   // touch target
             }
             card.addView(head, Ui.matchWrap())
             permRow(card, R.string.perm_risk, Perms.risk(this))
@@ -482,7 +542,7 @@ class MainActivity : AppCompatActivity() {
 
         // 2. Hero card: Start Overlay + plan + last run
         val hero = Ui.card(this)
-        val start = Ui.button(this, getString(R.string.btn_start_overlay)) { startOverlay() }
+        val start = Ui.button(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         start.minHeight = Ui.dp(this, 52f)
         start.textSize = 16.5f
         hero.addView(start, Ui.matchWrap())
@@ -497,70 +557,8 @@ class MainActivity : AppCompatActivity() {
         }
         contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 10f)))
 
-        // 3. Inline Items, Limits & Random Timing card
-        val cfg = Ui.card(this)
-        val itemsHead = Ui.row(this)
-        itemsHead.addView(Ui.section(this, getString(R.string.box_items)).apply { setPadding(0, 0, 0, 0) })
-        itemsHead.addView(Ui.infoBtn(this) { Screens.helpDialog(this, R.string.title_limits_help, R.string.msg_limits_help) })
-        itemsHead.addView(View(this), Ui.weight())
-        itemsHead.addView(Ui.note(this, getString(R.string.max_buys)))
-        cfg.addView(itemsHead, Ui.matchWrap())
-        itemSwitches.clear(); itemMaxFields.clear()
-        val names = mapOf(Item.COVENANT to R.string.target_covenant, Item.MYSTIC to R.string.target_mystic,
-            Item.FRIENDSHIP to R.string.target_friendship)
-        val caps = mapOf(Item.COVENANT to R.string.lim_max_covenant, Item.MYSTIC to R.string.lim_max_mystic,
-            Item.FRIENDSHIP to R.string.lim_max_friendship)
-        for (item in Item.entries) {
-            val sw = MaterialSwitch(this).apply {
-                setText(names.getValue(item))
-                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-                isChecked = item in s.targets
-            }
-            itemSwitches[item] = sw
-            val f = numberField(s.limits.maxFor(item)).apply {
-                contentDescription = getString(caps.getValue(item))
-                isEnabled = sw.isChecked
-            }
-            itemMaxFields[item] = f
-            sw.setOnCheckedChangeListener { _, checked -> f.isEnabled = checked }
-            val r = Ui.row(this)
-            r.addView(Ui.itemIcon(this, Ui.itemIconRes(item), 24f, 8f))
-            r.addView(sw, Ui.weight())
-            r.addView(f, LinearLayout.LayoutParams(Ui.dp(this, 100f), ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
-            cfg.addView(r, Ui.matchWrap())
-        }
-
-        cfg.addView(Ui.section(this, getString(R.string.sec_refresh)))
-        maxRefreshesField = numberField(s.limits.maxRefreshes)
-        cfg.addView(labeledField(getString(R.string.lim_max_refreshes), maxRefreshesField!!), Ui.matchWrap())
-        budgetField = numberField(s.limits.skystoneBudget)
-        cfg.addView(labeledField(getString(R.string.skystone_budget), budgetField!!), Ui.matchWrap())
-        skyEquivView = Ui.note(this, "")
-        cfg.addView(skyEquivView)
-        maxRefreshesField!!.doAfterTextChanged { updateSkyEquiv() }
-        budgetField!!.doAfterTextChanged { updateSkyEquiv() }
-        updateSkyEquiv()
-
-        val tapHead = Ui.row(this)
-        tapHead.addView(Ui.section(this, getString(R.string.sec_random)).apply { setPadding(0, 0, 0, 0) })
-        tapHead.addView(Ui.infoBtn(this) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) })
-        cfg.addView(tapHead, Ui.matchWrap(Ui.dp(this, 14f)))
-        randomDelaySwitch = MaterialSwitch(this).apply {
-            setText(R.string.opt_random_delay)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = s.randomDelay
-        }
-        randomOffsetSwitch = MaterialSwitch(this).apply {
-            setText(R.string.opt_random_offset)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = s.randomOffset
-        }
-        cfg.addView(randomDelaySwitch, Ui.matchWrap())
-        cfg.addView(randomOffsetSwitch, Ui.matchWrap())
-
-        cfg.addView(Ui.button(this, getString(R.string.btn_save)) { saveInlineSettings() },
-            Ui.matchWrap(Ui.dp(this, 10f)))
+        // 3. Inline settings card of the selected tool
+        val cfg = if (Prefs.tool(this) == Tool.IDLE_FORGE) forgeSettingsCard() else shopSettingsCard(s)
         contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 10f)))
 
         // 4. Collapsible Advanced, Diagnostics & About card
@@ -577,11 +575,12 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
         })
         advHead.setOnClickListener { advancedExpanded = !advancedExpanded; renderTab() }
+        advHead.minimumHeight = Ui.dp(this, 48f)   // touch target
         adv.addView(advHead, Ui.matchWrap())
 
         if (advancedExpanded) {
             adv.addView(Ui.body(this, getString(R.string.game_packages)), Ui.matchWrap(Ui.dp(this, 10f)))
-            packagesField = EditText(this).apply {
+            val packagesField = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                     InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setText(s.gamePackages.joinToString("\n"))
@@ -589,38 +588,384 @@ class MainActivity : AppCompatActivity() {
                 minLines = 2
                 hint = DEFAULT_GAME_PACKAGES.joinToString("\n")
             }
+            // Shared by both tools; blank = the default packages.
+            autoField(packagesField, check = { null }) {
+                val pkgs = GamePackages.parse(packagesField.text.toString()).ifEmpty { DEFAULT_GAME_PACKAGES }
+                saveShop { it.copy(gamePackages = pkgs) }
+            }
             adv.addView(packagesField, Ui.matchWrap())
             adv.addView(Ui.note(this, getString(R.string.game_packages_hint)))
             topAppView = Ui.note(this, "")
             adv.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
-                topAppView?.text = getString(R.string.look_top_app,
-                    A11yForegroundGate.topPackage() ?: getString(R.string.top_app_none))
+                // No package while the service is off or has seen no window yet (the gate's NO_SIGNAL marker)
+                val top = if (TapService.topPackage == null) getString(R.string.top_app_none)
+                    else A11yForegroundGate.topPackage()
+                topAppView?.text = getString(R.string.look_top_app, top)
             }, Ui.matchWrap(Ui.dp(this, 6f)))
             adv.addView(topAppView)
 
             adv.addView(Ui.section(this, getString(R.string.sec_diag)))
             val diagRow = Ui.row(this)
-            diagRow.addView(Ui.button(this, getString(R.string.btn_share_diag), outlined = true) { Screens.shareLastRun(this) },
+            diagRow.addView(Ui.button(this, getString(R.string.btn_share_diag), outlined = true) { Screens.shareRun(this) },
                 Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 6f) })
             diagRow.addView(Ui.button(this, getString(R.string.btn_delete_diag), outlined = true) {
-                RunFiles.deleteDiagnostics(this)
-                Toast.makeText(this, R.string.diag_deleted, Toast.LENGTH_SHORT).show()
+                confirmDeleteDiagnostics()
             }, Ui.weight())
             adv.addView(diagRow, Ui.matchWrap())
 
             adv.addView(Ui.section(this, getString(R.string.sec_about)))
             adv.addView(Ui.body(this, "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"))
+            adv.addView(Ui.note(this, getString(R.string.about_tools)))
             adv.addView(Ui.note(this, getString(R.string.about_unofficial)))
             adv.addView(Ui.note(this, getString(R.string.about_license)))
             adv.addView(Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) },
                 Ui.matchWrap(Ui.dp(this, 6f)))
-        } else {
-            packagesField = null
         }
         contentCol.addView(adv, Ui.matchWrap(Ui.dp(this, 10f)))
     }
 
+    /** Asks first, like Clear history; the Delete button is red (it cannot be undone). */
+    private fun confirmDeleteDiagnostics() {
+        val dlg = AlertDialog.Builder(this)
+            .setMessage(R.string.msg_delete_diag)
+            .setPositiveButton(R.string.btn_delete) { _, _ ->
+                RunFiles.deleteDiagnostics(this)
+                Toast.makeText(this, R.string.diag_deleted, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Ui.color(this, R.color.err_red))
+    }
+
+    /** Secret Shop: items, limits and random timing. Every change saves itself (autosave). */
+    private fun shopSettingsCard(s: io.github.maiduchung2004.arkysuite.core.bot.Settings): LinearLayout {
+        val cfg = Ui.card(this)
+        val itemsHead = Ui.row(this)
+        itemsHead.addView(Ui.section(this, getString(R.string.box_items)).apply { setPadding(0, 0, 0, 0) })
+        itemsHead.addView(Ui.infoBtn(this) { Screens.helpDialog(this, R.string.title_limits_help, R.string.msg_limits_help) })
+        itemsHead.addView(View(this), Ui.weight())
+        itemsHead.addView(Ui.note(this, getString(R.string.max_buys)))
+        cfg.addView(itemsHead, Ui.matchWrap())
+        val names = mapOf(Item.COVENANT to R.string.target_covenant, Item.MYSTIC to R.string.target_mystic,
+            Item.FRIENDSHIP to R.string.target_friendship)
+        val caps = mapOf(Item.COVENANT to R.string.lim_max_covenant, Item.MYSTIC to R.string.lim_max_mystic,
+            Item.FRIENDSHIP to R.string.lim_max_friendship)
+        for (item in Item.entries) {
+            val sw = MaterialSwitch(this).apply {
+                setText(names.getValue(item))
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                isChecked = item in s.targets
+            }
+            val f = numberField(s.limits.maxFor(item)).apply {
+                contentDescription = getString(caps.getValue(item))
+                isEnabled = sw.isChecked
+            }
+            // A switched-off item keeps its stored limit: its field is disabled and not read.
+            autoField(f, check = { badLimitText(f) }) {
+                val v = parseCount(f) ?: return@autoField
+                saveShop { st -> st.copy(limits = st.limits.withMax(item, v)) }
+            }
+            sw.setOnCheckedChangeListener { _, checked ->
+                f.isEnabled = checked
+                if (!checked) markField(f, null)
+                saveShop { st -> st.copy(targets = if (checked) st.targets + item else st.targets - item) }
+            }
+            val r = Ui.row(this)
+            r.addView(Ui.itemIcon(this, Ui.itemIconRes(item), 24f, 8f))
+            r.addView(sw, Ui.weight())
+            r.addView(f, LinearLayout.LayoutParams(Ui.dp(this, 100f), ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
+            cfg.addView(r, Ui.matchWrap())
+        }
+
+        cfg.addView(Ui.section(this, getString(R.string.sec_refresh)))
+        val refreshes = numberField(s.limits.maxRefreshes)
+        maxRefreshesField = refreshes
+        autoField(refreshes, check = { badLimitText(refreshes) }) {
+            val v = parseCount(refreshes) ?: return@autoField
+            saveShop { st -> st.copy(limits = st.limits.copy(maxRefreshes = v)) }
+        }
+        cfg.addView(labeledField(getString(R.string.lim_max_refreshes), refreshes), Ui.matchWrap())
+        val budget = numberField(s.limits.skystoneBudget)
+        budgetField = budget
+        autoField(budget, check = { badLimitText(budget) }) {
+            val v = parseCount(budget) ?: return@autoField
+            saveShop { st -> st.copy(limits = st.limits.copy(skystoneBudget = v)) }
+        }
+        cfg.addView(labeledField(getString(R.string.skystone_budget), budget), Ui.matchWrap())
+        skyEquivView = Ui.note(this, "")
+        cfg.addView(skyEquivView)
+        refreshes.doAfterTextChanged { updateSkyEquiv() }
+        budget.doAfterTextChanged { updateSkyEquiv() }
+        updateSkyEquiv()
+
+        val tapHead = Ui.row(this)
+        tapHead.addView(Ui.section(this, getString(R.string.sec_random)).apply { setPadding(0, 0, 0, 0) })
+        tapHead.addView(Ui.infoBtn(this) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) })
+        // 4 dp (was 14 dp): the 48 dp info button already adds the room above the heading
+        cfg.addView(tapHead, Ui.matchWrap(Ui.dp(this, 4f)))
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_delay)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = s.randomDelay
+            setOnCheckedChangeListener { _, on -> saveShop { it.copy(randomDelay = on) } }
+        }, Ui.matchWrap())
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_offset)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = s.randomOffset
+            setOnCheckedChangeListener { _, on -> saveShop { it.copy(randomOffset = on) } }
+        }, Ui.matchWrap())
+
+        cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
+        return cfg
+    }
+
+    /** Idle Forge: tasks, "look again every" / "stop after", random timing (PC defaults; SPEC 11).
+     *  Every change saves itself (autosave). */
+    private fun forgeSettingsCard(): LinearLayout {
+        val f = Prefs.loadForge(this)
+        val fs = f.settings
+        val cfg = Ui.card(this)
+        cfg.addView(Ui.note(this, getString(R.string.forge_hint)), Ui.matchWrap())
+        cfg.addView(Ui.section(this, getString(R.string.sec_tasks)))
+        val tasks = listOf<Triple<Int, Boolean, (ForgeSettings, Boolean) -> ForgeSettings>>(
+            Triple(R.string.opt_sell, fs.sell) { x, on -> x.copy(sell = on) },
+            Triple(R.string.opt_upgrade, fs.upgrade) { x, on -> x.copy(upgrade = on) },
+            Triple(R.string.opt_challenge, fs.challenge) { x, on -> x.copy(challenge = on) },
+            Triple(R.string.opt_fever, fs.fever) { x, on -> x.copy(fever = on) },
+            Triple(R.string.opt_missions, fs.missions) { x, on -> x.copy(missions = on) },
+        )
+        for ((label, on, set) in tasks) {
+            val sw = MaterialSwitch(this).apply {
+                setText(label)
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                isChecked = on
+            }
+            cfg.addView(sw, Ui.matchWrap())
+            if (label == R.string.opt_sell) {
+                // "Sell at (items)" under "Sell items": blank / 0 = only when the storage is full (SPEC 11.1)
+                val field = EditText(this).apply {
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setText(if (fs.sellAt > 0) fs.sellAt.toString() else "")
+                    setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                    setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+                    hint = "0"
+                    maxLines = 1
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL      // number fields are right-aligned
+                }
+                // whole number of items, blank = 0; greyed out (Sell items off): not read, the saved value stays
+                autoField(field, check = { if (Prefs.parseSellAt(field.text.toString()) == null) getString(R.string.err_sell_at) else null }) {
+                    val v = Prefs.parseSellAt(field.text.toString()) ?: return@autoField
+                    saveForgeChange { it.copy(settings = it.settings.copy(sellAt = v)) }
+                }
+                val row = labeledField(getString(R.string.lbl_sell_at), field)
+                val note = Ui.note(this, getString(R.string.tip_sell_at))
+                fun enable(on: Boolean) {
+                    field.isEnabled = on
+                    row.alpha = if (on) 1f else 0.5f
+                    note.alpha = if (on) 1f else 0.5f
+                    if (!on) markField(field, null)
+                }
+                enable(sw.isChecked)
+                sw.setOnCheckedChangeListener { _, checked ->
+                    enable(checked)
+                    saveForgeChange { it.copy(settings = set(it.settings, checked)) }
+                }
+                cfg.addView(row, Ui.matchWrap())
+                cfg.addView(note, Ui.matchWrap())
+            } else {
+                sw.setOnCheckedChangeListener { _, checked -> saveForgeChange { it.copy(settings = set(it.settings, checked)) } }
+            }
+        }
+
+        cfg.addView(Ui.section(this, getString(R.string.sec_forge_limits)))
+        val every = decimalField(fs.checkEverySec, blankHint = null)
+        autoField(every, check = {
+            val v = readDecimal(every)
+            if (v == null || v < Prefs.FORGE_MIN_CHECK_EVERY) getString(R.string.err_check_every) else null
+        }) {
+            val v = readDecimal(every)?.takeIf { it >= Prefs.FORGE_MIN_CHECK_EVERY } ?: return@autoField
+            saveForgeChange { it.copy(settings = it.settings.copy(checkEverySec = v)) }
+        }
+        cfg.addView(labeledField(getString(R.string.lbl_check_every), every), Ui.matchWrap())
+        val mins = decimalField(fs.maxMinutes, blankHint = getString(R.string.ph_no_limit))
+        autoField(mins, check = {
+            val v = readDecimal(mins)
+            if (v == null || v < 0) getString(R.string.err_minutes) else null
+        }) {
+            val v = readDecimal(mins)?.takeIf { it >= 0 } ?: return@autoField
+            saveForgeChange { it.copy(settings = it.settings.copy(maxMinutes = v)) }
+        }
+        cfg.addView(labeledField(getString(R.string.lbl_max_minutes), mins), Ui.matchWrap())
+
+        val tapHead = Ui.row(this)
+        tapHead.addView(Ui.section(this, getString(R.string.sec_random)).apply { setPadding(0, 0, 0, 0) })
+        tapHead.addView(Ui.infoBtn(this) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_forge_tap_help) })
+        // 4 dp (was 14 dp): the 48 dp info button already adds the room above the heading
+        cfg.addView(tapHead, Ui.matchWrap(Ui.dp(this, 4f)))
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_delay)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = f.randomDelay
+            setOnCheckedChangeListener { _, on -> saveForgeChange { it.copy(randomDelay = on) } }
+        }, Ui.matchWrap())
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_offset)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = f.randomOffset
+            setOnCheckedChangeListener { _, on -> saveForgeChange { it.copy(randomOffset = on) } }
+        }, Ui.matchWrap())
+
+        cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
+        return cfg
+    }
+
+    /** A number field for seconds / minutes (decimals allowed, "," or "."); 0 shows as blank when [blankHint] is set. */
+    private fun decimalField(value: Double, blankHint: String?): EditText = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        setText(if (value <= 0 && blankHint != null) "" else IdleForgeBot.g(value))
+        setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+        setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+        if (blankHint != null) hint = blankHint
+        maxLines = 1
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL      // number fields are right-aligned
+    }
+
+    /** Seconds / minutes typed in [f]: blank = 0, "," or "." as the decimal mark; null when not a number. */
+    private fun readDecimal(f: EditText): Double? {
+        val t = f.text.toString().trim().replace(',', '.')
+        return if (t.isEmpty()) 0.0 else t.toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    // ------------------------------------------------------------------ Autosave (settings tab)
+    /** Registers [edit] for autosave: checked and saved when it loses the focus or on IME Done, on Start, on a tab /
+     *  tool / section change and when the screen is left. */
+    private fun autoField(edit: EditText, check: () -> String?, save: () -> Unit) {
+        val f = AutoField(edit, check, save)
+        autoFields.add(f)
+        edit.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitField(f, showError = true) }
+        edit.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) commitField(f, showError = true)
+            false   // the IME still closes as usual
+        }
+        // typing again removes the red mark; it comes back on the next check if still wrong
+        edit.doAfterTextChanged { if (edit.error != null || edit.backgroundTintList != null) markField(edit, null) }
+    }
+
+    /** Checks and saves one field; false when it is invalid (then not saved, red when [showError]). */
+    private fun commitField(f: AutoField, showError: Boolean): Boolean {
+        if (!f.edit.isEnabled) return true
+        val err = f.check()
+        if (err != null) {
+            if (showError) markField(f.edit, err)
+            return false
+        }
+        if (f.edit.error != null) markField(f.edit, null)
+        f.save()
+        return true
+    }
+
+    /** Saves every valid field on screen; returns the first invalid one (screen order), or null when all are valid. */
+    private fun flushSettings(showErrors: Boolean): EditText? {
+        var first: EditText? = null
+        for (f in autoFields.toList()) {
+            if (!commitField(f, showErrors) && first == null) first = f.edit
+        }
+        return first
+    }
+
+    /** The error look of a field: its error text and a red underline ([err] null = normal again). */
+    private fun markField(e: EditText, err: String?) {
+        e.error = err
+        e.backgroundTintList = if (err != null) ColorStateList.valueOf(Ui.color(this, R.color.err_red)) else null
+    }
+
+    /** Scrolls to [e], focuses it (its error shows) and opens the keyboard. */
+    private fun focusField(e: EditText) {
+        e.requestFocus()
+        contentScroll.post {
+            val r = Rect()
+            e.getDrawingRect(r)
+            contentScroll.offsetDescendantRectToMyCoords(e, r)
+            contentScroll.smoothScrollTo(0, (r.top - Ui.dp(this, 48f)).coerceAtLeast(0))
+            getSystemService(InputMethodManager::class.java)?.showSoftInput(e, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    /** The inline error of a count field (item Max, Max refreshes, Skystone budget), or null when valid. */
+    private fun badLimitText(f: EditText): String? =
+        if (parseCount(f) == null) getString(R.string.err_count) else null
+
+    /** A count typed in [f] (commas allowed, blank = 0 = no limit); null when invalid. */
+    private fun parseCount(f: EditText): Int? =
+        Fmt.parseNumber(f.text.toString())?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
+
+    private fun Limits.withMax(item: Item, v: Int): Limits = when (item) {
+        Item.COVENANT -> copy(maxCovenant = v)
+        Item.MYSTIC -> copy(maxMystic = v)
+        Item.FRIENDSHIP -> copy(maxFriendship = v)
+    }
+
+    /** Saves one Secret Shop change on top of the stored settings (theme, sound, language... stay as stored).
+     *  A changed refresh / Skystone limit needs the "no limit" question again (asked on Start). */
+    private fun saveShop(change: (io.github.maiduchung2004.arkysuite.core.bot.Settings) ->
+            io.github.maiduchung2004.arkysuite.core.bot.Settings) {
+        val prev = Prefs.load(this)
+        val next = change(prev)
+        if (next == prev) return
+        Prefs.save(this, next)
+        if (next.limits.maxRefreshes != prev.limits.maxRefreshes || next.limits.skystoneBudget != prev.limits.skystoneBudget) {
+            Prefs.setNoLimitConfirmed(this, false)
+        }
+    }
+
+    /** Saves one Idle Forge change on top of the stored Idle Forge settings. */
+    private fun saveForgeChange(change: (Prefs.Forge) -> Prefs.Forge) {
+        val prev = Prefs.loadForge(this)
+        val next = change(prev)
+        if (next != prev) Prefs.saveForge(this, next)
+    }
+
+    /** Start: every field is checked and saved first; an invalid one gets the focus and Start stops there. Secret
+     *  Shop without any refresh / Skystone limit asks msg_no_limit once (stored as no_limit_confirmed). */
+    private fun onStartTapped() {
+        val bad = flushSettings(showErrors = true)
+        if (bad != null) {
+            focusField(bad)
+            Toast.makeText(this, R.string.err_field_focus, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Prefs.tool(this) == Tool.SECRET_SHOP && !Prefs.load(this).limits.hasRefreshLimit &&
+            !Prefs.noLimitConfirmed(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.title_no_limit)
+                .setMessage(R.string.msg_no_limit)
+                .setPositiveButton(R.string.btn_continue) { _, _ ->
+                    Prefs.setNoLimitConfirmed(this, true)
+                    startOverlay()
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+            return
+        }
+        startOverlay()
+    }
+
     private fun renderLogTab() {
+        val runId = shownRun()
+        if (runId != null) {
+            // An older run opened from History: say which one, with a way back to the latest run.
+            val bar = Ui.row(this)
+            bar.addView(Ui.body(this, getString(R.string.log_viewing_run, RunLogs.shortTime(runId)), 13.5f).apply {
+                typeface = Typeface.DEFAULT_BOLD
+            }, Ui.weight())
+            bar.addView(Ui.button(this, getString(R.string.btn_latest_run), outlined = true) {
+                shownRunId = null
+                renderTab()
+            })
+            contentCol.addView(bar, Ui.matchWrap())
+        }
         val actions = Ui.row(this)
         actions.addView(Ui.button(this, getString(R.string.btn_copy_log), outlined = true) {
             if (logLines.isEmpty()) {
@@ -631,9 +976,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
             }
         }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
-        actions.addView(Ui.button(this, getString(R.string.btn_share_diag), outlined = true) { Screens.shareLastRun(this) },
-            Ui.weight())
-        contentCol.addView(actions, Ui.matchWrap())
+        actions.addView(Ui.button(this, getString(if (runId != null) R.string.btn_share_run else R.string.btn_share_diag),
+            outlined = true) {
+            // the run shown: the pick, else this tool's latest run (never the other tool's)
+            val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
+            if (id == null) Toast.makeText(this, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+            else Screens.shareRun(this, id)
+        }, Ui.weight())
+        contentCol.addView(actions, Ui.matchWrap(if (runId != null) Ui.dp(this, 4f) else 0))
 
         val card = Ui.card(this)
         logView = TextView(this).apply {
@@ -646,11 +996,41 @@ class MainActivity : AppCompatActivity() {
         refreshLogView()
     }
 
-    /** Fills the Log tab's single TextView: the live lines of the running session, else the last run's log file. */
+    /** The run picked from History (null = the selected tool's latest run). A pick from History is dropped once a new session has
+     *  started or its log is gone (pruned, or diagnostics deleted). */
+    private fun shownRun(): String? {
+        val id = shownRunId ?: return null
+        if (LiveLog.runCount != shownRunCount || !RunFiles.hasLog(this, id)) shownRunId = null
+        return shownRunId
+    }
+
+    /** Opens the Log tab on [runId] (a History card); a run whose log was pruned only shows log_run_deleted. */
+    private fun openRunLog(runId: String?) {
+        if (!RunFiles.hasLog(this, runId)) {
+            Toast.makeText(this, getString(R.string.log_run_deleted,
+                RunFiles.LOG_KEEP_RUNS.toString()), Toast.LENGTH_LONG).show()
+            return
+        }
+        shownRunId = RunLogs.shownRun(runId, RunFiles.latestRunId(this, Prefs.tool(this)))
+        shownRunCount = LiveLog.runCount
+        currentTab = Tab.LOG
+        updateBottomBar()
+        renderTab()
+    }
+
+    /** Fills the Log tab's single TextView: the run opened from History, else the selected tool's latest run (its
+     *  live lines while that run is the one in [LiveLog], else its log file). Another tool's run is never shown. */
     private fun refreshLogView() {
         val v = logView ?: return
-        val live = LiveLog.snapshot()
-        logLines = if (live.isNotEmpty()) live else RunFiles.readLatestLog(this, 200)
+        val picked = shownRunId
+        val runId = shownRun()
+        if (picked != null && runId == null) {      // the pick was dropped: draw the tab again without its header
+            renderTab()
+            return
+        }
+        val id = runId ?: RunFiles.latestRunId(this, Prefs.tool(this))
+        val live = if (runId == null) LiveLog.snapshot(id) else emptyList()
+        logLines = if (live.isNotEmpty()) live else RunFiles.readLog(this, id, 200)
         if (logLines.isEmpty()) {
             v.text = getString(R.string.log_empty)
             v.typeface = Typeface.DEFAULT
@@ -674,11 +1054,15 @@ class MainActivity : AppCompatActivity() {
             sb.setSpan(ForegroundColorSpan(Ui.color(this, colorRes)), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         v.text = sb
-        contentScroll.post { contentScroll.fullScroll(View.FOCUS_DOWN) }
+        // the live / latest log follows its newest line; a run opened from History starts at the top, where its
+        // "Run of ..." header and the Latest run button are
+        if (runId == null) contentScroll.post { contentScroll.fullScroll(View.FOCUS_DOWN) }
+        else contentScroll.post { contentScroll.scrollTo(0, 0) }
     }
 
     private fun renderHistoryTab() {
-        val rows = RunFiles.readHistory(this, 20)
+        val tool = Prefs.tool(this)
+        val rows = RunFiles.readHistory(this, 20, tool)
         val head = Ui.row(this)
         head.addView(Ui.body(this, "${getString(R.string.sec_history)} (${rows.size})", 15f).apply {
             typeface = Typeface.DEFAULT_BOLD
@@ -688,7 +1072,8 @@ class MainActivity : AppCompatActivity() {
                 AlertDialog.Builder(this)
                     .setMessage(R.string.msg_clear_history)
                     .setPositiveButton(R.string.btn_ok) { _, _ ->
-                        RunFiles.clearHistory(this)
+                        RunFiles.clearHistory(this, tool)
+                        shownRunId = null
                         Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
                         renderTab()
                     }
@@ -712,11 +1097,29 @@ class MainActivity : AppCompatActivity() {
     private fun formatStopReason(r: Map<String, String>): Pair<String, Boolean> {
         val reasonKey = r["stop_reason"] ?: ""
         val rs = StopReason.entries.firstOrNull { it.key == reasonKey }
-        val args = if (rs == StopReason.MAX_REFRESHES) {
-            listOf(r["refreshes"]?.toLongOrNull()?.let { Fmt.number(it) } ?: "-")
-        } else emptyList()
+        // A row keeps only the reason key: Idle Forge reasons whose text names a button / screen / zone get a short
+        // pill text without it; the others get the arguments the row (or the bot's constants) still knows.
+        val pill = when (rs) {
+            StopReason.FORGE_SCREEN_CHANGED -> R.string.hist_forge_screen_changed
+            StopReason.FORGE_FORBIDDEN_TAP -> R.string.hist_forge_forbidden_tap
+            StopReason.FORGE_UNEXPECTED -> R.string.hist_forge_unexpected
+            StopReason.FORGE_NO_EFFECT -> R.string.hist_forge_no_effect
+            StopReason.FORGE_POPUP_STUCK -> R.string.hist_forge_popup_stuck
+            StopReason.FORGE_SELL_NOT_LESS -> R.string.hist_forge_sell_not_less
+            else -> 0
+        }
+        val args = when (rs) {
+            StopReason.MAX_REFRESHES -> listOf(r["refreshes"]?.toLongOrNull()?.let { Fmt.number(it) } ?: "-")
+            // the running time of the row (0.1 min), not cut to whole minutes ("Stop after" 0.5 -> 0.5, not 0)
+            StopReason.FORGE_TIME_UP -> listOf(r["minutes"]?.toDoubleOrNull()?.let { IdleForgeBot.g(it) } ?: "-")
+            StopReason.FORGE_UNKNOWN_SCREEN -> listOf(IdleForgeBot.g(IdleForgeBot.UNKNOWN_WAIT / 1000.0))
+            StopReason.FORGE_CHALLENGE_STUCK -> listOf(IdleForgeBot.g(IdleForgeBot.CHALLENGE_RUN_MAX / 1000.0))
+            StopReason.FORGE_FEVER_IGNORED_TIRED -> listOf(IdleForgeBot.FEVER_TIRED_MISSES.toString())
+            else -> emptyList()
+        }
         val text = runCatching {
-            if (rs != null) Strings.stop(this, rs, args).substringBefore(" (").substringBefore(":").take(54) else reasonKey
+            if (pill != 0) getString(pill)
+            else if (rs != null) Strings.stop(this, rs, args).substringBefore(" (").substringBefore(":").take(54) else reasonKey
         }.getOrDefault(reasonKey)
         return text to (rs?.isError == true)
     }
@@ -729,9 +1132,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun lastRunLocalized(): String? {
-        val r = RunFiles.readHistory(this, 1).firstOrNull() ?: return Prefs.lastRun(this)
+        val tool = Prefs.tool(this)
+        val r = RunFiles.readHistory(this, 1, tool).firstOrNull() ?: return Prefs.lastRun(this, tool)
         fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k] ?: "0")
         val (reason, _) = formatStopReason(r)
+        if (tool == Tool.IDLE_FORGE) {
+            return getString(R.string.log_forge_summary, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
+                n("challenge_fails"), n("missions"), runDuration(r)) + "\n" + reason
+        }
         val summary = getString(R.string.log_summary, n("refreshes"), n("skystone_spent"), n("gold_spent"),
             n("covenant"), n("mystic"), n("friendship"), runDuration(r))
         return "$summary\n$reason"
@@ -740,9 +1148,8 @@ class MainActivity : AppCompatActivity() {
     private fun historyCard(r: Map<String, String>): View {
         fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k] ?: "-")
         val (reason, isErr) = formatStopReason(r)
-        val started = r["started"]?.let { s ->
-            if (s.length >= 13) "${s.substring(6, 8)}/${s.substring(4, 6)} ${s.substring(9, 11)}:${s.substring(11, 13)}" else s
-        } ?: "-"
+        val runId = r["started"]
+        val started = runId?.let { RunLogs.shortTime(it) } ?: "-"
 
         val card = Ui.card(this)
         val top = Ui.row(this)
@@ -754,7 +1161,9 @@ class MainActivity : AppCompatActivity() {
             if (isErr) R.color.err_red else R.color.ok_green))
         card.addView(top, Ui.matchWrap())
 
-        val metrics = getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"), n("mystic"),
+        val metrics = if (Tool.of(r["tool"]) == Tool.IDLE_FORGE) {
+            getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"), n("missions"))
+        } else getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"), n("mystic"),
             n("friendship"))
         card.addView(Ui.note(this, metrics), Ui.matchWrap(Ui.dp(this, 4f)))
         val unv = r["unverified"]?.toIntOrNull() ?: 0
@@ -763,6 +1172,19 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Ui.color(this@MainActivity, R.color.warn_amber))
             })
         }
+        // Tap: this run's log on the Log tab. Only the last LOG_KEEP_RUNS logs are kept; an older card still answers
+        // the tap (log_run_deleted) but has no "View log" text.
+        val hasLog = RunFiles.hasLog(this, runId)
+        if (hasLog) {
+            card.addView(TextView(this).apply {
+                setText(R.string.hist_view_log)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_primary))
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.END
+            }, Ui.matchWrap(Ui.dp(this, 2f)))
+        }
+        Ui.tappableCard(card, if (hasLog) getString(R.string.hist_view_log) else null) { openRunLog(runId) }
         return card
     }
 
@@ -774,6 +1196,7 @@ class MainActivity : AppCompatActivity() {
         setHintTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_muted)))
         hint = getString(R.string.ph_no_limit)
         maxLines = 1
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL      // a column of numbers lines up on the right
     }
 
     /** [color] while enabled, 38 % of it while disabled (a field of an item switched off looks greyed out). */
@@ -790,65 +1213,6 @@ class MainActivity : AppCompatActivity() {
         val text = Screens.skyEquiv(this, maxRefreshesField?.text?.toString() ?: "", budgetField?.text?.toString() ?: "")
         skyEquivView?.text = text ?: ""
         skyEquivView?.visibility = if (text != null) View.VISIBLE else View.GONE
-    }
-
-    private fun saveInlineSettings() {
-        val bad = mutableListOf<String>()
-        fun parse(f: EditText?, label: Int): Int {
-            val v = Fmt.parseNumber(f?.text?.toString() ?: "")
-            if (v == null || v !in 0..Int.MAX_VALUE.toLong()) { bad.add(getString(label)); return 0 }
-            return v.toInt()
-        }
-        val prev = Prefs.load(this)
-        val targets = Item.entries.filter { itemSwitches[it]?.isChecked == true }.toSet()
-        // A switched-off item keeps its stored limit: its Max field is not read, so bad or blank text there
-        // neither blocks Save nor turns into 0 (no limit).
-        fun cap(item: Item, label: Int): Int =
-            if (item in targets) parse(itemMaxFields[item], label) else prev.limits.maxFor(item)
-        val limits = Limits(
-            maxCovenant = cap(Item.COVENANT, R.string.lim_max_covenant),
-            maxMystic = cap(Item.MYSTIC, R.string.lim_max_mystic),
-            maxFriendship = cap(Item.FRIENDSHIP, R.string.lim_max_friendship),
-            maxRefreshes = parse(maxRefreshesField, R.string.lim_max_refreshes),
-            skystoneBudget = parse(budgetField, R.string.skystone_budget),
-        )
-        if (bad.isNotEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.title_bad_limits)
-                .setMessage(getString(R.string.msg_bad_limits) + "\n• " + bad.joinToString("\n• "))
-                .setPositiveButton(R.string.btn_ok, null)
-                .show()
-            return
-        }
-        val pkgs = packagesField?.let { GamePackages.parse(it.text.toString()).ifEmpty { DEFAULT_GAME_PACKAGES } }
-            ?: prev.gamePackages
-        val updated = prev.copy(
-            targets = targets,
-            limits = limits,
-            randomDelay = randomDelaySwitch?.isChecked ?: prev.randomDelay,
-            randomOffset = randomOffsetSwitch?.isChecked ?: prev.randomOffset,
-            gamePackages = pkgs,
-        )
-        if (!limits.hasRefreshLimit) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.title_no_limit)
-                .setMessage(R.string.msg_no_limit)
-                .setPositiveButton(R.string.btn_continue) { _, _ -> commitSettings(updated, noLimitConfirmed = true) }
-                .setNegativeButton(R.string.btn_cancel, null)
-                .show()
-            return
-        }
-        commitSettings(updated, noLimitConfirmed = false)
-    }
-
-    private fun commitSettings(s: io.github.maiduchung2004.arkysuite.core.bot.Settings, noLimitConfirmed: Boolean) {
-        Prefs.save(this, s)
-        Prefs.setNoLimitConfirmed(this, noLimitConfirmed)
-        Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
-        if (openedFromPanel) {
-            openedFromPanel = false
-            moveTaskToBack(true)   // back to the game, where the panel waits
-        }
     }
 
     private fun permRow(card: LinearLayout, label: Int, ok: Boolean) {
@@ -868,6 +1232,15 @@ class MainActivity : AppCompatActivity() {
         card.addView(row, Ui.matchWrap())
     }
 
+    /** Bring the game back in front after the panel opens. Its launch intent resumes the existing game task and makes
+     *  the game send a window event, so the foreground gate sees it at once; moveTaskToBack alone would show the game
+     *  with no event and the gate would keep our own screen (or the consent dialog) as the top window. */
+    private fun showGame() {
+        val launch = Prefs.lastGamePackage(this)?.let { runCatching { packageManager.getLaunchIntentForPackage(it) }.getOrNull() }
+        if (launch != null && runCatching { startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+        moveTaskToBack(true)
+    }
+
     private fun startOverlay() {
         if (!Perms.ready(this)) {
             startActivity(Intent(this, OnboardingActivity::class.java))
@@ -875,7 +1248,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (OverlayService.running) {
             Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_SHORT).show()
-            moveTaskToBack(true)
+            showGame()
             return
         }
         val mpm = getSystemService(MediaProjectionManager::class.java)
@@ -889,7 +1262,6 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_TEST_PACKAGE = "test_package"
         /** Intent action of the floating panel's settings button: open on the settings (Shop) tab. */
         const val ACTION_SETTINGS = "io.github.maiduchung2004.arkysuite.SETTINGS"
-        private const val STATE_FROM_PANEL = "opened_from_panel"
         private const val LOG_REFRESH_MS = 150L
     }
 }

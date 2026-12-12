@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
@@ -29,8 +30,12 @@ object A11yForegroundGate : ForegroundGate {
     override fun gameOnTop(): Boolean =
         TapService.current() != null && GamePackages.matches(TapService.topPackage, patterns)
 
+    /** The package (and window class) in front; [ForegroundGate.NO_SIGNAL] while the service is connected but has
+     *  seen no window yet (after a reinstall it needs the game window to open again); "none (service=false)" when
+     *  the service is off. */
     override fun topPackage(): String? {
-        val pkg = TapService.topPackage ?: return "none (service=${TapService.current() != null})"
+        val pkg = TapService.topPackage
+            ?: return if (TapService.current() != null) ForegroundGate.NO_SIGNAL else "none (service=false)"
         val cls = TapService.topClass
         return if (cls.isNullOrBlank()) pkg else "$pkg ($cls)"
     }
@@ -70,6 +75,69 @@ class AccessibilityTapper(private val gate: ForegroundGate) : Tapper {
     override fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult =
         send(Path().apply { moveTo(x, y0); lineTo(x, y1) }, durationMs)
 
+    /**
+     * A 2-D drag (Idle Forge scrolls its Upgrade cards sideways) that ends with the finger still for [SWIPE_HOLD_MS]
+     * before release, like forge.py drag_h, so the list does not fling. Two gestures: the move as a stroke that will
+     * continue, then a still stroke at the end point (StrokeDescription.continueStroke) that lifts the finger.
+     * NOT_SENT only when the move itself was not sent; once it went out, the release is always sent and any later
+     * failure is CANCELLED (the move may have reached the game). A release that could not be dispatched is tried once
+     * more, then logged. The finger may then stay down until the next gesture, which the system is expected to start
+     * by cancelling the open stroke (ACTION_CANCEL, not a tap; not yet checked on a device). No tap is sent to lift it:
+     * the end point lies on an Upgrade card.
+     */
+    override fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, durationMs: Long): TapResult {
+        val svc = TapService.current() ?: return TapResult.NOT_SENT
+        if (!gate.gameOnTop()) return TapResult.NOT_SENT
+        val total = durationMs.coerceIn(2L, GestureDescription.getMaxGestureDuration())
+        val hold = minOf(SWIPE_HOLD_MS, total / 2)
+        val moveMs = total - hold
+        val move = try {
+            GestureDescription.StrokeDescription(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, 0L, moveMs, true)
+        } catch (e: IllegalArgumentException) {
+            return TapResult.NOT_SENT
+        }
+        val start = MonotonicClock.nowMs()
+        GestureWindows.begin(start)     // one window over both parts: the swipe is never seen as a user touch
+        try {
+            val first = dispatch(svc, move, moveMs) ?: return TapResult.NOT_SENT
+            // Always lift the finger, also after a cancelled move (a continued stroke that never ends stays down).
+            var second: TapResult? = null
+            for (attempt in 0..1) {
+                val release = try {
+                    move.continueStroke(Path().apply { moveTo(x1, y1) }, 0L, hold, false)
+                } catch (e: RuntimeException) {
+                    null
+                }
+                second = release?.let { dispatch(svc, it, hold) }
+                if (second != null) break
+            }
+            if (second == null) Log.w(TAG, "swipe: the release stroke could not be dispatched")
+            return if (first == TapResult.COMPLETED && second == TapResult.COMPLETED) TapResult.COMPLETED
+            else TapResult.CANCELLED
+        } finally {
+            GestureWindows.end(start, MonotonicClock.nowMs() + 80L)
+        }
+    }
+
+    /** Dispatch one stroke and wait for its callback (d + 1500 ms = CANCELLED); null = not sent. */
+    private fun dispatch(svc: AccessibilityService, stroke: GestureDescription.StrokeDescription, d: Long): TapResult? {
+        val gesture = try {
+            GestureDescription.Builder().addStroke(stroke).build()
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        val latch = CountDownLatch(1)
+        val result = AtomicReference(TapResult.CANCELLED)
+        val cb = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(g: GestureDescription?) { result.set(TapResult.COMPLETED); latch.countDown() }
+            override fun onCancelled(g: GestureDescription?) { result.set(TapResult.CANCELLED); latch.countDown() }
+        }
+        val sent = try { svc.dispatchGesture(gesture, cb, main) } catch (e: RuntimeException) { false }
+        if (!sent) return null
+        val done = latch.await(d + 1500L, TimeUnit.MILLISECONDS)
+        return if (done) result.get() else TapResult.CANCELLED
+    }
+
     private fun send(path: Path, durationMs: Long): TapResult {
         val svc = TapService.current() ?: return TapResult.NOT_SENT
         if (!gate.gameOnTop()) return TapResult.NOT_SENT
@@ -95,6 +163,12 @@ class AccessibilityTapper(private val gate: ForegroundGate) : Tapper {
         val done = latch.await(d + 1500L, TimeUnit.MILLISECONDS)
         GestureWindows.end(start, MonotonicClock.nowMs() + 80L)
         return if (done) result.get() else TapResult.CANCELLED
+    }
+
+    private companion object {
+        /** forge.py drag_h: the finger stays still 0.15 s before release. */
+        const val SWIPE_HOLD_MS = 150L
+        const val TAG = "ArkyGestures"
     }
 }
 

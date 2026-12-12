@@ -1,7 +1,7 @@
 """4 nút góc trên bên phải (IconBar) sau mỗi lần bấm âm báo / ghim / màu nền: chữ chú thích nói việc nút sẽ làm khi bấm
 lúc đó; nút đang bật tô cả nút màu nhấn (On.Icon.TButton), đang tắt là nút thường (Icon.TButton); chưa ghim thì biểu
-tượng là đinh ghim gạch chéo. Nhóm nút liên kết khi tool truyền report= (Báo lỗi, Góp ý: link_checks). Phím tắt giả (không
-đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
+tượng là đinh ghim gạch chéo. Nhóm nút liên kết khi tool truyền report= (một nút Báo lỗi mở menu Báo lỗi… / Góp ý…:
+link_checks). Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
 import tkinter as tk
 
@@ -31,11 +31,28 @@ def gap(button):
     return int(str(pad[0] if isinstance(pad, tuple) else pad).split()[0])
 
 
+def open_menu(button):
+    """Bấm nút, lấy menu nó mở ra. tk_popup thật chạy vòng lặp riêng tới khi menu đóng (treo bài test): thay tạm bằng hàm
+    chỉ ghi lại menu."""
+    menus, real = [], tk.Menu.tk_popup
+    tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
+    try:
+        button.invoke()
+    finally:
+        tk.Menu.tk_popup = real
+    return menus[-1] if menus else None
+
+
+def menu_labels(menu):
+    return [menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)] if menu else []
+
+
 def link_checks(a):
-    """IconBar(report=) (08/12): nút Báo lỗi (con bọ) và Góp ý (bong bóng thoại) nằm giữa GitHub và Ủng hộ, cùng khoảng
-    cách; chú thích EN / VI khi rê chuột; bấm gọi report('bug') / report('idea'); không có report= thì thanh như cũ;
-    show_links() ẩn / hiện cả nhóm liên kết, giữ thứ tự và khoảng cách. Hai thanh dựng riêng bằng Skin thật của tool trong
-    một cửa sổ gần như trong suốt (không dựa vào thanh của app.py); không bấm GitHub / Ủng hộ (mở trình duyệt / menu)."""
+    """IconBar(report=) (12/12, gộp như bản Android): một nút Báo lỗi (con bọ) nằm giữa GitHub và Ủng hộ, không còn nút Góp ý
+    riêng; chú thích EN / VI khi rê chuột; bấm mở menu Báo lỗi… / Góp ý… (EN / VI), mục đầu gọi report('bug'), mục sau
+    report('idea'); không có report= thì thanh như cũ; show_links() ẩn / hiện cả nhóm liên kết, giữ thứ tự và khoảng cách.
+    Hai thanh dựng riêng bằng Skin thật của tool trong một cửa sổ gần như trong suốt (không dựa vào thanh của app.py); không
+    bấm GitHub / Ủng hộ (mở trình duyệt / menu)."""
     results, calls, lang = [], [], ['en']
     top = tk.Toplevel(a.root)
     top.attributes('-alpha', 0.01)
@@ -60,23 +77,34 @@ def link_checks(a):
             bar.buttons[key].event_generate('<Leave>')
             return text
 
-        want = (list(IconBar.ORDER) + ['github', 'report', 'feedback', 'sponsor'], [0, px5, px5, px5, px14, px5, px5, px5])
+        want = (list(IconBar.ORDER) + ['github', 'report', 'sponsor'], [0, px5, px5, px5, px14, px5, px5])
         got = layout(bar)
-        results.append(('thanh có report=: GitHub, Báo lỗi, Góp ý, Ủng hộ theo thứ tự đó sau 4 nút, cách 14 rồi 5',
-                        got == want, str(got)))
-        images = [str(bar.buttons[k].cget('image')[0]) for k in ('report', 'feedback')]
-        results.append(('nút Báo lỗi vẽ con bọ, nút Góp ý vẽ bong bóng thoại, màu thường',
-                        images == ['skin_icon_bug', 'skin_icon_comment'], ' | '.join(images)))
-        got = tip('report'), tip('feedback')
-        results.append(('chú thích tiếng Anh khi rê chuột', got == ('Report a problem', 'Send feedback'), ' | '.join(got)))
+        results.append(('thanh có report=: GitHub, Báo lỗi, Ủng hộ theo thứ tự đó sau 4 nút, cách 14 rồi 5, không còn nút Góp ý',
+                        got == want and bar.links == ['github', 'report', 'sponsor'] and 'feedback' not in bar.buttons,
+                        f'{got} | links {bar.links}'))
+        image = str(bar.buttons['report'].cget('image')[0])
+        results.append(('nút Báo lỗi vẽ con bọ, màu thường', image == 'skin_icon_bug', image))
+        got = tip('report')
+        results.append(('chú thích tiếng Anh khi rê chuột', got == 'Report a problem or send feedback', got))
+        menu = open_menu(bar.buttons['report'])
+        got = menu_labels(menu)
+        results.append(('bấm Báo lỗi (tiếng Anh) -> menu Report a problem… / Send feedback…',
+                        got == ['Report a problem…', 'Send feedback…'], str(got)))
+        if menu:
+            menu.invoke(0)
+            menu.destroy()
         lang[0] = 'vi'
-        got = tip('report'), tip('feedback')
-        results.append(('chú thích tiếng Việt khi rê chuột', got == ('Báo lỗi', 'Góp ý'), ' | '.join(got)))
-        bar.buttons['report'].invoke()
-        bar.buttons['feedback'].invoke()
-        results.append(('bấm Báo lỗi -> report("bug"), bấm Góp ý -> report("idea")', calls == ['bug', 'idea'], str(calls)))
+        got = tip('report')
+        results.append(('chú thích tiếng Việt khi rê chuột', got == 'Báo lỗi hoặc góp ý', got))
+        menu = open_menu(bar.buttons['report'])
+        got = menu_labels(menu)
+        results.append(('bấm Báo lỗi (tiếng Việt) -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…'], str(got)))
+        if menu:
+            menu.invoke(1)
+            menu.destroy()
+        results.append(('mục Báo lỗi… -> report("bug"), mục Góp ý… -> report("idea")', calls == ['bug', 'idea'], str(calls)))
         got = layout(old)
-        results.append(('thanh không có report=: không có 2 nút mới, GitHub rồi Ủng hộ như cũ',
+        results.append(('thanh không có report=: không có nút Báo lỗi, GitHub rồi Ủng hộ như cũ',
                         got == (list(IconBar.ORDER) + ['github', 'sponsor'], [0, px5, px5, px5, px14, px5])
                         and not {'report', 'feedback'} & set(old.buttons), str(got)))
         bar.show_links(False)
@@ -110,7 +138,7 @@ def main():
 
     try:
         check('mở tool, âm báo đang bật -> chú thích tắt âm báo, cả nút tô màu nhấn', 'sound',
-              'Turn off the sound when a run ends', ON, 'icon_bell_on')
+              'Turn off sound alerts (run ended, waiting for you)', ON, 'icon_bell_on')
         check('mở tool, chưa ghim -> chú thích ghim, nút thường, đinh ghim gạch chéo', 'pin',
               'Keep the game window on top', OFF, PIN_OFF)
         check('mở tool, nền sáng -> chú thích chuyển sang nền tối, nút thường', 'theme',
@@ -118,7 +146,7 @@ def main():
         check('nút thanh theo dõi nhỏ (nút hành động) giữ chú thích cũ, nút thường', 'size',
               'Show the small bar (while running)', OFF)
         click(a, 'sound')
-        check('bấm tắt âm báo -> chú thích bật âm báo, nút thường', 'sound', 'Turn on the sound when a run ends', OFF,
+        check('bấm tắt âm báo -> chú thích bật âm báo, nút thường', 'sound', 'Turn on sound alerts (run ended, waiting for you)', OFF,
               'icon_bell_off_off')
         click(a, 'pin')
         check('bấm ghim -> chú thích bỏ ghim, cả nút tô màu nhấn, đinh ghim', 'pin',
@@ -129,12 +157,12 @@ def main():
 
         a.set_language('vi')                # đang: âm báo tắt, đã ghim, nền tối
         a.root.update()
-        check('tiếng Việt, âm báo đang tắt', 'sound', 'Bật âm báo khi chạy xong', OFF)
+        check('tiếng Việt, âm báo đang tắt', 'sound', 'Bật âm báo (chạy xong, đang chờ bạn)', OFF)
         check('tiếng Việt, đang ghim', 'pin', 'Bỏ ghim cửa sổ game', ON)
         check('tiếng Việt, nền tối', 'theme', 'Chuyển sang nền sáng', OFF)
         for key in ('sound', 'pin', 'theme'):
             click(a, key)
-        check('tiếng Việt, bấm bật lại âm báo', 'sound', 'Tắt âm báo khi chạy xong', ON)
+        check('tiếng Việt, bấm bật lại âm báo', 'sound', 'Tắt âm báo (chạy xong, đang chờ bạn)', ON)
         check('tiếng Việt, bấm bỏ ghim -> đinh ghim gạch chéo', 'pin', 'Ghim cửa sổ game lên trên cùng', OFF, PIN_OFF)
         check('tiếng Việt, bấm về nền sáng', 'theme', 'Chuyển sang nền tối', OFF)
         results += link_checks(a)

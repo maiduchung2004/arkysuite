@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
+import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -47,6 +48,10 @@ class TapService : AccessibilityService() {
         }
         topPackage = pkg
         topClass = cls
+        // Remember the game's real package so the main screen can bring the game back after the capture consent
+        // (moveTaskToBack alone shows it without any window event: SPEC 5.1).
+        if (pkg != packageName && pkg != Prefs.DEBUG_GAME_PACKAGE && pkg != Prefs.lastGamePackage(this) &&
+            GamePackages.matches(pkg, Prefs.load(this).gamePackages)) Prefs.setLastGamePackage(this, pkg)
     }
 
     override fun onInterrupt() {}
@@ -76,12 +81,22 @@ class TapService : AccessibilityService() {
             "StatusBar", "Keyguard", "Recents", "Launcher", "InCall", "Permission",
         )
 
+        /** Small panels that close by themselves and send no event when they go (the game window then sends none
+         *  either), so tracking them would keep the gate shut until the game is reopened. MIUI names its volume
+         *  panel "VolumePanelDialog". "AlertDialogWithDelegate" is SystemUI's screen-capture consent dialog (asked
+         *  only when "Open overlay" is tapped, never during a run): MIUI reports it again after it closed and the
+         *  game came back, which kept the gate on the dialog (live 12/12). */
+        private val TRANSIENT_WINDOW_HINTS = listOf("VolumePanel", "VolumeDialog", "AlertDialogWithDelegate")
+
         /**
-         * Whether a window-state event from another package should update [topPackage]. Full-screen windows always
-         * do; non-fullscreen ones only do when their class name looks like a blocking screen/panel/dialog, ignoring
-         * small system overlays (Game Turbo handles, gesture bars, recording pills, toasts).
+         * Whether a window-state event from another package should update [topPackage]. The volume panel never does
+         * (MIUI reports it as full-screen); other full-screen windows always do; non-fullscreen ones only do when their
+         * class name looks like a blocking screen/panel/dialog, ignoring small system overlays (Game Turbo handles,
+         * gesture bars, recording pills, toasts).
          */
         fun shouldTrackWindow(fullScreen: Boolean, cls: String?): Boolean {
+            // MIUI reports its volume panel as a full-screen window: the transient check comes first
+            if (!cls.isNullOrBlank() && TRANSIENT_WINDOW_HINTS.any { cls.contains(it, ignoreCase = true) }) return false
             if (fullScreen) return true
             if (cls.isNullOrBlank()) return false
             return BLOCKING_WINDOW_HINTS.any { cls.contains(it, ignoreCase = true) }

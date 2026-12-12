@@ -1,6 +1,6 @@
-"""Dựng biểu tượng bốn tool từ hình của game, giữ nguyên màu và bóng như ở sảnh (assets/glyphs, xem SOURCE.md): "??" của Secret
-Shop (vẽ lại thành SVG để nét ở mọi cỡ), nút Battle, nút Arena và biểu tượng trang bị. Hình được cắt sát, đặt khít lưới điểm
-ảnh, thu nhỏ rồi làm nét nhẹ theo từng cỡ. Ghi assets/{shop,repeat,draft,gear}_{n}.png và bản cho giao diện sáng
+"""Dựng biểu tượng năm tool từ hình của game, giữ nguyên màu và bóng như ở sảnh (assets/glyphs, xem SOURCE.md): "??" của Secret
+Shop (vẽ lại thành SVG để nét ở mọi cỡ), nút Battle, nút Arena, biểu tượng trang bị và búa với đe của Idle Forge (SVG). Hình được cắt sát, đặt khít lưới điểm
+ảnh, thu nhỏ rồi làm nét nhẹ theo từng cỡ. Ghi assets/{shop,repeat,draft,gear,forge}_{n}.png và bản cho giao diện sáng
 {tên}_light_{n}.png: thêm bóng đậm (màu bóng của game) để hình bạc không bị nhạt trên nền sáng.
 Cần OpenCV và Edge (dựng SVG): draft-helper/.venv/Scripts/python.exe make_icons.py"""
 import os
@@ -13,7 +13,7 @@ import make_logo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = (16, 20, 24, 28, 32, 40, 48)
-TOOLS = ('shop', 'repeat', 'draft', 'gear')
+TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge')
 SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}   # unsharp mask sau khi thu nhỏ: cỡ nhỏ mạnh hơn
 SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.8        # BGR: xám xanh đậm như bóng "??" ở sảnh; bóng thêm cho giao diện sáng
 

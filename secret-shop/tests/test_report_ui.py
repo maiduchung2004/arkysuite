@@ -1,5 +1,5 @@
-"""Báo lỗi / Góp ý (shared/report.py) trong Secret Shop: hai nút góc trên (con bọ, bong bóng thoại) có chú thích tiếng Anh /
-tiếng Việt và mở cửa sổ Báo lỗi / Góp ý (không tạo zip ngay); lỗi bất ngờ trong giao
+"""Báo lỗi / Góp ý (shared/report.py) trong Secret Shop: một nút con bọ góc trên có chú thích tiếng Anh / tiếng Việt, mở
+menu Báo lỗi… / Góp ý… rồi mở cửa sổ Báo lỗi / Góp ý (không tạo zip ngay); lỗi bất ngờ trong giao
 diện ghi logs/app_error.log rồi mời báo lỗi một lần mỗi lần chạy, không bao giờ khi đang chạy; file báo lỗi không có số
 serial máy Android thật hay chữ tự do của cài đặt, ảnh game chỉ khi tích, không tự kiểm tra lại (dò giả lập, kết nối ADB)
 khi đang chạy; cửa sổ vẫn mở đúng cỡ TOOL_SIZE ở 100% và 150% trên mọi tab, còn dư ít nhất 8 px.
@@ -101,6 +101,26 @@ def make_file(a, rw):
     return read_zip(rw.file) if rw.file else {}
 
 
+def pick(a, item):
+    """Bấm nút con bọ (menu đã thay tk_popup nên không chặn), bấm mục `item` của menu (0 = Báo lỗi…, 1 = Góp ý…).
+    Trả về chữ các mục menu."""
+    menus = []
+    real_popup = tk.Menu.tk_popup
+    tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
+    try:
+        a.bar.buttons['report'].invoke()
+    finally:
+        tk.Menu.tk_popup = real_popup
+    if len(menus) != 1:
+        return []
+    menu = menus[0]
+    labels = [menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)]
+    menu.invoke(item)
+    menu.destroy()
+    pump(a.root, 0.2)
+    return labels
+
+
 def close(a):
     """a.on_close(), rồi bỏ các lệnh after còn chờ của cửa sổ đã đóng (không thì cửa sổ Tk mở sau chạy chúng: Tcl in
     "invalid command name ...poll")."""
@@ -149,33 +169,30 @@ def main():
         a.emu_window.devices = [('Android device', SERIAL), ('LDPlayer', EMULATOR)]   # lần dò gần nhất (chỉ để hiện)
         pump(a.root, 0.2)
 
-        # ---- 2 nút góc trên: Báo lỗi (con bọ), Góp ý (bong bóng thoại), nằm giữa GitHub và Ủng hộ
+        # ---- 1 nút góc trên: Báo lỗi / Góp ý (con bọ, như bản Android), nằm giữa GitHub và Ủng hộ
         bar = a.bar
-        keys = ('sound', 'pin', 'size', 'theme', 'github', 'report', 'feedback', 'sponsor')
-        images = [str(bar.buttons[k].cget('image')[0]) for k in ('report', 'feedback')]
-        results.append(('góc trên: thêm nút Báo lỗi (con bọ) và Góp ý (bong bóng thoại) giữa GitHub và Ủng hộ',
+        keys = ('sound', 'pin', 'size', 'theme', 'github', 'report', 'sponsor')
+        image = str(bar.buttons['report'].cget('image')[0])
+        results.append(('góc trên: một nút Báo lỗi / Góp ý (con bọ) giữa GitHub và Ủng hộ, không còn nút bong bóng thoại',
                         [str(b) for b in bar.frame.pack_slaves()] == [str(bar.buttons[k]) for k in keys]
-                        and images[0].endswith('icon_bug') and images[1].endswith('icon_comment'), str(images)))
+                        and bar.links == ['github', 'report', 'sponsor'] and 'feedback' not in bar.buttons
+                        and image.endswith('icon_bug'), f'{image} {bar.links}'))
 
-        def tips():
-            out = []
-            for key in ('report', 'feedback'):
-                bar.buttons[key].event_generate('<Enter>')
-                out.append(bar.link_tips[key].text)
-                bar.buttons[key].event_generate('<Leave>')
+        def tip():
+            bar.buttons['report'].event_generate('<Enter>')
+            out = bar.link_tips['report'].text
+            bar.buttons['report'].event_generate('<Leave>')
             return out
-        tips_en = tips()
-        bar.buttons['report'].invoke()
-        pump(a.root, 0.2)
+        tip_en = tip()
+        menu_en = pick(a, 0)                            # con bọ -> Báo lỗi…
         bug = shared_report.window('secret-shop')
         got = bug and (bug.report.kind, bug.report.lang)
         parts = bug and {k for k in ('file_create', 'file_pictures', 'old_version') if k in bug.report.widgets}
         details = bug.report.details if bug else ''
-        bar.buttons['feedback'].invoke()
-        pump(a.root, 0.2)
+        pick(a, 1)                                      # con bọ -> Góp ý…
         idea = shared_report.window('secret-shop')
-        results.append(('bấm con bọ -> cửa sổ Báo lỗi (tiếng Anh, tạo file có tích ảnh game, báo có bản mới); bấm bong bóng '
-                        '-> cửa sổ Góp ý thay cho nó',
+        results.append(('con bọ -> Báo lỗi… mở cửa sổ Báo lỗi (tiếng Anh, tạo file có tích ảnh game, báo có bản mới); '
+                        'con bọ -> Góp ý… mở cửa sổ Góp ý thay cho nó',
                         got == ('bug', 'en') and parts == {'file_create', 'file_pictures', 'old_version'}
                         and idea is not None and idea.report.kind == 'idea' and not bug.winfo_exists(),
                         f'{got} {parts} {idea and idea.report.kind}'))
@@ -192,15 +209,15 @@ def main():
 
         a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
         a.on_language_selected()
-        tips_vi = tips()
-        bar.buttons['report'].invoke()                  # con bọ, tiếng Việt
-        pump(a.root, 0.2)
+        tip_vi = tip()
+        menu_vi = pick(a, 0)                            # con bọ -> Báo lỗi…, tiếng Việt
         win = shared_report.window('secret-shop')
         reports = os.path.join(e7bot.DATA, 'reports')
-        results.append(('chú thích 2 nút: tiếng Anh / tiếng Việt',
-                        tips_en == ['Report a problem', 'Send feedback'] and tips_vi == ['Báo lỗi', 'Góp ý'],
-                        f'{tips_en} {tips_vi}'))
-        results.append(('con bọ (tiếng Việt) mở cửa sổ Báo lỗi tiếng Việt, không tự tạo zip / tự kiểm tra',
+        results.append(('chú thích và menu của nút con bọ: tiếng Anh / tiếng Việt',
+                        tip_en == 'Report a problem or send feedback' and tip_vi == 'Báo lỗi hoặc góp ý'
+                        and menu_en == ['Report a problem…', 'Send feedback…'] and menu_vi == ['Báo lỗi…', 'Góp ý…'],
+                        f'{tip_en!r} {tip_vi!r} {menu_en} {menu_vi}'))
+        results.append(('con bọ -> Báo lỗi… (tiếng Việt) mở cửa sổ Báo lỗi tiếng Việt, không tự tạo zip / tự kiểm tra',
                         win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
                         and not os.path.isdir(reports) and selftests == [],
                         f'{win and (win.report.kind, win.report.lang)}'))
@@ -267,8 +284,7 @@ def main():
             with open(path, 'wb') as f:
                 f.write(b'picture')
         a.log(f'Connected to {SERIAL}')
-        bar.buttons['report'].invoke()
-        pump(a.root, 0.2)
+        pick(a, 0)                                      # con bọ -> Báo lỗi…
         rw = shared_report.window('secret-shop').report
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:     # sửa tay: chữ tự do, khoá lạ
             json.dump({'source': 'emulator', 'adb_serial': SERIAL, 'hotkey': 'ctrl+alt+f9', 'theme': 'Arkyna',
@@ -394,24 +410,23 @@ def main():
                         ' '.join(f'{s[0]}/{s[1]}/tab{s[2]}:{s[3]}<={s[4]}' for s in sizes if not s[-1]) or
                         f'dư ít nhất {min(s[4] - s[3] for s in sizes)} px'))
 
-        # ---- trong cửa sổ chung: con bọ / bong bóng thoại góc trên mở cửa sổ của chính tool, theo ngôn ngữ chung
+        # ---- trong cửa sổ chung: menu con bọ góc trên mở cửa sổ của chính tool, theo ngôn ngữ chung
         ui_data({'language': 'en', 'theme': 'light', 'source': 'steam', 'limits': {'max_refreshes': 10}})
         hub = FakeHub('vi')
         a = app.App(hub)
         pump(a.root, 0.2)
-        a.bar.buttons['report'].invoke()
-        pump(a.root, 0.2)
+        hub_menu = pick(a, 0)
         win = shared_report.window('secret-shop')
         rw = win.report if win else None
-        results.append(('trong cửa sổ chung: con bọ -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có '
+        results.append(('trong cửa sổ chung: con bọ -> Báo lỗi… (menu tiếng Việt) -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có '
                         'ảnh game, ngôn ngữ chung)',
-                        rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
+                        hub_menu == ['Báo lỗi…', 'Góp ý…']
+                        and rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
                         and 'file_create' in rw.widgets and 'file_pictures' in rw.widgets,
                         f'{rw.kind} {rw.lang} {rw.ctx.get("tool")}' if rw else 'không có cửa sổ'))
-        a.bar.buttons['feedback'].invoke()
-        pump(a.root, 0.2)
+        pick(a, 1)
         new = shared_report.window('secret-shop')
-        results.append(('trong cửa sổ chung: bong bóng thoại -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea',
+        results.append(('trong cửa sổ chung: con bọ -> Góp ý… -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea',
                         new.report.kind if new else 'không có cửa sổ'))
         if new:
             new.report.close()

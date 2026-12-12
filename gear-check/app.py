@@ -216,7 +216,8 @@ class App:
         self._texts = []                            # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self.calc_job, self.loading = None, True
         self.view = {'state': 'incomplete', 'hint': None, 'rolls': {}}
-        # Báo lỗi / Góp ý (shared/report.py): hai nút ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error)
+        # Báo lỗi / Góp ý (shared/report.py): nút con bọ ở góc trên (menu Báo lỗi… / Góp ý…) và lời mời báo lỗi sau một
+        # lỗi bất ngờ (report_error)
         self.ctx = {'tool': APP_TITLE, 'key': REPORT_KEY, 'version': VERSION, 'data': DATA, 'details': self.report_details,
                     'last_error': lambda: last_error, 'log_tail': log_tail, 'make_file': self.report_files,
                     'pictures': None, 'busy': lambda: False, 'latest': report.latest_known}
@@ -254,7 +255,7 @@ class App:
         self.pill = ttk.Label(head, style='muted.Pill.TLabel')
         self.pill.pack(side='left')
         # nút cố định góc trên bên phải như mọi tool của Arkysuite; tool này không có âm báo và không thu gọn: chỉ giữ ghim
-        # (giữ cửa sổ trên game) và màu nền, cùng các nút liên kết chung (GitHub, Báo lỗi, Góp ý, Ủng hộ)
+        # (giữ cửa sổ trên game) và màu nền, cùng các nút liên kết chung (GitHub, Báo lỗi / Góp ý, Ủng hộ)
         self.icons = IconBar(head, self.skin, {'sound': lambda: None, 'pin': self.toggle_topmost, 'size': lambda: None,
                                                'theme': self.toggle_theme},
                              dict.fromkeys(IconBar.ORDER, ''), lang=i18n.get_language,
@@ -621,7 +622,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi
     def open_report(self, kind):
-        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của Gear Check: từ hai nút góc trên."""
+        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của Gear Check: từ menu của nút con bọ ở góc trên."""
         report.open_report(self.root, kind, self.ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):

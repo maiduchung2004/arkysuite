@@ -6,6 +6,8 @@ Refreshes the **Secret Shop** in *Epic Seven* (Steam PC client, or the Android g
 **Friendship Points** within the limits you set. It works in the background: your mouse and keyboard stay free, and other windows
 may cover the game.
 
+On a phone, use the Android app: see [Install](../README.md#install).
+
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
 
@@ -105,7 +107,7 @@ history does not change them.
 | Setting | Meaning |
 |---|---|
 | Steam / Emulator | Where the game runs. The tool remembers your choice; the first time it picks the one it finds |
-| Buttons at the top right | Sound at the end (another one on an error); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
+| Buttons at the top right | Sound at the end (another one on an error; a short one, with the taskbar icon flashing, when a run waits for you to fix the game window); keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem or send feedback* (one bug button with a menu) and *Support Arkysuite* (coming soon) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone; the Skystone total is shown next to it |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
@@ -143,7 +145,7 @@ history does not change them.
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
-**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug and speech bubble buttons at the top right open a small window where **Show** opens the technical details Arkysuite adds before anything
+**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug button at the top right opens a menu with *Report a problem…* and *Send feedback…*. Each one opens a small window where **Show** opens the technical details Arkysuite adds before anything
 is sent: game window or emulator screen size, how the tool takes screenshots and clicks, and why the last run stopped. **Create file**
 makes a zip to attach to the form: a new self-test, your settings, the history and the logs of the last five runs. Game screenshots go
 in only if you tick them, because they can show your in-game name. Then choose **Continue on GitHub** (public, needs a free GitHub

@@ -1,0 +1,193 @@
+"""Đợt hiệu ứng / âm báo (12/12): công tắc trượt bằng ui_style.slide_switch (bấm liên tục huỷ lượt trượt cũ, Windows tắt
+hiệu ứng thì đổi ngay), gọi người dùng một lần (ui_style.attention) khi bot bắt đầu chờ game được mở lại, chú thích cho nút
+mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ngôn ngữ và trạng thái), thanh tiến độ ẩn khi lần chạy không có
+giới hạn số trận / phút. Bot giả, phím tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
+import sys
+import types
+
+import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+from _common import ATTENTION, report
+import ui_style  # noqa: E402
+
+app = _common.setup_app()
+
+
+class FakeBot:
+    """Đủ thuộc tính cho App.render / pump; không chạy luồng nào."""
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.waiting = self.paused = self._pause = False
+        self.runs_done = self.leif_used = 0
+        self.result = None
+        self.outcome = None
+        self.thread = types.SimpleNamespace(is_alive=lambda: True)
+
+    @property
+    def pause_requested(self):
+        return self._pause
+
+    def request_pause(self):
+        self._pause = True
+
+    def resume(self):
+        self._pause = False
+
+    def elapsed(self):
+        return 30.0
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+def switch_checks(a):
+    results = []
+    old = getattr(app.App, 'slide_switch', None)
+    results.append(('App.slide_switch cũ đã bỏ (dùng ui_style.slide_switch)', old is None, repr(old)))
+    check = next(w for w, key, _, _ in a._texts if key == 'opt_tap_delay')
+    real = ui_style.animations_on
+    try:
+        ui_style.animations_on = lambda: True
+        a.cfg.tap_delay = False
+        tk_var = check.cget('variable')
+        a.root.setvar(str(tk_var), 1)
+        first = getattr(check, '_slide_job', None)
+        style_mid = str(check.cget('style'))
+        a.root.setvar(str(tk_var), 0)                  # bấm lại ngay: huỷ lượt trượt cũ
+        second = getattr(check, '_slide_job', None)
+        pending = a.root.tk.call('after', 'info')
+        results.append(('bật: núm bắt đầu trượt (khung A1) và có lượt trượt đang chờ',
+                        style_mid == 'A1.Switch.TCheckbutton' and first is not None, f'{style_mid} {first}'))
+        results.append(('bấm lại ngay: lượt trượt cũ bị huỷ, lượt mới chạy',
+                        first not in pending and second in pending and first != second, f'{first} -> {second}'))
+        a.root.after(300, lambda: None)
+        for _ in range(30):
+            a.root.update()
+            a.root.after(15)
+        results.append(('trượt xong: kiểu cuối Switch.TCheckbutton, cfg tắt',
+                        str(check.cget('style')) == 'Switch.TCheckbutton' and a.cfg.tap_delay is False
+                        and getattr(check, '_slide_job', 1) is None, str(check.cget('style'))))
+        ui_style.animations_on = lambda: False
+        a.root.setvar(str(tk_var), 1)
+        results.append(('Windows tắt hiệu ứng: đổi ngay, không trượt',
+                        str(check.cget('style')) == 'Switch.TCheckbutton' and check._slide_job is None
+                        and a.cfg.tap_delay is True, str(check.cget('style'))))
+        a.root.setvar(str(tk_var), 0)
+    finally:
+        ui_style.animations_on = real
+    return results
+
+
+def attention_checks(a):
+    results = []
+    bot = a.bot = FakeBot(a.cfg)
+    a.state = 'running'
+    ATTENTION.clear()
+    a.render()
+    results.append(('đang chạy bình thường: không gọi người dùng', ATTENTION == [], str(ATTENTION)))
+    bot.waiting = True
+    for _ in range(5):
+        a.render()
+    results.append(('bot bắt đầu chờ game: gọi đúng một lần, có âm (âm báo bật)', ATTENTION == [True], str(ATTENTION)))
+    bot.waiting = False
+    a.render()
+    a.cfg.sound = False
+    bot.waiting = True
+    a.render()
+    a.render()
+    results.append(('lần chờ thứ hai: gọi thêm một lần, âm theo công tắc âm báo (tắt)', ATTENTION == [True, False],
+                    str(ATTENTION)))
+    a.cfg.sound = True
+    bot.waiting = False
+    a.render()
+    a.state = 'idle'
+    return results
+
+
+def tracker_checks(a):
+    results = []
+    a.bot = FakeBot(a.cfg)
+    a.state = 'running'
+    a.show_tracker()
+    a.root.update()
+    try:
+        tips = getattr(a, 'tr_expand_tip', None), getattr(a, 'tr_pause_tip', None)
+        if None in tips:
+            return [('thanh theo dõi có chú thích nút mở lại cửa sổ và nút Tạm dừng', False, repr(tips))]
+        want = {'en': ('Open the full window', 'Pause after this battle', 'Resume'),
+                'vi': ('Mở lại cửa sổ đầy đủ', 'Tạm dừng sau trận này', 'Chạy tiếp')}
+        for lang in ('en', 'vi'):
+            a.set_language(lang)
+            a.bot.resume()
+            a.render()
+            got = tips[0].text, tips[1].text
+            a.toggle_pause()
+            got += (tips[1].text,)
+            a.toggle_pause()
+            results.append((f'[{lang}] chú thích nút mở lại / Tạm dừng / Chạy tiếp', got == want[lang], str(got)))
+        # đang hiện thanh theo dõi (cửa sổ chính ẩn): gọi người dùng qua cửa sổ thanh theo dõi
+        hwnds, real = [], app.attention
+        app.attention = lambda hwnd, sound=True: hwnds.append(hwnd)
+        try:
+            a.bot.waiting = True
+            a.render()
+        finally:
+            app.attention, a.bot.waiting = real, False
+            a.render()
+        root_hwnd = app.ctypes.windll.user32.GetAncestor(a.root.winfo_id(), 2)
+        results.append(('chờ game lúc đang hiện thanh theo dõi: nháy cửa sổ thanh theo dõi, không phải cửa sổ chính ẩn',
+                        len(hwnds) == 1 and hwnds[0] and hwnds[0] != root_hwnd, f'{hwnds} / root {root_hwnd}'))
+    finally:
+        a.hide_tracker()
+        a.state = 'idle'
+        a.set_language('en')
+    return results
+
+
+def progress_checks(a):
+    results = []
+    a.ready_window = lambda: True
+    real_bot = app.RepeatBot
+    app.RepeatBot = lambda win, cfg, on_log=None, on_update=None: FakeBot(cfg)
+    a.cfg.tracker = False
+    try:
+        for runs, minutes, shown, value in (('', '', False, None), ('10', '', True, 0.3), ('', '2', True, 0.25),
+                                            ('', '', False, None)):
+            a.runs_var.set(runs)
+            a.minutes_var.set(minutes)
+            a.start()
+            a.bot.runs_done = 3
+            a.render()
+            a.root.update()
+            mapped = bool(a.progress.winfo_manager())
+            order = a.progress.master.pack_slaves()
+            ok = mapped == shown and (not shown or order.index(a.progress) + 1 == order.index(a.progress_label))
+            if shown:
+                ok = ok and abs(float(a.progress['value']) - value) < 1e-6
+            results.append((f'số trận {runs or "∞"}, phút {minutes or "∞"}: thanh tiến độ '
+                            f'{"hiện ngay trên dòng thời gian còn lại" if shown else "ẩn (không có gì để đo)"}', ok,
+                            f'manager={a.progress.winfo_manager() or "ẩn"} value={a.progress["value"]}'))
+            a.state = 'idle'
+            a.set_state('stopped')
+    finally:
+        app.RepeatBot = real_bot
+    return results
+
+
+def main():
+    results = []
+    a = _common.open_app({'sound': True, 'theme': 'light', 'language': 'en', 'tracker': False})
+    try:
+        results += switch_checks(a)
+        results += attention_checks(a)
+        results += tracker_checks(a)
+        results += progress_checks(a)
+    finally:
+        a.root.destroy()
+    return report(results)
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)

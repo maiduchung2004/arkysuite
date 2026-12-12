@@ -882,10 +882,10 @@ def raised(message, depth=0):
 
 
 class Report(unittest.TestCase):
-    """Báo lỗi / Góp ý (shared/report.py, 08/12): hai nút ở góc trên (con bọ, bong bóng thoại) giữa GitHub và Ủng hộ, chú
-    thích tiếng Anh / tiếng Việt, bấm thì mở cửa sổ báo lỗi của Gear Check; lời mời báo lỗi sau một lỗi bất ngờ chỉ một lần
-    mỗi lần chạy; thông tin kỹ thuật và file báo lỗi; cửa sổ vẫn vừa cỡ cố định ở 100 % và 150 %. Dữ liệu, log, cài đặt và
-    %LOCALAPPDATA% là thư mục tạm; trình duyệt (report.open_link, webbrowser.open), clipboard, Explorer và hộp thoại đều giả:
+    """Báo lỗi / Góp ý (shared/report.py, 08/12): một nút con bọ ở góc trên giữa GitHub và Ủng hộ (12/12, như bản Android),
+    chú thích tiếng Anh / tiếng Việt, bấm thì mở menu Báo lỗi… / Góp ý…, mỗi mục mở cửa sổ báo lỗi của Gear Check; lời
+    mời báo lỗi sau một lỗi bất ngờ chỉ một lần mỗi lần chạy; thông tin kỹ thuật và file báo lỗi; cửa sổ vẫn vừa cỡ cố
+    định ở 100 % và 150 %. Dữ liệu, log, cài đặt và %LOCALAPPDATA% là thư mục tạm; trình duyệt (report.open_link, webbrowser.open), clipboard, Explorer và hộp thoại đều giả:
     không mở, không gửi, không hiện gì thật (cửa sổ báo lỗi gắn với cửa sổ gốc đã ẩn nên cũng ẩn)."""
 
     def setUp(self):
@@ -935,27 +935,49 @@ class Report(unittest.TestCase):
         button.event_generate('<Leave>')
         return text
 
+    def pick(self, index):
+        """Bấm nút Báo lỗi (con bọ) rồi chọn mục thứ index trong menu nhỏ của nút (0: Báo lỗi…, 1: Góp ý…). tk_popup giả: menu
+        không hiện thật (trên Windows tk_popup chờ tới khi menu đóng)."""
+        menus = []
+        with mock.patch.object(tk.Menu, 'tk_popup', lambda menu, x, y, entry='': menus.append(menu)):
+            self.a.icons.buttons['report'].invoke()
+        self.assertEqual(len(menus), 1)
+        menus[0].invoke(index)
+        menus[0].destroy()
+
     def test_corner_buttons(self):
-        """Ghim, màu nền | GitHub, Báo lỗi (con bọ), Góp ý (bong bóng thoại), Ủng hộ; chú thích theo ngôn ngữ đang dùng."""
+        """Ghim, màu nền | GitHub, Báo lỗi (con bọ), Ủng hộ: Góp ý gộp vào nút Báo lỗi như bản Android (12/12), không còn nút
+        bong bóng thoại; chú thích theo ngôn ngữ đang dùng; bấm nút thì mở menu nhỏ Báo lỗi… / Góp ý… theo ngôn ngữ."""
         bar = self.a.icons
         shown = [next(k for k, w in bar.buttons.items() if w is s) for s in bar.frame.pack_slaves()]
-        self.assertEqual(shown, ['pin', 'theme', 'github', 'report', 'feedback', 'sponsor'])
-        self.assertEqual([str(bar.buttons[k].cget('image')[0]) for k in ('report', 'feedback')],
-                         ['skin_icon_bug', 'skin_icon_comment'])
-        self.assertEqual((self.tip('report'), self.tip('feedback')), ('Report a problem', 'Send feedback'))
-        self.a.set_language('vi')
-        self.assertEqual((self.tip('report'), self.tip('feedback')), ('Báo lỗi', 'Góp ý'))
+        self.assertEqual(shown, ['pin', 'theme', 'github', 'report', 'sponsor'])
+        self.assertEqual(bar.links, ['github', 'report', 'sponsor'])
+        self.assertNotIn('feedback', bar.buttons)
+        self.assertEqual(str(bar.buttons['report'].cget('image')[0]), 'skin_icon_bug')
+        self.assertEqual(self.tip('report'), 'Report a problem or send feedback')
+        calls = []
+        bar.report = calls.append                                   # chỉ xem menu gọi gì, không mở cửa sổ báo lỗi
+        for lang, labels in (('en', ['Report a problem…', 'Send feedback…']), ('vi', ['Báo lỗi…', 'Góp ý…'])):
+            self.a.set_language(lang)
+            with mock.patch.object(tk.Menu, 'tk_popup', lambda m, x, y, entry='': None):
+                menu = bar.report_menu()
+            self.assertEqual([menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)], labels)
+            menu.invoke(0)
+            menu.invoke(1)
+            menu.destroy()
+        self.assertEqual(calls, ['bug', 'idea', 'bug', 'idea'])
+        self.assertEqual(self.tip('report'), 'Báo lỗi hoặc góp ý')
 
     def test_buttons_open_the_report_window(self):
-        """Bấm Báo lỗi: cửa sổ báo lỗi của Gear Check theo ngôn ngữ và màu của tool; thông tin kỹ thuật có điểm mục tiêu, độ
-        hiếm, cấp và mức cường hoá; có phần file báo lỗi, không có ô tích ảnh. Tiếp tục trên GitHub: chép thông tin vào
-        clipboard, mở form báo lỗi điền sẵn Gear Check. Bấm Góp ý: cửa sổ góp ý thay cửa sổ cũ."""
+        """Chọn Báo lỗi… trong menu của nút con bọ: cửa sổ báo lỗi của Gear Check theo ngôn ngữ và màu của tool; thông tin kỹ
+        thuật có điểm mục tiêu, độ hiếm, cấp và mức cường hoá; có phần file báo lỗi, không có ô tích ảnh. Tiếp tục trên
+        GitHub: chép thông tin vào clipboard, mở form báo lỗi điền sẵn Gear Check. Chọn Góp ý…: cửa sổ góp ý thay cửa sổ cũ."""
         a = self.a
         a.rarity_box.set('Heroic')
         a.enhance_box.set('+6')
         a.target_var.set('75')
         a.recalc()
-        a.icons.buttons['report'].invoke()
+        self.pick(0)
         win = report.window('gear-check')
         rw = win.report
         self.assertEqual((rw.kind, rw.lang, rw.c, win.title()), ('bug', 'en', app.PALETTES['light'], 'Report a problem'))
@@ -982,14 +1004,14 @@ class Report(unittest.TestCase):
         self.assertIn('Item%3A%20Heroic%2C%20level%2085%2C%20%2B6', rw.url)
         self.assertEqual(self.copied, [report.full_text(a.ctx, 'en')])
         a.set_language('vi')
-        a.icons.buttons['feedback'].invoke()
+        self.pick(1)
         idea = report.window('gear-check').report
         self.assertEqual((idea.kind, idea.lang, idea.win.title()), ('idea', 'vi', 'Góp ý'))
         self.assertFalse(win.winfo_exists())
         a.target_var.set('')                                        # ô mục tiêu trống
         a.recalc()
         a.toggle_theme()
-        a.icons.buttons['report'].invoke()
+        self.pick(0)
         rw = report.window('gear-check').report
         self.assertEqual((rw.kind, rw.lang, rw.c), ('bug', 'vi', app.PALETTES['dark']))
         self.assertIn('\nTarget score: not set\n', rw.details)
@@ -1068,8 +1090,8 @@ class Report(unittest.TestCase):
         self.assertIn('\nLast log lines:\n--- ', details)
 
     def test_window_fits_at_100_and_150_percent(self):
-        """Hai nút mới không làm cửa sổ rộng hơn cỡ cố định của mọi tool (TOOL_SIZE) ở tỉ lệ 100 % và 150 %: dòng trên cùng
-        (chữ trạng thái dài nhất của cả hai ngôn ngữ, khoảng trống, 6 nút góc) vừa trong khung chính."""
+        """Nút Báo lỗi không làm cửa sổ rộng hơn cỡ cố định của mọi tool (TOOL_SIZE) ở tỉ lệ 100 % và 150 %: dòng trên cùng
+        (chữ trạng thái dài nhất của cả hai ngôn ngữ, khoảng trống, 5 nút góc) vừa trong khung chính."""
         for scaling, scale in ((96 / 72, 1.0), (2.0, 1.5)):        # tk scaling: điểm ảnh mỗi point (96 dpi, 144 dpi)
             root = tk.Tk()
             root.withdraw()
@@ -1078,7 +1100,7 @@ class Report(unittest.TestCase):
                 b = app.App(root, settings=self.path)
                 px = b.skin.px
                 self.assertAlmostEqual(b.skin.scale, scale, places=2)
-                self.assertEqual(len(b.icons.frame.pack_slaves()), 6)
+                self.assertEqual(len(b.icons.frame.pack_slaves()), 5)
                 room = px(app.TOOL_SIZE[0]) - 2 * px(12)            # khung chính cách mép 12 px hai bên
                 for lang in i18n.LANGUAGES:
                     b.set_language(lang)
@@ -1096,7 +1118,7 @@ class Report(unittest.TestCase):
 class Docs(unittest.TestCase):
     def test_readmes_quote_the_app(self):
         """README tiếng Anh và tiếng Việt: trích đúng chữ của app, đúng lúc thêm chỉ số phụ, có đánh dấu bản 1.4.0 (tool và
-        hai nút Báo lỗi / Góp ý ở góc trên). Thành ngữ: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms)."""
+        nút Báo lỗi / Góp ý ở góc trên). Thành ngữ: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms)."""
         folder, texts = os.path.dirname(HERE), {}
         for lang, name in (('en', 'README.md'), ('vi', os.path.join('docs', 'README.vi.md'))):
             with open(os.path.join(folder, name), encoding='utf-8') as f:
@@ -1110,15 +1132,19 @@ class Docs(unittest.TestCase):
                             'lbl_enhance'):         # viền đỏ ở ô Cường hoá khi các giá trị khớp một mức khác
                     has(lang, f'*{i18n.t(key)}*')
                 has(lang, '*{}*'.format(i18n.t('hint_odd_stat', stat='Speed', value='40', level=85, rarity='Epic', enhance=15)))
-                for key in ('tip_report', 'tip_feedback'):         # hai nút góc trên: đúng tên trong chú thích của nút
+                for key in ('tip_report', 'menu_report', 'menu_feedback'):     # nút con bọ: chú thích và hai mục menu
                     has(lang, f'*{support.text(key, lang)}*')
         finally:
             i18n.set_language('en')
         # Giữ số phiên bản ra mắt Gear Check khi Arkysuite đổi cách đánh số.
         self.assertEqual(texts['en'].count('(introduced in 1.4.0)'), 1)
         self.assertEqual(texts['vi'].count('(ra mắt ở bản 1.4.0)'), 1)
-        has('en', 'top right corner are *Report a problem* and *Send feedback*')
-        has('vi', 'góc trên bên phải là *Báo lỗi* và *Góp ý*')
+        # một nút con bọ mở menu Báo lỗi… / Góp ý… (12/12), không còn nút bong bóng thoại
+        has('en', 'The bug button in the top right corner, *Report a problem or send feedback*, opens a menu with '
+                  '*Report a problem…* and *Send feedback…*')
+        has('vi', 'Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*')
+        self.assertNotIn('speech bubble', texts['en'])
+        self.assertNotIn('bong bóng chat', texts['vi'])
         # các nút mở cửa sổ nhỏ, rồi form GitHub hoặc trang báo lỗi; form riêng đã có (08/12); thông tin kỹ thuật đi trong đường dẫn
         # (P4, U8: không hứa "chưa có gì được gửi" khi thông tin đã nằm trong đường dẫn trình duyệt mở)
         has('en', 'open a small window, and from there your browser on a GitHub form or the report page')

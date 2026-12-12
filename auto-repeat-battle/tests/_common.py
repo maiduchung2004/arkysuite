@@ -3,7 +3,8 @@
 - dữ liệu tạm: settings.json, logs/, history.csv, diag/ và %LOCALAPPDATA% nằm trong một thư mục tạm, tự xoá khi thoát
   (atexit), không lẫn vào dữ liệu thật của người dùng;
 - không bao giờ tìm cửa sổ game thật (GameWindow.find luôn False);
-- setup_app(): nhập app.py với phím tắt giả (không đăng ký phím thật), âm báo giả (ghi vào SOUNDS), không nháy taskbar;
+- setup_app(): nhập app.py với phím tắt giả (không đăng ký phím thật), âm báo giả (ghi vào SOUNDS), không nháy taskbar,
+  không gọi người dùng (attention ghi vào ATTENTION);
 - open_app(): mở tool trong một cửa sổ Tk gần như trong suốt; report(): in OK / FAIL từng dòng.
 Thư mục tests/ ở gốc repo cũng vào sys.path: `from fakes import FakeHub, sandbox_report`."""
 import atexit
@@ -46,15 +47,17 @@ adb_game.listening_pids = lambda: {}
 adb_game.port_open = lambda serial, timeout=0.1: False
 adb_game.detect_emulators = lambda processes=None: []
 SOUNDS = []                                   # play_sound(ok) của các lần chạy xong (không phát tiếng thật)
+ATTENTION = []                                # attention(hwnd, sound): mỗi lần gọi người dùng ghi `sound` (không nháy, không kêu)
 
 
 def setup_app():
-    """app.py với dữ liệu tạm, phím tắt giả, âm báo giả, không nháy nút trên thanh tác vụ."""
+    """app.py với dữ liệu tạm, phím tắt giả, âm báo giả, không nháy nút trên thanh tác vụ, không gọi người dùng."""
     import app
     app.LOGS, app.DATA = LOGS, DATA
     app.Hotkey = lambda name, callback: None
     app.play_sound = SOUNDS.append
     app.flash_taskbar = lambda hwnd: None
+    app.attention = lambda hwnd, sound=True: ATTENTION.append(sound)
     return app
 
 

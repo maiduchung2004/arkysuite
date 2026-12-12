@@ -187,8 +187,9 @@ class ShopBot(
 
     private fun requireGameOnTop() {
         if (!io.gate.gameOnTop()) {
-            log("log_gate_blocked", listOf(io.gate.topPackage() ?: "none"), Level.WARN)
-            throw BotError(StopReason.GAME_NOT_ON_TOP)
+            val top = io.gate.topPackage()
+            log("log_gate_blocked", listOf(top ?: "none"), Level.WARN)
+            throw BotError(if (top == ForegroundGate.NO_SIGNAL) StopReason.GAME_NO_SIGNAL else StopReason.GAME_NOT_ON_TOP)
         }
     }
 
@@ -970,8 +971,8 @@ class ShopBot(
             reason = StopReason.UNEXPECTED; args = listOf(e.toString())
             failed = true
         }
-        // GAME_NOT_ON_TOP: the recent frames may show another app; do not dump them
-        if (failed && reason != StopReason.GAME_NOT_ON_TOP) io.diag.dumpRecent("error")
+        // GAME_NOT_ON_TOP / GAME_NO_SIGNAL: the recent frames may show another app; do not dump them
+        if (failed && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)

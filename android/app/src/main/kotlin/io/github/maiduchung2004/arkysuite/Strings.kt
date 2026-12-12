@@ -35,12 +35,26 @@ object Strings {
         }
         val id = idOf(ctx, key)
         if (id == 0) return if (args.isEmpty()) key else "$key: ${args.joinToString(", ")}"
-        val shown = if (key == "err_resource_low") localizeResource(ctx, args) else args
+        val shown = if (key == "err_resource_low") localizeResource(ctx, args) else args.map { resolveNames(ctx, it) }
         val padded: Array<Any> = Array(maxOf(MAX_ARGS, shown.size)) { i -> shown.getOrElse(i) { "-" } }
         return try {
             ctx.getString(id, *padded)
         } catch (e: java.util.IllegalFormatException) {
             ctx.getString(id) + " " + shown.joinToString(", ")
+        }
+    }
+
+    /**
+     * IdleForgeBot names screens, targets, no-tap areas and jobs by string resource: an argument (or each item of a
+     * ", " list) written "@log_forge_..." is replaced by that string. Anything else, or a name that is not a string
+     * resource, is shown as it is. Both bots also pass ForegroundGate.NO_SIGNAL ("@hint_no_signal_from_game") as the
+     * foreground-check argument of wait_forge_game / log_gate_blocked.
+     */
+    private fun resolveNames(ctx: Context, arg: String): String {
+        if (!arg.startsWith("@")) return arg
+        return arg.split(", ").joinToString(", ") { part ->
+            val id = if (part.startsWith("@")) idOf(ctx, part.substring(1)) else 0
+            if (id != 0) ctx.getString(id) else part
         }
     }
 

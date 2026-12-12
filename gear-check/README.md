@@ -37,8 +37,8 @@ still shows the scores. Check the enhancement first: it is the value most often 
 When the values fit another enhancement, the red border is on *Enhancement*, not on the values. When they fit no enhancement at
 all, the red border is on the values.
 
-The bug and speech bubble buttons in the top right corner are *Report a problem* and *Send feedback*: they
-open a small window, and from there your browser on a GitHub form or the report page (to send privately, without an account).
+The bug button in the top right corner, *Report a problem or send feedback*, opens a menu with *Report a problem…* and
+*Send feedback…*: they open a small window, and from there your browser on a GitHub form or the report page (to send privately, without an account).
 *Report a problem* shows the technical details Arkysuite adds (version, Windows, your target score, the item's rarity, level and
 enhancement, and the last error). It can also make a file to attach, with your settings (including the item's stats) and the error
 log. Nothing is posted until you press the send button there; the technical details shown in the window travel in

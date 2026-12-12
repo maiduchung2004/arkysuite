@@ -41,7 +41,7 @@ from numfmt import number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, apply_base_styles, color_dropdown, dark_title_bar, mix, on_screen,
-                      play_file, play_sound)
+                      play_file, play_sound, slide_switch)
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
 
@@ -332,8 +332,8 @@ class App:
         self.warm_job, self.auto_job, self.auto_off, self.art_busy = None, None, False, False     # auto_off: người dùng đã bấm Stop trong lần mở này
         self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
-        # Báo lỗi / Góp ý (report.py): nút ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error). File báo lỗi nằm
-        # ở thư mục dữ liệu (nơi có settings.json); notes: nhật ký của lần chạy này (tình trạng cửa sổ game, cập nhật dữ liệu)
+        # Báo lỗi / Góp ý (report.py): menu của nút con bọ ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error).
+        # File báo lỗi nằm ở thư mục dữ liệu (nơi có settings.json); notes: nhật ký của lần chạy này (tình trạng cửa sổ game, cập nhật dữ liệu)
         self.drafts, self.notes = out, collections.deque(maxlen=report.LOG_LINES)
         self.report_ctx = {'tool': APP_TITLE, 'key': 'draft-helper', 'version': VERSION,
                            'data': os.path.dirname(os.path.abspath(settings)), 'details': self.report_details,
@@ -414,7 +414,7 @@ class App:
         self.detail = ttk.Label(head, style='Muted.TLabel', wraplength=px(330))
         self.detail.pack(side='left', padx=px(8))
         # 4 nút cố định góc trên bên phải, giống mọi tool của Arkysuite: âm báo, ghim, thu gọn / hiện đủ, màu nền; rồi nhóm nút
-        # liên kết: GitHub, Báo lỗi, Góp ý, Ủng hộ (ẩn khi thu gọn: show_size)
+        # liên kết: GitHub, Báo lỗi / Góp ý (một nút, mở menu), Ủng hộ (ẩn khi thu gọn: show_size)
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
                              {key: self.bar_tip(key) for key in IconBar.ORDER}, lang=i18n.get_language, report=self.open_report)
@@ -593,8 +593,8 @@ class App:
         self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(BOARD_W)), 'data_hint').pack(
             anchor='w', pady=(px(4), px(6)))
         self.auto_var = tk.BooleanVar(self.root, self.cfg['auto_update'])
-        self._tr(ttk.Checkbutton(body, variable=self.auto_var, style='Switch.TCheckbutton', command=self.toggle_auto), 'auto_update',
-                 days=AUTO_DAYS).pack(anchor='w', pady=(0, px(8)))
+        self.auto_switch = ttk.Checkbutton(body, variable=self.auto_var, style='Switch.TCheckbutton', command=self.toggle_auto)
+        self._tr(self.auto_switch, 'auto_update', days=AUTO_DAYS).pack(anchor='w', pady=(0, px(8)))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x')
         self.update_btn = ttk.Button(row, text=t('btn_update'), style='Accent.TButton', command=self.toggle_update)
@@ -759,8 +759,8 @@ class App:
 
     def show_size(self):
         """Nút thu gọn / hiện đủ theo chế độ đang dùng (biểu tượng, chú thích). Thu gọn thì ẩn cả nhóm nút liên kết (GitHub,
-        Báo lỗi, Góp ý, Ủng hộ): có thêm Báo lỗi và Góp ý, dòng trạng thái rộng hơn phần gợi ý nên cửa sổ thu gọn rộng ra
-        (đo ở 100 % và 150 %). apply_compact và retranslate cùng gọi."""
+        Báo lỗi / Góp ý, Ủng hộ): có thêm nút Báo lỗi / Góp ý, dòng trạng thái rộng hơn phần gợi ý nên cửa sổ thu gọn rộng
+        ra (đo ở 100 % và 150 %). apply_compact và retranslate cùng gọi."""
         small = self.cfg['compact']
         self.icons.show('size', 'expand' if small else 'shrink', tip=self.bar_tip('size'))
         self.icons.show_links(not small)
@@ -1192,6 +1192,7 @@ class App:
 
     def toggle_auto(self):
         self.cfg['auto_update'] = self.auto_var.get()
+        slide_switch(self.auto_switch, self.cfg['auto_update'])       # núm trượt như công tắc của các tool khác
         if self.updater and self.updater.auto and not self.cfg['auto_update']:
             self.toggle_update()
 
@@ -1318,8 +1319,8 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi, góp ý
     def open_report(self, kind):
-        """Nút Báo lỗi ('bug') / Góp ý ('idea') ở góc trên: cửa sổ chung của Arkysuite (report.py), theo màu nền và ngôn ngữ
-        đang dùng."""
+        """Mục Báo lỗi ('bug') / Góp ý ('idea') trong menu của nút con bọ ở góc trên: cửa sổ chung của Arkysuite (report.py),
+        theo màu nền và ngôn ngữ đang dùng."""
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def note(self, text):

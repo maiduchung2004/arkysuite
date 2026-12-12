@@ -423,7 +423,7 @@ class Settings:
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
     auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
-    sound: bool = True                   # âm báo khi chạy xong
+    sound: bool = True                   # âm báo khi chạy xong và khi đang chờ người dùng
     tracker: bool = True                 # thu nhỏ thành thanh theo dõi khi chạy
     app_pos: list = None                 # vị trí cửa sổ tool lần trước
     tracker_pos: list = None             # vị trí thanh theo dõi lần trước

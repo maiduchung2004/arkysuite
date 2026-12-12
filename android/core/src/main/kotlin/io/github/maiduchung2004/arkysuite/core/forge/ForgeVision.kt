@@ -1,0 +1,69 @@
+package io.github.maiduchung2004.arkysuite.core.forge
+
+import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.vision.Rect
+
+/** Result of [ForgeVision.lock]. */
+sealed class ForgeLock {
+    /** The offsets are known: [layout] is now [ForgeVision.layout]. */
+    data class Locked(val layout: ForgeLayout) : ForgeLock()
+    /** Not the forge main screen (a lock template scored below 0.75): wait, then err_forge_not_forge. Until the lock
+     *  [ForgeVision.layout] is [ForgeLayout.provisional] for this width, so the screen can be told and a "Tap to
+     *  close." popup, a Challenge result popup or the Upgrade panel can be closed (IdleForgeBot.lockLayout). */
+    data class NotForge(val detail: String) : ForgeLock()
+    /** Looks like the forge but the centre does not sit at (W - 966) / 2 (or the frame is narrower than 966). */
+    data class Unsupported(val detail: String) : ForgeLock()
+}
+
+/** forge.py Challenge button style in the Promotion Rewards popup. */
+enum class ButtonState { LIT, OFF }
+
+/** (background brightness, background saturation, white text pixels) of the popup's Challenge button. */
+data class ButtonStyle(val mean: Double, val sat: Double, val white: Int)
+
+/**
+ * What IdleForgeBot needs to know about a base frame (forge.py Vision + small_gray / card_changed / mission_changed).
+ * [RealForgeVision] reads pixels; tests fake it from a scripted state.
+ */
+interface ForgeVision {
+    /** The layout used by every other method: [ForgeLayout.PC] until [lock] succeeds on a wider frame, then the locked
+     *  layout; after a [ForgeLock.NotForge] on a wider frame [ForgeLayout.provisional] for that width. */
+    val layout: ForgeLayout
+
+    /** Lock the layout offsets on this frame (spec section 2). A 966-wide frame always locks to [ForgeLayout.PC]. */
+    fun lock(img: Img): ForgeLock
+
+    fun screen(img: Img): ForgeScreen?
+    fun popup(img: Img): ForgeScreen?
+    /** The Challenge result popup [kind] sits where Back / Confirm are tapped: its title and "Tap to close." are
+     *  within [ForgeLayout.POPUP_TOL] px of their PC x plus c. */
+    fun resultPopupAligned(img: Img, kind: ForgeScreen): Boolean
+    /** Centre of the bright "Tap to close." line, or null. */
+    fun tapClosePoint(img: Img): Pair<Int, Int>?
+    fun storageFull(img: Img): Boolean
+    /** (items, capacity) read from the storage line "N/cap", or null when it cannot be read for sure (forge.py
+     *  Vision.storage_count; flying "+N" numbers often cover the line). */
+    fun storageCount(img: Img): Pair<Int, Int>?
+    fun feverActive(img: Img): Boolean
+    fun feverReady(img: Img): Boolean
+    /** Blue pixels of Artena's stamina ring. */
+    fun stamina(img: Img): Int
+    fun artenaTired(img: Img): Boolean = stamina(img) !in ForgeLayout.STAMINA_MIN..ForgeLayout.STAMINA_MAX
+    fun upgradeBadge(img: Img): Boolean
+    fun challengeDots(img: Img): Int
+    fun missionGlow(img: Img): Double
+    fun missionClaimable(img: Img): Boolean = missionGlow(img) >= ForgeLayout.MISSION_GLOW
+    fun sellAllReady(img: Img): Boolean
+    fun buttonStyle(img: Img): ButtonStyle
+    /** LIT / OFF, or null when not sure (never pressed). */
+    fun challengeButton(img: Img): ButtonState?
+    /** Centres of the orange price arrows of the Upgrade panel, left to right. */
+    fun priceArrows(img: Img): List<Pair<Int, Int>>
+
+    /** forge.small_gray(img, region): half-size gray copy, to compare frames. */
+    fun smallGray(img: Img, region: Rect): ShortArray
+    /** np.abs(a - b).mean() of two [smallGray] results of the same region (0.0 when empty). */
+    fun meanAbsDiff(a: ShortArray, b: ShortArray): Double
+    fun missionChanged(before: Img, img: Img): Boolean
+    fun cardChanged(before: Img, img: Img, ax: Int): Boolean
+}

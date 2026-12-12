@@ -3,8 +3,10 @@ package io.github.maiduchung2004.arkysuite
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -19,6 +21,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -96,38 +99,61 @@ object Ui {
         return b
     }
 
+    /** The theme's touch ripple as [v]'s background (selectableItemBackground, or the borderless one). */
+    fun ripple(v: View, borderless: Boolean) {
+        val tv = TypedValue()
+        val attr = if (borderless) android.R.attr.selectableItemBackgroundBorderless
+        else android.R.attr.selectableItemBackground
+        if (v.context.theme.resolveAttribute(attr, tv, true)) v.setBackgroundResource(tv.resourceId)
+    }
+
+    /** Makes a [card] tappable: the theme's ripple drawn inside its rounded background, at least 48 dp tall, and
+     *  [actionLabel] (when set) read by TalkBack as what a double tap does ("double tap to View log"); the card's
+     *  own texts are still read. */
+    fun tappableCard(card: View, actionLabel: CharSequence?, onClick: () -> Unit) {
+        val tv = TypedValue()
+        val ctx = card.context
+        val rippleColor = if (ctx.theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)) {
+            if (tv.resourceId != 0) color(ctx, tv.resourceId) else tv.data
+        } else 0x1F000000
+        card.background = RippleDrawable(ColorStateList.valueOf(rippleColor), card.background, null)
+        card.minimumHeight = dp(ctx, 48f)
+        card.isClickable = true
+        card.isFocusable = true
+        card.setOnClickListener { onClick() }
+        if (actionLabel != null) {
+            ViewCompat.replaceAccessibilityAction(card, AccessibilityActionCompat.ACTION_CLICK, actionLabel, null)
+        }
+    }
+
+    /** A 48 dp touch target (Material minimum) around a 22 dp icon. */
     fun iconBtn(ctx: Context, iconRes: Int, contentDesc: String, tintRes: Int = R.color.arky_fg,
                 onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(iconRes)
         setColorFilter(color(ctx, tintRes))
         this.contentDescription = contentDesc
         scaleType = ImageView.ScaleType.FIT_CENTER
-        val sz = dp(ctx, 40f)
-        val pad = dp(ctx, 9f)
+        val sz = dp(ctx, 48f)
+        val pad = dp(ctx, 13f)
         setPadding(pad, pad, pad, pad)
-        layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginStart = dp(ctx, 2f) }
-        val tv = TypedValue()
-        if (ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
-            setBackgroundResource(tv.resourceId)
-        }
+        layoutParams = LinearLayout.LayoutParams(sz, sz)
+        ripple(this, borderless = true)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
+    /** A 48 dp touch target (Material minimum) around an 18 dp "i" icon. */
     fun infoBtn(ctx: Context, onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_info)
         setColorFilter(color(ctx, R.color.arky_muted))
         contentDescription = ctx.getString(R.string.cd_info)
         scaleType = ImageView.ScaleType.FIT_CENTER
-        val sz = dp(ctx, 28f)
-        val pad = dp(ctx, 5f)
+        val sz = dp(ctx, 48f)
+        val pad = dp(ctx, 15f)
         setPadding(pad, pad, pad, pad)
-        layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginStart = dp(ctx, 4f) }
-        val tv = TypedValue()
-        if (ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
-            setBackgroundResource(tv.resourceId)
-        }
+        layoutParams = LinearLayout.LayoutParams(sz, sz)
+        ripple(this, borderless = true)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -217,13 +243,13 @@ object Screens {
         return ctx.getString(R.string.sky_equiv, Fmt.number(lim.refreshCap.toLong() * REFRESH_COST))
     }
 
-    /** Zips the last run on a background thread (it can hold many JPEGs), then opens the share sheet. A second
-     *  tap while zipping is ignored. */
-    fun shareLastRun(a: Activity) {
+    /** Zips one run ([runId] null = the newest run of either tool, for a bug report) on a background thread (it can hold many JPEGs), then opens the
+     *  share sheet. A second tap while zipping is ignored. */
+    fun shareRun(a: Activity, runId: String? = null) {
         if (!sharing.compareAndSet(false, true)) return
         val app = a.applicationContext
         Thread({
-            val zip = try { runCatching { RunFiles.zipLastRun(app) }.getOrNull() } finally { sharing.set(false) }
+            val zip = try { runCatching { RunFiles.zipRun(app, runId) }.getOrNull() } finally { sharing.set(false) }
             a.runOnUiThread {
                 if (a.isFinishing || a.isDestroyed) return@runOnUiThread
                 if (zip == null) {

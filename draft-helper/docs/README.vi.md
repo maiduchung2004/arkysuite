@@ -60,8 +60,8 @@ tướng và những tướng bạn khó thắng. Trang chính thức chỉ gi�
 **Tab Dữ liệu:** mỗi bản phát hành đã kèm dữ liệu trận. **Cập nhật dữ liệu** thu thập các trận mới hơn (khoảng 40 phút cho 1.000 người chơi; bạn
 vẫn chơi được, và lần cập nhật bị ngắt sẽ chạy tiếp sau; số người chơi nằm trong mục *Nâng cao*). Tự cập nhật mặc định tắt.
 
-**Báo lỗi** và **Góp ý** (ra mắt ở bản 1.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ, từ đó mở
-trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). Hai nút này ẩn khi cửa sổ chỉ hiện gợi ý; xem
+**Báo lỗi** và **Góp ý** (ra mắt ở bản 1.4.0): nút hình con bọ ở góc trên bên phải mở một menu có **Báo lỗi** và **Góp ý**. Mỗi mục mở
+một cửa sổ nhỏ, từ đó mở trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). Nút này ẩn khi cửa sổ chỉ hiện gợi ý; xem
 [Lỗi và góp ý](../../docs/README.vi.md#lỗi-và-góp-ý). Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong
 cửa sổ nằm trong đường dẫn trình duyệt mở. Tên và mã số tài khoản của bạn không bao giờ được gửi kèm, còn ảnh lượt draft đã lưu (có tên
 của cả hai người chơi) chỉ được thêm vào file báo lỗi khi bạn tích chọn.

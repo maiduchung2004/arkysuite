@@ -1,0 +1,577 @@
+"""Giao diện Idle Forge (app.py):
+- bảng chữ: mọi khoá có đủ en + vi cùng {tham số}; mọi khoá app.py dùng (t('...'), _tr(..., '...'), 'st_' + trạng thái,
+  'card_' + thẻ, cột lịch sử, công tắc việc làm) đều có; không còn khoá UI thừa;
+- dựng được ở cả hai ngôn ngữ, nền sáng / tối, tỉ lệ 100 % / 150 %, vừa cỡ chung TOOL_SIZE (cả khi mở mục Nâng cao);
+- đổi ngôn ngữ (retranslate) cho ra đúng chữ như mở tool mới bằng ngôn ngữ đó, ở mọi widget, cả khi đang chạy / thanh
+  theo dõi; chữ tiếng Anh không còn dấu tiếng Việt;
+- cài đặt: bật / tắt công tắc và ô số lưu vào settings.json (thư mục tạm, %LOCALAPPDATA% tạm), mở lại tool giữ nguyên; ô
+  sai bị tô đỏ và không lưu; settings.json cũ thiếu trường / có trường lạ vẫn mở được;
+- Bắt đầu: không thấy game / nhiều cửa sổ game / tool khác trong cửa sổ chung đang chạy -> báo lỗi, không tạo bot; chạy
+  với bot giả: khoá cài đặt, Dừng lần 1 = dừng sau bước đang làm, lần 2 = dừng ngay; xong -> lịch sử;
+- phím dừng bị giữ -> nút chỉ ghi Dừng; trong cửa sổ chung: theo ngôn ngữ / màu của cửa sổ chung, báo trạng thái + busy.
+- công tắc trượt bằng ui_style.slide_switch; Request luôn tắt + khoá (chú thích "Chưa hỗ trợ"); thanh tiến độ chỉ hiện
+  khi có giới hạn phút; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
+  chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
+Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
+import ast
+import json
+import os
+import re
+import string
+import sys
+import threading
+import tkinter as tk
+from tkinter import messagebox
+
+import _common      # trước app / forge: dữ liệu tạm (cả %LOCALAPPDATA%), chặn game thật, phím tắt / âm báo giả
+from _common import SETTINGS, report
+from fakes import FakeHub  # noqa: E402
+import forge  # noqa: E402
+import i18n  # noqa: E402
+from hotkey import HotkeyTaken  # noqa: E402
+from hub_link import TOOL_SIZE  # noqa: E402
+
+app = _common.setup_app()
+ERRORS, INFOS = [], []
+messagebox.showerror = lambda *a, **k: ERRORS.append(a)
+messagebox.showinfo = lambda *a, **k: INFOS.append(a)
+messagebox.askyesno = lambda *a, **k: True
+VI_CHARS = re.compile('[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]', re.I)
+
+
+def fresh_settings(data=None):
+    if os.path.exists(SETTINGS):
+        os.remove(SETTINGS)
+    if data is not None:
+        with open(SETTINGS, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+
+
+def open_app(lang='en', scaling=None, theme='light', **extra):
+    fresh_settings(dict({'language': lang, 'theme': theme}, **extra))
+    return _common.open_app(scaling=scaling, report_errors=True)
+
+
+def params(text):
+    return {name for _, name, _, _ in string.Formatter().parse(text) if name}
+
+
+# ------------------------------------------------------------------ bảng chữ
+def used_keys():
+    """Khoá chữ hằng trong app.py: t('k'), _tr(w, 'k'), t('a' if c else 'b'), cùng các khoá dựng theo bảng."""
+    tree = ast.parse(open(os.path.join(_common.TOOL, 'app.py'), encoding='utf-8').read())
+    keys = set()
+
+    def strings(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return [node.value]
+        if isinstance(node, ast.IfExp):
+            return strings(node.body) + strings(node.orelse)
+        return []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, 'id', None) or getattr(node.func, 'attr', None)
+            if name == 't' and node.args:
+                keys.update(strings(node.args[0]))
+            elif name in ('_tr', 'number_row', 'add_switch', 'section') and len(node.args) >= 2:
+                keys.update(strings(node.args[1]))
+            elif name == 'help_button' and len(node.args) >= 3:
+                keys.update(strings(node.args[1]) + strings(node.args[2]))
+    keys.update('st_' + s for s in app.STATUS)
+    keys.update('card_' + c for c in app.CARDS)
+    keys.update(k for _, k, _ in app.HISTORY_COLUMNS)
+    keys.update(k for k, _, _ in app.TASKS)
+    keys.update(tip for _, _, tip in app.TASKS if tip)
+    keys.update(('title_tap_help', 'msg_tap_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
+                 'size_fail_too_big', 'size_fail_other'))
+    return keys
+
+
+def i18n_checks(results):
+    bad = [k for k, v in i18n.STRINGS.items() if set(v) != {'en', 'vi'} or params(v['en']) != params(v['vi'])]
+    results.append(('mọi khoá có đủ en + vi, cùng {tham số}', not bad, str(bad)))
+    used = used_keys()
+    missing = sorted(k for k in used if k not in i18n.STRINGS and not k.endswith('_'))
+    results.append(('mọi khoá app.py dùng đều có trong i18n.py', not missing, str(missing)))
+    engine = open(os.path.join(_common.TOOL, 'forge.py'), encoding='utf-8').read()
+    unused = sorted(k for k in i18n.STRINGS if k not in used and f"'{k}'" not in engine
+                    and not k.startswith(('scr_', 'what_', 'job_', 'opt_', 'err_', 'log_', 'out_')))
+    results.append(('không có khoá UI thừa', not unused, str(unused)))
+    en_vi = sorted(k for k, v in i18n.STRINGS.items() if VI_CHARS.search(v['en']))
+    results.append(('chữ tiếng Anh không có dấu tiếng Việt', not en_vi, str(en_vi)))
+
+
+# ------------------------------------------------------------------ dựng + đổi ngôn ngữ
+def texts(a):
+    """{đường dẫn widget: chữ} của mọi widget có chữ, cộng chữ tab, tiêu đề cột, chú thích nút."""
+    out = {}
+
+    def walk(w):
+        try:
+            text = '' if w.winfo_class() in ('TEntry', 'Entry') else w.cget('text')     # Entry: 'text' = tên biến
+            if text:
+                out[str(w)] = str(text)
+        except tk.TclError:
+            pass
+        for child in w.winfo_children():
+            walk(child)
+    walk(a.root)
+    out['tabs'] = [a.tabs.tab(i, 'text') for i in range(2)]
+    out['headings'] = [a.history.heading(n, 'text') for n, _, _ in app.HISTORY_COLUMNS]
+    out['tip_set_size'] = a.apply_tip.text
+    out['tips'] = [tip.text for tip, _ in a._tips]
+    out['log'] = a.log_box.get('1.0', 'end')
+    return out
+
+
+def retranslate_checks(results):
+    for src, dst in (('vi', 'en'), ('en', 'vi')):
+        a = open_app(dst)
+        want = texts(a)
+        a.root.destroy()
+        a = open_app(src)
+        before = texts(a)
+        a.lang_box.current(list(i18n.LANGUAGES).index(dst))
+        a.change_language()
+        a.root.update()
+        got = texts(a)
+        a.root.destroy()
+        diff = sorted(k for k in set(want) | set(got) if want.get(k) != got.get(k))
+        results.append((f'đổi {src} -> {dst}: mọi chữ giống mở tool mới bằng {dst}', not diff,
+                        f'{len(want)} mục, khác: {[(k, got.get(k), want.get(k)) for k in diff[:4]]}'))
+        same = [k for k in want if k not in ('log',) and before.get(k) == want[k] and VI_CHARS.search(str(before[k]))]
+        if dst == 'en':
+            results.append(('sau khi đổi sang en không còn chữ tiếng Việt', not same, str(same[:4])))
+        else:
+            results.append(('lượt kiểm có đủ widget (> 40 chữ)', len(want) > 40, str(len(want))))
+
+
+class FakeBot:
+    """Bot giả có đủ trường app.py đọc; thread giả sống tới khi finish_run()."""
+    def __init__(self, window, cfg, on_log=None, on_update=None):
+        self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
+        self.stops = []
+        self.sold, self.upgrades, self.fevers, self.challenges, self.missions = 2, 5, 1, 0, 3
+        self.pause_requested = self.paused = self.waiting = False
+        self.screen_name, self.result, self.outcome = 'upgrade', None, None
+        self._alive = threading.Event()
+        self.thread = self
+        FakeBot.last = self
+
+    def is_alive(self):
+        return self._alive.is_set()
+
+    def start(self):
+        self._alive.set()
+
+    def stop(self, now=False):
+        self.stops.append(now)
+
+    def request_pause(self):
+        self.pause_requested = True
+
+    def resume(self):
+        self.pause_requested = False
+
+    def elapsed(self):
+        return 75.0
+
+    def finish_run(self, outcome='stopped', result='Stopped.'):
+        self.outcome, self.result = outcome, result
+        self._alive.clear()
+
+
+def running_app(lang, tracker=False):
+    a = open_app(lang, tracker=tracker)
+    app.ForgeBot = FakeBot
+    a.ready_window = lambda: True
+    a.start()
+    a.root.update()
+    return a
+
+
+def running_retranslate_checks(results):
+    a = running_app('vi', tracker=True)
+    a.set_language('en')
+    a.root.update()
+    a.render()
+    ok = (a.status_label.cget('text').endswith('Running') and a.tr_counts.cget('text') == 'Sold 2 · Upgrades 5'
+          and a.pause_btn.cget('text') == 'Pause' and 'Upgrade panel' in a.progress_label.cget('text')
+          and a.card_values['upgrades'].cget('text') == '5')
+    results.append(('đang chạy + thanh theo dõi: đổi sang en đổi cả trạng thái, nút, dòng tiến độ, thanh nhỏ', ok,
+                    f"{a.status_label.cget('text')!r} {a.tr_counts.cget('text')!r} {a.progress_label.cget('text')!r}"))
+    a.toggle_pause()
+    a.set_language('vi')
+    a.root.update()
+    results.append(('tạm dừng rồi đổi sang vi: nút ghi Chạy tiếp', a.pause_btn.cget('text') == 'Chạy tiếp',
+                    a.pause_btn.cget('text')))
+    a.root.destroy()
+
+
+def build_checks(results):
+    for scaling, label in ((96 / 72, '100 %'), (2.0, '150 %')):
+        for lang in ('en', 'vi'):
+            for theme in ('light', 'dark'):
+                before = len(ERRORS)
+                a = open_app(lang, scaling, theme)
+                try:
+                    a.advanced.toggle()
+                    a.root.update()
+                    w, h = a.skin.px(TOOL_SIZE[0]), a.skin.px(TOOL_SIZE[1])
+                    req = a.root.winfo_reqwidth(), a.root.winfo_reqheight()
+                    ok = req[0] <= w and req[1] <= h and a._min_size == (w, h) and len(ERRORS) == before
+                    results.append((f'{label} {lang} {theme}: dựng được, mở Nâng cao vẫn vừa cỡ chung', ok,
+                                    f'cần {req}, cỡ chung {(w, h)}, min {a._min_size}'))
+                finally:
+                    a.root.destroy()
+
+
+# ------------------------------------------------------------------ cài đặt
+def settings_checks(results):
+    a = open_app('en')
+    flips = {'sell': False, 'upgrade': True, 'challenge': False, 'fever': False, 'missions': False}
+    for attr, value in flips.items():
+        a.task_vars[attr].set(value)
+    a.check_var.set('15')
+    a.minutes_var.set('42,5')
+    a.sell_at_var.set('100')
+    ok = a.save_settings()
+    a.root.destroy()
+    data = json.load(open(SETTINGS, encoding='utf-8'))
+    saved = (all(data[k] == v for k, v in flips.items()) and data['check_every'] == 15 and data['max_minutes'] == 42.5
+             and data['sell_at'] == 100 and isinstance(data['sell_at'], int))
+    results.append(('công tắc + ô số lưu vào settings.json (sell_at là số nguyên)', ok and saved,
+                    str({k: data.get(k) for k in list(flips) + ['check_every', 'max_minutes', 'sell_at']})))
+    cfg = forge.Settings.load()
+    results.append(('Settings.load đọc lại đúng', all(getattr(cfg, k) == v for k, v in flips.items())
+                    and cfg.check_every == 15 and cfg.max_minutes == 42.5, str(cfg)))
+    a = _common.open_app(report_errors=True)          # mở lại với settings.json vừa lưu
+    results.append(('mở lại tool: ô ngưỡng bán ghi 100, khoá vì Bán đồ đang tắt',
+                    a.sell_at_var.get() == '100' and str(a.sell_at_entry.cget('state')) == 'disabled',
+                    f'{a.sell_at_var.get()!r} {a.sell_at_entry.cget("state")}'))
+    a.task_vars['sell'].set(True)
+    on = str(a.sell_at_entry.cget('state'))
+    a.task_vars['sell'].set(False)
+    results.append(('bật / tắt Bán đồ: ô ngưỡng bán mở / khoá theo',
+                    on == 'normal' and str(a.sell_at_entry.cget('state')) == 'disabled',
+                    f'{on} {a.sell_at_entry.cget("state")}'))
+    shown = {k: a.task_vars[k].get() for k in flips}
+    results.append(('mở lại tool: công tắc và ô số giữ nguyên', shown == flips and a.check_var.get() == '15'
+                    and a.minutes_var.get() == '42.5', f'{shown} {a.check_var.get()} {a.minutes_var.get()}'))
+    a.check_var.set('1')                               # dưới mức nhỏ nhất
+    ok = a.save_settings()
+    results.append(('ô "xem lại sau" quá nhỏ: tô đỏ, không lưu, không chạy', not ok
+                    and a.check_entry.cget('style') == 'Bad.TEntry'
+                    and json.load(open(SETTINGS, encoding='utf-8'))['check_every'] == 15,
+                    a.check_entry.cget('style')))
+    a.start()
+    results.append(('Bắt đầu với ô sai: không tạo bot', a.bot is None and a.state == 'idle', a.state))
+    a.minutes_var.set('')
+    a.check_var.set('10')
+    a.sell_at_var.set('')
+    a.save_settings()
+    results.append(('ô phút để trống = không giới hạn (0)', forge.Settings.load().max_minutes == 0, ''))
+    results.append(('ô ngưỡng bán để trống = 0 (chỉ bán khi đầy)', forge.Settings.load().sell_at == 0
+                    and json.load(open(SETTINGS, encoding='utf-8'))['sell_at'] == 0, ''))
+    a.sell_at_var.set('9' * 400)                       # dán chuỗi số rất dài: float = inf, không được lỗi trong Tk
+    try:
+        ok = a.save_settings()
+    except Exception as exc:                           # noqa: BLE001
+        ok = exc
+    results.append(('ô ngưỡng bán quá dài (inf): tô đỏ, không lưu, không lỗi', ok is False
+                    and a.sell_at_entry.cget('style') == 'Bad.TEntry'
+                    and json.load(open(SETTINGS, encoding='utf-8'))['sell_at'] == 0, repr(ok)))
+    a.root.destroy()
+    loaded = []
+    for raw in (-5, 'abc', 12.7, None, '40', True, float('inf')):    # settings.json sửa tay (true, 1e400)
+        json.dump({'sell_at': raw}, open(SETTINGS, 'w', encoding='utf-8'))
+        loaded.append(forge.Settings.load().sell_at)
+    results.append(('Settings.load: sell_at sửa tay sai -> số nguyên >= 0', loaded == [0, 0, 12, 0, 40, 0, 0],
+                    str(loaded)))
+    results.append(('settings.json nằm trong thư mục tạm, %LOCALAPPDATA% tạm',
+                    SETTINGS.startswith(_common.TMP) and os.environ['LOCALAPPDATA'].startswith(_common.TMP), SETTINGS))
+
+    a = open_app('vi', bogus_field=1, window_size=[123, 45], theme_unused=True)
+    results.append(('settings.json có trường lạ / cỡ lạ vẫn mở được, cỡ về mặc định',
+                    tuple(a.cfg.window_size) == forge.DEFAULT_SIZE and a.cfg.language == 'vi', str(a.cfg.window_size)))
+    a.root.destroy()
+
+
+# ------------------------------------------------------------------ Bắt đầu / Dừng
+class Win:
+    """Cửa sổ game giả cho ready_window: không có hwnd thật."""
+    def __init__(self, found, count=1):
+        self.found, self.count, self.hwnd = found, count, 0
+
+    def find(self):
+        return self.found
+
+    def alive(self):
+        return self.found
+
+    def minimized(self):
+        return False
+
+    def client_size(self):
+        return (1280, 720)
+
+
+def start_checks(results):
+    a = open_app('en')
+    del ERRORS[:]
+    a.start()
+    results.append(('không thấy game: báo "not found", không tạo bot',
+                    a.bot is None and ERRORS and 'not found' in ERRORS[-1][1], str(ERRORS[-1:])))
+    a.window = Win(True, count=2)
+    a.find_window()
+    many = a.win_label.cget('text')
+    a.start()
+    results.append(('2 cửa sổ game: dòng Game báo, Bắt đầu báo lỗi, không tạo bot',
+                    a.bot is None and '2 game windows' in many and '2 Epic Seven windows' in ERRORS[-1][1], many))
+    a.window = Win(True)
+    a.find_window()
+    results.append(('1 cửa sổ 1280x720: dòng Game ghi cỡ', '1280×720' in a.win_label.cget('text'),
+                    a.win_label.cget('text')))
+    a.root.destroy()
+
+    a = running_app('en')
+    bot = FakeBot.last
+    locked = [w for w, _ in a._lockable if str(w.cget('state')) != 'disabled']
+    results.append(('đang chạy: mọi cài đặt bị khoá, có Tạm dừng + Dừng',
+                    a.state == 'running' and not locked and a.stop_btn.winfo_ismapped()
+                    and a.pause_btn.winfo_ismapped() and not a.start_btn.winfo_ismapped(), str(locked)))
+    a.stop()
+    results.append(('Dừng lần 1: bot dừng sau bước đang làm, nút Dừng vẫn bấm được',
+                    bot.stops == [False] and a.state == 'stopping' and str(a.stop_btn.cget('state')) == 'normal',
+                    f'{bot.stops} {a.state}'))
+    a.stop()
+    results.append(('Dừng lần 2: dừng ngay', bot.stops == [False, True], str(bot.stops)))
+    bot.finish_run('stopped', 'Stopped.')
+    a.pump()
+    a.root.update()
+    unlocked = all(str(w.cget('state')) != 'disabled' for w, _ in a._lockable)
+    results.append(('bot xong: trạng thái Stopped, mở khoá cài đặt, dòng tiến độ ghi lý do',
+                    a.state == 'stopped' and unlocked and a.progress_label.cget('text') == 'Stopped.'
+                    and a.start_btn.winfo_ismapped(), f'{a.state} {a.progress_label.cget("text")!r}'))
+    a.root.destroy()
+
+
+def hotkey_checks(results):
+    def taken(name, callback):
+        raise HotkeyTaken('taken')
+    fresh_settings({'language': 'en'})
+    a = _common.open_app(hotkey=taken)
+    ok = a.stop_btn.cget('text') == 'Stop' and 'already used' in a.log_box.get('1.0', 'end')
+    a.set_language('vi')
+    results.append(('phím F9 bị giữ: nút chỉ ghi Stop / Dừng, nhật ký báo', ok and a.stop_btn.cget('text') == 'Dừng',
+                    a.stop_btn.cget('text')))
+    a.root.destroy()
+    fresh_settings({'language': 'en'})
+    a = _common.open_app()
+    results.append(('phím đăng ký được: nút ghi Stop (F9)', a.stop_btn.cget('text') == 'Stop (F9)',
+                    a.stop_btn.cget('text')))
+    a.root.destroy()
+
+
+def hub_checks(results):
+    fresh_settings({'language': 'en', 'theme': 'light'})
+    hub = FakeHub('vi')
+    hub.theme = 'dark'
+    a = app.App(hub)
+    hub.update()
+    lang_row = a.lang_box.master
+    results.append(('trong cửa sổ chung: theo ngôn ngữ / màu của cửa sổ chung, ẩn dòng Ngôn ngữ',
+                    a.cfg.language == 'vi' and a.cfg.theme == 'dark' and not lang_row.winfo_ismapped()
+                    and a.start_btn.cget('text') == 'Bắt đầu', f'{a.cfg.language} {a.cfg.theme}'))
+    hub.blocked = 'Secret Shop'
+    del ERRORS[:]
+    a.start()
+    results.append(('tool khác đang chạy trong cửa sổ chung: không chạy, báo tên tool đó',
+                    a.bot is None and ERRORS and 'Secret Shop' in ERRORS[-1][1], str(ERRORS[-1:])))
+    hub.blocked = None
+    app.ForgeBot = FakeBot
+    a.ready_window = lambda: True
+    a.start()
+    a.render()
+    sent = [m for m in hub.messages if 'busy' in m]
+    results.append(('đang chạy: báo trạng thái + busy cho cửa sổ chung', bool(sent) and sent[-1]['busy'] is True,
+                    str(sent[-1:])))
+    hub.on_theme('light')
+    results.append(('cửa sổ chung đổi màu nền -> tool đổi theo', a.cfg.theme == 'light', a.cfg.theme))
+    hub.on_language('en')
+    results.append(('cửa sổ chung đổi ngôn ngữ -> tool đổi theo', a.start_btn.cget('text') == 'Start',
+                    a.start_btn.cget('text')))
+    FakeBot.last.finish_run()
+    a.pump()
+    hub.gone = True
+    a.close()
+
+
+# ------------------------------------------------------------------ công tắc trượt, gọi người dùng, Dừng ngay, âm báo
+def check(results, name, fn):
+    """Một kiểm tra; lỗi khi kiểm (vd. thiếu thuộc tính ở code cũ) = FAIL, không chặn các kiểm tra sau."""
+    try:
+        ok, detail = fn()
+    except Exception as e:                      # noqa: BLE001
+        ok, detail = False, repr(e)
+    results.append((name, bool(ok), str(detail)))
+
+
+def polish_checks(results):
+    import ui_style
+    check(results, 'công tắc trượt dùng ui_style.slide_switch, App không còn slide_switch riêng',
+          lambda: (app.slide_switch is ui_style.slide_switch and not hasattr(app.App, 'slide_switch'),
+                   getattr(app, 'slide_switch', None)))
+    slides = []
+    saved = getattr(app, 'slide_switch', None)
+    app.slide_switch = lambda widget, on: slides.append(on)
+    a = open_app('en')
+    try:
+        a.task_vars['fever'].set(False)
+        a.task_vars['fever'].set(True)
+    finally:
+        if saved is not None:
+            app.slide_switch = saved
+    check(results, 'bật / tắt công tắc gọi slide_switch chung', lambda: (slides == [False, True], slides))
+    a.root.destroy()
+
+    # Request chưa làm: luôn tắt + khoá, chú thích "Chưa hỗ trợ", settings.json cũ bật cũng không chạy gì
+    a = open_app('en', requests=True)
+    var = a.task_vars['requests']
+    box = next(w for w, key, _, _ in a._texts if key == 'opt_requests')
+    tip = next((tip for tip, key in a._tips if key == 'tip_not_supported'), None)
+    check(results, 'Request: công tắc tắt, khoá, chữ không có "(not ready)", chú thích Not supported yet',
+          lambda: (not var.get() and box.instate(['disabled']) and box.cget('text') == 'Requests'
+                   and tip is not None and tip.widget is box and tip.text == 'Not supported yet'
+                   and all(w is not box for w, _ in a._lockable), f'{var.get()} {box.state()} {box.cget("text")!r}'))
+    check(results, 'Request: settings.json cũ ghi bật -> không chạy (cfg tắt, dòng Việc cần làm không có)',
+          lambda: (a.cfg.requests is False and 'requests' not in a.progress_label.cget('text'),
+                   f'{a.cfg.requests} {a.progress_label.cget("text")!r}'))
+    a.set_language('vi')
+    check(results, 'Request (vi): chữ không có "(chưa có)", chú thích Chưa hỗ trợ',
+          lambda: (box.cget('text') == 'Request' and tip.text == 'Chưa hỗ trợ', f'{box.cget("text")!r} {tip.text!r}'))
+    a.root.destroy()
+
+    # thanh tiến độ: không giới hạn phút -> ẩn; có giới hạn -> hiện
+    a = open_app('en')
+    hidden = not a.progress.winfo_ismapped()
+    a.root.destroy()
+    a = open_app('en', max_minutes=30)
+    check(results, 'thanh tiến độ: ẩn khi không giới hạn phút, hiện khi có giới hạn',
+          lambda: (hidden and a.progress.winfo_ismapped(), f'{hidden} {a.progress.winfo_ismapped()}'))
+    a.root.destroy()
+
+    # Dừng lần 1 -> nút (cửa sổ chính + thanh theo dõi) ghi Dừng ngay; bấm nữa = dừng ngay
+    a = running_app('en', tracker=True)
+    bot = FakeBot.last
+    tips = lambda: (getattr(a, 'tr_expand_tip', None) and a.tr_expand_tip.text,       # noqa: E731
+                    getattr(a, 'tr_pause_tip', None) and a.tr_pause_tip.text)
+    check(results, 'thanh theo dõi: chú thích nút mở lại / tạm dừng',
+          lambda: (tips() == ('Show the full window again', 'Pause'), tips()))
+    a.toggle_pause()
+    check(results, 'thanh theo dõi: đang tạm dừng -> chú thích Resume', lambda: (tips()[1] == 'Resume', tips()))
+    a.set_language('vi')
+    a.root.update()
+    check(results, 'thanh theo dõi (vi): chú thích đổi theo ngôn ngữ',
+          lambda: (tips() == ('Mở lại cửa sổ đầy đủ', 'Chạy tiếp'), tips()))
+    a.toggle_pause()
+    a.set_language('en')
+    before = a.stop_btn.cget('text'), a.tr_stop.cget('text')
+    a.stop()
+    a.root.update()
+    after = a.stop_btn.cget('text'), a.tr_stop.cget('text')
+    check(results, 'Dừng lần 1: nút Dừng (cửa sổ chính + thanh theo dõi) ghi Stop now (F9)',
+          lambda: (before == ('Stop (F9)',) * 2 and after == ('Stop now (F9)',) * 2, f'{before} {after}'))
+    a.set_language('vi')
+    check(results, 'đang dừng (vi): nút ghi Dừng ngay (F9)',
+          lambda: ((a.stop_btn.cget('text'), a.tr_stop.cget('text')) == ('Dừng ngay (F9)',) * 2,
+                   a.stop_btn.cget('text')))
+    a.tr_stop.invoke()
+    check(results, 'bấm Dừng ngay trên thanh theo dõi: dừng ngay', lambda: (bot.stops == [False, True], bot.stops))
+    del _common.SOUNDS[:], _common.FLASHES[:]
+    bot.finish_run('stopped', 'Stopped.')
+    a.pump()
+    check(results, 'người dùng bấm Dừng: không nháy taskbar, không kêu',
+          lambda: (a.state == 'stopped' and not _common.SOUNDS and not _common.FLASHES,
+                   f'{a.state} {_common.SOUNDS} {_common.FLASHES}'))
+    a.set_language('en')
+    check(results, 'chạy xong: nút Dừng về Stop (F9)', lambda: (a.stop_btn.cget('text') == 'Stop (F9)',
+                                                                 a.stop_btn.cget('text')))
+    a.root.destroy()
+    for outcome in ('done', 'failed'):
+        a = running_app('en')
+        del _common.SOUNDS[:], _common.FLASHES[:]
+        FakeBot.last.finish_run(outcome, 'x')
+        a.pump()
+        check(results, f'tự kết thúc ({outcome}): nháy taskbar + âm {"xong" if outcome == "done" else "lỗi"}',
+              lambda: (_common.SOUNDS == [outcome == 'done'] and len(_common.FLASHES) == 1,
+                       f'{_common.SOUNDS} {_common.FLASHES}'))
+        a.root.destroy()
+
+    # phím dừng bị giữ: Dừng ngay không ghi phím
+    fresh_settings({'language': 'en'})
+    a = _common.open_app(hotkey=lambda name, callback: (_ for _ in ()).throw(HotkeyTaken('taken')))
+    app.ForgeBot = FakeBot
+    a.ready_window = lambda: True
+    a.start()
+    a.stop()
+    check(results, 'phím dừng bị giữ: đang dừng -> nút ghi Stop now', lambda: (a.stop_btn.cget('text') == 'Stop now',
+                                                                              a.stop_btn.cget('text')))
+    FakeBot.last.finish_run()
+    a.pump()
+    a.root.destroy()
+
+    # game bị thu nhỏ giữa chừng: gọi người dùng một lần mỗi lượt chờ, nháy thanh theo dõi khi đang hiện
+    a = running_app('en', tracker=True)
+    bot = FakeBot.last
+    del _common.ATTENTION[:]
+    bot.waiting = True
+    for _ in range(3):
+        a.pump()
+    first = list(_common.ATTENTION)
+    ga = app.ctypes.windll.user32.GetAncestor
+    want = ga(a.tracker.winfo_id(), 2) if a.tracker else None
+    check(results, 'đang hiện thanh theo dõi: nháy thanh theo dõi, không phải cửa sổ chính đang ẩn',
+          lambda: (first and want and first[0][0] == want != ga(a.root.winfo_id(), 2), f'{first} {want}'))
+    bot.waiting = False
+    a.pump()
+    a.cfg.sound = False
+    bot.waiting = True
+    a.pump()
+    a.pump()
+    check(results, 'chờ game được mở lại: gọi người dùng 1 lần mỗi lượt chờ, âm theo công tắc âm báo',
+          lambda: (len(first) == 1 and first[0][1] is True and len(_common.ATTENTION) == 2
+                   and _common.ATTENTION[1][1] is False, str(_common.ATTENTION)))
+    bot.waiting = False
+    bot.finish_run()
+    a.pump()
+    a.root.destroy()
+
+
+def safe(results, name, fn):
+    try:
+        fn()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        results.append((name, False, repr(e)))
+
+
+def main():
+    results = []
+    safe(results, 'bảng chữ', lambda: i18n_checks(results))
+    safe(results, 'dựng giao diện', lambda: build_checks(results))
+    safe(results, 'đổi ngôn ngữ', lambda: retranslate_checks(results))
+    safe(results, 'đổi ngôn ngữ khi đang chạy', lambda: running_retranslate_checks(results))
+    safe(results, 'cài đặt', lambda: settings_checks(results))
+    safe(results, 'Bắt đầu / Dừng', lambda: start_checks(results))
+    safe(results, 'phím dừng', lambda: hotkey_checks(results))
+    safe(results, 'cửa sổ chung', lambda: hub_checks(results))
+    safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
+    results.append(('không có lỗi giao diện bất ngờ (logs/app_error.log)',
+                    not os.path.exists(os.path.join(_common.LOGS, 'app_error.log')), ''))
+    return report(results)
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)

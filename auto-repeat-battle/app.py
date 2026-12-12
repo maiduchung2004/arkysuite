@@ -27,8 +27,8 @@ from i18n import t
 from rbsc import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, GameWindow,
                   Recorder, RepeatBot, Settings, read_history)
 from steam_window import needs_resize, size_text    # noqa: F401  (vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ)
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, color_dropdown,
-                      dark_title_bar, flash_taskbar, mix, on_screen, play_sound)
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention,
+                      color_dropdown, dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -75,6 +75,7 @@ class App:
         self.state = 'idle'
         self.elapsed = 0.0
         self.tracker = None
+        self._called = False            # đã gọi người dùng (attention) trong lượt bot đang chờ game được mở lại
         self.history_reasons = {}
         self.msgs = queue.Queue()
         self.steam_window = GameWindow()
@@ -97,7 +98,7 @@ class App:
                            'make_file': self.report_files, 'pictures': None, 'busy': lambda: self.state in BUSY,
                            'latest': report.latest_known}
         # Hàng trên: trạng thái bên trái; bên phải 4 nút cố định (âm báo, ghim game, thanh theo dõi nhỏ, màu nền) rồi nhóm
-        # nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ)
+        # nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ)
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, 8))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
@@ -363,7 +364,7 @@ class App:
 
         def changed(*_):
             setattr(self.cfg, attr, bool(var.get()))
-            self.slide_switch(check, bool(var.get()))
+            slide_switch(check, bool(var.get()))
             if command:
                 command()
             self.save_settings(quiet=True)
@@ -371,17 +372,6 @@ class App:
         if lock:
             self._lockable.append((check, 'normal'))
         return var
-
-    def slide_switch(self, widget, on, step=0):
-        frames = Skin.SWITCH_FRAMES
-        try:
-            if step >= frames:
-                widget.config(style='Switch.TCheckbutton')
-                return
-            widget.config(style=f'A{step + 1 if on else frames - step}.Switch.TCheckbutton')
-            widget.after(16, self.slide_switch, widget, on, step + 1)
-        except tk.TclError:
-            pass
 
     def update_leif_row(self):
         busy = self.state in BUSY
@@ -700,6 +690,15 @@ class App:
             self.tr_pause.config(state=self.pause_btn.cget('state'))
         self.render()                           # nhãn trạng thái đổi ngay, không chờ lượt pump kế tiếp
 
+    def show_progress(self, on):
+        """Thanh tiến độ chỉ hiện khi lần chạy có giới hạn số trận hoặc số phút (không giới hạn: không có gì để đo)."""
+        if not on:
+            self.progress.pack_forget()
+            self.progress_label.pack_configure(pady=(10, 0))      # dòng thời gian còn lại giữ khoảng cách với hàng thẻ
+        elif not self.progress.winfo_manager():
+            self.progress.pack(fill='x', pady=(10, 0), before=self.progress_label)
+            self.progress_label.pack_configure(pady=(3, 0))
+
     def finish(self, outcome):
         self.set_state(outcome)
         self.hide_tracker()
@@ -721,10 +720,19 @@ class App:
         self.status_label.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
         if self.hub:
             self.hub.report(status=[STATUS[shown], t('st_' + shown)], busy=self.state in ('running', 'stopping'))
+        # bot bắt đầu chờ game được mở lại (bị thu nhỏ): gọi người dùng một lần mỗi lượt chờ (nháy taskbar 3 lần + âm nhẹ)
+        if shown == 'waiting' and not self._called:
+            self._called = True
+            win = self.tracker or self.root         # đang hiện thanh theo dõi: cửa sổ chính đã ẩn, nháy thanh theo dõi
+            attention(ctypes.windll.user32.GetAncestor(win.winfo_id(), 2), sound=self.cfg.sound)
+        elif shown != 'waiting':
+            self._called = False
         pausing = bool(bot and bot.pause_requested and self.state == 'running')
         self.pause_btn.config(text=t('btn_resume' if pausing else 'btn_pause'))
         if self.tracker:
             self.tr_pause.config(image=self.skin.bar_image('play' if pausing else 'pause'))
+            self.tr_pause_tip.text = t('tip_tr_resume' if pausing else 'tip_tr_pause')
+            self.tr_expand_tip.text = t('tip_tr_expand')
         if not bot:
             return
         runs, total = bot.runs_done, bot.cfg.runs
@@ -735,7 +743,10 @@ class App:
         self.card_values['runs'].config(text=f'{runs} / {total_text}')
         self.card_values['leif'].config(text=str(bot.leif_used))
         self.card_values['time'].config(text=duration(self.elapsed))
-        self.progress['value'] = runs / total if total else 0
+        minutes = bot.cfg.max_minutes
+        # có giới hạn số trận: theo số trận; chỉ giới hạn phút: theo thời gian đã chạy
+        self.progress['value'] = (runs / total if total else min(1.0, self.elapsed / (minutes * 60)) if minutes
+                                  else 0)
         if running and runs:
             if total:
                 left = self.elapsed / runs * (total - runs)
@@ -776,14 +787,16 @@ class App:
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')
         self.tr_time.pack(side='left', padx=(0, 10))
         # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ
-        ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton',
-                   command=self.hide_tracker).pack(side='right', fill='y')
+        expand = ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton', command=self.hide_tracker)
+        expand.pack(side='right', fill='y')
+        self.tr_expand_tip = Tip(expand, '')        # chữ chú thích đặt trong render (theo ngôn ngữ, trạng thái)
         self.tr_stop = ttk.Button(frame, text=self.stop_btn.cget('text'), command=self.stop,
                                   style='Danger.TButton', state=self.stop_btn.cget('state'))
         self.tr_stop.pack(side='right', fill='y', padx=(0, 6))
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
                                    command=self.toggle_pause, state=self.pause_btn.cget('state'))
         self.tr_pause.pack(side='right', fill='y', padx=(0, 6))
+        self.tr_pause_tip = Tip(self.tr_pause, '')
         tr.protocol('WM_DELETE_WINDOW', self.hide_tracker)
         pos = self.cfg.tracker_pos if on_screen(self.cfg.tracker_pos) else self.cfg.app_pos
         tr.geometry(f'+{pos[0]}+{pos[1]}')
@@ -843,7 +856,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi (shared/report.py)
     def open_report(self, kind):
-        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool, từ nút góc trên."""
+        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool, từ menu của nút Báo lỗi ở góc trên."""
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):
@@ -963,6 +976,7 @@ class App:
         self.write(t('log_source', where=where))
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update)
         self.elapsed = 0.0
+        self.show_progress(bool(self.cfg.runs or self.cfg.max_minutes))
         self.set_state('running')
         self.bot.start()
         if self.cfg.tracker:
