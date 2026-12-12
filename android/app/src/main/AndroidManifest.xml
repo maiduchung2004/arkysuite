@@ -11,12 +11,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
-    <!-- Lets MainActivity find the game's launch intent to bring the game back after the panel opens (no package
-         list is read). -->
+    <!-- LAUNCHER: lets MainActivity find the game's launch intent to bring the game back after the panel opens.
+         HOME: lets TapService know the home-screen app, whose late window event may shut the gate (SPEC 5.5).
+         No package list is read. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 

@@ -210,7 +210,21 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     val gate = object : ForegroundGate {
         override fun gameOnTop(): Boolean = onTop
         override fun topPackage(): String? = topPkg
+        override fun staleToken(): Long? = if (!onTop && staleAway) staleSeq else null
+        override fun confirmGame(token: Long): Boolean {
+            confirmCalls++
+            if (onTop || !staleAway || token != staleSeq) return false
+            onTop = true
+            staleAway = false
+            staleSeq++
+            return true
+        }
     }
+
+    /** The gate is shut by a late window event (home screen, our own screen): staleToken() = [staleSeq]. */
+    var staleAway = false
+    var staleSeq = 1L
+    var confirmCalls = 0
 
     val touch = object : TouchWatch {
         override fun active(): Boolean = touchActive

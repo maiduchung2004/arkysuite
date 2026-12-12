@@ -289,6 +289,51 @@ class ShopBotTest {
         assertFalse("no frame dump of another app", "dump_error" in g.diagTags)
     }
 
+    // 12c: a late window event (MIUI's home screen as it stops behind the game) shuts the gate while the shop is in
+    // front: three shop frames reopen it and the run goes on (SPEC 5.5)
+    @Test fun gateLateEvent_shopSeen_reopened_runGoesOn() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        var shut = false
+        g.onSleep = { ms ->
+            if (!shut && ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty()) { shut = true; g.onTop = false; g.staleAway = true }
+        }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertTrue(m, shut)
+        assertEquals(m, 1, g.confirmCalls)
+        assertTrue(m, g.count("buy_confirm") >= 1)
+        assertFalse(m, g.logs.any { it.key == "log_gate_blocked" })
+    }
+
+    // 12d: the same late event, but the frames do not show the shop: no tap, GAME_NOT_ON_TOP as before
+    @Test fun gateLateEvent_notShop_stops() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.onSleep = { ms ->
+            if (ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty() && g.onTop) { g.onTop = false; g.staleAway = true; g.notShop = true }
+        }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.GAME_NOT_ON_TOP, r)
+        assertEquals(m, 0, g.confirmCalls)
+        assertEquals(m, 0, g.count("buy_row"))
+        assertEquals(m, 1, g.tapperCalls)
+    }
+
+    // 12e: a newer window event during the looks (the user moves on): no reopening, GAME_NOT_ON_TOP
+    @Test fun gateLateEvent_newerEvent_stops() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.onSleep = { ms ->
+            if (ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty() && g.onTop) { g.onTop = false; g.staleAway = true }
+            else if (ms == ShopBot.GAME_SEEN_EVERY && g.staleAway) g.staleSeq++
+        }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.GAME_NOT_ON_TOP, r)
+        assertEquals(m, 0, g.confirmCalls)
+        assertEquals(m, 1, g.tapperCalls)
+    }
+
     // 12b: the accessibility service runs but has seen no window yet (after a reinstall)
     @Test fun gateNoSignalFromGame() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))

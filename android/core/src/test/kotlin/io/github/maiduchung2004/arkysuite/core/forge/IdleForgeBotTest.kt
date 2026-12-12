@@ -741,6 +741,142 @@ class IdleForgeBotTest {
         assertFalse(r.toString(), "close_upgrade" in r.acts)
     }
 
+    /** After the storage sells once, the gate shuts for good under a late window event (real run 12/12 16:34: MIUI's
+     *  home screen as it stopped behind the game); [visible] = the frames still show the forge. */
+    private fun lateEventAfterSell(g: FakeForge, visible: Boolean = true): () -> Long? {
+        var awayAt: Long? = null
+        g.forgeVisibleWhileAway = visible
+        val prev = g.onTime
+        g.onTime = {
+            prev()
+            if (awayAt == null && g.sells == 1 && g.state == "main") {
+                awayAt = g.clock.t
+                g.onTop = false
+                g.staleAway = true
+            }
+        }
+        return { awayAt }
+    }
+
+    @Test
+    fun t24c_lateHomeEvent_framesShowForge_gateReopened_runGoesOn() {
+        val g = FakeForge(full = true, fever = "100")
+        val awayAt = lateEventAfterSell(g)
+        val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.fevers == 1 }
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        val t0 = awayAt()!!
+        assertTrue(g.hasLog("wait_forge_game", "com.android.launcher"))
+        assertTrue(g.hasLog("log_forge_game_back"))
+        assertEquals(1, g.confirmCalls)
+        assertEquals(IdleForgeBot.GAME_SEEN_FRAMES, g.visibleChecks.size)
+        // no tap while the gate was shut; the first one only after GAME_SEEN_FRAMES looks GAME_SEEN_EVERY apart
+        val next = g.taps.first { it.at >= t0 }
+        assertTrue("tapped ${next.at - t0} ms after the late event",
+            next.at - t0 >= IdleForgeBot.GAME_SEEN_FRAMES * IdleForgeBot.GAME_SEEN_EVERY)
+        assertEquals(1, r.bot.stats.fevers)
+        clean(r)
+    }
+
+    @Test
+    fun t24d_lateEvent_framesShowOtherApp_keepsWaiting_noTap() {
+        val g = FakeForge(full = true, fever = "100")
+        val awayAt = lateEventAfterSell(g, visible = false)
+        val r = run(g, 12_000, settings = s(upgrade = false))
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        val t0 = awayAt()!!
+        assertEquals(0, g.confirmCalls)
+        assertTrue(g.visibleChecks.size >= 5)
+        assertTrue(g.taps.none { it.at >= t0 })
+        assertFalse(g.hasLog("log_forge_game_back"))
+    }
+
+    @Test
+    fun t24e_newerWindowEvents_countStartsAgain_neverReopened() {
+        // a newer window event between looks (the user moves between apps): never GAME_SEEN_FRAMES under one event
+        val g = FakeForge(full = true, fever = "100")
+        val awayAt = lateEventAfterSell(g)
+        val prev = g.onTime
+        var lastBump = 0L
+        g.onTime = {
+            prev()
+            if (g.staleAway && g.clock.t - lastBump >= 1_000) { lastBump = g.clock.t; g.staleSeq++ }
+        }
+        val r = run(g, 12_000, settings = s(upgrade = false))
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        assertEquals(0, g.confirmCalls)
+        assertTrue(g.taps.none { it.at >= awayAt()!! })
+    }
+
+    @Test
+    fun t24f_realLeave_noStaleToken_framesNotRead() {
+        // another app in front (no stale token): the gate is left to the window events, no frame is read for it
+        val g = FakeForge(full = true, offTopAfterSell = 3_000)
+        val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.offTopUntil in 1 until f.clock.t - 800 }
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        assertTrue(g.hasLog("log_forge_game_back"))
+        assertEquals(emptyList<String>(), g.visibleChecks)
+        assertEquals(0, g.confirmCalls)
+    }
+
+    @Test
+    fun t24g_realHomeScreen_portrait_longWait_noStop() {
+        // the user really is on the (portrait) home screen for 8 s: a stale token, but the looks get no frame and the
+        // relock timeout of a grab is never started, so the run keeps waiting and goes on when the game is back
+        val g = FakeForge(full = true, fever = "100")
+        g.portraitWhileAway = true
+        val awayAt = lateEventAfterSell(g, visible = false)
+        val prev = g.onTime
+        g.onTime = {
+            prev()
+            val t0 = awayAt()
+            if (t0 != null && g.staleAway && g.clock.t >= t0 + 8_000) { g.staleAway = false; g.onTop = true }
+        }
+        val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.fevers == 1 }
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        assertTrue(g.hasLog("log_forge_game_back"))
+        assertEquals(0, g.confirmCalls)
+        assertEquals(emptyList<String>(), g.visibleChecks)
+        assertEquals(1, r.bot.stats.fevers)
+    }
+
+    @Test
+    fun t24h_lookRefusedByFrameSource_noStop() {
+        // a landscape app the frame source refuses (another size or bars): the look counts as no frame, never a stop
+        val g = FakeForge(full = true, fever = "100")
+        g.refuseWhileAway = true
+        val awayAt = lateEventAfterSell(g, visible = false)
+        val prev = g.onTime
+        g.onTime = {
+            prev()
+            val t0 = awayAt()
+            if (t0 != null && g.staleAway && g.clock.t >= t0 + 5_000) { g.staleAway = false; g.onTop = true }
+        }
+        val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.fevers == 1 }
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        assertTrue(g.hasLog("log_forge_game_back"))
+        assertEquals(0, g.confirmCalls)
+        assertEquals(1, r.bot.stats.fevers)
+    }
+
+    @Test
+    fun wide_lateOwnScreenEvent_atStart_levelUpClosed() {
+        // real run 12/12 17:04: right after the capture consent our own MainActivity's late event shut the gate before
+        // the first frame, with the Forge Level Up popup open; the run waited until Stop. Now the frames reopen the
+        // gate, then the popup is closed and the run locks.
+        val g = FakeForge(state = "levelup", full = true, wide = true)
+        g.onTop = false
+        g.staleAway = true
+        g.offTopPackage = "io.github.maiduchung2004.arkysuite"
+        val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
+        assertEquals(r.toString(), StopReason.USER, r.reason)
+        assertEquals(r.toString(), listOf("tap_close", "storage", "sell_all"), r.acts)
+        assertEquals(1, g.confirmCalls)
+        assertTrue(g.visibleChecks.all { it == "levelup" })
+        assertTrue(g.hasLog("log_forge_popup_closed", "@log_forge_scr_levelup"))
+        assertEquals(g.layout, g.vision.layout)
+        clean(r)
+    }
+
     @Test
     fun t22_timeLimit_done() {
         val r = run(FakeForge(), 10_000, settings = s(maxMinutes = 0.01))

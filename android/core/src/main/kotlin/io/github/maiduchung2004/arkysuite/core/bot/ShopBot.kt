@@ -186,11 +186,33 @@ class ShopBot(
     }
 
     private fun requireGameOnTop() {
-        if (!io.gate.gameOnTop()) {
+        if (!io.gate.gameOnTop() && !shopSeenUnderLateEvent()) {
             val top = io.gate.topPackage()
             log("log_gate_blocked", listOf(top ?: "none"), Level.WARN)
+            for (e in io.gate.recentEvents()) trace("window $e")
             throw BotError(if (top == ForegroundGate.NO_SIGNAL) StopReason.GAME_NO_SIGNAL else StopReason.GAME_NOT_ON_TOP)
         }
+    }
+
+    /**
+     * SPEC 5.5: the gate is shut by a late window event (the home screen as it stops behind the game, our own screen
+     * after it launched the game) while the game may be back in front. Only then: GAME_SEEN_FRAMES looks,
+     * GAME_SEEN_EVERY apart, must all show the shop under that same event; then the gate is reopened. Anything else
+     * (no such event, a newer event, a portrait or refused frame, not the shop) gives up at once: GAME_NOT_ON_TOP.
+     */
+    private fun shopSeenUnderLateEvent(): Boolean {
+        val token = io.gate.staleToken() ?: return false
+        repeat(GAME_SEEN_FRAMES) {
+            if (haltNow()) throw StopRequested()
+            sleep(GAME_SEEN_EVERY)
+            if (io.gate.gameOnTop()) return true                 // the game's own event came meanwhile
+            if (io.gate.staleToken() != token) return false
+            val img = try { io.frames.peek() } catch (e: BotError) { null } ?: return false
+            if (!vision.isShop(img)) return false
+        }
+        if (!io.gate.confirmGame(token)) return false
+        trace("gate: the shop shows in $GAME_SEEN_FRAMES frames under a late window event: reopened")
+        return true
     }
 
     // ------------------------------------------------------------------ gestures
@@ -995,6 +1017,9 @@ class ShopBot(
         const val POPUP_RECHECK = 1_000L
         const val GRAB_TIMEOUT = 15_000L
         const val GRAB_RETRY = 300L
+        /** Reopening a gate shut by a late window event (SPEC 5.5): frames in a row, and the time between them. */
+        const val GAME_SEEN_FRAMES = 3
+        const val GAME_SEEN_EVERY = 600L
         const val MISMATCH_AFTER = 1_500L
         const val UNREAD_AFTER = 2_000L
         const val ROW_TOL = 8

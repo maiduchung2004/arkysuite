@@ -212,7 +212,11 @@ Details that differ from, or are easy to miss in, the PC code:
 2. Grab a **fresh frame**.
 3. **Game-on-top gate:** `gate.gameOnTop()` must be true, else `GAME_NOT_ON_TOP` (log `log_gate_blocked` with
    `gate.topPackage()`), or `GAME_NO_SIGNAL` (`err_game_no_signal`: switch away from the game, open it again and
-   press Start) when the gate reports `ForegroundGate.NO_SIGNAL` (5.5).
+   press Start) when the gate reports `ForegroundGate.NO_SIGNAL` (5.5). Before giving up, while the gate is shut by a
+   late window event (5.5, `staleToken()` not null): 3 looks (`GAME_SEEN_FRAMES`) 600 ms apart (`GAME_SEEN_EVERY`)
+   with `FrameSource.peek` must all pass `isShop` under the same token, then `confirmGame` reopens the gate and the
+   step goes on. A newer window event, the game's own event (the gate opens: go on), a portrait or refused frame or
+   any frame that is not the shop ends the looks at once; the log then also traces the last window events.
 4. **Screen check:** the caller's check on that frame (`isShop`, "this buy popup", "the refresh popup"...) must
    pass, else `SCREEN_CHANGED` with a diagnostic frame.
 5. The tap point is mapped with `Geometry.toDevice`. A point outside the content rect or inside the panel rect
@@ -276,6 +280,19 @@ same popup with the same >= 0.80 match on the fresh frame.
   or it has no launch intent) shows the game without any event, and the gate kept our own screen or the system
   consent dialog as the top window ("Game không ở trên cùng (com.android.systemui ... AlertDialogWithDelegate)",
   live 12/12). The manifest's `<queries>` entry (MAIN/LAUNCHER intent) is only for this lookup.
+- Late window events: MIUI sends a window-state event for its home screen as the home screen stops behind the game,
+  about 0.7 s after the game's own event, and our `MainActivity` does the same after it launched the game; the game
+  then sends no event, so the gate stayed shut with the game in front (live 12/12: Idle Forge waited until Stop). No
+  field of the event tells such a late event apart (without window content its source and window id are empty), and
+  timing cannot either (a real return to the home screen came 0.8 s after the game's event). So `staleToken()` is
+  non-null only while the gate is shut by a home-screen app (MAIN/HOME, found through the manifest's second
+  `<queries>` entry) or by one of our own full-screen screens: both cover the whole screen, so the game cannot be in
+  the frame while one of them really is in front. Only then may the bot reopen the gate from the frames
+  (`confirmGame(token)`; Secret Shop 5.1 step 3, Idle Forge section 11): the gate then counts the game as in front until the next window
+  event (no stored game package is needed), and nothing changes if a newer event came meanwhile (every window event
+  moves the token). `topPackage()` adds "the game seen in the frames" while that holds. Any other app,
+  dialog or the shade keeps the gate shut until its own events say otherwise. `recentEvents()` keeps the last 8
+  window events (time, package, class, full-screen, tracked or ignored) for the run log.
 - `PanelTouchWatch`: every `ACTION_OUTSIDE` the panel window gets is a user touch, except during our own gestures
   (`GestureWindows`: from dispatch to the callback + 80 ms). `active()` = the panel is attached.
 
@@ -343,7 +360,9 @@ buffered frame twice and make a moving list look still (which made the bot drag 
   `VolumeDialog`, e.g. MIUI's `VolumePanelDialog`) is ignored too, even though it is a Dialog and MIUI reports it as
   full-screen: it closes by itself and no event follows, so the gate would stay shut until the game is reopened.
   SystemUI's screen-capture consent dialog (`AlertDialogWithDelegate`, shown only when "Open overlay" is tapped) is
-  ignored the same way: MIUI reports it again after it closed and the game came back (live 12/12).
+  ignored the same way: MIUI reports it again after it closed and the game came back (live 12/12). Late events from
+  the home screen and our own screens are tracked, but both tools may reopen the gate from the frames (5.5).
+- `<queries>`: MAIN/LAUNCHER (the game's launch intent) and MAIN/HOME (the home-screen app, 5.5); no package list.
 - `AccessibilityTapper`: one `StrokeDescription` per gesture (a point for a tap, a line for a vertical swipe),
   blocking the bot thread until `onCompleted` (COMPLETED), `onCancelled` or timeout (CANCELLED); `false` from
   `dispatchGesture` = NOT_SENT. `swipe` (Idle Forge's sideways card scroll) is two gestures: the move as a stroke
@@ -746,8 +765,15 @@ due). The forge main screen, an unknown popup or any other screen still stops wi
   panel is `TAP_FAILED`. The bot waits while the user touches the screen (10 s = `TOUCH_BUSY`), like Secret Shop.
 - **The game not in front** (another app, the launcher, the notification shade, one of our screens): the bot does
   not stop. It logs `wait_forge_game` with `gate.topPackage()` (the panel shows that line as its message, so after a
-  reinstall it reads "no signal from the game yet, switch away from the game and open it again"), taps nothing, never classifies a frame taken meanwhile, and goes on when the
-  game is back (`log_forge_game_back`). The waiting time is not counted in "Stop after", the unknown-screen timer or
+  reinstall it reads "no signal from the game yet, switch away from the game and open it again"), taps nothing, never classifies a frame taken meanwhile for the run (only the gate check below reads one), and goes on when the
+  game is back (`log_forge_game_back`). While the gate is shut by a late window event (5.5, `staleToken()` not
+  null), every 600 ms (`GAME_SEEN_EVERY`, the first look 600 ms after the wait began) the bot reads one frame
+  (`FrameSource.peek`: no frame, nothing counted towards the 3 s relock timeout, while the display is portrait; a
+  frame the source refuses is no frame either, a look never ends the run) with
+  `ForgeVision.gameVisible` (a screen told by two marks or more: main screen, Upgrade panel, a known popup or
+  Challenge screen; not the title alone, not the connection band); 3 such frames in a row (`GAME_SEEN_FRAMES`)
+  under the same token reopen the gate (`confirmGame`), a newer window event or any other frame starts the count
+  again. It traces the last window events when the wait starts and when the frames reopen the gate. The waiting time is not counted in "Stop after", the unknown-screen timer or
   the Challenge timers. A Stop while waiting ends the run at once. A portrait launcher or app rotates the display.
   The capture stays landscape and shows it pillarboxed; those frames are not the game and the grab returns no frame.
   When the game is back in landscape (a frame that is no longer a pillarboxed portrait screen), the locked geometry
