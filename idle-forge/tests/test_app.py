@@ -9,7 +9,8 @@
 - Bắt đầu: không thấy game / nhiều cửa sổ game / tool khác trong cửa sổ chung đang chạy -> báo lỗi, không tạo bot; chạy
   với bot giả: khoá cài đặt, Dừng lần 1 = dừng sau bước đang làm, lần 2 = dừng ngay; xong -> lịch sử;
 - phím dừng bị giữ -> nút chỉ ghi Dừng; trong cửa sổ chung: theo ngôn ngữ / màu của cửa sổ chung, báo trạng thái + busy.
-- công tắc trượt bằng ui_style.slide_switch; Request luôn tắt + khoá (chú thích "Chưa hỗ trợ"); thanh tiến độ chỉ hiện
+- công tắc trượt bằng ui_style.slide_switch; công tắc Request (trường claim_requests, mặc định bật) dùng được như các việc
+  khác, trường 'requests' cũ (bản khoá tắt) bị bỏ qua; thẻ số Request; thanh tiến độ chỉ hiện
   khi có giới hạn phút; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
   chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
 Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
@@ -151,7 +152,7 @@ class FakeBot:
     def __init__(self, window, cfg, on_log=None, on_update=None):
         self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
         self.stops = []
-        self.sold, self.upgrades, self.fevers, self.challenges, self.missions = 2, 5, 1, 0, 3
+        self.sold, self.upgrades, self.fevers, self.challenges, self.missions, self.requests = 2, 5, 1, 0, 3, 4
         self.pause_requested = self.paused = self.waiting = False
         self.screen_name, self.result, self.outcome = 'upgrade', None, None
         self._alive = threading.Event()
@@ -197,7 +198,7 @@ def running_retranslate_checks(results):
     a.render()
     ok = (a.status_label.cget('text').endswith('Running') and a.tr_counts.cget('text') == 'Sold 2 · Upgrades 5'
           and a.pause_btn.cget('text') == 'Pause' and 'Upgrade panel' in a.progress_label.cget('text')
-          and a.card_values['upgrades'].cget('text') == '5')
+          and a.card_values['upgrades'].cget('text') == '5' and a.card_values['requests'].cget('text') == '4')
     results.append(('đang chạy + thanh theo dõi: đổi sang en đổi cả trạng thái, nút, dòng tiến độ, thanh nhỏ', ok,
                     f"{a.status_label.cget('text')!r} {a.tr_counts.cget('text')!r} {a.progress_label.cget('text')!r}"))
     a.toggle_pause()
@@ -294,6 +295,43 @@ def settings_checks(results):
     a = open_app('vi', bogus_field=1, window_size=[123, 45], theme_unused=True)
     results.append(('settings.json có trường lạ / cỡ lạ vẫn mở được, cỡ về mặc định',
                     tuple(a.cfg.window_size) == forge.DEFAULT_SIZE and a.cfg.language == 'vi', str(a.cfg.window_size)))
+    a.root.destroy()
+
+
+def server_checks(results):
+    """Máy chủ: hàng đầu tiên của mục Việc cần làm (trên các công tắc), mặc định Global, chọn là lưu, chữ / chú thích
+    đổi theo ngôn ngữ, máy chủ lạ trong settings.json -> Global, khoá khi đang chạy."""
+    a = open_app('en')
+    box = a.server_box
+    row = box.master
+    label = next(w for w, key, _, _ in a._texts if key == 'lbl_server')
+    first_switch = next(w for w, key, _, _ in a._texts if key == 'opt_sell')
+    tip = next(tip for tip, key in a._tips if key == 'tip_server')
+    check(results, 'Máy chủ: hàng đầu tiên của Việc cần làm, trên công tắc Bán đồ, mặc định Global, 6 máy chủ theo thứ tự',
+          lambda: (row.master.pack_slaves()[0] is row and first_switch.master is row.master
+                   and row.master.pack_slaves().index(first_switch) > 0 and label.master is row
+                   and box.get() == 'Global' and a.cfg.server == 'Global'
+                   and list(box.cget('values')) == ['Asia', 'Korea', 'Japan', 'Europe', 'Global', 'Foundry']
+                   and label.cget('text') == 'Server' and tip.text == 'Used to know when Requests start again each day.'
+                   and (box, 'readonly') in a._lockable, f'{box.get()} {list(box.cget("values"))} {label.cget("text")!r}'))
+    box.current(3)
+    box.event_generate('<<ComboboxSelected>>')
+    a.root.update()
+    check(results, 'Máy chủ: chọn Europe -> lưu ngay vào settings.json (trường server)',
+          lambda: (a.cfg.server == 'Europe' and json.load(open(SETTINGS, encoding='utf-8')).get('server') == 'Europe',
+                   a.cfg.server))
+    a.set_language('vi')
+    check(results, 'Máy chủ (vi): chữ Máy chủ, chú thích tiếng Việt, tên máy chủ không dịch',
+          lambda: (label.cget('text') == 'Máy chủ' and tip.text == 'Dùng để biết lúc Request bắt đầu lại mỗi ngày.'
+                   and box.get() == 'Europe', f'{label.cget("text")!r} {tip.text!r} {box.get()}'))
+    a.root.destroy()
+    a = _common.open_app(report_errors=True)          # mở lại với settings.json vừa lưu
+    check(results, 'Máy chủ: mở lại tool giữ Europe', lambda: (a.server_box.get() == 'Europe', a.server_box.get()))
+    a.root.destroy()
+    a = open_app('en', server='Mars', request_day='Global|2026-12-12')
+    check(results, 'Máy chủ: settings.json ghi máy chủ lạ -> Global, ngày Request giữ nguyên',
+          lambda: (a.server_box.get() == 'Global' and a.cfg.server == 'Global'
+                   and a.cfg.request_day == 'Global|2026-12-12', f'{a.server_box.get()} {a.cfg.request_day}'))
     a.root.destroy()
 
 
@@ -435,21 +473,27 @@ def polish_checks(results):
     check(results, 'bật / tắt công tắc gọi slide_switch chung', lambda: (slides == [False, True], slides))
     a.root.destroy()
 
-    # Request chưa làm: luôn tắt + khoá, chú thích "Chưa hỗ trợ", settings.json cũ bật cũng không chạy gì
-    a = open_app('en', requests=True)
-    var = a.task_vars['requests']
+    # Request: công tắc dùng được (không khoá, không chú thích "Chưa hỗ trợ"), mặc định bật, lưu vào trường claim_requests;
+    # trường 'requests' cũ (bản công tắc bị khoá tắt, không phải người dùng chọn) bị bỏ qua -> mặc định mới
+    a = open_app('en', requests=False)
+    var = a.task_vars['claim_requests']
     box = next(w for w, key, _, _ in a._texts if key == 'opt_requests')
-    tip = next((tip for tip, key in a._tips if key == 'tip_not_supported'), None)
-    check(results, 'Request: công tắc tắt, khoá, chữ không có "(not ready)", chú thích Not supported yet',
-          lambda: (not var.get() and box.instate(['disabled']) and box.cget('text') == 'Requests'
-                   and tip is not None and tip.widget is box and tip.text == 'Not supported yet'
-                   and all(w is not box for w, _ in a._lockable), f'{var.get()} {box.state()} {box.cget("text")!r}'))
-    check(results, 'Request: settings.json cũ ghi bật -> không chạy (cfg tắt, dòng Việc cần làm không có)',
-          lambda: (a.cfg.requests is False and 'requests' not in a.progress_label.cget('text'),
-                   f'{a.cfg.requests} {a.progress_label.cget("text")!r}'))
-    a.set_language('vi')
-    check(results, 'Request (vi): chữ không có "(chưa có)", chú thích Chưa hỗ trợ',
-          lambda: (box.cget('text') == 'Request' and tip.text == 'Chưa hỗ trợ', f'{box.cget("text")!r} {tip.text!r}'))
+    check(results, 'Request: công tắc bật (settings.json cũ ghi requests=false bị bỏ qua), không khoá, không chú thích',
+          lambda: (var.get() and a.cfg.claim_requests is True and not box.instate(['disabled'])
+                   and box.cget('text') == 'Requests' and any(w is box for w, _ in a._lockable)
+                   and not any(tip.widget is box for tip, _ in a._tips) and 'requests' in a.progress_label.cget('text'),
+                   f'{var.get()} {box.state()} {box.cget("text")!r} {a.progress_label.cget("text")!r}'))
+    var.set(False)
+    a.root.update()
+    a.root.destroy()
+    data = json.load(open(SETTINGS, encoding='utf-8'))
+    check(results, 'Request: tắt công tắc -> lưu claim_requests=false, không còn trường requests',
+          lambda: (data.get('claim_requests') is False and 'requests' not in data, str(data)))
+    a = open_app('vi', claim_requests=False)
+    box = next(w for w, key, _, _ in a._texts if key == 'opt_requests')
+    check(results, 'Request (vi): mở lại giữ claim_requests=false, chữ Request, dòng Việc cần làm không có Request',
+          lambda: (not a.task_vars['claim_requests'].get() and box.cget('text') == 'Request'
+                   and 'Request' not in a.progress_label.cget('text'), f'{box.cget("text")!r} {a.progress_label.cget("text")!r}'))
     a.root.destroy()
 
     # thanh tiến độ: không giới hạn phút -> ẩn; có giới hạn -> hiện
@@ -564,6 +608,7 @@ def main():
     safe(results, 'đổi ngôn ngữ', lambda: retranslate_checks(results))
     safe(results, 'đổi ngôn ngữ khi đang chạy', lambda: running_retranslate_checks(results))
     safe(results, 'cài đặt', lambda: settings_checks(results))
+    safe(results, 'máy chủ', lambda: server_checks(results))
     safe(results, 'Bắt đầu / Dừng', lambda: start_checks(results))
     safe(results, 'phím dừng', lambda: hotkey_checks(results))
     safe(results, 'cửa sổ chung', lambda: hub_checks(results))

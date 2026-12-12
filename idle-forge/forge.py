@@ -6,11 +6,13 @@
     bán đồ khi kho đầy (huy hiệu "Full") hoặc số đồ đạt ngưỡng sell_at (dòng "N/cap" trên ô kho) -> mở kho -> Sell All
     đúng 1 lần, nâng cấp thẻ có mũi tên cam tới khi hết,
     bấm Challenge khi đủ 4/4 điều kiện và nút sáng (trong lúc đánh không bấm gì; thắng -> Confirm, thua -> Back, không
-    bao giờ Retry), bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền.
-    Giao Request: chưa có ảnh mẫu nên hàm nhận diện luôn trả False (không bao giờ bấm), chỉ giữ chỗ để thêm sau.
+    bao giờ Retry), bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền,
+    nhận thưởng Request (tab Daily Delivery) khi nút Request có chấm cam: mở popup, bấm 1 lần vào thẻ đã xong (chấm cam)
+    trái nhất (game nhận hết các thẻ đã xong cùng lúc), đóng popup. Không bao giờ bấm tab Special Delivery. Request chỉ
+    nhận được 1 lần mỗi ngày trong game: nhận xong thì nhớ ngày (request_day) và không mở lại tới giờ reset của máy chủ.
 - Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; không bao giờ bấm lại một nút xác nhận;
   gặp popup lạ, mất kết nối, cảnh báo của game hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
-  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry, Request, thẻ Mission trừ bước nhận thưởng...) kiểm trong click().
+  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong click().
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 import cv2
 import numpy as np
@@ -35,6 +37,7 @@ import win32con
 
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
 import steam_window
+from checklist import SERVERS, period    # giờ reset hằng ngày của từng máy chủ (dùng chung với Checklist của hub)
 # app.py, build_assets.py, tests nhập các tên này từ forge
 from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
 
@@ -65,8 +68,9 @@ CHALLENGE_BTN_BAND = (400, 452, 566, 468)
 CHALLENGE_BTN_TEXT = (440, 466, 526, 490)
 # Huy hiệu đỏ "Full" trên ô kho (góc dưới phải)
 FULL_BADGE_REGION = (640, 420, 770, 465)
-# Dòng số đồ trong kho "N/cap" trên ô kho (canh phải, chữ tối trên nền kem; kho đầy thì N đỏ)
-STORAGE_COUNT_REGION = (645, 458, 733, 486)
+# Dòng số đồ trong kho "N/cap" trên ô kho (canh phải, chữ tối trên nền kem; kho đầy thì N đỏ). Mép trái 638 (biểu tượng
+# kho hết ở 635): dòng dài nhất "1080/1370" bắt đầu ở 642, cửa sổ chữ đầu cần thêm 4 điểm bên trái
+STORAGE_COUNT_REGION = (638, 458, 733, 486)
 # Vòng FEVER: chữ "100%" (khoá hoặc < 100% thì không khớp)
 FEVER_TEXT_REGION = (735, 478, 825, 520)
 # Đang Fever: viền lửa cam dọc đáy màn hình (đo 11/12: tỉ lệ điểm cam ở hàng đáy)
@@ -78,6 +82,12 @@ UPGRADE_BADGE_BOX = (50, 285, 82, 328)
 CHALLENGE_DOTS = ((455, 115), (473, 115), (492, 115), (510, 115))
 RETRY_REGION = (40, 445, 145, 543)         # nút tròn "Retry" góc dưới trái màn đang đánh Challenge
 RESULT_TITLE_REGION = (540, 115, 770, 200)  # chữ "Failed" / "Success" của popup kết quả Challenge
+# Nút Request bên trái: chấm cam tròn ở góc trên trái nút khi có thẻ Daily Delivery đã xong (huy hiệu "N" cam có chữ
+# trắng là thứ khác: không tính)
+REQUEST_DOT_BOX = (16, 392, 42, 416)
+# Popup Request, tab Daily Delivery: thẻ đã xong (N/N) có chấm cam ở góc trên trái ô thưởng, chấm nằm trên dải này
+# (danh sách có thể đã bị kéo ngang nên dò chấm trên cả dải); thẻ chưa xong / đã nhận ("Complete") không có chấm
+REQUEST_BAND = (100, 327, 868, 348)
 # thẻ Mission góc trên phải: (x0, y0, x1, y1) của thẻ, và dải viền sáng bên ngoài thẻ (ngoài, trong)
 MISSION_CARD = (745, 55, 945, 130)
 MISSION_RING = ((730, 42, 957, 142), (737, 49, 950, 135))
@@ -98,13 +108,18 @@ CHALLENGE_BTN = (483, 477)                 # nút Challenge trong popup
 BACK_BTN = (440, 392)                      # nút "Back" của popup "Promotion Challenge Failed" (KHÔNG bấm Retry bên phải)
 CONFIRM_BTN = (483, 390)                   # nút "Confirm" của popup "Promotion Challenge Success"
 MISSION_TAP = (843, 92)                    # giữa thẻ Mission: nhận thưởng (chỉ khi thẻ sáng viền)
+REQUEST_TAP = (54, 420)                    # nút Request: mở popup (chỉ khi nút có chấm cam)
+# thẻ Request đã xong: bấm vào hình món đồ, tâm thẻ = chấm + REQUEST_CARD_DX. Hoành độ tối đa và độ lệch ngẫu nhiên giữ
+# cú bấm ngoài vùng cấm 'skills' (x >= 866) và mũi tên 'popup_prev' / 'popup_next' (y >= 240) của các popup khác
+REQUEST_CARD_DX, REQUEST_CARD_Y, REQUEST_CARD_MAX_X = 22, 228, 845
 FEVER_TAP = (778, 486)
 PRICE_TAP_DX, PRICE_TAP_Y = -8, 473        # bấm vào nút giá, ngay trái mũi tên cam
 SCROLL_Y, SCROLL_FROM, SCROLL_TO = 400, 800, 120     # kéo ngang danh sách thẻ sang trái (xem các thẻ bên phải)
 # lệch ngẫu nhiên tối đa (x, y) khi bật "Vị trí click ngẫu nhiên", theo cỡ từng nút
 SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
           'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
-          'tap_close': (20, 3), 'back_btn': (10, 8), 'confirm_btn': (12, 6), 'mission': (30, 10)}
+          'tap_close': (20, 3), 'back_btn': (10, 8), 'confirm_btn': (12, 6), 'mission': (30, 10),
+          'request_btn': (8, 8), 'request_card': (20, 10)}
 
 # Vùng cấm bấm (x0, y0, x1, y1): mọi cú bấm đều được kiểm, rơi vào đây thì dừng (BotError) thay vì bấm.
 FORBIDDEN_ZONES = {
@@ -112,7 +127,7 @@ FORBIDDEN_ZONES = {
     'help': (212, 3, 258, 47),             # nút "?"
     'mission': (735, 45, 960, 145),        # thẻ Mission: chỉ bước nhận thưởng được bấm (allow=('mission',))
     'exchange': (35, 455, 135, 543),       # Exchange: tiêu Gold coin
-    'request': (10, 385, 90, 462),         # Request (chưa có phần giao hàng)
+    'request': (10, 385, 90, 462),         # nút Request: chỉ bước mở popup để nhận thưởng được bấm (allow=('request',))
     'skills': (866, 225, 936, 392),        # 3 vòng kỹ năng bên phải
     'strike': (832, 400, 966, 543),        # nút Strike / Auto Forging
     'popup_prev': (85, 240, 145, 320),     # mũi tên "<" / ">" của popup Promotion Rewards
@@ -152,6 +167,12 @@ GLOW_ORANGE = 0.20         # đang Fever: tỉ lệ điểm cam ở đáy màn h
 # 12/12 trên ~4100 khung (bản ghi 1280 thu về 966) và ảnh 966: nhận được 0.20-0.53 (kể cả lúc viền mờ nhất); chưa
 # nhận được 0.09-0.14.
 MISSION_GLOW = 0.17
+# Chấm cam của Request: đỏ cao, xanh lá vừa, xanh dương thấp. Đo 12/12: chấm trên thẻ popup BGR ~(13, 87, 221), ~50-59
+# điểm (PC 966); chấm trên nút Request (điện thoại) BGR ~(42, 96, 208), ~45 điểm; thẻ chưa xong / đã nhận: 0 điểm.
+# Huy hiệu "N" trên nút Request (u01): 74-80 điểm cam nhưng có 21-22 điểm trắng (chữ N); chấm thật: 0 điểm trắng.
+REQUEST_DOT_MIN = 15       # nút Request: tối thiểu ngần ấy điểm cam trong REQUEST_DOT_BOX
+REQUEST_DOT_WHITE = 5      # ... và ít hơn ngần ấy điểm trắng (không phải huy hiệu "N")
+REQUEST_CARD_DOT_MIN = 20  # chấm trên thẻ popup: mỗi đốm cam liền nhau trên REQUEST_BAND có ít nhất ngần ấy điểm
 MISSION_CHANGED = 18.0     # sau khi bấm thẻ Mission: chênh lệch trung bình trong thẻ trên mức này = đã nhận (viền nhấp
                            # nháy chỉ đổi <= 14; nhận thưởng 24-40)
 # Nút Challenge trong popup: chưa có ảnh nút sáng thật. Đo 11/12: nút xám (3/4) nền 199, độ bão hoà 16, 0 điểm chữ
@@ -196,6 +217,11 @@ CHALLENGE_RUN_MAX = 40.0   # màn đang đánh Challenge (20 s + hoạt cảnh) 
 CHALLENGE_RETRY = 60.0     # Challenge thua: đánh lại sau ngần ấy giây và chỉ khi đã mua hết nâng cấp (Đại ca chọn 12/12)
 MISSION_LOOK = 0.3         # thấy thẻ Mission sáng: nhìn lại sau ngần ấy giây cho chắc rồi mới bấm
 MISSION_SETTLE = 3.3       # sau khi nhận thưởng Mission: chờ hết hoạt cảnh xu bay (đo 12/12: ~3 s)
+REQUEST_TIMEOUT = 5.0      # sau khi bấm thẻ Request đã xong: chờ hết chấm cam tối đa ngần ấy giây
+REQUEST_CONFIRM = 0.5      # ... và chấm phải tắt liên tục ngần ấy giây mới tính là đã nhận (một khung lẻ thiếu chấm,
+                           # vd. hiệu ứng chạm che chấm, không được khoá Request tới giờ reset)
+REQUEST_COOLDOWN = 300.0   # Request không có gì để nhận (hoặc bấm mà không đổi): chờ ngần ấy giây mới mở lại
+DEFAULT_SERVER = 'Global'  # máy chủ mặc định (giờ reset Request hằng ngày: checklist.SERVERS)
 UPGRADE_COOLDOWN = 120.0   # mở bảng Upgrade mà không mua được gì: chờ ngần ấy giây mới thử lại
 CHALLENGE_COOLDOWN = 300.0  # đủ 4/4 mà nút chưa sáng (hoặc không chắc): chờ ngần ấy giây mới mở lại popup
 LOOP_SLEEP = 0.3
@@ -210,7 +236,8 @@ TAP_HOLD = (0.10, 0.20)
 # Chẩn đoán (giống ARB): giữ ~15 giây khung hình gần nhất, lưu ra logs/diag/run_*/ khi dừng vì lỗi
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG_KEEP_RUNS = 5
-HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenges', 'outcome', 'result', 'missions']
+HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenges', 'outcome', 'result', 'missions',
+                  'requests']      # cột mới luôn thêm vào cuối: dòng cũ của history.csv vẫn đọc được
 
 POPUPS = ('storage', 'levelup', 'crafting', 'request', 'challenge')     # popup đã biết, đóng bằng "Tap to close."
 RESULTS = ('challenge_failed', 'challenge_success')                      # popup kết quả Challenge: bấm Back / Confirm
@@ -278,6 +305,12 @@ def forbidden_zone(point, screen=None, allow=()):
 
 
 # ================================================================== Nhận diện màn hình
+def _request_orange(img):
+    """Mặt nạ điểm cam của chấm Request (đậm hơn mũi tên nâng cấp: xanh lá thấp hơn)."""
+    b, g, r = (img[..., i].astype(np.int16) for i in range(3))
+    return (r > 190) & (g > 60) & (g < 130) & (b < 90) & (r - g > 80)
+
+
 def _orange(img):
     """Mặt nạ điểm cam (mũi tên nâng cấp, lửa Fever): đỏ cao, xanh dương thấp, xanh lá vừa."""
     b, g, r = (img[..., i].astype(np.int16) for i in range(3))
@@ -525,10 +558,22 @@ class Vision:
         """Thẻ Mission đang sáng viền (X/X, nhận thưởng được)."""
         return self.mission_glow(img) >= MISSION_GLOW
 
-    def request_ready(self, img):
-        # TODO(Request): chưa có ảnh popup Request còn thẻ chưa giao (Daily / Special Delivery) và tab Special
-        # Delivery. Khi có ảnh: nhận ở đây, bỏ 'request' khỏi FORBIDDEN_ZONES và thêm bước giao hàng.
-        return False
+    @staticmethod
+    def request_dot(img):
+        """Nút Request có chấm cam (có thẻ Daily Delivery đã xong để nhận), không tính huy hiệu "N" có chữ trắng."""
+        x0, y0, x1, y1 = REQUEST_DOT_BOX
+        box = img[y0:y1, x0:x1]
+        return (int(_request_orange(box).sum()) >= REQUEST_DOT_MIN
+                and int((box.min(axis=2) > 200).sum()) < REQUEST_DOT_WHITE)
+
+    @staticmethod
+    def request_claimable_dots(img):
+        """Hoành độ (trái sang phải) các chấm cam trên thẻ đã xong của popup Request (tab Daily Delivery)."""
+        x0, y0, x1, y1 = REQUEST_BAND
+        mask = _request_orange(img[y0:y1, x0:x1]).astype(np.uint8)
+        n, _, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        return sorted(int(round(cents[i][0])) + x0 for i in range(1, n)
+                      if stats[i][cv2.CC_STAT_AREA] >= REQUEST_CARD_DOT_MIN)
 
     # --- popup
     def sell_all_ready(self, img):
@@ -583,7 +628,11 @@ class Settings:
     challenge: bool = True               # đủ 4/4 điều kiện và nút sáng thì bấm Challenge
     fever: bool = True                   # vòng FEVER đủ 100% thì bấm
     missions: bool = True                # thẻ Mission sáng viền thì bấm nhận thưởng
-    requests: bool = True                # giao Request (chưa có ảnh mẫu: chưa làm gì)
+    # nút Request có chấm cam thì mở popup, nhận thưởng các thẻ Daily Delivery đã xong. Trường mới thay cho 'requests'
+    # của bản cũ (công tắc khi đó bị khoá tắt, giá trị đã lưu không phải người dùng chọn): 'requests' cũ bị bỏ qua
+    claim_requests: bool = True
+    server: str = DEFAULT_SERVER         # máy chủ (checklist.SERVERS): biết lúc Request bắt đầu lại mỗi ngày
+    request_day: str = ''                # "<máy chủ>|<ngày trong game>" của lần nhận Request thành công gần nhất
     check_every: float = 5.0             # không có việc thì xem lại màn hình sau ngần ấy giây
     max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng (0 = không giới hạn)
     stop_hotkey: str = 'f9'
@@ -612,12 +661,34 @@ class Settings:
             cfg.sell_at = 0 if isinstance(cfg.sell_at, bool) else max(0, int(cfg.sell_at or 0))
         except (TypeError, ValueError, OverflowError):
             cfg.sell_at = 0
+        if not (isinstance(cfg.server, str) and cfg.server in SERVERS):    # máy chủ lạ / sửa tay -> Global
+            cfg.server = DEFAULT_SERVER
+        if not isinstance(cfg.request_day, str):
+            cfg.request_day = ''
         return cfg
 
     def save(self):
-        os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-        with open(SETTINGS, 'w', encoding='utf-8') as f:
-            json.dump(asdict(self), f, indent=2)
+        # bot (luồng riêng) lưu request_day, giao diện lưu các cài đặt khác: không ghi file cùng lúc
+        with _SAVE_LOCK:
+            os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+            with open(SETTINGS, 'w', encoding='utf-8') as f:
+                json.dump(asdict(self), f, indent=2)
+
+
+_SAVE_LOCK = threading.Lock()
+
+
+def utc_now():
+    """Giờ UTC hiện tại (bài test thay hàm này để giả đồng hồ)."""
+    return datetime.now(timezone.utc)
+
+
+def game_day(server, now=None):
+    """(khoá "<máy chủ>|<ngày trong game>", giờ reset kế tiếp theo giờ máy dạng HH:MM) của `server` lúc `now`;
+    máy chủ lạ tính như Global."""
+    server = server if isinstance(server, str) and server in SERVERS else DEFAULT_SERVER
+    day, reset = period(server, 'daily', now or utc_now())
+    return f'{server}|{day}', reset.astimezone().strftime('%H:%M')
 
 
 # ================================================================== Bot
@@ -651,7 +722,7 @@ def card_changed(before, img, ax):
 
 
 JOB_KEYS = (('sell', 'job_sell'), ('upgrade', 'job_upgrade'), ('challenge', 'job_challenge'), ('fever', 'job_fever'),
-            ('missions', 'job_missions'), ('requests', 'job_requests'))     # (trường Settings, khoá i18n)
+            ('missions', 'job_missions'), ('claim_requests', 'job_requests'))     # (trường Settings, khoá i18n)
 
 
 def jobs_text(cfg):
@@ -676,6 +747,8 @@ class ForgeBot:
         self.challenges = 0         # số lần Challenge thắng
         self.challenge_fails = 0
         self.missions = 0           # số lần nhận thưởng Mission
+        self.requests = 0           # số lần nhận thưởng Request (mỗi cú bấm nhận hết các thẻ đã xong)
+        self._request_day_logged = None     # ngày trong game đã ghi log "đã nhận Request hôm nay" ở lượt chạy này
         self.result = None
         self.outcome = None         # 'done' / 'stopped' / 'failed'
         self.screen_name = None     # màn nhận ra ở lần xem gần nhất
@@ -922,18 +995,20 @@ class ForgeBot:
         img = self.wait_for(cond, timeout)
         return img, seen[0]
 
-    def settle(self, state, region, timeout=PANEL_MAX_WAIT):
+    def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None):
         """Chờ màn `state` đứng yên trong `region` liên tục PANEL_HOLD giây (hết hiệu ứng mở / xếp lại); trả về ảnh
-        cuối (vẫn là màn `state`) hoặc None nếu màn hình đã rời `state`."""
+        cuối (vẫn là màn `state`) hoặc None nếu màn hình đã rời `state`. Có `key(ảnh)` thì giá trị đó cũng phải giữ
+        nguyên (vd. vị trí các chấm: vật nhỏ dời chỗ không đủ làm đổi ảnh xám trung bình)."""
         deadline = time.time() + timeout
-        ref, since, img = None, time.time(), None
+        ref, ref_key, since, img = None, None, time.time(), None
         while True:
             img = self.grab()
             if self.vision.screen(img) != state:
                 return None
             cur = small_gray(img, region)
-            if ref is None or np.abs(cur - ref).mean() > PANEL_STILL:
-                ref, since = cur, time.time()
+            cur_key = key(img) if key else None
+            if ref is None or np.abs(cur - ref).mean() > PANEL_STILL or cur_key != ref_key:
+                ref, ref_key, since = cur, cur_key, time.time()
             elif time.time() - since >= PANEL_HOLD:
                 return img
             if time.time() > deadline:
@@ -1005,8 +1080,8 @@ class ForgeBot:
             return self.challenge
         if c.upgrade and not self.cooling('upgrade') and v.upgrade_badge(img):
             return self.open_upgrade
-        if c.requests and v.request_ready(img):
-            pass                # TODO(Request): giao hàng khi đã có ảnh mẫu
+        if c.claim_requests and not self.cooling('request') and not self.requests_done_today() and v.request_dot(img):
+            return self.claim_request
         return self.wait_rested if rested_wait else None
 
     def sell(self, img):
@@ -1199,6 +1274,96 @@ class ForgeBot:
         self.log(t('log_mission', n=self.missions), 'win')
         self.on_update(self)
         self._stop_now.wait(MISSION_SETTLE)
+
+    def requests_done_today(self):
+        """Đã nhận Request trong ngày trong game hiện tại của máy chủ đang chọn (đổi ngày / đổi máy chủ: chưa). Ghi log
+        một lần mỗi ngày trong lượt chạy."""
+        day, reset = game_day(self.cfg.server)
+        if self.cfg.request_day != day:
+            return False
+        if self._request_day_logged != day:
+            self._request_day_logged = day
+            self.log(t('log_request_done_today', time=reset))
+        return True
+
+    def wait_request_claimed(self):
+        """Sau cú bấm thẻ Request: trả về ảnh ngay khi popup Request không còn (popup / màn khác), hoặc ảnh khi popup
+        Request đã hết chấm cam liên tục REQUEST_CONFIRM giây; None nếu tới REQUEST_TIMEOUT vẫn còn chấm. Chấm hiện lại
+        thì đếm lại từ đầu (một khung lẻ thiếu chấm không tính là đã nhận)."""
+        v = self.vision
+        deadline = time.time() + REQUEST_TIMEOUT
+        since = None
+        while True:
+            img = self.grab()
+            if v.popup(img) != 'request':
+                return img
+            if v.request_claimable_dots(img):
+                since = None
+            elif since is None:
+                since = time.time()
+            elif time.time() - since >= REQUEST_CONFIRM:
+                return img
+            if since is None and time.time() > deadline:
+                return None
+            self._stop_now.wait(0.1)
+
+    def claim_request(self, img):
+        """Nút Request có chấm cam: mở popup (cú bấm duy nhất được vào vùng 'request'), bấm 1 lần vào thẻ đã xong trái
+        nhất (game nhận hết các thẻ đã xong cùng lúc), chờ hết chấm, đóng popup. Không có gì để nhận / bấm mà không đổi:
+        đóng popup, REQUEST_COOLDOWN giây sau mới xem lại. Không bấm lại thẻ, không bấm tab, ô thưởng hay đồng hồ."""
+        v = self.vision
+        self.pause(SETTLE_DEFAULT)
+        # chấm vừa tắt (vẫn màn Rèn) ngay trước cú bấm: không bấm, không dừng, xem lại ở vòng sau
+        if self.click(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and v.request_dot(im), t('zone_request'), 'main',
+                      SPREAD['request_btn'], allow=('request',), skip=lambda im: v.is_screen(im, 'main')) is None:
+            return
+        img, seen = self.wait_state(('request',), ACTION_TIMEOUT)
+        if img is None:
+            if self.popup_instead(seen, 'request', 'the Request popup'):
+                return
+            raise self.fail('err_unexpected', 'request_not_open', what=t('zone_request'), seen=screen_text(seen))
+        # chờ danh sách thẻ đứng yên (hết hiệu ứng mở / trượt) rồi mới đọc chấm
+        img = self.settle('request', REQUEST_BAND, key=v.request_claimable_dots)
+        if img is None:
+            img = self.grab()
+            seen = v.screen(img)
+            if self.popup_instead(seen, 'request', 'the Request popup'):
+                return
+            raise self.fail('err_unexpected', 'request_changed', img, what=t('zone_request'), seen=screen_text(seen))
+        dots = v.request_claimable_dots(img)
+        if not dots:
+            self._cool['request'] = time.time() + REQUEST_COOLDOWN
+            self.log(t('log_request_none'))
+            self.close_popup('request')
+            return
+        # chấm của thẻ đó mất hoặc dời chỗ ngay trước cú bấm (vẫn popup Request): không bấm, chỉ ghi vết, xem lại sau
+        if self.click((min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y),
+                      lambda im: v.popup(im) == 'request'
+                      and any(abs(x - dots[0]) <= 6 for x in v.request_claimable_dots(im)),
+                      t('what_request_card'), 'request', SPREAD['request_card'],
+                      skip=lambda im: v.popup(im) == 'request') is None:
+            self.trace('request dots moved before the tap: not claiming now')
+            self._cool['request'] = time.time() + REQUEST_COOLDOWN
+            self.close_popup('request')
+            return
+        img = self.wait_request_claimed()
+        if img is not None and v.popup(img) != 'request':
+            self._cool['request'] = time.time() + REQUEST_COOLDOWN
+            return              # popup / màn khác hiện ngay sau cú bấm: vòng chính xử lý, chưa tính là đã nhận
+        if img is None:         # vẫn còn chấm: không bấm lại
+            self._cool['request'] = time.time() + REQUEST_COOLDOWN
+            self.log(t('log_request_unchanged'), 'warn')
+        else:
+            self.requests += 1
+            self.log(t('log_request', n=self.requests), 'win')
+            # Request chỉ làm được 1 lần mỗi ngày: nhớ ngày trong game (lưu vào settings.json) để không mở lại tới giờ reset
+            self.cfg.request_day = game_day(self.cfg.server)[0]
+            try:
+                self.cfg.save()
+            except OSError as e:
+                self.trace(f'could not save request_day: {e}')
+            self.on_update(self)
+        self.close_popup('request')
 
     def open_upgrade(self, img):
         v = self.vision
@@ -1427,7 +1592,8 @@ class ForgeBot:
     def write_history(self):
         row = {'started': f'{self.started:%Y-%m-%d %H:%M:%S}', 'minutes': f'{self.elapsed() / 60:.1f}',
                'sold': self.sold, 'upgrades': self.upgrades, 'fevers': self.fevers, 'challenges': self.challenges,
-               'outcome': self.outcome or '', 'result': self.result or '', 'missions': self.missions}
+               'outcome': self.outcome or '', 'result': self.result or '', 'missions': self.missions,
+               'requests': self.requests}
         try:
             new = not os.path.exists(HISTORY)
             if not new:
@@ -1442,7 +1608,7 @@ class ForgeBot:
 
 
 def upgrade_history_header():
-    """history.csv của bản cũ thiếu cột mới (vd. 'missions'): viết lại với tiêu đề HISTORY_FIELDS, giữ nguyên các dòng."""
+    """history.csv của bản cũ thiếu cột mới (vd. 'missions', 'requests'): viết lại với tiêu đề HISTORY_FIELDS, giữ nguyên các dòng."""
     with open(HISTORY, encoding='utf-8', newline='') as f:
         reader = csv.DictReader(f)
         if reader.fieldnames == HISTORY_FIELDS:

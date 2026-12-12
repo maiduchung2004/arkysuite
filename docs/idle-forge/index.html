@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Epic Seven Artena&#39;s Idle Forge helper for PC | Arkysuite</title>
-<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission rewards. Available in English and Vietnamese.">
+<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission and Request rewards. Available in English and Vietnamese.">
 <link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta name="theme-color" content="#1a1446">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arkysuite">
 <meta property="og:title" content="Epic Seven Artena&#39;s Idle Forge helper for PC | Arkysuite">
-<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission rewards. Available in English and Vietnamese.">
+<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission and Request rewards. Available in English and Vietnamese.">
 <meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,7 +29,7 @@
   <div class="wrap hero tool">
     <div class="words">
       <h1>Epic Seven Artena&#39;s Idle Forge helper for&nbsp;PC</h1>
-      <p class="lead">Keeps the Artena&#39;s Idle Forge event going while the game stays open: it sells, buys upgrades, presses FEVER, plays the Challenge and claims Mission rewards for you. It runs in the background, so you can use your PC for something else. Available in English and Vietnamese.</p>
+      <p class="lead">Keeps the Artena&#39;s Idle Forge event going while the game stays open: it sells, buys upgrades, presses FEVER, plays the Challenge and claims Mission and Request rewards for you. It runs in the background, so you can use your PC for something else. Available in English and Vietnamese.</p>
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
@@ -62,7 +62,8 @@
     <ol>
       <li>Open the <i>Artena&#39;s Idle Forge</i> event screen in the game (Steam client, windowed).</li>
       <li>Start Arkysuite and choose <b>Artena&#39;s Idle Forge</b>.</li>
-      <li>Tick the tasks you want. All of them are on at first, except Requests (not supported yet). Under <b>Sell items</b>, you can set <b>Sell at (items)</b> to sell before the storage is full.</li>
+      <li>Choose your <b>Server</b> at the top of <b>Tasks</b> (Global at first): it tells the tool when Requests start again each day.</li>
+      <li>Tick the tasks you want. All of them are on at first. Under <b>Sell items</b>, you can set <b>Sell at (items)</b> to sell before the storage is full.</li>
       <li>If you want, set a time limit in minutes (leave it blank for no limit).</li>
       <li>Press <b>Start</b>. It keeps working until you stop it with the button or with F9.</li>
     </ol>
@@ -77,7 +78,7 @@
       <li><b>Challenge:</b> when all 4 dots under <i>Challenge</i> are green, it opens the popup and presses Challenge only if the button is lit. It clicks nothing during the Challenge, presses <i>Confirm</i> after a win, and <i>Back</i> after a loss (never <i>Retry</i>); it tries again after 1 minute, once all upgrades are bought.</li>
       <li><b>Mission:</b> when the Mission card glows, it clicks it once to claim the reward.</li>
       <li>It closes <i>Forge Level Up</i>, <i>Crafting Info</i> and other known popups with <i>Tap to close</i>.</li>
-      <li>Requests are not done yet.</li>
+      <li><b>Request:</b> when the Request button shows an orange dot, it opens the popup and clicks a finished card once: the game gives the rewards of every finished Request at once. Then it closes the popup. Requests are claimed once per in-game day: after that, it does not open Request again until the daily reset of your server. It never opens the <i>Special Delivery</i> tab.</li>
     </ul>
   </div>
 </section>
@@ -89,11 +90,11 @@
         <h3>On a screen it does not know</h3>
         <p>It clicks only on screens it recognises. An unknown popup or screen, a connection error or a game warning stops it within a few seconds, without clicking, and it saves the last screenshots before the stop.</p>
         <h3>When a tap does nothing</h3>
-        <p>It never presses Sell All, an upgrade card, Challenge or a Mission twice. Only FEVER and the Upgrade button get one more tap when the first one is ignored. If a tap still changes nothing, it stops instead of trying again.</p>
+        <p>It never presses Sell All, an upgrade card, Challenge, a Mission or a Request card twice. Only FEVER and the Upgrade button get one more tap when the first one is ignored. If a tap still changes nothing, it stops instead of trying again.</p>
       </div>
       <div>
         <h3>Buttons it never presses</h3>
-        <p>It never presses Exchange (it spends gold coins), the back arrow or the help button.</p>
+        <p>It never presses Exchange (it spends gold coins), the back arrow, the help button or the <i>Special Delivery</i> tab of Request.</p>
         <h3>When you need the game</h3>
         <p>Press <b>Stop</b>. It finishes the step in progress, such as a purchase or closing a popup, and stops. Press Stop again to stop at once.</p>
       </div>

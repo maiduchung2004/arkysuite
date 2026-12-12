@@ -215,7 +215,7 @@ Details that differ from, or are easy to miss in, the PC code:
    press Start) when the gate reports `ForegroundGate.NO_SIGNAL` (5.5). Before giving up, while the gate is shut by a
    late window event (5.5, `staleToken()` not null): 3 looks (`GAME_SEEN_FRAMES`) 600 ms apart (`GAME_SEEN_EVERY`)
    with `FrameSource.peek` must all pass `isShop` under the same token, then `confirmGame` reopens the gate and the
-   step goes on. A newer window event, the game's own event (the gate opens: go on), a portrait or refused frame or
+   step goes on. A newer tracked window event, the game's own event (the gate opens: go on), a portrait or refused frame or
    any frame that is not the shop ends the looks at once; the log then also traces the last window events.
 4. **Screen check:** the caller's check on that frame (`isShop`, "this buy popup", "the refresh popup"...) must
    pass, else `SCREEN_CHANGED` with a diagnostic frame.
@@ -289,8 +289,8 @@ same popup with the same >= 0.80 match on the fresh frame.
   `<queries>` entry) or by one of our own full-screen screens: both cover the whole screen, so the game cannot be in
   the frame while one of them really is in front. Only then may the bot reopen the gate from the frames
   (`confirmGame(token)`; Secret Shop 5.1 step 3, Idle Forge section 11): the gate then counts the game as in front until the next window
-  event (no stored game package is needed), and nothing changes if a newer event came meanwhile (every window event
-  moves the token). `topPackage()` adds "the game seen in the frames" while that holds. Any other app,
+  event (no stored game package is needed), and nothing changes if a newer event came meanwhile (every tracked window event
+  moves the token; ignored overlays, the panel and the ignored dialogs do not). `topPackage()` adds "the game seen in the frames" while that holds. Any other app,
   dialog or the shade keeps the gate shut until its own events say otherwise. `recentEvents()` keeps the last 8
   window events (time, package, class, full-screen, tracked or ignored) for the run log.
 - `PanelTouchWatch`: every `ACTION_OUTSIDE` the panel window gets is a user touch, except during our own gestures
@@ -547,7 +547,7 @@ the font size setting) and one full-width button. No phone brand is named anywhe
   formatting, when it exists (IdleForgeBot names screens, targets, no-tap areas and tasks this way:
   `@log_forge_scr_*`, `@log_forge_what_*`, `@log_forge_zone_*`, `@log_forge_job_*`). Secret Shop arguments never
   start with `@`.
-- Item, event and in-game button names (FEVER, Challenge, Mission, Sell All, Tap to close.) stay English in both
+- Item, event and in-game button names (FEVER, Challenge, Mission, Request, Sell All, Tap to close.) stay English in both
   languages, as in the game. Idle Forge texts use the PC wording (`idle-forge/i18n.py`, "click" becomes "tap"). User-facing texts must stay true to the code (random
   taps are optional and off by default; the network is used only for the update check).
 
@@ -561,11 +561,13 @@ the font size setting) and one full-width button. No phone brand is named anywhe
 | `no_limit_confirmed` | the user accepted running with no refresh limit (asked on Start overlay, or by a second panel Start within 10 s (8.2); cleared when Max refreshes or Skystone budget changes) |
 | `random_delay`, `random_offset` | default false |
 | `tool` | `secret_shop` (default) or `idle_forge` |
-| `forge_sell`, `forge_upgrade`, `forge_challenge`, `forge_fever`, `forge_missions` | Idle Forge tasks (default all true) |
+| `forge_sell`, `forge_upgrade`, `forge_challenge`, `forge_fever`, `forge_missions`, `forge_requests` | Idle Forge tasks (default all true) |
 | `forge_check_every` | seconds, default 5, at least 3 (PC `MIN_CHECK_EVERY`) |
 | `forge_max_minutes` | 0 = no limit (default) |
 | `forge_sell_at` | int, sell when the storage line reads at least this many items; 0 = only when "Full" shows (default) |
 | `forge_random_delay`, `forge_random_offset` | Idle Forge's own random tap switches, default false |
+| `forge_server` | Idle Forge game server (`ForgeServers`): Asia, Korea, Japan, Europe, Global (default), Foundry; an unknown value reads as Global |
+| `forge_request_day` | `"<server>\|<in-game date>"` written by the bot after a Request claim (11.1); kept apart from the other Idle Forge settings, so a settings save never writes an old mark back |
 | `language` (system/en/vi), `theme` (system/light/dark), `sound_enabled`, `check_updates` | UI |
 | `last_update_check`, `update_tag`, `update_url` | update check |
 | `game_packages` | newline-separated patterns |
@@ -586,10 +588,11 @@ the font size setting) and one full-width button. No phone brand is named anywhe
   an error message exists. A normal run leaves no frames.
 - `logs/run_<id>.log`: formatted lines in the current language, plus `(trace)` lines.
 - `logs/history.csv`: UTF-8, one file for both tools, header
-  `started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified,tool,sold,upgrades,fevers,challenges,challenge_fails,missions`;
+  `started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified,tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests`;
   `stop_reason` is the `StopReason.key`; `tool` is `secret_shop` or `idle_forge` (a row without it is Secret Shop);
-  each row fills only its tool's counters; newest 500 rows in all. A file with the older 10-column header is read as
-  it is and gets the new header at the next append (its rows are kept).
+  each row fills only its tool's counters; newest 500 rows in all. A file with an older header (the 10-column one, or
+  the one without `requests`) is read as it is and gets the new header at the next append (its rows are kept; a
+  missing column reads as empty: 0 in the last-run text, "-" in History).
 - The last 5 diag run folders (`DIAG_KEEP_RUNS`) and the last 20 run logs (`LOG_KEEP_RUNS`, both tools together, so
   History can open a recent run's log) are kept (`RunLogs.toDelete`). "Share" zips one run's frames and log plus
   `history.csv`: on the Log tab the run shown (the pick or the selected tool's latest run); in Settings
@@ -656,15 +659,22 @@ Only the owner runs the app on a real phone with a real account.
 
 The tool **Artena's Idle Forge** (Idle Forge for short) plays the event of the same name like the PC tool
 (`idle-forge/forge.py`): it sells the storage when it is full (or holds a chosen number of items), buys upgrades,
-starts FEVER, plays the Challenge when it is ready and claims Mission rewards. Requests are
-not implemented (the PC tool does not do them either). `IdleForgeBot` is a port of forge.py `ForgeBot` with the same
+starts FEVER, plays the Challenge when it is ready, claims Mission rewards and claims the finished Requests (Daily
+Delivery). `IdleForgeBot` is a port of forge.py `ForgeBot` with the same
 constants, thresholds, timings, task order, no-tap areas and stops; this section lists what is specific to Android.
 
 ### 11.1 Settings (main screen, first tab "Forge")
 
+- Server (EN "Server", VI "Máy chủ"), the first row: a dropdown (outlined button "Global ▾", at least 48 dp high, a
+  menu of the names) with Asia, Korea, Japan, Europe, Global, Foundry in that order (names not translated); default
+  Global; an unknown saved value reads as Global. Hint under it: EN "Used to know when Requests start again each
+  day.", VI "Dùng để biết lúc Request bắt đầu lại mỗi ngày.". The daily reset of each server (`ForgeServers`, the same
+  table and arithmetic as `shared/checklist.py` SERVERS / period()): Asia, Korea, Japan 18:00 UTC (the day before
+  the in-game date), Europe 03:00 UTC, Global and Foundry 10:00 UTC (17:00 in Vietnam).
 - Tasks (short labels, all on by default): Sell items (sell everything when the storage is full, or holds "Sell at"
   items), Buy upgrades (until none are left), Challenge (when all 4 conditions are met; a loss presses Back, never
-  Retry), FEVER (at 100% while Artena has at least 1/4 stamina), Claim Missions.
+  Retry), FEVER (at 100% while Artena has at least 1/4 stamina), Claim Missions, Requests (claim the finished
+  Requests of the Daily Delivery tab; EN "Requests", VI "Request").
 - Sell at (items), under Sell items (greyed out while Sell items is off): blank or 0 = sell only when the red "Full"
   badge shows (the old behaviour); N >= 1 = also sell when the storage line "N/cap" reads at least N items
   (`StorageCount`, a port of forge.py `read_storage_count` with the same thresholds; about a quarter of the main
@@ -699,6 +709,44 @@ line (`levelup popup appeared instead of the Upgrade panel: closing it first`) a
 popup and picks the next job again; no extra tap is sent and Sell All is never pressed again. After Sell All the
 "Full" / item count check of that sale is skipped and the sale is not counted (the next look sells again if still
 due). The forge main screen, an unknown popup or any other screen still stops with `err_forge_unexpected` as before.
+
+Requests (`IdleForgeBot.claimRequests`, the lowest-priority job: after sell, FEVER, Missions, Challenge and upgrades):
+selling items completes the deliveries; a finished card shows "N/N" and an orange dot at the top-left of its reward
+icon, and the Request button of the forge main screen then shows an orange dot (`REQUEST_DOT_BOX`, base (16, 392,
+42, 416) + COL, at least 15 dot-orange pixels: R > 190, 60 < G < 130, B < 90, R - G > 80, and fewer than 5 white
+pixels with min(B, G, R) > 200, so an orange "N" badge with its white letter does not count). The job runs only after
+the layout lock (the button is a COL point), with Requests on, not done for the day and not cooling down.
+
+Done for the day: Requests can be claimed once a day, so after a successful claim (step 4) the bot stores
+`forge_request_day` = `"<server>|<in-game date>"` (the date of the server's daily period at that moment, UTC). While the
+stored value equals the current server and in-game date, the job does not run, even with the dot showing; the bot logs
+once per run (INFO) `log_forge_request_done_today` with the next reset in local time (HH:MM): EN "Requests are done
+for today: looking again after the reset at {time}.", VI "Đã nhận Request hôm nay: xem lại sau giờ reset lúc
+{time}.". A new in-game day or another server starts the job again; a restart the same day does not. "Nothing to
+claim", "did not change" and another screen after the tap keep the 5 min cooldown and store no day.
+
+
+1. Tap the Request button (`REQUEST_BTN` (54, 420) + COL, inside the `request` no-tap area, which only this tap may
+   hit) on a fresh main frame that still shows the dot (no dot any more: no tap). The Request popup must open
+   (`request_tab` = "Daily Delivery"); a known popup instead goes back to the main loop, anything else stops with
+   `err_forge_unexpected`.
+2. Wait until the card list stands still (forge.py `settle('request', REQUEST_BAND, key=request_claimable_dots)`:
+   the band and the dot positions stay the same for 600 ms (`PANEL_HOLD`), at most 5 s), so dots that still slide
+   in are not read. The Request popup must still show (a known popup over it goes back to the main loop; the main
+   screen or anything else stops with `err_forge_unexpected`). Then find the card dots: blobs of at least 20
+   dot-orange pixels in the band x 100..868 + C, y 327..348
+   (the list may be scrolled sideways). No dot: `log_forge_request_none`, close the popup, look again after 5 min
+   (`REQUEST_COOLDOWN`). The dot on the main button can stay after a claim (phone); the day mark keeps the popup
+   closed until the next reset.
+3. Tap the card of the leftmost dot exactly once, on its item picture (dot x + 22, y 228; x at most 845 + C; random
+   offset at most (20, 10): y 15 would reach the "<" / ">" no-tap areas at y 240), only while the popup shows and
+   the leftmost dot is within 6 px of where it was. One tap claims every finished card. The Special Delivery tab, the tab
+   bar, the refresh timer and the reward icons are never tapped.
+4. Within 5 s (`REQUEST_TIMEOUT`) the popup must show no dot for 0.5 s in a row (`REQUEST_CONFIRM`; a dot coming back starts the count again): `log_forge_request` with the count (the Request counter
+   counts claim taps) and the day mark is stored (done for the day). Dots left: never tapped again, `log_forge_request_unchanged` (a warning, not a stop), look
+   again after 5 min. Then "Tap to close." closes the popup. Another screen meanwhile is not counted, also looks
+   again only after 5 min (the card is never tapped a second time) and goes to the main loop's rules (known popup
+   closed, unknown popup / screen stops).
 
 ### 11.2 Geometry and layout lock
 
@@ -747,7 +795,8 @@ due). The forge main screen, an unknown popup or any other screen still stops wi
 ### 11.3 Panel
 
 - Title "Arkysuite · Artena's Idle Forge" (shrinks to fit, 8.3); counters: Sold, Upgrades, FEVER, Mission,
-  Challenge won; Stop.
+  Challenge won, Request; Stop. Before a run starts, the plan line lists the tasks that are on ("Tasks: sell,
+  upgrade, Challenge, FEVER, missions, requests").
 - Placement: a side bar as wide as the panel docks the FULL panel (8.3). Otherwise the compact form (three short lines
   and Stop, scaled to fit) goes inside `ForgeLayout.panelSafeZone(baseW)` = base (8, 80, 180 + (baseW - 966) / 2,
   152): the left art between the event timer and the Upgrade button, above the connection rows and the Upgrade
@@ -772,7 +821,7 @@ due). The forge main screen, an unknown popup or any other screen still stops wi
   frame the source refuses is no frame either, a look never ends the run) with
   `ForgeVision.gameVisible` (a screen told by two marks or more: main screen, Upgrade panel, a known popup or
   Challenge screen; not the title alone, not the connection band); 3 such frames in a row (`GAME_SEEN_FRAMES`)
-  under the same token reopen the gate (`confirmGame`), a newer window event or any other frame starts the count
+  under the same token reopen the gate (`confirmGame`), a newer tracked window event or any other frame starts the count
   again. It traces the last window events when the wait starts and when the frames reopen the gate. The waiting time is not counted in "Stop after", the unknown-screen timer or
   the Challenge timers. A Stop while waiting ends the run at once. A portrait launcher or app rotates the display.
   The capture stays landscape and shows it pillarboxed; those frames are not the game and the grab returns no frame.
@@ -784,7 +833,8 @@ due). The forge main screen, an unknown popup or any other screen still stops wi
 - A tap or swipe that comes back NOT_SENT is sent again only after a new frame passed the same screen check; NOT_SENT
   twice is `TAP_FAILED`. A CANCELLED tap is never sent again.
 - One-shot taps (Sell All, FEVER at most twice, Challenge, Confirm, Back, a price arrow, the Mission card) are never
-  repeated when nothing changed: the run stops with the matching `err_forge_*` reason and a diagnostic frame.
+  repeated when nothing changed: the run stops with the matching `err_forge_*` reason and a diagnostic frame. The
+  Request card tap is not repeated either, but it does not stop the run (11.1).
 - Upgrade cards that move before the price tap (the row re-sorts after a purchase, e.g. a card glows and jumps to
   the front, real run 12/12): when the frame taken just before the tap is still the Upgrade panel but the card at
   the arrow has changed, nothing is tapped and the run does not stop. The bot writes the trace line `upgrade cards
@@ -816,7 +866,7 @@ due). The forge main screen, an unknown popup or any other screen still stops wi
 
 ### 11.6 Run end
 
-- Summary line `log_forge_summary` (sold, upgrades, FEVER, Challenge won / lost, Mission, running time without the
+- Summary line `log_forge_summary` (sold, upgrades, FEVER, Challenge won / lost, Mission, Request, running time without the
   waits for the game), a `history.csv` row with `tool = idle_forge` (section 9), and the last-run text under Start.
   Each tool keeps its own last-run text (pref `last_run` for Secret Shop, `last_run_idle_forge` for Idle Forge);
   clearing one tool's history clears only its text. History pills of Forge errors whose text names a button, screen,

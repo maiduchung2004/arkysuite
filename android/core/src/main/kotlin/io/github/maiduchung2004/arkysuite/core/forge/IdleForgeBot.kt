@@ -11,6 +11,9 @@ import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -58,6 +61,10 @@ class IdleForgeBot(
     val onStats: (ForgeStats) -> Unit = {},
     val randomDelay: Boolean = false,
     val randomOffset: Boolean = false,
+    /** Keeps the Request day mark between runs (the Requests are done for the in-game day after a claim). */
+    val dayStore: ForgeDayStore = MemoryDayStore(),
+    /** Time zone of the reset time in log_forge_request_done_today. */
+    val zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val stats = ForgeStats()
     @Volatile var failed: Boolean = false
@@ -86,6 +93,9 @@ class IdleForgeBot(
     internal var lostChallenge = false
     /** FEVER taps in a row the game ignored while Artena was tired ([fever]); reset once FEVER is on. */
     private var feverTiredMisses = 0
+    /** The day mark log_forge_request_done_today was written for in this run (once per run and day). */
+    private var doneTodayLogged: String? = null
+    private val server = ForgeServers.normalize(settings.server)
 
     private val layout: ForgeLayout get() = vision.layout
 
@@ -114,7 +124,7 @@ class IdleForgeBot(
     /** [click] did not tap: the frame failed its check but passed [click]'s skip (forge click returns None). */
     private class Skipped : Exception("skipped")
 
-    internal enum class Job { SELL, FEVER, MISSION, CHALLENGE, UPGRADE, WAIT_RESTED }
+    internal enum class Job { SELL, FEVER, MISSION, CHALLENGE, UPGRADE, REQUEST, WAIT_RESTED }
 
     // ------------------------------------------------------------------ utilities
     private fun now() = io.clock.nowMs()
@@ -413,18 +423,23 @@ class IdleForgeBot(
         return true
     }
 
-    /** forge settle: the screen stays [state] and [region] stays still for PANEL_HOLD; null once it left [state]. */
-    private fun settle(state: ForgeScreen, region: Rect, timeout: Long = PANEL_MAX_WAIT): Img? {
+    /** forge settle: the screen stays [state] and [region] stays still for PANEL_HOLD; null once it left [state].
+     *  With [key], its value must stay the same too (e.g. the dot positions: a small thing that moves does not change
+     *  the mean of the small grey picture enough). */
+    private fun settle(state: ForgeScreen, region: Rect, timeout: Long = PANEL_MAX_WAIT, key: ((Img) -> Any?)? = null): Img? {
         val waited0 = stats.waitedMs
         val deadline = now() + timeout
         var ref: ShortArray? = null
+        var refKey: Any? = null
         var since = now()
         while (true) {
             val img = grab()
             if (vision.screen(img) != state) return null
             val cur = vision.smallGray(img, region)
-            if (ref == null || vision.meanAbsDiff(cur, ref) > ForgeLayout.PANEL_STILL) {
+            val curKey = key?.invoke(img)
+            if (ref == null || vision.meanAbsDiff(cur, ref) > ForgeLayout.PANEL_STILL || curKey != refKey) {
                 ref = cur
+                refKey = curKey
                 since = now()
             } else if (now() - since >= PANEL_HOLD) {
                 return img
@@ -487,6 +502,10 @@ class IdleForgeBot(
         if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size &&
             !(lostChallenge && upgradesLeft)) return Job.CHALLENGE
         if (c.upgrade && !cooling("upgrade") && v.upgradeBadge(img)) return Job.UPGRADE
+        // lowest priority; the Request button is a left-column point, known only once the layout is locked
+        if (c.requests && !cooling("request") && !requestsDoneToday() && !layout.provisional && v.requestDot(img)) {
+            return Job.REQUEST
+        }
         return if (restedWait) Job.WAIT_RESTED else null
     }
 
@@ -496,6 +515,7 @@ class IdleForgeBot(
         Job.MISSION -> claimMission()
         Job.CHALLENGE -> challenge()
         Job.UPGRADE -> openUpgrade()
+        Job.REQUEST -> claimRequests()
         Job.WAIT_RESTED -> {
             trace("FEVER ready but Artena is tired: waiting")
             idle(TIRED_RECHECK)
@@ -701,6 +721,123 @@ class IdleForgeBot(
         log("log_forge_mission", listOf(stats.missions.toString()), Level.BUY)
         emit()
         nap(MISSION_SETTLE)
+    }
+
+    /**
+     * The Request button shows its orange dot -> open the Request popup (Daily Delivery), wait for the card list to
+     * stand still (band and dot positions the same for PANEL_HOLD), tap the
+     * card of the leftmost finished one (orange dot on its reward) exactly once: that claims every finished card at once.
+     * Counted when the popup is still open and no dot is left within [REQUEST_TIMEOUT]; the in-game day is then stored
+     * in [dayStore] and the job does not run again before the server's next reset. Dots left -> never tapped again,
+     * `log_forge_request_unchanged`. No dot in the popup -> `log_forge_request_none`. Both look again after
+     * [REQUEST_COOLDOWN]. The popup is closed with "Tap to close.". A known popup over it goes back to the main loop
+     * (after the claim tap with the cooldown set, so the card is never tapped twice); any other screen stops.
+     */
+    private fun claimRequests() {
+        val v = vision
+        val l = layout
+        pauseBefore(SETTLE_DEFAULT)
+        try {
+            click(l.REQUEST_BTN, { v.screen(it) == ForgeScreen.MAIN && v.requestDot(it) }, W_REQUEST_BTN, ForgeScreen.MAIN,
+                ForgeLayout.SPREAD.getValue("request_btn"), allow = setOf("request"),
+                skip = { v.screen(it) == ForgeScreen.MAIN })                 // the dot went away: nothing to open
+        } catch (e: Skipped) {
+            return
+        }
+        val opened = waitState(setOf(ForgeScreen.REQUEST), ACTION_TIMEOUT)
+        if (opened.img == null) {
+            if (popupInstead(opened.screen, ForgeScreen.REQUEST, "the Request popup")) return
+            throw fail(StopReason.FORGE_UNEXPECTED, "request_not_open", null, listOf(W_REQUEST_BTN, scr(opened.screen)))
+        }
+        // wait for the card list to stand still (the opening / sliding animation) before reading the dots
+        val img = settle(ForgeScreen.REQUEST, l.REQUEST_DOT_BAND, key = v::requestCardDots)
+        if (img == null) {
+            val gone = grab()
+            val s = v.screen(gone)
+            if (popupInstead(s, ForgeScreen.REQUEST, "the Request popup")) return
+            throw fail(StopReason.FORGE_UNEXPECTED, "request_changed", gone, listOf(W_REQUEST_BTN, scr(s)))
+        }
+        val dots = v.requestCardDots(img)
+        if (dots.isEmpty()) {
+            requestCooldown("log_forge_request_none")
+            closePopup(ForgeScreen.REQUEST)
+            return
+        }
+        val dx = dots[0]
+        try {
+            // just before the tap: still the popup, and the leftmost dot still where it was seen
+            click(l.requestCardTap(dx), { im ->
+                v.popup(im) == ForgeScreen.REQUEST &&
+                    v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= 6 } == true
+            }, W_REQUEST_CARD, ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("request_card"),
+                skip = { v.popup(it) == ForgeScreen.REQUEST })
+        } catch (e: Skipped) {
+            trace("request dots moved before the tap: not claiming now")
+            cool["request"] = now() + REQUEST_COOLDOWN
+            closePopup(ForgeScreen.REQUEST)
+            return
+        }
+        val done = waitRequestClaimed()
+        if (done != null) {
+            dayStore.setRequestDay(requestDayNow().first)     // once a day: not opened again until the next reset
+            stats.requests++
+            log("log_forge_request", listOf(stats.requests.toString()), Level.BUY)
+            emit()
+            closePopup(ForgeScreen.REQUEST)
+            return
+        }
+        if (v.popup(grab()) != ForgeScreen.REQUEST) {       // another screen: not counted, the main loop handles it
+            trace("request popup left after the claim tap")
+            cool["request"] = now() + REQUEST_COOLDOWN      // the card is never tapped a second time
+            return
+        }
+        requestCooldown("log_forge_request_unchanged", Level.WARN)
+        closePopup(ForgeScreen.REQUEST)
+    }
+
+    /**
+     * forge wait_request_claimed: the frame once the Request popup has shown no card dot for [REQUEST_CONFIRM] in a row
+     * (a dot coming back starts the count again: one frame without the dot is not a claim); null when the popup is gone
+     * or the dots are still there after [REQUEST_TIMEOUT].
+     */
+    private fun waitRequestClaimed(): Img? {
+        val v = vision
+        val waited0 = stats.waitedMs
+        val deadline = now() + REQUEST_TIMEOUT
+        var since: Long? = null
+        while (true) {
+            val img = grab()
+            if (v.popup(img) != ForgeScreen.REQUEST) return null
+            if (v.requestCardDots(img).isNotEmpty()) since = null
+            else if (since == null) since = now()
+            else if (now() - since >= REQUEST_CONFIRM) return img
+            if (since == null && now() > deadline + (stats.waitedMs - waited0)) return null
+            nap(POLL_MS)
+        }
+    }
+
+    /** "<server>|<in-game date>" of the server's daily period now (checklist.py period(server, 'daily', now)). */
+    private fun requestDayNow(): Pair<String, Long> {
+        val (date, reset) = ForgeServers.period(server, io.clock.wallMs())
+        return Pair("$server|$date", reset)
+    }
+
+    /** The Requests were claimed in this in-game day of this server (Requests can be done once a day): the job does not
+     *  run until the next reset (or a server change). Logged once per run and day. */
+    private fun requestsDoneToday(): Boolean {
+        val (mark, reset) = requestDayNow()
+        if (dayStore.requestDay() != mark) return false
+        if (doneTodayLogged != mark) {
+            doneTodayLogged = mark
+            val at = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).format(Instant.ofEpochMilli(reset).atZone(zone))
+            log("log_forge_request_done_today", listOf(at))
+        }
+        return true
+    }
+
+    private fun requestCooldown(key: String, level: Level = Level.INFO) {
+        cool["request"] = now() + REQUEST_COOLDOWN
+        log(key, level = level)
     }
 
     /** forge open_upgrade: the Upgrade button only opens the panel, so it may be tapped once more if ignored. */
@@ -936,6 +1073,7 @@ class IdleForgeBot(
             if (c.challenge) add("challenge")
             if (c.fever) add("fever")
             if (c.missions) add("missions")
+            if (c.requests) add("requests")
         }
         return if (keys.isEmpty()) "@log_forge_job_none" else keys.joinToString(", ") { "@log_forge_job_$it" }
     }
@@ -1092,6 +1230,12 @@ class IdleForgeBot(
         const val ARROW_LOOK = 800L
         const val UPGRADE_COOLDOWN = 120_000L
         const val CHALLENGE_COOLDOWN = 300_000L
+        /** Request: nothing to claim, or the dots stayed after the tap -> look again after this long. */
+        const val REQUEST_COOLDOWN = 300_000L
+        /** Request: how long the card dots may take to go away after the claim tap. */
+        const val REQUEST_TIMEOUT = 5_000L
+        /** Request: the card dots must stay gone this long before the claim counts (forge.py REQUEST_CONFIRM). */
+        const val REQUEST_CONFIRM = 500L
         const val LOOP_SLEEP = 300L
         /** Android: how long a Challenge result popup may take to sit at its place before Back / Confirm. */
         const val POPUP_PLACE_WAIT = 1_000L
@@ -1133,6 +1277,8 @@ class IdleForgeBot(
         const val W_CLOSE_UPGRADE = "@log_forge_what_close_upgrade"
         const val W_SCROLL = "@log_forge_what_scroll"
         const val W_MISSION = "@log_forge_what_mission"
+        const val W_REQUEST_BTN = "@log_forge_zone_request"
+        const val W_REQUEST_CARD = "@log_forge_what_request_card"
 
         /** Python f'{x:g}' for the values used in texts (5.0 -> "5", 0.01 -> "0.01", 1.5 -> "1.5"). */
         fun g(v: Double): String {
