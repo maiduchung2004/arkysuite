@@ -49,6 +49,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
 
@@ -727,7 +728,29 @@ class MainActivity : AppCompatActivity() {
         val f = Prefs.loadForge(this)
         val fs = f.settings
         val cfg = Ui.card(this)
-        cfg.addView(Ui.note(this, getString(R.string.forge_hint)), Ui.matchWrap())
+        // "Server" dropdown first: its daily reset tells when the Requests start again (SPEC 11.1); the button shows
+        // "<server> ▾" with the tool picker's format
+        lateinit var serverBtn: android.widget.Button
+        serverBtn = Ui.button(this, getString(R.string.tool_picker, fs.server), outlined = true) {
+            val pm = PopupMenu(this, serverBtn)
+            val names = ForgeServers.RESET_HOURS.keys.toList()
+            names.forEachIndexed { i, name -> pm.menu.add(0, i, i, name) }
+            pm.setOnMenuItemClickListener { item ->
+                val name = names[item.itemId]
+                serverBtn.text = getString(R.string.tool_picker, name)
+                saveForgeChange { it.copy(settings = it.settings.copy(server = name)) }
+                true
+            }
+            pm.show()
+        }.apply {
+            minHeight = Ui.dp(this@MainActivity, 48f)       // touch target
+        }
+        val serverRow = Ui.row(this)
+        serverRow.addView(Ui.body(this, getString(R.string.lbl_server)), Ui.weight())
+        serverRow.addView(serverBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        cfg.addView(serverRow, Ui.matchWrap())
+        cfg.addView(Ui.note(this, getString(R.string.tip_server)), Ui.matchWrap())
+        cfg.addView(Ui.note(this, getString(R.string.forge_hint)), Ui.matchWrap(Ui.dp(this, 8f)))
         cfg.addView(Ui.section(this, getString(R.string.sec_tasks)))
         val tasks = listOf<Triple<Int, Boolean, (ForgeSettings, Boolean) -> ForgeSettings>>(
             Triple(R.string.opt_sell, fs.sell) { x, on -> x.copy(sell = on) },
@@ -735,6 +758,7 @@ class MainActivity : AppCompatActivity() {
             Triple(R.string.opt_challenge, fs.challenge) { x, on -> x.copy(challenge = on) },
             Triple(R.string.opt_fever, fs.fever) { x, on -> x.copy(fever = on) },
             Triple(R.string.opt_missions, fs.missions) { x, on -> x.copy(missions = on) },
+            Triple(R.string.opt_requests, fs.requests) { x, on -> x.copy(requests = on) },
         )
         for ((label, on, set) in tasks) {
             val sw = MaterialSwitch(this).apply {
@@ -1134,11 +1158,12 @@ class MainActivity : AppCompatActivity() {
     private fun lastRunLocalized(): String? {
         val tool = Prefs.tool(this)
         val r = RunFiles.readHistory(this, 1, tool).firstOrNull() ?: return Prefs.lastRun(this, tool)
-        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k] ?: "0")
+        // a column older rows do not have (e.g. "requests") reads as "": shown as 0
+        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "0")
         val (reason, _) = formatStopReason(r)
         if (tool == Tool.IDLE_FORGE) {
             return getString(R.string.log_forge_summary, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
-                n("challenge_fails"), n("missions"), runDuration(r)) + "\n" + reason
+                n("challenge_fails"), n("missions"), n("requests"), runDuration(r)) + "\n" + reason
         }
         val summary = getString(R.string.log_summary, n("refreshes"), n("skystone_spent"), n("gold_spent"),
             n("covenant"), n("mystic"), n("friendship"), runDuration(r))
@@ -1146,7 +1171,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun historyCard(r: Map<String, String>): View {
-        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k] ?: "-")
+        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "-")
         val (reason, isErr) = formatStopReason(r)
         val runId = r["started"]
         val started = runId?.let { RunLogs.shortTime(it) } ?: "-"
@@ -1162,7 +1187,8 @@ class MainActivity : AppCompatActivity() {
         card.addView(top, Ui.matchWrap())
 
         val metrics = if (Tool.of(r["tool"]) == Tool.IDLE_FORGE) {
-            getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"), n("missions"))
+            getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"), n("missions"),
+                n("requests"))
         } else getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"), n("mystic"),
             n("friendship"))
         card.addView(Ui.note(this, metrics), Ui.matchWrap(Ui.dp(this, 4f)))

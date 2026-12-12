@@ -192,6 +192,48 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return orangeCount(img.crop(r.x0, r.y0, r.x1, r.y1)) >= ForgeLayout.BADGE_MIN_PIXELS
     }
 
+    /** forge request_dot: enough dot-orange pixels and fewer than [ForgeLayout.REQUEST_DOT_WHITE] white ones (an
+     *  orange "N" badge with its white letter is not a finished Request). */
+    override fun requestDot(img: Img): Boolean {
+        val r = layout.REQUEST_DOT_BOX
+        val box = img.crop(r.x0, r.y0, r.x1, r.y1)
+        return requestOrangeCount(box) >= ForgeLayout.REQUEST_DOT_MIN && whiteCount(box) < ForgeLayout.REQUEST_DOT_WHITE
+    }
+
+    /** Columns of [ForgeLayout.REQUEST_DOT_BAND] holding dot-orange pixels, grouped when at most [DOT_GAP] px apart;
+     *  each group with at least [ForgeLayout.REQUEST_CARD_DOT_MIN] pixels is one dot (its centre x). */
+    override fun requestCardDots(img: Img): List<Int> {
+        val r = layout.REQUEST_DOT_BAND
+        val x0 = max(0, r.x0)
+        val x1 = min(img.width, r.x1)
+        val y0 = max(0, r.y0)
+        val y1 = min(img.height, r.y1)
+        val out = ArrayList<Int>()
+        var start = -1
+        var end = -1
+        var sum = 0
+        fun flush() {
+            if (start >= 0 && sum >= ForgeLayout.REQUEST_CARD_DOT_MIN) out.add((start + end) / 2)
+            start = -1
+            sum = 0
+        }
+        for (x in x0 until x1) {
+            var n = 0
+            for (y in y0 until y1) {
+                val i = (y * img.width + x) * img.channels
+                if (isRequestOrange(img.data[i].toInt() and 0xFF, img.data[i + 1].toInt() and 0xFF,
+                        img.data[i + 2].toInt() and 0xFF)) n++
+            }
+            if (n == 0) continue
+            if (start >= 0 && x - end > DOT_GAP) flush()
+            if (start < 0) start = x
+            end = x
+            sum += n
+        }
+        flush()
+        return out
+    }
+
     /** forge dot_green: mean colour of the 7 x 7 patch around the dot. */
     fun dotGreen(img: Img, center: Pair<Int, Int>): Boolean {
         val (x, y) = center
@@ -336,6 +378,34 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             }
             return n
         }
+
+        /** The orange of the Request dots (BGR about (13, 87, 221) in the popup, (42, 96, 208) on the main screen). */
+        fun isRequestOrange(b: Int, g: Int, r: Int): Boolean = r > 190 && g > 60 && g < 130 && b < 90 && r - g > 80
+
+        fun requestOrangeCount(img: Img): Int {
+            var n = 0
+            val d = img.data
+            val cn = img.channels
+            for (i in 0 until img.width * img.height) {
+                if (isRequestOrange(d[i * cn].toInt() and 0xFF, d[i * cn + 1].toInt() and 0xFF, d[i * cn + 2].toInt() and 0xFF)) n++
+            }
+            return n
+        }
+
+        /** Pixels with min(B, G, R) > 200 (forge request_dot: the white letter of an "N" badge). */
+        fun whiteCount(img: Img): Int {
+            var n = 0
+            val d = img.data
+            val cn = img.channels
+            for (i in 0 until img.width * img.height) {
+                val p = i * cn
+                if (minOf(d[p].toInt() and 0xFF, d[p + 1].toInt() and 0xFF, d[p + 2].toInt() and 0xFF) > 200) n++
+            }
+            return n
+        }
+
+        /** Request card dots: columns with dot pixels at most this many px apart belong to one dot. */
+        const val DOT_GAP = 3
 
         /** OpenCV's 8-bit BGR2HSV saturation: s = (diff * sdiv[v] + 2^11) >> 12 with sdiv[v] = round(255 * 2^12 / v). */
         private val SDIV = IntArray(256) { if (it == 0) 0 else Math.round((255 shl 12).toDouble() / it).toInt() }

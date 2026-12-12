@@ -25,7 +25,8 @@ Sub-commands (each takes --out FILE_OR_DIR to write somewhere else):
              git-ignored; ForgeParityTest skips when the file or calib/ is missing)
   digits     forge.read_storage_count on many more calib frames (x_off = (W - 966) // 2, the centre group):
                calib/phone_rec (1206x543), calib/rec1 and calib/user (966x543), every 8th calib/rec1280 frame and
-               calib/user1280 / calib/challenge1280 (1280x720 -> 966x543 with cv2 INTER_AREA, like the PC tool)
+               calib/user1280 / calib/challenge1280 (1280x720 -> 966x543 with cv2 INTER_AREA, like the PC tool),
+               calib/request/phone (2400x1080 -> 1207x543)
              -> android/core/src/test/resources/fixtures/forge_digits_expected.json (LOCAL ONLY, git-ignored;
              ForgeDigitsParityTest skips when the file or calib/ is missing)
 """
@@ -148,7 +149,7 @@ def cmd_synthetic(out_file):
 
 
 # storage lines: (text, frame width); the line is built from the digit samples at an 11 px pitch
-STORAGE_LINES = (('85/380', PC_W), ('0/300', PC_W), ('300/300', PC_W), ('99/1000', PC_W), ('47/120', 1206),
+STORAGE_LINES = (('85/380', PC_W), ('0/300', PC_W), ('300/300', PC_W), ('99/1000', PC_W), ('999/1280', PC_W), ('47/120', 1206),
                  ('9/96', 1207), ('12/', PC_W), ('1/2/3', PC_W), ('50/40', PC_W), ('', PC_W))
 STORAGE_BG = 230                                    # light background: ink 25, under DIGIT_INK
 
@@ -370,7 +371,8 @@ def cmd_expected(out_file):
 # ---------------------------------------------------------------------------------------------------------- digits
 def cmd_digits(out_file):
     samples = forge.load_digit_samples()
-    sets = [('phone_rec', 1), ('rec1', 1), ('user', 1), ('rec1280', 8), ('user1280', 1), ('challenge1280', 1)]
+    sets = [('phone_rec', 1), ('rec1', 1), ('user', 1), ('rec1280', 8), ('user1280', 1), ('challenge1280', 1),
+            ('request/phone', 1)]          # request/phone: 2400x1080 shots, two with a 4-digit line (1080/1370)
     frames = []
     for folder, step in sets:
         paths = sorted(glob.glob(os.path.join(CALIB, folder, '*.png')))[::step]

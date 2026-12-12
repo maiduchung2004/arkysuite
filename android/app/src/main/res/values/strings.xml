@@ -248,6 +248,9 @@
     <string name="forge_tile_fevers">FEVER %1$s</string>
     <string name="forge_tile_challenges">Challenge won %1$s</string>
     <string name="forge_tile_missions">Mission %1$s</string>
+    <string name="forge_tile_requests">Request %1$s</string>
+    <string name="lbl_server">Server</string>
+    <string name="tip_server">Used to know when Requests start again each day.</string>
     <string name="sec_tasks">Tasks</string>
     <string name="sec_forge_limits">Limits</string>
     <string name="opt_sell">Sell items</string>
@@ -257,6 +260,7 @@
     <string name="opt_challenge">Challenge</string>
     <string name="opt_fever">FEVER</string>
     <string name="opt_missions">Claim Missions</string>
+    <string name="opt_requests">Requests</string>
     <string name="lbl_check_every">Look again every (seconds)</string>
     <string name="lbl_max_minutes">Stop after (minutes)</string>
     <string name="msg_forge_tap_help">• Random tap delay: waits at least 50–150 ms before each tap and holds for 50–100 ms. When off, taps right away (0 ms delay, 45 ms hold).\n\n• Random tap offset: each tap lands at a random spot inside the button instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
@@ -266,8 +270,8 @@
     <string name="hist_forge_no_effect">A tap changed nothing</string>
     <string name="hist_forge_popup_stuck">A popup did not close</string>
     <string name="hist_forge_sell_not_less">Storage not emptied by Sell All</string>
-    <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge won %4$s · Mission %5$s</string>
-    <string name="log_forge_summary">Summary: sold %1$s times · %2$s upgrades · FEVER %3$s · Challenge won %4$s, lost %5$s · Mission %6$s · %7$s</string>
+    <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge won %4$s · Mission %5$s · Request %6$s</string>
+    <string name="log_forge_summary">Summary: sold %1$s times · %2$s upgrades · FEVER %3$s · Challenge won %4$s, lost %5$s · Mission %6$s · Request %7$s · %8$s</string>
 
     <string name="stop_forge_time_up">Ran for %1$s min: stopped.</string>
     <string name="err_forge_not_forge">The Artena\'s Idle Forge screen is not open: open the event screen, then press Start.</string>
@@ -300,6 +304,10 @@
     <string name="log_forge_challenge_lost">Challenge lost (time %1$s): pressed Back. Trying again in %2$s s, once all upgrades are bought.</string>
     <string name="log_forge_challenge_not_lit">All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press it, looking again in %1$s min.</string>
     <string name="log_forge_mission">Claimed a Mission reward (time %1$s).</string>
+    <string name="log_forge_request">Claimed the finished Requests (time %1$s).</string>
+    <string name="log_forge_request_none">Request has nothing to claim: looking again in 5 min.</string>
+    <string name="log_forge_request_unchanged">The Request rewards did not change after the tap: looking again in 5 min.</string>
+    <string name="log_forge_request_done_today">Requests are done for today: looking again after the reset at %1$s.</string>
     <string name="log_forge_popup_closed">Closed the %1$s popup.</string>
     <string name="log_forge_stop_requested">Stopping after the current step (press Stop again to stop now).</string>
     <string name="wait_forge_game">The game is not in front (%1$s): waiting for it to come back.</string>
@@ -324,6 +332,7 @@
     <string name="log_forge_what_close_upgrade">the space above the Upgrade panel</string>
     <string name="log_forge_what_scroll">the card list (to scroll it)</string>
     <string name="log_forge_what_mission">the Mission card</string>
+    <string name="log_forge_what_request_card">a finished Request card</string>
     <string name="log_forge_zone_back">the back arrow</string>
     <string name="log_forge_zone_help">the \"?\" button</string>
     <string name="log_forge_zone_mission">the Mission card</string>
@@ -340,6 +349,7 @@
     <string name="log_forge_job_challenge">Challenge</string>
     <string name="log_forge_job_fever">FEVER</string>
     <string name="log_forge_job_missions">missions</string>
+    <string name="log_forge_job_requests">requests</string>
     <string name="log_forge_job_none">nothing (every task is off)</string>
     <!-- UX round 12/12: result notifications, delete diagnostics confirm, settings autosave -->
     <string name="notif_channel_done">Run finished</string>

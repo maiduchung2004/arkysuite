@@ -4,7 +4,7 @@
 
 Plays the *Epic Seven* event of the same name for you on **Steam** (the PC client only, no emulator): it sells the
 storage when it is full (or when it holds the number of items you set), buys upgrades, starts **FEVER**, plays the **Challenge** when it is ready and claims Mission
-rewards.
+and Request rewards.
 It clicks in the background: other windows may cover the game, and your mouse stays free.
 
 On a phone, use the Android app: see [Install](../README.md#install).
@@ -19,7 +19,8 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 ## Use
 
 1. Open the **Artena's Idle Forge** event screen in the game (Steam).
-2. Under **Tasks**, turn on what the tool should do (all except Requests are on by default).
+2. Under **Tasks**, choose your **Server** first (default Global): the tool uses it to know when Requests start again
+   each day. Then turn on what the tool should do (all are on by default).
    Optional: **Sell at (items)** under **Sell items** sells as soon as the storage holds that many items (blank = only when it is full).
 3. Optional: **Look again every (seconds)** (default 5) and **Stop after (minutes)** (blank = no limit).
 4. Press **Start**. The tool keeps working until you press **Stop** or **F9**.
@@ -39,7 +40,7 @@ stays quiet. The progress bar shows only when **Stop after (minutes)** is set. T
 | Challenge | When the 4 dots under **Challenge** are green, it opens the popup and presses **Challenge** only if the button is lit; otherwise it closes the popup and looks again later. During the Challenge it clicks nothing. If the Challenge is won, it presses **Confirm**; if it is lost, it presses **Back** (never **Retry**) and tries again after 1 minute, once all upgrades are bought |
 | FEVER | Presses the **FEVER** ring when it shows 100% and Artena still has at least about a quarter of her stamina (the game ignores FEVER while she is tired) |
 | Claim Missions | When the Mission card at the top right glows (the mission is done), it clicks the card once to claim the reward |
-| Requests | **Not supported yet** (the switch stays off and greyed out): the tool never presses **Request** |
+| Requests | When the **Request** button shows an orange dot (a *Daily Delivery* request is finished), it opens the popup and clicks the leftmost finished card once: the game gives the rewards of every finished request at once. Then it closes the popup. Requests are claimed once per in-game day: after a claim, the tool does not open Request again until the daily reset of the chosen **Server**, even after a restart. If there is nothing to claim, it looks again after 5 minutes. It never opens the *Special Delivery* tab |
 
 It also closes the *Forge Level Up*, *Crafting Info*, *Storage* and *Request* popups with *Tap to close.*
 
@@ -55,8 +56,9 @@ It also closes the *Forge Level Up*, *Crafting Info*, *Storage* and *Request* po
 
 - It clicks only on screens it recognises, and never presses the same confirm button twice. If a press changes nothing,
   it stops (only the Upgrade and FEVER buttons, which buy nothing, are pressed once more first).
-- It never clicks **Exchange** (it spends Gold coins), the back arrow, the **?** button, **Request**, **Retry**, the
-  skill circles or **Strike** / **Auto Forging**, and it clicks the Mission card only to claim a reward. Every click is checked against these areas first.
+- It never clicks **Exchange** (it spends Gold coins), the back arrow, the **?** button, **Retry**, the skill circles or
+  **Strike** / **Auto Forging**. It clicks the Mission card only to claim a reward, and **Request** only to claim
+  finished Requests (never the *Special Delivery* tab). Every click is checked against these areas first.
 - It stops after a few seconds, without clicking, on an unknown popup, an unknown screen, a game warning or a lost connection, and
   saves the last screenshots to `logs\diag\`.
 - It waits while you move your mouse over the game.

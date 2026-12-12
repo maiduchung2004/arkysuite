@@ -9,8 +9,10 @@ import io.github.maiduchung2004.arkysuite.core.vision.Rect
  * The phone UI is the PC UI spread over a wider frame: each element moves right by the offset of its group
  * (android-idle-forge spec section 2):
  *  - [tl] top-left: title, back arrow, "?" (and the event timer);
- *  - [col] left column: Upgrade button and its orange badge, Request, Exchange, the run-screen Retry button;
- *  - [c] centre = (baseW - 966) / 2: popups, Challenge label and dots, stamina ring, storage, FEVER, Crafting Info;
+ *  - [col] left column: Upgrade button and its orange badge, Request and its orange dot, Exchange, the run-screen Retry
+ *    button;
+ *  - [c] centre = (baseW - 966) / 2: popups (also the Request cards and their dots), Challenge label and dots, stamina
+ *    ring, storage, FEVER, Crafting Info;
  *  - [r] right: Mission card, skill circles, Strike / Auto Forging.
  * WIDE regions (the Upgrade header search band, the price row, the card panel) span the whole width when baseW > 966.
  * On a 966-wide frame every offset is 0 and every value is exactly forge.py's ([PC]).
@@ -50,12 +52,18 @@ class ForgeLayout private constructor(
     val CHALLENGE_BTN_BAND = sh(400, 452, 566, 468, c)
     val CHALLENGE_BTN_TEXT = sh(440, 466, 526, 490, c)
     val FULL_BADGE_REGION = sh(640, 420, 770, 465, c)
-    /** The storage line "N/cap" under the storage box ([StorageCount]). */
-    val STORAGE_COUNT_REGION = sh(645, 458, 733, 486, c)
+    /** The storage line "N/cap" under the storage box ([StorageCount]), right-aligned at 725. Left edge 638 (the storage
+     *  icon ends at 635): the longest line, "1080/1370", starts at 642 and its first window needs 4 px more on the left. */
+    val STORAGE_COUNT_REGION = sh(638, 458, 733, 486, c)
     val FEVER_TEXT_REGION = sh(735, 478, 825, 520, c)
     /** FEVER_GLOW_X x FEVER_GLOW_ROWS: the orange fire along the bottom while Fever runs. */
     val FEVER_GLOW = Rect(300 + c, 533, 620 + c, 543)
     val UPGRADE_BADGE_BOX = sh(50, 285, 82, 328, col)
+    /** The orange dot on the Request button while a finished Request can be claimed. */
+    val REQUEST_DOT_BOX = sh(16, 392, 42, 416, col)
+    /** The band of the Request popup (Daily Delivery) where a finished card shows an orange dot at the top-left of its
+     *  reward icon (the list may be scrolled sideways, so the dots are searched along the whole band). */
+    val REQUEST_DOT_BAND = sh(100, 327, 868, 348, c)
     val CHALLENGE_DOTS: List<Pair<Int, Int>> = listOf(455, 473, 492, 510).map { Pair(it + c, 115) }
     /** On a [provisional] layout widened over every col [plausibleLock] accepts, so a Challenge in progress is seen
      *  before the lock. */
@@ -82,6 +90,8 @@ class ForgeLayout private constructor(
     val BACK_BTN = p(440, 392, c)
     val CONFIRM_BTN = p(483, 390, c)
     val MISSION_TAP = p(843, 92, r)
+    /** The Request button: inside the 'request' no-tap area, allowed only for this one tap. */
+    val REQUEST_BTN = p(54, 420, col)
     val FEVER_TAP = p(778, 486, c)
     val SCROLL_FROM = 800 + c
     val SCROLL_TO = 120 + c
@@ -146,6 +156,11 @@ class ForgeLayout private constructor(
         val x = ax + PRICE_TAP_DX
         return x - sx >= UPGRADE_PANEL_X.first && x + sx < UPGRADE_PANEL_X.second
     }
+
+    /** The claim tap on the Request card whose reward dot is at x [dotX]: the item picture of that card, its x clamped
+     *  so that the tap box with its largest random offset stays left of the skill circles and the "<" / ">" areas. */
+    fun requestCardTap(dotX: Int): Pair<Int, Int> =
+        Pair(minOf(dotX + REQUEST_CARD_DX, REQUEST_CARD_MAX_X + c), REQUEST_CARD_Y)
 
     /** forge.card_region: the card whose price button is at x (clamped to the frame width). */
     fun cardRegion(x: Int): Rect = Rect(maxOf(0, x - CARD_HALF_W - 20), CARD_ROWS.first, minOf(baseW, x + CARD_HALF_W - 20), CARD_ROWS.second)
@@ -259,6 +274,16 @@ class ForgeLayout private constructor(
         const val RETRY_THRESHOLD = 0.85
         const val FULL_THRESHOLD = 0.80
         const val BADGE_MIN_PIXELS = 25
+        /** Orange pixels the Request button dot needs (about 46-50 at base scale on the phone, 74 on the PC). */
+        const val REQUEST_DOT_MIN = 15
+        /** ... and fewer white pixels (min(B, G, R) > 200) than this: an orange "N" badge has a white letter. */
+        const val REQUEST_DOT_WHITE = 5
+        /** Orange pixels one card dot of the Request popup needs (about 42-46 on the phone, 54-59 on the PC). */
+        const val REQUEST_CARD_DOT_MIN = 20
+        /** Request card tap: x = dot x + 22 (the card centre), y 228 (the item picture), x at most 845 + c. */
+        const val REQUEST_CARD_DX = 22
+        const val REQUEST_CARD_Y = 228
+        const val REQUEST_CARD_MAX_X = 845
         const val GLOW_ORANGE = 0.20
         const val MISSION_GLOW = 0.17
         const val MISSION_CHANGED = 18.0
@@ -286,7 +311,9 @@ class ForgeLayout private constructor(
             "storage" to Pair(25, 5), "sell_all" to Pair(40, 8), "upgrade_btn" to Pair(8, 8),
             "close_upgrade" to Pair(10, 8), "challenge_label" to Pair(25, 5), "challenge_btn" to Pair(35, 6),
             "fever" to Pair(8, 8), "price" to Pair(6, 4), "tap_close" to Pair(20, 3), "back_btn" to Pair(10, 8),
-            "confirm_btn" to Pair(12, 6), "mission" to Pair(30, 10),
+            "confirm_btn" to Pair(12, 6), "mission" to Pair(30, 10), "request_btn" to Pair(8, 8),
+            // y 10, not 15: y 228 + 15 would reach the "<" / ">" no-tap areas (y 240) of a scrolled list's edge cards
+            "request_card" to Pair(20, 10),
         )
     }
 }

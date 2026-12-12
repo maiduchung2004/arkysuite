@@ -102,6 +102,7 @@ STRINGS = {
     'what_close_upgrade': {'en': 'the space above the Upgrade panel', 'vi': 'chỗ trống phía trên bảng Upgrade'},
     'what_scroll': {'en': 'the card list (to scroll it)', 'vi': 'danh sách thẻ (để cuộn)'},
     'what_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
+    'what_request_card': {'en': 'a finished Request card', 'vi': 'thẻ Request đã xong'},
     # vùng cấm bấm trong lỗi err_forbidden_tap (forge.ZONE_KEYS)
     'zone_back': {'en': 'the back arrow', 'vi': 'mũi tên quay lại'},
     'zone_help': {'en': 'the "?" button', 'vi': 'nút "?"'},
@@ -150,6 +151,18 @@ STRINGS = {
         'en': 'Challenge lost (time {n}): pressed Back. Trying again in {secs} s, once all upgrades are bought.',
         'vi': 'Thua Challenge (lần {n}): đã bấm Back. Đánh lại sau {secs} giây, khi đã mua hết nâng cấp.'},
     'log_mission': {'en': 'Claimed a Mission reward (time {n}).', 'vi': 'Đã nhận thưởng Mission (lần {n}).'},
+    'log_request': {
+        'en': 'Claimed the finished Requests (time {n}).',
+        'vi': 'Đã nhận thưởng các Request đã xong (lần {n}).'},
+    'log_request_none': {
+        'en': 'Request has nothing to claim: looking again in 5 min.',
+        'vi': 'Request không có gì để nhận: 5 phút nữa xem lại.'},
+    'log_request_unchanged': {
+        'en': 'The Request rewards did not change after the tap: looking again in 5 min.',
+        'vi': 'Thưởng Request không đổi sau khi bấm: 5 phút nữa xem lại.'},
+    'log_request_done_today': {
+        'en': 'Requests are done for today: looking again after the reset at {time}.',
+        'vi': 'Đã nhận Request hôm nay: xem lại sau giờ reset lúc {time}.'},
     'err_challenge_stuck': {
         'en': 'The Challenge screen stayed for more than {secs} s without a result: stopped.',
         'vi': 'Màn Challenge kéo dài quá {secs} giây mà chưa có kết quả: dừng.'},
@@ -194,7 +207,10 @@ STRINGS = {
     'tip_opt_fever': {
         'en': 'Presses FEVER at 100% while Artena has at least 1/4 stamina.',
         'vi': 'Bấm FEVER khi đủ 100% và Artena còn ít nhất 1/4 thể lực.'},
-    'tip_not_supported': {'en': 'Not supported yet', 'vi': 'Chưa hỗ trợ'},
+    'lbl_server': {'en': 'Server', 'vi': 'Máy chủ'},
+    'tip_server': {
+        'en': 'Used to know when Requests start again each day.',
+        'vi': 'Dùng để biết lúc Request bắt đầu lại mỗi ngày.'},
     'lbl_sell_at': {'en': 'Sell at (items)', 'vi': 'Bán khi kho có (món)'},
     'tip_sell_at': {
         'en': 'Empty or 0: sell only when the storage is full.',
@@ -235,6 +251,7 @@ STRINGS = {
     'card_fevers': {'en': 'FEVER', 'vi': 'FEVER'},
     'card_challenges': {'en': 'Challenge won', 'vi': 'Thắng Challenge'},
     'card_missions': {'en': 'Mission', 'vi': 'Mission'},
+    'card_requests': {'en': 'Request', 'vi': 'Request'},
     'jobs_line': {'en': 'Tasks: {jobs}', 'vi': 'Việc cần làm: {jobs}'},
     'run_line': {'en': 'Running for {time} · now: {screen}', 'vi': 'Đã chạy {time} · đang ở: {screen}'},
     'run_line_limit': {

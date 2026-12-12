@@ -67,6 +67,12 @@ class FakeForge(
     var count: Int? = null,                     // items on the storage line "N/cap" (null: the line is never read)
     val cap: Int = 300,
     val sellKeepsCount: Boolean = false,        // Sell All closes the storage but the line still shows as many items
+    var reqDone: Int = 0,                       // finished, unclaimed Request cards (dots in the popup)
+    var reqDot: Boolean = reqDone > 0,          // the orange dot on the main screen's Request button
+    val reqDotStays: Boolean = false,           // the button dot stays after the claim (phone sample)
+    val ignoreRequest: Boolean = false,         // the claim tap changes nothing
+    var reqShift: Int = 0,                      // the Request card list is scrolled this many px left
+    val reqHideFrames: Int = 0,                 // after an ignored claim tap the dots vanish for this many frames
 ) {
     class Card(val id: Int, var buys: Int, var level: Int = 0)
 
@@ -75,6 +81,8 @@ class FakeForge(
         val tired: Boolean, val low: Boolean, val missionIdx: Int, val glow: Boolean,
         val cards: List<Triple<Int, Boolean, Int>>,      // visible (id, arrow shown, level)
         val count: Pair<Int, Int>? = null,               // what storageCount reads on this frame
+        val reqDot: Boolean = false,
+        val reqDots: List<Int> = emptyList(),
     )
 
     data class Tap(val state: String, val x: Double, val y: Double, val at: Long)
@@ -158,6 +166,12 @@ class FakeForge(
 
     /** Python CARD_X0 + CARD_PITCH * i (+ the centre offset on the phone). */
     fun cardX(i: Int) = 105 + 170 * i + c
+    /** x of the reward dot of Request card i (pitch 159, first card centre 184; dot = centre - 22). */
+    fun reqDotX(i: Int) = 162 + 159 * i + c - reqShift
+    fun reqDots(): List<Int> = (0 until reqDone).map { reqDotX(it) }
+    /** Request claim taps seen. */
+    var reqClaims = 0
+    private var reqHide = 0
     val tapClose = Pair(483 + c, 523)
 
     private fun near(x: Double, y: Double, p: Pair<Int, Int>, tol: Pair<Int, Int>) =
@@ -223,7 +237,8 @@ class FakeForge(
             val img = Img(1, 1, 1, ByteArray(1))
             val dark = blink && clock.t % 1000 < 500
             snaps[img] = Snap(state, full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
-                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark, it.level) }, count?.let { Pair(it, cap) })
+                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark, it.level) }, count?.let { Pair(it, cap) },
+                reqDot, if (reqHide > 0 && state == "request") { reqHide--; emptyList() } else reqDots())
             return img
         }
 
@@ -235,6 +250,7 @@ class FakeForge(
         val names = if (state == "upgrade") panelForbidden else mainForbidden.keys
         for (name in names) {
             if (name == "mission" && state == "main" && glowing) continue
+            if (name == "request" && state == "main" && reqDot) continue
             if (mainForbidden.getValue(name).contains(x, y)) violation("$state: click ($x, $y) in $name")
         }
     }
@@ -290,6 +306,7 @@ class FakeForge(
         return when (state) {
             "main" -> when {
                 glowing && near(x, y, l.MISSION_TAP, s.getValue("mission")) -> "mission"
+                reqDot && near(x, y, l.REQUEST_BTN, s.getValue("request_btn")) -> "request_btn"
                 near(x, y, l.STORAGE_TAP, s.getValue("storage")) -> "storage"
                 near(x, y, l.FEVER_TAP, s.getValue("fever")) -> "fever"
                 near(x, y, l.CHALLENGE_LABEL, s.getValue("challenge_label")) -> "challenge_label"
@@ -303,6 +320,9 @@ class FakeForge(
                 else if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
             "challenge_failed" -> if (near(x, y, l.BACK_BTN, s.getValue("back_btn"))) "back" else "stray"
             "challenge_success" -> if (near(x, y, l.CONFIRM_BTN, s.getValue("confirm_btn"))) "confirm" else "stray"
+            // only the item picture of a finished card (never the tabs, the timer or the reward icons below y 250)
+            "request" -> if (reqDots().any { abs(x - (it + 22)) <= 60 } && y >= 200 && y <= 250) "request_card"
+                else if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
             else -> if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
         }
     }
@@ -331,6 +351,7 @@ class FakeForge(
                     else if (!ignoreFever) fever = "active"
                 }
                 "challenge_label" -> { record("challenge_label", x, y); state = "challenge" }
+                "request_btn" -> { record("request_btn", x, y); state = "request" }
                 "upgrade_btn" -> {
                     record("upgrade_btn", x, y)
                     if (dropUpgradeTaps > 0) { dropUpgradeTaps--; return }
@@ -395,7 +416,21 @@ class FakeForge(
                 afterBack = "success"
                 state = "run"; dots = 0; lit = false; until["run"] = now + 300
             } else stray(x, y)
-            "levelup", "crafting", "request" -> if (name == "tap_close") {
+            "request" -> when (name) {
+                "request_card" -> {
+                    record("request_card", x, y)
+                    reqClaims++
+                    if (reqClaims > 1 && ignoreRequest) violations.add("Request card tapped twice")
+                    if (ignoreRequest) reqHide = reqHideFrames
+                    if (!ignoreRequest) {
+                        reqDone = 0
+                        if (!reqDotStays) reqDot = false
+                    }
+                }
+                "tap_close" -> { record("tap_close", x, y); state = "main" }
+                else -> stray(x, y)
+            }
+            "levelup", "crafting" -> if (name == "tap_close") {
                 record("tap_close", x, y); state = "main"
             } else stray(x, y)
             else -> stray(x, y)
@@ -542,6 +577,8 @@ class FakeForge(
         override fun upgradeBadge(img: Img): Boolean = snap(img).badge
         override fun challengeDots(img: Img): Int = snap(img).dots
         override fun missionGlow(img: Img): Double = if (snap(img).glow) 0.3 else 0.1
+        override fun requestDot(img: Img): Boolean = snap(img).let { it.state == "main" && it.reqDot }
+        override fun requestCardDots(img: Img): List<Int> = snap(img).let { if (it.state == "request") it.reqDots else emptyList() }
         override fun sellAllReady(img: Img): Boolean = snap(img).state == "storage"
         override fun buttonStyle(img: Img): ButtonStyle = ButtonStyle(100.0, 50.0, 80)
         override fun challengeButton(img: Img): ButtonState? = snap(img).let {

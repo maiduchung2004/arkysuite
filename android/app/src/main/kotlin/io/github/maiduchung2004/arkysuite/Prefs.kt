@@ -10,6 +10,8 @@ import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 
 /** SharedPreferences "settings" with the English keys of SPEC.md 1.7 `Settings` (snake_case). */
@@ -67,11 +69,17 @@ object Prefs {
     const val FORGE_CHALLENGE = "forge_challenge"
     const val FORGE_FEVER = "forge_fever"
     const val FORGE_MISSIONS = "forge_missions"
+    const val FORGE_REQUESTS = "forge_requests"
     const val FORGE_CHECK_EVERY = "forge_check_every"
     const val FORGE_MAX_MINUTES = "forge_max_minutes"
     const val FORGE_SELL_AT = "forge_sell_at"
     const val FORGE_RANDOM_DELAY = "forge_random_delay"
     const val FORGE_RANDOM_OFFSET = "forge_random_offset"
+    /** Game server of the Requests' daily reset (ForgeServers names; unknown -> Global). */
+    const val FORGE_SERVER = "forge_server"
+    /** Request day mark "<server>|<in-game date>" written by the bot after a claim (kept apart from [Forge], so a
+     *  settings save never writes an old mark back). */
+    const val FORGE_REQUEST_DAY = "forge_request_day"
 
     /** Smallest "Look again every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
     const val FORGE_MIN_CHECK_EVERY = 3.0
@@ -106,13 +114,26 @@ object Prefs {
                 challenge = p.getBoolean(FORGE_CHALLENGE, d.challenge),
                 fever = p.getBoolean(FORGE_FEVER, d.fever),
                 missions = p.getBoolean(FORGE_MISSIONS, d.missions),
+                requests = p.getBoolean(FORGE_REQUESTS, d.requests),
                 checkEverySec = if (every >= FORGE_MIN_CHECK_EVERY) every else d.checkEverySec,
                 maxMinutes = if (mins > 0) mins else 0.0,
                 sellAt = p.getInt(FORGE_SELL_AT, d.sellAt).coerceAtLeast(0),
+                server = ForgeServers.normalize(p.getString(FORGE_SERVER, d.server)),
             ),
             randomDelay = p.getBoolean(FORGE_RANDOM_DELAY, false),
             randomOffset = p.getBoolean(FORGE_RANDOM_OFFSET, false),
         )
+    }
+
+    /** The Idle Forge Request day mark in the preferences (the bot reads and writes it from its thread). */
+    fun forgeDayStore(ctx: Context): ForgeDayStore {
+        val app = ctx.applicationContext
+        return object : ForgeDayStore {
+            override fun requestDay(): String? = sp(app).getString(FORGE_REQUEST_DAY, null)
+            override fun setRequestDay(value: String) {
+                sp(app).edit().putString(FORGE_REQUEST_DAY, value).apply()
+            }
+        }
     }
 
     /** "Sell at (items)": blank = 0, else a whole number >= 0 (digits only, fits an Int); null when invalid. */
@@ -131,9 +152,11 @@ object Prefs {
             .putBoolean(FORGE_CHALLENGE, s.challenge)
             .putBoolean(FORGE_FEVER, s.fever)
             .putBoolean(FORGE_MISSIONS, s.missions)
+            .putBoolean(FORGE_REQUESTS, s.requests)
             .putFloat(FORGE_CHECK_EVERY, s.checkEverySec.toFloat())
             .putFloat(FORGE_MAX_MINUTES, s.maxMinutes.toFloat())
             .putInt(FORGE_SELL_AT, s.sellAt.coerceAtLeast(0))
+            .putString(FORGE_SERVER, ForgeServers.normalize(s.server))
             .putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
             .putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)
             .apply()

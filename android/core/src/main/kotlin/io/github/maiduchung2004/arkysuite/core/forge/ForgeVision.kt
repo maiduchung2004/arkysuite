@@ -58,6 +58,10 @@ interface ForgeVision {
     fun challengeDots(img: Img): Int
     fun missionGlow(img: Img): Double
     fun missionClaimable(img: Img): Boolean = missionGlow(img) >= ForgeLayout.MISSION_GLOW
+    /** The orange dot on the Request button of the forge main screen (something finished may be claimed). */
+    fun requestDot(img: Img): Boolean
+    /** x centres of the orange dots of the finished cards in the Request popup (Daily Delivery), left to right. */
+    fun requestCardDots(img: Img): List<Int>
     fun sellAllReady(img: Img): Boolean
     fun buttonStyle(img: Img): ButtonStyle
     /** LIT / OFF, or null when not sure (never pressed). */
