@@ -9,6 +9,11 @@ import io.github.maiduchung2004.arkysuite.core.text.LogEvent
  *  May throw [BotError] with TOO_SMALL / UNSUPPORTED_SCREEN / CAPTURE_STOPPED / SCREEN_OFF. */
 interface FrameSource {
     fun grab(): Img?
+
+    /** A frame for a look while the gate is shut (IdleForgeBot.waitForGame): null, with nothing counted or thrown,
+     *  while the display is portrait (the game is surely not in front; a grab would count towards the relock
+     *  timeout and stop the run). Otherwise [grab]. */
+    fun peek(): Img? = grab()
     val geometry: Geometry?
     /** The floating panel's rect in device px while it is attached (null = none). The bot never taps inside it. */
     val panelRect: IntRect? get() = null
@@ -33,6 +38,21 @@ interface ForegroundGate {
 
     /** What is in front, for the log; [NO_SIGNAL] when the service runs but has seen no window yet. */
     fun topPackage(): String?
+
+    /**
+     * While the gate is shut by a window that covers the whole screen and is known to send a late window-state event
+     * after the game came back (the home screen, one of our own screens): a token for that last event, else null.
+     * Only then may the frames reopen the gate ([confirmGame]): if that window really were in front, the game could
+     * not be in the frame.
+     */
+    fun staleToken(): Long? = null
+
+    /** The frames showed the game while [staleToken] stayed [token]: open the gate until the next window event.
+     *  False when a newer window event came meanwhile; nothing changes then. */
+    fun confirmGame(token: Long): Boolean = false
+
+    /** The last window-state events (time, package, class, tracked or ignored), for the run log. */
+    fun recentEvents(): List<String> = emptyList()
 
     companion object {
         /** topPackage() while the accessibility service is connected but no window-state event came yet (e.g. just

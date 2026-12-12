@@ -199,10 +199,39 @@ class IdleForgeBot(
         // The argument is ForegroundGate.NO_SIGNAL ("switch away from the game and open it again") when the
         // service has seen no window yet; the panel shows this line as its message.
         log("wait_forge_game", listOf(io.gate.topPackage() ?: "none"), Level.WARN)
+        traceWindowEvents()
         emit()
+        // A late window event (MIUI's home screen as it stops, our own screen after it launched the game) can shut
+        // the gate while the game is back in front, and the game sends no event after that. Only while such a window
+        // shut it, the frames may reopen it: GAME_SEEN_FRAMES sure forge frames in a row, GAME_SEEN_EVERY apart,
+        // the first one GAME_SEEN_EVERY after the wait began, all under the same window event.
+        var token: Long? = null
+        var seen = 0
+        var nextLook = since + GAME_SEEN_EVERY
         try {
             while (!io.gate.gameOnTop()) {
                 if (gracefulFlag) throw StopRequested()     // nothing can be finished without the game
+                if (now() >= nextLook) {
+                    nextLook = now() + GAME_SEEN_EVERY
+                    val t = io.gate.staleToken()
+                    if (t != token) {
+                        token = t
+                        seen = 0
+                    }
+                    if (t != null) {
+                        // a look must never end the run (the wait used to read no frame at all): a frame the
+                        // source refuses (another app's size or bars) is no frame
+                        val img = try { io.frames.peek() } catch (e: BotError) { null }
+                        seen = if (img != null && vision.gameVisible(img)) seen + 1 else 0
+                        if (seen >= GAME_SEEN_FRAMES) {
+                            seen = 0
+                            if (io.gate.confirmGame(t)) {
+                                trace("gate: the forge shows in $GAME_SEEN_FRAMES frames under a late window event: reopened")
+                                traceWindowEvents()
+                            }
+                        }
+                    }
+                }
                 io.sleeper.sleep(GATE_POLL)
             }
         } finally {
@@ -215,6 +244,10 @@ class IdleForgeBot(
         }
         log("log_forge_game_back")
         nap(GAME_BACK_SETTLE)
+    }
+
+    private fun traceWindowEvents() {
+        for (e in io.gate.recentEvents()) trace("window $e")
     }
 
     private fun watchTouch() {
@@ -1067,6 +1100,9 @@ class IdleForgeBot(
         /** forge wait_restored: pause after the game is back in front. */
         const val GAME_BACK_SETTLE = 1_000L
         const val GATE_POLL = 200L
+        /** Reopening a gate shut by a late window event (waitForGame): frames in a row, and the time between them. */
+        const val GAME_SEEN_FRAMES = 3
+        const val GAME_SEEN_EVERY = 600L
         const val IDLE_SLICE = 200L
         const val WAIT_SLICE = 100L
         // Android

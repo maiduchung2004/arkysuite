@@ -393,6 +393,12 @@ class CaptureFrameSource : FrameSource {
         return Img(cw, ch, 3, out)
     }
 
+    override fun peek(): Img? {
+        val real = realSize?.invoke()
+        if (real != null && real.first < real.second) return null
+        return grab()
+    }
+
     override fun grab(): Img? {
         stopReason?.let { throw BotError(it) }
         // The display itself must still have the sides the capture was made for (a missed or late size callback would

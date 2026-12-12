@@ -132,6 +132,17 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     fun isConnectionError(img: Img): Boolean =
         ColorChecks.connectionBand(img, ShopLayout.PC) && ColorChecks.connectionPlain(img, ShopLayout.PC)
 
+    override fun gameVisible(img: Img): Boolean {
+        if (img.width < ForgeLayout.PC_W) return false
+        val saved = layout
+        if (saved.baseW != img.width) layout = ForgeLayout.provisional(img.width)
+        try {
+            return screen(img) in ForgeScreen.SURE
+        } finally {
+            layout = saved
+        }
+    }
+
     override fun screen(img: Img): ForgeScreen? {
         if (isConnectionError(img)) return ForgeScreen.CONNECTION
         popup(img)?.let { return it }

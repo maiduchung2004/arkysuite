@@ -304,6 +304,9 @@ enum class ForgeScreen(val id: String) {
         val POPUPS = setOf(STORAGE, LEVELUP, CRAFTING, REQUEST, CHALLENGE)
         /** Challenge result popups: Back / Confirm. */
         val RESULTS = setOf(CHALLENGE_FAILED, CHALLENGE_SUCCESS)
+        /** Screens told by two marks or more (not COVERED: the title alone; not CONNECTION: any app's error band):
+         *  the frame really shows the forge ([ForgeVision.gameVisible]). */
+        val SURE = POPUPS + RESULTS + setOf(UPGRADE, MAIN, CHALLENGE_RUN)
         /** Name key of a screen, null = unknown. */
         fun keyOf(s: ForgeScreen?): String = s?.key ?: "log_forge_scr_unknown"
     }

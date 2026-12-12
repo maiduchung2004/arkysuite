@@ -28,7 +28,7 @@ object A11yForegroundGate : ForegroundGate {
     }
 
     override fun gameOnTop(): Boolean =
-        TapService.current() != null && GamePackages.matches(TapService.topPackage, patterns)
+        TapService.current() != null && (GamePackages.matches(TapService.topPackage, patterns) || TapService.gameConfirmed())
 
     /** The package (and window class) in front; [ForegroundGate.NO_SIGNAL] while the service is connected but has
      *  seen no window yet (after a reinstall it needs the game window to open again); "none (service=false)" when
@@ -37,8 +37,15 @@ object A11yForegroundGate : ForegroundGate {
         val pkg = TapService.topPackage
             ?: return if (TapService.current() != null) ForegroundGate.NO_SIGNAL else "none (service=false)"
         val cls = TapService.topClass
-        return if (cls.isNullOrBlank()) pkg else "$pkg ($cls)"
+        val seen = if (TapService.gameConfirmed()) ", the game seen in the frames" else ""
+        return if (cls.isNullOrBlank()) "$pkg$seen" else "$pkg ($cls$seen)"
     }
+
+    override fun staleToken(): Long? = TapService.staleToken()
+
+    override fun confirmGame(token: Long): Boolean = TapService.confirmGame(token)
+
+    override fun recentEvents(): List<String> = TapService.recentEvents()
 }
 
 /** Time windows of our own gestures, so PanelTouchWatch does not count them as the user's touches (SPEC 5.2 step 5).
