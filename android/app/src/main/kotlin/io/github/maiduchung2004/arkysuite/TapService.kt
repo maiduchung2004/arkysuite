@@ -169,7 +169,7 @@ class TapService : AccessibilityService() {
         private var confirmedSeq = -1L
 
         /** The frames showed the game while [staleToken] stayed [token]: the game counts as in front until the next
-         *  window event (any event moves [eventSeq]). Needs no stored game package. False when another event came
+         *  window event (any tracked event moves [eventSeq]). Needs no stored game package. False when another event came
          *  meanwhile; nothing changes then. */
         fun confirmGame(token: Long): Boolean {
             val svc = instance?.get() ?: return false

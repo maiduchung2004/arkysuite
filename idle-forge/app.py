@@ -1,6 +1,6 @@
 """Giao diện Artena's Idle Forge (sự kiện "Artena's Idle Forge" của Epic Seven, chỉ bản Steam): cùng kiểu với Auto Repeat Battle
 (ui_style.py: nút, công tắc, khung bo góc; nền Sáng / Tối; cỡ / ghim cửa sổ game; nhịp / vị trí click ngẫu nhiên; thanh
-theo dõi thu nhỏ; âm báo; lịch sử; Báo lỗi / Góp ý), bỏ phần Giả lập. Cột trái: Game, Việc cần làm (mỗi việc một công
+theo dõi thu nhỏ; âm báo; lịch sử; Báo lỗi / Góp ý), bỏ phần Giả lập. Cột trái: Game, Việc cần làm (máy chủ, mỗi việc một công
 tắc, ô ngưỡng bán dưới công tắc Bán đồ), Giới hạn, Tuỳ chọn; cột phải: số lần bán / nâng cấp / FEVER / Challenge, thời gian, Nhật ký, Lịch sử."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import hub_link
 import i18n
 import report
-from forge import (DATA, DEFAULT_SIZE, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER, WINDOW_SIZES, ForgeBot,
+from forge import (DATA, SERVERS, DEFAULT_SIZE, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER, WINDOW_SIZES, ForgeBot,
                    GameWindow, Settings, jobs_text, read_history, screen_text)
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
@@ -40,10 +40,9 @@ BUSY = ('running', 'stopping')
 # công tắc việc làm: (khoá chữ, trường Settings, khoá chú thích khi rê chuột hoặc None)
 TASKS = (('opt_sell', 'sell', None), ('opt_upgrade', 'upgrade', 'tip_opt_upgrade'),
          ('opt_challenge', 'challenge', 'tip_opt_challenge'), ('opt_fever', 'fever', 'tip_opt_fever'),
-         ('opt_missions', 'missions', None), ('opt_requests', 'requests', 'tip_not_supported'))
-UNSUPPORTED = ('requests',)     # việc chưa làm được: công tắc luôn tắt và khoá, cài đặt cũ đã lưu bật cũng không chạy gì
+         ('opt_missions', 'missions', None), ('opt_requests', 'claim_requests', None))
 TIP_WRAP = 250          # px ở tỉ lệ 100 % (skin.px): chú thích dài của cột trái xuống dòng, không tràn ra ngoài cửa sổ
-CARDS = ('sold', 'upgrades', 'fevers', 'challenges', 'missions')       # thẻ số ở cột phải = trường đếm của ForgeBot
+CARDS = ('sold', 'upgrades', 'fevers', 'challenges', 'missions', 'requests')       # thẻ số ở cột phải = trường đếm của ForgeBot
 HISTORY_COLUMNS = [('started', 'col_started', 104), ('minutes', 'col_min', 40), ('sold', 'col_sold', 40),
                    ('upgrades', 'col_upgrades', 56), ('fevers', 'col_fevers', 48), ('outcome', 'col_outcome', 64)]
 MIN_CHECK_EVERY = 3     # giây: ô "Xem lại sau mỗi" nhỏ nhất
@@ -63,8 +62,6 @@ class App:
         if not self.hub:
             root.withdraw()             # chạy riêng: dựng xong mới hiện (không loé trắng, đổi cỡ)
         self.cfg = Settings.load()
-        for attr in UNSUPPORTED:
-            setattr(self.cfg, attr, False)
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg.language, self.hub.on_language = self.hub.language or self.cfg.language, self.set_language     # ngôn ngữ chung
@@ -140,11 +137,23 @@ class App:
         self.win_label.pack(side='left', fill='x', expand=True)
         self.win_label.bind('<Configure>', lambda e: self.win_label.config(wraplength=e.width))
 
-        # Việc cần làm: mỗi việc một công tắc (mặc định bật); dưới Bán đồ: ô "Bán khi kho có (món)" (trống = chỉ khi đầy)
+        # Việc cần làm: hàng đầu là Máy chủ (giờ reset Request hằng ngày), rồi mỗi việc một công tắc (mặc định bật); dưới
+        # Bán đồ: ô "Bán khi kho có (món)" (trống = chỉ khi đầy)
         _, sec = self.section(left, 'sec_tasks')
+        row = ttk.Frame(sec, style='CardInner.TFrame')
+        row.pack(fill='x', pady=(0, 4))
+        label = self._tr(ttk.Label(row, style='Card.TLabel'), 'lbl_server')
+        label.pack(side='left', padx=(0, 6))
+        self.server_box = ttk.Combobox(row, state='readonly', width=11, values=list(SERVERS), style='Card.TCombobox')
+        self.server_box.current(list(SERVERS).index(self.cfg.server))
+        self.server_box.bind('<<ComboboxSelected>>', lambda e: self.change_server())
+        self.server_box.pack(side='right')
+        self._lockable.append((self.server_box, 'readonly'))
+        for w in (label, self.server_box):
+            self._tips.append((Tip(w, t('tip_server'), wrap=self.skin.px(TIP_WRAP), left=True), 'tip_server'))
         self.task_vars = {}
         for key, attr, tip in TASKS:
-            self.task_vars[attr] = self.add_switch(sec, key, attr, tip=tip, off=attr in UNSUPPORTED)
+            self.task_vars[attr] = self.add_switch(sec, key, attr, tip=tip)
             if attr == 'sell':
                 row = ttk.Frame(sec, style='CardInner.TFrame')
                 row.pack(fill='x', padx=(22, 0), pady=(0, 2))
@@ -327,10 +336,10 @@ class App:
                                                                    pady=1)
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit)
 
-    def add_switch(self, parent, key, attr, lock=True, pady=0, info=None, tip=None, off=False, **kw):
+    def add_switch(self, parent, key, attr, lock=True, pady=0, info=None, tip=None, **kw):
         """Công tắc gạt gắn với self.cfg.<attr>: bật / tắt là lưu ngay; `lock`: khoá khi đang chạy; `info`: (tiêu đề,
-        nội dung) của biểu tượng ⓘ ngay sau công tắc (kw: tham số của nội dung); `tip`: khoá chú thích khi rê chuột;
-        `off`: việc chưa hỗ trợ, công tắc luôn tắt và khoá. Trả về biến."""
+        nội dung) của biểu tượng ⓘ ngay sau công tắc (kw: tham số của nội dung); `tip`: khoá chú thích khi rê chuột.
+        Trả về biến."""
         var = tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         if info:
             row = ttk.Frame(parent, style='CardInner.TFrame')
@@ -342,9 +351,6 @@ class App:
             self.help_button(parent, *info, **kw)
         if tip:
             self._tips.append((Tip(check, t(tip), wrap=self.skin.px(TIP_WRAP), left=True), tip))
-        if off:
-            check.state(['disabled'])           # không vào _lockable: hết chạy cũng không mở khoá
-            return var
 
         def changed(*_):
             setattr(self.cfg, attr, bool(var.get()))
@@ -354,6 +360,12 @@ class App:
         if lock:
             self._lockable.append((check, 'normal'))
         return var
+
+    def change_server(self):
+        """Chọn máy chủ: lưu ngay (bot đọc cfg.server mỗi lần xét việc Request)."""
+        self.server_box.selection_clear()
+        self.cfg.server = list(SERVERS)[self.server_box.current()]
+        self.save_settings(quiet=True)
 
     def sync_sell_at(self):
         """Ô "Bán khi kho có" chỉ nhập được khi bật Bán đồ và chưa chạy."""
@@ -495,7 +507,7 @@ class App:
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        for box in (self.size_box, self.lang_box):      # danh sách thả xuống (Listbox riêng của Tk)
+        for box in (self.server_box, self.size_box, self.lang_box):      # danh sách thả xuống (Listbox riêng của Tk)
             color_dropdown(box, c)
         self.render_bar()
         self.show_window_status()

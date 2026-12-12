@@ -15,9 +15,10 @@ import java.util.IdentityHashMap
 import kotlin.math.abs
 
 /** Fake monotonic clock: only sleeps, grabs and gestures move it. */
-class FakeClock(var t: Long = 1_000_000L) : Clock {
+/** [wallBase] + [t] is the wall time (UTC epoch ms; 2025-12-06 05:46:40 UTC at t = 0 by default). */
+class FakeClock(var t: Long = 1_000_000L, var wallBase: Long = 1_765_000_000_000L) : Clock {
     override fun nowMs(): Long = t
-    override fun wallMs(): Long = 1_765_000_000_000L + t
+    override fun wallMs(): Long = wallBase + t
 }
 
 /**

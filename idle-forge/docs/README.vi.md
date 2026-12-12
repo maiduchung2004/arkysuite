@@ -3,7 +3,7 @@
 [English](../README.md) | **Tiếng Việt**
 
 Tự chơi sự kiện cùng tên của *Epic Seven* trên **Steam** (chỉ bản PC, không hỗ trợ giả lập): bán hết kho khi kho đầy
-(hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bật **FEVER**, đánh **Challenge** khi đủ điều kiện và nhận thưởng Mission.
+(hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bật **FEVER**, đánh **Challenge** khi đủ điều kiện và nhận thưởng Mission, Request.
 Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường.
 
 Trên điện thoại, dùng ứng dụng Android: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
@@ -18,7 +18,8 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 ## Cách dùng
 
 1. Mở màn sự kiện **Artena's Idle Forge** trong game (bản Steam).
-2. Ở mục **Việc cần làm**, bật những việc muốn tool làm (mặc định bật hết, trừ Request).
+2. Ở mục **Việc cần làm**, chọn **Máy chủ** trước (mặc định Global): tool dùng nó để biết lúc Request bắt đầu lại mỗi
+   ngày. Sau đó bật những việc muốn tool làm (mặc định bật hết).
    Tuỳ chọn: ô **Bán khi kho có (món)** dưới **Bán đồ** bán ngay khi kho có đủ số món đó (để trống = chỉ bán khi kho đầy).
 3. Tuỳ chọn: **Xem lại sau mỗi (giây)** (mặc định 5) và **Dừng sau (phút)** (để trống = không giới hạn).
 4. Bấm **Bắt đầu**. Tool làm việc tới khi bấm **Dừng** hoặc **F9**.
@@ -38,7 +39,7 @@ trên thanh tác vụ; khi bạn tự bấm dừng thì tool im lặng. Thanh ti
 | Challenge | Khi 4 chấm dưới **Challenge** đều xanh, tool mở popup và chỉ bấm **Challenge** nếu nút đang sáng; nếu không, tool đóng popup và xem lại sau. Trong lúc đánh Challenge tool không bấm gì. Thắng thì bấm **Confirm**; thua thì bấm **Back** (không bao giờ bấm **Retry**) và đánh lại sau 1 phút, khi đã mua hết nâng cấp |
 | FEVER | Bấm vòng **FEVER** khi hiện 100% và Artena còn ít nhất khoảng 1/4 thể lực (game bỏ qua FEVER lúc Artena mệt) |
 | Nhận Mission | Khi thẻ Mission ở góc trên bên phải sáng viền (nhiệm vụ đã xong), tool bấm thẻ một lần để nhận thưởng |
-| Request | **Chưa hỗ trợ** (công tắc luôn tắt và bị làm mờ): tool không bao giờ bấm **Request** |
+| Request | Khi nút **Request** có chấm cam (đã xong một Request ở tab *Daily Delivery*), tool mở popup và bấm một lần vào thẻ đã xong đầu tiên bên trái: game trao thưởng của mọi Request đã xong cùng lúc. Sau đó tool đóng popup. Request chỉ nhận được một lần mỗi ngày trong game: nhận xong thì tool không mở Request nữa tới giờ reset hằng ngày của **Máy chủ** đã chọn, kể cả khi mở lại tool. Không có gì để nhận thì 5 phút sau tool xem lại. Tool không bao giờ mở tab *Special Delivery* |
 
 Tool cũng đóng các popup *Forge Level Up*, *Crafting Info*, *Storage* và *Request* bằng *Tap to close.*
 
@@ -53,8 +54,9 @@ Tool cũng đóng các popup *Forge Level Up*, *Crafting Info*, *Storage* và *R
 ## An toàn
 
 - Tool chỉ bấm khi nhận ra đúng màn hình và không bao giờ bấm lại một nút xác nhận. Bấm mà không có gì đổi thì tool dừng (riêng nút Upgrade và FEVER, vốn không mua gì, được bấm thêm một lần trước).
-- Tool không bao giờ bấm **Exchange** (tiêu Gold coin), mũi tên quay lại, nút **?**, **Request**, **Retry**, các vòng kỹ
-  năng hay **Strike** / **Auto Forging**; thẻ Mission chỉ được bấm để nhận thưởng. Mọi cú bấm đều được kiểm với các vùng này trước.
+- Tool không bao giờ bấm **Exchange** (tiêu Gold coin), mũi tên quay lại, nút **?**, **Retry**, các vòng kỹ năng hay
+  **Strike** / **Auto Forging**; thẻ Mission chỉ được bấm để nhận thưởng, nút **Request** chỉ được bấm để nhận thưởng các
+  Request đã xong (không bao giờ bấm tab *Special Delivery*). Mọi cú bấm đều được kiểm với các vùng này trước.
 - Gặp popup lạ, màn hình lạ, cảnh báo của game hoặc mất kết nối thì tool dừng sau vài giây, không bấm gì, và lưu các ảnh màn hình
   gần nhất vào `logs\diag\`.
 - Tool chờ khi bạn đang di chuột trên game.

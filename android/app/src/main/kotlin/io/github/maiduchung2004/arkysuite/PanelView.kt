@@ -31,7 +31,7 @@ import kotlin.math.abs
  * The floating panel (SPEC 5.4). Built in code (no Compose) to keep the APK small. Three forms:
  * - FULL: title, status, message, counters, Start / Stop; shown while nothing runs;
  * - COMPACT: one row (status dot, refreshes, Covenant, Mystic, Stop) for the panel safe zone during a run;
- *   Idle Forge: three short lines (sold / upgrades, FEVER / Mission, Challenge won) and Stop;
+ *   Idle Forge: three short lines (sold / upgrades, FEVER / Mission, Challenge won / Request) and Stop;
  * - BUBBLE: a Stop button of at most 48 dp when even the compact row does not fit.
  * [setTool] switches the title, the settings button and the counters between Secret Shop and Idle Forge.
  * The app name is always visible in FULL and COMPACT ("A" badge) form; the bubble shows "Stop".
@@ -89,6 +89,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val forgeUpgrades = TextView(ctx)
     private val forgeFevers = TextView(ctx)
     private val forgeMissions = TextView(ctx)
+    private val forgeRequests = TextView(ctx)
     private val forgeChallenges = TextView(ctx)
     private var forge = false
 
@@ -274,7 +275,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         countersBox.addView(cRow3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         full.addView(countersBox)
 
-        // Idle Forge: Sold | Upgrades, FEVER | Mission, Challenge won
+        // Idle Forge: Sold | Upgrades, FEVER | Mission, Challenge won | Request
         forgeBox.orientation = LinearLayout.VERTICAL
         forgeBox.setPadding(0, dp(5f), 0, dp(7f))
         forgeBox.visibility = GONE
@@ -300,7 +301,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         fRow2.addView(textTile(forgeFevers), tileLp(false))
         fRow2.addView(textTile(forgeMissions), tileLp(true))
         val fRow3 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
-        fRow3.addView(textTile(forgeChallenges), tileLp(true))
+        fRow3.addView(textTile(forgeChallenges), tileLp(false))
+        fRow3.addView(textTile(forgeRequests), tileLp(true))
         for (r in listOf(fRow1, fRow2, fRow3)) {
             forgeBox.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -559,7 +561,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private fun fitForgeCompact(maxW: Int, maxH: Int) {
         val shown = compactForgeLines.map { it.text }
         val wide = Fmt.number(9_999)
-        forgeCompactLines(wide, wide, wide, wide, wide)
+        forgeCompactLines(wide, wide, wide, wide, wide, wide)
         compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
             width = ViewGroup.LayoutParams.WRAP_CONTENT
         }
@@ -657,25 +659,29 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
     /** Idle Forge counters (FULL tiles and the compact lines). */
-    fun setForgeCounters(sold: String, upgrades: String, fevers: String, challenges: String, missions: String) {
+    fun setForgeCounters(sold: String, upgrades: String, fevers: String, challenges: String, missions: String,
+                         requests: String) {
         val c = context
         forgeSold.text = c.getString(R.string.forge_tile_sold, sold)
         forgeUpgrades.text = c.getString(R.string.forge_tile_upgrades, upgrades)
         forgeFevers.text = c.getString(R.string.forge_tile_fevers, fevers)
         forgeMissions.text = c.getString(R.string.forge_tile_missions, missions)
         forgeChallenges.text = c.getString(R.string.forge_tile_challenges, challenges)
-        forgeCompactLines(sold, upgrades, fevers, challenges, missions)
+        forgeRequests.text = c.getString(R.string.forge_tile_requests, requests)
+        forgeCompactLines(sold, upgrades, fevers, challenges, missions, requests)
         forgeBox.visibility = VISIBLE
         planRow.visibility = GONE
     }
 
-    private fun forgeCompactLines(sold: String, upgrades: String, fevers: String, challenges: String, missions: String) {
+    private fun forgeCompactLines(sold: String, upgrades: String, fevers: String, challenges: String, missions: String,
+                                  requests: String) {
         val c = context
         compactForgeLines[0].text = c.getString(R.string.forge_tile_sold, sold) + " · " +
             c.getString(R.string.forge_tile_upgrades, upgrades)
         compactForgeLines[1].text = c.getString(R.string.forge_tile_fevers, fevers) + " · " +
             c.getString(R.string.forge_tile_missions, missions)
-        compactForgeLines[2].text = c.getString(R.string.forge_tile_challenges, challenges)
+        compactForgeLines[2].text = c.getString(R.string.forge_tile_challenges, challenges) + " · " +
+            c.getString(R.string.forge_tile_requests, requests)
     }
 
     fun setCounters(refLine: String, skySpent: String, cov: String, mys: String, fp: String?, gold: String, skyBal: String) {

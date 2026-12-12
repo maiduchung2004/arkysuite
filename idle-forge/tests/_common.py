@@ -119,6 +119,9 @@ DARK_DOT = (30, 35, 45)
 
 
 CREAM = (170, 225, 250)          # BGR viền sáng kem / vàng quanh thẻ Mission nhận được thưởng
+REQUEST_ORANGE = (42, 96, 208)   # BGR chấm cam trên nút Request (đo trên ảnh điện thoại)
+CARD_DOT_ORANGE = (13, 87, 221)  # BGR chấm cam trên thẻ Request đã xong (popup)
+REQUEST_DOT_AT = (28, 404)       # tâm chấm trên nút Request (PC 966)
 STAMINA_LOW = 0.18               # vòng thể lực còn ~18%: ~110 điểm xanh (giữa mức mệt cũ 40 và STAMINA_MIN 150)
 
 
@@ -171,12 +174,28 @@ def draw_count(img, text):
     return img
 
 
+def request_dot(img, at=REQUEST_DOT_AT):
+    """Chấm cam tròn (~50 điểm) trên nút Request: có thẻ Request đã xong để nhận."""
+    cv2.circle(img, at, 4, REQUEST_ORANGE, -1)
+    return img
+
+
+def n_badge(img, at=(22, 404)):
+    """Huy hiệu "N" cam có chữ N trắng (như u01) trên nút Request: không phải chấm có thưởng."""
+    cv2.circle(img, at, 7, REQUEST_ORANGE, -1)
+    x, y = at
+    img[y - 4:y + 4, x - 3:x - 1] = 255
+    img[y - 4:y + 4, x + 1:x + 3] = 255
+    img[y - 2:y + 1, x - 1:x + 1] = 255
+    return img
+
+
 def main_frame(full=False, fever='0', badge=True, dots=3, seed=1, tired=False, stamina=None, mission=0, glow=False,
-               run=False, count=False):
+               run=False, count=False, request=False):
     """Màn Rèn: fever '0' (chưa đủ), '100' (đủ, chưa bật), 'active' (đang Fever), 'locked'. stamina: phần vòng thể lực
     còn lại (0-1, None = đầy; tired=True = cạn). mission / glow: thẻ Mission (mission_card). run=True: màn đang đánh
     Challenge (không có nhãn Crafting Info, nút Retry tròn góc dưới trái). count: dòng "N/cap" trên ô kho (draw_count;
-    None = bị che); False (mặc định): không vẽ, ảnh giữ nguyên như trước."""
+    None = bị che); False (mặc định): không vẽ, ảnh giữ nguyên như trước. request=True: chấm cam trên nút Request."""
     img = background(seed)
     paste(img, 'title', 45, 12)
     if run:
@@ -203,6 +222,8 @@ def main_frame(full=False, fever='0', badge=True, dots=3, seed=1, tired=False, s
         cv2.circle(img, (x, y), 7, GREEN_DOT if i < dots else DARK_DOT, -1)
     if count is not False:
         draw_count(img, count)
+    if request:
+        request_dot(img)
     return img
 
 
@@ -210,10 +231,11 @@ def dim(img, k=0.3):
     return (img.astype(np.float32) * k).astype(np.uint8)
 
 
-def popup_frame(kind, under=None, lit=None, tap_close=True):
+def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=()):
     """Popup trên màn Rèn phủ tối: 'storage', 'challenge' (lit: True sáng / False xám / 'mid' lưng chừng),
     'challenge_failed' / 'challenge_success' (popup kết quả Challenge),
-    'levelup', 'crafting', 'request', 'unknown' (popup không có tiêu đề đã biết)."""
+    'levelup', 'crafting', 'request' (request_dots: hoành độ chấm cam của các thẻ Daily Delivery đã xong), 'unknown'
+    (popup không có tiêu đề đã biết)."""
     img = dim(main_frame() if under is None else under)
     img[60:500, 180:790] = (238, 242, 245)
     if kind == 'storage':
@@ -238,6 +260,8 @@ def popup_frame(kind, under=None, lit=None, tap_close=True):
         paste(img, 'crafting_title', 440, 114)
     elif kind == 'request':
         paste(img, 'request_tab', 335, 78)
+        for x in request_dots:
+            cv2.circle(img, (x, 337), 4, CARD_DOT_ORANGE, -1)
     elif kind == 'challenge_failed':                    # "Promotion Challenge Failed": Back (trái) và Retry (phải)
         paste(img, 'failed_title', 588, 138)
         img[372:412, 395:485] = (54, 70, 92)

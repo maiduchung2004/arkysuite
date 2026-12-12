@@ -183,8 +183,38 @@ check('Retry of the failed popup forbidden', forge.forbidden_zone((532, 392), 'c
 check('Retry of the Challenge run screen forbidden', forge.forbidden_zone((92, 494), 'challenge_run') is not None,
       str(forge.forbidden_zone((92, 494), 'challenge_run')))
 
-# --- Request chưa làm: không bao giờ bấm
-check('request not implemented: never true', not v.request_ready(m) and not v.request_ready(c.popup_frame('request')))
+# --- Request: chấm cam trên nút Request (màn Rèn) và chấm trên các thẻ đã xong (popup, tab Daily Delivery)
+plain = c.main_frame()
+check('synthetic Request dot on the main screen: found', v.request_dot(c.main_frame(request=True)))
+check('synthetic main screen without the dot (orange Upgrade arrow on): no Request dot',
+      not v.request_dot(plain) and v.upgrade_badge(plain))
+check('synthetic orange "N" badge (white letter) on Request: not a Request dot', not v.request_dot(c.n_badge(plain.copy())))
+check('synthetic Request popup: dots of the finished cards, left to right',
+      v.request_claimable_dots(c.popup_frame('request', request_dots=(480, 161, 320))) == [161, 320, 480],
+      str(v.request_claimable_dots(c.popup_frame('request', request_dots=(480, 161, 320)))))
+check('synthetic Request popup without dots / other popups: none',
+      not v.request_claimable_dots(c.popup_frame('request')) and not v.request_claimable_dots(c.popup_frame('storage'))
+      and not v.request_claimable_dots(plain))
+# nút Request: mọi góc của cú bấm mở popup (kể cả lệch) chỉ nằm trong vùng 'request', được bấm khi allow=('request',)
+rx, ry = forge.REQUEST_TAP
+sx, sy = forge.SPREAD['request_btn']
+corners = [(rx + dx, ry + dy) for dx in (-sx, 0, sx) for dy in (-sy, 0, sy)]
+check('REQUEST_TAP only inside the request area', all(forge.forbidden_zone(p, 'main') == 'request' for p in corners),
+      str([forge.forbidden_zone(p, 'main') for p in corners]))
+check('REQUEST_TAP allowed with allow=("request",)', not any(forge.forbidden_zone(p, 'main', ('request',))
+                                                              for p in corners))
+check('allow=("request",) does not open other areas', forge.forbidden_zone((88, 495), 'main', ('request',)) == 'exchange'
+      and forge.forbidden_zone((20, 25), 'main', ('request',)) == 'back')
+# thẻ Request: chấm ở bất kỳ chỗ nào trên dải -> mọi góc của cú bấm (kể cả lệch) ngoài mọi vùng cấm của popup
+sx, sy = forge.SPREAD['request_card']
+bad = []
+for dx in range(forge.REQUEST_BAND[0], forge.REQUEST_BAND[2] + 1):
+    x = min(dx + forge.REQUEST_CARD_DX, forge.REQUEST_CARD_MAX_X)
+    for p in ((x - sx, forge.REQUEST_CARD_Y - sy), (x + sx, forge.REQUEST_CARD_Y + sy),
+              (x - sx, forge.REQUEST_CARD_Y + sy), (x + sx, forge.REQUEST_CARD_Y - sy)):
+        if forge.forbidden_zone(p, 'request'):
+            bad.append((dx, p, forge.forbidden_zone(p, 'request')))
+check('Request card tap (any dot position, any offset) outside every no-click area', not bad, str(bad[:3]))
 
 # --- chữ i18n của engine: mọi khoá dùng trong forge.py có đủ en + vi cùng tham số
 src = open(forge.__file__, encoding='utf-8').read()
@@ -415,6 +445,60 @@ else:
             prev = got
         check(f'calib {folder}: storage counts consistent ({reads}/{len(files)} read)',
               not bad and (reads > 0 or folder.startswith('user') or folder == 'challenge1280'), '; '.join(bad[:5]))
+
+# Request trên ảnh thật (calib/request, chỉ có trên máy đã chụp; calib/ không công khai): PC thu về 966x543
+REQ_PC = os.path.join(c.CALIB, 'request', 'pc')
+REQ_SAMPLES = {'daily_done_glow_base.png': (5, 161), 'daily_scrolled_one_left_base.png': (4, 130),
+               'daily_scrolled_one_left_b_base.png': (4, 130)}
+if not os.path.isdir(REQ_PC) or os.environ.get('IF_TEST_NO_CALIB'):
+    print('SKIP calib/request/pc not found: Request real-frame checks skipped')
+else:
+    for name, (count, left) in REQ_SAMPLES.items():
+        img = forge.imread(os.path.join(REQ_PC, name))
+        dots = v.request_claimable_dots(img) if img is not None else None
+        check(f'calib request/pc/{name}: {count} finished cards, leftmost dot at x~{left}',
+              dots is not None and len(dots) == count and abs(dots[0] - left) <= 3 and v.screen(img) == 'request',
+              str(dots))
+if not c.HAVE_CALIB:
+    print('SKIP calib/user not found: Request claimed / main-screen checks skipped')
+else:
+    check('calib u10 (all Complete): no finished card', v.request_claimable_dots(c.calib_frame('u10')) == [],
+          str(v.request_claimable_dots(c.calib_frame('u10'))))
+    # u01: huy hiệu "N" cam trên Upgrade / Request / Exchange: không phải chấm có thưởng; các màn Rèn khác: không chấm
+    shots = ('u01', 'u04', 'u07', 'u13', 7, 10, 13, 167, 168, 170, 173, 199)
+    dotted = [n for n in shots if v.request_dot(F(n))]
+    check('calib main screens (u01 "N" badges included): no Request dot', not dotted, str(dotted))
+
+# Chấm cam trên nút Request ở ảnh thật của điện thoại (calib/request/phone, 2400x1080): thu về cao 543 (1207x543), cắt
+# cột 53..53+966 để cột trái khớp màn PC; tô kín ô chấm bằng màu xung quanh -> không còn chấm; huy hiệu "N" (u01): không
+REQ_PHONE = os.path.join(c.CALIB, 'request', 'phone')
+PHONE_DOTS = ('main_request_dot.png', 'main_after_claim_dot_still.png')
+U01 = os.path.join(c.CALIB, 'user', 'u01.png')
+if (not all(os.path.exists(os.path.join(REQ_PHONE, n)) for n in PHONE_DOTS) or not os.path.exists(U01)
+        or os.environ.get('IF_TEST_NO_CALIB')):
+    print('SKIP calib/request/phone or calib/user/u01.png not found: phone Request dot checks skipped')
+else:
+    x0, y0, x1, y1 = forge.REQUEST_DOT_BOX
+    for name in PHONE_DOTS:
+        raw = forge.imread(os.path.join(REQ_PHONE, name))
+        img = cv2.resize(raw, (1207, 543), interpolation=cv2.INTER_AREA)[:, 53:53 + forge.BASE_W]
+        check(f'calib request/phone/{name}: Request dot found on the main screen', v.request_dot(img), str(img.shape))
+        ring = np.concatenate([img[y0 - 3:y0, x0 - 3:x1 + 3].reshape(-1, 3), img[y1:y1 + 3, x0 - 3:x1 + 3].reshape(-1, 3),
+                               img[y0:y1, x0 - 3:x0].reshape(-1, 3), img[y0:y1, x1:x1 + 3].reshape(-1, 3)])
+        painted = img.copy()
+        painted[y0:y1, x0:x1] = np.median(ring, axis=0).astype(np.uint8)
+        check(f'calib request/phone/{name}: dot box painted with the surrounding colour -> no Request dot',
+              not v.request_dot(painted))
+    check('calib u01 (orange "N" badge with a white letter): no Request dot', not v.request_dot(c.calib_frame('u01')))
+    # dòng số đồ 4 chữ số ở cả hai bên (kho Lv. cao): chữ "1" đầu tiên bắt đầu ở 642, sát mép trái của vùng đọc
+    for name, want in (('main_storage_1080_1370.png', (1080, 1370)), ('main_storage_1051_1280.png', (1051, 1280))):
+        path = os.path.join(REQ_PHONE, name)
+        if not os.path.exists(path):
+            print(f'SKIP calib/request/phone/{name} not found')
+            continue
+        img = cv2.resize(forge.imread(path), (1207, 543), interpolation=cv2.INTER_AREA)
+        got = forge.read_storage_count(img, v.digits, (1207 - forge.BASE_W) // 2)
+        check(f'calib request/phone/{name}: storage count {want[0]}/{want[1]}', got == want, str(got))
 
 if __name__ == '__main__':
     sys.exit(0 if c.report(results) else 1)

@@ -3,8 +3,8 @@ package io.github.maiduchung2004.arkysuite.core.forge
 import io.github.maiduchung2004.arkysuite.core.bot.Clock
 
 /**
- * Idle Forge job switches and timing (forge.py Settings, PC-only fields dropped: Requests is not implemented on Android,
- * random tap delay / offset are IdleForgeBot constructor arguments like ShopBot's). Defaults = PC defaults.
+ * Idle Forge job switches and timing (forge.py Settings; random tap delay / offset are IdleForgeBot constructor
+ * arguments like ShopBot's). Defaults = PC defaults.
  */
 data class ForgeSettings(
     val sell: Boolean = true,               // Sell items (when the storage is full, or holds sellAt items)
@@ -12,9 +12,11 @@ data class ForgeSettings(
     val challenge: Boolean = true,          // Press Challenge when all 4 conditions are met
     val fever: Boolean = true,              // Press FEVER at 100%
     val missions: Boolean = true,           // Claim Mission rewards
+    val requests: Boolean = true,           // Claim the finished Requests (Daily Delivery)
     val checkEverySec: Double = 5.0,        // With nothing to do, look again every N seconds
     val maxMinutes: Double = 0.0,           // Stop after N minutes (0 = no limit); waiting time is not counted
     val sellAt: Int = 0,                    // Sell at N items too (storage line "N/cap"); 0 = only when "Full" shows
+    val server: String = ForgeServers.DEFAULT,  // Game server: its daily reset starts the Requests again (ForgeServers)
 )
 
 /** Run counters (forge.py ForgeBot fields). Written by the bot thread, read by the UI through [snapshot].
@@ -26,6 +28,7 @@ class ForgeStats {
     @Volatile var challenges = 0           // Challenges won
     @Volatile var challengeFails = 0
     @Volatile var missions = 0             // Mission rewards claimed
+    @Volatile var requests = 0             // finished Requests claimed (one per claim tap, which claims them all)
     @Volatile var popupsClosed = 0
     @Volatile var startMs = 0L
     @Volatile var endMs: Long? = null
@@ -48,7 +51,7 @@ class ForgeStats {
     fun snapshot(): ForgeStats {
         val s = ForgeStats()
         s.sold = sold; s.upgrades = upgrades; s.fevers = fevers; s.challenges = challenges
-        s.challengeFails = challengeFails; s.missions = missions; s.popupsClosed = popupsClosed
+        s.challengeFails = challengeFails; s.missions = missions; s.requests = requests; s.popupsClosed = popupsClosed
         s.startMs = startMs; s.endMs = endMs; s.waitedMs = waitedMs; s.waitingSinceMs = waitingSinceMs
         s.status = status; s.screen = screen
         return s
@@ -56,5 +59,5 @@ class ForgeStats {
 
     override fun toString(): String =
         "ForgeStats(sold=$sold, upgrades=$upgrades, fevers=$fevers, challenges=$challenges, " +
-            "challengeFails=$challengeFails, missions=$missions, popupsClosed=$popupsClosed, status=$status, screen=$screen)"
+            "challengeFails=$challengeFails, missions=$missions, requests=$requests, popupsClosed=$popupsClosed, status=$status, screen=$screen)"
 }

@@ -232,6 +232,9 @@
     <string name="forge_tile_fevers">FEVER %1$s</string>
     <string name="forge_tile_challenges">Thắng Challenge %1$s</string>
     <string name="forge_tile_missions">Mission %1$s</string>
+    <string name="forge_tile_requests">Request %1$s</string>
+    <string name="lbl_server">Máy chủ</string>
+    <string name="tip_server">Dùng để biết lúc Request bắt đầu lại mỗi ngày.</string>
     <string name="sec_tasks">Việc cần làm</string>
     <string name="sec_forge_limits">Giới hạn</string>
     <string name="opt_sell">Bán đồ</string>
@@ -241,6 +244,7 @@
     <string name="opt_challenge">Challenge</string>
     <string name="opt_fever">FEVER</string>
     <string name="opt_missions">Nhận Mission</string>
+    <string name="opt_requests">Request</string>
     <string name="lbl_check_every">Xem lại sau mỗi (giây)</string>
     <string name="lbl_max_minutes">Dừng sau (phút)</string>
     <string name="msg_forge_tap_help">• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ít nhất 50–150 ms và giữ 50–100 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 45 ms).\n\n• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\nMặc định tắt cả hai. Cả hai giúp lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.</string>
@@ -250,8 +254,8 @@
     <string name="hist_forge_no_effect">Bấm mà không có gì đổi</string>
     <string name="hist_forge_popup_stuck">Popup không đóng</string>
     <string name="hist_forge_sell_not_less">Sell All không làm vơi kho</string>
-    <string name="hist_row_forge">Bán %1$s · %2$s nâng cấp · FEVER %3$s · Thắng Challenge %4$s · Mission %5$s</string>
-    <string name="log_forge_summary">Tổng kết: bán %1$s lần · %2$s nâng cấp · FEVER %3$s · thắng Challenge %4$s, thua %5$s · Mission %6$s · %7$s</string>
+    <string name="hist_row_forge">Bán %1$s · %2$s nâng cấp · FEVER %3$s · Thắng Challenge %4$s · Mission %5$s · Request %6$s</string>
+    <string name="log_forge_summary">Tổng kết: bán %1$s lần · %2$s nâng cấp · FEVER %3$s · thắng Challenge %4$s, thua %5$s · Mission %6$s · Request %7$s · %8$s</string>
 
     <string name="stop_forge_time_up">Hết %1$s phút: đã dừng.</string>
     <string name="err_forge_not_forge">Chưa mở màn sự kiện Artena\'s Idle Forge: mở màn sự kiện rồi bấm Bắt đầu.</string>
@@ -284,6 +288,10 @@
     <string name="log_forge_challenge_lost">Thua Challenge (lần %1$s): đã bấm Back. Đánh lại sau %2$s giây, khi đã mua hết nâng cấp.</string>
     <string name="log_forge_challenge_not_lit">Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau %1$s phút.</string>
     <string name="log_forge_mission">Đã nhận thưởng Mission (lần %1$s).</string>
+    <string name="log_forge_request">Đã nhận thưởng các Request đã xong (lần %1$s).</string>
+    <string name="log_forge_request_none">Request không có gì để nhận: 5 phút nữa xem lại.</string>
+    <string name="log_forge_request_unchanged">Thưởng Request không đổi sau khi bấm: 5 phút nữa xem lại.</string>
+    <string name="log_forge_request_done_today">Đã nhận Request hôm nay: xem lại sau giờ reset lúc %1$s.</string>
     <string name="log_forge_popup_closed">Đã đóng popup %1$s.</string>
     <string name="log_forge_stop_requested">Sẽ dừng sau bước đang làm (bấm Dừng lần nữa để dừng ngay).</string>
     <string name="wait_forge_game">Game không ở trên cùng (%1$s): chờ game mở lại.</string>
@@ -308,6 +316,7 @@
     <string name="log_forge_what_close_upgrade">chỗ trống phía trên bảng Upgrade</string>
     <string name="log_forge_what_scroll">danh sách thẻ (để cuộn)</string>
     <string name="log_forge_what_mission">thẻ Mission</string>
+    <string name="log_forge_what_request_card">thẻ Request đã xong</string>
     <string name="log_forge_zone_back">mũi tên quay lại</string>
     <string name="log_forge_zone_help">nút \"?\"</string>
     <string name="log_forge_zone_mission">thẻ Mission</string>
@@ -324,6 +333,7 @@
     <string name="log_forge_job_challenge">Challenge</string>
     <string name="log_forge_job_fever">FEVER</string>
     <string name="log_forge_job_missions">Mission</string>
+    <string name="log_forge_job_requests">Request</string>
     <string name="log_forge_job_none">không có (mọi việc đều tắt)</string>
     <!-- UX round 12/12: result notifications, delete diagnostics confirm, settings autosave -->
     <string name="notif_channel_done">Chạy xong</string>

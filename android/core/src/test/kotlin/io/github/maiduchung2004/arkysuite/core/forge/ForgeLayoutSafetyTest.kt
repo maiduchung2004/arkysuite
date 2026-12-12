@@ -11,7 +11,8 @@ import org.junit.Test
  * Idle Forge layout safety (build spec section 2), for the PC layout (baseW 966, offsets 0), the phone offsets
  * (baseW 1207: TL 7, COL 53, C 120, R 234) and a sweep of nearby offsets:
  *  - every tap point with its full random offset stays inside the frame and outside the no-tap areas of its screen
- *    (the Mission tap may only hit its own 'mission' area, through allow);
+ *    (the Mission tap may only hit its own 'mission' area and the Request button tap its own 'request' area, through
+ *    allow; the Request card tap is checked for a dot anywhere along the popup's dot band);
  *  - no region read, compared over time or tapped, on any screen, meets the panel safe zone;
  *  - before the lock ([ForgeLayout.provisional]) the "Tap to close." tap is safe for every plausible lock up to 21:9
  *    and refused exactly where it is not (brute force over the lock offsets); so are the other taps sent before the
@@ -41,6 +42,7 @@ class ForgeLayoutSafetyTest {
             TapSpec("challenge_label", l.CHALLENGE_LABEL.first, l.CHALLENGE_LABEL.second, s.getValue("challenge_label"), ForgeScreen.MAIN),
             TapSpec("upgrade_btn", l.UPGRADE_BTN.first, l.UPGRADE_BTN.second, s.getValue("upgrade_btn"), ForgeScreen.MAIN),
             TapSpec("mission", l.MISSION_TAP.first, l.MISSION_TAP.second, s.getValue("mission"), ForgeScreen.MAIN, setOf("mission")),
+            TapSpec("request_btn", l.REQUEST_BTN.first, l.REQUEST_BTN.second, s.getValue("request_btn"), ForgeScreen.MAIN, setOf("request")),
             TapSpec("sell_all", l.SELL_ALL.first, l.SELL_ALL.second, s.getValue("sell_all"), ForgeScreen.STORAGE),
             TapSpec("challenge_btn", l.CHALLENGE_BTN.first, l.CHALLENGE_BTN.second, s.getValue("challenge_btn"), ForgeScreen.CHALLENGE),
             TapSpec("back", l.BACK_BTN.first, l.BACK_BTN.second, s.getValue("back_btn"), ForgeScreen.CHALLENGE_FAILED),
@@ -58,6 +60,12 @@ class ForgeLayoutSafetyTest {
             for (x in xs) for (y in ys) {
                 m.add(TapSpec("tap_close_${scr.id}", x, y, s.getValue("tap_close"), scr))
             }
+        }
+        // Request card: the leftmost dot may be anywhere along the dot band (the list scrolls sideways)
+        val band = l.REQUEST_DOT_BAND
+        for (dx in band.x0 until band.x1 step 3) {
+            val p = l.requestCardTap(dx)
+            m.add(TapSpec("request_card_$dx", p.first, p.second, s.getValue("request_card"), ForgeScreen.REQUEST))
         }
         // price buttons: ax - 8 for every arrow centre the bot taps (IdleForgeBot skips arrows whose tap box would
         // leave the Upgrade panel: a card cut by its edge, or an orange shape beside the panel of a wide frame)
@@ -91,6 +99,8 @@ class ForgeLayoutSafetyTest {
             }
             // the Mission tap is only allowed through its own area: without allow it is refused
             assertEquals("mission", l.forbiddenZone(l.MISSION_TAP.first.toDouble(), l.MISSION_TAP.second.toDouble(), ForgeScreen.MAIN))
+            // the same for the Request button: only through its own area
+            assertEquals("request", l.forbiddenZone(l.REQUEST_BTN.first.toDouble(), l.REQUEST_BTN.second.toDouble(), ForgeScreen.MAIN))
             // the run-screen Retry button (inside 'exchange') and the lost-popup Retry are no-tap areas
             assertEquals("exchange", l.forbiddenZone(92.0 + l.col, 494.0, ForgeScreen.CHALLENGE_RUN))
             assertEquals("retry_popup", l.forbiddenZone(532.0 + l.c, 392.0, ForgeScreen.CHALLENGE_FAILED))
@@ -110,7 +120,9 @@ class ForgeLayoutSafetyTest {
             "CHALLENGE_BTN_BAND" to l.CHALLENGE_BTN_BAND, "CHALLENGE_BTN_TEXT" to l.CHALLENGE_BTN_TEXT,
             "FULL_BADGE_REGION" to l.FULL_BADGE_REGION, "STORAGE_COUNT_REGION" to l.STORAGE_COUNT_REGION,
             "FEVER_TEXT_REGION" to l.FEVER_TEXT_REGION,
-            "FEVER_GLOW" to l.FEVER_GLOW, "UPGRADE_BADGE_BOX" to l.UPGRADE_BADGE_BOX, "RETRY_REGION" to l.RETRY_REGION,
+            "FEVER_GLOW" to l.FEVER_GLOW, "UPGRADE_BADGE_BOX" to l.UPGRADE_BADGE_BOX,
+            "REQUEST_DOT_BOX" to l.REQUEST_DOT_BOX, "REQUEST_DOT_BAND" to l.REQUEST_DOT_BAND,
+            "RETRY_REGION" to l.RETRY_REGION,
             "RESULT_TITLE_REGION" to l.RESULT_TITLE_REGION, "MISSION_CARD" to l.MISSION_CARD,
             "MISSION_RING_OUTER" to l.MISSION_RING_OUTER, "PRICE_ROW_REGION" to l.PRICE_ROW_REGION,
             "PANEL_REGION" to l.PANEL_REGION, "STAMINA_REGION" to l.STAMINA_REGION,

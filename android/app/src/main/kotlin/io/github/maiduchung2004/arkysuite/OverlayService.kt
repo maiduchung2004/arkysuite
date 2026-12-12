@@ -665,7 +665,7 @@ class OverlayService : Service(), PanelView.Listener {
         v?.setStatus(ui.getString(R.string.status_running))
         v?.setMessage(ui.getString(R.string.msg_starting))
         v?.clearCounters()
-        v?.setForgeCounters("0", "0", "0", "0", "0")
+        v?.setForgeCounters("0", "0", "0", "0", "0", "0")
         v?.setButtons(running = true, startOk = false)
         v?.setStopNow(false)
         val runId = beginRun(Tool.IDLE_FORGE)
@@ -800,7 +800,8 @@ class OverlayService : Service(), PanelView.Listener {
             val b = IdleForgeBot(io, vision, fs.settings,
                 onStats = { s -> val snap = s.snapshot(); main.post { onForgeStats(snap) } },
                 randomDelay = fs.randomDelay,
-                randomOffset = fs.randomOffset)
+                randomOffset = fs.randomOffset,
+                dayStore = Prefs.forgeDayStore(this))
             forgeBot = b
             // A Stop between the check above and `forgeBot = b` saw no bot to stop: never start it then.
             if (state == State.STOPPING) throw StopEarly()
@@ -831,7 +832,7 @@ class OverlayService : Service(), PanelView.Listener {
         if (ranBot && st != null) {
             summary = ui.getString(R.string.log_forge_summary, Fmt.number(st.sold.toLong()),
                 Fmt.number(st.upgrades.toLong()), Fmt.number(st.fevers.toLong()), Fmt.number(st.challenges.toLong()),
-                Fmt.number(st.challengeFails.toLong()), Fmt.number(st.missions.toLong()),
+                Fmt.number(st.challengeFails.toLong()), Fmt.number(st.missions.toLong()), Fmt.number(st.requests.toLong()),
                 Strings.duration(ui, st.elapsedMs(MonotonicClock)))
             log.line(MonotonicClock.wallMs(), "DONE", summary)
             runCatching { RunFiles.appendForgeHistory(this, runId, st, reason.key) }
@@ -965,6 +966,7 @@ class OverlayService : Service(), PanelView.Listener {
             if (c.challenge) add(R.string.log_forge_job_challenge)
             if (c.fever) add(R.string.log_forge_job_fever)
             if (c.missions) add(R.string.log_forge_job_missions)
+            if (c.requests) add(R.string.log_forge_job_requests)
         }
         return if (ids.isEmpty()) ui.getString(R.string.log_forge_job_none) else ids.joinToString(", ") { ui.getString(it) }
     }
@@ -972,7 +974,7 @@ class OverlayService : Service(), PanelView.Listener {
     private fun onForgeStats(s: ForgeStats) {
         val v = panel ?: return
         v.setForgeCounters(Fmt.number(s.sold.toLong()), Fmt.number(s.upgrades.toLong()), Fmt.number(s.fevers.toLong()),
-            Fmt.number(s.challenges.toLong()), Fmt.number(s.missions.toLong()))
+            Fmt.number(s.challenges.toLong()), Fmt.number(s.missions.toLong()), Fmt.number(s.requests.toLong()))
     }
 
     private fun fmt(n: Long?): String = if (n == null) ui.getString(R.string.unknown_value) else Fmt.number(n)
