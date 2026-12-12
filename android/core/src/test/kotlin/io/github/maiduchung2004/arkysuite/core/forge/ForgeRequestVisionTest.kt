@@ -86,6 +86,25 @@ class ForgeRequestVisionTest {
     }
 
     @Test
+    fun popup_specialDeliveryTab_noDots() {
+        val v = RealForgeVision(ForgeAssets.shared, phone)
+        val done = frame("calib/request/phone/daily_done.png")
+        assertTrue(v.requestDailyTab(done))
+        // swap the tab backgrounds: Special Delivery selected (white), Daily Delivery not (beige)
+        val img = Img(done.width, done.height, done.channels, done.data.copyOf())
+        fun fill(r: io.github.maiduchung2004.arkysuite.core.vision.Rect, b: Int, g: Int, rr: Int) {
+            for (y in r.y0 until r.y1) for (x in r.x0 until r.x1) {
+                val i = (y * img.width + x) * 3
+                img.data[i] = b.toByte(); img.data[i + 1] = g.toByte(); img.data[i + 2] = rr.toByte()
+            }
+        }
+        fill(phone.REQUEST_SPECIAL_PATCH, 247, 247, 247)
+        fill(phone.REQUEST_DAILY_PATCH, 233, 243, 247)
+        assertFalse(v.requestDailyTab(img))
+        assertEquals(emptyList<Int>(), v.requestCardDots(img))
+    }
+
+    @Test
     fun popup_scrolledList_fourDots() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
         val img = frame("calib/request/phone/daily_scrolled_one_left.png")

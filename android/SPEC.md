@@ -735,7 +735,10 @@ claim", "did not change" and another screen after the tap keep the 5 min cooldow
    in are not read. The Request popup must still show (a known popup over it goes back to the main loop; the main
    screen or anything else stops with `err_forge_unexpected`). Then find the card dots: blobs of at least 20
    dot-orange pixels in the band x 100..868 + C, y 327..348
-   (the list may be scrolled sideways). No dot: `log_forge_request_none`, close the popup, look again after 5 min
+   (the list may be scrolled sideways). Dots are read only while Daily Delivery is the selected tab: the
+   background right of the Special Delivery label (`REQUEST_SPECIAL_PATCH`, beige when not selected) must be at least
+   6 warmer (mean R-B, `REQUEST_TAB_WARM_GAP`) than the one right of the Daily Delivery label (`REQUEST_DAILY_PATCH`,
+   white when selected); otherwise the popup counts as having no dot. No dot: `log_forge_request_none`, close the popup, look again after 5 min
    (`REQUEST_COOLDOWN`). The dot on the main button can stay after a claim (phone); the day mark keeps the popup
    closed until the next reset.
 3. Tap the card of the leftmost dot exactly once, on its item picture (dot x + 22, y 228; x at most 845 + C; random
