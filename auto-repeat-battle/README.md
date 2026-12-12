@@ -22,11 +22,13 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 5. Press **Start**. Stop with **Stop** or **F8**.
 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized, the
-tool waits until you open it again (or restores it itself with *Restore the game when minimized*). The *History* tab lists every run.
+tool waits until you open it again and calls you once: its taskbar button flashes, with a short sound if the sound is on (or it
+restores the game itself with *Restore the game when minimized*). The progress bar shows only when the number of battles / stages or
+**Stop after (minutes)** is set. The *History* tab lists every run.
 
 | Setting | Meaning |
 |---|---|
-| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem*, *Send feedback* and *Support Arkysuite* (coming soon) |
+| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then, set apart, Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (coming soon) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* Game size + Set *(Steam)* | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
 | *Advanced:* ADB address *(Emulator)* | Optional manual ADB address (for example `127.0.0.1:5555`); leave blank for auto-detection |
@@ -34,8 +36,8 @@ tool waits until you open it again (or restores it itself with *Restore the game
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus, and writes a line in the log each time. Off by default: the tool waits until you open the game again |
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
-The **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) buttons at the top right (introduced in 1.4.0) open a small
-window, and from there your browser on a GitHub form or on the [report page](https://maiduchung2004.github.io/arkysuite/report/)
+The bug button at the top right, *Report a problem or send feedback* (introduced in 1.4.0), opens a menu: **Report a problem…** or
+**Send feedback…**. Each opens a small window, and from there your browser on a GitHub form or on the [report page](https://maiduchung2004.github.io/arkysuite/report/)
 (to send privately, without an account). A problem report adds technical details that you see first (game window
 size, run settings, why the last run stopped) and can include a file with the logs of the last three runs. Nothing is posted until
 you press the send button there; the technical details shown in the window travel in the link your browser opens.

@@ -1,0 +1,420 @@
+"""Nhận diện của Idle Forge (forge.Vision), không đụng tới game.
+
+Phần 1 luôn chạy (kể cả máy không có calib/): ảnh mẫu đã commit, khung hình tổng hợp dựng từ ảnh mẫu, vùng cấm bấm,
+bảng chữ i18n của engine. Phần 2 chạy trên ảnh thật trong calib/ (bản ghi rec1 + ảnh người dùng; Challenge trong
+calib/challenge1280 và Mission trong calib/rec1280, chụp 1280x720 rồi thu về 966x543); thư mục nào không có thì bỏ qua
+phần đó (báo SKIP, vẫn tính là đạt).
+
+python tests/test_vision.py
+"""
+from __future__ import annotations
+
+import os
+import re
+import string
+import sys
+import tokenize
+
+import _common as c  # noqa: E402  (trước forge)
+import forge  # noqa: E402
+import i18n  # noqa: E402
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+v = forge.Vision()
+results = []
+
+
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail))
+
+
+# ================================================================== Phần 1: không cần calib/
+# --- ảnh mẫu
+for name in forge.Vision.NAMES:
+    img = c.tmpl(name)
+    check(f'asset {name}', img is not None and img.ndim == 3 and min(img.shape[:2]) >= 10,
+          'missing' if img is None else f'{img.shape[1]}x{img.shape[0]}')
+import build_assets  # noqa: E402
+# storage_digits.png: lưới mẫu chữ số (load_digit_samples), không phải ảnh mẫu khớp mẫu của Vision.NAMES
+unused = sorted(set(os.path.splitext(f)[0] for f in os.listdir(forge.ASSETS) if f.endswith('.png'))
+                - set(forge.Vision.NAMES) - set(build_assets.ANDROID_ONLY) - {'storage_digits'})
+check('no unused asset', not unused, ', '.join(unused))
+check('build_assets makes every template',
+      set(build_assets.CROPS) == set(forge.Vision.NAMES) | set(build_assets.ANDROID_ONLY),
+      str(sorted(set(build_assets.CROPS) ^ (set(forge.Vision.NAMES) | set(build_assets.ANDROID_ONLY)))))
+
+# --- mẫu chữ số của dòng "N/cap" trên ô kho
+digits = forge.load_digit_samples()
+check('asset storage_digits: every character has a sample', set(digits) == set(forge.DIGIT_CHARS)
+      and all(len(s) >= 1 for s in digits.values()), str({k: len(s) for k, s in digits.items()}))
+build_src = open(build_assets.__file__, encoding='utf-8').read()
+check('build_assets makes storage_digits.png', "'storage_digits.png'" in build_src and 'digit_sheet()' in build_src)
+
+# --- khung hình tổng hợp
+black = np.zeros((forge.BASE_H, forge.BASE_W, 3), np.uint8)
+noise = np.random.default_rng(7).integers(0, 255, black.shape, dtype=np.uint8)
+check('black frame: no screen', v.screen(black) is None, str(v.screen(black)))
+check('noise frame: no screen', v.screen(noise) is None, str(v.screen(noise)))
+check('noise: no arrows, not full, no fever', not v.price_arrows(noise) and not v.storage_full(noise)
+      and not v.fever_ready(noise))
+
+m = c.main_frame()
+check('synthetic main', v.screen(m) == 'main', str(v.screen(m)))
+check('synthetic main: nothing to do', not v.storage_full(m) and not v.fever_ready(m) and v.challenge_dots(m) == 3)
+check('synthetic main: badge', v.upgrade_badge(m) and not v.upgrade_badge(c.main_frame(badge=False)))
+f = c.main_frame(full=True, fever='100')
+check('synthetic full + fever 100', v.storage_full(f) and v.fever_ready(f))
+check('synthetic Artena rested / tired', not v.artena_tired(f) and v.artena_tired(c.main_frame(fever='100', tired=True)))
+a = c.main_frame(fever='active')
+check('synthetic fever active: not ready', v.fever_active(a) and not v.fever_ready(a))
+check('synthetic 4/4 dots', v.challenge_dots(c.main_frame(dots=4)) == 4)
+check('synthetic 0/4 dots', v.challenge_dots(c.main_frame(dots=0)) == 0)
+for text in ('0/380', '7/380', '99/380', '100/380', '380/380', '36/515', '551/560', '8/695'):
+    n, cap = (int(x) for x in text.split('/'))
+    got = v.storage_count(c.main_frame(count=text))
+    check(f'synthetic storage count {text}', got == (n, cap), str(got))
+check('synthetic storage count covered / not drawn: None',
+      v.storage_count(c.main_frame(count=None)) is None and v.storage_count(m) is None
+      and v.storage_count(noise) is None and v.storage_count(black) is None)
+check('synthetic storage count: still main, not full', v.screen(c.main_frame(count='100/380')) == 'main'
+      and not v.storage_full(c.main_frame(count='100/380')))
+check('synthetic dimmed main: covered', v.screen(c.dim(m)) == 'covered', str(v.screen(c.dim(m))))
+for kind in ('storage', 'levelup', 'crafting', 'request', 'challenge'):
+    img = c.popup_frame(kind)
+    check(f'synthetic popup {kind}', v.screen(img) == kind and v.tap_close_point(img) is not None, str(v.screen(img)))
+check('synthetic storage: Sell All ready', v.sell_all_ready(c.popup_frame('storage')))
+check('synthetic unknown popup (Tap to close): covered', v.screen(c.popup_frame('unknown')) == 'covered')
+# popup đã biết mà bị một hộp thoại lạ phủ tối lên trên: không còn là popup đã biết (không chạm Tap to close)
+for kind in ('storage', 'levelup', 'crafting', 'request', 'challenge'):
+    img = c.dim(c.popup_frame(kind), 0.35)
+    img[200:350, 300:660] = (200, 200, 200)
+    check(f'synthetic {kind} under an unknown dialog: covered', v.screen(img) == 'covered'
+          and v.tap_close_point(img) is None and not v.sell_all_ready(img), str(v.screen(img)))
+check('synthetic unknown popup: covered', v.screen(c.popup_frame('unknown', tap_close=False)) == 'covered')
+check('synthetic dimmed full badge under popup: not main', v.screen(c.popup_frame('unknown', c.main_frame(full=True)))
+      != 'main')
+check('synthetic Challenge lit', v.challenge_button(c.popup_frame('challenge', lit=True)) == 'lit')
+check('synthetic Challenge greyed', v.challenge_button(c.popup_frame('challenge', lit=False)) == 'off')
+check('synthetic Challenge in between: unsure', v.challenge_button(c.popup_frame('challenge', lit='mid')) is None)
+u = c.upgrade_frame([(1, True), (2, False), (3, True), (4, True), (5, False), (6, True)])
+check('synthetic upgrade panel', v.screen(u) == 'upgrade', str(v.screen(u)))
+arrows = v.price_arrows(u)
+check('synthetic upgrade arrows', [x for x, _ in arrows] == [151, 491, 661], str(arrows))
+check('synthetic upgrade: no arrow when none buyable', not v.price_arrows(c.upgrade_frame([(1, False), (2, False)])))
+# Challenge: màn đang đánh (không có nhãn Crafting Info, nút Retry góc dưới trái), popup kết quả
+run_img = c.main_frame(run=True, full=True, fever='100', glow=True)
+check('synthetic Challenge run screen', v.screen(run_img) == 'challenge_run', str(v.screen(run_img)))
+both = c.main_frame()
+c.paste(both, 'retry_button', 62, 462)
+check('synthetic main (Crafting Info label) with a Retry-like icon: still main', v.screen(both) == 'main',
+      str(v.screen(both)))
+no_retry = c.main_frame(run=True)
+no_retry[445:543, 40:145] = c.background()[445:543, 40:145]
+check('synthetic forge without Crafting Info and without Retry: unknown (no tap)', v.screen(no_retry) is None,
+      str(v.screen(no_retry)))
+for kind in forge.RESULTS:
+    img = c.popup_frame(kind)
+    check(f'synthetic popup {kind}', v.screen(img) == kind, str(v.screen(img)))
+    dimmed = c.dim(img, 0.35)
+    dimmed[200:350, 300:660] = (200, 200, 200)
+    check(f'synthetic {kind} under an unknown dialog: covered', v.screen(dimmed) == 'covered', str(v.screen(dimmed)))
+# Mission: viền kem sáng -> nhận được; thẻ đổi (nhiệm vụ mới) -> mission_changed; viền nhấp nháy không tính là đổi
+g0, g1, plain = c.main_frame(glow=True), c.main_frame(mission=1, glow=True), c.main_frame()
+check('synthetic Mission glowing: claimable', v.mission_claimable(g0) and v.mission_glow(g0) >= forge.MISSION_GLOW,
+      f'{v.mission_glow(g0):.2f}')
+check('synthetic Mission not glowing: not claimable', not v.mission_claimable(plain) and not v.mission_claimable(m)
+      and not v.mission_claimable(f), f'{v.mission_glow(plain):.2f}')
+check('synthetic Mission card changed after a claim', forge.mission_changed(g0, g1))
+check('synthetic Mission glow on / off alone: card not changed', not forge.mission_changed(g0, plain))
+# thể lực: vòng còn ~5% (giữa mức mệt cũ 40 và STAMINA_MIN 150) -> coi là mệt (không bấm FEVER)
+low = c.main_frame(fever='100', stamina=c.STAMINA_LOW)
+check('synthetic stamina low (40 < n < STAMINA_MIN): tired', 40 < v.stamina(low) < forge.STAMINA_MIN
+      and v.artena_tired(low), str(v.stamina(low)))
+check('synthetic stamina 30%: not tired', not v.artena_tired(c.main_frame(stamina=0.3)),
+      str(v.stamina(c.main_frame(stamina=0.3))))
+check('synthetic connection error', v.screen(c.connection_frame()) == 'connection', str(v.screen(c.connection_frame())))
+
+# --- vùng cấm bấm: mọi điểm bấm của tool nằm ngoài vùng cấm; điểm trong vùng cấm bị nhận ra
+taps = {'STORAGE_TAP': (forge.STORAGE_TAP, 'main', forge.SPREAD['storage']),
+        'FEVER_TAP': (forge.FEVER_TAP, 'main', forge.SPREAD['fever']),
+        'UPGRADE_BTN': (forge.UPGRADE_BTN, 'main', forge.SPREAD['upgrade_btn']),
+        'CHALLENGE_LABEL': (forge.CHALLENGE_LABEL, 'main', forge.SPREAD['challenge_label']),
+        'SELL_ALL': (forge.SELL_ALL, 'storage', forge.SPREAD['sell_all']),
+        'BACK_BTN': (forge.BACK_BTN, 'challenge_failed', forge.SPREAD['back_btn']),
+        'CONFIRM_BTN': (forge.CONFIRM_BTN, 'challenge_success', forge.SPREAD['confirm_btn']),
+        'CHALLENGE_BTN': (forge.CHALLENGE_BTN, 'challenge', forge.SPREAD['challenge_btn']),
+        'UPGRADE_CLOSE': (forge.UPGRADE_CLOSE, 'upgrade', forge.SPREAD['close_upgrade']),
+        'scroll from': ((forge.SCROLL_FROM, forge.SCROLL_Y), 'upgrade', (0, 0)),
+        'scroll to': ((forge.SCROLL_TO, forge.SCROLL_Y), 'upgrade', (0, 0))}
+for name, ((x, y), scr, (sx, sy)) in taps.items():
+    corners = [(x + dx, y + dy) for dx in (-sx, 0, sx) for dy in (-sy, 0, sy)]
+    # điểm bấm trên bảng Upgrade / popup cũng không được rơi vào vùng cấm của màn Rèn (phòng khi bảng vừa đóng)
+    bad = [p for p in corners if forge.forbidden_zone(p, scr) or (scr != 'upgrade' and forge.forbidden_zone(p))
+           or (name.startswith(('UPGRADE_CLOSE', 'scroll')) and forge.forbidden_zone(p))]
+    check(f'tap {name} outside no-click areas (with offset)', not bad, str(bad))
+# nút giá của thẻ ngoài cùng trái / phải (mũi tên ở 151 và 830 như bản ghi 11/12)
+for ax in (151, 830):
+    px, py = ax + forge.PRICE_TAP_DX, forge.PRICE_TAP_Y
+    sx, sy = forge.SPREAD['price']
+    bad = [p for p in ((px - sx, py - sy), (px + sx, py + sy)) if forge.forbidden_zone(p, 'upgrade')]
+    check(f'price tap at arrow {ax} allowed on the Upgrade panel', not bad, str(bad))
+check('every no-click area has a name', set(forge.ZONE_KEYS) == set(forge.FORBIDDEN_ZONES),
+      str(set(forge.ZONE_KEYS) ^ set(forge.FORBIDDEN_ZONES)))
+for zone, (x0, y0, x1, y1) in forge.FORBIDDEN_ZONES.items():
+    centre = ((x0 + x1) // 2, (y0 + y1) // 2)
+    check(f'no-click area {zone} detected', forge.forbidden_zone(centre, 'main') == zone)
+check('Exchange forbidden', forge.forbidden_zone((88, 495), 'main') == 'exchange')
+check('back arrow forbidden on the panel too', forge.forbidden_zone((20, 25), 'upgrade') == 'back')
+check('help forbidden on the panel too', forge.forbidden_zone((234, 25), 'upgrade') == 'help')
+check('mission card forbidden on the panel too', forge.forbidden_zone((850, 100), 'upgrade') == 'mission')
+# thẻ Mission: mọi góc của cú bấm nhận thưởng (kể cả lệch) chỉ nằm trong vùng 'mission', được bấm khi allow=('mission',)
+mx, my = forge.MISSION_TAP
+sx, sy = forge.SPREAD['mission']
+corners = [(mx + dx, my + dy) for dx in (-sx, 0, sx) for dy in (-sy, 0, sy)]
+check('MISSION_TAP only inside the mission area', all(forge.forbidden_zone(p, 'main') == 'mission' for p in corners),
+      str([forge.forbidden_zone(p, 'main') for p in corners]))
+check('MISSION_TAP allowed with allow=("mission",)', not any(forge.forbidden_zone(p, 'main', ('mission',))
+                                                              for p in corners))
+check('allow=("mission",) does not open other areas', forge.forbidden_zone((88, 495), 'main', ('mission',)) == 'exchange')
+# nút Retry: popup thua (bên phải Back) và nút tròn màn đang đánh (nằm trong vùng Exchange)
+check('Retry of the failed popup forbidden', forge.forbidden_zone((532, 392), 'challenge_failed') == 'retry_popup')
+check('Retry of the Challenge run screen forbidden', forge.forbidden_zone((92, 494), 'challenge_run') is not None,
+      str(forge.forbidden_zone((92, 494), 'challenge_run')))
+
+# --- Request chưa làm: không bao giờ bấm
+check('request not implemented: never true', not v.request_ready(m) and not v.request_ready(c.popup_frame('request')))
+
+# --- chữ i18n của engine: mọi khoá dùng trong forge.py có đủ en + vi cùng tham số
+src = open(forge.__file__, encoding='utf-8').read()
+used = set(re.findall(r"""\bt\(\s*'([a-z0-9_]+)'""", src))
+used |= set(re.findall(r"""self\.fail\(\s*'([a-z0-9_]+)'""", src))
+used |= set(forge.SCREEN_KEYS.values()) | {'scr_unknown', 'err_need_admin', forge.GameWindow.NO_RECT_ERROR}
+used |= set(forge.ZONE_KEYS.values()) | {key for _, key in forge.JOB_KEYS}
+missing = sorted(k for k in used if k not in i18n.STRINGS)
+check('every engine text key exists', not missing, ', '.join(missing))
+bad = []
+for key, texts in i18n.STRINGS.items():
+    if set(texts) != {'en', 'vi'}:
+        bad.append(f'{key}: languages {sorted(texts)}')
+        continue
+    params = [sorted(p[1] for p in string.Formatter().parse(texts[lang]) if p[1]) for lang in ('en', 'vi')]
+    if params[0] != params[1]:
+        bad.append(f'{key}: {params}')
+check('every text has en + vi with the same {params}', not bad, '; '.join(bad))
+VI = set('àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ')
+with open(forge.__file__, encoding='utf-8') as fh:
+    hardcoded = [tok.string for tok in tokenize.generate_tokens(fh.readline)
+                 if tok.type == tokenize.STRING and not tok.string.startswith(('"""', "'''"))
+                 and VI & set(tok.string.lower())]
+check('no hard-coded Vietnamese strings in forge.py', not hardcoded, str(hardcoded[:3]))
+check('no cv2.imread / cv2.imwrite in forge.py / build_assets.py',
+      not re.search(r'cv2\.im(read|write)\(', src + open(build_assets.__file__, encoding='utf-8').read()))
+
+# ================================================================== Phần 2: ảnh thật trong calib/
+if not c.HAVE_CALIB:
+    print('SKIP calib/ not found: real-frame checks skipped')
+else:
+    F = c.calib_frame
+    expect = {1: 'upgrade', 6: 'upgrade', 7: 'main', 10: 'main', 12: 'challenge', 13: 'main', 149: 'upgrade',
+              150: 'upgrade', 151: 'upgrade', 157: 'crafting', 158: 'crafting', 159: 'crafting', 167: 'main',
+              168: 'main', 170: 'main', 173: 'main', 199: 'main',
+              'u01': 'main', 'u02': 'storage', 'u03': 'upgrade', 'u04': 'main', 'u05': 'upgrade', 'u06': 'challenge',
+              'u07': 'main', 'u08': 'request', 'u09': 'levelup', 'u10': 'request', 'u11': 'upgrade', 'u12': 'storage',
+              'u13': 'main'}
+    for n, want in expect.items():
+        got = v.screen(F(n))
+        check(f'calib {n}: {want}', got == want, str(got))
+    # khung đang mở popup (popup trắng chưa có chữ): popup lạ thoáng qua, không phải màn Rèn
+    for n in (11, 166):
+        check(f'calib {n} (popup opening): covered', v.screen(F(n)) == 'covered', str(v.screen(F(n))))
+    # popup thật bị một hộp thoại lạ phủ tối lên trên: popup lạ, không phải popup đã biết
+    for n in ('u12', 'u09', 'u10', 12, 157):
+        img = c.dim(F(n), 0.35)
+        img[200:350, 300:660] = (200, 200, 200)
+        check(f'calib {n} under an unknown dialog: covered', v.screen(img) == 'covered', str(v.screen(img)))
+    # mọi khung màn Rèn Lv. 36 của bản ghi: 3/4 chấm, có mũi tên Upgrade, kho chưa đầy
+    import glob
+    rec = sorted(glob.glob(os.path.join(c.CALIB, 'rec1', '*.png')))
+    mains = wrong = 0
+    for path in rec:
+        img = forge.imread(path)
+        if v.screen(img) != 'main':
+            continue
+        mains += 1
+        if not (v.challenge_dots(img) == 3 and v.upgrade_badge(img) and not v.storage_full(img)):
+            wrong += 1
+    check('calib rec1 main frames: 3/4 dots, Upgrade arrow, not full', mains >= 180 and not wrong,
+          f'{mains} main frames, {wrong} wrong')
+    unknown = [os.path.basename(p)[:4] for p in rec if v.screen(forge.imread(p)) is None]
+    check('calib rec1: every frame recognised', not unknown, ', '.join(unknown))
+    # kho đầy
+    check('calib u01 / u13: storage full', v.storage_full(F('u01')) and v.storage_full(F('u13')))
+    check('calib 167 (just sold, 0/380): not full', not v.storage_full(F(167)))
+    check('calib u12 / u02: Sell All ready', v.sell_all_ready(F('u12')) and v.sell_all_ready(F('u02')))
+    check('calib 166 (Storage opening, blank): Sell All not ready', not v.sell_all_ready(F(166)))
+    # FEVER
+    ready = [n for n in (167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 'u01', 'u07', 'u13', 'u04')
+             if v.fever_ready(F(n))]
+    check('calib FEVER 100% ready only on 168-170, u01', ready == [168, 169, 170, 'u01'], str(ready))
+    active = [n for n in (170, 171, 172, 173, 174, 175, 176, 177, 'u07') if v.fever_active(F(n))]
+    check('calib FEVER active on 171-176, u07', active == [171, 172, 173, 174, 175, 176, 'u07'], str(active))
+    check('calib u13 FEVER locked: not ready', not v.fever_ready(F('u13')))
+    # nút Upgrade: mũi tên cam (cả lúc nhấp nháy), không nhầm huy hiệu "N" (u01) hay lúc không có (u07, u13)
+    check('calib Upgrade arrow on 13, 178 (pulsing), u04', all(v.upgrade_badge(F(n)) for n in (13, 178, 'u04')))
+    check('calib no Upgrade arrow on u01 ("N" badge), u07, u13',
+          not any(v.upgrade_badge(F(n)) for n in ('u01', 'u07', 'u13')))
+    # chấm Challenge
+    check('calib Lv. 2 (u04, u13): 0/4 dots', v.challenge_dots(F('u04')) == 0 and v.challenge_dots(F('u13')) == 0)
+    four = F(13).copy()
+    x, y = forge.CHALLENGE_DOTS[0]
+    x4, y4 = forge.CHALLENGE_DOTS[3]
+    four[y4 - 7:y4 + 8, x4 - 7:x4 + 8] = F(13)[y - 7:y + 8, x - 7:x + 8]    # chép chấm xanh đầu sang chấm thứ 4
+    check('calib 4/4 dots (4th dot painted green)', v.challenge_dots(four) == 4)
+    # nút Challenge trong popup: xám (3/4) -> 'off'; nút Sell All cùng kiểu dán vào chỗ nút -> 'lit'; lưng chừng -> None
+    off = F(12)
+    check('calib Challenge button greyed (3/4): off', v.challenge_button(off) == 'off', str(v.button_style(off)))
+    check('calib u06 Challenge button greyed: off', v.challenge_button(F('u06')) == 'off')
+    lit = off.copy()
+    lit[454:500, 378:588] = F('u12')[446:492, 378:588]
+    check('calib Challenge button with the lit style (Sell All look): lit', v.challenge_button(lit) == 'lit',
+          str(v.button_style(lit)))
+    mid = cv2.addWeighted(off, 0.5, lit, 0.5, 0)
+    check('calib Challenge button half-way: unsure (no tap)', v.challenge_button(mid) is None, str(v.button_style(mid)))
+    # Artena mệt (vòng thể lực cạn): game bỏ qua FEVER (chạy thật 11/12)
+    for n, want in (('u16', True), ('u17', False), ('u18', True)):
+        check(f'calib {n}: Artena tired = {want}', v.artena_tired(F(n)) == want)
+    # bảng Upgrade: mũi tên cam ở các thẻ mua được; thẻ khoá / Upgrade Complete không có
+    for n, want in ((1, [151, 321, 490, 660, 830]), ('u11', [151, 321, 490, 660, 830]),
+                    ('u05', [158, 328, 498, 667]), ('u03', []), (151, []), (150, []),
+                    # chạy thật 11/12: mũi tên nhấp nháy, khung lúc mờ nhất vẫn phải thấy đủ
+                    ('u14', [158, 328, 497, 667, 837]), ('u15', [328, 499, 669, 839])):
+        got = [x for x, _ in v.price_arrows(F(n))]
+        check(f'calib {n}: price arrows {want}', got == want, str(got))
+    # sau khi mua thẻ trái cùng (u11 -> 0001: thẻ Leap Strike chuyển xuống cuối): vùng thẻ đổi rõ
+    diff = np.abs(forge.small_gray(F('u11'), forge.card_region(151))
+                  - forge.small_gray(F(1), forge.card_region(151))).mean()
+    same = np.abs(forge.small_gray(F(1), forge.card_region(151))
+                  - forge.small_gray(F(2), forge.card_region(151))).mean()
+    check('calib bought card region changes, idle panel does not', diff > forge.CARD_CHANGED > same,
+          f'changed {diff:.1f}, idle {same:.1f}, threshold {forge.CARD_CHANGED}')
+    check('calib card_changed: re-sorted card (u11 -> 0001)', forge.card_changed(F('u11'), F(1), 151))
+    idle = [(a, b, ax) for a, b in ((1, 2), (2, 3), (4, 5), (5, 6), (1, 149))
+            for ax in (151, 321, 490, 660, 830) if forge.card_changed(F(a), F(b), ax)]
+    check('calib card_changed: idle panel never counts as bought', not idle, str(idle))
+    # mua xong mà thẻ vẫn ở chỗ cũ (không bị xếp lại): chỉ chữ đổi. Dán chữ thật của thẻ bên cạnh vào từng dải
+    u11 = F('u11')
+    for name, (y0, y1, x0, x1) in (('price 1.16M -> 1.17M', (458, 490, 41, 139)), ('stat', (420, 450, 41, 171)),
+                                   ('"+N" badge', (308, 332, 109, 143))):
+        moved = u11.copy()
+        moved[y0:y1, x0:x1] = u11[y0:y1, x0 + 170:x1 + 170]
+        whole = np.abs(forge.small_gray(u11, forge.card_region(151))
+                       - forge.small_gray(moved, forge.card_region(151))).mean()
+        check(f'calib card bought in place ({name}): changed', forge.card_changed(u11, moved, 151)
+              and not forge.card_changed(u11, moved, 321), f'whole card only {whole:.1f}')
+    # Mission: u04 thẻ sáng viền (1/1, nhận được); u13, u16 chưa xong
+    for n, want in (('u04', True), ('u13', False), ('u16', False)):
+        check(f'calib {n}: Mission claimable = {want}', v.mission_claimable(F(n)) == want, f'{v.mission_glow(F(n)):.2f}')
+    # cỡ cửa sổ khác: chụp 1920x1080 / 960x540 rồi quy về khung chuẩn
+    for w, h in ((1920, 1080), (960, 540), (1280, 720)):
+        ok = True
+        for n in (13, 'u01', 'u11', 'u12', 12, 170):
+            big = cv2.resize(F(n), (w, h), interpolation=cv2.INTER_LINEAR)
+            back = cv2.resize(big, (forge.BASE_W, forge.BASE_H),
+                              interpolation=cv2.INTER_AREA if w > forge.BASE_W else cv2.INTER_LINEAR)
+            ok &= v.screen(back) == v.screen(F(n)) and v.storage_full(back) == v.storage_full(F(n)) \
+                and v.fever_ready(back) == v.fever_ready(F(n)) \
+                and [x for x, _ in v.price_arrows(back)] == [x for x, _ in v.price_arrows(F(n))]
+        check(f'calib frames captured at {w}x{h}: same result', ok)
+
+
+
+def calib_1280(folder, name):
+    """Ảnh calib/<folder>/<name>.png (chụp 1280x720) thu về khung chuẩn, hoặc None nếu không có."""
+    path = os.path.join(c.CALIB, folder, name + '.png')
+    if not os.path.exists(path) or os.environ.get('IF_TEST_NO_CALIB'):
+        return None
+    img = forge.imread(path)
+    return cv2.resize(img, (forge.BASE_W, forge.BASE_H), interpolation=cv2.INTER_AREA)
+
+
+# Challenge (bản ghi 1280 ngày 12/12): màn đang đánh, popup kết quả, popup Promotion Rewards, màn Rèn 4/4, đếm ngược
+CH = {'running_start': ('challenge_run', None), 'running_mid': ('challenge_run', None),
+      'running_end': ('challenge_run', None), 'after_success': ('challenge_run', None),
+      'after_failed': ('challenge_run', None), 'failed_popup': ('challenge_failed', None),
+      'success_popup': ('challenge_success', None), 'popup_lit': ('challenge', 'lit'),
+      'after_success2': ('challenge', 'off'), 'main_4of4': ('main', 4), 'back_main': ('main', 4),
+      'countdown_3': (None, None), 'start': (None, None)}
+if calib_1280('challenge1280', 'running_mid') is None:
+    print('SKIP calib/challenge1280 not found: Challenge real-frame checks skipped')
+else:
+    for name, (want, extra) in CH.items():
+        img = calib_1280('challenge1280', name)
+        if img is None:
+            check(f'calib challenge1280/{name} present', False, 'missing')
+            continue
+        got = v.screen(img)
+        got_extra = v.challenge_button(img) if want == 'challenge' else v.challenge_dots(img) if want == 'main' else None
+        check(f'calib challenge1280/{name}: {want}' + (f' ({extra})' if extra is not None else ''),
+              got == want and got_extra == extra, f'{got} {got_extra}')
+if calib_1280('rec1280', '003409_078') is None:
+    print('SKIP calib/rec1280 not found: Mission real-frame checks (1280) skipped')
+else:
+    for name, want in (('003409_078', True), ('003416_415', False)):
+        img = calib_1280('rec1280', name)
+        check(f'calib rec1280/{name}: Mission claimable = {want}', img is not None and v.mission_claimable(img) == want,
+              f'{v.mission_glow(img):.2f}' if img is not None else 'missing')
+
+# Số đồ trong kho trên ảnh thật: giữ tỉ lệ khi thu về cao 543 như build_assets.keep_aspect (điện thoại rộng 1206: nhóm
+# giữa dời (rộng - 966) // 2). (1) Các ảnh nguồn của mẫu chữ số đọc đúng nhãn. (2) Mỗi thư mục bản ghi (lấy đều tối đa
+# COUNT_SAMPLE khung): mọi lần đọc được có sức chứa đã biết, số đồ <= sức chứa, và giữa hai lần đọc liên tiếp số đồ
+# không giảm trừ khi vừa bán (còn <= 30% sức chứa); đọc không chắc thì trả None (được phép).
+COUNT_DIRS = ('rec1', 'rec1280', 'phone_rec', 'phone', 'user', 'user1280', 'challenge1280')
+KNOWN_CAPS = {1, 380, 515, 560, 605, 695}
+COUNT_SAMPLE = 100
+
+
+def count_frame(rel):
+    try:
+        img = build_assets.keep_aspect(rel)
+    except FileNotFoundError:
+        return None, 0
+    return img, (img.shape[1] - forge.BASE_W) // 2
+
+
+if not os.path.isdir(c.CALIB) or os.environ.get('IF_TEST_NO_CALIB'):
+    print('SKIP calib/ not found: storage count real-frame checks skipped')
+else:
+    import glob
+    # ảnh nguồn của mẫu + ảnh không dùng làm mẫu, nhãn đọc bằng mắt (user/u17: Lv. khác, sức chứa 515)
+    for rel, text in {**build_assets.DIGIT_SOURCES, 'user/u17.png': '36/515'}.items():
+        img, x_off = count_frame(rel)
+        if img is None:
+            print(f'SKIP calib/{rel} not found')
+            continue
+        n, cap = (int(x) for x in text.split('/'))
+        got = forge.read_storage_count(img, v.digits, x_off)
+        check(f'calib {rel}: storage count {text}', got == (n, cap), str(got))
+    for folder in COUNT_DIRS:
+        files = sorted(glob.glob(os.path.join(c.CALIB, folder, '*.png')))
+        if not files:
+            print(f'SKIP calib/{folder} not found: storage count checks skipped')
+            continue
+        files = files[::max(1, len(files) // COUNT_SAMPLE)]
+        reads, bad, prev = 0, [], None
+        for path in files:
+            img, x_off = count_frame(os.path.relpath(path, c.CALIB))
+            got = forge.read_storage_count(img, v.digits, x_off)
+            if got is None:
+                continue
+            reads += 1
+            n, cap = got
+            if cap not in KNOWN_CAPS or n > cap or (prev and prev[1] == cap and n < prev[0] and n > 0.3 * cap):
+                bad.append(f'{os.path.basename(path)} {prev}->{got}')
+            prev = got
+        check(f'calib {folder}: storage counts consistent ({reads}/{len(files)} read)',
+              not bad and (reads > 0 or folder.startswith('user') or folder == 'challenge1280'), '; '.join(bad[:5]))
+
+if __name__ == '__main__':
+    sys.exit(0 if c.report(results) else 1)

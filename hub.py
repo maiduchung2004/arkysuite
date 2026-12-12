@@ -38,16 +38,17 @@ SETTINGS = os.path.join(DATA, 'settings.json')
 LOGS = os.path.join(DATA, 'logs')
 HUB_LOG_MAX = 200_000                               # byte: logs/hub.log lớn hơn thì chỉ giữ nửa mới nhất
 # Bản .exe chỉ chạy được các file này qua --run
-SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py',
+SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py', 'idle-forge/app.py',
            'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
 # (mã, tên, thư mục, biểu tượng {cỡ} điểm ảnh)
 TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'assets', 'shop_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
          ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png')),
-         ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png'))]
+         ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png')),
+         ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png'))]
 # Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo 'warning'
-CLICKERS = ('secret-shop', 'auto-repeat-battle')
+CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge')
 # Ngôn ngữ chung của cả Arkysuite: cửa sổ chung giữ cài đặt, báo cho các tool (hub_link), tool đổi thì báo lại để các tool khác đổi theo
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 STRINGS = {
@@ -93,6 +94,8 @@ STRINGS = {
     'menu_exit': {'en': 'Exit Arkysuite', 'vi': 'Thoát Arkysuite'},
     'tray_failed': {'en': 'Windows could not show the Arkysuite tray icon.',
                     'vi': 'Windows không hiện được biểu tượng Arkysuite trong khay hệ thống.'},
+    'run_finished': {'en': 'Run finished', 'vi': 'Đã chạy xong'},
+    'run_stopped_check': {'en': 'Stopped: please check', 'vi': 'Đã dừng: cần xem lại'},
 }
 _text = Lang(STRINGS, LANGUAGES)
 t = _text.t
@@ -348,6 +351,7 @@ class Hub:
         root.report_callback_exception = self.crashed       # lỗi trong hàm Tk gọi: ghi vào logs/hub.log, mời báo lỗi
         self.inbox, self.page, self.closing, self.brushes = queue.Queue(), None, False, False
         self.tray, self.tray_hidden = None, False
+        self.balloon = None                         # tool của lời báo chạy xong / dừng vì lỗi đang hiện ở khay (None: lời nhắc Checklist)
         self.back, self.refused = None, False       # tool để quay lại khi không đồng ý; không đồng ý mà chưa có tool nào để quay lại
         self.scale = root.winfo_fpixels('1i') / 96
         root.title(TITLE)
@@ -602,7 +606,7 @@ class Hub:
         try:
             if not self.tray:
                 self.tray = Tray(self.root, os.path.join(HERE, 'assets', 'arkysuite.ico'), self.restore_from_tray,
-                                 self.tray_menu, self.checklist.open, self.reopen_from_tray)
+                                 self.tray_menu, self.balloon_clicked, self.reopen_from_tray)
             return self.tray.show()
         except OSError:
             return False
@@ -644,7 +648,22 @@ class Hub:
         self.close(force=True)
 
     def notify_checklist(self, title, body):
+        self.balloon = None
         return not self.closing and self.show_tray() and self.tray.notify(title, body)
+
+    def notify_run(self, page, failed):
+        """Cửa sổ chung đang ẩn ở khay mà một tool chạy xong / dừng vì lỗi: báo một lần bằng bong bóng của khay."""
+        if self.tray_hidden and not self.closing and self.tray:
+            self.balloon = page
+            self.tray.notify(page.name, t('run_stopped_check' if failed else 'run_finished'))
+
+    def balloon_clicked(self):
+        """Bấm vào bong bóng: lời báo của tool thì mở lại cửa sổ chung ở tool đó, lời nhắc thì mở Checklist."""
+        page, self.balloon = self.balloon, None
+        if page is None:
+            return self.checklist.open()
+        self.restore_from_tray()
+        self.select(page)
 
     def destroy_tray(self, event):
         if event.widget is self.root:
@@ -816,7 +835,10 @@ class Hub:
     def tool_said(self, page, message):
         if message.pop('stay', False):
             self.closing = False
+        was_busy, before = page.state.get('busy'), (page.state.get('status') or [None])[0]
         page.state.update(message)
+        if was_busy and message.get('busy') is False:
+            self.run_ended(page, before)
         if 'theme' in message and message['theme'] != self.cfg['theme']:
             self.apply_theme(message['theme'])
             for p in self.pages:
@@ -841,6 +863,14 @@ class Hub:
             self.fit()
         page.paint()
 
+    def run_ended(self, page, before):
+        """Tool vừa chạy xong. Màu trạng thái cuối: 'bad' = dừng vì lỗi, 'ok' = xong, 'warn' = người dùng tự dừng (Auto Repeat
+        Battle, Idle Forge). Secret Shop báo xong cả khi người dùng tự dừng, nhưng ngay trước đó là 'Đang dừng' (màu 'warn'):
+        người dùng đang ở máy, không báo."""
+        after = (page.state.get('status') or [None])[0]
+        if after == 'bad' or (after == 'ok' and before != 'warn'):
+            self.notify_run(page, after == 'bad')
+
     def tell_busy(self):
         """Hai tool cùng tự bấm vào game sẽ loạn: báo cho mỗi tool biết tool khác đang chạy."""
         for page in self.pages:
@@ -848,8 +878,10 @@ class Hub:
 
     def tool_ended(self, page, code):
         """Trả về True nếu cửa sổ chung đã đóng."""
-        was_ready, was_hidden = page.ready, page.state.get('hidden')
+        was_ready, was_hidden, was_busy = page.ready, page.state.get('hidden'), page.state.get('busy')
         page.code = code
+        if code and was_busy and not self.closing:  # tool thoát vì lỗi giữa lúc đang chạy
+            self.notify_run(page, True)
         if code:
             page.ended('error')
         elif was_ready:

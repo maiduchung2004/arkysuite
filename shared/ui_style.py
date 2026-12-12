@@ -1,7 +1,7 @@
 """Ảnh bo tròn cho giao diện (nút, công tắc, ô tích, khung): vẽ lúc chạy bằng OpenCV theo bảng màu và độ phóng màn
 hình, rồi gắn vào ttk làm "image element". Không cần file ảnh hay thư viện giao diện nào khác.
 Phần trong suốt của ảnh hiện màu `background` của style, nên mỗi vùng nền (nền cửa sổ / nền khung) chỉ cần đặt
-`background` đúng, không phải vẽ ảnh riêng. Riêng 4 biểu tượng GitHub / Báo lỗi / Góp ý / Ủng hộ lấy mặt nạ từ
+`background` đúng, không phải vẽ ảnh riêng. Riêng 3 biểu tượng GitHub / Báo lỗi (gồm cả Góp ý) / Ủng hộ lấy mặt nạ từ
 assets/icon_*.png."""
 import base64
 import ctypes
@@ -26,9 +26,8 @@ PALETTES = {
              'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
              'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
-BAR_ICONS = ('bell', 'bell_off', 'pin', 'pin_off', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart', 'bug',
-             'comment')
-MASK_ICONS = ('github', 'heart', 'bug', 'comment')     # vẽ sẵn thành mặt nạ trong assets/icon_<tên>.png (Octicons, MIT; con bọ:
+BAR_ICONS = ('bell', 'bell_off', 'pin', 'pin_off', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart', 'bug')
+MASK_ICONS = ('github', 'heart', 'bug')     # vẽ sẵn thành mặt nạ trong assets/icon_<tên>.png (Octicons, MIT; con bọ:
 #                                                         Material Symbols, Apache 2.0)
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONT = 'Segoe UI'
@@ -75,16 +74,66 @@ def color_dropdown(box, c):
                 '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
 
 
-def flash_taskbar(hwnd):
-    """Nhấp nháy biểu tượng trên taskbar tới khi người dùng mở cửa sổ (để biết tool đã dừng)."""
+def flash_taskbar(hwnd, count=0):
+    """Nhấp nháy biểu tượng trên taskbar. count=0: tới khi người dùng mở cửa sổ (để biết tool đã dừng); count>0: nháy
+    đúng `count` lần rồi thôi (chỉ gọi người dùng một lần, không phải lỗi)."""
     class FLASHWINFO(ctypes.Structure):
         _fields_ = [('cbSize', ctypes.c_uint), ('hwnd', ctypes.c_void_p), ('dwFlags', ctypes.c_uint),
                     ('uCount', ctypes.c_uint), ('dwTimeout', ctypes.c_uint)]
+    flags = 0x3 if count else 0x3 | 0xC         # FLASHW_ALL (+ FLASHW_TIMERNOFG: tới khi cửa sổ lên trước)
     try:
-        info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x3 | 0xC, 0, 0)   # FLASHW_ALL | FLASHW_TIMERNOFG
+        info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, flags, count, 0)
         ctypes.windll.user32.FlashWindowEx(ctypes.byref(info))
     except (OSError, AttributeError):
         pass
+
+
+def attention(hwnd, sound=True):
+    """Gọi người dùng một lần khi tool đang chờ họ (vd. chưa thấy cửa sổ game): nháy taskbar 3 lần và phát
+    assets/attention.wav (một nốt nhẹ, khác âm chạy xong / lỗi; make_sounds.py). `sound`: theo công tắc âm báo của tool."""
+    flash_taskbar(hwnd, count=3)
+    if sound:
+        play_file(os.path.join(ASSETS, 'attention.wav'))
+
+
+def animations_on():
+    """Windows đang bật hiệu ứng chuyển động (Cài đặt > Trợ năng > Hiệu ứng hình ảnh > Hiệu ứng hoạt ảnh,
+    SPI_GETCLIENTAREAANIMATION). Tắt thì công tắc đổi ngay, không trượt. Không đọc được: coi như bật."""
+    flag = ctypes.c_int(1)
+    try:
+        if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(flag), 0):
+            return bool(flag.value)
+    except (OSError, AttributeError):
+        pass
+    return True
+
+
+SWITCH_DELAYS = (16, 20, 28, 36)    # ms giữa các khung núm công tắc: nhanh lúc đầu, chậm dần (ease-out), tổng ~100 ms
+
+
+def slide_switch(widget, on):
+    """Núm công tắc `widget` (ttk.Checkbutton kiểu Switch) trượt sang bật (on) / tắt qua Skin.SWITCH_FRAMES khung hình
+    trong ~100 ms. Bấm liên tục: huỷ lượt trượt cũ rồi trượt từ đầu theo trạng thái mới. Windows tắt hiệu ứng: đổi ngay."""
+    job = getattr(widget, '_slide_job', None)
+    if job:
+        try:
+            widget.after_cancel(job)
+        except tk.TclError:
+            pass
+    widget._slide_job = None
+    frames = Skin.SWITCH_FRAMES
+
+    def step(i):
+        try:
+            if i >= frames:
+                widget._slide_job = None
+                widget.config(style='Switch.TCheckbutton')      # khung cuối: ảnh bật / tắt theo trạng thái thật
+                return
+            widget.config(style=f'A{i + 1 if on else frames - i}.Switch.TCheckbutton')
+            widget._slide_job = widget.after(SWITCH_DELAYS[i], step, i + 1)
+        except tk.TclError:             # cửa sổ đã đóng giữa chừng
+            pass
+    step(frames if not animations_on() else 0)
 
 
 def play_file(path):
@@ -230,11 +279,18 @@ def info_icon(size, color, ring=1.2):
     return _compose(size, size, [(np.maximum(ring_mask, glyph), color)])
 
 
+def _slash(m, p, stroke, S):
+    """Gạch chéo 'tắt' dùng chung cho 'bell_off' và 'pin_off': nét mảnh 7%, khe hở 10% mỗi bên."""
+    slash = max(1, int(round(0.07 * S)))
+    cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, slash + 2 * int(round(0.10 * S)), cv2.LINE_AA)
+    stroke([(0.13, 0.13), (0.87, 0.87)], slash)
+
+
 def bar_icon(kind, size, color):
     """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
     'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
-    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ), 'comment' (Góp ý: bong bóng thoại)
-    lấy từ Octicons (MIT); 'bug' (Báo lỗi: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
+    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT); 'bug'
+    (Báo lỗi / Góp ý: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
     assets/icon_<kind>.png."""
     S = size * SS
     if kind in MASK_ICONS:
@@ -259,9 +315,8 @@ def bar_icon(kind, size, color):
         cv2.fillPoly(m, [body], 255, cv2.LINE_AA)
         cv2.circle(m, p(0.5, 0.86), int(0.08 * S), 255, -1, cv2.LINE_AA)        # quả lắc
         cv2.circle(m, p(0.5, 0.15), int(0.055 * S), 255, -1, cv2.LINE_AA)       # núm trên đỉnh
-        if kind == 'bell_off':                      # gạch chéo, chừa khe hở hai bên nét gạch
-            cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, int(lw * 2.1), cv2.LINE_AA)
-            stroke([(0.13, 0.13), (0.87, 0.87)])
+        if kind == 'bell_off':                      # gạch chéo mảnh, khe hở rộng: cùng kiểu với 'pin_off'
+            _slash(m, p, stroke, S)
     elif kind in ('pin', 'pin_off'):                # đinh ghim đứng (như 'keep' của Material); nghiêng 45° thì gạch chéo thành dấu ×
         cv2.fillPoly(m, [np.array([p(0.31, 0.10), p(0.69, 0.10), p(0.69, 0.21), p(0.31, 0.21)], np.int32)], 255,
                      cv2.LINE_AA)
@@ -270,9 +325,8 @@ def bar_icon(kind, size, color):
         cv2.fillPoly(m, [np.array([p(0.37, 0.46), p(0.63, 0.46), p(0.79, 0.59), p(0.21, 0.59)], np.int32)], 255,
                      cv2.LINE_AA)
         stroke([(0.5, 0.59), (0.5, 0.93)], max(1, int(round(0.075 * S))))
-        if kind == 'pin_off':                       # gạch chéo như chuông tắt
-            cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, int(lw * 2.1), cv2.LINE_AA)
-            stroke([(0.13, 0.13), (0.87, 0.87)])
+        if kind == 'pin_off':                       # gạch chéo mảnh, khe hở rộng hai bên: nét gạch không dính vào đinh ghim
+            _slash(m, p, stroke, S)                 # (gạch dày làm đinh ghim trông béo ra, Đại ca 12/12)
     elif kind == 'shrink':
         a, b = 0.16, 0.38
         for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):       # một góc, lật ra 4 góc
@@ -343,7 +397,7 @@ class Skin:
 
     BUTTONS = ('', 'Accent.', 'Danger.')              # kiểu nút: thường / chính / dừng
     PILLS = ('muted', 'accent', 'ok', 'warn', 'bad')  # màu nhãn trạng thái (khoá trong bảng màu)
-    SWITCH_FRAMES = 4                                  # khung hình núm công tắc đang trượt (app.slide_switch)
+    SWITCH_FRAMES = 4                                  # khung hình núm công tắc đang trượt (slide_switch)
 
     def __init__(self, root, style):
         self.root, self.style = root, style
@@ -644,10 +698,12 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
 
 
 class Tip:
-    """Chú thích nhỏ khi rê chuột vào một widget. Đổi chữ: gán `text`."""
+    """Chú thích nhỏ khi rê chuột vào một widget. Đổi chữ: gán `text`. Mặc định một dòng, canh mép phải theo widget;
+    `wrap` (px): xuống dòng khi dài hơn, `left=True`: canh mép trái (widget ở cột trái, chú thích dài)."""
 
-    def __init__(self, widget, text):
+    def __init__(self, widget, text, wrap=0, left=False):
         self.widget, self.text, self.win, self.job = widget, text, None, None
+        self.wrap, self.left = wrap, left
         widget.bind('<Enter>', lambda e: self._later(), add='+')
         widget.bind('<Leave>', lambda e: self._hide(), add='+')
         widget.bind('<ButtonPress>', lambda e: self._hide(), add='+')
@@ -663,9 +719,12 @@ class Tip:
         self.win = tk.Toplevel(self.widget)
         self.win.overrideredirect(True)
         self.win.attributes('-topmost', True)
-        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2).pack()
+        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2,
+                 wraplength=self.wrap, justify='left').pack()
         self.win.update_idletasks()
-        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.win.winfo_reqwidth()
+        x = self.widget.winfo_rootx()
+        if not self.left:
+            x += self.widget.winfo_width() - self.win.winfo_reqwidth()
         self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
 
     def _hide(self):
@@ -679,12 +738,12 @@ class Tip:
 
 class IconBar:
     """Nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền; cách ra một
-    khoảng là nhóm nút liên kết chung của Arkysuite: GitHub, Báo lỗi, Góp ý, Ủng hộ (support.py).
+    khoảng là nhóm nút liên kết chung của Arkysuite: GitHub, Báo lỗi / Góp ý, Ủng hộ (support.py).
     `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút; nút đang
     bật được tô cả nút màu nhấn, chú thích (tip) nói việc nút sẽ làm khi bấm lúc đó.
     `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của các nút liên kết.
-    `report`: hàm report(kind) mở cửa sổ Báo lỗi ('bug', nút con bọ, khoá 'report') / Góp ý ('idea', nút bong bóng thoại,
-    khoá 'feedback') của tool (report.open_report); None thì không có 2 nút này. show_links() ẩn / hiện cả nhóm liên kết."""
+    `report`: hàm report(kind) mở cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của tool (report.open_report); nút con bọ (khoá
+    'report') mở menu chọn một trong hai (như bản Android). None thì không có nút này. show_links() ẩn / hiện cả nhóm liên kết."""
     ORDER = ('sound', 'pin', 'size', 'theme')
 
     def __init__(self, parent, skin, commands, tips, lang=lambda: 'en', report=None):
@@ -696,8 +755,9 @@ class IconBar:
             self.buttons[key], self.tips[key] = button, Tip(button, tips[key])
         self.link_tips = {}
         links = [('github', 'github', support.open_repo)]
+        self.report = report
         if report:
-            links += [('report', 'bug', lambda: report('bug')), ('feedback', 'comment', lambda: report('idea'))]
+            links.append(('report', 'bug', self.report_menu))
         self.links = [key for key, _, _ in links + [('sponsor', None, None)]]
         for key, icon, command in links + [('sponsor', 'heart', self.support)]:
             button = ttk.Button(self.frame, style='Icon.TButton', command=command, takefocus=False)
@@ -711,7 +771,7 @@ class IconBar:
         return self.skin.px(14) if key == 'github' else self.skin.px(5)     # nhóm riêng
 
     def show_links(self, visible):
-        """Ẩn / hiện cả nhóm nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ), giữ thứ tự và khoảng cách (vd. cửa sổ thu gọn)."""
+        """Ẩn / hiện cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ), giữ thứ tự và khoảng cách (vd. cửa sổ thu gọn)."""
         for key in self.links:
             self.buttons[key].pack_forget()
             if visible:
@@ -719,6 +779,9 @@ class IconBar:
 
     def support(self):
         support.support_menu(self.buttons['sponsor'], self.skin.colors, self.lang())
+
+    def report_menu(self):
+        return support.report_menu(self.buttons['report'], self.skin.colors, self.lang(), self.report)
 
     def show(self, key, icon, on=None, enabled=True, tip=None):
         """on: True = đang bật (cả nút tô màu nhấn), False = đang tắt (biểu tượng xám), None = nút hành động."""

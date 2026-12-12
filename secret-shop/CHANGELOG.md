@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.6.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.6.0) - 2026-12-12
+
+### Changed
+
+- **Report a problem and Send feedback are now one button.** In every tool, the bug button at the top right opens a menu with **Report a problem…** and **Send feedback…**.
+- **Secret Shop and Auto Repeat Battle alert you when they wait for the game.** If the game window is minimized during a run (in Secret Shop also when it is too small or off-screen), the taskbar button flashes and a short sound plays when sound alerts are on.
+- **Android: settings save by themselves.** The Save button is gone, and a wrong number shows an error under its field. *Delete diagnostics* now asks before it deletes.
+- **Android: a step-by-step Accessibility guide.** Cards with drawn screens show how to turn on Arkysuite, including *Allow restricted settings* on Android 13 and newer, and tick each step when it is done.
+- **Android: PC sounds and a notification when a run ends.** The app plays the same finish and error sounds as the PC tools and shows *Run finished* or *Stopped: please check*; it stays quiet when you stop the run yourself.
+- **Android: the floating panel is easier to use.** It follows a language change, its **Limits** button is now **Settings**, its buttons are easier to tap, and its dot turns amber while it finishes the current round. With no refresh or Skystone limit, Secret Shop asks you once to tap **Start** a second time.
+- **Smoother switches and clearer controls on PC.** Switches slide more smoothly, and the buttons on the small bar have tooltips. Auto Repeat Battle shows its progress bar only when you set a battle or time limit.
+
+### Added
+
+- **Artena's Idle Forge, a new tool for PC and Android.** It plays the event for you: it sells items when the storage is full, buys upgrades, presses **FEVER** at 100%, plays the **Challenge** when all 4 conditions are met and claims Mission rewards. It starts from any screen of the event, closes popups such as *Forge Level Up*, and stops without clicking when it sees a screen it does not know.
+- **Android: open any recent run's log from History.** Tap a run in the *History* tab to see its log in the *Log* tab, and tap **Latest run** to go back. The app keeps the logs of the last 20 runs.
+- **Run notifications from the notification area.** When the Arkysuite window is closed to the notification area, Windows tells you when a tool finishes a run or stops on an error. Click the notification to open that tool.
+
+### Fixed
+
+- **Android no longer stops with "Epic Seven is no longer in front" when the game is in front.** This happened when a small system window showed over the game, such as a game toolbar, the volume panel or the screen-sharing prompt.
+- **Android goes back to the game after the floating panel opens** and always reads the screen in landscape, also on phones that report the wrong screen rotation.
+
 ## [1.5.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.5.0) - 2026-12-11
 
 ### Added

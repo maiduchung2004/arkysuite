@@ -1,0 +1,65 @@
+# Artena's Idle Forge cho Epic Seven
+
+[English](../README.md) | **Tiếng Việt**
+
+Tự chơi sự kiện cùng tên của *Epic Seven* trên **Steam** (chỉ bản PC, không hỗ trợ giả lập): bán hết kho khi kho đầy
+(hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bật **FEVER**, đánh **Challenge** khi đủ điều kiện và nhận thưởng Mission.
+Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường.
+
+Trên điện thoại, dùng ứng dụng Android: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
+
+> **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
+> Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
+
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
+
+![Ảnh giao diện](screenshot-vi.png)
+
+## Cách dùng
+
+1. Mở màn sự kiện **Artena's Idle Forge** trong game (bản Steam).
+2. Ở mục **Việc cần làm**, bật những việc muốn tool làm (mặc định bật hết, trừ Request).
+   Tuỳ chọn: ô **Bán khi kho có (món)** dưới **Bán đồ** bán ngay khi kho có đủ số món đó (để trống = chỉ bán khi kho đầy).
+3. Tuỳ chọn: **Xem lại sau mỗi (giây)** (mặc định 5) và **Dừng sau (phút)** (để trống = không giới hạn).
+4. Bấm **Bắt đầu**. Tool làm việc tới khi bấm **Dừng** hoặc **F9**.
+
+**Dừng** để tool làm nốt bước đang làm (ví dụ lượt mua đang dở, hoặc đóng bảng vừa mở) rồi mới dừng; lúc đó nút đổi thành
+**Dừng ngay (F9)**: bấm lần nữa để dừng ngay. **Tạm dừng** cũng chờ xong bước đang làm; bấm **Chạy tiếp** để chạy lại. Nếu
+game bị thu nhỏ, tool chờ tới khi bạn mở lại và gọi bạn một lần (nút trên thanh tác vụ nháy, kèm một âm ngắn nếu đang bật
+âm báo), hoặc tự mở lại nếu bật *Tự mở lại game khi bị thu nhỏ*. Khi lần chạy tự kết thúc, tool phát âm báo và nháy nút
+trên thanh tác vụ; khi bạn tự bấm dừng thì tool im lặng. Thanh tiến độ chỉ hiện khi có đặt **Dừng sau (phút)**. Tab
+*Lịch sử* liệt kê mọi lần chạy.
+
+| Việc | Tool làm gì |
+|---|---|
+| Bán đồ | Khi ô kho ở góc dưới bên phải hiện **Full**, tool mở Storage, bấm **Sell All** một lần rồi đóng popup |
+| Bán khi kho có (món) | Bán cả khi số đồ trên ô kho (ví dụ *100/380*) đạt số này. Để trống hoặc 0: chỉ bán khi kho đầy. Lúc số bay lên che dòng số, tool không đọc được và chỉ xem lại sau |
+| Mua nâng cấp | Khi nút **Upgrade** có mũi tên cam, tool mở bảng, mua thẻ đầu tiên có mũi tên cam, chờ danh sách đứng yên rồi lặp lại tới khi không thẻ nào còn mũi tên; sau đó đóng bảng |
+| Challenge | Khi 4 chấm dưới **Challenge** đều xanh, tool mở popup và chỉ bấm **Challenge** nếu nút đang sáng; nếu không, tool đóng popup và xem lại sau. Trong lúc đánh Challenge tool không bấm gì. Thắng thì bấm **Confirm**; thua thì bấm **Back** (không bao giờ bấm **Retry**) và đánh lại sau 1 phút, khi đã mua hết nâng cấp |
+| FEVER | Bấm vòng **FEVER** khi hiện 100% và Artena còn ít nhất khoảng 1/4 thể lực (game bỏ qua FEVER lúc Artena mệt) |
+| Nhận Mission | Khi thẻ Mission ở góc trên bên phải sáng viền (nhiệm vụ đã xong), tool bấm thẻ một lần để nhận thưởng |
+| Request | **Chưa hỗ trợ** (công tắc luôn tắt và bị làm mờ): tool không bao giờ bấm **Request** |
+
+Tool cũng đóng các popup *Forge Level Up*, *Crafting Info*, *Storage* và *Request* bằng *Tap to close.*
+
+| Cài đặt | Nghĩa |
+|---|---|
+| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* (một nút con bọ có menu) và *Ủng hộ Arkysuite* (sắp có) |
+| Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
+| *Nâng cao:* Cỡ game + Đổi | Cỡ cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus. Mặc định tắt: tool chờ tới khi bạn mở lại game |
+| *Nâng cao:* Nhịp / vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi click / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
+
+## An toàn
+
+- Tool chỉ bấm khi nhận ra đúng màn hình và không bao giờ bấm lại một nút xác nhận. Bấm mà không có gì đổi thì tool dừng (riêng nút Upgrade và FEVER, vốn không mua gì, được bấm thêm một lần trước).
+- Tool không bao giờ bấm **Exchange** (tiêu Gold coin), mũi tên quay lại, nút **?**, **Request**, **Retry**, các vòng kỹ
+  năng hay **Strike** / **Auto Forging**; thẻ Mission chỉ được bấm để nhận thưởng. Mọi cú bấm đều được kiểm với các vùng này trước.
+- Gặp popup lạ, màn hình lạ, cảnh báo của game hoặc mất kết nối thì tool dừng sau vài giây, không bấm gì, và lưu các ảnh màn hình
+  gần nhất vào `logs\diag\`.
+- Tool chờ khi bạn đang di chuột trên game.
+
+## Cho nhà phát triển
+
+`python tests/run_tests.py` kiểm tra phần nhận diện trên ảnh chụp game (`calib/`, không công khai; thiếu thì bỏ qua), chạy
+vòng lặp trên cửa sổ game giả và kiểm tra giao diện. `python build_assets.py` cắt các ảnh mẫu trong `assets/` từ `calib/`.

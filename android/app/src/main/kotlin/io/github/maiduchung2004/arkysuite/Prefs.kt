@@ -3,12 +3,14 @@ package io.github.maiduchung2004.arkysuite
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 
 /** SharedPreferences "settings" with the English keys of SPEC.md 1.7 `Settings` (snake_case). */
 object Prefs {
@@ -33,6 +35,7 @@ object Prefs {
     const val UPDATE_TAG = "update_tag"
     const val UPDATE_URL = "update_url"
     const val GAME_PACKAGES = "game_packages"
+    const val LAST_GAME_PACKAGE = "last_game_package"
     const val RISK_ACCEPTED_VERSION = "risk_accepted_version"
     const val PANEL_X = "panel_x"
     const val PANEL_Y = "panel_y"
@@ -41,14 +44,100 @@ object Prefs {
     const val NO_LIMIT_CONFIRMED = "no_limit_confirmed"
     /** Last run summary line for the main screen (already formatted in the language of that moment). */
     const val LAST_RUN = "last_run"
+    /** The run id of each tool's last started session (+ "_" + tool key), so the Log tab finds that tool's newest
+     *  log even when the run left no history row (stopped before the bot ran, or the app was killed). */
+    const val LAST_RUN_ID = "last_run_id"
     const val NOTIF_ASKED = "notif_asked"
+    /** Accessibility guide (onboarding, SPEC 8.4): the user opened Accessibility settings from it (step 1 done)
+     *  and, after that, App info (step 2 done). Only used for the step marks on Android 13+. */
+    const val A11Y_GUIDE_TRIED = "a11y_guide_tried"
+    const val A11Y_GUIDE_UNBLOCKED = "a11y_guide_unblocked"
     /** Debug builds only: extra allowed foreground packages for the AVD smoke test (newline-separated). */
     const val DEBUG_TEST_PACKAGES = "debug_test_packages"
 
     /** Pseudo package the debug build reports while its DebugShopActivity (a scripted fake shop) is in front. */
     const val DEBUG_GAME_PACKAGE = "io.github.maiduchung2004.arkysuite.debug"
 
+    /** The selected tool ([Tool.key]); missing = Secret Shop, so existing users see no change. */
+    const val TOOL = "tool"
+
+    // Idle Forge settings (ForgeSettings; defaults = the PC tool's). Random tap delay / offset are Forge's own.
+    const val FORGE_SELL = "forge_sell"
+    const val FORGE_UPGRADE = "forge_upgrade"
+    const val FORGE_CHALLENGE = "forge_challenge"
+    const val FORGE_FEVER = "forge_fever"
+    const val FORGE_MISSIONS = "forge_missions"
+    const val FORGE_CHECK_EVERY = "forge_check_every"
+    const val FORGE_MAX_MINUTES = "forge_max_minutes"
+    const val FORGE_SELL_AT = "forge_sell_at"
+    const val FORGE_RANDOM_DELAY = "forge_random_delay"
+    const val FORGE_RANDOM_OFFSET = "forge_random_offset"
+
+    /** Smallest "Look again every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
+    const val FORGE_MIN_CHECK_EVERY = 3.0
+
+    /** The last game package TapService saw in front ("last_game_package"), for [MainActivity] to reopen it. */
+    fun lastGamePackage(ctx: Context): String? = sp(ctx).getString(LAST_GAME_PACKAGE, null)
+
+    fun setLastGamePackage(ctx: Context, pkg: String) {
+        sp(ctx).edit().putString(LAST_GAME_PACKAGE, pkg).apply()
+    }
+
     fun sp(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun tool(ctx: Context): Tool = Tool.of(sp(ctx).getString(TOOL, null))
+
+    fun setTool(ctx: Context, t: Tool) {
+        sp(ctx).edit().putString(TOOL, t.key).apply()
+    }
+
+    /** Idle Forge settings plus its random tap delay / offset switches. */
+    data class Forge(val settings: ForgeSettings, val randomDelay: Boolean, val randomOffset: Boolean)
+
+    fun loadForge(ctx: Context): Forge {
+        val p = sp(ctx)
+        val d = ForgeSettings()
+        val every = p.getFloat(FORGE_CHECK_EVERY, d.checkEverySec.toFloat()).toDouble()
+        val mins = p.getFloat(FORGE_MAX_MINUTES, d.maxMinutes.toFloat()).toDouble()
+        return Forge(
+            ForgeSettings(
+                sell = p.getBoolean(FORGE_SELL, d.sell),
+                upgrade = p.getBoolean(FORGE_UPGRADE, d.upgrade),
+                challenge = p.getBoolean(FORGE_CHALLENGE, d.challenge),
+                fever = p.getBoolean(FORGE_FEVER, d.fever),
+                missions = p.getBoolean(FORGE_MISSIONS, d.missions),
+                checkEverySec = if (every >= FORGE_MIN_CHECK_EVERY) every else d.checkEverySec,
+                maxMinutes = if (mins > 0) mins else 0.0,
+                sellAt = p.getInt(FORGE_SELL_AT, d.sellAt).coerceAtLeast(0),
+            ),
+            randomDelay = p.getBoolean(FORGE_RANDOM_DELAY, false),
+            randomOffset = p.getBoolean(FORGE_RANDOM_OFFSET, false),
+        )
+    }
+
+    /** "Sell at (items)": blank = 0, else a whole number >= 0 (digits only, fits an Int); null when invalid. */
+    fun parseSellAt(text: String): Int? {
+        val t = text.trim()
+        if (t.isEmpty()) return 0
+        if (!t.all { it in '0'..'9' }) return null
+        return t.toIntOrNull()
+    }
+
+    fun saveForge(ctx: Context, f: Forge) {
+        val s = f.settings
+        sp(ctx).edit()
+            .putBoolean(FORGE_SELL, s.sell)
+            .putBoolean(FORGE_UPGRADE, s.upgrade)
+            .putBoolean(FORGE_CHALLENGE, s.challenge)
+            .putBoolean(FORGE_FEVER, s.fever)
+            .putBoolean(FORGE_MISSIONS, s.missions)
+            .putFloat(FORGE_CHECK_EVERY, s.checkEverySec.toFloat())
+            .putFloat(FORGE_MAX_MINUTES, s.maxMinutes.toFloat())
+            .putInt(FORGE_SELL_AT, s.sellAt.coerceAtLeast(0))
+            .putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
+            .putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)
+            .apply()
+    }
 
     fun load(ctx: Context): Settings {
         val p = sp(ctx)
@@ -159,8 +248,11 @@ object Prefs {
         e.apply()
     }
 
-    fun clearLastRun(ctx: Context) {
-        sp(ctx).edit().remove(LAST_RUN).apply()
+    /** The last run text of each tool: Secret Shop keeps the old "last_run" key (no change for existing users). */
+    private fun lastRunKey(tool: Tool) = if (tool == Tool.SECRET_SHOP) LAST_RUN else LAST_RUN + "_" + tool.key
+
+    fun clearLastRun(ctx: Context, tool: Tool) {
+        sp(ctx).edit().remove(lastRunKey(tool)).apply()
     }
 
     fun riskAccepted(ctx: Context): Boolean = sp(ctx).getInt(RISK_ACCEPTED_VERSION, 0) >= Settings.RISK_VERSION
@@ -179,10 +271,16 @@ object Prefs {
         sp(ctx).edit().putBoolean(NO_LIMIT_CONFIRMED, v).apply()
     }
 
-    fun lastRun(ctx: Context): String? = sp(ctx).getString(LAST_RUN, null)
+    fun lastRun(ctx: Context, tool: Tool): String? = sp(ctx).getString(lastRunKey(tool), null)
 
-    fun setLastRun(ctx: Context, text: String) {
-        sp(ctx).edit().putString(LAST_RUN, text).apply()
+    fun setLastRun(ctx: Context, tool: Tool, text: String) {
+        sp(ctx).edit().putString(lastRunKey(tool), text).apply()
+    }
+
+    fun lastRunId(ctx: Context, tool: Tool): String? = sp(ctx).getString(LAST_RUN_ID + "_" + tool.key, null)
+
+    fun setLastRunId(ctx: Context, tool: Tool, runId: String) {
+        sp(ctx).edit { putString(LAST_RUN_ID + "_" + tool.key, runId) }
     }
 
     /** Debug builds: packages added with the "test_package" intent extra of MainActivity. Empty in release. */

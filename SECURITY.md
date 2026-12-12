@@ -1,8 +1,8 @@
 # Security
 
-Arkysuite runs on your PC only. It has no server and no accounts, and it never asks for a password.
+Arkysuite runs on your PC or phone only. It has no server and no accounts, and it never asks for a password.
 
-**Download it only from the Releases page of this repository** and compare the SHA-256 of `Arkysuite-Setup.exe` with the published `Arkysuite-Setup.exe.sha256`. Copies from other
+**Download it only from the Releases page of this repository** and compare `(Get-FileHash Arkysuite-Setup.exe).Hash` (or the hash of `Arkysuite.apk`) with the SHA-256 shown next to the file on that page. Copies from other
 places may have been changed.
 
 **To report a problem** (a vulnerability, a suspicious copy, or anything in this repository that should not be here), use

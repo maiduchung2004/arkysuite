@@ -4,12 +4,13 @@
 
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
-Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
-**auto repeat battle**, an **RTA (World Arena) draft helper** and a **gear score checker** — plus an **Android app** for Secret Shop. All tools are available in English and **Vietnamese**.
+Five free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
+**auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker** and **Artena's Idle Forge**,
+which plays the event of the same name — plus an **Android app** for Secret Shop and Artena's Idle Forge. All tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Use at your own risk.** Secret Shop and Auto Repeat Battle click in the game for you. That may break the game's Terms of Service
+> **Use at your own risk.** Secret Shop, Auto Repeat Battle and Artena's Idle Forge click in the game for you. That may break the game's Terms of Service
 > and get your account banned. Draft Helper only reads the screen, but nobody has confirmed that it is allowed either. Arkysuite is an
 > unofficial fan project, not affiliated with Smilegate or Super Creative. See the [disclaimer](#disclaimer).
 
@@ -19,6 +20,7 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage or advances through Story stages automatically, with optional Leif and time limits | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
+| [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100% and Challenge when all 4 conditions are met. Steam, or on the phone with the Android app | Yes |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)
@@ -26,18 +28,18 @@ Four free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window
 ## Install
 
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
-(tested with Steam). Secret Shop and Auto Repeat Battle also run on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
+(tested with Steam). On Windows, Artena's Idle Forge works only with the Steam client (no emulator); on a phone, use the Android app. Secret Shop and Auto Repeat Battle also run on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
 NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
 
 1. Download `Arkysuite-Setup.exe` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.
 3. Open Arkysuite and choose a tool on the left.
 
-**Android (Secret Shop):** Download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (requires Android 8.0 or newer). Open the app, grant Accessibility and Overlay permissions, and tap **Start overlay** over the Secret Shop in the game.
+**Android (Secret Shop, Artena's Idle Forge):** Download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (requires Android 8.0 or newer). Open the app and tap the tool name at the top left to choose the tool. Allow **Accessibility** and **Display over other apps**, tap **Start overlay** and allow screen sharing, then open the Secret Shop or the event screen in the game and tap **Start** on the floating panel.
 
 The program is not code-signed: if Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Some antivirus programs
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
-`(Get-FileHash Arkysuite-Setup.exe).Hash` with `Arkysuite-Setup.exe.sha256`.
+`(Get-FileHash Arkysuite-Setup.exe).Hash` with the SHA-256 shown next to the file on the Releases page (upper or lower case does not matter).
 
 To check for updates, click the version number under Arky and choose **Check for updates**. Running the installer replaces the
 installed version and keeps your settings.
@@ -49,12 +51,12 @@ too if you want.
 
 - Arkysuite is in English and Vietnamese and starts in the language of Windows. Change it by clicking the version number under Arky,
   then *Language*; all tools follow.
-- Secret Shop and Auto Repeat Battle open only after you accept a warning (*I understand*) the first time.
+- Secret Shop, Auto Repeat Battle and Artena's Idle Forge open only after you accept a warning (*I understand*) the first time.
 - Only one tool that clicks can run at a time.
 - Draft Helper's first start downloads about 42 MB of pictures (a minute or two; if you close it, the next start continues).
 - If the game runs as administrator, Secret Shop reopens itself as administrator in its own window.
 - Draft Helper read every pick and ban correctly in 28 recorded matches, but has not been tried in a live match yet.
-- Click the version number under Arky to open **Checklist** (select your server and enable reminders for one Windows notification per reset period during the final two hours) or enable **Close to notification area**. Reminders run while Arkysuite is open, including when it is hidden in the notification area.
+- Click the version number under Arky to open **Checklist** (select your server and enable reminders for one Windows notification per reset period during the final two hours) or enable **Close to notification area**. Reminders run while Arkysuite is open, including when it is hidden in the notification area. While it is there, Windows tells you when a tool finishes a run or stops on an error; click the notification to open that tool.
 
 ## Your data and the network
 
@@ -79,7 +81,7 @@ The automatic update is **on by default** in Draft Helper; each release also shi
 
 Needs Python 3.12 on Windows.
 
-1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper` and `gear-check` (each sets up its own Python environment).
+1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check` and `idle-forge` (each sets up its own Python environment).
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 
@@ -91,8 +93,8 @@ and 2, `python tests\run_tests.py` tests the shared window without opening the g
 |---|---|
 | `hub.py` | The shared window (standard library only) |
 | `shared/` | Code shared by the tools: link to the window, look, number format, stop hotkey, emulator connection (ADB, screen capture, MaaTouch), GitHub and Support buttons, the Report a problem / Send feedback window |
-| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | The PC tools, each in its own process |
-| `android/` | Android app for Secret Shop (`:core` Kotlin/JVM + `:app`) |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/`, `idle-forge/` | The PC tools, each in its own process |
+| `android/` | Android app for Secret Shop and Artena's Idle Forge (`:core` Kotlin/JVM + `:app`) |
 | `docs/` | Website, logo and pictures |
 | `Arkysuite.spec`, `build_exe.bat` | `.exe` build |
 | `tests/` | Tests of the shared window |
@@ -102,7 +104,7 @@ players' names, so most Secret Shop tests and the Auto Repeat Battle self-test c
 
 ## Problems and ideas
 
-Every tool has **Report a problem** (bug icon) and **Send feedback** (speech bubble icon) in the top right corner. When a tool stops because of an error, the Arkysuite
+Every tool has a **bug icon** button in the top right corner; it opens a menu with **Report a problem…** and **Send feedback…**. When a tool stops because of an error, the Arkysuite
 window also shows **Report this problem** next to **Start**. Both first open a small window, and from there your browser. In the
 *Report a problem* window, **Show** opens the technical details Arkysuite adds to a report: version, Windows and what the tool was doing, with
 your Windows user name, computer name and folders replaced by `<…>`. It can also make a file with logs and settings to attach; game

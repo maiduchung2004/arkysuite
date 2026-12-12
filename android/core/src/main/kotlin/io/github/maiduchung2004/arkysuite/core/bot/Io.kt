@@ -18,12 +18,28 @@ interface FrameSource {
 interface Tapper {
     fun tap(x: Float, y: Float, durationMs: Long): TapResult
     fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult
+
+    /** A straight 2-D drag from (x0, y0) to (x1, y1) lasting [durationMs] (Idle Forge scrolls its Upgrade cards
+     *  sideways). Implementations should end with the finger still for the last part of the gesture, so the list
+     *  does not fling (forge.py drag_h holds 0.15 s before release). The default body keeps older implementers
+     *  compiling: a vertical swipe goes through [drag], anything else is [TapResult.NOT_SENT] (never delivered). */
+    fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, durationMs: Long): TapResult =
+        if (x0 == x1) drag(x0, y0, y1, durationMs) else TapResult.NOT_SENT
 }
 
 /** Whether Epic Seven is the foreground app (accessibility window events). */
 interface ForegroundGate {
     fun gameOnTop(): Boolean
+
+    /** What is in front, for the log; [NO_SIGNAL] when the service runs but has seen no window yet. */
     fun topPackage(): String?
+
+    companion object {
+        /** topPackage() while the accessibility service is connected but no window-state event came yet (e.g. just
+         *  after the app was reinstalled): the gate stays shut until the game window opens again. It is a string
+         *  resource name that :app resolves (Strings.byKey), so the log tells the user what to do. */
+        const val NO_SIGNAL = "@hint_no_signal_from_game"
+    }
 }
 
 /** The user's own touches on the screen (replaces the PC real-mouse watch). Times in the [Clock.nowMs] timebase. */

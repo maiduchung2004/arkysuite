@@ -2,14 +2,22 @@ package io.github.maiduchung2004.arkysuite
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -23,7 +31,9 @@ import kotlin.math.abs
  * The floating panel (SPEC 5.4). Built in code (no Compose) to keep the APK small. Three forms:
  * - FULL: title, status, message, counters, Start / Stop; shown while nothing runs;
  * - COMPACT: one row (status dot, refreshes, Covenant, Mystic, Stop) for the panel safe zone during a run;
- * - BUBBLE: a 48 dp Stop button when even the compact row does not fit.
+ *   Idle Forge: three short lines (sold / upgrades, FEVER / Mission, Challenge won) and Stop;
+ * - BUBBLE: a Stop button of at most 48 dp when even the compact row does not fit.
+ * [setTool] switches the title, the settings button and the counters between Secret Shop and Idle Forge.
  * The app name is always visible in FULL and COMPACT ("A" badge) form; the bubble shows "Stop".
  */
 @SuppressLint("ViewConstructor", "SetTextI18n")
@@ -42,7 +52,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
     enum class Form { FULL, COMPACT, BUBBLE }
-    enum class Dot { IDLE, RUN, ERROR }
+    /** Status dot: grey idle, green running, amber stopping (after the first Stop), red error. */
+    enum class Dot { IDLE, RUN, STOPPING, ERROR }
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = (v * density).toInt()
@@ -68,10 +79,18 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val planRow = LinearLayout(ctx)
     private val planIcons = LinearLayout(ctx)
     private val plan = TextView(ctx)
-    private val btnStart = button(R.string.btn_start_short, R.color.arky_primary)
-    private val btnStop = button(R.string.btn_stop, R.color.stop_red)
-    private val btnSettings = button(R.string.btn_limits_short, R.color.panel_btn_sec)
+    private val btnStart = button(R.string.btn_start_short, START_BG, touchInset = true)
+    private val btnStop = button(R.string.btn_stop, color(R.color.stop_red), touchInset = true)
+    private val btnSettings = button(R.string.btn_settings_short, color(R.color.panel_btn_sec), touchInset = true)
     private val btnClose = TextView(ctx)
+    // Idle Forge counters (FULL)
+    private val forgeBox = LinearLayout(ctx)
+    private val forgeSold = TextView(ctx)
+    private val forgeUpgrades = TextView(ctx)
+    private val forgeFevers = TextView(ctx)
+    private val forgeMissions = TextView(ctx)
+    private val forgeChallenges = TextView(ctx)
+    private var forge = false
 
     // COMPACT (2-line icon strip that fits PANEL_SAFE_ZONE on small phones & 1280x720)
     private val compact = LinearLayout(ctx)
@@ -83,7 +102,13 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private lateinit var compactFpIcon: ImageView
     private val compactFp = TextView(ctx)
     private val compactTextCol = LinearLayout(ctx)
-    private val compactStop = button(R.string.btn_stop, R.color.stop_red)
+    private lateinit var compactTopRow: LinearLayout
+    private lateinit var compactBotRow: LinearLayout
+    // Idle Forge compact lines
+    private val compactForge = LinearLayout(ctx)
+    private val compactForgeDot = View(ctx)
+    private val compactForgeLines = listOf(TextView(ctx), TextView(ctx), TextView(ctx))
+    private val compactStop = button(R.string.btn_stop, color(R.color.stop_red), touchInset = false)
 
     // BUBBLE
     private val bubble = TextView(ctx)
@@ -112,16 +137,33 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         setStroke(dp(1f), color(R.color.panel_stroke))
     }
 
-    private fun button(textId: Int, colorId: Int): TextView = TextView(context).apply {
+    /** [bg] with a pressed ripple (white, as the panel's buttons and text are white on colour). */
+    private fun ripple(bg: Drawable?, mask: Drawable? = null) = RippleDrawable(ColorStateList.valueOf(RIPPLE), bg, mask)
+
+    /** A tap on a panel control: short key haptic (no VIBRATE permission needed), then [action]. */
+    private fun View.onTap(action: () -> Unit) = setOnClickListener {
+        it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        action()
+    }
+
+    /**
+     * A panel button on [bg]. [touchInset]: a 48 dp tall touch target around the same 36 dp coloured shape (the
+     * transparent 6 dp above and below belongs to the button); the compact Stop has no inset (its height must fit the
+     * panel safe zone) and gets a TouchDelegate instead.
+     */
+    private fun button(textId: Int, bg: Int, touchInset: Boolean): TextView = TextView(context).apply {
         setText(textId)
         setTextColor(Color.WHITE)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
         gravity = Gravity.CENTER
-        minHeight = dp(36f)
-        setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
-        background = GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(color(colorId)) }
+        val shape = ripple(GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(bg) })
+        val inset = if (touchInset) dp(6f) else 0
+        background = if (touchInset) InsetDrawable(shape, 0, inset, 0, inset) else shape
+        minHeight = dp(36f) + 2 * inset
+        // After the background: an InsetDrawable's insets would otherwise replace this padding.
+        setPadding(dp(10f), dp(6f) + inset, dp(10f), dp(6f) + inset)
         isClickable = true
         isFocusable = false
     }
@@ -150,10 +192,16 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         title.typeface = Typeface.DEFAULT_BOLD
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
+        // "Arkysuite · Artena's Idle Forge" is about 180 dp at 13 sp bold, the header leaves about 170 dp: shrink to
+        // fit (down to 10 sp), then "…"
+        title.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
         btnClose.text = "✕"
         btnClose.setTextColor(color(R.color.panel_text_dim))
         btnClose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        btnClose.setPadding(dp(8f), dp(2f), dp(2f), dp(2f))
+        btnClose.gravity = Gravity.CENTER
+        btnClose.minWidth = dp(34f)
+        btnClose.setPadding(dp(4f), dp(2f), dp(2f), dp(2f))
+        btnClose.background = ripple(null, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
         btnClose.contentDescription = context.getString(R.string.a11y_close_panel)
         header.addView(handle)
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -173,7 +221,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
         message.setTextColor(color(R.color.panel_text_dim))
         message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-        message.maxLines = 3
+        message.maxLines = 6  // the longest panel text (risk notice + locked hint) needs about 5 lines at 228 dp
         message.ellipsize = TextUtils.TruncateAt.END
         message.setPadding(0, dp(2f), 0, 0)
         full.addView(message)
@@ -226,6 +274,38 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         countersBox.addView(cRow3, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         full.addView(countersBox)
 
+        // Idle Forge: Sold | Upgrades, FEVER | Mission, Challenge won
+        forgeBox.orientation = LinearLayout.VERTICAL
+        forgeBox.setPadding(0, dp(5f), 0, dp(7f))
+        forgeBox.visibility = GONE
+        fun textTile(tv: TextView): LinearLayout {
+            tv.setTextColor(color(R.color.panel_text))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            tv.typeface = Typeface.DEFAULT_BOLD
+            tv.maxLines = 1
+            tv.isSingleLine = true
+            tv.ellipsize = TextUtils.TruncateAt.END
+            return LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
+                background = GradientDrawable().apply { cornerRadius = dp(7f).toFloat(); setColor(0x1CFFFFFF) }
+                addView(tv)
+            }
+        }
+        val fRow1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        fRow1.addView(textTile(forgeSold), tileLp(false))
+        fRow1.addView(textTile(forgeUpgrades), tileLp(true))
+        val fRow2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
+        fRow2.addView(textTile(forgeFevers), tileLp(false))
+        fRow2.addView(textTile(forgeMissions), tileLp(true))
+        val fRow3 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
+        fRow3.addView(textTile(forgeChallenges), tileLp(true))
+        for (r in listOf(fRow1, fRow2, fRow3)) {
+            forgeBox.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        full.addView(forgeBox)
+
         planRow.orientation = LinearLayout.HORIZONTAL
         planRow.gravity = Gravity.CENTER_VERTICAL
         planRow.setPadding(0, 0, 0, dp(6f))
@@ -248,12 +328,23 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         row.addView(btnStop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         full.addView(row)
 
-        btnSettings.setOnClickListener { listener.onSettings() }
-        btnStart.setOnClickListener { listener.onStart() }
-        btnStop.setOnClickListener { listener.onStop() }
-        btnClose.setOnClickListener { listener.onClose() }
-        attachDrag(header)
+        btnSettings.onTap { listener.onSettings() }
+        btnStart.onTap { listener.onStart() }
+        btnStop.onTap { listener.onStop() }
+        btnClose.onTap { listener.onClose() }
+        // The ✕ is small to keep the header short: touches in the panel's top-right corner around it (the top and
+        // right padding and the start of the status row, at least CLOSE_TOUCH_DP high) also close the panel.
+        full.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (btnClose.visibility != VISIBLE || btnClose.width == 0) { full.touchDelegate = null; return@addOnLayoutChangeListener }
+            val r = Rect(0, 0, btnClose.width, btnClose.height)
+            full.offsetDescendantRectToMyCoords(btnClose, r)
+            r.top = 0
+            r.right = full.width
+            r.bottom = maxOf(r.bottom, dp(CLOSE_TOUCH_DP))
+            full.touchDelegate = TouchDelegate(r, btnClose)
+        }
     }
+
 
     private fun smallIcon(resId: Int, sizeDp: Float = 13f): ImageView = ImageView(context).apply {
         setImageResource(resId)
@@ -271,6 +362,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
         compactTextCol.orientation = LinearLayout.VERTICAL
         val topRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        compactTopRow = topRow
         dot(compactDot, dp(7f))
         compactRef.setTextColor(color(R.color.panel_text))
         compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -291,6 +383,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(2f), 0, 0)
         }
+        compactBotRow = botRow
         compactCov.setTextColor(color(R.color.panel_text_dim))
         compactCov.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         compactCov.setPadding(0, 0, dp(7f), 0)
@@ -310,6 +403,24 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactTextCol.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         compactTextCol.addView(botRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // Idle Forge: three short lines, the status dot on the first
+        compactForge.orientation = LinearLayout.VERTICAL
+        compactForge.visibility = GONE
+        dot(compactForgeDot, dp(7f))
+        for ((i, tv) in compactForgeLines.withIndex()) {
+            tv.setTextColor(color(if (i == 0) R.color.panel_text else R.color.panel_text_dim))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            if (i == 0) tv.typeface = Typeface.DEFAULT_BOLD
+            tv.maxLines = 1
+            tv.isSingleLine = true
+            tv.ellipsize = TextUtils.TruncateAt.END
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            if (i == 0) line.addView(compactForgeDot)
+            line.addView(tv)
+            compactForge.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        compactTextCol.addView(compactForge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         compactStop.minHeight = dp(30f)
         compactStop.maxLines = 1
         compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -318,8 +429,14 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compact.addView(compactTextCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
         compact.addView(compactStop)
-        compactStop.setOnClickListener { listener.onStop() }
-        attachDrag(compact)
+        compactStop.onTap { listener.onStop() }
+        // The compact row's height is capped by the panel safe zone, so the Stop button cannot grow to 48 dp: touches
+        // in the whole height of the row to the right of the text (margin, padding) go to Stop.
+        compact.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (compactStop.width == 0) return@addOnLayoutChangeListener
+            compact.touchDelegate = TouchDelegate(
+                Rect(compactTextCol.right, 0, compact.width, compact.height), compactStop)
+        }
     }
 
     private fun buildBubble() {
@@ -332,28 +449,56 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         bubble.includeFontPadding = false
         bubble.gravity = Gravity.CENTER
         bubble.maxLines = 2
-        bubble.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(R.color.stop_red)) }
+        bubble.background = ripple(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(R.color.stop_red)) })
         bubble.contentDescription = context.getString(R.string.app_name) + " " + context.getString(R.string.btn_stop)
-        bubble.setOnClickListener { listener.onStop() }
+        bubble.onTap { listener.onStop() }
     }
 
-    @SuppressLint("ClickableViewAccessibility")
-    private fun attachDrag(v: View) {
-        var lastX = 0f; var lastY = 0f; var moved = 0f
-        v.setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { lastX = e.rawX; lastY = e.rawY; moved = 0f; true }
-                MotionEvent.ACTION_MOVE -> {
+    // ------------------------------------------------------------------ drag from anywhere
+    // The panel moves when a finger drags anywhere on it (not only the header): a touch that moves past the touch slop
+    // is taken from the button under it (the button gets CANCEL, so no tap) and moves the panel; a touch that stays
+    // still is a normal tap. The bubble works the same way (drag it, or tap it to Stop).
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    private fun trackDown(e: MotionEvent) {
+        downX = e.rawX; downY = e.rawY; lastX = downX; lastY = downY; dragging = false
+    }
+
+    private fun pastSlop(e: MotionEvent) = abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> trackDown(ev)
+            MotionEvent.ACTION_MOVE -> if (!dragging && pastSlop(ev)) dragging = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+        }
+        return dragging
+    }
+
+    @SuppressLint("ClickableViewAccessibility")      // the panel itself has no click action, only drag
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> trackDown(e)                      // touch on a part with no button
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && pastSlop(e)) dragging = true
+                if (dragging) {
+                    // from the down point, so the panel keeps the same spot under the finger
                     val dx = e.rawX - lastX; val dy = e.rawY - lastY
                     lastX = e.rawX; lastY = e.rawY
-                    moved += abs(dx) + abs(dy)
                     listener.onDrag(dx.toInt(), dy.toInt(), false)
-                    true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { listener.onDrag(0, 0, true); moved > 0f }
-                else -> false
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragging) listener.onDrag(0, 0, true)
+                dragging = false
             }
         }
+        return true
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -388,6 +533,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     /** Shrink the compact 2-line icon strip to fit both [maxW] and [maxH] px (PANEL_SAFE_ZONE). */
     fun fitCompact(maxW: Int, maxH: Int) {
+        if (forge) { fitForgeCompact(maxW, maxH); return }
         var sp = 11f
         while (sp >= 8.5f) {
             compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
@@ -403,6 +549,41 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             if (cw <= maxW && ch <= maxH) return
             sp -= 0.5f
         }
+    }
+
+    /**
+     * Idle Forge compact lines: shrink to fit [maxW] x [maxH] px (the forge panel safe zone), measured with 4-digit
+     * counters, then pin the lines to that width (longer text is cut with "…"), so the row never grows during a run
+     * (a panel outside the forge safe zone ends the session, SPEC 11.3).
+     */
+    private fun fitForgeCompact(maxW: Int, maxH: Int) {
+        val shown = compactForgeLines.map { it.text }
+        val wide = Fmt.number(9_999)
+        forgeCompactLines(wide, wide, wide, wide, wide)
+        compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
+            width = ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        var sp = 11f
+        while (sp >= 8f) {
+            for ((i, tv) in compactForgeLines.withIndex()) {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (i == 0) sp else (sp - 0.5f).coerceAtLeast(8f))
+            }
+            compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+            compactStop.minHeight = minOf(dp(30f), (maxH * 0.72f).toInt())
+            fitStopLabels()
+            val (cw, ch) = measureForm(Form.COMPACT)
+            if (cw <= maxW && ch <= maxH) break
+            sp -= 0.5f
+        }
+        val w = compactForge.measuredWidth
+        compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply { width = w }
+        for ((i, tv) in compactForgeLines.withIndex()) tv.text = shown[i]
+    }
+
+    /** The Stop bubble at most [maxPx] wide and high (48 dp normally); a small forge safe zone gets a smaller one. */
+    fun fitBubble(maxPx: Int) {
+        val size = minOf(dp(48f), maxPx).coerceAtLeast(1)
+        bubble.layoutParams = LayoutParams(size, size)
     }
 
     /**
@@ -427,11 +608,13 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
     fun setDot(d: Dot) {
-        val c = color(when (d) {
-            Dot.IDLE -> R.color.dot_idle; Dot.RUN -> R.color.dot_run; Dot.ERROR -> R.color.dot_error
-        })
+        val c = when (d) {
+            Dot.IDLE -> color(R.color.dot_idle); Dot.RUN -> color(R.color.dot_run); Dot.ERROR -> color(R.color.dot_error)
+            Dot.STOPPING -> DOT_STOPPING
+        }
         (statusDot.background as GradientDrawable).setColor(c)
         (compactDot.background as GradientDrawable).setColor(c)
+        (compactForgeDot.background as GradientDrawable).setColor(c)
     }
 
     fun setStatus(text: String) { statusText.text = text }
@@ -454,6 +637,45 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     fun clearCounters() {
         countersBox.visibility = GONE
+        forgeBox.visibility = GONE
+    }
+
+    /** Secret Shop ([forge] = false) or Idle Forge: title, settings button and which counters show. */
+    fun setTool(forge: Boolean) {
+        this.forge = forge
+        title.setText(if (forge) R.string.panel_title_forge else R.string.panel_title)
+        compactTopRow.visibility = if (forge) GONE else VISIBLE
+        compactBotRow.visibility = if (forge) GONE else VISIBLE
+        compactForge.visibility = if (forge) VISIBLE else GONE
+        if (forge) countersBox.visibility = GONE else forgeBox.visibility = GONE
+        if (!forge) {
+            fitBubble(dp(48f))      // a Forge run may have shrunk it and pinned its compact width
+            compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
+                width = ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+        }
+    }
+
+    /** Idle Forge counters (FULL tiles and the compact lines). */
+    fun setForgeCounters(sold: String, upgrades: String, fevers: String, challenges: String, missions: String) {
+        val c = context
+        forgeSold.text = c.getString(R.string.forge_tile_sold, sold)
+        forgeUpgrades.text = c.getString(R.string.forge_tile_upgrades, upgrades)
+        forgeFevers.text = c.getString(R.string.forge_tile_fevers, fevers)
+        forgeMissions.text = c.getString(R.string.forge_tile_missions, missions)
+        forgeChallenges.text = c.getString(R.string.forge_tile_challenges, challenges)
+        forgeCompactLines(sold, upgrades, fevers, challenges, missions)
+        forgeBox.visibility = VISIBLE
+        planRow.visibility = GONE
+    }
+
+    private fun forgeCompactLines(sold: String, upgrades: String, fevers: String, challenges: String, missions: String) {
+        val c = context
+        compactForgeLines[0].text = c.getString(R.string.forge_tile_sold, sold) + " · " +
+            c.getString(R.string.forge_tile_upgrades, upgrades)
+        compactForgeLines[1].text = c.getString(R.string.forge_tile_fevers, fevers) + " · " +
+            c.getString(R.string.forge_tile_missions, missions)
+        compactForgeLines[2].text = c.getString(R.string.forge_tile_challenges, challenges)
     }
 
     fun setCounters(refLine: String, skySpent: String, cov: String, mys: String, fp: String?, gold: String, skyBal: String) {
@@ -491,7 +713,15 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             })
         }
         plan.text = if (capText.isNullOrEmpty()) "" else "· $capText"
-        planRow.visibility = if (countersBox.visibility == VISIBLE || (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
+        planRow.visibility = if (countersBox.visibility == VISIBLE || forgeBox.visibility == VISIBLE ||
+            (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
+    }
+
+    /** Idle Forge's idle plan: one line of text (the tasks that are on), no icons. */
+    fun setPlanText(text: String) {
+        planIcons.removeAllViews()
+        plan.text = text
+        planRow.visibility = if (countersBox.visibility == VISIBLE || forgeBox.visibility == VISIBLE) GONE else VISIBLE
     }
 
     /** Buttons for the idle / running states. Start stays tappable when locked so a tap explains why. */
@@ -503,5 +733,20 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         btnStop.visibility = if (running) VISIBLE else GONE
         btnClose.visibility = if (running) GONE else VISIBLE
         if (running) planRow.visibility = GONE
+    }
+
+    private companion object {
+        /**
+         * Start background in the panel only. The shared arky_primary is #5C9BFF in the dark theme, and white text on
+         * it measures 2.77:1 (WCAG AA needs 4.5:1); #2359B3 (the light theme's arky_primary) measures 6.66:1 and is
+         * used in both themes, as the panel is always dark.
+         */
+        const val START_BG = 0xFF2359B3.toInt()
+        /** Status dot after the first Stop (the session is finishing its round or step): amber. */
+        const val DOT_STOPPING = 0xFFF5A623.toInt()
+        /** Pressed ripple over the coloured buttons. */
+        const val RIPPLE = 0x40FFFFFF
+        /** Smallest height of the ✕ touch area (dp). */
+        const val CLOSE_TOUCH_DP = 44f
     }
 }

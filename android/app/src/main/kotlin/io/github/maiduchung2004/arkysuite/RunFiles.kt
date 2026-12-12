@@ -7,7 +7,9 @@ import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
+import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.Stats
+import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import java.io.ByteArrayOutputStream
@@ -25,10 +27,15 @@ import java.util.zip.ZipOutputStream
 /** App-private files (SPEC 5.7). Nothing here touches the network; sharing goes through the share sheet only. */
 object RunFiles {
     const val DIAG_KEEP_RUNS = 5
+    /** Run logs kept, so the History tab can open the log of a recent run (both tools together). */
+    const val LOG_KEEP_RUNS = 20
     /** history.csv keeps the newest rows only. */
     const val HISTORY_MAX_ROWS = 500
-    const val HISTORY_HEADER =
+    /** history.csv before Idle Forge: still read (a row without "tool" is Secret Shop) and upgraded on append. */
+    const val HISTORY_HEADER_V1 =
         "started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified"
+    /** One file for both tools: the Secret Shop columns, then "tool" ([Tool.key]) and the Idle Forge counters. */
+    const val HISTORY_HEADER = HISTORY_HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions"
 
     fun newRunId(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
@@ -38,15 +45,18 @@ object RunFiles {
     fun logFile(ctx: Context, runId: String) = File(logsDir(ctx), "run_$runId.log")
     fun historyFile(ctx: Context) = File(logsDir(ctx), "history.csv")
 
-    /** Keep the last [DIAG_KEEP_RUNS] diag run folders (and their logs). */
+    /** Keep the last [DIAG_KEEP_RUNS] diag run folders and the last [LOG_KEEP_RUNS] run logs. */
     fun pruneRuns(ctx: Context) {
-        val runs = diagRoot(ctx).listFiles { f -> f.isDirectory && f.name.startsWith("run_") }?.sortedBy { it.name }
-            ?: return
-        for (old in runs.dropLast(DIAG_KEEP_RUNS)) old.deleteRecursively()
-        val logs = logsDir(ctx).listFiles { f -> f.isFile && f.name.startsWith("run_") }?.sortedBy { it.name } ?: return
-        for (old in logs.dropLast(DIAG_KEEP_RUNS * 2)) old.delete()
+        val runs = diagRoot(ctx).listFiles { f -> f.isDirectory }?.map { it.name } ?: emptyList()
+        for (old in RunLogs.toDelete(runs, DIAG_KEEP_RUNS)) File(diagRoot(ctx), old).deleteRecursively()
+        val logs = logsDir(ctx).listFiles { f -> f.isFile }?.map { it.name } ?: emptyList()
+        for (old in RunLogs.toDelete(logs, LOG_KEEP_RUNS)) File(logsDir(ctx), old).delete()
     }
 
+    /** The log of [runId] exists (false for a malformed id). */
+    fun hasLog(ctx: Context, runId: String?): Boolean = RunLogs.isRunId(runId) && logFile(ctx, runId!!).isFile
+
+    /** The newest run of either tool (diag folders and logs): the bug-report share (Settings, Report a problem). */
     fun lastRunId(ctx: Context): String? {
         val a = diagRoot(ctx).listFiles { f -> f.isDirectory && f.name.startsWith("run_") }?.map { it.name.removePrefix("run_") }
             ?: emptyList()
@@ -55,33 +65,53 @@ object RunFiles {
         return (a + b).maxOrNull()
     }
 
+    /** The newest run of [tool] (SPEC 8.5 Log tab): its history rows and its last started session (a run with no
+     *  history row, or the one running now). The other tool's runs never count. */
+    fun latestRunId(ctx: Context, tool: Tool): String? =
+        RunLogs.latestFor(readHistory(ctx, HISTORY_MAX_ROWS, tool).map { it["started"] }, Prefs.lastRunId(ctx, tool))
+
     // Parsed history.csv (oldest first) and the file state it was read from, so drawing a tab does not re-read it.
     private var historyRows: List<Map<String, String>> = emptyList()
     private var historyKey: Pair<Long, Long>? = null
 
-    /** Append one run to history.csv; past [HISTORY_MAX_ROWS] rows the oldest ones are dropped. */
-    @Synchronized
+    /** Append one Secret Shop run to history.csv. */
     fun appendHistory(ctx: Context, runId: String, s: Stats, reasonKey: String, clockNow: Long) {
+        val minutes = String.format(Locale.US, "%.1f", ((s.endMs ?: clockNow) - s.startMs).coerceAtLeast(0) / 60000.0)
+        val row = listOf(runId, minutes, s.refreshes, s.skystoneSpent, s.goldSpent, s.bought[Item.COVENANT] ?: 0,
+            s.bought[Item.MYSTIC] ?: 0, s.bought[Item.FRIENDSHIP] ?: 0, reasonKey, s.unverified).joinToString(",") +
+            "," + Tool.SECRET_SHOP.key + ",,,,,,"
+        appendRow(ctx, row)
+    }
+
+    /** Append one Idle Forge run to history.csv ("minutes" = running time without the waits for the game). */
+    fun appendForgeHistory(ctx: Context, runId: String, s: ForgeStats, reasonKey: String) {
+        val minutes = String.format(Locale.US, "%.1f", s.elapsedMs(MonotonicClock) / 60000.0)
+        val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.IDLE_FORGE.key, s.sold, s.upgrades,
+            s.fevers, s.challenges, s.challengeFails, s.missions).joinToString(",")
+        appendRow(ctx, row)
+    }
+
+    /** Append [row]; an old header is replaced by [HISTORY_HEADER] (old rows stay as they are: missing columns read
+     *  as ""); past [HISTORY_MAX_ROWS] rows the oldest ones are dropped. */
+    @Synchronized
+    private fun appendRow(ctx: Context, row: String) {
         val f = historyFile(ctx)
         f.parentFile?.mkdirs()
         historyKey = null
-        val minutes = String.format(Locale.US, "%.1f", ((s.endMs ?: clockNow) - s.startMs).coerceAtLeast(0) / 60000.0)
-        val row = listOf(runId, minutes, s.refreshes, s.skystoneSpent, s.goldSpent, s.bought[Item.COVENANT] ?: 0,
-            s.bought[Item.MYSTIC] ?: 0, s.bought[Item.FRIENDSHIP] ?: 0, reasonKey, s.unverified).joinToString(",")
         val lines = if (f.exists()) f.readLines(Charsets.UTF_8).filter { it.isNotBlank() } else emptyList()
         if (lines.isEmpty()) {
             f.writeText(HISTORY_HEADER + "\n" + row + "\n", Charsets.UTF_8)
-        } else if (lines.size - 1 >= HISTORY_MAX_ROWS) {
+        } else if (lines.size - 1 >= HISTORY_MAX_ROWS || lines[0] != HISTORY_HEADER) {
             val keep = lines.drop(1).takeLast(HISTORY_MAX_ROWS - 1)
-            f.writeText((listOf(lines[0]) + keep + row).joinToString("\n") + "\n", Charsets.UTF_8)
+            f.writeText((listOf(HISTORY_HEADER) + keep + row).joinToString("\n") + "\n", Charsets.UTF_8)
         } else {
             f.appendText(row + "\n", Charsets.UTF_8)
         }
     }
 
-    /** Last [n] history rows, newest first, as column maps (English header keys). */
+    /** Last [n] history rows of [tool], newest first, as column maps (English header keys). */
     @Synchronized
-    fun readHistory(ctx: Context, n: Int = 20): List<Map<String, String>> {
+    fun readHistory(ctx: Context, n: Int = 20, tool: Tool = Tool.SECRET_SHOP): List<Map<String, String>> {
         val f = historyFile(ctx)
         if (!f.exists()) return emptyList()
         val key = f.length() to f.lastModified()
@@ -94,12 +124,13 @@ object RunFiles {
             }
             historyKey = key
         }
-        return historyRows.takeLast(n).reversed()
+        return historyRows.filter { Tool.of(it["tool"]) == tool }.takeLast(n).reversed()
     }
 
-    /** Zip the last run (diag frames + log) into diag/share/ for the share sheet. */
-    fun zipLastRun(ctx: Context): File? {
-        val id = lastRunId(ctx)
+    /** Zip one run (diag frames + log; [runId] null = the newest run of either tool) and history.csv into diag/share/ for the share
+     *  sheet. */
+    fun zipRun(ctx: Context, runId: String? = null): File? {
+        val id = runId ?: lastRunId(ctx)
         val sources = mutableListOf<Pair<File, String>>()
         if (id != null) {
             diagDir(ctx, id).listFiles()?.sortedBy { it.name }?.forEach { sources.add(it to "diag/run_$id/${it.name}") }
@@ -131,23 +162,38 @@ object RunFiles {
         LiveLog.clear()
     }
 
+    /** Delete the history rows of [tool] (the other tool's rows stay). */
     @Synchronized
-    fun clearHistory(ctx: Context) {
-        historyFile(ctx).delete()
+    fun clearHistory(ctx: Context, tool: Tool) {
+        val f = historyFile(ctx)
         historyKey = null
         historyRows = emptyList()
-        Prefs.clearLastRun(ctx)
+        Prefs.clearLastRun(ctx, tool)
+        if (!f.exists()) return
+        val lines = f.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
+        val head = lines.firstOrNull()?.split(',') ?: emptyList()
+        val toolCol = head.indexOf("tool")
+        val keep = lines.drop(1).filter { line -> Tool.of(line.split(',').getOrNull(toolCol)) != tool }
+        if (keep.isEmpty()) f.delete()
+        else f.writeText((listOf(lines[0]) + keep).joinToString("\n") + "\n", Charsets.UTF_8)
     }
 
-    /** Read the newest run log (excluding TRACE lines), newest lines at the bottom. */
-    fun readLatestLog(ctx: Context, maxLines: Int = 200): List<String> {
-        val id = lastRunId(ctx) ?: return emptyList()
-        val f = logFile(ctx, id)
+    /** Read the log of [runId] (null or malformed = nothing), excluding TRACE lines, newest lines at the bottom. */
+    fun readLog(ctx: Context, runId: String?, maxLines: Int = 200): List<String> {
+        if (!RunLogs.isRunId(runId)) return emptyList()
+        val f = logFile(ctx, runId!!)
         if (!f.exists()) return emptyList()
+        // streamed, keeping only the last maxLines (a long run's log is mostly TRACE lines; never all in memory)
         return runCatching {
-            f.readLines(Charsets.UTF_8)
-                .filter { it.isNotBlank() && !it.contains("[TRACE]") }
-                .takeLast(maxLines)
+            val last = ArrayDeque<String>(maxLines)
+            f.useLines(Charsets.UTF_8) { seq ->
+                for (line in seq) {
+                    if (line.isBlank() || line.contains("[TRACE]")) continue
+                    if (last.size == maxLines) last.removeFirst()
+                    last.addLast(line)
+                }
+            }
+            last.toList()
         }.getOrDefault(emptyList())
     }
 
@@ -338,11 +384,17 @@ class AndroidBotLog(
 object LiveLog {
     private const val MAX = 200
     private val lines = ArrayDeque<String>()
+    private var runId: String? = null                   // the run these lines belong to; guarded by this
     @Volatile var onChange: (() -> Unit)? = null
+    /** Counts the sessions started, so the Log tab can see that a new run began while it showed an older one. */
+    @Volatile var runCount = 0
+        private set
 
     @Synchronized
-    fun startRun() {
+    fun startRun(id: String) {
         lines.clear()
+        runId = id
+        runCount++
         onChange?.invoke()
     }
 
@@ -353,8 +405,9 @@ object LiveLog {
         onChange?.invoke()
     }
 
+    /** The lines of run [id] (empty when the lines held belong to another run, e.g. the other tool's). */
     @Synchronized
-    fun snapshot(): List<String> = lines.toList()
+    fun snapshot(id: String?): List<String> = if (id != null && id == runId) lines.toList() else emptyList()
 
     @Synchronized
     fun clear() {

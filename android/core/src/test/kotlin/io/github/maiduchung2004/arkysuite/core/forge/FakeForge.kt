@@ -1,0 +1,542 @@
+package io.github.maiduchung2004.arkysuite.core.forge
+
+import io.github.maiduchung2004.arkysuite.core.bot.BotIO
+import io.github.maiduchung2004.arkysuite.core.bot.BotLog
+import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
+import io.github.maiduchung2004.arkysuite.core.bot.FakeClock
+import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
+import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
+import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
+import io.github.maiduchung2004.arkysuite.core.bot.TapResult
+import io.github.maiduchung2004.arkysuite.core.bot.Tapper
+import io.github.maiduchung2004.arkysuite.core.bot.TouchWatch
+import io.github.maiduchung2004.arkysuite.core.geometry.FrameMode
+import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
+import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
+import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import io.github.maiduchung2004.arkysuite.core.vision.Rect
+import java.util.IdentityHashMap
+import kotlin.math.abs
+
+/**
+ * A scripted Artena's Idle Forge, ported from idle-forge/tests/test_loop.py FakeWindow (same states, events and button
+ * hit-tests) onto the fake clock. It is the FrameSource (1x1 frames mapped to a state snapshot), the ForgeVision
+ * (answers from the snapshot), the Tapper (device px -> base through the geometry, then hit-tests), the gate, the
+ * touch watch, the sleeper, the log and the diag sink.
+ *
+ * Every tap or drag sent (even refused ones) goes to [taps] before it is checked. A tap in a no-tap area, a tap that hits
+ * no known button or a broken rule throws AssertionError (an Error: the bot cannot swallow it, the test fails).
+ *
+ * [wide] = a 2400x1080 phone: baseW 1207 and the phone offsets TL 7, COL 53, C 120, R 234; the Python test coordinates
+ * are shifted by the same groups (independent copy of the rule, like the Python test's hand-written no-tap areas).
+ */
+class FakeForge(
+    var state: String = "main",
+    var full: Boolean = false,
+    var fever: String = "0",
+    var dots: Int = 3,
+    var lit: Any = false,                       // true / false / "mid"
+    cards: List<Pair<Int, Int>> = emptyList(),  // (id, buys left), left to right
+    val sellStays: Boolean = false,
+    val sellDelay: Long = 0,
+    val ignorePrice: Boolean = false,
+    val ignoreFever: Boolean = false,
+    val afterChallenge: Long = 1_000,
+    val offTopAfterSell: Long = 0,              // the game leaves the front for this long after the storage closes
+    val forceBadge: Boolean = false,
+    val sellDialog: Boolean = false,
+    val challengeResult: String = "flow",       // 'flow' (countdown, run, result) or 'unknown_tc'
+    var dropUpgradeTaps: Int = 0,
+    val edgeArrow: Boolean = false,             // also report a price arrow of a card cut by the left edge (x = 11)
+    val blink: Boolean = false,
+    var dropFeverTaps: Int = 0,
+    tiredFor: Long = 0,
+    var drainOnFeverTap: Int = 0,               // this many FEVER taps land as Artena's ring drains: ignored, tired
+    val drainFor: Long = 3_000,                 // ... for this long (real run 12/12)
+    outcomes: List<String> = listOf("success"),
+    val countdown: Long = 400,
+    val runFor: Long = 800,
+    missions: List<Long> = emptyList(),
+    val ignoreMission: Boolean = false,
+    lowStaminaFor: Long = 0,
+    val temptOnRun: Boolean = false,
+    val wide: Boolean = false,
+    var count: Int? = null,                     // items on the storage line "N/cap" (null: the line is never read)
+    val cap: Int = 300,
+    val sellKeepsCount: Boolean = false,        // Sell All closes the storage but the line still shows as many items
+) {
+    class Card(val id: Int, var buys: Int, var level: Int = 0)
+
+    data class Snap(
+        val state: String, val full: Boolean, val fever: String, val dots: Int, val lit: Any, val badge: Boolean,
+        val tired: Boolean, val low: Boolean, val missionIdx: Int, val glow: Boolean,
+        val cards: List<Triple<Int, Boolean, Int>>,      // visible (id, arrow shown, level)
+        val count: Pair<Int, Int>? = null,               // what storageCount reads on this frame
+    )
+
+    data class Tap(val state: String, val x: Double, val y: Double, val at: Long)
+
+    val clock = FakeClock()
+    val layout: ForgeLayout = if (wide) ForgeLayout.of(1207, 7, 53, 234) else ForgeLayout.PC
+    private val tl = layout.tl
+    private val col = layout.col
+    private val c = layout.c
+    private val r = layout.r
+
+    // Python test_loop.py MAIN_FORBIDDEN, written by hand and shifted by group
+    val mainForbidden: Map<String, Rect> = linkedMapOf(
+        "exchange" to Rect(35 + col, 455, 135 + col, 543), "back" to Rect(0 + tl, 0, 45 + tl, 50),
+        "help" to Rect(212 + tl, 3, 258 + tl, 47), "mission" to Rect(735 + r, 45, 960 + r, 145),
+        "request" to Rect(10 + col, 385, 90 + col, 462), "strike" to Rect(832 + r, 400, 966 + r, 543),
+        "retry_popup" to Rect(500 + c, 360, 565 + c, 430), "retry_run" to Rect(62 + col, 462, 122 + col, 527),
+    )
+    private val panelForbidden = listOf("back", "help", "mission")
+
+    var cards: MutableList<Card> = cards.map { Card(it.first, it.second) }.toMutableList()
+    var offset = 0
+    var tiredUntil = clock.t + tiredFor
+    val outcomes = ArrayDeque(outcomes)
+    var afterResult: String? = null
+    val missionQueue = ArrayDeque(missions)
+    var missionIdx = 0
+    var missionAt: Long? = if (missions.isNotEmpty()) clock.t + missions[0] else null
+    val lowUntil = clock.t + lowStaminaFor
+    val until = HashMap<String, Long>()
+    var resortCard: Card? = null
+    var afterBack: String? = null
+    var sells = 0
+    var drags = 0
+    var offTopUntil = 0L
+    var onTop = true
+    var lockFails = false
+    /** The Challenge result popups sit this many px away from their expected place (RealForgeVision.resultPopupAligned). */
+    var popupShift = 0
+    /** An orange arrow-like shape reported at this x on the Upgrade screen (outside the panel on a wide frame). */
+    var strayArrowX: Int? = null
+    /** The storage line of a frame is unreadable (flying numbers cover it): asked once per frame read, with the number
+     *  of frames read before it (0 = the first frame the bot reads the line on). */
+    var countHidden: (Int) -> Boolean = { false }
+    /** Frames whose storage line the bot has read. */
+    var countReads = 0
+    private val countSeen = IdentityHashMap<Img, Pair<Int, Int>?>()
+
+    // records
+    val taps = mutableListOf<Tap>()
+    val clicks = mutableListOf<Pair<String, String>>()     // (state, what)
+    val times = mutableListOf<Long>()
+    val violations = mutableListOf<String>()
+    val logs = mutableListOf<LogEvent>()
+    val diagTags = mutableListOf<String>()
+    var grabs = 0
+    var tapperCalls = 0
+
+    // hooks
+    var onGrab: (Int) -> Unit = {}
+    /** Called each time the bot reads the price arrows of an Upgrade frame. */
+    var onPriceArrows: () -> Unit = {}
+    var onSleep: (Long) -> Unit = {}
+    /** Called on every grab and every sleep (time moved): scripted state changes that must happen while the bot only
+     *  sleeps (the game out of the front) go here. */
+    var onTime: () -> Unit = {}
+    var tapResult: (String) -> TapResult = { TapResult.COMPLETED }
+
+    var panelRect: IntRect? = null
+    val geometry: Geometry = if (wide) Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1207)
+    else Geometry(966, 543, 1.0, IntRect(0, 0, 966, 543), FrameMode.FULL_16_9)
+    private val snaps = IdentityHashMap<Img, Snap>()
+
+    val badge: Boolean get() = forceBadge || cards.any { it.buys > 0 }
+    val glowing: Boolean get() = missionAt?.let { clock.t >= it } ?: false
+    fun visible(): List<Card> = cards.drop(offset).take(6)
+    fun acts(): List<String> = clicks.map { it.second }
+    fun count(what: String) = clicks.count { it.second == what }
+    fun logKeys() = logs.map { it.key }
+    fun hasLog(key: String, vararg args: String) = logs.any { it.key == key && (args.isEmpty() || it.args == args.toList()) }
+
+    /** Python CARD_X0 + CARD_PITCH * i (+ the centre offset on the phone). */
+    fun cardX(i: Int) = 105 + 170 * i + c
+    val tapClose = Pair(483 + c, 523)
+
+    private fun near(x: Double, y: Double, p: Pair<Int, Int>, tol: Pair<Int, Int>) =
+        abs(x - p.first) <= tol.first + 1 && abs(y - p.second) <= tol.second + 1
+
+    // ------------------------------------------------------------------ events (Python capture())
+    private fun events() {
+        val now = clock.t
+        until["countdown"]?.let {
+            if (now >= it) {
+                until.remove("countdown")
+                state = "run"
+                if (temptOnRun) {
+                    full = true; fever = "100"
+                    missionQueue.clear(); missionQueue.add(0); missionAt = now
+                }
+                until["run"] = now + runFor
+            }
+        }
+        until["run"]?.let {
+            if (now >= it) {
+                until.remove("run")
+                if (afterResult != null) state = "challenge_" + afterResult
+                else state = if (afterBack == "failed") "main" else "challenge"
+                afterResult = null
+            }
+        }
+        until["sell"]?.let {
+            if (now >= it) {
+                until.remove("sell")
+                if (state == "storage") state = "main"
+                if (offTopAfterSell > 0) offTopUntil = now + offTopAfterSell
+            }
+        }
+        until["resort"]?.let {
+            if (now >= it) {
+                until.remove("resort")
+                val card = resortCard!!
+                cards.remove(card); cards.add(card)
+            }
+        }
+        until["anim"]?.let {
+            if (now >= it) {
+                until.remove("anim")
+                state = "levelup"
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ BotIO parts
+    val frames = object : FrameSource {
+        override fun grab(): Img? {
+            grabs++
+            if (grabs > 400_000) throw AssertionError("runaway: too many grabs")
+            onGrab(grabs)
+            clock.t += 40
+            onTime()
+            events()
+            val img = Img(1, 1, 1, ByteArray(1))
+            val dark = blink && clock.t % 1000 < 500
+            snaps[img] = Snap(state, full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
+                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark, it.level) }, count?.let { Pair(it, cap) })
+            return img
+        }
+
+        override val geometry: Geometry get() = this@FakeForge.geometry
+        override val panelRect: IntRect? get() = this@FakeForge.panelRect
+    }
+
+    private fun checkZone(x: Double, y: Double) {
+        val names = if (state == "upgrade") panelForbidden else mainForbidden.keys
+        for (name in names) {
+            if (name == "mission" && state == "main" && glowing) continue
+            if (mainForbidden.getValue(name).contains(x, y)) violation("$state: click ($x, $y) in $name")
+        }
+    }
+
+    private fun violation(msg: String): Nothing {
+        violations.add(msg)
+        throw AssertionError(msg)
+    }
+
+    private fun record(what: String, x: Double, y: Double) {
+        clicks.add(Pair(state, what))
+        times.add(clock.t)
+    }
+
+    private fun stray(x: Double, y: Double): Nothing = violation("$state: click ($x, $y) is not on a known button")
+
+    val tapper = object : Tapper {
+        override fun tap(x: Float, y: Float, durationMs: Long): TapResult {
+            tapperCalls++
+            val (bx, by) = geometry.toBase(x, y) ?: violation("tap outside the content")
+            taps.add(Tap(state, bx, by, clock.t))
+            clock.t += durationMs
+            checkZone(bx, by)
+            val name = hitName(bx, by)
+            val res = tapResult(name)
+            if (res == TapResult.NOT_SENT) return res
+            click(name, bx, by)
+            return res
+        }
+
+        override fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult =
+            violation("vertical drag is never used by Idle Forge")
+
+        override fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, durationMs: Long): TapResult {
+            tapperCalls++
+            val (bx0, by0) = geometry.toBase(x0, y0) ?: violation("swipe outside the content")
+            val (bx1, by1) = geometry.toBase(x1, y1) ?: violation("swipe outside the content")
+            taps.add(Tap(state, bx0, by0, clock.t)); taps.add(Tap(state, bx1, by1, clock.t))
+            clock.t += durationMs
+            checkZone(bx0, by0); checkZone(bx1, by1)
+            if (abs(by0 - by1) > 0.01 || bx1 >= bx0) violations.add("swipe is not a leftward horizontal drag")
+            if (state != "upgrade") violations.add("drag on $state")
+            drags++
+            offset = maxOf(0, cards.size - 5)
+            return TapResult.COMPLETED
+        }
+    }
+
+    /** Name of the button at (x, y) for [tapResult] (no state change). */
+    private fun hitName(x: Double, y: Double): String {
+        val s = ForgeLayout.SPREAD
+        val l = layout
+        return when (state) {
+            "main" -> when {
+                glowing && near(x, y, l.MISSION_TAP, s.getValue("mission")) -> "mission"
+                near(x, y, l.STORAGE_TAP, s.getValue("storage")) -> "storage"
+                near(x, y, l.FEVER_TAP, s.getValue("fever")) -> "fever"
+                near(x, y, l.CHALLENGE_LABEL, s.getValue("challenge_label")) -> "challenge_label"
+                near(x, y, l.UPGRADE_BTN, s.getValue("upgrade_btn")) -> "upgrade_btn"
+                else -> "stray"
+            }
+            "storage" -> if (near(x, y, l.SELL_ALL, s.getValue("sell_all"))) "sell_all"
+                else if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
+            "upgrade" -> if (near(x, y, l.UPGRADE_CLOSE, s.getValue("close_upgrade"))) "close_upgrade" else "buy"
+            "challenge" -> if (near(x, y, l.CHALLENGE_BTN, s.getValue("challenge_btn"))) "challenge_btn"
+                else if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
+            "challenge_failed" -> if (near(x, y, l.BACK_BTN, s.getValue("back_btn"))) "back" else "stray"
+            "challenge_success" -> if (near(x, y, l.CONFIRM_BTN, s.getValue("confirm_btn"))) "confirm" else "stray"
+            else -> if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
+        }
+    }
+
+    /** Python FakeWindow.click after the zone check. */
+    private fun click(name: String, x: Double, y: Double) {
+        val now = clock.t
+        when (state) {
+            "main" -> when (name) {
+                "mission" -> {
+                    record("mission", x, y)
+                    if (!ignoreMission) {
+                        missionQueue.removeFirst()
+                        missionIdx++
+                        missionAt = missionQueue.firstOrNull()?.let { now + it }
+                    }
+                }
+                "storage" -> { record("storage", x, y); state = "storage" }
+                "fever" -> {
+                    record("fever", x, y)
+                    if (fever != "100") violations.add("FEVER tapped when not at 100%")
+                    if (now >= tiredUntil && drainOnFeverTap > 0) { drainOnFeverTap--; tiredUntil = now + drainFor }
+                    else if (now < tiredUntil) violations.add("FEVER tapped while Artena is tired")
+                    else if (now < lowUntil) violations.add("FEVER tapped while stamina is low")
+                    else if (dropFeverTaps > 0) dropFeverTaps--
+                    else if (!ignoreFever) fever = "active"
+                }
+                "challenge_label" -> { record("challenge_label", x, y); state = "challenge" }
+                "upgrade_btn" -> {
+                    record("upgrade_btn", x, y)
+                    if (dropUpgradeTaps > 0) { dropUpgradeTaps--; return }
+                    state = "upgrade"; offset = 0
+                    onOpen()
+                }
+                else -> stray(x, y)
+            }
+            "storage" -> when (name) {
+                "sell_all" -> {
+                    record("sell_all", x, y)
+                    sells++
+                    if (sells > 1) violations.add("Sell All tapped twice")
+                    full = false
+                    if (!sellKeepsCount) count = count?.let { 0 }
+                    if (sellDialog) state = "covered_storage"
+                    else if (!sellStays) until["sell"] = now + sellDelay
+                }
+                "tap_close" -> { record("tap_close", x, y); state = "main" }
+                else -> stray(x, y)
+            }
+            "upgrade" -> {
+                if (name == "close_upgrade") {
+                    record("close_upgrade", x, y); state = "main"; return
+                }
+                for ((i, card) in visible().withIndex()) {
+                    if (near(x, y, Pair(cardX(i) + 46 + ForgeLayout.PRICE_TAP_DX, ForgeLayout.PRICE_TAP_Y), Pair(8, 6))) {
+                        record("buy ${card.id}", x, y)
+                        if (card.buys <= 0) violations.add("bought card ${card.id} without an arrow")
+                        else if (!ignorePrice) {
+                            card.buys--; card.level++
+                            until["resort"] = now + RESORT_DELAY; resortCard = card
+                        }
+                        return
+                    }
+                }
+                stray(x, y)
+            }
+            "challenge" -> when (name) {
+                "challenge_btn" -> {
+                    record("challenge_btn", x, y)
+                    if (lit != true) violations.add("pressed a Challenge button that is not lit")
+                    if (challengeResult == "flow") {
+                        afterResult = outcomes.removeFirstOrNull() ?: "success"
+                        state = "countdown"
+                        until["countdown"] = now + countdown
+                    } else {
+                        state = challengeResult; dots = 0
+                        until["anim"] = now + afterChallenge
+                    }
+                }
+                "tap_close" -> { record("tap_close", x, y); state = "main" }
+                else -> stray(x, y)
+            }
+            "challenge_failed" -> if (name == "back") {
+                record("back", x, y)
+                afterBack = "failed"
+                state = "run"; until["run"] = now + 300
+            } else stray(x, y)
+            "challenge_success" -> if (name == "confirm") {
+                record("confirm", x, y)
+                afterBack = "success"
+                state = "run"; dots = 0; lit = false; until["run"] = now + 300
+            } else stray(x, y)
+            "levelup", "crafting", "request" -> if (name == "tap_close") {
+                record("tap_close", x, y); state = "main"
+            } else stray(x, y)
+            else -> stray(x, y)
+        }
+    }
+
+    /** Called when the Upgrade panel opens (Python on_open). */
+    var onOpen: () -> Unit = {}
+
+    val gate = object : ForegroundGate {
+        override fun gameOnTop(): Boolean = onTop && clock.t >= offTopUntil
+        override fun topPackage(): String? =
+            if (gameOnTop()) "com.stove.epic7.google" else offTopPackage
+    }
+
+    /** What the gate reports while the game is away (ForegroundGate.NO_SIGNAL = the service saw no window yet). */
+    var offTopPackage = "com.android.launcher"
+
+    var touchFrom: Long? = null
+    var touchUntil: Long = 0
+    val touch = object : TouchWatch {
+        override fun active(): Boolean = true
+        override fun lastUserTouchMs(): Long? {
+            val f = touchFrom ?: return null
+            return if (clock.t < f) null else minOf(clock.t, touchUntil)
+        }
+    }
+
+    val sleeper = object : Sleeper {
+        override fun sleep(ms: Long) {
+            if (ms <= 0) throw AssertionError("sleep($ms) does not move the fake clock")
+            clock.t += ms
+            onSleep(ms)
+            onTime()
+        }
+    }
+
+    val log = object : BotLog {
+        override fun log(e: LogEvent) {
+            logs.add(e)
+        }
+    }
+
+    val diag = object : DiagSink {
+        override fun remember(img: Img) {}
+        override fun save(img: Img?, tag: String): String {
+            diagTags.add(tag)
+            return "diag/$tag.jpg"
+        }
+        override fun dumpRecent(tag: String) {
+            diagTags.add("dump_$tag")
+        }
+    }
+
+    val io = BotIO(frames, tapper, gate, touch, clock, sleeper, log, diag)
+
+    // ------------------------------------------------------------------ ForgeVision from the snapshot
+    fun snap(img: Img): Snap = snaps[img] ?: throw AssertionError("unknown frame")
+
+    val vision = object : ForgeVision {
+        private var locked: ForgeLayout? = null
+        override val layout: ForgeLayout get() = locked ?: ForgeLayout.PC
+
+        override fun lock(img: Img): ForgeLock {
+            val s = snap(img)
+            // like RealForgeVision: until the lock, a wide frame is read on the provisional layout (only c known)
+            val notForge = { d: String -> locked = ForgeLayout.provisional(this@FakeForge.layout.baseW); ForgeLock.NotForge(d) }
+            if (lockFails) return notForge("lockFails")
+            if (this@FakeForge.layout.baseW != ForgeLayout.PC_W && s.state != "main") return notForge(s.state)
+            locked = this@FakeForge.layout
+            return ForgeLock.Locked(this@FakeForge.layout)
+        }
+
+        override fun screen(img: Img): ForgeScreen? = when (val st = snap(img).state) {
+            "main" -> ForgeScreen.MAIN
+            "run" -> ForgeScreen.CHALLENGE_RUN
+            "countdown" -> null
+            "upgrade" -> ForgeScreen.UPGRADE
+            "connection" -> ForgeScreen.CONNECTION
+            "unknown", "unknown_tc" -> ForgeScreen.COVERED
+            else -> if (st.startsWith("covered_")) ForgeScreen.COVERED else popupOf(st)
+        }
+
+        private fun popupOf(st: String): ForgeScreen? = when (st) {
+            "storage" -> ForgeScreen.STORAGE
+            "levelup" -> ForgeScreen.LEVELUP
+            "crafting" -> ForgeScreen.CRAFTING
+            "request" -> ForgeScreen.REQUEST
+            "challenge" -> ForgeScreen.CHALLENGE
+            "challenge_failed" -> ForgeScreen.CHALLENGE_FAILED
+            "challenge_success" -> ForgeScreen.CHALLENGE_SUCCESS
+            else -> null
+        }
+
+        override fun popup(img: Img): ForgeScreen? = popupOf(snap(img).state)
+        override fun resultPopupAligned(img: Img, kind: ForgeScreen): Boolean =
+            popupOf(snap(img).state) == kind && kind in ForgeScreen.RESULTS && abs(popupShift) <= ForgeLayout.POPUP_TOL
+        override fun tapClosePoint(img: Img): Pair<Int, Int>? =
+            snap(img).state.let { if (popupOf(it) != null || it == "unknown_tc") tapClose else null }
+        override fun storageFull(img: Img): Boolean = snap(img).full
+        override fun storageCount(img: Img): Pair<Int, Int>? {
+            val s = snap(img)
+            if (s.state != "main") return null
+            if (!countSeen.containsKey(img)) countSeen[img] = s.count?.takeIf { !countHidden(countReads++) }
+            return countSeen[img]
+        }
+        override fun feverActive(img: Img): Boolean = snap(img).fever == "active"
+        override fun feverReady(img: Img): Boolean = snap(img).fever == "100"
+        override fun stamina(img: Img): Int = snap(img).let { if (it.tired) 0 else if (it.low) 110 else 620 }
+        override fun upgradeBadge(img: Img): Boolean = snap(img).badge
+        override fun challengeDots(img: Img): Int = snap(img).dots
+        override fun missionGlow(img: Img): Double = if (snap(img).glow) 0.3 else 0.1
+        override fun sellAllReady(img: Img): Boolean = snap(img).state == "storage"
+        override fun buttonStyle(img: Img): ButtonStyle = ButtonStyle(100.0, 50.0, 80)
+        override fun challengeButton(img: Img): ButtonState? = snap(img).let {
+            if (it.state != "challenge") null
+            else when (it.lit) { true -> ButtonState.LIT; "mid" -> null; else -> ButtonState.OFF }
+        }
+
+        override fun priceArrows(img: Img): List<Pair<Int, Int>> {
+            val s = snap(img)
+            if (s.state != "upgrade") return emptyList()
+            onPriceArrows()
+            val shown = s.cards.withIndex().filter { (i, cd) -> cd.second && cardX(i) + 46 + 11 <= layout.baseW - c }
+                .map { (i, _) -> Pair(cardX(i) + 46, 464) }
+            val all = if (edgeArrow) listOf(Pair(11, 464)) + shown else shown
+            return strayArrowX?.let { (all + Pair(it, 464)).sortedBy { a -> a.first } } ?: all
+        }
+
+        override fun smallGray(img: Img, region: Rect): ShortArray {
+            val s = snap(img)
+            return shortArrayOf(s.state.hashCode().toShort(), s.cards.hashCode().toShort(), s.missionIdx.toShort())
+        }
+
+        override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = if (a.contentEquals(b)) 0.0 else 50.0
+        override fun missionChanged(before: Img, img: Img): Boolean = snap(before).missionIdx != snap(img).missionIdx
+
+        override fun cardChanged(before: Img, img: Img, ax: Int): Boolean {
+            val i = (ax - 46 - 105 - c) / 170
+            val a = snap(before).cards.getOrNull(i)
+            val b = snap(img).cards.getOrNull(i)
+            return a?.first != b?.first || a?.third != b?.third
+        }
+    }
+
+    companion object {
+        /** The game re-sorts a bought card to the end after this long (< PANEL_HOLD). */
+        const val RESORT_DELAY = 300L
+    }
+}

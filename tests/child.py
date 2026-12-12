@@ -99,10 +99,22 @@ if key == 'secret-shop':
     app.ShopBot = FakeBot
     app.App = watched(app.App)
 elif key == 'auto-repeat-battle':
+    import adb_game
     import rbsc
     rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'repeat_settings.json'), os.path.join(TMP, 'repeat_logs')
     rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
     rbsc.GameWindow.find = lambda self: False
+    # Không dò / kết nối giả lập thật (như tests/_common.py của tool): app.py đã nhập sẵn detect_emulators, nên thay cả tên
+    # trong app. Trước đây giả lập thật đang mở thì tool chọn nguồn giả lập, AdbGame.find chạy `HD-Adb devices` và bật adb
+    # server thật của BlueStacks
+    app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
+    app.AdbGame.find = lambda self, emulators=None: False
+
+    def _no_adb_server(serial, service, timeout=10.0):
+        raise adb_game.AdbServerDown('tests never talk to the real adb server')
+    adb_game.adb_open = _no_adb_server
+    adb_game.listening_pids = lambda: {}
+    adb_game.port_open = lambda serial, timeout=0.1: False
     app.Hotkey = lambda *args, **kw: None
 
     class FakeRepeat:
@@ -126,6 +138,35 @@ elif key == 'auto-repeat-battle':
         def elapsed(self):
             return 5
     app.RepeatBot = FakeRepeat
+    app.App = watched(app.App)
+elif key == 'idle-forge':
+    import forge
+    forge.SETTINGS, app.LOGS = os.path.join(TMP, 'forge_settings.json'), os.path.join(TMP, 'forge_logs')
+    forge.LOGS, forge.DIAG, forge.HISTORY = app.LOGS, os.path.join(app.LOGS, 'diag'), os.path.join(app.LOGS, 'history.csv')
+    forge.GameWindow.find = lambda self: False
+    app.Hotkey = lambda *args, **kw: None
+
+    class FakeForge:
+        """Thay ForgeBot: không chụp / bấm gì vào game."""
+        waiting = pause_requested = paused = stopping = False
+        sold = upgrades = fevers = challenges = 0
+        outcome, result, screen_name = 'stopped', '', ''
+
+        def __init__(self, window, settings, on_log=None, on_update=None, vision=None):
+            self.settings, self.thread, self.running = settings, self, False
+
+        def start(self):
+            self.running = True
+
+        def stop(self, now=False):
+            self.running = False
+
+        def is_alive(self):
+            return self.running
+
+        def elapsed(self):
+            return 5
+    app.ForgeBot = FakeForge
     app.App = watched(app.App)
 elif key == 'gear-check':
     real = app.App

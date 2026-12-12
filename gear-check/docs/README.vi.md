@@ -33,7 +33,7 @@ trước.* thay cho khả năng, lời khuyên và đánh giá. Nếu lỗi là 
 cường hoá trước: đây là giá trị hay bị để sai nhất, vì *Xoá* đưa nó về +0. Khi các giá trị khớp với một mức cường hoá khác, viền
 đỏ nằm ở ô *Cường hoá* chứ không ở các giá trị. Khi chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.
 
-Hai nút hình con bọ và bong bóng chat ở góc trên bên phải là *Báo lỗi* và *Góp ý*: chúng mở một cửa sổ nhỏ, từ đó
+Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*: chúng mở một cửa sổ nhỏ, từ đó
 mở trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). *Báo lỗi* cho bạn xem phần thông tin kỹ
 thuật Arkysuite thêm vào (phiên bản, Windows, điểm mục tiêu, độ hiếm, cấp, mức cường hoá của món đồ và lỗi gần nhất). Cửa sổ này
 còn tạo được file để gửi kèm, gồm cài đặt (cả chỉ số của món đồ) và log lỗi. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông

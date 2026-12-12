@@ -419,9 +419,11 @@ class TextTest(Fake):
         self.assertEqual(report.text('title_bug', 'fr'), 'Report a problem')
         self.assertEqual(report.text('old_version', 'vi', have='2.4.0', latest='2.5.0'),
                          'Bạn đang dùng bản 2.4.0, đã có bản 2.5.0. Hãy cập nhật trước: có thể lỗi đã được sửa.')
-        self.assertEqual({k: support.TEXTS[k] for k in ('tip_report', 'tip_feedback')},
-                         {'tip_report': {'en': 'Report a problem', 'vi': 'Báo lỗi'},
-                          'tip_feedback': {'en': 'Send feedback', 'vi': 'Góp ý'}})
+        self.assertEqual({k: support.TEXTS[k] for k in ('tip_report', 'menu_report', 'menu_feedback')},
+                         {'tip_report': {'en': 'Report a problem or send feedback', 'vi': 'Báo lỗi hoặc góp ý'},
+                          'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
+                          'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'}})
+        self.assertNotIn('tip_feedback', support.TEXTS)         # nút Góp ý riêng đã gộp vào menu của nút con bọ
 
     def test_settings_text(self):
         settings = {'theme': 'dark', 'sound': True, 'runs': 25, 'ratio': 1.5, 'name': 'Kise', 'folder': 'C:\\Games',

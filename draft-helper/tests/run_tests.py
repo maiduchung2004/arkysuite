@@ -28,6 +28,7 @@ import art            # noqa: E402
 import i18n           # noqa: E402
 import record         # noqa: E402
 import report         # noqa: E402  (shared/report.py: app.py đã thêm shared vào sys.path)
+import support        # noqa: E402  (shared/support.py)
 import speed          # noqa: E402
 import stove          # noqa: E402
 import train          # noqa: E402
@@ -1034,16 +1035,22 @@ class Interface(unittest.TestCase):
         a.close()
         self.assertEqual(self.errors, [])
 
-    def test_report_and_feedback_buttons(self):
-        """Báo lỗi (con bọ) và Góp ý (bong bóng thoại) ở góc trên (từ bản 2.4.0): giữa GitHub và Ủng hộ, chú thích tiếng Anh /
-        tiếng Việt khi rê chuột; bấm thì mở cửa sổ báo lỗi chung (report.py) của Draft Helper theo ngôn ngữ và màu nền đang
-        dùng, với các dòng riêng của tool và ô tích ảnh lượt draft (cảnh báo tên hai người chơi) tắt sẵn."""
+    def test_report_button_menu(self):
+        """Báo lỗi / Góp ý gộp thành một nút (con bọ) ở góc trên, như bản Android: giữa GitHub và Ủng hộ, chú thích tiếng Anh /
+        tiếng Việt khi rê chuột; bấm thì mở menu Báo lỗi… / Góp ý…, chọn một mục thì mở cửa sổ báo lỗi chung (report.py) của
+        Draft Helper theo ngôn ngữ và màu nền đang dùng, với các dòng riêng của tool và ô tích ảnh lượt draft (cảnh báo tên hai
+        người chơi) tắt sẵn."""
         rec = self.reporting()
+        menus = []                                                      # tk_popup chặn luồng trên Windows: chỉ ghi lại menu
+        show = mock.patch.object(support, 'show_menu', lambda menu, button: menus.append((menu, button)))
+        show.start()
+        self.addCleanup(show.stop)
         a = self.open(start=False)
         bar = a.icons
         self.assertEqual([next(k for k, w in bar.buttons.items() if w is shown) for shown in bar.frame.pack_slaves()],
-                         [*bar.ORDER, 'github', 'report', 'feedback', 'sponsor'])
-        self.assertEqual([str(bar.buttons[k]['image'][0]) for k in ('report', 'feedback')], ['skin_icon_bug', 'skin_icon_comment'])
+                         [*bar.ORDER, 'github', 'report', 'sponsor'])
+        self.assertEqual((bar.links, 'feedback' in bar.buttons), (['github', 'report', 'sponsor'], False))
+        self.assertEqual(str(bar.buttons['report']['image'][0]), 'skin_icon_bug')
 
         def tip(key):
             """Chữ chú thích sau khi rê chuột vào nút (rời chuột ngay: không mở cửa sổ chú thích)."""
@@ -1051,10 +1058,24 @@ class Interface(unittest.TestCase):
             text = bar.link_tips[key].text
             bar.buttons[key].event_generate('<Leave>')
             return text
-        self.assertEqual((tip('report'), tip('feedback')), ('Report a problem', 'Send feedback'))
-        a.set_language('vi')
-        self.assertEqual((tip('report'), tip('feedback')), ('Báo lỗi', 'Góp ý'))
+
+        def pick(index):
+            """Bấm nút con bọ rồi chọn mục `index` của menu; trả về chữ các mục."""
+            bar.buttons['report'].invoke()
+            menu, button = menus[-1]
+            self.assertIs(button, bar.buttons['report'])
+            labels = [menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)]
+            menu.invoke(index)
+            menu.destroy()
+            return labels
+        self.assertEqual(tip('report'), 'Report a problem or send feedback')
         bar.buttons['report'].invoke()
+        menu = menus[-1][0]
+        self.assertEqual([menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)], ['Report a problem…', 'Send feedback…'])
+        menu.destroy()
+        a.set_language('vi')
+        self.assertEqual(tip('report'), 'Báo lỗi hoặc góp ý')
+        self.assertEqual(pick(0), ['Báo lỗi…', 'Góp ý…'])
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.lang, rw.win.title(), rw.c), ('bug', 'vi', 'Báo lỗi', app.PALETTES['dark']))
         details = rw.widgets['details_box'].get('1.0', 'end-1c')
@@ -1089,14 +1110,14 @@ class Interface(unittest.TestCase):
         self.assertEqual(rec.copied, [report.full_text(a.report_ctx, 'vi')])
         rw.close()
         a.toggle_theme()                                                # nền sáng: cửa sổ theo màu mới
-        bar.buttons['feedback'].invoke()
+        self.assertEqual(pick(1), ['Báo lỗi…', 'Góp ý…'])
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.win.title(), rw.c), ('idea', 'Góp ý', app.PALETTES['light']))
         rw.go('private')
         self.assertTrue(rec.opened[-1].startswith(report.REPORT_PAGE + '#go=private&kind=idea&tool=Draft%20Helper&'))
         rw.close()
         a.close()
-        self.assertEqual((rec.browser, self.errors), ([], []))
+        self.assertEqual((len(menus), rec.browser, self.errors), (3, [], []))
 
     def test_offer_to_report_after_an_error(self):
         """Lỗi bất ngờ trong giao diện (report_error, như main() gắn với cửa sổ): ghi vào logs/app_error.log như cũ; lần đầu
@@ -1193,10 +1214,10 @@ class Interface(unittest.TestCase):
         self.assertEqual((rec.browser, self.errors), ([], []))
 
     def test_link_buttons_hidden_when_compact(self):
-        """Thu gọn (chỉ hiện gợi ý): ẩn cả nhóm nút liên kết (GitHub, Báo lỗi, Góp ý, Ủng hộ). Có thêm Báo lỗi và Góp ý thì dòng
-        trạng thái rộng hơn phần gợi ý, nên cửa sổ thu gọn rộng ra (đo được 552 -> 595 px ở 100 %, 825 -> 830 px ở 150 %, game
-        đang mở). Ở 100 % và 150 %, hai thứ tiếng, cả khi đổi ngôn ngữ lúc đang thu gọn; hiện đầy đủ thì nhóm nút hiện lại."""
-        links = ['github', 'report', 'feedback', 'sponsor']
+        """Thu gọn (chỉ hiện gợi ý): ẩn cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ). Có thêm nút Báo lỗi / Góp ý thì
+        dòng trạng thái rộng hơn phần gợi ý, nên cửa sổ thu gọn rộng ra (đo được 552 -> 595 px ở 100 %, 825 -> 830 px ở 150 %,
+        game đang mở, lúc Báo lỗi và Góp ý còn là hai nút). Ở 100 % và 150 %, hai thứ tiếng, cả khi đổi ngôn ngữ lúc đang thu gọn; hiện đầy đủ thì nhóm nút hiện lại."""
+        links = ['github', 'report', 'sponsor']
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
             bar, head = a.icons, a.icons.frame.master
@@ -1430,6 +1451,29 @@ class Interface(unittest.TestCase):
             self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật
             a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['auto_update'])
+        self.assertEqual(self.errors, [])
+
+    def test_auto_update_switch_slides(self):
+        """Công tắc tự cập nhật: núm trượt qua các khung 'A<i>.Switch.TCheckbutton' rồi về 'Switch.TCheckbutton'; bấm lại giữa
+        chừng thì huỷ lượt trượt cũ (ui_style.slide_switch)."""
+        ui_style = sys.modules['ui_style']
+        with mock.patch.object(ui_style, 'animations_on', lambda: True):
+            a = self.open(start=False)
+            sw = a.auto_switch
+            a.auto_var.set(False)
+            a.toggle_auto()
+            self.assertEqual(str(sw.cget('style')), f'A{app.Skin.SWITCH_FRAMES}.Switch.TCheckbutton')   # tắt: từ phía bật
+            first = sw._slide_job
+            self.assertIsNotNone(first)
+            a.auto_var.set(True)
+            a.toggle_auto()
+            self.assertNotEqual(sw._slide_job, first)
+            self.assertNotIn(first, a.root.tk.call('after', 'info'))          # lượt trượt cũ đã huỷ
+            self.assertEqual(str(sw.cget('style')), 'A1.Switch.TCheckbutton')                           # bật: từ phía tắt
+            self.wait(a, lambda: sw._slide_job is None, 5)
+            self.assertEqual(str(sw.cget('style')), 'Switch.TCheckbutton')
+            self.assertTrue(a.cfg['auto_update'])
+            a.close()
         self.assertEqual(self.errors, [])
 
     def test_art_checks_daily_between_full_updates(self):
