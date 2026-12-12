@@ -64,6 +64,10 @@ class ForgeLayout private constructor(
     /** The band of the Request popup (Daily Delivery) where a finished card shows an orange dot at the top-left of its
      *  reward icon (the list may be scrolled sideways, so the dots are searched along the whole band). */
     val REQUEST_DOT_BAND = sh(100, 327, 868, 348, c)
+    /** Background patches right of the tab labels of the Request popup: the selected tab is neutral white, the other one
+     *  beige (red above blue). Measured 12/12 with Daily Delivery selected: R-B 0-2 on Daily, 14 on Special. */
+    val REQUEST_DAILY_PATCH = sh(440, 85, 470, 95, c)
+    val REQUEST_SPECIAL_PATCH = sh(645, 85, 670, 95, c)
     val CHALLENGE_DOTS: List<Pair<Int, Int>> = listOf(455, 473, 492, 510).map { Pair(it + c, 115) }
     /** On a [provisional] layout widened over every col [plausibleLock] accepts, so a Challenge in progress is seen
      *  before the lock. */
@@ -280,6 +284,9 @@ class ForgeLayout private constructor(
         const val REQUEST_DOT_WHITE = 5
         /** Orange pixels one card dot of the Request popup needs (about 42-46 on the phone, 54-59 on the PC). */
         const val REQUEST_CARD_DOT_MIN = 20
+        /** The Special Delivery patch must be at least this much warmer (mean R-B) than the Daily Delivery patch: only
+         *  then is Daily Delivery the selected tab and the card dots are read (the tool never taps a tab). */
+        const val REQUEST_TAB_WARM_GAP = 6
         /** Request card tap: x = dot x + 22 (the card centre), y 228 (the item picture), x at most 845 + c. */
         const val REQUEST_CARD_DX = 22
         const val REQUEST_CARD_Y = 228

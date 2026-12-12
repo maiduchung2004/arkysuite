@@ -121,6 +121,7 @@ DARK_DOT = (30, 35, 45)
 CREAM = (170, 225, 250)          # BGR viền sáng kem / vàng quanh thẻ Mission nhận được thưởng
 REQUEST_ORANGE = (42, 96, 208)   # BGR chấm cam trên nút Request (đo trên ảnh điện thoại)
 CARD_DOT_ORANGE = (13, 87, 221)  # BGR chấm cam trên thẻ Request đã xong (popup)
+REQUEST_TAB_OFF = (233, 243, 247)  # BGR nền be của tab không được chọn trong popup Request (đo 12/12)
 REQUEST_DOT_AT = (28, 404)       # tâm chấm trên nút Request (PC 966)
 STAMINA_LOW = 0.18               # vòng thể lực còn ~18%: ~110 điểm xanh (giữa mức mệt cũ 40 và STAMINA_MIN 150)
 
@@ -260,6 +261,7 @@ def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=()):
         paste(img, 'crafting_title', 440, 114)
     elif kind == 'request':
         paste(img, 'request_tab', 335, 78)
+        img[72:105, 488:676] = REQUEST_TAB_OFF      # tab Special Delivery không được chọn: nền be
         for x in request_dots:
             cv2.circle(img, (x, 337), 4, CARD_DOT_ORANGE, -1)
     elif kind == 'challenge_failed':                    # "Promotion Challenge Failed": Back (trái) và Retry (phải)

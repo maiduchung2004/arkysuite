@@ -88,6 +88,12 @@ REQUEST_DOT_BOX = (16, 392, 42, 416)
 # Popup Request, tab Daily Delivery: thẻ đã xong (N/N) có chấm cam ở góc trên trái ô thưởng, chấm nằm trên dải này
 # (danh sách có thể đã bị kéo ngang nên dò chấm trên cả dải); thẻ chưa xong / đã nhận ("Complete") không có chấm
 REQUEST_BAND = (100, 327, 868, 348)
+# Popup Request: tab đang chọn có nền trắng trung tính, tab còn lại nền be (đỏ hơn xanh dương). Đo 12/12 (PC và điện
+# thoại, tab Daily Delivery đang chọn): ô trong tab Daily Delivery R-B 0-2, ô trong tab Special Delivery R-B 14. Chỉ đọc
+# chấm thẻ khi tab Special Delivery "ấm" hơn tab Daily Delivery ít nhất REQUEST_TAB_WARM_GAP (tab Daily Delivery đang chọn)
+REQUEST_DAILY_PATCH = (440, 85, 470, 95)      # nền tab Daily Delivery, bên phải chữ
+REQUEST_SPECIAL_PATCH = (645, 85, 670, 95)    # nền tab Special Delivery, bên phải chữ
+REQUEST_TAB_WARM_GAP = 6
 # thẻ Mission góc trên phải: (x0, y0, x1, y1) của thẻ, và dải viền sáng bên ngoài thẻ (ngoài, trong)
 MISSION_CARD = (745, 55, 945, 130)
 MISSION_RING = ((730, 42, 957, 142), (737, 49, 950, 135))
@@ -567,8 +573,20 @@ class Vision:
                 and int((box.min(axis=2) > 200).sum()) < REQUEST_DOT_WHITE)
 
     @staticmethod
+    def request_daily_tab(img):
+        """Popup Request đang ở tab Daily Delivery: nền tab đó trắng trung tính, nền tab Special Delivery be."""
+        def warm(region):
+            x0, y0, x1, y1 = region
+            patch = img[y0:y1, x0:x1].reshape(-1, 3).astype(np.int32)
+            return float((patch[:, 2] - patch[:, 0]).mean()) if patch.size else 0.0
+        return warm(REQUEST_SPECIAL_PATCH) - warm(REQUEST_DAILY_PATCH) >= REQUEST_TAB_WARM_GAP
+
+    @staticmethod
     def request_claimable_dots(img):
-        """Hoành độ (trái sang phải) các chấm cam trên thẻ đã xong của popup Request (tab Daily Delivery)."""
+        """Hoành độ (trái sang phải) các chấm cam trên thẻ đã xong của popup Request; rỗng khi không ở tab Daily
+        Delivery (tool không bao giờ bấm tab, nên không nhận thưởng ở tab Special Delivery)."""
+        if not Vision.request_daily_tab(img):
+            return []
         x0, y0, x1, y1 = REQUEST_BAND
         mask = _request_orange(img[y0:y1, x0:x1]).astype(np.uint8)
         n, _, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)

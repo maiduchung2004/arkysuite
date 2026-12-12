@@ -195,6 +195,12 @@ check('synthetic Request popup: dots of the finished cards, left to right',
 check('synthetic Request popup without dots / other popups: none',
       not v.request_claimable_dots(c.popup_frame('request')) and not v.request_claimable_dots(c.popup_frame('storage'))
       and not v.request_claimable_dots(plain))
+special = c.popup_frame('request', request_dots=(161, 320))
+special[72:105, 488:676] = (247, 247, 247)          # tab Special Delivery đang chọn: nền trắng
+special[72:105, 293:478] = c.REQUEST_TAB_OFF        # tab Daily Delivery không được chọn: nền be
+check('synthetic Request popup on the Special Delivery tab: no dots read (never claims there)',
+      v.request_daily_tab(c.popup_frame('request')) and not v.request_daily_tab(special)
+      and v.request_claimable_dots(special) == [], str(v.request_claimable_dots(special)))
 # nút Request: mọi góc của cú bấm mở popup (kể cả lệch) chỉ nằm trong vùng 'request', được bấm khi allow=('request',)
 rx, ry = forge.REQUEST_TAP
 sx, sy = forge.SPREAD['request_btn']

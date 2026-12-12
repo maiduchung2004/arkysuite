@@ -200,9 +200,26 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return requestOrangeCount(box) >= ForgeLayout.REQUEST_DOT_MIN && whiteCount(box) < ForgeLayout.REQUEST_DOT_WHITE
     }
 
+    /** forge request_daily_tab: the Request popup shows the Daily Delivery tab (white) and not Special Delivery. */
+    fun requestDailyTab(img: Img): Boolean {
+        fun warm(r: Rect): Double {
+            var sum = 0L
+            var n = 0
+            for (y in max(0, r.y0) until min(img.height, r.y1)) for (x in max(0, r.x0) until min(img.width, r.x1)) {
+                val i = (y * img.width + x) * img.channels
+                sum += (img.data[i + 2].toInt() and 0xFF) - (img.data[i].toInt() and 0xFF)
+                n++
+            }
+            return if (n == 0) 0.0 else sum.toDouble() / n
+        }
+        return warm(layout.REQUEST_SPECIAL_PATCH) - warm(layout.REQUEST_DAILY_PATCH) >= ForgeLayout.REQUEST_TAB_WARM_GAP
+    }
+
     /** Columns of [ForgeLayout.REQUEST_DOT_BAND] holding dot-orange pixels, grouped when at most [DOT_GAP] px apart;
-     *  each group with at least [ForgeLayout.REQUEST_CARD_DOT_MIN] pixels is one dot (its centre x). */
+     *  each group with at least [ForgeLayout.REQUEST_CARD_DOT_MIN] pixels is one dot (its centre x); none when the popup
+     *  is not on the Daily Delivery tab. */
     override fun requestCardDots(img: Img): List<Int> {
+        if (!requestDailyTab(img)) return emptyList()
         val r = layout.REQUEST_DOT_BAND
         val x0 = max(0, r.x0)
         val x1 = min(img.width, r.x1)
