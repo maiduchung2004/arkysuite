@@ -3,7 +3,8 @@
 - assets/error.wav: dừng vì lỗi, cần xem lại: hai nốt đi xuống quãng ba thứ A5-F#5, chậm hơn, ấm hơn, không như còi báo động;
 - draft-helper/assets/turn.wav: tới lượt mình pick: hai nốt đi lên quãng năm G5-D6;
 - draft-helper/assets/ban.wav: tới lúc ban: hai tiếng gõ cùng một nốt D6, nhanh.
-Bốn âm khác nhau ở hướng đi (lên ba nốt / xuống / lên hai nốt / đứng yên), nhịp và âm vực, để nghe là biết mà không cần nhìn.
+- assets/attention.wav: tool đang chờ người dùng (vd. chưa thấy cửa sổ game), không phải lỗi: một nốt E6 ngân, nhỏ hơn.
+Năm âm khác nhau ở hướng đi (lên ba nốt / xuống / lên hai nốt / đứng yên / một nốt), nhịp và âm vực, để nghe là biết mà không cần nhìn.
 Theo hướng dẫn âm thanh của Windows (learn.microsoft.com/windows/win32/uxguide/vis-sound): dưới 1 giây, 600 Hz - 2 kHz, vào
 và tắt mềm, nhỏ vừa (đỉnh khoảng -12 dBFS, cỡ âm của Windows). Chạy: python make_sounds.py"""
 import os
@@ -20,6 +21,7 @@ SOUNDS = {
     'assets/done.wav': (((0.000, 1046.50, 0.10, 0.005), (0.085, 1318.51, 0.10, 0.005), (0.170, 1567.98, 0.20, 0.005)), 0.60, -12, MALLET),
     'assets/error.wav': (((0.000, 880.00, 0.14, 0.012), (0.180, 739.99, 0.26, 0.012)), 0.75, -11, WARM),
     'draft-helper/assets/turn.wav': (((0.000, 783.99, 0.09, 0.005), (0.120, 1174.66, 0.20, 0.005)), 0.55, -12, MALLET),
+    'assets/attention.wav': (((0.000, 1318.51, 0.22, 0.006),), 0.50, -14, MALLET),
     'draft-helper/assets/ban.wav': (((0.000, 1174.66, 0.06, 0.004), (0.110, 1174.66, 0.12, 0.004)), 0.45, -12, MALLET),
 }
 

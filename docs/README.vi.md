@@ -4,12 +4,13 @@
 
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
-Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
-**tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)** và **chấm điểm trang bị** — kèm **ứng dụng Android** cho Secret Shop. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
+Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
+**tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị** và
+**Artena's Idle Forge** tự chơi sự kiện cùng tên — kèm **ứng dụng Android** cho Secret Shop và Artena's Idle Forge. Giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Tự chịu rủi ro khi sử dụng.** Secret Shop và Auto Repeat Battle tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
+> **Tự chịu rủi ro khi sử dụng.** Secret Shop, Auto Repeat Battle và Artena's Idle Forge tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
 > dịch vụ của game và khiến tài khoản bị khoá. Draft Helper chỉ đọc màn hình, nhưng cũng chưa ai xác nhận là được phép. Arkysuite là dự
 > án không chính thức do người chơi làm, không liên quan tới Smilegate hay Super Creative. Xem
 > [tuyên bố miễn trách nhiệm](#tuyên-bố-miễn-trách-nhiệm).
@@ -20,6 +21,7 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn hoặc tự chạy qua các bàn Cốt truyện, có giới hạn Leif và thời gian | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp | Không |
+| [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100% và bấm Challenge khi đủ 4 điều kiện. Bản Steam, hoặc trên điện thoại với ứng dụng Android | Có |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
 ![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)
@@ -27,18 +29,18 @@ Bốn tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows t
 ## Cài đặt
 
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
-(đã thử với bản Steam). Secret Shop và Auto Repeat Battle chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
+(đã thử với bản Steam). Trên Windows, Artena's Idle Forge chỉ chạy với bản Steam (không hỗ trợ giả lập); trên điện thoại, dùng ứng dụng Android. Secret Shop và Auto Repeat Battle chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
 MEmu): xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 
 1. Tải `Arkysuite-Setup.exe` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Chạy file đó. Nó cài Arkysuite cho riêng tài khoản Windows của bạn (không cần quyền admin) và thêm vào menu Start.
 3. Mở Arkysuite rồi chọn một tool ở bên trái.
 
-**Bản Android (Secret Shop):** Tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (cần Android 8.0 trở lên). Mở ứng dụng, cấp quyền **Dịch vụ hỗ trợ tiếp cận** và **Hiển thị trên ứng dụng khác**, rồi bấm **Mở bảng nổi** trên màn hình Secret Shop trong game.
+**Bản Android (Secret Shop, Artena's Idle Forge):** Tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (cần Android 8.0 trở lên). Mở ứng dụng và bấm tên tool ở góc trên bên trái để chọn tool. Cấp quyền **Trợ năng** và **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop hoặc màn sự kiện trong game và bấm **Bắt đầu** trên bảng nổi.
 
 Chương trình không có chữ ký số: nếu Windows hiện *"Windows protected your PC"*, bấm **More info → Run anyway**. Một số phần mềm diệt
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
-`(Get-FileHash Arkysuite-Setup.exe).Hash` với `Arkysuite-Setup.exe.sha256`.
+`(Get-FileHash Arkysuite-Setup.exe).Hash` với mã SHA-256 hiện cạnh file đó trên trang Releases (chữ hoa hay chữ thường đều được).
 
 Để kiểm tra bản cập nhật, bấm số phiên bản dưới Arky rồi chọn **Kiểm tra bản cập nhật**. Bộ cài thay thế phiên bản đang dùng và giữ
 nguyên cài đặt của bạn.
@@ -50,12 +52,12 @@ dưới; muốn thì xoá luôn.
 
 - Arkysuite có tiếng Anh và tiếng Việt, lúc đầu theo ngôn ngữ của Windows. Đổi bằng cách bấm vào số phiên bản dưới Arky rồi chọn
   *Ngôn ngữ*; mọi tool đổi theo.
-- Lần đầu mở Secret Shop hoặc Auto Repeat Battle, bạn phải đồng ý một cảnh báo (*Tôi đã hiểu*) thì tool mới mở.
+- Lần đầu mở Secret Shop, Auto Repeat Battle hoặc Artena's Idle Forge, bạn phải đồng ý một cảnh báo (*Tôi đã hiểu*) thì tool mới mở.
 - Mỗi lúc chỉ chạy được một tool tự bấm.
 - Lần đầu mở Draft Helper, nó tải khoảng 42 MB ảnh (một hai phút; nếu đóng giữa chừng, lần mở sau tải tiếp).
 - Nếu game chạy bằng quyền admin, Secret Shop tự mở lại bằng quyền admin trong cửa sổ riêng.
 - Draft Helper đã đọc đúng mọi pick và ban trong 28 trận được ghi lại, nhưng chưa được thử trong trận đang diễn ra.
-- Bấm số phiên bản dưới Arky để mở **Danh sách việc cần làm** (chọn máy chủ và bật nhắc để Windows báo một lần mỗi kỳ reset cho các việc chưa tích trong hai giờ cuối) hoặc bật **Đóng xuống khay hệ thống**. Lời nhắc chạy khi Arkysuite đang mở, kể cả khi cửa sổ đã ẩn xuống khay.
+- Bấm số phiên bản dưới Arky để mở **Danh sách việc cần làm** (chọn máy chủ và bật nhắc để Windows báo một lần mỗi kỳ reset cho các việc chưa tích trong hai giờ cuối) hoặc bật **Đóng xuống khay hệ thống**. Lời nhắc chạy khi Arkysuite đang mở, kể cả khi cửa sổ đã ẩn xuống khay. Khi đang ở khay, Windows báo khi một tool chạy xong hoặc dừng vì lỗi; bấm vào thông báo để mở tool đó.
 
 ## Dữ liệu của bạn và mạng
 
@@ -79,7 +81,7 @@ Tự cập nhật **mặc định bật** trong Draft Helper; mỗi bản phát 
 
 Cần Python 3.12 trên Windows.
 
-1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper` và `gear-check` (mỗi tool tự tạo môi trường Python riêng).
+1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check` và `idle-forge` (mỗi tool tự tạo môi trường Python riêng).
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 
@@ -91,8 +93,8 @@ từ [`shared/hub_link.py`](../shared/hub_link.py). Khi phát hành, dùng cùng
 |---|---|
 | `hub.py` | Cửa sổ chung (chỉ dùng thư viện có sẵn của Python) |
 | `shared/` | Mã các tool dùng chung: nối với cửa sổ chung, giao diện, cách ghi số, phím tắt dừng, kết nối giả lập (ADB, chụp màn hình, MaaTouch), nút GitHub và Ủng hộ, cửa sổ Báo lỗi / Góp ý |
-| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/` | Bốn tool bản PC, mỗi tool một tiến trình riêng |
-| `android/` | Ứng dụng Android cho Secret Shop (`:core` Kotlin/JVM + `:app`) |
+| `secret-shop/`, `auto-repeat-battle/`, `draft-helper/`, `gear-check/`, `idle-forge/` | Năm tool bản PC, mỗi tool một tiến trình riêng |
+| `android/` | Ứng dụng Android cho Secret Shop và Artena's Idle Forge (`:core` Kotlin/JVM + `:app`) |
 | `docs/` | Trang web, logo và ảnh |
 | `Arkysuite.spec`, `build_exe.bat` | Dựng bản `.exe` |
 | `tests/` | Test của cửa sổ chung |
@@ -102,7 +104,7 @@ nên phần lớn test của Secret Shop và bài tự kiểm tra của Auto Rep
 
 ## Lỗi và góp ý
 
-Mỗi tool có nút **Báo lỗi** (hình con bọ) và **Góp ý** (hình bong bóng chat) ở góc trên bên phải. Khi một
+Mỗi tool có nút **hình con bọ** ở góc trên bên phải, bấm vào mở menu **Báo lỗi…** và **Góp ý…**. Khi một
 tool dừng vì lỗi, cửa sổ Arkysuite còn có nút **Báo lỗi này** cạnh nút **Bắt
 đầu**. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Trong cửa sổ *Báo lỗi*, bấm **Xem** để xem phần thông tin kỹ thuật
 Arkysuite gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>`. Cửa sổ

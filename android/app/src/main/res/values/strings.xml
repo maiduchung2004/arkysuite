@@ -63,8 +63,6 @@
     <string name="dur_s">%1$ss</string>
     <string name="title_no_limit">No Skystone limit</string>
     <string name="msg_no_limit">No refresh or Skystone limit is set. Arkysuite will run until you press Stop or run out of resources. Continue?</string>
-    <string name="title_bad_limits">Invalid limits</string>
-    <string name="msg_bad_limits">Enter numbers only (commas allowed), or leave blank:</string>
     <string name="hist_empty">No runs yet.</string>
 
     <!-- new for Android -->
@@ -75,7 +73,11 @@
     <string name="btn_start_overlay">Start overlay</string>
     <string name="look_top_app">Foreground app: %1$s</string>
     <string name="err_game_not_on_top">Epic Seven is no longer in front (another app, the notification shade or a dialog opened) - stopped without tapping.</string>
+    <string name="err_game_no_signal">No signal from the game yet: switch away from the game and open it again, then press Start - stopped without tapping.</string>
     <string name="log_gate_blocked">Foreground check saw: %1$s</string>
+    <!-- ForegroundGate.NO_SIGNAL: the argument of log_gate_blocked / wait_forge_game while the accessibility
+         service has seen no window yet (e.g. after a reinstall). -->
+    <string name="hint_no_signal_from_game">no signal from the game yet, switch away from the game and open it again</string>
     <string name="err_capture_stopped">Screen capture was stopped (by Android or the lock screen).</string>
     <string name="err_screen_off">The screen turned off - stopped.</string>
     <string name="err_uncertain_buy">Bought %1$s but could not read the gold afterwards, so the purchase is not proven - stopped. Check the shop. Screenshot: %2$s</string>
@@ -91,8 +93,7 @@
     <string name="notif_running">Arkysuite is running - tap Stop to end.</string>
     <string name="a11y_description">Lets Arkysuite tap Epic Seven for you while the floating panel runs. This accessibility service only sends the taps and notes which app is in front (so it never taps another app); the service itself reads no screen content and sends nothing over the network.</string>
     <string name="onb_overlay">Arkysuite shows a small floating panel over the game (Start, Stop and the counters). Allow \"Display over other apps\" for Arkysuite.</string>
-    <string name="onb_a11y">Arkysuite needs its accessibility service to tap the game for you; Arkysuite reads nothing on screen through it. Open Accessibility, find Arkysuite under Downloaded apps (or Downloaded services), and turn it on.</string>
-    <string name="onb_restricted">If Android says \"Restricted setting\" or the Arkysuite switch is greyed out (Android 13 and newer, app installed from a file), do these steps in order:\n1. Tap Open settings, tap Arkysuite and try to turn it on. A \"Restricted setting\" dialog appears; close it.\n2. Open App info for Arkysuite, tap ⋮ (top right), tap \"Allow restricted settings\" and confirm. On Xiaomi HyperOS a warning with a countdown appears: wait for it to finish, then tap Allow.\n3. Come back and turn on the Arkysuite service.\n\nThe ⋮ menu item only appears after step 1.</string>
+    <string name="onb_a11y">Arkysuite needs it to tap the game for you.\nIt does not read anything on the screen.</string>
     <string name="onb_notif">Optional: allow notifications so the running notification (with its Stop button) is visible. Skipping this only hides the notification.</string>
     <string name="onb_capture">Each time you press Start overlay, Android asks whether to share your screen with Arkysuite. Tap \"Share screen\" (or \"Start now\"). This permission is never stored.</string>
     <string name="onb_done">All set. Open the game on the Secret Shop, then tap Start.</string>
@@ -109,7 +110,27 @@
 
     <!-- app screens -->
     <string name="onb_title_overlay">Display over other apps</string>
-    <string name="onb_title_a11y">Accessibility service</string>
+    <string name="onb_title_a11y">Turn on Accessibility</string>
+    <!-- Accessibility guide (onboarding): step cards and the labels inside the drawn phone screens -->
+    <string name="guide_step_try_title">Try to turn on Arkysuite</string>
+    <string name="guide_step_try_body">Open <b>Accessibility</b> → <b>Downloaded apps</b> → <b>Arkysuite</b> and tap the switch. If \"<b>Restricted setting</b>\" shows, tap <b>OK</b>.</string>
+    <string name="guide_step_unblock_title">Unblock it</string>
+    <string name="guide_step_unblock_body"><b>App info</b> → three dots (top right) → \"<b>Allow restricted settings</b>\", then confirm.\nSome phones show a countdown: wait for it to end.</string>
+    <string name="guide_step_again_title">Turn Arkysuite on again</string>
+    <string name="guide_step_again_body">Go back to <b>Accessibility</b> and turn Arkysuite on. This step is ticked by itself when it is done.</string>
+    <string name="guide_step_on_title">Turn Arkysuite on</string>
+    <string name="guide_step_on_body">Open <b>Accessibility</b> → <b>Downloaded apps</b> → <b>Arkysuite</b> and turn it on. This step is ticked by itself when it is done.</string>
+    <string name="guide_no_dots">No three dots or no such item? Do step 1 first.</string>
+    <string name="btn_open_a11y">Open Accessibility</string>
+    <string name="mock_accessibility">Accessibility</string>
+    <string name="mock_downloaded_apps">DOWNLOADED APPS</string>
+    <string name="mock_on">On</string>
+    <string name="mock_off">Off</string>
+    <string name="mock_restricted_title">Restricted setting</string>
+    <string name="mock_restricted_body">For your security, this setting is currently unavailable.</string>
+    <string name="mock_app_info">App info</string>
+    <string name="mock_force_stop">Force stop</string>
+    <string name="mock_allow_restricted">Allow restricted\nsettings</string>
     <string name="onb_title_notif">Notifications</string>
     <string name="onb_title_capture">Screen capture</string>
     <string name="onb_title_done">Done</string>
@@ -122,7 +143,6 @@
     <string name="btn_risk_notice">Risk notice</string>
     <string name="btn_ok">OK</string>
     <string name="btn_continue">Continue</string>
-    <string name="btn_save">Save</string>
     <string name="perm_risk">Risk notice accepted</string>
     <string name="perm_overlay">Display over other apps</string>
     <string name="perm_a11y">Accessibility service (taps)</string>
@@ -148,13 +168,12 @@
     <string name="top_app_none">(none seen yet: the accessibility service is off or no app has opened since it started)</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
-    <string name="saved">Saved.</string>
     <string name="buy_locked_hint">Start unlocks after accepting the risk notice and selecting at least one item.</string>
     <string name="a11y_lost">The accessibility service was turned off - stopped.</string>
     <string name="unknown_value">?</string>
     <string name="share_title">Share diagnostics</string>
     <string name="msg_starting">Preparing...</string>
-    <string name="onb_finish">All set. Tap Start overlay, allow screen sharing, open the Secret Shop in the game, then tap Start on the floating panel.</string>
+    <string name="onb_finish">All set. Tap Start overlay, allow screen sharing, open the screen of the selected tool in the game (the Secret Shop, or the Artena\'s Idle Forge event), then tap Start on the floating panel.</string>
 
     <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Shop</string>
@@ -187,14 +206,20 @@
     <string name="title_limits_help">Resource limits</string>
     <string name="msg_limits_help">Leave a field blank for no limit. The tool stops when any limit is reached (except per-item buy caps).\n\n• Max buys (next to each item): maximum times to buy that item in one run. When reached, that item is skipped; when every selected item reaches its cap, the run stops.\n\n• Max refreshes / Skystone budget: each refresh costs 3 Skystone. If both are set, the smaller limit applies.</string>
     <string name="title_tap_help">Random tap delay / offset</string>
-    <string name="msg_tap_help">• Random tap delay: waits 50–150 ms before each tap and holds for 50–100 ms. When off, taps immediately (0 ms delay, 45 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point within the inner 80% of each button (±25 px when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
+    <string name="msg_tap_help" formatted="false">• Random tap delay: waits 50–150 ms before each tap and holds for 50–100 ms. When off, taps immediately (0 ms delay, 45 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point within the inner 80% of each button (±25 px when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
     <string name="log_empty">No logs yet. Start a run to see live activity here.</string>
     <string name="btn_copy_log">Copy log</string>
     <string name="log_copied">Log copied.</string>
+    <!-- Log tab: a run opened from a History card; %1$s = its start "dd/MM HH:mm" (as on the card) -->
+    <string name="log_viewing_run">Run of %1$s</string>
+    <string name="btn_latest_run">Latest run</string>
+    <string name="btn_share_run">Share this run</string>
+    <string name="hist_view_log">View log</string>
+    <!-- %1$s = RunFiles.LOG_KEEP_RUNS -->
+    <string name="log_run_deleted">This run\'s log was deleted (only the last %1$s runs are kept).</string>
     <string name="btn_clear_history">Clear history</string>
-    <string name="msg_clear_history">Delete all run history?</string>
+    <string name="msg_clear_history">Delete the run history of this tool?</string>
     <string name="history_cleared">History cleared.</string>
-    <string name="btn_limits_short">Limits</string>
     <string name="btn_start_short">Start</string>
 
     <!-- Graceful stop, panel, updates -->
@@ -203,4 +228,132 @@
     <string name="log_stop_after_round">Stop pressed: finishing this round (scroll and buy), then stopping without refreshing. Press Stop again to stop now.</string>
     <string name="a11y_close_panel">Close the panel</string>
     <string name="update_unknown">No Android version was found on the GitHub releases page. Open the download page?</string>
+    <!-- Idle Forge (IdleForgeBot, SPEC 11). Wording from idle-forge/i18n.py ("click" becomes "tap"); event and button
+         names stay English as in the game. Arguments starting with '@' are resolved by Strings.byKey. -->
+    <string name="tool_idle_forge" translatable="false">Artena\'s Idle Forge</string>
+    <string name="panel_title_forge">Arkysuite · Artena\'s Idle Forge</string>
+    <string name="tab_forge">Forge</string>
+    <string name="title_pick_tool">Choose a tool</string>
+    <string name="tool_picker" translatable="false">%1$s ▾</string>
+    <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
+    <string name="about_tools">Tools: Secret Shop (buys Covenant, Mystic and Friendship items) and Artena\'s Idle Forge (plays the event of the same name).</string>
+    <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
+    <string name="btn_settings_short">Settings</string>
+    <string name="status_stopping_step">Finishing the current step...</string>
+    <string name="forge_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
+    <string name="forge_hint">Open the Artena\'s Idle Forge event screen in the game, then tap Start on the floating panel. The tool keeps working until you tap Stop.</string>
+    <string name="forge_plan">Tasks: %1$s</string>
+    <string name="forge_tile_sold">Sold %1$s</string>
+    <string name="forge_tile_upgrades">Upgrades %1$s</string>
+    <string name="forge_tile_fevers">FEVER %1$s</string>
+    <string name="forge_tile_challenges">Challenge won %1$s</string>
+    <string name="forge_tile_missions">Mission %1$s</string>
+    <string name="sec_tasks">Tasks</string>
+    <string name="sec_forge_limits">Limits</string>
+    <string name="opt_sell">Sell items</string>
+    <string name="lbl_sell_at">Sell at (items)</string>
+    <string name="tip_sell_at">Empty or 0: sell only when the storage is full.</string>
+    <string name="opt_upgrade">Buy upgrades</string>
+    <string name="opt_challenge">Challenge</string>
+    <string name="opt_fever">FEVER</string>
+    <string name="opt_missions">Claim Missions</string>
+    <string name="lbl_check_every">Look again every (seconds)</string>
+    <string name="lbl_max_minutes">Stop after (minutes)</string>
+    <string name="msg_forge_tap_help">• Random tap delay: waits at least 50–150 ms before each tap and holds for 50–100 ms. When off, taps right away (0 ms delay, 45 ms hold).\n\n• Random tap offset: each tap lands at a random spot inside the button instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
+    <string name="hist_forge_screen_changed">Screen changed before a tap</string>
+    <string name="hist_forge_forbidden_tap">Stopped before a no-tap area</string>
+    <string name="hist_forge_unexpected">Unexpected screen after a tap</string>
+    <string name="hist_forge_no_effect">A tap changed nothing</string>
+    <string name="hist_forge_popup_stuck">A popup did not close</string>
+    <string name="hist_forge_sell_not_less">Storage not emptied by Sell All</string>
+    <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge won %4$s · Mission %5$s</string>
+    <string name="log_forge_summary">Summary: sold %1$s times · %2$s upgrades · FEVER %3$s · Challenge won %4$s, lost %5$s · Mission %6$s · %7$s</string>
+
+    <string name="stop_forge_time_up">Ran for %1$s min: stopped.</string>
+    <string name="err_forge_not_forge">The Artena\'s Idle Forge screen is not open: open the event screen, then press Start.</string>
+    <string name="err_forge_screen_changed">The screen changed before tapping %1$s.</string>
+    <string name="err_forge_forbidden_tap">Stopped before tapping %1$s: the point is in a no-tap area (%2$s).</string>
+    <string name="err_forge_unexpected">After tapping %1$s, the game showed something else than expected (%2$s).</string>
+    <string name="err_forge_no_effect">Tapped %1$s once but nothing changed: stopped (the tool never taps it twice).</string>
+    <string name="err_forge_fever_no_effect">Tapped FEVER twice but Fever did not start: stopped.</string>
+    <string name="err_forge_fever_ignored_tired">FEVER was ignored %1$s times in a row (Artena was tired): stopped.</string>
+    <string name="err_forge_popup_stuck">Tapped \"Tap to close.\" but the %1$s popup did not close.</string>
+    <string name="err_forge_sell_failed">Pressed Sell All but the storage is still full.</string>
+    <string name="err_forge_sell_not_less">Pressed Sell All but the storage still has %1$s items.</string>
+    <string name="err_forge_upgrade_no_change">Tapped an upgrade but the card did not change: stopped (the tool never taps it twice).</string>
+    <string name="err_forge_connection">The game lost the connection: stopped.</string>
+    <string name="err_forge_unknown_popup">An unknown popup is open over the forge: stopped without tapping it.</string>
+    <string name="err_forge_unknown_screen">Unknown screen for more than %1$s s: stopped.</string>
+    <string name="err_forge_challenge_stuck">The Challenge screen stayed for more than %1$s s without a result: stopped.</string>
+    <string name="log_forge_begin">Started: %1$s. With nothing to do, the tool looks again every %2$s s.</string>
+    <string name="log_forge_time_limit">Stops after %1$s min.</string>
+    <string name="log_forge_idle">Nothing to do: looking again every %1$s s.</string>
+    <string name="log_forge_storage_full">Storage is full: selling everything.</string>
+    <string name="log_forge_storage_at">Storage has %1$s items (sell at %2$s): selling everything.</string>
+    <string name="log_forge_sold">Sold the storage (time %1$s).</string>
+    <string name="log_forge_fever">Started FEVER (time %1$s).</string>
+    <string name="log_forge_upgraded">Bought an upgrade (%1$s in total).</string>
+    <string name="log_forge_upgrade_cap">Bought %1$s upgrades in a row: closing the panel for now.</string>
+    <string name="log_forge_upgrade_none">No card can be upgraded now: trying again in %1$s min.</string>
+    <string name="log_forge_challenge_started">Pressed Challenge: waiting for the result (the tool taps nothing during the Challenge).</string>
+    <string name="log_forge_challenge_won">Challenge won (time %1$s): pressed Confirm.</string>
+    <string name="log_forge_challenge_lost">Challenge lost (time %1$s): pressed Back. Trying again in %2$s s, once all upgrades are bought.</string>
+    <string name="log_forge_challenge_not_lit">All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press it, looking again in %1$s min.</string>
+    <string name="log_forge_mission">Claimed a Mission reward (time %1$s).</string>
+    <string name="log_forge_popup_closed">Closed the %1$s popup.</string>
+    <string name="log_forge_stop_requested">Stopping after the current step (press Stop again to stop now).</string>
+    <string name="wait_forge_game">The game is not in front (%1$s): waiting for it to come back.</string>
+    <string name="log_forge_game_back">The game is back: continuing.</string>
+    <string name="wait_forge_main">Open the Artena\'s Idle Forge main screen (no popup) so the tool can measure the screen.</string>
+    <string name="log_forge_scr_main">forge screen</string>
+    <string name="log_forge_scr_upgrade">Upgrade panel</string>
+    <string name="log_forge_scr_storage">Storage</string>
+    <string name="log_forge_scr_levelup">Forge Level Up</string>
+    <string name="log_forge_scr_crafting">Crafting Info</string>
+    <string name="log_forge_scr_request">Request</string>
+    <string name="log_forge_scr_challenge">Promotion Rewards</string>
+    <string name="log_forge_scr_challenge_run">Challenge in progress</string>
+    <string name="log_forge_scr_challenge_failed">Promotion Challenge Failed</string>
+    <string name="log_forge_scr_challenge_success">Promotion Challenge Success</string>
+    <string name="log_forge_scr_covered">unknown popup</string>
+    <string name="log_forge_scr_connection">connection error</string>
+    <string name="log_forge_scr_unknown">unknown screen</string>
+    <string name="log_forge_what_storage">the storage box</string>
+    <string name="log_forge_what_challenge_popup">Challenge</string>
+    <string name="log_forge_what_upgrade_card">an upgrade card</string>
+    <string name="log_forge_what_close_upgrade">the space above the Upgrade panel</string>
+    <string name="log_forge_what_scroll">the card list (to scroll it)</string>
+    <string name="log_forge_what_mission">the Mission card</string>
+    <string name="log_forge_zone_back">the back arrow</string>
+    <string name="log_forge_zone_help">the \"?\" button</string>
+    <string name="log_forge_zone_mission">the Mission card</string>
+    <string name="log_forge_zone_exchange">the Exchange button</string>
+    <string name="log_forge_zone_request">the Request button</string>
+    <string name="log_forge_zone_skills">the skill circles</string>
+    <string name="log_forge_zone_strike">the Strike / Auto Forging button</string>
+    <string name="log_forge_zone_popup_prev">the \"&lt;\" arrow of Promotion Rewards</string>
+    <string name="log_forge_zone_popup_next">the \"&gt;\" arrow of Promotion Rewards</string>
+    <string name="log_forge_zone_retry_popup">the Retry button after a lost Challenge</string>
+    <string name="log_forge_zone_outside_panel">outside the Upgrade panel</string>
+    <string name="log_forge_job_sell">sell</string>
+    <string name="log_forge_job_upgrade">upgrade</string>
+    <string name="log_forge_job_challenge">Challenge</string>
+    <string name="log_forge_job_fever">FEVER</string>
+    <string name="log_forge_job_missions">missions</string>
+    <string name="log_forge_job_none">nothing (every task is off)</string>
+    <!-- UX round 12/12: result notifications, delete diagnostics confirm, settings autosave -->
+    <string name="notif_channel_done">Run finished</string>
+    <string name="notif_channel_error">Stopped by an error</string>
+    <string name="notif_done_title">Run finished</string>
+    <string name="notif_error_title">Stopped: please check</string>
+    <string name="msg_delete_diag">Delete all diagnostics files? You cannot share the last run after this.</string>
+    <string name="btn_delete">Delete</string>
+    <string name="hint_autosave">Changes are saved by themselves.</string>
+    <string name="err_field_focus">Fix the highlighted field first.</string>
+    <!-- 12/12: per-field errors and the panel's no-limit confirmation -->
+    <string name="err_count">Numbers only, or leave blank.</string>
+    <string name="err_check_every">A number of seconds, at least 3.</string>
+    <string name="err_minutes">A number of minutes, or blank for no limit.</string>
+    <string name="err_sell_at">A whole number of items, or blank.</string>
+    <string name="msg_no_limit_panel">No refresh or Skystone limit is set: the run goes on until you press Stop or run out of resources. Tap Start again to run anyway.</string>
 </resources>

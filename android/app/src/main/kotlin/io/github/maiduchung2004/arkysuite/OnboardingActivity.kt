@@ -2,19 +2,30 @@ package io.github.maiduchung2004.arkysuite
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.maiduchung2004.arkysuite.GuideIllustration.Kind
 
-/** One screen per step (SPEC 5.5), each with "Open settings" and "Check again". Starts at the first missing step. */
+/** One screen per step (SPEC 8.4), starting at the first missing step. Most steps have one settings button and
+ *  "Check again"; the Accessibility step shows the step-card guide. */
 class OnboardingActivity : AppCompatActivity() {
 
     private enum class Step { RISK, OVERLAY, A11Y, NOTIF, CAPTURE, DONE }
@@ -107,15 +118,8 @@ class OnboardingActivity : AppCompatActivity() {
             }
             Step.A11Y -> {
                 col.addView(Ui.title(this, getString(R.string.onb_title_a11y)))
-                col.addView(Ui.body(this, getString(R.string.onb_a11y)))
-                status(done(step))
-                col.addView(Ui.button(this, getString(R.string.btn_open_settings)) {
-                    open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }, Ui.matchWrap(gap))
-                col.addView(Ui.note(this, getString(R.string.onb_restricted)), Ui.matchWrap(gap))
-                col.addView(Ui.button(this, getString(R.string.btn_app_info), outlined = true) {
-                    open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                }, Ui.matchWrap())
+                col.addView(Ui.body(this, getString(R.string.onb_a11y)).apply { setTextColor(Ui.color(context, R.color.arky_muted)) })
+                a11yGuide(done(step))
                 checkAndNext(step)
             }
             Step.NOTIF -> {
@@ -143,13 +147,97 @@ class OnboardingActivity : AppCompatActivity() {
                 if (missing.isEmpty()) {
                     col.addView(Ui.body(this, getString(R.string.onb_finish)))
                 } else {
-                    col.addView(Ui.body(this, getString(R.string.buy_locked_hint)))
+                    col.addView(Ui.body(this, getString(R.string.onb_missing)))
                 }
                 col.addView(Ui.button(this, getString(R.string.btn_finish)) {
                     if (missing.isNotEmpty()) { index = steps.indexOf(missing.first()); render() } else finish()
                 }, Ui.matchWrap(gap))
             }
         }
+    }
+
+    private enum class Mark { DONE, NOW, LATER }
+
+    /** Accessibility guide (SPEC 8.4). Android 13+ blocks the switch of a sideloaded app ("Restricted setting"), so
+     *  there are three cards: try to turn it on, unblock it in App info, turn it on again. The marks follow which
+     *  settings screen the user opened from here; all are done once the service is on. Older Android: one card. */
+    private fun a11yGuide(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < 33) {
+            col.addView(guideCard(1, if (enabled) Mark.DONE else Mark.NOW, R.string.guide_step_on_title,
+                R.string.guide_step_on_body, listOf(Kind.A11Y_ON), R.string.btn_open_a11y) { openA11y() },
+                Ui.matchWrap(Ui.dp(this, 12f)))
+            return
+        }
+        val sp = Prefs.sp(this)
+        val tried = enabled || sp.getBoolean(Prefs.A11Y_GUIDE_TRIED, false)
+        val unblocked = enabled || (tried && sp.getBoolean(Prefs.A11Y_GUIDE_UNBLOCKED, false))
+        val marks = listOf(tried, unblocked, enabled)
+        val now = marks.indexOfFirst { !it }
+        fun mark(i: Int) = if (marks[i]) Mark.DONE else if (i == now) Mark.NOW else Mark.LATER
+        val top = Ui.dp(this, 12f)
+        col.addView(guideCard(1, mark(0), R.string.guide_step_try_title, R.string.guide_step_try_body,
+            listOf(Kind.A11Y_OFF, Kind.A11Y_DIALOG), R.string.btn_open_a11y) { openA11y() }, Ui.matchWrap(top))
+        col.addView(guideCard(2, mark(1), R.string.guide_step_unblock_title, R.string.guide_step_unblock_body,
+            listOf(Kind.APP_INFO, Kind.APP_INFO_MENU), R.string.btn_app_info) {
+            if (Prefs.sp(this).getBoolean(Prefs.A11Y_GUIDE_TRIED, false)) {
+                Prefs.sp(this).edit { putBoolean(Prefs.A11Y_GUIDE_UNBLOCKED, true) }
+            }
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+        }, Ui.matchWrap(top))
+        col.addView(guideCard(3, mark(2), R.string.guide_step_again_title, R.string.guide_step_again_body,
+            listOf(Kind.A11Y_ON), R.string.btn_open_a11y) { openA11y() }, Ui.matchWrap(top))
+        col.addView(Ui.note(this, getString(R.string.guide_no_dots)), Ui.matchWrap(top))
+    }
+
+    /** Opens Accessibility settings, asking (best effort, some phones ignore it) to scroll to Arkysuite's row.
+     *  Marks step 1 of the guide as tried. */
+    private fun openA11y() {
+        Prefs.sp(this).edit { putBoolean(Prefs.A11Y_GUIDE_TRIED, true) }
+        val key = ComponentName(this, TapService::class.java).flattenToString()
+        open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(EXTRA_FRAGMENT_ARG_KEY, key)
+            .putExtra(EXTRA_SHOW_FRAGMENT_ARGS, Bundle().apply { putString(EXTRA_FRAGMENT_ARG_KEY, key) }))
+    }
+
+    /** One step card: status circle + title, short text, the drawn screens, one full-width button. */
+    private fun guideCard(n: Int, mark: Mark, titleRes: Int, bodyRes: Int, pictures: List<Kind>,
+                          buttonRes: Int, onClick: () -> Unit): LinearLayout {
+        val card = Ui.card(this)
+        val pad = Ui.dp(this, 16f)
+        card.setPadding(pad, pad, pad, pad)
+        val circleSize = Ui.dp(this, 26f)
+        val (bg, fg) = when (mark) {
+            Mark.DONE -> R.color.ok_green to R.color.arky_on_primary
+            Mark.NOW -> R.color.arky_primary to R.color.arky_on_primary
+            Mark.LATER -> R.color.arky_border to R.color.arky_fg
+        }
+        val circle = TextView(this).apply {
+            text = if (mark == Mark.DONE) "✓" else n.toString()
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Ui.color(context, fg))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(context, bg)) }
+        }
+        val head = Ui.row(this)
+        head.addView(circle, LinearLayout.LayoutParams(circleSize, circleSize))
+        val titleGap = Ui.dp(this, 10f)
+        head.addView(Ui.body(this, getString(titleRes), 16f).apply { typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = titleGap })
+        card.addView(head)
+        // The text lines up with the title, under the circle's column.
+        val body = Ui.body(this, getText(bodyRes), 13.5f).apply { setTextColor(Ui.color(context, R.color.arky_muted)) }
+        card.addView(body, Ui.matchWrap(Ui.dp(this, 2f)).apply { marginStart = circleSize + titleGap })
+        card.addView(guidePictures(pictures), Ui.matchWrap(Ui.dp(this, 12f)))
+        card.addView(Ui.button(this, getString(buttonRes), onClick = onClick), Ui.matchWrap(Ui.dp(this, 12f)))
+        return card
+    }
+
+    /** The drawn screens of a card, laid out from the width the card really gets (see [GuideIllustration.Row]). */
+    private fun guidePictures(kinds: List<Kind>): GuideIllustration.Row {
+        val box = GuideIllustration.Row(this)
+        kinds.forEach { box.addView(GuideIllustration(this, it)) }
+        return box
     }
 
     private fun status(ok: Boolean) {
@@ -171,5 +259,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_INDEX = "step"
+        private const val EXTRA_FRAGMENT_ARG_KEY = ":settings:fragment_args_key"
+        private const val EXTRA_SHOW_FRAGMENT_ARGS = ":settings:show_fragment_args"
     }
 }

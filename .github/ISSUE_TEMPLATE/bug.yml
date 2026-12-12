@@ -18,7 +18,7 @@ body:
     id: tool
     attributes:
       label: "Tool"
-      description: "Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check or the Arkysuite window. / Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check hoặc cửa sổ Arkysuite."
+      description: "Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check, Artena's Idle Forge or the Arkysuite window. / Secret Shop, Auto Repeat Battle, Draft Helper, Gear Check, Artena's Idle Forge hoặc cửa sổ Arkysuite."
       placeholder: "Secret Shop"
   - type: input
     id: version

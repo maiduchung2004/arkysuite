@@ -5,6 +5,8 @@
 Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC, hoặc bản Android trong [giả lập](#giả-lập)) và mua **Covenant Bookmarks**, **Mystic Medals**,
 **Friendship Points** trong giới hạn bạn đặt. Tool chạy ngầm: chuột và bàn phím vẫn dùng bình thường, cửa sổ khác có thể che game.
 
+Trên điện thoại, dùng ứng dụng Android: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
+
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
@@ -100,7 +102,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Mục | Ý nghĩa |
 |---|---|
 | Steam / Giả lập | Game đang chạy ở đâu. Tool nhớ lựa chọn của bạn; lần đầu tool chọn cái nó tìm thấy |
-| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub, *Báo lỗi*, *Góp ý* và *Ủng hộ Arkysuite* (sắp có) |
+| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi; một tiếng ngắn kèm nháy biểu tượng trên taskbar khi tool đang chờ bạn sửa cửa sổ game); ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; tách riêng bên phải: Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* (một nút con bọ có menu) và *Ủng hộ Arkysuite* (sắp có) |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone; tổng Skystone hiện ngay bên cạnh |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
@@ -138,7 +140,7 @@ Skystone cho mỗi lần mua) và Friendship Points ở 72.5%. Dòng cuối củ
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
-**Báo lỗi** và **Góp ý** (ra mắt ở bản 1.4.0): nút hình con bọ và hình bong bóng chat ở góc trên bên phải mở một cửa sổ nhỏ; bấm **Xem** ở đó để xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
+**Báo lỗi** và **Góp ý** (ra mắt ở bản 1.4.0): nút hình con bọ ở góc trên bên phải mở menu gồm *Báo lỗi…* và *Góp ý…*. Mỗi mục mở một cửa sổ nhỏ; bấm **Xem** ở đó để xem trước phần thông tin kỹ thuật Arkysuite gửi kèm: cỡ cửa sổ game hoặc màn hình giả lập, cách tool
 chụp màn hình và bấm, lý do dừng của lần chạy gần nhất. **Tạo file** tạo một file zip để đính kèm vào form: phần tự kiểm tra mới, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên trong game của
 bạn. Sau đó chọn **Tiếp tục trên GitHub** (công khai, cần tài khoản GitHub miễn phí) hoặc **Gửi riêng** (không cần tài khoản):

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epic Seven Artena&#39;s Idle Forge helper for PC | Arkysuite</title>
+<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission rewards. Available in English and Vietnamese.">
+<link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/idle-forge/">
+<meta name="theme-color" content="#1a1446">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Arkysuite">
+<meta property="og:title" content="Epic Seven Artena&#39;s Idle Forge helper for PC | Arkysuite">
+<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and claims Mission rewards. Available in English and Vietnamese.">
+<meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/idle-forge/">
+<meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
+<link rel="preload" href="../fonts/baloo2-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="sky">
+  <nav class="wrap bar" aria-label="Site">
+    <a class="brand" href="../"><img src="../logo.png" width="36" height="36" alt="">Arkysuite</a>
+    <a href="../#install">Install</a>
+    <a href="../#questions">Questions</a>
+    <a href="https://github.com/maiduchung2004/arkysuite">GitHub</a>
+  </nav>
+  <div class="wrap hero tool">
+    <div class="words">
+      <h1>Epic Seven Artena&#39;s Idle Forge helper for&nbsp;PC</h1>
+      <p class="lead">Keeps the Artena&#39;s Idle Forge event going while the game stays open: it sells, buys upgrades, presses FEVER, plays the Challenge and claims Mission rewards for you. It runs in the background, so you can use your PC for something else. Available in English and Vietnamese.</p>
+      <div class="buttons">
+        <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
+        <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
+      </div>
+      <p class="small">For Windows 10 and 11 (Steam client only, game in English) and Android 8.0+ with the Arkysuite app.</p>
+      <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/idle-forge/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
+    </div>
+    <img class="shot" src="../screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start: Sell items, Buy upgrades, Challenge, FEVER and Claim Missions turned on, check every 5 seconds, options and log">
+  </div>
+  <div class="collar">
+    <svg viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="gold"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#f29a1f"/></linearGradient></defs>
+      <path d="M0 20 Q720 140 1440 20 V130 H0Z" style="fill:var(--bg)"/>
+      <g fill="none"><path d="M-20 18 Q720 141 1460 18" stroke="#173a66" stroke-width="30" vector-effect="non-scaling-stroke"/><path d="M-20 18 Q720 141 1460 18" stroke="url(#gold)" stroke-width="18" vector-effect="non-scaling-stroke"/></g>
+    </svg>
+    <div class="ground"></div>
+    <nav class="wrap gems" aria-label="Tools">
+      <a href="../secret-shop/">Secret Shop</a>
+      <a href="../draft-helper/">Draft Helper</a>
+      <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
+      <a href="../gear-check/">Gear Check</a>
+      <a href="../idle-forge/" aria-current="page">Artena&#39;s Idle Forge</a>
+    </nav>
+  </div>
+</header>
+<main>
+<section class="wrap halves">
+  <div>
+    <h2>How to use it</h2>
+    <ol>
+      <li>Open the <i>Artena&#39;s Idle Forge</i> event screen in the game (Steam client, windowed).</li>
+      <li>Start Arkysuite and choose <b>Artena&#39;s Idle Forge</b>.</li>
+      <li>Tick the tasks you want. All of them are on at first, except Requests (not supported yet). Under <b>Sell items</b>, you can set <b>Sell at (items)</b> to sell before the storage is full.</li>
+      <li>If you want, set a time limit in minutes (leave it blank for no limit).</li>
+      <li>Press <b>Start</b>. It keeps working until you stop it with the button or with F9.</li>
+    </ol>
+    <p>On Android: in the Arkysuite app, tap the tool name at the top left and choose <b>Artena&#39;s Idle Forge</b>. Tap <b>Start overlay</b> and allow screen sharing, open the event screen in the game, then tap <b>Start</b> on the floating panel.</p>
+  </div>
+  <div>
+    <h2>What it does</h2>
+    <ul>
+      <li><b>Sell:</b> when the storage shows <i>Full</i>, or when the count on the storage box (for example 100/380) reaches your <i>Sell at</i> number, it opens the storage and presses <i>Sell All</i> once.</li>
+      <li><b>Upgrade:</b> it buys the first upgrade it can, waits until the list settles, and repeats until nothing is left to buy.</li>
+      <li><b>FEVER:</b> it presses FEVER when the ring shows 100% and Artena still has at least about a quarter of her stamina.</li>
+      <li><b>Challenge:</b> when all 4 dots under <i>Challenge</i> are green, it opens the popup and presses Challenge only if the button is lit. It clicks nothing during the Challenge, presses <i>Confirm</i> after a win, and <i>Back</i> after a loss (never <i>Retry</i>); it tries again after 1 minute, once all upgrades are bought.</li>
+      <li><b>Mission:</b> when the Mission card glows, it clicks it once to claim the reward.</li>
+      <li>It closes <i>Forge Level Up</i>, <i>Crafting Info</i> and other known popups with <i>Tap to close</i>.</li>
+      <li>Requests are not done yet.</li>
+    </ul>
+  </div>
+</section>
+<section class="cream">
+  <div class="wrap">
+    <h2>When it stops</h2>
+    <div class="halves">
+      <div>
+        <h3>On a screen it does not know</h3>
+        <p>It clicks only on screens it recognises. An unknown popup or screen, a connection error or a game warning stops it within a few seconds, without clicking, and it saves the last screenshots before the stop.</p>
+        <h3>When a tap does nothing</h3>
+        <p>It never presses Sell All, an upgrade card, Challenge or a Mission twice. Only FEVER and the Upgrade button get one more tap when the first one is ignored. If a tap still changes nothing, it stops instead of trying again.</p>
+      </div>
+      <div>
+        <h3>Buttons it never presses</h3>
+        <p>It never presses Exchange (it spends gold coins), the back arrow or the help button.</p>
+        <h3>When you need the game</h3>
+        <p>Press <b>Stop</b>. It finishes the step in progress, such as a purchase or closing a popup, and stops. Press Stop again to stop at once.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section>
+  <div class="wrap">
+    <h2>Read this before you use it</h2>
+    <div class="halves">
+      <p><b>This tool clicks inside the game for you.</b> That may break the game&#39;s Terms of Service, and the publisher may suspend or permanently ban your account. No setting in the tool prevents that.</p>
+      <p>You alone decide whether the time you save is worth that risk. The program comes without any warranty. Watch the first runs.</p>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Arkysuite is an unofficial fan project. It is not affiliated with, endorsed by or supported by Smilegate, Super Creative, STOVE or Steam. <i>Epic Seven</i>, its characters and all related names and images belong to their owners.</p>
+    <p>Free under the <a href="https://github.com/maiduchung2004/arkysuite/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/maiduchung2004/arkysuite">Source code</a>, <a href="https://github.com/maiduchung2004/arkysuite/releases">all versions</a>. <a href="../report/">Report a problem / <span lang="vi">Báo lỗi</span></a>.</p>
+  </div>
+</footer>
+</body>
+</html>

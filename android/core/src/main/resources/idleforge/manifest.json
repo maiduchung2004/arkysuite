@@ -1,0 +1,165 @@
+{
+ "generator": "android/tools/export_forge.py assets",
+ "version": 1,
+ "opencv": "5.0.0",
+ "files": {
+  "title.img": {
+   "w": 165,
+   "h": 26,
+   "c": 3,
+   "bgr_md5": "aad712eb3755dc31f884b6d0aae1033f",
+   "source": "idle-forge/assets/title.png",
+   "source_sha256": "009096a99542fee45cee23147f561698c3985be94e916cc185f4bbf8549b5931"
+  },
+  "crafting_label.img": {
+   "w": 80,
+   "h": 20,
+   "c": 3,
+   "bgr_md5": "30527691288441e074cfe610ebbee53d",
+   "source": "idle-forge/assets/crafting_label.png",
+   "source_sha256": "cb7204e0f1055e518351e46d5145761e391c70952f064a70d16bf8ac8ac4ff32"
+  },
+  "upgrade_header.img": {
+   "w": 80,
+   "h": 25,
+   "c": 3,
+   "bgr_md5": "fb74f148affa56af7de72400964039ba",
+   "source": "idle-forge/assets/upgrade_header.png",
+   "source_sha256": "eef5cb2b2507e358d35c68b72a1c9703140581dd7183f877a87a1c0e5c47ff73"
+  },
+  "tap_close.img": {
+   "w": 91,
+   "h": 20,
+   "c": 3,
+   "bgr_md5": "c1338e7ce9def74f7e00e71e04934aa9",
+   "source": "idle-forge/assets/tap_close.png",
+   "source_sha256": "c73c35ce552bf10340eb4269d3348b6cfb6728e2fb5f989716d4db1f25abcbf0"
+  },
+  "storage_title.img": {
+   "w": 75,
+   "h": 25,
+   "c": 3,
+   "bgr_md5": "f514b05f5935f8d71c10e81f16375aa3",
+   "source": "idle-forge/assets/storage_title.png",
+   "source_sha256": "015e40b44d08d37b5ae869bfe052bcf37e3fbd9c51cd401fe9c7523fc6aa8c11"
+  },
+  "sell_all.img": {
+   "w": 80,
+   "h": 30,
+   "c": 3,
+   "bgr_md5": "5d64beacb56a81dd3003627988d16b1c",
+   "source": "idle-forge/assets/sell_all.png",
+   "source_sha256": "6a668e63048d549eed57035dcdd8c96029cdaa964594b3af663c00aaca9c3d96"
+  },
+  "levelup_title.img": {
+   "w": 146,
+   "h": 30,
+   "c": 3,
+   "bgr_md5": "6498f0294f7983f23c040232001a7458",
+   "source": "idle-forge/assets/levelup_title.png",
+   "source_sha256": "b2b8555db883d0c6cb2f987ba289af3fda8c6156faf31f164971bfa128745901"
+  },
+  "crafting_title.img": {
+   "w": 88,
+   "h": 22,
+   "c": 3,
+   "bgr_md5": "a94c91e69d1108c8da9f621ec0773ede",
+   "source": "idle-forge/assets/crafting_title.png",
+   "source_sha256": "f12ca9ac17355b24a91cc638dc38a8e2b97952bfb3551cede1d9d327d9649b34"
+  },
+  "request_tab.img": {
+   "w": 100,
+   "h": 22,
+   "c": 3,
+   "bgr_md5": "52a3ce1ffa1de1295fab301b8cc69625",
+   "source": "idle-forge/assets/request_tab.png",
+   "source_sha256": "86cd1301f2013536a19bbd01a0899a60a695eb1666c11b604e1b858004e82242"
+  },
+  "challenge_title.img": {
+   "w": 137,
+   "h": 21,
+   "c": 3,
+   "bgr_md5": "9a7637a4206797331c934b9b73536618",
+   "source": "idle-forge/assets/challenge_title.png",
+   "source_sha256": "e53023a8f9c1f5bda2a72341d75a9a6a8c7bfa348733f05b6188fed644fd07fd"
+  },
+  "full_badge.img": {
+   "w": 78,
+   "h": 24,
+   "c": 3,
+   "bgr_md5": "5aae07dcb1a9d9ad1faae4d83ec501e2",
+   "source": "idle-forge/assets/full_badge.png",
+   "source_sha256": "b9bc19c1fb6bda1ecd79147cee9650e9574c83063c9c5bef940c97691db172b3"
+  },
+  "fever_100.img": {
+   "w": 64,
+   "h": 20,
+   "c": 3,
+   "bgr_md5": "22ec8e97bb24268858f8a5927aa0341e",
+   "source": "idle-forge/assets/fever_100.png",
+   "source_sha256": "3efe60020db9be3023fb5e9a92431077a48b112f14b3b5a8ecc8039090916c59"
+  },
+  "price_arrow.img": {
+   "w": 22,
+   "h": 28,
+   "c": 3,
+   "bgr_md5": "41d1dbff1a1d714cc4e0a5c65818725a",
+   "source": "idle-forge/assets/price_arrow.png",
+   "source_sha256": "070c1a7d53bea5b86667a697b8a9f1d1fd6798d33503ed95e9d8d0eaabaf6a90"
+  },
+  "retry_button.img": {
+   "w": 60,
+   "h": 65,
+   "c": 3,
+   "bgr_md5": "01ee473f1e97c5470930c39505e77482",
+   "source": "idle-forge/assets/retry_button.png",
+   "source_sha256": "b180512e4d22d570e11b999210bdd82bc533cae316600a82ab56fa518de85dee"
+  },
+  "failed_title.img": {
+   "w": 112,
+   "h": 40,
+   "c": 3,
+   "bgr_md5": "5c52efcc02fece5caa2fecbb5d43e6ec",
+   "source": "idle-forge/assets/failed_title.png",
+   "source_sha256": "0f944f1992f21739d354793b08a30cbc40c5b384aad564e3e543818d5f2922f3"
+  },
+  "success_title.img": {
+   "w": 140,
+   "h": 40,
+   "c": 3,
+   "bgr_md5": "63bb78777dd3a31cc433be4fcc8ff5f6",
+   "source": "idle-forge/assets/success_title.png",
+   "source_sha256": "247df83712243bfc45a5cd9557233ef5b6a2deb689621ad57a55c311a4478ba6"
+  },
+  "upgrade_button.img": {
+   "w": 62,
+   "h": 40,
+   "c": 3,
+   "bgr_md5": "15a5454f2457d2892481851c38d33e91",
+   "source": "idle-forge/assets/upgrade_button.png",
+   "source_sha256": "8792db446690f1632c4073a3e79290a2c0a8169c7fc0d7365d05ac5f28ab2b5d"
+  },
+  "mission_word.img": {
+   "w": 36,
+   "h": 14,
+   "c": 3,
+   "bgr_md5": "a751fc95a7c22142e15beb3f6627cfe4",
+   "source": "idle-forge/assets/mission_word.png",
+   "source_sha256": "a58d0cbeddf2b45be882dc9f005de18d0becc5060b4dbb127993d3c6d8f5c82b"
+  },
+  "storage_digits.img": {
+   "w": 286,
+   "h": 220,
+   "c": 3,
+   "bgr_md5": "6349e4f9dcc24ee79eb90d4fbe8522be",
+   "source": "idle-forge/assets/storage_digits.png",
+   "source_sha256": "b9e5cc3a07a6e00f9c03cdce3c78b72766cdd13cb4cfbf3bb9f81ab72b89a68d",
+   "digit_chars": "0123456789/",
+   "digit_w": 11,
+   "digit_rows": [
+    3,
+    23
+   ]
+  }
+ }
+}

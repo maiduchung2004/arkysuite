@@ -407,8 +407,8 @@ def main():
         look = lambda key: (a.bar.tips[key].text, str(a.bar.buttons[key].cget('style')),
                             str(a.bar.buttons[key].cget('image')[0]))
         for key, name, want in (
-                ('sound', 'âm báo', [('Turn off the sound when a run ends', 'On.Icon.TButton', 'icon_bell_on'),
-                                     ('Turn on the sound when a run ends', 'Icon.TButton', 'icon_bell_off_off')]),
+                ('sound', 'âm báo', [('Turn off sound alerts (run ended, waiting for you)', 'On.Icon.TButton', 'icon_bell_on'),
+                                     ('Turn on sound alerts (run ended, waiting for you)', 'Icon.TButton', 'icon_bell_off_off')]),
                 ('pin', 'ghim game', [('Stop keeping the game window on top', 'On.Icon.TButton', 'icon_pin_on'),
                                       ('Keep the game window on top', 'Icon.TButton', 'icon_pin_off_off')]),
                 ('theme', 'màu nền', [('Switch to the light theme', 'Icon.TButton', 'icon_sun'),
@@ -427,8 +427,8 @@ def main():
             a.bar.buttons[key].invoke()
         tips += tuple(a.bar.tips[key].text for key in ('sound', 'pin', 'theme'))
         results.append(('tiếng Việt: chú thích theo trạng thái lúc này (âm báo tắt, chưa ghim, nền Sáng; rồi bật cả 3)',
-                        tips == ('Bật âm báo khi chạy xong', 'Ghim cửa sổ game lên trên cùng', 'Chuyển sang nền tối',
-                                 'Tắt âm báo khi chạy xong', 'Bỏ ghim cửa sổ game', 'Chuyển sang nền sáng'),
+                        tips == ('Bật âm báo (chạy xong, đang chờ bạn)', 'Ghim cửa sổ game lên trên cùng', 'Chuyển sang nền tối',
+                                 'Tắt âm báo (chạy xong, đang chờ bạn)', 'Bỏ ghim cửa sổ game', 'Chuyển sang nền sáng'),
                         str(tips)))
         a.on_close()
     finally:

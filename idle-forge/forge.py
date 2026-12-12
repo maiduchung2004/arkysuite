@@ -1,0 +1,1470 @@
+"""Idle Forge - engine tự chơi sự kiện "Artena's Idle Forge" của Epic Seven bản Steam (PC client).
+
+- Chụp màn hình ngầm bằng PrintWindow, click ngầm bằng PostMessage (shared/steam_window.py, giống Auto Repeat Battle).
+- Mọi tọa độ tính trên khung chuẩn 966x543 rồi quy đổi theo kích thước cửa sổ hiện tại.
+- Việc làm (mỗi việc có công tắc trong Settings, mặc định bật):
+    bán đồ khi kho đầy (huy hiệu "Full") hoặc số đồ đạt ngưỡng sell_at (dòng "N/cap" trên ô kho) -> mở kho -> Sell All
+    đúng 1 lần, nâng cấp thẻ có mũi tên cam tới khi hết,
+    bấm Challenge khi đủ 4/4 điều kiện và nút sáng (trong lúc đánh không bấm gì; thắng -> Confirm, thua -> Back, không
+    bao giờ Retry), bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền.
+    Giao Request: chưa có ảnh mẫu nên hàm nhận diện luôn trả False (không bao giờ bấm), chỉ giữ chỗ để thêm sau.
+- Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; không bao giờ bấm lại một nút xác nhận;
+  gặp popup lạ, mất kết nối, cảnh báo của game hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
+  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry, Request, thẻ Mission trừ bước nhận thưởng...) kiểm trong click().
+"""
+from __future__ import annotations
+
+import collections
+import csv
+import ctypes
+import glob
+import json
+import os
+import random
+import shutil
+import sys
+import threading
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime
+
+import cv2
+import numpy as np
+import win32api
+import win32con
+
+from i18n import t      # i18n.py tự thêm shared/ vào sys.path
+import steam_window
+# app.py, build_assets.py, tests nhập các tên này từ forge
+from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get('ARKYSUITE_DATA') or ROOT         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\idle-forge
+ASSETS = os.path.join(ROOT, 'assets')
+LOGS = os.path.join(DATA, 'logs')
+SETTINGS = os.path.join(DATA, 'settings.json')
+HISTORY = os.path.join(LOGS, 'history.csv')
+DIAG = os.path.join(LOGS, 'diag')
+
+# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543, đo 11/12 trên calib/)
+# Màn Rèn: chữ "Artena's Idle Forge" góc trên trái + nhãn "Crafting Info" ở đáy (bảng Upgrade che nhãn này)
+TITLE_REGION = (25, 0, 235, 50)
+CRAFTING_LABEL_REGION = (215, 455, 335, 500)
+# Bảng Upgrade (trượt lên từ đáy, phần trên màn Rèn vẫn sáng): chữ "Upgrade" giữa đầu bảng
+UPGRADE_HEADER_REGION = (400, 195, 560, 240)
+# Popup có dòng "Tap to close." dưới đáy: tiêu đề từng loại
+TAP_CLOSE_REGION = (380, 495, 590, 543)
+STORAGE_TITLE_REGION = (420, 55, 545, 100)
+SELL_ALL_REGION = (420, 445, 550, 495)
+LEVELUP_TITLE_REGION = (380, 90, 590, 145)
+CRAFTING_TITLE_REGION = (415, 105, 555, 145)
+REQUEST_TAB_REGION = (300, 68, 470, 110)
+CHALLENGE_TITLE_REGION = (390, 105, 580, 145)
+# Nút Challenge trong popup: nửa trên nút (nền) và vùng chữ
+CHALLENGE_BTN_BAND = (400, 452, 566, 468)
+CHALLENGE_BTN_TEXT = (440, 466, 526, 490)
+# Huy hiệu đỏ "Full" trên ô kho (góc dưới phải)
+FULL_BADGE_REGION = (640, 420, 770, 465)
+# Dòng số đồ trong kho "N/cap" trên ô kho (canh phải, chữ tối trên nền kem; kho đầy thì N đỏ)
+STORAGE_COUNT_REGION = (645, 458, 733, 486)
+# Vòng FEVER: chữ "100%" (khoá hoặc < 100% thì không khớp)
+FEVER_TEXT_REGION = (735, 478, 825, 520)
+# Đang Fever: viền lửa cam dọc đáy màn hình (đo 11/12: tỉ lệ điểm cam ở hàng đáy)
+FEVER_GLOW_ROWS = (533, 543)
+FEVER_GLOW_X = (300, 620)
+# Mũi tên cam trên nút Upgrade bên trái (có thứ mua được); nhấp nháy và nhảy lên xuống vài px
+UPGRADE_BADGE_BOX = (50, 285, 82, 328)
+# 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt)
+CHALLENGE_DOTS = ((455, 115), (473, 115), (492, 115), (510, 115))
+RETRY_REGION = (40, 445, 145, 543)         # nút tròn "Retry" góc dưới trái màn đang đánh Challenge
+RESULT_TITLE_REGION = (540, 115, 770, 200)  # chữ "Failed" / "Success" của popup kết quả Challenge
+# thẻ Mission góc trên phải: (x0, y0, x1, y1) của thẻ, và dải viền sáng bên ngoài thẻ (ngoài, trong)
+MISSION_CARD = (745, 55, 945, 130)
+MISSION_RING = ((730, 42, 957, 142), (737, 49, 950, 135))
+DOT_R = 3
+# Bảng Upgrade: hàng nút giá của các thẻ; thẻ mua được có mũi tên cam ở mép phải nút giá
+PRICE_ROW_REGION = (0, 440, 966, 495)
+CARD_HALF_W = 80                           # thẻ rộng ~145 px, cách nhau 170 px
+CARD_ROWS = (275, 500)
+PANEL_REGION = (0, 240, 966, 510)          # vùng các thẻ (so khung hình để biết danh sách đã đứng yên)
+
+# Điểm bấm
+STORAGE_TAP = (672, 471)                   # ô kho (dòng "N/380")
+SELL_ALL = (483, 469)
+UPGRADE_BTN = (47, 340)
+UPGRADE_CLOSE = (650, 160)                 # chỗ trống phía trên bảng Upgrade (ngoài bảng): đóng bảng
+CHALLENGE_LABEL = (483, 99)                # chữ "Challenge" trên màn Rèn: mở popup Promotion Rewards
+CHALLENGE_BTN = (483, 477)                 # nút Challenge trong popup
+BACK_BTN = (440, 392)                      # nút "Back" của popup "Promotion Challenge Failed" (KHÔNG bấm Retry bên phải)
+CONFIRM_BTN = (483, 390)                   # nút "Confirm" của popup "Promotion Challenge Success"
+MISSION_TAP = (843, 92)                    # giữa thẻ Mission: nhận thưởng (chỉ khi thẻ sáng viền)
+FEVER_TAP = (778, 486)
+PRICE_TAP_DX, PRICE_TAP_Y = -8, 473        # bấm vào nút giá, ngay trái mũi tên cam
+SCROLL_Y, SCROLL_FROM, SCROLL_TO = 400, 800, 120     # kéo ngang danh sách thẻ sang trái (xem các thẻ bên phải)
+# lệch ngẫu nhiên tối đa (x, y) khi bật "Vị trí click ngẫu nhiên", theo cỡ từng nút
+SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
+          'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
+          'tap_close': (20, 3), 'back_btn': (10, 8), 'confirm_btn': (12, 6), 'mission': (30, 10)}
+
+# Vùng cấm bấm (x0, y0, x1, y1): mọi cú bấm đều được kiểm, rơi vào đây thì dừng (BotError) thay vì bấm.
+FORBIDDEN_ZONES = {
+    'back': (0, 0, 45, 50),                # mũi tên quay lại góc trên trái
+    'help': (212, 3, 258, 47),             # nút "?"
+    'mission': (735, 45, 960, 145),        # thẻ Mission: chỉ bước nhận thưởng được bấm (allow=('mission',))
+    'exchange': (35, 455, 135, 543),       # Exchange: tiêu Gold coin
+    'request': (10, 385, 90, 462),         # Request (chưa có phần giao hàng)
+    'skills': (866, 225, 936, 392),        # 3 vòng kỹ năng bên phải
+    'strike': (832, 400, 966, 543),        # nút Strike / Auto Forging
+    'popup_prev': (85, 240, 145, 320),     # mũi tên "<" / ">" của popup Promotion Rewards
+    'popup_next': (820, 240, 885, 320),
+    'retry_popup': (500, 360, 565, 430),   # nút "Retry" của popup Challenge thua (Đại ca: luôn bấm Back, không Retry)
+}
+# Nút "Retry" góc dưới trái màn đang đánh Challenge (62-122, 462-527) nằm trong vùng 'exchange' nên cũng bị cấm.
+# tên vùng cấm trong lỗi err_forbidden_tap (khoá i18n)
+ZONE_KEYS = {'back': 'zone_back', 'help': 'zone_help', 'mission': 'zone_mission', 'exchange': 'zone_exchange',
+             'request': 'zone_request', 'skills': 'zone_skills', 'strike': 'zone_strike',
+             'popup_prev': 'zone_popup_prev', 'popup_next': 'zone_popup_next', 'retry_popup': 'zone_retry_popup'}
+# Bảng Upgrade che các nút dưới đáy màn Rèn: khi bảng đang mở chỉ kiểm các vùng vẫn hiện phía trên bảng
+UPGRADE_ZONES = ('back', 'help', 'mission')
+
+SCREEN_THRESHOLD = 0.75
+TITLE_THRESHOLD = 0.65     # chữ tiêu đề màn Rèn khi bị popup phủ tối / che một phần vẫn khớp >= 0.75 (đo 0.75-0.79)
+COVERED_BRIGHT = 0.7       # mốc màn Rèn bị popup phủ tối: độ sáng < 70% mẫu
+ARROW_THRESHOLD = 0.70     # mũi tên cam trên nút giá: mũi tên nhấp nháy, lúc mờ nhất chỉ khớp 0.73-0.81 (chạy thật 11/12)
+ARROW_LOOK = 0.8           # không thấy mũi tên nào: nhìn thêm ngần ấy giây rồi mới kết luận (lúc mờ nhất < 0.3 s)
+ARROW_ORANGE = 0.06        # ... và tỉ lệ điểm cam tối thiểu (mũi tên mờ nhất 0.10; thẻ không mũi tên 0.00)
+FEVER_THRESHOLD = 0.88     # chữ "100%": đo 0.96-1.00; 88% / 73% / ... / 0%: <= 0.72
+RETRY_THRESHOLD = 0.85     # nút "Retry" màn đánh Challenge: đo 1.00; icon Exchange của màn Rèn 0.59-0.69
+FULL_THRESHOLD = 0.80      # huy hiệu "Full": đo 0.98-1.00; không có: <= 0.31
+# Đọc số đồ trong kho: độ đậm = 255 - kênh xanh lá (chữ xám đậm và chữ đỏ đều đậm); tách ký tự theo cột có điểm đậm;
+# mỗi ký tự so (sau làm mờ Gauss 3x3, sigma 0.8, TM_CCOEFF_NORMED) với mọi mẫu trong assets/storage_digits.png, lệch
+# +-1 px. Đo trên ~860 khung (PC 966, điện thoại 1206): mọi lần đọc được đều đúng; số bay lên (+16,000...) che dòng số
+# thì không đọc được (bỏ qua, xem lại lần sau).
+DIGIT_CHARS = '0123456789/'
+DIGIT_W, DIGIT_ROWS = 11, (3, 23)   # cửa sổ một ký tự: rộng 11, hàng 3..23 của STORAGE_COUNT_REGION
+DIGIT_INK = 85                      # cột có điểm đậm hơn ngưỡng này thuộc một ký tự
+DIGIT_MAX_W = 12                    # ký tự rộng hơn: dính chữ khác / bị che -> không đọc
+DIGIT_MIN = 0.85                    # độ khớp tối thiểu của ký tự tốt nhất (đo >= 0.88 khi đọc đúng)
+DIGIT_MARGIN = 0.08                 # và phải hơn ký tự thứ hai ngần ấy (5 / 6 gần nhau nhất)
+BADGE_MIN_PIXELS = 25      # mũi tên cam trên nút Upgrade: đo 98-230 điểm cam khi có (kể cả lúc nhấp nháy), 0-2 khi không
+GLOW_ORANGE = 0.20         # đang Fever: tỉ lệ điểm cam ở đáy màn hình, đo 0.42-0.66; không Fever: 0.00
+# Thẻ Mission nhận được thưởng: viền sáng kem / vàng nhấp nháy quanh thẻ. Tỉ lệ điểm sáng ấm trên dải MISSION_RING, đo
+# 12/12 trên ~4100 khung (bản ghi 1280 thu về 966) và ảnh 966: nhận được 0.20-0.53 (kể cả lúc viền mờ nhất); chưa
+# nhận được 0.09-0.14.
+MISSION_GLOW = 0.17
+MISSION_CHANGED = 18.0     # sau khi bấm thẻ Mission: chênh lệch trung bình trong thẻ trên mức này = đã nhận (viền nhấp
+                           # nháy chỉ đổi <= 14; nhận thưởng 24-40)
+# Nút Challenge trong popup: chưa có ảnh nút sáng thật. Đo 11/12: nút xám (3/4) nền 199, độ bão hoà 16, 0 điểm chữ
+# trắng; nút Sell All cùng kiểu (nâu, chữ trắng) nền 106, bão hoà 83, 171 điểm trắng. Sáng = cả ba điều kiện LIT; xám =
+# cả hai điều kiện OFF; giữa hai mức = không chắc: không bấm, chỉ ghi log.
+BTN_LIT_MEAN, BTN_LIT_SAT, BTN_LIT_WHITE = 140, 45, 60
+BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
+
+# Thời gian (giây)
+SETTLE_DEFAULT = 0.15      # chờ trước mỗi cú bấm
+STAMINA_REGION = (220, 325, 310, 415)      # vòng thể lực (xanh) quanh chân dung Artena, cạnh đe
+STAMINA_MIN = 150          # số điểm xanh của vòng dưới mức này (~1/4 vòng đầy ~620) = Artena mệt / sắp mệt: không bấm FEVER.
+                           # Chạy thật 11/12: game bỏ qua FEVER khi mệt (0-17 điểm) và cả lúc vòng vừa cạn; vòng cạn ~62 điểm/s
+STAMINA_MAX = 850          # trên mức này: cả cảnh bị ánh xanh (hiệu ứng kỹ năng sét, đo 1405 trên điện thoại), không tin được
+                           # -> coi như chưa hồi, xem lại sau. Vòng đầy: PC 622-721, điện thoại 636
+TIRED_RECHECK = 0.5        # FEVER đủ mà Artena đang mệt: xem lại sau ngần ấy giây (mệt ~3-4 s mỗi chu kỳ ~13 s)
+FEVER_CONFIRM = 2.0        # sau khi bấm FEVER: chờ viền lửa tối đa ngần ấy giây (đo 11/12: lửa hiện sau ~0.7 s)
+FEVER_TIRED_MISSES = 3     # game bỏ qua FEVER vì Artena mệt ngần ấy lần liên tiếp: dừng báo lỗi (không bấm mãi)
+FEVER_SETTLE = 1.0         # sau khi bật FEVER: chờ hết hoạt cảnh bật Fever (bấm ngay sau đó có lúc bị bỏ qua)
+POPUP_SETTLE = 0.5         # popup vừa mở: chờ hết hiệu ứng mở
+ACTION_TIMEOUT = 6.0       # chờ màn hình đổi sau một cú bấm
+UPGRADE_OPEN_WAIT = 1.5    # bấm Upgrade mà ngần ấy giây chưa thấy bảng (vẫn màn Rèn) thì bấm lại 1 lần (đo: bảng hiện < 0.3 s)
+SELL_TIMEOUT = 8.0         # sau Sell All: chờ popup kho đóng / hết "Full"
+UPGRADE_TIMEOUT = 5.0      # sau khi bấm mua một thẻ: chờ thẻ đổi
+PANEL_STILL = 3.0          # danh sách thẻ coi là đứng yên: chênh lệch trung bình (ảnh xám) dưới mức này
+PANEL_HOLD = 0.6           # ... liên tục ngần ấy giây. Đo 11/12: thẻ bắt đầu trượt <= 0.3 s sau khi mua, trượt ~1.3 s
+PANEL_MAX_WAIT = 5.0
+CARD_CHANGED = 6.0         # thẻ vừa bấm bị xếp lại (thẻ khác vào chỗ): chênh lệch trung bình cả vùng thẻ trên mức này
+# Thẻ mua xong mà vẫn ở chỗ cũ (chưa / không bị xếp lại) chỉ đổi vài chữ, cả vùng thẻ đổi rất ít (đo 11/12 trên u11: đổi
+# một chữ số của giá -> 0.2). Nên so thêm từng dải chữ (x0, y0, x1, y1 tính theo hoành độ mũi tên ax): giá (không lấy mũi
+# tên nhấp nháy), chỉ số (cũng không lấy cột mũi tên: mũi tên nhảy lên tới dải này), huy hiệu "+N". Đổi một chữ số của giá -> 2.9 trên dải giá; bảng đứng yên -> <= 0.41.
+CARD_STRIPS = ((-110, 458, -12, 490), (-110, 420, -14, 450), (-42, 308, -8, 332))
+STRIP_CHANGED = 1.5
+MAX_UPGRADE_TAPS = 100     # một lần mở bảng Upgrade mua tối đa ngần ấy lần
+# Ngay trước cú bấm mua mà danh sách thẻ đã xếp lại (chạy thật 12/12: thẻ sáng chuyển lên đầu, cả hàng trượt một thẻ):
+# không bấm, xem lại từ đầu; ngần ấy lần liên tiếp chưa mua được thẻ nào thì dừng như cũ (bảng cứ trượt mãi)
+UPGRADE_MOVED_RETRIES = 3
+UNKNOWN_POPUP_WAIT = 3.0   # màn Rèn bị phủ tối mà không phải popup đã biết quá ngần ấy giây -> dừng
+UNKNOWN_WAIT = 6.0         # không nhận ra màn nào quá ngần ấy giây -> dừng
+CHALLENGE_WAIT = 30.0      # sau khi bấm Challenge: chờ hoạt cảnh tối đa ngần ấy giây (màn lạ không dừng ngay)
+CHALLENGE_RUN_MAX = 40.0   # màn đang đánh Challenge (20 s + hoạt cảnh) quá ngần ấy giây -> dừng
+CHALLENGE_RETRY = 60.0     # Challenge thua: đánh lại sau ngần ấy giây và chỉ khi đã mua hết nâng cấp (Đại ca chọn 12/12)
+MISSION_LOOK = 0.3         # thấy thẻ Mission sáng: nhìn lại sau ngần ấy giây cho chắc rồi mới bấm
+MISSION_SETTLE = 3.3       # sau khi nhận thưởng Mission: chờ hết hoạt cảnh xu bay (đo 12/12: ~3 s)
+UPGRADE_COOLDOWN = 120.0   # mở bảng Upgrade mà không mua được gì: chờ ngần ấy giây mới thử lại
+CHALLENGE_COOLDOWN = 300.0  # đủ 4/4 mà nút chưa sáng (hoặc không chắc): chờ ngần ấy giây mới mở lại popup
+LOOP_SLEEP = 0.3
+MIN_CONTENT_W = 720
+POINTER_STILL = 1.0
+POINTER_TIMEOUT = 10.0
+WINDOW_SIZES = [(960, 540), (1024, 576), (1280, 720), (1600, 900), (1920, 1080)]     # ô Size của app.py
+DEFAULT_SIZE = (1280, 720)
+TAP_DELAY = (0.10, 0.20)
+TAP_JITTER = 0.15
+TAP_HOLD = (0.10, 0.20)
+# Chẩn đoán (giống ARB): giữ ~15 giây khung hình gần nhất, lưu ra logs/diag/run_*/ khi dừng vì lỗi
+RECENT_FRAMES, RECENT_EVERY = 30, 0.5
+DIAG_KEEP_RUNS = 5
+HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenges', 'outcome', 'result', 'missions']
+
+POPUPS = ('storage', 'levelup', 'crafting', 'request', 'challenge')     # popup đã biết, đóng bằng "Tap to close."
+RESULTS = ('challenge_failed', 'challenge_success')                      # popup kết quả Challenge: bấm Back / Confirm
+# tên màn hình trong log / lỗi (khoá i18n)
+SCREEN_KEYS = {'main': 'scr_main', 'upgrade': 'scr_upgrade', 'storage': 'scr_storage', 'levelup': 'scr_levelup',
+               'crafting': 'scr_crafting', 'request': 'scr_request', 'challenge': 'scr_challenge',
+               'covered': 'scr_covered', 'connection': 'scr_connection', 'challenge_run': 'scr_challenge_run',
+               'challenge_failed': 'scr_challenge_failed', 'challenge_success': 'scr_challenge_success'}
+
+
+def screen_text(state):
+    return t(SCREEN_KEYS.get(state, 'scr_unknown'))
+
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    pass
+
+
+class BotError(Exception):
+    """Lỗi khiến bot phải dừng (popup lạ, bấm mà kết quả khác dự kiến...)."""
+
+
+class StopRequested(Exception):
+    """Người dùng bấm Dừng (không phải lỗi)."""
+
+
+class Finished(Exception):
+    """Dừng bình thường (hết giới hạn thời gian)."""
+
+
+# ================================================================== Cửa sổ game
+class GameWindow(steam_window.GameWindow):
+    """Cửa sổ game bản Steam (shared/steam_window.py); lỗi báo bằng BotError theo ngôn ngữ của tool."""
+    NO_RECT_ERROR = 'err_no_rect'
+
+    def error(self, key):
+        return BotError(t(key))
+
+    def drag_h(self, bx0, bx1, by, steps=20):
+        """Kéo ngang trên khung chuẩn từ bx0 tới bx1 ở độ cao by (cuộn danh sách thẻ của bảng Upgrade)."""
+        x0, y = self._to_client(bx0, by)
+        x1, _ = self._to_client(bx1, by)
+        self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x0, y))
+        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32api.MAKELONG(x0, y))
+        for i in range(1, steps + 1):
+            x = int(x0 + (x1 - x0) * i / steps)
+            self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, win32api.MAKELONG(x, y))
+            time.sleep(0.02)
+        time.sleep(0.15)                # dừng lại trước khi nhả để danh sách không trôi quá đà
+        self._post(win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(x1, y))
+
+
+def forbidden_zone(point, screen=None, allow=()):
+    """Tên vùng cấm chứa `point` (trên màn `screen`), hoặc None nếu được bấm. `allow`: vùng cú bấm này được phép bấm."""
+    x, y = point
+    names = UPGRADE_ZONES if screen == 'upgrade' else FORBIDDEN_ZONES
+    for name in names:
+        if name in allow:
+            continue
+        x0, y0, x1, y1 = FORBIDDEN_ZONES[name]
+        if x0 <= x < x1 and y0 <= y < y1:
+            return name
+    return None
+
+
+# ================================================================== Nhận diện màn hình
+def _orange(img):
+    """Mặt nạ điểm cam (mũi tên nâng cấp, lửa Fever): đỏ cao, xanh dương thấp, xanh lá vừa."""
+    b, g, r = (img[..., i].astype(np.int16) for i in range(3))
+    return (r > 190) & (r - b > 90) & (g > 70) & (g < 200) & (r - g > 40)
+
+
+def digit_ink(img, x_off=0):
+    """Độ đậm (float32) của STORAGE_COUNT_REGION; x_off: độ dời ngang của nhóm giữa trên khung rộng hơn 966."""
+    x0, y0, x1, y1 = STORAGE_COUNT_REGION
+    return 255.0 - img[y0:y1, x0 + x_off:x1 + x_off, 1].astype(np.float32)
+
+
+def digit_spans(ink):
+    """Các đoạn cột [a, b) có điểm đậm > DIGIT_INK, từ trái sang phải."""
+    cols = (ink > DIGIT_INK).any(axis=0)
+    spans, x = [], 0
+    while x < len(cols):
+        if cols[x]:
+            a = x
+            while x < len(cols) and cols[x]:
+                x += 1
+            spans.append((a, x))
+        else:
+            x += 1
+    return spans
+
+
+def digit_window(ink, a, b, dx=0, dy=0):
+    """Cửa sổ DIGIT_W x (DIGIT_ROWS) canh giữa đoạn [a, b), dời (dx, dy); None nếu ra ngoài vùng."""
+    x = (a + b) // 2 + dx - DIGIT_W // 2
+    y0, y1 = DIGIT_ROWS[0] + dy, DIGIT_ROWS[1] + dy
+    if x < 0 or x + DIGIT_W > ink.shape[1] or y0 < 0 or y1 > ink.shape[0]:
+        return None
+    return ink[y0:y1, x:x + DIGIT_W]
+
+
+def _digit_blur(w):
+    return cv2.GaussianBlur(w, (3, 3), 0.8)
+
+
+def _ncc(a, b):
+    a = a - a.mean()
+    b = b - b.mean()
+    n = float(np.sqrt((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum()) / n if n > 0 else 0.0
+
+
+def load_digit_samples(path=None):
+    """{ký tự: [mẫu đã làm mờ]} từ assets/storage_digits.png: hàng i là ký tự DIGIT_CHARS[i], mỗi ô DIGIT_W x cao
+    cửa sổ là một mẫu độ đậm (ô toàn 0 = trống)."""
+    img = imread(path or os.path.join(ASSETS, 'storage_digits.png'))
+    if img is None:
+        raise FileNotFoundError(t('err_assets_missing', name='storage_digits'))
+    gray = img[..., 1].astype(np.float32) if img.ndim == 3 else img.astype(np.float32)
+    h = DIGIT_ROWS[1] - DIGIT_ROWS[0]
+    out = {}
+    for i, ch in enumerate(DIGIT_CHARS):
+        for j in range(gray.shape[1] // DIGIT_W):
+            cell = gray[i * h:(i + 1) * h, j * DIGIT_W:(j + 1) * DIGIT_W]
+            if cell.max() > 0:
+                out.setdefault(ch, []).append(_digit_blur(cell))
+    return out
+
+
+def read_storage_count(img, samples, x_off=0):
+    """(số đồ, sức chứa) hoặc None. Không đọc khi: ký tự quá rộng (dính / bị che), ký tự nào khớp dưới DIGIT_MIN
+    hoặc không hơn ký tự thứ hai DIGIT_MARGIN, không đúng một dấu '/', thiếu số ở một bên, hoặc số đồ > sức chứa."""
+    ink = digit_ink(img, x_off)
+    text = ''
+    for a, b in digit_spans(ink):
+        if b - a > DIGIT_MAX_W:
+            return None
+        wins = [_digit_blur(w) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                if (w := digit_window(ink, a, b, dx, dy)) is not None]
+        if not wins:
+            return None
+        scores = sorted(((max(_ncc(w, s) for w in wins for s in ss), ch) for ch, ss in samples.items()),
+                        reverse=True)
+        if scores[0][0] < DIGIT_MIN or scores[0][0] - scores[1][0] < DIGIT_MARGIN:
+            return None
+        text += scores[0][1]
+    if text.count('/') != 1:
+        return None
+    n, cap = text.split('/')
+    if not n or not cap or int(n) > int(cap):
+        return None
+    return int(n), int(cap)
+
+
+class Vision:
+    NAMES = ('title', 'crafting_label', 'upgrade_header', 'tap_close', 'storage_title', 'sell_all', 'levelup_title',
+             'crafting_title', 'request_tab', 'challenge_title', 'full_badge', 'fever_100', 'price_arrow',
+             'retry_button', 'failed_title', 'success_title')
+
+    def __init__(self):
+        self.t = {}
+        for name in self.NAMES:
+            img = imread(os.path.join(ASSETS, f'{name}.png'))
+            if img is None:
+                raise FileNotFoundError(t('err_assets_missing', name=name))
+            self.t[name] = img
+        self.digits = load_digit_samples()
+
+    @staticmethod
+    def best(img, tmpl, region):
+        x0, y0, x1, y1 = region
+        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
+        _, mx, _, loc = cv2.minMaxLoc(res)
+        return float(mx), (loc[0] + x0, loc[1] + y0)
+
+    def _locate(self, img, name, region):
+        """(độ khớp, độ sáng so với ảnh mẫu, (x, y, rộng, cao) chỗ khớp nhất)."""
+        tmpl = self.t[name]
+        score, (x, y) = self.best(img, tmpl, region)
+        th, tw = tmpl.shape[:2]
+        return score, img[y:y + th, x:x + tw].mean() / max(1.0, tmpl.mean()), (x, y, tw, th)
+
+    def _mark(self, img, name, region):
+        return self._locate(img, name, region)[:2]
+
+    def _bright_match(self, img, name, region):
+        score, bright = self._mark(img, name, region)
+        return score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT
+
+    is_connection_error = staticmethod(steam_window.connection_error)
+
+    # --- các màn
+    def forge_state(self, img):
+        """'bright': mốc màn Rèn (chữ tiêu đề) sáng; 'covered': có mà bị phủ tối (popup); None: không thấy."""
+        score, bright = self._mark(img, 'title', TITLE_REGION)
+        if score < TITLE_THRESHOLD:
+            return None
+        return 'bright' if bright > COVERED_BRIGHT else 'covered'
+
+    def tap_close_point(self, img):
+        """Tâm dòng "Tap to close." nếu đang hiện và sáng, ngược lại None. TM_CCOEFF_NORMED không phân biệt sáng tối:
+        popup đã biết mà bị một hộp thoại lạ phủ tối lên trên vẫn khớp, nên phải kiểm cả độ sáng (đo 11/12: popup thật
+        1.00-1.46 lần mẫu; phủ tối 0.34-0.50)."""
+        score, bright, (x, y, tw, th) = self._locate(img, 'tap_close', TAP_CLOSE_REGION)
+        if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
+            return None
+        return x + tw // 2, y + th // 2
+
+    def popup(self, img):
+        """Popup đã biết đang mở (dòng "Tap to close." và tiêu đề đều sáng), hoặc None (kể cả khi popup đã biết bị một
+        hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot dừng, không chạm)."""
+        if self.tap_close_point(img) is None:
+            return None
+        for name, tmpl, region in (('challenge_failed', 'failed_title', RESULT_TITLE_REGION),
+                                   ('challenge_success', 'success_title', RESULT_TITLE_REGION),
+                                   ('storage', 'storage_title', STORAGE_TITLE_REGION),
+                                   ('challenge', 'challenge_title', CHALLENGE_TITLE_REGION),
+                                   ('crafting', 'crafting_title', CRAFTING_TITLE_REGION),
+                                   ('request', 'request_tab', REQUEST_TAB_REGION),
+                                   ('levelup', 'levelup_title', LEVELUP_TITLE_REGION)):
+            if self._bright_match(img, tmpl, region):
+                return name
+        return None
+
+    def screen(self, img):
+        """'connection', một trong POPUPS / RESULTS, 'upgrade' (bảng Upgrade mở), 'main' (màn Rèn không bị che),
+        'challenge_run' (đang đánh Challenge: không có nhãn Crafting Info, có nút Retry góc dưới trái), 'covered' (màn
+        Rèn bị phủ tối bởi popup lạ / đang mở), hoặc None (màn lạ / chuyển cảnh / đếm ngược Challenge)."""
+        if self.is_connection_error(img):
+            return 'connection'
+        pop = self.popup(img)
+        if pop:
+            return pop
+        state = self.forge_state(img)
+        if state == 'bright':
+            if self._bright_match(img, 'upgrade_header', UPGRADE_HEADER_REGION):
+                return 'upgrade'
+            if self._bright_match(img, 'crafting_label', CRAFTING_LABEL_REGION):
+                return 'main'
+            if self.best(img, self.t['retry_button'], RETRY_REGION)[0] >= RETRY_THRESHOLD:
+                return 'challenge_run'
+            return None
+        return state
+
+    def is_screen(self, img, state):
+        return self.screen(img) == state
+
+    # --- màn Rèn
+    def storage_full(self, img):
+        return self.best(img, self.t['full_badge'], FULL_BADGE_REGION)[0] >= FULL_THRESHOLD
+
+    def storage_count(self, img):
+        """(số đồ, sức chứa) đọc từ dòng "N/cap" trên ô kho, hoặc None nếu không đọc chắc chắn được."""
+        return read_storage_count(img, self.digits)
+
+    def fever_active(self, img):
+        """Đang Fever: viền lửa cam dọc đáy màn hình."""
+        y0, y1 = FEVER_GLOW_ROWS
+        x0, x1 = FEVER_GLOW_X
+        return float(_orange(img[y0:y1, x0:x1]).mean()) >= GLOW_ORANGE
+
+    @staticmethod
+    def stamina(img):
+        """Số điểm xanh của vòng thể lực quanh chân dung Artena (đầy ~620, mệt 0-17)."""
+        x0, y0, x1, y1 = STAMINA_REGION
+        p = img[y0:y1, x0:x1].astype(np.int16)
+        b, r = p[..., 0], p[..., 2]
+        # xanh dương rõ hơn đỏ: bền với màu nhạt hơn của bản điện thoại (vòng đầy đỏ ~115 thay vì ~75)
+        return int(((b - r > 60) & (b > 120)).sum())
+
+    def artena_tired(self, img):
+        """Artena mệt hoặc vòng thể lực còn dưới ~1/4: game không nhận cú bấm FEVER lúc mệt (Đại ca báo) và có lúc bỏ
+        qua cả cú bấm ngay lúc vòng vừa cạn (chạy thật 11/12), nên chỉ bấm khi còn đủ thể lực."""
+        return not STAMINA_MIN <= self.stamina(img) <= STAMINA_MAX
+
+    def fever_ready(self, img):
+        """Vòng FEVER hiện "100%" và chưa bật Fever (khoá / < 100% / đang Fever: False)."""
+        return (self.best(img, self.t['fever_100'], FEVER_TEXT_REGION)[0] >= FEVER_THRESHOLD
+                and not self.fever_active(img))
+
+    def upgrade_badge(self, img):
+        """Nút Upgrade bên trái có mũi tên cam (có thẻ mua được)."""
+        x0, y0, x1, y1 = UPGRADE_BADGE_BOX
+        return int(_orange(img[y0:y1, x0:x1]).sum()) >= BADGE_MIN_PIXELS
+
+    @staticmethod
+    def dot_green(img, center):
+        x, y = center
+        patch = img[y - DOT_R:y + DOT_R + 1, x - DOT_R:x + DOT_R + 1].reshape(-1, 3).astype(np.int16)
+        b, g, r = patch.mean(axis=0)
+        # chấm xanh: PC g-r ~39, điện thoại ~32 (màu nhạt hơn); chấm chưa xanh tối (g ~38)
+        return bool(g > 110 and g - r > 20 and g - b > 50)
+
+    def challenge_dots(self, img):
+        """Số chấm điều kiện Challenge đã xanh (0-4)."""
+        return sum(self.dot_green(img, c) for c in CHALLENGE_DOTS)
+
+    @staticmethod
+    def mission_glow(img):
+        """Tỉ lệ điểm sáng ấm (kem / vàng) trên dải ngay ngoài viền thẻ Mission."""
+        (ox0, oy0, ox1, oy1), (ix0, iy0, ix1, iy1) = MISSION_RING
+        mask = np.zeros((oy1 - oy0, ox1 - ox0), bool)
+        mask[:, :] = True
+        mask[iy0 - oy0:iy1 - oy0, ix0 - ox0:ix1 - ox0] = False
+        p = img[oy0:oy1, ox0:ox1][mask].astype(np.int16)
+        b, g, r = p[:, 0], p[:, 1], p[:, 2]
+        return float(((r > 200) & (g > 170) & (r - b > 25)).mean())
+
+    def mission_claimable(self, img):
+        """Thẻ Mission đang sáng viền (X/X, nhận thưởng được)."""
+        return self.mission_glow(img) >= MISSION_GLOW
+
+    def request_ready(self, img):
+        # TODO(Request): chưa có ảnh popup Request còn thẻ chưa giao (Daily / Special Delivery) và tab Special
+        # Delivery. Khi có ảnh: nhận ở đây, bỏ 'request' khỏi FORBIDDEN_ZONES và thêm bước giao hàng.
+        return False
+
+    # --- popup
+    def sell_all_ready(self, img):
+        """Popup kho đang mở, nút Sell All sáng (không bị phủ)."""
+        return self.popup(img) == 'storage' and self._bright_match(img, 'sell_all', SELL_ALL_REGION)
+
+    @staticmethod
+    def button_style(img):
+        """(độ sáng nền, độ bão hoà nền, số điểm chữ trắng) của nút Challenge trong popup Promotion Rewards."""
+        x0, y0, x1, y1 = CHALLENGE_BTN_BAND
+        band = img[y0:y1, x0:x1]
+        mean = float(cv2.cvtColor(band, cv2.COLOR_BGR2GRAY).mean())
+        sat = float(cv2.cvtColor(band, cv2.COLOR_BGR2HSV)[..., 1].mean())
+        x0, y0, x1, y1 = CHALLENGE_BTN_TEXT
+        white = int((cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY) > 235).sum())
+        return mean, sat, white
+
+    def challenge_button(self, img):
+        """'lit' (sáng, bấm được), 'off' (xám), None (không chắc: không bấm)."""
+        mean, sat, white = self.button_style(img)
+        if mean < BTN_LIT_MEAN and sat > BTN_LIT_SAT and white >= BTN_LIT_WHITE:
+            return 'lit'
+        if mean > BTN_OFF_MEAN and sat < BTN_OFF_SAT:
+            return 'off'
+        return None
+
+    def price_arrows(self, img):
+        """Tâm các mũi tên cam trên nút giá của bảng Upgrade (thẻ mua được), trái sang phải."""
+        x0, y0, x1, y1 = PRICE_ROW_REGION
+        tmpl = self.t['price_arrow']
+        th, tw = tmpl.shape[:2]
+        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
+        points = []
+        while True:
+            _, mx, _, (lx, ly) = cv2.minMaxLoc(res)
+            if mx < ARROW_THRESHOLD:
+                break
+            cx, cy = lx + x0 + tw // 2, ly + y0 + th // 2
+            # mũi tên thật phải cam (không nhầm chữ / icon cùng hình)
+            if _orange(img[ly + y0:ly + y0 + th, lx + x0:lx + x0 + tw]).mean() > ARROW_ORANGE:
+                points.append((cx, cy))
+            res[max(0, ly - th):ly + th, max(0, lx - 60):lx + 60] = -1     # bỏ vùng quanh chỗ vừa thấy
+        return sorted(points)
+
+
+# ================================================================== Cài đặt
+@dataclass
+class Settings:
+    sell: bool = True                    # kho đầy ("Full") thì bán hết (Sell All)
+    sell_at: int = 0                     # kho có từ ngần ấy món thì bán luôn, không chờ "Full" (0 = chỉ khi "Full")
+    upgrade: bool = True                 # mua nâng cấp tới khi không còn thẻ mua được
+    challenge: bool = True               # đủ 4/4 điều kiện và nút sáng thì bấm Challenge
+    fever: bool = True                   # vòng FEVER đủ 100% thì bấm
+    missions: bool = True                # thẻ Mission sáng viền thì bấm nhận thưởng
+    requests: bool = True                # giao Request (chưa có ảnh mẫu: chưa làm gì)
+    check_every: float = 5.0             # không có việc thì xem lại màn hình sau ngần ấy giây
+    max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng (0 = không giới hạn)
+    stop_hotkey: str = 'f9'
+    theme: str = 'light'
+    window_size: tuple = DEFAULT_SIZE
+    pin_game: bool = False
+    tap_delay: bool = False              # nhịp click ngẫu nhiên
+    tap_offset: bool = False             # vị trí click ngẫu nhiên
+    auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
+    sound: bool = True
+    tracker: bool = True
+    app_pos: list = None
+    tracker_pos: list = None
+    language: str = 'en'
+
+    @classmethod
+    def load(cls):
+        try:
+            with open(SETTINGS, encoding='utf-8') as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return cls()
+        known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        cfg = cls(**known)
+        try:                            # settings.json sửa tay: số âm / chữ / số lẻ / true / 1e400 -> số nguyên >= 0
+            cfg.sell_at = 0 if isinstance(cfg.sell_at, bool) else max(0, int(cfg.sell_at or 0))
+        except (TypeError, ValueError, OverflowError):
+            cfg.sell_at = 0
+        return cfg
+
+    def save(self):
+        os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+        with open(SETTINGS, 'w', encoding='utf-8') as f:
+            json.dump(asdict(self), f, indent=2)
+
+
+# ================================================================== Bot
+def small_gray(img, region=None):
+    """Ảnh xám thu nhỏ một nửa (int16) của `region` để so hai khung hình."""
+    if region:
+        x0, y0, x1, y1 = region
+        img = img[y0:y1, x0:x1]
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return cv2.resize(g, (g.shape[1] // 2, g.shape[0] // 2), interpolation=cv2.INTER_AREA).astype(np.int16)
+
+
+def card_region(x):
+    """Vùng thẻ có nút giá ở hoành độ x."""
+    return max(0, x - CARD_HALF_W - 20), CARD_ROWS[0], min(BASE_W, x + CARD_HALF_W - 20), CARD_ROWS[1]
+
+
+def mission_changed(before, img):
+    """Thẻ Mission đã đổi (đã nhận thưởng: hoạt cảnh / nhiệm vụ mới) giữa ảnh `before` và `img`."""
+    return float(np.abs(small_gray(img, MISSION_CARD) - small_gray(before, MISSION_CARD)).mean()) > MISSION_CHANGED
+
+
+def card_changed(before, img, ax):
+    """Thẻ có mũi tên ở hoành độ `ax` đã đổi giữa ảnh `before` và `img`: bị xếp lại (cả vùng thẻ đổi), hoặc vẫn ở chỗ cũ
+    mà giá / chỉ số / huy hiệu "+N" đổi."""
+    def diff(region):
+        return float(np.abs(small_gray(img, region) - small_gray(before, region)).mean())
+    if diff(card_region(ax)) > CARD_CHANGED:
+        return True
+    return any(diff((max(0, ax + x0), y0, min(BASE_W, ax + x1), y1)) > STRIP_CHANGED for x0, y0, x1, y1 in CARD_STRIPS)
+
+
+JOB_KEYS = (('sell', 'job_sell'), ('upgrade', 'job_upgrade'), ('challenge', 'job_challenge'), ('fever', 'job_fever'),
+            ('missions', 'job_missions'), ('requests', 'job_requests'))     # (trường Settings, khoá i18n)
+
+
+def jobs_text(cfg):
+    """Các việc đang bật của `cfg` (Settings), cho log lúc bắt đầu và dòng trạng thái của app.py."""
+    names = [t(key) for attr, key in JOB_KEYS if getattr(cfg, attr)]
+    return ', '.join(names) if names else t('job_none')
+
+
+class ForgeBot:
+    def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None):
+        self.win = window
+        self.cfg = settings
+        self.vision = vision or Vision()
+        self.on_log = on_log or (lambda msg, level: print(msg))
+        self.on_update = on_update or (lambda bot: None)
+        self._stop = threading.Event()          # Dừng lần 1: làm nốt việc đang dở rồi dừng
+        self._stop_now = threading.Event()      # Dừng lần 2: dừng ngay
+        self.thread = None
+        self.sold = 0               # số lần bán hết kho
+        self.upgrades = 0           # số lần mua nâng cấp
+        self.fevers = 0
+        self.challenges = 0         # số lần Challenge thắng
+        self.challenge_fails = 0
+        self.missions = 0           # số lần nhận thưởng Mission
+        self.result = None
+        self.outcome = None         # 'done' / 'stopped' / 'failed'
+        self.screen_name = None     # màn nhận ra ở lần xem gần nhất
+        self._cursor = None
+        self._cursor_moved = 0.0
+        self._pause = threading.Event()
+        self.paused = False
+        self.paused_secs = 0.0
+        self.pause_start = None
+        self.waiting = False
+        self._shift = 0.0
+        self.started = None
+        self._cool = {}             # việc -> thời điểm được thử lại
+        self._grace_until = 0.0     # sau khi bấm Challenge: màn lạ được chờ tới mốc này
+        self._lost_challenge = False  # Challenge vừa thua: chỉ đánh lại khi đã mua hết nâng cấp
+        self._fever_tired_misses = 0  # số cú bấm FEVER liên tiếp game bỏ qua vì Artena mệt; về 0 khi Fever bật
+        self._recent = collections.deque(maxlen=RECENT_FRAMES)
+        self._recent_at = 0.0
+        os.makedirs(LOGS, exist_ok=True)
+        self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
+        self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
+
+    # --- tiện ích
+    def log(self, msg, level='info'):
+        line = f'{datetime.now():%H:%M:%S} {msg}'
+        try:
+            with open(self.logfile, 'a', encoding='utf-8') as f:
+                f.write(line + ('' if level == 'info' else f'  [{level}]') + '\n')
+        except OSError:
+            pass
+        self.on_log(line, level)
+
+    def trace(self, msg):
+        try:
+            with open(self.logfile, 'a', encoding='utf-8') as f:
+                f.write(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
+        except OSError:
+            pass
+
+    def stop(self, now=False):
+        """Lần 1: làm nốt việc đang dở (lượt mua, đóng bảng / popup vừa mở) rồi dừng. Lần 2 (hoặc now=True): dừng
+        ngay ở lần xem màn hình kế tiếp."""
+        if now or self._stop.is_set():
+            self._stop_now.set()
+        if not self._stop.is_set():
+            self._stop.set()
+            if self.thread is not None and self.thread.is_alive() and not now:
+                self.log(t('log_stop_requested'))
+        self._pause.clear()
+
+    @property
+    def stopping(self):
+        return self._stop.is_set()
+
+    def check_stop(self):
+        if self._stop_now.is_set():
+            raise StopRequested()
+
+    def request_pause(self):
+        if not self._pause.is_set():
+            self._pause.set()
+            self.log(t('log_pause_requested'))
+
+    def resume(self):
+        self._pause.clear()
+
+    @property
+    def pause_requested(self):
+        return self._pause.is_set()
+
+    def elapsed(self):
+        if self.started is None:
+            return 0.0
+        now = time.time()
+        paused = self.paused_secs + (now - self.pause_start if self.pause_start else 0.0)
+        return now - self.started.timestamp() - paused
+
+    def time_up(self):
+        return self.cfg.max_minutes > 0 and self.elapsed() >= self.cfg.max_minutes * 60
+
+    def pause_point(self):
+        """Đã bấm Tạm dừng: chờ tới khi bấm Chạy tiếp (hoặc Dừng). Trả về True nếu đã tạm dừng."""
+        if not self._pause.is_set() or self.stopping:
+            return False
+        self.paused, self.pause_start = True, time.time()
+        self.log(t('log_paused'), 'warn')
+        self.on_update(self)
+        try:
+            while self._pause.is_set() and not self.stopping:
+                self.check_stop()
+                time.sleep(0.1)
+        finally:
+            self.paused_secs += time.time() - self.pause_start
+            self.paused, self.pause_start = False, None
+            self.on_update(self)
+        if not self.stopping:
+            self.log(t('log_resumed'))
+        return True
+
+    def _remember(self, img):
+        now = time.time()
+        if now - self._recent_at >= RECENT_EVERY:
+            ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if ok:
+                self._recent.append((now, buf))
+            self._recent_at = now
+
+    def dump_recent(self):
+        frames = list(self._recent)
+        if not frames:
+            return None
+        folder = os.path.join(DIAG, f'run_{self.run_id}')
+        try:
+            os.makedirs(folder, exist_ok=True)
+            last = frames[-1][0]
+            for i, (ts, buf) in enumerate(frames, 1):
+                buf.tofile(os.path.join(folder, f'{i:02d}_{datetime.fromtimestamp(ts):%H%M%S}_{ts - last:+.1f}s.jpg'))
+            for old in sorted(glob.glob(os.path.join(DIAG, 'run_*')))[:-DIAG_KEEP_RUNS]:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            return None
+        return folder
+
+    def save_debug(self, img, tag):
+        path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
+        if img is not None:
+            imwrite(path, img)
+        return path
+
+    def fail(self, key, tag, img=None, **kw):
+        """BotError với chữ `key` và ảnh màn hình hiện tại."""
+        if img is None:
+            try:
+                img = self.win.capture()
+            except Exception:
+                img = None
+        return BotError(t(key, **kw) + t('image', path=self.save_debug(img, tag)))
+
+    def wait_restored(self):
+        self.waiting, self.pause_start = True, time.time()
+        self.log(t('log_wait_minimized'), 'warn')
+        self.on_update(self)
+        try:
+            while self.win.alive() and self.win.minimized():
+                self.check_stop()
+                time.sleep(0.2)
+        finally:
+            waited = time.time() - self.pause_start
+            self.paused_secs += waited
+            self._shift += waited
+            self.waiting, self.pause_start = False, None
+            self.on_update(self)
+        self.log(t('log_restored'))
+        self._stop_now.wait(1.0)
+
+    def grab(self, timeout=15.0):
+        deadline = time.time() + timeout
+        while True:
+            self.check_stop()
+            if not self.win.alive():
+                raise BotError(t('err_game_closed'))
+            if self.win.minimized():
+                if self.cfg.auto_restore:
+                    self.win.restore_no_focus()
+                    self._stop_now.wait(1.0)
+                    if not self.win.minimized():
+                        self.log(t('log_auto_restored'), 'warn')
+                if self.win.minimized():
+                    self.wait_restored()
+                deadline = time.time() + timeout
+                continue
+            img = self.win.capture()
+            if img is not None:
+                if self.win.content_width() < MIN_CONTENT_W:
+                    raise BotError(t('err_small', min=MIN_CONTENT_W))
+                self._remember(img)
+                return img
+            if time.time() > deadline:
+                raise BotError(t('err_no_capture'))
+            time.sleep(0.3)
+
+    def wait_pointer(self):
+        """Chuột thật đang di chuyển trên cửa sổ game thì chờ nó đứng yên / rời game (tối đa POINTER_TIMEOUT giây)."""
+        since = time.time()
+        pos = self.win.cursor_on_game()
+        if pos != self._cursor:
+            self._cursor, self._cursor_moved = pos, time.time()
+        while self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL:
+            self.check_stop()
+            if time.time() - since > POINTER_TIMEOUT:
+                raise BotError(t('err_pointer'))
+            time.sleep(0.03)
+            pos = self.win.cursor_on_game()
+            if pos != self._cursor:
+                self._cursor, self._cursor_moved = pos, time.time()
+
+    def pause(self, base):
+        if self.cfg.tap_delay:
+            base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
+        self._stop_now.wait(base)
+
+    def click(self, point, check, what, screen, spread=(0, 0), allow=(), skip=None):
+        """Bấm `point` chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình (`check(ảnh)`), sai thì dừng; riêng khi
+        `skip(ảnh)` đúng thì không bấm, không dừng, trả về None (làm lại ở vòng sau). Điểm bấm cuối cùng (sau khi lệch
+        ngẫu nhiên) rơi vào vùng cấm của màn `screen` (trừ các vùng `allow`) thì dừng, không bấm."""
+        self.wait_pointer()
+        img = self.grab()
+        if not check(img):
+            if skip and skip(img):
+                self.trace(f'not clicking {what}: no longer needed')
+                return None
+            raise self.fail('err_screen_changed', 'screen_changed', img, what=what)
+        bx, by = point
+        if self.cfg.tap_offset:
+            bx += random.uniform(-spread[0], spread[0])
+            by += random.uniform(-spread[1], spread[1])
+        zone = forbidden_zone((bx, by), screen, allow)
+        if zone:
+            raise self.fail('err_forbidden_tap', 'forbidden', img, what=what, zone=t(ZONE_KEYS[zone]))
+        if self.cfg.tap_delay:
+            self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
+        else:
+            self.win.click(bx, by)
+        self.trace(f'click {what} ({bx:.0f}, {by:.0f}) on {screen}')
+        return img
+
+    def wait_for(self, cond, timeout, interval=0.1):
+        deadline = time.time() + timeout
+        while True:
+            img = self.grab()
+            if cond(img):
+                return img
+            if time.time() > deadline:
+                return None
+            self._stop_now.wait(interval)
+
+    def wait_state(self, states, timeout):
+        """Chờ màn hình thành một trong `states`; trả về (ảnh, màn) hoặc (None, màn cuối cùng thấy)."""
+        seen = [None]
+
+        def cond(im):
+            seen[0] = self.vision.screen(im)
+            return seen[0] in states
+        img = self.wait_for(cond, timeout)
+        return img, seen[0]
+
+    def settle(self, state, region, timeout=PANEL_MAX_WAIT):
+        """Chờ màn `state` đứng yên trong `region` liên tục PANEL_HOLD giây (hết hiệu ứng mở / xếp lại); trả về ảnh
+        cuối (vẫn là màn `state`) hoặc None nếu màn hình đã rời `state`."""
+        deadline = time.time() + timeout
+        ref, since, img = None, time.time(), None
+        while True:
+            img = self.grab()
+            if self.vision.screen(img) != state:
+                return None
+            cur = small_gray(img, region)
+            if ref is None or np.abs(cur - ref).mean() > PANEL_STILL:
+                ref, since = cur, time.time()
+            elif time.time() - since >= PANEL_HOLD:
+                return img
+            if time.time() > deadline:
+                return img
+            self._stop_now.wait(0.1)
+
+    def cooling(self, job):
+        return time.time() < self._cool.get(job, 0.0)
+
+    def popup_instead(self, seen, expected, what):
+        """Sau cú bấm mở `what` mà game hiện một popup "Tap to close" đã biết khác `expected` (vd. Forge Level Up tự
+        hiện khi lò lên cấp, chạy thật 12/12): không phải lỗi. Trả về True để việc đang làm trả lại vòng chính (vòng
+        chính đóng popup rồi chọn lại việc); màn khác (màn Rèn, màn lạ...) vẫn dừng như cũ. Không bấm thêm gì ở đây."""
+        if seen in POPUPS and seen != expected:
+            self.trace(f'{seen} popup appeared instead of {what}: closing it first')
+            return True
+        return False
+
+    # --- popup
+    def close_popup(self, kind):
+        """Đóng popup đã biết `kind` bằng cách chạm vào dòng "Tap to close.", rồi kiểm popup đã đóng (không chạm lại)."""
+        v = self.vision
+        self.pause(POPUP_SETTLE)
+        img = self.grab()
+        point = v.tap_close_point(img) if v.popup(img) == kind else None
+        if point is None:
+            return
+        self.click(point, lambda im: v.popup(im) == kind, 'Tap to close', kind, SPREAD['tap_close'])
+        img = self.wait_for(lambda im: v.popup(im) != kind, ACTION_TIMEOUT)
+        if img is None:
+            raise self.fail('err_popup_stuck', 'popup_stuck', what=screen_text(kind))
+        self.log(t('log_popup_closed', what=screen_text(kind)))
+
+    # --- các việc
+    def sell_due(self, img):
+        """Lý do bán kho trên ảnh màn Rèn `img`: ('full', None) khi có huy hiệu "Full", ('at', (số đồ, sức chứa)) khi
+        số đồ đọc được >= ngưỡng sell_at, hoặc None. Không đọc số khi sell_at = 0; đọc không chắc (số bay lên che dòng
+        số) = chưa bán, xem lại lần sau."""
+        c, v = self.cfg, self.vision
+        if not c.sell:
+            return None
+        if v.storage_full(img):
+            return 'full', None
+        if c.sell_at > 0:
+            count = v.storage_count(img)
+            if count is not None and count[0] >= c.sell_at:
+                return 'at', count
+        return None
+
+    def next_job(self, img):
+        """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None."""
+        v, c = self.vision, self.cfg
+        if self.sell_due(img):
+            return self.sell
+        rested_wait = False
+        if v.fever_active(img):
+            self._fever_tired_misses = 0    # Fever đang bật (vòng 100% đã dùng): đếm lại từ đầu
+        if c.fever and v.fever_ready(img):
+            if not v.artena_tired(img):
+                return self.fever
+            rested_wait = True          # Artena mệt: làm việc khác trước, không có gì thì chờ Artena hồi rồi bấm FEVER
+        if c.missions and v.mission_claimable(img):
+            return self.claim_mission
+        # vừa thua Challenge: chỉ đánh lại khi hết CHALLENGE_RETRY và đã mua hết nâng cấp (nút Upgrade hết mũi tên, hoặc
+        # lần mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp)
+        upgrades_left = c.upgrade and v.upgrade_badge(img) and not self.cooling('upgrade')
+        if (c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS)
+                and not (self._lost_challenge and upgrades_left)):
+            return self.challenge
+        if c.upgrade and not self.cooling('upgrade') and v.upgrade_badge(img):
+            return self.open_upgrade
+        if c.requests and v.request_ready(img):
+            pass                # TODO(Request): giao hàng khi đã có ảnh mẫu
+        return self.wait_rested if rested_wait else None
+
+    def sell(self, img):
+        """Kho đầy / đạt ngưỡng sell_at: mở kho -> bấm Sell All đúng 1 lần -> kiểm kho đã hết "Full" (và khi bán theo
+        ngưỡng: số đồ đã giảm, nếu đọc được). Không bấm gì khác trong kho."""
+        v = self.vision
+        due = self.sell_due(img)
+        if not due:
+            return
+        reason, before = due
+        skip = None
+        if reason == 'full':
+            self.log(t('log_storage_full'))
+        else:
+            skip = lambda im: v.is_screen(im, 'main')      # noqa: E731  vẫn màn Rèn mà số bị che / đã ít hơn: để sau
+        self.pause(SETTLE_DEFAULT)
+        if self.click(STORAGE_TAP, lambda im: v.is_screen(im, 'main') and self.sell_due(im) is not None,
+                      t('what_storage'), 'main', SPREAD['storage'], skip=skip) is None:
+            return
+        if reason == 'at':                  # ghi sau cú bấm: lần bỏ qua (số bị che) không ghi "bán hết"
+            self.log(t('log_storage_at', n=before[0], limit=self.cfg.sell_at))
+        img, seen = self.wait_state(('storage',), ACTION_TIMEOUT)
+        if img is None:
+            if self.popup_instead(seen, 'storage', 'the storage'):
+                return
+            raise self.fail('err_unexpected', 'storage_not_open', what=t('what_storage'), seen=screen_text(seen))
+        # chờ danh sách đồ hiện xong (popup mở ra trắng trước, đồ hiện sau)
+        img = self.settle('storage', (190, 60, 780, 500))
+        if img is None:
+            # popup đã biết khác phủ lên kho trước khi bấm Sell All (chưa bán gì): vòng chính đóng nó, kho bên dưới
+            # (nếu còn) cũng là popup đã biết nên được đóng tiếp, lần sau mới bán
+            now = self.grab()
+            if self.popup_instead(v.screen(now), 'storage', 'the storage'):
+                return
+        if img is None or not v.sell_all_ready(img):
+            raise self.fail('err_unexpected', 'storage_changed', img, what=t('what_storage'),
+                            seen=screen_text(v.screen(img) if img is not None else None))
+        self.click(SELL_ALL, v.sell_all_ready, 'Sell All', 'storage', SPREAD['sell_all'])
+        # Không bao giờ bấm Sell All lần nữa: chờ kho đóng về màn Rèn; còn mở (đã bán xong) thì đóng bằng Tap to close
+        img, seen = self.wait_state(('main',), SELL_TIMEOUT)
+        if img is None and seen == 'storage':
+            self.close_popup('storage')
+            img, seen = self.wait_state(('main',), ACTION_TIMEOUT)
+        if img is None:
+            # kho đã đóng mà popup đã biết khác hiện lên (vd. Forge Level Up): vòng chính đóng nó. Bỏ qua lần kiểm
+            # "Full" / số đồ của lượt bán này (không tính là đã bán); lần xem kho kế tiếp sẽ bán lại nếu vẫn cần.
+            if self.popup_instead(seen, 'storage', 'the forge after Sell All'):
+                return
+            raise self.fail('err_unexpected', 'after_sell', what='Sell All', seen=screen_text(seen))
+        if v.storage_full(img):
+            raise self.fail('err_sell_failed', 'sell_failed', img)
+        if reason == 'at':
+            after = v.storage_count(img)
+            if after is not None and after[0] >= before[0]:
+                raise self.fail('err_sell_not_less', 'sell_failed', img, n=after[0])
+        self.sold += 1
+        self.log(t('log_sold', n=self.sold), 'win')
+        self.on_update(self)
+
+    def wait_rested(self, img):
+        """FEVER đủ nhưng Artena đang mệt: chờ chút rồi xem lại (không bấm, không chờ cả check_every)."""
+        self.trace('FEVER ready but Artena is tired: waiting')
+        self.idle(TIRED_RECHECK)
+
+    def fever(self, img):
+        """Vòng FEVER đủ 100%: bấm 1 lần, kiểm Fever đã bật (viền lửa / hết 100%). Game bỏ qua cú bấm vì Artena mệt
+        (vòng thể lực cạn đúng lúc bấm, chạy thật 12/12) thì không tính là lỗi: vòng chính chờ Artena hồi rồi bấm lại;
+        bị bỏ qua vì mệt FEVER_TIRED_MISSES lần liên tiếp thì dừng."""
+        v = self.vision
+        self.pause(SETTLE_DEFAULT)
+        # Chạy thật 11/12: game có lúc bỏ qua cú bấm FEVER, và chữ "100%" có khung nháy mất -> chỉ tin viền lửa (đang
+        # Fever). Chưa thấy lửa mà vòng vẫn 100% thì bấm lại đúng 1 lần (Fever đã bật thì vòng hết 100%, không bật 2 lần).
+        img = None
+        for attempt in range(2):
+            if v.artena_tired(self.grab()):
+                if attempt:
+                    self._fever_tired_miss()            # cú bấm đầu bị bỏ qua và giờ Artena mệt
+                return                                  # mệt: vòng chính chờ Artena hồi rồi bấm (không tính là lỗi)
+            self.click(FEVER_TAP, lambda im: v.is_screen(im, 'main') and not v.fever_active(im), 'FEVER', 'main',
+                       SPREAD['fever'])
+            tired_seen = []
+
+            def started(im):
+                main = v.screen(im) == 'main'
+                if main and v.artena_tired(im):
+                    tired_seen.append(True)     # mệt ở bất kỳ khung nào lúc chờ: game bỏ qua cú bấm vì mệt
+                return not main or v.fever_active(im)
+
+            img = self.wait_for(started, FEVER_CONFIRM)
+            if img is not None:
+                break
+            again = self.grab()
+            again_main = v.is_screen(again, 'main')
+            if tired_seen or (again_main and v.artena_tired(again)):
+                self._fever_tired_miss()
+                return
+            if attempt or not (again_main and v.fever_ready(again)):
+                break
+            self.trace('FEVER tap ignored, tapping once more')
+        if img is None:
+            raise self.fail('err_fever_no_effect', 'fever')
+        self._fever_tired_misses = 0
+        if v.screen(img) == 'main':
+            self.fevers += 1
+            self.log(t('log_fever', n=self.fevers), 'win')
+            self.on_update(self)
+        self.pause(FEVER_SETTLE)
+
+    def _fever_tired_miss(self):
+        """Game bỏ qua cú bấm FEVER vì Artena mệt: không phải lỗi; FEVER_TIRED_MISSES lần liên tiếp thì dừng."""
+        self._fever_tired_misses += 1
+        if self._fever_tired_misses >= FEVER_TIRED_MISSES:
+            raise self.fail('err_fever_ignored_tired', 'fever', n=FEVER_TIRED_MISSES)
+        self.trace('FEVER tap ignored: Artena is tired, trying again when she has rested')
+
+    def challenge(self, img):
+        """Đủ 4/4 điều kiện: mở popup Promotion Rewards, bấm Challenge chỉ khi nút sáng (chắc chắn). Chưa sáng / không
+        chắc: đóng popup, ghi log, chờ CHALLENGE_COOLDOWN rồi mới xem lại."""
+        v = self.vision
+        self.pause(SETTLE_DEFAULT)
+        full = len(CHALLENGE_DOTS)
+        self.click(CHALLENGE_LABEL, lambda im: v.is_screen(im, 'main') and v.challenge_dots(im) == full,
+                   t('what_challenge_popup'), 'main', SPREAD['challenge_label'])
+        img, seen = self.wait_state(('challenge',), ACTION_TIMEOUT)
+        if img is None:
+            if self.popup_instead(seen, 'challenge', 'Promotion Rewards'):
+                return
+            raise self.fail('err_unexpected', 'challenge_not_open', what='Challenge', seen=screen_text(seen))
+        img = self.settle('challenge', (390, 440, 580, 505))
+        state = v.challenge_button(img) if img is not None else None
+        if state != 'lit':
+            mean, sat, white = v.button_style(img) if img is not None else (0, 0, 0)
+            self.log(t('log_challenge_not_lit', mins=f'{CHALLENGE_COOLDOWN / 60:g}'), 'warn')
+            self.trace(f'challenge button: state={state} mean={mean:.0f} sat={sat:.0f} white={white}')
+            self._cool['challenge'] = time.time() + CHALLENGE_COOLDOWN
+            self.close_popup('challenge')
+            return
+        self.click(CHALLENGE_BTN, lambda im: v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit',
+                   'Challenge', 'challenge', SPREAD['challenge_btn'])
+        # không bấm lại: nút phải biến mất (popup đóng / hoạt cảnh)
+        img = self.wait_for(lambda im: not (v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit'),
+                            ACTION_TIMEOUT)
+        if img is None:
+            raise self.fail('err_no_effect', 'challenge', what='Challenge')
+        # đếm ngược 3-2-1-START (màn lạ) rồi màn đánh 20 s ('challenge_run'): vòng chính chờ, không bấm gì; popup kết
+        # quả do challenge_result xử lý
+        self._grace_until = time.time() + CHALLENGE_WAIT
+        self.log(t('log_challenge_started'))
+
+    def challenge_result(self, kind):
+        """Popup kết quả Challenge: thắng -> bấm Confirm 1 lần; thua -> bấm Back 1 lần (không bao giờ bấm Retry), chờ
+        CHALLENGE_RETRY và chỉ đánh lại khi đã mua hết nâng cấp."""
+        v = self.vision
+        won = kind == 'challenge_success'
+        self.pause(POPUP_SETTLE)
+        point, what, spread = (CONFIRM_BTN, 'Confirm', SPREAD['confirm_btn']) if won else \
+            (BACK_BTN, 'Back', SPREAD['back_btn'])
+        self.click(point, lambda im: v.popup(im) == kind, what, kind, spread)
+        img = self.wait_for(lambda im: v.popup(im) != kind, ACTION_TIMEOUT)
+        if img is None:
+            raise self.fail('err_no_effect', 'challenge_result', what=what)
+        self._grace_until = time.time() + CHALLENGE_WAIT      # hoạt cảnh quay về màn Rèn
+        if won:
+            self.challenges += 1
+            self._lost_challenge = False
+            self.log(t('log_challenge_won', n=self.challenges), 'win')
+        else:
+            self.challenge_fails += 1
+            self._lost_challenge = True
+            self._cool['challenge'] = time.time() + CHALLENGE_RETRY
+            self.log(t('log_challenge_lost', n=self.challenge_fails, secs=f'{CHALLENGE_RETRY:g}'), 'warn')
+        self.on_update(self)
+
+    def claim_mission(self, img):
+        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ đúng 1 lần, kiểm thẻ đã đổi, chờ hết hoạt cảnh. Mission kế
+        tiếp nếu cũng xong thì vòng chính nhận ở lượt sau."""
+        v = self.vision
+        ok = lambda im: v.is_screen(im, 'main') and v.mission_claimable(im)
+        self.pause(MISSION_LOOK)
+        before = self.grab()
+        if not ok(before):
+            return                                      # viền chỉ thoáng qua: không bấm
+        before = self.click(MISSION_TAP, ok, t('what_mission'), 'main', SPREAD['mission'], allow=('mission',))
+        img = self.wait_for(lambda im: v.screen(im) != 'main' or mission_changed(before, im), ACTION_TIMEOUT)
+        if img is None:
+            raise self.fail('err_no_effect', 'mission', what=t('what_mission'))
+        if v.screen(img) != 'main':
+            return              # popup / màn khác hiện ngay sau cú bấm: vòng chính xử lý, chưa tính là đã nhận
+        self.missions += 1
+        self.log(t('log_mission', n=self.missions), 'win')
+        self.on_update(self)
+        self._stop_now.wait(MISSION_SETTLE)
+
+    def open_upgrade(self, img):
+        v = self.vision
+        self.pause(SETTLE_DEFAULT)
+        ready = lambda im: v.is_screen(im, 'main') and v.upgrade_badge(im)
+        # Nút Upgrade chỉ mở bảng (không mua gì) nên được bấm lại đúng 1 lần nếu game bỏ qua cú bấm đầu
+        for attempt in range(2):
+            self.click(UPGRADE_BTN, ready, 'Upgrade', 'main', SPREAD['upgrade_btn'])
+            img, seen = self.wait_state(('upgrade',), ACTION_TIMEOUT if attempt else UPGRADE_OPEN_WAIT)
+            if img is not None or seen != 'main':
+                break
+            self.trace('upgrade panel did not open, tapping Upgrade once more')
+        if img is None:
+            if self.popup_instead(seen, None, 'the Upgrade panel'):
+                return              # chạy thật 12/12: Forge Level Up hiện thay cho bảng Upgrade
+            raise self.fail('err_unexpected', 'upgrade_not_open', what='Upgrade', seen=screen_text(seen))
+        self.upgrade_pass()
+
+    def scroll_cards(self):
+        """Kéo danh sách thẻ sang trái một lần để xem các thẻ bên phải."""
+        v = self.vision
+        for x in (SCROLL_FROM, SCROLL_TO):
+            zone = forbidden_zone((x, SCROLL_Y), 'upgrade')
+            if zone:
+                raise self.fail('err_forbidden_tap', 'forbidden', what=t('what_scroll'), zone=t(ZONE_KEYS[zone]))
+        self.wait_pointer()
+        img = self.grab()
+        if not v.is_screen(img, 'upgrade'):
+            raise self.fail('err_screen_changed', 'screen_changed', img, what=t('what_scroll'))
+        self.win.drag_h(SCROLL_FROM, SCROLL_TO, SCROLL_Y)
+        self.trace('drag cards left')
+
+    def upgrade_pass(self):
+        """Bảng Upgrade đang mở: bấm nút giá của thẻ có mũi tên cam đầu tiên (từ trái), chờ thẻ đổi và danh sách xếp
+        lại xong, xem lại; hết mũi tên thì kéo sang phải xem một lần; rồi đóng bảng."""
+        v = self.vision
+        bought, scrolled, interrupted = 0, False, False
+        moved = 0                                       # số lần liên tiếp thẻ xếp lại ngay trước cú bấm (chưa mua được)
+        ready = None                                    # ảnh đã đứng yên ngay sau lần mua trước (khỏi chờ lại)
+        for _ in range(MAX_UPGRADE_TAPS):
+            img, ready = (ready, None) if ready is not None else (self.settle('upgrade', PANEL_REGION), None)
+            if img is None:
+                return                                  # bảng đã đóng / popup hiện: vòng chính xem tiếp
+            if self.stopping or self.pause_requested:
+                interrupted = True                      # Dừng / Tạm dừng: đóng bảng, không tính là "không mua được gì"
+                break
+            arrows = v.price_arrows(img)
+            if not arrows:
+                # mũi tên nhấp nháy: nhìn thêm một nhịp trước khi kết luận không còn thẻ nào mua được
+                look = self.wait_for(lambda im: v.screen(im) != 'upgrade' or bool(v.price_arrows(im)), ARROW_LOOK)
+                if look is not None and v.screen(look) != 'upgrade':
+                    return                              # popup hiện: vòng chính xử lý
+                if look is not None:
+                    img, arrows = look, v.price_arrows(look)    # bảng đã đứng yên: dùng luôn khung thấy mũi tên
+            if not arrows:
+                if scrolled:
+                    break
+                self.scroll_cards()
+                scrolled = True
+                continue
+            ax, ay = arrows[0]
+            before = img
+            point = (ax + PRICE_TAP_DX, PRICE_TAP_Y)
+            # ngay trước khi bấm: vẫn bảng Upgrade, và thẻ vẫn có mũi tên hoặc chưa đổi gì so với lúc thấy mũi tên
+            # (mũi tên nhấp nháy nên có khung không thấy nó; thẻ không đổi = vẫn đúng thẻ mua được đó). Vẫn bảng Upgrade
+            # mà thẻ đã đổi (danh sách vừa xếp lại sau lần mua trước): không bấm, không dừng, chờ bảng đứng yên rồi xem lại
+            if self.click(point, lambda im: v.is_screen(im, 'upgrade') and (
+                          any(abs(p[0] - ax) <= 6 for p in v.price_arrows(im)) or not card_changed(before, im, ax)),
+                          t('what_upgrade_card'), 'upgrade', SPREAD['price'],
+                          skip=lambda im: moved < UPGRADE_MOVED_RETRIES and v.is_screen(im, 'upgrade')) is None:
+                moved += 1
+                self.trace('upgrade cards moved before the tap: looking again')
+                continue                                # ready đã là None: vòng sau chờ bảng đứng yên lại từ đầu
+            moved = 0
+
+            def changed(im):
+                return v.screen(im) != 'upgrade' or card_changed(before, im, ax)
+            img = self.wait_for(changed, UPGRADE_TIMEOUT)
+            if img is None:
+                raise self.fail('err_upgrade_no_change', 'upgrade_no_change')
+            if v.screen(img) == 'upgrade':
+                # nút bị nhấn có thể chỉ lún xuống thoáng qua: chờ bảng đứng yên rồi kiểm lại thẻ đã đổi thật (không bấm lại)
+                img = self.settle('upgrade', PANEL_REGION)
+                if img is not None and not changed(img):
+                    raise self.fail('err_upgrade_no_change', 'upgrade_no_change', img)
+                ready = img
+            bought += 1
+            self.upgrades += 1
+            self.log(t('log_upgraded', n=self.upgrades))
+            self.on_update(self)
+            if img is None or v.screen(img) != 'upgrade':
+                return                                  # popup sau khi mua (vd. lên cấp): vòng chính xử lý
+        else:
+            self.log(t('log_upgrade_cap', n=MAX_UPGRADE_TAPS), 'warn')
+        if not bought and not interrupted:
+            self._cool['upgrade'] = time.time() + UPGRADE_COOLDOWN
+            self.log(t('log_upgrade_none', mins=f'{UPGRADE_COOLDOWN / 60:g}'))
+        self.close_upgrade()
+
+    def close_upgrade(self):
+        """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng (1 lần), kiểm đã về màn Rèn."""
+        v = self.vision
+        self.pause(SETTLE_DEFAULT)
+        self.click(UPGRADE_CLOSE, lambda im: v.is_screen(im, 'upgrade'), t('what_close_upgrade'), 'upgrade',
+                   SPREAD['close_upgrade'])
+        img, seen = self.wait_state(('main',) + POPUPS, ACTION_TIMEOUT)
+        if img is None:
+            raise self.fail('err_unexpected', 'upgrade_not_closed', what=t('what_close_upgrade'), seen=screen_text(seen))
+
+    def idle(self, secs):
+        """Không có việc: chờ `secs` giây (Dừng / Tạm dừng cắt ngang ngay)."""
+        deadline = time.time() + secs
+        while time.time() < deadline and not self.stopping and not self._pause.is_set():
+            self.check_stop()
+            self._stop_now.wait(min(0.2, max(0.0, deadline - time.time())))
+
+    # --- vòng chạy
+    def start(self):
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _loop(self):
+        v = self.vision
+        img = self.grab()
+        first = v.screen(img)
+        if first not in ('main', 'upgrade', 'challenge_run') + POPUPS + RESULTS:
+            raise self.fail('err_not_forge', 'not_forge', img)
+        self.log(t('log_begin', jobs=jobs_text(self.cfg), secs=f'{self.cfg.check_every:g}'))
+        if self.cfg.max_minutes > 0:
+            self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
+        unknown_since, idle_logged, last, run_since = None, False, 'start', None
+        while True:
+            img = self.grab()                           # Dừng lần 2: grab() dừng ngay
+            shift, self._shift = self._shift, 0.0
+            if shift and unknown_since:
+                unknown_since += shift
+            if shift and run_since:
+                run_since += shift
+            if shift and self._grace_until:
+                self._grace_until += shift
+            s = v.screen(img)
+            self.screen_name = s
+            if s != last:
+                self.trace(f'screen {s}')
+                last = s
+            if s == 'connection':
+                raise self.fail('err_connection', 'connection', img)
+            if self.stopping and s not in POPUPS + RESULTS + ('upgrade',):
+                raise StopRequested()                   # Dừng lần 1: popup / bảng Upgrade đang mở thì đóng xong mới dừng
+            if s not in (None, 'covered'):
+                unknown_since = None
+            if s != 'challenge_run':
+                run_since = None
+            if s in RESULTS:
+                idle_logged = False
+                self.challenge_result(s)
+            elif s == 'challenge_run':
+                # đang đánh Challenge: không bấm gì (FEVER cũng không dùng được), chờ popup kết quả
+                idle_logged = False
+                run_since = run_since or time.time()
+                if time.time() - run_since > CHALLENGE_RUN_MAX:
+                    raise self.fail('err_challenge_stuck', 'challenge_stuck', img, secs=f'{CHALLENGE_RUN_MAX:g}')
+                self._stop_now.wait(LOOP_SLEEP)
+            elif s in POPUPS:
+                idle_logged = False
+                self.close_popup(s)
+            elif s == 'upgrade':
+                idle_logged = False
+                if self.cfg.upgrade and not self.pause_requested:
+                    self.upgrade_pass()
+                else:
+                    self.close_upgrade()
+            elif s == 'main':
+                if self.time_up():
+                    raise Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
+                if self.pause_point():
+                    continue
+                job = self.next_job(img)
+                if job:
+                    idle_logged = False
+                    job(img)
+                    continue
+                if not idle_logged:
+                    self.log(t('log_idle', secs=f'{self.cfg.check_every:g}'))
+                    idle_logged = True
+                self.idle(self.cfg.check_every)
+            else:
+                now = time.time()
+                unknown_since = unknown_since or now
+                if s == 'covered' and now - unknown_since > UNKNOWN_POPUP_WAIT:
+                    raise self.fail('err_unknown_popup', 'unknown_popup', img)
+                # sau khi bấm Challenge: màn lạ toàn phần (hoạt cảnh) được chờ tới CHALLENGE_WAIT; popup lạ thì không
+                elif s is None and now - unknown_since > UNKNOWN_WAIT and now >= self._grace_until:
+                    raise self.fail('err_unknown_screen', 'unknown_screen', img, secs=f'{UNKNOWN_WAIT:g}')
+                self._stop_now.wait(LOOP_SLEEP)
+
+    def _run(self):
+        keep_awake(True)
+        self.started = datetime.now()
+        failed = False
+        try:
+            self._loop()
+        except Finished as e:
+            self.outcome, self.result = 'done', str(e)
+            self.log(self.result, 'done')
+        except StopRequested:
+            self.outcome, self.result = 'stopped', t('stopped')
+            self.log(self.result, 'warn')
+        except BotError as e:
+            self.outcome, self.result = 'failed', str(e)
+            self.log(self.result, 'error')
+            failed = True
+        except Exception as e:
+            self.outcome, self.result = 'failed', t('err_unexpected_error', err=repr(e))
+            self.log(self.result, 'error')
+            failed = True
+        finally:
+            if failed:
+                folder = self.dump_recent()
+                if folder:
+                    self.log(t('log_diag_saved', n=len(self._recent), folder=folder))
+            keep_awake(False)
+            self.write_history()
+            self.on_update(self)
+
+    def write_history(self):
+        row = {'started': f'{self.started:%Y-%m-%d %H:%M:%S}', 'minutes': f'{self.elapsed() / 60:.1f}',
+               'sold': self.sold, 'upgrades': self.upgrades, 'fevers': self.fevers, 'challenges': self.challenges,
+               'outcome': self.outcome or '', 'result': self.result or '', 'missions': self.missions}
+        try:
+            new = not os.path.exists(HISTORY)
+            if not new:
+                upgrade_history_header()
+            with open(HISTORY, 'a', newline='', encoding='utf-8') as f:
+                w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
+                if new:
+                    w.writeheader()
+                w.writerow(row)
+        except OSError:
+            pass
+
+
+def upgrade_history_header():
+    """history.csv của bản cũ thiếu cột mới (vd. 'missions'): viết lại với tiêu đề HISTORY_FIELDS, giữ nguyên các dòng."""
+    with open(HISTORY, encoding='utf-8', newline='') as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames == HISTORY_FIELDS:
+            return
+        rows = list(reader)
+    with open(HISTORY, 'w', newline='', encoding='utf-8') as f:
+        w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, extrasaction='ignore')
+        w.writeheader()
+        w.writerows(rows)
+
+
+def read_history(limit=200):
+    """Các lần chạy gần nhất (mới nhất trước)."""
+    try:
+        with open(HISTORY, encoding='utf-8', newline='') as f:
+            rows = list(csv.DictReader(f))
+    except OSError:
+        return []
+    rows.reverse()
+    return rows[:limit] if limit else rows
+
+
+if __name__ == '__main__':
+    print("Artena's Idle Forge engine: run app.py for the window, or tests/run_tests.py for the tests.")
+    sys.exit(0)

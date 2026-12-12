@@ -1,0 +1,342 @@
+"""Chữ hiển thị của tool Artena's Idle Forge bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn
+ngữ đang chọn (cùng cách làm với Auto Repeat Battle). Tên nút trong game (Upgrade, Sell All, Challenge, FEVER...) để
+nguyên như trong game."""
+
+import os
+import sys
+
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in sys.path:         # forge.py, build_assets.py chạy không qua app.py
+    sys.path.append(_SHARED)
+
+LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
+
+
+STRINGS = {
+    # ------------------------------------------------------------------ engine (forge.py)
+    'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
+    'err_need_admin': {
+        'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
+        'vi': 'Windows chặn click vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
+    'err_no_rect': {
+        'en': 'Cannot get the game area (is the window minimized?).',
+        'vi': 'Không lấy được vùng game (cửa sổ bị thu nhỏ?).'},
+    'err_assets_missing': {
+        'en': 'Missing template assets/{name}.png (run build_assets.py).',
+        'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
+    'err_game_closed': {'en': 'The game window was closed.', 'vi': 'Cửa sổ game đã đóng.'},
+    'err_small': {
+        'en': 'The game window is too small (needs at least {min}px wide).',
+        'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
+    'err_no_capture': {
+        'en': 'Cannot capture the game screen (is the window minimized?).',
+        'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).'},
+    'err_pointer': {
+        'en': 'The real mouse keeps moving over the game window: stopped to avoid a wrong click.',
+        'vi': 'Chuột thật cứ di chuyển trên cửa sổ game: dừng để không bấm nhầm.'},
+    'err_screen_changed': {
+        'en': 'The screen changed before clicking {what}.',
+        'vi': 'Màn hình đã đổi trước khi bấm {what}.'},
+    'err_forbidden_tap': {
+        'en': 'Stopped before clicking {what}: the point is in a no-click area ({zone}).',
+        'vi': 'Đã dừng trước khi bấm {what}: điểm bấm nằm trong vùng cấm bấm ({zone}).'},
+    'err_unexpected': {
+        'en': 'After clicking {what}, the game showed something else than expected ({seen}).',
+        'vi': 'Sau khi bấm {what}, game hiện màn khác dự kiến ({seen}).'},
+    'err_no_effect': {
+        'en': 'Clicked {what} once but nothing changed: stopped (the tool never clicks it twice).',
+        'vi': 'Đã bấm {what} một lần nhưng không có gì đổi: dừng (tool không bấm lần hai).'},
+    'err_fever_no_effect': {
+        'en': 'Clicked FEVER twice but Fever did not start: stopped.',
+        'vi': 'Đã bấm FEVER hai lần nhưng Fever không bật: dừng.'},
+    'err_fever_ignored_tired': {
+        'en': 'FEVER was ignored {n} times in a row (Artena was tired): stopped.',
+        'vi': 'Game bỏ qua FEVER {n} lần liên tiếp (Artena mệt): dừng.'},
+    'err_popup_stuck': {
+        'en': 'Tapped "Tap to close." but the {what} popup did not close.',
+        'vi': 'Đã chạm "Tap to close." nhưng popup {what} không đóng.'},
+    'err_sell_failed': {
+        'en': 'Pressed Sell All but the storage is still full.',
+        'vi': 'Đã bấm Sell All nhưng kho vẫn đầy.'},
+    'err_sell_not_less': {
+        'en': 'Pressed Sell All but the storage still has {n} items.',
+        'vi': 'Đã bấm Sell All nhưng kho vẫn còn {n} món.'},
+    'err_upgrade_no_change': {
+        'en': 'Clicked an upgrade but the card did not change: stopped (the tool never clicks it twice).',
+        'vi': 'Đã bấm mua nâng cấp nhưng thẻ không đổi: dừng (tool không bấm lần hai).'},
+    'err_not_forge': {
+        'en': "The Artena's Idle Forge screen is not open: open the event screen, then press Start.",
+        'vi': "Chưa mở màn sự kiện Artena's Idle Forge: mở màn sự kiện rồi bấm Bắt đầu."},
+    'err_connection': {
+        'en': 'The game lost the connection: stopped.',
+        'vi': 'Game mất kết nối: đã dừng.'},
+    'err_unknown_popup': {
+        'en': 'An unknown popup is open over the forge: stopped without clicking it.',
+        'vi': 'Có popup lạ đè lên màn Rèn: đã dừng, không bấm vào nó.'},
+    'err_unknown_screen': {
+        'en': 'Unknown screen for more than {secs} s: stopped.',
+        'vi': 'Không nhận ra màn hình quá {secs} giây: đã dừng.'},
+    'err_unexpected_error': {'en': 'Unexpected error: {err}', 'vi': 'Lỗi không lường trước: {err}'},
+    'stopped': {'en': 'Stopped.', 'vi': 'Đã dừng.'},
+    'done_time': {
+        'en': 'Ran for {mins} min: stopped.',
+        'vi': 'Hết {mins} phút: đã dừng.'},
+    # tên màn hình trong log / lỗi
+    'scr_main': {'en': 'forge screen', 'vi': 'màn Rèn'},
+    'scr_upgrade': {'en': 'Upgrade panel', 'vi': 'bảng Upgrade'},
+    'scr_storage': {'en': 'Storage', 'vi': 'Storage'},
+    'scr_levelup': {'en': 'Forge Level Up', 'vi': 'Forge Level Up'},
+    'scr_crafting': {'en': 'Crafting Info', 'vi': 'Crafting Info'},
+    'scr_request': {'en': 'Request', 'vi': 'Request'},
+    'scr_challenge': {'en': 'Promotion Rewards', 'vi': 'Promotion Rewards'},
+    'scr_challenge_run': {'en': 'Challenge in progress', 'vi': 'đang đánh Challenge'},
+    'scr_challenge_failed': {'en': 'Promotion Challenge Failed', 'vi': 'Promotion Challenge Failed'},
+    'scr_challenge_success': {'en': 'Promotion Challenge Success', 'vi': 'Promotion Challenge Success'},
+    'scr_covered': {'en': 'unknown popup', 'vi': 'popup lạ'},
+    'scr_connection': {'en': 'connection error', 'vi': 'mất kết nối'},
+    'scr_unknown': {'en': 'unknown screen', 'vi': 'màn lạ'},
+    # tên nút trong log / lỗi
+    'what_storage': {'en': 'the storage box', 'vi': 'ô kho'},
+    'what_challenge_popup': {'en': 'Challenge', 'vi': 'Challenge'},
+    'what_upgrade_card': {'en': 'an upgrade card', 'vi': 'thẻ nâng cấp'},
+    'what_close_upgrade': {'en': 'the space above the Upgrade panel', 'vi': 'chỗ trống phía trên bảng Upgrade'},
+    'what_scroll': {'en': 'the card list (to scroll it)', 'vi': 'danh sách thẻ (để cuộn)'},
+    'what_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
+    # vùng cấm bấm trong lỗi err_forbidden_tap (forge.ZONE_KEYS)
+    'zone_back': {'en': 'the back arrow', 'vi': 'mũi tên quay lại'},
+    'zone_help': {'en': 'the "?" button', 'vi': 'nút "?"'},
+    'zone_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
+    'zone_exchange': {'en': 'the Exchange button', 'vi': 'nút Exchange'},
+    'zone_request': {'en': 'the Request button', 'vi': 'nút Request'},
+    'zone_skills': {'en': 'the skill circles', 'vi': 'các vòng kỹ năng'},
+    'zone_strike': {'en': 'the Strike / Auto Forging button', 'vi': 'nút Strike / Auto Forging'},
+    'zone_popup_prev': {'en': 'the "<" arrow of Promotion Rewards', 'vi': 'mũi tên "<" của Promotion Rewards'},
+    'zone_popup_next': {'en': 'the ">" arrow of Promotion Rewards', 'vi': 'mũi tên ">" của Promotion Rewards'},
+    'zone_retry_popup': {'en': 'the Retry button after a lost Challenge', 'vi': 'nút Retry khi thua Challenge'},
+    # việc làm (log lúc bắt đầu)
+    'job_sell': {'en': 'sell', 'vi': 'bán đồ'},
+    'job_upgrade': {'en': 'upgrade', 'vi': 'nâng cấp'},
+    'job_challenge': {'en': 'Challenge', 'vi': 'Challenge'},
+    'job_fever': {'en': 'FEVER', 'vi': 'FEVER'},
+    'job_missions': {'en': 'missions', 'vi': 'Mission'},
+    'job_requests': {'en': 'requests', 'vi': 'Request'},
+    'job_none': {'en': 'nothing (every task is off)', 'vi': 'không có (mọi việc đều tắt)'},
+    # nhật ký
+    'log_begin': {
+        'en': 'Started: {jobs}. With nothing to do, the tool looks again every {secs} s.',
+        'vi': 'Bắt đầu: {jobs}. Không có việc thì xem lại sau mỗi {secs} giây.'},
+    'log_time_limit': {'en': 'Stops after {mins} min.', 'vi': 'Dừng sau {mins} phút.'},
+    'log_idle': {
+        'en': 'Nothing to do: looking again every {secs} s.',
+        'vi': 'Chưa có việc: xem lại sau mỗi {secs} giây.'},
+    'log_storage_full': {'en': 'Storage is full: selling everything.', 'vi': 'Kho đầy: bán hết.'},
+    'log_storage_at': {
+        'en': 'Storage has {n} items (sell at {limit}): selling everything.',
+        'vi': 'Kho có {n} món (ngưỡng {limit}): bán hết.'},
+    'log_sold': {'en': 'Sold the storage (time {n}).', 'vi': 'Đã bán hết kho (lần {n}).'},
+    'log_fever': {'en': 'Started FEVER (time {n}).', 'vi': 'Đã bật FEVER (lần {n}).'},
+    'log_upgraded': {'en': 'Bought an upgrade ({n} in total).', 'vi': 'Đã mua một nâng cấp (tổng {n}).'},
+    'log_upgrade_cap': {
+        'en': 'Bought {n} upgrades in a row: closing the panel for now.',
+        'vi': 'Đã mua liền {n} nâng cấp: tạm đóng bảng.'},
+    'log_upgrade_none': {
+        'en': 'No card can be upgraded now: trying again in {mins} min.',
+        'vi': 'Chưa có thẻ nào nâng cấp được: thử lại sau {mins} phút.'},
+    'log_challenge_started': {
+        'en': 'Pressed Challenge: waiting for the result (the tool clicks nothing during the Challenge).',
+        'vi': 'Đã bấm Challenge: chờ kết quả (trong lúc đánh tool không bấm gì).'},
+    'log_challenge_won': {'en': 'Challenge won (time {n}): pressed Confirm.', 'vi': 'Thắng Challenge (lần {n}): đã bấm Confirm.'},
+    'log_challenge_lost': {
+        'en': 'Challenge lost (time {n}): pressed Back. Trying again in {secs} s, once all upgrades are bought.',
+        'vi': 'Thua Challenge (lần {n}): đã bấm Back. Đánh lại sau {secs} giây, khi đã mua hết nâng cấp.'},
+    'log_mission': {'en': 'Claimed a Mission reward (time {n}).', 'vi': 'Đã nhận thưởng Mission (lần {n}).'},
+    'err_challenge_stuck': {
+        'en': 'The Challenge screen stayed for more than {secs} s without a result: stopped.',
+        'vi': 'Màn Challenge kéo dài quá {secs} giây mà chưa có kết quả: dừng.'},
+    'log_challenge_not_lit': {
+        'en': 'All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press '
+              'it, looking again in {mins} min.',
+        'vi': 'Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau '
+              '{mins} phút.'},
+    'log_popup_closed': {'en': 'Closed the {what} popup.', 'vi': 'Đã đóng popup {what}.'},
+    'log_stop_requested': {
+        'en': 'Stopping after the current step (press Stop again to stop now).',
+        'vi': 'Sẽ dừng sau bước đang làm (bấm Dừng lần nữa để dừng ngay).'},
+    'log_pause_requested': {
+        'en': 'Pausing after the current step.',
+        'vi': 'Sẽ tạm dừng sau bước đang làm.'},
+    'log_paused': {'en': 'Paused.', 'vi': 'Đã tạm dừng.'},
+    'log_resumed': {'en': 'Resumed.', 'vi': 'Chạy tiếp.'},
+    'log_wait_minimized': {
+        'en': 'The game window is minimized: waiting for it to be restored.',
+        'vi': 'Cửa sổ game bị thu nhỏ: chờ mở lại.'},
+    'log_restored': {'en': 'The game window is back: continuing.', 'vi': 'Cửa sổ game đã mở lại: chạy tiếp.'},
+    'log_auto_restored': {
+        'en': 'The game window was minimized: restored it.',
+        'vi': 'Cửa sổ game bị thu nhỏ: đã tự mở lại.'},
+    'log_diag_saved': {
+        'en': 'Saved the last {n} screenshots before the error: {folder}',
+        'vi': 'Đã lưu {n} ảnh màn hình trước lỗi: {folder}'},
+    # ------------------------------------------------------------------ công tắc việc làm (Settings, app.py dùng)
+    'opt_sell': {'en': 'Sell items', 'vi': 'Bán đồ'},
+    'opt_upgrade': {'en': 'Buy upgrades', 'vi': 'Mua nâng cấp'},
+    'opt_challenge': {'en': 'Challenge', 'vi': 'Challenge'},
+    'opt_fever': {'en': 'FEVER', 'vi': 'FEVER'},
+    'opt_missions': {'en': 'Claim Missions', 'vi': 'Nhận Mission'},
+    'opt_requests': {'en': 'Requests', 'vi': 'Request'},
+    # chú thích khi rê chuột lên công tắc / ô ngưỡng bán (app.TASKS)
+    'tip_opt_upgrade': {
+        'en': 'Buys every card with an orange arrow until none are left.',
+        'vi': 'Mua mọi thẻ có mũi tên cam tới khi hết.'},
+    'tip_opt_challenge': {
+        'en': 'Presses Challenge when all 4 conditions are met. Win: Confirm. Loss: Back, never Retry.',
+        'vi': 'Bấm Challenge khi đủ 4 điều kiện. Thắng: bấm Confirm. Thua: bấm Back, không bao giờ bấm Retry.'},
+    'tip_opt_fever': {
+        'en': 'Presses FEVER at 100% while Artena has at least 1/4 stamina.',
+        'vi': 'Bấm FEVER khi đủ 100% và Artena còn ít nhất 1/4 thể lực.'},
+    'tip_not_supported': {'en': 'Not supported yet', 'vi': 'Chưa hỗ trợ'},
+    'lbl_sell_at': {'en': 'Sell at (items)', 'vi': 'Bán khi kho có (món)'},
+    'tip_sell_at': {
+        'en': 'Empty or 0: sell only when the storage is full.',
+        'vi': 'Để trống hoặc 0: chỉ bán khi kho đầy.'},
+
+    # ------------------------------------------------------------------ giao diện (app.py)
+    # mục Game (chỉ bản Steam)
+    'sec_game': {'en': 'Game (Steam)', 'vi': 'Game (Steam)'},
+    'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
+    'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
+    'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
+    'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
+    'win_many': {'en': '● {n} game windows: keep one', 'vi': '● {n} cửa sổ game: chỉ để một'},
+    'err_no_window': {
+        'en': 'Epic Seven window (Steam) not found.',
+        'vi': 'Không tìm thấy cửa sổ Epic Seven (bản Steam).'},
+    'err_many_windows': {
+        'en': '{n} Epic Seven windows are open: the tool cannot tell which one to control. Close the others first.',
+        'vi': 'Đang mở {n} cửa sổ Epic Seven: tool không biết điều khiển cửa sổ nào. Hãy đóng bớt, chỉ để một cửa sổ.'},
+    'log_source': {'en': 'Game: Steam ({w} × {h}).', 'vi': 'Game: Steam ({w} × {h}).'},
+    # mục Việc cần làm / Giới hạn
+    'sec_tasks': {'en': 'Tasks', 'vi': 'Việc cần làm'},
+    'sec_limits': {'en': 'Limits', 'vi': 'Giới hạn'},
+    'lbl_check_every': {'en': 'Look again every (seconds)', 'vi': 'Xem lại sau mỗi (giây)'},
+    'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
+    'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
+    # nút
+    'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
+    'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
+    'btn_stop_plain': {'en': 'Stop', 'vi': 'Dừng'},
+    'btn_stop_now': {'en': 'Stop now ({hotkey})', 'vi': 'Dừng ngay ({hotkey})'},
+    'btn_stop_now_plain': {'en': 'Stop now', 'vi': 'Dừng ngay'},
+    'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
+    'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
+    # thẻ số, dòng dưới thanh tiến độ, thanh theo dõi nhỏ
+    'card_sold': {'en': 'Sold', 'vi': 'Đã bán'},
+    'card_upgrades': {'en': 'Upgrades', 'vi': 'Nâng cấp'},
+    'card_fevers': {'en': 'FEVER', 'vi': 'FEVER'},
+    'card_challenges': {'en': 'Challenge won', 'vi': 'Thắng Challenge'},
+    'card_missions': {'en': 'Mission', 'vi': 'Mission'},
+    'jobs_line': {'en': 'Tasks: {jobs}', 'vi': 'Việc cần làm: {jobs}'},
+    'run_line': {'en': 'Running for {time} · now: {screen}', 'vi': 'Đã chạy {time} · đang ở: {screen}'},
+    'run_line_limit': {
+        'en': 'Running for {time} · {left} left · now: {screen}',
+        'vi': 'Đã chạy {time} · còn {left} · đang ở: {screen}'},
+    'tracker_counts': {'en': 'Sold {sold} · Upgrades {upgrades}', 'vi': 'Bán {sold} · Nâng cấp {upgrades}'},
+    'tip_expand': {'en': 'Show the full window again', 'vi': 'Mở lại cửa sổ đầy đủ'},
+    'tip_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
+    'tip_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
+    # trạng thái
+    'st_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},
+    'st_running': {'en': 'Running', 'vi': 'Đang chạy'},
+    'st_stopping': {'en': 'Stopping...', 'vi': 'Đang dừng...'},
+    'st_pausing': {'en': 'Pausing...', 'vi': 'Sắp tạm dừng...'},
+    'st_paused': {'en': 'Paused', 'vi': 'Tạm dừng'},
+    'st_waiting': {'en': 'Waiting: game minimized', 'vi': 'Chờ: game đang thu nhỏ'},
+    'st_done': {'en': 'Done', 'vi': 'Xong'},
+    'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
+    'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
+    'hint': {
+        'en': "Open the Artena's Idle Forge event screen in the game, then press Start. The tool keeps working until "
+              'you press Stop.',
+        'vi': "Mở màn sự kiện Artena's Idle Forge trong game rồi bấm Bắt đầu. Tool làm việc tới khi bấm Dừng."},
+    'err_hotkey': {
+        'en': 'Could not register the stop key {hotkey}: {err}',
+        'vi': 'Không đăng ký được phím dừng {hotkey}: {err}'},
+    'hotkey_taken': {'en': 'this key is already used by another program', 'vi': 'phím này đang được chương trình khác dùng'},
+    'title_running': {'en': 'Running', 'vi': 'Đang chạy'},
+    'ask_close': {'en': 'The tool is running. Stop and close?', 'vi': 'Tool đang chạy. Dừng và đóng?'},
+    'title_error': {'en': 'Error', 'vi': 'Lỗi'},
+    'err_other_tool': {'en': '{name} is running. Stop it first: two tools tapping the game at once would clash.',
+                       'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
+    'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
+    # cửa sổ game: cỡ, ghim
+    'size_label': {'en': 'Game size', 'vi': 'Cỡ game'},
+    'btn_set_size': {'en': 'Set', 'vi': 'Đổi'},
+    'tip_set_size': {'en': 'Resize the game window to this size now', 'vi': 'Đổi cửa sổ game sang cỡ này ngay'},
+    'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
+    'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
+    'size_auto': {
+        'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
+        'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.'},
+    'size_auto_fail': {
+        'en': 'Could not resize the game window to 16:9 ({reason}) - running at the current size.',
+        'vi': 'Không tự đổi được cửa sổ game về 16:9 ({reason}) - vẫn chạy với kích thước hiện tại.'},
+    'size_fail_fullscreen': {
+        'en': 'The game is in fullscreen mode: switch to windowed mode in the game settings and try again.',
+        'vi': 'Game đang ở chế độ toàn màn hình: chuyển sang chế độ cửa sổ trong cài đặt game rồi thử lại.'},
+    'size_fail_too_big': {
+        'en': 'The screen is too small for a {w} × {h} window: choose a smaller size.',
+        'vi': 'Màn hình không đủ chỗ cho cửa sổ {w} × {h}: hãy chọn kích thước nhỏ hơn.'},
+    'size_fail_other': {
+        'en': 'Could not resize the game window (it is now {cw} × {ch}).',
+        'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
+    # tuỳ chọn
+    'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
+    'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
+    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
+    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
+    'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
+    'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
+    'tip_sound_turn_off': {'en': 'Turn off sound alerts (run ended, waiting for you)', 'vi': 'Tắt âm báo (chạy xong, đang chờ bạn)'},
+    'tip_sound_turn_on': {'en': 'Turn on sound alerts (run ended, waiting for you)', 'vi': 'Bật âm báo (chạy xong, đang chờ bạn)'},
+    'tip_unpin': {'en': 'Stop keeping the game window on top', 'vi': 'Bỏ ghim cửa sổ game'},
+    'tip_pin': {'en': 'Keep the game window on top', 'vi': 'Ghim cửa sổ game lên trên cùng'},
+    'tip_tracker': {'en': 'Show the small bar (while running)', 'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)'},
+    'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
+    'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
+    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
+    'msg_tap_help': {
+        'en': '• Random tap delay: before each click the tool waits a random {lo}-{hi} s and holds the mouse '
+              '{hold_lo}-{hold_hi} s.\n\n'
+              '• Random tap offset: each click lands at a random spot inside the button instead of always the same '
+              'pixel. The tool checks the final spot against its no-click areas before every click.\n\n'
+              'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
+              '{hold_lo}-{hold_hi} giây.\n\n'
+              '• Vị trí click ngẫu nhiên: mỗi click rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
+              'điểm. Trước mỗi click, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
+              'Cả hai giúp click trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+    # nhật ký / lịch sử
+    'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
+    'tab_history': {'en': 'History', 'vi': 'Lịch sử'},
+    'col_started': {'en': 'Started', 'vi': 'Bắt đầu'},
+    'col_min': {'en': 'Min', 'vi': 'Phút'},
+    'col_sold': {'en': 'Sold', 'vi': 'Bán'},
+    'col_upgrades': {'en': 'Upgrades', 'vi': 'Nâng cấp'},
+    'col_fevers': {'en': 'FEVER', 'vi': 'FEVER'},
+    'col_outcome': {'en': 'Result', 'vi': 'Kết quả'},
+    'out_done': {'en': 'Done', 'vi': 'Xong'},
+    'out_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
+    'out_failed': {'en': 'Error', 'vi': 'Lỗi'},
+    'hist_totals': {
+        'en': '{runs} runs · sold {sold} times · {upgrades} upgrades · {challenges} Challenge',
+        'vi': 'Tổng {runs} lần chạy · bán {sold} lần · {upgrades} nâng cấp · {challenges} Challenge'},
+    'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
+    'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
+    'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
+}
+
+from lang import Lang  # noqa: E402  (bộ máy chữ chung: shared/lang.py)
+
+_lang = Lang(STRINGS, LANGUAGES)
+t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

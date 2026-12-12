@@ -1,4 +1,4 @@
-"""Test cửa sổ chung với bốn tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
+"""Test cửa sổ chung với năm tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
 import ctypes
 import gc
 import io
@@ -54,6 +54,11 @@ def read_text(path):
         return f.read()
 
 
+# Idle Forge mở được trong test khi đã có app.py và môi trường Python riêng (run.bat trong idle-forge)
+FORGE = os.path.join(os.path.dirname(HERE), 'idle-forge')
+FORGE_READY = all(os.path.exists(os.path.join(FORGE, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
+
+
 class TestPage(hub.Page):
     def command(self):
         return [os.path.join(HERE, 'child.py'), self.folder]
@@ -99,7 +104,7 @@ class HubTest(unittest.TestCase):
         self.lang.stop()
         self.env.stop()
         time.sleep(0.2)
-        self.h = self.shop = self.repeat = self.draft = self.gear = None
+        self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = None
         report._windows.clear()                     # cửa sổ báo lỗi (đã đóng cùng cửa sổ chung) cũng phải dọn ở luồng chính
         report._asked.clear()
         gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
@@ -118,7 +123,7 @@ class HubTest(unittest.TestCase):
         frame = user32.GetParent(root.winfo_id())
         user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)     # GWL_EXSTYLE: WS_EX_LAYERED | WS_EX_TRANSPARENT
         self.h = hub.Hub(root, self.settings, page=TestPage)
-        self.shop, self.repeat, self.draft, self.gear = self.h.pages
+        self.shop, self.repeat, self.draft, self.gear, self.forge = self.h.pages
         return self.h
 
     @staticmethod
@@ -206,6 +211,46 @@ class HubTest(unittest.TestCase):
                 hub.reopen()
                 self.wait(lambda: h.root.state() == 'normal', what='restore from the notification area')
                 self.assertFalse(h.tray_hidden)
+            finally:
+                h.close(force=True)
+
+    def test_tray_balloon_when_a_run_ends(self):
+        """Cửa sổ chung ẩn ở khay: tool chạy xong / dừng vì lỗi thì báo một lần bằng bong bóng; người dùng tự dừng hoặc cửa sổ
+        đang hiện thì không báo. Bấm vào bong bóng mở lại cửa sổ chung ở đúng tool đó."""
+        h = self.open(tool='secret-shop', accepted=[])
+        shown = []
+
+        def run(page, *steps):
+            for color, busy in steps:
+                h.tool_said(page, {'status': [color, color], 'busy': busy})
+
+        with mock.patch.object(ctypes.windll.shell32, 'Shell_NotifyIconW', return_value=True), \
+                mock.patch.object(hub.Tray, 'notify', lambda tray, title, body: shown.append((title, body)) or True):
+            try:
+                h.tray_var.set(True)
+                h.toggle_close_tray()
+                h.close()                                               # thu xuống khay
+                self.assertTrue(h.tray_hidden)
+                run(self.repeat, ('ok', True), ('ok', False))           # chạy xong
+                self.assertEqual(shown, [('Auto Repeat Battle', 'Run finished')])
+                run(self.forge, ('ok', True), ('bad', False))           # dừng vì lỗi
+                self.assertEqual(shown[1:], [("Artena's Idle Forge", 'Stopped: please check')])
+                del shown[:]
+                run(self.repeat, ('ok', True), ('warn', True), ('warn', False))     # tự dừng: Đang dừng -> Đã dừng
+                run(self.shop, ('ok', True), ('warn', True), ('ok', False))         # Secret Shop: Đang dừng -> Xong
+                run(self.shop, ('accent', True), ('muted', False))                  # quét xong
+                self.assertEqual(shown, [])
+                h.tool_said(self.repeat, {'busy': True})
+                h.tool_ended(self.repeat, 1)                            # tool thoát vì lỗi giữa lúc đang chạy
+                self.assertEqual(shown, [('Auto Repeat Battle', 'Stopped: please check')])
+                h.balloon_clicked()                                     # bấm vào bong bóng: mở lại ở tool đó
+                self.wait(lambda: h.root.state() == 'normal', what='restore from the balloon')
+                self.assertFalse(h.tray_hidden)
+                self.assertIs(h.page, self.repeat)
+                del shown[:]
+                run(self.forge, ('ok', True), ('ok', False))            # cửa sổ đang hiện: không báo thêm
+                run(self.forge, ('ok', True), ('bad', False))
+                self.assertEqual(shown, [])
             finally:
                 h.close(force=True)
 
@@ -340,6 +385,11 @@ class HubTest(unittest.TestCase):
         h.select(self.repeat)
         h.again.invoke()
         self.assertEqual(hub.load_settings(self.settings)['accepted'], ['auto-repeat-battle'])      # ghi ngay, lần sau không hỏi lại
+        self.assertIn('idle-forge', hub.CLICKERS)
+        h.select(self.forge)                                                        # Idle Forge cũng tự bấm: hỏi trước
+        self.assertEqual(shown(), warning(self.forge))
+        self.assertIsNone(self.forge.proc)
+        h.select(self.repeat)
         self.wait(lambda: self.repeat.ready, what='mở sau khi đồng ý')
         self.pump()
         self.fits(self.repeat)
@@ -542,6 +592,18 @@ class HubTest(unittest.TestCase):
         h.set_language('en')
         self.close_all()
 
+    @unittest.skipUnless(FORGE_READY, 'idle-forge: chưa có app.py hoặc .venv (chạy run.bat trong idle-forge một lần)')
+    def test_idle_forge(self):
+        h = self.open(tool='idle-forge')
+        self.ready(self.forge)
+        self.fits(self.forge)
+        self.assertEqual(self.ask(self.forge, 'out = a.lang_box.master.winfo_manager()'), '')   # ngôn ngữ: menu dưới Arky
+        self.assertEqual(self.ask(self.forge, 'out = app.i18n.t("opt_sell")'), 'Sell items')
+        h.set_language('vi')
+        self.wait(lambda: self.ask(self.forge, 'out = app.i18n.t("opt_sell")') == 'Bán đồ', what='Idle Forge đổi ngôn ngữ theo')
+        h.set_language('en')
+        self.close_all()
+
     def test_two_tools_pin_the_game(self):
         """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
         self.open(tool='secret-shop')
@@ -628,7 +690,9 @@ class HubTest(unittest.TestCase):
             json.dump({'accepted': hub.CLICKERS}, f)
         for key, busy in (('secret-shop', 'a.ready_window = a.check_admin = a.ensure_game_size = lambda: True; a.pin_var.set(False); a.tracker_var.set(True); a.start()'),
                           ('auto-repeat-battle', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()'),
-                          ('draft-helper', '')):
+                          ('draft-helper', ''),
+                          *([('idle-forge', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')]
+                            if FORGE_READY else [])):
             with open(os.path.join(self.tmp, key + '.cmd'), 'w', encoding='utf-8') as f:
                 f.write(busy)
             host = subprocess.Popen([sys.executable, os.path.join(HERE, 'host.py'), self.settings, key], stdout=subprocess.PIPE, text=True)
@@ -704,7 +768,7 @@ class HubTest(unittest.TestCase):
                                                                                        hub.PALETTES['dark']))
             self.assertIn('old_version', rw.widgets)                                # bản mới nhất: kết quả đã lưu, không hỏi mạng
             for line in ('Secret Shop: not open', 'Auto Repeat Battle: not open', 'Draft Helper: not open', 'Gear Check: not open',
-                         'Last error: none'):
+                         "Artena's Idle Forge: not open", 'Last error: none'):
                 self.assertIn('\n' + line, rw.details)
             self.assertEqual(rw.ctx['make_file'](False), [('logs/' + n, os.path.join(hub.LOGS, n), True)
                                                           for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
@@ -999,10 +1063,10 @@ class DocsTest(unittest.TestCase):
     không dùng thành ngữ (người đọc tiếng Anh không phải tiếng mẹ đẻ, bản dịch máy hiểu sai). Một danh sách cho cả bộ tool."""
     IDIOMS = ('coin toss', 'your call', 'pays off', 'plays out', 'chơi thử')
     ROOT = os.path.dirname(HERE)
-    TOOLS = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check')
+    TOOLS = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge')
 
     def english_strings(self, tool):
-        """Chữ tiếng Anh trong i18n.py của `tool` (nạp riêng theo đường dẫn: bốn tool đều có module tên i18n)."""
+        """Chữ tiếng Anh trong i18n.py của `tool` (nạp riêng theo đường dẫn: mọi tool đều có module tên i18n)."""
         import importlib.util
         spec = importlib.util.spec_from_file_location(f'i18n_{tool.replace("-", "_")}', os.path.join(self.ROOT, tool, 'i18n.py'))
         module = importlib.util.module_from_spec(spec)
@@ -1051,12 +1115,12 @@ class VersionTest(unittest.TestCase):
 
 class IconTest(unittest.TestCase):
     def test_icons_in_a_folder_with_vietnamese_letters(self):
-        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Báo lỗi / Góp ý /
+        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Báo lỗi (gồm Góp ý) /
         Ủng hộ vẫn đọc được (cv2.imread trả None với đường dẫn như vậy, khi đó mọi tool lỗi ngay lúc mở)."""
         import ui_style
         folder = tempfile.mkdtemp(suffix='_Đức Nguyễn')
         try:
-            self.assertLessEqual({'github', 'heart', 'bug', 'comment'}, set(ui_style.MASK_ICONS))
+            self.assertLessEqual({'github', 'heart', 'bug'}, set(ui_style.MASK_ICONS))
             for kind in ui_style.MASK_ICONS:
                 shutil.copy2(os.path.join(ui_style.ASSETS, f'icon_{kind}.png'), folder)
             with mock.patch.object(ui_style, 'ASSETS', folder):

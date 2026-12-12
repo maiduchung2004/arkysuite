@@ -1,5 +1,6 @@
-"""UX: chỉ một tool chạy cùng lúc, trạng thái "Đang chờ" khi game thu nhỏ, nhật ký không giật về cuối khi đang đọc,
-ô nhập sai tô đỏ, nhớ vị trí thanh theo dõi, gợi ý cách bắt đầu ở lần đầu. Không đụng tới game thật."""
+"""UX: chỉ một tool chạy cùng lúc, trạng thái "Đang chờ" khi game thu nhỏ (gọi người dùng một lần), nhật ký không giật
+về cuối khi đang đọc, ô nhập sai tô đỏ, nhớ vị trí thanh theo dõi (chú thích nút), công tắc trượt, gợi ý cách bắt đầu ở
+lần đầu. Không đụng tới game thật."""
 import ctypes
 import json
 import os
@@ -11,6 +12,7 @@ import tkinter as tk
 from _common import FakeWindow, e7bot, pump, report, temp_logs, ui_data
 import app
 import i18n
+import ui_style
 
 
 class FakeBot:
@@ -22,6 +24,12 @@ class FakeBot:
 
     def stop(self):
         pass
+
+    def pause(self):
+        self.pause_requested = True
+
+    def resume(self):
+        self.pause_requested = False
 
 
 def main():
@@ -101,7 +109,10 @@ def main():
     game.geometry('1280x720+40+40')
     game.update()
     hwnd = ctypes.windll.user32.GetParent(game.winfo_id())
-    real = (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror)
+    real = (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror, app.attention,
+            ui_style.animations_on)
+    calls = []                          # attention(hwnd, sound): không nháy taskbar / phát âm thật trong test
+    app.attention = lambda hwnd, sound=True: calls.append((hwnd, sound))
     app.GameWindow.find = lambda self: setattr(self, 'hwnd', hwnd) or True
     app.GameWindow.needs_admin = lambda self: False
     app.ShopBot = FakeBot
@@ -156,6 +167,27 @@ def main():
         results.append(('nhật ký: đang đọc ở trên -> không giật; đang ở cuối -> theo dòng mới',
                         bottom >= 0.999 and stayed and a.log_box.yview()[1] >= 0.999, f'{bottom} {stayed}'))
 
+        # 3b. công tắc trượt dùng ui_style.slide_switch: bấm lần hai huỷ lượt trượt đang dở, khung cuối là ảnh thật
+        check = next(w for w, key, *_ in a._texts if key == 'opt_tracker')
+        ui_style.animations_on = lambda: True
+        a.tracker_var.set(not a.tracker_var.get())
+        job1, mid = getattr(check, '_slide_job', None), str(check.cget('style'))
+        a.tracker_var.set(not a.tracker_var.get())
+        job2 = getattr(check, '_slide_job', None)
+        pending = a.root.tk.splitlist(a.root.tk.call('after', 'info'))
+        pump(a.root, 0.3)
+        done = str(check.cget('style')), getattr(check, '_slide_job', 'none')
+        results.append(('công tắc: đang trượt -> khung giữa, bấm lần hai huỷ lượt cũ, xong -> Switch.TCheckbutton',
+                        mid.startswith('A') and job1 and job2 and job1 != job2 and job1 not in pending
+                        and job2 in pending and done == ('Switch.TCheckbutton', None), f'{mid} {job1} {job2} {done}'))
+        ui_style.animations_on = lambda: False         # Windows tắt hiệu ứng: đổi ngay, không trượt
+        a.tracker_var.set(not a.tracker_var.get())
+        instant = str(check.cget('style')), getattr(check, '_slide_job', 'none')
+        a.tracker_var.set(not a.tracker_var.get())
+        results.append(('công tắc: Windows tắt hiệu ứng -> đổi ngay, không hẹn khung nào',
+                        instant == ('Switch.TCheckbutton', None), str(instant)))
+        ui_style.animations_on = real[5]
+
         # 4. ô nhập sai -> tô đỏ đúng ô đó; sửa -> hết đỏ
         a.limit_vars['max_covenant'].set('1,00')        # nhóm số sai
         a.start()
@@ -181,12 +213,39 @@ def main():
         results.append(('thanh theo dõi mở lại đúng chỗ đã kéo tới, vị trí được lưu', pos == (321, 234)
                         and saved == [321, 234], f'{pos} {saved}'))
 
-        # 2b. trạng thái chờ hiện trên giao diện
+        # 5b. nút trên thanh theo dõi có chú thích, đổi theo Tạm dừng / Chạy tiếp và theo ngôn ngữ
+        tips = [a.tr_expand_tip.text, a.tr_pause_tip.text]
+        a.toggle_pause()
+        tips.append(a.tr_pause_tip.text)
+        a.set_language('en')
+        tips += [a.tr_expand_tip.text, a.tr_pause_tip.text]
+        a.toggle_pause()
+        tips.append(a.tr_pause_tip.text)
+        a.set_language('vi')
+        results.append(('thanh theo dõi: chú thích nút mở lại cửa sổ / Tạm dừng / Chạy tiếp, đổi theo ngôn ngữ',
+                        tips == ['Mở lại cửa sổ đầy đủ', 'Tạm dừng', 'Chạy tiếp', 'Show the full window again', 'Resume',
+                                 'Pause'], str(tips)))
+
+        # 2b. trạng thái chờ hiện trên giao diện, gọi người dùng một lần mỗi lượt chờ (nháy thanh theo dõi đang hiện)
         a.bot.stats.status = 'wait_minimized'
         pump(a.root, 0.35)
         results.append(('trạng thái "Đang chờ: game bị thu nhỏ" trên giao diện và thanh theo dõi',
                         'thu nhỏ' in a.status_label.cget('text') and 'thu nhỏ' in a.tr_status.cget('text'),
                         a.tr_status.cget('text')))
+        a.bot.stats.status = 'wait_offscreen'          # cùng lượt chờ, chỉ đổi lý do: không gọi lại
+        pump(a.root, 0.6)
+        a.render_stats(a.bot.stats)                    # vẽ lại (đổi ngôn ngữ, mở thanh theo dõi): không gọi lại
+        once = list(calls)
+        a.bot.stats.status = None
+        pump(a.root, 0.35)
+        a.sound_var.set(False)
+        a.bot.stats.status = 'wait_small'               # lượt chờ mới, tắt âm báo: nháy taskbar, không phát âm
+        pump(a.root, 0.35)
+        a.sound_var.set(True)
+        tracker_hwnd = ctypes.windll.user32.GetAncestor(a.tracker.winfo_id(), 2)
+        results.append(('bot chờ người dùng sửa cửa sổ game -> gọi một lần mỗi lượt chờ, âm theo công tắc âm báo',
+                        once == [(tracker_hwnd, True)] and calls == [(tracker_hwnd, True), (tracker_hwnd, False)],
+                        str(calls)))
         a.bot.stats.status = None
         stats = a.bot.stats
         a.q.put(('finish', 'ok'))
@@ -210,7 +269,8 @@ def main():
                         texts == ['414 / 1,002', '414', '414 / 1,002'], str(texts)))
         a.on_close()
     finally:
-        app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror = real
+        (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror, app.attention,
+         ui_style.animations_on) = real
         owner.destroy()                 # đóng cả cửa sổ game giả
     results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
                     tk._default_root is default_root, repr(tk._default_root)))

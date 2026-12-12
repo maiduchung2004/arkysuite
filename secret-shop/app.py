@@ -29,8 +29,8 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost
 from i18n import t
 from numfmt import UNITS, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
 from steam_window import needs_resize, size_text
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, color_dropdown,
-                      confirm, dark_title_bar, flash_taskbar, mix, play_sound)
+from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention,
+                      color_dropdown, confirm, dark_title_bar, flash_taskbar, mix, play_sound, slide_switch)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
@@ -191,6 +191,7 @@ class App:
         self.run_state = 'idle'             # idle / scanning / running / stopping / done / failed
         self.tracker = None                 # thanh theo dõi thu nhỏ (Toplevel) khi đang chạy
         self.tracker_pos = None             # vị trí cửa sổ chính lúc ẩn đi để hiện thanh theo dõi
+        self.waiting_user = False           # bot đang chờ người dùng sửa cửa sổ game (đã gọi attention một lần)
         self.state_before_scan = 'idle'
         self.hotkey_handle = None
         self.capturing_hotkey = False
@@ -210,7 +211,7 @@ class App:
             self.theme_var.set('light')
         self.style.theme_use('clam')
         self.skin.apply(self.palette())     # ảnh vẽ sẵn (biểu tượng ⓘ...) cần có trước khi dựng giao diện
-        # Báo lỗi / Góp ý (shared/report.py): hai nút góc trên, nút Báo lỗi… ở tab Lịch sử, lời mời sau một lỗi bất ngờ.
+        # Báo lỗi / Góp ý (shared/report.py): nút con bọ góc trên (menu Báo lỗi… / Góp ý…), nút Báo lỗi… ở tab Lịch sử, lời mời sau một lỗi bất ngờ.
         # make_file chạy ở luồng riêng (không đụng widget / biến Tk); busy: bot đang chạy / đang quét thử
         self.last_error = ''                # lỗi bất ngờ gần nhất trong giao diện (report_error)
         self._error_seen = ''               # ... nguyên văn, để lỗi lặp lại liền (mỗi lần poll) chỉ ghi một lần
@@ -230,7 +231,7 @@ class App:
         main.pack(fill='both', expand=True)
 
         # Hàng trên cùng (giống mọi tool trong Arkysuite): trạng thái bên trái; 4 nút cố định bên phải: âm báo khi
-        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền; rồi nhóm liên kết GitHub, Báo lỗi, Góp ý, Ủng hộ
+        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền; rồi nhóm liên kết GitHub, Báo lỗi / Góp ý, Ủng hộ
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, 8))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
@@ -534,7 +535,8 @@ class App:
     def add_switch(self, parent, key, setting, default, lock=True, command=None, pady=0, info=None, var=None):
         """Công tắc gạt (chữ `key`, giá trị đã lưu `setting`, mặc định `default`); `lock`: khoá khi bot đang chạy;
         `info`: hàm của biểu tượng ⓘ đặt ngay sau công tắc; `var`: dùng chung biến của một công tắc khác (cùng cài đặt ở
-        hai chỗ). Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES khung hình (~70 ms) thay vì nhảy ngay. Trả về biến."""
+        hai chỗ). Mỗi lần bật / tắt, núm trượt qua Skin.SWITCH_FRAMES khung hình (~100 ms, ui_style.slide_switch) thay vì
+        nhảy ngay. Trả về biến."""
         var = var or tk.BooleanVar(value=self.settings.get(setting, default))
         if info:
             row = ttk.Frame(parent, style='CardInner.TFrame')
@@ -545,21 +547,10 @@ class App:
         check.pack(side='left' if info else 'top', anchor='w', pady=(pady, 0))
         if info:
             self.info_icon(parent, info)
-        var.trace_add('write', lambda *a: self.slide_switch(check, bool(var.get())))
+        var.trace_add('write', lambda *a: slide_switch(check, bool(var.get())))
         if lock:
             self._settings_widgets.append((check, 'normal'))
         return var
-
-    def slide_switch(self, widget, on, step=0):
-        frames = Skin.SWITCH_FRAMES
-        try:
-            if step >= frames:
-                widget.config(style='Switch.TCheckbutton')      # khung cuối: ảnh bật / tắt theo trạng thái thật
-                return
-            widget.config(style=f'A{step + 1 if on else frames - step}.Switch.TCheckbutton')
-            widget.after(16, self.slide_switch, widget, on, step + 1)
-        except tk.TclError:             # cửa sổ đã đóng giữa chừng
-            pass
 
     def limit_entry(self, parent, key, saved, enabled=None):
         """Ô nhập một giới hạn (chỉ gõ / dán được chữ số + dấu ngăn cách; chữ khác bị chặn); ô trống hiện chữ mờ
@@ -682,6 +673,7 @@ class App:
             self.hotkey_btn.config(text=t('hotkey_press'))
         if self.tracker:
             self.tr_stop.config(text=t('btn_stop'))
+            self.tr_expand_tip.text = t('tip_expand')
         self.stop_btn.config(text=self.stop_text())
         self.show_title()
         self.show_sky_equiv()
@@ -1225,6 +1217,7 @@ class App:
         self.pause_btn.config(text=t('btn_resume' if paused else 'btn_pause'))
         if self.tracker:
             self.tr_pause.config(image=self.skin.bar_image('play' if paused else 'pause'))
+            self.tr_pause_tip.text = t('tip_resume' if paused else 'tip_pause')
 
     def on_close(self):
         """Đang chạy thì yêu cầu dừng và chờ bot hoàn tất thao tác dở dang + ghi lịch sử rồi mới đóng."""
@@ -1266,7 +1259,7 @@ class App:
 
     # ------------------------------------------------------------ báo lỗi / góp ý
     def open_report(self, kind='bug'):
-        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: nút con bọ / bong bóng thoại ở góc trên. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
+        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: menu của nút con bọ ở góc trên. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
         if kind == 'bug':
             self.save_settings()            # file báo lỗi đọc cài đặt đã lưu: lưu trước cho khớp với giao diện lúc này
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
@@ -1388,13 +1381,15 @@ class App:
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')     # thời gian đã chạy
         self.tr_time.pack(side='left', padx=(10, 10))
         # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ
-        ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton',
-                   command=self.hide_tracker).pack(side='right', fill='y')
+        expand = ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton', command=self.hide_tracker)
+        expand.pack(side='right', fill='y')
+        self.tr_expand_tip = Tip(expand, t('tip_expand'))
         self.tr_stop = ttk.Button(frame, text=t('btn_stop'), command=self.stop, style='Danger.TButton')
         self.tr_stop.pack(side='right', fill='y', padx=(0, 6))
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
                                    command=self.toggle_pause)
         self.tr_pause.pack(side='right', fill='y', padx=(0, 6))
+        self.tr_pause_tip = Tip(self.tr_pause, '')      # chữ theo trạng thái: update_pause_btn
         if self.run_state == 'stopping':
             self.tr_stop.config(state='disabled')
             self.tr_pause.config(state='disabled')
@@ -1510,9 +1505,20 @@ class App:
         if label.cget('text') != text:
             label.config(text=text)
 
+    def call_when_waiting(self, s):
+        """Bot đang chạy mà phải chờ người dùng sửa cửa sổ game (thu nhỏ / tràn màn hình / quá nhỏ): gọi người dùng một
+        lần mỗi lượt chờ (nháy taskbar 3 lần + âm nhẹ nếu bật âm báo). Không gọi lại khi vẽ lại cùng lượt chờ."""
+        waiting = bool(self.bot) and s is not None and s.status in ('wait_minimized', 'wait_offscreen', 'wait_small')
+        if waiting and not self.waiting_user:
+            # đang hiện thanh theo dõi thì cửa sổ chính bị ẩn: nháy thanh theo dõi (có trên taskbar)
+            attention(ctypes.windll.user32.GetAncestor((self.tracker or self.root).winfo_id(), 2),   # GA_ROOT
+                      sound=self.sound_var.get())
+        self.waiting_user = waiting
+
     def render_stats(self, s):
         self.last_stats = s
         self.render_status()
+        self.call_when_waiting(s)
         if s is None:
             for label in self.card_values.values():
                 label.config(text='0')

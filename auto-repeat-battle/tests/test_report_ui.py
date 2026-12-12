@@ -1,15 +1,17 @@
 """Báo lỗi / Góp ý trong Auto Repeat Battle (08/12, shared/report.py):
-- 2 nút ở góc trên (con bọ, bong bóng thoại) nằm giữa GitHub và Ủng hộ, chú thích tiếng Anh / tiếng Việt khi rê chuột;
-- bấm mở cửa sổ báo lỗi của tool: thông tin kỹ thuật riêng (cỡ cửa sổ game, cài đặt chạy, lý do dừng gần nhất), màu nền và
+- 1 nút ở góc trên (con bọ, gộp Báo lỗi + Góp ý như bản Android, 12/12) nằm giữa GitHub và Ủng hộ, chú thích tiếng Anh /
+  tiếng Việt khi rê chuột; bấm mở menu Báo lỗi… / Góp ý…;
+- chọn một mục mở cửa sổ báo lỗi của tool: thông tin kỹ thuật riêng (cỡ cửa sổ game, cài đặt chạy, lý do dừng gần nhất), màu nền và
   ngôn ngữ đang dùng, file báo lỗi = log của 3 lần chạy gần nhất + logs/app_error.log (không có ảnh game);
 - lỗi bất ngờ trong giao diện: vẫn ghi logs/app_error.log, mời báo lỗi một lần mỗi lần chạy, không bao giờ mời khi đang
   chạy (khi đó: hộp thoại báo lỗi cũ, và lần mời vẫn còn cho lỗi sau);
-- trong cửa sổ chung: nút góc mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ (menu Báo lỗi… / Góp ý… dưới Arky đã bỏ, 08/12);
+- trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ (menu Báo lỗi… / Góp ý… dưới Arky đã bỏ, 08/12);
 - ô khoá (vd. ô Mua tối đa của hàng Leif) mờ theo màu c['disabled'] của bảng màu, như Secret Shop, ở cả nền sáng và tối;
 - thanh nút rộng thêm vẫn vừa cỡ cửa sổ cố định (TOOL_SIZE) ở tỉ lệ 100 % và 150 %, cả hai ngôn ngữ, mọi chữ trạng thái.
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm (cả %LOCALAPPDATA%), không đụng tới game. Không mở trình duyệt, không
 chạy chương trình nào, không chép vào clipboard thật (report.open_link / copy_text / reveal, webbrowser.open và
-subprocess.Popen là hàm giả); hộp thoại là hàm giả; mọi cửa sổ con gần như trong suốt."""
+subprocess.Popen là hàm giả); hộp thoại là hàm giả; mọi cửa sổ con gần như trong suốt; menu của nút góc không hiện thật
+(choose: tk_popup giả)."""
 import json
 import os
 import subprocess
@@ -79,6 +81,23 @@ def write(path, text):
         f.write(text)
 
 
+def choose(button, index):
+    """Bấm nút Báo lỗi rồi chọn mục `index` của menu (0 = Báo lỗi…, 1 = Góp ý…); trả về chữ các mục. tk_popup thật chạy vòng
+    lặp riêng tới khi menu đóng (treo bài test): thay tạm bằng hàm chỉ ghi lại menu."""
+    menus, real = [], tk.Menu.tk_popup
+    tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
+    try:
+        button.invoke()
+    finally:
+        tk.Menu.tk_popup = real
+    menu = menus[-1]
+    labels = [menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)]
+    if index is not None:
+        menu.invoke(index)
+    menu.destroy()
+    return labels
+
+
 def safe(results, name, check):
     """Chạy một nhóm kiểm tra; lỗi (vd. bản cũ: thanh chưa có nút Báo lỗi) thành một dòng FAIL, không dừng cả bài."""
     try:
@@ -90,25 +109,28 @@ def safe(results, name, check):
 def bar_checks(a, results):
     bar = a.bar
     order = [next(k for k, w in bar.buttons.items() if w is slave) for slave in bar.frame.pack_slaves()]
-    results.append(('thanh của tool: GitHub, Báo lỗi, Góp ý, Ủng hộ sau 4 nút góc',
-                    order == list(IconBar.ORDER) + ['github', 'report', 'feedback', 'sponsor'], str(order)))
-    images = [str(bar.buttons[k].cget('image')[0]) for k in ('report', 'feedback')]
-    results.append(('nút Báo lỗi vẽ con bọ, nút Góp ý vẽ bong bóng thoại', images == ['skin_icon_bug', 'skin_icon_comment'],
-                    ' | '.join(images)))
+    results.append(('thanh của tool: GitHub, Báo lỗi, Ủng hộ sau 4 nút góc (không còn nút Góp ý riêng)',
+                    order == list(IconBar.ORDER) + ['github', 'report', 'sponsor'] and 'feedback' not in bar.buttons,
+                    str(order)))
+    image = str(bar.buttons['report'].cget('image')[0])
+    results.append(('nút Báo lỗi vẽ con bọ', image == 'skin_icon_bug', image))
 
-    def tips():
-        got = []
-        for key in ('report', 'feedback'):
-            bar.buttons[key].event_generate('<Enter>')
-            got.append(bar.link_tips[key].text)
-            bar.buttons[key].event_generate('<Leave>')     # rời chuột ngay: không mở cửa sổ chú thích
-        return tuple(got)
-    got = tips()
-    results.append(('chú thích tiếng Anh khi rê chuột', got == ('Report a problem', 'Send feedback'), ' | '.join(got)))
+    def tip():
+        bar.buttons['report'].event_generate('<Enter>')
+        text = bar.link_tips['report'].text
+        bar.buttons['report'].event_generate('<Leave>')     # rời chuột ngay: không mở cửa sổ chú thích
+        return text
+    got = tip()
+    results.append(('chú thích tiếng Anh khi rê chuột', got == 'Report a problem or send feedback', got))
+    got = choose(bar.buttons['report'], None)
+    results.append(('bấm Báo lỗi -> menu Report a problem… / Send feedback…', got == ['Report a problem…', 'Send feedback…'],
+                    str(got)))
     a.set_language('vi')
     a.root.update()
-    got = tips()
-    results.append(('đổi sang tiếng Việt -> chú thích tiếng Việt', got == ('Báo lỗi', 'Góp ý'), ' | '.join(got)))
+    got = tip()
+    results.append(('đổi sang tiếng Việt -> chú thích tiếng Việt', got == 'Báo lỗi hoặc góp ý', got))
+    got = choose(bar.buttons['report'], None)
+    results.append(('đổi sang tiếng Việt -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…'], str(got)))
 
 
 def window_checks(a, results):
@@ -122,10 +144,10 @@ def window_checks(a, results):
     write(os.path.join(os.environ['LOCALAPPDATA'], 'Arkysuite', 'settings.json'), json.dumps({'latest': '9.9.9'}))
     REC.opened.clear()
     REC.copied.clear()
-    a.bar.buttons['report'].invoke()
+    choose(a.bar.buttons['report'], 0)
     win = report.window(KEY)
     rw = win.report
-    results.append(('bấm Báo lỗi -> cửa sổ Báo lỗi của tool, tiếng Việt, theo cửa sổ tool',
+    results.append(('menu Báo lỗi… -> cửa sổ Báo lỗi của tool, tiếng Việt, theo cửa sổ tool',
                     (rw.kind, win.title(), rw.ctx['tool'], rw.c is a.skin.colors) == ('bug', 'Báo lỗi', 'Auto Repeat Battle', True),
                     f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}'))
     details = rw.widgets['details_box'].get('1.0', 'end')
@@ -200,9 +222,9 @@ def window_checks(a, results):
 
     a.toggle_theme()                            # nền tối: cửa sổ Góp ý mở theo màu nền đang dùng
     a.root.update()
-    a.bar.buttons['feedback'].invoke()
+    choose(a.bar.buttons['report'], 1)
     new = report.window(KEY)
-    results.append(('bấm Góp ý -> cửa sổ Báo lỗi đóng, cửa sổ Góp ý mở theo nền tối',
+    results.append(('menu Góp ý… -> cửa sổ Báo lỗi đóng, cửa sổ Góp ý mở theo nền tối',
                     new is not None and new.report.kind == 'idea' and not win.winfo_exists()
                     and new.report.c['bg'] == PALETTES['dark']['bg'] and new.title() == 'Góp ý',
                     f'{new.report.kind if new else None} | {new.title() if new else ""}'))
@@ -281,7 +303,7 @@ def entry_checks(a, results):
 
 
 def hub_checks(results):
-    """Tool đang chạy trong cửa sổ chung: nút góc mở cửa sổ báo lỗi của chính tool (đủ thông tin, file báo lỗi, ngôn ngữ
+    """Tool đang chạy trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool (đủ thông tin, file báo lỗi, ngôn ngữ
     chung), bấm lại vẫn chỉ một cửa sổ. Menu Báo lỗi… / Góp ý… dưới Arky đã bỏ (08/12): tool không còn đặt hub.on_report."""
     with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:
         json.dump({'language': 'en', 'theme': 'light', 'pin_game': False}, f)
@@ -291,25 +313,25 @@ def hub_checks(results):
         hub.update()
         results.append(('trong cửa sổ chung: tool không còn nhận menu Báo lỗi / Góp ý (không đặt hub.on_report)',
                         a.hub is hub and 'on_report' not in vars(hub), str(sorted(k for k in vars(hub) if k.startswith('on_')))))
-        a.bar.buttons['report'].invoke()
+        choose(a.bar.buttons['report'], 0)
         hub.update()
         win = report.window(KEY)
         rw = win.report if win else None
-        results.append(('nút Báo lỗi trong cửa sổ chung -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
+        results.append(('menu Báo lỗi… trong cửa sổ chung -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
                         rw is not None and (rw.kind, win.title(), rw.ctx is a.report_ctx, rw.c is a.skin.colors)
                         == ('bug', 'Báo lỗi', True, True) and 'file_create' in rw.widgets,
                         f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}' if rw else 'không có cửa sổ'))
-        a.bar.buttons['report'].invoke()        # bấm lại nút góc: vẫn chỉ một cửa sổ báo lỗi
+        choose(a.bar.buttons['report'], 0)      # chọn lại Báo lỗi… ở nút góc: vẫn chỉ một cửa sổ báo lỗi
         hub.update()
         # cửa sổ còn ở trang đầu được dựng lại cho thông tin mới (report.open_report), nhưng vẫn chỉ có một cửa sổ
         opened = [w for w in hub.winfo_children() if getattr(w, 'report', None) and w.winfo_exists()]
-        results.append(('bấm lại nút góc -> vẫn đúng một cửa sổ Báo lỗi',
+        results.append(('chọn lại Báo lỗi… -> vẫn đúng một cửa sổ Báo lỗi',
                         len(opened) == 1 and report.window(KEY) is opened[0] and opened[0].report.kind == 'bug',
                         str(opened)))
-        a.bar.buttons['feedback'].invoke()
+        choose(a.bar.buttons['report'], 1)
         hub.update()
         new = report.window(KEY)
-        results.append(('nút Góp ý trong cửa sổ chung -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea'
+        results.append(('menu Góp ý… trong cửa sổ chung -> cửa sổ Góp ý của tool', new is not None and new.report.kind == 'idea'
                         and new.title() == 'Góp ý', f'{new.report.kind} | {new.title()}' if new else 'không có cửa sổ'))
         if new:
             new.report.close()
@@ -337,8 +359,8 @@ def width_checks(results):
                 a.status_label.config(text=f'●  {app.t("st_waiting")}')
                 a.root.update()
                 pill = a.status_label.winfo_x() + a.status_label.winfo_width()
-                mapped = all(a.bar.buttons[k].winfo_ismapped() for k in ('report', 'feedback'))
-                results.append((f'{label} {lang}: 2 nút mới hiện, hàng trên vừa cửa sổ, cửa sổ vẫn đúng cỡ chung',
+                mapped = a.bar.buttons['report'].winfo_ismapped()
+                results.append((f'{label} {lang}: nút Báo lỗi hiện, hàng trên vừa cửa sổ, cửa sổ vẫn đúng cỡ chung',
                                 mapped and not too_wide and a.bar.frame.winfo_x() >= pill
                                 and a.root.winfo_reqwidth() <= px(TOOL_SIZE[0]) and a._min_size[0] == px(TOOL_SIZE[0])
                                 and a.root.winfo_width() == px(TOOL_SIZE[0]),

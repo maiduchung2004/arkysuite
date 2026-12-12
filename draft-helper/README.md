@@ -59,9 +59,9 @@ per hero and the heroes you struggle against. The official page keeps only 100 m
 keep playing, and an interrupted update continues later; the number of players is under *Advanced*). Automatic update is off by
 default.
 
-**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug and speech bubble buttons at the top right open a small
-window, and from there your browser on a GitHub form or the report page (to send privately, without an account). The buttons are
-hidden while the window shows only the suggestions; see [Problems and ideas](../README.md#problems-and-ideas). Nothing is posted
+**Report a problem** and **Send feedback** (introduced in 1.4.0): the bug button at the top right opens a menu with **Report a
+problem** and **Send feedback**. Each one opens a small window, and from there your browser on a GitHub form or the report page (to
+send privately, without an account). The button is hidden while the window shows only the suggestions; see [Problems and ideas](../README.md#problems-and-ideas). Nothing is posted
 until you press the send button there; the technical details shown in the window travel in the link your browser opens. Your
 account name and number are never added, and recorded draft pictures, which show both players' names, go into the report file
 only if you tick them.

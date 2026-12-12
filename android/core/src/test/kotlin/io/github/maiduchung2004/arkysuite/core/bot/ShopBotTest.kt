@@ -289,6 +289,19 @@ class ShopBotTest {
         assertFalse("no frame dump of another app", "dump_error" in g.diagTags)
     }
 
+    // 12b: the accessibility service runs but has seen no window yet (after a reinstall)
+    @Test fun gateNoSignalFromGame() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.onTop = false
+        g.topPkg = ForegroundGate.NO_SIGNAL
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.GAME_NO_SIGNAL, r)
+        assertEquals(m, 0, g.tapperCalls)
+        assertTrue(m, g.logs.any { it.key == "log_gate_blocked" && it.args == listOf(ForegroundGate.NO_SIGNAL) })
+        assertFalse("no frame dump of another app", "dump_error" in g.diagTags)
+    }
+
     // 13a
     @Test fun refreshConfirmNotSent() {
         val g = FakeGame()

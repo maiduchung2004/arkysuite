@@ -152,12 +152,25 @@ enum class StopReason(val key: String, val isError: Boolean) {
     REFRESH_UNVERIFIED("err_refresh_unverified", true), CONNECTION("err_connection", true),
     RESOURCE_LOW("err_resource_low", true), SCREEN_CHANGED("err_screen_changed", true),
     NO_CAPTURE("err_no_capture", true), CAPTURE_STOPPED("err_capture_stopped", true),
-    GAME_NOT_ON_TOP("err_game_not_on_top", true), TOUCH_BUSY("err_touch", true),
+    GAME_NOT_ON_TOP("err_game_not_on_top", true), GAME_NO_SIGNAL("err_game_no_signal", true),
+    TOUCH_BUSY("err_touch", true),
     TAP_FAILED("err_tap_failed", true), UNCERTAIN_BUY("err_uncertain_buy", true),
     UNCERTAIN_REFRESH("err_uncertain_refresh", true), UNREADABLE_BALANCE("err_unreadable_balance", true),
     TOO_SMALL("err_too_small", true), UNSUPPORTED_SCREEN("err_unsupported_screen", true),
     SCREEN_OFF("err_screen_off", true),
-    UNEXPECTED("err_unexpected", true)
+    UNEXPECTED("err_unexpected", true),
+
+    // Idle Forge (IdleForgeBot). Arguments are listed in IdleForgeBot's class doc; an argument starting with '@' is
+    // the name of another string resource that :app resolves (screen, button, no-tap area and job names).
+    FORGE_TIME_UP("stop_forge_time_up", false), FORGE_NOT_FORGE("err_forge_not_forge", true),
+    FORGE_SCREEN_CHANGED("err_forge_screen_changed", true), FORGE_FORBIDDEN_TAP("err_forge_forbidden_tap", true),
+    FORGE_UNEXPECTED("err_forge_unexpected", true), FORGE_NO_EFFECT("err_forge_no_effect", true),
+    FORGE_FEVER_NO_EFFECT("err_forge_fever_no_effect", true),
+    FORGE_FEVER_IGNORED_TIRED("err_forge_fever_ignored_tired", true), FORGE_POPUP_STUCK("err_forge_popup_stuck", true),
+    FORGE_SELL_FAILED("err_forge_sell_failed", true), FORGE_SELL_NOT_LESS("err_forge_sell_not_less", true),
+    FORGE_UPGRADE_NO_CHANGE("err_forge_upgrade_no_change", true),
+    FORGE_CONNECTION("err_forge_connection", true), FORGE_UNKNOWN_POPUP("err_forge_unknown_popup", true),
+    FORGE_UNKNOWN_SCREEN("err_forge_unknown_screen", true), FORGE_CHALLENGE_STUCK("err_forge_challenge_stuck", true),
 }
 
 /** A stop with a reason. [args] are pre-formatted strings for the string resource named [StopReason.key]
