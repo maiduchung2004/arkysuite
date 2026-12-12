@@ -34,6 +34,11 @@ interface ForgeVision {
     fun lock(img: Img): ForgeLock
 
     fun screen(img: Img): ForgeScreen?
+
+    /** The frame shows Artena's Idle Forge for sure (two marks or more: the main screen, the Upgrade panel, a known
+     *  popup or Challenge screen), read on the current layout or, before the lock, the provisional one for this
+     *  width. [layout] does not change. Used only to reopen a gate shut by a late window event. */
+    fun gameVisible(img: Img): Boolean
     fun popup(img: Img): ForgeScreen?
     /** The Challenge result popup [kind] sits where Back / Confirm are tapped: its title and "Tap to close." are
      *  within [ForgeLayout.POPUP_TOL] px of their PC x plus c. */

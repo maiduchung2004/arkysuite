@@ -22,32 +22,45 @@ class TapService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = WeakReference(this)
+        homePackages = findHomePackages()
         A11yForegroundGate.reload(this)
     }
+
+    /** The home-screen apps (MAIN/HOME, the manifest's <queries> entry): they cover the whole screen and MIUI's
+     *  sends a late window event as it stops behind the game ([staleToken]). */
+    private fun findHomePackages(): Set<String> = runCatching {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.queryIntentActivities(home, 0).mapNotNull { it.activityInfo?.packageName }.toSet()
+    }.getOrDefault(emptySet())
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         var pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString()
+        val raw = pkg
         if (pkg == packageName) {
             // Only the floating panel (an overlay window, not a full-screen app) keeps the gate as it is. Our own
             // activities (MainActivity, OnboardingActivity, their dialogs) are full-screen and
             // close the gate, so no tap planned on an older game frame can land on them; the game's own
             // window-state event reopens it when it comes back. The debug build's fake shop (DebugShopActivity)
             // counts as the "game" under a pseudo package for the AVD smoke test.
-            if (cls == null) return
             pkg = when {
+                cls == null -> null
                 BuildConfig.DEBUG && cls.endsWith(".DebugShopActivity") -> Prefs.DEBUG_GAME_PACKAGE
                 isOwnScreen(cls) -> packageName
-                else -> return
-            }
+                else -> null
+            } ?: return note(raw, cls, event.isFullScreen, false)
         } else if (!shouldTrackWindow(event.isFullScreen, cls)) {
             // Ignore small non-fullscreen system/vendor overlays (e.g. Xiaomi Game Turbo, gesture bars, screen
             // recording pills, toasts) so they do not overwrite the game package while the game stays in front.
-            return
+            return note(raw, cls, event.isFullScreen, false)
         }
-        topPackage = pkg
-        topClass = cls
+        note(raw, cls, event.isFullScreen, true)
+        synchronized(Companion) {
+            topPackage = pkg
+            topClass = cls
+            eventSeq++
+        }
         // Remember the game's real package so the main screen can bring the game back after the capture consent
         // (moveTaskToBack alone shows it without any window event: SPEC 5.1).
         if (pkg != packageName && pkg != Prefs.DEBUG_GAME_PACKAGE && pkg != Prefs.lastGamePackage(this) &&
@@ -68,8 +81,11 @@ class TapService : AccessibilityService() {
 
     private fun lost() {
         if (instance?.get() === this) instance = null
-        topPackage = null
-        topClass = null
+        synchronized(Companion) {
+            topPackage = null
+            topClass = null
+            eventSeq++
+        }
         for (l in lostListeners) runCatching { l.run() }
     }
 
@@ -116,6 +132,59 @@ class TapService : AccessibilityService() {
         /** Class name of the last tracked window event (for diagnostics). */
         @Volatile var topClass: String? = null
             private set
+
+        /** Counts every change of [topPackage] (window event, service lost, [confirmGame]). Guarded by Companion. */
+        private var eventSeq = 0L
+
+        @Volatile private var homePackages: Set<String> = emptySet()
+
+        private const val RECENT_MAX = 8
+        private val recent = ArrayDeque<String>()
+        private val clockFmt = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US)
+
+        /** Keep the window event for the run log ([recentEvents]). */
+        private fun note(pkg: String, cls: String?, fullScreen: Boolean, tracked: Boolean) {
+            synchronized(recent) {          // SimpleDateFormat is not thread-safe: formatted under the lock
+                recent.addLast("${clockFmt.format(java.util.Date())} $pkg ($cls) full=$fullScreen " +
+                    if (tracked) "tracked" else "ignored")
+                while (recent.size > RECENT_MAX) recent.removeFirst()
+            }
+        }
+
+        fun recentEvents(): List<String> = synchronized(recent) { recent.toList() }
+
+        /**
+         * A token while the gate is shut by a window known to send a late event after the game came back: a home-screen
+         * app (MIUI's launcher as it stops behind the game) or one of our own full-screen screens (after it launched
+         * the game). Both cover the whole screen, so the game cannot be in the frame while one of them really is in
+         * front. Null for anything else (another app, a dialog, the shade, no event yet).
+         */
+        fun staleToken(): Long? = synchronized(Companion) {
+            val svc = instance?.get() ?: return null
+            val pkg = topPackage ?: return null
+            if (pkg == svc.packageName || pkg in homePackages) eventSeq else null
+        }
+
+        /** [eventSeq] when the frames last showed the game under a late event ([confirmGame]); -1 = never. */
+        private var confirmedSeq = -1L
+
+        /** The frames showed the game while [staleToken] stayed [token]: the game counts as in front until the next
+         *  window event (any event moves [eventSeq]). Needs no stored game package. False when another event came
+         *  meanwhile; nothing changes then. */
+        fun confirmGame(token: Long): Boolean {
+            val svc = instance?.get() ?: return false
+            val top: String?
+            synchronized(Companion) {
+                if (eventSeq != token || instance?.get() !== svc) return false
+                confirmedSeq = eventSeq
+                top = topPackage
+            }
+            note(top ?: "-", "(game seen in the frames)", true, true)
+            return true
+        }
+
+        /** The frames showed the game after the last window event ([confirmGame]). */
+        fun gameConfirmed(): Boolean = synchronized(Companion) { confirmedSeq == eventSeq && instance?.get() != null }
 
         /** Called (on the main thread) when the service is turned off or unbound. */
         val lostListeners = CopyOnWriteArrayList<Runnable>()

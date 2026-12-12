@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.forge
 
+import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
@@ -7,6 +8,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.FakeClock
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.bot.Tapper
 import io.github.maiduchung2004.arkysuite.core.bot.TouchWatch
@@ -207,7 +209,11 @@ class FakeForge(
 
     // ------------------------------------------------------------------ BotIO parts
     val frames = object : FrameSource {
+        override fun peek(): Img? = if (portraitWhileAway && !gate.gameOnTop()) null else grab()
+
         override fun grab(): Img? {
+            // CaptureFrameSource in relock mode: portrait frames for 3 s stop the run (SCREEN_CHANGED)
+            if ((portraitWhileAway || refuseWhileAway) && !gate.gameOnTop()) throw BotError(StopReason.SCREEN_CHANGED, listOf("-"))
             grabs++
             if (grabs > 400_000) throw AssertionError("runaway: too many grabs")
             onGrab(grabs)
@@ -403,7 +409,32 @@ class FakeForge(
         override fun gameOnTop(): Boolean = onTop && clock.t >= offTopUntil
         override fun topPackage(): String? =
             if (gameOnTop()) "com.stove.epic7.google" else offTopPackage
+        override fun staleToken(): Long? = if (!gameOnTop() && staleAway) staleSeq else null
+        override fun confirmGame(token: Long): Boolean {
+            confirmCalls++
+            if (gameOnTop() || !staleAway || token != staleSeq) return false
+            onTop = true
+            offTopUntil = 0
+            staleAway = false
+            staleSeq++
+            return true
+        }
+        override fun recentEvents(): List<String> = listOf("$offTopPackage tracked")
     }
+
+    /** The gate is shut by a window known to send a late event (the home screen, our own screen): the frames may reopen
+     *  it (ForegroundGate.staleToken). [staleSeq] is that window event's token; bump it for a newer event. */
+    var staleAway = false
+    /** While the gate is shut the display is portrait: grab() stops the run like CaptureFrameSource, peek() is null. */
+    var portraitWhileAway = false
+    /** While the gate is shut a landscape app of another size is in front: grab() and peek() stop the run. */
+    var refuseWhileAway = false
+    var staleSeq = 1L
+    var confirmCalls = 0
+    /** While the gate is shut, the frames show the forge (true: a late event) or the other app (false). */
+    var forgeVisibleWhileAway = true
+    /** States read by gameVisible while the gate is shut. */
+    val visibleChecks = mutableListOf<String>()
 
     /** What the gate reports while the game is away (ForegroundGate.NO_SIGNAL = the service saw no window yet). */
     var offTopPackage = "com.android.launcher"
@@ -482,6 +513,15 @@ class FakeForge(
             "challenge_failed" -> ForgeScreen.CHALLENGE_FAILED
             "challenge_success" -> ForgeScreen.CHALLENGE_SUCCESS
             else -> null
+        }
+
+        override fun gameVisible(img: Img): Boolean {
+            val st = snap(img).state
+            if (!gate.gameOnTop()) {
+                visibleChecks.add(st)
+                if (!forgeVisibleWhileAway) return false
+            }
+            return screen(img) in ForgeScreen.SURE
         }
 
         override fun popup(img: Img): ForgeScreen? = popupOf(snap(img).state)
