@@ -39,7 +39,7 @@ trên thanh tác vụ; khi bạn tự bấm dừng thì tool im lặng. Thanh ti
 | Challenge | Khi 4 chấm dưới **Challenge** đều xanh, tool mở popup và chỉ bấm **Challenge** nếu nút đang sáng; nếu không, tool đóng popup và xem lại sau. Trong lúc đánh Challenge tool không bấm gì. Thắng thì bấm **Confirm**; thua thì bấm **Back** (không bao giờ bấm **Retry**) và đánh lại sau 1 phút, khi đã mua hết nâng cấp |
 | FEVER | Bấm vòng **FEVER** khi hiện 100% và Artena còn ít nhất khoảng 1/4 thể lực (game bỏ qua FEVER lúc Artena mệt) |
 | Nhận Mission | Khi thẻ Mission ở góc trên bên phải sáng viền (nhiệm vụ đã xong), tool bấm thẻ một lần để nhận thưởng |
-| Request | Khi nút **Request** có chấm cam (đã xong một Request ở tab *Daily Delivery*), tool mở popup và bấm một lần vào thẻ đã xong đầu tiên bên trái: game trao thưởng của mọi Request đã xong cùng lúc. Sau đó tool đóng popup. Request chỉ nhận được một lần mỗi ngày trong game: nhận xong thì tool không mở Request nữa tới giờ reset hằng ngày của **Máy chủ** đã chọn, kể cả khi mở lại tool. Không có gì để nhận thì 5 phút sau tool xem lại. Tool không bao giờ mở tab *Special Delivery* |
+| Request | Khi nút **Request** có chấm cam (đã xong một Request ở tab *Daily Delivery*), tool mở popup và bấm một lần vào thẻ đã xong đầu tiên bên trái: game trao thưởng của mọi Request đã xong cùng lúc. Sau đó tool đóng popup. Request chỉ nhận được một lần mỗi ngày trong game: nhận xong thì tool không mở Request nữa tới giờ reset hằng ngày của **Máy chủ** đã chọn, kể cả khi mở lại tool. Không có gì để nhận thì 5 phút sau tool xem lại. Tool không bao giờ mở tab *Special Delivery*, và không nhận gì nếu popup đang ở tab đó |
 
 Tool cũng đóng các popup *Forge Level Up*, *Crafting Info*, *Storage* và *Request* bằng *Tap to close.*
 
