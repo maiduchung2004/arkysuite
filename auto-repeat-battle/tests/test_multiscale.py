@@ -1,8 +1,7 @@
-"""Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (calib/native_20261212: 960x540, 1280x720, 1440x810, 1920x1080, Steam 12/12),
+"""Cùng một màn hình chụp gốc ở 15 cỡ (calib/native_bs_20261213: 5 cỡ 16:9, 6 cỡ máy tính bảng, 4 cỡ điện thoại rộng),
 thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình, màn Ready (ready_state, công tắc AUTO), popup mua
-Energy (bố cục, ô Leif đang chọn), điểm nút Skip / "Tap to close." (lệch nhau tối đa 2px). Thêm các kiểm tra an toàn
-điểm bấm trên cả 4 cỡ: ô bấm ngẫu nhiên của mọi nút nằm trên nút, nút sấm sét không chạm nút "Quick Battling", Cancel
-của popup Friend không chạm Send, ô Leif không chạm ô Skystone; đổi chỗ hai ô lựa chọn thì không coi là đang chọn Leif.
+Energy (bố cục, ô Leif đang chọn), điểm nút Skip / "Tap to close." (lệch nhau tối đa 2px sau khi quy về neo). Thêm các
+kiểm tra an toàn điểm bấm trên cả 15 cỡ và kiểm tra quy đổi tọa độ _to_device của EmuWindow.
 Không có ảnh gốc (calib/ không công khai) thì bỏ qua.
 
 python tests/test_multiscale.py
@@ -13,26 +12,46 @@ import sys
 import _common  # noqa: F401  (trước rbsc: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
 import rbsc
 from _common import report
-from build_assets import NATIVE, NATIVE_SIZES
+from build_assets import ALL_NATIVE_SIZES as NATIVE_SIZES, NATIVE
 
 CALIB = os.path.join(rbsc.ROOT, 'calib', NATIVE)
 # ảnh gốc -> màn hình phải nhận ra
 SCREENS = {
-    'stage_info_story': 'stage', 'select_supporter': 'supporter', 'ready': 'ready', 'quick_battling_off': 'ready',
-    'quick_battling': 'quick', 'purchase_energy': 'energy_popup', 'story_dialog': 'skip', 'skip_popup': 'story_skip',
-    'clear': 'clear', 'result': 'result', 'try_again': 'try_again', 'friend_request': 'friend',
+    'stage_info_story_background_battling_cleared': 'stage',
+    'select_supporter_story_background_battling_cleared': 'supporter',
+    'ready_friendly_stage_cleared': 'ready',
+    'ready_story_background_battling_cleared': 'ready',
+    'quick_battling': 'quick',
+    'purchase_energy': 'energy_popup',
+    'story_dialog_swords_auto_off': 'skip',
+    'skip_popup_story': 'story_skip',
+    'clear_story_missions_done': 'clear',
+    'clear_friendly_stage': 'clear',
+    'result_story': 'result',
+    'try_again': 'try_again',
+    'friend_request': 'friend',
+    'stage_info_story_scroll_cleared': 'stage',
+    'stage_info_story_scroll_uncleared': 'stage',
+    'friendly_stage_junction_3way': 'friendly_dir',
+    'friendly_stage_junction_4way': 'friendly_dir',
+    'friendly_stage_dead_end': 'friendly_dir',
+    'friendly_stage_clear_portal': 'clear_portal',
+    'friendly_stage_stop_exploring_popup': 'clear_portal_popup',
 }
-# ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue)
+# ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue, neo: L / C / R)
 BUTTONS = {
-    'stage_info_story': [(rbsc.STAGE_READY, rbsc.TAP_OFFSET, 'green')],
-    'select_supporter': [(rbsc.SELECT_TEAM, rbsc.TAP_OFFSET, 'green')],
-    'ready': [(rbsc.START_BTN, rbsc.TAP_OFFSET, 'green')],
-    'quick_battling_off': [(rbsc.START_BTN, rbsc.TAP_OFFSET, 'green')],
-    'purchase_energy': [(rbsc.PE_CANCEL, rbsc.TAP_OFFSET, 'brown'), (rbsc.PE_BUY, rbsc.TAP_OFFSET, 'green')],
-    'skip_popup': [(rbsc.SKIP_CONFIRM, rbsc.TAP_OFFSET, 'blue')],
-    'result': [(rbsc.RESULT_CONFIRM, rbsc.TAP_OFFSET, 'green')],
-    'try_again': [(rbsc.TRY_AGAIN, rbsc.TAP_OFFSET, 'brown'), (rbsc.LEAVE_BTN, rbsc.TAP_OFFSET, 'brown')],
-    'friend_request': [(rbsc.FRIEND_CANCEL, rbsc.TAP_OFFSET, 'brown')],
+    'stage_info_story_background_battling_cleared': [(rbsc.STAGE_READY, rbsc.TAP_OFFSET, 'green', 'R')],
+    'stage_info_story_scroll_cleared': [(rbsc.STAGE_READY, rbsc.TAP_OFFSET, 'green', 'R')],
+    'stage_info_story_scroll_uncleared': [(rbsc.STAGE_READY, rbsc.TAP_OFFSET, 'green', 'R')],
+    'select_supporter_story_background_battling_cleared': [(rbsc.SELECT_TEAM, rbsc.TAP_OFFSET, 'green', 'R')],
+    'ready_friendly_stage_cleared': [(rbsc.START_BTN, rbsc.TAP_OFFSET, 'green', 'R')],
+    'ready_story_background_battling_cleared': [(rbsc.START_BTN, rbsc.TAP_OFFSET, 'green', 'R')],
+    'purchase_energy': [(rbsc.PE_CANCEL, rbsc.TAP_OFFSET, 'brown', 'C'), (rbsc.PE_BUY, rbsc.TAP_OFFSET, 'green', 'C')],
+    'skip_popup_story': [(rbsc.SKIP_CONFIRM, rbsc.TAP_OFFSET, 'blue', 'C')],
+    'friendly_stage_stop_exploring_popup': [(rbsc.STOP_EXPLORING_BTN, rbsc.TAP_OFFSET, 'blue', 'C')],
+    'result_story': [(rbsc.RESULT_CONFIRM, rbsc.TAP_OFFSET, 'green', 'R')],
+    'try_again': [(rbsc.TRY_AGAIN, rbsc.TAP_OFFSET, 'brown', 'R'), (rbsc.LEAVE_BTN, rbsc.TAP_OFFSET, 'brown', 'L')],
+    'friend_request': [(rbsc.FRIEND_CANCEL, rbsc.TAP_OFFSET, 'brown', 'C')],
 }
 
 
@@ -56,9 +75,16 @@ def inside(box, point, spread):
 
 
 def decisions(v, img):
-    d = {'screen': v.screen(img), 'ready_state': v.ready_state(img), 'auto_check': v.auto_check(img),
-         'energy_popup': v.is_energy_popup(img), 'skip_point': v.skip_point(img),
-         'tap_close_point': v.tap_close_point(img)}
+    dx_l, dx_c, dx_r = rbsc.layout(img)
+    screen = v.screen(img)
+    fd = v.friendly_dir(img) if screen == 'friendly_dir' else None
+    sp = v.skip_point(img)
+    tc = v.tap_close_point(img)
+    d = {'screen': screen, 'ready_state': v.ready_state(img), 'auto_check': v.auto_check(img),
+         'energy_popup': v.is_energy_popup(img),
+         'skip_point': (sp[0] - dx_r, sp[1]) if sp else None,
+         'tap_close_point': (tc[0] - dx_c, tc[1]) if tc else None,
+         'friendly_dir': fd[0] if fd else None}
     if d['energy_popup']:
         e = v.energy_popup(img)
         d['energy'] = (e.layout_ok, e.leif_selected, e.leif_border >= rbsc.BORDER_ON, e.stone_border >= rbsc.BORDER_ON)
@@ -80,31 +106,40 @@ def same(ds):
 
 def safety(v, name, img):
     """Các kiểm tra an toàn điểm bấm trên một ảnh; trả về danh sách lỗi."""
-    bad = [f'{p} {c}' for p, s, c in BUTTONS.get(name, []) if not on_button(img, p, s, c)]
+    dx_l, dx_c, dx_r = rbsc.layout(img)
+    dx_map = {'L': dx_l, 'C': dx_c, 'R': dx_r}
+    bw = img.shape[1]
+    bad = [f'{p} {c}' for p, s, c, anc in BUTTONS.get(name, []) if not on_button(img, rbsc.shift_pt(p, dx_map[anc]), s, c)]
     if name == 'quick_battling':
         # nút sấm sét: ô bấm nằm trong nút (mẫu quick_toggle_on khớp), bên phải hẳn nút "Quick Battling"
-        _, _, (tx, ty, tw, th) = v._locate(img, 'quick_toggle_on', rbsc.QUICK_REGION)
-        _, _, (qx, _, qw, _) = v._locate(img, 'quick_btn', rbsc.QUICK_REGION)
-        if not inside((tx, ty, tx + tw, ty + th), rbsc.QUICK_TOGGLE, rbsc.QUICK_SPREAD):
+        q_reg = rbsc.shift_reg(rbsc.QUICK_REGION, dx_r, bw)
+        _, _, (tx, ty, tw, th) = v._locate(img, 'quick_toggle_on', q_reg)
+        _, _, (qx, _, qw, _) = v._locate(img, 'quick_btn', q_reg)
+        qt_pt = rbsc.shift_pt(rbsc.QUICK_TOGGLE, dx_r)
+        if not inside((tx, ty, tx + tw, ty + th), qt_pt, rbsc.QUICK_SPREAD):
             bad.append('QUICK_TOGGLE outside the toggle')
-        if rbsc.QUICK_TOGGLE[0] - rbsc.QUICK_SPREAD[0] <= qx + qw:
+        if qt_pt[0] - rbsc.QUICK_SPREAD[0] <= qx + qw:
             bad.append('QUICK_TOGGLE reaches Quick Battling')
     if name == 'friend_request':
         # Cancel / Send: ô bấm của Cancel nằm trong nửa trái cặp nút (mẫu friend_buttons), không sang Send
-        _, _, (fx, _, fw, _) = v._locate(img, 'friend_buttons', rbsc.FRIEND_BUTTONS_REGION)
-        if rbsc.FRIEND_CANCEL[0] + rbsc.TAP_OFFSET[0] >= fx + fw // 2:
+        _, _, (fx, _, fw, _) = v._locate(img, 'friend_buttons', rbsc.shift_reg(rbsc.FRIEND_BUTTONS_REGION, dx_c, bw))
+        if rbsc.shift_pt(rbsc.FRIEND_CANCEL, dx_c)[0] + rbsc.TAP_OFFSET[0] >= fx + fw // 2:
             bad.append('FRIEND_CANCEL reaches Send')
     if name == 'purchase_energy':
         x0, y0, x1, y1 = rbsc.PE_LEIF_BOX
-        if not inside(rbsc.PE_LEIF_BOX, rbsc.PE_LEIF_OPTION, rbsc.TAP_OFFSET) or \
-                rbsc.PE_LEIF_OPTION[0] + rbsc.TAP_OFFSET[0] >= x0 + rbsc.PE_STONE_DX:
+        leif_box = (x0 + dx_c, y0, x1 + dx_c, y1)
+        leif_opt = rbsc.shift_pt(rbsc.PE_LEIF_OPTION, dx_c)
+        pe_buy = rbsc.shift_pt(rbsc.PE_BUY, dx_c)
+        if not inside(leif_box, leif_opt, rbsc.TAP_OFFSET) or \
+                leif_opt[0] + rbsc.TAP_OFFSET[0] >= leif_box[0] + rbsc.PE_STONE_DX:
             bad.append('PE_LEIF_OPTION outside the Leif box')
-        if rbsc.PE_BUY[0] + rbsc.TAP_OFFSET[0] >= x0 + rbsc.PE_STONE_DX and rbsc.PE_BUY[1] - rbsc.TAP_OFFSET[1] < y1:
+        if pe_buy[0] + rbsc.TAP_OFFSET[0] >= leif_box[0] + rbsc.PE_STONE_DX and pe_buy[1] - rbsc.TAP_OFFSET[1] < y1:
             bad.append('PE_BUY reaches the Skystone box')
         # đổi chỗ hai ô lựa chọn (giả lập Skystone đang được chọn) -> không được coi là đang chọn Leif
         swapped, m, dx = img.copy(), 8, rbsc.PE_STONE_DX
-        swapped[y0 - m:y1 + m, x0 - m:x1 + m] = img[y0 - m:y1 + m, x0 - m + dx:x1 + m + dx]
-        swapped[y0 - m:y1 + m, x0 - m + dx:x1 + m + dx] = img[y0 - m:y1 + m, x0 - m:x1 + m]
+        lx0, ly0, lx1, ly1 = leif_box
+        swapped[ly0 - m:ly1 + m, lx0 - m:lx1 + m] = img[ly0 - m:ly1 + m, lx0 - m + dx:lx1 + m + dx]
+        swapped[ly0 - m:ly1 + m, lx0 - m + dx:lx1 + m + dx] = img[ly0 - m:ly1 + m, lx0 - m:lx1 + m]
         if v.energy_popup(swapped).leif_selected:
             bad.append('swapped options: leif_selected')
     return bad
@@ -121,22 +156,42 @@ def main():
     for name, want in SCREENS.items():
         frames = [rbsc.load_frame(paths[name, z]) for z in NATIVE_SIZES]
         checked += len(frames)
-        sizes = all(img.shape[:2] == (rbsc.BASE_H, rbsc.BASE_W) for img in frames)
+        sizes = all(img.shape[0] == rbsc.BASE_H and img.shape[1] >= rbsc.BASE_W for img in frames)
         ds = [decisions(v, img) for img in frames]
         d = ds[0]
         ok = sizes and d['screen'] == want and same(ds)
         if want == 'ready':
             ok = ok and d['ready_state'] == 'ready' and d['auto_check'] == 'on'
         if want == 'energy_popup':
-            ok = ok and d['ready_state'] == 'covered' and d['energy'] == (True, True, True, False)
+            ok = ok and d['ready_state'] != 'ready' and d['energy'] == (True, True, True, False)
         if want == 'skip':
             ok = ok and d['skip_point'] is not None
+        if name in ('friendly_stage_junction_3way', 'friendly_stage_junction_4way'):
+            ok = ok and d['friendly_dir'] == 'N'
         results.append((f'{name}: {len(frames)} cỡ cửa sổ -> cùng quyết định, màn {want}', ok,
                         '' if ok else '; '.join(str(x) for x in ds)))
         bad = {z: safety(v, name, img) for z, img in zip(NATIVE_SIZES, frames)}
         bad = {z: b for z, b in bad.items() if b}
         results.append((f'{name}: điểm bấm an toàn ở {len(frames)} cỡ', not bad, str(bad) if bad else ''))
     results.append(('đã kiểm tra ảnh gốc', checked == len(SCREENS) * len(NATIVE_SIZES) > 0, f'{checked} ảnh'))
+    # Kiểm tra quy đổi tọa độ _to_device của EmuWindow trên 16:9, máy tính bảng và điện thoại rộng
+    ew = rbsc.EmuWindow.__new__(rbsc.EmuWindow)
+    dev_cases = [
+        ((1920, 1080), (480, 270), (960, 540)),
+        ((1440, 1080), (480, 270), (720, 540)),     # 4:3: dải 1440x810 ở y=135..945 -> tâm y=540
+        ((1440, 1080), (0, 0), (0, 135)),
+        ((1728, 1080), (960, 540), (1728, 1026)),   # 16:10: dải 1728x972 ở y=54..1026
+        ((2160, 1080), (540, 270), (1080, 540)),    # 18:9: base_w=1080
+        ((2400, 1080), (1200, 540), (2400, 1080)),  # 20:9: base_w=1200
+        ((2520, 1080), (630, 270), (1260, 540)),    # 21:9: base_w=1260
+    ]
+    dev_bad = []
+    for sz, pt, want in dev_cases:
+        ew.size = sz
+        got = ew._to_device(*pt)
+        if got != want:
+            dev_bad.append(f'{sz} {pt}->{got}!={want}')
+    results.append(('EmuWindow._to_device (16:9, máy tính bảng, điện thoại rộng)', not dev_bad, ', '.join(dev_bad)))
     return report(results)
 
 

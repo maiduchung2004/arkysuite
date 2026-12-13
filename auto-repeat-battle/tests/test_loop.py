@@ -17,37 +17,40 @@ from rbsc import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
 
 import cv2  # noqa: E402
 
-REC = os.path.join(CALIB, 'record_20261125_085053')
-USER = os.path.join(CALIB, 'user_20261125')
+BS = os.path.join(CALIB, 'native_bs_20261213')
 
 
-def frame(name, folder=REC):
+def frame(name, folder=BS):
     return load_frame(os.path.join(folder, name))
 
 
 FRAMES = {
-    'ready': frame('0001_085053_screen.png'),
-    'battle': frame('0020_085438_screen.png'),
-    'clear': frame('0038_085458_screen.png'),
-    'result': frame('0041_085809_screen.png'),
-    'try_again': frame('0043_085810_screen.png'),
-    'supporter': frame('0045_085813_click_834_499.png'),
-    'energy_popup': frame('purchase_energy.png', USER),
+    'ready': frame('ready_story_background_battling_cleared_960x540.png'),
+    'battle': frame('battle_auto_on_960x540.png'),
+    'clear': frame('clear_story_missions_done_960x540.png'),
+    'result': frame('result_story_960x540.png'),
+    'try_again': frame('try_again_960x540.png'),
+    'supporter': frame('select_supporter_story_background_battling_cleared_960x540.png'),
+    'energy_popup': frame('insufficient_energy_960x540.png'),
     'tap_close': frame('friendship_level_up.png', os.path.join(CALIB, 'live_20261125_popups')),
 }
 REC2 = os.path.join(CALIB, 'record_20261125_162412')
-FRAMES['stage'] = frame('0001_162412_screen.png', REC2)
+FRAMES['stage'] = frame('stage_info_story_background_battling_cleared_960x540.png')
 FRAMES['loading'] = frame('0003_162418_screen.png', REC2)      # Select Supporter đang tải danh sách
-FRAMES['quick'] = frame('quick_battling.png', os.path.join(CALIB, 'live_20261125_popups'))
-FRAMES['friend'] = frame('friend_request.png', os.path.join(CALIB, 'live_20261125_popups'))
+FRAMES['quick'] = frame('quick_battling_960x540.png')
+FRAMES['friend'] = frame('friend_request_960x540.png')
 # game mất kết nối (ảnh Secret Shop 15/11): vòng xoay chờ server, rồi dải "There was a connection error..."
 CONN = os.path.join(CALIB, 'steam_scaled_960x540')
 FRAMES['spinner'] = frame('connection_loading_960x540.png', CONN)
 FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', CONN)
-# cảnh truyện giữa lúc auto (26/11) + popup xác nhận bỏ qua
-STORY = os.path.join(CALIB, 'user_20261126_story')
-FRAMES['story'] = frame('story.png', STORY)
-FRAMES['story_skip'] = frame('skip_popup.png', STORY)
+# cảnh truyện giữa lúc auto + popup xác nhận bỏ qua
+FRAMES['story'] = frame('story_dialog_swords_auto_off_960x540.png')
+FRAMES['story_skip'] = frame('skip_popup_story_960x540.png')
+# Friendly Stage: 3 ngã (ưu tiên hướng đỏ N), cổng Clear Portal và popup Stop Exploring
+FRAMES['friendly_dir'] = frame('friendly_stage_junction_3way_960x540.png')
+FRAMES['clear_portal'] = frame('friendly_stage_clear_portal_960x540.png')
+FRAMES['clear_portal_popup'] = frame('friendly_stage_stop_exploring_popup_960x540.png')
+FRIENDLY_N = rbsc.Vision().friendly_dir(FRAMES['friendly_dir'])[1]
 TAP_CLOSE_POINT = rbsc.Vision().tap_close_point(FRAMES['tap_close'])
 BUTTONS = {             # màn hiện tại -> (nút đúng, màn kế tiếp)
     'ready': (rbsc.START_BTN, 'battle'),
@@ -58,6 +61,9 @@ BUTTONS = {             # màn hiện tại -> (nút đúng, màn kế tiếp)
     'tap_close': (TAP_CLOSE_POINT, 'result'),
     'stage': (rbsc.STAGE_READY, 'loading'),
     'quick': (rbsc.QUICK_TOGGLE, 'ready'),
+    'friendly_dir': (FRIENDLY_N, 'clear_portal'),
+    'clear_portal': (rbsc.CLEAR_PORTAL_TAP, 'clear_portal_popup'),
+    'clear_portal_popup': (rbsc.STOP_EXPLORING_BTN, 'clear'),
     'friend': (rbsc.FRIEND_CANCEL, 'result'),
     'story': (rbsc.Vision().skip_point(FRAMES['story']), 'story_skip'),       # nút Skip tìm thấy ở góc trên phải
     'story_skip': (rbsc.SKIP_CONFIRM, 'battle'),
@@ -145,7 +151,9 @@ class FakeWindow:
                  else [rbsc.TRY_AGAIN, rbsc.LEAVE_BTN] if self.state == 'try_again'
                  else [rbsc.STAGE_READY, rbsc.NEXT_STAGE_BTN] if self.state == 'stage'
                  else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
-        tol = {'quick': rbsc.QUICK_SPREAD, 'story': rbsc.STORY_SPREAD}.get(self.state, rbsc.TAP_OFFSET)  # nút nhỏ: lệch ít
+        tol = {'quick': rbsc.QUICK_SPREAD, 'story': rbsc.STORY_SPREAD,
+               'friendly_dir': rbsc.FRIENDLY_DIR_SPREAD, 'clear_portal': rbsc.FRIENDLY_DIR_SPREAD}.get(
+            self.state, rbsc.TAP_OFFSET)  # nút nhỏ: lệch ít
         near = [p for p in known if abs(bx - p[0]) <= tol[0] and abs(by - p[1]) <= tol[1]]
         assert len(near) == 1, f'{self.state}: cú bấm {raw} không thuộc đúng một nút'
         bx, by = near[0]
@@ -191,9 +199,13 @@ class FakeWindow:
             self.state, self.quick = 'quick', False
             return
         if self.state == 'stage':
+            if getattr(self, 'view_story', False):
+                self.view_story = False
+                self.state = 'story'
+                return
             self.state, self.loading_until = 'loading', time.time() + 1.0     # tải danh sách supporter 1 giây
             return
-        if self.state == 'story_skip':
+        if self.state == 'story_skip' and nxt == 'clear':
             self.state, self.battle_until = 'battle', time.time() + 0.5
             return
         if self.state == 'clear' and self.minimize:
@@ -317,7 +329,7 @@ def main():
 
     # 10) chưa chọn supporter (màn Ready không có công tắc AUTO): vẫn chạy, nhắc 1 lần trong log
     saved_ready = FRAMES['ready']
-    FRAMES['ready'] = frame('ready_no_supporter.png', USER)
+    FRAMES['ready'] = frame('ready_no_supporter_960x540.png')
     win = FakeWindow()
     bot, logs = run(win, runs=2)
     FRAMES['ready'] = saved_ready
@@ -537,6 +549,39 @@ def main():
     good = bot.result == 'Xong 1 trận.' and prepared == [1] and any('MaaTouch' in m for m in logs)
     print('OK  ' if good else 'FAIL', 'giả lập (via_adb):', bot.result, f'prepare={prepared}')
     ok &= good
+
+    # 17) Chế độ Cốt truyện gặp bàn View Story: bấm View Story -> Skip -> Confirm -> quay về màn stage -> sang bàn kế
+    orig_stage = FRAMES['stage']
+    view_stage = frame('stage_info_story_scroll_cleared_960x540.png')
+    old_skip = BUTTONS['story_skip']
+    try:
+        FRAMES['stage'] = view_stage
+        BUTTONS['story_skip'] = (rbsc.SKIP_CONFIRM, 'stage')
+        win = FakeWindow(start='stage')
+        win.view_story = True
+        win.stage_frames, win.stage_idx = [view_stage, orig_stage], 0
+        bot, logs = run(win, runs=1, mode='story')
+        seq = [st for st, _ in win.clicks]
+        good = bot.result == 'Đã qua 1 bàn.' and seq[:4] == ['stage', 'story', 'story_skip', 'stage']
+        print('OK  ' if good else 'FAIL', 'View Story -> sang bàn kế:', bot.result, seq)
+        ok &= good
+    finally:
+        FRAMES['stage'] = orig_stage
+        BUTTONS['story_skip'] = old_skip
+
+    # 18) Friendly Stage: vào trận -> ưu tiên hướng đỏ N -> Clear Portal -> Stop Exploring -> CLEAR -> MVP
+    old_ready = BUTTONS['ready']
+    try:
+        BUTTONS['ready'] = (rbsc.START_BTN, 'friendly_dir')
+        win = FakeWindow(start='ready')
+        bot, logs = run(win, runs=1)
+        seq = [st for st, _ in win.clicks]
+        good = (bot.result == 'Xong 1 trận.'
+                and seq == ['ready', 'friendly_dir', 'clear_portal', 'clear_portal_popup', 'clear', 'result'])
+        print('OK  ' if good else 'FAIL', 'Friendly Stage (hướng đỏ -> Clear Portal):', bot.result, seq)
+        ok &= good
+    finally:
+        BUTTONS['ready'] = old_ready
     return ok
 
 

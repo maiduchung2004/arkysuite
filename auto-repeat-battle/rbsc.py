@@ -28,7 +28,7 @@ import numpy as np
 import win32api
 
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
-from adb_game import restore_emulator
+from adb_game import AdbError, AdbGame, restore_emulator
 import steam_window
 # dùng ở đây và để app.py, build_assets.py, tests nhập từ rbsc như trước
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
@@ -107,6 +107,21 @@ STORY_SPREAD = (8, 6)
 SKIP_TEXT_REGION = (308, 208, 656, 279)
 SKIP_BUTTONS_REGION = (298, 303, 666, 388)
 SKIP_CONFIRM = (560, 345)
+# Friendly Stage: cổng Clear Portal ở giữa màn, popup xác nhận Stop Exploring, và 4 nút hướng N / W / E / S
+CLEAR_PORTAL_REGION = (400, 140, 560, 270)
+CLEAR_PORTAL_TAP = (478, 255)
+CLEAR_PORTAL_TITLE_REGION = (380, 130, 580, 195)
+CLEAR_PORTAL_BUTTONS_REGION = (295, 325, 665, 415)
+STOP_EXPLORING_BTN = (560, 370)
+FRIENDLY_DIR_REGIONS = {
+    'N': (60, 154, 130, 224),
+    'W': (60, 348, 130, 418),
+    'E': (829, 154, 899, 224),
+    'S': (829, 348, 899, 418),
+}
+FRIENDLY_DIR_THRESHOLD = 0.72
+FRIENDLY_DIR_RED_PX = 20
+FRIENDLY_DIR_SPREAD = (12, 12)
 # Game mất kết nối (giống Secret Shop, ảnh 15/11): dải xanh "There was a connection error..." -> chạm vào dải
 # (CONNECTION_TAP) để game kết nối lại. Phép nhận dải và các CONN_* nằm ở shared/steam_window.py.
 CONNECTION_RETAP = 3.0                   # dải vẫn còn thì chạm lại sau ngần ấy giây
@@ -188,17 +203,71 @@ class Finished(Exception):
     """Dừng bình thường (hết Energy, đạt giới hạn Leif...)."""
 
 
+MAX_CONTENT_W = 1184       # chiều rộng nội dung tối đa của E7 ở chiều cao 540 (~2368x1080); rộng hơn có viền 2 bên
+
+
 def to_base(img):
-    """Thu ảnh về khung chuẩn như khi bot chụp (INTER_AREA; ảnh rộng hơn 16:9 giữ tỉ lệ, cao BASE_H). Đúng cỡ thì giữ nguyên."""
+    """Thu ảnh về khung chuẩn như khi bot chụp: ~16:9 -> 960x540; máy tính bảng (hẹp hơn 16:9) cắt dải 16:9 ở giữa rồi
+    thu về 960x540; điện thoại rộng (>16:9) giữ tỉ lệ với cao 540. Đúng cỡ thì giữ nguyên."""
     h, w = img.shape[:2]
-    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + 0.01 else (BASE_W, BASE_H)
-    return img if (w, h) == size else cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+    if w / h < BASE_W / BASE_H - 0.02:
+        band = round(w * BASE_H / BASE_W)
+        y0 = (h - band) // 2
+        img = img[y0:y0 + band]
+        h = band
+    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + 0.02 else (BASE_W, BASE_H)
+    if (w, h) == size:
+        return img
+    return cv2.resize(img, size, interpolation=cv2.INTER_AREA if h > BASE_H else cv2.INTER_LINEAR)
+
+
+def layout(img):
+    """Độ dời ngang (dx_l, dx_c, dx_r) của 3 nhóm neo trái / giữa / phải trên ảnh đã qua to_base()."""
+    bw = img.shape[1]
+    bar = max(0, (bw - MAX_CONTENT_W) // 2)
+    return bar, (bw - BASE_W) // 2, (bw - bar) - BASE_W
+
+
+def shift_reg(region, dx, bw):
+    x0, y0, x1, y1 = region
+    return max(0, x0 + dx), y0, min(bw, x1 + dx), y1
+
+
+def shift_pt(point, dx):
+    return point[0] + dx, point[1]
 
 
 def load_frame(path):
     """Ảnh hiệu chỉnh (ảnh gốc nhiều cỡ, hoặc ảnh cũ đã lưu ở khung 966x543) thu về khung chuẩn; None nếu không đọc được."""
     img = imread(path)
     return None if img is None else to_base(img)
+
+
+class EmuWindow(AdbGame):
+    """Cửa sổ giả lập Android (adb_game.AdbGame): hỗ trợ cả màn hình 16:9, máy tính bảng (4:3/16:10) và điện thoại rộng."""
+
+    def capture(self):
+        img = self.capture_raw()
+        if img is None or img.max() < 10:
+            return None
+        self.frame_width = img.shape[1]
+        return to_base(img)
+
+    def _to_device(self, bx, by):
+        w, h = self.size
+        if not w:
+            self.capture_raw()
+            w, h = self.size
+        if not w:
+            raise AdbError('no screen size')
+        if w / h < BASE_W / BASE_H - 0.02:
+            band = round(w * BASE_H / BASE_W)
+            y0 = (h - band) // 2
+            return int(round(bx * w / BASE_W)), y0 + int(round(by * band / BASE_H))
+        if w / h > BASE_W / BASE_H + 0.02:
+            bw = round(w * BASE_H / h)
+            return int(round(bx * w / bw)), int(round(by * h / BASE_H))
+        return int(round(bx * w / BASE_W)), int(round(by * h / BASE_H))
 
 
 # ================================================================== Cửa sổ game
@@ -231,9 +300,10 @@ class EnergyPopup:
 class Vision:
     NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
-             'select_team', 'tap_close', 'stage_ready', 'stage_icons', 'supporter_loading',
+             'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_loading',
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
-             'skip_btn', 'skip_text', 'skip_buttons')
+             'skip_btn', 'skip_text', 'skip_buttons',
+             'clear_portal', 'clear_portal_title', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
 
     def __init__(self):
         self.t = {}
@@ -242,6 +312,7 @@ class Vision:
             if img is None:
                 raise FileNotFoundError(t('err_assets_missing', name=name))
             self.t[name] = img
+        self.g_dir = {k: cv2.cvtColor(self.t[f'dir_{k.lower()}'], cv2.COLOR_BGR2GRAY) for k in FRIENDLY_DIR_REGIONS}
 
     @staticmethod
     def best(img, tmpl, region):
@@ -264,12 +335,15 @@ class Vision:
 
     def ready_state(self, img):
         """'ready': màn Ready không bị che; 'covered': màn Ready bị popup / vòng chờ phủ tối; None: màn khác."""
-        s1, b1 = self._mark(img, 'ready_title', READY_TITLE_REGION)
+        dx_l, _, dx_r = layout(img)
+        bw = img.shape[1]
+        s1, b1 = self._mark(img, 'ready_title', shift_reg(READY_TITLE_REGION, dx_l, bw))
         if s1 < SCREEN_THRESHOLD:
             return None
-        s2, b2 = self._mark(img, 'start_btn', START_REGION)
+        start_reg = shift_reg(START_REGION, dx_r, bw)
+        s2, b2 = self._mark(img, 'start_btn', start_reg)
         if s2 < SCREEN_THRESHOLD:
-            s2, b2 = self._mark(img, 'start_quest_btn', START_REGION)
+            s2, b2 = self._mark(img, 'start_quest_btn', start_reg)
         if s2 < SCREEN_THRESHOLD:
             return None
         return 'ready' if min(b1, b2) > COVERED_BRIGHT else 'covered'
@@ -280,58 +354,77 @@ class Vision:
 
     # Dải xanh "There was a connection error. Please try to connect again." của game, nửa dưới dải trống (dùng chung
     # với Secret Shop: shared/steam_window.py)
-    is_connection_error = staticmethod(steam_window.connection_error)
+    @staticmethod
+    def is_connection_error(img):
+        if img.shape[1] > BASE_W:
+            dx_c = layout(img)[1]
+            img = img[:, dx_c:dx_c + BASE_W]
+        return steam_window.connection_error(img)
 
     def screen(self, img):
         """Tên màn hình đang hiện: 'connection' (game báo mất kết nối), 'energy_popup', 'ready', 'covered' (màn Ready
         bị phủ tối), 'supporter', 'clear', 'result' (màn MVP), 'try_again', hoặc None (đang đánh / chuyển cảnh / màn
         lạ)."""
+        dx_l, dx_c, dx_r = layout(img)
+        bw = img.shape[1]
         if self.is_connection_error(img):
             return 'connection'
         if self.is_energy_popup(img):
             return 'energy_popup'
-        if self.best(img, self.t['skip_text'], SKIP_TEXT_REGION)[0] >= SCREEN_THRESHOLD and \
-                self.best(img, self.t['skip_buttons'], SKIP_BUTTONS_REGION)[0] >= SCREEN_THRESHOLD:
+        if self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
+                self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
             return 'story_skip'
         if self.skip_point(img):
             return 'skip'
-        if all(self.best(img, self.t[name], region)[0] >= SCREEN_THRESHOLD for name, region in (
+        if all(self.best(img, self.t[name], shift_reg(region, dx_c, bw))[0] >= SCREEN_THRESHOLD for name, region in (
                 ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
                 ('friend_buttons', FRIEND_BUTTONS_REGION))):
             return 'friend'
+        if self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
+                self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+            return 'clear_portal_popup'
         if self.tap_close_point(img):
             return 'tap_close'
-        if self._bright_match(img, 'quick_btn', QUICK_REGION) and \
-                self._bright_match(img, 'quick_toggle_on', QUICK_REGION):
+        quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
+        if self._bright_match(img, 'quick_btn', quick_reg) and \
+                self._bright_match(img, 'quick_toggle_on', quick_reg):
             return 'quick'
         state = self.ready_state(img)
         if state:
             return state
-        if self._bright_match(img, 'select_team', SELECT_TEAM_REGION) and \
-                self._bright_match(img, 'supporter_title', SUPPORTER_TITLE_REGION):
+        if self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)) and \
+                self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)):
             # đang tải danh sách supporter: chưa bấm Select Team (coi như đang chuyển cảnh)
-            if self.best(img, self.t['supporter_loading'], SUPPORTER_LOADING_REGION)[0] >= SCREEN_THRESHOLD:
+            if self.best(img, self.t['supporter_loading'], shift_reg(SUPPORTER_LOADING_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
                 return None
             return 'supporter'
-        # độ sáng chỉ xét ở nút Ready (popup phủ tối cả nút); 2 nút tròn nằm trên ảnh nền của bàn, nền tối (Episode 3,
-        # 26/11) làm chúng tối hơn mẫu dù không có popup
-        if self._bright_match(img, 'stage_ready', STAGE_READY_REGION) and \
-                self.best(img, self.t['stage_icons'], STAGE_ICONS_REGION)[0] >= SCREEN_THRESHOLD:
+        # độ sáng chỉ xét ở nút Ready / View Story (popup phủ tối cả nút); 2 nút vuông nằm trên ảnh nền của bàn, nền tối
+        # (Episode 3) làm chúng tối hơn mẫu dù không có popup
+        stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
+        if (self._bright_match(img, 'stage_ready', stage_reg)
+                or self._bright_match(img, 'stage_view_story', stage_reg)) and \
+                self.best(img, self.t['stage_icons'], shift_reg(STAGE_ICONS_REGION, dx_r, bw))[0] >= SCREEN_THRESHOLD:
             return 'stage'
-        if self._bright_match(img, 'result_confirm', RESULT_CONFIRM_REGION) and \
-                self._bright_match(img, 'result_details', RESULT_DETAILS_REGION):
+        if self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw)) and \
+                self._bright_match(img, 'result_details', shift_reg(RESULT_DETAILS_REGION, dx_r, bw)):
             return 'result'
-        if self._bright_match(img, 'try_again', TRY_AGAIN_REGION) and \
-                self._bright_match(img, 'leave_lobby', LEAVE_LOBBY_REGION):
+        if self._bright_match(img, 'try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw)) and \
+                self._bright_match(img, 'leave_lobby', shift_reg(LEAVE_LOBBY_REGION, dx_l, bw)):
             return 'try_again'
-        if self.best(img, self.t['clear_text'], CLEAR_REGION)[0] >= SCREEN_THRESHOLD or \
-                self.best(img, self.t['clear_text_top'], CLEAR_TOP_REGION)[0] >= SCREEN_THRESHOLD:
+        if self.best(img, self.t['clear_text'], shift_reg(CLEAR_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD or \
+                self.best(img, self.t['clear_text_top'], shift_reg(CLEAR_TOP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
             return 'clear'
+        if self._bright_match(img, 'clear_portal', shift_reg(CLEAR_PORTAL_REGION, dx_c, bw)):
+            return 'clear_portal'
+        if self.friendly_dir(img) is not None:
+            return 'friendly_dir'
         return None
 
     def is_screen(self, img, state):
         """Kiểm nhanh ngay trước khi bấm: chỉ so đúng mẫu của màn `state` (~1-2 ms thay vì quét cả ~28 mẫu), nhưng vẫn
         chặn ngay nếu dải mất kết nối hoặc popup mua Energy vừa bật đè lên."""
+        dx_l, dx_c, dx_r = layout(img)
+        bw = img.shape[1]
         if state != 'connection' and self.is_connection_error(img):
             return False
         if state != 'energy_popup' and self.is_energy_popup(img):
@@ -339,58 +432,98 @@ class Vision:
         if state == 'ready':
             return self.ready_state(img) == 'ready'
         if state == 'result':
-            return (self._bright_match(img, 'result_confirm', RESULT_CONFIRM_REGION)
-                    and self._bright_match(img, 'result_details', RESULT_DETAILS_REGION))
+            return (self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw))
+                    and self._bright_match(img, 'result_details', shift_reg(RESULT_DETAILS_REGION, dx_r, bw)))
         if state == 'try_again':
-            return (self._bright_match(img, 'try_again', TRY_AGAIN_REGION)
-                    and self._bright_match(img, 'leave_lobby', LEAVE_LOBBY_REGION))
+            return (self._bright_match(img, 'try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw))
+                    and self._bright_match(img, 'leave_lobby', shift_reg(LEAVE_LOBBY_REGION, dx_l, bw)))
         if state == 'supporter':
-            return (self._bright_match(img, 'select_team', SELECT_TEAM_REGION)
-                    and self._bright_match(img, 'supporter_title', SUPPORTER_TITLE_REGION)
-                    and self.best(img, self.t['supporter_loading'], SUPPORTER_LOADING_REGION)[0] < SCREEN_THRESHOLD)
+            return (self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw))
+                    and self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw))
+                    and self.best(img, self.t['supporter_loading'], shift_reg(SUPPORTER_LOADING_REGION, dx_c, bw))[0] < SCREEN_THRESHOLD)
         if state == 'stage':
-            return (self._bright_match(img, 'stage_ready', STAGE_READY_REGION)
-                    and self.best(img, self.t['stage_icons'], STAGE_ICONS_REGION)[0] >= SCREEN_THRESHOLD)
+            stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
+            return ((self._bright_match(img, 'stage_ready', stage_reg)
+                     or self._bright_match(img, 'stage_view_story', stage_reg))
+                    and self.best(img, self.t['stage_icons'], shift_reg(STAGE_ICONS_REGION, dx_r, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'quick':
-            return (self._bright_match(img, 'quick_btn', QUICK_REGION)
-                    and self._bright_match(img, 'quick_toggle_on', QUICK_REGION))
+            quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
+            return (self._bright_match(img, 'quick_btn', quick_reg)
+                    and self._bright_match(img, 'quick_toggle_on', quick_reg))
         if state == 'friend':
-            return all(self.best(img, self.t[n], r)[0] >= SCREEN_THRESHOLD for n, r in (
+            return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
                 ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
                 ('friend_buttons', FRIEND_BUTTONS_REGION)))
+        if state == 'clear_portal_popup':
+            return (self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'clear_portal':
+            return self._bright_match(img, 'clear_portal', shift_reg(CLEAR_PORTAL_REGION, dx_c, bw))
+        if state == 'friendly_dir':
+            return self.friendly_dir(img) is not None
         if state == 'skip':
             return self.skip_point(img) is not None
         if state == 'story_skip':
-            return (self.best(img, self.t['skip_text'], SKIP_TEXT_REGION)[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['skip_buttons'], SKIP_BUTTONS_REGION)[0] >= SCREEN_THRESHOLD)
+            return (self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'tap_close':
             return self.tap_close_point(img) is not None
         if state == 'clear':
-            return (self.best(img, self.t['clear_text'], CLEAR_REGION)[0] >= SCREEN_THRESHOLD
-                    or self.best(img, self.t['clear_text_top'], CLEAR_TOP_REGION)[0] >= SCREEN_THRESHOLD)
+            return (self.best(img, self.t['clear_text'], shift_reg(CLEAR_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    or self.best(img, self.t['clear_text_top'], shift_reg(CLEAR_TOP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         return self.screen(img) == state
+
+    def friendly_dir(self, img):
+        """Friendly Stage: tìm các nút hướng N/E/S/W; ưu tiên hướng có chữ màu đỏ dẫn ra Clear Portal."""
+        _, dx_c, _ = layout(img)
+        bw = img.shape[1]
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        hits = []
+        for k in ('N', 'E', 'S', 'W'):
+            x0, y0, x1, y1 = shift_reg(FRIENDLY_DIR_REGIONS[k], dx_c, bw)
+            tpl = self.g_dir[k]
+            res = cv2.matchTemplate(g[y0:y1, x0:x1], tpl, cv2.TM_CCOEFF_NORMED)
+            _, score, _, loc = cv2.minMaxLoc(res)
+            if score < FRIENDLY_DIR_THRESHOLD:
+                continue
+            th, tw = tpl.shape[:2]
+            cx, cy = x0 + loc[0] + tw // 2, y0 + loc[1] + th // 2
+            inner = img[cy - 12:cy + 12, cx - 12:cx + 12]
+            r = inner[:, :, 2].astype(np.int16)
+            red_px = int(((r > 160) & (r - inner[:, :, 0] > 100) & (r - inner[:, :, 1] > 50)).sum())
+            hits.append((k, (cx, cy), red_px >= FRIENDLY_DIR_RED_PX))
+        if not hits:
+            return None
+        for hit in hits:
+            if hit[2]:
+                return hit
+        return hits[0]
 
     def skip_point(self, img):
         '''Tâm nút "Skip >" ở góc trên phải nếu đang hiện (sáng: popup phủ lên làm tối nút), ngược lại None.'''
-        score, bright, (x, y, tw, th) = self._locate(img, 'skip_btn', SKIP_CORNER_REGION)
+        dx_r = layout(img)[2]
+        score, bright, (x, y, tw, th) = self._locate(img, 'skip_btn', shift_reg(SKIP_CORNER_REGION, dx_r, img.shape[1]))
         if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
             return None
         return x + tw // 2, y + th // 2
 
     def tap_close_point(self, img):
         """Tâm dòng "Tap to close." nếu đang có popup báo tin, ngược lại None."""
-        score, (x, y) = self.best(img, self.t['tap_close'], TAP_CLOSE_REGION)
+        dx_c = layout(img)[1]
+        score, (x, y) = self.best(img, self.t['tap_close'], shift_reg(TAP_CLOSE_REGION, dx_c, img.shape[1]))
         if score < SCREEN_THRESHOLD:
             return None
         th, tw = self.t['tap_close'].shape[:2]
         return x + tw // 2, y + th // 3          # giữa dòng chữ (mũi tên nằm ở phần dưới ảnh mẫu)
 
     def auto_on(self, img):
-        return self._bright_match(img, 'auto_on', AUTO_REGION)
+        dx_r = layout(img)[2]
+        return self._bright_match(img, 'auto_on', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
 
     def no_supporter(self, img):
         """Màn Ready chưa chọn supporter: ô Supporter trống, không có công tắc AUTO để kiểm tra."""
-        return self._bright_match(img, 'no_supporter', NO_SUPPORTER_REGION)
+        dx_r = layout(img)[2]
+        return self._bright_match(img, 'no_supporter', shift_reg(NO_SUPPORTER_REGION, dx_r, img.shape[1]))
 
     def auto_check(self, img):
         """'on': công tắc AUTO đang bật; 'no_supporter': không có công tắc để xem; 'off': có công tắc mà đang tắt."""
@@ -399,8 +532,10 @@ class Vision:
         return 'no_supporter' if self.no_supporter(img) else 'off'
 
     def is_energy_popup(self, img):
-        return (self.best(img, self.t['pe_subtitle'], PE_SUBTITLE_REGION)[0] >= SCREEN_THRESHOLD
-                and self.best(img, self.t['pe_buttons'], PE_BUTTONS_REGION)[0] >= SCREEN_THRESHOLD)
+        dx_c = layout(img)[1]
+        bw = img.shape[1]
+        return (self.best(img, self.t['pe_subtitle'], shift_reg(PE_SUBTITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                and self.best(img, self.t['pe_buttons'], shift_reg(PE_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
 
     @staticmethod
     def border(img, box):
@@ -416,12 +551,14 @@ class Vision:
         return float(min(np.percentile(e, 10) for e in edges))
 
     def energy_popup(self, img):
+        dx_c = layout(img)[1]
+        bw = img.shape[1]
         x0, y0, x1, y1 = PE_LEIF_BOX
         return EnergyPopup(
-            leif_icon=self.best(img, self.t['pe_leif'], PE_LEIF_REGION)[0],
-            stone_icon=self.best(img, self.t['pe_stone'], PE_STONE_REGION)[0],
-            leif_border=self.border(img, PE_LEIF_BOX),
-            stone_border=self.border(img, (x0 + PE_STONE_DX, y0, x1 + PE_STONE_DX, y1)),
+            leif_icon=self.best(img, self.t['pe_leif'], shift_reg(PE_LEIF_REGION, dx_c, bw))[0],
+            stone_icon=self.best(img, self.t['pe_stone'], shift_reg(PE_STONE_REGION, dx_c, bw))[0],
+            leif_border=self.border(img, (x0 + dx_c, y0, x1 + dx_c, y1)),
+            stone_border=self.border(img, (x0 + dx_c + PE_STONE_DX, y0, x1 + dx_c + PE_STONE_DX, y1)),
         )
 
 
@@ -474,7 +611,7 @@ def small_gray(img):
 
 def stage_title_gray(img):
     """Vùng tên bàn đang chọn ở cột trái màn thông tin bàn (Episode) để biết đã chuyển sang bàn mới chưa."""
-    x0, y0, x1, y1 = STAGE_TITLE_REGION
+    x0, y0, x1, y1 = shift_reg(STAGE_TITLE_REGION, layout(img)[0], img.shape[1])
     return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY).astype(np.int16)
 
 
@@ -717,30 +854,37 @@ class RepeatBot:
     def leif_text(self):
         return f'{self.leif_used}/{self.cfg.max_leif}' if self.cfg.max_leif > 0 else str(self.leif_used)
 
+    @staticmethod
+    def _pt(point, anchor, img):
+        return shift_pt(point, layout(img)[{'L': 0, 'C': 1, 'R': 2}[anchor]])
+
     # --- các bước
     def handle_energy_popup(self, img):
         """Popup Purchase Energy (bấm Start khi thiếu Energy). Trả về True nếu đã mua bằng Leif."""
         v = self.vision
         is_popup = v.is_energy_popup
+        cancel_pt = self._pt(PE_CANCEL, 'C', img)
+        leif_pt = self._pt(PE_LEIF_OPTION, 'C', img)
+        buy_pt = self._pt(PE_BUY, 'C', img)
         allowed = self.cfg.buy_energy_with_leif and not self.leif_limit_reached()
         if not allowed:
-            self.click(PE_CANCEL, is_popup, 'Cancel')
+            self.click(cancel_pt, is_popup, 'Cancel')
             self.wait_for(lambda im: not is_popup(im), 5.0)
             raise Finished(t('done_no_energy_limit', used=self.leif_text()) if self.cfg.buy_energy_with_leif
                            else t('done_no_energy_off'))
         info = v.energy_popup(img)
         if not info.layout_ok:
-            self.click(PE_CANCEL, is_popup, 'Cancel')
+            self.click(cancel_pt, is_popup, 'Cancel')
             raise BotError(t('err_popup_layout') + t('image', path=self.save_debug(img, 'energy_popup_layout')))
         if not info.leif_selected:
-            self.click(PE_LEIF_OPTION, lambda im: is_popup(im) and v.energy_popup(im).layout_ok, t('what_leif'))
+            self.click(leif_pt, lambda im: is_popup(im) and v.energy_popup(im).layout_ok, t('what_leif'))
             img = self.wait_for(lambda im: is_popup(im) and v.energy_popup(im).leif_selected, 3.0)
             if img is None:
-                self.click(PE_CANCEL, is_popup, 'Cancel')
+                self.click(cancel_pt, is_popup, 'Cancel')
                 raise BotError(t('err_leif_select'))
         # Kiểm tra lại ngay trước khi bấm Buy: popup vẫn mở và đang chọn Leif (không bao giờ mua bằng Skystone)
         self.pause(SETTLE_DEFAULT)
-        self.click(PE_BUY, lambda im: is_popup(im) and v.energy_popup(im).leif_selected, 'Buy')
+        self.click(buy_pt, lambda im: is_popup(im) and v.energy_popup(im).leif_selected, 'Buy')
         img = self.wait_for(lambda im: v.screen(im) in ('ready', 'try_again'), SERVER_TIMEOUT)
         if img is None:
             raise BotError(t('err_after_buy') + t('image', path=self.save_debug(self.grab(), 'after_buy')))
@@ -789,14 +933,15 @@ class RepeatBot:
         raise BotError(t('err_stuck', what=what, n=ACT_ATTEMPTS)
                        + t('image', path=self.save_debug(self.grab(), 'stuck')))
 
-    def pass_clear(self):
+    def pass_clear(self, img):
         """Màn CLEAR: chạm vào vùng trống tới khi qua màn."""
         is_clear = lambda im: self.vision.screen(im) == 'clear'
+        clear_pt = self._pt(CLEAR_TAP, 'C', img)
         for i in range(CLEAR_TAPS):
             if self.wait_for(lambda im: not is_clear(im), CLEAR_FIRST if i == 0 else CLEAR_DELAY) is not None:
                 return
             self.pause(0)
-            self.click(CLEAR_TAP, is_clear, t('what_clear'), strict=False)
+            self.click(clear_pt, is_clear, t('what_clear'), strict=False)
         raise BotError(t('err_clear_stuck') + t('image', path=self.save_debug(self.grab(), 'clear_stuck')))
 
     def close_popups(self):
@@ -820,8 +965,9 @@ class RepeatBot:
         before = stage_title_gray(img)
         is_stage = lambda im: self.vision.is_screen(im, 'stage')
         self.pause(SETTLE_DEFAULT)
+        next_pt = self._pt(NEXT_STAGE_BTN, 'L', img)
         for _ in range(2):
-            if not self.click(NEXT_STAGE_BTN, is_stage, 'Next stage', strict=False, spread=NEXT_STAGE_SPREAD):
+            if not self.click(next_pt, is_stage, 'Next stage', strict=False, spread=NEXT_STAGE_SPREAD):
                 return True                     # màn hình đã tự đổi (sang cảnh khác): để vòng lặp xem lại
             changed = self.wait_for(
                 lambda im: not is_stage(im) or np.abs(stage_title_gray(im) - before).mean() > STAGE_CHANGED_DIFF,
@@ -852,7 +998,7 @@ class RepeatBot:
         img = self.grab()
         first = v.screen(img)
         if first not in ('ready', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
-                         'result'):
+                         'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
         if first == 'ready' and v.auto_check(img) == 'off':
             raise BotError(t('err_auto_off_start'))
@@ -902,7 +1048,7 @@ class RepeatBot:
                     raise BotError(t('err_connection', secs=f'{CONNECTION_WAIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'connection')))
                 if time.time() - conn_tapped > CONNECTION_RETAP:
-                    self.click(CONNECTION_TAP, v.is_connection_error, t('what_reconnect'), strict=False)
+                    self.click(self._pt(CONNECTION_TAP, 'C', img), v.is_connection_error, t('what_reconnect'), strict=False)
                     conn_tapped = time.time()
             elif s == 'energy_popup':
                 self.handle_energy_popup(img)
@@ -912,12 +1058,24 @@ class RepeatBot:
                 self.log(t('log_skip_button'))
                 self.act(v.skip_point(img), 'skip', 'Skip', spread=STORY_SPREAD)
             elif s == 'story_skip':
-                self.act(SKIP_CONFIRM, 'story_skip', 'Confirm')
+                self.act(self._pt(SKIP_CONFIRM, 'C', img), 'story_skip', 'Confirm')
                 if story_mode and stage_entered and not in_battle:
                     story_skipped = True
             elif s == 'friend':
                 self.log(t('log_friend_cancel'))
-                self.act(FRIEND_CANCEL, 'friend', 'Cancel')
+                self.act(self._pt(FRIEND_CANCEL, 'C', img), 'friend', 'Cancel')
+            elif s == 'clear_portal_popup':
+                self.log(t('log_stop_exploring'))
+                self.act(self._pt(STOP_EXPLORING_BTN, 'C', img), 'clear_portal_popup', 'Stop Exploring')
+            elif s == 'clear_portal':
+                self.log(t('log_clear_portal'))
+                self.act(self._pt(CLEAR_PORTAL_TAP, 'C', img), 'clear_portal', 'Clear Portal', spread=FRIENDLY_DIR_SPREAD)
+            elif s == 'friendly_dir':
+                hit = v.friendly_dir(img)
+                if hit:
+                    d, pt, _ = hit
+                    self.log(t('log_friendly_dir', dir=d))
+                    self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD)
             elif s in ('ready', 'try_again', 'supporter', 'stage', 'quick'):
                 # Màn thua cũng có nút Try again (26/11): trận vừa bấm Start mà kết thúc ở Try again, không qua màn CLEAR
                 # -> coi là thua, dừng hẳn (người dùng chọn: thua thì dừng), không bấm Try again
@@ -942,14 +1100,14 @@ class RepeatBot:
                     if auto == 'no_supporter' and not warned_no_supporter:
                         warned_no_supporter = True
                         self.log(t('warn_no_supporter'), 'warn')
-                    self.act(START_BTN, 'ready', 'Start')
+                    self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time(), False
                     self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 elif s == 'try_again':
                     if story_mode:
-                        self.act(LEAVE_BTN, 'try_again', 'Leave')
+                        self.act(self._pt(LEAVE_BTN, 'L', img), 'try_again', 'Leave')
                     else:
-                        self.act(TRY_AGAIN, 'try_again', 'Try again')
+                        self.act(self._pt(TRY_AGAIN, 'R', img), 'try_again', 'Try again')
                 elif s == 'stage':
                     if story_mode and need_next:
                         if entered_stage is not None and np.abs(stage_title_gray(img) - entered_stage).mean() > STAGE_CHANGED_DIFF:
@@ -963,16 +1121,16 @@ class RepeatBot:
                             self.log(t('log_next_stage'))
                             continue
                     entered_stage = stage_title_gray(img)
-                    self.act(STAGE_READY, 'stage', 'Ready')
+                    self.act(self._pt(STAGE_READY, 'R', img), 'stage', 'Ready')
                     stage_entered, story_skipped = True, False
                 elif s == 'quick':
                     self.log(t('log_quick_off'))
-                    self.act(QUICK_TOGGLE, 'quick', 'Quick Battling', spread=QUICK_SPREAD)
+                    self.act(self._pt(QUICK_TOGGLE, 'R', img), 'quick', 'Quick Battling', spread=QUICK_SPREAD)
                 else:
-                    self.act(SELECT_TEAM, 'supporter', 'Select Team')
+                    self.act(self._pt(SELECT_TEAM, 'R', img), 'supporter', 'Select Team')
             elif s == 'clear':
                 clear_seen = True
-                self.pass_clear()
+                self.pass_clear(img)
             elif s == 'result':
                 if in_battle:
                     in_battle = False
@@ -982,7 +1140,7 @@ class RepeatBot:
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
                                secs=f'{time.time() - battle_started:.0f}'), 'win')
                     self.on_update(self)
-                self.act(RESULT_CONFIRM, 'result', 'Confirm')
+                self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm')
             elif s == 'covered':
                 covered_since = covered_since or time.time()
                 if time.time() - covered_since > UNKNOWN_POPUP_WAIT:
@@ -1154,8 +1312,9 @@ def selftest():
     def load(*parts):
         return load_frame(os.path.join(CALIB, *parts))
 
-    ready, popup, other = load('user_20261125', 'ready.png'), load('user_20261125', 'purchase_energy.png'), \
-        load('user_20261125', 'sc_quests.png')
+    ready, popup, other = load('native_bs_20261213', 'ready_story_background_battling_cleared_960x540.png'), \
+        load('native_bs_20261213', 'insufficient_energy_960x540.png'), \
+        load('native_bs_20261213', 'stage_info_story_scroll_cleared_960x540.png')
     info = v.energy_popup(popup)
     checks = {
         'ready: ready': v.ready_state(ready) == 'ready',
@@ -1182,26 +1341,17 @@ def selftest():
     plain[239:298, 293:358] = popup[239:298, 293:358]      # giữ lại icon Leif
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
-    # Bản ghi một trận thắng 25/11: mỗi khung phải được nhận đúng màn (khung không liệt kê = đang đánh / chuyển cảnh)
-    rec = os.path.join(CALIB, 'record_20261125_085053')
-    expect = {1: 'ready', 2: 'ready', 3: 'ready', 37: 'clear', 38: 'clear', 40: 'result', 41: 'result',
-              42: 'result', 43: 'try_again', 45: 'supporter', 47: 'ready', 48: 'ready'}
-    loose = {36, 39, 44, 46}        # khung chuyển cảnh / hiệu ứng chạm che nút: chấp nhận None hoặc màn kề bên
-    wrong = []
-    paths = sorted(glob.glob(os.path.join(rec, '0*.png')))
-    for path in paths:
-        n = int(os.path.basename(path)[:4])
-        got = v.screen(load_frame(path))
-        if n in loose:
-            print(f'  frame {n:2d}: {got}')
-        elif got != expect.get(n):
-            wrong.append(f'{n}: {got} (expected {expect.get(n)})')
-    checks['record: frames found'] = len(paths) > 0
-    checks['record: every frame classified'] = not wrong
+    # Ảnh đang đánh / di chuyển trong native_bs_20261213: không được nhận nhầm thành màn nút bấm
+    battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png', 'battle_1920x1080.png',
+                   'battle_repeat_1920x1080.png', 'battle_boss_encounter_1920x1080.png',
+                   'explore_friendly_stage_auto_on_1920x1080.png')
+    wrong = [f'{n}: {v.screen(load("native_bs_20261213", n))}' for n in battle_imgs
+             if v.screen(load('native_bs_20261213', n)) is not None]
+    checks['battle: none recognized'] = not wrong
     for w in wrong:
-        print('  wrong frame', w)
-    # Popup thật khi bấm Start lúc thiếu Energy (25/11): tiêu đề "Insufficient Energy"
-    live = load('live_20261125_energy', 'insufficient_energy.png')
+        print('  wrong battle frame', w)
+    # Popup thật khi bấm Start lúc thiếu Energy: tiêu đề "Insufficient Energy"
+    live = load('native_bs_20261213', 'insufficient_energy_960x540.png')
     checks['insufficient: is_energy_popup'] = v.is_energy_popup(live)
     checks['insufficient: leif_selected'] = v.energy_popup(live).leif_selected
     # Bản ghi vào màn xếp đội từ màn thông tin bàn đánh (25/11)
@@ -1211,11 +1361,11 @@ def selftest():
         path = glob.glob(os.path.join(rec2, f'{n:04d}_*.png'))[0]
         checks[f'stage record frame {n}: {want}'] = v.screen(load_frame(path)) == want
     # Popup "Friend" mời kết bạn với supporter (25/11): nhận là 'friend', không nhầm với popup mua Energy (cũng Cancel)
-    friend = load('live_20261125_popups', 'friend_request.png')
+    friend = load('native_bs_20261213', 'friend_request_960x540.png')
     checks['friend popup: friend'] = v.screen(friend) == 'friend'
     checks['energy popup: not friend'] = v.screen(popup) == 'energy_popup'
     # Màn xếp đội ở chế độ Quick Battling (25/11): nhận là 'quick', không phải 'ready' / màn lạ
-    quick = load('live_20261125_popups', 'quick_battling.png')
+    quick = load('native_bs_20261213', 'quick_battling_960x540.png')
     checks['quick battling: quick'] = v.screen(quick) == 'quick'
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
     # Bàn Hard (26/11): ô chọn độ khó đẩy công tắc AUTO xuống thấp hơn
@@ -1224,20 +1374,21 @@ def selftest():
     checks['hard stage: auto on'] = v.auto_check(hard) == 'on'
     # ... và màn CLEAR không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn
     checks['hard stage: clear'] = v.screen(load('live_20261126_hard', 'clear_top.png')) == 'clear'
-    # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua (26/11); popup không được nhầm với dải mất kết nối
-    story = 'user_20261126_story'
-    scene = load(story, 'story.png')
+    # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua; popup không được nhầm với dải mất kết nối
+    story = 'native_bs_20261213'
+    scene = load(story, 'story_dialog_auto_on_960x540.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
-    checks['dark story scene: skip button'] = v.screen(load(story, 'story2.png')) == 'skip'
-    checks['battle cutscene: skip button'] = v.screen(
-        load('live_20261126_story', 'battle_cutscene.png')) == 'skip'
+    checks['dark story scene: skip button'] = v.screen(load(story, 'story_dialog_swords_auto_off_960x540.png')) == 'skip'
+    checks['boss story scene: skip button'] = v.screen(
+        load(story, 'story_dialog_boss_auto_off_960x540.png')) == 'skip'
     point = v.skip_point(scene)
     checks['skip button: point on the button'] = point is not None and abs(point[0] - 916) <= 6
-    checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup.png')) == 'story_skip'
-    # Màn thông tin bàn Episode 3 (26/11): ảnh nền tối, thêm nút Trust Level bên trái 2 nút tròn
-    checks['dark stage info: stage'] = v.screen(load('live_20261126_ep3', 'stage_dark.png')) == 'stage'
-    # Màn Ready chưa chọn supporter (25/11): không có công tắc AUTO -> vẫn chạy được
-    nosup = load('user_20261125', 'ready_no_supporter.png')
+    checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup_story_960x540.png')) == 'story_skip'
+    # Màn thông tin bàn Episode 3 nền tối: thêm nút Trust Level bên trái 2 nút vuông
+    checks['dark stage info: stage'] = v.screen(
+        load('native_bs_20261213', 'stage_info_ep3_dark_960x540.png')) == 'stage'
+    # Màn Ready chưa chọn supporter: không có công tắc AUTO -> vẫn chạy được
+    nosup = load('native_bs_20261213', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
     checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
     checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
@@ -1245,10 +1396,24 @@ def selftest():
     pop = load('live_20261125_popups', 'friendship_level_up.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
-    # Bàn cốt truyện chưa qua lần đầu (11/12, giả lập): nút "Start Quest" viền vàng thay cho "Start"
-    sq = load('emu_20261211', 'ready_start_quest.png')
+    # Bàn cốt truyện chưa qua lần đầu: nút "Start Quest" viền vàng thay cho "Start"
+    sq = load('native_bs_20261213', 'ready_start_quest_story_boss_uncleared_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
     checks['start quest: auto on'] = v.auto_check(sq) == 'on'
+    # Bàn View Story + các màn Friendly Stage
+    for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
+        checks[f'view story ({fname[:31]}): stage'] = v.screen(load('native_bs_20261213', fname)) == 'stage'
+    for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
+        im_fs = load('native_bs_20261213', fname)
+        d_fs = v.friendly_dir(im_fs)
+        checks[f'{fname[:28]}: friendly_dir'] = v.screen(im_fs) == 'friendly_dir'
+        checks[f'{fname[:28]}: red dir N'] = d_fs is not None and d_fs[0] == 'N' and d_fs[2] is True
+    im_de = load('native_bs_20261213', 'friendly_stage_dead_end_960x540.png')
+    checks['friendly dead_end: W'] = v.screen(im_de) == 'friendly_dir' and (v.friendly_dir(im_de) or (None,))[0] == 'W'
+    checks['friendly clear_portal'] = v.screen(load('native_bs_20261213', 'friendly_stage_clear_portal_960x540.png')) == 'clear_portal'
+    checks['friendly clear_portal_popup'] = v.screen(
+        load('native_bs_20261213', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
+    checks['friendly clear'] = v.screen(load('native_bs_20261213', 'clear_friendly_stage_960x540.png')) == 'clear'
     print(f'popup info: {info}')
     for name, ok in checks.items():
         print(f'{"OK  " if ok else "FAIL"} {name}')
