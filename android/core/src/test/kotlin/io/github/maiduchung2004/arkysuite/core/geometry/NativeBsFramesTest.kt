@@ -118,6 +118,7 @@ class NativeBsFramesTest {
         // the same list right after, panel closed: 1920 x 1080 and the four tablet sizes
         "shop_top_after_refresh" to (205_452_924L to 18_984L),
         "shop_top_after_refresh_tablet" to (205_452_924L to 18_984L),
+        "shop_gold_dark_bg" to (8_346_509L to 3_885L),
         // the APK's own 5-refresh runs, one frame per size (balances only): mini bar running or panel stopped, the
         // merchant's speech bubble, a chat summon banner over the top row (2400) and the buy banner over the list (2520)
         "shop_live_running" to (205_128_924L to 18_912L), "shop_live_running_b" to (205_200_924L to 18_927L),

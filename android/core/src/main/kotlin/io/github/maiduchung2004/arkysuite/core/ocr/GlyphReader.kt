@@ -51,6 +51,14 @@ open class GlyphReader(val t: GlyphTemplates) {
                 }
             }
         }
+        fun hasInk(c0: Int, c1: Int): Boolean {
+            val lo = max(0, c0)
+            val hi = min(W, c1)
+            for (y in 0 until H) {
+                for (x in lo until hi) if ((raw.data[y * W + x].toInt() and 0xFF) > OcrConst.CUT_THRESHOLD) return true
+            }
+            return false
+        }
         val top = FloatArray(W) { x -> var m = best[0][x]; for (d in 1 until 10) if (best[d][x] > m) m = best[d][x]; m }
         val order = (0 until W).sortedWith(compareByDescending<Int> { top[it] }.thenBy { it })
         val taken = ArrayList<Taken>()
@@ -60,6 +68,7 @@ open class GlyphReader(val t: GlyphTemplates) {
             var d = 0
             for (k in 1 until 10) if (best[k][x] > best[d][x]) d = k
             val w = width[d][x]
+            if (!hasInk(x + 1, max(x + 2, x + w - 1))) continue
             if (taken.any { !(x + w - 2 <= it.a || x >= it.b - 2) }) continue
             var others = Float.NEGATIVE_INFINITY
             for (k in 0 until 10) {

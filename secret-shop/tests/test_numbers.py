@@ -227,6 +227,24 @@ def main():
     secs = time.time() - t0
     results.append(('chờ kết quả mua trên khung lỗi 02:49 -> xác nhận ngay',
                     status == 'ok' and val == 170080100 and secs < 3, f'{status} {val} {secs:.1f}s'))
+
+    # 14/12 (tablet 1728x1080 / 1440x1080): vệt nền tối (dưới WHITE_THRESHOLD) ngay sau chữ số cuối cùng từng bị
+    # GlyphReader khớp nhầm thành chữ số '1' rồi loại cả số vì chiều cao sai -> vẫn đọc đúng số Gold.
+    syn = frame('live_20261115_1280', 'gold_170080100.png').copy()
+    gbox, _ = v.resource_boxes(syn)
+    gx0, gy0, gx1, gy1 = gbox
+    syn[gy0 + 2:gy1 - 2, gx1 - 5:gx1 - 2] = 45
+    results.append(('vệt nền tối sau chữ số cuối không làm GlyphReader trượt số',
+                    nr.glyphs.read(syn, gbox) == 170080100 and nr.read(syn, gbox) == 170080100,
+                    f'glyph={nr.glyphs.read(syn, gbox)} read={nr.read(syn, gbox)}'))
+    dark_bg = os.path.join(CALIB, NATIVE.replace('native_20261212', 'native_bs_20261213'), 'shop_gold_dark_bg_1728x1080.png')
+    if os.path.isfile(dark_bg):
+        src = cv2.imdecode(np.fromfile(dark_bg, dtype=np.uint8), cv2.IMREAD_COLOR)
+        ch = round(src.shape[1] * 9 / 16)
+        cy = (src.shape[0] - ch) // 2
+        base = cv2.resize(src[cy:cy + ch, :], (960, 540), interpolation=cv2.INTER_AREA)
+        results.append(('calib 1728x1080 nền tối sau Gold -> đọc đúng 8,346,509',
+                        v.read_resources(base) == (8346509, 3885), str(v.read_resources(base))))
     return report(results)
 
 

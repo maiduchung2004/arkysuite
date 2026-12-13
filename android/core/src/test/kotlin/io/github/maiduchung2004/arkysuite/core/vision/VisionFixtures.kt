@@ -42,10 +42,13 @@ object VisionFixtures {
         MiniJson.parse(text) as Map<String, Any?>
     }
 
-    private val cache = ConcurrentHashMap<String, Img>()
+    private val cache = ConcurrentHashMap<String, java.lang.ref.SoftReference<Img>>()
 
-    /** Decode a fixture PNG (path relative to the fixtures folder) into a BGR Img. Cached. */
-    fun png(rel: String): Img = cache.getOrPut(rel) { decode(File(fixturesDir, rel)) }
+    /** Decode a fixture PNG (path relative to the fixtures folder) into a BGR Img. Cached softly. */
+    fun png(rel: String): Img {
+        cache[rel]?.get()?.let { return it }
+        return decode(File(fixturesDir, rel)).also { cache[rel] = java.lang.ref.SoftReference(it) }
+    }
 
     /** Decode without caching (big geometry frames). */
     fun pngNoCache(rel: String): Img = decode(File(fixturesDir, rel))

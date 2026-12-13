@@ -21,6 +21,7 @@ import numpy as np
 
 GLYPH = (12, 16)
 WHITE_THRESHOLD = 170   # vệt sáng trên nền shop sáng tới ~160, chữ số >200
+CUT_THRESHOLD = 120     # chữ số mờ / nén vẫn >120; vệt nền tối <100 không phải chữ số
 GLYPH_MIN_SCORE = 0.70  # bộ đọc 2: độ khớp tối thiểu của một chữ số với ảnh mẫu
 GLYPH_MARGIN = 0.04     # bộ đọc 2: chữ số tốt nhất phải hơn mọi chữ số khác ở cùng chỗ ít nhất bấy nhiêu
 GLYPH_PAD = 1           # lề quanh ảnh mẫu chữ số
@@ -132,6 +133,7 @@ class GlyphReader:
             seg[better] = r[better]
             wseg[better] = tw
         top = best.max(axis=0)
+        ink = raw > CUT_THRESHOLD
         taken = []      # (x trái, x phải, chữ số, độ khớp, hơn chữ số khác bao nhiêu)
         for x in np.argsort(-top):
             score = float(top[x])
@@ -139,6 +141,8 @@ class GlyphReader:
                 break
             d = int(best[:, x].argmax())
             w = int(width[d, x])
+            if not ink[:, x + 1:max(x + 2, x + w - 1)].any():
+                continue
             if any(not (x + w - 2 <= a or x >= b - 2) for a, b, *_ in taken):
                 continue
             others = np.delete(best[:, max(0, x - 1):x + 2].max(axis=1), d)

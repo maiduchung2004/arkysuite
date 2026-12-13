@@ -353,7 +353,7 @@ object Ncc {
             var hx = -1
             var hy = -1
             var hs = Float.NEGATIVE_INFINITY
-            for (y in 2 * cy..min(oh - 1, 2 * cy + 1)) for (x in 2 * cx..min(ow - 1, 2 * cx + 1)) {
+            for (y in min(oh - 1, 2 * cy)..min(oh - 1, 2 * cy + 1)) for (x in min(ow - 1, 2 * cx)..min(ow - 1, 2 * cx + 1)) {
                 offer(x, y)
                 val s = at(x, y)
                 if (s > hs) { hs = s; hx = x; hy = y }
