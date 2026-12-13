@@ -29,7 +29,12 @@ object GeometryDetector {
     const val SNAP = 0.03
     private const val SIXTEEN_NINE = 16.0 / 9.0
 
-    fun detect(frame: Img, captureScale: Double, wideAnchors: Map<String, Anchor> = emptyMap()): Geometry? {
+    fun detect(
+        frame: Img,
+        captureScale: Double,
+        wideAnchors: Map<String, Anchor> = emptyMap(),
+        ignore: IntRect? = null,
+    ): Geometry? {
         val w = frame.width
         val h = frame.height
         if (w <= 0 || h <= 0) return null
@@ -38,23 +43,31 @@ object GeometryDetector {
         val d = frame.data
 
         fun colBlack(x: Int): Boolean {
+            var seen = false
             var y = 0
             while (y < h) {
-                val i = (y * w + x) * cn
-                for (c in 0 until cn) if ((d[i + c].toInt() and 0xFF) > BLACK) return false
+                if (ignore == null || x < ignore.x || x >= ignore.right || y < ignore.y || y >= ignore.bottom) {
+                    seen = true
+                    val i = (y * w + x) * cn
+                    for (c in 0 until cn) if ((d[i + c].toInt() and 0xFF) > BLACK) return false
+                }
                 y += STEP
             }
-            return true
+            return seen
         }
 
         fun rowBlack(y: Int): Boolean {
+            var seen = false
             var x = 0
             while (x < w) {
-                val i = (y * w + x) * cn
-                for (c in 0 until cn) if ((d[i + c].toInt() and 0xFF) > BLACK) return false
+                if (ignore == null || y < ignore.y || y >= ignore.bottom || x < ignore.x || x >= ignore.right) {
+                    seen = true
+                    val i = (y * w + x) * cn
+                    for (c in 0 until cn) if ((d[i + c].toInt() and 0xFF) > BLACK) return false
+                }
                 x += STEP
             }
-            return true
+            return seen
         }
 
         var left = 0

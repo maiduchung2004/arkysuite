@@ -189,4 +189,21 @@ class OcrUnitTest {
         assertEquals(2.5, Segmenter.median(listOf(1.0, 4.0, 2.0, 3.0)), 0.0)
         assertEquals(2.0, Segmenter.median(listOf(3.0, 1.0, 2.0)), 0.0)
     }
+
+    @Test
+    fun darkBackgroundTrailingGradientIgnoredByGlyphReader() {
+        val src = frame("shop_covenant.png")
+        val v = RealShopVision(assets)
+        val box = v.resourceBoxes(src)!!.first
+        val data = src.data.copyOf()
+        // Paint a faint dark vertical stripe (below WHITE_THRESHOLD) just after the last digit of Gold
+        for (y in box.y0 + 2 until box.y1 - 2) {
+            for (x in box.x1 - 5 until box.x1 - 2) {
+                for (c in 0 until 3) data[(y * src.width + x) * 3 + c] = 45
+            }
+        }
+        val modified = Img(src.width, src.height, 3, data)
+        assertEquals(138_191_818L, v.numbers.glyphs.read(modified, box))
+        assertEquals(138_191_818L, v.numbers.read(modified, box))
+    }
 }
