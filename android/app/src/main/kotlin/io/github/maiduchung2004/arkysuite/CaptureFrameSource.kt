@@ -468,7 +468,7 @@ class CaptureFrameSource : FrameSource {
                 // the BGR frame, where it stops at the first bright pixel.
                 if (!anyAtLeast(b, 0, 0, bufW, bufH, ShopLayout.BLACK_MAX)) return null
                 val full = toBgr(b, 0, 0, bufW, bufH)
-                val d = GeometryDetector.detect(full, scale, wideAnchors)
+                val d = GeometryDetector.detect(full, scale, wideAnchors, panelInCapture(scale))
                 if (d == null) {
                     lastProblem = StopReason.UNSUPPORTED_SCREEN
                     lastProblemArgs = emptyList()

@@ -167,6 +167,19 @@ class GeometryTest {
         check(picture(1440, 1080, 4), FrameMode.LETTERBOX, 0, 135, 1440, 810)
     }
 
+    @Test
+    fun panelOnSideBarDoesNotShiftContent() {
+        val pic = picture(1920, 1080, 11)
+        val panel = IntRect(10, 130, 440, 360)
+        // Paint bright panel pixels over the left black bar (x = 10..449, y = 130..489)
+        val frame = embed(pic, 2400, 1080, 240, 0) { x, y ->
+            if (x >= panel.x && x < panel.right && y >= panel.y && y < panel.bottom) 200 else 0
+        }
+        val g = GeometryDetector.detect(frame, 1.0, ignore = panel)!!
+        assertEquals(FrameMode.PILLARBOX, g.mode)
+        assertEquals(IntRect(240, 0, 1920, 1080), g.content)
+    }
+
     /**
      * LETTERBOX with a scale above 1 and a capture row under the picture: the second HUD band (SPEC.md 2.3) is the top
      * HUD_ROWS rows of the whole content resized one capture row lower (same scale), on the area-table path (1512 wide,
