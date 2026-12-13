@@ -8,7 +8,7 @@ import java.security.MessageDigest
  *
  * The data array is shared, not copied: treat an Img as immutable once it is built.
  */
-class Img(val width: Int, val height: Int, val channels: Int, val data: ByteArray) {
+open class Img(val width: Int, val height: Int, val channels: Int, val data: ByteArray) {
     init {
         require(width >= 0 && height >= 0 && channels in 1..4) { "bad image shape ${width}x${height}x$channels" }
         require(data.size == width * height * channels) { "data size ${data.size} != ${width}x${height}x$channels" }

@@ -27,13 +27,13 @@ class TapJitterTest {
 
     private fun check(layout: ShopLayout, seed: Int) {
         val plan = TapPlan(layout, Random(seed), randomDelay = true, randomOffset = true)
-        val rowYs = listOf(123, 232, 341, 450, 179, 288, 397, 506, 60)
+        val rowYs = FakeGame.TOP_BUY_Y + FakeGame.BOTTOM_BUY_Y + 60
         for (b in Button.entries) {
             for (rowY in if (b == Button.BUY_ROW) rowYs else listOf(0)) {
                 val (px, py) = plan.point(b, rowY)
                 val (hx, hy) = when (b) {
                     Button.CONNECTION_TAP -> Pair(40.0, 10.0)
-                    Button.BUY_ROW -> Pair(137 * 0.4, 39 * 0.4)
+                    Button.BUY_ROW -> Pair(layout.BUY_ROW_BOX.w * 0.4, layout.BUY_ROW_BOX.h * 0.4)
                     else -> layout.BUTTON_BOXES.getValue(Pair(px, py)).let { Pair(it.w * 0.4, it.h * 0.4) }
                 }
                 val (cx, cy) = when (b) {
@@ -73,19 +73,19 @@ class TapJitterTest {
     @Test fun pcLayout() = check(ShopLayout.PC, 20261209)
 
     @Test fun wideLayoutShiftsCentreAnchors() {
-        val wide = ShopLayout.forWidth(1207, emptyMap())
+        val wide = ShopLayout.forWidth(1200, emptyMap())     // 2400 x 1080
         check(wide, 42)
-        val e = (1207 - 966) / 2
+        val e = (1200 - ShopLayout.PC_W) / 2
         val plan = TapPlan(wide, Random(1))
-        assertEquals(Pair(564 + e, 347), plan.point(Button.REFRESH_CONFIRM))
-        assertEquals(Pair(900 + e, 300), plan.point(Button.BUY_ROW, 300))
+        assertEquals(Pair(560 + e, 345), plan.point(Button.REFRESH_CONFIRM))
+        assertEquals(Pair(894 + e, 300), plan.point(Button.BUY_ROW, 300))
     }
 
     @Test fun jitterAreasMissThePanelZone() {
         val z = ShopLayout.PANEL_SAFE_ZONE
         val plan = TapPlan(ShopLayout.PC, Random(3))
         for (b in Button.entries) {
-            for (rowY in if (b == Button.BUY_ROW) listOf(60, 123, 232, 506) else listOf(0)) {
+            for (rowY in if (b == Button.BUY_ROW) listOf(60) + FakeGame.TOP_BUY_Y + FakeGame.BOTTOM_BUY_Y else listOf(0)) {
                 val a = plan.jitterArea(b, rowY)
                 val hit = a[0] < z.x1 && z.x0 < a[2] && maxOf(a[1], 55.0) < z.y1 && z.y0 < a[3]
                 assertTrue("$b intersects the panel zone", !hit)

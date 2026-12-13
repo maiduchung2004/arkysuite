@@ -294,12 +294,12 @@ STRINGS = {
         'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '
               '(off: no wait, always holds 0.12 s). A battle takes about one second longer.\n\n'
               '• Random tap offset: each click lands at a random spot inside the button (up to ±40 px across, ±10 px '
-              'up/down on a 966-px-wide screen) instead of always the same pixel.\n\n'
+              'up/down on a 960-px-wide screen) instead of always the same pixel.\n\n'
               'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
         'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
               '(khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi trận chậm hơn khoảng 1 giây.\n\n'
               '• Vị trí click ngẫu nhiên: mỗi click rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
-              'ảnh ngang, ±10 dọc trên màn rộng 966) thay vì luôn đúng một điểm.\n\n'
+              'ảnh ngang, ±10 dọc trên màn rộng 960) thay vì luôn đúng một điểm.\n\n'
               'Cả hai giúp click trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'title_energy_help': {'en': 'Buying Energy with Leif', 'vi': 'Mua Energy bằng Leif'},
     'msg_energy_help': {

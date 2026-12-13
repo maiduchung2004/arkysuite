@@ -19,6 +19,13 @@ if SHARED not in sys.path:
     sys.path.insert(0, SHARED)
 
 import adb_game  # noqa: E402
+from build_assets import load_frame  # noqa: E402
+
+
+def calib_frame(*path):
+    """Ảnh trong calib/ đã thu về khung chuẩn BASE_W x BASE_H như bot chụp (INTER_AREA). Ảnh calib cũ lưu ở khung 966x543,
+    ảnh calib/native_20261212 ở cỡ cửa sổ thật; không bao giờ ghi lại vào calib/."""
+    return load_frame(os.path.join(CALIB, *path))
 
 # tests/ ở gốc repo: đồ giả dùng chung (fakes.FakeHub, fakes.sandbox_report)
 REPO_TESTS = os.path.join(os.path.dirname(ROOT), 'tests')
@@ -55,8 +62,7 @@ class FakeWindow:
     """Cửa sổ game giả: cuộn lên -> ảnh 'top', cuộn xuống -> ảnh 'bottom'. Không đụng tới game thật."""
 
     def __init__(self, top, bottom, start='bottom'):
-        self.frames = {'top': e7bot.imread(os.path.join(CALIB, top)),
-                       'bottom': e7bot.imread(os.path.join(CALIB, bottom))}
+        self.frames = {'top': calib_frame(top), 'bottom': calib_frame(bottom)}
         self.pos = start
         self.clicks = []
 

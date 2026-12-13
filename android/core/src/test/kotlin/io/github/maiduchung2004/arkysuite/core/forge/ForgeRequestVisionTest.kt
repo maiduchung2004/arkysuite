@@ -25,7 +25,7 @@ class ForgeRequestVisionTest {
         return ForgeCalib.base(rel)
     }
 
-    private val phone = ForgeLayout.of(1207, 7, 53, 234)
+    private val phone = ForgeLayout.of(1200, 7, 53, 232)
 
     @Test
     fun mainScreen_requestDot_notTheUpgradeBadge() {
@@ -54,7 +54,7 @@ class ForgeRequestVisionTest {
     fun requestDot_orangeDot_notAnNBadge() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
         val r = phone.REQUEST_DOT_BOX
-        val img = Img(r.x1 + 20, 543, 3, ByteArray((r.x1 + 20) * 543 * 3))
+        val img = Img(r.x1 + 20, ForgeLayout.PC_H, 3, ByteArray((r.x1 + 20) * ForgeLayout.PC_H * 3))
         fun paint(x: Int, y: Int, b: Int, g: Int, rr: Int) {
             val i = (y * img.width + x) * 3
             img.data[i] = b.toByte(); img.data[i + 1] = g.toByte(); img.data[i + 2] = rr.toByte()
@@ -78,8 +78,8 @@ class ForgeRequestVisionTest {
         assertEquals(ForgeScreen.REQUEST, v.popup(done))
         val dots = v.requestCardDots(done)
         assertEquals("$dots", 5, dots.size)
-        // the dots sit at card centre - 22: unscrolled centres 184, 343, 503, 662, 821 (+c)
-        for ((i, cx) in listOf(184, 343, 503, 662, 821).withIndex()) {
+        // the dots sit at card centre - 22: unscrolled centres 182, 341, 499, 657, 816 (+c)
+        for ((i, cx) in listOf(182, 341, 499, 657, 816).withIndex()) {
             assertTrue("$dots card $i", abs(dots[i] + ForgeLayout.REQUEST_CARD_DX - (cx + phone.c)) <= 4)
         }
         assertEquals(Pair(dots[0] + ForgeLayout.REQUEST_CARD_DX, ForgeLayout.REQUEST_CARD_Y), phone.requestCardTap(dots[0]))
@@ -120,6 +120,86 @@ class ForgeRequestVisionTest {
         val img = frame("calib/request/phone/daily_claimed.png")
         assertEquals(ForgeScreen.REQUEST, v.popup(img))
         assertEquals(emptyList<Int>(), v.requestCardDots(img))
+    }
+
+    @Test
+    fun popup_leftmostComplete_onlyWhenEveryCardIsClaimed() {
+        // phone: the leftmost card is finished (dot), unfinished 0/5 after the claim (cards 2-4 "Complete"), or the list
+        // is scrolled -> no
+        val v = RealForgeVision(ForgeAssets.shared, phone)
+        for (name in listOf("daily_done", "daily_claimed", "daily_scrolled_one_left")) {
+            assertFalse(name, v.requestLeftmostComplete(frame("calib/request/phone/$name.png")))
+        }
+        // PC u08 / u10 (old 966 x 543 frames): every card "Complete" -> yes
+        val pc = RealForgeVision(ForgeAssets.shared)
+        for (name in listOf("u08", "u10")) assertTrue(name, pc.requestLeftmostComplete(frame("calib/user/$name.png")))
+    }
+
+    @Test
+    fun popup_leftmostComplete_syntheticPlacement() {
+        // the template pasted on a plain popup: cards 1-4 (base x 141, +159, +317, +475) count; card 1 alone (a claimed
+        // card stamped in place next to an unfinished one), cards 1-3, cards 2-4, card 2 alone or a list scrolled 30 px
+        // do not, nor the same stamps darkened under a dialog
+        val t = ForgeAssets.shared["request_complete"]
+        val all = listOf(141, 300, 458, 616)
+        fun popup(xs: List<Int>, dim: Boolean = false): Img {
+            val img = Img(ForgeLayout.PC_W, ForgeLayout.PC_H, 3, ByteArray(ForgeLayout.PC_W * ForgeLayout.PC_H * 3) { 240.toByte() })
+            fun fill(r: io.github.maiduchung2004.arkysuite.core.vision.Rect, b: Int, g: Int, rr: Int) {
+                for (y in r.y0 until r.y1) for (xx in r.x0 until r.x1) {
+                    val i = (y * img.width + xx) * 3
+                    img.data[i] = b.toByte(); img.data[i + 1] = g.toByte(); img.data[i + 2] = rr.toByte()
+                }
+            }
+            fill(ForgeLayout.PC.REQUEST_DAILY_PATCH, 247, 247, 247)     // Daily Delivery selected
+            fill(ForgeLayout.PC.REQUEST_SPECIAL_PATCH, 233, 243, 247)
+            for (x in xs) for (y in 0 until t.height) for (xx in 0 until t.width) for (ch in 0 until 3) {
+                img.data[((259 + y) * img.width + x + xx) * 3 + ch] = t.data[(y * t.width + xx) * 3 + ch]
+            }
+            if (dim) for (i in img.data.indices) img.data[i] = ((img.data[i].toInt() and 0xFF) * 35 / 100).toByte()
+            return img
+        }
+        val v = RealForgeVision(ForgeAssets.shared)
+        assertTrue(v.requestLeftmostComplete(popup(all)))
+        assertFalse(v.requestLeftmostComplete(popup(emptyList())))
+        assertFalse(v.requestLeftmostComplete(popup(listOf(141))))
+        assertFalse(v.requestLeftmostComplete(popup(all.take(3))))
+        assertFalse(v.requestLeftmostComplete(popup(all.drop(1))))
+        assertFalse(v.requestLeftmostComplete(popup(listOf(141 + 158))))
+        assertFalse(v.requestLeftmostComplete(popup(all.map { it + 30 })))
+        assertFalse(v.requestLeftmostComplete(popup(all.map { it - 30 })))
+        assertFalse(v.requestLeftmostComplete(popup(all, dim = true)))
+    }
+
+    @Test
+    fun popup_rewardBannerOverTheTab_stillRequestByTheFooter_tabHidden() {
+        // "Tap to close." with the Daily Delivery tab and / or the footer line pasted on a plain frame (PC and phone
+        // layouts): the tab or the footer makes the Request popup; only the tab makes requestTab (the reward banner
+        // over the tabs, real run 13/12); neither -> no known popup; the same darkened under a dialog -> none
+        for (l in listOf(ForgeLayout.PC, phone)) {
+            fun popup(tab: Boolean, footer: Boolean, dim: Boolean = false): Img {
+                val img = Img(l.baseW, ForgeLayout.PC_H, 3, ByteArray(l.baseW * ForgeLayout.PC_H * 3) { 200.toByte() })
+                fun paste(name: String, x: Int, y: Int) {
+                    val t = ForgeAssets.shared[name]
+                    for (yy in 0 until t.height) for (xx in 0 until t.width) for (ch in 0 until 3) {
+                        img.data[((y + yy) * img.width + x + xx) * 3 + ch] = t.data[(yy * t.width + xx) * 3 + ch]
+                    }
+                }
+                paste("tap_close", ForgeLayout.TAP_CLOSE_X + l.c, l.TAP_CLOSE_REGION.y0 + 8)
+                if (tab) paste("request_tab", l.REQUEST_TAB_REGION.x0 + 5, l.REQUEST_TAB_REGION.y0 + 8)
+                if (footer) paste("request_footer", 302 + l.c, 428)
+                if (dim) for (i in img.data.indices) img.data[i] = ((img.data[i].toInt() and 0xFF) * 35 / 100).toByte()
+                return img
+            }
+            val v = RealForgeVision(ForgeAssets.shared, l)
+            for ((tab, footer) in listOf(true to true, true to false, false to true)) {
+                val img = popup(tab, footer)
+                assertEquals("$l tab=$tab footer=$footer", ForgeScreen.REQUEST, v.popup(img))
+                assertEquals("$l tab=$tab footer=$footer", tab, v.requestTab(img))
+            }
+            assertEquals(null, v.popup(popup(tab = false, footer = false)))
+            assertEquals(null, v.popup(popup(tab = true, footer = true, dim = true)))
+            assertFalse(v.requestTab(popup(tab = true, footer = true, dim = true)))
+        }
     }
 
     @Test

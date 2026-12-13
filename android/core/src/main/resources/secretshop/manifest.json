@@ -7,156 +7,156 @@
    "w": 24,
    "h": 24,
    "c": 3,
-   "bgr_md5": "1b464fa31dd9d2d6e106440a275ffbf7",
+   "bgr_md5": "a62dde121090554319b34eff681440dd",
    "source": "secret-shop/assets/coin.png",
-   "source_sha256": "0d5c816580f7047337e5d16e2920089cb084fcc91b4dc8aa011bbaf6f3cfed8b"
+   "source_sha256": "1530f036f0c3286511f324b281ccc06f52b718433145041a3dfefad2057951b5"
   },
   "conn_retry.img": {
    "w": 86,
    "h": 42,
    "c": 3,
-   "bgr_md5": "cfadf7b01903a3bc565635f4e32c8e3d",
+   "bgr_md5": "f5c362122299084e8c0cf1466396104c",
    "source": "secret-shop/assets/conn_retry.png",
-   "source_sha256": "51f28b6bf7a52c44e917b97c753a8c40430452edf869461d8cd5dcc4f6ddce56"
+   "source_sha256": "3ea0c47c19c5ee04814bec973691ab7709a453a35a282d406d9bf018431c9d12"
   },
   "covenant.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "f7b7fc994ab33dafffa2b748ce4ee642",
+   "bgr_md5": "117c4407c5ba189c753270f2439a8f43",
    "source": "secret-shop/assets/covenant.png",
-   "source_sha256": "70cfa5fabc6f70bb97fc2d2be8696dcb2629edf32300f376b6fefc8ddf667840"
+   "source_sha256": "e89b6458a3c7768c971f840c090bf2be74be796a12b3230482117d10a707f0cb"
   },
   "friendship.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "c2a1babd065699022677b04915d55c87",
+   "bgr_md5": "cf29520d22758873d1d0a794f7b68c56",
    "source": "secret-shop/assets/friendship.png",
-   "source_sha256": "f123efb2a833a753d64a2e98a3c304bbf662e912ff592d771a33d0c540130e11"
+   "source_sha256": "bb423551c41c7c71e4584cff9b94a2de8b38681bd54bd86b59e24d35f0d156d6"
   },
   "mystic.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "0a1132a9bebbc8fad33f625c5d1ad6af",
+   "bgr_md5": "233e158ffc474303e67b772c86597ae8",
    "source": "secret-shop/assets/mystic.png",
-   "source_sha256": "5f011471cc91d60ec7e4cec1105e48647420b0fbb43cd8d5e452a08ea9aaa4c5"
+   "source_sha256": "b2ffc33a451b2f7b4db7235fedf01ccaece83feb851a1542e55e5228d9c93b78"
   },
   "popup_buy.img": {
    "w": 272,
    "h": 26,
    "c": 3,
-   "bgr_md5": "4025da64e3f8ad3f799f67eb2df8a8f4",
+   "bgr_md5": "67441333543f4c4497a2f9813a4284d8",
    "source": "secret-shop/assets/popup_buy.png",
-   "source_sha256": "e339bb4e3139d056b7740383e4103fe27f64297aa9150b0ca538fe8fbbe374d7"
+   "source_sha256": "376f3756043e72c7c517e46c447c4d95a0f78e499acadc525912e82ffa0de464"
   },
   "popup_refresh.img": {
    "w": 170,
    "h": 26,
    "c": 3,
-   "bgr_md5": "4ab4866725adc7dd4c1c2bb641912092",
+   "bgr_md5": "a41602d74af762e3a58febb88b3b48aa",
    "source": "secret-shop/assets/popup_refresh.png",
-   "source_sha256": "7bfdcaa1c8a448db5d24f93101902639098a11021b0f7ae4c4e8065d0f09f7f7"
+   "source_sha256": "07bb617ee32294df9e534bb7c87e4375bee5b1e94d32e1d08973f4eade9c8fa4"
   },
   "res_gold.img": {
    "w": 18,
    "h": 18,
    "c": 3,
-   "bgr_md5": "dea912953a22752465f8fc6c9ea760b5",
+   "bgr_md5": "20e69e1883852166293a05b0e862d0a9",
    "source": "secret-shop/assets/res_gold.png",
-   "source_sha256": "e4363258de581c4c6f670ebd3ab30571bf595d5a05a4a41112157c845e5defd3"
+   "source_sha256": "b7362dd9b55aa69f26b3f5d3435f5f7b693ade6291557f3842f17fca9f66eb83"
   },
   "res_stone.img": {
    "w": 17,
    "h": 19,
    "c": 3,
-   "bgr_md5": "a6fb901811c90ee78104d2e031342649",
+   "bgr_md5": "70143b51c1c2033a9ffea940e0bfe173",
    "source": "secret-shop/assets/res_stone.png",
-   "source_sha256": "4313c9d82e63bd63baee2124907debdc02f73e5391b5747942c2782a1a007f66"
+   "source_sha256": "7d922b6b893d69398f8b1e00d7179549481927f343e645a4c56b39f09b09cea7"
   },
   "screen_shop.img": {
    "w": 126,
    "h": 32,
    "c": 3,
-   "bgr_md5": "df8e427b8dc9e5e3cff6422d2af97158",
+   "bgr_md5": "5d3fa1e252c2d69f2ecbcc0930edafd3",
    "source": "secret-shop/assets/screen_shop.png",
-   "source_sha256": "79ac05b1e95e1a42e621c490d4b9af94419b99937016c25d04b3824448327cc4"
+   "source_sha256": "3b76988e3ec7148148eee2eb79e0b9f592f769135c04d720659222e45695a3f4"
   },
   "popup_covenant_096.img": {
    "w": 55,
    "h": 55,
    "c": 3,
-   "bgr_md5": "2ffff62c4c336ef0c225b5a063750039",
+   "bgr_md5": "b21048a512662c9d1699689d5c473ee8",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=0.96, INTER_AREA)"
   },
   "popup_covenant_100.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "f7b7fc994ab33dafffa2b748ce4ee642",
+   "bgr_md5": "117c4407c5ba189c753270f2439a8f43",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=1.0, INTER_AREA)"
   },
   "popup_covenant_104.img": {
    "w": 59,
    "h": 59,
    "c": 3,
-   "bgr_md5": "38391a10cc75ab8b52463c9f06dfb3ce",
+   "bgr_md5": "a8fd6e4c152e3fff01ab6031a3e14014",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=1.04, INTER_AREA)"
   },
   "popup_mystic_096.img": {
    "w": 55,
    "h": 55,
    "c": 3,
-   "bgr_md5": "3b8f6e526fbc8a7b6d0bd0629cf9c6b2",
+   "bgr_md5": "1c19235939225972e3811069b6256b3b",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=0.96, INTER_AREA)"
   },
   "popup_mystic_100.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "0a1132a9bebbc8fad33f625c5d1ad6af",
+   "bgr_md5": "233e158ffc474303e67b772c86597ae8",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=1.0, INTER_AREA)"
   },
   "popup_mystic_104.img": {
    "w": 59,
    "h": 59,
    "c": 3,
-   "bgr_md5": "6e6e6a38348e761bbab9f5c4e867f4c1",
+   "bgr_md5": "3adcbc9983b16a936c660b1d3a19fe11",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=1.04, INTER_AREA)"
   },
   "popup_friendship_096.img": {
    "w": 55,
    "h": 55,
    "c": 3,
-   "bgr_md5": "becdfcfa76d49c90aaa827449d9aff8d",
+   "bgr_md5": "622e1068436972097173b2f7f5b60fa5",
    "source": "cv2.resize(secret-shop/assets/friendship.png, fx=fy=0.96, INTER_AREA)"
   },
   "popup_friendship_100.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "c2a1babd065699022677b04915d55c87",
+   "bgr_md5": "cf29520d22758873d1d0a794f7b68c56",
    "source": "cv2.resize(secret-shop/assets/friendship.png, fx=fy=1.0, INTER_AREA)"
   },
   "popup_friendship_104.img": {
    "w": 59,
    "h": 59,
    "c": 3,
-   "bgr_md5": "4269dbf8ad71e48111fd80f943161b96",
+   "bgr_md5": "34198ac3787ef4e40a0acd48b0419ba4",
    "source": "cv2.resize(secret-shop/assets/friendship.png, fx=fy=1.04, INTER_AREA)"
   },
   "digits.bin": {
-   "n": 2042,
+   "n": 2325,
    "dim": 192,
-   "x_md5": "4cdd590d6679e04193ebc5276aab50dd",
-   "y_md5": "2af55be2929f868979e19725f917ac39",
-   "source_sha256": "372cb4a1af13b91013e9e12c617111f417e8dfd87094b7fae1f50d1496b8ba75"
+   "x_md5": "080753f9eb9de9893f00d56e3063ad6f",
+   "y_md5": "16e7f8d7f3d2e7728bcc892e09f0c119",
+   "source_sha256": "8eb9310f64fb1bc85b81fa9f643657d3130dfac95dd636354dd12cf77bf8b73f"
   },
   "glyphs.bin": {
-   "count": 46,
-   "pixels_md5": "d0ac8fcb41dcc845c624d047756f19e4",
-   "source_sha256": "bae3ed620aad392906870989e4fe626800035ee8a6c205fdaa7510fc718eafc7"
+   "count": 47,
+   "pixels_md5": "27dab74edfc03333fd93f0b7fc48750a",
+   "source_sha256": "e13456d6cfa98ac9763130e97d186193d1854867a022a81a62dce9da46ee165d"
   }
  }
 }

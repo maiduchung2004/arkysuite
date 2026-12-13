@@ -20,7 +20,7 @@ which plays the event of the same name — plus an **Android app** for Secret Sh
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage or advances through Story stages automatically, with optional Leif and time limits | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
-| [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and claims Mission and Request rewards. Steam, or on the phone with the Android app | Yes |
+| [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade. Steam or Android emulator, or on the phone with the Android app | Yes |
 
 ![Secret Shop](secret-shop/docs/screenshot-en.png)
 ![Draft Helper](draft-helper/docs/screenshot-draft.png)
@@ -28,14 +28,16 @@ which plays the event of the same name — plus an **Android app** for Secret Sh
 ## Install
 
 You need Windows 10 (version 2004 or later) or Windows 11, and the *Epic Seven* PC client in **English** and in **windowed** mode
-(tested with Steam). On Windows, Artena's Idle Forge works only with the Steam client (no emulator); on a phone, use the Android app. Secret Shop and Auto Repeat Battle also run on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
+(tested with Steam). Secret Shop, Auto Repeat Battle and Artena's Idle Forge also run on the Android version of the game in an emulator (BlueStacks, MuMu, LDPlayer,
 NoxPlayer, MEmu): see [Emulators](secret-shop/README.md#emulators).
 
 1. Download `Arkysuite-Setup.exe` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Run it. It installs Arkysuite for your Windows account only (no administrator rights needed) and adds it to the Start menu.
 3. Open Arkysuite and choose a tool on the left.
 
-**Android (Secret Shop, Artena's Idle Forge):** Download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (requires Android 8.0 or newer). Open the app and tap the tool name at the top left to choose the tool. Allow **Accessibility** and **Display over other apps**, tap **Start overlay** and allow screen sharing, then open the Secret Shop or the event screen in the game and tap **Start** on the floating panel.
+**Android (Secret Shop, Artena's Idle Forge):** Download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (requires Android 8.0 or newer). Open the app and tap **☰** at the top left (or the tool name) to open the tool list and choose the tool. Allow **Accessibility** and **Display over other apps**, tap **Start overlay** and allow screen sharing, then open the Secret Shop or the event screen in the game and tap **Start** on the floating panel.
+
+> Google Play Protect says *"App blocked to protect your device"*? See [App blocked to protect your device](#app-blocked-to-protect-your-device).
 
 The program is not code-signed: if Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Some antivirus programs
 flag tools that click in other windows; you can [build it yourself](#run-from-source) instead. To check the download, compare
@@ -46,6 +48,23 @@ installed version and keeps your settings.
 
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Your settings stay in the data folders below; delete them
 too if you want.
+
+### App blocked to protect your device
+
+This message comes from Google Play Protect, not from a problem in the app. Play Protect blocks every app that uses an
+**Accessibility** service when you install it from a browser, a chat app or a file manager. Arkysuite needs Accessibility to tap
+for you, so the message has no *Install anyway* button. Download `Arkysuite.apk` only from the GitHub Releases page, then use one
+of these ways:
+
+- **On the phone:** open **Play Store** → your profile picture → **Play Protect** → **Settings** (gear) and turn off **Scan apps
+  with Play Protect** (this does not work during a phone call). Install `Arkysuite.apk`, then turn **Scan apps with Play Protect**
+  back on straight away.
+- **From a PC:** turn on USB debugging on the phone, connect it and run `adb install -r Arkysuite.apk`.
+
+On Android 13 or newer, if the Accessibility switch for Arkysuite is grey, open **App info** → three dots (top right) →
+**Allow restricted settings**. The app also shows these steps.
+
+If someone asks you to turn off Play Protect while you are on a call with them, it is a scam: hang up.
 
 ## Good to know
 
@@ -76,6 +95,11 @@ only open your browser:
 | *Report a problem*, *Send feedback* | Nothing by itself: it opens your browser on `github.com` or on the report page (`maiduchung2004.github.io`), which sends a private report on to the form on `tally.so`. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens |
 
 The automatic update is **on by default** in Draft Helper; each release also ships with recent match data.
+
+The Android app goes online only to ask `api.github.com` whether a new version is out (turn off **Notify me of updates** in
+its menu to stop the automatic check), and when you tap *Check for updates*. Its bug button sends nothing by itself: **Send
+email** opens your email app, and **Open GitHub issue** opens your browser (see [Problems and ideas](#problems-and-ideas)).
+Nothing is sent until you send the email or submit the issue yourself.
 
 ## Run from source
 
@@ -120,6 +144,14 @@ last log lines, to your clipboard, so you can paste them with Ctrl+V if the form
 version, start from the [report page](https://maiduchung2004.github.io/arkysuite/report/). Write the tool, version, game
 window size and what you expected. If your copy of Secret Shop has **Create bug report** in the *History* tab, use it to make the
 file to attach. For security problems, see [SECURITY.md](SECURITY.md).
+
+In the **Android app**, the bug button in the top bar offers two routes:
+
+- **Send email**: your email app opens a message to `arkysuite@gmail.com` with the app version, tool, phone model and
+  Android version filled in, and the diagnostics file of the newest run attached (the log and a few game screenshots, which
+  can show player names). Only the developer sees it.
+- **Open GitHub issue**: the app first saves the diagnostics file on your phone (in *Downloads*), then your browser opens
+  a public issue form with the tool, version and device filled in. Attach the file there.
 
 ## Disclaimer
 

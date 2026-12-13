@@ -21,7 +21,6 @@ import sys
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or HERE
@@ -52,12 +51,13 @@ class ApiError(Exception):
 
 
 def call(method, **query):
-    req = urllib.request.Request(API + method + '?' + urllib.parse.urlencode({'lang': 'en', **query}), method='POST',
+    from urllib import request   # chỉ nạp khi gọi API (~50 ms lúc mở tool)
+    req = request.Request(API + method + '?' + urllib.parse.urlencode({'lang': 'en', **query}), method='POST',
                                  data=b'', headers={'Content-Type': 'application/json;charset=UTF-8',
                                                     'Accept-Encoding': 'gzip', 'User-Agent': 'Mozilla/5.0'})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with request.urlopen(req, timeout=40) as r:
                 raw = r.read(MAX_BYTES + 1)
                 if r.headers.get('Content-Encoding') == 'gzip':
                     with gzip.GzipFile(fileobj=io.BytesIO(raw)) as z:

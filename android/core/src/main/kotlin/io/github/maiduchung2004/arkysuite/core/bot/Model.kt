@@ -11,7 +11,7 @@ enum class Item(val key: String, val displayName: String, val price: Long) {
     }
 }
 
-/** Skystone per refresh (e7bot.py 133). */
+/** Skystone per refresh (e7bot.py REFRESH_COST). */
 const val REFRESH_COST = 3
 
 /** Limits of one run; 0 = no limit (e7bot.py Limits 401-408 + the Android Skystone budget). */

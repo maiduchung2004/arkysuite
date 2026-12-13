@@ -140,7 +140,17 @@ elif key == 'auto-repeat-battle':
     app.RepeatBot = FakeRepeat
     app.App = watched(app.App)
 elif key == 'idle-forge':
+    import adb_game
     import forge
+    # Không dò / kết nối giả lập thật (như Auto Repeat Battle ở trên): đặt trước mọi thứ khác của nhánh này
+    app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
+    app.AdbGame.find = lambda self, emulators=None: False
+
+    def _no_adb_server(serial, service, timeout=10.0):
+        raise adb_game.AdbServerDown('tests never talk to the real adb server')
+    adb_game.adb_open = _no_adb_server
+    adb_game.listening_pids = lambda: {}
+    adb_game.port_open = lambda serial, timeout=0.1: False
     forge.SETTINGS, app.LOGS = os.path.join(TMP, 'forge_settings.json'), os.path.join(TMP, 'forge_logs')
     forge.LOGS, forge.DIAG, forge.HISTORY = app.LOGS, os.path.join(app.LOGS, 'diag'), os.path.join(app.LOGS, 'history.csv')
     forge.GameWindow.find = lambda self: False

@@ -21,7 +21,8 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Port of forge.py ForgeBot (idle-forge/forge.py 552-1193): same jobs, job order, thresholds, timings and safety rules,
+ * Port of forge.py ForgeBot (idle-forge/forge.py class ForgeBot): same jobs, job order (sell, FEVER, Mission, Upgrade,
+ * Challenge, Request: Challenge only once no upgrade is left to buy), thresholds, timings and safety rules,
  * with the Android differences of the build spec (section 3):
  * - every tap: a fresh frame and the screen check right before it, the jittered point checked against the no-tap
  *   areas of that screen ([ForgeLayout.forbiddenZone]), then Geometry.toDevice, refused outside the content and inside
@@ -42,16 +43,21 @@ import kotlin.random.Random
  * [run] returns the [StopReason]; [stopArgs] are its message arguments, [stopDiagPath] the diagnostic frame.
  * Arguments that start with '@' are string resource names :app resolves (Strings.byKey), alone or as a ", " list:
  *  - stop_forge_time_up [minutes]; err_forge_not_forge []; err_forge_screen_changed [@what];
- *  - err_forge_forbidden_tap [@what, @zone]; err_forge_unexpected [@what, @screen]; err_forge_no_effect [@what];
- *  - err_forge_fever_no_effect []; err_forge_fever_ignored_tired [misses in a row];
+ *  - err_forge_forbidden_tap [@what, @zone]; err_forge_unexpected [@what, @screen]; err_forge_no_effect [@what, taps];
+ *  - err_forge_fever_no_effect [taps]; err_forge_fever_ignored_tired [misses in a row];
  *  - err_forge_popup_stuck [@screen]; err_forge_sell_failed [];
  *  - err_forge_sell_not_less [items still in the storage];
- *  - err_forge_upgrade_no_change []; err_forge_connection []; err_forge_unknown_popup [];
+ *  - err_forge_upgrade_no_change [taps]; err_forge_connection []; err_forge_unknown_popup [];
  *  - err_forge_unknown_screen [secs]; err_forge_challenge_stuck [secs];
  *  - shared: stop_user [], err_touch [secs], err_tap_failed [], err_no_capture [], err_unsupported_screen [],
  *    err_unexpected [exception].
  * "@what" is either a button name kept in English ("Sell All", "FEVER", "Challenge", "Confirm", "Back", "Upgrade",
  * "Tap to close") or "@log_forge_what_*"; "@screen" is "@log_forge_scr_*"; "@zone" is "@log_forge_zone_*".
+ *
+ * Every tap is repeated until it works (user rule 13/12, [tapUntil]): a tap whose effect did not show within the
+ * step's wait is sent again only when a fresh frame still passes the same check as the first tap (and nothing the
+ * tap changes has changed), at most [MAX_TAP_TRIES] taps per step; then the step's no-effect error with the count.
+ * A frame that fails its check right before a first tap is looked at again for [LOOK_AGAIN] ([click]).
  */
 class IdleForgeBot(
     val io: BotIO,
@@ -61,7 +67,7 @@ class IdleForgeBot(
     val onStats: (ForgeStats) -> Unit = {},
     val randomDelay: Boolean = false,
     val randomOffset: Boolean = false,
-    /** Keeps the Request day mark between runs (the Requests are done for the in-game day after a claim). */
+    /** Keeps the Request day mark between runs (every daily card was claimed: the leftmost card shows "Complete"). */
     val dayStore: ForgeDayStore = MemoryDayStore(),
     /** Time zone of the reset time in log_forge_request_done_today. */
     val zone: ZoneId = ZoneId.systemDefault(),
@@ -89,12 +95,17 @@ class IdleForgeBot(
     internal val cool = HashMap<String, Long>()
     /** After pressing Challenge / Back / Confirm: an unknown full screen is waited for until then. */
     private var graceUntil = 0L
-    /** The last Challenge was lost: retry only once every upgrade is bought. */
-    internal var lostChallenge = false
+    /** After pressing Challenge: no job and no tap (a main frame of the transition included) until the Challenge
+     *  screen or a result popup shows, or until then ([CHALLENGE_WAIT]); 0 = no Challenge starting. */
+    private var challengeStartUntil = 0L
     /** FEVER taps in a row the game ignored while Artena was tired ([fever]); reset once FEVER is on. */
     private var feverTiredMisses = 0
     /** The day mark log_forge_request_done_today was written for in this run (once per run and day). */
     private var doneTodayLogged: String? = null
+    /** Request openings in a row with nothing to claim (the button kept its dot): each one doubles the next wait. */
+    internal var requestIdle = 0
+    /** When the last of those openings was. */
+    private var requestIdleAt = 0L
     private val server = ForgeServers.normalize(settings.server)
 
     private val layout: ForgeLayout get() = vision.layout
@@ -123,6 +134,16 @@ class IdleForgeBot(
 
     /** [click] did not tap: the frame failed its check but passed [click]'s skip (forge click returns None). */
     private class Skipped : Exception("skipped")
+
+    /** [click] did not tap: the frame kept failing its check for [LOOK_AGAIN] but shows a screen the main loop
+     *  handles (the forge, a known popup, the Upgrade panel, the Challenge): the step is dropped, redone later. */
+    private class Redo : Exception("redo")
+
+    /** [click] did not tap: the Challenge had started already (its intro or battle shows, or a result popup). */
+    private class ChallengeStarted : Exception("challenge started")
+
+    /** [tapUntil]: taps sent, and whether the last one took effect (false: a re-tap was not sent, see [tapUntil]). */
+    private class Taps(val sent: Int, val took: Boolean)
 
     internal enum class Job { SELL, FEVER, MISSION, CHALLENGE, UPGRADE, REQUEST, WAIT_RESTED }
 
@@ -313,14 +334,20 @@ class IdleForgeBot(
      * A frame that fails [check] but passes [lookAgain] (it cannot tell, e.g. the storage line is covered) is not
      * tapped: new frames are looked at for up to [lookAgainMs] (time waiting for the game not counted), then [NotDue].
      * A frame that fails [check] but passes [skip] is not tapped and does not stop the run: [Skipped] (redo it later).
+     * A frame that passes [started] (the Challenge steps) is not tapped: [ChallengeStarted].
+     * Any other failing frame is looked at again for [LOOK_AGAIN] (time waiting for the game not counted): the check
+     * passes again -> tap; still failing on a screen the main loop handles ([REDO_SCREENS]) -> [Redo], no error;
+     * an unknown or covered screen -> err_forge_screen_changed.
      */
     internal fun click(point: Pair<Int, Int>, check: (Img) -> Boolean, what: String, screen: ForgeScreen,
                        spread: Pair<Int, Int>, allow: Set<String> = emptySet(),
                        lookAgain: ((Img) -> Boolean)? = null, lookAgainMs: Long = 0,
-                       skip: ((Img) -> Boolean)? = null): Img {
+                       skip: ((Img) -> Boolean)? = null, started: ((Img) -> Boolean)? = null): Img {
         var notSent = 0
         val waited0 = stats.waitedMs
         val deadline = now() + lookAgainMs
+        var changedSince: Long? = null
+        var changedWaited0 = 0L
         while (true) {
             waitPointer()
             val img = grab()
@@ -334,6 +361,25 @@ class IdleForgeBot(
                 if (skip != null && skip(img)) {
                     trace("not clicking $what: no longer needed")
                     throw Skipped()
+                }
+                if (started != null && started(img)) {
+                    trace("not clicking $what: the Challenge has started")
+                    throw ChallengeStarted()
+                }
+                val t = now()
+                val since = changedSince ?: t.also {
+                    changedSince = it
+                    changedWaited0 = stats.waitedMs
+                    trace("$what: the screen changed before the tap (${vision.screen(img)?.id}), looking again")
+                }
+                if (t - since < LOOK_AGAIN + (stats.waitedMs - changedWaited0)) {
+                    nap(POLL_MS)
+                    continue
+                }
+                val s = vision.screen(img)
+                if (s in REDO_SCREENS) {
+                    trace("not clicking $what: ${s?.id} on screen, doing it later")
+                    throw Redo()
                 }
                 throw fail(StopReason.FORGE_SCREEN_CHANGED, "screen_changed", img, listOf(what))
             }
@@ -359,6 +405,55 @@ class IdleForgeBot(
             // not delivered: the next round waits for the game if needed and checks the screen again
         }
     }
+
+    /**
+     * Every tap is repeated until it works (user rule 13/12). [tap] sends tap number k (1 = the first tap, through
+     * [click] with its look-again rule; k > 1 = a re-tap, through [retap]) and returns false when a re-tap was not sent
+     * because the fresh frame no longer passed the first tap's check (something else is on screen: the caller goes on
+     * with its existing handling). [took] waits for the effect of tap k (the step's wait) and returns true once it
+     * showed (or something else happened). After [MAX_TAP_TRIES] taps without effect [noEffect] gets the count.
+     */
+    private fun tapUntil(what: String, tap: (Int) -> Boolean, took: (Int) -> Boolean, noEffect: (Int) -> Nothing): Taps {
+        var k = 1
+        if (!tap(k)) return Taps(0, false)
+        while (true) {
+            if (took(k)) return Taps(k, true)
+            if (k >= MAX_TAP_TRIES) noEffect(k)
+            k++
+            retapLabel = what
+            retapTry = k
+            if (!tap(k)) return Taps(k - 1, false)
+        }
+    }
+
+    /** A re-tap of [tapUntil] (forge tap_again): only when a fresh frame still passes [check] (the trace
+     *  `<label> tap ignored, tapping again (try k/5)` then), through [click] (the same check on its own frame, the same
+     *  no-tap areas and gate rules as the first tap); null (nothing tapped) when it does not, [retapSkipped] holds that
+     *  frame. */
+    private fun retap(point: Pair<Int, Int>, check: (Img) -> Boolean, what: String, screen: ForgeScreen,
+                      spread: Pair<Int, Int>, allow: Set<String> = emptySet()): Img? {
+        retapSkipped = null
+        val im = grab()
+        if (!check(im)) {
+            retapSkipped = im
+            return null
+        }
+        trace("$retapLabel tap ignored, tapping again (try $retapTry/$MAX_TAP_TRIES)")
+        return try {
+            click(point, check, what, screen, spread, allow, skip = { retapSkipped = it; true })
+        } catch (e: Skipped) {
+            null
+        }
+    }
+
+    /** The frame a [retap] was not sent on. */
+    private var retapSkipped: Img? = null
+    /** The trace name and the tap number of the next [retap]. */
+    private var retapLabel = ""
+    private var retapTry = 0
+
+    /** The wait for the effect of tap [k] of [tapUntil]: [short] for the first taps, [ACTION_TIMEOUT] for the last. */
+    private fun tapWait(k: Int, short: Long = RETAP_WAIT): Long = if (k < MAX_TAP_TRIES) short else max(short, ACTION_TIMEOUT)
 
     /** forge scroll_cards: one sideways drag of the Upgrade cards (right to left). */
     private fun scrollCards() {
@@ -423,10 +518,11 @@ class IdleForgeBot(
         return true
     }
 
-    /** forge settle: the screen stays [state] and [region] stays still for PANEL_HOLD; null once it left [state].
+    /** forge settle: the screen stays [state] and [region] stays still for [hold]; null once it left [state].
      *  With [key], its value must stay the same too (e.g. the dot positions: a small thing that moves does not change
      *  the mean of the small grey picture enough). */
-    private fun settle(state: ForgeScreen, region: Rect, timeout: Long = PANEL_MAX_WAIT, key: ((Img) -> Any?)? = null): Img? {
+    private fun settle(state: ForgeScreen, region: Rect, timeout: Long = PANEL_MAX_WAIT, key: ((Img) -> Any?)? = null,
+                       hold: Long = PANEL_HOLD): Img? {
         val waited0 = stats.waitedMs
         val deadline = now() + timeout
         var ref: ShortArray? = null
@@ -441,11 +537,56 @@ class IdleForgeBot(
                 ref = cur
                 refKey = curKey
                 since = now()
-            } else if (now() - since >= PANEL_HOLD) {
+            } else if (now() - since >= hold) {
                 return img
             }
             if (now() > deadline + (stats.waitedMs - waited0)) return img
             nap(POLL_MS)
+        }
+    }
+
+    /** forge request_open: the Request popup is open and its "Daily Delivery" tab shows (no reward banner over it):
+     *  only then is the popup tapped. */
+    private fun requestOpen(img: Img): Boolean = vision.popup(img) == ForgeScreen.REQUEST && vision.requestTab(img)
+
+    /**
+     * forge wait_request_tab: the Request popup with the game's reward banner over its tabs (known only by its footer
+     * line): wait, tapping nothing, until the tab shows again. Returns the last frame: the tab shows, or it is no longer
+     * the Request popup (the caller looks). After [REQUEST_BANNER_WAIT] (game-away time not counted) it stops like an
+     * unknown popup.
+     */
+    private fun waitRequestTab(first: Img? = null): Img {
+        var img = first ?: grab()
+        var since: Long? = null
+        var waited0 = 0L
+        while (vision.popup(img) == ForgeScreen.REQUEST && !vision.requestTab(img)) {
+            val t = now()
+            if (since == null) {
+                since = t
+                waited0 = stats.waitedMs
+                trace("reward banner over the Request tabs: waiting, tapping nothing")
+            } else if (t - since - (stats.waitedMs - waited0) > REQUEST_BANNER_WAIT) {
+                throw fail(StopReason.FORGE_UNKNOWN_POPUP, "request_banner", img)
+            }
+            nap(POLL_MS)
+            img = grab()
+        }
+        if (since != null) trace("Request tabs visible again after ${f1((now() - since) / 1000.0)} s")
+        return img
+    }
+
+    /** forge settle_request: [settle] of the Request popup whose frame always shows the tab (the reward banner over the
+     *  tabs: wait for it to leave, then for the popup to stand still again); [key] must stay the same too. Null once
+     *  the popup left; stops like an unknown popup after [REQUEST_BANNER_WAIT]. */
+    private fun settleRequest(region: Rect, key: (Img) -> Any?): Img? {
+        val v = vision
+        val waited0 = stats.waitedMs
+        val deadline = now() + REQUEST_BANNER_WAIT
+        while (true) {
+            if (v.popup(waitRequestTab()) != ForgeScreen.REQUEST) return null
+            val img = settle(ForgeScreen.REQUEST, region, key = { im -> Pair(v.requestTab(im), key(im)) })
+            if (img == null || v.requestTab(img)) return img
+            if (now() > deadline + (stats.waitedMs - waited0)) throw fail(StopReason.FORGE_UNKNOWN_POPUP, "request_banner", img)
         }
     }
 
@@ -461,16 +602,27 @@ class IdleForgeBot(
     }
 
     // ------------------------------------------------------------------ popups
-    /** forge close_popup: tap "Tap to close." once, then check the popup closed (never tapped again). A point that
-     *  fails [guard] is not tapped (the popup stays, nothing is counted). */
+    /** forge close_popup: tap "Tap to close.", then check the popup closed; still open -> tapped again ([tapUntil]),
+     *  at most [MAX_TAP_TRIES] times. A point that fails [guard] is not tapped (the popup stays, nothing is counted).
+     *  The Request popup with the reward banner over its tabs: wait for the banner to leave ([waitRequestTab]) first;
+     *  it is tapped only while its tab shows ([requestOpen]). */
     private fun closePopup(kind: ForgeScreen, guard: ((Pair<Int, Int>) -> Boolean)? = null) {
         pauseBefore(POPUP_SETTLE)
-        val img = grab()
-        val point = if (vision.popup(img) == kind) vision.tapClosePoint(img) else null
+        var img = grab()
+        val still: (Img) -> Boolean = if (kind == ForgeScreen.REQUEST) {
+            img = waitRequestTab(img)
+            ::requestOpen
+        } else { im -> vision.popup(im) == kind }
+        val point = if (still(img)) vision.tapClosePoint(img) else null
         if (point == null || (guard != null && !guard(point))) return
-        click(point, { vision.popup(it) == kind }, "Tap to close", kind, ForgeLayout.SPREAD.getValue("tap_close"))
-        waitFor(ACTION_TIMEOUT) { vision.popup(it) != kind }
-            ?: throw fail(StopReason.FORGE_POPUP_STUCK, "popup_stuck", null, listOf("@" + kind.key))
+        val spread = ForgeLayout.SPREAD.getValue("tap_close")
+        val open = { im: Img -> still(im) && vision.tapClosePoint(im) != null }
+        // a re-tap not sent: the popup is no longer there (closed late, or covered): the main loop looks again
+        tapUntil("Tap to close", tap = { k ->
+            if (k > 1) retap(point, open, "Tap to close", kind, spread) != null
+            else { click(point, still, "Tap to close", kind, spread); true }
+        }, took = { k -> waitFor(tapWait(k)) { vision.popup(it) != kind } != null },
+            noEffect = { throw fail(StopReason.FORGE_POPUP_STUCK, "popup_stuck", null, listOf("@" + kind.key)) })
         stats.popupsClosed++
         log("log_forge_popup_closed", listOf("@" + kind.key))
         emit()
@@ -498,11 +650,17 @@ class IdleForgeBot(
             restedWait = true
         }
         if (c.missions && v.missionClaimable(img)) return Job.MISSION
-        val upgradesLeft = c.upgrade && v.upgradeBadge(img) && !cooling("upgrade")
-        if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size &&
-            !(lostChallenge && upgradesLeft)) return Job.CHALLENGE
+        // Upgrade before Challenge (user rule 13/12): Challenge only once no upgrade is left to buy (no arrow, or the
+        // Upgrade cooldown says none is affordable), on the first try and after a loss alike
         if (c.upgrade && !cooling("upgrade") && v.upgradeBadge(img)) return Job.UPGRADE
+        if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size) return Job.CHALLENGE
         // lowest priority; the Request button is a left-column point, known only once the layout is locked
+        if (c.requests && requestIdle > 0 && !layout.provisional && !v.requestDot(img)) {
+            // the button's dot went away after openings with nothing to claim: waits start over (a new dot opens the popup
+            // once REQUEST_COOLDOWN has passed since the last opening, not after the whole doubled wait)
+            requestIdle = 0
+            cool["request"] = minOf(cool["request"] ?: 0L, requestIdleAt + REQUEST_COOLDOWN)
+        }
         if (c.requests && !cooling("request") && !requestsDoneToday() && !layout.provisional && v.requestDot(img)) {
             return Job.REQUEST
         }
@@ -523,32 +681,66 @@ class IdleForgeBot(
     }
 
     /**
-     * forge sell: open the storage, press Sell All exactly once, check "Full" is gone. Selling at [ForgeSettings.sellAt]
+     * forge sell: open the storage, press Sell All, check "Full" is gone. Selling at [ForgeSettings.sellAt]
      * items ([trigger] has no "Full"): the storage is tapped only on a frame that still reads at least that many; a
      * main frame that cannot tell (line covered) or now reads fewer is looked at again for [SELL_RECHECK], then the job
      * is dropped without a tap (forge.py skips it too). Afterwards the line must read fewer items than on the tapped
      * frame (or be unreadable).
+     *
+     * A tap the game ignored is sent again ([tapUntil]; user report 12/12, Xiaomi: the storage tap landed, the forge
+     * stayed), at most [MAX_TAP_TRIES] taps:
+     * - the storage: still the forge main screen after [STORAGE_OPEN_WAIT] -> tapped again on a frame where the sale
+     *   is still due (a covered or lower line, "Full" gone or a first Stop ends the job quietly); any other screen is
+     *   waited for up to the rest of [ACTION_TIMEOUT];
+     * - Sell All: only when it is proven ignored ([sellAllIgnored]: the storage unchanged since the first press). The
+     *   forge is then waited for up to [SELL_TIMEOUT] from the last press.
      */
     private fun sell(trigger: Img) {
         val v = vision
         val l = layout
         val atLimit = !v.storageFull(trigger)
+        val due = { im: Img -> v.screen(im) == ForgeScreen.MAIN && sellDue(im) == true }
+        val spread = ForgeLayout.SPREAD.getValue("storage")
         pauseBefore(SETTLE_DEFAULT)
-        val before = try {
-            click(l.STORAGE_TAP, { v.screen(it) == ForgeScreen.MAIN && sellDue(it) == true }, W_STORAGE, ForgeScreen.MAIN,
-                ForgeLayout.SPREAD.getValue("storage"),
-                // a "Full" sale keeps the old rule ("Full" gone and not due -> screen changed, even with the line covered)
-                lookAgain = if (atLimit) { { v.screen(it) == ForgeScreen.MAIN && sellDue(it) != true } } else null,
-                lookAgainMs = if (atLimit) SELL_RECHECK else 0)
+        var before: Img = trigger
+        var opened = Seen(null, null)
+        val taps = try {
+            tapUntil("storage", tap = { k ->
+                if (k == 1) {
+                    before = click(l.STORAGE_TAP, due, W_STORAGE, ForgeScreen.MAIN, spread,
+                        lookAgain = if (atLimit) { { v.screen(it) == ForgeScreen.MAIN && sellDue(it) != true } } else null,
+                        lookAgainMs = if (atLimit) SELL_RECHECK else 0)
+                    val count0 = if (v.storageFull(before)) null else v.storageCount(before)
+                    if (count0 == null) log("log_forge_storage_full")
+                    else log("log_forge_storage_at", listOf(count0.first.toString(), settings.sellAt.toString()))
+                    true
+                } else if (gracefulFlag) {
+                    // first Stop: nothing was opened yet, so nothing is left to finish (a storage opening late is
+                    // closed by the main loop like any popup)
+                    trace("storage did not open and Stop was pressed: not tapping again")
+                    retapSkipped = null
+                    false
+                } else retap(l.STORAGE_TAP, due, W_STORAGE, ForgeScreen.MAIN, spread)?.also { before = it } != null
+            }, took = { k ->
+                opened = waitState(setOf(ForgeScreen.STORAGE), tapWait(k, STORAGE_OPEN_WAIT))
+                opened.img != null || opened.screen != ForgeScreen.MAIN
+            }, noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "storage_not_open", null, listOf(W_STORAGE, n.toString())) })
         } catch (e: NotDue) {
             trace("storage line unreadable or below the limit for ${SELL_RECHECK}ms: not selling now")
             return
         }
-        val full = v.storageFull(before)
-        val count = if (full) null else v.storageCount(before)
-        if (count == null) log("log_forge_storage_full")
-        else log("log_forge_storage_at", listOf(count.first.toString(), settings.sellAt.toString()))
-        val opened = waitState(setOf(ForgeScreen.STORAGE), ACTION_TIMEOUT)
+        if (!taps.took) {
+            // Stop pressed, or still the forge but no longer due (line covered or lower, "Full" gone): not an error,
+            // the main loop looks again; any other screen (the storage opening late) is waited for below
+            if (gracefulFlag && retapSkipped == null) return
+            if (retapSkipped?.let { v.screen(it) } == ForgeScreen.MAIN) {
+                trace("storage no longer due after the ignored tap: not selling now")
+                return
+            }
+        }
+        if (opened.img == null) opened = waitState(setOf(ForgeScreen.STORAGE), ACTION_TIMEOUT - STORAGE_OPEN_WAIT)
+        // the checks after Sell All compare with the frame of the tap that opened the storage
+        val count = if (v.storageFull(before)) null else v.storageCount(before)
         if (opened.img == null) {
             if (popupInstead(opened.screen, ForgeScreen.STORAGE, "the storage")) return
             throw fail(StopReason.FORGE_UNEXPECTED, "storage_not_open", null, listOf(W_STORAGE, scr(opened.screen)))
@@ -560,9 +752,25 @@ class IdleForgeBot(
             throw fail(StopReason.FORGE_UNEXPECTED, "storage_changed", img,
                 listOf(W_STORAGE, scr(img?.let { v.screen(it) })))
         }
-        click(l.SELL_ALL, v::sellAllReady, "Sell All", ForgeScreen.STORAGE, ForgeLayout.SPREAD.getValue("sell_all"))
-        // never Sell All again: wait for the forge; still open (sold) -> close it with Tap to close
-        var back = waitState(setOf(ForgeScreen.MAIN), SELL_TIMEOUT)
+        val sellSpread = ForgeLayout.SPREAD.getValue("sell_all")
+        var pressed: Img = img
+        var pressedAt = now()
+        var waitedAt = stats.waitedMs
+        // a re-press not sent: the storage changed right before it (the last press took effect after all)
+        tapUntil("Sell All", tap = { k ->
+            if (k == 1) pressed = click(l.SELL_ALL, v::sellAllReady, "Sell All", ForgeScreen.STORAGE, sellSpread)
+            else if (retap(l.SELL_ALL, { sameStorage(pressed, it) }, "Sell All", ForgeScreen.STORAGE, sellSpread) == null) {
+                return@tapUntil false
+            }
+            pressedAt = now()
+            waitedAt = stats.waitedMs
+            true
+        }, took = { !sellAllIgnored(pressed) },
+            noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "sell_all", null, listOf("Sell All", n.toString())) })
+        // wait for the forge, SELL_TIMEOUT from the last press (as forge.py; time waiting for the game not counted);
+        // still open (sold) -> close it with Tap to close
+        val sinceLast = now() - pressedAt - (stats.waitedMs - waitedAt)
+        var back = waitState(setOf(ForgeScreen.MAIN), (SELL_TIMEOUT - sinceLast).coerceAtLeast(0L))
         if (back.img == null && back.screen == ForgeScreen.STORAGE) {
             closePopup(ForgeScreen.STORAGE)
             back = waitState(setOf(ForgeScreen.MAIN), ACTION_TIMEOUT)
@@ -584,31 +792,50 @@ class IdleForgeBot(
         emit()
     }
 
+    /** [img] is still the storage exactly as on [pressed] (the frame Sell All was pressed on): the storage popup with
+     *  Sell All lit, the "N/cap" line at its top unchanged ([ForgeLayout.STRIP_CHANGED]) and the whole popup picture
+     *  (that line, the item list and the total) unchanged ([ForgeLayout.PANEL_STILL]); forge.py untouched(). */
+    private fun sameStorage(pressed: Img, img: Img): Boolean {
+        val v = vision
+        val l = layout
+        fun diff(region: Rect) = v.meanAbsDiff(v.smallGray(img, region), v.smallGray(pressed, region))
+        return v.screen(img) == ForgeScreen.STORAGE && v.sellAllReady(img) &&
+            diff(l.STORAGE_COUNT_STRIP) <= ForgeLayout.STRIP_CHANGED && diff(l.STORAGE_SETTLE) <= ForgeLayout.PANEL_STILL
+    }
+
+    /** The Sell All press on [pressed] was ignored: every frame for [SELL_ALL_WAIT] is [sameStorage] (no closing, no
+     *  popup or dialog, no emptied list, no other screen). Anything else counts as an effect: no re-press. */
+    private fun sellAllIgnored(pressed: Img): Boolean =
+        waitFor(SELL_ALL_WAIT) { !sameStorage(pressed, it) } == null
+
     /**
-     * forge fever: tap FEVER once; if the fire does not show and 100% still does, tap exactly once more. A tap ignored
-     * while Artena is tired (her ring drained right as it landed, real run 12/12) is not an error: the main loop waits
-     * until she has rested and presses FEVER again; [FEVER_TIRED_MISSES] such misses in a row stop the run.
+     * forge fever: tap FEVER; if the fire does not show and 100% still does, tap again ([MAX_TAP_TRIES] taps at most,
+     * [FEVER_CONFIRM] apart). A tap ignored while Artena is tired (her ring drained right as it landed, real run
+     * 12/12) is not an error: the main loop waits until she has rested and presses FEVER again; [FEVER_TIRED_MISSES]
+     * such misses in a row stop the run.
      */
     private fun fever() {
         val v = vision
         val l = layout
+        val spread = ForgeLayout.SPREAD.getValue("fever")
         pauseBefore(SETTLE_DEFAULT)
-        var img: Img? = null
-        for (attempt in 0..1) {
-            val pre = grab()
-            trace("FEVER check: stamina ${v.stamina(pre)}")    // live runs: what the tired check read
-            if (v.artenaTired(pre)) {                    // tired: the main loop waits for Artena (not an error)
-                if (attempt == 1) feverTiredMiss()       // the first tap was ignored and she is tired now
-                return
-            }
-            click(l.FEVER_TAP, { v.screen(it) == ForgeScreen.MAIN && !v.feverActive(it) }, "FEVER", ForgeScreen.MAIN,
-                ForgeLayout.SPREAD.getValue("fever"))
+        val pre = grab()
+        trace("FEVER check: stamina ${v.stamina(pre)}")    // live runs: what the tired check read
+        if (v.artenaTired(pre)) return                   // tired: the main loop waits for Artena (not an error)
+        // live run 11/12: the game sometimes ignores the FEVER tap and "100%" blinks out on some frames -> trust only
+        // the fire ring; no fire while the ring is still 100% and Artena is rested -> tap again
+        click(l.FEVER_TAP, { v.screen(it) == ForgeScreen.MAIN && !v.feverActive(it) }, "FEVER", ForgeScreen.MAIN, spread)
+        val still = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.feverReady(im) && !v.artenaTired(im) }
+        var taps = 1
+        var img: Img?
+        while (true) {
             var tiredSeen = false
-            img = waitFor(FEVER_CONFIRM) {
-                val main = v.screen(it) == ForgeScreen.MAIN
-                if (main && v.artenaTired(it)) tiredSeen = true
-                !main || v.feverActive(it)
+            val started = { im: Img ->
+                val main = v.screen(im) == ForgeScreen.MAIN
+                if (main && v.artenaTired(im)) tiredSeen = true   // tired on any frame: the tap was ignored for that
+                !main || v.feverActive(im)
             }
+            img = waitFor(max(FEVER_CONFIRM, RETAP_WAIT)) { started(it) }
             if (img != null) break
             val again = grab()
             val againMain = v.screen(again) == ForgeScreen.MAIN
@@ -617,12 +844,26 @@ class IdleForgeBot(
                 feverTiredMiss()
                 return
             }
-            if (attempt == 1 || !(againMain && v.feverReady(again))) break
-            trace("FEVER tap ignored, tapping once more")
+            if (!againMain) return                       // another screen: the main loop handles it
+            if (taps >= MAX_TAP_TRIES) throw fail(StopReason.FORGE_FEVER_NO_EFFECT, "fever", again, listOf(taps.toString()))
+            retapLabel = "FEVER"
+            retapTry = taps + 1
+            if (retap(l.FEVER_TAP, still, "FEVER", ForgeScreen.MAIN, spread) == null) {
+                val late = grab()
+                if (started(late)) {                     // Fever came on late / another screen: as if the tap worked
+                    img = late
+                    break
+                }
+                if (v.artenaTired(late)) {               // Artena got tired right before the re-tap: one tired miss
+                    feverTiredMiss()
+                    return
+                }
+                throw fail(StopReason.FORGE_FEVER_NO_EFFECT, "fever", late, listOf(taps.toString()))
+            }
+            taps++
         }
-        if (img == null) throw fail(StopReason.FORGE_FEVER_NO_EFFECT, "fever", null)
         feverTiredMisses = 0
-        if (v.screen(img) == ForgeScreen.MAIN) {
+        if (v.screen(img!!) == ForgeScreen.MAIN) {
             stats.fevers++
             log("log_forge_fever", listOf(stats.fevers.toString()), Level.BUY)
             emit()
@@ -639,15 +880,40 @@ class IdleForgeBot(
         trace("FEVER tap ignored: Artena is tired, trying again when she has rested")
     }
 
-    /** forge challenge: 4/4 -> open Promotion Rewards, press Challenge only when the button is surely lit. */
+    /**
+     * forge challenge: 4/4 -> open Promotion Rewards, press Challenge only when the button is surely lit. Both taps are
+     * repeated while proven ignored ([tapUntil]: still the forge with 4/4, or the popup with the button lit). The
+     * Challenge intro, its battle or a result popup seen right before a tap: the Challenge has started, nothing is
+     * tapped ([challengeStarted]).
+     */
     private fun challenge() {
         val v = vision
         val l = layout
         pauseBefore(SETTLE_DEFAULT)
         val full = l.CHALLENGE_DOTS.size
-        click(l.CHALLENGE_LABEL, { v.screen(it) == ForgeScreen.MAIN && v.challengeDots(it) == full }, W_CHALLENGE_POPUP,
-            ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("challenge_label"))
-        val opened = waitState(setOf(ForgeScreen.CHALLENGE), ACTION_TIMEOUT)
+        val started = { im: Img -> v.screen(im).let { it in ForgeScreen.RUNNING || it in ForgeScreen.RESULTS } }
+        val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.challengeDots(im) == full }
+        val labelSpread = ForgeLayout.SPREAD.getValue("challenge_label")
+        var opened = Seen(null, null)
+        try {
+            val taps = tapUntil("Challenge popup", tap = { k ->
+                if (k > 1) retap(l.CHALLENGE_LABEL, ready, W_CHALLENGE_POPUP, ForgeScreen.MAIN, labelSpread) != null
+                else {
+                    click(l.CHALLENGE_LABEL, ready, W_CHALLENGE_POPUP, ForgeScreen.MAIN, labelSpread, started = started)
+                    true
+                }
+            }, took = { k ->
+                opened = waitState(setOf(ForgeScreen.CHALLENGE), tapWait(k, STORAGE_OPEN_WAIT))
+                opened.img != null || opened.screen != ForgeScreen.MAIN
+            }, noEffect = { n ->
+                throw fail(StopReason.FORGE_NO_EFFECT, "challenge_not_open", null, listOf(W_CHALLENGE_POPUP, n.toString()))
+            })
+            if (!taps.took) return                          // no longer 4/4 after the ignored tap: the main loop
+        } catch (e: ChallengeStarted) {
+            challengeStarted()
+            return
+        }
+        if (opened.img == null && opened.screen !in ForgeScreen.POPUPS) opened = waitState(setOf(ForgeScreen.CHALLENGE), ACTION_TIMEOUT)
         if (opened.img == null) {
             if (popupInstead(opened.screen, ForgeScreen.CHALLENGE, "Promotion Rewards")) return
             throw fail(StopReason.FORGE_UNEXPECTED, "challenge_not_open", null, listOf("Challenge", scr(opened.screen)))
@@ -663,14 +929,34 @@ class IdleForgeBot(
             return
         }
         val lit = { im: Img -> v.popup(im) == ForgeScreen.CHALLENGE && v.challengeButton(im) == ButtonState.LIT }
-        click(l.CHALLENGE_BTN, lit, "Challenge", ForgeScreen.CHALLENGE, ForgeLayout.SPREAD.getValue("challenge_btn"))
-        // never pressed again: the button must go away (popup closes / countdown)
-        waitFor(ACTION_TIMEOUT) { !lit(it) } ?: throw fail(StopReason.FORGE_NO_EFFECT, "challenge", null, listOf("Challenge"))
+        val btnSpread = ForgeLayout.SPREAD.getValue("challenge_btn")
+        try {
+            // the button must go away (popup closes / intro); still lit after RETAP_WAIT -> pressed again. A re-press
+            // not sent (the button went away right before it): the last press took effect after all
+            tapUntil("Challenge", tap = { k ->
+                if (k > 1) retap(l.CHALLENGE_BTN, lit, "Challenge", ForgeScreen.CHALLENGE, btnSpread) != null
+                else {
+                    click(l.CHALLENGE_BTN, lit, "Challenge", ForgeScreen.CHALLENGE, btnSpread, started = started)
+                    true
+                }
+            }, took = { k -> waitFor(tapWait(k)) { !lit(it) } != null },
+                noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "challenge", null, listOf("Challenge", n.toString())) })
+        } catch (e: ChallengeStarted) {
+            // the intro / battle / result already shows: nothing tapped, the result is waited for
+        }
+        challengeStarted()
+    }
+
+    /** The Challenge was pressed (or seen started): the main loop waits for its result, nothing else runs meanwhile. */
+    private fun challengeStarted() {
         graceUntil = now() + CHALLENGE_WAIT
+        challengeStartUntil = now() + CHALLENGE_WAIT
         log("log_forge_challenge_started")
     }
 
-    /** forge challenge_result: won -> Confirm once; lost -> Back once (never Retry), retry after CHALLENGE_RETRY.
+    /** forge challenge_result: won -> Confirm; lost -> Back (never Retry), retry after CHALLENGE_RETRY. The first tap
+     *  waits for the popup to stand still (its buttons faded in); a tap the game ignored is sent again while the popup
+     *  is still there and in place ([tapUntil], [RESULT_RETAP_WAIT] apart).
      *  A point that fails [guard] is not tapped (false, nothing done); true once the popup was answered. */
     private fun challengeResult(kind: ForgeScreen, guard: ((Pair<Int, Int>) -> Boolean)? = null): Boolean {
         val v = vision
@@ -678,8 +964,12 @@ class IdleForgeBot(
         val won = kind == ForgeScreen.CHALLENGE_SUCCESS
         val point = if (won) l.CONFIRM_BTN else l.BACK_BTN
         if (guard != null && !guard(point)) return false
-        pauseBefore(POPUP_SETTLE)
         val what = if (won) "Confirm" else "Back"
+        // the first tap only once the row of buttons stood still for POPUP_SETTLE (real run 13/12: Back sent 0.84 s
+        // after the popup showed, while it was still opening, was ignored); a popup gone meanwhile: nothing tapped, the
+        // main loop looks again
+        settle(kind, Rect(RESULT_BUTTONS.x0 + l.c, RESULT_BUTTONS.y0, RESULT_BUTTONS.x1 + l.c, RESULT_BUTTONS.y1),
+            hold = POPUP_SETTLE) ?: return false
         // Back / Confirm are fixed points: tap them only when the popup sits where they belong (a shifted lost popup
         // could put Retry under the Back point, and the no-tap areas move with the assumed place, not the real one)
         // (a popup still sliding in gets a short look first)
@@ -687,18 +977,28 @@ class IdleForgeBot(
             trace("result popup ${kind.id} is not at its expected place")
             throw fail(StopReason.UNSUPPORTED_SCREEN, "result_popup_place", null)
         }
-        click(point, { v.popup(it) == kind && v.resultPopupAligned(it, kind) }, what, kind,
-            ForgeLayout.SPREAD.getValue(if (won) "confirm_btn" else "back_btn"))
-        waitFor(ACTION_TIMEOUT) { v.popup(it) != kind }
-            ?: throw fail(StopReason.FORGE_NO_EFFECT, "challenge_result", null, listOf(what))
+        val inPlace = { im: Img -> v.popup(im) == kind && v.resultPopupAligned(im, kind) }
+        val spread = ForgeLayout.SPREAD.getValue(if (won) "confirm_btn" else "back_btn")
+        val taps = tapUntil(what, tap = { k ->
+            if (k > 1) retap(point, inPlace, what, kind, spread) != null
+            else {
+                click(point, inPlace, what, kind, spread)
+                true
+            }
+        }, took = { k -> waitFor(tapWait(k, RESULT_RETAP_WAIT)) { v.popup(it) != kind } != null },
+            noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "challenge_result", null, listOf(what, n.toString())) })
+        // a re-tap not sent while the popup is still there: it moved off its place (Retry could be under the point)
+        if (!taps.took && retapSkipped?.let { v.popup(it) } == kind) {
+            trace("result popup ${kind.id} is not at its expected place")
+            throw fail(StopReason.UNSUPPORTED_SCREEN, "result_popup_place", retapSkipped)
+        }
         graceUntil = now() + CHALLENGE_WAIT                   // animation back to the forge
+        challengeStartUntil = 0L
         if (won) {
             stats.challenges++
-            lostChallenge = false
             log("log_forge_challenge_won", listOf(stats.challenges.toString()), Level.BUY)
         } else {
             stats.challengeFails++
-            lostChallenge = true
             cool["challenge"] = now() + CHALLENGE_RETRY
             log("log_forge_challenge_lost", listOf(stats.challengeFails.toString(), g(CHALLENGE_RETRY / 1000.0)), Level.WARN)
         }
@@ -706,17 +1006,36 @@ class IdleForgeBot(
         return true
     }
 
-    /** forge claim_mission: look again, tap the glowing card once, check it changed, wait for the animation. */
+    /** forge claim_mission: look again, tap the glowing card, check it changed, wait for the animation. Still the same
+     *  glowing card after [MISSION_WAIT] -> tapped again ([tapUntil]). */
     private fun claimMission() {
         val v = vision
         val ok = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.missionClaimable(im) }
+        val spread = ForgeLayout.SPREAD.getValue("mission")
+        val allow = setOf("mission")
         pauseBefore(MISSION_LOOK)
         if (!ok(grab())) return                             // the glow only flashed: no tap
-        val before = click(layout.MISSION_TAP, ok, W_MISSION, ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("mission"),
-            allow = setOf("mission"))
-        val img = waitFor(ACTION_TIMEOUT) { v.screen(it) != ForgeScreen.MAIN || v.missionChanged(before, it) }
-            ?: throw fail(StopReason.FORGE_NO_EFFECT, "mission", null, listOf(W_MISSION))
-        if (v.screen(img) != ForgeScreen.MAIN) return       // a popup / other screen: the main loop handles it
+        var before: Img? = null
+        var img: Img? = null
+        val taps = tapUntil("Mission card", tap = { k ->
+            if (k > 1) retap(layout.MISSION_TAP, { ok(it) && !v.missionChanged(before!!, it) }, W_MISSION, ForgeScreen.MAIN,
+                spread, allow) != null
+            else {
+                before = click(layout.MISSION_TAP, ok, W_MISSION, ForgeScreen.MAIN, spread, allow = allow)
+                true
+            }
+        }, took = { k ->
+            img = waitFor(tapWait(k, MISSION_WAIT)) { v.screen(it) != ForgeScreen.MAIN || v.missionChanged(before!!, it) }
+            img != null
+        }, noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "mission", null, listOf(W_MISSION, n.toString())) })
+        if (!taps.took) {
+            // the re-tap was not sent: the card changed right before it (the last tap took effect late) is counted;
+            // the glow gone without a change, or another screen: the main loop looks again
+            val s = retapSkipped
+            if (s == null || v.screen(s) != ForgeScreen.MAIN || !v.missionChanged(before!!, s)) return
+            img = s
+        }
+        if (v.screen(img!!) != ForgeScreen.MAIN) return     // a popup / other screen: the main loop handles it
         stats.missions++
         log("log_forge_mission", listOf(stats.missions.toString()), Level.BUY)
         emit()
@@ -726,31 +1045,52 @@ class IdleForgeBot(
     /**
      * The Request button shows its orange dot -> open the Request popup (Daily Delivery), wait for the card list to
      * stand still (band and dot positions the same for PANEL_HOLD), tap the
-     * card of the leftmost finished one (orange dot on its reward) exactly once: that claims every finished card at once.
-     * Counted when the popup is still open and no dot is left within [REQUEST_TIMEOUT]; the in-game day is then stored
-     * in [dayStore] and the job does not run again before the server's next reset. Dots left -> never tapped again,
-     * `log_forge_request_unchanged`. No dot in the popup -> `log_forge_request_none`. Both look again after
-     * [REQUEST_COOLDOWN]. The popup is closed with "Tap to close.". A known popup over it goes back to the main loop
-     * (after the claim tap with the cooldown set, so the card is never tapped twice); any other screen stops.
+     * card of the leftmost finished one (orange dot on its reward): that claims every finished card at once.
+     * Counted when the popup is still open and no dot is left within [REQUEST_TIMEOUT]. Then (and when the popup has no
+     * dot) the leftmost card is read ([requestAllComplete]): "Complete" for sure -> every daily card is claimed, the
+     * in-game day is stored in [dayStore] and the job does not run again before the server's next reset; otherwise
+     * look again after [REQUEST_COOLDOWN] (the button's dot coming back later the same day is claimed again; openings in
+     * a row with nothing to claim double the wait, up to [REQUEST_COOLDOWN_MAX]). The Request button and the card are
+     * tapped again while the tap is proven ignored ([tapUntil]: still the forge with the dot, or the popup with the
+     * leftmost dot at the same place after [REQUEST_TIMEOUT]). No dot in the popup and the leftmost card
+     * not "Complete" -> `log_forge_request_none`. The popup is closed with "Tap to close.". A known popup over it goes
+     * back to the main loop (after the claim tap with the cooldown set); any other screen stops.
      */
     private fun claimRequests() {
         val v = vision
         val l = layout
+        val day = requestDayNow().first     // the in-game day when the popup opens: a reset while reading stores nothing
         pauseBefore(SETTLE_DEFAULT)
+        val btnReady = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.requestDot(im) }
+        val btnSpread = ForgeLayout.SPREAD.getValue("request_btn")
+        val btnAllow = setOf("request")
+        var opened = Seen(null, null)
         try {
-            click(l.REQUEST_BTN, { v.screen(it) == ForgeScreen.MAIN && v.requestDot(it) }, W_REQUEST_BTN, ForgeScreen.MAIN,
-                ForgeLayout.SPREAD.getValue("request_btn"), allow = setOf("request"),
-                skip = { v.screen(it) == ForgeScreen.MAIN })                 // the dot went away: nothing to open
+            val taps = tapUntil("Request button", tap = { k ->
+                if (k > 1) retap(l.REQUEST_BTN, btnReady, W_REQUEST_BTN, ForgeScreen.MAIN, btnSpread, btnAllow) != null
+                else {
+                    click(l.REQUEST_BTN, btnReady, W_REQUEST_BTN, ForgeScreen.MAIN, btnSpread, allow = btnAllow,
+                        skip = { v.screen(it) == ForgeScreen.MAIN })          // the dot went away: nothing to open
+                    true
+                }
+            }, took = { k ->
+                opened = waitState(setOf(ForgeScreen.REQUEST), tapWait(k, STORAGE_OPEN_WAIT))
+                opened.img != null || opened.screen != ForgeScreen.MAIN
+            }, noEffect = { n ->
+                throw fail(StopReason.FORGE_NO_EFFECT, "request_not_open", null, listOf(W_REQUEST_BTN, n.toString()))
+            })
+            if (!taps.took) return                          // the dot went away after the ignored tap: the main loop
         } catch (e: Skipped) {
             return
         }
-        val opened = waitState(setOf(ForgeScreen.REQUEST), ACTION_TIMEOUT)
+        if (opened.img == null && opened.screen !in ForgeScreen.POPUPS) opened = waitState(setOf(ForgeScreen.REQUEST), ACTION_TIMEOUT)
         if (opened.img == null) {
             if (popupInstead(opened.screen, ForgeScreen.REQUEST, "the Request popup")) return
             throw fail(StopReason.FORGE_UNEXPECTED, "request_not_open", null, listOf(W_REQUEST_BTN, scr(opened.screen)))
         }
-        // wait for the card list to stand still (the opening / sliding animation) before reading the dots
-        val img = settle(ForgeScreen.REQUEST, l.REQUEST_DOT_BAND, key = v::requestCardDots)
+        // wait for the card list to stand still (the opening / sliding animation) and for the tab to show (the reward
+        // banner gone) before reading the dots
+        val img = settleRequest(l.REQUEST_DOT_BAND, v::requestCardDots)
         if (img == null) {
             val gone = grab()
             val s = v.screen(gone)
@@ -759,54 +1099,113 @@ class IdleForgeBot(
         }
         val dots = v.requestCardDots(img)
         if (dots.isEmpty()) {
-            requestCooldown("log_forge_request_none")
+            when (requestAllComplete()) {
+                null -> {                               // the popup left meanwhile: the main loop handles the new screen
+                    cool["request"] = now() + REQUEST_COOLDOWN
+                    return
+                }
+                true -> requestDayDone(day)             // every card claimed (maybe by hand): done for today
+                false -> {                              // the button kept its dot with nothing to claim: wait longer
+                    cool["request"] = now() + minOf(REQUEST_COOLDOWN shl minOf(requestIdle, 8), REQUEST_COOLDOWN_MAX)
+                    requestIdle++
+                    requestIdleAt = now()
+                    log("log_forge_request_none")
+                }
+            }
             closePopup(ForgeScreen.REQUEST)
             return
         }
         val dx = dots[0]
-        try {
-            // just before the tap: still the popup, and the leftmost dot still where it was seen
-            click(l.requestCardTap(dx), { im ->
-                v.popup(im) == ForgeScreen.REQUEST &&
-                    v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= 6 } == true
-            }, W_REQUEST_CARD, ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("request_card"),
-                skip = { v.popup(it) == ForgeScreen.REQUEST })
-        } catch (e: Skipped) {
+        // just before each tap: still the popup with its tab showing (no reward banner over it), and the leftmost dot
+        // still where it was seen
+        val sameCard = { im: Img ->
+            requestOpen(im) && v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= 6 } == true
+        }
+        val cardSpread = ForgeLayout.SPREAD.getValue("request_card")
+        fun notClaimed() {
             trace("request dots moved before the tap: not claiming now")
             cool["request"] = now() + REQUEST_COOLDOWN
             closePopup(ForgeScreen.REQUEST)
+        }
+        var done: Img? = null
+        val taps = try {
+            tapUntil("Request card", tap = { k ->
+                if (k > 1) retap(l.requestCardTap(dx), sameCard, W_REQUEST_CARD, ForgeScreen.REQUEST, cardSpread) != null
+                else {
+                    // the reward banner over the tabs: no tap; still there after LOOK_AGAIN -> like dots moved
+                    // (forge click returns None there; here Redo, caught below while the popup is still open)
+                    click(l.requestCardTap(dx), sameCard, W_REQUEST_CARD, ForgeScreen.REQUEST, cardSpread,
+                        skip = ::requestOpen)
+                    true
+                }
+            }, took = {
+                done = waitRequestClaimed()
+                done != null || v.popup(grab()) != ForgeScreen.REQUEST
+            }, noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "request_card", null, listOf(W_REQUEST_CARD, n.toString())) })
+        } catch (e: Skipped) {
+            notClaimed()
+            return
+        } catch (e: Redo) {
+            // the reward banner stayed over the tabs for LOOK_AGAIN (another screen: the main loop handles it)
+            if (v.popup(grab()) != ForgeScreen.REQUEST) throw e
+            notClaimed()
             return
         }
-        val done = waitRequestClaimed()
+        if (!taps.took) {
+            // the re-tap was not sent (the dots moved or went away right before it): a late claim is still counted
+            // when the dots stay gone, else look again later
+            if (retapSkipped?.let { v.popup(it) } == ForgeScreen.REQUEST) done = waitRequestClaimed()
+            if (done == null) {
+                trace("request dots changed after the ignored claim tap: not claiming now")
+                cool["request"] = now() + REQUEST_COOLDOWN
+                closePopup(ForgeScreen.REQUEST)
+                return
+            }
+        }
         if (done != null) {
-            dayStore.setRequestDay(requestDayNow().first)     // once a day: not opened again until the next reset
             stats.requests++
+            requestIdle = 0
             log("log_forge_request", listOf(stats.requests.toString()), Level.BUY)
             emit()
+            // the claimed card moves to the right end: the leftmost one "Complete" means no card is left for today
+            when (requestAllComplete()) {
+                null -> {
+                    cool["request"] = now() + REQUEST_COOLDOWN
+                    return
+                }
+                true -> requestDayDone(day)
+                false -> cool["request"] = now() + REQUEST_COOLDOWN
+            }
             closePopup(ForgeScreen.REQUEST)
             return
         }
-        if (v.popup(grab()) != ForgeScreen.REQUEST) {       // another screen: not counted, the main loop handles it
-            trace("request popup left after the claim tap")
-            cool["request"] = now() + REQUEST_COOLDOWN      // the card is never tapped a second time
-            return
-        }
-        requestCooldown("log_forge_request_unchanged", Level.WARN)
-        closePopup(ForgeScreen.REQUEST)
+        // another screen after the claim tap: not counted, the main loop handles it
+        trace("request popup left after the claim tap")
+        cool["request"] = now() + REQUEST_COOLDOWN
     }
 
     /**
      * forge wait_request_claimed: the frame once the Request popup has shown no card dot for [REQUEST_CONFIRM] in a row
      * (a dot coming back starts the count again: one frame without the dot is not a claim); null when the popup is gone
-     * or the dots are still there after [REQUEST_TIMEOUT].
+     * or the dots are still there after [REQUEST_TIMEOUT]. The reward banner over the tabs (real run 13/12): wait for
+     * it to leave ([waitRequestTab], no tap), that time not counted in [REQUEST_TIMEOUT], then read the dots only on
+     * frames that show the tab. (forge.py returns the frame when the popup is gone; here null: the caller treats both as
+     * not counted.)
      */
     private fun waitRequestClaimed(): Img? {
         val v = vision
         val waited0 = stats.waitedMs
-        val deadline = now() + REQUEST_TIMEOUT
+        var deadline = now() + REQUEST_TIMEOUT
         var since: Long? = null
         while (true) {
-            val img = grab()
+            var img = grab()
+            if (v.popup(img) == ForgeScreen.REQUEST && !v.requestTab(img)) {
+                val t0 = now()
+                val w0 = stats.waitedMs
+                img = waitRequestTab(img)
+                deadline += (now() - t0) - (stats.waitedMs - w0)     // game-away time is already added below
+                since = null
+            }
             if (v.popup(img) != ForgeScreen.REQUEST) return null
             if (v.requestCardDots(img).isNotEmpty()) since = null
             else if (since == null) since = now()
@@ -822,8 +1221,41 @@ class IdleForgeBot(
         return Pair("$server|$date", reset)
     }
 
-    /** The Requests were claimed in this in-game day of this server (Requests can be done once a day): the job does not
-     *  run until the next reset (or a server change). Logged once per run and day. */
+    /**
+     * forge request_all_complete: wait until the Request cards stand still (the claimed card moving to the right end)
+     * with the same "Complete" read for PANEL_HOLD, then read again on a fresh frame after [REQUEST_CONFIRM]. True only
+     * when sure: both frames show the Request popup without a dot, the leftmost card "Complete" and the cards unchanged;
+     * null when the popup left; false otherwise (no day mark: the popup may open again, no claim is ever missed). Both
+     * frames show the tab (the reward banner over it is waited out: [settleRequest], [waitRequestTab]).
+     */
+    private fun requestAllComplete(): Boolean? {
+        val v = vision
+        val l = layout
+        val img = settleRequest(l.REQUEST_CARDS_REGION, v::requestLeftmostComplete) ?: return null
+        if (v.requestCardDots(img).isNotEmpty() || !v.requestLeftmostComplete(img)) return false
+        nap(REQUEST_CONFIRM)
+        val again = waitRequestTab()                // the reward banner over the tabs: wait for it to leave first
+        if (v.popup(again) != ForgeScreen.REQUEST) return null
+        val still = v.meanAbsDiff(v.smallGray(again, l.REQUEST_CARDS_REGION), v.smallGray(img, l.REQUEST_CARDS_REGION))
+        return still <= ForgeLayout.PANEL_STILL && v.requestCardDots(again).isEmpty() && v.requestLeftmostComplete(again)
+    }
+
+    /** Every daily card of [day] (the in-game day when the popup was opened) is claimed: store it (the job does not run
+     *  again before the next reset) and log `log_forge_request_done_today` now (once per run and day). The daily reset
+     *  passed while the popup was read (the "Complete" stamps were yesterday's): nothing is stored, and the popup is
+     *  opened again only after [REQUEST_COOLDOWN] (the old stamps never become the new day's mark). */
+    private fun requestDayDone(day: String) {
+        if (requestDayNow().first != day) {
+            trace("daily reset while the Request popup was open: day not stored")
+            cool["request"] = now() + REQUEST_COOLDOWN
+            return
+        }
+        dayStore.setRequestDay(day)
+        requestsDoneToday()
+    }
+
+    /** Every daily Request was claimed in this in-game day of this server (the leftmost card was "Complete"): the job
+     *  does not run until the next reset (or a server change). Logged once per run and day. */
     private fun requestsDoneToday(): Boolean {
         val (mark, reset) = requestDayNow()
         if (dayStore.requestDay() != mark) return false
@@ -835,23 +1267,26 @@ class IdleForgeBot(
         return true
     }
 
-    private fun requestCooldown(key: String, level: Level = Level.INFO) {
-        cool["request"] = now() + REQUEST_COOLDOWN
-        log(key, level = level)
-    }
-
-    /** forge open_upgrade: the Upgrade button only opens the panel, so it may be tapped once more if ignored. */
+    /** forge open_upgrade: the Upgrade button only opens the panel; still the forge with the badge after
+     *  [UPGRADE_OPEN_WAIT] -> tapped again ([tapUntil]). */
     private fun openUpgrade() {
         val v = vision
         pauseBefore(SETTLE_DEFAULT)
         val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.upgradeBadge(im) }
+        val spread = ForgeLayout.SPREAD.getValue("upgrade_btn")
         var seen = Seen(null, null)
-        for (attempt in 0..1) {
-            click(layout.UPGRADE_BTN, ready, "Upgrade", ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("upgrade_btn"))
-            seen = waitState(setOf(ForgeScreen.UPGRADE), if (attempt == 1) ACTION_TIMEOUT else UPGRADE_OPEN_WAIT)
-            if (seen.img != null || seen.screen != ForgeScreen.MAIN) break
-            trace("upgrade panel did not open, tapping Upgrade once more")
-        }
+        val taps = tapUntil("Upgrade", tap = { k ->
+            if (k > 1) retap(layout.UPGRADE_BTN, ready, "Upgrade", ForgeScreen.MAIN, spread) != null
+            else {
+                click(layout.UPGRADE_BTN, ready, "Upgrade", ForgeScreen.MAIN, spread)
+                true
+            }
+        }, took = { k ->
+            seen = waitState(setOf(ForgeScreen.UPGRADE), tapWait(k, UPGRADE_OPEN_WAIT))
+            seen.img != null || seen.screen != ForgeScreen.MAIN
+        }, noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "upgrade_not_open", null, listOf("Upgrade", n.toString())) })
+        if (!taps.took) return                              // the badge went away after the ignored tap: the main loop
+        if (seen.img == null && seen.screen !in ForgeScreen.POPUPS) seen = waitState(setOf(ForgeScreen.UPGRADE), ACTION_TIMEOUT)
         if (seen.img == null) {
             if (popupInstead(seen.screen, null, "the Upgrade panel")) return
             throw fail(StopReason.FORGE_UNEXPECTED, "upgrade_not_open", null, listOf("Upgrade", scr(seen.screen)))
@@ -903,33 +1338,57 @@ class IdleForgeBot(
             val before: Img = img!!
             // just before the tap: still the Upgrade panel, and the card still shows an arrow or has not changed since
             // the arrow was seen. Still the panel but the card changed (the list re-sorted after the last purchase):
-            // no tap, no stop; wait for the panel to be still again and look again (UPGRADE_MOVED_RETRIES in a row)
-            try {
-                click(Pair(ax + ForgeLayout.PRICE_TAP_DX, ForgeLayout.PRICE_TAP_Y), { im ->
-                    v.screen(im) == ForgeScreen.UPGRADE &&
-                        (v.priceArrows(im).any { abs(it.first - ax) <= 6 } || !v.cardChanged(before, im, ax))
-                }, W_UPGRADE_CARD, ForgeScreen.UPGRADE, ForgeLayout.SPREAD.getValue("price"),
-                    skip = { im -> moved < UPGRADE_MOVED_RETRIES && v.screen(im) == ForgeScreen.UPGRADE })
-            } catch (e: Skipped) {
+            // no tap, no stop; wait for the panel to be still again and look again (UPGRADE_MOVED_RETRIES in a row,
+            // then err_forge_screen_changed). A tap the game ignored (the card unchanged after UPGRADE_TIMEOUT and once
+            // the panel is still) is sent again only on a frame where the panel is still up and the card has not
+            // changed ([tapUntil]); this port does not read the gold, like the PC
+            val price = Pair(ax + ForgeLayout.PRICE_TAP_DX, ForgeLayout.PRICE_TAP_Y)
+            val spread = ForgeLayout.SPREAD.getValue("price")
+            val changed = { im: Img -> v.screen(im) != ForgeScreen.UPGRADE || v.cardChanged(before, im, ax) }
+            val unchanged = { im: Img -> !changed(im) }
+            var after: Img? = null
+            val taps = try {
+                tapUntil("upgrade card", tap = { k ->
+                    if (k == 1) {
+                        click(price, { im ->
+                            v.screen(im) == ForgeScreen.UPGRADE &&
+                                (v.priceArrows(im).any { abs(it.first - ax) <= 6 } || !v.cardChanged(before, im, ax))
+                        }, W_UPGRADE_CARD, ForgeScreen.UPGRADE, spread,
+                            skip = { im -> moved < UPGRADE_MOVED_RETRIES && v.screen(im) == ForgeScreen.UPGRADE })
+                        true
+                    } else retap(price, unchanged, W_UPGRADE_CARD, ForgeScreen.UPGRADE, spread) != null
+                }, took = {
+                    after = waitFor(UPGRADE_TIMEOUT, cond = changed)
+                    if (after != null && v.screen(after!!) == ForgeScreen.UPGRADE) {
+                        // the button may only have sunk for a moment: wait until the panel is still, check again
+                        after = settle(ForgeScreen.UPGRADE, layout.PANEL_REGION)
+                        after == null || changed(after!!)
+                    } else after != null
+                }, noEffect = { n -> throw fail(StopReason.FORGE_UPGRADE_NO_CHANGE, "upgrade_no_change", after, listOf(n.toString())) })
+            } catch (e: Exception) {
+                if (e !is Skipped && e !is Redo) throw e
+                if (moved >= UPGRADE_MOVED_RETRIES && v.screen(grab()) == ForgeScreen.UPGRADE) {
+                    throw fail(StopReason.FORGE_SCREEN_CHANGED, "screen_changed", null, listOf(W_UPGRADE_CARD))
+                }
+                if (e is Redo) throw e
                 moved++
                 trace("upgrade cards moved before the tap: looking again")
                 continue                                    // ready is null: the next round settles the panel again
             }
             moved = 0
-            val changed = { im: Img -> v.screen(im) != ForgeScreen.UPGRADE || v.cardChanged(before, im, ax) }
-            var after: Img? = waitFor(UPGRADE_TIMEOUT, cond = changed)
-                ?: throw fail(StopReason.FORGE_UPGRADE_NO_CHANGE, "upgrade_no_change", null)
-            if (v.screen(after!!) == ForgeScreen.UPGRADE) {
-                // the button may only have sunk for a moment: wait until the panel is still, check again (no re-tap)
-                after = settle(ForgeScreen.UPGRADE, layout.PANEL_REGION)
-                if (after != null && !changed(after)) throw fail(StopReason.FORGE_UPGRADE_NO_CHANGE, "upgrade_no_change", after)
-                ready = after
+            val settled = taps.took
+            if (!taps.took) {
+                // the re-tap was not sent: the card changed late / another screen, as if the tap took effect; the frame
+                // is not still yet, so the next round settles the panel again
+                after = grab()
             }
+            val last = after
+            if (settled && last != null && v.screen(last) == ForgeScreen.UPGRADE) ready = last
             bought++
             stats.upgrades++
             log("log_forge_upgraded", listOf(stats.upgrades.toString()))
             emit()
-            if (after == null || v.screen(after) != ForgeScreen.UPGRADE) return     // popup after buying (level up)
+            if (last == null || v.screen(last) != ForgeScreen.UPGRADE) return       // popup after buying (level up)
         }
         if (exhausted) log("log_forge_upgrade_cap", listOf(MAX_UPGRADE_TAPS.toString()), Level.WARN)
         if (bought == 0 && !interrupted) {
@@ -939,14 +1398,28 @@ class IdleForgeBot(
         closeUpgrade()
     }
 
-    /** forge close_upgrade: tap the empty space above the panel once, check the forge is back. A point that fails
-     *  [guard] is not tapped (false, the panel stays); true once the panel was closed. */
+    /** forge close_upgrade: tap the empty space above the panel, check the forge is back; still the panel after
+     *  [RETAP_WAIT] -> tapped again ([tapUntil]). A point that fails [guard] is not tapped (false, the panel stays);
+     *  true once the panel was closed. */
     private fun closeUpgrade(guard: ((Pair<Int, Int>) -> Boolean)? = null): Boolean {
         if (guard != null && !guard(layout.UPGRADE_CLOSE)) return false
         pauseBefore(SETTLE_DEFAULT)
-        click(layout.UPGRADE_CLOSE, { vision.screen(it) == ForgeScreen.UPGRADE }, W_CLOSE_UPGRADE, ForgeScreen.UPGRADE,
-            ForgeLayout.SPREAD.getValue("close_upgrade"))
-        val r = waitState(setOf(ForgeScreen.MAIN) + ForgeScreen.POPUPS, ACTION_TIMEOUT)
+        val panel = { im: Img -> vision.screen(im) == ForgeScreen.UPGRADE }
+        val spread = ForgeLayout.SPREAD.getValue("close_upgrade")
+        val back = setOf(ForgeScreen.MAIN) + ForgeScreen.POPUPS
+        var r = Seen(null, null)
+        // a re-tap not sent: the panel went away right before it (closed late): waited for below
+        tapUntil("close Upgrade", tap = { k ->
+            if (k > 1) retap(layout.UPGRADE_CLOSE, panel, W_CLOSE_UPGRADE, ForgeScreen.UPGRADE, spread) != null
+            else {
+                click(layout.UPGRADE_CLOSE, panel, W_CLOSE_UPGRADE, ForgeScreen.UPGRADE, spread)
+                true
+            }
+        }, took = { k ->
+            r = waitState(back, tapWait(k))
+            r.img != null || r.screen != ForgeScreen.UPGRADE
+        }, noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "upgrade_not_closed", null, listOf(W_CLOSE_UPGRADE, n.toString())) })
+        if (r.img == null) r = waitState(back, ACTION_TIMEOUT)
         if (r.img == null) {
             throw fail(StopReason.FORGE_UNEXPECTED, "upgrade_not_closed", null, listOf(W_CLOSE_UPGRADE, scr(r.screen)))
         }
@@ -997,7 +1470,7 @@ class IdleForgeBot(
                     }
                     val s = vision.screen(img)
                     if (s == ForgeScreen.CONNECTION) throw fail(StopReason.FORGE_CONNECTION, "connection", img)
-                    if (s == ForgeScreen.CHALLENGE_RUN) {
+                    if (s in ForgeScreen.RUNNING) {
                         // a Challenge runs: no tap at all; wait for its result popup (time away from the game not counted)
                         val t = now()
                         val since = runSince ?: t.also {
@@ -1049,6 +1522,11 @@ class IdleForgeBot(
                 if (!it && refused.add(s)) trace("lock: ${s.id} not closed, tap $p not proven safe on $l")
             }
         }
+        // the screen changed right before the tap (Redo): nothing tapped, the wait goes on with the new screen
+        return try { closeNow(s, safe) } catch (e: Redo) { false }
+    }
+
+    private fun closeNow(s: ForgeScreen, safe: (Pair<Int, Int>, String) -> Boolean): Boolean {
         return when (s) {
             in ForgeScreen.POPUPS -> {
                 val closed = stats.popupsClosed
@@ -1100,6 +1578,7 @@ class IdleForgeBot(
                 unknownSince = unknownSince?.plus(shift)
                 runSince = runSince?.plus(shift)
                 if (graceUntil != 0L) graceUntil += shift
+                if (challengeStartUntil != 0L) challengeStartUntil += shift
             }
             val s = v.screen(img)
             stats.screen = s?.id ?: "unknown"
@@ -1112,13 +1591,26 @@ class IdleForgeBot(
                 throw StopRequested()                   // first Stop: an open popup / panel is closed first
             }
             if (s != null && s != ForgeScreen.COVERED) unknownSince = null
-            if (s != ForgeScreen.CHALLENGE_RUN) runSince = null
-            when {
+            if (s !in ForgeScreen.RUNNING) runSince = null
+            if (s in ForgeScreen.RUNNING || s in ForgeScreen.RESULTS) challengeStartUntil = 0L
+            if (challengeStartUntil != 0L && now() >= challengeStartUntil) {
+                trace("the Challenge screen did not show within ${CHALLENGE_WAIT}ms after the press")
+                challengeStartUntil = 0L
+            }
+            if (challengeStartUntil != 0L && (s == ForgeScreen.MAIN || s in ForgeScreen.POPUPS || s == ForgeScreen.UPGRADE)) {
+                // Challenge pressed: the forge or the closing popup may still show for a moment (real run 13/12: FEVER
+                // was tapped 0.4 s after the press); no job and no tap until the Challenge screen or its result shows
+                idleLogged = false
+                nap(LOOP_SLEEP)
+                continue
+            }
+            // Redo: the screen changed right before a tap and shows a screen this loop handles: nothing tapped
+            try { when {
                 s in ForgeScreen.RESULTS -> {
                     idleLogged = false
                     challengeResult(s!!)
                 }
-                s == ForgeScreen.CHALLENGE_RUN -> {
+                s in ForgeScreen.RUNNING -> {
                     // a Challenge runs: no tap at all (not even FEVER); wait for the result popup
                     idleLogged = false
                     val t = now()
@@ -1162,6 +1654,8 @@ class IdleForgeBot(
                     }
                     nap(LOOP_SLEEP)
                 }
+            } } catch (e: Redo) {
+                idleLogged = false
             }
         }
     }
@@ -1212,16 +1706,41 @@ class IdleForgeBot(
         const val POPUP_SETTLE = 500L
         const val ACTION_TIMEOUT = 6_000L
         const val UPGRADE_OPEN_WAIT = 1_500L
+        /** Storage tap: still the forge main screen after this long -> the tap was ignored, tapped again (also the
+         *  Request button and the Challenge label). */
+        const val STORAGE_OPEN_WAIT = 1_500L
+        /** Sell All: the storage unchanged for this long after the press -> the press was ignored, pressed again.
+         *  A real sale closes the popup in < 0.6 s (PC calib); no phone timing is known, so the margin is wide. */
+        const val SELL_ALL_WAIT = 3_000L
+        /** Taps per step at most, the first included (user rule 13/12: every tap is repeated until it works). */
+        const val MAX_TAP_TRIES = 5
+        /** The wait for the effect of a tap before it is sent again (steps without a wait of their own); the last
+         *  tap waits [ACTION_TIMEOUT]. */
+        const val RETAP_WAIT = 1_000L
+        /** The same for Back / Confirm of a Challenge result popup. */
+        const val RESULT_RETAP_WAIT = 1_500L
+        /** A frame that fails its check right before a first tap is looked at again this long ([click]). */
+        const val LOOK_AGAIN = 2_000L
+        /** Mission card: still the same glowing card this long after the tap -> tapped again. */
+        const val MISSION_WAIT = 2_000L
+        /** Result popups: the row of Back / Retry / Confirm (PC x, centre group) that must stand still (the buttons
+         *  faded in) before the first Back / Confirm (forge.py RESULT_BUTTONS_REGION). */
+        val RESULT_BUTTONS = Rect(377, 358, 587, 428)
+        /** Screens the main loop handles: a first tap whose check keeps failing on one of them is dropped ([Redo]). */
+        val REDO_SCREENS: Set<ForgeScreen> = ForgeScreen.POPUPS + ForgeScreen.RESULTS +
+            ForgeScreen.RUNNING + setOf(ForgeScreen.MAIN, ForgeScreen.UPGRADE, ForgeScreen.CONNECTION)
         const val SELL_TIMEOUT = 8_000L
         const val UPGRADE_TIMEOUT = 5_000L
         const val PANEL_HOLD = 600L
         const val PANEL_MAX_WAIT = 5_000L
         const val MAX_UPGRADE_TAPS = 100
         /** forge UPGRADE_MOVED_RETRIES: cards re-sorted before the tap this many times in a row are looked at again;
-         *  the next time is err_forge_screen_changed. */
+         *  the next time the frame is looked at again for [LOOK_AGAIN], then the pass is dropped ([Redo]). */
         const val UPGRADE_MOVED_RETRIES = 3
         const val UNKNOWN_POPUP_WAIT = 3_000L
         const val UNKNOWN_WAIT = 6_000L
+        /** After pressing Challenge: an unknown full screen is waited for this long, and no other job runs until the
+         *  Challenge intro / battle / a result popup shows or this long has passed. */
         const val CHALLENGE_WAIT = 30_000L
         const val CHALLENGE_RUN_MAX = 40_000L
         const val CHALLENGE_RETRY = 60_000L
@@ -1230,12 +1749,20 @@ class IdleForgeBot(
         const val ARROW_LOOK = 800L
         const val UPGRADE_COOLDOWN = 120_000L
         const val CHALLENGE_COOLDOWN = 300_000L
-        /** Request: nothing to claim, or the dots stayed after the tap -> look again after this long. */
+        /** Request: nothing to claim, the dots stayed after the tap, or claimed with cards still unfinished -> look again
+         *  after this long (the button's dot can stay after a claim on a phone). */
         const val REQUEST_COOLDOWN = 300_000L
+        /** Request opened in a row with nothing to claim (the button's dot does not go away): the wait doubles each time,
+         *  5 / 10 / 20 / 30 min; a claim or the dot seen off starts again from [REQUEST_COOLDOWN]. */
+        const val REQUEST_COOLDOWN_MAX = 1_800_000L
         /** Request: how long the card dots may take to go away after the claim tap. */
         const val REQUEST_TIMEOUT = 5_000L
         /** Request: the card dots must stay gone this long before the claim counts (forge.py REQUEST_CONFIRM). */
         const val REQUEST_CONFIRM = 500L
+        /** The game's reward banner over the Request tabs (real run 13/12: more than 3 s): wait for the tab, tapping
+         *  nothing, at most this long (game-away time not counted), then stop as an unknown popup
+         *  (forge.py REQUEST_BANNER_WAIT). */
+        const val REQUEST_BANNER_WAIT = 20_000L
         const val LOOP_SLEEP = 300L
         /** Android: how long a Challenge result popup may take to sit at its place before Back / Confirm. */
         const val POPUP_PLACE_WAIT = 1_000L
@@ -1268,7 +1795,7 @@ class IdleForgeBot(
         const val GRAB_RETRY = 300L
 
         /** Screens the run may start on (forge _loop). */
-        val START_SCREENS: Set<ForgeScreen> = setOf(ForgeScreen.MAIN, ForgeScreen.UPGRADE, ForgeScreen.CHALLENGE_RUN) +
+        val START_SCREENS: Set<ForgeScreen> = setOf(ForgeScreen.MAIN, ForgeScreen.UPGRADE) + ForgeScreen.RUNNING +
             ForgeScreen.POPUPS + ForgeScreen.RESULTS
 
         const val W_STORAGE = "@log_forge_what_storage"

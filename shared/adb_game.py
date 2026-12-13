@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
+from base_frame import BASE_H, BASE_W
+
 NO_WINDOW = subprocess.CREATE_NO_WINDOW  # adb.exe không bật cửa sổ console khi tool chạy từ exe
 GAME_PACKAGE = 'epic7'                  # com.stove.epic7.google ... (tên gói có chữ epic7)
 
@@ -381,7 +383,7 @@ class AdbGame:
     # để kiểm tra cửa sổ; và thời gian chụp (screencap ~0,2 giây) đã là quãng chờ giữa hai lần chụp
     via_adb = True
 
-    def __init__(self, base=(966, 543), serial=None, adb=None):
+    def __init__(self, base=(BASE_W, BASE_H), serial=None, adb=None):
         self.base = base
         self.wanted = serial                # địa chỉ người dùng tự nhập (trống: tự dò)
         self.serial, self.adb, self.emulator = None, adb, None
@@ -1074,6 +1076,25 @@ class AdbGame:
             except Exception:               # vuốt lại không sao: bot xem vị trí danh sách sau mỗi lần cuộn
                 self._drop_touch()
         self._input(f'swipe {x} {y0} {x} {y1} {duration_ms}')
+
+    def drag_h(self, bx0, bx1, by, steps=20, *, move_ms=400, hold_ms=150):
+        """Kéo ngang trên khung chuẩn từ bx0 tới bx1 ở độ cao by trong `move_ms`, giữ yên `hold_ms` rồi mới nhả để danh
+        sách không trôi quá đà (cùng tên và nhịp với GameWindow.drag_h bản Steam của Idle Forge; `steps` chỉ để cùng chữ
+        ký). Giống click(): MaaTouch hỏng trước khi gửi được gì (TouchNotSent) thì kéo bằng input (không giữ được trước
+        khi nhả, có thể trôi xa hơn); hỏng sau khi đã gửi thì không kéo lại (kéo ngang 2 lần làm bỏ qua thẻ)."""
+        x0, y = self._to_device(bx0, by)
+        x1, _ = self._to_device(bx1, by)
+        self._start_touch()
+        if self.touch is not None:
+            try:
+                self.touch.swipe(x0, y, x1, y, move_ms, hold=hold_ms / 1000)
+                return
+            except TouchNotSent:            # chưa gửi gì: kéo bằng input
+                self._drop_touch()
+            except Exception:
+                self._drop_touch()
+                return
+        self._input(f'swipe {x0} {y} {x1} {y} {move_ms + hold_ms}')
 
     def cursor_on_game(self):
         """Vị trí chuột thật nếu nó đang nằm trên cửa sổ giả lập, ngược lại None."""

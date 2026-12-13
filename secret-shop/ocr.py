@@ -7,12 +7,14 @@ Hai bộ đọc độc lập:
   2. So khớp ảnh mẫu nguyên chữ số (assets/glyphs.npz): trượt mẫu dọc vùng đọc, không tách ký tự
      bằng ngưỡng sáng như k-NN (17/11: thay cho OCR của Windows - hay trả về rỗng, đọc thiếu, có lúc treo).
 Chỉ nhận kết quả khi hai bộ đọc cho cùng một số (nền shop có vệt sáng chạy qua làm k-NN
-có lúc đọc sai mà vẫn "chắc chắn"). Không đọc chắc chắn được thì trả về None; bot sẽ dùng
+có lúc đọc sai mà vẫn "chắc chắn"; k-NN hơi phân vân - cách biệt ít nhất AGREE_MARGIN, hoặc bộ đọc 2 rất chắc
+chữ số đó (GLYPH_SURE) - vẫn nhận khi bộ đọc 2 đọc ra đúng số đó). Không đọc chắc chắn được thì trả về None; bot sẽ dùng
 cách kiểm tra khác.
 """
 from __future__ import annotations
 
 import re
+import threading
 
 import cv2
 import numpy as np
@@ -109,6 +111,11 @@ class GlyphReader:
 
     def read(self, img, box):
         """Số đọc được trong `box`, hoặc None."""
+        return self.read_ex(img, box)[0]
+
+    def read_ex(self, img, box):
+        """(số đọc được, [độ cách biệt của từng chữ số, trái -> phải]) hoặc (None, None). Độ cách biệt = độ khớp của chữ
+        số tốt nhất trừ độ khớp của chữ số khác tốt nhất ở cùng chỗ (luôn >= GLYPH_MARGIN khi đọc được)."""
         x0, y0, x1, y1 = box
         raw = img[max(0, y0 - 3):y1 + 3, x0:x1].min(axis=2)
         strip = raw.astype(np.float32)
@@ -137,7 +144,7 @@ class GlyphReader:
             others = np.delete(best[:, max(0, x - 1):x + 2].max(axis=1), d)
             taken.append((int(x), int(x + w), d, score, score - float(others.max())))
         if not taken:
-            return None
+            return None, None
         taken.sort()
         chain = [taken[0]]                      # chuỗi ký tự liền nhau đầu tiên, bắt đầu sát icon
         for c in taken[1:]:
@@ -157,69 +164,103 @@ class GlyphReader:
         while chain and not tall[0]:
             chain, tall = chain[1:], tall[1:]
         if not chain or not all(tall) or chain[0][0] > MAX_START + 2 or any(c[4] < GLYPH_MARGIN for c in chain):
-            return None
+            return None, None
         # dấu phẩy: điểm sáng ở nửa dưới khe giữa 2 chữ số, nửa trên khe tối
         rows = np.where(np.hstack([bright[:, a + 1:b - 1] for a, b, *_ in chain]).any(axis=1))[0]
         if not len(rows):
-            return None
+            return None, None
         mid = (int(rows.min()) + int(rows.max())) // 2
         text = str(chain[0][2])
         for a, b in zip(chain, chain[1:]):
             gap = bright[:, a[1]:max(a[1], b[0])]
             text += (',' if gap[mid + 2:].sum() >= 2 and gap[:mid].sum() == 0 else '') + str(b[2])
         if not NUMBER_RE.match(text):
-            return None
-        return int(text.replace(',', ''))
+            return None, None
+        return int(text.replace(',', '')), [c[4] for c in chain]
 
 
 class NumberReader:
     MIN_MARGIN = 0.02   # khoảng cách tối thiểu giữa chữ số tốt nhất và chữ số khác gần nhất
+    # như trên, khi bộ đọc 2 đọc ra đúng cùng số (13/12, BlueStacks tablet 1512x1080 - hình 16:9 rộng 1512px: chữ số "5"
+    # của vàng chỉ cách "6" 0.016-0.020, vàng không đọc được ở 5/7 màn hình, bộ đọc 2 đọc đúng cả 7)
+    AGREE_MARGIN = 0.01
+    # chữ số mà bộ đọc 2 (cùng số) cách chữ số khác ít nhất bấy nhiêu (1.5 lần GLYPH_MARGIN) thì k-NN chỉ cần chọn đúng
+    # chữ số đó, không cần cách biệt (13/12, BlueStacks tablet 1512 / 1800x1080: chữ số "5" thứ hai của vàng 205,452,924
+    # chỉ cách "6" 0.002-0.009 ở k-NN nên vàng không đọc được sau refresh; bộ đọc 2 đọc "5" cách "6" 0.081-0.105. Đo
+    # trên 4,558 lần đọc (ảnh BlueStacks / Steam có số thật, cỡ 900-1920px mỗi 20px): chữ số k-NN dưới AGREE_MARGIN có độ
+    # cách biệt ở bộ đọc 2 thấp nhất 0.081, không chữ số nào bộ đọc 2 hay k-NN chọn sai)
+    GLYPH_SURE = 0.06
 
     def __init__(self, samples_path, glyphs_path):
         data = np.load(samples_path)
         self.X = data['X'].astype(np.float32)
         self.Y = data['Y'].astype(np.int64)
+        self.others = {int(c): self.Y != c for c in np.unique(self.Y)}  # mẫu của mọi chữ số khác, tạo một lần
+        self.local = threading.local()   # vùng nhớ tạm cho |X - v|, mỗi luồng một vùng
         self.glyphs = GlyphReader(glyphs_path)
 
-    def read_knn_ex(self, img, box):
+    def distances(self, v):
+        """Khoảng cách trung bình |X - v| tới từng mẫu. Ghi vào vùng nhớ dựng sẵn thay vì tạo 2 mảng 2325x192 mới cho
+        mỗi chữ số: nhanh hơn ~3 lần, kết quả giống hệt từng bit `np.abs(self.X - v).mean(axis=1)` (cùng phép tính
+        float32, cùng thứ tự cộng)."""
+        buf = getattr(self.local, 'buf', None)
+        if buf is None:
+            buf = self.local.buf = np.empty_like(self.X)
+        np.subtract(self.X, v, out=buf, casting='no')  # v phải là float32 như X: khác kiểu thì báo lỗi, không lặng lẽ ép
+        np.abs(buf, out=buf)
+        return buf.mean(axis=1)
+
+    def read_knn_ex(self, img, box, margin=None):
         """(giá trị tốt nhất, chắc_chắn?, phạm vi x của con số) hoặc (None, False, None).
-        chắc_chắn = mọi chữ số đều cách lựa chọn thứ hai ít nhất MIN_MARGIN."""
+        chắc_chắn = mọi chữ số đều cách lựa chọn thứ hai ít nhất `margin` (mặc định MIN_MARGIN; danh sách = mức riêng của
+        từng chữ số, trái -> phải, khác số chữ số thì không chắc chắn)."""
+        margin = self.MIN_MARGIN if margin is None else margin
         tokens, extent = segment_ex(img, box)
         if not tokens:
             return None, False, None
         text = ''
         sure = True
+        k = 0
         for kind, v in tokens:
             if kind == ',':
                 text += ','
                 continue
-            d = np.abs(self.X - v).mean(axis=1)
+            d = self.distances(v)
             i = int(d.argmin())
             best = int(self.Y[i])
-            if d[self.Y != best].min() - d[i] < self.MIN_MARGIN:
+            need = (margin[k] if k < len(margin) else np.inf) if isinstance(margin, list) else margin
+            if d[self.others[best]].min() - d[i] < need:
                 sure = False
+            k += 1
             text += str(best)
+        if isinstance(margin, list) and k != len(margin):
+            sure = False
         if not NUMBER_RE.match(text):
             return None, False, None
         return int(text.replace(',', '')), sure, extent
 
     def read(self, img, box, accept=None):
         """Chỉ chấp nhận khi k-NN (chắc chắn) và bộ đọc ảnh mẫu nguyên chữ số cho cùng một số.
-        Một bên không đọc được hoặc hai bên khác nhau -> None.
+        Một bên không đọc được hoặc hai bên khác nhau -> None. Hai bên cùng số mà k-NN chưa chắc chắn: vẫn nhận nếu từng
+        chữ số của k-NN cách lựa chọn thứ hai ít nhất AGREE_MARGIN, hoặc chữ số đó ở bộ đọc 2 cách chữ số khác ít nhất
+        GLYPH_SURE (hai bên cùng số nên chữ số thứ k của bên này ghép với chữ số thứ k của bên kia).
         `accept`: số dự kiến (sau khi mua / refresh). Bộ đọc 2 không đọc được mà k-NN chắc chắn và đọc đúng khít số này
         -> nhận (k-NN đọc nhầm mà trùng khít số dự kiến gần như không thể); bộ đọc 2 ra số khác thì vẫn phủ quyết."""
         value, sure, _ = self.read_knn_ex(img, box)
-        if value is None or not sure:
+        if value is None:
             return None
-        other = self.glyphs.read(img, box)
+        other, gaps = self.glyphs.read_ex(img, box)
         if other == value:
-            return value
-        return value if other is None and accept is not None and value == accept else None
+            if sure:
+                return value
+            need = [0.0 if g >= self.GLYPH_SURE else self.AGREE_MARGIN for g in gaps] if gaps else self.AGREE_MARGIN
+            return value if self.read_knn_ex(img, box, need)[1] else None
+        return value if sure and other is None and accept is not None and value == accept else None
 
 
 def build_samples(images_with_truth, widths):
-    """Tạo mẫu chữ số: mô phỏng cửa sổ game ở nhiều kích thước rồi chuẩn hóa về 966x543
-    giống hệt cách bot chụp màn hình."""
+    """Tạo mẫu chữ số: mô phỏng cửa sổ game ở nhiều kích thước rồi chuẩn hóa về khung chuẩn (steam_window.BASE_W x
+    BASE_H) giống hệt cách bot chụp màn hình."""
     X, Y = [], []
     for img, values, boxes in images_with_truth:
         for W in widths:
@@ -235,7 +276,7 @@ def build_samples(images_with_truth, widths):
 
 
 def simulate_width(img, W):
-    """Ảnh 966x543 như khi cửa sổ game rộng W px rồi bot chuẩn hóa về 966x543 (như build_samples)."""
+    """Ảnh khung chuẩn như khi cửa sổ game rộng W px rồi bot chuẩn hóa về khung chuẩn (như build_samples)."""
     if W == img.shape[1]:
         return img
     H = round(W * img.shape[0] / img.shape[1])
@@ -246,10 +287,11 @@ def simulate_width(img, W):
 
 def build_glyphs(images_with_truth, widths):
     """Ảnh mẫu nguyên chữ số cho GlyphReader: cắt từng chữ số (ảnh xám) ở các cỡ cửa sổ `widths` (None = ảnh gốc),
-    gom các mẫu cùng chữ số + cùng cỡ thành trung bình. Trả về (digits, sizes, pixels) để lưu vào glyphs.npz."""
+    gom các mẫu cùng chữ số + cùng cỡ thành trung bình. Một mục có thể kèm phần tử thứ 4 là các cỡ riêng của nó (vd
+    (None,) cho ảnh chụp gốc đã thu về khung chuẩn). Trả về (digits, sizes, pixels) để lưu vào glyphs.npz."""
     bins = {}
-    for img, values, boxes in images_with_truth:
-        for W in widths:
+    for img, values, boxes, *own in images_with_truth:
+        for W in (own[0] if own else widths):
             norm = img if W is None else simulate_width(img, W)
             for box, val in zip(boxes, values):
                 if box is None or val is None:

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artena's Idle Forge: the hammer and anvil of assets/glyphs/forge.svg (the hub icon), one colour, tinted in code -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="860"
+    android:viewportHeight="860">
+    <group android:translateX="-80">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M150 500Q255 468 360 462L830 462L830 566Q735 576 668 624L648 700L752 760L752 826L288 826L288 760L392 700L372 624Q322 584 256 562Q196 540 150 500Z" />
+        <group
+            android:rotation="35"
+            android:pivotX="470"
+            android:pivotY="300">
+            <path
+                android:fillColor="#FF000000"
+                android:pathData="M336,235 L604,235 A16,16 0 0 1 620,251 L620,354 A16,16 0 0 1 604,370 L336,370 A16,16 0 0 1 320,354 L320,251 A16,16 0 0 1 336,235 Z M466,12 L474,12 A26,26 0 0 1 500,38 L500,221 A26,26 0 0 1 474,247 L466,247 A26,26 0 0 1 440,221 L440,38 A26,26 0 0 1 466,12 Z" />
+        </group>
+    </group>
+</vector>

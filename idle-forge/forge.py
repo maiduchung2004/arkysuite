@@ -1,17 +1,27 @@
 """Idle Forge - engine tự chơi sự kiện "Artena's Idle Forge" của Epic Seven bản Steam (PC client).
 
 - Chụp màn hình ngầm bằng PrintWindow, click ngầm bằng PostMessage (shared/steam_window.py, giống Auto Repeat Battle).
-- Mọi tọa độ tính trên khung chuẩn 966x543 rồi quy đổi theo kích thước cửa sổ hiện tại.
-- Việc làm (mỗi việc có công tắc trong Settings, mặc định bật):
-    bán đồ khi kho đầy (huy hiệu "Full") hoặc số đồ đạt ngưỡng sell_at (dòng "N/cap" trên ô kho) -> mở kho -> Sell All
-    đúng 1 lần, nâng cấp thẻ có mũi tên cam tới khi hết,
-    bấm Challenge khi đủ 4/4 điều kiện và nút sáng (trong lúc đánh không bấm gì; thắng -> Confirm, thua -> Back, không
-    bao giờ Retry), bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền,
-    nhận thưởng Request (tab Daily Delivery) khi nút Request có chấm cam: mở popup, bấm 1 lần vào thẻ đã xong (chấm cam)
-    trái nhất (game nhận hết các thẻ đã xong cùng lúc), đóng popup. Không bao giờ bấm tab Special Delivery. Request chỉ
-    nhận được 1 lần mỗi ngày trong game: nhận xong thì nhớ ngày (request_day) và không mở lại tới giờ reset của máy chủ.
-- Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; không bao giờ bấm lại một nút xác nhận;
-  gặp popup lạ, mất kết nối, cảnh báo của game hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
+- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ hiện tại.
+- Việc làm (theo thứ tự ưu tiên; mỗi việc có công tắc trong Settings, mặc định bật):
+    bán đồ khi kho đầy (huy hiệu "Full") hoặc số đồ đạt ngưỡng sell_at (dòng "N/cap" trên ô kho) -> mở kho -> Sell All,
+    bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền,
+    nâng cấp thẻ có mũi tên cam tới khi hết,
+    bấm Challenge khi đủ 4/4 điều kiện, đã mua hết nâng cấp và nút sáng (từ lúc bấm tới khi có kết quả không bấm gì,
+    kể cả FEVER; thắng -> Confirm, thua -> Back, không bao giờ Retry),
+    nhận thưởng Request (tab Daily Delivery) khi nút Request có chấm cam: mở popup, bấm vào thẻ đã xong (chấm cam)
+    trái nhất (game nhận hết các thẻ đã xong cùng lúc), đóng popup. Không bao giờ bấm tab Special Delivery. Thẻ đã nhận
+    có dấu "Complete" xanh và bị dời về cuối danh sách: chỉ khi thẻ trái nhất cũng "Complete" (mọi thẻ trong ngày đã
+    nhận) mới nhớ ngày (request_day) và không mở lại tới giờ reset của máy chủ; chưa thì nút có chấm lại là nhận tiếp
+    (mở mà không có gì để nhận trong khi chấm trên nút vẫn còn: chờ lâu dần 5 / 10 / 20 / 30 phút). Banner phần thưởng
+    của game đè lên hai tab sau khi nhận: vẫn là popup Request (dòng chân popup), không bấm gì tới khi thấy lại tab.
+- Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; gặp popup lạ, mất kết nối, cảnh báo của game
+  hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
+- Bấm tới khi được (Đại ca chọn 13/12): game bỏ qua một cú bấm (hết thời gian chờ của bước mà chưa thấy tác dụng) thì
+  chụp ảnh mới và chỉ bấm lại khi ảnh đó vẫn qua đúng phép kiểm của cú bấm đầu (cùng màn, nút vẫn sẵn sàng, chưa có gì
+  cú bấm đầu làm đổi đã đổi); thấy gì khác thì không bấm, để vòng chính / phần xử lý sẵn có lo. Mỗi bước tối đa
+  MAX_TAP_TRIES cú bấm (kể cả cú đầu), cú thứ MAX_TAP_TRIES vẫn bị bỏ qua mới dừng báo lỗi. Ảnh ngay trước cú bấm đầu
+  sai phép kiểm thì nhìn thêm tối đa LOOK_AGAIN giây trước khi báo "màn hình đã đổi" (về màn Rèn / popup đã biết: để
+  sau, không lỗi). Vùng cấm được kiểm trước mọi cú bấm, kể cả cú bấm lại.
   Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong click().
 """
 from __future__ import annotations
@@ -37,6 +47,7 @@ import win32con
 
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
 import steam_window
+from adb_game import restore_emulator     # giả lập (adb_game.AdbGame): mở lại cửa sổ bị thu nhỏ
 from checklist import SERVERS, period    # giờ reset hằng ngày của từng máy chủ (dùng chung với Checklist của hub)
 # app.py, build_assets.py, tests nhập các tên này từ forge
 from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
@@ -49,78 +60,111 @@ SETTINGS = os.path.join(DATA, 'settings.json')
 HISTORY = os.path.join(LOGS, 'history.csv')
 DIAG = os.path.join(LOGS, 'diag')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543, đo 11/12 trên calib/)
+# ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H, đo 11/12 trên calib/;
+# đổi sang khung chuẩn mới 13/12: vùng tìm mẫu nới ra ngoài, điểm bấm làm tròn, vùng cấm không thu nhỏ, các mốc đo lại trên
+# ảnh chụp gốc calib/native_20261213)
 # Màn Rèn: chữ "Artena's Idle Forge" góc trên trái + nhãn "Crafting Info" ở đáy (bảng Upgrade che nhãn này)
-TITLE_REGION = (25, 0, 235, 50)
-CRAFTING_LABEL_REGION = (215, 455, 335, 500)
+TITLE_REGION = (24, 0, 234, 50)
+CRAFTING_LABEL_REGION = (213, 452, 333, 498)
 # Bảng Upgrade (trượt lên từ đáy, phần trên màn Rèn vẫn sáng): chữ "Upgrade" giữa đầu bảng
-UPGRADE_HEADER_REGION = (400, 195, 560, 240)
+UPGRADE_HEADER_REGION = (397, 193, 557, 239)
 # Popup có dòng "Tap to close." dưới đáy: tiêu đề từng loại
-TAP_CLOSE_REGION = (380, 495, 590, 543)
-STORAGE_TITLE_REGION = (420, 55, 545, 100)
-SELL_ALL_REGION = (420, 445, 550, 495)
-LEVELUP_TITLE_REGION = (380, 90, 590, 145)
-CRAFTING_TITLE_REGION = (415, 105, 555, 145)
-REQUEST_TAB_REGION = (300, 68, 470, 110)
-CHALLENGE_TITLE_REGION = (390, 105, 580, 145)
+TAP_CLOSE_REGION = (377, 492, 587, BASE_H)
+STORAGE_TITLE_REGION = (417, 54, 542, 100)
+SELL_ALL_REGION = (417, 442, 547, 493)
+LEVELUP_TITLE_REGION = (377, 89, 587, 145)
+CRAFTING_TITLE_REGION = (412, 104, 552, 145)
+REQUEST_TAB_REGION = (298, 67, 468, 110)
+# Popup Request: nửa trái dòng chân popup "The Daily Delivery list resets daily..." (mẫu request_footer 218x19 ở x 302
+# y 428). Ngay sau khi nhận, banner phần thưởng của game nằm đè lên hai tab vài giây (chạy thật 13/12: request_tab 0.15)
+# nhưng không che dòng này. Đo 13/12 trên mọi ảnh calib (8200 ảnh): mọi ảnh popup Request (11 cỡ, cả thẻ khoá / đã nhận /
+# hết thẻ và ảnh có banner) >= 0.94, sáng 1.0 lần mẫu; ảnh khác sáng <= 0.30; popup Request bị hộp thoại đổi ngày phủ
+# tối 0.99 nhưng độ sáng 0.15 (không tính)
+REQUEST_FOOTER_REGION = (277, 408, 545, 467)
+CHALLENGE_TITLE_REGION = (387, 104, 577, 145)
 # Nút Challenge trong popup: nửa trên nút (nền) và vùng chữ
-CHALLENGE_BTN_BAND = (400, 452, 566, 468)
-CHALLENGE_BTN_TEXT = (440, 466, 526, 490)
+CHALLENGE_BTN_BAND = (398, 450, 562, 465)
+CHALLENGE_BTN_TEXT = (437, 463, 523, 487)
 # Huy hiệu đỏ "Full" trên ô kho (góc dưới phải)
-FULL_BADGE_REGION = (640, 420, 770, 465)
-# Dòng số đồ trong kho "N/cap" trên ô kho (canh phải, chữ tối trên nền kem; kho đầy thì N đỏ). Mép trái 638 (biểu tượng
-# kho hết ở 635): dòng dài nhất "1080/1370" bắt đầu ở 642, cửa sổ chữ đầu cần thêm 4 điểm bên trái
-STORAGE_COUNT_REGION = (638, 458, 733, 486)
+FULL_BADGE_REGION = (636, 417, 766, 463)
+# Dòng số đồ trong kho "N/cap" trên ô kho (canh phải, chữ tối trên nền kem; kho đầy thì N đỏ). Đo trên ảnh gốc 13/12
+# (4 cỡ cửa sổ + điện thoại): biểu tượng kho hết ở 631, dòng dài nhất "1079/1415" bắt đầu ở 637-638 nên mép trái 633 (cửa sổ
+# chữ đầu cần thêm 4 điểm bên trái); chữ số ở hàng 462-475, viền ô kho ở 453 và 487, vật khác bên phải ở 732. Mép trên
+# 459: mũi nhọn của huy hiệu "Full" (kho đầy) chạm xuống tới hàng 458
+STORAGE_COUNT_REGION = (633, 459, 729, 486)
 # Vòng FEVER: chữ "100%" (khoá hoặc < 100% thì không khớp)
-FEVER_TEXT_REGION = (735, 478, 825, 520)
+FEVER_TEXT_REGION = (730, 475, 820, 518)
 # Đang Fever: viền lửa cam dọc đáy màn hình (đo 11/12: tỉ lệ điểm cam ở hàng đáy)
-FEVER_GLOW_ROWS = (533, 543)
-FEVER_GLOW_X = (300, 620)
+FEVER_GLOW_ROWS = (530, BASE_H)
+FEVER_GLOW_X = (298, 616)
 # Mũi tên cam trên nút Upgrade bên trái (có thứ mua được); nhấp nháy và nhảy lên xuống vài px
-UPGRADE_BADGE_BOX = (50, 285, 82, 328)
-# 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt)
-CHALLENGE_DOTS = ((455, 115), (473, 115), (492, 115), (510, 115))
-RETRY_REGION = (40, 445, 145, 543)         # nút tròn "Retry" góc dưới trái màn đang đánh Challenge
-RESULT_TITLE_REGION = (540, 115, 770, 200)  # chữ "Failed" / "Success" của popup kết quả Challenge
+UPGRADE_BADGE_BOX = (50, 283, 81, 326)
+# 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt). Đo 13/12 (ảnh gốc 4 cỡ, challenge1280 4/4): tâm
+# 452.5 / 470.5 / 488.5 / 506.6, hàng 114, cách nhau 18
+CHALLENGE_DOTS = ((452, 114), (470, 114), (489, 114), (507, 114))
+RETRY_REGION = (39, 442, 145, BASE_H)       # nút tròn "Retry" góc dưới trái màn đang đánh Challenge
+RESULT_TITLE_REGION = (536, 114, 766, 199)  # chữ "Failed" / "Success" của popup kết quả Challenge
+RESULT_BUTTONS_REGION = (377, 358, 587, 428)  # hàng nút Back / Retry / Confirm của popup kết quả (so khung: nút đã hiện xong)
+# Màn mở đầu Challenge (cái đe hồng + búa giữa màn Rèn phủ tối, trước / xen giữa đếm ngược 3-2-1): mẫu challenge_intro
+# (cái đe, 54x30 ở x 450 y 272). Đo 13/12 (BlueStacks 4:3 / 16:10 và bản ghi rec1280): màn mở đầu 0.70-1.00, độ sáng
+# 0.85-1.20 lần mẫu; mọi ảnh calib khác <= 0.56 và độ sáng <= 0.61
+CHALLENGE_INTRO_REGION = (425, 245, 530, 330)
+INTRO_THRESHOLD = 0.75
 # Nút Request bên trái: chấm cam tròn ở góc trên trái nút khi có thẻ Daily Delivery đã xong (huy hiệu "N" cam có chữ
 # trắng là thứ khác: không tính)
-REQUEST_DOT_BOX = (16, 392, 42, 416)
+REQUEST_DOT_BOX = (16, 390, 42, 414)
 # Popup Request, tab Daily Delivery: thẻ đã xong (N/N) có chấm cam ở góc trên trái ô thưởng, chấm nằm trên dải này
 # (danh sách có thể đã bị kéo ngang nên dò chấm trên cả dải); thẻ chưa xong / đã nhận ("Complete") không có chấm
-REQUEST_BAND = (100, 327, 868, 348)
+REQUEST_BAND = (99, 325, 863, 346)
 # Popup Request: tab đang chọn có nền trắng trung tính, tab còn lại nền be (đỏ hơn xanh dương). Đo 12/12 (PC và điện
 # thoại, tab Daily Delivery đang chọn): ô trong tab Daily Delivery R-B 0-2, ô trong tab Special Delivery R-B 14. Chỉ đọc
 # chấm thẻ khi tab Special Delivery "ấm" hơn tab Daily Delivery ít nhất REQUEST_TAB_WARM_GAP (tab Daily Delivery đang chọn)
-REQUEST_DAILY_PATCH = (440, 85, 470, 95)      # nền tab Daily Delivery, bên phải chữ
-REQUEST_SPECIAL_PATCH = (645, 85, 670, 95)    # nền tab Special Delivery, bên phải chữ
+REQUEST_DAILY_PATCH = (437, 85, 467, 94)      # nền tab Daily Delivery, bên phải chữ
+REQUEST_SPECIAL_PATCH = (641, 85, 666, 94)    # nền tab Special Delivery, bên phải chữ
 REQUEST_TAB_WARM_GAP = 6
+# Popup Request: thẻ đã nhận có dấu "Complete" (nhãn xanh lá dưới hình tròn) và bị dời về cuối danh sách, nên thẻ trái
+# nhất "Complete" = mọi thẻ Daily Delivery trong ngày đã nhận. Mẫu request_complete (84x19, chữ "Complete" trên nhãn
+# của thẻ 1, x 141 y 259) dò quanh đúng chỗ của thẻ 1 khi danh sách chưa kéo ngang (+-6 px), và cả thẻ 2-4 (dời đúng
+# khoảng cách giữa các tâm thẻ 182 / 341 / 499 / 657; thẻ 5 bị mép popup cắt ở 2400 / 2520 nên bỏ): cả 4 phải
+# "Complete", nên thẻ vừa nhận hiện dấu tại chỗ trước khi dời về cuối mà thẻ bên cạnh chưa xong thì không khoá ngày.
+# Danh sách kéo ngang (thẻ 1 chưa xong bị đẩy khuất) thì không thấy, không khoá ngày (an toàn). Chưa kiểm chứng: game
+# đưa danh sách về đầu mỗi lần mở popup (tool không bao giờ kéo; người chơi kéo đúng bội số bề rộng thẻ +-6 px rồi game
+# giữ chỗ kéo khi mở lại mới có thể khoá nhầm). Đo 13/12 (BlueStacks 11 cỡ, Steam 4 cỡ, u08 / u10): thẻ Complete 0.78-1.00
+# (điểm tuỳ thẻ và chỗ, chỗ khớp vẫn đúng tâm), thẻ chưa xong / khoá / có chấm / danh sách kéo ngang trên popup <= 0.06
+REQUEST_COMPLETE_REGION = (135, 253, 231, 284)
+REQUEST_COMPLETE_SLOTS = (0, 159, 317, 475)    # độ dời của REQUEST_COMPLETE_REGION tới thẻ 1, 2, 3, 4
+REQUEST_COMPLETE_THRESHOLD = 0.5
+REQUEST_CARDS_REGION = (99, 160, 863, 415)    # các thẻ của popup Request (so khung hình để biết danh sách đã đứng yên)
 # thẻ Mission góc trên phải: (x0, y0, x1, y1) của thẻ, và dải viền sáng bên ngoài thẻ (ngoài, trong)
-MISSION_CARD = (745, 55, 945, 130)
-MISSION_RING = ((730, 42, 957, 142), (737, 49, 950, 135))
+# (mép dưới phía trong 135 chứ không 134: hàng 134 là viền sáng của chính thẻ trên ảnh thu nhỏ hai lần, vd. user/u07)
+MISSION_CARD = (740, 55, 939, 129)
+MISSION_RING = ((725, 42, 951, 141), (732, 49, 944, 135))
 DOT_R = 3
 # Bảng Upgrade: hàng nút giá của các thẻ; thẻ mua được có mũi tên cam ở mép phải nút giá
-PRICE_ROW_REGION = (0, 440, 966, 495)
-CARD_HALF_W = 80                           # thẻ rộng ~145 px, cách nhau 170 px
-CARD_ROWS = (275, 500)
-PANEL_REGION = (0, 240, 966, 510)          # vùng các thẻ (so khung hình để biết danh sách đã đứng yên)
+PRICE_ROW_REGION = (0, 437, BASE_W, 493)
+CARD_HALF_W = 80                           # thẻ rộng ~145 px, cách nhau ~169 px
+CARD_ROWS = (273, 497)
+PANEL_REGION = (0, 239, BASE_W, 507)          # vùng các thẻ (so khung hình để biết danh sách đã đứng yên)
+STORAGE_PANEL = (189, 60, 775, 497)           # popup kho: dòng "N/cap", danh sách đồ, tổng tiền (so khung hình)
+STORAGE_COUNT_STRIP = (420, 94, 540, 122)     # dòng "N/cap" trên đầu popup kho
 
 # Điểm bấm
-STORAGE_TAP = (672, 471)                   # ô kho (dòng "N/380")
-SELL_ALL = (483, 469)
-UPGRADE_BTN = (47, 340)
-UPGRADE_CLOSE = (650, 160)                 # chỗ trống phía trên bảng Upgrade (ngoài bảng): đóng bảng
-CHALLENGE_LABEL = (483, 99)                # chữ "Challenge" trên màn Rèn: mở popup Promotion Rewards
-CHALLENGE_BTN = (483, 477)                 # nút Challenge trong popup
-BACK_BTN = (440, 392)                      # nút "Back" của popup "Promotion Challenge Failed" (KHÔNG bấm Retry bên phải)
-CONFIRM_BTN = (483, 390)                   # nút "Confirm" của popup "Promotion Challenge Success"
-MISSION_TAP = (843, 92)                    # giữa thẻ Mission: nhận thưởng (chỉ khi thẻ sáng viền)
-REQUEST_TAP = (54, 420)                    # nút Request: mở popup (chỉ khi nút có chấm cam)
+STORAGE_TAP = (668, 468)                   # ô kho (dòng "N/380")
+SELL_ALL = (BASE_W // 2, 466)
+UPGRADE_BTN = (47, 338)
+UPGRADE_CLOSE = (646, 159)                 # chỗ trống phía trên bảng Upgrade (ngoài bảng): đóng bảng
+CHALLENGE_LABEL = (BASE_W // 2, 98)              # chữ "Challenge" trên màn Rèn: mở popup Promotion Rewards
+CHALLENGE_BTN = (BASE_W // 2, 474)               # nút Challenge trong popup
+BACK_BTN = (437, 390)                      # nút "Back" của popup "Promotion Challenge Failed" (KHÔNG bấm Retry bên phải)
+CONFIRM_BTN = (BASE_W // 2, 388)                 # nút "Confirm" của popup "Promotion Challenge Success"
+MISSION_TAP = (838, 91)                    # giữa thẻ Mission: nhận thưởng (chỉ khi thẻ sáng viền)
+REQUEST_TAP = (54, 418)                    # nút Request: mở popup (chỉ khi nút có chấm cam)
 # thẻ Request đã xong: bấm vào hình món đồ, tâm thẻ = chấm + REQUEST_CARD_DX. Hoành độ tối đa và độ lệch ngẫu nhiên giữ
-# cú bấm ngoài vùng cấm 'skills' (x >= 866) và mũi tên 'popup_prev' / 'popup_next' (y >= 240) của các popup khác
-REQUEST_CARD_DX, REQUEST_CARD_Y, REQUEST_CARD_MAX_X = 22, 228, 845
-FEVER_TAP = (778, 486)
-PRICE_TAP_DX, PRICE_TAP_Y = -8, 473        # bấm vào nút giá, ngay trái mũi tên cam
-SCROLL_Y, SCROLL_FROM, SCROLL_TO = 400, 800, 120     # kéo ngang danh sách thẻ sang trái (xem các thẻ bên phải)
+# cú bấm ngoài vùng cấm 'skills' (x >= 860) và mũi tên 'popup_prev' / 'popup_next' (y >= 238) của các popup khác
+REQUEST_CARD_DX, REQUEST_CARD_Y, REQUEST_CARD_MAX_X = 22, 227, 839
+FEVER_TAP = (773, 483)
+PRICE_TAP_DX, PRICE_TAP_Y = -8, 470        # bấm vào nút giá, ngay trái mũi tên cam
+SCROLL_Y, SCROLL_FROM, SCROLL_TO = 398, 795, 119     # kéo ngang danh sách thẻ sang trái (xem các thẻ bên phải)
 # lệch ngẫu nhiên tối đa (x, y) khi bật "Vị trí click ngẫu nhiên", theo cỡ từng nút
 SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
           'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
@@ -130,17 +174,17 @@ SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close
 # Vùng cấm bấm (x0, y0, x1, y1): mọi cú bấm đều được kiểm, rơi vào đây thì dừng (BotError) thay vì bấm.
 FORBIDDEN_ZONES = {
     'back': (0, 0, 45, 50),                # mũi tên quay lại góc trên trái
-    'help': (212, 3, 258, 47),             # nút "?"
-    'mission': (735, 45, 960, 145),        # thẻ Mission: chỉ bước nhận thưởng được bấm (allow=('mission',))
-    'exchange': (35, 455, 135, 543),       # Exchange: tiêu Gold coin
-    'request': (10, 385, 90, 462),         # nút Request: chỉ bước mở popup để nhận thưởng được bấm (allow=('request',))
-    'skills': (866, 225, 936, 392),        # 3 vòng kỹ năng bên phải
-    'strike': (832, 400, 966, 543),        # nút Strike / Auto Forging
-    'popup_prev': (85, 240, 145, 320),     # mũi tên "<" / ">" của popup Promotion Rewards
-    'popup_next': (820, 240, 885, 320),
-    'retry_popup': (500, 360, 565, 430),   # nút "Retry" của popup Challenge thua (Đại ca: luôn bấm Back, không Retry)
+    'help': (210, 2, 257, 47),             # nút "?"
+    'mission': (730, 44, 955, 145),        # thẻ Mission: chỉ bước nhận thưởng được bấm (allow=('mission',))
+    'exchange': (34, 452, 135, BASE_H),     # Exchange: tiêu Gold coin
+    'request': (9, 382, 90, 460),          # nút Request: chỉ bước mở popup để nhận thưởng được bấm (allow=('request',))
+    'skills': (860, 223, 931, 390),        # 3 vòng kỹ năng bên phải
+    'strike': (826, 397, BASE_W, BASE_H),      # nút Strike / Auto Forging
+    'popup_prev': (84, 238, 145, 319),     # mũi tên "<" / ">" của popup Promotion Rewards
+    'popup_next': (814, 238, 880, 319),
+    'retry_popup': (496, 358, 562, 428),   # nút "Retry" của popup Challenge thua (Đại ca: luôn bấm Back, không Retry)
 }
-# Nút "Retry" góc dưới trái màn đang đánh Challenge (62-122, 462-527) nằm trong vùng 'exchange' nên cũng bị cấm.
+# Nút "Retry" góc dưới trái màn đang đánh Challenge (61-121, 459-524) nằm trong vùng 'exchange' nên cũng bị cấm.
 # tên vùng cấm trong lỗi err_forbidden_tap (khoá i18n)
 ZONE_KEYS = {'back': 'zone_back', 'help': 'zone_help', 'mission': 'zone_mission', 'exchange': 'zone_exchange',
              'request': 'zone_request', 'skills': 'zone_skills', 'strike': 'zone_strike',
@@ -149,9 +193,11 @@ ZONE_KEYS = {'back': 'zone_back', 'help': 'zone_help', 'mission': 'zone_mission'
 UPGRADE_ZONES = ('back', 'help', 'mission')
 
 SCREEN_THRESHOLD = 0.75
-TITLE_THRESHOLD = 0.65     # chữ tiêu đề màn Rèn khi bị popup phủ tối / che một phần vẫn khớp >= 0.75 (đo 0.75-0.79)
+TITLE_THRESHOLD = 0.65     # chữ tiêu đề màn Rèn khi bị popup phủ tối / che một phần vẫn khớp >= 0.70 (đo 0.71-0.79)
 COVERED_BRIGHT = 0.7       # mốc màn Rèn bị popup phủ tối: độ sáng < 70% mẫu
-ARROW_THRESHOLD = 0.70     # mũi tên cam trên nút giá: mũi tên nhấp nháy, lúc mờ nhất chỉ khớp 0.73-0.81 (chạy thật 11/12)
+ARROW_THRESHOLD = 0.65     # mũi tên cam trên nút giá: mũi tên nhấp nháy, lúc mờ nhất chỉ khớp 0.73-0.81 (chạy thật 11/12),
+#                            BlueStacks 960x540 lúc mờ chỉ 0.69-0.73 (13/12); thẻ khoá / không mũi tên tới 0.61 nhưng không
+#                            có điểm cam (ARROW_ORANGE lọc)
 ARROW_LOOK = 0.8           # không thấy mũi tên nào: nhìn thêm ngần ấy giây rồi mới kết luận (lúc mờ nhất < 0.3 s)
 ARROW_ORANGE = 0.06        # ... và tỉ lệ điểm cam tối thiểu (mũi tên mờ nhất 0.10; thẻ không mũi tên 0.00)
 FEVER_THRESHOLD = 0.88     # chữ "100%": đo 0.96-1.00; 88% / 73% / ... / 0%: <= 0.72
@@ -159,22 +205,25 @@ RETRY_THRESHOLD = 0.85     # nút "Retry" màn đánh Challenge: đo 1.00; icon 
 FULL_THRESHOLD = 0.80      # huy hiệu "Full": đo 0.98-1.00; không có: <= 0.31
 # Đọc số đồ trong kho: độ đậm = 255 - kênh xanh lá (chữ xám đậm và chữ đỏ đều đậm); tách ký tự theo cột có điểm đậm;
 # mỗi ký tự so (sau làm mờ Gauss 3x3, sigma 0.8, TM_CCOEFF_NORMED) với mọi mẫu trong assets/storage_digits.png, lệch
-# +-1 px. Đo trên ~860 khung (PC 966, điện thoại 1206): mọi lần đọc được đều đúng; số bay lên (+16,000...) che dòng số
+# +-1 px. Đo trên ~860 khung (PC, điện thoại): mọi lần đọc được đều đúng; số bay lên (+16,000...) che dòng số
 # thì không đọc được (bỏ qua, xem lại lần sau).
 DIGIT_CHARS = '0123456789/'
 DIGIT_W, DIGIT_ROWS = 11, (3, 23)   # cửa sổ một ký tự: rộng 11, hàng 3..23 của STORAGE_COUNT_REGION
-DIGIT_INK = 85                      # cột có điểm đậm hơn ngưỡng này thuộc một ký tự
+# cột có điểm đậm hơn ngưỡng này thuộc một ký tự. Đo 13/12 ở khung chuẩn mới: cột giữa chữ số và dấu "/" (vd. "4/",
+# "6/") đậm tới ~105 (khung cũ 83, sát ngưỡng cũ 85: hai ký tự dính nhau, không đọc được); cột nhạt nhất của một nét
+# chữ >= ~125. Ngưỡng 115 ở giữa: 110-120 đọc như nhau trên ~890 khung calib, 100 lại dính, 130 tách đôi chữ "5"
+DIGIT_INK = 115
 DIGIT_MAX_W = 12                    # ký tự rộng hơn: dính chữ khác / bị che -> không đọc
 DIGIT_MIN = 0.85                    # độ khớp tối thiểu của ký tự tốt nhất (đo >= 0.88 khi đọc đúng)
 DIGIT_MARGIN = 0.08                 # và phải hơn ký tự thứ hai ngần ấy (5 / 6 gần nhau nhất)
 BADGE_MIN_PIXELS = 25      # mũi tên cam trên nút Upgrade: đo 98-230 điểm cam khi có (kể cả lúc nhấp nháy), 0-2 khi không
 GLOW_ORANGE = 0.20         # đang Fever: tỉ lệ điểm cam ở đáy màn hình, đo 0.42-0.66; không Fever: 0.00
 # Thẻ Mission nhận được thưởng: viền sáng kem / vàng nhấp nháy quanh thẻ. Tỉ lệ điểm sáng ấm trên dải MISSION_RING, đo
-# 12/12 trên ~4100 khung (bản ghi 1280 thu về 966) và ảnh 966: nhận được 0.20-0.53 (kể cả lúc viền mờ nhất); chưa
+# 12/12 trên ~4100 khung (bản ghi 1280 thu về khung chuẩn) và ảnh người dùng: nhận được 0.20-0.53 (kể cả lúc viền mờ nhất); chưa
 # nhận được 0.09-0.14.
 MISSION_GLOW = 0.17
 # Chấm cam của Request: đỏ cao, xanh lá vừa, xanh dương thấp. Đo 12/12: chấm trên thẻ popup BGR ~(13, 87, 221), ~50-59
-# điểm (PC 966); chấm trên nút Request (điện thoại) BGR ~(42, 96, 208), ~45 điểm; thẻ chưa xong / đã nhận: 0 điểm.
+# điểm (PC); chấm trên nút Request (điện thoại) BGR ~(42, 96, 208), ~45 điểm; thẻ chưa xong / đã nhận: 0 điểm.
 # Huy hiệu "N" trên nút Request (u01): 74-80 điểm cam nhưng có 21-22 điểm trắng (chữ N); chấm thật: 0 điểm trắng.
 REQUEST_DOT_MIN = 15       # nút Request: tối thiểu ngần ấy điểm cam trong REQUEST_DOT_BOX
 REQUEST_DOT_WHITE = 5      # ... và ít hơn ngần ấy điểm trắng (không phải huy hiệu "N")
@@ -189,7 +238,7 @@ BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
 
 # Thời gian (giây)
 SETTLE_DEFAULT = 0.15      # chờ trước mỗi cú bấm
-STAMINA_REGION = (220, 325, 310, 415)      # vòng thể lực (xanh) quanh chân dung Artena, cạnh đe
+STAMINA_REGION = (219, 323, 308, 413)      # vòng thể lực (xanh) quanh chân dung Artena, cạnh đe
 STAMINA_MIN = 150          # số điểm xanh của vòng dưới mức này (~1/4 vòng đầy ~620) = Artena mệt / sắp mệt: không bấm FEVER.
                            # Chạy thật 11/12: game bỏ qua FEVER khi mệt (0-17 điểm) và cả lúc vòng vừa cạn; vòng cạn ~62 điểm/s
 STAMINA_MAX = 850          # trên mức này: cả cảnh bị ánh xanh (hiệu ứng kỹ năng sét, đo 1405 trên điện thoại), không tin được
@@ -198,11 +247,24 @@ TIRED_RECHECK = 0.5        # FEVER đủ mà Artena đang mệt: xem lại sau n
 FEVER_CONFIRM = 2.0        # sau khi bấm FEVER: chờ viền lửa tối đa ngần ấy giây (đo 11/12: lửa hiện sau ~0.7 s)
 FEVER_TIRED_MISSES = 3     # game bỏ qua FEVER vì Artena mệt ngần ấy lần liên tiếp: dừng báo lỗi (không bấm mãi)
 FEVER_SETTLE = 1.0         # sau khi bật FEVER: chờ hết hoạt cảnh bật Fever (bấm ngay sau đó có lúc bị bỏ qua)
-POPUP_SETTLE = 0.5         # popup vừa mở: chờ hết hiệu ứng mở
-ACTION_TIMEOUT = 6.0       # chờ màn hình đổi sau một cú bấm
-UPGRADE_OPEN_WAIT = 1.5    # bấm Upgrade mà ngần ấy giây chưa thấy bảng (vẫn màn Rèn) thì bấm lại 1 lần (đo: bảng hiện < 0.3 s)
+POPUP_SETTLE = 0.5         # popup vừa mở: chờ hết hiệu ứng mở (popup kết quả Challenge: phải đứng yên ngần ấy giây)
+ACTION_TIMEOUT = 6.0       # chờ màn hình đổi sau một cú bấm (sau cú bấm cuối cùng của một bước)
+# Bấm tới khi được (Đại ca chọn 13/12, chạy thật 13/12: game bỏ qua cú bấm Back của popup thua): mỗi bước tối đa ngần ấy
+# cú bấm kể cả cú đầu; chỉ bấm lại khi ảnh mới vẫn qua đúng phép kiểm của cú đầu và chưa có gì đổi
+MAX_TAP_TRIES = 5
+TAP_RETRY_WAIT = 1.0       # thời gian chờ tác dụng ngắn nhất trước khi bấm lại (bước không có thời gian chờ riêng)
+RESULT_RETRY_WAIT = 1.5    # popup kết quả Challenge: bấm Back / Confirm mà ngần ấy giây popup còn y nguyên thì bấm lại
+LOOK_AGAIN = 2.0           # ảnh ngay trước cú bấm đầu sai phép kiểm: nhìn thêm tối đa ngần ấy giây rồi mới báo màn đổi
+UPGRADE_OPEN_WAIT = 1.5    # bấm Upgrade mà ngần ấy giây chưa thấy bảng (vẫn màn Rèn) thì bấm lại (đo: bảng hiện < 0.3 s)
+STORAGE_OPEN_WAIT = 1.5    # bấm ô kho mà ngần ấy giây chưa thấy kho (vẫn màn Rèn, vẫn cần bán) thì bấm lại
+#                            (Xiaomi 12/12: game bỏ qua cú bấm ô kho); cũng dùng cho nút Request và chữ Challenge
 SELL_TIMEOUT = 8.0         # sau Sell All: chờ popup kho đóng / hết "Full"
-UPGRADE_TIMEOUT = 5.0      # sau khi bấm mua một thẻ: chờ thẻ đổi
+SELL_ALL_WAIT = 3.0        # bấm Sell All mà ngần ấy giây kho vẫn y nguyên (nút Sell All còn sáng, dòng "N/cap" và danh
+#                            sách không đổi, không popup nào khác) thì bấm lại. Đo rec1280: bán xong kho đóng < 0.6 s;
+#                            chưa đo trên điện thoại nên để dư (cú bấm đã nhận mà > 3 s màn không đổi sẽ bị bấm thêm)
+MISSION_WAIT = 2.0         # bấm thẻ Mission mà ngần ấy giây thẻ vẫn y nguyên, vẫn sáng viền thì bấm lại
+CHALLENGE_PRESS_WAIT = 1.5  # bấm nút Challenge mà ngần ấy giây popup vẫn mở, nút vẫn sáng thì bấm lại
+UPGRADE_TIMEOUT = 5.0      # sau khi bấm mua một thẻ: chờ thẻ đổi (vẫn y nguyên thì bấm lại)
 PANEL_STILL = 3.0          # danh sách thẻ coi là đứng yên: chênh lệch trung bình (ảnh xám) dưới mức này
 PANEL_HOLD = 0.6           # ... liên tục ngần ấy giây. Đo 11/12: thẻ bắt đầu trượt <= 0.3 s sau khi mua, trượt ~1.3 s
 PANEL_MAX_WAIT = 5.0
@@ -210,7 +272,7 @@ CARD_CHANGED = 6.0         # thẻ vừa bấm bị xếp lại (thẻ khác và
 # Thẻ mua xong mà vẫn ở chỗ cũ (chưa / không bị xếp lại) chỉ đổi vài chữ, cả vùng thẻ đổi rất ít (đo 11/12 trên u11: đổi
 # một chữ số của giá -> 0.2). Nên so thêm từng dải chữ (x0, y0, x1, y1 tính theo hoành độ mũi tên ax): giá (không lấy mũi
 # tên nhấp nháy), chỉ số (cũng không lấy cột mũi tên: mũi tên nhảy lên tới dải này), huy hiệu "+N". Đổi một chữ số của giá -> 2.9 trên dải giá; bảng đứng yên -> <= 0.41.
-CARD_STRIPS = ((-110, 458, -12, 490), (-110, 420, -14, 450), (-42, 308, -8, 332))
+CARD_STRIPS = ((-109, 455, -12, 487), (-109, 418, -14, 448), (-42, 306, -8, 330))
 STRIP_CHANGED = 1.5
 MAX_UPGRADE_TAPS = 100     # một lần mở bảng Upgrade mua tối đa ngần ấy lần
 # Ngay trước cú bấm mua mà danh sách thẻ đã xếp lại (chạy thật 12/12: thẻ sáng chuyển lên đầu, cả hàng trượt một thẻ):
@@ -218,7 +280,9 @@ MAX_UPGRADE_TAPS = 100     # một lần mở bảng Upgrade mua tối đa ngầ
 UPGRADE_MOVED_RETRIES = 3
 UNKNOWN_POPUP_WAIT = 3.0   # màn Rèn bị phủ tối mà không phải popup đã biết quá ngần ấy giây -> dừng
 UNKNOWN_WAIT = 6.0         # không nhận ra màn nào quá ngần ấy giây -> dừng
-CHALLENGE_WAIT = 30.0      # sau khi bấm Challenge: chờ hoạt cảnh tối đa ngần ấy giây (màn lạ không dừng ngay)
+CHALLENGE_WAIT = 30.0      # sau khi bấm Challenge: chờ hoạt cảnh tối đa ngần ấy giây (màn lạ không dừng ngay); tới khi
+#                            thấy màn mở đầu / màn đánh / popup kết quả (hoặc hết ngần ấy giây) không làm việc nào khác
+#                            (chạy thật 13/12: một khung còn là màn Rèn 0.4 s sau cú bấm Challenge, bot đã bấm FEVER)
 CHALLENGE_RUN_MAX = 40.0   # màn đang đánh Challenge (20 s + hoạt cảnh) quá ngần ấy giây -> dừng
 CHALLENGE_RETRY = 60.0     # Challenge thua: đánh lại sau ngần ấy giây và chỉ khi đã mua hết nâng cấp (Đại ca chọn 12/12)
 MISSION_LOOK = 0.3         # thấy thẻ Mission sáng: nhìn lại sau ngần ấy giây cho chắc rồi mới bấm
@@ -226,7 +290,12 @@ MISSION_SETTLE = 3.3       # sau khi nhận thưởng Mission: chờ hết hoạ
 REQUEST_TIMEOUT = 5.0      # sau khi bấm thẻ Request đã xong: chờ hết chấm cam tối đa ngần ấy giây
 REQUEST_CONFIRM = 0.5      # ... và chấm phải tắt liên tục ngần ấy giây mới tính là đã nhận (một khung lẻ thiếu chấm,
                            # vd. hiệu ứng chạm che chấm, không được khoá Request tới giờ reset)
-REQUEST_COOLDOWN = 300.0   # Request không có gì để nhận (hoặc bấm mà không đổi): chờ ngần ấy giây mới mở lại
+REQUEST_BANNER_WAIT = 20.0  # banner phần thưởng che tab của popup Request: chờ (không bấm gì) tối đa ngần ấy giây tới khi
+                            # thấy lại tab, quá thì dừng như popup lạ (chạy thật 13/12: banner nằm hơn 3 s)
+REQUEST_COOLDOWN = 300.0   # Request không có gì để nhận, bấm mà không đổi, hay đã nhận mà còn thẻ chưa xong: chờ
+                           # ngần ấy giây mới mở lại (chấm trên nút có lúc còn sau khi nhận, như ảnh điện thoại)
+REQUEST_COOLDOWN_MAX = 1800.0  # mở liền nhau mà không có gì để nhận (chấm trên nút không tắt): chờ gấp đôi mỗi lần,
+                               # 300 / 600 / 1200 / 1800 giây; nhận được hoặc thấy chấm tắt thì chờ lại từ 300
 DEFAULT_SERVER = 'Global'  # máy chủ mặc định (giờ reset Request hằng ngày: checklist.SERVERS)
 UPGRADE_COOLDOWN = 120.0   # mở bảng Upgrade mà không mua được gì: chờ ngần ấy giây mới thử lại
 CHALLENGE_COOLDOWN = 300.0  # đủ 4/4 mà nút chưa sáng (hoặc không chắc): chờ ngần ấy giây mới mở lại popup
@@ -247,10 +316,12 @@ HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenge
 
 POPUPS = ('storage', 'levelup', 'crafting', 'request', 'challenge')     # popup đã biết, đóng bằng "Tap to close."
 RESULTS = ('challenge_failed', 'challenge_success')                      # popup kết quả Challenge: bấm Back / Confirm
+RUNNING = ('challenge_intro', 'challenge_run')      # Challenge đã bắt đầu (màn mở đầu / màn đánh): không bấm gì
 # tên màn hình trong log / lỗi (khoá i18n)
 SCREEN_KEYS = {'main': 'scr_main', 'upgrade': 'scr_upgrade', 'storage': 'scr_storage', 'levelup': 'scr_levelup',
                'crafting': 'scr_crafting', 'request': 'scr_request', 'challenge': 'scr_challenge',
                'covered': 'scr_covered', 'connection': 'scr_connection', 'challenge_run': 'scr_challenge_run',
+               'challenge_intro': 'scr_challenge_run',
                'challenge_failed': 'scr_challenge_failed', 'challenge_success': 'scr_challenge_success'}
 
 
@@ -324,7 +395,7 @@ def _orange(img):
 
 
 def digit_ink(img, x_off=0):
-    """Độ đậm (float32) của STORAGE_COUNT_REGION; x_off: độ dời ngang của nhóm giữa trên khung rộng hơn 966."""
+    """Độ đậm (float32) của STORAGE_COUNT_REGION; x_off: độ dời ngang của nhóm giữa trên khung rộng hơn BASE_W."""
     x0, y0, x1, y1 = STORAGE_COUNT_REGION
     return 255.0 - img[y0:y1, x0 + x_off:x1 + x_off, 1].astype(np.float32)
 
@@ -409,7 +480,7 @@ def read_storage_count(img, samples, x_off=0):
 class Vision:
     NAMES = ('title', 'crafting_label', 'upgrade_header', 'tap_close', 'storage_title', 'sell_all', 'levelup_title',
              'crafting_title', 'request_tab', 'challenge_title', 'full_badge', 'fever_100', 'price_arrow',
-             'retry_button', 'failed_title', 'success_title')
+             'retry_button', 'failed_title', 'success_title', 'request_complete', 'challenge_intro', 'request_footer')
 
     def __init__(self):
         self.t = {}
@@ -462,7 +533,8 @@ class Vision:
 
     def popup(self, img):
         """Popup đã biết đang mở (dòng "Tap to close." và tiêu đề đều sáng), hoặc None (kể cả khi popup đã biết bị một
-        hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot dừng, không chạm)."""
+        hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot dừng, không chạm). Popup Request: tab "Daily Delivery"
+        hoặc dòng chân popup sáng (banner phần thưởng che tab vẫn là popup Request; chỉ bấm khi request_tab() đúng)."""
         if self.tap_close_point(img) is None:
             return None
         for name, tmpl, region in (('challenge_failed', 'failed_title', RESULT_TITLE_REGION),
@@ -471,20 +543,29 @@ class Vision:
                                    ('challenge', 'challenge_title', CHALLENGE_TITLE_REGION),
                                    ('crafting', 'crafting_title', CRAFTING_TITLE_REGION),
                                    ('request', 'request_tab', REQUEST_TAB_REGION),
+                                   ('request', 'request_footer', REQUEST_FOOTER_REGION),
                                    ('levelup', 'levelup_title', LEVELUP_TITLE_REGION)):
             if self._bright_match(img, tmpl, region):
                 return name
         return None
 
+    def request_tab(self, img):
+        """Tab "Daily Delivery" của popup Request hiện và sáng: không có banner phần thưởng đè lên. Chỉ khi đó mới đọc
+        chấm / dấu "Complete" (banner che cả nền hai tab) và mới bấm vào popup."""
+        return self._bright_match(img, 'request_tab', REQUEST_TAB_REGION)
+
     def screen(self, img):
         """'connection', một trong POPUPS / RESULTS, 'upgrade' (bảng Upgrade mở), 'main' (màn Rèn không bị che),
-        'challenge_run' (đang đánh Challenge: không có nhãn Crafting Info, có nút Retry góc dưới trái), 'covered' (màn
-        Rèn bị phủ tối bởi popup lạ / đang mở), hoặc None (màn lạ / chuyển cảnh / đếm ngược Challenge)."""
+        'challenge_intro' (màn mở đầu Challenge: cái đe hồng giữa màn), 'challenge_run' (đang đánh Challenge: không có
+        nhãn Crafting Info, có nút Retry góc dưới trái), 'covered' (màn Rèn bị phủ tối bởi popup lạ / đang mở), hoặc None
+        (màn lạ / chuyển cảnh / đếm ngược Challenge)."""
         if self.is_connection_error(img):
             return 'connection'
         pop = self.popup(img)
         if pop:
             return pop
+        if self.challenge_intro(img):
+            return 'challenge_intro'
         state = self.forge_state(img)
         if state == 'bright':
             if self._bright_match(img, 'upgrade_header', UPGRADE_HEADER_REGION):
@@ -498,6 +579,11 @@ class Vision:
 
     def is_screen(self, img, state):
         return self.screen(img) == state
+
+    def challenge_intro(self, img):
+        """Màn mở đầu Challenge: cái đe hồng giữa màn (đếm ngược 3-2-1 xen giữa thì không thấy đe: None)."""
+        score, bright = self._mark(img, 'challenge_intro', CHALLENGE_INTRO_REGION)
+        return score >= INTRO_THRESHOLD and bright > COVERED_BRIGHT
 
     # --- màn Rèn
     def storage_full(self, img):
@@ -593,6 +679,19 @@ class Vision:
         return sorted(int(round(cents[i][0])) + x0 for i in range(1, n)
                       if stats[i][cv2.CC_STAT_AREA] >= REQUEST_CARD_DOT_MIN)
 
+    def request_leftmost_complete(self, img):
+        """Thẻ trái nhất của popup Request (tab Daily Delivery, danh sách chưa kéo ngang) và cả thẻ 2-4 có dấu
+        "Complete" sáng: mọi thẻ trong ngày đã nhận. Bị che / phủ tối / đang trượt / không chắc: False (không khoá
+        ngày)."""
+        if not self.request_daily_tab(img):
+            return False
+        x0, y0, x1, y1 = REQUEST_COMPLETE_REGION
+        for dx in REQUEST_COMPLETE_SLOTS:
+            score, bright, _ = self._locate(img, 'request_complete', (x0 + dx, y0, x1 + dx, y1))
+            if not (score >= REQUEST_COMPLETE_THRESHOLD and bright > COVERED_BRIGHT):
+                return False
+        return True
+
     # --- popup
     def sell_all_ready(self, img):
         """Popup kho đang mở, nút Sell All sáng (không bị phủ)."""
@@ -650,7 +749,7 @@ class Settings:
     # của bản cũ (công tắc khi đó bị khoá tắt, giá trị đã lưu không phải người dùng chọn): 'requests' cũ bị bỏ qua
     claim_requests: bool = True
     server: str = DEFAULT_SERVER         # máy chủ (checklist.SERVERS): biết lúc Request bắt đầu lại mỗi ngày
-    request_day: str = ''                # "<máy chủ>|<ngày trong game>" của lần nhận Request thành công gần nhất
+    request_day: str = ''                # "<máy chủ>|<ngày trong game>" của ngày đã nhận hết Request (thẻ trái nhất "Complete")
     check_every: float = 5.0             # không có việc thì xem lại màn hình sau ngần ấy giây
     max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng (0 = không giới hạn)
     stop_hotkey: str = 'f9'
@@ -660,6 +759,9 @@ class Settings:
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
     auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
+    source: str = ''                     # 'steam' / 'emulator'; '' = cài mới: tự chọn theo thứ đang mở (emu_source)
+    adb_serial: str = ''                 # địa chỉ ADB của giả lập đã chọn
+    emulator_choice: list = None         # [giả lập, địa chỉ] lần chạy trước (emu_source.remember_devices)
     sound: bool = True
     tracker: bool = True
     app_pos: list = None
@@ -671,10 +773,18 @@ class Settings:
         try:
             with open(SETTINGS, encoding='utf-8') as f:
                 data = json.load(f)
+        except FileNotFoundError:
+            return cls()                # cài mới: '' = tự dò Steam / giả lập
         except (OSError, ValueError):
-            return cls()
+            data = {}                   # có file mà hỏng: người đã dùng bản cũ (Steam) -> giữ Steam như dưới
+        if not isinstance(data, dict):
+            data = {}
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         cfg = cls(**known)
+        # Chuyển cài đặt cũ (không xoá): bản trước chỉ chạy Steam nên settings.json chưa có 'source' -> giữ Steam, không
+        # tự chuyển sang giả lập chỉ vì BlueStacks đang mở cho tool khác
+        if 'source' not in data:
+            cfg.source = 'steam'
         try:                            # settings.json sửa tay: số âm / chữ / số lẻ / true / 1e400 -> số nguyên >= 0
             cfg.sell_at = 0 if isinstance(cfg.sell_at, bool) else max(0, int(cfg.sell_at or 0))
         except (TypeError, ValueError, OverflowError):
@@ -753,6 +863,7 @@ class ForgeBot:
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None):
         self.win = window
         self.cfg = settings
+        self.adb = getattr(window, 'via_adb', False)     # giả lập Android (adb_game.AdbGame), không phải cửa sổ Steam
         self.vision = vision or Vision()
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
@@ -767,6 +878,8 @@ class ForgeBot:
         self.missions = 0           # số lần nhận thưởng Mission
         self.requests = 0           # số lần nhận thưởng Request (mỗi cú bấm nhận hết các thẻ đã xong)
         self._request_day_logged = None     # ngày trong game đã ghi log "đã nhận Request hôm nay" ở lượt chạy này
+        self._request_idle = 0      # số lần liền nhau mở Request mà không có gì để nhận (chấm trên nút vẫn còn)
+        self._request_idle_at = 0.0     # thời điểm của lần gần nhất trong số đó
         self.result = None
         self.outcome = None         # 'done' / 'stopped' / 'failed'
         self.screen_name = None     # màn nhận ra ở lần xem gần nhất
@@ -781,7 +894,8 @@ class ForgeBot:
         self.started = None
         self._cool = {}             # việc -> thời điểm được thử lại
         self._grace_until = 0.0     # sau khi bấm Challenge: màn lạ được chờ tới mốc này
-        self._lost_challenge = False  # Challenge vừa thua: chỉ đánh lại khi đã mua hết nâng cấp
+        # vừa bấm Challenge mà chưa thấy màn mở đầu / màn đánh / popup kết quả: tới mốc này không làm việc nào khác
+        self._challenge_pending = 0.0
         self._fever_tired_misses = 0  # số cú bấm FEVER liên tiếp game bỏ qua vì Artena mệt; về 0 khi Fever bật
         self._recent = collections.deque(maxlen=RECENT_FRAMES)
         self._recent_at = 0.0
@@ -930,10 +1044,13 @@ class ForgeBot:
                 raise BotError(t('err_game_closed'))
             if self.win.minimized():
                 if self.cfg.auto_restore:
-                    self.win.restore_no_focus()
-                    self._stop_now.wait(1.0)
-                    if not self.win.minimized():
-                        self.log(t('log_auto_restored'), 'warn')
+                    if self.adb:
+                        restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
+                    else:
+                        self.win.restore_no_focus()
+                        self._stop_now.wait(1.0)
+                        if not self.win.minimized():
+                            self.log(t('log_auto_restored'), 'warn')
                 if self.win.minimized():
                     self.wait_restored()
                 deadline = time.time() + timeout
@@ -949,7 +1066,10 @@ class ForgeBot:
             time.sleep(0.3)
 
     def wait_pointer(self):
-        """Chuột thật đang di chuyển trên cửa sổ game thì chờ nó đứng yên / rời game (tối đa POINTER_TIMEOUT giây)."""
+        """Chuột thật đang di chuyển trên cửa sổ game thì chờ nó đứng yên / rời game (tối đa POINTER_TIMEOUT giây).
+        Giả lập: bấm qua ADB, chuột thật không ảnh hưởng."""
+        if self.adb:
+            return
         since = time.time()
         pos = self.win.cursor_on_game()
         if pos != self._cursor:
@@ -969,16 +1089,34 @@ class ForgeBot:
         self._stop_now.wait(base)
 
     def click(self, point, check, what, screen, spread=(0, 0), allow=(), skip=None):
-        """Bấm `point` chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình (`check(ảnh)`), sai thì dừng; riêng khi
-        `skip(ảnh)` đúng thì không bấm, không dừng, trả về None (làm lại ở vòng sau). Điểm bấm cuối cùng (sau khi lệch
-        ngẫu nhiên) rơi vào vùng cấm của màn `screen` (trừ các vùng `allow`) thì dừng, không bấm."""
+        """Bấm `point` chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình (`check(ảnh)`); trả về ảnh đó. Sai thì nhìn thêm
+        tối đa LOOK_AGAIN giây: phép kiểm đúng lại thì bấm; `skip(ảnh)` đúng (ở ảnh đầu hay bất kỳ ảnh nào sau đó) thì
+        không bấm, không dừng, trả về None ngay (làm lại ở vòng sau); hết LOOK_AGAIN mà là màn đã biết (màn Rèn, bảng
+        Upgrade, popup đã biết, popup kết quả, Challenge đã bắt đầu) thì cũng trả về None (vòng chính xử lý), màn lạ thì
+        dừng (màn hình đã đổi). Điểm bấm cuối cùng (sau khi lệch ngẫu nhiên) rơi vào vùng cấm của màn `screen` (trừ các
+        vùng `allow`) thì dừng, không bấm."""
         self.wait_pointer()
         img = self.grab()
         if not check(img):
             if skip and skip(img):
                 self.trace(f'not clicking {what}: no longer needed')
                 return None
-            raise self.fail('err_screen_changed', 'screen_changed', img, what=what)
+            deadline = time.time() + LOOK_AGAIN
+            while True:
+                self._stop_now.wait(0.1)
+                img = self.grab()
+                if check(img):
+                    self.trace(f'{what}: screen right again after a look, clicking')
+                    break
+                if skip and skip(img):
+                    self.trace(f'not clicking {what}: no longer needed')
+                    return None
+                if time.time() >= deadline:
+                    seen = self.vision.screen(img)
+                    if seen in ('main', 'upgrade') + POPUPS + RESULTS + RUNNING:
+                        self.trace(f'not clicking {what}: {seen} on screen, doing it later')
+                        return None
+                    raise self.fail('err_screen_changed', 'screen_changed', img, what=what)
         bx, by = point
         if self.cfg.tap_offset:
             bx += random.uniform(-spread[0], spread[0])
@@ -992,6 +1130,38 @@ class ForgeBot:
             self.win.click(bx, by)
         self.trace(f'click {what} ({bx:.0f}, {by:.0f}) on {screen}')
         return img
+
+    def tap_again(self, point, still, what, screen, spread, tries, allow=(), label=None):
+        """Cú bấm trước bị game bỏ qua: chụp ảnh mới, chỉ bấm lần thứ `tries` khi ảnh đó (và ảnh click() kiểm ngay trước
+        cú bấm) vẫn qua `still` (cùng phép kiểm của cú đầu, chưa có gì cú đầu làm đổi đã đổi). Trả về ảnh lúc bấm, hoặc
+        None (không bấm, không lỗi: màn / trạng thái đã khác, phần gọi xử lý tiếp như cũ)."""
+        if not still(self.grab()):
+            return None
+        self.trace(f'{label or what} tap ignored, tapping again (try {tries}/{MAX_TAP_TRIES})')
+        return self.click(point, still, what, screen, spread, allow, skip=lambda im: True)
+
+    def retap_until(self, point, still, what, screen, spread, effect, wait, last_wait=None, allow=(), label=None):
+        """Cú bấm đầu đã gửi: chờ `effect(ảnh)` tối đa `wait` giây (ít nhất TAP_RETRY_WAIT; sau cú thứ MAX_TAP_TRIES:
+        `last_wait`), chưa thấy thì bấm lại (tap_again) tới MAX_TAP_TRIES cú. Trả về (ảnh có tác dụng hoặc None, số cú
+        đã bấm). Không bấm lại vì màn đã khác: chờ `effect` thêm tối đa `last_wait` giây (màn đang chuyển)."""
+        wait = max(wait, TAP_RETRY_WAIT)
+        tries = 1
+        while True:
+            last = tries >= MAX_TAP_TRIES
+            img = self.wait_for(effect, last_wait if last and last_wait else wait)
+            if img is not None or last:
+                return img, tries
+            if self.tap_again(point, still, what, screen, spread, tries + 1, allow, label) is None:
+                return self.wait_for(effect, last_wait or wait), tries
+            tries += 1
+
+    def tap_until(self, point, check, what, screen, spread, effect, wait, last_wait=None, allow=(), skip=None,
+                  label=None):
+        """click() rồi retap_until() với cùng phép kiểm `check`. Trả về (ảnh có tác dụng hoặc None, số cú đã bấm); số cú
+        0 = click() không bấm (làm lại sau)."""
+        if self.click(point, check, what, screen, spread, allow, skip) is None:
+            return None, 0
+        return self.retap_until(point, check, what, screen, spread, effect, wait, last_wait, allow, label)
 
     def wait_for(self, cond, timeout, interval=0.1):
         deadline = time.time() + timeout
@@ -1013,11 +1183,12 @@ class ForgeBot:
         img = self.wait_for(cond, timeout)
         return img, seen[0]
 
-    def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None):
-        """Chờ màn `state` đứng yên trong `region` liên tục PANEL_HOLD giây (hết hiệu ứng mở / xếp lại); trả về ảnh
+    def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None, hold=None):
+        """Chờ màn `state` đứng yên trong `region` liên tục `hold` giây (mặc định PANEL_HOLD; hết hiệu ứng mở / xếp lại); trả về ảnh
         cuối (vẫn là màn `state`) hoặc None nếu màn hình đã rời `state`. Có `key(ảnh)` thì giá trị đó cũng phải giữ
         nguyên (vd. vị trí các chấm: vật nhỏ dời chỗ không đủ làm đổi ảnh xám trung bình)."""
         deadline = time.time() + timeout
+        hold = PANEL_HOLD if hold is None else hold
         ref, ref_key, since, img = None, None, time.time(), None
         while True:
             img = self.grab()
@@ -1027,7 +1198,7 @@ class ForgeBot:
             cur_key = key(img) if key else None
             if ref is None or np.abs(cur - ref).mean() > PANEL_STILL or cur_key != ref_key:
                 ref, ref_key, since = cur, cur_key, time.time()
-            elif time.time() - since >= PANEL_HOLD:
+            elif time.time() - since >= hold:
                 return img
             if time.time() > deadline:
                 return img
@@ -1045,17 +1216,62 @@ class ForgeBot:
             return True
         return False
 
+    def request_open(self, img):
+        """Popup Request mở và thấy tab "Daily Delivery" (không có banner phần thưởng đè lên): mới được bấm vào popup."""
+        return self.vision.popup(img) == 'request' and self.vision.request_tab(img)
+
+    def wait_request_tab(self, img=None):
+        """Popup Request mà banner phần thưởng che tab (chỉ nhận ra nhờ dòng chân popup): chờ, không bấm gì, tới khi thấy
+        lại tab. Trả về ảnh cuối: có tab, hoặc không còn là popup Request (phần gọi xem v.popup). Quá REQUEST_BANNER_WAIT
+        giây (không tính lúc game thu nhỏ) thì dừng như popup lạ."""
+        v = self.vision
+        img = self.grab() if img is None else img
+        since = None
+        while v.popup(img) == 'request' and not v.request_tab(img):
+            if since is None:
+                since, shift = time.time(), self._shift
+                self.trace('reward banner over the Request tabs: waiting, tapping nothing')
+            elif time.time() - since - (self._shift - shift) > REQUEST_BANNER_WAIT:
+                raise self.fail('err_unknown_popup', 'request_banner', img)
+            self._stop_now.wait(0.1)
+            img = self.grab()
+        if since is not None:
+            self.trace(f'Request tabs visible again after {time.time() - since:.1f} s')
+        return img
+
+    def settle_request(self, region, key):
+        """settle() của popup Request mà ảnh trả về luôn thấy tab (banner phần thưởng che tab thì chờ banner tan rồi chờ
+        đứng yên lại); `key` cũng phải giữ nguyên. None khi popup Request đã rời đi."""
+        v = self.vision
+        deadline, shift = time.time() + REQUEST_BANNER_WAIT, self._shift
+        while True:
+            if v.popup(self.wait_request_tab()) != 'request':
+                return None
+            img = self.settle('request', region, key=lambda im: (v.request_tab(im), key(im)))
+            if img is None or v.request_tab(img):
+                return img
+            if time.time() - (self._shift - shift) > deadline:     # không tính lúc game thu nhỏ (như bản Android)
+                raise self.fail('err_unknown_popup', 'request_banner', img)
+
     # --- popup
     def close_popup(self, kind):
-        """Đóng popup đã biết `kind` bằng cách chạm vào dòng "Tap to close.", rồi kiểm popup đã đóng (không chạm lại)."""
+        """Đóng popup đã biết `kind` bằng cách chạm vào dòng "Tap to close.", rồi kiểm popup đã đóng; popup vẫn y nguyên
+        thì chạm lại (tối đa MAX_TAP_TRIES cú). Popup Request có banner phần thưởng che tab: chờ banner tan rồi mới chạm."""
         v = self.vision
         self.pause(POPUP_SETTLE)
         img = self.grab()
-        point = v.tap_close_point(img) if v.popup(img) == kind else None
+        if kind == 'request':
+            img = self.wait_request_tab(img)
+            still = self.request_open
+        else:
+            still = lambda im: v.popup(im) == kind      # noqa: E731
+        point = v.tap_close_point(img) if still(img) else None
         if point is None:
             return
-        self.click(point, lambda im: v.popup(im) == kind, 'Tap to close', kind, SPREAD['tap_close'])
-        img = self.wait_for(lambda im: v.popup(im) != kind, ACTION_TIMEOUT)
+        img, n = self.tap_until(point, still, 'Tap to close', kind, SPREAD['tap_close'], lambda im: v.popup(im) != kind,
+                                TAP_RETRY_WAIT, ACTION_TIMEOUT)
+        if n == 0:
+            return              # popup đã đổi ngay trước cú chạm: vòng chính xem lại
         if img is None:
             raise self.fail('err_popup_stuck', 'popup_stuck', what=screen_text(kind))
         self.log(t('log_popup_closed', what=screen_text(kind)))
@@ -1077,7 +1293,8 @@ class ForgeBot:
         return None
 
     def next_job(self, img):
-        """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None."""
+        """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None. Thứ tự: bán, FEVER, Mission, nâng cấp, Challenge,
+        Request."""
         v, c = self.vision, self.cfg
         if self.sell_due(img):
             return self.sell
@@ -1090,21 +1307,26 @@ class ForgeBot:
             rested_wait = True          # Artena mệt: làm việc khác trước, không có gì thì chờ Artena hồi rồi bấm FEVER
         if c.missions and v.mission_claimable(img):
             return self.claim_mission
-        # vừa thua Challenge: chỉ đánh lại khi hết CHALLENGE_RETRY và đã mua hết nâng cấp (nút Upgrade hết mũi tên, hoặc
-        # lần mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp)
-        upgrades_left = c.upgrade and v.upgrade_badge(img) and not self.cooling('upgrade')
-        if (c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS)
-                and not (self._lost_challenge and upgrades_left)):
-            return self.challenge
+        # nâng cấp trước Challenge (Đại ca chọn 13/12): lần đầu cũng như sau khi thua, chỉ bấm Challenge khi đã mua hết
+        # nâng cấp (nút Upgrade hết mũi tên, hoặc lần mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp)
         if c.upgrade and not self.cooling('upgrade') and v.upgrade_badge(img):
             return self.open_upgrade
+        if c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS):
+            return self.challenge
+        if c.claim_requests and self._request_idle and not v.request_dot(img):
+            # chấm trên nút đã tắt sau những lần mở mà không có gì để nhận: chờ lại từ đầu (chấm hiện lại thì mở khi đã
+            # qua REQUEST_COOLDOWN kể từ lần mở trước, không chờ hết lượt chờ đã gấp đôi)
+            self._request_idle = 0
+            self._cool['request'] = min(self._cool.get('request', 0.0), self._request_idle_at + REQUEST_COOLDOWN)
         if c.claim_requests and not self.cooling('request') and not self.requests_done_today() and v.request_dot(img):
             return self.claim_request
         return self.wait_rested if rested_wait else None
 
     def sell(self, img):
-        """Kho đầy / đạt ngưỡng sell_at: mở kho -> bấm Sell All đúng 1 lần -> kiểm kho đã hết "Full" (và khi bán theo
-        ngưỡng: số đồ đã giảm, nếu đọc được). Không bấm gì khác trong kho."""
+        """Kho đầy / đạt ngưỡng sell_at: mở kho -> bấm Sell All -> kiểm kho đã hết "Full" (và khi bán theo ngưỡng: số đồ
+        đã giảm, nếu đọc được). Game bỏ qua cú bấm (Xiaomi 12/12) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi nút: ô kho
+        khi sau STORAGE_OPEN_WAIT vẫn màn Rèn, vẫn cần bán và chưa bấm Dừng; Sell All khi sau SELL_ALL_WAIT kho vẫn y
+        nguyên. Sau đó chờ màn Rèn tối đa SELL_TIMEOUT tính từ cú bấm Sell All cuối. Không bấm gì khác trong kho."""
         v = self.vision
         due = self.sell_due(img)
         if not due:
@@ -1116,18 +1338,47 @@ class ForgeBot:
         else:
             skip = lambda im: v.is_screen(im, 'main')      # noqa: E731  vẫn màn Rèn mà số bị che / đã ít hơn: để sau
         self.pause(SETTLE_DEFAULT)
-        if self.click(STORAGE_TAP, lambda im: v.is_screen(im, 'main') and self.sell_due(im) is not None,
-                      t('what_storage'), 'main', SPREAD['storage'], skip=skip) is None:
+        due_now = lambda im: v.is_screen(im, 'main') and self.sell_due(im) is not None     # noqa: E731
+        if self.click(STORAGE_TAP, due_now, t('what_storage'), 'main', SPREAD['storage'], skip=skip) is None:
             return
         if reason == 'at':                  # ghi sau cú bấm: lần bỏ qua (số bị che) không ghi "bán hết"
             self.log(t('log_storage_at', n=before[0], limit=self.cfg.sell_at))
-        img, seen = self.wait_state(('storage',), ACTION_TIMEOUT)
+        tries = 1
+        img, seen = self.wait_state(('storage',), STORAGE_OPEN_WAIT)
+        while img is None and seen == 'main' and tries < MAX_TAP_TRIES:
+            # game bỏ qua cú bấm: bấm lại, cùng phép kiểm như cú đầu. Ảnh kiểm ngay trước cú bấm mà vẫn màn Rèn nhưng
+            # hết cần bán (số bị che / đã ít hơn / hết "Full") thì để sau, không lỗi; kho vừa mở muộn hay màn khác thì
+            # không bấm, chờ tiếp như cũ. Đã bấm Dừng (lần 1): chưa mở gì nên không còn việc dở, thôi luôn (kho mở muộn
+            # thì vòng chính đóng như mọi popup).
+            if self.stopping:
+                self.trace('storage did not open and Stop was pressed: not tapping again')
+                return
+            now = self.grab()
+            if not due_now(now):
+                if v.is_screen(now, 'main'):
+                    self.trace('storage no longer due after the ignored tap: not selling now')
+                    return
+                break
+            self.trace(f'storage tap ignored, tapping again (try {tries + 1}/{MAX_TAP_TRIES})')
+            at_tap = []
+            if self.click(STORAGE_TAP, due_now, t('what_storage'), 'main', SPREAD['storage'],
+                          skip=lambda im: at_tap.append(v.screen(im)) or True) is None:
+                if at_tap[-1] == 'main':
+                    self.trace('storage no longer due after the ignored tap: not selling now')
+                    return
+                break
+            tries += 1
+            img, seen = self.wait_state(('storage',), STORAGE_OPEN_WAIT)
+        if img is None:
+            img, seen = self.wait_state(('storage',), max(0.0, ACTION_TIMEOUT - STORAGE_OPEN_WAIT))
         if img is None:
             if self.popup_instead(seen, 'storage', 'the storage'):
                 return
+            if seen == 'main' and tries >= MAX_TAP_TRIES:
+                raise self.fail('err_no_effect', 'storage_not_open', what=t('what_storage'), n=tries)
             raise self.fail('err_unexpected', 'storage_not_open', what=t('what_storage'), seen=screen_text(seen))
         # chờ danh sách đồ hiện xong (popup mở ra trắng trước, đồ hiện sau)
-        img = self.settle('storage', (190, 60, 780, 500))
+        img = self.settle('storage', STORAGE_PANEL)
         if img is None:
             # popup đã biết khác phủ lên kho trước khi bấm Sell All (chưa bán gì): vòng chính đóng nó, kho bên dưới
             # (nếu còn) cũng là popup đã biết nên được đóng tiếp, lần sau mới bán
@@ -1137,9 +1388,30 @@ class ForgeBot:
         if img is None or not v.sell_all_ready(img):
             raise self.fail('err_unexpected', 'storage_changed', img, what=t('what_storage'),
                             seen=screen_text(v.screen(img) if img is not None else None))
-        self.click(SELL_ALL, v.sell_all_ready, 'Sell All', 'storage', SPREAD['sell_all'])
-        # Không bao giờ bấm Sell All lần nữa: chờ kho đóng về màn Rèn; còn mở (đã bán xong) thì đóng bằng Tap to close
-        img, seen = self.wait_state(('main',), SELL_TIMEOUT)
+        pressed_img = self.click(SELL_ALL, v.sell_all_ready, 'Sell All', 'storage', SPREAD['sell_all'])
+        if pressed_img is None:
+            return                          # popup / màn đã biết khác thay cho kho (chưa bán gì): vòng chính xử lý
+        pressed = time.time()
+        panel, count_strip = small_gray(pressed_img, STORAGE_PANEL), small_gray(pressed_img, STORAGE_COUNT_STRIP)
+
+        def untouched(im):
+            """Kho vẫn y nguyên như ảnh lúc bấm Sell All: nút Sell All còn sáng (vẫn popup kho, không popup / hộp thoại
+            nào khác phủ lên), dòng "N/cap" và danh sách đồ không đổi."""
+            return (v.sell_all_ready(im)
+                    and np.abs(small_gray(im, STORAGE_COUNT_STRIP) - count_strip).mean() <= STRIP_CHANGED
+                    and np.abs(small_gray(im, STORAGE_PANEL) - panel).mean() <= PANEL_STILL)
+        # Game thật: bán xong kho đóng < 0.6 s. Chỉ khi suốt SELL_ALL_WAIT kho vẫn y nguyên (chắc chắn game bỏ qua cú
+        # bấm) mới bấm Sell All lại, kiểm lại ngay trước cú bấm; thấy gì khác thì không bấm nữa. Tối đa MAX_TAP_TRIES
+        # lần mỗi lượt.
+        tries = 1
+        while tries < MAX_TAP_TRIES and self.wait_for(lambda im: not untouched(im),
+                                                      max(SELL_ALL_WAIT, TAP_RETRY_WAIT)) is None:
+            if self.tap_again(SELL_ALL, untouched, 'Sell All', 'storage', SPREAD['sell_all'], tries + 1) is None:
+                break
+            tries += 1
+            pressed = time.time()
+        # Chờ kho đóng về màn Rèn; còn mở (đã bán xong) thì đóng bằng Tap to close (không bấm Sell All nữa)
+        img, seen = self.wait_state(('main',), max(0.0, SELL_TIMEOUT - (time.time() - pressed)))
         if img is None and seen == 'storage':
             self.close_popup('storage')
             img, seen = self.wait_state(('main',), ACTION_TIMEOUT)
@@ -1165,21 +1437,22 @@ class ForgeBot:
         self.idle(TIRED_RECHECK)
 
     def fever(self, img):
-        """Vòng FEVER đủ 100%: bấm 1 lần, kiểm Fever đã bật (viền lửa / hết 100%). Game bỏ qua cú bấm vì Artena mệt
-        (vòng thể lực cạn đúng lúc bấm, chạy thật 12/12) thì không tính là lỗi: vòng chính chờ Artena hồi rồi bấm lại;
-        bị bỏ qua vì mệt FEVER_TIRED_MISSES lần liên tiếp thì dừng."""
+        """Vòng FEVER đủ 100%: bấm, kiểm Fever đã bật (viền lửa / hết 100%); game bỏ qua cú bấm (vòng vẫn 100%, Artena
+        khoẻ) thì bấm lại, tối đa MAX_TAP_TRIES cú. Game bỏ qua cú bấm vì Artena mệt (vòng thể lực cạn đúng lúc bấm, chạy
+        thật 12/12) thì không tính là lỗi: vòng chính chờ Artena hồi rồi bấm lại; bị bỏ qua vì mệt FEVER_TIRED_MISSES lần
+        liên tiếp thì dừng."""
         v = self.vision
         self.pause(SETTLE_DEFAULT)
+        if v.artena_tired(self.grab()):
+            return                                      # mệt: vòng chính chờ Artena hồi rồi bấm (không tính là lỗi)
         # Chạy thật 11/12: game có lúc bỏ qua cú bấm FEVER, và chữ "100%" có khung nháy mất -> chỉ tin viền lửa (đang
-        # Fever). Chưa thấy lửa mà vòng vẫn 100% thì bấm lại đúng 1 lần (Fever đã bật thì vòng hết 100%, không bật 2 lần).
-        img = None
-        for attempt in range(2):
-            if v.artena_tired(self.grab()):
-                if attempt:
-                    self._fever_tired_miss()            # cú bấm đầu bị bỏ qua và giờ Artena mệt
-                return                                  # mệt: vòng chính chờ Artena hồi rồi bấm (không tính là lỗi)
-            self.click(FEVER_TAP, lambda im: v.is_screen(im, 'main') and not v.fever_active(im), 'FEVER', 'main',
-                       SPREAD['fever'])
+        # Fever). Chưa thấy lửa mà vòng vẫn 100%, Artena khoẻ thì bấm lại (Fever đã bật thì vòng hết 100%, không bật 2 lần).
+        if self.click(FEVER_TAP, lambda im: v.is_screen(im, 'main') and not v.fever_active(im), 'FEVER', 'main',
+                      SPREAD['fever']) is None:
+            return
+        still = lambda im: v.is_screen(im, 'main') and v.fever_ready(im) and not v.artena_tired(im)     # noqa: E731
+        tries = 1
+        while True:
             tired_seen = []
 
             def started(im):
@@ -1188,7 +1461,7 @@ class ForgeBot:
                     tired_seen.append(True)     # mệt ở bất kỳ khung nào lúc chờ: game bỏ qua cú bấm vì mệt
                 return not main or v.fever_active(im)
 
-            img = self.wait_for(started, FEVER_CONFIRM)
+            img = self.wait_for(started, max(FEVER_CONFIRM, TAP_RETRY_WAIT))
             if img is not None:
                 break
             again = self.grab()
@@ -1196,11 +1469,22 @@ class ForgeBot:
             if tired_seen or (again_main and v.artena_tired(again)):
                 self._fever_tired_miss()
                 return
-            if attempt or not (again_main and v.fever_ready(again)):
-                break
-            self.trace('FEVER tap ignored, tapping once more')
-        if img is None:
-            raise self.fail('err_fever_no_effect', 'fever')
+            if not again_main:
+                return                                  # màn khác: vòng chính xử lý
+            if tries >= MAX_TAP_TRIES:
+                raise self.fail('err_fever_no_effect', 'fever', again, n=tries)
+            if self.tap_again(FEVER_TAP, still, 'FEVER', 'main', SPREAD['fever'], tries + 1) is None:
+                again = self.grab()
+                if started(again):
+                    img = again                         # Fever vừa bật (muộn) / màn khác: như cú bấm đã có tác dụng
+                    break
+                if v.artena_tired(again):
+                    self._fever_tired_miss()            # Artena mệt ngay trước cú bấm lại: tính là 1 lần bỏ qua vì mệt
+                    return
+                # chữ "100%" nháy mất đúng lúc kiểm: không bấm, vòng chính xem lại (chưa đủ MAX_TAP_TRIES cú: không lỗi)
+                self.trace('FEVER not ready on the check before tapping again: back to the main loop')
+                return
+            tries += 1
         self._fever_tired_misses = 0
         if v.screen(img) == 'main':
             self.fevers += 1
@@ -1217,18 +1501,42 @@ class ForgeBot:
 
     def challenge(self, img):
         """Đủ 4/4 điều kiện: mở popup Promotion Rewards, bấm Challenge chỉ khi nút sáng (chắc chắn). Chưa sáng / không
-        chắc: đóng popup, ghi log, chờ CHALLENGE_COOLDOWN rồi mới xem lại."""
+        chắc: đóng popup, ghi log, chờ CHALLENGE_COOLDOWN rồi mới xem lại. Game bỏ qua cú bấm chữ Challenge / nút
+        Challenge (màn / popup vẫn y nguyên) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi bước. Ngay trước cú bấm mà Challenge
+        đã bắt đầu (màn mở đầu / màn đánh): không bấm gì, chờ kết quả như sau một cú bấm Challenge."""
         v = self.vision
         self.pause(SETTLE_DEFAULT)
         full = len(CHALLENGE_DOTS)
-        self.click(CHALLENGE_LABEL, lambda im: v.is_screen(im, 'main') and v.challenge_dots(im) == full,
-                   t('what_challenge_popup'), 'main', SPREAD['challenge_label'])
-        img, seen = self.wait_state(('challenge',), ACTION_TIMEOUT)
+        begun = []
+
+        def started(im):
+            if v.screen(im) in RUNNING:
+                begun.append(True)
+                return True
+            return False
+        seen = [None]
+
+        def opened(im):
+            seen[0] = v.screen(im)
+            return seen[0] == 'challenge'
+        img, n = self.tap_until(CHALLENGE_LABEL, lambda im: v.is_screen(im, 'main') and v.challenge_dots(im) == full,
+                                t('what_challenge_popup'), 'main', SPREAD['challenge_label'], opened,
+                                STORAGE_OPEN_WAIT, ACTION_TIMEOUT, skip=started, label='Challenge popup')
+        if begun:
+            self.challenge_started()
+            return
+        if n == 0:
+            return                      # màn đã đổi ngay trước cú bấm (vẫn màn đã biết): vòng chính xem lại
         if img is None:
-            if self.popup_instead(seen, 'challenge', 'Promotion Rewards'):
+            if self.popup_instead(seen[0], 'challenge', 'Promotion Rewards'):
                 return
-            raise self.fail('err_unexpected', 'challenge_not_open', what='Challenge', seen=screen_text(seen))
-        img = self.settle('challenge', (390, 440, 580, 505))
+            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
+                raise self.fail('err_no_effect', 'challenge_not_open', what=t('what_challenge_popup'), n=n)
+            if seen[0] == 'main':
+                self.trace('Challenge no longer 4/4 after an ignored tap: not opening now')
+                return
+            raise self.fail('err_unexpected', 'challenge_not_open', what='Challenge', seen=screen_text(seen[0]))
+        img = self.settle('challenge', (388, 438, 576, 502))
         state = v.challenge_button(img) if img is not None else None
         if state != 'lit':
             mean, sat, white = v.button_style(img) if img is not None else (0, 0, 0)
@@ -1237,45 +1545,58 @@ class ForgeBot:
             self._cool['challenge'] = time.time() + CHALLENGE_COOLDOWN
             self.close_popup('challenge')
             return
-        self.click(CHALLENGE_BTN, lambda im: v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit',
-                   'Challenge', 'challenge', SPREAD['challenge_btn'])
-        # không bấm lại: nút phải biến mất (popup đóng / hoạt cảnh)
-        img = self.wait_for(lambda im: not (v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit'),
-                            ACTION_TIMEOUT)
+        lit = lambda im: v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit'     # noqa: E731
+        # nút phải biến mất (popup đóng / hoạt cảnh); còn sáng y nguyên sau CHALLENGE_PRESS_WAIT thì bấm lại
+        img, n = self.tap_until(CHALLENGE_BTN, lit, 'Challenge', 'challenge', SPREAD['challenge_btn'],
+                                lambda im: not lit(im), CHALLENGE_PRESS_WAIT, ACTION_TIMEOUT, skip=started)
+        if begun:
+            self.challenge_started()
+            return
+        if n == 0:
+            return                      # popup đã đóng / màn đã biết khác: vòng chính xem lại, không lỗi
         if img is None:
-            raise self.fail('err_no_effect', 'challenge', what='Challenge')
-        # đếm ngược 3-2-1-START (màn lạ) rồi màn đánh 20 s ('challenge_run'): vòng chính chờ, không bấm gì; popup kết
-        # quả do challenge_result xử lý
-        self._grace_until = time.time() + CHALLENGE_WAIT
+            raise self.fail('err_no_effect', 'challenge', what='Challenge', n=n)
+        self.challenge_started()
+
+    def challenge_started(self):
+        """Đã bấm Challenge (hoặc Challenge đã bắt đầu): đếm ngược 3-2-1-START (màn lạ) rồi màn đánh 20 s
+        ('challenge_run'): vòng chính chờ, không bấm gì, không làm việc nào khác tới khi thấy màn mở đầu / màn đánh /
+        popup kết quả (hoặc hết CHALLENGE_WAIT); popup kết quả do challenge_result xử lý."""
+        self._grace_until = self._challenge_pending = time.time() + CHALLENGE_WAIT
         self.log(t('log_challenge_started'))
 
     def challenge_result(self, kind):
-        """Popup kết quả Challenge: thắng -> bấm Confirm 1 lần; thua -> bấm Back 1 lần (không bao giờ bấm Retry), chờ
-        CHALLENGE_RETRY và chỉ đánh lại khi đã mua hết nâng cấp."""
+        """Popup kết quả Challenge: chờ popup đứng yên (nút đã hiện xong) rồi thắng -> bấm Confirm; thua -> bấm Back
+        (không bao giờ bấm Retry); popup còn y nguyên sau RESULT_RETRY_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú. Thua:
+        chờ CHALLENGE_RETRY và chỉ đánh lại khi đã mua hết nâng cấp."""
         v = self.vision
         won = kind == 'challenge_success'
-        self.pause(POPUP_SETTLE)
+        self._challenge_pending = 0.0
+        # chạy thật 13/12: cú bấm Back 0.84 s sau khi popup thua hiện bị game bỏ qua (popup còn đang hiện dần)
+        if self.settle(kind, RESULT_BUTTONS_REGION, hold=POPUP_SETTLE) is None:
+            return                      # popup đã rời đi: vòng chính xem màn mới
         point, what, spread = (CONFIRM_BTN, 'Confirm', SPREAD['confirm_btn']) if won else \
             (BACK_BTN, 'Back', SPREAD['back_btn'])
-        self.click(point, lambda im: v.popup(im) == kind, what, kind, spread)
-        img = self.wait_for(lambda im: v.popup(im) != kind, ACTION_TIMEOUT)
+        img, n = self.tap_until(point, lambda im: v.popup(im) == kind, what, kind, spread,
+                                lambda im: v.popup(im) != kind, RESULT_RETRY_WAIT, ACTION_TIMEOUT)
+        if n == 0:
+            return
         if img is None:
-            raise self.fail('err_no_effect', 'challenge_result', what=what)
+            raise self.fail('err_no_effect', 'challenge_result', what=what, n=n)
         self._grace_until = time.time() + CHALLENGE_WAIT      # hoạt cảnh quay về màn Rèn
         if won:
             self.challenges += 1
-            self._lost_challenge = False
             self.log(t('log_challenge_won', n=self.challenges), 'win')
         else:
             self.challenge_fails += 1
-            self._lost_challenge = True
             self._cool['challenge'] = time.time() + CHALLENGE_RETRY
             self.log(t('log_challenge_lost', n=self.challenge_fails, secs=f'{CHALLENGE_RETRY:g}'), 'warn')
         self.on_update(self)
 
     def claim_mission(self, img):
-        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ đúng 1 lần, kiểm thẻ đã đổi, chờ hết hoạt cảnh. Mission kế
-        tiếp nếu cũng xong thì vòng chính nhận ở lượt sau."""
+        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ, kiểm thẻ đã đổi (thẻ vẫn y nguyên, vẫn sáng viền sau
+        MISSION_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú), chờ hết hoạt cảnh. Mission kế tiếp nếu cũng xong thì vòng
+        chính nhận ở lượt sau."""
         v = self.vision
         ok = lambda im: v.is_screen(im, 'main') and v.mission_claimable(im)
         self.pause(MISSION_LOOK)
@@ -1283,9 +1604,18 @@ class ForgeBot:
         if not ok(before):
             return                                      # viền chỉ thoáng qua: không bấm
         before = self.click(MISSION_TAP, ok, t('what_mission'), 'main', SPREAD['mission'], allow=('mission',))
-        img = self.wait_for(lambda im: v.screen(im) != 'main' or mission_changed(before, im), ACTION_TIMEOUT)
+        if before is None:
+            return
+        img, n = self.retap_until(MISSION_TAP, lambda im: ok(im) and not mission_changed(before, im), t('what_mission'),
+                                  'main', SPREAD['mission'],
+                                  lambda im: v.screen(im) != 'main' or mission_changed(before, im), MISSION_WAIT,
+                                  ACTION_TIMEOUT, allow=('mission',), label='Mission card')
+        if img is None and n < MAX_TAP_TRIES:
+            # thẻ không còn sáng viền / đã đổi đúng lúc kiểm trước cú bấm lại: không bấm, vòng chính xem lại
+            self.trace('Mission card not glowing on the check before tapping again: back to the main loop')
+            return
         if img is None:
-            raise self.fail('err_no_effect', 'mission', what=t('what_mission'))
+            raise self.fail('err_no_effect', 'mission', what=t('what_mission'), n=n)
         if v.screen(img) != 'main':
             return              # popup / màn khác hiện ngay sau cú bấm: vòng chính xử lý, chưa tính là đã nhận
         self.missions += 1
@@ -1294,8 +1624,8 @@ class ForgeBot:
         self._stop_now.wait(MISSION_SETTLE)
 
     def requests_done_today(self):
-        """Đã nhận Request trong ngày trong game hiện tại của máy chủ đang chọn (đổi ngày / đổi máy chủ: chưa). Ghi log
-        một lần mỗi ngày trong lượt chạy."""
+        """Đã nhận hết Request trong ngày trong game hiện tại của máy chủ đang chọn (thẻ trái nhất đã "Complete"; đổi
+        ngày / đổi máy chủ: chưa). Ghi log một lần mỗi ngày trong lượt chạy."""
         day, reset = game_day(self.cfg.server)
         if self.cfg.request_day != day:
             return False
@@ -1307,12 +1637,19 @@ class ForgeBot:
     def wait_request_claimed(self):
         """Sau cú bấm thẻ Request: trả về ảnh ngay khi popup Request không còn (popup / màn khác), hoặc ảnh khi popup
         Request đã hết chấm cam liên tục REQUEST_CONFIRM giây; None nếu tới REQUEST_TIMEOUT vẫn còn chấm. Chấm hiện lại
-        thì đếm lại từ đầu (một khung lẻ thiếu chấm không tính là đã nhận)."""
+        thì đếm lại từ đầu (một khung lẻ thiếu chấm không tính là đã nhận). Banner phần thưởng che tab (chạy thật 13/12):
+        chờ banner tan (wait_request_tab, không bấm), thời gian đó không tính vào REQUEST_TIMEOUT, rồi mới đọc chấm trên
+        các ảnh thấy tab."""
         v = self.vision
         deadline = time.time() + REQUEST_TIMEOUT
         since = None
         while True:
             img = self.grab()
+            if v.popup(img) == 'request' and not v.request_tab(img):
+                t0 = time.time()
+                img = self.wait_request_tab(img)
+                deadline += time.time() - t0
+                since = None
             if v.popup(img) != 'request':
                 return img
             if v.request_claimable_dots(img):
@@ -1325,23 +1662,73 @@ class ForgeBot:
                 return None
             self._stop_now.wait(0.1)
 
-    def claim_request(self, img):
-        """Nút Request có chấm cam: mở popup (cú bấm duy nhất được vào vùng 'request'), bấm 1 lần vào thẻ đã xong trái
-        nhất (game nhận hết các thẻ đã xong cùng lúc), chờ hết chấm, đóng popup. Không có gì để nhận / bấm mà không đổi:
-        đóng popup, REQUEST_COOLDOWN giây sau mới xem lại. Không bấm lại thẻ, không bấm tab, ô thưởng hay đồng hồ."""
+    def request_all_complete(self):
+        """Popup Request (tab Daily Delivery): chờ các thẻ đứng yên (thẻ vừa nhận dời về cuối danh sách) với kết quả
+        đọc dấu "Complete" giữ nguyên PANEL_HOLD giây, rồi xem lại trên một ảnh mới sau REQUEST_CONFIRM giây. True chỉ
+        khi chắc chắn: cả hai ảnh đều là popup Request không còn chấm, thẻ trái nhất "Complete", các thẻ không đổi;
+        None khi popup đã rời đi; mọi trường hợp khác False (không khoá ngày: có thể mở lại, không bỏ sót thưởng)."""
         v = self.vision
-        self.pause(SETTLE_DEFAULT)
-        # chấm vừa tắt (vẫn màn Rèn) ngay trước cú bấm: không bấm, không dừng, xem lại ở vòng sau
-        if self.click(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and v.request_dot(im), t('zone_request'), 'main',
-                      SPREAD['request_btn'], allow=('request',), skip=lambda im: v.is_screen(im, 'main')) is None:
-            return
-        img, seen = self.wait_state(('request',), ACTION_TIMEOUT)
+        img = self.settle_request(REQUEST_CARDS_REGION, v.request_leftmost_complete)
         if img is None:
-            if self.popup_instead(seen, 'request', 'the Request popup'):
+            return None
+        if v.request_claimable_dots(img) or not v.request_leftmost_complete(img):
+            return False
+        self._stop_now.wait(REQUEST_CONFIRM)
+        again = self.wait_request_tab()         # banner phần thưởng che tab: chờ tan rồi mới xem lại
+        if v.popup(again) != 'request':
+            return None
+        still = np.abs(small_gray(again, REQUEST_CARDS_REGION) - small_gray(img, REQUEST_CARDS_REGION)).mean()
+        return still <= PANEL_STILL and not v.request_claimable_dots(again) and v.request_leftmost_complete(again)
+
+    def request_day_done(self, day):
+        """Mọi thẻ Daily Delivery trong ngày `day` (ngày trong game lúc bấm mở popup) đã nhận: nhớ ngày đó (lưu vào
+        settings.json) để không mở Request lại tới giờ reset của máy chủ, ghi log "đã nhận Request hôm nay" ngay (một
+        lần mỗi ngày). Đã qua giờ reset trong lúc đọc popup (dấu "Complete" là của hôm qua): không nhớ gì, chờ
+        REQUEST_COOLDOWN rồi mới mở lại (không lấy dấu cũ làm dấu của ngày mới)."""
+        if game_day(self.cfg.server)[0] != day:
+            self.trace('daily reset while the Request popup was open: day not stored')
+            self._cool['request'] = time.time() + REQUEST_COOLDOWN
+            return
+        self.cfg.request_day = day
+        try:
+            self.cfg.save()
+        except OSError as e:
+            self.trace(f'could not save request_day: {e}')
+        self.requests_done_today()
+
+    def claim_request(self, img):
+        """Nút Request có chấm cam: mở popup (cú bấm duy nhất được vào vùng 'request'), bấm vào thẻ đã xong trái nhất
+        (game nhận hết các thẻ đã xong cùng lúc), chờ hết chấm, đóng popup. Game bỏ qua cú bấm nút / thẻ (vẫn màn Rèn có
+        chấm / chấm vẫn đúng trên thẻ đó) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi bước. Sau khi nhận (hoặc khi không có
+        gì để nhận): thẻ trái nhất "Complete" chắc chắn (request_all_complete) thì nhớ ngày, không mở lại tới giờ reset;
+        không thì REQUEST_COOLDOWN giây sau mới xem lại (nút có chấm lại là nhận tiếp; mở liền nhau mà không có gì để
+        nhận thì chờ gấp đôi mỗi lần, tối đa REQUEST_COOLDOWN_MAX). Không bấm tab, ô thưởng hay đồng hồ."""
+        v = self.vision
+        day = game_day(self.cfg.server)[0]      # ngày trong game lúc mở popup: qua giờ reset trong lúc đọc thì không nhớ
+        self.pause(SETTLE_DEFAULT)
+        # chấm vừa tắt (vẫn màn Rèn) ngay trước cú bấm: không bấm, không dừng, xem lại ở vòng sau. Game bỏ qua cú bấm
+        # (vẫn màn Rèn, nút vẫn có chấm) thì bấm lại, tối đa MAX_TAP_TRIES cú
+        seen = [None]
+
+        def opened(im):
+            seen[0] = v.screen(im)
+            return seen[0] == 'request'
+        img, n = self.tap_until(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and v.request_dot(im), t('zone_request'),
+                                'main', SPREAD['request_btn'], opened, STORAGE_OPEN_WAIT, ACTION_TIMEOUT,
+                                allow=('request',), skip=lambda im: v.is_screen(im, 'main'), label='Request button')
+        if n == 0:
+            return
+        if img is None:
+            if self.popup_instead(seen[0], 'request', 'the Request popup'):
                 return
-            raise self.fail('err_unexpected', 'request_not_open', what=t('zone_request'), seen=screen_text(seen))
-        # chờ danh sách thẻ đứng yên (hết hiệu ứng mở / trượt) rồi mới đọc chấm
-        img = self.settle('request', REQUEST_BAND, key=v.request_claimable_dots)
+            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
+                raise self.fail('err_no_effect', 'request_not_open', what=t('zone_request'), n=n)
+            if seen[0] == 'main':
+                self.trace('Request button dot gone after an ignored tap: not opening now')
+                return
+            raise self.fail('err_unexpected', 'request_not_open', what=t('zone_request'), seen=screen_text(seen[0]))
+        # chờ danh sách thẻ đứng yên (hết hiệu ứng mở / trượt) và thấy tab (banner phần thưởng tan) rồi mới đọc chấm
+        img = self.settle_request(REQUEST_BAND, v.request_claimable_dots)
         if img is None:
             img = self.grab()
             seen = v.screen(img)
@@ -1350,54 +1737,89 @@ class ForgeBot:
             raise self.fail('err_unexpected', 'request_changed', img, what=t('zone_request'), seen=screen_text(seen))
         dots = v.request_claimable_dots(img)
         if not dots:
-            self._cool['request'] = time.time() + REQUEST_COOLDOWN
-            self.log(t('log_request_none'))
+            done = self.request_all_complete()
+            if done is None:            # popup rời đi trong lúc đọc: vòng chính xử lý màn mới
+                self._cool['request'] = time.time() + REQUEST_COOLDOWN
+                return
+            if done:                    # mọi thẻ đã nhận (có thể đã nhận bằng tay): xong cho hôm nay
+                self.request_day_done(day)
+            else:                       # chấm trên nút còn mà không có gì để nhận: lần sau chờ lâu gấp đôi
+                self._cool['request'] = time.time() + min(REQUEST_COOLDOWN * 2 ** min(self._request_idle, 8),
+                                                          REQUEST_COOLDOWN_MAX)
+                self._request_idle += 1
+                self._request_idle_at = time.time()
+                self.log(t('log_request_none'))
             self.close_popup('request')
             return
-        # chấm của thẻ đó mất hoặc dời chỗ ngay trước cú bấm (vẫn popup Request): không bấm, chỉ ghi vết, xem lại sau
-        if self.click((min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y),
-                      lambda im: v.popup(im) == 'request'
-                      and any(abs(x - dots[0]) <= 6 for x in v.request_claimable_dots(im)),
-                      t('what_request_card'), 'request', SPREAD['request_card'],
-                      skip=lambda im: v.popup(im) == 'request') is None:
+        # chấm của thẻ đó mất hoặc dời chỗ ngay trước cú bấm (vẫn popup Request, thấy tab): không bấm, chỉ ghi vết, xem
+        # lại sau. Banner phần thưởng che tab: không bấm (click nhìn lại tới LOOK_AGAIN, banner chưa tan thì cũng như trên)
+        card = (min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y)
+        card_ok = lambda im: self.request_open(im) and any(abs(x - dots[0]) <= 6     # noqa: E731
+                                                           for x in v.request_claimable_dots(im))
+        if self.click(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'],
+                      skip=self.request_open) is None:
             self.trace('request dots moved before the tap: not claiming now')
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
             self.close_popup('request')
             return
-        img = self.wait_request_claimed()
+        # chấm vẫn còn đúng trên thẻ đó sau REQUEST_TIMEOUT: game bỏ qua cú bấm, bấm lại (tối đa MAX_TAP_TRIES cú)
+        img, tries, moved = self.wait_request_claimed(), 1, False
+        while img is None and tries < MAX_TAP_TRIES:
+            if self.tap_again(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'], tries + 1,
+                              label='Request card') is None:
+                moved = True                            # chấm đã dời / popup đã đổi: xem lần nữa như sau cú bấm
+                img = self.wait_request_claimed()
+                break
+            tries += 1
+            img = self.wait_request_claimed()
         if img is not None and v.popup(img) != 'request':
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
             return              # popup / màn khác hiện ngay sau cú bấm: vòng chính xử lý, chưa tính là đã nhận
-        if img is None:         # vẫn còn chấm: không bấm lại
+        if img is None and not moved:   # chấm vẫn đúng trên thẻ đó sau mọi cú bấm: dừng
+            raise self.fail('err_no_effect', 'request_card', what=t('what_request_card'), n=tries)
+        if img is None:         # chấm còn nhưng đã dời chỗ: không bấm nữa, đóng popup, xem lại sau
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
             self.log(t('log_request_unchanged'), 'warn')
         else:
             self.requests += 1
+            self._request_idle = 0
             self.log(t('log_request', n=self.requests), 'win')
-            # Request chỉ làm được 1 lần mỗi ngày: nhớ ngày trong game (lưu vào settings.json) để không mở lại tới giờ reset
-            self.cfg.request_day = game_day(self.cfg.server)[0]
-            try:
-                self.cfg.save()
-            except OSError as e:
-                self.trace(f'could not save request_day: {e}')
             self.on_update(self)
+            # thẻ vừa nhận dời về cuối: thẻ trái nhất "Complete" = hết thẻ trong ngày -> nhớ ngày; còn thẻ chưa xong
+            # (hoặc không chắc) thì chỉ chờ REQUEST_COOLDOWN, nút có chấm lại là nhận tiếp
+            done = self.request_all_complete()
+            if done is None:            # popup rời đi trong lúc đọc: vòng chính xử lý màn mới
+                self._cool['request'] = time.time() + REQUEST_COOLDOWN
+                return
+            if done:
+                self.request_day_done(day)
+            else:
+                self._cool['request'] = time.time() + REQUEST_COOLDOWN
         self.close_popup('request')
 
     def open_upgrade(self, img):
         v = self.vision
         self.pause(SETTLE_DEFAULT)
         ready = lambda im: v.is_screen(im, 'main') and v.upgrade_badge(im)
-        # Nút Upgrade chỉ mở bảng (không mua gì) nên được bấm lại đúng 1 lần nếu game bỏ qua cú bấm đầu
-        for attempt in range(2):
-            self.click(UPGRADE_BTN, ready, 'Upgrade', 'main', SPREAD['upgrade_btn'])
-            img, seen = self.wait_state(('upgrade',), ACTION_TIMEOUT if attempt else UPGRADE_OPEN_WAIT)
-            if img is not None or seen != 'main':
-                break
-            self.trace('upgrade panel did not open, tapping Upgrade once more')
+        # game bỏ qua cú bấm (vẫn màn Rèn, nút còn mũi tên) thì bấm lại, tối đa MAX_TAP_TRIES cú
+        seen = [None]
+
+        def opened(im):
+            seen[0] = v.screen(im)
+            return seen[0] == 'upgrade'
+        img, n = self.tap_until(UPGRADE_BTN, ready, 'Upgrade', 'main', SPREAD['upgrade_btn'], opened,
+                                UPGRADE_OPEN_WAIT, ACTION_TIMEOUT)
+        if n == 0:
+            return
         if img is None:
-            if self.popup_instead(seen, None, 'the Upgrade panel'):
+            if self.popup_instead(seen[0], None, 'the Upgrade panel'):
                 return              # chạy thật 12/12: Forge Level Up hiện thay cho bảng Upgrade
-            raise self.fail('err_unexpected', 'upgrade_not_open', what='Upgrade', seen=screen_text(seen))
+            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
+                raise self.fail('err_no_effect', 'upgrade_not_open', what='Upgrade', n=n)
+            if seen[0] == 'main':
+                self.trace('Upgrade arrow gone after an ignored tap: not opening now')
+                return
+            raise self.fail('err_unexpected', 'upgrade_not_open', what='Upgrade', seen=screen_text(seen[0]))
         self.upgrade_pass()
 
     def scroll_cards(self):
@@ -1452,6 +1874,8 @@ class ForgeBot:
                           any(abs(p[0] - ax) <= 6 for p in v.price_arrows(im)) or not card_changed(before, im, ax)),
                           t('what_upgrade_card'), 'upgrade', SPREAD['price'],
                           skip=lambda im: moved < UPGRADE_MOVED_RETRIES and v.is_screen(im, 'upgrade')) is None:
+                if moved >= UPGRADE_MOVED_RETRIES and v.is_screen(self.grab(), 'upgrade'):
+                    raise self.fail('err_screen_changed', 'screen_changed', what=t('what_upgrade_card'))
                 moved += 1
                 self.trace('upgrade cards moved before the tap: looking again')
                 continue                                # ready đã là None: vòng sau chờ bảng đứng yên lại từ đầu
@@ -1459,14 +1883,27 @@ class ForgeBot:
 
             def changed(im):
                 return v.screen(im) != 'upgrade' or card_changed(before, im, ax)
-            img = self.wait_for(changed, UPGRADE_TIMEOUT)
-            if img is None:
-                raise self.fail('err_upgrade_no_change', 'upgrade_no_change')
-            if v.screen(img) == 'upgrade':
-                # nút bị nhấn có thể chỉ lún xuống thoáng qua: chờ bảng đứng yên rồi kiểm lại thẻ đã đổi thật (không bấm lại)
-                img = self.settle('upgrade', PANEL_REGION)
-                if img is not None and not changed(img):
-                    raise self.fail('err_upgrade_no_change', 'upgrade_no_change', img)
+            # Thẻ vẫn y nguyên (cả sau khi bảng đứng yên: nút bị nhấn có thể chỉ lún xuống thoáng qua) sau UPGRADE_TIMEOUT:
+            # game bỏ qua cú bấm, bấm lại khi ảnh mới vẫn là bảng Upgrade và thẻ chưa đổi gì (tối đa MAX_TAP_TRIES cú).
+            # Bản PC không đọc số vàng: chỉ dựa vào thẻ không đổi
+            tries = 1
+            while True:
+                img = self.wait_for(changed, max(UPGRADE_TIMEOUT, TAP_RETRY_WAIT))
+                took = img is not None
+                if took and v.screen(img) == 'upgrade':
+                    img = self.settle('upgrade', PANEL_REGION)
+                    took = img is None or changed(img)
+                if took:
+                    break
+                if tries >= MAX_TAP_TRIES:
+                    raise self.fail('err_upgrade_no_change', 'upgrade_no_change', img, n=tries)
+                if self.tap_again(point, lambda im: not changed(im), t('what_upgrade_card'), 'upgrade', SPREAD['price'],
+                                  tries + 1, label='upgrade card') is None:
+                    img = self.grab()                   # thẻ vừa đổi (muộn) / màn khác: như cú bấm đã có tác dụng
+                    took = False                        # ảnh chưa đứng yên: vòng sau chờ bảng đứng yên lại
+                    break
+                tries += 1
+            if took and img is not None and v.screen(img) == 'upgrade':
                 ready = img
             bought += 1
             self.upgrades += 1
@@ -1482,14 +1919,24 @@ class ForgeBot:
         self.close_upgrade()
 
     def close_upgrade(self):
-        """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng (1 lần), kiểm đã về màn Rèn."""
+        """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng, kiểm đã về màn Rèn; bảng vẫn mở sau
+        TAP_RETRY_WAIT thì chạm lại (tối đa MAX_TAP_TRIES cú)."""
         v = self.vision
         self.pause(SETTLE_DEFAULT)
-        self.click(UPGRADE_CLOSE, lambda im: v.is_screen(im, 'upgrade'), t('what_close_upgrade'), 'upgrade',
-                   SPREAD['close_upgrade'])
-        img, seen = self.wait_state(('main',) + POPUPS, ACTION_TIMEOUT)
+        seen = [None]
+
+        def closed(im):
+            seen[0] = v.screen(im)
+            return seen[0] in ('main',) + POPUPS
+        img, n = self.tap_until(UPGRADE_CLOSE, lambda im: v.is_screen(im, 'upgrade'), t('what_close_upgrade'), 'upgrade',
+                                SPREAD['close_upgrade'], closed, TAP_RETRY_WAIT, ACTION_TIMEOUT,
+                                label='close Upgrade')
+        if n == 0:
+            return
         if img is None:
-            raise self.fail('err_unexpected', 'upgrade_not_closed', what=t('what_close_upgrade'), seen=screen_text(seen))
+            if seen[0] == 'upgrade' and n >= MAX_TAP_TRIES:
+                raise self.fail('err_no_effect', 'upgrade_not_closed', what=t('what_close_upgrade'), n=n)
+            raise self.fail('err_unexpected', 'upgrade_not_closed', what=t('what_close_upgrade'), seen=screen_text(seen[0]))
 
     def idle(self, secs):
         """Không có việc: chờ `secs` giây (Dừng / Tạm dừng cắt ngang ngay)."""
@@ -1507,12 +1954,12 @@ class ForgeBot:
         v = self.vision
         img = self.grab()
         first = v.screen(img)
-        if first not in ('main', 'upgrade', 'challenge_run') + POPUPS + RESULTS:
+        if first not in ('main', 'upgrade') + RUNNING + POPUPS + RESULTS:
             raise self.fail('err_not_forge', 'not_forge', img)
         self.log(t('log_begin', jobs=jobs_text(self.cfg), secs=f'{self.cfg.check_every:g}'))
         if self.cfg.max_minutes > 0:
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
-        unknown_since, idle_logged, last, run_since = None, False, 'start', None
+        unknown_since, idle_logged, last, run_since, pend_logged = None, False, 'start', None, False
         while True:
             img = self.grab()                           # Dừng lần 2: grab() dừng ngay
             shift, self._shift = self._shift, 0.0
@@ -1522,6 +1969,8 @@ class ForgeBot:
                 run_since += shift
             if shift and self._grace_until:
                 self._grace_until += shift
+            if shift and self._challenge_pending:
+                self._challenge_pending += shift
             s = v.screen(img)
             self.screen_name = s
             if s != last:
@@ -1533,13 +1982,24 @@ class ForgeBot:
                 raise StopRequested()                   # Dừng lần 1: popup / bảng Upgrade đang mở thì đóng xong mới dừng
             if s not in (None, 'covered'):
                 unknown_since = None
-            if s != 'challenge_run':
+            if s not in RUNNING:
                 run_since = None
+            if s in RUNNING + RESULTS or (self._challenge_pending and time.time() >= self._challenge_pending):
+                self._challenge_pending = 0.0           # Challenge đã bắt đầu / đã có kết quả / hết CHALLENGE_WAIT
+            if self._challenge_pending and s in ('main', 'upgrade') + POPUPS:
+                # vừa bấm Challenge, chưa thấy màn mở đầu / màn đánh: một khung còn là màn Rèn (chạy thật 13/12) không
+                # phải lý do để bấm gì (FEVER, bán, nâng cấp, Mission, Request, đóng popup)
+                if not pend_logged:
+                    self.trace(f'{s} right after the Challenge press: waiting for the Challenge, tapping nothing')
+                    pend_logged = True
+                self._stop_now.wait(LOOP_SLEEP)
+                continue
+            pend_logged = False
             if s in RESULTS:
                 idle_logged = False
                 self.challenge_result(s)
-            elif s == 'challenge_run':
-                # đang đánh Challenge: không bấm gì (FEVER cũng không dùng được), chờ popup kết quả
+            elif s in RUNNING:
+                # màn mở đầu / đang đánh Challenge: không bấm gì (FEVER cũng không dùng được), chờ popup kết quả
                 idle_logged = False
                 run_since = run_since or time.time()
                 if time.time() - run_since > CHALLENGE_RUN_MAX:
@@ -1583,6 +2043,18 @@ class ForgeBot:
         self.started = datetime.now()
         failed = False
         try:
+            prepare = getattr(self.win, 'prepare', None)     # giả lập: chọn cách chụp / bấm nhanh nhất trước khi chạy
+            if prepare:
+                if self.cfg.auto_restore and self.win.minimized():
+                    restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
+                try:
+                    m = prepare()
+                except Exception:
+                    m = None
+                if m is not None:
+                    self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
+                               touch=m.get('touch', 'input')))
+                self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
             self._loop()
         except Finished as e:
             self.outcome, self.result = 'done', str(e)

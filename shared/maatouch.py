@@ -166,9 +166,10 @@ class MaaTouch:
             time.sleep(max(0.0, hold))
             self._send(b'u 0\nc\n')
 
-    def swipe(self, x0, y0, x1, y1, ms=600):
+    def swipe(self, x0, y0, x1, y1, ms=600, hold=0.0):
         """Vuốt như lệnh `input swipe`: chạm ở điểm đầu, di theo đường thẳng (mỗi ~10 ms, vị trí theo thời gian thật), lần di
-        cuối đúng điểm cuối rồi nhả ngay. Trả về khi đã gửi lệnh nhả."""
+        cuối đúng điểm cuối rồi nhả ngay, hoặc giữ yên ở điểm cuối `hold` giây rồi mới nhả (kéo mà không bị trôi tiếp: danh
+        sách dừng đúng chỗ thả tay). Trả về khi đã gửi lệnh nhả."""
         x0, y0 = self._clamp(x0, y0)
         x1, y1 = self._clamp(x1, y1)
         duration = max(0, ms) / 1000
@@ -185,7 +186,12 @@ class MaaTouch:
                 if a >= 1:
                     break
                 self._send(b'm 0 %d %d %d\nc\n' % (round(x0 + (x1 - x0) * a), round(y0 + (y1 - y0) * a), PRESSURE))
-            self._send(b'm 0 %d %d %d\nc\nu 0\nc\n' % (x1, y1, PRESSURE))
+            if hold > 0:
+                self._send(b'm 0 %d %d %d\nc\n' % (x1, y1, PRESSURE))
+                time.sleep(hold)
+                self._send(b'u 0\nc\n')
+            else:
+                self._send(b'm 0 %d %d %d\nc\nu 0\nc\n' % (x1, y1, PRESSURE))
 
     def _alive(self):
         """Luồng MaaTouch còn sống không, không chờ: chưa có gì để đọc / có dữ liệu -> còn; đọc thử (MSG_PEEK: không lấy dữ

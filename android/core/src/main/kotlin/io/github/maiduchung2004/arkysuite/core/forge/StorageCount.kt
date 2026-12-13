@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 
 /**
  * Port of forge.py's storage line reader (digit_ink, digit_spans, digit_window, load_digit_samples,
- * read_storage_count; idle-forge/forge.py 282-365): the "N/cap" line on the storage box, read character by character.
+ * read_storage_count; idle-forge/forge.py): the "N/cap" line on the storage box, read character by character.
  *
  * ink = 255 - green over [ForgeLayout.STORAGE_COUNT_REGION] (already shifted by the centre group C); a character is a
  * run of columns with ink > [INK]; each one, 11 x 20 around its centre and moved by -1..1 px, is blurred (3 x 3 Gaussian,
@@ -21,7 +21,7 @@ object StorageCount {
     const val ROW0 = 3                   // forge DIGIT_ROWS
     const val ROW1 = 23
     const val H = ROW1 - ROW0
-    const val INK = 85.0                 // forge DIGIT_INK
+    const val INK = 115.0                // forge DIGIT_INK
     const val MAX_W = 12                 // forge DIGIT_MAX_W
     const val MIN = 0.85                 // forge DIGIT_MIN
     const val MARGIN = 0.08              // forge DIGIT_MARGIN

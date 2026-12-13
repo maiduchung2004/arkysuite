@@ -29,9 +29,9 @@ class LayoutSafetyTest {
             "CONN_PLAIN" to Rect(L.CONN_X.first, L.CONN_PLAIN_Y.first, L.CONN_X.second, L.CONN_PLAIN_Y.second),
             "CONN_BAND_ROW" to Rect(L.CONN_X.first, L.CONN_BAND_ROW, L.CONN_X.second, L.CONN_BAND_ROW + 1),
             "CONNECTION_TAP" to Rect(L.CONNECTION_TAP.first - 40, L.CONNECTION_TAP.second - 10, L.CONNECTION_TAP.first + 41, L.CONNECTION_TAP.second + 11),
-            // list swipes: x jitter +-25 around LIST_POINT, y anywhere between the drag ends 150..480 and wheel steps
+            // list swipes: x jitter +-25 around LIST_POINT, y anywhere between the drag ends DRAG_Y and wheel steps
             "LIST_SWIPE" to Rect(L.LIST_POINT.first - 25, 0, L.LIST_POINT.first + 26, L.baseH),
-            "BUY_ROWS" to Rect(L.BUY_ROW_BOX.cx - 69, 0, L.BUY_ROW_BOX.cx + 70, L.baseH),
+            "BUY_ROWS" to Rect(L.BUY_ROW_BOX.cx - (L.BUY_ROW_BOX.w + 1) / 2, 0, L.BUY_ROW_BOX.cx + (L.BUY_ROW_BOX.w + 1) / 2 + 1, L.baseH),
         )
         for ((y0, y1) in L.MOTION_COLUMNS) m["MOTION_$y0"] = Rect(y0, L.MOTION_Y.first, y1, L.MOTION_Y.second)
         for ((p, b) in L.BUTTON_BOXES) {
@@ -58,8 +58,8 @@ class LayoutSafetyTest {
             // the fixed tap point lies inside its own box
             assertTrue("$p outside its box", box(b).contains(p.first.toDouble(), p.second.toDouble()))
         }
-        // Buy rows: from the top row (coin y 72) to the bottom row (coin y 455) +- the 6 px list tolerance. A row
-        // lower than that (by >= 527) would put the lowest 0.6 px of its jitter area below the frame; the bot then
+        // Buy rows: from the top row (coin y 71) to the bottom row (coin y 452) +- the 6 px list tolerance. A row
+        // lower than that (by >= 524) would put the lowest 0.2 px of its jitter area below the frame; the bot then
         // refuses the tap (point outside the content rect = TAP_FAILED), it never taps outside.
         val rb = L.BUY_ROW_BOX
         for (by in (L.LIST_TOP_COIN_Y + L.COIN_TO_BUY - 6)..(L.LIST_BOTTOM_COIN_Y + L.COIN_TO_BUY + 6)) {
@@ -73,18 +73,19 @@ class LayoutSafetyTest {
 
     @Test
     fun pcValuesAndWideShift() {
-        assertEquals(Rect(380, 0, 966, 50), L.TOPBAR_REGION)
-        assertEquals(Pair(165, 498), L.REFRESH_BTN)
-        assertEquals(TapBox(564, 347, 149, 46), L.BUTTON_BOXES[L.REFRESH_CONFIRM])
-        val w = ShopLayout.forWidth(1207, emptyMap())
-        assertEquals(Rect(500, 0, 1207, 50), w.TOPBAR_REGION)
-        assertEquals(Pair(616 + 120, 384), w.BUY_CONFIRM)
-        assertEquals(TapBox(565 + 120, 384, 228, 45), w.BUTTON_BOXES[w.BUY_CONFIRM])
-        assertEquals(Pair(20, 1187), w.CONN_X)
-        val left = ShopLayout.forWidth(1207, mapOf("REFRESH_BTN" to Anchor.LEFT, "COIN_REGION" to Anchor.RIGHT))
-        assertEquals(Pair(165, 498), left.REFRESH_BTN)
-        assertEquals(Rect(795 + 241, 0, 850 + 241, 543), left.COIN_REGION)
-        assertTrue(ShopLayout.forWidth(966, emptyMap()) === ShopLayout.PC)
+        // e7bot.py at the 960 x 540 base frame
+        assertEquals(Rect(377, 0, ShopLayout.PC_W, 50), L.TOPBAR_REGION)
+        assertEquals(Pair(164, 495), L.REFRESH_BTN)
+        assertEquals(TapBox(560, 345, 148, 45), L.BUTTON_BOXES[L.REFRESH_CONFIRM])
+        val w = ShopLayout.forWidth(1200, emptyMap())          // 2400 x 1080
+        assertEquals(Rect(377 + 120, 0, 1200, 50), w.TOPBAR_REGION)
+        assertEquals(Pair(612 + 120, 382), w.BUY_CONFIRM)
+        assertEquals(TapBox(561 + 120, 382, 226, 44), w.BUTTON_BOXES[w.BUY_CONFIRM])
+        assertEquals(Pair(20, 1180), w.CONN_X)
+        val left = ShopLayout.forWidth(1200, mapOf("REFRESH_BTN" to Anchor.LEFT, "COIN_REGION" to Anchor.RIGHT))
+        assertEquals(Pair(164, 495), left.REFRESH_BTN)
+        assertEquals(Rect(790 + 240, 0, 845 + 240, ShopLayout.PC_H), left.COIN_REGION)
+        assertTrue(ShopLayout.forWidth(ShopLayout.PC_W, emptyMap()) === ShopLayout.PC)
     }
 
     /** The shared constants the bot, ColorChecks and the capture read from ShopLayout (one source each). */
@@ -95,9 +96,9 @@ class LayoutSafetyTest {
         assertEquals(1.0, ShopLayout.SETTLE_CALM, 0.0)
         assertEquals(51, L.COIN_TO_BUY)
         assertEquals(10, ShopLayout.BLACK_MAX)
-        assertEquals(Pair(155, 386), L.CONN_EDGES)
-        assertEquals(370, L.CONN_BAND_ROW)
-        assertEquals(Pair(300, 378), L.CONN_PLAIN_Y)
-        assertEquals(Pair(20, 946), L.CONN_X)
+        assertEquals(Pair(154, 384), L.CONN_EDGES)
+        assertEquals(368, L.CONN_BAND_ROW)
+        assertEquals(Pair(298, 376), L.CONN_PLAIN_Y)
+        assertEquals(Pair(20, 940), L.CONN_X)
     }
 }

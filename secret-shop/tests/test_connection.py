@@ -7,14 +7,15 @@ import sys
 import threading
 import time
 
-from _common import CALIB, e7bot, report
+from _common import CALIB, e7bot, load_frame, report
 import i18n
 
 LIVE = os.path.join(CALIB, 'live_20261115_1280')
+CONN = os.path.join(CALIB, 'steam_scaled_960x540')     # ảnh dải mất kết nối (Steam, đã thu về khung chuẩn)
 
 
 def load(name):
-    return e7bot.imread(os.path.join(LIVE, name))
+    return load_frame(os.path.join(CONN if name.startswith('connection_') else LIVE, name))
 
 
 def run(v, script, which=1, expected=23811, before=23814, timeout=2.0):
@@ -36,18 +37,27 @@ def main():
     results = []
     i18n.set_language('en')
     v = e7bot.Vision()
-    error, fadein, loading, shop = (load(n) for n in ('connection_error.png', 'connection_error_fadein.png',
-                                                      'connection_loading.png', 'gold_170080100.png'))
+    error, fadein, loading, shop = (load(n) for n in ('connection_error_countdown2_960x540.png',
+                                                      'connection_error_fadein_960x540.png',
+                                                      'connection_loading_960x540.png', 'gold_170080100.png'))
 
     # nhận diện dải báo mất kết nối: đúng trên ảnh thật, không nhầm với popup Refresh / Buy (cùng kiểu dải) hay ảnh khác
+    # mọi ảnh màn hình game (bỏ ui_icons: icon giao diện, không phải ảnh game), thu về khung chuẩn như bot chụp
     others = [f for f in glob.glob(os.path.join(CALIB, '**', '*.png'), recursive=True)
-              if 'connection_error' not in os.path.basename(f)]
-    wrong = [os.path.relpath(f, CALIB) for f in others
-             if (lambda im: im is not None and im.shape[:2] == (e7bot.BASE_H, e7bot.BASE_W)
-                 and v.is_connection_error(im))(e7bot.imread(f))]
+              if 'connection_error' not in os.path.basename(f)
+              and 'ui_icons' not in os.path.relpath(f, CALIB).split(os.sep)]
+    frames = [(f, load_frame(f)) for f in others]
+    # ảnh rộng hơn 16:9 (BlueStacks 18:9 -> 21:9, calib/native_bs_*) thu về cao BASE_H nhưng rộng hơn BASE_W: tọa độ
+    # khung 16:9 không áp được lên đó (bản Android kiểm riêng các khung này), nên bỏ khỏi cả tử lẫn mẫu
+    wide = {f for f, im in frames if im is not None and im.shape[0] == e7bot.BASE_H and im.shape[1] > e7bot.BASE_W}
+    others = [f for f in others if f not in wide]
+    frames = [(f, im) for f, im in frames if f not in wide]
+    checked = [(f, im) for f, im in frames if im is not None and im.shape[:2] == (e7bot.BASE_H, e7bot.BASE_W)]
+    wrong = [os.path.relpath(f, CALIB) for f, im in checked if v.is_connection_error(im)]
     results.append(('nhận ra dải "connection error" (cả lúc vừa hiện), không nhầm popup Refresh / Buy hay ảnh khác',
-                    v.is_connection_error(error) and v.is_connection_error(fadein) and not wrong,
-                    f'{len(others)} ảnh khác, nhầm: {wrong}'))
+                    v.is_connection_error(error) and v.is_connection_error(fadein) and len(checked) > 50
+                    and len(checked) == len(others) and not wrong,
+                    f'{len(checked)}/{len(others)} ảnh khác, nhầm: {wrong}'))
     results.append(('vòng xoay chờ server / dải lỗi -> "shop bị phủ tối"; shop bình thường thì không',
                     v.is_shop_covered(loading) and v.is_shop_covered(error) and not v.is_shop_covered(shop)
                     and not v.is_connection_error(loading), ''))
@@ -79,9 +89,8 @@ def main():
 
     # 30/11: dải đếm ngược 3-2-1 (game tự thử lại, bỏ qua mọi lần chạm) rồi "Tap to retry" (chờ người chạm). Trước đây
     # tool chỉ chạm một lần lúc đang đếm ngược, không nhận ra kiểu "Tap to retry" nên không chạm lại, hết giờ thì dừng.
-    new = os.path.join(CALIB, 'live_20261130_conn')
-    countdown, retry = (e7bot.imread(os.path.join(new, n)) for n in ('connection_error_countdown3.png',
-                                                                     'connection_error_retry.png'))
+    countdown, retry = (load(n) for n in ('connection_error_countdown3_960x540.png',
+                                          'connection_error_retry_960x540.png'))
     results.append(('nhận ra dải mất kết nối cả lúc đếm ngược lẫn lúc hiện "Tap to retry"',
                     v.is_connection_error(countdown) and v.is_connection_error(retry) and v.is_shop_covered(retry), ''))
     state = {'taps_at_retry': None}
@@ -105,7 +114,7 @@ def main():
     # 30/11 03:16: mất kết nối ngay sau khi bấm nút Refresh (trước popup xác nhận): vòng xoay -> đếm ngược -> "Tap to
     # retry". Trước đây tool chờ popup 2 x 3s rồi dừng "bấm Refresh mà popup không hiện". Giờ: chờ, chạm dải lỗi khi hiện
     # "Tap to retry", shop hiện lại thì bấm Refresh lần nữa -> popup -> chạy tiếp. Không tốn gì: chưa bấm Confirm.
-    popup = e7bot.imread(os.path.join(CALIB, 'popup_refresh.png'))
+    popup = load_frame(os.path.join(CALIB, 'popup_refresh.png'))
 
     def click_run(script, attempts=2):
         bot = e7bot.ShopBot.__new__(e7bot.ShopBot)

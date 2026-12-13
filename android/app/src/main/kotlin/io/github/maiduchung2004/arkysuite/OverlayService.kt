@@ -73,10 +73,13 @@ class OverlayService : Service(), PanelView.Listener {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var ui: Context                 // context in the app language
     private var uiLang = ""                           // the app language [ui] and the panel were built in
-    /** What the panel shows after a run ended, kept so it can be shown again in a new app language. */
-    private class EndView(val reason: StopReason, val args: List<String>, val st: Stats?, val limits: Limits?,
-                          val forgeStats: ForgeStats?)
+    /** What the panel shows after a run ended, kept so it can be shown again in a new app language or when the main
+     *  screen switches back to [tool] (the tool of that run). */
+    private class EndView(val tool: Tool, val reason: StopReason, val args: List<String>, val st: Stats?,
+                          val limits: Limits?, val forgeStats: ForgeStats?)
     private var lastEnd: EndView? = null
+    /** The tool the panel shows now (title, counters, plan); null before the first panel. */
+    private var panelTool: Tool? = null
     private var wm: WindowManager? = null
     private var windowCtx: Context? = null
     private var panel: PanelView? = null
@@ -182,7 +185,7 @@ class OverlayService : Service(), PanelView.Listener {
             if (sessionThread == null && !shuttingDown) {
                 if (!visible) applyLanguageIfChanged()
                 panel?.visibility = if (visible) View.INVISIBLE else View.VISIBLE
-                if (!visible) panel?.let { updateIdlePlan(it, Prefs.load(this)) }
+                if (!visible) panel?.let { refreshIdlePanel(it) }
             }
         }
     }
@@ -630,6 +633,7 @@ class OverlayService : Service(), PanelView.Listener {
         val cap = capture ?: return
         sessionActive = true
         sessionTool = Prefs.tool(this)
+        panelTool = sessionTool
         if (sessionTool == Tool.IDLE_FORGE) { startForgeSession(cap); return }
         val settings = Prefs.load(this)
         externalReason = null
@@ -714,8 +718,8 @@ class OverlayService : Service(), PanelView.Listener {
             Thread.sleep(PLACE_SETTLE_MS)
             onMain { updatePanelRect() }
             if (state == State.STOPPING) throw StopEarly()
-            // 3. Vision for this layout width.
-            val vision = RealShopVision(AssetsCache.get(), g.layout())
+            // 3. Vision for this geometry (WIDE: the WIDE balance rules, SPEC 2.3).
+            val vision = RealShopVision.forGeometry(AssetsCache.get(), g)
             val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
                 MonotonicClock, ThreadSleeper, log, diag)
             limits = st.limits
@@ -763,7 +767,7 @@ class OverlayService : Service(), PanelView.Listener {
         val reasonText = Strings.stop(ui, reason, args)
         Prefs.setLastRun(this, Tool.SECRET_SHOP, listOfNotNull(summary, reasonText).joinToString("\n"))
         runCatching { RunFiles.pruneRuns(this) }
-        val end = EndView(reason, args, st, limits, null)
+        val end = EndView(Tool.SECRET_SHOP, reason, args, st, limits, null)
         main.post { onSessionEnd(end) }
     }
 
@@ -841,18 +845,25 @@ class OverlayService : Service(), PanelView.Listener {
         val reasonText = Strings.stop(ui, reason, args)
         Prefs.setLastRun(this, Tool.IDLE_FORGE, listOfNotNull(summary, reasonText).joinToString("\n"))
         runCatching { RunFiles.pruneRuns(this) }
-        val end = EndView(reason, args, null, null, st)
+        val end = EndView(Tool.IDLE_FORGE, reason, args, null, null, st)
         main.post { onSessionEnd(end) }
     }
 
     private class StopEarly : Exception()
 
-    /** Session start trace (before the geometry search, so a failed search still has it): the capture size and the
-     *  display as reported now. */
+    /** Session start trace (before the geometry search, so a failed search still has it): the capture size, the
+     *  display as reported now, its mode (physical px) and density, and the phone make, model and Android version (no
+     *  personal data). */
     private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource) {
         val d = displayInfo()
+        val mode = runCatching {
+            getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
+                .let { "${it.physicalWidth}x${it.physicalHeight}" }
+        }.getOrDefault("?")
         log.line(MonotonicClock.wallMs(), "TRACE",
-            "(trace) capture ${cap.capW}x${cap.capH} display ${d.w}x${d.h} rot ${d.rotation}")
+            "(trace) capture ${cap.capW}x${cap.capH} display ${d.w}x${d.h} rot ${d.rotation} mode $mode " +
+                "dpi ${d.dpi} device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} " +
+                "(SDK ${Build.VERSION.SDK_INT})")
     }
 
     /** Grab until the frame source finds a geometry (5 s). BotErrors (TOO_SMALL...) pass through. */
@@ -893,19 +904,38 @@ class OverlayService : Service(), PanelView.Listener {
     /** Show a finished run on the full panel (result, counters, red dot on an error); false without a panel. */
     private fun showEnd(end: EndView): Boolean {
         val v = panel ?: return false
-        val reason = end.reason
         v.visibility = View.VISIBLE
         v.setForm(PanelView.Form.FULL)
         v.setStopNow(false)
         val s = Prefs.load(this)
         lp?.let { it.x = if (s.panelX >= 0) s.panelX else dp(16f); it.y = if (s.panelY >= 0) s.panelY else dp(72f) }
         clampPanel(save = false)
+        showEndTexts(v, end)
+        return true
+    }
+
+    /** The result part of [showEnd]: counters, status line and dot of the finished run [end]. */
+    private fun showEndTexts(v: PanelView, end: EndView) {
+        val reason = end.reason
         if (end.st != null && end.limits != null) onStats(end.st, end.limits)
         end.forgeStats?.let { onForgeStats(it) }
         showIdle(ui.getString(if (reason.isError) R.string.status_failed else R.string.status_done),
             Strings.stop(ui, reason, end.args))
         v.setDot(if (reason.isError) PanelView.Dot.ERROR else PanelView.Dot.IDLE)
-        return true
+    }
+
+    /** The kept result of the last run, only while it belongs to the tool picked now (Prefs "tool"). */
+    private fun lastEndForTool(): EndView? =
+        lastEnd?.takeIf { (state == State.DONE || state == State.FAILED) && it.tool == Prefs.tool(this) }
+
+    /** The main screen closed (no run): re-read its settings. If it switched the tool, the panel shows that tool's
+     *  last result when the kept one is of that tool, else its idle state, never the other tool's result. */
+    private fun refreshIdlePanel(v: PanelView) {
+        if (Prefs.tool(this) == panelTool) { updateIdlePlan(v, Prefs.load(this)); return }
+        val end = lastEndForTool()
+        if (end != null) { showEndTexts(v, end); return }
+        v.clearCounters()
+        showIdle(null, null)
     }
 
     /** The app language changed while the panel was open (the main screen's menu): rebuild the panel and the
@@ -919,8 +949,7 @@ class OverlayService : Service(), PanelView.Listener {
         if (panel == null) return
         removePanel()
         addPanel()
-        val end = lastEnd
-        if (end != null && (state == State.DONE || state == State.FAILED)) showEnd(end)
+        lastEndForTool()?.let { showEnd(it) }
     }
 
     private fun showIdle(status: String?, message: String?) {
@@ -933,8 +962,10 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun updateIdlePlan(v: PanelView, s: io.github.maiduchung2004.arkysuite.core.bot.Settings): Boolean {
-        val forge = Prefs.tool(this) == Tool.IDLE_FORGE
+        val tool = Prefs.tool(this)
+        val forge = tool == Tool.IDLE_FORGE
         v.setTool(forge)
+        panelTool = tool
         if (forge) {
             val startOk = Prefs.riskAccepted(this)
             v.setButtons(running = false, startOk = startOk)

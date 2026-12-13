@@ -86,7 +86,7 @@ STRINGS = {
     'check_failed': {'en': 'Could not check for updates. Check your internet connection or try again later.\n\n'
                            'Open the download page instead?',
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
-    'menu_updates': {'en': 'Tell me when a new version is out', 'vi': 'Báo khi có bản mới'},
+    'menu_updates': {'en': 'Notify me of updates', 'vi': 'Báo khi có bản mới'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
     'menu_close_tray': {'en': 'Close to notification area', 'vi': 'Đóng xuống khay hệ thống'},

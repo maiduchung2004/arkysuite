@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -92,6 +93,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val forgeRequests = TextView(ctx)
     private val forgeChallenges = TextView(ctx)
     private var forge = false
+    private var compactStacked = false
 
     // COMPACT (2-line icon strip that fits PANEL_SAFE_ZONE on small phones & 1280x720)
     private val compact = LinearLayout(ctx)
@@ -428,17 +430,33 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         compactStop.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
 
-        compact.addView(compactTextCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) })
+        compact.addView(compactTextCol)
         compact.addView(compactStop)
+        setCompactStacked(false)
         compactStop.onTap { listener.onStop() }
-        // The compact row's height is capped by the panel safe zone, so the Stop button cannot grow to 48 dp: touches
-        // in the whole height of the row to the right of the text (margin, padding) go to Stop.
+        // The compact form's size is capped by the panel safe zone, so the Stop button cannot grow to 48 dp: touches
+        // in the whole height of the row to the right of the text (stacked: the whole width below the text) go to Stop.
         compact.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (compactStop.width == 0) return@addOnLayoutChangeListener
             compact.touchDelegate = TouchDelegate(
-                Rect(compactTextCol.right, 0, compact.width, compact.height), compactStop)
+                if (compactStacked) Rect(0, compactTextCol.bottom, compact.width, compact.height)
+                else Rect(compactTextCol.right, 0, compact.width, compact.height), compactStop)
         }
+    }
+
+    /**
+     * Compact form layout: the lines with Stop on their right (a row), or, when the row is too wide for a narrow
+     * Idle Forge safe zone (16:9 and 4:3 screens), the lines with a full-width Stop below them (stacked).
+     */
+    private fun setCompactStacked(stacked: Boolean) {
+        compactStacked = stacked
+        compact.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        compact.gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
+        compactTextCol.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (stacked) bottomMargin = dp(3f) else marginEnd = dp(8f) }
+        compactStop.layoutParams = LinearLayout.LayoutParams(
+            if (stacked) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun buildBubble() {
@@ -451,7 +469,17 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         bubble.includeFontPadding = false
         bubble.gravity = Gravity.CENTER
         bubble.maxLines = 2
-        bubble.background = ripple(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(R.color.stop_red)) })
+        // A red Stop disc inside a thin ring in the panel's colours, so the bubble reads as the Arkysuite panel
+        val ring = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color(R.color.panel_bg))
+            setStroke(dp(1f), color(R.color.panel_stroke))
+        }
+        val disc = InsetDrawable(GradientDrawable().apply {
+            shape = GradientDrawable.OVAL; setColor(color(R.color.stop_red))
+        }, dp(3f))
+        bubble.background = ripple(LayerDrawable(arrayOf(ring, disc)),
+            GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
         bubble.contentDescription = context.getString(R.string.app_name) + " " + context.getString(R.string.btn_stop)
         bubble.onTap { listener.onStop() }
     }
@@ -565,17 +593,23 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
             width = ViewGroup.LayoutParams.WRAP_CONTENT
         }
-        var sp = 11f
-        while (sp >= 8f) {
-            for ((i, tv) in compactForgeLines.withIndex()) {
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (i == 0) sp else (sp - 0.5f).coerceAtLeast(8f))
+        // First the row (Stop on the right); if it does not fit even at 8 sp, the stacked form (Stop below).
+        fit@ for (stacked in listOf(false, true)) {
+            setCompactStacked(stacked)
+            var sp = 11f
+            while (sp >= 8f) {
+                for ((i, tv) in compactForgeLines.withIndex()) {
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (i == 0) sp else (sp - 0.5f).coerceAtLeast(8f))
+                }
+                compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactStop.minHeight = if (stacked) 0 else minOf(dp(30f), (maxH * 0.72f).toInt())
+                if (stacked) compactStop.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+                else compactStop.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+                fitStopLabels()
+                val (cw, ch) = measureForm(Form.COMPACT)
+                if (cw <= maxW && ch <= maxH) break@fit
+                sp -= 0.5f
             }
-            compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            compactStop.minHeight = minOf(dp(30f), (maxH * 0.72f).toInt())
-            fitStopLabels()
-            val (cw, ch) = measureForm(Form.COMPACT)
-            if (cw <= maxW && ch <= maxH) break
-            sp -= 0.5f
         }
         val w = compactForge.measuredWidth
         compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply { width = w }
@@ -586,7 +620,13 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     fun fitBubble(maxPx: Int) {
         val size = minOf(dp(48f), maxPx).coerceAtLeast(1)
         bubble.layoutParams = LayoutParams(size, size)
+        bubbleScale = size / dp(48f).toFloat()       // the label shrinks with a smaller bubble, so it stays inside the disc
+        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, bubbleTextSp())
     }
+
+    private var bubbleScale = 1f
+    private var bubbleNow = false
+    private fun bubbleTextSp() = (if (bubbleNow) 9.5f else 11f) * bubbleScale
 
     /**
      * Give the compact Stop button the width of its longest label ("Stop" / "Stop now") so the row keeps its size
@@ -605,7 +645,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         btnStop.setText(id)
         compactStop.setText(id)
         bubble.setText(id)
-        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (now) 9.5f else 11f)
+        bubbleNow = now
+        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, bubbleTextSp())
         bubble.contentDescription = context.getString(R.string.app_name) + " " + context.getString(id)
     }
 
@@ -651,7 +692,9 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactForge.visibility = if (forge) VISIBLE else GONE
         if (forge) countersBox.visibility = GONE else forgeBox.visibility = GONE
         if (!forge) {
-            fitBubble(dp(48f))      // a Forge run may have shrunk it and pinned its compact width
+            fitBubble(dp(48f))      // a Forge run may have shrunk it, stacked the compact form and pinned its width
+            setCompactStacked(false)
+            compactStop.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
             compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
                 width = ViewGroup.LayoutParams.WRAP_CONTENT
             }

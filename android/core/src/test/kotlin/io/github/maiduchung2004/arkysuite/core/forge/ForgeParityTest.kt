@@ -17,7 +17,8 @@ import kotlin.math.abs
 
 /**
  * RealForgeVision against forge.py Vision on the local calib frames (idle-forge/calib/phone p0*.png at 2400x1080,
- * normalised to 1207x543 like FrameNormalizer, and the calib/user PNG files at 966x543), with forge.py's constants shifted by
+ * normalised to 1200x540 like FrameNormalizer, and the old calib/user PNG files brought to the base size; both like
+ * build_assets.to_base, see ForgeCalib.toBase), with forge.py's constants shifted by
  * layout group exactly like ForgeLayout. Expected values: android/tools/export_forge.py expected ->
  * fixtures/forge_expected.json (LOCAL ONLY). Skipped when that file or calib/ is missing. Runs with the exact NCC and
  * with the pyramid. Also: the HSV saturation against cv2 (committed parity/forge_synthetic.json) and the assets.
@@ -185,9 +186,10 @@ class ForgeParityTest {
         assertEquals(ForgeAssets.NAMES.toSet(), a.t.keys)
         for ((n, im) in a.t) assertTrue("$n", im.channels == 3 && im.width > 0 && im.height > 0)
         // crop sizes of idle-forge/build_assets.py
-        assertEquals(Pair(165, 26), a["title"].let { it.width to it.height })
+        assertEquals(Pair(164, 26), a["title"].let { it.width to it.height })
         assertEquals(Pair(62, 40), a["upgrade_button"].let { it.width to it.height })
         assertEquals(Pair(36, 14), a["mission_word"].let { it.width to it.height })
         assertEquals(Pair(22, 28), a["price_arrow"].let { it.width to it.height })
+        assertEquals(Pair(36, 14), a["mission_word_wide"].let { it.width to it.height })
     }
 }

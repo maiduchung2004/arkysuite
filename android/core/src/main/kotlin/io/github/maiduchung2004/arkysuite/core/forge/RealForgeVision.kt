@@ -13,9 +13,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Port of forge.py Vision (idle-forge/forge.py 264-470) and its frame comparisons (small_gray, card_changed,
+ * Port of forge.py Vision (idle-forge/forge.py class Vision) and its frame comparisons (small_gray, card_changed,
  * mission_changed 513-540), on the shifted [layout]. Colour rules are exactly forge.py's today (phone-robust stamina
- * and challenge dots). The connection check is steam_window.connection_error with its default base width 966, like
+ * and challenge dots). The connection check is steam_window.connection_error with its default base width (ShopLayout.PC_W), like
  * forge.py. Parity with forge.py on the calib frames: ForgeParityTest (local only).
  */
 class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout.PC) : ForgeVision {
@@ -60,7 +60,9 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         if (w < ForgeLayout.PC_W) return ForgeLock.Unsupported("frame ${w}px wide")
         val title = exactBest(img, "title", ForgeLayout.titleSearch(w))
         val button = exactBest(img, "upgrade_button", ForgeLayout.upgradeButtonSearch(w))
-        val mission = exactBest(img, "mission_word", ForgeLayout.missionWordSearch(w))
+        // the better of the PC cut and the wide-frame cut (frames 2400 px wide and wider are drawn softer: SPEC 11.2)
+        val mission = listOfNotNull("mission_word", "mission_word_wide".takeIf { it in assets.t })
+            .map { exactBest(img, it, ForgeLayout.missionWordSearch(w)) }.maxByOrNull { it.score }!!
         val craft = exactBest(img, "crafting_label", ForgeLayout.craftingSearch(w))
         val detail = "title=${f2(title.score)}@${title.x} upgrade_button=${f2(button.score)}@${button.x} " +
             "mission_word=${f2(mission.score)}@${mission.x} crafting_label=${f2(craft.score)}@${craft.x}"
@@ -108,12 +110,15 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             Triple(ForgeScreen.CHALLENGE, "challenge_title", l.CHALLENGE_TITLE_REGION),
             Triple(ForgeScreen.CRAFTING, "crafting_title", l.CRAFTING_TITLE_REGION),
             Triple(ForgeScreen.REQUEST, "request_tab", l.REQUEST_TAB_REGION),
+            Triple(ForgeScreen.REQUEST, "request_footer", l.REQUEST_FOOTER_REGION),
             Triple(ForgeScreen.LEVELUP, "levelup_title", l.LEVELUP_TITLE_REGION),
         )) {
             if (brightMatch(img, name, region)) return s
         }
         return null
     }
+
+    override fun requestTab(img: Img): Boolean = brightMatch(img, "request_tab", layout.REQUEST_TAB_REGION)
 
     override fun resultPopupAligned(img: Img, kind: ForgeScreen): Boolean {
         val l = layout
@@ -137,15 +142,18 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         val saved = layout
         if (saved.baseW != img.width) layout = ForgeLayout.provisional(img.width)
         try {
-            return screen(img) in ForgeScreen.SURE
+            return screenOf(img, intro = false) in ForgeScreen.SURE   // the intro is one mark only: not sure
         } finally {
             layout = saved
         }
     }
 
-    override fun screen(img: Img): ForgeScreen? {
+    override fun screen(img: Img): ForgeScreen? = screenOf(img, intro = true)
+
+    private fun screenOf(img: Img, intro: Boolean): ForgeScreen? {
         if (isConnectionError(img)) return ForgeScreen.CONNECTION
         popup(img)?.let { return it }
+        if (intro && challengeIntro(img)) return ForgeScreen.CHALLENGE_INTRO
         val state = forgeState(img)
         if (state == "bright") {
             val l = layout
@@ -155,6 +163,14 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return null
         }
         return if (state == "covered") ForgeScreen.COVERED else null
+    }
+
+    /** forge challenge_intro: the pink anvil of the Challenge intro in the middle of the screen (the 3-2-1 countdown
+     *  between shows no anvil: null screen). Assets without the template (tests that build their own): false. */
+    fun challengeIntro(img: Img): Boolean {
+        if ("challenge_intro" !in assets.t) return false
+        val (score, bright) = locate(img, "challenge_intro", layout.CHALLENGE_INTRO_REGION)
+        return score >= ForgeLayout.INTRO_THRESHOLD && bright > ForgeLayout.COVERED_BRIGHT
     }
 
     // ------------------------------------------------------------------ forge screen
@@ -213,6 +229,14 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return if (n == 0) 0.0 else sum.toDouble() / n
         }
         return warm(layout.REQUEST_SPECIAL_PATCH) - warm(layout.REQUEST_DAILY_PATCH) >= ForgeLayout.REQUEST_TAB_WARM_GAP
+    }
+
+    override fun requestLeftmostComplete(img: Img): Boolean {
+        if (!requestDailyTab(img)) return false
+        return layout.REQUEST_COMPLETE_REGIONS.all { region ->
+            val (score, bright) = locate(img, "request_complete", region)
+            score >= ForgeLayout.REQUEST_COMPLETE_THRESHOLD && bright > ForgeLayout.COVERED_BRIGHT
+        }
     }
 
     /** Columns of [ForgeLayout.REQUEST_DOT_BAND] holding dot-orange pixels, grouped when at most [DOT_GAP] px apart;

@@ -5,7 +5,7 @@ import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 
-/** Base frames (normalized 966 x 543, or WIDE baseW' x 543), or null when there is no frame right now.
+/** Base frames (normalized ShopLayout.PC_W x PC_H, or WIDE baseW' x PC_H), or null when there is no frame right now.
  *  May throw [BotError] with TOO_SMALL / UNSUPPORTED_SCREEN / CAPTURE_STOPPED / SCREEN_OFF. */
 interface FrameSource {
     fun grab(): Img?
