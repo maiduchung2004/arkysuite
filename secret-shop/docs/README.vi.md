@@ -192,5 +192,5 @@ phân biệt các máy theo chương trình đang nghe ở cổng ADB của từ
 
 ## Giấy phép
 
-MIT, xem [LICENSE](../../LICENSE). MaaTouch đi kèm (dùng để bấm trong giả lập) theo giấy phép Apache License 2.0: xem
+GPLv3, xem [LICENSE](../../LICENSE). MaaTouch đi kèm (dùng để bấm trong giả lập) theo giấy phép Apache License 2.0: xem
 [shared/maatouch](../../shared/maatouch/README.md#tiếng-việt).

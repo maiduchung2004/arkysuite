@@ -151,7 +151,7 @@
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="sec_about">Giới thiệu</string>
     <string name="about_version">Phiên bản %1$s</string>
-    <string name="about_license">Giấy phép MIT. Mạng chỉ dùng để kiểm tra bản mới trên GitHub (tuỳ chọn); không gửi dữ liệu theo dõi.</string>
+    <string name="about_license">Giấy phép GPLv3. Mạng chỉ dùng để kiểm tra bản mới trên GitHub (tuỳ chọn); không gửi dữ liệu theo dõi.</string>
     <string name="top_app_none">(chưa thấy ứng dụng nào: Trợ năng đang tắt hoặc chưa có ứng dụng nào mở từ khi bật)</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>

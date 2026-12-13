@@ -51,7 +51,7 @@ def fixture(name):
 
 
 def image(name):
-    return cv2.imread(os.path.join(HERE, 'fixtures', name))
+    return cv2.imdecode(np.fromfile(os.path.join(HERE, 'fixtures', name), np.uint8), cv2.IMREAD_COLOR)
 
 
 def speed_db(path, rows):
