@@ -19,13 +19,13 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import hub_link
 import i18n
 import report
-from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
+from adb_game import detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from rbsc import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, GameWindow,
-                  Recorder, RepeatBot, Settings, read_history)
+from rbsc import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, EmuWindow,
+                  GameWindow, Recorder, RepeatBot, Settings, read_history)
 from steam_window import needs_resize, size_text    # noqa: F401  (vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ)
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention,
                       color_dropdown, dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
@@ -137,7 +137,7 @@ class App:
             settings_widgets=self._lockable, hints=self._hints,
             saved_source=self.cfg.source, adb_serial=self.cfg.adb_serial or '',
             emulator_choice=self.cfg.emulator_choice or (),
-            adb_cls=lambda: AdbGame, detect_fn=lambda: detect_emulators(),
+            adb_cls=lambda: EmuWindow, detect_fn=lambda: detect_emulators(),
             enable_adb_fn=lambda: enable_bluestacks_adb(),
             ask_fn=lambda title, msg: messagebox.askokcancel(title, msg, parent=self.root),
             err_fn=lambda title, msg: messagebox.showerror(title, msg, parent=self.root))

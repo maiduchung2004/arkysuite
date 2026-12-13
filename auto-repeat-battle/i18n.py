@@ -156,6 +156,11 @@ STRINGS = {
         'vi': 'Đã tạm dừng. Có thể dùng game; đưa game về lại màn bàn đánh rồi bấm Chạy tiếp.'},
     'log_resumed': {'en': 'Resumed.', 'vi': 'Chạy tiếp.'},
     'log_skip_button': {'en': 'Skip (then Confirm).', 'vi': 'Bấm Skip (rồi Confirm).'},
+    'log_clear_portal': {'en': 'Clear Portal: entering.', 'vi': 'Clear Portal: bấm vào cổng.'},
+    'log_stop_exploring': {
+        'en': 'Clear Portal popup: pressed Stop Exploring.',
+        'vi': 'Popup Clear Portal: đã bấm Stop Exploring.'},
+    'log_friendly_dir': {'en': 'Friendly Stage: moving {dir}.', 'vi': 'Friendly Stage: đi hướng {dir}.'},
     'log_wait_minimized': {
         'en': 'Game minimized: waiting until it is restored.',
         'vi': 'Game bị thu nhỏ: chờ mở lại.'},
