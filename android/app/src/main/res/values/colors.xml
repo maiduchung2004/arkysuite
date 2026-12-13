@@ -14,6 +14,8 @@
     <color name="arky_gold_fg">#FF1C1640</color>
     <color name="arky_warn_bg">#FFFFF4E0</color>
     <color name="arky_ok_bg">#FFE6F6EC</color>
+    <!-- Drawer: the selected tool's pill (14% arky_primary on arky_card; arky_fg 13.7:1, arky_muted 5.1:1) -->
+    <color name="arky_nav_active">#FFE0E8F4</color>
     <!-- Floating overlay (always dark translucent over the game) -->
     <color name="panel_bg">#EB1B1638</color>
     <color name="panel_stroke">#4D8FCBFF</color>

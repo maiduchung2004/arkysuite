@@ -89,6 +89,6 @@ class ShopReadTimingTest {
         val t0 = System.nanoTime()
         val n = 10
         repeat(n) { norm.normalize(frame, GeometryDetector.detect(frame, 1.0)!!) }
-        println("detect + normalize 2400x1080 -> 966x543: ${"%.1f".format((System.nanoTime() - t0) / 1e6 / n)} ms")
+        println("detect + normalize 2400x1080 -> base frame: ${"%.1f".format((System.nanoTime() - t0) / 1e6 / n)} ms")
     }
 }

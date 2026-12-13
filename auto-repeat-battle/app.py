@@ -1047,8 +1047,12 @@ def report_error(exc, val, tb):
 
 def single_instance(name='Local\\E7AutoRepeatBattle'):
     """Chỉ cho chạy một tool (hai tool cùng điều khiển một game sẽ bấm loạn). Đã có tool đang chạy thì đưa cửa sổ của
-    nó lên trước và trả về False (shared/hub_link.py; như trước: tìm cửa sổ theo tiêu đề, không xét lớp cửa sổ)."""
-    return hub_link.single_instance(name, APP_TITLE, tk_only=False, on_fail=True) is not None
+    nó lên trước và trả về False (shared/hub_link.py; như trước: tìm cửa sổ theo tiêu đề, không xét lớp cửa sổ). Tiêu đề
+    cửa sổ chính có thêm nguồn đang chọn ("... - Steam" / "... - Emulator" / "... - Giả lập"); thanh theo dõi giữ tên
+    trơn."""
+    titles = [APP_TITLE] + [f'{APP_TITLE} - {i18n.STRINGS[key][lang]}' for key in ('src_steam', 'src_emulator')
+                            for lang in i18n.LANGUAGES]
+    return hub_link.single_instance(name, titles, tk_only=False, on_fail=True) is not None
 
 
 def main():

@@ -13,7 +13,7 @@ data class ForgeSettings(
     val fever: Boolean = true,              // Press FEVER at 100%
     val missions: Boolean = true,           // Claim Mission rewards
     val requests: Boolean = true,           // Claim the finished Requests (Daily Delivery)
-    val checkEverySec: Double = 5.0,        // With nothing to do, look again every N seconds
+    val checkEverySec: Double = 5.0,        // With nothing to do, check again every N seconds ("Check every")
     val maxMinutes: Double = 0.0,           // Stop after N minutes (0 = no limit); waiting time is not counted
     val sellAt: Int = 0,                    // Sell at N items too (storage line "N/cap"); 0 = only when "Full" shows
     val server: String = ForgeServers.DEFAULT,  // Game server: its daily reset starts the Requests again (ForgeServers)

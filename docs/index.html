@@ -99,10 +99,10 @@
 <section class="wrap pair">
   <div>
     <h2>Play the Artena's Idle Forge event while the game stays open</h2>
-    <p>Open the event screen and press Start. Artena's Idle Forge sells everything when the storage is full (or holds the number of items you set), buys upgrades until none are left, presses FEVER at 100%, presses Challenge when all 4 conditions are met and claims Mission and Request rewards. It works with the Steam client on PC, or on your phone with the Android app, and it stops at the first screen or popup it does not know.</p>
+    <p>Open the event screen and press Start. Artena's Idle Forge sells everything when the storage is full (or holds the number of items you set), buys upgrades until none are left, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. It needs the Auto Forging upgrade. It works with the Steam client or an Android emulator on PC, or on your phone with the Android app, and it stops at the first screen or popup it does not know.</p>
     <p class="more"><a href="idle-forge/">More about Artena's Idle Forge</a></p>
   </div>
-  <div class="picture"><img class="shot" src="screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start: server Global, Sell items, Buy upgrades, Challenge, FEVER, Claim Missions and Requests turned on, check every 5 seconds, options and log" loading="lazy"></div>
+  <div class="picture"><img class="shot" src="screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start with Steam selected: server Global, Sell items, Buy upgrades, Challenge, FEVER, Claim Missions and Requests turned on, check every 5 seconds, options and log" loading="lazy"></div>
 </section>
 <section class="mint">
   <div class="wrap">
@@ -123,13 +123,14 @@
         <li>Open <b>Arkysuite</b> from the Start menu and choose a tool on the left.</li>
       </ol>
       <p>The program is not code-signed, so Windows may show <i>Windows protected your PC</i>. Choose <b>More info</b>, then <b>Run anyway</b>. To check the download first, compare <code>(Get-FileHash Arkysuite-Setup.exe).Hash</code> with the SHA-256 shown next to the file on the <a href="https://github.com/maiduchung2004/arkysuite/releases/latest">Releases page</a>.</p>
-      <p><b>Android (Secret Shop, Artena's Idle Forge):</b> download <a href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Arkysuite.apk</a> (Android 8.0 or newer). Tap the tool name at the top left to choose the tool, allow <b>Accessibility</b> and <b>Display over other apps</b>, tap <b>Start overlay</b> and allow screen sharing, then open the Secret Shop or the event screen and tap <b>Start</b> on the floating panel.</p>
+      <p><b>Android (Secret Shop, Artena's Idle Forge):</b> download <a href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Arkysuite.apk</a> (Android 8.0 or newer). Tap &#9776; at the top left (or the tool name) to open the tool list and choose the tool, allow <b>Accessibility</b> and <b>Display over other apps</b>, tap <b>Start overlay</b> and allow screen sharing, then open the Secret Shop or the event screen and tap <b>Start</b> on the floating panel.</p>
+      <p>Google Play Protect says <i>App blocked to protect your device</i>? It blocks every app that uses Accessibility when it is installed from a browser. <a href="https://github.com/maiduchung2004/arkysuite#app-blocked-to-protect-your-device">How to install it anyway</a> (<a lang="vi" href="https://github.com/maiduchung2004/arkysuite/blob/main/docs/README.vi.md#đã-chặn-ứng-dụng-để-bảo-vệ-thiết-bị-của-bạn">tiếng Việt</a>).</p>
     </div>
     <div>
       <h2>What you need</h2>
       <table>
         <tr><th>Windows</th><td>10 (version 2004 or later) or 11</td></tr>
-        <tr><th>Game</th><td><i>Epic Seven</i> for PC (Steam client), or the Android version in BlueStacks, MuMu, LDPlayer, NoxPlayer or MEmu for Secret Shop and Auto Repeat Battle. On PC, Artena's Idle Forge needs the Steam client. Android 8.0 or newer for the Android app</td></tr>
+        <tr><th>Game</th><td><i>Epic Seven</i> for PC (Steam client), or the Android version in BlueStacks, MuMu, LDPlayer, NoxPlayer or MEmu for Secret Shop, Auto Repeat Battle and Artena's Idle Forge. Android 8.0 or newer for the Android app</td></tr>
         <tr><th>Game&nbsp;language</th><td>English</td></tr>
         <tr><th>Game window</th><td>Windowed mode, not fullscreen</td></tr>
         <tr><th>Tool&nbsp;language</th><td>English or Vietnamese</td></tr>
@@ -145,15 +146,16 @@
         <h3>Can I get banned for using it?</h3>
         <p>Yes, that is possible. Secret Shop, Auto Repeat Battle and Artena's Idle Forge automate the game, and the publisher may ban accounts for that. Draft Helper does not click, but nobody has confirmed that it is allowed either. Gear Check does not touch the game at all.</p>
         <h3>Does it take over my mouse?</h3>
-        <p>No. Clicks go straight to the game window. If you move your mouse over the game, the tools wait until you are done.</p>
+        <p>No. Clicks go straight to the game window. With the Steam client, if you move your mouse over the game, the tools wait until you are done; on an emulator they tap through ADB, so your mouse does not matter.</p>
         <h3>Does it work with an emulator?</h3>
-        <p>Secret Shop and Auto Repeat Battle do: BlueStacks 5, MuMu Player 12, LDPlayer 9, NoxPlayer and MEmu, through ADB, with a 16:9 screen. Secret Shop and Artena's Idle Forge also have a native Android app (<a href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Arkysuite.apk</a>) that runs directly on phones and emulators. Draft Helper needs the PC client. Gear Check needs no game window. Google Play Games for PC is not supported. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators">How to set up an emulator</a>.</p>
+        <p>Secret Shop, Auto Repeat Battle and Artena's Idle Forge do: BlueStacks 5, MuMu Player 12, LDPlayer 9, NoxPlayer and MEmu, through ADB, with a 16:9 screen. Secret Shop and Artena's Idle Forge also have a native Android app (<a href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Arkysuite.apk</a>) that runs directly on phones and emulators. Draft Helper needs the PC client. Gear Check needs no game window. Google Play Games for PC is not supported. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators">How to set up an emulator</a>.</p>
       </div>
       <div>
         <h3>Does it need my password or account?</h3>
         <p>No. It has no login, no ads and no tracking, and it does not read the game's memory, files or network traffic. Everything it saves stays on your device.</p>
         <h3>Does it go online?</h3>
         <p>Arkysuite asks GitHub at most once a day whether a new version is out (you can turn this off), and when you click <em>Check for updates</em>. Apart from that, only Draft Helper goes online: for hero names and pictures (checked once a day for new heroes), for automatic or manual match-data updates (which you can turn off), and for your own record when you ask for it.</p>
+        <p>The Android app goes online only to check GitHub for a new version. Its bug button sends nothing by itself: <b>Send email</b> opens your email app, and <b>Open GitHub issue</b> opens your browser. Nothing is sent until you send the email or the issue yourself.</p>
         <h3>Is it really free?</h3>
         <p>Yes. The <a href="https://github.com/maiduchung2004/arkysuite">source code</a> is public under the MIT licence, so you can read it and build the program yourself.</p>
       </div>

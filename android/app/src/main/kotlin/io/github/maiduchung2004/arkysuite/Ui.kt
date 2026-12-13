@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -27,6 +29,7 @@ import com.google.android.material.button.MaterialButton
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Small helpers to build the screens in code (no layout XML, no Compose: the APK stays small). */
@@ -66,13 +69,25 @@ object Ui {
         setPadding(0, 0, 0, dp(ctx, 6f))
     }
 
+    /** A section heading ("Tasks", "Limits"...): 18 sp bold in the primary colour, so it differs from the 14 sp
+     *  options in size, weight and colour at once (M3 type scale: options bodyMedium 14 sp, heading at least
+     *  titleMedium 16 sp), with 24 dp above and 8 dp below it. */
     fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(color(ctx, R.color.arky_primary))
-        setPadding(0, dp(ctx, 14f), 0, dp(ctx, 6f))
+        setPadding(0, dp(ctx, 24f), 0, dp(ctx, 8f))
     }
+
+    /** A [section] heading with an "i" button after it. The 48 dp button sets the row height, so the row's top
+     *  margin ([firstInCard] false) is 24 dp minus the room the button already adds above the text. */
+    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: () -> Unit): LinearLayout =
+        row(ctx).apply {
+            addView(section(ctx, text).apply { setPadding(0, 0, 0, 0) })
+            addView(infoBtn(ctx, onInfo))
+            layoutParams = matchWrap(if (firstInCard) 0 else dp(ctx, 12f))
+        }
 
     fun body(ctx: Context, text: CharSequence, sp: Float = 14f): TextView = TextView(ctx).apply {
         this.text = text
@@ -99,24 +114,39 @@ object Ui {
         return b
     }
 
-    /** The theme's touch ripple as [v]'s background (selectableItemBackground, or the borderless one). */
-    fun ripple(v: View, borderless: Boolean) {
+    /** The theme's touch ripple as [v]'s background (selectableItemBackground). */
+    fun ripple(v: View) {
         val tv = TypedValue()
-        val attr = if (borderless) android.R.attr.selectableItemBackgroundBorderless
-        else android.R.attr.selectableItemBackground
-        if (v.context.theme.resolveAttribute(attr, tv, true)) v.setBackgroundResource(tv.resourceId)
+        if (v.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            v.setBackgroundResource(tv.resourceId)
+        }
+    }
+
+    /** The theme's ripple colour (colorControlHighlight). */
+    private fun highlight(ctx: Context): Int {
+        val tv = TypedValue()
+        return if (ctx.theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)) {
+            if (tv.resourceId != 0) color(ctx, tv.resourceId) else tv.data
+        } else 0x1F000000
+    }
+
+    /** The press feedback of a 48 dp icon button: a 40 dp circle centred on the icon (the M3 icon button's state
+     *  layer), drawn inside the button. The borderless ripple spread far past the button and the top bar. */
+    private fun circleRipple(v: View) {
+        val ctx = v.context
+        val mask = InsetDrawable(GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFFFFFFFF.toInt())
+        }, dp(ctx, 4f))
+        v.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), null, mask)
     }
 
     /** Makes a [card] tappable: the theme's ripple drawn inside its rounded background, at least 48 dp tall, and
      *  [actionLabel] (when set) read by TalkBack as what a double tap does ("double tap to View log"); the card's
      *  own texts are still read. */
     fun tappableCard(card: View, actionLabel: CharSequence?, onClick: () -> Unit) {
-        val tv = TypedValue()
         val ctx = card.context
-        val rippleColor = if (ctx.theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)) {
-            if (tv.resourceId != 0) color(ctx, tv.resourceId) else tv.data
-        } else 0x1F000000
-        card.background = RippleDrawable(ColorStateList.valueOf(rippleColor), card.background, null)
+        card.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), card.background, null)
         card.minimumHeight = dp(ctx, 48f)
         card.isClickable = true
         card.isFocusable = true
@@ -126,7 +156,7 @@ object Ui {
         }
     }
 
-    /** A 48 dp touch target (Material minimum) around a 22 dp icon. */
+    /** A 48 dp touch target (Material minimum) around a 22 dp icon; pressed, a 40 dp circle. */
     fun iconBtn(ctx: Context, iconRes: Int, contentDesc: String, tintRes: Int = R.color.arky_fg,
                 onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(iconRes)
@@ -134,26 +164,26 @@ object Ui {
         this.contentDescription = contentDesc
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
+        circleRipple(this)      // first: a background with padding (the mask's inset) replaces the view's padding
         val pad = dp(ctx, 13f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
-        ripple(this, borderless = true)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    /** A 48 dp touch target (Material minimum) around an 18 dp "i" icon. */
+    /** A 48 dp touch target (Material minimum) around an 18 dp "i" icon; pressed, a 40 dp circle. */
     fun infoBtn(ctx: Context, onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_info)
         setColorFilter(color(ctx, R.color.arky_muted))
         contentDescription = ctx.getString(R.string.cd_info)
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
+        circleRipple(this)      // first: a background with padding (the mask's inset) replaces the view's padding
         val pad = dp(ctx, 15f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
-        ripple(this, borderless = true)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -243,26 +273,36 @@ object Screens {
         return ctx.getString(R.string.sky_equiv, Fmt.number(lim.refreshCap.toLong() * REFRESH_COST))
     }
 
-    /** Zips one run ([runId] null = the newest run of either tool, for a bug report) on a background thread (it can hold many JPEGs), then opens the
-     *  share sheet. A second tap while zipping is ignored. */
-    fun shareRun(a: Activity, runId: String? = null) {
-        if (!sharing.compareAndSet(false, true)) return
+    /** Zips one run ([runId] null = history.csv only) on a background thread (it can hold many JPEGs), then calls
+     *  [then] on the UI thread with the zip (null = nothing to zip), unless the screen is gone. A second call while
+     *  zipping only says so (a short message). */
+    fun zipRunAsync(a: Activity, runId: String?, then: (File?) -> Unit) {
+        if (!sharing.compareAndSet(false, true)) {
+            Toast.makeText(a, R.string.msg_zip_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
         val app = a.applicationContext
         Thread({
             val zip = try { runCatching { RunFiles.zipRun(app, runId) }.getOrNull() } finally { sharing.set(false) }
-            a.runOnUiThread {
-                if (a.isFinishing || a.isDestroyed) return@runOnUiThread
-                if (zip == null) {
-                    Toast.makeText(a, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
-                    return@runOnUiThread
-                }
-                val uri = FileProvider.getUriForFile(a, "${a.packageName}.files", zip)
-                val send = Intent(Intent.ACTION_SEND)
-                    .setType("application/zip")
-                    .putExtra(Intent.EXTRA_STREAM, uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                a.startActivity(Intent.createChooser(send, a.getString(R.string.share_title)))
+            a.runOnUiThread { if (!a.isFinishing && !a.isDestroyed) then(zip) }
+        }, "arkysuite-zip").apply { isDaemon = true }.start()
+    }
+
+    /** The content:// URI of a zip in diag/ for another app (FileProvider; Uri.fromFile fails on Gmail). */
+    fun zipUri(ctx: Context, zip: File): Uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", zip)
+
+    /** Zips run [runId] (the Log tab's run), then opens the share sheet. */
+    fun shareRun(a: Activity, runId: String) {
+        zipRunAsync(a, runId) { zip ->
+            if (zip == null) {
+                Toast.makeText(a, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                return@zipRunAsync
             }
-        }, "arkysuite-share").apply { isDaemon = true }.start()
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("application/zip")
+                .putExtra(Intent.EXTRA_STREAM, zipUri(a, zip))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(Intent.createChooser(send, a.getString(R.string.share_title)))
+        }
     }
 }

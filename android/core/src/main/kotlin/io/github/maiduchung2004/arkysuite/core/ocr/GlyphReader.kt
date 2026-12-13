@@ -16,11 +16,18 @@ open class GlyphReader(val t: GlyphTemplates) {
     private class Taken(val a: Int, val b: Int, val d: Int, val score: Double, val margin: Double)
 
     /** The number in [box], or null. */
-    open fun read(img: Img, box: Rect): Long? {
+    fun read(img: Img, box: Rect): Long? = readEx(img, box).first
+
+    /**
+     * (number, margin of each digit left to right) or (null, null) (ocr.py read_ex). A digit's margin is its score
+     * minus the best other digit's score at the same place (GLYPH_MARGIN or more when read).
+     */
+    open fun readEx(img: Img, box: Rect): Pair<Long?, List<Double>?> {
+        val none = Pair<Long?, List<Double>?>(null, null)
         val raw = Segmenter.minGray(img, box.x0, max(0, box.y0 - 3), box.x1, box.y1 + 3)
         val H = raw.height
         val W = raw.width
-        if (H == 0 || W == 0) return null
+        if (H == 0 || W == 0) return none
         val strip = FImg.of(raw)
         val best = Array(10) { FloatArray(W) { -1f } }
         val width = Array(10) { IntArray(W) }
@@ -61,7 +68,7 @@ open class GlyphReader(val t: GlyphTemplates) {
             }
             taken.add(Taken(x, x + w, d, score, score - others.toDouble()))
         }
-        if (taken.isEmpty()) return null
+        if (taken.isEmpty()) return none
         taken.sortBy { it.a }
         var chain = arrayListOf(taken[0])
         for (c in taken.drop(1)) {
@@ -90,7 +97,7 @@ open class GlyphReader(val t: GlyphTemplates) {
             tall = tall.drop(1)
         }
         if (chain.isEmpty() || !tall.all { it } || chain[0].a > OcrConst.MAX_START + 2 ||
-            chain.any { it.margin < OcrConst.GLYPH_MARGIN }) return null
+            chain.any { it.margin < OcrConst.GLYPH_MARGIN }) return none
         // rows with bright pixels inside the characters (columns a+1 until b-1 of each)
         var minRow = Int.MAX_VALUE
         var maxRow = -1
@@ -105,7 +112,7 @@ open class GlyphReader(val t: GlyphTemplates) {
                 if (y > maxRow) maxRow = y
             }
         }
-        if (maxRow < 0) return null
+        if (maxRow < 0) return none
         val mid = (minRow + maxRow) / 2
         val sb = StringBuilder().append(chain[0].d)
         for (i in 1 until chain.size) {
@@ -122,7 +129,7 @@ open class GlyphReader(val t: GlyphTemplates) {
             sb.append(chain[i].d)
         }
         val text = sb.toString()
-        if (!OcrConst.NUMBER_RE.matches(text)) return null
-        return text.replace(",", "").toLongOrNull()
+        if (!OcrConst.NUMBER_RE.matches(text)) return none
+        return Pair(text.replace(",", "").toLongOrNull(), chain.map { it.margin })
     }
 }

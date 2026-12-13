@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-from _common import CALIB, e7bot, report
+from _common import CALIB, e7bot, load_frame, report
 
 LIVE = os.path.join(CALIB, 'live_20261117_1024')
 
@@ -28,8 +28,8 @@ def make_bot(v, frames):
 def main():
     results = []
     v = e7bot.Vision()
-    before = e7bot.imread(os.path.join(LIVE, 'before_buy_light_streak.png'))
-    after = e7bot.imread(os.path.join(LIVE, 'after_buy_light_streak.png'))
+    before = load_frame(os.path.join(LIVE, 'before_buy_light_streak.png'))
+    after = load_frame(os.path.join(LIVE, 'after_buy_light_streak.png'))
     by = v.find_item(before, 'friendship')[0][1]
 
     bot, traces = make_bot(v, lambda t: after)
@@ -61,9 +61,9 @@ def main():
     # 19/11, cửa sổ 960px: mua Covenant rồi Friendship ngay trong một lượt quét; lúc chụp ảnh trước khi mua Friendship,
     # icon Covenant còn đang mờ dần sang xám -> sau khi mua Friendship tool tưởng bị che, chờ hết 2s (5 lần / phiên)
     live = os.path.join(CALIB, 'live_20261119_960')
-    first = e7bot.imread(os.path.join(live, 'before_first_buy.png'))
-    before2 = e7bot.imread(os.path.join(live, 'before_second_buy.png'))
-    after2 = e7bot.imread(os.path.join(live, 'after_two_buys.png'))
+    first = load_frame(os.path.join(live, 'before_first_buy.png'))
+    before2 = load_frame(os.path.join(live, 'before_second_buy.png'))
+    after2 = load_frame(os.path.join(live, 'after_two_buys.png'))
     cov_by = v.find_item(first, 'covenant')[0][1]
     fp_by = v.find_item(before2, 'friendship')[0][1]
     bot, traces = make_bot(v, lambda t: after2)

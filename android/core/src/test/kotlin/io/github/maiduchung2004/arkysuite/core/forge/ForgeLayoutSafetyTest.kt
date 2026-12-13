@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Idle Forge layout safety (build spec section 2), for the PC layout (baseW 966, offsets 0), the phone offsets
- * (baseW 1207: TL 7, COL 53, C 120, R 234) and a sweep of nearby offsets:
+ * Idle Forge layout safety (build spec section 2), for the PC layout (baseW PC_W, offsets 0), the phone offsets
+ * (2400 x 1080, baseW 1200: TL 7, COL 53, C 120, R 232), the BlueStacks wide sizes and a sweep of nearby offsets:
  *  - every tap point with its full random offset stays inside the frame and outside the no-tap areas of its screen
  *    (the Mission tap may only hit its own 'mission' area and the Request button tap its own 'request' area, through
  *    allow; the Request card tap is checked for a dot anywhere along the popup's dot band);
@@ -22,11 +22,16 @@ import org.junit.Test
 class ForgeLayoutSafetyTest {
 
     private fun layouts(): List<ForgeLayout> {
-        val out = mutableListOf(ForgeLayout.PC, ForgeLayout.of(1207, 7, 53, 234), ForgeLayout.of(1207, 8, 53, 234))
-        for (tl in listOf(-8, 0, 7, 15)) for (col in listOf(45, 53, 61)) for (r in listOf(226, 234, 242)) {
-            out.add(ForgeLayout.of(1207, tl, col, r))
+        val out = mutableListOf(ForgeLayout.PC, ForgeLayout.of(1200, 7, 53, 232), ForgeLayout.of(1200, 8, 53, 232))
+        for (tl in listOf(-8, 0, 7, 15)) for (col in listOf(45, 53, 61)) for (r in listOf(224, 232, 240)) {
+            out.add(ForgeLayout.of(1200, tl, col, r))
         }
-        out.add(ForgeLayout.of(1067, 3, 25, 100))       // a 2:1 phone (1067 = 543 * 2400 / 1221)
+        out.add(ForgeLayout.of(1061, 3, 25, 100))       // a 2:1 phone (1061 = 540 * 2400 / 1221)
+        // BlueStacks 13/12 (measured locks): 2160, 2340, 2400 and 2520 x 1080 (the 21:9 frame keeps its dark side bars)
+        out.add(ForgeLayout.of(1080, 0, 0, 120))
+        out.add(ForgeLayout.of(1170, 0, 0, 210))
+        out.add(ForgeLayout.of(1200, 7, 8, 232))
+        out.add(ForgeLayout.of(1260, 37, 38, 262))
         return out
     }
 
@@ -102,21 +107,22 @@ class ForgeLayoutSafetyTest {
             // the same for the Request button: only through its own area
             assertEquals("request", l.forbiddenZone(l.REQUEST_BTN.first.toDouble(), l.REQUEST_BTN.second.toDouble(), ForgeScreen.MAIN))
             // the run-screen Retry button (inside 'exchange') and the lost-popup Retry are no-tap areas
-            assertEquals("exchange", l.forbiddenZone(92.0 + l.col, 494.0, ForgeScreen.CHALLENGE_RUN))
-            assertEquals("retry_popup", l.forbiddenZone(532.0 + l.c, 392.0, ForgeScreen.CHALLENGE_FAILED))
+            assertEquals("exchange", l.forbiddenZone(91.0 + l.col, 491.0, ForgeScreen.CHALLENGE_RUN))
+            assertEquals("retry_popup", l.forbiddenZone(529.0 + l.c, 393.0, ForgeScreen.CHALLENGE_FAILED))
         }
     }
 
     /** Everything read, compared over time or tapped, by name. */
     private fun regions(l: ForgeLayout): Map<String, Rect> {
         val w = l.baseW
-        val pc = ShopLayout.PC          // forge.py checks the connection band with base_w 966 on any width
+        val pc = ShopLayout.PC          // forge.py checks the connection band with base_w BASE_W on any width
         val m = linkedMapOf(
             "TITLE_REGION" to l.TITLE_REGION, "CRAFTING_LABEL_REGION" to l.CRAFTING_LABEL_REGION,
             "UPGRADE_HEADER_REGION" to l.UPGRADE_HEADER_REGION, "TAP_CLOSE_REGION" to l.TAP_CLOSE_REGION,
             "STORAGE_TITLE_REGION" to l.STORAGE_TITLE_REGION, "SELL_ALL_REGION" to l.SELL_ALL_REGION,
             "LEVELUP_TITLE_REGION" to l.LEVELUP_TITLE_REGION, "CRAFTING_TITLE_REGION" to l.CRAFTING_TITLE_REGION,
-            "REQUEST_TAB_REGION" to l.REQUEST_TAB_REGION, "CHALLENGE_TITLE_REGION" to l.CHALLENGE_TITLE_REGION,
+            "REQUEST_TAB_REGION" to l.REQUEST_TAB_REGION, "REQUEST_FOOTER_REGION" to l.REQUEST_FOOTER_REGION,
+            "CHALLENGE_TITLE_REGION" to l.CHALLENGE_TITLE_REGION,
             "CHALLENGE_BTN_BAND" to l.CHALLENGE_BTN_BAND, "CHALLENGE_BTN_TEXT" to l.CHALLENGE_BTN_TEXT,
             "FULL_BADGE_REGION" to l.FULL_BADGE_REGION, "STORAGE_COUNT_REGION" to l.STORAGE_COUNT_REGION,
             "FEVER_TEXT_REGION" to l.FEVER_TEXT_REGION,
@@ -196,7 +202,7 @@ class ForgeLayoutSafetyTest {
     @Test
     fun provisionalTapClose_safeForEveryPlausibleLock() {
         // before the lock (a popup over the forge main screen at the start) only c is known: the "Tap to close." tap
-        // must be safe whatever tl / col / r the lock finds, on 16:9 up to 21:9 phones (1267 = 543 * 21 / 9)
+        // must be safe whatever tl / col / r the lock finds, on 16:9 up to 21:9 phones (1260 = 540 * 21 / 9)
         val sp = ForgeLayout.SPREAD.getValue("tap_close")
         val phones = (ForgeLayout.PC_W + 1..1270).toList()
         for (w in phones) {
@@ -217,7 +223,7 @@ class ForgeLayoutSafetyTest {
             val zone = ForgeLayout.panelSafeZone(w)
             assertEquals(zone, l.PANEL_SAFE_ZONE)
             val read = listOf(l.TAP_CLOSE_REGION, l.STORAGE_TITLE_REGION, l.LEVELUP_TITLE_REGION, l.CRAFTING_TITLE_REGION,
-                l.REQUEST_TAB_REGION, l.CHALLENGE_TITLE_REGION, l.RESULT_TITLE_REGION) +
+                l.REQUEST_TAB_REGION, l.REQUEST_FOOTER_REGION, l.CHALLENGE_TITLE_REGION, l.RESULT_TITLE_REGION) +
                 tapCloseCentres(l).map { Rect(it.first - sp.first, it.second - sp.second, it.first + sp.first + 1, it.second + sp.second + 1) }
             for (r in read) assertTrue("$l PANEL_SAFE_ZONE $zone meets $r", !zone.intersects(r))
         }
@@ -237,7 +243,7 @@ class ForgeLayoutSafetyTest {
         assertTrue(!ForgeLayout.provisional(2000).tapBoxSafe(tapCloseCentres(ForgeLayout.provisional(2000))[0], sp, ForgeScreen.LEVELUP))
         // 16:9 always locks at once: no provisional layout there
         assertEquals(ForgeLayout.PC, ForgeLayout.provisional(ForgeLayout.PC_W))
-        assertTrue(ForgeLayout.provisional(1207) != ForgeLayout.of(1207, 0, 0, 0))
+        assertTrue(ForgeLayout.provisional(1200) != ForgeLayout.of(1200, 0, 0, 0))
     }
 
     /** The taps sent before the lock besides "Tap to close." (IdleForgeBot.closeBeforeLock): name, point, spread
@@ -282,7 +288,7 @@ class ForgeLayoutSafetyTest {
             }
         }
         // wider frames: Back / Confirm are sent exactly when the brute force says safe (very wide: refused, the bot
-        // then taps nothing and stops with err_forge_not_forge after the wait). The UPGRADE_CLOSE box (rows 152..168)
+        // then taps nothing and stops with err_forge_not_forge after the wait). The UPGRADE_CLOSE box (rows 151..167)
         // meets no no-tap area on any row, so it is safe on every width.
         var refused = false
         for (w in 1271..2400 step 7) {
@@ -304,7 +310,7 @@ class ForgeLayoutSafetyTest {
         // RealForgeVision.screen() before the lock: the title (TL group) and Retry (COL group) search regions of the
         // provisional layout hold the locked ones for every plausible offset; the other regions it reads (popups,
         // Upgrade header, Crafting Info, "Tap to close.", the result titles) are centre-group or full width: equal
-        for (w in listOf(1000, 1067, 1206, 1207, 1267, 1270, 1600)) {
+        for (w in listOf(1000, 1061, 1080, 1170, 1199, 1200, 1260, 1270, 1600)) {
             val p = ForgeLayout.provisional(w)
             val c = p.c
             val m = ForgeLayout.LOCK_MARGIN
@@ -322,11 +328,19 @@ class ForgeLayoutSafetyTest {
                 for ((a, b) in listOf(p.CRAFTING_LABEL_REGION to l.CRAFTING_LABEL_REGION, p.UPGRADE_HEADER_REGION to l.UPGRADE_HEADER_REGION,
                         p.TAP_CLOSE_REGION to l.TAP_CLOSE_REGION, p.STORAGE_TITLE_REGION to l.STORAGE_TITLE_REGION,
                         p.LEVELUP_TITLE_REGION to l.LEVELUP_TITLE_REGION, p.CRAFTING_TITLE_REGION to l.CRAFTING_TITLE_REGION,
-                        p.REQUEST_TAB_REGION to l.REQUEST_TAB_REGION, p.CHALLENGE_TITLE_REGION to l.CHALLENGE_TITLE_REGION,
+                        p.REQUEST_TAB_REGION to l.REQUEST_TAB_REGION, p.REQUEST_FOOTER_REGION to l.REQUEST_FOOTER_REGION,
+                        p.CHALLENGE_TITLE_REGION to l.CHALLENGE_TITLE_REGION,
                         p.RESULT_TITLE_REGION to l.RESULT_TITLE_REGION, p.PANEL_REGION to l.PANEL_REGION)) {
                     assertEquals("$w $l", b, a)
                 }
-                assertEquals(l.UPGRADE_PANEL_X, p.UPGRADE_PANEL_X)
+            }
+            // the Upgrade panel span: before the lock the 16:9 span moved by c, inside the locked span whenever the left
+            // column sits at or left of c and the right group at or right of it (every frame measured, see ForgeLayout)
+            for (col in listOf(-m, 0, c / 2, c)) for (r in listOf(c, c + c / 2, 2 * c, 2 * c + m)) {
+                val l = ForgeLayout.of(w, 0, col, r)
+                val (a, b) = p.UPGRADE_PANEL_X
+                assertTrue("$w col $col r $r ${p.UPGRADE_PANEL_X} ${l.UPGRADE_PANEL_X}",
+                    a >= l.UPGRADE_PANEL_X.first && b <= l.UPGRADE_PANEL_X.second)
             }
             // inside the frame and away from the panel safe zone
             val zone = ForgeLayout.panelSafeZone(w)
@@ -336,58 +350,67 @@ class ForgeLayoutSafetyTest {
             }
         }
         // after the lock and on 16:9 nothing changes (forge.py regions)
-        assertEquals(Rect(25, 0, 235, 50), ForgeLayout.PC.TITLE_REGION)
-        assertEquals(Rect(40, 445, 145, 543), ForgeLayout.PC.RETRY_REGION)
-        assertEquals(Rect(40 + 53, 445, 145 + 53, 543), ForgeLayout.of(1207, 7, 53, 234).RETRY_REGION)
+        assertEquals(Rect(24, 0, 234, 50), ForgeLayout.PC.TITLE_REGION)
+        assertEquals(Rect(39, 442, 145, ForgeLayout.PC_H), ForgeLayout.PC.RETRY_REGION)
+        assertEquals(Rect(39 + 53, 442, 145 + 53, ForgeLayout.PC_H), ForgeLayout.of(1200, 7, 53, 232).RETRY_REGION)
     }
 
     @Test
     fun upgradePanelSpan_wideOnly() {
         // PC: the panel covers the whole width (forge.py: only back / help / mission are refused)
-        assertEquals(Pair(0, 966), ForgeLayout.PC.UPGRADE_PANEL_X)
-        assertNull(ForgeLayout.PC.forbiddenZone(950.0, 473.0, ForgeScreen.UPGRADE))
+        assertEquals(Pair(0, ForgeLayout.PC_W), ForgeLayout.PC.UPGRADE_PANEL_X)
+        assertNull(ForgeLayout.PC.forbiddenZone(950.0, 470.0, ForgeScreen.UPGRADE))
         assertTrue(ForgeLayout.PC.priceTapInPanel(950))
-        // phone: x 70..1180; a tap beside the panel is refused, an arrow there is not a card
-        val p = ForgeLayout.of(1207, 7, 53, 234)
-        assertEquals(Pair(70, 1180), p.UPGRADE_PANEL_X)
-        assertEquals(ForgeLayout.OUTSIDE_PANEL, p.forbiddenZone(1190.0, 473.0, ForgeScreen.UPGRADE))
-        assertEquals(ForgeLayout.OUTSIDE_PANEL, p.forbiddenZone(60.0, 473.0, ForgeScreen.UPGRADE))
-        assertNull(p.forbiddenZone(1190.0, 300.0, ForgeScreen.MAIN))         // main screen: the usual zones only
-        assertTrue(p.priceTapInPanel(1180 - 6 + 8 - 1))
-        assertTrue(!p.priceTapInPanel(1195))
-        assertTrue(!p.priceTapInPanel(70 + 8))
+        // phone (2400 x 1080, col 53, r 232): panel measured at x 70..1174; a tap beside it is refused, an arrow there
+        // is not a card
+        val p = ForgeLayout.of(1200, 7, 53, 232)
+        assertEquals(Pair(71, 1173), p.UPGRADE_PANEL_X)
+        assertEquals(ForgeLayout.OUTSIDE_PANEL, p.forbiddenZone(1180.0, 470.0, ForgeScreen.UPGRADE))
+        assertEquals(ForgeLayout.OUTSIDE_PANEL, p.forbiddenZone(60.0, 470.0, ForgeScreen.UPGRADE))
+        assertNull(p.forbiddenZone(1180.0, 300.0, ForgeScreen.MAIN))         // main screen: the usual zones only
+        assertTrue(p.priceTapInPanel(1173 - 6 + 8 - 1))
+        assertTrue(!p.priceTapInPanel(1188))
+        assertTrue(!p.priceTapInPanel(71 + 8))
+        // BlueStacks 13/12: the panel follows the screen edges (2160 x 1080: x 18..1061, 2520 x 1080: x 55..1204)
+        assertEquals(Pair(18, 1061), ForgeLayout.of(1080, 0, 0, 120).UPGRADE_PANEL_X)
+        assertEquals(Pair(56, 1203), ForgeLayout.of(1260, 37, 38, 262).UPGRADE_PANEL_X)
+        // before the lock: the 16:9 span moved by c
+        assertEquals(Pair(120 + 18, 120 + 941), ForgeLayout.provisional(1200).UPGRADE_PANEL_X)
     }
 
     @Test
     fun lockOffsetsMustBePlausible() {
-        // the phone lock (TL 7, COL 53, R 234 at c = 120) and the PC basis rows
-        assertTrue(ForgeLayout.plausibleLock(1207, 7, 53, 234, 12, 342, 57))
-        assertTrue(ForgeLayout.plausibleLock(1207, -16, -16, 256, 18, 336, 63))
+        // the phone lock (TL 7, COL 53, R 232 at c = 120) and the PC basis rows
+        assertTrue(ForgeLayout.plausibleLock(1200, 7, 53, 232, 12, 340, 57))
+        assertTrue(ForgeLayout.plausibleLock(1200, -16, -16, 256, 18, 334, 63))
         // an offset beyond the far edge, a negative one or a match on another row is not the forge layout
-        assertTrue(!ForgeLayout.plausibleLock(1207, 137, 53, 234, 12, 342, 57))
-        assertTrue(!ForgeLayout.plausibleLock(1207, 7, 257, 234, 12, 342, 57))
-        assertTrue(!ForgeLayout.plausibleLock(1207, 7, 53, -17, 12, 342, 57))
-        assertTrue(!ForgeLayout.plausibleLock(1207, 7, 53, 234, 12, 270, 57))     // the Request button's top
-        assertTrue(!ForgeLayout.plausibleLock(1207, 7, 53, 234, 12, 342, 70))
+        assertTrue(!ForgeLayout.plausibleLock(1200, 137, 53, 232, 12, 340, 57))
+        assertTrue(!ForgeLayout.plausibleLock(1200, 7, 257, 232, 12, 340, 57))
+        assertTrue(!ForgeLayout.plausibleLock(1200, 7, 53, -17, 12, 340, 57))
+        assertTrue(!ForgeLayout.plausibleLock(1200, 7, 53, 232, 12, 270, 57))     // the Request button's top
+        assertTrue(!ForgeLayout.plausibleLock(1200, 7, 53, 232, 12, 340, 70))
     }
 
     @Test
     fun pcLayoutIsForgePy() {
         val l = ForgeLayout.PC
-        assertEquals(Rect(25, 0, 235, 50), l.TITLE_REGION)
-        assertEquals(Rect(400, 195, 560, 240), l.UPGRADE_HEADER_REGION)
-        assertEquals(Rect(0, 440, 966, 495), l.PRICE_ROW_REGION)
-        assertEquals(Pair(47, 340), l.UPGRADE_BTN)
-        assertEquals(Pair(843, 92), l.MISSION_TAP)
-        assertEquals(Rect(500, 360, 565, 430), l.FORBIDDEN_ZONES["retry_popup"])
-        assertEquals(ForgeLayout.PC, ForgeLayout.of(966, 5, -3, 8))      // 16:9: offsets are always 0
-        val p = ForgeLayout.of(1207, 7, 53, 234)
+        // forge.py at the 960 x 540 base frame
+        assertEquals(Rect(24, 0, 234, 50), l.TITLE_REGION)
+        assertEquals(Rect(397, 193, 557, 239), l.UPGRADE_HEADER_REGION)
+        assertEquals(Rect(0, 437, ForgeLayout.PC_W, 493), l.PRICE_ROW_REGION)
+        assertEquals(Pair(47, 338), l.UPGRADE_BTN)
+        assertEquals(Pair(838, 91), l.MISSION_TAP)
+        assertEquals(Pair(480, 466), l.SELL_ALL)
+        assertEquals(Rect(496, 358, 562, 428), l.FORBIDDEN_ZONES["retry_popup"])
+        assertEquals(Rect(826, 397, ForgeLayout.PC_W, ForgeLayout.PC_H), l.FORBIDDEN_ZONES["strike"])
+        assertEquals(ForgeLayout.PC, ForgeLayout.of(ForgeLayout.PC_W, 5, -3, 8))      // 16:9: offsets are always 0
+        val p = ForgeLayout.of(1200, 7, 53, 232)
         assertEquals(120, p.c)
-        assertEquals(Rect(0, 195, 1207, 240), p.UPGRADE_HEADER_REGION)
-        assertEquals(Pair(47 + 53, 340), p.UPGRADE_BTN)
-        assertEquals(Pair(843 + 234, 92), p.MISSION_TAP)
-        assertEquals(Pair(483 + 120, 469), p.SELL_ALL)
-        assertEquals(Rect(25 + 7, 0, 235 + 7, 50), p.TITLE_REGION)
-        assertEquals(Rect(1207 - 140, 275, 1207, 500), p.cardRegion(1207 - 40))
+        assertEquals(Rect(0, 193, 1200, 239), p.UPGRADE_HEADER_REGION)
+        assertEquals(Pair(47 + 53, 338), p.UPGRADE_BTN)
+        assertEquals(Pair(838 + 232, 91), p.MISSION_TAP)
+        assertEquals(Pair(480 + 120, 466), p.SELL_ALL)
+        assertEquals(Rect(24 + 7, 0, 234 + 7, 50), p.TITLE_REGION)
+        assertEquals(Rect(1200 - 140, 273, 1200, 497), p.cardRegion(1200 - 40))
     }
 }

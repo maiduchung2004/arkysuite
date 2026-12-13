@@ -391,6 +391,29 @@ def main():
         results.append(('vuốt 0 ms -> chạm, di tới điểm cuối, nhả', quick == ['d 0 10 10 255', 'c', 'm 0 50 50 255', 'c',
                                                                        'u 0', 'c'], str(quick)))
 
+        # 8b. kéo có giữ (Idle Forge kéo ngang danh sách thẻ): di tới điểm cuối, giữ yên `hold` giây rồi mới nhả
+        dev = FakeDevice()
+
+        def run(srv):
+            touch = start()
+            try:
+                t0 = time.perf_counter()
+                touch.swipe(700, 250, 300, 250, 100, hold=0.15)
+                spent = time.perf_counter() - t0
+                wait_until(lambda: ['u 0', 'c'] == [ln for _, ln in dev.lines[-2:]])
+                return spent, list(dev.lines)
+            finally:
+                touch.close()
+        spent, lines = on_device(dev, run)
+        cmds = [(t, ln) for t, ln in lines if ln != 'c']
+        texts = [ln for _, ln in lines]
+        results.append(('kéo có giữ 0,15 s: di cuối đúng điểm cuối, nhả sau >= 150 ms, mỗi lệnh có c, swipe() trả về sau '
+                        'khi nhả', len(cmds) >= 3 and cmds[0][1] == 'd 0 700 250 255' and cmds[-2][1] == 'm 0 300 250 255'
+                        and cmds[-1][1] == 'u 0' and cmds[-1][0] - cmds[-2][0] >= 0.14     # giờ nhận ở máy giả: lệch ~ms
+                        and texts[1::2] == ['c'] * (len(texts) // 2) and 0.25 <= spent <= 0.4,
+                        f'giữ {(cmds[-1][0] - cmds[-2][0]) * 1000:.0f} ms, swipe() {spent * 1000:.0f} ms' if len(cmds) >= 2
+                        else str(texts[:6])))
+
         # 9. hai luồng cùng bấm: mỗi lần bấm liền một khối (chạm, c, nhả, c), không xen lệnh của nhau
         dev = FakeDevice()
 

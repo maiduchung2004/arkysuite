@@ -41,8 +41,9 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 
 ## Giả lập
 
-Secret Shop cũng chạy được với bản Android của game trong giả lập trên PC: BlueStacks 5, MuMu Player 12, LDPlayer 9,
-NoxPlayer hoặc MEmu. Tool nói chuyện với giả lập qua ADB (Android Debug Bridge), giống công cụ của chính các giả lập, nên cửa
+Secret Shop, Auto Repeat Battle và Artena's Idle Forge cũng chạy được với bản Android của game trong giả lập trên PC:
+BlueStacks 5, MuMu Player 12, LDPlayer 9, NoxPlayer hoặc MEmu. Các bước dưới đây giống nhau cho cả ba tool.
+Tool nói chuyện với giả lập qua ADB (Android Debug Bridge), giống công cụ của chính các giả lập, nên cửa
 sổ giả lập có thể bị cửa sổ khác che.
 
 1. Bật ADB trong giả lập:
@@ -56,7 +57,8 @@ sổ giả lập có thể bị cửa sổ khác che.
 2. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang: **1280 × 720** hoặc **1920 × 1080**. Với MuMu Player 12, tắt thêm
    *Keep running in the background* (Settings → Other; giao diện tiếng Việt: *Tiếp tục chạy nền*, thẻ *Khác*), nếu không tool
    không thấy được game.
-3. Mở game (tiếng Anh) ở Secret Shop, rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
+3. Mở game (tiếng Anh) ở màn của tool bạn dùng (Secret Shop, bàn cần đánh với Auto Repeat Battle, hoặc màn sự kiện
+   Artena's Idle Forge), rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
 
 Nếu tool không tìm thấy giả lập (ví dụ BlueStacks dùng Hyper-V, hoặc giả lập để mạng kiểu bridge), nhập địa chỉ ADB mà giả lập
 hiện ra vào *Nâng cao → Địa chỉ ADB* (ví dụ `127.0.0.1:5555`). Dùng mục **Chọn giả lập** trong khung *Game* để chọn một máy

@@ -9,10 +9,13 @@ _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if _SHARED not in sys.path:         # forge.py, build_assets.py chạy không qua app.py
     sys.path.append(_SHARED)
 
+from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
+
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 
 STRINGS = {
+    **EMU_TEXTS,
     # ------------------------------------------------------------------ engine (forge.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
@@ -24,13 +27,13 @@ STRINGS = {
     'err_assets_missing': {
         'en': 'Missing template assets/{name}.png (run build_assets.py).',
         'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
-    'err_game_closed': {'en': 'The game window was closed.', 'vi': 'Cửa sổ game đã đóng.'},
+    'err_game_closed': {'en': 'The game or the emulator was closed.', 'vi': 'Game hoặc giả lập đã đóng.'},
     'err_small': {
         'en': 'The game window is too small (needs at least {min}px wide).',
         'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
     'err_no_capture': {
-        'en': 'Cannot capture the game screen (is the window minimized?).',
-        'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).'},
+        'en': 'Cannot capture the game screen (is the window minimized, or was the emulator disconnected?).',
+        'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ, hoặc giả lập mất kết nối?).'},
     'err_pointer': {
         'en': 'The real mouse keeps moving over the game window: stopped to avoid a wrong click.',
         'vi': 'Chuột thật cứ di chuyển trên cửa sổ game: dừng để không bấm nhầm.'},
@@ -44,11 +47,11 @@ STRINGS = {
         'en': 'After clicking {what}, the game showed something else than expected ({seen}).',
         'vi': 'Sau khi bấm {what}, game hiện màn khác dự kiến ({seen}).'},
     'err_no_effect': {
-        'en': 'Clicked {what} once but nothing changed: stopped (the tool never clicks it twice).',
-        'vi': 'Đã bấm {what} một lần nhưng không có gì đổi: dừng (tool không bấm lần hai).'},
+        'en': 'Tapped {what} {n} times but nothing changed: stopped.',
+        'vi': 'Đã bấm {what} {n} lần mà không có tác dụng: dừng.'},
     'err_fever_no_effect': {
-        'en': 'Clicked FEVER twice but Fever did not start: stopped.',
-        'vi': 'Đã bấm FEVER hai lần nhưng Fever không bật: dừng.'},
+        'en': 'Tapped FEVER {n} times but Fever did not start: stopped.',
+        'vi': 'Đã bấm FEVER {n} lần mà Fever không bật: dừng.'},
     'err_fever_ignored_tired': {
         'en': 'FEVER was ignored {n} times in a row (Artena was tired): stopped.',
         'vi': 'Game bỏ qua FEVER {n} lần liên tiếp (Artena mệt): dừng.'},
@@ -62,8 +65,8 @@ STRINGS = {
         'en': 'Pressed Sell All but the storage still has {n} items.',
         'vi': 'Đã bấm Sell All nhưng kho vẫn còn {n} món.'},
     'err_upgrade_no_change': {
-        'en': 'Clicked an upgrade but the card did not change: stopped (the tool never clicks it twice).',
-        'vi': 'Đã bấm mua nâng cấp nhưng thẻ không đổi: dừng (tool không bấm lần hai).'},
+        'en': 'Tapped an upgrade {n} times but the card did not change: stopped.',
+        'vi': 'Đã bấm nâng cấp {n} lần mà thẻ không đổi: dừng.'},
     'err_not_forge': {
         'en': "The Artena's Idle Forge screen is not open: open the event screen, then press Start.",
         'vi': "Chưa mở màn sự kiện Artena's Idle Forge: mở màn sự kiện rồi bấm Bắt đầu."},
@@ -124,12 +127,12 @@ STRINGS = {
     'job_none': {'en': 'nothing (every task is off)', 'vi': 'không có (mọi việc đều tắt)'},
     # nhật ký
     'log_begin': {
-        'en': 'Started: {jobs}. With nothing to do, the tool looks again every {secs} s.',
-        'vi': 'Bắt đầu: {jobs}. Không có việc thì xem lại sau mỗi {secs} giây.'},
+        'en': 'Started: {jobs}. With nothing to do, the tool checks again every {secs} s.',
+        'vi': 'Bắt đầu: {jobs}. Không có việc thì kiểm tra lại mỗi {secs} giây.'},
     'log_time_limit': {'en': 'Stops after {mins} min.', 'vi': 'Dừng sau {mins} phút.'},
     'log_idle': {
-        'en': 'Nothing to do: looking again every {secs} s.',
-        'vi': 'Chưa có việc: xem lại sau mỗi {secs} giây.'},
+        'en': 'Nothing to do: checking again every {secs} s.',
+        'vi': 'Chưa có việc: kiểm tra lại mỗi {secs} giây.'},
     'log_storage_full': {'en': 'Storage is full: selling everything.', 'vi': 'Kho đầy: bán hết.'},
     'log_storage_at': {
         'en': 'Storage has {n} items (sell at {limit}): selling everything.',
@@ -217,8 +220,9 @@ STRINGS = {
         'vi': 'Để trống hoặc 0: chỉ bán khi kho đầy.'},
 
     # ------------------------------------------------------------------ giao diện (app.py)
-    # mục Game (chỉ bản Steam)
-    'sec_game': {'en': 'Game (Steam)', 'vi': 'Game (Steam)'},
+    # mục Game: Steam / Giả lập (các chuỗi Giả lập dùng chung từ shared/emu_source.py; win_*, err_no_window,
+    # err_many_windows chỉ dùng cho Steam)
+    'sec_game': {'en': 'Game', 'vi': 'Game'},
     'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
     'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
     'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
@@ -230,12 +234,36 @@ STRINGS = {
     'err_many_windows': {
         'en': '{n} Epic Seven windows are open: the tool cannot tell which one to control. Close the others first.',
         'vi': 'Đang mở {n} cửa sổ Epic Seven: tool không biết điều khiển cửa sổ nào. Hãy đóng bớt, chỉ để một cửa sổ.'},
-    'log_source': {'en': 'Game: Steam ({w} × {h}).', 'vi': 'Game: Steam ({w} × {h}).'},
+    # 3 câu riêng nhắc mở màn sự kiện (thay chữ chung của shared/emu_source.py)
+    'msg_enable_adb': {
+        'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
+              "right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, open the Artena's "
+              'Idle Forge event screen in Epic Seven and press Find again.',
+        'vi': 'BlueStacks chỉ nhận thay đổi này khi mở lại.\n\nBấm OK rồi đóng BlueStacks (nút X ở góc trên bên phải). '
+              "BlueStacks đóng hẳn thì tool bật ADB. Sau đó mở lại BlueStacks, mở màn sự kiện Artena's Idle Forge trong "
+              'Epic Seven rồi bấm Tìm lại.'},
+    'log_adb_enabled': {
+        'en': "ADB is now on in BlueStacks. Open BlueStacks again, open the Artena's Idle Forge event screen and press "
+              'Find again. (The old BlueStacks settings are kept in {path})',
+        'vi': "Đã bật ADB cho BlueStacks. Mở lại BlueStacks, mở màn sự kiện Artena's Idle Forge rồi bấm Tìm lại. (Cài "
+              'đặt cũ của BlueStacks được giữ ở {path})'},
+    'err_emu_no_game': {
+        'en': "Epic Seven is not open in the emulator ({name}). Open the Artena's Idle Forge event screen, then try "
+              'again.',
+        'vi': "Epic Seven chưa mở trong giả lập ({name}). Mở màn sự kiện Artena's Idle Forge rồi bấm lại."},
     # mục Việc cần làm / Giới hạn
     'sec_tasks': {'en': 'Tasks', 'vi': 'Việc cần làm'},
     'sec_limits': {'en': 'Limits', 'vi': 'Giới hạn'},
-    'lbl_check_every': {'en': 'Look again every (seconds)', 'vi': 'Xem lại sau mỗi (giây)'},
+    'lbl_check_every': {'en': 'Check every (seconds)', 'vi': 'Kiểm tra mỗi (giây)'},
+    'tip_check_every': {
+        'en': 'When there is nothing to do, the tool waits this long, then checks the screen again. Default 5. '
+              'Smallest 3. A lower value reacts sooner but uses more CPU.',
+        'vi': 'Khi chưa có việc gì làm, tool chờ ngần ấy giây rồi xem lại màn hình. Mặc định 5, nhỏ nhất 3. '
+              'Số nhỏ hơn thì phản ứng nhanh hơn nhưng tốn CPU hơn.'},
     'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
+    'tip_stop_after': {
+        'en': 'The tool stops by itself after this many minutes. Leave it blank to run until you click Stop.',
+        'vi': 'Tool tự dừng sau ngần ấy phút. Để trống thì chạy đến khi bấm Dừng.'},
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
     # nút
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
@@ -249,7 +277,7 @@ STRINGS = {
     'card_sold': {'en': 'Sold', 'vi': 'Đã bán'},
     'card_upgrades': {'en': 'Upgrades', 'vi': 'Nâng cấp'},
     'card_fevers': {'en': 'FEVER', 'vi': 'FEVER'},
-    'card_challenges': {'en': 'Challenge won', 'vi': 'Thắng Challenge'},
+    'card_challenges': {'en': 'Challenge', 'vi': 'Challenge'},
     'card_missions': {'en': 'Mission', 'vi': 'Mission'},
     'card_requests': {'en': 'Request', 'vi': 'Request'},
     'jobs_line': {'en': 'Tasks: {jobs}', 'vi': 'Việc cần làm: {jobs}'},
@@ -273,8 +301,10 @@ STRINGS = {
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
     'hint': {
         'en': "Open the Artena's Idle Forge event screen in the game, then press Start. The tool keeps working until "
-              'you press Stop.',
-        'vi': "Mở màn sự kiện Artena's Idle Forge trong game rồi bấm Bắt đầu. Tool làm việc tới khi bấm Dừng."},
+              'you press Stop. Needs the Auto Forging upgrade first: the tool does not tap Strike or the three skills '
+              'on the right.',
+        'vi': "Mở màn sự kiện Artena's Idle Forge trong game rồi bấm Bắt đầu. Tool làm việc tới khi bấm Dừng. Cần có "
+              'nâng cấp Auto Forging trước: tool không bấm Strike và 3 kỹ năng bên phải.'},
     'err_hotkey': {
         'en': 'Could not register the stop key {hotkey}: {err}',
         'vi': 'Không đăng ký được phím dừng {hotkey}: {err}'},

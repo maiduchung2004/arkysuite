@@ -13,6 +13,7 @@
 
     <!-- LAUNCHER: lets MainActivity find the game's launch intent to bring the game back after the panel opens.
          HOME: lets TapService know the home-screen app, whose late window event may shut the gate (SPEC 5.5).
+         SENDTO mailto: lets Report a bug see whether an email app is installed (not a permission).
          No package list is read. -->
     <queries>
         <intent>
@@ -22,6 +23,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
         </intent>
     </queries>
 

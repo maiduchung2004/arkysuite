@@ -43,8 +43,9 @@ something you opened yourself.
 
 ## Emulators
 
-Secret Shop also works with the Android version of the game in an emulator on your PC: BlueStacks 5, MuMu Player 12,
-LDPlayer 9, NoxPlayer or MEmu. It talks to the emulator through ADB (Android Debug Bridge), the same way the emulators'
+Secret Shop, Auto Repeat Battle and Artena's Idle Forge also work with the Android version of the game in an emulator on
+your PC: BlueStacks 5, MuMu Player 12, LDPlayer 9, NoxPlayer or MEmu. The steps below are the same for all three tools. The
+tool talks to the emulator through ADB (Android Debug Bridge), the same way the emulators'
 own tools do, so the emulator window can be covered by other windows.
 
 1. Turn on ADB in the emulator:
@@ -57,7 +58,8 @@ own tools do, so the emulator window can be covered by other windows.
 
 2. In the emulator settings, choose a 16:9 landscape resolution: **1280 × 720** or **1920 × 1080**. In MuMu Player 12, also turn
    off *Keep running in the background* (Settings → Other), or the tool cannot see the game.
-3. Open the game in English on the Secret Shop, then choose **Emulator** in the tool. The *Game* box shows the emulator's name
+3. Open the game in English on the screen of the tool you use (the Secret Shop, the stage for Auto Repeat Battle, or the
+   Artena's Idle Forge event screen), then choose **Emulator** in the tool. The *Game* box shows the emulator's name
    and screen size.
 
 If the tool cannot find the emulator (for example BlueStacks with Hyper-V, or an emulator in bridged network mode), type the

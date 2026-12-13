@@ -2,7 +2,7 @@
 
 - Chụp màn hình ngầm bằng PrintWindow (cửa sổ game có thể bị che, không cần focus).
 - Click ngầm bằng PostMessage vào cửa sổ game (không chiếm chuột thật).
-- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (966x543) rồi quy đổi theo kích thước cửa sổ hiện tại.
+- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (960x540, shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ hiện tại.
 
 Mỗi tool tạo lớp con của GameWindow và đặt các thuộc tính lớp (BASE_W / BASE_H, MIN_SHARP_W, CLICK_HOLD,
 CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR, QUIET_CLEANUP) cùng hàm error(key) để giữ đúng cách chạy riêng của tool.
@@ -24,7 +24,7 @@ import win32con
 import win32gui
 
 # ---------------------------------------------------------------- Khung chuẩn và mặc định
-BASE_W, BASE_H = 966, 543
+from base_frame import BASE_H, BASE_W  # noqa: E402,F401  (khung chuẩn chung)
 TITLES = ('Epic Seven', '에픽세븐')
 # Hẹp hơn mức này thì tool tự phóng cửa sổ game khi bắt đầu chạy (đo 15/11/2026 trên game: 960x540 đọc số 40/40
 # khung như 1280x720, không sai lần nào).
@@ -35,10 +35,10 @@ CLICK_HOLD = 0.12                        # thời gian giữ chuột (nhấn qu�
 # Game mất kết nối (ảnh 15/11): màn hình tối + vòng xoay chờ server (~8 s), rồi dải xanh ngang màn hình "There was a
 # connection error. Please try to connect again." -> chạm vào dải để game kết nối lại. Dải là lớp phủ chung của game,
 # cùng vị trí trên mọi màn. Nhận theo hình dạng / màu (không theo chữ, nên không phụ thuộc ngôn ngữ game).
-CONN_EDGES = (155, 386)                  # viền xám sáng trên / dưới của dải, chạy suốt chiều ngang
-CONN_BAND_ROW = 370                      # trong dải: xanh dương (B > R) suốt chiều ngang
-CONN_PLAIN_Y = (300, 378)                # nửa dưới dải không có nút (popup cùng kiểu thì có nút)
-CONNECTION_TAP = (200, 270)              # chạm để kết nối lại: trên dải, không phải nút nào
+CONN_EDGES = (154, 384)                  # viền xám sáng trên / dưới của dải, chạy suốt chiều ngang
+CONN_BAND_ROW = 368                      # trong dải: xanh dương (B > R) suốt chiều ngang
+CONN_PLAIN_Y = (298, 376)                # nửa dưới dải không có nút (popup cùng kiểu thì có nút)
+CONNECTION_TAP = (199, 269)              # chạm để kết nối lại: trên dải, không phải nút nào
 
 
 # ---------------------------------------------------------------- Đọc / ghi ảnh
@@ -316,9 +316,15 @@ class GameWindow:
         raw = self._print_window(cw, ch)
         if raw is None:
             return None
-        img = raw[oy:oy + h, ox:ox + w, :3]
-        if img.size == 0 or img.max() < 10:
+        crop = raw[oy:oy + h, ox:ox + w]
+        if crop.size == 0:
             return None
+        # cvtColor ra ảnh BGR liền khối: max() và resize trên đó nhanh hơn nhiều so với view [..., :3] cách quãng
+        img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
+        if img.max() < 10:
+            return None
+        if (w, h) == (self.BASE_W, self.BASE_H):
+            return img
         interp = cv2.INTER_AREA if w > self.BASE_W else cv2.INTER_LINEAR
         return cv2.resize(img, (self.BASE_W, self.BASE_H), interpolation=interp)
 

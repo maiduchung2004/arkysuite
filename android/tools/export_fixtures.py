@@ -75,10 +75,10 @@ ITEMS_SEEN = {
 }
 POPUP_ITEM = {'popup_buy.png': 'friendship', 'live_20261119_960/popup_mystic_open.png': 'mystic'}
 CONNECTION_TRUTH = {     # tests/test_connection.py
-    'live_20261115_1280/connection_error.png': True,
-    'live_20261130_conn/connection_error_countdown3.png': True,
-    'live_20261130_conn/connection_error_retry.png': True,
-    'live_20261115_1280/connection_loading.png': False,
+    'steam_scaled_960x540/connection_error_countdown2_960x540.png': True,
+    'steam_scaled_960x540/connection_error_countdown3_960x540.png': True,
+    'steam_scaled_960x540/connection_error_retry_960x540.png': True,
+    'steam_scaled_960x540/connection_loading_960x540.png': False,
     'popup_refresh.png': False,
 }
 SKIP_DIRS = ('ui_icons',)        # transparent UI icons, not game frames
@@ -105,7 +105,8 @@ def imwrite(path, img):
 
 
 def normalize(img):
-    """Same as shared/adb_game.AdbGame.capture: any frame -> 966x543 (INTER_AREA when wider, else INTER_LINEAR)."""
+    """Same as shared/adb_game.AdbGame.capture: any frame -> BASE_W x BASE_H (INTER_AREA when wider, else
+    INTER_LINEAR)."""
     h, w = img.shape[:2]
     if (w, h) == (e7bot.BASE_W, e7bot.BASE_H):
         return img
@@ -222,7 +223,7 @@ def truth_for(source, rel):
 
 
 def phone_frames(base):
-    """Synthetic phone screens built from one 966x543 shop frame: {name: (frame, expected geometry)}."""
+    """Synthetic phone screens built from one base-size shop frame: {name: (frame, expected geometry)}."""
     content = cv2.resize(base, (1920, 1080), interpolation=cv2.INTER_CUBIC)
     out = {}
     out['phone_169_1920x1080'] = (content, {'mode': 'FULL_16_9', 'rect': [0, 0, 1920, 1080]})
@@ -387,7 +388,7 @@ def cmd_synthetic(out_dir):
 
     # frame downscale (uint8 BGR, INTER_AREA, both scales >= 1): same scale factors as real captures, small sizes
     cases = []
-    # (the full 1920x1080 -> 966x543 case lives in the local fixtures: geometry/*.base.png)
+    # (the full 1920x1080 -> BASE_W x BASE_H case lives in the local fixtures: geometry/*.base.png)
     for (sw, sh), (dw, dh) in (((191, 107), (96, 54)), ((150, 84), (75, 42)), ((131, 74), (66, 37)),
                                ((64, 36), (32, 18)), ((100, 60), (97, 58)), ((61, 35), (60, 34)), ((44, 25), (22, 12))):
         src = rng.integers(0, 256, (sh, sw, 3), dtype=np.uint8)

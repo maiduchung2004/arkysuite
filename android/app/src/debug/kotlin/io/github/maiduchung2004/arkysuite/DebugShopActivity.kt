@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,12 +25,12 @@ import kotlin.math.abs
  *
  * It shows images from its own app folder (push them with adb to
  * /sdcard/Android/data/<package>/files/smoke/), full screen, landscape and letterboxed like the real game,
- * and swaps them on scripted taps. Every touch is written to smoke/touches.log in base coordinates (966 x 543).
+ * and swaps them on scripted taps. Every touch is written to smoke/touches.log in base coordinates (ShopLayout.PC_W x PC_H).
  *
  * smoke/script.txt (base coordinates; '#' starts a comment):
  *   start shop.png
- *   on shop.png tap 820 100 940 150 -> popup_buy.png
- *   on popup_buy.png tap 500 360 730 410 -> after_buy.png
+ *   on shop.png tap 815 99 934 149 -> popup_buy.png
+ *   on popup_buy.png tap 497 358 725 408 -> after_buy.png
  *   on shop.png drag -> shop_bottom.png
  *   on after_buy.png wait 1500 -> shop.png        (timed switch, ms)
  * While this activity is in front, the debug gate reports the pseudo package io.github.maiduchung2004.arkysuite.debug.
@@ -124,7 +125,7 @@ class DebugShopActivity : Activity() {
         val b = bitmap ?: return null
         val r = imageRect(view.width, view.height, b)
         if (!r.contains(x, y)) return null
-        return Pair((x - r.left) * 966f / r.width(), (y - r.top) * 543f / r.height())
+        return Pair((x - r.left) * ShopLayout.PC_W / r.width(), (y - r.top) * ShopLayout.PC_H / r.height())
     }
 
     @SuppressLint("ViewConstructor")

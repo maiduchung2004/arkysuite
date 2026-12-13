@@ -8,10 +8,10 @@ import sys
 import time
 from unittest.mock import Mock
 
-from _common import CALIB, FakeWindow, e7bot, report, temp_logs     # _common trước tiên: chặn adb server thật
+from _common import CALIB, FakeWindow, e7bot, load_frame, report, temp_logs     # _common trước tiên: chặn adb server thật
 
 CAPTURE = 0.2           # một lần screencap qua ADB
-LOADING = 'live_20261115_1280/connection_loading.png'      # shop bị phủ tối (vòng xoay chờ server)
+LOADING = 'steam_scaled_960x540/connection_loading_960x540.png'      # shop bị phủ tối (vòng xoay chờ server)
 PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 'MaaTouch'}
 
 
@@ -43,7 +43,7 @@ def make_bot(win, logs=None):
 
 
 def popup_settle_frames():
-    popup = e7bot.imread(os.path.join(CALIB, 'popup_refresh.png'))
+    popup = load_frame(os.path.join(CALIB, 'popup_refresh.png'))
     moving = popup // 2
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.nap = lambda interval: None
@@ -124,15 +124,15 @@ def loops_no_sleep():
     chụp, bot không nghỉ thêm."""
     win = FakeAdbWindow(delay=0.1)
     for name in ('shop_fp_sold.png', 'shop_covenant.png', 'popup_buy.png', LOADING):
-        win.frames[name] = e7bot.imread(os.path.join(CALIB, name))
+        win.frames[name] = load_frame(os.path.join(CALIB, name))
     bot = make_bot(win)
     bot.click_until = lambda point, cond, **k: win.frames['popup_buy.png']     # popup mua của món khác (Friendship)
     bot.close_popup = lambda *a, **k: (True, None)                             # huỷ popup sai món, không bấm gì
-    before = e7bot.imread(os.path.join(CALIB, 'shop_1.png'))
+    before = load_frame(os.path.join(CALIB, 'shop_1.png'))
 
     def wrong_item():
         try:
-            bot.buy('mystic', 232, 0.98)
+            bot.buy('mystic', 231, 0.98)
         except e7bot.BotError:      # không phải Mystic Medals: xem lại POPUP_RECHECK giây rồi báo "sai món"
             pass
     steps = [

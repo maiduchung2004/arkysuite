@@ -6,6 +6,7 @@ import gzip
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -38,6 +39,9 @@ from tracker import END_AFTER, SIDES, Draft, Tracker, first_picker, other      #
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))     # tests/ ở gốc repo: đồ giả dùng chung
 from fakes import sandbox_report    # noqa: E402
+
+CACHE_DIR = tempfile.TemporaryDirectory()      # cache mẫu của DraftVision: không đọc cache cũ, không ghi vào draft-helper/data
+vision.CACHE = os.path.join(CACHE_DIR.name, 'vision_cache.npz')
 
 
 def fixture(name):
@@ -475,6 +479,53 @@ class Vision(unittest.TestCase):
                     got = [p['hero'] for p in r['prebans']]       # lịch sử chính thức xếp 2 pre-ban khác thứ tự màn hình
                     self.assertEqual([set(got[:2]), set(got[2:])],
                                      [set(self.truth['prebans'][side]) for side in ('me', 'opp')], (name, size))
+
+    def test_cache_matches_rebuild(self):
+        """Mẫu đọc từ cache giống hệt từng bit mẫu vừa dựng (setUpClass dựng và ghi cache), và đọc ảnh ra cùng kết quả."""
+        self.assertTrue(os.path.exists(vision.CACHE))
+        with mock.patch.object(art, 'load_kind', side_effect=AssertionError('cache not used')):
+            cached = vision.DraftVision()
+        pairs = [(self.v.cards[k], cached.cards[k]) for k in vision.PATCH] + [(self.v.prebans, cached.prebans)]
+        for built, loaded in pairs:
+            self.assertEqual((built.size, built.reach), (loaded.size, loaded.reach))
+            for field in ('codes', 'mask', 'tmpl', 'norm2', 'n'):
+                a, b = getattr(built, field), getattr(loaded, field)
+                self.assertEqual(a.dtype, b.dtype, field)
+                self.assertTrue(np.array_equal(a, b), field)
+        for name in ('04_pick.jpg', '09_pick.jpg', '16_stage.jpg', '20_banned.jpg'):
+            img = cv2.resize(image(name), (1224, 689), interpolation=cv2.INTER_AREA)
+            self.assertEqual(self.v.read(img), cached.read(img), name)
+
+    def test_cache_rebuilds_when_stale(self):
+        """Ảnh tướng đổi, file cache hỏng hoặc code dựng mẫu đổi: dựng lại và ghi lại cache."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for kind in ('wide', 'round'):
+                os.makedirs(os.path.join(tmp, 'art', kind))
+                for name in sorted(os.listdir(os.path.join(art.ART, kind)))[:12]:
+                    shutil.copy2(os.path.join(art.ART, kind, name), os.path.join(tmp, 'art', kind, name))
+            cache = os.path.join(tmp, 'data', 'vision_cache.npz')
+            builds = mock.Mock(wraps=art.load_kind)
+            with mock.patch.object(art, 'ART', os.path.join(tmp, 'art')), mock.patch.object(vision, 'CACHE', cache), \
+                    mock.patch.object(art, 'load_kind', builds):
+                def opened(rebuilt):
+                    builds.reset_mock()
+                    vision.DraftVision()
+                    self.assertEqual(builds.called, rebuilt)
+                    self.assertTrue(os.path.exists(cache))
+                    self.assertFalse(os.path.exists(cache + '.tmp'))
+                opened(True)
+                opened(False)
+                first = os.path.join(tmp, 'art', 'round', sorted(os.listdir(os.path.join(tmp, 'art', 'round')))[0])
+                os.utime(first, ns=(os.stat(first).st_atime_ns, os.stat(first).st_mtime_ns + 10 ** 9))
+                opened(True)
+                opened(False)
+                with open(cache, 'wb') as f:
+                    f.write(b'not a zip')
+                opened(True)
+                opened(False)
+                with mock.patch.object(vision, 'CACHE_FORMAT', vision.CACHE_FORMAT + 1):
+                    opened(True)
+                opened(True)
 
     def test_wider_window(self):
         """Cửa sổ rộng hơn 16:9: thẻ đối thủ neo mép phải, đồng hồ và pre-ban neo giữa."""
@@ -1640,7 +1691,7 @@ class DownloadTest(unittest.TestCase):
             self.assertEqual(files, ['efa01.png', 'efa01.png', 'items.json'])
 
     def test_too_large(self):
-        with mock.patch.object(art, 'MAX_BYTES', 10), mock.patch.object(art.urllib.request, 'urlopen', lambda *a, **k: io.BytesIO(b'x' * 11)):
+        with mock.patch.object(art, 'MAX_BYTES', 10), mock.patch('urllib.request.urlopen', lambda *a, **k: io.BytesIO(b'x' * 11)):
             with self.assertRaises(ValueError):
                 art.fetch('https://example.com')
 

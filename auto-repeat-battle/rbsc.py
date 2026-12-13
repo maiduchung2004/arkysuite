@@ -2,7 +2,8 @@
 bản Steam (PC client).
 
 - Chụp màn hình ngầm bằng PrintWindow, click ngầm bằng PostMessage (giống tool Secret Shop).
-- Mọi tọa độ tính trên khung chuẩn 966x543 rồi quy đổi theo kích thước cửa sổ hiện tại.
+- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (960x540, shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ
+  hiện tại.
 - Nguyên tắc an toàn: chỉ bấm khi nhận ra đúng màn hình; gặp màn hình lạ thì dừng (lưu ảnh vào logs/).
   Popup Purchase Energy: chỉ được mua bằng Leif (khi người dùng bật), không bao giờ bấm lựa chọn Skystone.
 """
@@ -39,70 +40,73 @@ LOGS = os.path.join(DATA, 'logs')
 CALIB = os.path.join(DATA, 'calib')
 SETTINGS = os.path.join(DATA, 'settings.json')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H = 966x543)
+# ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H = 960x540)
+# Đo lại 13/12 trên ảnh chụp gốc 960x540 (calib/native_20261212, Steam 12/12); vùng tìm = vùng cũ (khung 966x543) quy
+# đổi, nới ra ngoài 1 px khi làm tròn; mép khung là BASE_W / BASE_H.
 READY_TITLE_REGION = (0, 0, 140, 60)
-START_REGION = (780, 465, 925, 530)
-START_BTN = (850, 498)
+START_REGION = (775, 462, 920, 528)
+START_BTN = (845, 495)
 # bàn có ô chọn độ khó (Hard, 26/11) đẩy supporter + công tắc AUTO xuống ~26 px -> vùng tìm cao hơn
-AUTO_REGION = (520, 385, 690, 465)
-NO_SUPPORTER_REGION = (520, 300, 690, 470)   # ô Supporter trống ở chỗ supporter + công tắc AUTO
-# Popup Purchase Energy (đo trên ảnh 25/11 của người dùng)
-PE_SUBTITLE_REGION = (260, 155, 710, 215)  # dòng chữ chung của popup Purchase / Insufficient Energy
-PE_BUTTONS_REGION = (300, 380, 670, 450)
-PE_LEIF_REGION = (280, 225, 380, 315)      # icon Leif phải nằm trong ô lựa chọn trái
-PE_STONE_REGION = (495, 225, 595, 315)     # icon Skystone phải nằm trong ô lựa chọn phải
-PE_LEIF_BOX = (287, 232, 461, 329)         # viền ô lựa chọn Leif (trái, phải, trên, dưới); ô Skystone lệch +216
-PE_STONE_DX = 216
-PE_LEIF_OPTION = (375, 275)                # bấm vào ô Leif để chọn
-PE_CANCEL = (402, 415)
-PE_BUY = (563, 415)
+AUTO_REGION = (516, 382, 686, 463)
+NO_SUPPORTER_REGION = (516, 298, 686, 468)   # ô Supporter trống ở chỗ supporter + công tắc AUTO
+# Popup Purchase Energy (đo trên ảnh gốc 960x540 12/12)
+PE_SUBTITLE_REGION = (258, 154, 706, 214)  # dòng chữ chung của popup Purchase / Insufficient Energy
+PE_BUTTONS_REGION = (298, 377, 666, 448)
+PE_LEIF_REGION = (278, 223, 378, 314)      # icon Leif phải nằm trong ô lựa chọn trái
+PE_STONE_REGION = (491, 223, 592, 314)     # icon Skystone phải nằm trong ô lựa chọn phải
+PE_LEIF_BOX = (286, 231, 458, 327)         # viền ô lựa chọn Leif (trái, trên, phải, dưới); ô Skystone lệch +215
+PE_STONE_DX = 215
+PE_LEIF_OPTION = (373, 273)                # bấm vào ô Leif để chọn
+PE_CANCEL = (400, 413)
+PE_BUY = (560, 413)
 # Sau trận (đo trên bản ghi 25/11): CLEAR (chạm để qua) -> MVP (Confirm) -> Try again -> Select Supporter
 # (Select Team) -> Ready (Start)
-CLEAR_REGION = (365, 295, 610, 380)
-CLEAR_TOP_REGION = (365, 170, 610, 265)     # bàn không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn (26/11)
-CLEAR_TAP = (700, 250)                     # chạm vào vùng trống trên màn CLEAR
-RESULT_CONFIRM_REGION = (790, 455, 966, 543)
-RESULT_DETAILS_REGION = (675, 455, 840, 543)
-RESULT_CONFIRM = (880, 497)
-TRY_AGAIN_REGION = (830, 465, 966, 535)
-LEAVE_LOBBY_REGION = (0, 455, 290, 543)
-LEAVE_BTN = (82, 498)
-TRY_AGAIN = (890, 498)
-SUPPORTER_TITLE_REGION = (140, 40, 380, 115)
-SELECT_TEAM_REGION = (735, 465, 900, 543)
-SELECT_TEAM = (815, 501)
-SUPPORTER_LOADING_REGION = (300, 320, 570, 400)
+CLEAR_REGION = (362, 293, 607, 378)
+CLEAR_TOP_REGION = (362, 169, 607, 264)     # bàn không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn (26/11)
+CLEAR_TAP = (696, 249)                     # chạm vào vùng trống trên màn CLEAR
+RESULT_CONFIRM_REGION = (785, 452, BASE_W, BASE_H)
+RESULT_DETAILS_REGION = (670, 452, 835, BASE_H)
+RESULT_CONFIRM = (875, 494)
+TRY_AGAIN_REGION = (824, 462, BASE_W, 533)
+LEAVE_LOBBY_REGION = (0, 452, 289, BASE_H)
+LEAVE_BTN = (81, 495)
+TRY_AGAIN = (884, 495)
+SUPPORTER_TITLE_REGION = (139, 39, 378, 115)
+SELECT_TEAM_REGION = (730, 462, 895, BASE_H)
+SELECT_TEAM = (810, 498)
+SUPPORTER_LOADING_REGION = (298, 318, 567, 398)
 # Màn thông tin bàn đánh (chọn bàn trong Episode): nút Ready -> Select Supporter -> màn xếp đội (đo 25/11)
-STAGE_READY_REGION = (770, 460, 966, 543)
-STAGE_ICONS_REGION = (590, 455, 770, 543)
-STAGE_READY = (848, 500)
-# Chế độ Cốt truyện (đo 11/12 trên Episode 2/3/4): bàn đang chọn luôn ở tâm (41, 175), bàn kế tiếp ngay dưới ở (41, 250).
+STAGE_READY_REGION = (765, 457, BASE_W, BASE_H)
+STAGE_ICONS_REGION = (586, 452, 766, BASE_H)
+STAGE_READY = (843, 497)
+# Chế độ Cốt truyện (đo 11/12 trên Episode 2/3/4): bàn đang chọn luôn ở tâm (41, 174), bàn kế tiếp ngay dưới ở (41, 249).
 # So vùng tên bàn đang chọn (STAGE_TITLE_REGION) trước và sau khi bấm: cùng bàn lệch ~2.7, khác bàn lệch >21.
-NEXT_STAGE_BTN = (41, 250)
+NEXT_STAGE_BTN = (41, 249)
 NEXT_STAGE_SPREAD = (12, 12)
-STAGE_TITLE_REGION = (66, 155, 245, 198)
+STAGE_TITLE_REGION = (66, 154, 243, 197)
 STAGE_CHANGED_DIFF = 8.0
-# Màn xếp đội ở chế độ Quick Battling (25/11): bấm nút sấm sét (911-953 x 479-523) để tắt, về lại nút Start.
-# Không bao giờ bấm nút "Quick Battling" bên trái nó. Nút sấm sét nhỏ: lệch ngẫu nhiên chỉ ±8.
-QUICK_REGION = (780, 455, 966, 543)
-QUICK_TOGGLE = (932, 501)
+# Màn xếp đội ở chế độ Quick Battling (25/11): bấm nút sấm sét (907-949 x 474-518 trên ảnh gốc 960x540) để tắt, về lại
+# nút Start. Không bao giờ bấm nút "Quick Battling" bên trái nó (mép phải x 899). Nút sấm sét nhỏ: lệch ngẫu nhiên chỉ ±8.
+QUICK_REGION = (775, 452, BASE_W, BASE_H)
+QUICK_TOGGLE = (926, 497)
 QUICK_SPREAD = (8, 8)
-# Popup "Friend" sau trận có supporter (25/11): mời kết bạn -> luôn bấm Cancel (nút 328-476 x 377-420)
-FRIEND_TITLE_REGION = (400, 95, 570, 170)
-FRIEND_TEXT_REGION = (300, 160, 670, 235)
-FRIEND_BUTTONS_REGION = (290, 355, 680, 445)
-FRIEND_CANCEL = (402, 398)
+# Popup "Friend" sau trận có supporter (25/11): mời kết bạn -> luôn bấm Cancel (nút 326-474 x 372-418 trên ảnh gốc
+# 960x540; Send bắt đầu từ x 487)
+FRIEND_TITLE_REGION = (397, 94, 567, 170)
+FRIEND_TEXT_REGION = (298, 159, 666, 234)
+FRIEND_BUTTONS_REGION = (288, 353, 676, 443)
+FRIEND_CANCEL = (400, 396)
 # Popup báo tin có dòng "Tap to close." (tăng cấp thân thiết, ...): vị trí có thể khác nhau tuỳ popup -> tìm rộng
-TAP_CLOSE_REGION = (250, 120, 720, 530)
+TAP_CLOSE_REGION = (248, 119, 716, 528)
 # Cảnh truyện giữa lúc auto (26/11): bấm "Skip >" góc trên phải, rồi Confirm ở popup "Are you sure you want to skip the
-# story?" (Cancel 327-477 / Confirm 490-639 x 325-370). Nút Skip nhỏ: lệch ngẫu nhiên tối đa ±8 / ±6.
+# story?" (Cancel 325-474 / Confirm 487-635 x 322-367 trên ảnh gốc 960x540). Nút Skip nhỏ: lệch ngẫu nhiên tối đa ±8 / ±6.
 # Nhận diện chính nút "Skip >" (chữ trắng) ở góc trên phải rồi bấm vào đúng chỗ tìm thấy (người dùng 26/11: dựa vào nút
 # Skip, không dựa vào cảnh truyện). Vùng tìm rộng cả góc phải để nút lệch chỗ vẫn thấy.
-SKIP_CORNER_REGION = (640, 0, 966, 90)
+SKIP_CORNER_REGION = (636, 0, BASE_W, 90)
 STORY_SPREAD = (8, 6)
-SKIP_TEXT_REGION = (310, 210, 660, 280)
-SKIP_BUTTONS_REGION = (300, 305, 670, 390)
-SKIP_CONFIRM = (564, 347)
+SKIP_TEXT_REGION = (308, 208, 656, 279)
+SKIP_BUTTONS_REGION = (298, 303, 666, 388)
+SKIP_CONFIRM = (560, 345)
 # Game mất kết nối (giống Secret Shop, ảnh 15/11): dải xanh "There was a connection error..." -> chạm vào dải
 # (CONNECTION_TAP) để game kết nối lại. Phép nhận dải và các CONN_* nằm ở shared/steam_window.py.
 CONNECTION_RETAP = 3.0                   # dải vẫn còn thì chạm lại sau ngần ấy giây
@@ -153,9 +157,10 @@ DEFAULT_SIZE = (1280, 720)
 TAP_DELAY = (0.10, 0.20)
 TAP_JITTER = 0.15
 TAP_HOLD = (0.10, 0.20)
-# "Vị trí click ngẫu nhiên": lệch tối đa (x, y) trên khung chuẩn. Đo 25/11: mọi nút tool bấm rộng >= 145 và cao >= 44
-# (Start, Try again, Confirm, Select Team, Buy, Cancel), ô Leif 174 x 97 và cách ô Skystone 42 -> ±40 / ±10 vẫn nằm
-# trong nút, cách mép >= 30 ngang, >= 12 dọc.
+# "Vị trí click ngẫu nhiên": lệch tối đa (x, y) trên khung chuẩn. Đo lại 13/12 trên ảnh gốc 960x540: nút hẹp nhất là
+# Leave (~122 px) và Confirm kết quả (~126 px), mọi nút cao >= 45; ô Leif 172 x 96 và cách ô Skystone 43 -> ±40 / ±10
+# vẫn nằm trong nút nhưng sát mép: còn ~13 px ngang (mép phải Start khi tắt Quick Battle, Try again), >= 11 px dọc.
+# tests/test_multiscale.py kiểm cả 4 góc ô bấm trên mọi cỡ gốc.
 TAP_OFFSET = (40, 10)
 HISTORY = os.path.join(LOGS, 'history.csv')
 # Chẩn đoán (giống Secret Shop): luôn giữ ~15 giây khung hình gần nhất trong bộ nhớ (30 khung, mỗi 0.5 s, JPEG) và lưu
@@ -181,6 +186,19 @@ class StopRequested(Exception):
 
 class Finished(Exception):
     """Dừng bình thường (hết Energy, đạt giới hạn Leif...)."""
+
+
+def to_base(img):
+    """Thu ảnh về khung chuẩn như khi bot chụp (INTER_AREA; ảnh rộng hơn 16:9 giữ tỉ lệ, cao BASE_H). Đúng cỡ thì giữ nguyên."""
+    h, w = img.shape[:2]
+    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + 0.01 else (BASE_W, BASE_H)
+    return img if (w, h) == size else cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+
+
+def load_frame(path):
+    """Ảnh hiệu chỉnh (ảnh gốc nhiều cỡ, hoặc ảnh cũ đã lưu ở khung 966x543) thu về khung chuẩn; None nếu không đọc được."""
+    img = imread(path)
+    return None if img is None else to_base(img)
 
 
 # ================================================================== Cửa sổ game
@@ -1130,15 +1148,14 @@ class Recorder:
 
 # ================================================================== Tự kiểm tra (offline)
 def selftest():
-    """Kiểm tra nhận diện trên ảnh hiệu chỉnh (không đụng tới game)."""
+    """Kiểm tra nhận diện trên ảnh hiệu chỉnh (không đụng tới game). Mọi ảnh được thu về khung chuẩn như bot chụp."""
     v = Vision()
-    folder = os.path.join(CALIB, 'user_20261125')
 
-    def load(name):
-        img = imread(os.path.join(folder, name))
-        return cv2.resize(img, (BASE_W, BASE_H), interpolation=cv2.INTER_AREA)
+    def load(*parts):
+        return load_frame(os.path.join(CALIB, *parts))
 
-    ready, popup, other = load('ready.png'), load('purchase_energy.png'), load('sc_quests.png')
+    ready, popup, other = load('user_20261125', 'ready.png'), load('user_20261125', 'purchase_energy.png'), \
+        load('user_20261125', 'sc_quests.png')
     info = v.energy_popup(popup)
     checks = {
         'ready: ready': v.ready_state(ready) == 'ready',
@@ -1162,7 +1179,7 @@ def selftest():
     # Ô Leif không có viền (chưa chọn gì), icon vẫn đúng chỗ -> không được bấm Buy
     plain = popup.copy()
     plain[y0 - 8:y1 + 8, x0 - 8:x1 + 8] = popup[y0 - 8:y1 + 8, x0 - 8 + PE_STONE_DX:x1 + 8 + PE_STONE_DX]
-    plain[240:300, 295:360] = popup[240:300, 295:360]
+    plain[239:298, 293:358] = popup[239:298, 293:358]      # giữ lại icon Leif
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
     # Bản ghi một trận thắng 25/11: mỗi khung phải được nhận đúng màn (khung không liệt kê = đang đánh / chuyển cảnh)
@@ -1171,18 +1188,20 @@ def selftest():
               42: 'result', 43: 'try_again', 45: 'supporter', 47: 'ready', 48: 'ready'}
     loose = {36, 39, 44, 46}        # khung chuyển cảnh / hiệu ứng chạm che nút: chấp nhận None hoặc màn kề bên
     wrong = []
-    for path in sorted(glob.glob(os.path.join(rec, '0*.png'))):
+    paths = sorted(glob.glob(os.path.join(rec, '0*.png')))
+    for path in paths:
         n = int(os.path.basename(path)[:4])
-        got = v.screen(imread(path))
+        got = v.screen(load_frame(path))
         if n in loose:
             print(f'  frame {n:2d}: {got}')
         elif got != expect.get(n):
             wrong.append(f'{n}: {got} (expected {expect.get(n)})')
+    checks['record: frames found'] = len(paths) > 0
     checks['record: every frame classified'] = not wrong
     for w in wrong:
         print('  wrong frame', w)
     # Popup thật khi bấm Start lúc thiếu Energy (25/11): tiêu đề "Insufficient Energy"
-    live = imread(os.path.join(CALIB, 'live_20261125_energy', 'insufficient_energy.png'))
+    live = load('live_20261125_energy', 'insufficient_energy.png')
     checks['insufficient: is_energy_popup'] = v.is_energy_popup(live)
     checks['insufficient: leif_selected'] = v.energy_popup(live).leif_selected
     # Bản ghi vào màn xếp đội từ màn thông tin bàn đánh (25/11)
@@ -1190,44 +1209,44 @@ def selftest():
     want2 = {1: 'stage', 2: 'stage', 3: None, 4: 'supporter', 5: 'supporter', 7: 'ready'}
     for n, want in want2.items():
         path = glob.glob(os.path.join(rec2, f'{n:04d}_*.png'))[0]
-        checks[f'stage record frame {n}: {want}'] = v.screen(imread(path)) == want
+        checks[f'stage record frame {n}: {want}'] = v.screen(load_frame(path)) == want
     # Popup "Friend" mời kết bạn với supporter (25/11): nhận là 'friend', không nhầm với popup mua Energy (cũng Cancel)
-    friend = imread(os.path.join(CALIB, 'live_20261125_popups', 'friend_request.png'))
+    friend = load('live_20261125_popups', 'friend_request.png')
     checks['friend popup: friend'] = v.screen(friend) == 'friend'
     checks['energy popup: not friend'] = v.screen(popup) == 'energy_popup'
     # Màn xếp đội ở chế độ Quick Battling (25/11): nhận là 'quick', không phải 'ready' / màn lạ
-    quick = imread(os.path.join(CALIB, 'live_20261125_popups', 'quick_battling.png'))
+    quick = load('live_20261125_popups', 'quick_battling.png')
     checks['quick battling: quick'] = v.screen(quick) == 'quick'
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
     # Bàn Hard (26/11): ô chọn độ khó đẩy công tắc AUTO xuống thấp hơn
-    hard = imread(os.path.join(CALIB, 'live_20261126_hard', 'ready_hard.png'))
+    hard = load('live_20261126_hard', 'ready_hard.png')
     checks['hard stage: ready'] = v.screen(hard) == 'ready'
     checks['hard stage: auto on'] = v.auto_check(hard) == 'on'
     # ... và màn CLEAR không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn
-    checks['hard stage: clear'] = v.screen(imread(os.path.join(CALIB, 'live_20261126_hard', 'clear_top.png'))) == 'clear'
+    checks['hard stage: clear'] = v.screen(load('live_20261126_hard', 'clear_top.png')) == 'clear'
     # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua (26/11); popup không được nhầm với dải mất kết nối
-    story = os.path.join(CALIB, 'user_20261126_story')
-    scene = imread(os.path.join(story, 'story.png'))
+    story = 'user_20261126_story'
+    scene = load(story, 'story.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
-    checks['dark story scene: skip button'] = v.screen(imread(os.path.join(story, 'story2.png'))) == 'skip'
+    checks['dark story scene: skip button'] = v.screen(load(story, 'story2.png')) == 'skip'
     checks['battle cutscene: skip button'] = v.screen(
-        imread(os.path.join(CALIB, 'live_20261126_story', 'battle_cutscene.png'))) == 'skip'
+        load('live_20261126_story', 'battle_cutscene.png')) == 'skip'
     point = v.skip_point(scene)
-    checks['skip button: point on the button'] = point is not None and abs(point[0] - 922) <= 6
-    checks['skip popup: story_skip'] = v.screen(imread(os.path.join(story, 'skip_popup.png'))) == 'story_skip'
+    checks['skip button: point on the button'] = point is not None and abs(point[0] - 916) <= 6
+    checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup.png')) == 'story_skip'
     # Màn thông tin bàn Episode 3 (26/11): ảnh nền tối, thêm nút Trust Level bên trái 2 nút tròn
-    checks['dark stage info: stage'] = v.screen(imread(os.path.join(CALIB, 'live_20261126_ep3', 'stage_dark.png'))) == 'stage'
+    checks['dark stage info: stage'] = v.screen(load('live_20261126_ep3', 'stage_dark.png')) == 'stage'
     # Màn Ready chưa chọn supporter (25/11): không có công tắc AUTO -> vẫn chạy được
-    nosup = load('ready_no_supporter.png')
+    nosup = load('user_20261125', 'ready_no_supporter.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
     checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
     checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
     # Popup "Hero Friendship Level Increase" đè lên màn MVP (25/11): phải nhận là 'tap_close', không phải màn MVP
-    pop = imread(os.path.join(CALIB, 'live_20261125_popups', 'friendship_level_up.png'))
+    pop = load('live_20261125_popups', 'friendship_level_up.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
-    checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(540, 605)
+    checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
     # Bàn cốt truyện chưa qua lần đầu (11/12, giả lập): nút "Start Quest" viền vàng thay cho "Start"
-    sq = imread(os.path.join(CALIB, 'emu_20261211', 'ready_start_quest.png'))
+    sq = load('emu_20261211', 'ready_start_quest.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
     checks['start quest: auto on'] = v.auto_check(sq) == 'on'
     print(f'popup info: {info}')

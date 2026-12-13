@@ -6,7 +6,7 @@ import os
 import sys
 import zipfile
 
-from _common import FakeWindow, e7bot, report, scratch, temp_logs
+from _common import FakeWindow, e7bot, load_frame, report, scratch, temp_logs
 import app
 import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
 
@@ -55,7 +55,7 @@ def main():
     try:
         bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None,
                             diagnostics=True)
-        img = e7bot.imread(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'shop_1.png'))
+        img = load_frame(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'shop_1.png'))
         for _ in range(3):
             bot._remember(img)
             bot._recent_at = 0

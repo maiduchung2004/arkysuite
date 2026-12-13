@@ -11,6 +11,9 @@ Sub-commands (each takes --out FILE_OR_DIR to write somewhere else):
   assets     idle-forge/assets/*.png (forge.Vision.NAMES + the Android-only upgrade_button / mission_word of
              build_assets.ANDROID_ONLY) -> android/core/src/main/resources/idleforge/*.img + manifest.json (committed:
              the templates show only event UI, no player data). Same E7IM format and manifest as export_fixtures.py.
+             Plus mission_word_wide (Android only, see WIDE_CROPS): "Mission" cut from a 2400 x 1080 BlueStacks frame,
+             because the game draws frames 2400 px wide and wider a little softer and mission_word (cut from a PC
+             frame) scores only 0.67 there; the lock takes the better of the two.
              Also storage_digits.png (the digit samples of the storage line "N/cap", forge.load_digit_samples), kept
              3-channel like cv2.imread gives it; ForgeAssets loads it apart from the templates.
   synthetic  generated cases (no game pixels): BGR -> HSV saturation for the Challenge button style; the 3x3 Gaussian
@@ -18,15 +21,18 @@ Sub-commands (each takes --out FILE_OR_DIR to write somewhere else):
              samples, read by forge.read_storage_count (the oracle; it fails when a line meant to read does not)
              -> android/core/src/test/resources/parity/forge_synthetic.json (committed)
   expected   what forge.Vision reads on the local calib frames, after shifting forge.py's constants by layout group
-             exactly like core/forge/ForgeLayout.kt (and the offsets locked like ForgeVision.lock):
-               idle-forge/calib/phone/p0*.png (2400x1080; the *s.png copies are skipped), normalised to 1207x543 with
-               cv2 INTER_AREA like FrameNormalizer;  idle-forge/calib/user/*.png (966x543, layout = PC).
+             exactly like core/forge/ForgeLayout.kt (and the offsets locked like ForgeVision.lock), every frame brought
+             to the base height with build_assets.to_base (cv2 INTER_AREA like FrameNormalizer):
+               idle-forge/calib/phone/p0*.png (2400x1080 -> 1200x540; the *s.png copies are skipped);
+               idle-forge/calib/user/*.png (old 966x543 frames -> BASE_W x BASE_H, layout = PC).
              -> android/core/src/test/resources/fixtures/forge_expected.json (LOCAL ONLY: the fixtures folder is
              git-ignored; ForgeParityTest skips when the file or calib/ is missing)
-  digits     forge.read_storage_count on many more calib frames (x_off = (W - 966) // 2, the centre group):
-               calib/phone_rec (1206x543), calib/rec1 and calib/user (966x543), every 8th calib/rec1280 frame and
-               calib/user1280 / calib/challenge1280 (1280x720 -> 966x543 with cv2 INTER_AREA, like the PC tool),
-               calib/request/phone (2400x1080 -> 1207x543)
+  digits     forge.read_storage_count on many more calib frames (x_off = (W - BASE_W) // 2, the centre group), each
+             brought to the base height with build_assets.to_base like the PC tool:
+               calib/phone_rec (1206x543 -> 1199x540), calib/rec1 and calib/user (966x543 -> 960x540), every 8th
+               calib/rec1280 frame and calib/user1280 / calib/challenge1280 (1280x720 -> 960x540), calib/request/phone
+               (2400x1080 -> 1200x540), calib/native_20261213 (Steam, 4 sizes) and calib/native_bs_20261213
+               (BlueStacks; not the 4:3 / 16:10 frames, which :app crops to 16:9 and to_base stretches)
              -> android/core/src/test/resources/fixtures/forge_digits_expected.json (LOCAL ONLY, git-ignored;
              ForgeDigitsParityTest skips when the file or calib/ is missing)
 """
@@ -51,7 +57,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 import forge  # noqa: E402   (Vision and constants only)
-from build_assets import ANDROID_ONLY  # noqa: E402
+from build_assets import ANDROID_ONLY, to_base  # noqa: E402
 
 GENERATOR_VERSION = 1
 DEFAULT_ASSETS = os.path.join(ANDROID, 'core', 'src', 'main', 'resources', 'idleforge')
@@ -60,17 +66,24 @@ DEFAULT_EXPECTED = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fi
 DEFAULT_DIGITS = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fixtures', 'forge_digits_expected.json')
 DIGITS_NAME = 'storage_digits'
 CALIB = os.path.join(FORGE_DIR, 'calib')
-PC_W, PC_H = 966, 543
+PC_W, PC_H = forge.BASE_W, forge.BASE_H             # the base frame (shared/base_frame.py; ForgeLayout.PC_W / PC_H)
 
-# ForgeLayout.kt lock constants (spec section 2; template x on the PC basis frame calib/user/u17.png)
-TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 52, 18, 796, 235
+# ForgeLayout.kt lock constants (spec section 2; template x / y on the PC frames calib/native_20261213/main_*)
+TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 51, 18, 791, 233
 LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 
-# Layout group of each forge.py region (ForgeLayout.kt); WIDE = whole width when the frame is wider than 966
+# Android-only templates cut here (not by build_assets): name -> (calib frame, (x0, y0, x1, y1) on it after to_base).
+# mission_word_wide: "Mission" on a 2400 x 1080 frame (1200 x 540: x 1023 = MISSION_WORD_X + r 232); the game draws
+# frames 2400 px wide and wider softer than 16:9 ones, where mission_word scores 0.67 (this one 0.73 on 16:9 frames,
+# which never lock: the lock uses the better of the two).
+WIDE_CROPS = {'mission_word_wide': ('native_bs_20261213/main_lv5_locked_2400x1080.png', (1023, 57, 1059, 71))}
+
+# Layout group of each forge.py region (ForgeLayout.kt); WIDE = whole width when the frame is wider than PC_W
 GROUP = {
     'TITLE_REGION': 'TL', 'CRAFTING_LABEL_REGION': 'C', 'UPGRADE_HEADER_REGION': 'WIDE', 'TAP_CLOSE_REGION': 'C',
     'STORAGE_TITLE_REGION': 'C', 'SELL_ALL_REGION': 'C', 'LEVELUP_TITLE_REGION': 'C', 'CRAFTING_TITLE_REGION': 'C',
-    'REQUEST_TAB_REGION': 'C', 'CHALLENGE_TITLE_REGION': 'C', 'CHALLENGE_BTN_BAND': 'C', 'CHALLENGE_BTN_TEXT': 'C',
+    'REQUEST_TAB_REGION': 'C', 'REQUEST_FOOTER_REGION': 'C', 'CHALLENGE_TITLE_REGION': 'C', 'CHALLENGE_BTN_BAND': 'C',
+    'CHALLENGE_BTN_TEXT': 'C',
     'FULL_BADGE_REGION': 'C', 'FEVER_TEXT_REGION': 'C', 'UPGRADE_BADGE_BOX': 'COL', 'RETRY_REGION': 'COL',
     'RESULT_TITLE_REGION': 'C', 'MISSION_CARD': 'R', 'STAMINA_REGION': 'C', 'PRICE_ROW_REGION': 'WIDE',
     'PANEL_REGION': 'WIDE',
@@ -117,6 +130,16 @@ def cmd_assets(out_dir):
         write_e7im(os.path.join(out_dir, n + '.img'), img)
         manifest['files'][n + '.img'] = {'w': img.shape[1], 'h': img.shape[0], 'c': 3, 'bgr_md5': md5(img),
                                          'source': f'idle-forge/assets/{n}.png', 'source_sha256': sha256(path)}
+    for n, (rel, (x0, y0, x1, y1)) in WIDE_CROPS.items():
+        path = os.path.join(CALIB, rel)
+        full = imread(path)
+        if full is None:
+            raise FileNotFoundError(path)
+        img = np.ascontiguousarray(to_base(full)[y0:y1, x0:x1])
+        write_e7im(os.path.join(out_dir, n + '.img'), img)
+        manifest['files'][n + '.img'] = {'w': img.shape[1], 'h': img.shape[0], 'c': 3, 'bgr_md5': md5(img),
+                                         'source': f'build_assets.to_base(idle-forge/calib/{rel})[{y0}:{y1}, {x0}:{x1}]',
+                                         'source_sha256': sha256(path)}
     path = os.path.join(src, DIGITS_NAME + '.png')
     img = imread(path)                              # 3 identical channels; load_digit_samples reads channel 1
     if img is None:
@@ -149,8 +172,8 @@ def cmd_synthetic(out_file):
 
 
 # storage lines: (text, frame width); the line is built from the digit samples at an 11 px pitch
-STORAGE_LINES = (('85/380', PC_W), ('0/300', PC_W), ('300/300', PC_W), ('99/1000', PC_W), ('999/1280', PC_W), ('47/120', 1206),
-                 ('9/96', 1207), ('12/', PC_W), ('1/2/3', PC_W), ('50/40', PC_W), ('', PC_W))
+STORAGE_LINES = (('85/380', PC_W), ('0/300', PC_W), ('300/300', PC_W), ('99/1000', PC_W), ('999/1280', PC_W), ('47/120', 1200),
+                 ('9/96', 1201), ('12/', PC_W), ('1/2/3', PC_W), ('50/40', PC_W), ('', PC_W))
 STORAGE_BG = 230                                    # light background: ink 25, under DIGIT_INK
 
 
@@ -176,7 +199,7 @@ def glyph_cells():
 
 
 def storage_frame(text, W, cells):
-    """A W x 543 BGR frame of STORAGE_BG with the line drawn (green = 255 - ink) in the centre-group region."""
+    """A W x PC_H BGR frame of STORAGE_BG with the line drawn (green = 255 - ink) in the centre-group region."""
     x0, y0, x1, y1 = forge.STORAGE_COUNT_REGION
     ink = np.zeros((y1 - y0, x1 - x0), np.float32)
     x = 2
@@ -222,12 +245,12 @@ def digit_cases(rng):
 
 
 # ---------------------------------------------------------------------------------------------------------- expected
-# price-arrow x positions for card_changed: inside 0..966 on every layout (ax 30 checks the left clamp)
+# price-arrow x positions for card_changed: inside 0..PC_W on every layout (ax 30 checks the left clamp)
 PAIR_AX = (30, 120, 300, 500, 700, 900)
 
 
 def apply_layout(W, tl, col, r):
-    """Shift forge.py's constants like ForgeLayout.of(W, tl, col, r); a 966-wide frame keeps the PC values."""
+    """Shift forge.py's constants like ForgeLayout.of(W, tl, col, r); a PC_W-wide frame keeps the PC values."""
     for k, v in ORIG.items():
         setattr(forge, k, v)
     if W == PC_W:
@@ -249,11 +272,11 @@ def lock(v, im):
     if W < PC_W:
         return {'status': 'unsupported'}
     m = {}
-    for key, name, region in (('title', 'title', (0, 0, int(W * 0.4), 60)),
-                              ('upgrade_button', 'upgrade_button', (0, 250, int(W * 0.3), 420)),
-                              ('mission_word', 'mission_word', (int(W * 0.6), 30, W, 100)),
-                              ('crafting_label', 'crafting_label', (0, 455, W, 500))):
-        s, (x, y) = v.best(im, v.t[name], region)
+    for key, names, region in (('title', ('title',), (0, 0, int(W * 0.4), 60)),
+                               ('upgrade_button', ('upgrade_button',), (0, 248, int(W * 0.3), 418)),
+                               ('mission_word', ('mission_word', 'mission_word_wide'), (int(W * 0.6), 29, W, 100)),
+                               ('crafting_label', ('crafting_label',), (0, 452, W, 498))):
+        s, (x, y) = max((v.best(im, v.t[n], region) for n in names), key=lambda b: b[0])
         m[key] = {'score': r6(s), 'x': int(x), 'y': int(y)}
     out = {'matches': m, 'c': (W - PC_W) // 2}
     if min(e['score'] for e in m.values()) < LOCK_THRESHOLD:
@@ -302,6 +325,8 @@ def cmd_expected(out_file):
     v = forge.Vision()
     for n in ANDROID_ONLY:
         v.t[n] = imread(os.path.join(FORGE_DIR, 'assets', n + '.png'))
+    for n, (rel, (x0, y0, x1, y1)) in WIDE_CROPS.items():
+        v.t[n] = np.ascontiguousarray(to_base(imread(os.path.join(CALIB, rel)))[y0:y1, x0:x1])
     frames = []
     phone = [p for p in sorted(glob.glob(os.path.join(CALIB, 'phone', 'p0*.png'))) if not p.endswith('s.png')]
     user = sorted(glob.glob(os.path.join(CALIB, 'user', '*.png')))
@@ -311,10 +336,7 @@ def cmd_expected(out_file):
     loaded = []
     for p in phone + user:
         full = imread(p)
-        h, w = full.shape[:2]
-        im = full
-        if h != PC_H:
-            im = cv2.resize(full, (round(w * PC_H / h), PC_H), interpolation=cv2.INTER_AREA)
+        im = to_base(full)
         loaded.append((p, full, im))
         if p in phone:
             apply_layout(PC_W, 0, 0, 0)
@@ -372,21 +394,21 @@ def cmd_expected(out_file):
 def cmd_digits(out_file):
     samples = forge.load_digit_samples()
     sets = [('phone_rec', 1), ('rec1', 1), ('user', 1), ('rec1280', 8), ('user1280', 1), ('challenge1280', 1),
-            ('request/phone', 1)]          # request/phone: 2400x1080 shots, two with a 4-digit line (1080/1370)
+            ('request/phone', 1),          # request/phone: 2400x1080 shots, two with a 4-digit line (1080/1370)
+            ('native_20261213', 1), ('native_bs_20261213', 1)]
     frames = []
     for folder, step in sets:
         paths = sorted(glob.glob(os.path.join(CALIB, folder, '*.png')))[::step]
         for p in paths:
             full = imread(p)
             h, w = full.shape[:2]
-            im = full
-            if h != PC_H:                           # 16:9 recordings -> 966 x 543 like the PC tool (not 965)
-                nw = PC_W if abs(w * PC_H / h - PC_W) < 2 else round(w * PC_H / h)
-                im = cv2.resize(full, (nw, PC_H), interpolation=cv2.INTER_AREA)
+            if w / h < PC_W / PC_H - 0.01:
+                continue                            # 4:3 / 16:10 (bars top and bottom): :app crops, to_base stretches
+            im = to_base(full)                      # like the PC tool (16:9 -> PC_W x PC_H, wider: height PC_H)
             off = (im.shape[1] - PC_W) // 2
             got = forge.read_storage_count(im, samples, off)
             frames.append({'file': os.path.relpath(p, FORGE_DIR).replace('\\', '/'), 'w': im.shape[1],
-                           'resized': h != PC_H, 'md5': md5(im), 'count': list(got) if got else None})
+                           'resized': im is not full, 'md5': md5(im), 'count': list(got) if got else None})
     if not frames:
         raise SystemExit(f'no calib frames under {CALIB}')
     read = sum(1 for f in frames if f['count'])

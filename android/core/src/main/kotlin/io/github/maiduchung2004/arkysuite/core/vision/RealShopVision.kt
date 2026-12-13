@@ -1,21 +1,32 @@
 package io.github.maiduchung2004.arkysuite.core.vision
 
 import io.github.maiduchung2004.arkysuite.core.bot.Item
+import io.github.maiduchung2004.arkysuite.core.geometry.FrameMode
+import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
+import io.github.maiduchung2004.arkysuite.core.geometry.WideFrame
 import io.github.maiduchung2004.arkysuite.core.image.FImg
 import io.github.maiduchung2004.arkysuite.core.image.Gray
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.ocr.GlyphReader
 import io.github.maiduchung2004.arkysuite.core.ocr.NumberReader
+import io.github.maiduchung2004.arkysuite.core.ocr.Segmenter
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Port of e7bot.Vision + the numpy helpers of ShopBot (SPEC.md 1.5 port notes). Frames are base frames
- * (layout.baseW x 543, BGR). Thread-safe: the only state is a one-entry cache each of the shop mark and the coin
+ * (layout.baseW x layout.baseH, BGR). Thread-safe: the only state is a one-entry cache each of the shop mark and the coin
  * search (keyed by frame identity; an Img is immutable once built).
  */
-class RealShopVision(val assets: ShopAssets, override val layout: ShopLayout = ShopLayout.PC) : ShopVision {
+class RealShopVision(
+    val assets: ShopAssets,
+    override val layout: ShopLayout = ShopLayout.PC,
+    /** The WIDE balance rules (SPEC.md 2.3): Gold and Skystone read in the box cut after the number, the Skystone in
+     *  the better phase of a [WideFrame]. Set by [forGeometry] for a WIDE geometry only. (The second try in
+     *  [WideFrame.hudAlt], of the Gold and off WIDE of the Skystone, is not WIDE only.) */
+    val wide: Boolean = false,
+) : ShopVision {
 
     val numbers = NumberReader(assets.digits, GlyphReader(assets.glyphs))
     private val resGoldRmb: FImg = ColorChecks.redMinusBlue(assets.resGold, assets.resGold.height)
@@ -175,8 +186,10 @@ class RealShopVision(val assets: ShopAssets, override val layout: ShopLayout = S
         return Pair(g, s)
     }
 
-    override fun resourceBoxes(img: Img): Pair<Rect, Rect>? {
-        val (g, s) = resourceIcons(img)
+    override fun resourceBoxes(img: Img): Pair<Rect, Rect>? = resourceBoxes(resourceIcons(img))
+
+    private fun resourceBoxes(icons: Pair<Match, Match>): Pair<Rect, Rect>? {
+        val (g, s) = icons
         if (g.score < ShopLayout.GOLD_ICON_MIN || s.score < ShopLayout.STONE_ICON_MIN) return null
         val gap = s.x - g.x
         if (!(gap > 60 && gap < 400)) return null
@@ -186,15 +199,59 @@ class RealShopVision(val assets: ShopAssets, override val layout: ShopLayout = S
         return Pair(gold, stone)
     }
 
+    /**
+     * A number is read in its [resourceBoxes] box, cut just after the number (Segmenter.cutAfterNumber) when [wide]
+     * is set (SPEC.md 2.3); otherwise the whole box, as on the PC.
+     */
+    private fun readNumber(img: Img, box: Rect, expected: Long?): Long? = numbers.read(img, cut(img, box), expected)
+
+    private fun cut(img: Img, box: Rect): Rect = if (wide) Segmenter.cutAfterNumber(img, box) else box
+
+    /**
+     * After [readNumber] gave null on [img]: when [img] is a [WideFrame], again in its [WideFrame.hudAlt] band with
+     * its own box ([which] 0 Gold, 1 Skystone; cut when [wide]) (SPEC.md 2.3). The second read keeps the full rule of
+     * [NumberReader.read], so it never accepts more than the first.
+     */
+    private fun readOtherPhase(img: Img, which: Int, expected: Long?): Long? {
+        val alt = (img as? WideFrame)?.hudAlt ?: return null
+        val altBoxes = resourceBoxes(resourceIcons(alt)) ?: return null
+        return readNumber(alt, if (which == 0) altBoxes.first else altBoxes.second, expected)
+    }
+
+    /**
+     * The Skystone. [wide]: in the [WideFrame.hudAlt] band instead of [img] when the stone icon matches better there
+     * (SPEC.md 2.3: the number is then on the other screen column phase, sharp in the band). Otherwise on [img], then
+     * [readOtherPhase] when that gives null (a LETTERBOX tablet: an "8" 0.007 from "6" on one phase at 1512 x 1080).
+     */
+    private fun readStone(img: Img, icons: Pair<Match, Match>, box: Rect, expected: Long?): Long? {
+        val alt = if (wide) (img as? WideFrame)?.hudAlt else null
+        if (alt != null) {
+            val altIcons = resourceIcons(alt)
+            val altBox = resourceBoxes(altIcons)?.second
+            if (altBox != null && altIcons.second.score > icons.second.score) return readNumber(alt, altBox, expected)
+            return readNumber(img, box, expected)
+        }
+        return readNumber(img, box, expected) ?: readOtherPhase(img, 1, expected)
+    }
+
+    /**
+     * The Gold: on [img], then [readOtherPhase] when that gives null (SPEC.md 2.3: a blurred "5" of a 9-digit Gold on
+     * a WIDE frame, or an "8" near a "6" on a LETTERBOX tablet, can fall under a reader's margin on one phase and read
+     * sure on the other).
+     */
+    private fun readGold(img: Img, box: Rect, expected: Long?): Long? =
+        readNumber(img, box, expected) ?: readOtherPhase(img, 0, expected)
+
     override fun readResources(img: Img, expectGold: Long?, expectStone: Long?): Resources {
-        val boxes = resourceBoxes(img) ?: return Resources(null, null)
-        return Resources(numbers.read(img, boxes.first, expectGold), numbers.read(img, boxes.second, expectStone))
+        val icons = resourceIcons(img)
+        val boxes = resourceBoxes(icons) ?: return Resources(null, null)
+        return Resources(readGold(img, boxes.first, expectGold), readStone(img, icons, boxes.second, expectStone))
     }
 
     override fun readResource(img: Img, which: Int, expected: Long?): Long? {
-        val boxes = resourceBoxes(img) ?: return null
-        val box = if (which == 0) boxes.first else boxes.second
-        return numbers.read(img, box, expected)
+        val icons = resourceIcons(img)
+        val boxes = resourceBoxes(icons) ?: return null
+        return if (which == 0) readGold(img, boxes.first, expected) else readStone(img, icons, boxes.second, expected)
     }
 
     // ------------------------------------------------------------------------------------------------ motion
@@ -236,5 +293,11 @@ class RealShopVision(val assets: ShopAssets, override val layout: ShopLayout = S
         var s = 0L
         for (i in a.data.indices) s += abs((a.data[i].toInt() and 0xFF) - (b.data[i].toInt() and 0xFF))
         return s.toDouble() / a.data.size
+    }
+
+    companion object {
+        /** The vision a Secret Shop session uses on the frames of [g]: its layout width, [wide] for a WIDE geometry. */
+        fun forGeometry(assets: ShopAssets, g: Geometry): RealShopVision =
+            RealShopVision(assets, g.layout(), wide = g.mode == FrameMode.WIDE)
     }
 }

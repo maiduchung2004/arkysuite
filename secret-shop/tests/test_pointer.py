@@ -2,7 +2,7 @@
 import sys
 import time
 
-from _common import Done, FakeWindow, e7bot, report, temp_logs
+from _common import Done, FakeWindow, e7bot, load_frame, report, temp_logs
 
 
 def make_bot(cursor):
@@ -85,7 +85,7 @@ def main():
 
     # đang chờ chuột thì người dùng đóng popup mua -> không bấm Confirm vào màn hình khác
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
-    win.frames['popup'] = e7bot.imread(f'{e7bot.ROOT}/calib/popup_buy.png')
+    win.frames['popup'] = load_frame(f'{e7bot.ROOT}/calib/popup_buy.png')
     win.pos = 'popup'
     bot.watch_pointer()
     time.sleep(0.1)

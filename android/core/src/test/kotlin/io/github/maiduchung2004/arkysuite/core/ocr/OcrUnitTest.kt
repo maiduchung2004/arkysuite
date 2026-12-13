@@ -7,6 +7,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** SPEC.md 6.1.7: the tests/test_numbers.py cases and the NumberReader accept rules. */
@@ -18,8 +19,9 @@ class OcrUnitTest {
         return VisionFixtures.png("images/ss/$name")
     }
 
-    private class StubGlyphs(t: GlyphTemplates, val answer: Long?) : GlyphReader(t) {
-        override fun read(img: Img, box: Rect): Long? = answer
+    /** A glyph reader that reads [answer] with the digit margins [gaps] (null: none) wherever it looks. */
+    private class StubGlyphs(t: GlyphTemplates, val answer: Long?, val gaps: List<Double>? = null) : GlyphReader(t) {
+        override fun readEx(img: Img, box: Rect): Pair<Long?, List<Double>?> = Pair(answer, if (answer == null) null else gaps)
     }
 
     @Test
@@ -33,7 +35,56 @@ class OcrUnitTest {
         assertEquals(true, k.sure)
         assertEquals(171_184_100L, v.numbers.glyphs.read(img, box))
         assertNull(v.numbers.read(img, box))
+        // the read box is cut on bright columns, not on the kNN tokens: the whole number stays in it, still vetoed
+        val cut = Segmenter.cutAfterNumber(img, box)
+        assertEquals(171_184_100L, v.numbers.glyphs.read(img, cut))
+        val wide = RealShopVision(assets, wide = true)
+        assertNull(wide.readResources(img).gold)
+        assertEquals(24_174L, wide.readResources(img).skystone)
+        assertNull(v.readResources(img).gold)
         assertEquals(24_174L, v.readResources(img).skystone)
+    }
+
+    @Test
+    fun cutAfterNumber() {
+        // bright columns (255) on black, rows 0..9: a "number" at 3..5 and 12..13 (gap 6), art from 13 + END_GAP on
+        val w = 60
+        fun img(vararg cols: Int): Img {
+            val d = ByteArray(w * 10 * 3)
+            for (x in cols) for (y in 0 until 10) for (c in 0 until 3) d[(y * w + x) * 3 + c] = 255.toByte()
+            return Img(w, 10, 3, d)
+        }
+        val box = Rect(0, 0, w, 10)
+        val art = 13 + OcrConst.END_GAP + 1
+        assertEquals(Rect(0, 0, 14 + OcrConst.END_PAD, 10), Segmenter.cutAfterNumber(img(3, 4, 5, 12, 13, art), box))
+        // a run one column shorter than END_GAP stays inside the number
+        assertEquals(Rect(0, 0, art + OcrConst.END_PAD, 10), Segmenter.cutAfterNumber(img(3, 4, 5, 12, 13, art - 1), box))
+        // blank columns before the number do not end it; never wider than the box; no bright column: the box as it is
+        assertEquals(box, Segmenter.cutAfterNumber(img(50, 55, 59), box))
+        assertEquals(box, Segmenter.cutAfterNumber(img(), box))
+    }
+
+    @Test
+    fun dimmedLastGroupIsNotReadAsAPrefix() {
+        // a fade that takes the last group of "138,191,818" below WHITE_THRESHOLD but not the rest: kNN no longer sees
+        // it and reads "138,191"; the cut keeps the dimmed digits in the box (CUT_THRESHOLD), the glyph reader finds
+        // them there and vetoes the read
+        val src = frame("shop_covenant.png")
+        val box = RealShopVision(assets).resourceBoxes(src)!!.first
+        val lastComma = Segmenter.segment(src, box)!!.tokens.last { it is Token.Comma }
+        val data = src.data.copyOf()
+        for (y in box.y0 until box.y1) for (x in box.x0 + lastComma.x0 until box.x1) for (c in 0 until 3) {
+            val i = (y * src.width + x) * 3 + c
+            data[i] = ((data[i].toInt() and 0xFF) * 150 / 255).toByte()
+        }
+        val img = Img(src.width, src.height, 3, data)
+        val v = RealShopVision(assets, wide = true)
+        val cut = Segmenter.cutAfterNumber(img, box)
+        val k = v.numbers.readKnnEx(img, cut)
+        assertEquals(138_191L, k.value)
+        assertEquals(true, k.sure)
+        assertTrue(v.numbers.glyphs.read(img, cut) != 138_191L)
+        assertNull(v.readResources(img).gold)
     }
 
     @Test
@@ -61,6 +112,69 @@ class OcrUnitTest {
         assertNull(reader(null).read(img, box))
         assertNull(reader(null).read(img, box, accept = 1L))
         assertEquals(138_191_818L, reader(null).read(img, box, accept = 138_191_818L))
+    }
+
+    /**
+     * kNN samples of [img]'s own Gold digits (each digit's exact vector with its label, so its distance is 0) plus one
+     * sample of another label at mean L1 [margin] from the digit at [index]: that digit's kNN margin is [margin].
+     */
+    private fun knnWithMargin(img: Img, box: Rect, index: Int, margin: Float): KnnSamples {
+        val digits = Segmenter.segment(img, box)!!.tokens.filterIsInstance<Token.Digit>()
+        val text = v0().numbers.readKnnEx(img, box).value.toString()
+        val dim = OcrConst.GLYPH_W * OcrConst.GLYPH_H
+        val vecs = digits.map { it.vec } + listOf(FloatArray(dim) { digits[index].vec[it] + margin })
+        val wrong = (text[index].digitToInt() + 1) % 10
+        val labels = text.map { it.digitToInt().toByte() } + listOf(wrong.toByte())
+        val x = FloatArray(vecs.size * dim)
+        for ((i, vec) in vecs.withIndex()) vec.copyInto(x, i * dim)
+        return KnnSamples(vecs.size, dim, labels.toByteArray(), x)
+    }
+
+    private fun v0() = RealShopVision(assets)
+
+    @Test
+    fun unsureKnnDigitAcceptedOnlyWhenGlyphReaderAgrees() {
+        // 13/12, BlueStacks 1920 x 1080: a "5" of the Gold 0.012 from "6" (under MIN_MARGIN 0.02), the glyph reader
+        // right and sure: read with AGREE_MARGIN 0.01 (ocr.py); null in the old rule. Here the "3" of 138,191,818 at 0.015
+        val img = frame("shop_covenant.png")
+        val box = v0().resourceBoxes(img)!!.first
+        fun reader(margin: Float, glyph: Long?) = NumberReader(knnWithMargin(img, box, 1, margin), StubGlyphs(assets.glyphs, glyph))
+        val k = reader(0.015f, null).readKnnEx(img, box)
+        assertEquals(138_191_818L, k.value)
+        assertEquals(false, k.sure)
+        assertEquals(0.015, k.margins[1], 1e-4)
+        assertEquals(138_191_818L, reader(0.015f, 138_191_818L).read(img, box))
+        // under AGREE_MARGIN: null even when both agree
+        assertNull(reader(0.005f, 138_191_818L).read(img, box))
+        // the glyph reader reads another number or nothing: an unsure kNN is never accepted, even the expected value
+        assertNull(reader(0.015f, 138_191_817L).read(img, box, accept = 138_191_818L))
+        assertNull(reader(0.015f, null).read(img, box, accept = 138_191_818L))
+        // sure kNN: the accept rule as before
+        assertEquals(138_191_818L, reader(0.05f, null).read(img, box, accept = 138_191_818L))
+    }
+
+    @Test
+    fun glyphSureDigitNeedsNoKnnMargin() {
+        // 13/12, BlueStacks 1512 x 1080, Gold 205,452,924 after 3 refreshes: the "5"s at kNN margin 0.009 / 0.023 from
+        // "6", glyph margin 0.076 / 0.092 (GLYPH_SURE 0.06): read (ocr.py GLYPH_SURE); null in the old rule. Here the
+        // "3" of 138,191,818 at kNN 0.005, under AGREE_MARGIN
+        val img = frame("shop_covenant.png")
+        val box = v0().resourceBoxes(img)!!.first
+        fun gaps(at1: Double) = List(9) { if (it == 1) at1 else 0.2 }
+        fun reader(glyph: Long?, g: List<Double>?) =
+            NumberReader(knnWithMargin(img, box, 1, 0.005f), StubGlyphs(assets.glyphs, glyph, g))
+        assertEquals(138_191_818L, reader(138_191_818L, gaps(0.07)).read(img, box))
+        // the glyph reader less sure of that digit, no glyph margins, another digit count or another number: null
+        assertNull(reader(138_191_818L, gaps(0.05)).read(img, box))
+        assertNull(reader(138_191_818L, null).read(img, box))
+        assertNull(reader(138_191_818L, gaps(0.07).dropLast(1)).read(img, box))
+        assertNull(reader(138_191_817L, gaps(0.07)).read(img, box, accept = 138_191_818L))
+        assertNull(reader(null, null).read(img, box, accept = 138_191_818L))
+        // the rule itself
+        assertTrue(NumberReader.agrees(listOf(0.009, 0.003), listOf(0.076, 0.092)))
+        assertTrue(NumberReader.agrees(listOf(0.012, 0.03), listOf(0.05, 0.05)))
+        assertTrue(!NumberReader.agrees(listOf(0.007, 0.03), listOf(0.043, 0.2)))
+        assertTrue(!NumberReader.agrees(listOf(0.03, 0.03), listOf(0.2)))
     }
 
     @Test

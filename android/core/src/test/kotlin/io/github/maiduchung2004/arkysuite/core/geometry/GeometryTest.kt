@@ -2,9 +2,11 @@ package io.github.maiduchung2004.arkysuite.core.geometry
 
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.image.Resize
 import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
 import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
+import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.int
@@ -23,6 +25,36 @@ import kotlin.random.Random
 class GeometryTest {
 
     // ------------------------------------------------------------------------------------- fixtures (local only)
+
+    /**
+     * RealShopVision.readGold on a non-WIDE vision (SPEC.md 2.3): Gold the base frame cannot read (its number blanked)
+     * is read in [WideFrame.hudAlt] (here the frame's own top rows); the same pixels as a plain Img read null.
+     */
+    @Test
+    fun goldSecondTryInHudBand_notWideOnly() {
+        val doc = VisionFixtures.fixturesOrSkip()
+        val v = RealShopVision(ShopAssets.shared)
+        assertTrue(!v.wide)
+        val rows = FrameNormalizer.HUD_ROWS
+        var n = 0
+        for (e in doc["images"].arr().take(40)) {
+            val m = e.obj()
+            val gold = m["truth"]?.obj()?.get("gold").long() ?: continue
+            val base = VisionFixtures.png(m["base"] as String)
+            if (v.readResource(base, 0, null) != gold) continue
+            val box = v.resourceBoxes(base)!!.first
+            val data = base.data.copyOf()
+            for (y in box.y0 until box.y1) for (x in box.x0 until box.x1) for (c in 0 until 3) data[(y * base.width + x) * 3 + c] = 0
+            val band = Img(base.width, rows, 3, base.data.copyOf(base.width * rows * 3))
+            val plain = Img(base.width, base.height, 3, data)
+            assertNull("${m["name"]}: blanked Gold read", v.readResource(plain, 0, null))
+            val frame = WideFrame(base.width, base.height, 3, data, band)
+            assertEquals("${m["name"]}: Gold from the band", gold, v.readResource(frame, 0, null))
+            assertEquals("${m["name"]}: Gold from the band (both)", gold, v.readResources(frame).gold)
+            n++
+        }
+        assertTrue("no fixture frame with a readable Gold", n > 0)
+    }
 
     @Test
     fun fixtureFrames() {
@@ -109,8 +141,8 @@ class GeometryTest {
         assertTrue("rect ${g.content} vs ($x,$y,$w,$h)",
             abs(g.content.x - x) <= 2 && abs(g.content.y - y) <= 2 && abs(g.content.w - w) <= 2 && abs(g.content.h - h) <= 2)
         val base = FrameNormalizer().normalize(frame, g)
-        assertEquals(966, base.width)
-        assertEquals(543, base.height)
+        assertEquals(ShopLayout.PC_W, base.width)
+        assertEquals(ShopLayout.PC_H, base.height)
     }
 
     @Test
@@ -135,6 +167,39 @@ class GeometryTest {
         check(picture(1440, 1080, 4), FrameMode.LETTERBOX, 0, 135, 1440, 810)
     }
 
+    /**
+     * LETTERBOX with a scale above 1 and a capture row under the picture: the second HUD band (SPEC.md 2.3) is the top
+     * HUD_ROWS rows of the whole content resized one capture row lower (same scale), on the area-table path (1512 wide,
+     * the 3:2 tablet) and the box path (1920 wide, scale 2). No band without a row under the content or at scale 1.
+     */
+    @Test
+    fun letterboxSecondHudBand() {
+        val rows = FrameNormalizer.HUD_ROWS
+        for ((pw, fh) in listOf(1512 to 1080, 1920 to 1200)) {
+            val ph = Math.round(pw * 9.0 / 16).toInt()
+            val frame = embed(picture(pw, ph, pw), pw, fh, 0, (fh - ph) / 2)
+            val g = GeometryDetector.detect(frame, 1.0)!!
+            assertEquals(FrameMode.LETTERBOX, g.mode)
+            val img = FrameNormalizer().normalize(frame, g)
+            assertTrue("${pw}x$fh: no second HUD band", img is WideFrame)
+            val alt = (img as WideFrame).hudAlt
+            val c = g.content
+            val want = Resize.areaU8(frame, c.x, c.y + 1, c.w, c.h, g.baseW, g.baseH)
+            assertEquals(g.baseW, alt.width)
+            assertEquals(rows, alt.height)
+            assertTrue("${pw}x$fh: band != top rows of the shifted resize",
+                alt.data.contentEquals(want.data.copyOf(g.baseW * rows * 3)))
+            assertTrue("${pw}x$fh: band equals the base frame", !alt.data.contentEquals(img.data.copyOf(g.baseW * rows * 3)))
+        }
+        // the picture down to the last row (no bar under it) and scale 1: no band
+        val full = picture(1920, 1080, 9)
+        assertTrue(FrameNormalizer().normalize(full, GeometryDetector.detect(full, 1.0)!!) !is WideFrame)
+        val one = embed(picture(960, 540, 10), 960, 600, 0, 30)
+        val g1 = GeometryDetector.detect(one, 1.0)!!
+        assertEquals(IntRect(0, 30, 960, 540), g1.content)
+        assertTrue(FrameNormalizer().normalize(one, g1) !is WideFrame)
+    }
+
     @Test
     fun syntheticRejects() {
         assertNull("black frame", GeometryDetector.detect(Img(1920, 1080, 3, ByteArray(1920 * 1080 * 3)), 1.0))
@@ -148,12 +213,12 @@ class GeometryTest {
         val g = GeometryDetector.detect(picture(2400, 1080, 6), 1.0, mapOf("TOPBAR_REGION" to Anchor.RIGHT))!!
         assertEquals(FrameMode.WIDE, g.mode)
         assertEquals(IntRect(0, 0, 2400, 1080), g.content)
-        assertEquals(1207, g.baseW)
+        assertEquals(1200, g.baseW)                                 // round(2400 * PC_H / 1080)
         val layout = g.layout(mapOf("TOPBAR_REGION" to Anchor.RIGHT, "ICON_REGION" to Anchor.LEFT))
-        assertEquals(380 + 241, layout.TOPBAR_REGION.x0)
-        assertEquals(1207, layout.TOPBAR_REGION.x1)
-        assertEquals(405, layout.ICON_REGION.x0)
-        assertEquals(165 + 120, layout.REFRESH_BTN.first)           // default CENTER: + (1207 - 966) / 2
+        assertEquals(377 + 240, layout.TOPBAR_REGION.x0)
+        assertEquals(1200, layout.TOPBAR_REGION.x1)
+        assertEquals(402, layout.ICON_REGION.x0)
+        assertEquals(164 + 120, layout.REFRESH_BTN.first)           // default CENTER: + (1200 - PC_W) / 2
     }
 
     @Test
@@ -163,13 +228,13 @@ class GeometryTest {
         val (x0, y0) = g.toDevice(0.0, 0.0)
         assertEquals(320f, x0, 1e-3f)
         assertEquals(0f, y0, 1e-3f)
-        val (x1, y1) = g.toDevice(966.0, 543.0)
+        val (x1, y1) = g.toDevice(ShopLayout.PC_W.toDouble(), ShopLayout.PC_H.toDouble())
         assertEquals(2880f, x1, 1e-3f)
         assertEquals(1440f, y1, 1e-3f)
         val r = Random(7)
         repeat(10_000) {
-            val bx = r.nextDouble(0.0, 966.0)
-            val by = r.nextDouble(0.0, 543.0)
+            val bx = r.nextDouble(0.0, ShopLayout.PC_W.toDouble())
+            val by = r.nextDouble(0.0, ShopLayout.PC_H.toDouble())
             val (dx, dy) = g.toDevice(bx, by)
             val back = g.toBase(dx, dy)
             assertNotNull(back)
@@ -181,5 +246,19 @@ class GeometryTest {
         assertEquals("2400x1080:PILLARBOX:240,0,1920,1080", g.key)
         assertTrue(!g.tooSmall)
         assertTrue(Geometry(1280, 720, 1.0, IntRect(0, 0, 900, 506), FrameMode.FULL_16_9).tooSmall)
+    }
+
+    @Test
+    fun sameCapture_needsSameSizeAndScale() {
+        // locked on 2400x1080 (capture 2400x1080, scale 1); CaptureFrameSource computes the scale as bufW / gameW
+        val g = Geometry(2400, 1080, 2400.0 / 2400, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
+        assertTrue(g.sameCapture(2400, 1080, 2400.0 / 2400))
+        // 3200x1440 is captured at 2400x1080 too (height capped at 1080), at scale 0.75: not the same capture
+        assertTrue(!g.sameCapture(2400, 1080, 2400.0 / 3200))
+        assertTrue(!g.sameCapture(2340, 1080, 1.0))
+        // the same capture at 0.75: a tap at base (600, 270) maps to other device px than at scale 1
+        val q = Geometry(2400, 1080, 2400.0 / 3200, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
+        assertTrue(q.sameCapture(2400, 1080, 2400.0 / 3200))
+        assertTrue(g.toDevice(600.0, 270.0) != q.toDevice(600.0, 270.0))
     }
 }

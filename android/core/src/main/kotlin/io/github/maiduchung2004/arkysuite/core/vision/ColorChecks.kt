@@ -5,7 +5,7 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import kotlin.math.max
 import kotlin.math.min
 
-/** Colour rules that need no template (steam_window.py 129-141, e7bot.py 241-242). Base-frame BGR images. */
+/** Colour rules that need no template (steam_window.py connection_band / connection_plain, e7bot.py find_resource_boxes red_minus_blue). Base-frame BGR images. */
 object ColorChecks {
     /**
      * The game's "connection error" band: bright grey top / bottom edges across the whole width and a blue row.

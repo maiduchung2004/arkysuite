@@ -2,7 +2,7 @@
 
 - Chụp màn hình ngầm bằng PrintWindow (cửa sổ game có thể bị che, không cần focus).
 - Click ngầm bằng PostMessage vào cửa sổ game (không chiếm chuột thật).
-- Mọi tọa độ tính trên khung chuẩn 966x543 rồi quy đổi theo kích thước cửa sổ hiện tại,
+- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ hiện tại,
   nên có thể đổi kích thước cửa sổ game bất cứ lúc nào.
 """
 from __future__ import annotations
@@ -46,33 +46,37 @@ DATA = os.path.join(_LOCAL, 'Arkysuite', 'secret-shop') if _LOCAL else LEGACY_DA
 ASSETS = os.path.join(ROOT, 'assets')
 LOGS = os.path.join(DATA, 'logs')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn 966x543: steam_window.BASE_W / BASE_H)
+# ---------------------------------------------------------------- Bố cục (khung chuẩn steam_window.BASE_W x BASE_H)
+# Đổi từ khung cũ 966x543 sang 960x540 (12/12/2026): điểm bấm làm tròn theo tỉ lệ, vùng tìm mẫu nới ra ngoài, ô bấm thu
+# vào trong; các mốc đo lại trên ảnh chụp gốc calib/native_20261212 (shop_top / shop_bottom / popup_*_960x540 đúng
+# khung chuẩn, đối chiếu ảnh 1280x720 / 1440x810 / 1920x1080 thu về khung chuẩn: cùng số, lệch <= 1px).
 # Thanh tài nguyên căn lề phải và dịch chuyển khi icon sự kiện xuất hiện/biến mất,
 # nên vị trí số được tính từ icon đồng vàng / Skystone tìm thấy trên ảnh.
-TOPBAR_REGION = (380, 0, BASE_W, 50)
-RES_Y = (14, 37)
-ICON_REGION = (405, 0, 500, BASE_H)      # cột icon vật phẩm trong danh sách
-BUY_BTN_X = 900                          # nút Buy của từng dòng
-BUY_BTN_DY = 46                          # tâm nút Buy = đỉnh template icon + 46
-BUY_COLOR_X = (820, 930)                 # vùng lấy màu nút Buy để biết còn hàng hay đã bán
-REFRESH_BTN = (165, 498)
-REFRESH_CONFIRM = (564, 347)
-REFRESH_CANCEL = (402, 347)
-BUY_CONFIRM = (616, 384)
-BUY_CANCEL = (363, 384)
-LIST_POINT = (640, 300)                  # điểm đặt chuột khi cuộn danh sách
-POPUP_ICON_REGION = (340, 200, 490, 330)
-SHOP_MARK_REGION = (100, 455, 320, 535)
-BUY_POPUP_REGION = (300, 140, 680, 220)
-REFRESH_POPUP_REGION = (340, 200, 630, 290)
+TOPBAR_REGION = (377, 0, BASE_W, 50)
+RES_Y = (14, 37)                         # chữ số ở y 19-32 (đo shop_top), chừa 5px hai đầu
+ICON_REGION = (402, 0, 497, BASE_H)      # cột icon vật phẩm trong danh sách
+BUY_BTN_X = 894                          # nút Buy của từng dòng
+BUY_BTN_DY = 46                          # tâm nút Buy = đỉnh template icon + 46 (đo: icon dòng 2 y=185, nút Buy y 212-251)
+BUY_COLOR_X = (815, 924)                 # vùng lấy màu nút Buy để biết còn hàng hay đã bán (nằm trong nút x 796-934)
+REFRESH_BTN = (164, 495)
+REFRESH_CONFIRM = (560, 345)
+REFRESH_CANCEL = (400, 345)
+BUY_CONFIRM = (612, 382)
+BUY_CANCEL = (361, 382)
+LIST_POINT = (636, 298)                  # điểm đặt chuột khi cuộn danh sách
+POPUP_ICON_REGION = (337, 198, 487, 329)
+SHOP_MARK_REGION = (99, 452, 319, 533)
+BUY_POPUP_REGION = (298, 139, 676, 219)
+REFRESH_POPUP_REGION = (337, 198, 627, 289)
 # Vùng dùng để biết màn hình đứng yên / danh sách đã đổi: chỉ cột icon và cột giá + nút Buy,
 # vì nền shop có vệt sáng trôi chậm và NPC bên trái có animation.
-MOTION_COLUMNS = ((420, 492), (800, 945))
-MOTION_Y = (75, 520)
+MOTION_COLUMNS = ((417, 489), (795, 939))
+MOTION_Y = (75, 517)
 STILL_DIFF = 3.0     # chênh lệch trung bình dưới mức này = đứng yên (nền trôi 12s ~1.6, danh sách lệch 2px ~13)
-COIN_REGION = (795, 0, 850, BASE_H)      # cột icon đồng vàng cạnh giá của từng dòng
-LIST_TOP_COIN_Y = 72                     # đầu danh sách: đồng vàng dòng 1 ở y=72 (các dòng cách nhau ~109)
-LIST_BOTTOM_COIN_Y = 455                 # cuối danh sách (6 dòng): đồng vàng dòng cuối ở y=455
+COIN_REGION = (790, 0, 845, BASE_H)      # cột icon đồng vàng cạnh giá của từng dòng
+# đầu danh sách: đồng vàng dòng 1 ở y=71 (đo shop_top: 71, 180, 289, 397, 506; các dòng cách nhau ~108.75)
+LIST_TOP_COIN_Y = 71
+LIST_BOTTOM_COIN_Y = 452                 # cuối danh sách (6 dòng): đồng vàng dòng cuối ở y=452 (đo shop_bottom)
 SERVER_TIMEOUT = 12.0                    # thời gian tối đa chờ server xác nhận mua / refresh
 # Game mất kết nối: màn hình tối + vòng xoay chờ server (~8s), rồi dải xanh ngang màn hình "There was a connection
 # error. Please try to connect again." (phải chạm vào màn hình, game kết nối lại và quay về Secret Shop).
@@ -80,9 +84,10 @@ SERVER_TIMEOUT = 12.0                    # thời gian tối đa chờ server x�
 # Dải nhận theo steam_window.CONN_EDGES / CONN_BAND_ROW / CONN_PLAIN_Y (nửa dưới dải không có nút: popup Refresh / Buy
 # cùng kiểu thì có nút); chạm vào steam_window.CONNECTION_TAP để kết nối lại (trên dải, phía dưới là nhân vật chủ shop).
 CONNECTION_WAIT = 60.0
-CONN_RETRY_REGION = (400, 305, 570, 385)  # hoặc có dòng "Tap to retry" (game tự thử lại không được, chờ người chạm)
-COIN_TO_BUY = 51                         # tâm nút Buy = đỉnh icon đồng vàng ở cột giá + 51
-ICON_X, ICON_SIZE = 424, 57              # ô icon vật phẩm của mỗi dòng: x 424-481, đỉnh = tâm nút Buy - BUY_BTN_DY
+CONN_RETRY_REGION = (397, 303, 567, 383)  # hoặc có dòng "Tap to retry" (game tự thử lại không được, chờ người chạm)
+COIN_TO_BUY = 51                         # tâm nút Buy = đỉnh icon đồng vàng ở cột giá + 51 (đo shop_top: 180 -> 231)
+# ô icon vật phẩm của mỗi dòng: x 421-478, đỉnh = tâm nút Buy - BUY_BTN_DY (đo shop_top: Friendship dòng 2 ở x 421, y 185)
+ICON_X, ICON_SIZE = 421, 57
 NEW_LIST_ICON_DIFF = 15                  # một ô icon chênh hơn mức này = vật phẩm khác (đo: khác >= 37, cùng <= 1)
 # Sau khi mua: chờ tối đa POST_BUY_SETTLE giây cho các dòng khác trở lại như trước khi mua; một món mục tiêu trông như
 # "đã bán" (không phải do tool vừa mua) được xem lại trên ảnh mới trong SOLD_RECHECK giây trước khi bỏ qua.
@@ -109,18 +114,20 @@ POINTER_TIMEOUT = 10.0
 TAP_DELAY = (0.10, 0.20)
 TAP_HOLD = (0.10, 0.20)
 # "Vị trí click ngẫu nhiên": mỗi click rơi đều ngẫu nhiên trong một ô bằng TAP_BOX (80%) chiều rộng x chiều cao của
-# nút, quanh tâm nút. Mép ngoài các nút trên khung chuẩn, đo 30/11 trên calib/popup_buy.png, calib/popup_refresh.png và
-# một khung 960px: nút Buy từng dòng x 802-939, y by-19..by+20; Refresh x 51-277, y 475-522; Confirm refresh
-# x 490-639 (Cancel x 327-476), y 324-370; Buy trong popup mua x 451-679, Cancel x 288-437, y 361-406. Ô số lượng / giá / Skystone nằm
-# trong nút nên cũng nằm trong vùng bấm.
+# nút, quanh tâm nút. Mép ngoài các nút đo 30/11 trên khung cũ 966x543 (calib/popup_buy.png, calib/popup_refresh.png):
+# nút Buy từng dòng x 802-939, y by-19..by+20; Refresh x 51-277, y 475-522; Confirm refresh x 490-639 (Cancel x 327-476),
+# y 324-370; Buy trong popup mua x 451-679, Cancel x 288-437, y 361-406. Đổi sang khung 960x540: tâm làm tròn theo tỉ lệ,
+# rộng / cao làm tròn xuống; nút Buy từng dòng đo lại trên calib/native_20261212/shop_top_960x540.png: x 796-934, y
+# by-19..by+20. Góc ô 80% của mọi nút nằm trên nút ở cả 4 cỡ ảnh gốc. Ô số lượng / giá / Skystone nằm trong nút nên cũng
+# nằm trong vùng bấm.
 TAP_BOX = 0.8
-BUY_ROW_BOX = (871, 1, 137, 39)          # nút Buy từng dòng: tâm x, tâm y - by, rộng, cao
+BUY_ROW_BOX = (865, 1, 136, 38)          # nút Buy từng dòng: tâm x, tâm y - by, rộng, cao
 BUTTON_BOXES = {                         # điểm bấm cố định -> tâm x, tâm y, rộng, cao của nút
-    REFRESH_BTN: (164, 499, 226, 47),
-    REFRESH_CONFIRM: (564, 347, 149, 46),
-    REFRESH_CANCEL: (402, 347, 149, 46),
-    BUY_CONFIRM: (565, 384, 228, 45),
-    BUY_CANCEL: (363, 384, 148, 45),
+    REFRESH_BTN: (163, 496, 224, 46),
+    REFRESH_CONFIRM: (560, 345, 148, 45),
+    REFRESH_CANCEL: (400, 345, 148, 45),
+    BUY_CONFIRM: (561, 382, 226, 44),
+    BUY_CANCEL: (361, 382, 147, 44),
 }
 LIST_TOP_Y = 55                          # dưới thanh tiêu đề (vàng / Skystone / thư...): không bấm cao hơn
 TAP_OFFSET_WIDE = (40, 10)               # chạm lên dải báo mất kết nối (không phải nút)
@@ -249,8 +256,10 @@ def find_resource_boxes(img, gold_icon, stone_icon):
     if sg < 0.85 or ss < 0.75 or not 60 < sx - gx < 400:
         return None, None
     y0, y1 = RES_Y
+    # đo shop_top (960x540): icon vàng x 516, số vàng từ x 542; icon Skystone x 642, số Skystone từ x 666 -> số bắt
+    # đầu cách mép trái vùng đọc 4-5px (ocr.MAX_START)
     gold = (gx + 22, y0, sx - 5, y1)
-    stone = (sx + 19, y0, min(BASE_W, sx + 19 + 120), y1)
+    stone = (sx + 19, y0, min(BASE_W, sx + 19 + 119), y1)
     return gold, stone
 
 
@@ -359,6 +368,8 @@ class Vision:
         def near(v):
             return any(abs(y - v) <= 6 for y in ys)
 
+        # +55 / +54: giữa hai đồng vàng liền nhau (~nửa dòng): đo shop_top 71 vs shop_bottom 126, shop_top 506 vs
+        # shop_bottom 452 -> danh sách lệch nửa dòng không bị coi là đầu / cuối
         if near(LIST_TOP_COIN_Y) and not near(LIST_TOP_COIN_Y + 55):
             return 'top'
         if near(LIST_BOTTOM_COIN_Y) and not near(LIST_BOTTOM_COIN_Y + 54):
@@ -1073,11 +1084,11 @@ class ShopBot:
 
     def scroll_list(self, to_top, on_arrive=None, img=None):
         """Cuộn danh sách lên đầu / xuống cuối.
-        Các dòng cách nhau 109px nhưng quãng cuộn là 163px, nên vị trí icon đồng vàng có thể trông
+        Các dòng cách nhau ~109px nhưng quãng cuộn là ~162px, nên vị trí icon đồng vàng có thể trông
         như 'cuối' khi mới cuộn được nửa dòng. Vì vậy luôn xác nhận bằng cách cuộn thêm: tới tận cùng
         thì danh sách không nhúc nhích nữa.
-        Giả lập (ADB): không vuốt xác nhận. Một lần vuốt (tối đa 300px) dài
-        hơn cả quãng cuộn (162px), nên ngay sau lần vuốt về phía đích danh sách nằm đúng ở tận cùng; refresh xong thì
+        Giả lập (ADB): không vuốt xác nhận. Một lần vuốt (tối đa ~300px) dài
+        hơn cả quãng cuộn (~162px), nên ngay sau lần vuốt về phía đích danh sách nằm đúng ở tận cùng; refresh xong thì
         game đưa danh sách mới về đầu (self._list_end). Chưa chắc (bắt đầu chạy, sau tạm dừng, người dùng có thể đã
         cuộn, không có `img`) thì vẫn vuốt một lần dù list_position đã báo tới nơi: danh sách lệch đúng một dòng cũng
         trông như đầu / cuối, quét luôn là sót một dòng. Bot đã tự vuốt về phía đích trong lần gọi này thì tin lần vuốt
@@ -1117,7 +1128,7 @@ class ShopBot:
             if attempt < 4:
                 self.wheel(*LIST_POINT, notches)
             else:   # con lăn không ăn -> kéo danh sách
-                self.drag(LIST_POINT[0], *((150, 480) if to_top else (480, 150)))
+                self.drag(LIST_POINT[0], *((149, 477) if to_top else (477, 149)))
             if self.adb:
                 # giả lập: lệnh vuốt trả về khi đã nhấc ngón tay, không cần nghỉ thêm; vuốt 300px (kéo 330px) dài hơn cả
                 # quãng cuộn 162px, nên danh sách đã nằm đúng ở tận cùng phía đích (chuột thật di chuyển thì xoá)
@@ -1700,7 +1711,7 @@ def scan_once(window: GameWindow, auto_restore=False, log=None):
             parts.append(f'{ITEMS[key]["name"]}: {state}')
             for s, by, a in hits:
                 y = by - BUY_BTN_DY
-                cv2.rectangle(marked, (424, y), (481, y + 57), (0, 255, 0) if a else (0, 0, 255), 2)
+                cv2.rectangle(marked, (ICON_X, y), (ICON_X + ICON_SIZE, y + ICON_SIZE), (0, 255, 0) if a else (0, 0, 255), 2)
                 cv2.circle(marked, (BUY_BTN_X, by), 6, (0, 255, 255), 2)
         path = os.path.join(LOGS, f'scan_{"top" if to_top else "bottom"}.png')
         if imwrite(path, marked):

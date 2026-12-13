@@ -56,15 +56,6 @@ object RunFiles {
     /** The log of [runId] exists (false for a malformed id). */
     fun hasLog(ctx: Context, runId: String?): Boolean = RunLogs.isRunId(runId) && logFile(ctx, runId!!).isFile
 
-    /** The newest run of either tool (diag folders and logs): the bug-report share (Settings, Report a problem). */
-    fun lastRunId(ctx: Context): String? {
-        val a = diagRoot(ctx).listFiles { f -> f.isDirectory && f.name.startsWith("run_") }?.map { it.name.removePrefix("run_") }
-            ?: emptyList()
-        val b = logsDir(ctx).listFiles { f -> f.name.startsWith("run_") && f.name.endsWith(".log") }
-            ?.map { it.name.removePrefix("run_").removeSuffix(".log") } ?: emptyList()
-        return (a + b).maxOrNull()
-    }
-
     /** The newest run of [tool] (SPEC 8.5 Log tab): its history rows and its last started session (a run with no
      *  history row, or the one running now). The other tool's runs never count. */
     fun latestRunId(ctx: Context, tool: Tool): String? =
@@ -127,10 +118,10 @@ object RunFiles {
         return historyRows.filter { Tool.of(it["tool"]) == tool }.takeLast(n).reversed()
     }
 
-    /** Zip one run (diag frames + log; [runId] null = the newest run of either tool) and history.csv into diag/share/ for the share
-     *  sheet. */
-    fun zipRun(ctx: Context, runId: String? = null): File? {
-        val id = runId ?: lastRunId(ctx)
+    /** Zip one run (diag frames + log; [runId] null = no run, history.csv only) and history.csv into diag/share/ for
+     *  the share sheet and the bug report. */
+    fun zipRun(ctx: Context, runId: String?): File? {
+        val id = runId
         val sources = mutableListOf<Pair<File, String>>()
         if (id != null) {
             diagDir(ctx, id).listFiles()?.sortedBy { it.name }?.forEach { sources.add(it to "diag/run_$id/${it.name}") }

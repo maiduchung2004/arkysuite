@@ -1,10 +1,5 @@
 package io.github.maiduchung2004.arkysuite.core.forge
 
-import io.github.maiduchung2004.arkysuite.core.geometry.FrameMode
-import io.github.maiduchung2004.arkysuite.core.geometry.FrameNormalizer
-import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
-import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
-import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.vision.MiniJson
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
@@ -16,23 +11,15 @@ import java.io.File
 
 /**
  * [StorageCount] against forge.read_storage_count on the local calib frames (LOCAL ONLY: skipped without
- * idle-forge/calib or fixtures/forge_digits_expected.json from `export_forge.py digits`): calib/phone_rec (1206 wide,
- * C = 120), calib/rec1 and calib/user (966), every 8th calib/rec1280 frame and calib/user1280 / challenge1280
- * (1280 x 720 normalised to 966 x 543). Frames at 543 px high must read exactly the same; a resized frame whose pixels
- * differ from cv2's may read where forge.py did not (or the other way round), but never another number.
+ * idle-forge/calib or fixtures/forge_digits_expected.json from `export_forge.py digits`): calib/phone_rec, rec1, user,
+ * every 8th calib/rec1280 frame, user1280, challenge1280, request/phone, native_20261213 and native_bs_20261213, each
+ * brought to the base height like build_assets.to_base ([ForgeCalib.toBase]). Frames already at the base size must
+ * read exactly the same; a resized frame whose pixels differ from cv2's may read where forge.py did not (or the other
+ * way round), but never another number.
  */
 class ForgeDigitsParityTest {
 
     private val expectedFile = File(VisionFixtures.fixturesDir, "forge_digits_expected.json")
-
-    private fun pc(full: Img): Img {
-        if (full.height == ForgeLayout.PC_H) return full
-        val exact = full.width * ForgeLayout.PC_H.toDouble() / full.height
-        // 16:9 (1280 x 720 gives 965.3) -> 966 like the PC tool and export_forge.py digits
-        val w = if (kotlin.math.abs(exact - ForgeLayout.PC_W) < 2) ForgeLayout.PC_W else Math.round(exact).toInt()
-        val g = Geometry(full.width, full.height, 1.0, IntRect(0, 0, full.width, full.height), FrameMode.WIDE, baseW = w)
-        return FrameNormalizer().normalize(full, g)
-    }
 
     @Test
     fun calibFramesMatchForge() {
@@ -51,7 +38,7 @@ class ForgeDigitsParityTest {
         for (o in doc["frames"].arr()) {
             val e = o.obj()
             val rel = e["file"] as String
-            val img = pc(VisionFixtures.decode(File(dir.parentFile, rel)))
+            val img = ForgeCalib.toBase(VisionFixtures.decode(File(dir.parentFile, rel)))
             if (img.width != e["w"].int()) {
                 fails.add("$rel: width ${img.width} vs ${e["w"]}")
                 continue

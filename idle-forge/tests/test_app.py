@@ -26,6 +26,7 @@ from tkinter import messagebox
 
 import _common      # trước app / forge: dữ liệu tạm (cả %LOCALAPPDATA%), chặn game thật, phím tắt / âm báo giả
 from _common import SETTINGS, report
+import emu_source  # noqa: E402
 from fakes import FakeHub  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
@@ -59,8 +60,11 @@ def params(text):
 
 # ------------------------------------------------------------------ bảng chữ
 def used_keys():
-    """Khoá chữ hằng trong app.py: t('k'), _tr(w, 'k'), t('a' if c else 'b'), cùng các khoá dựng theo bảng."""
-    tree = ast.parse(open(os.path.join(_common.TOOL, 'app.py'), encoding='utf-8').read())
+    """Khoá chữ hằng trong app.py và shared/emu_source.py (mục Game Steam / Giả lập): t('k'), _tr(w, 'k'),
+    t('a' if c else 'b'), cùng các khoá dựng theo bảng."""
+    shared = os.path.join(os.path.dirname(_common.TOOL), 'shared', 'emu_source.py')
+    tree = ast.Module(body=[node for path in (os.path.join(_common.TOOL, 'app.py'), shared)
+                            for node in ast.parse(open(path, encoding='utf-8').read()).body], type_ignores=[])
     keys = set()
 
     def strings(node):
@@ -83,6 +87,7 @@ def used_keys():
     keys.update(k for _, k, _ in app.HISTORY_COLUMNS)
     keys.update(k for k, _, _ in app.TASKS)
     keys.update(tip for _, _, tip in app.TASKS if tip)
+    keys.update(emu_source.TEXTS)          # chữ Steam / Giả lập dùng chung: shared/emu_source.py dùng (i18n.py nhập cả bảng)
     keys.update(('title_tap_help', 'msg_tap_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
                  'size_fail_too_big', 'size_fail_other'))
     return keys
@@ -308,8 +313,9 @@ def server_checks(results):
     first_switch = next(w for w, key, _, _ in a._texts if key == 'opt_sell')
     tip = next(tip for tip, key in a._tips if key == 'tip_server')
     check(results, 'Máy chủ: hàng đầu tiên của Việc cần làm, trên công tắc Bán đồ, mặc định Global, 6 máy chủ theo thứ tự',
-          lambda: (row.master.pack_slaves()[0] is row and first_switch.master is row.master
-                   and row.master.pack_slaves().index(first_switch) > 0 and label.master is row
+          lambda: (row.master.pack_slaves()[0] is row and first_switch.master.master.master is row.master
+                   and row.master.pack_slaves().index(first_switch.master.master) > 0 and label.master is row
+                   and first_switch.master.grid_info().get('row') == 0 and first_switch.master.grid_info().get('column') == 0
                    and box.get() == 'Global' and a.cfg.server == 'Global'
                    and list(box.cget('values')) == ['Asia', 'Korea', 'Japan', 'Europe', 'Global', 'Foundry']
                    and label.cget('text') == 'Server' and tip.text == 'Used to know when Requests start again each day.'
@@ -337,9 +343,9 @@ def server_checks(results):
 
 # ------------------------------------------------------------------ Bắt đầu / Dừng
 class Win:
-    """Cửa sổ game giả cho ready_window: không có hwnd thật."""
-    def __init__(self, found, count=1):
-        self.found, self.count, self.hwnd = found, count, 0
+    """Cửa sổ game giả cho ready_window. `hwnd`: cửa sổ Tk của bài test (emu_source đọc cỡ vùng trong), không phải game."""
+    def __init__(self, found, count=1, hwnd=0):
+        self.found, self.count, self.hwnd = found, count, hwnd
 
     def find(self):
         return self.found
@@ -360,13 +366,13 @@ def start_checks(results):
     a.start()
     results.append(('không thấy game: báo "not found", không tạo bot',
                     a.bot is None and ERRORS and 'not found' in ERRORS[-1][1], str(ERRORS[-1:])))
-    a.window = Win(True, count=2)
+    a.emu.window = Win(True, count=2, hwnd=a.root.winfo_id())
     a.find_window()
     many = a.win_label.cget('text')
     a.start()
     results.append(('2 cửa sổ game: dòng Game báo, Bắt đầu báo lỗi, không tạo bot',
                     a.bot is None and '2 game windows' in many and '2 Epic Seven windows' in ERRORS[-1][1], many))
-    a.window = Win(True)
+    a.emu.window = Win(True, hwnd=a.root.winfo_id())
     a.find_window()
     results.append(('1 cửa sổ 1280x720: dòng Game ghi cỡ', '1280×720' in a.win_label.cget('text'),
                     a.win_label.cget('text')))
@@ -387,7 +393,8 @@ def start_checks(results):
     bot.finish_run('stopped', 'Stopped.')
     a.pump()
     a.root.update()
-    unlocked = all(str(w.cget('state')) != 'disabled' for w, _ in a._lockable)
+    # ô chọn giả lập: khoá khi chưa dò được máy nào (emu_source.update_device_box), kể cả khi không chạy
+    unlocked = all(str(w.cget('state')) != 'disabled' for w, _ in a._lockable if w is not a.device_box)
     results.append(('bot xong: trạng thái Stopped, mở khoá cài đặt, dòng tiến độ ghi lý do',
                     a.state == 'stopped' and unlocked and a.progress_label.cget('text') == 'Stopped.'
                     and a.start_btn.winfo_ismapped(), f'{a.state} {a.progress_label.cget("text")!r}'))
@@ -443,6 +450,149 @@ def hub_checks(results):
     a.pump()
     hub.gone = True
     a.close()
+
+
+# ------------------------------------------------------------------ Steam / Giả lập (shared/emu_source.py)
+class FakeEmu:
+    """Giả lập giả thay adb_game.AdbGame (không adb, không máy thật): `found` = dò thấy máy, `size` = màn hình máy,
+    `game` = Epic Seven đang mở, `serial` = địa chỉ ADB (số máy thật để thử che <device>)."""
+    via_adb = True
+
+    def __init__(self, found=True, size=(1280, 720), game=True, serial='emulator-5554', problem=None):
+        self.found, self.size, self.game, self.problem = found, size, game, problem
+        self.serial = serial if found else None
+        self.emulator = 'BlueStacks' if found else None
+        self.devices = [('BlueStacks', serial)] if found else []
+        self.wanted, self.adb, self.base, self.hwnd, self.closed = None, None, (forge.BASE_W, forge.BASE_H), 0, 0
+
+    def find(self):
+        return self.found
+
+    def read_size(self):
+        pass
+
+    def game_open(self, serial=None):
+        return self.game
+
+    def alive(self):
+        return bool(self.serial)
+
+    def minimized(self):
+        return False
+
+    def select(self, serial):
+        return False
+
+    def close(self):
+        self.closed += 1
+
+
+def settle(a, secs=3.0):
+    """Chờ lần tìm giả lập ở luồng nền (emu_source.find_game) xong."""
+    import time
+    end = time.time() + secs
+    while a.emu.searching and time.time() < end:
+        a.root.update()
+        time.sleep(0.02)
+    a.root.update()
+
+
+def use_emu(a, fake):
+    a.emu.emu_window = a.emu.window = fake
+    return fake
+
+
+def emulator_checks(results):
+    fresh_settings({'language': 'en'})
+    old = forge.Settings.load().source
+    fresh_settings({'language': 'en', 'source': 'emulator'})
+    saved = forge.Settings.load().source
+    fresh_settings()
+    fresh = forge.Settings.load().source
+    broken = []
+    for text in ('{"language": "en"', '[1, 2]'):         # có file mà hỏng / không phải object: người dùng cũ -> Steam
+        with open(SETTINGS, 'w', encoding='utf-8') as f:
+            f.write(text)
+        broken.append(forge.Settings.load().source)
+    fresh_settings()
+    results.append(('settings.json cũ (chưa có source) -> steam; đã lưu emulator -> emulator; cài mới -> tự dò (trống);'
+                    ' file hỏng -> steam',
+                    (old, saved, fresh, broken) == ('steam', 'emulator', '', ['steam', 'steam']),
+                    str((old, saved, fresh, broken))))
+
+    a = open_app('en')
+    steam_first = (a.source_var.get() == 'steam' and a.steam_adv.winfo_manager() == 'pack'
+                   and not a.emu_adv.winfo_manager() and a.window is a.emu.steam_window
+                   and a.root.title().endswith('Steam'))
+    a.source_var.set('emulator')
+    a.emu.change_source()
+    settle(a)
+    switched = (a.emu_adv.winfo_manager() == 'pack' and not a.steam_adv.winfo_manager()
+                and a.window is a.emu.emu_window and a.root.title().endswith('Emulator')
+                and a.win_label.cget('text') == '● ' + i18n.t('emu_no_device'))
+    a.save_settings()
+    stored = json.load(open(SETTINGS, encoding='utf-8')).get('source')
+    a.root.destroy()
+    a = _common.open_app(report_errors=True)
+    settle(a)
+    reopened = a.source_var.get() == 'emulator' and a.emu_adv.winfo_manager() == 'pack'
+    results.append(('chọn Steam / Giả lập: đổi mục Nâng cao (Cỡ cửa sổ <-> Địa chỉ ADB), tiêu đề, dòng Game; lưu và mở '
+                    'lại giữ Giả lập', steam_first and switched and stored == 'emulator' and reopened,
+                    f'{steam_first} {switched} {stored} {reopened} {a.root.title()!r}'))
+
+    del ERRORS[:]
+    use_emu(a, FakeEmu(found=False))
+    ok_none = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_none')
+    use_emu(a, FakeEmu(game=False))
+    ok_game = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_no_game', name='BlueStacks')
+    use_emu(a, FakeEmu(size=(2400, 1080)))
+    ok_ratio = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_ratio', w=2400, h=1080)
+    count = len(ERRORS)
+    use_emu(a, FakeEmu())
+    ok_ready = a.ready_window() is True and len(ERRORS) == count
+    results.append(('Giả lập: Bắt đầu kiểm tra trước (không thấy giả lập / game chưa mở / không 16:9 -> báo lỗi, 1280x720 '
+                    '-> chạy được)', ok_none and ok_game and ok_ratio and ok_ready,
+                    f'{ok_none} {ok_game} {ok_ratio} {ok_ready} {ERRORS[-1:]}'))
+    app.ForgeBot = FakeBot
+    a.start()
+    a.root.update()
+    log = a.log_box.get('1.0', 'end')
+    results.append(('Giả lập: bot nhận đúng máy, nhật ký ghi "Running on: BlueStacks (emulator-5554, 1280 × 720)"',
+                    a.bot is FakeBot.last and a.state == 'running'
+                    and 'Running on: BlueStacks (emulator-5554, 1280 × 720)' in log, log[:120]))
+    FakeBot.last.finish_run()
+    a.pump()
+
+    use_emu(a, FakeEmu(serial='R58M123ABC'))           # điện thoại thật cắm USB: số máy là thông tin cá nhân
+    a.find_window()
+    a.adb_var.set('R58M123ABC')
+    details = ' '.join(f'{k}: {v}' for k, v in a.report_details())
+    results.append(('Báo lỗi: số máy Android thật được che (<device>), có nguồn Giả lập',
+                    'R58M123ABC' not in details and '<device>' in details and 'source: emulator' in details, details))
+
+    use_emu(a, FakeEmu(found=False))
+    a.find_window()
+    a.set_language('vi')
+    a.root.update()
+    seg = [b.cget('text') for b in a.emu.source_btns]
+    results.append(('đổi sang vi: nút Steam / Giả lập, dòng Game, tiêu đề theo tiếng Việt',
+                    seg == ['Steam', 'Giả lập'] and a.win_label.cget('text') == '● Chưa kết nối được qua ADB'
+                    and a.root.title().endswith('Giả lập'), f'{seg} {a.win_label.cget("text")!r} {a.root.title()!r}'))
+    a.close()
+    results.append(('đóng tool: đóng kết nối giả lập (MaaTouch, adb shell)', a.emu.emu_window.closed >= 1,
+                    str(a.emu.emu_window.closed)))
+
+    # 150 %, Giả lập chưa kết nối, đổi en -> vi: trước đây dòng trạng thái (tự xuống dòng theo bề rộng) đòi bề rộng, cột
+    # trái và chỗ xuống dòng đẩy nhau mãi -> root.update() không bao giờ xong (đứng giao diện)
+    a = open_app('en', 2.0, source='emulator')
+    settle(a)
+    use_emu(a, FakeEmu(found=False))
+    a.find_window()
+    a.set_language('vi')
+    a.root.update()
+    results.append(('150 %, Giả lập, đổi en -> vi: không đứng giao diện, dòng Game đổi chữ',
+                    a.win_label.cget('text') == '● Chưa kết nối được qua ADB', a.win_label.cget('text')))
+    a.root.destroy()
 
 
 # ------------------------------------------------------------------ công tắc trượt, gọi người dùng, Dừng ngay, âm báo
@@ -612,6 +762,7 @@ def main():
     safe(results, 'Bắt đầu / Dừng', lambda: start_checks(results))
     safe(results, 'phím dừng', lambda: hotkey_checks(results))
     safe(results, 'cửa sổ chung', lambda: hub_checks(results))
+    safe(results, 'Steam / Giả lập', lambda: emulator_checks(results))
     safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
     results.append(('không có lỗi giao diện bất ngờ (logs/app_error.log)',
                     not os.path.exists(os.path.join(_common.LOGS, 'app_error.log')), ''))

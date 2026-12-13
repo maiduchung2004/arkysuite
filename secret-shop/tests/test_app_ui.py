@@ -39,9 +39,39 @@ class FakeBot:
         self.pause_requested = False
 
 
+def emulator_freeze_check():
+    """150 %, Giả lập chưa kết nối, đổi en -> vi: dòng trạng thái mục Game (tự xuống dòng theo bề rộng,
+    shared/emu_source.py) không được tự đòi bề rộng, nếu không root.update() có thể không bao giờ xong (đã gặp ở Idle
+    Forge). Không dò / kết nối giả lập thật (ui_data chặn)."""
+    ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator'})
+    root = tk.Tk()
+    # tỉ lệ Tk là chung cho cả tiến trình: phải trả lại trước khi đóng, nếu không các module chạy sau trong cùng
+    # run_tests.py (test_planner) đo chữ ở 150 %
+    scaling = root.tk.call('tk', 'scaling')
+    root.tk.call('tk', 'scaling', 2.0)
+    root.attributes('-alpha', 0.01)
+    a = app.App(root)
+    try:
+        end = time.time() + 5
+        while a.emu.searching and time.time() < end:
+            pump(a.root, 0.05)
+        a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
+        a.on_language_selected()
+        a.root.update()
+        text = a.emu.win_label.cget('text')
+        return [('150 %, Giả lập, đổi en -> vi: không đứng giao diện, dòng Game đổi chữ',
+                 a.emu.win_label.cget('width') == 1 and text == '● Chưa kết nối được qua ADB', text)]
+    finally:
+        for job in a.root.tk.call('after', 'info'):     # việc hẹn giờ còn chờ không chạy sau khi đóng cửa sổ
+            a.root.after_cancel(job)
+        a.root.tk.call('tk', 'scaling', scaling)
+        a.on_close()
+
+
 def main():
     results = []
     default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
+    results += emulator_freeze_check()
     ui_data({'language': 'vi', 'theme': 'light', 'limits': {'max_refreshes': 10}})
     os.makedirs(e7bot.LOGS)
     with open(os.path.join(e7bot.LOGS, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:

@@ -26,7 +26,9 @@ class FakeClock(var t: Long = 1_000_000L, var wallBase: Long = 1_765_000_000_000
  * snapshot), the ShopVision (answers from the snapshot), the Tapper (hit-tests the PC button boxes and changes the
  * state), the ForegroundGate, the TouchWatch, the Sleeper, the BotLog and the DiagSink.
  *
- * List model: 6 rows. TOP shows rows 0..3 with Buy y = 123 + 109 i; BOTTOM shows rows 2..5 with Buy y = 179 + 109 (i-2).
+ * List model: 6 rows. TOP shows rows 0..3 with Buy y [TOP_BUY_Y]; BOTTOM shows rows 2..5 with Buy y [BOTTOM_BUY_Y]
+ * (coin y + COIN_TO_BUY 51 on the native 960 x 540 frames: coins 71 / 180 / 289 / 397-398 at the top, 126 / 235 / 343 /
+ * 452 at the bottom).
  */
 class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_000, var stone: Long = 1_000) {
     class Row(val item: Item?, var sold: Boolean, val icon: Int)
@@ -96,7 +98,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var grabs = 0
     var frameNull = false
 
-    val geometry = Geometry(966, 543, 1.0, IntRect(0, 0, 966, 543), FrameMode.FULL_16_9)
+    val geometry = Geometry(ShopLayout.PC_W, ShopLayout.PC_H, 1.0, IntRect(0, 0, ShopLayout.PC_W, ShopLayout.PC_H), FrameMode.FULL_16_9)
     private val snaps = IdentityHashMap<Img, Snap>()
 
     fun newList() {
@@ -107,7 +109,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     }
 
     fun visible(): List<Pair<Int, Int>> =   // (row index, buy y)
-        if (pos == ListPos.TOP) (0..3).map { it to 123 + 109 * it } else (2..5).map { it to 179 + 109 * (it - 2) }
+        if (pos == ListPos.TOP) (0..3).map { it to TOP_BUY_Y[it] } else (2..5).map { it to BOTTOM_BUY_Y[it - 2] }
 
     fun count(name: String) = taps.count { it.name == name }
     fun logKeys() = logs.map { it.key }
@@ -171,20 +173,20 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         if (connErr) return "connection"
         when (val p = popup) {
             is Popup.Buy -> return when {
-                inBox(x, y, 565.0, 384.0, 228.0, 45.0) -> "buy_confirm"
-                inBox(x, y, 363.0, 384.0, 148.0, 45.0) -> "buy_cancel"
+                inBox(x, y, 561.0, 382.0, 226.0, 44.0) -> "buy_confirm"
+                inBox(x, y, 361.0, 382.0, 147.0, 44.0) -> "buy_cancel"
                 else -> "miss"
             }
             Popup.Refresh -> return when {
-                inBox(x, y, 564.0, 347.0, 149.0, 46.0) -> "refresh_confirm"
-                inBox(x, y, 402.0, 347.0, 149.0, 46.0) -> "refresh_cancel"
+                inBox(x, y, 560.0, 345.0, 148.0, 45.0) -> "refresh_confirm"
+                inBox(x, y, 400.0, 345.0, 148.0, 45.0) -> "refresh_cancel"
                 else -> "miss"
             }
             Popup.Unknown -> return "miss"
             null -> {}
         }
-        if (inBox(x, y, 164.0, 499.0, 226.0, 47.0)) return "refresh"
-        for ((_, by) in visible()) if (inBox(x, y, 871.0, by + 1.0, 137.0, 39.0)) return "buy_row"
+        if (inBox(x, y, 163.0, 496.0, 224.0, 46.0)) return "refresh"
+        for ((_, by) in visible()) if (inBox(x, y, 865.0, by + 1.0, 136.0, 38.0)) return "buy_row"
         return "miss"
     }
 
@@ -287,7 +289,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             return false
         }
         override fun rowStates(img: Img): Map<Int, Boolean> =
-            snap(img).rows.filter { it.first + 12 < 543 }.associate { it.first to !it.third }
+            snap(img).rows.filter { it.first + 12 < ShopLayout.PC_H }.associate { it.first to !it.third }
         override fun popupItemScore(img: Img, item: Item): Double = snap(img).let {
             if (it.popup !is Popup.Buy) 0.1 else if (it.popupItem == item) it.popupScore else minOf(it.popupScore, 0.30)
         }
@@ -310,4 +312,10 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
 
     /** A bot with the constructor defaults, i.e. the settings a new user gets (random delay and offset OFF). */
     fun defaultBot(limits: Limits, targets: List<Item>): ShopBot = ShopBot(io, vision, limits, targets)
+
+    companion object {
+        /** Buy y of the 4 visible rows with the list at the top / at the bottom (see the class comment). */
+        val TOP_BUY_Y = listOf(122, 231, 340, 448)
+        val BOTTOM_BUY_Y = listOf(177, 286, 394, 503)
+    }
 }

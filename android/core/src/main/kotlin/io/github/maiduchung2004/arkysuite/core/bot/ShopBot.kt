@@ -647,7 +647,8 @@ class ShopBot(
             }
             trace("swipe to the ${want.name.lowercase()} (list looked: ${seen.name.lowercase()})")
             if (attempt < 4) wheel(notches, if (attempt == 0) TapPlan.SWIPE_MS else TapPlan.SWIPE_RETRY_MS)
-            else if (toTop) drag(150, 480) else drag(480, 150)
+            else if (toTop) drag(vision.layout.DRAG_Y.first, vision.layout.DRAG_Y.second)
+            else drag(vision.layout.DRAG_Y.second, vision.layout.DRAG_Y.first)
             listEnd = want
             swiped = true
             val settleStart = now()

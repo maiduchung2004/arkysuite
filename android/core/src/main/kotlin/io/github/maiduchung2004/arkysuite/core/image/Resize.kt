@@ -18,31 +18,34 @@ object Resize {
      */
     fun areaU8(src: Img, dw: Int, dh: Int): Img = areaU8(src, 0, 0, src.width, src.height, dw, dh)
 
-    /** [areaU8] of the sub-rectangle (x0, y0, sw, sh) of [src], without copying it first. */
-    fun areaU8(src: Img, x0: Int, y0: Int, sw: Int, sh: Int, dw: Int, dh: Int): Img {
+    /**
+     * [areaU8] of the sub-rectangle (x0, y0, sw, sh) of [src], without copying it first. [rows]: only the first rows
+     * of the dw x dh result (the same pixels, a dw x rows image), for a band without resizing the whole rectangle.
+     */
+    fun areaU8(src: Img, x0: Int, y0: Int, sw: Int, sh: Int, dw: Int, dh: Int, rows: Int = dh): Img {
         require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
+        require(rows in 1..dh) { "bad rows $rows of $dh" }
         require(x0 >= 0 && y0 >= 0 && x0 + sw <= src.width && y0 + sh <= src.height) { "rect outside the image" }
         require(sw >= dw && sh >= dh) { "areaU8 only downscales (${sw}x$sh -> ${dw}x$dh)" }
         val cn = src.channels
         val stride = src.width * cn
         val s = src.data
         if (sw == dw && sh == dh) {
-            val out = ByteArray(dw * dh * cn)
-            for (y in 0 until dh) System.arraycopy(s, (y0 + y) * stride + x0 * cn, out, y * dw * cn, dw * cn)
-            return Img(dw, dh, cn, out)
+            val out = ByteArray(dw * rows * cn)
+            for (y in 0 until rows) System.arraycopy(s, (y0 + y) * stride + x0 * cn, out, y * dw * cn, dw * cn)
+            return Img(dw, rows, cn, out)
         }
         val scaleX = 1.0 / (dw.toDouble() / sw)
         val scaleY = 1.0 / (dh.toDouble() / sh)
         val iscaleX = scaleX.roundToInt()
         val iscaleY = scaleY.roundToInt()
         if (abs(scaleX - iscaleX) < EPS && abs(scaleY - iscaleY) < EPS) {
-            return boxU8(if (x0 == 0 && y0 == 0 && sw == src.width && sh == src.height) src else src.crop(x0, y0, x0 + sw, y0 + sh),
-                dw, dh, iscaleX, iscaleY)
+            return boxU8(src, x0, y0, dw, rows, iscaleX, iscaleY)
         }
 
         val xt = areaTable(sw, dw, scaleX)
         val yt = areaTable(sh, dh, scaleY)
-        val out = ByteArray(dw * dh * cn)
+        val out = ByteArray(dw * rows * cn)
         val sum = FloatArray(dw * cn)
         // horizontal pass of one source row, cached: neighbouring destination rows share their boundary source row
         var bufA = FloatArray(dw * cn)
@@ -67,7 +70,7 @@ object Resize {
             }
             return buf
         }
-        for (dy in 0 until dh) {
+        for (dy in 0 until rows) {
             var first = true
             for (j in yt.start[dy] until yt.start[dy + 1]) {
                 val beta = yt.alpha[j]
@@ -82,7 +85,7 @@ object Resize {
             val o = dy * dw * cn
             for (i in sum.indices) out[o + i] = satU8(sum[i])
         }
-        return Img(dw, dh, cn, out)
+        return Img(dw, rows, cn, out)
     }
 
     /**
@@ -238,8 +241,9 @@ object Resize {
         return AreaTab(start, si.copyOf(k), al.copyOf(k))
     }
 
-    /** Integer-factor box mean (OpenCV resizeAreaFast). 2x2 on uint8 rounds half up like its SIMD path. */
-    private fun boxU8(src: Img, dw: Int, dh: Int, fx: Int, fy: Int): Img {
+    /** Integer-factor box mean (OpenCV resizeAreaFast) of the sub-rectangle at ([x0], [y0]) of [src], without copying
+     *  it first. 2x2 on uint8 rounds half up like its SIMD path. */
+    private fun boxU8(src: Img, x0: Int, y0: Int, dw: Int, dh: Int, fx: Int, fy: Int): Img {
         val cn = src.channels
         val sw = src.width
         val s = src.data
@@ -249,7 +253,7 @@ object Resize {
         for (dy in 0 until dh) for (dx in 0 until dw) for (c in 0 until cn) {
             var acc = 0
             for (yy in 0 until fy) {
-                val ro = ((dy * fy + yy) * sw + dx * fx) * cn + c
+                val ro = ((y0 + dy * fy + yy) * sw + x0 + dx * fx) * cn + c
                 for (xx in 0 until fx) acc += s[ro + xx * cn].toInt() and 0xFF
             }
             out[(dy * dw + dx) * cn + c] = if (area == 4) ((acc + 2) shr 2).toByte() else satU8(acc * sc)

@@ -10,16 +10,16 @@ import kotlin.math.roundToInt
  * Full capture frame -> Geometry (SPEC.md 1.4 detection rules).
  *  1. Bars: a column is black when its max over all channels, sampled on every 4th row, is <= 12. Leading /
  *     trailing black columns are the left / right bars; rows likewise (every 4th column) for top / bottom.
- *  2. Inner rect I, a = I.w / I.h, R = 966 / 543:
+ *  2. Inner rect I, a = I.w / I.h, R = PC_W / PC_H (16:9):
  *     |a - R| <= 0.01 -> FULL_16_9 (no bars), PILLARBOX (side bars) or LETTERBOX (top / bottom bars), content = I;
  *     bars found but I off by <= 3 % -> snap to the 16:9 size centred in I;
  *     a > R + 0.01 (beyond the snap range when bars exist) -> WIDE, the wide area being I (a one-sided cutout bar
  *     or two thin bars around a still-wide picture also count; SPEC says "no side bars", widened for A1);
  *     no bars and a < R - 0.01 (tablets) -> LETTERBOX-like centre crop of the full width;
  *     anything else -> null.
- *  WIDE: with no anchors (or all CENTER, the default) the content is the centre 16:9 crop and baseW stays 966, which
+ *  WIDE: with no anchors (or all CENTER, the default) the content is the centre 16:9 crop and baseW stays PC_W, which
  *  is the same as baseW' with every entry CENTER-anchored. With other anchors the content is the full width and
- *  baseW' = round(w * 543 / h).
+ *  baseW' = round(w * PC_H / h) (2400 x 1080 -> 1200).
  */
 object GeometryDetector {
     const val BLACK = 12

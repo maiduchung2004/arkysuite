@@ -13,6 +13,8 @@
     <color name="arky_gold_fg">#FF181336</color>
     <color name="arky_warn_bg">#FF3A2A1A</color>
     <color name="arky_ok_bg">#FF1B352A</color>
+    <!-- Drawer: the selected tool's pill (18% arky_primary on arky_card; arky_fg 9.7:1, arky_muted 4.8:1) -->
+    <color name="arky_nav_active">#FF313773</color>
     <color name="ok_green">#FF81D8A5</color>
     <color name="warn_amber">#FFFFB766</color>
     <color name="err_red">#FFFF8D93</color>

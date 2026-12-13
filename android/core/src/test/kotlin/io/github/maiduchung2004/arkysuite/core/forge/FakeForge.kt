@@ -30,7 +30,7 @@ import kotlin.math.abs
  * Every tap or drag sent (even refused ones) goes to [taps] before it is checked. A tap in a no-tap area, a tap that hits
  * no known button or a broken rule throws AssertionError (an Error: the bot cannot swallow it, the test fails).
  *
- * [wide] = a 2400x1080 phone: baseW 1207 and the phone offsets TL 7, COL 53, C 120, R 234; the Python test coordinates
+ * [wide] = a 2400x1080 phone: baseW 1200 and the phone offsets TL 7, COL 53, C 120, R 232; the Python test coordinates
  * are shifted by the same groups (independent copy of the rule, like the Python test's hand-written no-tap areas).
  */
 class FakeForge(
@@ -50,6 +50,11 @@ class FakeForge(
     val sellDialog: Boolean = false,
     val challengeResult: String = "flow",       // 'flow' (countdown, run, result) or 'unknown_tc'
     var dropUpgradeTaps: Int = 0,
+    var dropStorageTaps: Int = 0,               // this many storage taps are ignored by the game (real run 12/12, Xiaomi)
+    var dropSellTaps: Int = 0,                  // this many Sell All presses are ignored by the game
+    // an accepted Sell All changes nothing on screen for this long (a slow server, no spinner), then sells; a press in
+    // that time is ignored and counts as "pressed again after the sale"
+    val sellAckDelay: Long = 0,
     val edgeArrow: Boolean = false,             // also report a price arrow of a card cut by the left edge (x = 11)
     val blink: Boolean = false,
     var dropFeverTaps: Int = 0,
@@ -73,6 +78,20 @@ class FakeForge(
     val ignoreRequest: Boolean = false,         // the claim tap changes nothing
     var reqShift: Int = 0,                      // the Request card list is scrolled this many px left
     val reqHideFrames: Int = 0,                 // after an ignored claim tap the dots vanish for this many frames
+    var reqComplete: Any = false,               // leftmost card "Complete" (every card claimed); "flicker": every 2nd frame
+    completeAfter: List<Any> = emptyList(),     // reqComplete after the 1st, 2nd... claim (then kept)
+    val reqAgain: Pair<Long, Int>? = null,      // (ms, cards): after each claim the button and that many cards get a dot
+    var dropResultTaps: Int = 0,                // this many Back / Confirm taps are ignored (real run 13/12, Xiaomi)
+    var dropChallengeTaps: Int = 0,             // this many presses of the popup's Challenge button are ignored
+    var dropCloseTaps: Int = 0,                 // this many "Tap to close." taps are ignored
+    var dropMissionTaps: Int = 0,               // this many taps on the glowing Mission card are ignored
+    val mainAfterPress: Long = 0,               // after the Challenge press the forge shows this long before the countdown
+    val introFor: Long = 0,                     // the Challenge intro (anvil) shows this long before the countdown
+    val resultOpening: Long = 0,                // the result popup is still opening (frames differ) this long
+    // the game's reward banner over the Request tabs (real run 13/12): for [bannerFor] ms after each claim, and for
+    // [bannerNow] ms from the start (the popup already open with the banner). Any tap while it shows is a violation
+    val bannerFor: Long = 0,
+    bannerNow: Long = 0,
 ) {
     class Card(val id: Int, var buys: Int, var level: Int = 0)
 
@@ -83,12 +102,16 @@ class FakeForge(
         val count: Pair<Int, Int>? = null,               // what storageCount reads on this frame
         val reqDot: Boolean = false,
         val reqDots: List<Int> = emptyList(),
+        val sold: Int = 0,                               // sales done (the storage list is emptied by each)
+        val reqComplete: Boolean = false,                // the leftmost Request card shows "Complete"
+        val opening: Long = 0,                           // the result popup still opening: a value that differs per frame
+        val banner: Boolean = false,                     // the reward banner covers the Request tabs
     )
 
     data class Tap(val state: String, val x: Double, val y: Double, val at: Long)
 
     val clock = FakeClock()
-    val layout: ForgeLayout = if (wide) ForgeLayout.of(1207, 7, 53, 234) else ForgeLayout.PC
+    val layout: ForgeLayout = if (wide) ForgeLayout.of(1200, 7, 53, 232) else ForgeLayout.PC
     private val tl = layout.tl
     private val col = layout.col
     private val c = layout.c
@@ -96,10 +119,10 @@ class FakeForge(
 
     // Python test_loop.py MAIN_FORBIDDEN, written by hand and shifted by group
     val mainForbidden: Map<String, Rect> = linkedMapOf(
-        "exchange" to Rect(35 + col, 455, 135 + col, 543), "back" to Rect(0 + tl, 0, 45 + tl, 50),
-        "help" to Rect(212 + tl, 3, 258 + tl, 47), "mission" to Rect(735 + r, 45, 960 + r, 145),
-        "request" to Rect(10 + col, 385, 90 + col, 462), "strike" to Rect(832 + r, 400, 966 + r, 543),
-        "retry_popup" to Rect(500 + c, 360, 565 + c, 430), "retry_run" to Rect(62 + col, 462, 122 + col, 527),
+        "exchange" to Rect(34 + col, 452, 135 + col, ForgeLayout.PC_H), "back" to Rect(0 + tl, 0, 45 + tl, 50),
+        "help" to Rect(210 + tl, 2, 257 + tl, 47), "mission" to Rect(730 + r, 44, 955 + r, 145),
+        "request" to Rect(9 + col, 382, 90 + col, 460), "strike" to Rect(826 + r, 397, ForgeLayout.PC_W + r, ForgeLayout.PC_H),
+        "retry_popup" to Rect(496 + c, 358, 562 + c, 428), "retry_run" to Rect(61 + col, 459, 122 + col, 525),
     )
     private val panelForbidden = listOf("back", "help", "mission")
 
@@ -108,6 +131,8 @@ class FakeForge(
     var tiredUntil = clock.t + tiredFor
     val outcomes = ArrayDeque(outcomes)
     var afterResult: String? = null
+    var arrowsHidden = false                    // set by a test: the next frames show no price arrow
+    var resultStillAt = 0L                      // the result popup stands still from then on ([resultOpening])
     val missionQueue = ArrayDeque(missions)
     var missionIdx = 0
     var missionAt: Long? = if (missions.isNotEmpty()) clock.t + missions[0] else null
@@ -116,6 +141,8 @@ class FakeForge(
     var resortCard: Card? = null
     var afterBack: String? = null
     var sells = 0
+    /** Sell All presses that reached the game (ignored ones included). */
+    var sellPresses = 0
     var drags = 0
     var offTopUntil = 0L
     var onTop = true
@@ -152,8 +179,8 @@ class FakeForge(
     var tapResult: (String) -> TapResult = { TapResult.COMPLETED }
 
     var panelRect: IntRect? = null
-    val geometry: Geometry = if (wide) Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1207)
-    else Geometry(966, 543, 1.0, IntRect(0, 0, 966, 543), FrameMode.FULL_16_9)
+    val geometry: Geometry = if (wide) Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
+    else Geometry(ForgeLayout.PC_W, ForgeLayout.PC_H, 1.0, IntRect(0, 0, ForgeLayout.PC_W, ForgeLayout.PC_H), FrameMode.FULL_16_9)
     private val snaps = IdentityHashMap<Img, Snap>()
 
     val badge: Boolean get() = forceBadge || cards.any { it.buys > 0 }
@@ -165,14 +192,22 @@ class FakeForge(
     fun hasLog(key: String, vararg args: String) = logs.any { it.key == key && (args.isEmpty() || it.args == args.toList()) }
 
     /** Python CARD_X0 + CARD_PITCH * i (+ the centre offset on the phone). */
-    fun cardX(i: Int) = 105 + 170 * i + c
-    /** x of the reward dot of Request card i (pitch 159, first card centre 184; dot = centre - 22). */
-    fun reqDotX(i: Int) = 162 + 159 * i + c - reqShift
+    fun cardX(i: Int) = 104 + 169 * i + c
+    /** x of the reward dot of Request card i (pitch 158, first card centre 182; dot = centre - 22; Python PC_DOTS). */
+    fun reqDotX(i: Int) = 160 + 158 * i + c - reqShift
     fun reqDots(): List<Int> = (0 until reqDone).map { reqDotX(it) }
     /** Request claim taps seen. */
     var reqClaims = 0
     private var reqHide = 0
-    val tapClose = Pair(483 + c, 523)
+    private val completeAfter = ArrayDeque(completeAfter)
+    private var flickerFrames = 0
+    val tapClose = Pair(ForgeLayout.PC_W / 2 + c, 520)
+    /** The reward banner covers the Request tabs until then. */
+    var bannerUntil = clock.t + bannerNow
+    /** Taps sent while the banner showed (each is also a violation). */
+    val bannerTaps = mutableListOf<Tap>()
+    /** The reward banner still covers the tabs of the Request popup. */
+    fun bannerUp() = state == "request" && clock.t < bannerUntil
 
     private fun near(x: Double, y: Double, p: Pair<Int, Int>, tol: Pair<Int, Int>) =
         abs(x - p.first) <= tol.first + 1 && abs(y - p.second) <= tol.second + 1
@@ -180,6 +215,19 @@ class FakeForge(
     // ------------------------------------------------------------------ events (Python capture())
     private fun events() {
         val now = clock.t
+        until["premain"]?.let {
+            if (now >= it) {                    // the forge seen during the Challenge transition (real run 13/12)
+                until.remove("premain")
+                startIntro(now)
+            }
+        }
+        until["intro"]?.let {
+            if (now >= it) {
+                until.remove("intro")
+                state = "countdown"
+                until["countdown"] = now + countdown
+            }
+        }
         until["countdown"]?.let {
             if (now >= it) {
                 until.remove("countdown")
@@ -194,9 +242,18 @@ class FakeForge(
         until["run"]?.let {
             if (now >= it) {
                 until.remove("run")
-                if (afterResult != null) state = "challenge_" + afterResult
+                if (afterResult != null) {
+                    state = "challenge_" + afterResult
+                    resultStillAt = now + resultOpening
+                }
                 else state = if (afterBack == "failed") "main" else "challenge"
                 afterResult = null
+            }
+        }
+        until["ack"]?.let {
+            if (now >= it) {
+                until.remove("ack")
+                sellNow(now)
             }
         }
         until["sell"]?.let {
@@ -204,6 +261,13 @@ class FakeForge(
                 until.remove("sell")
                 if (state == "storage") state = "main"
                 if (offTopAfterSell > 0) offTopUntil = now + offTopAfterSell
+            }
+        }
+        until["req_again"]?.let {
+            if (now >= it) {                    // other cards finished later the same day: dots again
+                until.remove("req_again")
+                reqDone = reqAgain!!.second
+                reqDot = true
             }
         }
         until["resort"]?.let {
@@ -219,6 +283,15 @@ class FakeForge(
                 state = "levelup"
             }
         }
+    }
+
+    /** An accepted Sell All: the list empties, "Full" goes, then the storage closes (or stays / a dialog covers it). */
+    private fun sellNow(now: Long) {
+        sells++
+        full = false
+        if (!sellKeepsCount) count = count?.let { 0 }
+        if (sellDialog) state = "covered_storage"
+        else if (!sellStays) until["sell"] = now + sellDelay
     }
 
     // ------------------------------------------------------------------ BotIO parts
@@ -237,8 +310,10 @@ class FakeForge(
             val img = Img(1, 1, 1, ByteArray(1))
             val dark = blink && clock.t % 1000 < 500
             snaps[img] = Snap(state, full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
-                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark, it.level) }, count?.let { Pair(it, cap) },
-                reqDot, if (reqHide > 0 && state == "request") { reqHide--; emptyList() } else reqDots())
+                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark && !arrowsHidden, it.level) }, count?.let { Pair(it, cap) },
+                reqDot, if (reqHide > 0 && state == "request") { reqHide--; emptyList() } else reqDots(), sells,
+                state == "request" && (if (reqComplete == "flicker") ++flickerFrames % 2 == 0 else reqComplete == true),
+                if (state.startsWith("challenge_") && clock.t < resultStillAt) clock.t else 0L, bannerUp())
             return img
         }
 
@@ -272,6 +347,10 @@ class FakeForge(
             tapperCalls++
             val (bx, by) = geometry.toBase(x, y) ?: violation("tap outside the content")
             taps.add(Tap(state, bx, by, clock.t))
+            if (bannerUp()) {       // tapping through the banner is not proven safe
+                bannerTaps.add(taps.last())
+                violation("request: click ($bx, $by) while the reward banner covered the tabs")
+            }
             clock.t += durationMs
             checkZone(bx, by)
             val name = hitName(bx, by)
@@ -334,13 +413,18 @@ class FakeForge(
             "main" -> when (name) {
                 "mission" -> {
                     record("mission", x, y)
+                    if (dropMissionTaps > 0) { dropMissionTaps--; return }
                     if (!ignoreMission) {
                         missionQueue.removeFirst()
                         missionIdx++
                         missionAt = missionQueue.firstOrNull()?.let { now + it }
                     }
                 }
-                "storage" -> { record("storage", x, y); state = "storage" }
+                "storage" -> {
+                    record("storage", x, y)
+                    if (dropStorageTaps > 0) { dropStorageTaps--; return }
+                    state = "storage"
+                }
                 "fever" -> {
                     record("fever", x, y)
                     if (fever != "100") violations.add("FEVER tapped when not at 100%")
@@ -363,12 +447,12 @@ class FakeForge(
             "storage" -> when (name) {
                 "sell_all" -> {
                     record("sell_all", x, y)
-                    sells++
-                    if (sells > 1) violations.add("Sell All tapped twice")
-                    full = false
-                    if (!sellKeepsCount) count = count?.let { 0 }
-                    if (sellDialog) state = "covered_storage"
-                    else if (!sellStays) until["sell"] = now + sellDelay
+                    sellPresses++
+                    if (sellPresses > IdleForgeBot.MAX_TAP_TRIES) violations.add("Sell All pressed more than ${IdleForgeBot.MAX_TAP_TRIES} times")
+                    if (sells > 0 || "ack" in until) violations.add("Sell All pressed again after the sale")
+                    if ("ack" in until) return
+                    if (dropSellTaps > 0) { dropSellTaps--; return }
+                    if (sellAckDelay > 0) until["ack"] = now + sellAckDelay else sellNow(now)
                 }
                 "tap_close" -> { record("tap_close", x, y); state = "main" }
                 else -> stray(x, y)
@@ -394,10 +478,13 @@ class FakeForge(
                 "challenge_btn" -> {
                     record("challenge_btn", x, y)
                     if (lit != true) violations.add("pressed a Challenge button that is not lit")
+                    if (dropChallengeTaps > 0) { dropChallengeTaps--; return }
                     if (challengeResult == "flow") {
                         afterResult = outcomes.removeFirstOrNull() ?: "success"
-                        state = "countdown"
-                        until["countdown"] = now + countdown
+                        if (mainAfterPress > 0) {
+                            state = "main"
+                            until["premain"] = now + mainAfterPress
+                        } else startIntro(now)
                     } else {
                         state = challengeResult; dots = 0
                         until["anim"] = now + afterChallenge
@@ -408,11 +495,13 @@ class FakeForge(
             }
             "challenge_failed" -> if (name == "back") {
                 record("back", x, y)
+                if (dropResultTaps > 0) { dropResultTaps--; return }
                 afterBack = "failed"
                 state = "run"; until["run"] = now + 300
             } else stray(x, y)
             "challenge_success" -> if (name == "confirm") {
                 record("confirm", x, y)
+                if (dropResultTaps > 0) { dropResultTaps--; return }
                 afterBack = "success"
                 state = "run"; dots = 0; lit = false; until["run"] = now + 300
             } else stray(x, y)
@@ -420,20 +509,36 @@ class FakeForge(
                 "request_card" -> {
                     record("request_card", x, y)
                     reqClaims++
-                    if (reqClaims > 1 && ignoreRequest) violations.add("Request card tapped twice")
+                    if (reqClaims > IdleForgeBot.MAX_TAP_TRIES) violations.add("Request card tapped more than ${IdleForgeBot.MAX_TAP_TRIES} times")
                     if (ignoreRequest) reqHide = reqHideFrames
                     if (!ignoreRequest) {
                         reqDone = 0
                         if (!reqDotStays) reqDot = false
+                        completeAfter.removeFirstOrNull()?.let { reqComplete = it }
+                        reqAgain?.let { until["req_again"] = clock.t + it.first }
+                        if (bannerFor > 0) bannerUntil = clock.t + bannerFor
                     }
                 }
                 "tap_close" -> { record("tap_close", x, y); state = "main" }
                 else -> stray(x, y)
             }
             "levelup", "crafting" -> if (name == "tap_close") {
-                record("tap_close", x, y); state = "main"
+                record("tap_close", x, y)
+                if (dropCloseTaps > 0) { dropCloseTaps--; return }
+                state = "main"
             } else stray(x, y)
             else -> stray(x, y)
+        }
+    }
+
+    /** The Challenge started: its intro ([introFor]), then the countdown. */
+    private fun startIntro(now: Long) {
+        if (introFor > 0) {
+            state = "intro"
+            until["intro"] = now + introFor
+        } else {
+            state = "countdown"
+            until["countdown"] = now + countdown
         }
     }
 
@@ -532,6 +637,7 @@ class FakeForge(
         override fun screen(img: Img): ForgeScreen? = when (val st = snap(img).state) {
             "main" -> ForgeScreen.MAIN
             "run" -> ForgeScreen.CHALLENGE_RUN
+            "intro" -> ForgeScreen.CHALLENGE_INTRO
             "countdown" -> null
             "upgrade" -> ForgeScreen.UPGRADE
             "connection" -> ForgeScreen.CONNECTION
@@ -559,7 +665,9 @@ class FakeForge(
             return screen(img) in ForgeScreen.SURE
         }
 
+        // under the banner the popup is still the Request popup (its footer), the tab is hidden
         override fun popup(img: Img): ForgeScreen? = popupOf(snap(img).state)
+        override fun requestTab(img: Img): Boolean = snap(img).let { it.state == "request" && !it.banner }
         override fun resultPopupAligned(img: Img, kind: ForgeScreen): Boolean =
             popupOf(snap(img).state) == kind && kind in ForgeScreen.RESULTS && abs(popupShift) <= ForgeLayout.POPUP_TOL
         override fun tapClosePoint(img: Img): Pair<Int, Int>? =
@@ -578,7 +686,10 @@ class FakeForge(
         override fun challengeDots(img: Img): Int = snap(img).dots
         override fun missionGlow(img: Img): Double = if (snap(img).glow) 0.3 else 0.1
         override fun requestDot(img: Img): Boolean = snap(img).let { it.state == "main" && it.reqDot }
-        override fun requestCardDots(img: Img): List<Int> = snap(img).let { if (it.state == "request") it.reqDots else emptyList() }
+        // the banner covers both tab patches (requestDailyTab false): no dot and no "Complete" is read under it
+        override fun requestCardDots(img: Img): List<Int> =
+            snap(img).let { if (it.state == "request" && !it.banner) it.reqDots else emptyList() }
+        override fun requestLeftmostComplete(img: Img): Boolean = snap(img).let { it.reqComplete && !it.banner }
         override fun sellAllReady(img: Img): Boolean = snap(img).state == "storage"
         override fun buttonStyle(img: Img): ButtonStyle = ButtonStyle(100.0, 50.0, 80)
         override fun challengeButton(img: Img): ButtonState? = snap(img).let {
@@ -591,21 +702,22 @@ class FakeForge(
             if (s.state != "upgrade") return emptyList()
             onPriceArrows()
             val shown = s.cards.withIndex().filter { (i, cd) -> cd.second && cardX(i) + 46 + 11 <= layout.baseW - c }
-                .map { (i, _) -> Pair(cardX(i) + 46, 464) }
-            val all = if (edgeArrow) listOf(Pair(11, 464)) + shown else shown
-            return strayArrowX?.let { (all + Pair(it, 464)).sortedBy { a -> a.first } } ?: all
+                .map { (i, _) -> Pair(cardX(i) + 46, 461) }
+            val all = if (edgeArrow) listOf(Pair(11, 461)) + shown else shown
+            return strayArrowX?.let { (all + Pair(it, 461)).sortedBy { a -> a.first } } ?: all
         }
 
         override fun smallGray(img: Img, region: Rect): ShortArray {
             val s = snap(img)
-            return shortArrayOf(s.state.hashCode().toShort(), s.cards.hashCode().toShort(), s.missionIdx.toShort())
+            return shortArrayOf(s.state.hashCode().toShort(), s.cards.hashCode().toShort(), s.missionIdx.toShort(),
+                s.sold.toShort(), s.opening.toShort(), (if (s.banner) 1 else 0).toShort())
         }
 
         override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = if (a.contentEquals(b)) 0.0 else 50.0
         override fun missionChanged(before: Img, img: Img): Boolean = snap(before).missionIdx != snap(img).missionIdx
 
         override fun cardChanged(before: Img, img: Img, ax: Int): Boolean {
-            val i = (ax - 46 - 105 - c) / 170
+            val i = (ax - 46 - 104 - c) / 169
             val a = snap(before).cards.getOrNull(i)
             val b = snap(img).cards.getOrNull(i)
             return a?.first != b?.first || a?.third != b?.third

@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from _common import CALIB, e7bot, report
+from _common import CALIB, e7bot, load_frame, report
 
 IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
 
@@ -215,7 +215,7 @@ def main():
                         calls == [want], str(calls)))
 
     # nút Cancel của popup refresh: 4 góc ô bấm 80% nằm trên nút nâu (popup nền xanh)
-    pop = e7bot.imread(os.path.join(CALIB, 'popup_refresh.png'))
+    pop = load_frame(os.path.join(CALIB, 'popup_refresh.png'))
     cx, cy, w, h = e7bot.BUTTON_BOXES[e7bot.REFRESH_CANCEL]
     corners = [(cx + sx * w * e7bot.TAP_BOX / 2, cy + sy * h * e7bot.TAP_BOX / 2) for sx in (-1, 1) for sy in (-1, 1)]
     brown = [any(int(r) > int(b) + 10 for b, g, r in pop[int(y) - 2:int(y) + 3, int(x) - 2:int(x) + 3].reshape(-1, 3))

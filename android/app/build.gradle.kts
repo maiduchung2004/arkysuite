@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.maiduchung2004.arkysuite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.7.0"
+        versionCode = 4
+        versionName = "1.8.0"
     }
 
     val signingPropsFile = (System.getenv("ARKYSUITE_SIGNING_PROPS")?.let { file(it) }
@@ -36,6 +36,11 @@ android {
     }
 
     buildTypes {
+        // Debug installs beside the release build (own package, label "Arkysuite dev"), so a test device keeps both.
+        // Not ".debug": that name is DebugShopActivity's pseudo game package (Prefs.DEBUG_GAME_PACKAGE).
+        debug {
+            applicationIdSuffix = ".dev"
+        }
         release {
             if (releaseSigning != null) signingConfig = releaseSigning
             isMinifyEnabled = true

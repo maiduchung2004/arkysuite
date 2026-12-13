@@ -11,7 +11,7 @@ sealed class ForgeLock {
      *  [ForgeVision.layout] is [ForgeLayout.provisional] for this width, so the screen can be told and a "Tap to
      *  close." popup, a Challenge result popup or the Upgrade panel can be closed (IdleForgeBot.lockLayout). */
     data class NotForge(val detail: String) : ForgeLock()
-    /** Looks like the forge but the centre does not sit at (W - 966) / 2 (or the frame is narrower than 966). */
+    /** Looks like the forge but the centre does not sit at (W - PC_W) / 2 (or the frame is narrower than PC_W). */
     data class Unsupported(val detail: String) : ForgeLock()
 }
 
@@ -30,7 +30,7 @@ interface ForgeVision {
      *  layout; after a [ForgeLock.NotForge] on a wider frame [ForgeLayout.provisional] for that width. */
     val layout: ForgeLayout
 
-    /** Lock the layout offsets on this frame (spec section 2). A 966-wide frame always locks to [ForgeLayout.PC]. */
+    /** Lock the layout offsets on this frame (spec section 2). A PC_W-wide frame always locks to [ForgeLayout.PC]. */
     fun lock(img: Img): ForgeLock
 
     fun screen(img: Img): ForgeScreen?
@@ -39,7 +39,13 @@ interface ForgeVision {
      *  popup or Challenge screen), read on the current layout or, before the lock, the provisional one for this
      *  width. [layout] does not change. Used only to reopen a gate shut by a late window event. */
     fun gameVisible(img: Img): Boolean
+    /** The known popup open ("Tap to close." and its title bright), or null. The Request popup: its "Daily Delivery"
+     *  tab or its footer line bright (under the game's reward banner, which hides the tab, it is still the Request
+     *  popup; it is tapped only while [requestTab] holds). */
     fun popup(img: Img): ForgeScreen?
+    /** forge Vision.request_tab: the "Daily Delivery" tab of the Request popup shows bright (no reward banner over it).
+     *  Only then are the card dots / "Complete" stamps read for a tap and the popup tapped. */
+    fun requestTab(img: Img): Boolean
     /** The Challenge result popup [kind] sits where Back / Confirm are tapped: its title and "Tap to close." are
      *  within [ForgeLayout.POPUP_TOL] px of their PC x plus c. */
     fun resultPopupAligned(img: Img, kind: ForgeScreen): Boolean
@@ -62,6 +68,9 @@ interface ForgeVision {
     fun requestDot(img: Img): Boolean
     /** x centres of the orange dots of the finished cards in the Request popup (Daily Delivery), left to right. */
     fun requestCardDots(img: Img): List<Int>
+    /** forge request_leftmost_complete: the leftmost card of the Request popup (Daily Delivery, list not scrolled) and
+     *  cards 2-4 show a bright "Complete" label, so every daily card was claimed. Covered, dimmed or not sure: false. */
+    fun requestLeftmostComplete(img: Img): Boolean
     fun sellAllReady(img: Img): Boolean
     fun buttonStyle(img: Img): ButtonStyle
     /** LIT / OFF, or null when not sure (never pressed). */

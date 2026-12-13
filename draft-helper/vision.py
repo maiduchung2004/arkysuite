@@ -3,6 +3,7 @@
 Chỉ đọc ảnh, không đụng vào game. Toạ độ đo trên khung 2000x1070 (game tiếng Anh, bản Steam); game co giãn theo
 CHIỀU CAO, thẻ bên mình neo mép trái, thẻ đối thủ neo mép phải, phần giữa neo tâm. Cửa sổ phải rộng từ 16:9 trở lên.
 """
+import hashlib
 import os
 
 import cv2
@@ -12,6 +13,8 @@ import art
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL_DIR = os.path.join(HERE, 'assets', 'labels')
+CACHE = os.path.join(art.DATA, 'data', 'vision_cache.npz')     # mẫu đã dựng: dựng lại mất ~1.5 s mỗi lần mở tool
+CACHE_FORMAT = 1
 
 REF_W, REF_H = 2000, 1070
 S = 0.4                                   # mọi phép so làm ở 40 % khung đo (cao 428 px)
@@ -84,14 +87,77 @@ def _warp(img, scale, x0, y0, w, h):
     return out[..., :3] / np.maximum(alpha, 1e-3)[..., None], alpha > 0.9
 
 
+def _part_name(key):
+    side, guard = key
+    return side + ('_guard' if guard else '')
+
+
+def _cache_key():
+    """Khoá của bộ mẫu đã dựng: danh sách ảnh tướng (tên, cỡ, giờ sửa), code dựng mẫu và bản cv2/numpy; None nếu không đọc được."""
+    h = hashlib.sha256(f'{CACHE_FORMAT} {cv2.__version__} {np.__version__}\n'.encode())
+    try:
+        for kind in ('wide', 'round'):
+            with os.scandir(os.path.join(art.ART, kind)) as it:
+                files = sorted((e.name, e.stat().st_size, e.stat().st_mtime_ns) for e in it if e.name.endswith('.png'))
+            if not files:
+                return None
+            h.update(f'{kind} {files}\n'.encode())
+        for module in (__file__, art.__file__):       # vision.py, art.py: mọi phép dựng mẫu và hằng số nằm ở đây
+            with open(module, 'rb') as f:
+                h.update(f.read())
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def _load_cache(key):
+    """{tên: (codes, patches, masks)} nếu file cache đúng khoá; lỗi gì cũng trả về None (dựng lại)."""
+    try:
+        with np.load(CACHE, allow_pickle=False) as z:
+            if str(z['key']) != key:
+                return None
+            parts = {}
+            for name in [_part_name(k) for k in PATCH] + ['preban']:
+                codes, patches, masks = z[name + '.codes'], z[name + '.patches'], z[name + '.masks']
+                if not (len(codes) == len(patches) == len(masks) > 0) or masks.dtype != bool or patches.dtype != np.float32:
+                    return None
+                parts[name] = codes, patches, masks
+            return parts
+    except Exception:
+        return None
+
+
+def _save_cache(key, parts):
+    """Ghi file tạm rồi thay file cũ; ghi không được thì thôi (lần sau dựng lại)."""
+    tmp = CACHE + '.tmp'
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        arrays = {f'{name}.{field}': a for name, part in parts.items() for field, a in zip(('codes', 'patches', 'masks'), part)}
+        with open(tmp, 'wb') as f:
+            np.savez(f, key=np.array(key), **arrays)
+        os.replace(tmp, CACHE)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
 class DraftVision:
     def __init__(self):
         self.names = art.hero_names()
-        wide, rnd = art.load_kind('wide'), art.load_kind('round')
-        if not wide or not rnd:
-            raise RuntimeError('No hero pictures. Run: python art.py')
-        self.cards = {key: self._card_matcher(wide, *key) for key in PATCH}
-        self.prebans = self._preban_matcher(rnd)
+        key = _cache_key()
+        parts = _load_cache(key) if key else None
+        if parts is None:
+            wide, rnd = art.load_kind('wide'), art.load_kind('round')
+            if not wide or not rnd:
+                raise RuntimeError('No hero pictures. Run: python art.py')
+            parts = {_part_name(k): self._card_parts(wide, *k) for k in PATCH}
+            parts['preban'] = self._preban_parts(rnd)
+            if key and _cache_key() == key:         # ảnh tướng không đổi trong lúc dựng (đang tải ảnh mới chẳng hạn)
+                _save_cache(key, parts)
+        self.cards = {k: Matcher(*parts[_part_name(k)], reach=2) for k in PATCH}
+        self.prebans = Matcher(*parts['preban'], reach=2)
         self.labels = {}
         for name in LABELS:
             path = os.path.join(LABEL_DIR, name + '.png')
@@ -100,7 +166,8 @@ class DraftVision:
 
     # ------------------------------------------------------------ dựng mẫu
     @staticmethod
-    def _card_matcher(wide, side, guard):
+    def _card_parts(wide, side, guard):
+        """(codes, patches, masks) cho Matcher của một loại thẻ."""
         x0, x1, y0, y1 = PATCH[side, guard]
         w, h = round((x1 - x0) * S), round((y1 - y0) * S)
         codes, patches, masks = [], [], []
@@ -116,10 +183,10 @@ class DraftVision:
             codes.append(code)
             patches.append(p)
             masks.append(m)
-        return Matcher(codes, patches, masks, reach=2)
+        return np.array(codes), np.stack(patches), np.stack(masks)
 
     @staticmethod
-    def _preban_matcher(rnd):
+    def _preban_parts(rnd):
         side = round(2 * PREBAN_R * S) | 1
         c = side // 2
         yy, xx = np.mgrid[:side, :side]
@@ -132,7 +199,7 @@ class DraftVision:
             codes.append(code)
             patches.append(p)
             masks.append(m & disc)
-        return Matcher(codes, patches, masks, reach=2)
+        return np.array(codes), np.stack(patches), np.stack(masks)
 
     # ------------------------------------------------------------ đọc ảnh
     @staticmethod

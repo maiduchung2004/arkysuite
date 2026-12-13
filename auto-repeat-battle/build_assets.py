@@ -1,4 +1,10 @@
-"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/ (đã chuẩn hoá về khung 966x543).
+"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, đã thu về khung chuẩn BASE_W x BASE_H (rbsc.to_base).
+
+Mẫu nào có ảnh chụp gốc 960x540 (đúng khung chuẩn, không phải thu nhỏ) thì cắt 1:1 từ ảnh đó: chủ yếu
+calib/native_20261212 (Steam 12/12), riêng no_supporter / skip_btn từ ảnh gốc 960x540 của người dùng (xem ghi chú từng
+mẫu). Mẫu chưa có ảnh gốc cắt từ ảnh cũ đã lưu ở khung 966x543, thu về 960x540 bằng INTER_AREA (thu nhỏ lần hai).
+Mỗi mẫu (trừ stage_icons, xem ghi chú) giữ đúng cỡ mẫu cũ và cắt ở chỗ mẫu cũ khớp nhất trên ảnh nguồn, nên tâm nút /
+dòng chữ suy ra từ mẫu (skip_point, tap_close_point) giữ đúng nghĩa.
 
 Chạy lại sau khi thêm / thay ảnh hiệu chỉnh:  python build_assets.py
 """
@@ -6,67 +12,74 @@ from __future__ import annotations
 
 import os
 
-import cv2
-
-from rbsc import ASSETS, BASE_H, BASE_W, ROOT, imread, imwrite
+from rbsc import ASSETS, ROOT, imwrite, load_frame
 
 CALIB = os.path.join(ROOT, 'calib')
-U = 'user_20261125/'                  # ảnh người dùng gửi 25/11
-R = 'record_20261125_085053/'        # bản ghi một trận thắng 25/11 (khung 966x543)
-R2 = 'record_20261125_162412/'       # bản ghi đoạn vào màn xếp đội từ màn thông tin bàn đánh 25/11
+NATIVE = 'native_20261212'           # ảnh chụp gốc ở 4 cỡ cửa sổ (Steam, 12/12/2026)
+NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
+N = f'{NATIVE}/'
+R2 = 'record_20261125_162412/'       # bản ghi đoạn vào màn xếp đội từ màn thông tin bàn đánh 25/11 (khung cũ 966x543)
 
-# tên mẫu: (ảnh nguồn, (x0, y0, x1, y1) trên khung 966x543)
+# tên mẫu: (ảnh nguồn, (x0, y0, x1, y1) trên khung chuẩn 960x540)
 CROPS = {
-    'ready_title': (U + 'ready.png', (10, 10, 110, 45)),            # mũi tên Back + chữ "Ready" góc trên trái
-    'start_btn': (U + 'ready.png', (815, 482, 890, 515)),           # chữ "Start" trên nút xanh
-    # bàn cốt truyện chưa qua lần đầu (11/12): nút Start phát sáng vàng, ghi "Start Quest"
-    'start_quest_btn': ('emu_20261211/ready_start_quest.png', (820, 482, 916, 515)),
-    'auto_on': (U + 'ready.png', (545, 398, 662, 422)),             # công tắc AUTO đang bật (xanh, núm bên phải)
-    # ô Supporter trống (chưa chọn supporter): màn Ready khi đó không có công tắc AUTO
-    'no_supporter': (U + 'ready_no_supporter.png', (570, 333, 640, 395)),
+    'ready_title': (N + 'ready_960x540.png', (10, 10, 110, 45)),          # mũi tên Back + chữ "Ready" góc trên trái
+    # chữ "Start" trên nút xanh. Cắt ở màn Ready không có nút Quick Battling (nút Start rộng hơn, chữ lệch phải) vì mẫu
+    # này khớp ảnh cũ có nút sấm sét tốt hơn mẫu cắt từ quick_battling_off (thấp nhất 0.77 so với 0.74)
+    'start_btn': (N + 'ready_960x540.png', (826, 480, 901, 513)),
+    # bàn cốt truyện chưa qua lần đầu (11/12): nút Start phát sáng vàng, ghi "Start Quest". Chưa có ảnh gốc: ảnh giả
+    # lập cũ 966x543 thu về 960x540
+    'start_quest_btn': ('emu_20261211/ready_start_quest.png', (815, 479, 911, 512)),
+    'auto_on': (N + 'ready_960x540.png', (545, 397, 662, 421)),             # công tắc AUTO đang bật (xanh, núm bên phải)
+    # ô Supporter trống (chưa chọn supporter): màn Ready khi đó không có công tắc AUTO. Ảnh người dùng 25/11 là ảnh
+    # gốc 960x540 -> cắt 1:1
+    'no_supporter': ('user_20261125/ready_no_supporter.png', (566, 331, 636, 393)),
     # dòng "You can purchase Energy with the following currencies.": chung cho popup "Purchase Energy" (bấm dấu +)
     # và "Insufficient Energy" (bấm Start khi thiếu Energy) - tiêu đề hai popup khác nhau
-    'pe_subtitle': (U + 'purchase_energy.png', (295, 174, 675, 196)),
-    'pe_leif': (U + 'purchase_energy.png', (297, 242, 356, 298)),   # icon Leif (lựa chọn trái)
-    'pe_stone': (U + 'purchase_energy.png', (512, 242, 571, 298)),  # icon Skystone (lựa chọn phải)
-    'pe_buttons': (U + 'purchase_energy.png', (330, 395, 640, 437)),  # cặp nút Cancel / Buy
-    'clear_text': (R + '0038_085458_screen.png', (395, 322, 578, 350)),   # chữ "CLEAR" khi thắng (chạm để qua)
-    # bàn không có Stage Mission / phần thưởng (Side Story Hard, 26/11): chữ CLEAR nhỏ hơn, nằm cao hơn
-    'clear_text_top': ('live_20261126_hard/clear_top.png', (400, 196, 572, 234)),
-    'result_confirm': (R + '0041_085809_screen.png', (822, 478, 940, 518)),  # nút Confirm màn MVP
-    'result_details': (R + '0041_085809_screen.png', (705, 478, 810, 518)),  # nút Battle Results cạnh Confirm
-    'try_again': (R + '0043_085810_screen.png', (862, 486, 925, 511)),    # chữ "Try again" sau màn MVP
-    'leave_lobby': (R + '0043_085810_screen.png', (20, 476, 255, 522)),   # nút Leave / Lobby cùng màn
-    'supporter_title': (R + '0045_085813_click_834_499.png', (170, 62, 350, 92)),  # "Select Supporter"
-    'select_team': (R + '0045_085813_click_834_499.png', (765, 488, 868, 516)),    # chữ "Select Team"
-    # màn thông tin bàn đánh (Episode ... -> chọn bàn): nút Ready xanh + 2 nút tròn bên trái nó
-    'stage_ready': (R2 + '0001_162412_screen.png', (805, 485, 950, 515)),
-    'stage_icons': (R2 + '0001_162412_screen.png', (618, 476, 736, 524)),
-    # màn Select Supporter đang tải danh sách (nút Select Team đã hiện nhưng chưa nên bấm)
-    'supporter_loading': (R2 + '0003_162418_screen.png', (335, 345, 530, 368)),
-    # màn xếp đội ở chế độ Quick Battling (25/11): nút "Quick Battling" thay cho Start + nút sấm sét đang bật (nền trắng)
-    'quick_btn': ('live_20261125_popups/quick_battling.png', (818, 480, 885, 522)),
-    'quick_toggle_on': ('live_20261125_popups/quick_battling.png', (909, 477, 955, 525)),
-    # popup "Friend" (gửi lời mời kết bạn tới supporter vừa giúp, 25/11): tiêu đề + dòng giải thích + Cancel / Send
-    'friend_title': ('live_20261125_popups/friend_request.png', (440, 115, 525, 147)),
-    'friend_text': ('live_20261125_popups/friend_request.png', (335, 178, 630, 214)),
-    'friend_buttons': ('live_20261125_popups/friend_request.png', (325, 375, 640, 422)),
-    # dòng "Tap to close." + mũi tên của popup báo tin (25/11: Hero Friendship Level Increase đè lên màn MVP)
-    'tap_close': ('live_20261125_popups/friendship_level_up.png', (524, 368, 620, 410)),
-    # cảnh truyện giữa lúc auto (26/11): nút tự chạy + nhật ký thoại và "Skip >" góc trên phải; popup xác nhận bỏ qua
-    'skip_btn': ('user_20261126_story/story.png', (893, 16, 952, 42)),
-    'skip_text': ('user_20261126_story/skip_popup.png', (345, 230, 620, 258)),
-    'skip_buttons': ('user_20261126_story/skip_popup.png', (322, 322, 645, 372)),
+    'pe_subtitle': (N + 'purchase_energy_960x540.png', (292, 173, 672, 195)),
+    'pe_leif': (N + 'purchase_energy_960x540.png', (295, 240, 354, 296)),   # icon Leif (lựa chọn trái)
+    'pe_stone': (N + 'purchase_energy_960x540.png', (509, 240, 568, 296)),  # icon Skystone (lựa chọn phải), cùng cỡ
+    'pe_buttons': (N + 'purchase_energy_960x540.png', (327, 393, 637, 435)),  # cặp nút Cancel / Buy
+    'clear_text': (N + 'clear_960x540.png', (392, 320, 575, 348)),         # chữ "CLEAR" khi thắng (chạm để qua)
+    # bàn không có Stage Mission / phần thưởng (Side Story Hard, 26/11): chữ CLEAR nhỏ hơn, nằm cao hơn. Chưa có ảnh
+    # gốc: ảnh cũ 966x543 thu về 960x540
+    'clear_text_top': ('live_20261126_hard/clear_top.png', (397, 195, 569, 233)),
+    'result_confirm': (N + 'result_960x540.png', (817, 475, 935, 515)),     # nút Confirm màn MVP
+    'result_details': (N + 'result_960x540.png', (700, 475, 805, 515)),     # nút Battle Results cạnh Confirm
+    'try_again': (N + 'try_again_960x540.png', (857, 483, 920, 508)),       # chữ "Try again" sau màn MVP
+    'leave_lobby': (N + 'try_again_960x540.png', (19, 473, 254, 519)),      # nút Leave / Lobby cùng màn
+    'supporter_title': (N + 'select_supporter_960x540.png', (169, 60, 349, 90)),   # "Select Supporter"
+    'select_team': (N + 'select_supporter_960x540.png', (761, 483, 864, 511)),     # chữ "Select Team"
+    # màn thông tin bàn đánh (Episode ... -> chọn bàn): nút Ready xanh + 2 nút vuông bên trái nó (cân, danh sách). Hai
+    # nút trong suốt, nền là ảnh của bàn: chỉ lấy phần biểu tượng (100x34, mẫu cũ 118x48 gồm cả viền nút) để ảnh nền
+    # sáng của bàn trên ảnh gốc không làm mẫu lệch khỏi bàn nền tối (Episode 3: 0.83 thay vì 0.70)
+    'stage_ready': (N + 'stage_info_story_960x540.png', (800, 482, 945, 512)),
+    'stage_icons': (N + 'stage_info_story_960x540.png', (621, 481, 721, 515)),
+    # màn Select Supporter đang tải danh sách (nút Select Team đã hiện nhưng chưa nên bấm). Chưa có ảnh gốc: ảnh cũ
+    # 966x543 thu về 960x540
+    'supporter_loading': (R2 + '0003_162418_screen.png', (332, 343, 527, 366)),
+    # màn xếp đội ở chế độ Quick Battling: nút "Quick Battling" thay cho Start + nút sấm sét đang bật (nền trắng)
+    'quick_btn': (N + 'quick_battling_960x540.png', (812, 475, 879, 517)),
+    'quick_toggle_on': (N + 'quick_battling_960x540.png', (903, 472, 949, 520)),
+    # popup "Friend" (gửi lời mời kết bạn tới supporter vừa giúp): tiêu đề + dòng giải thích + Cancel / Send
+    'friend_title': (N + 'friend_request_960x540.png', (437, 114, 522, 146)),
+    'friend_text': (N + 'friend_request_960x540.png', (332, 177, 627, 213)),
+    'friend_buttons': (N + 'friend_request_960x540.png', (322, 373, 637, 420)),
+    # dòng "Tap to close." + mũi tên của popup báo tin (25/11: Hero Friendship Level Increase đè lên màn MVP). Chưa có
+    # ảnh gốc: ảnh cũ 966x543 thu về 960x540
+    'tap_close': ('live_20261125_popups/friendship_level_up.png', (520, 366, 616, 408)),
+    # cảnh truyện giữa lúc auto: nút "Skip >" góc trên phải; popup xác nhận bỏ qua. Nút Skip cắt 1:1 từ ảnh gốc
+    # 960x540 của người dùng 26/11 (cảnh tối): mẫu cắt trên nền trời sáng của story_dialog 12/12 sáng hơn hẳn, cảnh tối
+    # khi đó bị coi là đang bị popup phủ (độ sáng < COVERED_BRIGHT so với mẫu)
+    'skip_btn': ('user_20261126_story/story.png', (887, 16, 946, 42)),
+    'skip_text': (N + 'skip_popup_960x540.png', (342, 229, 617, 257)),
+    'skip_buttons': (N + 'skip_popup_960x540.png', (319, 320, 642, 370)),
 }
 
 
 def normalized(name):
-    img = imread(os.path.join(CALIB, name))
+    img = load_frame(os.path.join(CALIB, name))
     if img is None:
         raise FileNotFoundError(name)
-    if img.shape[1] != BASE_W:
-        interp = cv2.INTER_AREA if img.shape[1] > BASE_W else cv2.INTER_LINEAR
-        img = cv2.resize(img, (BASE_W, BASE_H), interpolation=interp)
     return img
 
 

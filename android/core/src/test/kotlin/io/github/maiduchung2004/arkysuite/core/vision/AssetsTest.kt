@@ -30,12 +30,12 @@ class AssetsTest {
     @Test
     fun knnAndGlyphs() {
         val a = ShopAssets.load()
-        assertEquals(2042, a.digits.n)
+        assertEquals(2325, a.digits.n)
         assertEquals(192, a.digits.dim)
         assertTrue(a.digits.labels.all { it in 0..9 })
         assertEquals((0..9).toSet(), a.digits.labels.map { it.toInt() }.toSet())
-        assertEquals(46, a.glyphs.list.size)
+        assertEquals(47, a.glyphs.list.size)
         assertEquals((0..9).toSet(), a.glyphs.list.map { it.first }.toSet())
-        assertEquals(5016, a.glyphs.list.sumOf { it.second.data.size })
+        assertEquals(5193, a.glyphs.list.sumOf { it.second.data.size })
     }
 }

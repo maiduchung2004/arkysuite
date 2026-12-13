@@ -19,6 +19,10 @@ import i18n
 from _adb_fake import FakeAdbServer, fail, okay
 from adb_game import (AdbGame, bluestacks_adb_enabled, bluestacks_ports, detect_emulators, enable_bluestacks_adb,
                       parse_screencap)
+from base_frame import BASE_H, BASE_W
+
+CX, CY = BASE_W // 2, BASE_H // 2                               # giữa khung chuẩn
+DX, DY = round(CX * 1920 / BASE_W), round(CY * 1080 / BASE_H)   # điểm đó trên màn hình giả lập 1920x1080
 
 
 def raw_image(w, h, head):
@@ -90,7 +94,7 @@ class FakeTouch:
     refuse, started, during_start, last = False, [], None, None
 
     def __init__(self):
-        self.taps, self.swipes, self.closed, self.fail = [], [], 0, None
+        self.taps, self.swipes, self.holds, self.closed, self.fail = [], [], [], 0, None
 
     @classmethod
     def start(cls, serial, adb, size):
@@ -109,10 +113,13 @@ class FakeTouch:
             raise adb_game.TouchNotSent('stream closed')
         self.taps.append((x, y, hold))
 
-    def swipe(self, x0, y0, x1, y1, ms):
+    def swipe(self, x0, y0, x1, y1, ms, hold=0.0):
         if self.fail == 'swipe':
             raise adb_game.AdbError('stream closed')
+        if self.fail == 'notsent':
+            raise adb_game.TouchNotSent('stream closed')
         self.swipes.append((x0, y0, x1, y1, ms))
+        self.holds.append(hold)
 
     def close(self):
         self.closed += 1
@@ -190,10 +197,10 @@ def adb_layer():
     try:
         with FakeAdbServer(handler) as srv:
             adb_game.ADB_PORT, adb_game.adb_open, adb_game.run_adb = srv.port, adb_game.real_adb_open, no_exe
-            g = AdbGame(base=(966, 543))
+            g = AdbGame(base=(BASE_W, BASE_H))
             g.serial, g.adb, g.touch_tried = 'emulator-5554', 'adb.exe', True      # không thử MaaTouch ở đây
             img = g.capture()
-            g.click(483, 271)
+            g.click(CX, CY)
             size = g.read_size()
             try:
                 adb_game.adb_exec('emulator-5554', 'boom')
@@ -207,7 +214,7 @@ def adb_layer():
                 missing = str(e)
             reqs = list(srv.requests)
         results.append(('socket: chụp / bấm / đọc độ phân giải qua adb server, không mở adb.exe; FAIL -> lỗi kèm lý do',
-                        img is not None and img.shape == (543, 966, 3) and g.transport == 'socket' and not spawned
+                        img is not None and img.shape == (BASE_H, BASE_W, 3) and g.transport == 'socket' and not spawned
                         and 'exec:input tap 32 18' in reqs and reqs.count('host:transport:emulator-5554') >= 3
                         and size == (64, 36) and refused == 'closed' and missing == "device 'emulator-9999' not found",
                         f'{reqs} {refused} {missing}'))
@@ -652,7 +659,7 @@ def touch_and_shell():
     restore = with_modules(maatouch=types.SimpleNamespace(MaaTouch=FakeTouch))
     try:
         def touch_game(transport='socket'):
-            g = AdbGame(base=(966, 543))
+            g = AdbGame(base=(BASE_W, BASE_H))
             g.serial, g.transport, g.size, g.picked = 'emulator-5554', transport, (1920, 1080), True
             g.sent = []
             g._input = lambda args, timeout=10: g.sent.append(args)
@@ -661,35 +668,35 @@ def touch_and_shell():
         g = touch_game()
         notes = []
         g.on_fallback = lambda old, new: notes.append((old, new))
-        g.click(483, 271)
-        g.click(483, 271, hold=0.12)
+        g.click(CX, CY)
+        g.click(CX, CY, hold=0.12)
         g.drag(600, 300, 400)
         touch = g.touch
-        ok_normal = (touch.taps == [(960, 539, adb_game.TAP_HOLD), (960, 539, 0.12)] and not g.sent
+        ok_normal = (touch.taps == [(DX, DY, adb_game.TAP_HOLD), (DX, DY, 0.12)] and not g.sent
                      and touch.swipes == [(*g._to_device(600, 300), g._to_device(600, 300)[0], g._to_device(600, 400)[1],
                                            600)] and FakeTouch.started == [('emulator-5554', (1920, 1080))]
                      and g.methods['touch'] == 'MaaTouch')
         touch.fail = 'tap'
-        g.click(483, 271)
+        g.click(CX, CY)
         lost = list(g.sent)
-        g.click(483, 271)
+        g.click(CX, CY)
         results.append(('MaaTouch: bấm / vuốt đúng toạ độ máy; hỏng giữa chừng -> không bấm lại lần đó bằng input, báo '
-                        'một lần, lần sau dùng input', ok_normal and lost == [] and g.sent == ['tap 960 539']
+                        'một lần, lần sau dùng input', ok_normal and lost == [] and g.sent == [f'tap {DX} {DY}']
                         and notes == [('MaaTouch', 'input')] and touch.closed == 1 and g.touch is None
                         and len(FakeTouch.started) == 1 and g.methods['touch'] == 'input',
                         f'{touch.taps} {g.sent} {notes}'))
         g = touch_game()
         notes = []
         g.on_fallback = lambda old, new: notes.append((old, new))
-        g.click(483, 271)
+        g.click(CX, CY)
         dead = g.touch
         dead.fail = 'notsent'
-        g.click(483, 271)
+        g.click(CX, CY)
         results.append(('MaaTouch đã đóng trước khi gửi (TouchNotSent) -> bấm lần đó bằng input, báo một lần',
-                        g.sent == ['tap 960 539'] and dead.taps == [(960, 539, adb_game.TAP_HOLD)] and g.touch is None
+                        g.sent == [f'tap {DX} {DY}'] and dead.taps == [(DX, DY, adb_game.TAP_HOLD)] and g.touch is None
                         and dead.closed == 1 and notes == [('MaaTouch', 'input')], f'{g.sent} {notes}'))
         g = touch_game()
-        g.click(483, 271)
+        g.click(CX, CY)
         g.touch.fail = 'swipe'
         g.drag(600, 300, 400)
         results.append(('MaaTouch vuốt lỗi -> vuốt lại bằng input (cuộn thêm không sao)', len(g.sent) == 1
@@ -717,25 +724,48 @@ def touch_and_shell():
                             [swipe[-1] for swipe in fast_touch.swipes] == [240, 600]
                             and [command.split()[-1] for command in g.sent] == ['600'],
                             f'{fast_touch.swipes} {g.sent}'))
+        # kéo ngang có giữ (Idle Forge cuộn danh sách thẻ Upgrade): một lần vuốt MaaTouch 400 ms + giữ 0,15 s; MaaTouch
+        # hỏng trước khi gửi -> một lần input swipe 550 ms; hỏng sau khi đã gửi -> không kéo lại (kéo 2 lần bỏ qua thẻ)
+        g = touch_game()
+        g.drag_h(700, 300, 250)
+        drag_touch = g.touch
+        (x0, y), (x1, _) = g._to_device(700, 250), g._to_device(300, 250)
+        ok_drag = (drag_touch.swipes == [(x0, y, x1, y, 400)] and drag_touch.holds == [0.15] and not g.sent
+                   and y == g._to_device(300, 250)[1])
+        g = touch_game()
+        g.click(CX, CY)
+        g.touch.fail = 'notsent'
+        g.drag_h(700, 300, 250)
+        ok_notsent = g.sent == [f'swipe {x0} {y} {x1} {y} 550'] and g.touch is None
+        g = touch_game()
+        g.click(CX, CY)
+        g.touch.fail = 'swipe'
+        g.drag_h(700, 300, 250)
+        ok_lost = g.sent == [] and g.touch is None
+        g.drag_h(700, 300, 250)
+        results.append(('kéo ngang drag_h: một lần vuốt ngang MaaTouch có giữ 0,15 s; TouchNotSent -> một lần input swipe; '
+                        'hỏng sau khi gửi -> không kéo lại, lần sau dùng input', ok_drag and ok_notsent and ok_lost
+                        and g.sent == [f'swipe {x0} {y} {x1} {y} 550'],
+                        f'{drag_touch.swipes} {drag_touch.holds} {ok_notsent} {g.sent}'))
         FakeTouch.refuse = True
         g = touch_game()
-        g.click(483, 271)
+        g.click(CX, CY)
         FakeTouch.refuse = False
         g_exe = touch_game('exe')
         FakeTouch.started.clear()
-        g_exe.click(483, 271)
-        results.append(('MaaTouch không chạy được / không có adb server -> lệnh input', g.sent == ['tap 960 539']
-                        and g.methods['touch'] == 'input' and g_exe.sent == ['tap 960 539'] and not FakeTouch.started,
+        g_exe.click(CX, CY)
+        results.append(('MaaTouch không chạy được / không có adb server -> lệnh input', g.sent == [f'tap {DX} {DY}']
+                        and g.methods['touch'] == 'input' and g_exe.sent == [f'tap {DX} {DY}'] and not FakeTouch.started,
                         f'{g.sent} {g_exe.sent}'))
         cap = FastCap('ldopengl', ref.copy())
         g = touch_game()
-        g.click(483, 271)
+        g.click(CX, CY)
         touch, g.grabber = g.touch, cap
         g.close()
         FakeTouch.started.clear()
-        g.click(483, 271)                   # luồng còn dùng đối tượng đã đóng (vd. Quét thử): input, không mở lại MaaTouch
+        g.click(CX, CY)                   # luồng còn dùng đối tượng đã đóng (vd. Quét thử): input, không mở lại MaaTouch
         closed_state = (g.touch is None and g.grabber is None and g.picked and g.touch_tried and not FakeTouch.started
-                        and g.sent == ['tap 960 539'])
+                        and g.sent == [f'tap {DX} {DY}'])
         g.devices = [('LDPlayer', 'emulator-5554')]
         g.select('emulator-5554')
         results.append(('đóng -> dừng MaaTouch, đóng cách chụp nhanh, không tự mở lại; chọn máy (select / find) -> chọn lại',
@@ -743,11 +773,11 @@ def touch_and_shell():
                         and g.methods == {}, f'{touch.closed} {cap.closed} {closed_state} {g.methods}'))
         g = touch_game()
         FakeTouch.during_start = g.close    # Tìm lại đúng lúc đang mở MaaTouch
-        g.click(483, 271)
+        g.click(CX, CY)
         FakeTouch.during_start = None
         raced = FakeTouch.last
         results.append(('đóng trong lúc đang mở MaaTouch -> đóng MaaTouch vừa mở, không giữ lại; lần bấm đó dùng input',
-                        raced.closed == 1 and g.touch is None and g.sent == ['tap 960 539'], f'{raced.closed} {g.sent}'))
+                        raced.closed == 1 and g.touch is None and g.sent == [f'tap {DX} {DY}'], f'{raced.closed} {g.sent}'))
     finally:
         restore()
         FakeTouch.refuse = False
@@ -841,7 +871,7 @@ def main():
     try:
         emus = [{'name': 'BlueStacks', 'pid': 0, 'adb': 'adb.exe',
                  'serials': ['127.0.0.1:5555', '127.0.0.1:5565', '127.0.0.1:5575']}]
-        g = AdbGame(base=(966, 543))
+        g = AdbGame(base=(BASE_W, BASE_H))
         g._main_window = lambda pid: 0
         g.shell = lambda cmd, timeout=10: None          # phiên adb shell giả: nhận lệnh
         ok = g.find(emus)
@@ -947,7 +977,7 @@ def main():
                                                                                 ('0.0.0.0', 5555): 222}, {}):
                 adb_game.listening_pids = lambda table=table: table
                 before = len(both.calls)
-                for act in (lambda: gb.click(483, 271), gb._screencap):
+                for act in (lambda: gb.click(CX, CY), gb._screencap):
                     try:
                         act()
                         blocked.append(False)
@@ -958,7 +988,7 @@ def main():
             adb_game.run_adb, adb_game.listening_pids = fake, real_listen
         results.append(('cổng ADB của máy đang chọn đổi chủ -> báo lỗi, không bấm, không chụp; chủ cũ / không biết chủ -> như cũ',
                         blocked == [True, True, 0, False, False, 1, False, False, 1]
-                        and sent_b == ['input tap 960 539', 'input tap 960 539'], f'{blocked} {sent_b}'))
+                        and sent_b == [f'input tap {DX} {DY}', f'input tap {DX} {DY}'], f'{blocked} {sent_b}'))
         # 4d. đổi máy: cửa sổ (ghim, chuột thật, thu nhỏ) theo máy vừa chọn: cửa sổ của chương trình nhận cổng ADB
         # (BlueStacks), không có thì cửa sổ chính của giả lập (LDPlayer: cổng do máy ảo chạy ngầm nhận)
         gb.emulators = [dict(two[0], pid=111), dict(two[1], pid=444)]
@@ -1011,16 +1041,16 @@ def main():
                         not found6 and [c[1] for c in fake.calls if c[0] == 'connect'] == ['192.168.1.5:5555']
                         and '192.168.1.5:5555' not in asked and g6.problem == 'adb_no_device', str(g6.problem)))
 
-        # 5. chụp: chuẩn hoá về khung 966x543; click / cuộn đổi sang toạ độ 1920x1080
+        # 5. chụp: chuẩn hoá về khung chuẩn; click / cuộn đổi sang toạ độ 1920x1080
         sent = []
         g.shell = lambda cmd, timeout=10: sent.append(cmd)
         img = g.capture()
-        g.click(483, 271)
+        g.click(CX, CY)
         g.wheel(600, 300, 6)            # cuộn lên = vuốt xuống
         g.wheel(600, 300, -6)
         y = [int(c.split()[3]) for c in sent[1:]], [int(c.split()[5]) for c in sent[1:]]
-        results.append(('chụp -> 966x543; click (483, 271) -> input tap 960 539; cuộn lên = vuốt xuống, cuộn xuống = vuốt lên',
-                        img.shape == (543, 966, 3) and g.size == (1920, 1080) and sent[0] == 'input tap 960 539'
+        results.append((f'chụp -> {BASE_W}x{BASE_H}; click ({CX}, {CY}) -> input tap {DX} {DY}; cuộn lên = vuốt xuống, cuộn xuống = vuốt lên',
+                        img.shape == (BASE_H, BASE_W, 3) and g.size == (1920, 1080) and sent[0] == f'input tap {DX} {DY}'
                         and y[1][0] > y[0][0] and y[1][1] < y[0][1]
                         and all(c.endswith(' 600') for c in sent[1:]), str(sent)))
         results.append(('Epic Seven đang mở (dumpsys window có epic7)', g.game_open(), ''))

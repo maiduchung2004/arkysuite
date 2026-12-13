@@ -81,7 +81,7 @@ object Prefs {
      *  settings save never writes an old mark back). */
     const val FORGE_REQUEST_DAY = "forge_request_day"
 
-    /** Smallest "Look again every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
+    /** Smallest "Check every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
     const val FORGE_MIN_CHECK_EVERY = 3.0
 
     /** The last game package TapService saw in front ("last_game_package"), for [MainActivity] to reopen it. */
