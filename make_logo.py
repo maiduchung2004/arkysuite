@@ -27,7 +27,7 @@ def render(svg):
                 break
             time.sleep(0.2)
         time.sleep(0.5)
-        return cv2.imread(out, cv2.IMREAD_UNCHANGED)
+        return cv2.imdecode(np.fromfile(out, np.uint8), cv2.IMREAD_UNCHANGED)
 
 
 def shrink(picture, n):
@@ -84,11 +84,11 @@ if __name__ == '__main__':
     medium, small = (render(svg.replace('id="large"', 'id="large" display="none"').replace(f'id="{part}" display="none"', f'id="{part}"')) for part in ('medium', 'small'))
     with open(os.path.join(HERE, 'assets', 'arkysuite.ico'), 'wb') as f:
         f.write(ico([shrink(small if n <= 24 else medium if n <= 48 else large, n) for n in SIZES]))
-    cv2.imwrite(os.path.join(HERE, 'docs', 'logo.png'), shrink(large, 256))
-    cv2.imwrite(os.path.join(HERE, 'docs', 'favicon.png'), shrink(medium, 96))
+    cv2.imencode('.png', shrink(large, 256))[1].tofile(os.path.join(HERE, 'docs', 'logo.png'))
+    cv2.imencode('.png', shrink(medium, 96))[1].tofile(os.path.join(HERE, 'docs', 'favicon.png'))
     with open(os.path.join(HERE, 'docs', 'arky.svg'), encoding='utf-8') as f:
         arky = f.read()
     for mood, face in moods(arky).items():
         picture = render(face.replace('width="540" height="535"', f'width="{S}" height="{S}"'))
         for n in (144, 180, 216, 288):                  # ARKY_SIZES trong hub.py
-            cv2.imwrite(os.path.join(HERE, 'assets', f'arky_{n}.png' if mood == 'idle' else f'arky_{mood}_{n}.png'), shrink(picture, n))
+            cv2.imencode('.png', shrink(picture, n))[1].tofile(os.path.join(HERE, 'assets', f'arky_{n}.png' if mood == 'idle' else f'arky_{mood}_{n}.png'))

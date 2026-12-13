@@ -163,7 +163,7 @@
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="sec_about">About</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_license">MIT License. Network is used only to check GitHub releases for updates (optional); no telemetry.</string>
+    <string name="about_license">GPLv3 License. Network is used only to check GitHub releases for updates (optional); no telemetry.</string>
     <string name="top_app_none">(none seen yet: the accessibility service is off or no app has opened since it started)</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>

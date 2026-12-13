@@ -166,5 +166,5 @@ In the **Android app**, the bug button in the top bar offers two routes:
 
 ## License
 
-MIT, see [LICENSE](LICENSE). It covers the code, not the game's names and images. The bundled MaaTouch (taps in emulators) is under
+GPLv3, see [LICENSE](LICENSE). It covers the code, not the game's names and images. The bundled MaaTouch (taps in emulators) is under
 the Apache License 2.0: see [shared/maatouch](shared/maatouch/README.md).
