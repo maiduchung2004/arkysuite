@@ -166,5 +166,5 @@ Trong **ứng dụng Android**, nút báo lỗi trên thanh trên cùng có hai 
 
 ## Giấy phép
 
-MIT, xem [LICENSE](../LICENSE). Giấy phép áp dụng cho mã nguồn, không áp dụng cho tên gọi và hình ảnh của game. MaaTouch đi kèm
+GPLv3, xem [LICENSE](../LICENSE). Giấy phép áp dụng cho mã nguồn, không áp dụng cho tên gọi và hình ảnh của game. MaaTouch đi kèm
 (dùng để bấm trong giả lập) theo giấy phép Apache License 2.0: xem [shared/maatouch](../shared/maatouch/README.md#tiếng-việt).

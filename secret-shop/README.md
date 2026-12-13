@@ -197,5 +197,5 @@ Either way, it recognises screens and items by template matching.
 
 ## License
 
-MIT, see [LICENSE](../LICENSE). The bundled MaaTouch (taps in emulators) is under the Apache License 2.0: see
+GPLv3, see [LICENSE](../LICENSE). The bundled MaaTouch (taps in emulators) is under the Apache License 2.0: see
 [shared/maatouch](../shared/maatouch/README.md).
