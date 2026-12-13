@@ -11,7 +11,9 @@ import sys
 import numpy as np
 
 import e7bot
-from build_assets import CALIB_TRUTH as TRUTH, LIVE_TRUTH     # số thật trên ảnh, một chỗ duy nhất
+# số thật trên ảnh (một chỗ duy nhất) và cách thu ảnh calib về khung chuẩn như bot chụp
+from build_assets import (CALIB_TRUTH as TRUTH, LIVE_TRUTH, NATIVE, NATIVE_SIZES, NATIVE_TRAIN, NATIVE_TRUTH,
+                          load_frame)
 
 CALIB = os.path.join(e7bot.ROOT, 'calib')
 # Nền shop mới có vệt sáng trôi (14/11/2026): f*.png = 12 giây ở cuối danh sách, top_*.png = đầu danh sách
@@ -30,8 +32,22 @@ ITEMS_SEEN = {
     'top_142239.png': {'friendship': True},
     'top_live0.png': {'friendship': True},
     **{f'b{i:03d}.png': {'friendship': True} for i in range(8, 40, 4)},   # live_20261114b: từ b008 ở đầu danh sách
+    **{f'shop_top_{s}.png': {'friendship': True} for s in NATIVE_SIZES},
 }
-POPUP_ITEM = {'popup_buy.png': 'friendship'}     # popup Mua đang hiện vật phẩm nào
+POPUP_ITEM = {'popup_buy.png': 'friendship',      # popup Mua đang hiện vật phẩm nào
+              **{f'{NATIVE}/popup_buy_{s}.png': 'friendship' for s in NATIVE_SIZES}}
+
+
+def read_counts(v, cases):
+    """Đếm số lần đọc đúng / không đọc được / SAI trên các ảnh (đường dẫn, (vàng, Skystone))."""
+    counts = {'đúng': 0, 'không đọc được': 0, 'SAI': 0}
+    for path, truth in cases:
+        for got, want in zip(v.read_resources(load_frame(path)), truth):
+            key = 'đúng' if got == want else ('không đọc được' if got is None else 'SAI')
+            counts[key] += 1
+            if key == 'SAI':
+                print(f'  SAI: {os.path.basename(path)} đọc {got:,}, đúng là {want:,}')
+    return counts
 
 
 def main():
@@ -43,24 +59,23 @@ def main():
     cases = [(os.path.join(CALIB, n), t) for n, t in TRUTH.items()]
     cases += [(f, LIVE_TRUTH) for f in sorted(glob.glob(os.path.join(LIVE, '*.png')))]
     cases += [(f, LIVE_B_TRUTH) for f in sorted(glob.glob(os.path.join(LIVE_B, '*.png')))]
-    counts = {'đúng': 0, 'không đọc được': 0, 'SAI': 0}
-    for path, truth in cases:
-        img = e7bot.imread(path)
-        for got, want in zip(v.read_resources(img), truth):
-            key = 'đúng' if got == want else ('không đọc được' if got is None else 'SAI')
-            counts[key] += 1
-            if key == 'SAI':
-                print(f'  SAI: {os.path.basename(path)} đọc {got:,}, đúng là {want:,}')
+    # ảnh gốc 12/12: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; các cỡ còn lại đã nằm trong
+    # mẫu chữ số nên chỉ báo riêng và chỉ yêu cầu không đọc sai
+    cases += [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRUTH.items() if n not in NATIVE_TRAIN]
+    learned = [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRAIN.items()]
+    counts, learned_counts = read_counts(v, cases), read_counts(v, learned)
     total = sum(counts.values())
     print(f'Đọc số ({total} lần): {counts}')
-    if counts['SAI'] or counts['đúng'] < 0.7 * total:
+    print(f'Đọc số trên ảnh gốc đã học ({sum(learned_counts.values())} lần, không tính ở trên): {learned_counts}')
+    if counts['SAI'] or learned_counts['SAI'] or counts['đúng'] < 0.7 * total:
         ok = False
 
     shops = sorted(glob.glob(os.path.join(CALIB, 'shop_*.png')) + glob.glob(os.path.join(LIVE, '*.png'))
-                   + glob.glob(os.path.join(LIVE_B, '*.png')))
+                   + glob.glob(os.path.join(LIVE_B, '*.png'))
+                   + glob.glob(os.path.join(CALIB, NATIVE, 'shop_*.png')))
     item_errors = 0
     for path in shops:
-        img = e7bot.imread(path)
+        img = load_frame(path)
         want = ITEMS_SEEN.get(os.path.basename(path), {})
         got = {}
         for key in e7bot.ITEMS:
@@ -71,7 +86,7 @@ def main():
             item_errors += 1
             print(f'  SAI vật phẩm: {os.path.basename(path)} thấy {got}, cần {want}')
     for name, key in POPUP_ITEM.items():
-        img = e7bot.imread(os.path.join(CALIB, name))
+        img = load_frame(os.path.join(CALIB, name))
         for k in e7bot.ITEMS:
             if (v.popup_item_score(img, k) >= e7bot.POPUP_ITEM_THRESHOLD) != (k == key):
                 item_errors += 1
@@ -80,10 +95,10 @@ def main():
     if item_errors:
         ok = False
 
-    bottoms = [bot._small(e7bot.imread(f)) for f in sorted(glob.glob(os.path.join(LIVE, 'f*.png')))]
-    top = e7bot.imread(os.path.join(LIVE, 'top_live0.png'))
+    bottoms = [bot._small(load_frame(f)) for f in sorted(glob.glob(os.path.join(LIVE, 'f*.png')))]
+    top = load_frame(os.path.join(LIVE, 'top_live0.png'))
     drift = max(np.abs(a - b).mean() for a, b in itertools.combinations(bottoms, 2))
-    moved = e7bot.imread(sorted(glob.glob(os.path.join(LIVE, 'f*.png')))[0])
+    moved = load_frame(sorted(glob.glob(os.path.join(LIVE, 'f*.png')))[0])
     shifted = moved.copy()
     shifted[50:, 330:] = np.roll(moved[50:, 330:], 2, axis=0)      # danh sách lệch 2px
     shift_diff = np.abs(bot._small(shifted) - bot._small(moved)).mean()

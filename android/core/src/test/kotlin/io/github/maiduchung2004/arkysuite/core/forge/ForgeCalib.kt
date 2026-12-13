@@ -30,13 +30,17 @@ object ForgeCalib {
     /** A calib PNG (path relative to idle-forge/, e.g. "calib/user/u01.png") as BGR, full size. */
     fun full(rel: String): Img = cache.getOrPut("full:$rel") { VisionFixtures.decode(File(dir!!.parentFile, rel)) }
 
-    /** The base frame :app would get: height 543, width round(w * 543 / h), INTER_AREA like FrameNormalizer. */
-    fun base(rel: String): Img = cache.getOrPut("base:$rel") {
-        val f = full(rel)
-        if (f.height == 543) f else {
-            val w = (f.width * 543.0 / f.height).roundToInt()
-            val g = Geometry(f.width, f.height, 1.0, IntRect(0, 0, f.width, f.height), FrameMode.WIDE, baseW = w)
-            FrameNormalizer().normalize(f, g)
-        }
+    /** The base frame :app would get for a calib frame with no bars: [toBase] of [full]. */
+    fun base(rel: String): Img = cache.getOrPut("base:$rel") { toBase(full(rel)) }
+
+    /** idle-forge build_assets.to_base (the PC tool and export_forge.py): about 16:9 -> PC_W x PC_H, wider (more than
+     *  0.02 above 16:9) -> height PC_H, width round(w * PC_H / h); INTER_AREA like FrameNormalizer, kept as is when it
+     *  is the size already. The old calib frames (966 x 543, 1206 x 543) are resampled a second time. */
+    fun toBase(f: Img): Img {
+        val wide = f.width.toDouble() / f.height > ForgeLayout.PC_W.toDouble() / ForgeLayout.PC_H + 0.02
+        val w = if (wide) (f.width * ForgeLayout.PC_H.toDouble() / f.height).roundToInt() else ForgeLayout.PC_W
+        if (f.width == w && f.height == ForgeLayout.PC_H) return f
+        val g = Geometry(f.width, f.height, 1.0, IntRect(0, 0, f.width, f.height), FrameMode.WIDE, baseW = w)
+        return FrameNormalizer().normalize(f, g)
     }
 }

@@ -175,7 +175,9 @@ class EmulatorSource:
         row.pack(fill='x')
         self.find_btn = self._tr(ttk.Button(row, command=self.find_game, style='Card.TButton'), 'btn_find')
         self.find_btn.pack(side='right', padx=(12, 0))
-        self.win_label = ttk.Label(row, text='', style='Card.TLabel')
+        # width=1: dòng trạng thái tự xuống dòng theo bề rộng được cấp, không tự đòi bề rộng; nếu không bề rộng cột và
+        # chỗ xuống dòng đẩy qua lại mãi (Idle Forge: đứng giao diện ở 150 %, Giả lập, đổi en -> vi)
+        self.win_label = ttk.Label(row, text='', style='Card.TLabel', width=1)
         self.win_label.pack(side='left', fill='x', expand=True)
         self.win_label.bind('<Configure>', lambda e: self.win_label.config(wraplength=e.width))
         self._settings_widgets.append((self.find_btn, 'normal'))

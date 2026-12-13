@@ -85,7 +85,7 @@
     <string name="err_unreadable_balance">Could not read gold / Skystone before acting, so nothing was tapped. Keep the shop open with no popup and try again.</string>
     <string name="err_tap_failed">Android did not deliver a tap (accessibility service off or busy) - stopped.</string>
     <string name="err_too_small">The game picture is too small to read (%1$s px wide).</string>
-    <string name="err_unsupported_screen">This screen shape is not supported yet: share the last run from Settings &gt; Diagnostics &gt; Share last run (attach it to an issue at github.com/maiduchung2004/arkysuite/issues) so it can be added.</string>
+    <string name="err_unsupported_screen">This screen shape is not supported yet: tap the bug button at the top of the app and send the report (it includes the last run) so it can be added.</string>
     <string name="wait_touch">You are touching the game - waiting until you stop...</string>
     <string name="log_touch_back">No more touches - continuing.</string>
     <string name="err_touch">You kept touching the game for %1$s seconds - stopped to avoid wrong taps.</string>
@@ -161,7 +161,6 @@
     <string name="lang_vi" translatable="false">Tiếng Việt</string>
     <string name="sec_advanced">Advanced</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
-    <string name="sec_diag">Diagnostics</string>
     <string name="sec_about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_license">MIT License. Network is used only to check GitHub releases for updates (optional); no telemetry.</string>
@@ -188,7 +187,7 @@
     <string name="cd_report">Report a bug or feedback</string>
     <string name="cd_menu">More options</string>
     <string name="menu_check_updates">Check for updates</string>
-    <string name="menu_notify_updates">Tell me when a new version is out</string>
+    <string name="menu_notify_updates">Notify me of updates</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
     <string name="update_checking">Checking for updates…</string>
@@ -197,8 +196,20 @@
     <string name="update_failed">Could not check for updates. Open the download page instead?</string>
     <string name="btn_download">Download</string>
     <string name="report_title">Report a bug / Feedback</string>
-    <string name="report_share_diag">Share last run diagnostics</string>
-    <string name="report_open_issues">Open GitHub Issues</string>
+    <string name="report_subject">Arkysuite %1$s · %2$s: bug report</string>
+    <string name="report_what_happened">What happened:</string>
+    <string name="report_steps">Steps to make it happen again:</string>
+    <string name="note_diag_contents">The diagnostics file holds the log and a few game screenshots of the newest run.</string>
+    <string name="btn_send_email">Send email</string>
+    <string name="note_email_private">Opens your email app with the diagnostics file attached. Only the developer sees it.</string>
+    <string name="btn_open_github_issue">Open GitHub issue</string>
+    <string name="note_github_public">A public page. The diagnostics file is saved on your phone for you to attach.</string>
+    <string name="msg_no_email_app">No email app found on this phone.</string>
+    <string name="msg_zip_too_big">The diagnostics file is %1$s MB, too big for email. Send the email without it?</string>
+    <string name="title_file_saved">Diagnostics file saved</string>
+    <string name="msg_attach_saved_file">Saved as %1$s.\n\nOn the GitHub page, attach this file to the issue with the add files option under the text box.</string>
+    <string name="msg_save_failed">Could not save the diagnostics file.</string>
+    <string name="msg_zip_busy">Still making the diagnostics file…</string>
     <string name="opt_random_delay">Random tap delay</string>
     <string name="opt_random_offset">Random tap offset</string>
     <string name="sec_random">Tap timing &amp; offset</string>
@@ -228,29 +239,37 @@
     <string name="log_stop_after_round">Stop pressed: finishing this round (scroll and buy), then stopping without refreshing. Press Stop again to stop now.</string>
     <string name="a11y_close_panel">Close the panel</string>
     <string name="update_unknown">No Android version was found on the GitHub releases page. Open the download page?</string>
+    <string name="update_install_note">Play Protect blocked the install? Tap Install help.</string>
+    <string name="btn_install_help">Install help</string>
+    <string name="install_help_url">https://github.com/maiduchung2004/arkysuite#app-blocked-to-protect-your-device</string>
     <!-- Idle Forge (IdleForgeBot, SPEC 11). Wording from idle-forge/i18n.py ("click" becomes "tap"); event and button
          names stay English as in the game. Arguments starting with '@' are resolved by Strings.byKey. -->
     <string name="tool_idle_forge" translatable="false">Artena\'s Idle Forge</string>
     <string name="panel_title_forge">Arkysuite · Artena\'s Idle Forge</string>
     <string name="tab_forge">Forge</string>
-    <string name="title_pick_tool">Choose a tool</string>
-    <string name="tool_picker" translatable="false">%1$s ▾</string>
+    <string name="cd_open_tool_list">Open the tool list</string>
+    <string name="title_tools">Tools</string>
+    <string name="group_shop">Shop</string>
+    <string name="group_event">Event</string>
+    <string name="desc_buys_covenant_mystic_friendship">Buys Covenant, Mystic, Friendship</string>
+    <string name="desc_plays_idle_forge">Plays the Idle Forge event for you</string>
+    <string name="cd_tool_running">running</string>
+    <string name="dropdown_value" translatable="false">%1$s ▾</string>
     <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
     <string name="about_tools">Tools: Secret Shop (buys Covenant, Mystic and Friendship items) and Artena\'s Idle Forge (plays the event of the same name).</string>
     <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
     <string name="btn_settings_short">Settings</string>
     <string name="status_stopping_step">Finishing the current step...</string>
     <string name="forge_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
-    <string name="forge_hint">Open the Artena\'s Idle Forge event screen in the game, then tap Start on the floating panel. The tool keeps working until you tap Stop.</string>
+    <string name="forge_hint">Open the Artena\'s Idle Forge event screen in the game, then tap Start on the floating panel. The tool keeps working until you tap Stop. Needs the Auto Forging upgrade first: the tool does not tap Strike or the three skills on the right.</string>
     <string name="forge_plan">Tasks: %1$s</string>
     <string name="forge_tile_sold">Sold %1$s</string>
     <string name="forge_tile_upgrades">Upgrades %1$s</string>
     <string name="forge_tile_fevers">FEVER %1$s</string>
-    <string name="forge_tile_challenges">Challenge won %1$s</string>
+    <string name="forge_tile_challenges">Challenge %1$s</string>
     <string name="forge_tile_missions">Mission %1$s</string>
     <string name="forge_tile_requests">Request %1$s</string>
     <string name="lbl_server">Server</string>
-    <string name="tip_server">Used to know when Requests start again each day.</string>
     <string name="sec_tasks">Tasks</string>
     <string name="sec_forge_limits">Limits</string>
     <string name="opt_sell">Sell items</string>
@@ -261,16 +280,22 @@
     <string name="opt_fever">FEVER</string>
     <string name="opt_missions">Claim Missions</string>
     <string name="opt_requests">Requests</string>
-    <string name="lbl_check_every">Look again every (seconds)</string>
+    <string name="lbl_check_every">Check every (seconds)</string>
     <string name="lbl_max_minutes">Stop after (minutes)</string>
+    <string name="msg_forge_limits_help"><b>Check every (seconds):</b> When there is nothing to do, the tool waits this long, then checks the screen again. Default 5. Smallest 3. A lower value reacts sooner but uses more battery.\n<b>Stop after (minutes):</b> The tool stops by itself after this many minutes. Leave it blank to run until you tap Stop.</string>
     <string name="msg_forge_tap_help">• Random tap delay: waits at least 50–150 ms before each tap and holds for 50–100 ms. When off, taps right away (0 ms delay, 45 ms hold).\n\n• Random tap offset: each tap lands at a random spot inside the button instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
     <string name="hist_forge_screen_changed">Screen changed before a tap</string>
     <string name="hist_forge_forbidden_tap">Stopped before a no-tap area</string>
     <string name="hist_forge_unexpected">Unexpected screen after a tap</string>
     <string name="hist_forge_no_effect">A tap changed nothing</string>
+    <string name="hist_buy_unverified">Purchase not verified</string>
+    <string name="hist_uncertain_buy">Bought, gold not read after</string>
+    <string name="hist_wrong_item">Wrong purchase popup</string>
+    <string name="hist_resource_low">Balance lower than expected</string>
+    <string name="hist_touch_busy">You kept touching the game</string>
     <string name="hist_forge_popup_stuck">A popup did not close</string>
     <string name="hist_forge_sell_not_less">Storage not emptied by Sell All</string>
-    <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge won %4$s · Mission %5$s · Request %6$s</string>
+    <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge %4$s · Mission %5$s · Request %6$s</string>
     <string name="log_forge_summary">Summary: sold %1$s times · %2$s upgrades · FEVER %3$s · Challenge won %4$s, lost %5$s · Mission %6$s · Request %7$s · %8$s</string>
 
     <string name="stop_forge_time_up">Ran for %1$s min: stopped.</string>
@@ -278,20 +303,20 @@
     <string name="err_forge_screen_changed">The screen changed before tapping %1$s.</string>
     <string name="err_forge_forbidden_tap">Stopped before tapping %1$s: the point is in a no-tap area (%2$s).</string>
     <string name="err_forge_unexpected">After tapping %1$s, the game showed something else than expected (%2$s).</string>
-    <string name="err_forge_no_effect">Tapped %1$s once but nothing changed: stopped (the tool never taps it twice).</string>
-    <string name="err_forge_fever_no_effect">Tapped FEVER twice but Fever did not start: stopped.</string>
+    <string name="err_forge_no_effect">Tapped %1$s %2$s times but nothing changed: stopped.</string>
+    <string name="err_forge_fever_no_effect">Tapped FEVER %1$s times but Fever did not start: stopped.</string>
     <string name="err_forge_fever_ignored_tired">FEVER was ignored %1$s times in a row (Artena was tired): stopped.</string>
     <string name="err_forge_popup_stuck">Tapped \"Tap to close.\" but the %1$s popup did not close.</string>
     <string name="err_forge_sell_failed">Pressed Sell All but the storage is still full.</string>
     <string name="err_forge_sell_not_less">Pressed Sell All but the storage still has %1$s items.</string>
-    <string name="err_forge_upgrade_no_change">Tapped an upgrade but the card did not change: stopped (the tool never taps it twice).</string>
+    <string name="err_forge_upgrade_no_change">Tapped an upgrade %1$s times but the card did not change: stopped.</string>
     <string name="err_forge_connection">The game lost the connection: stopped.</string>
     <string name="err_forge_unknown_popup">An unknown popup is open over the forge: stopped without tapping it.</string>
     <string name="err_forge_unknown_screen">Unknown screen for more than %1$s s: stopped.</string>
     <string name="err_forge_challenge_stuck">The Challenge screen stayed for more than %1$s s without a result: stopped.</string>
-    <string name="log_forge_begin">Started: %1$s. With nothing to do, the tool looks again every %2$s s.</string>
+    <string name="log_forge_begin">Started: %1$s. With nothing to do, the tool checks again every %2$s s.</string>
     <string name="log_forge_time_limit">Stops after %1$s min.</string>
-    <string name="log_forge_idle">Nothing to do: looking again every %1$s s.</string>
+    <string name="log_forge_idle">Nothing to do: checking again every %1$s s.</string>
     <string name="log_forge_storage_full">Storage is full: selling everything.</string>
     <string name="log_forge_storage_at">Storage has %1$s items (sell at %2$s): selling everything.</string>
     <string name="log_forge_sold">Sold the storage (time %1$s).</string>
@@ -306,7 +331,6 @@
     <string name="log_forge_mission">Claimed a Mission reward (time %1$s).</string>
     <string name="log_forge_request">Claimed the finished Requests (time %1$s).</string>
     <string name="log_forge_request_none">Request has nothing to claim: looking again in 5 min.</string>
-    <string name="log_forge_request_unchanged">The Request rewards did not change after the tap: looking again in 5 min.</string>
     <string name="log_forge_request_done_today">Requests are done for today: looking again after the reset at %1$s.</string>
     <string name="log_forge_popup_closed">Closed the %1$s popup.</string>
     <string name="log_forge_stop_requested">Stopping after the current step (press Stop again to stop now).</string>

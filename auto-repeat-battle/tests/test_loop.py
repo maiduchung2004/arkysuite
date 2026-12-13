@@ -13,7 +13,7 @@ import rbsc  # noqa: E402
 import i18n  # noqa: E402
 
 i18n.set_language('vi')       # các kiểm tra bên dưới so chữ tiếng Việt
-from rbsc import CALIB, BASE_H, BASE_W, RepeatBot, Settings, imread  # noqa: E402
+from rbsc import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
 
 import cv2  # noqa: E402
 
@@ -22,8 +22,7 @@ USER = os.path.join(CALIB, 'user_20261125')
 
 
 def frame(name, folder=REC):
-    img = imread(os.path.join(folder, name))
-    return cv2.resize(img, (BASE_W, BASE_H), interpolation=cv2.INTER_AREA)
+    return load_frame(os.path.join(folder, name))
 
 
 FRAMES = {
@@ -42,9 +41,9 @@ FRAMES['loading'] = frame('0003_162418_screen.png', REC2)      # Select Supporte
 FRAMES['quick'] = frame('quick_battling.png', os.path.join(CALIB, 'live_20261125_popups'))
 FRAMES['friend'] = frame('friend_request.png', os.path.join(CALIB, 'live_20261125_popups'))
 # game mất kết nối (ảnh Secret Shop 15/11): vòng xoay chờ server, rồi dải "There was a connection error..."
-CONN = os.path.join(CALIB, 'secret_shop_20261115')
-FRAMES['spinner'] = frame('connection_loading.png', CONN)
-FRAMES['connection'] = frame('connection_error.png', CONN)
+CONN = os.path.join(CALIB, 'steam_scaled_960x540')
+FRAMES['spinner'] = frame('connection_loading_960x540.png', CONN)
+FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', CONN)
 # cảnh truyện giữa lúc auto (26/11) + popup xác nhận bỏ qua
 STORY = os.path.join(CALIB, 'user_20261126_story')
 FRAMES['story'] = frame('story.png', STORY)
@@ -505,7 +504,7 @@ def main():
     # và khi hết bàn mới trong chương (bấm Next stage tên bàn không đổi) -> dừng sạch, không bấm Try again
     orig_stage = FRAMES['stage']
     stage2 = orig_stage.copy()
-    cv2.rectangle(stage2, (70, 160), (230, 192), (240, 240, 240), -1)   # tên bàn khác hẳn ở STAGE_TITLE_REGION
+    cv2.rectangle(stage2, (70, 159), (229, 191), (240, 240, 240), -1)   # tên bàn khác hẳn ở STAGE_TITLE_REGION
     try:
         win = FakeWindow(start='stage')
         win.stage_frames, win.stage_idx = [orig_stage, stage2], 0

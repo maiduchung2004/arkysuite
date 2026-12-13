@@ -2,8 +2,9 @@
 
 Phần 1 luôn chạy (kể cả máy không có calib/): ảnh mẫu đã commit, khung hình tổng hợp dựng từ ảnh mẫu, vùng cấm bấm,
 bảng chữ i18n của engine. Phần 2 chạy trên ảnh thật trong calib/ (bản ghi rec1 + ảnh người dùng; Challenge trong
-calib/challenge1280 và Mission trong calib/rec1280, chụp 1280x720 rồi thu về 966x543); thư mục nào không có thì bỏ qua
-phần đó (báo SKIP, vẫn tính là đạt).
+calib/challenge1280 và Mission trong calib/rec1280, chụp 1280x720 rồi thu về khung chuẩn); thư mục nào không có thì
+bỏ qua phần đó (báo SKIP, vẫn tính là đạt). Ảnh đã lưu ở khung chuẩn cũ (rec1, user, request/pc *_base) được thu về
+khung chuẩn trước khi đọc (thu nhỏ lần hai).
 
 python tests/test_vision.py
 """
@@ -89,7 +90,7 @@ check('synthetic unknown popup (Tap to close): covered', v.screen(c.popup_frame(
 # popup đã biết mà bị một hộp thoại lạ phủ tối lên trên: không còn là popup đã biết (không chạm Tap to close)
 for kind in ('storage', 'levelup', 'crafting', 'request', 'challenge'):
     img = c.dim(c.popup_frame(kind), 0.35)
-    img[200:350, 300:660] = (200, 200, 200)
+    img[199:348, 298:656] = (200, 200, 200)
     check(f'synthetic {kind} under an unknown dialog: covered', v.screen(img) == 'covered'
           and v.tap_close_point(img) is None and not v.sell_all_ready(img), str(v.screen(img)))
 check('synthetic unknown popup: covered', v.screen(c.popup_frame('unknown', tap_close=False)) == 'covered')
@@ -101,24 +102,24 @@ check('synthetic Challenge in between: unsure', v.challenge_button(c.popup_frame
 u = c.upgrade_frame([(1, True), (2, False), (3, True), (4, True), (5, False), (6, True)])
 check('synthetic upgrade panel', v.screen(u) == 'upgrade', str(v.screen(u)))
 arrows = v.price_arrows(u)
-check('synthetic upgrade arrows', [x for x, _ in arrows] == [151, 491, 661], str(arrows))
+check('synthetic upgrade arrows', [x for x, _ in arrows] == [150, 488, 657], str(arrows))
 check('synthetic upgrade: no arrow when none buyable', not v.price_arrows(c.upgrade_frame([(1, False), (2, False)])))
 # Challenge: màn đang đánh (không có nhãn Crafting Info, nút Retry góc dưới trái), popup kết quả
 run_img = c.main_frame(run=True, full=True, fever='100', glow=True)
 check('synthetic Challenge run screen', v.screen(run_img) == 'challenge_run', str(v.screen(run_img)))
 both = c.main_frame()
-c.paste(both, 'retry_button', 62, 462)
+c.paste(both, 'retry_button', 61, 459)
 check('synthetic main (Crafting Info label) with a Retry-like icon: still main', v.screen(both) == 'main',
       str(v.screen(both)))
 no_retry = c.main_frame(run=True)
-no_retry[445:543, 40:145] = c.background()[445:543, 40:145]
+no_retry[442:forge.BASE_H, 39:145] = c.background()[442:forge.BASE_H, 39:145]
 check('synthetic forge without Crafting Info and without Retry: unknown (no tap)', v.screen(no_retry) is None,
       str(v.screen(no_retry)))
 for kind in forge.RESULTS:
     img = c.popup_frame(kind)
     check(f'synthetic popup {kind}', v.screen(img) == kind, str(v.screen(img)))
     dimmed = c.dim(img, 0.35)
-    dimmed[200:350, 300:660] = (200, 200, 200)
+    dimmed[199:348, 298:656] = (200, 200, 200)
     check(f'synthetic {kind} under an unknown dialog: covered', v.screen(dimmed) == 'covered', str(v.screen(dimmed)))
 # Mission: viền kem sáng -> nhận được; thẻ đổi (nhiệm vụ mới) -> mission_changed; viền nhấp nháy không tính là đổi
 g0, g1, plain = c.main_frame(glow=True), c.main_frame(mission=1, glow=True), c.main_frame()
@@ -154,8 +155,8 @@ for name, ((x, y), scr, (sx, sy)) in taps.items():
     bad = [p for p in corners if forge.forbidden_zone(p, scr) or (scr != 'upgrade' and forge.forbidden_zone(p))
            or (name.startswith(('UPGRADE_CLOSE', 'scroll')) and forge.forbidden_zone(p))]
     check(f'tap {name} outside no-click areas (with offset)', not bad, str(bad))
-# nút giá của thẻ ngoài cùng trái / phải (mũi tên ở 151 và 830 như bản ghi 11/12)
-for ax in (151, 830):
+# nút giá của thẻ ngoài cùng trái / phải (mũi tên ở 150 và 825 như bản ghi 11/12)
+for ax in (150, 825):
     px, py = ax + forge.PRICE_TAP_DX, forge.PRICE_TAP_Y
     sx, sy = forge.SPREAD['price']
     bad = [p for p in ((px - sx, py - sy), (px + sx, py + sy)) if forge.forbidden_zone(p, 'upgrade')]
@@ -165,10 +166,10 @@ check('every no-click area has a name', set(forge.ZONE_KEYS) == set(forge.FORBID
 for zone, (x0, y0, x1, y1) in forge.FORBIDDEN_ZONES.items():
     centre = ((x0 + x1) // 2, (y0 + y1) // 2)
     check(f'no-click area {zone} detected', forge.forbidden_zone(centre, 'main') == zone)
-check('Exchange forbidden', forge.forbidden_zone((88, 495), 'main') == 'exchange')
+check('Exchange forbidden', forge.forbidden_zone((87, 492), 'main') == 'exchange')
 check('back arrow forbidden on the panel too', forge.forbidden_zone((20, 25), 'upgrade') == 'back')
-check('help forbidden on the panel too', forge.forbidden_zone((234, 25), 'upgrade') == 'help')
-check('mission card forbidden on the panel too', forge.forbidden_zone((850, 100), 'upgrade') == 'mission')
+check('help forbidden on the panel too', forge.forbidden_zone((233, 25), 'upgrade') == 'help')
+check('mission card forbidden on the panel too', forge.forbidden_zone((845, 99), 'upgrade') == 'mission')
 # thẻ Mission: mọi góc của cú bấm nhận thưởng (kể cả lệch) chỉ nằm trong vùng 'mission', được bấm khi allow=('mission',)
 mx, my = forge.MISSION_TAP
 sx, sy = forge.SPREAD['mission']
@@ -177,11 +178,11 @@ check('MISSION_TAP only inside the mission area', all(forge.forbidden_zone(p, 'm
       str([forge.forbidden_zone(p, 'main') for p in corners]))
 check('MISSION_TAP allowed with allow=("mission",)', not any(forge.forbidden_zone(p, 'main', ('mission',))
                                                               for p in corners))
-check('allow=("mission",) does not open other areas', forge.forbidden_zone((88, 495), 'main', ('mission',)) == 'exchange')
+check('allow=("mission",) does not open other areas', forge.forbidden_zone((87, 492), 'main', ('mission',)) == 'exchange')
 # nút Retry: popup thua (bên phải Back) và nút tròn màn đang đánh (nằm trong vùng Exchange)
-check('Retry of the failed popup forbidden', forge.forbidden_zone((532, 392), 'challenge_failed') == 'retry_popup')
-check('Retry of the Challenge run screen forbidden', forge.forbidden_zone((92, 494), 'challenge_run') is not None,
-      str(forge.forbidden_zone((92, 494), 'challenge_run')))
+check('Retry of the failed popup forbidden', forge.forbidden_zone((529, 390), 'challenge_failed') == 'retry_popup')
+check('Retry of the Challenge run screen forbidden', forge.forbidden_zone((91, 491), 'challenge_run') is not None,
+      str(forge.forbidden_zone((91, 491), 'challenge_run')))
 
 # --- Request: chấm cam trên nút Request (màn Rèn) và chấm trên các thẻ đã xong (popup, tab Daily Delivery)
 plain = c.main_frame()
@@ -190,17 +191,55 @@ check('synthetic main screen without the dot (orange Upgrade arrow on): no Reque
       not v.request_dot(plain) and v.upgrade_badge(plain))
 check('synthetic orange "N" badge (white letter) on Request: not a Request dot', not v.request_dot(c.n_badge(plain.copy())))
 check('synthetic Request popup: dots of the finished cards, left to right',
-      v.request_claimable_dots(c.popup_frame('request', request_dots=(480, 161, 320))) == [161, 320, 480],
-      str(v.request_claimable_dots(c.popup_frame('request', request_dots=(480, 161, 320)))))
+      v.request_claimable_dots(c.popup_frame('request', request_dots=(477, 160, 318))) == [160, 318, 477],
+      str(v.request_claimable_dots(c.popup_frame('request', request_dots=(477, 160, 318)))))
 check('synthetic Request popup without dots / other popups: none',
       not v.request_claimable_dots(c.popup_frame('request')) and not v.request_claimable_dots(c.popup_frame('storage'))
       and not v.request_claimable_dots(plain))
-special = c.popup_frame('request', request_dots=(161, 320))
-special[72:105, 488:676] = (247, 247, 247)          # tab Special Delivery đang chọn: nền trắng
-special[72:105, 293:478] = c.REQUEST_TAB_OFF        # tab Daily Delivery không được chọn: nền be
+special = c.popup_frame('request', request_dots=(160, 318))
+special[72:104, 485:672] = (247, 247, 247)          # tab Special Delivery đang chọn: nền trắng
+special[72:104, 291:475] = c.REQUEST_TAB_OFF        # tab Daily Delivery không được chọn: nền be
 check('synthetic Request popup on the Special Delivery tab: no dots read (never claims there)',
       v.request_daily_tab(c.popup_frame('request')) and not v.request_daily_tab(special)
       and v.request_claimable_dots(special) == [], str(v.request_claimable_dots(special)))
+# dấu "Complete" của thẻ trái nhất và thẻ 2-4 (mọi thẻ trong ngày đã nhận): chỉ đúng chỗ các thẻ khi danh sách chưa kéo
+# ngang
+cx, allx = c.REQUEST_COMPLETE_X, c.REQUEST_COMPLETE_ALL
+check('synthetic Request popup: cards 1-4 "Complete" -> all done; no stamp -> not done',
+      v.request_leftmost_complete(c.popup_frame('request', complete_at=allx))
+      and not v.request_leftmost_complete(c.popup_frame('request')))
+check('synthetic Request popup: "Complete" only on card 1 (claimed card stamped in place, card 2 not done) / cards 1-3 '
+      '/ cards 2-4 -> not done',
+      not v.request_leftmost_complete(c.popup_frame('request', complete_at=cx))
+      and not v.request_leftmost_complete(c.popup_frame('request', complete_at=allx[:3]))
+      and not v.request_leftmost_complete(c.popup_frame('request', complete_at=allx[1:])))
+check('synthetic Request popup: "Complete" only on card 2 / list scrolled 30 px / Special Delivery tab / darkened -> '
+      'not done (never locks the day when unsure)',
+      not v.request_leftmost_complete(c.popup_frame('request', complete_at=cx + c.REQUEST_CARD_PITCH))
+      and not v.request_leftmost_complete(c.popup_frame('request', complete_at=tuple(x + 30 for x in allx)))
+      and not v.request_leftmost_complete(c.popup_frame('request', complete_at=tuple(x - 30 for x in allx)))
+      and not v.request_leftmost_complete(c.dim(c.popup_frame('request', complete_at=allx), 0.35)))
+special = c.popup_frame('request', complete_at=allx)
+special[72:104, 485:672] = (247, 247, 247)
+special[72:104, 291:475] = c.REQUEST_TAB_OFF
+check('synthetic Request popup on the Special Delivery tab with a "Complete" stamp: not done',
+      not v.request_leftmost_complete(special))
+# banner phần thưởng đè lên hai tab sau khi nhận (chạy thật 13/12): vẫn là popup Request nhờ dòng chân popup, nhưng tab
+# không thấy (bot không bấm) và không đọc chấm / "Complete" (nền hai tab bị che)
+banner = c.popup_frame('request', request_dots=(160, 318), complete_at=allx, banner=True)
+got = (v.screen(banner), v.request_tab(banner), v.request_claimable_dots(banner), v.request_leftmost_complete(banner))
+check('synthetic Request popup under the reward banner: request (footer), tab hidden, no dots / "Complete" read',
+      got == ('request', False, [], False), str(got))
+check('synthetic Request popup with its tab: request_tab True', v.request_tab(c.popup_frame('request')))
+nofoot = c.popup_frame('request', banner=True)
+nofoot[420:455, 290:540] = (238, 242, 245)         # che cả dòng chân popup: không còn dấu hiệu nào của popup Request
+check('synthetic Request popup with the tab and the footer both hidden: covered (unknown popup)',
+      v.screen(nofoot) == 'covered', str(v.screen(nofoot)))
+dimmed = c.dim(c.popup_frame('request', banner=True), 0.35)
+check('synthetic Request popup under the banner, darkened by another dialog: not request',
+      v.screen(dimmed) != 'request', str(v.screen(dimmed)))
+check('synthetic other popups: never the Request tab', not any(v.request_tab(c.popup_frame(k))
+                                                               for k in ('storage', 'levelup', 'crafting', 'challenge')))
 # nút Request: mọi góc của cú bấm mở popup (kể cả lệch) chỉ nằm trong vùng 'request', được bấm khi allow=('request',)
 rx, ry = forge.REQUEST_TAP
 sx, sy = forge.SPREAD['request_btn']
@@ -209,7 +248,7 @@ check('REQUEST_TAP only inside the request area', all(forge.forbidden_zone(p, 'm
       str([forge.forbidden_zone(p, 'main') for p in corners]))
 check('REQUEST_TAP allowed with allow=("request",)', not any(forge.forbidden_zone(p, 'main', ('request',))
                                                               for p in corners))
-check('allow=("request",) does not open other areas', forge.forbidden_zone((88, 495), 'main', ('request',)) == 'exchange'
+check('allow=("request",) does not open other areas', forge.forbidden_zone((87, 492), 'main', ('request',)) == 'exchange'
       and forge.forbidden_zone((20, 25), 'main', ('request',)) == 'back')
 # thẻ Request: chấm ở bất kỳ chỗ nào trên dải -> mọi góc của cú bấm (kể cả lệch) ngoài mọi vùng cấm của popup
 sx, sy = forge.SPREAD['request_card']
@@ -268,14 +307,16 @@ else:
     # popup thật bị một hộp thoại lạ phủ tối lên trên: popup lạ, không phải popup đã biết
     for n in ('u12', 'u09', 'u10', 12, 157):
         img = c.dim(F(n), 0.35)
-        img[200:350, 300:660] = (200, 200, 200)
+        img[199:348, 298:656] = (200, 200, 200)
         check(f'calib {n} under an unknown dialog: covered', v.screen(img) == 'covered', str(v.screen(img)))
-    # mọi khung màn Rèn Lv. 36 của bản ghi: 3/4 chấm, có mũi tên Upgrade, kho chưa đầy
+    # mọi khung màn Rèn Lv. 36 của bản ghi (lưu ở khung chuẩn cũ: thu về khung chuẩn): 3/4 chấm, có mũi tên Upgrade, kho
+    # chưa đầy
     import glob
     rec = sorted(glob.glob(os.path.join(c.CALIB, 'rec1', '*.png')))
+    REC = {p: build_assets.keep_aspect(os.path.relpath(p, c.CALIB)) for p in rec}
     mains = wrong = 0
     for path in rec:
-        img = forge.imread(path)
+        img = REC[path]
         if v.screen(img) != 'main':
             continue
         mains += 1
@@ -283,8 +324,8 @@ else:
             wrong += 1
     check('calib rec1 main frames: 3/4 dots, Upgrade arrow, not full', mains >= 180 and not wrong,
           f'{mains} main frames, {wrong} wrong')
-    unknown = [os.path.basename(p)[:4] for p in rec if v.screen(forge.imread(p)) is None]
-    check('calib rec1: every frame recognised', not unknown, ', '.join(unknown))
+    unknown = [os.path.basename(p)[:4] for p in rec if v.screen(REC[p]) is None]
+    check('calib rec1: every frame recognised', len(rec) > 0 and not unknown, ', '.join(unknown))
     # kho đầy
     check('calib u01 / u13: storage full', v.storage_full(F('u01')) and v.storage_full(F('u13')))
     check('calib 167 (just sold, 0/380): not full', not v.storage_full(F(167)))
@@ -313,7 +354,7 @@ else:
     check('calib Challenge button greyed (3/4): off', v.challenge_button(off) == 'off', str(v.button_style(off)))
     check('calib u06 Challenge button greyed: off', v.challenge_button(F('u06')) == 'off')
     lit = off.copy()
-    lit[454:500, 378:588] = F('u12')[446:492, 378:588]
+    lit[451:497, 376:584] = F('u12')[444:490, 376:584]
     check('calib Challenge button with the lit style (Sell All look): lit', v.challenge_button(lit) == 'lit',
           str(v.button_style(lit)))
     mid = cv2.addWeighted(off, 0.5, lit, 0.5, 0)
@@ -322,38 +363,39 @@ else:
     for n, want in (('u16', True), ('u17', False), ('u18', True)):
         check(f'calib {n}: Artena tired = {want}', v.artena_tired(F(n)) == want)
     # bảng Upgrade: mũi tên cam ở các thẻ mua được; thẻ khoá / Upgrade Complete không có
-    for n, want in ((1, [151, 321, 490, 660, 830]), ('u11', [151, 321, 490, 660, 830]),
-                    ('u05', [158, 328, 498, 667]), ('u03', []), (151, []), (150, []),
+    for n, want in ((1, [150, 319, 488, 656, 825]), ('u11', [150, 319, 488, 656, 825]),
+                    ('u05', [157, 326, 495, 663]), ('u03', []), (151, []), (150, []),
                     # chạy thật 11/12: mũi tên nhấp nháy, khung lúc mờ nhất vẫn phải thấy đủ
-                    ('u14', [158, 328, 497, 667, 837]), ('u15', [328, 499, 669, 839])):
+                    ('u14', [157, 326, 494, 663, 832]), ('u15', [327, 496, 665, 834])):
         got = [x for x, _ in v.price_arrows(F(n))]
         check(f'calib {n}: price arrows {want}', got == want, str(got))
     # sau khi mua thẻ trái cùng (u11 -> 0001: thẻ Leap Strike chuyển xuống cuối): vùng thẻ đổi rõ
-    diff = np.abs(forge.small_gray(F('u11'), forge.card_region(151))
-                  - forge.small_gray(F(1), forge.card_region(151))).mean()
-    same = np.abs(forge.small_gray(F(1), forge.card_region(151))
-                  - forge.small_gray(F(2), forge.card_region(151))).mean()
+    diff = np.abs(forge.small_gray(F('u11'), forge.card_region(150))
+                  - forge.small_gray(F(1), forge.card_region(150))).mean()
+    same = np.abs(forge.small_gray(F(1), forge.card_region(150))
+                  - forge.small_gray(F(2), forge.card_region(150))).mean()
     check('calib bought card region changes, idle panel does not', diff > forge.CARD_CHANGED > same,
           f'changed {diff:.1f}, idle {same:.1f}, threshold {forge.CARD_CHANGED}')
-    check('calib card_changed: re-sorted card (u11 -> 0001)', forge.card_changed(F('u11'), F(1), 151))
+    check('calib card_changed: re-sorted card (u11 -> 0001)', forge.card_changed(F('u11'), F(1), 150))
     idle = [(a, b, ax) for a, b in ((1, 2), (2, 3), (4, 5), (5, 6), (1, 149))
-            for ax in (151, 321, 490, 660, 830) if forge.card_changed(F(a), F(b), ax)]
+            for ax in (150, 319, 488, 656, 825) if forge.card_changed(F(a), F(b), ax)]
     check('calib card_changed: idle panel never counts as bought', not idle, str(idle))
     # mua xong mà thẻ vẫn ở chỗ cũ (không bị xếp lại): chỉ chữ đổi. Dán chữ thật của thẻ bên cạnh vào từng dải
     u11 = F('u11')
-    for name, (y0, y1, x0, x1) in (('price 1.16M -> 1.17M', (458, 490, 41, 139)), ('stat', (420, 450, 41, 171)),
-                                   ('"+N" badge', (308, 332, 109, 143))):
+    for name, (y0, y1, x0, x1) in (('price 1.16M -> 1.17M', (455, 487, 41, 138)), ('stat', (418, 448, 41, 170)),
+                                   ('"+N" badge', (306, 330, 108, 142))):
         moved = u11.copy()
-        moved[y0:y1, x0:x1] = u11[y0:y1, x0 + 170:x1 + 170]
-        whole = np.abs(forge.small_gray(u11, forge.card_region(151))
-                       - forge.small_gray(moved, forge.card_region(151))).mean()
-        check(f'calib card bought in place ({name}): changed', forge.card_changed(u11, moved, 151)
-              and not forge.card_changed(u11, moved, 321), f'whole card only {whole:.1f}')
+        moved[y0:y1, x0:x1] = u11[y0:y1, x0 + 169:x1 + 169]
+        whole = np.abs(forge.small_gray(u11, forge.card_region(150))
+                       - forge.small_gray(moved, forge.card_region(150))).mean()
+        check(f'calib card bought in place ({name}): changed', forge.card_changed(u11, moved, 150)
+              and not forge.card_changed(u11, moved, 319), f'whole card only {whole:.1f}')
     # Mission: u04 thẻ sáng viền (1/1, nhận được); u13, u16 chưa xong
     for n, want in (('u04', True), ('u13', False), ('u16', False)):
         check(f'calib {n}: Mission claimable = {want}', v.mission_claimable(F(n)) == want, f'{v.mission_glow(F(n)):.2f}')
-    # cỡ cửa sổ khác: chụp 1920x1080 / 960x540 rồi quy về khung chuẩn
-    for w, h in ((1920, 1080), (960, 540), (1280, 720)):
+    # cỡ cửa sổ khác: chụp 1920x1080 / 1024x576 / 1280x720 rồi quy về khung chuẩn (ảnh gốc nhiều cỡ thật:
+    # tests/test_multiscale.py)
+    for w, h in ((1920, 1080), (1024, 576), (1280, 720)):
         ok = True
         for n in (13, 'u01', 'u11', 'u12', 12, 170):
             big = cv2.resize(F(n), (w, h), interpolation=cv2.INTER_LINEAR)
@@ -402,8 +444,8 @@ else:
         check(f'calib rec1280/{name}: Mission claimable = {want}', img is not None and v.mission_claimable(img) == want,
               f'{v.mission_glow(img):.2f}' if img is not None else 'missing')
 
-# Số đồ trong kho trên ảnh thật: giữ tỉ lệ khi thu về cao 543 như build_assets.keep_aspect (điện thoại rộng 1206: nhóm
-# giữa dời (rộng - 966) // 2). (1) Các ảnh nguồn của mẫu chữ số đọc đúng nhãn. (2) Mỗi thư mục bản ghi (lấy đều tối đa
+# Số đồ trong kho trên ảnh thật: giữ tỉ lệ khi thu về cao BASE_H như build_assets.keep_aspect (điện thoại: nhóm giữa
+# dời (rộng - BASE_W) // 2). (1) Các ảnh nguồn của mẫu chữ số đọc đúng nhãn. (2) Mỗi thư mục bản ghi (lấy đều tối đa
 # COUNT_SAMPLE khung): mọi lần đọc được có sức chứa đã biết, số đồ <= sức chứa, và giữa hai lần đọc liên tiếp số đồ
 # không giảm trừ khi vừa bán (còn <= 30% sức chứa); đọc không chắc thì trả None (được phép).
 COUNT_DIRS = ('rec1', 'rec1280', 'phone_rec', 'phone', 'user', 'user1280', 'challenge1280')
@@ -452,31 +494,36 @@ else:
         check(f'calib {folder}: storage counts consistent ({reads}/{len(files)} read)',
               not bad and (reads > 0 or folder.startswith('user') or folder == 'challenge1280'), '; '.join(bad[:5]))
 
-# Request trên ảnh thật (calib/request, chỉ có trên máy đã chụp; calib/ không công khai): PC thu về 966x543
+# Request trên ảnh thật (calib/request, chỉ có trên máy đã chụp; calib/ không công khai): PC (*_base.png đã lưu ở khung
+# chuẩn cũ) thu về khung chuẩn
 REQ_PC = os.path.join(c.CALIB, 'request', 'pc')
-REQ_SAMPLES = {'daily_done_glow_base.png': (5, 161), 'daily_scrolled_one_left_base.png': (4, 130),
-               'daily_scrolled_one_left_b_base.png': (4, 130)}
+REQ_SAMPLES = {'daily_done_glow_base.png': (5, 160), 'daily_scrolled_one_left_base.png': (4, 129),
+               'daily_scrolled_one_left_b_base.png': (4, 129)}
 if not os.path.isdir(REQ_PC) or os.environ.get('IF_TEST_NO_CALIB'):
     print('SKIP calib/request/pc not found: Request real-frame checks skipped')
 else:
     for name, (count, left) in REQ_SAMPLES.items():
-        img = forge.imread(os.path.join(REQ_PC, name))
-        dots = v.request_claimable_dots(img) if img is not None else None
+        img = build_assets.keep_aspect(os.path.join('request', 'pc', name))
+        dots = v.request_claimable_dots(img)
         check(f'calib request/pc/{name}: {count} finished cards, leftmost dot at x~{left}',
-              dots is not None and len(dots) == count and abs(dots[0] - left) <= 3 and v.screen(img) == 'request',
-              str(dots))
+              len(dots) == count and abs(dots[0] - left) <= 3 and v.screen(img) == 'request'
+              and not v.request_leftmost_complete(img), str(dots))
 if not c.HAVE_CALIB:
     print('SKIP calib/user not found: Request claimed / main-screen checks skipped')
 else:
     check('calib u10 (all Complete): no finished card', v.request_claimable_dots(c.calib_frame('u10')) == [],
           str(v.request_claimable_dots(c.calib_frame('u10'))))
+    check('calib u08 / u10 (all Complete): leftmost card "Complete" -> done for today',
+          v.request_leftmost_complete(c.calib_frame('u08')) and v.request_leftmost_complete(c.calib_frame('u10')))
     # u01: huy hiệu "N" cam trên Upgrade / Request / Exchange: không phải chấm có thưởng; các màn Rèn khác: không chấm
     shots = ('u01', 'u04', 'u07', 'u13', 7, 10, 13, 167, 168, 170, 173, 199)
     dotted = [n for n in shots if v.request_dot(F(n))]
     check('calib main screens (u01 "N" badges included): no Request dot', not dotted, str(dotted))
 
-# Chấm cam trên nút Request ở ảnh thật của điện thoại (calib/request/phone, 2400x1080): thu về cao 543 (1207x543), cắt
-# cột 53..53+966 để cột trái khớp màn PC; tô kín ô chấm bằng màu xung quanh -> không còn chấm; huy hiệu "N" (u01): không
+# Chấm cam trên nút Request ở ảnh thật của điện thoại (calib/request/phone, 2400x1080): thu về cao BASE_H giữ tỉ lệ
+# (build_assets.keep_aspect), cắt cột PHONE_LEFT..PHONE_LEFT+BASE_W để cột trái khớp màn PC (đo 13/12: nút Upgrade của
+# điện thoại nằm ở x 71 khi PC ở 18); tô kín ô chấm bằng màu xung quanh -> không còn chấm; huy hiệu "N" (u01): không
+PHONE_LEFT = 53
 REQ_PHONE = os.path.join(c.CALIB, 'request', 'phone')
 PHONE_DOTS = ('main_request_dot.png', 'main_after_claim_dot_still.png')
 U01 = os.path.join(c.CALIB, 'user', 'u01.png')
@@ -486,8 +533,7 @@ if (not all(os.path.exists(os.path.join(REQ_PHONE, n)) for n in PHONE_DOTS) or n
 else:
     x0, y0, x1, y1 = forge.REQUEST_DOT_BOX
     for name in PHONE_DOTS:
-        raw = forge.imread(os.path.join(REQ_PHONE, name))
-        img = cv2.resize(raw, (1207, 543), interpolation=cv2.INTER_AREA)[:, 53:53 + forge.BASE_W]
+        img = build_assets.keep_aspect(os.path.join('request', 'phone', name))[:, PHONE_LEFT:PHONE_LEFT + forge.BASE_W]
         check(f'calib request/phone/{name}: Request dot found on the main screen', v.request_dot(img), str(img.shape))
         ring = np.concatenate([img[y0 - 3:y0, x0 - 3:x1 + 3].reshape(-1, 3), img[y1:y1 + 3, x0 - 3:x1 + 3].reshape(-1, 3),
                                img[y0:y1, x0 - 3:x0].reshape(-1, 3), img[y0:y1, x1:x1 + 3].reshape(-1, 3)])
@@ -496,15 +542,270 @@ else:
         check(f'calib request/phone/{name}: dot box painted with the surrounding colour -> no Request dot',
               not v.request_dot(painted))
     check('calib u01 (orange "N" badge with a white letter): no Request dot', not v.request_dot(c.calib_frame('u01')))
-    # dòng số đồ 4 chữ số ở cả hai bên (kho Lv. cao): chữ "1" đầu tiên bắt đầu ở 642, sát mép trái của vùng đọc
+    # popup Request sau khi nhận (thẻ 1 còn 0/5, thẻ 2-4 "Complete"): popup nằm giữa màn hình -> cột giữa rộng BASE_W
+    img = build_assets.keep_aspect(os.path.join('request', 'phone', 'daily_claimed.png'))
+    img = np.ascontiguousarray(img[:, (img.shape[1] - forge.BASE_W) // 2:][:, :forge.BASE_W])
+    check('calib request/phone/daily_claimed.png (card 1 not done, cards 2-4 "Complete"): not done for today',
+          v.screen(img) == 'request' and not v.request_leftmost_complete(img))
+    # dòng số đồ 4 chữ số ở cả hai bên (kho Lv. cao): chữ "1" đầu tiên bắt đầu ở 637-638, sát mép trái của vùng đọc
     for name, want in (('main_storage_1080_1370.png', (1080, 1370)), ('main_storage_1051_1280.png', (1051, 1280))):
         path = os.path.join(REQ_PHONE, name)
         if not os.path.exists(path):
             print(f'SKIP calib/request/phone/{name} not found')
             continue
-        img = cv2.resize(forge.imread(path), (1207, 543), interpolation=cv2.INTER_AREA)
-        got = forge.read_storage_count(img, v.digits, (1207 - forge.BASE_W) // 2)
+        img = build_assets.keep_aspect(os.path.join('request', 'phone', name))
+        got = forge.read_storage_count(img, v.digits, (img.shape[1] - forge.BASE_W) // 2)
         check(f'calib request/phone/{name}: storage count {want[0]}/{want[1]}', got == want, str(got))
+
+# --- màn mở đầu Challenge (cái đe hồng + búa, chạy thật 13/12: bot báo "màn hình đã đổi" trong lúc màn này hiện): ảnh
+# BlueStacks 4:3 / 16:10 (bỏ dải đen như build_assets) và các khung của bản ghi rec1280 có cái đe -> 'challenge_intro';
+# các khung đếm ngược / màn đánh / màn Rèn của cùng bản ghi không phải màn mở đầu
+intro = c.dim(c.main_frame(), 0.4)
+c.paste(intro, 'challenge_intro', 450, 272)
+check('synthetic Challenge intro (anvil over the dimmed forge) -> challenge_intro', v.screen(intro) == 'challenge_intro',
+      str(v.screen(intro)))
+check('synthetic main / dimmed main / Challenge run: not the intro', not any(
+    v.challenge_intro(img) for img in (c.main_frame(), c.dim(c.main_frame()), c.main_frame(run=True), noise, black)))
+INTRO = {'native_bs_20261213/challenge_intro_1440x1080.png': True, 'native_bs_20261213/challenge_intro_1728x1080.png': True,
+         'rec1280/003012_696.png': True, 'rec1280/003014_350.png': True, 'rec1280/003251_765.png': True,
+         'rec1280/003252_875.png': True, 'rec1280/003011_075.png': False, 'rec1280/003012_150.png': False,
+         'rec1280/003013_250.png': False, 'rec1280/003014_903.png': False, 'rec1280/003250_140.png': False,
+         'challenge1280/running_mid.png': False, 'challenge1280/countdown_3.png': False,
+         'challenge1280/main_4of4.png': False, 'challenge1280/popup_lit.png': False}
+for rel, want in INTRO.items():
+    if not os.path.exists(os.path.join(c.CALIB, rel)):
+        print(f'SKIP calib/{rel} not found: Challenge intro check skipped')
+        continue
+    img = build_assets.keep_aspect(rel)
+    got = v.screen(img)
+    check(f'calib {rel}: {"Challenge intro" if want else "not the Challenge intro"}',
+          (got == 'challenge_intro') == want, str(got))
+
+# --- BlueStacks 13/12 (calib/native_bs_20261213, tài khoản đã đạt cấp tối đa, chạy thật 13/12, NOTES_bs_20261213.txt).
+# Bản PC chạy giả lập chỉ nhận màn hình 16:9 (emu_source.ready_emulator) và co giãn ảnh về khung chuẩn
+# (AdbGame.capture), nên chỉ kiểm cỡ 16:9; cỡ tablet 1512/1620/1726/1800x1080 và 2160/2400x1080 là việc của bản
+# Android. Số đồ trên đầu popup kho (953..961/1415) bản PC không đọc (chỉ so dải STORAGE_COUNT_STRIP), nên ở popup kho
+# chỉ kiểm không đọc nhầm; số đồ đọc trên ô kho của màn Rèn (đọc bằng mắt 13/12).
+BS13 = os.path.join(c.CALIB, 'native_bs_20261213')
+BS13_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
+# 1920x1080 (màn Rèn): số đồ, chấm Challenge, FEVER đủ / đang chạy, thẻ Mission sáng viền (1/1)
+BS13_MAIN = {
+    'main_challenge_blink_bright': ((890, 1415), 'ready', False), 'main_challenge_blink_dim': ((890, 1415), 'ready', False),
+    'main_skill_casting': ((916, 1415), 'off', True), 'main_skill_casting_2': ((915, 1415), 'off', True),
+    'main_fever_active_4': ((34, 1415), 'active', True), 'main_fever_active_5': ((36, 1415), 'active', True),
+    # 0% nhưng ngọn lửa lớn còn mờ dần: vẫn tính đang FEVER (không bấm)
+    'main_fever_ending': ((37, 1415), 'active', True)}
+# màn Rèn có huy hiệu "N" ở Upgrade / Request / Exchange: số đồ theo cỡ (lò vẫn rèn giữa các lần chụp)
+BS13_N_COUNTS = {'960x540': 878, '1280x720': 877, '1440x810': 877, '1920x1080': 875}
+# ngay sau Sell All (popup kho tự đóng): màn Rèn, kho 0/1415, vòng đồng xu bay về ô vàng. Đồng xu che dòng "N/cap" ở
+# khung _2 (không đọc được: None, không đọc nhầm) và che vòng FEVER (không thấy 100%: không bấm). Mission 1/1 sáng viền
+# và mũi tên Upgrade là thật. Đồng xu không được thành "Full", Fever hay chấm Request
+BS13_SOLD = {'main_after_sell_coins': ((0, 1415), False), 'main_after_sell_coins_2': (None, False),
+             'main_storage_empty': ((0, 1415), True)}
+# bảng Upgrade sau một lần mua (1920x1080): thẻ trái nhất (vừa mua, +1 và chạm trần -> "Unlocks at Lv. 63") không còn
+# mũi tên; dòng "Strike Output" bay lên (toast) không phải popup. ~1 s sau thẻ khoá rời đầu danh sách, các thẻ dồn trái
+BS13_BOUGHT = {'upgrade_bought_flash': (326, 495, 664, 832), 'upgrade_bought_toast': (326, 495, 664, 832),
+               'upgrade_bought_locked': (326, 495, 664, 832), 'upgrade_bought_resorted': (157, 326, 495, 664, 832)}
+
+
+def bs13_frame(name, size):
+    """Ảnh calib/native_bs_20261213/<name>_<size>.png co giãn về khung chuẩn như AdbGame.capture, hoặc None."""
+    path = os.path.join(BS13, f'{name}_{size}.png')
+    if not os.path.exists(path):
+        return None
+    img = forge.imread(path)
+    return cv2.resize(img, (forge.BASE_W, forge.BASE_H),
+                      interpolation=cv2.INTER_AREA if img.shape[1] > forge.BASE_W else cv2.INTER_LINEAR)
+
+
+def main_taps(img):
+    """Các cờ dẫn tới một cú bấm trên màn Rèn (phải False trừ khi ghi khác)."""
+    return {'fever_ready': v.fever_ready(img), 'mission_claimable': v.mission_claimable(img),
+            'request_dot': v.request_dot(img), 'storage_full': v.storage_full(img), 'upgrade_badge': v.upgrade_badge(img)}
+
+
+if os.environ.get('IF_TEST_NO_CALIB') or bs13_frame('main_n_badges_fever_ready', '1920x1080') is None:
+    print('SKIP calib/native_bs_20261213 BlueStacks 13/12 frames not found: those checks skipped')
+else:
+    print('SKIP BlueStacks 13/12 tablet 1512/1620/1726/1800x1080 and 2160/2400x1080 frames: not 16:9, the PC emulator '
+          'path refuses them (ready_emulator); Android test only')
+    # huy hiệu "N" đỏ (chưa mở từ lần reset ngày) không phải mũi tên cam của Upgrade, cũng không phải chấm Request có thưởng
+    for size in BS13_SIZES:
+        img = bs13_frame('main_n_badges_fever_ready', size)
+        if img is None:
+            print(f'SKIP calib/native_bs_20261213/main_n_badges_fever_ready_{size}.png not found')
+            continue
+        taps = main_taps(img)
+        got = (v.screen(img), v.storage_count(img), v.challenge_dots(img), v.fever_active(img), taps)
+        check(f'calib BS 13/12 "N" badges {size}: main, 4/4, FEVER ready, no Upgrade arrow / Request dot / Mission',
+              got == ('main', (BS13_N_COUNTS[size], 1415), 4, False,
+                      {'fever_ready': True, 'mission_claimable': False, 'request_dot': False, 'storage_full': False,
+                       'upgrade_badge': False}), str(got))
+    # cùng hai bộ dò trên ảnh có mũi tên Upgrade / chấm Request thật (BlueStacks 13/12): vẫn thấy (đối chứng)
+    for name, flag in (('main_upgrade_arrow', 'upgrade_badge'), ('main_request_dot', 'request_dot')):
+        for folder in ('native_20261213', 'native_bs_20261213'):
+            path = os.path.join(c.CALIB, folder, f'{name}_1920x1080.png')
+            if os.path.exists(path):
+                img = build_assets.to_base(forge.imread(path))
+                check(f'calib {folder}/{name}_1920x1080 (control): {flag}', main_taps(img)[flag])
+                break
+        else:
+            print(f'SKIP calib/*/{name}_1920x1080.png not found: control check skipped')
+    # nút bấm của màn Rèn không bao giờ rơi vào Exchange / kỹ năng bên phải (vùng cấm bấm), kể cả lúc kỹ năng tự bắn
+    zones = (forge.forbidden_zone((89, 488), 'main'), [forge.forbidden_zone((890, y), 'main') for y in (254, 307, 360)])
+    check('BS 13/12 main: Exchange and the three skills are no-click areas', zones == ('exchange', ['skills'] * 3),
+          str(zones))
+    for name, (count, fever, mission) in BS13_MAIN.items():
+        img = bs13_frame(name, '1920x1080')
+        if img is None:
+            print(f'SKIP calib/native_bs_20261213/{name}_1920x1080.png not found')
+            continue
+        taps = main_taps(img)
+        got = (v.screen(img), v.storage_count(img), v.challenge_dots(img),
+               'active' if v.fever_active(img) else 'ready' if taps['fever_ready'] else 'off', taps['mission_claimable'],
+               taps['fever_ready'] and v.fever_active(img), taps['request_dot'], taps['storage_full'],
+               taps['upgrade_badge'])
+        check(f'calib BS 13/12 {name}: main {count[0]}/{count[1]}, 4/4, FEVER {fever}, Mission claimable = {mission}',
+              got == ('main', count, 4, fever, mission, False, False, False, False), str(got))
+    for name, (count, fever) in BS13_SOLD.items():
+        img = bs13_frame(name, '1920x1080')
+        if img is None:
+            print(f'SKIP calib/native_bs_20261213/{name}_1920x1080.png not found')
+            continue
+        taps = main_taps(img)
+        got = (v.screen(img), v.storage_count(img), v.challenge_dots(img), v.fever_active(img), taps)
+        check(f'calib BS 13/12 {name}: main, storage {count}, coins give no Full / Fever / Request dot',
+              got == ('main', count, 4, False, {'fever_ready': fever, 'mission_claimable': True, 'request_dot': False,
+                                                'storage_full': False, 'upgrade_badge': True}), str(got))
+    for name, want in BS13_BOUGHT.items():
+        img = bs13_frame(name, '1920x1080')
+        if img is None:
+            print(f'SKIP calib/native_bs_20261213/{name}_1920x1080.png not found')
+            continue
+        xs = [x for x, _ in v.price_arrows(img)]
+        got = (v.screen(img), v.popup(img), xs)
+        check(f'calib BS 13/12 {name}: Upgrade panel, no popup, price arrows at {want}',
+              got[:2] == ('upgrade', None) and len(xs) == len(want)
+              and all(abs(x - w) <= 4 for x, w in zip(xs, want)), str(got))
+    # ngay sau cú bấm nút Challenge: popup đã đóng, màn Rèn hiện ~1 khung với FEVER đủ 100%. Bản thân khung này là màn
+    # Rèn có FEVER bấm được: chỉ luật "vừa bấm Challenge" của vòng chính (_challenge_pending, test_loop 10h) giữ bot
+    # không bấm FEVER
+    img = bs13_frame('challenge_pressed_main', '1920x1080')
+    if img is None:
+        print('SKIP calib/native_bs_20261213/challenge_pressed_main_1920x1080.png not found')
+    else:
+        got = (v.screen(img), v.challenge_dots(img), main_taps(img)['fever_ready'], v.artena_tired(img))
+        check('calib BS 13/12 challenge_pressed_main: main, 4/4, FEVER ready (only the Challenge-press rule holds it)',
+              got == ('main', 4, True, False), str(got))
+    # Challenge đang chạy: chữ "START" sau đếm ngược (màn lạ như đếm ngược 3-2-1: None, chờ trong CHALLENGE_WAIT), màn
+    # đánh lúc kỹ năng loé sáng cả màn và lúc thanh máu đã đầy (5.13M/5.00M, thắng): 'challenge_run', không bao giờ là
+    # popup kết quả (không bấm Back / Retry / Confirm)
+    for name, want in (('challenge_start', (None,)), ('challenge_battle_skill_flash', ('challenge_run',)),
+                       ('challenge_battle_won', ('challenge_run',))):
+        img = bs13_frame(name, '1920x1080')
+        if img is None:
+            print(f'SKIP calib/native_bs_20261213/{name}_1920x1080.png not found')
+            continue
+        got = (v.screen(img), v.popup(img))
+        check(f'calib BS 13/12 {name}: running Challenge ({want[0]}), no popup', got[0] in want and got[1] is None,
+              str(got))
+    # popup "Promotion Challenge Success" đang mở, thân còn trống (Confirm đã hiện): nhận ra là popup thắng (bot chỉ bấm
+    # Confirm, sau khi popup đứng yên)
+    img = bs13_frame('challenge_success_opening', '1920x1080')
+    if img is None:
+        print('SKIP calib/native_bs_20261213/challenge_success_opening_1920x1080.png not found')
+    else:
+        got = (v.screen(img), v.popup(img))
+        check('calib BS 13/12 challenge_success_opening: success popup (Confirm only)',
+              got == ('challenge_success', 'challenge_success'), str(got))
+    for size in BS13_SIZES:
+        # popup kho: nút Sell All sáng; dòng số đồ của ô kho (bị popup che) không đọc nhầm
+        img = bs13_frame('storage_many_items', size)
+        if img is not None:
+            got = (v.screen(img), v.sell_all_ready(img), v.storage_count(img), v.storage_full(img))
+            check(f'calib BS 13/12 storage_many_items {size}: storage popup, Sell All ready, no count misread',
+                  got == ('storage', True, None, False), str(got))
+        # popup Promotion Challenge, đủ 4/4: nút Challenge sáng
+        img = bs13_frame('challenge_popup_ready_2', size)
+        if img is not None:
+            got = (v.screen(img), v.challenge_button(img))
+            check(f'calib BS 13/12 challenge_popup_ready_2 {size}: Challenge button lit', got == ('challenge', 'lit'),
+                  str(got))
+        # bảng Upgrade, đầu trái: 5 thẻ đều có mũi tên cam (một giá '600,000' đủ chữ số). 960x540: mũi tên lúc mờ chỉ khớp
+        # 0.69-0.73 (ARROW_THRESHOLD); tâm lệch các cỡ khác tới 3 px (bot nhận mũi tên trong 6 px). Nhóm chỉ có các cỡ mà
+        # nhóm upgrade_affordable cũ thiếu (16:9: 960x540 / 1280x720 / 1440x810)
+        img = bs13_frame('upgrade_affordable_2', size)
+        if img is not None:
+            got = [x for x, _ in v.price_arrows(img)] if v.screen(img) == 'upgrade' else v.screen(img)
+            check(f'calib BS 13/12 upgrade_affordable_2 {size}: 5 price arrows',
+                  isinstance(got, list) and len(got) == 5
+                  and all(abs(x - want) <= 4 for x, want in zip(got, (157, 326, 495, 664, 832))), str(got))
+        # đầu phải: thẻ khoá "Unlocks at Lv." (ổ khoá) và Auto Forging "Upgrade Complete": không thẻ nào mua được
+        img = bs13_frame('upgrade_locked_complete', size)
+        if img is not None:
+            got = (v.screen(img), v.price_arrows(img))
+            check(f'calib BS 13/12 upgrade_locked_complete {size}: no price arrow', got == ('upgrade', []), str(got))
+
+# Banner phần thưởng che tab của popup Request (chạy thật BlueStacks 13/12, 1920x1080, ba ảnh request_live_*; dải
+# pointer_location ~25 px ở đầu ảnh chỉ có trên máy đã bật chế độ hiện vị trí chạm). Dòng chân popup (request_footer) phải
+# khớp sáng trên mọi ảnh popup Request ở mọi cỡ (cả thẻ khoá / đã nhận / hết thẻ), kể cả 4:3 / 16:10 (bỏ dải đen) và
+# 20:9 / 21:9 (lấy khung chuẩn ở giữa như bản Android), và không khớp sáng trên mọi ảnh khác của native_20261213 và
+# native_bs_20261213 (ảnh popup Request bị hộp thoại đổi ngày phủ tối khớp 0.99 nhưng tối: không tính)
+LIVE = {'request_live_before_claim': True, 'request_live_claim_banner': False, 'request_live_after_stop': True}
+if os.environ.get('IF_TEST_NO_CALIB') or not all(os.path.exists(os.path.join(BS13, f'{n}_1920x1080.png')) for n in LIVE):
+    print('SKIP calib/native_bs_20261213/request_live_*.png not found: reward banner real-frame checks skipped')
+else:
+    for name, tab in LIVE.items():
+        img = bs13_frame(name, '1920x1080')
+        got = (v.screen(img), v.request_tab(img), v._bright_match(img, 'request_footer', forge.REQUEST_FOOTER_REGION))
+        check(f'calib BS 13/12 {name}: Request popup, tab {"visible" if tab else "hidden by the reward banner"}, '
+              'footer seen', got == ('request', tab, True), str(got))
+    img = bs13_frame('request_live_claim_banner', '1920x1080')
+    check('calib BS 13/12 request_live_claim_banner: no dot / "Complete" read under the banner (tabs covered)',
+          v.request_claimable_dots(img) == [] and not v.request_leftmost_complete(img))
+    img = bs13_frame('request_live_before_claim', '1920x1080')
+    check('calib BS 13/12 request_live_before_claim: 5 finished cards (dots), not done',
+          len(v.request_claimable_dots(img)) == 5 and not v.request_leftmost_complete(img),
+          str(v.request_claimable_dots(img)))
+
+
+def base_center(rel):
+    """Ảnh calib thu về khung chuẩn như build_assets (dải đen 4:3 / 16:10 bỏ đi); rộng hơn 16:9: khung BASE_W ở giữa."""
+    img = build_assets.keep_aspect(rel)
+    x = (img.shape[1] - forge.BASE_W) // 2
+    return img[:, x:x + forge.BASE_W]
+
+
+def footer_score(img):
+    score, bright, _ = v._locate(img, 'request_footer', forge.REQUEST_FOOTER_REGION)
+    return score, bright
+
+
+if os.environ.get('IF_TEST_NO_CALIB') or not os.path.isdir(BS13):
+    print('SKIP calib/native_bs_20261213 not found: Request footer positives / negatives skipped')
+else:
+    pos, neg = [], []
+    for folder in ('native_20261213', 'native_bs_20261213'):
+        for f in sorted(os.listdir(os.path.join(c.CALIB, folder))):
+            if f.endswith('.png'):
+                rel = os.path.join(folder, f)
+                (pos if f.startswith(('request_daily', 'request_live')) else neg).append(
+                    (f,) + footer_score(base_center(rel)))
+    bad_pos = [(f, round(s, 3), round(b, 2)) for f, s, b in pos
+               if not (s >= forge.SCREEN_THRESHOLD and b > forge.COVERED_BRIGHT)]
+    bad_neg = [(f, round(s, 3), round(b, 2)) for f, s, b in neg
+               if s >= forge.SCREEN_THRESHOLD and b > forge.COVERED_BRIGHT]
+    check(f'calib Request footer: matches bright on all {len(pos)} Request popup frames (every size and state), '
+          f'min {min(s for _, s, _ in pos):.3f}', pos and not bad_pos, str(bad_pos))
+    check(f'calib Request footer: no bright match on the {len(neg)} other frames of native_20261213 / native_bs_20261213 '
+          f'(max bright {max((s for _, s, b in neg if b > forge.COVERED_BRIGHT), default=0):.3f})', not bad_neg,
+          str(bad_neg))
+    for size in ('1440x1080', '2400x1080'):
+        rel = os.path.join('native_bs_20261213', f'date_changed_popup_{size}.png')
+        if os.path.exists(os.path.join(c.CALIB, rel)):
+            img = base_center(rel)
+            check(f'calib BS 13/12 date_changed_popup_{size} (Request popup darkened by the date-change dialog): '
+                  'not request', v.screen(img) != 'request', str(v.screen(img)))
 
 if __name__ == '__main__':
     sys.exit(0 if c.report(results) else 1)

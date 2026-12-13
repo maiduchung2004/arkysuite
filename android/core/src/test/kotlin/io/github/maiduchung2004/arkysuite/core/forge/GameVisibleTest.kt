@@ -17,21 +17,23 @@ class GameVisibleTest {
 
     private fun noise(w: Int, seed: Int): Img {
         val r = Random(seed)
-        return Img(w, 543, 3, ByteArray(w * 543 * 3) { r.nextInt(256).toByte() })
+        return Img(w, H, 3, ByteArray(w * H * 3) { r.nextInt(256).toByte() })
     }
 
-    private fun flat(w: Int, v: Int): Img = Img(w, 543, 3, ByteArray(w * 543 * 3) { v.toByte() })
+    private fun flat(w: Int, v: Int): Img = Img(w, H, 3, ByteArray(w * H * 3) { v.toByte() })
+
+    private val H = ForgeLayout.PC_H
 
     @Test
     fun notForge_false_layoutKept() {
         val v = RealForgeVision(ForgeAssets.shared)
-        for (img in listOf(noise(1207, 1), noise(966, 2), flat(1207, 0), flat(1207, 255), flat(1207, 128), noise(800, 3))) {
+        for (img in listOf(noise(1200, 1), noise(ForgeLayout.PC_W, 2), flat(1200, 0), flat(1200, 255), flat(1200, 128), noise(800, 3))) {
             assertFalse("${img.width}", v.gameVisible(img))
             assertEquals(ForgeLayout.PC, v.layout)
         }
-        val locked = ForgeLayout.of(1207, 7, 53, 234)
+        val locked = ForgeLayout.of(1200, 7, 53, 232)
         val v2 = RealForgeVision(ForgeAssets.shared, locked)
-        assertFalse(v2.gameVisible(noise(1207, 4)))
+        assertFalse(v2.gameVisible(noise(1200, 4)))
         assertEquals(locked, v2.layout)
     }
 

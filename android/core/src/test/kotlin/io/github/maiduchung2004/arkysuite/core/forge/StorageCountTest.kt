@@ -96,13 +96,15 @@ class StorageCountTest {
     @Test
     fun blankOrNoisyLineDoesNotRead() {
         val samples = ForgeAssets.shared.digitSamples
-        val blank = Img(966, 543, 3, ByteArray(966 * 543 * 3) { 230.toByte() })
+        val w = ForgeLayout.PC_W
+        val h = ForgeLayout.PC_H
+        val blank = Img(w, h, 3, ByteArray(w * h * 3) { 230.toByte() })
         assertNull(StorageCount.read(blank, ForgeLayout.PC.STORAGE_COUNT_REGION, samples))
         // one wide dark bar (joined characters / covered line): wider than MAX_W
         val d = blank.data.copyOf()
         val r = ForgeLayout.PC.STORAGE_COUNT_REGION
-        for (y in r.y0 + 5 until r.y0 + 20) for (x in r.x0 + 10 until r.x0 + 30) d[(y * 966 + x) * 3 + 1] = 20
-        assertNull(StorageCount.read(Img(966, 543, 3, d), r, samples))
+        for (y in r.y0 + 5 until r.y0 + 20) for (x in r.x0 + 10 until r.x0 + 30) d[(y * w + x) * 3 + 1] = 20
+        assertNull(StorageCount.read(Img(w, h, 3, d), r, samples))
     }
 
     @Test
@@ -110,7 +112,7 @@ class StorageCountTest {
         val s = ForgeAssets.shared.digitSamples.byChar
         assertEquals(StorageCount.CHARS.toSet(), s.keys)
         for ((ch, list) in s) assertTrue("$ch", list.isNotEmpty())
-        assertEquals(Pair(286, 220), ForgeAssets.shared.digits!!.let { it.width to it.height })
+        assertEquals(Pair(319, 220), ForgeAssets.shared.digits!!.let { it.width to it.height })
     }
 
     @Test

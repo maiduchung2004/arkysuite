@@ -253,8 +253,8 @@ class ShopBotTest {
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(0, bot.stats.unverified)
         assertTrue(m, "log_connection_lost" in g.logKeys() && "log_reconnected" in g.logKeys())
-        // connection taps jitter +-40 x, +-10 y around (200, 270)
-        for (t in conn) assertTrue(t.x in 160f..240f && t.y in 260f..280f)
+        // connection taps jitter +-40 x, +-10 y around (199, 269)
+        for (t in conn) assertTrue(t.x in 159f..239f && t.y in 259f..279f)
     }
 
     // 11b
@@ -701,12 +701,12 @@ class ShopBotTest {
     @Test fun tapInsidePanelIsRefused() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         val panelled = object : FrameSource by g.frames {
-            override val panelRect = io.github.maiduchung2004.arkysuite.core.geometry.IntRect(800, 0, 166, 543)
+            override val panelRect = io.github.maiduchung2004.arkysuite.core.geometry.IntRect(790, 0, ShopLayout.PC_W - 790, ShopLayout.PC_H)
         }
         val io2 = BotIO(panelled, g.tapper, g.gate, g.touch, g.clock, g.sleeper, g.log, g.diag)
         val bot = ShopBot(io2, g.vision, Limits(maxRefreshes = 1), listOf(COVENANT), kotlin.random.Random(1))
         assertEquals(StopReason.TAP_FAILED, bot.run())
-        assertEquals(1, g.tapperCalls)          // the swipe at x 615-665 is outside the panel, the Buy row is not
+        assertEquals(1, g.tapperCalls)          // the swipe at x 611-661 is outside the panel, the Buy row is not
     }
 
     private fun traces(g: FakeGame) = g.logs.filter { it.key == "trace" }.map { it.args.first() }
@@ -737,7 +737,7 @@ class ShopBotTest {
     /** Speed-up: a row of an item bought earlier in the round that looks sold at the other end of the list is not
      *  re-checked for SOLD_RECHECK (each item appears at most once per list). */
     @Test fun itemBoughtInRoundIsNotRecheckedAtTheOtherEnd() {
-        // row 2 is visible at the top (Buy y 341) and at the bottom (Buy y 179)
+        // row 2 is visible at the top (Buy y 340) and at the bottom (Buy y 177)
         val g = FakeGame(listOf(null, null, FRIENDSHIP, null, null, null))
         val (bot, r) = runBot(g, Limits(maxRefreshes = 1), listOf(FRIENDSHIP))
         val m = msg(g, bot)

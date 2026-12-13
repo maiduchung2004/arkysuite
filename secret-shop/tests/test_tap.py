@@ -3,7 +3,7 @@ import os
 import sys
 import time
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, e7bot, load_frame, report, temp_logs
 
 
 def clicks(tap_delay, tap_offset, n, point=(500, 300)):
@@ -52,9 +52,9 @@ def main():
     # trên ảnh thật: 4 góc ô bấm của nút Buy từng dòng và nút Buy trong popup đều trên nền xanh lá của nút
     v = e7bot.Vision()
     calib = os.path.join(os.path.dirname(e7bot.ASSETS), 'calib')
-    img = e7bot.imread(os.path.join(calib, 'shop_friendship.png'))
+    img = load_frame(os.path.join(calib, 'shop_friendship.png'))
     by = v.find_item(img, 'friendship')[0][1]
-    pop = e7bot.imread(os.path.join(calib, 'popup_buy.png'))
+    pop = load_frame(os.path.join(calib, 'popup_buy.png'))
     for name, im, (cx, cy, w, h) in (
             ('Buy từng dòng', img, (e7bot.BUY_ROW_BOX[0], by + e7bot.BUY_ROW_BOX[1]) + e7bot.BUY_ROW_BOX[2:]),
             ('Buy (popup)', pop, e7bot.BUTTON_BOXES[e7bot.BUY_CONFIRM])):

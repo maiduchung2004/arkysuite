@@ -33,11 +33,12 @@ import kotlin.math.roundToInt
  *   portrait screen pillarboxed in the landscape frame: that is not the game, and [grab] returns null for it (under
  *   a locked geometry: SCREEN_CHANGED, or a wait with [relockOnChange]).
  * - The geometry (content rect of the 16:9 game picture) is detected on the full frame until [lockGeometry];
- *   after that only the content rect is copied and normalized to the base frame.
+ *   after that only the content rect (and one column on its right and one row under it, when there is one: the
+ *   second HUD band of FrameNormalizer) is copied and normalized to the base frame.
  * - The newest ImageReader image is kept open (not copied) until a newer one arrives; each grab reads the rect it
  *   needs from it into a reused BGR buffer.
  * - [grab] throws BotError(CAPTURE_STOPPED / SCREEN_OFF) once [stopReason] is set, TOO_SMALL for a game picture
- *   narrower than 966 capture px for longer than [TOO_SMALL_MS] (a single dark frame returns null), and
+ *   narrower than the base frame (ShopLayout.PC_W capture px) for longer than [TOO_SMALL_MS] (a single dark frame returns null), and
  *   SCREEN_CHANGED when the screen size changes under a locked geometry.
  */
 class CaptureFrameSource : FrameSource {
@@ -445,9 +446,10 @@ class CaptureFrameSource : FrameSource {
             if (relock && changedUnderLock) {
                 // The display is back to the size the geometry was locked on: use the locked geometry again (not a
                 // new detection, which the visible panel could change); the bar check below still stops on a flip
-                // that moved a one-sided bar.
+                // that moved a one-sided bar. Only at the same capture scale: a same-aspect resolution switch gives
+                // the same capture size at another scale (taps elsewhere, the panel placed for the old one).
                 val lg = lockedGeo
-                if (lg != null && lg.captureW == bufW && lg.captureH == bufH) {
+                if (lg != null && lg.sameCapture(bufW, bufH, scale)) {
                     geo = lg
                     g = lg
                     changedUnderLock = false
@@ -455,7 +457,7 @@ class CaptureFrameSource : FrameSource {
                     cachedImg = null
                     cachedKey = null
                 } else {
-                    // another capture size than the locked one (a new resolution): no frame; only a lasting one is a
+                    // another capture size or scale than the locked one (a new resolution): no frame; only a lasting one is a
                     // real change
                     if (relockWait.seen(MonotonicClock.nowMs())) throw BotError(StopReason.SCREEN_CHANGED, listOf("-"))
                     return null
@@ -495,7 +497,9 @@ class CaptureFrameSource : FrameSource {
             if (!frameFresh && cachedImg != null && cachedKey == lockedKey) return cachedImg
             val c = g.content
             if (!anyAtLeast(b, c.x, c.y, c.w, c.h, ShopLayout.BLACK_MAX)) return null
-            val content = toBgr(b, c.x, c.y, c.w, c.h)
+            // one capture column more on the right and one row more below when there is one: the second HUD band of
+            // FrameNormalizer (SPEC 2.3; WIDE: the column, LETTERBOX: the row)
+            val content = toBgr(b, c.x, c.y, minOf(c.w + 1, bufW - c.x), minOf(c.h + 1, bufH - c.y))
             val norm = normalizer.normalize(content, g.copy(content = IntRect(0, 0, c.w, c.h)))
             cachedImg = norm
             cachedKey = lockedKey

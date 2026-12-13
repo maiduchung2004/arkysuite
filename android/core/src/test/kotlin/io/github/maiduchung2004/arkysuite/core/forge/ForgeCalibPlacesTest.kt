@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  * Places the safety checks rely on, on the local calib frames (LOCAL ONLY: skipped without idle-forge/calib):
  *  - RealForgeVision.resultPopupAligned on the PC Challenge result frames (calib/challenge1280), pasted into a
- *    1207-wide frame at +c (where the phone shows its popups) and 40 px further left: the shifted popup is still
+ *    1200-wide frame at +c (where the phone shows its popups) and 40 px further left: the shifted popup is still
  *    recognised as the result popup, but Back / Confirm must not be tapped;
  *  - every real price arrow on the phone Upgrade frames is inside the Upgrade panel span (ForgeLayout.priceTapInPanel);
  *  - before the lock (ForgeLayout.provisional) RealForgeVision.screen names every phone frame (calib/phone,
@@ -31,7 +31,7 @@ class ForgeCalibPlacesTest {
         return FrameNormalizer().normalize(f, g)
     }
 
-    /** [src] (966 x 543) pasted at x [dx] into a black frame [w] wide. */
+    /** [src] (PC_W x PC_H) pasted at x [dx] into a black frame [w] wide. */
     private fun paste(src: Img, w: Int, dx: Int): Img {
         val out = ByteArray(w * src.height * 3)
         for (y in 0 until src.height) for (x in 0 until src.width) {
@@ -44,7 +44,7 @@ class ForgeCalibPlacesTest {
 
     @Test
     fun alignedOnlyWhereBackAndConfirmBelong() {
-        val wide = ForgeLayout.of(1207, 7, 53, 234)
+        val wide = ForgeLayout.of(1200, 7, 53, 232)
         for ((rel, kind) in listOf("calib/challenge1280/failed_popup.png" to ForgeScreen.CHALLENGE_FAILED,
                                    "calib/challenge1280/success_popup.png" to ForgeScreen.CHALLENGE_SUCCESS)) {
             val img = pc(rel)
@@ -52,10 +52,10 @@ class ForgeCalibPlacesTest {
             assertEquals(rel, kind, v.popup(img))
             assertTrue("$rel PC", v.resultPopupAligned(img, kind))
             val w = RealForgeVision(ForgeAssets.shared, wide)
-            val inPlace = paste(img, 1207, wide.c)
+            val inPlace = paste(img, 1200, wide.c)
             assertEquals(rel, kind, w.popup(inPlace))
             assertTrue("$rel at +c", w.resultPopupAligned(inPlace, kind))
-            val shifted = paste(img, 1207, wide.c - 40)
+            val shifted = paste(img, 1200, wide.c - 40)
             assertEquals("$rel shifted is still that popup", kind, w.popup(shifted))
             assertFalse("$rel shifted 40 px", w.resultPopupAligned(shifted, kind))
             // the other result kind is never "aligned"
@@ -84,13 +84,13 @@ class ForgeCalibPlacesTest {
     fun provisionalScreen_sameAsLocked_onPhoneFrames() {
         val dir = ForgeCalib.orSkip()
         val assets = ForgeAssets.shared
-        // calib/phone frames are 2400 x 1080 (normalised to 1207 x 543, cached); calib/phone_rec frames are already
-        // 1206 x 543 and are many: decoded one at a time, not cached
+        // calib/phone frames are 2400 x 1080 (normalised to 1200 x 540, cached); calib/phone_rec frames (1206 x 543,
+        // brought to 1199 x 540 like build_assets.to_base) are many: decoded one at a time, not cached
         val frames: Sequence<Pair<String, () -> Img>> = listOf("p01", "p02_upgrade", "p03_closed", "p04_storage", "p05_main",
             "p06_challenge", "p07_main", "p08_badge", "p09_upgrade_arrows", "p10_upgrade_arrows2", "p11_closed",
             "p12_levelup_new_upgrade").asSequence().map { "calib/phone/$it.png" }.map { rel -> rel to { ForgeCalib.base(rel) } } +
             (java.io.File(dir, "phone_rec").listFiles { f -> f.name.endsWith(".png") } ?: emptyArray()).sortedBy { it.name }
-                .asSequence().map { f -> "calib/phone_rec/${f.name}" to { VisionFixtures.decode(f) } }
+                .asSequence().map { f -> "calib/phone_rec/${f.name}" to { ForgeCalib.toBase(VisionFixtures.decode(f)) } }
         val locked = HashMap<Int, RealForgeVision>()
         val seen = java.util.TreeMap<String, Int>()
         val diff = ArrayList<String>()
@@ -118,7 +118,7 @@ class ForgeCalibPlacesTest {
     @Test
     fun provisionalScreen_challengeFramesAtC() {
         ForgeCalib.orSkip()
-        val w = 1207
+        val w = 1200
         val p = ForgeLayout.provisional(w)
         val c = p.c
         // a PC frame pasted at +c is the phone layout with tl = col = r = c (a plausible lock)

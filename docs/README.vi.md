@@ -21,7 +21,7 @@ Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn hoặc tự chạy qua các bàn Cốt truyện, có giới hạn Leif và thời gian | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp | Không |
-| [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và nhận thưởng Mission, Request. Bản Steam, hoặc trên điện thoại với ứng dụng Android | Có |
+| [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và đã mua hết nâng cấp, nhận thưởng Mission, Request. Cần có nâng cấp Auto Forging. Bản Steam hoặc giả lập Android, hoặc trên điện thoại với ứng dụng Android | Có |
 
 ![Secret Shop](../secret-shop/docs/screenshot-vi.png)
 ![Draft Helper](../draft-helper/docs/screenshot-draft-vi.png)
@@ -29,14 +29,16 @@ Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 ## Cài đặt
 
 Cần Windows 10 (bản 2004 trở lên) hoặc Windows 11, và *Epic Seven* bản PC để tiếng **English**, chạy ở **chế độ cửa sổ**
-(đã thử với bản Steam). Trên Windows, Artena's Idle Forge chỉ chạy với bản Steam (không hỗ trợ giả lập); trên điện thoại, dùng ứng dụng Android. Secret Shop và Auto Repeat Battle chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
+(đã thử với bản Steam). Secret Shop, Auto Repeat Battle và Artena's Idle Forge chạy được cả bản Android của game trong giả lập (BlueStacks, MuMu, LDPlayer, NoxPlayer,
 MEmu): xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 
 1. Tải `Arkysuite-Setup.exe` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest).
 2. Chạy file đó. Nó cài Arkysuite cho riêng tài khoản Windows của bạn (không cần quyền admin) và thêm vào menu Start.
 3. Mở Arkysuite rồi chọn một tool ở bên trái.
 
-**Bản Android (Secret Shop, Artena's Idle Forge):** Tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (cần Android 8.0 trở lên). Mở ứng dụng và bấm tên tool ở góc trên bên trái để chọn tool. Cấp quyền **Trợ năng** và **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop hoặc màn sự kiện trong game và bấm **Bắt đầu** trên bảng nổi.
+**Bản Android (Secret Shop, Artena's Idle Forge):** Tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (cần Android 8.0 trở lên). Mở ứng dụng và bấm **☰** ở góc trên bên trái (hoặc tên tool) để mở danh sách tool rồi chọn tool. Cấp quyền **Trợ năng** và **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop hoặc màn sự kiện trong game và bấm **Bắt đầu** trên bảng nổi.
+
+> Google Play Protect báo *"Đã chặn ứng dụng để bảo vệ thiết bị của bạn"*? Xem [Đã chặn ứng dụng để bảo vệ thiết bị của bạn](#đã-chặn-ứng-dụng-để-bảo-vệ-thiết-bị-của-bạn).
 
 Chương trình không có chữ ký số: nếu Windows hiện *"Windows protected your PC"*, bấm **More info → Run anyway**. Một số phần mềm diệt
 virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự dựng](#chạy-từ-mã-nguồn) thay vì tải. Để kiểm tra file tải về, so
@@ -47,6 +49,21 @@ nguyên cài đặt của bạn.
 
 **Gỡ cài đặt:** *Settings → Apps → Installed apps → Arkysuite → Uninstall*. Cài đặt của bạn vẫn còn trong các thư mục dữ liệu ghi ở
 dưới; muốn thì xoá luôn.
+
+### Đã chặn ứng dụng để bảo vệ thiết bị của bạn
+
+Thông báo này do Google Play Protect hiện, không phải do ứng dụng bị lỗi. Play Protect chặn mọi ứng dụng dùng dịch vụ **Trợ năng**
+khi cài từ trình duyệt, ứng dụng nhắn tin hoặc trình quản lý file. Arkysuite cần Trợ năng để bấm thay bạn, nên thông báo không có
+nút *Vẫn cài đặt*. Chỉ tải `Arkysuite.apk` ở trang GitHub Releases, rồi làm theo một trong hai cách:
+
+- **Trên điện thoại:** mở **Cửa hàng Play** → ảnh hồ sơ → **Play Protect** → **Cài đặt** (bánh răng), tắt **Quét ứng dụng bằng
+  Play Protect** (không tắt được khi đang gọi điện). Cài `Arkysuite.apk`, rồi bật lại **Quét ứng dụng bằng Play Protect** ngay.
+- **Từ máy tính:** bật gỡ lỗi USB trên điện thoại, cắm vào máy tính và chạy `adb install -r Arkysuite.apk`.
+
+Từ Android 13 trở lên, nếu công tắc Trợ năng của Arkysuite bị mờ, mở **Thông tin ứng dụng** → dấu ba chấm (góc trên phải) →
+**Cho phép cài đặt bị hạn chế**. Ứng dụng cũng hướng dẫn các bước này.
+
+Nếu ai đó đang gọi điện cho bạn mà bảo tắt Play Protect thì đó là lừa đảo: hãy cúp máy.
 
 ## Nên biết
 
@@ -76,6 +93,11 @@ bấm *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng intern
 | *Báo lỗi*, *Góp ý* | Arkysuite mở trình duyệt tới `github.com` hoặc trang báo lỗi (`maiduchung2004.github.io`), nơi dẫn đến form gửi riêng trên `tally.so`. Đường dẫn mở trong trình duyệt chứa thông tin kỹ thuật hiện trong cửa sổ. Bạn bấm nút gửi trên trang để đăng báo cáo |
 
 Tự cập nhật **mặc định bật** trong Draft Helper; mỗi bản phát hành cũng đã kèm dữ liệu trận mới.
+
+Ứng dụng Android chỉ dùng internet để hỏi `api.github.com` xem có bản mới không (tắt **Báo khi có bản mới** trong menu của
+ứng dụng để thôi tự kiểm tra), và khi bạn bấm *Kiểm tra bản cập nhật*. Nút báo lỗi của ứng dụng không tự gửi gì: **Gửi email**
+mở ứng dụng email, còn **Mở trang báo lỗi GitHub** mở trình duyệt (xem [Lỗi và góp ý](#lỗi-và-góp-ý)). Chưa có gì được gửi
+cho tới khi bạn tự gửi email hoặc gửi issue.
 
 ## Chạy từ mã nguồn
 
@@ -121,6 +143,14 @@ log cuối, vào clipboard để bạn dán bằng Ctrl+V nếu ô trong form c�
 Hãy bắt đầu từ [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/). Ghi rõ tool, phiên bản, cỡ cửa sổ game
 và điều bạn mong đợi. Nếu bản Secret Shop đang dùng có nút **Đóng gói báo lỗi** trong tab *Lịch sử*, dùng nút đó để tạo file gửi kèm.
 Nếu gặp vấn đề bảo mật, xem [SECURITY.md](../SECURITY.md).
+
+Trong **ứng dụng Android**, nút báo lỗi trên thanh trên cùng có hai cách gửi:
+
+- **Gửi email**: ứng dụng email mở thư gửi tới `arkysuite@gmail.com`, đã điền sẵn phiên bản ứng dụng, tool, đời máy và phiên
+  bản Android, kèm gói chẩn đoán của lần chạy gần nhất (nhật ký và vài ảnh màn hình game, có thể hiện tên người chơi). Chỉ nhà
+  phát triển xem được.
+- **Mở trang báo lỗi GitHub**: ứng dụng lưu gói chẩn đoán vào máy trước (thư mục *Downloads*), rồi trình duyệt mở form issue
+  công khai, đã điền sẵn tool, phiên bản và thiết bị. Đính kèm file đó vào issue.
 
 ## Tuyên bố miễn trách nhiệm
 

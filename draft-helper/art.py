@@ -11,7 +11,6 @@ import json
 import os
 import re
 import sys
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -36,6 +35,7 @@ FILE_RE = re.compile(r'^assets/face/(c\d{4}(?:_s\d\d)?)_([ls])\.png$')
 
 
 def fetch(url, timeout=60):
+    import urllib.request        # chỉ nạp khi tải (~50 ms lúc mở tool)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read(MAX_BYTES + 1)

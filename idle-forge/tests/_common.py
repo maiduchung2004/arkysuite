@@ -4,7 +4,8 @@
   (atexit), không lẫn vào dữ liệu thật của người dùng;
 - không bao giờ tìm, chụp hay bấm vào cửa sổ game thật: GameWindow.find luôn False, còn _post / capture /
   capture_client của shared/steam_window.GameWindow bị thay bằng hàm báo lỗi (chặn trước khi nhập forge);
-- chặn adb thật như Auto Repeat Battle (tool chưa dùng adb, giữ sẵn để khi port sang giả lập không quên);
+- chặn adb thật như Auto Repeat Battle (chế độ Giả lập): không nói chuyện với adb server, không chạy adb.exe, không dò
+  giả lập đang mở; AdbGame.find luôn False (bài test dùng máy giả);
 - khung hình tổng hợp (synthetic) dựng từ ảnh mẫu đã commit trong assets/, dùng được cả khi không có calib/;
 - setup_app() / open_app(): nhập app.py với phím tắt giả, âm báo giả, không nháy taskbar, không gọi người dùng
   (attention), ghi lại vào SOUNDS / FLASHES / ATTENTION (cho các bài test giao diện);
@@ -66,6 +67,14 @@ adb_game.adb_open = _no_adb_server
 adb_game.listening_pids = lambda: {}
 adb_game.port_open = lambda serial, timeout=0.1: False
 adb_game.detect_emulators = lambda processes=None: []
+
+
+def _no_adb_exe(*_a, **_k):
+    raise adb_game.AdbError('tests never run the real adb.exe')
+
+
+adb_game.run_adb = _no_adb_exe                          # adb.exe thật (HD-Adb devices, dumpsys window...)
+adb_game.AdbGame.find = lambda self, emulators=None: False     # chế độ Giả lập: không dò máy thật (bài test dùng máy giả)
 SOUNDS = []
 FLASHES = []            # hwnd mỗi lần nháy taskbar (flash_taskbar giả)
 ATTENTION = []          # (hwnd, sound) mỗi lần gọi người dùng (attention giả: không nháy, không phát âm thật)
@@ -122,7 +131,12 @@ CREAM = (170, 225, 250)          # BGR viền sáng kem / vàng quanh thẻ Miss
 REQUEST_ORANGE = (42, 96, 208)   # BGR chấm cam trên nút Request (đo trên ảnh điện thoại)
 CARD_DOT_ORANGE = (13, 87, 221)  # BGR chấm cam trên thẻ Request đã xong (popup)
 REQUEST_TAB_OFF = (233, 243, 247)  # BGR nền be của tab không được chọn trong popup Request (đo 12/12)
-REQUEST_DOT_AT = (28, 404)       # tâm chấm trên nút Request (PC 966)
+REQUEST_COMPLETE_X, REQUEST_COMPLETE_Y = 141, 259   # chữ "Complete" của thẻ trái nhất (build_assets: request_complete)
+REQUEST_CARD_PITCH = 158         # thẻ Request cách nhau ~158 px (tâm 182, 341, 499, 657, 816)
+# chữ "Complete" trên thẻ 1-4 (mọi thẻ đã nhận: forge đòi cả 4 thẻ đầu, thẻ 5 bị mép popup cắt ở màn rộng)
+REQUEST_COMPLETE_ALL = tuple(REQUEST_COMPLETE_X + dx for dx in forge.REQUEST_COMPLETE_SLOTS)
+REQUEST_DOT_AT = (28, 402)       # tâm chấm trên nút Request (PC)
+REQUEST_FOOTER_AT = (302, 428)   # dòng chân popup Request "The Daily Delivery list resets daily..." (build_assets)
 STAMINA_LOW = 0.18               # vòng thể lực còn ~18%: ~110 điểm xanh (giữa mức mệt cũ 40 và STAMINA_MIN 150)
 
 
@@ -181,7 +195,7 @@ def request_dot(img, at=REQUEST_DOT_AT):
     return img
 
 
-def n_badge(img, at=(22, 404)):
+def n_badge(img, at=(22, 402)):
     """Huy hiệu "N" cam có chữ N trắng (như u01) trên nút Request: không phải chấm có thưởng."""
     cv2.circle(img, at, 7, REQUEST_ORANGE, -1)
     x, y = at
@@ -198,21 +212,21 @@ def main_frame(full=False, fever='0', badge=True, dots=3, seed=1, tired=False, s
     Challenge (không có nhãn Crafting Info, nút Retry tròn góc dưới trái). count: dòng "N/cap" trên ô kho (draw_count;
     None = bị che); False (mặc định): không vẽ, ảnh giữ nguyên như trước. request=True: chấm cam trên nút Request."""
     img = background(seed)
-    paste(img, 'title', 45, 12)
+    paste(img, 'title', 51, 12)
     if run:
-        paste(img, 'retry_button', 62, 462)
+        paste(img, 'retry_button', 61, 459)
     else:
-        paste(img, 'crafting_label', 235, 467)
+        paste(img, 'crafting_label', 233, 464)
     mission_card(img, mission, glow)
     if full:
-        paste(img, 'full_badge', 665, 430)
+        paste(img, 'full_badge', 661, 428)
     if fever in ('100', 'active'):
-        paste(img, 'fever_100', 748, 490)
+        paste(img, 'fever_100', 743, 487)
     if fever == 'active':
         y0, y1 = forge.FEVER_GLOW_ROWS
         img[y0:y1, :] = ORANGE
     if badge:
-        pts = np.array([[63, 290], [74, 303], [68, 303], [68, 320], [58, 320], [58, 303], [52, 303]], np.int32)
+        pts = np.array([[63, 288], [74, 301], [68, 301], [68, 318], [58, 318], [58, 301], [52, 301]], np.int32)
         cv2.fillPoly(img, [pts], ORANGE)
     x0, y0, x1, y1 = forge.STAMINA_REGION
     img[y0:y1, x0:x1] = (60, 60, 60)                    # nền chân dung (không xanh)
@@ -232,59 +246,69 @@ def dim(img, k=0.3):
     return (img.astype(np.float32) * k).astype(np.uint8)
 
 
-def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=()):
+def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=(), complete_at=None, banner=False):
     """Popup trên màn Rèn phủ tối: 'storage', 'challenge' (lit: True sáng / False xám / 'mid' lưng chừng),
     'challenge_failed' / 'challenge_success' (popup kết quả Challenge),
-    'levelup', 'crafting', 'request' (request_dots: hoành độ chấm cam của các thẻ Daily Delivery đã xong), 'unknown'
+    'levelup', 'crafting', 'request' (request_dots: hoành độ chấm cam của các thẻ Daily Delivery đã xong;
+    complete_at: hoành độ chữ "Complete" của một thẻ đã nhận hoặc một bộ hoành độ, REQUEST_COMPLETE_X = thẻ trái nhất,
+    REQUEST_COMPLETE_ALL = thẻ 1-4; luôn có dòng chân popup request_footer; banner=True: banner phần thưởng của game
+    nằm đè lên hai tab, như chạy thật 13/12), 'unknown'
     (popup không có tiêu đề đã biết)."""
     img = dim(main_frame() if under is None else under)
-    img[60:500, 180:790] = (238, 242, 245)
+    img[60:497, 179:785] = (238, 242, 245)
     if kind == 'storage':
-        paste(img, 'storage_title', 445, 65)
-        img[446:492, 378:588] = (54, 70, 90)
-        paste(img, 'sell_all', 445, 455)
+        paste(img, 'storage_title', 442, 65)
+        img[444:489, 376:584] = (54, 70, 90)
+        paste(img, 'sell_all', 442, 452)
     elif kind == 'challenge':
-        paste(img, 'challenge_title', 415, 114)
+        paste(img, 'challenge_title', 412, 113)
         if lit is True:
-            img[452:500, 400:566] = (54, 70, 92)
-            cv2.putText(img, 'Challenge', (430, 486), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
+            img[450:497, 398:562] = (54, 70, 92)
+            cv2.putText(img, 'Challenge', (427, 483), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
         elif lit == 'mid':
-            img[452:500, 400:566] = (140, 150, 160)
-            cv2.putText(img, 'Challenge', (430, 486), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (250, 250, 250), 2)
+            img[450:497, 398:562] = (140, 150, 160)
+            cv2.putText(img, 'Challenge', (427, 483), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (250, 250, 250), 2)
         else:
-            img[452:500, 400:566] = (196, 198, 200)
-            cv2.putText(img, 'Challenge', (430, 486), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (222, 222, 222), 2)
+            img[450:497, 398:562] = (196, 198, 200)
+            cv2.putText(img, 'Challenge', (427, 483), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (222, 222, 222), 2)
     elif kind == 'levelup':
-        img[100:136, 360:610] = (60, 75, 95)
-        paste(img, 'levelup_title', 410, 103)
+        img[99:135, 358:606] = (60, 75, 95)
+        paste(img, 'levelup_title', 407, 102)
     elif kind == 'crafting':
-        paste(img, 'crafting_title', 440, 114)
+        paste(img, 'crafting_title', 437, 113)
     elif kind == 'request':
-        paste(img, 'request_tab', 335, 78)
-        img[72:105, 488:676] = REQUEST_TAB_OFF      # tab Special Delivery không được chọn: nền be
+        paste(img, 'request_tab', 332, 78)
+        img[72:104, 485:672] = REQUEST_TAB_OFF      # tab Special Delivery không được chọn: nền be
         for x in request_dots:
-            cv2.circle(img, (x, 337), 4, CARD_DOT_ORANGE, -1)
+            cv2.circle(img, (x, 335), 4, CARD_DOT_ORANGE, -1)
+        for x in (() if complete_at is None else complete_at if isinstance(complete_at, tuple) else (complete_at,)):
+            paste(img, 'request_complete', x, REQUEST_COMPLETE_Y)
+        paste(img, 'request_footer', *REQUEST_FOOTER_AT)
+        if banner:      # banner phần thưởng (ô món đồ + tên trên nền xanh đậm) che chữ và nền của cả hai tab
+            img[45:121, 275:700] = (70, 45, 30)
+            img[50:112, 350:410] = (60, 140, 200)
+            cv2.putText(img, 'Lesser Equipment Charm', (420, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
     elif kind == 'challenge_failed':                    # "Promotion Challenge Failed": Back (trái) và Retry (phải)
-        paste(img, 'failed_title', 588, 138)
-        img[372:412, 395:485] = (54, 70, 92)
-        img[372:412, 500:565] = (54, 70, 92)
+        paste(img, 'failed_title', 584, 137)
+        img[370:410, 393:482] = (54, 70, 92)
+        img[370:410, 497:561] = (54, 70, 92)
     elif kind == 'challenge_success':                   # "Promotion Challenge Success": Confirm
-        paste(img, 'success_title', 580, 138)
-        img[372:408, 425:541] = (54, 70, 92)
+        paste(img, 'success_title', 576, 137)
+        img[370:406, 422:538] = (54, 70, 92)
     if tap_close:
-        img[505:543, 380:590] = 0
-        paste(img, 'tap_close', 437, 513)
+        img[502:forge.BASE_H, 378:586] = 0
+        paste(img, 'tap_close', 434, 510)
     return img
 
 
-CARD_X0, CARD_PITCH = 105, 170
+CARD_X0, CARD_PITCH = 104, 169
 
 
 def upgrade_frame(cards, under=None):
     """Bảng Upgrade mở: cards = [(mã thẻ, mua được?[, cấp])] trái sang phải (tối đa 6, thẻ thứ 6 bị cắt mép phải)."""
     img = (main_frame() if under is None else under).copy()
-    img[195:543, :] = (236, 240, 244)
-    paste(img, 'upgrade_header', 440, 205)
+    img[194:forge.BASE_H, :] = (236, 240, 244)
+    paste(img, 'upgrade_header', 437, 204)
     for i, card in enumerate(cards[:6]):
         cid, buyable, level = (tuple(card) + (0,))[:3]
         cx = CARD_X0 + CARD_PITCH * i
@@ -293,19 +317,19 @@ def upgrade_frame(cards, under=None):
             continue
         rng = np.random.default_rng(100 + cid * 50 + level)         # mỗi thẻ (và mỗi cấp) một hình riêng
         art = rng.integers(40, 220, (6, 6, 3), dtype=np.uint8)
-        art = cv2.resize(art, (144, 150), interpolation=cv2.INTER_NEAREST)
-        img[290:440, x0:x1] = art[:, x0 - (cx - 72):x1 - (cx - 72)]
-        img[458:488, x0:min(forge.BASE_W, cx + 62)] = (55, 62, 70)
+        art = cv2.resize(art, (144, 149), interpolation=cv2.INTER_NEAREST)
+        img[288:437, x0:x1] = art[:, x0 - (cx - 72):x1 - (cx - 72)]
+        img[455:485, x0:min(forge.BASE_W, cx + 62)] = (55, 62, 70)
         if buyable and cx + 46 + 11 <= forge.BASE_W:
-            paste(img, 'price_arrow', cx + 46 - 11, 450)
+            paste(img, 'price_arrow', cx + 46 - 11, 447)
     return img
 
 
 def connection_frame():
     img = dim(main_frame())
-    img[153:159, :] = 200
-    img[384:390, :] = 200
-    img[159:384, :] = (90, 40, 20)
+    img[152:158, :] = 200
+    img[382:388, :] = 200
+    img[158:382, :] = (90, 40, 20)
     return img
 
 

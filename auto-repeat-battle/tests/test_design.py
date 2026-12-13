@@ -155,8 +155,50 @@ def history_checks(a):
     return results
 
 
-def main():
+def emulator_ui_checks():
+    """150 %, Giả lập chưa kết nối, đổi en -> vi: dòng trạng thái (tự xuống dòng theo bề rộng, shared/emu_source.py)
+    không được tự đòi bề rộng, nếu không root.update() có thể không bao giờ xong (đã gặp ở Idle Forge). Mở lại lần nữa
+    (single_instance) phải nhận ra cửa sổ chính với mọi tiêu đề có nguồn ("... - Steam" / "... - Giả lập")."""
     results = []
+    a = _common.open_app({'language': 'en', 'source': 'emulator'}, scaling=2.0)
+    try:
+        import time
+        end = time.time() + 5
+        while a.emu.searching and time.time() < end:
+            a.root.update()
+            time.sleep(0.02)
+        a.set_language('vi')
+        a.root.update()
+        text = a.emu.win_label.cget('text')
+        results.append(('150 %, Giả lập, đổi en -> vi: không đứng giao diện, dòng Game đổi chữ',
+                        a.emu.win_label.cget('width') == 1 and text.startswith('● ') and 'giả lập' in text.lower(),
+                        text))
+        titles = []
+        real = app.hub_link.single_instance
+        app.hub_link.single_instance = lambda name, t, **kw: titles.extend(t) or 1
+        try:
+            app.single_instance()
+        finally:
+            app.hub_link.single_instance = real
+        shown = []
+        for lang in ('vi', 'en'):
+            a.set_language(lang)
+            for source in ('emulator', 'steam'):
+                a.source_var.set(source)
+                a.show_title()
+                shown.append(a.root.title())
+        results.append(('mở lần hai: nhận ra cửa sổ chính với mọi tiêu đề (Steam / Giả lập, vi / en) và thanh theo dõi',
+                        all(s in titles for s in shown) and app.APP_TITLE in titles, f'{shown} / {titles}'))
+    finally:
+        for job in a.root.tk.call('after', 'info'):     # việc hẹn giờ còn chờ không chạy sau khi đóng cửa sổ
+            a.root.after_cancel(job)
+        a.root.tk.call('tk', 'scaling', 96 / 72)        # tỉ lệ Tk chung cả tiến trình: các kiểm tra sau chạy ở 100 %
+        a.root.destroy()
+    return results
+
+
+def main():
+    results = emulator_ui_checks()
     a = open_app()
     try:
         results += sound_checks(a)

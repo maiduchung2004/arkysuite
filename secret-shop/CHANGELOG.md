@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.8.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.8.0) - 2026-12-13
+
+### Changed
+
+- **"Look again every" is now "Check every".** The Artena's Idle Forge setting and its log lines say **Check every (seconds)** on PC and Android.
+- **"Tell me when a new version is out" is now "Notify me of updates"** in the Arkysuite window menu and in the Android app.
+- **Artena's Idle Forge settings are easier to scan.** On PC the task switches sit in 2 columns with **Sell at (items)** below them. On Android the tasks are checkboxes in 2 columns, the number fields are narrower and the server note is gone.
+- **Android: Delete diagnostics moved to the History tab.** It now also deletes the copies saved in Downloads. **Share last run** stays on the *Log* tab, and the Share and Delete buttons are gone from *Advanced · About*.
+- **Android dialogs use the app colours, and section headings are bigger.**
+- **Artena's Idle Forge taps again when the game ignores a tap.** It taps again only while the screen is still the same as before the first tap, at most 5 times per step, then stops. **Retry** is never pressed.
+- **Artena's Idle Forge buys every upgrade before it plays the Challenge.** It presses Challenge only when the **Upgrade** button has no orange arrow (or **Buy upgrades** is off), also on the first try.
+- **Android: the Artena's Idle Forge floating panel keeps its counters on 16:9 screens.** During a run the lines now stack above a wide Stop button instead of turning into a round Stop button. On 4:3 screens the round Stop button stays, with a ring in the panel colours and a centred label.
+- **Faster start and reading.** Draft Helper starts faster, Steam screen capture is faster, and Secret Shop reads numbers faster.
+
+### Added
+
+- **Artena's Idle Forge says that it needs Auto Forging.** The hint under Start explains that the tool does not tap Strike or the three skills on the right.
+- **Android: help when Play Protect blocks the install.** The update dialog has an **Install help** button, and the README explains how to install the app anyway.
+- **Artena's Idle Forge on PC runs on Android emulators.** Choose **Steam** or **Emulator** on the *Game* card, with **Find again**, **Choose emulator**, **Turn on ADB for me** and an ADB address under *Advanced*. It supports the same emulators as Auto Repeat Battle (BlueStacks, MuMu, LDPlayer, NoxPlayer, MEmu) and needs a 16:9 resolution.
+- **Android: a tool list.** Tap ☰ left of the tool name, or the name itself, to see the tools grouped under *Shop* and *Event* with an icon and a one-line description. A dot marks the tool that is running, and you cannot switch tools during a run.
+- **Android: Report a bug by email or GitHub.** **Send email** writes to arkysuite@gmail.com with the diagnostics zip attached. **Open GitHub issue** first saves the zip to Downloads, then opens a form filled in with the tool, version and device.
+- **Help for Check every and Stop after in Artena's Idle Forge.** On Android an (i) button after *Limits* explains both settings; on PC they have tooltips.
+- **Artena's Idle Forge handles Request and storage more carefully.** The day counts as done only when every Daily Delivery card shows the green *Complete* stamp. When the **Request** dot stays but nothing can be claimed, the tool waits 5, 10, 20, then 30 minutes.
+
+### Fixed
+
+- **Artena's Idle Forge reads Request dots only on the Daily Delivery tab.** It claims nothing when the popup shows Special Delivery.
+- **Android reads wide 20:9 and 21:9 screens correctly.** Secret Shop now reads Gold and Skystone at sizes such as 2400×1080 (a 9-digit Gold read as empty before), and Artena's Idle Forge finds the Upgrade panel and the Mission card there.
+- **Auto Repeat Battle: opening it a second time brings the running window to the front.** In 1.7.0 it did not find its own window.
+- **Artena's Idle Forge counts a Request claim while the reward banner is showing.** The banner covered the Daily Delivery tab, so the tool stopped with "unknown popup" and counted nothing. Now it waits for the banner to go, without tapping, and counts the claim.
+- **Artena's Idle Forge taps nothing right after it starts a Challenge.** It once pressed FEVER while the Challenge was starting.
+- **Android: History shows a short reason for every Secret Shop stop.** Some reasons showed text with a missing word, such as "Could not verify the - purchase".
+- **Android: the floating panel no longer shows the other tool's result.** After a Secret Shop run, switching to Artena's Idle Forge showed "Finished · Reached 5 refreshes." It now shows "Not started" until that tool runs.
+
 ## [1.7.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.7.0) - 2026-12-12
 
 ### Added
