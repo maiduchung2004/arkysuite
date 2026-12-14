@@ -35,7 +35,8 @@ FONT = 'Segoe UI'
 LOG_COLORS = {'time': 'muted', 'info': 'fg', 'win': 'accent', 'warn': 'warn', 'error': 'bad', 'done': 'ok'}
 # trạng thái -> màu nhãn (chữ: 'st_' + trạng thái)
 STATUS = {'idle': 'muted', 'running': 'ok', 'recording': 'accent', 'stopping': 'warn', 'done': 'ok',
-          'stopped': 'warn', 'failed': 'bad', 'pausing': 'warn', 'paused': 'warn', 'waiting': 'warn'}
+          'stopped': 'warn', 'failed': 'bad', 'pausing': 'warn', 'paused': 'warn', 'waiting': 'warn',
+          'waiting_story': 'warn'}
 BUSY = ('running', 'recording', 'stopping')
 # Ghi hình (Record) chỉ dành cho nhà phát triển: chạy tool với --dev hoặc biến môi trường ARKYSUITE_DEV=1
 DEV = '--dev' in sys.argv or os.environ.get('ARKYSUITE_DEV') == '1'
@@ -713,19 +714,20 @@ class App:
         bot = self.bot
         shown = self.state
         if shown == 'running' and bot and bot.waiting:
-            shown = 'waiting'
+            shown = 'waiting_story' if getattr(bot, 'waiting_reason', '') == 'story_team' else 'waiting'
         elif shown == 'running' and bot and bot.pause_requested:
             shown = 'paused' if bot.paused else 'pausing'
         status = f'●  {t("st_" + shown)}'
         self.status_label.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
         if self.hub:
             self.hub.report(status=[STATUS[shown], t('st_' + shown)], busy=self.state in ('running', 'stopping'))
-        # bot bắt đầu chờ game được mở lại (bị thu nhỏ): gọi người dùng một lần mỗi lượt chờ (nháy taskbar 3 lần + âm nhẹ)
-        if shown == 'waiting' and not self._called:
+        # bot bắt đầu chờ người dùng (game bị thu nhỏ hoặc màn Story Team): nháy taskbar 3 lần + âm báo một lần mỗi lượt chờ
+        waiting_user = shown in ('waiting', 'waiting_story')
+        if waiting_user and not self._called:
             self._called = True
             win = self.tracker or self.root         # đang hiện thanh theo dõi: cửa sổ chính đã ẩn, nháy thanh theo dõi
             attention(ctypes.windll.user32.GetAncestor(win.winfo_id(), 2), sound=self.cfg.sound)
-        elif shown != 'waiting':
+        elif not waiting_user:
             self._called = False
         pausing = bool(bot and bot.pause_requested and self.state == 'running')
         self.pause_btn.config(text=t('btn_resume' if pausing else 'btn_pause'))

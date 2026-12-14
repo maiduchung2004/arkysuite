@@ -626,6 +626,30 @@ def main():
         BUTTONS['result'] = old_result
         BUTTONS.pop('connection_unlocked', None)
         FRAMES.pop('connection_unlocked', None)
+
+    # 22) Màn Story Team: không dừng lỗi, chuyển trạng thái chờ (waiting_reason='story_team') tới khi người dùng qua màn rồi chạy tiếp
+    FRAMES['story_team'] = frame('ready_story_team_960x540.png')
+    try:
+        win = FakeWindow(start='story_team')
+        bot = rbsc.RepeatBot(win, rbsc.Settings(runs=1, mode='repeat', language='vi'))
+        seen_wait = []
+        orig_update = bot.on_update
+        def track_update(b):
+            if b.waiting and b.waiting_reason == 'story_team':
+                seen_wait.append(True)
+                win.state = 'battle'
+                win.battle_until = time.time() + 0.2
+            orig_update(b)
+        bot.on_update = track_update
+        logs = []
+        bot.on_log = lambda m, _l: logs.append(m)
+        bot.start()
+        bot.thread.join(timeout=15)
+        good = bot.runs_done == 1 and bool(seen_wait) and any('Story Team' in m for m in logs)
+        print('OK  ' if good else 'FAIL', 'Story Team (chờ -> chạy tiếp):', bot.result, f'waited={bool(seen_wait)}')
+        ok &= good
+    finally:
+        FRAMES.pop('story_team', None)
     return ok
 
 

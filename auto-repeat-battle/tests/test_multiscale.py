@@ -42,6 +42,7 @@ SCREENS = {
     'ready_insufficient_hero_inventory': 'inventory_full',
     'ready_insufficient_artifact_inventory': 'inventory_full',
     'connection_unlocked': 'connection_unlocked',
+    'ready_story_team': 'story_team',
 }
 # ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue, neo: L / C / R)
 BUTTONS = {

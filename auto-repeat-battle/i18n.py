@@ -170,6 +170,12 @@ STRINGS = {
     'log_wait_minimized': {
         'en': 'Game minimized: waiting until it is restored.',
         'vi': 'Game bị thu nhỏ: chờ mở lại.'},
+    'log_story_team_wait': {
+        'en': 'Story Team screen: arrange your team and press Start Quest; waiting...',
+        'vi': 'Màn Story Team: hãy tự xếp đội hình rồi bấm Start Quest; tool đang chờ...'},
+    'log_story_team_resumed': {
+        'en': 'Left the Story Team screen: continuing.',
+        'vi': 'Đã qua màn Story Team: chạy tiếp.'},
     'log_restored': {'en': 'Game restored: continuing.', 'vi': 'Game đã mở lại: chạy tiếp.'},
     'log_auto_restored': {
         'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.',
@@ -236,6 +242,7 @@ STRINGS = {
     'st_pausing': {'en': 'Pausing...', 'vi': 'Sắp tạm dừng...'},
     'st_paused': {'en': 'Paused', 'vi': 'Tạm dừng'},
     'st_waiting': {'en': 'Waiting: game minimized', 'vi': 'Chờ: game đang thu nhỏ'},
+    'st_waiting_story': {'en': 'Waiting: Story Team', 'vi': 'Chờ: xếp đội Story Team'},
     'st_done': {'en': 'Done', 'vi': 'Xong'},
     'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
