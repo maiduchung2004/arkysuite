@@ -43,6 +43,8 @@ SCREENS = {
     'ready_insufficient_artifact_inventory': 'inventory_full',
     'connection_unlocked': 'connection_unlocked',
     'ready_story_team': 'story_team',
+    'battle_auto_off': None,
+    'battle_auto_on': None,
 }
 # ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue, neo: L / C / R)
 BUTTONS = {
@@ -176,6 +178,10 @@ def main():
             ok = ok and d['skip_point'] is not None
         if name in ('friendly_stage_junction_3way', 'friendly_stage_junction_4way'):
             ok = ok and d['friendly_dir'] == 'N'
+        if name == 'battle_auto_off':
+            ok = ok and all(v.battle_auto_off_point(im) is not None for im in frames)
+        if name == 'battle_auto_on':
+            ok = ok and all(v.battle_auto_off_point(im) is None for im in frames)
         results.append((f'{name}: {len(frames)} cỡ cửa sổ -> cùng quyết định, màn {want}', ok,
                         '' if ok else '; '.join(str(x) for x in ds)))
         bad = {z: safety(v, name, img) for z, img in zip(NATIVE_SIZES, frames)}

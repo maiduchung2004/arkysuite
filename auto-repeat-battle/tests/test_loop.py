@@ -650,6 +650,67 @@ def main():
         ok &= good
     finally:
         FRAMES.pop('story_team', None)
+
+    # 23) Màn Story Team đã đủ đội hình (không còn ô vàng nháy): không đợi, tự bấm Start Quest luôn
+    st_full = frame('ready_story_team_960x540.png').copy()
+    cv2.rectangle(st_full, (130, 180), (500, 410), (40, 40, 40), -1)   # xoá các ô vàng trống
+    FRAMES['story_team'] = st_full
+    BUTTONS['story_team'] = (rbsc.START_BTN, 'clear')
+    try:
+        win = FakeWindow(start='story_team')
+        bot, logs = run(win, runs=1)
+        seq = [st for st, _ in win.clicks]
+        good = bot.runs_done == 1 and not bot.waiting and seq[:2] == ['story_team', 'clear']
+        print('OK  ' if good else 'FAIL', 'Story Team đủ đội -> bấm Start:', bot.result, seq)
+        ok &= good
+    finally:
+        BUTTONS.pop('story_team', None)
+        FRAMES.pop('story_team', None)
+
+    # 24) Auto always on: tự bật AUTO trên Ready và trong trận (khi gặp battle_auto_off)
+    saved_ready = FRAMES['ready']
+    saved_battle = FRAMES['battle']
+    saved_every = rbsc.BATTLE_AUTO_EVERY
+    try:
+        # giả lập Ready có công tắc AUTO tắt (xoá màu xanh của công tắc bên phải)
+        ready_off = saved_ready.copy()
+        cv2.rectangle(ready_off, (615, 392), (665, 420), (80, 80, 80), -1)
+        FRAMES['ready'] = ready_off
+        FRAMES['battle'] = frame('battle_auto_off_960x540.png')
+        rbsc.BATTLE_AUTO_EVERY = 0.05
+        win = FakeWindow()
+        orig_click = win.click
+        def click_auto(bx, by, hold=0.12):
+            if win.state == 'ready' and abs(bx - 642) <= 15 and abs(by - 406) <= 15:
+                FRAMES['ready'] = saved_ready
+                return
+            if win.state == 'battle' and abs(bx - 845) <= 15 and abs(by - 28) <= 15:
+                FRAMES['battle'] = saved_battle
+                return
+            return orig_click(bx, by, hold=hold)
+        win.click = click_auto
+        bot = rbsc.RepeatBot(win, rbsc.Settings(runs=1, mode='repeat', auto_always_on=True, language='vi'))
+        logs = []
+        bot.on_log = lambda m, _l: logs.append(m)
+        win.battle_until = time.time() + 0.5
+        # ép FakeWindow không kết thúc battle quá sớm trước khi kịp bấm AUTO 2 khung hình
+        orig_cap = win.capture
+        def cap_hold():
+            if win.state == 'battle' and FRAMES['battle'] is not saved_battle:
+                win.battle_until = time.time() + 0.3
+            return orig_cap()
+        win.capture = cap_hold
+        bot.start()
+        bot.thread.join(timeout=15)
+        good = (bot.runs_done == 1
+                and any('màn Ready đang tắt: đã bật lên' in m for m in logs)
+                and any('trong trận đang tắt: đã bật lên' in m for m in logs))
+        print('OK  ' if good else 'FAIL', 'Auto always on (Ready + trong trận):', bot.result)
+        ok &= good
+    finally:
+        FRAMES['ready'] = saved_ready
+        FRAMES['battle'] = saved_battle
+        rbsc.BATTLE_AUTO_EVERY = saved_every
     return ok
 
 

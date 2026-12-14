@@ -79,6 +79,15 @@ STRINGS = {
     'err_auto_off': {
         'en': 'AUTO is off on the Ready screen: stopped.',
         'vi': 'Công tắc AUTO trên màn Ready đang tắt: dừng.'},
+    'log_ready_auto_on': {
+        'en': 'AUTO was off on Ready: turned it on.',
+        'vi': 'Công tắc AUTO trên màn Ready đang tắt: đã bật lên.'},
+    'err_ready_auto_stuck': {
+        'en': 'Could not turn AUTO on on the Ready screen.',
+        'vi': 'Không bật được công tắc AUTO trên màn Ready.'},
+    'log_battle_auto_on': {
+        'en': 'AUTO was off in battle: turned it on.',
+        'vi': 'Nút AUTO trong trận đang tắt: đã bật lên.'},
     'log_begin': {
         'en': 'Start: {runs} battles, buy Energy with Leif: {buy}.',
         'vi': 'Bắt đầu: {runs} trận, mua Energy bằng Leif: {buy}.'},
@@ -176,6 +185,9 @@ STRINGS = {
     'log_story_team_resumed': {
         'en': 'Left the Story Team screen: continuing.',
         'vi': 'Đã qua màn Story Team: chạy tiếp.'},
+    'log_story_team_full': {
+        'en': 'Story Team is full: pressing Start Quest.',
+        'vi': 'Story Team đã đủ đội hình: bấm Start Quest.'},
     'log_restored': {'en': 'Game restored: continuing.', 'vi': 'Game đã mở lại: chạy tiếp.'},
     'log_auto_restored': {
         'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.',
@@ -293,6 +305,7 @@ STRINGS = {
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'opt_auto_always_on': {'en': 'Auto always on', 'vi': 'Luôn bật AUTO'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},

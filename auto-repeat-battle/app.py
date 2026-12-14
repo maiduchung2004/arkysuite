@@ -176,7 +176,8 @@ class App:
                                                                f'{self.cfg.battle_timeout_min:g}', 2, decimal=True)
 
         _, sec = self.section(left, 'sec_options')
-        self.add_switch(sec, 'opt_tracker', 'tracker', lock=False)
+        self.add_switch(sec, 'opt_auto_always_on', 'auto_always_on')
+        self.add_switch(sec, 'opt_tracker', 'tracker', lock=False, pady=2)
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
