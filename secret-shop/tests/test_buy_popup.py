@@ -8,7 +8,7 @@ import time
 
 from _common import CALIB, e7bot, load_frame, report
 
-LIVE = os.path.join(CALIB, 'live_20261119_960')
+LIVE = os.path.join(CALIB, 'regressions')
 
 
 class Reached(Exception):
@@ -50,7 +50,7 @@ def main():
     results = []
     v = e7bot.Vision()
     fading = load_frame(os.path.join(LIVE, 'popup_mystic_fading_in.png'))
-    opened = load_frame(os.path.join(LIVE, 'popup_mystic_open.png'))
+    opened = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'popup_buy_mystic_960x540.png'))
     results.append(('ảnh thật: popup đang hiện dần khớp Mystic < 0.80, popup đã hiện hẳn >= 0.80',
                     v.popup_item_score(fading, 'mystic') < e7bot.POPUP_ITEM_THRESHOLD
                     <= v.popup_item_score(opened, 'mystic'),
@@ -60,7 +60,7 @@ def main():
     results.append(('popup chụp lúc đang hiện dần -> xem lại khung mới, đúng Mystic -> mua tiếp (không báo "sai món")',
                     outcome == 'mua tiếp' and not saved and secs < 0.5, f'{outcome} {secs:.2f}s {traces}'))
 
-    wrong = load_frame(os.path.join(CALIB, 'popup_buy.png'))     # popup của món khác (Friendship)
+    wrong = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))     # popup của món khác (Friendship)
     outcome, saved, traces, secs = run(v, wrong, wrong)
     results.append(('popup đúng là món khác -> sau tối đa 1s vẫn không khớp -> huỷ, báo "sai món" như cũ',
                     outcome.startswith('báo lỗi') and saved == ['buy_wrong_item']

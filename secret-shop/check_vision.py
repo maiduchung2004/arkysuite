@@ -16,26 +16,21 @@ from build_assets import (CALIB_TRUTH as TRUTH, LIVE_TRUTH, NATIVE, NATIVE_SIZES
                           load_frame)
 
 CALIB = os.path.join(e7bot.ROOT, 'calib')
-# Nền shop mới có vệt sáng trôi (14/11/2026): f*.png = 12 giây ở cuối danh sách, top_*.png = đầu danh sách
-LIVE = os.path.join(CALIB, 'live_20261114')
-LIVE_B = os.path.join(CALIB, 'live_20261114b')   # cùng ngày, ánh nền khác
-LIVE_B_TRUTH = (169820513, 24743)
 # Vật phẩm mục tiêu có trên từng ảnh: {key: còn_hàng}; ảnh không liệt kê ở đây = không có mục tiêu nào
 ITEMS_SEEN = {
-    'shop_covenant.png': {'covenant': True},
-    'shop_covenant_sold.png': {'covenant': False},
-    'shop_mystic.png': {'mystic': True},
-    'shop_mystic_sold.png': {'mystic': False},
-    'shop_fp_sold.png': {'friendship': False},
-    'shop_friendship.png': {'friendship': True},
-    'top_141611.png': {'friendship': True},
-    'top_142239.png': {'friendship': True},
-    'top_live0.png': {'friendship': True},
-    **{f'b{i:03d}.png': {'friendship': True} for i in range(8, 40, 4)},   # live_20261114b: từ b008 ở đầu danh sách
-    **{f'shop_top_{s}.png': {'friendship': True} for s in NATIVE_SIZES},
+    'shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
+    'shop_top_covenant_sold_960x540.png': {'covenant': False},
+    'shop_top_covenant_sold_1600x900.png': {'covenant': False},
+    'shop_bottom_covenant_sold_960x540.png': {'covenant': False},
+    'shop_top_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
+    **{f'shop_top_mystic_{s}.png': {'mystic': True} for s in ('960x540', '1280x720')},
+    **{f'shop_top_mystic_sold_{s}.png': {'mystic': False} for s in ('960x540', '1280x720')},
+    **{f'shop_top_stone5_{s}.png': {'friendship': True} for s in ('960x540', '1280x720', '1600x900')},
+    **{f'shop_top_fp_{s}.png': {'friendship': True} for s in (*NATIVE_SIZES, '1600x900')},
 }
-POPUP_ITEM = {'popup_buy.png': 'friendship',      # popup Mua đang hiện vật phẩm nào
-              **{f'{NATIVE}/popup_buy_{s}.png': 'friendship' for s in NATIVE_SIZES}}
+POPUP_ITEM = {**{f'{NATIVE}/popup_buy_friendship_{s}.png': 'friendship' for s in NATIVE_SIZES},
+              f'{NATIVE}/popup_buy_mystic_960x540.png': 'mystic',
+              f'{NATIVE}/popup_buy_covenant_960x540.png': 'covenant'}
 
 
 def read_counts(v, cases):
@@ -57,9 +52,8 @@ def main():
     ok = True
 
     cases = [(os.path.join(CALIB, n), t) for n, t in TRUTH.items()]
-    cases += [(f, LIVE_TRUTH) for f in sorted(glob.glob(os.path.join(LIVE, '*.png')))]
-    cases += [(f, LIVE_B_TRUTH) for f in sorted(glob.glob(os.path.join(LIVE_B, '*.png')))]
-    # ảnh gốc 12/12: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; các cỡ còn lại đã nằm trong
+    cases += [(f, LIVE_TRUTH) for f in sorted(glob.glob(os.path.join(CALIB, NATIVE, 'shop_bottom_drift_*_1920x1080.png')))]
+    # ảnh gốc: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; các cỡ còn lại đã nằm trong
     # mẫu chữ số nên chỉ báo riêng và chỉ yêu cầu không đọc sai
     cases += [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRUTH.items() if n not in NATIVE_TRAIN]
     learned = [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRAIN.items()]
@@ -70,9 +64,7 @@ def main():
     if counts['SAI'] or learned_counts['SAI'] or counts['đúng'] < 0.7 * total:
         ok = False
 
-    shops = sorted(glob.glob(os.path.join(CALIB, 'shop_*.png')) + glob.glob(os.path.join(LIVE, '*.png'))
-                   + glob.glob(os.path.join(LIVE_B, '*.png'))
-                   + glob.glob(os.path.join(CALIB, NATIVE, 'shop_*.png')))
+    shops = sorted({os.path.join(CALIB, n) for n in (*TRUTH, *NATIVE_TRUTH)})
     item_errors = 0
     for path in shops:
         img = load_frame(path)
@@ -95,10 +87,11 @@ def main():
     if item_errors:
         ok = False
 
-    bottoms = [bot._small(load_frame(f)) for f in sorted(glob.glob(os.path.join(LIVE, 'f*.png')))]
-    top = load_frame(os.path.join(LIVE, 'top_live0.png'))
+    drift_files = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_bottom_drift_*_1920x1080.png')))
+    bottoms = [bot._small(load_frame(f)) for f in drift_files]
+    top = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_1920x1080.png'))
     drift = max(np.abs(a - b).mean() for a, b in itertools.combinations(bottoms, 2))
-    moved = load_frame(sorted(glob.glob(os.path.join(LIVE, 'f*.png')))[0])
+    moved = load_frame(drift_files[0])
     shifted = moved.copy()
     shifted[50:, 330:] = np.roll(moved[50:, 330:], 2, axis=0)      # danh sách lệch 2px
     shift_diff = np.abs(bot._small(shifted) - bot._small(moved)).mean()

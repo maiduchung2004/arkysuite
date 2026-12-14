@@ -24,7 +24,7 @@ from build_assets import load_frame  # noqa: E402
 
 def calib_frame(*path):
     """Ảnh trong calib/ đã thu về khung chuẩn BASE_W x BASE_H như bot chụp (INTER_AREA). Ảnh calib cũ lưu ở khung 966x543,
-    ảnh calib/native_20261212 ở cỡ cửa sổ thật; không bao giờ ghi lại vào calib/."""
+    ảnh calib/epic_seven_1.0.1053 ở cỡ cửa sổ thật; không bao giờ ghi lại vào calib/."""
     return load_frame(os.path.join(CALIB, *path))
 
 # tests/ ở gốc repo: đồ giả dùng chung (fakes.FakeHub, fakes.sandbox_report)

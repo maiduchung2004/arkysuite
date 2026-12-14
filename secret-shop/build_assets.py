@@ -1,6 +1,6 @@
 """Tạo ảnh mẫu (template) trong assets/ từ ảnh chụp hiệu chỉnh trong calib/.
 
-Ảnh trong calib/ là ảnh vùng client của game: calib/native_20261212 chụp thẳng ở 960x540, 1280x720, 1440x810 và
+Ảnh trong calib/ là ảnh vùng client của game: calib/epic_seven_1.0.1053 chụp thẳng ở 960x540, 1280x720, 1440x810, 1600x900 và
 1920x1080 (chưa chuẩn hoá); các ảnh cũ hơn đã được lưu ở khung chuẩn cũ 966x543. Mọi ảnh được thu về khung chuẩn
 BASE_W x BASE_H (load_frame, INTER_AREA) trước khi cắt mẫu / đọc số, như bot làm với ảnh chụp.
 Chạy lại script này nếu thay ảnh hiệu chỉnh:  python build_assets.py
@@ -13,23 +13,26 @@ from e7bot import BASE_H, BASE_W, find_resource_boxes   # e7bot (qua i18n) thêm
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CALIB = os.path.join(ROOT, 'calib')
+GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1053')
 ASSETS = os.path.join(ROOT, 'assets')
-NATIVE = 'native_20261212'                    # ảnh chụp gốc ở 4 cỡ cửa sổ (Steam, 12/12/2026)
+NATIVE = 'epic_seven_1.0.1053'                # ảnh chụp gốc đa cỡ (BlueStacks, 13–15/12/2026)
 NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
 
 # Số vàng / Skystone thật trên ảnh hiệu chỉnh (check_vision.py dùng lại để kiểm tra bộ đọc)
 CALIB_TRUTH = {
-    'shop_1.png': (138489818, 20568),
-    'shop_fp_sold.png': (138471818, 20568),
-    'shop_mystic.png': (138471818, 20562),
-    'shop_mystic_sold.png': (138191818, 20562),
-    'shop_covenant.png': (138191818, 20541),
-    'shop_covenant_sold.png': (138007818, 20541),
-    'live_1090.png': (143902235, 20566),      # ảnh chụp thật ở cửa sổ 1090x613
+    f'{NATIVE}/shop_top_fp_960x540.png': (210685606, 19342),
+    f'{NATIVE}/shop_top_fp_covenant_960x540.png': (209799606, 19216),
+    f'{NATIVE}/shop_top_covenant_sold_960x540.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_fp_covenant_sold_960x540.png': (209597606, 19216),
+    f'{NATIVE}/shop_top_mystic_960x540.png': (210281606, 19264),
+    f'{NATIVE}/shop_top_mystic_sold_960x540.png': (210001606, 19264),
+    f'{NATIVE}/shop_top_stone5_960x540.png': (206554924, 19065),
+    f'{NATIVE}/shop_top_covenant_sold_1600x900.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_after_refresh_1920x1080.png': (205452924, 18984),
 }
-LIVE_TRUTH = (169820513, 24761)               # calib/live_20261114 (cửa sổ 901px)
-# Ảnh chụp gốc 12/12: danh sách ở đầu (shop_top, Friendship Points ở dòng 2) và ở cuối (shop_bottom), cùng số tài nguyên
-NATIVE_TRUTH = {f'{NATIVE}/{n}_{s}.png': (206112730, 19065) for n in ('shop_top', 'shop_bottom') for s in NATIVE_SIZES}
+LIVE_TRUTH = (210685606, 19342)               # epic_seven_1.0.1053/shop_bottom_drift_*
+# Ảnh chụp gốc: danh sách ở đầu (shop_top_fp, Friendship Points ở dòng 2) và ở cuối (shop_bottom), cùng số tài nguyên
+NATIVE_TRUTH = {f'{NATIVE}/{n}_{s}.png': (210685606, 19342) for n in ('shop_top_fp', 'shop_bottom') for s in NATIVE_SIZES}
 # Cỡ 1440x810 không đưa vào mẫu chữ số (digits.npz, glyphs.npz): check_vision.py dùng nó để đo bộ đọc trên ảnh gốc chưa
 # học; các cỡ còn lại là ảnh đã học, check_vision chỉ báo riêng.
 NATIVE_HELD_OUT = '1440x810'
@@ -114,22 +117,21 @@ def main():
     # Ảnh gốc 960x540 (đúng khung chuẩn, không phải thu nhỏ) cho mọi mẫu có trên đó. Toạ độ cắt = chỗ mẫu cũ (966x543)
     # khớp trên ảnh này, cùng cỡ mẫu cũ, nên các khoảng cách tính từ mẫu (COIN_TO_BUY, BUY_BTN_DY, +22 / -5 / +19 của
     # vùng số) giữ đúng nghĩa.
-    top = load(f'{NATIVE}/shop_top_960x540.png')
+    top = load(f'{NATIVE}/shop_top_fp_960x540.png')
 
     # Icon vật phẩm (phần bên trong khung icon, gồm cả số lượng 5 / 50): x = ICON_X, đỉnh = đồng vàng cùng dòng + 5.
-    # Covenant / Mystic không có trong lượt hàng 12/12: cắt từ ảnh cũ 966x543 thu về 960x540 (INTER_AREA, thu nhỏ lần
-    # hai), đồng vàng dòng 1 / dòng 2 ở y 71 / 180 trên ảnh đó.
-    save('covenant.png', crop(load('shop_covenant.png'), 421, 76, 478, 133))
-    save('mystic.png', crop(load('shop_mystic.png'), 421, 185, 478, 242))
+    save('covenant.png', crop(load(f'{NATIVE}/shop_top_fp_covenant_960x540.png'), 421, 403, 478, 460))
+    save('mystic.png', crop(load(f'{NATIVE}/shop_top_mystic_960x540.png'), 421, 185, 478, 242))
     save('friendship.png', crop(top, 421, 185, 478, 242))                             # dòng 2, đồng vàng y=180
 
     # Nhận diện màn hình
     save('screen_shop.png', crop(top, 139, 479, 265, 511))                             # chữ "Refresh"
-    save('popup_buy.png', crop(load(f'{NATIVE}/popup_buy_960x540.png'), 345, 167, 617, 193))  # "Would you like to purchase..."
+    save('popup_buy.png', crop(load(f'{NATIVE}/popup_buy_friendship_960x540.png'), 345, 167, 617, 193))  # "Would you like to purchase..."
     save('popup_refresh.png', crop(load(f'{NATIVE}/popup_refresh_960x540.png'), 395, 230, 565, 256))  # "Use Skystone to refresh?"
     # dải mất kết nối sau khi game tự thử lại không được: "Tap to retry" + mũi tên (30/11). Chỉ có ảnh cũ 966x543: thu
     # về 960x540 (INTER_AREA) rồi cắt
-    save('conn_retry.png', crop(load('steam_scaled_960x540/connection_error_retry_960x540.png'), 437, 322, 523, 364))
+    save('conn_retry.png', crop(load(os.path.join(GAME_COMMON_CALIB, 'connection_error_retry_960x540.png')),
+                                437, 322, 523, 364))
 
     # Icon đồng vàng ở cột giá (dùng để biết danh sách đang ở đầu hay cuối): dòng 2
     save('coin.png', crop(top, 803, 180, 827, 204))
@@ -150,27 +152,21 @@ def main():
             raise RuntimeError(f'{n}: không tìm thấy icon vàng / Skystone')
         items.append((img, v, boxes))
     X, Y = build_samples(items, widths)
-    # Thêm mẫu từ ảnh chụp thật ở cửa sổ nhỏ (901px): game vẽ chữ theo kích thước cửa sổ nên nét chữ khác
-    # ảnh mô phỏng ở trên (calib/live_20261114b giữ riêng để kiểm tra trong check_vision.py)
     live = []
-    for n in sorted(os.listdir(os.path.join(CALIB, 'live_20261114'))):
-        img = load(os.path.join('live_20261114', n))
-        live.append((img, LIVE_TRUTH, find_resource_boxes(img, gold_icon, stone_icon)))
-    # ... và ảnh chụp gốc 12/12 (trừ cỡ giữ riêng NATIVE_HELD_OUT), thu về khung chuẩn như bot chụp (dùng nguyên ảnh,
-    # không qua simulate_width)
+    # ảnh chụp gốc (trừ cỡ giữ riêng NATIVE_HELD_OUT), thu về khung chuẩn như bot chụp
     for n, v in NATIVE_TRAIN.items():
         img = load(n)
         live.append((img, v, find_resource_boxes(img, gold_icon, stone_icon)))
-    # ... và cửa sổ các cỡ mô phỏng từ ảnh gốc 1920x1080 (nét chữ thật, chỉ một lần thu nhỏ về khung chuẩn như bot; ảnh
-    # cũ 966x543 thu về khung chuẩn bị mờ thêm một lần nên nét số "1" mảnh có lúc tối dưới ngưỡng). Bỏ đúng chiều rộng
-    # của cỡ giữ riêng để check_vision đo cỡ đó trên ảnh chưa học.
+    # ... và cửa sổ các cỡ mô phỏng từ ảnh gốc 1920x1080 (nét chữ thật, chỉ một lần thu nhỏ về khung chuẩn như bot).
+    # Bỏ đúng chiều rộng của cỡ giữ riêng để check_vision đo cỡ đó trên ảnh chưa học.
     held_w = int(NATIVE_HELD_OUT.split('x')[0])
-    for n in ('shop_top', 'shop_bottom'):
+    for n in ('shop_top_fp', 'shop_bottom', 'shop_top_after_refresh'):
         src = cv2.imdecode(np.fromfile(os.path.join(CALIB, NATIVE, f'{n}_1920x1080.png'), dtype=np.uint8),
                            cv2.IMREAD_COLOR)
+        truth_v = CALIB_TRUTH.get(f'{NATIVE}/{n}_1920x1080.png') or NATIVE_TRUTH[f'{NATIVE}/{n}_1920x1080.png']
         for W in (w for w in widths if w != held_w):
             img = simulate_window(src, W)
-            live.append((img, NATIVE_TRUTH[f'{NATIVE}/{n}_1920x1080.png'], find_resource_boxes(img, gold_icon, stone_icon)))
+            live.append((img, truth_v, find_resource_boxes(img, gold_icon, stone_icon)))
     Xl, Yl = build_samples(live, [BASE_W])
     X, Y = np.vstack([X, Xl]), np.concatenate([Y, Yl])
     missing = sorted(set(range(10)) - set(Y.tolist()))
@@ -181,23 +177,22 @@ def main():
     build_glyph_assets()
 
 
-# Ảnh chụp thật ở nhiều cỡ cửa sổ (game vẽ chữ theo cỡ cửa sổ) và số vàng / Skystone trên ảnh
+# Ảnh chụp thật ở nhiều cỡ (game vẽ chữ theo cỡ) và số vàng / Skystone trên ảnh
 GLYPH_LIVE = {
-    **{n: CALIB_TRUTH[n] for n in ('shop_1.png', 'shop_covenant.png', 'shop_covenant_sold.png',
-                                   'shop_mystic_sold.png', 'live_1090.png')},       # live_1090: 1090 px
-    'live_20261114/f000_00.02.png': LIVE_TRUTH,                                      # 901 px
-    'live_20261115_960/skystone_24414.png': (172656100, 24414),                      # 960 px
-    'live_20261115_1280/gold_141930375_partial.png': (141930375, 21169),             # 1159 px
-    'live_20261115_1280/gold_170080100.png': (170080100, 23811),                     # 1280 px
+    **CALIB_TRUTH,
+    f'{NATIVE}/shop_top_fp_1280x720.png': (210685606, 19342),
+    f'{NATIVE}/shop_top_stone5_1280x720.png': (206554924, 19065),
+    f'{NATIVE}/shop_top_covenant_sold_1280x720.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_fp_covenant_1280x720.png': (209799606, 19216),
+    f'{NATIVE}/shop_top_fp_1920x1080.png': (210685606, 19342),
+    f'{NATIVE}/shop_top_stone5_1920x1080.png': (206554924, 19065),
+    f'{NATIVE}/shop_top_covenant_sold_1920x1080.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_covenant_sold_1600x900.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_covenant_sold_1440x810.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_1600x900.png': (8364924, 3955),
+    f'{NATIVE}/shop_top_mystic_1600x900.png': (210281606, 19264),
+    'regressions/gold_170080100.png': (170080100, 23811),
 }
-# Ảnh chụp thật ở cửa sổ 1024px (17/11), đủ chữ số 0-9, cho bộ đọc 2 (glyphs.npz). Không thêm vào k-NN: đo trên 2,168
-# lần đọc, thêm vào k-NN làm k-NN đọc được ít đi 2 lần, cả hai bộ cùng đọc được 2,125 so với 2,127 khi chỉ thêm vào bộ 2.
-LIVE_1024 = {
-    'live_20261117_1024/gold_137542415_sky_20714.png': (137542415, 20714),
-    'live_20261117_1024/gold_135974415_sky_20561.png': (135974415, 20561),
-    'live_20261117_1024/gold_133068415_sky_20093.png': (133068415, 20093),
-}
-GLYPH_LIVE.update(LIVE_1024)
 # None = ảnh gốc (đã thu về khung chuẩn); còn lại: mô phỏng các cỡ cửa sổ. Cỡ bằng khung chuẩn chính là None nên không
 # ghi lại; thay bằng 1366 (màn hình laptop hay gặp, giữa 1280 và 1600).
 GLYPH_WIDTHS = (None, 1024, 1280, 1366, 1600, 1920)

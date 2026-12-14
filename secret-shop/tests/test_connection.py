@@ -8,17 +8,18 @@ import threading
 import time
 
 from _common import CALIB, e7bot, load_frame, report
+from build_assets import GAME_COMMON_CALIB
 import i18n
 
-LIVE = os.path.join(CALIB, 'live_20261115_1280')
-CONN = os.path.join(CALIB, 'steam_scaled_960x540')     # ảnh dải mất kết nối (Steam, đã thu về khung chuẩn)
+LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
+CONN = GAME_COMMON_CALIB                               # ảnh dải mất kết nối (Steam, đã thu về khung chuẩn)
 
 
 def load(name):
     return load_frame(os.path.join(CONN if name.startswith('connection_') else LIVE, name))
 
 
-def run(v, script, which=1, expected=23811, before=23814, timeout=2.0):
+def run(v, script, which=1, expected=19342, before=19345, timeout=2.0):
     """script(giây kể từ lúc bắt đầu chờ, số lần đã chạm) -> ảnh màn hình game lúc đó."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
@@ -39,7 +40,7 @@ def main():
     v = e7bot.Vision()
     error, fadein, loading, shop = (load(n) for n in ('connection_error_countdown2_960x540.png',
                                                       'connection_error_fadein_960x540.png',
-                                                      'connection_loading_960x540.png', 'gold_170080100.png'))
+                                                      'connection_loading_960x540.png', 'shop_top_fp_1920x1080.png'))
 
     # nhận diện dải báo mất kết nối: đúng trên ảnh thật, không nhầm với popup Refresh / Buy (cùng kiểu dải) hay ảnh khác
     # mọi ảnh màn hình game (bỏ ui_icons: icon giao diện, không phải ảnh game), thu về khung chuẩn như bot chụp
@@ -72,7 +73,7 @@ def main():
         return shop
     status, val, secs, taps, logs = run(v, recovers)
     results.append(('vòng xoay lâu hơn thời gian chờ -> vẫn chờ; dải lỗi -> chạm 1 lần -> có kết quả -> chạy tiếp',
-                    status == 'ok' and val == 23811 and len(taps) == 1 and taps[0][0] == e7bot.CONNECTION_TAP
+                    status == 'ok' and val == 19342 and len(taps) == 1 and taps[0][0] == e7bot.CONNECTION_TAP
                     and secs > 2.5 and logs == [e7bot.t('log_connection_lost'), e7bot.t('log_reconnected')],
                     f'{status} {val} {secs:.1f}s chạm {taps}'))
 
@@ -108,13 +109,13 @@ def main():
     finally:
         e7bot.CONNECTION_WAIT = real
     results.append(('đếm ngược rồi "Tap to retry" -> chạm lại khi hiện "Tap to retry" -> có kết quả -> chạy tiếp',
-                    status == 'ok' and val == 23811 and len(taps) >= 2 and taps[-1][1] >= 3.0,
+                    status == 'ok' and val == 19342 and len(taps) >= 2 and taps[-1][1] >= 3.0,
                     f'{status} {val} {secs:.1f}s chạm {taps}'))
 
     # 30/11 03:16: mất kết nối ngay sau khi bấm nút Refresh (trước popup xác nhận): vòng xoay -> đếm ngược -> "Tap to
     # retry". Trước đây tool chờ popup 2 x 3s rồi dừng "bấm Refresh mà popup không hiện". Giờ: chờ, chạm dải lỗi khi hiện
     # "Tap to retry", shop hiện lại thì bấm Refresh lần nữa -> popup -> chạy tiếp. Không tốn gì: chưa bấm Confirm.
-    popup = load_frame(os.path.join(CALIB, 'popup_refresh.png'))
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
 
     def click_run(script, attempts=2):
         bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
@@ -157,9 +158,9 @@ def main():
                     img is None and len(clicks) == 2 and secs < 3.5, f'{secs:.1f}s {clicks}'))
 
     # kết nối lại nhưng refresh không được thực hiện (Skystone giữ nguyên) -> không bấm lại Refresh, báo "mất kết nối"
-    status, val, secs, taps, logs = run(v, lambda t, n: shop if n else error, expected=23808, before=23811)
+    status, val, secs, taps, logs = run(v, lambda t, n: shop if n else error, expected=19339, before=19342)
     results.append(('kết nối lại mà Skystone không đổi -> chờ hết giờ rồi báo "connection" (không bấm lại Refresh)',
-                    status == 'connection' and val == 23811 and len(taps) == 1, f'{status} {val} {secs:.1f}s'))
+                    status == 'connection' and val == 19342 and len(taps) == 1, f'{status} {val} {secs:.1f}s'))
     msg = e7bot.t('err_connection', detail='X')
     results.append(('thông báo lỗi nói rõ game mất kết nối (không phải lỗi tool) + chi tiết số trước / sau',
                     'connection' in msg and msg.endswith('X'), msg[:70]))

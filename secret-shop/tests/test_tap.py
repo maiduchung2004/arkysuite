@@ -8,7 +8,7 @@ from _common import FakeWindow, e7bot, load_frame, report, temp_logs
 
 def clicks(tap_delay, tap_offset, n, point=(500, 300)):
     temp_logs()
-    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     out = []
     win.click = lambda x, y, hold=e7bot.CLICK_HOLD: out.append((x, y, hold, time.perf_counter()))
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None,
@@ -52,9 +52,9 @@ def main():
     # trên ảnh thật: 4 góc ô bấm của nút Buy từng dòng và nút Buy trong popup đều trên nền xanh lá của nút
     v = e7bot.Vision()
     calib = os.path.join(os.path.dirname(e7bot.ASSETS), 'calib')
-    img = load_frame(os.path.join(calib, 'shop_friendship.png'))
+    img = load_frame(os.path.join(calib, 'epic_seven_1.0.1053/shop_top_fp_960x540.png'))
     by = v.find_item(img, 'friendship')[0][1]
-    pop = load_frame(os.path.join(calib, 'popup_buy.png'))
+    pop = load_frame(os.path.join(calib, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))
     for name, im, (cx, cy, w, h) in (
             ('Buy từng dòng', img, (e7bot.BUY_ROW_BOX[0], by + e7bot.BUY_ROW_BOX[1]) + e7bot.BUY_ROW_BOX[2:]),
             ('Buy (popup)', pop, e7bot.BUTTON_BOXES[e7bot.BUY_CONFIRM])):

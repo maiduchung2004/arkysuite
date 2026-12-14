@@ -9,16 +9,17 @@ import time
 from unittest.mock import Mock
 
 from _common import CALIB, FakeWindow, e7bot, load_frame, report, temp_logs     # _common trước tiên: chặn adb server thật
+from build_assets import GAME_COMMON_CALIB
 
 CAPTURE = 0.2           # một lần screencap qua ADB
-LOADING = 'steam_scaled_960x540/connection_loading_960x540.png'      # shop bị phủ tối (vòng xoay chờ server)
+LOADING = os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')  # shop bị phủ tối (vòng xoay chờ server)
 PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 'MaaTouch'}
 
 
 class CountingWindow(FakeWindow):
     """Cửa sổ Steam giả (không có via_adb): ảnh calib/, đếm số lần chụp, mỗi lần chụp mất `delay` giây."""
 
-    def __init__(self, top='shop_friendship.png', bottom='shop_fp_sold.png', start='top', delay=0.017):
+    def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=0.017):
         super().__init__(top, bottom, start)
         self.delay, self.captures = delay, 0
 
@@ -32,7 +33,7 @@ class FakeAdbWindow(CountingWindow):
     """Game trong giả lập giả: via_adb = True như AdbGame, mỗi lần chụp mất CAPTURE giây như screencap."""
     via_adb = True
 
-    def __init__(self, top='shop_friendship.png', bottom='shop_fp_sold.png', start='top', delay=CAPTURE):
+    def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=CAPTURE):
         super().__init__(top, bottom, start, delay)
 
 
@@ -43,7 +44,7 @@ def make_bot(win, logs=None):
 
 
 def popup_settle_frames():
-    popup = load_frame(os.path.join(CALIB, 'popup_refresh.png'))
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
     moving = popup // 2
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.nap = lambda interval: None
@@ -123,12 +124,12 @@ def loops_no_sleep():
     """Giả lập, mỗi lần chụp 0,1 giây (lâu hơn quãng nghỉ 0,04-0,05 giây của các vòng chờ): ở mọi vòng chờ giữa hai lần
     chụp, bot không nghỉ thêm."""
     win = FakeAdbWindow(delay=0.1)
-    for name in ('shop_fp_sold.png', 'shop_covenant.png', 'popup_buy.png', LOADING):
+    for name in ('epic_seven_1.0.1053/shop_bottom_960x540.png', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', LOADING):
         win.frames[name] = load_frame(os.path.join(CALIB, name))
     bot = make_bot(win)
-    bot.click_until = lambda point, cond, **k: win.frames['popup_buy.png']     # popup mua của món khác (Friendship)
+    bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1053/popup_buy_friendship_960x540.png']     # popup mua của món khác (Friendship)
     bot.close_popup = lambda *a, **k: (True, None)                             # huỷ popup sai món, không bấm gì
-    before = load_frame(os.path.join(CALIB, 'shop_1.png'))
+    before = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
 
     def wrong_item():
         try:
@@ -141,11 +142,11 @@ def loops_no_sleep():
         ('wait_settled', 'top', lambda: bot.wait_settled(e7bot.REFRESH_CONFIRM)),
         ('wait_result', 'top', lambda: bot.wait_result(1, None, lambda im: True, timeout=2.0)),
         ('wait_cover', LOADING, lambda: bot.wait_cover(lambda im: False)),
-        ('available_rows', 'shop_fp_sold.png',
-         lambda: bot.available_rows(win.frames['shop_fp_sold.png'], 'friendship')),
-        ('wait_restored', 'shop_covenant.png',
-         lambda: bot.wait_restored(before, win.frames['shop_covenant.png'], 300, timeout=0.3)),
-        ('buy', 'popup_buy.png', wrong_item),
+        ('available_rows', 'epic_seven_1.0.1053/shop_bottom_960x540.png',
+         lambda: bot.available_rows(win.frames['epic_seven_1.0.1053/shop_bottom_960x540.png'], 'friendship')),
+        ('wait_restored', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png',
+         lambda: bot.wait_restored(before, win.frames['epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png'], 300, timeout=0.3)),
+        ('buy', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', wrong_item),
     ]
     spy, slept = SleepSpy(), {}
     real = e7bot.time, e7bot.CONNECTION_WAIT, e7bot.POPUP_RECHECK
@@ -337,7 +338,7 @@ FULL_CYCLE = [('swipe', 'top'), ('arrive', 'top'), ('swipe', 'bottom'), ('arrive
 
 
 def refresh_baseline_frame():
-    win = recording(FakeAdbWindow('shop_1.png', 'shop_fp_sold.png', delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
     _, bot = run_cycles(win)
     last_scan = bot.scan_and_buy.call_args.args[0]
     which, img = bot.baseline.call_args.args
@@ -347,7 +348,7 @@ def refresh_baseline_frame():
 def adb_cycle(which, want=FULL_CYCLE, start='top', mouse=(), scan=None, hwnd=None):
     """Giả lập: vòng quét thứ `which` (0: lúc bắt đầu chạy, 1: ngay sau refresh) đúng `want`? `hwnd`: cửa sổ giả lập
     (0: chưa tìm ra, bot không thấy chuột thật; None: không đặt)."""
-    win = recording(FakeAdbWindow('shop_1.png', 'shop_fp_sold.png', start, delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
     if hwnd is not None:
         win.hwnd = hwnd
     cycles, bot = run_cycles(win, mouse, scan)
@@ -409,7 +410,7 @@ def mouse_while_swiping():
     cuộn được. Cả hai phía."""
     out = []
     for to_top, start in ((True, 'bottom'), (False, 'top')):
-        win = recording(FakeAdbWindow('shop_1.png', 'shop_fp_sold.png', start, delay=0.005))
+        win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
         spots = iter(range(1 << 30))
         win.cursor_on_game = lambda spots=spots: (500 + next(spots), 400)
         bot = make_bot(win)
@@ -429,7 +430,7 @@ def mouse_while_swiping():
 def steam_cycles():
     """Cửa sổ Steam: vẫn cuộn xác nhận như trước, lúc bắt đầu chạy cũng như sau refresh (cùng các lệnh cuộn, cùng lúc
     nghỉ SCROLL_SETTLE)."""
-    cycles, bot = run_cycles(recording(CountingWindow('shop_1.png', 'shop_fp_sold.png')))
+    cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')))
     x, y = e7bot.LIST_POINT
     s = ('sleep', e7bot.SCROLL_SETTLE)
     old = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
@@ -443,7 +444,7 @@ def scan_once_swipes():
     """Quét thử trên giả lập (không refresh, chưa biết danh sách nằm ở đâu): vuốt lên một lần, xuống một lần, vẫn chụp
     đủ hai nửa."""
     logs = temp_logs()
-    win = recording(FakeAdbWindow('shop_1.png', 'shop_fp_sold.png', delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
     e7bot.scan_once(win)
     shots = [os.path.exists(os.path.join(logs, f'scan_{half}.png')) for half in ('top', 'bottom')]
     got = moves(win.events)
