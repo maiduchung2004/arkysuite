@@ -17,7 +17,7 @@ from rbsc import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
 
 import cv2  # noqa: E402
 
-BS = os.path.join(CALIB, 'native_bs_20261213')
+BS = os.path.join(CALIB, 'epic_seven_1.0.1053')
 
 
 def frame(name, folder=BS):
@@ -34,13 +34,16 @@ FRAMES = {
     'energy_popup': frame('insufficient_energy_960x540.png'),
     'tap_close': frame('friendship_level_up_960x540.png'),
 }
-REC2 = os.path.join(CALIB, 'record_20261125_162412')
 FRAMES['stage'] = frame('stage_info_story_background_battling_cleared_960x540.png')
-FRAMES['loading'] = frame('0003_162418_screen.png', REC2)      # Select Supporter đang tải danh sách
+# Preserve the title and Select Team button while simulating an empty supporter list.
+FRAMES['loading'] = None if FRAMES['supporter'] is None else FRAMES['supporter'].copy()
+if FRAMES['loading'] is not None:
+    x0, y0, x1, y1 = rbsc.SUPPORTER_READY_HEART_REGION
+    FRAMES['loading'][y0:y1, x0:x1] = 0
 FRAMES['quick'] = frame('quick_battling_960x540.png')
 FRAMES['friend'] = frame('friend_request_960x540.png')
 # game mất kết nối (ảnh Secret Shop 15/11): vòng xoay chờ server, rồi dải "There was a connection error..."
-CONN = os.path.join(CALIB, 'steam_scaled_960x540')
+CONN = os.path.join(os.path.dirname(os.path.dirname(CALIB)), 'calib', 'game_common', 'epic_seven_1.0.1053')
 FRAMES['spinner'] = frame('connection_loading_960x540.png', CONN)
 FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', CONN)
 # cảnh truyện giữa lúc auto + popup xác nhận bỏ qua

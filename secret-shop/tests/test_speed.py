@@ -10,7 +10,7 @@ LIMIT = 0.5      # giây (đo 14/11/2026: 0.25 s)
 
 def once():
     temp_logs()
-    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png', start='top')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None)
     marks = {}
     orig = bot.scroll_list

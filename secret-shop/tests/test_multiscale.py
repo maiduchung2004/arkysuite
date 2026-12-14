@@ -1,8 +1,8 @@
-"""Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (calib/native_20261212: 960x540, 1280x720, 1440x810, 1920x1080, Steam 12/12),
+"""Cùng một màn hình chụp gốc ở 5 cỡ 16:9 (calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810, 1600x900, 1920x1080),
 thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình shop / popup, danh sách ở đầu / cuối, số vàng /
 Skystone, các dòng tìm thấy (y nút Buy lệch nhau tối đa 2px), và góc ô bấm ngẫu nhiên (80%) của mọi nút nằm trên nút.
-Thêm ảnh BlueStacks 13/12 (calib/native_bs_20261213, shop_*_stone5, 5 cỡ 16:9): vàng 9 chữ số, Skystone 5 chữ số;
-ảnh tablet *_tablet_<W>x1080 (W 1512 / 1620 / 1726 / 1800, hình 16:9 giữa hai dải trên / dưới); và ảnh sau refresh
+Thêm ảnh BlueStacks (calib/epic_seven_1.0.1053, shop_*_stone5, 5 cỡ 16:9): vàng 9 chữ số, Skystone 5 chữ số;
+ảnh tablet *_<W>x1080 (W 1512 / 1620 / 1726 / 1800, hình 16:9 giữa hai dải trên / dưới); và ảnh sau refresh
 (shop_top_after_refresh_*: 1920x1080 thu về các cỡ 16:9, tablet có / không có bảng nổi bên trái).
 Không có ảnh gốc (calib/ không công khai) thì bỏ qua."""
 import os
@@ -12,34 +12,36 @@ import cv2
 import numpy as np
 
 from _common import CALIB, e7bot, load_frame, report
-from build_assets import NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
+from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
 
-SCREENS = ('shop_top', 'shop_bottom', 'popup_buy', 'popup_refresh')
-NATIVE_BS = 'native_bs_20261213'                     # ảnh BlueStacks 13/12 (11 cỡ; bản PC kiểm các cỡ 16:9)
+SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
+NATIVE_BS = 'epic_seven_1.0.1053'                  # ảnh chuẩn đa cỡ (11 cỡ; bản PC kiểm các cỡ 16:9)
 BS_16_9 = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080')
 STONE5 = (206554924, 19065)                          # vàng / Skystone trên ảnh shop_*_stone5_*
-TABLET_W = (1512, 1620, 1726, 1800)                  # ảnh *_tablet_<W>x1080
+TABLET_W = (1512, 1620, 1726, 1800)                  # ảnh *_<W>x1080
 TABLET_SIM_W = (1280, 1440, 1500, 1600)              # hình 16:9 của ảnh 1800 thu về các bề rộng này (tablet khác cỡ)
 # nhóm ảnh tablet -> (vàng, Skystone), vật phẩm {key: [(y nút Buy, còn hàng)]} (đọc bằng mắt trên ảnh)
 TABLET = {
-    'shop_top_tablet': ((205970924, 19020), {}),
-    'shop_bottom_tablet': ((205970924, 19020), {'friendship': [(395, True)]}),
-    'shop_top_mystic_tablet': ((205970924, 19005), {'mystic': [(231, True)]}),
-    'shop_top_mystic_sold_tablet': ((205690924, 19005), {'mystic': [(231, False)]}),
-    'shop_bottom_fp_sold_tablet': ((205672924, 19002), {'friendship': [(395, False)]}),
-    'shop_bottom_fp_covenant_tablet': ((205672924, 18993), {'covenant': [(394, True)], 'friendship': [(503, True)]}),
-    'shop_bottom_covenant_sold_tablet': ((205488924, 18993), {'covenant': [(394, False)], 'friendship': [(503, True)]}),
-    'shop_bottom_fp_covenant_sold_tablet': ((205470924, 18993), {'covenant': [(394, False)], 'friendship': [(503, False)]}),
+    'shop_top_fp': ((210685606, 19342), {'friendship': [(231, True)]}),
+    'shop_bottom': ((210685606, 19342), {}),
+    'shop_top_mystic': ((210281606, 19264), {'mystic': [(231, True)]}),
+    'shop_top_mystic_sold': ((210001606, 19264), {'mystic': [(231, False)]}),
+    'shop_bottom_fp': ((210001606, 19255), {'friendship': [(395, True)]}),
+    'shop_bottom_fp_sold': ((209983606, 19255), {'friendship': [(395, False)]}),
+    'shop_bottom_covenant': ((210465606, 19285), {'covenant': [(395, True)]}),
+    'shop_bottom_covenant_sold': ((210281606, 19285), {'covenant': [(395, False)]}),
+    'shop_bottom_fp_covenant': ((209413606, 18964), {'covenant': [(286, True)], 'friendship': [(177, True)]}),
+    'shop_bottom_fp_covenant_sold': ((209211606, 18964), {'covenant': [(286, False)], 'friendship': [(177, False)]}),
     # 13/12, chạy thật APK ở tablet 1512x1080: sau 3 lần refresh bot dừng vì không đọc được vàng 205,452,924 (chữ số "5"
     # thứ hai chỉ cách "6" 0.002-0.009 ở k-NN). panel_*: bảng nổi của tool nằm bên trái (đang chạy / đã dừng)
-    'shop_top_after_refresh_tablet': ((205452924, 18984), {}),
-    'shop_top_panel_running_tablet': ((205452924, 18993), {}),
-    'shop_top_panel_stopped_tablet': ((205452924, 18984), {}),
+    'shop_top_after_refresh': ((205452924, 18984), {}),
+    'shop_top_panel_running': ((205452924, 18993), {}),
+    'shop_top_panel_stopped': ((205452924, 18984), {}),
 }
 TABLET_SIZES = {                                     # nhóm không có đủ TABLET_W: các bề rộng có ảnh (lớn nhất ở cuối)
-    'shop_top_after_refresh_tablet': (1512, 1620, 1728, 1800),
-    'shop_top_panel_running_tablet': (1512,),
-    'shop_top_panel_stopped_tablet': (1512,),
+    'shop_top_after_refresh': (1512, 1620, 1728, 1800),
+    'shop_top_panel_running': (1512,),
+    'shop_top_panel_stopped': (1512,),
 }
 # 13/12, APK chạy thật 5 refresh mỗi cỡ (một ảnh mỗi cỡ, chỉ kiểm vàng / Skystone): bảng nổi đang chạy, lời thoại
 # của thương nhân che giữa màn hình. Ảnh rộng hơn 16:9 (2160-2520) chỉ bản Android đọc (NativeBsFramesTest)
@@ -78,7 +80,7 @@ def decisions(v, bot, img, screen):
         cx, dy, w, h = e7bot.BUY_ROW_BOX
         d['buy_row_boxes'] = all(on_button(img, (cx, by + dy, w, h), 'green') for by, _ in d['rows'])
         d['refresh_box'] = on_button(img, e7bot.BUTTON_BOXES[e7bot.REFRESH_BTN], 'green')
-    if screen == 'popup_buy':
+    if screen == 'popup_buy_friendship':
         d['popup_friendship'] = v.popup_item_score(img, 'friendship') >= e7bot.POPUP_ITEM_THRESHOLD
         d['popup_others'] = [k for k in e7bot.ITEMS if k != 'friendship'
                              and v.popup_item_score(img, k) >= e7bot.POPUP_ITEM_THRESHOLD]
@@ -118,7 +120,7 @@ def main():
     bot.vision = v
     steam = {}
     if not all(os.path.isfile(p) for p in paths.values()):
-        print('  (bỏ qua: không có đủ ảnh gốc calib/native_20261212)')
+        print('  (bỏ qua: không có đủ ảnh gốc calib/epic_seven_1.0.1053)')
         return report(results + check_stone5(v, bot, steam) + check_tablet(v, bot) + check_live_tablet(v)
                       + check_date_changed(v) + check_after_refresh(v, bot))
     truth = next(iter(NATIVE_TRUTH.values()))
@@ -130,11 +132,11 @@ def main():
         if screen.startswith('shop_'):
             fp = d['items']['friendship']
             want = (d['is_shop'] and not d['covered'] and not d['buy_popup'] and not d['refresh_popup']
-                    and d['list'] == screen[5:] and d['resources'] == truth and len(d['rows']) == 4
+                    and d['list'] == ('top' if screen.startswith('shop_top') else 'bottom') and d['resources'] == truth and len(d['rows']) == 4
                     and all(a for _, a in d['rows']) and d['buy_row_boxes'] and d['refresh_box']
                     and not d['items']['covenant'] and not d['items']['mystic']
-                    and (fp == [(fp[0][0], True)] if screen == 'shop_top' else fp == []))
-        elif screen == 'popup_buy':
+                    and (fp == [(fp[0][0], True)] if screen.startswith('shop_top') else fp == []))
+        elif screen == 'popup_buy_friendship':
             want = (d['covered'] and d['buy_popup'] and not d['refresh_popup'] and not d['connection_error']
                     and d['popup_friendship'] and not d['popup_others'] and d['buttons'])
         else:
@@ -142,7 +144,7 @@ def main():
                     and d['buttons'])
         results.append((f'{screen}: {len(frames)} cỡ cửa sổ -> cùng quyết định, đúng màn hình',
                         sizes and want and same(ds), '; '.join(str(x) for x in ds) if not (want and same(ds)) else ''))
-        steam[screen] = d
+        steam['shop_top' if screen == 'shop_top_fp' else screen] = d
     results += check_stone5(v, bot, steam)
     results += check_tablet(v, bot)
     results += check_live_tablet(v)
@@ -242,9 +244,9 @@ def check_date_changed(v):
     giờ chờ."""
     results = []
     for size in ('1280x720', '1920x1080'):
-        path = os.path.join(CALIB, NATIVE_BS, f'popup_date_changed_{size}.png')
+        path = os.path.join(GAME_COMMON_CALIB, f'popup_date_changed_{size}.png')
         if not os.path.isfile(path):
-            print(f'  (bỏ qua: không có ảnh calib/{NATIVE_BS}/popup_date_changed_{size}.png)')
+            print(f'  (bỏ qua: không có ảnh {path})')
             continue
         img = load_frame(path)
         hits = [k for k, f in (('is_shop', v.is_shop), ('buy_popup', v.is_buy_popup), ('refresh_popup', v.is_refresh_popup),

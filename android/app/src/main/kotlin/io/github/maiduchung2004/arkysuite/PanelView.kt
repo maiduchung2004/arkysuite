@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite
 
+import androidx.core.view.isVisible
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
@@ -92,7 +93,11 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val forgeMissions = TextView(ctx)
     private val forgeRequests = TextView(ctx)
     private val forgeChallenges = TextView(ctx)
-    private var forge = false
+    // Repeat Battle counters (FULL)
+    private val battleBox = LinearLayout(ctx)
+    private val battleRuns = TextView(ctx)
+    private val battleLeif = TextView(ctx)
+    private var currentTool = Tool.SECRET_SHOP
     private var compactStacked = false
 
     // COMPACT (2-line icon strip that fits PANEL_SAFE_ZONE on small phones & 1280x720)
@@ -111,6 +116,10 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val compactForge = LinearLayout(ctx)
     private val compactForgeDot = View(ctx)
     private val compactForgeLines = listOf(TextView(ctx), TextView(ctx), TextView(ctx))
+    // Repeat Battle compact line
+    private val compactBattle = LinearLayout(ctx)
+    private val compactBattleDot = View(ctx)
+    private val compactBattleLine = TextView(ctx)
     private val compactStop = button(R.string.btn_stop, color(R.color.stop_red), touchInset = false)
 
     // BUBBLE
@@ -310,6 +319,16 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         }
         full.addView(forgeBox)
 
+        // Repeat Battle: Runs | Leif
+        battleBox.orientation = LinearLayout.VERTICAL
+        battleBox.setPadding(0, dp(5f), 0, dp(7f))
+        battleBox.visibility = GONE
+        val bRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        bRow.addView(textTile(battleRuns), tileLp(false))
+        bRow.addView(textTile(battleLeif), tileLp(true))
+        battleBox.addView(bRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        full.addView(battleBox)
+
         planRow.orientation = LinearLayout.HORIZONTAL
         planRow.gravity = Gravity.CENTER_VERTICAL
         planRow.setPadding(0, 0, 0, dp(6f))
@@ -424,6 +443,21 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             compactForge.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         compactTextCol.addView(compactForge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Repeat Battle: one short line with status dot
+        compactBattle.orientation = LinearLayout.HORIZONTAL
+        compactBattle.gravity = Gravity.CENTER_VERTICAL
+        compactBattle.visibility = GONE
+        dot(compactBattleDot, dp(7f))
+        compactBattleLine.setTextColor(color(R.color.panel_text))
+        compactBattleLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        compactBattleLine.typeface = Typeface.DEFAULT_BOLD
+        compactBattleLine.maxLines = 1
+        compactBattleLine.isSingleLine = true
+        compactBattleLine.ellipsize = TextUtils.TruncateAt.END
+        compactBattle.addView(compactBattleDot)
+        compactBattle.addView(compactBattleLine)
+        compactTextCol.addView(compactBattle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         compactStop.minHeight = dp(30f)
         compactStop.maxLines = 1
@@ -563,7 +597,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     /** Shrink the compact 2-line icon strip to fit both [maxW] and [maxH] px (PANEL_SAFE_ZONE). */
     fun fitCompact(maxW: Int, maxH: Int) {
-        if (forge) { fitForgeCompact(maxW, maxH); return }
+        if (currentTool == Tool.IDLE_FORGE) { fitForgeCompact(maxW, maxH); return }
+        if (currentTool == Tool.REPEAT_BATTLE) { fitBattleCompact(maxW, maxH); return }
         var sp = 11f
         while (sp >= 8.5f) {
             compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
@@ -616,6 +651,24 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         for ((i, tv) in compactForgeLines.withIndex()) tv.text = shown[i]
     }
 
+    private fun fitBattleCompact(maxW: Int, maxH: Int) {
+        fit@ for (stacked in listOf(false, true)) {
+            setCompactStacked(stacked)
+            var sp = 11f
+            while (sp >= 8f) {
+                compactBattleLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactStop.minHeight = if (stacked) 0 else minOf(dp(30f), (maxH * 0.72f).toInt())
+                if (stacked) compactStop.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+                else compactStop.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+                fitStopLabels()
+                val (cw, ch) = measureForm(Form.COMPACT)
+                if (cw <= maxW && ch <= maxH) break@fit
+                sp -= 0.5f
+            }
+        }
+    }
+
     /** The Stop bubble at most [maxPx] wide and high (48 dp normally); a small forge safe zone gets a smaller one. */
     fun fitBubble(maxPx: Int) {
         val size = minOf(dp(48f), maxPx).coerceAtLeast(1)
@@ -658,6 +711,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         (statusDot.background as GradientDrawable).setColor(c)
         (compactDot.background as GradientDrawable).setColor(c)
         (compactForgeDot.background as GradientDrawable).setColor(c)
+        (compactBattleDot.background as GradientDrawable).setColor(c)
     }
 
     fun setStatus(text: String) { statusText.text = text }
@@ -681,17 +735,25 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     fun clearCounters() {
         countersBox.visibility = GONE
         forgeBox.visibility = GONE
+        battleBox.visibility = GONE
     }
 
-    /** Secret Shop ([forge] = false) or Idle Forge: title, settings button and which counters show. */
-    fun setTool(forge: Boolean) {
-        this.forge = forge
-        title.setText(if (forge) R.string.panel_title_forge else R.string.panel_title)
-        compactTopRow.visibility = if (forge) GONE else VISIBLE
-        compactBotRow.visibility = if (forge) GONE else VISIBLE
-        compactForge.visibility = if (forge) VISIBLE else GONE
-        if (forge) countersBox.visibility = GONE else forgeBox.visibility = GONE
-        if (!forge) {
+    /** Switch title, compact layout and counters for [tool]. */
+    fun setTool(tool: Tool) {
+        currentTool = tool
+        title.setText(when (tool) {
+            Tool.SECRET_SHOP -> R.string.panel_title
+            Tool.IDLE_FORGE -> R.string.panel_title_forge
+            Tool.REPEAT_BATTLE -> R.string.panel_title_battle
+        })
+        compactTopRow.visibility = if (tool == Tool.SECRET_SHOP) VISIBLE else GONE
+        compactBotRow.visibility = if (tool == Tool.SECRET_SHOP) VISIBLE else GONE
+        compactForge.visibility = if (tool == Tool.IDLE_FORGE) VISIBLE else GONE
+        compactBattle.visibility = if (tool == Tool.REPEAT_BATTLE) VISIBLE else GONE
+        if (tool != Tool.SECRET_SHOP) countersBox.visibility = GONE
+        if (tool != Tool.IDLE_FORGE) forgeBox.visibility = GONE
+        if (tool != Tool.REPEAT_BATTLE) battleBox.visibility = GONE
+        if (tool != Tool.IDLE_FORGE) {
             fitBubble(dp(48f))      // a Forge run may have shrunk it, stacked the compact form and pinned its width
             setCompactStacked(false)
             compactStop.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
@@ -699,6 +761,18 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
                 width = ViewGroup.LayoutParams.WRAP_CONTENT
             }
         }
+    }
+
+    /** Repeat Battle counters (FULL tiles and compact line). */
+    fun setBattleCounters(runs: String, leif: String) {
+        val c = context
+        val runsText = c.getString(R.string.battle_tile_runs, runs)
+        val leifText = c.getString(R.string.battle_tile_leif, leif)
+        battleRuns.text = runsText
+        battleLeif.text = leifText
+        compactBattleLine.text = "$runsText · $leifText"
+        battleBox.visibility = VISIBLE
+        planRow.visibility = GONE
     }
 
     /** Idle Forge counters (FULL tiles and the compact lines). */
@@ -762,15 +836,16 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             })
         }
         plan.text = if (capText.isNullOrEmpty()) "" else "· $capText"
-        planRow.visibility = if (countersBox.visibility == VISIBLE || forgeBox.visibility == VISIBLE ||
-            (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
+        planRow.visibility = if (countersBox.isVisible || forgeBox.isVisible ||
+            battleBox.isVisible || (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
     }
 
-    /** Idle Forge's idle plan: one line of text (the tasks that are on), no icons. */
+    /** Idle Forge / Repeat Battle idle plan: one line of text, no icons. */
     fun setPlanText(text: String) {
         planIcons.removeAllViews()
         plan.text = text
-        planRow.visibility = if (countersBox.visibility == VISIBLE || forgeBox.visibility == VISIBLE) GONE else VISIBLE
+        planRow.visibility = if (countersBox.isVisible || forgeBox.isVisible ||
+            battleBox.isVisible) GONE else VISIBLE
     }
 
     /** Buttons for the idle / running states. Start stays tappable when locked so a tap explains why. */

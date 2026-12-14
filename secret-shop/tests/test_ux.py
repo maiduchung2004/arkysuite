@@ -48,7 +48,7 @@ def main():
 
     # 2. game bị thu nhỏ (tắt tự mở lại) -> trạng thái "wait_minimized", mở lại -> hết
     temp_logs()
-    win = FakeWindow('shop_1.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     state = {'min': True}
     real_capture = win.capture
     win.minimized = lambda: state['min']
@@ -65,7 +65,7 @@ def main():
                     seen[:1] == ['wait_minimized'] and seen[-1] is None, str(seen)))
 
     # game bị thu nhỏ (bật tự mở lại) -> tự mở lại và ghi một dòng vào nhật ký, mỗi lần mở lại một dòng
-    win = FakeWindow('shop_1.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     state = {'min': True, 'restored': 0}
     real_capture = win.capture
     win.minimized = lambda: state['min']
@@ -82,7 +82,7 @@ def main():
                     and all(a[1:] == ('warn',) for a in notes), f'{state["restored"]} lần mở, {lines}'))
 
     # không thấy màn hình Secret Shop -> lỗi nói rõ phải làm gì
-    bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {'friendship': True},
+    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {'friendship': True},
                         log=lambda *a: None)
     bot.vision.is_shop = lambda img: False
     msgs = {}

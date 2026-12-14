@@ -13,7 +13,7 @@ import report as shared_report      # shared/report.py (report của _common là
 
 def run_bot(diagnostics):
     logs = temp_logs()
-    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png')      # bấm Buy -> FakeWindow báo lỗi (Done)
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')      # bấm Buy -> FakeWindow báo lỗi (Done)
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=diagnostics)
     bot._run()
     return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
@@ -22,7 +22,7 @@ def run_bot(diagnostics):
 def main():
     results = []
     # 09/12: bỏ công tắc "Lưu ảnh chẩn đoán", tool luôn lưu (app tạo ShopBot không truyền diagnostics); quét thử thì không
-    default = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    default = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
     results.append(('mặc định luôn lưu ảnh quanh mỗi lần mua / refresh (không còn công tắc)', default.diagnostics is True,
                     str(default.diagnostics)))
     logs, off = run_bot(False)
@@ -38,7 +38,7 @@ def main():
     # chỉ giữ ảnh của 5 lần chạy gần nhất
     for i in range(7):
         os.makedirs(os.path.join(logs, 'diag', f'run_2026010{i}_000000'), exist_ok=True)
-    bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
     bot._open_logfile()
     bot._logfile.close()
     kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*')))
@@ -53,9 +53,9 @@ def main():
     real_max = e7bot.DIAG_MAX_IMAGES
     e7bot.DIAG_MAX_IMAGES = 5
     try:
-        bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None,
+        bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None,
                             diagnostics=True)
-        img = load_frame(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'shop_1.png'))
+        img = load_frame(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
         for _ in range(3):
             bot._remember(img)
             bot._recent_at = 0
@@ -79,7 +79,7 @@ def main():
             raise RuntimeError('spy')
     real_bot, e7bot.ShopBot = e7bot.ShopBot, Spy
     try:
-        e7bot.scan_once(FakeWindow('shop_1.png', 'shop_fp_sold.png'))
+        e7bot.scan_once(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'))
     except RuntimeError:
         pass
     finally:

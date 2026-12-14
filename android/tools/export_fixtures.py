@@ -33,6 +33,7 @@ REPO = os.path.dirname(ANDROID)
 SS = os.path.join(REPO, 'secret-shop')
 ARB = os.path.join(REPO, 'auto-repeat-battle')
 SHARED = os.path.join(REPO, 'shared')
+GAME_COMMON = os.path.join(REPO, 'calib', 'game_common', 'epic_seven_1.0.1053')
 for p in (SS, SHARED):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -51,35 +52,35 @@ DEFAULT_PARITY = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'pari
 
 # Same truth tables the PC checks use (check_vision.py / tests/test_numbers.py), copied so this script does not import
 # check_vision (it builds a ShopBot with a real GameWindow).
-LIVE_B_TRUTH = (169820513, 24743)
 EXTRA_TRUTH = {
-    'live_20261115_960/skystone_24414.png': (172656100, 24414),
-    'live_20261115_1280/gold_170080100.png': (170080100, 23811),
-    'live_20261115_1280/gold_141930375_partial.png': (141930375, 21169),
-    'live_20261117_1024/sky_19844_plus_sign.png': (None, 19844),
-    'live_20261117_1024/gold_137542415_sky_20714.png': (137542415, 20714),
-    'live_20261117_1024/gold_135974415_sky_20561.png': (135974415, 20561),
-    'live_20261117_1024/gold_133068415_sky_20093.png': (133068415, 20093),
+    'regressions/skystone_24414.png': (172656100, 24414),
+    'regressions/gold_170080100.png': (170080100, 23811),
+    'regressions/gold_141930375_partial.png': (141930375, 21169),
+    'regressions/sky_19844_plus_sign.png': (None, 19844),
+    'regressions/gold_137542415_sky_20714.png': (137542415, 20714),
+    'regressions/gold_135974415_sky_20561.png': (135974415, 20561),
+    'regressions/gold_133068415_sky_20093.png': (133068415, 20093),
 }
 ITEMS_SEEN = {
-    'shop_covenant.png': {'covenant': True},
-    'shop_covenant_sold.png': {'covenant': False},
-    'shop_mystic.png': {'mystic': True},
-    'shop_mystic_sold.png': {'mystic': False},
-    'shop_fp_sold.png': {'friendship': False},
-    'shop_friendship.png': {'friendship': True},
-    'live_20261114/top_141611.png': {'friendship': True},
-    'live_20261114/top_142239.png': {'friendship': True},
-    'live_20261114/top_live0.png': {'friendship': True},
-    **{f'live_20261114b/b{i:03d}.png': {'friendship': True} for i in range(8, 40, 4)},
+    'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
+    'epic_seven_1.0.1053/shop_top_covenant_sold_960x540.png': {'covenant': False},
+    'epic_seven_1.0.1053/shop_top_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
+    'epic_seven_1.0.1053/shop_top_mystic_960x540.png': {'mystic': True},
+    'epic_seven_1.0.1053/shop_top_mystic_sold_960x540.png': {'mystic': False},
+    'epic_seven_1.0.1053/shop_top_fp_960x540.png': {'friendship': True},
+    'epic_seven_1.0.1053/shop_top_stone5_960x540.png': {'friendship': True},
 }
-POPUP_ITEM = {'popup_buy.png': 'friendship', 'live_20261119_960/popup_mystic_open.png': 'mystic'}
+POPUP_ITEM = {
+    'epic_seven_1.0.1053/popup_buy_friendship_960x540.png': 'friendship',
+    'epic_seven_1.0.1053/popup_buy_covenant_960x540.png': 'covenant',
+    'epic_seven_1.0.1053/popup_buy_mystic_960x540.png': 'mystic',
+}
 CONNECTION_TRUTH = {     # tests/test_connection.py
     'steam_scaled_960x540/connection_error_countdown2_960x540.png': True,
     'steam_scaled_960x540/connection_error_countdown3_960x540.png': True,
     'steam_scaled_960x540/connection_error_retry_960x540.png': True,
     'steam_scaled_960x540/connection_loading_960x540.png': False,
-    'popup_refresh.png': False,
+    'epic_seven_1.0.1053/popup_refresh_960x540.png': False,
 }
 SKIP_DIRS = ('ui_icons',)        # transparent UI icons, not game frames
 
@@ -191,14 +192,29 @@ def vision_entry(v, img, with_vectors):
 
 
 def frame_list():
-    """[(source, relative path, absolute path)] of every game frame in the two calib folders."""
+    """[(source, relative path, absolute path)] of every game frame in the calib folders."""
     out = []
+    seen_ss = set()
     for source, root in (('ss', os.path.join(SS, 'calib')), ('arb', os.path.join(ARB, 'calib'))):
         for path in sorted(glob.glob(os.path.join(root, '**', '*.png'), recursive=True)):
             rel = os.path.relpath(path, root).replace('\\', '/')
             if rel.split('/')[0] in SKIP_DIRS:
                 continue
             out.append((source, rel, path))
+            if source == 'ss':
+                seen_ss.add(rel)
+                seen_ss.add(os.path.basename(rel))
+        if source == 'ss' and os.path.isdir(GAME_COMMON):
+            for pattern, prefix in (('connection_*.png', 'steam_scaled_960x540'),
+                                    ('popup_date_changed_*.png', 'game_common')):
+                for path in sorted(glob.glob(os.path.join(GAME_COMMON, pattern))):
+                    name = os.path.basename(path)
+                    rel = f'{prefix}/{name}'
+                    if rel in seen_ss or name in seen_ss:
+                        continue
+                    seen_ss.add(rel)
+                    seen_ss.add(name)
+                    out.append(('ss', rel, path))
     return out
 
 
@@ -207,14 +223,12 @@ def truth_for(source, rel):
         return None
     t = {}
     res = CALIB_TRUTH.get(rel) or EXTRA_TRUTH.get(rel)
-    if rel.startswith('live_20261114/'):
+    if rel.startswith('epic_seven_1.0.1053/shop_bottom_drift_'):
         res = LIVE_TRUTH
-    elif rel.startswith('live_20261114b/'):
-        res = LIVE_B_TRUTH
     if res:
         t['gold'], t['skystone'] = res
-    if rel in ITEMS_SEEN or rel.startswith(('shop_', 'live_20261114/', 'live_20261114b/')):
-        t['items'] = ITEMS_SEEN.get(rel, {})
+    if rel in ITEMS_SEEN:
+        t['items'] = ITEMS_SEEN[rel]
     if rel in POPUP_ITEM:
         t['popup_item'] = POPUP_ITEM[rel]
     if rel in CONNECTION_TRUTH:
@@ -272,17 +286,19 @@ def cmd_fixtures(out_dir):
         entry['vision'] = vision_entry(v, base, with_vectors=(source == 'ss'))
         entries.append(entry)
 
-    # live_20261114 f*.png: 12 s of the drifting light streak at the list bottom (check_vision: drift < STILL_DIFF)
-    live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('live_20261114/f')),
+    # epic_seven_1.0.1053/shop_bottom_drift_*: 12 s of the drifting light streak at the list bottom (check_vision: drift < STILL_DIFF)
+    live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('epic_seven_1.0.1053/shop_bottom_drift_')),
                   key=lambda e: e['name'])
     motion = []
-    smalls = {e['name']: e7bot.ShopBot._small(None, imread(os.path.join(SS, 'calib', e['name']))) for e in live}
+    smalls = {e['name']: e7bot.ShopBot._small(None, imread(os.path.join(out_dir, e['base']))) for e in live}
+    bases = {e['name']: e['base'] for e in live}
     names = [e['name'] for e in live]
     for a, b in zip(names, names[1:]):
-        motion.append({'a': a, 'b': b, 'mean_abs_diff': r6(np.abs(smalls[a] - smalls[b]).mean())})
+        motion.append({'a': a, 'b': b, 'a_base': bases[a], 'b_base': bases[b],
+                       'mean_abs_diff': r6(np.abs(smalls[a] - smalls[b]).mean())})
 
     geometry = []
-    shop = imread(os.path.join(SS, 'calib', 'shop_covenant.png'))
+    shop = imread(os.path.join(SS, 'calib', 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
     for name, (frame, want) in phone_frames(shop).items():
         stem = f'geometry/{name}.png'
         imwrite(os.path.join(out_dir, stem), frame)

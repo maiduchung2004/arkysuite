@@ -24,9 +24,9 @@ def main():
     v = e7bot.Vision()
     nr = v.numbers
 
-    cases = [(('live_20261115_960', 'skystone_24414.png'), (172656100, 24414)),
-             (('live_20261115_1280', 'gold_170080100.png'), (170080100, 23811)),
-             (('live_20261115_1280', 'gold_141930375_partial.png'), (141930375, 21169))]
+    cases = [(('regressions', 'skystone_24414.png'), (172656100, 24414)),
+             (('regressions', 'gold_170080100.png'), (170080100, 23811)),
+             (('regressions', 'gold_141930375_partial.png'), (141930375, 21169))]
     for path, want in cases:
         img = frame(*path)
         got = v.read_resources(img)
@@ -40,35 +40,35 @@ def main():
     # chụp gốc 12/12 (4 cỡ cửa sổ, và cửa sổ 1024px mô phỏng từ ảnh 1920x1080): ở đó phải đọc đúng 19,065.
     # TODO(base960): kiểm tra tạm, nới từ "đúng 19,844" -> chụp gốc một khung 1024x576 có dấu "+" cạnh số Skystone ở
     # lần chạy thật được duyệt tới (calib/, AGENTS.md 5.6) rồi đòi đọc đúng chính xác trên khung đó.
-    img = frame('live_20261117_1024', 'sky_19844_plus_sign.png')
+    img = frame('regressions', 'sky_19844_plus_sign.png')
     _, stone_box = v.resource_boxes(img)
     b, both = nr.glyphs.read(img, stone_box), nr.read(img, stone_box)
     results.append(('dấu "+" cạnh số Skystone không bị đọc thành "1": 19,844 hoặc không đọc (không bao giờ 119,844)',
                     b in (19844, None) and both in (19844, None), f'bộ đọc 2 {b} / cả hai {both}'))
-    native = [n for n in (f'shop_top_{s}.png' for s in NATIVE_SIZES) if os.path.isfile(os.path.join(CALIB, NATIVE, n))]
+    native = [n for n in (f'shop_top_fp_{s}.png' for s in NATIVE_SIZES) if os.path.isfile(os.path.join(CALIB, NATIVE, n))]
     if native:
         got = []
         for n in native:
             img = frame(NATIVE, n)
             _, stone_box = v.resource_boxes(img)
             got.append((nr.glyphs.read(img, stone_box), nr.read(img, stone_box)))
-        results.append((f'dấu "+" cạnh số Skystone, ảnh gốc {len(native)} cỡ cửa sổ: đọc đúng 19,065',
-                        len(native) == len(NATIVE_SIZES) and all(g == (19065, 19065) for g in got), str(got)))
+        results.append((f'dấu "+" cạnh số Skystone, ảnh gốc {len(native)} cỡ cửa sổ: đọc đúng 19,342',
+                        len(native) == len(NATIVE_SIZES) and all(g == (19342, 19342) for g in got), str(got)))
         got = []
-        for n in ('shop_top', 'shop_bottom'):
+        for n in ('shop_top_fp', 'shop_bottom'):
             src = cv2.imdecode(np.fromfile(os.path.join(CALIB, NATIVE, f'{n}_1920x1080.png'), dtype=np.uint8),
                                cv2.IMREAD_COLOR)
             img = simulate_window(src, 1024)
             _, stone_box = v.resource_boxes(img)
             got.append((nr.glyphs.read(img, stone_box), nr.read(img, stone_box)))
-        results.append(('dấu "+" cạnh số Skystone, cửa sổ 1024px mô phỏng từ ảnh gốc 1920x1080: đọc đúng 19,065',
-                        all(g == (19065, 19065) for g in got), str(got)))
+        results.append(('dấu "+" cạnh số Skystone, cửa sổ 1024px mô phỏng từ ảnh gốc 1920x1080: đọc đúng 19,342',
+                        all(g == (19342, 19342) for g in got), str(got)))
     else:
-        print('  (bỏ qua: không có ảnh gốc calib/native_20261212)')
+        print('  (bỏ qua: không có ảnh gốc calib/epic_seven_1.0.1053)')
     for name, want in (('gold_137542415_sky_20714.png', (137542415, 20714)),
                        ('gold_135974415_sky_20561.png', (135974415, 20561)),
                        ('gold_133068415_sky_20093.png', (133068415, 20093))):
-        got = v.read_resources(frame('live_20261117_1024', name))
+        got = v.read_resources(frame('regressions', name))
         results.append((f'cửa sổ 1024px (ảnh thật): đọc đúng {want}', got == want, str(got)))
 
     # 15/11: k-NN tách sai, đọc "17" mà vẫn chắc chắn -> bộ đọc 2 đọc đủ số -> phủ quyết (không nhận "17"). Ảnh lưu ở
@@ -76,7 +76,7 @@ def main():
     # không nhận số sai; cách phủ quyết được kiểm tra ngay dưới bằng k-NN giả chắc chắn đọc "17" trên khung thật.
     # TODO(base960): kiểm tra tạm, nới từ "k-NN đọc 17 chắc chắn" -> thay bằng khung chụp gốc ở khung chuẩn mới khi gặp
     # lại lỗi k-NN đọc thiếu chữ số trong lần chạy thật được duyệt.
-    img = frame('live_20261115_960', 'gold_171184100_knn17.png')
+    img = frame('regressions', 'gold_171184100_knn17.png')
     gold_box, _ = v.resource_boxes(img)
     knn, sure, _ = nr.read_knn_ex(img, gold_box)
     results.append(('khung k-NN từng đọc nhầm "17": không nhận số sai (171,184,100 hoặc không đọc)',
@@ -84,7 +84,7 @@ def main():
                     f'k-NN {knn} {sure} / B {nr.glyphs.read(img, gold_box)} / cả hai {nr.read(img, gold_box)}'))
 
     # quy tắc kết hợp: khác nhau -> không nhận; bộ đọc 2 không đọc được -> chỉ nhận khi đúng khít số dự kiến
-    img = frame('live_20261115_1280', 'gold_170080100.png')
+    img = frame('regressions', 'gold_170080100.png')
     gold_box, _ = v.resource_boxes(img)
     # phủ quyết: k-NN (giả) chắc chắn đọc "17", bộ đọc 2 thật đọc đủ 170,080,100 -> không nhận, kể cả khi dự kiến 17
     real_knn = nr.read_knn_ex
@@ -230,14 +230,14 @@ def main():
 
     # 14/12 (tablet 1728x1080 / 1440x1080): vệt nền tối (dưới WHITE_THRESHOLD) ngay sau chữ số cuối cùng từng bị
     # GlyphReader khớp nhầm thành chữ số '1' rồi loại cả số vì chiều cao sai -> vẫn đọc đúng số Gold.
-    syn = frame('live_20261115_1280', 'gold_170080100.png').copy()
+    syn = frame('regressions', 'gold_170080100.png').copy()
     gbox, _ = v.resource_boxes(syn)
     gx0, gy0, gx1, gy1 = gbox
     syn[gy0 + 2:gy1 - 2, gx1 - 5:gx1 - 2] = 45
     results.append(('vệt nền tối sau chữ số cuối không làm GlyphReader trượt số',
                     nr.glyphs.read(syn, gbox) == 170080100 and nr.read(syn, gbox) == 170080100,
                     f'glyph={nr.glyphs.read(syn, gbox)} read={nr.read(syn, gbox)}'))
-    dark_bg = os.path.join(CALIB, NATIVE.replace('native_20261212', 'native_bs_20261213'), 'shop_gold_dark_bg_1728x1080.png')
+    dark_bg = os.path.join(CALIB, NATIVE, 'shop_gold_dark_bg_1728x1080.png')
     if os.path.isfile(dark_bg):
         src = cv2.imdecode(np.fromfile(dark_bg, dtype=np.uint8), cv2.IMREAD_COLOR)
         ch = round(src.shape[1] * 9 / 16)

@@ -160,7 +160,7 @@
     <string name="unknown_value">?</string>
     <string name="share_title">Chia sẻ dữ liệu chẩn đoán</string>
     <string name="msg_starting">Đang chuẩn bị...</string>
-    <string name="onb_finish">Xong. Bấm Mở bảng nổi, cho phép chia sẻ màn hình, mở màn của tool đang chọn trong game (Secret Shop, hoặc sự kiện Artena\'s Idle Forge) rồi bấm Bắt đầu trên bảng nổi.</string>
+    <string name="onb_finish">Xong. Bấm Mở bảng nổi, cho phép chia sẻ màn hình, mở màn của tool đang chọn trong game rồi bấm Bắt đầu trên bảng nổi.</string>
 
     <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Shop</string>
@@ -240,7 +240,7 @@
     <string name="desc_plays_idle_forge">Tự chơi sự kiện Idle Forge</string>
     <string name="cd_tool_running">đang chạy</string>
     <string name="msg_tool_busy">Đang chạy: hãy dừng trước khi đổi tool.</string>
-    <string name="about_tools">Tool: Secret Shop (mua Covenant, Mystic và Friendship) và Artena\'s Idle Forge (chơi sự kiện cùng tên).</string>
+    <string name="about_tools">Tool: Secret Shop (mua Covenant, Mystic và Friendship), Artena\'s Idle Forge (chơi sự kiện cùng tên) và Auto Repeat Battle (tự động đánh lại ải hoặc Cốt truyện).</string>
     <string name="onb_missing">Còn bước bắt buộc chưa xong: bấm Hoàn tất để quay lại bước đầu tiên còn thiếu.</string>
     <string name="btn_settings_short">Cài đặt</string>
     <string name="status_stopping_step">Đang làm nốt bước này...</string>
@@ -374,4 +374,63 @@
     <string name="err_minutes">Số phút, hoặc để trống nếu không giới hạn.</string>
     <string name="err_sell_at">Số món (số nguyên), hoặc để trống.</string>
     <string name="msg_no_limit_panel">Chưa đặt giới hạn refresh / Skystone: tool sẽ chạy tới khi bấm Dừng hoặc hết tài nguyên. Bấm Bắt đầu lần nữa để vẫn chạy.</string>
+
+    <!-- Auto Repeat Battle (BattleBot) -->
+    <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
+    <string name="tab_battle">Trận đấu</string>
+    <string name="group_battle">Chiến đấu</string>
+    <string name="desc_repeat_battle">Tự động đánh lại ải hoặc Cốt truyện</string>
+    <string name="battle_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro trong Arkysuite.</string>
+    <string name="battle_hint">Mở màn chuẩn bị vào ải hoặc màn xếp đội trong game rồi bấm Bắt đầu trên bảng nổi.</string>
+    <string name="battle_plan">Số trận: %1$s · %2$s</string>
+    <string name="battle_mode_repeat">Lặp một bàn</string>
+    <string name="battle_mode_story">Cốt truyện</string>
+    <string name="battle_tile_runs">Trận %1$s</string>
+    <string name="battle_tile_leif">Leif %1$s</string>
+    <string name="sec_battle_mode">Chế độ</string>
+    <string name="opt_battle_story">Chế độ Cốt truyện</string>
+    <string name="tip_battle_story">Tự bỏ qua hội thoại Cốt truyện và tự đánh qua các màn.</string>
+    <string name="opt_battle_auto_on">Giữ tự đánh (Auto)</string>
+    <string name="sec_battle_limits">Giới hạn &amp; Năng lượng</string>
+    <string name="lbl_battle_runs">Số trận (0 = vô hạn)</string>
+    <string name="lbl_battle_max_minutes">Dừng sau (phút)</string>
+    <string name="lbl_battle_minutes">Giới hạn mỗi trận (phút)</string>
+    <string name="opt_battle_buy_leif">Mua năng lượng bằng Leif</string>
+    <string name="lbl_battle_max_leif">Leif tối đa</string>
+    <string name="err_battle_runs">Số nguyên từ 0 trở lên, hoặc để trống.</string>
+    <string name="err_battle_max_leif">Số nguyên từ 1 trở lên.</string>
+    <string name="err_battle_minutes">Số nguyên từ 1 trở lên.</string>
+    <string name="err_battle_max_minutes">Số nguyên từ 0 trở lên, hoặc để trống.</string>
+    <string name="msg_battle_limits_help">• Số trận: số trận cần đánh xong. Để trống hoặc 0 để chạy vô hạn.\n• Dừng sau (phút): tự dừng sau ngần ấy phút. Để trống hoặc 0 để không giới hạn.\n• Giới hạn mỗi trận (phút): dừng nếu một trận kéo dài quá mức này (mặc định 10).\n• Mua năng lượng bằng Leif: tự dùng Leif khi hết năng lượng, tối đa theo Leif tối đa.</string>
+    <string name="hist_row_battle">Trận %1$s · Leif %2$s</string>
+    <string name="log_battle_summary">Tổng kết: %1$s trận · %2$s Leif · %3$s</string>
+    <string name="status_stopping_battle">Đang đánh nốt trận này…</string>
+    <string name="stop_battle_done">Đã chạy xong các trận.</string>
+    <string name="stop_battle_energy">Hết năng lượng (đã đạt giới hạn Leif hoặc chưa bật mua Leif).</string>
+    <string name="err_battle_failed">Trận đấu thất bại: đã dừng.</string>
+    <string name="err_battle_timeout">Trận đấu quá thời gian: đã dừng.</string>
+    <string name="err_battle_unknown">Không nhận ra màn hình trận đấu: đã dừng.</string>
+    <string name="err_battle_auto">Chế độ tự đánh chưa bật: đã dừng.</string>
+    <string name="wait_battle_game">Đang chờ Epic Seven (%1$s).</string>
+    <string name="log_battle_stop_requested">Sẽ dừng sau trận này.</string>
+    <string name="log_battle_game_back">Đã quay lại game.</string>
+    <string name="log_battle_popup_closed">Đã đóng bảng thưởng.</string>
+    <string name="log_battle_bought_leif">Leif đã dùng: %1$s.</string>
+    <string name="log_battle_ready_auto_on">Đã bật AUTO trước trận.</string>
+    <string name="log_battle_story_team_wait">Xếp đủ đội hình để tiếp tục.</string>
+    <string name="log_battle_story_team_resumed">Đội hình đã sẵn sàng, tiếp tục.</string>
+    <string name="log_battle_reconnected">Đã kết nối lại.</string>
+    <string name="log_battle_connection_lost">Mất kết nối.</string>
+    <string name="log_battle_connection_unlocked">Đã đóng thông báo kết nối.</string>
+    <string name="log_battle_story_team_full">Đội hình Cốt truyện đã sẵn sàng.</string>
+    <string name="log_battle_skip">Đã bỏ qua hội thoại.</string>
+    <string name="log_battle_friend_cancel">Đã đóng lời mời kết bạn.</string>
+    <string name="log_battle_stop_exploring">Đã kết thúc khám phá.</string>
+    <string name="log_battle_clear_portal">Đã vào cổng ra.</string>
+    <string name="log_battle_friendly_dir">Hướng đi: %1$s.</string>
+    <string name="log_battle_no_supporter">Chưa chọn người hỗ trợ.</string>
+    <string name="log_battle_next_stage">Đang sang bàn kế tiếp.</string>
+    <string name="log_battle_quick_off">Đã tắt Quick Battling.</string>
+    <string name="log_battle_won">Số trận thắng: %1$s.</string>
+    <string name="log_battle_auto_on">Đã bật AUTO trong trận.</string>
 </resources>

@@ -8,7 +8,7 @@ from _common import Done, FakeWindow, e7bot, load_frame, report, temp_logs
 def make_bot(cursor):
     """cursor(t) -> vị trí chuột trên game (hoặc None) tại giây thứ t kể từ khi tạo bot."""
     temp_logs()
-    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     t0 = time.time()
     win.cursor_on_game = lambda: cursor(time.time() - t0)
     logs, states = [], []
@@ -85,7 +85,7 @@ def main():
 
     # đang chờ chuột thì người dùng đóng popup mua -> không bấm Confirm vào màn hình khác
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
-    win.frames['popup'] = load_frame(f'{e7bot.ROOT}/calib/popup_buy.png')
+    win.frames['popup'] = load_frame(f'{e7bot.ROOT}/calib/epic_seven_1.0.1053/popup_buy_friendship_960x540.png')
     win.pos = 'popup'
     bot.watch_pointer()
     time.sleep(0.1)
@@ -134,7 +134,7 @@ def main():
 
     # bấm Dừng khi bot đang chờ cửa sổ game bị thu nhỏ -> dừng theo yêu cầu, không phải lỗi
     temp_logs()
-    win = FakeWindow('shop_friendship.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     win.minimized = lambda: True
     win.capture = lambda: None
     out = {}

@@ -244,6 +244,7 @@ class Page:
         self.proc, self.frame, self.state, self.note = None, None, {}, 'not_open'      # note: khoá chữ của dòng trạng thái
         self.code = None                            # mã thoát của lần chạy trước (thông tin kỹ thuật khi báo lỗi)
         self.text = ('', {})                        # lời báo ở chỗ của tool khi nó không chạy: (khoá chữ, tham số), xem ended
+        self.hovered = False
         self.row = tk.Frame(hub.menu, cursor='hand2')
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
@@ -252,7 +253,7 @@ class Page:
         dark = hub.load_icon(icon)
         self.icons = {'dark': dark, 'light': hub.load_icon(icon.replace('_{}', '_light_{}')) or dark}
         self.image = tk.Label(self.row, image=self.icons[hub.cfg['theme']], bd=0, width=hub.px(34))
-        self.image.pack(side='left', padx=hub.px(6), pady=hub.px(8))
+        self.image.pack(side='left', padx=hub.px(6), pady=hub.px(5))
         box = tk.Frame(self.row)
         box.pack(side='left', fill='x', expand=True, padx=(0, hub.px(10)))
         self.title = tk.Label(box, text=name, font=(FONT + ' Semibold', 10), anchor='w', bd=0, pady=0)
@@ -261,10 +262,23 @@ class Page:
                               wraplength=hub.px(MENU_W - 59))      # trừ vạch đánh dấu, biểu tượng và lề
         self.label.pack(fill='x')
         self.parts = (self.row, self.image, box, self.title, self.label)
-        for w in self.parts:
+        for w in (*self.parts, self.mark):
             w.bind('<Button-1>', lambda e: hub.select(self))
-        self.row.bind('<Enter>', lambda e: self.paint(True))
-        self.row.bind('<Leave>', lambda e: self.paint())
+            w.bind('<Enter>', self._on_enter)
+            w.bind('<Leave>', self._on_leave)
+
+    def _on_enter(self, _event=None):
+        if not self.hovered:
+            self.hovered = True
+            self.paint()
+
+    def _on_leave(self, event):
+        w = self.row.winfo_containing(event.x_root, event.y_root)
+        if w is not None and (w is self.row or str(w).startswith(str(self.row) + '.')):
+            return
+        if self.hovered:
+            self.hovered = False
+            self.paint()
 
     @property
     def ready(self):
@@ -275,8 +289,9 @@ class Page:
         """Tool đã dừng vì lỗi và chưa mở lại (khung thông báo có nút Báo lỗi này)."""
         return self.proc is None and self.text[0] == 'error'
 
-    def paint(self, hover=False):
+    def paint(self, hover=None):
         c, here = self.hub.colors, self.hub.page is self
+        hover = self.hovered if hover is None else hover
         back = c['bg'] if here else c['hover'] if hover else c['menu']
         for w in self.parts:
             w.configure(bg=back)

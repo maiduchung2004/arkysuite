@@ -9,7 +9,10 @@ import time
 from _common import CALIB, e7bot, load_frame, report
 
 load = lambda name: load_frame(os.path.join(CALIB, name))   # noqa: E731
-COV, COV_SOLD, FP = load('shop_covenant.png'), load('shop_covenant_sold.png'), load('shop_friendship.png')
+COV = load('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png')
+COV_SOLD = load('epic_seven_1.0.1053/shop_top_covenant_sold_960x540.png')
+FP = load('epic_seven_1.0.1053/shop_top_fp_960x540.png')
+BASE = load('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png')
 X0 = 318                                    # các dòng của danh sách nằm từ x=318 sang phải
 # dòng 1 bắt đầu ở y=68 (đồng vàng dòng 1 ở y=71 trên ảnh thu về khung chuẩn), dòng sau cách 109 (đồng vàng y 71 -> 180)
 
@@ -30,15 +33,15 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
     state = {'cov': True, 'fp': not fp_sold, 'bought_at': None}
 
     def frame():
-        im = COV.copy()
-        put(im, 1, band(COV if state['cov'] else COV_SOLD, 1))
-        fp_band = band(FP, 1).copy()
+        im = BASE.copy()
+        put(im, 1, band(COV, 4) if state['cov'] else band(COV_SOLD, 3))
+        fp_band = band(FP, 2).copy()
         if not state['fp']:
-            fp_band[30:80, 796 - X0:934 - X0] = band(COV_SOLD, 1)[30:80, 796 - X0:934 - X0]   # nút Buy xám
+            fp_band[30:80, 796 - X0:934 - X0] = band(COV_SOLD, 3)[30:80, 796 - X0:934 - X0]   # nút Buy xám
         put(im, 2, fp_band)
         if state['bought_at'] and time.time() - state['bought_at'] < transient_secs:
             if transient == 'dim':
-                im[211:251, 796:934] = COV_SOLD[102:142, 796:934]       # nút Buy x 796-934
+                im[211:251, 796:934] = COV_SOLD[320:360, 796:934]       # nút Buy x 796-934
             elif transient == 'cover':
                 im[179:288, 328:e7bot.BASE_W] = (225, 225, 225)
         return im

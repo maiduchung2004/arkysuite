@@ -172,7 +172,7 @@
     <string name="unknown_value">?</string>
     <string name="share_title">Share diagnostics</string>
     <string name="msg_starting">Preparing...</string>
-    <string name="onb_finish">All set. Tap Start overlay, allow screen sharing, open the screen of the selected tool in the game (the Secret Shop, or the Artena\'s Idle Forge event), then tap Start on the floating panel.</string>
+    <string name="onb_finish">All set. Tap Start overlay, allow screen sharing, open the screen of the selected tool in the game, then tap Start on the floating panel.</string>
 
     <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Shop</string>
@@ -256,7 +256,7 @@
     <string name="cd_tool_running">running</string>
     <string name="dropdown_value" translatable="false">%1$s ▾</string>
     <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
-    <string name="about_tools">Tools: Secret Shop (buys Covenant, Mystic and Friendship items) and Artena\'s Idle Forge (plays the event of the same name).</string>
+    <string name="about_tools">Tools: Secret Shop (buys Covenant, Mystic and Friendship items), Artena\'s Idle Forge (plays the event of the same name), and Auto Repeat Battle (repeats stages or Story).</string>
     <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
     <string name="btn_settings_short">Settings</string>
     <string name="status_stopping_step">Finishing the current step...</string>
@@ -390,4 +390,64 @@
     <string name="err_minutes">A number of minutes, or blank for no limit.</string>
     <string name="err_sell_at">A whole number of items, or blank.</string>
     <string name="msg_no_limit_panel">No refresh or Skystone limit is set: the run goes on until you press Stop or run out of resources. Tap Start again to run anyway.</string>
+
+    <!-- Auto Repeat Battle (BattleBot) -->
+    <string name="tool_repeat_battle" translatable="false">Auto Repeat Battle</string>
+    <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
+    <string name="tab_battle">Battle</string>
+    <string name="group_battle">Battle</string>
+    <string name="desc_repeat_battle">Repeats stages or Story automatically</string>
+    <string name="battle_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
+    <string name="battle_hint">Open the stage ready screen or team screen in the game, then tap Start on the floating panel.</string>
+    <string name="battle_plan">Runs: %1$s · %2$s</string>
+    <string name="battle_mode_repeat">Repeat stage</string>
+    <string name="battle_mode_story">Story</string>
+    <string name="battle_tile_runs">Runs %1$s</string>
+    <string name="battle_tile_leif">Leif %1$s</string>
+    <string name="sec_battle_mode">Mode</string>
+    <string name="opt_battle_story">Story mode</string>
+    <string name="tip_battle_story">Skip Story dialogues and tap through battle stages automatically.</string>
+    <string name="opt_battle_auto_on">Keep Auto battle on</string>
+    <string name="sec_battle_limits">Limits &amp; Energy</string>
+    <string name="lbl_battle_runs">Runs (0 = unlimited)</string>
+    <string name="lbl_battle_max_minutes">Stop after (minutes)</string>
+    <string name="lbl_battle_minutes">Battle timeout (minutes)</string>
+    <string name="opt_battle_buy_leif">Buy energy with Leif</string>
+    <string name="lbl_battle_max_leif">Max Leif</string>
+    <string name="err_battle_runs">Whole number 0 or more, or leave blank.</string>
+    <string name="err_battle_max_leif">Whole number 1 or more.</string>
+    <string name="err_battle_minutes">Whole number 1 or more.</string>
+    <string name="err_battle_max_minutes">Whole number 0 or more, or leave blank.</string>
+    <string name="msg_battle_limits_help">• Runs: number of battles to complete. Leave blank or 0 for unlimited.\n• Stop after (minutes): stop the run after this many minutes. Leave blank or 0 for no limit.\n• Battle timeout (minutes): stop if a single battle takes longer than this (default 10).\n• Buy energy with Leif: automatically use Leif when out of energy, up to Max Leif.</string>
+    <string name="hist_row_battle">Runs %1$s · Leif %2$s</string>
+    <string name="log_battle_summary">Summary: %1$s runs · %2$s Leif · %3$s</string>
+    <string name="status_stopping_battle">Stopping after this battle…</string>
+    <string name="stop_battle_done">Battle runs finished.</string>
+    <string name="stop_battle_energy">Out of energy (Leif limit reached or buy Leif is off).</string>
+    <string name="err_battle_failed">Battle failed: stopped.</string>
+    <string name="err_battle_timeout">Battle timed out: stopped.</string>
+    <string name="err_battle_unknown">Unknown battle screen: stopped.</string>
+    <string name="err_battle_auto">Auto battle is not active: stopped.</string>
+    <string name="wait_battle_game">Waiting for Epic Seven (%1$s).</string>
+    <string name="log_battle_stop_requested">Stopping after this battle.</string>
+    <string name="log_battle_game_back">Game back in front.</string>
+    <string name="log_battle_popup_closed">Closed the reward screen.</string>
+    <string name="log_battle_bought_leif">Leif used: %1$s.</string>
+    <string name="log_battle_ready_auto_on">Turned on AUTO before starting.</string>
+    <string name="log_battle_story_team_wait">Fill the empty team slots to continue.</string>
+    <string name="log_battle_story_team_resumed">Team ready, continuing.</string>
+    <string name="log_battle_reconnected">Reconnected.</string>
+    <string name="log_battle_connection_lost">Connection lost.</string>
+    <string name="log_battle_connection_unlocked">Closed the connection notice.</string>
+    <string name="log_battle_story_team_full">Story team ready.</string>
+    <string name="log_battle_skip">Skipped dialogue.</string>
+    <string name="log_battle_friend_cancel">Closed the friend request.</string>
+    <string name="log_battle_stop_exploring">Finished exploring.</string>
+    <string name="log_battle_clear_portal">Entered the exit portal.</string>
+    <string name="log_battle_friendly_dir">Direction: %1$s.</string>
+    <string name="log_battle_no_supporter">No supporter selected.</string>
+    <string name="log_battle_next_stage">Moving to the next stage.</string>
+    <string name="log_battle_quick_off">Turned off Quick Battling.</string>
+    <string name="log_battle_won">Battles won: %1$s.</string>
+    <string name="log_battle_auto_on">Turned on AUTO in battle.</string>
 </resources>

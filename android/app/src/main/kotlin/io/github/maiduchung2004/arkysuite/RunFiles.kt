@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import io.github.maiduchung2004.arkysuite.core.battle.BattleStats
 import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -34,8 +35,8 @@ object RunFiles {
     /** history.csv before Idle Forge: still read (a row without "tool" is Secret Shop) and upgraded on append. */
     const val HISTORY_HEADER_V1 =
         "started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified"
-    /** One file for both tools: the Secret Shop columns, then "tool" ([Tool.key]) and the Idle Forge counters. */
-    const val HISTORY_HEADER = HISTORY_HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests"
+    /** One file for all tools: the Secret Shop columns, then "tool" ([Tool.key]), Idle Forge, and Repeat Battle counters. */
+    const val HISTORY_HEADER = HISTORY_HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests,battle_runs,battle_leif"
 
     fun newRunId(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
@@ -70,7 +71,7 @@ object RunFiles {
         val minutes = String.format(Locale.US, "%.1f", ((s.endMs ?: clockNow) - s.startMs).coerceAtLeast(0) / 60000.0)
         val row = listOf(runId, minutes, s.refreshes, s.skystoneSpent, s.goldSpent, s.bought[Item.COVENANT] ?: 0,
             s.bought[Item.MYSTIC] ?: 0, s.bought[Item.FRIENDSHIP] ?: 0, reasonKey, s.unverified).joinToString(",") +
-            "," + Tool.SECRET_SHOP.key + ",,,,,,,"
+            "," + Tool.SECRET_SHOP.key + ",,,,,,,,,"
         appendRow(ctx, row)
     }
 
@@ -78,7 +79,15 @@ object RunFiles {
     fun appendForgeHistory(ctx: Context, runId: String, s: ForgeStats, reasonKey: String) {
         val minutes = String.format(Locale.US, "%.1f", s.elapsedMs(MonotonicClock) / 60000.0)
         val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.IDLE_FORGE.key, s.sold, s.upgrades,
-            s.fevers, s.challenges, s.challengeFails, s.missions, s.requests).joinToString(",")
+            s.fevers, s.challenges, s.challengeFails, s.missions, s.requests, "", "").joinToString(",")
+        appendRow(ctx, row)
+    }
+
+    /** Append one Repeat Battle run to history.csv. */
+    fun appendBattleHistory(ctx: Context, runId: String, s: BattleStats, reasonKey: String, elapsedMs: Long) {
+        val minutes = String.format(Locale.US, "%.1f", elapsedMs.coerceAtLeast(0L) / 60000.0)
+        val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.REPEAT_BATTLE.key,
+            "", "", "", "", "", "", "", s.runs, s.leif).joinToString(",")
         appendRow(ctx, row)
     }
 

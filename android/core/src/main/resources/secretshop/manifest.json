@@ -7,9 +7,9 @@
    "w": 24,
    "h": 24,
    "c": 3,
-   "bgr_md5": "a62dde121090554319b34eff681440dd",
+   "bgr_md5": "457d496a9178f3d61e368f1fd06b498e",
    "source": "secret-shop/assets/coin.png",
-   "source_sha256": "1530f036f0c3286511f324b281ccc06f52b718433145041a3dfefad2057951b5"
+   "source_sha256": "7486fd96a78c2d8cf107db598c8dab76209c6ae68b4c2a86bdfe8c19f680fb05"
   },
   "conn_retry.img": {
    "w": 86,
@@ -23,9 +23,9 @@
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "117c4407c5ba189c753270f2439a8f43",
+   "bgr_md5": "ee9c2896273851036b257f997fc9977a",
    "source": "secret-shop/assets/covenant.png",
-   "source_sha256": "e89b6458a3c7768c971f840c090bf2be74be796a12b3230482117d10a707f0cb"
+   "source_sha256": "caa166713a92ec890b42ec5e105d71ec0c24f3c5a621d0af02eb4f87cf53b5de"
   },
   "friendship.img": {
    "w": 57,
@@ -39,90 +39,90 @@
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "233e158ffc474303e67b772c86597ae8",
+   "bgr_md5": "b0c5dab8629f569c752fb62e76a4d831",
    "source": "secret-shop/assets/mystic.png",
-   "source_sha256": "b2ffc33a451b2f7b4db7235fedf01ccaece83feb851a1542e55e5228d9c93b78"
+   "source_sha256": "85e07e5e76fd31b541e5fdab6a9bbe6ad2e9bbe5483f476b2031518df5d9758c"
   },
   "popup_buy.img": {
    "w": 272,
    "h": 26,
    "c": 3,
-   "bgr_md5": "67441333543f4c4497a2f9813a4284d8",
+   "bgr_md5": "7092cb830e5277ee69b52936b1f48a2d",
    "source": "secret-shop/assets/popup_buy.png",
-   "source_sha256": "376f3756043e72c7c517e46c447c4d95a0f78e499acadc525912e82ffa0de464"
+   "source_sha256": "d15ff3b8208081399dc59c4b6c74f70cb767aa1cb14f9c75924e574250b32af6"
   },
   "popup_refresh.img": {
    "w": 170,
    "h": 26,
    "c": 3,
-   "bgr_md5": "a41602d74af762e3a58febb88b3b48aa",
+   "bgr_md5": "786c11a3fb21a4b886c612301a02378c",
    "source": "secret-shop/assets/popup_refresh.png",
-   "source_sha256": "07bb617ee32294df9e534bb7c87e4375bee5b1e94d32e1d08973f4eade9c8fa4"
+   "source_sha256": "08853ef54b6d8de6f83b8794974bae0774d4c92086f80fa619a2bbd04d81d322"
   },
   "res_gold.img": {
    "w": 18,
    "h": 18,
    "c": 3,
-   "bgr_md5": "20e69e1883852166293a05b0e862d0a9",
+   "bgr_md5": "7445ddebd8d3f88c28e774767bf0161c",
    "source": "secret-shop/assets/res_gold.png",
-   "source_sha256": "b7362dd9b55aa69f26b3f5d3435f5f7b693ade6291557f3842f17fca9f66eb83"
+   "source_sha256": "896a9dd1e7a19da3d04de0fa1e982a335780073b121d7db8b3e160f8b8646eaf"
   },
   "res_stone.img": {
    "w": 17,
    "h": 19,
    "c": 3,
-   "bgr_md5": "70143b51c1c2033a9ffea940e0bfe173",
+   "bgr_md5": "57c7cb1765061f9dc0c120f6ea3ea25f",
    "source": "secret-shop/assets/res_stone.png",
-   "source_sha256": "7d922b6b893d69398f8b1e00d7179549481927f343e645a4c56b39f09b09cea7"
+   "source_sha256": "284d2d0284ec0fee527a510cd5207e8f14f20f310e452e8849c5976b501336dd"
   },
   "screen_shop.img": {
    "w": 126,
    "h": 32,
    "c": 3,
-   "bgr_md5": "5d3fa1e252c2d69f2ecbcc0930edafd3",
+   "bgr_md5": "be88a73220a1b903e5f29f20cac6eaa9",
    "source": "secret-shop/assets/screen_shop.png",
-   "source_sha256": "3b76988e3ec7148148eee2eb79e0b9f592f769135c04d720659222e45695a3f4"
+   "source_sha256": "6f72b7039392d98fc864c99e1cd00b6e741bfbd3f995e324932c8c3e714331bd"
   },
   "popup_covenant_096.img": {
    "w": 55,
    "h": 55,
    "c": 3,
-   "bgr_md5": "b21048a512662c9d1699689d5c473ee8",
+   "bgr_md5": "56925f5268a05b86dafe3697dda82bf0",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=0.96, INTER_AREA)"
   },
   "popup_covenant_100.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "117c4407c5ba189c753270f2439a8f43",
+   "bgr_md5": "ee9c2896273851036b257f997fc9977a",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=1.0, INTER_AREA)"
   },
   "popup_covenant_104.img": {
    "w": 59,
    "h": 59,
    "c": 3,
-   "bgr_md5": "a8fd6e4c152e3fff01ab6031a3e14014",
+   "bgr_md5": "e44fc6f4dd618b08cbab8d2e0f8fafa1",
    "source": "cv2.resize(secret-shop/assets/covenant.png, fx=fy=1.04, INTER_AREA)"
   },
   "popup_mystic_096.img": {
    "w": 55,
    "h": 55,
    "c": 3,
-   "bgr_md5": "1c19235939225972e3811069b6256b3b",
+   "bgr_md5": "8298b01b13f4070270e47108289719e5",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=0.96, INTER_AREA)"
   },
   "popup_mystic_100.img": {
    "w": 57,
    "h": 57,
    "c": 3,
-   "bgr_md5": "233e158ffc474303e67b772c86597ae8",
+   "bgr_md5": "b0c5dab8629f569c752fb62e76a4d831",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=1.0, INTER_AREA)"
   },
   "popup_mystic_104.img": {
    "w": 59,
    "h": 59,
    "c": 3,
-   "bgr_md5": "3adcbc9983b16a936c660b1d3a19fe11",
+   "bgr_md5": "6b8fdb1c04d5ae8ef420316726ff20a7",
    "source": "cv2.resize(secret-shop/assets/mystic.png, fx=fy=1.04, INTER_AREA)"
   },
   "popup_friendship_096.img": {
@@ -147,16 +147,16 @@
    "source": "cv2.resize(secret-shop/assets/friendship.png, fx=fy=1.04, INTER_AREA)"
   },
   "digits.bin": {
-   "n": 2325,
+   "n": 3006,
    "dim": 192,
-   "x_md5": "080753f9eb9de9893f00d56e3063ad6f",
-   "y_md5": "16e7f8d7f3d2e7728bcc892e09f0c119",
-   "source_sha256": "8eb9310f64fb1bc85b81fa9f643657d3130dfac95dd636354dd12cf77bf8b73f"
+   "x_md5": "705dc20f471a5602ed824aa0e9a10a64",
+   "y_md5": "31bb1a00d154228a423b2c86f34017ff",
+   "source_sha256": "105e939d3f68f20765ac67f9001c852c78efac8e4c3ecbd3d80ffbbc82e7780d"
   },
   "glyphs.bin": {
-   "count": 47,
-   "pixels_md5": "27dab74edfc03333fd93f0b7fc48750a",
-   "source_sha256": "e13456d6cfa98ac9763130e97d186193d1854867a022a81a62dce9da46ee165d"
+   "count": 33,
+   "pixels_md5": "ca4ab4818c2a5eacbbe8550d45bc44df",
+   "source_sha256": "63aaa911539b772090306633dd0bf49635e3fd97b733d4cc6aa88a42ed6a64ae"
   }
  }
 }

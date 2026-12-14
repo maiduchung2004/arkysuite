@@ -37,7 +37,8 @@ class GeometryTest {
         assertTrue(!v.wide)
         val rows = FrameNormalizer.HUD_ROWS
         var n = 0
-        for (e in doc["images"].arr().take(40)) {
+        for (e in doc["images"].arr()) {
+            if (n >= 40) break
             val m = e.obj()
             val gold = m["truth"]?.obj()?.get("gold").long() ?: continue
             val base = VisionFixtures.png(m["base"] as String)

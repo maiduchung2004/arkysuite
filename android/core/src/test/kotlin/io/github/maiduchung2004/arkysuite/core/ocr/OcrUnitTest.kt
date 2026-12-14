@@ -27,7 +27,7 @@ class OcrUnitTest {
     @Test
     fun knnSplitIsVetoedByGlyphReader() {
         // 15/11, 960 px window: kNN splits "171,184,100" into "17" and is sure; the glyph reader reads it all
-        val img = frame("live_20261115_960/gold_171184100_knn17.png")
+        val img = frame("regressions/gold_171184100_knn17.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(img)!!.first
         val k = v.numbers.readKnnEx(img, box)
@@ -69,7 +69,7 @@ class OcrUnitTest {
         // a fade that takes the last group of "138,191,818" below WHITE_THRESHOLD but not the rest: kNN no longer sees
         // it and reads "138,191"; the cut keeps the dimmed digits in the box (CUT_THRESHOLD), the glyph reader finds
         // them there and vetoes the read
-        val src = frame("shop_covenant.png")
+        val src = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
         val box = RealShopVision(assets).resourceBoxes(src)!!.first
         val lastComma = Segmenter.segment(src, box)!!.tokens.last { it is Token.Comma }
         val data = src.data.copyOf()
@@ -81,16 +81,16 @@ class OcrUnitTest {
         val v = RealShopVision(assets, wide = true)
         val cut = Segmenter.cutAfterNumber(img, box)
         val k = v.numbers.readKnnEx(img, cut)
-        assertEquals(138_191L, k.value)
+        assertEquals(210_685L, k.value)
         assertEquals(true, k.sure)
-        assertTrue(v.numbers.glyphs.read(img, cut) != 138_191L)
+        assertTrue(v.numbers.glyphs.read(img, cut) != 210_685L)
         assertNull(v.readResources(img).gold)
     }
 
     @Test
     fun plusSignIsNotAOne() {
         // 17/11, 1024 px window: the white "+" on the Skystone icon once read as "119,844"
-        val img = frame("live_20261117_1024/sky_19844_plus_sign.png")
+        val img = frame("regressions/sky_19844_plus_sign.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(img)!!.second
         assertEquals(19_844L, v.numbers.glyphs.read(img, box))
@@ -99,19 +99,19 @@ class OcrUnitTest {
 
     @Test
     fun acceptRules() {
-        val img = frame("shop_covenant.png")
+        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(img)!!.first
-        assertEquals(138_191_818L, v.numbers.readKnnEx(img, box).value)
+        assertEquals(210_685_606L, v.numbers.readKnnEx(img, box).value)
         fun reader(glyph: Long?) = NumberReader(assets.digits, StubGlyphs(assets.glyphs, glyph))
         // both readers agree -> value
-        assertEquals(138_191_818L, reader(138_191_818L).read(img, box))
+        assertEquals(210_685_606L, reader(210_685_606L).read(img, box))
         // glyph reader disagrees -> null, even when kNN equals the expected value
-        assertNull(reader(138_191_817L).read(img, box, accept = 138_191_818L))
+        assertNull(reader(210_685_605L).read(img, box, accept = 210_685_606L))
         // glyph reader reads nothing: accepted only when kNN equals the expected value
         assertNull(reader(null).read(img, box))
         assertNull(reader(null).read(img, box, accept = 1L))
-        assertEquals(138_191_818L, reader(null).read(img, box, accept = 138_191_818L))
+        assertEquals(210_685_606L, reader(null).read(img, box, accept = 210_685_606L))
     }
 
     /**
@@ -136,21 +136,21 @@ class OcrUnitTest {
     fun unsureKnnDigitAcceptedOnlyWhenGlyphReaderAgrees() {
         // 13/12, BlueStacks 1920 x 1080: a "5" of the Gold 0.012 from "6" (under MIN_MARGIN 0.02), the glyph reader
         // right and sure: read with AGREE_MARGIN 0.01 (ocr.py); null in the old rule. Here the "3" of 138,191,818 at 0.015
-        val img = frame("shop_covenant.png")
+        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
         val box = v0().resourceBoxes(img)!!.first
         fun reader(margin: Float, glyph: Long?) = NumberReader(knnWithMargin(img, box, 1, margin), StubGlyphs(assets.glyphs, glyph))
         val k = reader(0.015f, null).readKnnEx(img, box)
-        assertEquals(138_191_818L, k.value)
+        assertEquals(210_685_606L, k.value)
         assertEquals(false, k.sure)
         assertEquals(0.015, k.margins[1], 1e-4)
-        assertEquals(138_191_818L, reader(0.015f, 138_191_818L).read(img, box))
+        assertEquals(210_685_606L, reader(0.015f, 210_685_606L).read(img, box))
         // under AGREE_MARGIN: null even when both agree
-        assertNull(reader(0.005f, 138_191_818L).read(img, box))
+        assertNull(reader(0.005f, 210_685_606L).read(img, box))
         // the glyph reader reads another number or nothing: an unsure kNN is never accepted, even the expected value
-        assertNull(reader(0.015f, 138_191_817L).read(img, box, accept = 138_191_818L))
-        assertNull(reader(0.015f, null).read(img, box, accept = 138_191_818L))
+        assertNull(reader(0.015f, 210_685_605L).read(img, box, accept = 210_685_606L))
+        assertNull(reader(0.015f, null).read(img, box, accept = 210_685_606L))
         // sure kNN: the accept rule as before
-        assertEquals(138_191_818L, reader(0.05f, null).read(img, box, accept = 138_191_818L))
+        assertEquals(210_685_606L, reader(0.05f, null).read(img, box, accept = 210_685_606L))
     }
 
     @Test
@@ -158,18 +158,18 @@ class OcrUnitTest {
         // 13/12, BlueStacks 1512 x 1080, Gold 205,452,924 after 3 refreshes: the "5"s at kNN margin 0.009 / 0.023 from
         // "6", glyph margin 0.076 / 0.092 (GLYPH_SURE 0.06): read (ocr.py GLYPH_SURE); null in the old rule. Here the
         // "3" of 138,191,818 at kNN 0.005, under AGREE_MARGIN
-        val img = frame("shop_covenant.png")
+        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
         val box = v0().resourceBoxes(img)!!.first
         fun gaps(at1: Double) = List(9) { if (it == 1) at1 else 0.2 }
         fun reader(glyph: Long?, g: List<Double>?) =
             NumberReader(knnWithMargin(img, box, 1, 0.005f), StubGlyphs(assets.glyphs, glyph, g))
-        assertEquals(138_191_818L, reader(138_191_818L, gaps(0.07)).read(img, box))
+        assertEquals(210_685_606L, reader(210_685_606L, gaps(0.07)).read(img, box))
         // the glyph reader less sure of that digit, no glyph margins, another digit count or another number: null
-        assertNull(reader(138_191_818L, gaps(0.05)).read(img, box))
-        assertNull(reader(138_191_818L, null).read(img, box))
-        assertNull(reader(138_191_818L, gaps(0.07).dropLast(1)).read(img, box))
-        assertNull(reader(138_191_817L, gaps(0.07)).read(img, box, accept = 138_191_818L))
-        assertNull(reader(null, null).read(img, box, accept = 138_191_818L))
+        assertNull(reader(210_685_606L, gaps(0.05)).read(img, box))
+        assertNull(reader(210_685_606L, null).read(img, box))
+        assertNull(reader(210_685_606L, gaps(0.07).dropLast(1)).read(img, box))
+        assertNull(reader(210_685_605L, gaps(0.07)).read(img, box, accept = 210_685_606L))
+        assertNull(reader(null, null).read(img, box, accept = 210_685_606L))
         // the rule itself
         assertTrue(NumberReader.agrees(listOf(0.009, 0.003), listOf(0.076, 0.092)))
         assertTrue(NumberReader.agrees(listOf(0.012, 0.03), listOf(0.05, 0.05)))
@@ -192,7 +192,7 @@ class OcrUnitTest {
 
     @Test
     fun darkBackgroundTrailingGradientIgnoredByGlyphReader() {
-        val src = frame("shop_covenant.png")
+        val src = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(src)!!.first
         val data = src.data.copyOf()
@@ -203,7 +203,7 @@ class OcrUnitTest {
             }
         }
         val modified = Img(src.width, src.height, 3, data)
-        assertEquals(138_191_818L, v.numbers.glyphs.read(modified, box))
-        assertEquals(138_191_818L, v.numbers.read(modified, box))
+        assertEquals(210_685_606L, v.numbers.glyphs.read(modified, box))
+        assertEquals(210_685_606L, v.numbers.read(modified, box))
     }
 }

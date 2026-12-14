@@ -17,9 +17,9 @@ import build_assets
 def sources():
     """Mọi ảnh / thư mục calib build_assets.main() đọc."""
     b = build_assets
-    files = {*b.CALIB_TRUTH, *b.NATIVE_TRUTH, *b.GLYPH_LIVE, 'shop_covenant.png', 'shop_mystic.png',
-             'steam_scaled_960x540/connection_error_retry_960x540.png', 'live_20261114',
-             *(f'{b.NATIVE}/{n}_960x540.png' for n in ('shop_top', 'popup_buy', 'popup_refresh')),
+    files = {*b.CALIB_TRUTH, *b.NATIVE_TRUTH, *b.GLYPH_LIVE,
+             os.path.join(b.GAME_COMMON_CALIB, 'connection_error_retry_960x540.png'),
+             *(f'{b.NATIVE}/{n}_960x540.png' for n in ('shop_top_fp', 'shop_top_fp_covenant', 'shop_top_mystic', 'popup_buy_friendship', 'popup_refresh')),
              *(os.path.join('ui_icons', f) for f in b.UI_ICONS.values())}
     return sorted(files)
 

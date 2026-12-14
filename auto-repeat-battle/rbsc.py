@@ -49,7 +49,7 @@ START_BTN = (845, 495)
 # bàn có ô chọn độ khó (Hard, 26/11) đẩy supporter + công tắc AUTO xuống ~26 px -> vùng tìm cao hơn
 AUTO_REGION = (516, 382, 686, 463)
 NO_SUPPORTER_REGION = (516, 298, 686, 468)   # ô Supporter trống ở chỗ supporter + công tắc AUTO
-NO_SUPPORTER_ALLOWED_REGION = (545, 245, 665, 360)   # "Supporters cannot participate." (Hunt / Spirit Altar)
+NO_SUPPORTER_ALLOWED_REGION = (520, 346, 680, 411)   # "Supporters cannot participate." (Hunt / Spirit Altar)
 # Popup chật kho (Hero / Artifact / Equipment) trên màn Ready
 INV_TITLE_REGION = (335, 130, 625, 205)
 INV_BUTTONS_REGION = (220, 330, 740, 418)
@@ -58,7 +58,7 @@ CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
 CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
 CONN_UNLOCK_OK = (480, 388)
 # Màn Ready kiểu Story Team (nhãn xanh góc trên trái): chờ người dùng tự xếp đội
-STORY_TEAM_REGION = (105, 52, 250, 96)
+STORY_TEAM_REGION = (105, 52, 300, 96)
 STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)   # vùng 3 ô đội hình vàng nháy khi chưa xếp đủ tướng
 STORY_TEAM_YELLOW_PX = 500
 # Tự bật AUTO (khi bật tuỳ chọn Auto always on): định vị công tắc trên Ready và nút AUTO tắt trong trận
@@ -90,10 +90,10 @@ TRY_AGAIN_REGION = (824, 462, BASE_W, 533)
 LEAVE_LOBBY_REGION = (0, 452, 289, BASE_H)
 LEAVE_BTN = (81, 495)
 TRY_AGAIN = (884, 495)
-SUPPORTER_TITLE_REGION = (139, 39, 378, 115)
+SUPPORTER_TITLE_REGION = (139, 39, 416, 115)
 SELECT_TEAM_REGION = (730, 462, 895, BASE_H)
 SELECT_TEAM = (810, 498)
-SUPPORTER_LOADING_REGION = (298, 318, 567, 398)
+SUPPORTER_READY_HEART_REGION = (565, 137, 665, 230)
 # Màn thông tin bàn đánh (chọn bàn trong Episode): nút Ready -> Select Supporter -> màn xếp đội (đo 25/11)
 STAGE_READY_REGION = (765, 457, BASE_W, BASE_H)
 STAGE_ICONS_REGION = (586, 452, 766, BASE_H)
@@ -324,7 +324,7 @@ class Vision:
              'ready_auto_label', 'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
-             'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_loading',
+             'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_ready_heart',
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
              'skip_btn', 'skip_text', 'skip_buttons',
              'clear_portal', 'clear_portal_title', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
@@ -425,10 +425,8 @@ class Vision:
                 return 'story_team'
             return state
         if self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)) and \
-                self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)):
-            # đang tải danh sách supporter: chưa bấm Select Team (coi như đang chuyển cảnh)
-            if self.best(img, self.t['supporter_loading'], shift_reg(SUPPORTER_LOADING_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
-                return None
+                self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)) and \
+                self._bright_match(img, 'supporter_ready_heart', shift_reg(SUPPORTER_READY_HEART_REGION, dx_r, bw)):
             return 'supporter'
         # độ sáng chỉ xét ở nút Ready / View Story (popup phủ tối cả nút); 2 nút vuông nằm trên ảnh nền của bàn, nền tối
         # (Episode 3) làm chúng tối hơn mẫu dù không có popup
@@ -476,7 +474,7 @@ class Vision:
         if state == 'supporter':
             return (self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw))
                     and self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw))
-                    and self.best(img, self.t['supporter_loading'], shift_reg(SUPPORTER_LOADING_REGION, dx_c, bw))[0] < SCREEN_THRESHOLD)
+                    and self._bright_match(img, 'supporter_ready_heart', shift_reg(SUPPORTER_READY_HEART_REGION, dx_r, bw)))
         if state == 'stage':
             stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
             return ((self._bright_match(img, 'stage_ready', stage_reg)
@@ -1485,9 +1483,9 @@ def selftest():
     def load(*parts):
         return load_frame(os.path.join(CALIB, *parts))
 
-    ready, popup, other = load('native_bs_20261213', 'ready_story_background_battling_cleared_960x540.png'), \
-        load('native_bs_20261213', 'insufficient_energy_960x540.png'), \
-        load('native_bs_20261213', 'stage_info_story_scroll_cleared_960x540.png')
+    ready, popup, other = load('epic_seven_1.0.1053', 'ready_story_background_battling_cleared_960x540.png'), \
+        load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png'), \
+        load('epic_seven_1.0.1053', 'stage_info_story_scroll_cleared_960x540.png')
     info = v.energy_popup(popup)
     checks = {
         'ready: ready': v.ready_state(ready) == 'ready',
@@ -1514,40 +1512,47 @@ def selftest():
     plain[239:298, 293:358] = popup[239:298, 293:358]      # giữ lại icon Leif
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
-    # Ảnh đang đánh / di chuyển trong native_bs_20261213: không được nhận nhầm thành màn nút bấm
+    # Ảnh đang đánh / di chuyển trong epic_seven_1.0.1053: không được nhận nhầm thành màn nút bấm
     battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png',
                    'battle_repeat_1920x1080.png', 'explore_friendly_stage_auto_on_1920x1080.png')
-    wrong = [f'{n}: {v.screen(load("native_bs_20261213", n))}' for n in battle_imgs
-             if v.screen(load('native_bs_20261213', n)) is not None]
+    wrong = [f'{n}: {v.screen(load("epic_seven_1.0.1053", n))}' for n in battle_imgs
+             if v.screen(load('epic_seven_1.0.1053', n)) is not None]
     checks['battle: none recognized'] = not wrong
     for w in wrong:
         print('  wrong battle frame', w)
     # Popup thật khi bấm Start lúc thiếu Energy: tiêu đề "Insufficient Energy"
-    live = load('native_bs_20261213', 'insufficient_energy_960x540.png')
+    live = load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png')
     checks['insufficient: is_energy_popup'] = v.is_energy_popup(live)
     checks['insufficient: leif_selected'] = v.energy_popup(live).leif_selected
-    # Bản ghi vào màn xếp đội từ màn thông tin bàn đánh (25/11)
+    # Màn thông tin bàn và Select Supporter trên ảnh gốc 960x540
+    st_info = load('epic_seven_1.0.1053', 'stage_info_story_background_battling_cleared_960x540.png')
+    checks['stage info: stage'] = v.screen(st_info) == 'stage'
+    sup = load('epic_seven_1.0.1053', 'select_supporter_story_background_battling_cleared_960x540.png')
+    checks['supporter: screen'] = v.screen(sup) == 'supporter'
+    checks['supporter: is_screen'] = v.is_screen(sup, 'supporter')
+    # Bản ghi vào màn xếp đội từ màn thông tin bàn đánh (25/11) - tuỳ chọn nếu có ảnh cũ
     rec2 = os.path.join(CALIB, 'record_20261125_162412')
     want2 = {1: 'stage', 2: 'stage', 3: None, 4: 'supporter', 5: 'supporter', 7: 'ready'}
     for n, want in want2.items():
-        path = glob.glob(os.path.join(rec2, f'{n:04d}_*.png'))[0]
-        checks[f'stage record frame {n}: {want}'] = v.screen(load_frame(path)) == want
+        paths = glob.glob(os.path.join(rec2, f'{n:04d}_*.png'))
+        if paths:
+            checks[f'stage record frame {n}: {want}'] = v.screen(load_frame(paths[0])) == want
     # Popup "Friend" mời kết bạn với supporter (25/11): nhận là 'friend', không nhầm với popup mua Energy (cũng Cancel)
-    friend = load('native_bs_20261213', 'friend_request_960x540.png')
+    friend = load('epic_seven_1.0.1053', 'friend_request_960x540.png')
     checks['friend popup: friend'] = v.screen(friend) == 'friend'
     checks['energy popup: not friend'] = v.screen(popup) == 'energy_popup'
     # Màn xếp đội ở chế độ Quick Battling (25/11): nhận là 'quick', không phải 'ready' / màn lạ
-    quick = load('native_bs_20261213', 'quick_battling_960x540.png')
+    quick = load('epic_seven_1.0.1053', 'quick_battling_960x540.png')
     checks['quick battling: quick'] = v.screen(quick) == 'quick'
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
-    # Bàn Hard (26/11): ô chọn độ khó đẩy công tắc AUTO xuống thấp hơn
-    hard = load('live_20261126_hard', 'ready_hard.png')
+    # Bàn Hard (15/12): ô chọn độ khó đẩy công tắc AUTO xuống thấp hơn
+    hard = load('epic_seven_1.0.1053', 'ready_hard_auto_on_960x540.png')
     checks['hard stage: ready'] = v.screen(hard) == 'ready'
     checks['hard stage: auto on'] = v.auto_check(hard) == 'on'
-    # ... và màn CLEAR không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn
-    checks['hard stage: clear'] = v.screen(load('live_20261126_hard', 'clear_top.png')) == 'clear'
+    # Màn CLEAR Hunt (không có Stage Mission): chữ CLEAR nhỏ hơn, nằm cao hơn
+    checks['hunt: clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_hunt_1920x1080.png')) == 'clear'
     # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua; popup không được nhầm với dải mất kết nối
-    story = 'native_bs_20261213'
+    story = 'epic_seven_1.0.1053'
     scene = load(story, 'story_dialog_skip_960x540.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
     point = v.skip_point(scene)
@@ -1555,47 +1560,47 @@ def selftest():
     checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup_story_960x540.png')) == 'story_skip'
     # Màn thông tin bàn Episode 3 nền tối: thêm nút Trust Level bên trái 2 nút vuông
     checks['dark stage info: stage'] = v.screen(
-        load('native_bs_20261213', 'stage_info_dark_960x540.png')) == 'stage'
+        load('epic_seven_1.0.1053', 'stage_info_dark_960x540.png')) == 'stage'
     # Màn Ready chưa chọn supporter: không có công tắc AUTO -> vẫn chạy được
-    nosup = load('native_bs_20261213', 'ready_no_supporter_960x540.png')
+    nosup = load('epic_seven_1.0.1053', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
     checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
     checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
     # Popup "Hero Friendship Level Increase" đè lên màn MVP (25/11): phải nhận là 'tap_close', không phải màn MVP
-    pop = load('native_bs_20261213', 'friendship_level_up_960x540.png')
+    pop = load('epic_seven_1.0.1053', 'friendship_level_up_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
     # Bàn cốt truyện chưa qua lần đầu: nút "Start Quest" viền vàng thay cho "Start"
-    sq = load('native_bs_20261213', 'ready_start_quest_story_boss_uncleared_960x540.png')
+    sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_boss_uncleared_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
     checks['start quest: auto on'] = v.auto_check(sq) == 'on'
     # Bàn View Story + các màn Friendly Stage
     for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
-        checks[f'view story ({fname[:31]}): stage'] = v.screen(load('native_bs_20261213', fname)) == 'stage'
+        checks[f'view story ({fname[:31]}): stage'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'stage'
     for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
-        im_fs = load('native_bs_20261213', fname)
+        im_fs = load('epic_seven_1.0.1053', fname)
         d_fs = v.friendly_dir(im_fs)
         checks[f'{fname[:28]}: friendly_dir'] = v.screen(im_fs) == 'friendly_dir'
         checks[f'{fname[:28]}: red dir N'] = d_fs is not None and d_fs[0] == 'N' and d_fs[2] is True
-    im_de = load('native_bs_20261213', 'friendly_stage_dead_end_960x540.png')
+    im_de = load('epic_seven_1.0.1053', 'friendly_stage_dead_end_960x540.png')
     checks['friendly dead_end: W'] = v.screen(im_de) == 'friendly_dir' and (v.friendly_dir(im_de) or (None,))[0] == 'W'
-    checks['friendly clear_portal'] = v.screen(load('native_bs_20261213', 'friendly_stage_clear_portal_960x540.png')) == 'clear_portal'
+    checks['friendly clear_portal'] = v.screen(load('epic_seven_1.0.1053', 'friendly_stage_clear_portal_960x540.png')) == 'clear_portal'
     checks['friendly clear_portal_popup'] = v.screen(
-        load('native_bs_20261213', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
-    checks['friendly clear'] = v.screen(load('native_bs_20261213', 'clear_friendly_stage_960x540.png')) == 'clear'
+        load('epic_seven_1.0.1053', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
+    checks['friendly clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_friendly_stage_960x540.png')) == 'clear'
     # Hunt / Spirit Altar ("Supporters cannot participate."), popup chật kho, popup Connection Unlocked
     for fname in ('ready_hunt_960x540.png', 'ready_spirit_altar_960x540.png'):
-        im_ns = load('native_bs_20261213', fname)
+        im_ns = load('epic_seven_1.0.1053', fname)
         checks[f'{fname[:-12]}: ready'] = v.screen(im_ns) == 'ready'
         checks[f'{fname[:-12]}: no_supporter'] = v.auto_check(im_ns) == 'no_supporter'
     for fname in ('ready_insufficient_hero_inventory_960x540.png', 'ready_insufficient_artifact_inventory_960x540.png'):
-        checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('native_bs_20261213', fname)) == 'inventory_full'
+        checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
-        load('native_bs_20261213', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
-    st_im = load('native_bs_20261213', 'ready_story_team_960x540.png')
+        load('epic_seven_1.0.1053', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
+    st_im = load('epic_seven_1.0.1053', 'ready_story_team_960x540.png')
     checks['story team'] = v.screen(st_im) == 'story_team' and v.story_team_has_empty(st_im)
-    checks['battle auto off'] = v.battle_auto_off_point(load('native_bs_20261213', 'battle_auto_off_960x540.png')) is not None
-    checks['battle auto on: not off'] = v.battle_auto_off_point(load('native_bs_20261213', 'battle_auto_on_960x540.png')) is None
+    checks['battle auto off'] = v.battle_auto_off_point(load('epic_seven_1.0.1053', 'battle_auto_off_960x540.png')) is not None
+    checks['battle auto on: not off'] = v.battle_auto_off_point(load('epic_seven_1.0.1053', 'battle_auto_on_960x540.png')) is None
     checks['ready auto point'] = v.ready_auto_point(ready) == (642, 406)
     print(f'popup info: {info}')
     for name, ok in checks.items():
