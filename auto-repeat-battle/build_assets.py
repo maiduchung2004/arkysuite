@@ -92,6 +92,9 @@ CROPS = {
     'conn_unlock_ok': (N + 'connection_unlocked_960x540.png', (404, 362, 556, 414)),
     # màn Ready kiểu Story Team (phải tự xếp tướng): nhãn xanh "Story Team"
     'story_team_badge': (N + 'ready_story_team_960x540.png', (120, 62, 232, 86)),
+    # chữ "AUTO" trên màn Ready (định vị công tắc dù đang tắt) và nút AUTO đang tắt trong trận
+    'ready_auto_label': (N + 'ready_story_background_battling_cleared_960x540.png', (543, 394, 600, 418)),
+    'battle_auto_off': (N + 'battle_auto_off_960x540.png', (829, 14, 861, 42)),
 }
 
 

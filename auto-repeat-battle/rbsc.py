@@ -59,6 +59,15 @@ CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
 CONN_UNLOCK_OK = (480, 388)
 # Màn Ready kiểu Story Team (nhãn xanh góc trên trái): chờ người dùng tự xếp đội
 STORY_TEAM_REGION = (105, 52, 250, 96)
+STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)   # vùng 3 ô đội hình vàng nháy khi chưa xếp đủ tướng
+STORY_TEAM_YELLOW_PX = 500
+# Tự bật AUTO (khi bật tuỳ chọn Auto always on): định vị công tắc trên Ready và nút AUTO tắt trong trận
+READY_AUTO_DX = 99
+READY_AUTO_SPREAD = (8, 4)
+BATTLE_AUTO_REGION = (805, 0, 885, 60)
+BATTLE_AUTO_THRESHOLD = 0.90
+BATTLE_AUTO_EVERY = 1.2
+BATTLE_AUTO_SPREAD = (6, 6)
 # Popup Purchase Energy (đo trên ảnh gốc 960x540 12/12)
 PE_SUBTITLE_REGION = (258, 154, 706, 214)  # dòng chữ chung của popup Purchase / Insufficient Energy
 PE_BUTTONS_REGION = (298, 377, 666, 448)
@@ -153,10 +162,12 @@ ACT_ATTEMPTS = 3
 # Đo lại 11/12 (trace): stage/try_again/supporter/ready đều nhận cú bấm ngay và chuyển màn sau 0.18-0.45 s
 # -> hạ SETTLE_DEFAULT xuống 0.10 s và ACT_RETRY các màn phản hồi nhanh xuống 1.5 s.
 SETTLE = {'result': 0.8}   # chờ ngần ấy giây sau khi màn hiện rồi mới bấm nút (màn MVP có hiệu ứng mở đầu)
-# Confirm được nhận thì màn MVP biến mất sau ~0.28 s -> bị bỏ qua thì bấm lại sau 1.2 s; các màn chuyển nhanh: 1.5 s
-ACT_RETRY_STATE = {'result': 1.2, 'stage': 1.5, 'try_again': 1.5, 'supporter': 1.5}
-SETTLE_DEFAULT = 0.10
-GONE_HOLD = 1.5            # rời sang màn lạ: màn cũ phải biến mất liên tục ngần ấy giây (hiệu ứng chạm che nút)
+# Confirm được nhận thì màn MVP biến mất sau ~0.28 s -> bị bỏ qua thì bấm lại sau 1.5 s; các màn chuyển nhanh: 1.8-2.0 s (có đệm chống lag)
+ACT_RETRY_STATE = {'result': 1.5, 'stage': 2.0, 'try_again': 1.8, 'supporter': 1.8}
+SETTLE_DEFAULT = 0.08
+GONE_HOLD = 0.6             # rời sang màn lạ: màn cũ phải biến mất liên tục ngần ấy giây
+GONE_HOLD_STATE = {'ready': 1.5, 'story_team': 1.5, 'result': 1.2}   # riêng Start / Confirm MVP giữ lâu hơn để tránh hiệu ứng chạm che nút
+STORY_TEAM_LEFT_HOLD = 2.0  # màn Story Team: chờ khác 'story_team' liên tục ngần ấy giây (tránh hiệu ứng thanh kiếm mở đầu)
 # màn CLEAR: chạm lần đầu sau ngần ấy giây. Đo 26/11: chạm lúc 0.49 / 0.63 / 0.89 s đều được nhận (6/6); 0.35 -> ~0.5 s
 CLEAR_FIRST = 0.35
 CLEAR_DELAY = 1.5          # ... chưa qua màn thì chạm lại sau mỗi ngần ấy giây
@@ -310,6 +321,7 @@ class EnergyPopup:
 class Vision:
     NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'no_supporter_allowed',
              'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok', 'story_team_badge',
+             'ready_auto_label', 'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
              'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_loading',
@@ -409,7 +421,7 @@ class Vision:
             return 'quick'
         state = self.ready_state(img)
         if state:
-            if state == 'ready' and self._bright_match(img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw)):
+            if self._bright_match(img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw)):
                 return 'story_team'
             return state
         if self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)) and \
@@ -453,7 +465,7 @@ class Vision:
             return self.ready_state(img) == 'ready' and not self._bright_match(
                 img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
         if state == 'story_team':
-            return self.ready_state(img) == 'ready' and self._bright_match(
+            return bool(self.ready_state(img)) and self._bright_match(
                 img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
         if state == 'result':
             return (self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw))
@@ -547,6 +559,13 @@ class Vision:
         dx_r = layout(img)[2]
         return self._bright_match(img, 'auto_on', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
 
+    def story_team_has_empty(self, img):
+        """Màn Story Team vẫn còn ô vàng nháy (chưa xếp đủ tướng)."""
+        x0, y0, x1, y1 = shift_reg(STORY_TEAM_SLOTS_REGION, layout(img)[1], img.shape[1])
+        roi = img[y0:y1, x0:x1]
+        b, g, r = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
+        return int(((r > 200) & (g > 180) & (r - b > 80) & (g - b > 60)).sum()) >= STORY_TEAM_YELLOW_PX
+
     def no_supporter(self, img):
         """Màn Ready chưa chọn supporter hoặc bàn không cho supporter (Hunt / Spirit Altar): không có công tắc AUTO."""
         dx_r = layout(img)[2]
@@ -558,7 +577,26 @@ class Vision:
         """'on': công tắc AUTO đang bật; 'no_supporter': không có công tắc để xem; 'off': có công tắc mà đang tắt."""
         if self.auto_on(img):
             return 'on'
+        if self.ready_auto_point(img) is not None:
+            return 'off'
         return 'no_supporter' if self.no_supporter(img) else 'off'
+
+    def ready_auto_point(self, img):
+        """Tâm công tắc AUTO trên màn Ready (dù đang tắt), None nếu không thấy chữ AUTO."""
+        dx_r = layout(img)[2]
+        score, bright, (x, y, _, th) = self._locate(img, 'ready_auto_label', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
+        if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
+            return None
+        return x + READY_AUTO_DX, y + th // 2
+
+    def battle_auto_off_point(self, img):
+        """Tâm nút AUTO ở góc trên phải trong trận nếu đang tắt, ngược lại None."""
+        dx_r = layout(img)[2]
+        score, bright, (x, y, tw, th) = self._locate(
+            img, 'battle_auto_off', shift_reg(BATTLE_AUTO_REGION, dx_r, img.shape[1]))
+        if score < BATTLE_AUTO_THRESHOLD or bright <= COVERED_BRIGHT:
+            return None
+        return x + tw // 2, y + th // 2
 
     def is_energy_popup(self, img):
         dx_c = layout(img)[1]
@@ -607,6 +645,7 @@ class Settings:
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
     auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
+    auto_always_on: bool = False         # luôn bật AUTO (trên Ready và trong trận)
     sound: bool = True                   # âm báo khi chạy xong và khi đang chờ người dùng
     tracker: bool = True                 # thu nhỏ thành thanh theo dõi khi chạy
     app_pos: list = None                 # vị trí cửa sổ tool lần trước
@@ -789,11 +828,12 @@ class RepeatBot:
 
     def wait_story_team(self):
         """Màn Story Team cần người dùng tự xếp tướng: chờ kèm báo động trên app (âm thanh + nháy taskbar) tới khi
-        người dùng bấm Start Quest hoặc chuyển sang màn khác. Không tính thời gian chờ vào thời gian chạy."""
+        người dùng tự bấm Start Quest hoặc chuyển màn khác (không bấm Start Quest hộ phòng xếp nhầm).
+        Không tính thời gian chờ vào thời gian chạy."""
         self.waiting, self.waiting_reason, self.pause_start = True, 'story_team', time.time()
         self.log(t('log_story_team_wait'), 'warn')
         self.on_update(self)
-        left_streak = 0
+        left_since = None
         try:
             while True:
                 self.check_stop()
@@ -801,13 +841,16 @@ class RepeatBot:
                     raise BotError(t('err_game_closed'))
                 if not self.win.minimized():
                     im = self.win.capture()
-                    if im is not None and self.vision.screen(im) != 'story_team':
-                        left_streak += 1
-                        if left_streak >= 2:
+                    now = self.vision.screen(im) if im is not None else None
+                    if im is not None and now != 'story_team':
+                        if now in ('skip', 'story_skip', 'clear', 'result', 'stage', 'try_again'):
+                            break
+                        left_since = left_since or time.time()
+                        if time.time() - left_since >= STORY_TEAM_LEFT_HOLD:
                             break
                     else:
-                        left_streak = 0
-                time.sleep(0.2)
+                        left_since = None
+                time.sleep(0.25)
         finally:
             waited = time.time() - self.pause_start
             self.paused_secs += waited
@@ -816,6 +859,32 @@ class RepeatBot:
             self.on_update(self)
         self.log(t('log_story_team_resumed'))
         return self.vision.screen(self.grab())
+
+    def ensure_ready_auto(self, img):
+        """Tuỳ chọn Luôn bật AUTO: công tắc AUTO trên màn Ready đang tắt thì tự bấm bật lên."""
+        v = self.vision
+        pt = v.ready_auto_point(img)
+        if pt is None:
+            raise BotError(t('err_ready_auto_stuck') + t('image', path=self.save_debug(img, 'ready_auto_off')))
+        for _ in range(2):
+            self.pause(SETTLE_DEFAULT)
+            if not self.click(pt, lambda im: v.screen(im) == 'ready' and v.auto_check(im) == 'off',
+                              'AUTO', strict=False, spread=READY_AUTO_SPREAD):
+                return
+            if self.wait_for(lambda im: v.auto_check(im) == 'on', 2.0) is not None:
+                self.log(t('log_ready_auto_on'))
+                return
+        raise BotError(t('err_ready_auto_stuck') + t('image', path=self.save_debug(self.grab(), 'ready_auto_off')))
+
+    def _story_team_ready(self, img):
+        """Xác nhận Story Team đã đủ tướng (không còn ô vàng nháy, Start Quest sáng) qua 2 khung hình cách 0.25s."""
+        if self.vision.ready_state(img) != 'ready' or self.vision.story_team_has_empty(img):
+            return False
+        self._stop.wait(0.25)
+        im2 = self.grab()
+        return (self.vision.screen(im2) == 'story_team'
+                and self.vision.ready_state(im2) == 'ready'
+                and not self.vision.story_team_has_empty(im2))
 
     def grab(self, timeout=15.0):
         deadline = time.time() + timeout
@@ -987,7 +1056,7 @@ class RepeatBot:
             if not self.click(point, is_state, f'{what}{seen_dt}', strict=False, spread=spread):
                 return                              # màn hình đã tự đổi: để vòng lặp xem lại
             retry = ACT_RETRY if self.adb else ACT_RETRY_STATE.get(state, ACT_RETRY)
-            if self.left_state(state, retry):
+            if self.left_state(state, retry, hold=GONE_HOLD_STATE.get(state, GONE_HOLD)):
                 return
             self.trace(f'{state}: no change after {retry} s, retry')
         raise BotError(t('err_stuck', what=what, n=ACT_ATTEMPTS)
@@ -1062,7 +1131,7 @@ class RepeatBot:
         if first not in ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
                          'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
-        if first == 'ready' and v.auto_check(img) == 'off':
+        if first == 'ready' and v.auto_check(img) == 'off' and not self.cfg.auto_always_on:
             raise BotError(t('err_auto_off_start'))
         warned_no_supporter = False
         story_mode = self.cfg.mode == 'story'
@@ -1075,6 +1144,7 @@ class RepeatBot:
         if self.cfg.max_minutes > 0:
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
         in_battle, battle_started, clear_seen = False, 0.0, False
+        battle_auto_at, battle_auto_streak = 0.0, 0
         ref, still_since, covered_since = None, time.time(), None
         known_at = time.time()          # lần gần nhất nhận ra một màn đã biết
         conn_since, conn_tapped = None, 0.0     # mất kết nối từ lúc nào / lần chạm dải thông báo gần nhất
@@ -1120,9 +1190,23 @@ class RepeatBot:
                 self.log(t('log_connection_unlocked'))
                 self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK')
             elif s == 'story_team':
-                now = self.wait_story_team()
-                if now in (None, 'skip', 'story_skip', 'clear', 'result'):
-                    in_battle, battle_started, clear_seen = True, time.time(), (now in ('clear', 'result'))
+                if self._story_team_ready(img):
+                    if self.done():
+                        raise Finished(t('done_story_runs' if story_mode else 'done_runs', runs=self.runs_done))
+                    if self.time_up():
+                        raise Finished(t('done_story_time' if story_mode else 'done_time',
+                                         mins=f'{self.cfg.max_minutes:g}', runs=self.runs_done))
+                    if self.pause_point():
+                        ref, still_since, known_at = None, time.time(), time.time()
+                        continue
+                    self.log(t('log_story_team_full'))
+                    self.act(self._pt(START_BTN, 'R', img), 'story_team', 'Start')
+                    in_battle, battle_started, clear_seen = True, time.time(), False
+                    self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
+                else:
+                    now = self.wait_story_team()
+                    if now in (None, 'skip', 'story_skip', 'clear', 'result'):
+                        in_battle, battle_started, clear_seen = True, time.time(), (now in ('clear', 'result'))
                 ref, still_since, known_at = None, time.time(), time.time()
             elif s == 'tap_close':
                 self.close_popups()
@@ -1168,7 +1252,10 @@ class RepeatBot:
                 if s == 'ready':
                     auto = v.auto_check(img)
                     if auto == 'off':
-                        raise BotError(t('err_auto_off'))
+                        if not self.cfg.auto_always_on:
+                            raise BotError(t('err_auto_off'))
+                        self.ensure_ready_auto(img)
+                        continue
                     if auto == 'no_supporter' and not warned_no_supporter:
                         warned_no_supporter = True
                         self.log(t('warn_no_supporter'), 'warn')
@@ -1228,9 +1315,23 @@ class RepeatBot:
                 if not in_battle and time.time() - known_at > UNKNOWN_LIMIT:
                     raise BotError(t('err_unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'unknown_screen')))
+                if in_battle and self.cfg.auto_always_on and time.time() - battle_auto_at >= BATTLE_AUTO_EVERY:
+                    battle_auto_at = time.time()
+                    if v.battle_auto_off_point(img) is not None:
+                        battle_auto_streak += 1
+                        if battle_auto_streak >= 2:
+                            pt = v.battle_auto_off_point(img)
+                            if self.click(pt, lambda im: v.battle_auto_off_point(im) is not None,
+                                          'AUTO', strict=False, spread=BATTLE_AUTO_SPREAD):
+                                self.log(t('log_battle_auto_on'))
+                            battle_auto_streak = 0
+                    else:
+                        battle_auto_streak = 0
                 if in_battle and time.time() - battle_started > self.cfg.battle_timeout_min * 60:
                     raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
                                    + t('image', path=self.save_debug(img, 'battle_timeout')))
+            if s is not None:
+                battle_auto_streak = 0
             if s is None or s in ('covered', 'connection'):
                 self._stop.wait(BATTLE_SLEEP if in_battle and s is None else LOOP_SLEEP)    # chỉ nghỉ khi chưa hành động; xong hành động thì xem màn kế tiếp ngay
 
@@ -1491,7 +1592,11 @@ def selftest():
         checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('native_bs_20261213', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
         load('native_bs_20261213', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
-    checks['story team'] = v.screen(load('native_bs_20261213', 'ready_story_team_960x540.png')) == 'story_team'
+    st_im = load('native_bs_20261213', 'ready_story_team_960x540.png')
+    checks['story team'] = v.screen(st_im) == 'story_team' and v.story_team_has_empty(st_im)
+    checks['battle auto off'] = v.battle_auto_off_point(load('native_bs_20261213', 'battle_auto_off_960x540.png')) is not None
+    checks['battle auto on: not off'] = v.battle_auto_off_point(load('native_bs_20261213', 'battle_auto_on_960x540.png')) is None
+    checks['ready auto point'] = v.ready_auto_point(ready) == (642, 406)
     print(f'popup info: {info}')
     for name, ok in checks.items():
         print(f'{"OK  " if ok else "FAIL"} {name}')
