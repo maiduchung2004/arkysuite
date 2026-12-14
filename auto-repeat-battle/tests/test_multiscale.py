@@ -23,7 +23,7 @@ SCREENS = {
     'ready_story_background_battling_cleared': 'ready',
     'quick_battling': 'quick',
     'purchase_energy': 'energy_popup',
-    'story_dialog_swords_auto_off': 'skip',
+    'story_dialog_skip': 'skip',
     'skip_popup_story': 'story_skip',
     'clear_story_missions_done': 'clear',
     'clear_friendly_stage': 'clear',
@@ -37,6 +37,11 @@ SCREENS = {
     'friendly_stage_dead_end': 'friendly_dir',
     'friendly_stage_clear_portal': 'clear_portal',
     'friendly_stage_stop_exploring_popup': 'clear_portal_popup',
+    'ready_hunt': 'ready',
+    'ready_spirit_altar': 'ready',
+    'ready_insufficient_hero_inventory': 'inventory_full',
+    'ready_insufficient_artifact_inventory': 'inventory_full',
+    'connection_unlocked': 'connection_unlocked',
 }
 # ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue, neo: L / C / R)
 BUTTONS = {
@@ -52,6 +57,7 @@ BUTTONS = {
     'result_story': [(rbsc.RESULT_CONFIRM, rbsc.TAP_OFFSET, 'green', 'R')],
     'try_again': [(rbsc.TRY_AGAIN, rbsc.TAP_OFFSET, 'brown', 'R'), (rbsc.LEAVE_BTN, rbsc.TAP_OFFSET, 'brown', 'L')],
     'friend_request': [(rbsc.FRIEND_CANCEL, rbsc.TAP_OFFSET, 'brown', 'C')],
+    'connection_unlocked': [(rbsc.CONN_UNLOCK_OK, rbsc.TAP_OFFSET, 'brown', 'C')],
 }
 
 
@@ -161,7 +167,8 @@ def main():
         d = ds[0]
         ok = sizes and d['screen'] == want and same(ds)
         if want == 'ready':
-            ok = ok and d['ready_state'] == 'ready' and d['auto_check'] == 'on'
+            want_auto = 'no_supporter' if name in ('ready_hunt', 'ready_spirit_altar') else 'on'
+            ok = ok and d['ready_state'] == 'ready' and d['auto_check'] == want_auto
         if want == 'energy_popup':
             ok = ok and d['ready_state'] != 'ready' and d['energy'] == (True, True, True, False)
         if want == 'skip':

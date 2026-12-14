@@ -66,11 +66,10 @@ CROPS = {
     'friend_title': (N + 'friend_request_960x540.png', (437, 114, 522, 146)),
     'friend_text': (N + 'friend_request_960x540.png', (332, 177, 627, 213)),
     'friend_buttons': (N + 'friend_request_960x540.png', (322, 373, 637, 420)),
-    # dòng "Tap to close." + mũi tên của popup báo tin (25/11: Hero Friendship Level Increase đè lên màn MVP). Chưa có
-    # ảnh gốc: ảnh cũ 966x543 thu về 960x540
-    'tap_close': ('live_20261125_popups/friendship_level_up.png', (520, 366, 616, 408)),
+    # dòng "Tap to close." + mũi tên của popup báo tin (Hero Friendship Level Increase đè lên màn MVP)
+    'tap_close': (N + 'friendship_level_up_960x540.png', (519, 410, 615, 452)),
     # cảnh truyện giữa lúc auto: nút "Skip >" góc trên phải; popup xác nhận bỏ qua.
-    'skip_btn': (N + 'story_dialog_swords_auto_off_960x540.png', (887, 16, 946, 42)),
+    'skip_btn': (N + 'story_dialog_skip_960x540.png', (887, 16, 946, 42)),
     'skip_text': (N + 'skip_popup_story_960x540.png', (342, 229, 617, 257)),
     'skip_buttons': (N + 'skip_popup_story_960x540.png', (319, 320, 642, 370)),
     # bàn chỉ có cốt truyện: nút "View Story" thay cho Ready
@@ -83,6 +82,14 @@ CROPS = {
     'dir_w': (N + 'friendly_stage_junction_4way_960x540.png', (76, 364, 114, 402)),
     'dir_e': (N + 'friendly_stage_junction_4way_960x540.png', (845, 170, 883, 208)),
     'dir_s': (N + 'friendly_stage_junction_4way_960x540.png', (845, 364, 883, 402)),
+    # bàn không cho phép Supporter (Hunt / Spirit Altar): ghi "Supporters cannot participate."
+    'no_supporter_allowed': (N + 'ready_hunt_960x540.png', (568, 264, 642, 340)),
+    # popup chật kho (Hero / Artifact / Equipment): tiêu đề "Insufficient Inventory" + 3 nút Cancel / Arrange / Expand
+    'inv_title': (N + 'ready_insufficient_hero_inventory_960x540.png', (365, 152, 597, 185)),
+    'inv_buttons': (N + 'ready_insufficient_hero_inventory_960x540.png', (244, 348, 718, 398)),
+    # popup mở khoá Connection (tài khoản mới): tiêu đề "Connection Unlocked" + nút OK
+    'conn_unlock_title': (N + 'connection_unlocked_960x540.png', (365, 131, 596, 162)),
+    'conn_unlock_ok': (N + 'connection_unlocked_960x540.png', (404, 362, 556, 414)),
 }
 
 

@@ -72,9 +72,9 @@ STRINGS = {
         'en': 'AUTO is off on the Ready screen: turn AUTO on before starting.',
         'vi': 'Công tắc AUTO trên màn Ready đang tắt: bật AUTO trước khi chạy.'},
     'warn_no_supporter': {
-        'en': 'No supporter selected: the Ready screen has no AUTO switch to check. Make sure AUTO is on in battle '
+        'en': 'No AUTO switch on the Ready screen (no supporter): make sure AUTO is on in battle '
               '(the tool stops if a battle runs past the time limit).',
-        'vi': 'Chưa chọn supporter: màn Ready không có công tắc AUTO để kiểm tra. Hãy chắc chắn AUTO đang bật trong '
+        'vi': 'Màn Ready không có công tắc AUTO để kiểm tra (không có supporter): hãy chắc chắn AUTO đang bật trong '
               'trận (trận quá thời gian tối đa thì tool dừng).'},
     'err_auto_off': {
         'en': 'AUTO is off on the Ready screen: stopped.',
@@ -129,6 +129,12 @@ STRINGS = {
     'log_friend_cancel': {
         'en': 'Friend request: pressed Cancel.',
         'vi': 'Mời kết bạn: đã bấm Cancel.'},
+    'log_connection_unlocked': {
+        'en': 'Connection Unlocked: pressed OK.',
+        'vi': 'Mở khoá Connection: đã bấm OK.'},
+    'err_inventory_full': {
+        'en': 'Inventory is full (Hero / Artifact / Equipment): stopped.',
+        'vi': 'Túi đồ đã đầy (Hero / Artifact / Equipment): dừng.'},
     'log_popup_closed': {'en': 'Closed a "Tap to close" popup.', 'vi': 'Đã đóng một popup "Tap to close".'},
     'err_popup_stuck': {
         'en': 'Tapped many times but the "Tap to close" popups did not go away.',

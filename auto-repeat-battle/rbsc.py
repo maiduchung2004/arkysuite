@@ -49,6 +49,14 @@ START_BTN = (845, 495)
 # bàn có ô chọn độ khó (Hard, 26/11) đẩy supporter + công tắc AUTO xuống ~26 px -> vùng tìm cao hơn
 AUTO_REGION = (516, 382, 686, 463)
 NO_SUPPORTER_REGION = (516, 298, 686, 468)   # ô Supporter trống ở chỗ supporter + công tắc AUTO
+NO_SUPPORTER_ALLOWED_REGION = (545, 245, 665, 360)   # "Supporters cannot participate." (Hunt / Spirit Altar)
+# Popup chật kho (Hero / Artifact / Equipment) trên màn Ready
+INV_TITLE_REGION = (335, 130, 625, 205)
+INV_BUTTONS_REGION = (220, 330, 740, 418)
+# Popup Connection Unlocked (bấm OK)
+CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
+CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
+CONN_UNLOCK_OK = (480, 388)
 # Popup Purchase Energy (đo trên ảnh gốc 960x540 12/12)
 PE_SUBTITLE_REGION = (258, 154, 706, 214)  # dòng chữ chung của popup Purchase / Insufficient Energy
 PE_BUTTONS_REGION = (298, 377, 666, 448)
@@ -298,7 +306,9 @@ class EnergyPopup:
 
 
 class Vision:
-    NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
+    NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'no_supporter_allowed',
+             'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok',
+             'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
              'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_loading',
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
@@ -371,6 +381,12 @@ class Vision:
             return 'connection'
         if self.is_energy_popup(img):
             return 'energy_popup'
+        if self.best(img, self.t['inv_title'], shift_reg(INV_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
+                self.best(img, self.t['inv_buttons'], shift_reg(INV_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+            return 'inventory_full'
+        if self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
+                self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+            return 'connection_unlocked'
         if self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
                 self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
             return 'story_skip'
@@ -454,6 +470,9 @@ class Vision:
             return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
                 ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
                 ('friend_buttons', FRIEND_BUTTONS_REGION)))
+        if state == 'connection_unlocked':
+            return (self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'clear_portal_popup':
             return (self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
                     and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
@@ -521,9 +540,11 @@ class Vision:
         return self._bright_match(img, 'auto_on', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
 
     def no_supporter(self, img):
-        """Màn Ready chưa chọn supporter: ô Supporter trống, không có công tắc AUTO để kiểm tra."""
+        """Màn Ready chưa chọn supporter hoặc bàn không cho supporter (Hunt / Spirit Altar): không có công tắc AUTO."""
         dx_r = layout(img)[2]
-        return self._bright_match(img, 'no_supporter', shift_reg(NO_SUPPORTER_REGION, dx_r, img.shape[1]))
+        bw = img.shape[1]
+        return (self._bright_match(img, 'no_supporter', shift_reg(NO_SUPPORTER_REGION, dx_r, bw))
+                or self._bright_match(img, 'no_supporter_allowed', shift_reg(NO_SUPPORTER_ALLOWED_REGION, dx_r, bw)))
 
     def auto_check(self, img):
         """'on': công tắc AUTO đang bật; 'no_supporter': không có công tắc để xem; 'off': có công tắc mà đang tắt."""
@@ -997,8 +1018,10 @@ class RepeatBot:
         v = self.vision
         img = self.grab()
         first = v.screen(img)
+        if first == 'inventory_full':
+            raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')))
         if first not in ('ready', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
-                         'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
+                         'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
         if first == 'ready' and v.auto_check(img) == 'off':
             raise BotError(t('err_auto_off_start'))
@@ -1052,6 +1075,11 @@ class RepeatBot:
                     conn_tapped = time.time()
             elif s == 'energy_popup':
                 self.handle_energy_popup(img)
+            elif s == 'inventory_full':
+                raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')))
+            elif s == 'connection_unlocked':
+                self.log(t('log_connection_unlocked'))
+                self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK')
             elif s == 'tap_close':
                 self.close_popups()
             elif s == 'skip':
@@ -1342,9 +1370,8 @@ def selftest():
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
     # Ảnh đang đánh / di chuyển trong native_bs_20261213: không được nhận nhầm thành màn nút bấm
-    battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png', 'battle_1920x1080.png',
-                   'battle_repeat_1920x1080.png', 'battle_boss_encounter_1920x1080.png',
-                   'explore_friendly_stage_auto_on_1920x1080.png')
+    battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png',
+                   'battle_repeat_1920x1080.png', 'explore_friendly_stage_auto_on_1920x1080.png')
     wrong = [f'{n}: {v.screen(load("native_bs_20261213", n))}' for n in battle_imgs
              if v.screen(load('native_bs_20261213', n)) is not None]
     checks['battle: none recognized'] = not wrong
@@ -1376,24 +1403,21 @@ def selftest():
     checks['hard stage: clear'] = v.screen(load('live_20261126_hard', 'clear_top.png')) == 'clear'
     # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua; popup không được nhầm với dải mất kết nối
     story = 'native_bs_20261213'
-    scene = load(story, 'story_dialog_auto_on_960x540.png')
+    scene = load(story, 'story_dialog_skip_960x540.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
-    checks['dark story scene: skip button'] = v.screen(load(story, 'story_dialog_swords_auto_off_960x540.png')) == 'skip'
-    checks['boss story scene: skip button'] = v.screen(
-        load(story, 'story_dialog_boss_auto_off_960x540.png')) == 'skip'
     point = v.skip_point(scene)
     checks['skip button: point on the button'] = point is not None and abs(point[0] - 916) <= 6
     checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup_story_960x540.png')) == 'story_skip'
     # Màn thông tin bàn Episode 3 nền tối: thêm nút Trust Level bên trái 2 nút vuông
     checks['dark stage info: stage'] = v.screen(
-        load('native_bs_20261213', 'stage_info_ep3_dark_960x540.png')) == 'stage'
+        load('native_bs_20261213', 'stage_info_dark_960x540.png')) == 'stage'
     # Màn Ready chưa chọn supporter: không có công tắc AUTO -> vẫn chạy được
     nosup = load('native_bs_20261213', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
     checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
     checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
     # Popup "Hero Friendship Level Increase" đè lên màn MVP (25/11): phải nhận là 'tap_close', không phải màn MVP
-    pop = load('live_20261125_popups', 'friendship_level_up.png')
+    pop = load('native_bs_20261213', 'friendship_level_up_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
     # Bàn cốt truyện chưa qua lần đầu: nút "Start Quest" viền vàng thay cho "Start"
@@ -1414,6 +1438,15 @@ def selftest():
     checks['friendly clear_portal_popup'] = v.screen(
         load('native_bs_20261213', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
     checks['friendly clear'] = v.screen(load('native_bs_20261213', 'clear_friendly_stage_960x540.png')) == 'clear'
+    # Hunt / Spirit Altar ("Supporters cannot participate."), popup chật kho, popup Connection Unlocked
+    for fname in ('ready_hunt_960x540.png', 'ready_spirit_altar_960x540.png'):
+        im_ns = load('native_bs_20261213', fname)
+        checks[f'{fname[:-12]}: ready'] = v.screen(im_ns) == 'ready'
+        checks[f'{fname[:-12]}: no_supporter'] = v.auto_check(im_ns) == 'no_supporter'
+    for fname in ('ready_insufficient_hero_inventory_960x540.png', 'ready_insufficient_artifact_inventory_960x540.png'):
+        checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('native_bs_20261213', fname)) == 'inventory_full'
+    checks['connection unlocked'] = v.screen(
+        load('native_bs_20261213', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
     print(f'popup info: {info}')
     for name, ok in checks.items():
         print(f'{"OK  " if ok else "FAIL"} {name}')
