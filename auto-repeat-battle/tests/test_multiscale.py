@@ -1,4 +1,4 @@
-"""Cùng một màn hình chụp gốc ở 15 cỡ (calib/native_bs_20261213: 5 cỡ 16:9, 6 cỡ máy tính bảng, 4 cỡ điện thoại rộng),
+"""Cùng một màn hình chụp gốc ở 15 cỡ (calib/epic_seven_1.0.1053: 5 cỡ 16:9, 6 cỡ máy tính bảng, 4 cỡ điện thoại rộng),
 thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình, màn Ready (ready_state, công tắc AUTO), popup mua
 Energy (bố cục, ô Leif đang chọn), điểm nút Skip / "Tap to close." (lệch nhau tối đa 2px sau khi quy về neo). Thêm các
 kiểm tra an toàn điểm bấm trên cả 15 cỡ và kiểm tra quy đổi tọa độ _to_device của EmuWindow.
@@ -156,10 +156,23 @@ def safety(v, name, img):
 
 def main():
     results = []
+    phone_folder = CALIB
+    phone_cases = {'supporter_phone': 'supporter', 'supporter_phone_panel': 'supporter',
+                   'story_team_phone': 'story_team', 'ready_hunt_phone': 'ready'}
+    for name, expected in phone_cases.items():
+        path = os.path.join(phone_folder, f'{name}_2400x1080.png')
+        if os.path.isfile(path):
+            frame = rbsc.load_frame(path)
+            vision = rbsc.Vision()
+            screen = vision.screen(frame)
+            ok = screen == expected and vision.is_screen(frame, expected)
+            if name == 'ready_hunt_phone':
+                ok = ok and vision.auto_check(frame) == 'no_supporter'
+            results.append((name, ok, str(screen)))
     paths = {(s, z): os.path.join(CALIB, f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')
-        return True
+        return report(results) if results else True
     v = rbsc.Vision()
     checked = 0
     for name, want in SCREENS.items():
@@ -172,6 +185,8 @@ def main():
         if want == 'ready':
             want_auto = 'no_supporter' if name in ('ready_hunt', 'ready_spirit_altar') else 'on'
             ok = ok and d['ready_state'] == 'ready' and d['auto_check'] == want_auto
+        if name == 'ready_story_background_battling_cleared':
+            ok = ok and all(not v.no_supporter(im) for im in frames)
         if want == 'energy_popup':
             ok = ok and d['ready_state'] != 'ready' and d['energy'] == (True, True, True, False)
         if want == 'skip':

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
+import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -84,6 +85,17 @@ object Prefs {
     /** Smallest "Check every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
     const val FORGE_MIN_CHECK_EVERY = 3.0
 
+    // Repeat Battle settings (BattleSettings)
+    const val BATTLE_RUNS = "battle_runs"
+    const val BATTLE_STORY = "battle_story"
+    const val BATTLE_BUY_LEIF = "battle_buy_leif"
+    const val BATTLE_MAX_LEIF = "battle_max_leif"
+    const val BATTLE_MAX_MINUTES = "battle_max_minutes"
+    const val BATTLE_MINUTES = "battle_minutes"
+    const val BATTLE_AUTO_ON = "battle_auto_on"
+    const val BATTLE_TAP_DELAY = "battle_tap_delay"
+    const val BATTLE_TAP_OFFSET = "battle_tap_offset"
+
     /** The last game package TapService saw in front ("last_game_package"), for [MainActivity] to reopen it. */
     fun lastGamePackage(ctx: Context): String? = sp(ctx).getString(LAST_GAME_PACKAGE, null)
 
@@ -159,6 +171,36 @@ object Prefs {
             .putString(FORGE_SERVER, ForgeServers.normalize(s.server))
             .putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
             .putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)
+            .apply()
+    }
+
+    fun loadBattle(ctx: Context): BattleSettings {
+        val p = sp(ctx)
+        val d = BattleSettings()
+        return BattleSettings(
+            runs = p.getInt(BATTLE_RUNS, d.runs).coerceAtLeast(0),
+            story = p.getBoolean(BATTLE_STORY, d.story),
+            buyLeif = p.getBoolean(BATTLE_BUY_LEIF, d.buyLeif),
+            maxLeif = p.getInt(BATTLE_MAX_LEIF, d.maxLeif).coerceAtLeast(1),
+            maxMinutes = p.getInt(BATTLE_MAX_MINUTES, d.maxMinutes).coerceAtLeast(0),
+            battleMinutes = p.getInt(BATTLE_MINUTES, d.battleMinutes).coerceAtLeast(1),
+            autoOn = p.getBoolean(BATTLE_AUTO_ON, d.autoOn),
+            tapDelay = p.getBoolean(BATTLE_TAP_DELAY, d.tapDelay),
+            tapOffset = p.getBoolean(BATTLE_TAP_OFFSET, d.tapOffset),
+        )
+    }
+
+    fun saveBattle(ctx: Context, b: BattleSettings) {
+        sp(ctx).edit()
+            .putInt(BATTLE_RUNS, b.runs.coerceAtLeast(0))
+            .putBoolean(BATTLE_STORY, b.story)
+            .putBoolean(BATTLE_BUY_LEIF, b.buyLeif)
+            .putInt(BATTLE_MAX_LEIF, b.maxLeif.coerceAtLeast(1))
+            .putInt(BATTLE_MAX_MINUTES, b.maxMinutes.coerceAtLeast(0))
+            .putInt(BATTLE_MINUTES, b.battleMinutes.coerceAtLeast(1))
+            .putBoolean(BATTLE_AUTO_ON, b.autoOn)
+            .putBoolean(BATTLE_TAP_DELAY, b.tapDelay)
+            .putBoolean(BATTLE_TAP_OFFSET, b.tapOffset)
             .apply()
     }
 

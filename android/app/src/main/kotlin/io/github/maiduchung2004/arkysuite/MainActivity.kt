@@ -52,6 +52,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
+import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -516,7 +517,11 @@ class MainActivity : AppCompatActivity() {
         toolTitle.setText(tool.nameRes)
         if (drawer.isDrawerVisible(GravityCompat.START)) renderDrawer()
         closeDrawerOnBack.isEnabled = drawer.isDrawerOpen(GravityCompat.START)
-        tabViews[Tab.SHOP]?.second?.setText(if (tool == Tool.IDLE_FORGE) R.string.tab_forge else R.string.tab_shop)
+        tabViews[Tab.SHOP]?.second?.setText(when (tool) {
+            Tool.IDLE_FORGE -> R.string.tab_forge
+            Tool.REPEAT_BATTLE -> R.string.tab_battle
+            Tool.SECRET_SHOP -> R.string.tab_shop
+        })
         val s = Prefs.load(this)
         soundBtn.setImageResource(if (s.soundEnabled) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
         themeBtn.setImageResource(if (isDarkActive()) R.drawable.ic_theme_light else R.drawable.ic_theme_dark)
@@ -738,7 +743,11 @@ class MainActivity : AppCompatActivity() {
         contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 10f)))
 
         // 3. Inline settings card of the selected tool
-        val cfg = if (Prefs.tool(this) == Tool.IDLE_FORGE) forgeSettingsCard() else shopSettingsCard(s)
+        val cfg = when (Prefs.tool(this)) {
+            Tool.IDLE_FORGE -> forgeSettingsCard()
+            Tool.REPEAT_BATTLE -> battleSettingsCard()
+            Tool.SECRET_SHOP -> shopSettingsCard(s)
+        }
         contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 10f)))
 
         // 4. Collapsible Advanced & About card (sharing and deleting diagnostics are on the Log and History tabs)
@@ -907,6 +916,98 @@ class MainActivity : AppCompatActivity() {
         return cfg
     }
 
+    /** Repeat Battle: mode, limits, Leif energy, and random timing. Every change saves itself (autosave). */
+    private fun battleSettingsCard(): LinearLayout {
+        val bs = Prefs.loadBattle(this)
+        val cfg = Ui.card(this)
+        cfg.addView(Ui.note(this, getString(R.string.battle_hint)), Ui.matchWrap())
+
+        cfg.addView(Ui.section(this, getString(R.string.sec_battle_mode)))
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_battle_story)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = bs.story
+            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(story = on) } }
+        }, Ui.matchWrap())
+        cfg.addView(Ui.note(this, getString(R.string.tip_battle_story)), Ui.matchWrap())
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_battle_auto_on)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = bs.autoOn
+            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(autoOn = on) } }
+        }, Ui.matchWrap(Ui.dp(this, 4f)))
+
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_battle_limits), firstInCard = false) {
+            Screens.helpDialog(this, R.string.sec_battle_limits, R.string.msg_battle_limits_help)
+        })
+        val runsField = numberField(bs.runs)
+        autoField(runsField, check = { if (parseCount(runsField) == null) getString(R.string.err_battle_runs) else null }) {
+            val v = parseCount(runsField) ?: return@autoField
+            saveBattleChange { it.copy(runs = v) }
+        }
+        val maxMinsField = numberField(bs.maxMinutes)
+        autoField(maxMinsField, check = { if (parseCount(maxMinsField) == null) getString(R.string.err_battle_max_minutes) else null }) {
+            val v = parseCount(maxMinsField) ?: return@autoField
+            saveBattleChange { it.copy(maxMinutes = v) }
+        }
+        fun positiveField(value: Int, error: Int, save: (Int) -> Unit): EditText {
+            val field = numberField(value).apply { hint = null }
+            fun positive() = parseCount(field)?.takeIf { it > 0 }
+            autoField(field, check = { if (positive() == null) getString(error) else null }) {
+                positive()?.let(save)
+            }
+            return field
+        }
+        val battleMinsField = positiveField(bs.battleMinutes, R.string.err_battle_minutes) { minutes ->
+            saveBattleChange { it.copy(battleMinutes = minutes) }
+        }
+        val maxLeifField = positiveField(bs.maxLeif, R.string.err_battle_max_leif) { limit ->
+            saveBattleChange { it.copy(maxLeif = limit) }
+        }
+
+        val battleW = fitWidth(MAX_BUYS_SAMPLE, runsField, maxMinsField, battleMinsField, maxLeifField)
+        cfg.addView(labeledField(getString(R.string.lbl_battle_runs), runsField, battleW), Ui.matchWrap())
+        cfg.addView(labeledField(getString(R.string.lbl_battle_max_minutes), maxMinsField, battleW), Ui.matchWrap())
+        cfg.addView(labeledField(getString(R.string.lbl_battle_minutes), battleMinsField, battleW), Ui.matchWrap())
+
+        val leifRow = labeledField(getString(R.string.lbl_battle_max_leif), maxLeifField, battleW)
+        fun enableMaxLeif(on: Boolean) {
+            maxLeifField.isEnabled = on
+            leifRow.alpha = if (on) 1f else 0.5f
+            if (!on) markField(maxLeifField, null)
+        }
+        enableMaxLeif(bs.buyLeif)
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_battle_buy_leif)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = bs.buyLeif
+            setOnCheckedChangeListener { _, on ->
+                enableMaxLeif(on)
+                saveBattleChange { it.copy(buyLeif = on) }
+            }
+        }, Ui.matchWrap(Ui.dp(this, 6f)))
+        cfg.addView(leifRow, Ui.matchWrap())
+
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false) {
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+        })
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_delay)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = bs.tapDelay
+            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(tapDelay = on) } }
+        }, Ui.matchWrap())
+        cfg.addView(MaterialSwitch(this).apply {
+            setText(R.string.opt_random_offset)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = bs.tapOffset
+            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(tapOffset = on) } }
+        }, Ui.matchWrap())
+
+        cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
+        return cfg
+    }
+
     /** Idle Forge: tasks, "check every" / "stop after", random timing (PC defaults; SPEC 11).
      *  Every change saves itself (autosave). */
     private fun forgeSettingsCard(): LinearLayout {
@@ -1040,6 +1141,7 @@ class MainActivity : AppCompatActivity() {
         return cfg
     }
 
+
     /** A number field for seconds / minutes (decimals allowed, "," or "."); 0 shows as blank when [blankHint] is set. */
     private fun decimalField(value: Double, blankHint: String?): EditText = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -1144,6 +1246,13 @@ class MainActivity : AppCompatActivity() {
         val prev = Prefs.loadForge(this)
         val next = change(prev)
         if (next != prev) Prefs.saveForge(this, next)
+    }
+
+    /** Saves one Repeat Battle change on top of the stored Repeat Battle settings. */
+    private fun saveBattleChange(change: (BattleSettings) -> BattleSettings) {
+        val prev = Prefs.loadBattle(this)
+        val next = change(prev)
+        if (next != prev) Prefs.saveBattle(this, next)
     }
 
     /** Start: every field is checked and saved first; an invalid one gets the focus and Start stops there. Secret
@@ -1375,6 +1484,9 @@ class MainActivity : AppCompatActivity() {
             return getString(R.string.log_forge_summary, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
                 n("challenge_fails"), n("missions"), n("requests"), runDuration(r)) + "\n" + reason
         }
+        if (tool == Tool.REPEAT_BATTLE) {
+            return getString(R.string.log_battle_summary, n("battle_runs"), n("battle_leif"), runDuration(r)) + "\n" + reason
+        }
         val summary = getString(R.string.log_summary, n("refreshes"), n("skystone_spent"), n("gold_spent"),
             n("covenant"), n("mystic"), n("friendship"), runDuration(r))
         return "$summary\n$reason"
@@ -1396,11 +1508,13 @@ class MainActivity : AppCompatActivity() {
             if (isErr) R.color.err_red else R.color.ok_green))
         card.addView(top, Ui.matchWrap())
 
-        val metrics = if (Tool.of(r["tool"]) == Tool.IDLE_FORGE) {
-            getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"), n("missions"),
-                n("requests"))
-        } else getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"), n("mystic"),
-            n("friendship"))
+        val metrics = when (Tool.of(r["tool"])) {
+            Tool.IDLE_FORGE -> getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
+                n("missions"), n("requests"))
+            Tool.REPEAT_BATTLE -> getString(R.string.hist_row_battle, n("battle_runs"), n("battle_leif"))
+            Tool.SECRET_SHOP -> getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"),
+                n("mystic"), n("friendship"))
+        }
         card.addView(Ui.note(this, metrics), Ui.matchWrap(Ui.dp(this, 4f)))
         val unv = r["unverified"]?.toIntOrNull() ?: 0
         if (unv > 0) {

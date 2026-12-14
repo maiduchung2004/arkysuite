@@ -34,6 +34,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import io.github.maiduchung2004.arkysuite.core.battle.BattleBot
+import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
+import io.github.maiduchung2004.arkysuite.core.battle.BattleStats
 import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -54,6 +57,7 @@ import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import io.github.maiduchung2004.arkysuite.core.battle.BattleLayout
 import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
 import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
@@ -76,7 +80,7 @@ class OverlayService : Service(), PanelView.Listener {
     /** What the panel shows after a run ended, kept so it can be shown again in a new app language or when the main
      *  screen switches back to [tool] (the tool of that run). */
     private class EndView(val tool: Tool, val reason: StopReason, val args: List<String>, val st: Stats?,
-                          val limits: Limits?, val forgeStats: ForgeStats?)
+                          val limits: Limits?, val forgeStats: ForgeStats?, val battleStats: BattleStats? = null)
     private var lastEnd: EndView? = null
     /** The tool the panel shows now (title, counters, plan); null before the first panel. */
     private var panelTool: Tool? = null
@@ -92,6 +96,7 @@ class OverlayService : Service(), PanelView.Listener {
     @Volatile private var sessionThread: Thread? = null
     @Volatile private var bot: ShopBot? = null
     @Volatile private var forgeBot: IdleForgeBot? = null
+    @Volatile private var battleBot: BattleBot? = null
     /** Tool of the running (or last) session, read once at Start (Prefs "tool"). */
     @Volatile private var sessionTool = Tool.SECRET_SHOP
     @Volatile private var externalReason: StopReason? = null
@@ -242,7 +247,11 @@ class OverlayService : Service(), PanelView.Listener {
                 screenReceiverOn = true
                 TapService.lostListeners.add(a11yLost)
                 A11yForegroundGate.reload(this)
-                if (Prefs.tool(this) == Tool.IDLE_FORGE) ForgeAssetsCache.preload() else AssetsCache.preload()
+                when (Prefs.tool(this)) {
+                    Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
+                    Tool.SECRET_SHOP -> AssetsCache.preload()
+                    Tool.REPEAT_BATTLE -> Unit
+                }
             }
             else -> if (!running) stopSelf()
         }
@@ -403,7 +412,11 @@ class OverlayService : Service(), PanelView.Listener {
         val r = IntRect(loc[0], loc[1], v.width, v.height)
         cap.panelRect = r
         val g = cap.geometry ?: return
-        val covers = if (sessionTool == Tool.IDLE_FORGE) panelCoversForge(r, g) else panelCoversShop(r, g)
+        val covers = when (sessionTool) {
+            Tool.IDLE_FORGE -> panelCoversForge(r, g)
+            Tool.REPEAT_BATTLE -> false
+            Tool.SECRET_SHOP -> panelCoversShop(r, g)
+        }
         if (check && covers) cap.panelBlocked = true
     }
 
@@ -490,6 +503,23 @@ class OverlayService : Service(), PanelView.Listener {
                 p.x = zx
                 p.y = zy
             }
+            sessionTool == Tool.REPEAT_BATTLE -> {
+                val x0 = 180.0
+                val x1 = g.baseW * 0.6
+                val y0 = 6.0
+                val y1 = 62.0
+                val a = g.toDevice(x0, y0)
+                val b = g.toDevice(x1, y1)
+                val zx = ceil(a.first).toInt(); val zy = ceil(a.second).toInt()
+                val zw = floor(b.first).toInt() - zx; val zh = floor(b.second).toInt() - zy
+                allowed = IntRect(zx, zy, zw, zh)
+                v.fitCompact(zw, zh)
+                v.fitBubble(minOf(zw, zh))
+                val (cw, ch) = v.measureForm(PanelView.Form.COMPACT)
+                v.setForm(if (cw <= zw && ch <= zh) PanelView.Form.COMPACT else PanelView.Form.BUBBLE)
+                p.x = zx
+                p.y = zy
+            }
             else -> {
                 val z = ShopLayout.PANEL_SAFE_ZONE
                 val a = g.toDevice(z.x0.toDouble(), z.y0.toDouble())
@@ -551,6 +581,14 @@ class OverlayService : Service(), PanelView.Listener {
             startSession()
             return
         }
+        if (Prefs.tool(this) == Tool.REPEAT_BATTLE) {
+            if (!Prefs.riskAccepted(this)) {
+                panel?.setMessage(ui.getString(R.string.risk_short) + "\n" + ui.getString(R.string.battle_locked_hint))
+                return
+            }
+            startSession()
+            return
+        }
         val s = Prefs.load(this)
         val problem = when {
             s.riskAcceptedVersion < io.github.maiduchung2004.arkysuite.core.bot.Settings.RISK_VERSION ->
@@ -600,7 +638,12 @@ class OverlayService : Service(), PanelView.Listener {
                 firstStopAt = SystemClock.uptimeMillis()
                 bot?.stop()
                 forgeBot?.stop()
-                notifTextId = if (sessionTool == Tool.IDLE_FORGE) R.string.status_stopping_step else R.string.status_stopping_round
+                battleBot?.stop()
+                notifTextId = when (sessionTool) {
+                    Tool.IDLE_FORGE -> R.string.status_stopping_step
+                    Tool.REPEAT_BATTLE -> R.string.status_stopping_battle
+                    Tool.SECRET_SHOP -> R.string.status_stopping_round
+                }
                 panel?.setStatus(ui.getString(notifTextId))
                 panel?.setDot(PanelView.Dot.STOPPING)
                 panel?.setStopNow(true)
@@ -610,6 +653,7 @@ class OverlayService : Service(), PanelView.Listener {
                 stopNowRequested = true
                 bot?.stopNow()
                 forgeBot?.stopNow()
+                battleBot?.stopNow()
                 notifTextId = R.string.status_stopping
                 panel?.setStatus(ui.getString(notifTextId))
                 updateNotification(stopNow = true)
@@ -625,6 +669,7 @@ class OverlayService : Service(), PanelView.Listener {
             stopNowRequested = true
             bot?.stopNow()
             forgeBot?.stopNow()
+            battleBot?.stopNow()
         }
     }
 
@@ -635,6 +680,7 @@ class OverlayService : Service(), PanelView.Listener {
         sessionTool = Prefs.tool(this)
         panelTool = sessionTool
         if (sessionTool == Tool.IDLE_FORGE) { startForgeSession(cap); return }
+        if (sessionTool == Tool.REPEAT_BATTLE) { startBattleSession(cap); return }
         val settings = Prefs.load(this)
         externalReason = null
         stopNowRequested = false
@@ -642,7 +688,7 @@ class OverlayService : Service(), PanelView.Listener {
         showFp = Item.FRIENDSHIP in settings.targets
         state = State.RUNNING
         val v = panel
-        v?.setTool(forge = false)
+        v?.setTool(Tool.SECRET_SHOP)
         v?.setDot(PanelView.Dot.RUN)
         v?.setStatus(ui.getString(R.string.status_running))
         v?.setMessage(ui.getString(R.string.msg_starting))
@@ -664,7 +710,7 @@ class OverlayService : Service(), PanelView.Listener {
         userStopped = false
         state = State.RUNNING
         val v = panel
-        v?.setTool(forge = true)
+        v?.setTool(Tool.IDLE_FORGE)
         v?.setDot(PanelView.Dot.RUN)
         v?.setStatus(ui.getString(R.string.status_running))
         v?.setMessage(ui.getString(R.string.msg_starting))
@@ -674,6 +720,27 @@ class OverlayService : Service(), PanelView.Listener {
         v?.setStopNow(false)
         val runId = beginRun(Tool.IDLE_FORGE)
         val t = Thread({ runForgeSession(cap, fs, runId) }, "arkysuite-bot")
+        sessionThread = t
+        t.start()
+    }
+
+    private fun startBattleSession(cap: CaptureFrameSource) {
+        val bs = Prefs.loadBattle(this)
+        externalReason = null
+        stopNowRequested = false
+        userStopped = false
+        state = State.RUNNING
+        val v = panel
+        v?.setTool(Tool.REPEAT_BATTLE)
+        v?.setDot(PanelView.Dot.RUN)
+        v?.setStatus(ui.getString(R.string.status_running))
+        v?.setMessage(ui.getString(R.string.msg_starting))
+        v?.clearCounters()
+        v?.setBattleCounters("0", "0")
+        v?.setButtons(running = true, startOk = false)
+        v?.setStopNow(false)
+        val runId = beginRun(Tool.REPEAT_BATTLE)
+        val t = Thread({ runBattleSession(cap, bs, runId) }, "arkysuite-bot")
         sessionThread = t
         t.start()
     }
@@ -849,6 +916,75 @@ class OverlayService : Service(), PanelView.Listener {
         main.post { onSessionEnd(end) }
     }
 
+    private fun runBattleSession(cap: CaptureFrameSource, bs: BattleSettings, runId: String) {
+        val log = AndroidBotLog(ui, runId) { e, text -> main.post { onLogLine(e, text) } }
+        val diag = AndroidDiagSink(this, runId)
+        var reason: StopReason
+        var args: List<String> = emptyList()
+        var stats = BattleStats()
+        var ranBot = false
+        val startMs = MonotonicClock.nowMs()
+        try {
+            cap.wideAnchors = BattleLayout.WIDE_ANCHORS
+            cap.relockOnChange = true
+            cap.resetGeometry()
+            cap.panelRect = null
+            onMain { panel?.visibility = View.INVISIBLE }
+            Thread.sleep(HIDE_SETTLE_MS)
+            traceCapture(log, cap)
+            val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
+            cap.lockGeometry(g)
+            log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
+            onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
+            Thread.sleep(PLACE_SETTLE_MS)
+            onMain { updatePanelRect() }
+            if (state == State.STOPPING) throw StopEarly()
+            val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
+                MonotonicClock, ThreadSleeper, log, diag)
+            if (state == State.STOPPING) throw StopEarly()
+            val b = BattleBot(io, bs, onStats = { s ->
+                stats = s
+                main.post { onBattleStats(s) }
+            })
+            battleBot = b
+            if (state == State.STOPPING) throw StopEarly()
+            ranBot = true
+            reason = b.run()
+            args = b.stopArgs
+        } catch (e: StopEarly) {
+            reason = StopReason.USER
+            log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
+        } catch (e: BotError) {
+            reason = e.reason; args = e.args
+            log.log(LogEvent(e.reason.key, e.args, Level.ERROR, MonotonicClock.wallMs()))
+        } catch (e: InterruptedException) {
+            reason = StopReason.USER
+        } catch (e: Throwable) {
+            reason = StopReason.UNEXPECTED; args = listOf(e.toString())
+            log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
+        } finally {
+            cap.unlockGeometry()
+            cap.panelRect = null
+            cap.wideAnchors = emptyMap()
+            cap.relockOnChange = false
+        }
+        externalReason?.let { if (it != reason && reason == StopReason.USER) reason = it }
+        val elapsedMs = (MonotonicClock.nowMs() - startMs).coerceAtLeast(0L)
+        var summary: String? = null
+        if (ranBot) {
+            summary = ui.getString(R.string.log_battle_summary, Fmt.number(stats.runs.toLong()),
+                Fmt.number(stats.leif.toLong()), Strings.duration(ui, elapsedMs))
+            log.line(MonotonicClock.wallMs(), "DONE", summary)
+            runCatching { RunFiles.appendBattleHistory(this, runId, stats, reason.key, elapsedMs) }
+        }
+        log.close()
+        val reasonText = Strings.stop(ui, reason, args)
+        Prefs.setLastRun(this, Tool.REPEAT_BATTLE, listOfNotNull(summary, reasonText).joinToString("\n"))
+        runCatching { RunFiles.pruneRuns(this) }
+        val end = EndView(Tool.REPEAT_BATTLE, reason, args, null, null, null, stats)
+        main.post { onSessionEnd(end) }
+    }
+
     private class StopEarly : Exception()
 
     /** Session start trace (before the geometry search, so a failed search still has it): the capture size, the
@@ -884,6 +1020,7 @@ class OverlayService : Service(), PanelView.Listener {
         sessionActive = false
         bot = null
         forgeBot = null
+        battleBot = null
         allowed = null
         state = if (reason.isError) State.FAILED else State.DONE
         lastEnd = end
@@ -919,6 +1056,7 @@ class OverlayService : Service(), PanelView.Listener {
         val reason = end.reason
         if (end.st != null && end.limits != null) onStats(end.st, end.limits)
         end.forgeStats?.let { onForgeStats(it) }
+        end.battleStats?.let { onBattleStats(it) }
         showIdle(ui.getString(if (reason.isError) R.string.status_failed else R.string.status_done),
             Strings.stop(ui, reason, end.args))
         v.setDot(if (reason.isError) PanelView.Dot.ERROR else PanelView.Dot.IDLE)
@@ -955,7 +1093,11 @@ class OverlayService : Service(), PanelView.Listener {
     private fun showIdle(status: String?, message: String?) {
         val v = panel ?: return
         val startOk = updateIdlePlan(v, Prefs.load(this))
-        val locked = if (Prefs.tool(this) == Tool.IDLE_FORGE) R.string.forge_locked_hint else R.string.onb_done
+        val locked = when (Prefs.tool(this)) {
+            Tool.IDLE_FORGE -> R.string.forge_locked_hint
+            Tool.REPEAT_BATTLE -> R.string.battle_locked_hint
+            Tool.SECRET_SHOP -> R.string.onb_done
+        }
         v.setStatusAndMessage(status ?: ui.getString(R.string.status_idle),
             message ?: if (startOk) null else ui.getString(locked))
         if (status == null) v.setDot(PanelView.Dot.IDLE)
@@ -963,13 +1105,21 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun updateIdlePlan(v: PanelView, s: io.github.maiduchung2004.arkysuite.core.bot.Settings): Boolean {
         val tool = Prefs.tool(this)
-        val forge = tool == Tool.IDLE_FORGE
-        v.setTool(forge)
+        v.setTool(tool)
         panelTool = tool
-        if (forge) {
+        if (tool == Tool.IDLE_FORGE) {
             val startOk = Prefs.riskAccepted(this)
             v.setButtons(running = false, startOk = startOk)
             v.setPlanText(ui.getString(R.string.forge_plan, forgeJobsText(Prefs.loadForge(this).settings)))
+            return startOk
+        }
+        if (tool == Tool.REPEAT_BATTLE) {
+            val startOk = Prefs.riskAccepted(this)
+            v.setButtons(running = false, startOk = startOk)
+            val bs = Prefs.loadBattle(this)
+            val runsText = if (bs.runs > 0) Fmt.number(bs.runs.toLong()) else ui.getString(R.string.ph_no_limit)
+            val modeText = ui.getString(if (bs.story) R.string.battle_mode_story else R.string.battle_mode_repeat)
+            v.setPlanText(ui.getString(R.string.battle_plan, runsText, modeText))
             return startOk
         }
         val startOk = s.riskAcceptedVersion >= io.github.maiduchung2004.arkysuite.core.bot.Settings.RISK_VERSION &&
@@ -1006,6 +1156,11 @@ class OverlayService : Service(), PanelView.Listener {
         val v = panel ?: return
         v.setForgeCounters(Fmt.number(s.sold.toLong()), Fmt.number(s.upgrades.toLong()), Fmt.number(s.fevers.toLong()),
             Fmt.number(s.challenges.toLong()), Fmt.number(s.missions.toLong()), Fmt.number(s.requests.toLong()))
+    }
+
+    private fun onBattleStats(s: BattleStats) {
+        val v = panel ?: return
+        v.setBattleCounters(Fmt.number(s.runs.toLong()), Fmt.number(s.leif.toLong()))
     }
 
     private fun fmt(n: Long?): String = if (n == null) ui.getString(R.string.unknown_value) else Fmt.number(n)

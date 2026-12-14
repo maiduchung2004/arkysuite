@@ -171,6 +171,11 @@ enum class StopReason(val key: String, val isError: Boolean) {
     FORGE_UPGRADE_NO_CHANGE("err_forge_upgrade_no_change", true),
     FORGE_CONNECTION("err_forge_connection", true), FORGE_UNKNOWN_POPUP("err_forge_unknown_popup", true),
     FORGE_UNKNOWN_SCREEN("err_forge_unknown_screen", true), FORGE_CHALLENGE_STUCK("err_forge_challenge_stuck", true),
+
+    // Auto Repeat Battle (BattleBot).
+    BATTLE_DONE("stop_battle_done", false), BATTLE_ENERGY("stop_battle_energy", false),
+    BATTLE_FAILED("err_battle_failed", true), BATTLE_TIMEOUT("err_battle_timeout", true),
+    BATTLE_UNKNOWN("err_battle_unknown", true), BATTLE_AUTO("err_battle_auto", true),
 }
 
 /** A stop with a reason. [args] are pre-formatted strings for the string resource named [StopReason.key]

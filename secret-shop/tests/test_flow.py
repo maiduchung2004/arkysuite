@@ -16,19 +16,20 @@ def run(top, bottom, limits, targets):
 
 def main():
     results = []
-    buy_row1 = (e7bot.BUY_BTN_X, 122)          # đồng vàng dòng 1 (y=71) + COIN_TO_BUY
+    buy_row2 = (e7bot.BUY_BTN_X, 231)          # đồng vàng dòng 2 (y=180) + COIN_TO_BUY
+    buy_row4 = (e7bot.BUY_BTN_X, 449)          # đồng vàng dòng 4 (y=398) + COIN_TO_BUY
     for lang in ('vi', 'en'):
         i18n.set_language(lang)
         cases = [
             ('Friendship đã bán -> không bấm Buy, bấm Refresh',
-             ('shop_1.png', 'shop_fp_sold.png', e7bot.Limits(), {'friendship': True}),
+             ('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'friendship': True}),
              lambda c, r: c == [e7bot.REFRESH_BTN]),
-            ('Friendship còn hàng -> bấm Buy dòng 1',
-             ('shop_friendship.png', 'shop_fp_sold.png', e7bot.Limits(), {'friendship': True}),
-             lambda c, r: c == [buy_row1]),
-            ('Covenant còn hàng -> bấm Buy dòng 1',
-             ('shop_covenant.png', 'shop_fp_sold.png', e7bot.Limits(), {'covenant': True}),
-             lambda c, r: c == [buy_row1]),
+            ('Friendship còn hàng -> bấm Buy dòng 2',
+             ('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'friendship': True}),
+             lambda c, r: c == [buy_row2]),
+            ('Covenant còn hàng -> bấm Buy dòng 4',
+             ('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'covenant': True}),
+             lambda c, r: c == [buy_row4]),
         ]
         for name, args, check in cases:
             clicks, reason = run(*args)

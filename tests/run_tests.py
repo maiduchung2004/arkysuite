@@ -1129,6 +1129,58 @@ class IconTest(unittest.TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def test_light_tool_icons_match_dark_size_and_keep_margin(self):
+        """Biểu tượng thanh chọn tool bản sáng phải bằng cỡ bản tối và không bị cắt nét ở viền."""
+        import cv2
+        import numpy as np
+        assets = os.path.join(hub.HERE, 'assets')
+        for tool in ('shop', 'repeat', 'draft', 'gear', 'forge'):
+            dark = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
+            light = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_light_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
+            self.assertEqual(dark.shape, (34, 34, 4))
+            self.assertEqual(light.shape, (34, 34, 4))
+            dy, dx = np.nonzero(dark[..., 3] > 160)
+            ly, lx = np.nonzero(light[..., 3] > 160)
+            dw, dh = int(dx.max() - dx.min() + 1), int(dy.max() - dy.min() + 1)
+            lw, lh = int(lx.max() - lx.min() + 1), int(ly.max() - ly.min() + 1)
+            self.assertGreaterEqual(lw, dw)
+            self.assertGreaterEqual(lh, dh)
+            self.assertLessEqual(lw - dw, 2)
+            self.assertLessEqual(lh - dh, 2)
+            border_max = int(max(light[0, :, 3].max(), light[-1, :, 3].max(), light[:, 0, 3].max(), light[:, -1, 3].max()))
+            self.assertLessEqual(border_max, 55)
+
+    def test_sidebar_hover_stable_across_child_widgets(self):
+        """Di chuột giữa các thành phần con trong cùng một dòng tool không làm mất hiệu ứng hover."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                h = hub.Hub(root, settings=os.path.join(tmp, 'settings.json'))
+                h.page = h.pages[0]
+                target = h.pages[1]
+                target.paint()
+                c = h.colors
+                self.assertEqual(target.row.cget('bg'), c['menu'])
+
+                target._on_enter()
+                self.assertTrue(target.hovered)
+                self.assertEqual(target.row.cget('bg'), c['hover'])
+                self.assertEqual(target.title.cget('bg'), c['hover'])
+
+                event = mock.Mock(x_root=0, y_root=0)
+                with mock.patch.object(target.row, 'winfo_containing', return_value=target.image):
+                    target._on_leave(event)
+                self.assertTrue(target.hovered)
+                self.assertEqual(target.row.cget('bg'), c['hover'])
+
+                with mock.patch.object(target.row, 'winfo_containing', return_value=h.menu):
+                    target._on_leave(event)
+                self.assertFalse(target.hovered)
+                self.assertEqual(target.row.cget('bg'), c['menu'])
+            finally:
+                root.destroy()
+
 
 class FrozenTest(unittest.TestCase):
     def test_only_known_scripts(self):

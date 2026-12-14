@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = (16, 20, 24, 28, 32, 40, 48)
 TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge')
 SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}   # unsharp mask sau khi thu nhỏ: cỡ nhỏ mạnh hơn
-SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.8        # BGR: xám xanh đậm như bóng "??" ở sảnh; bóng thêm cho giao diện sáng
+PAD = 3                                         # lề trong suốt quanh hình để bóng giao diện sáng không bị cắt ở viền
+SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.45       # BGR: xám xanh đậm như bóng "??" ở sảnh; bóng nhẹ cho giao diện sáng
 
 
 def source(name):
@@ -42,12 +43,15 @@ def icon(picture, n, light=False):
     small = small + SHARPEN[n] * (small - blur)
     small[..., 3] = small[..., 3].clip(0, 255)
     small[..., :3] = small[..., :3].clip(0, small[..., 3:])                  # màu nhân sẵn không vượt alpha
-    out = np.zeros((n, n, 4), np.float32)
-    y, x = (n - size[1]) // 2, (n - size[0]) // 2
+    canvas = n + 2 * PAD
+    out = np.zeros((canvas, canvas, 4), np.float32)
+    y, x = (canvas - size[1]) // 2, (canvas - size[0]) // 2
     out[y:y + size[1], x:x + size[0]] = small
-    if light:                                   # bóng loang 1 px quanh hình, lệch xuống 1 px, mờ 0,6 px, nằm dưới hình
+    if light:                                   # bóng loang 1 px quanh hình, lệch xuống 1 px, mờ 0,7 px, nằm dưới hình
         spread = cv2.dilate(out[..., 3], np.ones((3, 3), np.uint8))
-        shade = cv2.GaussianBlur(np.roll(spread, 1, axis=0) * (np.arange(n) > 0)[:, None], (0, 0), 0.6) / 255 * SHADOW_ALPHA
+        shifted = np.zeros_like(spread)
+        shifted[1:] = spread[:-1]
+        shade = cv2.GaussianBlur(shifted, (0, 0), 0.7) / 255 * SHADOW_ALPHA
         under = np.dstack([np.array(SHADOW, np.float32) * shade[..., None], shade * 255])
         out = out + under * (1 - out[..., 3:] / 255)
     out[..., :3] /= np.maximum(out[..., 3:] / 255, 1e-3)

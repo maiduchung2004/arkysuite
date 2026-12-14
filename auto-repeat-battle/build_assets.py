@@ -1,8 +1,7 @@
 """Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, đã thu về khung chuẩn BASE_W x BASE_H (rbsc.to_base).
 
 Mẫu nào có ảnh chụp gốc 960x540 (đúng khung chuẩn, không phải thu nhỏ) thì cắt 1:1 từ ảnh đó: chủ yếu
-calib/native_bs_20261213 (BlueStacks 13/12), riêng clear_text_top / supporter_loading / tap_close giữ từ ảnh cũ (xem ghi chú từng
-mẫu). Mẫu chưa có ảnh gốc cắt từ ảnh cũ đã lưu ở khung 966x543, thu về 960x540 bằng INTER_AREA (thu nhỏ lần hai).
+calib/epic_seven_1.0.1053 (BlueStacks 13/12).
 Mỗi mẫu (trừ stage_icons, xem ghi chú) giữ đúng cỡ mẫu cũ và cắt ở chỗ mẫu cũ khớp nhất trên ảnh nguồn, nên tâm nút /
 dòng chữ suy ra từ mẫu (skip_point, tap_close_point) giữ đúng nghĩa.
 
@@ -15,7 +14,7 @@ import os
 from rbsc import ASSETS, ROOT, imwrite, load_frame
 
 CALIB = os.path.join(ROOT, 'calib')
-NATIVE = 'native_bs_20261213'        # ảnh chụp gốc trên BlueStacks (13/12/2026)
+NATIVE = 'epic_seven_1.0.1053'        # ảnh chụp gốc trên BlueStacks (13/12/2026)
 NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080')
 ALL_NATIVE_SIZES = (
     '960x540', '1280x720', '1440x810', '1600x900', '1920x1080',
@@ -23,7 +22,6 @@ ALL_NATIVE_SIZES = (
     '2160x1080', '2340x1080', '2400x1080', '2520x1080',
 )
 N = f'{NATIVE}/'
-R2 = 'record_20261125_162412/'       # bản ghi đoạn vào màn xếp đội từ màn thông tin bàn đánh 25/11 (khung cũ 966x543)
 
 # tên mẫu: (ảnh nguồn, (x0, y0, x1, y1) trên khung chuẩn 960x540)
 CROPS = {
@@ -42,9 +40,8 @@ CROPS = {
     'pe_stone': (N + 'purchase_energy_960x540.png', (509, 240, 568, 296)),  # icon Skystone (lựa chọn phải), cùng cỡ
     'pe_buttons': (N + 'purchase_energy_960x540.png', (327, 393, 637, 435)),  # cặp nút Cancel / Buy
     'clear_text': (N + 'clear_story_missions_done_960x540.png', (392, 320, 575, 348)),         # chữ "CLEAR" khi thắng (chạm để qua)
-    # bàn không có Stage Mission / phần thưởng (Side Story Hard, 26/11): chữ CLEAR nhỏ hơn, nằm cao hơn. Chưa có ảnh
-    # gốc: ảnh cũ 966x543 thu về 960x540
-    'clear_text_top': ('live_20261126_hard/clear_top.png', (397, 195, 569, 233)),
+    # bàn không có Stage Mission / phần thưởng (Hunt, 13/12): chữ CLEAR nhỏ hơn, nằm cao hơn
+    'clear_text_top': (N + 'clear_hunt_1920x1080.png', (397, 195, 569, 233)),
     'result_confirm': (N + 'result_story_960x540.png', (817, 475, 935, 515)),     # nút Confirm màn MVP
     'result_details': (N + 'result_story_960x540.png', (700, 475, 805, 515)),     # nút Battle Results cạnh Confirm
     'try_again': (N + 'try_again_960x540.png', (857, 483, 920, 508)),       # chữ "Try again" sau màn MVP
@@ -56,9 +53,8 @@ CROPS = {
     # sáng của bàn trên ảnh gốc không làm mẫu lệch khỏi bàn nền tối (Episode 3: 0.83 thay vì 0.70)
     'stage_ready': (N + 'stage_info_story_background_battling_cleared_960x540.png', (800, 482, 945, 512)),
     'stage_icons': (N + 'stage_info_story_background_battling_cleared_960x540.png', (621, 481, 721, 515)),
-    # màn Select Supporter đang tải danh sách (nút Select Team đã hiện nhưng chưa nên bấm). Chưa có ảnh gốc: ảnh cũ
-    # 966x543 thu về 960x540
-    'supporter_loading': (R2 + '0003_162418_screen.png', (332, 343, 527, 366)),
+    # trái tim Friendship ở đầu danh sách supporter đã tải xong (chỉ nhận màn supporter khi danh sách đã hiện)
+    'supporter_ready_heart': (N + 'select_supporter_story_background_battling_cleared_960x540.png', (609, 162, 640, 187)),
     # màn xếp đội ở chế độ Quick Battling: nút "Quick Battling" thay cho Start + nút sấm sét đang bật (nền trắng)
     'quick_btn': (N + 'quick_battling_960x540.png', (813, 474, 880, 516)),
     'quick_toggle_on': (N + 'quick_battling_960x540.png', (904, 471, 950, 519)),
@@ -83,7 +79,7 @@ CROPS = {
     'dir_e': (N + 'friendly_stage_junction_4way_960x540.png', (845, 170, 883, 208)),
     'dir_s': (N + 'friendly_stage_junction_4way_960x540.png', (845, 364, 883, 402)),
     # bàn không cho phép Supporter (Hunt / Spirit Altar): ghi "Supporters cannot participate."
-    'no_supporter_allowed': (N + 'ready_hunt_960x540.png', (568, 264, 642, 340)),
+    'no_supporter_allowed': (N + 'ready_hunt_960x540.png', (548, 361, 654, 389)),
     # popup chật kho (Hero / Artifact / Equipment): tiêu đề "Insufficient Inventory" + 3 nút Cancel / Arrange / Expand
     'inv_title': (N + 'ready_insufficient_hero_inventory_960x540.png', (365, 152, 597, 185)),
     'inv_buttons': (N + 'ready_insufficient_hero_inventory_960x540.png', (244, 348, 718, 398)),

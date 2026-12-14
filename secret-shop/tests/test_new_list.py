@@ -11,13 +11,13 @@ from _common import CALIB, e7bot, load_frame, report
 def main():
     v = e7bot.Vision()
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
-    a = load_frame(os.path.join(CALIB, 'shop_1.png'))
-    other = load_frame(os.path.join(CALIB, 'shop_covenant.png'))
+    a = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_960x540.png'))
+    other = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
     # danh sách "mới" chỉ khác danh sách cũ đúng một dòng (dòng 2 thay icon khác)
     b = a.copy()
-    # ô icon dòng 2 (đỉnh y=185: đồng vàng 180 + 5) lấy từ ô icon dòng 1 của ảnh khác (đỉnh y=76: đồng vàng 71 + 5)
+    # ô icon dòng 2 (đỉnh y=185: đồng vàng 180 + 5) lấy từ ô icon dòng 4 của ảnh khác (đỉnh y=403: đồng vàng 398 + 5)
     x0, x1, size = e7bot.ICON_X, e7bot.ICON_X + e7bot.ICON_SIZE, e7bot.ICON_SIZE
-    b[185:185 + size, x0:x1] = other[76:76 + size, x0:x1]
+    b[185:185 + size, x0:x1] = other[403:403 + size, x0:x1]
     whole = float(np.abs(bot._small(a) - bot._small(b)).mean())
     results = [
         ('chỉ đổi 1 dòng: cách cũ (trung bình cả cột) không nhận ra', whole < 5, f'chênh {whole:.2f}'),
@@ -25,8 +25,9 @@ def main():
         ('cùng một danh sách -> không coi là mới', not v.icons_changed(v.row_icons(a), v.row_icons(a.copy())), ''),
         ('hai danh sách thật khác nhau -> mới', v.icons_changed(v.row_icons(a), v.row_icons(other)), ''),
     ]
-    live = sorted(os.listdir(os.path.join(CALIB, 'live_20261114')))
-    f1, f2 = (load_frame(os.path.join(CALIB, 'live_20261114', n)) for n in live[:2])
+    import glob
+    drift = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_bottom_drift_*_1920x1080.png')))
+    f1, f2 = (load_frame(p) for p in drift[:2])
     results.append(('hai khung liền nhau của cùng danh sách (nền có vệt sáng trôi) -> không coi là mới',
                     not v.icons_changed(v.row_icons(f1), v.row_icons(f2)), ''))
     return report(results)

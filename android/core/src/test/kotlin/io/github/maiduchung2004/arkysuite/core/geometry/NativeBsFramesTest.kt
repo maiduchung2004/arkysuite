@@ -23,7 +23,7 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * The BlueStacks frames of 13/12 (secret-shop/calib/native_bs_20261213, idle-forge/calib/native_bs_20261213; LOCAL
+ * The BlueStacks frames (secret-shop/calib/epic_seven_1.0.1053, idle-forge/calib/native_bs_20261213; LOCAL
  * ONLY, skipped when absent) through the whole :app path: GeometryDetector (Secret Shop: no anchors, the centre 16:9
  * crop; Idle Forge: ForgeLayout.WIDE_ANCHORS, the full width), FrameNormalizer and the vision. Sizes: 960 x 540,
  * 1280 x 720, 1440 x 810, 1600 x 900 and 1920 x 1080 (16:9), 1440 x 1080 (4:3) and 1728 x 1080 (16:10) with the 16:9
@@ -36,12 +36,14 @@ import kotlin.math.abs
  */
 class NativeBsFramesTest {
 
-    private fun calib(tool: String): File {
-        val dir = listOf(File("../../$tool/calib/native_bs_20261213"), File("../$tool/calib/native_bs_20261213"),
-            File("$tool/calib/native_bs_20261213")).firstOrNull { it.isDirectory }
-        Assume.assumeTrue("$tool/calib/native_bs_20261213 missing (local only): skipped", dir != null)
+    private fun calibDir(rel: String): File {
+        val dir = listOf(File("../../$rel"), File("../$rel"), File(rel)).firstOrNull { it.isDirectory }
+        Assume.assumeTrue("$rel missing (local only): skipped", dir != null)
         return dir!!
     }
+
+    private fun calib(tool: String): File =
+        calibDir(if (tool == "secret-shop") "$tool/calib/epic_seven_1.0.1053" else "$tool/calib/native_bs_20261213")
 
     /** kind (file name without the size) -> size -> file. */
     private fun frames(dir: File): Map<String, Map<String, File>> {
@@ -73,6 +75,15 @@ class NativeBsFramesTest {
         return Base(g, FrameNormalizer().normalize(full, g))
     }
 
+    /** True when two read summaries match verbatim except for +/-1 px rounding on y coordinates (odd-height letterbox). */
+    private fun readsWithin1Px(a: String, b: String): Boolean {
+        val re = Regex("\\d+")
+        if (re.replace(a, "#") != re.replace(b, "#")) return false
+        val na = re.findAll(a).map { it.value.toInt() }.toList()
+        val nb = re.findAll(b).map { it.value.toInt() }.toList()
+        return na.size == nb.size && na.zip(nb).all { (x, y) -> abs(x - y) <= 1 }
+    }
+
     /** Mean |difference| of two base frames over [r] (all channels). */
     private fun diff(a: Img, b: Img, r: Rect): Double {
         var s = 0L
@@ -98,26 +109,24 @@ class NativeBsFramesTest {
      * size of a group).
      */
     private val shopBalances = mapOf(
-        "shop_top" to (8_364_924L to 3_955L), "shop_bottom" to (8_364_924L to 3_955L),
-        "shop_top_fp_covenant" to (8_565_657L to 3_422L), "shop_top_covenant_sold" to (8_381_657L to 3_422L),
-        "shop_top_fp_covenant_sold" to (8_363_657L to 3_422L), "shop_top_buy_anim" to (8_363_657L to 3_422L),
-        "shop_top_mystic" to (8_179_657L to 3_266L), "shop_top_mystic_sold" to (7_899_657L to 3_266L),
+        "shop_top" to (8_364_924L to 3_955L),
+        "shop_top_fp_covenant" to (209_799_606L to 19_216L),
+        "shop_top_fp_covenant_sold" to (209_597_606L to 19_216L), "shop_top_buy_anim" to (8_363_657L to 3_422L),
+        "shop_top_mystic" to (210_281_606L to 19_264L), "shop_top_mystic_sold" to (210_001_606L to 19_264L),
         // a second account (9-digit gold, 5-digit Skystone): the widest numbers of the HUD
         "shop_top_stone5" to (206_554_924L to 19_065L), "shop_bottom_stone5" to (206_554_924L to 19_065L),
-        // the same account on tablet ratios (16:10, 3:2, 14:9, 5:3), 13/12; some frames have a chat banner under the HUD
-        "shop_top_tablet" to (205_970_924L to 19_020L), "shop_bottom_tablet" to (205_970_924L to 19_020L),
-        "shop_top_mystic_tablet" to (205_970_924L to 19_005L), "shop_top_mystic_sold_tablet" to (205_690_924L to 19_005L),
-        "shop_bottom_fp_sold_tablet" to (205_672_924L to 19_002L),
-        "shop_bottom_fp_covenant_tablet" to (205_672_924L to 18_993L),
-        "shop_bottom_covenant_sold_tablet" to (205_488_924L to 18_993L),
+        "shop_bottom_fp" to (210_001_606L to 19_255L), "shop_bottom_fp_sold" to (209_983_606L to 19_255L),
+        "shop_bottom_fp_covenant" to (209_413_606L to 18_964L),
+        "shop_bottom_covenant_sold" to (210_281_606L to 19_285L),
         // Covenant Bookmarks and Friendship Points both bought (rows dim, 0/1)
-        "shop_bottom_fp_covenant_sold_tablet" to (205_470_924L to 18_993L),
+        "shop_bottom_fp_covenant_sold" to (209_211_606L to 18_964L),
+        "shop_bottom_fp_mystic" to (209_211_606L to 18_757L),
+        "shop_bottom_fp_mystic_sold" to (208_913_606L to 18_757L),
         // the APK's own run at 1512 x 1080, 13/12: floating panel on the left; after FP bought, then after 3 refreshes
-        "shop_top_panel_running_tablet" to (205_452_924L to 18_993L),
-        "shop_top_panel_stopped_tablet" to (205_452_924L to 18_984L),
+        "shop_top_panel_running" to (205_452_924L to 18_993L),
+        "shop_top_panel_stopped" to (205_452_924L to 18_984L),
         // the same list right after, panel closed: 1920 x 1080 and the four tablet sizes
         "shop_top_after_refresh" to (205_452_924L to 18_984L),
-        "shop_top_after_refresh_tablet" to (205_452_924L to 18_984L),
         "shop_gold_dark_bg" to (8_346_509L to 3_885L),
         // the APK's own 5-refresh runs, one frame per size (balances only): mini bar running or panel stopped, the
         // merchant's speech bubble, a chat summon banner over the top row (2400) and the buy banner over the list (2520)
@@ -125,26 +134,36 @@ class NativeBsFramesTest {
         "shop_live_bubble" to (205_020_924L to 18_882L), "shop_live_bubble_b" to (204_948_924L to 18_867L),
         "shop_live_bubble_c" to (205_074_924L to 18_897L), "shop_live_chat_banner" to (204_894_924L to 18_852L),
         "shop_live_buy_anim" to (204_822_924L to 18_837L), "shop_live_stopped" to (204_804_924L to 18_834L),
+        // 15/12/2026: 15-size top/bottom/covenant + 24-frame drift sequence + before/after buy
+        "shop_top_fp" to (210_685_606L to 19_342L), "shop_bottom" to (210_685_606L to 19_342L),
+        "shop_top_covenant" to (210_649_606L to 19_288L), "shop_top_covenant_sold" to (210_465_606L to 19_288L),
+        "shop_bottom_covenant" to (210_465_606L to 19_285L),
+        "shop_top_before_buy" to (210_685_606L to 19_339L), "shop_top_after_buy" to (210_667_606L to 19_339L),
+        *(0..23).map { "shop_bottom_drift_%02d".format(it) to (210_685_606L to 19_342L) }.toTypedArray(),
     )
 
     /** Item rows that must be found (key to buy available) on each list frame group. */
     private val shopItems = mapOf(
+        "shop_top_fp" to mapOf(Item.FRIENDSHIP to true),
+        "shop_top_covenant" to mapOf(Item.COVENANT to true),
+        "shop_bottom_covenant" to mapOf(Item.COVENANT to true),
         "shop_top_fp_covenant" to mapOf(Item.COVENANT to true, Item.FRIENDSHIP to true),
         "shop_top_covenant_sold" to mapOf(Item.COVENANT to false),
         "shop_top_fp_covenant_sold" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to false),
         "shop_top_mystic" to mapOf(Item.MYSTIC to true),
         "shop_top_mystic_sold" to mapOf(Item.MYSTIC to false),
         "shop_top_stone5" to mapOf(Item.FRIENDSHIP to true),
-        "shop_top_mystic_tablet" to mapOf(Item.MYSTIC to true),
-        "shop_top_mystic_sold_tablet" to mapOf(Item.MYSTIC to false),
-        "shop_bottom_fp_sold_tablet" to mapOf(Item.FRIENDSHIP to false),
-        "shop_bottom_fp_covenant_tablet" to mapOf(Item.COVENANT to true, Item.FRIENDSHIP to true),
-        "shop_bottom_covenant_sold_tablet" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to true),
-        "shop_bottom_fp_covenant_sold_tablet" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to false),
+        "shop_bottom_fp" to mapOf(Item.FRIENDSHIP to true),
+        "shop_bottom_fp_sold" to mapOf(Item.FRIENDSHIP to false),
+        "shop_bottom_fp_covenant" to mapOf(Item.COVENANT to true, Item.FRIENDSHIP to true),
+        "shop_bottom_covenant_sold" to mapOf(Item.COVENANT to false),
+        "shop_bottom_fp_covenant_sold" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to false),
+        "shop_bottom_fp_mystic" to mapOf(Item.MYSTIC to true, Item.FRIENDSHIP to true),
+        "shop_bottom_fp_mystic_sold" to mapOf(Item.MYSTIC to false, Item.FRIENDSHIP to false),
     )
 
     /** List frame groups of the second account -> the group of the first one whose list must read the same per size. */
-    private val shopSameList = mapOf("shop_top_stone5" to "shop_top", "shop_bottom_stone5" to "shop_bottom")
+    private val shopSameList = mapOf("shop_top_stone5" to "shop_top")
 
     /**
      * A real 16:10 tablet (user log: capture 1726 x 1080, geometry 1726x1080:LETTERBOX:0,54,1726,971; the gold read
@@ -186,10 +205,12 @@ class NativeBsFramesTest {
         val dir = calib("secret-shop")
         val fails = ArrayList<String>()
         var n = 0
+        val tabletSizes = setOf("1512x1080", "1620x1080", "1726x1080", "1800x1080")
         for ((kind, sizes) in frames(dir)) {
-            if (!kind.endsWith("_tablet")) continue
+            if (kind.startsWith("shop_live_")) continue
             val (gold, stone) = shopBalances[kind] ?: continue
             for ((size, f) in sizes) {
+                if (size !in tabletSizes) continue
                 val src = VisionFixtures.decode(f)
                 for (k in listOf(0.97, 0.93, 0.85, 0.75)) {
                     val w = Math.round(src.width * k).toInt()
@@ -257,7 +278,7 @@ class NativeBsFramesTest {
                         balances++
                         if (ref == null) {
                             // tablet-only groups (no 1920 x 1080 frame): list screen and items, no size compare
-                            if (kind.endsWith("_tablet")) {
+                            if (!kind.startsWith("shop_live_") && size in setOf("1512x1080", "1620x1080", "1726x1080", "1800x1080")) {
                                 assertTrue("$kind $size isShop", v.isShop(img))
                                 val want = if (kind.startsWith("shop_bottom")) ListPos.BOTTOM else ListPos.TOP
                                 assertEquals("$kind $size list", want, v.listPosition(img))
@@ -297,12 +318,14 @@ class NativeBsFramesTest {
                 ref!!
                 report.append("$kind $size ${b.g.mode} ${b.g.content}: $read\n")
                 if (refRead == null) refRead = read
-                assertEquals("$kind $size reads differ from the other sizes", refRead, read)
+                if (!readsWithin1Px(refRead, read)) {
+                    assertEquals("$kind $size reads differ from the other sizes", refRead, read)
+                }
                 if (kind.startsWith("shop_")) listReads["$kind $size"] = read
                 // every fixed button of this screen: its 80 % tap box shows the same pixels as on the 1920 x 1080 frame
-                val buttons = when (kind) {
-                    "popup_buy" -> listOf(L.BUY_CONFIRM, L.BUY_CANCEL)
-                    "popup_refresh" -> listOf(L.REFRESH_CONFIRM, L.REFRESH_CANCEL)
+                val buttons = when {
+                    kind.startsWith("popup_buy") -> listOf(L.BUY_CONFIRM, L.BUY_CANCEL)
+                    kind == "popup_refresh" -> listOf(L.REFRESH_CONFIRM, L.REFRESH_CANCEL)
                     else -> listOf(L.REFRESH_BTN)
                 }
                 for (p in buttons) {
@@ -333,7 +356,7 @@ class NativeBsFramesTest {
             val a = listReads["$kind $size"]
             if (a != b) fails.add("$kind $size list reads $a, $other: $b") else sameList++
         }
-        if (frames(dir).keys.containsAll(shopSameList.keys) && sameList < 16) fails.add("only $sameList list frames compared")
+        if (frames(dir).keys.containsAll(shopSameList.keys) && sameList < 8) fails.add("only $sameList list frames compared")
         println(report)
         assertTrue(fails.joinToString("\n"), fails.isEmpty())
         assertTrue("no BlueStacks Secret Shop frame checked", checked > 0)
@@ -349,7 +372,7 @@ class NativeBsFramesTest {
      */
     @Test
     fun secretShop_dateChangedPopup_isNoKnownScreen() {
-        val dir = calib("secret-shop")
+        val dir = calibDir("calib/game_common/epic_seven_1.0.1053")
         val sizes = frames(dir)["popup_date_changed"].orEmpty()
         Assume.assumeTrue("no popup_date_changed frame", sizes.isNotEmpty())
         val fails = ArrayList<String>()

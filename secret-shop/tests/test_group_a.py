@@ -20,7 +20,7 @@ def main():
     kernel32.SetThreadExecutionState = lambda flags: calls.append(flags) or 1
     try:
         temp_logs()
-        bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {}, log=lambda *a: None)
+        bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
         bot._run()                      # không có vật phẩm nào -> dừng ngay
     finally:
         kernel32.SetThreadExecutionState = real
@@ -47,7 +47,7 @@ def main():
 
     # ---- Tạm dừng / Chạy tiếp: dừng ở điểm an toàn, không tính thời gian tạm dừng, đọc lại số sau khi chạy tiếp
     temp_logs()
-    win = FakeWindow('shop_1.png', 'shop_fp_sold.png')
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     logs = []
     out = {}
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(m),
@@ -73,7 +73,7 @@ def main():
 
     temp_logs()
     out = {}
-    bot = e7bot.ShopBot(FakeWindow('shop_1.png', 'shop_fp_sold.png'), e7bot.Limits(), {'friendship': True},
+    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {'friendship': True},
                         log=lambda *a: None, on_finish=lambda r: out.setdefault('reason', r))
     bot.pause()
     bot.start()

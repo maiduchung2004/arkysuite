@@ -108,7 +108,7 @@ elif key == 'auto-repeat-battle':
     # trong app. Trước đây giả lập thật đang mở thì tool chọn nguồn giả lập, AdbGame.find chạy `HD-Adb devices` và bật adb
     # server thật của BlueStacks
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
-    app.AdbGame.find = lambda self, emulators=None: False
+    adb_game.AdbGame.find = lambda self, emulators=None: False
 
     def _no_adb_server(serial, service, timeout=10.0):
         raise adb_game.AdbServerDown('tests never talk to the real adb server')
@@ -144,7 +144,7 @@ elif key == 'idle-forge':
     import forge
     # Không dò / kết nối giả lập thật (như Auto Repeat Battle ở trên): đặt trước mọi thứ khác của nhánh này
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
-    app.AdbGame.find = lambda self, emulators=None: False
+    adb_game.AdbGame.find = lambda self, emulators=None: False
 
     def _no_adb_server(serial, service, timeout=10.0):
         raise adb_game.AdbServerDown('tests never talk to the real adb server')
