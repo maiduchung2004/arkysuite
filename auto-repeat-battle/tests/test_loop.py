@@ -32,7 +32,7 @@ FRAMES = {
     'try_again': frame('try_again_960x540.png'),
     'supporter': frame('select_supporter_story_background_battling_cleared_960x540.png'),
     'energy_popup': frame('insufficient_energy_960x540.png'),
-    'tap_close': frame('friendship_level_up.png', os.path.join(CALIB, 'live_20261125_popups')),
+    'tap_close': frame('friendship_level_up_960x540.png'),
 }
 REC2 = os.path.join(CALIB, 'record_20261125_162412')
 FRAMES['stage'] = frame('stage_info_story_background_battling_cleared_960x540.png')
@@ -44,7 +44,7 @@ CONN = os.path.join(CALIB, 'steam_scaled_960x540')
 FRAMES['spinner'] = frame('connection_loading_960x540.png', CONN)
 FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', CONN)
 # cảnh truyện giữa lúc auto + popup xác nhận bỏ qua
-FRAMES['story'] = frame('story_dialog_swords_auto_off_960x540.png')
+FRAMES['story'] = frame('story_dialog_skip_960x540.png')
 FRAMES['story_skip'] = frame('skip_popup_story_960x540.png')
 # Friendly Stage: 3 ngã (ưu tiên hướng đỏ N), cổng Clear Portal và popup Stop Exploring
 FRAMES['friendly_dir'] = frame('friendly_stage_junction_3way_960x540.png')
@@ -582,6 +582,50 @@ def main():
         ok &= good
     finally:
         BUTTONS['ready'] = old_ready
+
+    # 19) Hunt / Spirit Altar ("Supporters cannot participate."): vẫn chạy được, nhắc 1 lần trong log
+    saved_ready = FRAMES['ready']
+    try:
+        FRAMES['ready'] = frame('ready_hunt_960x540.png')
+        win = FakeWindow()
+        bot, logs = run(win, runs=2)
+        warns = sum('supporter' in m for m in logs)
+        good = bot.runs_done == 2 and warns == 1
+        print('OK  ' if good else 'FAIL', 'Hunt không có supporter:', bot.result, f'nhắc {warns} lần')
+        ok &= good
+    finally:
+        FRAMES['ready'] = saved_ready
+
+    # 20) Popup chật kho (Insufficient Inventory) khi bấm Start -> dừng ngay, báo đúng lý do
+    FRAMES['inv_full'] = frame('ready_insufficient_hero_inventory_960x540.png')
+    old_ready = BUTTONS['ready']
+    try:
+        BUTTONS['ready'] = (rbsc.START_BTN, 'inv_full')
+        win = FakeWindow()
+        bot, logs = run(win, runs=2)
+        good = bot.outcome == 'failed' and 'Túi đồ đã đầy' in bot.result and len(win.clicks) == 1
+        print('OK  ' if good else 'FAIL', 'chật kho:', bot.result.split(' Ảnh:')[0])
+        ok &= good
+    finally:
+        BUTTONS['ready'] = old_ready
+        FRAMES.pop('inv_full', None)
+
+    # 21) Popup Connection Unlocked -> bấm OK rồi chạy tiếp
+    FRAMES['connection_unlocked'] = frame('connection_unlocked_960x540.png')
+    BUTTONS['connection_unlocked'] = (rbsc.CONN_UNLOCK_OK, 'try_again')
+    old_result = BUTTONS['result']
+    try:
+        BUTTONS['result'] = (rbsc.RESULT_CONFIRM, 'connection_unlocked')
+        win = FakeWindow()
+        bot, logs = run(win, runs=2)
+        seq = [st for st, _ in win.clicks]
+        good = bot.runs_done == 2 and 'connection_unlocked' in seq
+        print('OK  ' if good else 'FAIL', 'Connection Unlocked (bấm OK):', bot.result, seq)
+        ok &= good
+    finally:
+        BUTTONS['result'] = old_result
+        BUTTONS.pop('connection_unlocked', None)
+        FRAMES.pop('connection_unlocked', None)
     return ok
 
 
