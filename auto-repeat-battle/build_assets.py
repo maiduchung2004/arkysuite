@@ -90,6 +90,8 @@ CROPS = {
     # popup mở khoá Connection (tài khoản mới): tiêu đề "Connection Unlocked" + nút OK
     'conn_unlock_title': (N + 'connection_unlocked_960x540.png', (365, 131, 596, 162)),
     'conn_unlock_ok': (N + 'connection_unlocked_960x540.png', (404, 362, 556, 414)),
+    # màn Ready kiểu Story Team (phải tự xếp tướng): nhãn xanh "Story Team"
+    'story_team_badge': (N + 'ready_story_team_960x540.png', (120, 62, 232, 86)),
 }
 
 

@@ -57,6 +57,8 @@ INV_BUTTONS_REGION = (220, 330, 740, 418)
 CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
 CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
 CONN_UNLOCK_OK = (480, 388)
+# Màn Ready kiểu Story Team (nhãn xanh góc trên trái): chờ người dùng tự xếp đội
+STORY_TEAM_REGION = (105, 52, 250, 96)
 # Popup Purchase Energy (đo trên ảnh gốc 960x540 12/12)
 PE_SUBTITLE_REGION = (258, 154, 706, 214)  # dòng chữ chung của popup Purchase / Insufficient Energy
 PE_BUTTONS_REGION = (298, 377, 666, 448)
@@ -307,7 +309,7 @@ class EnergyPopup:
 
 class Vision:
     NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'no_supporter_allowed',
-             'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok',
+             'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok', 'story_team_badge',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
              'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_loading',
@@ -407,6 +409,8 @@ class Vision:
             return 'quick'
         state = self.ready_state(img)
         if state:
+            if state == 'ready' and self._bright_match(img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw)):
+                return 'story_team'
             return state
         if self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)) and \
                 self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)):
@@ -446,7 +450,11 @@ class Vision:
         if state != 'energy_popup' and self.is_energy_popup(img):
             return False
         if state == 'ready':
-            return self.ready_state(img) == 'ready'
+            return self.ready_state(img) == 'ready' and not self._bright_match(
+                img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
+        if state == 'story_team':
+            return self.ready_state(img) == 'ready' and self._bright_match(
+                img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
         if state == 'result':
             return (self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw))
                     and self._bright_match(img, 'result_details', shift_reg(RESULT_DETAILS_REGION, dx_r, bw)))
@@ -657,7 +665,8 @@ class RepeatBot:
         self.paused = False         # đang tạm dừng thật (đã tới điểm an toàn)
         self.paused_secs = 0.0      # tổng thời gian tạm dừng (không tính vào thời gian chạy / giới hạn phút)
         self.pause_start = None
-        self.waiting = False        # đang chờ cửa sổ game được mở lại (bị thu nhỏ)
+        self.waiting = False        # đang chờ người dùng (cửa sổ game thu nhỏ hoặc màn Story Team)
+        self.waiting_reason = ''    # 'minimized' / 'story_team'
         self._shift = 0.0           # thời gian chờ chưa bù vào các mốc giờ của vòng lặp
         self.started = None
         self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh JPEG) ~15 giây gần nhất
@@ -762,7 +771,7 @@ class RepeatBot:
     def wait_restored(self):
         """Cửa sổ game bị thu nhỏ: chờ tới khi được mở lại (không giới hạn, F8 / Dừng vẫn dừng được). Thời gian chờ
         tính như tạm dừng: không vào thời gian chạy, giới hạn phút, giới hạn một trận."""
-        self.waiting, self.pause_start = True, time.time()
+        self.waiting, self.waiting_reason, self.pause_start = True, 'minimized', time.time()
         self.log(t('log_wait_minimized'), 'warn')
         self.on_update(self)
         try:
@@ -773,10 +782,40 @@ class RepeatBot:
             waited = time.time() - self.pause_start
             self.paused_secs += waited
             self._shift += waited
-            self.waiting, self.pause_start = False, None
+            self.waiting, self.waiting_reason, self.pause_start = False, '', None
             self.on_update(self)
         self.log(t('log_restored'))
         self._stop.wait(1.0)            # game vẽ lại khung hình sau khi được mở lại
+
+    def wait_story_team(self):
+        """Màn Story Team cần người dùng tự xếp tướng: chờ kèm báo động trên app (âm thanh + nháy taskbar) tới khi
+        người dùng bấm Start Quest hoặc chuyển sang màn khác. Không tính thời gian chờ vào thời gian chạy."""
+        self.waiting, self.waiting_reason, self.pause_start = True, 'story_team', time.time()
+        self.log(t('log_story_team_wait'), 'warn')
+        self.on_update(self)
+        left_streak = 0
+        try:
+            while True:
+                self.check_stop()
+                if not self.win.alive():
+                    raise BotError(t('err_game_closed'))
+                if not self.win.minimized():
+                    im = self.win.capture()
+                    if im is not None and self.vision.screen(im) != 'story_team':
+                        left_streak += 1
+                        if left_streak >= 2:
+                            break
+                    else:
+                        left_streak = 0
+                time.sleep(0.2)
+        finally:
+            waited = time.time() - self.pause_start
+            self.paused_secs += waited
+            self._shift += waited
+            self.waiting, self.waiting_reason, self.pause_start = False, '', None
+            self.on_update(self)
+        self.log(t('log_story_team_resumed'))
+        return self.vision.screen(self.grab())
 
     def grab(self, timeout=15.0):
         deadline = time.time() + timeout
@@ -1020,7 +1059,7 @@ class RepeatBot:
         first = v.screen(img)
         if first == 'inventory_full':
             raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')))
-        if first not in ('ready', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
+        if first not in ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
                          'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
         if first == 'ready' and v.auto_check(img) == 'off':
@@ -1080,6 +1119,11 @@ class RepeatBot:
             elif s == 'connection_unlocked':
                 self.log(t('log_connection_unlocked'))
                 self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK')
+            elif s == 'story_team':
+                now = self.wait_story_team()
+                if now in (None, 'skip', 'story_skip', 'clear', 'result'):
+                    in_battle, battle_started, clear_seen = True, time.time(), (now in ('clear', 'result'))
+                ref, still_since, known_at = None, time.time(), time.time()
             elif s == 'tap_close':
                 self.close_popups()
             elif s == 'skip':
@@ -1447,6 +1491,7 @@ def selftest():
         checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('native_bs_20261213', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
         load('native_bs_20261213', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
+    checks['story team'] = v.screen(load('native_bs_20261213', 'ready_story_team_960x540.png')) == 'story_team'
     print(f'popup info: {info}')
     for name, ok in checks.items():
         print(f'{"OK  " if ok else "FAIL"} {name}')
