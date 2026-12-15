@@ -26,6 +26,7 @@ import numpy as np
 
 # adb_game chỉ nạp file này lúc chọn cách chụp (pick_capture), nên nạp ngược ở đây không vòng
 from adb_game import WINDOW_CAPTURE as WINDOW_EMULATORS, adb_address      # chụp qua cửa sổ (WindowCapture): MEmu
+OPTIONAL_WINDOW_EMULATORS = ('BlueStacks',)  # tăng tốc tùy chọn bằng PrintWindow; vẫn fallback screencap khi thu nhỏ
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW     # ldconsole.exe / MuMuManager.exe không bật cửa sổ console
 OPEN_BUDGET = 3.0               # open_all chờ tối đa chừng này giây (cả chạy ldconsole / MuMuManager lẫn nạp DLL)
@@ -126,7 +127,9 @@ def open_all(info, serial, size, owner=None, hwnd=0):
         elif name == 'MuMu':
             cap = _open_nemu_ipc(info, serial, size, owner, deadline)
         elif name in WINDOW_EMULATORS:
-            cap = _open_window(info, size, hwnd, deadline)
+            cap = _open_window(info, size, hwnd, deadline, needs_window=True)
+        elif name in OPTIONAL_WINDOW_EMULATORS and hwnd:
+            cap = _open_window(info, size, hwnd, deadline, needs_window=False)
         else:
             return []
     except Exception:               # thiếu file, chương trình / DLL lỗi, quá giờ...: adb_game dùng screencap
@@ -286,13 +289,12 @@ def _open_nemu_ipc(info, serial, size, owner, deadline):
     return NemuIpc(dll, root, index, pid, size, _left(deadline))
 
 
-def _open_window(info, size, hwnd, deadline):
-    """MEmu: khung vẽ trong cửa sổ `hwnd` (adb_game chỉ đưa cửa sổ khi biết chắc là của máy đang điều khiển: giả lập chạy
-    nhiều máy mà không biết máy nào thì 0). Cửa sổ phải thuộc một tiến trình của chính giả lập đó."""
+def _open_window(info, size, hwnd, deadline, needs_window=True):
+    """Khung vẽ trong cửa sổ `hwnd` (MEmu bắt buộc, BlueStacks tùy chọn). Cửa sổ phải thuộc một tiến trình của chính giả lập đó."""
     pid = window_pid(hwnd) if hwnd else 0
     if not pid or pid not in (info.get('pids') or [info.get('pid')]):
         return None
-    return WindowCapture(hwnd, size, _left(deadline))
+    return WindowCapture(hwnd, size, _left(deadline), needs_window=needs_window)
 
 
 def window_pid(hwnd):
@@ -566,8 +568,9 @@ class WindowCapture(_Capture):
     exact = False
     needs_window = True
 
-    def __init__(self, top, size, timeout=OPEN_BUDGET):
+    def __init__(self, top, size, timeout=OPEN_BUDGET, needs_window=True):
         self.top, self.child, self.native = top, 0, (0, 0)
+        self.needs_window = needs_window
         self._dc = self._bmp = self._old = self._bits = None
         self._dib = (0, 0)
         super().__init__(window_pid(top), size, timeout)

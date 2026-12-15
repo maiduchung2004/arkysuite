@@ -82,6 +82,7 @@
     <string name="err_too_small">Hình game quá nhỏ để đọc (rộng %1$s px).</string>
     <string name="err_unsupported_screen">Chưa hỗ trợ kiểu màn hình này: bấm nút báo lỗi ở đầu app và gửi báo lỗi (kèm lần chạy gần nhất) để được bổ sung.</string>
     <string name="wait_touch">Bạn đang chạm vào game - chờ tới khi bạn ngừng...</string>
+    <string name="wait_banner">Thanh trên đang bị che (thông báo?) - chờ tự ẩn...</string>
     <string name="log_touch_back">Đã ngừng chạm - tiếp tục.</string>
     <string name="err_touch">Bạn chạm vào game liên tục %1$s giây - dừng để không bấm nhầm.</string>
     <string name="notif_channel">Đang chạy</string>
@@ -149,6 +150,8 @@
     <string name="lang_system">Theo hệ thống</string>
     <string name="sec_advanced">Nâng cao</string>
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
+    <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
+    <string name="tip_auto_dnd">Tuỳ chọn: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
     <string name="sec_about">Giới thiệu</string>
     <string name="about_version">Phiên bản %1$s</string>
     <string name="about_license">Giấy phép GPLv3. Mạng chỉ dùng để kiểm tra bản mới trên GitHub (tuỳ chọn); không gửi dữ liệu theo dõi.</string>

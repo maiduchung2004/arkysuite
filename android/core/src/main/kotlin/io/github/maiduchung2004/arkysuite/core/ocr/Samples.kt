@@ -7,9 +7,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** kNN digit samples (digits.bin, format E7KN in SPEC.md 3): labels 0-9 and n x dim float vectors. */
-class KnnSamples(val n: Int, val dim: Int, val labels: ByteArray, val x: FloatArray) {
+class KnnSamples(val n: Int, val dim: Int, val labels: ByteArray, val x: FloatArray, val xMd5: String? = null) {
     init {
         require(labels.size == n && x.size == n * dim) { "KnnSamples shape" }
+    }
+
+    /** Samples transposed (dim-major), cached once per KnnSamples instance across sessions. */
+    val xt: DoubleArray by lazy {
+        DoubleArray(n * dim).also { t ->
+            for (i in 0 until n) for (k in 0 until dim) t[k * n + i] = x[i * dim + k].toDouble()
+        }
     }
 
     companion object {
@@ -22,10 +29,13 @@ class KnnSamples(val n: Int, val dim: Int, val labels: ByteArray, val x: FloatAr
             val dim = bb.getInt(12)
             if (n < 0 || dim <= 0 || all.size != 16 + n + n * dim * 4) throw IOException("E7KN: bad size")
             val labels = all.copyOfRange(16, 16 + n)
+            val md = java.security.MessageDigest.getInstance("MD5")
+            md.update(all, 16 + n, n * dim * 4)
+            val md5 = md.digest().joinToString("") { "%02x".format(it) }
             val x = FloatArray(n * dim)
             bb.position(16 + n)
             bb.asFloatBuffer().get(x)
-            return KnnSamples(n, dim, labels, x)
+            return KnnSamples(n, dim, labels, x, md5)
         }
     }
 }

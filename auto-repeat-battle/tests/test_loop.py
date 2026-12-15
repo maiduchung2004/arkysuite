@@ -8,12 +8,12 @@ import os
 import sys
 import time
 
-import _common  # noqa: E402,F401  (trước rbsc: log / ảnh lỗi / lịch sử ghi vào thư mục tạm, tự xoá khi thoát)
-import rbsc  # noqa: E402
+import _common  # noqa: E402,F401  (trước arb: log / ảnh lỗi / lịch sử ghi vào thư mục tạm, tự xoá khi thoát)
+import arb  # noqa: E402
 import i18n  # noqa: E402
 
 i18n.set_language('vi')       # các kiểm tra bên dưới so chữ tiếng Việt
-from rbsc import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
+from arb import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
 
 import cv2  # noqa: E402
 
@@ -38,7 +38,7 @@ FRAMES['stage'] = frame('stage_info_story_background_battling_cleared_960x540.pn
 # Preserve the title and Select Team button while simulating an empty supporter list.
 FRAMES['loading'] = None if FRAMES['supporter'] is None else FRAMES['supporter'].copy()
 if FRAMES['loading'] is not None:
-    x0, y0, x1, y1 = rbsc.SUPPORTER_READY_HEART_REGION
+    x0, y0, x1, y1 = arb.SUPPORTER_READY_HEART_REGION
     FRAMES['loading'][y0:y1, x0:x1] = 0
 FRAMES['quick'] = frame('quick_battling_960x540.png')
 FRAMES['friend'] = frame('friend_request_960x540.png')
@@ -53,24 +53,24 @@ FRAMES['story_skip'] = frame('skip_popup_story_960x540.png')
 FRAMES['friendly_dir'] = frame('friendly_stage_junction_3way_960x540.png')
 FRAMES['clear_portal'] = frame('friendly_stage_clear_portal_960x540.png')
 FRAMES['clear_portal_popup'] = frame('friendly_stage_stop_exploring_popup_960x540.png')
-FRIENDLY_N = rbsc.Vision().friendly_dir(FRAMES['friendly_dir'])[1]
-TAP_CLOSE_POINT = rbsc.Vision().tap_close_point(FRAMES['tap_close'])
+FRIENDLY_N = arb.Vision().friendly_dir(FRAMES['friendly_dir'])[1]
+TAP_CLOSE_POINT = arb.Vision().tap_close_point(FRAMES['tap_close'])
 BUTTONS = {             # màn hiện tại -> (nút đúng, màn kế tiếp)
-    'ready': (rbsc.START_BTN, 'battle'),
-    'clear': (rbsc.CLEAR_TAP, 'result'),
-    'result': (rbsc.RESULT_CONFIRM, 'try_again'),
-    'try_again': (rbsc.TRY_AGAIN, 'supporter'),
-    'supporter': (rbsc.SELECT_TEAM, 'ready'),
+    'ready': (arb.START_BTN, 'battle'),
+    'clear': (arb.CLEAR_TAP, 'result'),
+    'result': (arb.RESULT_CONFIRM, 'try_again'),
+    'try_again': (arb.TRY_AGAIN, 'supporter'),
+    'supporter': (arb.SELECT_TEAM, 'ready'),
     'tap_close': (TAP_CLOSE_POINT, 'result'),
-    'stage': (rbsc.STAGE_READY, 'loading'),
-    'quick': (rbsc.QUICK_TOGGLE, 'ready'),
+    'stage': (arb.STAGE_READY, 'loading'),
+    'quick': (arb.QUICK_TOGGLE, 'ready'),
     'friendly_dir': (FRIENDLY_N, 'clear_portal'),
-    'clear_portal': (rbsc.CLEAR_PORTAL_TAP, 'clear_portal_popup'),
-    'clear_portal_popup': (rbsc.STOP_EXPLORING_BTN, 'clear'),
-    'friend': (rbsc.FRIEND_CANCEL, 'result'),
-    'story': (rbsc.Vision().skip_point(FRAMES['story']), 'story_skip'),       # nút Skip tìm thấy ở góc trên phải
-    'story_skip': (rbsc.SKIP_CONFIRM, 'battle'),
-    'connection': (rbsc.CONNECTION_TAP, None),        # chạm vào dải -> game kết nối lại (màn kế tiếp tuỳ bài thử)
+    'clear_portal': (arb.CLEAR_PORTAL_TAP, 'clear_portal_popup'),
+    'clear_portal_popup': (arb.STOP_EXPLORING_BTN, 'clear'),
+    'friend': (arb.FRIEND_CANCEL, 'result'),
+    'story': (arb.Vision().skip_point(FRAMES['story']), 'story_skip'),       # nút Skip tìm thấy ở góc trên phải
+    'story_skip': (arb.SKIP_CONFIRM, 'battle'),
+    'connection': (arb.CONNECTION_TAP, None),        # chạm vào dải -> game kết nối lại (màn kế tiếp tuỳ bài thử)
 }
 
 
@@ -150,31 +150,31 @@ class FakeWindow:
         raw = (bx, by)
         # "Vị trí click ngẫu nhiên": cú bấm phải nằm trong ±TAP_OFFSET quanh đúng một nút của màn đang hiện; quy về
         # tâm nút đó (nút ở các màn khác nhau có thể gần nhau: Start / Confirm / Try again đều ở góc dưới phải)
-        known = ([rbsc.PE_BUY, rbsc.PE_CANCEL, rbsc.PE_LEIF_OPTION] if self.state == 'energy_popup'
-                 else [rbsc.TRY_AGAIN, rbsc.LEAVE_BTN] if self.state == 'try_again'
-                 else [rbsc.STAGE_READY, rbsc.NEXT_STAGE_BTN] if self.state == 'stage'
+        known = ([arb.PE_BUY, arb.PE_CANCEL, arb.PE_LEIF_OPTION] if self.state == 'energy_popup'
+                 else [arb.TRY_AGAIN, arb.LEAVE_BTN] if self.state == 'try_again'
+                 else [arb.STAGE_READY, arb.NEXT_STAGE_BTN] if self.state == 'stage'
                  else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
-        tol = {'quick': rbsc.QUICK_SPREAD, 'story': rbsc.STORY_SPREAD,
-               'friendly_dir': rbsc.FRIENDLY_DIR_SPREAD, 'clear_portal': rbsc.FRIENDLY_DIR_SPREAD}.get(
-            self.state, rbsc.TAP_OFFSET)  # nút nhỏ: lệch ít
+        tol = {'quick': arb.QUICK_SPREAD, 'story': arb.STORY_SPREAD,
+               'friendly_dir': arb.FRIENDLY_DIR_SPREAD, 'clear_portal': arb.FRIENDLY_DIR_SPREAD}.get(
+            self.state, arb.TAP_OFFSET)  # nút nhỏ: lệch ít
         near = [p for p in known if abs(bx - p[0]) <= tol[0] and abs(by - p[1]) <= tol[1]]
         assert len(near) == 1, f'{self.state}: cú bấm {raw} không thuộc đúng một nút'
         bx, by = near[0]
         self.raw_clicks.append(raw)
         self.clicks.append((self.state, (round(bx), round(by))))
         if self.state == 'energy_popup':
-            if (bx, by) == rbsc.PE_BUY:
+            if (bx, by) == arb.PE_BUY:
                 self.energy += 6
                 self.state = self.back_to
-            elif (bx, by) == rbsc.PE_CANCEL:
+            elif (bx, by) == arb.PE_CANCEL:
                 self.state = self.back_to
-            elif (bx, by) != rbsc.PE_LEIF_OPTION:
+            elif (bx, by) != arb.PE_LEIF_OPTION:
                 raise AssertionError(f'click lạ trên popup: {(bx, by)}')
             return
-        if self.state == 'try_again' and (bx, by) == rbsc.LEAVE_BTN:
+        if self.state == 'try_again' and (bx, by) == arb.LEAVE_BTN:
             self.state = 'stage'
             return
-        if self.state == 'stage' and (bx, by) == rbsc.NEXT_STAGE_BTN:
+        if self.state == 'stage' and (bx, by) == arb.NEXT_STAGE_BTN:
             if getattr(self, 'stage_idx', 0) + 1 < len(getattr(self, 'stage_frames', ())):
                 self.stage_idx += 1
                 FRAMES['stage'] = self.stage_frames[self.stage_idx]
@@ -259,8 +259,8 @@ def main():
     # 2) hết Energy, chưa bật mua Leif -> Cancel và dừng, không bấm Buy
     win = FakeWindow(energy=1)
     bot, logs = run(win, runs=3)
-    good = bot.runs_done == 1 and (('energy_popup', rbsc.PE_CANCEL) in win.clicks) and \
-        all(p != rbsc.PE_BUY for _, p in win.clicks) and bot.result.startswith('Hết Energy')
+    good = bot.runs_done == 1 and (('energy_popup', arb.PE_CANCEL) in win.clicks) and \
+        all(p != arb.PE_BUY for _, p in win.clicks) and bot.result.startswith('Hết Energy')
     print('OK  ' if good else 'FAIL', 'hết Energy, không mua:', bot.result)
     ok &= good
 
@@ -322,7 +322,7 @@ def main():
     ok &= good
 
     # 9) sau trận gặp màn lạ có chuyển động (không đứng yên): dừng sau UNKNOWN_LIMIT, không chờ mãi
-    rbsc.UNKNOWN_LIMIT = 2.0
+    arb.UNKNOWN_LIMIT = 2.0
     win = FakeWindow(animated=True)
     started = time.time()
     bot, logs = run(win, runs=3)
@@ -361,7 +361,7 @@ def main():
     win = FakeWindow(friend=True)
     bot, logs = run(win, runs=2, tap_offset=True)
     cancels = [p for st, p in win.clicks if st == 'friend']
-    good = bot.runs_done == 2 and len(cancels) == 2 and all(p == rbsc.FRIEND_CANCEL for p in cancels)
+    good = bot.runs_done == 2 and len(cancels) == 2 and all(p == arb.FRIEND_CANCEL for p in cancels)
     print('OK  ' if good else 'FAIL', 'popup kết bạn -> Cancel:', bot.result, f'Cancel {len(cancels)} lần')
     ok &= good
 
@@ -379,12 +379,12 @@ def main():
     bot, logs = run(win, runs=0)
     good = bot.runs_done == 3 and bot.result.startswith('Hết Energy') and not bot.done() \
         and bot.total_text() == '∞' and any('3/∞' in m for m in logs) and any('∞ trận' in m for m in logs) \
-        and all(p != rbsc.PE_BUY for _, p in win.clicks)
+        and all(p != arb.PE_BUY for _, p in win.clicks)
     print('OK  ' if good else 'FAIL', 'chạy vô hạn:', bot.result, f'runs={bot.runs_done}')
     ok &= good
 
     # 13c) mất kết nối sau Try again: vòng xoay -> dải báo lỗi (2 lần) -> chạm vào dải -> game về Try again -> chạy tiếp
-    rbsc.CONNECTION_RETAP = 0.5
+    arb.CONNECTION_RETAP = 0.5
     win = FakeWindow(conn_taps=2, conn_spin=1.0)
     bot, logs = run(win, runs=2)
     taps = [p for st, p in win.clicks if st == 'connection']
@@ -396,7 +396,7 @@ def main():
     ok &= good
 
     # 13d) không bao giờ kết nối lại được -> dừng sau CONNECTION_WAIT (có ảnh), không bấm gì khác ngoài dải
-    rbsc.CONNECTION_WAIT = 3.0
+    arb.CONNECTION_WAIT = 3.0
     win = FakeWindow(conn_taps=99, conn_spin=0.5)
     bot, logs = run(win, runs=2)
     others = [st for st, _ in win.clicks if st not in ('ready', 'clear', 'result', 'try_again', 'connection')]
@@ -405,17 +405,17 @@ def main():
     ok &= good
 
     # 13e) lỗi -> lưu ~15 giây ảnh gần nhất vào logs/diag/run_*/ (lần 13d vừa rồi), báo trong nhật ký
-    folder = os.path.join(rbsc.DIAG, f'run_{bot.run_id}')
+    folder = os.path.join(arb.DIAG, f'run_{bot.run_id}')
     jpgs = [f for f in os.listdir(folder) if f.endswith('.jpg')] if os.path.isdir(folder) else []
     said = any(folder in m for m in logs)
-    good = 2 <= len(jpgs) <= rbsc.RECENT_FRAMES and said and jpgs == sorted(jpgs)
+    good = 2 <= len(jpgs) <= arb.RECENT_FRAMES and said and jpgs == sorted(jpgs)
     print('OK  ' if good else 'FAIL', 'lỗi -> lưu ảnh trước lỗi:', f'{len(jpgs)} ảnh, nhật ký có thư mục: {said}')
     ok &= good
     # save_debug ghi dòng [diag] kèm điểm nhận diện và lưu *_raw.png khi last_raw khác base
     raw_logs = []
-    win.last_raw = rbsc.np.zeros((1080, 1920, 3), rbsc.np.uint8)
+    win.last_raw = arb.np.zeros((1080, 1920, 3), arb.np.uint8)
     diag_bot = RepeatBot(win, Settings(runs=1), on_log=lambda m, _l: raw_logs.append(m))
-    p = diag_bot.save_debug(rbsc.np.zeros((rbsc.BASE_H, rbsc.BASE_W, 3), rbsc.np.uint8), 'unknown_screen')
+    p = diag_bot.save_debug(arb.np.zeros((arb.BASE_H, arb.BASE_W, 3), arb.np.uint8), 'unknown_screen')
     diag_ok = os.path.isfile(p[:-4] + '_raw.png') and any(
         '[diag] unknown_screen frame=960x540 raw=1920x1080' in m for m in raw_logs)
     print('OK  ' if diag_ok else 'FAIL', 'save_debug ghi [diag] và *_raw.png:', raw_logs[-1:])
@@ -423,7 +423,7 @@ def main():
     # không lỗi thì không lưu
     win = FakeWindow()
     bot, logs = run(win, runs=1)
-    good = bot.outcome == 'done' and not os.path.exists(os.path.join(rbsc.DIAG, f'run_{bot.run_id}'))
+    good = bot.outcome == 'done' and not os.path.exists(os.path.join(arb.DIAG, f'run_{bot.run_id}'))
     print('OK  ' if good else 'FAIL', 'chạy xong không lỗi -> không lưu ảnh chẩn đoán')
     ok &= good
 
@@ -473,11 +473,11 @@ def main():
 
     # 13g) cửa sổ game bị thu nhỏ 3 s giữa chừng: chờ (không lỗi, không bấm), mở lại thì chạy tiếp; lúc chờ không tính
     # vào thời gian chạy. STATIC_LIMIT / UNKNOWN_LIMIT ngắn hơn lúc chờ: mốc giờ phải được dời, không báo màn lạ.
-    saved_limits = rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT
-    rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT = 2.0, 2.0
+    saved_limits = arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT
+    arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT = 2.0, 2.0
     win = FakeWindow(minimize=3.0)
     bot, logs = run(win, runs=2)
-    rbsc.STATIC_LIMIT, rbsc.UNKNOWN_LIMIT = saved_limits
+    arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT = saved_limits
     waits = sum('thu nhỏ' in m for m in logs)
     backs = sum('mở lại: chạy tiếp' in m for m in logs)
     wall = time.time() - bot.started.timestamp()
@@ -513,11 +513,11 @@ def main():
     ok &= good
 
     # 14) màn lạ đứng yên (giả lập thua trận) -> dừng với lỗi, không bấm gì
-    rbsc.STATIC_LIMIT = 1.0
+    arb.STATIC_LIMIT = 1.0
     win = FakeWindow()
     FRAMES['lost'] = FRAMES['battle']
     old_ready = BUTTONS['ready']
-    BUTTONS['ready'] = (rbsc.START_BTN, 'lost')
+    BUTTONS['ready'] = (arb.START_BTN, 'lost')
     bot, logs = run(win, runs=2)
     BUTTONS['ready'] = old_ready
     good = bot.runs_done == 0 and 'đứng yên' in bot.result and len(win.clicks) == 1
@@ -533,9 +533,9 @@ def main():
         win = FakeWindow(start='stage')
         win.stage_frames, win.stage_idx = [orig_stage, stage2], 0
         bot, logs = run(win, runs=2, mode='story')
-        used_leave = ('try_again', rbsc.LEAVE_BTN) in win.clicks
-        used_next = ('stage', rbsc.NEXT_STAGE_BTN) in win.clicks
-        no_try_again = ('try_again', rbsc.TRY_AGAIN) not in win.clicks
+        used_leave = ('try_again', arb.LEAVE_BTN) in win.clicks
+        used_next = ('stage', arb.NEXT_STAGE_BTN) in win.clicks
+        no_try_again = ('try_again', arb.TRY_AGAIN) not in win.clicks
         good = bot.result == 'Đã qua 2 bàn.' and used_leave and used_next and no_try_again and win.stage_idx == 1
         print('OK  ' if good else 'FAIL', 'Cốt truyện (2 bàn):', bot.result, f'leave={used_leave} next={used_next}')
         ok &= good
@@ -568,7 +568,7 @@ def main():
     old_skip = BUTTONS['story_skip']
     try:
         FRAMES['stage'] = view_stage
-        BUTTONS['story_skip'] = (rbsc.SKIP_CONFIRM, 'stage')
+        BUTTONS['story_skip'] = (arb.SKIP_CONFIRM, 'stage')
         win = FakeWindow(start='stage')
         win.view_story = True
         win.stage_frames, win.stage_idx = [view_stage, orig_stage], 0
@@ -584,7 +584,7 @@ def main():
     # 18) Friendly Stage: vào trận -> ưu tiên hướng đỏ N -> Clear Portal -> Stop Exploring -> CLEAR -> MVP
     old_ready = BUTTONS['ready']
     try:
-        BUTTONS['ready'] = (rbsc.START_BTN, 'friendly_dir')
+        BUTTONS['ready'] = (arb.START_BTN, 'friendly_dir')
         win = FakeWindow(start='ready')
         bot, logs = run(win, runs=1)
         seq = [st for st, _ in win.clicks]
@@ -612,7 +612,7 @@ def main():
     FRAMES['inv_full'] = frame('ready_insufficient_hero_inventory_960x540.png')
     old_ready = BUTTONS['ready']
     try:
-        BUTTONS['ready'] = (rbsc.START_BTN, 'inv_full')
+        BUTTONS['ready'] = (arb.START_BTN, 'inv_full')
         win = FakeWindow()
         bot, logs = run(win, runs=2)
         good = bot.outcome == 'failed' and 'Túi đồ đã đầy' in bot.result and len(win.clicks) == 1
@@ -624,10 +624,10 @@ def main():
 
     # 21) Popup Connection Unlocked -> bấm OK rồi chạy tiếp
     FRAMES['connection_unlocked'] = frame('connection_unlocked_960x540.png')
-    BUTTONS['connection_unlocked'] = (rbsc.CONN_UNLOCK_OK, 'try_again')
+    BUTTONS['connection_unlocked'] = (arb.CONN_UNLOCK_OK, 'try_again')
     old_result = BUTTONS['result']
     try:
-        BUTTONS['result'] = (rbsc.RESULT_CONFIRM, 'connection_unlocked')
+        BUTTONS['result'] = (arb.RESULT_CONFIRM, 'connection_unlocked')
         win = FakeWindow()
         bot, logs = run(win, runs=2)
         seq = [st for st, _ in win.clicks]
@@ -643,7 +643,7 @@ def main():
     FRAMES['story_team'] = frame('ready_story_team_960x540.png')
     try:
         win = FakeWindow(start='story_team')
-        bot = rbsc.RepeatBot(win, rbsc.Settings(runs=1, mode='repeat', language='vi'))
+        bot = arb.RepeatBot(win, arb.Settings(runs=1, mode='repeat', language='vi'))
         seen_wait = []
         orig_update = bot.on_update
         def track_update(b):
@@ -667,7 +667,7 @@ def main():
     st_full = frame('ready_story_team_960x540.png').copy()
     cv2.rectangle(st_full, (130, 180), (500, 410), (40, 40, 40), -1)   # xoá các ô vàng trống
     FRAMES['story_team'] = st_full
-    BUTTONS['story_team'] = (rbsc.START_BTN, 'clear')
+    BUTTONS['story_team'] = (arb.START_BTN, 'clear')
     try:
         win = FakeWindow(start='story_team')
         bot, logs = run(win, runs=1)
@@ -682,14 +682,14 @@ def main():
     # 24) Auto always on: tự bật AUTO trên Ready và trong trận (khi gặp battle_auto_off)
     saved_ready = FRAMES['ready']
     saved_battle = FRAMES['battle']
-    saved_every = rbsc.BATTLE_AUTO_EVERY
+    saved_every = arb.BATTLE_AUTO_EVERY
     try:
         # giả lập Ready có công tắc AUTO tắt (xoá màu xanh của công tắc bên phải)
         ready_off = saved_ready.copy()
         cv2.rectangle(ready_off, (615, 392), (665, 420), (80, 80, 80), -1)
         FRAMES['ready'] = ready_off
         FRAMES['battle'] = frame('battle_auto_off_960x540.png')
-        rbsc.BATTLE_AUTO_EVERY = 0.05
+        arb.BATTLE_AUTO_EVERY = 0.05
         win = FakeWindow()
         orig_click = win.click
         def click_auto(bx, by, hold=0.12):
@@ -701,7 +701,7 @@ def main():
                 return
             return orig_click(bx, by, hold=hold)
         win.click = click_auto
-        bot = rbsc.RepeatBot(win, rbsc.Settings(runs=1, mode='repeat', auto_always_on=True, language='vi'))
+        bot = arb.RepeatBot(win, arb.Settings(runs=1, mode='repeat', auto_always_on=True, language='vi'))
         logs = []
         bot.on_log = lambda m, _l: logs.append(m)
         win.battle_until = time.time() + 0.5
@@ -722,7 +722,7 @@ def main():
     finally:
         FRAMES['ready'] = saved_ready
         FRAMES['battle'] = saved_battle
-        rbsc.BATTLE_AUTO_EVERY = saved_every
+        arb.BATTLE_AUTO_EVERY = saved_every
     return ok
 
 

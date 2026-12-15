@@ -5,7 +5,7 @@ import os
 import sys
 
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
-if _SHARED not in sys.path:         # rbsc.py --selftest / --record, build_assets.py chạy không qua app.py
+if _SHARED not in sys.path:         # arb.py --selftest / --record, build_assets.py chạy không qua app.py
     sys.path.append(_SHARED)
 
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
@@ -15,7 +15,7 @@ LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
     **EMU_TEXTS,
-    # ------------------------------------------------------------------ engine (rbsc.py)
+    # ------------------------------------------------------------------ engine (arb.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',

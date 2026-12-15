@@ -5,7 +5,7 @@ giới hạn số trận / phút. Bot giả, phím tắt / âm báo giả, dữ 
 import sys
 import types
 
-import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import ATTENTION, report
 import ui_style  # noqa: E402
 

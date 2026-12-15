@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite.core.forge
 
 import io.github.maiduchung2004.arkysuite.core.image.Gray
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.image.ImgOps
 import io.github.maiduchung2004.arkysuite.core.image.Resize
 import io.github.maiduchung2004.arkysuite.core.vision.ColorChecks
 import io.github.maiduchung2004.arkysuite.core.vision.Match
@@ -41,9 +42,32 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     private fun locate(img: Img, name: String, region: Rect): Triple<Double, Double, Match> {
         val m = best(img, name, region)
         val t = assets[name]
-        val bright = img.crop(m.x, m.y, m.x + t.width, m.y + t.height).mean() / max(1.0, tmean(name))
+        val bright = meanInRect(img, m.x, m.y, m.x + t.width, m.y + t.height) / max(1.0, tmean(name))
         return Triple(m.score, bright, m)
     }
+
+    private var tapCloseCacheImg: Img? = null
+    private var tapCloseCacheExact = false
+    private var tapCloseCacheLayout: ForgeLayout? = null
+    private var tapCloseCacheVal: Pair<Int, Int>? = null
+
+    private var popupCacheImg: Img? = null
+    private var popupCacheExact = false
+    private var popupCacheLayout: ForgeLayout? = null
+    private var popupCacheVal: ForgeScreen? = null
+
+    private var feverCacheImg: Img? = null
+    private var feverCacheLayout: ForgeLayout? = null
+    private var feverCacheVal = false
+
+    private var fullCacheImg: Img? = null
+    private var fullCacheExact = false
+    private var fullCacheLayout: ForgeLayout? = null
+    private var fullCacheVal = false
+
+    private var countCacheImg: Img? = null
+    private var countCacheLayout: ForgeLayout? = null
+    private var countCacheVal: Pair<Int, Int>? = null
 
     private fun brightMatch(img: Img, name: String, region: Rect): Boolean {
         val (score, bright) = locate(img, name, region)
@@ -94,28 +118,41 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     }
 
     override fun tapClosePoint(img: Img): Pair<Int, Int>? {
-        val (score, bright, m) = locate(img, "tap_close", layout.TAP_CLOSE_REGION)
-        if (score < ForgeLayout.SCREEN_THRESHOLD || bright <= ForgeLayout.COVERED_BRIGHT) return null
-        val t = assets["tap_close"]
-        return Pair(m.x + t.width / 2, m.y + t.height / 2)
+        val ex = Ncc.exact
+        val l = layout
+        if (img === tapCloseCacheImg && ex == tapCloseCacheExact && l === tapCloseCacheLayout) return tapCloseCacheVal
+        val (score, bright, m) = locate(img, "tap_close", l.TAP_CLOSE_REGION)
+        val res = if (score < ForgeLayout.SCREEN_THRESHOLD || bright <= ForgeLayout.COVERED_BRIGHT) {
+            null
+        } else {
+            val t = assets["tap_close"]
+            Pair(m.x + t.width / 2, m.y + t.height / 2)
+        }
+        tapCloseCacheImg = img; tapCloseCacheExact = ex; tapCloseCacheLayout = l; tapCloseCacheVal = res
+        return res
     }
 
     override fun popup(img: Img): ForgeScreen? {
-        if (tapClosePoint(img) == null) return null
+        val ex = Ncc.exact
         val l = layout
-        for ((s, name, region) in listOf(
-            Triple(ForgeScreen.CHALLENGE_FAILED, "failed_title", l.RESULT_TITLE_REGION),
-            Triple(ForgeScreen.CHALLENGE_SUCCESS, "success_title", l.RESULT_TITLE_REGION),
-            Triple(ForgeScreen.STORAGE, "storage_title", l.STORAGE_TITLE_REGION),
-            Triple(ForgeScreen.CHALLENGE, "challenge_title", l.CHALLENGE_TITLE_REGION),
-            Triple(ForgeScreen.CRAFTING, "crafting_title", l.CRAFTING_TITLE_REGION),
-            Triple(ForgeScreen.REQUEST, "request_tab", l.REQUEST_TAB_REGION),
-            Triple(ForgeScreen.REQUEST, "request_footer", l.REQUEST_FOOTER_REGION),
-            Triple(ForgeScreen.LEVELUP, "levelup_title", l.LEVELUP_TITLE_REGION),
-        )) {
-            if (brightMatch(img, name, region)) return s
+        if (img === popupCacheImg && ex == popupCacheExact && l === popupCacheLayout) return popupCacheVal
+        var res: ForgeScreen? = null
+        if (tapClosePoint(img) != null) {
+            for ((s, name, region) in listOf(
+                Triple(ForgeScreen.CHALLENGE_FAILED, "failed_title", l.RESULT_TITLE_REGION),
+                Triple(ForgeScreen.CHALLENGE_SUCCESS, "success_title", l.RESULT_TITLE_REGION),
+                Triple(ForgeScreen.STORAGE, "storage_title", l.STORAGE_TITLE_REGION),
+                Triple(ForgeScreen.CHALLENGE, "challenge_title", l.CHALLENGE_TITLE_REGION),
+                Triple(ForgeScreen.CRAFTING, "crafting_title", l.CRAFTING_TITLE_REGION),
+                Triple(ForgeScreen.REQUEST, "request_tab", l.REQUEST_TAB_REGION),
+                Triple(ForgeScreen.REQUEST, "request_footer", l.REQUEST_FOOTER_REGION),
+                Triple(ForgeScreen.LEVELUP, "levelup_title", l.LEVELUP_TITLE_REGION),
+            )) {
+                if (brightMatch(img, name, region)) { res = s; break }
+            }
         }
-        return null
+        popupCacheImg = img; popupCacheExact = ex; popupCacheLayout = l; popupCacheVal = res
+        return res
     }
 
     override fun requestTab(img: Img): Boolean = brightMatch(img, "request_tab", layout.REQUEST_TAB_REGION)
@@ -174,28 +211,50 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     }
 
     // ------------------------------------------------------------------ forge screen
-    override fun storageFull(img: Img): Boolean =
-        best(img, "full_badge", layout.FULL_BADGE_REGION).score >= ForgeLayout.FULL_THRESHOLD
+    override fun storageFull(img: Img): Boolean {
+        val ex = Ncc.exact
+        val l = layout
+        if (img === fullCacheImg && ex == fullCacheExact && l === fullCacheLayout) return fullCacheVal
+        val res = best(img, "full_badge", l.FULL_BADGE_REGION).score >= ForgeLayout.FULL_THRESHOLD
+        fullCacheImg = img; fullCacheExact = ex; fullCacheLayout = l; fullCacheVal = res
+        return res
+    }
 
-    override fun storageCount(img: Img): Pair<Int, Int>? =
-        StorageCount.read(img, layout.STORAGE_COUNT_REGION, assets.digitSamples)
+    override fun storageCount(img: Img): Pair<Int, Int>? {
+        val l = layout
+        if (img === countCacheImg && l === countCacheLayout) return countCacheVal
+        val res = StorageCount.read(img, l.STORAGE_COUNT_REGION, assets.digitSamples)
+        countCacheImg = img; countCacheLayout = l; countCacheVal = res
+        return res
+    }
 
     override fun feverActive(img: Img): Boolean {
-        val r = layout.FEVER_GLOW
-        val crop = img.crop(r.x0, r.y0, r.x1, r.y1)
-        val n = crop.width * crop.height
-        return n > 0 && orangeCount(crop).toDouble() / n >= ForgeLayout.GLOW_ORANGE
+        val l = layout
+        if (img === feverCacheImg && l === feverCacheLayout) return feverCacheVal
+        val r = l.FEVER_GLOW
+        val x0 = max(0, r.x0); val x1 = min(img.width, r.x1)
+        val y0 = max(0, r.y0); val y1 = min(img.height, r.y1)
+        val n = max(0, x1 - x0) * max(0, y1 - y0)
+        val res = n > 0 && orangeCountInRect(img, x0, y0, x1, y1).toDouble() / n >= ForgeLayout.GLOW_ORANGE
+        feverCacheImg = img; feverCacheLayout = l; feverCacheVal = res
+        return res
     }
 
     override fun stamina(img: Img): Int {
         val r = layout.STAMINA_REGION
-        val p = img.crop(r.x0, r.y0, r.x1, r.y1)
+        val x0 = max(0, r.x0); val x1 = min(img.width, r.x1)
+        val y0 = max(0, r.y0); val y1 = min(img.height, r.y1)
         var n = 0
-        val d = p.data
-        for (i in 0 until p.width * p.height) {
-            val b = d[i * 3].toInt() and 0xFF
-            val rr = d[i * 3 + 2].toInt() and 0xFF
-            if (b - rr > 60 && b > 120) n++
+        val d = img.data
+        val cn = img.channels
+        for (y in y0 until y1) {
+            var i = (y * img.width + x0) * cn
+            for (x in x0 until x1) {
+                val b = d[i].toInt() and 0xFF
+                val rr = d[i + 2].toInt() and 0xFF
+                if (b - rr > 60 && b > 120) n++
+                i += cn
+            }
         }
         return n
     }
@@ -205,15 +264,45 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
 
     override fun upgradeBadge(img: Img): Boolean {
         val r = layout.UPGRADE_BADGE_BOX
-        return orangeCount(img.crop(r.x0, r.y0, r.x1, r.y1)) >= ForgeLayout.BADGE_MIN_PIXELS
+        return orangeCountInRect(img, max(0, r.x0), max(0, r.y0), min(img.width, r.x1), min(img.height, r.y1)) >= ForgeLayout.BADGE_MIN_PIXELS
+    }
+
+    private fun newBadgeInRect(img: Img, r: Rect): Pair<Int, Int> {
+        val x0 = max(0, r.x0); val x1 = min(img.width, r.x1)
+        val y0 = max(0, r.y0); val y1 = min(img.height, r.y1)
+        var orange = 0
+        var white = 0
+        val d = img.data
+        val cn = img.channels
+        for (y in y0 until y1) {
+            var i = (y * img.width + x0) * cn
+            for (x in x0 until x1) {
+                val b = d[i].toInt() and 0xFF
+                val g = d[i + 1].toInt() and 0xFF
+                val rr = d[i + 2].toInt() and 0xFF
+                if (isRequestOrange(b, g, rr)) orange++
+                if (minOf(b, g, rr) > 200) white++
+                i += cn
+            }
+        }
+        return Pair(orange, white)
+    }
+
+    override fun upgradeNew(img: Img): Boolean {
+        val (orange, white) = newBadgeInRect(img, layout.UPGRADE_NEW_BOX)
+        return orange >= ForgeLayout.REQUEST_DOT_MIN && white >= ForgeLayout.REQUEST_DOT_WHITE
     }
 
     /** forge request_dot: enough dot-orange pixels and fewer than [ForgeLayout.REQUEST_DOT_WHITE] white ones (an
      *  orange "N" badge with its white letter is not a finished Request). */
     override fun requestDot(img: Img): Boolean {
-        val r = layout.REQUEST_DOT_BOX
-        val box = img.crop(r.x0, r.y0, r.x1, r.y1)
-        return requestOrangeCount(box) >= ForgeLayout.REQUEST_DOT_MIN && whiteCount(box) < ForgeLayout.REQUEST_DOT_WHITE
+        val (orange, white) = newBadgeInRect(img, layout.REQUEST_DOT_BOX)
+        return orange >= ForgeLayout.REQUEST_DOT_MIN && white < ForgeLayout.REQUEST_DOT_WHITE
+    }
+
+    override fun requestNew(img: Img): Boolean {
+        val (orange, white) = newBadgeInRect(img, layout.REQUEST_DOT_BOX)
+        return orange >= ForgeLayout.REQUEST_DOT_MIN && white >= ForgeLayout.REQUEST_DOT_WHITE
     }
 
     /** forge request_daily_tab: the Request popup shows the Daily Delivery tab (white) and not Special Delivery. */
@@ -277,16 +366,23 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
 
     /** forge dot_green: mean colour of the 7 x 7 patch around the dot. */
     fun dotGreen(img: Img, center: Pair<Int, Int>): Boolean {
-        val (x, y) = center
+        val (cx, cy) = center
         val r = ForgeLayout.DOT_R
-        val p = img.crop(x - r, y - r, x + r + 1, y + r + 1)
-        val n = p.width * p.height
+        val x0 = max(0, cx - r); val x1 = min(img.width, cx + r + 1)
+        val y0 = max(0, cy - r); val y1 = min(img.height, cy + r + 1)
+        val n = max(0, x1 - x0) * max(0, y1 - y0)
         if (n == 0) return false
         var sb = 0L; var sg = 0L; var sr = 0L
-        for (i in 0 until n) {
-            sb += p.data[i * 3].toInt() and 0xFF
-            sg += p.data[i * 3 + 1].toInt() and 0xFF
-            sr += p.data[i * 3 + 2].toInt() and 0xFF
+        val d = img.data
+        val cn = img.channels
+        for (y in y0 until y1) {
+            var i = (y * img.width + x0) * cn
+            for (x in x0 until x1) {
+                sb += d[i].toInt() and 0xFF
+                sg += d[i + 1].toInt() and 0xFF
+                sr += d[i + 2].toInt() and 0xFF
+                i += cn
+            }
         }
         val b = sb.toDouble() / n
         val g = sg.toDouble() / n
@@ -321,19 +417,40 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
 
     override fun buttonStyle(img: Img): ButtonStyle {
         val bandR = layout.CHALLENGE_BTN_BAND
-        val band = img.crop(bandR.x0, bandR.y0, bandR.x1, bandR.y1)
-        val mean = Gray.bgr2gray(band).mean()
-        val n = band.width * band.height
+        val bx0 = max(0, bandR.x0); val bx1 = min(img.width, bandR.x1)
+        val by0 = max(0, bandR.y0); val by1 = min(img.height, bandR.y1)
+        val n = max(0, bx1 - bx0) * max(0, by1 - by0)
+        var graySum = 0L
         var satSum = 0L
-        for (i in 0 until n) {
-            satSum += saturation(band.data[i * 3].toInt() and 0xFF, band.data[i * 3 + 1].toInt() and 0xFF,
-                band.data[i * 3 + 2].toInt() and 0xFF)
+        val d = img.data
+        val cn = img.channels
+        for (y in by0 until by1) {
+            var i = (y * img.width + bx0) * cn
+            for (x in bx0 until bx1) {
+                val b = d[i].toInt() and 0xFF
+                val g = d[i + 1].toInt() and 0xFF
+                val r = d[i + 2].toInt() and 0xFF
+                graySum += Gray.of(b, g, r)
+                satSum += saturation(b, g, r)
+                i += cn
+            }
         }
+        val mean = if (n == 0) 0.0 else graySum.toDouble() / n
         val sat = if (n == 0) 0.0 else satSum.toDouble() / n
         val textR = layout.CHALLENGE_BTN_TEXT
-        val text = Gray.bgr2gray(img.crop(textR.x0, textR.y0, textR.x1, textR.y1))
+        val tx0 = max(0, textR.x0); val tx1 = min(img.width, textR.x1)
+        val ty0 = max(0, textR.y0); val ty1 = min(img.height, textR.y1)
         var white = 0
-        for (b in text.data) if ((b.toInt() and 0xFF) > 235) white++
+        for (y in ty0 until ty1) {
+            var i = (y * img.width + tx0) * cn
+            for (x in tx0 until tx1) {
+                val b = d[i].toInt() and 0xFF
+                val g = d[i + 1].toInt() and 0xFF
+                val r = d[i + 2].toInt() and 0xFF
+                if (Gray.of(b, g, r) > 235) white++
+                i += cn
+            }
+        }
         return ButtonStyle(mean, sat, white)
     }
 
@@ -353,7 +470,7 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         val tw = tmpl.width
         val map = Ncc.matchMap(img, tmpl, region)
         if (map.data.isEmpty()) return emptyList()
-        val res = map.data.copyOf()
+        val res = map.data
         val mw = map.width
         val mh = map.height
         val x0 = region.x0
@@ -366,9 +483,10 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             if (mx < ForgeLayout.ARROW_THRESHOLD) break
             val lx = bi % mw
             val ly = bi / mw
-            val patch = img.crop(lx + x0, ly + y0, lx + x0 + tw, ly + y0 + th)
-            val n = patch.width * patch.height
-            if (n > 0 && orangeCount(patch).toDouble() / n > ForgeLayout.ARROW_ORANGE) {
+            val px0 = max(0, lx + x0); val px1 = min(img.width, lx + x0 + tw)
+            val py0 = max(0, ly + y0); val py1 = min(img.height, ly + y0 + th)
+            val n = max(0, px1 - px0) * max(0, py1 - py0)
+            if (n > 0 && orangeCountInRect(img, px0, py0, px1, py1).toDouble() / n > ForgeLayout.ARROW_ORANGE) {
                 points.add(Pair(lx + x0 + tw / 2, ly + y0 + th / 2))
             }
             for (y in max(0, ly - th) until min(mh, ly + th)) {
@@ -388,12 +506,7 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return ShortArray(small.data.size) { (small.data[it].toInt() and 0xFF).toShort() }
     }
 
-    override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double {
-        if (a.isEmpty() || a.size != b.size) return 0.0
-        var s = 0L
-        for (i in a.indices) s += abs(a[i] - b[i])
-        return s.toDouble() / a.size
-    }
+    override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = ImgOps.meanAbsDiff(a, b)
 
     private fun diff(before: Img, img: Img, region: Rect): Double =
         meanAbsDiff(smallGray(img, region), smallGray(before, region))
@@ -407,6 +520,23 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     }
 
     companion object {
+        fun meanInRect(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Double =
+            ImgOps.meanInRect(img, x0, y0, x1, y1)
+
+        fun orangeCountInRect(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Int {
+            var n = 0
+            val d = img.data
+            val cn = img.channels
+            for (y in y0 until y1) {
+                var i = (y * img.width + x0) * cn
+                for (x in x0 until x1) {
+                    if (isOrange(d[i].toInt() and 0xFF, d[i + 1].toInt() and 0xFF, d[i + 2].toInt() and 0xFF)) n++
+                    i += cn
+                }
+            }
+            return n
+        }
+
         /** forge._orange: red high, blue low, green medium (upgrade arrows, Fever fire). */
         fun isOrange(b: Int, g: Int, r: Int): Boolean = r > 190 && r - b > 90 && g > 70 && g < 200 && r - g > 40
 

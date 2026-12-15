@@ -4,7 +4,6 @@ lỗi sau một lỗi bất ngờ.
 Chỉ dùng thư viện có sẵn + tkinter. Tên người dùng / tên máy / thư mục đều giả, file ghi vào thư mục tạm; không bao giờ mở
 trình duyệt thật (report.open_link, webbrowser.open bị thay), không chạy Explorer, không đụng clipboard và dữ liệu thật
 trong %LOCALAPPDATA%. Chạy: python tests/test_report.py (từ thư mục e7-tools)."""
-import ast
 import json
 import os
 import re
@@ -26,6 +25,7 @@ sys.path.insert(0, os.path.join(ROOT, 'shared'))
 sys.path.append(HERE)
 import report  # noqa: E402
 import support  # noqa: E402
+import theme  # noqa: E402
 from fakes import sandbox_report  # noqa: E402
 
 USER = 'Nguyễn Văn An'                          # tên người dùng Windows giả, có chữ ngoài ASCII
@@ -41,18 +41,8 @@ SPEC_KEYS = {'title_bug', 'title_idea', 'intro_idea', 'old_version', 'download',
              'file_again', 'copy_details', 'next_paste_details'}
 
 
-def palettes(path):
-    """PALETTES của một file (đọc bằng ast: không nạp ui_style (cần cv2) hay hub)."""
-    with open(path, encoding='utf-8') as f:
-        tree = ast.parse(f.read())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'PALETTES':
-            return ast.literal_eval(node.value)
-    raise LookupError(path)
-
-
-TOOL = palettes(os.path.join(ROOT, 'shared', 'ui_style.py'))      # Skin.colors của các tool
-HUB = palettes(os.path.join(ROOT, 'hub.py'))                     # bảng màu của cửa sổ chung
+TOOL = theme.PALETTES      # Skin.colors của các tool
+HUB = theme.HUB_PALETTES   # bảng màu của cửa sổ chung
 THEMES = [('tool dark', TOOL['dark']), ('tool light', TOOL['light']), ('hub dark', HUB['dark']), ('hub light', HUB['light'])]
 
 

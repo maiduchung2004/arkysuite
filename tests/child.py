@@ -100,10 +100,10 @@ if key == 'secret-shop':
     app.App = watched(app.App)
 elif key == 'auto-repeat-battle':
     import adb_game
-    import rbsc
-    rbsc.SETTINGS, app.LOGS = os.path.join(TMP, 'repeat_settings.json'), os.path.join(TMP, 'repeat_logs')
-    rbsc.HISTORY = os.path.join(app.LOGS, 'history.csv')
-    rbsc.GameWindow.find = lambda self: False
+    import arb
+    arb.SETTINGS, app.LOGS = os.path.join(TMP, 'repeat_settings.json'), os.path.join(TMP, 'repeat_logs')
+    arb.HISTORY = os.path.join(app.LOGS, 'history.csv')
+    arb.GameWindow.find = lambda self: False
     # Không dò / kết nối giả lập thật (như tests/_common.py của tool): app.py đã nhập sẵn detect_emulators, nên thay cả tên
     # trong app. Trước đây giả lập thật đang mở thì tool chọn nguồn giả lập, AdbGame.find chạy `HD-Adb devices` và bật adb
     # server thật của BlueStacks

@@ -711,6 +711,12 @@ def window_capture(results, python):
                   emu_capture.open_all(dict(info, name='Nox'), '127.0.0.1:62001', size, hwnd=top)]
         results.append(('MEmu: không biết cửa sổ (0) / cửa sổ không thuộc tiến trình của giả lập / giả lập khác -> không '
                         'chụp qua cửa sổ', others == [[], [], []], str(others)))
+        bs_caps = emu_capture.open_all(dict(info, name='BlueStacks'), 'emulator-5554', size, hwnd=top)
+        bs_cap = bs_caps[0] if bs_caps else None
+        results.append(('BlueStacks: open_all với cửa sổ giả lập -> PrintWindow tùy chọn (needs_window=False)',
+                        type(bs_cap).__name__ == 'WindowCapture' and bs_cap.needs_window is False,
+                        repr(bs_caps)))
+        close_all(bs_caps)
         user32.ShowWindow(top, 6)           # SW_MINIMIZE: cửa sổ của chính test
         wait_until(lambda: user32.IsIconic(top), 2)
         mini, _ = grab_error(cap)

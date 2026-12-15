@@ -119,6 +119,13 @@ class GlyphReader:
         số tốt nhất trừ độ khớp của chữ số khác tốt nhất ở cùng chỗ (luôn >= GLYPH_MARGIN khi đọc được)."""
         x0, y0, x1, y1 = box
         raw = img[max(0, y0 - 3):y1 + 3, x0:x1].min(axis=2)
+        ink = raw > CUT_THRESHOLD
+        nz = np.flatnonzero(ink.any(axis=0))
+        if len(nz) == 0:
+            return None, None
+        end_x = min(raw.shape[1], int(nz[-1]) + 14)
+        raw = raw[:, :end_x]
+        ink = ink[:, :end_x]
         strip = raw.astype(np.float32)
         H, W = strip.shape
         best = np.full((10, W), -1.0, np.float32)
@@ -133,7 +140,6 @@ class GlyphReader:
             seg[better] = r[better]
             wseg[better] = tw
         top = best.max(axis=0)
-        ink = raw > CUT_THRESHOLD
         taken = []      # (x trái, x phải, chữ số, độ khớp, hơn chữ số khác bao nhiêu)
         for x in np.argsort(-top):
             score = float(top[x])
@@ -199,7 +205,7 @@ class NumberReader:
         data = np.load(samples_path)
         self.X = data['X'].astype(np.float32)
         self.Y = data['Y'].astype(np.int64)
-        self.others = {int(c): self.Y != c for c in np.unique(self.Y)}  # mẫu của mọi chữ số khác, tạo một lần
+        self._same = {int(c): np.flatnonzero(self.Y == c) for c in np.unique(self.Y)}
         self.local = threading.local()   # vùng nhớ tạm cho |X - v|, mỗi luồng một vùng
         self.glyphs = GlyphReader(glyphs_path)
 
@@ -214,17 +220,12 @@ class NumberReader:
         np.abs(buf, out=buf)
         return buf.mean(axis=1)
 
-    def read_knn_ex(self, img, box, margin=None):
-        """(giá trị tốt nhất, chắc_chắn?, phạm vi x của con số) hoặc (None, False, None).
-        chắc_chắn = mọi chữ số đều cách lựa chọn thứ hai ít nhất `margin` (mặc định MIN_MARGIN; danh sách = mức riêng của
-        từng chữ số, trái -> phải, khác số chữ số thì không chắc chắn)."""
-        margin = self.MIN_MARGIN if margin is None else margin
+    def _read_knn_margins(self, img, box):
+        """(giá trị tốt nhất, [margin từng chữ số trái -> phải], extent) hoặc (None, None, None)."""
         tokens, extent = segment_ex(img, box)
         if not tokens:
-            return None, False, None
-        text = ''
-        sure = True
-        k = 0
+            return None, None, None
+        text, margins = '', []
         for kind, v in tokens:
             if kind == ',':
                 text += ','
@@ -232,16 +233,27 @@ class NumberReader:
             d = self.distances(v)
             i = int(d.argmin())
             best = int(self.Y[i])
-            need = (margin[k] if k < len(margin) else np.inf) if isinstance(margin, list) else margin
-            if d[self.others[best]].min() - d[i] < need:
-                sure = False
-            k += 1
+            best_d = d[i]
+            d[self._same[best]] = np.inf
+            margins.append(float(d.min() - best_d))
             text += str(best)
-        if isinstance(margin, list) and k != len(margin):
-            sure = False
         if not NUMBER_RE.match(text):
+            return None, None, None
+        return int(text.replace(',', '')), margins, extent
+
+    def read_knn_ex(self, img, box, margin=None):
+        """(giá trị tốt nhất, chắc_chắn?, phạm vi x của con số) hoặc (None, False, None).
+        chắc_chắn = mọi chữ số đều cách lựa chọn thứ hai ít nhất `margin` (mặc định MIN_MARGIN; danh sách = mức riêng của
+        từng chữ số, trái -> phải, khác số chữ số thì không chắc chắn)."""
+        margin = self.MIN_MARGIN if margin is None else margin
+        value, margins, extent = self._read_knn_margins(img, box)
+        if value is None:
             return None, False, None
-        return int(text.replace(',', '')), sure, extent
+        if isinstance(margin, list):
+            sure = len(margins) == len(margin) and all(g >= n for g, n in zip(margins, margin))
+        else:
+            sure = all(g >= margin for g in margins)
+        return value, sure, extent
 
     def read(self, img, box, accept=None):
         """Chỉ chấp nhận khi k-NN (chắc chắn) và bộ đọc ảnh mẫu nguyên chữ số cho cùng một số.
@@ -250,6 +262,21 @@ class NumberReader:
         GLYPH_SURE (hai bên cùng số nên chữ số thứ k của bên này ghép với chữ số thứ k của bên kia).
         `accept`: số dự kiến (sau khi mua / refresh). Bộ đọc 2 không đọc được mà k-NN chắc chắn và đọc đúng khít số này
         -> nhận (k-NN đọc nhầm mà trùng khít số dự kiến gần như không thể); bộ đọc 2 ra số khác thì vẫn phủ quyết."""
+        if type(self).read_knn_ex is NumberReader.read_knn_ex and 'read_knn_ex' not in self.__dict__:
+            value, margins, _ = self._read_knn_margins(img, box)
+            if value is None:
+                return None
+            sure = all(g >= self.MIN_MARGIN for g in margins)
+            other, gaps = self.glyphs.read_ex(img, box)
+            if other == value:
+                if sure:
+                    return value
+                if gaps:
+                    return value if len(margins) == len(gaps) and all(
+                        m >= (0.0 if g >= self.GLYPH_SURE else self.AGREE_MARGIN)
+                        for m, g in zip(margins, gaps)) else None
+                return value if all(m >= self.AGREE_MARGIN for m in margins) else None
+            return value if sure and other is None and accept is not None and value == accept else None
         value, sure, _ = self.read_knn_ex(img, box)
         if value is None:
             return None
