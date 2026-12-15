@@ -72,6 +72,8 @@ object Perms {
     fun notifications(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     fun risk(ctx: Context) = Prefs.riskAccepted(ctx)
+    fun dnd(ctx: Context) = ctx.getSystemService(android.app.NotificationManager::class.java)
+        ?.isNotificationPolicyAccessGranted == true
 
     /** Required ones only (notifications are optional). */
     fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && a11y(ctx)
@@ -795,6 +797,23 @@ class MainActivity : AppCompatActivity() {
                 topAppView?.apply { text = getString(R.string.look_top_app, top); visibility = View.VISIBLE }
             }, Ui.matchWrap(Ui.dp(this, 6f)))
             adv.addView(topAppView)
+
+            val dndSwitch = MaterialSwitch(this).apply {
+                setText(R.string.opt_auto_dnd)
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                isChecked = Prefs.autoDnd(this@MainActivity) && Perms.dnd(this@MainActivity)
+                setOnCheckedChangeListener { sw, on ->
+                    if (on && !Perms.dnd(this@MainActivity)) {
+                        sw.isChecked = false
+                        Prefs.setAutoDnd(this@MainActivity, true)
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    } else {
+                        Prefs.setAutoDnd(this@MainActivity, on)
+                    }
+                }
+            }
+            adv.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
+            adv.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
 
             adv.addView(Ui.section(this, getString(R.string.sec_about)))
             adv.addView(Ui.body(this, "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"))

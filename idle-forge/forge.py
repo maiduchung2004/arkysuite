@@ -48,6 +48,7 @@ import win32con
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
 import steam_window
 from adb_game import restore_emulator     # giả lập (adb_game.AdbGame): mở lại cửa sổ bị thu nhỏ
+from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 from checklist import SERVERS, period    # giờ reset hằng ngày của từng máy chủ (dùng chung với Checklist của hub)
 # app.py, build_assets.py, tests nhập các tên này từ forge
 from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
@@ -99,6 +100,7 @@ FEVER_GLOW_ROWS = (530, BASE_H)
 FEVER_GLOW_X = (298, 616)
 # Mũi tên cam trên nút Upgrade bên trái (có thứ mua được); nhấp nháy và nhảy lên xuống vài px
 UPGRADE_BADGE_BOX = (50, 283, 81, 326)
+UPGRADE_NEW_BOX = (12, 310, 38, 336)
 # 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt). Đo 13/12 (ảnh gốc 4 cỡ, challenge1280 4/4): tâm
 # 452.5 / 470.5 / 488.5 / 506.6, hàng 114, cách nhau 18
 CHALLENGE_DOTS = ((452, 114), (470, 114), (489, 114), (507, 114))
@@ -435,6 +437,33 @@ def _ncc(a, b):
     return float((a * b).sum()) / n if n > 0 else 0.0
 
 
+_DIGIT_BANK_CACHE = collections.OrderedDict()
+
+
+def _digit_bank(samples):
+    """Ma trận mẫu chữ số đã chuẩn hoá (zero-mean, L2-unit-norm): tính một lần cho mỗi bộ mẫu (LRU tối đa 4)."""
+    key = (id(samples), len(samples), sum(len(v) for v in samples.values()))
+    cached = _DIGIT_BANK_CACHE.get(key)
+    if cached is not None and cached[0] is samples:
+        _DIGIT_BANK_CACHE.move_to_end(key)
+        return cached[1], cached[2]
+    rows, slices, idx = [], [], 0
+    for ch, ss in samples.items():
+        start = idx
+        for s in ss:
+            v = s.reshape(-1).astype(np.float32)
+            v = v - v.mean()
+            norm = float(np.sqrt((v * v).sum()))
+            rows.append(v / norm if norm > 0 else np.zeros_like(v))
+            idx += 1
+        slices.append((ch, start, idx))
+    mat = np.stack(rows) if rows else np.zeros((0, 0), np.float32)
+    _DIGIT_BANK_CACHE[key] = (samples, mat, slices)
+    if len(_DIGIT_BANK_CACHE) > 4:
+        _DIGIT_BANK_CACHE.popitem(last=False)
+    return mat, slices
+
+
 def load_digit_samples(path=None):
     """{ký tự: [mẫu đã làm mờ]} từ assets/storage_digits.png: hàng i là ký tự DIGIT_CHARS[i], mỗi ô DIGIT_W x cao
     cửa sổ là một mẫu độ đậm (ô toàn 0 = trống)."""
@@ -456,6 +485,7 @@ def read_storage_count(img, samples, x_off=0):
     """(số đồ, sức chứa) hoặc None. Không đọc khi: ký tự quá rộng (dính / bị che), ký tự nào khớp dưới DIGIT_MIN
     hoặc không hơn ký tự thứ hai DIGIT_MARGIN, không đúng một dấu '/', thiếu số ở một bên, hoặc số đồ > sức chứa."""
     ink = digit_ink(img, x_off)
+    bank, slices = _digit_bank(samples)
     text = ''
     for a, b in digit_spans(ink):
         if b - a > DIGIT_MAX_W:
@@ -464,7 +494,15 @@ def read_storage_count(img, samples, x_off=0):
                 if (w := digit_window(ink, a, b, dx, dy)) is not None]
         if not wins:
             return None
-        scores = sorted(((max(_ncc(w, s) for w in wins for s in ss), ch) for ch, ss in samples.items()),
+        w_vecs = []
+        for w in wins:
+            v = w.reshape(-1).astype(np.float32)
+            v = v - v.mean()
+            norm = float(np.sqrt((v * v).sum()))
+            w_vecs.append(v / norm if norm > 0 else np.zeros_like(v))
+        sim = np.stack(w_vecs) @ bank.T
+        col_max = sim.max(axis=0)
+        scores = sorted(((float(col_max[start:end].max()), ch) for ch, start, end in slices if end > start),
                         reverse=True)
         if scores[0][0] < DIGIT_MIN or scores[0][0] - scores[1][0] < DIGIT_MARGIN:
             return None
@@ -477,10 +515,31 @@ def read_storage_count(img, samples, x_off=0):
     return int(n), int(cap)
 
 
-class Vision:
+def _make_mission_mask():
+    (ox0, oy0, ox1, oy1), (ix0, iy0, ix1, iy1) = MISSION_RING
+    mask = np.ones((oy1 - oy0, ox1 - ox0), bool)
+    mask[iy0 - oy0:iy1 - oy0, ix0 - ox0:ix1 - ox0] = False
+    return mask
+
+
+_MISSION_MASK = _make_mission_mask()
+
+
+class Vision(VisionMixin):
+    SCREEN_THRESHOLD = SCREEN_THRESHOLD
+    COVERED_BRIGHT = COVERED_BRIGHT
     NAMES = ('title', 'crafting_label', 'upgrade_header', 'tap_close', 'storage_title', 'sell_all', 'levelup_title',
              'crafting_title', 'request_tab', 'challenge_title', 'full_badge', 'fever_100', 'price_arrow',
              'retry_button', 'failed_title', 'success_title', 'request_complete', 'challenge_intro', 'request_footer')
+    _POPUPS = (('challenge_failed', 'failed_title', RESULT_TITLE_REGION),
+               ('challenge_success', 'success_title', RESULT_TITLE_REGION),
+               ('storage', 'storage_title', STORAGE_TITLE_REGION),
+               ('challenge', 'challenge_title', CHALLENGE_TITLE_REGION),
+               ('crafting', 'crafting_title', CRAFTING_TITLE_REGION),
+               ('request', 'request_tab', REQUEST_TAB_REGION),
+               ('request', 'request_footer', REQUEST_FOOTER_REGION),
+               ('levelup', 'levelup_title', LEVELUP_TITLE_REGION))
+    _POPUP_NAMES = {name for name, _, _ in _POPUPS}
 
     def __init__(self):
         self.t = {}
@@ -489,28 +548,8 @@ class Vision:
             if img is None:
                 raise FileNotFoundError(t('err_assets_missing', name=name))
             self.t[name] = img
+        self._tmean = {k: max(1.0, float(v.mean())) for k, v in self.t.items()}
         self.digits = load_digit_samples()
-
-    @staticmethod
-    def best(img, tmpl, region):
-        x0, y0, x1, y1 = region
-        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
-        _, mx, _, loc = cv2.minMaxLoc(res)
-        return float(mx), (loc[0] + x0, loc[1] + y0)
-
-    def _locate(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu, (x, y, rộng, cao) chỗ khớp nhất)."""
-        tmpl = self.t[name]
-        score, (x, y) = self.best(img, tmpl, region)
-        th, tw = tmpl.shape[:2]
-        return score, img[y:y + th, x:x + tw].mean() / max(1.0, tmpl.mean()), (x, y, tw, th)
-
-    def _mark(self, img, name, region):
-        return self._locate(img, name, region)[:2]
-
-    def _bright_match(self, img, name, region):
-        score, bright = self._mark(img, name, region)
-        return score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT
 
     is_connection_error = staticmethod(steam_window.connection_error)
 
@@ -550,14 +589,7 @@ class Vision:
         hoặc dòng chân popup sáng (banner phần thưởng che tab vẫn là popup Request; chỉ bấm khi request_tab() đúng)."""
         if self.tap_close_point(img) is None:
             return None
-        for name, tmpl, region in (('challenge_failed', 'failed_title', RESULT_TITLE_REGION),
-                                   ('challenge_success', 'success_title', RESULT_TITLE_REGION),
-                                   ('storage', 'storage_title', STORAGE_TITLE_REGION),
-                                   ('challenge', 'challenge_title', CHALLENGE_TITLE_REGION),
-                                   ('crafting', 'crafting_title', CRAFTING_TITLE_REGION),
-                                   ('request', 'request_tab', REQUEST_TAB_REGION),
-                                   ('request', 'request_footer', REQUEST_FOOTER_REGION),
-                                   ('levelup', 'levelup_title', LEVELUP_TITLE_REGION)):
+        for name, tmpl, region in self._POPUPS:
             if self._bright_match(img, tmpl, region):
                 return name
         return None
@@ -591,6 +623,35 @@ class Vision:
         return state
 
     def is_screen(self, img, state):
+        if state == 'connection':
+            return self.is_connection_error(img)
+        if state in self._POPUP_NAMES:
+            if self.tap_close_point(img) is None:
+                return False
+            matched = None
+            for name, tmpl, region in self._POPUPS:
+                if self._bright_match(img, tmpl, region):
+                    matched = name
+                    break
+            return matched == state and not self.is_connection_error(img)
+        if state == 'challenge_intro':
+            return self.challenge_intro(img) and not self.is_connection_error(img) and self.popup(img) is None
+        if state in ('upgrade', 'main', 'challenge_run', 'covered'):
+            fs = self.forge_state(img)
+            if state == 'covered':
+                ok = fs == 'covered'
+            elif fs != 'bright':
+                ok = False
+            elif state == 'upgrade':
+                ok = self._bright_match(img, 'upgrade_header', UPGRADE_HEADER_REGION)
+            elif state == 'main':
+                ok = (not self._bright_match(img, 'upgrade_header', UPGRADE_HEADER_REGION)
+                      and self._bright_match(img, 'crafting_label', CRAFTING_LABEL_REGION))
+            else:
+                ok = (not self._bright_match(img, 'upgrade_header', UPGRADE_HEADER_REGION)
+                      and not self._bright_match(img, 'crafting_label', CRAFTING_LABEL_REGION)
+                      and self.best(img, self.t['retry_button'], RETRY_REGION)[0] >= RETRY_THRESHOLD)
+            return ok and not self.is_connection_error(img) and not self.popup(img) and not self.challenge_intro(img)
         return self.screen(img) == state
 
     def challenge_intro(self, img):
@@ -637,6 +698,17 @@ class Vision:
         return int(_orange(img[y0:y1, x0:x1]).sum()) >= BADGE_MIN_PIXELS
 
     @staticmethod
+    def _has_new_badge(img, region):
+        x0, y0, x1, y1 = region
+        box = img[y0:y1, x0:x1]
+        return (int(_request_orange(box).sum()) >= REQUEST_DOT_MIN
+                and int((box.min(axis=2) > 200).sum()) >= REQUEST_DOT_WHITE)
+
+    def upgrade_new(self, img):
+        """Nút Upgrade có huy hiệu chữ N cam (lần đầu sau reset)."""
+        return self._has_new_badge(img, UPGRADE_NEW_BOX)
+
+    @staticmethod
     def dot_green(img, center):
         x, y = center
         patch = img[y - DOT_R:y + DOT_R + 1, x - DOT_R:x + DOT_R + 1].reshape(-1, 3).astype(np.int16)
@@ -651,11 +723,8 @@ class Vision:
     @staticmethod
     def mission_glow(img):
         """Tỉ lệ điểm sáng ấm (kem / vàng) trên dải ngay ngoài viền thẻ Mission."""
-        (ox0, oy0, ox1, oy1), (ix0, iy0, ix1, iy1) = MISSION_RING
-        mask = np.zeros((oy1 - oy0, ox1 - ox0), bool)
-        mask[:, :] = True
-        mask[iy0 - oy0:iy1 - oy0, ix0 - ox0:ix1 - ox0] = False
-        p = img[oy0:oy1, ox0:ox1][mask].astype(np.int16)
+        (ox0, oy0, ox1, oy1), _ = MISSION_RING
+        p = img[oy0:oy1, ox0:ox1][_MISSION_MASK].astype(np.int16)
         b, g, r = p[:, 0], p[:, 1], p[:, 2]
         return float(((r > 200) & (g > 170) & (r - b > 25)).mean())
 
@@ -670,6 +739,11 @@ class Vision:
         box = img[y0:y1, x0:x1]
         return (int(_request_orange(box).sum()) >= REQUEST_DOT_MIN
                 and int((box.min(axis=2) > 200).sum()) < REQUEST_DOT_WHITE)
+
+    @staticmethod
+    def request_new(img):
+        """Nút Request có huy hiệu chữ N cam (lần đầu sau reset)."""
+        return Vision._has_new_badge(img, REQUEST_DOT_BOX)
 
     @staticmethod
     def request_daily_tab(img):
@@ -910,29 +984,32 @@ class ForgeBot:
         # vừa bấm Challenge mà chưa thấy màn mở đầu / màn đánh / popup kết quả: tới mốc này không làm việc nào khác
         self._challenge_pending = 0.0
         self._fever_tired_misses = 0  # số cú bấm FEVER liên tiếp game bỏ qua vì Artena mệt; về 0 khi Fever bật
-        self._recent = collections.deque(maxlen=RECENT_FRAMES)
-        self._recent_at = 0.0
+        self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
+        self._recent = self._diag_buf.recent
         self._slow_logged_at = 0.0
         os.makedirs(LOGS, exist_ok=True)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
+        self._logfile = None
 
     # --- tiện ích
-    def log(self, msg, level='info'):
-        line = f'{datetime.now():%H:%M:%S} {msg}'
+    def _write_log(self, text):
         try:
-            with open(self.logfile, 'a', encoding='utf-8') as f:
-                f.write(line + ('' if level == 'info' else f'  [{level}]') + '\n')
+            if self._logfile is not None:
+                self._logfile.write(text)
+            else:
+                with open(self.logfile, 'a', encoding='utf-8') as f:
+                    f.write(text)
         except OSError:
             pass
+
+    def log(self, msg, level='info'):
+        line = f'{datetime.now():%H:%M:%S} {msg}'
+        self._write_log(line + ('' if level == 'info' else f'  [{level}]') + '\n')
         self.on_log(line, level)
 
     def trace(self, msg):
-        try:
-            with open(self.logfile, 'a', encoding='utf-8') as f:
-                f.write(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
-        except OSError:
-            pass
+        self._write_log(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
 
     def stop(self, now=False):
         """Lần 1: làm nốt việc đang dở (lượt mua, đóng bảng / popup vừa mở) rồi dừng. Lần 2 (hoặc now=True): dừng
@@ -995,28 +1072,10 @@ class ForgeBot:
         return True
 
     def _remember(self, img):
-        now = time.time()
-        if now - self._recent_at >= RECENT_EVERY:
-            ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            if ok:
-                self._recent.append((now, buf))
-            self._recent_at = now
+        self._diag_buf.remember(img)
 
     def dump_recent(self):
-        frames = list(self._recent)
-        if not frames:
-            return None
-        folder = os.path.join(DIAG, f'run_{self.run_id}')
-        try:
-            os.makedirs(folder, exist_ok=True)
-            last = frames[-1][0]
-            for i, (ts, buf) in enumerate(frames, 1):
-                buf.tofile(os.path.join(folder, f'{i:02d}_{datetime.fromtimestamp(ts):%H%M%S}_{ts - last:+.1f}s.jpg'))
-            for old in sorted(glob.glob(os.path.join(DIAG, 'run_*')))[:-DIAG_KEEP_RUNS]:
-                shutil.rmtree(old, ignore_errors=True)
-        except OSError:
-            return None
-        return folder
+        return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
 
     def save_debug(self, img, tag):
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
@@ -1340,16 +1399,16 @@ class ForgeBot:
             return self.claim_mission
         # nâng cấp trước Challenge (Đại ca chọn 13/12): lần đầu cũng như sau khi thua, chỉ bấm Challenge khi đã mua hết
         # nâng cấp (nút Upgrade hết mũi tên, hoặc lần mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp)
-        if c.upgrade and not self.cooling('upgrade') and v.upgrade_badge(img):
+        if c.upgrade and not self.cooling('upgrade') and (v.upgrade_badge(img) or v.upgrade_new(img)):
             return self.open_upgrade
         if c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS):
             return self.challenge
-        if c.claim_requests and self._request_idle and not v.request_dot(img):
+        if c.claim_requests and self._request_idle and not v.request_dot(img) and not v.request_new(img):
             # chấm trên nút đã tắt sau những lần mở mà không có gì để nhận: chờ lại từ đầu (chấm hiện lại thì mở khi đã
             # qua REQUEST_COOLDOWN kể từ lần mở trước, không chờ hết lượt chờ đã gấp đôi)
             self._request_idle = 0
             self._cool['request'] = min(self._cool.get('request', 0.0), self._request_idle_at + REQUEST_COOLDOWN)
-        if c.claim_requests and not self.cooling('request') and not self.requests_done_today() and v.request_dot(img):
+        if c.claim_requests and not self.cooling('request') and not self.requests_done_today() and (v.request_dot(img) or v.request_new(img)):
             return self.claim_request
         return self.wait_rested if rested_wait else None
 
@@ -1744,7 +1803,7 @@ class ForgeBot:
         def opened(im):
             seen[0] = v.screen(im)
             return seen[0] == 'request'
-        img, n = self.tap_until(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and v.request_dot(im), t('zone_request'),
+        img, n = self.tap_until(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and (v.request_dot(im) or v.request_new(im)), t('zone_request'),
                                 'main', SPREAD['request_btn'], opened, STORAGE_OPEN_WAIT, ACTION_TIMEOUT,
                                 allow=('request',), skip=lambda im: v.is_screen(im, 'main'), label='Request button')
         if n == 0:
@@ -1831,7 +1890,7 @@ class ForgeBot:
     def open_upgrade(self, img):
         v = self.vision
         self.pause(SETTLE_DEFAULT)
-        ready = lambda im: v.is_screen(im, 'main') and v.upgrade_badge(im)
+        ready = lambda im: v.is_screen(im, 'main') and (v.upgrade_badge(im) or v.upgrade_new(im))
         # game bỏ qua cú bấm (vẫn màn Rèn, nút còn mũi tên) thì bấm lại, tối đa MAX_TAP_TRIES cú
         seen = [None]
 
@@ -2074,18 +2133,11 @@ class ForgeBot:
         self.started = datetime.now()
         failed = False
         try:
-            prepare = getattr(self.win, 'prepare', None)     # giả lập: chọn cách chụp / bấm nhanh nhất trước khi chạy
-            if prepare:
-                if self.cfg.auto_restore and self.win.minimized():
-                    restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
-                try:
-                    m = prepare()
-                except Exception:
-                    m = None
-                if m is not None:
-                    self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
-                               touch=m.get('touch', 'input')))
-                self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
+            try:
+                self._logfile = open(self.logfile, 'a', encoding='utf-8', buffering=1)
+            except OSError:
+                self._logfile = None
+            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
             try:
                 self.trace(f'start window={self.win.content_width()}px check_every={self.cfg.check_every} '
                            f'max_min={self.cfg.max_minutes} tap_delay={self.cfg.tap_delay} tap_offset={self.cfg.tap_offset}')
@@ -2113,6 +2165,12 @@ class ForgeBot:
                     self.log(t('log_diag_saved', n=len(self._recent), folder=folder))
             keep_awake(False)
             self.write_history()
+            if self._logfile is not None:
+                try:
+                    self._logfile.close()
+                except OSError:
+                    pass
+                self._logfile = None
             self.on_update(self)
 
     def write_history(self):

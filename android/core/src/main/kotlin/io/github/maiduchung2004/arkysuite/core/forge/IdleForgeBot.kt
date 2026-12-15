@@ -652,16 +652,16 @@ class IdleForgeBot(
         if (c.missions && v.missionClaimable(img)) return Job.MISSION
         // Upgrade before Challenge (user rule 13/12): Challenge only once no upgrade is left to buy (no arrow, or the
         // Upgrade cooldown says none is affordable), on the first try and after a loss alike
-        if (c.upgrade && !cooling("upgrade") && v.upgradeBadge(img)) return Job.UPGRADE
+        if (c.upgrade && !cooling("upgrade") && (v.upgradeBadge(img) || v.upgradeNew(img))) return Job.UPGRADE
         if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size) return Job.CHALLENGE
         // lowest priority; the Request button is a left-column point, known only once the layout is locked
-        if (c.requests && requestIdle > 0 && !layout.provisional && !v.requestDot(img)) {
+        if (c.requests && requestIdle > 0 && !layout.provisional && !v.requestDot(img) && !v.requestNew(img)) {
             // the button's dot went away after openings with nothing to claim: waits start over (a new dot opens the popup
             // once REQUEST_COOLDOWN has passed since the last opening, not after the whole doubled wait)
             requestIdle = 0
             cool["request"] = minOf(cool["request"] ?: 0L, requestIdleAt + REQUEST_COOLDOWN)
         }
-        if (c.requests && !cooling("request") && !requestsDoneToday() && !layout.provisional && v.requestDot(img)) {
+        if (c.requests && !cooling("request") && !requestsDoneToday() && !layout.provisional && (v.requestDot(img) || v.requestNew(img))) {
             return Job.REQUEST
         }
         return if (restedWait) Job.WAIT_RESTED else null
@@ -1061,7 +1061,7 @@ class IdleForgeBot(
         val l = layout
         val day = requestDayNow().first     // the in-game day when the popup opens: a reset while reading stores nothing
         pauseBefore(SETTLE_DEFAULT)
-        val btnReady = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.requestDot(im) }
+        val btnReady = { im: Img -> v.screen(im) == ForgeScreen.MAIN && (v.requestDot(im) || v.requestNew(im)) }
         val btnSpread = ForgeLayout.SPREAD.getValue("request_btn")
         val btnAllow = setOf("request")
         var opened = Seen(null, null)
@@ -1272,7 +1272,7 @@ class IdleForgeBot(
     private fun openUpgrade() {
         val v = vision
         pauseBefore(SETTLE_DEFAULT)
-        val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && v.upgradeBadge(im) }
+        val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && (v.upgradeBadge(im) || v.upgradeNew(im)) }
         val spread = ForgeLayout.SPREAD.getValue("upgrade_btn")
         var seen = Seen(null, null)
         val taps = tapUntil("Upgrade", tap = { k ->

@@ -7,7 +7,6 @@ _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 import win32gui                 # noqa: E402
-import win32ui                  # noqa: E402,F401  (nạp sẵn như trước, không đợi lần chụp đầu)
 
 import steam_window             # noqa: E402
 from steam_window import TITLES     # noqa: E402,F401

@@ -113,6 +113,10 @@ def run_adb(adb, *args, timeout=10, binary=False):
     return res.stdout if binary else res.stdout.decode('utf-8', 'replace')
 
 
+_REAL_RUN_ADB = run_adb
+_IPHLPAPI = None
+
+
 # ---------------------------------------------------------- adb server qua socket
 # Giao thức của adb server (AOSP packages/modules/adb/docs/dev/overview.md, services.md): mỗi yêu cầu là 4 chữ số hex độ
 # dài rồi nội dung; server trả OKAY, hoặc FAIL + 4 chữ số hex độ dài + lý do. "host:transport:<serial>" gắn kết nối với
@@ -347,8 +351,11 @@ def port_owner(serial, table):
 def listening_pids():
     """{(địa chỉ, cổng): pid} của các cổng TCP (IPv4) đang nghe trên máy này (GetExtendedTcpTable, không cần quyền admin),
     {} nếu không đọc được."""
+    global _IPHLPAPI
     try:
-        get_table = ctypes.WinDLL('iphlpapi').GetExtendedTcpTable
+        if _IPHLPAPI is None:
+            _IPHLPAPI = ctypes.WinDLL('iphlpapi')
+        get_table = _IPHLPAPI.GetExtendedTcpTable
         size = ctypes.c_ulong(0)
         for _ in range(5):                  # bảng có thể lớn lên giữa hai lần gọi
             buf = ctypes.create_string_buffer(max(size.value, 4))
@@ -368,6 +375,9 @@ def listening_pids():
         addr, port, pid = rows[6 * i + 1], rows[6 * i + 2], rows[6 * i + 5]
         found.setdefault((socket.inet_ntoa(addr.to_bytes(4, 'little')), socket.ntohs(port & 0xFFFF)), pid)
     return found
+
+
+_REAL_LISTENING_PIDS = listening_pids
 
 
 def list_devices(adb):
@@ -420,6 +430,10 @@ class AdbGame:
         self.touch_tried = False
         self.methods = {}                   # cho nhật ký: {'capture', 'capture_ms', 'screencap_ms', 'touch'}
         self.frame_width = 0                # độ rộng thật của ảnh vừa chụp (content_width)
+        self._checked_owner = (None, None, 0.0)
+        self._fast_checked = False
+        self._checked_owner = (None, None, 0.0)
+        self._fast_checked = False
 
     # ---------------------------------------------------------- tìm giả lập
     def find(self, emulators=None) -> bool:
@@ -517,7 +531,15 @@ class AdbGame:
         self.emulators = emulators
         self.info = next((e for e in emulators if e['name'] == self.emulator), {})
         try:
-            self.shell('echo arky', timeout=5)
+            if self.transport != 'exe' and 'shell' not in self.__dict__:
+                try:
+                    adb_exec(self.serial, 'echo arky', timeout=5)
+                    self.transport = 'socket'
+                except AdbError:
+                    self.transport = 'exe'
+                    self.shell('echo arky', timeout=5)
+            else:
+                self.shell('echo arky', timeout=5)
         except AdbError:        # BlueStacks tắt ADB: vẫn chụp được màn hình nhưng chặn lệnh bấm / vuốt (và cả echo)
             self.problem = 'adb_off_bluestacks' if self.emulator == 'BlueStacks' else 'adb_refused'
             self.emulator = self.serial = None
@@ -562,9 +584,15 @@ class AdbGame:
         sẽ tới nhầm máy. Không biết chủ cổng (lúc tìm hay lúc này) thì không chặn."""
         if not self.owner:
             return
+        now_t = time.monotonic()
+        if (listening_pids is _REAL_LISTENING_PIDS
+                and self._checked_owner[:2] == (self.serial, self.owner)
+                and now_t - self._checked_owner[2] < 0.5):
+            return
         now = port_owner(self.serial, listening_pids())
         if now and now != self.owner:
             raise AdbError('the ADB port of this device now belongs to another program (emulator closed or restarted?)')
+        self._checked_owner = (self.serial, self.owner, now_t)
 
     @staticmethod
     def _main_window(pid):
@@ -587,10 +615,19 @@ class AdbGame:
 
     def game_open(self, serial=None):
         """True nếu Epic Seven đang ở trên cùng trong máy `serial` (mặc định máy đang chọn)."""
-        try:
-            out = run_adb(self.adb, '-s', serial or self.serial, 'shell', 'dumpsys', 'window', timeout=10)
-        except AdbError:
-            return False
+        target = serial or self.serial
+        out = None
+        if self.transport != 'exe' and run_adb is _REAL_RUN_ADB:
+            try:
+                out = adb_exec(target, 'dumpsys window', timeout=10).decode('utf-8', 'replace')
+                self.transport = 'socket'
+            except AdbError:
+                self.transport = 'exe'
+        if out is None:
+            try:
+                out = run_adb(self.adb, '-s', target, 'shell', 'dumpsys', 'window', timeout=10)
+            except AdbError:
+                return False
         focus = [ln for ln in out.splitlines() if 'mCurrentFocus' in ln or 'mFocusedApp' in ln]
         return any(GAME_PACKAGE in ln for ln in focus)
 
@@ -608,11 +645,8 @@ class AdbGame:
 
     def restore_no_focus(self):
         """Mở lại cửa sổ giả lập đang thu nhỏ, không lấy focus (như cửa sổ game bản Steam)."""
-        if self.hwnd:
-            try:
-                ctypes.windll.user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
-            except Exception:
-                pass
+        import steam_window
+        steam_window.restore_no_focus(self.hwnd)
 
     def _needs_window(self):
         """Cách chụp đang dùng cần cửa sổ giả lập (PrintWindow), hoặc chưa chọn cách chụp mà giả lập này chụp qua cửa sổ."""
@@ -638,7 +672,14 @@ class AdbGame:
         elif self.grabber:
             img, black = self._fast_grab()
             if img is not None:
-                return self._fresh(img)
+                if (not getattr(self.grabber, 'exact', True)
+                        and not getattr(self.grabber, 'needs_window', False)
+                        and img.shape[1] < self.base[0]):
+                    img = None  # cửa sổ tùy chọn hẹp hơn base -> rơi xuống screencap giữ độ nét chuẩn
+                else:
+                    res = self._fresh(img)
+                    self._fast_checked = res is img
+                    return res
         try:
             img = self._screencap()
         except AdbError:
@@ -647,6 +688,11 @@ class AdbGame:
             return None
         if black and self.grabber and img.max() >= 10:      # cách chụp nhanh ra ảnh đen mà màn hình không đen
             self._fast_failed()
+        elif (self.grabber and not getattr(self.grabber, 'needs_window', False)
+              and getattr(self.grabber, 'size', self.size) != self.size):
+            self._close_quietly(self.grabber)
+            self.grabber = None
+            self.picked = False         # độ phân giải máy đổi (wm size): lần sau chọn lại PrintWindow cỡ mới
         return img
 
     def _iconic(self):
@@ -782,7 +828,8 @@ class AdbGame:
                         img = cand.grab()
                         times.append((time.perf_counter() - t1) * 1000)
                     ms = sorted(times)[1]
-                    if ms < best_ms or window:      # chụp qua cửa sổ: screencap của giả lập đó không dùng được
+                    sharp = window or getattr(cand, 'exact', True) or img.shape[1] >= self.base[0]
+                    if sharp and (ms < best_ms or window):      # chụp qua cửa sổ bắt buộc: screencap hỏng
                         best, best_ms, fit, frame = cand, ms, got, img
                         continue
             except Exception:               # cách chụp lỗi khi thử: bỏ qua
@@ -1005,8 +1052,11 @@ class AdbGame:
     def capture(self):
         """Ảnh BGR đã chuẩn hoá về khung base, hoặc None nếu không chụp được."""
         t0 = time.perf_counter()
+        self._fast_checked = False
         img = self.capture_raw()
-        if img is None or img.max() < 10:
+        checked = self._fast_checked
+        self._fast_checked = False
+        if img is None or (not checked and img.max() < 10):
             return None
         self.last_raw = img
         w = self.frame_width = img.shape[1]
@@ -1104,36 +1154,16 @@ class AdbGame:
 
     def cursor_on_game(self):
         """Vị trí chuột thật nếu nó đang nằm trên cửa sổ giả lập, ngược lại None."""
-        if not self.hwnd:
-            return None
-        import win32gui
-        try:
-            pos = win32gui.GetCursorPos()
-            under = win32gui.WindowFromPoint(pos)
-        except Exception:
-            return None
-        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None
+        import steam_window
+        return steam_window.cursor_on_window(self.hwnd)
 
     def is_topmost(self):
-        import win32con
-        import win32gui
-        try:
-            return bool(win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
-        except Exception:
-            return False
+        import steam_window
+        return steam_window.is_topmost(self.hwnd)
 
     def set_topmost(self, on):
-        if not self.hwnd:
-            return False
-        import win32con
-        import win32gui
-        after = win32con.HWND_TOPMOST if on else win32con.HWND_NOTOPMOST
-        try:
-            win32gui.SetWindowPos(self.hwnd, after, 0, 0, 0, 0,
-                                  win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
-        except Exception:
-            return False
-        return True
+        import steam_window
+        return steam_window.set_topmost(self.hwnd, on, check=False)
 
     # ---------------------------------------------------------- phiên adb shell mở sẵn
     def shell(self, command, timeout=10):

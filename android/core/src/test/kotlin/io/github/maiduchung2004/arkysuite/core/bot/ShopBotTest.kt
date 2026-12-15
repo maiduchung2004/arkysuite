@@ -749,4 +749,19 @@ class ShopBotTest {
         assertTrue("$m scans=$scans", bottomMs < ShopBot.SOLD_RECHECK)
         assertFalse(m, "friendship_available_again" in g.diagTags)
     }
+
+    /** A heads-up notification banner covers gold/Skystone at startup for 6 s while the shop stays visible:
+     *  readSteady extends past 4 s, logs wait_banner once, and succeeds once the banner clears. */
+    @Test fun bannerAutoWaitRecoversAfter6s() {
+        val g = FakeGame(gold = 10_000_000, stone = 1_000)
+        g.goldUnreadable = true
+        val clearAt = g.clock.t + 6_000L
+        g.onGrab = { if (g.clock.t >= clearAt) g.goldUnreadable = false }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertTrue(m, "wait_banner" in g.logKeys())
+        assertEquals(1, g.logs.count { it.key == "wait_banner" })
+        assertEquals(null, bot.stats.status)
+    }
 }

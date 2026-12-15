@@ -45,22 +45,28 @@ class Matcher:
         self.codes = np.array(codes)
         self.size = patches[0].shape[1], patches[0].shape[0]
         self.reach = reach
-        m = np.repeat(np.stack(masks)[..., None], 3, axis=3).reshape(len(codes), -1).astype(np.float32)
+        m1 = np.stack(masks).reshape(len(codes), -1).astype(np.float32)
+        m3 = np.repeat(np.stack(masks)[..., None], 3, axis=3).reshape(len(codes), -1).astype(np.float32)
         t = np.stack(patches).reshape(len(codes), -1).astype(np.float32)
-        self.n = m.sum(1)
-        t = (t - ((t * m).sum(1) / self.n)[:, None]) * m
-        self.mask, self.tmpl, self.norm2 = m, t, (t * t).sum(1)
+        self.n = m1.sum(1) * 3.0
+        t = (t - ((t * m3).sum(1) / self.n)[:, None]) * m3
+        self.mask, self.tmpl, self.norm2 = m1, t, (t * t).sum(1)
 
     def match(self, canon, cx, cy, known=None):
         """Tướng khớp nhất quanh tâm (cx, cy): (code, score, gap, gain, (score, gain) của tướng `known` hoặc None)."""
-        q = []
-        for dy in range(-self.reach, self.reach + 1):
-            for dx in range(-self.reach, self.reach + 1):
-                q.append(cv2.getRectSubPix(canon, self.size, (cx + dx, cy + dy)).reshape(-1))
-        q = np.stack(q, axis=1).astype(np.float32)
-        num = self.tmpl @ q
-        m = self.mask @ np.hstack([q, q * q])          # một phép nhân cho cả tổng và tổng bình phương
-        mq, mqq = m[:, :q.shape[1]], m[:, q.shape[1]:]
+        w, h = self.size
+        r = self.reach
+        big = cv2.getRectSubPix(canon, (w + 2 * r, h + 2 * r), (cx, cy)).astype(np.float32)
+        big_s = big.sum(axis=2)
+        big_q = (big * big).sum(axis=2)
+        sw = np.lib.stride_tricks.sliding_window_view
+        k = (2 * r + 1) ** 2
+        q3 = sw(big, (h, w, 3)).reshape(k, -1).T
+        q1 = sw(big_s, (h, w)).reshape(k, -1).T
+        qq1 = sw(big_q, (h, w)).reshape(k, -1).T
+        num = self.tmpl @ q3
+        m = self.mask @ np.hstack([q1, qq1])          # một phép nhân 1-kênh cho cả tổng và tổng bình phương
+        mq, mqq = m[:, :k], m[:, k:]
         var = mqq - mq ** 2 / self.n[:, None]
         score = num / np.sqrt(self.norm2[:, None] * np.maximum(var, self.n[:, None]))   # sàn: độ lệch chuẩn 1
         shift = score.argmax(1)
@@ -224,11 +230,7 @@ class DraftVision:
         w = canon.shape[1]
         return w - (REF_W - x) * S if anchor == 'r' else w / 2 + (x - REF_W / 2) * S
 
-    def label(self, canon):
-        """Chữ trên đồng hồ: (tên hoặc None, điểm)."""
-        x0, x1 = (round(self._x(canon, x, 'c')) for x in LABEL_BOX[:2])
-        y0, y1 = (round(y * S) for y in LABEL_BOX[2:])
-        roi = cv2.cvtColor(canon[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+    def _match_label(self, roi, thr=LABEL_MIN):
         best = (None, 0.0)
         if roi.max() < 60:
             return best
@@ -236,7 +238,29 @@ class DraftVision:
             s = float(cv2.matchTemplate(roi, tmpl, cv2.TM_CCOEFF_NORMED).max())
             if s > best[1]:
                 best = (name, s)
-        return best if best[1] >= LABEL_MIN else (None, best[1])
+        return best if best[1] >= thr else (None, best[1])
+
+    def label(self, canon):
+        """Chữ trên đồng hồ: (tên hoặc None, điểm)."""
+        x0, x1 = (round(self._x(canon, x, 'c')) for x in LABEL_BOX[:2])
+        y0, y1 = (round(y * S) for y in LABEL_BOX[2:])
+        return self._match_label(cv2.cvtColor(canon[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY))
+
+    def _fast_no_label(self, img):
+        """Kiểm nhanh vùng LABEL_BOX bằng warpAffine đúng tỉ lệ toàn khung trước khi thu nhỏ cả ảnh."""
+        h, w = img.shape[:2]
+        cw = round(w * CANON_H / h)
+        cx0 = round(cw / 2 + (LABEL_BOX[0] - REF_W / 2) * S)
+        cx1 = round(cw / 2 + (LABEL_BOX[1] - REF_W / 2) * S)
+        cy0, cy1 = round(LABEL_BOX[2] * S), round(LABEL_BOX[3] * S)
+        rw, rh = cx1 - cx0, cy1 - cy0
+        if rw < 20 or rh < 10:
+            return False
+        interp = cv2.INTER_AREA if h > CANON_H else cv2.INTER_LINEAR
+        mat = np.array([[cw / w, 0.0, -cx0], [0.0, CANON_H / h, -cy0]], dtype=np.float32)
+        patch = cv2.warpAffine(img, mat, (rw, rh), flags=interp)
+        roi = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+        return self._match_label(roi, LABEL_MIN - 0.08)[0] is None
 
     def card(self, canon, side, i, known=None):
         """Thẻ thứ i (0-4) của 'me' / 'opp': dict(hero, state, score, gap, gain); hero None = trống hoặc không chắc.
@@ -264,6 +288,8 @@ class DraftVision:
 
     def read(self, img, known=None):
         """Đọc cả màn hình. None nếu đây không phải màn draft. known: {'me': [5 tướng đã nhận], 'opp': [...]}."""
+        if not DraftVision.fits(img) or self._fast_no_label(img):
+            return None
         canon = self.canon(img)
         if canon is None:
             return None

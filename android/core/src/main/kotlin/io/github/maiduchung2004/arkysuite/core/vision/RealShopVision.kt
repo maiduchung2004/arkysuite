@@ -7,6 +7,7 @@ import io.github.maiduchung2004.arkysuite.core.geometry.WideFrame
 import io.github.maiduchung2004.arkysuite.core.image.FImg
 import io.github.maiduchung2004.arkysuite.core.image.Gray
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.image.ImgOps
 import io.github.maiduchung2004.arkysuite.core.ocr.GlyphReader
 import io.github.maiduchung2004.arkysuite.core.ocr.NumberReader
 import io.github.maiduchung2004.arkysuite.core.ocr.Segmenter
@@ -48,7 +49,7 @@ class RealShopVision(
         markCache?.let { if (it.img === img && it.exact == exact) return it.result }
         val m = Ncc.best(img, assets.shopMark, layout.SHOP_MARK_REGION)
         val t = assets.shopMark
-        val bright = img.crop(m.x, m.y, m.x + t.width, m.y + t.height).mean() / max(1.0, shopMarkMean)
+        val bright = ImgOps.meanInRect(img, m.x, m.y, m.x + t.width, m.y + t.height) / max(1.0, shopMarkMean)
         return Pair(m, bright).also { markCache = MarkCache(img, exact, it) }
     }
 
@@ -273,10 +274,7 @@ class RealShopVision(
 
     override fun motionDiff(a: ShortArray, b: ShortArray): Double {
         require(a.size == b.size) { "motion signatures differ in size" }
-        if (a.isEmpty()) return 0.0
-        var s = 0L
-        for (i in a.indices) s += abs(a[i] - b[i])
-        return s.toDouble() / a.size
+        return ImgOps.meanAbsDiff(a, b)
     }
 
     override fun settleRegion(img: Img, point: Pair<Int, Int>): Img {
@@ -287,13 +285,7 @@ class RealShopVision(
     override fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double =
         meanAbsDiff(settleRegion(prev, point), settleRegion(cur, point))
 
-    private fun meanAbsDiff(a: Img, b: Img): Double {
-        require(a.data.size == b.data.size) { "images differ in size" }
-        if (a.data.isEmpty()) return 0.0
-        var s = 0L
-        for (i in a.data.indices) s += abs((a.data[i].toInt() and 0xFF) - (b.data[i].toInt() and 0xFF))
-        return s.toDouble() / a.data.size
-    }
+    private fun meanAbsDiff(a: Img, b: Img): Double = ImgOps.meanAbsDiff(a, b)
 
     companion object {
         /** The vision a Secret Shop session uses on the frames of [g]: its layout width, [wide] for a WIDE geometry. */

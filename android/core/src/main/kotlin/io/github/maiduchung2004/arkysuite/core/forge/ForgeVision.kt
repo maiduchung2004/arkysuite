@@ -61,11 +61,13 @@ interface ForgeVision {
     fun stamina(img: Img): Int
     fun artenaTired(img: Img): Boolean = stamina(img) !in ForgeLayout.STAMINA_MIN..ForgeLayout.STAMINA_MAX
     fun upgradeBadge(img: Img): Boolean
+    fun upgradeNew(img: Img): Boolean = false
     fun challengeDots(img: Img): Int
     fun missionGlow(img: Img): Double
     fun missionClaimable(img: Img): Boolean = missionGlow(img) >= ForgeLayout.MISSION_GLOW
     /** The orange dot on the Request button of the forge main screen (something finished may be claimed). */
     fun requestDot(img: Img): Boolean
+    fun requestNew(img: Img): Boolean = false
     /** x centres of the orange dots of the finished cards in the Request popup (Daily Delivery), left to right. */
     fun requestCardDots(img: Img): List<Int>
     /** forge request_leftmost_complete: the leftmost card of the Request popup (Daily Delivery, list not scrolled) and

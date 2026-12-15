@@ -14,7 +14,7 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Android Kotlin port of `auto-repeat-battle/rbsc.py` (`RepeatBot`) supporting both Repeat and Story modes,
+ * Android Kotlin port of `auto-repeat-battle/arb.py` (`RepeatBot`) supporting both Repeat and Story modes,
  * using [BotIO] for foreground gate, user touch safety, floating panel exclusion, frame capture, and diagnostics.
  */
 class BattleBot(
@@ -36,6 +36,7 @@ class BattleBot(
     private var runsDone = 0
     private var leifUsed = 0
     private var startMs = 0L
+    private var endMs: Long? = null
     private var waitedMs = 0L
     private var shiftMs = 0L
     private var screenAt = 0L
@@ -53,7 +54,7 @@ class BattleBot(
 
     private fun now(): Long = io.clock.nowMs()
 
-    private fun elapsedMs(): Long = max(0L, now() - startMs - waitedMs)
+    fun elapsedMs(): Long = if (startMs == 0L) 0L else max(0L, (endMs ?: now()) - startMs - waitedMs)
 
     private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
         io.log.log(LogEvent(key, args, level, io.clock.wallMs()))
@@ -244,7 +245,13 @@ class BattleBot(
         val deadline = t0 + timeoutMs
         var since: Long? = null
         while (now() < deadline + (waitedMs - waited0)) {
-            val s = vision.screen(grab())
+            val im = grab()
+            if (state != BattleScreen.COVERED && vision.isScreen(im, state)) {
+                since = null
+                nap(50L)
+                continue
+            }
+            val s = vision.screen(im)
             if (s == state) {
                 since = null
             } else if (s != null) {
@@ -292,7 +299,7 @@ class BattleBot(
 
     private fun passClear(img: Img) {
         val l = BattleLayout.forWidth(img.width)
-        val isClear = { im: Img -> vision.screen(im) == BattleScreen.CLEAR }
+        val isClear = { im: Img -> vision.isScreen(im, BattleScreen.CLEAR) }
         val clearPt = l.ptC(BattleLayout.CLEAR_TAP)
         for (i in 0 until CLEAR_TAPS) {
             if (waitFor(if (i == 0) CLEAR_FIRST else CLEAR_DELAY) { !isClear(it) } != null) {
@@ -305,7 +312,7 @@ class BattleBot(
     }
 
     private fun closePopups() {
-        val isPopup = { im: Img -> vision.screen(im) == BattleScreen.TAP_CLOSE }
+        val isPopup = { im: Img -> vision.isScreen(im, BattleScreen.TAP_CLOSE) }
         for (i in 0 until POPUP_TAPS) {
             pauseBefore(SETTLE_DEFAULT)
             val img = grab()
@@ -366,7 +373,7 @@ class BattleBot(
             pauseBefore(SETTLE_DEFAULT)
             if (!click(
                     pt,
-                    { im -> vision.screen(im) == BattleScreen.READY && vision.autoCheck(im) == "off" },
+                    { im -> vision.isScreen(im, BattleScreen.READY) && vision.autoCheck(im) == "off" },
                     "AUTO",
                     strict = false,
                     spread = BattleLayout.READY_AUTO_SPREAD,
@@ -385,7 +392,7 @@ class BattleBot(
         if (vision.readyState(img) != "ready" || vision.storyTeamHasEmpty(img)) return false
         nap(250L)
         val im2 = grab()
-        return vision.screen(im2) == BattleScreen.STORY_TEAM &&
+        return vision.isScreen(im2, BattleScreen.STORY_TEAM) &&
             vision.readyState(im2) == "ready" &&
             !vision.storyTeamHasEmpty(im2)
     }
@@ -500,15 +507,14 @@ class BattleBot(
                 lastScreen = s
             }
             if (s != null) knownAt = now()
-            val small = vision.smallGray(img)
-            if (ref == null || vision.meanAbsDiff(small, ref) > BattleLayout.STILL_DIFF) {
-                ref = small
-                stillSince = now()
-            }
             if (s != BattleScreen.COVERED) coveredSince = null
             if (connSince != null && s !in setOf(null, BattleScreen.COVERED, BattleScreen.CONNECTION)) {
                 connSince = null
                 log("log_battle_reconnected")
+            }
+            if (s != null || connSince != null) {
+                ref = null
+                stillSince = now()
             }
 
             val l = BattleLayout.forWidth(img.width)
@@ -676,6 +682,11 @@ class BattleBot(
                     throw fail(StopReason.BATTLE_FAILED, "connection", img)
                 }
             } else {
+                val small = vision.smallGray(img)
+                if (ref == null || vision.meanAbsDiff(small, ref) > BattleLayout.STILL_DIFF) {
+                    ref = small
+                    stillSince = now()
+                }
                 if (now() - stillSince > STATIC_LIMIT) {
                     throw fail(StopReason.BATTLE_UNKNOWN, "unknown_screen", img)
                 }
@@ -717,6 +728,7 @@ class BattleBot(
 
     fun run(): StopReason {
         startMs = now()
+        endMs = null
         var reason = StopReason.USER
         try {
             val first = grab()
@@ -736,6 +748,7 @@ class BattleBot(
             stopArgs = listOf(e.toString())
             failed = true
         }
+        endMs = now()
         if (failed) io.diag.dumpRecent("error")
         log(reason.key, stopArgs, if (failed) Level.ERROR else Level.DONE)
         emit()

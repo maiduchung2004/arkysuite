@@ -156,6 +156,28 @@ def main():
         slow_text = f.read()
     results.append(('grab() chụp chậm > 500ms ghi dòng [slow] capture= vào run_*.log',
                     '[slow] capture=' in slow_text, slow_text[-200:]))
+
+    banner_logs = []
+    b_win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    b_bot = e7bot.ShopBot(b_win, e7bot.Limits(), {'friendship': True},
+                          log=lambda m, lv='info': banner_logs.append((lv, m)), diagnostics=False)
+    reads = {'n': 0}
+    orig_read = b_bot.vision.read_resource
+    def fake_read(im, which, expected=None):
+        reads['n'] += 1
+        if reads['n'] <= 4:
+            fake_t['v'] += 1.5
+            return None
+        return orig_read(im, which, expected)
+    fake_t = {'v': 0.0}
+    b_bot.vision.read_resource = fake_read
+    b_bot.nap = lambda s: fake_t.__setitem__('v', fake_t['v'] + s)
+    from unittest import mock
+    with mock.patch.object(e7bot.time, 'time', side_effect=lambda: fake_t['v']):
+        got_bal = b_bot.read_steady(0, timeout=4.0)
+    results.append(('read_steady tự chờ thêm khi shop còn bên dưới (banner che thanh trên)',
+                    got_bal is not None and any(lv == 'warn' for lv, _ in banner_logs) and b_bot.stats.status is None,
+                    f'bal={got_bal} logs={banner_logs} status={b_bot.stats.status}'))
     return report(results)
 
 

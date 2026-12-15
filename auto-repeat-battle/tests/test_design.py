@@ -6,9 +6,9 @@ import os
 import sys
 import tkinter as tk
 
-import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import SOUNDS, report
-import rbsc  # noqa: E402
+import arb  # noqa: E402
 from i18n import t  # noqa: E402
 from ui_style import PALETTES, mix  # noqa: E402
 
@@ -138,7 +138,7 @@ def history_checks(a):
                                                        str(a.style.lookup(empty.cget('style'), 'background')))
                     == (c['muted'], c['panel']), empty.cget('style')))
     os.makedirs(app.LOGS, exist_ok=True)
-    with open(rbsc.HISTORY, 'w', encoding='utf-8', newline='') as f:
+    with open(arb.HISTORY, 'w', encoding='utf-8', newline='') as f:
         f.write('started,minutes,battles,target,leif,outcome,result\n2026-12-09 10:00:00,3.0,2,2,0,done,ok\n')
     a.load_history()
     a.root.update()
@@ -147,7 +147,7 @@ def history_checks(a):
                     a.history_totals in order and order.index(a.history_totals) < order.index(scroll)
                     and not empty.winfo_manager() and a.history_totals.cget('text') != '',
                     f'{[str(w).rsplit(".", 1)[-1] for w in order]} empty={empty.winfo_manager() or "ẩn"}'))
-    os.remove(rbsc.HISTORY)
+    os.remove(arb.HISTORY)
     a.load_history()
     a.root.update()
     results.append(('xoá hết lịch sử: dải tổng ẩn lại, chữ mờ hiện lại',

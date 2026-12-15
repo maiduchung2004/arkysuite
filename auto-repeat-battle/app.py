@@ -24,7 +24,7 @@ from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from rbsc import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, EmuWindow,
+from arb import (BASE_H, BASE_W, DATA, DEFAULT_SIZE, ENERGY_PER_LEIF, LOGS, MIN_CONTENT_W, WINDOW_SIZES, EmuWindow,
                   GameWindow, Recorder, RepeatBot, Settings, read_history)
 from steam_window import needs_resize, size_text    # noqa: F401  (vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ)
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention,

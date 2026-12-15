@@ -12,19 +12,20 @@ class NumberReader(val knn: KnnSamples, val glyphs: GlyphReader) {
     /** [sure]: every digit at margin MIN_MARGIN or more; [margins]: each digit's margin, left to right. */
     data class KnnRead(val value: Long?, val sure: Boolean, val extent: Pair<Int, Int>?, val margins: List<Double> = emptyList())
 
-    /** Samples transposed (dim-major) so the distance loop runs over samples with unit stride (vectorizes). */
-    private val xt: DoubleArray by lazy {
-        val n = knn.n
-        val dim = knn.dim
-        DoubleArray(n * dim).also { t -> for (i in 0 until n) for (k in 0 until dim) t[k * n + i] = knn.x[i * dim + k].toDouble() }
-    }
+    private val distBuf = ThreadLocal<DoubleArray>()
 
     /** Nearest sample by mean L1 distance (first one on ties); returns (label, margin to the nearest other label). */
     fun classify(v: FloatArray): Pair<Int, Double> {
         val n = knn.n
         val dim = knn.dim
-        val t = xt
-        val dist = DoubleArray(n)
+        val t = knn.xt
+        var dist = distBuf.get()
+        if (dist == null || dist.size != n) {
+            dist = DoubleArray(n)
+            distBuf.set(dist)
+        } else {
+            java.util.Arrays.fill(dist, 0.0)
+        }
         for (k in 0 until dim) {
             val vk = v[k].toDouble()
             val o = k * n

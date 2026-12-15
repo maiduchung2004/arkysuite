@@ -20,12 +20,16 @@ import java.util.concurrent.atomic.AtomicReference
 /** The gate is open only while a game package (settings "game_packages", globs with '*') is in front (SPEC 5.2). */
 object A11yForegroundGate : ForegroundGate {
     @Volatile private var patterns: List<String> = emptyList()
+    @Volatile private var userGamePatterns: List<String> = emptyList()
 
     fun reload(ctx: Context) {
         val s = Prefs.load(ctx)
+        userGamePatterns = s.gamePackages
         val extra = if (BuildConfig.DEBUG) Prefs.debugTestPackages(ctx) + Prefs.DEBUG_GAME_PACKAGE else emptyList()
         patterns = s.gamePackages + extra
     }
+
+    fun matchesGamePackage(pkg: String): Boolean = GamePackages.matches(pkg, userGamePatterns)
 
     override fun gameOnTop(): Boolean =
         TapService.current() != null && (GamePackages.matches(TapService.topPackage, patterns) || TapService.gameConfirmed())

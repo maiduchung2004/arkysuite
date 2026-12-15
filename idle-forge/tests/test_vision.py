@@ -807,5 +807,17 @@ else:
             check(f'calib BS 13/12 date_changed_popup_{size} (Request popup darkened by the date-change dialog): '
                   'not request', v.screen(img) != 'request', str(v.screen(img)))
 
+n_up = c.main_frame(badge=False)
+n_up[316:332, 18:34] = (30, 120, 240)
+n_up[319:329, 22:30] = (245, 245, 245)
+check('synthetic Upgrade N badge: upgrade_new True, upgrade_badge False',
+      v.upgrade_new(n_up) and not v.upgrade_badge(n_up))
+
+n_req = c.main_frame(badge=False)
+n_req[394:410, 20:36] = (30, 120, 240)
+n_req[397:407, 24:32] = (245, 245, 245)
+check('synthetic Request N badge: request_new True, request_dot False',
+      v.request_new(n_req) and not v.request_dot(n_req))
+
 if __name__ == '__main__':
     sys.exit(0 if c.report(results) else 1)

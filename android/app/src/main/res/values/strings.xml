@@ -87,6 +87,7 @@
     <string name="err_too_small">The game picture is too small to read (%1$s px wide).</string>
     <string name="err_unsupported_screen">This screen shape is not supported yet: tap the bug button at the top of the app and send the report (it includes the last run) so it can be added.</string>
     <string name="wait_touch">You are touching the game - waiting until you stop...</string>
+    <string name="wait_banner">Top bar is covered (notification banner?) - waiting for it to clear...</string>
     <string name="log_touch_back">No more touches - continuing.</string>
     <string name="err_touch">You kept touching the game for %1$s seconds - stopped to avoid wrong taps.</string>
     <string name="notif_channel">Running</string>
@@ -161,6 +162,8 @@
     <string name="lang_vi" translatable="false">Tiếng Việt</string>
     <string name="sec_advanced">Advanced</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
+    <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
+    <string name="tip_auto_dnd">Optional: turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
     <string name="sec_about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_license">GPLv3 License. Network is used only to check GitHub releases for updates (optional); no telemetry.</string>

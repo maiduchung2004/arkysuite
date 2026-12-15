@@ -52,7 +52,7 @@ class ShopAssets(
             val digits = stream("digits.bin").use { KnnSamples.read(it) }
             val dm = files["digits.bin"] ?: throw IOException("manifest has no digits.bin")
             if (digits.n.toLong() != dm["n"] || digits.dim.toLong() != dm["dim"]) throw IOException("digits.bin shape")
-            if (Img.md5Hex(floatBytes(digits.x)) != dm["x_md5"] || Img.md5Hex(digits.labels) != dm["y_md5"]) {
+            if ((digits.xMd5 ?: Img.md5Hex(floatBytes(digits.x))) != dm["x_md5"] || Img.md5Hex(digits.labels) != dm["y_md5"]) {
                 throw IOException("digits.bin: md5 differs from manifest")
             }
             val glyphs = stream("glyphs.bin").use { GlyphTemplates.read(it) }

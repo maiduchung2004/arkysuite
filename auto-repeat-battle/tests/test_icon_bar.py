@@ -5,7 +5,7 @@ link_checks). Phím tắt giả (không đăng ký phím thật), dữ liệu t�
 import sys
 import tkinter as tk
 
-import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import report
 from ui_style import IconBar  # noqa: E402
 

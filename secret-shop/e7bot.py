@@ -28,6 +28,7 @@ import win32process
 
 from i18n import t      # i18n thêm shared/ vào sys.path
 from adb_game import restore_emulator
+from bot_base import DiagBuffer, prepare_emulator, template_best
 from ocr import NumberReader
 import steam_window
 from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
@@ -243,15 +244,21 @@ class GameWindow(steam_window.GameWindow):
         return process_elevated(pid) is True and not self_elevated()
 
 
-def find_resource_boxes(img, gold_icon, stone_icon):
+def _red_minus_blue(im):
+    return im[:, :, 2].astype(np.float32) - im[:, :, 0].astype(np.float32)
+
+
+def find_resource_boxes(img, gold_icon, stone_icon, gold_rmb=None):
     """Vùng chứa số vàng / Skystone, tính từ vị trí icon trên thanh tài nguyên
     (thanh này căn lề phải nên dịch chuyển khi icon sự kiện xuất hiện / biến mất)."""
     # Icon vàng so trên kênh đỏ - xanh dương: vệt sáng trắng của nền đi qua icon không làm lệch
-    def red_minus_blue(im):
-        return im[:, :, 2].astype(np.float32) - im[:, :, 0].astype(np.float32)
-
-    # chỉ đổi phần ảnh Vision.best tìm (TOPBAR_REGION bắt đầu từ hàng 0 nên tọa độ giữ nguyên)
-    sg, (gx, _) = Vision.best(red_minus_blue(img[:TOPBAR_REGION[3]]), red_minus_blue(gold_icon), TOPBAR_REGION)
+    x0, y0, x1, y1 = TOPBAR_REGION
+    sg, (gx, _) = Vision.best(
+        _red_minus_blue(img[y0:y1, x0:x1]),
+        _red_minus_blue(gold_icon) if gold_rmb is None else gold_rmb,
+        (0, 0, x1 - x0, y1 - y0),
+    )
+    gx += x0
     ss, (sx, _) = Vision.best(img, stone_icon, TOPBAR_REGION)
     if sg < 0.85 or ss < 0.75 or not 60 < sx - gx < 400:
         return None, None
@@ -280,6 +287,9 @@ class Vision:
         self.buy_popup = load('popup_buy.png')
         self.refresh_popup = load('popup_refresh.png')
         self.conn_retry = load('conn_retry.png')
+        self._shop_mark_mean = max(1.0, float(self.shop_mark.mean()))
+        self._res_gold_rmb = _red_minus_blue(self.res_gold)
+        self._coin_cache = (None, None)
         self.numbers = NumberReader(os.path.join(ASSETS, 'digits.npz'), os.path.join(ASSETS, 'glyphs.npz'))
         # Icon trong popup Buy cùng cỡ với icon trong danh sách; thử thêm ±4% cho chắc
         self.popup_items = {
@@ -288,12 +298,7 @@ class Vision:
             for k, t in self.items.items()
         }
 
-    @staticmethod
-    def best(img, tmpl, region):
-        x0, y0, x1, y1 = region
-        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
-        _, mx, _, loc = cv2.minMaxLoc(res)
-        return float(mx), (loc[0] + x0, loc[1] + y0)
+    best = staticmethod(template_best)
 
     @staticmethod
     def find_all(img, tmpl, region, thr, limit=6):
@@ -314,7 +319,7 @@ class Vision:
         """(độ khớp, độ sáng tương đối) của nút Refresh góc dưới trái - dấu hiệu đang ở Secret Shop."""
         score, (x, y) = self.best(img, self.shop_mark, SHOP_MARK_REGION)
         th, tw = self.shop_mark.shape[:2]
-        return score, img[y:y + th, x:x + tw].mean() / max(1.0, self.shop_mark.mean())
+        return score, img[y:y + th, x:x + tw].mean() / self._shop_mark_mean
 
     def is_shop(self, img):
         """Màn hình shop không bị popup nào che (popup làm tối nền, nên kiểm tra cả độ sáng)."""
@@ -369,9 +374,16 @@ class Vision:
         b, g, r = img[max(0, by - 8):by + 8, x0:x1].reshape(-1, 3).mean(0)
         return g - r > 10 and g - b > 12
 
+    def _coins(self, img):
+        if img is self._coin_cache[0]:
+            return self._coin_cache[1]
+        hits = self.find_all(img, self.coin, COIN_REGION, 0.7, limit=8)
+        self._coin_cache = (img, hits)
+        return hits
+
     def list_position(self, img):
         """'top' / 'bottom' / 'middle' dựa trên vị trí các icon đồng vàng ở cột giá."""
-        ys = [y for _, _, y in self.find_all(img, self.coin, COIN_REGION, 0.7, limit=8)]
+        ys = [y for _, _, y in self._coins(img)]
 
         def near(v):
             return any(abs(y - v) <= 6 for y in ys)
@@ -387,7 +399,7 @@ class Vision:
     def row_icons(self, img):
         """{y đồng vàng ở cột giá: ảnh xám ô icon vật phẩm của dòng đó} cho mọi dòng thấy trọn icon."""
         out = {}
-        for _, _, y in self.find_all(img, self.coin, COIN_REGION, 0.7, limit=8):
+        for _, _, y in self._coins(img):
             top = y + COIN_TO_BUY - BUY_BTN_DY
             if 0 <= top and top + ICON_SIZE <= BASE_H:
                 out[y] = cv2.cvtColor(img[top:top + ICON_SIZE, ICON_X:ICON_X + ICON_SIZE],
@@ -408,7 +420,7 @@ class Vision:
 
     # --- đọc số
     def resource_boxes(self, img):
-        return find_resource_boxes(img, self.res_gold, self.res_stone)
+        return find_resource_boxes(img, self.res_gold, self.res_stone, self._res_gold_rmb)
 
     def read_resources(self, img, expect=(None, None)):
         """(vàng, Skystone). `expect`: số dự kiến của từng loại (xem NumberReader.read, tham số `accept`)."""
@@ -491,8 +503,8 @@ class ShopBot:
                  auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
                  diagnostics=True, wait_user=True):
         self.diagnostics = diagnostics      # lưu khung hình quanh mỗi lần mua / refresh (logs/diag/run_*/)
-        self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh) gần nhất, lưu lại khi có lỗi
-        self._recent_at = 0.0
+        self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
+        self._recent = self._diag_buf.recent     # (thời điểm, ảnh) gần nhất, lưu lại khi có lỗi
         self._run_id = datetime.now().strftime('%Y%m%d_%H%M%S')
         self._diag_dir = None
         self._diag_count = 0
@@ -562,13 +574,16 @@ class ShopBot:
         for old in sorted(glob.glob(os.path.join(LOGS, 'diag', 'run_*')))[:-(DIAG_KEEP_RUNS - 1)]:
             shutil.rmtree(old, ignore_errors=True)
 
+    @property
+    def _recent_at(self):
+        return self._diag_buf.last_at
+
+    @_recent_at.setter
+    def _recent_at(self, val):
+        self._diag_buf.last_at = val
+
     def _remember(self, img):
-        now = time.time()
-        if now - self._recent_at >= RECENT_EVERY:
-            ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            if ok:
-                self._recent.append((now, buf))
-            self._recent_at = now
+        self._diag_buf.remember(img)
 
     def _diag_path(self, tag):
         if self._diag_dir is None:
@@ -887,17 +902,37 @@ class ShopBot:
 
     def read_steady(self, which, img=None, timeout=4.0):   # vệt sáng nền che số ~3s
         """Đọc vàng (which=0) / Skystone (which=1): chỉ nhận khi 3 khung hình liên tiếp cho cùng kết quả.
-        `img`: khung vừa chụp (nếu có) được dùng làm khung đầu tiên."""
+        `img`: khung vừa chụp (nếu có) được dùng làm khung đầu tiên.
+        Nếu hết `timeout` mà shop vẫn còn bên dưới (banner thông báo tạm che thanh trên), chờ thêm tối đa 8 s."""
         vals = []
         deadline = time.time() + timeout
-        while time.time() < deadline:
-            if img is None:
-                img = self.grab()
-            val = self.vision.read_resource(img, which) if self.vision.is_shop(img) else None
-            img = None
-            vals = (vals + [val])[-3:]
-            if len(vals) == 3 and vals[0] is not None and vals.count(vals[0]) == 3:
-                return vals[0]
+        banner_extended = False
+        last_shop = False
+        try:
+            while True:
+                if img is None:
+                    img = self.grab()
+                last_shop = self.vision.is_shop(img)
+                val = self.vision.read_resource(img, which) if last_shop else None
+                img = None
+                vals = (vals + [val])[-3:]
+                if len(vals) == 3 and vals[0] is not None and vals.count(vals[0]) == 3:
+                    return vals[0]
+                if time.time() >= deadline:
+                    if not banner_extended and last_shop:
+                        banner_extended = True
+                        deadline = time.time() + 8.0
+                        self.stats.status = 'wait_banner'
+                        self.log(t('wait_banner'), 'warn')
+                        self.emit()
+                    else:
+                        break
+                if banner_extended:
+                    self.nap(0.25)
+        finally:
+            if banner_extended:
+                self.stats.status = None
+                self.emit()
         return None
 
     def baseline(self, which, img=None):
@@ -1404,18 +1439,7 @@ class ShopBot:
             if not self.targets:
                 raise BotError(t('err_no_targets'))
             # giả lập: chọn cách chụp / bấm trước (lần đầu ~1 giây) để lần bấm đầu không phải chờ, ghi lại cách đã chọn
-            prepare = getattr(self.win, 'prepare', None)
-            if prepare:
-                if self.auto_restore and self.win.minimized():     # MEmu chụp qua cửa sổ: mở lại trước khi chọn cách chụp
-                    restore_emulator(self.win, lambda: self.log(t('log_restored'), 'warn'))
-                try:
-                    m = prepare()
-                except Exception:       # lỗi lạ: vẫn chạy, không ghi gì (AdbGame chọn lại ở lần chụp / bấm sau)
-                    m = None
-                if m is not None:
-                    self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
-                               touch=m.get('touch', 'input')))
-                self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
+            prepare_emulator(self.win, self.auto_restore, self.log, t, restore_emulator, 'log_restored')
             self.ensure_shop()
             self.baseline(0)
             self.baseline(1)

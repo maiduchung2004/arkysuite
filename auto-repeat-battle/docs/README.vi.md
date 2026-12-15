@@ -53,6 +53,6 @@ cửa sổ nằm trong đường dẫn trình duyệt mở.
 
 ## Cho nhà phát triển
 
-`python rbsc.py --selftest` kiểm tra phần nhận diện trên ảnh chụp game (`calib/`, không công bố). `python tests/test_loop.py` chạy vòng
+`python arb.py --selftest` kiểm tra phần nhận diện trên ảnh chụp game (`calib/`, không công bố). `python tests/test_loop.py` chạy vòng
 lặp trên một cửa sổ game giả; `python tests/test_stop_key.py` kiểm tra nút Dừng khi F8 bị chiếm. **Ghi hình** (chỉ hiện khi chạy tool với `--dev` hoặc `ARKYSUITE_DEV=1`) lưu ảnh màn hình và các click của chính bạn vào `calib\record_*\` mà không bấm gì vào game;
 dùng nó cho một màn hình mới, rồi chạy `build_assets.py`.

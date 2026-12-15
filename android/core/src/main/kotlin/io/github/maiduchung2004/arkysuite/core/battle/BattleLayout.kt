@@ -5,7 +5,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 
 /**
- * Anchored base-frame layout for Auto Repeat Battle (`rbsc.py` `layout()`, `shift_reg`, `shift_pt` and all
+ * Anchored base-frame layout for Auto Repeat Battle (`arb.py` `layout()`, `shift_reg`, `shift_pt` and all
  * regions/points/thresholds/timings). Base frame height is [PC_H] (540), standard 16:9 width is [PC_W] (960).
  */
 class BattleLayout private constructor(val baseW: Int) {
@@ -38,6 +38,8 @@ class BattleLayout private constructor(val baseW: Int) {
         val PC = BattleLayout(PC_W)
 
         fun forWidth(baseW: Int): BattleLayout = if (baseW == PC_W) PC else BattleLayout(baseW)
+
+        fun panelSafeZone(baseW: Int): Rect = Rect(180, 6, (baseW * 0.6).toInt(), 62)
 
         val WIDE_ANCHORS: Map<String, Anchor> = mapOf("BATTLE" to Anchor.LEFT)
 

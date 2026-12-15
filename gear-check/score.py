@@ -198,6 +198,8 @@ def infer_rolls(subs, rarity, enhance, level):
     if not subs:
         return [], False
     total = upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)     # đồ cấp 90 luôn ở +15
+    if total == 0 and all(value_range(s, 1, level, rarity)[0] <= v <= value_range(s, 1, level, rarity)[1] for s, v in subs):
+        return [1] * len(subs), False
     options = []                    # mỗi chỉ số: [(n, hợp lệ, lệch ra ngoài khoảng, -log khả năng)] cho n = 1..6
     for stat, value in subs:
         values, probs = roll_table(stat, level, rarity)
@@ -238,6 +240,21 @@ def final_score(main, subs, rolls, level, enhance):
     return game_score(main, subs, level, enhance)
 
 
+_ROLL_ARRAYS = {}
+_REFORGE_TABLE = np.array([[reforge_bonus(s, n) for n in range(0, MAX_ROLLS + 1)] for s in STATS])
+_SUB_WEIGHT_ARR = np.array([SUB_WEIGHTS[s] for s in STATS])
+
+
+def _roll_arrays(stat, level, rarity):
+    key = (stat, level, rarity)
+    cached = _ROLL_ARRAYS.get(key)
+    if cached is None:
+        vals, probs = roll_table(stat, level, rarity)
+        cached = (np.asarray(vals), np.asarray(probs))
+        _ROLL_ARRAYS[key] = cached
+    return cached
+
+
 def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
     """Giả lập `trials` lần cường hoá từ +`enhance` tới +15, chưa tính reforge. Trả về 3 mảng (trials × 4): chỉ số (vị trí
     trong STATS, -1 = chưa có), giá trị, số lần roll.
@@ -254,7 +271,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
     count = np.zeros((trials, MAX_SUBS), int)
     for i, ((s, v), n) in enumerate(zip(subs[:MAX_SUBS], rolls)):
         stat[:, i], value[:, i], count[:, i] = STATS.index(s), v, n
-    tables = [roll_table(s, level, rarity) for s in STATS]
+    tables = [_roll_arrays(s, level, rarity) for s in STATS]
 
     def draw(picked):                       # một lần roll cho mỗi lượt; picked: vị trí trong STATS của chỉ số được roll
         got = np.zeros(trials)
@@ -293,12 +310,10 @@ def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
     safe = np.where(used, stat, 0)
     end = level
     if level == REFORGE_LEVEL:
-        table = np.array([[reforge_bonus(s, n) for n in range(0, MAX_ROLLS + 1)] for s in STATS])
-        value = value + np.where(used, table[safe, np.clip(count, 0, MAX_ROLLS)], 0)
+        value = value + np.where(used, _REFORGE_TABLE[safe, np.clip(count, 0, MAX_ROLLS)], 0)
         end = REFORGED_LEVEL
-    weights = np.array([SUB_WEIGHTS[s] for s in STATS])
     base = MAIN_WEIGHTS[main] * main_value(main, end, MAX_ENHANCE) if main in MAIN_WEIGHTS else 0.0
-    return np.sort(np.floor(np.round((value * weights[safe] * used).sum(axis=1) + base, 6)))
+    return np.sort(np.floor(np.round((value * _SUB_WEIGHT_ARR[safe] * used).sum(axis=1) + base, 6)))
 
 
 def percentile(scores, q):

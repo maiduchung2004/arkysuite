@@ -31,6 +31,7 @@ object Prefs {
     const val THEME = "theme"
     const val SOUND_ENABLED = "sound_enabled"
     const val CHECK_UPDATES = "check_updates"
+    const val AUTO_DND = "auto_dnd"
     const val RANDOM_DELAY = "random_delay"
     const val RANDOM_OFFSET = "random_offset"
     const val LAST_UPDATE_CHECK = "last_update_check"
@@ -286,6 +287,12 @@ object Prefs {
 
     fun setCheckUpdates(ctx: Context, v: Boolean) {
         sp(ctx).edit().putBoolean(CHECK_UPDATES, v).apply()
+    }
+
+    fun autoDnd(ctx: Context): Boolean = sp(ctx).getBoolean(AUTO_DND, false)
+
+    fun setAutoDnd(ctx: Context, v: Boolean) {
+        sp(ctx).edit().putBoolean(AUTO_DND, v).apply()
     }
 
     /** Stores and applies the app language. */

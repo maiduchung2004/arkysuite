@@ -34,8 +34,15 @@ object StorageCount {
         FloatArray(3) { (w[it] / s).toFloat() }
     }
 
-    /** A blurred, zero-mean window and its sum of squares (the NCC parts that do not depend on the other side). */
-    class Prepared(val v: DoubleArray, val ss: Double)
+    /** A blurred, zero-mean window, its sum of squares, and pre-normalized unit [DoubleArray] for fast dot-product NCC. */
+    class Prepared(val v: DoubleArray, val ss: Double) {
+        val unit: DoubleArray = DoubleArray(v.size).also { u ->
+            if (ss > 0.0) {
+                val inv = 1.0 / sqrt(ss)
+                for (i in v.indices) u[i] = v[i] * inv
+            }
+        }
+    }
 
     /** char -> blurred samples (forge.load_digit_samples). */
     class Samples(val byChar: Map<Char, List<Prepared>>)
@@ -89,15 +96,13 @@ object StorageCount {
     }
 
     /** cv2.GaussianBlur(src, (3, 3), 0.8) of a [w] x [h] float image, default border (reflect-101). */
-    fun blur(src: FloatArray, w: Int, h: Int): FloatArray {
+    fun blur(src: FloatArray, w: Int, h: Int, tmp: FloatArray = FloatArray(w * h), out: FloatArray = FloatArray(w * h)): FloatArray {
         val k = KERNEL
-        val tmp = FloatArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             var s = 0f
             for (j in -1..1) s += k[j + 1] * src[y * w + reflect101(x + j, w)]
             tmp[y * w + x] = s
         }
-        val out = FloatArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             var s = 0f
             for (j in -1..1) s += k[j + 1] * tmp[reflect101(y + j, h) * w + x]
@@ -118,11 +123,12 @@ object StorageCount {
 
     /** forge._ncc: zero-mean normalised correlation, 0 when a side is flat. */
     fun ncc(a: Prepared, b: Prepared): Double {
-        val n = sqrt(a.ss * b.ss)
-        if (n <= 0) return 0.0
+        if (a.ss <= 0.0 || b.ss <= 0.0) return 0.0
+        val av = a.unit
+        val bv = b.unit
         var s = 0.0
-        for (i in a.v.indices) s += a.v[i] * b.v[i]
-        return s / n
+        for (i in av.indices) s += av[i] * bv[i]
+        return s
     }
 
     /** forge.load_digit_samples: row i of [sheet] (channel 1 when it has 3) holds the samples of CHARS[i], one per
@@ -151,12 +157,14 @@ object StorageCount {
     fun read(img: Img, region: Rect, samples: Samples): Pair<Int, Int>? {
         val (w, h, ink) = ink(img, region)
         val text = StringBuilder()
+        val tmpBuf = FloatArray(W * H)
+        val outBuf = FloatArray(W * H)
         for ((a, b) in spans(w, h, ink)) {
             if (b - a > MAX_W) return null
             val wins = ArrayList<Prepared>(9)
             for (dx in -1..1) for (dy in -1..1) {
                 val win = window(w, h, ink, a, b, dx, dy) ?: continue
-                wins.add(prepare(blur(win, W, H)))
+                wins.add(prepare(blur(win, W, H, tmpBuf, outBuf)))
             }
             if (wins.isEmpty()) return null
             var best = Double.NEGATIVE_INFINITY
