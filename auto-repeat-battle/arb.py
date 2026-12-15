@@ -29,8 +29,9 @@ import win32api
 
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
 from adb_game import AdbError, AdbGame, restore_emulator
+from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 import steam_window
-# dùng ở đây và để app.py, build_assets.py, tests nhập từ rbsc như trước
+# dùng ở đây và để app.py, build_assets.py, tests nhập từ arb như trước
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -318,7 +319,9 @@ class EnergyPopup:
         return self.layout_ok and self.leif_border >= BORDER_ON and self.stone_border < BORDER_ON
 
 
-class Vision:
+class Vision(VisionMixin):
+    SCREEN_THRESHOLD = SCREEN_THRESHOLD
+    COVERED_BRIGHT = COVERED_BRIGHT
     NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'no_supporter_allowed',
              'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok', 'story_team_badge',
              'ready_auto_label', 'battle_auto_off',
@@ -337,25 +340,7 @@ class Vision:
                 raise FileNotFoundError(t('err_assets_missing', name=name))
             self.t[name] = img
         self.g_dir = {k: cv2.cvtColor(self.t[f'dir_{k.lower()}'], cv2.COLOR_BGR2GRAY) for k in FRIENDLY_DIR_REGIONS}
-
-    @staticmethod
-    def best(img, tmpl, region):
-        x0, y0, x1, y1 = region
-        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
-        _, mx, _, loc = cv2.minMaxLoc(res)
-        return float(mx), (loc[0] + x0, loc[1] + y0)
-
-    def _locate(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu, (x, y, rộng, cao) chỗ khớp nhất) - popup phủ tối màn hình nhưng hình dạng
-        vẫn khớp."""
-        tmpl = self.t[name]
-        score, (x, y) = self.best(img, tmpl, region)
-        th, tw = tmpl.shape[:2]
-        return score, img[y:y + th, x:x + tw].mean() / max(1.0, tmpl.mean()), (x, y, tw, th)
-
-    def _mark(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu)."""
-        return self._locate(img, name, region)[:2]
+        self._tmean = {k: max(1.0, float(v.mean())) for k, v in self.t.items()}
 
     def ready_state(self, img):
         """'ready': màn Ready không bị che; 'covered': màn Ready bị popup / vòng chờ phủ tối; None: màn khác."""
@@ -371,10 +356,6 @@ class Vision:
         if s2 < SCREEN_THRESHOLD:
             return None
         return 'ready' if min(b1, b2) > COVERED_BRIGHT else 'covered'
-
-    def _bright_match(self, img, name, region):
-        score, bright = self._mark(img, name, region)
-        return score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT
 
     # Dải xanh "There was a connection error. Please try to connect again." của game, nửa dưới dải trống (dùng chung
     # với Secret Shop: shared/steam_window.py)
@@ -465,27 +446,42 @@ class Vision:
             return 'friendly_dir'
         return None
 
-    def is_screen(self, img, state):
-        """Kiểm nhanh ngay trước khi bấm: chỉ so đúng mẫu của màn `state` (~1-2 ms thay vì quét cả ~28 mẫu), nhưng vẫn
-        chặn ngay nếu dải mất kết nối hoặc popup mua Energy vừa bật đè lên."""
-        dx_l, dx_c, dx_r = layout(img)
-        bw = img.shape[1]
-        if state != 'connection' and self.is_connection_error(img):
-            return False
-        if state != 'energy_popup' and self.is_energy_popup(img):
-            return False
-        if state == 'ready':
-            return self.ready_state(img) == 'ready' and not self._bright_match(
-                img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
-        if state == 'story_team':
-            return bool(self.ready_state(img)) and self._bright_match(
-                img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))
-        if state == 'result':
-            return (self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw))
-                    and self._bright_match(img, 'result_details', shift_reg(RESULT_DETAILS_REGION, dx_r, bw)))
-        if state == 'try_again':
-            return (self._bright_match(img, 'try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw))
-                    and self._bright_match(img, 'leave_lobby', shift_reg(LEAVE_LOBBY_REGION, dx_l, bw)))
+    _SCREEN_ORDER = ('connection', 'energy_popup', 'inventory_full', 'connection_unlocked', 'story_skip', 'skip',
+                     'friend', 'clear_portal_popup', 'tap_close', 'quick', 'ready_group', 'supporter', 'stage',
+                     'result', 'try_again', 'clear', 'clear_portal', 'friendly_dir')
+    _SCREEN_RANK = {name: i for i, name in enumerate(_SCREEN_ORDER)}
+
+    def _match_only(self, img, state, dx_l, dx_c, dx_r, bw):
+        if state == 'connection':
+            return self.is_connection_error(img)
+        if state == 'energy_popup':
+            return self.is_energy_popup(img)
+        if state == 'inventory_full':
+            return (self.best(img, self.t['inv_title'], shift_reg(INV_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['inv_buttons'], shift_reg(INV_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'connection_unlocked':
+            return (self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'story_skip':
+            return (self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'skip':
+            return self.skip_point(img) is not None
+        if state == 'friend':
+            return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
+                ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
+                ('friend_buttons', FRIEND_BUTTONS_REGION)))
+        if state == 'clear_portal_popup':
+            return (self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'tap_close':
+            return self.tap_close_point(img) is not None
+        if state == 'quick':
+            quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
+            return (self._bright_match(img, 'quick_btn', quick_reg)
+                    and self._bright_match(img, 'quick_toggle_on', quick_reg))
+        if state == 'ready_group':
+            return bool(self.ready_state(img))
         if state == 'supporter':
             return (self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw))
                     and self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw))
@@ -495,46 +491,62 @@ class Vision:
             return ((self._bright_match(img, 'stage_ready', stage_reg)
                      or self._bright_match(img, 'stage_view_story', stage_reg))
                     and self.best(img, self.t['stage_icons'], shift_reg(STAGE_ICONS_REGION, dx_r, bw))[0] >= SCREEN_THRESHOLD)
-        if state == 'quick':
-            quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
-            return (self._bright_match(img, 'quick_btn', quick_reg)
-                    and self._bright_match(img, 'quick_toggle_on', quick_reg))
-        if state == 'friend':
-            return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
-                ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
-                ('friend_buttons', FRIEND_BUTTONS_REGION)))
-        if state == 'connection_unlocked':
-            return (self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
-        if state == 'clear_portal_popup':
-            return (self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+        if state == 'result':
+            return (self._bright_match(img, 'result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw))
+                    and self._bright_match(img, 'result_details', shift_reg(RESULT_DETAILS_REGION, dx_r, bw)))
+        if state == 'try_again':
+            return (self._bright_match(img, 'try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw))
+                    and self._bright_match(img, 'leave_lobby', shift_reg(LEAVE_LOBBY_REGION, dx_l, bw)))
+        if state == 'clear':
+            return (self.best(img, self.t['clear_text'], shift_reg(CLEAR_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+                    or self.best(img, self.t['clear_text_top'], shift_reg(CLEAR_TOP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'clear_portal':
             return self._bright_match(img, 'clear_portal', shift_reg(CLEAR_PORTAL_REGION, dx_c, bw))
         if state == 'friendly_dir':
             return self.friendly_dir(img) is not None
-        if state == 'skip':
-            return self.skip_point(img) is not None
-        if state == 'story_skip':
-            return (self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
-        if state == 'tap_close':
-            return self.tap_close_point(img) is not None
-        if state == 'clear':
-            return (self.best(img, self.t['clear_text'], shift_reg(CLEAR_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    or self.best(img, self.t['clear_text_top'], shift_reg(CLEAR_TOP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
-        return self.screen(img) == state
+        return False
+
+    def is_screen(self, img, state):
+        """Kiểm nhanh ngay trước khi bấm: kiểm `state` trước (~1-2 ms khi đã rời màn), và chỉ khi khớp mới kiểm các màn
+        có thứ tự ưu tiên cao hơn trong screen(img) để không bao giờ trả kết quả lệch."""
+        dx_l, dx_c, dx_r = layout(img)
+        bw = img.shape[1]
+        if state == 'ready':
+            if not (self.ready_state(img) == 'ready' and not self._bright_match(
+                    img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))):
+                return False
+            rank = self._SCREEN_RANK['ready_group']
+        elif state == 'story_team':
+            if not (bool(self.ready_state(img)) and self._bright_match(
+                    img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))):
+                return False
+            rank = self._SCREEN_RANK['ready_group']
+        elif state == 'covered':
+            if not (self.ready_state(img) == 'covered' and not self._bright_match(
+                    img, 'story_team_badge', shift_reg(STORY_TEAM_REGION, dx_l, bw))):
+                return False
+            rank = self._SCREEN_RANK['ready_group']
+        elif state in self._SCREEN_RANK:
+            if not self._match_only(img, state, dx_l, dx_c, dx_r, bw):
+                return False
+            rank = self._SCREEN_RANK[state]
+        else:
+            return self.screen(img) == state
+        for higher in self._SCREEN_ORDER[:rank]:
+            if self._match_only(img, higher, dx_l, dx_c, dx_r, bw):
+                return False
+        return True
 
     def friendly_dir(self, img):
         """Friendly Stage: tìm các nút hướng N/E/S/W; ưu tiên hướng có chữ màu đỏ dẫn ra Clear Portal."""
         _, dx_c, _ = layout(img)
         bw = img.shape[1]
-        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         hits = []
         for k in ('N', 'E', 'S', 'W'):
             x0, y0, x1, y1 = shift_reg(FRIENDLY_DIR_REGIONS[k], dx_c, bw)
             tpl = self.g_dir[k]
-            res = cv2.matchTemplate(g[y0:y1, x0:x1], tpl, cv2.TM_CCOEFF_NORMED)
+            roi = cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+            res = cv2.matchTemplate(roi, tpl, cv2.TM_CCOEFF_NORMED)
             _, score, _, loc = cv2.minMaxLoc(res)
             if score < FRIENDLY_DIR_THRESHOLD:
                 continue
@@ -622,12 +634,15 @@ class Vision:
         """Độ sáng viền của một ô lựa chọn: mỗi cạnh lấy đường sáng nhất trong ±6px quanh vị trí đo, rồi lấy điểm tối
         nhất (bách phân vị 10) dọc cạnh - viền phải chạy liền; trả về cạnh tối nhất trong 4 cạnh."""
         x0, y0, x1, y1 = box
-        m = np.minimum(img[..., 1], img[..., 2]).astype(np.float32)     # vàng nhạt / trắng: cả G và R đều sáng
         pad, inset = 6, 15                                              # bỏ góc bo tròn
-        edges = (m[y0 - pad:y0 + pad, x0 + inset:x1 - inset].max(axis=0),
-                 m[y1 - pad:y1 + pad, x0 + inset:x1 - inset].max(axis=0),
-                 m[y0 + inset:y1 - inset, x0 - pad:x0 + pad].max(axis=1),
-                 m[y0 + inset:y1 - inset, x1 - pad:x1 + pad].max(axis=1))
+
+        def min_gr(patch):
+            return np.minimum(patch[..., 1], patch[..., 2]).astype(np.float32)
+
+        edges = (min_gr(img[y0 - pad:y0 + pad, x0 + inset:x1 - inset]).max(axis=0),
+                 min_gr(img[y1 - pad:y1 + pad, x0 + inset:x1 - inset]).max(axis=0),
+                 min_gr(img[y0 + inset:y1 - inset, x0 - pad:x0 + pad]).max(axis=1),
+                 min_gr(img[y0 + inset:y1 - inset, x1 - pad:x1 + pad]).max(axis=1))
         return float(min(np.percentile(e, 10) for e in edges))
 
     def energy_popup(self, img):
@@ -721,30 +736,33 @@ class RepeatBot:
         self.waiting_reason = ''    # 'minimized' / 'story_team'
         self._shift = 0.0           # thời gian chờ chưa bù vào các mốc giờ của vòng lặp
         self.started = None
-        self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh JPEG) ~15 giây gần nhất
-        self._recent_at = 0.0
+        self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
+        self._recent = self._diag_buf.recent     # (thời điểm, ảnh JPEG) ~15 giây gần nhất
         self._slow_logged_at = 0.0
         os.makedirs(LOGS, exist_ok=True)
         # Mỗi lần chạy một file log (đóng cửa sổ tool vẫn còn để xem lại)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
+        self._logfile = None
 
     # --- tiện ích
-    def log(self, msg, level='info'):
-        line = f'{datetime.now():%H:%M:%S} {msg}'
+    def _write_log(self, text):
         try:
-            with open(self.logfile, 'a', encoding='utf-8') as f:
-                f.write(line + ('' if level == 'info' else f'  [{level}]') + '\n')
+            if self._logfile is not None:
+                self._logfile.write(text)
+            else:
+                with open(self.logfile, 'a', encoding='utf-8') as f:
+                    f.write(text)
         except OSError:
             pass
+
+    def log(self, msg, level='info'):
+        line = f'{datetime.now():%H:%M:%S} {msg}'
+        self._write_log(line + ('' if level == 'info' else f'  [{level}]') + '\n')
         self.on_log(line, level)
 
     def trace(self, msg):
-        try:
-            with open(self.logfile, 'a', encoding='utf-8') as f:
-                f.write(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
-        except OSError:
-            pass
+        self._write_log(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
 
     def stop(self):
         self._stop.set()
@@ -793,30 +811,12 @@ class RepeatBot:
         return True
 
     def _remember(self, img):
-        now = time.time()
-        if now - self._recent_at >= RECENT_EVERY:
-            ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            if ok:
-                self._recent.append((now, buf))
-            self._recent_at = now
+        self._diag_buf.remember(img)
 
     def dump_recent(self):
         """Dừng vì lỗi: lưu ~15 giây khung hình ngay trước đó vào logs/diag/run_*/. Trả về thư mục (None nếu không
         có ảnh)."""
-        frames = list(self._recent)
-        if not frames:
-            return None
-        folder = os.path.join(DIAG, f'run_{self.run_id}')
-        try:
-            os.makedirs(folder, exist_ok=True)
-            last = frames[-1][0]
-            for i, (ts, buf) in enumerate(frames, 1):
-                buf.tofile(os.path.join(folder, f'{i:02d}_{datetime.fromtimestamp(ts):%H%M%S}_{ts - last:+.1f}s.jpg'))
-            for old in sorted(glob.glob(os.path.join(DIAG, 'run_*')))[:-DIAG_KEEP_RUNS]:
-                shutil.rmtree(old, ignore_errors=True)
-        except OSError:
-            return None
-        return folder
+        return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
 
     def check_stop(self):
         if self.stopping:
@@ -965,7 +965,7 @@ class RepeatBot:
             self.check_stop()
             if time.time() - since > POINTER_TIMEOUT:
                 raise BotError(t('err_pointer'))
-            time.sleep(0.05 if self.adb else 0.03)
+            time.sleep(0.03)
             pos = self.win.cursor_on_game()
             if pos != self._cursor:
                 self._cursor, self._cursor_moved = pos, time.time()
@@ -1070,7 +1070,12 @@ class RepeatBot:
         deadline = time.time() + timeout
         since = None
         while time.time() < deadline:
-            now = self.vision.screen(self.grab())
+            im = self.grab()
+            if state != 'covered' and self.vision.is_screen(im, state):
+                since = None
+                time.sleep(0.05 if self.adb else 0.03)
+                continue
+            now = self.vision.screen(im)
             if now == state:
                 since = None
             elif now is not None:
@@ -1202,14 +1207,13 @@ class RepeatBot:
                 last_screen = s
             if s is not None:
                 known_at = time.time()
-            small = small_gray(img)
-            if ref is None or np.abs(small - ref).mean() > STILL_DIFF:
-                ref, still_since = small, time.time()
             if s != 'covered':
                 covered_since = None
             if conn_since and s not in (None, 'covered', 'connection'):
                 conn_since = None
                 self.log(t('log_reconnected'))
+            if s is not None or conn_since:
+                ref, still_since = None, time.time()
             if s == 'connection':
                 if not conn_since:
                     conn_since = time.time()
@@ -1347,6 +1351,9 @@ class RepeatBot:
                     raise BotError(t('err_connection', secs=f'{CONNECTION_WAIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'connection')))
             else:
+                small = small_gray(img)
+                if ref is None or np.abs(small - ref).mean() > STILL_DIFF:
+                    ref, still_since = small, time.time()
                 if time.time() - still_since > STATIC_LIMIT:
                     raise BotError(t('err_static', secs=f'{STATIC_LIMIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'unknown_screen')))
@@ -1355,10 +1362,10 @@ class RepeatBot:
                                    + t('image', path=self.save_debug(img, 'unknown_screen')))
                 if in_battle and self.cfg.auto_always_on and time.time() - battle_auto_at >= BATTLE_AUTO_EVERY:
                     battle_auto_at = time.time()
-                    if v.battle_auto_off_point(img) is not None:
+                    pt = v.battle_auto_off_point(img)
+                    if pt is not None:
                         battle_auto_streak += 1
                         if battle_auto_streak >= 2:
-                            pt = v.battle_auto_off_point(img)
                             if self.click(pt, lambda im: v.battle_auto_off_point(im) is not None,
                                           'AUTO', strict=False, spread=BATTLE_AUTO_SPREAD):
                                 self.log(t('log_battle_auto_on'))
@@ -1378,18 +1385,11 @@ class RepeatBot:
         self.started = datetime.now()
         failed = False
         try:
-            prepare = getattr(self.win, 'prepare', None)
-            if prepare:
-                if self.cfg.auto_restore and self.win.minimized():
-                    restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
-                try:
-                    m = prepare()
-                except Exception:
-                    m = None
-                if m is not None:
-                    self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
-                               touch=m.get('touch', 'input')))
-                self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
+            try:
+                self._logfile = open(self.logfile, 'a', encoding='utf-8', buffering=1)
+            except OSError:
+                self._logfile = None
+            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
             try:
                 self.trace(f'start window={self.win.content_width()}px mode={self.cfg.mode} runs={self.cfg.runs} '
                            f'max_min={self.cfg.max_minutes} tap_delay={self.cfg.tap_delay} tap_offset={self.cfg.tap_offset}')
@@ -1417,6 +1417,12 @@ class RepeatBot:
                     self.log(t('log_diag_saved', n=len(self._recent), folder=folder))
             keep_awake(False)
             self.write_history()
+            if self._logfile is not None:
+                try:
+                    self._logfile.close()
+                except OSError:
+                    pass
+                self._logfile = None
             self.on_update(self)
 
     def write_history(self):

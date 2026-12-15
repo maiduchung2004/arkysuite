@@ -1,4 +1,4 @@
-"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, đã thu về khung chuẩn BASE_W x BASE_H (rbsc.to_base).
+"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, đã thu về khung chuẩn BASE_W x BASE_H (arb.to_base).
 
 Mẫu nào có ảnh chụp gốc 960x540 (đúng khung chuẩn, không phải thu nhỏ) thì cắt 1:1 từ ảnh đó: chủ yếu
 calib/epic_seven_1.0.1053 (BlueStacks 13/12).
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 
-from rbsc import ASSETS, ROOT, imwrite, load_frame
+from arb import ASSETS, ROOT, imwrite, load_frame
 
 CALIB = os.path.join(ROOT, 'calib')
 NATIVE = 'epic_seven_1.0.1053'        # ảnh chụp gốc trên BlueStacks (13/12/2026)

@@ -157,6 +157,9 @@ STRINGS = {
         'vi': 'Đã tạm dừng. Bạn có thể dùng game; mở lại Secret Shop (đóng hết popup) rồi bấm Chạy tiếp.',
         'en': 'Paused. You can use the game; go back to the Secret Shop (close all popups), then press Resume.'},
     'log_resumed': {'vi': 'Chạy tiếp.', 'en': 'Resumed.'},
+    'wait_banner': {
+        'vi': 'Thanh trên đang bị che (thông báo?) - chờ tự ẩn...',
+        'en': 'Top bar is covered (notification banner?) - waiting for it to clear...'},
     'log_summary': {
         'vi': 'Tổng kết: {refresh:,} refresh · {sky:,} Skystone · {gold:,} vàng · Covenant {cov} · Mystic {mys} · '
               'Friendship {fp} · {time}',

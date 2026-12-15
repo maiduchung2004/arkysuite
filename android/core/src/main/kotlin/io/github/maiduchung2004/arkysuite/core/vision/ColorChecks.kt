@@ -13,10 +13,10 @@ object ColorChecks {
      * min over x of (B - R) at row 370 > 25. Rows and columns: [ShopLayout.CONN_EDGES], [ShopLayout.CONN_BAND_ROW],
      * [ShopLayout.CONN_X].
      */
-    fun connectionBand(img: Img, layout: ShopLayout): Boolean {
+    fun connectionBand(img: Img, layout: ShopLayout, xOffset: Int = 0): Boolean {
         require(img.channels == 3)
-        val x0 = layout.CONN_X.first
-        val x1 = min(layout.CONN_X.second, img.width)
+        val x0 = (layout.CONN_X.first + xOffset).coerceIn(0, img.width)
+        val x1 = min(layout.CONN_X.second + xOffset, img.width)
         if (x1 <= x0) return false
         for (ey in intArrayOf(layout.CONN_EDGES.first, layout.CONN_EDGES.second)) {
             // channel mean > 35  <=>  channel sum > 105 (exact for integer sums)
@@ -50,10 +50,10 @@ object ColorChecks {
      * The lower half of the band is empty: img[300:378, 20:baseW-20].max() < 115 ([ShopLayout.CONN_PLAIN_Y],
      * [ShopLayout.CONN_X]). Scans the region in place (numpy slice clamping) and stops at the first bright value.
      */
-    fun connectionPlain(img: Img, layout: ShopLayout): Boolean {
+    fun connectionPlain(img: Img, layout: ShopLayout, xOffset: Int = 0): Boolean {
         val cn = img.channels
-        val x0 = layout.CONN_X.first.coerceIn(0, img.width)
-        val x1 = layout.CONN_X.second.coerceIn(x0, img.width)
+        val x0 = (layout.CONN_X.first + xOffset).coerceIn(0, img.width)
+        val x1 = (layout.CONN_X.second + xOffset).coerceIn(x0, img.width)
         val y0 = layout.CONN_PLAIN_Y.first.coerceIn(0, img.height)
         val y1 = layout.CONN_PLAIN_Y.second.coerceIn(y0, img.height)
         if (x1 == x0 || y1 == y0) return false  // numpy max of an empty array raises; never happens on a base frame

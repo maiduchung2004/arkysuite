@@ -68,6 +68,7 @@ class ForgeLayout private constructor(
     /** FEVER_GLOW_X x FEVER_GLOW_ROWS: the orange fire along the bottom while Fever runs. */
     val FEVER_GLOW = Rect(298 + c, 530, 616 + c, PC_H)
     val UPGRADE_BADGE_BOX = sh(50, 283, 81, 326, col)
+    val UPGRADE_NEW_BOX = sh(12, 310, 38, 336, col)
     /** The orange dot on the Request button while a finished Request can be claimed. */
     val REQUEST_DOT_BOX = sh(16, 390, 42, 414, col)
     /** The band of the Request popup (Daily Delivery) where a finished card shows an orange dot at the top-left of its

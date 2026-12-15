@@ -9,7 +9,7 @@ import tempfile
 import cv2
 import numpy as np
 
-import _common  # noqa: F401  (trước rbsc: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
+import _common  # noqa: F401  (trước arb: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
 import build_assets
 from _common import report
 

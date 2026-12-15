@@ -5,7 +5,9 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -60,10 +62,22 @@ object Ncc {
 
     /** e7bot.Vision.best: first maximum in row-major order, position + region offset. */
     fun best(img: Img, tmpl: Img, region: Rect): Match {
-        val ox = region.x0.coerceIn(0, img.width)
-        val oy = region.y0.coerceIn(0, img.height)
-        val reg = U8Region.of(img, region) ?: return Match(0.0, ox, oy)
-        return bestIn(reg, prepared(tmpl), ox, oy)
+        val x0 = region.x0.coerceIn(0, img.width)
+        val x1 = region.x1.coerceIn(x0, img.width)
+        val y0 = region.y0.coerceIn(0, img.height)
+        val y1 = region.y1.coerceIn(y0, img.height)
+        val rw = x1 - x0
+        val rh = y1 - y0
+        if (rw <= 0 || rh <= 0) return Match(0.0, x0, y0)
+        val t = prepared(tmpl)
+        if (t.w > rw || t.h > rh) return Match(0.0, x0, y0)
+        if (!exact && pyramidWorthIt(rw, rh, t)) {
+            return pyramidBestRaw(img, x0, y0, rw, rh, t)
+        }
+        val reg = U8Region.of(img, region) ?: return Match(0.0, x0, y0)
+        val m = fullMap(reg, t)
+        val (s, x, y) = argmax(m)
+        return Match(s.toDouble(), x + x0, y + y0)
     }
 
     /**
@@ -78,7 +92,7 @@ object Ncc {
 
     private fun bestIn(reg: U8Region, t: PT, ox: Int, oy: Int): Match {
         if (t.w > reg.w || t.h > reg.h) return Match(0.0, ox, oy)
-        if (exact || !pyramidWorthIt(reg, t)) {
+        if (exact || !pyramidWorthIt(reg.w, reg.h, t)) {
             val m = fullMap(reg, t)
             val (s, x, y) = argmax(m)
             return Match(s.toDouble(), x + ox, y + oy)
@@ -97,13 +111,22 @@ object Ncc {
 
     /** e7bot.Vision.find_all: repeated max + suppression of +-template/2 around each hit. */
     fun findAll(img: Img, tmpl: Img, region: Rect, thr: Double, limit: Int = 6): List<Match> {
-        val ox = region.x0.coerceIn(0, img.width)
-        val oy = region.y0.coerceIn(0, img.height)
-        val reg = U8Region.of(img, region) ?: return emptyList()
+        val x0 = region.x0.coerceIn(0, img.width)
+        val x1 = region.x1.coerceIn(x0, img.width)
+        val y0 = region.y0.coerceIn(0, img.height)
+        val y1 = region.y1.coerceIn(y0, img.height)
+        val rw = x1 - x0
+        val rh = y1 - y0
+        if (rw <= 0 || rh <= 0) return emptyList()
         val t = prepared(tmpl)
-        if (t.w > reg.w || t.h > reg.h) return emptyList()
-        val map = if (exact || !pyramidWorthIt(reg, t)) fullMap(reg, t) else pyramidMap(reg, t, thr)
-        return suppressLoop(map, t.w, t.h, thr, limit, ox, oy)
+        if (t.w > rw || t.h > rh) return emptyList()
+        val map = if (!exact && pyramidWorthIt(rw, rh, t)) {
+            pyramidMapRaw(img, x0, y0, rw, rh, t, thr)
+        } else {
+            val reg = U8Region.of(img, region) ?: return emptyList()
+            fullMap(reg, t)
+        }
+        return suppressLoop(map, t.w, t.h, thr, limit, x0, y0)
     }
 
     // ------------------------------------------------------------------------------------------------ uint8 core
@@ -144,9 +167,11 @@ object Ncc {
         val sq = LongArray((w + 1) * (h + 1) * cn)
         init {
             val stride = (w + 1) * cn
+            val rowS = LongArray(cn)
+            val rowQ = LongArray(cn)
             for (y in 0 until h) {
-                val rowS = LongArray(cn)
-                val rowQ = LongArray(cn)
+                java.util.Arrays.fill(rowS, 0L)
+                java.util.Arrays.fill(rowQ, 0L)
                 for (x in 0 until w) {
                     for (c in 0 until cn) {
                         val p = v[(y * w + x) * cn + c].toLong()
@@ -305,16 +330,140 @@ object Ncc {
         }
     }
 
-    private fun pyramidWorthIt(r: U8Region, t: PT): Boolean {
+    /** Exact score directly from raw [Img.data] without allocating a full-res [U8Region]. */
+    private fun scoreAtRaw(img: Img, ox: Int, oy: Int, t: PT, x: Int, y: Int): Float {
+        val cn = img.channels
+        require(cn == t.cn) { "channel mismatch $cn vs ${t.cn}" }
+        if (t.flat) return 1f
+        val d = img.data
+        val iw = img.width
+        val tw = t.w
+        val th = t.h
+        val tv = t.v
+        val ax = ox + x
+        val ay = oy + y
+        var dot = 0L
+        var wv = 0.0
+        var num = 0.0
+        val n = t.n.toDouble()
+        if (cn == 3) {
+            var s0 = 0L; var s1 = 0L; var s2 = 0L
+            var q0 = 0L; var q1 = 0L; var q2 = 0L
+            for (ty in 0 until th) {
+                var io = ((ay + ty) * iw + ax) * 3
+                var to = ty * tw * 3
+                for (tx in 0 until tw) {
+                    val p0 = d[io].toInt() and 0xFF
+                    val p1 = d[io + 1].toInt() and 0xFF
+                    val p2 = d[io + 2].toInt() and 0xFF
+                    dot += (p0 * tv[to] + p1 * tv[to + 1] + p2 * tv[to + 2]).toLong()
+                    s0 += p0; s1 += p1; s2 += p2
+                    q0 += p0 * p0; q1 += p1 * p1; q2 += p2 * p2
+                    io += 3
+                    to += 3
+                }
+            }
+            num = dot.toDouble() - t.mean[0] * s0 - t.mean[1] * s1 - t.mean[2] * s2
+            wv = (q0 - s0.toDouble() * s0 / n) + (q1 - s1.toDouble() * s1 / n) + (q2 - s2.toDouble() * s2 / n)
+        } else if (cn == 1) {
+            var s0 = 0L
+            var q0 = 0L
+            for (ty in 0 until th) {
+                var io = (ay + ty) * iw + ax
+                var to = ty * tw
+                for (tx in 0 until tw) {
+                    val p = d[io++].toInt() and 0xFF
+                    dot += (p * tv[to++]).toLong()
+                    s0 += p
+                    q0 += p * p
+                }
+            }
+            num = dot.toDouble() - t.mean[0] * s0
+            wv = q0 - s0.toDouble() * s0 / n
+        } else {
+            val s = LongArray(cn)
+            val q = LongArray(cn)
+            val rowLen = tw * cn
+            for (ty in 0 until th) {
+                var io = ((ay + ty) * iw + ax) * cn
+                var to = ty * rowLen
+                for (k in 0 until rowLen) {
+                    val c = k % cn
+                    val p = d[io++].toInt() and 0xFF
+                    dot += (p * tv[to++]).toLong()
+                    s[c] += p.toLong()
+                    q[c] += (p * p).toLong()
+                }
+            }
+            num = dot.toDouble()
+            for (c in 0 until cn) {
+                val si = s[c].toDouble()
+                val si2 = q[c].toDouble()
+                num -= t.mean[c] * si
+                wv += si2 - si * si / n
+            }
+        }
+        return coeff(num, wv, t.norm)
+    }
+
+    /** 2x2 average directly from [Img.data] into a coarse [U8Region] (half width/height). */
+    private fun down2Raw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int): U8Region {
+        val cn = img.channels
+        val iw = img.width
+        val d = img.data
+        val cw = rw / 2
+        val ch = rh / 2
+        val out = IntArray(cw * ch * cn)
+        if (cn == 3) {
+            var o = 0
+            for (y in 0 until ch) {
+                var ia = ((oy + 2 * y) * iw + ox) * 3
+                var ib = ((oy + 2 * y + 1) * iw + ox) * 3
+                for (x in 0 until cw) {
+                    out[o++] = ((d[ia].toInt() and 0xFF) + (d[ia + 3].toInt() and 0xFF) +
+                        (d[ib].toInt() and 0xFF) + (d[ib + 3].toInt() and 0xFF) + 2) shr 2
+                    out[o++] = ((d[ia + 1].toInt() and 0xFF) + (d[ia + 4].toInt() and 0xFF) +
+                        (d[ib + 1].toInt() and 0xFF) + (d[ib + 4].toInt() and 0xFF) + 2) shr 2
+                    out[o++] = ((d[ia + 2].toInt() and 0xFF) + (d[ia + 5].toInt() and 0xFF) +
+                        (d[ib + 2].toInt() and 0xFF) + (d[ib + 5].toInt() and 0xFF) + 2) shr 2
+                    ia += 6
+                    ib += 6
+                }
+            }
+        } else {
+            for (y in 0 until ch) for (x in 0 until cw) for (c in 0 until cn) {
+                val a = ((oy + 2 * y) * iw + ox + 2 * x) * cn + c
+                val b = ((oy + 2 * y + 1) * iw + ox + 2 * x) * cn + c
+                out[(y * cw + x) * cn + c] = ((d[a].toInt() and 0xFF) + (d[a + cn].toInt() and 0xFF) +
+                    (d[b].toInt() and 0xFF) + (d[b + cn].toInt() and 0xFF) + 2) shr 2
+            }
+        }
+        return U8Region(cw, ch, cn, out)
+    }
+
+    private fun pyramidWorthIt(rw: Int, rh: Int, t: PT): Boolean {
         val c = t.coarse ?: return false
-        if (r.w / 2 < c.w || r.h / 2 < c.h) return false
-        val positions = (r.w - t.w + 1).toLong() * (r.h - t.h + 1)
+        if (rw / 2 < c.w || rh / 2 < c.h) return false
+        val positions = (rw - t.w + 1).toLong() * (rh - t.h + 1)
         return positions * t.n * t.cn > 400_000L
     }
 
-    private fun pyramidBest(r: U8Region, t: PT, ox: Int, oy: Int): Match {
-        val cm = fullMap(r.coarse, t.coarse!!)
-        // coarse local maxima (3x3), highest first, ties in row-major order
+    private fun interface ScoreFn {
+        fun score(x: Int, y: Int): Float
+    }
+
+    private fun pyramidBest(r: U8Region, t: PT, ox: Int, oy: Int): Match =
+        pyramidBestFromCoarse(r.coarse, r.w - t.w + 1, r.h - t.h + 1, t, ox, oy, ScoreFn { x, y -> scoreAt(r, t, x, y) })
+
+    private fun pyramidBestRaw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int, t: PT): Match =
+        pyramidBestFromCoarse(down2Raw(img, ox, oy, rw, rh), rw - t.w + 1, rh - t.h + 1, t, ox, oy, ScoreFn { x, y ->
+            scoreAtRaw(img, ox, oy, t, x, y)
+        })
+
+    private fun pyramidBestFromCoarse(
+        coarse: U8Region, ow: Int, oh: Int, t: PT, ox: Int, oy: Int, scoreFn: ScoreFn
+    ): Match {
+        val cm = fullMap(coarse, t.coarse!!)
         val cands = ArrayList<Int>()
         for (y in 0 until cm.height) for (x in 0 until cm.width) {
             val v = cm.data[y * cm.width + x]
@@ -325,14 +474,29 @@ object Ncc {
             if (isMax) cands.add(y * cm.width + x)
         }
         cands.sortWith(compareByDescending<Int> { cm.data[it] }.thenBy { it })
-        val ow = r.w - t.w + 1
-        val oh = r.h - t.h + 1
-        val scores = FloatArray(ow * oh)
-        val seen = BooleanArray(ow * oh)
+        // Small open-addressing cache (~16 KB) instead of full ow*oh FloatArray+BooleanArray (saves 500-750 KB/call)
+        val cap = 2048
+        val mask = cap - 1
+        val keys = IntArray(cap) { -1 }
+        val vals = FloatArray(cap)
+        var cached = 0
         fun at(x: Int, y: Int): Float {
-            val i = y * ow + x
-            if (!seen[i]) { seen[i] = true; scores[i] = scoreAt(r, t, x, y) }
-            return scores[i]
+            val key = y * ow + x
+            var slot = (key * -1640531527) and mask
+            while (true) {
+                val k = keys[slot]
+                if (k == key) return vals[slot]
+                if (k == -1) {
+                    val s = scoreFn.score(x, y)
+                    if (cached < 1536) {
+                        keys[slot] = key
+                        vals[slot] = s
+                        cached++
+                    }
+                    return s
+                }
+                slot = (slot + 1) and mask
+            }
         }
         var bs = Float.NEGATIVE_INFINITY
         var bi = Int.MAX_VALUE
@@ -377,10 +541,10 @@ object Ncc {
         return Match(bs.toDouble(), bi % ow + ox, bi / ow + oy)
     }
 
-    private fun pyramidMap(r: U8Region, t: PT, thr: Double): FloatMap {
-        val cm = fullMap(r.coarse, t.coarse!!)
-        val ow = r.w - t.w + 1
-        val oh = r.h - t.h + 1
+    private fun pyramidMapRaw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int, t: PT, thr: Double): FloatMap {
+        val cm = fullMap(down2Raw(img, ox, oy, rw, rh), t.coarse!!)
+        val ow = rw - t.w + 1
+        val oh = rh - t.h + 1
         val out = FloatArray(ow * oh) { -1f }
         val seen = BooleanArray(ow * oh)
         val lim = thr - COARSE_MARGIN
@@ -391,7 +555,7 @@ object Ncc {
                     val i = y * ow + x
                     if (seen[i]) continue
                     seen[i] = true
-                    out[i] = scoreAt(r, t, x, y)
+                    out[i] = scoreAtRaw(img, ox, oy, t, x, y)
                 }
             }
         }
@@ -431,26 +595,40 @@ object Ncc {
 
     private fun floatMap(img: FImg, tmpl: FImg): FloatMap = floatMap(FloatPrep(img), tmpl)
 
+    private class PFT(val tw: Int, val th: Int, val tc: DoubleArray, val tnorm: Double, val flat: Boolean)
+
+    private val floatTemplateCache = WeakHashMap<FImg, PFT>()
+
+    private fun preparedFloat(tmpl: FImg): PFT = synchronized(floatTemplateCache) {
+        floatTemplateCache.getOrPut(tmpl) {
+            val n = tmpl.width * tmpl.height
+            val tv = tmpl.data
+            var ts = 0.0
+            for (v in tv) ts += v
+            val tmean = ts / n
+            val tc = DoubleArray(n) { tv[it] - tmean }
+            var tn2 = 0.0
+            for (v in tc) tn2 += v * v
+            val tnorm = sqrt(tn2)
+            PFT(tmpl.width, tmpl.height, tc, tnorm, tnorm < 2.220446049250313e-16)
+        }
+    }
+
     private fun floatMap(p: FloatPrep, tmpl: FImg): FloatMap {
         val w = p.w
-        val tw = tmpl.width
-        val th = tmpl.height
+        val pt = preparedFloat(tmpl)
+        val tw = pt.tw
+        val th = pt.th
         val n = tw * th
-        val tv = tmpl.data
-        var ts = 0.0
-        for (v in tv) ts += v
-        val tmean = ts / n
-        val tc = DoubleArray(n) { tv[it] - tmean }
-        var tn2 = 0.0
-        for (v in tc) tn2 += v * v
-        val tnorm = sqrt(tn2)
         val ow = w - tw + 1
         val oh = p.h - th + 1
         val out = FloatArray(ow * oh)
-        if (tnorm < 2.220446049250313e-16) {
+        if (pt.flat) {
             out.fill(1f)
             return FloatMap(ow, oh, out)
         }
+        val tc = pt.tc
+        val tnorm = pt.tnorm
         val stride = p.stride
         val s = p.s
         val q = p.q
@@ -491,7 +669,7 @@ object Ncc {
     }
 
     private fun suppressLoop(map: FloatMap, tw: Int, th: Int, thr: Double, limit: Int, ox: Int, oy: Int): List<Match> {
-        val d = map.data.copyOf()
+        val d = map.data
         val w = map.width
         val h = map.height
         val hits = ArrayList<Match>()
@@ -523,9 +701,11 @@ object Ncc {
         return out
     }
 
-    private val nThreads = max(1, Runtime.getRuntime().availableProcessors())
+    private val nThreads = min(4, max(1, Runtime.getRuntime().availableProcessors()))
 
     private val pool: ExecutorService by lazy {
-        Executors.newFixedThreadPool(nThreads) { r -> Thread(r, "arkysuite-ncc").apply { isDaemon = true } }
+        ThreadPoolExecutor(nThreads, nThreads, 30L, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
+            Thread(r, "arkysuite-ncc").apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }
     }
 }
