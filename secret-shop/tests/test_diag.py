@@ -6,6 +6,8 @@ import os
 import sys
 import zipfile
 
+import numpy as np
+
 from _common import FakeWindow, e7bot, load_frame, report, scratch, temp_logs
 import app
 import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
@@ -128,6 +130,32 @@ def main():
     results.append(('file báo lỗi gọn: 5 ảnh lúc lỗi + 60 ảnh chẩn đoán mới nhất (không lấy cả 100)',
                     len(jpgs) == 65 and sum('_error_' in n for n in jpgs) == 5
                     and not any('0039_' in n for n in jpgs) and any('0099_' in n for n in jpgs), f'{len(jpgs)} ảnh'))
+
+    raw_logs = []
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win.last_raw = np.zeros((1080, 1920, 3), np.uint8)
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True},
+                        log=lambda msg, level='info': raw_logs.append(msg), diagnostics=True)
+    saved = bot.save_debug(np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8), 'unknown')
+    results.append(('save_debug ghi dòng [diag] và lưu ảnh *_raw.png khi cỡ gốc khác base',
+                    os.path.isfile(saved[:-4] + '_raw.png')
+                    and any('[diag] unknown frame=960x540 raw=1920x1080 shop=' in m for m in raw_logs),
+                    str(raw_logs[-1:])))
+
+    slow_logs = temp_logs()
+    slow_win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    real_cap = slow_win.capture
+    slow_win.capture = lambda: (__import__('time').sleep(0.55), real_cap())[1]
+    slow_bot = e7bot.ShopBot(slow_win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=True)
+    slow_bot._open_logfile()
+    try:
+        slow_bot.grab(timeout=2.0)
+    finally:
+        slow_bot._logfile.close()
+    with open(os.path.join(slow_logs, f'run_{slow_bot._run_id}.log'), encoding='utf-8') as f:
+        slow_text = f.read()
+    results.append(('grab() chụp chậm > 500ms ghi dòng [slow] capture= vào run_*.log',
+                    '[slow] capture=' in slow_text, slow_text[-200:]))
     return report(results)
 
 

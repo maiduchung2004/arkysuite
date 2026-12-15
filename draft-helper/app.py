@@ -318,6 +318,13 @@ class App:
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
+            if self.hub.sound is not None:
+                self.cfg['sound'] = self.hub.sound
+            if self.hub.topmost is not None:
+                self.cfg['topmost'] = self.hub.topmost
+            self.hub.on_sound = lambda v: self.set_sound(v, from_hub=True)
+            self.hub.on_topmost = self.set_topmost
+            self.hub.report(sound=bool(self.cfg['sound']))
         i18n.set_language(self.cfg['language'] or i18n.detect())
         self._texts = []                            # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self.msgs = queue.Queue()
@@ -732,17 +739,30 @@ class App:
         self.render()
 
     def toggle_topmost(self):
-        self.cfg['topmost'] = not self.cfg['topmost']
-        self.apply_topmost()
+        self.set_topmost(not self.cfg['topmost'])
+
+    def set_topmost(self, value):
+        value = bool(value)
+        if value != self.cfg['topmost']:
+            self.cfg['topmost'] = value
+            self.apply_topmost()
 
     def apply_topmost(self):
         self.root.attributes('-topmost', self.cfg['topmost'])
         self.icons.show('pin', 'pin' if self.cfg['topmost'] else 'pin_off', on=self.cfg['topmost'], tip=self.bar_tip('pin'))
 
     def toggle_sound(self):
-        self.cfg['sound'] = not self.cfg['sound']
+        self.set_sound(not self.cfg['sound'], from_hub=False)
+
+    def set_sound(self, value, from_hub=False):
+        value = bool(value)
+        if from_hub and value == bool(self.cfg['sound']):
+            return
+        self.cfg['sound'] = value
         self.apply_sound()
-        if self.cfg['sound']:
+        if self.hub:
+            self.hub.report(sound=value)
+        if not from_hub and value:
             self.chime()
 
     def apply_sound(self):

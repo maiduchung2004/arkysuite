@@ -183,8 +183,13 @@ def window_checks(a, results):
     old = rw.widgets.get('old_version')
     results.append(('cửa sổ chung đã biết bản 9.9.9 -> nhắc cập nhật trước', old is not None and '9.9.9' in old.cget('text'),
                     old.cget('text') if old else 'không có'))
-    results.append(('có phần file báo lỗi, không có ô tích ảnh game',
-                    'file_create' in rw.widgets and 'file_pictures' not in rw.widgets, ', '.join(sorted(rw.widgets))))
+    results.append(('có phần file báo lỗi và ô tích ảnh game',
+                    'file_create' in rw.widgets and 'file_pictures' in rw.widgets, ', '.join(sorted(rw.widgets))))
+
+    diag_dir = os.path.join(rbsc.DIAG, 'run_20261204_100000')
+    os.makedirs(diag_dir, exist_ok=True)
+    open(os.path.join(rbsc.LOGS, '20261204_100000_unknown.png'), 'wb').write(b'png')
+    open(os.path.join(diag_dir, '01_100000_-0.5s.jpg'), 'wb').write(b'jpg')
 
     files = []                                  # make_zip gọi make_file ở luồng riêng: thử đúng như vậy
     worker = threading.Thread(target=lambda: files.extend(rw.ctx['make_file'](False)))
@@ -194,6 +199,10 @@ def window_checks(a, results):
     results.append(('file báo lỗi: 3 log lần chạy mới nhất + logs/app_error.log, đều là chữ (luồng riêng)',
                     names == ['logs/run_20261202_100000.log', 'logs/run_20261203_100000.log', 'logs/run_20261204_100000.log',
                               'logs/app_error.log'] and all(is_text for _, _, is_text in files), str(names)))
+    pic_names = [arc for arc, _, _ in rw.ctx['make_file'](True)]
+    results.append(('file báo lỗi có tích ảnh game -> thêm ảnh lỗi và ảnh diag',
+                    'logs/20261204_100000_unknown.png' in pic_names
+                    and 'logs/diag/run_20261204_100000/01_100000_-0.5s.jpg' in pic_names, str(pic_names)))
     rw.widgets['file_create'].invoke()
     made = pump(a, lambda: rw.file is not None or rw.widgets['file_done'].cget('fg') == a.skin.colors['bad'])
     inside = []

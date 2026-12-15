@@ -395,6 +395,8 @@ class AdbGame:
         self.info = {}                      # mục của self.emulators ứng với máy đang chọn (tên, thư mục cài, pid)
         self.count = 0
         self.hwnd = 0                       # cửa sổ của giả lập (để ghim / biết chuột thật có nằm trên game)
+        self.last_raw = None
+        self.last_capture_ms = 0.0
         self.problem = None                 # mã lỗi (i18n) khi find() không thấy: 'adb_off_bluestacks', 'adb_none'...
         self.transport = None               # 'socket': nói thẳng với adb server; 'exe': adb.exe mỗi lệnh (server không nghe)
         self.on_fallback = None             # bot đặt: hàm(cách cũ, cách mới) khi cách chụp / bấm nhanh hỏng giữa chừng
@@ -1002,12 +1004,16 @@ class AdbGame:
 
     def capture(self):
         """Ảnh BGR đã chuẩn hoá về khung base, hoặc None nếu không chụp được."""
+        t0 = time.perf_counter()
         img = self.capture_raw()
         if img is None or img.max() < 10:
             return None
+        self.last_raw = img
         w = self.frame_width = img.shape[1]
         interp = cv2.INTER_AREA if w > self.base[0] else cv2.INTER_LINEAR
-        return cv2.resize(img, self.base, interpolation=interp)
+        out = cv2.resize(img, self.base, interpolation=interp)
+        self.last_capture_ms = (time.perf_counter() - t0) * 1000.0
+        return out
 
     def content_width(self):
         """Độ rộng thật của ảnh bot thấy. Chụp qua cửa sổ (đang dùng, hoặc chưa chọn / đang chọn lại mà giả lập này chụp qua

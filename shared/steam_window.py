@@ -164,6 +164,8 @@ class GameWindow:
         self.title = title      # tên cửa sổ cố định (thử nghiệm); None: một trong TITLES
         self.hwnd = 0
         self.count = 0          # số cửa sổ game tìm thấy ở lần find() gần nhất (> 1: không biết điều khiển cái nào)
+        self.last_raw = None
+        self.last_capture_ms = 0.0
 
     def error(self, key):
         """Ngoại lệ để raise cho khoá lỗi `key` (lớp con: BotError(t(key)) của tool)."""
@@ -307,6 +309,7 @@ class GameWindow:
 
     def capture(self):
         """Ảnh BGR đã chuẩn hóa về BASE_W x BASE_H, hoặc None nếu không chụp được."""
+        t0 = time.perf_counter()
         if not self.alive() or self.minimized() or (self.CHECK_OFFSCREEN and self.offscreen()):
             return None
         rect = self._content_rect()
@@ -323,10 +326,14 @@ class GameWindow:
         img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
         if img.max() < 10:
             return None
+        self.last_raw = img
         if (w, h) == (self.BASE_W, self.BASE_H):
+            self.last_capture_ms = (time.perf_counter() - t0) * 1000.0
             return img
         interp = cv2.INTER_AREA if w > self.BASE_W else cv2.INTER_LINEAR
-        return cv2.resize(img, (self.BASE_W, self.BASE_H), interpolation=interp)
+        out = cv2.resize(img, (self.BASE_W, self.BASE_H), interpolation=interp)
+        self.last_capture_ms = (time.perf_counter() - t0) * 1000.0
+        return out
 
     def capture_client(self):
         """Ảnh BGR đúng kích thước client (không có thanh tiêu đề, không đổi cỡ); None nếu không chụp được."""

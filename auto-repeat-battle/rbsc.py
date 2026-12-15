@@ -385,6 +385,21 @@ class Vision:
             img = img[:, dx_c:dx_c + BASE_W]
         return steam_window.connection_error(img)
 
+    def diagnose(self, img):
+        """Top 5 điểm so khớp mẫu trên `img` cho dòng [diag] khi dừng vì lỗi."""
+        dx_l, dx_c, dx_r = layout(img)
+        bw = img.shape[1]
+        checks = (('ready_title', shift_reg(READY_TITLE_REGION, dx_l, bw)),
+                  ('start_btn', shift_reg(START_REGION, dx_r, bw)),
+                  ('clear_text_top', shift_reg(CLEAR_TOP_REGION, dx_c, bw)),
+                  ('result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw)),
+                  ('try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw)),
+                  ('select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)),
+                  ('pe_subtitle', shift_reg(PE_SUBTITLE_REGION, dx_c, bw)),
+                  ('tap_close', shift_reg(TAP_CLOSE_REGION, dx_c, bw)))
+        scored = sorted(((self.best(img, self.t[k], reg)[0], k) for k, reg in checks), reverse=True)
+        return ' '.join(f'{k}={s:.2f}' for s, k in scored[:5])
+
     def screen(self, img):
         """Tên màn hình đang hiện: 'connection' (game báo mất kết nối), 'energy_popup', 'ready', 'covered' (màn Ready
         bị phủ tối), 'supporter', 'clear', 'result' (màn MVP), 'try_again', hoặc None (đang đánh / chuyển cảnh / màn
@@ -708,6 +723,7 @@ class RepeatBot:
         self.started = None
         self._recent = collections.deque(maxlen=RECENT_FRAMES)     # (thời điểm, ảnh JPEG) ~15 giây gần nhất
         self._recent_at = 0.0
+        self._slow_logged_at = 0.0
         os.makedirs(LOGS, exist_ok=True)
         # Mỗi lần chạy một file log (đóng cửa sổ tool vẫn còn để xem lại)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
@@ -722,6 +738,13 @@ class RepeatBot:
         except OSError:
             pass
         self.on_log(line, level)
+
+    def trace(self, msg):
+        try:
+            with open(self.logfile, 'a', encoding='utf-8') as f:
+                f.write(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
+        except OSError:
+            pass
 
     def stop(self):
         self._stop.set()
@@ -803,6 +826,16 @@ class RepeatBot:
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
         if img is not None:
             imwrite(path, img)
+            raw = getattr(self.win, 'last_raw', None)
+            if raw is not None and raw.shape[:2] != img.shape[:2]:
+                imwrite(path[:-4] + '_raw.png', raw)
+            try:
+                fh, fw = img.shape[:2]
+                raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None else ''
+                scores = self.vision.diagnose(img) if getattr(self, 'vision', None) else ''
+                self.log(f'[diag] {tag} frame={fw}x{fh}{raw_part}' + (f' {scores}' if scores else ''))
+            except Exception:
+                pass
         return path
 
     def wait_restored(self):
@@ -903,7 +936,14 @@ class RepeatBot:
                     self.wait_restored()
                 deadline = time.time() + timeout
                 continue
+            t0 = time.perf_counter()
             img = self.win.capture()
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            if dt_ms > 500.0:
+                now = time.monotonic()
+                if now - self._slow_logged_at >= 5.0:
+                    self._slow_logged_at = now
+                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
             if img is not None:
                 if self.win.content_width() < MIN_CONTENT_W:
                     raise BotError(t('err_small', min=MIN_CONTENT_W))
@@ -1350,6 +1390,11 @@ class RepeatBot:
                     self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
                                touch=m.get('touch', 'input')))
                 self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
+            try:
+                self.trace(f'start window={self.win.content_width()}px mode={self.cfg.mode} runs={self.cfg.runs} '
+                           f'max_min={self.cfg.max_minutes} tap_delay={self.cfg.tap_delay} tap_offset={self.cfg.tap_offset}')
+            except Exception:
+                pass
             self._loop()
         except Finished as e:
             self.outcome, self.result = 'done', str(e)
@@ -1464,7 +1509,14 @@ class Recorder:
                     time.sleep(0.01)
                     continue
                 next_capture = time.time() + self.EVERY
-                img = self.win.capture()
+                t0 = time.perf_counter()
+            img = self.win.capture()
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            if dt_ms > 500.0:
+                now = time.monotonic()
+                if now - self._slow_logged_at >= 5.0:
+                    self._slow_logged_at = now
+                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
                 if img is not None:
                     small = small_gray(img)
                     if last_small is None or (np.abs(small - last_small).mean() > self.CHANGE
