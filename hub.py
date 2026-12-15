@@ -105,13 +105,7 @@ LATEST_API = support.REPO_URL.replace('https://github.com/', 'https://api.github
 RELEASES = report.RELEASES_URL
 CHECK_EVERY = 24 * 3600
 BUBBLE, BUBBLE_TAIL = (164, 82), 10                 # bong bóng thoại của Arky (px ở tỉ lệ 100 %), cao gồm cả đuôi
-# Bảng màu: lấy từ các tool (shared/ui_style.py) để hai phần liền nhau
-PALETTES = {'light': {'bg': '#f5f3fc', 'menu': '#eae6f8', 'hover': '#dcd6f1', 'fg': '#1c1640', 'muted': '#615b84', 'border': '#cbc5e3',
-                      'accent': '#2359b3', 'ok': '#146b30', 'bad': '#b5263d', 'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640',
-                      'panel': '#ffffff'},
-            'dark': {'bg': '#181336', 'menu': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'border': '#5d549a',
-                     'accent': '#8fcbff', 'ok': '#81d8a5', 'bad': '#ff8d93', 'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336',
-                     'panel': '#282154'}}
+from theme import HUB_PALETTES as PALETTES
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
 user32.SetClassLongPtrW.restype = gdi32.CreateSolidBrush.restype = ctypes.c_void_p

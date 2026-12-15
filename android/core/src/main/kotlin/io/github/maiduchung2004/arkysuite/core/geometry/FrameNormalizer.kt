@@ -21,13 +21,14 @@ class WideFrame(width: Int, height: Int, channels: Int, data: ByteArray, val hud
  * [Geometry.tooSmall]); this throws IllegalArgumentException if it is not.
  */
 class FrameNormalizer {
-    fun normalize(full: Img, g: Geometry): Img {
+    fun normalize(full: Img, g: Geometry, needHudAlt: Boolean = true): Img {
         val c = g.content
         require(c.x >= 0 && c.y >= 0 && c.right <= full.width && c.bottom <= full.height) {
             "content rect $c outside the ${full.width}x${full.height} frame"
         }
         require(c.w >= g.baseW && c.h >= g.baseH) { "content ${c.w}x${c.h} smaller than ${g.baseW}x${g.baseH}" }
         val base = Resize.areaU8(full, c.x, c.y, c.w, c.h, g.baseW, g.baseH)
+        if (!needHudAlt) return base
         if (g.mode == FrameMode.WIDE) {
             // WIDE at scale 2 with one more capture column to the right of the content: the HUD band again, one column on
             if (c.w != 2 * g.baseW || c.h != 2 * g.baseH || c.right + 1 > full.width) return base

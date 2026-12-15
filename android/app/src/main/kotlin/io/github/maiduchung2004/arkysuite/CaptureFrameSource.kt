@@ -124,6 +124,7 @@ class CaptureFrameSource : FrameSource {
     /** Message arguments of [lastProblem] (the picture width for TOO_SMALL). */
     @Volatile var lastProblemArgs: List<String> = emptyList(); private set
 
+    @Volatile var needHudAlt: Boolean = true
     private val normalizer = FrameNormalizer()
 
     override val geometry: Geometry? get() = geo
@@ -253,8 +254,9 @@ class CaptureFrameSource : FrameSource {
             relockWait.reset()
             tooSmallWait.reset()
             panelBlocked = false
-            cachedImg = null
-            cachedKey = null
+            dropFrame()
+            bgr = ByteArray(0)
+            row = ByteArray(0)
         }
     }
 
@@ -485,7 +487,7 @@ class CaptureFrameSource : FrameSource {
                 lastProblem = null
                 lastProblemArgs = emptyList()
                 geo = d
-                return normalizer.normalize(full, d)
+                return normalizer.normalize(full, d, needHudAlt)
             }
             // Under a locked geometry the bars must still be where they were: the column just inside each bar
             // that was there at lock time must stay black (a flip to reverse landscape moves a one-sided bar).
@@ -499,8 +501,9 @@ class CaptureFrameSource : FrameSource {
             if (!anyAtLeast(b, c.x, c.y, c.w, c.h, ShopLayout.BLACK_MAX)) return null
             // one capture column more on the right and one row more below when there is one: the second HUD band of
             // FrameNormalizer (SPEC 2.3; WIDE: the column, LETTERBOX: the row)
-            val content = toBgr(b, c.x, c.y, minOf(c.w + 1, bufW - c.x), minOf(c.h + 1, bufH - c.y))
-            val norm = normalizer.normalize(content, g.copy(content = IntRect(0, 0, c.w, c.h)))
+            val extra = if (needHudAlt) 1 else 0
+            val content = toBgr(b, c.x, c.y, minOf(c.w + extra, bufW - c.x), minOf(c.h + extra, bufH - c.y))
+            val norm = normalizer.normalize(content, g.copy(content = IntRect(0, 0, c.w, c.h)), needHudAlt)
             cachedImg = norm
             cachedKey = lockedKey
             return norm

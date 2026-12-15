@@ -464,10 +464,30 @@ class EmulatorSource:
         if not self.emulator_mode():
             self.adb_wait = None
             return
+        if self._detect_fn is detect_emulators:
+            def probe():
+                try:
+                    running = any(e['name'] == 'BlueStacks' for e in detect_emulators())
+                except Exception:
+                    running = True
+                try:
+                    self.root.after(0, lambda: self._on_bluestacks_probe(running))
+                except Exception:
+                    pass
+            threading.Thread(target=probe, daemon=True).start()
+            return
         try:
             running = any(e['name'] == 'BlueStacks' for e in self._detect_fn())
         except Exception:
             running = True
+        self._on_bluestacks_probe(running)
+
+    def _on_bluestacks_probe(self, running):
+        if not self.adb_wait:
+            return
+        if not self.emulator_mode():
+            self.adb_wait = None
+            return
         if running:
             if time.time() - self.adb_wait > 600:
                 self.adb_wait = None

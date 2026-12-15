@@ -34,6 +34,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import io.github.maiduchung2004.arkysuite.core.battle.BattleAssets
 import io.github.maiduchung2004.arkysuite.core.battle.BattleBot
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.battle.BattleStats
@@ -58,7 +59,9 @@ import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import io.github.maiduchung2004.arkysuite.core.battle.BattleLayout
+import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
+import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import java.util.concurrent.CountDownLatch
@@ -135,6 +138,7 @@ class OverlayService : Service(), PanelView.Listener {
     private val projectionCallback = object : MediaProjection.Callback() {
         // API 34+: the captured content changed size (rotation); check the display again.
         override fun onCapturedContentResize(width: Int, height: Int) {
+            invalidateDisplayInfo()
             main.post { checkResize() }
         }
 
@@ -153,13 +157,17 @@ class OverlayService : Service(), PanelView.Listener {
         override fun onDisplayRemoved(displayId: Int) {}
         override fun onDisplayChanged(displayId: Int) {
             if (displayId != Display.DEFAULT_DISPLAY) return
+            invalidateDisplayInfo()
             checkResize()
         }
     }
 
     /** The window context's configuration can arrive after the display callback: check again then. */
     private val configCallbacks = object : ComponentCallbacks {
-        override fun onConfigurationChanged(newConfig: Configuration) { checkResize() }
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            invalidateDisplayInfo()
+            checkResize()
+        }
         @Deprecated("Deprecated in Java")
         override fun onLowMemory() {}
     }
@@ -171,7 +179,7 @@ class OverlayService : Service(), PanelView.Listener {
     private fun checkResize() {
         resizePosted = false
         val cap = capture ?: return
-        val d = displayInfo()
+        val d = displayInfo(force = true)
         if (cap.resize(d.w, d.h, d.dpi, d.rotation)) {
             // A running Secret Shop session sees SCREEN_CHANGED at its next grab (a portrait screen, a landscape flip or
             // a new size under the locked geometry); Idle Forge waits for the landscape game and goes on with the same
@@ -250,7 +258,7 @@ class OverlayService : Service(), PanelView.Listener {
                 when (Prefs.tool(this)) {
                     Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
                     Tool.SECRET_SHOP -> AssetsCache.preload()
-                    Tool.REPEAT_BATTLE -> Unit
+                    Tool.REPEAT_BATTLE -> Thread({ runCatching { BattleAssets.shared } }, "arkysuite-assets").start()
                 }
             }
             else -> if (!running) stopSelf()
@@ -333,13 +341,25 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private data class DisplayInfo(val w: Int, val h: Int, val dpi: Int, val rotation: Int)
+    @Volatile private var cachedDisplay: DisplayInfo? = null
+    @Volatile private var cachedDisplayAt = 0L
+
+    private fun invalidateDisplayInfo() {
+        cachedDisplay = null
+        cachedDisplayAt = 0L
+    }
 
     /**
      * Full display size in device px (the coordinates dispatchGesture uses), density and rotation, read from the
      * Display itself: it matches the display state that fired onDisplayChanged, unlike a window context's
      * configuration, which arrives through a separate callback and can still be the old one.
      */
-    private fun displayInfo(): DisplayInfo {
+    private fun displayInfo(force: Boolean = false): DisplayInfo {
+        val now = SystemClock.uptimeMillis()
+        if (!force) {
+            val cached = cachedDisplay
+            if (cached != null && now - cachedDisplayAt < DISPLAY_CACHE_MS) return cached
+        }
         val d = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val p = Point()
         val m = DisplayMetrics()
@@ -347,7 +367,20 @@ class OverlayService : Service(), PanelView.Listener {
         d.getRealSize(p)
         @Suppress("DEPRECATION")
         d.getRealMetrics(m)
-        return DisplayInfo(p.x, p.y, m.densityDpi, d.rotation)
+        return DisplayInfo(p.x, p.y, m.densityDpi, d.rotation).also {
+            cachedDisplay = it
+            cachedDisplayAt = now
+        }
+    }
+
+    private fun setKeepScreenOn(on: Boolean) {
+        val v = panel ?: return
+        val p = lp ?: return
+        val next = if (on) p.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        else p.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+        if (next == p.flags) return
+        p.flags = next
+        runCatching { wm?.updateViewLayout(v, p) }
     }
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
@@ -360,7 +393,7 @@ class OverlayService : Service(), PanelView.Listener {
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT)
         params.gravity = Gravity.TOP or Gravity.START
@@ -489,53 +522,30 @@ class OverlayService : Service(), PanelView.Listener {
                 p.x = right + (cap.gameW - right - fw) / 2
                 p.y = dp(24f)
             }
-            sessionTool == Tool.IDLE_FORGE -> {
-                val z = ForgeLayout.panelSafeZone(g.baseW)
-                val a = g.toDevice(z.x0.toDouble(), z.y0.toDouble())
-                val b = g.toDevice(z.x1.toDouble(), z.y1.toDouble())
-                val zx = ceil(a.first).toInt(); val zy = ceil(a.second).toInt()
-                val zw = floor(b.first).toInt() - zx; val zh = floor(b.second).toInt() - zy
-                allowed = IntRect(zx, zy, zw, zh)
-                v.fitCompact(zw, zh)
-                v.fitBubble(minOf(zw, zh))
-                val (cw, ch) = v.measureForm(PanelView.Form.COMPACT)
-                v.setForm(if (cw <= zw && ch <= zh) PanelView.Form.COMPACT else PanelView.Form.BUBBLE)
-                p.x = zx
-                p.y = zy
-            }
-            sessionTool == Tool.REPEAT_BATTLE -> {
-                val x0 = 180.0
-                val x1 = g.baseW * 0.6
-                val y0 = 6.0
-                val y1 = 62.0
-                val a = g.toDevice(x0, y0)
-                val b = g.toDevice(x1, y1)
-                val zx = ceil(a.first).toInt(); val zy = ceil(a.second).toInt()
-                val zw = floor(b.first).toInt() - zx; val zh = floor(b.second).toInt() - zy
-                allowed = IntRect(zx, zy, zw, zh)
-                v.fitCompact(zw, zh)
-                v.fitBubble(minOf(zw, zh))
-                val (cw, ch) = v.measureForm(PanelView.Form.COMPACT)
-                v.setForm(if (cw <= zw && ch <= zh) PanelView.Form.COMPACT else PanelView.Form.BUBBLE)
-                p.x = zx
-                p.y = zy
-            }
-            else -> {
-                val z = ShopLayout.PANEL_SAFE_ZONE
-                val a = g.toDevice(z.x0.toDouble(), z.y0.toDouble())
-                val b = g.toDevice(z.x1.toDouble(), z.y1.toDouble())
-                val zx = a.first.toInt(); val zy = a.second.toInt()
-                val zw = (b.first - a.first).toInt(); val zh = (b.second - a.second).toInt()
-                allowed = IntRect(zx, zy, zw, zh)
-                v.fitCompact(zw, zh)          // fit both width and height inside PANEL_SAFE_ZONE
-                val (cw, ch) = v.measureForm(PanelView.Form.COMPACT)
-                v.setForm(if (cw <= zw && ch <= zh) PanelView.Form.COMPACT else PanelView.Form.BUBBLE)
-                p.x = zx
-                p.y = zy
-            }
+            sessionTool == Tool.IDLE_FORGE -> placeInZone(v, p, g, ForgeLayout.panelSafeZone(g.baseW), inwardRound = true, fitBubble = true)
+            sessionTool == Tool.REPEAT_BATTLE -> placeInZone(v, p, g, BattleLayout.panelSafeZone(g.baseW), inwardRound = true, fitBubble = true)
+            else -> placeInZone(v, p, g, ShopLayout.PANEL_SAFE_ZONE, inwardRound = false, fitBubble = false)
         }
         if (fh > cap.gameH) p.y = 0
         runCatching { wm?.updateViewLayout(v, p) }
+    }
+
+    private fun placeInZone(
+        v: PanelView, p: WindowManager.LayoutParams, g: Geometry, z: Rect, inwardRound: Boolean, fitBubble: Boolean
+    ) {
+        val a = g.toDevice(z.x0.toDouble(), z.y0.toDouble())
+        val b = g.toDevice(z.x1.toDouble(), z.y1.toDouble())
+        val zx = if (inwardRound) ceil(a.first).toInt() else a.first.toInt()
+        val zy = if (inwardRound) ceil(a.second).toInt() else a.second.toInt()
+        val zw = (if (inwardRound) floor(b.first).toInt() else b.first.toInt()) - zx
+        val zh = (if (inwardRound) floor(b.second).toInt() else b.second.toInt()) - zy
+        allowed = IntRect(zx, zy, zw, zh)
+        v.fitCompact(zw, zh)
+        if (fitBubble) v.fitBubble(minOf(zw, zh))
+        val (cw, ch) = v.measureForm(PanelView.Form.COMPACT)
+        v.setForm(if (cw <= zw && ch <= zh) PanelView.Form.COMPACT else PanelView.Form.BUBBLE)
+        p.x = zx
+        p.y = zy
     }
 
     // ------------------------------------------------------------------ panel callbacks
@@ -674,73 +684,50 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     // ------------------------------------------------------------------ sessions
+    private class ToolOutcome(
+        val reason: StopReason,
+        val args: List<String>,
+        val summary: String?,
+        val endView: (StopReason, List<String>) -> EndView,
+        val writeHistory: (StopReason) -> Unit = {},
+    )
+
     private fun startSession() {
         val cap = capture ?: return
         sessionActive = true
-        sessionTool = Prefs.tool(this)
-        panelTool = sessionTool
-        if (sessionTool == Tool.IDLE_FORGE) { startForgeSession(cap); return }
-        if (sessionTool == Tool.REPEAT_BATTLE) { startBattleSession(cap); return }
-        val settings = Prefs.load(this)
-        externalReason = null
-        stopNowRequested = false
-        userStopped = false
-        showFp = Item.FRIENDSHIP in settings.targets
-        state = State.RUNNING
-        val v = panel
-        v?.setTool(Tool.SECRET_SHOP)
-        v?.setDot(PanelView.Dot.RUN)
-        v?.setStatus(ui.getString(R.string.status_running))
-        v?.setMessage(ui.getString(R.string.msg_starting))
-        v?.clearCounters()
-        v?.setCompact("0", "0", "0", "0", if (showFp) "0" else null)
-        v?.setButtons(running = true, startOk = false)
-        v?.setStopNow(false)
-        val runId = beginRun(Tool.SECRET_SHOP)
-        val t = Thread({ runSession(cap, settings, runId) }, "arkysuite-bot")
-        sessionThread = t
-        t.start()
-    }
-
-    /** Idle Forge: same steps as [startSession] with the forge counters. */
-    private fun startForgeSession(cap: CaptureFrameSource) {
-        val fs = Prefs.loadForge(this)
+        val tool = Prefs.tool(this)
+        sessionTool = tool
+        panelTool = tool
         externalReason = null
         stopNowRequested = false
         userStopped = false
         state = State.RUNNING
+        setKeepScreenOn(true)
         val v = panel
-        v?.setTool(Tool.IDLE_FORGE)
+        v?.setTool(tool)
         v?.setDot(PanelView.Dot.RUN)
         v?.setStatus(ui.getString(R.string.status_running))
         v?.setMessage(ui.getString(R.string.msg_starting))
         v?.clearCounters()
-        v?.setForgeCounters("0", "0", "0", "0", "0", "0")
+        val settings = if (tool == Tool.SECRET_SHOP) Prefs.load(this) else null
+        when (tool) {
+            Tool.SECRET_SHOP -> {
+                showFp = Item.FRIENDSHIP in settings!!.targets
+                v?.setCompact("0", "0", "0", "0", if (showFp) "0" else null)
+            }
+            Tool.IDLE_FORGE -> v?.setForgeCounters("0", "0", "0", "0", "0", "0")
+            Tool.REPEAT_BATTLE -> v?.setBattleCounters("0", "0")
+        }
         v?.setButtons(running = true, startOk = false)
         v?.setStopNow(false)
-        val runId = beginRun(Tool.IDLE_FORGE)
-        val t = Thread({ runForgeSession(cap, fs, runId) }, "arkysuite-bot")
-        sessionThread = t
-        t.start()
-    }
-
-    private fun startBattleSession(cap: CaptureFrameSource) {
-        val bs = Prefs.loadBattle(this)
-        externalReason = null
-        stopNowRequested = false
-        userStopped = false
-        state = State.RUNNING
-        val v = panel
-        v?.setTool(Tool.REPEAT_BATTLE)
-        v?.setDot(PanelView.Dot.RUN)
-        v?.setStatus(ui.getString(R.string.status_running))
-        v?.setMessage(ui.getString(R.string.msg_starting))
-        v?.clearCounters()
-        v?.setBattleCounters("0", "0")
-        v?.setButtons(running = true, startOk = false)
-        v?.setStopNow(false)
-        val runId = beginRun(Tool.REPEAT_BATTLE)
-        val t = Thread({ runBattleSession(cap, bs, runId) }, "arkysuite-bot")
+        val runId = beginRun(tool)
+        val t = Thread({
+            when (tool) {
+                Tool.SECRET_SHOP -> runShopSession(cap, settings!!, runId)
+                Tool.IDLE_FORGE -> runForgeSession(cap, Prefs.loadForge(this), runId)
+                Tool.REPEAT_BATTLE -> runBattleSession(cap, Prefs.loadBattle(this), runId)
+            }
+        }, "arkysuite-bot")
         sessionThread = t
         t.start()
     }
@@ -761,17 +748,25 @@ class OverlayService : Service(), PanelView.Listener {
         latch.await(3, TimeUnit.SECONDS)
     }
 
-    private fun runSession(cap: CaptureFrameSource, st: io.github.maiduchung2004.arkysuite.core.bot.Settings,
-                           runId: String) {
+    private fun runToolSession(
+        cap: CaptureFrameSource,
+        tool: Tool,
+        runId: String,
+        wideAnchors: Map<String, Anchor>,
+        relockOnChange: Boolean,
+        needHudAlt: Boolean,
+        emptyEnd: (StopReason, List<String>) -> EndView,
+        body: (Geometry, BotIO) -> ToolOutcome,
+    ) {
         val log = AndroidBotLog(ui, runId) { e, text -> main.post { onLogLine(e, text) } }
         val diag = AndroidDiagSink(this, runId)
         var reason: StopReason
         var args: List<String> = emptyList()
-        var stats: Stats? = null
-        var limits: Limits? = null
-        var ranBot = false
+        var outcome: ToolOutcome? = null
         try {
-            // 1. Hide the panel so it cannot hide a bar or game pixels, then find the geometry.
+            cap.needHudAlt = needHudAlt
+            cap.wideAnchors = wideAnchors
+            cap.relockOnChange = relockOnChange
             cap.resetGeometry()
             cap.panelRect = null
             onMain { panel?.visibility = View.INVISIBLE }
@@ -780,29 +775,16 @@ class OverlayService : Service(), PanelView.Listener {
             val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
             cap.lockGeometry(g)
             log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
-            // 2. Place the panel for this geometry and record its rect (the bot never taps inside it).
             onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
             Thread.sleep(PLACE_SETTLE_MS)
             onMain { updatePanelRect() }
             if (state == State.STOPPING) throw StopEarly()
-            // 3. Vision for this geometry (WIDE: the WIDE balance rules, SPEC 2.3).
-            val vision = RealShopVision.forGeometry(AssetsCache.get(), g)
             val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
                 MonotonicClock, ThreadSleeper, log, diag)
-            limits = st.limits
             if (state == State.STOPPING) throw StopEarly()
-            val b = ShopBot(io, vision, st.limits, Item.entries.filter { it in st.targets },
-                onStats = { s -> val snap = s.snapshot(); main.post { onStats(snap, st.limits) } },
-                noLimitConfirmed = Prefs.noLimitConfirmed(this),
-                randomDelay = st.randomDelay,
-                randomOffset = st.randomOffset)
-            bot = b
-            // A Stop between the check above and `bot = b` saw no bot to stop: never start it then.
-            if (state == State.STOPPING) throw StopEarly()
-            ranBot = true
-            reason = b.run()
-            args = b.stopArgs
-            stats = b.stats.snapshot()
+            outcome = body(g, io)
+            reason = outcome.reason
+            args = outcome.args
         } catch (e: StopEarly) {
             reason = StopReason.USER
             log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
@@ -817,25 +799,60 @@ class OverlayService : Service(), PanelView.Listener {
         } finally {
             cap.unlockGeometry()
             cap.panelRect = null
+            cap.wideAnchors = emptyMap()
+            cap.relockOnChange = false
+            cap.needHudAlt = true
         }
         externalReason?.let { if (it != reason && reason == StopReason.USER) reason = it }
-        val st = stats
-        var summary: String? = null
-        if (ranBot && st != null) {
-            summary = ui.getString(R.string.log_summary, Fmt.number(st.refreshes.toLong()),
-                Fmt.number(st.skystoneSpent.toLong()), Fmt.number(st.goldSpent),
-                Fmt.number((st.bought[Item.COVENANT] ?: 0).toLong()), Fmt.number((st.bought[Item.MYSTIC] ?: 0).toLong()),
-                Fmt.number((st.bought[Item.FRIENDSHIP] ?: 0).toLong()),
-                Strings.duration(ui, st.elapsedMs(MonotonicClock)))
+        val summary = outcome?.summary
+        if (summary != null) {
             log.line(MonotonicClock.wallMs(), "DONE", summary)
-            runCatching { RunFiles.appendHistory(this, runId, st, reason.key, MonotonicClock.nowMs()) }
+            outcome.writeHistory(reason)
         }
-        log.close()                                 // flush the buffered trace lines of this run
+        log.close()
+        diag.close()
         val reasonText = Strings.stop(ui, reason, args)
-        Prefs.setLastRun(this, Tool.SECRET_SHOP, listOfNotNull(summary, reasonText).joinToString("\n"))
+        Prefs.setLastRun(this, tool, listOfNotNull(summary, reasonText).joinToString("\n"))
         runCatching { RunFiles.pruneRuns(this) }
-        val end = EndView(Tool.SECRET_SHOP, reason, args, st, limits, null)
+        val end = outcome?.endView?.invoke(reason, args) ?: emptyEnd(reason, args)
         main.post { onSessionEnd(end) }
+    }
+
+    private fun runShopSession(cap: CaptureFrameSource, st: io.github.maiduchung2004.arkysuite.core.bot.Settings,
+                               runId: String) {
+        val limits = st.limits
+        runToolSession(
+            cap = cap,
+            tool = Tool.SECRET_SHOP,
+            runId = runId,
+            wideAnchors = emptyMap(),
+            relockOnChange = false,
+            needHudAlt = true,
+            emptyEnd = { r, a -> EndView(Tool.SECRET_SHOP, r, a, null, limits, null) },
+        ) { g, io ->
+            val vision = RealShopVision.forGeometry(AssetsCache.get(), g)
+            val b = ShopBot(io, vision, limits, Item.entries.filter { it in st.targets },
+                onStats = { s -> val snap = s.snapshot(); main.post { onStats(snap, limits) } },
+                noLimitConfirmed = Prefs.noLimitConfirmed(this),
+                randomDelay = st.randomDelay,
+                randomOffset = st.randomOffset)
+            bot = b
+            if (state == State.STOPPING) throw StopEarly()
+            val reason = b.run()
+            val stats = b.stats.snapshot()
+            val summary = ui.getString(R.string.log_summary, Fmt.number(stats.refreshes.toLong()),
+                Fmt.number(stats.skystoneSpent.toLong()), Fmt.number(stats.goldSpent),
+                Fmt.number((stats.bought[Item.COVENANT] ?: 0).toLong()), Fmt.number((stats.bought[Item.MYSTIC] ?: 0).toLong()),
+                Fmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()),
+                Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
+            ToolOutcome(
+                reason = reason,
+                args = b.stopArgs,
+                summary = summary,
+                endView = { r, a -> EndView(Tool.SECRET_SHOP, r, a, stats, limits, null) },
+                writeHistory = { r -> runCatching { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
+            )
+        }
     }
 
     /**
@@ -843,146 +860,68 @@ class OverlayService : Service(), PanelView.Listener {
      * screens), the panel goes to the forge safe zone, and IdleForgeBot locks its layout offsets itself.
      */
     private fun runForgeSession(cap: CaptureFrameSource, fs: Prefs.Forge, runId: String) {
-        val log = AndroidBotLog(ui, runId) { e, text -> main.post { onLogLine(e, text) } }
-        val diag = AndroidDiagSink(this, runId)
-        var reason: StopReason
-        var args: List<String> = emptyList()
-        var stats: ForgeStats? = null
-        var ranBot = false
-        try {
-            cap.wideAnchors = ForgeLayout.WIDE_ANCHORS
-            cap.relockOnChange = true               // a portrait launcher / app while the game is away: go on after
-            cap.resetGeometry()
-            cap.panelRect = null
-            onMain { panel?.visibility = View.INVISIBLE }
-            Thread.sleep(HIDE_SETTLE_MS)
-            traceCapture(log, cap)
-            val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
-            cap.lockGeometry(g)
-            log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
-            onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
-            Thread.sleep(PLACE_SETTLE_MS)
-            onMain { updatePanelRect() }
-            if (state == State.STOPPING) throw StopEarly()
+        runToolSession(
+            cap = cap,
+            tool = Tool.IDLE_FORGE,
+            runId = runId,
+            wideAnchors = ForgeLayout.WIDE_ANCHORS,
+            relockOnChange = true,
+            needHudAlt = false,
+            emptyEnd = { r, a -> EndView(Tool.IDLE_FORGE, r, a, null, null, null) },
+        ) { _, io ->
             val vision = RealForgeVision(ForgeAssetsCache.get())
-            val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
-                MonotonicClock, ThreadSleeper, log, diag)
-            if (state == State.STOPPING) throw StopEarly()
             val b = IdleForgeBot(io, vision, fs.settings,
                 onStats = { s -> val snap = s.snapshot(); main.post { onForgeStats(snap) } },
                 randomDelay = fs.randomDelay,
                 randomOffset = fs.randomOffset,
                 dayStore = Prefs.forgeDayStore(this))
             forgeBot = b
-            // A Stop between the check above and `forgeBot = b` saw no bot to stop: never start it then.
             if (state == State.STOPPING) throw StopEarly()
-            ranBot = true
-            reason = b.run()
-            args = b.stopArgs
-            stats = b.stats.snapshot()
-        } catch (e: StopEarly) {
-            reason = StopReason.USER
-            log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
-        } catch (e: BotError) {
-            reason = e.reason; args = e.args
-            log.log(LogEvent(e.reason.key, e.args, Level.ERROR, MonotonicClock.wallMs()))
-        } catch (e: InterruptedException) {
-            reason = StopReason.USER
-        } catch (e: Throwable) {
-            reason = StopReason.UNEXPECTED; args = listOf(e.toString())
-            log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-        } finally {
-            cap.unlockGeometry()
-            cap.panelRect = null
-            cap.wideAnchors = emptyMap()
-            cap.relockOnChange = false
+            val reason = b.run()
+            val stats = b.stats.snapshot()
+            val summary = ui.getString(R.string.log_forge_summary, Fmt.number(stats.sold.toLong()),
+                Fmt.number(stats.upgrades.toLong()), Fmt.number(stats.fevers.toLong()), Fmt.number(stats.challenges.toLong()),
+                Fmt.number(stats.challengeFails.toLong()), Fmt.number(stats.missions.toLong()), Fmt.number(stats.requests.toLong()),
+                Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
+            ToolOutcome(
+                reason = reason,
+                args = b.stopArgs,
+                summary = summary,
+                endView = { r, a -> EndView(Tool.IDLE_FORGE, r, a, null, null, stats) },
+                writeHistory = { r -> runCatching { RunFiles.appendForgeHistory(this, runId, stats, r.key) } },
+            )
         }
-        externalReason?.let { if (it != reason && reason == StopReason.USER) reason = it }
-        val st = stats
-        var summary: String? = null
-        if (ranBot && st != null) {
-            summary = ui.getString(R.string.log_forge_summary, Fmt.number(st.sold.toLong()),
-                Fmt.number(st.upgrades.toLong()), Fmt.number(st.fevers.toLong()), Fmt.number(st.challenges.toLong()),
-                Fmt.number(st.challengeFails.toLong()), Fmt.number(st.missions.toLong()), Fmt.number(st.requests.toLong()),
-                Strings.duration(ui, st.elapsedMs(MonotonicClock)))
-            log.line(MonotonicClock.wallMs(), "DONE", summary)
-            runCatching { RunFiles.appendForgeHistory(this, runId, st, reason.key) }
-        }
-        log.close()
-        val reasonText = Strings.stop(ui, reason, args)
-        Prefs.setLastRun(this, Tool.IDLE_FORGE, listOfNotNull(summary, reasonText).joinToString("\n"))
-        runCatching { RunFiles.pruneRuns(this) }
-        val end = EndView(Tool.IDLE_FORGE, reason, args, null, null, st)
-        main.post { onSessionEnd(end) }
     }
 
     private fun runBattleSession(cap: CaptureFrameSource, bs: BattleSettings, runId: String) {
-        val log = AndroidBotLog(ui, runId) { e, text -> main.post { onLogLine(e, text) } }
-        val diag = AndroidDiagSink(this, runId)
-        var reason: StopReason
-        var args: List<String> = emptyList()
-        var stats = BattleStats()
-        var ranBot = false
-        val startMs = MonotonicClock.nowMs()
-        try {
-            cap.wideAnchors = BattleLayout.WIDE_ANCHORS
-            cap.relockOnChange = true
-            cap.resetGeometry()
-            cap.panelRect = null
-            onMain { panel?.visibility = View.INVISIBLE }
-            Thread.sleep(HIDE_SETTLE_MS)
-            traceCapture(log, cap)
-            val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
-            cap.lockGeometry(g)
-            log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
-            onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
-            Thread.sleep(PLACE_SETTLE_MS)
-            onMain { updatePanelRect() }
-            if (state == State.STOPPING) throw StopEarly()
-            val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
-                MonotonicClock, ThreadSleeper, log, diag)
-            if (state == State.STOPPING) throw StopEarly()
+        runToolSession(
+            cap = cap,
+            tool = Tool.REPEAT_BATTLE,
+            runId = runId,
+            wideAnchors = BattleLayout.WIDE_ANCHORS,
+            relockOnChange = true,
+            needHudAlt = false,
+            emptyEnd = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, BattleStats()) },
+        ) { _, io ->
+            var stats = BattleStats()
             val b = BattleBot(io, bs, onStats = { s ->
                 stats = s
                 main.post { onBattleStats(s) }
             })
             battleBot = b
             if (state == State.STOPPING) throw StopEarly()
-            ranBot = true
-            reason = b.run()
-            args = b.stopArgs
-        } catch (e: StopEarly) {
-            reason = StopReason.USER
-            log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
-        } catch (e: BotError) {
-            reason = e.reason; args = e.args
-            log.log(LogEvent(e.reason.key, e.args, Level.ERROR, MonotonicClock.wallMs()))
-        } catch (e: InterruptedException) {
-            reason = StopReason.USER
-        } catch (e: Throwable) {
-            reason = StopReason.UNEXPECTED; args = listOf(e.toString())
-            log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-        } finally {
-            cap.unlockGeometry()
-            cap.panelRect = null
-            cap.wideAnchors = emptyMap()
-            cap.relockOnChange = false
-        }
-        externalReason?.let { if (it != reason && reason == StopReason.USER) reason = it }
-        val elapsedMs = (MonotonicClock.nowMs() - startMs).coerceAtLeast(0L)
-        var summary: String? = null
-        if (ranBot) {
-            summary = ui.getString(R.string.log_battle_summary, Fmt.number(stats.runs.toLong()),
+            val reason = b.run()
+            val elapsedMs = b.elapsedMs()
+            val summary = ui.getString(R.string.log_battle_summary, Fmt.number(stats.runs.toLong()),
                 Fmt.number(stats.leif.toLong()), Strings.duration(ui, elapsedMs))
-            log.line(MonotonicClock.wallMs(), "DONE", summary)
-            runCatching { RunFiles.appendBattleHistory(this, runId, stats, reason.key, elapsedMs) }
+            ToolOutcome(
+                reason = reason,
+                args = b.stopArgs,
+                summary = summary,
+                endView = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, stats) },
+                writeHistory = { r -> runCatching { RunFiles.appendBattleHistory(this, runId, stats, r.key, elapsedMs) } },
+            )
         }
-        log.close()
-        val reasonText = Strings.stop(ui, reason, args)
-        Prefs.setLastRun(this, Tool.REPEAT_BATTLE, listOfNotNull(summary, reasonText).joinToString("\n"))
-        runCatching { RunFiles.pruneRuns(this) }
-        val end = EndView(Tool.REPEAT_BATTLE, reason, args, null, null, null, stats)
-        main.post { onSessionEnd(end) }
     }
 
     private class StopEarly : Exception()
@@ -1023,6 +962,7 @@ class OverlayService : Service(), PanelView.Listener {
         battleBot = null
         allowed = null
         state = if (reason.isError) State.FAILED else State.DONE
+        setKeepScreenOn(false)
         lastEnd = end
         stopNowRequested = false
         applyLanguageIfChanged()                     // language changed during the run: panel + texts in the new one
@@ -1246,6 +1186,7 @@ class OverlayService : Service(), PanelView.Listener {
         private const val PLACE_SETTLE_MS = 300L
         private const val GEOMETRY_WAIT_MS = 5_000L
         private const val JOIN_MS = 15_000L
+        private const val DISPLAY_CACHE_MS = 250L
 
         /** True while the overlay (capture + panel) is up. */
         @Volatile var running = false
@@ -1257,24 +1198,26 @@ class OverlayService : Service(), PanelView.Listener {
     }
 }
 
-/** Idle Forge templates, loaded once per process on a background thread (like [AssetsCache]). */
-object ForgeAssetsCache {
-    @Volatile private var assets: ForgeAssets? = null
+private class LazyAssetCache<T : Any>(private val loader: () -> T) {
+    @Volatile private var value: T? = null
 
-    fun get(): ForgeAssets = assets ?: synchronized(this) { assets ?: ForgeAssets.load().also { assets = it } }
+    fun get(): T = value ?: synchronized(this) { value ?: loader().also { value = it } }
 
     fun preload() {
-        if (assets == null) Thread({ runCatching { get() } }, "arkysuite-assets").start()
+        if (value == null) Thread({ runCatching { get() } }, "arkysuite-assets").start()
     }
+}
+
+/** Idle Forge templates, loaded once per process on a background thread (like [AssetsCache]). */
+object ForgeAssetsCache {
+    private val cache = LazyAssetCache { ForgeAssets.load() }
+    fun get(): ForgeAssets = cache.get()
+    fun preload() = cache.preload()
 }
 
 /** ShopAssets are loaded once per process (digits.bin is about 1.5 MB) on a background thread. */
 object AssetsCache {
-    @Volatile private var assets: ShopAssets? = null
-
-    fun get(): ShopAssets = assets ?: synchronized(this) { assets ?: ShopAssets.load().also { assets = it } }
-
-    fun preload() {
-        if (assets == null) Thread({ runCatching { get() } }, "arkysuite-assets").start()
-    }
+    private val cache = LazyAssetCache { ShopAssets.load() }
+    fun get(): ShopAssets = cache.get()
+    fun preload() = cache.preload()
 }

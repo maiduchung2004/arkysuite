@@ -1,5 +1,5 @@
 """Chạy mọi bài test của Auto Repeat Battle (tests/test_*.py), lần lượt, mỗi bài một tiến trình riêng (các bài thay hàm của
-app / rbsc ở cấp module nên không chạy chung một tiến trình được). Dữ liệu tạm, không đụng tới game.
+app / arb ở cấp module nên không chạy chung một tiến trình được). Dữ liệu tạm, không đụng tới game.
 
     .venv\\Scripts\\python.exe tests\\run_tests.py            mọi bài
     .venv\\Scripts\\python.exe tests\\run_tests.py loop design   chỉ các bài có tên chứa một trong các chữ này

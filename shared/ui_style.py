@@ -14,17 +14,9 @@ import cv2
 import numpy as np
 
 import support
+from theme import PALETTES
 
 SS = 4          # vẽ to gấp 4 rồi thu nhỏ: viền mịn
-# gold: nút chính (Start), thanh tiến độ, tab đang chọn; accent (xanh Arky): công tắc, ô tích, chữ nổi bật. Giữ khớp với PALETTES trong hub.py
-PALETTES = {
-    'light': {'bg': '#f5f3fc', 'panel': '#ffffff', 'card': '#ffffff', 'hover': '#e8e4f7', 'fg': '#1c1640', 'muted': '#615b84', 'disabled': '#a29dbb',
-              'border': '#cbc5e3', 'accent': '#2359b3', 'accent_fg': '#ffffff', 'accent_hover': '#1b4a98', 'ok': '#146b30', 'bad': '#b5263d',
-              'warn': '#8c4a00', 'gold': '#f5b21a', 'gold_fg': '#1c1640', 'gold_hover': '#e3a00a',
-              'slot': '#e9eef7'},                               # slot: nền ô pre-ban của Draft Helper (None = màu mặc định)
-    'dark': {'bg': '#181336', 'panel': '#282154', 'card': '#211b48', 'hover': '#362e6c', 'fg': '#f0f0fc', 'muted': '#aaa8d0', 'disabled': '#7671a2',
-             'border': '#5d549a', 'accent': '#8fcbff', 'accent_fg': '#181336', 'accent_hover': '#b5deff', 'ok': '#81d8a5', 'bad': '#ff8d93',
-             'warn': '#ffb766', 'gold': '#ffc83d', 'gold_fg': '#181336', 'gold_hover': '#ffd873', 'slot': None}}
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}   # nút đổi màu nền trên thanh 4 nút (IconBar): đang Sáng -> mặt trăng, đang Tối -> mặt trời
 BAR_ICONS = ('bell', 'bell_off', 'pin', 'pin_off', 'shrink', 'expand', 'sun', 'moon', 'pause', 'play', 'github', 'heart', 'bug')
 MASK_ICONS = ('github', 'heart', 'bug')     # vẽ sẵn thành mặt nạ trong assets/icon_<tên>.png (Octicons, MIT; con bọ:
@@ -286,17 +278,37 @@ def _slash(m, p, stroke, S):
     stroke([(0.13, 0.13), (0.87, 0.87)], slash)
 
 
-def bar_icon(kind, size, color):
-    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
-    'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
-    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT); 'bug'
-    (Báo lỗi / Góp ý: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
-    assets/icon_<kind>.png."""
-    S = size * SS
+_MASK_PNG_CACHE = {}
+_BAR_MASK_CACHE = {}
+
+
+def _tint_mask(alpha, color):
+    """Tô màu `color` lên mặt nạ alpha (h, w) uint8/float32 -> ảnh RGBA float32; khớp _compose 1 lớp."""
+    h, w = alpha.shape
+    out = np.zeros((h, w, 4), np.float32)
+    a = alpha.astype(np.float32)
+    nz = a > 0
+    out[nz, :3] = hex_rgb(color)
+    out[:, :, 3] = a
+    return out
+
+
+def _bar_mask(kind, size):
+    """Mặt nạ alpha (size, size) của biểu tượng thanh công cụ: vẽ vector / đọc PNG đúng 1 lần cho mọi màu."""
+    key = (kind, size)
+    cached = _BAR_MASK_CACHE.get(key)
+    if cached is not None:
+        return cached
     if kind in MASK_ICONS:
-        # imdecode + np.fromfile: cv2.imread không mở được đường dẫn có chữ tiếng Việt (Arkysuite cài trong thư mục user)
-        mask = cv2.imdecode(np.fromfile(os.path.join(ASSETS, f'icon_{kind}.png'), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]
-        return _compose(size, size, [(cv2.resize(mask, (S, S), interpolation=cv2.INTER_AREA), color)])
+        raw = _MASK_PNG_CACHE.get(kind)
+        if raw is None:
+            # imdecode + np.fromfile: cv2.imread không mở được đường dẫn có chữ tiếng Việt (Arkysuite cài trong thư mục user)
+            raw = cv2.imdecode(np.fromfile(os.path.join(ASSETS, f'icon_{kind}.png'), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]
+            _MASK_PNG_CACHE[kind] = raw
+        res = cv2.resize(raw, (size, size), interpolation=cv2.INTER_AREA)
+        _BAR_MASK_CACHE[key] = res
+        return res
+    S = size * SS
     m = np.zeros((S, S), np.uint8)
     lw = max(1, int(round(0.11 * S)))
 
@@ -360,7 +372,18 @@ def bar_icon(kind, size, color):
         stroke([(0.24, 0.35), (0.30, 0.89), (0.70, 0.89), (0.76, 0.35)])
         for top, bottom in (((0.43, 0.45), (0.44, 0.77)), ((0.57, 0.45), (0.56, 0.77))):
             stroke([top, bottom], max(1, int(round(0.08 * S))))
-    return _compose(size, size, [(m, color)])
+    res = cv2.resize(m, (size, size), interpolation=cv2.INTER_AREA)
+    _BAR_MASK_CACHE[key] = res
+    return res
+
+
+def bar_icon(kind, size, color):
+    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
+    'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
+    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT); 'bug'
+    (Báo lỗi / Góp ý: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
+    assets/icon_<kind>.png."""
+    return _tint_mask(_bar_mask(kind, size), color)
 
 
 def arrow_icon(size, color, down):
@@ -389,7 +412,7 @@ def underline(w, h, line, color):
 
 def png_data(rgba):
     bgra = np.clip(rgba, 0, 255).astype(np.uint8)[..., [2, 1, 0, 3]]
-    return base64.b64encode(cv2.imencode('.png', bgra)[1].tobytes())
+    return base64.b64encode(cv2.imencode('.png', bgra, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes())
 
 
 class Skin:
@@ -414,13 +437,16 @@ class Skin:
         """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
 
-    def _put(self, name, rgba):
-        data = self._drawing[name] = png_data(rgba)
+    def _put_data(self, name, data):
+        self._drawing[name] = data
         if name in self.images:
             self.images[name].configure(data=data)
         else:
             self.images[name] = tk.PhotoImage(master=self.root, name=f'skin_{name}', data=data)
         return self.images[name]
+
+    def _put(self, name, rgba):
+        return self._put_data(name, png_data(rgba))
 
     def apply(self, c):
         if c == self.colors:                # lúc mở tool, hàm này được gọi hai lần với cùng bảng màu
@@ -446,12 +472,12 @@ class Skin:
 
         def button(fill, border):           # vẽ nhỏ rồi kéo phần giữa ra: Tk chỉ phải vẽ 1 mảnh (xem stretch)
             return stretch(rounded_rect(size, size, r, fill, border), b, b, px(320), px(64))
-        disabled = button(mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5))
+        disabled_data = png_data(button(mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5)))
         for kind, (normal, hover, pressed, border) in colors.items():
             self._put(f'{kind}btn', button(normal, border))
             self._put(f'{kind}btn_hover', button(hover, border))
             self._put(f'{kind}btn_pressed', button(pressed, border))
-            self._put(f'{kind}btn_disabled', disabled)
+            self._put_data(f'{kind}btn_disabled', disabled_data)
         # khung bo góc (mục bên trái, ô số liệu bên phải)
         cr = px(8)
         csize = 2 * cr + px(8)

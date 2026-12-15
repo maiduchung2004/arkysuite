@@ -248,6 +248,26 @@ object Resize {
         val sw = src.width
         val s = src.data
         val out = ByteArray(dw * dh * cn)
+        if (fx == 2 && fy == 2 && cn == 3) {
+            val rowStride = sw * 3
+            for (dy in 0 until dh) {
+                var r0 = ((y0 + (dy shl 1)) * sw + x0) * 3
+                var r1 = r0 + rowStride
+                var o = dy * dw * 3
+                for (dx in 0 until dw) {
+                    out[o] = (((s[r0].toInt() and 0xFF) + (s[r0 + 3].toInt() and 0xFF) +
+                        (s[r1].toInt() and 0xFF) + (s[r1 + 3].toInt() and 0xFF) + 2) shr 2).toByte()
+                    out[o + 1] = (((s[r0 + 1].toInt() and 0xFF) + (s[r0 + 4].toInt() and 0xFF) +
+                        (s[r1 + 1].toInt() and 0xFF) + (s[r1 + 4].toInt() and 0xFF) + 2) shr 2).toByte()
+                    out[o + 2] = (((s[r0 + 2].toInt() and 0xFF) + (s[r0 + 5].toInt() and 0xFF) +
+                        (s[r1 + 2].toInt() and 0xFF) + (s[r1 + 5].toInt() and 0xFF) + 2) shr 2).toByte()
+                    r0 += 6
+                    r1 += 6
+                    o += 3
+                }
+            }
+            return Img(dw, dh, cn, out)
+        }
         val area = fx * fy
         val sc = 1f / area
         for (dy in 0 until dh) for (dx in 0 until dw) for (c in 0 until cn) {

@@ -2,7 +2,7 @@
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
 
-import _common      # trước app / rbsc: dữ liệu tạm, không tìm game, phím tắt giả
+import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt giả
 from _common import report
 from hotkey import HotkeyTaken  # noqa: E402
 

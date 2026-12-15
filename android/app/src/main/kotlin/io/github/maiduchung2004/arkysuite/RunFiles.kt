@@ -13,6 +13,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Stats
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -22,6 +23,7 @@ import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -144,12 +146,28 @@ object RunFiles {
         outDir.deleteRecursively()
         outDir.mkdirs()
         val out = File(outDir, "arkysuite_diag_${id ?: newRunId()}.zip")
-        ZipOutputStream(FileOutputStream(out)).use { zip ->
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(out), 32 * 1024)).use { zip ->
+            val crc32 = CRC32()
             for ((file, name) in sources) {
                 if (!file.isFile) continue
-                zip.putNextEntry(ZipEntry(name))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
+                if (name.endsWith(".jpg", ignoreCase = true)) {
+                    val bytes = file.readBytes()
+                    crc32.reset()
+                    crc32.update(bytes)
+                    val entry = ZipEntry(name).apply {
+                        method = ZipEntry.STORED
+                        size = bytes.size.toLong()
+                        compressedSize = bytes.size.toLong()
+                        crc = crc32.value
+                    }
+                    zip.putNextEntry(entry)
+                    zip.write(bytes)
+                    zip.closeEntry()
+                } else {
+                    zip.putNextEntry(ZipEntry(name))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
             }
         }
         return out
@@ -231,18 +249,25 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     private val dir = RunFiles.diagDir(ctx, runId)
     private val ring = ArrayDeque<Frame>()           // guarded by this
     private var lastRemember = Long.MIN_VALUE
+    private var lastRememberedImg: Img? = null
     private var seq = 0
+    private val timeFmt = SimpleDateFormat("HHmmss", Locale.US) // guarded by this
+    private var encPx = IntArray(0)                  // encoder thread only
+    private var encBmp: Bitmap? = null               // encoder thread only
+    private val encOut = ByteArrayOutputStream(256 * 1024) // encoder thread only
     private val encoder = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { r ->
         Thread(r, "arkysuite-diag").apply { isDaemon = true }
     }.apply { allowCoreThreadTimeOut(true) }
 
     @Synchronized
     override fun remember(img: Img) {
+        if (img === lastRememberedImg) return
         val now = MonotonicClock.nowMs()
         if (lastRemember != Long.MIN_VALUE && now - lastRemember < RECENT_EVERY_MS) return
         // The encoder is behind: skip this routine frame instead of queueing raw frames (tagged frames always go).
         if (encoder.queue.size >= MAX_PENDING) return
         lastRemember = now
+        lastRememberedImg = img
         enqueue(++seq, now, null, img)
     }
 
@@ -271,7 +296,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
 
     /** Queue [img] for encoding into the ring; returns its HHmmss time. Caller holds this. */
     private fun enqueue(n: Int, monoMs: Long, tag: String?, img: Img): String {
-        val time = SimpleDateFormat("HHmmss", Locale.US).format(Date())
+        val time = timeFmt.format(Date())
         runCatching {
             encoder.execute {
                 val jpeg = runCatching { encode(img) }.getOrNull() ?: return@execute
@@ -296,21 +321,60 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     }
 
     private fun encode(img: Img): ByteArray {
-        val bmp = RunFiles.toBitmap(img)
-        try {
-            val out = ByteArrayOutputStream(256 * 1024)
-            bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            return out.toByteArray()
-        } finally {
-            bmp.recycle()
+        val w = img.width
+        val h = img.height
+        val d = img.data
+        val needed = w * h
+        if (encPx.size != needed) encPx = IntArray(needed)
+        val px = encPx
+        if (img.channels >= 3) {
+            var i = 0
+            for (p in 0 until needed) {
+                val b = d[i].toInt() and 0xFF
+                val g = d[i + 1].toInt() and 0xFF
+                val r = d[i + 2].toInt() and 0xFF
+                px[p] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                i += img.channels
+            }
+        } else {
+            for (p in 0 until needed) {
+                val v = d[p].toInt() and 0xFF
+                px[p] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }
+        var bmp = encBmp
+        if (bmp == null || bmp.width != w || bmp.height != h || bmp.isRecycled) {
+            bmp?.recycle()
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            encBmp = bmp
+        }
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+        encOut.reset()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 85, encOut)
+        return encOut.toByteArray()
+    }
+
+    fun close() {
+        runCatching {
+            encoder.submit {
+                encBmp?.recycle()
+                encBmp = null
+                encPx = IntArray(0)
+            }.get(500, TimeUnit.MILLISECONDS)
+        }
+        encoder.shutdown()
+        synchronized(this) {
+            ring.clear()
+            lastRememberedImg = null
         }
     }
 
-    private fun safeTag(tag: String) = tag.replace(Regex("[^A-Za-z0-9_+.-]"), "_")
+    private fun safeTag(tag: String) = tag.replace(UNSAFE_TAG, "_")
 
     private fun fileName(n: Int, time: String, tag: String) = String.format(Locale.US, "%04d_%s_%s.jpg", n, time, tag)
 
     companion object {
+        private val UNSAFE_TAG = Regex("[^A-Za-z0-9_+.-]")
         const val RECENT_FRAMES = 30
         const val RECENT_EVERY_MS = 500L
         const val SAVED_FRAMES = 30

@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite.core.battle
 
 import io.github.maiduchung2004.arkysuite.core.image.Gray
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.image.ImgOps
 import io.github.maiduchung2004.arkysuite.core.image.Resize
 import io.github.maiduchung2004.arkysuite.core.vision.ColorChecks
 import io.github.maiduchung2004.arkysuite.core.vision.Match
@@ -53,7 +54,7 @@ interface BattleVision {
 }
 
 /**
- * Port of `rbsc.py` `Vision` + `small_gray` + `stage_title_gray`, using pure-JVM [Ncc], [Gray], [Resize], and
+ * Port of `arb.py` `Vision` + `small_gray` + `stage_title_gray`, using pure-JVM [Ncc], [Gray], [Resize], and
  * [ColorChecks] with [BattleLayout] anchored geometry.
  */
 class RealBattleVision(val assets: BattleAssets) : BattleVision {
@@ -78,11 +79,9 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
     }
 
     override fun isConnectionError(img: Img): Boolean {
-        val sub = if (img.width > BattleLayout.PC_W) {
-            val dxC = BattleLayout.forWidth(img.width).dxC
-            img.crop(dxC, 0, dxC + BattleLayout.PC_W, img.height)
-        } else img
-        return ColorChecks.connectionBand(sub, ShopLayout.PC) && ColorChecks.connectionPlain(sub, ShopLayout.PC)
+        val dxC = if (img.width > BattleLayout.PC_W) BattleLayout.forWidth(img.width).dxC else 0
+        return ColorChecks.connectionBand(img, ShopLayout.PC, dxC) &&
+            ColorChecks.connectionPlain(img, ShopLayout.PC, dxC)
     }
 
     override fun readyState(img: Img): String? {
@@ -223,17 +222,27 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return screen(img) in BattleScreen.SURE_SCREENS
     }
 
+    private var dirCacheImg: Img? = null
+    private var dirCacheExact = false
+    private var dirCacheVal: FriendlyDirHit? = null
+
+    private var skipCacheImg: Img? = null
+    private var skipCacheExact = false
+    private var skipCacheVal: Pair<Int, Int>? = null
+
     override fun friendlyDir(img: Img): FriendlyDirHit? {
+        val ex = Ncc.exact
+        if (img === dirCacheImg && ex == dirCacheExact) return dirCacheVal
         val l = BattleLayout.forWidth(img.width)
-        val g = Gray.bgr2gray(img)
         val hits = ArrayList<FriendlyDirHit>(4)
         for (k in listOf("N", "E", "S", "W")) {
             val tpl = assets.grayDir[k] ?: continue
             val reg = l.shiftC(BattleLayout.FRIENDLY_DIR_REGIONS.getValue(k))
-            val m = Ncc.best(g, tpl, reg)
+            val roi = Gray.bgr2grayRect(img, reg.x0, reg.y0, reg.x1, reg.y1)
+            val m = Ncc.best(roi, tpl, Rect(0, 0, roi.width, roi.height))
             if (m.score < BattleLayout.FRIENDLY_DIR_THRESHOLD) continue
-            val cx = m.x + tpl.width / 2
-            val cy = m.y + tpl.height / 2
+            val cx = reg.x0.coerceIn(0, img.width) + m.x + tpl.width / 2
+            val cy = reg.y0.coerceIn(0, img.height) + m.y + tpl.height / 2
             val x0 = max(0, cx - 12)
             val y0 = max(0, cy - 12)
             val x1 = min(img.width, cx + 12)
@@ -250,16 +259,24 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             }
             hits.add(FriendlyDirHit(k, Pair(cx, cy), redPx >= BattleLayout.FRIENDLY_DIR_RED_PX))
         }
-        if (hits.isEmpty()) return null
-        return hits.firstOrNull { it.isRed } ?: hits.first()
+        val res = if (hits.isEmpty()) null else hits.firstOrNull { it.isRed } ?: hits.first()
+        dirCacheImg = img; dirCacheExact = ex; dirCacheVal = res
+        return res
     }
 
     override fun skipPoint(img: Img): Pair<Int, Int>? {
+        val ex = Ncc.exact
+        if (img === skipCacheImg && ex == skipCacheExact) return skipCacheVal
         val l = BattleLayout.forWidth(img.width)
         val (score, bright, m) = locate(img, "skip_btn", l.shiftR(BattleLayout.SKIP_CORNER_REGION))
-        if (score < BattleLayout.SCREEN_THRESHOLD || bright <= BattleLayout.COVERED_BRIGHT) return null
-        val t = assets["skip_btn"]
-        return Pair(m.x + t.width / 2, m.y + t.height / 2)
+        val res = if (score < BattleLayout.SCREEN_THRESHOLD || bright <= BattleLayout.COVERED_BRIGHT) {
+            null
+        } else {
+            val t = assets["skip_btn"]
+            Pair(m.x + t.width / 2, m.y + t.height / 2)
+        }
+        skipCacheImg = img; skipCacheExact = ex; skipCacheVal = res
+        return res
     }
 
     override fun tapClosePoint(img: Img): Pair<Int, Int>? {
@@ -354,15 +371,10 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return ShortArray(g.data.size) { (g.data[it].toInt() and 0xFF).toShort() }
     }
 
-    override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double {
-        if (a.isEmpty() || a.size != b.size) return 0.0
-        var s = 0L
-        for (i in a.indices) s += abs(a[i] - b[i])
-        return s.toDouble() / a.size
-    }
+    override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = ImgOps.meanAbsDiff(a, b)
 
     companion object {
-        /** `rbsc.py` `Vision.border`: min over 4 edges of the 10th percentile of max(min(G, R)) within ±6px. */
+        /** `arb.py` `Vision.border`: min over 4 edges of the 10th percentile of max(min(G, R)) within ±6px. */
         fun border(img: Img, box: Rect): Double {
             val pad = 6
             val inset = 15

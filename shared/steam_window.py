@@ -13,6 +13,7 @@ size_text / needs_resize, và phép thử dải báo mất kết nối của gam
 from __future__ import annotations
 
 import ctypes
+import threading
 import time
 from ctypes import wintypes
 
@@ -65,6 +66,46 @@ def imwrite_jpg(path, img, quality=85):
 
 
 # ---------------------------------------------------------------- Windows
+def restore_no_focus(hwnd):
+    if hwnd:
+        try:
+            win32gui.ShowWindow(hwnd, win32con.SW_SHOWNOACTIVATE)
+        except Exception:
+            pass
+
+
+def is_topmost(hwnd):
+    if not hwnd:
+        return False
+    try:
+        return bool(win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
+    except Exception:
+        return False
+
+
+def set_topmost(hwnd, on, check=True):
+    if not hwnd:
+        return False
+    after = win32con.HWND_TOPMOST if on else win32con.HWND_NOTOPMOST
+    flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
+    try:
+        win32gui.SetWindowPos(hwnd, after, 0, 0, 0, 0, flags)
+    except Exception:
+        return False
+    return (is_topmost(hwnd) == bool(on)) if check else True
+
+
+def cursor_on_window(hwnd):
+    if not hwnd:
+        return None
+    try:
+        pos = win32gui.GetCursorPos()
+        under = win32gui.WindowFromPoint(pos)
+    except Exception:
+        return None
+    return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == hwnd else None
+
+
 def keep_awake(on):
     """Trong lúc chạy: không cho máy ngủ / tắt màn hình / khoá màn hình vì để lâu không dùng (máy ngủ thì game ngừng
     vẽ, lần chạy hỏng). Chỉ áp dụng cho luồng gọi hàm; tắt lại khi chạy xong. Không chặn được khoá tay (Win+L).
@@ -86,12 +127,40 @@ def is_elevated():
 # WinDLL riêng (use_last_error): đặt argtypes ở đây không ảnh hưởng ctypes.windll.kernel32 của chỗ khác
 _kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 _advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+_gdi32 = ctypes.WinDLL('gdi32', use_last_error=True)
+_user32 = ctypes.WinDLL('user32', use_last_error=True)
 _kernel32.OpenProcess.restype = wintypes.HANDLE
 _kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
 _advapi32.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
 _advapi32.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
                                           ctypes.POINTER(wintypes.DWORD))
+
+
+class _BitmapInfoHeader(ctypes.Structure):
+    _fields_ = [
+        ('biSize', wintypes.DWORD), ('biWidth', wintypes.LONG), ('biHeight', wintypes.LONG),
+        ('biPlanes', wintypes.WORD), ('biBitCount', wintypes.WORD), ('biCompression', wintypes.DWORD),
+        ('biSizeImage', wintypes.DWORD), ('biXPelsPerMeter', wintypes.LONG), ('biYPelsPerMeter', wintypes.LONG),
+        ('biClrUsed', wintypes.DWORD), ('biClrImportant', wintypes.DWORD),
+    ]
+
+
+_gdi32.CreateCompatibleDC.argtypes = (wintypes.HDC,)
+_gdi32.CreateCompatibleDC.restype = wintypes.HDC
+_gdi32.CreateDIBSection.argtypes = (wintypes.HDC, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p),
+                                    wintypes.HANDLE, wintypes.DWORD)
+_gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+_gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+_gdi32.SelectObject.restype = wintypes.HGDIOBJ
+_gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+_gdi32.DeleteObject.restype = wintypes.BOOL
+_gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+_gdi32.DeleteDC.restype = wintypes.BOOL
+_gdi32.GdiFlush.argtypes = ()
+_gdi32.GdiFlush.restype = wintypes.BOOL
+_user32.PrintWindow.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
+_user32.PrintWindow.restype = wintypes.BOOL
 
 
 def process_elevated(pid):
@@ -164,6 +233,9 @@ class GameWindow:
         self.title = title      # tên cửa sổ cố định (thử nghiệm); None: một trong TITLES
         self.hwnd = 0
         self.count = 0          # số cửa sổ game tìm thấy ở lần find() gần nhất (> 1: không biết điều khiển cái nào)
+        self._dc = self._bmp = self._old = self._bits = None
+        self._dib = (0, 0)
+        self._cap_lock = threading.Lock()
 
     def error(self, key):
         """Ngoại lệ để raise cho khoá lỗi `key` (lớp con: BotError(t(key)) của tool)."""
@@ -192,20 +264,14 @@ class GameWindow:
         return bool(win32gui.IsIconic(self.hwnd))
 
     def restore_no_focus(self):
-        win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWNOACTIVATE)
+        restore_no_focus(self.hwnd)
 
     def set_topmost(self, on):
         """Ghim / bỏ ghim cửa sổ game lên trên mọi cửa sổ khác (không chiếm focus). Trả về True nếu được."""
-        after = win32con.HWND_TOPMOST if on else win32con.HWND_NOTOPMOST
-        flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
-        try:
-            win32gui.SetWindowPos(self.hwnd, after, 0, 0, 0, 0, flags)
-        except Exception:
-            return False
-        return self.is_topmost() == bool(on)
+        return set_topmost(self.hwnd, on, check=True)
 
     def is_topmost(self):
-        return bool(win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
+        return is_topmost(self.hwnd)
 
     def client_size(self):
         _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
@@ -213,12 +279,7 @@ class GameWindow:
 
     def cursor_on_game(self):
         """Vị trí chuột thật nếu nó đang nằm trên cửa sổ game (không bị cửa sổ khác che), ngược lại None."""
-        try:
-            pos = win32gui.GetCursorPos()
-            under = win32gui.WindowFromPoint(pos)
-        except pywintypes.error:            # màn hình khoá / desktop khác
-            return None
-        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None   # GA_ROOT
+        return cursor_on_window(self.hwnd)
 
     def _post(self, msg, wparam, lparam):
         """PostMessage vào cửa sổ game. Windows chặn (game chạy bằng quyền admin, tool thì không) -> báo rõ."""
@@ -279,31 +340,62 @@ class GameWindow:
         return any(win32api.MonitorFromPoint(pt, win32con.MONITOR_DEFAULTTONULL) is None
                    for pt in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)))
 
+    def _lock_cap(self):
+        lock = getattr(self, '_cap_lock', None)
+        if lock is None:
+            lock = self._cap_lock = threading.Lock()
+        return lock
+
+    def _surface(self, cw, ch):
+        """Bitmap 32-bit BGRA (top-down) cw x ch trong DC bộ nhớ; tái sử dụng khi cùng kích thước."""
+        if getattr(self, '_dib', (0, 0)) == (cw, ch) and getattr(self, '_dc', None):
+            return
+        self._release()
+        dc = _gdi32.CreateCompatibleDC(None)
+        if not dc:
+            raise OSError('PrintWindow: CreateCompatibleDC failed')
+        info = _BitmapInfoHeader(biSize=ctypes.sizeof(_BitmapInfoHeader), biWidth=cw, biHeight=-ch,
+                                 biPlanes=1, biBitCount=32, biCompression=0)
+        bits = ctypes.c_void_p()
+        bmp = _gdi32.CreateDIBSection(dc, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
+        if not bmp or not bits.value:
+            _gdi32.DeleteDC(dc)
+            raise OSError('PrintWindow: CreateDIBSection failed')
+        self._old = _gdi32.SelectObject(dc, bmp)
+        self._dc, self._bmp, self._bits, self._dib = dc, bmp, bits.value, (cw, ch)
+
+    def _release(self):
+        dc = getattr(self, '_dc', None)
+        old = getattr(self, '_old', None)
+        bmp = getattr(self, '_bmp', None)
+        if dc:
+            if old:
+                _gdi32.SelectObject(dc, old)
+            _gdi32.DeleteDC(dc)
+        if bmp:
+            _gdi32.DeleteObject(bmp)
+        self._dc = self._bmp = self._old = self._bits = None
+        self._dib = (0, 0)
+
+    def close(self):
+        with self._lock_cap():
+            self._release()
+
+    def __del__(self):
+        try:
+            self._release()
+        except Exception:
+            pass
+
     def _print_window(self, cw, ch):
         """Ảnh BGRA cw x ch của vùng client (PrintWindow), hoặc None nếu Windows không chụp được."""
-        import win32ui          # nạp khi chụp lần đầu (~40 ms): không làm chậm lúc mở tool
-        hwnd_dc = win32gui.GetWindowDC(self.hwnd)
-        mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
-        mem_dc = mfc_dc.CreateCompatibleDC()
-        bmp = win32ui.CreateBitmap()
-        try:
-            bmp.CreateCompatibleBitmap(mfc_dc, cw, ch)
-            mem_dc.SelectObject(bmp)
-            # 1 = PW_CLIENTONLY, 2 = PW_RENDERFULLCONTENT
-            if not ctypes.windll.user32.PrintWindow(self.hwnd, mem_dc.GetSafeHdc(), 3):
-                return None
-            return np.frombuffer(bmp.GetBitmapBits(True), dtype=np.uint8).reshape(ch, cw, 4)
-        finally:
-            if self.QUIET_CLEANUP:
-                try:            # bitmap tạo hỏng thì GetHandle lỗi: không để lỗi này che mất lỗi gốc
-                    win32gui.DeleteObject(bmp.GetHandle())
-                except Exception:
-                    pass
-            else:
-                win32gui.DeleteObject(bmp.GetHandle())
-            mem_dc.DeleteDC()
-            mfc_dc.DeleteDC()
-            win32gui.ReleaseDC(self.hwnd, hwnd_dc)
+        self._surface(cw, ch)
+        ctypes.memset(self._bits, 0, cw * ch * 4)
+        # 1 = PW_CLIENTONLY, 2 = PW_RENDERFULLCONTENT
+        if not _user32.PrintWindow(self.hwnd, self._dc, 3):
+            return None
+        _gdi32.GdiFlush()
+        return np.frombuffer((ctypes.c_ubyte * (cw * ch * 4)).from_address(self._bits), dtype=np.uint8).reshape(ch, cw, 4)
 
     def capture(self):
         """Ảnh BGR đã chuẩn hóa về BASE_W x BASE_H, hoặc None nếu không chụp được."""
@@ -313,14 +405,15 @@ class GameWindow:
         if rect is None:
             return None
         ox, oy, w, h, cw, ch = rect
-        raw = self._print_window(cw, ch)
-        if raw is None:
-            return None
-        crop = raw[oy:oy + h, ox:ox + w]
-        if crop.size == 0:
-            return None
-        # cvtColor ra ảnh BGR liền khối: max() và resize trên đó nhanh hơn nhiều so với view [..., :3] cách quãng
-        img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
+        with self._lock_cap():
+            raw = self._print_window(cw, ch)
+            if raw is None:
+                return None
+            crop = raw[oy:oy + h, ox:ox + w]
+            if crop.size == 0:
+                return None
+            # cvtColor ra ảnh BGR liền khối (bản sao riêng khỏi DIBSection)
+            img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
         if img.max() < 10:
             return None
         if (w, h) == (self.BASE_W, self.BASE_H):
@@ -335,10 +428,11 @@ class GameWindow:
         _, _, w, h = win32gui.GetClientRect(self.hwnd)
         if w <= 0 or h <= 0:
             return None
-        raw = self._print_window(w, h)
-        if raw is None:
-            return None
-        img = raw[..., :3].copy()
+        with self._lock_cap():
+            raw = self._print_window(w, h)
+            if raw is None:
+                return None
+            img = cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)
         return img if img.max() >= 10 else None
 
     def content_width(self):

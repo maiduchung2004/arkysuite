@@ -23,11 +23,11 @@ import zipfile
 from tkinter import messagebox
 from types import SimpleNamespace
 
-import _common      # trước app / rbsc: dữ liệu tạm (cả %LOCALAPPDATA%), không tìm game, phím tắt / âm báo giả
+import _common      # trước app / arb: dữ liệu tạm (cả %LOCALAPPDATA%), không tìm game, phím tắt / âm báo giả
 from _common import DATA
 from fakes import FakeHub, sandbox_report  # noqa: E402
 import i18n  # noqa: E402
-import rbsc  # noqa: E402
+import arb  # noqa: E402
 import report  # noqa: E402
 from hub_link import TOOL_SIZE, VERSION  # noqa: E402
 from ui_style import PALETTES, IconBar  # noqa: E402
@@ -136,7 +136,7 @@ def bar_checks(a, results):
 def window_checks(a, results):
     """Đang tiếng Việt (bar_checks đổi). Có lịch sử một lần chạy lỗi, 4 log lần chạy, logs/app_error.log, và cửa sổ chung đã
     biết có bản mới hơn."""
-    write(rbsc.HISTORY, 'started,minutes,battles,target,leif,outcome,result\n'
+    write(arb.HISTORY, 'started,minutes,battles,target,leif,outcome,result\n'
                         '2026-12-07 10:00:00,1.0,1,5,0,failed,Unknown screen.\n')
     for day in (1, 2, 3, 4):
         write(os.path.join(app.LOGS, f'run_2026120{day}_100000.log'), f'10:00:0{day} run {day}\n')
@@ -305,7 +305,7 @@ def entry_checks(a, results):
 def hub_checks(results):
     """Tool đang chạy trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool (đủ thông tin, file báo lỗi, ngôn ngữ
     chung), bấm lại vẫn chỉ một cửa sổ. Menu Báo lỗi… / Góp ý… dưới Arky đã bỏ (08/12): tool không còn đặt hub.on_report."""
-    with open(rbsc.SETTINGS, 'w', encoding='utf-8') as f:
+    with open(arb.SETTINGS, 'w', encoding='utf-8') as f:
         json.dump({'language': 'en', 'theme': 'light', 'pin_game': False}, f)
     hub = FakeHub('vi')
     try:

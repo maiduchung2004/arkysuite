@@ -7,7 +7,6 @@ import android.content.Intent
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
-import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -24,6 +23,7 @@ class TapService : AccessibilityService() {
         instance = WeakReference(this)
         homePackages = findHomePackages()
         A11yForegroundGate.reload(this)
+        cachedLastGamePkg = Prefs.lastGamePackage(this)
     }
 
     /** The home-screen apps (MAIN/HOME, the manifest's <queries> entry): they cover the whole screen and MIUI's
@@ -63,8 +63,11 @@ class TapService : AccessibilityService() {
         }
         // Remember the game's real package so the main screen can bring the game back after the capture consent
         // (moveTaskToBack alone shows it without any window event: SPEC 5.1).
-        if (pkg != packageName && pkg != Prefs.DEBUG_GAME_PACKAGE && pkg != Prefs.lastGamePackage(this) &&
-            GamePackages.matches(pkg, Prefs.load(this).gamePackages)) Prefs.setLastGamePackage(this, pkg)
+        if (pkg != packageName && pkg != Prefs.DEBUG_GAME_PACKAGE && pkg != cachedLastGamePkg &&
+            A11yForegroundGate.matchesGamePackage(pkg)) {
+            Prefs.setLastGamePackage(this, pkg)
+            cachedLastGamePkg = pkg
+        }
     }
 
     override fun onInterrupt() {}
@@ -91,6 +94,7 @@ class TapService : AccessibilityService() {
 
     companion object {
         @Volatile private var instance: WeakReference<TapService>? = null
+        @Volatile private var cachedLastGamePkg: String? = null
 
         private val BLOCKING_WINDOW_HINTS = listOf(
             "Activity", "Dialog", "Alert", "Notification", "Shade",

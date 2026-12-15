@@ -378,18 +378,24 @@ class ShopBot(
         var frames = 0
         val vals = ArrayDeque<Long?>()
         val deadline = now() + timeout
+        var prevImg: Img? = null
+        var prevVal: Long? = null
         while (now() < deadline) {
             if (haltNow()) throw StopRequested()
             val im = img ?: grab()
             img = null
             frames++
-            val v = if (vision.isShop(im)) resource(im, which) else null
+            val v = if (im === prevImg) prevVal else {
+                prevImg = im
+                (if (vision.isShop(im)) resource(im, which) else null).also { prevVal = it }
+            }
             vals.addLast(v)
             if (vals.size > 3) vals.removeFirst()
             if (vals.size == 3 && vals[0] != null && vals.all { it == vals[0] }) {
                 trace("readSteady which=$which ${now() - t0}ms frames=$frames -> ${vals[0]}")
                 return vals[0]
             }
+            nap(POLL_MS)
         }
         trace("readSteady timeout which=$which ${now() - t0}ms frames=$frames")
         return null
@@ -444,16 +450,38 @@ class ShopBot(
             trace("waitResult which=$which ${now() - start}ms frames=$frames -> $status")
             return Result(status, im, v)
         }
+        var prevImg: Img? = null
+        var prevChecked = false
+        var prevShop = false
+        var prevSettled = false
         while (now() < deadline) {
             if (haltNow()) throw StopRequested()
             val im = first ?: grab()
             first = null
             frames++
             img = im
-            val small = vision.motionSignature(im)
-            val calm = prev != null && vision.motionDiff(small, prev) < ShopLayout.STILL_DIFF
-            prev = small
-            if (!(calm && vision.isShop(im) && settledOk(im))) {
+            val sameImg = im === prevImg
+            val calm: Boolean
+            if (sameImg) {
+                calm = true
+            } else {
+                prevImg = im
+                prevChecked = false
+                val small = vision.motionSignature(im)
+                calm = prev != null && vision.motionDiff(small, prev) < ShopLayout.STILL_DIFF
+                prev = small
+            }
+            val shopOk = if (!calm) {
+                false
+            } else if (prevChecked) {
+                prevShop && prevSettled
+            } else {
+                prevChecked = true
+                prevShop = vision.isShop(im)
+                prevSettled = if (prevShop) settledOk(im) else false
+                prevShop && prevSettled
+            }
+            if (!(calm && shopOk)) {
                 vals.clear(); since = null; readAny = false
                 if (vision.isShopCovered(im)) {
                     deadline = minOf(start + CONNECTION_WAIT, maxOf(deadline, now() + timeout))
@@ -477,7 +505,7 @@ class ShopBot(
             val t = now()
             val s0 = since ?: t
             since = s0
-            val v = resource(im, which, expected)
+            val v = if (sameImg && vals.isNotEmpty()) vals.last() else resource(im, which, expected)
             if (v != null) {
                 last = v
                 readAny = true
