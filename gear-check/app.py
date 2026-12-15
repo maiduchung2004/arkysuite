@@ -210,6 +210,9 @@ class App:
         if self.hub:
             self.cfg['theme'], self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg['language'], self.hub.on_language = self.hub.language or self.cfg['language'], self.set_language
+            if self.hub.topmost is not None:
+                self.cfg['topmost'] = self.hub.topmost
+            self.hub.on_topmost = self.set_topmost
         if self.cfg['theme'] not in PALETTES:
             self.cfg['theme'] = 'dark'
         i18n.set_language(self.cfg['language'] or i18n.detect())
@@ -442,9 +445,14 @@ class App:
                   'theme': 'tip_to_light' if c['theme'] == 'dark' else 'tip_to_dark'}[key])
 
     def toggle_topmost(self):
-        self.cfg['topmost'] = not self.cfg['topmost']
-        self.apply_topmost()
-        self.save()
+        self.set_topmost(not self.cfg['topmost'])
+
+    def set_topmost(self, value):
+        value = bool(value)
+        if value != self.cfg['topmost']:
+            self.cfg['topmost'] = value
+            self.apply_topmost()
+            self.save()
 
     def apply_topmost(self):
         self.root.attributes('-topmost', self.cfg['topmost'])

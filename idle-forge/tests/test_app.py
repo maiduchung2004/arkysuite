@@ -764,6 +764,15 @@ def main():
     safe(results, 'cửa sổ chung', lambda: hub_checks(results))
     safe(results, 'Steam / Giả lập', lambda: emulator_checks(results))
     safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
+    os.makedirs(os.path.join(forge.DIAG, 'run_20261208_120000'), exist_ok=True)
+    open(os.path.join(_common.LOGS, '20261208_120000_unknown.png'), 'wb').write(b'png')
+    open(os.path.join(forge.DIAG, 'run_20261208_120000', '01_120000_-0.5s.jpg'), 'wb').write(b'jpg')
+    no_pic = [arc for arc, _, _ in app.App.report_files(False)]
+    with_pic = [arc for arc, _, _ in app.App.report_files(True)]
+    results.append(('report_files(True) kèm ảnh lỗi/diag, False chỉ lấy log chữ',
+                    'logs/20261208_120000_unknown.png' not in no_pic
+                    and 'logs/20261208_120000_unknown.png' in with_pic
+                    and 'logs/diag/run_20261208_120000/01_120000_-0.5s.jpg' in with_pic, str(with_pic)))
     results.append(('không có lỗi giao diện bất ngờ (logs/app_error.log)',
                     not os.path.exists(os.path.join(_common.LOGS, 'app_error.log')), ''))
     return report(results)

@@ -194,7 +194,8 @@ class HubTest(unittest.TestCase):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
             self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
-                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'close_to_tray': False,
+                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'sound': True,
+                                                                'pin_game': False, 'topmost': True, 'close_to_tray': False,
                                                                 'checked': 0, 'checklist': {'server': '', 'enabled': False, 'progress': {}},
                                                                 'latest': None, 'dismissed': None})
 
@@ -472,6 +473,38 @@ class HubTest(unittest.TestCase):
         self.assertFalse(self.can_resize())
         self.assertEqual(user32.GetParent(h.root.winfo_id()), window)               # dựng lại cửa sổ = màn hình loé trắng
         print(f'\n  cửa sổ chung khựng lâu nhất: {self.slowest:.2f} giây')
+        self.close_all()
+
+    def test_sync_sound_and_pin_between_tools(self):
+        """Bật / tắt Thông báo (sound) và Ghim ở một tool phải đồng bộ sang các tool cùng nhóm."""
+        h = self.open(tool='secret-shop')
+        self.ready(self.shop)
+        h.select(self.repeat)
+        self.ready(self.repeat)
+        h.select(self.draft)
+        self.ready(self.draft)
+        h.select(self.gear)
+        self.ready(self.gear)
+
+        self.ask(self.shop, 'a.toggle_sound()')
+        self.wait(lambda: not h.cfg['sound'], what='hub tắt sound')
+        self.wait(lambda: not self.ask(self.repeat, 'out = a.cfg.sound'), what='ARB tắt sound')
+        self.wait(lambda: not self.ask(self.draft, "out = a.cfg['sound']"), what='Draft Helper tắt sound')
+
+        self.ask(self.shop, 'a.apply_pin = lambda: None; a.toggle_pin()')
+        self.wait(lambda: h.cfg['pin_game'], what='hub bật pin_game')
+        self.wait(lambda: self.ask(self.repeat, 'out = a.cfg.pin_game'), what='ARB bật pin_game')
+        self.assertTrue(self.ask(self.draft, "out = a.cfg['topmost']"))
+
+        self.ask(self.draft, 'a.toggle_topmost()')
+        self.wait(lambda: not h.cfg['topmost'], what='hub tắt topmost')
+        self.wait(lambda: not self.ask(self.gear, "out = a.cfg['topmost']"), what='Gear Check tắt topmost')
+        self.assertTrue(self.ask(self.shop, 'out = a.pin_var.get()'))
+
+        saved = hub.load_settings(self.settings)
+        self.assertFalse(saved['sound'])
+        self.assertTrue(saved['pin_game'])
+        self.assertFalse(saved['topmost'])
         self.close_all()
 
     def close_all(self):

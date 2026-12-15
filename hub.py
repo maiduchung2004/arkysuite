@@ -201,6 +201,9 @@ def load_settings(path=SETTINGS):
             'checklist': {'server': server if isinstance(server, str) and server in SERVERS else '',
                           'enabled': checklist.get('enabled') is True, 'progress': progress},
             'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,           # báo khi có bản mới
+            'sound': got.get('sound') if isinstance(got.get('sound'), bool) else True,
+            'pin_game': got.get('pin_game') if isinstance(got.get('pin_game'), bool) else False,
+            'topmost': got.get('topmost') if isinstance(got.get('topmost'), bool) else True,
             'close_to_tray': got.get('close_to_tray') is True,                                        # bấm X thu xuống khay hệ thống
             'checked': got.get('checked') if type(got.get('checked')) is int else 0,                    # lần cuối hỏi GitHub
             'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
@@ -314,7 +317,11 @@ class Page:
             os.replace(path, os.path.join(LOGS, self.key + '.prev.log'))    # mở lại sau lỗi: lỗi vừa gặp vẫn còn để báo
         except OSError:
             pass                                    # lần đầu: chưa có log
-        env = {**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language']}
+        env = {**os.environ,
+               'ARKYSUITE_LANGUAGE': self.hub.cfg['language'],
+               'ARKYSUITE_SOUND': '1' if self.hub.cfg['sound'] else '0',
+               'ARKYSUITE_PIN_GAME': '1' if self.hub.cfg['pin_game'] else '0',
+               'ARKYSUITE_TOPMOST': '1' if self.hub.cfg['topmost'] else '0'}
         if not FROZEN:                              # log của tool là UTF-8 như bản .exe (run_script), không theo bảng mã ANSI
             env['PYTHONIOENCODING'] = 'utf-8:backslashreplace'      # của Windows: tên người dùng có dấu không thoát khỏi report.scrub
         with open(path, 'w', encoding='utf-8') as log:
@@ -861,6 +868,13 @@ class Hub:
                     p.send(theme=message['theme'])
         if 'language' in message:
             self.set_language(message['language'], page)
+        for key in ('sound', 'pin_game', 'topmost'):
+            if key in message and bool(message[key]) != self.cfg[key]:
+                self.cfg[key] = bool(message[key])
+                self.save()
+                for p in self.pages:
+                    if p is not page:
+                        p.send(**{key: self.cfg[key]})
         if 'hidden' in message:
             if message['hidden']:
                 self.root.withdraw()
@@ -874,6 +888,9 @@ class Hub:
                 self.show()
             if page.state.get('theme') != self.cfg['theme']:        # đã đổi màu trong lúc tool này đang mở
                 page.send(theme=self.cfg['theme'])
+            for key in ('sound', 'pin_game', 'topmost'):
+                if key in page.state and bool(page.state[key]) != self.cfg[key]:
+                    page.send(**{key: self.cfg[key]})
         elif page is self.page and page.ready and {'compact', 'resizable', 'minsize', 'topmost'} & set(message):
             self.fit()
         page.paint()
