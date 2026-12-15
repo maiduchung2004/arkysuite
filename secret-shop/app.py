@@ -238,6 +238,14 @@ class App:
         self.status_label.pack(side='left')
         self.sound_var = tk.BooleanVar(value=self.settings.get('sound', True))
         self.pin_var = tk.BooleanVar(value=self.settings.get('pin_game', False))
+        if self.hub:
+            if self.hub.sound is not None:
+                self.sound_var.set(self.hub.sound)
+            if self.hub.pin_game is not None:
+                self.pin_var.set(self.hub.pin_game)
+            self.hub.on_sound = lambda v: self.set_sound(v, from_hub=True)
+            self.hub.on_pin_game = lambda v: self.set_pin_game(v, from_hub=True)
+            self.hub.report(sound=self.sound_var.get(), pin_game=self.pin_var.get())
         self.bar = IconBar(header, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_pin, 'size': self.show_tracker,
                                                'theme': self.toggle_theme}, dict.fromkeys(IconBar.ORDER, ''),
                            lang=i18n.get_language, report=self.open_report)
@@ -602,15 +610,34 @@ class App:
         bar.show('theme', THEME_ICON[theme], tip=t('tip_to_light' if theme == 'dark' else 'tip_to_dark'))
 
     def toggle_sound(self):
-        self.sound_var.set(not self.sound_var.get())
+        self.set_sound(not self.sound_var.get(), from_hub=False)
+
+    def set_sound(self, value, from_hub=False):
+        value = bool(value)
+        if from_hub and value == self.sound_var.get():
+            return
+        self.sound_var.set(value)
         self.render_bar()
-        if self.sound_var.get():
+        if self.hub:
+            self.hub.report(sound=value)
+        if not from_hub and value:
             play_sound(True)            # vừa bật: nghe thử
 
     def toggle_pin(self):
-        self.pin_var.set(not self.pin_var.get())
+        self.set_pin_game(not self.pin_var.get(), from_hub=False)
+
+    def set_pin_game(self, value, from_hub=False):
+        value = bool(value)
+        if from_hub and value == self.pin_var.get():
+            return
+        self.pin_var.set(value)
         self.render_bar()
-        self.apply_pin()
+        if not from_hub:
+            self.apply_pin()
+        elif self.window.alive():
+            self.pin_game(value)
+        if self.hub:
+            self.hub.report(pin_game=value)
 
     def fit_window(self):
         """Cỡ nhỏ nhất của cửa sổ = cỡ lớn nhất nội dung từng cần (mục Nâng cao mở): chỉ tăng, không co lại,

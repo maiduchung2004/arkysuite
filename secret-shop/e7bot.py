@@ -344,6 +344,14 @@ class Vision:
     def is_refresh_popup(self, img):
         return self.best(img, self.refresh_popup, REFRESH_POPUP_REGION)[0] >= SCREEN_THRESHOLD
 
+    def diagnose(self, img):
+        """Chuỗi điểm nhận diện ngắn gọn cho dòng [diag] khi dừng vì lỗi."""
+        shop_score, shop_bright = self._shop_mark(img)
+        buy = self.best(img, self.buy_popup, BUY_POPUP_REGION)[0]
+        ref = self.best(img, self.refresh_popup, REFRESH_POPUP_REGION)[0]
+        conn = int(connection_band(img))
+        return f'shop={shop_score:.2f}(b={shop_bright:.2f}) buy={buy:.2f} refresh={ref:.2f} conn={conn}'
+
     # --- vật phẩm
     def find_item(self, img, key):
         """Danh sách (score, y_nút_Buy, còn_hàng) cho mọi dòng chứa vật phẩm `key`."""
@@ -516,6 +524,7 @@ class ShopBot:
         self._cursor = None         # vị trí chuột thật trên cửa sổ game ở lần xem gần nhất (None: không nằm trên game)
         self._cursor_moved = 0.0    # lúc chuột thật trên game di chuyển lần gần nhất
         self._cursor_seen = False
+        self._slow_logged_at = 0.0
 
     # ---------------------------------------------------------- tiện ích
     def log(self, msg, level='info'):
@@ -544,7 +553,9 @@ class ShopBot:
             self._logfile.write(f'targets={self.targets} limits={asdict(self.limits)} '
                                 f'window={self.win.content_width()}px auto_restore={self.auto_restore} '
                                 f'tap_delay={self.tap_delay} tap_offset={self.tap_offset} '
-                                f'diagnostics={self.diagnostics}\n')
+                                f'diagnostics={self.diagnostics}'
+                                + (f' methods={getattr(self.win, "methods", None)}' if getattr(self.win, 'methods', None) else '')
+                                + '\n')
         except OSError:
             self._logfile = None
         # chỉ giữ ảnh chẩn đoán của DIAG_KEEP_RUNS - 1 lần chạy trước (lần này là lần thứ DIAG_KEEP_RUNS)
@@ -665,6 +676,12 @@ class ShopBot:
             start = time.perf_counter()
             img = self.win.capture()
             self._grab_secs = time.perf_counter() - start
+            dt_ms = self._grab_secs * 1000.0
+            if dt_ms > 500.0:
+                now = time.monotonic()
+                if now - self._slow_logged_at >= 5.0:
+                    self._slow_logged_at = now
+                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
             if img is not None:
                 width = self.win.content_width()
                 if width >= MIN_CONTENT_W:
@@ -846,6 +863,16 @@ class ShopBot:
         path = os.path.join(LOGS, f'{tag}_{datetime.now():%Y%m%d_%H%M%S}.png')
         if img is not None:
             imwrite(path, img)
+            raw = getattr(self.win, 'last_raw', None)
+            if raw is not None and raw.shape[:2] != img.shape[:2]:
+                imwrite(path[:-4] + '_raw.png', raw)
+            try:
+                fh, fw = img.shape[:2]
+                raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None else ''
+                scores = self.vision.diagnose(img) if getattr(self, 'vision', None) else ''
+                self.log(f'[diag] {tag} frame={fw}x{fh}{raw_part}' + (f' {scores}' if scores else ''))
+            except Exception:
+                pass
         return path
 
     def emit(self):

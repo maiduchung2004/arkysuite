@@ -563,6 +563,14 @@ def make_zip(ctx, pictures, lang='en', details=None):
     path = os.path.join(folder, f'{prefix}{time.strftime("%Y%m%d-%H%M%S")}.zip')
     names = _names(ctx)
     files = list(ctx['make_file'](pictures) or []) if callable(ctx.get('make_file')) else []
+    key = ctx.get('key')
+    if key and key != 'hub':
+        hub_logs = os.path.join(os.path.dirname(os.path.abspath(ctx['data'])), 'logs')
+        if os.path.isdir(hub_logs):
+            for name in ('hub.log', f'{key}.log', f'{key}.prev.log'):
+                src = os.path.join(hub_logs, name)
+                if os.path.isfile(src) and os.path.getsize(src) > 0:
+                    files.append((f'logs/hub/{name}', src, True))
     shots = [(arc, src) for arc, src, is_text in files if not is_text and pictures and os.path.isfile(src)]
     shots.sort(key=lambda item: os.path.getmtime(item[1]), reverse=True)
     part, done = path + '.part', {'details.txt'}

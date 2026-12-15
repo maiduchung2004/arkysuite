@@ -68,6 +68,13 @@ class App:
         if self.hub:
             self.cfg.theme, self.hub.on_theme = self.hub.theme, self.set_theme
             self.cfg.language, self.hub.on_language = self.hub.language or self.cfg.language, self.set_language     # ngôn ngữ chung
+            if self.hub.sound is not None:
+                self.cfg.sound = self.hub.sound
+            if self.hub.pin_game is not None:
+                self.cfg.pin_game = self.hub.pin_game
+            self.hub.on_sound = lambda v: self.set_sound(v, from_hub=True)
+            self.hub.on_pin_game = lambda v: self.set_pin_game(v, from_hub=True)
+            self.hub.report(sound=bool(self.cfg.sound), pin_game=bool(self.cfg.pin_game))
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
         if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
@@ -103,7 +110,7 @@ class App:
         self.report_ctx = {'tool': APP_TITLE, 'key': 'idle-forge', 'version': VERSION, 'data': DATA,
                            'details': self.report_details, 'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
                            'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
-                           'make_file': self.report_files, 'pictures': None, 'busy': lambda: self.state in BUSY,
+                           'make_file': self.report_files, 'pictures': 'game', 'busy': lambda: self.state in BUSY,
                            'latest': report.latest_known}
         # Hàng trên: trạng thái bên trái; bên phải 4 nút (âm báo, ghim game, thanh theo dõi nhỏ, màu nền) và nhóm liên kết
         header = ttk.Frame(main)
@@ -419,17 +426,36 @@ class App:
                  tip=t('tip_to_light' if self.cfg.theme == 'dark' else 'tip_to_dark'))
 
     def toggle_sound(self):
-        self.cfg.sound = not self.cfg.sound
+        self.set_sound(not self.cfg.sound, from_hub=False)
+
+    def set_sound(self, value, from_hub=False):
+        value = bool(value)
+        if from_hub and value == bool(self.cfg.sound):
+            return
+        self.cfg.sound = value
         self.render_bar()
         self.save_settings(quiet=True)
-        if self.cfg.sound:
+        if self.hub:
+            self.hub.report(sound=value)
+        if not from_hub and value:
             play_sound(True)            # vừa bật: nghe thử
 
     def toggle_pin(self):
-        self.cfg.pin_game = not self.cfg.pin_game
+        self.set_pin_game(not self.cfg.pin_game, from_hub=False)
+
+    def set_pin_game(self, value, from_hub=False):
+        value = bool(value)
+        if from_hub and value == bool(self.cfg.pin_game):
+            return
+        self.cfg.pin_game = value
         self.render_bar()
-        self.apply_pin()
+        if not from_hub:
+            self.apply_pin()
+        elif self.window.alive():
+            self.pin_game(value)
         self.save_settings(quiet=True)
+        if self.hub:
+            self.hub.report(pin_game=value)
 
     def fit_window(self):
         """Cỡ nhỏ nhất của cửa sổ = cỡ lớn nhất nội dung từng cần: chỉ tăng, không co lại."""
@@ -912,14 +938,23 @@ class App:
     @staticmethod
     def report_files(pictures):
         """Các file cho file báo lỗi: log của 3 lần chạy gần nhất và logs/app_error.log. Gọi ở luồng riêng: không đụng
-        tới Tk. Tool này không gửi kèm ảnh game."""
+        tới Tk. Tích `pictures` thì thêm tối đa 20 ảnh lỗi gần nhất và 60 ảnh chẩn đoán gần nhất."""
         try:
             names = sorted(n for n in os.listdir(LOGS) if n.startswith('run_') and n.endswith('.log'))[-3:]
         except OSError:
             names = []
         if os.path.isfile(os.path.join(LOGS, 'app_error.log')):
             names.append('app_error.log')
-        return [(f'logs/{name}', os.path.join(LOGS, name), True) for name in names]
+        files = [(f'logs/{name}', os.path.join(LOGS, name), True) for name in names]
+        if pictures:
+            import glob
+            picked = sorted(glob.glob(os.path.join(LOGS, '*.png')), key=os.path.getmtime)[-20:]
+            folders = [d for d in sorted(glob.glob(os.path.join(LOGS, 'diag', 'run_*')), key=os.path.getmtime)
+                       if glob.glob(os.path.join(d, '*.jpg'))]
+            if folders:
+                picked += sorted(glob.glob(os.path.join(folders[-1], '*.jpg')))[-60:]
+            files += [('logs/' + os.path.relpath(f, LOGS).replace(os.sep, '/'), f, False) for f in picked]
+        return files
 
     # ------------------------------------------------------------ thao tác
     @staticmethod

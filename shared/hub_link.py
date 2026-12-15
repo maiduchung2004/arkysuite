@@ -2,7 +2,7 @@
 
 Cửa sổ chung mở tool bằng `app.py --embed <mã khung> <light|dark>`, ngôn ngữ ('en' / 'vi') ở biến môi trường ARKYSUITE_LANGUAGE.
 Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
-Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"topmost": true}, {"compact": true},
+Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"sound": true}, {"pin_game": false}, {"topmost": true}, {"compact": true},
 {"hidden": true}, {"resizable": false}, {"minsize": [w, h]}, {"busy": true} (đang tự bấm vào game), {"stay": true} (người dùng chọn
 không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp).
 Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true},
@@ -106,6 +106,11 @@ def keep_awake(root):
     threading.Thread(target=beat, daemon=True).start()
 
 
+def _env_bool(name):
+    v = os.environ.get(name)
+    return None if v is None else v == '1'
+
+
 class EmbeddedRoot(tk.Tk):
     """Cửa sổ gốc của tool khi nằm trong cửa sổ chung. Lệnh về cửa sổ (ẩn, hiện, ghim, vị trí, đóng) được chuyển cho cửa sổ
     chung, nên phần còn lại của tool gọi chúng như khi chạy riêng."""
@@ -116,6 +121,9 @@ class EmbeddedRoot(tk.Tk):
         self.theme, self.on_theme = theme, lambda value: None       # tool gán on_theme để đổi màu theo cửa sổ chung
         self.language = os.environ.get('ARKYSUITE_LANGUAGE')        # ngôn ngữ chung; tool gán on_language để đổi theo
         self.on_language = lambda value: None
+        self.sound, self.on_sound = _env_bool('ARKYSUITE_SOUND'), lambda value: None
+        self.pin_game, self.on_pin_game = _env_bool('ARKYSUITE_PIN_GAME'), lambda value: None
+        self.topmost, self.on_topmost = _env_bool('ARKYSUITE_TOPMOST'), lambda value: None
         self.blocked, self.gone = None, False                       # tên tool khác đang tự bấm vào game; cửa sổ chung đã mất
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -162,6 +170,15 @@ class EmbeddedRoot(tk.Tk):
             if 'language' in message:
                 self.language = message['language']
                 self.on_language(message['language'])
+            if 'sound' in message:
+                self.sound = bool(message['sound'])
+                self.on_sound(self.sound)
+            if 'pin_game' in message:
+                self.pin_game = bool(message['pin_game'])
+                self.on_pin_game(self.pin_game)
+            if 'topmost' in message:
+                self.topmost = bool(message['topmost'])
+                self.on_topmost(self.topmost)
             if 'blocked' in message:
                 self.blocked = message['blocked']
             if message.get('close'):

@@ -531,6 +531,19 @@ class Vision:
             return None
         return x + tw // 2, y + th // 2
 
+    def diagnose(self, img):
+        """Top 5 điểm so khớp mẫu trên `img` cho dòng [diag] khi dừng vì lỗi."""
+        checks = (('title', TITLE_REGION),
+                  ('crafting_label', CRAFTING_LABEL_REGION),
+                  ('upgrade_header', UPGRADE_HEADER_REGION),
+                  ('tap_close', TAP_CLOSE_REGION),
+                  ('storage_title', STORAGE_TITLE_REGION),
+                  ('challenge_title', CHALLENGE_TITLE_REGION),
+                  ('request_tab', REQUEST_TAB_REGION),
+                  ('levelup_title', LEVELUP_TITLE_REGION))
+        scored = sorted(((self.best(img, self.t[k], reg)[0], k) for k, reg in checks), reverse=True)
+        return ' '.join(f'{k}={s:.2f}' for s, k in scored[:5])
+
     def popup(self, img):
         """Popup đã biết đang mở (dòng "Tap to close." và tiêu đề đều sáng), hoặc None (kể cả khi popup đã biết bị một
         hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot dừng, không chạm). Popup Request: tab "Daily Delivery"
@@ -899,6 +912,7 @@ class ForgeBot:
         self._fever_tired_misses = 0  # số cú bấm FEVER liên tiếp game bỏ qua vì Artena mệt; về 0 khi Fever bật
         self._recent = collections.deque(maxlen=RECENT_FRAMES)
         self._recent_at = 0.0
+        self._slow_logged_at = 0.0
         os.makedirs(LOGS, exist_ok=True)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
@@ -1008,6 +1022,16 @@ class ForgeBot:
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
         if img is not None:
             imwrite(path, img)
+            raw = getattr(self.win, 'last_raw', None)
+            if raw is not None and raw.shape[:2] != img.shape[:2]:
+                imwrite(path[:-4] + '_raw.png', raw)
+            try:
+                fh, fw = img.shape[:2]
+                raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None else ''
+                scores = self.vision.diagnose(img) if getattr(self, 'vision', None) else ''
+                self.log(f'[diag] {tag} frame={fw}x{fh}{raw_part}' + (f' {scores}' if scores else ''))
+            except Exception:
+                pass
         return path
 
     def fail(self, key, tag, img=None, **kw):
@@ -1055,7 +1079,14 @@ class ForgeBot:
                     self.wait_restored()
                 deadline = time.time() + timeout
                 continue
+            t0 = time.perf_counter()
             img = self.win.capture()
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            if dt_ms > 500.0:
+                now = time.monotonic()
+                if now - self._slow_logged_at >= 5.0:
+                    self._slow_logged_at = now
+                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
             if img is not None:
                 if self.win.content_width() < MIN_CONTENT_W:
                     raise BotError(t('err_small', min=MIN_CONTENT_W))
@@ -2055,6 +2086,11 @@ class ForgeBot:
                     self.log(t('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
                                touch=m.get('touch', 'input')))
                 self.win.on_fallback = lambda old, new: self.log(t('log_emu_fallback', old=old, new=new), 'warn')
+            try:
+                self.trace(f'start window={self.win.content_width()}px check_every={self.cfg.check_every} '
+                           f'max_min={self.cfg.max_minutes} tap_delay={self.cfg.tap_delay} tap_offset={self.cfg.tap_offset}')
+            except Exception:
+                pass
             self._loop()
         except Finished as e:
             self.outcome, self.result = 'done', str(e)

@@ -406,6 +406,22 @@ class ZipTest(Fake):
         self.assertEqual(mine, sorted(old[-(report.KEEP_REPORTS - 1):] + [os.path.basename(path)]))
         self.assertTrue(all(name in left for name in others), left)
 
+    def test_hub_logs_included_and_scrubbed_when_present(self):
+        hub_logs = os.path.join(os.path.dirname(os.path.abspath(self.data)), 'logs')
+        os.makedirs(hub_logs, exist_ok=True)
+        with open(os.path.join(hub_logs, 'hub.log'), 'w', encoding='utf-8') as f:
+            f.write(f'hub error at {self.tmp}\n')
+        with open(os.path.join(hub_logs, 'secret-shop.log'), 'w', encoding='utf-8') as f:
+            f.write('child stderr line\n')
+        with open(os.path.join(hub_logs, 'secret-shop.prev.log'), 'w', encoding='utf-8') as f:
+            f.write('')
+        path = report.make_zip(self.ctx(), False)
+        with zipfile.ZipFile(path) as z:
+            self.assertIn('logs/hub/hub.log', z.namelist())
+            self.assertIn('logs/hub/secret-shop.log', z.namelist())
+            self.assertNotIn('logs/hub/secret-shop.prev.log', z.namelist())
+            self.assertIn('child stderr line', z.read('logs/hub/secret-shop.log').decode())
+
 
 # ------------------------------------------------------------ chữ, cài đặt, phiên bản, mở đường dẫn
 class TextTest(Fake):

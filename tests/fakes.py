@@ -27,6 +27,9 @@ class FakeHub(hub_link.EmbeddedRoot):
         self.attributes('-alpha', 0.01)
         self.theme, self.on_theme = 'light', lambda value: None
         self.language, self.on_language = lang, lambda value: None
+        self.sound, self.on_sound = None, lambda value: None
+        self.pin_game, self.on_pin_game = None, lambda value: None
+        self.topmost, self.on_topmost = None, lambda value: None
         self.blocked, self.gone = None, False
         self._on_close, self._sent, self.messages = self.destroy, {}, []
 

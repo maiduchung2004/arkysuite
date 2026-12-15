@@ -411,6 +411,15 @@ def main():
     good = 2 <= len(jpgs) <= rbsc.RECENT_FRAMES and said and jpgs == sorted(jpgs)
     print('OK  ' if good else 'FAIL', 'lỗi -> lưu ảnh trước lỗi:', f'{len(jpgs)} ảnh, nhật ký có thư mục: {said}')
     ok &= good
+    # save_debug ghi dòng [diag] kèm điểm nhận diện và lưu *_raw.png khi last_raw khác base
+    raw_logs = []
+    win.last_raw = rbsc.np.zeros((1080, 1920, 3), rbsc.np.uint8)
+    diag_bot = RepeatBot(win, Settings(runs=1), on_log=lambda m, _l: raw_logs.append(m))
+    p = diag_bot.save_debug(rbsc.np.zeros((rbsc.BASE_H, rbsc.BASE_W, 3), rbsc.np.uint8), 'unknown_screen')
+    diag_ok = os.path.isfile(p[:-4] + '_raw.png') and any(
+        '[diag] unknown_screen frame=960x540 raw=1920x1080' in m for m in raw_logs)
+    print('OK  ' if diag_ok else 'FAIL', 'save_debug ghi [diag] và *_raw.png:', raw_logs[-1:])
+    ok &= diag_ok
     # không lỗi thì không lưu
     win = FakeWindow()
     bot, logs = run(win, runs=1)
