@@ -235,6 +235,9 @@ def build_checks(results):
 # ------------------------------------------------------------------ cài đặt
 def settings_checks(results):
     a = open_app('en')
+    results.append(('cài mới: ô ngưỡng bán mặc định 30',
+                    forge.Settings().sell_at == 30 and a.sell_at_var.get() == '30',
+                    f'{forge.Settings().sell_at!r} {a.sell_at_var.get()!r}'))
     flips = {'sell': False, 'upgrade': True, 'challenge': False, 'fever': False, 'missions': False}
     for attr, value in flips.items():
         a.task_vars[attr].set(value)

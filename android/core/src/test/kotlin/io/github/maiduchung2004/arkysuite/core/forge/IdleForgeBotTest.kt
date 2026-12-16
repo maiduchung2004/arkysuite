@@ -139,6 +139,11 @@ class IdleForgeBotTest {
     }
 
     @Test
+    fun sellAt_defaultIs30() {
+        assertEquals(30, ForgeSettings().sellAt)
+    }
+
+    @Test
     fun sellAt_sellOff_noSell() {
         val r = run(FakeForge(count = 200, full = true), 5_000, settings = s(sell = false, upgrade = false, sellAt = 100))
         assertEquals(r.toString(), emptyList<String>(), r.acts)

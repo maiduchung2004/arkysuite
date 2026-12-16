@@ -612,9 +612,15 @@ def logged(logs, text):
 
 ONLY_SELL = dict(upgrade=False, challenge=False, fever=False, missions=False, claim_requests=False)
 win = FakeWindow(count=300)
-bot, logs = run(win, timeout=1.5, **ONLY_SELL)
-check('sell_at 0 (default): 300/380 not full -> no tap', acts(win) == [] and bot.sold == 0 and bot.outcome == 'stopped',
+bot, logs = run(win, timeout=1.5, sell_at=0, **ONLY_SELL)
+check('sell_at 0: 300/380 not full -> no tap', acts(win) == [] and bot.sold == 0 and bot.outcome == 'stopped',
       f'{acts(win)} {bot.result}')
+win = FakeWindow(count=30)
+bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, **ONLY_SELL)
+check('sell_at 30 (default): 30/380 -> storage, Sell All once',
+      Settings().sell_at == 30 and acts(win) == ['storage', 'sell_all'] and win.sells == 1 and bot.sold == 1
+      and clean(win) and logged(logs, t('log_storage_at', n=30, limit=30)) and bot.outcome == 'stopped',
+      f'{acts(win)} {logs} {bot.result}')
 win = FakeWindow(count=150)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, sell_at=100, **ONLY_SELL)
 check('sell_at 100: 150/380 -> storage, Sell All once, logged with the count',

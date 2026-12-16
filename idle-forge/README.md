@@ -26,8 +26,8 @@ the right.
    [emulator guide](../secret-shop/README.md#emulators)), then open the **Artena's Idle Forge** event screen in the game.
 2. Under **Tasks**, choose your **Server** first (default Global): the tool uses it to know when Requests start again
    each day. Then turn on what the tool should do (all are on by default).
-   Optional: **Sell at (items)**, below the task switches, sells as soon as the storage holds that many items (blank = only
-   when it is full; it works only while **Sell items** is on).
+   Optional: **Sell at (items)**, below the task switches, sells as soon as the storage holds that many items (default 30;
+   blank = only when it is full; it works only while **Sell items** is on).
 3. Optional: **Check every (seconds)** (default 5) and **Stop after (minutes)** (blank = no limit).
 4. Press **Start**. The tool keeps working until you press **Stop** or **F9**.
 
@@ -41,7 +41,7 @@ stays quiet. The progress bar shows only when **Stop after (minutes)** is set. T
 | Task | What the tool does |
 |---|---|
 | Sell items | When the storage box at the bottom right shows **Full**, it opens Storage, presses **Sell All** and closes the popup. If the game ignores the tap on the storage box or on **Sell All** (nothing changes), the tool taps it again (see *Safety*) |
-| Sell at (items) | Also sells when the count on the storage box (for example *100/380*) reaches this number. Blank or 0: only when the storage is full. While flying numbers cover the count, the tool cannot read it and simply looks again later |
+| Sell at (items) | Also sells when the count on the storage box (for example *100/380*) reaches this number (default 30). Blank or 0: only when the storage is full. While flying numbers cover the count, the tool cannot read it and simply looks again later |
 | Buy upgrades | When the **Upgrade** button shows the orange arrow, it opens the panel and buys the first card with an orange arrow, waits for the list to settle, and repeats until no card has one; then it closes the panel |
 | Challenge | When the 4 dots under **Challenge** are green and all upgrades are bought (no orange arrow on **Upgrade**, or **Buy upgrades** is off), it opens the popup and presses **Challenge** only if the button is lit; otherwise it closes the popup and looks again later. During the Challenge it clicks nothing. If the Challenge is won, it presses **Confirm**; if it is lost, it presses **Back** (never **Retry**) and tries again after 1 minute, once all upgrades are bought |
 | FEVER | Presses the **FEVER** ring when it shows 100% and Artena still has at least about a quarter of her stamina (the game ignores FEVER while she is tired) |

@@ -827,7 +827,7 @@ class Vision(VisionMixin):
 @dataclass
 class Settings:
     sell: bool = True                    # kho đầy ("Full") thì bán hết (Sell All)
-    sell_at: int = 0                     # kho có từ ngần ấy món thì bán luôn, không chờ "Full" (0 = chỉ khi "Full")
+    sell_at: int = 30                    # kho có từ ngần ấy món thì bán luôn, không chờ "Full" (mặc định 30; 0 = chỉ khi "Full")
     upgrade: bool = True                 # mua nâng cấp tới khi không còn thẻ mua được
     challenge: bool = True               # đủ 4/4 điều kiện và nút sáng thì bấm Challenge
     fever: bool = True                   # vòng FEVER đủ 100% thì bấm
