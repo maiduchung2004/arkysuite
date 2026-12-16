@@ -464,7 +464,9 @@ class BattleBot(
             throw fail(StopReason.BATTLE_UNKNOWN, "not_ready", firstImg)
         }
         if (first == BattleScreen.READY && vision.autoCheck(firstImg) == "off" && !settings.autoOn) {
-            throw fail(StopReason.BATTLE_AUTO, "auto_off_start", firstImg)
+            if (waitFor(AUTO_CONFIRM) { vision.screen(it) != BattleScreen.READY || vision.autoCheck(it) != "off" } == null) {
+                throw fail(StopReason.BATTLE_AUTO, "auto_off_start", firstImg)
+            }
         }
         emit()
         var warnedNoSupporter = false
@@ -607,7 +609,12 @@ class BattleBot(
                     BattleScreen.READY -> {
                         val auto = vision.autoCheck(img)
                         if (auto == "off") {
-                            if (!settings.autoOn) throw fail(StopReason.BATTLE_AUTO, "auto_off", img)
+                            if (!settings.autoOn) {
+                                if (waitFor(AUTO_CONFIRM) { vision.screen(it) != BattleScreen.READY || vision.autoCheck(it) != "off" } == null) {
+                                    throw fail(StopReason.BATTLE_AUTO, "auto_off", img)
+                                }
+                                continue
+                            }
                             ensureReadyAuto(img)
                             continue
                         }
@@ -762,13 +769,14 @@ class BattleBot(
         const val ACT_ATTEMPTS = 3
         const val GONE_HOLD = 600L
         val GONE_HOLD_MS: Map<BattleScreen, Long> = mapOf(
-            BattleScreen.READY to 1_500L,
+            BattleScreen.READY to 1_000L,
             BattleScreen.STORY_TEAM to 1_500L,
-            BattleScreen.RESULT to 1_200L,
+            BattleScreen.RESULT to 800L,
         )
+        const val AUTO_CONFIRM = 500L
         const val STORY_TEAM_LEFT_HOLD = 2_000L
         const val CLEAR_FIRST = 350L
-        const val CLEAR_DELAY = 1_500L
+        const val CLEAR_DELAY = 1_000L
         const val CLEAR_TAPS = 8
         const val POPUP_TAPS = 8
         const val SERVER_TIMEOUT = 12_000L

@@ -29,6 +29,7 @@ from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
 import report                                       # noqa: E402  (Báo lỗi / Góp ý: chỉ dùng thư viện có sẵn)
 import support                                      # noqa: E402
+from flat_menu import FlatMenu                      # noqa: E402
 from report import log_tail, mix, rgb, version_tuple    # noqa: E402  (tests gọi hub.<tên>)
 
 TITLE = 'Arkysuite'
@@ -404,8 +405,11 @@ class Hub:
         self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
         self.manual, self.manual_job = None, None   # Kiểm tra bản cập nhật (menu dưới Arky): 'checking' / 'latest' / 'news'
         self.lang_var = tk.StringVar(root, self.cfg['language'])
-        self.version_label = tk.Label(self.menu, text=f'v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2')
+        self.version_label = tk.Label(self.menu, text=f'\u2699  v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2',
+                                      padx=self.px(10), pady=self.px(3), highlightthickness=1)
         self.version_label.bind('<Button-1>', self.version_menu)
+        self.version_label.bind('<Enter>', lambda _e: self._paint_version(True))
+        self.version_label.bind('<Leave>', lambda _e: self._paint_version(False))
         self.bubble = tk.Canvas(self.menu, width=self.px(BUBBLE[0]), height=self.px(BUBBLE[1]), highlightthickness=0, bd=0)
         self.bubble_back = self.bubble.create_image(0, 0, anchor='nw')
         self.news = self.bubble.create_text(self.px(12), self.px(11), anchor='nw', font=(FONT + ' Semibold', 9))
@@ -464,7 +468,7 @@ class Hub:
         self.menu.configure(bg=c['menu'])
         self.menu.winfo_children()[0].configure(bg=c['menu'])
         self.arky.configure(bg=c['menu'])
-        self.version_label.configure(bg=c['menu'], fg=c['muted'])
+        self._paint_version(False)
         self.bubble.configure(bg=c['menu'])
         self.bubble.itemconfigure(self.news, fill=c['fg'])
         self.news_close.configure(bg=c['panel'], fg=c['muted'], activebackground=c['panel'])
@@ -597,14 +601,22 @@ class Hub:
         self.save()
         self.show_news()
 
+    def _paint_version(self, hover):
+        c = self.colors
+        bg = c['hover'] if hover else mix(c['menu'], c['hover'], 0.45)
+        fg = c['fg'] if hover else c['muted']
+        bd = mix(c['menu'], c['fg'], 0.35 if hover else 0.18)
+        self.version_label.configure(bg=bg, fg=fg, highlightbackground=bd, highlightcolor=bd)
+
     def version_menu(self, event):
         c = self.colors
-        menu = tk.Menu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                       selectcolor=c['fg'])
+        bd = mix(c['menu'], c['fg'], 0.28)
+        menu = FlatMenu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                        selectcolor=c['fg'], border=bd)
         menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
         menu.add_separator()
-        languages = tk.Menu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                            selectcolor=c['fg'])
+        languages = FlatMenu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                             selectcolor=c['fg'], border=bd)
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)

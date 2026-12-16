@@ -723,6 +723,22 @@ def main():
         FRAMES['ready'] = saved_ready
         FRAMES['battle'] = saved_battle
         arb.BATTLE_AUTO_EVERY = saved_every
+
+    # 25) màn Ready vừa fade-in trả auto_check='off' ở khung đầu rồi sang 'no_supporter': không báo giả err_auto_off
+    win = FakeWindow()
+    orig_auto = arb.Vision.auto_check
+    calls = [0]
+    def fade_auto(self, im):
+        calls[0] += 1
+        return 'off' if calls[0] == 1 else 'no_supporter'
+    arb.Vision.auto_check = fade_auto
+    try:
+        bot, _ = run(win, runs=1, auto_always_on=False)
+        good = bot.outcome == 'done' and bot.runs_done == 1 and calls[0] >= 2
+        print('OK  ' if good else 'FAIL', 'Ready fade-in auto_off guard:', bot.outcome, bot.runs_done, calls[0], bot.result)
+        ok &= good
+    finally:
+        arb.Vision.auto_check = orig_auto
     return ok
 
 

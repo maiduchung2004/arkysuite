@@ -167,11 +167,12 @@ SETTLE = {'result': 0.8}   # chờ ngần ấy giây sau khi màn hiện rồi m
 ACT_RETRY_STATE = {'result': 1.5, 'stage': 2.0, 'try_again': 1.8, 'supporter': 1.8}
 SETTLE_DEFAULT = 0.08
 GONE_HOLD = 0.6             # rời sang màn lạ: màn cũ phải biến mất liên tục ngần ấy giây
-GONE_HOLD_STATE = {'ready': 1.5, 'story_team': 1.5, 'result': 1.2}   # riêng Start / Confirm MVP giữ lâu hơn để tránh hiệu ứng chạm che nút
+GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8}   # riêng Start / Confirm MVP giữ lâu hơn để tránh hiệu ứng chạm che nút
+AUTO_CONFIRM = 0.5          # chờ xác nhận ngắn trước khi kết luận AUTO tắt (tránh màn Ready đang fade-in)
 STORY_TEAM_LEFT_HOLD = 2.0  # màn Story Team: chờ khác 'story_team' liên tục ngần ấy giây (tránh hiệu ứng thanh kiếm mở đầu)
 # màn CLEAR: chạm lần đầu sau ngần ấy giây. Đo 26/11: chạm lúc 0.49 / 0.63 / 0.89 s đều được nhận (6/6); 0.35 -> ~0.5 s
 CLEAR_FIRST = 0.35
-CLEAR_DELAY = 1.5          # ... chưa qua màn thì chạm lại sau mỗi ngần ấy giây
+CLEAR_DELAY = 1.0          # ... chưa qua màn thì chạm lại sau mỗi ngần ấy giây
 LOOP_SLEEP = 0.1           # nghỉ giữa hai lần xem màn hình khi không có thao tác
 BATTLE_SLEEP = 0.15        # đang đánh: xem màn hình mỗi 0.15 s để thấy CLEAR / Skip sớm hơn mà vẫn nhẹ máy
 CLEAR_TAPS = 8
@@ -1175,7 +1176,8 @@ class RepeatBot:
                          'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
         if first == 'ready' and v.auto_check(img) == 'off' and not self.cfg.auto_always_on:
-            raise BotError(t('err_auto_off_start'))
+            if self.wait_for(lambda im: v.screen(im) != 'ready' or v.auto_check(im) != 'off', AUTO_CONFIRM) is None:
+                raise BotError(t('err_auto_off_start'))
         warned_no_supporter = False
         story_mode = self.cfg.mode == 'story'
         need_next = False                       # chế độ Cốt truyện: vừa qua 1 bàn, cần sang bàn kế tiếp ở màn stage
@@ -1295,7 +1297,11 @@ class RepeatBot:
                     auto = v.auto_check(img)
                     if auto == 'off':
                         if not self.cfg.auto_always_on:
-                            raise BotError(t('err_auto_off'))
+                            if self.wait_for(
+                                lambda im: v.screen(im) != 'ready' or v.auto_check(im) != 'off', AUTO_CONFIRM
+                            ) is None:
+                                raise BotError(t('err_auto_off'))
+                            continue
                         self.ensure_ready_auto(img)
                         continue
                     if auto == 'no_supporter' and not warned_no_supporter:

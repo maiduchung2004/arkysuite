@@ -269,6 +269,17 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(8, 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
+        log_bottom = ttk.Frame(tab, padding=(6, 4))
+        log_bottom.pack(side='bottom', fill='x')
+        self._copied_job = None
+        self.log_copied_label = ttk.Label(log_bottom, text='', style='Muted.TLabel')
+        self.log_copied_label.pack(side='left')
+        log_actions = ttk.Frame(log_bottom)
+        log_actions.pack(side='right')
+        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log), 'btn_copy_log')
+        self.copy_log_btn.pack(side='left')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
+        self.clear_log_btn.pack(side='left', padx=(6, 0))
         self.log_box = tk.Text(tab, height=8, width=48, state='disabled', font=(FONT, 9), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
@@ -893,6 +904,23 @@ class App:
         else:
             text = t('hist_pick') if self.history_reasons else ''
         self.history_reason.config(text=text)
+
+    def copy_log(self):
+        text = self.log_box.get('1.0', 'end-1c').strip()
+        if not text:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.log_copied_label.config(text=t('log_copied'))
+        if self._copied_job:
+            self.root.after_cancel(self._copied_job)
+        self._copied_job = self.root.after(2000, lambda: self.log_copied_label.config(text=''))
+
+    def clear_log(self):
+        self._showing_hint = False
+        self.log_box.configure(state='normal')
+        self.log_box.delete('1.0', 'end')
+        self.log_box.configure(state='disabled')
 
     def open_logs(self):
         os.makedirs(LOGS, exist_ok=True)

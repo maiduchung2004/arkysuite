@@ -7,6 +7,8 @@ import tkinter as tk
 import webbrowser
 from tkinter import ttk
 
+from flat_menu import FlatMenu, mix_color
+
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'
 SPONSOR_URL = ''     # https://github.com/sponsors/maiduchung2004 khi GitHub duyệt xong (07/12 vẫn chờ); để trống: "coming soon"
 QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'donate_qr.png')
@@ -39,8 +41,8 @@ def open_repo():
 def popup_menu(button, colors):
     """Menu nhỏ ngay dưới nút, cùng màu với menu dưới Arky; mục mờ dùng màu 'disabled'."""
     c = colors
-    return tk.Menu(button, tearoff=0, bd=0, bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                   disabledforeground=c['disabled'])
+    return FlatMenu(button, tearoff=0, bd=0, bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                    disabledforeground=c['disabled'], border=mix_color(c['card'], c['fg'], 0.28))
 
 
 def show_menu(menu, button):
