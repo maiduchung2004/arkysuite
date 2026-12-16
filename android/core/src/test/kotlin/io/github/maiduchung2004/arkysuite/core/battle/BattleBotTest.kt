@@ -367,6 +367,30 @@ class BattleBotTest {
     }
 
     @Test
+    fun autoOff_fadeInRecovers_doesNotFail() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.autoState = "off"
+        var ticks = 0
+        f.onTick = {
+            if (++ticks == 1) f.autoState = "no_supporter"
+            else if (f.screen == null && ticks >= 3) f.screen = BattleScreen.CLEAR
+        }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> f.screen = null
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
+                else -> {}
+            }
+        }
+        var stats = BattleStats()
+        val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), onStats = { stats = it }, vision = f.vision)
+        assertEquals(StopReason.BATTLE_DONE, bot.run())
+        assertEquals(1, stats.runs)
+        assertFalse(bot.failed)
+    }
+
+    @Test
     fun stop_finishesCurrentBattle_stopNow_stopsImmediately() {
         // Graceful stop(): finishes battle and stops after RESULT Confirm
         val f1 = FakeBattle(BattleScreen.READY)

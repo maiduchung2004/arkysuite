@@ -347,6 +347,9 @@ STRINGS = {
               'Tool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.'},
     # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
+    'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
+    'btn_clear_log': {'en': 'Clear', 'vi': 'Xóa'},
+    'log_copied': {'en': 'Copied', 'vi': 'Đã sao chép'},
     'tab_history': {'en': 'History', 'vi': 'Lịch sử'},
     'col_started': {'en': 'Started', 'vi': 'Bắt đầu'},
     'col_min': {'en': 'Min', 'vi': 'Phút'},

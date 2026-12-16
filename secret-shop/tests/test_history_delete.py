@@ -311,15 +311,15 @@ def ui_tests(results):
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
         own_menus = [w for w in tree.winfo_children() if isinstance(w, tk.Menu)]
-        results.append(('chuột phải vào một dòng -> chọn dòng đó; menu chỉ có Delete (Del); một menu dùng lại',
+        results.append(('chuột phải vào một dòng -> chọn dòng đó; menu chỉ có Delete (không Del); một menu dùng lại',
                         bool(box) and tree.selection() == (rows[1],) and len(own_menus) == 1 and len(menus) == 2
-                        and menus[0] == [(a_t('btn_hist_delete'), 'normal', 'Del')], f'{box}, {menus[:1]}'))
+                        and menus[0] == [(a_t('btn_hist_delete'), 'normal', '')], f'{box}, {menus[:1]}'))
         tree.selection_set(rows[:2])
         pump(a.root, 0.1)
         if box:
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))      # dòng 2 đã nằm trong lựa chọn
         results.append(('chọn 2 dòng rồi bấm phải -> giữ lựa chọn, menu "Delete 2 runs"',
-                        len(tree.selection()) == 2 and menus[-1] == [(a_t('menu_hist_delete_n', n=2), 'normal', 'Del')],
+                        len(tree.selection()) == 2 and menus[-1] == [(a_t('menu_hist_delete_n', n=2), 'normal', '')],
                         str(menus[-1])))
         tree.selection_set(())
         pump(a.root, 0.1)
