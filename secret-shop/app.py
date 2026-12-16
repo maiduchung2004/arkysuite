@@ -429,6 +429,17 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(8, 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
+        log_bottom = ttk.Frame(tab, padding=(6, 4))
+        log_bottom.pack(side='bottom', fill='x')
+        self._copied_job = None
+        self.log_copied_label = ttk.Label(log_bottom, text='', style='Muted.TLabel')
+        self.log_copied_label.pack(side='left')
+        log_actions = ttk.Frame(log_bottom)
+        log_actions.pack(side='right')
+        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log), 'btn_copy_log')
+        self.copy_log_btn.pack(side='left')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
+        self.clear_log_btn.pack(side='left', padx=(6, 0))
         self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=(FONT, 9), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
@@ -1378,6 +1389,22 @@ class App:
         except Exception:                   # cửa sổ đang đóng...: lỗi đã nằm trong app_error.log
             pass
 
+    def copy_log(self):
+        text = self.log_box.get('1.0', 'end-1c').strip()
+        if not text:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.log_copied_label.config(text=t('log_copied'))
+        if self._copied_job:
+            self.root.after_cancel(self._copied_job)
+        self._copied_job = self.root.after(2000, lambda: self.log_copied_label.config(text=''))
+
+    def clear_log(self):
+        self.log_box.config(state='normal')
+        self.log_box.delete('1.0', 'end')
+        self.log_box.config(state='disabled')
+
     def open_data_folder(self):
         os.makedirs(e7bot.DATA, exist_ok=True)
         try:
@@ -1647,13 +1674,14 @@ class App:
         self.update_history_buttons()
         c = self.skin.colors
         if self.history_popup is None:          # một menu dùng lại (mỗi lần bấm phải không tạo thêm widget)
-            self.history_popup = tk.Menu(self.history, tearoff=0, bd=0)
+            from flat_menu import FlatMenu
+            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
         menu = self.history_popup
         menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                    disabledforeground=c['disabled'])          # theo màu nền hiện tại
+                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))          # theo màu nền hiện tại
         menu.delete(0, 'end')
         label = t('menu_hist_delete_n', n=len(selected)) if len(selected) > 1 else t('btn_hist_delete')
-        menu.add_command(label=label, command=self.delete_selected_history, accelerator='Del',
+        menu.add_command(label=label, command=self.delete_selected_history,
                          state='disabled' if self.bot else 'normal')
         try:
             menu.tk_popup(event.x_root, event.y_root)
