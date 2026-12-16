@@ -25,8 +25,8 @@ Trước khi bắt đầu, cần có nâng cấp **Auto Forging** trong sự ki�
    **Artena's Idle Forge** trong game.
 2. Ở mục **Việc cần làm**, chọn **Máy chủ** trước (mặc định Global): tool dùng nó để biết lúc Request bắt đầu lại mỗi
    ngày. Sau đó bật những việc muốn tool làm (mặc định bật hết).
-   Tuỳ chọn: ô **Bán khi kho có (món)**, nằm dưới các công tắc việc cần làm, bán ngay khi kho có đủ số món đó (để trống = chỉ
-   bán khi kho đầy; chỉ dùng được khi bật **Bán đồ**).
+   Tuỳ chọn: ô **Bán khi kho có (món)**, nằm dưới các công tắc việc cần làm, bán ngay khi kho có đủ số món đó (mặc định 30;
+   để trống = chỉ bán khi kho đầy; chỉ dùng được khi bật **Bán đồ**).
 3. Tuỳ chọn: **Kiểm tra mỗi (giây)** (mặc định 5) và **Dừng sau (phút)** (để trống = không giới hạn).
 4. Bấm **Bắt đầu**. Tool làm việc tới khi bấm **Dừng** hoặc **F9**.
 
@@ -40,7 +40,7 @@ trên thanh tác vụ; khi bạn tự bấm dừng thì tool im lặng. Thanh ti
 | Việc | Tool làm gì |
 |---|---|
 | Bán đồ | Khi ô kho ở góc dưới bên phải hiện **Full**, tool mở Storage, bấm **Sell All** rồi đóng popup. Nếu game bỏ qua cú bấm vào ô kho hoặc nút **Sell All** (màn hình không đổi gì), tool bấm lại (xem mục *An toàn*) |
-| Bán khi kho có (món) | Bán cả khi số đồ trên ô kho (ví dụ *100/380*) đạt số này. Để trống hoặc 0: chỉ bán khi kho đầy. Lúc số bay lên che dòng số, tool không đọc được và chỉ xem lại sau |
+| Bán khi kho có (món) | Bán cả khi số đồ trên ô kho (ví dụ *100/380*) đạt số này (mặc định 30). Để trống hoặc 0: chỉ bán khi kho đầy. Lúc số bay lên che dòng số, tool không đọc được và chỉ xem lại sau |
 | Mua nâng cấp | Khi nút **Upgrade** có mũi tên cam, tool mở bảng, mua thẻ đầu tiên có mũi tên cam, chờ danh sách đứng yên rồi lặp lại tới khi không thẻ nào còn mũi tên; sau đó đóng bảng |
 | Challenge | Khi 4 chấm dưới **Challenge** đều xanh và đã mua hết nâng cấp (nút **Upgrade** hết mũi tên cam, hoặc đã tắt **Mua nâng cấp**), tool mở popup và chỉ bấm **Challenge** nếu nút đang sáng; nếu không, tool đóng popup và xem lại sau. Trong lúc đánh Challenge tool không bấm gì. Thắng thì bấm **Confirm**; thua thì bấm **Back** (không bao giờ bấm **Retry**) và đánh lại sau 1 phút, khi đã mua hết nâng cấp |
 | FEVER | Bấm vòng **FEVER** khi hiện 100% và Artena còn ít nhất khoảng 1/4 thể lực (game bỏ qua FEVER lúc Artena mệt) |
