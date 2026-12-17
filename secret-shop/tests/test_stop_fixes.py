@@ -19,6 +19,7 @@ def fake_bot(stop_when=None, adb=False):
     trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
     khi bấm Confirm)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.limits = e7bot.Limits()
     bot.adb = adb
     bot.win = None
     bot._stop = __import__('threading').Event()
@@ -63,6 +64,9 @@ def fake_bot(stop_when=None, adb=False):
         bot.settle_first_frame = k.get('first_frame')
         if stop_when == 'settle' and point == e7bot.REFRESH_CONFIRM:
             bot.stop()
+        if stop_when == 'time' and point == e7bot.REFRESH_CONFIRM:
+            bot.limits.max_minutes = 1
+            bot.stats.start -= 60
     bot.wait_settled = wait_settled
     clicks = []
 
@@ -123,6 +127,8 @@ def run(action, stop_when, adb=False):
         else:
             bot.buy('covenant', 300, 0.95)
         out = 'done'
+    except e7bot.ShopTimeUp:
+        out = 'time'
     except e7bot.StopRequested:
         out = 'stopped'
     finally:
@@ -132,6 +138,10 @@ def run(action, stop_when, adb=False):
 
 def main():
     results = []
+    out, clicks, bot = run('refresh', 'time')
+    results.append(('Hết giờ giữa popup refresh -> hủy, không tiêu Skystone',
+                    out == 'time' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
+                    and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('refresh', 'before')
     results.append(('Dừng trước khi refresh -> không bấm gì, không tốn Skystone',
                     out == 'stopped' and not clicks and bot.stats.refreshes == 0, f'{out}, {clicks}'))

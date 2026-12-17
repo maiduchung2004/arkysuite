@@ -51,12 +51,14 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
+import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
@@ -64,6 +66,7 @@ import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
 import java.io.File
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Permission checks shared by the main screen and onboarding (SPEC 5.3 step 1, 5.5). */
 object Perms {
@@ -106,9 +109,6 @@ class MainActivity : AppCompatActivity() {
     private val tabViews = mutableMapOf<Tab, Pair<View, TextView>>()
 
     // Inline Shop settings references (kept while on SHOP tab)
-    private var maxRefreshesField: EditText? = null
-    private var budgetField: EditText? = null
-    private var skyEquivView: TextView? = null
     private var topAppView: TextView? = null
     private lateinit var toolTitle: TextView
 
@@ -665,8 +665,6 @@ class MainActivity : AppCompatActivity() {
         // Autosave: keep what was typed in a field that still has the focus (tab, tool or section change).
         flushSettings(showErrors = false)
         autoFields.clear()
-        maxRefreshesField = null
-        budgetField = null
         contentCol.removeAllViews()
         logView = null
         when (currentTab) {
@@ -745,34 +743,39 @@ class MainActivity : AppCompatActivity() {
         contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 10f)))
 
         // 3. Inline settings card of the selected tool
-        val cfg = when (Prefs.tool(this)) {
+        val tool = Prefs.tool(this)
+        val shop = tool == Tool.SECRET_SHOP
+        val cfg = when (tool) {
             Tool.IDLE_FORGE -> forgeSettingsCard()
             Tool.REPEAT_BATTLE -> battleSettingsCard()
             Tool.SECRET_SHOP -> shopSettingsCard(s)
         }
-        contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 10f)))
+        cfg.addView(Ui.divider(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            Ui.dp(this, 1f)).apply { topMargin = Ui.dp(this@MainActivity, 10f) })
 
-        // 4. Collapsible Advanced & About card (sharing and deleting diagnostics are on the Log and History tabs)
-        val adv = Ui.card(this)
-        val advHead = Ui.row(this)
-        advHead.addView(TextView(this).apply {
-            text = "${getString(R.string.sec_advanced)} · ${getString(R.string.sec_about)}"
-            // the size of the section headings inside it (Ui.section), so the card title is not the smaller one
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            typeface = Typeface.DEFAULT_BOLD
-        }, Ui.weight())
-        advHead.addView(TextView(this).apply {
-            text = if (advancedExpanded) "▴" else "▾"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)       // as large as the title next to it
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
-        })
-        advHead.setOnClickListener { advancedExpanded = !advancedExpanded; renderTab() }
-        advHead.minimumHeight = Ui.dp(this, 48f)   // touch target
-        adv.addView(advHead, Ui.matchWrap())
+        // Advanced is a full-width settings row, with its details inside the same card.
+        val advancedTitle = "${getString(R.string.sec_advanced)} · ${getString(R.string.sec_about)}"
+        val advHead = Ui.button(this, advancedTitle, outlined = true) {
+            advancedExpanded = !advancedExpanded
+            renderTab()
+        }.apply {
+            minHeight = Ui.dp(this@MainActivity, 48f)
+            iconSize = Ui.dp(this@MainActivity, 24f)
+            iconPadding = Ui.dp(this@MainActivity, 8f)
+            iconGravity = MaterialButton.ICON_GRAVITY_END
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            strokeWidth = 0
+            setPaddingRelative(0, paddingTop, 0, paddingBottom)
+            Ui.styleSectionHeading(this, shop)
+            iconTint = textColors
+            setIconResource(if (advancedExpanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
+            val stateRes = if (advancedExpanded) R.string.state_expanded else R.string.state_collapsed
+            ViewCompat.setStateDescription(this, getString(stateRes))
+        }
+        cfg.addView(advHead, Ui.matchWrap())
 
         if (advancedExpanded) {
-            adv.addView(Ui.body(this, getString(R.string.game_packages)), Ui.matchWrap(Ui.dp(this, 10f)))
+            cfg.addView(Ui.body(this, getString(R.string.game_packages)), Ui.matchWrap())
             val packagesField = EditText(this).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                     InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -786,17 +789,17 @@ class MainActivity : AppCompatActivity() {
                 val pkgs = GamePackages.parse(packagesField.text.toString()).ifEmpty { DEFAULT_GAME_PACKAGES }
                 saveShop { it.copy(gamePackages = pkgs) }
             }
-            adv.addView(packagesField, Ui.matchWrap())
-            adv.addView(Ui.note(this, getString(R.string.game_packages_hint)))
+            cfg.addView(packagesField, Ui.matchWrap())
+            cfg.addView(Ui.note(this, getString(R.string.game_packages_hint)))
             // hidden until the button is tapped: an empty line would add a gap above the About heading
             topAppView = Ui.note(this, "").apply { visibility = View.GONE }
-            adv.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
+            cfg.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
                 // No package while the service is off or has seen no window yet (the gate's NO_SIGNAL marker)
                 val top = if (TapService.topPackage == null) getString(R.string.top_app_none)
                     else A11yForegroundGate.topPackage()
                 topAppView?.apply { text = getString(R.string.look_top_app, top); visibility = View.VISIBLE }
             }, Ui.matchWrap(Ui.dp(this, 6f)))
-            adv.addView(topAppView)
+            cfg.addView(topAppView)
 
             val dndSwitch = MaterialSwitch(this).apply {
                 setText(R.string.opt_auto_dnd)
@@ -812,18 +815,23 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            adv.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
-            adv.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
+            cfg.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
+            cfg.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
 
-            adv.addView(Ui.section(this, getString(R.string.sec_about)))
-            adv.addView(Ui.body(this, "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"))
-            adv.addView(Ui.note(this, getString(R.string.about_tools)))
-            adv.addView(Ui.note(this, getString(R.string.about_unofficial)))
-            adv.addView(Ui.note(this, getString(R.string.about_license)))
-            adv.addView(Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) },
-                Ui.matchWrap(Ui.dp(this, 6f)))
+            cfg.addView(Ui.section(this, getString(R.string.sec_about), shop = shop))
+            val identity = "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"
+            cfg.addView(Ui.body(this, identity).apply { typeface = Typeface.DEFAULT_BOLD })
+            cfg.addView(Ui.note(this, getString(R.string.about_unofficial)))
+            cfg.addView(Ui.note(this, getString(R.string.about_license)))
+            val risk = Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) }
+            risk.strokeWidth = 0
+            risk.minHeight = Ui.dp(this, 48f)
+            risk.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            risk.setPaddingRelative(0, risk.paddingTop, 0, risk.paddingBottom)
+            cfg.addView(risk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        contentCol.addView(adv, Ui.matchWrap(Ui.dp(this, 10f)))
+        contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 10f)))
     }
 
     /** Asks first, like Clear history; the Delete button is red (it cannot be undone). The History cards lose their
@@ -846,7 +854,7 @@ class MainActivity : AppCompatActivity() {
     /** Secret Shop: items, limits and random timing. Every change saves itself (autosave). */
     private fun shopSettingsCard(s: io.github.maiduchung2004.arkysuite.core.bot.Settings): LinearLayout {
         val cfg = Ui.card(this)
-        val itemsHead = Ui.sectionRow(this, getString(R.string.box_items), firstInCard = true) {
+        val itemsHead = Ui.sectionRow(this, getString(R.string.box_items), firstInCard = true, shop = true) {
             Screens.helpDialog(this, R.string.title_limits_help, R.string.msg_limits_help)
         }
         itemsHead.addView(View(this), Ui.weight())
@@ -893,29 +901,69 @@ class MainActivity : AppCompatActivity() {
                 .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
         }
 
-        cfg.addView(Ui.section(this, getString(R.string.sec_refresh)))
-        val refreshes = numberField(s.limits.maxRefreshes)
-        maxRefreshesField = refreshes
-        autoField(refreshes, check = { badLimitText(refreshes) }) {
-            val v = parseCount(refreshes) ?: return@autoField
-            saveShop { st -> st.copy(limits = st.limits.copy(maxRefreshes = v)) }
+        cfg.addView(Ui.section(this, getString(R.string.sec_limits), shop = true))
+        val refreshes = numberField(s.limits.refreshCap)
+        val legacyZeroBudget = s.limits.skystoneBudget
+        // A saved budget below one refresh still allows scanning and buying the current list.
+        if (legacyZeroBudget > 0) refreshes.setText("0")
+        fun retainedBudget(): Int = if (refreshes.text.toString().trim() == "0") legacyZeroBudget else 0
+        var compactRefresh: Pair<String, Int>? = null
+        fun readRefresh(): Int? {
+            val text = refreshes.text.toString()
+            val compact = compactRefresh
+            return if (compact != null && text == compact.first) compact.second else parseCount(refreshes)
         }
-        val budget = numberField(s.limits.skystoneBudget)
-        budgetField = budget
-        autoField(budget, check = { badLimitText(budget) }) {
-            val v = parseCount(budget) ?: return@autoField
-            saveShop { st -> st.copy(limits = st.limits.copy(skystoneBudget = v)) }
+        fun showRefresh(editing: Boolean) {
+            val value = readRefresh() ?: return
+            if (editing) {
+                if (compactRefresh?.first == refreshes.text.toString()) {
+                    refreshes.setText(Fmt.number(value.toLong()))
+                    refreshes.setSelection(refreshes.length())
+                }
+                compactRefresh = null
+            } else if (value >= 1_000_000) {
+                val (short, rounded) = Fmt.compactNumber(value.toLong())
+                val label = if (rounded) getString(R.string.refresh_input_rounded, short) else short
+                compactRefresh = label to value
+                refreshes.setText(label)
+            }
         }
-        val refreshW = fitWidth(BUDGET_SAMPLE, refreshes, budget)
-        cfg.addView(labeledField(getString(R.string.lim_max_refreshes), refreshes, refreshW), Ui.matchWrap())
-        cfg.addView(labeledField(getString(R.string.skystone_budget), budget, refreshW), Ui.matchWrap())
-        skyEquivView = Ui.note(this, "")
-        cfg.addView(skyEquivView)
-        refreshes.doAfterTextChanged { updateSkyEquiv() }
-        budget.doAfterTextChanged { updateSkyEquiv() }
-        updateSkyEquiv()
+        autoField(refreshes, check = { if (readRefresh() == null) getString(R.string.err_count) else null },
+            onFocusChanged = ::showRefresh) {
+            val v = readRefresh() ?: return@autoField
+            saveShop { st -> st.copy(limits = st.limits.copy(maxRefreshes = v, skystoneBudget = retainedBudget())) }
+        }
+        showRefresh(editing = false)
+        val minutes = numberField(s.limits.maxMinutes)
+        autoField(minutes, check = { badLimitText(minutes) }) {
+            val v = parseCount(minutes) ?: return@autoField
+            saveShop { st -> st.copy(limits = st.limits.copy(maxMinutes = v)) }
+        }
+        val refreshW = fitWidth(REFRESH_SAMPLE, refreshes, minutes)
+        val refreshRow = Ui.row(this)
+        refreshRow.addView(Ui.body(this, getString(R.string.lim_max_refreshes)), Ui.weight())
+        val estimate = Ui.note(this, "").apply {
+            getDrawable(R.drawable.ic_item_skystone)?.let { icon ->
+                val height = Ui.dp(this@MainActivity, 18f)
+                val width = (height.toFloat() * icon.intrinsicWidth / icon.intrinsicHeight).roundToInt()
+                icon.setBounds(0, 0, width, height)
+                setCompoundDrawablesRelative(icon, null, null, null)
+            }
+            compoundDrawablePadding = Ui.dp(this@MainActivity, 3f)
+        }
+        refreshRow.addView(estimate)
+        refreshRow.addView(refreshes, LinearLayout.LayoutParams(refreshW, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginStart = Ui.dp(this@MainActivity, 6f) })
+        cfg.addView(refreshRow, Ui.matchWrap())
+        fun showEstimate() {
+            val cost = readRefresh()?.takeIf { it > 0 || retainedBudget() > 0 }?.let { it.toLong() * REFRESH_COST }
+            updateSkyEquiv(estimate, cost)
+        }
+        refreshes.doAfterTextChanged { showEstimate() }
+        showEstimate()
+        cfg.addView(labeledField(getString(R.string.lim_shop_minutes), minutes, refreshW), Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false) {
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false, shop = true) {
             Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
         })
         cfg.addView(MaterialSwitch(this).apply {
@@ -956,8 +1004,8 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(autoOn = on) } }
         }, Ui.matchWrap(Ui.dp(this, 4f)))
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_battle_limits), firstInCard = false) {
-            Screens.helpDialog(this, R.string.sec_battle_limits, R.string.msg_battle_limits_help)
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_limits), firstInCard = false) {
+            Screens.helpDialog(this, R.string.sec_limits, R.string.msg_battle_limits_help)
         })
         val runsField = numberField(bs.runs)
         autoField(runsField, check = { if (parseCount(runsField) == null) getString(R.string.err_battle_runs) else null }) {
@@ -1091,6 +1139,7 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
             hint = "0"
             maxLines = 1
+            setHorizontallyScrolling(true)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL      // number fields are right-aligned
         }
         // whole number of items, blank = 0; greyed out (Sell items off): not read, the saved value stays
@@ -1114,8 +1163,8 @@ class MainActivity : AppCompatActivity() {
         cfg.addView(sellRow, Ui.matchWrap(Ui.dp(this, 4f)))
         cfg.addView(sellNote, Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_forge_limits), firstInCard = false) {
-            Screens.helpDialog(this, R.string.sec_forge_limits, R.string.msg_forge_limits_help)
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_limits), firstInCard = false) {
+            Screens.helpDialog(this, R.string.sec_limits, R.string.msg_forge_limits_help)
         })
         val every = decimalField(fs.checkEverySec, blankHint = null)
         autoField(every, check = {
@@ -1169,6 +1218,7 @@ class MainActivity : AppCompatActivity() {
         setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
         if (blankHint != null) hint = blankHint
         maxLines = 1
+        setHorizontallyScrolling(true)
         gravity = Gravity.END or Gravity.CENTER_VERTICAL      // number fields are right-aligned
     }
 
@@ -1181,10 +1231,14 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Autosave (settings tab)
     /** Registers [edit] for autosave: checked and saved when it loses the focus or on IME Done, on Start, on a tab /
      *  tool / section change and when the screen is left. */
-    private fun autoField(edit: EditText, check: () -> String?, save: () -> Unit) {
+    private fun autoField(edit: EditText, check: () -> String?, onFocusChanged: ((Boolean) -> Unit)? = null,
+                          save: () -> Unit) {
         val f = AutoField(edit, check, save)
         autoFields.add(f)
-        edit.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitField(f, showError = true) }
+        edit.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) commitField(f, showError = true)
+            onFocusChanged?.invoke(hasFocus)
+        }
         edit.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) commitField(f, showError = true)
             false   // the IME still closes as usual
@@ -1233,7 +1287,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** The inline error of a count field (item Max, Max refreshes, Skystone budget), or null when valid. */
+    /** The inline error of a count field, or null when valid. */
     private fun badLimitText(f: EditText): String? =
         if (parseCount(f) == null) getString(R.string.err_count) else null
 
@@ -1248,7 +1302,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Saves one Secret Shop change on top of the stored settings (theme, sound, language... stay as stored).
-     *  A changed refresh / Skystone limit needs the "no limit" question again (asked on Start). */
+     *  A changed refresh limit needs the "no limit" question again (asked on Start). */
     private fun saveShop(change: (io.github.maiduchung2004.arkysuite.core.bot.Settings) ->
             io.github.maiduchung2004.arkysuite.core.bot.Settings) {
         val prev = Prefs.load(this)
@@ -1275,7 +1329,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Start: every field is checked and saved first; an invalid one gets the focus and Start stops there. Secret
-     *  Shop without any refresh / Skystone limit asks msg_no_limit once (stored as no_limit_confirmed). */
+     *  Shop without a refresh limit asks msg_no_limit once (stored as no_limit_confirmed). */
     private fun onStartTapped() {
         val bad = flushSettings(showErrors = true)
         if (bad != null) {
@@ -1379,7 +1433,12 @@ class MainActivity : AppCompatActivity() {
         val live = if (runId == null) LiveLog.snapshot(id) else emptyList()
         logLines = if (live.isNotEmpty()) live else RunFiles.readLog(this, id, 200)
         if (logLines.isEmpty()) {
-            v.text = getString(R.string.log_empty)
+            val emptyMessage = if (Prefs.tool(this) == Tool.SECRET_SHOP) {
+                R.string.hint_open_shop
+            } else {
+                R.string.log_empty
+            }
+            v.setText(emptyMessage)
             v.typeface = Typeface.DEFAULT
             v.setTextColor(Ui.color(this, R.color.arky_muted))
             return
@@ -1565,6 +1624,7 @@ class MainActivity : AppCompatActivity() {
         setHintTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_muted)))
         hint = getString(R.string.ph_no_limit)
         maxLines = 1
+        setHorizontallyScrolling(true)
         gravity = Gravity.END or Gravity.CENTER_VERTICAL      // a column of numbers lines up on the right
     }
 
@@ -1591,10 +1651,14 @@ class MainActivity : AppCompatActivity() {
         ceil(text + p.measureText("0")).toInt() + f.paddingLeft + f.paddingRight
     }
 
-    private fun updateSkyEquiv() {
-        val text = Screens.skyEquiv(this, maxRefreshesField?.text?.toString() ?: "", budgetField?.text?.toString() ?: "")
-        skyEquivView?.text = text ?: ""
-        skyEquivView?.visibility = if (text != null) View.VISIBLE else View.GONE
+    private fun updateSkyEquiv(view: TextView, cost: Long?) {
+        view.visibility = if (cost != null) View.VISIBLE else View.GONE
+        if (cost == null) return
+        val (text, rounded) = Fmt.compactNumber(cost)
+        view.text = if (rounded) getString(R.string.refresh_input_rounded, text) else text
+        val exact = getString(R.string.sky_equiv, Fmt.number(cost))
+        view.contentDescription = exact
+        view.tooltipText = exact
     }
 
     private fun permRow(card: LinearLayout, label: Int, ok: Boolean) {
@@ -1648,7 +1712,7 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_PENDING_ZIP = "pending_zip"
         /** The longest values expected in the number fields, for [fitWidth]. */
         private const val MAX_BUYS_SAMPLE = "9,999"
-        private const val BUDGET_SAMPLE = "1,000,000"
+        private const val REFRESH_SAMPLE = "1,000,000"
         private const val FORGE_SAMPLE = "999.5"
     }
 }

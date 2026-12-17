@@ -47,6 +47,7 @@ def popup_settle_frames():
     popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
     moving = popup // 2
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.limits = e7bot.Limits()
     bot.nap = lambda interval: None
     used = []
     for seed in (None, popup, moving):

@@ -18,6 +18,7 @@ class Reached(Exception):
 def run(v, first, later):
     """Mua Mystic: click_until trả về `first`, các lần chụp sau trả về `later`. Dừng ngay sau bước kiểm tra món."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.limits = e7bot.Limits()
     bot._stop = threading.Event()
     bot.vision = v
     bot.diagnostics = False
