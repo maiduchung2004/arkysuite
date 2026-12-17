@@ -13,7 +13,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -27,8 +26,6 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import io.github.maiduchung2004.arkysuite.core.bot.Item
-import io.github.maiduchung2004.arkysuite.core.bot.Limits
-import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -72,19 +69,24 @@ object Ui {
     /** A section heading ("Tasks", "Limits"...): 18 sp bold in the primary colour, so it differs from the 14 sp
      *  options in size, weight and colour at once (M3 type scale: options bodyMedium 14 sp, heading at least
      *  titleMedium 16 sp), with 24 dp above and 8 dp below it. */
-    fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
+    fun section(ctx: Context, text: CharSequence, shop: Boolean = false): TextView = TextView(ctx).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(color(ctx, R.color.arky_primary))
+        styleSectionHeading(this, shop)
         setPadding(0, dp(ctx, 24f), 0, dp(ctx, 8f))
+    }
+
+    fun styleSectionHeading(view: TextView, shop: Boolean) {
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        view.typeface = if (shop) Typeface.create("sans-serif-condensed", Typeface.BOLD) else Typeface.DEFAULT_BOLD
+        view.setTextColor(color(view.context, if (shop) R.color.shop_section_heading else R.color.arky_primary))
     }
 
     /** A [section] heading with an "i" button after it. The 48 dp button sets the row height, so the row's top
      *  margin ([firstInCard] false) is 24 dp minus the room the button already adds above the text. */
-    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: () -> Unit): LinearLayout =
+    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, shop: Boolean = false,
+                   onInfo: () -> Unit): LinearLayout =
         row(ctx).apply {
-            addView(section(ctx, text).apply { setPadding(0, 0, 0, 0) })
+            addView(section(ctx, text, shop).apply { setPadding(0, 0, 0, 0) })
             addView(infoBtn(ctx, onInfo))
             layoutParams = matchWrap(if (firstInCard) 0 else dp(ctx, 12f))
         }
@@ -105,7 +107,7 @@ object Ui {
         setPadding(0, dp(ctx, 2f), 0, dp(ctx, 2f))
     }
 
-    fun button(ctx: Context, text: CharSequence, outlined: Boolean = false, onClick: () -> Unit): Button {
+    fun button(ctx: Context, text: CharSequence, outlined: Boolean = false, onClick: () -> Unit): MaterialButton {
         val b = if (outlined) MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
         else MaterialButton(ctx)
         b.text = text
@@ -260,17 +262,6 @@ object Screens {
             .setMessage(a.getString(R.string.risk_short) + "\n\n" + a.getString(R.string.risk_body))
             .setPositiveButton(R.string.btn_ok, null)
             .show()
-    }
-
-    /** "= N Skystone" for the refresh limit typed in the two fields; null when a field is invalid or there is no
-     *  refresh limit. */
-    fun skyEquiv(ctx: Context, maxRefreshes: String, budget: String): String? {
-        val n = Fmt.parseNumber(maxRefreshes)
-        val b = Fmt.parseNumber(budget)
-        if (n == null || b == null || n !in 0..Int.MAX_VALUE.toLong() || b !in 0..Int.MAX_VALUE.toLong()) return null
-        val lim = Limits(maxRefreshes = n.toInt(), skystoneBudget = b.toInt())
-        if (!lim.hasRefreshLimit) return null
-        return ctx.getString(R.string.sky_equiv, Fmt.number(lim.refreshCap.toLong() * REFRESH_COST))
     }
 
     /** Zips one run ([runId] null = history.csv only) on a background thread (it can hold many JPEGs), then calls

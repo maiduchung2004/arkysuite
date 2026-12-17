@@ -10,6 +10,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
+import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
@@ -26,7 +27,8 @@ object Prefs {
     const val MAX_MYSTIC = "max_mystic"
     const val MAX_FRIENDSHIP = "max_friendship"
     const val MAX_REFRESHES = "max_refreshes"
-    const val SKYSTONE_BUDGET = "skystone_budget"
+    private const val MAX_SHOP_MINUTES = "max_shop_minutes"
+    private const val LEGACY_SKYSTONE_BUDGET = "skystone_budget"
     const val LANGUAGE = "language"
     const val THEME = "theme"
     const val SOUND_ENABLED = "sound_enabled"
@@ -44,7 +46,7 @@ object Prefs {
     const val PANEL_X = "panel_x"
     const val PANEL_Y = "panel_y"
 
-    /** The user confirmed the "no refresh / Skystone limit" dialog (msg_no_limit) for the saved limits. */
+    /** The user confirmed the "no refresh limit" dialog (msg_no_limit) for the saved limits. */
     const val NO_LIMIT_CONFIRMED = "no_limit_confirmed"
     /** Last run summary line for the main screen (already formatted in the language of that moment). */
     const val LAST_RUN = "last_run"
@@ -218,8 +220,13 @@ object Prefs {
             maxMystic = p.getInt(MAX_MYSTIC, d.limits.maxMystic),
             maxFriendship = p.getInt(MAX_FRIENDSHIP, d.limits.maxFriendship),
             maxRefreshes = p.getInt(MAX_REFRESHES, d.limits.maxRefreshes),
-            skystoneBudget = p.getInt(SKYSTONE_BUDGET, d.limits.skystoneBudget),
-        )
+            maxMinutes = p.getInt(MAX_SHOP_MINUTES, d.limits.maxMinutes).coerceAtLeast(0),
+            skystoneBudget = p.getInt(LEGACY_SKYSTONE_BUDGET, d.limits.skystoneBudget).coerceAtLeast(0),
+        ).let { stored ->
+            // Convert the old budget to the actual cap. Sub-refresh budgets preserve an explicit zero cap.
+            if (stored.skystoneBudget >= REFRESH_COST) stored.copy(maxRefreshes = stored.refreshCap, skystoneBudget = 0)
+            else stored
+        }
         val pkgText = p.getString(GAME_PACKAGES, null)
         val packages = if (pkgText == null) d.gamePackages else GamePackages.parse(pkgText)
         return Settings(
@@ -249,7 +256,8 @@ object Prefs {
             .putInt(MAX_MYSTIC, s.limits.maxMystic)
             .putInt(MAX_FRIENDSHIP, s.limits.maxFriendship)
             .putInt(MAX_REFRESHES, s.limits.maxRefreshes)
-            .putInt(SKYSTONE_BUDGET, s.limits.skystoneBudget)
+            .putInt(MAX_SHOP_MINUTES, s.limits.maxMinutes)
+            .putInt(LEGACY_SKYSTONE_BUDGET, s.limits.skystoneBudget)
             .putString(LANGUAGE, s.language)
             .putString(THEME, s.theme)
             .putBoolean(SOUND_ENABLED, s.soundEnabled)

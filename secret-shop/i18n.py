@@ -69,6 +69,7 @@ STRINGS = {
     'err_resource_low': {
         'vi': '{name} hiện là {val:,}, thấp hơn mức dự kiến {exp:,} (bị trừ thêm ngoài ý muốn?). Ảnh: {path}',
         'en': '{name} is now {val:,}, lower than the expected {exp:,} (unexpected deduction?). Screenshot: {path}'},
+    'stop_shop_time_up': {'vi': 'Đã hết thời gian chạy.', 'en': 'Run time limit reached.'},
     'stop_max_refreshes': {
         'vi': 'Đã đủ {n} lần refresh.',
         'en': 'Reached {n} refreshes.'},
@@ -236,6 +237,7 @@ STRINGS = {
     'lim_max_covenant': {'vi': 'Mua Covenant tối đa', 'en': 'Max Covenant buys'},
     'lim_max_mystic': {'vi': 'Mua Mystic tối đa', 'en': 'Max Mystic buys'},
     'lim_max_friendship': {'vi': 'Mua Friendship tối đa', 'en': 'Max Friendship buys'},
+    'lim_max_minutes': {'vi': 'Dừng sau (phút)', 'en': 'Stop after (minutes)'},
     'lim_max_refreshes': {'vi': 'Refresh tối đa', 'en': 'Max refreshes'},
     'btn_find': {'vi': 'Tìm lại', 'en': 'Find again'},
     'sec_game': {'vi': 'Game', 'en': 'Game'},
@@ -277,13 +279,15 @@ STRINGS = {
     'title_limits_help': {'vi': 'Giới hạn tài nguyên', 'en': 'Resource limits'},
     'msg_limits_help': {
         'vi': 'Ô để trống = không giới hạn. Chạm giới hạn nào là tool dừng (trừ số lần mua từng món).\n\n'
-              '• Refresh tối đa: số lần refresh; mỗi lần tốn 3 Skystone (tổng Skystone hiện ngay bên cạnh).\n\n'
+              '• Dừng sau (phút): chỉ tính thời gian đang chạy; để trống hoặc 0 để tắt.\n\n'
+              '• Refresh tối đa: số lần refresh; mỗi lần tốn 3 Skystone (tổng Skystone hiện bên trái ô).\n\n'
               '• Mua tối đa (cạnh từng món): số lần mua mỗi món trong một lần chạy. Món nào đủ thì thôi mua món đó; '
               'mọi món đã chọn đều đủ thì tool dừng.\n\n'
               'Số lớn có thể viết có dấu phân cách (1,000).',
         'en': 'Blank field = no limit. Reaching any limit stops the tool (except the per-item purchase limits).\n\n'
+              '• Stop after (minutes): counts active run time; leave blank or enter 0 to disable.\n\n'
               '• Max refreshes: how many times to refresh; each refresh costs 3 Skystone (the Skystone total is shown '
-              'next to it).\n\n'
+              'to the left of the field).\n\n'
               '• Max buys (next to each item): purchases per item in one run. An item that reaches its limit is no '
               'longer bought; when every selected item has reached its limit, the tool stops.\n\n'
               'Numbers may use thousands separators (1,000).'},
@@ -314,9 +318,10 @@ STRINGS = {
     'opt_tap_offset': {'vi': 'Vị trí click ngẫu nhiên', 'en': 'Random tap offset'},
     'opt_tracker': {'vi': 'Thanh theo dõi nhỏ khi chạy', 'en': 'Compact tracker while running'},
     'opt_hotkey': {'vi': 'Phím tắt dừng:', 'en': 'Stop hotkey:'},
-    'sec_refresh': {'vi': 'Giới hạn refresh', 'en': 'Refresh limit'},
+    'sec_limits': {'vi': 'Giới hạn', 'en': 'Limits'},
     'max_buys': {'vi': 'Mua tối đa', 'en': 'Max buys'},
-    'sky_equiv': {'vi': '= {n:,} Skystone', 'en': '= {n:,} Skystone'},
+    'sky_equiv': {'vi': '= {n} Skystone', 'en': '= {n} Skystone'},
+    'refresh_input_rounded': {'vi': '≈{n}', 'en': '≈{n}'},
     'ph_no_limit': {'vi': 'vô hạn', 'en': 'no limit'},
     'adv_title': {'vi': 'Nâng cao', 'en': 'Advanced'},
     'lang_label': {'vi': 'Ngôn ngữ:', 'en': 'Language:'},
@@ -386,10 +391,13 @@ STRINGS = {
     'status_wait_minimized': {'vi': 'Đang chờ: game bị thu nhỏ', 'en': 'Waiting: the game is minimized'},
     'status_wait_offscreen': {'vi': 'Đang chờ: game tràn ra ngoài màn hình', 'en': 'Waiting: the game is off-screen'},
     'status_wait_small': {'vi': 'Đang chờ: cửa sổ game quá nhỏ', 'en': 'Waiting: the game window is too small'},
+    'hint_open_shop': {
+        'vi': 'Mở Secret Shop trong game và đóng hết popup trước khi bấm Bắt đầu.',
+        'en': 'Open Secret Shop in the game and close all pop-ups before pressing Start.'},
     'hint_first_run': {
-        'vi': 'Vào Secret Shop, đóng popup. Bấm Quét thử để kiểm tra vàng và Skystone. '
+        'vi': 'Bấm Quét thử để kiểm tra vàng và Skystone. '
               'Chọn vật phẩm, đặt giới hạn rồi bấm Bắt đầu.',
-        'en': 'Open Secret Shop and close any pop-ups. Use Test scan to check gold and Skystone. '
+        'en': 'Use Test scan to check gold and Skystone. '
               'Choose items, set limits, then press Start.'},
     'status_done': {'vi': 'Đã xong', 'en': 'Finished'},
     'status_failed': {'vi': 'Dừng do lỗi', 'en': 'Stopped by an error'},
@@ -494,10 +502,8 @@ STRINGS = {
         'en': 'Enter numbers only (commas allowed; gold fields also take K / M / B, e.g. 1.5M), or leave blank:'},
     'title_no_limit': {'vi': 'Không có giới hạn Skystone', 'en': 'No Skystone limit'},
     'msg_no_limit': {
-        'vi': 'Chưa đặt giới hạn Skystone / số lần refresh / thời gian.\n'
-              'Tool sẽ chạy tới khi bấm Dừng hoặc hết tài nguyên. Tiếp tục?',
-        'en': 'No Skystone / refresh / time limit is set.\n'
-              'The tool will run until you press Stop or run out of resources. Continue?'},
+        'vi': 'Chưa đặt giới hạn số lần refresh. Tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Tiếp tục?',
+        'en': 'No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?'},
     'err_start': {'vi': 'Không khởi động được: {e}', 'en': 'Could not start: {e}'},
     'log_stopping': {
         'vi': 'Đang dừng (hoàn tất thao tác dở dang)...',

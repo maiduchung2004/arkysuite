@@ -27,7 +27,7 @@ from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa
 from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from numfmt import UNITS, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
+from numfmt import UNITS, compact_number, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
 from steam_window import needs_resize, size_text
 from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention,
                       color_dropdown, confirm, dark_title_bar, flash_taskbar, mix, play_sound, slide_switch)
@@ -49,7 +49,7 @@ STATUS_COLORS = {'idle': 'muted', 'scanning': 'accent', 'running': 'ok', 'pointe
 # Ô giới hạn (chữ: 'lim_' + tên). 30/11: bỏ Chạy tối đa / Vàng tối đa / Giữ lại Skystone / Giữ lại vàng khỏi giao diện
 # cho gọn (người dùng yêu cầu). 05/12: bỏ ô Skystone tối đa (cùng giới hạn với Refresh tối đa, số Skystone hiện cạnh ô
 # refresh); settings.json cũ chỉ có Skystone tối đa thì đổi ra số refresh lúc mở tool.
-LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship']
+LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 THEMES = ['light', 'dark']
 # Kích thước vùng hiển thị của game (16:9, đều rộng >= e7bot.MIN_SHARP_W nên ảnh không bị mờ)
@@ -293,6 +293,7 @@ class App:
 
         # Vật phẩm: mỗi món một dòng gồm ô tích, giá và số lần mua tối đa (ô trống = không giới hạn)
         self.limit_vars, self.limit_entries = {}, {}
+        self.refresh_display = None
         saved = dict(self.settings.get('limits', {'skystone_budget': 300}))
         if not saved.get('max_refreshes') and saved.get('skystone_budget'):     # settings.json cũ: chỉ đặt Skystone
             saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
@@ -313,13 +314,21 @@ class App:
             var.trace_add('write', lambda *a, c=check, e=entry, v=var: c.instate(['disabled'])
                           or self.set_entry_state(e, 'normal' if v.get() else 'disabled'))
 
-        # Giới hạn refresh (tổng Skystone tương ứng hiện ngay bên cạnh)
-        _, sec = self.section(left, 'sec_refresh')
-        self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_refreshes').pack(side='left', padx=(0, 6))
-        self.limit_entry(sec, 'max_refreshes', saved).pack(side='left')
-        self.sky_equiv = ttk.Label(sec, style='CardMuted.TLabel')
-        self.sky_equiv.pack(side='left', padx=(6, 0))
+        # Giới hạn refresh (tổng Skystone tương ứng hiện bên trái ô)
+        _, sec = self.section(left, 'sec_limits')
+        sec.columnconfigure(1, weight=1)
+        self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_refreshes').grid(row=0, column=0, sticky='w')
+        refresh_entry = self.limit_entry(sec, 'max_refreshes', saved)
+        refresh_entry.grid(row=0, column=2, padx=(6, 0), pady=1)
+        refresh_entry.bind('<FocusIn>', lambda event: self.show_refresh_input(editing=True))
+        refresh_entry.bind('<FocusOut>', lambda event: self.show_refresh_input(editing=False))
+        self.sky_equiv = ttk.Label(sec, style='CardMuted.TLabel', width=1, anchor='e', compound='left')
+        self.sky_equiv_tip = Tip(self.sky_equiv, '', wrap=self.skin.px(220), left=True)
+        self.sky_equiv.grid(row=0, column=1, sticky='ew', padx=(4, 0))
         self.limit_vars['max_refreshes'].trace_add('write', lambda *a: self.show_sky_equiv())
+        self.show_refresh_input(editing=False)
+        self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_minutes').grid(row=1, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        self.limit_entry(sec, 'max_minutes', saved).grid(row=1, column=2, padx=(6, 0), pady=(4, 1))
 
         # Tuỳ chọn: thanh theo dõi nhỏ; phần ít dùng nằm trong "Nâng cao" (mặc định gập)
         _, sec = self.section(left, 'sec_options')
@@ -516,6 +525,7 @@ class App:
 
         self.change_language()
         self.apply_theme()
+        self.log(t('hint_open_shop'), text_tag='open_shop_hint')
         self.show_source()
         self.find_game(then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True))
         self.setup_hotkey(self.hotkey)
@@ -577,7 +587,9 @@ class App:
         val = saved.get(key, 0)
         var = tk.StringVar(value=f'{val:,}' if val else '')
         entry = ttk.Entry(parent, textvariable=var, width=10, justify='right', validate='key',
-                          validatecommand=(parent.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None),
+                          validatecommand=(parent.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None
+                                                  or (key == 'max_refreshes' and self.refresh_display is not None
+                                                      and text == self.refresh_display[0])),
                                            '%P'))
         var.trace_add('write', lambda *a: entry.config(style='TEntry'))    # sửa ô bị tô đỏ -> hết đỏ
         self._settings_widgets.append((entry, (lambda: 'normal' if enabled() else 'disabled') if enabled else 'normal'))
@@ -596,10 +608,38 @@ class App:
             if hint.entry is entry:
                 hint.refresh()
 
+    def limit_value(self, key):
+        text = self.limit_vars[key].get()
+        if key == 'max_refreshes' and self.refresh_display is not None and text == self.refresh_display[0]:
+            return self.refresh_display[1]
+        try:
+            return parse_int(text)
+        except ValueError:
+            return None
+
+    def show_refresh_input(self, editing):
+        var = self.limit_vars['max_refreshes']
+        value = self.limit_value('max_refreshes')
+        if value is None or value == 0:
+            return
+        if editing:
+            if self.refresh_display is not None and var.get() == self.refresh_display[0]:
+                var.set(f'{value:,}')
+                self.limit_entries['max_refreshes'].icursor('end')
+            self.refresh_display = None
+        elif value >= 1_000_000:
+            text, rounded = compact_number(value)
+            text = t('refresh_input_rounded', n=text) if rounded else text
+            self.refresh_display = (text, value)
+            var.set(text)
+
     def show_sky_equiv(self):
-        """Cạnh ô Refresh tối đa: tổng Skystone tương ứng (mỗi refresh 3 Skystone)."""
-        n = parse_int(self.limit_vars['max_refreshes'].get())
-        self.sky_equiv.config(text=t('sky_equiv', n=n * e7bot.REFRESH_COST) if n else '')
+        """Bên trái ô Refresh tối đa: tổng Skystone tương ứng (mỗi refresh 3 Skystone)."""
+        cost = (self.limit_value('max_refreshes') or 0) * e7bot.REFRESH_COST
+        text, rounded = compact_number(cost)
+        shown = t('refresh_input_rounded', n=text) if rounded else text
+        self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 12, gap=3) if cost else '')
+        self.sky_equiv_tip.text = t('sky_equiv', n=f'{cost:,}') if cost else ''
 
     def show_actions(self, running):
         """Hàng nút dưới cột trái: chưa chạy = Quét thử + Bắt đầu; đang chạy = Tạm dừng + Dừng (kèm phím tắt dừng)."""
@@ -697,10 +737,11 @@ class App:
             widget.config(text=text.upper() if upper else text)
         self.apply_tip.text = t('tip_set_size')
         self.tabs.tab(0, text=t('tab_log'))
-        if hint := self.log_box.tag_ranges('first_run_hint'):
-            self.log_box.config(state='normal')
-            self.log_box.replace(*hint, t('hint_first_run') + '\n', ('info', 'first_run_hint'))
-            self.log_box.config(state='disabled')
+        for tag, text in (('open_shop_hint', t('hint_open_shop')), ('first_run_hint', t('hint_first_run'))):
+            if hint := self.log_box.tag_ranges(tag):
+                self.log_box.config(state='normal')
+                self.log_box.replace(*hint, text + '\n', ('info', tag))
+                self.log_box.config(state='disabled')
         self.tabs.tab(1, text=t('tab_history'))
         self.tabs.tab(2, text=planner.pt('tab_planner'))
         self.planner.retranslate()
@@ -756,8 +797,8 @@ class App:
         s.configure('Muted.TLabel', foreground=c['muted'])
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'])
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=(FONT, 9, 'underline'))
-        s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
-                    font=(FONT + ' Semibold', 9))
+        s.configure('Section.TLabel', background=c['card'], foreground=c['accent'],
+                    font=('Bahnschrift', 10, 'bold'))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 14))
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):     # Start / Dừng
@@ -874,7 +915,7 @@ class App:
         pos = self.tracker_pos if self.tracker else [self.root.winfo_x(), self.root.winfo_y()]
         data = {
             'targets': {k: v.get() for k, v in self.target_vars.items()},
-            'limits': {k: parse_int(v.get()) or 0 for k, v in self.limit_vars.items()},
+            'limits': {key: self.limit_value(key) or 0 for key in LIMIT_FIELDS},
             'auto_restore': self.restore_var.get(),
             'source': self.source_var.get(),
             'adb_serial': self.adb_var.get().strip(),
@@ -1149,7 +1190,7 @@ class App:
             return
         if not self.ready_window():
             return
-        values = {k: parse_int(v.get()) for k, v in self.limit_vars.items()}
+        values = {key: self.limit_value(key) for key in LIMIT_FIELDS}
         for item, var in self.target_vars.items():     # ô mờ của vật phẩm không tích: không kiểm, không dùng
             if not var.get() and values[BUY_LIMITS[item]] is None:
                 values[BUY_LIMITS[item]] = 0

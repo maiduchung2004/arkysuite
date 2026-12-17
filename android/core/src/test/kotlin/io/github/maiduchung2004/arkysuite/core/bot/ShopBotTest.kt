@@ -36,6 +36,18 @@ class ShopBotTest {
         }
     }
 
+    @Test fun timeLimitCancelsUnconfirmedPurchase() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null), gold = 10_000_000, stone = 1_000)
+        g.onTap = { if (it.name == "buy_row") g.clock.t += 60_000 }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 2, maxMinutes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.SHOP_TIME_UP, reason)
+        assertEquals(m, 1, g.count("buy_cancel"))
+        assertEquals(m, 0, g.count("buy_confirm"))
+        assertEquals(m, 0, g.count("refresh_confirm"))
+        assertFalse(m, bot.failed)
+    }
+
     // 1
     @Test fun happyPath() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC), gold = 10_000_000, stone = 1_000)

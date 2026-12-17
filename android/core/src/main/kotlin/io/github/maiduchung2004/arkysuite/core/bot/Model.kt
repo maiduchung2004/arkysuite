@@ -21,6 +21,7 @@ data class Limits(
     val maxFriendship: Int = 0,
     val maxRefreshes: Int = 0,
     val skystoneBudget: Int = 0,
+    val maxMinutes: Int = 0,
 ) {
     /** True when at least one refresh cap is set (a budget below 3 Skystone is a cap of 0 refreshes). */
     val hasRefreshLimit: Boolean get() = maxRefreshes > 0 || skystoneBudget > 0
@@ -142,6 +143,7 @@ object RunEstimate {
 }
 
 enum class StopReason(val key: String, val isError: Boolean) {
+    SHOP_TIME_UP("stop_shop_time_up", false),
     USER("stop_user", false), MAX_REFRESHES("stop_max_refreshes", false), SKYSTONE_SHORT("stop_sky_short", false),
     ALL_BOUGHT("stop_all_bought", false), GOLD_SHORT("buy_gold_short", false),
     NO_TARGETS("err_no_targets", true), NOT_SHOP("err_not_shop", true),

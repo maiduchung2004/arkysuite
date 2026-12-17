@@ -37,16 +37,31 @@ def run():
     v, e = a.limit_vars, a.limit_entries
     results = []
 
-    # 05/12: 4 ô (Refresh tối đa + Mua tối đa của 3 món); bỏ ô Skystone tối đa
-    results.append(('4 ô giới hạn', list(v) == ['max_covenant', 'max_mystic', 'max_friendship', 'max_refreshes'],
+    # Refresh tối đa, thời gian và Mua tối đa của ba món
+    results.append(('5 ô giới hạn', list(v) == ['max_covenant', 'max_mystic', 'max_friendship', 'max_refreshes', 'max_minutes'],
                     str(list(v))))
     results.append(('ô trống -> chữ mờ "không giới hạn"', hint_shown(a, 'max_refreshes') == (True, 'Hint.TLabel')
                     and all(hint_shown(a, k)[0] for k in v), str(hint_shown(a, 'max_refreshes'))))
     v['max_refreshes'].set('333')
     a.root.update()
-    results.append(('điền Refresh 333 -> "= 999 Skystone", chữ mờ ẩn',
-                    a.sky_equiv.cget('text') == app.t('sky_equiv', n=999) and not hint_shown(a, 'max_refreshes')[0],
+    results.append(('điền Refresh 333 -> hiện 999 cạnh icon Skystone, chữ mờ ẩn',
+                    a.sky_equiv.cget('text') == '999' and not hint_shown(a, 'max_refreshes')[0],
                     repr(a.sky_equiv.cget('text'))))
+    results.append(('Limit inputs share a column',
+                    e['max_refreshes'].winfo_rootx() == e['max_minutes'].winfo_rootx()
+                    and e['max_refreshes'].winfo_width() == e['max_minutes'].winfo_width(), ''))
+    width = a.root.winfo_reqwidth()
+    v['max_refreshes'].set('1000000001')
+    a.root.update()
+    results.append(('Giá trị dài giữ chiều rộng và hiện số Skystone rút gọn',
+                    a.root.winfo_reqwidth() == width
+                    and a.sky_equiv.cget('text') == app.t('refresh_input_rounded', n='3B')
+                    and a.sky_equiv_tip.text == app.t('sky_equiv', n='3,000,000,003'), ''))
+    a.show_refresh_input(editing=False)
+    is_compact = v['max_refreshes'].get() == '≈1B' and a.limit_value('max_refreshes') == 1_000_000_001
+    a.show_refresh_input(editing=True)
+    results.append(('Thu gọn chỉ khi rời ô; lấy lại đúng số khi chỉnh',
+                    is_compact and v['max_refreshes'].get() == '1,000,000,001', ''))
     v['max_refreshes'].set('')
     results.append(('xoá Refresh -> hết số Skystone, chữ mờ hiện lại',
                     a.sky_equiv.cget('text') == '' and hint_shown(a, 'max_refreshes')[0], repr(a.sky_equiv.cget('text'))))
@@ -133,14 +148,14 @@ def run():
     a.save_settings()
     saved = json.load(open(path, encoding='utf-8'))
     results.append(('lưu: số nguyên, không còn ô giữ giới hạn',
-                    saved['limits'] == {'max_covenant': 0, 'max_mystic': 2, 'max_friendship': 0, 'max_refreshes': 50}
+                    saved['limits'] == {'max_covenant': 0, 'max_mystic': 2, 'max_friendship': 0, 'max_refreshes': 50, 'max_minutes': 0}
                     and 'limit_master' not in saved, str(saved['limits'])))
     a.root.destroy()
 
     b = new_app(path)
     results.append(('mở lại: Refresh 50, Mystic 2',
                     b.limit_vars['max_refreshes'].get() == '50' and b.limit_vars['max_mystic'].get() == '2'
-                    and b.sky_equiv.cget('text') == app.t('sky_equiv', n=150),
+                    and b.sky_equiv.cget('text') == '150',
                     f'{b.limit_vars["max_refreshes"].get()} / {b.limit_vars["max_mystic"].get()}'))
     b.root.destroy()
 

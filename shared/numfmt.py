@@ -12,6 +12,18 @@ def number(n):
     return f'{round(n):,}'
 
 
+def compact_number(n):
+    """Return a short non-negative integer display and whether it was rounded."""
+    if n < 1_000_000:
+        return number(n), False
+    for suffix, unit in UNITS:
+        if n >= unit:
+            tenths = (n * 10 + unit // 2) // unit
+            whole, fraction = divmod(tenths, 10)
+            decimal = f'.{fraction}' if fraction else ''
+            return f'{whole}{decimal}{suffix}', tenths * unit != n * 10
+
+
 def percent(p, digits=0):
     """Xác suất p (0..1) -> '73%' (digits=1: '73.5%'). 0% và 100% chỉ có nghĩa là chắc chắn: p > 0 mà làm tròn ra 0
     thì ghi '<1%' ('<0.1%'), p < 1 mà làm tròn ra 100 thì ghi '>99%' ('>99.9%'). Quyết định theo chữ đã làm tròn,

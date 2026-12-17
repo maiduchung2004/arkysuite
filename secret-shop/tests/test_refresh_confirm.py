@@ -10,6 +10,7 @@ from _common import e7bot, report
 
 def run(linger):
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot.limits = e7bot.Limits()
     bot._stop = threading.Event()
     state = {'until': None}
 

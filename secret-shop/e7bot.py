@@ -220,6 +220,10 @@ class WindowProblem(BotError):
         self.kind, self.width = kind, width
 
 
+class ShopTimeUp(Exception):
+    pass
+
+
 class StopRequested(Exception):
     """Người dùng bấm Dừng trong lúc bot đang chờ (không phải lỗi)."""
 
@@ -438,12 +442,12 @@ class Vision:
 # ================================================================== Cấu hình & thống kê
 @dataclass
 class Limits:
-    """Giới hạn của một lần chạy (0 = không giới hạn). 30/11 và 05/12: bỏ Skystone / vàng tối đa, giữ lại Skystone / vàng
-    và thời gian chạy tối đa khỏi giao diện; settings.json cũ chỉ có Skystone tối đa thì app.py đổi ra số refresh."""
+    """Giới hạn của một lần chạy (0 = không giới hạn)."""
     max_covenant: int = 0        # số lần mua tối đa
     max_mystic: int = 0
     max_friendship: int = 0
     max_refreshes: int = 0
+    max_minutes: int = 0
 
 
 @dataclass
@@ -1026,6 +1030,13 @@ class ShopBot:
         return 'connection' if lost else 'timeout', img, last
 
     # ---------------------------------------------------------- giới hạn
+    def time_up(self):
+        return self.limits.max_minutes > 0 and self.stats.elapsed() >= 60 * self.limits.max_minutes
+
+    def check_time_limit(self):
+        if self.time_up():
+            raise ShopTimeUp()
+
     def limit_before_refresh(self):
         L, S = self.limits, self.stats
         if L.max_refreshes and S.refreshes >= L.max_refreshes:
@@ -1128,14 +1139,14 @@ class ShopBot:
         Trả về (trạng thái, ảnh popup vừa đóng). Trạng thái là True nếu đã đóng, False nếu vẫn mở.
         `check(ảnh)`: điều kiện popup phải còn đúng nếu bot phải chờ chuột thật ngay trước khi bấm (mặc định is_popup).
         `before_tap()`: xét sau khi nút đã đứng yên, rồi xét lại ngay trước khi bấm (trong click(), sau lúc nghỉ
-        TAP_DELAY / chờ chuột). Nếu callback trả về False thì dừng với trạng thái None."""
-        for _ in range(attempts):
+        TAP_DELAY / chờ chuột). Trả về None nếu callback chặn lần bấm đầu, False nếu đã bấm mà popup vẫn mở."""
+        for attempt in range(attempts):
             self.wait_settled(confirm_point, first_frame=first_frame)
             first_frame = None
             if before_tap is not None and not before_tap():
-                return None, None
+                return (False if attempt else None), None
             if self.click(*confirm_point, check=check or is_popup, before_tap=before_tap) is False:
-                return None, None
+                return (False if attempt else None), None
             img = self.wait_for(lambda im: not is_popup(im), timeout=timeout)
             if img is not None:
                 return True, img
@@ -1300,6 +1311,7 @@ class ShopBot:
             img = self.grab()
 
     def buy(self, key, by, score):
+        self.check_time_limit()
         name = ITEMS[key]['name']
         price = ITEMS[key]['price']
         gold_before = self.stats.gold               # vừa đọc mới trong scan_and_buy
@@ -1332,7 +1344,10 @@ class ShopBot:
 
         self.diag(popup, f'buy_{key}_popup')
         closed, after_popup = self.close_popup(BUY_CONFIRM, self.vision.is_buy_popup, check=same_popup,
-                                              first_frame=popup)
+                                              before_tap=lambda: not self.time_up(), first_frame=popup)
+        if closed is None:
+            self.close_popup(BUY_CANCEL, self.vision.is_buy_popup)
+            raise ShopTimeUp()
         if not closed:
             raise BotError(t('err_buy_popup_stuck'))
 
@@ -1367,6 +1382,7 @@ class ShopBot:
         self.diag(views.get('bottom'), 'refresh_before')
         if self.stopping:           # bấm Dừng lúc đang đọc Skystone: chưa refresh thì thôi
             raise StopRequested()
+        self.check_time_limit()
         popup = self.click_until(REFRESH_BTN, self.vision.is_refresh_popup)
         if popup is None:
             path = self.save_debug(self.grab(), 'refresh_no_popup')
@@ -1378,11 +1394,13 @@ class ShopBot:
             raise StopRequested()
         # Chỉ bấm Confirm 1 lần: popup còn hiện có thể do server chậm, bấm lại có thể refresh 2 lần
         closed, after_popup = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, attempts=1,
-                                               timeout=SERVER_TIMEOUT, before_tap=lambda: not self.stopping,
+                                               timeout=SERVER_TIMEOUT, before_tap=lambda: not self.stopping and not self.time_up(),
                                                first_frame=popup)
-        if closed is None:          # bấm Dừng trước khi kịp bấm Confirm (chờ nút đứng yên / click() nghỉ) -> Cancel
+        if closed is None:          # Chưa bấm Confirm, có thể hủy mà không tốn Skystone.
             self.close_popup(REFRESH_CANCEL, self.vision.is_refresh_popup)
             self.log(t('log_refresh_cancelled'), 'warn')
+            if not self.stopping:
+                self.check_time_limit()
             raise StopRequested()
         if not closed:
             path = self.save_debug(self.grab(), 'refresh_popup_stuck')
@@ -1458,6 +1476,7 @@ class ShopBot:
                 for to_top in (True, False):
                     if self.stopping:
                         break
+                    self.check_time_limit()
                     reasons = []
 
                     def scan(im):
@@ -1483,6 +1502,8 @@ class ShopBot:
                     reason = stop_reason
                     break
                 img = self.refresh(views)
+        except ShopTimeUp:
+            reason = t('stop_shop_time_up')
         except StopRequested:
             reason = t('stop_user')
         except BotError as e:

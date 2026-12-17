@@ -8,6 +8,7 @@
     <string name="gold">Vàng</string>
     <string name="skystone">Skystone</string>
     <string name="err_resource_low">%1$s hiện là %2$s, thấp hơn mức dự kiến %3$s (bị trừ thêm ngoài ý muốn?). Ảnh: %4$s</string>
+    <string name="stop_shop_time_up">Đã hết thời gian chạy.</string>
     <string name="stop_max_refreshes">Đã đủ %1$s lần refresh.</string>
     <string name="stop_sky_short">Không đủ Skystone để refresh.</string>
     <string name="stop_all_bought">Đã mua đủ số lượng mục tiêu.</string>
@@ -43,11 +44,13 @@
     <string name="lim_max_covenant">Mua Covenant tối đa</string>
     <string name="lim_max_mystic">Mua Mystic tối đa</string>
     <string name="lim_max_friendship">Mua Friendship tối đa</string>
+    <string name="lim_shop_minutes">Dừng sau (phút)</string>
     <string name="lim_max_refreshes">Refresh tối đa</string>
     <string name="box_items">Vật phẩm cần mua</string>
-    <string name="sec_refresh">Giới hạn refresh</string>
+    <string name="sec_limits">Giới hạn</string>
     <string name="max_buys">Mua tối đa</string>
     <string name="sky_equiv">= %1$s Skystone</string>
+    <string name="refresh_input_rounded">≈%1$s</string>
     <string name="ph_no_limit">vô hạn</string>
     <string name="btn_stop">Dừng</string>
     <string name="btn_cancel">Hủy</string>
@@ -60,7 +63,7 @@
     <string name="dur_ms">%1$s phút %2$s giây</string>
     <string name="dur_s">%1$s giây</string>
     <string name="title_no_limit">Không có giới hạn Skystone</string>
-    <string name="msg_no_limit">Chưa đặt giới hạn refresh / Skystone. Arkysuite sẽ chạy tới khi bấm Dừng hoặc hết tài nguyên. Tiếp tục?</string>
+    <string name="msg_no_limit">Chưa đặt giới hạn số lần refresh. Tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Tiếp tục?</string>
     <string name="hist_empty">Chưa có lần chạy nào.</string>
 
     <string name="risk_title">Trước khi bắt đầu</string>
@@ -97,12 +100,11 @@
     <string name="btn_check_again">Kiểm tra lại</string>
     <string name="btn_fix">Sửa</string>
     <string name="capture_denied">Chưa cho phép chụp màn hình.</string>
-    <string name="skystone_budget">Ngân sách Skystone</string>
     <string name="game_packages">Gói ứng dụng game (nâng cao)</string>
     <string name="btn_show_top_app">Xem ứng dụng đang mở</string>
     <string name="btn_share_diag">Chia sẻ lần chạy gần nhất</string>
     <string name="btn_delete_diag">Xoá dữ liệu chẩn đoán</string>
-    <string name="about_unofficial">Tool không chính thức của người chơi. Không liên quan tới Smilegate.</string>
+    <string name="about_unofficial">Ứng dụng do người chơi phát triển, không liên kết với Smilegate.</string>
 
     <string name="onb_title_overlay">Hiển thị trên ứng dụng khác</string>
     <string name="onb_title_a11y">Bật quyền Trợ năng</string>
@@ -148,13 +150,15 @@
     <string name="hist_row">%1$s refresh · %2$s Skystone · Covenant %3$s · Mystic %4$s · Friendship %5$s</string>
     <string name="hist_unverified">%1$s chưa chứng minh</string>
     <string name="lang_system">Theo hệ thống</string>
+    <string name="state_expanded">Đã mở</string>
+    <string name="state_collapsed">Đã thu gọn</string>
     <string name="sec_advanced">Nâng cao</string>
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
     <string name="tip_auto_dnd">Tuỳ chọn: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
     <string name="sec_about">Giới thiệu</string>
-    <string name="about_version">Phiên bản %1$s</string>
-    <string name="about_license">Giấy phép GPLv3. Mạng chỉ dùng để kiểm tra bản mới trên GitHub (tuỳ chọn); không gửi dữ liệu theo dõi.</string>
+    <string name="about_version">v%1$s</string>
+    <string name="about_license">GPLv3 · Chỉ dùng mạng để kiểm tra bản mới trên GitHub (tùy chọn). Không gửi dữ liệu theo dõi.</string>
     <string name="top_app_none">(chưa thấy ứng dụng nào: Trợ năng đang tắt hoặc chưa có ứng dụng nào mở từ khi bật)</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>
@@ -206,9 +210,10 @@
     <string name="sec_random">Nhịp bấm &amp; vị trí</string>
     <string name="cd_info">Xem chi tiết</string>
     <string name="title_limits_help">Giới hạn tài nguyên</string>
-    <string name="msg_limits_help">Ô để trống = không giới hạn. Chạm giới hạn nào thì tool dừng (trừ số lần mua từng món).\n\n• Mua tối đa (cạnh từng món): số lần mua mỗi món trong một lần chạy. Món nào đủ thì bỏ qua món đó; mọi món đã chọn đều đủ thì dừng.\n\n• Refresh tối đa / Ngân sách Skystone: mỗi lần refresh tốn 3 Skystone. Nếu đặt cả hai thì áp dụng mức nhỏ hơn.</string>
+    <string name="msg_limits_help">Ô để trống = không giới hạn. Chạm giới hạn nào thì tool dừng (trừ số lần mua từng món).\n\n• Dừng sau (phút): để trống hoặc nhập 0 để tắt giới hạn thời gian.\n\n• Mua tối đa (cạnh từng món): số lần mua mỗi món trong một lần chạy. Món nào đủ thì bỏ qua món đó; mọi món đã chọn đều đủ thì dừng.\n\n• Refresh tối đa: mỗi lần refresh tốn 3 Skystone.</string>
     <string name="title_tap_help">Nhịp / vị trí bấm ngẫu nhiên</string>
     <string name="msg_tap_help" formatted="false">• Nhịp bấm ngẫu nhiên: nghỉ 50–150 ms trước mỗi lần bấm và giữ 50–100 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 45 ms) để đạt tốc độ nhanh nhất.\n\n• Vị trí bấm ngẫu nhiên: bấm lệch ngẫu nhiên trong vùng 80% tâm nút (±25 px khi vuốt). Khi tắt, bấm đúng tâm nút.\n\nMặc định tắt cả hai. Bật lên nếu muốn giống nhịp tay người hơn.</string>
+    <string name="hint_open_shop">Mở Secret Shop trong game và đóng hết popup trước khi bấm Bắt đầu.</string>
     <string name="log_empty">Chưa có nhật ký. Hãy bắt đầu chạy để xem trực tiếp tại đây.</string>
     <string name="btn_copy_log">Chép nhật ký</string>
     <string name="log_copied">Đã chép nhật ký.</string>
@@ -243,7 +248,6 @@
     <string name="desc_plays_idle_forge">Tự chơi sự kiện Idle Forge</string>
     <string name="cd_tool_running">đang chạy</string>
     <string name="msg_tool_busy">Đang chạy: hãy dừng trước khi đổi tool.</string>
-    <string name="about_tools">Tool: Secret Shop (mua Covenant, Mystic và Friendship), Artena\'s Idle Forge (chơi sự kiện cùng tên) và Auto Repeat Battle (tự động đánh lại ải hoặc Cốt truyện).</string>
     <string name="onb_missing">Còn bước bắt buộc chưa xong: bấm Hoàn tất để quay lại bước đầu tiên còn thiếu.</string>
     <string name="btn_settings_short">Cài đặt</string>
     <string name="status_stopping_step">Đang làm nốt bước này...</string>
@@ -258,7 +262,6 @@
     <string name="forge_tile_requests">Request %1$s</string>
     <string name="lbl_server">Máy chủ</string>
     <string name="sec_tasks">Việc cần làm</string>
-    <string name="sec_forge_limits">Giới hạn</string>
     <string name="opt_sell">Bán đồ</string>
     <string name="lbl_sell_at">Bán khi kho có (món)</string>
     <string name="tip_sell_at">Để trống hoặc 0: chỉ bán khi kho đầy.</string>
@@ -376,7 +379,7 @@
     <string name="err_check_every">Số giây, ít nhất 3.</string>
     <string name="err_minutes">Số phút, hoặc để trống nếu không giới hạn.</string>
     <string name="err_sell_at">Số món (số nguyên), hoặc để trống.</string>
-    <string name="msg_no_limit_panel">Chưa đặt giới hạn refresh / Skystone: tool sẽ chạy tới khi bấm Dừng hoặc hết tài nguyên. Bấm Bắt đầu lần nữa để vẫn chạy.</string>
+    <string name="msg_no_limit_panel">Chưa đặt giới hạn số lần refresh: tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Bấm Bắt đầu lần nữa để vẫn chạy.</string>
 
     <!-- Auto Repeat Battle (BattleBot) -->
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
@@ -394,7 +397,6 @@
     <string name="opt_battle_story">Chế độ Cốt truyện</string>
     <string name="tip_battle_story">Tự bỏ qua hội thoại Cốt truyện và tự đánh qua các màn.</string>
     <string name="opt_battle_auto_on">Giữ tự đánh (Auto)</string>
-    <string name="sec_battle_limits">Giới hạn &amp; Năng lượng</string>
     <string name="lbl_battle_runs">Số trận (0 = vô hạn)</string>
     <string name="lbl_battle_max_minutes">Dừng sau (phút)</string>
     <string name="lbl_battle_minutes">Giới hạn mỗi trận (phút)</string>

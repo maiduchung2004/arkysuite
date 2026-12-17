@@ -10,6 +10,7 @@
     <string name="gold">Gold</string>
     <string name="skystone">Skystone</string>
     <string name="err_resource_low">%1$s is now %2$s, lower than the expected %3$s (unexpected deduction?). Screenshot: %4$s</string>
+    <string name="stop_shop_time_up">Run time limit reached.</string>
     <string name="stop_max_refreshes">Reached %1$s refreshes.</string>
     <string name="stop_sky_short">Not enough Skystone to refresh.</string>
     <string name="stop_all_bought">All purchase targets reached.</string>
@@ -45,11 +46,13 @@
     <string name="lim_max_covenant">Max Covenant buys</string>
     <string name="lim_max_mystic">Max Mystic buys</string>
     <string name="lim_max_friendship">Max Friendship buys</string>
+    <string name="lim_shop_minutes">Stop after (minutes)</string>
     <string name="lim_max_refreshes">Max refreshes</string>
     <string name="box_items">Items to buy</string>
-    <string name="sec_refresh">Refresh limit</string>
+    <string name="sec_limits">Limits</string>
     <string name="max_buys">Max buys</string>
     <string name="sky_equiv">= %1$s Skystone</string>
+    <string name="refresh_input_rounded">≈%1$s</string>
     <string name="ph_no_limit">no limit</string>
     <string name="btn_stop">Stop</string>
     <string name="btn_cancel">Cancel</string>
@@ -62,7 +65,7 @@
     <string name="dur_ms">%1$sm %2$ss</string>
     <string name="dur_s">%1$ss</string>
     <string name="title_no_limit">No Skystone limit</string>
-    <string name="msg_no_limit">No refresh or Skystone limit is set. Arkysuite will run until you press Stop or run out of resources. Continue?</string>
+    <string name="msg_no_limit">No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?</string>
     <string name="hist_empty">No runs yet.</string>
 
     <!-- new for Android -->
@@ -102,12 +105,11 @@
     <string name="btn_check_again">Check again</string>
     <string name="btn_fix">Fix</string>
     <string name="capture_denied">Capture was not allowed.</string>
-    <string name="skystone_budget">Skystone budget</string>
     <string name="game_packages">Game packages (advanced)</string>
     <string name="btn_show_top_app">Show current foreground app</string>
     <string name="btn_share_diag">Share last run</string>
     <string name="btn_delete_diag">Delete diagnostics</string>
-    <string name="about_unofficial">Unofficial fan tool. Not affiliated with Smilegate.</string>
+    <string name="about_unofficial">Unofficial app by players. Not affiliated with Smilegate.</string>
 
     <!-- app screens -->
     <string name="onb_title_overlay">Display over other apps</string>
@@ -160,13 +162,15 @@
     <string name="lang_system">System</string>
     <string name="lang_en" translatable="false">English</string>
     <string name="lang_vi" translatable="false">Tiếng Việt</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
     <string name="sec_advanced">Advanced</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
     <string name="tip_auto_dnd">Optional: turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
     <string name="sec_about">About</string>
-    <string name="about_version">Version %1$s</string>
-    <string name="about_license">GPLv3 License. Network is used only to check GitHub releases for updates (optional); no telemetry.</string>
+    <string name="about_version">v%1$s</string>
+    <string name="about_license">GPLv3 · Network access is only for optional update checks on GitHub. No telemetry.</string>
     <string name="top_app_none">(none seen yet: the accessibility service is off or no app has opened since it started)</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
@@ -218,9 +222,10 @@
     <string name="sec_random">Tap timing &amp; offset</string>
     <string name="cd_info">Details</string>
     <string name="title_limits_help">Resource limits</string>
-    <string name="msg_limits_help">Leave a field blank for no limit. The tool stops when any limit is reached (except per-item buy caps).\n\n• Max buys (next to each item): maximum times to buy that item in one run. When reached, that item is skipped; when every selected item reaches its cap, the run stops.\n\n• Max refreshes / Skystone budget: each refresh costs 3 Skystone. If both are set, the smaller limit applies.</string>
+    <string name="msg_limits_help">Leave a field blank for no limit. The tool stops when any limit is reached (except per-item buy caps).\n\n• Stop after (minutes): leave blank or enter 0 to disable the time limit.\n\n• Max buys (next to each item): maximum times to buy that item in one run. When reached, that item is skipped; when every selected item reaches its cap, the run stops.\n\n• Max refreshes: each refresh costs 3 Skystone.</string>
     <string name="title_tap_help">Random tap delay / offset</string>
     <string name="msg_tap_help" formatted="false">• Random tap delay: waits 50–150 ms before each tap and holds for 50–100 ms. When off, taps immediately (0 ms delay, 45 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point within the inner 80% of each button (±25 px when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
+    <string name="hint_open_shop">Open Secret Shop in the game and close all pop-ups before pressing Start.</string>
     <string name="log_empty">No logs yet. Start a run to see live activity here.</string>
     <string name="btn_copy_log">Copy log</string>
     <string name="log_copied">Log copied.</string>
@@ -259,7 +264,6 @@
     <string name="cd_tool_running">running</string>
     <string name="dropdown_value" translatable="false">%1$s ▾</string>
     <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
-    <string name="about_tools">Tools: Secret Shop (buys Covenant, Mystic and Friendship items), Artena\'s Idle Forge (plays the event of the same name), and Auto Repeat Battle (repeats stages or Story).</string>
     <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
     <string name="btn_settings_short">Settings</string>
     <string name="status_stopping_step">Finishing the current step...</string>
@@ -274,7 +278,6 @@
     <string name="forge_tile_requests">Request %1$s</string>
     <string name="lbl_server">Server</string>
     <string name="sec_tasks">Tasks</string>
-    <string name="sec_forge_limits">Limits</string>
     <string name="opt_sell">Sell items</string>
     <string name="lbl_sell_at">Sell at (items)</string>
     <string name="tip_sell_at">Empty or 0: sell only when the storage is full.</string>
@@ -392,7 +395,7 @@
     <string name="err_check_every">A number of seconds, at least 3.</string>
     <string name="err_minutes">A number of minutes, or blank for no limit.</string>
     <string name="err_sell_at">A whole number of items, or blank.</string>
-    <string name="msg_no_limit_panel">No refresh or Skystone limit is set: the run goes on until you press Stop or run out of resources. Tap Start again to run anyway.</string>
+    <string name="msg_no_limit_panel">No refresh limit is set: the tool may continue to spend Skystone until the run ends. Tap Start again to run anyway.</string>
 
     <!-- Auto Repeat Battle (BattleBot) -->
     <string name="tool_repeat_battle" translatable="false">Auto Repeat Battle</string>
@@ -411,7 +414,6 @@
     <string name="opt_battle_story">Story mode</string>
     <string name="tip_battle_story">Skip Story dialogues and tap through battle stages automatically.</string>
     <string name="opt_battle_auto_on">Keep Auto battle on</string>
-    <string name="sec_battle_limits">Limits &amp; Energy</string>
     <string name="lbl_battle_runs">Runs (0 = unlimited)</string>
     <string name="lbl_battle_max_minutes">Stop after (minutes)</string>
     <string name="lbl_battle_minutes">Battle timeout (minutes)</string>
