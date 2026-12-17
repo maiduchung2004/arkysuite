@@ -138,16 +138,19 @@ def main():
                         early_text == '414 / 1,002' and len(seen) == 1, f'{early_text} {seen}'))
         log = a.log_box.get('1.0', 'end')
         results.append(('lần đầu (chưa có lịch sử) -> nhật ký hiện cách bắt đầu', i18n.t('hint_first_run') in log, ''))
+        reminder_vi = i18n.t('hint_open_shop')
+        results.append(('Secret Shop reminder is the first log line', reminder_vi in log.splitlines()[0], ''))
         guide_vi = i18n.t('hint_first_run')
         a.log(guide_vi)                         # dòng đã ghi có cùng chữ, chỉ hướng dẫn ban đầu được dịch lại
         before = a.log_box.get('1.0', 'end')
         a.set_language('en')                    # đổi ngôn ngữ từ cửa sổ chung
+        reminder_en = i18n.t('hint_open_shop')
         guide_en = i18n.t('hint_first_run')
         english = a.log_box.get('1.0', 'end')
         a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
         a.on_language_selected()
         results.append(('đổi ngôn ngữ hai chiều -> chỉ dịch hướng dẫn ban đầu, giữ giờ và các dòng đã ghi',
-                        english == before.replace(guide_vi, guide_en, 1)
+                        english == before.replace(reminder_vi, reminder_en, 1).replace(guide_vi, guide_en, 1)
                         and a.log_box.get('1.0', 'end') == before and str(a.log_box.cget('state')) == 'disabled', ''))
 
         # 3. nhật ký: đang kéo lên đọc thì không giật về cuối; đang ở cuối thì vẫn tự cuộn

@@ -547,6 +547,12 @@ class ShopBot(
 
     // ------------------------------------------------------------------ limits
     /** e7bot limit_before_refresh 947-956 with refreshCap. */
+    private fun timeUp(): Boolean = limits.maxMinutes > 0 && stats.elapsedMs(io.clock) >= limits.maxMinutes * 60_000L
+
+    private fun checkTimeLimit() {
+        if (timeUp()) throw BotError(StopReason.SHOP_TIME_UP)
+    }
+
     private fun limitBeforeRefresh(): Stop? {
         if (limits.hasRefreshLimit && stats.refreshes >= limits.refreshCap) {
             return Stop(StopReason.MAX_REFRESHES, listOf(num(limits.refreshCap.toLong())))
@@ -808,6 +814,7 @@ class ShopBot(
 
     /** e7bot buy 1214-1263 with the one-shot confirm and the balance proof. */
     private fun buy(item: Item, by: Int, score: Double): Img {
+        checkTimeLimit()
         val name = item.displayName
         val goldBefore = stats.gold ?: throw BotError(StopReason.UNREADABLE_BALANCE)
         trace("Found $name (match ${f2(score)}) - buying...")
@@ -842,10 +849,11 @@ class ShopBot(
 
         // Android: an immediate stop while the buy popup is open -> Cancel, nothing spent (a graceful stop buys)
         val (outcome, afterPopup) = if (haltNow()) Pair(Confirm.SKIPPED, null) else
-            confirmOnce(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() }, name,
+            confirmOnce(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() && !timeUp() }, name,
                 { countBuy(item) }, firstFrame = popup)
         if (outcome == Confirm.SKIPPED) {
             closePopup(Button.BUY_CANCEL, vision::isBuyPopup)
+            if (!haltNow()) checkTimeLimit()
             throw StopRequested()
         }
         if (outcome == Confirm.OPEN) {
@@ -899,17 +907,19 @@ class ShopBot(
         views[ListPos.BOTTOM]?.let { save(it, "refresh_before") }
         trace("refresh prep=${now() - tPrep}ms")
         if (stopRequested) throw StopRequested()     // a graceful stop never opens the refresh popup
+        checkTimeLimit()
         val popup = clickUntil(Button.REFRESH_BTN, cond = vision::isRefreshPopup) ?: run {
             val path = save(grab(), "refresh_no_popup")
             throw BotError(StopReason.NO_REFRESH_POPUP, listOf(path), path)
         }
         val (outcome, afterPopup) = if (stopRequested) Pair(Confirm.SKIPPED, null) else
             confirmOnce(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopup,
-                { !stopRequested }, null, ::countRefresh, firstFrame = popup)
+                { !stopRequested && !timeUp() }, null, ::countRefresh, firstFrame = popup)
         if (outcome == Confirm.SKIPPED) {      // any Stop before Confirm -> Cancel, no Skystone spent
             noticeStop()
             closePopup(Button.REFRESH_CANCEL, vision::isRefreshPopup)
             log("log_refresh_cancelled", level = Level.WARN)
+            if (!stopRequested) checkTimeLimit()
             throw StopRequested()
         }
         if (outcome == Confirm.OPEN) {
@@ -1006,6 +1016,7 @@ class ShopBot(
                 val views = mutableMapOf<ListPos, Img>()
                 val boughtInRound = mutableSetOf<Item>()
                 for (toTop in listOf(true, false)) {
+                    checkTimeLimit()
                     val reasons = mutableListOf<Stop?>()
                     img = scrollList(toTop, { im ->
                         val (out, r) = scanAndBuy(im, boughtInRound)
