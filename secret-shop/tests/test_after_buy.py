@@ -58,6 +58,20 @@ def main():
     results.append(('bị che mãi -> chờ hết giờ, ghi lại "icons covered=True"',
                     0.5 <= secs < 1.0 and any('icons covered=True' in m for m in traces), f'{secs:.2f}s'))
 
+    # giới hạn chờ mặc định: Steam 1.5 s (đo 322 lần mua: tối đa 1.08 s), giả lập (ADB) giữ 2.0 s
+    for adb, limit in ((False, e7bot.POST_BUY_SETTLE), (True, e7bot.POST_BUY_SETTLE_ADB)):
+        bot, traces = make_bot(v, lambda t: covered)
+        bot.adb, bot._grab_secs = adb, 0.0
+        t0 = time.time()
+        bot.wait_restored(before, covered, by)
+        secs = time.time() - t0
+        results.append((f'bị che mãi, {"giả lập" if adb else "Steam"} -> chờ hết {limit:.1f}s rồi quét tiếp',
+                        limit <= secs < limit + 0.4 and any(f'not back to normal {limit:.1f}s' in m for m in traces),
+                        f'{secs:.2f}s'))
+    results.append(('giới hạn chờ sau khi mua: Steam 1.5s, giả lập 2.0s',
+                    (e7bot.POST_BUY_SETTLE, e7bot.POST_BUY_SETTLE_ADB) == (1.5, 2.0),
+                    f'{e7bot.POST_BUY_SETTLE}/{e7bot.POST_BUY_SETTLE_ADB}'))
+
     # 19/11, cửa sổ 960px: mua Covenant rồi Friendship ngay trong một lượt quét; lúc chụp ảnh trước khi mua Friendship,
     # icon Covenant còn đang mờ dần sang xám -> sau khi mua Friendship tool tưởng bị che, chờ hết 2s (5 lần / phiên)
     live = os.path.join(CALIB, 'regressions')

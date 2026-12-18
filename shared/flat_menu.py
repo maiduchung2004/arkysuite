@@ -1,8 +1,36 @@
 """Popup menu thuần tkinter với viền mảnh 1px thay cho viền trắng dày mặc định của Win32 tk.Menu."""
+import ctypes
 import tkinter as tk
+from ctypes import wintypes
 
 _ORIG_TK_POPUP = tk.Menu.tk_popup
 _ACTIVE = None
+MONITOR_DEFAULTTONEAREST = 2
+EDGE = 4                                # khoảng cách tối thiểu từ menu tới mép vùng dùng được
+
+
+def work_area(x, y, widget):
+    """Vùng dùng được (trừ taskbar) của màn hình chứa điểm (x, y), hoặc màn hình gần điểm đó nhất (left, top, right,
+    bottom; toạ độ có thể âm khi màn hình phụ nằm bên trái / phía trên màn hình chính). Gọi Win32 lỗi: cả màn hình chính
+    theo Tk (widget.winfo_screenwidth / winfo_screenheight)."""
+    class Info(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+    try:
+        user32 = ctypes.WinDLL('user32')    # bản riêng: không đổi restype của ctypes.windll.user32 dùng chung
+        user32.MonitorFromPoint.restype = ctypes.c_void_p
+        monitor = user32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), MONITOR_DEFAULTTONEAREST)
+        info = Info(ctypes.sizeof(Info))
+        if monitor and user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+            return info.work.left, info.work.top, info.work.right, info.work.bottom
+    except Exception:
+        pass
+    return 0, 0, widget.winfo_screenwidth(), widget.winfo_screenheight()
+
+
+def clamp(pos, size, low, high):
+    """Toạ độ góc của một khung cỡ `size` đặt ở `pos`, kéo vào trong [low, high] (cách mép EDGE); khung lớn hơn vùng thì
+    bám mép đầu."""
+    return max(low + EDGE, min(pos, high - size - EDGE))
 
 
 def mix_color(a, b, t):
@@ -85,7 +113,8 @@ class FlatMenu(tk.Menu):
         _ACTIVE = pop
         pop.focus_set()
 
-    def _build_popup(self, x, y, parent_win):
+    def _build_popup(self, x, y, parent_win, area=None):
+        """`area`: vùng dùng được để kéo menu vào (menu con: vùng của màn hình chứa menu cha); None = màn hình chứa (x, y)."""
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')
         fg = str(self.cget('fg') or '#ffffff')
@@ -164,10 +193,11 @@ class FlatMenu(tk.Menu):
                 if isinstance(sub, FlatMenu):
                     sx = r.winfo_rootx() + r.winfo_width() + 2
                     sy = r.winfo_rooty() - 1
-                    sw = sub._build_popup(sx, sy, parent_win=pop)
-                    if sx + sw.winfo_reqwidth() > pop.winfo_screenwidth() - 4:
-                        nx = max(4, r.winfo_rootx() - sw.winfo_reqwidth() - 2)
-                        sw.geometry(f'+{nx}+{sw.winfo_y()}')
+                    left, top, right, bottom = here = work_area(r.winfo_rootx(), r.winfo_rooty(), pop)
+                    sw = sub._build_popup(sx, sy, parent_win=pop, area=here)
+                    if sx + sw.winfo_reqwidth() > right - EDGE:     # không đủ chỗ bên phải: mở sang trái menu cha
+                        nx = max(left + EDGE, r.winfo_rootx() - sw.winfo_reqwidth() - 2)
+                        sw.geometry(f'+{nx}+{clamp(sy, sw.winfo_reqheight(), top, bottom)}')
                     sub_win[0] = sw
 
             def on_enter(_e, r=row, k=kind, o=opts, p=paint):
@@ -196,11 +226,8 @@ class FlatMenu(tk.Menu):
                 w.bind('<Button-1>', on_click)
 
         pop.update_idletasks()
-        pw, ph = pop.winfo_reqwidth(), pop.winfo_reqheight()
-        sw, sh = pop.winfo_screenwidth(), pop.winfo_screenheight()
-        px = max(4, min(x, sw - pw - 4))
-        py = max(4, min(y, sh - ph - 4))
-        pop.geometry(f'+{px}+{py}')
+        left, top, right, bottom = area or work_area(x, y, pop)    # màn hình được bấm (cả màn hình phụ, toạ độ âm)
+        pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(y, pop.winfo_reqheight(), top, bottom)}')
 
         if parent_win is None:
             def on_focus_out(_e):

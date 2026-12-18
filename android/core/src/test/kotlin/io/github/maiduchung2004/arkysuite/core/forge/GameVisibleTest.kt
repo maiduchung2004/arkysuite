@@ -40,10 +40,11 @@ class GameVisibleTest {
     @Test
     fun calibPhone_forgeScreens_true_layoutKept() {
         val dir = ForgeCalib.orSkip()
-        val names = File(dir, "phone").list()!!.filter { it.endsWith(".png") && !it.endsWith("s.png") }.sorted()
+        // the phone frames at 2400 x 1080 (calib_sets.json 'phone_visible')
+        val names = ForgeCalib.set("phone_visible").filter { File(dir, "${ForgeCalib.REG}/$it").isFile }
         assertTrue(names.isNotEmpty())
         for (n in names) {
-            val img = ForgeCalib.base("calib/phone/$n")
+            val img = ForgeCalib.base(ForgeCalib.reg(n))
             val v = RealForgeVision(ForgeAssets.shared)
             assertTrue(n, v.gameVisible(img))
             assertEquals(n, ForgeLayout.PC, v.layout)       // before the lock: the provisional look leaves no trace

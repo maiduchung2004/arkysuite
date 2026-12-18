@@ -32,6 +32,17 @@ import kotlin.math.abs
  *
  * [wide] = a 2400x1080 phone: baseW 1200 and the phone offsets TL 7, COL 53, C 120, R 232; the Python test coordinates
  * are shifted by the same groups (independent copy of the rule, like the Python test's hand-written no-tap areas).
+ *
+ * After a loss (Python FakeWindow, 17/12): a card with buys left shows a price (a coin; the orange arrow only when it
+ * is affordable: the cards in [left] are affordable only from [moneyAt] ms on); a card with no buys left shows its mark
+ * ([cardMarks]: "lock" by default, "complete", or null = nothing drawn). [ForgeVision.upgradesLeft] answers the ground
+ * truth (a priced card among the first five visible: true; the first five visible cards all marked: false; else null), or
+ * [upgradesLeftOverride]. The lost popup's Retry may be tapped only when it is right ([retryOk]: a Back since the last
+ * win, then the Upgrade panel opened, no card with a price left); every such tap goes to [retryAllowed]. Retry ->
+ * the fight again ([retryTo] "battle"), or the run screen then the forge with no result ("run_main"), or the forge at
+ * once ("main"); [retryDialog] "lit" / "fade" (dim for [dialogFade] ms, then lit) / "vanish" (gone after the first
+ * two frames that show it: right before the bot's Confirm tap): the "Promotion Challenge again?" dialog first (Confirm -> the fight; any other tap is a
+ * violation). [dropRetryTaps]: this many Retry taps are ignored. [winRearm]: after a win still 4/4, button lit.
  */
 class FakeForge(
     var state: String = "main",
@@ -92,8 +103,17 @@ class FakeForge(
     // [bannerNow] ms from the start (the popup already open with the banner). Any tap while it shows is a violation
     val bannerFor: Long = 0,
     bannerNow: Long = 0,
+    cardMarks: Map<Int, String?> = emptyMap(),   // card id -> mark once bought out ("lock" when absent)
+    val left: Set<Int> = emptySet(),             // cards with a price that are not affordable until [moneyAt]
+    moneyAt: Long? = null,                       // ms from the start (null: never)
+    val badgeOff: Boolean = false,               // the Upgrade button never shows an arrow
+    val retryTo: String = "battle",
+    val retryDialog: String? = null,
+    val dialogFade: Long = 0,
+    var dropRetryTaps: Int = 0,
+    val winRearm: Boolean = false,
 ) {
-    class Card(val id: Int, var buys: Int, var level: Int = 0)
+    class Card(val id: Int, var buys: Int, var level: Int = 0, val mark: String? = "lock")
 
     data class Snap(
         val state: String, val full: Boolean, val fever: String, val dots: Int, val lit: Any, val badge: Boolean,
@@ -106,6 +126,9 @@ class FakeForge(
         val reqComplete: Boolean = false,                // the leftmost Request card shows "Complete"
         val opening: Long = 0,                           // the result popup still opening: a value that differs per frame
         val banner: Boolean = false,                     // the reward banner covers the Request tabs
+        val priced: List<Boolean> = emptyList(),         // visible cards: a price shows (coin), left to right
+        val marks: List<String?> = emptyList(),          // visible cards: the mark of a bought-out card
+        val dialog: RetryAsk? = null,                    // the "Promotion Challenge again?" dialog: lit / fading
     )
 
     data class Tap(val state: String, val x: Double, val y: Double, val at: Long)
@@ -126,7 +149,19 @@ class FakeForge(
     )
     private val panelForbidden = listOf("back", "help", "mission")
 
-    var cards: MutableList<Card> = cards.map { Card(it.first, it.second) }.toMutableList()
+    var cards: MutableList<Card> = cards.map { Card(it.first, it.second, mark = if (it.first in cardMarks) cardMarks[it.first] else "lock") }
+        .toMutableList()
+    val moneyAt: Long? = moneyAt?.let { clock.t + it }
+    /** Ground truth for Retry: a Back since the last win / the Upgrade panel opened since that Back. */
+    var lostSinceWin = false
+    var checkedSinceBack = false
+    /** Retry taps that were right ([retryOk]); test 31 checks every tap in a Retry area is one of them. */
+    val retryAllowed = mutableListOf<Tap>()
+    /** When the dialog showed. */
+    var dialogAt = 0L
+    private var dialogFrames = 0
+    /** Replaces the ground-truth answer of [ForgeVision.upgradesLeft] (e.g. always null: never sure). */
+    var upgradesLeftOverride: ((Snap) -> Boolean?)? = null
     var offset = 0
     var tiredUntil = clock.t + tiredFor
     val outcomes = ArrayDeque(outcomes)
@@ -183,7 +218,12 @@ class FakeForge(
     else Geometry(ForgeLayout.PC_W, ForgeLayout.PC_H, 1.0, IntRect(0, 0, ForgeLayout.PC_W, ForgeLayout.PC_H), FrameMode.FULL_16_9)
     private val snaps = IdentityHashMap<Img, Snap>()
 
-    val badge: Boolean get() = forceBadge || cards.any { it.buys > 0 }
+    val badge: Boolean get() = !badgeOff && (forceBadge || cards.any { it.buys > 0 && affordable(it) })
+    /** Enough money for this card (the cards in [left] only from [moneyAt]). */
+    fun affordable(card: Card) = card.id !in left || (moneyAt != null && clock.t >= moneyAt)
+    /** Ground truth: Retry may be tapped now. */
+    fun retryOk() = state == "challenge_failed" && checkedSinceBack && cards.none { it.buys > 0 }
+    fun dialogLit() = retryDialog != "fade" || clock.t >= dialogAt + dialogFade
     val glowing: Boolean get() = missionAt?.let { clock.t >= it } ?: false
     fun visible(): List<Card> = cards.drop(offset).take(6)
     fun acts(): List<String> = clicks.map { it.second }
@@ -307,13 +347,17 @@ class FakeForge(
             clock.t += 40
             onTime()
             events()
+            if (state == "retry_confirm" && retryDialog == "vanish" && dialogFrames++ >= 2) startBattle(clock.t)
             val img = Img(1, 1, 1, ByteArray(1))
             val dark = blink && clock.t % 1000 < 500
+            val vis = visible()
             snaps[img] = Snap(state, full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
-                glowing, visible().map { Triple(it.id, it.buys > 0 && !dark && !arrowsHidden, it.level) }, count?.let { Pair(it, cap) },
+                glowing, vis.map { Triple(it.id, it.buys > 0 && affordable(it) && !dark && !arrowsHidden, it.level) }, count?.let { Pair(it, cap) },
                 reqDot, if (reqHide > 0 && state == "request") { reqHide--; emptyList() } else reqDots(), sells,
                 state == "request" && (if (reqComplete == "flicker") ++flickerFrames % 2 == 0 else reqComplete == true),
-                if (state.startsWith("challenge_") && clock.t < resultStillAt) clock.t else 0L, bannerUp())
+                if (state.startsWith("challenge_") && clock.t < resultStillAt) clock.t else 0L, bannerUp(),
+                vis.map { it.buys > 0 }, vis.map { it.mark },
+                if (state == "retry_confirm") (if (dialogLit()) RetryAsk.LIT else RetryAsk.FADING) else null)
             return img
         }
 
@@ -326,7 +370,13 @@ class FakeForge(
         for (name in names) {
             if (name == "mission" && state == "main" && glowing) continue
             if (name == "request" && state == "main" && reqDot) continue
-            if (mainForbidden.getValue(name).contains(x, y)) violation("$state: click ($x, $y) in $name")
+            if (mainForbidden.getValue(name).contains(x, y)) {
+                if (name == "retry_popup" && retryOk()) {       // only by the ground truth, not by the bot's allow
+                    retryAllowed.add(taps.last())
+                    continue
+                }
+                violation("$state: click ($x, $y) in $name")
+            }
         }
     }
 
@@ -397,7 +447,10 @@ class FakeForge(
             "upgrade" -> if (near(x, y, l.UPGRADE_CLOSE, s.getValue("close_upgrade"))) "close_upgrade" else "buy"
             "challenge" -> if (near(x, y, l.CHALLENGE_BTN, s.getValue("challenge_btn"))) "challenge_btn"
                 else if (near(x, y, tapClose, s.getValue("tap_close"))) "tap_close" else "stray"
-            "challenge_failed" -> if (near(x, y, l.BACK_BTN, s.getValue("back_btn"))) "back" else "stray"
+            "challenge_failed" -> if (near(x, y, l.BACK_BTN, s.getValue("back_btn"))) "back"
+                else if (near(x, y, l.RETRY_BTN, s.getValue("retry_btn"))) "retry" else "stray"
+            // the dialog's Confirm; Cancel or anywhere else is a violation
+            "retry_confirm" -> if (near(x, y, l.RETRY_CONFIRM_BTN, s.getValue("retry_confirm"))) "retry_confirm" else "stray"
             "challenge_success" -> if (near(x, y, l.CONFIRM_BTN, s.getValue("confirm_btn"))) "confirm" else "stray"
             // only the item picture of a finished card (never the tabs, the timer or the reward icons below y 250)
             "request" -> if (reqDots().any { abs(x - (it + 22)) <= 60 } && y >= 200 && y <= 250) "request_card"
@@ -440,6 +493,7 @@ class FakeForge(
                     record("upgrade_btn", x, y)
                     if (dropUpgradeTaps > 0) { dropUpgradeTaps--; return }
                     state = "upgrade"; offset = 0
+                    if (lostSinceWin) checkedSinceBack = true
                     onOpen()
                 }
                 else -> stray(x, y)
@@ -497,13 +551,33 @@ class FakeForge(
                 record("back", x, y)
                 if (dropResultTaps > 0) { dropResultTaps--; return }
                 afterBack = "failed"
+                lostSinceWin = true; checkedSinceBack = false
                 state = "run"; until["run"] = now + 300
+            } else if (name == "retry") {
+                record("retry", x, y)
+                if (now < resultStillAt) violations.add("challenge_failed: Retry tapped while the popup was still opening")
+                else if (dropRetryTaps > 0) dropRetryTaps--
+                else if (retryDialog != null) {
+                    state = "retry_confirm"; dialogAt = now; dialogFrames = 0
+                } else if (retryTo == "main") state = "main"         // the fight does not start: back to the forge
+                else if (retryTo == "run_main") {                    // the run screen, then the forge, no result
+                    afterResult = null; afterBack = "failed"
+                    state = "run"; until["run"] = now + runFor
+                } else startBattle(now)
+            } else stray(x, y)
+            "retry_confirm" -> if (name == "retry_confirm") {
+                record("retry_confirm", x, y)
+                if (!dialogLit()) violations.add("retry_confirm: Confirm tapped while the dialog was fading")
+                startBattle(now)
             } else stray(x, y)
             "challenge_success" -> if (name == "confirm") {
                 record("confirm", x, y)
                 if (dropResultTaps > 0) { dropResultTaps--; return }
                 afterBack = "success"
-                state = "run"; dots = 0; lit = false; until["run"] = now + 300
+                lostSinceWin = false; checkedSinceBack = false
+                state = "run"
+                if (!winRearm) { dots = 0; lit = false }
+                until["run"] = now + 300
             } else stray(x, y)
             "request" -> when (name) {
                 "request_card" -> {
@@ -529,6 +603,13 @@ class FakeForge(
             } else stray(x, y)
             else -> stray(x, y)
         }
+    }
+
+    /** The fight starts again (after Retry / the dialog's Confirm): countdown, run, the next result. */
+    private fun startBattle(now: Long) {
+        afterResult = outcomes.removeFirstOrNull() ?: "success"
+        state = "countdown"
+        until["countdown"] = now + countdown
     }
 
     /** The Challenge started: its intro ([introFor]), then the countdown. */
@@ -641,7 +722,7 @@ class FakeForge(
             "countdown" -> null
             "upgrade" -> ForgeScreen.UPGRADE
             "connection" -> ForgeScreen.CONNECTION
-            "unknown", "unknown_tc" -> ForgeScreen.COVERED
+            "unknown", "unknown_tc", "retry_confirm" -> ForgeScreen.COVERED
             else -> if (st.startsWith("covered_")) ForgeScreen.COVERED else popupOf(st)
         }
 
@@ -707,10 +788,22 @@ class FakeForge(
             return strayArrowX?.let { (all + Pair(it, 461)).sortedBy { a -> a.first } } ?: all
         }
 
+        override fun upgradesLeft(img: Img): Boolean? {
+            val s = snap(img)
+            if (s.state != "upgrade") return null
+            upgradesLeftOverride?.let { return it(s) }
+            if (s.priced.take(5).any { it }) return true
+            val full = s.marks.take(5)
+            return if (full.size >= 3 && full.all { it != null }) false else null
+        }
+
+        override fun retryConfirm(img: Img): RetryAsk? = snap(img).dialog
+
         override fun smallGray(img: Img, region: Rect): ShortArray {
             val s = snap(img)
             return shortArrayOf(s.state.hashCode().toShort(), s.cards.hashCode().toShort(), s.missionIdx.toShort(),
-                s.sold.toShort(), s.opening.toShort(), (if (s.banner) 1 else 0).toShort())
+                s.sold.toShort(), s.opening.toShort(), (if (s.banner) 1 else 0).toShort(), s.priced.hashCode().toShort(),
+                s.marks.hashCode().toShort(), (s.dialog?.ordinal ?: -1).toShort())
         }
 
         override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = if (a.contentEquals(b)) 0.0 else 50.0

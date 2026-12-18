@@ -50,6 +50,30 @@ tasks.test {
     useJUnit()
     providers.gradleProperty("bench").orNull?.let { systemProperty("arkysuite.bench", it) }
     maxHeapSize = "2g"
+    // The calib parity classes take minutes each; 3 test JVMs share them out (no test writes a shared file)
+    maxParallelForks = 3
+    // -Pquick: leave out the slow calib classes while editing; the full :core:test runs once before the report
+    if (providers.gradleProperty("quick").isPresent) {
+        filter {
+            excludeTestsMatching("*ParityTest")
+            excludeTestsMatching("*NativeBsFramesTest")
+            excludeTestsMatching("*CalibPlacesTest")
+        }
+    }
+    // Files the tests read from disk outside the test resources: the calib frames (LOCAL ONLY, git-ignored; paths
+    // relative to android/core) and the Kotlin sources OldBaseLiteralTest scans. Declared as inputs so adding a calib
+    // frame or editing an app file reruns the tests; a missing folder is an empty tree, so a clean clone still runs.
+    val diskInputs = mapOf(
+        "calibIdleForge" to fileTree("../../idle-forge/calib") { exclude("_incoming_*/**") },
+        "calibIdleForgeSets" to fileTree("../../idle-forge/tests") { include("calib_sets.json") },
+        "calibSecretShop" to fileTree("../../secret-shop/calib"),
+        "calibRepeatBattle" to fileTree("../../auto-repeat-battle/calib"),
+        "calibGameCommon" to fileTree("../../calib/game_common"),
+        "appKotlinSources" to fileTree("../app/src") { include("**/*.kt") },
+    )
+    for ((name, tree) in diskInputs) {
+        inputs.files(tree).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE).optional()
+    }
     testLogging {
         events("failed", "skipped")
         showStandardStreams = true

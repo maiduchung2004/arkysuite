@@ -52,6 +52,10 @@ class ForgeLayoutSafetyTest {
             TapSpec("challenge_btn", l.CHALLENGE_BTN.first, l.CHALLENGE_BTN.second, s.getValue("challenge_btn"), ForgeScreen.CHALLENGE),
             TapSpec("back", l.BACK_BTN.first, l.BACK_BTN.second, s.getValue("back_btn"), ForgeScreen.CHALLENGE_FAILED),
             TapSpec("confirm", l.CONFIRM_BTN.first, l.CONFIRM_BTN.second, s.getValue("confirm_btn"), ForgeScreen.CHALLENGE_SUCCESS),
+            // after a loss once every upgrade is bought: Retry (only through its own 'retry_popup' area) and the Confirm
+            // of the "Promotion Challenge again?" dialog (the bot sees that dialog as COVERED)
+            TapSpec("retry", l.RETRY_BTN.first, l.RETRY_BTN.second, s.getValue("retry_btn"), ForgeScreen.CHALLENGE_FAILED, setOf("retry_popup")),
+            TapSpec("retry_confirm", l.RETRY_CONFIRM_BTN.first, l.RETRY_CONFIRM_BTN.second, s.getValue("retry_confirm"), ForgeScreen.COVERED),
             TapSpec("close_upgrade", l.UPGRADE_CLOSE.first, l.UPGRADE_CLOSE.second, s.getValue("close_upgrade"), ForgeScreen.UPGRADE),
             TapSpec("scroll_from", l.SCROLL_FROM, ForgeLayout.SCROLL_Y, Pair(0, 0), ForgeScreen.UPGRADE),
             TapSpec("scroll_to", l.SCROLL_TO, ForgeLayout.SCROLL_Y, Pair(0, 0), ForgeScreen.UPGRADE),
@@ -109,6 +113,20 @@ class ForgeLayoutSafetyTest {
             // the run-screen Retry button (inside 'exchange') and the lost-popup Retry are no-tap areas
             assertEquals("exchange", l.forbiddenZone(91.0 + l.col, 491.0, ForgeScreen.CHALLENGE_RUN))
             assertEquals("retry_popup", l.forbiddenZone(529.0 + l.c, 393.0, ForgeScreen.CHALLENGE_FAILED))
+            // the Retry tap is refused without its allow, its whole box lies inside 'retry_popup' (52 px right of Back)
+            // and the allow opens no other area
+            val rb = l.RETRY_BTN
+            val rs = ForgeLayout.SPREAD.getValue("retry_btn")
+            assertEquals("retry_popup", l.forbiddenZone(rb.first.toDouble(), rb.second.toDouble(), ForgeScreen.CHALLENGE_FAILED))
+            val rbox = Rect(rb.first - rs.first, rb.second - rs.second, rb.first + rs.first + 1, rb.second + rs.second + 1)
+            assertEquals(52, rbox.x0 - (464 + l.c))         // 464: right edge of the Back circle (measured)
+            val rz = l.FORBIDDEN_ZONES.getValue("retry_popup")
+            assertTrue("$l retry box $rbox not inside $rz", rbox.x0 >= rz.x0 && rbox.y0 >= rz.y0 && rbox.x1 <= rz.x1 && rbox.y1 <= rz.y1)
+            for ((z, zone) in l.FORBIDDEN_ZONES) if (z != "retry_popup") assertTrue("$l retry box meets $z", !rbox.intersects(zone))
+            // the dialog's Confirm box stays above the lost popup's Retry area (y <= 357)
+            val cb = l.RETRY_CONFIRM_BTN
+            val cs = ForgeLayout.SPREAD.getValue("retry_confirm")
+            assertTrue("$l retry_confirm reaches y ${cb.second + cs.second}", cb.second + cs.second <= 357)
         }
     }
 
@@ -122,7 +140,7 @@ class ForgeLayoutSafetyTest {
             "STORAGE_TITLE_REGION" to l.STORAGE_TITLE_REGION, "SELL_ALL_REGION" to l.SELL_ALL_REGION,
             "LEVELUP_TITLE_REGION" to l.LEVELUP_TITLE_REGION, "CRAFTING_TITLE_REGION" to l.CRAFTING_TITLE_REGION,
             "REQUEST_TAB_REGION" to l.REQUEST_TAB_REGION, "REQUEST_FOOTER_REGION" to l.REQUEST_FOOTER_REGION,
-            "CHALLENGE_TITLE_REGION" to l.CHALLENGE_TITLE_REGION,
+            "CHALLENGE_TITLE_REGION" to l.CHALLENGE_TITLE_REGION, "RETRY_ASK_REGION" to l.RETRY_ASK_REGION,
             "CHALLENGE_BTN_BAND" to l.CHALLENGE_BTN_BAND, "CHALLENGE_BTN_TEXT" to l.CHALLENGE_BTN_TEXT,
             "FULL_BADGE_REGION" to l.FULL_BADGE_REGION, "STORAGE_COUNT_REGION" to l.STORAGE_COUNT_REGION,
             "FEVER_TEXT_REGION" to l.FEVER_TEXT_REGION,
@@ -252,7 +270,7 @@ class ForgeLayoutSafetyTest {
         Triple("close_upgrade", l.UPGRADE_CLOSE, ForgeScreen.UPGRADE),
         Triple("back_btn", l.BACK_BTN, ForgeScreen.CHALLENGE_FAILED),
         Triple("confirm_btn", l.CONFIRM_BTN, ForgeScreen.CHALLENGE_SUCCESS),
-    )
+    )   // RETRY_BTN is not here: it is sent only after the lock (retry mode needs !layout.provisional)
 
     /** The locks [ForgeLayout.plausibleLock] accepts at the far ends of each offset range on a frame [w] wide (each
      *  region and point moves with one offset only). */
@@ -271,6 +289,7 @@ class ForgeLayoutSafetyTest {
         for (w in ForgeLayout.PC_W + 1..1270) {
             val l = ForgeLayout.provisional(w)
             val zones = zonesForEveryLock(w)
+            assertTrue("$l Retry is never a pre-lock tap", preLockTaps(l).none { it.second == l.RETRY_BTN })
             for ((name, p, scr) in preLockTaps(l)) {
                 val sp = ForgeLayout.SPREAD.getValue(name)
                 for (locked in extremeLocks(w)) {

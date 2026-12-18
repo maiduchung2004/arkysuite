@@ -87,13 +87,13 @@ def main():
     img = frame('regressions', 'gold_170080100.png')
     gold_box, _ = v.resource_boxes(img)
     # phủ quyết: k-NN (giả) chắc chắn đọc "17", bộ đọc 2 thật đọc đủ 170,080,100 -> không nhận, kể cả khi dự kiến 17
-    real_knn = nr.read_knn_ex
+    # đồ giả thay _read_knn_margins (giá trị, độ cách từng chữ số, phạm vi x): read() và read_knn_ex dùng chung hàm này
     glyph = nr.glyphs.read(img, gold_box)
     try:
-        nr.read_knn_ex = lambda _image, _box: (17, True, None)
+        nr._read_knn_margins = lambda _image, _box: (17, [1.0, 1.0], None)
         veto = (nr.read(img, gold_box), nr.read(img, gold_box, accept=17))
     finally:
-        nr.read_knn_ex = real_knn
+        nr.__dict__.pop('_read_knn_margins', None)
     results.append(('k-NN chắc chắn đọc sai "17", bộ đọc 2 đọc đủ số -> phủ quyết (không nhận)',
                     glyph == 170080100 and veto == (None, None), f'bộ đọc 2 {glyph} / cả hai {veto}'))
     real = nr.glyphs.read_ex
@@ -116,11 +116,7 @@ def main():
     # 13/12 (tablet 1512 / 1800x1080, vàng 205,452,924 sau refresh): một chữ số k-NN cách < AGREE_MARGIN -> vẫn nhận nếu
     # chính chữ số đó ở bộ đọc 2 cách ít nhất GLYPH_SURE; chữ số khác (không phải chữ số yếu) chắc ở bộ đọc 2 thì không đủ
     def knn_gap(gaps):
-        def fake(_image, _box, margin=None):
-            m = nr.MIN_MARGIN if margin is None else margin
-            need = m if isinstance(m, list) else [m] * len(gaps)
-            return 170080100, len(need) == len(gaps) and all(g >= n for g, n in zip(gaps, need)), None
-        return fake
+        return lambda _image, _box: (170080100, gaps, None)
     weak = [0.1] * 8 + [0.005]                          # chữ số cuối k-NN cách 0.005
     strong, low = nr.GLYPH_SURE + 0.005, nr.GLYPH_SURE - 0.005
     out = {}
@@ -134,11 +130,11 @@ def main():
                                   ('chữ số yếu, bộ 2 dưới GLYPH_SURE', weak, (170080100, [0.2] * 8 + [low])),
                                   ('chữ số yếu, bộ 2 chắc chữ số khác', weak, (170080100, [strong] + [0.05] * 8)),
                                   ('chữ số yếu, bộ 2 chắc nhưng khác số', weak, (170080101, [0.2] * 9))):
-            nr.read_knn_ex = knn_gap(gaps)
+            nr._read_knn_margins = knn_gap(gaps)
             nr.glyphs.read_ex = lambda _image, _box, glyph=glyph: glyph
             out[name] = (nr.read(img, gold_box), nr.read(img, gold_box, accept=170080100))
     finally:
-        nr.read_knn_ex = real_knn
+        nr.__dict__.pop('_read_knn_margins', None)
         nr.glyphs.read_ex = real
     results.append(('k-NN chưa chắc chắn + bộ đọc 2 cùng số -> nhận khi cách >= AGREE_MARGIN hoặc bộ đọc 2 chắc đúng chữ '
                     'số yếu (>= GLYPH_SURE); khác / rỗng -> không nhận',

@@ -23,16 +23,17 @@ Sub-commands (each takes --out FILE_OR_DIR to write somewhere else):
   expected   what forge.Vision reads on the local calib frames, after shifting forge.py's constants by layout group
              exactly like core/forge/ForgeLayout.kt (and the offsets locked like ForgeVision.lock), every frame brought
              to the base height with build_assets.to_base (cv2 INTER_AREA like FrameNormalizer):
-               idle-forge/calib/phone/p0*.png (2400x1080 -> 1200x540; the *s.png copies are skipped);
-               idle-forge/calib/user/*.png (old 966x543 frames -> BASE_W x BASE_H, layout = PC).
+               the 'phone_expected' frames of idle-forge/tests/calib_sets.json (calib/regressions, 2400x1080 ->
+               1200x540) and its 'user' frames (old 966x543 frames -> BASE_W x BASE_H, layout = PC), in that order.
              -> android/core/src/test/resources/fixtures/forge_expected.json (LOCAL ONLY: the fixtures folder is
              git-ignored; ForgeParityTest skips when the file or calib/ is missing)
   digits     forge.read_storage_count on many more calib frames (x_off = (W - BASE_W) // 2, the centre group), each
              brought to the base height with build_assets.to_base like the PC tool:
-               calib/phone_rec (1206x543 -> 1199x540), calib/rec1 and calib/user (966x543 -> 960x540), every 8th
-               calib/rec1280 frame and calib/user1280 / calib/challenge1280 (1280x720 -> 960x540), calib/request/phone
-               (2400x1080 -> 1200x540), calib/native_20261213 (Steam, 4 sizes) and calib/native_bs_20261213
-               (BlueStacks; not the 4:3 / 16:10 frames, which :app crops to 16:9 and to_base stretches)
+               in calib/regressions the recordings rec_c (1206x543 -> 1199x540) and rec_a (966x543 -> 960x540), the
+               'user' frames (966x543), every 8th rec_b frame (index % 8 == 0) and the 'user_1280' / 'challenge_1280'
+               frames (1280x720 -> 960x540), the 'request_phone' frames (2400x1080 -> 1200x540); then every frame of
+               calib/epic_seven_1.0.1053 (BlueStacks and Steam; not the 4:3 / 16:10 frames, which :app crops to 16:9
+               and to_base stretches). The sets are the ordered lists of idle-forge/tests/calib_sets.json
              -> android/core/src/test/resources/fixtures/forge_digits_expected.json (LOCAL ONLY, git-ignored;
              ForgeDigitsParityTest skips when the file or calib/ is missing)
 """
@@ -66,9 +67,12 @@ DEFAULT_EXPECTED = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fi
 DEFAULT_DIGITS = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fixtures', 'forge_digits_expected.json')
 DIGITS_NAME = 'storage_digits'
 CALIB = os.path.join(FORGE_DIR, 'calib')
+with open(os.path.join(FORGE_DIR, 'tests', 'calib_sets.json'), encoding='utf-8') as _f:
+    SETS = json.load(_f)                            # ordered sets of calib/regressions (names only)
+NATIVE, REG = SETS['folders']['native'], SETS['folders']['regressions']
 PC_W, PC_H = forge.BASE_W, forge.BASE_H             # the base frame (shared/base_frame.py; ForgeLayout.PC_W / PC_H)
 
-# ForgeLayout.kt lock constants (spec section 2; template x / y on the PC frames calib/native_20261213/main_*)
+# ForgeLayout.kt lock constants (spec section 2; template x / y on the Steam frames calib/epic_seven_1.0.1053/main_*)
 TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 51, 18, 791, 233
 LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 
@@ -76,7 +80,7 @@ LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 # mission_word_wide: "Mission" on a 2400 x 1080 frame (1200 x 540: x 1023 = MISSION_WORD_X + r 232); the game draws
 # frames 2400 px wide and wider softer than 16:9 ones, where mission_word scores 0.67 (this one 0.73 on 16:9 frames,
 # which never lock: the lock uses the better of the two).
-WIDE_CROPS = {'mission_word_wide': ('native_bs_20261213/main_lv5_locked_2400x1080.png', (1023, 57, 1059, 71))}
+WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1053/main_exchange_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
 
 # Layout group of each forge.py region (ForgeLayout.kt); WIDE = whole width when the frame is wider than PC_W
 GROUP = {
@@ -86,9 +90,27 @@ GROUP = {
     'CHALLENGE_BTN_TEXT': 'C',
     'FULL_BADGE_REGION': 'C', 'FEVER_TEXT_REGION': 'C', 'UPGRADE_BADGE_BOX': 'COL', 'RETRY_REGION': 'COL',
     'RESULT_TITLE_REGION': 'C', 'MISSION_CARD': 'R', 'STAMINA_REGION': 'C', 'PRICE_ROW_REGION': 'WIDE',
-    'PANEL_REGION': 'WIDE',
+    'PANEL_REGION': 'WIDE', 'RETRY_ASK_REGION': 'C',
 }
-ORIG = {k: getattr(forge, k) for k in list(GROUP) + ['FEVER_GLOW_X', 'CHALLENGE_DOTS', 'MISSION_RING']}
+# x spans of the Upgrade panel read by forge.Vision.upgrades_left at call time: on a wide frame both are the locked
+# panel span of ForgeLayout.UPGRADE_PANEL_X (COL + 18 .. R + 941, inside the frame), see apply_layout
+PANEL_SPANS = ('UPGRADE_PANEL_X', 'UPGRADE_PANEL_INNER_X')
+ORIG = {k: getattr(forge, k) for k in list(GROUP) + ['FEVER_GLOW_X', 'CHALLENGE_DOTS', 'MISSION_RING'] + list(PANEL_SPANS)}
+# Vision._POPUPS holds the region tuples taken at import, so apply_layout rebuilds it from the shifted constants
+ORIG_POPUPS = forge.Vision._POPUPS
+POPUP_KEYS = tuple(next(k for k in GROUP if ORIG[k] is reg) for _, _, reg in ORIG_POPUPS)
+
+
+def reg_set(key):
+    """Absolute paths of the frames of calib_sets.json set `key` (calib/regressions), in the order listed there."""
+    return [os.path.join(CALIB, REG, n) for n in SETS[key]]
+
+
+def rec(series, step=1):
+    """Absolute paths of the calib/regressions recording rec_<series> frames whose number (the index in the full
+    recording, part of the name) is a multiple of `step`, in order (dropping frames later picks the same ones)."""
+    paths = sorted(glob.glob(os.path.join(CALIB, REG, f'rec_{series}_*.png')))
+    return [p for p in paths if int(os.path.basename(p).split('_')[2]) % step == 0]
 
 
 def r6(x):
@@ -253,6 +275,7 @@ def apply_layout(W, tl, col, r):
     """Shift forge.py's constants like ForgeLayout.of(W, tl, col, r); a PC_W-wide frame keeps the PC values."""
     for k, v in ORIG.items():
         setattr(forge, k, v)
+    forge.Vision._POPUPS = ORIG_POPUPS
     if W == PC_W:
         return
     off = {'TL': tl, 'COL': col, 'C': (W - PC_W) // 2, 'R': r}
@@ -262,6 +285,11 @@ def apply_layout(W, tl, col, r):
     forge.FEVER_GLOW_X = tuple(x + off['C'] for x in ORIG['FEVER_GLOW_X'])
     forge.CHALLENGE_DOTS = tuple((x + off['C'], y) for x, y in ORIG['CHALLENGE_DOTS'])
     forge.MISSION_RING = tuple((q[0] + off['R'], q[1], q[2] + off['R'], q[3]) for q in ORIG['MISSION_RING'])
+    inner0, inner1 = ORIG['UPGRADE_PANEL_INNER_X']
+    span = (max(0, col + inner0), min(W, r + inner1))
+    for k in PANEL_SPANS:
+        setattr(forge, k, span)
+    forge.Vision._POPUPS = tuple((n, t, getattr(forge, k)) for (n, t, _), k in zip(ORIG_POPUPS, POPUP_KEYS))
 
 
 def lock(v, im):
@@ -310,6 +338,7 @@ def read_all(v, im):
             forge.read_storage_count(im, v.digits, (im.shape[1] - PC_W) // 2)),
         'button_style': [r6(mean), r6(sat), int(white)], 'challenge_button': v.challenge_button(im),
         'price_arrows': [list(map(int, p)) for p in v.price_arrows(im)],
+        'upgrades_left': v.upgrades_left(im), 'retry_confirm': v.retry_confirm(im),
         'scores': {
             'crafting_label': score('crafting_label', forge.CRAFTING_LABEL_REGION),
             'upgrade_header': score('upgrade_header', forge.UPGRADE_HEADER_REGION),
@@ -328,8 +357,8 @@ def cmd_expected(out_file):
     for n, (rel, (x0, y0, x1, y1)) in WIDE_CROPS.items():
         v.t[n] = np.ascontiguousarray(to_base(imread(os.path.join(CALIB, rel)))[y0:y1, x0:x1])
     frames = []
-    phone = [p for p in sorted(glob.glob(os.path.join(CALIB, 'phone', 'p0*.png'))) if not p.endswith('s.png')]
-    user = sorted(glob.glob(os.path.join(CALIB, 'user', '*.png')))
+    phone = [p for p in reg_set('phone_expected') if os.path.isfile(p)]
+    user = [p for p in reg_set('user') if os.path.isfile(p)]
     if not phone and not user:
         raise SystemExit(f'no calib frames under {CALIB}')
     session = None                                  # phone: the lock of the first main frame, used for every frame
@@ -351,7 +380,7 @@ def cmd_expected(out_file):
             used = {'tl': 0, 'col': 0, 'r': 0}
         else:
             if session is None:
-                raise SystemExit('no phone frame locks (no forge main screen among calib/phone)')
+                raise SystemExit("no phone frame locks (no forge main screen among the 'phone_expected' frames)")
             used = {k: session[k] for k in ('tl', 'col', 'r')}
         apply_layout(W, used['tl'], used['col'], used['r'])
         rel = os.path.relpath(p, FORGE_DIR).replace('\\', '/')
@@ -393,13 +422,12 @@ def cmd_expected(out_file):
 # ---------------------------------------------------------------------------------------------------------- digits
 def cmd_digits(out_file):
     samples = forge.load_digit_samples()
-    sets = [('phone_rec', 1), ('rec1', 1), ('user', 1), ('rec1280', 8), ('user1280', 1), ('challenge1280', 1),
-            ('request/phone', 1),          # request/phone: 2400x1080 shots, two with a 4-digit line (1080/1370)
-            ('native_20261213', 1), ('native_bs_20261213', 1)]
+    sets = [rec('c'), rec('a'), reg_set('user'), rec('b', 8), reg_set('user_1280'), reg_set('challenge_1280'),
+            reg_set('request_phone'),      # 2400x1080 shots, two with a 4-digit line (1080/1370)
+            sorted(glob.glob(os.path.join(CALIB, NATIVE, '*.png')))]
     frames = []
-    for folder, step in sets:
-        paths = sorted(glob.glob(os.path.join(CALIB, folder, '*.png')))[::step]
-        for p in paths:
+    for paths in sets:
+        for p in (p for p in paths if os.path.isfile(p)):
             full = imread(p)
             h, w = full.shape[:2]
             if w / h < PC_W / PC_H - 0.01:

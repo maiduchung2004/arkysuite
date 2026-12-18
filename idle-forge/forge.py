@@ -5,15 +5,18 @@
 - Việc làm (theo thứ tự ưu tiên; mỗi việc có công tắc trong Settings, mặc định bật):
     bán đồ khi kho đầy (huy hiệu "Full") hoặc số đồ đạt ngưỡng sell_at (dòng "N/cap" trên ô kho) -> mở kho -> Sell All,
     bấm vòng FEVER khi đủ 100% và Artena còn thể lực, nhận thưởng Mission khi thẻ sáng viền,
-    nâng cấp thẻ có mũi tên cam tới khi hết,
-    bấm Challenge khi đủ 4/4 điều kiện, đã mua hết nâng cấp và nút sáng (từ lúc bấm tới khi có kết quả không bấm gì,
-    kể cả FEVER; thắng -> Confirm, thua -> Back, không bao giờ Retry),
     nhận thưởng Request (tab Daily Delivery) khi nút Request có chấm cam: mở popup, bấm vào thẻ đã xong (chấm cam)
     trái nhất (game nhận hết các thẻ đã xong cùng lúc), đóng popup. Không bao giờ bấm tab Special Delivery. Thẻ đã nhận
     có dấu "Complete" xanh và bị dời về cuối danh sách: chỉ khi thẻ trái nhất cũng "Complete" (mọi thẻ trong ngày đã
     nhận) mới nhớ ngày (request_day) và không mở lại tới giờ reset của máy chủ; chưa thì nút có chấm lại là nhận tiếp
     (mở mà không có gì để nhận trong khi chấm trên nút vẫn còn: chờ lâu dần 5 / 10 / 20 / 30 phút). Banner phần thưởng
-    của game đè lên hai tab sau khi nhận: vẫn là popup Request (dòng chân popup), không bấm gì tới khi thấy lại tab.
+    của game đè lên hai tab sau khi nhận: vẫn là popup Request (dòng chân popup), không bấm gì tới khi thấy lại tab,
+    nâng cấp thẻ có mũi tên cam tới khi hết,
+    bấm Challenge khi đủ 4/4 điều kiện, đã mua hết nâng cấp và nút sáng (từ lúc bấm tới khi có kết quả không bấm gì,
+    kể cả FEVER). Thắng -> Confirm. Thua (Đại ca chọn 17/12) -> Back, mở bảng Upgrade xem còn thẻ có giá không (kể cả
+    khi nút Upgrade không có mũi tên): còn thì chờ đủ tiền mua nốt rồi mới đánh lại; mọi thẻ đã "Complete" / "Unlocks at
+    Lv. N" thì lần thua sau bấm Retry (và Confirm nếu game hỏi lại) tới khi thắng. Lần thua đầu sau một trận thắng luôn
+    bấm Back. Thua LOSS_STREAK_MAX lần liên tiếp: bấm Back rồi dừng báo lỗi.
 - Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; gặp popup lạ, mất kết nối, cảnh báo của game
   hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
 - Bấm tới khi được (Đại ca chọn 13/12): game bỏ qua một cú bấm (hết thời gian chờ của bước mà chưa thấy tác dụng) thì
@@ -22,18 +25,16 @@
   MAX_TAP_TRIES cú bấm (kể cả cú đầu), cú thứ MAX_TAP_TRIES vẫn bị bỏ qua mới dừng báo lỗi. Ảnh ngay trước cú bấm đầu
   sai phép kiểm thì nhìn thêm tối đa LOOK_AGAIN giây trước khi báo "màn hình đã đổi" (về màn Rèn / popup đã biết: để
   sau, không lỗi). Vùng cấm được kiểm trước mọi cú bấm, kể cả cú bấm lại.
-  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong click().
+  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry trừ bước bấm Retry khi thua mà đã mua hết nâng cấp, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong click().
 """
 from __future__ import annotations
 
 import collections
 import csv
 import ctypes
-import glob
 import json
 import os
 import random
-import shutil
 import sys
 import threading
 import time
@@ -63,7 +64,7 @@ DIAG = os.path.join(LOGS, 'diag')
 
 # ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H, đo 11/12 trên calib/;
 # đổi sang khung chuẩn mới 13/12: vùng tìm mẫu nới ra ngoài, điểm bấm làm tròn, vùng cấm không thu nhỏ, các mốc đo lại trên
-# ảnh chụp gốc calib/native_20261213)
+# ảnh chụp gốc Steam 13/12, nay trong calib/epic_seven_1.0.1053)
 # Màn Rèn: chữ "Artena's Idle Forge" góc trên trái + nhãn "Crafting Info" ở đáy (bảng Upgrade che nhãn này)
 TITLE_REGION = (24, 0, 234, 50)
 CRAFTING_LABEL_REGION = (213, 452, 333, 498)
@@ -101,14 +102,20 @@ FEVER_GLOW_X = (298, 616)
 # Mũi tên cam trên nút Upgrade bên trái (có thứ mua được); nhấp nháy và nhảy lên xuống vài px
 UPGRADE_BADGE_BOX = (50, 283, 81, 326)
 UPGRADE_NEW_BOX = (12, 310, 38, 336)
-# 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt). Đo 13/12 (ảnh gốc 4 cỡ, challenge1280 4/4): tâm
+# 4 chấm điều kiện Challenge dưới chữ "Challenge" (xanh lá = đã đạt). Đo 13/12 (ảnh gốc 4 cỡ, ảnh Challenge 1280x720 4/4): tâm
 # 452.5 / 470.5 / 488.5 / 506.6, hàng 114, cách nhau 18
 CHALLENGE_DOTS = ((452, 114), (470, 114), (489, 114), (507, 114))
 RETRY_REGION = (39, 442, 145, BASE_H)       # nút tròn "Retry" góc dưới trái màn đang đánh Challenge
 RESULT_TITLE_REGION = (536, 114, 766, 199)  # chữ "Failed" / "Success" của popup kết quả Challenge
 RESULT_BUTTONS_REGION = (377, 358, 587, 428)  # hàng nút Back / Retry / Confirm của popup kết quả (so khung: nút đã hiện xong)
+# Hộp thoại hỏi lại "Promotion Challenge again?" (Cancel / Confirm, dải xanh giữa màn): mẫu retry_ask (chữ câu hỏi, 188x20
+# ở x 466 y 234 tính theo cột giữa). Nhóm giữa: khung rộng hơn BASE_W dời + c. screen() vẫn đọc 'covered'; chỉ vòng chính
+# đọc hộp thoại này trong khoảng chờ sau cú bấm Retry. Đo 17/12 (cột giữa của ảnh 2340 / 2400x1080, ảnh duy nhất có hộp
+# thoại): 1.000 sáng 1.00 / 0.995 sáng 0.64 (đang mờ dần); mọi ảnh calib khác (~8500, cả lỗi kết nối) <= 0.553
+RETRY_ASK_REGION = (436, 214, 684, 274)
+RETRY_ASK_THRESHOLD = 0.80
 # Màn mở đầu Challenge (cái đe hồng + búa giữa màn Rèn phủ tối, trước / xen giữa đếm ngược 3-2-1): mẫu challenge_intro
-# (cái đe, 54x30 ở x 450 y 272). Đo 13/12 (BlueStacks 4:3 / 16:10 và bản ghi rec1280): màn mở đầu 0.70-1.00, độ sáng
+# (cái đe, 54x30 ở x 450 y 272). Đo 13/12 (BlueStacks 4:3 / 16:10 và bản ghi rec_b): màn mở đầu 0.70-1.00, độ sáng
 # 0.85-1.20 lần mẫu; mọi ảnh calib khác <= 0.56 và độ sáng <= 0.61
 CHALLENGE_INTRO_REGION = (425, 245, 530, 330)
 INTRO_THRESHOLD = 0.75
@@ -138,7 +145,7 @@ REQUEST_COMPLETE_SLOTS = (0, 159, 317, 475)    # độ dời của REQUEST_COMPL
 REQUEST_COMPLETE_THRESHOLD = 0.5
 REQUEST_CARDS_REGION = (99, 160, 863, 415)    # các thẻ của popup Request (so khung hình để biết danh sách đã đứng yên)
 # thẻ Mission góc trên phải: (x0, y0, x1, y1) của thẻ, và dải viền sáng bên ngoài thẻ (ngoài, trong)
-# (mép dưới phía trong 135 chứ không 134: hàng 134 là viền sáng của chính thẻ trên ảnh thu nhỏ hai lần, vd. user/u07)
+# (mép dưới phía trong 135 chứ không 134: hàng 134 là viền sáng của chính thẻ trên ảnh thu nhỏ hai lần, vd. u07 của nhóm 'user')
 MISSION_CARD = (740, 55, 939, 129)
 MISSION_RING = ((725, 42, 951, 141), (732, 49, 944, 135))
 DOT_R = 3
@@ -147,6 +154,25 @@ PRICE_ROW_REGION = (0, 437, BASE_W, 493)
 CARD_HALF_W = 80                           # thẻ rộng ~145 px, cách nhau ~169 px
 CARD_ROWS = (273, 497)
 PANEL_REGION = (0, 239, BASE_W, 507)          # vùng các thẻ (so khung hình để biết danh sách đã đứng yên)
+# Còn thẻ nâng cấp chưa mua không (upgrades_left): trên hàng nút giá, thẻ có giá (vàng hay đỏ) có đồng xu bạc ở đầu
+# trái nút giá (mẫu price_coin, tâm = mốc a của thẻ), thẻ chờ lên cấp có ổ khoá trắng ở a + 2 ("Unlocks at Lv. N", mẫu
+# upgrade_lock), thẻ đã xong có chữ "Complete" ở a + 75 (mẫu upgrade_complete), mũi tên cam ở a + 91. Các thẻ cách nhau
+# CARD_PITCH ở mọi cỡ. Đo 17/12 (mọi ảnh bảng Upgrade của calib, 15 cỡ, cả bản ghi rec_a / rec_b / rec_c): đỉnh khớp xu
+# >= 0.92 hoặc <= 0.69; ổ khoá >= 0.855 hoặc <= 0.73 (thẻ loé sáng lúc mua, bản ghi rec_b); "Complete" >= 0.835 (2400 /
+# 2520 mờ hơn, 16:9 >= 0.96) hoặc <= 0.62
+PRICE_COIN_THRESHOLD = 0.80
+UPGRADE_LOCK_THRESHOLD = 0.80
+UPGRADE_COMPLETE_THRESHOLD = 0.70
+PRICE_PEAK_GAP = 60                         # hai chỗ khớp trên hàng nút giá cách nhau ít nhất ngần ấy (bỏ quanh chỗ đã thấy)
+CARD_PITCH = 168.75
+CARD_ANCHOR_DX = {'coin': 0, 'lock': 2, 'complete': 75, 'arrow': 91}    # tâm mẫu - mốc a của thẻ
+CARD_SLOT_TOL = 6                           # mốc lệch chỗ thẻ tối đa ngần ấy px vẫn tính là của thẻ đó
+CARD_PILL = (-16, 107)                      # nút giá của thẻ: a - 16 .. a + 107
+MIN_FULL_SLOTS = 3                          # "đã mua hết" cần ít nhất ngần ấy thẻ thấy trọn
+# Biên ngang của bảng (đọc lúc gọi: export_forge.apply_layout dời trên khung rộng): chỗ khớp phải có tâm trong
+# UPGRADE_PANEL_X; thẻ thấy trọn khi nút giá nằm trong UPGRADE_PANEL_INNER_X (lòng bảng, đo ở hàng sáng y 515 trên 16:9)
+UPGRADE_PANEL_X = (0, BASE_W)
+UPGRADE_PANEL_INNER_X = (18, 941)
 STORAGE_PANEL = (189, 60, 775, 497)           # popup kho: dòng "N/cap", danh sách đồ, tổng tiền (so khung hình)
 STORAGE_COUNT_STRIP = (420, 94, 540, 122)     # dòng "N/cap" trên đầu popup kho
 
@@ -157,7 +183,14 @@ UPGRADE_BTN = (47, 338)
 UPGRADE_CLOSE = (646, 159)                 # chỗ trống phía trên bảng Upgrade (ngoài bảng): đóng bảng
 CHALLENGE_LABEL = (BASE_W // 2, 98)              # chữ "Challenge" trên màn Rèn: mở popup Promotion Rewards
 CHALLENGE_BTN = (BASE_W // 2, 474)               # nút Challenge trong popup
-BACK_BTN = (437, 390)                      # nút "Back" của popup "Promotion Challenge Failed" (KHÔNG bấm Retry bên phải)
+BACK_BTN = (437, 390)                      # nút "Back" của popup "Promotion Challenge Failed" (Retry ở bên phải)
+# nút "Retry" của popup "Promotion Challenge Failed" (tâm biểu tượng 526,383 ở mọi cỡ, cách Back 89 px): chỉ bấm khi
+# thua mà mọi thẻ nâng cấp đã mua hết, với allow=('retry_popup',). Ô bấm lệch (516-536, 382-398) nằm trọn trong vùng
+# 'retry_popup', cách mép phải vòng tròn Back (464) 52 px
+RETRY_BTN = (526, 390)
+# nút "Confirm" của hộp thoại hỏi lại "Promotion Challenge again?" (nút Confirm 487-634 x 324-366, Cancel 325-473): không
+# nằm trong vùng cấm nào; chỉ bấm trong khoảng chờ sau cú bấm Retry (đo trên ảnh 2340x1080, cột giữa: x + c)
+RETRY_CONFIRM_BTN = (560, 345)
 CONFIRM_BTN = (BASE_W // 2, 388)                 # nút "Confirm" của popup "Promotion Challenge Success"
 MISSION_TAP = (838, 91)                    # giữa thẻ Mission: nhận thưởng (chỉ khi thẻ sáng viền)
 REQUEST_TAP = (54, 418)                    # nút Request: mở popup (chỉ khi nút có chấm cam)
@@ -171,7 +204,7 @@ SCROLL_Y, SCROLL_FROM, SCROLL_TO = 398, 795, 119     # kéo ngang danh sách th�
 SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
           'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
           'tap_close': (20, 3), 'back_btn': (10, 8), 'confirm_btn': (12, 6), 'mission': (30, 10),
-          'request_btn': (8, 8), 'request_card': (20, 10)}
+          'request_btn': (8, 8), 'request_card': (20, 10), 'retry_btn': (10, 8), 'retry_confirm': (20, 6)}
 
 # Vùng cấm bấm (x0, y0, x1, y1): mọi cú bấm đều được kiểm, rơi vào đây thì dừng (BotError) thay vì bấm.
 FORBIDDEN_ZONES = {
@@ -184,7 +217,7 @@ FORBIDDEN_ZONES = {
     'strike': (826, 397, BASE_W, BASE_H),      # nút Strike / Auto Forging
     'popup_prev': (84, 238, 145, 319),     # mũi tên "<" / ">" của popup Promotion Rewards
     'popup_next': (814, 238, 880, 319),
-    'retry_popup': (496, 358, 562, 428),   # nút "Retry" của popup Challenge thua (Đại ca: luôn bấm Back, không Retry)
+    'retry_popup': (496, 358, 562, 428),   # nút "Retry" của popup Challenge thua: chỉ RETRY_BTN, allow=('retry_popup',)
 }
 # Nút "Retry" góc dưới trái màn đang đánh Challenge (61-121, 459-524) nằm trong vùng 'exchange' nên cũng bị cấm.
 # tên vùng cấm trong lỗi err_forbidden_tap (khoá i18n)
@@ -202,6 +235,11 @@ ARROW_THRESHOLD = 0.65     # mũi tên cam trên nút giá: mũi tên nhấp nh�
 #                            có điểm cam (ARROW_ORANGE lọc)
 ARROW_LOOK = 0.8           # không thấy mũi tên nào: nhìn thêm ngần ấy giây rồi mới kết luận (lúc mờ nhất < 0.3 s)
 ARROW_ORANGE = 0.06        # ... và tỉ lệ điểm cam tối thiểu (mũi tên mờ nhất 0.10; thẻ không mũi tên 0.00)
+# ... và trung bình kênh xanh lá của các điểm cam đó tối thiểu ngần ấy: mũi tên cam có lõi vàng, chữ giá đỏ (thẻ chưa đủ
+# tiền) thì không. Không có luật này chữ giá đỏ khớp 0.69-0.72 với 6-9% điểm cam: 4-5 mũi tên giả mỗi ảnh. Đo 17/12 trên
+# mọi ảnh upgrade_* của calib (15 cỡ, cả lúc mũi tên mờ nhất), bảng Upgrade của regressions và các bản ghi rec_a / rec_b /
+# rec_c (điện thoại): mũi tên thật 150.3-182.7 (điện thoại 156-164; tổng 490 mũi tên); chữ giá đỏ 84.4-86.6 (83 chỗ)
+ARROW_GREEN = 120
 FEVER_THRESHOLD = 0.88     # chữ "100%": đo 0.96-1.00; 88% / 73% / ... / 0%: <= 0.72
 RETRY_THRESHOLD = 0.85     # nút "Retry" màn đánh Challenge: đo 1.00; icon Exchange của màn Rèn 0.59-0.69
 FULL_THRESHOLD = 0.80      # huy hiệu "Full": đo 0.98-1.00; không có: <= 0.31
@@ -255,14 +293,15 @@ ACTION_TIMEOUT = 6.0       # chờ màn hình đổi sau một cú bấm (sau c�
 # cú bấm kể cả cú đầu; chỉ bấm lại khi ảnh mới vẫn qua đúng phép kiểm của cú đầu và chưa có gì đổi
 MAX_TAP_TRIES = 5
 TAP_RETRY_WAIT = 1.0       # thời gian chờ tác dụng ngắn nhất trước khi bấm lại (bước không có thời gian chờ riêng)
-RESULT_RETRY_WAIT = 1.5    # popup kết quả Challenge: bấm Back / Confirm mà ngần ấy giây popup còn y nguyên thì bấm lại
+RESULT_RETRY_WAIT = 1.5    # popup kết quả Challenge / hộp thoại hỏi lại: bấm Back / Retry / Confirm mà ngần ấy giây
+#                            vẫn còn y nguyên thì bấm lại
 LOOK_AGAIN = 2.0           # ảnh ngay trước cú bấm đầu sai phép kiểm: nhìn thêm tối đa ngần ấy giây rồi mới báo màn đổi
 UPGRADE_OPEN_WAIT = 1.5    # bấm Upgrade mà ngần ấy giây chưa thấy bảng (vẫn màn Rèn) thì bấm lại (đo: bảng hiện < 0.3 s)
 STORAGE_OPEN_WAIT = 1.5    # bấm ô kho mà ngần ấy giây chưa thấy kho (vẫn màn Rèn, vẫn cần bán) thì bấm lại
 #                            (Xiaomi 12/12: game bỏ qua cú bấm ô kho); cũng dùng cho nút Request và chữ Challenge
 SELL_TIMEOUT = 8.0         # sau Sell All: chờ popup kho đóng / hết "Full"
 SELL_ALL_WAIT = 3.0        # bấm Sell All mà ngần ấy giây kho vẫn y nguyên (nút Sell All còn sáng, dòng "N/cap" và danh
-#                            sách không đổi, không popup nào khác) thì bấm lại. Đo rec1280: bán xong kho đóng < 0.6 s;
+#                            sách không đổi, không popup nào khác) thì bấm lại. Đo bản ghi rec_b: bán xong kho đóng < 0.6 s;
 #                            chưa đo trên điện thoại nên để dư (cú bấm đã nhận mà > 3 s màn không đổi sẽ bị bấm thêm)
 MISSION_WAIT = 2.0         # bấm thẻ Mission mà ngần ấy giây thẻ vẫn y nguyên, vẫn sáng viền thì bấm lại
 CHALLENGE_PRESS_WAIT = 1.5  # bấm nút Challenge mà ngần ấy giây popup vẫn mở, nút vẫn sáng thì bấm lại
@@ -286,7 +325,11 @@ CHALLENGE_WAIT = 30.0      # sau khi bấm Challenge: chờ hoạt cảnh tối 
 #                            thấy màn mở đầu / màn đánh / popup kết quả (hoặc hết ngần ấy giây) không làm việc nào khác
 #                            (chạy thật 13/12: một khung còn là màn Rèn 0.4 s sau cú bấm Challenge, bot đã bấm FEVER)
 CHALLENGE_RUN_MAX = 40.0   # màn đang đánh Challenge (20 s + hoạt cảnh) quá ngần ấy giây -> dừng
-CHALLENGE_RETRY = 60.0     # Challenge thua: đánh lại sau ngần ấy giây và chỉ khi đã mua hết nâng cấp (Đại ca chọn 12/12)
+CHALLENGE_RETRY = 60.0     # Challenge thua, bấm Back: đánh lại sau ít nhất ngần ấy giây (Đại ca chọn 12/12); bật Mua nâng
+#                            cấp thì chỉ khi bảng Upgrade không còn thẻ nào có giá (đã mua hết: lần thua sau bấm Retry)
+LOSS_STREAK_MAX = 10       # thua Challenge ngần ấy lần liên tiếp (chỉ thắng mới đếm lại): bấm Back rồi dừng báo lỗi
+UNSURE_FIGHT_AFTER = 2     # ngần ấy lần xem bảng Upgrade liên tiếp không chắc đã mua hết (không thấy giá): vẫn đánh
+#                            Challenge, thua thì bấm Back (Retry cần chắc chắn đã mua hết)
 MISSION_LOOK = 0.3         # thấy thẻ Mission sáng: nhìn lại sau ngần ấy giây cho chắc rồi mới bấm
 MISSION_SETTLE = 3.3       # sau khi nhận thưởng Mission: chờ hết hoạt cảnh xu bay (đo 12/12: ~3 s)
 REQUEST_TIMEOUT = 5.0      # sau khi bấm thẻ Request đã xong: chờ hết chấm cam tối đa ngần ấy giây
@@ -530,7 +573,8 @@ class Vision(VisionMixin):
     COVERED_BRIGHT = COVERED_BRIGHT
     NAMES = ('title', 'crafting_label', 'upgrade_header', 'tap_close', 'storage_title', 'sell_all', 'levelup_title',
              'crafting_title', 'request_tab', 'challenge_title', 'full_badge', 'fever_100', 'price_arrow',
-             'retry_button', 'failed_title', 'success_title', 'request_complete', 'challenge_intro', 'request_footer')
+             'retry_button', 'failed_title', 'success_title', 'request_complete', 'challenge_intro', 'request_footer',
+             'price_coin', 'upgrade_lock', 'upgrade_complete', 'retry_ask')
     _POPUPS = (('challenge_failed', 'failed_title', RESULT_TITLE_REGION),
                ('challenge_success', 'success_title', RESULT_TITLE_REGION),
                ('storage', 'storage_title', STORAGE_TITLE_REGION),
@@ -816,11 +860,72 @@ class Vision(VisionMixin):
             if mx < ARROW_THRESHOLD:
                 break
             cx, cy = lx + x0 + tw // 2, ly + y0 + th // 2
-            # mũi tên thật phải cam (không nhầm chữ / icon cùng hình)
-            if _orange(img[ly + y0:ly + y0 + th, lx + x0:lx + x0 + tw]).mean() > ARROW_ORANGE:
+            # mũi tên thật phải cam (không nhầm chữ / icon cùng hình) và có lõi vàng (không nhầm chữ giá đỏ)
+            patch = img[ly + y0:ly + y0 + th, lx + x0:lx + x0 + tw]
+            mask = _orange(patch)
+            if mask.mean() > ARROW_ORANGE and int(patch[..., 1][mask].sum()) >= ARROW_GREEN * int(mask.sum()):
                 points.append((cx, cy))
-            res[max(0, ly - th):ly + th, max(0, lx - 60):lx + 60] = -1     # bỏ vùng quanh chỗ vừa thấy
+            res[max(0, ly - th):ly + th, max(0, lx - PRICE_PEAK_GAP):lx + PRICE_PEAK_GAP] = -1  # bỏ quanh chỗ đã thấy
         return sorted(points)
+
+    def _row_hits(self, img, name, threshold):
+        """Hoành độ tâm các chỗ khớp mẫu `name` >= threshold trên hàng nút giá (PRICE_ROW_REGION), cách nhau ít nhất
+        PRICE_PEAK_GAP theo x (và chiều cao mẫu theo y) như price_arrows, trái sang phải."""
+        x0, y0, x1, y1 = PRICE_ROW_REGION
+        tmpl = self.t[name]
+        th, tw = tmpl.shape[:2]
+        res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
+        xs = []
+        while True:
+            _, mx, _, (lx, ly) = cv2.minMaxLoc(res)
+            if mx < threshold:
+                break
+            xs.append(lx + x0 + tw // 2)
+            res[max(0, ly - th):ly + th, max(0, lx - PRICE_PEAK_GAP):lx + PRICE_PEAK_GAP] = -1
+        return sorted(xs)
+
+    def upgrades_left(self, img):
+        """Bảng Upgrade còn thẻ chưa mua không: True khi có thẻ có giá (đồng xu hoặc mũi tên cam, giá vàng hay đỏ);
+        False khi mọi thẻ thấy trọn (ít nhất MIN_FULL_SLOTS thẻ) đều đã xong ("Upgrade Complete") hoặc chờ lên cấp
+        ("Unlocks at Lv. N"); None khi không chắc (bảng đang trượt, thẻ loé sáng vừa mua, không thấy gì...).
+
+        Chỉ tính chỗ khớp có tâm trong UPGRADE_PANEL_X. Không xu / mũi tên: mỗi ổ khoá / chữ "Complete" cho một mốc thẻ
+        (tâm - CARD_ANCHOR_DX); pha lưới = mốc trái nhất + trung vị độ lệch vòng của mọi mốc theo CARD_PITCH; thẻ k ở
+        pha + k * CARD_PITCH thấy trọn khi nút giá (CARD_PILL) nằm trong UPGRADE_PANEL_INNER_X, và khớp với mốc gần nhất
+        trong CARD_SLOT_TOL px (không mốc nào: thẻ chưa rõ)."""
+        px0, px1 = UPGRADE_PANEL_X
+        coins = [x for x in self._row_hits(img, 'price_coin', PRICE_COIN_THRESHOLD) if px0 <= x < px1]
+        arrows = [x for x, _ in self.price_arrows(img) if px0 <= x < px1]
+        if coins or arrows:
+            return True
+        anchors = sorted([(x - CARD_ANCHOR_DX['lock'], 'lock')
+                          for x in self._row_hits(img, 'upgrade_lock', UPGRADE_LOCK_THRESHOLD) if px0 <= x < px1]
+                         + [(x - CARD_ANCHOR_DX['complete'], 'complete')
+                            for x in self._row_hits(img, 'upgrade_complete', UPGRADE_COMPLETE_THRESHOLD)
+                            if px0 <= x < px1])
+        if not anchors:
+            return None
+        a0 = anchors[0][0]
+        phase = a0 + float(np.median([((a - a0 + CARD_PITCH / 2) % CARD_PITCH) - CARD_PITCH / 2 for a, _ in anchors]))
+        ix0, ix1 = UPGRADE_PANEL_INNER_X
+        lo, hi = CARD_PILL
+        k = int(np.ceil((ix0 - lo - phase) / CARD_PITCH))
+        full = []
+        while phase + k * CARD_PITCH + hi <= ix1:
+            slot = phase + k * CARD_PITCH
+            near = [(abs(a - slot), kind) for a, kind in anchors if abs(a - slot) <= CARD_SLOT_TOL]
+            full.append(min(near)[1] if near else None)
+            k += 1
+        return False if len(full) >= MIN_FULL_SLOTS and all(full) else None
+
+    def retry_confirm(self, img):
+        """Hộp thoại hỏi lại "Promotion Challenge again?" (sau cú bấm Retry): 'lit' (sáng, bấm Confirm được), 'fading'
+        (đang hiện / mờ dần: chờ) hoặc None (không có). Độ sáng = trung bình điểm ảnh chỗ khớp / của mẫu (như _locate),
+        > COVERED_BRIGHT là sáng. Không dùng trong screen()."""
+        score, bright, _ = self._locate(img, 'retry_ask', RETRY_ASK_REGION)
+        if score < RETRY_ASK_THRESHOLD:
+            return None
+        return 'lit' if bright > COVERED_BRIGHT else 'fading'
 
 
 # ================================================================== Cài đặt
@@ -828,6 +933,8 @@ class Vision(VisionMixin):
 class Settings:
     sell: bool = True                    # kho đầy ("Full") thì bán hết (Sell All)
     sell_at: int = 30                    # kho có từ ngần ấy món thì bán luôn, không chờ "Full" (mặc định 30; 0 = chỉ khi "Full")
+    # đã chuyển sell_at sang mặc định 30 một lần (xem load); cài mới đã có 30 nên đánh dấu sẵn
+    sell_at_default30: bool = True
     upgrade: bool = True                 # mua nâng cấp tới khi không còn thẻ mua được
     challenge: bool = True               # đủ 4/4 điều kiện và nút sáng thì bấm Challenge
     fever: bool = True                   # vòng FEVER đủ 100% thì bấm
@@ -876,6 +983,13 @@ class Settings:
             cfg.sell_at = 0 if isinstance(cfg.sell_at, bool) else max(0, int(cfg.sell_at or 0))
         except (TypeError, ValueError, OverflowError):
             cfg.sell_at = 0
+        # Chuyển cài đặt cũ (một lần): bản trước mặc định 0 (chỉ bán khi "Full") và lưu 0 mỗi lần bấm Bắt đầu, nên 0 cũ
+        # chưa chắc là người dùng chọn -> lấy mặc định mới 30. Lưu dấu (lần lưu kế tiếp ghi vào settings.json): sau đó
+        # người dùng đặt lại 0 / để trống thì giữ nguyên. Android Prefs.loadForge làm y hệt (forge_sell_at_v30).
+        if data.get('sell_at_default30') is not True:
+            if cfg.sell_at == 0:
+                cfg.sell_at = Settings.sell_at
+            cfg.sell_at_default30 = True
         if not (isinstance(cfg.server, str) and cfg.server in SERVERS):    # máy chủ lạ / sửa tay -> Global
             cfg.server = DEFAULT_SERVER
         if not isinstance(cfg.request_day, str):
@@ -983,6 +1097,16 @@ class ForgeBot:
         self._grace_until = 0.0     # sau khi bấm Challenge: màn lạ được chờ tới mốc này
         # vừa bấm Challenge mà chưa thấy màn mở đầu / màn đánh / popup kết quả: tới mốc này không làm việc nào khác
         self._challenge_pending = 0.0
+        # sau khi thua Challenge (không lưu, mỗi lượt chạy bắt đầu lại):
+        self._loss_streak = 0       # số lần thua liên tiếp (chỉ thắng mới đếm lại)
+        self._after_loss = False    # đã thua từ lần thắng gần nhất
+        # bảng Upgrade sau khi thua: 'due' (phải xem ngay, bỏ qua UPGRADE_COOLDOWN), 'priced' (còn thẻ có giá),
+        # 'unsure' (không thấy giá nhưng chưa chắc đã mua hết), 'bought' (mọi thẻ "Complete" / chờ lên cấp)
+        self._verdict = 'due'
+        self._unsure_checks = 0     # số lần xem bảng liên tiếp ra 'unsure'
+        self._verdict_logged = None     # dòng kết luận đã ghi log kể từ lần thua gần nhất (không ghi lặp)
+        self._retry_until = 0.0     # sau cú bấm Retry: hộp thoại hỏi lại hiện trước mốc này thì bấm Confirm
+        self._after_retry = False   # đã bấm Retry mà chưa thấy popup kết quả
         self._fever_tired_misses = 0  # số cú bấm FEVER liên tiếp game bỏ qua vì Artena mệt; về 0 khi Fever bật
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent
@@ -1253,6 +1377,15 @@ class ForgeBot:
             return None, 0
         return self.retap_until(point, check, what, screen, spread, effect, wait, last_wait, allow, label)
 
+    def nap(self, interval):
+        """Nghỉ giữa hai lần chụp trong wait_for / settle. Giả lập (ADB): lần chụp vừa rồi (screencap 0.15-0.45 s) đã là
+        một phần quãng chờ, chỉ nghỉ phần `interval` còn thiếu (như Secret Shop); cửa sổ Steam: nghỉ đủ `interval`."""
+        if self.adb:
+            interval -= getattr(self.win, 'last_capture_ms', 0.0) / 1000.0
+            if interval <= 0:
+                return
+        self._stop_now.wait(interval)
+
     def wait_for(self, cond, timeout, interval=0.1):
         deadline = time.time() + timeout
         while True:
@@ -1261,7 +1394,7 @@ class ForgeBot:
                 return img
             if time.time() > deadline:
                 return None
-            self._stop_now.wait(interval)
+            self.nap(interval)
 
     def wait_state(self, states, timeout):
         """Chờ màn hình thành một trong `states`; trả về (ảnh, màn) hoặc (None, màn cuối cùng thấy)."""
@@ -1292,7 +1425,7 @@ class ForgeBot:
                 return img
             if time.time() > deadline:
                 return img
-            self._stop_now.wait(0.1)
+            self.nap(0.1)
 
     def cooling(self, job):
         return time.time() < self._cool.get(job, 0.0)
@@ -1382,9 +1515,35 @@ class ForgeBot:
                 return 'at', count
         return None
 
+    def after_loss_checks(self):
+        """Đang trong chế độ "sau khi thua": bật cả Mua nâng cấp lẫn Challenge và đã thua từ lần thắng gần nhất."""
+        c = self.cfg
+        return c.upgrade and c.challenge and self._after_loss
+
+    def check_due(self):
+        """Sau khi thua: phải mở bảng Upgrade xem còn thẻ có giá không (kể cả khi nút Upgrade không có mũi tên).
+        'due': ngay; 'priced' / 'unsure' (chưa đủ UNSURE_FIGHT_AFTER lần): khi hết UPGRADE_COOLDOWN."""
+        if not self.after_loss_checks():
+            return False
+        if self._verdict == 'due':
+            return True
+        if self._verdict == 'priced' or (self._verdict == 'unsure' and self._unsure_checks < UNSURE_FIGHT_AFTER):
+            return not self.cooling('upgrade')
+        return False
+
+    def challenge_allowed_after_loss(self):
+        """Sau khi thua chỉ đánh lại khi đã mua hết nâng cấp, hoặc đã UNSURE_FIGHT_AFTER lần liên tiếp không chắc."""
+        return self._verdict == 'bought' or (self._verdict == 'unsure'
+                                             and self._unsure_checks >= UNSURE_FIGHT_AFTER)
+
+    def retry_mode(self):
+        """Thua lúc này thì bấm Retry: đã thua từ lần thắng gần nhất và bảng Upgrade đã chắc chắn mua hết."""
+        return self.after_loss_checks() and self._verdict == 'bought'
+
     def next_job(self, img):
-        """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None. Thứ tự: bán, FEVER, Mission, nâng cấp, Challenge,
-        Request."""
+        """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None. Thứ tự (Đại ca chọn 17/12): bán, FEVER, Mission,
+        Request, nâng cấp, Challenge; không có gì mà FEVER đủ lúc Artena mệt thì chờ Artena hồi. Sau khi thua: mở bảng
+        Upgrade theo check_due() (không cần mũi tên trên nút) và chỉ bấm Challenge khi challenge_allowed_after_loss()."""
         v, c = self.vision, self.cfg
         if self.sell_due(img):
             return self.sell
@@ -1397,12 +1556,6 @@ class ForgeBot:
             rested_wait = True          # Artena mệt: làm việc khác trước, không có gì thì chờ Artena hồi rồi bấm FEVER
         if c.missions and v.mission_claimable(img):
             return self.claim_mission
-        # nâng cấp trước Challenge (Đại ca chọn 13/12): lần đầu cũng như sau khi thua, chỉ bấm Challenge khi đã mua hết
-        # nâng cấp (nút Upgrade hết mũi tên, hoặc lần mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp)
-        if c.upgrade and not self.cooling('upgrade') and (v.upgrade_badge(img) or v.upgrade_new(img)):
-            return self.open_upgrade
-        if c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS):
-            return self.challenge
         if c.claim_requests and self._request_idle and not v.request_dot(img) and not v.request_new(img):
             # chấm trên nút đã tắt sau những lần mở mà không có gì để nhận: chờ lại từ đầu (chấm hiện lại thì mở khi đã
             # qua REQUEST_COOLDOWN kể từ lần mở trước, không chờ hết lượt chờ đã gấp đôi)
@@ -1410,6 +1563,14 @@ class ForgeBot:
             self._cool['request'] = min(self._cool.get('request', 0.0), self._request_idle_at + REQUEST_COOLDOWN)
         if c.claim_requests and not self.cooling('request') and not self.requests_done_today() and (v.request_dot(img) or v.request_new(img)):
             return self.claim_request
+        # nâng cấp trước Challenge (Đại ca chọn 13/12): lần đầu chỉ bấm Challenge khi nút Upgrade hết mũi tên (hoặc lần
+        # mở bảng gần nhất không mua được gì, hoặc tắt việc nâng cấp); sau khi thua thì theo bảng Upgrade (check_due)
+        if c.upgrade and ((not self.cooling('upgrade') and (v.upgrade_badge(img) or v.upgrade_new(img)))
+                          or self.check_due()):
+            return self.open_upgrade
+        if c.challenge and not self.cooling('challenge') and v.challenge_dots(img) == len(CHALLENGE_DOTS) \
+                and (not self.after_loss_checks() or self.challenge_allowed_after_loss()):
+            return self.challenge
         return self.wait_rested if rested_wait else None
 
     def sell(self, img):
@@ -1648,39 +1809,69 @@ class ForgeBot:
             raise self.fail('err_no_effect', 'challenge', what='Challenge', n=n)
         self.challenge_started()
 
-    def challenge_started(self):
-        """Đã bấm Challenge (hoặc Challenge đã bắt đầu): đếm ngược 3-2-1-START (màn lạ) rồi màn đánh 20 s
-        ('challenge_run'): vòng chính chờ, không bấm gì, không làm việc nào khác tới khi thấy màn mở đầu / màn đánh /
-        popup kết quả (hoặc hết CHALLENGE_WAIT); popup kết quả do challenge_result xử lý."""
+    def challenge_started(self, log=True):
+        """Đã bấm Challenge / Retry / Confirm của hộp thoại hỏi lại (hoặc Challenge đã bắt đầu): đếm ngược 3-2-1-START
+        (màn lạ) rồi màn đánh 20 s ('challenge_run'): vòng chính chờ, không bấm gì, không làm việc nào khác tới khi thấy
+        màn mở đầu / màn đánh / popup kết quả (hoặc hết CHALLENGE_WAIT); popup kết quả do challenge_result xử lý."""
         self._grace_until = self._challenge_pending = time.time() + CHALLENGE_WAIT
-        self.log(t('log_challenge_started'))
+        if log:
+            self.log(t('log_challenge_started'))
 
     def challenge_result(self, kind):
-        """Popup kết quả Challenge: chờ popup đứng yên (nút đã hiện xong) rồi thắng -> bấm Confirm; thua -> bấm Back
-        (không bao giờ bấm Retry); popup còn y nguyên sau RESULT_RETRY_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú. Thua:
-        chờ CHALLENGE_RETRY và chỉ đánh lại khi đã mua hết nâng cấp."""
+        """Popup kết quả Challenge: chờ popup đứng yên (nút đã hiện xong), rồi bấm; popup còn y nguyên sau
+        RESULT_RETRY_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú. Thắng -> Confirm, đếm lại từ đầu. Thua (đếm mỗi popup một
+        lần, ngay khi cú bấm có tác dụng):
+        - retry_mode() (đã thua từ lần thắng trước và bảng Upgrade chắc chắn đã mua hết), chưa tới lần thua thứ
+          LOSS_STREAK_MAX, không Dừng / Tạm dừng / hết giờ -> Retry (allow=('retry_popup',)); hộp thoại hỏi lại (nếu có)
+          do vòng chính bấm Confirm trong CHALLENGE_WAIT giây sau đó;
+        - còn lại -> Back, đánh lại sau ít nhất CHALLENGE_RETRY giây và (bật Mua nâng cấp) sau khi xem bảng Upgrade;
+          thua LOSS_STREAK_MAX lần liên tiếp thì dừng báo lỗi (sau cú Back)."""
         v = self.vision
         won = kind == 'challenge_success'
         self._challenge_pending = 0.0
+        self._retry_until, self._after_retry = 0.0, False
         # chạy thật 13/12: cú bấm Back 0.84 s sau khi popup thua hiện bị game bỏ qua (popup còn đang hiện dần)
         if self.settle(kind, RESULT_BUTTONS_REGION, hold=POPUP_SETTLE) is None:
             return                      # popup đã rời đi: vòng chính xem màn mới
-        point, what, spread = (CONFIRM_BTN, 'Confirm', SPREAD['confirm_btn']) if won else \
-            (BACK_BTN, 'Back', SPREAD['back_btn'])
+        use_retry = (not won and self.retry_mode() and self._loss_streak + 1 < LOSS_STREAK_MAX and not self.stopping
+                     and not self.pause_requested and not self.time_up())
+        if won:
+            point, what, spread, allow = CONFIRM_BTN, 'Confirm', SPREAD['confirm_btn'], ()
+        elif use_retry:
+            point, what, spread, allow = RETRY_BTN, 'Retry', SPREAD['retry_btn'], ('retry_popup',)
+        else:
+            point, what, spread, allow = BACK_BTN, 'Back', SPREAD['back_btn'], ()
         img, n = self.tap_until(point, lambda im: v.popup(im) == kind, what, kind, spread,
-                                lambda im: v.popup(im) != kind, RESULT_RETRY_WAIT, ACTION_TIMEOUT)
+                                lambda im: v.popup(im) != kind, RESULT_RETRY_WAIT, ACTION_TIMEOUT, allow=allow)
         if n == 0:
             return
         if img is None:
             raise self.fail('err_no_effect', 'challenge_result', what=what, n=n)
-        self._grace_until = time.time() + CHALLENGE_WAIT      # hoạt cảnh quay về màn Rèn
+        self._grace_until = time.time() + CHALLENGE_WAIT      # hoạt cảnh quay về màn Rèn / trận đánh lại
         if won:
             self.challenges += 1
+            self._loss_streak, self._after_loss = 0, False
+            self._verdict, self._unsure_checks = 'due', 0
             self.log(t('log_challenge_won', n=self.challenges), 'win')
+        elif use_retry:
+            self.challenge_fails += 1
+            self._loss_streak += 1
+            self._retry_until, self._after_retry = time.time() + CHALLENGE_WAIT, True
+            self.challenge_started(log=False)       # sau cùng: không làm việc nào khác tới khi trận đánh lại bắt đầu
+            self.log(t('log_challenge_lost_retry', n=self.challenge_fails, streak=self._loss_streak), 'warn')
         else:
             self.challenge_fails += 1
+            self._loss_streak += 1
+            self._after_loss = True
+            self._verdict_logged = None
+            if self.cfg.upgrade:
+                self._verdict, self._unsure_checks = 'due', 0
             self._cool['challenge'] = time.time() + CHALLENGE_RETRY
-            self.log(t('log_challenge_lost', n=self.challenge_fails, secs=f'{CHALLENGE_RETRY:g}'), 'warn')
+            self.log(t('log_challenge_lost', n=self.challenge_fails, streak=self._loss_streak,
+                       secs=f'{CHALLENGE_RETRY:g}'), 'warn')
+            if self._loss_streak >= LOSS_STREAK_MAX:
+                self.on_update(self)                # bộ đếm hiện đủ LOSS_STREAK_MAX trước khi dừng
+                raise self.fail('err_challenge_lost_streak', 'challenge_lost_streak', n=LOSS_STREAK_MAX)
         self.on_update(self)
 
     def claim_mission(self, img):
@@ -1888,10 +2079,12 @@ class ForgeBot:
         self.close_popup('request')
 
     def open_upgrade(self, img):
+        """Mở bảng Upgrade (nút có mũi tên / huy hiệu "N", hoặc sau khi thua: check_due()) rồi upgrade_pass()."""
         v = self.vision
         self.pause(SETTLE_DEFAULT)
-        ready = lambda im: v.is_screen(im, 'main') and (v.upgrade_badge(im) or v.upgrade_new(im))
-        # game bỏ qua cú bấm (vẫn màn Rèn, nút còn mũi tên) thì bấm lại, tối đa MAX_TAP_TRIES cú
+        forced = self.check_due()
+        ready = lambda im: v.is_screen(im, 'main') and (v.upgrade_badge(im) or v.upgrade_new(im) or self.check_due())  # noqa: E731
+        # game bỏ qua cú bấm (vẫn màn Rèn, nút còn mũi tên / vẫn phải xem bảng) thì bấm lại, tối đa MAX_TAP_TRIES cú
         seen = [None]
 
         def opened(im):
@@ -1907,7 +2100,8 @@ class ForgeBot:
             if seen[0] == 'main' and n >= MAX_TAP_TRIES:
                 raise self.fail('err_no_effect', 'upgrade_not_open', what='Upgrade', n=n)
             if seen[0] == 'main':
-                self.trace('Upgrade arrow gone after an ignored tap: not opening now')
+                self.trace('Upgrade panel check: panel not open after an ignored tap, looking again later'
+                           if forced else 'Upgrade arrow gone after an ignored tap: not opening now')
                 return
             raise self.fail('err_unexpected', 'upgrade_not_open', what='Upgrade', seen=screen_text(seen[0]))
         self.upgrade_pass()
@@ -1928,9 +2122,13 @@ class ForgeBot:
 
     def upgrade_pass(self):
         """Bảng Upgrade đang mở: bấm nút giá của thẻ có mũi tên cam đầu tiên (từ trái), chờ thẻ đổi và danh sách xếp
-        lại xong, xem lại; hết mũi tên thì kéo sang phải xem một lần; rồi đóng bảng."""
+        lại xong, xem lại; hết mũi tên thì kéo sang phải xem một lần; rồi đóng bảng. Sau khi thua (after_loss_checks):
+        đọc upgrades_left ở ảnh đứng yên đầu tiên không có mũi tên (r1), ảnh mới sau ARROW_LOOK (r2) và ảnh đứng yên
+        sau lần kéo (r3) để kết luận còn thẻ có giá không (set_verdict); mỗi lần mua -> 'due' (xem lại ngay)."""
         v = self.vision
         bought, scrolled, interrupted = 0, False, False
+        verdict_on = self.after_loss_checks()
+        reads = []                                      # r1, r2, r3 (sau khi thua)
         moved = 0                                       # số lần liên tiếp thẻ xếp lại ngay trước cú bấm (chưa mua được)
         ready = None                                    # ảnh đã đứng yên ngay sau lần mua trước (khỏi chờ lại)
         for _ in range(MAX_UPGRADE_TAPS):
@@ -1950,7 +2148,15 @@ class ForgeBot:
                     img, arrows = look, v.price_arrows(look)    # bảng đã đứng yên: dùng luôn khung thấy mũi tên
             if not arrows:
                 if scrolled:
+                    if verdict_on:
+                        self.panel_read(img, reads)     # r3: ảnh đứng yên sau lần kéo
                     break
+                if verdict_on:
+                    self.panel_read(img, reads)         # r1: ảnh đứng yên đầu tiên không có mũi tên
+                    again = self.grab()                 # r2: ảnh mới, sau ARROW_LOOK
+                    if v.screen(again) != 'upgrade':
+                        return                          # popup hiện: vòng chính xử lý
+                    self.panel_read(again, reads)
                 self.scroll_cards()
                 scrolled = True
                 continue
@@ -1996,6 +2202,8 @@ class ForgeBot:
             if took and img is not None and v.screen(img) == 'upgrade':
                 ready = img
             bought += 1
+            if verdict_on:
+                self._verdict, self._unsure_checks = 'due', 0   # vừa mua: xem lại bảng ngay (kể cả khi popup hiện)
             self.upgrades += 1
             self.log(t('log_upgraded', n=self.upgrades))
             self.on_update(self)
@@ -2005,8 +2213,43 @@ class ForgeBot:
             self.log(t('log_upgrade_cap', n=MAX_UPGRADE_TAPS), 'warn')
         if not bought and not interrupted:
             self._cool['upgrade'] = time.time() + UPGRADE_COOLDOWN
-            self.log(t('log_upgrade_none', mins=f'{UPGRADE_COOLDOWN / 60:g}'))
+            if verdict_on:
+                self.set_verdict(reads)
+            else:
+                self.log(t('log_upgrade_none', mins=f'{UPGRADE_COOLDOWN / 60:g}'))
         self.close_upgrade()
+
+    def panel_read(self, img, reads):
+        """Một lần đọc upgrades_left (True / False / None) sau khi thua, thêm vào `reads`. Thấy thẻ có giá trong khi
+        đang tin là đã mua hết / không chắc: 'priced' ngay (kết luận sai tự sửa khi thấy giá)."""
+        left = self.vision.upgrades_left(img)
+        reads.append(left)
+        self.trace(f'upgrade panel read r{len(reads)}: {left}')
+        if left is True and self._verdict in ('bought', 'unsure'):
+            self._verdict, self._unsure_checks = 'priced', 0
+        return left
+
+    def set_verdict(self, reads):
+        """Cuối lượt xem bảng sau khi thua, không mua được gì và không bị ngắt: có lần đọc True -> 'priced'; cả r1, r2,
+        r3 đều False -> 'bought' (lần thua sau bấm Retry); còn lại -> 'unsure' (UNSURE_FIGHT_AFTER lần liên tiếp thì vẫn
+        đánh Challenge, thua bấm Back). Dòng log chỉ ghi khi kết luận khác lần ghi trước kể từ lần thua gần nhất."""
+        if any(r is True for r in reads):
+            self._verdict, self._unsure_checks = 'priced', 0
+            stage, text = 'priced', t('log_upgrades_left')
+        elif len(reads) >= 3 and all(r is False for r in reads):
+            self._verdict, self._unsure_checks = 'bought', 0
+            stage, text = 'bought', t('log_upgrades_all_bought')
+        else:
+            self._verdict = 'unsure'
+            self._unsure_checks += 1
+            if self._unsure_checks < UNSURE_FIGHT_AFTER:
+                stage, text = 'unsure', t('log_upgrades_unsure', mins=f'{UPGRADE_COOLDOWN / 60:g}')
+            else:
+                stage, text = 'unsure_fight', t('log_upgrades_unsure_fight')
+        self.trace(f'upgrade verdict {self._verdict} (reads {reads}, unsure {self._unsure_checks})')
+        if stage != self._verdict_logged:
+            self._verdict_logged = stage
+            self.log(text)
 
     def close_upgrade(self):
         """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng, kiểm đã về màn Rèn; bảng vẫn mở sau
@@ -2061,6 +2304,8 @@ class ForgeBot:
                 self._grace_until += shift
             if shift and self._challenge_pending:
                 self._challenge_pending += shift
+            if shift and self._retry_until:
+                self._retry_until += shift
             s = v.screen(img)
             self.screen_name = s
             if s != last:
@@ -2098,6 +2343,8 @@ class ForgeBot:
             elif s in POPUPS:
                 idle_logged = False
                 self.close_popup(s)
+                if s == 'levelup' and self._after_loss:
+                    self._verdict, self._unsure_checks = 'due', 0   # lò lên cấp mở thẻ mới: xem lại bảng Upgrade
             elif s == 'upgrade':
                 idle_logged = False
                 if self.cfg.upgrade and not self.pause_requested:
@@ -2105,6 +2352,10 @@ class ForgeBot:
                 else:
                     self.close_upgrade()
             elif s == 'main':
+                if self._after_retry:
+                    # đã bấm Retry mà về màn Rèn không qua popup kết quả (trận đánh lại không bắt đầu trong CHALLENGE_WAIT
+                    # giây, hoặc bắt đầu rồi thoát ra): không đoán, dừng
+                    raise self.fail('err_unexpected', 'after_retry', img, what='Retry', seen=screen_text('main'))
                 if self.time_up():
                     raise Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
                 if self.pause_point():
@@ -2120,6 +2371,26 @@ class ForgeBot:
                 self.idle(self.cfg.check_every)
             else:
                 now = time.time()
+                # hộp thoại hỏi lại "Promotion Challenge again?" (screen() đọc 'covered'): chỉ bấm Confirm trong
+                # CHALLENGE_WAIT giây sau cú bấm Retry; đang hiện / mờ dần thì chờ; ngoài khoảng đó là popup lạ như cũ
+                ask = v.retry_confirm(img) if now < self._retry_until else None
+                if ask:
+                    unknown_since = None
+                    if ask == 'fading':
+                        self._stop_now.wait(LOOP_SLEEP)
+                        continue
+                    lit = lambda im: v.retry_confirm(im) == 'lit'     # noqa: E731
+                    done, n = self.tap_until(RETRY_CONFIRM_BTN, lit, 'Confirm', 'covered', SPREAD['retry_confirm'],
+                                             lambda im: v.retry_confirm(im) is None, RESULT_RETRY_WAIT, ACTION_TIMEOUT,
+                                             skip=lambda im: not lit(im))
+                    if n == 0:
+                        continue                        # hộp thoại đã mờ / tự tắt ngay trước cú bấm: xem lại
+                    if done is None:
+                        raise self.fail('err_no_effect', 'retry_confirm', what='Confirm', n=n)
+                    self._retry_until = 0.0
+                    self.challenge_started(log=False)
+                    self.log(t('log_retry_confirm'))
+                    continue
                 unknown_since = unknown_since or now
                 if s == 'covered' and now - unknown_since > UNKNOWN_POPUP_WAIT:
                     raise self.fail('err_unknown_popup', 'unknown_popup', img)

@@ -16,6 +16,7 @@ import i18n
 import numfmt
 from hub_link import TOOL_SIZE
 from numfmt import UNITS
+from ui_style import LEFT_COL, MARGIN
 
 # ---------------------------------------------------------------- Số liệu game
 # Đã kiểm tra (07/12): mỗi lượt triệu hồi 5 Covenant Bookmarks / 50 Mystic Medals. Banner giới hạn: thông báo chính thức
@@ -67,8 +68,9 @@ PER_PULL = {'covenant_wanted': BOOKMARKS_PER_PULL, 'mystic_wanted': MEDALS_PER_P
 # Bề ngang (px ở 100%, nhân độ phóng màn hình khi dùng). Tab nằm trong cửa sổ cỡ TOOL_SIZE, bên phải cột cài đặt của
 # app.py; notebook xin chỗ theo tab rộng nhất kể cả tab chưa mở, nên chữ kết quả phải xuống dòng theo bề ngang cố định
 # ngay từ đầu thì tab Kế hoạch mới không bao giờ làm cửa sổ rộng ra
-LEFT_COLUMN_W = 272     # cột cài đặt bên trái của app.py (đo trên ảnh chụp, cả hai ngôn ngữ)
-TAB_W = TOOL_SIZE[0] - 2 * 14 - LEFT_COLUMN_W - (2 * 14 + 2) - 2 - 10  # trừ lề cửa sổ, vạch ngăn, viền notebook; dư 10
+DIVIDER_W = 2 * 16 + 1  # vạch chia hai cột của app.py: 1 px + DIVIDER_GAP (16) mỗi bên
+# trừ lề cửa sổ, cột cài đặt bên trái (minsize LEFT_COL), vạch chia, viền notebook; dư 10
+TAB_W = TOOL_SIZE[0] - MARGIN[0] - MARGIN[2] - LEFT_COL - DIVIDER_W - 2 - 10
 PAD = 8                 # lề quanh hai thẻ và khoảng giữa hai thẻ
 CARD_PAD = (12, 8, 12, 10)
 TEXT_W = (TAB_W - 3 * PAD) // 2 - CARD_PAD[0] - CARD_PAD[2]     # bề ngang chữ trong mỗi thẻ
@@ -278,7 +280,7 @@ class PlannerTab(ttk.Frame):
         keys = {key for key, _, _ in FIELDS}
         self._saved = {key: v for key, v in saved.items()       # bỏ giá trị sai kiểu / âm / quá lớn
                        if key in keys and isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= MAX_AMOUNT}
-        self._texts = []        # (widget, khoá, tham số, viết hoa): đổi chữ khi đổi ngôn ngữ
+        self._texts = []        # (widget, khoá, tham số): đổi chữ khi đổi ngôn ngữ
         self._job = None
         self._ticks = {}
         self.rates = dict(GAME_RATES)       # test đổi được (vd. Mystic thấp hơn để thử chữ "hơn 200,000 lần refresh")
@@ -299,19 +301,19 @@ class PlannerTab(ttk.Frame):
         self.recalculate()
 
     # ------------------------------------------------------------ dựng giao diện
-    def _tr(self, widget, key, upper=False, **kw):
-        self._texts.append((widget, key, kw, upper))
-        text = pt(key, **kw)
-        widget.config(text=text.upper() if upper else text)
+    def _tr(self, widget, key, **kw):
+        self._texts.append((widget, key, kw))
+        widget.config(text=pt(key, **kw))
         return widget
 
     def _card(self, column, key):
-        """Thẻ bo góc như app.section(): tiêu đề chữ hoa nhỏ màu xám + khung nội dung. Trả về (thẻ, khung nội dung)."""
+        """Thẻ bo góc như app.section(): tiêu đề (Section.TLabel chung, viết hoa đầu câu) + khung nội dung. Trả về
+        (thẻ, khung nội dung)."""
         frame = ttk.Frame(self, style='Card.TFrame', padding=CARD_PAD)
         frame.grid(row=0, column=column, sticky='nsew')
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
-        self._tr(ttk.Label(head, style='Section.TLabel'), key, upper=True).pack(side='left')
+        self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
         content.pack(fill='both', expand=True, pady=(4, 0))
         return frame, content
@@ -339,7 +341,9 @@ class PlannerTab(ttk.Frame):
             # thể là một cửa sổ Tk khác còn sống (vd. cửa sổ Tk thừa, không bị đóng, mà tk.Toplevel() không có master tự
             # tạo) -> gõ vào ô không tới self.vars, đặt self.vars không hiện trong ô
             var = tk.StringVar(sec, value=amount_text(self._saved.get(key, 0)))
-            entry = ttk.Entry(sec, textvariable=var, width=9, justify='right', validate='key',
+            # cột Đang có rộng 9 ký tự (vàng 9 chữ số '500,000,000' hiện đủ), cột Muốn có 7 (số nhỏ, vd '10,050'): thẻ
+            # nhập không rộng hơn thẻ Kế hoạch, cửa sổ vừa bề ngang cỡ chung
+            entry = ttk.Entry(sec, textvariable=var, width=9 if col == 0 else 7, justify='right', validate='key',
                               validatecommand=(amounts if key == 'gold_owned' else digits, '%P'))
             entry.grid(row=row + 1, column=col + 1, padx=(6, 0), pady=1)
             # sửa ô bị tô đỏ -> hết đỏ ngay; tính lại sau khi gõ xong
@@ -533,7 +537,6 @@ class PlannerTab(ttk.Frame):
 
     def retranslate(self):
         """Đổi ngôn ngữ: chữ cố định + kết quả (cả chữ số lượt, cảnh báo, dòng tỉ lệ: đều dựng lại trong recalculate)."""
-        for widget, key, kw, upper in self._texts:
-            text = pt(key, **kw)
-            widget.config(text=text.upper() if upper else text)
+        for widget, key, kw in self._texts:
+            widget.config(text=pt(key, **kw))
         self.recalculate()

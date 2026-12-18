@@ -92,7 +92,10 @@ ICON_X, ICON_SIZE = 421, 57
 NEW_LIST_ICON_DIFF = 15                  # một ô icon chênh hơn mức này = vật phẩm khác (đo: khác >= 37, cùng <= 1)
 # Sau khi mua: chờ tối đa POST_BUY_SETTLE giây cho các dòng khác trở lại như trước khi mua; một món mục tiêu trông như
 # "đã bán" (không phải do tool vừa mua) được xem lại trên ảnh mới trong SOLD_RECHECK giây trước khi bỏ qua.
-POST_BUY_SETTLE = 2.0
+# Steam đo 19/11-04/12 (322 lần mua): trở lại sau p50 0.82-0.87 s, p90 1.00 s, tối đa 1.08 s -> 1.5 s. Giả lập (ADB) và
+# bản Android giữ 2.0 s (chưa có số đo; nhận ra trễ tới một lần chụp).
+POST_BUY_SETTLE = 1.5
+POST_BUY_SETTLE_ADB = 2.0
 SOLD_RECHECK = 0.5
 # Chẩn đoán: luôn giữ ~15 giây khung hình gần nhất trong bộ nhớ (30 khung, mỗi 0.5s, nén JPEG sẵn: vài MB RAM) để lưu
 # lại khi có lỗi (đủ cho cả lần chờ kết quả refresh dài nhất, 12s); lưu thêm khung hình quanh mỗi lần mua / refresh
@@ -485,19 +488,28 @@ class Stats:
 
 def run_estimate(s: Stats, L: Limits):
     """(phần đã xong 0..1, số giây còn lại, tổng số refresh dự kiến); phần nào không biết thì None.
-    Tính theo giới hạn sẽ chạm trước: Refresh tối đa hoặc số Skystone hiện có. Mua đủ vật phẩm thì không đoán trước
-    được nên không tính."""
+    Tính theo giới hạn sẽ chạm trước: Refresh tối đa, số Skystone hiện có hoặc Dừng sau (phút). Giới hạn thời gian
+    dùng đúng đồng hồ của time_up() (s.elapsed(), không tính lúc tạm dừng): phần đã xong là phần lớn hơn giữa theo
+    refresh và theo thời gian, số giây còn lại là số nhỏ hơn; chỉ có giới hạn thời gian thì tính theo thời gian
+    (tổng số refresh vẫn None). Mua đủ vật phẩm thì không đoán trước được nên không tính. Android RunEstimate.of
+    tính y hệt."""
     caps = []
     if L.max_refreshes:
         caps.append(L.max_refreshes)
     if s.skystone is not None:
         caps.append(s.refreshes + s.skystone // REFRESH_COST)
     total = max(min(caps), s.refreshes) if caps else None
+    elapsed = s.elapsed()
     fraction = eta = None
     if total is not None:
         fraction = s.refreshes / total if total else 1.0
         if s.refreshes:
-            eta = (total - s.refreshes) * s.elapsed() / s.refreshes
+            eta = (total - s.refreshes) * elapsed / s.refreshes
+    if L.max_minutes > 0:
+        limit = 60 * L.max_minutes
+        fraction = min(1.0, max(fraction or 0.0, elapsed / limit))
+        left = max(0.0, limit - elapsed)
+        eta = left if eta is None else min(eta, left)
     return fraction, eta, total
 
 
@@ -907,23 +919,27 @@ class ShopBot:
     def read_steady(self, which, img=None, timeout=4.0):   # vệt sáng nền che số ~3s
         """Đọc vàng (which=0) / Skystone (which=1): chỉ nhận khi 3 khung hình liên tiếp cho cùng kết quả.
         `img`: khung vừa chụp (nếu có) được dùng làm khung đầu tiên.
-        Nếu hết `timeout` mà shop vẫn còn bên dưới (banner thông báo tạm che thanh trên), chờ thêm tối đa 8 s."""
+        Hết `timeout` mà shop vẫn còn bên dưới nhưng không thấy icon vàng / Skystone trên thanh trên (banner thông báo
+        đang che) thì chờ thêm tối đa 8 s, một lần mỗi lượt gọi. Thấy icon mà số không đọc được / không đứng yên thì
+        không chờ thêm. Bấm Dừng trong lúc đọc: dừng ngay (StopRequested), như Android ShopBot.readSteady."""
         vals = []
         deadline = time.time() + timeout
         banner_extended = False
         last_shop = False
         try:
             while True:
+                if self.stopping:
+                    raise StopRequested()
                 if img is None:
                     img = self.grab()
-                last_shop = self.vision.is_shop(img)
-                val = self.vision.read_resource(img, which) if last_shop else None
-                img = None
+                last, img = img, None
+                last_shop = self.vision.is_shop(last)
+                val = self.vision.read_resource(last, which) if last_shop else None
                 vals = (vals + [val])[-3:]
                 if len(vals) == 3 and vals[0] is not None and vals.count(vals[0]) == 3:
                     return vals[0]
                 if time.time() >= deadline:
-                    if not banner_extended and last_shop:
+                    if not banner_extended and last_shop and self.vision.resource_boxes(last)[0] is None:
                         banner_extended = True
                         deadline = time.time() + 8.0
                         self.stats.status = 'wait_banner'
@@ -1138,15 +1154,18 @@ class ShopBot:
         """Bấm nút của popup tới khi popup đóng. Chỉ bấm lại khi popup vẫn còn.
         Trả về (trạng thái, ảnh popup vừa đóng). Trạng thái là True nếu đã đóng, False nếu vẫn mở.
         `check(ảnh)`: điều kiện popup phải còn đúng nếu bot phải chờ chuột thật ngay trước khi bấm (mặc định is_popup).
-        `before_tap()`: xét sau khi nút đã đứng yên, rồi xét lại ngay trước khi bấm (trong click(), sau lúc nghỉ
-        TAP_DELAY / chờ chuột). Trả về None nếu callback chặn lần bấm đầu, False nếu đã bấm mà popup vẫn mở."""
-        for attempt in range(attempts):
+        `before_tap()`: chỉ xét trước lần bấm đầu: sau khi nút đã đứng yên, rồi xét lại ngay trước khi bấm (trong
+        click(), sau lúc nghỉ TAP_DELAY / chờ chuột). Nếu callback trả về False thì dừng với trạng thái None (chưa bấm
+        gì). Đã bấm một lần thì các lần bấm lại không xét nữa (như Android confirmOnce: thao tác đã bấm Confirm thì làm
+        cho xong)."""
+        for _ in range(attempts):
             self.wait_settled(confirm_point, first_frame=first_frame)
             first_frame = None
             if before_tap is not None and not before_tap():
-                return (False if attempt else None), None
+                return None, None
             if self.click(*confirm_point, check=check or is_popup, before_tap=before_tap) is False:
-                return (False if attempt else None), None
+                return None, None
+            before_tap = None
             img = self.wait_for(lambda im: not is_popup(im), timeout=timeout)
             if img is not None:
                 return True, img
@@ -1277,7 +1296,7 @@ class ShopBot:
                 return rows, img
         return [], img
 
-    def wait_restored(self, before, img, by, bought=(), timeout=POST_BUY_SETTLE):
+    def wait_restored(self, before, img, by, bought=(), timeout=None):
         """Sau khi mua: chờ các dòng khác trở lại đúng như trước khi mua (nút Buy cùng trạng thái, icon vật phẩm không bị
         che) rồi mới quét tiếp. Hiệu ứng sau khi mua (nút mờ dần / sáng dần, thông báo nhận vật phẩm) có thể làm một món
         còn hàng trông như đã bán trong khung hình ngay sau đó.
@@ -1285,7 +1304,10 @@ class ShopBot:
         làm cả cột chênh, tool tưởng bị che và chờ hết giờ (17/11: 16 lần / 333 refresh, mỗi lần 2s). Đo: vệt sáng làm ô
         icon chênh <= 4.2, bình thường <= 8.5 (ảnh nén), icon khác / bị che chênh >= 37.
         `bought`: y nút Buy các dòng đã mua trước đó trong lượt quét này: icon của chúng còn đang mờ dần sang xám lúc chụp
-        `before` (19/11: mua Covenant rồi Friendship ngay -> icon Covenant đổi -> tưởng bị che, chờ hết 2s) -> bỏ qua."""
+        `before` (19/11: mua Covenant rồi Friendship ngay -> icon Covenant đổi -> tưởng bị che, chờ hết 2s) -> bỏ qua.
+        `timeout` mặc định: POST_BUY_SETTLE (Steam) / POST_BUY_SETTLE_ADB (giả lập)."""
+        if timeout is None:
+            timeout = POST_BUY_SETTLE_ADB if getattr(self, 'adb', False) else POST_BUY_SETTLE
         skip = [by, *bought]
 
         def other(buy_y):

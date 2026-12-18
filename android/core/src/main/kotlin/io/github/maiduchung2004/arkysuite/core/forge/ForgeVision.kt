@@ -18,6 +18,10 @@ sealed class ForgeLock {
 /** forge.py Challenge button style in the Promotion Rewards popup. */
 enum class ButtonState { LIT, OFF }
 
+/** forge.py retry_confirm: the "Promotion Challenge again?" dialog lit (Confirm may be tapped) or still fading in / out
+ *  (wait). */
+enum class RetryAsk { LIT, FADING }
+
 /** (background brightness, background saturation, white text pixels) of the popup's Challenge button. */
 data class ButtonStyle(val mean: Double, val sat: Double, val white: Int)
 
@@ -79,6 +83,13 @@ interface ForgeVision {
     fun challengeButton(img: Img): ButtonState?
     /** Centres of the orange price arrows of the Upgrade panel, left to right. */
     fun priceArrows(img: Img): List<Pair<Int, Int>>
+    /** forge upgrades_left: the Upgrade panel still has a card to buy (true: a price coin or an orange arrow, the price
+     *  yellow or red), every card wholly on screen is done (false: at least [ForgeLayout.MIN_FULL_SLOTS] cards, each
+     *  "Upgrade Complete" or "Unlocks at Lv. N"), or null when not sure. The default (and any doubt) is null, never
+     *  false: false is what lets a lost Challenge be answered with Retry. */
+    fun upgradesLeft(img: Img): Boolean? = null
+    /** forge retry_confirm: the "Promotion Challenge again?" dialog, or null (also the default). */
+    fun retryConfirm(img: Img): RetryAsk? = null
 
     /** forge.small_gray(img, region): half-size gray copy, to compare frames. */
     fun smallGray(img: Img, region: Rect): ShortArray

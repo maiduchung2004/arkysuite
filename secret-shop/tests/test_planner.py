@@ -33,14 +33,14 @@ NB = '\u00a0'       # dấu cách không ngắt dòng trong planner.STRINGS ('t�
 def style_like_app(root):
     """Style như app.apply_theme (ảnh bo góc của Skin, phông chữ, lề nút / ô nhập, màu cảnh báo) để đo bề ngang và màu
     giống trong tool. Trả về Skin (px theo độ phóng màn hình thật của máy chạy test)."""
-    from ui_style import FONT, PALETTES, Skin
+    from ui_style import FONT, FONT_STRONG, PALETTES, Skin
     s = ttk.Style(root)
     s.theme_use('clam')
     skin = Skin(root, s)
     c = PALETTES['light']
     skin.apply(c)
     s.configure('.', font=(FONT, 9))
-    s.configure('Section.TLabel', font=(FONT + ' Semibold', 9))
+    s.configure('Section.TLabel', font=skin.font(FONT_STRONG))     # như apply_base_styles (ui_style)
     s.configure('CardValue.TLabel', font=(FONT + ' Semibold', 14))
     s.configure('TButton', padding=(8, 2), width=0)
     s.configure('TEntry', padding=(4, 1))

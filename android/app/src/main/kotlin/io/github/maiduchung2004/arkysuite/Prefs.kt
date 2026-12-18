@@ -15,6 +15,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
+import io.github.maiduchung2004.arkysuite.core.forge.forgeSellAtAfterUpgrade
 
 /** SharedPreferences "settings" with the English keys of SPEC.md 1.7 `Settings` (snake_case). */
 object Prefs {
@@ -77,6 +78,8 @@ object Prefs {
     const val FORGE_CHECK_EVERY = "forge_check_every"
     const val FORGE_MAX_MINUTES = "forge_max_minutes"
     const val FORGE_SELL_AT = "forge_sell_at"
+    /** Set once [FORGE_SELL_AT] was moved to the default 30 ([forgeSellAtAfterUpgrade]); later saves keep the user's 0. */
+    const val FORGE_SELL_AT_V30 = "forge_sell_at_v30"
     const val FORGE_RANDOM_DELAY = "forge_random_delay"
     const val FORGE_RANDOM_OFFSET = "forge_random_offset"
     /** Game server of the Requests' daily reset (ForgeServers names; unknown -> Global). */
@@ -122,6 +125,9 @@ object Prefs {
         val d = ForgeSettings()
         val every = p.getFloat(FORGE_CHECK_EVERY, d.checkEverySec.toFloat()).toDouble()
         val mins = p.getFloat(FORGE_MAX_MINUTES, d.maxMinutes.toFloat()).toDouble()
+        val moved = p.getBoolean(FORGE_SELL_AT_V30, false)
+        val sellAt = forgeSellAtAfterUpgrade(if (p.contains(FORGE_SELL_AT)) p.getInt(FORGE_SELL_AT, 0) else null, moved)
+        if (!moved) p.edit { putInt(FORGE_SELL_AT, sellAt).putBoolean(FORGE_SELL_AT_V30, true) }
         return Forge(
             ForgeSettings(
                 sell = p.getBoolean(FORGE_SELL, d.sell),
@@ -132,7 +138,7 @@ object Prefs {
                 requests = p.getBoolean(FORGE_REQUESTS, d.requests),
                 checkEverySec = if (every >= FORGE_MIN_CHECK_EVERY) every else d.checkEverySec,
                 maxMinutes = if (mins > 0) mins else 0.0,
-                sellAt = p.getInt(FORGE_SELL_AT, d.sellAt).coerceAtLeast(0),
+                sellAt = sellAt,
                 server = ForgeServers.normalize(p.getString(FORGE_SERVER, d.server)),
             ),
             randomDelay = p.getBoolean(FORGE_RANDOM_DELAY, false),
@@ -171,6 +177,7 @@ object Prefs {
             .putFloat(FORGE_CHECK_EVERY, s.checkEverySec.toFloat())
             .putFloat(FORGE_MAX_MINUTES, s.maxMinutes.toFloat())
             .putInt(FORGE_SELL_AT, s.sellAt.coerceAtLeast(0))
+            .putBoolean(FORGE_SELL_AT_V30, true)
             .putString(FORGE_SERVER, ForgeServers.normalize(s.server))
             .putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
             .putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)

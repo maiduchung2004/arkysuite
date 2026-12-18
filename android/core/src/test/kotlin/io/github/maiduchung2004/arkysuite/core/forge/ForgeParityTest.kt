@@ -16,8 +16,9 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * RealForgeVision against forge.py Vision on the local calib frames (idle-forge/calib/phone p0*.png at 2400x1080,
- * normalised to 1200x540 like FrameNormalizer, and the old calib/user PNG files brought to the base size; both like
+ * RealForgeVision against forge.py Vision on the local calib frames (idle-forge/calib/regressions: the 2400x1080 phone
+ * frames of calib_sets.json 'phone_expected', normalised to 1200x540 like FrameNormalizer, and the old 966x543 'user'
+ * frames brought to the base size; both like
  * build_assets.to_base, see ForgeCalib.toBase), with forge.py's constants shifted by
  * layout group exactly like ForgeLayout. Expected values: android/tools/export_forge.py expected ->
  * fixtures/forge_expected.json (LOCAL ONLY). Skipped when that file or calib/ is missing. Runs with the exact NCC and
@@ -117,6 +118,8 @@ class ForgeParityTest {
                 check("button white", bs.white, ebs[2].int())
                 check("challenge_button", v.challengeButton(img)?.name?.lowercase(), x["challenge_button"])
                 check("price_arrows", v.priceArrows(img).map { it.toList() }, x["price_arrows"].arr().map { p -> p.arr().map { it.int() } })
+                check("upgrades_left", v.upgradesLeft(img), x["upgrades_left"])
+                check("retry_confirm", v.retryConfirm(img)?.name?.lowercase(), x["retry_confirm"])
                 val l = v.layout
                 val scores = x["scores"].obj()
                 for ((name, region) in listOf("crafting_label" to l.CRAFTING_LABEL_REGION, "upgrade_header" to l.UPGRADE_HEADER_REGION,
@@ -191,5 +194,9 @@ class ForgeParityTest {
         assertEquals(Pair(36, 14), a["mission_word"].let { it.width to it.height })
         assertEquals(Pair(22, 28), a["price_arrow"].let { it.width to it.height })
         assertEquals(Pair(36, 14), a["mission_word_wide"].let { it.width to it.height })
+        assertEquals(Pair(24, 24), a["price_coin"].let { it.width to it.height })
+        assertEquals(Pair(18, 18), a["upgrade_lock"].let { it.width to it.height })
+        assertEquals(Pair(56, 18), a["upgrade_complete"].let { it.width to it.height })
+        assertEquals(Pair(188, 20), a["retry_ask"].let { it.width to it.height })
     }
 }

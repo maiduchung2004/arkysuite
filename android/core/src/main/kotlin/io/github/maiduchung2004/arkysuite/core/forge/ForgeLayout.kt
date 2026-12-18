@@ -92,6 +92,10 @@ class ForgeLayout private constructor(
      *  before the lock. */
     val RETRY_REGION = if (provisional) Rect(maxOf(0, 39 - LOCK_MARGIN), 442, 145 + 2 * c + LOCK_MARGIN, PC_H) else sh(39, 442, 145, PC_H, col)
     val RESULT_TITLE_REGION = sh(536, 114, 766, 199, c)
+    /** forge.py RETRY_ASK_REGION: where the question of the "Promotion Challenge again?" dialog (Cancel / Confirm, the
+     *  blue band in the middle) is searched (template retry_ask). Centre group, no widening before the lock: c is known
+     *  then, and the dialog is read only in the window after a Retry tap, which needs the lock. Not used by screen(). */
+    val RETRY_ASK_REGION = sh(436, 214, 684, 274, c)
     /** forge.py CHALLENGE_INTRO_REGION: the pink anvil of the Challenge intro, in the middle of the forge. */
     val CHALLENGE_INTRO_REGION = sh(425, 245, 530, 330, c)
     val MISSION_CARD = sh(740, 55, 939, 129, r)
@@ -114,7 +118,15 @@ class ForgeLayout private constructor(
     val UPGRADE_CLOSE = p(646, 159, c)
     val CHALLENGE_LABEL = p(PC_W / 2, 98, c)
     val CHALLENGE_BTN = p(PC_W / 2, 474, c)
+    /** "Back" of the "Promotion Challenge Failed" popup (Retry is right of it). */
     val BACK_BTN = p(437, 390, c)
+    /** "Retry" of the "Promotion Challenge Failed" popup (icon centre 526, 383 at every size, 89 px right of Back):
+     *  tapped only after a loss once every upgrade card is bought, with allow = "retry_popup". Its box with the full
+     *  random offset (516..536 x 382..398) lies inside the 'retry_popup' area, 52 px right of the Back circle (464). */
+    val RETRY_BTN = p(526, 390, c)
+    /** "Confirm" of the "Promotion Challenge again?" dialog (Confirm 487..634 x 324..366, Cancel 325..473; measured on
+     *  the centre crop of the 2340 x 1080 frame): in no no-tap area, tapped only in the window after a Retry tap. */
+    val RETRY_CONFIRM_BTN = p(560, 345, c)
     val CONFIRM_BTN = p(PC_W / 2, 388, c)
     val MISSION_TAP = p(838, 91, r)
     /** The Request button: inside the 'request' no-tap area, allowed only for this one tap. */
@@ -142,6 +154,7 @@ class ForgeLayout private constructor(
         "strike" to edgeZone(826, 397, PC_W, PC_H, r),
         "popup_prev" to sh(84, 238, 145, 319, c),
         "popup_next" to sh(814, 238, 880, 319, c),
+        // Retry of the lost-Challenge popup: only [RETRY_BTN] passes, through allow (every upgrade bought)
         "retry_popup" to sh(496, 358, 562, 428, c),
     )
 
@@ -157,6 +170,12 @@ class ForgeLayout private constructor(
         provisional -> Pair(c + UPGRADE_PANEL_PC.first, c + UPGRADE_PANEL_PC.second)
         else -> Pair(maxOf(0, col + UPGRADE_PANEL_PC.first), minOf(baseW, r + UPGRADE_PANEL_PC.second))
     }
+
+    /** forge.py UPGRADE_PANEL_INNER_X: the inside of the Upgrade panel, x [first, second); a card counts as wholly on
+     *  screen ([ForgeVision.upgradesLeft]) when its price button lies inside it. [UPGRADE_PANEL_PC] on a 16:9 frame (where
+     *  [UPGRADE_PANEL_X] is the whole width), the same as [UPGRADE_PANEL_X] on a wide frame (c + the 16:9 span before the
+     *  lock, the locked span after it). A getter: [PC] is built before [UPGRADE_PANEL_PC] in the companion. */
+    val UPGRADE_PANEL_INNER_X: Pair<Int, Int> get() = if (wide) UPGRADE_PANEL_X else UPGRADE_PANEL_PC
 
     /** forge.forbidden_zone: the name of the no-tap area holding (x, y) on [screen] (only back / help / mission
      *  while the Upgrade panel is open, plus everything outside the panel's x span on a wide frame), or null when
@@ -256,7 +275,7 @@ class ForgeLayout private constructor(
         val UPGRADE_PANEL_PC = Pair(18, 941)
 
         // ---------------------------------------------------------- lock (spec section 2)
-        /** Template x of each lock template on the PC frames (calib/native_20261213/main_*, the same at every size). */
+        /** Template x of each lock template on the PC frames (Steam calib/epic_seven_1.0.1053/main_*, the same at every size). */
         const val TITLE_X = 51
         const val UPGRADE_BUTTON_X = 18
         const val MISSION_WORD_X = 791
@@ -286,8 +305,8 @@ class ForgeLayout private constructor(
         }
 
         // ---------------------------------------------------------- Challenge result popups
-        /** Template x of the result popup's title and "Tap to close." on the PC frames (calib/challenge1280 and the native
-         *  storage frames); the popups sit at +c on a wide frame (2400 x 1080: "Tap to close." at 554 = 434 + 120). Back / Confirm are tapped
+        /** Template x of the result popup's title and "Tap to close." on the PC frames (calib/regressions 1280 x 720 and
+         *  the Steam storage frames); the popups sit at +c on a wide frame (2400 x 1080: "Tap to close." at 554 = 434 + 120). Back / Confirm are tapped
          *  only when both are within [POPUP_TOL] px of that place, so a popup that sits elsewhere never gets a Back
          *  tap that could land on Retry. */
         const val FAILED_TITLE_X = 584
@@ -309,6 +328,42 @@ class ForgeLayout private constructor(
          *  ([ARROW_ORANGE] filters them). */
         const val ARROW_THRESHOLD = 0.65
         const val ARROW_ORANGE = 0.06
+        /** forge.py ARROW_GREEN: ... and the orange pixels of the match have a mean green of at least this (integer
+         *  compare: sum of G >= ARROW_GREEN * count). The orange arrow has a yellow core; the red price text of a card
+         *  without enough gold has none, yet matches 0.69-0.72 with 6-9 % orange pixels (4-5 false arrows per frame
+         *  without this rule). Measured 17/12 on every calib upgrade_* frame (15 sizes, the faintest blink phase too),
+         *  the Upgrade frames of regressions and the recordings rec_a / rec_b / rec_c (phones): real arrows 150.3-182.7
+         *  (phones 156-164; 490 arrows), red price text 84.4-86.6 (83 matches). */
+        const val ARROW_GREEN = 120
+        /** forge.py PRICE_PEAK_GAP: two matches along the price row are at least this far apart in x (the map is
+         *  cleared around each match found, price arrows and [ForgeVision.upgradesLeft] alike). */
+        const val PRICE_PEAK_GAP = 60
+        /**
+         * Is any upgrade card left to buy ([ForgeVision.upgradesLeft], forge.py upgrades_left): on the price row a card
+         * with a price (yellow or red) shows a silver coin at the left end of its price button (template price_coin,
+         * centre = the card's anchor a), a card waiting for a level a white padlock at a + 2 ("Unlocks at Lv. N",
+         * upgrade_lock), a finished card "Complete" at a + 75 (upgrade_complete), the orange arrow at a + 91. Cards are
+         * [CARD_PITCH] apart at every size. Measured 17/12 (every Upgrade frame of calib, 15 sizes, rec_a / rec_b /
+         * rec_c): coin peaks >= 0.921 or <= 0.693; padlock >= 0.855 or <= 0.728 (a card flashing as it is bought,
+         * rec_b); "Complete" >= 0.835 (2400 / 2520 softer, 16:9 >= 0.96) or <= 0.62.
+         */
+        const val PRICE_COIN_THRESHOLD = 0.80
+        const val UPGRADE_LOCK_THRESHOLD = 0.80
+        const val UPGRADE_COMPLETE_THRESHOLD = 0.70
+        const val CARD_PITCH = 168.75
+        /** Template centre minus the card's anchor a, by template ("arrow" and "coin" document the place only). */
+        val CARD_ANCHOR_DX: Map<String, Int> = mapOf("coin" to 0, "lock" to 2, "complete" to 75, "arrow" to 91)
+        /** An anchor this many px off a card slot still belongs to that card. */
+        const val CARD_SLOT_TOL = 6
+        /** The price button of a card: a + first .. a + second. */
+        val CARD_PILL = Pair(-16, 107)
+        /** "Every card bought" needs at least this many cards wholly on screen. */
+        const val MIN_FULL_SLOTS = 3
+        /** forge.py RETRY_ASK_THRESHOLD: the retry_ask template on the "Promotion Challenge again?" dialog. Measured
+         *  17/12 on the centre crop of the only two frames with the dialog: 2340 x 1080 1.000 (brightness 1.00 of the
+         *  template: lit), 2400 x 1080 0.995 (brightness 0.64: fading); every other calib frame (~8,500, connection
+         *  errors included) <= 0.553. Brightness > [COVERED_BRIGHT] = lit (Confirm may be tapped). */
+        const val RETRY_ASK_THRESHOLD = 0.80
         const val FEVER_THRESHOLD = 0.88
         const val RETRY_THRESHOLD = 0.85
         /** forge.py INTRO_THRESHOLD: the challenge_intro template (13/12: the intro 0.70-1.00, every other calib frame
@@ -361,6 +416,7 @@ class ForgeLayout private constructor(
             "close_upgrade" to Pair(10, 8), "challenge_label" to Pair(25, 5), "challenge_btn" to Pair(35, 6),
             "fever" to Pair(8, 8), "price" to Pair(6, 4), "tap_close" to Pair(20, 3), "back_btn" to Pair(10, 8),
             "confirm_btn" to Pair(12, 6), "mission" to Pair(30, 10), "request_btn" to Pair(8, 8),
+            "retry_btn" to Pair(10, 8), "retry_confirm" to Pair(20, 6),
             // y 10, not 15: y 227 + 15 would reach the "<" / ">" no-tap areas (y 238) of a scrolled list's edge cards
             "request_card" to Pair(20, 10),
         )
