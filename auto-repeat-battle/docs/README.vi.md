@@ -30,7 +30,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | Cài đặt | Nghĩa |
 |---|---|
 | Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; rồi Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* và *Ủng hộ Arkysuite* (sắp có) |
-| Luôn bật AUTO | Tự bật **AUTO** ở màn xếp đội và trong trận. Mặc định tắt: **AUTO** phải được bật sẵn |
+| *Chế độ:* Luôn bật AUTO | Tự bật **AUTO** ở màn xếp đội và trong trận. Mặc định tắt: **AUTO** phải được bật sẵn |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Cỡ game + Đổi *(Steam)* | Kích thước cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |

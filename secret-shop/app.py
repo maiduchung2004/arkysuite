@@ -304,13 +304,13 @@ class App:
         if not saved.get('max_refreshes') and saved.get('skystone_budget'):     # settings.json cũ: chỉ đặt Skystone
             saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
         head, sec = self.section(left, 'box_items')
-        self.info_button(head, self.show_limits_help)
         self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'max_buys').pack(side='right')
         sec.columnconfigure(0, weight=1)
         self.target_vars = {}
         for row_no, (key, info) in enumerate(ITEMS.items()):
             var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
-            check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 18, gap=4, box=21),
+            # icon gần chữ hơn gần ô tích (Đại ca 18/12): 4 px trước icon, không thêm sau (chữ tự cách ảnh vài px)
+            check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 18, box=21, lead=4),
                                     compound='left')
             check.grid(row=row_no, column=0, sticky='w')
             self._settings_widgets.append((check, 'normal'))
@@ -428,7 +428,7 @@ class App:
         self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
         self.progress.pack(fill='x', pady=(px(CARD_GAP), 0))
         self.progress_label = ttk.Label(right, text='', style='Muted.TLabel')
-        self.progress_label.pack(anchor='w', padx=(px(INSET), 0), pady=(px(TITLE_GAP), 0))
+        self.progress_label.pack(anchor='w', padx=(px(INSET), 0))
         # Dòng "Hiện có [vàng] ... [Skystone] ... · đã tiêu [vàng] ..." (ẩn khi chưa chạy)
         self.now_frame = ttk.Frame(right)
         self._tr(ttk.Label(self.now_frame, style='Muted.TLabel'), 'now_title').pack(side='left', padx=(px(INSET), px(4)))
@@ -554,20 +554,22 @@ class App:
         self.root.after(150, self.poll)
 
     # ------------------------------------------------------------ dựng giao diện
-    def icon(self, name, size, gap=0, box=None):
+    def icon(self, name, size, gap=0, box=None, lead=0):
         """Icon tài nguyên (assets/ui) ở cỡ làm sẵn gần nhất với `size` theo độ phóng màn hình, thêm `gap` điểm ảnh trong
-        suốt bên phải (khoảng cách tới chữ). `box`: đặt icon giữa một ô rộng cố định (để các dòng chữ đứng sau icon
-        thẳng hàng dù icon rộng hẹp khác nhau). Thiếu file thì trả về '' (giao diện vẫn chạy, chỉ không có icon)."""
-        key = (name, size, gap, box)
+        suốt bên phải (khoảng cách tới chữ) và `lead` bên trái. `box`: đặt icon giữa một ô rộng cố định (để các dòng
+        chữ đứng sau icon thẳng hàng dù icon rộng hẹp khác nhau). Thiếu file thì trả về '' (giao diện vẫn chạy, chỉ
+        không có icon)."""
+        key = (name, size, gap, box, lead)
         if key not in self._icons:
             scale = self.root.winfo_fpixels('1i') / 96
             px = min(UI_ICON_SIZES, key=lambda n: abs(n - size * scale))
             try:
                 img = tk.PhotoImage(master=self.root, file=os.path.join(e7bot.ASSETS, 'ui', f'{name}_{px}.png'))
-                if gap or box:
+                if gap or box or lead:
                     width = max(img.width(), round(box * px / size)) if box else img.width()
-                    padded = tk.PhotoImage(master=self.root, width=width + round(gap * scale), height=img.height())
-                    padded.tk.call(padded, 'copy', img, '-to', (width - img.width()) // 2, 0)
+                    left = round(lead * scale)
+                    padded = tk.PhotoImage(master=self.root, width=left + width + round(gap * scale), height=img.height())
+                    padded.tk.call(padded, 'copy', img, '-to', left + (width - img.width()) // 2, 0)
                     img = padded
             except tk.TclError:
                 img = ''
@@ -1269,9 +1271,6 @@ class App:
             hint.refresh()
 
     # ------------------------------------------------------------ ô giới hạn
-    def show_limits_help(self):
-        messagebox.showinfo(t('title_limits_help'), t('msg_limits_help'), parent=self.root)
-
     def show_tap_help(self):
         messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root)
 

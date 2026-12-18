@@ -226,7 +226,7 @@ STRINGS = {
     'err_emu_no_game': {
         'en': 'Epic Seven is not open in the emulator ({name}). Open the stage, then try again.',
         'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở bàn cần đánh rồi bấm lại.'},
-    'sec_battles': {'en': 'Battles', 'vi': 'Trận đấu'},
+    'sec_modes': {'en': 'Modes', 'vi': 'Chế độ'},
     'mode_repeat': {'en': 'Repeat stage', 'vi': 'Lặp một bàn'},
     'mode_story': {'en': 'Story', 'vi': 'Cốt truyện'},
     'lbl_runs': {'en': 'Battles to run', 'vi': 'Số trận cần đánh'},

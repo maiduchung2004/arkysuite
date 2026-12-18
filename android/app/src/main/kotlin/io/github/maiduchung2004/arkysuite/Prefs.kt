@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
+import io.github.maiduchung2004.arkysuite.core.battle.clamped
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
@@ -187,27 +188,30 @@ object Prefs {
     fun loadBattle(ctx: Context): BattleSettings {
         val p = sp(ctx)
         val d = BattleSettings()
+        // A saved value always wins over the default (runs 1 -> 10 reaches only users who never saved); Max Leif 0 = blank =
+        // unlimited, older saved values (>= 1) load unchanged.
         return BattleSettings(
-            runs = p.getInt(BATTLE_RUNS, d.runs).coerceAtLeast(0),
+            runs = p.getInt(BATTLE_RUNS, d.runs),
             story = p.getBoolean(BATTLE_STORY, d.story),
             buyLeif = p.getBoolean(BATTLE_BUY_LEIF, d.buyLeif),
-            maxLeif = p.getInt(BATTLE_MAX_LEIF, d.maxLeif).coerceAtLeast(1),
-            maxMinutes = p.getInt(BATTLE_MAX_MINUTES, d.maxMinutes).coerceAtLeast(0),
-            battleMinutes = p.getInt(BATTLE_MINUTES, d.battleMinutes).coerceAtLeast(1),
+            maxLeif = p.getInt(BATTLE_MAX_LEIF, d.maxLeif),
+            maxMinutes = p.getInt(BATTLE_MAX_MINUTES, d.maxMinutes),
+            battleMinutes = p.getInt(BATTLE_MINUTES, d.battleMinutes),
             autoOn = p.getBoolean(BATTLE_AUTO_ON, d.autoOn),
             tapDelay = p.getBoolean(BATTLE_TAP_DELAY, d.tapDelay),
             tapOffset = p.getBoolean(BATTLE_TAP_OFFSET, d.tapOffset),
-        )
+        ).clamped()
     }
 
-    fun saveBattle(ctx: Context, b: BattleSettings) {
+    fun saveBattle(ctx: Context, settings: BattleSettings) {
+        val b = settings.clamped()
         sp(ctx).edit()
-            .putInt(BATTLE_RUNS, b.runs.coerceAtLeast(0))
+            .putInt(BATTLE_RUNS, b.runs)
             .putBoolean(BATTLE_STORY, b.story)
             .putBoolean(BATTLE_BUY_LEIF, b.buyLeif)
-            .putInt(BATTLE_MAX_LEIF, b.maxLeif.coerceAtLeast(1))
-            .putInt(BATTLE_MAX_MINUTES, b.maxMinutes.coerceAtLeast(0))
-            .putInt(BATTLE_MINUTES, b.battleMinutes.coerceAtLeast(1))
+            .putInt(BATTLE_MAX_LEIF, b.maxLeif)
+            .putInt(BATTLE_MAX_MINUTES, b.maxMinutes)
+            .putInt(BATTLE_MINUTES, b.battleMinutes)
             .putBoolean(BATTLE_AUTO_ON, b.autoOn)
             .putBoolean(BATTLE_TAP_DELAY, b.tapDelay)
             .putBoolean(BATTLE_TAP_OFFSET, b.tapOffset)

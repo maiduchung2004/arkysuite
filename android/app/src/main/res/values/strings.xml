@@ -32,7 +32,7 @@
     <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then trying again.</string>
     <string name="log_reconnected">The game reconnected.</string>
     <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); tapped to reconnect but no result came back. Check the shop before starting again. %1$s</string>
-    <string name="log_summary">Summary: %1$s refreshes · %2$s Skystone · %3$s gold · Covenant %4$s · Mystic %5$s · Friendship %6$s · %7$s</string>
+    <string name="log_summary">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold · Covenant\u00A0%4$s · Mystic\u00A0%5$s · Friendship\u00A0%6$s · %7$s</string>
     <string name="stop_user">Stopped by user.</string>
     <string name="err_no_targets">No items selected to buy.</string>
     <string name="log_started">Started. Gold: %1$s | Skystone: %2$s</string>
@@ -60,20 +60,21 @@
     <string name="status_running">Running</string>
     <string name="status_stopping">Stopping...</string>
     <string name="status_done">Finished</string>
-    <string name="status_failed">Stopped by an error</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_failed">Error - see the log</string>
     <string name="dur_hm">%1$sh %2$sm</string>
     <string name="dur_ms">%1$sm %2$ss</string>
     <string name="dur_s">%1$ss</string>
     <string name="title_no_limit">No Skystone limit</string>
     <string name="msg_no_limit">No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?</string>
-    <string name="hist_empty">No runs yet.</string>
+    <string name="hist_empty">No runs yet. When a run ends, its result shows here.</string>
 
     <!-- new for Android -->
     <string name="risk_title">Before you start</string>
     <string name="risk_short">Unofficial. Automating the game may break Smilegate\'s terms; use at your own risk.</string>
     <string name="risk_body">Arkysuite is a fan-made tool, not made or approved by Smilegate. Automating Epic Seven may break the game\'s terms of service, and an account could be suspended. Arkysuite taps at a normal human pace (random tap timing and position are optional and off by default), stops on anything unexpected, and uses the network only to check GitHub for updates. This does NOT make it undetectable and does NOT protect your account.</string>
     <string name="risk_accept">I understand and accept the risk</string>
-    <string name="btn_start_overlay">Start overlay</string>
+    <string name="btn_start_overlay">Open floating panel</string>
     <string name="look_top_app">Foreground app: %1$s</string>
     <string name="err_game_not_on_top">Epic Seven is no longer in front (another app, the notification shade or a dialog opened) - stopped without tapping.</string>
     <string name="err_game_no_signal">No signal from the game yet: switch away from the game and open it again, then press Start - stopped without tapping.</string>
@@ -99,7 +100,7 @@
     <string name="onb_overlay">Arkysuite shows a small floating panel over the game (Start, Stop and the counters). Allow \"Display over other apps\" for Arkysuite.</string>
     <string name="onb_a11y">Arkysuite needs it to tap the game for you.\nIt does not read anything on the screen.</string>
     <string name="onb_notif">Optional: allow notifications so the running notification (with its Stop button) is visible. Skipping this only hides the notification.</string>
-    <string name="onb_capture">Each time you press Start overlay, Android asks whether to share your screen with Arkysuite. Tap \"Share screen\" (or \"Start now\"). This permission is never stored.</string>
+    <string name="onb_capture">Each time you tap Open floating panel, Android asks whether to share your screen with Arkysuite. Tap \"Share screen\" (or \"Start now\"). This permission is never stored.</string>
     <string name="onb_done">All set. Open the game on the Secret Shop, then tap Start.</string>
     <string name="btn_open_settings">Open settings</string>
     <string name="btn_check_again">Check again</string>
@@ -146,15 +147,16 @@
     <string name="btn_risk_notice">Risk notice</string>
     <string name="btn_ok">OK</string>
     <string name="btn_continue">Continue</string>
-    <string name="perm_risk">Risk notice accepted</string>
+    <string name="perm_risk">Accept the risk notice</string>
     <string name="perm_overlay">Display over other apps</string>
     <string name="perm_a11y">Accessibility service (taps)</string>
     <string name="perm_notif">Notifications (optional)</string>
     <string name="perm_ok" translatable="false">✓</string>
+    <string name="perm_todo" translatable="false">!</string>
     <string name="sec_permissions">Permissions</string>
     <string name="sec_history">History</string>
     <string name="overlay_running">The floating panel is open. Switch to the game.</string>
-    <string name="hist_row">%1$s refreshes · %2$s Skystone · Covenant %3$s · Mystic %4$s · Friendship %5$s</string>
+    <string name="hist_row">%1$s\u00A0refreshes · %2$s\u00A0Skystone · Covenant\u00A0%3$s · Mystic\u00A0%4$s · Friendship\u00A0%5$s</string>
     <string name="hist_unverified">%1$s not proven</string>
     <string name="target_covenant" translatable="false">Covenant Bookmarks</string>
     <string name="target_mystic" translatable="false">Mystic Medals</string>
@@ -164,6 +166,10 @@
     <string name="lang_vi" translatable="false">Tiếng Việt</string>
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
+    <string name="state_granted">Allowed</string>
+    <string name="state_needed">Not allowed yet</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
     <string name="sec_advanced">Advanced</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
@@ -179,7 +185,7 @@
     <string name="unknown_value">?</string>
     <string name="share_title">Share diagnostics</string>
     <string name="msg_starting">Preparing...</string>
-    <string name="onb_finish">All set. Tap Start overlay, allow screen sharing, open the screen of the selected tool in the game, then tap Start on the floating panel.</string>
+    <string name="onb_finish">All set. Tap Open floating panel, allow screen sharing, open the screen of the selected tool in the game, then tap Start on the floating panel.</string>
 
     <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Shop</string>
@@ -219,13 +225,9 @@
     <string name="msg_zip_busy">Still making the diagnostics file…</string>
     <string name="opt_random_delay">Random tap delay</string>
     <string name="opt_random_offset">Random tap offset</string>
-    <string name="sec_random">Tap timing &amp; offset</string>
     <string name="cd_info">Details</string>
-    <string name="title_limits_help">Resource limits</string>
-    <string name="msg_limits_help">Leave a field blank for no limit. The tool stops when any limit is reached (except per-item buy caps).\n\n• Stop after (minutes): leave blank or enter 0 to disable the time limit.\n\n• Max buys (next to each item): maximum times to buy that item in one run. When reached, that item is skipped; when every selected item reaches its cap, the run stops.\n\n• Max refreshes: each refresh costs 3 Skystone.</string>
     <string name="title_tap_help">Random tap delay / offset</string>
     <string name="msg_tap_help" formatted="false">• Random tap delay: waits 50–150 ms before each tap and holds for 50–100 ms. When off, taps immediately (0 ms delay, 45 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point within the inner 80% of each button (±25 px when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
-    <string name="hint_open_shop">Open Secret Shop in the game and close all pop-ups before pressing Start.</string>
     <string name="log_empty">No logs yet. Start a run to see live activity here.</string>
     <string name="btn_copy_log">Copy log</string>
     <string name="log_copied">Log copied.</string>
@@ -302,7 +304,7 @@
     <string name="hist_forge_popup_stuck">A popup did not close</string>
     <string name="hist_forge_sell_not_less">Storage not emptied by Sell All</string>
     <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge %4$s · Mission %5$s · Request %6$s</string>
-    <string name="log_forge_summary">Summary: sold %1$s times · %2$s upgrades · FEVER %3$s · Challenge won %4$s, lost %5$s · Mission %6$s · Request %7$s · %8$s</string>
+    <string name="log_forge_summary">Summary: sold %1$s times · %2$s\u00A0upgrades · FEVER\u00A0%3$s · Challenge won %4$s, lost %5$s · Mission\u00A0%6$s · Request\u00A0%7$s · %8$s</string>
 
     <string name="stop_forge_time_up">Ran for %1$s min: stopped.</string>
     <string name="err_forge_not_forge">The Artena\'s Idle Forge screen is not open: open the event screen, then press Start.</string>
@@ -417,22 +419,24 @@
     <string name="battle_mode_story">Story</string>
     <string name="battle_tile_runs">Runs %1$s</string>
     <string name="battle_tile_leif">Leif %1$s</string>
-    <string name="sec_battle_mode">Mode</string>
-    <string name="opt_battle_story">Story mode</string>
+    <string name="sec_modes">Modes</string>
     <string name="tip_battle_story">Skip Story dialogues and tap through battle stages automatically.</string>
-    <string name="opt_battle_auto_on">Keep Auto battle on</string>
-    <string name="lbl_battle_runs">Runs (0 = unlimited)</string>
+    <string name="opt_battle_auto_on">Auto always on</string>
+    <string name="lbl_battle_runs">Battles to run</string>
+    <string name="lbl_battle_stages">Stages to clear</string>
     <string name="lbl_battle_max_minutes">Stop after (minutes)</string>
-    <string name="lbl_battle_minutes">Battle timeout (minutes)</string>
-    <string name="opt_battle_buy_leif">Buy energy with Leif</string>
+    <string name="lbl_battle_minutes">Max minutes per battle</string>
+    <string name="opt_battle_buy_leif">Buy Energy with Leif</string>
     <string name="lbl_battle_max_leif">Max Leif</string>
     <string name="err_battle_runs">Whole number 0 or more, or leave blank.</string>
-    <string name="err_battle_max_leif">Whole number 1 or more.</string>
+    <string name="err_battle_max_leif">Whole number 0 or more, or leave blank.</string>
     <string name="err_battle_minutes">Whole number 1 or more.</string>
     <string name="err_battle_max_minutes">Whole number 0 or more, or leave blank.</string>
-    <string name="msg_battle_limits_help">• Runs: number of battles to complete. Leave blank or 0 for unlimited.\n• Stop after (minutes): stop the run after this many minutes. Leave blank or 0 for no limit.\n• Battle timeout (minutes): stop if a single battle takes longer than this (default 10).\n• Buy energy with Leif: automatically use Leif when out of energy, up to Max Leif.</string>
+    <string name="sec_options">Options</string>
+    <string name="title_energy_help">Buying Energy with Leif</string>
+    <string name="msg_energy_help">When Start or Try again opens the Energy popup:\n\n• Option off: the tool taps Cancel and stops.\n• Option on: it buys 80 Energy with 1 Leif, but only when the Leif icon is in the left box, the Skystone icon in the right box, and the Leif box is selected - checked again right before tapping Buy. Anything else: Cancel and stop.\n\nThe tool never buys with Skystone. Max Leif empty = no limit.</string>
     <string name="hist_row_battle">Runs %1$s · Leif %2$s</string>
-    <string name="log_battle_summary">Summary: %1$s runs · %2$s Leif · %3$s</string>
+    <string name="log_battle_summary">Summary: %1$s\u00A0runs · %2$s\u00A0Leif · %3$s</string>
     <string name="status_stopping_battle">Stopping after this battle…</string>
     <string name="stop_battle_done">Battle runs finished.</string>
     <string name="stop_battle_energy">Out of energy (Leif limit reached or buy Leif is off).</string>

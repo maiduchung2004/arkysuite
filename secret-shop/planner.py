@@ -16,7 +16,7 @@ import i18n
 import numfmt
 from hub_link import TOOL_SIZE
 from numfmt import UNITS
-from ui_style import LEFT_COL, MARGIN
+from ui_style import LEFT_COL, MARGIN, TITLE_GAP
 
 # ---------------------------------------------------------------- Số liệu game
 # Đã kiểm tra (07/12): mỗi lượt triệu hồi 5 Covenant Bookmarks / 50 Mystic Medals. Banner giới hạn: thông báo chính thức
@@ -315,7 +315,7 @@ class PlannerTab(ttk.Frame):
         head.pack(fill='x')
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
-        content.pack(fill='both', expand=True, pady=(4, 0))
+        content.pack(fill='both', expand=True, pady=(TITLE_GAP, 0))
         return frame, content
 
     def _build_inputs(self, sec):

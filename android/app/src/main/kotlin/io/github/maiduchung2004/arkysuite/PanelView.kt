@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import kotlin.math.abs
@@ -82,7 +83,9 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val planRow = LinearLayout(ctx)
     private val planIcons = LinearLayout(ctx)
     private val plan = TextView(ctx)
-    private val btnStart = button(R.string.btn_start_short, START_BG, touchInset = true)
+    // The only gold button of the app, like PC's Start: mustard panel_start, dark text (ratios: core PaletteTest)
+    private val btnStart = button(R.string.btn_start_short, color(R.color.panel_start), touchInset = true,
+        fg = color(R.color.panel_start_fg))
     private val btnStop = button(R.string.btn_stop, color(R.color.stop_red), touchInset = true)
     private val btnSettings = button(R.string.btn_settings_short, color(R.color.panel_btn_sec), touchInset = true)
     private val btnClose = TextView(ctx)
@@ -144,10 +147,14 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     private fun color(id: Int) = ContextCompat.getColor(context, id)
 
+    /** The panel fill and border: the dark base colours of colors.xml (an alias there cannot carry alpha). */
+    private fun panelFill() = ColorUtils.setAlphaComponent(color(R.color.panel_bg), 0xEB)
+    private fun panelLine() = ColorUtils.setAlphaComponent(color(R.color.panel_stroke), 0x66)
+
     private fun panelBg(radius: Float) = GradientDrawable().apply {
         cornerRadius = radius
-        setColor(color(R.color.panel_bg))
-        setStroke(dp(1f), color(R.color.panel_stroke))
+        setColor(panelFill())
+        setStroke(dp(1f), panelLine())
     }
 
     /** [bg] with a pressed ripple (white, as the panel's buttons and text are white on colour). */
@@ -162,11 +169,11 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     /**
      * A panel button on [bg]. [touchInset]: a 48 dp tall touch target around the same 36 dp coloured shape (the
      * transparent 6 dp above and below belongs to the button); the compact Stop has no inset (its height must fit the
-     * panel safe zone) and gets a TouchDelegate instead.
+     * panel safe zone) and gets a TouchDelegate instead. [fg]: the text colour (white on the red / dark buttons).
      */
-    private fun button(textId: Int, bg: Int, touchInset: Boolean): TextView = TextView(context).apply {
+    private fun button(textId: Int, bg: Int, touchInset: Boolean, fg: Int = color(R.color.panel_on_btn)): TextView = TextView(context).apply {
         setText(textId)
-        setTextColor(Color.WHITE)
+        setTextColor(fg)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
@@ -266,21 +273,21 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
         // Row 1: Refresh count | Skystone spent (2 equal tiles)
         val cRow1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        cRow1.addView(tile(0x1CFFFFFF, R.drawable.ic_refresh, R.color.panel_text, resRef, R.color.panel_text, true), tileLp(false))
-        cRow1.addView(tile(0x1CFFFFFF, R.drawable.ic_item_skystone, null, resSkySpent, R.color.panel_text, true), tileLp(true))
+        cRow1.addView(tile(color(R.color.panel_tile), R.drawable.ic_refresh, R.color.panel_text, resRef, R.color.panel_text, true), tileLp(false))
+        cRow1.addView(tile(color(R.color.panel_tile), R.drawable.ic_item_skystone, null, resSkySpent, R.color.panel_text, true), tileLp(true))
 
         // Row 2: Bought items (3 equal tiles; 2 when Friendship is off)
         val cRow2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
-        cRow2.addView(tile(0x1CFFFFFF, R.drawable.ic_item_covenant, null, resCov, R.color.panel_text, true), tileLp(false))
-        val mysTile = tile(0x1CFFFFFF, R.drawable.ic_item_mystic, null, resMys, R.color.panel_text, true)
+        cRow2.addView(tile(color(R.color.panel_tile), R.drawable.ic_item_covenant, null, resCov, R.color.panel_text, true), tileLp(false))
+        val mysTile = tile(color(R.color.panel_tile), R.drawable.ic_item_mystic, null, resMys, R.color.panel_text, true)
         cRow2.addView(mysTile, tileLp(false))
-        resFpTile = tile(0x1CFFFFFF, R.drawable.ic_item_friendship, null, resFp, R.color.panel_text, true)
+        resFpTile = tile(color(R.color.panel_tile), R.drawable.ic_item_friendship, null, resFp, R.color.panel_text, true)
         cRow2.addView(resFpTile, tileLp(true))
 
         // Row 3: Current balances (2 equal subtle tiles)
         val cRow3 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
-        cRow3.addView(tile(0x10FFFFFF, R.drawable.ic_item_gold, null, resGold, R.color.panel_text_dim, false), tileLp(false))
-        cRow3.addView(tile(0x10FFFFFF, R.drawable.ic_item_skystone, null, resSkyBal, R.color.panel_text_dim, false), tileLp(true))
+        cRow3.addView(tile(color(R.color.panel_tile_dim), R.drawable.ic_item_gold, null, resGold, R.color.panel_text_dim, false), tileLp(false))
+        cRow3.addView(tile(color(R.color.panel_tile_dim), R.drawable.ic_item_skystone, null, resSkyBal, R.color.panel_text_dim, false), tileLp(true))
 
         countersBox.addView(cRow1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         countersBox.addView(cRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -302,7 +309,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
-                background = GradientDrawable().apply { cornerRadius = dp(7f).toFloat(); setColor(0x1CFFFFFF) }
+                background = GradientDrawable().apply { cornerRadius = dp(7f).toFloat(); setColor(color(R.color.panel_tile)) }
                 addView(tv)
             }
         }
@@ -498,7 +505,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         val size = dp(48f)
         bubble.layoutParams = LayoutParams(size, size)
         bubble.setText(R.string.btn_stop)
-        bubble.setTextColor(Color.WHITE)
+        bubble.setTextColor(color(R.color.panel_on_btn))
         bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         bubble.typeface = Typeface.DEFAULT_BOLD
         bubble.includeFontPadding = false
@@ -507,8 +514,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         // A red Stop disc inside a thin ring in the panel's colours, so the bubble reads as the Arkysuite panel
         val ring = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(color(R.color.panel_bg))
-            setStroke(dp(1f), color(R.color.panel_stroke))
+            setColor(panelFill())
+            setStroke(dp(1f), panelLine())
         }
         val disc = InsetDrawable(GradientDrawable().apply {
             shape = GradientDrawable.OVAL; setColor(color(R.color.stop_red))
@@ -707,7 +714,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     fun setDot(d: Dot) {
         val c = when (d) {
             Dot.IDLE -> color(R.color.dot_idle); Dot.RUN -> color(R.color.dot_run); Dot.ERROR -> color(R.color.dot_error)
-            Dot.STOPPING -> DOT_STOPPING
+            Dot.STOPPING -> color(R.color.dot_stopping)
         }
         (statusDot.background as GradientDrawable).setColor(c)
         (compactDot.background as GradientDrawable).setColor(c)
@@ -836,7 +843,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(4f)
             })
         }
-        plan.text = if (capText.isNullOrEmpty()) "" else "· $capText"
+        plan.text = capText ?: ""   // right after the icons, no "·" between (user choice 18/12)
         planRow.visibility = if (countersBox.isVisible || forgeBox.isVisible ||
             battleBox.isVisible || (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
     }
@@ -861,14 +868,6 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
     private companion object {
-        /**
-         * Start background in the panel only. The shared arky_primary is #5C9BFF in the dark theme, and white text on
-         * it measures 2.77:1 (WCAG AA needs 4.5:1); #2359B3 (the light theme's arky_primary) measures 6.66:1 and is
-         * used in both themes, as the panel is always dark.
-         */
-        const val START_BG = 0xFF2359B3.toInt()
-        /** Status dot after the first Stop (the session is finishing its round or step): amber. */
-        const val DOT_STOPPING = 0xFFF5A623.toInt()
         /** Pressed ripple over the coloured buttons. */
         const val RIPPLE = 0x40FFFFFF
         /** Smallest height of the ✕ touch area (dp). */

@@ -304,7 +304,7 @@ class GuideIllustration(ctx: Context, private val kind: Kind) : View(ctx) {
         // Light, brand-neutral phone screen (the same in both app themes).
         val SCREEN = "#F5F6FA".toColorInt()
         val FRAME = "#3A3866".toColorInt()
-        const val FRAME_W = 3f                          // frame width; the screen sits inside it
+        const val FRAME_W = 1.5f                        // frame width (thin, user choice 18/12); the screen sits inside it
         const val SCREEN_R = 12.5f                      // screen corner radius
         val TXT = "#1D1D24".toColorInt()
         val SUB = "#5E6273".toColorInt()

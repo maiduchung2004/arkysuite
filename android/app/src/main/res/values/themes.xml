@@ -6,6 +6,16 @@
         <item name="android:windowBackground">@color/arky_bg</item>
         <item name="android:textColorPrimary">@color/arky_fg</item>
         <item name="android:textColorSecondary">@color/arky_muted</item>
+        <!-- Material roles on the app's own colours (no new codes), so switches, checkboxes, outlined buttons and
+             field underlines match the palette in both themes: arky_muted outlines are >= 3:1 on arky_card and
+             arky_bg (WCAG 1.4.11), arky_border stays for dividers only. -->
+        <item name="colorSurface">@color/arky_card</item>
+        <item name="colorOnSurface">@color/arky_fg</item>
+        <item name="colorOnSurfaceVariant">@color/arky_muted</item>
+        <item name="colorOutline">@color/arky_muted</item>
+        <item name="colorOutlineVariant">@color/arky_border</item>
+        <item name="colorSurfaceContainerHighest">@color/arky_bar</item>
+        <item name="colorError">@color/err_red</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.Arkysuite.Dialog</item>
     </style>
 

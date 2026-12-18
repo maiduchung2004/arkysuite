@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -45,7 +44,7 @@ class OnboardingActivity : AppCompatActivity() {
         val (scroll, c) = Ui.page(this)
         col = c
         setContentView(scroll)
-        index = savedInstanceState?.getInt(KEY_INDEX) ?: firstMissing()
+        index = savedInstanceState?.getInt(KEY_INDEX) ?: requestedStep() ?: firstMissing()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -64,6 +63,13 @@ class OnboardingActivity : AppCompatActivity() {
         Step.A11Y -> Perms.a11y(this)
         Step.NOTIF -> Perms.notifications(this) || Prefs.sp(this).getBoolean(Prefs.NOTIF_ASKED, false)
         Step.CAPTURE, Step.DONE -> false
+    }
+
+    /** The step a permission row's ! button asked for ([EXTRA_STEP]), when it is still missing. */
+    private fun requestedStep(): Int? {
+        val name = intent.getStringExtra(EXTRA_STEP) ?: return null
+        val i = steps.indexOfFirst { it.name == name }
+        return i.takeIf { it >= 0 && !done(steps[it]) }
     }
 
     private fun firstMissing(): Int {
@@ -214,20 +220,20 @@ class OnboardingActivity : AppCompatActivity() {
         val circle = TextView(this).apply {
             text = if (mark == Mark.DONE) "✓" else n.toString()
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Ui.medium
             setTextColor(Ui.color(context, fg))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(context, bg)) }
         }
         val head = Ui.row(this)
         head.addView(circle, LinearLayout.LayoutParams(circleSize, circleSize))
-        val titleGap = Ui.dp(this, 10f)
-        head.addView(Ui.body(this, getString(titleRes), 16f).apply { typeface = Typeface.DEFAULT_BOLD },
+        val titleGap = Ui.dp(this, 12f)
+        head.addView(Ui.body(this, getString(titleRes), 16f).apply { typeface = Ui.medium },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = titleGap })
         card.addView(head)
         // The text lines up with the title, under the circle's column.
-        val body = Ui.body(this, getText(bodyRes), 13.5f).apply { setTextColor(Ui.color(context, R.color.arky_muted)) }
-        card.addView(body, Ui.matchWrap(Ui.dp(this, 2f)).apply { marginStart = circleSize + titleGap })
+        val body = Ui.body(this, getText(bodyRes)).apply { setTextColor(Ui.color(context, R.color.arky_muted)) }
+        card.addView(body, Ui.matchWrap(Ui.dp(this, 4f)).apply { marginStart = circleSize + titleGap })
         card.addView(guidePictures(pictures), Ui.matchWrap(Ui.dp(this, 12f)))
         card.addView(Ui.button(this, getString(buttonRes), onClick = onClick), Ui.matchWrap(Ui.dp(this, 12f)))
         return card
@@ -259,6 +265,12 @@ class OnboardingActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_INDEX = "step"
+        /** Start at this step (a [Step] name) when it is still missing: the permission rows' ! buttons. */
+        const val EXTRA_STEP = "start_step"
+        const val STEP_RISK = "RISK"
+        const val STEP_OVERLAY = "OVERLAY"
+        const val STEP_A11Y = "A11Y"
+        const val STEP_NOTIF = "NOTIF"
         private const val EXTRA_FRAGMENT_ARG_KEY = ":settings:fragment_args_key"
         private const val EXTRA_SHOW_FRAGMENT_ARGS = ":settings:show_fragment_args"
     }

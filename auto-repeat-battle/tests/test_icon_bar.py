@@ -7,7 +7,7 @@ import tkinter as tk
 
 import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import report
-from ui_style import BTN_GAP, LINK_GAP, IconBar  # noqa: E402
+from ui_style import BAR_GAP, LINK_GAP, IconBar  # noqa: E402
 
 ON, OFF = 'On.Icon.TButton', 'Icon.TButton'
 # tên ảnh = skin_icon_<biểu tượng><màu>: chưa ghim = 'pin_off' (gạch chéo) + '_off' (xám). 'icon_pin_off' là tên bản cũ
@@ -63,7 +63,7 @@ def link_checks(a):
         bar.frame.pack()
         old.frame.pack()
         a.root.update()
-        btn, link = a.skin.px(BTN_GAP), a.skin.px(LINK_GAP)
+        btn, link = a.skin.px(BAR_GAP), a.skin.px(LINK_GAP)
 
         def layout(b):
             """(khoá các nút đang hiện theo thứ tự trái sang phải, khoảng cách bên trái từng nút)."""

@@ -161,20 +161,27 @@ class App:
         self.source_var, self.win_label = self.emu.source_var, self.emu.win_label
         self.device_box, self.adb_var = self.emu.device_box, self.emu.adb_var
 
-        _, sec = self.section(left, 'sec_battles')
+        _, sec = self.section(left, 'sec_modes')
         sec.columnconfigure(0, weight=1)
+        # thanh chọn chế độ kéo hết bề ngang thẻ, mỗi chế độ một nửa như Android (Đại ca 18/12)
         track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
-        track.grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, px(BTN_GAP)))
+        track.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, px(BTN_GAP)))
+        track.columnconfigure((0, 1), weight=1, uniform='mode')
         if self.cfg.mode not in ('repeat', 'story'):
             self.cfg.mode = 'repeat'
         self.mode_var = tk.StringVar(value=self.cfg.mode)
-        for value, key in (('repeat', 'mode_repeat'), ('story', 'mode_story')):
+        for col, (value, key) in enumerate((('repeat', 'mode_repeat'), ('story', 'mode_story'))):
             seg = self._tr(ttk.Radiobutton(track, variable=self.mode_var, value=value, style='Seg.TRadiobutton',
-                                           width=11, command=self.change_mode), key)
-            seg.pack(side='left')
+                                           command=self.change_mode), key)
+            seg.grid(row=0, column=col, sticky='ew')
             self._lockable.append((seg, 'normal'))
         self.runs_var, self.runs_entry = self.number_row(sec, 'lbl_runs', self.cfg.runs or '', 1, no_limit=True)
         self.runs_label = next(w for w in sec.grid_slaves(row=1, column=0))
+        # Luôn bật AUTO là cách đánh (ô tích, có tác dụng khi bấm Bắt đầu) nên ở thẻ Chế độ, không đứng cạnh công tắc
+        # thanh theo dõi ở thẻ Tuỳ chọn (Đại ca 18/12)
+        auto_cell = ttk.Frame(sec, style='CardInner.TFrame')
+        auto_cell.grid(row=2, column=0, columnspan=2, sticky='w')
+        self.add_check(auto_cell, 'opt_auto_always_on', 'auto_always_on')
 
         # Mua năng lượng bằng Leif: ô tích + ⓘ, dưới là hàng "Leif tối đa" (chỉ mở khi ô tích đang bật; trống = vô hạn)
         _, sec = self.section(left, 'sec_limits')
@@ -193,8 +200,7 @@ class App:
                                                                f'{self.cfg.battle_timeout_min:g}', 3, decimal=True)
 
         _, sec = self.section(left, 'sec_options')
-        self.add_check(sec, 'opt_auto_always_on', 'auto_always_on')
-        self.add_switch(sec, 'opt_tracker', 'tracker', pady=2)
+        self.add_switch(sec, 'opt_tracker', 'tracker')
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
@@ -260,7 +266,7 @@ class App:
         # xuống dòng theo đúng độ rộng cột (bằng thanh tiến độ, trừ phần lùi vào), không bao giờ đòi rộng hơn
         self.progress.bind('<Configure>', lambda e: self.progress_label.config(
             wraplength=max(200, e.width - px(INSET))))
-        self.progress_label.pack(anchor='w', padx=(px(INSET), 0), pady=(px(TITLE_GAP), 0))
+        self.progress_label.pack(anchor='w', padx=(px(INSET), 0))
 
         self.tabs = ttk.Notebook(right)
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))

@@ -331,6 +331,68 @@ class BattleBotTest {
     }
 
     @Test
+    fun defaultsMatchPc() {
+        // PC arb.py Config: 10 battles, Leif purchases off, Max Leif 1 once enabled.
+        val d = BattleSettings()
+        assertEquals(10, d.runs)
+        assertEquals(1, d.maxLeif)
+        assertFalse(d.buyLeif)
+    }
+
+    @Test
+    fun maxLeifZeroIsUnlimited() {
+        // Max Leif 0 (blank field) = no cap, like PC: the second energy popup is bought too, then the battle runs.
+        val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+        var popups = 1
+        var ticks = 0
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.ENERGY_POPUP -> {
+                    assertTrue("Cancel tapped with Max Leif 0", abs(tap.x - BattleLayout.PE_CANCEL.first) >= 5)
+                    if (abs(tap.x - BattleLayout.PE_BUY.first) < 5) f.screen = BattleScreen.READY
+                }
+                BattleScreen.READY -> if (popups < 2) {
+                    popups++
+                    f.screen = BattleScreen.ENERGY_POPUP
+                } else {
+                    f.screen = null
+                    ticks = 0
+                }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.screen == null && ++ticks >= 3) f.screen = BattleScreen.CLEAR }
+        var stats = BattleStats()
+        val bot = BattleBot(
+            f.io,
+            BattleSettings(runs = 1, buyLeif = true, maxLeif = 0),
+            onStats = { stats = it },
+            vision = f.vision,
+        )
+        val reason = bot.run()
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertFalse(bot.failed)
+        assertEquals(2, popups)
+        assertEquals(2, stats.leif)
+        assertEquals(1, stats.runs)
+    }
+
+    @Test
+    fun clampedKeepsZeroAndSavedValues() {
+        // Prefs.loadBattle/saveBattle clamp through clamped(): blank Max Leif (0) and older saved caps stay as they are.
+        assertEquals(0, BattleSettings(maxLeif = 0).clamped().maxLeif)
+        assertEquals(3, BattleSettings(maxLeif = 3).clamped().maxLeif)
+        assertEquals(0, BattleSettings(maxLeif = -1).clamped().maxLeif)
+        assertEquals(1, BattleSettings(battleMinutes = 0).clamped().battleMinutes)
+        assertEquals(0, BattleSettings(runs = -5).clamped().runs)
+        assertEquals(0, BattleSettings(maxMinutes = -2).clamped().maxMinutes)
+        val saved = BattleSettings(runs = 1, story = true, buyLeif = true, maxLeif = 4, maxMinutes = 30, battleMinutes = 7)
+        assertEquals(saved, saved.clamped())
+    }
+
+    @Test
     fun stopDuringFinalEnergyCheckPreventsPurchase() {
         val f = FakeBattle(BattleScreen.ENERGY_POPUP)
         lateinit var bot: BattleBot

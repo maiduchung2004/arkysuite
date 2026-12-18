@@ -16,10 +16,12 @@ import art
 from i18n import t
 from numfmt import NO_DATA
 from tracker import GUARD, SIDES
-from ui_style import Tip, _rounded_mask, hex_rgb, mix, png_data, rounded_rect
+from ui_style import PALETTES, Tip, _rounded_mask, hex_rgb, mix, png_data, rounded_rect
 
 FONT = 'Segoe UI'
-SIDE_COLOR = {'me': '#3f7be0', 'opp': '#d0483e'}
+OPP_COLOR = '#d0483e'                                 # thẻ của đối thủ; thẻ của mình theo màu chính (accent) của bảng màu
+# chỗ chưa có ảnh (đĩa tròn, ô vuông): luôn tối, lấy từ bảng màu tối nên đổi theo shared/theme.py
+EMPTY_FILL, EMPTY_EDGE, EMPTY_INK = PALETTES['dark']['hover'], PALETTES['dark']['disabled'], PALETTES['dark']['bg']
 BANNED_FG, BANNED_RED = '#c8cbd0', '#ff8a80'         # thẻ bị ban luôn tối, kể cả trên nền sáng
 # bàn draft và bảng gợi ý nằm cạnh nhau, vừa cỡ chung của tool với lề MARGIN / CARD_PAD của ui_style (thẻ 192: cửa sổ cần 1084 px)
 CARD_W, CARD_H, CARD_GAP, MID_W = 192, 46, 5, 104
@@ -69,7 +71,7 @@ class Pictures:
         def make():
             src = _read('round', code) if code else None
             if src is None or back:
-                disc = rounded_rect(size, size, size / 2, back or '#453c80', mix(back, '#0b3a70', 0.35) if back else '#7671a2')
+                disc = rounded_rect(size, size, size / 2, back or EMPTY_FILL, mix(back, EMPTY_INK, 0.35) if back else EMPTY_EDGE)
                 if src is None:
                     return disc
             rgb, a = _resize(src, size, size)
@@ -88,7 +90,7 @@ class Pictures:
         def make():
             src, out = _read(kind, code), np.zeros((size, size, 4), np.float32)
             if src is None:
-                return rounded_rect(size, size, size / 4, '#453c80')
+                return rounded_rect(size, size, size / 4, EMPTY_FILL)
             k = size / max(src.shape[:2])
             w, h = max(1, round(src.shape[1] * k)), max(1, round(src.shape[0] * k))
             rgb, a = _resize(src, w, h)
@@ -124,10 +126,11 @@ class Pictures:
             return out
         return self._keep(('bar', w, h, split, left, right), make)
 
-    def card(self, code, side, w, h, r, base, border, state):
-        """Thẻ pick: nền màu của bên, ảnh dọc sát mép ngoài và mờ dần vào trong. state: '' | 'banned' | 'held'."""
+    def card(self, code, side, w, h, r, base, border, state, mine_color):
+        """Thẻ pick: nền màu của bên (mine_color: màu chính của bảng màu cho bên mình), ảnh dọc sát mép ngoài và mờ dần vào
+        trong. state: '' | 'banned' | 'held'."""
         def make():
-            color = SIDE_COLOR[side]
+            color = mine_color if side == 'me' else OPP_COLOR
             light = sum(hex_rgb(base)) > 600
             fill = mix('#292a2d' if state == 'banned' else base, color, 0.30 if code else 0.10 if light else 0.07)
             edge = border or (mix(base, color, 0.25) if light and not code else None)    # ô trống trên nền sáng: viền nhạt
@@ -152,7 +155,7 @@ class Pictures:
             if state == 'banned':
                 out[..., :3] = out[..., :3].mean(2, keepdims=True) * 0.45
             return out
-        return self._keep(('card', code, side, w, h, base, border, state), make)
+        return self._keep(('card', code, side, w, h, base, border, state, mine_color), make)
 
 
 class Board(tk.Canvas):
@@ -191,7 +194,7 @@ class Board(tk.Canvas):
                 border = c['accent'] if active == (side, i) else None
                 tag = f'pick{side}{i}'
                 img = self.pictures.card(hero or held, side, w, h, px(6), c['card'], border,
-                                         'banned' if banned else 'held' if held else '')
+                                         'banned' if banned else 'held' if held else '', c['accent'])
                 self.create_image(x, y, image=img, anchor='nw', tags=tag)
                 no = d.pick_no(side, i)
                 inner = x + w - px(8) if mine else x + px(8)

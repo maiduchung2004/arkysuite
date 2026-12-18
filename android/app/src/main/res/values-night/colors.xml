@@ -1,22 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arkysuite colours, dark theme: only points the arky_* names at the dark_* BASE colours of values/colors.xml
+  (change the colours there). arky_accent is the same mustard in both themes, so it is not repeated here.
+-->
 <resources>
-    <!-- Arkysuite Dark palette (synced with PC hub.py PALETTES['dark']) -->
-    <color name="arky_bg">#FF181336</color>
-    <color name="arky_bar">#FF211B48</color>
-    <color name="arky_card">#FF282154</color>
-    <color name="arky_border">#FF5D549A</color>
-    <color name="arky_fg">#FFF0F0FC</color>
-    <color name="arky_muted">#FFAAA8D0</color>
-    <color name="shop_section_heading">#FF8FCBFF</color>
-    <color name="arky_primary">#FF5C9BFF</color>
-    <color name="arky_on_primary">#FF120E29</color>
-    <color name="arky_gold">#FFFFC83D</color>
-    <color name="arky_gold_fg">#FF181336</color>
-    <color name="arky_warn_bg">#FF3A2A1A</color>
-    <color name="arky_ok_bg">#FF1B352A</color>
-    <!-- Drawer: the selected tool's pill (18% arky_primary on arky_card; arky_fg 9.7:1, arky_muted 4.8:1) -->
-    <color name="arky_nav_active">#FF313773</color>
-    <color name="ok_green">#FF81D8A5</color>
-    <color name="warn_amber">#FFFFB766</color>
-    <color name="err_red">#FFFF8D93</color>
+    <color name="arky_bg">@color/dark_bg</color>
+    <color name="arky_bar">@color/dark_bar</color>
+    <color name="arky_card">@color/dark_card</color>
+    <color name="arky_border">@color/dark_border</color>
+    <color name="arky_fg">@color/dark_fg</color>
+    <color name="arky_muted">@color/dark_muted</color>
+    <color name="arky_primary">@color/dark_primary</color>
+    <color name="arky_on_primary">@color/dark_bg</color>
+    <color name="arky_on_accent">@color/dark_bg</color>
+    <color name="warn_amber">@color/mustard</color>
+    <color name="ok_green">@color/dark_ok</color>
+    <color name="err_red">@color/dark_err</color>
 </resources>

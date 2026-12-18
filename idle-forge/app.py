@@ -267,7 +267,7 @@ class App:
         # tự xuống dòng theo độ rộng cột (trừ phần lùi vào): lý do dừng dài không kéo cửa sổ rộng ra
         self.progress_label = ttk.Label(right, text='', style='Muted.TLabel', wraplength=300, justify='left')
         right.bind('<Configure>', lambda e: self.progress_label.config(wraplength=max(200, e.width - px(INSET))))
-        self.progress_label.pack(anchor='w', padx=(px(INSET), 0), pady=(px(TITLE_GAP), 0))
+        self.progress_label.pack(anchor='w', padx=(px(INSET), 0))
 
         self.tabs = ttk.Notebook(right)
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))

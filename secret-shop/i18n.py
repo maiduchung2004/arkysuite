@@ -276,21 +276,6 @@ STRINGS = {
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).',
         'en': 'Could not resize the game window (it is now {cw} × {ch}).'},
     'box_items': {'vi': 'Vật phẩm cần mua', 'en': 'Items to buy'},
-    'title_limits_help': {'vi': 'Giới hạn tài nguyên', 'en': 'Resource limits'},
-    'msg_limits_help': {
-        'vi': 'Ô để trống = không giới hạn. Chạm giới hạn nào là tool dừng (trừ số lần mua từng món).\n\n'
-              '• Dừng sau (phút): chỉ tính thời gian đang chạy; để trống hoặc 0 để tắt.\n\n'
-              '• Refresh tối đa: số lần refresh; mỗi lần tốn 3 Skystone (tổng Skystone hiện bên trái ô).\n\n'
-              '• Mua tối đa (cạnh từng món): số lần mua mỗi món trong một lần chạy. Món nào đủ thì thôi mua món đó; '
-              'mọi món đã chọn đều đủ thì tool dừng.\n\n'
-              'Số lớn có thể viết có dấu phân cách (1,000).',
-        'en': 'Blank field = no limit. Reaching any limit stops the tool (except the per-item purchase limits).\n\n'
-              '• Stop after (minutes): counts active run time; leave blank or enter 0 to disable.\n\n'
-              '• Max refreshes: how many times to refresh; each refresh costs 3 Skystone (the Skystone total is shown '
-              'to the left of the field).\n\n'
-              '• Max buys (next to each item): purchases per item in one run. An item that reaches its limit is no '
-              'longer bought; when every selected item has reached its limit, the tool stops.\n\n'
-              'Numbers may use thousands separators (1,000).'},
     'auto_restore': {
         'vi': 'Tự mở lại game khi bị thu nhỏ',
         'en': 'Restore the game when minimized'},

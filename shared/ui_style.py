@@ -8,6 +8,7 @@ import ctypes
 import os
 import tkinter as tk
 import winsound
+from tkinter import font as tkfont
 from tkinter import ttk
 
 import cv2
@@ -26,21 +27,27 @@ FONT = 'Segoe UI'
 # 3 cỡ chữ của mọi tool (UX.md §5), cỡ âm = điểm ảnh ở độ phóng 100 %. Tk không phóng cỡ âm theo DPI, nên luôn dùng qua
 # Skin.font(...) / font_px(...) để chữ to đúng tỉ lệ ở 125-150 % (cỡ 9 pt cũ = 12 px ở 100 %).
 FONT_BODY = (FONT, -12)                     # thân chữ, nhãn thẻ số, gợi ý, chú thích, tiêu đề bảng
-FONT_STRONG = (FONT + ' Semibold', -14)     # tiêu đề thẻ (Section.TLabel), nút Bắt đầu / Quét thử
+FONT_STRONG = (FONT + ' Semibold', -14)     # nút Bắt đầu / Quét thử, tiêu đề hộp hỏi
+# tiêu đề thẻ (Section.TLabel): Be Vietnam Pro SemiBold màu tím chính (Đại ca chọn 18/12). Phông đi kèm app
+# (assets/BeVietnamPro-SemiBold.ttf, OFL: assets/LICENSE-be-vietnam-pro.txt), nạp riêng cho tiến trình bằng load_fonts();
+# nạp không được thì về FONT_STRONG
+FONT_HEADING = ('Be Vietnam Pro SemiBold', -16)
+FONT_FILES = ('BeVietnamPro-SemiBold.ttf',)
+_fonts_loaded = False
 FONT_VALUE = (FONT + ' Semibold', -20)      # số trong thẻ số
 # khoảng cách (UX.md §5: bội số của 4), số ở độ phóng 100 %: dùng qua Skin.px(...) / Skin.pad(...). Dọc đã siết để chế
 # độ Giả lập + mở Nâng cao vẫn vừa cỡ chung TOOL_SIZE (Auto Repeat Battle cao nhất), không tăng TOOL_SIZE.
 MARGIN = (16, 8, 16, 8)         # lề cửa sổ (trái, trên, phải, dưới)
 CARD_PAD = (16, 8, 16, 8)       # mép thẻ tới nội dung
 CARD_GAP = 4                    # giữa hai thẻ (cột trái), giữa hai thẻ số (cột phải), hàng trên tới thân cửa sổ
-BTN_GAP = 8                     # giữa hai nút cạnh nhau, cả 4 nút góc trên
-TITLE_GAP = 0                   # tiêu đề thẻ tới nội dung (dòng tiêu đề đã có khoảng trống dưới chữ), thanh tiến độ
-#                                 tới dòng tiến độ
+BTN_GAP = 8                     # giữa hai nút cạnh nhau
+BAR_GAP = 4                     # giữa hai nút biểu tượng trên thanh góc trên (Đại ca 18/12: sát hơn)
+TITLE_GAP = 8                   # tiêu đề thẻ tới nội dung, mọi tool (Đại ca 18/12: một khoảng cố định, không sát)
 TILE_PAD = (12, 8, 12, 8)       # đệm thẻ số
 INSET = 12                      # cột phải: chữ thẻ số, dòng tiến độ và nhật ký cùng lùi ngần này từ mép cột
 LEFT_COL = 280                  # minsize cột trái (Secret Shop, Auto Repeat Battle, Idle Forge): đổi tool không nhảy cột phải;
 #                                 bằng bề ngang thẻ Vật phẩm của Secret Shop, cột trái rộng nhất (thẻ ARB / IF chỉ cần 248)
-LINK_GAP = 16                   # nhóm nút liên kết (GitHub, Báo lỗi, Ủng hộ) cách 4 nút góc trên
+LINK_GAP = 12                   # nhóm nút liên kết (GitHub, Báo lỗi, Ủng hộ) cách 4 nút góc trên
 STATUS_DOT = '● '
 FOCUS_CLASSES = ('TButton', 'TCheckbutton', 'TRadiobutton')     # điều khiển có viền focus khi đi bằng phím Tab
 
@@ -88,6 +95,16 @@ def dark_title_bar(window, dark):
     report.title_bar(window, PALETTES['dark' if dark else 'light'])
 
 
+def load_fonts():
+    """Nạp các phông đi kèm (FONT_FILES) cho riêng tiến trình này (FR_PRIVATE: không cài vào Windows, không cần quyền
+    quản trị). Gọi được nhiều lần, chỉ nạp một lần."""
+    global _fonts_loaded
+    if not _fonts_loaded:
+        _fonts_loaded = True
+        for name in FONT_FILES:
+            ctypes.windll.gdi32.AddFontResourceExW(os.path.join(ASSETS, name), 0x10, 0)   # 0x10 = FR_PRIVATE
+
+
 def apply_base_styles(style, c, font=FONT):
     """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
     nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, viền
@@ -111,8 +128,13 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Card.TFrame', background=c['bg'])
     s.configure('CardInner.TFrame', background=c['card'])
     s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
-    # tiêu đề thẻ, một kiểu cho mọi tool: Body Strong (14 px Semibold), màu chữ thường, viết hoa đầu câu
-    s.configure('Section.TLabel', background=c['card'], foreground=c['fg'], font=fnt(FONT_STRONG))
+    # tiêu đề thẻ, một kiểu cho mọi tool: FONT_HEADING màu tím chính (accent), viết hoa đầu câu
+    load_fonts()
+    heading = FONT_HEADING if FONT_HEADING[0] in tkfont.families(s.master) else FONT_STRONG
+    # bỏ viền 1 px của nhãn và 1 px trên cùng của dòng chữ (chỉ chữ hoa mang hai dấu chồng như Ẫ mới chạm tới; tiêu đề
+    # không có): đủ chỗ cho TITLE_GAP mà Auto Repeat Battle vẫn vừa cỡ chung
+    s.configure('Section.TLabel', background=c['card'], foreground=c['accent'], font=fnt(heading), borderwidth=0,
+                padding=(0, -round(scale), 0, 0))
     for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
@@ -916,7 +938,7 @@ class IconBar:
         self.frame = ttk.Frame(parent)
         for key in self.ORDER:
             button = ttk.Button(self.frame, style='Icon.TButton', command=commands[key], takefocus=False)
-            button.pack(side='left', padx=(skin.px(BTN_GAP) if self.buttons else 0, 0))
+            button.pack(side='left', padx=(skin.px(BAR_GAP) if self.buttons else 0, 0))
             self.buttons[key], self.tips[key] = button, Tip(button, tips[key])
         self.link_tips = {}
         links = [('github', 'github', support.open_repo)]
@@ -933,7 +955,7 @@ class IconBar:
             self.show(key, icon)
 
     def link_gap(self, key):
-        return self.skin.px(LINK_GAP if key == 'github' else BTN_GAP)      # nhóm riêng
+        return self.skin.px(LINK_GAP if key == 'github' else BAR_GAP)      # nhóm riêng
 
     def show_links(self, visible):
         """Ẩn / hiện cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ), giữ thứ tự và khoảng cách (vd. cửa sổ thu gọn)."""
