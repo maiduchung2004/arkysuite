@@ -21,7 +21,7 @@ ITEMS_SEEN = {
     'shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
     'shop_top_covenant_sold_960x540.png': {'covenant': False},
     'shop_top_covenant_sold_1600x900.png': {'covenant': False},
-    'shop_bottom_covenant_sold_960x540.png': {'covenant': False},
+    'shop_bottom_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
     'shop_top_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
     **{f'shop_top_mystic_{s}.png': {'mystic': True} for s in ('960x540', '1280x720')},
     **{f'shop_top_mystic_sold_{s}.png': {'mystic': False} for s in ('960x540', '1280x720')},
