@@ -1,8 +1,8 @@
 """Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, thu về khung chuẩn BASE_W x BASE_H như bot chụp.
 Chỉ cắt phần giao diện của sự kiện (chữ, nút, huy hiệu), không có tên người chơi.
 
-Nguồn đều là ảnh chụp gốc chưa chuẩn hoá: ảnh Steam 13/12 trong calib/epic_seven_1.0.1053 chụp thẳng ở 4 cỡ cửa sổ (cắt
-từ cỡ 960x540, đúng khung chuẩn), ảnh 1280x720 và ảnh điện thoại 2400x1080 trong calib/regressions (1280x720 thu về đúng
+Nguồn đều là ảnh chụp gốc chưa chuẩn hoá: ảnh 960x540 trong calib/epic_seven_1.0.1053 (Steam 13/12 hoặc BlueStacks
+17/12, đúng khung chuẩn), ảnh 1280x720 và ảnh điện thoại 2400x1080 trong calib/regressions (1280x720 thu về đúng
 x0.75; điện thoại giữ tỉ lệ, cao BASE_H: đúng x0.5); request_complete, request_footer cắt từ ảnh BlueStacks 1920x1080
 (calib/epic_seven_1.0.1053, đúng x0.5); challenge_intro cắt từ ảnh BlueStacks 1440x1080 (4:3: bỏ dải đen trên / dưới, còn
 1440x810, thu đúng x2/3). Toạ độ cắt =
@@ -30,20 +30,21 @@ R = 'regressions/'  # ảnh cũ / không chuẩn ở đúng cỡ thật (Challen
 CROPS = {
     'title': (N + 'main_960x540.png', (51, 12, 215, 38)),                 # chữ "Artena's Idle Forge" góc trên trái
     'crafting_label': (N + 'main_960x540.png', (233, 464, 313, 484)),     # nhãn "Crafting Info" ở đáy màn Rèn
-    'upgrade_header': (N + 'upgrade_960x540.png', (437, 204, 517, 229)),  # chữ "Upgrade" đầu bảng Upgrade
-    'tap_close': (N + 'storage_2_960x540.png', (434, 510, 524, 530)),     # dòng "Tap to close." dưới popup
-    'storage_title': (N + 'storage_2_960x540.png', (442, 65, 517, 90)),   # tiêu đề popup "Storage"
-    'sell_all': (N + 'storage_2_960x540.png', (442, 452, 522, 482)),      # chữ "Sell All" trên nút
-    'levelup_title': (N + 'level_up_2_960x540.png', (407, 102, 552, 132)),  # popup "Forge Level Up"
-    'crafting_title': (N + 'crafting_info_2_960x540.png', (437, 113, 524, 135)),  # popup "Crafting Info"
-    'request_tab': (N + 'request_daily_960x540.png', (332, 78, 431, 100)),  # tab "Daily Delivery" của popup Request
+    'upgrade_header': (N + 'upgrade_affordable_960x540.png', (437, 204, 517, 229)),  # chữ "Upgrade" đầu bảng Upgrade
+    # popup Storage kho đầy lưới 12 món (BlueStacks 17/12, Lv. 70)
+    'tap_close': (N + 'storage_full_many_items_960x540.png', (434, 510, 524, 530)),  # dòng "Tap to close." dưới popup
+    'storage_title': (N + 'storage_full_many_items_960x540.png', (442, 65, 517, 90)),  # tiêu đề popup "Storage"
+    'sell_all': (N + 'storage_full_many_items_960x540.png', (442, 452, 522, 482)),     # chữ "Sell All" trên nút
+    'levelup_title': (N + 'level_up_960x540.png', (407, 102, 552, 132)),  # popup "Forge Level Up"
+    'crafting_title': (N + 'crafting_info_960x540.png', (437, 113, 524, 135)),  # popup "Crafting Info"
+    'request_tab': (N + 'request_daily_all_complete_960x540.png', (332, 78, 431, 100)),  # tab "Daily Delivery" (popup Request)
     # chữ "Complete" trên nhãn xanh của thẻ 1 (popup Request, mọi thẻ đã nhận): BlueStacks 1920x1080 (thu đúng x0.5),
-    # khớp đều hơn trên các cỡ khác so với ảnh 960x540 (ảnh 13/12; bộ đủ 15 cỡ chụp 17/12 giữ tên không số)
-    'request_complete': (N + 'request_daily_all_complete_2_1920x1080.png', (141, 259, 225, 278)),
+    # khớp đều hơn trên các cỡ khác so với ảnh 960x540 (bộ đủ 15 cỡ 17/12; cắt ra giống từng điểm ảnh với ảnh 13/12 cũ)
+    'request_complete': (N + 'request_daily_all_complete_1920x1080.png', (141, 259, 225, 278)),
     # nửa trái dòng chân popup Request "The Daily Delivery list resets daily" (banner phần thưởng sau khi nhận che hai tab
     # nhưng không che dòng này): BlueStacks 1920x1080 (thu đúng x0.5)
     'request_footer': (N + 'request_daily_locked_1920x1080.png', (302, 428, 520, 447)),
-    'challenge_title': (N + 'challenge_popup_2_960x540.png', (412, 113, 548, 134)),  # "Promotion Rewards" (popup Challenge)
+    'challenge_title': (N + 'challenge_popup_960x540.png', (412, 113, 548, 134)),  # "Promotion Rewards" (popup Challenge)
     # cái đe hồng giữa màn mở đầu Challenge (đe + búa, trước / xen giữa đếm ngược 3-2-1); búa bay quanh nên không lấy
     'challenge_intro': (N + 'challenge_intro_1440x1080.png', (450, 272, 504, 302)),
     # huy hiệu đỏ "Full" trên ô kho

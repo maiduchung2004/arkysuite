@@ -1,6 +1,6 @@
 """Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (bộ Steam 13/12 trong calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810,
 1920x1080, Lv. 59-60), thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình / popup, số đồ trong kho, số chấm Challenge,
-mũi tên nút Upgrade, các mũi tên nút giá (tâm lệch nhau tối đa 2 px), chấm Request... Cỡ 1440x810 không nằm trong mẫu
+mũi tên nút Upgrade, thẻ Mission, huy hiệu "Full"... Cỡ 1440x810 không nằm trong mẫu
 chữ số (build_assets.DIGIT_SOURCES) nên số kho đọc ở cỡ đó là đọc trên ảnh chưa học.
 
 Thêm hai ảnh BlueStacks (calib/epic_seven_1.0.1053, tài khoản Lv. 5): màn Rèn còn khoá Exchange / FEVER / kỹ năng (nút
@@ -20,19 +20,13 @@ import build_assets  # noqa: E402
 import forge  # noqa: E402
 
 NATIVE_BS = build_assets.NATIVE        # ảnh gốc nhiều cỡ (BlueStacks và Steam 13/12)
-# màn hình (nhóm ảnh Steam) -> quyết định phải có (mọi cỡ cửa sổ). Nhóm Steam trùng tên nhóm BlueStacks mang số _N
+# màn hình (nhóm ảnh Steam) -> quyết định phải có (mọi cỡ cửa sổ). Bảng Upgrade, popup Storage / Crafting Info /
+# Challenge / Request: chỉ còn bộ BlueStacks 17/12 đủ 15 cỡ (BS_GROUPS, REQUEST_KINDS; bộ Steam trùng màn chuyển
+# _calib_quarantine 18/12)
 WANT = {
     'main': {'screen': 'main', 'storage_count': (1079, 1415), 'challenge_dots': 3, 'upgrade_badge': False},
     'main_upgrade_arrow': {'screen': 'main', 'storage_count': (1306, 1415), 'challenge_dots': 3, 'upgrade_badge': True},
-    'upgrade': {'screen': 'upgrade', 'arrows': 5},
-    'storage_2': {'screen': 'storage', 'sell_all_ready': True},
-    'crafting_info_2': {'screen': 'crafting'},
-    'challenge_popup_2': {'screen': 'challenge', 'challenge_button': 'off'},
-    # mọi thẻ Daily Delivery đã nhận: thẻ trái nhất "Complete" -> xong cho hôm nay
-    'request_daily': {'screen': 'request', 'request_daily_tab': True, 'request_dots': [], 'request_complete': True},
-    'challenge_popup_ready_3': {'screen': 'challenge', 'challenge_button': 'lit'},
-    'level_up_2': {'screen': 'levelup'},
-    'storage_full_2': {'screen': 'storage', 'sell_all_ready': True},
+    'level_up': {'screen': 'levelup'},
     # kho đầy (số đỏ "1415/1415": không đọc, huy hiệu "Full" đủ để bán), 4/4, thẻ Mission sáng viền
     'main_challenge_open_mission_done_full': {'screen': 'main', 'storage_full': True, 'challenge_dots': 4,
                                               'mission_claimable': True, 'upgrade_badge': True},
@@ -46,7 +40,7 @@ LOCK_R = 30
 
 # popup Request ở BlueStacks (11-15 cỡ mỗi nhóm) -> thẻ trái nhất có dấu "Complete" hay không. Bộ 17/12 (đủ 15 cỡ):
 # thẻ chưa xong (scrolled: danh sách đã kéo sang trái một thẻ), có thẻ nhận được (claimable), đã nhận hết
-REQUEST_KINDS = {'request_daily_all_complete': True, 'request_daily_all_complete_2': True,
+REQUEST_KINDS = {'request_daily_all_complete': True,
                  'request_daily_claimable': False, 'request_daily_claimed': False, 'request_daily_locked': False,
                  'request_daily_scrolled': False}
 
@@ -68,7 +62,6 @@ BS_GROUPS = {
     # bảng Upgrade 17/12: đầu trái 5 thẻ có mũi tên; đầu phải còn 2 thẻ mua được (thẻ trái bị cắt nửa) cạnh thẻ khoá và
     # Auto Forging "Upgrade Complete"; đầu phải không còn mũi tên; mọi thẻ "Unlocks at Lv." (cấp thấp)
     'upgrade_affordable': {'screen': 'upgrade', 'arrows': 5},
-    'upgrade_affordable_2': {'screen': 'upgrade', 'arrows': 5},
     'upgrade_affordable_locked_complete': {'screen': 'upgrade', 'arrows': 2},
     'upgrade_locked_complete': {'screen': 'upgrade', 'arrows': 0},
     'upgrade_all_locked': {'screen': 'upgrade', 'arrows': 0},
@@ -104,8 +97,6 @@ BS_GROUPS = {
     'main_challenge_open_request_dot': {'screen': 'main', 'challenge_dots': 4, 'upgrade_badge': True,
                                         'request_dot': True},
     'main_request_dot': {'screen': 'main', 'request_dot': True},
-    # đang FEVER, 13/12 (chỉ có 1920x1080 là 16:9; các cỡ khác của nhóm đều rộng hơn 16:9, chỉ bản Android kiểm)
-    'main_fever_active_7': {'screen': 'main', 'fever_active': True, 'mission_claimable': True, 'request_dot': True},
     # đang FEVER, 17/12 đủ 15 cỡ (1920x1080 chụp ở lượt sau: 3/4 và mũi tên Upgrade, nên không kiểm chấm / mũi tên)
     'main_fever_active': {'screen': 'main', 'fever_active': True, 'mission_claimable': True},
     # tài khoản Lv. 70 (17/12, đủ 15 cỡ): kho đầy 1970/1970 (4 chữ số), 4/4, Mission xong (thưởng vàng), huy hiệu "N"
@@ -137,7 +128,7 @@ BS_POPUP_FEVER = ('challenge_popup', 'storage')
 # cờ bấm nào bật. challenge_retry_confirm (hộp thoại "Promotion Challenge again?" Cancel / Confirm): screen() vẫn đọc
 # 'covered'; chỉ vòng chính bấm Confirm, trong khoảng chờ ngay sau cú bấm Retry của chính tool (Vision.retry_confirm,
 # kiểm ở tests/test_vision.py; chưa có ảnh 16:9 nên ở đây thường SKIP)
-BS_TRANSITIONS = ('challenge_intro', 'challenge_countdown_1', 'challenge_retry_confirm')
+BS_TRANSITIONS = ('challenge_intro', 'challenge_countdown', 'challenge_retry_confirm')
 # hai khung bảng Upgrade đứng yên cách nhau 1 s (17/12, 1920x1080 và 2400x1080): không thẻ nào bị coi là vừa đổi
 # (forge.card_changed) ở bất kỳ hoành độ nào của hàng thẻ
 UPGRADE_IDLE = ('upgrade_idle_00', 'upgrade_idle_01')

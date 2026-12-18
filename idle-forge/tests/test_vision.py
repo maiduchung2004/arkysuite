@@ -608,14 +608,12 @@ for rel, want in INTRO.items():
 # STORAGE_COUNT_STRIP), nên ở popup kho chỉ kiểm không đọc nhầm; số đồ đọc trên ô kho của màn Rèn (đọc bằng mắt 13/12).
 BS13 = os.path.join(c.CALIB, c.NATIVE)
 BS13_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
-# 1920x1080 (màn Rèn) lúc đang FEVER (còn 67%): số đồ 2 chữ số / 1415, chấm Challenge, thẻ Mission sáng viền (1/1)
-BS13_MAIN = {'main_fever_active_4': ((34, 1415), 'active', True)}
 # màn Rèn có huy hiệu "N" ở Upgrade / Request / Exchange: số đồ theo cỡ (lò vẫn rèn giữa các lần chụp)
 BS13_N_COUNTS = {'960x540': 878, '1280x720': 877, '1440x810': 877, '1920x1080': 875}
-# ngay sau Sell All (popup kho tự đóng): màn Rèn, kho 0/1415, vòng đồng xu bay về ô vàng (_2). Đồng xu che dòng "N/cap"
+# ngay sau Sell All (popup kho tự đóng): màn Rèn, kho 0/1415, vòng đồng xu bay về ô vàng. Đồng xu che dòng "N/cap"
 # (không đọc được: None, không đọc nhầm) và che vòng FEVER (không thấy 100%: không bấm). Mission 1/1 sáng viền và mũi
 # tên Upgrade là thật. Đồng xu không được thành "Full", Fever hay chấm Request. main_storage_empty: đã yên, 0/1415
-BS13_SOLD = {'main_after_sell_coins_2': (None, False), 'main_storage_empty': ((0, 1415), True)}
+BS13_SOLD = {'main_after_sell_coins': (None, False), 'main_storage_empty': ((0, 1415), True)}
 # bảng Upgrade sau một lần mua (1920x1080): thẻ trái nhất (vừa mua, +1 và chạm trần -> "Unlocks at Lv. 63") không còn
 # mũi tên; dòng "Strike Output" bay lên (toast) không phải popup. ~1 s sau thẻ khoá rời đầu danh sách, các thẻ dồn trái
 BS13_BOUGHT = {'upgrade_bought_flash': (326, 495, 664, 832), 'upgrade_bought_toast': (326, 495, 664, 832),
@@ -667,18 +665,6 @@ else:
     zones = (forge.forbidden_zone((89, 488), 'main'), [forge.forbidden_zone((890, y), 'main') for y in (254, 307, 360)])
     check('BS 13/12 main: Exchange and the three skills are no-click areas', zones == ('exchange', ['skills'] * 3),
           str(zones))
-    for name, (count, fever, mission) in BS13_MAIN.items():
-        img = bs13_frame(name, '1920x1080')
-        if img is None:
-            print(f'SKIP calib/{c.NATIVE}/{name}_1920x1080.png not found')
-            continue
-        taps = main_taps(img)
-        got = (v.screen(img), v.storage_count(img), v.challenge_dots(img),
-               'active' if v.fever_active(img) else 'ready' if taps['fever_ready'] else 'off', taps['mission_claimable'],
-               taps['fever_ready'] and v.fever_active(img), taps['request_dot'], taps['storage_full'],
-               taps['upgrade_badge'])
-        check(f'calib BS 13/12 {name}: main {count[0]}/{count[1]}, 4/4, FEVER {fever}, Mission claimable = {mission}',
-              got == ('main', count, 4, fever, mission, False, False, False, False), str(got))
     for name, (count, fever) in BS13_SOLD.items():
         img = bs13_frame(name, '1920x1080')
         if img is None:
@@ -733,7 +719,6 @@ else:
     # được (thẻ trái bị mép bảng cắt nửa) cạnh thẻ khoá "Unlocks at Lv." và Auto Forging "Upgrade Complete"; đầu phải hết
     # thẻ mua được; mọi thẻ khoá (cấp thấp): không mũi tên nào
     BS17 = {'challenge_popup_ready': ('lit', None), 'upgrade_affordable': (None, (157, 326, 495, 664, 832)),
-            'upgrade_affordable_2': (None, (157, 326, 495, 664, 832)),
             'upgrade_affordable_locked_complete': (None, (53, 222)), 'upgrade_locked_complete': (None, ()),
             'upgrade_all_locked': (None, ())}
     for name, (button, arrows) in BS17.items():
@@ -824,7 +809,7 @@ else:
 # 0.69-0.72 với 6-9% điểm cam, nhưng trung bình kênh xanh lá của các điểm cam chỉ 84.4-86.6 (83 chỗ); mũi tên thật (mọi
 # ảnh upgrade_* của calib kể cả lúc mờ nhất, bảng Upgrade của regressions, bản ghi rec_a / rec_b / rec_c của điện thoại:
 # 490 mũi tên) 150.3-182.7. Ngưỡng 120 cách chữ đỏ 33 và mũi tên mờ nhất 30.
-UPGRADE_LEFT = {'upgrade_affordable': True, 'upgrade_affordable_2': True, 'upgrade_affordable_locked_complete': True,
+UPGRADE_LEFT = {'upgrade_affordable': True, 'upgrade_affordable_locked_complete': True,
                 'upgrade_unaffordable': True, 'upgrade_unaffordable_locked': True, 'upgrade_bought_locked': True,
                 'upgrade_bought_toast': True, 'upgrade_bought_resorted': True, 'upgrade_all_locked': False,
                 'upgrade_locked_complete': False, 'upgrade_idle_00': False, 'upgrade_idle_01': False}
