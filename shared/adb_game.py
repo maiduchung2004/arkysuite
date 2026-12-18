@@ -62,7 +62,6 @@ PICTURE_TRIES = 10      # chọn cách chụp mà screencap ra ảnh trắng tin
 WINDOW_CAPTURE = ('MEmu',)  # giả lập chụp qua cửa sổ (emu_capture.WINDOW_EMULATORS): cần cửa sổ không thu nhỏ
 WINDOW_REPICKS = 3      # chụp qua cửa sổ hỏng FAST_FAILS lần liền: chọn lại từ đầu, tối đa chừng này lần liền không ra ảnh
                         # nào (screencap của giả lập đó thường trắng tinh, không thay được), rồi mới về screencap
-SW_SHOWNOACTIVATE = 4
 
 
 def no_picture(img):
@@ -432,8 +431,6 @@ class AdbGame:
         self.frame_width = 0                # độ rộng thật của ảnh vừa chụp (content_width)
         self._checked_owner = (None, None, 0.0)
         self._fast_checked = False
-        self._checked_owner = (None, None, 0.0)
-        self._fast_checked = False
 
     # ---------------------------------------------------------- tìm giả lập
     def find(self, emulators=None) -> bool:
@@ -535,8 +532,10 @@ class AdbGame:
                 try:
                     adb_exec(self.serial, 'echo arky', timeout=5)
                     self.transport = 'socket'
-                except AdbError:
+                except AdbServerDown:       # server không nghe: cả phiên dùng adb.exe
                     self.transport = 'exe'
+                    self.shell('echo arky', timeout=5)
+                except AdbError:            # server / máy từ chối lần này: thử phiên adb shell, giữ nguyên cách nối
                     self.shell('echo arky', timeout=5)
             else:
                 self.shell('echo arky', timeout=5)
@@ -621,8 +620,10 @@ class AdbGame:
             try:
                 out = adb_exec(target, 'dumpsys window', timeout=10).decode('utf-8', 'replace')
                 self.transport = 'socket'
-            except AdbError:
+            except AdbServerDown:   # server không nghe: cả phiên dùng adb.exe
                 self.transport = 'exe'
+            except AdbError:        # máy này từ chối / quá giờ: chỉ lần này qua adb.exe (máy khác vẫn nối socket)
+                pass
         if out is None:
             try:
                 out = run_adb(self.adb, '-s', target, 'shell', 'dumpsys', 'window', timeout=10)
@@ -675,7 +676,12 @@ class AdbGame:
                 if (not getattr(self.grabber, 'exact', True)
                         and not getattr(self.grabber, 'needs_window', False)
                         and img.shape[1] < self.base[0]):
-                    img = None  # cửa sổ tùy chọn hẹp hơn base -> rơi xuống screencap giữ độ nét chuẩn
+                    # cửa sổ tùy chọn hẹp hơn base -> screencap giữ độ nét chuẩn; bỏ cách chụp này để các ảnh sau không
+                    # tốn thêm một lần PrintWindow (lần sau chọn lại: cửa sổ vẫn hẹp thì chỉ dùng screencap)
+                    img = None
+                    self._close_quietly(self.grabber)
+                    self.grabber = None
+                    self.picked = False
                 else:
                     res = self._fresh(img)
                     self._fast_checked = res is img

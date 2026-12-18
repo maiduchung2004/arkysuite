@@ -23,6 +23,63 @@ MASK_ICONS = ('github', 'heart', 'bug')     # vẽ sẵn thành mặt nạ trong
 #                                                         Material Symbols, Apache 2.0)
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONT = 'Segoe UI'
+# 3 cỡ chữ của mọi tool (UX.md §5), cỡ âm = điểm ảnh ở độ phóng 100 %. Tk không phóng cỡ âm theo DPI, nên luôn dùng qua
+# Skin.font(...) / font_px(...) để chữ to đúng tỉ lệ ở 125-150 % (cỡ 9 pt cũ = 12 px ở 100 %).
+FONT_BODY = (FONT, -12)                     # thân chữ, nhãn thẻ số, gợi ý, chú thích, tiêu đề bảng
+FONT_STRONG = (FONT + ' Semibold', -14)     # tiêu đề thẻ (Section.TLabel), nút Bắt đầu / Quét thử
+FONT_VALUE = (FONT + ' Semibold', -20)      # số trong thẻ số
+# khoảng cách (UX.md §5: bội số của 4), số ở độ phóng 100 %: dùng qua Skin.px(...) / Skin.pad(...). Dọc đã siết để chế
+# độ Giả lập + mở Nâng cao vẫn vừa cỡ chung TOOL_SIZE (Auto Repeat Battle cao nhất), không tăng TOOL_SIZE.
+MARGIN = (16, 8, 16, 8)         # lề cửa sổ (trái, trên, phải, dưới)
+CARD_PAD = (16, 8, 16, 8)       # mép thẻ tới nội dung
+CARD_GAP = 4                    # giữa hai thẻ (cột trái), giữa hai thẻ số (cột phải), hàng trên tới thân cửa sổ
+BTN_GAP = 8                     # giữa hai nút cạnh nhau, cả 4 nút góc trên
+TITLE_GAP = 0                   # tiêu đề thẻ tới nội dung (dòng tiêu đề đã có khoảng trống dưới chữ), thanh tiến độ
+#                                 tới dòng tiến độ
+TILE_PAD = (12, 8, 12, 8)       # đệm thẻ số
+INSET = 12                      # cột phải: chữ thẻ số, dòng tiến độ và nhật ký cùng lùi ngần này từ mép cột
+LEFT_COL = 280                  # minsize cột trái (Secret Shop, Auto Repeat Battle, Idle Forge): đổi tool không nhảy cột phải;
+#                                 bằng bề ngang thẻ Vật phẩm của Secret Shop, cột trái rộng nhất (thẻ ARB / IF chỉ cần 248)
+LINK_GAP = 16                   # nhóm nút liên kết (GitHub, Báo lỗi, Ủng hộ) cách 4 nút góc trên
+STATUS_DOT = '● '
+FOCUS_CLASSES = ('TButton', 'TCheckbutton', 'TRadiobutton')     # điều khiển có viền focus khi đi bằng phím Tab
+
+
+def font_px(spec, scale):
+    """FONT_* (cỡ âm = điểm ảnh ở 100 %) -> cùng font ở độ phóng `scale` của màn hình; phần sau cỡ (vd 'underline') giữ
+    nguyên."""
+    return (spec[0], -max(1, round(-spec[1] * scale))) + tuple(spec[2:])
+
+
+def status_text(text):
+    """Chữ nhãn trạng thái của mọi tool: một chấm + chữ, vd '● Đang chạy'."""
+    return STATUS_DOT + text
+
+
+def track_keyboard_focus(root):
+    """Viền focus chỉ hiện khi người dùng đi bằng Tab / Shift+Tab, không hiện sau khi bấm chuột (như Windows và
+    :focus-visible của web). Widget nhận focus bằng phím được gắn trạng thái 'user1'; apply_base_styles chỉ tô viền màu
+    nhấn ở trạng thái đó, còn lại viền cùng màu nền nên không thấy. Skin gọi một lần cho mỗi cửa sổ gốc."""
+    by = {'key': False}
+
+    def mark(widget):
+        try:
+            if widget.winfo_class() in FOCUS_CLASSES:
+                widget.state(['user1' if by['key'] else '!user1'])
+        except (AttributeError, tk.TclError):       # widget chỉ là tên (cửa sổ thả xuống của ô chọn) hoặc đã đóng
+            pass
+
+    def focus_in(event):
+        try:    # chạy sau khi các binding bấm chuột / Tab của cùng sự kiện đã chạy xong
+            root.after_idle(mark, event.widget)
+        except tk.TclError:
+            pass
+    # Tab / Shift+Tab của Tk là sự kiện ảo <<NextWindow>> / <<PrevWindow>>: thêm vào sau lệnh chuyển focus có sẵn (bind
+    # thẳng '<Tab>' sẽ che mất lệnh đó)
+    for virtual in ('<<NextWindow>>', '<<PrevWindow>>'):
+        root.bind_all(virtual, lambda e: by.update(key=True), add='+')
+    root.bind_all('<ButtonPress>', lambda e: by.update(key=False), add='+')
+    root.bind_all('<FocusIn>', focus_in, add='+')
 
 
 def dark_title_bar(window, dark):
@@ -33,11 +90,17 @@ def dark_title_bar(window, dark):
 
 def apply_base_styles(style, c, font=FONT):
     """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
-    nhãn, khung bo góc, nút, ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc. Mỗi tool thêm style riêng sau đó."""
+    nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, viền
+    focus. Mỗi tool thêm style riêng sau đó, nhưng không đặt lại Section.TLabel, Info.TButton hay `focuscolor`."""
     s = style
+    scale = s.master.winfo_fpixels('1i') / 96          # độ phóng màn hình, như Skin.scale
+
+    def fnt(spec):
+        return font_px(spec, scale)
     s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
                 lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'], font=(font, 9))
+                selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'],
+                font=fnt((font,) + FONT_BODY[1:]))
     s.map('.', foreground=[('disabled', c['disabled'])])
     # 'clam' tự đổi `background` khi khoá / rê chuột / bấm (xám rất sáng). Với ảnh bo tròn, `background` là màu ở
     # 4 góc trong suốt -> hiện vệt trắng ở góc (17/11: nút Pause / Stop khi khoá). Bỏ hết, màu góc luôn = màu nền.
@@ -48,15 +111,46 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Card.TFrame', background=c['bg'])
     s.configure('CardInner.TFrame', background=c['card'])
     s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
+    # tiêu đề thẻ, một kiểu cho mọi tool: Body Strong (14 px Semibold), màu chữ thường, viết hoa đầu câu
+    s.configure('Section.TLabel', background=c['card'], foreground=c['fg'], font=fnt(FONT_STRONG))
     for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc
-        s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0, font=(font + ' Semibold', 9))
-    # nút bo tròn (ảnh vẽ sẵn, đổi màu khi rê chuột / bấm); `background` = màu ở 4 góc = nền nơi đặt nút
-    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(8, 2), width=0)    # nút vừa chữ
+        s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
+                    font=fnt((font + ' Semibold', -12)))
+    # nút bo tròn (ảnh vẽ sẵn, đổi màu khi rê chuột / bấm); `background` = màu ở 4 góc = nền nơi đặt nút.
+    # Đệm (7, 1) + viền focus 1 px = cỡ cũ (8, 2)
+    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(7, 1), width=0)    # nút vừa chữ
     s.map('TButton', foreground=[('disabled', c['disabled'])])
     s.configure('Card.TButton', background=c['card'])
-    s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên
+    s.configure('Icon.TButton', padding=(5, 4))       # nút ảnh biểu tượng: 4 nút góc trên (không nhận focus)
+    # nút ⓘ (info_button): ảnh 14 px + đệm 4 + viền focus 1 mỗi bên = vùng bấm 24 x 24 (WCAG 2.5.8)
+    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.focus', {
+        'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
+            ('Button.label', {'sticky': 'nswe'})]})]})]})])
+    s.configure('Info.TButton', background=c['card'], padding=max(1, round(4 * scale)))
     s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
     s.configure('Card.TCombobox', background=c['card'])
+    # ô tích / công tắc (ảnh Check.indicator / Switch.indicator của Skin) luôn nằm trong thẻ. Đệm (0, 2, 0, 1) + viền focus
+    # quanh chữ = hàng cao 20 px như trước
+    s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2, 0, 1))
+    s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
+    # viền focus 1 px liền: màu nhấn (trên nút chính / nút dừng: màu chữ của nút) khi đi bằng Tab ('user1',
+    # track_keyboard_focus); không phải bằng phím thì viền cùng màu nền ngay dưới nó (nền nút theo trạng thái, nền thẻ).
+    # Ảnh nền nút đổi theo đúng thứ tự trạng thái này (Skin.apply / _create).
+    for name in ('TButton', 'TCheckbutton', 'TRadiobutton'):
+        s.configure(name, focusthickness=1, focussolid=1)
+    off = mix(c['bg'], c['panel'], 0.5)             # nền nút bị khoá
+    for name, ring, (normal, hover, pressed) in (
+            ('TButton', c['accent'], Skin.button_fills(c)['']),
+            ('Accent.TButton', c['gold_fg'], Skin.button_fills(c)['Accent.']),
+            ('Danger.TButton', c['accent_fg'], Skin.button_fills(c)['Danger.'])):
+        s.map(name, focuscolor=[('disabled', off), ('user1', ring), ('pressed', pressed), ('active', hover),
+                                ('', normal)])
+    s.map('Info.TButton', focuscolor=[('user1', c['accent']), ('', c['card'])])
+    s.map('TCheckbutton', focuscolor=[('user1', c['accent']), ('', c['card'])])      # ô tích / công tắc nằm trong thẻ
+    track = mix(c['card'], c['bg'], 0.6)            # nút chia đoạn: rãnh, đoạn đang chọn nền panel (Skin.apply)
+    s.map('TRadiobutton', focuscolor=[('disabled', 'selected', mix(track, c['panel'], 0.4)), ('disabled', track),
+                                      ('user1', c['accent']), ('selected', c['panel']),
+                                      ('active', mix(track, c['panel'], 0.45)), ('', track)])
 
 
 def color_dropdown(box, c):
@@ -429,9 +523,26 @@ class Skin:
         self.colors = None
         self.created = False
         self._drawn = {}        # bảng màu đã vẽ -> {tên ảnh: dữ liệu PNG}: đổi lại bảng màu đó thì không vẽ lại
+        track_keyboard_focus(root)
 
     def px(self, n):
         return max(1, int(round(n * self.scale)))
+
+    def pad(self, values):
+        """Một bộ khoảng cách (vd MARGIN, CARD_PAD) theo độ phóng màn hình."""
+        return tuple(self.px(n) for n in values)
+
+    def font(self, spec):
+        """FONT_BODY / FONT_STRONG / FONT_VALUE (hay một bộ (họ font, cỡ âm, ...) khác) theo độ phóng màn hình."""
+        return font_px(spec, self.scale)
+
+    @staticmethod
+    def button_fills(c):
+        """Nền nút theo kiểu: {kiểu: (thường, rê chuột, đang bấm)}; viền focus lúc không đi bằng phím lấy đúng màu này."""
+        return {'': (c['panel'], c['hover'], c['border']),
+                'Accent.': (c['gold'], c['gold_hover'], c['gold_hover']),
+                'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
+                'IconOn.': (c['accent'], c['accent_hover'], c['accent_hover'])}     # nút bật / tắt đang bật (IconBar)
 
     def bar_image(self, kind):
         """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
@@ -452,6 +563,7 @@ class Skin:
         if c == self.colors:                # lúc mở tool, hàm này được gọi hai lần với cùng bảng màu
             return
         self.colors, px = c, self.px
+        Tip.colors = c                      # chú thích theo bảng màu đang dùng (tip_bg / tip_fg)
         self._styles(c)
         palette = tuple(sorted(c.items()))
         if palette in self._drawn:              # bảng màu đã vẽ một lần (đổi nền qua lại): dùng lại ảnh đã vẽ
@@ -460,20 +572,16 @@ class Skin:
             return
         self._drawing = {}
         # nút: 4 trạng thái cho mỗi kiểu
-        r = px(5)
+        r = px(4)                           # bán kính 4 px cho nút, ô nhập, nút chia đoạn (UX.md §5 Bo góc)
         size = 2 * r + px(8)
-        colors = {
-            '': (c['panel'], c['hover'], c['border'], mix(c['panel'], c['border'], 0.8)),
-            'Accent.': (c['gold'], c['gold_hover'], c['gold_hover'], None),
-            'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25), None),
-            'IconOn.': (c['accent'], c['accent_hover'], c['accent_hover'], None),     # nút bật / tắt đang bật (IconBar)
-        }
+        borders = {'': mix(c['panel'], c['border'], 0.8)}      # chỉ nút thường có viền
         b = r + px(2)
 
         def button(fill, border):           # vẽ nhỏ rồi kéo phần giữa ra: Tk chỉ phải vẽ 1 mảnh (xem stretch)
             return stretch(rounded_rect(size, size, r, fill, border), b, b, px(320), px(64))
         disabled_data = png_data(button(mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5)))
-        for kind, (normal, hover, pressed, border) in colors.items():
+        for kind, (normal, hover, pressed) in self.button_fills(c).items():
+            border = borders.get(kind)
             self._put(f'{kind}btn', button(normal, border))
             self._put(f'{kind}btn_hover', button(hover, border))
             self._put(f'{kind}btn_pressed', button(pressed, border))
@@ -509,7 +617,7 @@ class Skin:
         fr = px(4)
         fsize = 2 * fr + px(8)
         fb = fr + px(2)
-        field_border = mix(c['card'], c['border'], 0.8)
+        field_border = mix(c['card'], c['muted'], 0.75)    # viền ô đạt 3:1 trên nền thẻ (WCAG 1.4.11)
 
         def field(fill, border, bw=1.0):
             return stretch(rounded_rect(fsize, fsize, fr, fill, border, bw), fb, fb, px(240), px(48))
@@ -521,14 +629,14 @@ class Skin:
         self._put('chevron', chevron(px(10), px(6), c['muted'], gap=px(7)))
         # nút chia đoạn (chọn một trong vài lựa chọn luôn hiện đủ, vd. Steam / Giả lập): rãnh lõm, đoạn đang chọn nổi
         # lên bằng nền sáng hơn (Apple HIG segmented control, Fluent SegmentedControl); không dùng màu nhấn
-        sr = px(5)
+        sr = r
         ssize, sb = 2 * sr + px(8), sr + px(2)
         track = mix(c['card'], c['bg'], 0.6)
 
         def seg(fill, border=None):
             return stretch(rounded_rect(ssize, ssize, sr, fill, border), sb, sb, px(240), px(48))
         self._put('seg_track', seg(track, mix(c['card'], c['border'], 0.55)))
-        self._put('seg_on', seg(c['panel'], mix(c['panel'], c['border'], 0.8)))
+        self._put('seg_on', seg(c['panel'], mix(c['panel'], c['muted'], 0.7)))     # viền đoạn đang chọn đạt 3:1
         self._put('seg_off', seg(track))
         self._put('seg_off_hover', seg(mix(track, c['panel'], 0.45)))
         self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4)))
@@ -549,21 +657,21 @@ class Skin:
         self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
         # thanh cuộn mảnh (không mũi tên) và tab có gạch chân
         tb = px(6)
-        self._put('thumb', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.45)), 0, tb, None,
+        self._put('thumb', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.7)), 0, tb, None,
                                    px(400)))
-        self._put('thumb_hover', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.8)), 0, tb, None,
+        self._put('thumb_hover', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.9)), 0, tb, None,
                                          px(400)))
         self._put('tab', stretch(underline(px(12), px(12), px(2), c['bg']), px(4), 0, px(160)))
         self._put('tab_hover', stretch(underline(px(12), px(12), px(2), c['border']), px(4), 0, px(160)))
-        self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['gold']), px(4), 0, px(160)))
-        # thanh tiến độ: rãnh mảnh bo tròn, nhạt khi chưa chạy; phần đã chạy màu vàng
+        self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['accent']), px(4), 0, px(160)))
+        # thanh tiến độ: rãnh mảnh bo tròn, nhạt khi chưa chạy; phần đã chạy màu nhấn (vàng chỉ dành cho nút Bắt đầu)
         bh = px(6)
         self._put('pbar_trough', stretch(rounded_rect(px(24), bh, bh / 2, mix(c['bg'], c['hover'], 0.7)), px(3), 0, px(400)))
-        self._put('pbar', stretch(rounded_rect(px(24), bh, bh / 2, c['gold']), px(3), 0, px(400)))
+        self._put('pbar', stretch(rounded_rect(px(24), bh, bh / 2, c['accent']), px(3), 0, px(400)))
         # nhãn trạng thái dạng viên thuốc: nền nhạt cùng màu chữ
         ph = px(22)
         for key in self.PILLS:
-            self._put(f'pill_{key}', stretch(rounded_rect(ph + px(8), ph, ph / 2, mix(c['bg'], c[key], 0.16)),
+            self._put(f'pill_{key}', stretch(rounded_rect(ph + px(8), ph, ph / 2, mix(c['bg'], c[key], 0.12)),
                                              ph // 2, 0, px(240)))
         self._drawn[palette] = self._drawing
         if not self.created:
@@ -574,16 +682,17 @@ class Skin:
         """Style chữ theo bảng màu (không cần ảnh)."""
         px = self.px
         # góc trong suốt của mỗi đoạn lộ màu rãnh, góc của rãnh lộ màu thẻ: cả nút đọc thành một khối bo tròn
+        # đệm (11, 1) + viền focus 1 px = cỡ cũ (12, 2)
         self.style.configure('Seg.TRadiobutton', foreground=c['muted'], background=mix(c['card'], c['bg'], 0.6),
-                             font=(FONT, 9), anchor='center', padding=(px(12), px(2)))
+                             font=self.font(FONT_BODY), anchor='center', padding=(px(11), px(1)))
         self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
-        # chữ mờ trong ô nhập trống (Placeholder): nền = nền ô nhập, ô bị khoá thì nền ô khoá
-        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['disabled'], font=(FONT, 8))
+        # chữ gợi ý trong ô nhập trống (Placeholder): màu chữ phụ (đạt 4,5:1) vì ô vẫn gõ được; ô bị khoá thì mờ như ô
+        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['muted'], font=self.font(FONT_BODY))
         self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
-                             font=(FONT, 8))
-        self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 9))
+                             font=self.font(FONT_BODY))
+        self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=self.font(FONT_BODY))
 
     def _create(self, r, cr, fr, ph):
         s, im, px = self.style, self.images, self.px
@@ -622,21 +731,25 @@ class Skin:
             s.layout(f'{key}.Pill.TLabel', [(f'{key}.pill', {'sticky': 'nswe', 'children': [
                 ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
         border = r + self.px(2)
+
+        def label(focus):                   # (viền focus) -> đệm -> chữ / ảnh của nút
+            node = ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})
+            return [('Button.focus', {'sticky': 'nsew', 'children': [node]})] if focus else [node]
         for kind in self.BUTTONS:
             s.element_create(f'{kind}Round.button', 'image', im[f'{kind}btn'],
                              ('disabled', im[f'{kind}btn_disabled']), ('pressed', im[f'{kind}btn_pressed']),
                              ('active', im[f'{kind}btn_hover']), border=border, padding=self.px(2), width=0,
                              height=0, sticky='nsew')
-            s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': [
-                ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})])
+            s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': label(True)})])
+        # 4 nút góc trên không nhận focus (takefocus=False): không có viền focus, cỡ như cũ
+        s.layout('Icon.TButton', [('Round.button', {'sticky': 'nsew', 'children': label(False)})])
         # nút bật / tắt đang bật: cả nút tô màu nhấn (WinUI ToggleButton, Apple HIG toggles); tên con của Icon.TButton để
         # giữ padding mà mỗi tool đặt cho Icon.TButton
         s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['IconOn.btn_disabled']),
                          ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=border,
                          padding=self.px(2), width=0, height=0, sticky='nsew')
-        s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': [
-            ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})])
-        sb = self.px(5) + self.px(2)
+        s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label(False)})])
+        sb = border                         # nút chia đoạn cùng bán kính với nút
         s.element_create('Seg.track', 'image', im['seg_track'], border=sb, padding=self.px(2), width=0, height=0,
                          sticky='nsew')
         s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])
@@ -644,7 +757,8 @@ class Skin:
                          ('disabled', im['seg_off']), ('selected', im['seg_on']), ('active', im['seg_off_hover']),
                          border=sb, padding=0, width=0, height=0, sticky='nsew')
         s.layout('Seg.TRadiobutton', [('Seg.button', {'sticky': 'nsew', 'children': [
-            ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Radiobutton.label', {'sticky': ''})]})]})])
+            ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Radiobutton.focus', {'sticky': '', 'children': [
+                ('Radiobutton.label', {'sticky': ''})]})]})]})])
         s.element_create('Round.card', 'image', im['card'], border=cr + self.px(2), padding=0, width=0, height=0,
                          sticky='nsew')
         s.layout('Card.TFrame', [('Round.card', {'sticky': 'nsew'})])
@@ -661,7 +775,8 @@ class Skin:
         for style, ind in switches + [('TCheckbutton', 'Check.indicator')]:
             s.layout(style, [('Checkbutton.padding', {'sticky': 'nsew', 'children': [
                 (ind, {'side': 'left', 'sticky': ''}),
-                ('Checkbutton.label', {'side': 'left', 'sticky': 'nsew'})]})])
+                ('Checkbutton.focus', {'side': 'left', 'sticky': 'w', 'children': [
+                    ('Checkbutton.label', {'sticky': 'nsew'})]})]})])
 
 
 def confirm(widget, colors, title, message, action, cancel, danger=True):
@@ -686,17 +801,15 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
         if ok:
             answer.append(True)
         win.destroy()
-    tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=(FONT + ' Semibold', 11), anchor='w',
+    tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=font_px(FONT_STRONG, scale), anchor='w',
              justify='left').pack(fill='x')
-    tk.Label(win, text=message, bg=c['bg'], fg=c['muted'], font=(FONT, 9), wraplength=px(360), anchor='w',
-             justify='left').pack(fill='x', pady=(px(6), px(16)))
-    # nút đang được chọn (phím Enter bấm nút đó) có viền: thấy rõ Huỷ được chọn sẵn, Tab sang nút chính cũng thấy
+    tk.Label(win, text=message, bg=c['bg'], fg=c['muted'], font=font_px(FONT_BODY, scale), wraplength=px(360),
+             anchor='w', justify='left').pack(fill='x', pady=(px(8), px(16)))
+    # nút đang được chọn (phím Enter bấm nút đó) luôn có viền, kể cả khi chưa bấm Tab: thấy rõ Huỷ được chọn sẵn, Tab
+    # sang nút chính cũng thấy. Bố cục nút (có viền focus) lấy từ Skin; ở đây chỉ bỏ điều kiện "đi bằng phím"
     s = ttk.Style(win)
-    for kind in ('', 'Danger.'):
-        s.layout(f'Dlg.{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': [
-            ('Button.focus', {'sticky': 'nsew', 'children': [
-                ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})]})]})])
-        s.configure(f'Dlg.{kind}TButton', focuscolor=c['fg'] if kind else c['accent'], focusthickness=1)
+    s.map('Dlg.TButton', focuscolor=[('focus', c['accent'])])
+    s.map('Dlg.Danger.TButton', focuscolor=[('focus', c['accent_fg'])])
     row = ttk.Frame(win)
     row.pack(fill='x')
     no = ttk.Button(row, text=cancel, command=lambda: choose(False), style='Dlg.TButton')
@@ -725,14 +838,20 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
 
 class Tip:
     """Chú thích nhỏ khi rê chuột vào một widget. Đổi chữ: gán `text`. Mặc định một dòng, canh mép phải theo widget;
-    `wrap` (px): xuống dòng khi dài hơn, `left=True`: canh mép trái (widget ở cột trái, chú thích dài)."""
+    `wrap` (px): xuống dòng khi dài hơn, `left=True`: canh mép trái (widget ở cột trái, chú thích dài).
+    `tag`: chú thích cho các hình mang nhãn `tag` của một canvas (Draft Helper), hiện cạnh con trỏ chuột.
+    Màu theo vai trò tip_bg / tip_fg của bảng màu Skin đang dùng (Skin.apply gán Tip.colors), chữ FONT_BODY."""
+    colors = PALETTES['light']
 
-    def __init__(self, widget, text, wrap=0, left=False):
+    def __init__(self, widget, text, wrap=0, left=False, tag=None):
         self.widget, self.text, self.win, self.job = widget, text, None, None
-        self.wrap, self.left = wrap, left
-        widget.bind('<Enter>', lambda e: self._later(), add='+')
-        widget.bind('<Leave>', lambda e: self._hide(), add='+')
-        widget.bind('<ButtonPress>', lambda e: self._hide(), add='+')
+        self.wrap, self.left, self.tag = wrap, left, tag
+        bind = (lambda seq, func, add: widget.tag_bind(tag, seq, func, add)) if tag else widget.bind
+        bind('<Enter>', lambda e: self._later(), '+')
+        bind('<Leave>', lambda e: self._hide(), '+')
+        bind('<ButtonPress>', lambda e: self._hide(), '+')
+        # cửa sổ đóng khi chú thích đang chờ hiện: huỷ lượt hẹn giờ
+        widget.bind('<Destroy>', lambda e: e.widget is widget and self._hide(), add='+')
 
     def _later(self):
         self._hide()
@@ -742,16 +861,24 @@ class Tip:
         self.job = None
         if not self.text:
             return
+        scale = self.widget.winfo_fpixels('1i') / 96
+
+        def px(n):
+            return max(1, round(n * scale))
         self.win = tk.Toplevel(self.widget)
         self.win.overrideredirect(True)
         self.win.attributes('-topmost', True)
-        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2,
-                 wraplength=self.wrap, justify='left').pack()
+        tk.Label(self.win, text=self.text, bg=self.colors['tip_bg'], fg=self.colors['tip_fg'],
+                 font=font_px(FONT_BODY, scale), padx=px(8), pady=px(4), wraplength=self.wrap,
+                 justify='left').pack()
         self.win.update_idletasks()
+        if self.tag:
+            self.win.geometry(f'+{self.widget.winfo_pointerx() + px(12)}+{self.widget.winfo_pointery() + px(18)}')
+            return
         x = self.widget.winfo_rootx()
         if not self.left:
             x += self.widget.winfo_width() - self.win.winfo_reqwidth()
-        self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
+        self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + px(4)}')
 
     def _hide(self):
         if self.job:
@@ -760,6 +887,18 @@ class Tip:
         if self.win:
             self.win.destroy()
             self.win = None
+
+
+def info_button(parent, skin, command, lang):
+    """Nút ⓘ (bấm để xem giải thích) cạnh tiêu đề thẻ hay cạnh một tuỳ chọn: vùng bấm 24 x 24 (Info.TButton), đi tới
+    được bằng Tab, rê chuột thì ⓘ màu nhấn và hiện chú thích "Xem giải thích". `command`: việc khi bấm (vd hộp giải
+    thích); `lang`: hàm trả về ngôn ngữ đang dùng. Trả về nút, tool tự pack / grid (khe tới chữ trước: px(4))."""
+    im = skin.images
+    button = ttk.Button(parent, image=(im['info'], 'active', im['info_hover']), style='Info.TButton', cursor='hand2',
+                        command=command)
+    tip = Tip(button, '')
+    button.bind('<Enter>', lambda e: setattr(tip, 'text', support.text('tip_info', lang())), add='+')
+    return button
 
 
 class IconBar:
@@ -777,7 +916,7 @@ class IconBar:
         self.frame = ttk.Frame(parent)
         for key in self.ORDER:
             button = ttk.Button(self.frame, style='Icon.TButton', command=commands[key], takefocus=False)
-            button.pack(side='left', padx=(skin.px(5) if self.buttons else 0, 0))
+            button.pack(side='left', padx=(skin.px(BTN_GAP) if self.buttons else 0, 0))
             self.buttons[key], self.tips[key] = button, Tip(button, tips[key])
         self.link_tips = {}
         links = [('github', 'github', support.open_repo)]
@@ -794,7 +933,7 @@ class IconBar:
             self.show(key, icon)
 
     def link_gap(self, key):
-        return self.skin.px(14) if key == 'github' else self.skin.px(5)     # nhóm riêng
+        return self.skin.px(LINK_GAP if key == 'github' else BTN_GAP)      # nhóm riêng
 
     def show_links(self, visible):
         """Ẩn / hiện cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ), giữ thứ tự và khoảng cách (vd. cửa sổ thu gọn)."""
@@ -827,11 +966,11 @@ class Expander:
     def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame'):
         self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
         self.head = ttk.Frame(parent, style=inner, cursor='hand2')
-        self.head.pack(fill='x', pady=(skin.px(6), 0))
+        self.head.pack(fill='x', pady=(skin.px(8), 0))
         self.arrow = ttk.Label(self.head, style='Link.TLabel')
         self.arrow.pack(side='left')
         self.label = ttk.Label(self.head, style='Link.TLabel')
-        self.label.pack(side='left', padx=(skin.px(3), 0))
+        self.label.pack(side='left', padx=(skin.px(4), 0))
         self.body = ttk.Frame(parent, style=inner)
         for widget in (self.head, self.arrow, self.label):
             widget.bind('<Button-1>', lambda e: self.toggle())
@@ -846,8 +985,8 @@ class Expander:
     def show(self):
         self.arrow.configure(image=self.skin.images['arrow_down' if self.opened else 'arrow_right'])
         if self.opened:
-            # thân thụt vào thẳng với chữ của dòng tiêu đề (sau mũi tên + khe 3 px): nhìn là biết thuộc mục gập / mở
-            indent = self.arrow.winfo_reqwidth() + self.skin.px(3)
+            # thân thụt vào thẳng với chữ của dòng tiêu đề (sau mũi tên + khe 4 px): nhìn là biết thuộc mục gập / mở
+            indent = self.arrow.winfo_reqwidth() + self.skin.px(4)
             self.body.pack(fill='x', after=self.head, pady=(self.skin.px(4), 0), padx=(indent, 0))
         else:
             self.body.pack_forget()

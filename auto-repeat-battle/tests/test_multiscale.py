@@ -157,8 +157,10 @@ def safety(v, name, img):
 def main():
     results = []
     phone_folder = CALIB
-    phone_cases = {'supporter_phone': 'supporter', 'supporter_phone_panel': 'supporter',
-                   'story_team_phone': 'story_team', 'ready_hunt_phone': 'ready'}
+    # ảnh điện thoại 20:9 (2400x1080); cùng ca và kết quả với BattleParityTest.phoneScreens của Android
+    phone_cases = {'select_supporter_story_background_battling_cleared': 'supporter',
+                   'ready_story_team': 'story_team',      # còn 3 ô trống đang nháy vàng
+                   'ready_hunt': 'ready'}
     for name, expected in phone_cases.items():
         path = os.path.join(phone_folder, f'{name}_2400x1080.png')
         if os.path.isfile(path):
@@ -166,9 +168,11 @@ def main():
             vision = arb.Vision()
             screen = vision.screen(frame)
             ok = screen == expected and vision.is_screen(frame, expected)
-            if name == 'ready_hunt_phone':
+            if expected == 'story_team':
+                ok = ok and vision.story_team_has_empty(frame)
+            if name == 'ready_hunt':
                 ok = ok and vision.auto_check(frame) == 'no_supporter'
-            results.append((name, ok, str(screen)))
+            results.append((f'{name}_2400x1080 (điện thoại) -> màn {expected}', ok, str(screen)))
     paths = {(s, z): os.path.join(CALIB, f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')

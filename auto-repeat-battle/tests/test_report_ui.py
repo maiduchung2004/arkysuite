@@ -7,7 +7,9 @@
   chạy (khi đó: hộp thoại báo lỗi cũ, và lần mời vẫn còn cho lỗi sau);
 - trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ (menu Báo lỗi… / Góp ý… dưới Arky đã bỏ, 08/12);
 - ô khoá (vd. ô Mua tối đa của hàng Leif) mờ theo màu c['disabled'] của bảng màu, như Secret Shop, ở cả nền sáng và tối;
-- thanh nút rộng thêm vẫn vừa cỡ cửa sổ cố định (TOOL_SIZE) ở tỉ lệ 100 % và 150 %, cả hai ngôn ngữ, mọi chữ trạng thái.
+- thanh nút rộng thêm vẫn vừa cỡ cửa sổ cố định (TOOL_SIZE) ở tỉ lệ 100 % và 150 %, cả hai ngôn ngữ, mọi chữ trạng thái;
+- chế độ Giả lập + mở Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở 100 % / 150 %, cả hai ngôn ngữ, mọi trạng thái
+  của thẻ Game.
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm (cả %LOCALAPPDATA%), không đụng tới game. Không mở trình duyệt, không
 chạy chương trình nào, không chép vào clipboard thật (report.open_link / copy_text / reveal, webbrowser.open và
 subprocess.Popen là hàm giả); hộp thoại là hàm giả; mọi cửa sổ con gần như trong suốt; menu của nút góc không hiện thật
@@ -58,6 +60,20 @@ def faint(self, *args, **kw):                 # cửa sổ con (cửa sổ báo 
 
 
 tk.Toplevel.__init__ = faint
+
+# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
+# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật (150 % rồi 150 %: thấp 26 px). Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại
+# trước mỗi lần mở tool để đo cỡ (reset_scaling).
+_first = tk.Tk()
+NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
+_first.destroy()
+
+
+def reset_scaling():
+    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
+    root = tk.Tk()
+    root.tk.call('tk', 'scaling', NATIVE_SCALING)
+    root.destroy()
 
 
 def open_app(lang='en', scaling=None):
@@ -355,6 +371,7 @@ def width_checks(results):
     statuses = [key for key in i18n.STRINGS if key.startswith('st_')]
     for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
         for lang in ('en', 'vi'):
+            reset_scaling()
             a = open_app(lang, scaling)
             try:
                 px, header = a.skin.px, a.bar.frame.master
@@ -380,6 +397,46 @@ def width_checks(results):
                 a.root.destroy()
 
 
+# mọi trạng thái của thẻ Game ở chế độ Giả lập: (tên, lỗi của AdbGame, thấy máy, tên giả lập, Địa chỉ ADB tự nhập)
+EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
+              ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
+              ('giả lập chặn ADB', 'adb_refused', False, None, ''),
+              ('Địa chỉ ADB tự nhập, máy chưa kết nối', 'adb_preferred_missing', False, None, '127.0.0.1:5555'),
+              ('thấy BlueStacks', None, True, 'BlueStacks', ''),
+              ('thấy MEmu (thêm ô tự mở lại cửa sổ)', None, True, 'MEmu', ''))
+
+
+def emulator_height_checks(results):
+    """Chế độ Giả lập + mở Nâng cao là lúc cột trái cao nhất: mọi trạng thái của thẻ Game vẫn vừa chiều cao cỡ chung
+    TOOL_SIZE, còn dư >= 4 px, ở 100 % / 150 %, cả hai ngôn ngữ (nếu không cửa sổ cao hơn cỡ chung)."""
+    for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
+        for lang in ('en', 'vi'):
+            reset_scaling()
+            a = _common.open_app({'language': lang, 'theme': 'light', 'pin_game': False, 'source': 'emulator'}, scaling,
+                                 report_errors=True)
+            try:
+                pump(a, lambda: not a.emu.searching, 5)
+                if not a.advanced.opened:
+                    a.advanced.toggle()
+                e, w, px = a.emu, a.emu.emu_window, a.skin.px
+                heights = []
+                for name, problem, found, emulator, address in EMU_STATES:
+                    e.adb_var.set(address)
+                    w.problem, e.window_found = problem, found
+                    if emulator:
+                        w.emulator, w.size = emulator, (1920, 1080)
+                    e.show_emulator_status()
+                    for _ in range(8):
+                        a.root.update()
+                    heights.append((a.root.winfo_reqheight(), name))
+                need, name = max(heights)
+                results.append((f'{label} {lang}: Giả lập + mở Nâng cao, mọi trạng thái thẻ Game vừa chiều cao cỡ chung, '
+                                f'dư >= 4 px', need <= px(TOOL_SIZE[1]) - px(4),
+                                f'cao nhất {need} px ({name}), cỡ chung {px(TOOL_SIZE[1])}'))
+            finally:
+                a.root.destroy()
+
+
 def main():
     results = []
     a = open_app('en')
@@ -392,6 +449,7 @@ def main():
         a.root.destroy()
     safe(results, 'nút Báo lỗi / Góp ý trong cửa sổ chung', lambda: hub_checks(results))
     safe(results, 'bề rộng ở 100 % / 150 %', lambda: width_checks(results))
+    safe(results, 'chiều cao ở chế độ Giả lập + Nâng cao', lambda: emulator_height_checks(results))
     return _common.report(results)
 
 

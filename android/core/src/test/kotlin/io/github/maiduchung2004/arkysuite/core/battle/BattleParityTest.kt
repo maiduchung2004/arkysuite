@@ -15,16 +15,16 @@ class BattleParityTest {
         assertEquals(45, BattleAssets.shared.t.size)
     }
 
+    // 20:9 phone captures (2400 x 1080). Same cases and expected values as phone_cases in test_multiscale.py.
     @Test fun phoneScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
         assumeTrue(folder.isDirectory)
         val vision = RealBattleVision(BattleAssets.shared)
         val normalizer = FrameNormalizer()
         val expected = mapOf(
-            "supporter_phone" to BattleScreen.SUPPORTER,
-            "supporter_phone_panel" to BattleScreen.SUPPORTER,
-            "story_team_phone" to BattleScreen.STORY_TEAM,
-            "ready_hunt_phone" to BattleScreen.READY,
+            "select_supporter_story_background_battling_cleared" to BattleScreen.SUPPORTER,
+            "ready_story_team" to BattleScreen.STORY_TEAM,      // three empty glowing slots
+            "ready_hunt" to BattleScreen.READY,
         )
         assumeTrue(expected.keys.any { File(folder, "${it}_2400x1080.png").isFile })
         for ((name, screen) in expected) {
@@ -36,7 +36,7 @@ class BattleParityTest {
             assertEquals(screen, vision.screen(frame), name)
             assertEquals(true, vision.isScreen(frame, screen), name)
             if (screen == BattleScreen.STORY_TEAM) assertEquals(true, vision.storyTeamHasEmpty(frame), name)
-            if (name == "ready_hunt_phone") assertEquals("no_supporter", vision.autoCheck(frame), name)
+            if (name == "ready_hunt") assertEquals("no_supporter", vision.autoCheck(frame), name)
         }
     }
 

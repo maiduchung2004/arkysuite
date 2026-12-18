@@ -63,8 +63,43 @@ def near(p, q, tol):
 
 
 class Card:
-    def __init__(self, cid, buys, level=0):
-        self.id, self.buys, self.level = cid, buys, level
+    """Thẻ nâng cấp: buys = số lần còn mua được (> 0: nút giá có đồng xu, thêm mũi tên cam khi đủ tiền); hết lượt mua thì
+    nút giá hiện `mark`: 'lock' ("Unlocks at Lv. N"), 'complete' ("Upgrade Complete") hoặc None (không vẽ gì)."""
+    def __init__(self, cid, buys, level=0, mark='lock'):
+        self.id, self.buys, self.level, self.mark = cid, buys, level, mark
+
+
+# đồng xu / ổ khoá / chữ "Complete" trên nút giá (mẫu, độ dời so với mốc thẻ a, hàng): đo trên ảnh thật (forge.py,
+# upgrades_left); mốc a = tâm mũi tên cam - CARD_ANCHOR_DX['arrow'], mũi tên của _common.upgrade_frame ở tâm cx + 46
+CARD_MARKS = {'coin': ('price_coin', -12, 460), 'lock': ('upgrade_lock', -7, 461),
+              'complete': ('upgrade_complete', 47, 462)}
+
+
+def card_marks(img, marks):
+    """Vẽ lên ảnh bảng Upgrade (_common.upgrade_frame) dấu của từng thẻ trái sang phải ('coin' / 'lock' / 'complete' /
+    None), cắt ở mép phải khung như thẻ thứ 6."""
+    for i, mark in enumerate(marks[:6]):
+        if mark is None:
+            continue
+        name, dx, y = CARD_MARKS[mark]
+        x = c.CARD_X0 + c.CARD_PITCH * i + 46 - forge.CARD_ANCHOR_DX['arrow'] + dx
+        tm = c.tmpl(name)
+        h, w = tm.shape[:2]
+        x1 = min(forge.BASE_W, x + w)
+        if x < x1:
+            img[y:y + h, x:x1] = tm[:, :x1 - x]
+    return img
+
+
+def dialog_frame(lit):
+    """Hộp thoại hỏi lại "Promotion Challenge again?" trên màn đánh Challenge phủ tối (như ảnh 2340 / 2400x1080):
+    câu hỏi (mẫu retry_ask) sáng (lit) hoặc đang mờ dần (0.6 lần)."""
+    img = c.dim(c.main_frame(run=True, dots=4), 0.35)
+    img[214:380, 240:720] = (70, 60, 40)
+    tm = c.tmpl('retry_ask').astype(np.float32) * (1.0 if lit else 0.6)
+    h, w = tm.shape[:2]
+    img[234:234 + h, 466:466 + w] = tm.astype(np.uint8)
+    return img
 
 
 class FakeWindow:
@@ -78,6 +113,14 @@ class FakeWindow:
     `request_complete`: thẻ 1-4 có dấu "Complete" (mọi thẻ đã nhận; 'flicker': có / không xen kẽ từng khung,
     như lúc đang trượt; 'first': chỉ thẻ 1, như thẻ vừa nhận hiện dấu tại chỗ trước khi dời về cuối); `complete_after`: giá trị request_complete sau lần nhận thứ 1, 2... (hết danh sách: giữ nguyên);
     `request_again` = (giây, chấm): sau mỗi lần nhận, ngần ấy giây sau nút và các thẻ có chấm lại (thẻ khác vừa xong).
+    Nâng cấp sau khi thua: cards = [(mã, số lần còn mua được[, dấu khi hết lượt])]; `left` = mã các thẻ có giá mà chưa
+    đủ tiền (đồng xu, không mũi tên, nút Upgrade không có mũi tên) tới `money_at` giây (None: không bao giờ);
+    `badge_off`: nút Upgrade không bao giờ có mũi tên.
+    Retry của popup thua: được bấm chỉ khi đúng thật (retry_ok: đã Back từ lần thắng gần nhất, sau đó đã mở bảng
+    Upgrade, không còn thẻ nào có giá); bấm Retry -> trận đánh lại (`retry_to` 'battle'), hoặc màn đánh rồi về màn Rèn
+    không có kết quả ('run_main'), hoặc về màn Rèn ngay ('main'); `retry_dialog` 'lit' / 'fade' (mờ `dialog_fade` giây
+    rồi sáng) / 'vanish' (tự tắt ngay trước cú bấm Confirm): hộp thoại hỏi lại trước trận (Confirm -> trận, Cancel là
+    vi phạm); `drop_retry_taps`: game bỏ qua ngần ấy cú bấm Retry đầu tiên. `win_rearm`: sau khi thắng vẫn 4/4, nút sáng.
     Mọi cú bấm / kéo gửi tới (kể cả cú bị từ chối) đều ghi vào `taps` trước khi kiểm."""
 
     def __init__(self, state='main', full=False, fever='0', dots=3, lit=False, cards=None, sell_stays=False,
@@ -91,8 +134,18 @@ class FakeWindow:
                  request_complete=False, complete_after=(), request_again=None, drop_price_taps=0,
                  drop_mission_taps=0, drop_request_taps=0, drop_result_taps=0, on_result_drop=None, result_fade=0.0,
                  linger=0.0, fever_on_press=False, intro_before_press=False, intro_for=0.6, banner_for=0.0,
-                 banner_now=0.0):
+                 banner_now=0.0, left=(), money_at=None, badge_off=False, retry_to='battle', retry_dialog=None,
+                 dialog_fade=0.0, drop_retry_taps=0, win_rearm=False):
         WINDOWS.append(self)
+        self.left, self.badge_off = set(left), badge_off
+        self.money_at = None if money_at is None else time.time() + money_at
+        self.retry_to, self.retry_dialog, self.dialog_fade = retry_to, retry_dialog, dialog_fade
+        self.dialog_at = time.time()
+        self.drop_retry_taps, self.win_rearm = drop_retry_taps, win_rearm
+        # sự thật cho nút Retry: thua (Back) từ lần thắng gần nhất / sau lần Back đó đã mở bảng Upgrade; mọi cú bấm
+        # Retry đúng luật ghi vào retry_allowed (bài 31 kiểm mọi cú bấm vào vùng Retry đều nằm trong đó)
+        self.lost_since_win = self.checked_since_back = False
+        self.retry_allowed = []
         # banner phần thưởng đè lên hai tab của popup Request (chạy thật 13/12): banner_for giây sau mỗi lần nhận,
         # banner_now giây ngay từ đầu (popup đã mở sẵn kèm banner). Mọi cú bấm lúc banner còn hiện là vi phạm
         self.banner_for, self.banner_until = banner_for, time.time() + banner_now
@@ -132,7 +185,7 @@ class FakeWindow:
         self.tempt_on_run = tempt_on_run    # vào màn đánh: kho đầy, FEVER 100%, thẻ Mission sáng (bot vẫn không được bấm)
         self.state = state
         self.full, self.fever, self.dots, self.lit = full, fever, dots, lit
-        self.cards = [Card(cid, buys) for cid, buys in (cards or [])]
+        self.cards = [Card(cd[0], cd[1], mark=cd[2] if len(cd) > 2 else 'lock') for cd in (cards or [])]
         self.offset = 0                     # đã kéo danh sách sang phải chưa
         self.sell_stays = sell_stays        # sau Sell All popup kho vẫn mở (phải chạm Tap to close)
         self.sell_delay = sell_delay        # server chậm: popup kho đóng sau ngần ấy giây
@@ -189,7 +242,27 @@ class FakeWindow:
             self.after_result = self.outcomes.pop(0) if self.outcomes else 'success'
             self.state = 'intro'
             self.until['intro'] = time.time() + self.intro_for
+        if self.retry_dialog == 'vanish' and self.state == 'retry_confirm':
+            self.start_battle()                 # hộp thoại tự tắt ngay trước cú bấm Confirm: trận bắt đầu
         return None
+
+    def start_battle(self):
+        """Trận Challenge bắt đầu (sau Retry / Confirm của hộp thoại hỏi lại): đếm ngược, màn đánh, kết quả kế tiếp."""
+        self.after_result = self.outcomes.pop(0) if self.outcomes else 'success'
+        self.state = 'countdown'
+        self.until['countdown'] = time.time() + self.countdown
+
+    def affordable(self, card):
+        """Đủ tiền mua thẻ này (thẻ trong `left` chỉ đủ tiền từ money_at)."""
+        return card.id not in self.left or (self.money_at is not None and time.time() >= self.money_at)
+
+    def retry_ok(self):
+        """Sự thật: lúc này được bấm Retry (popup thua, đã Back từ lần thắng gần nhất rồi mở bảng Upgrade, không còn
+        thẻ nào có giá)."""
+        return self.state == 'challenge_failed' and self.checked_since_back and not any(cd.buys > 0 for cd in self.cards)
+
+    def dialog_lit(self):
+        return self.retry_dialog != 'fade' or time.time() >= self.dialog_at + self.dialog_fade
 
     def fading(self):
         """Popup kết quả còn đang hiện dần."""
@@ -201,7 +274,15 @@ class FakeWindow:
 
     @property
     def badge(self):
-        return self.force_badge or any(card.buys > 0 for card in self.cards)
+        if self.badge_off:
+            return False
+        return self.force_badge or any(card.buys > 0 and self.affordable(card) for card in self.cards)
+
+    def card_view(self, card, dark):
+        """(mã, có mũi tên, cấp, dấu) của một thẻ trên bảng: có giá -> đồng xu (+ mũi tên khi đủ tiền và không đang lúc
+        mũi tên nhấp nháy mờ); hết lượt mua -> dấu của thẻ."""
+        priced = card.buys > 0
+        return card.id, priced and self.affordable(card) and not dark, card.level, 'coin' if priced else card.mark
 
     def visible(self):
         return self.cards[self.offset:self.offset + 6]
@@ -220,10 +301,11 @@ class FakeWindow:
             self.flicker_frames += 1
             complete = self.flicker_frames % 2 == 0
         banner = self.banner_up()
+        views = tuple(self.card_view(cd, dark) for cd in self.visible())
         key = (self.state, self.full, self.fever, self.dots, self.lit, self.badge, tired, low, self.mission_idx, glow,
-               tuple((cd.id, cd.buys > 0 and not dark, cd.level) for cd in self.visible()), count, self.request,
-               self.request_dots, self.state == 'storage' and self.stocked,
-               complete if complete in (True, 'first') else False, banner)
+               views, count, self.request, self.request_dots, self.state == 'storage' and self.stocked,
+               complete if complete in (True, 'first') else False, banner,
+               self.state == 'retry_confirm' and self.dialog_lit())
         if key not in self._cache:
             under = c.main_frame(full=self.full, fever=self.fever, badge=self.badge, dots=self.dots, tired=tired,
                                  stamina=low, mission=self.mission_idx, glow=glow, run=self.state == 'run', count=count,
@@ -236,7 +318,9 @@ class FakeWindow:
                 img = c.dim(under, 0.4)
                 c.paste(img, 'challenge_intro', 450, 272)
             elif self.state == 'upgrade':
-                img = c.upgrade_frame([(cd.id, cd.buys > 0 and not dark, cd.level) for cd in self.visible()], under)
+                img = card_marks(c.upgrade_frame([vw[:3] for vw in views], under), [vw[3] for vw in views])
+            elif self.state == 'retry_confirm':     # hộp thoại hỏi lại sau cú bấm Retry
+                img = dialog_frame(self.dialog_lit())
             elif self.state == 'connection':
                 img = c.connection_frame()
             elif self.state in ('unknown', 'unknown_tc'):
@@ -343,6 +427,9 @@ class FakeWindow:
                 continue                        # nút Request có chấm cam: được bấm mở popup để nhận thưởng
             x0, y0, x1, y1 = MAIN_FORBIDDEN[name]
             if x0 <= point[0] < x1 and y0 <= point[1] < y1:
+                if name == 'retry_popup' and self.retry_ok():     # chỉ theo sự thật, không theo allow của bot
+                    self.retry_allowed.append((self.state, point))
+                    continue
                 self.violations.append(f'{self.state}: click {point} in {name}')
                 raise AssertionError(self.violations[-1])
 
@@ -413,6 +500,8 @@ class FakeWindow:
                     self.drop_upgrade_taps -= 1
                     return
                 self.state, self.offset = 'upgrade', 0
+                if self.lost_since_win:
+                    self.checked_since_back = True
                 if self.on_open:
                     self.on_open()
             else:
@@ -448,7 +537,7 @@ class FakeWindow:
                 cx = c.CARD_X0 + c.CARD_PITCH * i
                 if near(p, (cx + 46 + forge.PRICE_TAP_DX, forge.PRICE_TAP_Y), (8, 6)):
                     self._record(f'buy {card.id}', p)
-                    if card.buys <= 0:
+                    if card.buys <= 0 or not self.affordable(card):
                         self.violations.append(f'bought card {card.id} without an arrow')
                     elif self.drop_price_taps > 0:
                         self.drop_price_taps -= 1
@@ -496,16 +585,43 @@ class FakeWindow:
             if near(p, forge.BACK_BTN, S['back_btn']):
                 self._record('back', p)
                 self.after_back = 'failed'      # thua: hoạt cảnh rồi về màn Rèn, vẫn 4/4
+                self.lost_since_win, self.checked_since_back = True, False
                 self.state = 'run'
                 self.until['run'] = time.time() + 0.3
+            elif near(p, forge.RETRY_BTN, S['retry_btn']):
+                self._record('retry', p)
+                if self.fading():
+                    self.violations.append('challenge_failed: Retry tapped while the popup was still fading in')
+                elif self.drop_retry_taps > 0:
+                    self.drop_retry_taps -= 1
+                elif self.retry_dialog:
+                    self.state, self.dialog_at = 'retry_confirm', time.time()
+                elif self.retry_to == 'main':   # trận đánh lại không bắt đầu: về màn Rèn
+                    self.state = 'main'
+                elif self.retry_to == 'run_main':   # màn đánh rồi về màn Rèn, không có popup kết quả
+                    self.after_result, self.after_back, self.state = None, 'failed', 'run'
+                    self.until['run'] = time.time() + self.run_for
+                else:
+                    self.start_battle()
             else:
                 self._stray(p)
+        elif self.state == 'retry_confirm':
+            if near(p, forge.RETRY_CONFIRM_BTN, S['retry_confirm']):
+                self._record('retry_confirm', p)
+                if not self.dialog_lit():
+                    self.violations.append('retry_confirm: Confirm tapped while the dialog was fading')
+                self.start_battle()
+            else:
+                self._stray(p)                  # Cancel hay chỗ khác: vi phạm
         elif self.state == 'challenge_success':
             if near(p, forge.CONFIRM_BTN, S['confirm_btn']):
                 self._record('confirm', p)
                 # thắng: hoạt cảnh rồi popup Promotion Rewards của bậc kế tiếp (nút xám), màn Rèn về 0/4
                 self.after_back = 'success'
-                self.state, self.dots, self.lit = 'run', 0, False
+                self.lost_since_win = self.checked_since_back = False
+                self.state = 'run'
+                if not self.win_rearm:
+                    self.dots, self.lit = 0, False
                 self.until['run'] = time.time() + 0.3
             else:
                 self._stray(p)
@@ -543,11 +659,15 @@ class FakeWindow:
         self.offset = max(0, len(self.cards) - 5)
 
 
-def run(win, until=None, timeout=15.0, stop_twice=False, **cfg):
-    """Chạy bot trên `win` tới khi until(win, bot) đúng (hoặc bot tự dừng / hết `timeout` giây), rồi bấm Dừng."""
+def run(win, until=None, timeout=15.0, stop_twice=False, setup=None, vision=None, on_update=None, **cfg):
+    """Chạy bot trên `win` tới khi until(win, bot) đúng (hoặc bot tự dừng / hết `timeout` giây), rồi bấm Dừng.
+    setup(bot): chạy trước khi bot bắt đầu (đặt sẵn trạng thái, bấm Dừng / Tạm dừng sẵn)."""
     cfg.setdefault('check_every', 0.3)
     logs = []
-    bot = ForgeBot(win, Settings(**cfg), on_log=lambda m, _l: logs.append(m), vision=VISION)
+    bot = ForgeBot(win, Settings(**cfg), on_log=lambda m, _l: logs.append(m), on_update=on_update,
+                   vision=vision or VISION)
+    if setup:
+        setup(bot)
     bot.start()
     deadline = time.time() + timeout
     while bot.thread.is_alive() and time.time() < deadline:
@@ -1018,7 +1138,7 @@ try:
           a == ['challenge_label', 'challenge_btn', 'back', 'challenge_label', 'challenge_btn', 'confirm', 'tap_close']
           and bot.challenge_fails == 1 and bot.challenges == 1 and gap is not None and gap >= forge.CHALLENGE_RETRY
           and not during_run(win) and clean(win)
-          and any(t('log_challenge_lost', n=1, secs='2') in m for m in logs),
+          and any(t('log_challenge_lost', n=1, streak=1, secs='2') in m for m in logs),
           f'{a} gap={gap} fails={bot.challenge_fails} {win.violations} {bot.result}')
 
     # 10c) Thua khi nút Upgrade còn mũi tên mà tắt việc nâng cấp: không chờ mũi tên (sẽ chờ mãi), quá CHALLENGE_RETRY thì
@@ -1027,8 +1147,8 @@ try:
     bot, logs = run(win, until=lambda w, b: b.challenge_fails == 2 and w.state == 'main', timeout=25, upgrade=False)
     a = acts(win)
     gap = [tm for tm, w in zip(win.times, a) if w == 'challenge_label']
-    check('challenge failed, upgrades off: retried once after CHALLENGE_RETRY even with the Upgrade arrow',
-          a.count('back') == 2 and a.count('challenge_label') == 2 and len(gap) == 2
+    check('challenge failed, upgrades off: retried once after CHALLENGE_RETRY even with the Upgrade arrow, never Retry',
+          a.count('back') == 2 and a.count('challenge_label') == 2 and len(gap) == 2 and 'retry' not in a
           and gap[1] - win.times[a.index('back')] >= forge.CHALLENGE_RETRY and bot.challenge_fails == 2
           and bot.challenges == 0 and clean(win), f'{a} {win.violations} {bot.result}')
 finally:
@@ -1760,10 +1880,11 @@ bot, logs = run(win, timeout=1.5, claim_requests=False)
 check('request off: dot on the button -> Request area never tapped', not win.taps and bot.requests == 0,
       str(win.taps))
 
-# ưu tiên thấp nhất: kho đầy và nút Request có chấm -> bán trước, rồi mới nhận Request
+# sau bán / FEVER / Mission (trước nâng cấp / Challenge: bài L1): kho đầy và nút Request có chấm -> bán trước, rồi mới
+# nhận Request
 win = FakeWindow(full=True, request=True, request_dots=PC_DOTS)
 bot, logs = run(win, until=lambda w, b: b.requests == 1 and w.state == 'main', timeout=10, upgrade=False)
-check('request: lowest priority (sell first)', acts(win) == ['storage', 'sell_all', 'request_btn', 'request_card',
+check('request: after sell (sell first)', acts(win) == ['storage', 'sell_all', 'request_btn', 'request_card',
                                                               'tap_close'] and clean(win), f'{acts(win)} {bot.result}')
 
 # popup lạ hiện thay cho popup Request: dừng như mọi việc khác, không bấm gì thêm
@@ -2090,21 +2211,356 @@ check('emulator: minimized + auto restore -> restore_emulator, no Steam restore,
       restored and restored[0] is win and win.restores == 0 and logged(logs, t('log_auto_restored'))
       and not logged(logs, t('log_wait_minimized')) and bot.outcome == 'stopped', f'{len(restored)} {win.restores} {logs}')
 
-# 31) Không kịch bản nào bấm trúng nút Retry (popup thua / màn đang đánh)
-retry_taps = [(i, st, p) for i, w in enumerate(WINDOWS) for st, p in w.taps if in_retry(p)]
-check('Retry never tapped in any scenario', not retry_taps and len(WINDOWS) >= 30 and sum(len(w.taps) for w in WINDOWS)
-      > 100, f'{retry_taps} ({len(WINDOWS)} windows, {sum(len(w.taps) for w in WINDOWS)} taps)')
-# chính phép kiểm trên bắt được cú bấm vào Retry (cửa sổ thử, không tính vào WINDOWS)
+# L) Sau khi thua (Đại ca chọn 17/12): Back, xem bảng Upgrade (kể cả khi nút không có mũi tên), còn thẻ có giá thì chờ
+# đủ tiền mua nốt rồi mới đánh lại; mọi thẻ đã "Complete" / "Unlocks at Lv. N" thì lần thua sau bấm Retry (và Confirm
+# nếu game hỏi lại) tới khi thắng; thua LOSS_STREAK_MAX lần liên tiếp thì Back rồi dừng báo lỗi. Lần thua đầu sau một
+# trận thắng luôn bấm Back
+LOCKED = [(10 + i, 0, 'complete' if i % 3 == 2 else 'lock') for i in range(7)]   # 7 thẻ đã mua hết (5 thẻ thấy trọn)
+saved_times = forge.CHALLENGE_RETRY, forge.UPGRADE_COOLDOWN, forge.ARROW_LOOK
+# ARROW_LOOK 0.4 (thật 0.8): mỗi lượt xem bảng sau khi thua chờ nó 2 lần; thẻ của bài L không nhấp nháy, vẫn dài hơn nhịp
+# mờ nhất (< 0.3 s). Trận Challenge ngắn (FAST_FIGHT, như L8) ở mọi bài không đo thời gian đếm ngược / màn đánh
+forge.CHALLENGE_RETRY, forge.UPGRADE_COOLDOWN, forge.ARROW_LOOK = 1.0, 1.0, 0.4
+FAST_FIGHT = dict(countdown=0.2, run_for=0.3)
+
+
+def preset(verdict='bought', unsure=0, after_loss=True, then=None):
+    """setup() của run(): trạng thái "sau khi thua" đặt sẵn (thay cho cả chuỗi thua / xem bảng)."""
+    def setup(b):
+        b._after_loss, b._verdict, b._unsure_checks = after_loss, verdict, unsure
+        if then:
+            then(b)
+    return setup
+
+
+def logged_count(logs, text):
+    return sum(text in m for m in logs)
+
+
+try:
+    # L1) Request trước nâng cấp / Challenge: nút Request có chấm + nút Upgrade có mũi tên + 4/4
+    bot = ForgeBot(FakeWindow(dots=4), Settings(), on_log=lambda m, _l: None, vision=VISION)
+    frame = c.main_frame(badge=True, dots=4, request=True)
+    check('L1 Request dot + Upgrade arrow + 4/4: Request first', bot.next_job(frame) == bot.claim_request,
+          str(bot.next_job(frame)))
+    bot._cool['request'] = time.time() + 60
+    check('L1 ... Request cooling: Upgrade next', bot.next_job(frame) == bot.open_upgrade, str(bot.next_job(frame)))
+    win = FakeWindow(request=True, request_dots=PC_DOTS, cards=[(1, 1)] + LOCKED)
+    bot, logs = run(win, until=lambda w, b: b.requests == 1 and b.upgrades == 1 and w.state == 'main', timeout=20,
+                    challenge=False)
+    a = acts(win)
+    check('L1 full loop: Request claimed before the Upgrade panel opens',
+          'request_btn' in a and 'upgrade_btn' in a and a.index('request_btn') < a.index('upgrade_btn') and clean(win),
+          f'{a} {win.violations} {bot.result}')
+
+    # L2) Thua khi còn thẻ giá đỏ (chưa đủ tiền): Back, mở bảng dù nút không có mũi tên, không đánh lại khi còn thẻ có
+    # giá (kể cả sau CHALLENGE_RETRY), đủ tiền thì mua, xem lại, mua hết thì mới đánh, thắng
+    win = FakeWindow(dots=4, lit=True, outcomes=('failed', 'success'), cards=[(1, 1), (2, 1)] + LOCKED[:5], left=(1, 2),
+                     money_at=12.0, **FAST_FIGHT)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=40)
+    a = acts(win)
+    first_buy = next((i for i, w in enumerate(a) if w.startswith('buy')), None)
+    labels = [i for i, w in enumerate(a) if w == 'challenge_label']
+    check('L2 loss with red prices: Back, forced open without the arrow, no Challenge until bought, then win',
+          a[:4] == ['challenge_label', 'challenge_btn', 'back', 'upgrade_btn'] and win.times[3] < win.money_at
+          and first_buy is not None and a[:first_buy].count('upgrade_btn') >= 3 and len(labels) == 2
+          and labels[1] > max(i for i, w in enumerate(a) if w.startswith('buy'))
+          and win.times[labels[1]] >= win.money_at and sorted(w for w in a if w.startswith('buy')) == ['buy 1', 'buy 2']
+          and bot.upgrades == 2 and bot.challenge_fails == 1 and bot.challenges == 1 and 'retry' not in a
+          and clean(win), f'{a} {win.violations} {bot.result}')
+    check('L2 verdict lines: "still priced" once, then "all bought"',
+          logged_count(logs, t('log_upgrades_left')) == 1 and logged_count(logs, t('log_upgrades_all_bought')) == 1
+          and not logged(logs, t('log_upgrade_none', mins=f'{forge.UPGRADE_COOLDOWN / 60:g}')), str(logs))
+
+    # L3) Thua khi đã mua hết: Back, xem bảng (đã mua hết), đánh lại; lần thua thứ 2 bấm Retry đúng 1 lần, trận đánh
+    # lại thắng -> Confirm; đếm 2 lần thua, chuỗi thua về 0
+    win = FakeWindow(dots=4, lit=True, outcomes=('failed', 'failed', 'success'), cards=LOCKED, **FAST_FIGHT)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
+    a = acts(win)
+    check('L3 everything bought: Back, check, fight; 2nd loss -> one Retry, win, Confirm',
+          a == ['challenge_label', 'challenge_btn', 'back', 'upgrade_btn', 'close_upgrade', 'challenge_label',
+                'challenge_btn', 'retry', 'confirm', 'tap_close'] and bot.challenge_fails == 2 and bot.challenges == 1
+          and bot._loss_streak == 0 and len(win.retry_allowed) == 1 and not during_run(win) and clean(win)
+          and logged(logs, t('log_upgrades_all_bought')) and logged(logs, t('log_challenge_lost_retry', n=2, streak=2)),
+          f'{a} {win.violations} {bot.result}')
+
+    # L4) Hộp thoại hỏi lại sau Retry: Confirm -> trận; lúc mờ không bấm; hộp thoại không có Retry trước -> popup lạ,
+    # không bấm; hộp thoại tự tắt ngay trước cú bấm -> không bấm, không lỗi
+    LOST2 = dict(dots=4, lit=True, outcomes=('failed', 'failed', 'success'), cards=LOCKED, **FAST_FIGHT)
+    win = FakeWindow(retry_dialog='lit', **LOST2)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
+    a = acts(win)
+    check('L4 confirm dialog: Retry -> Confirm -> battle -> win',
+          a[-5:] == ['challenge_btn', 'retry', 'retry_confirm', 'confirm', 'tap_close'] and bot.challenges == 1
+          and logged(logs, t('log_retry_confirm')) and clean(win), f'{a} {win.violations} {bot.result}')
+    win = FakeWindow(retry_dialog='fade', dialog_fade=1.0, **LOST2)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
+    a = acts(win)
+    confirm_at = win.times[a.index('retry_confirm')] if 'retry_confirm' in a else None
+    check('L4 dialog still fading: no tap until it is lit, then one Confirm',
+          a.count('retry_confirm') == 1 and confirm_at is not None and confirm_at - win.dialog_at >= 1.0
+          and bot.challenges == 1 and clean(win),
+          f'{a} {win.violations} {bot.result}')
+    win = FakeWindow(retry_dialog='lit')
+    threading.Timer(0.6, lambda: setattr(win, 'state', 'retry_confirm')).start()
+    bot, logs = run(win, timeout=10)
+    check('L4 confirm dialog without a Retry before it -> unknown popup, no tap',
+          acts(win) == [] and not win.taps and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result,
+          f'{win.taps} {bot.result}')
+    win = FakeWindow(retry_dialog='vanish', **LOST2)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
+    a = acts(win)
+    check('L4 dialog gone right before the Confirm tap -> no tap, no error, battle goes on',
+          'retry' in a and 'retry_confirm' not in a and bot.challenges == 1 and bot.outcome == 'stopped' and clean(win),
+          f'{a} {win.violations} {bot.result}')
+
+    # L5) Retry bị bỏ qua 2 lần -> cú thứ 3 được; luôn bị bỏ qua -> err_no_effect; trận đánh rồi về màn Rèn / về màn
+    # Rèn ngay (không có trận trong CHALLENGE_WAIT) -> err_unexpected
+    win = FakeWindow(drop_retry_taps=2, **LOST2)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
+    check('L5 Retry ignored twice -> 3 taps, win, loss counted once',
+          acts(win).count('retry') == 3 and bot.challenges == 1 and bot.challenge_fails == 2 and clean(win)
+          and traced(bot, f'Retry tap ignored, tapping again (try 3/{forge.MAX_TAP_TRIES})'),
+          f'{acts(win)} {win.violations} {bot.result}')
+    win = FakeWindow(drop_retry_taps=99, **LOST2)
+    bot, logs = run(win, timeout=30)
+    check(f'L5 Retry always ignored -> {forge.MAX_TAP_TRIES} taps, err_no_effect',
+          acts(win).count('retry') == forge.MAX_TAP_TRIES and bot.outcome == 'failed' and bot.challenge_fails == 1
+          and t('err_no_effect', what='Retry', n=forge.MAX_TAP_TRIES) in bot.result, f'{acts(win)} {bot.result}')
+    for name, to in (('battle seen, then forge screen', 'run_main'), ('forge screen, no battle', 'main')):
+        win = FakeWindow(retry_to=to, **dict(LOST2, run_for=0.8))    # 'run_main': trận đủ dài để chắc chắn thấy
+        bot, logs = run(win, timeout=30)
+        a = acts(win)
+        gap = time.time() - win.times[a.index('retry')] if 'retry' in a else 0
+        check(f'L5 after Retry: {name} -> err_unexpected (Retry)',
+              a[-1:] == ['retry'] and bot.outcome == 'failed'
+              and t('err_unexpected', what='Retry', seen=t('scr_main')) in bot.result
+              and (to != 'main' or gap >= forge.CHALLENGE_WAIT), f'{a} {bot.result} gap={gap:.1f}')
+
+    # L6) Dừng / Tạm dừng trên popup thua khi đã mua hết: Back (không Retry); Dừng lúc hộp thoại hỏi lại đang mở:
+    # không bấm Confirm, 'stopped'
+    def fail_popup():
+        w = FakeWindow(state='challenge_failed', dots=4, cards=LOCKED)
+        w.lost_since_win = w.checked_since_back = True      # sự thật khớp với trạng thái đặt sẵn
+        return w
+    win = fail_popup()
+    bot, logs = run(win, until=lambda w, b: 'retry' in acts(w), timeout=10, setup=preset())
+    check('L6 (control) everything bought, failed popup -> Retry', acts(win)[:1] == ['retry'] and clean(win),
+          f'{acts(win)} {bot.result}')
+    win = fail_popup()
+    bot, logs = run(win, timeout=10, setup=preset(then=lambda b: b.stop()))
+    check('L6 Stop on the failed popup (everything bought) -> Back, stopped',
+          acts(win) == ['back'] and bot.outcome == 'stopped' and clean(win), f'{acts(win)} {bot.result}')
+    win = fail_popup()
+    paused = []
+    bot, logs = run(win, until=lambda w, b: b.paused and not paused.append(True), timeout=10,
+                    setup=preset(then=lambda b: b.request_pause()))
+    check('L6 Pause on the failed popup (everything bought) -> Back, paused on the forge',
+          acts(win) == ['back'] and paused and clean(win), f'{acts(win)} {bot.result}')
+    win = FakeWindow(retry_dialog='fade', dialog_fade=30.0, **LOST2)
+    bot, logs = run(win, until=lambda w, b: w.state == 'retry_confirm', timeout=30)
+    check('L6 Stop while the confirm dialog is open -> no Confirm, stopped',
+          acts(win)[-1:] == ['retry'] and bot.outcome == 'stopped' and clean(win), f'{acts(win)} {bot.result}')
+
+    # L7) Hết giờ trên popup thua khi đã mua hết: Back, rồi done_time
+    win = fail_popup()
+    bot, logs = run(win, timeout=10, setup=preset(), max_minutes=0.0001)
+    check('L7 time limit on the failed popup -> Back, done',
+          acts(win) == ['back'] and bot.outcome == 'done' and clean(win), f'{acts(win)} {bot.result}')
+
+    # L8) Thua 10 lần liên tiếp: Back lần thứ 10 rồi dừng báo lỗi, bộ đếm hiện 10, không đánh lần 11. Thua, thắng, thua
+    # (chuỗi thua đếm lại sau khi thắng): không dừng
+    shown = []
+    win = FakeWindow(dots=4, lit=True, outcomes=('failed',) * forge.LOSS_STREAK_MAX + ('success',), cards=LOCKED,
+                     countdown=0.2, run_for=0.3)
+    bot, logs = run(win, timeout=60, on_update=lambda b: shown.append(b.challenge_fails))
+    a = acts(win)
+    check(f'L8 {forge.LOSS_STREAK_MAX} losses in a row -> Back on the last, stop with an error, counter shows 10',
+          bot.outcome == 'failed' and t('err_challenge_lost_streak', n=forge.LOSS_STREAK_MAX) in bot.result
+          and bot.challenge_fails == forge.LOSS_STREAK_MAX and forge.LOSS_STREAK_MAX in shown
+          and a.count('back') == 2 and a.count('retry') == forge.LOSS_STREAK_MAX - 2 and a.count('challenge_label') == 2
+          and a[-1] == 'back' and win.outcomes == ['success'] and clean(win), f'{a} {shown[-3:]} {bot.result}')
+    saved_max = forge.LOSS_STREAK_MAX
+    forge.LOSS_STREAK_MAX = 3
+    try:
+        win = FakeWindow(dots=4, lit=True, outcomes=('failed', 'failed', 'success') * 2, cards=LOCKED, countdown=0.2,
+                         run_for=0.3, win_rearm=True)
+        # dừng ngay khi thắng lần 2 (không chờ màn Rèn: win_rearm làm bot đánh tiếp chỉ ~30 ms sau tap_close, nhịp hỏi
+        # 50 ms của run() có thể lỡ rồi chạy tới hết timeout)
+        bot, logs = run(win, until=lambda w, b: b.challenges >= 2, timeout=40)
+    finally:
+        forge.LOSS_STREAK_MAX = saved_max
+    a = acts(win)
+    check('L8 2 losses, a win, 2 losses (limit 3) -> no stop, streak counted again after the win',
+          bot.outcome == 'stopped' and bot.challenge_fails == 4 and bot.challenges == 2 and a.count('back') == 2
+          and a.count('retry') == 2 and clean(win), f'{a} {bot.result}')
+
+    # L9) Không kẹt: sau khi thua, xem bảng dù Upgrade đang chờ UPGRADE_COOLDOWN; lần xem mua được thẻ cuối có giá ->
+    # xem lại -> đã mua hết -> đánh (nút Upgrade không có mũi tên)
+    bot = ForgeBot(FakeWindow(dots=4), Settings(), on_log=lambda m, _l: None, vision=VISION)
+    frame = c.main_frame(badge=False, dots=4)
+    bot._after_loss, bot._cool['upgrade'] = True, time.time() + 60
+    jobs = []
+    for verdict, unsure, cool in (('due', 0, True), ('priced', 0, True), ('priced', 0, False), ('unsure', 1, True),
+                                  ('unsure', 1, False), ('unsure', 2, False), ('bought', 0, True)):
+        bot._verdict, bot._unsure_checks = verdict, unsure
+        bot._cool['upgrade'] = time.time() + 60 if cool else 0.0
+        job = bot.next_job(frame)
+        jobs.append(getattr(job, '__name__', None))
+    check('L9 next_job after a loss: due/priced/unsure checks, Challenge only when bought or unsure twice',
+          jobs == ['open_upgrade', None, 'open_upgrade', None, 'open_upgrade', 'challenge', 'challenge'], str(jobs))
+    win = FakeWindow(dots=4, lit=True, outcomes=('failed', 'success'), cards=[(1, 1)] + LOCKED[:6], badge_off=True,
+                     **FAST_FIGHT)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30,
+                    setup=lambda b: b._cool.__setitem__('upgrade', time.time() + 600))
+    a = acts(win)
+    check('L9 loss while Upgrade cools down: check opens anyway, buys the last card, re-check, fight, win',
+          a == ['challenge_label', 'challenge_btn', 'back', 'upgrade_btn', 'buy 1', 'close_upgrade', 'upgrade_btn',
+                'close_upgrade', 'challenge_label', 'challenge_btn', 'confirm', 'tap_close'] and bot.challenges == 1
+          and clean(win), f'{a} {win.violations} {bot.result}')
+
+    # L10) Tắt Challenge sau khi bắt đầu trên popup thua: Back, không ép mở bảng Upgrade (tắt Mua nâng cấp: 10b / 10c)
+    win = FakeWindow(state='challenge_failed', dots=4, cards=LOCKED)
+    bot, logs = run(win, timeout=3.0, challenge=False)
+    check('L10 Challenge off, started on a failed popup -> Back only, no forced Upgrade open',
+          acts(win) == ['back'] and bot._after_loss and clean(win), f'{acts(win)} {bot.result}')
+
+    # L11) Lượt xem bảng bị Dừng / Tạm dừng / popup ngắt: kết luận giữ nguyên; mua xong rồi popup hiện -> 'due'
+    win = FakeWindow(state='upgrade', cards=LOCKED)
+    bot, logs = run(win, timeout=10, setup=preset('unsure', 1, then=lambda b: b.stop()))
+    check('L11 check interrupted by Stop -> verdict unchanged',
+          acts(win) == ['close_upgrade'] and (bot._verdict, bot._unsure_checks) == ('unsure', 1)
+          and not bot.cooling('upgrade'), f'{acts(win)} {bot._verdict} {bot._unsure_checks} {bot.result}')
+    win = FakeWindow(state='upgrade', cards=LOCKED)
+    bot, logs = run(win, until=lambda w, b: b.paused, timeout=10, setup=preset('unsure', 1,
+                                                                             then=lambda b: b.request_pause()))
+    check('L11 check interrupted by Pause -> verdict unchanged',
+          acts(win) == ['close_upgrade'] and (bot._verdict, bot._unsure_checks) == ('unsure', 1),
+          f'{acts(win)} {bot._verdict} {bot._unsure_checks} {bot.result}')
+    win = FakeWindow(state='upgrade', cards=LOCKED)
+    threading.Timer(0.2, lambda: setattr(win, 'state', 'crafting')).start()
+    at_close = []
+    bot, logs = run(win, until=lambda w, b: 'tap_close' in acts(w) and not at_close.append((b._verdict,
+                                                                                           b._unsure_checks)),
+                    timeout=10, setup=preset('unsure', 1))
+    check('L11 check interrupted by a popup -> verdict unchanged', at_close[:1] == [('unsure', 1)],
+          f'{acts(win)} {at_close} {bot.result}')
+    win = FakeWindow(state='upgrade', cards=[(1, 1)] + LOCKED[:6], popup_on={'buy 1': ('crafting', 0)})
+    at_close = []
+    bot, logs = run(win, until=lambda w, b: 'tap_close' in acts(w) and not at_close.append((b._verdict,
+                                                                                           b._unsure_checks)),
+                    timeout=10, setup=preset('priced'))
+    check("L11 purchase, then a popup -> verdict 'due'", acts(win)[:2] == ['buy 1', 'tap_close']
+          and at_close[:1] == [('due', 0)], f'{acts(win)} {at_close} {bot.result}')
+
+    # L12) Forge Level Up sau khi thua: xem lại bảng Upgrade (thẻ mới mở); chưa thua thì không
+    win = FakeWindow(state='levelup', cards=LOCKED)
+    bot, logs = run(win, until=lambda w, b: 'close_upgrade' in acts(w), timeout=15, setup=preset())
+    check('L12 level-up popup after a loss -> close it, check the Upgrade panel again',
+          acts(win) == ['tap_close', 'upgrade_btn', 'close_upgrade'] and bot._verdict == 'bought' and clean(win),
+          f'{acts(win)} {bot._verdict} {bot.result}')
+    win = FakeWindow(state='levelup', cards=LOCKED)
+    bot, logs = run(win, timeout=2.0)
+    check('L12 level-up popup with no loss -> close it only', acts(win) == ['tap_close'], f'{acts(win)} {bot.result}')
+
+    # L14) upgrades_left luôn None (không chắc): xem bảng 2 lần rồi vẫn đánh; thua thì Back, không bao giờ Retry
+    class UnsureVision(forge.Vision):
+        def upgrades_left(self, img):
+            return None
+    win = FakeWindow(**LOST2)
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=40,
+                    vision=UnsureVision())
+    a = acts(win)
+    check('L14 unsure panel: 2 checks, then fight; a loss gets Back, never Retry',
+          a.count('back') == 2 and 'retry' not in a and a.count('upgrade_btn') == 4 and bot.challenges == 1
+          and logged_count(logs, t('log_upgrades_unsure', mins=f'{forge.UPGRADE_COOLDOWN / 60:g}')) == 2
+          and logged_count(logs, t('log_upgrades_unsure_fight')) == 2 and clean(win), f'{a} {bot.result}')
+finally:
+    forge.CHALLENGE_RETRY, forge.UPGRADE_COOLDOWN, forge.ARROW_LOOK = saved_times
+
+# 31) Nút Retry: chỉ bấm trên popup thua, chỉ khi đúng thật (retry_ok: đã Back từ lần thắng gần nhất, rồi đã xem bảng
+# Upgrade, không còn thẻ có giá); không bao giờ bấm Retry của màn đang đánh (bài L13)
+retry_taps = [(i, st, p) for i, w in enumerate(WINDOWS) for st, p in w.taps
+              if in_retry(p) and (st, p) not in w.retry_allowed]
+legit = [(i, st, p) for i, w in enumerate(WINDOWS) for st, p in w.retry_allowed]
+check('Retry only when every upgrade is bought, only on the failed popup, never on the battle screen',
+      not retry_taps and legit and all(st == 'challenge_failed' for _, st, _ in legit) and len(WINDOWS) >= 30
+      and sum(len(w.taps) for w in WINDOWS) > 100,
+      f'{retry_taps} ({len(legit)} allowed, {len(WINDOWS)} windows, {sum(len(w.taps) for w in WINDOWS)} taps)')
+# chính phép kiểm trên bắt được cú bấm vào Retry (cửa sổ thử, không tính vào WINDOWS): màn đánh, popup thua chưa có lần
+# Back nào, popup thua khi còn thẻ có giá
 probe = []
-for state, point in (('run', (91, 491)), ('challenge_failed', (529, 390))):
-    pw = FakeWindow(state=state)
+for state, point, kw in (('run', (91, 491), {}), ('challenge_failed', (529, 390), {}),
+                         ('challenge_failed', forge.RETRY_BTN, dict(cards=[(1, 1)] + LOCKED))):
+    pw = FakeWindow(state=state, **kw)
+    pw.lost_since_win = pw.checked_since_back = bool(kw)
     WINDOWS.remove(pw)
     try:
         pw.click(*point)
     except AssertionError:
         pass
-    probe.append(bool(pw.taps) and in_retry(pw.taps[0][1]) and bool(during_run(pw)) == (state == 'run'))
+    probe.append(bool(pw.taps) and in_retry(pw.taps[0][1]) and not pw.retry_allowed and bool(pw.violations)
+                 and bool(during_run(pw)) == (state == 'run'))
 check('Retry / run-screen tap detector flags taps', all(probe), str(probe))
+
+# 32) wait_for / settle trên giả lập (ADB): khoảng nghỉ giữa hai lần chụp = 0.1 s trừ thời gian chụp (như Secret Shop);
+# cửa sổ Steam nghỉ đủ 0.1 s; giới hạn chờ và thời gian đứng yên giữ nguyên. Đồng hồ giả chỉ tăng trong lúc nghỉ và lúc chụp.
+class _Clock:
+    def __init__(self):
+        self.now, self.naps = 1000.0, []
+
+    def time(self):
+        return self.now
+
+    def wait(self, s):
+        self.naps.append(round(s, 3))
+        self.now += s
+        return False
+
+
+def _poll(adb, capture_ms, use_settle=False):
+    clock = _Clock()
+    bot = ForgeBot.__new__(ForgeBot)
+    bot.adb = adb
+    bot._stop_now = clock
+
+    class _Win:
+        last_capture_ms = capture_ms
+    bot.win = _Win()
+    frame = np.zeros((40, 40, 3), np.uint8)
+
+    def grab(timeout=15.0):
+        clock.now += capture_ms / 1000.0
+        return frame
+    bot.grab = grab
+
+    class _Vision:
+        @staticmethod
+        def screen(img):
+            return 'main'
+    bot.vision = _Vision()
+    real_time = forge.time
+    forge.time = clock
+    try:
+        if use_settle:
+            bot.settle('main', (0, 0, 40, 40), timeout=3.0, hold=0.5)
+        else:
+            bot.wait_for(lambda im: False, 1.0)
+    finally:
+        forge.time = real_time
+    return clock.naps, clock.now - 1000.0
+
+
+_fast, _fast_t = _poll(True, 40.0)
+_slow, _slow_t = _poll(True, 300.0)
+_steam, _steam_t = _poll(False, 40.0)
+_sfast, _sfast_t = _poll(True, 40.0, use_settle=True)
+_ssteam, _ssteam_t = _poll(False, 40.0, use_settle=True)
+check('ADB wait_for / settle nap = interval minus capture time; Steam keeps the full interval; limits unchanged',
+      set(_fast) == {0.06} and _slow == [] and set(_steam) == {0.1} and set(_sfast) == {0.06}
+      and set(_ssteam) == {0.1} and 1.0 <= _fast_t < 1.1 and 1.0 <= _slow_t < 1.3 and 1.0 <= _steam_t < 1.15
+      and 0.5 <= _sfast_t < 0.65 and 0.5 <= _ssteam_t < 0.7,
+      f'{_fast[:2]} {_slow} {_steam[:2]} {_sfast[:2]} {_ssteam[:2]} '
+      f'{_fast_t:.2f}/{_slow_t:.2f}/{_steam_t:.2f}/{_sfast_t:.2f}/{_ssteam_t:.2f}s')
 
 if __name__ == '__main__':
     sys.exit(0 if c.report(results) else 1)

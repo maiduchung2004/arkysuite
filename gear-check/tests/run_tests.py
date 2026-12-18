@@ -507,9 +507,14 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.plan_title.cget('text'), 'Against your target')
         self.assertEqual(a.line1.cget('text'), 'Final score after reforge: 94 (target 85)')
         self.assertEqual(a.advice.cget('text'), 'Good')
+        # 'Good': nhãn trung tính (nền viên thuốc của 'muted', chữ thường), không màu nhấn
+        self.assertEqual((str(a.advice.cget('style')), str(a.pill.cget('style'))), ('Card.fg.Pill.TLabel', 'fg.Pill.TLabel'))
+        self.assertEqual(a.style.lookup('Card.fg.Pill.TLabel', 'foreground'), app.PALETTES['light']['fg'])
+        self.assertEqual(a.style.layout('fg.Pill.TLabel'), a.style.layout('muted.Pill.TLabel'))
         a.target_var.set('55')
         self.wait_calc()
         self.assertEqual(a.advice.cget('text'), 'Great')
+        self.assertEqual(str(a.advice.cget('style')), 'Card.ok.Pill.TLabel')
         # cấp 90: ô Cường hoá khoá ở +15, không reforge nữa
         a.level_box.set('90')
         a.changed()
@@ -656,7 +661,7 @@ class Interface(unittest.TestCase):
         a = self.a
         self.assertEqual(a.score_label.winfo_manager(), 'pack')
         self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
-        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'foreground'), app.PALETTES['light']['disabled'])
+        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'foreground'), app.PALETTES['light']['muted'])
         self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'font'), a.style.lookup('Score.TLabel', 'font'))
         self.assertEqual(a.empty.winfo_manager(), 'pack')
         slaves = a.empty.master.pack_slaves()                               # dòng điểm ở trên, lời nhắc ở dưới
@@ -674,7 +679,7 @@ class Interface(unittest.TestCase):
         """Ô chưa chọn: dòng phụ hiện '—' (không phải '-'), ô chính trống; cả hai chữ mờ ('Unset.Card.TCombobox'), vẫn đọc là
         chưa chọn; chọn rồi thì về 'Card.TCombobox', sai thì vẫn viền đỏ."""
         a, c = self.a, app.PALETTES['light']
-        self.assertEqual(app.NONE, '—')
+        self.assertEqual(app.NO_DATA, '—')
         self.assertEqual(list(a.rows[0]['box'].cget('values'))[0], '—')
         self.assertEqual([r['box'].get() for r in a.rows], ['—'] * 4)
         self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
@@ -691,7 +696,7 @@ class Interface(unittest.TestCase):
         a.changed()
         self.wait_calc()
         self.assertEqual(str(a.rows[2]['box'].cget('style')), 'Bad.Card.TCombobox')
-        a.rows[2]['box'].set(app.NONE)                                      # chọn lại '—': chưa chọn, chữ mờ
+        a.rows[2]['box'].set(app.NO_DATA)                                   # chọn lại '—': chưa chọn, chữ mờ
         a.changed()
         self.wait_calc()
         self.assertIsNone(a.read_item()['subs'][2]['stat'])
@@ -823,7 +828,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(b.target_var.get(), '70')
         self.assertEqual(b.view['state'], 'ok')
         b.clear()
-        self.assertEqual((b.enhance_box.get(), b.main_box.get(), b.rows[0]['box'].get()), ('+0', '', app.NONE))
+        self.assertEqual((b.enhance_box.get(), b.main_box.get(), b.rows[0]['box'].get()), ('+0', '', app.NO_DATA))
         self.assertEqual(b.rarity_box.get(), 'Heroic')                      # Xoá giữ cấp và độ hiếm
         self.assertEqual(b.pill.cget('text'), '● Type an item')
 
@@ -1101,7 +1106,7 @@ class Report(unittest.TestCase):
                 px = b.skin.px
                 self.assertAlmostEqual(b.skin.scale, scale, places=2)
                 self.assertEqual(len(b.icons.frame.pack_slaves()), 5)
-                room = px(app.TOOL_SIZE[0]) - 2 * px(12)            # khung chính cách mép 12 px hai bên
+                room = px(app.TOOL_SIZE[0]) - px(app.MARGIN[0]) - px(app.MARGIN[2])     # lề cửa sổ hai bên
                 for lang in i18n.LANGUAGES:
                     b.set_language(lang)
                     for color, text in (('muted', i18n.t('st_enter')), ('warn', i18n.t('st_check')),

@@ -5,7 +5,7 @@
 - Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (960x540, shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ hiện tại.
 
 Mỗi tool tạo lớp con của GameWindow và đặt các thuộc tính lớp (BASE_W / BASE_H, MIN_SHARP_W, CLICK_HOLD,
-CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR, QUIET_CLEANUP) cùng hàm error(key) để giữ đúng cách chạy riêng của tool.
+CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR) cùng hàm error(key) để giữ đúng cách chạy riêng của tool.
 Module này không gọi SetProcessDpiAwareness (tool tự gọi) và không cần i18n (lỗi tạo qua error(key)).
 Kèm theo: imread / imwrite / imwrite_jpg (đường dẫn tiếng Việt), keep_awake, is_elevated / process_elevated,
 size_text / needs_resize, và phép thử dải báo mất kết nối của game (connection_band / connection_plain, CONN_*).
@@ -268,7 +268,6 @@ class GameWindow:
     CHECK_OFFSCREEN = False                # capture() trả None khi một phần vùng game nằm ngoài màn hình (Secret Shop)
     NO_RECT_ERROR = 'err_no_rect'          # khoá lỗi khi click / cuộn mà không có vùng game (Secret Shop: err_minimized)
     ADMIN_ERROR = 'err_need_admin'         # khoá lỗi khi Windows chặn PostMessage (game chạy bằng quyền admin)
-    QUIET_CLEANUP = True                   # lỗi khi xoá bitmap sau lúc chụp không che lỗi gốc (Draft Helper: False)
 
     def __init__(self, title: str | None = None):
         self.title = title      # tên cửa sổ cố định (thử nghiệm); None: một trong TITLES

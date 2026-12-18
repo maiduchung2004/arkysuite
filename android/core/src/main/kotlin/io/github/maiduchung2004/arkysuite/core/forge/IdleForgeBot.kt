@@ -21,8 +21,8 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Port of forge.py ForgeBot (idle-forge/forge.py class ForgeBot): same jobs, job order (sell, FEVER, Mission, Upgrade,
- * Challenge, Request: Challenge only once no upgrade is left to buy), thresholds, timings and safety rules,
+ * Port of forge.py ForgeBot (idle-forge/forge.py class ForgeBot): same jobs, job order (sell, FEVER, Mission, Request,
+ * Upgrade, Challenge: Challenge only once no upgrade is left to buy), thresholds, timings and safety rules,
  * with the Android differences of the build spec (section 3):
  * - every tap: a fresh frame and the screen check right before it, the jittered point checked against the no-tap
  *   areas of that screen ([ForgeLayout.forbiddenZone]), then Geometry.toDevice, refused outside the content and inside
@@ -40,6 +40,12 @@ import kotlin.random.Random
  * closed, a Challenge result popup gets Back / Confirm, a Challenge in progress is waited for without a tap; any
  * other screen logs wait_forge_main.
  *
+ * After a Challenge loss (forge.py _after_loss, not saved between runs) the Upgrade panel is opened even without an
+ * arrow on the button and [ForgeVision.upgradesLeft] tells whether a card still has a price ([UpgradeVerdict]); the
+ * Challenge is fought again only once every card is bought (or after [UNSURE_FIGHT_AFTER] looks that could not tell).
+ * A loss with every card bought presses Retry (and Confirm on the "Promotion Challenge again?" dialog); any other
+ * loss presses Back; [LOSS_STREAK_MAX] losses in a row stop the run.
+ *
  * [run] returns the [StopReason]; [stopArgs] are its message arguments, [stopDiagPath] the diagnostic frame.
  * Arguments that start with '@' are string resource names :app resolves (Strings.byKey), alone or as a ", " list:
  *  - stop_forge_time_up [minutes]; err_forge_not_forge []; err_forge_screen_changed [@what];
@@ -48,11 +54,11 @@ import kotlin.random.Random
  *  - err_forge_popup_stuck [@screen]; err_forge_sell_failed [];
  *  - err_forge_sell_not_less [items still in the storage];
  *  - err_forge_upgrade_no_change [taps]; err_forge_connection []; err_forge_unknown_popup [];
- *  - err_forge_unknown_screen [secs]; err_forge_challenge_stuck [secs];
+ *  - err_forge_unknown_screen [secs]; err_forge_challenge_stuck [secs]; err_forge_challenge_lost_streak [losses];
  *  - shared: stop_user [], err_touch [secs], err_tap_failed [], err_no_capture [], err_unsupported_screen [],
  *    err_unexpected [exception].
- * "@what" is either a button name kept in English ("Sell All", "FEVER", "Challenge", "Confirm", "Back", "Upgrade",
- * "Tap to close") or "@log_forge_what_*"; "@screen" is "@log_forge_scr_*"; "@zone" is "@log_forge_zone_*".
+ * "@what" is either a button name kept in English ("Sell All", "FEVER", "Challenge", "Confirm", "Back", "Retry",
+ * "Upgrade", "Tap to close") or "@log_forge_what_*"; "@screen" is "@log_forge_scr_*"; "@zone" is "@log_forge_zone_*".
  *
  * Every tap is repeated until it works (user rule 13/12, [tapUntil]): a tap whose effect did not show within the
  * step's wait is sent again only when a fresh frame still passes the same check as the first tap (and nothing the
@@ -88,6 +94,7 @@ class IdleForgeBot(
     @Volatile private var nowFlag = false
     private var stopLogged = false
     private var lastImg: Img? = null
+    private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
     /** Game-wait time not yet applied to the main loop's timers (forge.py _shift). */
     private var shiftMs = 0L
@@ -106,6 +113,21 @@ class IdleForgeBot(
     internal var requestIdle = 0
     /** When the last of those openings was. */
     private var requestIdleAt = 0L
+    // after a Challenge loss (not saved: every run starts again)
+    /** Challenge losses in a row (only a win resets it). */
+    internal var lossStreak = 0
+    /** A loss since the last win. */
+    internal var afterLoss = false
+    /** What the Upgrade panel showed after the loss ([UpgradeVerdict]). */
+    internal var verdict = UpgradeVerdict.DUE
+    /** Looks in a row that ended [UpgradeVerdict.UNSURE]. */
+    internal var unsureChecks = 0
+    /** The verdict line logged since the last loss (not logged twice). */
+    private var verdictLogged: String? = null
+    /** After the Retry tap: the "Promotion Challenge again?" dialog seen before then gets Confirm. */
+    internal var retryUntil = 0L
+    /** Retry was tapped and no result popup showed since. */
+    internal var afterRetry = false
     private val server = ForgeServers.normalize(settings.server)
 
     private val layout: ForgeLayout get() = vision.layout
@@ -146,6 +168,11 @@ class IdleForgeBot(
     private class Taps(val sent: Int, val took: Boolean)
 
     internal enum class Job { SELL, FEVER, MISSION, CHALLENGE, UPGRADE, REQUEST, WAIT_RESTED }
+
+    /** forge _verdict, the Upgrade panel after a loss: DUE (look now, the Upgrade cooldown does not apply), PRICED (a
+     *  card still has a price), UNSURE (no price seen but not sure every card is bought), BOUGHT (every card is
+     *  "Complete" or unlocks at the next level). */
+    internal enum class UpgradeVerdict { DUE, PRICED, UNSURE, BOUGHT }
 
     // ------------------------------------------------------------------ utilities
     private fun now() = io.clock.nowMs()
@@ -210,7 +237,9 @@ class IdleForgeBot(
                 deadline = now() + timeout
                 continue
             }
+            val t0 = now()
             val img = io.frames.grab()
+            lastGrabMs = now() - t0
             if (!io.gate.gameOnTop()) continue          // another app came on top meanwhile: never classify it
             if (img != null) {
                 io.diag.remember(img)
@@ -486,7 +515,8 @@ class IdleForgeBot(
     }
 
     // ------------------------------------------------------------------ waiting
-    /** forge wait_for; time spent waiting for the game does not count against [timeout]. */
+    /** forge wait_for; time spent waiting for the game does not count against [timeout]. The grab already took part
+     *  of [interval] (like ShopBot nap and forge nap on the ADB path). */
     private fun waitFor(timeout: Long, interval: Long = POLL_MS, cond: (Img) -> Boolean): Img? {
         val waited0 = stats.waitedMs
         val deadline = now() + timeout
@@ -494,7 +524,7 @@ class IdleForgeBot(
             val img = grab()
             if (cond(img)) return img
             if (now() > deadline + (stats.waitedMs - waited0)) return null
-            nap(interval)
+            nap(interval - lastGrabMs)
         }
     }
 
@@ -650,11 +680,8 @@ class IdleForgeBot(
             restedWait = true
         }
         if (c.missions && v.missionClaimable(img)) return Job.MISSION
-        // Upgrade before Challenge (user rule 13/12): Challenge only once no upgrade is left to buy (no arrow, or the
-        // Upgrade cooldown says none is affordable), on the first try and after a loss alike
-        if (c.upgrade && !cooling("upgrade") && (v.upgradeBadge(img) || v.upgradeNew(img))) return Job.UPGRADE
-        if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size) return Job.CHALLENGE
-        // lowest priority; the Request button is a left-column point, known only once the layout is locked
+        // Request before Upgrade and Challenge (user choice 17/12); the Request button is a left-column point, known
+        // only once the layout is locked
         if (c.requests && requestIdle > 0 && !layout.provisional && !v.requestDot(img) && !v.requestNew(img)) {
             // the button's dot went away after openings with nothing to claim: waits start over (a new dot opens the popup
             // once REQUEST_COOLDOWN has passed since the last opening, not after the whole doubled wait)
@@ -664,8 +691,37 @@ class IdleForgeBot(
         if (c.requests && !cooling("request") && !requestsDoneToday() && !layout.provisional && (v.requestDot(img) || v.requestNew(img))) {
             return Job.REQUEST
         }
+        // Upgrade before Challenge (user rule 13/12): the first Challenge only once the Upgrade button has no arrow (or
+        // the last opening bought nothing, or upgrades are off); after a loss the Upgrade panel decides ([checkDue])
+        if (c.upgrade && ((!cooling("upgrade") && (v.upgradeBadge(img) || v.upgradeNew(img))) || checkDue())) return Job.UPGRADE
+        if (c.challenge && !cooling("challenge") && v.challengeDots(img) == layout.CHALLENGE_DOTS.size &&
+                (!afterLossChecks() || challengeAllowedAfterLoss())) return Job.CHALLENGE
         return if (restedWait) Job.WAIT_RESTED else null
     }
+
+    /** forge after_loss_checks: "after a loss" mode, with both Upgrade and Challenge on and a loss since the last win. */
+    private fun afterLossChecks(): Boolean = settings.upgrade && settings.challenge && afterLoss
+
+    /** forge check_due: after a loss the Upgrade panel must be opened to see if a card still has a price (even with no
+     *  arrow on the Upgrade button): [UpgradeVerdict.DUE] at once, PRICED / UNSURE (fewer than [UNSURE_FIGHT_AFTER]
+     *  looks) once [UPGRADE_COOLDOWN] is over. */
+    internal fun checkDue(): Boolean {
+        if (!afterLossChecks()) return false
+        if (verdict == UpgradeVerdict.DUE) return true
+        if (verdict == UpgradeVerdict.PRICED || (verdict == UpgradeVerdict.UNSURE && unsureChecks < UNSURE_FIGHT_AFTER)) {
+            return !cooling("upgrade")
+        }
+        return false
+    }
+
+    /** forge challenge_allowed_after_loss: after a loss, fight again only once every upgrade is bought, or after
+     *  [UNSURE_FIGHT_AFTER] looks in a row that could not tell. */
+    private fun challengeAllowedAfterLoss(): Boolean =
+        verdict == UpgradeVerdict.BOUGHT || (verdict == UpgradeVerdict.UNSURE && unsureChecks >= UNSURE_FIGHT_AFTER)
+
+    /** forge retry_mode: a loss now presses Retry (a loss since the last win and every upgrade surely bought). Never
+     *  before the lock (the Retry point is only proven safe on a locked layout). */
+    private fun retryMode(): Boolean = afterLossChecks() && verdict == UpgradeVerdict.BOUGHT && !layout.provisional
 
     private fun doJob(job: Job, img: Img) = when (job) {
         Job.SELL -> sell(img)
@@ -948,23 +1004,30 @@ class IdleForgeBot(
     }
 
     /** The Challenge was pressed (or seen started): the main loop waits for its result, nothing else runs meanwhile. */
-    private fun challengeStarted() {
+    private fun challengeStarted(logIt: Boolean = true) {
         graceUntil = now() + CHALLENGE_WAIT
         challengeStartUntil = now() + CHALLENGE_WAIT
-        log("log_forge_challenge_started")
+        if (logIt) log("log_forge_challenge_started")
     }
 
-    /** forge challenge_result: won -> Confirm; lost -> Back (never Retry), retry after CHALLENGE_RETRY. The first tap
-     *  waits for the popup to stand still (its buttons faded in); a tap the game ignored is sent again while the popup
-     *  is still there and in place ([tapUntil], [RESULT_RETAP_WAIT] apart).
+    /** forge challenge_result: won -> Confirm, the loss count starts over. Lost (each popup counted once, as soon as
+     *  the tap took effect):
+     *  - [retryMode] (a loss since the last win and every upgrade surely bought), not yet the [LOSS_STREAK_MAX]th loss
+     *    in a row, no Stop, time not up, after the lock -> Retry (allow 'retry_popup'); the "Promotion Challenge
+     *    again?" dialog (if it shows) gets Confirm from the main loop within [CHALLENGE_WAIT];
+     *  - else -> Back, fight again after [CHALLENGE_RETRY] at the earliest and (Upgrade on) after a look at the Upgrade
+     *    panel; the [LOSS_STREAK_MAX]th loss in a row stops with err_forge_challenge_lost_streak (after Back).
+     *  The first tap waits for the popup to stand still (its buttons faded in); a tap the game ignored is sent again
+     *  while the popup is still there and in place ([tapUntil], [RESULT_RETAP_WAIT] apart).
      *  A point that fails [guard] is not tapped (false, nothing done); true once the popup was answered. */
     private fun challengeResult(kind: ForgeScreen, guard: ((Pair<Int, Int>) -> Boolean)? = null): Boolean {
         val v = vision
         val l = layout
         val won = kind == ForgeScreen.CHALLENGE_SUCCESS
-        val point = if (won) l.CONFIRM_BTN else l.BACK_BTN
-        if (guard != null && !guard(point)) return false
-        val what = if (won) "Confirm" else "Back"
+        // a guarded (pre-lock) popup never gets Retry: its point is Back / Confirm
+        if (guard != null && !guard(if (won) l.CONFIRM_BTN else l.BACK_BTN)) return false
+        retryUntil = 0L
+        afterRetry = false
         // the first tap only once the row of buttons stood still for POPUP_SETTLE (real run 13/12: Back sent 0.84 s
         // after the popup showed, while it was still opening, was ignored); a popup gone meanwhile: nothing tapped, the
         // main loop looks again
@@ -977,12 +1040,17 @@ class IdleForgeBot(
             trace("result popup ${kind.id} is not at its expected place")
             throw fail(StopReason.UNSUPPORTED_SCREEN, "result_popup_place", null)
         }
+        // decided once the popup stands still (a Stop pressed meanwhile gets Back)
+        val useRetry = !won && retryMode() && lossStreak + 1 < LOSS_STREAK_MAX && !gracefulFlag && !timeUp() && guard == null
+        val point = if (won) l.CONFIRM_BTN else if (useRetry) l.RETRY_BTN else l.BACK_BTN
+        val what = if (won) "Confirm" else if (useRetry) "Retry" else "Back"
+        val allow = if (useRetry) setOf("retry_popup") else emptySet()
         val inPlace = { im: Img -> v.popup(im) == kind && v.resultPopupAligned(im, kind) }
-        val spread = ForgeLayout.SPREAD.getValue(if (won) "confirm_btn" else "back_btn")
+        val spread = ForgeLayout.SPREAD.getValue(if (won) "confirm_btn" else if (useRetry) "retry_btn" else "back_btn")
         val taps = tapUntil(what, tap = { k ->
-            if (k > 1) retap(point, inPlace, what, kind, spread) != null
+            if (k > 1) retap(point, inPlace, what, kind, spread, allow) != null
             else {
-                click(point, inPlace, what, kind, spread)
+                click(point, inPlace, what, kind, spread, allow)
                 true
             }
         }, took = { k -> waitFor(tapWait(k, RESULT_RETAP_WAIT)) { v.popup(it) != kind } != null },
@@ -996,11 +1064,34 @@ class IdleForgeBot(
         challengeStartUntil = 0L
         if (won) {
             stats.challenges++
+            lossStreak = 0
+            afterLoss = false
+            verdict = UpgradeVerdict.DUE
+            unsureChecks = 0
             log("log_forge_challenge_won", listOf(stats.challenges.toString()), Level.BUY)
+        } else if (useRetry) {
+            stats.challengeFails++
+            lossStreak++
+            retryUntil = now() + CHALLENGE_WAIT
+            afterRetry = true
+            challengeStarted(logIt = false)                 // last: no other job until the fight starts again
+            log("log_forge_challenge_lost_retry", listOf(stats.challengeFails.toString(), lossStreak.toString()), Level.WARN)
         } else {
             stats.challengeFails++
+            lossStreak++
+            afterLoss = true
+            verdictLogged = null
+            if (settings.upgrade) {
+                verdict = UpgradeVerdict.DUE
+                unsureChecks = 0
+            }
             cool["challenge"] = now() + CHALLENGE_RETRY
-            log("log_forge_challenge_lost", listOf(stats.challengeFails.toString(), g(CHALLENGE_RETRY / 1000.0)), Level.WARN)
+            log("log_forge_challenge_lost", listOf(stats.challengeFails.toString(), lossStreak.toString(),
+                g(CHALLENGE_RETRY / 1000.0)), Level.WARN)
+            if (lossStreak >= LOSS_STREAK_MAX) {
+                emit()                                      // the counters show all LOSS_STREAK_MAX losses before the stop
+                throw fail(StopReason.FORGE_CHALLENGE_LOST_STREAK, "challenge_lost_streak", null, listOf(LOSS_STREAK_MAX.toString()))
+            }
         }
         emit()
         return true
@@ -1267,12 +1358,13 @@ class IdleForgeBot(
         return true
     }
 
-    /** forge open_upgrade: the Upgrade button only opens the panel; still the forge with the badge after
-     *  [UPGRADE_OPEN_WAIT] -> tapped again ([tapUntil]). */
+    /** forge open_upgrade: the Upgrade button only opens the panel (an arrow / "N" badge on the button, or after a
+     *  loss [checkDue]); still the forge with the badge (or the panel still due) after [UPGRADE_OPEN_WAIT] -> tapped
+     *  again ([tapUntil]). */
     private fun openUpgrade() {
         val v = vision
         pauseBefore(SETTLE_DEFAULT)
-        val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && (v.upgradeBadge(im) || v.upgradeNew(im)) }
+        val ready = { im: Img -> v.screen(im) == ForgeScreen.MAIN && (v.upgradeBadge(im) || v.upgradeNew(im) || checkDue()) }
         val spread = ForgeLayout.SPREAD.getValue("upgrade_btn")
         var seen = Seen(null, null)
         val taps = tapUntil("Upgrade", tap = { k ->
@@ -1294,9 +1386,14 @@ class IdleForgeBot(
         upgradePass()
     }
 
-    /** forge upgrade_pass: buy the leftmost card with an orange arrow until none is left, scroll once, close. */
+    /** forge upgrade_pass: buy the leftmost card with an orange arrow until none is left, scroll once, close. After a
+     *  loss ([afterLossChecks]) [ForgeVision.upgradesLeft] is read on the first still frame with no arrow (r1), on a
+     *  fresh frame after [ARROW_LOOK] (r2) and on the still frame after the drag (r3) to tell if a card still has a
+     *  price ([setVerdict]); every purchase sets [UpgradeVerdict.DUE] (look again at once). */
     private fun upgradePass() {
         val v = vision
+        val verdictOn = afterLossChecks()
+        val reads = mutableListOf<Boolean?>()               // r1, r2, r3 (after a loss)
         var bought = 0
         var scrolled = false
         var interrupted = false
@@ -1327,8 +1424,15 @@ class IdleForgeBot(
             arrows = arrows.filter { layout.priceTapInPanel(it.first) }
             if (arrows.isEmpty()) {
                 if (scrolled) {
+                    if (verdictOn) panelRead(img!!, reads)      // r3: the still frame after the drag
                     exhausted = false
                     break
+                }
+                if (verdictOn) {
+                    panelRead(img!!, reads)                 // r1: the first still frame with no arrow
+                    val again = grab()                      // r2: a fresh frame, after ARROW_LOOK
+                    if (v.screen(again) != ForgeScreen.UPGRADE) return      // a popup: the main loop handles it
+                    panelRead(again, reads)
                 }
                 scrollCards()
                 scrolled = true
@@ -1385,6 +1489,10 @@ class IdleForgeBot(
             val last = after
             if (settled && last != null && v.screen(last) == ForgeScreen.UPGRADE) ready = last
             bought++
+            if (verdictOn) {                                // just bought: look at the panel again at once (even if a
+                verdict = UpgradeVerdict.DUE                // popup shows)
+                unsureChecks = 0
+            }
             stats.upgrades++
             log("log_forge_upgraded", listOf(stats.upgrades.toString()))
             emit()
@@ -1393,9 +1501,60 @@ class IdleForgeBot(
         if (exhausted) log("log_forge_upgrade_cap", listOf(MAX_UPGRADE_TAPS.toString()), Level.WARN)
         if (bought == 0 && !interrupted) {
             cool["upgrade"] = now() + UPGRADE_COOLDOWN
-            log("log_forge_upgrade_none", listOf(g(UPGRADE_COOLDOWN / 60_000.0)))
+            if (verdictOn) setVerdict(reads)
+            else log("log_forge_upgrade_none", listOf(g(UPGRADE_COOLDOWN / 60_000.0)))
         }
         closeUpgrade()
+    }
+
+    /** forge panel_read: one [ForgeVision.upgradesLeft] read (true / false / null) after a loss, added to [reads]. A
+     *  priced card seen while the verdict is BOUGHT or UNSURE: PRICED at once (a wrong verdict mends itself). */
+    private fun panelRead(img: Img, reads: MutableList<Boolean?>): Boolean? {
+        val left = vision.upgradesLeft(img)
+        reads.add(left)
+        trace("upgrade panel read r${reads.size}: $left")
+        if (left == true && (verdict == UpgradeVerdict.BOUGHT || verdict == UpgradeVerdict.UNSURE)) {
+            verdict = UpgradeVerdict.PRICED
+            unsureChecks = 0
+        }
+        return left
+    }
+
+    /** forge set_verdict: end of a look at the panel after a loss with nothing bought and no interruption: a true read
+     *  -> PRICED; r1, r2 and r3 all false -> BOUGHT (the next loss presses Retry); else UNSURE ([UNSURE_FIGHT_AFTER]
+     *  in a row: fight anyway, a loss presses Back). The line is logged only when it differs from the one logged since
+     *  the last loss. */
+    private fun setVerdict(reads: List<Boolean?>) {
+        val stage: String
+        val key: String
+        var args = emptyList<String>()
+        if (reads.any { it == true }) {
+            verdict = UpgradeVerdict.PRICED
+            unsureChecks = 0
+            stage = "priced"
+            key = "log_forge_upgrades_left"
+        } else if (reads.size >= 3 && reads.all { it == false }) {
+            verdict = UpgradeVerdict.BOUGHT
+            unsureChecks = 0
+            stage = "bought"
+            key = "log_forge_upgrades_all_bought"
+        } else {
+            verdict = UpgradeVerdict.UNSURE
+            unsureChecks++
+            if (unsureChecks < UNSURE_FIGHT_AFTER) {
+                stage = "unsure"
+                key = "log_forge_upgrades_unsure"
+                args = listOf(g(UPGRADE_COOLDOWN / 60_000.0))
+            } else {
+                stage = "unsure_fight"
+                key = "log_forge_upgrades_unsure_fight"
+            }
+        }
+        trace("upgrade verdict $verdict (reads $reads, unsure $unsureChecks)")
+        if (stage != verdictLogged) {
+            verdictLogged = stage
+            log(key, args)
+        }
     }
 
     /** forge close_upgrade: tap the empty space above the panel, check the forge is back; still the panel after
@@ -1556,6 +1715,33 @@ class IdleForgeBot(
         return if (keys.isEmpty()) "@log_forge_job_none" else keys.joinToString(", ") { "@log_forge_job_$it" }
     }
 
+    /** The "Promotion Challenge again?" dialog after Retry, lit: tap Confirm while it stays lit; still lit after
+     *  [RESULT_RETAP_WAIT] -> tapped again ([tapUntil]); gone -> the fight starts again ([challengeStarted], not
+     *  logged as a new Challenge). Dimmed or gone right before the first tap: nothing tapped, the main loop looks again
+     *  ([Redo] when it shows a screen the loop handles). A re-tap not sent because the dialog is fading: the Confirm
+     *  took (late). */
+    private fun retryConfirm() {
+        val v = vision
+        val lit = { im: Img -> v.retryConfirm(im) == RetryAsk.LIT }
+        val spread = ForgeLayout.SPREAD.getValue("retry_confirm")
+        val point = layout.RETRY_CONFIRM_BTN
+        try {
+            tapUntil("Confirm", tap = { k ->
+                if (k > 1) retap(point, lit, "Confirm", ForgeScreen.COVERED, spread) != null
+                else {
+                    click(point, lit, "Confirm", ForgeScreen.COVERED, spread, skip = { im -> !lit(im) })
+                    true
+                }
+            }, took = { k -> waitFor(tapWait(k, RESULT_RETAP_WAIT)) { v.retryConfirm(it) == null } != null },
+                noEffect = { n -> throw fail(StopReason.FORGE_NO_EFFECT, "retry_confirm", null, listOf("Confirm", n.toString())) })
+        } catch (e: Skipped) {
+            return                                          // the dialog dimmed / closed right before the tap: look again
+        }
+        retryUntil = 0L
+        challengeStarted(logIt = false)
+        log("log_forge_retry_confirm")
+    }
+
     private fun timeUp(): Boolean =
         settings.maxMinutes > 0 && stats.elapsedMs(io.clock) >= settings.maxMinutes * 60_000.0
 
@@ -1579,6 +1765,7 @@ class IdleForgeBot(
                 runSince = runSince?.plus(shift)
                 if (graceUntil != 0L) graceUntil += shift
                 if (challengeStartUntil != 0L) challengeStartUntil += shift
+                if (retryUntil != 0L) retryUntil += shift
             }
             val s = v.screen(img)
             stats.screen = s?.id ?: "unknown"
@@ -1608,6 +1795,8 @@ class IdleForgeBot(
             try { when {
                 s in ForgeScreen.RESULTS -> {
                     idleLogged = false
+                    retryUntil = 0L                         // the fight after Retry ended: no dialog is waited for
+                    afterRetry = false
                     challengeResult(s!!)
                 }
                 s in ForgeScreen.RUNNING -> {
@@ -1623,12 +1812,21 @@ class IdleForgeBot(
                 s in ForgeScreen.POPUPS -> {
                     idleLogged = false
                     closePopup(s!!)
+                    if (s == ForgeScreen.LEVELUP && afterLoss) {
+                        verdict = UpgradeVerdict.DUE        // a forge level up opens new cards: look at the panel again
+                        unsureChecks = 0
+                    }
                 }
                 s == ForgeScreen.UPGRADE -> {
                     idleLogged = false
                     if (settings.upgrade) upgradePass() else closeUpgrade()
                 }
                 s == ForgeScreen.MAIN -> {
+                    if (afterRetry) {
+                        // Retry was pressed and the forge came back without a result popup (the fight did not start
+                        // within CHALLENGE_WAIT, or it started and left): no guess, stop
+                        throw fail(StopReason.FORGE_UNEXPECTED, "after_retry", img, listOf("Retry", scr(ForgeScreen.MAIN)))
+                    }
                     if (timeUp()) throw Finished()
                     val job = nextJob(img)
                     if (job != null) {
@@ -1646,6 +1844,18 @@ class IdleForgeBot(
                     val t = now()
                     if (unknownSince == null) unknownSince = t
                     if (!io.gate.gameOnTop()) continue      // another app: grab() waits, nothing is concluded
+                    // the "Promotion Challenge again?" dialog (screen() reads COVERED): Confirm only within
+                    // CHALLENGE_WAIT after the Retry tap; showing / fading: wait; outside that time an unknown popup as before
+                    val ask = if (t < retryUntil) v.retryConfirm(img) else null
+                    if (ask != null) {
+                        unknownSince = null
+                        if (ask == RetryAsk.FADING) {
+                            nap(LOOP_SLEEP)
+                            continue
+                        }
+                        retryConfirm()
+                        continue
+                    }
                     if (s == ForgeScreen.COVERED && t - unknownSince!! > UNKNOWN_POPUP_WAIT) {
                         throw fail(StopReason.FORGE_UNKNOWN_POPUP, "unknown_popup", img)
                     } else if (s == null && t - unknownSince!! > UNKNOWN_WAIT && t >= graceUntil) {
@@ -1749,6 +1959,11 @@ class IdleForgeBot(
         const val ARROW_LOOK = 800L
         const val UPGRADE_COOLDOWN = 120_000L
         const val CHALLENGE_COOLDOWN = 300_000L
+        /** forge LOSS_STREAK_MAX: Challenge losses in a row (only a win resets the count): Back, then stop. */
+        const val LOSS_STREAK_MAX = 10
+        /** forge UNSURE_FIGHT_AFTER: looks at the Upgrade panel in a row that could not tell if every card is bought
+         *  (no price seen): fight the Challenge anyway (a loss then presses Back). */
+        const val UNSURE_FIGHT_AFTER = 2
         /** Request: nothing to claim, the dots stayed after the tap, or claimed with cards still unfinished -> look again
          *  after this long (the button's dot can stay after a claim on a phone). */
         const val REQUEST_COOLDOWN = 300_000L

@@ -320,6 +320,7 @@
     <string name="err_forge_unknown_popup">An unknown popup is open over the forge: stopped without tapping it.</string>
     <string name="err_forge_unknown_screen">Unknown screen for more than %1$s s: stopped.</string>
     <string name="err_forge_challenge_stuck">The Challenge screen stayed for more than %1$s s without a result: stopped.</string>
+    <string name="err_forge_challenge_lost_streak">Lost the Challenge %1$s times in a row: stopped.</string>
     <string name="log_forge_begin">Started: %1$s. With nothing to do, the tool checks again every %2$s s.</string>
     <string name="log_forge_time_limit">Stops after %1$s min.</string>
     <string name="log_forge_idle">Nothing to do: checking again every %1$s s.</string>
@@ -332,7 +333,13 @@
     <string name="log_forge_upgrade_none">No card can be upgraded now: trying again in %1$s min.</string>
     <string name="log_forge_challenge_started">Pressed Challenge: waiting for the result (the tool taps nothing during the Challenge).</string>
     <string name="log_forge_challenge_won">Challenge won (time %1$s): pressed Confirm.</string>
-    <string name="log_forge_challenge_lost">Challenge lost (time %1$s): pressed Back. Trying again in %2$s s, once all upgrades are bought.</string>
+    <string name="log_forge_challenge_lost">Challenge lost (time %1$s, %2$s in a row): pressed Back. Fighting again in %3$s s at the earliest.</string>
+    <string name="log_forge_challenge_lost_retry">Challenge lost (time %1$s, %2$s in a row): every upgrade is bought, pressed Retry.</string>
+    <string name="log_forge_retry_confirm">The game asked to confirm Retry: pressed Confirm.</string>
+    <string name="log_forge_upgrades_left">Some upgrade cards still have a price: buying them when there is enough money, then fighting the Challenge again.</string>
+    <string name="log_forge_upgrades_all_bought">Every upgrade is bought (cards are Complete or unlock at the next level): if the next Challenge is lost, the tool presses Retry.</string>
+    <string name="log_forge_upgrades_unsure">Could not tell if every upgrade is bought: looking again in %1$s min before the next Challenge.</string>
+    <string name="log_forge_upgrades_unsure_fight">No upgrade card shows a price, but the tool could not confirm every card is bought: fighting the Challenge again; if it is lost, the tool presses Back.</string>
     <string name="log_forge_challenge_not_lit">All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press it, looking again in %1$s min.</string>
     <string name="log_forge_mission">Claimed a Mission reward (time %1$s).</string>
     <string name="log_forge_request">Claimed the finished Requests (time %1$s).</string>

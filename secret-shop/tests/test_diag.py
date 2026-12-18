@@ -21,6 +21,42 @@ def run_bot(diagnostics):
     return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
 
 
+def banner_case(covered, unread, stop_at=None):
+    """read_steady(0) trên ảnh shop thật, đồng hồ giả: `covered` lần đọc đầu không thấy icon vàng / Skystone (banner che
+    thanh trên), `unread` lần đọc đầu không ra số (mỗi lần tốn 1,5 s). `stop_at`: bấm Dừng khi đồng hồ giả tới giây đó.
+    Trả về (số đọc được / None / 'stopped', số dòng cảnh báo wait_banner, số giây giả đã trôi, bot)."""
+    from unittest import mock
+    logs = []
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, lv='info': logs.append((lv, m)),
+                        diagnostics=False)
+    clock = {'t': 0.0, 'reads': 0}
+    orig_read, orig_boxes = bot.vision.read_resource, bot.vision.resource_boxes
+
+    def read(im, which, expected=None):
+        clock['reads'] += 1
+        if clock['reads'] <= unread:
+            clock['t'] += 1.5
+            return None
+        return orig_read(im, which, expected)
+
+    def boxes(im):
+        return (None, None) if clock['reads'] <= covered else orig_boxes(im)
+
+    def nap(secs):
+        clock['t'] += secs
+        if stop_at is not None and clock['t'] >= stop_at:
+            bot.stop()
+    bot.vision.read_resource, bot.vision.resource_boxes, bot.nap = read, boxes, nap
+    with mock.patch.object(e7bot.time, 'time', side_effect=lambda: clock['t']):
+        try:
+            got = bot.read_steady(0, timeout=4.0)
+        except e7bot.StopRequested:
+            got = 'stopped'
+    waits = sum(lv == 'warn' and e7bot.t('wait_banner') in m for lv, m in logs)
+    return got, waits, clock['t'], bot
+
+
 def main():
     results = []
     # 09/12: bỏ công tắc "Lưu ảnh chẩn đoán", tool luôn lưu (app tạo ShopBot không truyền diagnostics); quét thử thì không
@@ -157,27 +193,16 @@ def main():
     results.append(('grab() chụp chậm > 500ms ghi dòng [slow] capture= vào run_*.log',
                     '[slow] capture=' in slow_text, slow_text[-200:]))
 
-    banner_logs = []
-    b_win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
-    b_bot = e7bot.ShopBot(b_win, e7bot.Limits(), {'friendship': True},
-                          log=lambda m, lv='info': banner_logs.append((lv, m)), diagnostics=False)
-    reads = {'n': 0}
-    orig_read = b_bot.vision.read_resource
-    def fake_read(im, which, expected=None):
-        reads['n'] += 1
-        if reads['n'] <= 4:
-            fake_t['v'] += 1.5
-            return None
-        return orig_read(im, which, expected)
-    fake_t = {'v': 0.0}
-    b_bot.vision.read_resource = fake_read
-    b_bot.nap = lambda s: fake_t.__setitem__('v', fake_t['v'] + s)
-    from unittest import mock
-    with mock.patch.object(e7bot.time, 'time', side_effect=lambda: fake_t['v']):
-        got_bal = b_bot.read_steady(0, timeout=4.0)
-    results.append(('read_steady tự chờ thêm khi shop còn bên dưới (banner che thanh trên)',
-                    got_bal is not None and any(lv == 'warn' for lv, _ in banner_logs) and b_bot.stats.status is None,
-                    f'bal={got_bal} logs={banner_logs} status={b_bot.stats.status}'))
+    got, waits, secs, b_bot = banner_case(covered=4, unread=4)
+    results.append(('read_steady: banner che icon trên thanh trên -> chờ thêm một lần, đọc được khi banner tắt',
+                    got is not None and waits == 1 and b_bot.stats.status is None, f'bal={got} cảnh báo={waits}'))
+    got, waits, secs, _ = banner_case(covered=0, unread=10_000)
+    results.append(('read_steady: thấy icon mà số không đọc được -> không chờ thêm, không báo banner',
+                    got is None and waits == 0 and secs < 4.0 + 1.5 + 0.5, f'bal={got} cảnh báo={waits} {secs:.2f}s'))
+    got, waits, secs, b_bot = banner_case(covered=10_000, unread=10_000, stop_at=6.0)
+    results.append(('read_steady: bấm Dừng trong lúc chờ banner -> dừng ngay, không chờ hết 8 s',
+                    got == 'stopped' and waits == 1 and secs < 7.0 and b_bot.stats.status is None,
+                    f'{got} cảnh báo={waits} {secs:.2f}s status={b_bot.stats.status}'))
     return report(results)
 
 

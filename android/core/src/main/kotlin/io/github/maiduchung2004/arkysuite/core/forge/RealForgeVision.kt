@@ -10,6 +10,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -486,14 +487,97 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             val px0 = max(0, lx + x0); val px1 = min(img.width, lx + x0 + tw)
             val py0 = max(0, ly + y0); val py1 = min(img.height, ly + y0 + th)
             val n = max(0, px1 - px0) * max(0, py1 - py0)
-            if (n > 0 && orangeCountInRect(img, px0, py0, px1, py1).toDouble() / n > ForgeLayout.ARROW_ORANGE) {
+            // a real arrow is orange (not text or an icon of the same shape) with a yellow core (not the red price text
+            // of a card without enough gold): forge.py price_arrows, the green sum compared as integers
+            val (orange, green) = orangeGreenInRect(img, px0, py0, px1, py1)
+            if (n > 0 && orange.toDouble() / n > ForgeLayout.ARROW_ORANGE && green >= ForgeLayout.ARROW_GREEN.toLong() * orange) {
                 points.add(Pair(lx + x0 + tw / 2, ly + y0 + th / 2))
             }
-            for (y in max(0, ly - th) until min(mh, ly + th)) {
-                for (x in max(0, lx - 60) until min(mw, lx + 60)) res[y * mw + x] = -1f
-            }
+            clearPeak(res, mw, mh, lx, ly, th)
         }
         return points.sortedWith(compareBy({ it.first }, { it.second }))
+    }
+
+    /** Clears the match map around the peak at ([lx], [ly]): [ForgeLayout.PRICE_PEAK_GAP] in x, the template height in y
+     *  (forge.py price_arrows / _row_hits). */
+    private fun clearPeak(res: FloatArray, mw: Int, mh: Int, lx: Int, ly: Int, th: Int) {
+        val gap = ForgeLayout.PRICE_PEAK_GAP
+        for (y in max(0, ly - th) until min(mh, ly + th)) {
+            for (x in max(0, lx - gap) until min(mw, lx + gap)) res[y * mw + x] = -1f
+        }
+    }
+
+    /** forge _row_hits: x centres of the matches of template [name] scoring at least [threshold] along the price row,
+     *  at least [ForgeLayout.PRICE_PEAK_GAP] apart like [priceArrows], left to right. */
+    private fun rowHits(img: Img, name: String, threshold: Double): List<Int> {
+        val region = layout.PRICE_ROW_REGION
+        val tmpl = assets[name]
+        val map = Ncc.matchMap(img, tmpl, region)
+        if (map.data.isEmpty()) return emptyList()
+        val res = map.data
+        val xs = ArrayList<Int>()
+        while (true) {
+            var mx = Float.NEGATIVE_INFINITY
+            var bi = 0
+            for (i in res.indices) if (res[i] > mx) { mx = res[i]; bi = i }
+            if (mx < threshold) break
+            val lx = bi % map.width
+            xs.add(lx + region.x0 + tmpl.width / 2)
+            clearPeak(res, map.width, map.height, lx, bi / map.width, tmpl.height)
+        }
+        return xs.sorted()
+    }
+
+    /**
+     * forge upgrades_left. Only matches whose centre lies in [ForgeLayout.UPGRADE_PANEL_X] count. Any price coin or
+     * orange arrow: true. Otherwise each padlock / "Complete" gives a card anchor (centre minus
+     * [ForgeLayout.CARD_ANCHOR_DX]); the grid phase is the leftmost anchor plus the median of every anchor's circular
+     * offset from it ([ForgeLayout.CARD_PITCH]); card k at phase + k * pitch is wholly on screen when its price button
+     * ([ForgeLayout.CARD_PILL]) lies in [ForgeLayout.UPGRADE_PANEL_INNER_X], and is known when an anchor lies within
+     * [ForgeLayout.CARD_SLOT_TOL] px of it. False only with at least [ForgeLayout.MIN_FULL_SLOTS] whole cards, all known;
+     * no anchor, or any doubt: null. Assets without the templates (tests that build their own): null.
+     */
+    override fun upgradesLeft(img: Img): Boolean? {
+        if (UPGRADE_TEMPLATES.any { it !in assets.t }) return null
+        val l = layout
+        val (px0, px1) = l.UPGRADE_PANEL_X
+        val inPanel = { x: Int -> x >= px0 && x < px1 }
+        if (rowHits(img, "price_coin", ForgeLayout.PRICE_COIN_THRESHOLD).any(inPanel)) return true
+        if (priceArrows(img).any { inPanel(it.first) }) return true
+        val dx = ForgeLayout.CARD_ANCHOR_DX
+        val anchors = (rowHits(img, "upgrade_lock", ForgeLayout.UPGRADE_LOCK_THRESHOLD).filter(inPanel).map { it - dx.getValue("lock") } +
+            rowHits(img, "upgrade_complete", ForgeLayout.UPGRADE_COMPLETE_THRESHOLD).filter(inPanel).map { it - dx.getValue("complete") })
+            .sorted()
+        if (anchors.isEmpty()) return null
+        val pitch = ForgeLayout.CARD_PITCH
+        val a0 = anchors[0]
+        // circular offsets around the leftmost anchor (Python % is a floor modulo: always >= 0), numpy's median
+        val res = anchors.map { (it - a0 + pitch / 2).mod(pitch) - pitch / 2 }.sorted()
+        val mid = res.size / 2
+        val median = if (res.size % 2 == 1) res[mid] else (res[mid - 1] + res[mid]) / 2
+        val phase = a0 + median
+        val (ix0, ix1) = l.UPGRADE_PANEL_INNER_X
+        val (lo, hi) = ForgeLayout.CARD_PILL
+        var k = ceil((ix0 - lo - phase) / pitch).toInt()
+        var full = 0
+        var known = 0
+        while (phase + k * pitch + hi <= ix1) {
+            val slot = phase + k * pitch
+            full++
+            if (anchors.any { abs(it - slot) <= ForgeLayout.CARD_SLOT_TOL }) known++
+            k++
+        }
+        return if (full >= ForgeLayout.MIN_FULL_SLOTS && known == full) false else null
+    }
+
+    /** forge retry_confirm: retry_ask scoring at least [ForgeLayout.RETRY_ASK_THRESHOLD] in RETRY_ASK_REGION, lit when
+     *  its brightness against the template (forge _locate) is above [ForgeLayout.COVERED_BRIGHT], else fading; null
+     *  below the threshold (or without the template). */
+    override fun retryConfirm(img: Img): RetryAsk? {
+        if ("retry_ask" !in assets.t) return null
+        val (score, bright) = locate(img, "retry_ask", layout.RETRY_ASK_REGION)
+        if (score < ForgeLayout.RETRY_ASK_THRESHOLD) return null
+        return if (bright > ForgeLayout.COVERED_BRIGHT) RetryAsk.LIT else RetryAsk.FADING
     }
 
     // ------------------------------------------------------------------ frame comparisons
@@ -536,6 +620,30 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             }
             return n
         }
+
+        /** (orange pixels, sum of their green channel) in the rect: forge price_arrows' mask of the match and
+         *  patch[..., 1][mask].sum(). */
+        fun orangeGreenInRect(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Pair<Int, Long> {
+            var n = 0
+            var g = 0L
+            val d = img.data
+            val cn = img.channels
+            for (y in y0 until y1) {
+                var i = (y * img.width + x0) * cn
+                for (x in x0 until x1) {
+                    val gv = d[i + 1].toInt() and 0xFF
+                    if (isOrange(d[i].toInt() and 0xFF, gv, d[i + 2].toInt() and 0xFF)) {
+                        n++
+                        g += gv
+                    }
+                    i += cn
+                }
+            }
+            return Pair(n, g)
+        }
+
+        /** The templates [upgradesLeft] reads. */
+        private val UPGRADE_TEMPLATES = listOf("price_coin", "upgrade_lock", "upgrade_complete", "price_arrow")
 
         /** forge._orange: red high, blue low, green medium (upgrade arrows, Fever fire). */
         fun isOrange(b: Int, g: Int, r: Int): Boolean = r > 190 && r - b > 90 && g > 70 && g < 200 && r - g > 40

@@ -69,7 +69,7 @@ TEXTS = {
     'err_emu_adb_off': {
         'vi': 'BlueStacks đang tắt ADB nên tool không bấm được vào game. Bấm "Bật ADB giúp tôi" ở mục Game.',
         'en': 'ADB is off in BlueStacks, so the tool cannot tap in the game. Press "Turn on ADB for me" under Game.'},
-    'adb_address': {'vi': 'Địa chỉ ADB:', 'en': 'ADB address:'},
+    'adb_address': {'vi': 'Địa chỉ ADB', 'en': 'ADB address'},
     'ph_auto': {'vi': 'tự dò', 'en': 'auto'},
     'err_emu_none': {
         'vi': 'Không kết nối được giả lập. Bật ADB trong giả lập (bấm "Cách bật ADB") rồi bấm Tìm lại.',
@@ -464,35 +464,10 @@ class EmulatorSource:
         if not self.emulator_mode():
             self.adb_wait = None
             return
-        if self._detect_fn is detect_emulators:
-            if getattr(self, '_probing_bs', False):
-                return
-            self._probing_bs = True
-
-            def probe():
-                try:
-                    running = any(e['name'] == 'BlueStacks' for e in detect_emulators())
-                except Exception:
-                    running = True
-                try:
-                    self.root.after(0, lambda: self._on_bluestacks_probe(running))
-                except Exception:
-                    self._probing_bs = False
-            threading.Thread(target=probe, daemon=True).start()
-            return
         try:
             running = any(e['name'] == 'BlueStacks' for e in self._detect_fn())
         except Exception:
             running = True
-        self._on_bluestacks_probe(running)
-
-    def _on_bluestacks_probe(self, running):
-        self._probing_bs = False
-        if not self.adb_wait:
-            return
-        if not self.emulator_mode():
-            self.adb_wait = None
-            return
         if running:
             if time.time() - self.adb_wait > 600:
                 self.adb_wait = None

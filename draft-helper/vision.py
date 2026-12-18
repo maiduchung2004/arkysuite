@@ -230,7 +230,11 @@ class DraftVision:
         w = canon.shape[1]
         return w - (REF_W - x) * S if anchor == 'r' else w / 2 + (x - REF_W / 2) * S
 
-    def _match_label(self, roi, thr=LABEL_MIN):
+    def label(self, canon):
+        """Chữ trên đồng hồ: (tên hoặc None, điểm)."""
+        x0, x1 = (round(self._x(canon, x, 'c')) for x in LABEL_BOX[:2])
+        y0, y1 = (round(y * S) for y in LABEL_BOX[2:])
+        roi = cv2.cvtColor(canon[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
         best = (None, 0.0)
         if roi.max() < 60:
             return best
@@ -238,29 +242,7 @@ class DraftVision:
             s = float(cv2.matchTemplate(roi, tmpl, cv2.TM_CCOEFF_NORMED).max())
             if s > best[1]:
                 best = (name, s)
-        return best if best[1] >= thr else (None, best[1])
-
-    def label(self, canon):
-        """Chữ trên đồng hồ: (tên hoặc None, điểm)."""
-        x0, x1 = (round(self._x(canon, x, 'c')) for x in LABEL_BOX[:2])
-        y0, y1 = (round(y * S) for y in LABEL_BOX[2:])
-        return self._match_label(cv2.cvtColor(canon[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY))
-
-    def _fast_no_label(self, img):
-        """Kiểm nhanh vùng LABEL_BOX bằng warpAffine đúng tỉ lệ toàn khung trước khi thu nhỏ cả ảnh."""
-        h, w = img.shape[:2]
-        cw = round(w * CANON_H / h)
-        cx0 = round(cw / 2 + (LABEL_BOX[0] - REF_W / 2) * S)
-        cx1 = round(cw / 2 + (LABEL_BOX[1] - REF_W / 2) * S)
-        cy0, cy1 = round(LABEL_BOX[2] * S), round(LABEL_BOX[3] * S)
-        rw, rh = cx1 - cx0, cy1 - cy0
-        if rw < 20 or rh < 10:
-            return False
-        interp = cv2.INTER_AREA if h > CANON_H else cv2.INTER_LINEAR
-        mat = np.array([[cw / w, 0.0, -cx0], [0.0, CANON_H / h, -cy0]], dtype=np.float32)
-        patch = cv2.warpAffine(img, mat, (rw, rh), flags=interp)
-        roi = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
-        return self._match_label(roi, LABEL_MIN - 0.08)[0] is None
+        return best if best[1] >= LABEL_MIN else (None, best[1])
 
     def card(self, canon, side, i, known=None):
         """Thẻ thứ i (0-4) của 'me' / 'opp': dict(hero, state, score, gap, gain); hero None = trống hoặc không chắc.
@@ -288,8 +270,6 @@ class DraftVision:
 
     def read(self, img, known=None):
         """Đọc cả màn hình. None nếu đây không phải màn draft. known: {'me': [5 tướng đã nhận], 'opp': [...]}."""
-        if not DraftVision.fits(img) or self._fast_no_label(img):
-            return None
         canon = self.canon(img)
         if canon is None:
             return None

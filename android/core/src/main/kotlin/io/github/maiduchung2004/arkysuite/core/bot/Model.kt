@@ -52,7 +52,7 @@ val DEFAULT_GAME_PACKAGES: List<String> = listOf("*epic7*", "com.smilegate.epics
 /** Persisted by :app in SharedPreferences "settings" with exactly these English keys (snake_case in prefs). */
 data class Settings(
     val targets: Set<Item> = Item.entries.toSet(),                 // "target_covenant", "target_mystic", "target_friendship"
-    val limits: Limits = Limits(maxRefreshes = 50),                // "max_covenant" ... "max_refreshes", "skystone_budget"
+    val limits: Limits = Limits(maxRefreshes = 50),                // "max_covenant" ... "max_refreshes", "skystone_budget", "max_shop_minutes"
     val language: String = "system",                               // "language": "system" | "en" | "vi"
     val theme: String = "system",                                  // "theme": "system" | "light" | "dark"
     val soundEnabled: Boolean = true,                              // "sound_enabled"
@@ -126,18 +126,30 @@ class Stats {
             "gold=$gold, skystone=$skystone, unverified=$unverified, status=$status)"
 }
 
-/** e7bot.run_estimate 444-459: (fraction done 0..1, ms left, expected total refreshes); unknown parts are null.
- *  Uses the cap reached first: [Limits.refreshCap] or the Skystone on hand. */
+/** e7bot.run_estimate: (fraction done 0..1, ms left, expected total refreshes); unknown parts are null.
+ *  Uses the cap reached first: [Limits.refreshCap], the Skystone on hand or [Limits.maxMinutes]. The time cap uses
+ *  the clock of ShopBot.timeUp ([Stats.elapsedMs]): the fraction is the larger of the refresh and time fractions,
+ *  the time left the smaller; with only the time cap both come from time alone (total stays null). */
 object RunEstimate {
     fun of(s: Stats, l: Limits, clock: Clock): Triple<Double?, Long?, Int?> {
         val caps = mutableListOf<Int>()
         if (l.hasRefreshLimit) caps.add(l.refreshCap)
         val sky = s.skystone
         if (sky != null) caps.add(s.refreshes + (sky / REFRESH_COST).toInt())
-        if (caps.isEmpty()) return Triple(null, null, null)
-        val total = maxOf(caps.min(), s.refreshes)
-        val fraction = if (total > 0) s.refreshes.toDouble() / total else 1.0
-        val eta = if (s.refreshes > 0) (total - s.refreshes).toLong() * s.elapsedMs(clock) / s.refreshes else null
+        val total = caps.minOrNull()?.let { maxOf(it, s.refreshes) }
+        val elapsed = s.elapsedMs(clock)
+        var fraction: Double? = null
+        var eta: Long? = null
+        if (total != null) {
+            fraction = if (total > 0) s.refreshes.toDouble() / total else 1.0
+            if (s.refreshes > 0) eta = (total - s.refreshes).toLong() * elapsed / s.refreshes
+        }
+        if (l.maxMinutes > 0) {
+            val limit = l.maxMinutes * 60_000L
+            fraction = minOf(1.0, maxOf(fraction ?: 0.0, elapsed.toDouble() / limit))
+            val left = maxOf(0L, limit - elapsed)
+            eta = if (eta == null) left else minOf(eta, left)
+        }
         return Triple(fraction, eta, total)
     }
 }
@@ -173,6 +185,7 @@ enum class StopReason(val key: String, val isError: Boolean) {
     FORGE_UPGRADE_NO_CHANGE("err_forge_upgrade_no_change", true),
     FORGE_CONNECTION("err_forge_connection", true), FORGE_UNKNOWN_POPUP("err_forge_unknown_popup", true),
     FORGE_UNKNOWN_SCREEN("err_forge_unknown_screen", true), FORGE_CHALLENGE_STUCK("err_forge_challenge_stuck", true),
+    FORGE_CHALLENGE_LOST_STREAK("err_forge_challenge_lost_streak", true),
 
     // Auto Repeat Battle (BattleBot).
     BATTLE_DONE("stop_battle_done", false), BATTLE_ENERGY("stop_battle_energy", false),
