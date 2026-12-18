@@ -1327,12 +1327,14 @@ class FrozenTest(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py) và tests/test_guards.py (chốt chặn
-    cho cả bộ tool), sau các test ở đây."""
+    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_guards.py (chốt chặn
+    cho cả bộ tool) và tests/test_theme.py (bảng màu khớp Android, độ tương phản), sau các test ở đây."""
     import test_guards
     import test_report
+    import test_theme
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_guards))
+    tests.addTests(loader.loadTestsFromModule(test_theme))
     return tests
 
 

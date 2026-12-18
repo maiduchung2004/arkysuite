@@ -807,7 +807,7 @@ class ReportWindow:
     def __init__(self, parent, kind, ctx, colors, lang):
         self.kind, self.ctx, self.c, self.lang = kind, ctx, colors, lang
         self.scale = parent.winfo_fpixels('1i') / 96
-        self.on_accent = colors['bg'] if _dark(colors) else '#ffffff'     # chữ trên nền màu nhấn
+        self.on_accent = colors['accent_fg']                             # chữ trên nền màu nhấn
         self.pad = self.px(20)
         self.inner = self.px(self.WIDTH) - 2 * self.pad
         self.widgets, self.main, self.body = {}, None, None

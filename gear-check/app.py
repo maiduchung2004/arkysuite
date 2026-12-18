@@ -27,7 +27,7 @@ import score
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
 from numfmt import NO_DATA
-from ui_style import (CARD_GAP, CARD_PAD, MARGIN, PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown,
+from ui_style import (CARD_GAP, CARD_PAD, TITLE_GAP, MARGIN, PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown,
                       dark_title_bar, mix, on_screen)
 
 APP_TITLE = 'Gear Check'
@@ -283,7 +283,7 @@ class App:
         frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
         head = ttk.Frame(frame, style='CardInner.TFrame')
-        head.pack(fill='x', pady=(0, px(6)))
+        head.pack(fill='x', pady=(0, px(TITLE_GAP)))
         label = ttk.Label(head, style='Section.TLabel')
         label.pack(side='left')
         if key:
@@ -377,7 +377,7 @@ class App:
         self.plan_title = ttk.Label(self.plan, style='Section.TLabel')
         self.plan_title.pack(anchor='w')
         row = ttk.Frame(self.plan, style='CardInner.TFrame')
-        row.pack(anchor='w', pady=(px(6), px(8)))
+        row.pack(anchor='w', pady=(px(TITLE_GAP), px(8)))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'lbl_target').pack(side='left', padx=(0, px(8)))
         check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 3)), '%P')
         self.target_var = tk.StringVar(self.root)

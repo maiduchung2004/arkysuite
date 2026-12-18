@@ -1,7 +1,9 @@
 package io.github.maiduchung2004.arkysuite
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
@@ -12,11 +14,24 @@ import java.util.Locale
 object Strings {
     private const val MAX_ARGS = 9
 
-    /** A context in the app language. On API 33+ the system applies the per-app language everywhere; on older
-     *  versions AppCompat only does it for activities, so services (panel, notification, logs) use this. */
+    /** The app language: "en", "vi" or "system". On API 33+ it is the per-app language Android keeps (the app's
+     *  menu writes it, and Android's own app-language setting can change it), the same one the activities show;
+     *  below 33 it is the app's own setting. */
+    fun appLang(ctx: Context): String {
+        val lang = if (Build.VERSION.SDK_INT >= 33) {
+            ctx.getSystemService(LocaleManager::class.java)?.applicationLocales?.get(0)?.language
+        } else {
+            Prefs.sp(ctx).getString(Prefs.LANGUAGE, "system")
+        }
+        return if (lang == "en" || lang == "vi") lang else "system"
+    }
+
+    /** A context in the app language ([appLang]) for services (panel, notification, logs): AppCompat applies the
+     *  language only to activities, and a service context does not always follow a per-app language picked in
+     *  Android's settings (the panel stayed English with a Vietnamese main screen). */
     fun localized(ctx: Context): Context {
-        val lang = Prefs.sp(ctx).getString(Prefs.LANGUAGE, "system") ?: "system"
-        if (lang != "en" && lang != "vi") return ctx
+        val lang = appLang(ctx)
+        if (lang == "system") return ctx
         val conf = Configuration(ctx.resources.configuration)
         conf.setLocale(Locale.forLanguageTag(lang))
         return ctx.createConfigurationContext(conf)

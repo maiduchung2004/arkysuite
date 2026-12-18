@@ -197,7 +197,7 @@ class OverlayService : Service(), PanelView.Listener {
     override fun onCreate() {
         super.onCreate()
         ui = Strings.localized(this)
-        uiLang = Prefs.sp(this).getString(Prefs.LANGUAGE, "system") ?: "system"
+        uiLang = Strings.appLang(this)
         settingsVisibility = { visible ->
             if (sessionThread == null && !shuttingDown) {
                 if (!visible) applyLanguageIfChanged()
@@ -1094,8 +1094,13 @@ class OverlayService : Service(), PanelView.Listener {
         if (end.st != null && end.limits != null) onStats(end.st, end.limits)
         end.forgeStats?.let { onForgeStats(it) }
         end.battleStats?.let { onBattleStats(it) }
-        showIdle(ui.getString(if (reason.isError) R.string.status_failed else R.string.status_done),
-            Strings.stop(ui, reason, end.args))
+        // the status words shared with PC: Error - see the log / Stopped (the user's Stop) / Finished
+        val status = when {
+            reason.isError -> R.string.status_failed
+            reason == StopReason.USER -> R.string.status_stopped
+            else -> R.string.status_done
+        }
+        showIdle(ui.getString(status), Strings.stop(ui, reason, end.args))
         v.setDot(if (reason.isError) PanelView.Dot.ERROR else PanelView.Dot.IDLE)
     }
 
@@ -1116,7 +1121,7 @@ class OverlayService : Service(), PanelView.Listener {
     /** The app language changed while the panel was open (the main screen's menu): rebuild the panel and the
      *  notification in the new language, keeping the last result. Never during a run: applied when it ends. */
     private fun applyLanguageIfChanged() {
-        val lang = Prefs.sp(this).getString(Prefs.LANGUAGE, "system") ?: "system"
+        val lang = Strings.appLang(this)
         if (lang == uiLang || sessionThread != null) return
         uiLang = lang
         ui = Strings.localized(this)

@@ -40,7 +40,7 @@ from i18n import t
 from numfmt import NO_DATA, number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
-from ui_style import (CARD_PAD, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
+from ui_style import (CARD_PAD, TITLE_GAP, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
                       color_dropdown, dark_title_bar, info_button, on_screen, play_file, play_sound, slide_switch)
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions
@@ -451,7 +451,7 @@ class App:
         frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
         head = ttk.Frame(frame, style='CardInner.TFrame')
-        head.pack(fill='x', pady=(0, px(6)))
+        head.pack(fill='x', pady=(0, px(TITLE_GAP)))
         label = ttk.Label(head, style='Section.TLabel')
         label.pack(side='left')
         if key:

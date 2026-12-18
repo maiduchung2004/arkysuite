@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -21,11 +22,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import io.github.maiduchung2004.arkysuite.core.bot.Item
+import io.github.maiduchung2004.arkysuite.core.ui.Palette
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -34,11 +37,51 @@ object Ui {
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun color(ctx: Context, resId: Int): Int = ContextCompat.getColor(ctx, resId)
 
+    /** The soft fills, borders and selections of the current theme, mixed from the base colours of colors.xml
+     *  (core Palette: change a base colour or a mix amount there, never a hex here). */
+    fun tones(ctx: Context): Palette.Tones {
+        return Palette.tones(Palette.Base(
+            bg = color(ctx, R.color.arky_bg), card = color(ctx, R.color.arky_card), fg = color(ctx, R.color.arky_fg),
+            muted = color(ctx, R.color.arky_muted), primary = color(ctx, R.color.arky_primary),
+            warn = color(ctx, R.color.warn_amber), ok = color(ctx, R.color.ok_green), err = color(ctx, R.color.err_red),
+        ), isDark(ctx))
+    }
+
+    /** True when [ctx] shows the dark theme (the app's own toggle in an activity, the system's in a service). */
+    fun isDark(ctx: Context): Boolean =
+        (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Recolours a [card] or [pill] background (also inside a [tappableCard] ripple): [fill], and a 1 dp [line]
+     *  border when given. Fails loudly on any other background instead of doing nothing. */
+    fun recolor(v: View, fill: Int, line: Int? = null) {
+        val bg = v.background
+        val shape = bg as? GradientDrawable ?: (bg as? RippleDrawable)?.getDrawable(0) as? GradientDrawable
+            ?: error("Ui.recolor: ${bg?.javaClass?.simpleName} is not a card or pill background")
+        shape.setColor(fill)
+        if (line != null) shape.setStroke(dp(v.context, 1f), line)
+    }
+
+    /** Medium weight (sans-serif-medium) for headings and titles: M3 titles use medium, not bold. */
+    val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
     fun applyInsets(view: View) {
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
                 WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
+            insets
+        }
+    }
+
+    /** Edge to edge for one bar: pads [view] by the [types] insets on the sides asked for, on top of the padding it
+     *  has now (set its own padding first), so the bar draws under the system bar in its own colour. */
+    fun padForInsets(view: View, types: Int, left: Boolean = false, top: Boolean = false, right: Boolean = false,
+                     bottom: Boolean = false) {
+        val base = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val b = insets.getInsets(types)
+            v.setPadding(base[0] + (if (left) b.left else 0), base[1] + (if (top) b.top else 0),
+                base[2] + (if (right) b.right else 0), base[3] + (if (bottom) b.bottom else 0))
             insets
         }
     }
@@ -63,31 +106,34 @@ object Ui {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
         setTextColor(color(ctx, R.color.arky_fg))
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, 0, 0, dp(ctx, 6f))
+        setPadding(0, 0, 0, dp(ctx, 8f))
     }
 
-    /** A section heading ("Tasks", "Limits"...): 18 sp bold in the primary colour, so it differs from the 14 sp
-     *  options in size, weight and colour at once (M3 type scale: options bodyMedium 14 sp, heading at least
-     *  titleMedium 16 sp), with 24 dp above and 8 dp below it. */
-    fun section(ctx: Context, text: CharSequence, shop: Boolean = false): TextView = TextView(ctx).apply {
+    /** A section heading ("Tasks", "Limits"...): 18 sp condensed bold in the primary colour (user choice 18/12:
+     *  coloured, a different typeface and larger than the 12 / 14 / 16 sp text), above the 14 sp options, with
+     *  24 dp above and 8 dp below it. One style in every tool. */
+    fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
-        styleSectionHeading(this, shop)
+        styleSectionHeading(this)
         setPadding(0, dp(ctx, 24f), 0, dp(ctx, 8f))
     }
 
-    fun styleSectionHeading(view: TextView, shop: Boolean) {
+    /** Section heading: Be Vietnam Pro SemiBold in the primary purple, like PC (Đại ca 18/12). The font ships in
+     *  res/font (OFL, licence in res/raw/license_be_vietnam_pro.txt); if it cannot load, bold sans-serif. */
+    fun styleSectionHeading(view: TextView) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        view.typeface = if (shop) Typeface.create("sans-serif-condensed", Typeface.BOLD) else Typeface.DEFAULT_BOLD
-        view.setTextColor(color(view.context, if (shop) R.color.shop_section_heading else R.color.arky_primary))
+        view.typeface = runCatching { ResourcesCompat.getFont(view.context, R.font.be_vietnam_pro_semibold) }.getOrNull()
+            ?: Typeface.create("sans-serif", Typeface.BOLD)
+        view.setTextColor(color(view.context, R.color.arky_primary))
     }
 
-    /** A [section] heading with an "i" button after it. The 48 dp button sets the row height, so the row's top
-     *  margin ([firstInCard] false) is 24 dp minus the room the button already adds above the text. */
-    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, shop: Boolean = false,
-                   onInfo: () -> Unit): LinearLayout =
+    /** A [section] heading in a row (room for a note at its end), with an "i" button after it when [onInfo] is
+     *  given. The 48 dp button sets the row height, so the row's top margin ([firstInCard] false) is 24 dp minus the
+     *  room the button already adds above the text; without the button the row keeps [section]'s 8 dp below. */
+    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: (() -> Unit)? = null): LinearLayout =
         row(ctx).apply {
-            addView(section(ctx, text, shop).apply { setPadding(0, 0, 0, 0) })
-            addView(infoBtn(ctx, onInfo))
+            addView(section(ctx, text).apply { setPadding(0, 0, 0, 0) })
+            if (onInfo != null) addView(infoBtn(ctx, onInfo)) else setPadding(0, 0, 0, dp(ctx, 8f))
             layoutParams = matchWrap(if (firstInCard) 0 else dp(ctx, 12f))
         }
 
@@ -96,15 +142,15 @@ object Ui {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         setTextColor(color(ctx, R.color.arky_fg))
         setLineSpacing(0f, 1.18f)
-        setPadding(0, dp(ctx, 3f), 0, dp(ctx, 3f))
+        setPadding(0, dp(ctx, 4f), 0, dp(ctx, 4f))
     }
 
     fun note(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         setTextColor(color(ctx, R.color.arky_muted))
         setLineSpacing(0f, 1.15f)
-        setPadding(0, dp(ctx, 2f), 0, dp(ctx, 2f))
+        setPadding(0, dp(ctx, 4f), 0, dp(ctx, 4f))
     }
 
     fun button(ctx: Context, text: CharSequence, outlined: Boolean = false, onClick: () -> Unit): MaterialButton {
@@ -195,10 +241,10 @@ object Ui {
         this.text = text
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         setTextColor(color(ctx, fgRes))
-        typeface = Typeface.DEFAULT_BOLD
-        setPadding(dp(ctx, 10f), dp(ctx, 4f), dp(ctx, 10f), dp(ctx, 4f))
+        typeface = medium
+        setPadding(dp(ctx, 8f), dp(ctx, 4f), dp(ctx, 8f), dp(ctx, 4f))
         background = GradientDrawable().apply {
-            cornerRadius = dp(ctx, 12f).toFloat()
+            cornerRadius = dp(ctx, 8f).toFloat()
             setColor(color(ctx, bgRes))
         }
     }
@@ -211,10 +257,10 @@ object Ui {
     fun card(ctx: Context, bgRes: Int = R.color.arky_card, strokeRes: Int = R.color.arky_border): LinearLayout =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            val p = dp(ctx, 14f)
+            val p = dp(ctx, 16f)       // M3 / UX.md 5: 16 dp inside a card, 12 dp corners
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 14f).toFloat()
+                cornerRadius = dp(ctx, 12f).toFloat()
                 setColor(color(ctx, bgRes))
                 setStroke(dp(ctx, 1f), color(ctx, strokeRes))
             }
@@ -229,13 +275,6 @@ object Ui {
         Item.COVENANT -> R.drawable.ic_item_covenant
         Item.MYSTIC -> R.drawable.ic_item_mystic
         Item.FRIENDSHIP -> R.drawable.ic_item_friendship
-    }
-
-    fun itemIcon(ctx: Context, resId: Int, sizeDp: Float = 24f, endMarginDp: Float = 8f): ImageView = ImageView(ctx).apply {
-        setImageResource(resId)
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        val sz = dp(ctx, sizeDp)
-        layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = dp(ctx, endMarginDp) }
     }
 
     fun matchWrap(topMargin: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

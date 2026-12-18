@@ -17,7 +17,7 @@ TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'
          'idle-forge': ('app.py', 'forge.py', 'i18n.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [
-    ('assets/*.png', 'assets'), ('assets/*.wav', 'assets'), ('assets/arkysuite.ico', 'assets'),
+    ('assets/*.png', 'assets'), ('assets/*.wav', 'assets'), ('assets/arkysuite.ico', 'assets'), ('assets/*.ttf', 'assets'),
     ('secret-shop/assets/*.png', 'secret-shop/assets'), ('secret-shop/assets/*.npz', 'secret-shop/assets'),
     ('secret-shop/assets/ui/*.png', 'secret-shop/assets/ui'),
     ('auto-repeat-battle/assets', 'auto-repeat-battle/assets'),
@@ -63,6 +63,7 @@ shutil.copy2('LICENSE', coll.name)
 shutil.copy2(os.path.join(sys.base_prefix, 'LICENSE.txt'), os.path.join(coll.name, 'licenses-python.txt'))
 shutil.copy2(os.path.join('assets', 'LICENSE-octicons.txt'), os.path.join(coll.name, 'licenses-octicons.txt'))
 shutil.copy2(os.path.join('assets', 'LICENSE-material-symbols.txt'), os.path.join(coll.name, 'licenses-material-symbols.txt'))
+shutil.copy2(os.path.join('assets', 'LICENSE-be-vietnam-pro.txt'), os.path.join(coll.name, 'licenses-be-vietnam-pro.txt'))
 shutil.copy2(os.path.join('shared', 'maatouch', 'LICENSE'), os.path.join(coll.name, 'licenses-maatouch.txt'))
 for package in ('opencv-python-headless', 'numpy', 'pywin32'):
     with open(os.path.join(coll.name, f'licenses-{package}.txt'), 'w', encoding='utf-8') as out:

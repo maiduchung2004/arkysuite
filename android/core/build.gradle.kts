@@ -70,6 +70,7 @@ tasks.test {
         "calibRepeatBattle" to fileTree("../../auto-repeat-battle/calib"),
         "calibGameCommon" to fileTree("../../calib/game_common"),
         "appKotlinSources" to fileTree("../app/src") { include("**/*.kt") },
+        "appColors" to fileTree("../app/src/main/res") { include("values*/colors.xml") },   // PaletteTest
     )
     for ((name, tree) in diskInputs) {
         inputs.files(tree).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE).optional()
