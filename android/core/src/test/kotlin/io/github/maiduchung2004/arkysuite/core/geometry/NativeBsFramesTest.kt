@@ -115,9 +115,8 @@ class NativeBsFramesTest {
         "shop_top_mystic" to (210_281_606L to 19_264L), "shop_top_mystic_sold" to (210_001_606L to 19_264L),
         // a second account (9-digit gold, 5-digit Skystone): the widest numbers of the HUD
         "shop_top_stone5" to (206_554_924L to 19_065L), "shop_bottom_stone5" to (206_554_924L to 19_065L),
-        "shop_bottom_fp" to (210_001_606L to 19_255L), "shop_bottom_fp_sold" to (209_983_606L to 19_255L),
+        "shop_bottom_fp_sold" to (209_983_606L to 19_255L),
         "shop_bottom_fp_covenant" to (209_413_606L to 18_964L),
-        "shop_bottom_covenant_sold" to (210_281_606L to 19_285L),
         // Covenant Bookmarks and Friendship Points both bought (rows dim, 0/1)
         "shop_bottom_fp_covenant_sold" to (209_211_606L to 18_964L),
         "shop_bottom_fp_mystic" to (209_211_606L to 18_757L),
@@ -134,10 +133,9 @@ class NativeBsFramesTest {
         "shop_live_bubble" to (205_020_924L to 18_882L), "shop_live_bubble_b" to (204_948_924L to 18_867L),
         "shop_live_bubble_c" to (205_074_924L to 18_897L), "shop_live_chat_banner" to (204_894_924L to 18_852L),
         "shop_live_buy_anim" to (204_822_924L to 18_837L), "shop_live_stopped" to (204_804_924L to 18_834L),
-        // 15/12/2026: 15-size top/bottom/covenant + 24-frame drift sequence + before/after buy
+        // 15/12/2026: 15-size top/bottom/covenant sold + 24-frame drift sequence + before/after buy
         "shop_top_fp" to (210_685_606L to 19_342L), "shop_bottom" to (210_685_606L to 19_342L),
-        "shop_top_covenant" to (210_649_606L to 19_288L), "shop_top_covenant_sold" to (210_465_606L to 19_288L),
-        "shop_bottom_covenant" to (210_465_606L to 19_285L),
+        "shop_top_covenant_sold" to (210_465_606L to 19_288L),
         "shop_top_before_buy" to (210_685_606L to 19_339L), "shop_top_after_buy" to (210_667_606L to 19_339L),
         *(0..23).map { "shop_bottom_drift_%02d".format(it) to (210_685_606L to 19_342L) }.toTypedArray(),
     )
@@ -145,18 +143,14 @@ class NativeBsFramesTest {
     /** Item rows that must be found (key to buy available) on each list frame group. */
     private val shopItems = mapOf(
         "shop_top_fp" to mapOf(Item.FRIENDSHIP to true),
-        "shop_top_covenant" to mapOf(Item.COVENANT to true),
-        "shop_bottom_covenant" to mapOf(Item.COVENANT to true),
         "shop_top_fp_covenant" to mapOf(Item.COVENANT to true, Item.FRIENDSHIP to true),
         "shop_top_covenant_sold" to mapOf(Item.COVENANT to false),
         "shop_top_fp_covenant_sold" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to false),
         "shop_top_mystic" to mapOf(Item.MYSTIC to true),
         "shop_top_mystic_sold" to mapOf(Item.MYSTIC to false),
         "shop_top_stone5" to mapOf(Item.FRIENDSHIP to true),
-        "shop_bottom_fp" to mapOf(Item.FRIENDSHIP to true),
         "shop_bottom_fp_sold" to mapOf(Item.FRIENDSHIP to false),
         "shop_bottom_fp_covenant" to mapOf(Item.COVENANT to true, Item.FRIENDSHIP to true),
-        "shop_bottom_covenant_sold" to mapOf(Item.COVENANT to false),
         "shop_bottom_fp_covenant_sold" to mapOf(Item.COVENANT to false, Item.FRIENDSHIP to false),
         "shop_bottom_fp_mystic" to mapOf(Item.MYSTIC to true, Item.FRIENDSHIP to true),
         "shop_bottom_fp_mystic_sold" to mapOf(Item.MYSTIC to false, Item.FRIENDSHIP to false),
@@ -407,17 +401,13 @@ class NativeBsFramesTest {
         "level_up_new_crafting" to ForgeScreen.LEVELUP,
         "main_challenge_open_request_dot" to ForgeScreen.MAIN, "main_request_dot" to ForgeScreen.MAIN,
         "main_fever_active" to ForgeScreen.MAIN,
-        "main_fever_active_7" to ForgeScreen.MAIN,
-        "main_fever_active_2" to ForgeScreen.MAIN,
-        "main_fever_active_storage_full" to ForgeScreen.MAIN,
         "main_fever_ready" to ForgeScreen.MAIN,
         // an account at the level cap (13/12, idle-forge/calib/NOTES.md)
         "main_n_badges_fever_ready" to ForgeScreen.MAIN, "main_upgrade_arrow_exchange_n" to ForgeScreen.MAIN,
-        "main_fever_active_4" to ForgeScreen.MAIN,
         // right after Sell All (the coin ring flying to the gold) and settled: the main screen
-        "main_after_sell_coins_2" to ForgeScreen.MAIN,
+        "main_after_sell_coins" to ForgeScreen.MAIN,
         "main_storage_empty" to ForgeScreen.MAIN,
-        "upgrade_affordable_2" to ForgeScreen.UPGRADE, "upgrade_locked_complete" to ForgeScreen.UPGRADE,
+        "upgrade_locked_complete" to ForgeScreen.UPGRADE,
         // one buy: the white flash and the "Strike Output" toast stay the Upgrade panel (the toast is no popup)
         "upgrade_bought_flash" to ForgeScreen.UPGRADE, "upgrade_bought_toast" to ForgeScreen.UPGRADE,
         "upgrade_bought_locked" to ForgeScreen.UPGRADE, "upgrade_bought_resorted" to ForgeScreen.UPGRADE,
@@ -427,9 +417,8 @@ class NativeBsFramesTest {
         // the running Challenge (never Retry): a skill flash (START: [forgeTransition])
         "challenge_battle_skill_flash" to ForgeScreen.CHALLENGE_RUN,
         // the 15-size sets of 17/12 (idle-forge/calib/NOTES.md): Request popups with unfinished cards (the list
-        // dragged one card left), the 13/12 all-claimed frame kept as the request_complete template source
+        // dragged one card left)
         "request_daily_scrolled" to ForgeScreen.REQUEST,
-        "request_daily_all_complete_2" to ForgeScreen.REQUEST,
         // the Upgrade panel at its right end with two cards still to buy (the left one cut by the panel edge), with
         // nothing left to buy, every card "Unlocks at Lv." (low level), and a still panel taken twice 1 s apart
         "upgrade_affordable_locked_complete" to ForgeScreen.UPGRADE, "upgrade_all_locked" to ForgeScreen.UPGRADE,
@@ -457,28 +446,24 @@ class NativeBsFramesTest {
      * screen, only the geometry and the tap safety checks.
      */
     private val forgeTransition = setOf(
-        "challenge_countdown_1",
+        "challenge_countdown",
         // "START" after the countdown (the pink anvil and hammer mid-animation, ~1 frame): no screen, so the bot waits
         // (the grace after the Challenge press covers it), never a tap
         "challenge_start",
     )
 
     /**
-     * KNOWN GAPS (13/12), "group size" -> the screen the vision gives today instead of [forgeScreens]: fails once fixed
-     * (then drop the entry). main_fever_active_7 2520 x 1080: a main screen during FEVER (sparks over the anvil and the
-     * FEVER ring) read as no screen, so the bot waits for the next frame. main_storage_full_toast_no_space 1620 x 1080
-     * (17/12): the glow of the "no free space" toast over the Crafting Info label (crafting_label 0.734; 0.758-0.797 on
-     * the other sizes) reads as no screen, so the bot waits for the next frame.
+     * KNOWN GAPS, "group size" -> the screen the vision gives today instead of [forgeScreens]: fails once fixed (then
+     * drop the entry). main_storage_full_toast_no_space 1620 x 1080 (17/12): the glow of the "no free space" toast over
+     * the Crafting Info label (crafting_label 0.734; 0.758-0.797 on the other sizes) reads as no screen, so the bot
+     * waits for the next frame.
      */
-    private val forgeScreenGaps = mapOf<String, ForgeScreen?>("main_fever_active_7 2520x1080" to null,
-        "main_storage_full_toast_no_space 1620x1080" to null)
+    private val forgeScreenGaps = mapOf<String, ForgeScreen?>("main_storage_full_toast_no_space 1620x1080" to null)
 
     /** Reads (parts of the read string) each group must give at every size, on top of its screen. */
     private val forgeFlags = mapOf(
-        "main_fever_active_storage_full" to listOf("full=true", "fever=false", "active=true"),
         "main_challenge_open_request_dot" to listOf("full=false", "dots=4", "badge=true", "request_dot=true"),
         "main_request_dot" to listOf("full=false", "request_dot=true"),
-        "main_fever_active_2" to listOf("full=false", "fever=false", "active=true"),
         "main_fever_ready_mission_done" to listOf("fever=true", "mission=true"),
         "challenge_popup_ready" to listOf("button=LIT"),
         "challenge_popup" to listOf("button=OFF"),
@@ -518,18 +503,16 @@ class NativeBsFramesTest {
         // after opening Upgrade / Request: the orange arrow on Upgrade, no Request badge, Exchange still "N", FEVER 0 %
         "main_upgrade_arrow_exchange_n" to listOf("full=false", "dots=4", "badge=true", "fever=false", "active=false",
             "request_dot=false", "mission=true"),
-        // FEVER running (67 % left): active, never ready (no FEVER tap)
-        "main_fever_active_4" to listOf("dots=4", "badge=false", "fever=false", "active=true", "request_dot=false", "mission=true"),
         // the Lv. 70 account (17/12): storage full (1970 / 1970: [forgeCounts]), 4/4, Mission done, the "N" badge on
         // Upgrade ([forgeUpgradeNew]) is no orange arrow, no Request dot, FEVER not at 100 %
         "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to listOf("full=true", "dots=4",
             "badge=false", "fever=false", "active=false", "request_dot=false", "mission=true"),
         "storage_full_many_items" to listOf("sell_all=true"),
         // after Sell All: storage 0, the Upgrade arrow, Mission 1/1; the coin ring over the storage box and FEVER ring
-        // is no "Full" and no Sell All (FEVER 100 % on coins_2 and storage_empty).
+        // is no "Full" and no Sell All (FEVER 100 % on coins and storage_empty).
         // KNOWN GAP: FEVER is at 100 %, but the coins cover the ring, so fever_100 does not match (FEVER is tapped on
         // a later frame); fails once read (then use fever=true). The storage count under the coins: unread
-        "main_after_sell_coins_2" to listOf("full=false", "dots=4", "badge=true", "fever=false", "active=false",
+        "main_after_sell_coins" to listOf("full=false", "dots=4", "badge=true", "fever=false", "active=false",
             "request_dot=false", "mission=true"),
         "main_storage_empty" to listOf("full=false", "dots=4", "badge=true", "fever=true", "active=false",
             "request_dot=false", "mission=true"),
@@ -552,13 +535,6 @@ class NativeBsFramesTest {
      * on the Request button.
      */
     private val forgeFrameFlags = mapOf(
-        // FEVER on, 13/12 (the set was main_fever_active before the 15-size set of 17/12 took that name)
-        "main_fever_active_7 1920x1080" to listOf("full=false", "fever=false", "active=true", "request_dot=true", "mission=true"),
-        "main_fever_active_7 2160x1080" to listOf("full=false", "fever=false", "active=true"),
-        "main_fever_active_7 2340x1080" to listOf("full=false", "fever=false", "active=true", "request_dot=true"),
-        "main_fever_active_7 2400x1080" to listOf("full=false", "fever=false", "active=true", "mission=true"),
-        "main_fever_active_7 2520x1080" to listOf("full=false", "fever=false", "active=true"),
-        "main_fever_active_2 2340x1080" to listOf("full=false", "fever=false", "active=true", "request_dot=true"),
         // KNOWN GAP: Mission 1/1 shows, but its pulsing glow is at a low phase on this one frame (0.167 against
         // MISSION_GLOW 0.17; 0.172-0.269 on the other sizes): no tap now, the claim waits for a brighter frame; fails
         // once read (then drop the entry)
@@ -611,7 +587,7 @@ class NativeBsFramesTest {
         "challenge_popup_ready", "challenge_failed", "challenge_success", "challenge_retry_confirm",
         "level_up_new_crafting", "upgrade_locked_complete",
         // 17/12 popups captured in one run each (idle-forge/calib/NOTES.md)
-        "request_daily_scrolled", "upgrade_affordable_2", "upgrade_affordable_locked_complete",
+        "request_daily_scrolled", "upgrade_affordable_locked_complete",
         "upgrade_all_locked", "upgrade_idle_00", "upgrade_idle_01",
         // Lv. 71 (17/12): the red prices next to "Unlocks at Lv. N" cards, one still panel (no 1920 x 1080 frame, so no
         // pixel comparison under the tap boxes)
@@ -629,20 +605,20 @@ class NativeBsFramesTest {
     private val forgeStateDiffers = setOf(
         "main_fever_ready_mission_done",
         // the forge kept making items between sizes (storage count 10 / 11 of 14, 0..3 of 14), FEVER animating
-        "main_challenge_open_request_dot", "main_request_dot", "main_fever_active_7", "main_fever_active_2",
-        "main_fever_active_storage_full",
+        "main_challenge_open_request_dot", "main_request_dot",
+        // main_fever_ready: its BlueStacks 2340 x 1080 frame (the 4 Steam frames: [steamKinds])
         "main_fever_ready",
         // the Challenge battle and the animations of [forgeTransition]
-        "challenge_battle", "challenge_intro", "challenge_countdown_1",
+        "challenge_battle", "challenge_intro", "challenge_countdown",
         // the level-cap account: the forge kept making items between sizes (main storage count 875..882), the FEVER
         // flame animates; the single-size groups have nothing to compare with; the price
         // arrows blink, so the affordable Upgrade frames differ in the arrow phase
-        "main_n_badges_fever_ready", "main_upgrade_arrow_exchange_n", "main_fever_active_4",
-        "main_after_sell_coins_2", "main_storage_empty", "upgrade_bought_flash",
+        "main_n_badges_fever_ready", "main_upgrade_arrow_exchange_n",
+        "main_after_sell_coins", "main_storage_empty", "upgrade_bought_flash",
         "upgrade_bought_toast", "upgrade_bought_locked", "upgrade_bought_resorted", "challenge_pressed_main",
         "challenge_start", "challenge_battle_skill_flash",
-        // the live run's single-size Request frames; the single 13/12 all-claimed frame (template source)
-        "request_live_before_claim", "request_live_claim_banner", "request_live_after_stop", "request_daily_all_complete_2",
+        // the live run's single-size Request frames
+        "request_live_before_claim", "request_live_claim_banner", "request_live_after_stop",
         // 17/12 main screens: the forge kept making items between sizes and the FEVER ring / Challenge label animate;
         // main_fever_active: 1920 x 1080 was taken in a later round
         "main_fever_active", "main_fever_charging", "main_artena_tired", "main_storage_full_toast_no_space",
@@ -665,7 +641,7 @@ class NativeBsFramesTest {
      */
     private val forgeArrows = mapOf(
         // red prices (not enough gold) are no arrow (ForgeLayout.ARROW_GREEN)
-        "upgrade_affordable_2" to 5, "upgrade_locked_complete" to 0, "upgrade_unaffordable" to 0,
+        "upgrade_locked_complete" to 0, "upgrade_unaffordable" to 0,
         "upgrade_unaffordable_locked" to 0,
         "upgrade_bought_flash" to 4, "upgrade_bought_toast" to 4, "upgrade_bought_locked" to 4,
         "upgrade_bought_resorted" to 5, "upgrade_affordable" to 5, "upgrade_affordable_locked_complete" to 2,
@@ -675,8 +651,6 @@ class NativeBsFramesTest {
         // a 6th whole card on the wide frames (the 7th is cut by the panel edge, its arrow hidden)
         "upgrade_affordable 2160x1080" to 6, "upgrade_affordable 2340x1080" to 6,
         "upgrade_affordable 2400x1080" to 6, "upgrade_affordable 2520x1080" to 6,
-        "upgrade_affordable_2 2160x1080" to 6, "upgrade_affordable_2 2340x1080" to 6,
-        "upgrade_affordable_2 2400x1080" to 6, "upgrade_affordable_2 2520x1080" to 6,
         // the right end on 20:9 / 21:9: a third card with its arrow (the left one cut by the panel edge)
         "upgrade_affordable_locked_complete 2340x1080" to 3, "upgrade_affordable_locked_complete 2400x1080" to 3,
         "upgrade_affordable_locked_complete 2520x1080" to 3,
@@ -695,7 +669,6 @@ class NativeBsFramesTest {
         "main_n_badges_fever_ready 1800x1080" to 881, "main_n_badges_fever_ready 1920x1080" to 875,
         "main_n_badges_fever_ready 2160x1080" to 881, "main_n_badges_fever_ready 2400x1080" to 882,
         "main_upgrade_arrow_exchange_n 1920x1080" to 123,
-        "main_fever_active_4 1920x1080" to 34,
         // settled after Sell All: 0 / 1415
         "main_storage_empty 1920x1080" to 0,
         // the narrowest digit read of the set ('6' over '5', gap 0.0997 vs DIGIT_MARGIN 0.08): keep this frame
@@ -705,7 +678,7 @@ class NativeBsFramesTest {
     /** Request popup groups -> the leftmost card shows "Complete" (every daily card claimed). */
     private val forgeRequestComplete = mapOf(
         "request_daily_all_complete" to true, "request_daily_claimable" to false, "request_daily_claimed" to false,
-        "request_daily_locked" to false, "request_daily_all_complete_2" to true,
+        "request_daily_locked" to false,
         "request_daily_scrolled" to false,
     )
 
@@ -762,6 +735,16 @@ class NativeBsFramesTest {
         io.github.maiduchung2004.arkysuite.core.forge.ForgeCalib.set("steam_kinds").toSet()
     }
 
+    /** The 4 window sizes of the Steam 13/12 set (idle-forge/build_assets.py NATIVE_SIZES). */
+    private val steamSizes = setOf("960x540", "1280x720", "1440x810", "1920x1080")
+
+    /**
+     * A frame of the Steam set: a [steamKinds] kind at a Steam window size. main_fever_ready also holds one
+     * BlueStacks frame (2340 x 1080, 13/12; the Steam set and it share the name since 18/12), which stays a
+     * BlueStacks frame here.
+     */
+    private fun steam(kind: String, size: String) = kind in steamKinds && size in steamSizes
+
     /**
      * The Date Changed dialog (game-wide, calib/game_common/epic_seven_1.0.1053: the dialog over a dimmed screen) through
      * the whole :app path, with the lock of that size where the Idle Forge folder has one (main_exchange_fever_locked):
@@ -811,8 +794,10 @@ class NativeBsFramesTest {
         val counts = HashMap<String, Pair<Int, Int>>()
         val arrows169 = HashMap<String, Int>()
         val wideArrows = ArrayList<Triple<String, String, Int>>()
-        for ((kind, sizes) in all) {
-            if (kind in steamKinds) continue                // Steam: test_multiscale and the tests named in [steamKinds]
+        for ((kind, every) in all) {
+            // Steam: test_multiscale and the tests named in [steamKinds]
+            val sizes = every.filterKeys { !steam(kind, it) }
+            if (sizes.isEmpty()) continue
             val want = forgeScreens[kind]
             val ref = sizes["1920x1080"]?.let { base(it, ForgeLayout.WIDE_ANCHORS).img }
             var refRead: String? = null
@@ -988,7 +973,7 @@ class NativeBsFramesTest {
      * every card wholly on screen is "Upgrade Complete" or "Unlocks at Lv. N" (only then may a lost Challenge get Retry).
      */
     private val forgeUpgradesLeft = mapOf(
-        "upgrade_affordable" to true, "upgrade_affordable_2" to true, "upgrade_affordable_locked_complete" to true,
+        "upgrade_affordable" to true, "upgrade_affordable_locked_complete" to true,
         "upgrade_unaffordable" to true, "upgrade_unaffordable_locked" to true,
         // a card just bought (its flash, the toast, "Unlocks at Lv. 63", the cards shifted): the others keep a price
         "upgrade_bought_flash" to true, "upgrade_bought_toast" to true, "upgrade_bought_locked" to true,
@@ -1037,7 +1022,8 @@ class NativeBsFramesTest {
         }
         assertEquals("retry dialog frames found", forgeRetryConfirm.keys, seen)
         assertTrue(fails.joinToString("\n"), fails.isEmpty())
-        assertTrue("only $upgrades Upgrade frames", upgrades >= 100)
+        // 88 after upgrade_affordable_2 (15 frames) left for _calib_quarantine (owner, by criteria 18/12)
+        assertTrue("only $upgrades Upgrade frames", upgrades >= 85)
     }
 
     /**
@@ -1111,13 +1097,13 @@ class NativeBsFramesTest {
                 neg++
             }
         }
-        // Steam 13/12 (4 window sizes; its request_* frames are the popup) and the older Request captures of
+        // Steam 13/12 (4 window sizes; no Request popup since 18/12) and the older Request captures of
         // calib/regressions (PC and phone, calib_sets.json 'request_pc' / 'request_phone': the request_* frames are the
         // popup, main_* the forge) are brought to the base frame like the PC tool (ForgeCalib.toBase)
         val toBase = io.github.maiduchung2004.arkysuite.core.forge.ForgeCalib::toBase
         for ((kind, sizes) in frames(dir)) for ((size, f) in sizes) {
             if (kind in forgeTransition) continue           // mid-animation: may be a popup fading in
-            val img = if (kind in steamKinds) toBase(VisionFixtures.decode(f)) else base(f, ForgeLayout.WIDE_ANCHORS).img
+            val img = if (steam(kind, size)) toBase(VisionFixtures.decode(f)) else base(f, ForgeLayout.WIDE_ANCHORS).img
             check("$kind $size", img, kind.startsWith("request_"))
         }
         val calibSets = io.github.maiduchung2004.arkysuite.core.forge.ForgeCalib
@@ -1190,10 +1176,10 @@ class NativeBsFramesTest {
             "(INTRO_THRESHOLD ${ForgeLayout.INTRO_THRESHOLD})")
         assertTrue("challenge_start: screen ${v.screen(s)}", v.screen(s).let { it == null || it in ForgeScreen.RUNNING })
         assertEquals("challenge_start popup", null, v.popup(s))
-        // the storage count under the coins of main_after_sell_coins_2: unread or 0 / 1415, never another number
-        all["main_after_sell_coins_2"]?.get("1920x1080")?.let { f ->
+        // the storage count under the coins of main_after_sell_coins: unread or 0 / 1415, never another number
+        all["main_after_sell_coins"]?.get("1920x1080")?.let { f ->
             val c = v.storageCount(base(f, ForgeLayout.WIDE_ANCHORS).img)
-            assertTrue("main_after_sell_coins_2 storage count $c", c == null || c == Pair(0, 1415))
+            assertTrue("main_after_sell_coins storage count $c", c == null || c == Pair(0, 1415))
         }
         // the Mission glow of main_upgrade_arrow_exchange_n (Mission 1/1 on every size)
         for ((size, f) in all["main_upgrade_arrow_exchange_n"].orEmpty()) {

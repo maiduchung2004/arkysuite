@@ -1,7 +1,7 @@
 """Cùng một màn hình chụp gốc ở 5 cỡ 16:9 (calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810, 1600x900, 1920x1080),
 thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình shop / popup, danh sách ở đầu / cuối, số vàng /
 Skystone, các dòng tìm thấy (y nút Buy lệch nhau tối đa 2px), và góc ô bấm ngẫu nhiên (80%) của mọi nút nằm trên nút.
-Thêm ảnh BlueStacks (calib/epic_seven_1.0.1053, shop_*_stone5, 5 cỡ 16:9): vàng 9 chữ số, Skystone 5 chữ số;
+Thêm ảnh BlueStacks (calib/epic_seven_1.0.1053, shop_top_stone5, 5 cỡ 16:9): vàng 9 chữ số, Skystone 5 chữ số;
 ảnh tablet *_<W>x1080 (W 1512 / 1620 / 1726 / 1800, hình 16:9 giữa hai dải trên / dưới); và ảnh sau refresh
 (shop_top_after_refresh_*: 1920x1080 thu về các cỡ 16:9, tablet có / không có bảng nổi bên trái).
 Không có ảnh gốc (calib/ không công khai) thì bỏ qua."""
@@ -17,7 +17,7 @@ from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, 
 SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
 NATIVE_BS = 'epic_seven_1.0.1053'                  # ảnh chuẩn đa cỡ (11 cỡ; bản PC kiểm các cỡ 16:9)
 BS_16_9 = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080')
-STONE5 = (206554924, 19065)                          # vàng / Skystone trên ảnh shop_*_stone5_*
+STONE5 = (206554924, 19065)                          # vàng / Skystone trên ảnh shop_top_stone5_*
 TABLET_W = (1512, 1620, 1726, 1800)                  # ảnh *_<W>x1080
 TABLET_SIM_W = (1280, 1440, 1500, 1600)              # hình 16:9 của ảnh 1800 thu về các bề rộng này (tablet khác cỡ)
 # nhóm ảnh tablet -> (vàng, Skystone), vật phẩm {key: [(y nút Buy, còn hàng)]} (đọc bằng mắt trên ảnh)
@@ -26,12 +26,10 @@ TABLET = {
     'shop_bottom': ((210685606, 19342), {}),
     'shop_top_mystic': ((210281606, 19264), {'mystic': [(231, True)]}),
     'shop_top_mystic_sold': ((210001606, 19264), {'mystic': [(231, False)]}),
-    'shop_bottom_fp': ((210001606, 19255), {'friendship': [(395, True)]}),
-    'shop_bottom_fp_sold': ((209983606, 19255), {'friendship': [(395, False)]}),
-    'shop_bottom_covenant': ((210465606, 19285), {'covenant': [(395, True)]}),
-    'shop_bottom_covenant_sold': ((210281606, 19285), {'covenant': [(395, False)]}),
     'shop_bottom_fp_covenant': ((209413606, 18964), {'covenant': [(286, True)], 'friendship': [(177, True)]}),
     'shop_bottom_fp_covenant_sold': ((209211606, 18964), {'covenant': [(286, False)], 'friendship': [(177, False)]}),
+    'shop_bottom_fp_mystic': ((209211606, 18757), {'mystic': [(395, True)], 'friendship': [(503, True)]}),
+    'shop_bottom_fp_mystic_sold': ((208913606, 18757), {'mystic': [(395, False)], 'friendship': [(503, False)]}),
     # 13/12, chạy thật APK ở tablet 1512x1080: sau 3 lần refresh bot dừng vì không đọc được vàng 205,452,924 (chữ số "5"
     # thứ hai chỉ cách "6" 0.002-0.009 ở k-NN). panel_*: bảng nổi của tool nằm bên trái (đang chạy / đã dừng)
     'shop_top_after_refresh': ((205452924, 18984), {}),
@@ -154,12 +152,13 @@ def main():
 
 
 def check_stone5(v, bot, steam):
-    """Ảnh BlueStacks 13/12 của tài khoản thứ hai (vàng 9 chữ số, Skystone 5 chữ số: số dài nhất trên thanh tài nguyên):
-    đọc đúng 206,554,924 vàng và 19,065 Skystone ở mọi cỡ 16:9, và các dòng / nút Buy / vật phẩm đọc như ảnh Steam cùng
-    vị trí danh sách (`steam`: quyết định của ảnh Steam 960x540). Chỉ kiểm cỡ 16:9: bản PC chụp cửa sổ Steam 16:9 (ảnh
-    4:3 / 16:10 có dải đen, ảnh rộng hơn 16:9 chỉ bản Android đọc, xem NativeBsFramesTest)."""
+    """Ảnh BlueStacks 13/12 của tài khoản thứ hai (vàng 9 chữ số, Skystone 5 chữ số: số dài nhất trên thanh tài nguyên),
+    đầu danh sách (shop_top_stone5; ảnh cuối danh sách cùng số đã bỏ 18/12): đọc đúng 206,554,924 vàng và 19,065
+    Skystone ở mọi cỡ 16:9, và các dòng / nút Buy / vật phẩm đọc như ảnh Steam cùng vị trí danh sách (`steam`: quyết định
+    của ảnh Steam 960x540). Chỉ kiểm cỡ 16:9: bản PC chụp cửa sổ Steam 16:9 (ảnh 4:3 / 16:10 có dải đen, ảnh rộng hơn
+    16:9 chỉ bản Android đọc, xem NativeBsFramesTest)."""
     results = []
-    for screen in ('shop_top', 'shop_bottom'):
+    for screen in ('shop_top',):
         kind = f'{screen}_stone5'
         paths = {z: os.path.join(CALIB, NATIVE_BS, f'{kind}_{z}.png') for z in BS_16_9}
         if not all(os.path.isfile(p) for p in paths.values()):
@@ -169,9 +168,8 @@ def check_stone5(v, bot, steam):
         d = ds[0]
         want = (d['is_shop'] and not d['covered'] and d['list'] == screen[5:] and d['resources'] == STONE5
                 and len(d['rows']) == 4 and all(a for _, a in d['rows']) and d['buy_row_boxes'] and d['refresh_box'])
-        # vật phẩm của lượt hàng này: Friendship Points ở dòng 1 (đầu danh sách), không có gì ở cuối danh sách
-        fp = [(122, True)] if screen == 'shop_top' else []
-        want = want and d['items'] == {'covenant': [], 'mystic': [], 'friendship': fp}
+        # vật phẩm của lượt hàng này: Friendship Points ở dòng 1 (đầu danh sách)
+        want = want and d['items'] == {'covenant': [], 'mystic': [], 'friendship': [(122, True)]}
         ref = steam.get(screen)
         if ref is not None:
             # cùng dòng (y nút Buy lệch tối đa 2px) như ảnh Steam (lượt hàng khác nên không so vật phẩm)

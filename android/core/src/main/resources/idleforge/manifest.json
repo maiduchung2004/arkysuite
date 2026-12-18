@@ -31,9 +31,9 @@
    "w": 90,
    "h": 20,
    "c": 3,
-   "bgr_md5": "cb3499a6d263a66d7e5732e32792692d",
+   "bgr_md5": "40940031a0458eb0ce0ec4de88d6ca5b",
    "source": "idle-forge/assets/tap_close.png",
-   "source_sha256": "aefeff6d70f378258003bbe65ff619dd2c35e1ecbb8b64712a478c1b0b46d83a"
+   "source_sha256": "be052018e357b33acab9f86382c38d2af10c8ce1cda41df2aca79431ac779989"
   },
   "storage_title.img": {
    "w": 75,

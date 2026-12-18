@@ -146,20 +146,12 @@
   "main_storage_4digit_2400x1080.png"
  ],
  "steam_kinds": [
-  "challenge_popup_2",
-  "challenge_popup_ready_3",
-  "crafting_info_2",
-  "level_up_2",
+  "level_up",
   "main",
   "main_challenge_open_mission_done_full",
-  "main_fever_active_6",
-  "main_fever_ended_2",
-  "main_fever_ready_2",
+  "main_fever_ended",
+  "main_fever_ready",
   "main_mission_done_gold",
-  "main_upgrade_arrow",
-  "request_daily",
-  "storage_2",
-  "storage_full_2",
-  "upgrade"
+  "main_upgrade_arrow"
  ]
 }
