@@ -14,13 +14,14 @@ import org.junit.Test
 
 /**
  * Places the safety checks rely on, on the local calib frames (LOCAL ONLY: skipped without idle-forge/calib):
- *  - RealForgeVision.resultPopupAligned on the PC Challenge result frames (calib/challenge1280), pasted into a
+ *  - RealForgeVision.resultPopupAligned on the PC Challenge result frames (calib/regressions, 1280 x 720), pasted into a
  *    1200-wide frame at +c (where the phone shows its popups) and 40 px further left: the shifted popup is still
  *    recognised as the result popup, but Back / Confirm must not be tapped;
  *  - every real price arrow on the phone Upgrade frames is inside the Upgrade panel span (ForgeLayout.priceTapInPanel);
- *  - before the lock (ForgeLayout.provisional) RealForgeVision.screen names every phone frame (calib/phone,
- *    calib/phone_rec) exactly as the locked layout does, and the PC Challenge frames pasted at +c (a Challenge in
- *    progress, the result popups) are named and placed the same before and after the lock.
+ *  - before the lock (ForgeLayout.provisional) RealForgeVision.screen names every phone frame (calib_sets.json
+ *    'phone_frames' and the recording rec_c) exactly as the locked layout does, and the PC Challenge frames
+ *    ('challenge_1280') pasted at +c (a Challenge in progress, the result popups) are named and placed the same before
+ *    and after the lock. The sets are in idle-forge/tests/calib_sets.json.
  */
 class ForgeCalibPlacesTest {
 
@@ -45,8 +46,8 @@ class ForgeCalibPlacesTest {
     @Test
     fun alignedOnlyWhereBackAndConfirmBelong() {
         val wide = ForgeLayout.of(1200, 7, 53, 232)
-        for ((rel, kind) in listOf("calib/challenge1280/failed_popup.png" to ForgeScreen.CHALLENGE_FAILED,
-                                   "calib/challenge1280/success_popup.png" to ForgeScreen.CHALLENGE_SUCCESS)) {
+        for ((rel, kind) in listOf(ForgeCalib.reg("challenge_failed_1280x720.png") to ForgeScreen.CHALLENGE_FAILED,
+                                   ForgeCalib.reg("challenge_success_1280x720.png") to ForgeScreen.CHALLENGE_SUCCESS)) {
             val img = pc(rel)
             val v = RealForgeVision(ForgeAssets.shared)
             assertEquals(rel, kind, v.popup(img))
@@ -68,10 +69,11 @@ class ForgeCalibPlacesTest {
     fun phoneArrowsInsideUpgradePanel() {
         ForgeCalib.orSkip()
         var n = 0
-        for (rel in listOf("calib/phone/p09_upgrade_arrows.png", "calib/phone/p10_upgrade_arrows2.png", "calib/phone/p02_upgrade.png")) {
+        for (rel in listOf("upgrade_affordable_2400x1080.png", "upgrade_affordable_2_2400x1080.png",
+                "upgrade_locked_2400x1080.png").map { ForgeCalib.reg(it) }) {
             val img = ForgeCalib.base(rel)
             val v = RealForgeVision(ForgeAssets.shared)
-            assertTrue(rel, v.lock(ForgeCalib.base("calib/phone/p05_main.png")) is ForgeLock.Locked)
+            assertTrue(rel, v.lock(ForgeCalib.base(ForgeCalib.reg("main_3_2400x1080.png"))) is ForgeLock.Locked)
             assertEquals(rel, ForgeScreen.UPGRADE, v.screen(img))
             val arrows = v.priceArrows(img)
             for ((x, _) in arrows) assertTrue("$rel arrow at $x outside ${v.layout.UPGRADE_PANEL_X}", v.layout.priceTapInPanel(x))
@@ -84,13 +86,13 @@ class ForgeCalibPlacesTest {
     fun provisionalScreen_sameAsLocked_onPhoneFrames() {
         val dir = ForgeCalib.orSkip()
         val assets = ForgeAssets.shared
-        // calib/phone frames are 2400 x 1080 (normalised to 1200 x 540, cached); calib/phone_rec frames (1206 x 543,
-        // brought to 1199 x 540 like build_assets.to_base) are many: decoded one at a time, not cached
-        val frames: Sequence<Pair<String, () -> Img>> = listOf("p01", "p02_upgrade", "p03_closed", "p04_storage", "p05_main",
-            "p06_challenge", "p07_main", "p08_badge", "p09_upgrade_arrows", "p10_upgrade_arrows2", "p11_closed",
-            "p12_levelup_new_upgrade").asSequence().map { "calib/phone/$it.png" }.map { rel -> rel to { ForgeCalib.base(rel) } } +
-            (java.io.File(dir, "phone_rec").listFiles { f -> f.name.endsWith(".png") } ?: emptyArray()).sortedBy { it.name }
-                .asSequence().map { f -> "calib/phone_rec/${f.name}" to { ForgeCalib.toBase(VisionFixtures.decode(f)) } }
+        // the 'phone_frames' are 2400 x 1080 (normalised to 1200 x 540, cached); the recording rec_c (1206 x 543,
+        // brought to 1199 x 540 like build_assets.to_base) is many frames: decoded one at a time, not cached
+        val frames: Sequence<Pair<String, () -> Img>> = ForgeCalib.set("phone_frames").asSequence()
+            .map { ForgeCalib.reg(it) }.map { rel -> rel to { ForgeCalib.base(rel) } } +
+            (java.io.File(dir, ForgeCalib.REG).listFiles { f -> f.name.startsWith("rec_c_") && f.name.endsWith(".png") }
+                ?: emptyArray()).sortedBy { it.name }
+                .asSequence().map { f -> ForgeCalib.reg(f.name) to { ForgeCalib.toBase(VisionFixtures.decode(f)) } }
         val locked = HashMap<Int, RealForgeVision>()
         val seen = java.util.TreeMap<String, Int>()
         val diff = ArrayList<String>()
@@ -123,10 +125,10 @@ class ForgeCalibPlacesTest {
         val c = p.c
         // a PC frame pasted at +c is the phone layout with tl = col = r = c (a plausible lock)
         val l = ForgeLayout.of(w, c, c, c)
-        val files = java.io.File(ForgeCalib.dir!!, "challenge1280").listFiles { f -> f.name.endsWith(".png") }!!.map { it.name }.sorted()
+        val files = ForgeCalib.set("challenge_1280")
         var runs = 0
         for (name in files) {
-            val img = paste(pc("calib/challenge1280/$name"), w, c)
+            val img = paste(pc(ForgeCalib.reg(name)), w, c)
             val want = RealForgeVision(ForgeAssets.shared, l).screen(img)
             val got = RealForgeVision(ForgeAssets.shared, p).screen(img)
             assertEquals(name, want, got)
@@ -135,10 +137,10 @@ class ForgeCalibPlacesTest {
                 RealForgeVision(ForgeAssets.shared, p).resultPopupAligned(img, got!!))
         }
         assertTrue("no Challenge-in-progress frame among $files", runs > 0)
-        assertEquals(ForgeScreen.CHALLENGE_FAILED, RealForgeVision(ForgeAssets.shared, p).screen(paste(pc("calib/challenge1280/failed_popup.png"), w, c)))
-        assertEquals(ForgeScreen.CHALLENGE_SUCCESS, RealForgeVision(ForgeAssets.shared, p).screen(paste(pc("calib/challenge1280/success_popup.png"), w, c)))
+        assertEquals(ForgeScreen.CHALLENGE_FAILED, RealForgeVision(ForgeAssets.shared, p).screen(paste(pc(ForgeCalib.reg("challenge_failed_1280x720.png")), w, c)))
+        assertEquals(ForgeScreen.CHALLENGE_SUCCESS, RealForgeVision(ForgeAssets.shared, p).screen(paste(pc(ForgeCalib.reg("challenge_success_1280x720.png")), w, c)))
         // the old provisional regions (tl = col = 0) did not see the Challenge in progress at col = c
         val old = RealForgeVision(ForgeAssets.shared, ForgeLayout.of(w, 0, 0, 0))
-        assertTrue(files.map { paste(pc("calib/challenge1280/$it"), w, c) }.none { old.screen(it) == ForgeScreen.CHALLENGE_RUN })
+        assertTrue(files.map { paste(pc(ForgeCalib.reg(it)), w, c) }.none { old.screen(it) == ForgeScreen.CHALLENGE_RUN })
     }
 }

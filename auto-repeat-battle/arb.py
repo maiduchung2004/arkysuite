@@ -9,14 +9,12 @@ bản Steam (PC client).
 """
 from __future__ import annotations
 
-import collections
 import csv
 import glob
 import ctypes
 import json
 import os
 import random
-import shutil
 import sys
 import threading
 import time
@@ -161,9 +159,13 @@ ACT_ATTEMPTS = 3
 # Đo trên game thật 26/11 (6 trận, tính từ lúc tool nhận ra màn): Confirm màn MVP bấm lúc 0.5-0.74 s bị game bỏ qua
 # (4/4), lúc 0.9 s trở đi được nhận (2/2; trước đó bấm ~1.2 s: 42/42). SETTLE 0.8 -> bấm ~1.0 s.
 # Đo lại 11/12 (trace): stage/try_again/supporter/ready đều nhận cú bấm ngay và chuyển màn sau 0.18-0.45 s
-# -> hạ SETTLE_DEFAULT xuống 0.10 s và ACT_RETRY các màn phản hồi nhanh xuống 1.5 s.
+# -> hạ SETTLE_DEFAULT xuống 0.08 s; ACT_RETRY theo từng màn (ACT_RETRY_STATE, chỉ Steam).
 SETTLE = {'result': 0.8}   # chờ ngần ấy giây sau khi màn hiện rồi mới bấm nút (màn MVP có hiệu ứng mở đầu)
-# Confirm được nhận thì màn MVP biến mất sau ~0.28 s -> bị bỏ qua thì bấm lại sau 1.5 s; các màn chuyển nhanh: 1.8-2.0 s (có đệm chống lag)
+# Confirm màn MVP mà dẫn về màn chọn bàn (Cốt truyện, hoặc trận cuối của lượt chạy): đo 14/12 trên Steam, bấm ~0.99 s bị
+# bỏ qua 2/3 lần (dẫn sang Try again: nhận 4/4) -> chờ 1.0 s (bấm ~1.2 s như đợt 26/11: 42/42). Bản Android giữ 800 ms.
+SETTLE_RESULT_TO_STAGE = 1.0
+# Confirm được nhận thì màn MVP sang Try again sau ~0.28 s (về màn chọn bàn: ~0.64 s) -> bị bỏ qua thì bấm lại sau 1.5 s;
+# các màn chuyển nhanh: 1.8-2.0 s (có đệm chống lag)
 ACT_RETRY_STATE = {'result': 1.5, 'stage': 2.0, 'try_again': 1.8, 'supporter': 1.8}
 SETTLE_DEFAULT = 0.08
 GONE_HOLD = 0.6             # rời sang màn lạ: màn cũ phải biến mất liên tục ngần ấy giây
@@ -664,7 +666,9 @@ class Settings:
     runs: int = 10                       # số trận cần đánh (hoặc số bàn ở chế độ Cốt truyện)
     mode: str = 'repeat'                 # 'repeat': lặp một bàn; 'story': tự sang bàn kế tiếp trong chương
     buy_energy_with_leif: bool = False   # hết Energy thì mua bằng Leif (1 Leif = 80 Energy)
-    max_leif: int = 0                    # số Leif tối đa được dùng trong một lần chạy (0 = không giới hạn)
+    # số Leif tối đa được dùng trong một lần chạy (0 = không giới hạn, ô trống trên giao diện). Mặc định 1 (17/12, như
+    # bản Android): đây là tiêu tiền trong game. Người đã lưu cài đặt giữ đúng số đã lưu, kể cả 0
+    max_leif: int = 1
     battle_timeout_min: float = 10.0     # một trận lâu hơn ngần ấy phút thì dừng
     max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng trước trận kế tiếp (0 = không giới hạn)
     stop_hotkey: str = 'f8'
@@ -763,6 +767,7 @@ class RepeatBot:
         self.on_log(line, level)
 
     def trace(self, msg):
+        """Mốc thời gian chi tiết (tới mili giây) chỉ ghi vào file log, để đo và tối ưu thời gian chờ."""
         self._write_log(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
 
     def stop(self):
@@ -998,13 +1003,14 @@ class RepeatBot:
             base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
         self._stop.wait(base)
 
-    def trace(self, msg):
-        """Mốc thời gian chi tiết (tới mili giây) chỉ ghi vào file log, để đo và tối ưu thời gian chờ."""
-        try:
-            with open(self.logfile, 'a', encoding='utf-8') as f:
-                f.write(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
-        except OSError:
-            pass
+    def nap(self, interval):
+        """Nghỉ giữa hai lần chụp trong wait_for. Giả lập (ADB): lần chụp vừa rồi (screencap 0.15-0.45 s) đã là một phần
+        quãng chờ, chỉ nghỉ phần `interval` còn thiếu (như Secret Shop); cửa sổ Steam: nghỉ đủ `interval`."""
+        if self.adb:
+            interval -= getattr(self.win, 'last_capture_ms', 0.0) / 1000.0
+            if interval <= 0:
+                return
+        time.sleep(interval)
 
     def wait_for(self, cond, timeout, interval=0.1):
         deadline = time.time() + timeout
@@ -1014,7 +1020,7 @@ class RepeatBot:
                 return img
             if time.time() > deadline:
                 return None
-            time.sleep(interval)
+            self.nap(interval)
 
     def leif_limit_reached(self):
         return self.cfg.max_leif > 0 and self.leif_used >= self.cfg.max_leif
@@ -1090,11 +1096,12 @@ class RepeatBot:
             time.sleep(0.05 if self.adb else 0.03)
         return False
 
-    def act(self, point, state, what, spread=TAP_OFFSET):
-        """Bấm nút của màn `state` rồi chờ màn đó biến mất; vẫn còn thì bấm lại 1 lần, rồi dừng."""
+    def act(self, point, state, what, spread=TAP_OFFSET, settle=None):
+        """Bấm nút của màn `state` rồi chờ màn đó biến mất; vẫn còn thì bấm lại 1 lần, rồi dừng. `settle`: số giây chờ
+        trước cú bấm đầu (mặc định theo SETTLE / SETTLE_DEFAULT)."""
         is_state = lambda im: self.vision.is_screen(im, state)
         # Nút vừa hiện có thể chưa nhận cú bấm (25/11: Confirm bấm ngay khi màn MVP hiện thì không có tác dụng)
-        self.pause(SETTLE.get(state, SETTLE_DEFAULT))
+        self.pause(SETTLE.get(state, SETTLE_DEFAULT) if settle is None else settle)
         for attempt in range(ACT_ATTEMPTS):
             seen_dt = f' (+{time.time() - self._screen_at:.2f}s)' if self._screen_at else ''
             if not self.click(point, is_state, f'{what}{seen_dt}', strict=False, spread=spread):
@@ -1347,7 +1354,10 @@ class RepeatBot:
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
                                secs=f'{time.time() - battle_started:.0f}'), 'win')
                     self.on_update(self)
-                self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm')
+                # Confirm dẫn về màn chọn bàn (Cốt truyện / trận cuối) nhận cú bấm muộn hơn sang Try again
+                to_stage = story_mode or self.done()
+                self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm',
+                         settle=SETTLE_RESULT_TO_STAGE if to_stage else None)
             elif s == 'covered':
                 covered_since = covered_since or time.time()
                 if time.time() - covered_since > UNKNOWN_POPUP_WAIT:
@@ -1521,14 +1531,7 @@ class Recorder:
                     time.sleep(0.01)
                     continue
                 next_capture = time.time() + self.EVERY
-                t0 = time.perf_counter()
-            img = self.win.capture()
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            if dt_ms > 500.0:
-                now = time.monotonic()
-                if now - self._slow_logged_at >= 5.0:
-                    self._slow_logged_at = now
-                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
+                img = self.win.capture()
                 if img is not None:
                     small = small_gray(img)
                     if last_small is None or (np.abs(small - last_small).mean() > self.CHANGE

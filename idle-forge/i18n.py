@@ -20,7 +20,7 @@ STRINGS = {
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
-        'vi': 'Windows chặn click vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
+        'vi': 'Windows chặn tool bấm vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
     'err_no_rect': {
         'en': 'Cannot get the game area (is the window minimized?).',
         'vi': 'Không lấy được vùng game (cửa sổ bị thu nhỏ?).'},
@@ -151,8 +151,33 @@ STRINGS = {
         'vi': 'Đã bấm Challenge: chờ kết quả (trong lúc đánh tool không bấm gì).'},
     'log_challenge_won': {'en': 'Challenge won (time {n}): pressed Confirm.', 'vi': 'Thắng Challenge (lần {n}): đã bấm Confirm.'},
     'log_challenge_lost': {
-        'en': 'Challenge lost (time {n}): pressed Back. Trying again in {secs} s, once all upgrades are bought.',
-        'vi': 'Thua Challenge (lần {n}): đã bấm Back. Đánh lại sau {secs} giây, khi đã mua hết nâng cấp.'},
+        'en': 'Challenge lost (time {n}, {streak} in a row): pressed Back. Fighting again in {secs} s at the earliest.',
+        'vi': 'Thua Challenge (lần {n}, {streak} lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất {secs} giây.'},
+    'log_challenge_lost_retry': {
+        'en': 'Challenge lost (time {n}, {streak} in a row): every upgrade is bought, pressed Retry.',
+        'vi': 'Thua Challenge (lần {n}, {streak} lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.'},
+    'log_retry_confirm': {
+        'en': 'The game asked to confirm Retry: pressed Confirm.',
+        'vi': 'Game hỏi lại có đánh lại không: đã bấm Confirm.'},
+    'log_upgrades_left': {
+        'en': 'Some upgrade cards still have a price: buying them when there is enough money, then fighting the '
+              'Challenge again.',
+        'vi': 'Còn thẻ nâng cấp chưa mua: đủ tiền thì mua nốt rồi mới đánh lại Challenge.'},
+    'log_upgrades_all_bought': {
+        'en': 'Every upgrade is bought (cards are Complete or unlock at the next level): if the next Challenge is '
+              'lost, the tool presses Retry.',
+        'vi': 'Đã mua hết nâng cấp (thẻ đã Complete hoặc chờ lên cấp mới mở): lần sau thua Challenge thì bấm Retry.'},
+    'log_upgrades_unsure': {
+        'en': 'Could not tell if every upgrade is bought: looking again in {mins} min before the next Challenge.',
+        'vi': 'Không chắc đã mua hết nâng cấp chưa: {mins} phút nữa xem lại rồi mới đánh Challenge.'},
+    'log_upgrades_unsure_fight': {
+        'en': 'No upgrade card shows a price, but the tool could not confirm every card is bought: fighting the '
+              'Challenge again; if it is lost, the tool presses Back.',
+        'vi': 'Không thấy thẻ nâng cấp nào còn giá nhưng không chắc đã mua hết: đánh lại Challenge; thua thì bấm '
+              'Back.'},
+    'err_challenge_lost_streak': {
+        'en': 'Lost the Challenge {n} times in a row: stopped.',
+        'vi': 'Thua Challenge {n} lần liên tiếp: đã dừng.'},
     'log_mission': {'en': 'Claimed a Mission reward (time {n}).', 'vi': 'Đã nhận thưởng Mission (lần {n}).'},
     'log_request': {
         'en': 'Claimed the finished Requests (time {n}).',
@@ -205,8 +230,10 @@ STRINGS = {
         'en': 'Buys every card with an orange arrow until none are left.',
         'vi': 'Mua mọi thẻ có mũi tên cam tới khi hết.'},
     'tip_opt_challenge': {
-        'en': 'Presses Challenge when all 4 conditions are met. Win: Confirm. Loss: Back, never Retry.',
-        'vi': 'Bấm Challenge khi đủ 4 điều kiện. Thắng: bấm Confirm. Thua: bấm Back, không bao giờ bấm Retry.'},
+        'en': 'Presses Challenge when all 4 conditions are met. Win: Confirm. Loss: Back, buy the remaining upgrades, '
+              'then fight again; once every upgrade is bought, Retry. Stops after 10 losses in a row.',
+        'vi': 'Bấm Challenge khi đủ 4 điều kiện. Thắng: bấm Confirm. Thua: bấm Back, mua nốt nâng cấp rồi đánh lại; đã '
+              'mua hết nâng cấp thì bấm Retry. Thua 10 lần liên tiếp thì dừng.'},
     'tip_opt_fever': {
         'en': 'Presses FEVER at 100% while Artena has at least 1/4 stamina.',
         'vi': 'Bấm FEVER khi đủ 100% và Artena còn ít nhất 1/4 thể lực.'},
@@ -290,13 +317,15 @@ STRINGS = {
     'tip_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'tip_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
     # trạng thái
-    'st_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},
+    'st_idle': {'en': 'Not started', 'vi': 'Chưa chạy'},
     'st_running': {'en': 'Running', 'vi': 'Đang chạy'},
     'st_stopping': {'en': 'Stopping...', 'vi': 'Đang dừng...'},
     'st_pausing': {'en': 'Pausing...', 'vi': 'Sắp tạm dừng...'},
-    'st_paused': {'en': 'Paused', 'vi': 'Tạm dừng'},
-    'st_waiting': {'en': 'Waiting: game minimized', 'vi': 'Chờ: game đang thu nhỏ'},
-    'st_done': {'en': 'Done', 'vi': 'Xong'},
+    'st_paused': {'en': 'Paused', 'vi': 'Đang tạm dừng'},
+    'st_waiting': {'en': 'Waiting', 'vi': 'Đang chờ'},
+    'st_done': {'en': 'Finished', 'vi': 'Đã xong'},
+    # lý do của nhãn "Đang chờ" (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ
+    'prog_game_minimized': {'en': 'The game is minimized.', 'vi': 'Game đang bị thu nhỏ.'},
     'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
     'hint': {
@@ -339,8 +368,8 @@ STRINGS = {
     # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
-    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
-    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
+    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
     'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
@@ -351,22 +380,22 @@ STRINGS = {
     'tip_tracker': {'en': 'Show the small bar (while running)', 'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
+    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
     'msg_tap_help': {
         'en': '• Random tap delay: before each click the tool waits a random {lo}-{hi} s and holds the mouse '
               '{hold_lo}-{hold_hi} s.\n\n'
               '• Random tap offset: each click lands at a random spot inside the button instead of always the same '
               'pixel. The tool checks the final spot against its no-click areas before every click.\n\n'
               'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
-        'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
+        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
               '{hold_lo}-{hold_hi} giây.\n\n'
-              '• Vị trí click ngẫu nhiên: mỗi click rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
-              'điểm. Trước mỗi click, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
-              'Cả hai giúp click trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
+              'điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
+              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
-    'btn_clear_log': {'en': 'Clear', 'vi': 'Xóa'},
+    'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},
     'log_copied': {'en': 'Copied', 'vi': 'Đã sao chép'},
     'tab_history': {'en': 'History', 'vi': 'Lịch sử'},
     'col_started': {'en': 'Started', 'vi': 'Bắt đầu'},
@@ -382,7 +411,8 @@ STRINGS = {
         'en': '{runs} runs · sold {sold} times · {upgrades} upgrades · {challenges} Challenge',
         'vi': 'Tổng {runs} lần chạy · bán {sold} lần · {upgrades} nâng cấp · {challenges} Challenge'},
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
-    'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
+    'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
+                   'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
 }
 

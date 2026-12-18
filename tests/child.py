@@ -7,11 +7,15 @@ import faulthandler
 import json
 import os
 import sys
+import tempfile
 import time
 import tkinter as tk
 
 folder, sys.argv = sys.argv[1], ['app.py', *sys.argv[2:]]
 key, TMP = os.path.basename(folder), os.environ['HUB_TEST_DIR']
+# Thư mục tạm của tool (vd ss_test_ của _common) nằm trong HUB_TEST_DIR, thư mục test cha tự xoá: test cha giết
+# tiến trình này nên atexit không kịp dọn, trước đây mỗi lần chạy bộ hub để lại 2 thư mục trong %TEMP%
+tempfile.tempdir = TMP
 sys.path[:0] = [folder, os.path.join(folder, 'tests')]
 import app  # noqa: E402
 

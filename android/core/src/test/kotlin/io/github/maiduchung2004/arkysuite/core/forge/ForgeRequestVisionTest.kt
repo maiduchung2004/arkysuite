@@ -11,7 +11,7 @@ import kotlin.math.abs
 
 /**
  * The Request dots (RealForgeVision.requestDot / requestCardDots) on the local phone calib frames (LOCAL ONLY: skipped
- * without idle-forge/calib/request):
+ * without idle-forge/calib/regressions):
  *  - the forge main screen with the orange dot on the Request button (the Upgrade "N" badge, orange too, is not it);
  *  - the Request popup (Daily Delivery): 5 finished cards, the list scrolled with 4 finished cards and one 0/5, and
  *    the claimed state (4 "Complete" stamps and one 0/5, no dot).
@@ -29,7 +29,7 @@ class ForgeRequestVisionTest {
 
     @Test
     fun mainScreen_requestDot_notTheUpgradeBadge() {
-        val img = frame("calib/request/phone/main_after_claim_dot_still.png")
+        val img = frame(ForgeCalib.reg("main_request_dot_2_2400x1080.png"))
         val v = RealForgeVision(ForgeAssets.shared)
         val lock = v.lock(img)
         assertTrue("$lock", lock is ForgeLock.Locked)
@@ -74,7 +74,7 @@ class ForgeRequestVisionTest {
     @Test
     fun popup_finishedCards_dotsLeftToRight() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
-        val done = frame("calib/request/phone/daily_done.png")
+        val done = frame(ForgeCalib.reg("request_daily_done_2400x1080.png"))
         assertEquals(ForgeScreen.REQUEST, v.popup(done))
         val dots = v.requestCardDots(done)
         assertEquals("$dots", 5, dots.size)
@@ -88,7 +88,7 @@ class ForgeRequestVisionTest {
     @Test
     fun popup_specialDeliveryTab_noDots() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
-        val done = frame("calib/request/phone/daily_done.png")
+        val done = frame(ForgeCalib.reg("request_daily_done_2400x1080.png"))
         assertTrue(v.requestDailyTab(done))
         // swap the tab backgrounds: Special Delivery selected (white), Daily Delivery not (beige)
         val img = Img(done.width, done.height, done.channels, done.data.copyOf())
@@ -107,7 +107,7 @@ class ForgeRequestVisionTest {
     @Test
     fun popup_scrolledList_fourDots() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
-        val img = frame("calib/request/phone/daily_scrolled_one_left.png")
+        val img = frame(ForgeCalib.reg("request_daily_scrolled_2400x1080.png"))
         assertEquals(ForgeScreen.REQUEST, v.popup(img))
         val dots = v.requestCardDots(img)
         assertEquals("$dots", 4, dots.size)
@@ -117,7 +117,7 @@ class ForgeRequestVisionTest {
     @Test
     fun popup_claimed_noDot() {
         val v = RealForgeVision(ForgeAssets.shared, phone)
-        val img = frame("calib/request/phone/daily_claimed.png")
+        val img = frame(ForgeCalib.reg("request_daily_claimed_2400x1080.png"))
         assertEquals(ForgeScreen.REQUEST, v.popup(img))
         assertEquals(emptyList<Int>(), v.requestCardDots(img))
     }
@@ -127,12 +127,14 @@ class ForgeRequestVisionTest {
         // phone: the leftmost card is finished (dot), unfinished 0/5 after the claim (cards 2-4 "Complete"), or the list
         // is scrolled -> no
         val v = RealForgeVision(ForgeAssets.shared, phone)
-        for (name in listOf("daily_done", "daily_claimed", "daily_scrolled_one_left")) {
-            assertFalse(name, v.requestLeftmostComplete(frame("calib/request/phone/$name.png")))
+        for (name in listOf("request_daily_done", "request_daily_claimed", "request_daily_scrolled")) {
+            assertFalse(name, v.requestLeftmostComplete(frame(ForgeCalib.reg("${name}_2400x1080.png"))))
         }
         // PC u08 / u10 (old 966 x 543 frames): every card "Complete" -> yes
         val pc = RealForgeVision(ForgeAssets.shared)
-        for (name in listOf("u08", "u10")) assertTrue(name, pc.requestLeftmostComplete(frame("calib/user/$name.png")))
+        for (name in listOf("request_daily_all_complete", "request_daily_all_complete_2")) {
+            assertTrue(name, pc.requestLeftmostComplete(frame(ForgeCalib.reg("${name}_966x543.png"))))
+        }
     }
 
     @Test
@@ -205,7 +207,7 @@ class ForgeRequestVisionTest {
     @Test
     fun pcMainScreen_withoutDot() {
         // the PC lock basis frame shows no dot on the Request button
-        val img = frame("calib/user/u17.png")
+        val img = frame(ForgeCalib.reg("main_966x543.png"))
         val v = RealForgeVision(ForgeAssets.shared)
         assertTrue(v.lock(img) is ForgeLock.Locked)
         assertFalse(v.requestDot(img))

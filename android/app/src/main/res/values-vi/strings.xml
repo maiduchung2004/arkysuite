@@ -304,6 +304,7 @@
     <string name="err_forge_unknown_popup">Có popup lạ đè lên màn Rèn: đã dừng, không bấm vào nó.</string>
     <string name="err_forge_unknown_screen">Không nhận ra màn hình quá %1$s giây: đã dừng.</string>
     <string name="err_forge_challenge_stuck">Màn Challenge kéo dài quá %1$s giây mà chưa có kết quả: dừng.</string>
+    <string name="err_forge_challenge_lost_streak">Thua Challenge %1$s lần liên tiếp: đã dừng.</string>
     <string name="log_forge_begin">Bắt đầu: %1$s. Không có việc thì kiểm tra lại mỗi %2$s giây.</string>
     <string name="log_forge_time_limit">Dừng sau %1$s phút.</string>
     <string name="log_forge_idle">Chưa có việc: kiểm tra lại mỗi %1$s giây.</string>
@@ -316,7 +317,13 @@
     <string name="log_forge_upgrade_none">Chưa có thẻ nào nâng cấp được: thử lại sau %1$s phút.</string>
     <string name="log_forge_challenge_started">Đã bấm Challenge: chờ kết quả (trong lúc đánh tool không bấm gì).</string>
     <string name="log_forge_challenge_won">Thắng Challenge (lần %1$s): đã bấm Confirm.</string>
-    <string name="log_forge_challenge_lost">Thua Challenge (lần %1$s): đã bấm Back. Đánh lại sau %2$s giây, khi đã mua hết nâng cấp.</string>
+    <string name="log_forge_challenge_lost">Thua Challenge (lần %1$s, %2$s lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất %3$s giây.</string>
+    <string name="log_forge_challenge_lost_retry">Thua Challenge (lần %1$s, %2$s lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.</string>
+    <string name="log_forge_retry_confirm">Game hỏi lại có đánh lại không: đã bấm Confirm.</string>
+    <string name="log_forge_upgrades_left">Còn thẻ nâng cấp chưa mua: đủ tiền thì mua nốt rồi mới đánh lại Challenge.</string>
+    <string name="log_forge_upgrades_all_bought">Đã mua hết nâng cấp (thẻ đã Complete hoặc chờ lên cấp mới mở): lần sau thua Challenge thì bấm Retry.</string>
+    <string name="log_forge_upgrades_unsure">Không chắc đã mua hết nâng cấp chưa: %1$s phút nữa xem lại rồi mới đánh Challenge.</string>
+    <string name="log_forge_upgrades_unsure_fight">Không thấy thẻ nâng cấp nào còn giá nhưng không chắc đã mua hết: đánh lại Challenge; thua thì bấm Back.</string>
     <string name="log_forge_challenge_not_lit">Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau %1$s phút.</string>
     <string name="log_forge_mission">Đã nhận thưởng Mission (lần %1$s).</string>
     <string name="log_forge_request">Đã nhận thưởng các Request đã xong (lần %1$s).</string>

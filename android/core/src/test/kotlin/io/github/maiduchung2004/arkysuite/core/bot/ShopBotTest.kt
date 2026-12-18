@@ -48,6 +48,31 @@ class ShopBotTest {
         assertFalse(m, bot.failed)
     }
 
+    /** Stop after runs out just after the Buy Confirm tap and the popup closes 2 s later: the time is not checked
+     *  again once Confirm was tapped, so the buy finishes and counts (no Cancel, no BUY_POPUP_STUCK), then the run
+     *  stops with SHOP_TIME_UP (e7bot close_popup checks before_tap only before its first tap the same way). */
+    @Test fun timeLimitAfterConfirmTapCountsPurchase() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null), gold = 10_000_000, stone = 1_000)
+        var tapped: FakeGame.Popup.Buy? = null
+        var closeAt = Long.MAX_VALUE
+        g.buyConfirmEffect = { gg, p -> gg.clock.t += 60_000; tapped = p; closeAt = gg.clock.t + 2_000 }
+        g.onGrab = {
+            val p = tapped
+            if (p != null && g.clock.t >= closeAt) {
+                g.popup = null; g.gold -= p.item.price; g.rows[p.row].sold = true; g.version++; tapped = null
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 2, maxMinutes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.SHOP_TIME_UP, reason)
+        assertEquals(m, 1, g.count("buy_confirm"))
+        assertEquals(m, 0, g.count("buy_cancel"))
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+        assertEquals(m, COVENANT.price, bot.stats.goldSpent)
+        assertEquals(m, 0, g.count("refresh_confirm"))
+        assertFalse(m, bot.failed)
+    }
+
     // 1
     @Test fun happyPath() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC), gold = 10_000_000, stone = 1_000)
@@ -762,18 +787,49 @@ class ShopBotTest {
         assertFalse(m, "friendship_available_again" in g.diagTags)
     }
 
-    /** A heads-up notification banner covers gold/Skystone at startup for 6 s while the shop stays visible:
-     *  readSteady extends past 4 s, logs wait_banner once, and succeeds once the banner clears. */
+    /** A heads-up notification banner covers the top bar (icons not found) at startup for 6 s while the shop stays
+     *  visible: readSteady extends past 4 s, logs wait_banner once, and succeeds once the banner clears. */
     @Test fun bannerAutoWaitRecoversAfter6s() {
         val g = FakeGame(gold = 10_000_000, stone = 1_000)
-        g.goldUnreadable = true
+        g.topBarCovered = true
         val clearAt = g.clock.t + 6_000L
-        g.onGrab = { if (g.clock.t >= clearAt) g.goldUnreadable = false }
+        g.onGrab = { if (g.clock.t >= clearAt) g.topBarCovered = false }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 1))
         val m = msg(g, bot)
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertTrue(m, "wait_banner" in g.logKeys())
         assertEquals(1, g.logs.count { it.key == "wait_banner" })
+        assertEquals(null, bot.stats.status)
+    }
+
+    /** Icons found but the Gold digits never read (not a banner): no extra wait and no wait_banner; the start read
+     *  gives up after its 4 s and the run stops with UNREADABLE_BALANCE. */
+    @Test fun unreadableDigitsWithIconsDoNotWaitForBanner() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.goldUnreadable = true
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.UNREADABLE_BALANCE, r)
+        assertFalse(m, "wait_banner" in g.logKeys())
+        val read = traces(g).first { it.startsWith("readSteady timeout which=0 ") }
+        val ms = read.removePrefix("readSteady timeout which=0 ").substringBefore("ms").toLong()
+        assertTrue("$m $read", ms < 4_000 + ShopBot.BANNER_EXTEND_MS / 2)
+    }
+
+    /** An immediate Stop during the banner wait ends the read at once (no 8 s wait to the end); status cleared. */
+    @Test fun stopDuringBannerWaitStopsPromptly() {
+        val g = FakeGame(gold = 10_000_000, stone = 1_000)
+        g.topBarCovered = true
+        val bot = g.bot(Limits(maxRefreshes = 1), listOf(COVENANT, MYSTIC))
+        val start = g.clock.t
+        var stoppedAt = 0L
+        g.onGrab = { if (stoppedAt == 0L && g.clock.t >= start + 6_000) { stoppedAt = g.clock.t; bot.stopNow() } }
+        val r = bot.run()
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.USER, r)
+        assertEquals(m, 1, g.logs.count { it.key == "wait_banner" })
+        assertTrue("$m stop at $stoppedAt end ${g.clock.t}", stoppedAt > 0 && g.clock.t - stoppedAt < 1_000)
+        assertEquals(m, 0, g.tapperCalls)
         assertEquals(null, bot.stats.status)
     }
 }

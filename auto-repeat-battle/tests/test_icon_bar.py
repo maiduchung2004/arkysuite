@@ -7,7 +7,7 @@ import tkinter as tk
 
 import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import report
-from ui_style import IconBar  # noqa: E402
+from ui_style import BTN_GAP, LINK_GAP, IconBar  # noqa: E402
 
 ON, OFF = 'On.Icon.TButton', 'Icon.TButton'
 # tên ảnh = skin_icon_<biểu tượng><màu>: chưa ghim = 'pin_off' (gạch chéo) + '_off' (xám). 'icon_pin_off' là tên bản cũ
@@ -63,7 +63,7 @@ def link_checks(a):
         bar.frame.pack()
         old.frame.pack()
         a.root.update()
-        px5, px14 = a.skin.px(5), a.skin.px(14)
+        btn, link = a.skin.px(BTN_GAP), a.skin.px(LINK_GAP)
 
         def layout(b):
             """(khoá các nút đang hiện theo thứ tự trái sang phải, khoảng cách bên trái từng nút)."""
@@ -77,9 +77,9 @@ def link_checks(a):
             bar.buttons[key].event_generate('<Leave>')
             return text
 
-        want = (list(IconBar.ORDER) + ['github', 'report', 'sponsor'], [0, px5, px5, px5, px14, px5, px5])
+        want = (list(IconBar.ORDER) + ['github', 'report', 'sponsor'], [0, btn, btn, btn, link, btn, btn])
         got = layout(bar)
-        results.append(('thanh có report=: GitHub, Báo lỗi, Ủng hộ theo thứ tự đó sau 4 nút, cách 14 rồi 5, không còn nút Góp ý',
+        results.append(('thanh có report=: GitHub, Báo lỗi, Ủng hộ theo thứ tự đó sau 4 nút, cách 16 rồi 8, không còn nút Góp ý',
                         got == want and bar.links == ['github', 'report', 'sponsor'] and 'feedback' not in bar.buttons,
                         f'{got} | links {bar.links}'))
         image = str(bar.buttons['report'].cget('image')[0])
@@ -105,7 +105,7 @@ def link_checks(a):
         results.append(('mục Báo lỗi… -> report("bug"), mục Góp ý… -> report("idea")', calls == ['bug', 'idea'], str(calls)))
         got = layout(old)
         results.append(('thanh không có report=: không có nút Báo lỗi, GitHub rồi Ủng hộ như cũ',
-                        got == (list(IconBar.ORDER) + ['github', 'sponsor'], [0, px5, px5, px5, px14, px5])
+                        got == (list(IconBar.ORDER) + ['github', 'sponsor'], [0, btn, btn, btn, link, btn])
                         and not {'report', 'feedback'} & set(old.buttons), str(got)))
         bar.show_links(False)
         old.show_links(False)

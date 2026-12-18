@@ -17,7 +17,9 @@ def fake_bot(stop_when=None, adb=False):
     trước), 'popup' (bấm Dừng ngay khi popup mở), 'settle' (bấm Dừng trong lúc close_popup chờ nút Confirm đứng yên,
     sau lần xét Dừng của refresh), 'tap_delay' (nhịp click ngẫu nhiên bật, click() thật bấm vào cửa sổ giả; bấm Dừng
     trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
-    khi bấm Confirm)."""
+    khi bấm Confirm), 'time' (Dừng sau hết giờ trong lúc chờ nút Confirm refresh đứng yên), 'time_buy' (hết giờ trong
+    lúc chờ nút Confirm mua đứng yên, chưa bấm), 'time_buy_after' (bấm Confirm mua lần đầu thì hết giờ, popup đóng chậm:
+    lần bấm đầu chưa đóng được popup, lần bấm lại mới đóng)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.limits = e7bot.Limits()
     bot.adb = adb
@@ -64,10 +66,13 @@ def fake_bot(stop_when=None, adb=False):
         bot.settle_first_frame = k.get('first_frame')
         if stop_when == 'settle' and point == e7bot.REFRESH_CONFIRM:
             bot.stop()
-        if stop_when == 'time' and point == e7bot.REFRESH_CONFIRM:
-            bot.limits.max_minutes = 1
-            bot.stats.start -= 60
+        if (stop_when, point) in (('time', e7bot.REFRESH_CONFIRM), ('time_buy', e7bot.BUY_CONFIRM)):
+            time_up()
     bot.wait_settled = wait_settled
+
+    def time_up():
+        bot.limits.max_minutes = 1
+        bot.stats.start -= 60
     clicks = []
 
     def click(x, y, check=None, before_tap=None):
@@ -78,7 +83,9 @@ def fake_bot(stop_when=None, adb=False):
             state['popup'] = True
             if stop_when == 'popup':
                 bot.stop()
-        elif (x, y) in (e7bot.REFRESH_CANCEL, e7bot.REFRESH_CONFIRM, e7bot.BUY_CONFIRM):
+        elif stop_when == 'time_buy_after' and (x, y) == e7bot.BUY_CONFIRM and clicks.count((x, y)) == 1:
+            time_up()               # lần bấm Confirm đầu: server chậm, popup còn mở; hết giờ ngay sau đó
+        elif (x, y) in (e7bot.REFRESH_CANCEL, e7bot.REFRESH_CONFIRM, e7bot.BUY_CANCEL, e7bot.BUY_CONFIRM):
             state['popup'] = False
         return True
     if stop_when == 'tap_delay':        # click() thật: nghỉ TAP_DELAY, ready(), rồi bấm vào cửa sổ giả
@@ -95,6 +102,7 @@ def fake_bot(stop_when=None, adb=False):
             raise e7bot.StopRequested()
         return 'ok', IMG, expected
     bot.wait_result = wait_result
+    bot.wait_for = lambda cond, timeout=3.0, interval=0.05: IMG if cond(IMG) else None    # không chờ thật 2,5 s
     if stop_when == 'before':
         bot.stop()
     return bot, clicks
@@ -142,6 +150,16 @@ def main():
     results.append(('Hết giờ giữa popup refresh -> hủy, không tiêu Skystone',
                     out == 'time' and e7bot.REFRESH_CANCEL in clicks and e7bot.REFRESH_CONFIRM not in clicks
                     and bot.stats.skystone_spent == 0, f'{out}, {clicks}'))
+    price = e7bot.ITEMS['covenant']['price']
+    out, clicks, bot = run('buy', 'time_buy')
+    results.append(('Hết giờ trước lần bấm Confirm mua -> bấm Cancel, dừng vì hết giờ, không tính món nào',
+                    out == 'time' and e7bot.BUY_CANCEL in clicks and e7bot.BUY_CONFIRM not in clicks
+                    and bot.stats.bought['covenant'] == 0 and bot.stats.gold_spent == 0, f'{out}, {clicks}'))
+    out, clicks, bot = run('buy', 'time_buy_after')
+    results.append(('Hết giờ sau lần bấm Confirm mua đầu, popup đóng chậm -> vẫn bấm lại Confirm, không lỗi, tính 1 món',
+                    out == 'done' and clicks.count(e7bot.BUY_CONFIRM) == 2 and e7bot.BUY_CANCEL not in clicks
+                    and bot.stats.bought['covenant'] == 1 and bot.stats.gold_spent == price,
+                    f'{out}, {clicks}, bought={bot.stats.bought["covenant"]}'))
     out, clicks, bot = run('refresh', 'before')
     results.append(('Dừng trước khi refresh -> không bấm gì, không tốn Skystone',
                     out == 'stopped' and not clicks and bot.stats.refreshes == 0, f'{out}, {clicks}'))
@@ -181,7 +199,6 @@ def main():
                     out == 'stopped' and bot.stats.refreshes == 1 and bot.stats.skystone_spent == e7bot.REFRESH_COST,
                     f'{out}, refreshes={bot.stats.refreshes}, sky={bot.stats.skystone_spent}'))
     out, clicks, bot = run('buy', 'confirm')
-    price = e7bot.ITEMS['covenant']['price']
     results.append(('Dừng khi đang chờ server sau Confirm mua -> vẫn tính 1 món và tiền vàng',
                     out == 'stopped' and bot.stats.bought['covenant'] == 1 and bot.stats.gold_spent == price,
                     f'{out}, bought={bot.stats.bought["covenant"]}, gold={bot.stats.gold_spent}'))

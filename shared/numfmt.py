@@ -5,6 +5,7 @@ README tiếng Việt vẫn viết số kiểu Việt trong câu văn; chỉ ch�
 import re
 
 UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))      # đơn vị rút gọn, lớn trước
+NO_DATA = '—'       # thẻ số / ô điểm chưa có dữ liệu (trước khi chạy), một kiểu cho mọi tool; số 0 thật vẫn ghi "0"
 
 
 def number(n):
@@ -13,12 +14,17 @@ def number(n):
 
 
 def compact_number(n):
-    """Return a short non-negative integer display and whether it was rounded."""
+    """Return a short non-negative integer display and whether it was rounded.
+    Round first; if the rounded value reaches 1000 of the unit and a larger unit exists, use the larger unit
+    (999,950,000 -> '1B', not '1000M'). Android core.text.NumFmt.compactNumber does the same."""
     if n < 1_000_000:
         return number(n), False
-    for suffix, unit in UNITS:
+    for i, (suffix, unit) in enumerate(UNITS):
         if n >= unit:
             tenths = (n * 10 + unit // 2) // unit
+            if tenths >= 10_000 and i > 0:
+                suffix, unit = UNITS[i - 1]
+                tenths = (n * 10 + unit // 2) // unit
             whole, fraction = divmod(tenths, 10)
             decimal = f'.{fraction}' if fraction else ''
             return f'{whole}{decimal}{suffix}', tenths * unit != n * 10

@@ -1,7 +1,9 @@
 """Đợt hiệu ứng / âm báo (12/12): công tắc trượt bằng ui_style.slide_switch (bấm liên tục huỷ lượt trượt cũ, Windows tắt
 hiệu ứng thì đổi ngay), gọi người dùng một lần (ui_style.attention) khi bot bắt đầu chờ game được mở lại, chú thích cho nút
-mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ngôn ngữ và trạng thái), thanh tiến độ ẩn khi lần chạy không có
-giới hạn số trận / phút. Bot giả, phím tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
+mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ngôn ngữ và trạng thái). 17/12: thanh tiến độ luôn hiện (lần
+chạy không giới hạn số trận / phút: trống), dòng dưới nó ghi "Press Start to run." lúc chưa chạy; công tắc chỉ còn ở tuỳ
+chọn có tác dụng ngay ("Thanh theo dõi nhỏ khi chạy"), tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích. Bot giả, phím
+tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
 import sys
 import types
 
@@ -46,11 +48,18 @@ def switch_checks(a):
     results = []
     old = getattr(app.App, 'slide_switch', None)
     results.append(('App.slide_switch cũ đã bỏ (dùng ui_style.slide_switch)', old is None, repr(old)))
-    check = next(w for w, key, _, _ in a._texts if key == 'opt_tap_delay')
+    styles = {key: str(w.cget('style')) for w, key, _ in a._texts if w.winfo_class() == 'TCheckbutton'}
+    want = {'opt_tracker': 'Switch.TCheckbutton', 'opt_auto_always_on': 'TCheckbutton',
+            'opt_buy_energy': 'TCheckbutton', 'auto_restore': 'TCheckbutton', 'opt_tap_delay': 'TCheckbutton',
+            'opt_tap_offset': 'TCheckbutton'}
+    results.append(('chỉ "Thanh theo dõi nhỏ khi chạy" là công tắc; tuỳ chọn khi bấm Bắt đầu là ô tích',
+                    styles == want, str(styles)))
+    check = next(w for w, key, _ in a._texts if key == 'opt_tracker')
     real = ui_style.animations_on
     try:
         ui_style.animations_on = lambda: True
-        a.cfg.tap_delay = False
+        a.cfg.tracker = False
+        a.root.setvar(str(check.cget('variable')), 0)
         tk_var = check.cget('variable')
         a.root.setvar(str(tk_var), 1)
         first = getattr(check, '_slide_job', None)
@@ -67,14 +76,20 @@ def switch_checks(a):
             a.root.update()
             a.root.after(15)
         results.append(('trượt xong: kiểu cuối Switch.TCheckbutton, cfg tắt',
-                        str(check.cget('style')) == 'Switch.TCheckbutton' and a.cfg.tap_delay is False
+                        str(check.cget('style')) == 'Switch.TCheckbutton' and a.cfg.tracker is False
                         and getattr(check, '_slide_job', 1) is None, str(check.cget('style'))))
         ui_style.animations_on = lambda: False
         a.root.setvar(str(tk_var), 1)
         results.append(('Windows tắt hiệu ứng: đổi ngay, không trượt',
                         str(check.cget('style')) == 'Switch.TCheckbutton' and check._slide_job is None
-                        and a.cfg.tap_delay is True, str(check.cget('style'))))
+                        and a.cfg.tracker is True, str(check.cget('style'))))
         a.root.setvar(str(tk_var), 0)
+        delay = next(w for w, key, _ in a._texts if key == 'opt_tap_delay')
+        a.root.setvar(str(delay.cget('variable')), 1)
+        results.append(('ô tích "Random tap delay": tích là lưu, không trượt, kiểu giữ TCheckbutton',
+                        a.cfg.tap_delay is True and str(delay.cget('style')) == 'TCheckbutton'
+                        and getattr(delay, '_slide_job', None) is None, str(delay.cget('style'))))
+        a.root.setvar(str(delay.cget('variable')), 0)
     finally:
         ui_style.animations_on = real
     return results
@@ -153,21 +168,26 @@ def progress_checks(a):
     app.RepeatBot = lambda win, cfg, on_log=None, on_update=None: FakeBot(cfg)
     a.cfg.tracker = False
     try:
-        for runs, minutes, shown, value in (('', '', False, None), ('10', '', True, 0.3), ('', '2', True, 0.25),
-                                            ('', '', False, None)):
+        saved, a.bot = a.bot, None
+        a.set_state('idle')
+        a.root.update()
+        order = a.progress.master.pack_slaves()
+        results.append(('chưa chạy: thanh tiến độ hiện, dòng dưới ghi "Press Start to run."',
+                        bool(a.progress.winfo_manager()) and order.index(a.progress) + 1 == order.index(a.progress_label)
+                        and a.progress_label.cget('text') == 'Press Start to run.', a.progress_label.cget('text')))
+        a.bot = saved
+        for runs, minutes, value in (('', '', 0), ('10', '', 0.3), ('', '2', 0.25), ('', '', 0)):
             a.runs_var.set(runs)
             a.minutes_var.set(minutes)
             a.start()
             a.bot.runs_done = 3
             a.render()
             a.root.update()
-            mapped = bool(a.progress.winfo_manager())
             order = a.progress.master.pack_slaves()
-            ok = mapped == shown and (not shown or order.index(a.progress) + 1 == order.index(a.progress_label))
-            if shown:
-                ok = ok and abs(float(a.progress['value']) - value) < 1e-6
-            results.append((f'số trận {runs or "∞"}, phút {minutes or "∞"}: thanh tiến độ '
-                            f'{"hiện ngay trên dòng thời gian còn lại" if shown else "ẩn (không có gì để đo)"}', ok,
+            ok = (bool(a.progress.winfo_manager()) and order.index(a.progress) + 1 == order.index(a.progress_label)
+                  and abs(float(a.progress['value']) - value) < 1e-6)
+            results.append((f'số trận {runs or "∞"}, phút {minutes or "∞"}: thanh tiến độ luôn hiện ngay trên dòng '
+                            f'thời gian còn lại, giá trị {value}', ok,
                             f'manager={a.progress.winfo_manager() or "ẩn"} value={a.progress["value"]}'))
             a.state = 'idle'
             a.set_state('stopped')

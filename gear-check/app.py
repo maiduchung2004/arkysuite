@@ -26,8 +26,9 @@ import report
 import score
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
-from ui_style import (PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, mix,
-                      on_screen)
+from numfmt import NO_DATA
+from ui_style import (CARD_GAP, CARD_PAD, MARGIN, PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown,
+                      dark_title_bar, mix, on_screen)
 
 APP_TITLE = 'Gear Check'
 FONT = 'Segoe UI'
@@ -40,12 +41,11 @@ REPORT_KEY = 'gear-check'                   # khoá của tool trong báo lỗi 
 REPORT_SETTINGS = os.path.join(tempfile.gettempdir(), 'Arkysuite-gear-check-settings.txt')
 ROWS = 4                                    # số dòng chỉ số phụ
 ITEM_W = 400                                # px ở tỉ lệ 100 %: độ rộng thẻ Trang bị
-NONE = '—'                                  # dòng chỉ số phụ chưa chọn chỉ số (gạch dài, chữ mờ: 'Unset.Card.TCombobox')
 TRIALS = 5000                               # số lần cường hoá giả lập
 GREAT_MARGIN = 10                           # đã xong: từ mục tiêu + chừng này điểm trở lên là "Rất tốt"
 DEBOUNCE = 200                              # mili giây: gõ xong chừng này mới tính lại
 ADVICE = {score.KEEP: 'ok', score.MAYBE: 'warn', score.STOP: 'bad'}            # màu nhãn lời khuyên
-VERDICT = {'great': 'ok', 'good': 'accent', 'weak': 'bad'}
+VERDICT = {'great': 'ok', 'good': 'fg', 'weak': 'bad'}       # 'fg': nhãn trung tính (nền của 'muted'), chữ thường
 EMPTY_ITEM = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'main': None, 'subs': [{'stat': None, 'value': None}] * ROWS}
 KEY_OF = {name: key for key, name in score.NAMES.items()}       # tên chỉ số trên ô chọn -> khoá (score.NAMES đảo ngược)
 # target_score: điểm mục tiêu theo Equipment Score của game (khoá mới: 'target' cũ là gear score của Fribbels, thấp hơn ~25)
@@ -251,10 +251,10 @@ class App:
     # ------------------------------------------------------------ dựng giao diện
     def build(self):
         px = self.skin.px
-        main = ttk.Frame(self.root, padding=(px(12), px(8), px(12), px(10)))
+        main = ttk.Frame(self.root, padding=self.skin.pad(MARGIN))
         main.pack(fill='both', expand=True)
         head = ttk.Frame(main)
-        head.pack(fill='x', pady=(0, px(8)))
+        head.pack(fill='x', pady=(0, px(CARD_GAP)))
         self.pill = ttk.Label(head, style='muted.Pill.TLabel')
         self.pill.pack(side='left')
         # nút cố định góc trên bên phải như mọi tool của Arkysuite; tool này không có âm báo và không thu gọn: chỉ giữ ghim
@@ -280,7 +280,7 @@ class App:
     def card(self, parent, key, **pack):
         """Khung bo góc có dòng tiêu đề (khoá chữ, '' = tool tự đặt). Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
         px = self.skin.px
-        frame = ttk.Frame(parent, style='Card.TFrame', padding=(px(12), px(8), px(12), px(10)))
+        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x', pady=(0, px(6)))
@@ -335,7 +335,7 @@ class App:
         check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 4)), '%P')
         self.rows = []
         for i in range(ROWS):
-            box = self.combo(table, [NONE] + names, 22)
+            box = self.combo(table, [NO_DATA] + names, 22)
             box.grid(row=i + 1, column=0, sticky='w', pady=px(2))
             var = tk.StringVar(self.root)
             entry = ttk.Entry(table, textvariable=var, width=6, justify='right', validate='key', validatecommand=check)
@@ -361,10 +361,11 @@ class App:
 
     def build_score(self, parent, px):
         """Thẻ Điểm: điểm hiện tại, sau khi reforge, và phần "Nếu cường hoá tiếp" / "So với mục tiêu"."""
-        _, _, _, body = self.card(parent, 'card_score', side='left', expand=True, padx=(px(8), 0))
-        # độ rộng thật bên trong thẻ Điểm (cửa sổ cố định cỡ TOOL_SIZE): 1096 - lề cửa sổ 12 + 12 - thẻ Trang bị 400 - khe 8
-        # - lề trong thẻ 12 + 12 = 640 px ở tỉ lệ 100 %; tính theo từng px() như lúc dựng để khớp cả ở tỉ lệ khác
-        wrap = px(TOOL_SIZE[0]) - 2 * px(12) - px(ITEM_W) - px(8) - 2 * px(12)
+        _, _, _, body = self.card(parent, 'card_score', side='left', expand=True, padx=(px(CARD_GAP), 0))
+        # độ rộng thật bên trong thẻ Điểm (cửa sổ cố định cỡ TOOL_SIZE): 1096 - lề cửa sổ 16 + 16 - thẻ Trang bị 400 - khe 12
+        # - lề trong thẻ 16 + 16 = 620 px ở tỉ lệ 100 %; tính theo từng px() như lúc dựng để khớp cả ở tỉ lệ khác
+        wrap = (px(TOOL_SIZE[0]) - px(MARGIN[0]) - px(MARGIN[2]) - px(ITEM_W) - px(CARD_GAP) - px(CARD_PAD[0])
+                - px(CARD_PAD[2]))
         self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=wrap), 'footnote').pack(
             side='bottom', anchor='w', pady=(px(10), 0))
         self.empty = ttk.Label(body, style='CardBody.TLabel', justify='left', wraplength=wrap)     # chữ theo trạng thái: render()
@@ -401,11 +402,15 @@ class App:
         s.configure('CardStrong.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 9))
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
         s.configure('CardWarn.TLabel', background=c['card'], foreground=c['warn'], font=(FONT, 8))
-        s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 12))
-        s.configure('Score.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 24))
-        s.configure('ScoreMuted.TLabel', background=c['card'], foreground=c['disabled'], font=(FONT + ' Semibold', 24))
-        s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.2), font=(FONT + ' Semibold', 10))
-        for key in Skin.PILLS:
+        font = self.skin.font
+        s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -16)))
+        s.configure('Score.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -28)))
+        s.configure('ScoreMuted.TLabel', background=c['card'], foreground=c['muted'], font=font((FONT + ' Semibold', -28)))
+        # nhãn trung tính 'fg' (đánh giá "Đạt"): ảnh viên thuốc của 'muted', chữ màu thường
+        s.layout('fg.Pill.TLabel', s.layout('muted.Pill.TLabel'))
+        s.configure('fg.Pill.TLabel', background=c['bg'], foreground=c['fg'], padding=0,
+                    font=s.lookup('muted.Pill.TLabel', 'font'))
+        for key in Skin.PILLS + ('fg',):
             # nhãn lời khuyên nằm trong thẻ: góc trong suốt của viên thuốc là màu thẻ (bố cục lấy từ '<màu>.Pill.TLabel')
             s.configure(f'Card.{key}.Pill.TLabel', background=c['card'], foreground=c[key], padding=0,
                         font=(FONT + ' Semibold', 10))
@@ -487,7 +492,7 @@ class App:
         self.enhance_box.set(f"+{item['enhance']}")
         self.main_box.set(score.NAMES[item['main']] if item['main'] else '')
         for row, sub in zip(self.rows, item['subs']):
-            row['box'].set(score.NAMES[sub['stat']] if sub['stat'] else NONE)
+            row['box'].set(score.NAMES[sub['stat']] if sub['stat'] else NO_DATA)
             row['var'].set(str(sub['value']) if sub['value'] else '')
         self.lock_enhance()
 
@@ -573,7 +578,7 @@ class App:
             self.empty.configure(text=t('check_first' if bad else 'score_empty'),
                                  style='CardBodyMuted.TLabel' if bad else 'CardBody.TLabel')
             # dòng điểm vẫn giữ chỗ ở trên cùng, số là '—' chữ mờ; cách nhập / cần kiểm tra ở dưới
-            self.score_label.configure(text=t('equipment_score', score='—'), style='ScoreMuted.TLabel')
+            self.score_label.configure(text=t('equipment_score', score=NO_DATA), style='ScoreMuted.TLabel')
             self.score_label.pack(anchor='w')
             self.empty.pack(anchor='w', pady=(px(4), 0))
             color, status = ('warn', t('st_check')) if bad else ('muted', t('st_enter'))

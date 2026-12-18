@@ -27,6 +27,7 @@ TEXTS = {
     'qr_hint': {'en': 'Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!',
                 'vi': 'Quét bằng app ngân hàng hoặc MoMo.\nCảm ơn bạn đã ủng hộ Arkysuite!'},
     'close': {'en': 'Close', 'vi': 'Đóng'},
+    'tip_info': {'en': 'Show explanation', 'vi': 'Xem giải thích'},       # nút ⓘ (ui_style.info_button)
 }
 
 

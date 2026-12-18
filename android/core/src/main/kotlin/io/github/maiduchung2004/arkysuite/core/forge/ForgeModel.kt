@@ -19,6 +19,18 @@ data class ForgeSettings(
     val server: String = ForgeServers.DEFAULT,  // Game server: its daily reset starts the Requests again (ForgeServers)
 )
 
+/**
+ * Sell at after the one-time move to the default 30 (SPEC.md 6.8 `forge_sell_at`; forge.py Settings.load does the same
+ * with `sell_at_default30`). Up to 1.8 the default was 0 ("Full" only), so a saved 0 or no value at all was not surely
+ * the user's choice. [stored]: the saved value, null when none; [moved]: the `forge_sell_at_v30` marker. When [moved]
+ * is false, Prefs saves the result together with the marker, so a 0 the user sets afterwards stays.
+ */
+fun forgeSellAtAfterUpgrade(stored: Int?, moved: Boolean): Int = when {
+    stored == null -> ForgeSettings().sellAt
+    moved || stored > 0 -> stored.coerceAtLeast(0)
+    else -> ForgeSettings().sellAt
+}
+
 /** Run counters (forge.py ForgeBot fields). Written by the bot thread, read by the UI through [snapshot].
  *  Times use the [Clock.nowMs] timebase. */
 class ForgeStats {

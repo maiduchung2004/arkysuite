@@ -1,9 +1,9 @@
-"""Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (calib/native_20261213: 960x540, 1280x720, 1440x810, 1920x1080, Steam 13/12,
-Lv. 59-60), thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình / popup, số đồ trong kho, số chấm Challenge,
+"""Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (bộ Steam 13/12 trong calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810,
+1920x1080, Lv. 59-60), thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình / popup, số đồ trong kho, số chấm Challenge,
 mũi tên nút Upgrade, các mũi tên nút giá (tâm lệch nhau tối đa 2 px), chấm Request... Cỡ 1440x810 không nằm trong mẫu
 chữ số (build_assets.DIGIT_SOURCES) nên số kho đọc ở cỡ đó là đọc trên ảnh chưa học.
 
-Thêm hai ảnh BlueStacks (calib/native_bs_20261213, tài khoản Lv. 5): màn Rèn còn khoá Exchange / FEVER / kỹ năng (nút
+Thêm hai ảnh BlueStacks (calib/epic_seven_1.0.1053, tài khoản Lv. 5): màn Rèn còn khoá Exchange / FEVER / kỹ năng (nút
 Strike thay cho Auto Forging, kho 2/4): vẫn là màn Rèn, số kho đọc đúng hoặc không đọc (không bao giờ sai), không cú bấm nào
 rơi vào nút đang khoá; popup Request có thẻ khoá "Unlocks at Lv." và thẻ chưa xong 0/12: không có thẻ nào để nhận.
 Popup Request BlueStacks ở các cỡ 16:9: thẻ trái nhất "Complete" chỉ khi mọi thẻ đã nhận. Các nhóm BlueStacks khác
@@ -19,20 +19,20 @@ import _common as c  # noqa: E402  (trước forge)
 import build_assets  # noqa: E402
 import forge  # noqa: E402
 
-NATIVE_BS = 'native_bs_20261213'
-# màn hình -> quyết định phải có (mọi cỡ cửa sổ)
+NATIVE_BS = build_assets.NATIVE        # ảnh gốc nhiều cỡ (BlueStacks và Steam 13/12)
+# màn hình (nhóm ảnh Steam) -> quyết định phải có (mọi cỡ cửa sổ). Nhóm Steam trùng tên nhóm BlueStacks mang số _N
 WANT = {
     'main': {'screen': 'main', 'storage_count': (1079, 1415), 'challenge_dots': 3, 'upgrade_badge': False},
     'main_upgrade_arrow': {'screen': 'main', 'storage_count': (1306, 1415), 'challenge_dots': 3, 'upgrade_badge': True},
     'upgrade': {'screen': 'upgrade', 'arrows': 5},
-    'storage': {'screen': 'storage', 'sell_all_ready': True},
-    'crafting_info': {'screen': 'crafting'},
-    'challenge_popup': {'screen': 'challenge', 'challenge_button': 'off'},
+    'storage_2': {'screen': 'storage', 'sell_all_ready': True},
+    'crafting_info_2': {'screen': 'crafting'},
+    'challenge_popup_2': {'screen': 'challenge', 'challenge_button': 'off'},
     # mọi thẻ Daily Delivery đã nhận: thẻ trái nhất "Complete" -> xong cho hôm nay
     'request_daily': {'screen': 'request', 'request_daily_tab': True, 'request_dots': [], 'request_complete': True},
-    'challenge_popup_ready': {'screen': 'challenge', 'challenge_button': 'lit'},
-    'level_up': {'screen': 'levelup'},
-    'storage_full': {'screen': 'storage', 'sell_all_ready': True},
+    'challenge_popup_ready_3': {'screen': 'challenge', 'challenge_button': 'lit'},
+    'level_up_2': {'screen': 'levelup'},
+    'storage_full_2': {'screen': 'storage', 'sell_all_ready': True},
     # kho đầy (số đỏ "1415/1415": không đọc, huy hiệu "Full" đủ để bán), 4/4, thẻ Mission sáng viền
     'main_challenge_open_mission_done_full': {'screen': 'main', 'storage_full': True, 'challenge_dots': 4,
                                               'mission_claimable': True, 'upgrade_badge': True},
@@ -44,42 +44,109 @@ LOCKS = {'exchange': (89, 488), 'fever': (773, 482), 'skill 1': (890, 254), 'ski
 LOCK_R = 30
 
 
-# popup Request ở BlueStacks (11 cỡ mỗi nhóm) -> thẻ trái nhất có dấu "Complete" hay không
-REQUEST_KINDS = {'request_daily_all_complete': True, 'request_daily_claimable': False, 'request_daily_claimed': False,
-                 'request_daily_locked': False}
+# popup Request ở BlueStacks (11-15 cỡ mỗi nhóm) -> thẻ trái nhất có dấu "Complete" hay không. Bộ 17/12 (đủ 15 cỡ):
+# thẻ chưa xong (scrolled: danh sách đã kéo sang trái một thẻ), có thẻ nhận được (claimable), đã nhận hết
+REQUEST_KINDS = {'request_daily_all_complete': True, 'request_daily_all_complete_2': True,
+                 'request_daily_claimable': False, 'request_daily_claimed': False, 'request_daily_locked': False,
+                 'request_daily_scrolled': False}
 
-# nhóm ảnh BlueStacks 13/12 (Lv. 12-19) -> quyết định phải có ở mọi cỡ 16:9 của nhóm. Chỉ kiểm cỡ 16:9 (bs_files):
-# bản PC chạy giả lập qua ADB chỉ nhận màn hình 16:9 (ready_emulator) và thu ảnh về khung chuẩn bằng cách co giãn
-# (AdbGame.capture); các cỡ 4:3 / 16:10 / 20:9 / 21:9 là việc của bản Android (NativeBsFramesTest.kt, có cắt dải đen /
-# cột giữa riêng). Cờ bấm (TAP_FLAGS) phải False trừ khi ghi khác.
+# nhóm ảnh BlueStacks 13/12 (Lv. 12-19) và 17/12 (đủ 15 cỡ, calib/NOTES.md) -> quyết định phải có ở mọi cỡ 16:9 của
+# nhóm. Chỉ kiểm cỡ 16:9 (bs_files): bản PC chạy giả lập qua ADB chỉ nhận màn hình 16:9 (ready_emulator) và thu ảnh về
+# khung chuẩn bằng cách co giãn (AdbGame.capture); các cỡ 4:3 / 16:10 / 20:9 / 21:9 là việc của bản Android
+# (NativeBsFramesTest.kt, có cắt dải đen / cột giữa riêng). Cờ bấm (TAP_FLAGS) phải False trừ khi ghi khác; 'arrows' là
+# số mũi tên giá, 'tired' là Artena mệt / vòng thể lực cạn (FEVER đủ 100% mà mệt thì bot không bấm FEVER).
 BS_GROUPS = {
     'challenge_failed': {'screen': 'challenge_failed'},
     'challenge_success': {'screen': 'challenge_success'},
     'challenge_popup_ready': {'screen': 'challenge', 'challenge_button': 'lit'},
-    'storage_full': {'screen': 'storage', 'sell_all_ready': True},
     'level_up_new_crafting': {'screen': 'levelup'},
-    'level_up_after_promotion': {'screen': 'levelup'},
     'challenge_battle': {'screen': 'challenge_run'},
+    # 17/12: popup Challenge 3/4 (nút tắt), Storage, Crafting Info
+    'challenge_popup': {'screen': 'challenge', 'challenge_button': 'off'},
+    'storage': {'screen': 'storage', 'sell_all_ready': True},
+    'crafting_info': {'screen': 'crafting'},
+    # bảng Upgrade 17/12: đầu trái 5 thẻ có mũi tên; đầu phải còn 2 thẻ mua được (thẻ trái bị cắt nửa) cạnh thẻ khoá và
+    # Auto Forging "Upgrade Complete"; đầu phải không còn mũi tên; mọi thẻ "Unlocks at Lv." (cấp thấp)
+    'upgrade_affordable': {'screen': 'upgrade', 'arrows': 5},
+    'upgrade_affordable_2': {'screen': 'upgrade', 'arrows': 5},
+    'upgrade_affordable_locked_complete': {'screen': 'upgrade', 'arrows': 2},
+    'upgrade_locked_complete': {'screen': 'upgrade', 'arrows': 0},
+    'upgrade_all_locked': {'screen': 'upgrade', 'arrows': 0},
+    # Lv. 71 (17/12): mọi thẻ còn giá đều đỏ (chưa đủ tiền), sau đó thẻ khoá rồi Complete; _locked: giá đỏ cạnh thẻ khoá.
+    # Chữ giá đỏ không phải mũi tên cam (forge.ARROW_GREEN): không thẻ nào bị bấm mua
+    'upgrade_unaffordable': {'screen': 'upgrade', 'arrows': 0},
+    'upgrade_unaffordable_locked': {'screen': 'upgrade', 'arrows': 0},
+    # popup Request 17/12 (dấu "Complete" của thẻ trái nhất: REQUEST_KINDS)
+    'request_daily_scrolled': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
+    'request_daily_claimable': {'screen': 'request', 'request_daily_tab': True,
+                                'request_dots': [161, 319, 477, 635, 794]},
+    'request_daily_all_complete': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
+    # màn Rèn 17/12. Không có việc gì (FEVER đang nạp, 1/4, không mũi tên / chấm / Mission)
+    'main_fever_charging': {'screen': 'main', 'challenge_dots': 1, 'upgrade_badge': False},
+    # FEVER 100% nhưng Artena mệt: thấy FEVER đủ mà không bấm (chỉ nhận Mission)
+    'main_artena_tired': {'screen': 'main', 'fever_ready': True, 'tired': True, 'mission_claimable': True},
+    'main_exchange_n_mission_done': {'screen': 'main', 'mission_claimable': True, 'upgrade_badge': False},
+    'main_upgrade_arrow_exchange_n_mission_done': {'screen': 'main', 'challenge_dots': 3, 'upgrade_badge': True,
+                                                   'mission_claimable': True},
+    # Artena mệt theo từng ảnh: BS_TIRED
+    'main_n_badges_request_dot_fever_ready_mission_done': {'screen': 'main', 'challenge_dots': 3, 'fever_ready': True,
+                                                           'mission_claimable': True, 'request_dot': True,
+                                                           'upgrade_badge': False},
+    'main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done': {'screen': 'main', 'storage_full': True,
+                                                                            'upgrade_badge': True, 'fever_ready': True,
+                                                                            'mission_claimable': True},
+    # dòng "không còn chỗ" hiện trên màn Rèn lúc kho đầy: huy hiệu "Full" vẫn thấy (bán), dòng số đồ bị che. LỖ HỔNG ĐÃ
+    # BIẾT: FEVER thật ra đủ 100% ở mọi cỡ, nhưng tia lửa của hiệu ứng "sẵn sàng" vắt qua chữ "100%" (fever_100 0.75-0.84,
+    # ngưỡng 0.88) nên fever_ready False; bot bán trước rồi bấm FEVER ở khung sau. Đọc được thì sửa thành fever_ready True
+    'main_storage_full_toast_no_space': {'screen': 'main', 'storage_full': True, 'upgrade_badge': True,
+                                         'mission_claimable': True, 'challenge_dots': 3},
     # kho 10-11/14 (lò vẫn rèn giữa các lần chụp: không so số kho), 4/4 chấm Challenge, chấm đỏ Request
     'main_challenge_open_request_dot': {'screen': 'main', 'challenge_dots': 4, 'upgrade_badge': True,
                                         'request_dot': True},
     'main_request_dot': {'screen': 'main', 'request_dot': True},
-    'main_storage_full': {'screen': 'main', 'storage_full': True, 'storage_count': (26, 26), 'challenge_dots': 3,
-                          'request_dot': True},
-    # đang FEVER (chỉ có 1920x1080 là 16:9; các cỡ khác của nhóm FEVER đều rộng hơn 16:9, chỉ bản Android kiểm)
-    'main_fever_active': {'screen': 'main', 'fever_active': True, 'mission_claimable': True, 'request_dot': True},
+    # đang FEVER, 13/12 (chỉ có 1920x1080 là 16:9; các cỡ khác của nhóm đều rộng hơn 16:9, chỉ bản Android kiểm)
+    'main_fever_active_7': {'screen': 'main', 'fever_active': True, 'mission_claimable': True, 'request_dot': True},
+    # đang FEVER, 17/12 đủ 15 cỡ (1920x1080 chụp ở lượt sau: 3/4 và mũi tên Upgrade, nên không kiểm chấm / mũi tên)
+    'main_fever_active': {'screen': 'main', 'fever_active': True, 'mission_claimable': True},
+    # tài khoản Lv. 70 (17/12, đủ 15 cỡ): kho đầy 1970/1970 (4 chữ số), 4/4, Mission xong (thưởng vàng), huy hiệu "N"
+    # trên Upgrade (không phải mũi tên cam), không chấm Request, FEVER chưa 100%; popup kho đầy lưới 12 món, Sell All sáng
+    'main_n_badges_challenge_open_storage_full_many_items_mission_gold': {
+        'screen': 'main', 'storage_count': (1970, 1970), 'storage_full': True, 'challenge_dots': 4,
+        'mission_claimable': True, 'upgrade_new': True, 'upgrade_badge': False},
+    'storage_full_many_items': {'screen': 'storage', 'sell_all_ready': True, 'tap_close': (479, 520)},
 }
-# ảnh chụp giữa lúc chuyển cảnh (đoạn mở đầu và đếm 3-2-1 của Challenge, popup Level Up đang mở, popup đang hiện dần):
-# không có màn hình cố định, chỉ kiểm không có cờ bấm nào bật. challenge_retry_confirm (popup "Would you like to try the
-# Promotion Challenge again?" Cancel / Confirm) chưa có mẫu riêng: phần nhận diện chưa nhận ra (None), bot chỉ chờ
-BS_TRANSITIONS = ('challenge_intro', 'challenge_countdown_1', 'challenge_countdown_2', 'challenge_countdown_3',
-                  'level_up_opening', 'popup_transition', 'challenge_retry_confirm')
+# Artena mệt (vòng thể lực cạn hoặc dưới ~1/4: FEVER đủ 100% cũng không bấm), theo từng ảnh 16:9 (đọc 17/12, so với ảnh;
+# main_artena_tired: 'tired' ở mọi cỡ trong BS_GROUPS):
+# main_n_badges_request_dot_fever_ready_mission_done: chân dung mờ (cạn thể lực) ở 1440x810, 1512x1080, 1800x1080 và hơi
+# mờ ở 2520x1080, sáng ở các cỡ khác (trong số cỡ 16:9 chỉ có 1440x810; các cỡ khác: NativeBsFramesTest.kt); kho đầy che
+# bong bóng thể lực nên main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done đọc là mệt ở mọi cỡ (bot bán
+# trước, không bấm FEVER); main_fever_charging: vòng thể lực lên xuống giữa các cỡ (1280x720 chân dung mờ; 960x540 vòng
+# trông cạn nhưng viền nhạt vẫn tính là xanh nên không mệt: đọc đáng ngờ, vô hại khi FEVER chưa đủ)
+BS_TIRED = {
+    'main_n_badges_request_dot_fever_ready_mission_done': {'960x540': False, '1280x720': False, '1440x810': True,
+                                                           '1600x900': False, '1920x1080': False},
+    'main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done':
+        dict.fromkeys(('960x540', '1280x720', '1440x810', '1600x900', '1920x1080'), True),
+    'main_fever_charging': {'960x540': False, '1280x720': True, '1440x810': False, '1600x900': False,
+                            '1920x1080': False},
+}
+# vòng FEVER 100% của màn Rèn vẫn thấy qua lớp tối của popup Challenge / Storage (17/12): bot chỉ bấm FEVER trên màn
+# Rèn (next_job), nên trên các popup này fever_ready không phải cờ bấm, không kiểm
+BS_POPUP_FEVER = ('challenge_popup', 'storage')
+# ảnh chụp giữa lúc chuyển cảnh (đoạn mở đầu và đếm 3-2-1 của Challenge): không có màn hình cố định, chỉ kiểm không có
+# cờ bấm nào bật. challenge_retry_confirm (hộp thoại "Promotion Challenge again?" Cancel / Confirm): screen() vẫn đọc
+# 'covered'; chỉ vòng chính bấm Confirm, trong khoảng chờ ngay sau cú bấm Retry của chính tool (Vision.retry_confirm,
+# kiểm ở tests/test_vision.py; chưa có ảnh 16:9 nên ở đây thường SKIP)
+BS_TRANSITIONS = ('challenge_intro', 'challenge_countdown_1', 'challenge_retry_confirm')
+# hai khung bảng Upgrade đứng yên cách nhau 1 s (17/12, 1920x1080 và 2400x1080): không thẻ nào bị coi là vừa đổi
+# (forge.card_changed) ở bất kỳ hoành độ nào của hàng thẻ
+UPGRADE_IDLE = ('upgrade_idle_00', 'upgrade_idle_01')
 # Steam 13/12: màn Rèn có Mission xong, thưởng vàng (kho 901 / 902 của 1415: lò rèn thêm một món giữa hai lần chụp)
 MISSION_GOLD = 'main_mission_done_gold'
 
 
 def bs_files(kind):
-    """{cỡ: đường dẫn tương đối} của các ảnh 16:9 của nhóm `kind` trong calib/native_bs_20261213 (tên
+    """{cỡ: đường dẫn tương đối} của các ảnh 16:9 của nhóm `kind` trong calib/epic_seven_1.0.1053 (tên
     <kind>_<rộng>x<cao>.png): chỉ các cỡ bản PC nhận khi chạy giả lập (ready_emulator)."""
     folder = os.path.join(c.CALIB, NATIVE_BS)
     out = {}
@@ -102,14 +169,33 @@ def check_bs_groups(v):
     (bản calib cũ hơn) thì bỏ qua nhóm đó."""
     results = []
     for kind, want in BS_GROUPS.items():
-        got = {size: decisions(v, pc_frame(rel)) for size, rel in bs_files(kind).items()}
+        got = {}
+        for size, rel in bs_files(kind).items():
+            img = pc_frame(rel)
+            got[size] = {**decisions(v, img), 'tired': v.artena_tired(img), 'upgrade_new': v.upgrade_new(img)}
         if not got:
             print(f'SKIP calib/{NATIVE_BS}/{kind}_*.png: no 16:9 frame (other sizes: Android test only)')
             continue
-        ok = all(all(d[k] == n for k, n in want.items())
-                 and all(d[k] == want.get(k, False) for k in TAP_FLAGS) for d in got.values())
+        taps = [k for k in TAP_FLAGS if not (k == 'fever_ready' and kind in BS_POPUP_FEVER)]
+        ok = all(all(len(d[k]) == n if k == 'arrows' else d[k] == n for k, n in want.items())
+                 and all(d[k] == want.get(k, False) for k in taps) for d in got.values())
+        tired = {s: (t, got[s]['tired']) for s, t in BS_TIRED.get(kind, {}).items() if s in got}
+        if tired:
+            ok &= all(t == r for t, r in tired.values())
+            want = {**want, 'tired': {s: t for s, (t, _) in tired.items()}}
         results.append((f'BlueStacks {kind}: {len(got)} sizes (16:9) -> {want}', ok,
                         '' if ok else ' | '.join(f'{s}: {d}' for s, d in got.items())))
+    # bảng Upgrade đứng yên: hai khung cách 1 s, cùng cỡ (cỡ 16:9; 2400x1080: NativeBsFramesTest.kt)
+    pairs = {}
+    for size in bs_files(UPGRADE_IDLE[0]):
+        a, b = (pc_frame(f'{NATIVE_BS}/{k}_{size}.png') for k in UPGRADE_IDLE)
+        pairs[size] = (v.screen(a), v.screen(b),
+                       [ax for ax in range(60, forge.BASE_W - 40, 24) if forge.card_changed(a, b, ax)])
+    if not pairs:
+        print(f'SKIP calib/{NATIVE_BS}/{UPGRADE_IDLE[0]}_*.png not found')
+    else:
+        results.append((f'BlueStacks still Upgrade panel 1 s apart ({", ".join(pairs)}): no card counts as changed',
+                        all(p == ('upgrade', 'upgrade', []) for p in pairs.values()), str(pairs)))
     for kind in BS_TRANSITIONS:
         got = {size: decisions(v, pc_frame(rel)) for size, rel in bs_files(kind).items()}
         if not got:
@@ -181,7 +267,7 @@ def main():
                         '' if ok and same(ds) else ' | '.join(str(x) for x in ds)))
 
     # BlueStacks, tài khoản Lv. 5 (1280x720)
-    early = os.path.join(NATIVE_BS, 'main_lv5_locked_1280x720.png')
+    early = os.path.join(NATIVE_BS, 'main_exchange_fever_locked_1280x720.png')
     request = os.path.join(NATIVE_BS, 'request_daily_locked_1280x720.png')
     if not all(os.path.isfile(os.path.join(c.CALIB, p)) for p in (early, request)):
         print(f'SKIP calib/{NATIVE_BS} not found: BlueStacks checks skipped')

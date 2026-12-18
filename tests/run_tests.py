@@ -57,6 +57,11 @@ def read_text(path):
 # Idle Forge mở được trong test khi đã có app.py và môi trường Python riêng (run.bat trong idle-forge)
 FORGE = os.path.join(os.path.dirname(HERE), 'idle-forge')
 FORGE_READY = all(os.path.exists(os.path.join(FORGE, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
+# Năm tool đã phát hành: bộ test này chỉ dựng, đọc tài liệu và kiểm script của đúng các tool này. Tool đang làm dở hoặc đã hoãn
+# (Auto Labyrinth: hoãn, Đại ca 17/12) tự kiểm trong tests/ của nó, nên hub.py có thêm tool đó hay thư mục của nó có hay không thì
+# bộ test này vẫn như nhau. Tool mới phát hành thì thêm mã của nó vào đây.
+SHIPPED = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge')
+SHIPPED_TOOLS = [t for t in hub.TOOLS if t[0] in SHIPPED]
 
 
 class TestPage(hub.Page):
@@ -122,8 +127,9 @@ class HubTest(unittest.TestCase):
         root.update_idletasks()
         frame = user32.GetParent(root.winfo_id())
         user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)     # GWL_EXSTYLE: WS_EX_LAYERED | WS_EX_TRANSPARENT
-        self.h = hub.Hub(root, self.settings, page=TestPage)
-        self.shop, self.repeat, self.draft, self.gear, self.forge = self.h.pages
+        self.h = hub.Hub(root, self.settings, SHIPPED_TOOLS, page=TestPage)
+        pages = {p.key: p for p in self.h.pages}
+        self.shop, self.repeat, self.draft, self.gear, self.forge = (pages[key] for key in SHIPPED)
         return self.h
 
     @staticmethod
@@ -194,8 +200,8 @@ class HubTest(unittest.TestCase):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
             self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
-                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'sound': True,
-                                                                'pin_game': False, 'topmost': True, 'close_to_tray': False,
+                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'sound': None,
+                                                                'pin_game': None, 'topmost': None, 'close_to_tray': False,
                                                                 'checked': 0, 'checklist': {'server': '', 'enabled': False, 'progress': {}},
                                                                 'latest': None, 'dismissed': None})
 
@@ -505,6 +511,71 @@ class HubTest(unittest.TestCase):
         self.assertFalse(saved['sound'])
         self.assertTrue(saved['pin_game'])
         self.assertFalse(saved['topmost'])
+        self.close_all()
+
+    ENV_KEYS = "import os; out = [os.environ.get(k) for k in ('ARKYSUITE_SOUND', 'ARKYSUITE_PIN_GAME', 'ARKYSUITE_TOPMOST')]"
+
+    def test_first_launch_after_upgrade_keeps_each_tool_choice(self):
+        """Cài đặt của cửa sổ chung từ bản 1.8.0 chưa có sound / pin_game / topmost: không đè lựa chọn đã lưu của tool. Tool
+        mở đầu tiên của mỗi nhóm giữ lựa chọn của nó, cửa sổ chung lấy theo và lưu lại; từ đó đồng bộ trong đúng nhóm: sound
+        cho mọi tool, pin_game cho các tool ghim game, topmost cho Draft Helper và Gear Check."""
+        with open(os.path.join(self.tmp, 'repeat_settings.json'), 'w', encoding='utf-8') as f:
+            json.dump({'sound': False, 'pin_game': True}, f)                       # Gear Check: mặc định không ghim (topmost False)
+        h = self.open(tool='auto-repeat-battle')
+        self.assertEqual([h.cfg['sound'], h.cfg['pin_game'], h.cfg['topmost']], [None, None, None])
+        self.ready(self.repeat)
+        self.assertEqual(self.ask(self.repeat, self.ENV_KEYS), [None, None, None])     # chưa biết: không gửi gì, tool giữ của nó
+        self.assertEqual(self.ask(self.repeat, 'out = [a.cfg.sound, a.cfg.pin_game]'), [False, True])
+        self.wait(lambda: h.cfg['sound'] is False and h.cfg['pin_game'] is True, what='hub lấy sound / pin_game của ARB')
+        self.assertIsNone(h.cfg['topmost'])
+        saved = hub.load_settings(self.settings)
+        self.assertEqual([saved['sound'], saved['pin_game'], saved['topmost']], [False, True, None])
+
+        self.ready(self.gear)
+        self.assertIsNone(self.ask(self.gear, self.ENV_KEYS)[2])
+        self.assertFalse(self.ask(self.gear, "out = a.cfg['topmost']"))               # bản 1.8.0 bật ghim Gear Check ở đây
+        self.wait(lambda: h.cfg['topmost'] is False, what='hub lấy topmost của Gear Check')
+        self.assertFalse(hub.load_settings(self.settings)['topmost'])
+
+        self.ready(self.shop)                                                       # tool mở sau dùng giá trị chung đã có
+        self.assertEqual(self.ask(self.shop, self.ENV_KEYS), ['0', '1', '0'])
+        self.assertEqual(self.ask(self.shop, 'out = [a.sound_var.get(), a.pin_var.get()]'), [False, True])
+        self.ready(self.draft)
+        self.assertEqual(self.ask(self.draft, "out = [a.cfg['sound'], a.cfg['topmost']]"), [False, False])
+
+        # sound: sang mọi tool
+        self.ask(self.draft, 'a.toggle_sound()')
+        self.wait(lambda: h.cfg['sound'] is True, what='hub bật sound')
+        self.wait(lambda: self.ask(self.repeat, 'out = a.cfg.sound'), what='ARB bật sound')
+        self.wait(lambda: self.ask(self.shop, 'out = a.sound_var.get()'), what='Secret Shop bật sound')
+        self.wait(lambda: self.ask(self.gear, 'out = a.hub.sound'), what='Gear Check nhận sound')
+        # pin_game: chỉ sang các tool ghim game
+        self.ask(self.shop, 'a.apply_pin = lambda: None; a.toggle_pin()')
+        self.wait(lambda: h.cfg['pin_game'] is False, what='hub tắt pin_game')
+        self.wait(lambda: not self.ask(self.repeat, 'out = a.cfg.pin_game'), what='ARB tắt pin_game')
+        # topmost: chỉ giữa Draft Helper và Gear Check
+        self.ask(self.gear, 'a.toggle_topmost()')
+        self.wait(lambda: h.cfg['topmost'] is True, what='hub bật topmost')
+        self.wait(lambda: self.ask(self.draft, "out = a.cfg['topmost']"), what='Draft Helper bật topmost')
+        self.pump()
+        for page in (self.draft, self.gear):                                        # không nhận pin_game mới (còn giá trị lúc mở)
+            self.assertIs(self.ask(page, 'out = a.hub.pin_game'), True, page.key)
+        for page in (self.shop, self.repeat):                                       # không nhận topmost mới
+            self.assertIs(self.ask(page, 'out = a.hub.topmost'), None if page is self.repeat else False, page.key)
+        saved = hub.load_settings(self.settings)
+        self.assertEqual([saved['sound'], saved['pin_game'], saved['topmost']], [True, False, True])
+        self.close_all()
+
+    def test_saved_hub_toggles_go_to_new_tools(self):
+        """Cửa sổ chung đã có sound / pin_game / topmost: tool mở ra dùng giá trị chung, không dùng mặc định của nó."""
+        h = self.open(tool='secret-shop', sound=False, pin_game=True, topmost=False)
+        self.ready(self.shop)
+        self.assertEqual(self.ask(self.shop, self.ENV_KEYS), ['0', '1', '0'])
+        self.assertEqual(self.ask(self.shop, 'out = [a.sound_var.get(), a.pin_var.get()]'), [False, True])
+        self.ready(self.draft)
+        self.assertEqual(self.ask(self.draft, "out = [a.cfg['sound'], a.cfg['topmost']]"), [False, False])
+        self.pump()
+        self.assertEqual([h.cfg['sound'], h.cfg['pin_game'], h.cfg['topmost']], [False, True, False])
         self.close_all()
 
     def close_all(self):
@@ -1096,7 +1167,7 @@ class DocsTest(unittest.TestCase):
     không dùng thành ngữ (người đọc tiếng Anh không phải tiếng mẹ đẻ, bản dịch máy hiểu sai). Một danh sách cho cả bộ tool."""
     IDIOMS = ('coin toss', 'your call', 'pays off', 'plays out', 'chơi thử')
     ROOT = os.path.dirname(HERE)
-    TOOLS = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge')
+    TOOLS = SHIPPED
 
     def english_strings(self, tool):
         """Chữ tiếng Anh trong i18n.py của `tool` (nạp riêng theo đường dẫn: mọi tool đều có module tên i18n)."""
@@ -1189,7 +1260,7 @@ class IconTest(unittest.TestCase):
             root = tk.Tk()
             root.withdraw()
             try:
-                h = hub.Hub(root, settings=os.path.join(tmp, 'settings.json'))
+                h = hub.Hub(root, settings=os.path.join(tmp, 'settings.json'), tools=SHIPPED_TOOLS)
                 h.page = h.pages[0]
                 target = h.pages[1]
                 target.paint()
@@ -1221,7 +1292,7 @@ class FrozenTest(unittest.TestCase):
             for bad in ('../x.py', 'secret-shop/tests/run_tests.py', 'C:/x.py'):
                 self.assertEqual(hub.run_script(bad, []), 2)
             run.assert_not_called()
-        for script in hub.SCRIPTS:
+        for script in (s for s in hub.SCRIPTS if s.split('/')[0] in SHIPPED):
             self.assertTrue(os.path.exists(os.path.join(hub.HERE, script)), script)
 
     def test_precompiled_code(self):

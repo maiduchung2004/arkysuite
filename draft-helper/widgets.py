@@ -14,13 +14,15 @@ import numpy as np
 import advisor
 import art
 from i18n import t
+from numfmt import NO_DATA
 from tracker import GUARD, SIDES
-from ui_style import _rounded_mask, hex_rgb, mix, png_data, rounded_rect
+from ui_style import Tip, _rounded_mask, hex_rgb, mix, png_data, rounded_rect
 
 FONT = 'Segoe UI'
 SIDE_COLOR = {'me': '#3f7be0', 'opp': '#d0483e'}
 BANNED_FG, BANNED_RED = '#c8cbd0', '#ff8a80'         # thẻ bị ban luôn tối, kể cả trên nền sáng
-CARD_W, CARD_H, CARD_GAP, MID_W = 198, 46, 5, 104       # bàn draft và bảng gợi ý nằm cạnh nhau, vừa cỡ chung của tool
+# bàn draft và bảng gợi ý nằm cạnh nhau, vừa cỡ chung của tool với lề MARGIN / CARD_PAD của ui_style (thẻ 192: cửa sổ cần 1084 px)
+CARD_W, CARD_H, CARD_GAP, MID_W = 192, 46, 5, 104
 BOARD_W = 2 * CARD_W + MID_W
 DETAILS_W = 568                                          # cửa sổ chi tiết tướng
 ROW_H, ROWS = 46, 6
@@ -153,43 +155,6 @@ class Pictures:
         return self._keep(('card', code, side, w, h, base, border, state), make)
 
 
-class Tip:
-    """Chú thích nhỏ khi rê chuột vào một widget, hoặc vào các hình mang nhãn `tag` của một canvas (hiện cạnh chuột)."""
-
-    def __init__(self, widget, text, tag=None):
-        self.widget, self.text, self.tag, self.win, self.job = widget, text, tag, None, None
-        bind = functools.partial(widget.tag_bind, tag) if tag else widget.bind
-        bind('<Enter>', lambda e: self._later(), add='+')
-        bind('<Leave>', lambda e: self._hide(), add='+')
-        bind('<ButtonPress>', lambda e: self._hide(), add='+')
-        widget.bind('<Destroy>', lambda e: e.widget is widget and self._hide(), add='+')     # cửa sổ đóng khi chú thích đang chờ hiện
-
-    def _later(self):
-        self._hide()
-        self.job = self.widget.after(500, self._show)
-
-    def _show(self):
-        self.job = None
-        self.win = tk.Toplevel(self.widget)
-        self.win.overrideredirect(True)
-        self.win.attributes('-topmost', True)
-        tk.Label(self.win, text=self.text, bg='#362e6c', fg='#f0f0fc', font=(FONT, 8), padx=6, pady=2).pack()
-        self.win.update_idletasks()
-        if self.tag:
-            self.win.geometry(f'+{self.widget.winfo_pointerx() + 12}+{self.widget.winfo_pointery() + 18}')
-            return
-        x = self.widget.winfo_rootx() + self.widget.winfo_width() - self.win.winfo_reqwidth()
-        self.win.geometry(f'+{x}+{self.widget.winfo_rooty() + self.widget.winfo_height() + 4}')
-
-    def _hide(self):
-        if self.job:
-            self.widget.after_cancel(self.job)
-            self.job = None
-        if self.win:
-            self.win.destroy()
-            self.win = None
-
-
 class Board(tk.Canvas):
     """Bàn draft: 5 thẻ mỗi bên và 4 pre-ban. on_click(khoá), on_info(khoá): khoá như tracker.Draft.correct."""
 
@@ -203,7 +168,7 @@ class Board(tk.Canvas):
                 self.tag_bind(tag, '<Button-3>', lambda e, key=key: on_info(key))
                 self.tag_bind(tag, '<Enter>', lambda e: self.configure(cursor='hand2'))
                 self.tag_bind(tag, '<Leave>', lambda e: self.configure(cursor=''))
-        self.tips = {'win': Tip(self, '', 'win'), 'first': Tip(self, '', 'first')}
+        self.tips = {'win': Tip(self, '', tag='win'), 'first': Tip(self, '', tag='first')}
 
     def render(self, d, colors, active, win=None, first=None):
         """active: (bên, thẻ) của lượt đang đi, hoặc None. win: khả năng thắng của mình (0-1) hoặc None; first: {tướng đối
@@ -276,7 +241,7 @@ class Board(tk.Canvas):
             track = mix(c['card'], c['border'], 0.45)
             self.create_image(mid - half, top, anchor='nw', tags='win', image=self.pictures.bar(2 * half, height, 0, track, track))
             for x, anchor in ((mid - half, 'w'), (mid + half, 'e')):
-                self.create_text(x, px(37), text='-', anchor=anchor, fill=c['disabled'], font=(FONT + ' Semibold', 9), tags='win')
+                self.create_text(x, px(37), text=NO_DATA, anchor=anchor, fill=c['muted'], font=(FONT + ' Semibold', 9), tags='win')
             return
         split = round(2 * half * win)
         self.create_image(mid - half, top, anchor='nw', tags='win', image=self.pictures.bar(
@@ -621,7 +586,7 @@ class HeroGrid(ttk.Frame):
         for kind, keys in FILTERS:
             for key in keys:
                 self.filters.tag_bind('f' + key, '<Button-1>', lambda e, kind=kind, key=key: self.toggle(kind, key))
-                Tip(self.filters, (advisor.ELEMENTS if kind == 'element' else advisor.ROLES)[key], 'f' + key)
+                Tip(self.filters, (advisor.ELEMENTS if kind == 'element' else advisor.ROLES)[key], tag='f' + key)
                 for event, on in (('<Enter>', True), ('<Leave>', False)):
                     self.filters.tag_bind('f' + key, event, lambda e, key=key, on=on: self._chip_hover(key, on), add='+')
         self.chips = {}                             # nút lọc -> (nền thường, nền khi rê chuột), dựng ở _draw_filters
@@ -699,10 +664,13 @@ class HeroGrid(ttk.Frame):
         if not code or not c:
             return
         px, n = self.px, self.shown.index(code)
-        w, h = px(self.CELL_W) - px(4), px(self.CELL_H) - px(2)
         x, y = n % self.columns * px(self.CELL_W) + px(2), n // self.columns * px(self.CELL_H)
-        self.canvas.create_image(x, y, image=self.pictures.tile(w, h, px(8), c['hover']), anchor='nw', tags='hover')
+        self.canvas.create_image(x, y, image=self._hover_tile(), anchor='nw', tags='hover')
         self.canvas.tag_lower('hover')
+
+    def _hover_tile(self):
+        px = self.px
+        return self.pictures.tile(px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(8), self.colors['hover'])
 
     def draw(self, colors=None):
         self.colors = colors or self.colors
@@ -711,6 +679,7 @@ class HeroGrid(ttk.Frame):
         c, px, names = self.colors, self.px, dict(self.heroes)
         if colors:                                  # nút lọc chỉ đổi khi bấm hoặc đổi màu nền, không vẽ lại mỗi lần gõ
             self._draw_filters(c)
+            self._hover_tile()                      # dựng sẵn nền nổi theo màu mới: lần rê chuột đầu không phải chờ
         self.canvas.delete('all')
         self.hot = None
         self.canvas.configure(bg=c['card'])

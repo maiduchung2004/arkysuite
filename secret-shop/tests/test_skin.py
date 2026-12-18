@@ -96,17 +96,18 @@ def main():
                      if str(s.lookup(st, 'background', state)).lower() != c[key].lower()]
             results.append((f'nền {theme}: màu 4 góc của nút / ô nhập / ô chọn / tab / khung / nhãn = màu nền ở mọi '
                             f'trạng thái (khoá, rê chuột, bấm...)', not wrong, str(wrong[:4])))
-            # biểu tượng ⓘ cạnh tiêu đề mục Giới hạn / Tuỳ chọn (thay nút ? / i, 25/11)
-            icons = [w for w in widgets(a.root) if w.winfo_class() == 'TLabel'
-                     and image_name(w) == str(a.skin.images['info'])]
-            icons_ok = len(icons) == 2
-            if icons_ok:
-                icons[0].event_generate('<Enter>')
-                hover = image_name(icons[0]) == str(a.skin.images['info_hover'])
-                icons[0].event_generate('<Leave>')
-                back = image_name(icons[0]) == str(a.skin.images['info'])
-            results.append((f'nền {theme}: 2 biểu tượng ⓘ, rê chuột đổi màu rồi trở lại',
-                            icons_ok and hover and back, f'{len(icons)} biểu tượng'))
+            # nút ⓘ cạnh tiêu đề mục Vật phẩm và sau "Vị trí bấm ngẫu nhiên" (17/12: ui_style.info_button, vùng bấm
+            # 24 x 24, đi tới được bằng Tab, rê chuột: ⓘ màu nhấn + chú thích "Show explanation")
+            im = a.skin.images
+            want_image = f"{im['info']} active {im['info_hover']}"
+            icons = [w for w in widgets(a.root) if w.winfo_class() == 'TButton' and str(w.cget('style')) == 'Info.TButton']
+            got = [image_name(w) for w in icons]
+            focus = [str(w.cget('takefocus')) for w in icons]
+            a.root.update()
+            small = [w for w in icons if w.winfo_ismapped() and min(w.winfo_width(), w.winfo_height()) < a.skin.px(24)]
+            results.append((f'nền {theme}: 2 nút ⓘ (Info.TButton), ảnh ⓘ / ⓘ màu nhấn khi rê chuột, nhận Tab, vùng bấm '
+                            f'>= 24 px', len(icons) == 2 and set(got) == {want_image}
+                            and set(focus) <= {'', '1', 'ttk::takefocus'} and not small, f'{got} {focus} nhỏ {len(small)}'))
             # mép ảnh nửa trong suốt không bị pha đen (25/11: vệt đen ở góc nút / khung)
             img = rounded_rect(40, 24, 8, c['accent'])
             edge = img[(img[..., 3] > 30) & (img[..., 3] < 225)]

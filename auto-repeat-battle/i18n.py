@@ -19,7 +19,7 @@ STRINGS = {
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
-        'vi': 'Windows chặn click vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
+        'vi': 'Windows chặn tool bấm vào game (game chạy bằng quyền admin): chạy tool bằng quyền admin.'},
     'err_no_rect': {
         'en': 'Cannot get the game area (is the window minimized?).',
         'vi': 'Không lấy được vùng game (cửa sổ bị thu nhỏ?).'},
@@ -234,9 +234,8 @@ STRINGS = {
     'lbl_timeout': {'en': 'Max minutes per battle', 'vi': 'Một trận tối đa (phút)'},
     'lbl_max_minutes': {'en': 'Stop after (minutes)', 'vi': 'Dừng sau (phút)'},
     'sec_limits': {'en': 'Limits', 'vi': 'Giới hạn'},
-    'opt_buy': {
-        'en': 'Use Leif',
-        'vi': 'Dùng Leif'},
+    'opt_buy_energy': {'en': 'Buy Energy with Leif', 'vi': 'Mua năng lượng bằng Leif'},
+    'lbl_max_leif': {'en': 'Max Leif', 'vi': 'Leif tối đa'},
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
     'btn_stop_plain': {'en': 'Stop', 'vi': 'Dừng'},
@@ -247,15 +246,15 @@ STRINGS = {
     'card_stages': {'en': 'Stages', 'vi': 'Bàn'},
     'card_leif': {'en': 'Leif used', 'vi': 'Leif đã dùng'},
     'card_time': {'en': 'Time', 'vi': 'Thời gian'},
-    'st_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},
+    'st_idle': {'en': 'Not started', 'vi': 'Chưa chạy'},
     'st_running': {'en': 'Running', 'vi': 'Đang chạy'},
     'st_recording': {'en': 'Recording', 'vi': 'Đang ghi hình'},
     'st_stopping': {'en': 'Stopping...', 'vi': 'Đang dừng...'},
     'st_pausing': {'en': 'Pausing...', 'vi': 'Sắp tạm dừng...'},
-    'st_paused': {'en': 'Paused', 'vi': 'Tạm dừng'},
-    'st_waiting': {'en': 'Waiting: game minimized', 'vi': 'Chờ: game đang thu nhỏ'},
-    'st_waiting_story': {'en': 'Waiting: Story Team', 'vi': 'Chờ: xếp đội Story Team'},
-    'st_done': {'en': 'Done', 'vi': 'Xong'},
+    'st_paused': {'en': 'Paused', 'vi': 'Đang tạm dừng'},
+    'st_waiting': {'en': 'Waiting', 'vi': 'Đang chờ'},
+    'st_waiting_story': {'en': 'Waiting', 'vi': 'Đang chờ'},
+    'st_done': {'en': 'Finished', 'vi': 'Đã xong'},
     'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
     'eta': {
@@ -265,6 +264,11 @@ STRINGS = {
         'en': '~{per} s per battle',
         'vi': 'Mỗi trận ~{per} giây'},
     'first_battle': {'en': 'Running the first battle...', 'vi': 'Đang đánh trận đầu tiên...'},
+    'prog_idle': {'en': 'Press Start to run.', 'vi': 'Bấm Bắt đầu để chạy.'},
+    # lý do của nhãn "Đang chờ" (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ
+    'prog_game_minimized': {'en': 'The game is minimized.', 'vi': 'Game đang bị thu nhỏ.'},
+    'prog_story_team': {'en': 'Arrange your team and press Start Quest.',
+                        'vi': 'Hãy tự xếp đội hình rồi bấm Start Quest.'},
     'hint': {
         'en': 'Open the stage (Ready or team screen), then press Start. Make sure your current team is strong enough to clear this stage and the ones after it.',
         'vi': 'Mở bàn cần đánh (màn Ready hoặc màn xếp đội), rồi bấm Bắt đầu. Đảm bảo đội hình đang dùng đủ mạnh để qua bàn này và các bàn sau.'},
@@ -303,8 +307,8 @@ STRINGS = {
     # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
-    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
-    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
+    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_auto_always_on': {'en': 'Auto always on', 'vi': 'Luôn bật AUTO'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
@@ -320,18 +324,18 @@ STRINGS = {
     'tip_tr_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí click ngẫu nhiên'},
+    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
     'msg_tap_help': {
         'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '
               '(off: no wait, always holds 0.12 s). A battle takes about one second longer.\n\n'
               '• Random tap offset: each click lands at a random spot inside the button (up to ±40 px across, ±10 px '
               'up/down on a 960-px-wide screen) instead of always the same pixel.\n\n'
               'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
-        'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
+        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
               '(khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi trận chậm hơn khoảng 1 giây.\n\n'
-              '• Vị trí click ngẫu nhiên: mỗi click rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
               'ảnh ngang, ±10 dọc trên màn rộng 960) thay vì luôn đúng một điểm.\n\n'
-              'Cả hai giúp click trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'title_energy_help': {'en': 'Buying Energy with Leif', 'vi': 'Mua Energy bằng Leif'},
     'msg_energy_help': {
         'en': 'When Start or Try again opens the Energy popup:\n\n'
@@ -348,7 +352,7 @@ STRINGS = {
     # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
-    'btn_clear_log': {'en': 'Clear', 'vi': 'Xóa'},
+    'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},
     'log_copied': {'en': 'Copied', 'vi': 'Đã sao chép'},
     'tab_history': {'en': 'History', 'vi': 'Lịch sử'},
     'col_started': {'en': 'Started', 'vi': 'Bắt đầu'},
@@ -363,7 +367,8 @@ STRINGS = {
         'en': '{runs} runs · {battles} battles won · {leif} Leif used',
         'vi': 'Tổng {runs} lần chạy · thắng {battles} trận · dùng {leif} Leif'},
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
-    'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
+    'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
+                   'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
 }
 

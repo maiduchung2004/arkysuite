@@ -49,6 +49,8 @@ class BattleBotTest {
         var stageTitleId = 1
         var stageCanAdvance = true
         var screenFrameCounter = 0
+        var grabMs = 0L                     // time one frame grab takes on the fake clock
+        val sleeps = ArrayList<Long>()
 
         val taps = ArrayList<TapRecord>()
         val logs = ArrayList<LogEvent>()
@@ -128,6 +130,7 @@ class BattleBotTest {
                 )
                 override val panelRect: IntRect? get() = this@FakeBattle.panelRect
                 override fun grab(): Img {
+                    clock.t += grabMs
                     onTick?.invoke()
                     return stubImg()
                 }
@@ -154,6 +157,7 @@ class BattleBotTest {
             clock = clock,
             sleeper = object : Sleeper {
                 override fun sleep(ms: Long) {
+                    sleeps.add(ms)
                     clock.t += ms
                     onTick?.invoke()
                 }
@@ -366,26 +370,45 @@ class BattleBotTest {
         assertTrue(bot.failed)
     }
 
-    @Test
-    fun autoOff_fadeInRecovers_doesNotFail() {
+    /** One battle where autoCheck answers [answers] call by call (then the last one), counted per autoCheck call and
+     *  not per frame, so the "off" really reaches the AUTO_CONFIRM re-check (test_loop.py patches auto_check alike). */
+    private fun runWithAutoAnswers(vararg answers: String): Triple<StopReason, BattleStats, BattleBot> {
         val f = FakeBattle(BattleScreen.READY)
-        f.autoState = "off"
-        var ticks = 0
-        f.onTick = {
-            if (++ticks == 1) f.autoState = "no_supporter"
-            else if (f.screen == null && ticks >= 3) f.screen = BattleScreen.CLEAR
+        var calls = 0
+        val vision = object : BattleVision by f.vision {
+            override fun autoCheck(img: Img): String = answers[minOf(calls++, answers.size - 1)]
         }
+        var ticks = 0
+        f.onTick = { if (f.screen == null && ++ticks >= 3) f.screen = BattleScreen.CLEAR }
         f.onTap = { tap ->
             when (tap.state) {
-                BattleScreen.READY -> f.screen = null
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
                 BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
                 BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
                 else -> {}
             }
         }
         var stats = BattleStats()
-        val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), onStats = { stats = it }, vision = f.vision)
-        assertEquals(StopReason.BATTLE_DONE, bot.run())
+        val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), onStats = { stats = it }, vision = vision)
+        val reason = bot.run()
+        assertTrue("autoCheck calls: $calls", calls > answers.size - 1)
+        return Triple(reason, stats, bot)
+    }
+
+    @Test
+    fun autoOff_fadeInRecovers_doesNotFail() {
+        // The first Ready frame (before the loop) reads AUTO off while the switch fades in.
+        val (reason, stats, bot) = runWithAutoAnswers("off", "no_supporter")
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(1, stats.runs)
+        assertFalse(bot.failed)
+    }
+
+    @Test
+    fun autoOff_fadeInOnLaterReady_doesNotFail() {
+        // A later Ready frame in the main loop reads AUTO off once (BattleBot loop READY branch, arb.py main loop).
+        val (reason, stats, bot) = runWithAutoAnswers("on", "off", "on")
+        assertEquals(StopReason.BATTLE_DONE, reason)
         assertEquals(1, stats.runs)
         assertFalse(bot.failed)
     }
@@ -448,6 +471,24 @@ class BattleBotTest {
         val bot = BattleBot(f.io, BattleSettings(runs = 1, battleMinutes = 1), vision = f.vision)
         assertEquals(StopReason.BATTLE_TIMEOUT, bot.run())
         assertTrue(bot.failed)
+    }
+
+    @Test
+    fun waitFor_napSubtractsGrabTime_timeoutUnchanged() {
+        // arb wait_for on the ADB path: the grab already took part of the 100 ms poll (like ShopBot nap). The AUTO-off
+        // check at start is a 500 ms waitFor that never succeeds here.
+        for ((grabMs, nap) in listOf(0L to 100L, 40L to 60L, 150L to null)) {
+            val f = FakeBattle(BattleScreen.READY)
+            f.autoState = "off"
+            f.grabMs = grabMs
+            val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), vision = f.vision)
+            val t0 = f.clock.t
+            assertEquals(StopReason.BATTLE_AUTO, bot.run())
+            val spent = f.clock.t - t0
+            if (nap == null) assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isEmpty())
+            else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
+            assertTrue("grab $grabMs: $spent ms", spent >= BattleBot.AUTO_CONFIRM && spent <= BattleBot.AUTO_CONFIRM + 600)
+        }
     }
 
     @Test

@@ -13,8 +13,6 @@ from steam_window import TITLES     # noqa: E402,F401
 
 
 class GameWindow(steam_window.GameWindow):
-    QUIET_CLEANUP = False       # lỗi khi xoá bitmap không bị nuốt (như trước)
-
     def alive(self):
         return bool(self.hwnd) and bool(win32gui.IsWindow(self.hwnd))
 

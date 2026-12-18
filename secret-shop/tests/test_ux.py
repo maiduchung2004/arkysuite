@@ -232,9 +232,10 @@ def main():
         # 2b. trạng thái chờ hiện trên giao diện, gọi người dùng một lần mỗi lượt chờ (nháy thanh theo dõi đang hiện)
         a.bot.stats.status = 'wait_minimized'
         pump(a.root, 0.35)
-        results.append(('trạng thái "Đang chờ: game bị thu nhỏ" trên giao diện và thanh theo dõi',
-                        'thu nhỏ' in a.status_label.cget('text') and 'thu nhỏ' in a.tr_status.cget('text'),
-                        a.tr_status.cget('text')))
+        results.append(('trạng thái "Đang chờ" trên giao diện và thanh theo dõi, lý do "Game đang bị thu nhỏ." ở dòng tiến độ',
+                        a.status_label.cget('text') == a.tr_status.cget('text') == '● Đang chờ'
+                        and a.progress_label.cget('text') == 'Game đang bị thu nhỏ.',
+                        f"{a.tr_status.cget('text')} / {a.progress_label.cget('text')}"))
         a.bot.stats.status = 'wait_offscreen'          # cùng lượt chờ, chỉ đổi lý do: không gọi lại
         pump(a.root, 0.6)
         a.render_stats(a.bot.stats)                    # vẽ lại (đổi ngôn ngữ, mở thanh theo dõi): không gọi lại

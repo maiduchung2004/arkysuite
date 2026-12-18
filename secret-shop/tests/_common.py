@@ -49,8 +49,6 @@ if not hasattr(adb_game, 'real_listening_pids'):
     adb_game.real_listening_pids = adb_game.listening_pids
 adb_game.listening_pids = lambda: {}
 # ... và không mở kết nối TCP tới cổng ADB của giả lập thật (find() thử cổng trước khi connect): cổng nào cũng coi như đóng
-if not hasattr(adb_game, 'real_port_open'):
-    adb_game.real_port_open = adb_game.port_open
 adb_game.port_open = lambda serial, timeout=0.1: False
 
 

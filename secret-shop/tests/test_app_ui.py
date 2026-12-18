@@ -153,7 +153,8 @@ def main():
         pump(a.root)
         slaves = a.history_totals.master.pack_slaves()
         results.append(('lịch sử trống -> ẩn dòng tổng, chữ mờ giữa bảng; có lần chạy -> dòng tổng trên bảng, chữ ẩn',
-                        empty == ('', 'place', 'Chưa có lần chạy nào.', pal['panel'], pal['muted'], '')
+                        empty == ('', 'place', 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.', pal['panel'],
+                                  pal['muted'], '')
                         and a.history_empty.winfo_manager() == '' and a.history_totals in slaves
                         and slaves.index(a.history_totals) < slaves.index(a.history_scroll)
                         and len(a.history.get_children()) == 1, f'{empty} {a.history_empty.winfo_manager()!r}'))
@@ -199,7 +200,7 @@ def main():
                             body_x == title_x and len(controls) >= 2 and len(edges) == 1
                             and right(a.advanced.body) - max(edges) <= 2
                             and (not a.size_box.winfo_ismapped() or right(size_label) < a.size_box.winfo_rootx())
-                            and size_label.cget('text') == 'Cỡ game:'
+                            and size_label.cget('text') == 'Cỡ game'
                             and not hasattr(a, 'diag_var')                          # bỏ công tắc Lưu ảnh chẩn đoán (09/12)
                             and 'Lưu ảnh chẩn đoán' not in [w.cget('text') for w in a.advanced.body.winfo_children()
                                                             if w.winfo_class() == 'TCheckbutton']
@@ -321,8 +322,10 @@ def main():
                         and abs(float(a.progress.cget('value')) - 0.4) < 0.01, a.progress_label.cget('text')))
         a.bot.stats.status = 'pointer'
         pump(a.root, 0.35)
-        results.append(('chuột trên game -> trạng thái "Tạm dừng"', 'Tạm dừng' in a.status_label.cget('text')
-                        and 'Tạm dừng' in a.tr_status.cget('text'), a.tr_status.cget('text')))
+        results.append(('chuột trên game -> nhãn "Đang tạm dừng" (1-2 chữ), lý do ở dòng tiến độ',
+                        a.status_label.cget('text') == a.tr_status.cget('text') == '● Đang tạm dừng'
+                        and a.progress_label.cget('text') == 'Chuột đang di chuyển trên game.',
+                        f"{a.tr_status.cget('text')} / {a.progress_label.cget('text')}"))
         a.bot.stats.status = None
         a.hide_tracker()
         pump(a.root)

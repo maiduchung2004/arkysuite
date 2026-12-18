@@ -371,7 +371,10 @@ class ShopBot(
     }
 
     // ------------------------------------------------------------------ gold / Skystone
-    /** e7bot read_steady 843-856: 3 equal non-null reads in a row, only while the shop shows. */
+    /** e7bot read_steady: 3 equal non-null reads in a row, only while the shop shows. When [timeout] runs out with the
+     *  shop still under a banner that hides the top bar (Gold / Skystone icons not found, [ShopVision.resourceBoxes]
+     *  null), waits [BANNER_EXTEND_MS] more, once per call; icons found but the number unread or unsteady: no extra
+     *  wait. An immediate stop ends the read at once ([StopRequested]). */
     private fun readSteady(which: Int, first: Img? = null, timeout: Long = 4000): Long? {
         val t0 = now()
         var img = first
@@ -401,7 +404,7 @@ class ShopBot(
                     return vals[0]
                 }
                 if (now() >= deadline) {
-                    if (!bannerExtended && lastShop) {
+                    if (!bannerExtended && lastShop && vision.resourceBoxes(im) == null) {
                         bannerExtended = true
                         deadline = now() + BANNER_EXTEND_MS
                         stats.status = "wait_banner"

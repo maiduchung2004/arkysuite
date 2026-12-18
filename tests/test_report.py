@@ -399,10 +399,10 @@ class ZipTest(Fake):
     def test_hub_logs_included_and_scrubbed_when_present(self):
         hub_logs = os.path.join(os.path.dirname(os.path.abspath(self.data)), 'logs')
         os.makedirs(hub_logs, exist_ok=True)
-        with open(os.path.join(hub_logs, 'hub.log'), 'w', encoding='utf-8') as f:
-            f.write(f'hub error at {self.tmp}\n')
-        with open(os.path.join(hub_logs, 'secret-shop.log'), 'w', encoding='utf-8') as f:
-            f.write('child stderr line\n')
+        with open(os.path.join(hub_logs, 'hub.log'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(f'hub error at {PROFILE}\\Documents\\x.py on {PC} by {USER}\n')
+        with open(os.path.join(hub_logs, 'secret-shop.log'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(f'child stderr line\nsaved {PROFILE}\\Pictures\\a.png on {PC}\n')
         with open(os.path.join(hub_logs, 'secret-shop.prev.log'), 'w', encoding='utf-8') as f:
             f.write('')
         path = report.make_zip(self.ctx(), False)
@@ -410,7 +410,14 @@ class ZipTest(Fake):
             self.assertIn('logs/hub/hub.log', z.namelist())
             self.assertIn('logs/hub/secret-shop.log', z.namelist())
             self.assertNotIn('logs/hub/secret-shop.prev.log', z.namelist())
-            self.assertIn('child stderr line', z.read('logs/hub/secret-shop.log').decode())
+            hub = z.read('logs/hub/hub.log').decode('utf-8')
+            child = z.read('logs/hub/secret-shop.log').decode('utf-8')
+        self.assertEqual(hub, 'hub error at %USERPROFILE%\\Documents\\x.py on <pc> by <user>\n')
+        self.assertIn('child stderr line', child)
+        self.assertIn('saved %USERPROFILE%\\Pictures\\a.png on <pc>', child)
+        for text in (hub, child):
+            for secret in (PROFILE, USER, PC):
+                self.assertNotIn(secret, text)
 
 
 # ------------------------------------------------------------ chữ, cài đặt, phiên bản, mở đường dẫn

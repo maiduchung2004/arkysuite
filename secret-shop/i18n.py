@@ -61,7 +61,7 @@ STRINGS = {
         'vi': 'Chuột thật di chuyển trên cửa sổ game liên tục {secs:.0f} giây - dừng để không bấm nhầm.',
         'en': 'The mouse kept moving over the game window for {secs:.0f} seconds - stopped to avoid misclicks.'},
     'err_need_admin': {
-        'vi': 'Windows chặn tool gửi click vào game vì game đang chạy bằng quyền admin. '
+        'vi': 'Windows chặn tool bấm vào game vì game đang chạy bằng quyền admin. '
               'Hãy mở tool bằng "Run as administrator".',
         'en': 'Windows blocks the tool from clicking the game because the game runs as administrator. '
               'Open the tool with "Run as administrator".'},
@@ -257,7 +257,7 @@ STRINGS = {
     'err_emu_no_game': {
         'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở game, vào Secret Shop rồi bấm lại.',
         'en': 'Epic Seven is not open in the emulator ({name}). Open the game on the Secret Shop, then try again.'},
-    'size_label': {'vi': 'Cỡ game:', 'en': 'Game size:'},
+    'size_label': {'vi': 'Cỡ game', 'en': 'Game size'},
     'btn_set_size': {'vi': 'Đổi', 'en': 'Set'},
     'tip_set_size': {'vi': 'Đổi cửa sổ game sang cỡ này ngay', 'en': 'Resize the game window to this size now'},
     'pin_game': {'vi': 'Ghim game lên trên cùng', 'en': 'Keep game on top'},
@@ -295,12 +295,12 @@ STRINGS = {
         'vi': 'Tự mở lại game khi bị thu nhỏ',
         'en': 'Restore the game when minimized'},
     'sec_options': {'vi': 'Tuỳ chọn', 'en': 'Options'},
-    'title_tap_help': {'vi': 'Nhịp / vị trí click ngẫu nhiên', 'en': 'Random tap delay / offset'},
+    'title_tap_help': {'vi': 'Nhịp / vị trí bấm ngẫu nhiên', 'en': 'Random tap delay / offset'},
     'msg_tap_help': {
-        'vi': '• Nhịp click ngẫu nhiên: trước mỗi click tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 '
+        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 '
               'giây (khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi lần refresh chậm hơn khoảng 0.35 giây, mỗi lần mua '
               'thêm khoảng 0.35 giây.\n\n'
-              '• Vị trí click ngẫu nhiên: mỗi click rơi ngẫu nhiên (đều) trong một ô quanh tâm nút, rộng và cao bằng 80% '
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi ngẫu nhiên (đều) trong một ô quanh tâm nút, rộng và cao bằng 80% '
               'nút, nên luôn nằm trong nút; chỗ đặt chuột '
               'khi cuộn danh sách lệch tối đa ±25. Không làm chậm tool.\n\n'
               'Cả hai mặc định tắt. Chúng chỉ làm các lần bấm bớt đều đặn, giống người bấm hơn. Chúng KHÔNG làm tool '
@@ -314,17 +314,17 @@ STRINGS = {
               'down.\n\n'
               'Both are off by default. They only make clicks less uniform, more like a person clicking. They do NOT '
               'make the tool undetectable and do NOT protect your account from a ban.'},
-    'opt_tap_delay': {'vi': 'Nhịp click ngẫu nhiên', 'en': 'Random tap delay'},
-    'opt_tap_offset': {'vi': 'Vị trí click ngẫu nhiên', 'en': 'Random tap offset'},
+    'opt_tap_delay': {'vi': 'Nhịp bấm ngẫu nhiên', 'en': 'Random tap delay'},
+    'opt_tap_offset': {'vi': 'Vị trí bấm ngẫu nhiên', 'en': 'Random tap offset'},
     'opt_tracker': {'vi': 'Thanh theo dõi nhỏ khi chạy', 'en': 'Compact tracker while running'},
-    'opt_hotkey': {'vi': 'Phím tắt dừng:', 'en': 'Stop hotkey:'},
+    'opt_hotkey': {'vi': 'Phím tắt dừng', 'en': 'Stop hotkey'},
     'sec_limits': {'vi': 'Giới hạn', 'en': 'Limits'},
     'max_buys': {'vi': 'Mua tối đa', 'en': 'Max buys'},
     'sky_equiv': {'vi': '= {n} Skystone', 'en': '= {n} Skystone'},
     'refresh_input_rounded': {'vi': '≈{n}', 'en': '≈{n}'},
     'ph_no_limit': {'vi': 'vô hạn', 'en': 'no limit'},
     'adv_title': {'vi': 'Nâng cao', 'en': 'Advanced'},
-    'lang_label': {'vi': 'Ngôn ngữ:', 'en': 'Language:'},
+    'lang_label': {'vi': 'Ngôn ngữ', 'en': 'Language'},
     'btn_stop_key': {'vi': 'Dừng ({hotkey})', 'en': 'Stop ({hotkey})'},
     'tip_sound_turn_off': {'vi': 'Tắt âm báo (chạy xong, đang chờ bạn)', 'en': 'Turn off sound alerts (run ended, waiting for you)'},
     'tip_sound_turn_on': {'vi': 'Bật âm báo (chạy xong, đang chờ bạn)', 'en': 'Turn on sound alerts (run ended, waiting for you)'},
@@ -371,7 +371,7 @@ STRINGS = {
     'win_not_found':{'vi': 'Không tìm thấy game', 'en': 'Game not found'},
     'title_admin': {'vi': 'Cần quyền admin', 'en': 'Administrator rights needed'},
     'msg_admin': {
-        'vi': 'Game đang chạy bằng quyền admin nên Windows chặn tool gửi click vào game.\n'
+        'vi': 'Game đang chạy bằng quyền admin nên Windows chặn tool bấm vào game.\n'
               'Mở lại tool bằng quyền admin?',
         'en': 'The game runs as administrator, so Windows blocks the tool from clicking it.\n'
               'Reopen the tool as administrator?'},
@@ -384,13 +384,10 @@ STRINGS = {
     'status_idle': {'vi': 'Chưa chạy', 'en': 'Not started'},
     'status_scanning': {'vi': 'Đang quét thử...', 'en': 'Test scanning...'},
     'status_running': {'vi': 'Đang chạy', 'en': 'Running'},
-    'status_pointer': {'vi': 'Tạm dừng: chuột đang di chuyển trên game', 'en': 'Paused: mouse moving over the game'},
     'status_stopping': {'vi': 'Đang dừng...', 'en': 'Stopping...'},
-    'status_pausing': {'vi': 'Sắp tạm dừng (làm nốt thao tác dở)...', 'en': 'Pausing (finishing the current step)...'},
+    'status_pausing': {'vi': 'Sắp tạm dừng...', 'en': 'Pausing...'},
     'status_paused': {'vi': 'Đang tạm dừng', 'en': 'Paused'},
-    'status_wait_minimized': {'vi': 'Đang chờ: game bị thu nhỏ', 'en': 'Waiting: the game is minimized'},
-    'status_wait_offscreen': {'vi': 'Đang chờ: game tràn ra ngoài màn hình', 'en': 'Waiting: the game is off-screen'},
-    'status_wait_small': {'vi': 'Đang chờ: cửa sổ game quá nhỏ', 'en': 'Waiting: the game window is too small'},
+    'status_waiting': {'vi': 'Đang chờ', 'en': 'Waiting'},
     'hint_open_shop': {
         'vi': 'Mở Secret Shop trong game và đóng hết popup trước khi bấm Bắt đầu.',
         'en': 'Open Secret Shop in the game and close all pop-ups before pressing Start.'},
@@ -400,10 +397,16 @@ STRINGS = {
         'en': 'Use Test scan to check gold and Skystone. '
               'Choose items, set limits, then press Start.'},
     'status_done': {'vi': 'Đã xong', 'en': 'Finished'},
-    'status_failed': {'vi': 'Dừng do lỗi', 'en': 'Stopped by an error'},
+    'status_failed': {'vi': 'Lỗi - xem nhật ký', 'en': 'Error - see the log'},
     'card_time': {'vi': 'Thời gian', 'en': 'Elapsed'},
     'card_sky': {'vi': 'Skystone đã tiêu', 'en': 'Skystone spent'},
     'prog_idle': {'vi': 'Bấm Bắt đầu để chạy.', 'en': 'Press Start to run.'},
+    # lý do của nhãn trạng thái (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ (app.py STATUS_REASONS)
+    'prog_mouse_moving': {'vi': 'Chuột đang di chuyển trên game.', 'en': 'The mouse is moving over the game.'},
+    'prog_finishing_step': {'vi': 'Đang làm nốt thao tác dở.', 'en': 'Finishing the current step.'},
+    'prog_game_minimized': {'vi': 'Game đang bị thu nhỏ.', 'en': 'The game is minimized.'},
+    'prog_game_offscreen': {'vi': 'Game tràn ra ngoài màn hình.', 'en': 'The game is off-screen.'},
+    'prog_game_too_small': {'vi': 'Cửa sổ game quá nhỏ.', 'en': 'The game window is too small.'},
     'prog_refresh': {'vi': 'Refresh {n}', 'en': 'Refresh {n}'},
     'prog_refresh_of': {'vi': 'Refresh {n} / {total}', 'en': 'Refresh {n} / {total}'},
     'prog_rate': {'vi': '{sec:.1f} s/lần', 'en': '{sec:.1f} s each'},
@@ -416,12 +419,13 @@ STRINGS = {
     'now_spent': {'vi': '· đã tiêu', 'en': '· spent'},
     'tab_log': {'vi': 'Nhật ký', 'en': 'Log'},
     'btn_copy_log': {'vi': 'Sao chép', 'en': 'Copy'},
-    'btn_clear_log': {'vi': 'Xóa', 'en': 'Clear'},
+    'btn_clear_log': {'vi': 'Xoá', 'en': 'Clear'},
     'log_copied': {'vi': 'Đã sao chép', 'en': 'Copied'},
     'tab_history': {'vi': 'Lịch sử', 'en': 'History'},
     'col_min': {'vi': 'Phút', 'en': 'Min'},
     'hist_pick': {'vi': 'Chọn một dòng để xem lý do dừng.', 'en': 'Select a row to see why it stopped.'},
-    'hist_empty': {'vi': 'Chưa có lần chạy nào.', 'en': 'No runs yet.'},
+    'hist_empty': {'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.',
+                   'en': 'No runs yet. When a run ends, its result shows here.'},
     'btn_open_data': {'vi': 'Mở thư mục dữ liệu', 'en': 'Open data folder'},
     'err_open_data': {'vi': 'Không mở được thư mục dữ liệu: {e}', 'en': 'Could not open the data folder: {e}'},
     # xoá lịch sử: nút trên bảng (chọn nhiều dòng bằng Ctrl / Shift), phím Delete, menu chuột phải; xoá dòng có Hoàn tác,

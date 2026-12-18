@@ -32,6 +32,7 @@ class BattleBot(
     @Volatile private var nowFlag = false
     private var stopLogged = false
     private var lastImg: Img? = null
+    private var lastGrabMs = 0L
 
     private var runsDone = 0
     private var leifUsed = 0
@@ -110,7 +111,9 @@ class BattleBot(
                 deadline = now() + timeout
                 continue
             }
+            val t0 = now()
             val img = io.frames.grab()
+            lastGrabMs = now() - t0
             if (!io.gate.gameOnTop()) continue
             if (img != null) {
                 io.diag.remember(img)
@@ -227,6 +230,7 @@ class BattleBot(
         }
     }
 
+    /** arb wait_for; the grab already took part of [intervalMs] (like ShopBot nap and arb nap on the ADB path). */
     private fun waitFor(timeoutMs: Long, intervalMs: Long = POLL_MS, cond: (Img) -> Boolean): Img? {
         val waited0 = waitedMs
         val deadline = now() + timeoutMs
@@ -234,7 +238,7 @@ class BattleBot(
             val img = grab()
             if (cond(img)) return img
             if (now() > deadline + (waitedMs - waited0)) return null
-            nap(intervalMs)
+            nap(intervalMs - lastGrabMs)
         }
     }
 
@@ -764,6 +768,8 @@ class BattleBot(
 
     companion object {
         const val SETTLE_DEFAULT = 80L
+        // PC waits 1.0 s (SETTLE_RESULT_TO_STAGE) when the result Confirm leads to the stage screen (Story or the last
+        // battle, Steam 14/12); Android keeps 800 ms until a phone trace shows the same.
         val SETTLE_MS: Map<BattleScreen, Long> = mapOf(BattleScreen.RESULT to 800L)
         const val ACT_RETRY = 2_500L
         const val ACT_ATTEMPTS = 3

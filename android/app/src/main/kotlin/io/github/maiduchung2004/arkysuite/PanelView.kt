@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import io.github.maiduchung2004.arkysuite.core.bot.Item
+import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import kotlin.math.abs
 
 /**
@@ -623,7 +624,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
      */
     private fun fitForgeCompact(maxW: Int, maxH: Int) {
         val shown = compactForgeLines.map { it.text }
-        val wide = Fmt.number(9_999)
+        val wide = NumFmt.number(9_999)
         forgeCompactLines(wide, wide, wide, wide, wide, wide)
         compactForge.layoutParams = (compactForge.layoutParams as LinearLayout.LayoutParams).apply {
             width = ViewGroup.LayoutParams.WRAP_CONTENT

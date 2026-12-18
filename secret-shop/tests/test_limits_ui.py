@@ -65,6 +65,12 @@ def run():
     v['max_refreshes'].set('')
     results.append(('xoá Refresh -> hết số Skystone, chữ mờ hiện lại',
                     a.sky_equiv.cget('text') == '' and hint_shown(a, 'max_refreshes')[0], repr(a.sky_equiv.cget('text'))))
+    # ô Refresh tối đa còn handler rời ô riêng (thu gọn số): không được thay mất handler FocusOut của chữ mờ
+    next(h for h in a._hints if h.entry is e['max_refreshes']).hint.place_forget()     # như lúc đang gõ: chữ mờ ẩn
+    e['max_refreshes'].event_generate('<FocusOut>')
+    a.root.update()
+    results.append(('ô Refresh trống, rời ô -> chữ mờ "không giới hạn" hiện lại', hint_shown(a, 'max_refreshes')[0],
+                    str(hint_shown(a, 'max_refreshes'))))
     a.lock_settings(True)
     results.append(('bot đang chạy -> ô khoá, chữ mờ theo nền ô khoá',
                     str(e['max_mystic'].cget('state')) == 'disabled'

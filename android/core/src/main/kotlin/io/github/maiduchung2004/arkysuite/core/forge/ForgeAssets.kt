@@ -30,7 +30,8 @@ class ForgeAssets(val t: Map<String, Img>, val digits: Img? = null) {
             "title", "crafting_label", "upgrade_header", "tap_close", "storage_title", "sell_all", "levelup_title",
             "crafting_title", "request_tab", "challenge_title", "full_badge", "fever_100", "price_arrow",
             "retry_button", "failed_title", "success_title", "request_complete", "challenge_intro", "upgrade_button",
-            "request_footer", "mission_word", "mission_word_wide",
+            "request_footer", "price_coin", "upgrade_lock", "upgrade_complete", "retry_ask", "mission_word",
+            "mission_word_wide",
         )
 
         /** The digit sample sheet: loaded and checked like the templates, kept apart from [t]. */

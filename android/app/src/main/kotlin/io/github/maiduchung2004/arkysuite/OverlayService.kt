@@ -59,6 +59,7 @@ import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import io.github.maiduchung2004.arkysuite.core.battle.BattleLayout
 import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
@@ -271,23 +272,21 @@ class OverlayService : Service(), PanelView.Listener {
 
     // ------------------------------------------------------------------ notification
     private fun startInForeground() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL,
-                ui.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-            // Result channels are silent & LOW importance: never pop heads-up banners over the game.
-            // Delete legacy channels so existing installs pick up the lower importance on upgrade.
-            nm.deleteNotificationChannel(LEGACY_CHANNEL_DONE)
-            nm.deleteNotificationChannel(LEGACY_CHANNEL_ERROR)
-            for ((id, name) in listOf(
-                CHANNEL_DONE to R.string.notif_channel_done,
-                CHANNEL_ERROR to R.string.notif_channel_error)) {
-                nm.createNotificationChannel(NotificationChannel(id, ui.getString(name),
-                    NotificationManager.IMPORTANCE_LOW).apply {
-                    setSound(null, null)
-                    enableVibration(false)
-                })
-            }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL,
+            ui.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+        // Result channels are silent & LOW importance: never pop heads-up banners over the game.
+        // Delete legacy channels so existing installs pick up the lower importance on upgrade.
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_DONE)
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_ERROR)
+        for ((id, name) in listOf(
+            CHANNEL_DONE to R.string.notif_channel_done,
+            CHANNEL_ERROR to R.string.notif_channel_error)) {
+            nm.createNotificationChannel(NotificationChannel(id, ui.getString(name),
+                NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+            })
         }
         ServiceCompat.startForeground(this, NOTIF_ID, notification(stopNow = false),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
@@ -878,7 +877,9 @@ class OverlayService : Service(), PanelView.Listener {
         val limits = st.limits
         var lastVision: RealShopVision? = null
         val settingsTrace = "targets=${st.targets.joinToString("+") { it.name }} " +
-            "limits=ref:${limits.maxRefreshes}/cov:${limits.maxCovenant}/mys:${limits.maxMystic}/fp:${limits.maxFriendship} " +
+            "limits=ref:${limits.maxRefreshes}/bud:${limits.skystoneBudget}/" +
+            "cap:${if (limits.hasRefreshLimit) limits.refreshCap.toString() else "inf"}/min:${limits.maxMinutes}/" +
+            "cov:${limits.maxCovenant}/mys:${limits.maxMystic}/fp:${limits.maxFriendship} " +
             "delay=${st.randomDelay} offset=${st.randomOffset} autoDnd=${Prefs.autoDnd(this)} " +
             "dndGranted=${Perms.dnd(this)} notifGranted=${Perms.notifications(this)}"
         runToolSession(
@@ -909,10 +910,10 @@ class OverlayService : Service(), PanelView.Listener {
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val stats = b.stats.snapshot()
-            val summary = ui.getString(R.string.log_summary, Fmt.number(stats.refreshes.toLong()),
-                Fmt.number(stats.skystoneSpent.toLong()), Fmt.number(stats.goldSpent),
-                Fmt.number((stats.bought[Item.COVENANT] ?: 0).toLong()), Fmt.number((stats.bought[Item.MYSTIC] ?: 0).toLong()),
-                Fmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()),
+            val summary = ui.getString(R.string.log_summary, NumFmt.number(stats.refreshes.toLong()),
+                NumFmt.number(stats.skystoneSpent.toLong()), NumFmt.number(stats.goldSpent),
+                NumFmt.number((stats.bought[Item.COVENANT] ?: 0).toLong()), NumFmt.number((stats.bought[Item.MYSTIC] ?: 0).toLong()),
+                NumFmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()),
                 Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
             ToolOutcome(
                 reason = reason,
@@ -962,9 +963,9 @@ class OverlayService : Service(), PanelView.Listener {
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val stats = b.stats.snapshot()
-            val summary = ui.getString(R.string.log_forge_summary, Fmt.number(stats.sold.toLong()),
-                Fmt.number(stats.upgrades.toLong()), Fmt.number(stats.fevers.toLong()), Fmt.number(stats.challenges.toLong()),
-                Fmt.number(stats.challengeFails.toLong()), Fmt.number(stats.missions.toLong()), Fmt.number(stats.requests.toLong()),
+            val summary = ui.getString(R.string.log_forge_summary, NumFmt.number(stats.sold.toLong()),
+                NumFmt.number(stats.upgrades.toLong()), NumFmt.number(stats.fevers.toLong()), NumFmt.number(stats.challenges.toLong()),
+                NumFmt.number(stats.challengeFails.toLong()), NumFmt.number(stats.missions.toLong()), NumFmt.number(stats.requests.toLong()),
                 Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
             ToolOutcome(
                 reason = reason,
@@ -1004,8 +1005,8 @@ class OverlayService : Service(), PanelView.Listener {
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val elapsedMs = b.elapsedMs()
-            val summary = ui.getString(R.string.log_battle_summary, Fmt.number(stats.runs.toLong()),
-                Fmt.number(stats.leif.toLong()), Strings.duration(ui, elapsedMs))
+            val summary = ui.getString(R.string.log_battle_summary, NumFmt.number(stats.runs.toLong()),
+                NumFmt.number(stats.leif.toLong()), Strings.duration(ui, elapsedMs))
             ToolOutcome(
                 reason = reason,
                 args = b.stopArgs,
@@ -1153,7 +1154,7 @@ class OverlayService : Service(), PanelView.Listener {
             val startOk = Prefs.riskAccepted(this)
             v.setButtons(running = false, startOk = startOk)
             val bs = Prefs.loadBattle(this)
-            val runsText = if (bs.runs > 0) Fmt.number(bs.runs.toLong()) else ui.getString(R.string.ph_no_limit)
+            val runsText = if (bs.runs > 0) NumFmt.number(bs.runs.toLong()) else ui.getString(R.string.ph_no_limit)
             val modeText = ui.getString(if (bs.story) R.string.battle_mode_story else R.string.battle_mode_repeat)
             v.setPlanText(ui.getString(R.string.battle_plan, runsText, modeText))
             return startOk
@@ -1164,7 +1165,7 @@ class OverlayService : Service(), PanelView.Listener {
         val items = Item.entries.filter { it in s.targets }
         val l = s.limits
         val cap = if (l.hasRefreshLimit) ui.getString(R.string.sky_equiv,
-            Fmt.number(l.refreshCap.toLong() * REFRESH_COST)) else ui.getString(R.string.sky_equiv, "∞")
+            NumFmt.number(l.refreshCap.toLong() * REFRESH_COST)) else ui.getString(R.string.sky_equiv, "∞")
         v.setPlan(items, cap)
         return startOk
     }
@@ -1190,26 +1191,26 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun onForgeStats(s: ForgeStats) {
         val v = panel ?: return
-        v.setForgeCounters(Fmt.number(s.sold.toLong()), Fmt.number(s.upgrades.toLong()), Fmt.number(s.fevers.toLong()),
-            Fmt.number(s.challenges.toLong()), Fmt.number(s.missions.toLong()), Fmt.number(s.requests.toLong()))
+        v.setForgeCounters(NumFmt.number(s.sold.toLong()), NumFmt.number(s.upgrades.toLong()), NumFmt.number(s.fevers.toLong()),
+            NumFmt.number(s.challenges.toLong()), NumFmt.number(s.missions.toLong()), NumFmt.number(s.requests.toLong()))
     }
 
     private fun onBattleStats(s: BattleStats) {
         val v = panel ?: return
-        v.setBattleCounters(Fmt.number(s.runs.toLong()), Fmt.number(s.leif.toLong()))
+        v.setBattleCounters(NumFmt.number(s.runs.toLong()), NumFmt.number(s.leif.toLong()))
     }
 
-    private fun fmt(n: Long?): String = if (n == null) ui.getString(R.string.unknown_value) else Fmt.number(n)
+    private fun fmt(n: Long?): String = if (n == null) ui.getString(R.string.unknown_value) else NumFmt.number(n)
 
     private fun onStats(s: Stats, limits: Limits) {
         val v = panel ?: return
         val (_, _, total) = RunEstimate.of(s, limits, MonotonicClock)
         val capText = "${s.refreshes}/${total ?: "∞"}"
-        val skySpent = Fmt.number(s.skystoneSpent.toLong())
+        val skySpent = NumFmt.number(s.skystoneSpent.toLong())
         val skyDelta = if (s.skystoneSpent > 0) "−$skySpent" else "0"
-        val c = Fmt.number((s.bought[Item.COVENANT] ?: 0).toLong())
-        val m = Fmt.number((s.bought[Item.MYSTIC] ?: 0).toLong())
-        val f = if (showFp) Fmt.number((s.bought[Item.FRIENDSHIP] ?: 0).toLong()) else null
+        val c = NumFmt.number((s.bought[Item.COVENANT] ?: 0).toLong())
+        val m = NumFmt.number((s.bought[Item.MYSTIC] ?: 0).toLong())
+        val f = if (showFp) NumFmt.number((s.bought[Item.FRIENDSHIP] ?: 0).toLong()) else null
         v.setCounters(capText, skyDelta, c, m, f, fmt(s.gold), fmt(s.skystone))
         v.setCompact(capText, skySpent, c, m, f)
     }

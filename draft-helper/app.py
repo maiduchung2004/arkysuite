@@ -37,13 +37,13 @@ import stove
 import watch
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
-from numfmt import number, percent
+from numfmt import NO_DATA, number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
-from ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, apply_base_styles, color_dropdown, dark_title_bar, mix, on_screen,
-                      play_file, play_sound, slide_switch)
+from ui_style import (CARD_PAD, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
+                      color_dropdown, dark_title_bar, info_button, on_screen, play_file, play_sound, slide_switch)
 from watch import status_text
-from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions, Tip
+from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions
 
 APP_TITLE = 'Draft Helper'
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -412,7 +412,7 @@ class App:
     # ------------------------------------------------------------ dựng giao diện
     def build(self):
         px = self.skin.px
-        main = ttk.Frame(self.root, padding=(px(12), px(8), px(12), px(10)))
+        main = ttk.Frame(self.root, padding=self.skin.pad(MARGIN))
         main.pack(fill='both', expand=True)
         head = ttk.Frame(main)
         head.pack(fill='x', pady=(0, px(4)))
@@ -448,7 +448,7 @@ class App:
     def card(self, parent, key, **pack):
         """Khung bo góc có dòng tiêu đề (khoá chữ, '' = tool tự đặt). Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
         px = self.skin.px
-        frame = ttk.Frame(parent, style='Card.TFrame', padding=(px(12), px(8), px(12), px(10)))
+        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x', pady=(0, px(6)))
@@ -493,9 +493,9 @@ class App:
         self.pairs.pack(fill='both', expand=True)
         self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
                                                                     padx=(px(8), 0))
-        self.help_btn = ttk.Button(head, image=self.skin.images['info'], style='Info.TButton', cursor='hand2',
-                                   command=lambda: messagebox.showinfo(t('help_title'), t('help'), parent=self.root))
-        self.help_btn.pack(side='left', padx=px(5))
+        self.help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('help_title'), t('help'), parent=self.root),
+                                    i18n.get_language)
+        self.help_btn.pack(side='left', padx=(px(4), 0))
         self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'right_click_hint').pack(side='right')
         self.advice = Suggestions(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.advice.pack()
@@ -641,21 +641,18 @@ class App:
         s.theme_use('clam')
         self.skin.apply(c)
         apply_base_styles(s, c, FONT)       # phần chung: '.', nhãn, khung bo góc, nút, ô nhập, viên trạng thái
-        s.configure('Muted.TLabel', foreground=c['muted'], font=(FONT, 8))
-        s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
-        s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 12))
-        s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.2), font=(FONT + ' Semibold', 10))
+        font = self.skin.font
+        s.configure('Muted.TLabel', foreground=c['muted'], font=font(FONT_BODY))
+        s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
+        s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -16)))
+        # đệm (15, 1) + viền focus 1 px = (16, 2) như cũ
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-            s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
+            s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-        s.layout('Info.TButton', [('Button.label', {'sticky': 'nswe'})])
-        s.configure('Info.TButton', background=c['card'], padding=0)
-        s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
         s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'],
-                    lightcolor=c['gold'], darkcolor=c['gold'], thickness=6)
+        s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'], thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],     # tab đang chọn giữ đúng lề: chữ không nhảy
@@ -1034,7 +1031,7 @@ class App:
         others = [s for s in others if s]
         if mine and others:
             self.speed_result.configure(text=t('speed_chance', pct=percent(first_chance(mine, others))), style='Big.TLabel')
-        else:                                               # chưa đủ số: lời nhắc nhạt thay cho '-'
+        else:                                               # chưa đủ số: lời nhắc nhạt thay cho '—'
             self.speed_result.configure(text=t('speed_empty_hint'), style='CardMuted.TLabel')
         self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others)) if others else '')
 
@@ -1172,8 +1169,8 @@ class App:
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
         rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=number(won), n=number(n)) if n else t('no_matches')
         for key, label in self.record_stats.items():
-            label.configure(text='-' if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]),
-                            foreground=c['disabled'] if not s else '')     # chưa có số: gạch nhạt, không như số thật
+            label.configure(text=NO_DATA if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]),
+                            foreground=c['muted'] if not s else '')     # chưa có số: gạch dài chữ mờ, không như số thật
         if s:
             text = t('record_saved', games=number(s['games']), start=day_text(s['days'][0]), end=day_text(s['days'][1]))
             if self.season:
@@ -1184,7 +1181,7 @@ class App:
 
         def win(h):
             if not h['fought']:
-                return '-', 'muted'
+                return NO_DATA, 'muted'
             return f"{h['won'] / h['fought']:.0%}", ('fg', 'ok', 'bad')[record.verdict(h['won'], h['fought'], s['won'] / s['games'])]
         mine = [(h['hero'], [(str(h['picked']), 'fg'), (f"{1 - h['fought'] / h['picked']:.0%}", 'muted'), win(h)])
                 for h in (s['heroes'] if s else ())]

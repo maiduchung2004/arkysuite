@@ -33,8 +33,9 @@ CALIB_TRUTH = {
 LIVE_TRUTH = (210685606, 19342)               # epic_seven_1.0.1053/shop_bottom_drift_*
 # Ảnh chụp gốc: danh sách ở đầu (shop_top_fp, Friendship Points ở dòng 2) và ở cuối (shop_bottom), cùng số tài nguyên
 NATIVE_TRUTH = {f'{NATIVE}/{n}_{s}.png': (210685606, 19342) for n in ('shop_top_fp', 'shop_bottom') for s in NATIVE_SIZES}
-# Cỡ 1440x810 không đưa vào mẫu chữ số (digits.npz, glyphs.npz): check_vision.py dùng nó để đo bộ đọc trên ảnh gốc chưa
-# học; các cỡ còn lại là ảnh đã học, check_vision chỉ báo riêng.
+# Ảnh gốc cỡ 1440x810 không đưa vào mẫu chữ số của bộ đọc chính (digits.npz): check_vision.py dùng nó để đo bộ đọc chính
+# trên cỡ chưa học; các cỡ còn lại là ảnh đã học, check_vision chỉ báo riêng. Bộ đọc phụ (glyphs.npz) có học một ảnh
+# 1440x810 (shop_top_covenant_sold, trong GLYPH_LIVE) để có thêm nét chữ thật, nên kết quả 1440 không đo được bộ đọc phụ.
 NATIVE_HELD_OUT = '1440x810'
 NATIVE_TRAIN = {n: v for n, v in NATIVE_TRUTH.items() if not n.endswith(f'_{NATIVE_HELD_OUT}.png')}
 
@@ -188,7 +189,7 @@ GLYPH_LIVE = {
     f'{NATIVE}/shop_top_stone5_1920x1080.png': (206554924, 19065),
     f'{NATIVE}/shop_top_covenant_sold_1920x1080.png': (210465606, 19288),
     f'{NATIVE}/shop_top_covenant_sold_1600x900.png': (210465606, 19288),
-    f'{NATIVE}/shop_top_covenant_sold_1440x810.png': (210465606, 19288),
+    f'{NATIVE}/shop_top_covenant_sold_1440x810.png': (210465606, 19288),   # cố ý: thêm nét chữ 1440 cho bộ đọc phụ
     f'{NATIVE}/shop_top_1600x900.png': (8364924, 3955),
     f'{NATIVE}/shop_top_mystic_1600x900.png': (210281606, 19264),
     'regressions/gold_170080100.png': (170080100, 23811),

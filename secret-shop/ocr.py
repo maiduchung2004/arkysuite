@@ -262,30 +262,19 @@ class NumberReader:
         GLYPH_SURE (hai bên cùng số nên chữ số thứ k của bên này ghép với chữ số thứ k của bên kia).
         `accept`: số dự kiến (sau khi mua / refresh). Bộ đọc 2 không đọc được mà k-NN chắc chắn và đọc đúng khít số này
         -> nhận (k-NN đọc nhầm mà trùng khít số dự kiến gần như không thể); bộ đọc 2 ra số khác thì vẫn phủ quyết."""
-        if type(self).read_knn_ex is NumberReader.read_knn_ex and 'read_knn_ex' not in self.__dict__:
-            value, margins, _ = self._read_knn_margins(img, box)
-            if value is None:
-                return None
-            sure = all(g >= self.MIN_MARGIN for g in margins)
-            other, gaps = self.glyphs.read_ex(img, box)
-            if other == value:
-                if sure:
-                    return value
-                if gaps:
-                    return value if len(margins) == len(gaps) and all(
-                        m >= (0.0 if g >= self.GLYPH_SURE else self.AGREE_MARGIN)
-                        for m, g in zip(margins, gaps)) else None
-                return value if all(m >= self.AGREE_MARGIN for m in margins) else None
-            return value if sure and other is None and accept is not None and value == accept else None
-        value, sure, _ = self.read_knn_ex(img, box)
+        value, margins, _ = self._read_knn_margins(img, box)     # k-NN chạy một lần, mọi quy tắc dùng chung độ cách
         if value is None:
             return None
+        sure = all(g >= self.MIN_MARGIN for g in margins)
         other, gaps = self.glyphs.read_ex(img, box)
         if other == value:
             if sure:
                 return value
-            need = [0.0 if g >= self.GLYPH_SURE else self.AGREE_MARGIN for g in gaps] if gaps else self.AGREE_MARGIN
-            return value if self.read_knn_ex(img, box, need)[1] else None
+            if gaps:
+                return value if len(margins) == len(gaps) and all(
+                    m >= (0.0 if g >= self.GLYPH_SURE else self.AGREE_MARGIN)
+                    for m, g in zip(margins, gaps)) else None
+            return value if all(m >= self.AGREE_MARGIN for m in margins) else None
         return value if sure and other is None and accept is not None and value == accept else None
 
 

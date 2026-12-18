@@ -889,6 +889,7 @@ class Interface(unittest.TestCase):
         a.warm_icons()
         self.wait(a, lambda: a.warm_job is None)
         real = app.Pictures._keep
+        hero_items = lambda c: len([i for i in c.find_all() if 'hover' not in c.gettags(i)])  # hình + tên từng tướng
 
         def keep(pictures, key, make):
             made.extend([key] if key not in pictures.cache else [])
@@ -898,10 +899,12 @@ class Interface(unittest.TestCase):
             made.clear()                                                # bàn draft và gợi ý được dựng lại theo màu mới
             a.tabs.select(a.tab_heroes)
             a.root.update()
-            self.assertEqual(len(grid.canvas.find_all()), 2 * len(a.heroes()))
+            grid.canvas.event_generate('<Motion>', x=10, y=10)     # chuột nằm trên lưới: có nền nổi (hover)
+            self.assertEqual(len(grid.canvas.find_withtag('hover')), 1)
+            self.assertEqual(hero_items(grid.canvas), 2 * len(a.heroes()))
             self.assertEqual(grid.canvas['bg'], a.palette()['card'])
             a.edit(('pick', 'me', 0))
-            self.assertEqual(len(a.picker.grid_.canvas.find_all()), 2 * len(a.heroes()))
+            self.assertEqual(hero_items(a.picker.grid_.canvas), 2 * len(a.heroes()))
         self.assertEqual(made, [])
         a.close()
         self.assertEqual(self.errors, [])
@@ -911,7 +914,7 @@ class Interface(unittest.TestCase):
         a = self.open(start=False)
         board = a.board
         texts = lambda tag: [board.itemcget(i, 'text') for i in board.find_withtag(tag) if board.type(i) == 'text']
-        self.assertEqual(texts('win'), ['Win chance', '-', '-'])                  # chưa có tướng: gạch ở chỗ hai con số
+        self.assertEqual(texts('win'), ['Win chance', '—', '—'])                  # chưa có tướng: gạch dài ở chỗ hai con số
         zio = self.hero(a, 'Zio')
         a.correct(('pick', 'opp', 0), zio)
         win = advisor.win_chance(a.adviser, a.board_draft)

@@ -80,17 +80,46 @@ FLASHES = []            # hwnd mỗi lần nháy taskbar (flash_taskbar giả)
 ATTENTION = []          # (hwnd, sound) mỗi lần gọi người dùng (attention giả: không nháy, không phát âm thật)
 
 CALIB = os.path.join(TOOL, 'calib')
-HAVE_CALIB = (os.path.isdir(os.path.join(CALIB, 'rec1')) and os.path.isdir(os.path.join(CALIB, 'user'))
+# calib/ (CALIB.md mục 4): NATIVE = ảnh gốc theo phiên bản game, tên <màn>[_<trạng thái>][_N]_<W>x<H>.png;
+# REG = ảnh cũ / không chuẩn ở đúng cỡ thật và các bản ghi rec_a / rec_b / rec_c. Thứ tự các nhóm ảnh cũ: calib_sets.json
+with open(os.path.join(HERE, 'calib_sets.json'), encoding='utf-8') as _f:
+    SETS = json.load(_f)
+NATIVE = SETS['folders']['native']
+REG = SETS['folders']['regressions']
+HAVE_CALIB = (os.path.isdir(os.path.join(CALIB, NATIVE)) and os.path.isdir(os.path.join(CALIB, REG))
               and not os.environ.get('IF_TEST_NO_CALIB'))       # đặt biến này để thử như máy không có calib/
 
 
+def reg(name):
+    """Đường dẫn tương đối (từ calib/) của ảnh `name` trong thư mục REG."""
+    return f'{REG}/{name}'
+
+
+def reg_set(key):
+    """Đường dẫn tương đối các ảnh của nhóm `key` trong calib_sets.json, đúng thứ tự ghi ở đó."""
+    return [reg(n) for n in SETS[key]]
+
+
+def rec(series, step=1):
+    """Đường dẫn tương đối các khung bản ghi rec_<series> (REG) theo thứ tự, chỉ khung có số chia hết cho step (số khung
+    trong tên là số thứ tự trong bản ghi đầy đủ: bỏ bớt khung cũng không đổi khung được chọn)."""
+    import glob
+    out = []
+    for p in sorted(glob.glob(os.path.join(CALIB, REG, f'rec_{series}_*.png'))):
+        n = int(os.path.basename(p).split('_')[2])
+        if n % step == 0:
+            out.append(reg(os.path.basename(p)))
+    return out
+
+
 def calib_frame(name):
-    """Ảnh calib: 'u01' (calib/user/u01.png) hoặc số khung của calib/rec1 (vd. 13); None nếu không có."""
+    """Ảnh calib: 'u01' (ảnh thứ 1 của nhóm 'user', 966x543) hoặc số khung của bản ghi rec_a (vd. 13); None nếu không
+    có."""
     import glob
     if isinstance(name, str) and name.startswith('u'):
-        path = os.path.join(CALIB, 'user', name + '.png')
+        path = os.path.join(CALIB, REG, SETS['user'][int(name[1:]) - 1])
     else:
-        found = glob.glob(os.path.join(CALIB, 'rec1', f'{int(name):04d}_*.png'))
+        found = glob.glob(os.path.join(CALIB, REG, f'rec_a_{int(name):04d}_*.png'))
         path = found[0] if found else ''
     img = forge.imread(path) if path and os.path.exists(path) else None
     if img is not None and img.shape[:2] != (forge.BASE_H, forge.BASE_W):

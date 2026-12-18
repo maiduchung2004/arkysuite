@@ -155,6 +155,38 @@
    "source": "idle-forge/assets/request_footer.png",
    "source_sha256": "75bf76fb6dfd979856dc61d44ec67a841f2f0212ab1a4157bfcb5d0ec50d31f6"
   },
+  "price_coin.img": {
+   "w": 24,
+   "h": 24,
+   "c": 3,
+   "bgr_md5": "7095fb37f2aa4040d3b3613b2bcb8607",
+   "source": "idle-forge/assets/price_coin.png",
+   "source_sha256": "38a105657345d0d046f304bc228c09d9217b18da49eafb04b1d7957a239f46b9"
+  },
+  "upgrade_lock.img": {
+   "w": 18,
+   "h": 18,
+   "c": 3,
+   "bgr_md5": "51a6bc6f0aaf37b9f7a0f1e48f3ff960",
+   "source": "idle-forge/assets/upgrade_lock.png",
+   "source_sha256": "535087b75f8d43c5d81fb49ab728327e62a8558d63f8821e1a4d7caa34d065c8"
+  },
+  "upgrade_complete.img": {
+   "w": 56,
+   "h": 18,
+   "c": 3,
+   "bgr_md5": "b6a0750644e7cf8c6eabe1d61aa053d8",
+   "source": "idle-forge/assets/upgrade_complete.png",
+   "source_sha256": "b40f6994cbdf016a1933a22113d18ec4a9bc8c0fb971d226a19c971569f319de"
+  },
+  "retry_ask.img": {
+   "w": 188,
+   "h": 20,
+   "c": 3,
+   "bgr_md5": "6802de69fab91ac1985b0e755093a72d",
+   "source": "idle-forge/assets/retry_ask.png",
+   "source_sha256": "1269385f4f664b9a6b32d3293a13574ac6d4ee9263c96ae7033a43a1fb79fc54"
+  },
   "upgrade_button.img": {
    "w": 62,
    "h": 40,
@@ -176,7 +208,7 @@
    "h": 14,
    "c": 3,
    "bgr_md5": "413ee7b53fc2c5765c32062a4f57a876",
-   "source": "build_assets.to_base(idle-forge/calib/native_bs_20261213/main_lv5_locked_2400x1080.png)[57:71, 1023:1059]",
+   "source": "build_assets.to_base(idle-forge/calib/epic_seven_1.0.1053/main_exchange_fever_locked_2400x1080.png)[57:71, 1023:1059]",
    "source_sha256": "7abe54c34eec454a5ac1a72e6d4cf2551016645a6e4d1e4d084d65cb3c57830e"
   },
   "storage_digits.img": {

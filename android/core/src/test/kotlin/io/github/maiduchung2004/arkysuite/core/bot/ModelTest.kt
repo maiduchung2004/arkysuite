@@ -35,6 +35,27 @@ class ModelTest {
         RunEstimate.of(stats(c, 1, 10_000), Limits(skystoneBudget = 9), c).let { (_, _, t2) -> assertEquals(3, t2) }
     }
 
+    /** Stop after (minutes), cases of test_estimate.py: same clock as ShopBot.timeUp, the cap reached first wins. */
+    @Test fun runEstimateTimeCap() {
+        val c = FakeClock()
+        RunEstimate.of(stats(c, 50, 300_000), Limits(maxRefreshes = 1000, maxMinutes = 10), c).let { (f, e, t) ->
+            assertTrue(close(f!! * 100, 50.0)); assertTrue(close(e!! / 1000.0, 300.0)); assertEquals(1000, t)
+        }
+        RunEstimate.of(stats(c, 8, 80_000), Limits(maxRefreshes = 10, maxMinutes = 10), c).let { (f, e, t) ->
+            assertTrue(close(f!! * 100, 80.0)); assertTrue(close(e!! / 1000.0, 20.0)); assertEquals(10, t)
+        }
+        RunEstimate.of(stats(c, 0, 120_000), Limits(maxMinutes = 10), c).let { (f, e, t) ->
+            assertTrue(close(f!! * 100, 20.0)); assertTrue(close(e!! / 1000.0, 480.0)); assertNull(t)
+        }
+        RunEstimate.of(stats(c, 3, 700_000), Limits(maxMinutes = 10), c).let { (f, e, _) ->
+            assertEquals(1.0, f!!, 0.0); assertEquals(0L, e)
+        }
+        // the run's elapsed time stops at endMs, as in ShopBot.timeUp
+        RunEstimate.of(stats(c, 0, 400_000).also { it.endMs = it.startMs + 120_000 }, Limits(maxMinutes = 10), c)
+            .let { (f, e, _) -> assertTrue(close(f!! * 100, 20.0)); assertTrue(close(e!! / 1000.0, 480.0)) }
+        RunEstimate.of(stats(c, 3, 30_000), Limits(maxMinutes = 0), c).let { assertEquals(Triple(null, null, null), it) }
+    }
+
     @Test fun refreshCap() {
         assertEquals(0, Limits().refreshCap); assertFalse(Limits().hasRefreshLimit)
         assertEquals(50, Limits(maxRefreshes = 50).refreshCap)

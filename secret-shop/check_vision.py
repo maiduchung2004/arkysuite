@@ -53,8 +53,9 @@ def main():
 
     cases = [(os.path.join(CALIB, n), t) for n, t in TRUTH.items()]
     cases += [(f, LIVE_TRUTH) for f in sorted(glob.glob(os.path.join(CALIB, NATIVE, 'shop_bottom_drift_*_1920x1080.png')))]
-    # ảnh gốc: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; các cỡ còn lại đã nằm trong
-    # mẫu chữ số nên chỉ báo riêng và chỉ yêu cầu không đọc sai
+    # ảnh gốc: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; cỡ này chưa học ở bộ đọc chính
+    # (digits.npz) nhưng bộ đọc phụ có học một ảnh 1440. Các cỡ còn lại đã nằm trong mẫu chữ số nên chỉ báo riêng và chỉ
+    # yêu cầu không đọc sai
     cases += [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRUTH.items() if n not in NATIVE_TRAIN]
     learned = [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRAIN.items()]
     counts, learned_counts = read_counts(v, cases), read_counts(v, learned)
@@ -64,7 +65,10 @@ def main():
     if counts['SAI'] or learned_counts['SAI'] or counts['đúng'] < 0.7 * total:
         ok = False
 
-    shops = sorted({os.path.join(CALIB, n) for n in (*TRUTH, *NATIVE_TRUTH)})
+    # ảnh có số thật + mọi ảnh ITEMS_SEEN đang có (không quét cả thư mục: nhiều ảnh gốc khác không nằm trong ITEMS_SEEN)
+    seen = (os.path.join(CALIB, NATIVE, n) for n in ITEMS_SEEN)
+    shops = sorted({os.path.normpath(p) for p in (*(os.path.join(CALIB, n) for n in (*TRUTH, *NATIVE_TRUTH)),
+                                                  *(p for p in seen if os.path.exists(p)))})
     item_errors = 0
     for path in shops:
         img = load_frame(path)

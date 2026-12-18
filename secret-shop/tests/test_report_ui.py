@@ -2,7 +2,8 @@
 menu Báo lỗi… / Góp ý… rồi mở cửa sổ Báo lỗi / Góp ý (không tạo zip ngay); lỗi bất ngờ trong giao
 diện ghi logs/app_error.log rồi mời báo lỗi một lần mỗi lần chạy, không bao giờ khi đang chạy; file báo lỗi không có số
 serial máy Android thật hay chữ tự do của cài đặt, ảnh game chỉ khi tích, không tự kiểm tra lại (dò giả lập, kết nối ADB)
-khi đang chạy; cửa sổ vẫn mở đúng cỡ TOOL_SIZE ở 100% và 150% trên mọi tab, còn dư ít nhất 8 px.
+khi đang chạy; cửa sổ vẫn mở đúng cỡ TOOL_SIZE ở 100% và 150% trên mọi tab, còn dư ít nhất 8 px; chế độ Giả lập + mở
+Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở mọi trạng thái của thẻ Game.
 Không mở trình duyệt, không gửi gì đi, không đụng game / giả lập / adb thật (chỉ đồ giả); dữ liệu nằm trong thư mục tạm."""
 import io
 import json
@@ -77,6 +78,20 @@ class FakeAdbGame:
 
     def close(self):
         pass
+
+
+# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
+# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật. Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại trước mỗi lần mở tool để đo cỡ.
+_first = tk.Tk()
+NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
+_first.destroy()
+
+
+def reset_scaling():
+    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
+    root = tk.Tk()
+    root.tk.call('tk', 'scaling', NATIVE_SCALING)
+    root.destroy()
 
 
 def wait_until(root, done, secs=30):
@@ -389,6 +404,7 @@ def main():
         for scaling in (96 / 72, 144 / 72):
             for lang in ('en', 'vi'):
                 ui_data({'language': lang, 'theme': 'light', 'source': 'steam', 'limits': {'max_refreshes': 10}})
+                reset_scaling()
                 root = tk.Tk()
                 root.tk.call('tk', 'scaling', scaling)
                 a = app.App(root)
@@ -409,6 +425,47 @@ def main():
                         len(sizes) == 12 and all(s[-1] for s in sizes),
                         ' '.join(f'{s[0]}/{s[1]}/tab{s[2]}:{s[3]}<={s[4]}' for s in sizes if not s[-1]) or
                         f'dư ít nhất {min(s[4] - s[3] for s in sizes)} px'))
+
+        # ---- chiều cao: chế độ Giả lập + mở Nâng cao (cột trái cao nhất), mọi trạng thái của thẻ Game, mọi tab, vẫn vừa
+        # cỡ chung TOOL_SIZE ở 100% và 150%, cả hai ngôn ngữ, còn dư >= 4 px
+        emu_states = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
+                      ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
+                      ('giả lập chặn ADB', 'adb_refused', False, None, ''),
+                      ('Địa chỉ ADB tự nhập, máy chưa kết nối', 'adb_preferred_missing', False, None, '127.0.0.1:5555'),
+                      ('thấy BlueStacks', None, True, 'BlueStacks', ''),
+                      ('thấy MEmu (thêm ô tự mở lại cửa sổ)', None, True, 'MEmu', ''))
+        tall = []
+        for scaling in (96 / 72, 144 / 72):
+            for lang in ('en', 'vi'):
+                ui_data({'language': lang, 'theme': 'light', 'source': 'emulator', 'limits': {'max_refreshes': 10}})
+                reset_scaling()
+                root = tk.Tk()
+                root.tk.call('tk', 'scaling', scaling)
+                a = app.App(root)
+                wait_until(a.root, lambda: not a.searching, 5)
+                if not a.advanced.opened:
+                    a.advanced.toggle()
+                e, w, px = a.emu, a.emu.emu_window, a.skin.px
+                heights = []
+                for name, problem, found, emulator, address in emu_states:
+                    e.adb_var.set(address)
+                    w.problem, e.window_found = problem, found
+                    if emulator:
+                        w.emulator, w.size = emulator, (1920, 1080)
+                    e.show_emulator_status()
+                    for tab in range(len(a.tabs.tabs())):
+                        a.tabs.select(tab)
+                        pump(a.root, 0.1)
+                        heights.append((a.root.winfo_reqheight(), name, tab))
+                need, name, tab = max(heights)
+                room = px(TOOL_SIZE[1])
+                tall.append((f'{a.skin.scale:.1f}', lang, need, room, name, tab, need <= room - px(4)))
+                close(a)
+                a = None
+        results.append(('Giả lập + mở Nâng cao: mọi trạng thái thẻ Game, mọi tab vừa chiều cao TOOL_SIZE ở 100% và 150%, '
+                        'cả hai ngôn ngữ, còn dư >= 4 px', len(tall) == 4 and all(s[-1] for s in tall),
+                        ' '.join(f'{s[0]}/{s[1]}: cao nhất {s[2]}<={s[3]} ({s[4]}, tab{s[5]})' for s in tall if not s[-1])
+                        or f'dư ít nhất {min(s[3] - s[2] for s in tall)} px'))
 
         # ---- trong cửa sổ chung: menu con bọ góc trên mở cửa sổ của chính tool, theo ngôn ngữ chung
         ui_data({'language': 'en', 'theme': 'light', 'source': 'steam', 'limits': {'max_refreshes': 10}})

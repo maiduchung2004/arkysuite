@@ -1,7 +1,8 @@
 """Giao diện Idle Forge (app.py):
 - bảng chữ: mọi khoá có đủ en + vi cùng {tham số}; mọi khoá app.py dùng (t('...'), _tr(..., '...'), 'st_' + trạng thái,
-  'card_' + thẻ, cột lịch sử, công tắc việc làm) đều có; không còn khoá UI thừa;
+  'card_' + thẻ, cột lịch sử, ô tích việc làm) đều có; không còn khoá UI thừa;
 - dựng được ở cả hai ngôn ngữ, nền sáng / tối, tỉ lệ 100 % / 150 %, vừa cỡ chung TOOL_SIZE (cả khi mở mục Nâng cao);
+  chế độ Giả lập + mở Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở mọi trạng thái của thẻ Game;
 - đổi ngôn ngữ (retranslate) cho ra đúng chữ như mở tool mới bằng ngôn ngữ đó, ở mọi widget, cả khi đang chạy / thanh
   theo dõi; chữ tiếng Anh không còn dấu tiếng Việt;
 - cài đặt: bật / tắt công tắc và ô số lưu vào settings.json (thư mục tạm, %LOCALAPPDATA% tạm), mở lại tool giữ nguyên; ô
@@ -9,9 +10,10 @@
 - Bắt đầu: không thấy game / nhiều cửa sổ game / tool khác trong cửa sổ chung đang chạy -> báo lỗi, không tạo bot; chạy
   với bot giả: khoá cài đặt, Dừng lần 1 = dừng sau bước đang làm, lần 2 = dừng ngay; xong -> lịch sử;
 - phím dừng bị giữ -> nút chỉ ghi Dừng; trong cửa sổ chung: theo ngôn ngữ / màu của cửa sổ chung, báo trạng thái + busy.
-- công tắc trượt bằng ui_style.slide_switch; công tắc Request (trường claim_requests, mặc định bật) dùng được như các việc
-  khác, trường 'requests' cũ (bản khoá tắt) bị bỏ qua; thẻ số Request; thanh tiến độ chỉ hiện
-  khi có giới hạn phút; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
+- công tắc trượt bằng ui_style.slide_switch (chỉ "Thanh theo dõi nhỏ khi chạy": có tác dụng ngay); việc cần làm và các
+  tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích (UX.md §1); ô Request (trường claim_requests, mặc định bật) dùng được
+  như các việc khác, trường 'requests' cũ (bản khoá tắt) bị bỏ qua; thẻ số Request ("—" khi chưa chạy); thanh tiến độ
+  luôn hiện; nhãn trạng thái 1-2 chữ, lý do chờ ở dòng tiến độ; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
   chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
 Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
 import ast
@@ -49,6 +51,21 @@ def fresh_settings(data=None):
             json.dump(data, f)
 
 
+# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
+# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật (150 % rồi 150 %: thấp 26 px). Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại
+# trước mỗi lần mở tool để đo cỡ (reset_scaling).
+_first = tk.Tk()
+NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
+_first.destroy()
+
+
+def reset_scaling():
+    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
+    root = tk.Tk()
+    root.tk.call('tk', 'scaling', NATIVE_SCALING)
+    root.destroy()
+
+
 def open_app(lang='en', scaling=None, theme='light', **extra):
     fresh_settings(dict({'language': lang, 'theme': theme}, **extra))
     return _common.open_app(scaling=scaling, report_errors=True)
@@ -78,7 +95,7 @@ def used_keys():
             name = getattr(node.func, 'id', None) or getattr(node.func, 'attr', None)
             if name == 't' and node.args:
                 keys.update(strings(node.args[0]))
-            elif name in ('_tr', 'number_row', 'add_switch', 'section') and len(node.args) >= 2:
+            elif name in ('_tr', 'number_row', 'add_check', 'add_switch', 'section') and len(node.args) >= 2:
                 keys.update(strings(node.args[1]))
             elif name == 'help_button' and len(node.args) >= 3:
                 keys.update(strings(node.args[1]) + strings(node.args[2]))
@@ -219,6 +236,7 @@ def build_checks(results):
         for lang in ('en', 'vi'):
             for theme in ('light', 'dark'):
                 before = len(ERRORS)
+                reset_scaling()
                 a = open_app(lang, scaling, theme)
                 try:
                     a.advanced.toggle()
@@ -230,6 +248,45 @@ def build_checks(results):
                                     f'cần {req}, cỡ chung {(w, h)}, min {a._min_size}'))
                 finally:
                     a.root.destroy()
+
+
+# mọi trạng thái của thẻ Game ở chế độ Giả lập: (tên, lỗi của AdbGame, thấy máy, tên giả lập, Địa chỉ ADB tự nhập)
+EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
+              ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
+              ('giả lập chặn ADB', 'adb_refused', False, None, ''),
+              ('Địa chỉ ADB tự nhập, máy chưa kết nối', 'adb_preferred_missing', False, None, '127.0.0.1:5555'),
+              ('thấy BlueStacks', None, True, 'BlueStacks', ''),
+              ('thấy MEmu (thêm ô tự mở lại cửa sổ)', None, True, 'MEmu', ''))
+
+
+def emulator_height_checks(results):
+    """Chế độ Giả lập + mở Nâng cao là lúc cột trái cao nhất: mọi trạng thái của thẻ Game vẫn vừa chiều cao cỡ chung
+    TOOL_SIZE, còn dư >= 4 px, ở 100 % / 150 %, cả hai ngôn ngữ (nếu không cửa sổ cao hơn cỡ chung)."""
+    for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
+        for lang in ('en', 'vi'):
+            reset_scaling()
+            a = open_app(lang, scaling, source='emulator')
+            try:
+                settle(a, 5)
+                if not a.advanced.opened:
+                    a.advanced.toggle()
+                e, w, px = a.emu, a.emu.emu_window, a.skin.px
+                heights = []
+                for name, problem, found, emulator, address in EMU_STATES:
+                    e.adb_var.set(address)
+                    w.problem, e.window_found = problem, found
+                    if emulator:
+                        w.emulator, w.size = emulator, (1920, 1080)
+                    e.show_emulator_status()
+                    for _ in range(8):
+                        a.root.update()
+                    heights.append((a.root.winfo_reqheight(), name))
+                need, name = max(heights)
+                results.append((f'{label} {lang}: Giả lập + mở Nâng cao, mọi trạng thái thẻ Game vừa chiều cao cỡ chung, '
+                                f'dư >= 4 px', need <= px(TOOL_SIZE[1]) - px(4),
+                                f'cao nhất {need} px ({name}), cỡ chung {px(TOOL_SIZE[1])}'))
+            finally:
+                a.root.destroy()
 
 
 # ------------------------------------------------------------------ cài đặt
@@ -293,12 +350,39 @@ def settings_checks(results):
     a.root.destroy()
     loaded = []
     for raw in (-5, 'abc', 12.7, None, '40', True, float('inf')):    # settings.json sửa tay (true, 1e400)
-        json.dump({'sell_at': raw}, open(SETTINGS, 'w', encoding='utf-8'))
+        json.dump({'sell_at': raw, 'sell_at_default30': True}, open(SETTINGS, 'w', encoding='utf-8'))
         loaded.append(forge.Settings.load().sell_at)
     results.append(('Settings.load: sell_at sửa tay sai -> số nguyên >= 0', loaded == [0, 0, 12, 0, 40, 0, 0],
                     str(loaded)))
+    # nâng cấp từ bản mặc định 0 (đã lưu 0 khi bấm Bắt đầu): chuyển sang 30 một lần; số khác giữ nguyên
+    moved = []
+    for old in ({'sell_at': 0}, {}, {'sell_at': 'abc'}, {'sell_at': 0, 'sell_at_default30': False}, {'sell_at': 12},
+                {'sell_at': 100}):
+        json.dump(old, open(SETTINGS, 'w', encoding='utf-8'))
+        cfg = forge.Settings.load()
+        moved.append((cfg.sell_at, cfg.sell_at_default30))
+    results.append(('nâng cấp: sell_at cũ 0 / chưa có -> 30 một lần, số khác giữ nguyên',
+                    moved == [(30, True)] * 4 + [(12, True), (100, True)], str(moved)))
     results.append(('settings.json nằm trong thư mục tạm, %LOCALAPPDATA% tạm',
                     SETTINGS.startswith(_common.TMP) and os.environ['LOCALAPPDATA'].startswith(_common.TMP), SETTINGS))
+
+    a = open_app('en', sell_at=0, source='steam')    # settings.json của bản cũ: mở tool lần đầu sau khi nâng cấp
+    first = a.sell_at_var.get()
+    a.task_vars['sell'].set(True)
+    a.sell_at_var.set('')                              # người dùng để trống lại (chỉ bán khi đầy)
+    ok = a.save_settings()
+    a.root.destroy()
+    data = json.load(open(SETTINGS, encoding='utf-8'))
+    reopened = []
+    for _ in range(2):
+        a = _common.open_app(report_errors=True)
+        reopened.append(a.sell_at_var.get())
+        a.save_settings(quiet=True)
+        a.root.destroy()
+    results.append(('nâng cấp: ô ngưỡng bán ghi 30; người dùng để trống thì giữ trống qua các lần mở lại',
+                    first == '30' and ok and data['sell_at'] == 0 and data['sell_at_default30'] is True
+                    and reopened == ['', ''] and forge.Settings.load().sell_at == 0,
+                    f'{first!r} {ok} {data.get("sell_at")!r} {data.get("sell_at_default30")!r} {reopened}'))
 
     a = open_app('vi', bogus_field=1, window_size=[123, 45], theme_unused=True)
     results.append(('settings.json có trường lạ / cỡ lạ vẫn mở được, cỡ về mặc định',
@@ -312,8 +396,8 @@ def server_checks(results):
     a = open_app('en')
     box = a.server_box
     row = box.master
-    label = next(w for w, key, _, _ in a._texts if key == 'lbl_server')
-    first_switch = next(w for w, key, _, _ in a._texts if key == 'opt_sell')
+    label = next(w for w, key, _ in a._texts if key == 'lbl_server')
+    first_switch = next(w for w, key, _ in a._texts if key == 'opt_sell')
     tip = next(tip for tip, key in a._tips if key == 'tip_server')
     check(results, 'Máy chủ: hàng đầu tiên của Việc cần làm, trên công tắc Bán đồ, mặc định Global, 6 máy chủ theo thứ tự',
           lambda: (row.master.pack_slaves()[0] is row and first_switch.master.master.master is row.master
@@ -618,20 +702,30 @@ def polish_checks(results):
     app.slide_switch = lambda widget, on: slides.append(on)
     a = open_app('en')
     try:
+        styles = {key: str(w.cget('style')) for w, key, _ in a._texts if w.winfo_class() == 'TCheckbutton'}
+        want = dict.fromkeys([k for k, _, _ in app.TASKS] + ['auto_restore', 'opt_tap_delay', 'opt_tap_offset'],
+                             'TCheckbutton')
+        want['opt_tracker'] = 'Switch.TCheckbutton'
+        check(results, '6 việc cần làm + Tự mở lại + nhịp / vị trí bấm: ô tích; chỉ Thanh theo dõi nhỏ là công tắc',
+              lambda: (styles == want, str(styles)))
         a.task_vars['fever'].set(False)
         a.task_vars['fever'].set(True)
+        tracker = next(w for w, key, _ in a._texts if key == 'opt_tracker')
+        a.root.setvar(str(tracker.cget('variable')), 0)
+        a.root.setvar(str(tracker.cget('variable')), 1)
     finally:
         if saved is not None:
             app.slide_switch = saved
-    check(results, 'bật / tắt công tắc gọi slide_switch chung', lambda: (slides == [False, True], slides))
+    check(results, 'ô tích việc làm không trượt; bật / tắt công tắc Thanh theo dõi gọi slide_switch chung',
+          lambda: (slides == [False, True] and a.cfg.fever is True and a.cfg.tracker is True, slides))
     a.root.destroy()
 
     # Request: công tắc dùng được (không khoá, không chú thích "Chưa hỗ trợ"), mặc định bật, lưu vào trường claim_requests;
     # trường 'requests' cũ (bản công tắc bị khoá tắt, không phải người dùng chọn) bị bỏ qua -> mặc định mới
     a = open_app('en', requests=False)
     var = a.task_vars['claim_requests']
-    box = next(w for w, key, _, _ in a._texts if key == 'opt_requests')
-    check(results, 'Request: công tắc bật (settings.json cũ ghi requests=false bị bỏ qua), không khoá, không chú thích',
+    box = next(w for w, key, _ in a._texts if key == 'opt_requests')
+    check(results, 'Request: ô tích bật (settings.json cũ ghi requests=false bị bỏ qua), không khoá, không chú thích',
           lambda: (var.get() and a.cfg.claim_requests is True and not box.instate(['disabled'])
                    and box.cget('text') == 'Requests' and any(w is box for w, _ in a._lockable)
                    and not any(tip.widget is box for tip, _ in a._tips) and 'requests' in a.progress_label.cget('text'),
@@ -640,22 +734,24 @@ def polish_checks(results):
     a.root.update()
     a.root.destroy()
     data = json.load(open(SETTINGS, encoding='utf-8'))
-    check(results, 'Request: tắt công tắc -> lưu claim_requests=false, không còn trường requests',
+    check(results, 'Request: bỏ tích -> lưu claim_requests=false, không còn trường requests',
           lambda: (data.get('claim_requests') is False and 'requests' not in data, str(data)))
     a = open_app('vi', claim_requests=False)
-    box = next(w for w, key, _, _ in a._texts if key == 'opt_requests')
+    box = next(w for w, key, _ in a._texts if key == 'opt_requests')
     check(results, 'Request (vi): mở lại giữ claim_requests=false, chữ Request, dòng Việc cần làm không có Request',
           lambda: (not a.task_vars['claim_requests'].get() and box.cget('text') == 'Request'
                    and 'Request' not in a.progress_label.cget('text'), f'{box.cget("text")!r} {a.progress_label.cget("text")!r}'))
     a.root.destroy()
 
-    # thanh tiến độ: không giới hạn phút -> ẩn; có giới hạn -> hiện
+    # thanh tiến độ luôn hiện (không giới hạn phút: trống), ngay trên dòng tiến độ; thẻ số "—" khi chưa chạy
     a = open_app('en')
-    hidden = not a.progress.winfo_ismapped()
+    order = a.progress.master.pack_slaves()
+    unlimited = (a.progress.winfo_ismapped(), order.index(a.progress) + 1 == order.index(a.progress_label),
+                 sorted({w.cget('text') for w in a.card_values.values()}), a.status_label.cget('text'))
     a.root.destroy()
     a = open_app('en', max_minutes=30)
-    check(results, 'thanh tiến độ: ẩn khi không giới hạn phút, hiện khi có giới hạn',
-          lambda: (hidden and a.progress.winfo_ismapped(), f'{hidden} {a.progress.winfo_ismapped()}'))
+    check(results, 'thanh tiến độ: luôn hiện (cả khi không giới hạn phút), thẻ số "—", nhãn "● Not started"',
+          lambda: (unlimited == (True, True, ['—'], '● Not started') and a.progress.winfo_ismapped(), str(unlimited)))
     a.root.destroy()
 
     # Dừng lần 1 -> nút (cửa sổ chính + thanh theo dõi) ghi Dừng ngay; bấm nữa = dừng ngay
@@ -739,6 +835,10 @@ def polish_checks(results):
     check(results, 'chờ game được mở lại: gọi người dùng 1 lần mỗi lượt chờ, âm theo công tắc âm báo',
           lambda: (len(first) == 1 and first[0][1] is True and len(_common.ATTENTION) == 2
                    and _common.ATTENTION[1][1] is False, str(_common.ATTENTION)))
+    check(results, 'đang chờ: nhãn chỉ "● Waiting", lý do "The game is minimized." ở dòng tiến độ',
+          lambda: ((a.status_label.cget('text'), a.progress_label.cget('text'))
+                   == ('● Waiting', 'The game is minimized.'),
+                   f"{a.status_label.cget('text')!r} {a.progress_label.cget('text')!r}"))
     bot.waiting = False
     bot.finish_run()
     a.pump()
@@ -758,6 +858,7 @@ def main():
     results = []
     safe(results, 'bảng chữ', lambda: i18n_checks(results))
     safe(results, 'dựng giao diện', lambda: build_checks(results))
+    safe(results, 'chiều cao ở chế độ Giả lập + Nâng cao', lambda: emulator_height_checks(results))
     safe(results, 'đổi ngôn ngữ', lambda: retranslate_checks(results))
     safe(results, 'đổi ngôn ngữ khi đang chạy', lambda: running_retranslate_checks(results))
     safe(results, 'cài đặt', lambda: settings_checks(results))

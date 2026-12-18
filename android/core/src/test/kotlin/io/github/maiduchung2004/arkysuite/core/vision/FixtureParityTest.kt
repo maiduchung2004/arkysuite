@@ -151,11 +151,14 @@ class FixtureParityTest {
         /**
          * Pyramid mode only (deviation from SPEC.md 6.1.3, reported): a best match whose exact score is below this
          * floor may differ from the exact search, as long as the pyramid score is not higher than the exact one.
-         * Such matches are background noise that no decision reads (the lowest decision threshold is 0.75); finding
-         * their exact maximum would need a near-exhaustive search. Decisions, every above-floor position and score,
-         * OCR, items, coins and rows must still be equal. The floor was 0.55 (= 0.75 - Ncc.COARSE_MARGIN) and is
-         * 0.60 since the 960 x 540 base: res_stone on two ARB frames (record_20261211_094715 0045 and 0079) has its
-         * exact best at 0.5885 and 0.5580 and the pyramid finds a lower one; the 966 x 543 code failed them too.
+         * Such matches are background noise that no decision reads (the lowest decision threshold is 0.70,
+         * ShopLayout.ITEM_THRESHOLD / COIN_THRESHOLD, so the margin is 0.05); finding their exact maximum would need
+         * a near-exhaustive search. Decisions, every above-floor position and score, OCR, items, coins and rows must
+         * still be equal. The floor was 0.55 (= 0.75 - Ncc.COARSE_MARGIN), then 0.60 since the 960 x 540 base:
+         * res_stone on two ARB frames (record_20261211_094715 0045 and 0079) has its exact best at 0.5885 and 0.5580
+         * and the pyramid finds a lower one; the 966 x 543 code failed them too. It was raised to 0.65 in fd60c2d
+         * without a recorded reason; a run at 0.60 on 2026-12-17 (1401 frames) still passed both modes, so no current
+         * fixture needs 0.65.
          */
         const val NOISE_FLOOR = 0.65
 

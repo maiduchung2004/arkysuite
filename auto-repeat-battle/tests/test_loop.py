@@ -739,6 +739,94 @@ def main():
         ok &= good
     finally:
         arb.Vision.auto_check = orig_auto
+
+    # 26) màn Ready của trận thứ 2 (trong vòng lặp chính) trả auto_check='off' một lần lúc fade-in rồi sang 'on':
+    # chờ AUTO_CONFIRM rồi bấm Start, vẫn đủ 2 trận, không báo giả err_auto_off
+    win = FakeWindow()
+    later_off = [0]
+    def later_fade_auto(self, im):
+        if win.battles == 1 and win.state == 'ready' and not later_off[0]:
+            later_off[0] = 1
+            return 'off'
+        return orig_auto(self, im)
+    arb.Vision.auto_check = later_fade_auto
+    try:
+        bot, _ = run(win, runs=2, auto_always_on=False)
+        good = bot.outcome == 'done' and bot.runs_done == 2 and later_off[0] == 1
+        print('OK  ' if good else 'FAIL', 'Ready fade-in auto_off guard (trận sau):', bot.outcome, bot.runs_done,
+              later_off[0], bot.result)
+        ok &= good
+    finally:
+        arb.Vision.auto_check = orig_auto
+
+    # 27) màn MVP bỏ qua cú bấm trong 0.95 s đầu (Steam 14/12: Confirm dẫn về màn chọn bàn bấm ~0.99 s bị bỏ qua 2/3):
+    # Cốt truyện chờ SETTLE_RESULT_TO_STAGE (1.0 s) -> Confirm chỉ bấm một lần mỗi bàn
+    orig_stage = FRAMES['stage']
+    stage2 = orig_stage.copy()
+    cv2.rectangle(stage2, (70, 159), (229, 191), (240, 240, 240), -1)
+    try:
+        win = FakeWindow(start='stage', result_dead=0.95)
+        win.stage_frames, win.stage_idx = [orig_stage, stage2], 0
+        bot, logs = run(win, runs=2, mode='story')
+        confirms = sum(1 for st, _ in win.clicks if st == 'result')
+        good = bot.result == 'Đã qua 2 bàn.' and confirms == 2
+        print('OK  ' if good else 'FAIL', 'Cốt truyện: Confirm MVP về màn chọn bàn bấm một lần:', bot.result,
+              f'confirms={confirms}')
+        ok &= good
+    finally:
+        FRAMES['stage'] = orig_stage
+
+    # 28) Lặp bàn, cùng màn MVP 0.95 s: trận lặp giữ SETTLE 0.8 s (sang Try again: game thật nhận 4/4 ở ~0.99 s, ở đây bị
+    # bỏ qua nên bấm lại), chỉ trận cuối (về màn chọn bàn) chờ 1.0 s -> Confirm 2 + 2 + 1
+    win = FakeWindow(result_dead=0.95)
+    bot, logs = run(win, runs=3)
+    confirms = sum(1 for st, _ in win.clicks if st == 'result')
+    good = bot.runs_done == 3 and confirms == 5 and bot.result == 'Xong 3 trận.'
+    print('OK  ' if good else 'FAIL', 'Lặp bàn: chỉ trận cuối chờ lâu hơn ở màn MVP:', bot.result, f'confirms={confirms}')
+    ok &= good
+
+    # 29) wait_for trên giả lập (ADB): khoảng nghỉ giữa hai lần chụp = interval trừ thời gian chụp (như Secret Shop);
+    # cửa sổ Steam nghỉ đủ interval; giới hạn chờ giữ nguyên. Đồng hồ giả chỉ tăng trong nap (sleep) và lúc chụp.
+    class Clock:
+        def __init__(self):
+            self.now, self.naps = 1000.0, []
+
+        def time(self):
+            return self.now
+
+        def sleep(self, s):
+            self.naps.append(round(s, 3))
+            self.now += s
+
+    real_time = arb.time
+
+    def poll(adb, capture_ms, timeout=1.0):
+        clock = Clock()
+        bot = RepeatBot.__new__(RepeatBot)
+        bot.adb = adb
+
+        class Win:
+            last_capture_ms = capture_ms
+        bot.win = Win()
+
+        def grab(timeout=15.0):
+            clock.now += capture_ms / 1000.0
+            return None
+        bot.grab = grab
+        arb.time = clock
+        try:
+            got = bot.wait_for(lambda im: False, timeout)
+        finally:
+            arb.time = real_time
+        return got, clock.naps, clock.now - 1000.0
+    _, naps_fast, spent_fast = poll(True, 40.0)
+    _, naps_slow, spent_slow = poll(True, 300.0)
+    _, naps_steam, spent_steam = poll(False, 40.0)
+    good = (naps_fast and set(naps_fast) == {0.06} and naps_slow == [] and naps_steam and set(naps_steam) == {0.1}
+            and 1.0 <= spent_fast < 1.1 and 1.0 <= spent_slow < 1.3 and 1.0 <= spent_steam < 1.15)
+    print('OK  ' if good else 'FAIL', 'wait_for ADB trừ thời gian chụp:', naps_fast[:3], naps_slow, naps_steam[:3],
+          f'{spent_fast:.2f}/{spent_slow:.2f}/{spent_steam:.2f}s')
+    ok &= good
     return ok
 
 

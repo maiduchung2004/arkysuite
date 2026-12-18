@@ -2,6 +2,7 @@
 vạch chia hai cột là khung phẳng 1 px, tab đang chọn / không chọn cùng lề (chữ không nhảy), hàng Cỡ game và Ngôn ngữ
 trong mục Nâng cao thẳng mép phải với các ô số, tab Lịch sử trống không có dải trống mà có chữ mờ giữa bảng. Phím tắt giả
 (không đăng ký phím thật), âm báo giả, dữ liệu tạm, không đụng tới game."""
+import json
 import os
 import sys
 import tkinter as tk
@@ -10,7 +11,7 @@ import _common      # trước app / arb: dữ liệu tạm, không tìm game, p
 from _common import SOUNDS, report
 import arb  # noqa: E402
 from i18n import t  # noqa: E402
-from ui_style import PALETTES, mix  # noqa: E402
+from ui_style import BTN_GAP, PALETTES, mix  # noqa: E402
 
 app = _common.setup_app()
 
@@ -44,9 +45,10 @@ def divider_checks(a):
     if not isinstance(d, tk.Frame):
         return [('vạch chia hai cột là tk.Frame (self.divider)', False, repr(d))]
     info = d.grid_info()
-    results.append(('vạch chia: rộng 1 px, không viền, cột 1, padx 14',
+    pad = a.skin.px(app.DIVIDER_GAP)
+    results.append((f'vạch chia: rộng 1 px, không viền, cột 1, padx {pad}',
                     (d.cget('width'), d.cget('bd'), d.cget('highlightthickness'), int(info['column']),
-                     str(info['padx'])) == (1, 0, 0, 1, '14') and d.winfo_width() == 1,
+                     str(info['padx'])) == (1, 0, 0, 1, str(pad)) and d.winfo_width() == 1,
                     f"{d.cget('width')} {d.cget('bd')} {d.cget('highlightthickness')} col={info['column']} "
                     f"padx={info['padx']} w={d.winfo_width()}"))
     for _ in range(2):
@@ -84,13 +86,14 @@ def advanced_checks(a, lang):
         got = right(apply_btn), right(a.lang_box), edge
         results.append((f'[{lang}] mép phải nút Đổi và ô Ngôn ngữ thẳng ô số phía trên', got[0] == got[2] == got[1],
                         str(got)))
-        gap = apply_btn.winfo_rootx() - right(a.size_box)
-        results.append((f'[{lang}] ô Cỡ game ngay trái nút Đổi, cách 6', gap == 6, str(gap)))
+        gap, want_gap = apply_btn.winfo_rootx() - right(a.size_box), a.skin.px(BTN_GAP)
+        results.append((f'[{lang}] ô Cỡ game ngay trái nút Đổi, cách {want_gap}', gap == want_gap, str(gap)))
         # 09/12: nút ngắn "Đổi" / "Set" thay "Áp dụng" / "Apply"; chú thích nói rõ việc nó làm, đổi theo ngôn ngữ
         want = {'vi': ('Đổi', 'Đổi cửa sổ game sang cỡ này ngay'), 'en': ('Set', 'Resize the game window to this size now')}
         got = apply_btn.cget('text'), a.apply_tip.text
         results.append((f'[{lang}] nút ngắn {want[lang][0]!r} + chú thích theo ngôn ngữ', got == want[lang], str(got)))
-        # 09/12: công tắc "Tự mở lại game khi bị thu nhỏ" trong Nâng cao, mặc định tắt (tool chờ như trước)
+        # 09/12: "Tự mở lại game khi bị thu nhỏ" trong Nâng cao, mặc định tắt (tool chờ như trước). 17/12: là ô tích
+        # (chỉ có tác dụng khi bấm Bắt đầu, UX.md §1), không phải công tắc
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
         switches = []
         stack = [a.advanced.body]
@@ -100,10 +103,10 @@ def advanced_checks(a, lang):
                 if not w.winfo_manager():
                     continue
                 if w.winfo_class() == 'TCheckbutton':
-                    switches.append(w.cget('text'))
+                    switches.append(w.cget('text') + ('' if str(w.cget('style')) in ('', 'TCheckbutton') else ' (công tắc)'))
                 else:
                     stack.append(w)
-        results.append((f'[{lang}] công tắc {name!r} trong Nâng cao, mặc định tắt',
+        results.append((f'[{lang}] ô tích {name!r} trong Nâng cao, mặc định tắt',
                         name in switches and a.cfg.auto_restore is False, ' | '.join(switches)))
         fits = (right(label) <= a.size_box.winfo_rootx() and right(lang_label) <= a.lang_box.winfo_rootx()
                 and size_row.winfo_reqwidth() <= size_row.winfo_width()
@@ -155,6 +158,66 @@ def history_checks(a):
     return results
 
 
+def leif_checks():
+    """17/12 (như bản Android): ô tích "Mua năng lượng bằng Leif" + ⓘ, dưới là hàng "Leif tối đa" chỉ mở khi ô tích bật;
+    mặc định 1 cho người cài mới, người đã lưu giữ đúng số đã lưu (kể cả 0 = không giới hạn, ô trống "vô hạn")."""
+    results = [('Settings() mặc định: Leif tối đa 1, số trận 10', (arb.Settings().max_leif, arb.Settings().runs) == (1, 10),
+                f'{arb.Settings().max_leif} {arb.Settings().runs}')]
+    for saved, want in (({'max_leif': 0}, 0), ({}, 1), ({'max_leif': 5}, 5)):
+        with open(_common.SETTINGS, 'w', encoding='utf-8') as f:
+            json.dump(saved, f)
+        got = arb.Settings.load().max_leif
+        results.append((f'settings.json {saved or "không có max_leif"} -> max_leif {want}', got == want, str(got)))
+    for lang, label, box in (('vi', 'Leif tối đa', 'Mua năng lượng bằng Leif'), ('en', 'Max Leif', 'Buy Energy with Leif')):
+        a = _common.open_app({'language': lang, 'max_leif': 0, 'buy_energy_with_leif': False})
+        try:
+            check = next(w for w, key, _ in a._texts if key == 'opt_buy_energy')
+            row = check.master
+            info = [w for w in row.winfo_children() if str(w.cget('style')) == 'Info.TButton']
+            results.append((f'[{lang}] ô tích {box!r} (không phải công tắc), nút ⓘ cùng hàng',
+                            check.cget('text') == box and str(check.cget('style')) == 'TCheckbutton' and len(info) == 1,
+                            f"{check.cget('text')} {check.cget('style')} ⓘ={len(info)}"))
+            hint = next(h for h in a._hints if h.entry is a.leif_entry)
+            off = (a.leif_label.cget('text'), a.leif_entry.instate(['disabled']), a.leif_label.instate(['disabled']),
+                   a.leif_var.get(), hint.hint.cget('text'))
+            results.append((f'[{lang}] ô tích tắt: hàng {label!r} khoá (chữ + ô), max_leif 0 -> ô trống "vô hạn"',
+                            off == (label, True, True, '', t('ph_no_limit')), str(off)))
+            a.buy_var.set(True)
+            a.root.update()
+            on = a.leif_entry.instate(['!disabled']) and a.leif_label.instate(['!disabled'])
+            ok = a.save_settings()
+            results.append((f'[{lang}] bật ô tích: hàng mở; ô trống lưu thành 0 (không giới hạn)',
+                            on and ok and a.cfg.max_leif == 0 and a.cfg.buy_energy_with_leif, f'{on} {ok} {a.cfg.max_leif}'))
+            a.leif_var.set('3')
+            results.append((f'[{lang}] gõ 3 -> lưu 3', a.save_settings() and a.cfg.max_leif == 3, str(a.cfg.max_leif)))
+        finally:
+            a.root.destroy()
+    return results
+
+
+def waiting_checks(a):
+    """Nhãn trạng thái 1-2 chữ ("Đang chờ"); lý do (game thu nhỏ, xếp đội Story Team) hiện ở dòng dưới thanh tiến độ."""
+    import types
+    results = []
+    bot = types.SimpleNamespace(cfg=a.cfg, waiting=True, waiting_reason='', pause_requested=False, paused=False,
+                                runs_done=2, leif_used=0, result=None, elapsed=lambda: 30.0)
+    saved, a.bot, a.state = a.bot, bot, 'running'
+    try:
+        for reason, want in (('', 'The game is minimized.'), ('story_team', 'Arrange your team and press Start Quest.')):
+            bot.waiting_reason = reason
+            a.render()
+            got = a.status_label.cget('text'), a.progress_label.cget('text')
+            results.append((f'chờ ({reason or "game thu nhỏ"}): nhãn "● Waiting", lý do ở dòng tiến độ',
+                            got == ('● Waiting', want), str(got)))
+    finally:
+        a.bot, a.state = saved, 'idle'
+        a.render()
+    got = a.status_label.cget('text'), a.progress_label.cget('text')
+    results.append(('chưa chạy: nhãn "● Not started", dòng tiến độ "Press Start to run."',
+                    got == ('● Not started', 'Press Start to run.'), str(got)))
+    return results
+
+
 def emulator_ui_checks():
     """150 %, Giả lập chưa kết nối, đổi en -> vi: dòng trạng thái (tự xuống dòng theo bề rộng, shared/emu_source.py)
     không được tự đòi bề rộng, nếu không root.update() có thể không bao giờ xong (đã gặp ở Idle Forge). Mở lại lần nữa
@@ -199,8 +262,10 @@ def emulator_ui_checks():
 
 def main():
     results = emulator_ui_checks()
+    results += leif_checks()
     a = open_app()
     try:
+        results += waiting_checks(a)
         results += sound_checks(a)
         results += divider_checks(a)
         results += tab_checks(a)

@@ -64,6 +64,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
+import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -808,8 +809,13 @@ class MainActivity : AppCompatActivity() {
                 setOnCheckedChangeListener { sw, on ->
                     if (on && !Perms.dnd(this@MainActivity)) {
                         sw.isChecked = false
-                        Prefs.setAutoDnd(this@MainActivity, true)
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        // The DND access screen may be missing (Android Go, some OEM ROMs): keep the pref
+                        // off then and open the main Settings screen, as OnboardingActivity.open does.
+                        if (runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }.isSuccess) {
+                            Prefs.setAutoDnd(this@MainActivity, true)
+                        } else {
+                            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                        }
                     } else {
                         Prefs.setAutoDnd(this@MainActivity, on)
                     }
@@ -903,8 +909,9 @@ class MainActivity : AppCompatActivity() {
 
         cfg.addView(Ui.section(this, getString(R.string.sec_limits), shop = true))
         val refreshes = numberField(s.limits.refreshCap)
-        val legacyZeroBudget = s.limits.skystoneBudget
+        var legacyZeroBudget = s.limits.skystoneBudget
         // A saved budget below one refresh still allows scanning and buying the current list.
+        // It is kept only until another value is committed (SPEC.md 6.8): a later "0" then means no limit.
         if (legacyZeroBudget > 0) refreshes.setText("0")
         fun retainedBudget(): Int = if (refreshes.text.toString().trim() == "0") legacyZeroBudget else 0
         var compactRefresh: Pair<String, Int>? = null
@@ -917,12 +924,12 @@ class MainActivity : AppCompatActivity() {
             val value = readRefresh() ?: return
             if (editing) {
                 if (compactRefresh?.first == refreshes.text.toString()) {
-                    refreshes.setText(Fmt.number(value.toLong()))
+                    refreshes.setText(NumFmt.number(value.toLong()))
                     refreshes.setSelection(refreshes.length())
                 }
                 compactRefresh = null
             } else if (value >= 1_000_000) {
-                val (short, rounded) = Fmt.compactNumber(value.toLong())
+                val (short, rounded) = NumFmt.compactNumber(value.toLong())
                 val label = if (rounded) getString(R.string.refresh_input_rounded, short) else short
                 compactRefresh = label to value
                 refreshes.setText(label)
@@ -931,7 +938,9 @@ class MainActivity : AppCompatActivity() {
         autoField(refreshes, check = { if (readRefresh() == null) getString(R.string.err_count) else null },
             onFocusChanged = ::showRefresh) {
             val v = readRefresh() ?: return@autoField
-            saveShop { st -> st.copy(limits = st.limits.copy(maxRefreshes = v, skystoneBudget = retainedBudget())) }
+            val budget = retainedBudget()
+            legacyZeroBudget = budget      // 0 once any text other than "0" is committed
+            saveShop { st -> st.copy(limits = st.limits.copy(maxRefreshes = v, skystoneBudget = budget)) }
         }
         showRefresh(editing = false)
         val minutes = numberField(s.limits.maxMinutes)
@@ -1293,7 +1302,7 @@ class MainActivity : AppCompatActivity() {
 
     /** A count typed in [f] (commas allowed, blank = 0 = no limit); null when invalid. */
     private fun parseCount(f: EditText): Int? =
-        Fmt.parseNumber(f.text.toString())?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
+        NumFmt.parseNumber(f.text.toString())?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
 
     private fun Limits.withMax(item: Item, v: Int): Limits = when (item) {
         Item.COVENANT -> copy(maxCovenant = v)
@@ -1528,11 +1537,12 @@ class MainActivity : AppCompatActivity() {
             else -> 0
         }
         val args = when (rs) {
-            StopReason.MAX_REFRESHES -> listOf(r["refreshes"]?.toLongOrNull()?.let { Fmt.number(it) } ?: "-")
+            StopReason.MAX_REFRESHES -> listOf(r["refreshes"]?.toLongOrNull()?.let { NumFmt.number(it) } ?: "-")
             // the running time of the row (0.1 min), not cut to whole minutes ("Stop after" 0.5 -> 0.5, not 0)
             StopReason.FORGE_TIME_UP -> listOf(r["minutes"]?.toDoubleOrNull()?.let { IdleForgeBot.g(it) } ?: "-")
             StopReason.FORGE_UNKNOWN_SCREEN -> listOf(IdleForgeBot.g(IdleForgeBot.UNKNOWN_WAIT / 1000.0))
             StopReason.FORGE_CHALLENGE_STUCK -> listOf(IdleForgeBot.g(IdleForgeBot.CHALLENGE_RUN_MAX / 1000.0))
+            StopReason.FORGE_CHALLENGE_LOST_STREAK -> listOf(IdleForgeBot.LOSS_STREAK_MAX.toString())
             StopReason.FORGE_FEVER_IGNORED_TIRED -> listOf(IdleForgeBot.FEVER_TIRED_MISSES.toString())
             // the row keeps no count: these stop after the last of MAX_TAP_TRIES ignored taps
             StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(IdleForgeBot.MAX_TAP_TRIES.toString())
@@ -1556,7 +1566,7 @@ class MainActivity : AppCompatActivity() {
         val tool = Prefs.tool(this)
         val r = RunFiles.readHistory(this, 1, tool).firstOrNull() ?: return Prefs.lastRun(this, tool)
         // a column older rows do not have (e.g. "requests") reads as "": shown as 0
-        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "0")
+        fun n(k: String) = r[k]?.toLongOrNull()?.let { NumFmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "0")
         val (reason, _) = formatStopReason(r)
         if (tool == Tool.IDLE_FORGE) {
             return getString(R.string.log_forge_summary, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
@@ -1571,7 +1581,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun historyCard(r: Map<String, String>): View {
-        fun n(k: String) = r[k]?.toLongOrNull()?.let { Fmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "-")
+        fun n(k: String) = r[k]?.toLongOrNull()?.let { NumFmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "-")
         val (reason, isErr) = formatStopReason(r)
         val runId = r["started"]
         val started = runId?.let { RunLogs.shortTime(it) } ?: "-"
@@ -1619,7 +1629,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Helpers
     private fun numberField(value: Int): EditText = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_PHONE
-        setText(if (value > 0) Fmt.number(value.toLong()) else "")
+        setText(if (value > 0) NumFmt.number(value.toLong()) else "")
         setTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_fg)))
         setHintTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_muted)))
         hint = getString(R.string.ph_no_limit)
@@ -1654,9 +1664,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateSkyEquiv(view: TextView, cost: Long?) {
         view.visibility = if (cost != null) View.VISIBLE else View.GONE
         if (cost == null) return
-        val (text, rounded) = Fmt.compactNumber(cost)
+        val (text, rounded) = NumFmt.compactNumber(cost)
         view.text = if (rounded) getString(R.string.refresh_input_rounded, text) else text
-        val exact = getString(R.string.sky_equiv, Fmt.number(cost))
+        val exact = getString(R.string.sky_equiv, NumFmt.number(cost))
         view.contentDescription = exact
         view.tooltipText = exact
     }

@@ -42,7 +42,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     data class Snap(
         val pos: ListPos, val rows: List<Triple<Int, Item?, Boolean>>, val icons: Map<Int, Int>,
         val popup: Popup?, val gold: Long?, val stone: Long?, val conn: Boolean, val covered: Boolean,
-        val notShop: Boolean, val popupScore: Double, val popupItem: Item?, val version: Int,
+        val notShop: Boolean, val popupScore: Double, val popupItem: Item?, val version: Int, val barCovered: Boolean,
     )
 
     data class TapRec(val name: String, val x: Float, val y: Float, val ms: Long, val at: Long)
@@ -57,6 +57,9 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var notShop = false
     var goldUnreadable = false
     var stoneUnreadable = false
+    /** A heads-up banner over the top bar: the shop still shows but the Gold / Skystone icons are not found
+     *  ([ShopVision.resourceBoxes] null) and neither number reads. */
+    var topBarCovered = false
     /** Per-frame overrides of the shown value (null entry = unreadable that frame); used before the real value. */
     val goldShow = ArrayDeque<Long?>()
     val stoneShow = ArrayDeque<Long?>()
@@ -127,14 +130,14 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             val b = popup as? Popup.Buy
             val score = if (b != null) popupScores.removeFirstOrNull()
                 ?: (if ((popupItemOverride ?: b.item) == b.item) 0.92 else 0.30) else 0.0
-            val shownGold = if (goldShow.isNotEmpty()) goldShow.removeFirst() else if (goldUnreadable) null else gold
-            val shownStone = if (stoneShow.isNotEmpty()) stoneShow.removeFirst() else if (stoneUnreadable) null else stone
+            val shownGold = if (goldShow.isNotEmpty()) goldShow.removeFirst() else if (goldUnreadable || topBarCovered) null else gold
+            val shownStone = if (stoneShow.isNotEmpty()) stoneShow.removeFirst() else if (stoneUnreadable || topBarCovered) null else stone
             val vis = visible().map { (i, y) ->
                 val flash = i in flashRows && clock.t < flashUntil
                 Triple(y, rows[i].item, rows[i].sold || flash)
             }
             snaps[img] = Snap(pos, vis, visible().associate { (i, y) -> (y - 51) to rows[i].icon }, popup, shownGold,
-                shownStone, connErr, covered, notShop, score, b?.let { popupItemOverride ?: it.item }, version)
+                shownStone, connErr, covered, notShop, score, b?.let { popupItemOverride ?: it.item }, version, topBarCovered)
             return img
         }
 
@@ -293,7 +296,9 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun popupItemScore(img: Img, item: Item): Double = snap(img).let {
             if (it.popup !is Popup.Buy) 0.1 else if (it.popupItem == item) it.popupScore else minOf(it.popupScore, 0.30)
         }
-        override fun resourceBoxes(img: Img): Pair<Rect, Rect>? = null
+        override fun resourceBoxes(img: Img): Pair<Rect, Rect>? = snap(img).let {
+            if (it.notShop || it.barCovered) null else Pair(Rect(542, 28, 637, 48), Rect(661, 28, 780, 48))
+        }
         override fun readResources(img: Img, expectGold: Long?, expectStone: Long?): Resources =
             snap(img).let { if (it.notShop) Resources(null, null) else Resources(it.gold, it.stone) }
         override fun motionSignature(img: Img): ShortArray = snap(img).let {
