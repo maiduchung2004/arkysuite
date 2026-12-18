@@ -659,7 +659,7 @@ class App:
         cost = (self.limit_value('max_refreshes') or 0) * e7bot.REFRESH_COST
         text, rounded = compact_number(cost)
         shown = t('refresh_input_rounded', n=text) if rounded else text
-        self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 12, gap=3) if cost else '')
+        self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 12) if cost else '')
         self.sky_equiv_tip.text = t('sky_equiv', n=f'{cost:,}') if cost else ''
 
     def show_actions(self, running):
