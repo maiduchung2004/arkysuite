@@ -51,7 +51,7 @@ programs flag tools that click in other windows; you can [build it yourself](#ru
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall* (your settings stay in the [data folder](#your-data-and-the-network)).
 
 **Android** (Android 8.0 or newer): download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). In the app, allow **Accessibility** and
-**Display over other apps**, tap **Start overlay** and allow screen sharing, then open the Secret Shop or the event screen in the game
+**Display over other apps**, tap **Open floating panel** and allow screen sharing, then open the Secret Shop or the event screen in the game
 and tap **Start** on the floating panel.
 
 ### App blocked to protect your device

@@ -8,9 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
@@ -25,6 +27,8 @@ import android.text.TextUtils
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.ReplacementSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -44,6 +48,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.withTranslation
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -52,6 +57,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
@@ -122,6 +128,8 @@ class MainActivity : AppCompatActivity() {
 
     // Log tab: one TextView updated in place (coalesced), instead of one view per line rebuilt per log line.
     private var logView: TextView? = null
+    /** The Log tab's empty text, shown instead of the log card while the run has no line. */
+    private var logEmptyView: TextView? = null
     private var logLines: List<String> = emptyList()
     private var logRefreshPosted = false
     private val logRefresh = Runnable { logRefreshPosted = false; refreshLogView() }
@@ -239,7 +247,9 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_bg))
         }
-        Ui.applyInsets(root)
+        // Edge to edge (UX.md 5, Android 15): each bar pads its own insets and draws under the system bar in its own
+        // colour; the content pads the keyboard (see contentScroll), so the tab bar stays at the bottom under it.
+        val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
 
         // Top App Bar
         val topBar = LinearLayout(this).apply {
@@ -250,14 +260,15 @@ class MainActivity : AppCompatActivity() {
             setPadding(Ui.dp(this@MainActivity, 4f), Ui.dp(this@MainActivity, 4f),
                 Ui.dp(this@MainActivity, 8f), Ui.dp(this@MainActivity, 4f))
         }
+        Ui.padForInsets(topBar, bars, left = true, top = true, right = true)
         // the drawer button (M3 top app bar navigation icon), then the tool name, which opens the drawer too
         topBar.addView(Ui.iconBtn(this, R.drawable.ic_menu, getString(R.string.cd_open_tool_list)) { openToolDrawer() })
         toolTitle = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(Ui.dp(this@MainActivity, 4f), Ui.dp(this@MainActivity, 6f),
-                Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 6f))
+            typeface = Ui.medium
+            setPadding(Ui.dp(this@MainActivity, 4f), Ui.dp(this@MainActivity, 4f),
+                Ui.dp(this@MainActivity, 8f), Ui.dp(this@MainActivity, 4f))
             minHeight = Ui.dp(this@MainActivity, 48f)   // touch target
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { openToolDrawer() }
@@ -288,30 +299,31 @@ class MainActivity : AppCompatActivity() {
         updateBanner = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_gold))
+            setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_accent))
             // no vertical padding: the 48 dp Download button sets the height
-            setPadding(Ui.dp(this@MainActivity, 14f), 0, Ui.dp(this@MainActivity, 10f), 0)
+            setPadding(Ui.dp(this@MainActivity, 16f), 0, Ui.dp(this@MainActivity, 8f), 0)
             visibility = View.GONE
         }
+        Ui.padForInsets(updateBanner, bars, left = true, right = true)
         updateText = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_gold_fg))
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_on_accent))
+            typeface = Ui.medium
         }
         val dlBtn = TextView(this).apply {
             setText(R.string.btn_download)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_gold_fg))
-            typeface = Typeface.DEFAULT_BOLD
-            // 48 dp touch target; the outlined box keeps its size (inset 11 dp, so 4 dp around the text as before)
-            val inset = Ui.dp(this@MainActivity, 11f)
-            setPadding(Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f) + inset,
-                Ui.dp(this@MainActivity, 10f), Ui.dp(this@MainActivity, 4f) + inset)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_on_accent))
+            typeface = Ui.medium
+            // 48 dp touch target; the outlined box keeps its size (inset 10 dp, so 4 dp around the text)
+            val inset = Ui.dp(this@MainActivity, 10f)
+            setPadding(Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 4f) + inset,
+                Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 4f) + inset)
             minHeight = Ui.dp(this@MainActivity, 48f)
             gravity = Gravity.CENTER
             background = InsetDrawable(GradientDrawable().apply {
                 cornerRadius = Ui.dp(this@MainActivity, 8f).toFloat()
-                setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_gold_fg))
+                setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_on_accent))
             }, 0, inset, 0, inset)
             setOnClickListener { offerUpdate() }
         }
@@ -323,12 +335,29 @@ class MainActivity : AppCompatActivity() {
         contentScroll = ScrollView(this).apply { isFillViewport = true }
         contentCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val p = Ui.dp(this@MainActivity, 14f)
+            val p = Ui.dp(this@MainActivity, 16f)
             setPadding(p, p, p, p)
         }
         contentScroll.addView(contentCol, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(contentScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // The side insets (landscape navigation bar, cutout) as padding; the keyboard as a bottom margin, so the
+        // content really ends above the keyboard (a focused field scrolls into view as before) while the tab bar
+        // stays at the bottom under the keyboard. Margin = the keyboard height minus what lies below the content.
+        ViewCompat.setOnApplyWindowInsetsListener(contentScroll) { v, insets ->
+            val side = insets.getInsets(bars)
+            v.setPadding(side.left, 0, side.right, 0)
+            // not laid out yet (screen opened with the keyboard up): ask again once the bars below have a height
+            if (!v.isLaidOut) v.post { ViewCompat.requestApplyInsets(v) }
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val below = (root.height - v.bottom - lp.bottomMargin).coerceAtLeast(0)
+            val margin = (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom - below).coerceAtLeast(0)
+            if (margin != lp.bottomMargin) {
+                lp.bottomMargin = margin
+                v.layoutParams = lp
+            }
+            insets
+        }
 
         // Bottom Navigation Bar (3 tabs: Shop / Log / History)
         root.addView(Ui.divider(this))
@@ -336,6 +365,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_bar))
         }
+        Ui.padForInsets(bottomBar, bars, left = true, right = true, bottom = true)
         listOf(
             Tab.SHOP to getString(R.string.tab_shop),
             Tab.LOG to getString(R.string.tab_log),
@@ -361,9 +391,9 @@ class MainActivity : AppCompatActivity() {
             }
             val tv = TextView(this).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 gravity = Gravity.CENTER
-                setPadding(0, Ui.dp(this@MainActivity, 10f), 0, Ui.dp(this@MainActivity, 12f))
+                setPadding(0, Ui.dp(this@MainActivity, 8f), 0, Ui.dp(this@MainActivity, 12f))
             }
             wrap.addView(indicator)
             wrap.addView(tv, Ui.matchWrap())
@@ -435,7 +465,7 @@ class MainActivity : AppCompatActivity() {
                 setText(group.titleRes)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = Ui.medium
                 setPadding(Ui.dp(this@MainActivity, 28f), Ui.dp(this@MainActivity, 16f),
                     Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 8f))
                 ViewCompat.setAccessibilityHeading(this, true)
@@ -446,7 +476,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** One tool of the drawer: icon, name and a short description line, at least 56 dp tall; a pill-shaped ripple,
-     *  filled (arky_nav_active) when [selected]. While a run goes on only the selected tool can be picked. */
+     *  filled (Ui.tones navActive) when [selected]. While a run goes on only the selected tool can be picked. */
     private fun drawerItem(tool: Tool, selected: Boolean, running: Boolean): View {
         val item = Ui.row(this).apply {
             minimumHeight = Ui.dp(this@MainActivity, 56f)
@@ -457,7 +487,7 @@ class MainActivity : AppCompatActivity() {
                 setColor(color)
             } }
             background = RippleDrawable(ColorStateList.valueOf(Ui.color(this@MainActivity, R.color.arky_border)),
-                if (selected) pill(Ui.color(this@MainActivity, R.color.arky_nav_active)) else null,
+                if (selected) pill(Ui.tones(this@MainActivity).navActive) else null,
                 pill(0xFFFFFFFF.toInt()))
             isClickable = true
             isFocusable = true
@@ -480,7 +510,7 @@ class MainActivity : AppCompatActivity() {
             setText(tool.nameRes)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = if (selected) Ui.medium else Typeface.DEFAULT
         })
         texts.addView(Ui.note(this, getString(tool.descRes)))
         item.addView(texts, Ui.weight())
@@ -527,7 +557,9 @@ class MainActivity : AppCompatActivity() {
         })
         val s = Prefs.load(this)
         soundBtn.setImageResource(if (s.soundEnabled) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
-        themeBtn.setImageResource(if (isDarkActive()) R.drawable.ic_theme_light else R.drawable.ic_theme_dark)
+        // TalkBack: "Toggle sound alerts, On" (the icon alone does not say it)
+        ViewCompat.setStateDescription(soundBtn, getString(if (s.soundEnabled) R.string.state_on else R.string.state_off))
+        themeBtn.setImageResource(if (Ui.isDark(this)) R.drawable.ic_theme_light else R.drawable.ic_theme_dark)
         // Stored by UpdateChecker, so the banner survives theme/language change and rotation; hidden once installed.
         val tag = Prefs.foundUpdate(this)?.first?.takeIf { UpdateChecker.isNewer(it) }
         if (tag != null) {
@@ -538,9 +570,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isDarkActive(): Boolean =
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-
     private fun updateBottomBar() {
         val activeColor = Ui.color(this, R.color.arky_primary)
         val idleColor = Ui.color(this, R.color.arky_muted)
@@ -548,7 +577,9 @@ class MainActivity : AppCompatActivity() {
             val active = tab == currentTab
             pair.first.setBackgroundColor(if (active) activeColor else 0x00000000)
             pair.second.setTextColor(if (active) activeColor else idleColor)
-            pair.second.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            pair.second.typeface = if (active) Ui.medium else Typeface.DEFAULT
+            // TalkBack: "selected" on the tab that is open (the tab cell is the clickable view)
+            (pair.first.parent as? View)?.isSelected = active
         }
     }
 
@@ -562,7 +593,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleTheme() {
-        val next = if (isDarkActive()) "light" else "dark"
+        val next = if (Ui.isDark(this)) "light" else "dark"
         Prefs.setTheme(this, next)
     }
 
@@ -602,7 +633,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLanguageDialog() {
-        val cur = Prefs.load(this).language
+        val cur = Strings.appLang(this)   // what the app shows, also when set in Android's app-language setting
         val codes = arrayOf("system", "en", "vi")
         val labels = arrayOf(getString(R.string.lang_system), getString(R.string.lang_en), getString(R.string.lang_vi))
         val idx = codes.indexOf(cur).coerceAtLeast(0)
@@ -668,6 +699,7 @@ class MainActivity : AppCompatActivity() {
         autoFields.clear()
         contentCol.removeAllViews()
         logView = null
+        logEmptyView = null
         when (currentTab) {
             Tab.SHOP -> renderShopTab()
             Tab.LOG -> renderLogTab()
@@ -681,34 +713,37 @@ class MainActivity : AppCompatActivity() {
 
         // 1. Permission banner / collapsible card
         if (ready && !permsExpanded) {
-            val bar = Ui.card(this, R.color.arky_ok_bg, R.color.ok_green)
-            bar.setPadding(Ui.dp(this, 12f), Ui.dp(this, 8f), Ui.dp(this, 12f), Ui.dp(this, 8f))
+            val bar = Ui.card(this)
+            Ui.tones(this).let { Ui.recolor(bar, it.okFill, it.okLine) }
+            bar.setPadding(Ui.dp(this, 16f), Ui.dp(this, 8f), Ui.dp(this, 16f), Ui.dp(this, 8f))
             bar.minimumHeight = Ui.dp(this, 48f)   // touch target
             bar.gravity = Gravity.CENTER_VERTICAL
             val r = Ui.row(this)
             r.addView(TextView(this).apply {
-                text = "✓  ${getString(R.string.perm_all_ready)}"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
-                typeface = Typeface.DEFAULT_BOLD
+                // only the check mark is green, the words stay in the text colour
+                text = SpannableStringBuilder("✓  ${getString(R.string.perm_all_ready)}").apply {
+                    setSpan(ForegroundColorSpan(Ui.color(this@MainActivity, R.color.ok_green)), 0, 1, 0)
+                }
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                typeface = Ui.medium
             }, Ui.weight())
             r.addView(TextView(this).apply {
                 text = "▾"
-                setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
             })
             bar.addView(r, Ui.matchWrap())
             bar.setOnClickListener { permsExpanded = true; renderTab() }
             contentCol.addView(bar, Ui.matchWrap())
         } else {
-            val bg = if (ready) R.color.arky_card else R.color.arky_warn_bg
-            val stroke = if (ready) R.color.arky_border else R.color.warn_amber
-            val card = Ui.card(this, bg, stroke)
+            val card = Ui.card(this)
+            if (!ready) Ui.tones(this).let { Ui.recolor(card, it.warnFill, it.warnLine) }
             val head = Ui.row(this)
             head.addView(TextView(this).apply {
                 text = getString(if (ready) R.string.sec_permissions else R.string.perm_missing_title)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTextColor(Ui.color(this@MainActivity, if (ready) R.color.arky_fg else R.color.warn_amber))
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = Ui.medium
             }, Ui.weight())
             if (ready) {
                 head.addView(TextView(this).apply {
@@ -719,18 +754,20 @@ class MainActivity : AppCompatActivity() {
                 head.minimumHeight = Ui.dp(this, 48f)   // touch target
             }
             card.addView(head, Ui.matchWrap())
-            permRow(card, R.string.perm_risk, Perms.risk(this))
-            permRow(card, R.string.perm_overlay, Perms.overlay(this))
-            permRow(card, R.string.perm_a11y, Perms.a11y(this))
-            if (Build.VERSION.SDK_INT >= 33) permRow(card, R.string.perm_notif, Perms.notifications(this))
+            permRow(card, R.string.perm_risk, Perms.risk(this), OnboardingActivity.STEP_RISK)
+            permRow(card, R.string.perm_overlay, Perms.overlay(this), OnboardingActivity.STEP_OVERLAY)
+            permRow(card, R.string.perm_a11y, Perms.a11y(this), OnboardingActivity.STEP_A11Y)
+            if (Build.VERSION.SDK_INT >= 33) {
+                permRow(card, R.string.perm_notif, Perms.notifications(this), OnboardingActivity.STEP_NOTIF)
+            }
             contentCol.addView(card, Ui.matchWrap())
         }
 
-        // 2. Hero card: Start Overlay + plan + last run
+        // 2. Hero card: Open floating panel + plan + last run
         val hero = Ui.card(this)
         val start = Ui.button(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         start.minHeight = Ui.dp(this, 52f)
-        start.textSize = 16.5f
+        start.textSize = 16f
         hero.addView(start, Ui.matchWrap())
         if (OverlayService.running) {
             hero.addView(Ui.note(this, getString(R.string.overlay_running)).apply {
@@ -738,21 +775,20 @@ class MainActivity : AppCompatActivity() {
             }, Ui.matchWrap(Ui.dp(this, 4f)))
         }
         lastRunLocalized()?.let { lr ->
-            hero.addView(Ui.divider(this), Ui.matchWrap(Ui.dp(this, 10f)))
-            hero.addView(Ui.note(this, lr), Ui.matchWrap(Ui.dp(this, 6f)))
+            hero.addView(Ui.divider(this), Ui.matchWrap(Ui.dp(this, 12f)))
+            hero.addView(Ui.note(this, lr), Ui.matchWrap(Ui.dp(this, 8f)))
         }
-        contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 10f)))
+        contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 8f)))
 
         // 3. Inline settings card of the selected tool
         val tool = Prefs.tool(this)
-        val shop = tool == Tool.SECRET_SHOP
         val cfg = when (tool) {
             Tool.IDLE_FORGE -> forgeSettingsCard()
             Tool.REPEAT_BATTLE -> battleSettingsCard()
             Tool.SECRET_SHOP -> shopSettingsCard(s)
         }
         cfg.addView(Ui.divider(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            Ui.dp(this, 1f)).apply { topMargin = Ui.dp(this@MainActivity, 10f) })
+            Ui.dp(this, 1f)).apply { topMargin = Ui.dp(this@MainActivity, 12f) })
 
         // Advanced is a full-width settings row, with its details inside the same card.
         val advancedTitle = "${getString(R.string.sec_advanced)} · ${getString(R.string.sec_about)}"
@@ -767,7 +803,9 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             strokeWidth = 0
             setPaddingRelative(0, paddingTop, 0, paddingBottom)
-            Ui.styleSectionHeading(this, shop)
+            // the section heading style (user choice 18/12: same font as the headings above); the chevron and the
+            // divider above mark it as the one heading that can be tapped
+            Ui.styleSectionHeading(this)
             iconTint = textColors
             setIconResource(if (advancedExpanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
             val stateRes = if (advancedExpanded) R.string.state_expanded else R.string.state_collapsed
@@ -799,7 +837,7 @@ class MainActivity : AppCompatActivity() {
                 val top = if (TapService.topPackage == null) getString(R.string.top_app_none)
                     else A11yForegroundGate.topPackage()
                 topAppView?.apply { text = getString(R.string.look_top_app, top); visibility = View.VISIBLE }
-            }, Ui.matchWrap(Ui.dp(this, 6f)))
+            }, Ui.matchWrap(Ui.dp(this, 8f)))
             cfg.addView(topAppView)
 
             val dndSwitch = MaterialSwitch(this).apply {
@@ -824,9 +862,9 @@ class MainActivity : AppCompatActivity() {
             cfg.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
             cfg.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
 
-            cfg.addView(Ui.section(this, getString(R.string.sec_about), shop = shop))
+            cfg.addView(Ui.section(this, getString(R.string.sec_about)))
             val identity = "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"
-            cfg.addView(Ui.body(this, identity).apply { typeface = Typeface.DEFAULT_BOLD })
+            cfg.addView(Ui.body(this, identity).apply { typeface = Ui.medium })
             cfg.addView(Ui.note(this, getString(R.string.about_unofficial)))
             cfg.addView(Ui.note(this, getString(R.string.about_license)))
             val risk = Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) }
@@ -837,7 +875,22 @@ class MainActivity : AppCompatActivity() {
             cfg.addView(risk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 10f)))
+        contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 8f)))
+    }
+
+    /** Clear history of [tool] (its rows only; logs stay), after a question whose Delete button is red. */
+    private fun confirmClearHistory(tool: Tool) {
+        val dlg = AlertDialog.Builder(this)
+            .setMessage(R.string.msg_clear_history)
+            .setPositiveButton(R.string.btn_delete) { _, _ ->
+                RunFiles.clearHistory(this, tool)
+                shownRunId = null
+                Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
+                renderTab()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Ui.color(this, R.color.err_red))
     }
 
     /** Asks first, like Clear history; the Delete button is red (it cannot be undone). The History cards lose their
@@ -860,9 +913,7 @@ class MainActivity : AppCompatActivity() {
     /** Secret Shop: items, limits and random timing. Every change saves itself (autosave). */
     private fun shopSettingsCard(s: io.github.maiduchung2004.arkysuite.core.bot.Settings): LinearLayout {
         val cfg = Ui.card(this)
-        val itemsHead = Ui.sectionRow(this, getString(R.string.box_items), firstInCard = true, shop = true) {
-            Screens.helpDialog(this, R.string.title_limits_help, R.string.msg_limits_help)
-        }
+        val itemsHead = Ui.sectionRow(this, getString(R.string.box_items), firstInCard = true)
         itemsHead.addView(View(this), Ui.weight())
         // 4 dp at the end: the field's underline stops 4 dp before its edge, so the header ends where the numbers do
         itemsHead.addView(Ui.note(this, getString(R.string.max_buys)).apply {
@@ -875,39 +926,31 @@ class MainActivity : AppCompatActivity() {
             Item.FRIENDSHIP to R.string.lim_max_friendship)
         val maxFields = mutableListOf<Pair<LinearLayout, EditText>>()
         for (item in Item.entries) {
-            val sw = MaterialSwitch(this).apply {
-                setText(names.getValue(item))
-                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-                isChecked = item in s.targets
-            }
+            // Checkboxes, not switches: the items are picked from one list and apply on Start (UX.md 1). Box, item
+            // icon, name, like PC; the icon sits in the checkbox text, so the whole row stays one 48 dp target.
+            val cb = checkBox(iconText(Ui.itemIconRes(item), getString(names.getValue(item))), item in s.targets)
+                .apply { contentDescription = getString(names.getValue(item)) }
             val f = numberField(s.limits.maxFor(item)).apply {
                 contentDescription = getString(caps.getValue(item))
-                isEnabled = sw.isChecked
+                isEnabled = cb.isChecked
             }
-            // A switched-off item keeps its stored limit: its field is disabled and not read.
+            // An unticked item keeps its stored limit: its field is disabled and not read.
             autoField(f, check = { badLimitText(f) }) {
                 val v = parseCount(f) ?: return@autoField
                 saveShop { st -> st.copy(limits = st.limits.withMax(item, v)) }
             }
-            sw.setOnCheckedChangeListener { _, checked ->
+            cb.setOnCheckedChangeListener { _, checked ->
                 f.isEnabled = checked
                 if (!checked) markField(f, null)
                 saveShop { st -> st.copy(targets = if (checked) st.targets + item else st.targets - item) }
             }
             val r = Ui.row(this)
-            r.addView(Ui.itemIcon(this, Ui.itemIconRes(item), 24f, 8f))
-            r.addView(sw, Ui.weight())
+            r.addView(cb, Ui.weight())
             maxFields.add(r to f)
             cfg.addView(r, Ui.matchWrap())
         }
-        // one width for the Max column, so the numbers and underlines line up
-        val maxW = fitWidth(MAX_BUYS_SAMPLE, *maxFields.map { it.second }.toTypedArray())
-        for ((r, f) in maxFields) {
-            r.addView(f, LinearLayout.LayoutParams(maxW, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
-        }
 
-        cfg.addView(Ui.section(this, getString(R.string.sec_limits), shop = true))
+        cfg.addView(Ui.section(this, getString(R.string.sec_limits)))
         val refreshes = numberField(s.limits.refreshCap)
         var legacyZeroBudget = s.limits.skystoneBudget
         // A saved budget below one refresh still allows scanning and buying the current list.
@@ -948,7 +991,13 @@ class MainActivity : AppCompatActivity() {
             val v = parseCount(minutes) ?: return@autoField
             saveShop { st -> st.copy(limits = st.limits.copy(maxMinutes = v)) }
         }
-        val refreshW = fitWidth(REFRESH_SAMPLE, refreshes, minutes)
+        // one width for every number field of the card (Max column, Max refreshes, Stop after), so the numbers and
+        // underlines line up; a refresh count of a million or more shows as "1M" unless the field is being edited
+        val fieldW = fitWidth(MAX_BUYS_SAMPLE, *maxFields.map { it.second }.toTypedArray(), refreshes, minutes)
+        for ((r, f) in maxFields) {
+            r.addView(f, LinearLayout.LayoutParams(fieldW, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
+        }
         val refreshRow = Ui.row(this)
         refreshRow.addView(Ui.body(this, getString(R.string.lim_max_refreshes)), Ui.weight())
         val estimate = Ui.note(this, "").apply {
@@ -958,11 +1007,11 @@ class MainActivity : AppCompatActivity() {
                 icon.setBounds(0, 0, width, height)
                 setCompoundDrawablesRelative(icon, null, null, null)
             }
-            compoundDrawablePadding = Ui.dp(this@MainActivity, 3f)
+            compoundDrawablePadding = Ui.dp(this@MainActivity, 4f)   // 4 dp to the number, as PC's 4 px
         }
         refreshRow.addView(estimate)
-        refreshRow.addView(refreshes, LinearLayout.LayoutParams(refreshW, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { marginStart = Ui.dp(this@MainActivity, 6f) })
+        refreshRow.addView(refreshes, LinearLayout.LayoutParams(fieldW, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
         cfg.addView(refreshRow, Ui.matchWrap())
         fun showEstimate() {
             val cost = readRefresh()?.takeIf { it > 0 || retainedBudget() > 0 }?.let { it.toLong() * REFRESH_COST }
@@ -970,82 +1019,80 @@ class MainActivity : AppCompatActivity() {
         }
         refreshes.doAfterTextChanged { showEstimate() }
         showEstimate()
-        cfg.addView(labeledField(getString(R.string.lim_shop_minutes), minutes, refreshW), Ui.matchWrap())
+        cfg.addView(labeledField(getString(R.string.lim_shop_minutes), minutes, fieldW), Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false, shop = true) {
-            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
-        })
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_delay)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = s.randomDelay
-            setOnCheckedChangeListener { _, on -> saveShop { it.copy(randomDelay = on) } }
+        // Options, like PC and Auto Repeat Battle: the "i" after Random tap offset
+        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        cfg.addView(checkBox(getString(R.string.opt_random_delay), s.randomDelay) { on ->
+            saveShop { it.copy(randomDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_offset)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = s.randomOffset
-            setOnCheckedChangeListener { _, on -> saveShop { it.copy(randomOffset = on) } }
-        }, Ui.matchWrap())
+        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), s.randomOffset) { on ->
+            saveShop { it.copy(randomOffset = on) }
+        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
     }
 
-    /** Repeat Battle: mode, limits, Leif energy, and random timing. Every change saves itself (autosave). */
+    /** Repeat Battle, laid out like PC auto-repeat-battle/app.py: Modes (mode, how many), Limits (Leif, minutes),
+     *  Options (AUTO, random taps). Every change saves itself (autosave). */
     private fun battleSettingsCard(): LinearLayout {
         val bs = Prefs.loadBattle(this)
         val cfg = Ui.card(this)
         cfg.addView(Ui.note(this, getString(R.string.battle_hint)), Ui.matchWrap())
 
-        cfg.addView(Ui.section(this, getString(R.string.sec_battle_mode)))
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_battle_story)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = bs.story
-            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(story = on) } }
-        }, Ui.matchWrap())
-        cfg.addView(Ui.note(this, getString(R.string.tip_battle_story)), Ui.matchWrap())
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_battle_auto_on)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = bs.autoOn
-            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(autoOn = on) } }
-        }, Ui.matchWrap(Ui.dp(this, 4f)))
+        // Modes: the mode as a segmented choice (both choices always visible, one picked), then how many
+        cfg.addView(Ui.section(this, getString(R.string.sec_modes)))
+        val runsLabel = Ui.body(this, getString(if (bs.story) R.string.lbl_battle_stages else R.string.lbl_battle_runs))
+        // what Story mode does, shown only while Story is picked
+        val storyTip = Ui.note(this, getString(R.string.tip_battle_story)).apply { visibility = if (bs.story) View.VISIBLE else View.GONE }
+        val modes = segmented(listOf(R.string.battle_mode_repeat, R.string.battle_mode_story),
+            if (bs.story) 1 else 0) { index ->
+            val story = index == 1
+            runsLabel.setText(if (story) R.string.lbl_battle_stages else R.string.lbl_battle_runs)
+            storyTip.visibility = if (story) View.VISIBLE else View.GONE
+            saveBattleChange { it.copy(story = story) }
+        }
+        cfg.addView(modes, Ui.matchWrap())
+        cfg.addView(storyTip, Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_limits), firstInCard = false) {
-            Screens.helpDialog(this, R.string.sec_limits, R.string.msg_battle_limits_help)
-        })
+        // the fields in screen order (the first invalid one gets the focus on Start)
         val runsField = numberField(bs.runs)
         autoField(runsField, check = { if (parseCount(runsField) == null) getString(R.string.err_battle_runs) else null }) {
             val v = parseCount(runsField) ?: return@autoField
             saveBattleChange { it.copy(runs = v) }
+        }
+        // Max Leif: blank = 0 = no limit, like PC (older saved values of 1 or more stay as they are)
+        val maxLeifField = numberField(bs.maxLeif)
+        autoField(maxLeifField, check = { if (parseCount(maxLeifField) == null) getString(R.string.err_battle_max_leif) else null }) {
+            val v = parseCount(maxLeifField) ?: return@autoField
+            saveBattleChange { it.copy(maxLeif = v) }
         }
         val maxMinsField = numberField(bs.maxMinutes)
         autoField(maxMinsField, check = { if (parseCount(maxMinsField) == null) getString(R.string.err_battle_max_minutes) else null }) {
             val v = parseCount(maxMinsField) ?: return@autoField
             saveBattleChange { it.copy(maxMinutes = v) }
         }
-        fun positiveField(value: Int, error: Int, save: (Int) -> Unit): EditText {
-            val field = numberField(value).apply { hint = null }
-            fun positive() = parseCount(field)?.takeIf { it > 0 }
-            autoField(field, check = { if (positive() == null) getString(error) else null }) {
-                positive()?.let(save)
-            }
-            return field
+        // Max minutes per battle needs a number (1 or more), as on PC: no "no limit" hint
+        val battleMinsField = numberField(bs.battleMinutes).apply { hint = null }
+        fun battleMinutes() = parseCount(battleMinsField)?.takeIf { it > 0 }
+        autoField(battleMinsField, check = { if (battleMinutes() == null) getString(R.string.err_battle_minutes) else null }) {
+            val v = battleMinutes() ?: return@autoField
+            saveBattleChange { it.copy(battleMinutes = v) }
         }
-        val battleMinsField = positiveField(bs.battleMinutes, R.string.err_battle_minutes) { minutes ->
-            saveBattleChange { it.copy(battleMinutes = minutes) }
-        }
-        val maxLeifField = positiveField(bs.maxLeif, R.string.err_battle_max_leif) { limit ->
-            saveBattleChange { it.copy(maxLeif = limit) }
-        }
+        // one width for every number field of the card: their right edges and underlines line up
+        val battleW = fitWidth(MAX_BUYS_SAMPLE, runsField, maxLeifField, maxMinsField, battleMinsField)
+        cfg.addView(Ui.row(this).apply {
+            addView(runsLabel, Ui.weight())
+            addView(runsField, LinearLayout.LayoutParams(battleW, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, Ui.matchWrap())
+        // Auto always on is how the battles run (a checkbox, acts on Start): under Modes, like PC (Đại ca 18/12)
+        cfg.addView(checkBox(getString(R.string.opt_battle_auto_on), bs.autoOn) { on ->
+            saveBattleChange { it.copy(autoOn = on) }
+        }, Ui.matchWrap())
 
-        val battleW = fitWidth(MAX_BUYS_SAMPLE, runsField, maxMinsField, battleMinsField, maxLeifField)
-        cfg.addView(labeledField(getString(R.string.lbl_battle_runs), runsField, battleW), Ui.matchWrap())
-        cfg.addView(labeledField(getString(R.string.lbl_battle_max_minutes), maxMinsField, battleW), Ui.matchWrap())
-        cfg.addView(labeledField(getString(R.string.lbl_battle_minutes), battleMinsField, battleW), Ui.matchWrap())
-
+        // Limits: Leif first (the box and its "i", then Max Leif, greyed while the box is off), then the minutes
+        cfg.addView(Ui.section(this, getString(R.string.sec_limits)))
         val leifRow = labeledField(getString(R.string.lbl_battle_max_leif), maxLeifField, battleW)
         fun enableMaxLeif(on: Boolean) {
             maxLeifField.isEnabled = on
@@ -1053,32 +1100,25 @@ class MainActivity : AppCompatActivity() {
             if (!on) markField(maxLeifField, null)
         }
         enableMaxLeif(bs.buyLeif)
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_battle_buy_leif)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = bs.buyLeif
-            setOnCheckedChangeListener { _, on ->
-                enableMaxLeif(on)
-                saveBattleChange { it.copy(buyLeif = on) }
-            }
-        }, Ui.matchWrap(Ui.dp(this, 6f)))
+        val buyLeif = checkBox(getString(R.string.opt_battle_buy_leif), bs.buyLeif) { on ->
+            enableMaxLeif(on)
+            saveBattleChange { it.copy(buyLeif = on) }
+        }
+        cfg.addView(withInfo(buyLeif) {
+            Screens.helpDialog(this, R.string.title_energy_help, R.string.msg_energy_help)
+        }, Ui.matchWrap())
         cfg.addView(leifRow, Ui.matchWrap())
+        cfg.addView(labeledField(getString(R.string.lbl_battle_max_minutes), maxMinsField, battleW), Ui.matchWrap())
+        cfg.addView(labeledField(getString(R.string.lbl_battle_minutes), battleMinsField, battleW), Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false) {
-            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
-        })
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_delay)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = bs.tapDelay
-            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(tapDelay = on) } }
+        // Options: options that act on Start, so checkboxes (UX.md 1); the "i" after Random tap offset, like PC
+        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        cfg.addView(checkBox(getString(R.string.opt_random_delay), bs.tapDelay) { on ->
+            saveBattleChange { it.copy(tapDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_offset)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = bs.tapOffset
-            setOnCheckedChangeListener { _, on -> saveBattleChange { it.copy(tapOffset = on) } }
-        }, Ui.matchWrap())
+        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), bs.tapOffset) { on ->
+            saveBattleChange { it.copy(tapOffset = on) }
+        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
@@ -1127,12 +1167,7 @@ class MainActivity : AppCompatActivity() {
         for (pair in tasks.chunked(2)) {
             val r = Ui.row(this)
             pair.forEachIndexed { i, (label, on, set) ->
-                val cb = MaterialCheckBox(this).apply {
-                    setText(label)
-                    setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-                    isChecked = on
-                    minHeight = Ui.dp(this@MainActivity, 48f)
-                }
+                val cb = checkBox(getString(label), on)
                 if (label == R.string.opt_sell) sellBox = cb
                 else cb.setOnCheckedChangeListener { _, checked -> saveForgeChange { it.copy(settings = set(it.settings, checked)) } }
                 r.addView(cb, Ui.weight().apply { if (i == 0) marginEnd = Ui.dp(this@MainActivity, 8f) })
@@ -1143,6 +1178,7 @@ class MainActivity : AppCompatActivity() {
         // (SPEC 11.1)
         val sellField = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
+            styleNumberField(this)
             setText(if (fs.sellAt > 0) fs.sellAt.toString() else "")
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
             setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
@@ -1198,21 +1234,14 @@ class MainActivity : AppCompatActivity() {
         cfg.addView(labeledField(getString(R.string.lbl_check_every), every, forgeW), Ui.matchWrap())
         cfg.addView(labeledField(getString(R.string.lbl_max_minutes), mins, forgeW), Ui.matchWrap())
 
-        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_random), firstInCard = false) {
-            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_forge_tap_help)
-        })
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_delay)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = f.randomDelay
-            setOnCheckedChangeListener { _, on -> saveForgeChange { it.copy(randomDelay = on) } }
+        // Options, like PC and Auto Repeat Battle: the "i" after Random tap offset
+        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        cfg.addView(checkBox(getString(R.string.opt_random_delay), f.randomDelay) { on ->
+            saveForgeChange { it.copy(randomDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(MaterialSwitch(this).apply {
-            setText(R.string.opt_random_offset)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            isChecked = f.randomOffset
-            setOnCheckedChangeListener { _, on -> saveForgeChange { it.copy(randomOffset = on) } }
-        }, Ui.matchWrap())
+        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), f.randomOffset) { on ->
+            saveForgeChange { it.copy(randomOffset = on) }
+        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_forge_tap_help) }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
@@ -1222,6 +1251,7 @@ class MainActivity : AppCompatActivity() {
     /** A number field for seconds / minutes (decimals allowed, "," or "."); 0 shows as blank when [blankHint] is set. */
     private fun decimalField(value: Double, blankHint: String?): EditText = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        styleNumberField(this)
         setText(if (value <= 0 && blankHint != null) "" else IdleForgeBot.g(value))
         setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
         setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
@@ -1253,7 +1283,7 @@ class MainActivity : AppCompatActivity() {
             false   // the IME still closes as usual
         }
         // typing again removes the red mark; it comes back on the next check if still wrong
-        edit.doAfterTextChanged { if (edit.error != null || edit.backgroundTintList != null) markField(edit, null) }
+        edit.doAfterTextChanged { if (isMarked(edit)) markField(edit, null) }
     }
 
     /** Checks and saves one field; false when it is invalid (then not saved, red when [showError]). */
@@ -1264,7 +1294,7 @@ class MainActivity : AppCompatActivity() {
             if (showError) markField(f.edit, err)
             return false
         }
-        if (f.edit.error != null) markField(f.edit, null)
+        if (isMarked(f.edit)) markField(f.edit, null)
         f.save()
         return true
     }
@@ -1278,10 +1308,27 @@ class MainActivity : AppCompatActivity() {
         return first
     }
 
-    /** The error look of a field: its error text and a red underline ([err] null = normal again). */
+    /** The error look of a field: its error text and a red underline ([err] null = normal again). Clearing puts
+     *  [fieldTint] back, never null: a null tint list on a platform EditText also drops the theme's tint, and the
+     *  underline turns black. */
     private fun markField(e: EditText, err: String?) {
         e.error = err
-        e.backgroundTintList = if (err != null) ColorStateList.valueOf(Ui.color(this, R.color.err_red)) else null
+        e.backgroundTintList = if (err != null) ColorStateList.valueOf(Ui.color(this, R.color.err_red)) else fieldTint
+    }
+
+    /** True while [e] shows the error look (its error text or the red underline). */
+    private fun isMarked(e: EditText): Boolean =
+        e.error != null || e.backgroundTintList.let { it != null && it !== fieldTint }
+
+    /** The underline of every number field, as the theme draws it: arky_muted (>= 3:1 on the card, WCAG 1.4.11),
+     *  arky_primary while focused or pressed. A disabled field keeps arky_muted: the platform drawable dims it. */
+    private val fieldTint: ColorStateList by lazy {
+        val muted = Ui.color(this, R.color.arky_muted)
+        val active = Ui.color(this, R.color.arky_primary)
+        ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
+                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(muted, active, active, muted))
     }
 
     /** Scrolls to [e], focuses it (its error shows) and opens the keyboard. */
@@ -1367,8 +1414,8 @@ class MainActivity : AppCompatActivity() {
         if (runId != null) {
             // An older run opened from History: say which one, with a way back to the latest run.
             val bar = Ui.row(this)
-            bar.addView(Ui.body(this, getString(R.string.log_viewing_run, RunLogs.shortTime(runId)), 13.5f).apply {
-                typeface = Typeface.DEFAULT_BOLD
+            bar.addView(Ui.body(this, getString(R.string.log_viewing_run, RunLogs.shortTime(runId))).apply {
+                typeface = Ui.medium
             }, Ui.weight())
             bar.addView(Ui.button(this, getString(R.string.btn_latest_run), outlined = true) {
                 shownRunId = null
@@ -1393,16 +1440,23 @@ class MainActivity : AppCompatActivity() {
             if (id == null) Toast.makeText(this, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
             else Screens.shareRun(this, id)
         }, Ui.weight())
+        // 12 dp side padding (24 dp by default), like History, so both buttons stay on one line and equal height
+        for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
+            setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
+        }
         contentCol.addView(actions, Ui.matchWrap(if (runId != null) Ui.dp(this, 4f) else 0))
 
         val card = Ui.card(this)
         logView = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.MONOSPACE
             setLineSpacing(Ui.dp(this@MainActivity, 4f).toFloat(), 1f)
         }
         card.addView(logView, Ui.matchWrap())
-        contentCol.addView(card, Ui.matchWrap(Ui.dp(this, 10f)))
+        contentCol.addView(card, Ui.matchWrap(Ui.dp(this, 8f)))
+        // no log yet: the empty text straight on the page, not in a card (refreshLogView swaps the two)
+        logEmptyView = emptyText(getString(R.string.log_empty)).apply { visibility = View.GONE }
+        contentCol.addView(logEmptyView, Ui.matchWrap(Ui.dp(this, 8f)))
         refreshLogView()
     }
 
@@ -1441,28 +1495,24 @@ class MainActivity : AppCompatActivity() {
         val id = runId ?: RunFiles.latestRunId(this, Prefs.tool(this))
         val live = if (runId == null) LiveLog.snapshot(id) else emptyList()
         logLines = if (live.isNotEmpty()) live else RunFiles.readLog(this, id, 200)
-        if (logLines.isEmpty()) {
-            val emptyMessage = if (Prefs.tool(this) == Tool.SECRET_SHOP) {
-                R.string.hint_open_shop
-            } else {
-                R.string.log_empty
-            }
-            v.setText(emptyMessage)
-            v.typeface = Typeface.DEFAULT
-            v.setTextColor(Ui.color(this, R.color.arky_muted))
-            return
-        }
-        v.typeface = Typeface.MONOSPACE
+        val empty = logLines.isEmpty()
+        (v.parent as? View)?.visibility = if (empty) View.GONE else View.VISIBLE
+        logEmptyView?.visibility = if (empty) View.VISIBLE else View.GONE
+        if (empty) return
         v.setTextColor(Ui.color(this, R.color.arky_fg))
         val sb = SpannableStringBuilder()
         for ((i, line) in logLines.withIndex()) {
             if (i > 0) sb.append('\n')
             val start = sb.length
             sb.append(line)
+            // a purchase stands out by weight, not by the link colour (colour means "tap" or a status)
+            if (line.contains("[BUY]")) {
+                sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                continue
+            }
             val colorRes = when {
                 line.contains("[ERROR]") -> R.color.err_red
                 line.contains("[WARN]") -> R.color.warn_amber
-                line.contains("[BUY]") -> R.color.arky_primary
                 line.contains("[DONE]") -> R.color.ok_green
                 else -> continue
             }
@@ -1484,21 +1534,13 @@ class MainActivity : AppCompatActivity() {
         }, Ui.matchWrap())
         // the two clean-up actions together; Delete diagnostics stays usable with no rows (logs and frames can
         // outlive the rows, e.g. after Clear history)
+        // both delete something that cannot be undone: red text and outline (UX.md 1), each asks first
         val actions = Ui.row(this)
-        actions.addView(Ui.button(this, getString(R.string.btn_clear_history), outlined = true) {
-            AlertDialog.Builder(this)
-                .setMessage(R.string.msg_clear_history)
-                .setPositiveButton(R.string.btn_ok) { _, _ ->
-                    RunFiles.clearHistory(this, tool)
-                    shownRunId = null
-                    Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
-                    renderTab()
-                }
-                .setNegativeButton(R.string.btn_cancel, null)
-                .show()
-        }.apply { isEnabled = rows.isNotEmpty() }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
-        actions.addView(Ui.button(this, getString(R.string.btn_delete_diag), outlined = true) { confirmDeleteDiagnostics() },
-            Ui.weight())
+        if (rows.isNotEmpty()) {         // hidden, not greyed, when there is nothing to clear
+            actions.addView(dangerButton(getString(R.string.btn_clear_history)) { confirmClearHistory(tool) },
+                Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
+        }
+        actions.addView(dangerButton(getString(R.string.btn_delete_diag)) { confirmDeleteDiagnostics() }, Ui.weight())
         // 12 dp side padding (24 dp by default), so "Xoá dữ liệu chẩn đoán" stays on one line on most phones
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
@@ -1506,9 +1548,7 @@ class MainActivity : AppCompatActivity() {
         contentCol.addView(actions, Ui.matchWrap(Ui.dp(this, 4f)))
 
         if (rows.isEmpty()) {
-            val empty = Ui.card(this)
-            empty.addView(Ui.note(this, getString(R.string.hist_empty)))
-            contentCol.addView(empty, Ui.matchWrap(Ui.dp(this, 8f)))
+            contentCol.addView(emptyText(getString(R.string.hist_empty)), Ui.matchWrap(Ui.dp(this, 8f)))
             return
         }
         for (r in rows) {
@@ -1588,12 +1628,13 @@ class MainActivity : AppCompatActivity() {
 
         val card = Ui.card(this)
         val top = Ui.row(this)
-        top.addView(Ui.body(this, "$started · ${runDuration(r)}", 13.5f).apply {
-            typeface = Typeface.DEFAULT_BOLD
+        top.addView(Ui.body(this, "$started · ${runDuration(r)}").apply {
+            typeface = Ui.medium
         }, Ui.weight())
         top.addView(Ui.pill(this, reason,
-            if (isErr) R.color.arky_warn_bg else R.color.arky_ok_bg,
-            if (isErr) R.color.err_red else R.color.ok_green))
+            R.color.arky_card, if (isErr) R.color.err_red else R.color.ok_green).also { pill ->
+                Ui.tones(this).let { Ui.recolor(pill, if (isErr) it.errFill else it.okFill) }
+            })
         card.addView(top, Ui.matchWrap())
 
         val metrics = when (Tool.of(r["tool"])) {
@@ -1616,11 +1657,11 @@ class MainActivity : AppCompatActivity() {
         if (hasLog) {
             card.addView(TextView(this).apply {
                 setText(R.string.hist_view_log)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(Ui.color(this@MainActivity, R.color.arky_primary))
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = Ui.medium
                 gravity = Gravity.END
-            }, Ui.matchWrap(Ui.dp(this, 2f)))
+            }, Ui.matchWrap(Ui.dp(this, 4f)))
         }
         Ui.tappableCard(card, if (hasLog) getString(R.string.hist_view_log) else null) { openRunLog(runId) }
         return card
@@ -1629,6 +1670,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Helpers
     private fun numberField(value: Int): EditText = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_PHONE
+        styleNumberField(this)
         setText(if (value > 0) NumFmt.number(value.toLong()) else "")
         setTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_fg)))
         setHintTextColor(dimWhenDisabled(Ui.color(this@MainActivity, R.color.arky_muted)))
@@ -1636,6 +1678,13 @@ class MainActivity : AppCompatActivity() {
         maxLines = 1
         setHorizontallyScrolling(true)
         gravity = Gravity.END or Gravity.CENTER_VERTICAL      // a column of numbers lines up on the right
+    }
+
+    /** What every number field shares: 16 sp digits (type scale 12 / 14 / 16, SPEC 6.5; set before [fitWidth]
+     *  measures the field) and the [fieldTint] underline. */
+    private fun styleNumberField(e: EditText) {
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        e.backgroundTintList = fieldTint
     }
 
     /** [color] while enabled, 38 % of it while disabled (a field of an item switched off looks greyed out). */
@@ -1671,22 +1720,145 @@ class MainActivity : AppCompatActivity() {
         view.tooltipText = exact
     }
 
-    private fun permRow(card: LinearLayout, label: Int, ok: Boolean) {
+    /** One permission row: its name, then ✓ (allowed, green) or a round ! button (still needed, amber; Đại ca
+     *  18/12) at the end. The ! button is 48 dp (touch target) with a 28 dp amber ring and opens setup at this
+     *  row's [step]; TalkBack reads it as "Fix: <permission>". */
+    private fun permRow(card: LinearLayout, label: Int, ok: Boolean, step: String) {
         val row = Ui.row(this)
         row.addView(Ui.body(this, getString(label)), Ui.weight())
+        val amber = Ui.color(this, R.color.warn_amber)
+        val mark = TextView(this).apply {
+            text = getString(if (ok) R.string.perm_ok else R.string.perm_todo)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT_BOLD   // bold, so the ! holds its own inside the 28 dp ring
+            gravity = Gravity.CENTER
+            setTextColor(if (ok) Ui.color(this@MainActivity, R.color.ok_green) else amber)
+        }
         if (ok) {
-            row.addView(TextView(this).apply {
-                text = getString(R.string.perm_ok)
-                textSize = 17f
-                setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
-            })
+            mark.minWidth = Ui.dp(this, 48f)   // the ✓ sits where the ! buttons sit, in a row as tall as theirs
+            mark.minHeight = Ui.dp(this, 48f)
+            mark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            ViewCompat.setScreenReaderFocusable(row, true)
+            ViewCompat.setStateDescription(row, getString(R.string.state_granted))
+            row.addView(mark)
         } else {
-            row.addView(Ui.button(this, getString(R.string.btn_fix), outlined = true) {
-                startActivity(Intent(this, OnboardingActivity::class.java))
-            })
+            val ring = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(Ui.dp(this@MainActivity, 2f), amber)
+            }
+            val inset = Ui.dp(this, 10f)   // 48 dp target, 28 dp ring
+            mark.background = RippleDrawable(ColorStateList.valueOf((amber and 0x00FFFFFF) or 0x33000000),
+                InsetDrawable(ring, inset), InsetDrawable(GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFFFFFFFF.toInt())
+                }, inset))
+            // an InsetDrawable background brings its insets in as padding, which left 28 dp for the 16 sp "!" and
+            // cut its stem: drop that padding so the glyph centres in the whole 48 dp box
+            mark.setPadding(0, 0, 0, 0)
+            mark.includeFontPadding = false
+            mark.contentDescription = "${getString(R.string.btn_fix)}: ${getString(label)}"
+            mark.isClickable = true
+            mark.isFocusable = true
+            mark.setOnClickListener {
+                startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_STEP, step))
+            }
+            val sz = Ui.dp(this, 48f)
+            row.addView(mark, LinearLayout.LayoutParams(sz, sz))
         }
         card.addView(row, Ui.matchWrap())
     }
+
+    /** A settings checkbox (an option that acts on Start, UX.md 1): 48 dp tall, the whole row is the target. */
+    private fun checkBox(text: CharSequence, checked: Boolean, onChange: ((Boolean) -> Unit)? = null): MaterialCheckBox =
+        MaterialCheckBox(this).apply {
+            this.text = text
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            isChecked = checked
+            minHeight = Ui.dp(this@MainActivity, 48f)
+            if (onChange != null) setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
+
+    /** [text] after a 24 dp icon centred on the line, as one text (for a checkbox: box, icon, name in one touch
+     *  target). 8 dp before the icon and 4 dp after it, so the icon reads with its name, not with the box (Đại ca
+     *  18/12). The icon is not read by TalkBack (U+FFFC placeholder). */
+    private fun iconText(iconRes: Int, text: String): CharSequence {
+        val d = ContextCompat.getDrawable(this, iconRes)?.mutate() ?: return text
+        val box = Ui.dp(this, 24f)
+        val scale = box.toFloat() / maxOf(d.intrinsicWidth, d.intrinsicHeight, 1)
+        d.setBounds(0, 0, (d.intrinsicWidth * scale).roundToInt(), (d.intrinsicHeight * scale).roundToInt())
+        return SpannableStringBuilder("\uFFFC").append(text).apply {
+            setSpan(CenteredIconSpan(d, box, Ui.dp(this@MainActivity, 8f), Ui.dp(this@MainActivity, 4f)), 0, 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** [label] with an "i" button right after it, like PC; a long label wraps (max width = row - button) instead of
+     *  pushing the button out of a narrow card. The label and the button are two separate 48 dp targets. */
+    private fun withInfo(label: TextView, onInfo: () -> Unit): LinearLayout {
+        val row = Ui.row(this)
+        val info = Ui.infoBtn(this, onInfo)
+        row.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(info)
+        row.addOnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
+            val max = right - left - v.paddingLeft - v.paddingRight - info.layoutParams.width
+            if (max > 0 && label.maxWidth != max) label.post { label.maxWidth = max }
+        }
+        return row
+    }
+
+    /** A segmented choice (MDC toggle button group, one always picked; Đại ca 18/12): the picked segment has a light
+     *  primary tint (14 % over the card), a 2 dp outline and text in the text colour; the others stay card-coloured
+     *  with a 1 dp border-colour outline and muted text. [onPick] gets the index of a newly picked segment. */
+    private fun segmented(labels: List<Int>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
+        val group = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        fun csl(on: Int, off: Int) = ColorStateList(states, intArrayOf(Ui.color(this, on), Ui.color(this, off)))
+        val ids = labels.map { res ->
+            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                setText(res)
+                isAllCaps = false
+                // 8 dp sides (24 dp by default) and up to 2 lines: "Lặp một bàn" fits half of a 360 dp phone at
+                // font scale 1.3 without being cut
+                maxLines = 2
+                setPaddingRelative(Ui.dp(this@MainActivity, 8f), paddingTop, Ui.dp(this@MainActivity, 8f), paddingBottom)
+                minHeight = Ui.dp(this@MainActivity, 48f)
+                val card = Ui.color(this@MainActivity, R.color.arky_card)
+                val tint = Ui.tones(this@MainActivity).select
+                backgroundTintList = ColorStateList(states, intArrayOf(tint, card))
+                strokeColor = csl(R.color.arky_fg, R.color.arky_muted)
+                setTextColor(csl(R.color.arky_fg, R.color.arky_muted))
+            }
+            group.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            b.id
+        }
+        fun outline(b: MaterialButton) { b.strokeWidth = Ui.dp(this, if (b.isChecked) 2f else 1f) }
+        group.check(ids[selected])
+        ids.forEach { outline(group.findViewById(it)) }
+        group.addOnButtonCheckedListener { _, id, isChecked ->
+            outline(group.findViewById(id))
+            if (isChecked) onPick(ids.indexOf(id))
+        }
+        return group
+    }
+
+    /** The text of an empty Log / History: 14 sp muted, straight on the page (no card around nothing). */
+    private fun emptyText(text: String): TextView = Ui.body(this, text).apply {
+        setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+    }
+
+    /** An outlined button that deletes something that cannot be undone: red text and outline (UX.md 1). */
+    private fun dangerButton(text: String, onClick: () -> Unit): MaterialButton =
+        Ui.button(this, text, outlined = true, onClick = onClick).apply {
+            val red = Ui.color(this@MainActivity, R.color.err_red)
+            setTextColor(red)
+            strokeColor = ColorStateList.valueOf(red)
+            rippleColor = ColorStateList.valueOf((red and 0x00FFFFFF) or 0x1F000000)
+        }
 
     /** Bring the game back in front after the panel opens. Its launch intent resumes the existing game task and makes
      *  the game send a window event, so the foreground gate sees it at once; moveTaskToBack alone would show the game
@@ -1722,7 +1894,32 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_PENDING_ZIP = "pending_zip"
         /** The longest values expected in the number fields, for [fitWidth]. */
         private const val MAX_BUYS_SAMPLE = "9,999"
-        private const val REFRESH_SAMPLE = "1,000,000"
         private const val FORGE_SAMPLE = "999.5"
+    }
+}
+
+/** An icon in a text line (for a checkbox label: box, icon, name), centred on the text and [box] px wide plus [gap]
+ *  px of room after it; the line grows when the icon is taller than the text. (ImageSpan ALIGN_CENTER needs API 29.) */
+private class CenteredIconSpan(private val icon: Drawable, private val box: Int, private val lead: Int,
+                               private val gap: Int) : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        if (fm != null) {
+            val p = paint.fontMetricsInt
+            val extra = (icon.bounds.height() - (p.descent - p.ascent)).coerceAtLeast(0)
+            fm.ascent = p.ascent - extra / 2
+            fm.descent = p.descent + (extra - extra / 2)
+            fm.top = minOf(p.top, fm.ascent)
+            fm.bottom = maxOf(p.bottom, fm.descent)
+        }
+        return lead + box + gap
+    }
+
+    override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int,
+                      bottom: Int, paint: Paint) {
+        val p = paint.fontMetricsInt
+        val centerY = y + (p.ascent + p.descent) / 2f
+        canvas.withTranslation(x + lead + (box - icon.bounds.width()) / 2f, centerY - icon.bounds.height() / 2f) {
+            icon.draw(this)
+        }
     }
 }

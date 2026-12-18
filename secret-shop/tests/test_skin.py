@@ -96,8 +96,8 @@ def main():
                      if str(s.lookup(st, 'background', state)).lower() != c[key].lower()]
             results.append((f'nền {theme}: màu 4 góc của nút / ô nhập / ô chọn / tab / khung / nhãn = màu nền ở mọi '
                             f'trạng thái (khoá, rê chuột, bấm...)', not wrong, str(wrong[:4])))
-            # nút ⓘ cạnh tiêu đề mục Vật phẩm và sau "Vị trí bấm ngẫu nhiên" (17/12: ui_style.info_button, vùng bấm
-            # 24 x 24, đi tới được bằng Tab, rê chuột: ⓘ màu nhấn + chú thích "Show explanation")
+            # nút ⓘ sau "Vị trí bấm ngẫu nhiên" (17/12: ui_style.info_button, vùng bấm 24 x 24, đi tới được bằng Tab, rê
+            # chuột: ⓘ màu nhấn + chú thích "Show explanation"); ⓘ cạnh tiêu đề Vật phẩm đã bỏ (Đại ca 18/12)
             im = a.skin.images
             want_image = f"{im['info']} active {im['info_hover']}"
             icons = [w for w in widgets(a.root) if w.winfo_class() == 'TButton' and str(w.cget('style')) == 'Info.TButton']
@@ -105,8 +105,8 @@ def main():
             focus = [str(w.cget('takefocus')) for w in icons]
             a.root.update()
             small = [w for w in icons if w.winfo_ismapped() and min(w.winfo_width(), w.winfo_height()) < a.skin.px(24)]
-            results.append((f'nền {theme}: 2 nút ⓘ (Info.TButton), ảnh ⓘ / ⓘ màu nhấn khi rê chuột, nhận Tab, vùng bấm '
-                            f'>= 24 px', len(icons) == 2 and set(got) == {want_image}
+            results.append((f'nền {theme}: 1 nút ⓘ (Info.TButton), ảnh ⓘ / ⓘ màu nhấn khi rê chuột, nhận Tab, vùng bấm '
+                            f'>= 24 px', len(icons) == 1 and set(got) == {want_image}
                             and set(focus) <= {'', '1', 'ttk::takefocus'} and not small, f'{got} {focus} nhỏ {len(small)}'))
             # mép ảnh nửa trong suốt không bị pha đen (25/11: vệt đen ở góc nút / khung)
             img = rounded_rect(40, 24, 8, c['accent'])
