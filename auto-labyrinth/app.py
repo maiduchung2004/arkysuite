@@ -34,7 +34,7 @@ from laby import (DATA, DEFAULT_SIZE, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_S
                   Recorder, Settings, read_history)
 from laby_ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
                            dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
-from ui_style import color_dropdown
+from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, TITLE_GAP, color_dropdown
 
 APP_TITLE = 'Auto Labyrinth'
 FONT = 'Segoe UI'
@@ -97,7 +97,7 @@ class App:
             self.cfg.window_size = DEFAULT_SIZE
         i18n.set_language(self.cfg.language)
         self.cfg.language = i18n.get_language()
-        self._texts = []                # (widget, khoá chữ, tham số, viết hoa): đổi chữ khi đổi ngôn ngữ
+        self._texts = []                # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
         self._lockable = []             # (widget, trạng thái bình thường): khoá khi đang chạy
         self._hints = []                # chữ mờ trong ô nhập (ô Địa chỉ ADB của EmulatorSource)
         self._pinned = set()             # các cửa sổ game đã ghim
@@ -257,7 +257,7 @@ class App:
         self.copy_log_btn.pack(side='left')
         self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(6, 0))
-        self.log_box = tk.Text(tab, height=12, width=48, state='disabled', font=(FONT, 9), relief='flat',
+        self.log_box = tk.Text(tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
         self.log_box.config(yscrollcommand=scroll.set)
@@ -320,22 +320,22 @@ class App:
         for button in self.bar.buttons.values():
             button.configure(takefocus=True)
 
-    def _tr(self, widget, key, upper=False, **kw):
+    def _tr(self, widget, key, **kw):
         """Đặt chữ theo ngôn ngữ hiện tại và ghi nhớ để đổi khi đổi ngôn ngữ."""
-        self._texts.append((widget, key, kw, upper))
-        text = t(key, **kw)
-        widget.config(text=text.upper() if upper else text)
+        self._texts.append((widget, key, kw))
+        widget.config(text=t(key, **kw))
         return widget
 
     def section(self, parent, key):
-        """Một mục ở cột trái: khung bo góc gồm tiêu đề chữ hoa nhỏ + nội dung. Trả về (hàng tiêu đề, khung nội dung)."""
+        """Một mục ở cột trái: khung bo góc gồm tiêu đề (Section.TLabel chung, như các tool khác) + nội dung. Trả về
+        (hàng tiêu đề, khung nội dung)."""
         frame = ttk.Frame(parent, style='Card.TFrame', padding=(12, 8, 12, 10))
         frame.pack(fill='x', pady=(0, 8))
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
-        self._tr(ttk.Label(head, style='Section.TLabel'), key, upper=True).pack(side='left')
+        self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
-        content.pack(fill='x', pady=(4, 0))
+        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
         return head, content
 
     def help_button(self, head, title, message):
@@ -407,9 +407,8 @@ class App:
             self.change_language()
 
     def retranslate(self):
-        for widget, key, kw, upper in self._texts:
-            text = t(key, **kw)
-            widget.config(text=text.upper() if upper else text)
+        for widget, key, kw in self._texts:
+            widget.config(text=t(key, **kw))
         self.apply_tip.text = t('tip_set_size')
         self.show_title()
         self.tabs.tab(0, text=t('tab_log'))
@@ -446,19 +445,18 @@ class App:
         s.theme_use('clam')
         self.skin.apply(c)
         apply_base_styles(s, c, FONT)
+        font = self.skin.font                   # 3 cỡ chữ chung của mọi tool (ui_style FONT_*, UX.md §5)
         s.configure('Muted.TLabel', foreground=c['muted'])
-        # nhãn trạng thái thụ động cạnh tiêu đề thẻ: chữ nhỏ màu cảnh báo, không nền (7,1:1 nền sáng, 7,3:1 nền tối)
-        s.configure('Wip.TLabel', background=c['card'], foreground=c['warn'], font=(FONT, 8))
-        s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=(FONT, 9, 'underline'))
-        s.configure('Section.TLabel', background=c['card'], foreground=mix(c['fg'], c['muted'], 0.35),
-                    font=(FONT + ' Semibold', 9))
-        s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
-        s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 14))
+        # nhãn trạng thái thụ động cạnh tiêu đề thẻ: chữ màu cảnh báo, không nền (7,1:1 nền sáng, 7,3:1 nền tối)
+        s.configure('Wip.TLabel', background=c['card'], foreground=c['warn'], font=font(FONT_BODY))
+        s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=font(FONT_BODY + ('underline',)))
+        s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
+        s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-            s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=(FONT + ' Semibold', 9))
+            s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=font(FONT_STRONG))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-            s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=(FONT + ' Semibold', 10))
-        s.configure('Big.TButton', padding=(6, 5), font=(FONT, 10))
+            s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=font(FONT_STRONG))
+        s.configure('Big.TButton', padding=(6, 5), font=font(FONT_BODY))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
@@ -473,7 +471,7 @@ class App:
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
         s.configure('Treeview.Heading', background=c['bg'], foreground=c['muted'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=(FONT, 8))
+                    lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
         s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],

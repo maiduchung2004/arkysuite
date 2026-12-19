@@ -385,7 +385,6 @@ STRINGS = {
     'status_failed': {'vi': 'Lỗi - xem nhật ký', 'en': 'Error - see the log'},
     'card_time': {'vi': 'Thời gian', 'en': 'Elapsed'},
     'card_sky': {'vi': 'Skystone đã tiêu', 'en': 'Skystone spent'},
-    'prog_idle': {'vi': 'Bấm Bắt đầu để chạy.', 'en': 'Press Start to run.'},
     # lý do của nhãn trạng thái (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ (app.py STATUS_REASONS)
     'prog_mouse_moving': {'vi': 'Chuột đang di chuyển trên game.', 'en': 'The mouse is moving over the game.'},
     'prog_finishing_step': {'vi': 'Đang làm nốt thao tác dở.', 'en': 'Finishing the current step.'},

@@ -31,7 +31,7 @@ FONT_STRONG = (FONT + ' Semibold', -14)     # nút Bắt đầu / Quét thử, t
 # tiêu đề thẻ (Section.TLabel): Be Vietnam Pro SemiBold màu tím chính (Đại ca chọn 18/12). Phông đi kèm app
 # (assets/BeVietnamPro-SemiBold.ttf, OFL: assets/LICENSE-be-vietnam-pro.txt), nạp riêng cho tiến trình bằng load_fonts();
 # nạp không được thì về FONT_STRONG
-FONT_HEADING = ('Be Vietnam Pro SemiBold', -16)
+FONT_HEADING = ('Be Vietnam Pro SemiBold', -15)     # 16 -> 15 px (Đại ca 19/12: nhỏ hơn xíu)
 FONT_FILES = ('BeVietnamPro-SemiBold.ttf',)
 _fonts_loaded = False
 FONT_VALUE = (FONT + ' Semibold', -20)      # số trong thẻ số
@@ -135,6 +135,8 @@ def apply_base_styles(style, c, font=FONT):
     # không có): đủ chỗ cho TITLE_GAP mà Auto Repeat Battle vẫn vừa cỡ chung
     s.configure('Section.TLabel', background=c['card'], foreground=c['accent'], font=fnt(heading), borderwidth=0,
                 padding=(0, -round(scale), 0, 0))
+    # chữ nhỏ ở góc phải hàng tiêu đề thẻ (title_note): không viền, không đệm để tính được đúng đường chân chữ
+    s.configure('TitleNote.TLabel', background=c['card'], foreground=c['muted'], borderwidth=0, padding=0)
     for key in Skin.PILLS:          # nhãn trạng thái dạng viên thuốc
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
@@ -173,6 +175,21 @@ def apply_base_styles(style, c, font=FONT):
     s.map('TRadiobutton', focuscolor=[('disabled', 'selected', mix(track, c['panel'], 0.4)), ('disabled', track),
                                       ('user1', c['accent']), ('selected', c['panel']),
                                       ('active', mix(track, c['panel'], 0.45)), ('', track)])
+
+
+def title_note(head):
+    """Nhãn chữ nhỏ ở góc phải hàng tiêu đề thẻ (vd "Mua tối đa"), cùng đường chân chữ với tiêu đề (Section.TLabel to
+    hơn): neo đáy rồi nâng lên đúng phần chân chữ (descent) tiêu đề dài hơn. Tính từ FONT_HEADING / FONT_BODY (như
+    apply_base_styles) nên gọi được cả trước apply_theme."""
+    load_fonts()
+    scale = head.winfo_fpixels('1i') / 96
+    heading = FONT_HEADING if FONT_HEADING[0] in tkfont.families(head) else FONT_STRONG
+
+    def descent(spec):
+        return tkfont.Font(root=head, font=font_px(spec, scale)).metrics('descent')
+    label = ttk.Label(head, style='TitleNote.TLabel')
+    label.pack(side='right', anchor='s', pady=(0, max(0, descent(heading) - descent(FONT_BODY))))
+    return label
 
 
 def color_dropdown(box, c):
