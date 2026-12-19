@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Repeat Battle: the crossed swords (drawable-xhdpi/ic_tool_battle_art.png), inset 2 dp so the art fills the
+     20 dp live area of the 24 dp icon like the shop and forge icons, tinted in code -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_tool_battle_art"
+    android:inset="2dp" />

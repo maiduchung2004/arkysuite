@@ -17,6 +17,16 @@
         <item name="colorSurfaceContainerHighest">@color/arky_bar</item>
         <item name="colorError">@color/err_red</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.Arkysuite.Dialog</item>
+        <item name="android:popupMenuStyle">@style/Widget.Arkysuite.PopupMenu</item>
+    </style>
+
+    <!-- android.widget.PopupMenu on the card colour with the card border and corners (bg_menu), like the dialogs below. -->
+    <style name="Widget.Arkysuite.PopupMenu" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_menu</item>
+        <item name="android:popupElevation">3dp</item>
+        <!-- below the button, not over the top bar, with a small gap -->
+        <item name="android:overlapAnchor">false</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
     </style>
 
     <!-- AlertDialogs (androidx AlertDialog.Builder) on the app's card colour in both themes, not the default grey

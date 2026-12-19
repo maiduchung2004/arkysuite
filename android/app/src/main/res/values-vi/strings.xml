@@ -190,6 +190,9 @@
     <string name="menu_notify_updates">Báo khi có bản mới</string>
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>
+    <string name="menu_support">Ủng hộ Arkysuite</string>
+    <string name="support_qr_hint">Quét bằng app ngân hàng hoặc MoMo.\nCảm ơn bạn đã ủng hộ Arkysuite!</string>
+    <string name="btn_close">Đóng</string>
     <string name="update_checking">Đang kiểm tra bản mới…</string>
     <string name="update_available">Đã có bản %1$s!</string>
     <string name="update_up_to_date">Bạn đang dùng bản mới nhất (%1$s)</string>
@@ -201,9 +204,9 @@
     <string name="report_steps">Các bước để gặp lại lỗi:</string>
     <string name="note_diag_contents">Gói chẩn đoán gồm nhật ký và vài ảnh màn hình game của lần chạy gần nhất.</string>
     <string name="btn_send_email">Gửi email</string>
-    <string name="note_email_private">Mở ứng dụng email, gói chẩn đoán được đính kèm sẵn. Chỉ nhà phát triển xem được.</string>
+    <string name="note_email_private">Đính kèm sẵn gói chẩn đoán, chỉ nhà phát triển xem.</string>
     <string name="btn_open_github_issue">Mở trang báo lỗi GitHub</string>
-    <string name="note_github_public">Trang công khai. Gói chẩn đoán được lưu vào máy để bạn đính kèm.</string>
+    <string name="note_github_public">Trang công khai, tự đính kèm gói chẩn đoán đã lưu.</string>
     <string name="msg_no_email_app">Máy chưa có ứng dụng email.</string>
     <string name="msg_zip_too_big">Gói chẩn đoán nặng %1$s MB, quá lớn để gửi email. Gửi email không kèm gói này?</string>
     <string name="title_file_saved">Đã lưu gói chẩn đoán</string>

@@ -203,6 +203,10 @@
     <string name="menu_notify_updates">Notify me of updates</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
+    <!-- Support: same words as the PC Support button (shared/support.py) -->
+    <string name="menu_support">Support Arkysuite</string>
+    <string name="support_qr_hint">Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!</string>
+    <string name="btn_close">Close</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_available">Version %1$s is out!</string>
     <string name="update_up_to_date">You have the latest version (%1$s)</string>
@@ -214,9 +218,9 @@
     <string name="report_steps">Steps to make it happen again:</string>
     <string name="note_diag_contents">The diagnostics file holds the log and a few game screenshots of the newest run.</string>
     <string name="btn_send_email">Send email</string>
-    <string name="note_email_private">Opens your email app with the diagnostics file attached. Only the developer sees it.</string>
+    <string name="note_email_private">Diagnostics file attached. Only the developer sees it.</string>
     <string name="btn_open_github_issue">Open GitHub issue</string>
-    <string name="note_github_public">A public page. The diagnostics file is saved on your phone for you to attach.</string>
+    <string name="note_github_public">Public page. Attach the saved diagnostics file.</string>
     <string name="msg_no_email_app">No email app found on this phone.</string>
     <string name="msg_zip_too_big">The diagnostics file is %1$s MB, too big for email. Send the email without it?</string>
     <string name="title_file_saved">Diagnostics file saved</string>

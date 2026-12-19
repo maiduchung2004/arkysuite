@@ -1,7 +1,7 @@
 # Tool icon sources
 
 Pictures from *Epic Seven*, kept with their own colours and shadows as in the game lobby. `make_icons.py` turns them into the
-tool icons (`assets/{shop,repeat,draft,gear,forge}_{n}.png`, 16 to 48 px).
+tool icons (`assets/{shop,repeat,draft,gear,forge,labyrinth}_{n}.png`, 16 to 48 px).
 
 | File | From the game | Tool |
 | --- | --- | --- |
@@ -10,7 +10,8 @@ tool icons (`assets/{shop,repeat,draft,gear,forge}_{n}.png`, 16 to 48 px).
 | `draft.png` | `main_hud_btn_arena` (lobby Arena button) | Draft Helper |
 | `gear.png` | `icon_menu_equip2` | Gear Check |
 | `forge.svg` | The hammer and anvil of the Strike button in the Artena's Idle Forge event, redrawn as SVG with the colours and shadow of `shop.svg` | Artena's Idle Forge |
+| `labyrinth.png` | The original white maze-and-arrow icon beside Labyrinth on the Battle menu: [`img/icon_menu_layrinth.png`](https://github.com/CeciliaBot/E7Assets-Temp/blob/main/assets/img/icon_menu_layrinth.png) (game filename, 100 × 100 px). The original alpha and geometry are unchanged; only neutral silver luminance, before the shared size and sharpening pipeline. | Auto Labyrinth |
 
-Taken from the community asset mirrors [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp) and
+The other source images were taken from the community asset mirrors [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp) and
 [huyulong1993/E7Assets](https://github.com/huyulong1993/E7Assets).
 The images © Smilegate; Arkysuite is an unofficial fan project, see the disclaimer in the main README.

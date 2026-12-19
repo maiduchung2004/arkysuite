@@ -21,6 +21,17 @@ ALL_NATIVE_SIZES = (
     '2160x1080', '2340x1080', '2400x1080', '2520x1080',
 )
 N = f'{NATIVE}/'
+# Shared game screens (battle, story scene, Skip popup) live in the common calib that every tool reads (approved 19/12)
+GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', NATIVE)
+COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_locked', 'story_dialog_skip', 'skip_popup_story')
+G = GAME_COMMON_CALIB + os.sep       # absolute: os.path.join(CALIB, G + name) keeps it
+
+
+def native_frame(name):
+    """Path of a native capture `<state>_<size>.png`: the common calib for COMMON_STATES, else calib/NATIVE."""
+    state = name.rsplit('_', 1)[0]
+    return os.path.join(GAME_COMMON_CALIB if state in COMMON_STATES else os.path.join(CALIB, NATIVE), name)
+
 
 # tên mẫu: (ảnh nguồn, (x0, y0, x1, y1) trên khung chuẩn 960x540)
 CROPS = {
@@ -64,9 +75,9 @@ CROPS = {
     # dòng "Tap to close." + mũi tên của popup báo tin (Hero Friendship Level Increase đè lên màn MVP)
     'tap_close': (N + 'friendship_level_up_960x540.png', (519, 410, 615, 452)),
     # cảnh truyện giữa lúc auto: nút "Skip >" góc trên phải; popup xác nhận bỏ qua.
-    'skip_btn': (N + 'story_dialog_skip_960x540.png', (887, 16, 946, 42)),
-    'skip_text': (N + 'skip_popup_story_960x540.png', (342, 229, 617, 257)),
-    'skip_buttons': (N + 'skip_popup_story_960x540.png', (319, 320, 642, 370)),
+    'skip_btn': (G + 'story_dialog_skip_960x540.png', (887, 16, 946, 42)),
+    'skip_text': (G + 'skip_popup_story_960x540.png', (342, 229, 617, 257)),
+    'skip_buttons': (G + 'skip_popup_story_960x540.png', (319, 320, 642, 370)),
     # bàn chỉ có cốt truyện: nút "View Story" thay cho Ready
     'stage_view_story': (N + 'stage_info_story_scroll_cleared_960x540.png', (800, 482, 945, 512)),
     # Friendly Stage: cổng Clear Portal, popup xác nhận Stop Exploring và 4 nút hướng N / W / E / S
@@ -89,7 +100,7 @@ CROPS = {
     'story_team_badge': (N + 'ready_story_team_960x540.png', (120, 62, 232, 86)),
     # chữ "AUTO" trên màn Ready (định vị công tắc dù đang tắt) và nút AUTO đang tắt trong trận
     'ready_auto_label': (N + 'ready_story_background_battling_cleared_960x540.png', (543, 394, 600, 418)),
-    'battle_auto_off': (N + 'battle_auto_off_960x540.png', (829, 14, 861, 42)),
+    'battle_auto_off': (G + 'battle_auto_off_960x540.png', (829, 14, 861, 42)),
 }
 
 
