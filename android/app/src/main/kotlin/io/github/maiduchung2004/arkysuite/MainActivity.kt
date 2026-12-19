@@ -301,7 +301,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_accent))
             // no vertical padding: the 48 dp Download button sets the height
-            setPadding(Ui.dp(this@MainActivity, 16f), 0, Ui.dp(this@MainActivity, 8f), 0)
+            setPadding(Ui.dp(this@MainActivity, 16f), 0, Ui.dp(this@MainActivity, 16f), 0)
             visibility = View.GONE
         }
         Ui.padForInsets(updateBanner, bars, left = true, right = true)
@@ -315,16 +315,19 @@ class MainActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_on_accent))
             typeface = Ui.medium
-            // 48 dp touch target; the outlined box keeps its size (inset 10 dp, so 4 dp around the text)
+            // 48 dp touch target; the outlined box keeps its size (inset 10 dp, so 4 dp above and below the text)
             val inset = Ui.dp(this@MainActivity, 10f)
-            setPadding(Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 4f) + inset,
-                Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 4f) + inset)
-            minHeight = Ui.dp(this@MainActivity, 48f)
-            gravity = Gravity.CENTER
             background = InsetDrawable(GradientDrawable().apply {
                 cornerRadius = Ui.dp(this@MainActivity, 8f).toFloat()
                 setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_on_accent))
             }, 0, inset, 0, inset)
+            // padding after the background: setting a background replaces the padding with the drawable's own (the
+            // InsetDrawable has none at the sides, which left the text touching the box, 19/12). 24 dp at the sides
+            // like an M3 outlined button
+            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 4f) + inset,
+                Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 4f) + inset)
+            minHeight = Ui.dp(this@MainActivity, 48f)
+            gravity = Gravity.CENTER
             setOnClickListener { offerUpdate() }
         }
         updateBanner.addView(updateText, Ui.weight())
@@ -958,6 +961,9 @@ class MainActivity : AppCompatActivity() {
     private fun shopSettingsCard(s: io.github.maiduchung2004.arkysuite.core.bot.Settings): LinearLayout {
         val cfg = Ui.card(this)
         val itemsHead = Ui.sectionRow(this, getString(R.string.box_items), firstInCard = true)
+        // the note sits on the heading's baseline (like PC title_note, 19/12): LinearLayout aligns baselines only
+        // for children on top gravity, the row's default is centre
+        itemsHead.gravity = Gravity.TOP
         itemsHead.addView(View(this), Ui.weight())
         // 4 dp at the end: the field's underline stops 4 dp before its edge, so the header ends where the numbers do
         itemsHead.addView(Ui.note(this, getString(R.string.max_buys)).apply {

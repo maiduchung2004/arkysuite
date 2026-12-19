@@ -264,7 +264,6 @@ STRINGS = {
         'en': '~{per} s per battle',
         'vi': 'Mỗi trận ~{per} giây'},
     'first_battle': {'en': 'Running the first battle...', 'vi': 'Đang đánh trận đầu tiên...'},
-    'prog_idle': {'en': 'Press Start to run.', 'vi': 'Bấm Bắt đầu để chạy.'},
     # lý do của nhãn "Đang chờ" (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ
     'prog_game_minimized': {'en': 'The game is minimized.', 'vi': 'Game đang bị thu nhỏ.'},
     'prog_story_team': {'en': 'Arrange your team and press Start Quest.',

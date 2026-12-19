@@ -1,7 +1,7 @@
 """Đợt hiệu ứng / âm báo (12/12): công tắc trượt bằng ui_style.slide_switch (bấm liên tục huỷ lượt trượt cũ, Windows tắt
 hiệu ứng thì đổi ngay), gọi người dùng một lần (ui_style.attention) khi bot bắt đầu chờ game được mở lại, chú thích cho nút
 mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ngôn ngữ và trạng thái). 17/12: thanh tiến độ luôn hiện (lần
-chạy không giới hạn số trận / phút: trống), dòng dưới nó ghi "Press Start to run." lúc chưa chạy; công tắc chỉ còn ở tuỳ
+chạy không giới hạn số trận / phút: trống), dòng dưới nó để trống lúc chưa chạy (19/12); công tắc chỉ còn ở tuỳ
 chọn có tác dụng ngay ("Thanh theo dõi nhỏ khi chạy"), tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích. Bot giả, phím
 tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
 import sys
@@ -172,9 +172,9 @@ def progress_checks(a):
         a.set_state('idle')
         a.root.update()
         order = a.progress.master.pack_slaves()
-        results.append(('chưa chạy: thanh tiến độ hiện, dòng dưới ghi "Press Start to run."',
+        results.append(('chưa chạy: thanh tiến độ hiện, dòng dưới để trống',
                         bool(a.progress.winfo_manager()) and order.index(a.progress) + 1 == order.index(a.progress_label)
-                        and a.progress_label.cget('text') == 'Press Start to run.', a.progress_label.cget('text')))
+                        and a.progress_label.cget('text') == '', a.progress_label.cget('text')))
         a.bot = saved
         for runs, minutes, value in (('', '', 0), ('10', '', 0.3), ('', '2', 0.25), ('', '', 0)):
             a.runs_var.set(runs)

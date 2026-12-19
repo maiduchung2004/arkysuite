@@ -790,7 +790,7 @@ class App:
             self.tr_pause_tip.text = t('tip_tr_resume' if pausing else 'tip_tr_pause')
             self.tr_expand_tip.text = t('tip_tr_expand')
         if not bot:
-            self.progress_label.config(text=t('prog_idle'))
+            self.progress_label.config(text='')
             return
         runs, total = bot.runs_done, bot.cfg.runs
         total_text = str(total) if total else '∞'

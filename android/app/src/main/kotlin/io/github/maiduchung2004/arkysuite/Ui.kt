@@ -109,8 +109,8 @@ object Ui {
         setPadding(0, 0, 0, dp(ctx, 8f))
     }
 
-    /** A section heading ("Tasks", "Limits"...): 18 sp condensed bold in the primary colour (user choice 18/12:
-     *  coloured, a different typeface and larger than the 12 / 14 / 16 sp text), above the 14 sp options, with
+    /** A section heading ("Tasks", "Limits"...): 17 sp Be Vietnam Pro SemiBold in the primary colour (user choice 18/12:
+     *  coloured, a different typeface and larger than the 12 / 14 / 16 sp text; 18 -> 17 sp with PC 16 -> 15 px, 19/12), above the 14 sp options, with
      *  24 dp above and 8 dp below it. One style in every tool. */
     fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
@@ -121,7 +121,7 @@ object Ui {
     /** Section heading: Be Vietnam Pro SemiBold in the primary purple, like PC (Đại ca 18/12). The font ships in
      *  res/font (OFL, licence in res/raw/license_be_vietnam_pro.txt); if it cannot load, bold sans-serif. */
     fun styleSectionHeading(view: TextView) {
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         view.typeface = runCatching { ResourcesCompat.getFont(view.context, R.font.be_vietnam_pro_semibold) }.getOrNull()
             ?: Typeface.create("sans-serif", Typeface.BOLD)
         view.setTextColor(color(view.context, R.color.arky_primary))

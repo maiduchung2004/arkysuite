@@ -41,7 +41,8 @@ from numfmt import NO_DATA, number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft
 from ui_style import (CARD_PAD, TITLE_GAP, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
-                      color_dropdown, dark_title_bar, info_button, on_screen, play_file, play_sound, slide_switch)
+                      color_dropdown, dark_title_bar, info_button, on_screen, play_file, play_sound, slide_switch,
+                      title_note)
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions
 
@@ -496,7 +497,7 @@ class App:
         self.help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('help_title'), t('help'), parent=self.root),
                                     i18n.get_language)
         self.help_btn.pack(side='left', padx=(px(4), 0))
-        self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'right_click_hint').pack(side='right')
+        self._tr(title_note(head), 'right_click_hint')
         self.advice = Suggestions(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.advice.pack()
 

@@ -213,8 +213,8 @@ def waiting_checks(a):
         a.bot, a.state = saved, 'idle'
         a.render()
     got = a.status_label.cget('text'), a.progress_label.cget('text')
-    results.append(('chưa chạy: nhãn "● Not started", dòng tiến độ "Press Start to run."',
-                    got == ('● Not started', 'Press Start to run.'), str(got)))
+    results.append(('chưa chạy: nhãn "● Not started", dòng tiến độ để trống',
+                    got == ('● Not started', ''), str(got)))
     return results
 
 
