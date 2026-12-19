@@ -612,6 +612,7 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 2, 1, R.string.menu_notify_updates).apply { isCheckable = true; isChecked = s.checkUpdates }
         m.add(0, 3, 2, R.string.menu_download_page)
         m.add(0, 4, 3, R.string.menu_language)
+        m.add(0, 5, 4, R.string.menu_support)
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> checkUpdates(manual = true)
@@ -626,6 +627,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 3 -> UpdateChecker.openUrl(this, UpdateChecker.RELEASES_URL)
                 4 -> showLanguageDialog()
+                5 -> showSupportDialog()
             }
             true
         }
@@ -637,13 +639,52 @@ class MainActivity : AppCompatActivity() {
         val codes = arrayOf("system", "en", "vi")
         val labels = arrayOf(getString(R.string.lang_system), getString(R.string.lang_en), getString(R.string.lang_vi))
         val idx = codes.indexOf(cur).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        val dlg = AlertDialog.Builder(this)
             .setTitle(R.string.menu_language)
-            .setSingleChoiceItems(labels, idx) { dlg, which ->
-                dlg.dismiss()
+            .setSingleChoiceItems(labels, idx) { d, which ->
+                d.dismiss()
                 Prefs.setLanguage(this, codes[which])
             }
             .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+        dlg.create()      // builds the views now, so the list padding below is set before the window is first measured
+        // Each choice is a 48 dp row with its text in the middle, so Cancel sat 36 dp below the last word against 29 dp
+        // under the bug report's last line. LinearLayout ignores a negative margin when it sums its height, so the list
+        // takes 6 dp off its own bottom instead (blank part of the last row; the rows keep their 48 dp touch height).
+        // The list then counts as scrollable, so the dialog would draw its "more below" divider: turn it off.
+        // Title to the first choice: the 8 dp spacer under the title plus the row's own space made 24 dp; without the
+        // spacer it is 16 dp like the other dialogs (UX.md).
+        dlg.findViewById<View>(androidx.appcompat.R.id.titleDividerNoCustom)?.visibility = View.GONE
+        dlg.listView?.let {
+            it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, -Ui.dp(this, 6f))
+            it.overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        dlg.show()
+        // after show: the dialog sets the list's own scroll indicators (the divider line) while showing
+        dlg.listView?.scrollIndicators = 0
+    }
+
+    /** Support Arkysuite: the bank transfer QR (VietQR, drawable-nodpi/donate_qr.png = assets/donate_qr.png of the PC
+     *  tools) with the same words as the PC Support button. GitHub Sponsors is not offered until GitHub approves it. */
+    private fun showSupportDialog() {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            // 14 dp: the picture has no line spacing above it, so this puts it 16 dp under the title like the text
+            // of the other dialogs (UX.md: title to first content 16 dp)
+            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 14f), Ui.dp(this@MainActivity, 24f), 0)
+        }
+        col.addView(ImageView(this).apply {
+            setImageResource(R.drawable.donate_qr)
+            adjustViewBounds = true
+            contentDescription = getString(R.string.menu_support)
+        }, LinearLayout.LayoutParams(Ui.dp(this, 240f), ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(Ui.note(this, getString(R.string.support_qr_hint)).apply { gravity = Gravity.CENTER_HORIZONTAL },
+            Ui.matchWrap(Ui.dp(this, 12f)))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.menu_support)
+            .setView(col)
+            .setNegativeButton(R.string.btn_close, null)
             .show()
     }
 
@@ -707,6 +748,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** The open/close arrow of the permissions card: the same 24 dp chevron as the Advanced row, in the muted colour;
+     *  the whole bar or heading is the touch target. */
+    private fun permsChevron(icon: Int) = ImageView(this).apply {
+        setImageResource(icon)
+        setColorFilter(Ui.color(this@MainActivity, R.color.arky_muted))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 24f))
+    }
+
     private fun renderShopTab() {
         val s = Prefs.load(this)
         val ready = Perms.ready(this)
@@ -728,10 +778,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
                 typeface = Ui.medium
             }, Ui.weight())
-            r.addView(TextView(this).apply {
-                text = "▾"
-                setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
-            })
+            r.addView(permsChevron(R.drawable.ic_chevron_down))
             bar.addView(r, Ui.matchWrap())
             bar.setOnClickListener { permsExpanded = true; renderTab() }
             contentCol.addView(bar, Ui.matchWrap())
@@ -746,10 +793,7 @@ class MainActivity : AppCompatActivity() {
                 typeface = Ui.medium
             }, Ui.weight())
             if (ready) {
-                head.addView(TextView(this).apply {
-                    text = "▴"
-                    setTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
-                })
+                head.addView(permsChevron(R.drawable.ic_chevron_up))
                 head.setOnClickListener { permsExpanded = false; renderTab() }
                 head.minimumHeight = Ui.dp(this, 48f)   // touch target
             }
@@ -791,7 +835,7 @@ class MainActivity : AppCompatActivity() {
             Ui.dp(this, 1f)).apply { topMargin = Ui.dp(this@MainActivity, 12f) })
 
         // Advanced is a full-width settings row, with its details inside the same card.
-        val advancedTitle = "${getString(R.string.sec_advanced)} · ${getString(R.string.sec_about)}"
+        val advancedTitle = getString(R.string.sec_advanced)
         val advHead = Ui.button(this, advancedTitle, outlined = true) {
             advancedExpanded = !advancedExpanded
             renderTab()

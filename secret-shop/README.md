@@ -15,7 +15,7 @@ app: see [Install](../README.md#install).
 - Buys Covenant Bookmarks (184,000 gold), Mystic Medals (280,000 gold) and Friendship Points (18,000 gold), with limits on
   refreshes and on purchases per item.
 - Checks every purchase and refresh against the gold and Skystone really spent (see [Safety checks](#safety-checks)).
-- About 4 seconds per refresh with Steam (1280×720 window), 5 to 6 seconds in an emulator (LDPlayer 9, MuMu Player, MEmu).
+- About 4 seconds per refresh with Steam (1280×720 window), about 5 seconds in BlueStacks 5.
 - Live progress, history, pause and resume, stop hotkey (**Ctrl+Alt+End** by default), light / dark theme.
 - [Summon Planner](#summon-planner) tab: estimates the refreshes, Skystone and gold a summon goal takes. It never clicks.
 
@@ -36,8 +36,8 @@ something you opened yourself.
 ## Emulators
 
 Secret Shop, Auto Repeat Battle and Artena's Idle Forge also work with the Android game in an emulator on your PC: BlueStacks 5,
-MuMu Player 12, LDPlayer 9 or MEmu. The steps are the same for all three tools. All three were tested with BlueStacks 5, and Secret
-Shop also with MuMu Player, LDPlayer 9 and MEmu; other combinations use the same code but were not tested. The tool talks to the
+MuMu Player 12, LDPlayer 9 or MEmu. The steps are the same for all three tools. All three were tested with BlueStacks 5; the other
+emulators use the same code but were not tested for this version. The tool talks to the
 emulator through ADB (Android Debug Bridge), so other windows may cover the emulator.
 
 1. Turn on ADB in the emulator:
@@ -88,7 +88,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | Setting | Meaning |
 |---|---|
 | Steam / Emulator | Where the game runs; remembered (the first time, the one the tool finds) |
-| Buttons at the top right | End sound (another on an error; a short one with a flashing taskbar icon when the game window needs you); keep the game on top; small bar (while running); light / dark; Arkysuite on GitHub, *Report a problem or send feedback* (bug button with a menu), *Support Arkysuite* (coming soon) |
+| Buttons at the top right | End sound (another on an error; a short one with a flashing taskbar icon when the game window needs you); keep the game on top; small bar (while running); light / dark; Arkysuite on GitHub, *Report a problem or send feedback* (bug button with a menu), *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone (total shown left of the field) |
 | Stop after (minutes) | Run time limit, pauses not counted; an unconfirmed buy or refresh popup is cancelled, so nothing is spent. Blank or 0 = off |

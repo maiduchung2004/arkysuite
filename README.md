@@ -4,13 +4,13 @@
 
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
-Five free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
-**auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker** and **Artena's Idle Forge**
-for the event of the same name. The **Android app** offers Secret Shop and Artena's Idle Forge. The tools are available in English and **Vietnamese**.
+Six free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
+**auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker**, **Artena's Idle Forge**
+for the event of the same name, and **Auto Labyrinth**. The **Android app** offers Secret Shop, Auto Repeat Battle and Artena's Idle Forge. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Use at your own risk.** Secret Shop, Auto Repeat Battle and Artena's Idle Forge click in the game for you. That may break the game's Terms of Service
+> **Use at your own risk.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth click in the game for you. That may break the game's Terms of Service
 > and get your account banned. Draft Helper only reads the screen, but nobody has confirmed that it is allowed either. Arkysuite is an
 > unofficial fan project, not affiliated with Smilegate or Super Creative. See the [disclaimer](#disclaimer).
 
@@ -21,20 +21,23 @@ for the event of the same name. The **Android app** offers Secret Shop and Arten
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, its score after reforge and the chance that enhancing it further reaches your target score | No |
 | [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade | Yes |
+| [Auto Labyrinth](auto-labyrinth/README.md) (work in progress) | Plays Tirel Castle in Chaos, Area 1 on a fixed route: starts on the Area 1 screen (with **Select Team**) or the team screen (with **Start**), turns Auto on, takes each junction, talks to Aither, fights the battles and leaves through the Clear Portal. After a lost battle it presses Retry only when it shows Free, then leaves | Yes |
 
 ## Supported platforms
 
 | Tool | PC: Steam | PC: Android emulator | Android phone (app) |
 |---|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ |
-| Auto Repeat Battle | ✓ | ✓ | — |
+| Auto Repeat Battle | ✓ | ✓ | ✓ |
 | Draft Helper | ✓ | — | — |
 | Gear Check | ✓¹ | ✓¹ | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ |
+| Auto Labyrinth (work in progress) | ✓ | ✓ | — |
 
 - **Steam:** the game in English and in windowed mode.
-- **Emulator:** tested with BlueStacks 5; Secret Shop also with MuMu Player, LDPlayer 9 and MEmu. Setup: see [Emulators](secret-shop/README.md#emulators).
+- **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - ¹ Gear Check does not read the game: you type the item's stats, so it works whichever version you play.
+- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam or BlueStacks 5.
 
 ## Install
 
@@ -51,7 +54,7 @@ programs flag tools that click in other windows; you can [build it yourself](#ru
 **Uninstall:** *Settings → Apps → Installed apps → Arkysuite → Uninstall* (your settings stay in the [data folder](#your-data-and-the-network)).
 
 **Android** (Android 8.0 or newer): download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). In the app, allow **Accessibility** and
-**Display over other apps**, tap **Open floating panel** and allow screen sharing, then open the Secret Shop or the event screen in the game
+**Display over other apps**, tap **Open floating panel** and allow screen sharing, then open the Secret Shop, the event screen or the stage in the game
 and tap **Start** on the floating panel.
 
 ### App blocked to protect your device
@@ -100,7 +103,7 @@ The report and feedback buttons only open your browser or email app: nothing is 
 
 Needs Python 3.12 on Windows.
 
-1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check` and `idle-forge` (each sets up its own Python environment).
+1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge` and `auto-labyrinth` (each sets up its own Python environment).
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 

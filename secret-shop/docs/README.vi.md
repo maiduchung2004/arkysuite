@@ -15,7 +15,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), c�
 - Mua Covenant Bookmarks (184,000 vàng), Mystic Medals (280,000 vàng), Friendship Points (18,000 vàng), có giới hạn số lần
   refresh và số lần mua từng món.
 - Đối chiếu mỗi lần mua và refresh với số vàng, Skystone thực sự bị trừ (xem [Kiểm tra an toàn](#kiểm-tra-an-toàn)).
-- Khoảng 4 giây mỗi lần refresh với Steam (cửa sổ 1280×720), 5 đến 6 giây với giả lập (LDPlayer 9, MuMu Player, MEmu).
+- Khoảng 4 giây mỗi lần refresh với Steam (cửa sổ 1280×720), khoảng 5 giây với BlueStacks 5.
 - Theo dõi trực tiếp, lịch sử, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**), nền sáng / tối.
 - Tab [Kế hoạch triệu hồi](#kế-hoạch-triệu-hồi): ước tính số lần refresh, Skystone và vàng cho một mục tiêu triệu hồi. Tab này
   không bấm gì.
@@ -36,8 +36,8 @@ Nếu bạn rê chuột qua game, tool chờ; chuột di chuyển liên tục 10
 ## Giả lập
 
 Secret Shop, Auto Repeat Battle và Artena's Idle Forge cũng chạy được với bản Android của game trong giả lập trên PC: BlueStacks 5,
-MuMu Player 12, LDPlayer 9 hoặc MEmu. Các bước giống nhau cho cả ba tool. Cả ba đã được thử với BlueStacks 5, Secret Shop còn được
-thử với MuMu Player, LDPlayer 9 và MEmu; các cách ghép còn lại dùng chung mã nhưng chưa được thử. Tool nói chuyện với giả lập qua
+MuMu Player 12, LDPlayer 9 hoặc MEmu. Các bước giống nhau cho cả ba tool. Cả ba đã được thử với BlueStacks 5; các giả lập
+khác dùng chung mã nhưng chưa được thử ở bản này. Tool nói chuyện với giả lập qua
 ADB (Android Debug Bridge), nên cửa sổ khác có thể che giả lập.
 
 1. Bật ADB trong giả lập:
@@ -89,7 +89,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | Mục | Ý nghĩa |
 |---|---|
 | Steam / Giả lập | Game đang chạy ở đâu; tool nhớ lựa chọn (lần đầu chọn cái tool tìm thấy) |
-| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi; một tiếng ngắn kèm nháy biểu tượng trên taskbar khi cửa sổ game cần bạn sửa); ghim game lên trên cùng; thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* (nút con bọ có menu), *Ủng hộ Arkysuite* (sắp có) |
+| Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi; một tiếng ngắn kèm nháy biểu tượng trên taskbar khi cửa sổ game cần bạn sửa); ghim game lên trên cùng; thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* (nút con bọ có menu), *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có) |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone (tổng hiện bên trái ô) |
 | Dừng sau (phút) | Giới hạn thời gian chạy, không tính lúc tạm dừng; popup mua hoặc refresh chưa xác nhận thì tool bấm huỷ, không tốn gì. Để trống hoặc 0 = tắt |

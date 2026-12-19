@@ -17,6 +17,8 @@ key, TMP = os.path.basename(folder), os.environ['HUB_TEST_DIR']
 # tiến trình này nên atexit không kịp dọn, trước đây mỗi lần chạy bộ hub để lại 2 thư mục trong %TEMP%
 tempfile.tempdir = TMP
 sys.path[:0] = [folder, os.path.join(folder, 'tests')]
+if key == 'auto-labyrinth':     # laby.DATA (cài đặt, logs/) đọc biến này lúc nhập: đặt trước khi nhập app, không thì ghi vào %LOCALAPPDATA% thật
+    os.environ['ARKYSUITE_DATA'] = os.path.join(TMP, 'labyrinth_data')
 import app  # noqa: E402
 
 apps = []
@@ -181,6 +183,59 @@ elif key == 'idle-forge':
         def elapsed(self):
             return 5
     app.ForgeBot = FakeForge
+    app.App = watched(app.App)
+elif key == 'auto-labyrinth':
+    import adb_game
+    import emu_source
+    import laby
+    # Không dò / kết nối giả lập thật, không đổi cấu hình BlueStacks, không mở lại cửa sổ giả lập (như tests/_common.py của
+    # tool): app / laby / emu_source đã nhập sẵn tên từ adb_game, nên thay cả tên trong các module đó
+    app.detect_emulators = emu_source.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
+    adb_game.AdbGame.find = lambda self, emulators=None: False
+
+    def _no_adb_server(serial, service, timeout=10.0):
+        raise adb_game.AdbServerDown('tests never talk to the real adb server')
+
+    def _no_bluestacks_adb(*args, **kw):
+        raise AssertionError('tests never change the BlueStacks config')
+
+    def _no_restore(win, on_restored=None):
+        raise AssertionError('tests never restore a real emulator window')
+    adb_game.adb_open = _no_adb_server
+    adb_game.listening_pids = lambda: {}
+    adb_game.port_open = lambda serial, timeout=0.1: False
+    app.enable_bluestacks_adb = emu_source.enable_bluestacks_adb = adb_game.enable_bluestacks_adb = _no_bluestacks_adb
+    laby.restore_emulator = adb_game.restore_emulator = _no_restore
+    laby.GameWindow.find = lambda self: False
+    app.Hotkey = lambda *args, **kw: None
+
+    class FakeLabyrinth:
+        """Thay LabyrinthBot: không chụp / bấm gì vào game."""
+        waiting = pause_requested = paused = exiting = False
+        battles = steps = 0
+        morale = outcome = result = None
+
+        def __init__(self, window, settings, on_log=None, on_update=None, vision=None):
+            self.settings, self.thread, self.running = settings, self, False
+
+        def start(self):
+            self.running = True
+
+        def stop(self):
+            self.running = False
+
+        def request_pause(self):
+            self.pause_requested = True
+
+        def resume(self):
+            self.pause_requested = False
+
+        def is_alive(self):
+            return self.running
+
+        def elapsed(self):
+            return 5
+    app.LabyrinthBot = FakeLabyrinth
     app.App = watched(app.App)
 elif key == 'gear-check':
     real = app.App

@@ -40,20 +40,21 @@ LOGS = os.path.join(DATA, 'logs')
 HUB_LOG_MAX = 200_000                               # byte: logs/hub.log lớn hơn thì chỉ giữ nửa mới nhất
 # Bản .exe chỉ chạy được các file này qua --run
 SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py', 'idle-forge/app.py',
-           'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
+           'auto-labyrinth/app.py', 'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
 # (mã, tên, thư mục, biểu tượng {cỡ} điểm ảnh)
 TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'assets', 'shop_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
          ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png')),
          ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png')),
-         ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png'))]
+         ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png')),
+         ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png'))]
 # Các tool tự bấm vào game: lần đầu mở phải đồng ý với cảnh báo 'warning'
-CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge')
+CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth')
 # Nút chung: bật / tắt ở một tool thì các tool cùng nhóm đổi theo (None = mọi tool). Âm thanh chung cho mọi tool; Ghim tách
 # hai nhóm: ghim cửa sổ game (pin_game) và ghim cửa sổ tool lên trên (topmost)
 SYNCED = {'sound': None,
-          'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge'),
+          'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth'),
           'topmost': ('draft-helper', 'gear-check')}
 # Ngôn ngữ chung của cả Arkysuite: cửa sổ chung giữ cài đặt, báo cho các tool (hub_link), tool đổi thì báo lại để các tool khác đổi theo
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}

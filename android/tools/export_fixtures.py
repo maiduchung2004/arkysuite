@@ -6,7 +6,8 @@ Run with the Secret Shop venv (OpenCV + numpy + the PC code):
     secret-shop\\.venv\\Scripts\\python.exe android\\tools\\export_fixtures.py synthetic
 
 Sub-commands (each takes --out DIR to write somewhere else, e.g. a scratch folder):
-  fixtures   calib frames (secret-shop/calib + auto-repeat-battle/calib) + what the PC Vision reads on each one
+  fixtures   calib frames (secret-shop/calib + auto-repeat-battle/calib, with the shared screens of calib/game_common)
+             + what the PC Vision reads on each one
              -> android/core/src/test/resources/fixtures/   (LOCAL ONLY: frames show other players' names; the folder
              gets its own .gitignore with '*', and the repo .gitignore must list it too)
   assets     secret-shop/assets converted for :core (raw E7IM images, digits.bin, glyphs.bin, manifest.json)
@@ -34,6 +35,8 @@ SS = os.path.join(REPO, 'secret-shop')
 ARB = os.path.join(REPO, 'auto-repeat-battle')
 SHARED = os.path.join(REPO, 'shared')
 GAME_COMMON = os.path.join(REPO, 'calib', 'game_common', 'epic_seven_1.0.1053')
+# Auto Repeat Battle frames moved to the common calib (19/12): still listed under 'arb' with their old name
+ARB_COMMON = ('battle_auto_on_', 'battle_auto_off_', 'battle_auto_locked_', 'story_dialog_skip_', 'skip_popup_story_')
 for p in (SS, SHARED):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -196,8 +199,14 @@ def frame_list():
     out = []
     seen_ss = set()
     for source, root in (('ss', os.path.join(SS, 'calib')), ('arb', os.path.join(ARB, 'calib'))):
-        for path in sorted(glob.glob(os.path.join(root, '**', '*.png'), recursive=True)):
-            rel = os.path.relpath(path, root).replace('\\', '/')
+        found = {os.path.relpath(p, root): p for p in glob.glob(os.path.join(root, '**', '*.png'), recursive=True)}
+        if source == 'arb' and os.path.isdir(GAME_COMMON):
+            found.update({os.path.join(os.path.basename(GAME_COMMON), os.path.basename(p)): p
+                          for p in glob.glob(os.path.join(GAME_COMMON, '*.png'))
+                          if os.path.basename(p).startswith(ARB_COMMON)})
+        for key in sorted(found):
+            path = found[key]
+            rel = key.replace('\\', '/')
             if rel.split('/')[0] in SKIP_DIRS:
                 continue
             out.append((source, rel, path))

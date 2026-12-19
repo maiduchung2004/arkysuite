@@ -14,6 +14,7 @@ import i18n  # noqa: E402
 
 i18n.set_language('vi')       # các kiểm tra bên dưới so chữ tiếng Việt
 from arb import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
+from build_assets import GAME_COMMON_CALIB  # noqa: E402
 
 import cv2  # noqa: E402
 
@@ -26,7 +27,7 @@ def frame(name, folder=BS):
 
 FRAMES = {
     'ready': frame('ready_story_background_battling_cleared_960x540.png'),
-    'battle': frame('battle_auto_on_960x540.png'),
+    'battle': frame('battle_auto_on_960x540.png', GAME_COMMON_CALIB),
     'clear': frame('clear_story_missions_done_960x540.png'),
     'result': frame('result_story_960x540.png'),
     'try_again': frame('try_again_960x540.png'),
@@ -43,12 +44,11 @@ if FRAMES['loading'] is not None:
 FRAMES['quick'] = frame('quick_battling_960x540.png')
 FRAMES['friend'] = frame('friend_request_960x540.png')
 # game mất kết nối (ảnh Secret Shop 15/11): vòng xoay chờ server, rồi dải "There was a connection error..."
-CONN = os.path.join(os.path.dirname(os.path.dirname(CALIB)), 'calib', 'game_common', 'epic_seven_1.0.1053')
-FRAMES['spinner'] = frame('connection_loading_960x540.png', CONN)
-FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', CONN)
+FRAMES['spinner'] = frame('connection_loading_960x540.png', GAME_COMMON_CALIB)
+FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', GAME_COMMON_CALIB)
 # cảnh truyện giữa lúc auto + popup xác nhận bỏ qua
-FRAMES['story'] = frame('story_dialog_skip_960x540.png')
-FRAMES['story_skip'] = frame('skip_popup_story_960x540.png')
+FRAMES['story'] = frame('story_dialog_skip_960x540.png', GAME_COMMON_CALIB)
+FRAMES['story_skip'] = frame('skip_popup_story_960x540.png', GAME_COMMON_CALIB)
 # Friendly Stage: 3 ngã (ưu tiên hướng đỏ N), cổng Clear Portal và popup Stop Exploring
 FRAMES['friendly_dir'] = frame('friendly_stage_junction_3way_960x540.png')
 FRAMES['clear_portal'] = frame('friendly_stage_clear_portal_960x540.png')
@@ -688,7 +688,7 @@ def main():
         ready_off = saved_ready.copy()
         cv2.rectangle(ready_off, (615, 392), (665, 420), (80, 80, 80), -1)
         FRAMES['ready'] = ready_off
-        FRAMES['battle'] = frame('battle_auto_off_960x540.png')
+        FRAMES['battle'] = frame('battle_auto_off_960x540.png', GAME_COMMON_CALIB)
         arb.BATTLE_AUTO_EVERY = 0.05
         win = FakeWindow()
         orig_click = win.click

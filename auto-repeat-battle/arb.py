@@ -26,11 +26,13 @@ import numpy as np
 import win32api
 
 from i18n import t      # i18n.py tự thêm shared/ vào sys.path
-from adb_game import AdbError, AdbGame, restore_emulator
+from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 import steam_window
 # dùng ở đây và để app.py, build_assets.py, tests nhập từ arb như trước
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
+# bố cục khung chuẩn dùng chung (shared/base_layout.py); EmuWindow, load_frame... vẫn nhập được từ arb như trước
+from base_layout import MAX_CONTENT_W, BaseEmuWindow, layout, load_frame, shift_pt, shift_reg, to_base  # noqa: F401
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or ROOT         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\auto-repeat-battle
@@ -228,71 +230,7 @@ class Finished(Exception):
     """Dừng bình thường (hết Energy, đạt giới hạn Leif...)."""
 
 
-MAX_CONTENT_W = 1184       # chiều rộng nội dung tối đa của E7 ở chiều cao 540 (~2368x1080); rộng hơn có viền 2 bên
-
-
-def to_base(img):
-    """Thu ảnh về khung chuẩn như khi bot chụp: ~16:9 -> 960x540; máy tính bảng (hẹp hơn 16:9) cắt dải 16:9 ở giữa rồi
-    thu về 960x540; điện thoại rộng (>16:9) giữ tỉ lệ với cao 540. Đúng cỡ thì giữ nguyên."""
-    h, w = img.shape[:2]
-    if w / h < BASE_W / BASE_H - 0.02:
-        band = round(w * BASE_H / BASE_W)
-        y0 = (h - band) // 2
-        img = img[y0:y0 + band]
-        h = band
-    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + 0.02 else (BASE_W, BASE_H)
-    if (w, h) == size:
-        return img
-    return cv2.resize(img, size, interpolation=cv2.INTER_AREA if h > BASE_H else cv2.INTER_LINEAR)
-
-
-def layout(img):
-    """Độ dời ngang (dx_l, dx_c, dx_r) của 3 nhóm neo trái / giữa / phải trên ảnh đã qua to_base()."""
-    bw = img.shape[1]
-    bar = max(0, (bw - MAX_CONTENT_W) // 2)
-    return bar, (bw - BASE_W) // 2, (bw - bar) - BASE_W
-
-
-def shift_reg(region, dx, bw):
-    x0, y0, x1, y1 = region
-    return max(0, x0 + dx), y0, min(bw, x1 + dx), y1
-
-
-def shift_pt(point, dx):
-    return point[0] + dx, point[1]
-
-
-def load_frame(path):
-    """Ảnh hiệu chỉnh (ảnh gốc nhiều cỡ, hoặc ảnh cũ đã lưu ở khung 966x543) thu về khung chuẩn; None nếu không đọc được."""
-    img = imread(path)
-    return None if img is None else to_base(img)
-
-
-class EmuWindow(AdbGame):
-    """Cửa sổ giả lập Android (adb_game.AdbGame): hỗ trợ cả màn hình 16:9, máy tính bảng (4:3/16:10) và điện thoại rộng."""
-
-    def capture(self):
-        img = self.capture_raw()
-        if img is None or img.max() < 10:
-            return None
-        self.frame_width = img.shape[1]
-        return to_base(img)
-
-    def _to_device(self, bx, by):
-        w, h = self.size
-        if not w:
-            self.capture_raw()
-            w, h = self.size
-        if not w:
-            raise AdbError('no screen size')
-        if w / h < BASE_W / BASE_H - 0.02:
-            band = round(w * BASE_H / BASE_W)
-            y0 = (h - band) // 2
-            return int(round(bx * w / BASE_W)), y0 + int(round(by * band / BASE_H))
-        if w / h > BASE_W / BASE_H + 0.02:
-            bw = round(w * BASE_H / h)
-            return int(round(bx * w / bw)), int(round(by * h / BASE_H))
-        return int(round(bx * w / BASE_W)), int(round(by * h / BASE_H))
+EmuWindow = BaseEmuWindow
 
 
 # ================================================================== Cửa sổ game
@@ -1550,6 +1488,9 @@ def selftest():
     def load(*parts):
         return load_frame(os.path.join(CALIB, *parts))
 
+    # shared game screens (battle, story scene, Skip popup): the repo's common calib, next to this tool's folder
+    common = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1053')
+
     ready, popup, other = load('epic_seven_1.0.1053', 'ready_story_background_battling_cleared_960x540.png'), \
         load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png'), \
         load('epic_seven_1.0.1053', 'stage_info_story_scroll_cleared_960x540.png')
@@ -1582,8 +1523,9 @@ def selftest():
     # Ảnh đang đánh / di chuyển trong epic_seven_1.0.1053: không được nhận nhầm thành màn nút bấm
     battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png',
                    'battle_repeat_1920x1080.png', 'explore_friendly_stage_auto_on_1920x1080.png')
-    wrong = [f'{n}: {v.screen(load("epic_seven_1.0.1053", n))}' for n in battle_imgs
-             if v.screen(load('epic_seven_1.0.1053', n)) is not None]
+    battle_dir = {n: common if n.startswith('battle_auto_') else 'epic_seven_1.0.1053' for n in battle_imgs}
+    wrong = [f'{n}: {v.screen(load(battle_dir[n], n))}' for n in battle_imgs
+             if v.screen(load(battle_dir[n], n)) is not None]
     checks['battle: none recognized'] = not wrong
     for w in wrong:
         print('  wrong battle frame', w)
@@ -1619,7 +1561,7 @@ def selftest():
     # Màn CLEAR Hunt (không có Stage Mission): chữ CLEAR nhỏ hơn, nằm cao hơn
     checks['hunt: clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_hunt_1920x1080.png')) == 'clear'
     # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua; popup không được nhầm với dải mất kết nối
-    story = 'epic_seven_1.0.1053'
+    story = common
     scene = load(story, 'story_dialog_skip_960x540.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
     point = v.skip_point(scene)
@@ -1666,8 +1608,8 @@ def selftest():
         load('epic_seven_1.0.1053', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
     st_im = load('epic_seven_1.0.1053', 'ready_story_team_960x540.png')
     checks['story team'] = v.screen(st_im) == 'story_team' and v.story_team_has_empty(st_im)
-    checks['battle auto off'] = v.battle_auto_off_point(load('epic_seven_1.0.1053', 'battle_auto_off_960x540.png')) is not None
-    checks['battle auto on: not off'] = v.battle_auto_off_point(load('epic_seven_1.0.1053', 'battle_auto_on_960x540.png')) is None
+    checks['battle auto off'] = v.battle_auto_off_point(load(common, 'battle_auto_off_960x540.png')) is not None
+    checks['battle auto on: not off'] = v.battle_auto_off_point(load(common, 'battle_auto_on_960x540.png')) is None
     checks['ready auto point'] = v.ready_auto_point(ready) == (642, 406)
     print(f'popup info: {info}')
     for name, ok in checks.items():

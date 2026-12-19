@@ -1,4 +1,4 @@
-"""Test cửa sổ chung với năm tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
+"""Test cửa sổ chung với sáu tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
 import ctypes
 import gc
 import io
@@ -57,10 +57,13 @@ def read_text(path):
 # Idle Forge mở được trong test khi đã có app.py và môi trường Python riêng (run.bat trong idle-forge)
 FORGE = os.path.join(os.path.dirname(HERE), 'idle-forge')
 FORGE_READY = all(os.path.exists(os.path.join(FORGE, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
-# Năm tool đã phát hành: bộ test này chỉ dựng, đọc tài liệu và kiểm script của đúng các tool này. Tool đang làm dở hoặc đã hoãn
-# (Auto Labyrinth: hoãn, Đại ca 17/12) tự kiểm trong tests/ của nó, nên hub.py có thêm tool đó hay thư mục của nó có hay không thì
-# bộ test này vẫn như nhau. Tool mới phát hành thì thêm mã của nó vào đây.
-SHIPPED = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge')
+# Auto Labyrinth: tương tự, cần môi trường Python riêng (run.bat trong auto-labyrinth)
+LABY = os.path.join(os.path.dirname(HERE), 'auto-labyrinth')
+LABY_READY = all(os.path.exists(os.path.join(LABY, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
+# Các tool đã phát hành: bộ test này chỉ dựng, đọc tài liệu và kiểm script của đúng các tool này. Tool đang làm dở tự kiểm trong
+# tests/ của nó, nên hub.py có thêm tool đó hay thư mục của nó có hay không thì bộ test này vẫn như nhau. Tool mới phát hành thì
+# thêm mã của nó vào đây.
+SHIPPED = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge', 'auto-labyrinth')
 SHIPPED_TOOLS = [t for t in hub.TOOLS if t[0] in SHIPPED]
 
 
@@ -109,7 +112,7 @@ class HubTest(unittest.TestCase):
         self.lang.stop()
         self.env.stop()
         time.sleep(0.2)
-        self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = None
+        self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = self.laby = None
         report._windows.clear()                     # cửa sổ báo lỗi (đã đóng cùng cửa sổ chung) cũng phải dọn ở luồng chính
         report._asked.clear()
         gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
@@ -129,7 +132,7 @@ class HubTest(unittest.TestCase):
         user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)     # GWL_EXSTYLE: WS_EX_LAYERED | WS_EX_TRANSPARENT
         self.h = hub.Hub(root, self.settings, SHIPPED_TOOLS, page=TestPage)
         pages = {p.key: p for p in self.h.pages}
-        self.shop, self.repeat, self.draft, self.gear, self.forge = (pages[key] for key in SHIPPED)
+        self.shop, self.repeat, self.draft, self.gear, self.forge, self.laby = (pages[key] for key in SHIPPED)
         return self.h
 
     @staticmethod
@@ -708,6 +711,18 @@ class HubTest(unittest.TestCase):
         h.set_language('en')
         self.close_all()
 
+    @unittest.skipUnless(LABY_READY, 'auto-labyrinth: chưa có app.py hoặc .venv (chạy run.bat trong auto-labyrinth một lần)')
+    def test_auto_labyrinth(self):
+        h = self.open(tool='auto-labyrinth')
+        self.ready(self.laby)
+        self.fits(self.laby)
+        self.assertEqual(self.ask(self.laby, 'out = app.i18n.t("wip_label")'), 'Work in progress')
+        h.set_language('vi')
+        self.wait(lambda: self.ask(self.laby, 'out = app.i18n.t("wip_label")') == 'Đang phát triển',
+                  what='Auto Labyrinth đổi ngôn ngữ theo')
+        h.set_language('en')
+        self.close_all()
+
     def test_two_tools_pin_the_game(self):
         """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
         self.open(tool='secret-shop')
@@ -796,7 +811,12 @@ class HubTest(unittest.TestCase):
                           ('auto-repeat-battle', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()'),
                           ('draft-helper', ''),
                           *([('idle-forge', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')]
-                            if FORGE_READY else [])):
+                            if FORGE_READY else []),
+                          # Auto Labyrinth chờ cửa sổ chung báo `blocked` rồi mới cho chạy (chưa có thì hiện lỗi err_wait_hub, hộp thoại
+                          # chặn lệnh): lệnh này có thể tới trước tin đó, nên coi như cửa sổ chung đã báo không có tool nào đang chạy
+                          *([('auto-labyrinth', 'a.hub.blocked = None; a.ready_window = lambda: True; '
+                                                'a.window.client_size = lambda: (1280, 720); a.cfg.pin_game = False; a.start()')]
+                            if LABY_READY else [])):
             with open(os.path.join(self.tmp, key + '.cmd'), 'w', encoding='utf-8') as f:
                 f.write(busy)
             host = subprocess.Popen([sys.executable, os.path.join(HERE, 'host.py'), self.settings, key], stdout=subprocess.PIPE, text=True)
@@ -1238,7 +1258,7 @@ class IconTest(unittest.TestCase):
         import cv2
         import numpy as np
         assets = os.path.join(hub.HERE, 'assets')
-        for tool in ('shop', 'repeat', 'draft', 'gear', 'forge'):
+        for tool in ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth'):
             dark = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             light = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_light_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             self.assertEqual(dark.shape, (34, 34, 4))
@@ -1328,13 +1348,16 @@ class FrozenTest(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_guards.py (chốt chặn
-    cho cả bộ tool) và tests/test_theme.py (bảng màu khớp Android, độ tương phản), sau các test ở đây."""
+    cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android, độ tương phản) và tests/test_base_layout.py (bố cục khung
+    chuẩn, shared/base_layout.py), sau các test ở đây."""
+    import test_base_layout
     import test_guards
     import test_report
     import test_theme
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
+    tests.addTests(loader.loadTestsFromModule(test_base_layout))
     return tests
 
 

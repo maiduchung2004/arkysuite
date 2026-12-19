@@ -14,6 +14,10 @@ selftest.txt
 draft-helper/assets/art/
 draft-helper/data/
 
+# Auto Labyrinth: local development folders
+auto-labyrinth/later/
+auto-labyrinth/shots/
+
 # Game screenshots used by the tests: they show other players' names
 calib/
 

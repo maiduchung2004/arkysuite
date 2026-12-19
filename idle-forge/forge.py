@@ -474,6 +474,7 @@ def _digit_blur(w):
 
 
 def _ncc(a, b):
+    """NCC của hai ô chữ số; Android android/tools/export_forge.py dùng để xuất số mẫu cho test so khớp (DigitNcc)."""
     a = a - a.mean()
     b = b - b.mean()
     n = float(np.sqrt((a * a).sum() * (b * b).sum()))

@@ -12,7 +12,7 @@ import sys
 import _common  # noqa: F401  (trước arb: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
 import arb
 from _common import report
-from build_assets import ALL_NATIVE_SIZES as NATIVE_SIZES, NATIVE
+from build_assets import ALL_NATIVE_SIZES as NATIVE_SIZES, NATIVE, native_frame
 
 CALIB = os.path.join(arb.ROOT, 'calib', NATIVE)
 # ảnh gốc -> màn hình phải nhận ra
@@ -173,7 +173,7 @@ def main():
             if name == 'ready_hunt':
                 ok = ok and vision.auto_check(frame) == 'no_supporter'
             results.append((f'{name}_2400x1080 (điện thoại) -> màn {expected}', ok, str(screen)))
-    paths = {(s, z): os.path.join(CALIB, f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
+    paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}   # battle / story: calib/game_common
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')
         return report(results) if results else True

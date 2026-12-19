@@ -5,7 +5,8 @@
     android:height="24dp"
     android:viewportWidth="860"
     android:viewportHeight="860">
-    <group android:translateX="-80">
+    <group android:translateX="-80" android:scaleX="0.92" android:scaleY="0.92"
+        android:pivotX="510" android:pivotY="433">
         <path
             android:fillColor="#FF000000"
             android:pathData="M150 500Q255 468 360 462L830 462L830 566Q735 576 668 624L648 700L752 760L752 826L288 826L288 760L392 700L372 624Q322 584 256 562Q196 540 150 500Z" />
