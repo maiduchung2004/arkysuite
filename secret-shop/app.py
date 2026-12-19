@@ -29,10 +29,10 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
 from steam_window import needs_resize, size_text
-from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, MARGIN, PALETTES,
-                      THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
+from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, LINK_GAP,
+                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
                       attention, color_dropdown, confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound,
-                      slide_switch, status_text)
+                      slide_switch, status_text, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
@@ -304,7 +304,7 @@ class App:
         if not saved.get('max_refreshes') and saved.get('skystone_budget'):     # settings.json cũ: chỉ đặt Skystone
             saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
         head, sec = self.section(left, 'box_items')
-        self._tr(ttk.Label(head, style='CardMuted.TLabel'), 'max_buys').pack(side='right')
+        self._tr(title_note(head), 'max_buys')
         sec.columnconfigure(0, weight=1)
         self.target_vars = {}
         for row_no, (key, info) in enumerate(ITEMS.items()):
@@ -484,11 +484,12 @@ class App:
                                         'btn_hist_delete')
         self.hist_delete_btn.pack(side='left')
         # Xoá tất cả (hiếm dùng, xoá cả các lần chạy bảng không hiện): không có hình thùng rác nên không trông như cặp nút
-        # sinh đôi để bấm nhầm; hỏi lại + Hoàn tác được. Cách Xoá như mọi cặp nút khác (Đại ca 08/12: khoảng rộng trông kì)
+        # sinh đôi để bấm nhầm; hỏi lại + Hoàn tác được. Ba nút sát nhau như thanh nút góc trên (Đại ca 19/12): Xoá / Xoá tất cả
+        # cách BAR_GAP, nhóm Mở thư mục dữ liệu cách LINK_GAP
         self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history), 'btn_hist_delete_all')
-        self.hist_delete_all_btn.pack(side='left', padx=(px(BTN_GAP), 0))
+        self.hist_delete_all_btn.pack(side='left', padx=(px(BAR_GAP), 0))
         self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
-        self._tr(ttk.Button(actions, command=self.open_data_folder), 'btn_open_data').pack(side='left', padx=(self.skin.px(16), 0))
+        self._tr(ttk.Button(actions, command=self.open_data_folder), 'btn_open_data').pack(side='left', padx=(px(LINK_GAP), 0))
         self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
         self.history_reason.pack(side='left')
         # Hoàn tác lần xoá vừa rồi: chỉ hiện ngay sau một lần xoá, cạnh dòng "Đã xoá ..." (show_history_reason)
@@ -1658,7 +1659,7 @@ class App:
                 label.config(text=NO_DATA)
             self._sky_text = None
             self.progress.config(value=0)
-            self.progress_label.config(text=t('prog_idle'))
+            self.progress_label.config(text='')
             self.now_frame.pack_forget()
             return
         L = self.run_limits
