@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.9.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.9.0) - 2026-12-19
+
+### Changed
+
+- **A new look on PC and Android.** Dark mode is a calm purple-tinted grey, **Start** on the floating panel is mustard, and card titles use a purple heading font. Options that apply when you press Start are now checkboxes, input borders and the focus ring are clearer, and the spacing is tighter so every tool fits the shared window, also in emulator mode.
+- **Auto Repeat Battle: Max Leif starts at 1.** Leave **Max Leif** blank for no limit.
+- **Artena's Idle Forge claims Request rewards earlier, and Sell at starts at 30.** Requests now come before buying upgrades and the Challenge. When you upgrade, an empty **Sell at** becomes 30 once, and a number you set is kept.
+- **Artena's Idle Forge on PC and Android presses Retry after a lost Challenge.** After a loss it presses Back and checks the Upgrade list, and presses **Retry** on the next loss only when every upgrade is bought. It stops after 10 losses in a row.
+- **Secret Shop: Limits are easier to read.** From one million, **Max refreshes** (when you leave the field) and the Skystone estimate show as M or B (such as 1.5M), and the estimate has a Skystone icon. The full number is kept and shown in a tooltip.
+- **Sound and pin buttons are shared between tools.** Turning the sound on or off in one tool changes it in every tool. The pin button changes together in Secret Shop, Auto Repeat Battle and Artena's Idle Forge (pins the game window), and in Draft Helper and Gear Check (keeps the tool on top).
+- **Android: Advanced is simpler.** The heading says **Advanced**, and **Advanced** and **Permissions** use the same arrows to open and close. The Skystone budget field is gone (a limit you set before still works), and the button is called **Open floating panel**.
+- **Android: tidier menus and dialogs.** The ⋮ menu uses the app colours and opens below the top bar, the dialogs share the same spacing, and the tool icons in the list have the same size.
+- **Android: the end-of-run notification is silent** and no longer pops up over the game. The app writes more details into the diagnostics zip when a run stops with an error.
+- **Faster waits in Auto Repeat Battle, Artena's Idle Forge and Secret Shop.** On emulators the pause between screen checks now counts the time a screenshot takes, and on Steam Secret Shop goes on sooner after a purchase.
+- **Menus have a thin border** in the Arkysuite window and in Secret Shop. The History menu says only **Delete**.
+
+### Added
+
+- **Android: Auto Repeat Battle.** Choose it in the tool list to replay one stage or advance through Story stages, and optionally buy Energy with Leif up to **Max Leif**.
+- **Auto Labyrinth (Work in progress).** PC only (Steam and BlueStacks 5), and for now only Tirel Castle in Chaos, Area 1: open the Area with **Select Team**, press Start, and it explores, fights, talks to Aither and takes the Clear Portal. After a lost battle it presses **Retry** only when it is free, then leaves.
+- **Support Arkysuite by bank transfer.** The heart button on PC and the new **Support Arkysuite** item in the Android ⋮ menu show a bank transfer QR code (Vietnam).
+- **Auto Repeat Battle: more screens and stages.** It can view a story, play Friendly Stages, run stages that allow no supporter, close *Connection Unlocked* and stop with a message when the inventory is full. On the Story Team screen it presses **Start Quest** when the team is full, and otherwise waits and alerts you.
+- **Auto Repeat Battle: Auto always on.** A new checkbox on the *Modes* card turns AUTO on at the Ready screen and during battle, on PC and Android.
+- **Secret Shop: Stop after (minutes).** Set a time limit next to **Max refreshes**; it is checked only before the first Confirm, so a purchase is never cut in half.
+- **Secret Shop waits for a notification banner.** When a banner covers Gold and Skystone, the tool waits up to 12 s for it to go instead of stopping.
+- **Artena's Idle Forge sees the orange N badge.** It opens **Upgrade** and **Request** when the badge shows, for example after the server reset.
+- **PC: Copy and Clear buttons on the Log tab** of Secret Shop, Auto Repeat Battle and Artena's Idle Forge.
+- **Android: Auto Do Not Disturb while running.** An optional switch under *Advanced* turns on Do Not Disturb at Start and puts your old mode back when the run ends.
+- **Supported platforms and a support page.** The READMEs have a table of supported platforms, and the new SUPPORT page explains how to report a problem or send feedback.
+
+### Fixed
+
+- **Auto Repeat Battle: no false "Auto is off" stop** while the Ready screen is still fading in.
+- **Secret Shop reads Gold and Skystone more reliably on dark backgrounds.**
+
+### Removed
+
+- **The info button next to Items to buy in Secret Shop.**
+- **Android: the tool descriptions in About** (the tools are already in the tool list).
+
 ## [1.8.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.8.0) - 2026-12-13
 
 ### Changed

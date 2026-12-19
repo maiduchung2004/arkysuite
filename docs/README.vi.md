@@ -4,13 +4,13 @@
 
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
-Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
-**tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị** và
-**Artena's Idle Forge** tự chơi sự kiện cùng tên. **Ứng dụng Android** có Secret Shop và Artena's Idle Forge. Các tool có giao diện **tiếng Việt** và tiếng Anh.
+Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
+**tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị**,
+**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có Secret Shop, Auto Repeat Battle và Artena's Idle Forge. Các tool có giao diện **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Tự chịu rủi ro khi sử dụng.** Secret Shop, Auto Repeat Battle và Artena's Idle Forge tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
+> **Tự chịu rủi ro khi sử dụng.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge và Auto Labyrinth tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
 > dịch vụ của game và khiến tài khoản bị khoá. Draft Helper chỉ đọc màn hình, nhưng cũng chưa ai xác nhận là được phép. Arkysuite là dự
 > án không chính thức do người chơi làm, không liên quan tới Smilegate hay Super Creative. Xem
 > [tuyên bố miễn trách nhiệm](#tuyên-bố-miễn-trách-nhiệm).
@@ -22,20 +22,23 @@ Năm tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp | Không |
 | [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và đã mua hết nâng cấp, nhận thưởng Mission, Request. Cần có nâng cấp Auto Forging | Có |
+| [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) (đang phát triển) | Tự chơi Tirel Castle in Chaos, Khu 1 theo một tuyến cố định: bắt đầu từ màn Khu 1 (nút **Select Team**) hoặc màn xếp đội (nút **Start**), bật Auto, đi qua từng ngã rẽ, nói chuyện với Aither, đánh trận và ra bằng Clear Portal. Thua trận thì chỉ bấm Retry khi nút ghi Free, rồi rời đi | Có |
 
 ## Nền tảng hỗ trợ
 
 | Tool | PC: bản Steam | PC: giả lập Android | Điện thoại Android (ứng dụng) |
 |---|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ |
-| Auto Repeat Battle | ✓ | ✓ | — |
+| Auto Repeat Battle | ✓ | ✓ | ✓ |
 | Draft Helper | ✓ | — | — |
 | Gear Check | ✓¹ | ✓¹ | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ |
+| Auto Labyrinth (đang phát triển) | ✓ | ✓ | — |
 
 - **Bản Steam:** game để tiếng English, chạy ở chế độ cửa sổ.
-- **Giả lập:** đã thử với BlueStacks 5; Secret Shop còn thử với MuMu Player, LDPlayer 9 và MEmu. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
+- **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 - ¹ Gear Check không đọc game: bạn tự nhập chỉ số trang bị, nên dùng được với mọi bản game.
+- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam hoặc BlueStacks 5.
 
 ## Cài đặt
 
@@ -52,7 +55,7 @@ virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự d
 **Gỡ cài đặt:** *Settings → Apps → Installed apps → Arkysuite → Uninstall* (cài đặt vẫn còn trong [thư mục dữ liệu](#dữ-liệu-của-bạn-và-mạng)).
 
 **Android** (Android 8.0 trở lên): tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). Trong ứng dụng, cấp quyền **Trợ năng** và
-**Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop hoặc màn sự kiện trong game và
+**Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop, màn sự kiện hoặc bàn cần đánh trong game và
 bấm **Bắt đầu** trên bảng nổi.
 
 ### Đã chặn ứng dụng để bảo vệ thiết bị của bạn
@@ -100,7 +103,7 @@ Các nút báo lỗi và góp ý chỉ mở trình duyệt hoặc ứng dụng e
 
 Cần Python 3.12 trên Windows.
 
-1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check` và `idle-forge` (mỗi tool tự tạo môi trường Python riêng).
+1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge` và `auto-labyrinth` (mỗi tool tự tạo môi trường Python riêng).
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 

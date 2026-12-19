@@ -40,9 +40,11 @@ class BattleParityTest {
         }
     }
 
-    // Local calibration only. Expected screen names match test_multiscale.py.
+    // Local calibration only. Expected screen names match test_multiscale.py. The battle, story scene and Skip popup
+    // frames are shared by every tool, so they live in the common calib (calib/game_common).
     @Test fun nativeScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val common = File("../../calib/game_common/epic_seven_1.0.1053")
         assumeTrue(folder.isDirectory)
         val expected = mapOf(
             "stage_info_story_background_battling_cleared" to "stage",
@@ -79,7 +81,7 @@ class BattleParityTest {
         val locks = mutableMapOf<String, Geometry>()
         val mismatches = mutableListOf<String>()
         var checked = 0
-        for (file in folder.listFiles().orEmpty()) {
+        for (file in folder.listFiles().orEmpty().toList() + common.listFiles().orEmpty()) {
             if (file.extension != "png") continue
             val screen = expected[file.nameWithoutExtension.substringBeforeLast('_')] ?: continue
             val image = VisionFixtures.decode(file)

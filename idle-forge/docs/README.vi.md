@@ -43,7 +43,7 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
 |---|---|
 | Kiểm tra mỗi (giây) | Bao lâu tool xem game một lần (mặc định 5) |
 | Dừng sau (phút) | Dừng sau khoảng thời gian này và hiện thanh tiến độ (để trống = không giới hạn) |
-| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng; hiện thanh theo dõi nhỏ; nền sáng / tối; Arkysuite trên GitHub; *Báo lỗi hoặc góp ý*; *Ủng hộ Arkysuite* (sắp có). Trợ giúp: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md) |
+| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng; hiện thanh theo dõi nhỏ; nền sáng / tối; Arkysuite trên GitHub; *Báo lỗi hoặc góp ý*; *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có). Trợ giúp: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Cỡ game + Đổi *(Steam)* | Cỡ cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
