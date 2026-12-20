@@ -32,10 +32,10 @@ that does not fit still shows the scores). To fix it:
   border is on the values.
 
 The bug button in the top right corner, *Report a problem or send feedback*, opens a menu with *Report a problem…* and
-*Send feedback…*: they open a small window, and from there your browser on a GitHub form or the report page (to send privately,
-without an account). *Report a problem* shows the technical details it adds (version, Windows, target score, the item's
+*Send feedback…*: they open a small window where you write and press **Send** (it goes straight to the developer, not public), or
+use the link to report publicly on GitHub. *Report a problem* shows the technical details it adds (version, Windows, target score, the item's
 rarity, level and enhancement, the last error) and can make a file to attach with your settings (item stats included) and the
-error log. Nothing is posted until you press the send button there; the technical details shown in the window travel in the link your browser opens.
+error log. Nothing is sent until you press **Send**.
 See [Problems and ideas](../SUPPORT.md).
 
 ## How the score works

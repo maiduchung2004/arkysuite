@@ -4,31 +4,24 @@
 
 Cách báo lỗi hoặc gửi góp ý cho [Arkysuite](README.vi.md). Vấn đề bảo mật: xem [SECURITY.md](../SECURITY.md).
 
-## Các tool trên PC
+## Gửi ngay trong app
 
-Mỗi tool có nút **hình con bọ** ở góc trên bên phải, bấm vào mở menu **Báo lỗi…** và **Góp ý…**. Khi một
-tool dừng vì lỗi, cửa sổ Arkysuite còn có nút **Báo lỗi này** cạnh nút **Bắt
-đầu**. Cả hai đều mở một cửa sổ nhỏ trước, từ đó mới mở trình duyệt. Trong cửa sổ *Báo lỗi*, bấm **Xem** để xem phần thông tin kỹ thuật
-Arkysuite gửi kèm: phiên bản, Windows và tool đang làm gì, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>`. Cửa sổ
-này còn tạo được file gồm log và cài đặt để gửi kèm; ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người
-chơi. Sau đó bạn chọn một cách gửi và trình duyệt sẽ mở ra:
+Bấm nút **hình con bọ** ở góc trên bên phải của tool (trên PC nút mở menu **Báo lỗi…** và **Góp ý…**; trong ứng dụng Android là
+nút báo lỗi trên thanh trên cùng, rồi chọn **Báo lỗi** hoặc **Góp ý**). Khi một tool trên PC dừng vì lỗi, cửa sổ Arkysuite còn có
+nút **Báo lỗi này** cạnh nút **Bắt đầu**.
 
-- **Tiếp tục trên GitHub**: một issue công khai, thông tin kỹ thuật đã điền sẵn. Cần tài khoản GitHub (miễn phí).
-- **Gửi riêng**: một form chỉ người làm Arkysuite đọc được. Không cần tài khoản. Trình duyệt mở form với thông tin kỹ thuật đã
-  điền sẵn.
+- **Báo lỗi**: viết tóm tắt (bắt buộc) và, nếu muốn, chuyện gì đã xảy ra. Ô **Gửi kèm file báo lỗi** được tích sẵn: file gồm log,
+  cài đặt và thông tin máy, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>` (bấm **Xem** để đọc trước
+  phần thông tin kỹ thuật). Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người chơi.
+- **Góp ý**: một ô để viết góp ý.
+- **Email để tác giả trả lời** không bắt buộc.
 
-Arkysuite không tự gửi gì cả. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường
-dẫn trình duyệt mở (bỏ tích *Gửi kèm thông tin kỹ thuật* nếu không muốn gửi kèm). Arkysuite còn chép thông tin này, kèm các dòng
-log cuối, vào clipboard để bạn dán bằng Ctrl+V nếu ô trong form còn trống. Không có tài khoản GitHub hoặc dùng bản cũ hơn?
-Hãy bắt đầu từ [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/). Ghi rõ tool, phiên bản, cỡ cửa sổ game
-và điều bạn mong đợi. Nếu bản Secret Shop đang dùng có nút **Đóng gói báo lỗi** trong tab *Lịch sử*, dùng nút đó để tạo file gửi kèm.
+Bấm **Gửi**: báo lỗi đi thẳng tới tác giả qua HTTPS (`arkysuite-feedback.maiduchung2004.workers.dev`), không công khai và được xoá
+sau 90 ngày. Bạn nhận một mã, ví dụ `K7P2-9QXD`. Chưa có gì được gửi trước khi bạn bấm **Gửi**. Nếu gửi không được, chữ bạn đã viết
+vẫn nằm trong cửa sổ: bấm **Gửi lại** hoặc dùng liên kết GitHub.
 
-## Ứng dụng Android
+## Trên GitHub (công khai)
 
-Nút báo lỗi trên thanh trên cùng có hai cách gửi:
-
-- **Gửi email**: ứng dụng email mở thư gửi tới `arkysuite@gmail.com`, đã điền sẵn phiên bản ứng dụng, tool, đời máy và phiên
-  bản Android, kèm gói chẩn đoán của lần chạy gần nhất (nhật ký và vài ảnh màn hình game, có thể hiện tên người chơi). Chỉ nhà
-  phát triển xem được.
-- **Mở trang báo lỗi GitHub**: ứng dụng lưu gói chẩn đoán vào máy trước (thư mục *Downloads*), rồi trình duyệt mở form issue
-  công khai, đã điền sẵn tool, phiên bản và thiết bị. Đính kèm file đó vào issue.
+**Báo công khai trên GitHub** trong cùng cửa sổ mở một issue GitHub đã điền sẵn thông tin kỹ thuật (cần tài khoản GitHub miễn
+phí); file báo lỗi được lưu và thư mục chứa nó được mở để bạn đính kèm. Bạn cũng có thể bắt đầu từ
+[trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/).

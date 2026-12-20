@@ -2,8 +2,9 @@
 
 - FakeHub: cửa sổ gốc như khi tool nằm trong cửa sổ chung, nhưng không nhúng, không đọc stdin, ghi lại tin gửi đi.
 - sandbox_report(rec): các mock.patch giữ cửa sổ Báo lỗi / Góp ý (shared/report.py) trong hộp cát: không mở trình duyệt,
-  không đụng clipboard hay Explorer, không bật hộp thoại hỏi thật. Quy tắc "test không bao giờ chạm trình duyệt / clipboard
-  thật" nằm ở một chỗ này.
+  không đụng clipboard hay Explorer, không bật hộp thoại hỏi thật, không gửi báo lỗi đi đâu (report.feedback_url trả None:
+  bấm Gửi chỉ hiện dòng "Bản thử nghiệm không gửi báo lỗi"). Quy tắc "test không bao giờ chạm trình duyệt / clipboard
+  thật / chỗ nhận báo lỗi" nằm ở một chỗ này.
 Một bộ test dùng: sys.path thêm thư mục tests/ ở gốc repo, rồi `from fakes import FakeHub, sandbox_report`."""
 import os
 import sys
@@ -43,6 +44,7 @@ def sandbox_report(rec, browser_ok=True, ask=True):
     (file mở trong Explorer), rec.browser (webbrowser.open), rec.asked ((tiêu đề, lời hỏi, icon) của messagebox.askyesno).
     report.open_link và webbrowser.open trả về rec.browser_ok nếu có (đổi được giữa chừng), không thì `browser_ok`.
     ask: True = askyesno trả về rec.answer (mặc định False); một hàm = dùng hàm đó; False = không thay askyesno.
+    Không gửi gì: report.feedback_url trả None (kể cả khi ARKYSUITE_FEEDBACK_URL đang đặt trong môi trường).
     Dùng: for p in sandbox_report(self): p.start(); self.addCleanup(p.stop)."""
     for name in ('opened', 'copied', 'revealed', 'browser', 'asked'):
         if not isinstance(getattr(rec, name, None), list):
@@ -57,7 +59,8 @@ def sandbox_report(rec, browser_ok=True, ask=True):
     patches = [mock.patch.object(report, 'open_link', lambda url: rec.opened.append(url) or ok()),
                mock.patch.object(report, 'copy_text', lambda widget, value: rec.copied.append(value)),
                mock.patch.object(report, 'reveal', lambda path: rec.revealed.append(path)),
-               mock.patch.object(webbrowser, 'open', lambda url, *a, **k: rec.browser.append(url) or ok())]
+               mock.patch.object(webbrowser, 'open', lambda url, *a, **k: rec.browser.append(url) or ok()),
+               mock.patch.object(report, 'feedback_url', lambda: None)]
     if ask:
         patches.append(mock.patch.object(report.messagebox, 'askyesno', ask if callable(ask) else asked))
     return patches

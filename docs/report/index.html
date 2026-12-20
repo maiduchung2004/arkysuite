@@ -5,134 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Report a problem / Báo lỗi | Arkysuite</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Report a problem or send feedback about Arkysuite, on GitHub or privately. Báo lỗi hoặc góp ý cho Arkysuite, trên GitHub hoặc gửi riêng.">
+<meta name="description" content="Report a problem or send feedback about Arkysuite: privately from the app, or publicly on GitHub. Báo lỗi hoặc góp ý cho Arkysuite: gửi riêng từ app, hoặc công khai trên GitHub.">
 <meta name="theme-color" content="#1a1446">
 <link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
 <link rel="preload" href="../fonts/baloo2-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
 <style>
-/* Riêng trang báo lỗi: Arky nhỏ hơn trang chủ, dòng tiếng Việt dưới tiêu đề tiếng Anh (tiếng Anh luôn đứng trước), ô thông tin kỹ thuật và nút trong phần nội dung */
-[hidden] { display: none !important; }
+/* Riêng trang báo lỗi: Arky nhỏ hơn trang chủ, dòng tiếng Việt dưới tiêu đề tiếng Anh (tiếng Anh luôn đứng trước) */
 .hero.report .arky { width: min(100%, 320px); }
 .sub { margin: 8px 0 0; color: #e6e4ff; font: 600 clamp(22px, 2.6vw, 30px)/1.2 "Baloo 2", "Segoe UI", system-ui, sans-serif; }
 .lead + .lead { margin-top: -10px; }
 h2 .vi { display: block; margin-top: 2px; color: var(--soft); font-size: .62em; font-weight: 600; }
-main .button { color: #13213d; background: var(--gold); box-shadow: 0 4px 0 var(--navy); cursor: pointer; }
-main .button.second { background: #dff1ff; }
-main .button:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--navy); }
-main .button:focus-visible, #details:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-label { display: block; margin-top: 10px; font-weight: 600; }
-#details { display: block; width: 100%; max-width: 100ch; height: 13em; margin: 6px 0 14px; padding: 10px 12px; resize: vertical;
-           color: var(--ink); background: light-dark(#f6f8fc, #1b1645); border: 2px solid var(--line); border-radius: 10px;
-           font: 14px/1.5 Consolas, "Cascadia Mono", monospace; }
-#copied { align-self: center; color: var(--soft); font-size: 15px; }
-.go { margin-top: 26px; }
-.go + .note { margin-top: 10px; }
 @media (max-width: 860px) { .hero.report .arky { width: 200px; } }
-/* Mở từ nút Gửi riêng khi form chưa có: hero gọn (bỏ hai dòng giới thiệu và Arky) để lời báo 'sắp có' và ô thông tin
-   kỹ thuật nằm ngay màn hình đầu, kể cả laptop 1366x768 */
-.hero.report.compact .lead, .hero.report.compact .arky { display: none; }
-.hero.report.compact .words { padding-block: 8px 0; }
-#private { padding-top: 0; }                            /* chỉ hiện cùng hero gọn: phần nền dưới vòng cung đã đủ khoảng trống */
-@media (prefers-reduced-motion: reduce) { main .button:hover { transform: none; } }
 </style>
-<script>
-// Đường dẫn form Tally gửi riêng: người làm Arkysuite điền vào khi form đã có (vd. 'https://tally.so/r/xxxxxx').
-// Còn trống: trang báo form sắp có, cho xem / chép thông tin kỹ thuật và chỉ đường sang GitHub.
-const FORM = 'https://tally.so/r/0VxbB9';
-
-// Phần sau # do Arkysuite tạo (report.private_link) nhưng ai cũng sửa được: chỉ dùng làm chữ (textContent / .value) và làm
-// giá trị tham số trong đường dẫn do trang này tự dựng; không bao giờ mở hay gắn một đường dẫn lấy từ nó.
-const ISSUES = 'https://github.com/maiduchung2004/arkysuite/issues/new';
-const MAX_LINK = 2000;                                  // như report.MAX_LINK: Windows / GitHub có thể cắt hoặc từ chối link dài hơn
-const CUT_NOTE = '… (full details on the clipboard: Ctrl+V)';
-
-function cut(text, n) {                                 // cắt theo ký tự Unicode, không tách đôi một ký tự ngoài BMP
-  return Array.from(text).slice(0, n).join('');
-}
-
-function readHash() {
-  const q = new URLSearchParams(location.hash.replace(/^#/, ''));
-  return {
-    toForm: q.get('go') === 'private',
-    kind: q.get('kind') === 'idea' ? 'idea' : 'bug',
-    lang: q.get('lang') === 'en' ? 'en' : 'vi',
-    tool: q.get('tool') || '',
-    version: q.get('version') || '',
-    env: q.get('env') || '',
-  };
-}
-
-function formLink(h) {                                  // form riêng: chỉ 5 tham số này, mỗi giá trị tối đa 1.500 ký tự
-  const p = new URLSearchParams({kind: h.kind, tool: cut(h.tool, 1500), version: cut(h.version, 1500), lang: h.lang,
-                                 details: cut(h.env, 1500)});
-  return FORM + (FORM.includes('?') ? '&' : '?') + p;
-}
-
-function githubLink(h) {                                // form issue trên GitHub, điền sẵn theo id; cả đường dẫn ≤ MAX_LINK
-  const idea = h.kind === 'idea', tool = cut(h.tool, 40), version = cut(h.version, 20);
-  const make = env => {
-    const p = new URLSearchParams({template: idea ? 'idea.yml' : 'bug.yml'});
-    if (tool && !idea) p.set('title', '[' + tool + '] ');
-    if (tool) p.set('tool', tool);
-    if (version) p.set('version', version);
-    if (env && !idea) p.set('env', env);
-    return ISSUES + '?' + p;
-  };
-  if (make(h.env).length <= MAX_LINK) return make(h.env);
-  const chars = Array.from(h.env);                      // dài quá: giữ nhiều chữ nhất còn vừa, cuối thêm lời nhắc dán
-  let lo = 0, hi = chars.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (make(chars.slice(0, mid).join('') + CUT_NOTE).length <= MAX_LINK) lo = mid; else hi = mid - 1;
-  }
-  return make(chars.slice(0, lo).join('') + CUT_NOTE);
-}
-
-function forward(h) {                                   // đã có form riêng: chuyển ngay, trang này không ở lại trong lịch sử
-  if (h.toForm && FORM) location.replace(formLink(h));
-}
-
-function render(h) {
-  const el = id => document.getElementById(id);
-  for (const x of document.querySelectorAll('.form-soon')) x.hidden = Boolean(FORM);
-  for (const x of document.querySelectorAll('.form-ready')) x.hidden = !FORM;
-  if (FORM) for (const a of document.querySelectorAll('a.form-link')) a.href = FORM;
-  el('forwarding').hidden = !(h.toForm && FORM);
-  el('private').hidden = !(h.toForm && !FORM);
-  el('overview').hidden = h.toForm;
-  document.querySelector('.hero.report').classList.toggle('compact', h.toForm && !FORM);
-  if (h.toForm && FORM) el('forward-link').href = formLink(h);
-  if (h.toForm && !FORM) {
-    el('details').value = cut(h.env, 4000);
-    el('details-part').hidden = !h.env;
-    el('copied').textContent = '';
-    el('to-github').href = githubLink(h);
-  }
-}
-
-async function copyDetails() {
-  const box = document.getElementById('details');
-  let ok = false;
-  try {
-    await navigator.clipboard.writeText(box.value);
-    ok = true;
-  } catch (e) {                                         // không có Clipboard API (http thường, trình duyệt cũ): chọn chữ rồi chép kiểu cũ
-    box.focus();
-    box.select();
-    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
-  }
-  document.getElementById('copied').textContent = ok ? 'Copied. / Đã chép.'
-    : 'Could not copy: select the text in the box and press Ctrl+C. / Chưa chép được: chọn chữ trong ô rồi bấm Ctrl+C.';
-}
-
-forward(readHash());
-document.addEventListener('DOMContentLoaded', () => {
-  render(readHash());
-  document.getElementById('copy').addEventListener('click', copyDetails);
-});
-addEventListener('hashchange', () => { const h = readHash(); forward(h); render(h); });
-</script>
 </head>
 <body>
 <header class="sky">
@@ -168,48 +53,22 @@ addEventListener('hashchange', () => { const h = readHash(); forward(h); render(
   </div>
 </header>
 <main>
-<section class="wrap" id="forwarding" hidden>
-  <h2>Opening the private form…<span class="vi" lang="vi">Đang mở form gửi riêng…</span></h2>
-  <p><a id="forward-link" href="./">Open the private form <span lang="vi">/ Mở form gửi riêng</span></a></p>
-</section>
-<section class="wrap" id="private" hidden>
-  <h2>The private form is coming soon<span class="vi" lang="vi">Form gửi riêng sắp có</span></h2>
-  <div class="halves">
-    <p>The private form (no account needed, only the developer reads it) is not ready yet. Until then, you can report on GitHub: it needs a free GitHub account, and reports there are public.</p>
-    <p lang="vi">Form gửi riêng (không cần tài khoản, chỉ người làm Arkysuite đọc được) chưa sẵn sàng. Trong lúc chờ, bạn có thể báo trên GitHub: cần tài khoản GitHub (miễn phí), và nội dung ở đó là công khai.</p>
-  </div>
-  <div id="details-part">
-    <label for="details">Technical details <span lang="vi">/ Thông tin kỹ thuật</span></label>
-    <textarea id="details" rows="9" readonly spellcheck="false"></textarea>
-    <div class="buttons">
-      <button type="button" class="button second" id="copy">Copy <span lang="vi">/ Chép</span></button>
-      <span id="copied" role="status"></span>
-    </div>
-  </div>
-  <div class="buttons go">
-    <a class="button" id="to-github" href="https://github.com/maiduchung2004/arkysuite/issues/new/choose">Continue on GitHub <span lang="vi">/ Tiếp tục trên GitHub</span></a>
-  </div>
-  <p class="note">Public. Needs a free GitHub account. <span lang="vi">/ Công khai. Cần tài khoản GitHub (miễn phí).</span></p>
-</section>
-<div id="overview">
 <section class="wrap">
   <h2>Two ways to send it<span class="vi" lang="vi">Hai cách gửi</span></h2>
   <div class="halves">
     <div>
+      <h3>From the app (private)</h3>
+      <p>To send privately, use the bug button in the app: choose <b>Report a problem…</b> or <b>Send feedback…</b>, write what happened and press <b>Send</b>. Only the developer reads it. No account needed. In older versions, <b>Send privately</b> opens this page: update Arkysuite to send from the app, or report on GitHub.</p>
       <h3>On GitHub (public)</h3>
       <p>You open an issue on GitHub: anyone can read it, and you can follow it until the problem is fixed. Needs a free GitHub account. Do not write passwords, e-mail addresses or phone numbers.</p>
       <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=bug.yml">Report a problem on GitHub</a> · <a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=idea.yml">Send feedback on GitHub</a></p>
-      <h3>Send privately</h3>
-      <p>No account needed. Only the developer reads it. <span class="form-soon">This form is coming soon.</span></p>
-      <p class="more form-ready" hidden><a class="form-link" href="./">Open the private form</a></p>
     </div>
     <div lang="vi">
+      <h3>Từ app (gửi riêng)</h3>
+      <p>Để gửi riêng, hãy dùng nút con bọ trong app: chọn <b>Báo lỗi…</b> hoặc <b>Góp ý…</b>, viết chuyện đã xảy ra rồi bấm <b>Gửi</b>. Chỉ tác giả đọc được. Không cần tài khoản. Ở các bản cũ, nút <b>Gửi riêng</b> mở trang này: hãy cập nhật Arkysuite để gửi ngay trong app, hoặc báo trên GitHub.</p>
       <h3>Trên GitHub (công khai)</h3>
       <p>Bạn mở một issue trên GitHub: ai cũng đọc được, và bạn theo dõi được tới khi lỗi được sửa. Cần tài khoản GitHub (miễn phí). Đừng ghi mật khẩu, địa chỉ e-mail hay số điện thoại.</p>
       <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=bug.yml">Báo lỗi trên GitHub</a> · <a href="https://github.com/maiduchung2004/arkysuite/issues/new?template=idea.yml">Góp ý trên GitHub</a></p>
-      <h3>Gửi riêng</h3>
-      <p>Không cần tài khoản. Chỉ người làm Arkysuite đọc được. <span class="form-soon">Form này sắp có.</span></p>
-      <p class="more form-ready" hidden><a class="form-link" href="./">Mở form gửi riêng</a></p>
     </div>
   </div>
 </section>
@@ -219,13 +78,15 @@ addEventListener('hashchange', () => { const h = readHash(); forward(h); render(
     <div class="halves">
       <div>
         <p>From version 1.6.0, the bug button in the top right corner of every tool opens a menu with <b>Report a problem…</b> and <b>Send feedback…</b> (in versions 1.4.0 and 1.5.0, these are two separate buttons).</p>
-        <p>Arkysuite fills in the technical details (version, Windows, what the tool was doing), replaces your Windows user name, computer name and folders with &lt;…&gt; and copies them for you. You see everything before you send it; Arkysuite never sends anything by itself.</p>
-        <p>In the Android app, the bug button in the top bar offers <b>Send email</b> or <b>Open GitHub issue</b>. <b>Send email</b> opens your email app with a message to arkysuite@gmail.com and the diagnostics file of the newest run attached (the log and a few game screenshots); only the developer sees it. <b>Open GitHub issue</b> first saves that file in your phone&#39;s Downloads folder, then opens the public issue form with the tool, version and device filled in, so you can attach the file. Nothing is sent until you send the email or the issue yourself.</p>
+        <p>The window has a <b>Summary</b>, a box for what happened and an optional email for a reply. Arkysuite adds the technical details (version, Windows, what the tool was doing) and can attach a report file with logs and settings; your Windows user name, computer name and folders are replaced with &lt;…&gt;. Game screenshots are attached only when you tick them. You can look at the details before you send; nothing is sent until you press <b>Send</b>. After sending, you get a reference such as K7P2-9QXD.</p>
+        <p>The link <b>Report publicly on GitHub</b> at the bottom of the window makes the report file, opens the GitHub form with the tool, version and technical details filled in, and shows the file in its folder so you can attach it.</p>
+        <p>In the Android app, the bug button in the top bar opens the same form, with <b>Report a problem</b> and <b>Send feedback</b> to choose from at the top.</p>
       </div>
       <div lang="vi">
         <p>Từ bản 1.6.0, nút hình con bọ ở góc trên bên phải của mỗi tool mở menu gồm <b>Báo lỗi…</b> và <b>Góp ý…</b> (ở bản 1.4.0 và 1.5.0, đây là hai nút riêng).</p>
-        <p>Arkysuite điền sẵn thông tin kỹ thuật (phiên bản, Windows, tool đang làm gì), thay tên người dùng Windows, tên máy và thư mục bằng &lt;…&gt; rồi chép sẵn cho bạn. Bạn xem hết trước khi gửi; Arkysuite không tự gửi gì cả.</p>
-        <p>Trong ứng dụng Android, nút báo lỗi trên thanh trên cùng có hai lựa chọn <b>Gửi email</b> và <b>Mở trang báo lỗi GitHub</b>. <b>Gửi email</b> mở ứng dụng email với thư gửi tới arkysuite@gmail.com, kèm gói chẩn đoán của lần chạy gần nhất (nhật ký và vài ảnh màn hình game); chỉ nhà phát triển xem được. <b>Mở trang báo lỗi GitHub</b> lưu gói đó vào thư mục Downloads của máy trước, rồi mở form issue công khai đã điền sẵn tool, phiên bản và thiết bị để bạn đính kèm file. Chưa có gì được gửi cho tới khi bạn tự gửi email hoặc gửi issue.</p>
+        <p>Cửa sổ có ô <b>Tóm tắt</b>, ô kể chuyện đã xảy ra và ô email (không bắt buộc) để tác giả trả lời. Arkysuite thêm thông tin kỹ thuật (phiên bản, Windows, tool đang làm gì) và có thể gửi kèm file báo lỗi gồm log và cài đặt; tên người dùng Windows, tên máy và thư mục được thay bằng &lt;…&gt;. Ảnh chụp game chỉ được gửi kèm khi bạn tích chọn. Bạn xem được thông tin kỹ thuật trước khi gửi; chưa có gì được gửi cho tới khi bạn bấm <b>Gửi</b>. Gửi xong, bạn nhận một mã, ví dụ K7P2-9QXD.</p>
+        <p>Liên kết <b>Báo công khai trên GitHub</b> ở cuối cửa sổ tạo file báo lỗi, mở form GitHub đã điền sẵn tool, phiên bản và thông tin kỹ thuật, rồi mở thư mục chứa file để bạn đính kèm.</p>
+        <p>Trong ứng dụng Android, nút con bọ trên thanh trên cùng mở cùng form này, với hai lựa chọn <b>Báo lỗi</b> và <b>Góp ý</b> ở đầu.</p>
       </div>
     </div>
   </div>
@@ -255,7 +116,6 @@ addEventListener('hashchange', () => { const h = readHash(); forward(h); render(
     </div>
   </div>
 </section>
-</div>
 </main>
 <footer>
   <div class="wrap">

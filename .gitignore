@@ -9,6 +9,10 @@ logs/
 settings.json
 owned*.txt
 selftest.txt
+# Usage statistics switch and install ID (shared/usage_stats.py): state, lock file, temporary write file
+usage_stats.json
+usage_stats.json.lock
+usage_stats.json.*.tmp
 
 # Downloaded hero pictures and collected matches (the learned model is shipped with the .exe only)
 draft-helper/assets/art/

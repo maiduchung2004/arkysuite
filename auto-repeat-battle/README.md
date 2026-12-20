@@ -38,8 +38,8 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
 To report a problem or send feedback, use the bug button at the top right. A problem report shows you first what it adds (game window
-size, run settings, why the last run stopped) and can attach the logs of the last three runs; nothing is sent until you send it
-yourself. Details: [SUPPORT.md](../SUPPORT.md).
+size, run settings, why the last run stopped) and can attach the logs of the last three runs; nothing is sent until you press
+**Send**. Details: [SUPPORT.md](../SUPPORT.md).
 
 ## Safety
 

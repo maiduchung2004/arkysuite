@@ -86,14 +86,14 @@ scam: hang up.
 No account, no ads. Optional usage statistics are **off by default** (including after upgrades). If you turn on *Share usage
 statistics* (under the version number under Arky on PC, or in the top-right menu on Android), Arkysuite sends only a random
 pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version over HTTPS to the developer's
-Cloudflare Workers/D1 service (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
+Cloudflare Workers/D1 service at `arkysuite-activity.maiduchung2004.workers.dev` (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
 stored in usage data). Turning it off stops sending immediately and deletes the local ID; data already received expires on schedule.
 Arkysuite does not read the game's memory, files or network traffic. Your settings, logs and recorded drafts stay in
 `%LOCALAPPDATA%\Arkysuite`.
 
 The PC tools and the Android app ask `api.github.com` whether a new version is out (at most once a day; turn it off under the version
-number under Arky, or with **Notify me of updates** in the app menu) and when you choose *Check for updates*. Apart from that, only
-Draft Helper goes online:
+number under Arky, or with **Notify me of updates** in the app menu) and when you choose *Check for updates*. Apart from that and the
+optional usage statistics above, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|
@@ -101,8 +101,8 @@ Draft Helper goes online:
 | *Update data*, automatic update (on by default) | `e7api.onstove.com` (official match history) |
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
 
-The report and feedback buttons only open your browser or email app: nothing is sent until you send it yourself (see
-[SUPPORT.md](SUPPORT.md)).
+*Report a problem* and *Send feedback* send what you write (and the report file, if ticked) to
+`arkysuite-feedback.maiduchung2004.workers.dev` only when you press **Send**; reports are kept 90 days (see [SUPPORT.md](SUPPORT.md)).
 
 ## Run from source
 
@@ -119,8 +119,8 @@ recognition tests (`calib/`) are not published because they show other players' 
 
 ## Problems and ideas
 
-Click the **bug icon** in the top right corner of a tool (in the Android app, the bug button in the top bar). Arkysuite sends nothing
-itself. Routes, what a report contains and the report page: [SUPPORT.md](SUPPORT.md). Security problems: [SECURITY.md](SECURITY.md).
+Click the **bug icon** in the top right corner of a tool (in the Android app, the bug button in the top bar), write what happened
+and press **Send**: it goes straight to the developer. What a report contains and the public GitHub route: [SUPPORT.md](SUPPORT.md). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Disclaimer
 

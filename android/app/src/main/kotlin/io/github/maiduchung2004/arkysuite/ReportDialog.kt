@@ -1,0 +1,313 @@
+package io.github.maiduchung2004.arkysuite
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import com.google.android.material.checkbox.MaterialCheckBox
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Failure
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Kind
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackSender
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Report a problem / Send feedback (top bar; specs/SPEC_FEEDBACK.md §1): one dialog with the two kinds as a
+ * segmented choice at the top. Send posts the report to the arkysuite-feedback Worker ([FeedbackSender], release
+ * builds only) with the newest run's diagnostics zip when ticked; errors keep every typed letter and a retry after a
+ * failed upload only uploads the file. The link at the bottom is the public way ([BugReport.github] / [BugReport.openIdea]).
+ */
+internal class ReportDialog(private val a: Activity, private val saveAs: (File) -> Unit) {
+    private var kind = Kind.BUG
+    /** Kept across Send presses: after a 201 with a failed upload it holds the id, so Send again uploads only. */
+    private var sender: FeedbackSender? = null
+    /** The zip of the last Send (a retry of the upload sends the same file). */
+    @Volatile private var zip: File? = null
+    private var sending = false
+    private var closed = false
+    private lateinit var dlg: AlertDialog
+    private val fieldTint = Ui.fieldTint(a)
+
+    private val col = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        val side = Ui.dp(a, 24f)
+        setPadding(side, Ui.dp(a, 20f), side, 0)
+    }
+    private val toggle = Ui.segmented(a, listOf(R.string.tab_report_problem, R.string.tab_send_feedback), 0) { i ->
+        setKind(if (i == 1) Kind.IDEA else Kind.BUG)
+    }
+    private val bugPart = vertical()
+    private val ideaPart = vertical().apply { visibility = View.GONE }
+    private val summary = field(multiLine = false, max = FeedbackCore.SUMMARY_MAX)
+    private val summaryErr = errorLine()
+    private val what = field(multiLine = true, max = FeedbackCore.TEXT_MAX).apply {
+        hint = a.getString(R.string.hint_what_you_were_doing)
+    }
+    private val attach = MaterialCheckBox(a).apply {
+        setText(R.string.opt_attach_report_file)
+        setTextColor(Ui.color(a, R.color.arky_fg))
+        isChecked = true
+        minHeight = Ui.dp(a, 48f)
+    }
+    private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)
+    private val ideaErr = errorLine()
+    private val contact = field(multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        imeOptions = EditorInfo.IME_ACTION_DONE
+    }
+    private val privateNote = Ui.note(a, a.getString(R.string.note_only_developer_reads_details))
+    private val status = Ui.body(a, "").apply { visibility = View.GONE }
+    /** Text-styled button (no fill, no outline), like the Risk notice button: the public GitHub way. */
+    private val github = Ui.button(a, a.getString(R.string.link_report_github), outlined = true) { openGithub() }.apply {
+        strokeWidth = 0
+        minHeight = Ui.dp(a, 48f)
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setPaddingRelative(0, paddingTop, 0, paddingBottom)
+    }
+    private val lifecycleWatch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_DESTROY) close() }
+
+    fun show() {
+        col.addView(toggle, Ui.matchWrap())
+        bugPart.addView(label(R.string.label_summary, summary), Ui.matchWrap(Ui.dp(a, 16f)))
+        bugPart.addView(summary, Ui.matchWrap())
+        bugPart.addView(summaryErr, Ui.matchWrap())
+        bugPart.addView(label(R.string.label_what_happened, what), Ui.matchWrap(Ui.dp(a, 12f)))
+        bugPart.addView(what, Ui.matchWrap())
+        bugPart.addView(attach, Ui.matchWrap(Ui.dp(a, 8f)))
+        bugPart.addView(Ui.note(a, a.getString(R.string.note_diag_contents)), Ui.matchWrap())
+        col.addView(bugPart, Ui.matchWrap())
+        ideaPart.addView(Ui.body(a, a.getString(R.string.intro_ideas_welcome)), Ui.matchWrap(Ui.dp(a, 16f)))
+        ideaPart.addView(label(R.string.label_your_feedback, idea), Ui.matchWrap(Ui.dp(a, 12f)))
+        ideaPart.addView(idea, Ui.matchWrap())
+        ideaPart.addView(ideaErr, Ui.matchWrap())
+        col.addView(ideaPart, Ui.matchWrap())
+        col.addView(label(R.string.label_email_for_reply, contact), Ui.matchWrap(Ui.dp(a, 12f)))
+        col.addView(contact, Ui.matchWrap())
+        col.addView(privateNote, Ui.matchWrap(Ui.dp(a, 8f)))
+        col.addView(status, Ui.matchWrap(Ui.dp(a, 8f)))
+        col.addView(github, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(a, 4f) })
+        summary.doAfterTextChanged { showError(summary, summaryErr, null) }
+        idea.doAfterTextChanged { showError(idea, ideaErr, null) }
+
+        val scroll = ScrollView(a).apply { addView(col) }
+        dlg = AlertDialog.Builder(a)
+            .setView(scroll)
+            .setPositiveButton(R.string.btn_send, null)      // listener set after show(): a press must not close it
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { send() }
+        }
+        dlg.setOnDismissListener { close() }
+        (a as? LifecycleOwner)?.lifecycle?.addObserver(lifecycleWatch)
+        dlg.show()
+        // the form shrinks above the keyboard (its ScrollView scrolls), so Send and the status line stay in sight
+        @Suppress("DEPRECATION")
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    // ------------------------------------------------------------------ views
+    private fun vertical() = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+
+    /** The words above [field]; TalkBack reads them as the field's name. */
+    private fun label(res: Int, field: EditText): TextView = Ui.body(a, a.getString(res)).apply { labelFor = field.id }
+
+    /** A text field: 16 sp, the same underline as the number fields, cut at [max] letters. */
+    private fun field(multiLine: Boolean, max: Int): EditText = EditText(a).apply {
+        id = View.generateViewId()
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextColor(Ui.color(a, R.color.arky_fg))
+        setHintTextColor(Ui.color(a, R.color.arky_muted))
+        backgroundTintList = fieldTint
+        filters = arrayOf(InputFilter.LengthFilter(max))
+        if (multiLine) {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            maxLines = 6
+            gravity = Gravity.TOP or Gravity.START
+        } else {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            maxLines = 1
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+        }
+    }
+
+    private fun errorLine(): TextView = Ui.note(a, "").apply {
+        setTextColor(Ui.color(a, R.color.err_red))
+        visibility = View.GONE
+    }
+
+    /** [msg] under [e] with a red underline (null: normal again). */
+    private fun showError(e: EditText, line: TextView, msg: String?) {
+        line.text = msg ?: ""
+        line.visibility = if (msg == null) View.GONE else View.VISIBLE
+        e.backgroundTintList = if (msg == null) fieldTint else ColorStateList.valueOf(Ui.color(a, R.color.err_red))
+    }
+
+    private fun setKind(k: Kind) {
+        if (k == kind) return
+        kind = k
+        if (sender?.awaitingFile == true) sender = null      // that bug's text is in; the new kind starts afresh
+        bugPart.visibility = if (k == Kind.BUG) View.VISIBLE else View.GONE
+        ideaPart.visibility = if (k == Kind.IDEA) View.VISIBLE else View.GONE
+        privateNote.setText(if (k == Kind.BUG) R.string.note_only_developer_reads_details else R.string.note_only_developer_reads)
+        github.setText(if (k == Kind.BUG) R.string.link_report_github else R.string.link_feedback_github)
+        status.visibility = View.GONE
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(R.string.btn_send)
+    }
+
+    private fun setStatus(text: String, warn: Boolean) {
+        status.text = text
+        status.setTextColor(Ui.color(a, if (warn) R.color.warn_amber else R.color.arky_muted))
+        status.visibility = View.VISIBLE
+    }
+
+    private fun setSending(on: Boolean) {
+        sending = on
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = !on
+        for (i in 0 until toggle.childCount) toggle.getChildAt(i).isEnabled = !on
+    }
+
+    // ------------------------------------------------------------------ send
+    private fun send() {
+        if (sending || closed) return
+        val ideaText = idea.text.toString()
+        when (FeedbackCore.missing(kind, summary.text.toString(), ideaText)) {
+            FeedbackCore.Missing.SUMMARY -> {
+                showError(summary, summaryErr, a.getString(R.string.err_write_summary)); summary.requestFocus(); return
+            }
+            FeedbackCore.Missing.IDEA -> {
+                showError(idea, ideaErr, a.getString(R.string.err_write_feedback)); idea.requestFocus(); return
+            }
+            null -> {}
+        }
+        val base = FeedbackCore.base(BuildConfig.DEBUG)
+        if (base == null) {
+            setStatus(message(Failure.TestBuild), warn = true)
+            return
+        }
+        val s = sender ?: FeedbackSender(base, "Arkysuite-Android/${BuildConfig.VERSION_NAME}").also { sender = it }
+        val bug = kind == Kind.BUG
+        val report = FeedbackCore.Report(
+            kind = kind,
+            summary = if (bug) summary.text.toString() else "",
+            text = if (bug) what.text.toString() else ideaText,
+            contact = contact.text.toString(),
+            tool = FeedbackCore.toolName(Prefs.tool(a).key),
+            version = BuildConfig.VERSION_NAME,
+            details = BugReport.deviceInfo(a),
+        )
+        val withFile = bug && attach.isChecked
+        val runId = BugReport.runId(a)
+        val app = a.applicationContext
+        setSending(true)
+        setStatus(a.getString(R.string.status_sending), warn = false)
+        executor.execute {
+            // always answers, so the dialog never stays on "Sending..."
+            val result = runCatching {
+                var details = report.details
+                var file: File? = null
+                if (withFile) {
+                    file = zip?.takeIf { s.awaitingFile && it.isFile }
+                    if (file == null) {
+                        val made = Screens.zipRunBlocking(app, runId)
+                        file = made.getOrNull()
+                        details += made.exceptionOrNull()?.let { "\nFile error: ${it.javaClass.simpleName}: ${it.message}" }
+                            ?: if (file == null) "\nFile: none (no run yet)" else ""
+                    }
+                    zip = file
+                }
+                s.send(report.copy(details = details), file) { pct ->
+                    ui { setStatus(a.getString(R.string.status_uploading, pct), warn = false) }
+                }
+            }.getOrElse { FeedbackSender.Result.Failed(Failure.NoConnection) }
+            ui { done(result) }
+        }
+    }
+
+    private fun ui(block: () -> Unit) = a.runOnUiThread {
+        if (!closed && !a.isFinishing && !a.isDestroyed) block()
+    }
+
+    private fun done(result: FeedbackSender.Result) {
+        setSending(false)
+        when (result) {
+            is FeedbackSender.Result.Sent -> { dlg.dismiss(); showSent(result.id) }
+            is FeedbackSender.Result.Failed -> {
+                setStatus(message(result.failure), warn = true)
+                dlg.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(R.string.btn_send_again)
+            }
+            FeedbackSender.Result.Cancelled -> {}
+        }
+    }
+
+    private fun message(f: Failure): String = when (f) {
+        Failure.NoConnection -> a.getString(R.string.err_no_connection)
+        Failure.TooMany -> a.getString(R.string.err_too_many_reports)
+        Failure.Paused -> a.getString(R.string.err_reports_paused)
+        is Failure.TooBig -> a.getString(R.string.err_report_file_too_big, FeedbackCore.sizeMb(f.bytes))
+        is Failure.Other -> a.getString(R.string.err_could_not_send_code, f.code)
+        Failure.TestBuild -> a.getString(R.string.err_test_builds_do_not_send)
+    }
+
+    /** "Sent. Reference: K7P2-9QXD", the thank-you note, Copy reference (stays open, says Copied) and Close. */
+    private fun showSent(id: String) {
+        val d = AlertDialog.Builder(a)
+            .setTitle(a.getString(R.string.title_sent_reference, id))
+            .setMessage(R.string.note_thanks_every_report)
+            .setNeutralButton(R.string.btn_copy_reference, null)
+            .setPositiveButton(R.string.btn_close, null)
+            .create()
+        d.setOnShowListener {
+            val copy = d.getButton(DialogInterface.BUTTON_NEUTRAL)
+            copy.setOnClickListener {
+                val cm = a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Arkysuite", id))
+                copy.setText(R.string.msg_copied)
+            }
+        }
+        d.show()
+    }
+
+    private fun openGithub() {
+        val k = kind
+        dlg.dismiss()
+        if (k == Kind.BUG) BugReport.github(a, saveAs) else BugReport.openIdea(a)
+    }
+
+    /** Dialog gone (Cancel, back, the GitHub link, the activity closing): stop the transfer, keep nothing. */
+    private fun close() {
+        if (closed) return
+        closed = true
+        sender?.cancel()
+        sender = null
+        (a as? LifecycleOwner)?.lifecycle?.removeObserver(lifecycleWatch)
+        if (dlg.isShowing) dlg.dismiss()
+    }
+
+    private companion object {
+        val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "arkysuite-feedback").apply { isDaemon = true } }
+    }
+}

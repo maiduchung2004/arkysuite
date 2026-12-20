@@ -869,7 +869,7 @@ class HubTest(unittest.TestCase):
     def test_report_and_feedback_in_the_menu(self):
         """Menu dưới Arky không còn Báo lỗi… / Góp ý… (trùng nút con bọ / bong bóng thoại trên mỗi tool, 08/12). Cửa sổ Báo lỗi /
         Góp ý của cửa sổ chung cho tool đang chọn, cả khi tool đó chưa mở: cửa sổ của report.py (màu, ngôn ngữ, bản mới nhất đã
-        lưu, log và thư mục dữ liệu của cửa sổ chung), rồi trình duyệt."""
+        lưu, log và thư mục dữ liệu của cửa sổ chung); liên kết GitHub tạo file và mở form."""
         got = self.reports()
         h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0')            # cảnh báo: Secret Shop chưa mở
         os.makedirs(hub.LOGS, exist_ok=True)
@@ -896,26 +896,25 @@ class HubTest(unittest.TestCase):
                 self.assertIn('\n' + line, rw.details)
             self.assertEqual(rw.ctx['make_file'](False), [('logs/' + n, os.path.join(hub.LOGS, n), True)
                                                           for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
-            if lang == 'en':                                                        # file báo lỗi: trong thư mục dữ liệu của cửa sổ chung
-                rw.make_file()
-                self.wait(lambda: rw.file is not None, what='file báo lỗi')
-                self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))
-                with zipfile.ZipFile(rw.file) as z:
-                    self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/hub.log', 'logs/secret-shop.log',
-                                                            'logs/secret-shop.prev.log'])
-            rw.go('github')
+            rw.github()                                                             # Báo công khai trên GitHub: tạo file, mở form
+            self.wait(lambda: rw.file is not None and rw.file_job is None, what='file báo lỗi')
+            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))   # thư mục dữ liệu của cửa sổ chung
+            with zipfile.ZipFile(rw.file) as z:
+                self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/hub.log', 'logs/secret-shop.log',
+                                                        'logs/secret-shop.prev.log'])
             self.assertTrue(got.opened[-1].startswith(f'{report.ISSUE_URL}?template=bug.yml&title=%5BSecret%20Shop%5D%20'
                                                       f'&tool=Secret%20Shop&version={hub.VERSION}&env='), got.opened[-1])
             self.assertTrue(got.copied[-1].startswith(rw.details))
             self.assertIn('\nLast log lines:\nsecret-shop.log line', got.copied[-1])        # log của tool đang chọn
-            self.assertIn('next', rw.widgets)
+            self.assertEqual(got.revealed[-1], rw.file)
             rw.close()
             h.open_report('idea')                                                   # Góp ý
             rw = report.window('secret-shop').report
             self.assertEqual((rw.kind, rw.lang, rw.ctx['tool']), ('idea', lang, 'Secret Shop'))
-            rw.go('private')
-            self.assertEqual(got.opened[-1], f'{report.REPORT_PAGE}#go=private&kind=idea&tool=Secret%20Shop&version={hub.VERSION}'
-                                             f'&lang={lang}')
+            self.assertEqual(rw.widgets['github'].cget('text'), report.text('github_idea', lang))
+            rw.github()
+            self.assertEqual(got.opened[-1], f'{report.ISSUE_URL}?template=idea.yml&title=%5BFeedback%5D%20&tool=Secret%20Shop'
+                                             f'&version={hub.VERSION}')
             rw.close()
         self.assertEqual(len(got.opened), 4)
         self.assertEqual(got.browser, [])
@@ -1162,6 +1161,19 @@ class SharedHelpersTest(unittest.TestCase):
         self.assertIn(lang.detect(), ('en', 'vi'))
         self.assertIs(hub.detect_language, lang.detect)
 
+    def test_embedded_tool_keeps_hub_title(self):
+        """20/12: tool nằm trong cửa sổ chung đặt tiêu đề ("Auto Repeat Battle - Giả lập") từng đè tên cửa sổ chung khi đang
+        xem Draft Helper. Cửa sổ gốc của tool bỏ qua lệnh đặt tiêu đề, vẫn đọc được tiêu đề."""
+        from fakes import FakeHub
+        root = FakeHub('vi')
+        try:
+            before = root.title()
+            self.assertIsNone(root.title('Auto Repeat Battle - Giả lập'))
+            root.wm_title('Idle Forge - Steam')
+            self.assertEqual(root.title(), before)
+        finally:
+            root.destroy()
+
     def test_errors_and_json(self):
         try:
             raise ValueError('bad value')
@@ -1371,15 +1383,18 @@ class FrozenTest(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_guards.py (chốt chặn
-    cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android, độ tương phản), tests/test_base_layout.py (bố cục khung
-    chuẩn, shared/base_layout.py) và tests/test_usage_stats.py (thống kê sử dụng tự nguyện), sau các test ở đây."""
+    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_report_send.py (gửi báo lỗi
+    tới máy chủ giả cục bộ), tests/test_guards.py (chốt chặn cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android,
+    độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py) và tests/test_usage_stats.py
+    (thống kê sử dụng tự nguyện), sau các test ở đây."""
     import test_base_layout
     import test_guards
     import test_report
+    import test_report_send
     import test_theme
     import test_usage_stats
     tests.addTests(loader.loadTestsFromModule(test_report))
+    tests.addTests(loader.loadTestsFromModule(test_report_send))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
     tests.addTests(loader.loadTestsFromModule(test_base_layout))

@@ -989,11 +989,11 @@ class Report(unittest.TestCase):
         lines = rw.details.split('\n')
         self.assertRegex(lines[0], r'^Arkysuite \d+\.\d+\.\d+ \((from source|installed)\) · Gear Check · language en$')
         self.assertEqual(lines[2:], ['Target score: 75', 'Item: Heroic, level 85, +6', 'Last error: none'])
-        self.assertIn('file_create', rw.widgets)
+        self.assertIn('attach', rw.widgets)
         self.assertNotIn('file_pictures', rw.widgets)               # Gear Check không có ảnh
-        # bố cục gọn (08/12): không lời dẫn, phần file một dòng, ô thông tin kỹ thuật đóng sẵn tới khi bấm Xem ▸
+        # form gửi trong app (20/12): không lời dẫn, ô thông tin kỹ thuật đóng sẵn tới khi bấm Xem ▸
         self.assertNotIn('intro', rw.widgets)
-        self.assertEqual(rw.widgets['file_title'].cget('text'), 'Log file (optional)')
+        self.assertEqual(rw.widgets['summary_label'].cget('text'), 'Summary')
         self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), '')
         for w in (a.root, rw.win):                                  # nút chữ phải hiện rồi mới nhận cú bấm chuột giả
             w.attributes('-alpha', 0.0)                             # có hiện thì cũng không thấy
@@ -1002,8 +1002,12 @@ class Report(unittest.TestCase):
         rw.widgets['details_toggle'].event_generate('<Button-1>')
         self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), 'pack')
         self.assertEqual(rw.widgets['details_toggle'].cget('text'), 'Hide ▾')
-        rw.go('github')
-        self.assertEqual(self.opened, [rw.url])
+        rw.github()                                                 # Báo công khai trên GitHub: tạo file (luồng riêng), mở form
+        end = time.time() + 10
+        while rw.file_job and time.time() < end:
+            rw.win.update()
+            time.sleep(0.02)
+        self.assertEqual((self.opened, self.revealed), ([rw.url], [rw.file]))
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BGear%20Check%5D%20&tool=Gear%20Check&'
                                           'version=' + app.VERSION + '&env='), rw.url)
         self.assertIn('Item%3A%20Heroic%2C%20level%2085%2C%20%2B6', rw.url)
@@ -1054,8 +1058,12 @@ class Report(unittest.TestCase):
         self.assertEqual((rw.kind, rw.lang), ('bug', 'vi'))
         self.assertIn('\nLast error: ValueError: bad level\n  File "', rw.details)
         self.assertNotIn(os.environ['USERPROFILE'], rw.details)
-        rw.go('private')
-        self.assertTrue(self.opened[0].startswith(report.REPORT_PAGE + '#go=private&kind=bug&tool=Gear%20Check&'))
+        rw.github()                                                 # Báo công khai trên GitHub: tạo file, mở form
+        end = time.time() + 10
+        while rw.file_job and time.time() < end:
+            rw.win.update()
+            time.sleep(0.02)
+        self.assertTrue(self.opened[0].startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BGear%20Check%5D%20&tool=Gear%20Check&'))
         self.assertIn('\nLast log lines:\n--- ', self.copied[0])     # phần cuối app_error.log
         self.assertIn('\nFull last error:\nValueError: bad level\n', self.copied[0])
 
@@ -1150,21 +1158,17 @@ class Docs(unittest.TestCase):
         has('vi', 'Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*')
         self.assertNotIn('speech bubble', texts['en'])
         self.assertNotIn('bong bóng chat', texts['vi'])
-        # các nút mở cửa sổ nhỏ, rồi form GitHub hoặc trang báo lỗi; form riêng đã có (08/12); thông tin kỹ thuật đi trong đường dẫn
-        # (P4, U8: không hứa "chưa có gì được gửi" khi thông tin đã nằm trong đường dẫn trình duyệt mở)
-        has('en', 'open a small window, and from there your browser on a GitHub form or the report page')
-        has('vi', 'chúng mở một cửa sổ nhỏ, từ đó mở trình duyệt tới form trên GitHub hoặc trang báo lỗi')
-        has('en', 'the report page (to send privately, without an account)')
-        has('vi', 'trang báo lỗi (gửi riêng, không cần tài khoản)')
-        self.assertNotIn('a private form there is coming soon', texts['en'])
-        self.assertNotIn('form gửi riêng ở trang đó sắp có', texts['vi'])
-        has('en', 'Nothing is posted until you press the send button there; the technical details shown in the window '
-                  'travel in the link your browser opens.')
-        has('vi', 'Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường '
-                  'dẫn trình duyệt mở.')
+        # gửi trong app (20/12, SPEC_FEEDBACK.md): cửa sổ nhỏ có nút Gửi (tới thẳng tác giả), liên kết báo công khai trên GitHub;
+        # trang báo lỗi / form gửi riêng (Tally) đã bỏ
+        has('en', 'they open a small window where you write and press **Send** (it goes straight to the developer, not public), '
+                  'or use the link to report publicly on GitHub.')
+        has('vi', 'chúng mở một cửa sổ nhỏ để bạn viết rồi bấm **Gửi** (đi thẳng tới tác giả, không công khai), hoặc dùng liên '
+                  'kết để báo công khai trên GitHub.')
+        has('en', 'Nothing is sent until you press **Send**.')
+        has('vi', 'Chưa có gì được gửi cho tới khi bạn bấm **Gửi**.')
         for lang, text in texts.items():
-            self.assertNotIn('nothing is sent until', text.lower(), lang)
-            self.assertNotIn('chưa có gì được gửi', text.lower(), lang)
+            for old in ('the report page', 'trang báo lỗi', 'send privately', 'gửi riêng', 'coming soon', 'sắp có'):
+                self.assertNotIn(old, text, lang)
         # chỉ số phụ còn thiếu đến ở các lần roll cuối (score.expected_subs)
         has('en', 'a Heroic item its 4th substat at +12, a Rare item its 3rd at +9 and its 4th at +12')
         has('vi', 'đồ Heroic có chỉ số phụ thứ 4 ở +12, đồ Rare có chỉ số thứ 3 ở +9 và thứ 4 ở +12')

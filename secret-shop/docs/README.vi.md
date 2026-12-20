@@ -129,7 +129,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
 **Báo lỗi:** dùng nút con bọ ở góc trên bên phải ([SUPPORT.vi.md](../../docs/SUPPORT.vi.md)). Secret Shop gửi kèm cỡ cửa sổ game
-hoặc màn hình giả lập, cách tool chụp màn hình và bấm, lý do dừng của lần chạy gần nhất; **Tạo file** thêm phần tự kiểm tra, cài
+hoặc màn hình giả lập, cách tool chụp màn hình và bấm, lý do dừng của lần chạy gần nhất; file báo lỗi thêm phần tự kiểm tra, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Số serial của điện thoại thật nối qua ADB được thay bằng `<device>`. Tool luôn lưu
 ảnh quanh mỗi lần mua và refresh, cùng ngay trước lỗi, vào `logs/diag/` (5 lần chạy gần nhất); ảnh chỉ vào file báo lỗi khi bạn
 tích *Kèm ảnh chụp game*, vì ảnh có thể hiện tên trong game của bạn.
