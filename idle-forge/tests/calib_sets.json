@@ -7,8 +7,8 @@
   "rec_b_<index>, rec_c_<index> in R, picked by the number in the name (index % step).",
   "17/12/2026: the 15-size BlueStacks sets of _incoming_20261217 merged into the native folder (old sets of the same",
   "tool state moved to _calib_quarantine; table: _calib_quarantine/merge_20261217.csv; rows appended to RENAMES.csv).",
-  "Two 1920x1080 Promotion Challenge series went to R as recordings rec_d_<index> (countdown 3-2-1, START, battle,",
-  "success popup opening) and rec_e_<index> (after Confirm); nothing reads them yet. The opening frames",
+  "Two 1920x1080 Promotion Challenge recordings (rec_d, rec_e) were deleted 19/12 (owner): nothing read them and",
+  "every state they showed is in a kept set. The opening frames",
   "challenge_popup_opening / challenge_failed_opening left 'challenge_1280' (owner: opening frames not needed)."
  ],
  "folders": {

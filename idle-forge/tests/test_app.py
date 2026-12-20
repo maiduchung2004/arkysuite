@@ -24,7 +24,7 @@ import string
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 import _common      # trước app / forge: dữ liệu tạm (cả %LOCALAPPDATA%), chặn game thật, phím tắt / âm báo giả
 from _common import SETTINGS, report
@@ -97,8 +97,6 @@ def used_keys():
                 keys.update(strings(node.args[0]))
             elif name in ('_tr', 'number_row', 'add_check', 'add_switch', 'section') and len(node.args) >= 2:
                 keys.update(strings(node.args[1]))
-            elif name == 'help_button' and len(node.args) >= 3:
-                keys.update(strings(node.args[1]) + strings(node.args[2]))
     keys.update('st_' + s for s in app.STATUS)
     keys.update('card_' + c for c in app.CARDS)
     keys.update(k for _, k, _ in app.HISTORY_COLUMNS)
@@ -141,7 +139,6 @@ def texts(a):
     walk(a.root)
     out['tabs'] = [a.tabs.tab(i, 'text') for i in range(2)]
     out['headings'] = [a.history.heading(n, 'text') for n, _, _ in app.HISTORY_COLUMNS]
-    out['tip_set_size'] = a.apply_tip.text
     out['tips'] = [tip.text for tip, _ in a._tips]
     out['log'] = a.log_box.get('1.0', 'end')
     return out
@@ -171,7 +168,7 @@ def retranslate_checks(results):
 
 class FakeBot:
     """Bot giả có đủ trường app.py đọc; thread giả sống tới khi finish_run()."""
-    def __init__(self, window, cfg, on_log=None, on_update=None):
+    def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None):
         self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
         self.stops = []
         self.sold, self.upgrades, self.fevers, self.challenges, self.missions, self.requests = 2, 5, 1, 0, 3, 4
@@ -385,8 +382,8 @@ def settings_checks(results):
                     f'{first!r} {ok} {data.get("sell_at")!r} {data.get("sell_at_default30")!r} {reopened}'))
 
     a = open_app('vi', bogus_field=1, window_size=[123, 45], theme_unused=True)
-    results.append(('settings.json có trường lạ / cỡ lạ vẫn mở được, cỡ về mặc định',
-                    tuple(a.cfg.window_size) == forge.DEFAULT_SIZE and a.cfg.language == 'vi', str(a.cfg.window_size)))
+    results.append(('settings.json có trường lạ / window_size cũ vẫn mở được, trường cũ bị bỏ qua',
+                    not hasattr(a.cfg, 'window_size') and a.cfg.language == 'vi', str(a.cfg)))
     a.root.destroy()
 
 
@@ -692,6 +689,49 @@ def check(results, name, fn):
     results.append((name, bool(ok), str(detail)))
 
 
+def adv_head_checks(results):
+    a = open_app('en')
+    try:
+        adv = a.advanced
+        packed = [str(w) for w in adv.head.pack_slaves()]
+        INFOS.clear()
+        adv.info.invoke()
+        check(results, 'Nâng cao: ⓘ ngay sau tiêu đề, bấm ⓘ hiện giải thích và không gập / mở mục',
+              lambda: (adv.info is not None and packed.index(str(adv.info)) == packed.index(str(adv.label)) + 1
+                       and len(INFOS) == 1 and INFOS[0][0] == i18n.STRINGS['title_tap_help']['en']
+                       and adv.opened is False, f'{packed} {INFOS}'))
+        offset = [w for w, k, _ in a._texts if k == 'opt_tap_offset'][0]
+        check(results, 'dòng Vị trí bấm ngẫu nhiên: không còn ⓘ (cha là thân mục Nâng cao)',
+              lambda: (str(offset.master) == str(adv.body), str(offset.master)))
+        keys = [k for _, k, _ in a._texts]
+        combos = []
+
+        def walk(w):
+            for c in w.winfo_children():
+                if isinstance(c, ttk.Combobox):
+                    combos.append(c)
+                walk(c)
+        walk(adv.body)
+        check(results, 'Nâng cao: không còn dòng Cỡ game (không ô chọn cỡ, không nút Đổi), chỉ còn ô Ngôn ngữ',
+              lambda: (not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected') and 'size_label' not in keys
+                       and 'btn_set_size' not in keys and 'size_label' not in i18n.STRINGS
+                       and combos == [a.lang_box], str(combos)))
+        calls = []
+        a.window.minimized = lambda: False
+        a.find_window = lambda: None
+        for size in ((800, 600), (1500, 900)):
+            calls.clear()
+            a.window.client_size = lambda s=size: s
+            a.window.set_client_size = lambda w, h, shrink=False: calls.append((w, h, shrink))
+            a.write = lambda *x, **k: None
+            ok = a.ensure_game_size()
+            check(results, f'tự đổi cỡ lúc Bắt đầu: cửa sổ {size[0]}x{size[1]}',
+                  lambda: (ok and calls == [{(800, 600): (960, 540, True), (1500, 900): (1488, 837, True)}[size]],
+                           str(calls)))
+    finally:
+        a.root.destroy()
+
+
 def polish_checks(results):
     import ui_style
     check(results, 'công tắc trượt dùng ui_style.slide_switch, App không còn slide_switch riêng',
@@ -867,6 +907,7 @@ def main():
     safe(results, 'phím dừng', lambda: hotkey_checks(results))
     safe(results, 'cửa sổ chung', lambda: hub_checks(results))
     safe(results, 'Steam / Giả lập', lambda: emulator_checks(results))
+    safe(results, 'Nâng cao: ⓘ, Cỡ game', lambda: adv_head_checks(results))
     safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
     os.makedirs(os.path.join(forge.DIAG, 'run_20261208_120000'), exist_ok=True)
     open(os.path.join(_common.LOGS, '20261208_120000_unknown.png'), 'wb').write(b'png')

@@ -93,6 +93,15 @@ object Strings {
 
     fun stop(ctx: Context, reason: StopReason, args: List<String> = emptyList()): String = byKey(ctx, reason.key, args)
 
+    /** A finished run in the log (DONE line): the summary parts (`summary_*` strings) and the running time on one line. */
+    fun summaryLine(parts: List<String>, duration: String): String = (parts + duration).joinToString(" · ")
+
+    /** The last run under Open floating panel (SPEC 6.5): each summary part on its own line, then the running time and
+     *  the stop reason on the last line ([duration] null = not known: the reason alone). The parts are whole groups
+     *  (spent / bought, work / events), so no line starts or ends with a " · " the way a wrapped line did. */
+    fun lastRunText(parts: List<String>, duration: String?, reason: String): String =
+        (parts + listOfNotNull(duration, reason).joinToString(" · ")).joinToString("\n")
+
     /** dur_hm / dur_ms / dur_s like the PC tool. */
     fun duration(ctx: Context, ms: Long): String {
         val s = (ms / 1000).coerceAtLeast(0)

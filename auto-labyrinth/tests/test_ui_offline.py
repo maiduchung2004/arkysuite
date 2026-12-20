@@ -1,6 +1,7 @@
 """Headless Auto Labyrinth UI state contracts; no Tk, Win32 or game imports."""
 
 import ast
+import sys
 from pathlib import Path
 from queue import Empty, Queue
 from types import SimpleNamespace
@@ -110,7 +111,7 @@ def control(*methods):
     ui.render = Mock()
     ui.root = SimpleNamespace(after=Mock())
     ui.msgs = Queue()
-    for key in ('find_btn', 'start_btn', 'pause_btn', 'stop_btn', 'apply_btn', 'action_reason', 'win_label'):
+    for key in ('find_btn', 'start_btn', 'pause_btn', 'stop_btn', 'action_reason', 'win_label'):
         setattr(ui, key, Button())
     return ui
 
@@ -200,8 +201,7 @@ class ActionStateTests(unittest.TestCase):
                 ui.window_status = (status, None)
                 ui.hub.blocked = blocked
                 ui.update_actions()
-                for btn in (ui.start_btn, ui.apply_btn):
-                    self.assertEqual(btn.cget('state'), start_state)
+                self.assertEqual(ui.start_btn.cget('state'), start_state)
                 self.assertEqual(ui.find_btn.cget('state'), find_state)
                 self.assertEqual(ui.action_reason.cget('text'), reason)
 
@@ -215,21 +215,45 @@ class ActionStateTests(unittest.TestCase):
             with self.subTest(state=state):
                 ui.state = state
                 ui.update_actions()
-                for btn in (ui.start_btn, ui.apply_btn, ui.find_btn):
+                for btn in (ui.start_btn, ui.find_btn):
                     self.assertEqual(btn.cget('state'), 'disabled')
                 self.assertEqual(ui.pause_btn.cget('state'), pause_state)
                 self.assertEqual(ui.stop_btn.cget('state'), stop_state)
 
 
-    def test_manual_size_cannot_touch_the_window_while_busy_or_hub_blocks(self):
-        ui = control('apply_window_size')
-        ui.window = Mock()
-        for state, hub_allowed in (('running', True), ('recording', True), ('stopping', True), ('idle', False)):
-            with self.subTest(state=state, hub_allowed=hub_allowed):
-                ui.state = state
-                ui.hub_allows_game_action = Mock(return_value=hub_allowed)
-                self.assertFalse(ui.apply_window_size())
-                self.assertEqual(ui.window.mock_calls, [])
+    def test_game_size_row_is_gone_and_start_resizes_by_itself(self):
+        src = APP.read_text(encoding='utf-8')
+        for gone in ('apply_btn', 'apply_tip', 'apply_window_size', 'btn_set_size', 'tip_set_size', 'size_applied'):
+            self.assertNotIn(gone, src)
+        texts = APP.with_name('i18n.py').read_text(encoding='utf-8')
+        for key in ('btn_set_size', 'tip_set_size', 'size_applied'):
+            self.assertNotIn(key, texts)
+        for gone in ('size_box', 'on_size_selected', 'WINDOW_SIZES', 'size_label', 'window_size'):
+            self.assertNotIn(gone, src.replace('self.emu.window_size', ''))
+        self.assertNotIn("'size_label'", texts)
+        self.assertIn('ensure_game_size', src)
+        self.assertIn('auto_size', src)
+
+    def test_old_settings_with_window_size_still_load(self):
+        laby_src = APP.with_name('laby.py').read_text(encoding='utf-8')
+        self.assertNotIn('window_size', laby_src)
+        self.assertNotIn('WINDOW_SIZES', laby_src)
+
+    def test_ensure_game_size_uses_auto_size(self):
+        sys.path.insert(0, str(APP.parents[1] / 'shared'))
+        import steam_window as steam
+        for client, expected in (((800, 600), (960, 540)), ((1500, 900), (1488, 837))):
+            with self.subTest(client=client):
+                ui = load_controller('ensure_game_size', auto_size=steam.auto_size, MIN_SHARP_W=960, MIN_CONTENT_W=720,
+                                     needs_resize=steam.needs_resize)
+                ui.window = Mock()
+                ui.window.minimized.return_value = False
+                ui.window.client_size.side_effect = [client, expected]
+                ui.window.set_client_size.return_value = None
+                ui.find_window = Mock()
+                ui.write = Mock()
+                self.assertTrue(ui.ensure_game_size())
+                ui.window.set_client_size.assert_called_once_with(*expected, shrink=True)
 
     def test_launch_checks_automatic_game_size_before_starting_bot(self):
         ui = control('start', 'ready_window')
@@ -347,8 +371,7 @@ class ActionStateTests(unittest.TestCase):
     def test_ready_game_allows_start_and_resize(self):
         ui = control('action_status', 'update_actions')
         ui.update_actions()
-        for btn in (ui.start_btn, ui.apply_btn):
-            self.assertEqual(btn.cget('state'), 'normal')
+        self.assertEqual(ui.start_btn.cget('state'), 'normal')
 
 
 class FirstReleaseCardTests(unittest.TestCase):
@@ -367,13 +390,14 @@ class FirstReleaseCardTests(unittest.TestCase):
         self.assertTrue(calls['route_scope'].startswith('ttk.Label(sec, '))
         self.assertIn("s.configure('Wip.TLabel'", ast.unparse(app_method('apply_theme')))
 
-    def test_game_card_uses_emulator_source_and_steam_size_row_lives_in_steam_advanced(self):
+    def test_game_card_uses_emulator_source_and_steam_advanced_has_no_size_row(self):
         source = ast.unparse(app_method('__init__'))
         self.assertIn('self.emu = EmulatorSource(', source)
         self.assertIn('adb_cls=emu_window_class', source)
         self.assertIn('self.emu.build_game_card(sec)', source)
         self.assertIn('self.steam_adv, self.emu_adv, _ = self.emu.build_adv_frames(adv)', source)
-        self.assertIn("row = ttk.Frame(self.steam_adv, style='CardInner.TFrame')", source)
+        self.assertNotIn('ttk.Frame(self.steam_adv', source)
+        self.assertNotIn('ttk.Combobox(self.steam_adv', source)
 
     def test_emulator_class_falls_back_while_laby_has_none(self):
         module = app_tree()

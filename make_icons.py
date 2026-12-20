@@ -1,7 +1,8 @@
 """Dựng biểu tượng tool từ hình của game và glyph Labyrinth, giữ nguyên màu và bóng như ở sảnh (assets/glyphs, xem SOURCE.md): "??" của Secret
 Shop (vẽ lại thành SVG để nét ở mọi cỡ), nút Battle, nút Arena, biểu tượng trang bị và búa với đe của Idle Forge (SVG). Hình được cắt sát, đặt khít lưới điểm
 ảnh, thu nhỏ rồi làm nét nhẹ theo từng cỡ. Ghi assets/{shop,repeat,draft,gear,forge,labyrinth}_{n}.png và bản cho giao diện sáng
-{tên}_light_{n}.png: thêm bóng đậm (màu bóng của game) để hình bạc không bị nhạt trên nền sáng.
+{tên}_light_{n}.png: bỏ bóng sẵn có của hình gốc (mỗi hình đậm nhạt khác nhau) rồi thêm cùng một bóng cho cả 6 hình, để hình bạc
+không bị nhạt trên nền sáng và các tool đậm nhạt như nhau (mức bóng chọn để Auto Repeat Battle trông như trước).
 Cần OpenCV và Edge (dựng SVG): draft-helper/.venv/Scripts/python.exe make_icons.py"""
 import os
 import re
@@ -16,7 +17,8 @@ SIZES = (16, 20, 24, 28, 32, 40, 48)
 TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth')
 SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}   # unsharp mask sau khi thu nhỏ: cỡ nhỏ mạnh hơn
 PAD = 3                                         # lề trong suốt quanh hình để bóng giao diện sáng không bị cắt ở viền
-SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.45       # BGR: xám xanh đậm như bóng "??" ở sảnh; bóng nhẹ cho giao diện sáng
+SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.84       # BGR: xám xanh đậm như bóng "??" ở sảnh; một mức chung cho giao diện sáng
+HALO = 0.01                                     # bản sáng giữ phần hình trong HALO x cạnh dài quanh phần sáng, bỏ bóng sẵn có ngoài đó
 
 
 def source(name):
@@ -32,6 +34,17 @@ def source(name):
     im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     im[..., :3] *= im[..., 3:] / 255
     return im
+
+
+def without_halo(picture):
+    """Bỏ bóng sẵn có quanh hình (phần tối ở ngoài phần sáng, rộng hẹp đậm nhạt khác nhau giữa các hình), giữ nét tối bên trong."""
+    a = picture[..., 3] / 255
+    lum = (picture[..., :3] / np.maximum(a[..., None], 1e-3)).mean(axis=2)
+    bright = ((a > 0.5) & (lum > 110)).astype(np.uint8)
+    r = max(1, round(HALO * max(picture.shape[:2])))
+    keep = cv2.dilate(bright, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(np.float32)
+    # giữ nguyên khung ảnh gốc (không cắt lại sát hình): hình bản sáng thu nhỏ đúng tỉ lệ như bản tối, không to hơn
+    return picture * np.clip(cv2.GaussianBlur(keep, (0, 0), max(0.5, r / 3)), 0, 1)[..., None]
 
 
 def icon(picture, n, light=False):
@@ -61,6 +74,7 @@ def icon(picture, n, light=False):
 if __name__ == '__main__':
     for name in TOOLS:
         picture = source(name)
+        plain = without_halo(picture)
         for n in SIZES:
             cv2.imencode('.png', icon(picture, n))[1].tofile(os.path.join(HERE, 'assets', f'{name}_{n}.png'))
-            cv2.imencode('.png', icon(picture, n, light=True))[1].tofile(os.path.join(HERE, 'assets', f'{name}_light_{n}.png'))
+            cv2.imencode('.png', icon(plain, n, light=True))[1].tofile(os.path.join(HERE, 'assets', f'{name}_light_{n}.png'))

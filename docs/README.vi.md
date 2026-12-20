@@ -84,8 +84,12 @@ cài đặt bị hạn chế** (ứng dụng cũng hướng dẫn các bước n
 
 ## Dữ liệu của bạn và mạng
 
-Không tài khoản, không gửi số liệu sử dụng, không quảng cáo. Arkysuite không đọc bộ nhớ, file hay lưu lượng mạng của game. Cài đặt,
-log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
+Không tài khoản, không quảng cáo. Thống kê sử dụng tự nguyện **mặc định tắt** (kể cả khi nâng cấp). Nếu bạn chủ động bật *Gửi thống
+kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
+nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản qua HTTPS tới dịch vụ Cloudflare
+Workers/D1 của tác giả (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
+thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch. Arkysuite không đọc bộ nhớ, file hay
+lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
 hoặc bằng **Báo khi có bản mới** trong menu ứng dụng) và khi bạn chọn *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet:

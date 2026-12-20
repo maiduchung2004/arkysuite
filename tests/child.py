@@ -129,7 +129,7 @@ elif key == 'auto-repeat-battle':
         runs_done = leif_used = 0
         outcome, result = 'stopped', ''
 
-        def __init__(self, window, cfg, on_log=None, on_update=None):
+        def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None):
             self.cfg, self.thread, self.running = cfg, self, False
 
         def start(self):
@@ -168,7 +168,7 @@ elif key == 'idle-forge':
         sold = upgrades = fevers = challenges = 0
         outcome, result, screen_name = 'stopped', '', ''
 
-        def __init__(self, window, settings, on_log=None, on_update=None, vision=None):
+        def __init__(self, window, settings, on_log=None, on_update=None, vision=None, on_activity=None):
             self.settings, self.thread, self.running = settings, self, False
 
         def start(self):
@@ -215,7 +215,7 @@ elif key == 'auto-labyrinth':
         battles = steps = 0
         morale = outcome = result = None
 
-        def __init__(self, window, settings, on_log=None, on_update=None, vision=None):
+        def __init__(self, window, settings, on_log=None, on_update=None, vision=None, on_activity=None):
             self.settings, self.thread, self.running = settings, self, False
 
         def start(self):

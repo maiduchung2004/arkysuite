@@ -34,6 +34,7 @@ import i18n
 import record
 import report
 import stove
+import usage_stats
 import watch
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
@@ -313,6 +314,7 @@ class App:
     def __init__(self, root, video=None, speed=1.0, out=watch.OUT, settings=SETTINGS, owned=advisor.OWNED, record_db=record.DB,
                  update_state=UPDATE_STATE, start=True, speed_file=SPEED):
         self.root, self.settings_path, self.owned_path = root, settings, owned
+        self.video = video
         self.record_db, self.update_state, self.speed_file = record_db, update_state, speed_file
         self.cfg = load_settings(settings)
         self.hub = root if isinstance(root, EmbeddedRoot) else None       # đang nằm trong cửa sổ chung Arkysuite
@@ -981,6 +983,10 @@ class App:
         self.kind = v['kind']
         self.advice.render(v, c, pairs=self.cfg['compact'])
         self.pairs.render(v, c)
+        if (live is not None and self.video is None and self.adviser is not None
+                and v.get('kind') != 'wait' and v.get('rows')
+                and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):
+            usage_stats.record('draft-helper', 'steam')
 
     def warm_icons(self, todo=None):
         """Dựng dần ảnh tướng của cửa sổ chọn tướng và tab My heroes, mỗi lần khoảng 8 ms, để lần bấm đầu tiên cũng mở ngay."""

@@ -1000,9 +1000,10 @@ class IconBar:
 
 class Expander:
     """Mục gập / mở (mặc định gập) trong một khung: dòng "▸ <chữ>", bấm để hiện / ẩn `body`. Tool tự đặt chữ cho
-    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm."""
+    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm. `info`: việc của nút ⓘ (info_button) ngay sau chữ, vd
+    giải thích các tuỳ chọn bên trong (bấm ⓘ không gập / mở); `lang`: hàm trả về ngôn ngữ cho chú thích của nút đó."""
 
-    def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame'):
+    def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame', info=None, lang=lambda: 'en'):
         self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
         self.head = ttk.Frame(parent, style=inner, cursor='hand2')
         self.head.pack(fill='x', pady=(skin.px(8), 0))
@@ -1010,6 +1011,9 @@ class Expander:
         self.arrow.pack(side='left')
         self.label = ttk.Label(self.head, style='Link.TLabel')
         self.label.pack(side='left', padx=(skin.px(4), 0))
+        self.info = info_button(self.head, skin, info, lang) if info else None
+        if self.info:
+            self.info.pack(side='left', padx=(skin.px(4), 0))
         self.body = ttk.Frame(parent, style=inner)
         for widget in (self.head, self.arrow, self.label):
             widget.bind('<Button-1>', lambda e: self.toggle())
@@ -1033,10 +1037,11 @@ class Expander:
 
 class Placeholder:
     """Chữ mờ trong ô nhập khi ô trống và không đang gõ (ví dụ "no limit"); không đụng tới nội dung ô.
-    Gọi refresh() sau khi khoá / mở ô (nền chữ theo nền ô)."""
+    Gọi refresh() sau khi khoá / mở ô (nền chữ theo nền ô). `off`: hàm trả về True khi ô bị tắt theo tuỳ chọn của nó
+    (vd bỏ tích món, tắt mua bằng Leif): giới hạn không dùng tới nên ẩn chữ; ô chỉ khoá lúc đang chạy thì chữ vẫn hiện."""
 
-    def __init__(self, entry, var, text=''):
-        self.entry, self.var = entry, var
+    def __init__(self, entry, var, text='', off=None):
+        self.entry, self.var, self.off = entry, var, off     # off(): True khi ô bị tắt theo tuỳ chọn -> không hiện chữ
         self.hint = ttk.Label(entry, text=text, style='Hint.TLabel', cursor='xterm')
         self.hint.bind('<Button-1>', lambda e: entry.instate(['disabled']) or entry.focus_set())     # ô khoá: không vào gõ
         var.trace_add('write', lambda *a: self.refresh())
@@ -1049,7 +1054,7 @@ class Placeholder:
             typing = self.entry.focus_get() is self.entry
         except (KeyError, tk.TclError):         # focus_get lỗi khi tiêu điểm nằm ở cửa sổ thả xuống của ô chọn
             typing = False
-        if self.var.get() or typing:
+        if self.var.get() or typing or (self.off and self.off()):
             self.hint.place_forget()
             return
         self.hint.configure(style='HintOff.TLabel' if self.entry.instate(['disabled']) else 'Hint.TLabel')

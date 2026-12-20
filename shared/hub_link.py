@@ -181,6 +181,9 @@ class EmbeddedRoot(tk.Tk):
                 self.on_topmost(self.topmost)
             if 'blocked' in message:
                 self.blocked = message['blocked']
+            if message.get('usage_stats') is False:
+                import usage_stats
+                usage_stats.cancel_pending()
             if message.get('close'):
                 self.gone = 'gone' in message           # không còn ai để hỏi lại
                 if self._on_close() is False:

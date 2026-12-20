@@ -1,7 +1,8 @@
 # Tool icon sources
 
 Pictures from *Epic Seven*, kept with their own colours and shadows as in the game lobby. `make_icons.py` turns them into the
-tool icons (`assets/{shop,repeat,draft,gear,forge,labyrinth}_{n}.png`, 16 to 48 px).
+tool icons (`assets/{shop,repeat,draft,gear,forge,labyrinth}_{n}.png`, 16 to 48 px). The light-theme icons (`*_light_{n}.png`) drop
+the baked-in shadow around each picture and all get the same shadow, so the six icons look equally dark on a light background.
 
 | File | From the game | Tool |
 | --- | --- | --- |

@@ -259,8 +259,6 @@ MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 MIN_SHARP_W = 960
-WINDOW_SIZES = [(960, 540), (1024, 576), (1280, 720), (1600, 900), (1920, 1080)]
-DEFAULT_SIZE = (1280, 720)
 TAP_DELAY = (0.10, 0.20)
 TAP_JITTER = 0.15
 TAP_HOLD = (0.10, 0.20)
@@ -1013,7 +1011,6 @@ class Settings:
     battle_timeout_min: float = 10.0     # một trận lâu hơn ngần ấy phút thì dừng
     stop_hotkey: str = 'f10'
     theme: str = 'light'
-    window_size: tuple = DEFAULT_SIZE
     pin_game: bool = False
     tap_delay: bool = False
     tap_offset: bool = False
@@ -1053,12 +1050,14 @@ class Settings:
 
 # ================================================================== Bot
 class LabyrinthBot:
-    def __init__(self, window, settings: Settings, on_log=None, on_update=None, vision=None):
+    def __init__(self, window, settings: Settings, on_log=None, on_update=None, vision=None, on_activity=None):
         self.win = window
         self.cfg = settings
         self.vision = vision or Vision()
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
+        self._on_activity = on_activity
+        self._activity_day = None
         self._stop = threading.Event()
         self.thread = None
         self.battles = 0
@@ -1838,6 +1837,18 @@ class LabyrinthBot:
         else:
             self.act(at, still, what, before_click=verify_fresh)
 
+    def _mark_activity(self):
+        if not self._on_activity:
+            return
+        today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 7 * 3600))
+        if self._activity_day == today:
+            return
+        self._activity_day = today
+        try:
+            self._on_activity('emulator' if getattr(self.win, 'via_adb', False) else 'steam')
+        except Exception:
+            pass
+
     def _finish(self):
         """Đã về màn chọn Area sau CLEAR / MVP: kết quả của lượt (theo việc đã Retry / bấm Leave, không theo số trận thua:
         một trận thua có thể đếm hai lần khi nhóm đi thẳng vào trận cũ)."""
@@ -1915,6 +1926,7 @@ class LabyrinthBot:
                     team_loading_until, team_loading_screen = None, None
                     self.trace(f'confirmed entry on {s}')
                     self.log(t('log_entered'))
+                    self._mark_activity()
                 else:
                     team_loading_screen = s
                     time.sleep(LOOP_SLEEP)
@@ -2032,14 +2044,17 @@ class LabyrinthBot:
                         battle_auto_streak = 0
             elif s == 'explore' and self.exiting:
                 self.entered = True
+                self._mark_activity()
                 self.head_for_exit(img)
             elif s == 'explore' and self.entry_check:
                 self.entry_check = False
                 self.entered = True
+                self._mark_activity()
                 self.entry_auto_on()
                 still_since = time.time()
             elif s == 'explore':
                 self.entered = True
+                self._mark_activity()
                 if time.time() - self.auto_checked >= AUTO_CHECK_EVERY:
                     self.auto_checked = time.time()
                     self.set_auto(True)                 # Auto bật: game tự đi tới ngã rẽ kế

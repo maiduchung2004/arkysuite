@@ -11,7 +11,7 @@ import java.net.URL
 
 /**
  * Checks GitHub public releases for a newer Android APK release (ignores PC-only releases without .apk assets).
- * Supports both `android-vX.Y.Z` and `vX.Y.Z` tags as long as the release attaches an `.apk`. No telemetry.
+ * Supports both `android-vX.Y.Z` and `vX.Y.Z` tags as long as the release attaches an `.apk`. Optional usage stats are handled separately in `UsageStats.kt` (off by default).
  */
 object UpdateChecker {
     const val REPO_URL = "https://github.com/maiduchung2004/arkysuite"

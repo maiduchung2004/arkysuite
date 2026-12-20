@@ -29,6 +29,7 @@ from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
 import report                                       # noqa: E402  (Báo lỗi / Góp ý: chỉ dùng thư viện có sẵn)
 import support                                      # noqa: E402
+import usage_stats                                  # noqa: E402
 from flat_menu import FlatMenu                      # noqa: E402
 from report import log_tail, mix, rgb, version_tuple    # noqa: E402  (tests gọi hub.<tên>)
 
@@ -94,6 +95,7 @@ STRINGS = {
                            'Open the download page instead?',
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
     'menu_updates': {'en': 'Notify me of updates', 'vi': 'Báo khi có bản mới'},
+    'menu_usage_stats': {'en': 'Share usage statistics', 'vi': 'Gửi thống kê sử dụng'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
     'menu_close_tray': {'en': 'Close to notification area', 'vi': 'Đóng xuống khay hệ thống'},
@@ -253,7 +255,7 @@ class Page:
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
         self.mark.pack(side='left', fill='y')
-        # Hình của game (make_icons.py); bản _light_ có bóng đậm hơn cho giao diện sáng, thiếu thì dùng chung bản tối
+        # Hình của game (make_icons.py); bản _light_ có chung một mức bóng cho giao diện sáng, thiếu thì dùng chung bản tối
         dark = hub.load_icon(icon)
         self.icons = {'dark': dark, 'light': hub.load_icon(icon.replace('_{}', '_light_{}')) or dark}
         self.image = tk.Label(self.row, image=self.icons[hub.cfg['theme']], bd=0, width=hub.px(34))
@@ -409,6 +411,7 @@ class Hub:
         # Góc dưới danh sách: số phiên bản (bấm vào: bật / tắt báo bản mới), trên đó Arky; có bản mới thì Arky nói trong bong bóng
         # thoại: một dòng, một nút Download, × để ẩn tới bản sau. Tin không gấp nên không chặn, không hiện hộp thoại
         self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.usage_var = tk.BooleanVar(root, usage_stats.is_enabled(DATA))
         self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
         self.manual, self.manual_job = None, None   # Kiểm tra bản cập nhật (menu dưới Arky): 'checking' / 'latest' / 'news'
         self.lang_var = tk.StringVar(root, self.cfg['language'])
@@ -629,6 +632,7 @@ class Hub:
         menu.add_cascade(label=t('menu_language'), menu=languages)
         menu.add_checkbutton(label=t('menu_close_tray'), variable=self.tray_var, command=self.toggle_close_tray)
         menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
+        menu.add_checkbutton(label=t('menu_usage_stats'), variable=self.usage_var, command=self.toggle_usage_stats)
         menu.add_separator()
         menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
         menu.tk_popup(event.x_root, event.y_root)
@@ -734,6 +738,21 @@ class Hub:
         self.cfg['updates'] = self.check_var.get()
         self.save()
         self.check_updates()
+
+    def toggle_usage_stats(self, ask=None):
+        if self.usage_var.get():
+            self.usage_var.set(False)
+            accepted = (ask or usage_stats.ask_consent)(self.root, self.colors, self.cfg['language'])
+            if accepted:
+                usage_stats.set_enabled(True, DATA)
+                self.usage_var.set(True)
+                for p in self.pages:
+                    p.send(usage_stats=True)
+        else:
+            usage_stats.set_enabled(False, DATA)
+            self.usage_var.set(False)
+            for p in self.pages:
+                p.send(usage_stats=False)
 
     # ------------------------------------------------------------ chọn và mở tool
     def select(self, page):

@@ -880,10 +880,10 @@ class HubTest(unittest.TestCase):
             h.set_language(lang)
             items, _ = self.menu(got)
             self.assertEqual([kind for kind, _ in items], ['command', 'separator', 'cascade', 'checkbutton', 'checkbutton',
-                                                           'separator', 'command'])
+                                                           'checkbutton', 'separator', 'command'])
             self.assertEqual([label for _, label in items if label], [
                 hub.t('menu_checklist'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
-                hub.t('menu_check')])
+                hub.t('menu_usage_stats'), hub.t('menu_check')])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
                               'Open the download page', 'Mở trang tải về'} & {label for _, label in items}, items)
             h.open_report('bug')                                                    # Báo lỗi
@@ -1263,8 +1263,9 @@ class IconTest(unittest.TestCase):
             light = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_light_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             self.assertEqual(dark.shape, (34, 34, 4))
             self.assertEqual(light.shape, (34, 34, 4))
-            dy, dx = np.nonzero(dark[..., 3] > 160)
-            ly, lx = np.nonzero(light[..., 3] > 160)
+            # khung của phần sáng của hình (không tính bóng, bản sáng có bóng riêng đậm hơn)
+            dy, dx = np.nonzero((dark[..., 3] > 160) & (dark[..., :3].mean(axis=2) > 110))
+            ly, lx = np.nonzero((light[..., 3] > 160) & (light[..., :3].mean(axis=2) > 110))
             dw, dh = int(dx.max() - dx.min() + 1), int(dy.max() - dy.min() + 1)
             lw, lh = int(lx.max() - lx.min() + 1), int(ly.max() - ly.min() + 1)
             self.assertGreaterEqual(lw, dw)
@@ -1273,6 +1274,29 @@ class IconTest(unittest.TestCase):
             self.assertLessEqual(lh - dh, 2)
             border_max = int(max(light[0, :, 3].max(), light[-1, :, 3].max(), light[:, 0, 3].max(), light[:, -1, 3].max()))
             self.assertLessEqual(border_max, 55)
+
+    def test_light_tool_icons_have_the_same_shadow(self):
+        """Bản sáng của 6 biểu tượng tool có bóng quanh hình đậm nhạt như nhau (so với Auto Repeat Battle): độ tối của vành
+        3 px ngoài phần sáng của hình, chia cho chu vi, trên nền sáng ở cỡ 48 nằm trong 0,6-1,4 lần của Auto Repeat Battle."""
+        import cv2
+        import numpy as np
+        bg = np.array((246, 242, 245), np.float32)
+
+        def shadow(tool):
+            im = cv2.imdecode(np.fromfile(os.path.join(hub.HERE, 'assets', f'{tool}_light_48.png'), np.uint8),
+                              cv2.IMREAD_UNCHANGED).astype(np.float32)
+            a = im[..., 3:] / 255
+            lum = (im[..., :3] * a + bg * (1 - a)).mean(axis=2)
+            shape = ((a[..., 0] > 0.5) & (im[..., :3].mean(axis=2) > 110)).astype(np.uint8)
+            ring = (cv2.dilate(shape, np.ones((7, 7), np.uint8)) > 0) & (shape == 0)
+            edge = (cv2.dilate(shape, np.ones((3, 3), np.uint8)) > 0) & (shape == 0)
+            return float((bg.mean() - lum)[ring].sum() / edge.sum())
+
+        want = shadow('repeat')
+        for tool in ('shop', 'draft', 'gear', 'forge', 'labyrinth'):
+            with self.subTest(tool=tool):
+                self.assertGreaterEqual(shadow(tool), want * 0.6)
+                self.assertLessEqual(shadow(tool), want * 1.4)
 
     def test_sidebar_hover_stable_across_child_widgets(self):
         """Di chuột giữa các thành phần con trong cùng một dòng tool không làm mất hiệu ứng hover."""
@@ -1348,16 +1372,18 @@ class FrozenTest(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_guards.py (chốt chặn
-    cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android, độ tương phản) và tests/test_base_layout.py (bố cục khung
-    chuẩn, shared/base_layout.py), sau các test ở đây."""
+    cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android, độ tương phản), tests/test_base_layout.py (bố cục khung
+    chuẩn, shared/base_layout.py) và tests/test_usage_stats.py (thống kê sử dụng tự nguyện), sau các test ở đây."""
     import test_base_layout
     import test_guards
     import test_report
     import test_theme
+    import test_usage_stats
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
     tests.addTests(loader.loadTestsFromModule(test_base_layout))
+    tests.addTests(loader.loadTestsFromModule(test_usage_stats))
     return tests
 
 

@@ -48,7 +48,9 @@ tasks.processResources { from(battleTemplates) }
 
 tasks.test {
     useJUnit()
-    providers.gradleProperty("bench").orNull?.let { systemProperty("arkysuite.bench", it) }
+    // the ShopReadTimingTest benchmark is not a pass/fail test: left out of the normal run (so it is not counted as a
+    // skipped test), run only with -Pbench
+    if (!providers.gradleProperty("bench").isPresent) filter { excludeTestsMatching("*ShopReadTimingTest") }
     maxHeapSize = "2g"
     // The calib parity classes take minutes each; 3 test JVMs share them out (no test writes a shared file)
     maxParallelForks = 3
@@ -71,6 +73,7 @@ tasks.test {
         "calibGameCommon" to fileTree("../../calib/game_common"),
         "appKotlinSources" to fileTree("../app/src") { include("**/*.kt") },
         "appColors" to fileTree("../app/src/main/res") { include("values*/colors.xml") },   // PaletteTest
+        "appStrings" to fileTree("../app/src/main/res") { include("values*/strings.xml") }, // AppScreensTest
     )
     for ((name, tree) in diskInputs) {
         inputs.files(tree).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE).optional()

@@ -22,7 +22,7 @@
     <string name="err_wrong_item_open">Popup mua không phải %1$s (khớp %2$s), bấm Hủy nhưng popup vẫn mở: hãy đóng nó bằng tay. Ảnh: %3$s</string>
     <string name="err_buy_popup_stuck">Bấm xác nhận mua nhưng popup không đóng (không bấm lại).</string>
     <string name="err_buy_unverified">Không xác nhận được giao dịch %1$s: vàng trước %2$s, sau %3$s, cần %4$s. Ảnh: %5$s</string>
-    <string name="log_bought">Đã mua %1$s (lần thứ %2$s).</string>
+    <string name="log_bought">Đã mua %1$s (#%2$s).</string>
     <string name="err_no_refresh_popup">Bấm Refresh nhưng không thấy popup xác nhận (ảnh: %1$s).</string>
     <string name="err_refresh_popup_stuck">Đã bấm Confirm nhưng popup refresh không đóng sau %1$ss (không bấm lại để tránh refresh 2 lần). Ảnh: %2$s</string>
     <string name="err_refresh_unverified">Không xác nhận được refresh: Skystone trước %1$s, sau %2$s, cần %3$s. Ảnh: %4$s</string>
@@ -30,7 +30,8 @@
     <string name="log_connection_lost_btn">Game mất kết nối tới server - chạm vào màn hình để kết nối lại rồi bấm lại.</string>
     <string name="log_reconnected">Game đã kết nối lại.</string>
     <string name="err_connection">Game mất kết nối với server (lỗi mạng / server của game, không phải của Arkysuite); đã chạm để kết nối lại nhưng không có kết quả. Hãy xem lại shop trước khi chạy tiếp. %1$s</string>
-    <string name="log_summary">Tổng kết: %1$s\u00A0refresh · %2$s\u00A0Skystone · %3$s\u00A0vàng · Covenant\u00A0%4$s · Mystic\u00A0%5$s · Friendship\u00A0%6$s · %7$s</string>
+    <string name="summary_refreshes_skystone_gold">Tổng kết: %1$s\u00A0refresh · %2$s\u00A0Skystone · %3$s\u00A0vàng</string>
+    <string name="summary_covenant_mystic_friendship">Covenant\u00A0%1$s · Mystic\u00A0%2$s · Friendship\u00A0%3$s</string>
     <string name="stop_user">Đã dừng theo yêu cầu.</string>
     <string name="err_no_targets">Chưa chọn vật phẩm cần mua.</string>
     <string name="log_started">Bắt đầu. Vàng: %1$s | Skystone: %2$s</string>
@@ -68,8 +69,8 @@
     <string name="hist_empty">Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.</string>
 
     <string name="risk_title">Trước khi bắt đầu</string>
-    <string name="risk_short">Không chính thức. Tự động hóa game có thể vi phạm điều khoản của Smilegate; bạn tự chịu rủi ro.</string>
-    <string name="risk_body">Arkysuite là tool do người chơi tự làm, không phải của Smilegate và không được Smilegate cho phép. Tự động hóa Epic Seven có thể vi phạm điều khoản dịch vụ của game và tài khoản có thể bị khóa. Arkysuite bấm với tốc độ bình thường như người (nhịp và vị trí bấm ngẫu nhiên là tuỳ chọn, mặc định tắt), dừng ngay khi gặp điều bất thường, và chỉ dùng mạng để kiểm tra bản mới trên GitHub. Điều đó KHÔNG làm tool khó bị phát hiện và KHÔNG bảo vệ tài khoản của bạn.</string>
+    <string name="risk_short">Tool không chính thức. Tự động hóa game có thể vi phạm điều khoản của Smilegate. Bạn tự chịu rủi ro.</string>
+    <string name="risk_body">Arkysuite do người chơi tự làm, <b>không phải của Smilegate và không được Smilegate cho phép</b>.\n\n• Tự động hóa Epic Seven có thể vi phạm điều khoản dịch vụ của game. <b>Tài khoản có thể bị khóa tạm thời hoặc vĩnh viễn.</b>\n• Arkysuite bấm với tốc độ bình thường như người (nhịp và vị trí bấm ngẫu nhiên là tuỳ chọn, mặc định tắt) và dừng ngay khi gặp điều bất thường.\n• Chỉ dùng mạng để kiểm tra bản mới trên GitHub; thống kê sử dụng chỉ gửi khi bạn chủ động bật.\n\n<b>Những điều trên KHÔNG giúp tool tránh bị phát hiện và KHÔNG bảo vệ tài khoản của bạn.</b></string>
     <string name="risk_accept">Tôi hiểu và chấp nhận rủi ro</string>
     <string name="btn_start_overlay">Mở bảng nổi</string>
     <string name="look_top_app">Ứng dụng đang mở: %1$s</string>
@@ -105,7 +106,6 @@
     <string name="btn_show_top_app">Xem ứng dụng đang mở</string>
     <string name="btn_share_diag">Chia sẻ lần chạy cuối</string>
     <string name="btn_delete_diag">Xoá dữ liệu chẩn đoán</string>
-    <string name="about_unofficial">Ứng dụng do người chơi phát triển, không liên kết với Smilegate.</string>
 
     <string name="onb_title_overlay">Hiển thị trên ứng dụng khác</string>
     <string name="onb_title_a11y">Bật quyền Trợ năng</string>
@@ -161,9 +161,7 @@
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
     <string name="tip_auto_dnd">Tuỳ chọn: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
-    <string name="sec_about">Giới thiệu</string>
     <string name="about_version">v%1$s</string>
-    <string name="about_license">GPLv3 · Chỉ dùng mạng để kiểm tra bản mới trên GitHub (tùy chọn). Không gửi dữ liệu theo dõi.</string>
     <string name="top_app_none">(chưa thấy ứng dụng nào: Trợ năng đang tắt hoặc chưa có ứng dụng nào mở từ khi bật)</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>
@@ -188,6 +186,10 @@
     <string name="cd_menu">Thêm tuỳ chọn</string>
     <string name="menu_check_updates">Kiểm tra bản cập nhật</string>
     <string name="menu_notify_updates">Báo khi có bản mới</string>
+    <string name="menu_usage_stats">Gửi thống kê sử dụng</string>
+    <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng. Khi bạn dùng tool, Arkysuite gửi mã ngẫu nhiên của bản cài, ngày, tên tool, nền tảng và phiên bản. Bạn có thể tắt bất cứ lúc nào.</string>
+    <string name="usage_stats_details">• Dữ liệu gửi: mã bản cài ngẫu nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, định danh phần cứng, ảnh chụp, log, nội dung nhập, số dư hay thao tác game.\n• Mục đích: biết tool, nền tảng và phiên bản nào đang được dùng.\n• Lưu trữ: tối đa 180 ngày; dữ liệu đã nhận vẫn hết hạn theo lịch dù bạn tắt sau đó.\n• Bên nhận: gửi qua HTTPS tới dịch vụ Cloudflare Workers/D1 của tác giả. Hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối; IP không được lưu trong dữ liệu thống kê.\n• Cách tắt: bỏ chọn mục này bất cứ lúc nào để ngừng gửi ngay và xoá mã trên máy.</string>
+    <string name="btn_turn_on">Bật</string>
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>
     <string name="menu_support">Ủng hộ Arkysuite</string>
@@ -290,7 +292,8 @@
     <string name="hist_forge_popup_stuck">Popup không đóng</string>
     <string name="hist_forge_sell_not_less">Sell All không làm vơi kho</string>
     <string name="hist_row_forge">Bán %1$s · %2$s nâng cấp · FEVER %3$s · Challenge %4$s · Mission %5$s · Request %6$s</string>
-    <string name="log_forge_summary">Tổng kết: bán %1$s lần · %2$s nâng cấp · FEVER\u00A0%3$s · thắng Challenge %4$s, thua %5$s · Mission\u00A0%6$s · Request\u00A0%7$s · %8$s</string>
+    <string name="summary_sold_upgrades_fever">Tổng kết: bán %1$s lần · %2$s nâng cấp · FEVER\u00A0%3$s</string>
+    <string name="summary_challenge_mission_request">Thắng Challenge %1$s, thua %2$s · Mission\u00A0%3$s · Request\u00A0%4$s</string>
 
     <string name="stop_forge_time_up">Hết %1$s phút: đã dừng.</string>
     <string name="err_forge_not_forge">Chưa mở màn sự kiện Artena\'s Idle Forge: mở màn sự kiện rồi bấm Bắt đầu.</string>
@@ -314,23 +317,23 @@
     <string name="log_forge_idle">Chưa có việc: kiểm tra lại mỗi %1$s giây.</string>
     <string name="log_forge_storage_full">Kho đầy: bán hết.</string>
     <string name="log_forge_storage_at">Kho có %1$s món (ngưỡng %2$s): bán hết.</string>
-    <string name="log_forge_sold">Đã bán hết kho (lần %1$s).</string>
-    <string name="log_forge_fever">Đã bật FEVER (lần %1$s).</string>
-    <string name="log_forge_upgraded">Đã mua một nâng cấp (tổng %1$s).</string>
+    <string name="log_forge_sold">Đã bán hết kho (#%1$s).</string>
+    <string name="log_forge_fever">Đã bật FEVER (#%1$s).</string>
+    <string name="log_forge_upgraded">Đã mua một nâng cấp (#%1$s).</string>
     <string name="log_forge_upgrade_cap">Đã mua liền %1$s nâng cấp: tạm đóng bảng.</string>
     <string name="log_forge_upgrade_none">Chưa có thẻ nào nâng cấp được: thử lại sau %1$s phút.</string>
     <string name="log_forge_challenge_started">Đã bấm Challenge: chờ kết quả (trong lúc đánh tool không bấm gì).</string>
-    <string name="log_forge_challenge_won">Thắng Challenge (lần %1$s): đã bấm Confirm.</string>
-    <string name="log_forge_challenge_lost">Thua Challenge (lần %1$s, %2$s lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất %3$s giây.</string>
-    <string name="log_forge_challenge_lost_retry">Thua Challenge (lần %1$s, %2$s lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.</string>
+    <string name="log_forge_challenge_won">Thắng Challenge (#%1$s): đã bấm Confirm.</string>
+    <string name="log_forge_challenge_lost">Thua Challenge (#%1$s, %2$s lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất %3$s giây.</string>
+    <string name="log_forge_challenge_lost_retry">Thua Challenge (#%1$s, %2$s lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.</string>
     <string name="log_forge_retry_confirm">Game hỏi lại có đánh lại không: đã bấm Confirm.</string>
     <string name="log_forge_upgrades_left">Còn thẻ nâng cấp chưa mua: đủ tiền thì mua nốt rồi mới đánh lại Challenge.</string>
     <string name="log_forge_upgrades_all_bought">Đã mua hết nâng cấp (thẻ đã Complete hoặc chờ lên cấp mới mở): lần sau thua Challenge thì bấm Retry.</string>
     <string name="log_forge_upgrades_unsure">Không chắc đã mua hết nâng cấp chưa: %1$s phút nữa xem lại rồi mới đánh Challenge.</string>
     <string name="log_forge_upgrades_unsure_fight">Không thấy thẻ nâng cấp nào còn giá nhưng không chắc đã mua hết: đánh lại Challenge; thua thì bấm Back.</string>
     <string name="log_forge_challenge_not_lit">Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau %1$s phút.</string>
-    <string name="log_forge_mission">Đã nhận thưởng Mission (lần %1$s).</string>
-    <string name="log_forge_request">Đã nhận thưởng các Request đã xong (lần %1$s).</string>
+    <string name="log_forge_mission">Đã nhận thưởng Mission (#%1$s).</string>
+    <string name="log_forge_request">Đã nhận thưởng các Request đã xong (#%1$s).</string>
     <string name="log_forge_request_none">Request không có gì để nhận: 5 phút nữa xem lại.</string>
     <string name="log_forge_request_done_today">Đã nhận Request hôm nay: xem lại sau giờ reset lúc %1$s.</string>
     <string name="log_forge_popup_closed">Đã đóng popup %1$s.</string>
@@ -421,7 +424,7 @@
     <string name="title_energy_help">Mua Energy bằng Leif</string>
     <string name="msg_energy_help">Khi bấm Start hoặc Try again mà thiếu Energy, game mở popup mua Energy:\n\n• Tắt tuỳ chọn: tool bấm Cancel rồi dừng.\n• Bật tuỳ chọn: mua 80 Energy bằng 1 Leif, chỉ khi icon Leif nằm ô trái, icon Skystone nằm ô phải và ô Leif đang được chọn - kiểm tra lại ngay trước khi bấm Buy. Khác đi: bấm Cancel rồi dừng.\n\nTool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.</string>
     <string name="hist_row_battle">Trận %1$s · Leif %2$s</string>
-    <string name="log_battle_summary">Tổng kết: %1$s\u00A0trận · %2$s\u00A0Leif · %3$s</string>
+    <string name="summary_runs_leif">Tổng kết: %1$s\u00A0trận · %2$s\u00A0Leif</string>
     <string name="status_stopping_battle">Đang đánh nốt trận này…</string>
     <string name="stop_battle_done">Đã chạy xong các trận.</string>
     <string name="stop_battle_energy">Hết năng lượng (đã đạt giới hạn Leif hoặc chưa bật mua Leif).</string>

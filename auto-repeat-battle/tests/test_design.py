@@ -6,11 +6,12 @@ import json
 import os
 import sys
 import tkinter as tk
+from unittest import mock
 
 import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
 from _common import SOUNDS, report
 import arb  # noqa: E402
-from i18n import t  # noqa: E402
+from i18n import STRINGS, t  # noqa: E402
 from ui_style import BTN_GAP, PALETTES, mix  # noqa: E402
 
 app = _common.setup_app()
@@ -73,25 +74,36 @@ def advanced_checks(a, lang):
     a.advanced.toggle()
     a.root.update()
     try:
-        size_row = a.size_box.master
-        label, apply_btn = None, None
-        for w in size_row.winfo_children():
-            if w is not a.size_box and w.winfo_class() == 'TButton':
-                apply_btn = w
-            elif w.winfo_class() == 'TLabel':
-                label = w
+        # 20/12: bỏ hẳn hàng Cỡ game (cỡ tự đổi khi bấm Bắt đầu): Nâng cao không còn ô chọn cỡ, hàng Ngôn ngữ vẫn thẳng ô số
+        def walk(w):
+            for k in w.winfo_children():
+                yield k
+                yield from walk(k)
+        combos = [w for w in walk(a.advanced.body) if w.winfo_class() == 'TCombobox']
         lang_row = a.lang_box.master
         lang_label = next(w for w in lang_row.winfo_children() if w.winfo_class() == 'TLabel')
         edge = right(a.timeout_entry)
-        got = right(apply_btn), right(a.lang_box), edge
-        results.append((f'[{lang}] mép phải nút Đổi và ô Ngôn ngữ thẳng ô số phía trên', got[0] == got[2] == got[1],
-                        str(got)))
-        gap, want_gap = apply_btn.winfo_rootx() - right(a.size_box), a.skin.px(BTN_GAP)
-        results.append((f'[{lang}] ô Cỡ game ngay trái nút Đổi, cách {want_gap}', gap == want_gap, str(gap)))
-        # 09/12: nút ngắn "Đổi" / "Set" thay "Áp dụng" / "Apply"; chú thích nói rõ việc nó làm, đổi theo ngôn ngữ
-        want = {'vi': ('Đổi', 'Đổi cửa sổ game sang cỡ này ngay'), 'en': ('Set', 'Resize the game window to this size now')}
-        got = apply_btn.cget('text'), a.apply_tip.text
-        results.append((f'[{lang}] nút ngắn {want[lang][0]!r} + chú thích theo ngôn ngữ', got == want[lang], str(got)))
+        got = right(a.lang_box), edge
+        results.append((f'[{lang}] mép phải ô Ngôn ngữ thẳng ô số phía trên', got[0] == got[1], str(got)))
+        results.append((f'[{lang}] Nâng cao không còn ô chọn Cỡ game (chỉ còn ô Ngôn ngữ)',
+                        combos == [a.lang_box] and not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected')
+                        and 'size_label' not in STRINGS and not hasattr(a.cfg, 'window_size'),
+                        f'combos={len(combos)}'))
+        # 20/12: ⓘ của hai tuỳ chọn bấm ngẫu nhiên nằm ngay sau tiêu đề Nâng cao, không còn ở dòng "Vị trí bấm ngẫu nhiên"
+        adv = a.advanced
+        shown = []
+        offset_row = next(w for w in adv.body.winfo_children() if w.winfo_class() == 'TCheckbutton'
+                          and w.cget('text') == t('opt_tap_offset'))
+        was = adv.opened
+        with mock.patch('tkinter.messagebox.showinfo', lambda *args, **kw: shown.append(args)):
+            adv.info.invoke()
+            a.root.update()
+        results.append((f'[{lang}] ⓘ ngay sau tiêu đề Nâng cao, ô tuỳ chọn không còn ⓘ, bấm ⓘ không gập / mở',
+                        adv.info is not None and adv.info.master is adv.head
+                        and adv.head.pack_slaves()[:3] == [adv.arrow, adv.label, adv.info]
+                        and offset_row.master is adv.body and adv.opened == was
+                        and shown == [(t('title_tap_help'), t('msg_tap_help'))],
+                        f'opened={adv.opened} shown={[s[0] for s in shown]}'))
         # 09/12: "Tự mở lại game khi bị thu nhỏ" trong Nâng cao, mặc định tắt (tool chờ như trước). 17/12: là ô tích
         # (chỉ có tác dụng khi bấm Bắt đầu, UX.md §1), không phải công tắc
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
@@ -108,12 +120,10 @@ def advanced_checks(a, lang):
                     stack.append(w)
         results.append((f'[{lang}] ô tích {name!r} trong Nâng cao, mặc định tắt',
                         name in switches and a.cfg.auto_restore is False, ' | '.join(switches)))
-        fits = (right(label) <= a.size_box.winfo_rootx() and right(lang_label) <= a.lang_box.winfo_rootx()
-                and size_row.winfo_reqwidth() <= size_row.winfo_width()
-                and label.winfo_rootx() == size_row.winfo_rootx() == lang_label.winfo_rootx())
-        results.append((f'[{lang}] chữ nằm trái, vừa hàng, không chồng lên ô ({label.cget("text")} / '
-                        f'{lang_label.cget("text")})', fits,
-                        f'req={size_row.winfo_reqwidth()} w={size_row.winfo_width()}'))
+        fits = (right(lang_label) <= a.lang_box.winfo_rootx() and lang_row.winfo_reqwidth() <= lang_row.winfo_width()
+                and lang_label.winfo_rootx() == lang_row.winfo_rootx())
+        results.append((f'[{lang}] chữ nằm trái, vừa hàng, không chồng lên ô ({lang_label.cget("text")})', fits,
+                        f'req={lang_row.winfo_reqwidth()} w={lang_row.winfo_width()}'))
     finally:
         a.advanced.toggle()
         a.root.update()
@@ -179,14 +189,15 @@ def leif_checks():
                             f"{check.cget('text')} {check.cget('style')} ⓘ={len(info)}"))
             hint = next(h for h in a._hints if h.entry is a.leif_entry)
             off = (a.leif_label.cget('text'), a.leif_entry.instate(['disabled']), a.leif_label.instate(['disabled']),
-                   a.leif_var.get(), hint.hint.cget('text'))
-            results.append((f'[{lang}] ô tích tắt: hàng {label!r} khoá (chữ + ô), max_leif 0 -> ô trống "vô hạn"',
-                            off == (label, True, True, '', t('ph_no_limit')), str(off)))
+                   a.leif_var.get(), bool(hint.hint.place_info()))
+            results.append((f'[{lang}] ô tích tắt: hàng {label!r} khoá (chữ + ô), max_leif 0 -> ô trống, không hiện "vô hạn"',
+                            off == (label, True, True, '', False), str(off)))
             a.buy_var.set(True)
             a.root.update()
-            on = a.leif_entry.instate(['!disabled']) and a.leif_label.instate(['!disabled'])
+            on = (a.leif_entry.instate(['!disabled']) and a.leif_label.instate(['!disabled'])
+                  and bool(hint.hint.place_info()) and hint.hint.cget('text') == t('ph_no_limit'))
             ok = a.save_settings()
-            results.append((f'[{lang}] bật ô tích: hàng mở; ô trống lưu thành 0 (không giới hạn)',
+            results.append((f'[{lang}] bật ô tích: hàng mở, ô trống hiện "vô hạn" và lưu thành 0 (không giới hạn)',
                             on and ok and a.cfg.max_leif == 0 and a.cfg.buy_energy_with_leif, f'{on} {ok} {a.cfg.max_leif}'))
             a.leif_var.set('3')
             results.append((f'[{lang}] gõ 3 -> lưu 3', a.save_settings() and a.cfg.max_leif == 3, str(a.cfg.max_leif)))
@@ -260,6 +271,49 @@ def emulator_ui_checks():
     return results
 
 
+def resize_checks(a):
+    """20/12: không còn ô Cỡ game; ensure_game_size() tự đổi cửa sổ game không 16:9 / hẹp hơn 960 về cỡ 16:9 do auto_size chọn."""
+    results = []
+
+    class Win:
+        def __init__(self, cw, ch):
+            self.size, self.calls = (cw, ch), []
+
+        def minimized(self):
+            return False
+
+        def client_size(self):
+            return self.size
+
+        def set_client_size(self, w, h, shrink=False):
+            self.calls.append((w, h, shrink))
+            self.size = (w, h)
+
+    class FakeEmu:
+        def __init__(self, win):
+            self.window = win
+
+        def find_window(self):
+            return True
+
+    real_emu = a.emu
+    try:
+        for size, want in (((800, 600), (960, 540, True)), ((1500, 900), (1488, 837, True)), ((1280, 720), None)):
+            win = Win(*size)
+            a.emu = FakeEmu(win)
+            ok = a.ensure_game_size()
+            results.append((f'cửa sổ game {size[0]}x{size[1]} -> set_client_size{want if want else " không gọi"}',
+                            ok is True and win.calls == ([want] if want else []), f'{win.calls}'))
+    finally:
+        a.emu = real_emu
+    # settings.json cũ còn trường window_size vẫn nạp được (trường bị bỏ qua)
+    with open(_common.SETTINGS, 'w', encoding='utf-8') as f:
+        json.dump({'window_size': [1280, 720], 'runs': 7}, f)
+    results.append(('settings.json cũ có window_size -> nạp bình thường, trường bị bỏ qua',
+                    arb.Settings.load().runs == 7, ''))
+    return results
+
+
 def main():
     results = emulator_ui_checks()
     results += leif_checks()
@@ -283,6 +337,7 @@ def main():
                         ok_unlim and a.cfg.runs == 0, f'ok={ok_unlim} runs={a.cfg.runs}'))
         results += advanced_checks(a, 'vi')
         results += history_checks(a)
+        results += resize_checks(a)
     finally:
         a.root.destroy()
     return report(results)

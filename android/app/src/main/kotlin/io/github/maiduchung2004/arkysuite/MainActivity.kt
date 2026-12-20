@@ -174,6 +174,14 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingZip = savedInstanceState?.getString(STATE_PENDING_ZIP)?.let(::File)
+        // a theme or language switch recreates this screen: come back on the same tab, cards open as they were
+        savedInstanceState?.let { s ->
+            currentTab = s.getString(STATE_TAB)?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.SHOP
+            permsExpanded = s.getBoolean(STATE_PERMS_OPEN)
+            advancedExpanded = s.getBoolean(STATE_ADVANCED_OPEN)
+            shownRunId = s.getString(STATE_SHOWN_RUN)
+            shownRunCount = s.getInt(STATE_SHOWN_RUN_COUNT)
+        }
         handleDebugExtras(intent)
         buildShell()
         setContentView(drawer)
@@ -184,6 +192,11 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingZip?.let { outState.putString(STATE_PENDING_ZIP, it.path) }
+        outState.putString(STATE_TAB, currentTab.name)
+        outState.putBoolean(STATE_PERMS_OPEN, permsExpanded)
+        outState.putBoolean(STATE_ADVANCED_OPEN, advancedExpanded)
+        shownRunId?.let { outState.putString(STATE_SHOWN_RUN, it) }
+        outState.putInt(STATE_SHOWN_RUN_COUNT, shownRunCount)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -451,14 +464,27 @@ class MainActivity : AppCompatActivity() {
         drawer.openDrawer(GravityCompat.START)
     }
 
-    /** The drawer's list: the app name, then the tools of each [ToolGroup] under its heading (built from [Tool.entries]).
-     *  The selected tool has the M3 active indicator; the running one a small dot. */
+    /** The drawer's list: the header (app icon, the name and the version under it, like the iOS app), then the tools of
+     *  each [ToolGroup] under its heading (built from [Tool.entries]). The selected tool has the M3 active indicator;
+     *  the running one a small dot. */
     private fun renderDrawer() {
         drawerCol.removeAllViews()
-        drawerCol.addView(Ui.title(this, getString(R.string.app_name)).apply {
-            setPadding(Ui.dp(this@MainActivity, 28f), Ui.dp(this@MainActivity, 20f),
+        // header like the iOS app: icon at left, the title and under it the version
+        val header = Ui.row(this).apply {
+            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 20f),
                 Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 4f))
-        }, Ui.matchWrap())
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // decorative: the version is read
+        }, LinearLayout.LayoutParams(Ui.dp(this, 44f), Ui.dp(this, 44f)))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(Ui.title(this, getString(R.string.app_name)), Ui.matchWrap())
+        titles.addView(Ui.note(this, getString(R.string.about_version, BuildConfig.VERSION_NAME)), Ui.matchWrap())
+        header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = Ui.dp(this@MainActivity, 16f)
+        })
+        drawerCol.addView(header, Ui.matchWrap())
         val current = Prefs.tool(this)
         val running = if (OverlayService.sessionActive) current else null
         for (group in ToolGroup.entries) {
@@ -613,9 +639,10 @@ class MainActivity : AppCompatActivity() {
         val m = pm.menu
         m.add(0, 1, 0, R.string.menu_check_updates)
         m.add(0, 2, 1, R.string.menu_notify_updates).apply { isCheckable = true; isChecked = s.checkUpdates }
-        m.add(0, 3, 2, R.string.menu_download_page)
-        m.add(0, 4, 3, R.string.menu_language)
-        m.add(0, 5, 4, R.string.menu_support)
+        m.add(0, 6, 2, R.string.menu_usage_stats).apply { isCheckable = true; isChecked = UsageStats.isEnabled(this@MainActivity) }
+        m.add(0, 3, 3, R.string.menu_download_page)
+        m.add(0, 4, 4, R.string.menu_language)
+        m.add(0, 5, 5, R.string.menu_support)
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> checkUpdates(manual = true)
@@ -631,6 +658,14 @@ class MainActivity : AppCompatActivity() {
                 3 -> UpdateChecker.openUrl(this, UpdateChecker.RELEASES_URL)
                 4 -> showLanguageDialog()
                 5 -> showSupportDialog()
+                6 -> {
+                    if (UsageStats.isEnabled(this)) {
+                        UsageStats.setEnabled(this, false)
+                        item.isChecked = false
+                    } else {
+                        showUsageStatsDialog()
+                    }
+                }
             }
             true
         }
@@ -665,6 +700,23 @@ class MainActivity : AppCompatActivity() {
         dlg.show()
         // after show: the dialog sets the list's own scroll indicators (the divider line) while showing
         dlg.listView?.scrollIndicators = 0
+    }
+
+    private fun showUsageStatsDialog() {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 24f), 0)
+        }
+        col.addView(Ui.body(this, getString(R.string.usage_stats_desc)), Ui.matchWrap())
+        col.addView(Ui.note(this, getString(R.string.usage_stats_details)), Ui.matchWrap(Ui.dp(this, 12f)))
+        scroll.addView(col)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.menu_usage_stats)
+            .setView(scroll)
+            .setPositiveButton(R.string.btn_turn_on) { _, _ -> UsageStats.setEnabled(this, true) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     /** Support Arkysuite: the bank transfer QR (VietQR, drawable-nodpi/donate_qr.png = assets/donate_qr.png of the PC
@@ -751,15 +803,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** The open/close arrow of the permissions card: the same 24 dp chevron as the Advanced row, in the muted colour;
-     *  the whole bar or heading is the touch target. */
-    private fun permsChevron(icon: Int) = ImageView(this).apply {
-        setImageResource(icon)
-        setColorFilter(Ui.color(this@MainActivity, R.color.arky_muted))
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 24f))
-    }
-
     private fun renderShopTab() {
         val s = Prefs.load(this)
         val ready = Perms.ready(this)
@@ -768,20 +811,20 @@ class MainActivity : AppCompatActivity() {
         if (ready && !permsExpanded) {
             val bar = Ui.card(this)
             Ui.tones(this).let { Ui.recolor(bar, it.okFill, it.okLine) }
-            bar.setPadding(Ui.dp(this, 16f), Ui.dp(this, 8f), Ui.dp(this, 16f), Ui.dp(this, 8f))
             bar.minimumHeight = Ui.dp(this, 48f)   // touch target
             bar.gravity = Gravity.CENTER_VERTICAL
             val r = Ui.row(this)
             r.addView(TextView(this).apply {
-                // only the check mark is green, the words stay in the text colour
-                text = SpannableStringBuilder("✓  ${getString(R.string.perm_all_ready)}").apply {
-                    setSpan(ForegroundColorSpan(Ui.color(this@MainActivity, R.color.ok_green)), 0, 1, 0)
-                }
+                // the green disc before the words, centred on them (Ui.okDisc: a shape, not a font's check mark)
+                text = getString(R.string.perm_all_ready)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(Ui.okDisc(this@MainActivity), null, null, null)
+                compoundDrawablePadding = Ui.dp(this@MainActivity, 12f)
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL   // the disc is taller than the line
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
                 typeface = Ui.medium
             }, Ui.weight())
-            r.addView(permsChevron(R.drawable.ic_chevron_down))
+            r.addView(Ui.chevronIcon(this, open = false))
             bar.addView(r, Ui.matchWrap())
             bar.setOnClickListener { permsExpanded = true; renderTab() }
             contentCol.addView(bar, Ui.matchWrap())
@@ -796,7 +839,7 @@ class MainActivity : AppCompatActivity() {
                 typeface = Ui.medium
             }, Ui.weight())
             if (ready) {
-                head.addView(permsChevron(R.drawable.ic_chevron_up))
+                head.addView(Ui.chevronIcon(this, open = true))
                 head.setOnClickListener { permsExpanded = false; renderTab() }
                 head.minimumHeight = Ui.dp(this, 48f)   // touch target
             }
@@ -810,21 +853,18 @@ class MainActivity : AppCompatActivity() {
             contentCol.addView(card, Ui.matchWrap())
         }
 
-        // 2. Hero card: Open floating panel + plan + last run
+        // 2. Hero card: Open floating panel, then the panel-open note and the last run right under it, each 4 dp below
+        // the one above (the last run is one line per summary part, then the running time and the stop reason)
         val hero = Ui.card(this)
         val start = Ui.button(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         start.minHeight = Ui.dp(this, 52f)
         start.textSize = 16f
         hero.addView(start, Ui.matchWrap())
-        if (OverlayService.running) {
-            hero.addView(Ui.note(this, getString(R.string.overlay_running)).apply {
-                setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
-            }, Ui.matchWrap(Ui.dp(this, 4f)))
+        val running = if (!OverlayService.running) null else Ui.note(this, getString(R.string.overlay_running)).apply {
+            setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
         }
-        lastRunLocalized()?.let { lr ->
-            hero.addView(Ui.divider(this), Ui.matchWrap(Ui.dp(this, 12f)))
-            hero.addView(Ui.note(this, lr), Ui.matchWrap(Ui.dp(this, 8f)))
-        }
+        val lastRun = lastRunLocalized()?.let { text -> Ui.note(this, "").also { it.text = fitAtDots(it, text) } }
+        listOfNotNull(running, lastRun).forEach { hero.addView(it, Ui.matchWrap(Ui.dp(this, 4f))) }
         contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 8f)))
 
         // 3. Inline settings card of the selected tool
@@ -849,12 +889,13 @@ class MainActivity : AppCompatActivity() {
             iconGravity = MaterialButton.ICON_GRAVITY_END
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             strokeWidth = 0
-            setPaddingRelative(0, paddingTop, 0, paddingBottom)
+            // the chevron in the end icon column of the permissions card (Ui.END_CELL_DP)
+            setPaddingRelative(0, paddingTop, Ui.endCellPadding(this@MainActivity), paddingBottom)
             // the section heading style (user choice 18/12: same font as the headings above); the chevron and the
             // divider above mark it as the one heading that can be tapped
             Ui.styleSectionHeading(this)
-            iconTint = textColors
-            setIconResource(if (advancedExpanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down)
+            iconTint = ColorStateList.valueOf(Ui.chevronTint(this@MainActivity))   // one look for every open/close arrow
+            setIconResource(Ui.chevron(advancedExpanded))
             val stateRes = if (advancedExpanded) R.string.state_expanded else R.string.state_collapsed
             ViewCompat.setStateDescription(this, getString(stateRes))
         }
@@ -877,7 +918,7 @@ class MainActivity : AppCompatActivity() {
             }
             cfg.addView(packagesField, Ui.matchWrap())
             cfg.addView(Ui.note(this, getString(R.string.game_packages_hint)))
-            // hidden until the button is tapped: an empty line would add a gap above the About heading
+            // hidden until the button is tapped: an empty line would add a gap above Auto Do Not Disturb
             topAppView = Ui.note(this, "").apply { visibility = View.GONE }
             cfg.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
                 // No package while the service is off or has seen no window yet (the gate's NO_SIGNAL marker)
@@ -909,18 +950,14 @@ class MainActivity : AppCompatActivity() {
             cfg.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
             cfg.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
 
-            cfg.addView(Ui.section(this, getString(R.string.sec_about)))
-            val identity = "${getString(R.string.app_name)} · ${getString(R.string.about_version, BuildConfig.VERSION_NAME)}"
-            cfg.addView(Ui.body(this, identity).apply { typeface = Ui.medium })
-            cfg.addView(Ui.note(this, getString(R.string.about_unofficial)))
-            cfg.addView(Ui.note(this, getString(R.string.about_license)))
+            // last item of Advanced (the app version is at the bottom of the tool drawer)
             val risk = Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) }
             risk.strokeWidth = 0
             risk.minHeight = Ui.dp(this, 48f)
             risk.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             risk.setPaddingRelative(0, risk.paddingTop, 0, risk.paddingBottom)
             cfg.addView(risk, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = Ui.dp(this@MainActivity, 8f) })
         }
         contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 8f)))
     }
@@ -980,17 +1017,15 @@ class MainActivity : AppCompatActivity() {
             // icon, name, like PC; the icon sits in the checkbox text, so the whole row stays one 48 dp target.
             val cb = checkBox(iconText(Ui.itemIconRes(item), getString(names.getValue(item))), item in s.targets)
                 .apply { contentDescription = getString(names.getValue(item)) }
-            val f = numberField(s.limits.maxFor(item)).apply {
-                contentDescription = getString(caps.getValue(item))
-                isEnabled = cb.isChecked
-            }
-            // An unticked item keeps its stored limit: its field is disabled and not read.
+            val f = numberField(s.limits.maxFor(item)).apply { contentDescription = getString(caps.getValue(item)) }
+            // An unticked item keeps its stored limit: its field is disabled, not read and shows no "no limit".
+            enableLimitField(f, cb.isChecked)
             autoField(f, check = { badLimitText(f) }) {
                 val v = parseCount(f) ?: return@autoField
                 saveShop { st -> st.copy(limits = st.limits.withMax(item, v)) }
             }
             cb.setOnCheckedChangeListener { _, checked ->
-                f.isEnabled = checked
+                enableLimitField(f, checked)
                 if (!checked) markField(f, null)
                 saveShop { st -> st.copy(targets = if (checked) st.targets + item else st.targets - item) }
             }
@@ -1071,14 +1106,16 @@ class MainActivity : AppCompatActivity() {
         showEstimate()
         cfg.addView(labeledField(getString(R.string.lim_shop_minutes), minutes, fieldW), Ui.matchWrap())
 
-        // Options, like PC and Auto Repeat Battle: the "i" after Random tap offset
-        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        // Options, like PC and Auto Repeat Battle: the "i" after the heading (its help covers both tap options)
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_options), firstInCard = false) {
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+        })
         cfg.addView(checkBox(getString(R.string.opt_random_delay), s.randomDelay) { on ->
             saveShop { it.copy(randomDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), s.randomOffset) { on ->
+        cfg.addView(checkBox(getString(R.string.opt_random_offset), s.randomOffset) { on ->
             saveShop { it.copy(randomOffset = on) }
-        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) }, Ui.matchWrap())
+        }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
@@ -1145,7 +1182,7 @@ class MainActivity : AppCompatActivity() {
         cfg.addView(Ui.section(this, getString(R.string.sec_limits)))
         val leifRow = labeledField(getString(R.string.lbl_battle_max_leif), maxLeifField, battleW)
         fun enableMaxLeif(on: Boolean) {
-            maxLeifField.isEnabled = on
+            enableLimitField(maxLeifField, on)
             leifRow.alpha = if (on) 1f else 0.5f
             if (!on) markField(maxLeifField, null)
         }
@@ -1161,14 +1198,16 @@ class MainActivity : AppCompatActivity() {
         cfg.addView(labeledField(getString(R.string.lbl_battle_max_minutes), maxMinsField, battleW), Ui.matchWrap())
         cfg.addView(labeledField(getString(R.string.lbl_battle_minutes), battleMinsField, battleW), Ui.matchWrap())
 
-        // Options: options that act on Start, so checkboxes (UX.md 1); the "i" after Random tap offset, like PC
-        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        // Options: options that act on Start, so checkboxes (UX.md 1); the "i" after the heading, like PC
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_options), firstInCard = false) {
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+        })
         cfg.addView(checkBox(getString(R.string.opt_random_delay), bs.tapDelay) { on ->
             saveBattleChange { it.copy(tapDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), bs.tapOffset) { on ->
+        cfg.addView(checkBox(getString(R.string.opt_random_offset), bs.tapOffset) { on ->
             saveBattleChange { it.copy(tapOffset = on) }
-        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help) }, Ui.matchWrap())
+        }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
@@ -1284,14 +1323,16 @@ class MainActivity : AppCompatActivity() {
         cfg.addView(labeledField(getString(R.string.lbl_check_every), every, forgeW), Ui.matchWrap())
         cfg.addView(labeledField(getString(R.string.lbl_max_minutes), mins, forgeW), Ui.matchWrap())
 
-        // Options, like PC and Auto Repeat Battle: the "i" after Random tap offset
-        cfg.addView(Ui.section(this, getString(R.string.sec_options)))
+        // Options, like PC and Auto Repeat Battle: the "i" after the heading (its help covers both tap options)
+        cfg.addView(Ui.sectionRow(this, getString(R.string.sec_options), firstInCard = false) {
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_forge_tap_help)
+        })
         cfg.addView(checkBox(getString(R.string.opt_random_delay), f.randomDelay) { on ->
             saveForgeChange { it.copy(randomDelay = on) }
         }, Ui.matchWrap())
-        cfg.addView(withInfo(checkBox(getString(R.string.opt_random_offset), f.randomOffset) { on ->
+        cfg.addView(checkBox(getString(R.string.opt_random_offset), f.randomOffset) { on ->
             saveForgeChange { it.copy(randomOffset = on) }
-        }) { Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_forge_tap_help) }, Ui.matchWrap())
+        }, Ui.matchWrap())
 
         cfg.addView(Ui.note(this, getString(R.string.hint_autosave)), Ui.matchWrap(Ui.dp(this, 8f)))
         return cfg
@@ -1652,22 +1693,42 @@ class MainActivity : AppCompatActivity() {
         return Strings.duration(this, (mins * 60_000).toLong())
     }
 
+    /** [text] for [note] in the hero card, where a line too wide for the card (a narrow phone, big numbers) is broken
+     *  at the " · " nearest its middle instead of wrapping on its own, which would leave a "·" at a line end. The width
+     *  is the content column's (the screen's before the first layout) less the card's 16 dp padding at each side. */
+    private fun fitAtDots(note: TextView, text: String): String {
+        val col = if (contentCol.width > 0) contentCol.width - contentCol.paddingLeft - contentCol.paddingRight
+            else resources.displayMetrics.widthPixels - Ui.dp(this, 32f)
+        val room = col - Ui.dp(this, 32f)
+        fun fit(line: String): List<String> {
+            val parts = line.split(" · ")
+            if (parts.size < 2 || note.paint.measureText(line) <= room) return listOf(line)
+            val k = (1 until parts.size).minBy { i ->
+                maxOf(note.paint.measureText(parts.take(i).joinToString(" · ")),
+                    note.paint.measureText(parts.drop(i).joinToString(" · ")))
+            }
+            return fit(parts.take(k).joinToString(" · ")) + fit(parts.drop(k).joinToString(" · "))
+        }
+        return text.lines().flatMap { fit(it) }.joinToString("\n")
+    }
+
     private fun lastRunLocalized(): String? {
         val tool = Prefs.tool(this)
         val r = RunFiles.readHistory(this, 1, tool).firstOrNull() ?: return Prefs.lastRun(this, tool)
         // a column older rows do not have (e.g. "requests") reads as "": shown as 0
         fun n(k: String) = r[k]?.toLongOrNull()?.let { NumFmt.number(it) } ?: (r[k]?.takeIf { it.isNotBlank() } ?: "0")
         val (reason, _) = formatStopReason(r)
-        if (tool == Tool.IDLE_FORGE) {
-            return getString(R.string.log_forge_summary, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
-                n("challenge_fails"), n("missions"), n("requests"), runDuration(r)) + "\n" + reason
+        val parts = when (tool) {
+            Tool.IDLE_FORGE -> listOf(
+                getString(R.string.summary_sold_upgrades_fever, n("sold"), n("upgrades"), n("fevers")),
+                getString(R.string.summary_challenge_mission_request, n("challenges"), n("challenge_fails"),
+                    n("missions"), n("requests")))
+            Tool.REPEAT_BATTLE -> listOf(getString(R.string.summary_runs_leif, n("battle_runs"), n("battle_leif")))
+            Tool.SECRET_SHOP -> listOf(
+                getString(R.string.summary_refreshes_skystone_gold, n("refreshes"), n("skystone_spent"), n("gold_spent")),
+                getString(R.string.summary_covenant_mystic_friendship, n("covenant"), n("mystic"), n("friendship")))
         }
-        if (tool == Tool.REPEAT_BATTLE) {
-            return getString(R.string.log_battle_summary, n("battle_runs"), n("battle_leif"), runDuration(r)) + "\n" + reason
-        }
-        val summary = getString(R.string.log_summary, n("refreshes"), n("skystone_spent"), n("gold_spent"),
-            n("covenant"), n("mystic"), n("friendship"), runDuration(r))
-        return "$summary\n$reason"
+        return Strings.lastRunText(parts, runDuration(r).takeIf { it != "-" }, reason)
     }
 
     private fun historyCard(r: Map<String, String>): View {
@@ -1730,6 +1791,13 @@ class MainActivity : AppCompatActivity() {
         gravity = Gravity.END or Gravity.CENTER_VERTICAL      // a column of numbers lines up on the right
     }
 
+    /** Turns a [numberField] on or off for the option it belongs to (an item tick, Buy Energy with Leif). Off it is
+     *  greyed and its blank shows no "no limit", because the limit is not used then (PC: `Placeholder(off=...)`). */
+    private fun enableLimitField(f: EditText, on: Boolean) {
+        f.isEnabled = on
+        f.hint = if (on) getString(R.string.ph_no_limit) else null
+    }
+
     /** What every number field shares: 16 sp digits (type scale 12 / 14 / 16, SPEC 6.5; set before [fitWidth]
      *  measures the field) and the [fieldTint] underline. */
     private fun styleNumberField(e: EditText) {
@@ -1770,28 +1838,26 @@ class MainActivity : AppCompatActivity() {
         view.tooltipText = exact
     }
 
-    /** One permission row: its name, then ✓ (allowed, green) or a round ! button (still needed, amber; Đại ca
-     *  18/12) at the end. The ! button is 48 dp (touch target) with a 28 dp amber ring and opens setup at this
-     *  row's [step]; TalkBack reads it as "Fix: <permission>". */
+    /** One permission row: its name, then the green disc (allowed; [Ui.okDisc], passive) or a round ! button (still
+     *  needed, amber; Đại ca 18/12) at the end. The ! button is 48 dp (touch target) with a 28 dp amber ring and opens
+     *  setup at this row's [step]; TalkBack reads it as "Fix: <permission>". */
     private fun permRow(card: LinearLayout, label: Int, ok: Boolean, step: String) {
         val row = Ui.row(this)
         row.addView(Ui.body(this, getString(label)), Ui.weight())
-        val amber = Ui.color(this, R.color.warn_amber)
-        val mark = TextView(this).apply {
-            text = getString(if (ok) R.string.perm_ok else R.string.perm_todo)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.DEFAULT_BOLD   // bold, so the ! holds its own inside the 28 dp ring
-            gravity = Gravity.CENTER
-            setTextColor(if (ok) Ui.color(this@MainActivity, R.color.ok_green) else amber)
-        }
         if (ok) {
-            mark.minWidth = Ui.dp(this, 48f)   // the ✓ sits where the ! buttons sit, in a row as tall as theirs
-            mark.minHeight = Ui.dp(this, 48f)
-            mark.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            // the disc sits where the ! buttons sit, in a row as tall as theirs; the row reads "granted"
+            row.addView(Ui.endIcon(this, Ui.okDisc(this), heightDp = 48f))
             ViewCompat.setScreenReaderFocusable(row, true)
             ViewCompat.setStateDescription(row, getString(R.string.state_granted))
-            row.addView(mark)
         } else {
+            val amber = Ui.color(this, R.color.warn_amber)
+            val mark = TextView(this).apply {
+                text = getString(R.string.perm_todo)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = Typeface.DEFAULT_BOLD   // bold, so the ! holds its own inside the 28 dp ring
+                gravity = Gravity.CENTER
+                setTextColor(amber)
+            }
             val ring = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setStroke(Ui.dp(this@MainActivity, 2f), amber)
@@ -1812,7 +1878,7 @@ class MainActivity : AppCompatActivity() {
             mark.setOnClickListener {
                 startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_STEP, step))
             }
-            val sz = Ui.dp(this, 48f)
+            val sz = Ui.dp(this, Ui.END_CELL_DP)
             row.addView(mark, LinearLayout.LayoutParams(sz, sz))
         }
         card.addView(row, Ui.matchWrap())
@@ -1942,6 +2008,11 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_SETTINGS = "io.github.maiduchung2004.arkysuite.SETTINGS"
         private const val LOG_REFRESH_MS = 150L
         private const val STATE_PENDING_ZIP = "pending_zip"
+        private const val STATE_TAB = "tab"
+        private const val STATE_PERMS_OPEN = "perms_open"
+        private const val STATE_ADVANCED_OPEN = "advanced_open"
+        private const val STATE_SHOWN_RUN = "shown_run"
+        private const val STATE_SHOWN_RUN_COUNT = "shown_run_count"
         /** The longest values expected in the number fields, for [fitWidth]. */
         private const val MAX_BUYS_SAMPLE = "9,999"
         private const val FORGE_SAMPLE = "999.5"

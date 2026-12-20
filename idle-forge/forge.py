@@ -348,8 +348,6 @@ LOOP_SLEEP = 0.3
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
-WINDOW_SIZES = [(960, 540), (1024, 576), (1280, 720), (1600, 900), (1920, 1080)]     # ô Size của app.py
-DEFAULT_SIZE = (1280, 720)
 TAP_DELAY = (0.10, 0.20)
 TAP_JITTER = 0.15
 TAP_HOLD = (0.10, 0.20)
@@ -949,7 +947,6 @@ class Settings:
     max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng (0 = không giới hạn)
     stop_hotkey: str = 'f9'
     theme: str = 'light'
-    window_size: tuple = DEFAULT_SIZE
     pin_game: bool = False
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
@@ -1062,13 +1059,16 @@ def jobs_text(cfg):
 
 
 class ForgeBot:
-    def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None):
+    def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
+                 on_activity=None):
         self.win = window
         self.cfg = settings
         self.adb = getattr(window, 'via_adb', False)     # giả lập Android (adb_game.AdbGame), không phải cửa sổ Steam
         self.vision = vision or Vision()
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
+        self._on_activity = on_activity
+        self._activity_day = None
         self._stop = threading.Event()          # Dừng lần 1: làm nốt việc đang dở rồi dừng
         self._stop_now = threading.Event()      # Dừng lần 2: dừng ngay
         self.thread = None
@@ -2361,6 +2361,14 @@ class ForgeBot:
                     raise Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
                 if self.pause_point():
                     continue
+                if self._on_activity:
+                    today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 7 * 3600))
+                    if self._activity_day != today and (v.storage_full(img) or v.storage_count(img) is not None):
+                        self._activity_day = today
+                        try:
+                            self._on_activity('emulator' if self.adb else 'steam')
+                        except Exception:
+                            pass
                 job = self.next_job(img)
                 if job:
                     idle_logged = False

@@ -6,14 +6,13 @@ import io.github.maiduchung2004.arkysuite.core.geometry.GeometryDetector
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.obj
-import org.junit.Assume
 import org.junit.Test
 
 /**
  * Benchmark, not a pass/fail test: measures the time of one full shop read on this JVM (isShop, covered, both
  * popups, connection error, readResources, listPosition, findItem for all three items), in both NCC modes, plus
  * geometry detect + normalize of a 2400 x 1080 capture. Runs only with `gradlew :core:test -Pbench` (and the local
- * fixtures); the normal test run skips it. Restores Ncc.exact and Ncc.parallel afterwards.
+ * fixtures); the normal test run leaves it out (core/build.gradle.kts). Restores Ncc.exact and Ncc.parallel afterwards.
  */
 class ShopReadTimingTest {
     private fun fullRead(v: RealShopVision, img: Img): Int {
@@ -32,7 +31,6 @@ class ShopReadTimingTest {
 
     @Test
     fun timeFullShopRead() {
-        Assume.assumeTrue("benchmark: run with -Pbench", System.getProperty("arkysuite.bench") != null)
         val doc = VisionFixtures.fixturesOrSkip()
         val v = RealShopVision(ShopAssets.shared)
         val shops = doc["images"].arr().map { it.obj() }.filter { it["vision"].obj()["is_shop"] == true }

@@ -124,11 +124,12 @@ BS_TIRED = {
 # vòng FEVER 100% của màn Rèn vẫn thấy qua lớp tối của popup Challenge / Storage (17/12): bot chỉ bấm FEVER trên màn
 # Rèn (next_job), nên trên các popup này fever_ready không phải cờ bấm, không kiểm
 BS_POPUP_FEVER = ('challenge_popup', 'storage')
-# ảnh chụp giữa lúc chuyển cảnh (đoạn mở đầu và đếm 3-2-1 của Challenge): không có màn hình cố định, chỉ kiểm không có
-# cờ bấm nào bật. challenge_retry_confirm (hộp thoại "Promotion Challenge again?" Cancel / Confirm): screen() vẫn đọc
+# ảnh chụp giữa lúc chuyển cảnh (đếm 3-2-1 của Challenge): không có màn hình cố định, chỉ kiểm không có cờ bấm nào bật.
+# Màn mở đầu Challenge (cái đe hồng) không cần ảnh 16:9: tool chỉ chờ trong lúc đánh Challenge (Đại ca 19/12); ảnh 4:3 /
+# 16:10 của nó vẫn kiểm ở tests/test_vision.py. challenge_retry_confirm (hộp thoại "Promotion Challenge again?" Cancel / Confirm): screen() vẫn đọc
 # 'covered'; chỉ vòng chính bấm Confirm, trong khoảng chờ ngay sau cú bấm Retry của chính tool (Vision.retry_confirm,
 # kiểm ở tests/test_vision.py; chưa có ảnh 16:9 nên ở đây thường SKIP)
-BS_TRANSITIONS = ('challenge_intro', 'challenge_countdown', 'challenge_retry_confirm')
+BS_TRANSITIONS = ('challenge_countdown', 'challenge_retry_confirm')
 # hai khung bảng Upgrade đứng yên cách nhau 1 s (17/12, 1920x1080 và 2400x1080): không thẻ nào bị coi là vừa đổi
 # (forge.card_changed) ở bất kỳ hoành độ nào của hàng thẻ
 UPGRADE_IDLE = ('upgrade_idle_00', 'upgrade_idle_01')

@@ -31,7 +31,7 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
 | *Modes:* Auto always on | Turns **AUTO** on by itself on the team screen and in battle. Off by default: **AUTO** must already be on |
 | Compact tracker while running | A small bar replaces the window while it runs |
-| *Advanced:* Game size + Set *(Steam)* | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Game window *(Steam)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Limits:* Max minutes per battle | A longer battle stops the run |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |

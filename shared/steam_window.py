@@ -8,7 +8,7 @@ Mỗi tool tạo lớp con của GameWindow và đặt các thuộc tính lớp 
 CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR) cùng hàm error(key) để giữ đúng cách chạy riêng của tool.
 Module này không gọi SetProcessDpiAwareness (tool tự gọi) và không cần i18n (lỗi tạo qua error(key)).
 Kèm theo: imread / imwrite / imwrite_jpg (đường dẫn tiếng Việt), keep_awake, is_elevated / process_elevated,
-size_text / needs_resize, và phép thử dải báo mất kết nối của game (connection_band / connection_plain, CONN_*).
+needs_resize / auto_size, và phép thử dải báo mất kết nối của game (connection_band / connection_plain, CONN_*).
 """
 from __future__ import annotations
 
@@ -226,13 +226,18 @@ def process_elevated(pid):
 
 
 # ---------------------------------------------------------------- Kích thước cửa sổ game
-def size_text(size):
-    return f'{size[0]} × {size[1]}'
-
-
 def needs_resize(cw, ch, min_w=None):
     """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn min_w (mặc định MIN_SHARP_W): ảnh mờ, đọc kém."""
     return ch <= 0 or cw < (MIN_SHARP_W if min_w is None else min_w) or abs(cw / ch - 16 / 9) > 0.01
+
+
+def auto_size(cw, min_w=None):
+    """Cỡ 16:9 mà tool tự đổi cửa sổ game về khi needs_resize (không còn ô chọn Cỡ game, Đại ca 20/12): đủ rộng thì giữ
+    chiều rộng (làm tròn xuống bội 16) và sửa chiều cao cho đúng 16:9; hẹp hơn min_w (mặc định MIN_SHARP_W) thì cỡ 16:9
+    nhỏ nhất đọc được, min_w x min_w*9/16 (960 x 540). set_client_size(shrink=True) tự thu lại nếu màn hình không đủ chỗ."""
+    least = MIN_SHARP_W if min_w is None else min_w
+    w = max(cw - cw % 16, least)
+    return w, w * 9 // 16
 
 
 # ---------------------------------------------------------------- Dải báo mất kết nối

@@ -43,7 +43,7 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 | Stop after (minutes) | Stops after this time and shows a progress bar (blank = no limit) |
 | Buttons at the top right | Sound at the end; keep the game on top; show the small bar; light / dark; Arkysuite on GitHub; *Report a problem or send feedback*; *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon). Help: [SUPPORT.md](../SUPPORT.md) |
 | Compact tracker while running | A small bar instead of the window while it runs |
-| *Advanced:* Game size + Set *(Steam)* | Game window size (16:9). **Start** resizes it when it is not 16:9 or narrower than 960 px |
+| *Game window* *(Steam)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus. Off by default |
 | *Advanced:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |

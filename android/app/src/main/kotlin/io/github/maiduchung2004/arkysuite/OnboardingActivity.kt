@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
@@ -100,7 +101,7 @@ class OnboardingActivity : AppCompatActivity() {
             Step.RISK -> {
                 col.addView(Ui.title(this, getString(R.string.risk_title)))
                 col.addView(Ui.body(this, getString(R.string.risk_short)).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
-                col.addView(Ui.body(this, getString(R.string.risk_body)))
+                col.addView(Ui.body(this, getText(R.string.risk_body)))   // getText keeps the <b> key phrases
                 val box = CheckBox(this).apply {
                     setText(R.string.risk_accept)
                     isChecked = Perms.risk(this@OnboardingActivity)
@@ -209,21 +210,21 @@ class OnboardingActivity : AppCompatActivity() {
     private fun guideCard(n: Int, mark: Mark, titleRes: Int, bodyRes: Int, pictures: List<Kind>,
                           buttonRes: Int, onClick: () -> Unit): LinearLayout {
         val card = Ui.card(this)
-        val pad = Ui.dp(this, 16f)
-        card.setPadding(pad, pad, pad, pad)
         val circleSize = Ui.dp(this, 26f)
-        val (bg, fg) = when (mark) {
-            Mark.DONE -> R.color.ok_green to R.color.arky_on_primary
-            Mark.NOW -> R.color.arky_primary to R.color.arky_on_primary
-            Mark.LATER -> R.color.arky_border to R.color.arky_fg
-        }
         val circle = TextView(this).apply {
-            text = if (mark == Mark.DONE) "✓" else n.toString()
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Ui.medium
-            setTextColor(Ui.color(context, fg))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(context, bg)) }
+            if (mark == Mark.DONE) {
+                background = Ui.okDisc(context, 26f)   // the green disc of the permissions card, at this circle's size
+                contentDescription = getString(R.string.state_granted)
+            } else {
+                val (bg, fg) = if (mark == Mark.NOW) R.color.arky_primary to R.color.arky_on_primary
+                    else R.color.arky_border to R.color.arky_fg
+                text = n.toString()
+                setTextColor(Ui.color(context, fg))
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(context, bg)) }
+            }
         }
         val head = Ui.row(this)
         head.addView(circle, LinearLayout.LayoutParams(circleSize, circleSize))
@@ -246,9 +247,17 @@ class OnboardingActivity : AppCompatActivity() {
         return box
     }
 
+    /** Allowed: the green disc ([Ui.okDisc]); not yet: an amber dash. */
     private fun status(ok: Boolean) {
-        col.addView(Ui.body(this, if (ok) getString(R.string.perm_ok) else "—").apply {
-            setTextColor(ContextCompat.getColor(this@OnboardingActivity, if (ok) R.color.ok_green else R.color.warn_amber))
+        if (ok) {
+            col.addView(ImageView(this).apply {
+                setImageDrawable(Ui.okDisc(this@OnboardingActivity))
+                contentDescription = getString(R.string.state_granted)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return
+        }
+        col.addView(Ui.body(this, "—").apply {
+            setTextColor(ContextCompat.getColor(this@OnboardingActivity, R.color.warn_amber))
             textSize = 20f
         })
     }

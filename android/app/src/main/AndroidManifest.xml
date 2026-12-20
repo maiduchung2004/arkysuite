@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Arkysuite for Android. INTERNET is used only to check GitHub for updates (API /releases?per_page=10, newest
-     release that has an .apk; no telemetry). -->
+<!-- Arkysuite for Android. INTERNET is used to check GitHub for updates (API /releases?per_page=10, newest
+     release that has an .apk) and, only if the user turns it on, optional usage statistics (off by default). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 

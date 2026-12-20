@@ -83,8 +83,13 @@ scam: hang up.
 
 ## Your data and the network
 
-No account, no telemetry, no ads. Arkysuite does not read the game's memory, files or network traffic. Your settings, logs and
-recorded drafts stay in `%LOCALAPPDATA%\Arkysuite`.
+No account, no ads. Optional usage statistics are **off by default** (including after upgrades). If you turn on *Share usage
+statistics* (under the version number under Arky on PC, or in the top-right menu on Android), Arkysuite sends only a random
+pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version over HTTPS to the developer's
+Cloudflare Workers/D1 service (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
+stored in usage data). Turning it off stops sending immediately and deletes the local ID; data already received expires on schedule.
+Arkysuite does not read the game's memory, files or network traffic. Your settings, logs and recorded drafts stay in
+`%LOCALAPPDATA%\Arkysuite`.
 
 The PC tools and the Android app ask `api.github.com` whether a new version is out (at most once a day; turn it off under the version
 number under Arky, or with **Notify me of updates** in the app menu) and when you choose *Check for updates*. Apart from that, only

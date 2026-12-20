@@ -42,8 +42,8 @@ bị thu nhỏ, tool chờ tới khi bạn mở lại. Tab *Lịch sử* liệt 
 | Một trận tối đa (phút) | Trận lâu hơn số phút này thì tool dừng (mặc định 10) |
 | Cắm trại một lần khi Morale ≤ | Cắm trại một lần khi Morale bằng hoặc thấp hơn số này (mặc định bật, −10) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
-| *Nâng cao:* Cỡ game + Đổi *(Steam)* | Cỡ cửa sổ game (16:9). **Bắt đầu** tự đổi cỡ khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
+| Cỡ cửa sổ game *(Steam)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
 | *Nâng cao:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 
 ## An toàn

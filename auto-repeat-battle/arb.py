@@ -192,8 +192,6 @@ POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 ENERGY_PER_LEIF = 80
 # MIN_SHARP_W (960, steam_window): cửa sổ game hẹp hơn mức này hoặc không đúng 16:9 thì tự đổi cỡ khi bắt đầu chạy
-WINDOW_SIZES = [(960, 540), (1024, 576), (1280, 720), (1600, 900), (1920, 1080)]
-DEFAULT_SIZE = (1280, 720)
 # "Nhịp click ngẫu nhiên": thời gian chờ trước mỗi click thành ngẫu nhiên trong [chờ, chờ + TAP_JITTER] (chờ ổn định
 # của màn, ít nhất TAP_DELAY[0]) thay vì cộng thêm 0.1-0.2 giây vào mọi lần chờ; giữ chuột lâu / nhanh hơn một chút
 TAP_DELAY = (0.10, 0.20)
@@ -611,7 +609,6 @@ class Settings:
     max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng trước trận kế tiếp (0 = không giới hạn)
     stop_hotkey: str = 'f8'
     theme: str = 'light'                 # màu nền giao diện: 'light' / 'dark'
-    window_size: tuple = DEFAULT_SIZE    # cỡ cửa sổ game chọn trong ô Size (một trong WINDOW_SIZES)
     pin_game: bool = False               # ghim cửa sổ game lên trên cùng
     tap_delay: bool = False              # nhịp click ngẫu nhiên
     tap_offset: bool = False             # vị trí click ngẫu nhiên
@@ -655,13 +652,16 @@ def stage_title_gray(img):
 
 
 class RepeatBot:
-    def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None):
+    def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
+                 on_activity=None):
         self.win = window
         self.adb = getattr(window, 'via_adb', False)
         self.cfg = settings
         self.vision = vision or Vision()
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
+        self._on_activity = on_activity
+        self._battle_reported = False
         self._stop = threading.Event()
         self.thread = None
         self.runs_done = 0
@@ -1191,11 +1191,13 @@ class RepeatBot:
                     self.log(t('log_story_team_full'))
                     self.act(self._pt(START_BTN, 'R', img), 'story_team', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time(), False
+                    self._battle_reported = False
                     self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 else:
                     now = self.wait_story_team()
                     if now in (None, 'skip', 'story_skip', 'clear', 'result'):
                         in_battle, battle_started, clear_seen = True, time.time(), (now in ('clear', 'result'))
+                        self._battle_reported = False
                 ref, still_since, known_at = None, time.time(), time.time()
             elif s == 'tap_close':
                 self.close_popups()
@@ -1254,6 +1256,7 @@ class RepeatBot:
                         self.log(t('warn_no_supporter'), 'warn')
                     self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time(), False
+                    self._battle_reported = False
                     self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 elif s == 'try_again':
                     if story_mode:
@@ -1331,6 +1334,13 @@ class RepeatBot:
                                    + t('image', path=self.save_debug(img, 'battle_timeout')))
             if s is not None:
                 battle_auto_streak = 0
+            if in_battle and conn_since is None and s in (None, 'clear', 'result') and not self._battle_reported:
+                self._battle_reported = True
+                if self._on_activity:
+                    try:
+                        self._on_activity('emulator' if self.adb else 'steam')
+                    except Exception:
+                        pass
             if s is None or s in ('covered', 'connection'):
                 self._stop.wait(BATTLE_SLEEP if in_battle and s is None else LOOP_SLEEP)    # chỉ nghỉ khi chưa hành động; xong hành động thì xem màn kế tiếp ngay
 

@@ -189,25 +189,41 @@ def main():
             def right(w):
                 return w.winfo_rootx() + w.winfo_width()
             body_x, title_x = a.advanced.body.winfo_rootx(), a.advanced.label.winfo_rootx()
-            controls = [w for w in (a.size_box, a.hotkey_btn, a.lang_box) if w.winfo_ismapped()]
-            apply_btn = next((w for w in a.size_box.master.winfo_children() if w.winfo_class() == 'TButton'), None)
-            size_label = next(w for w in a.size_box.master.winfo_children() if w.winfo_class() == 'TLabel')
-            edges = {right(w) for w in controls if w is not a.size_box}
-            if a.size_box.winfo_ismapped():
-                edges.add(right(apply_btn))
-            results.append(('Nâng cao: thân thẳng chữ "Nâng cao"; ô sát mép phải, thẳng một mép; "Cỡ game" không chồng ô; '
-                            'nút "Đổi" có chú thích',
+            controls = [w for w in (a.hotkey_btn, a.lang_box) if w.winfo_ismapped()]
+            combos = [w for w in a.advanced.body.winfo_children() if w.winfo_class() == 'TCombobox']
+            sub = [k for w in a.advanced.body.winfo_children() for k in w.winfo_children()]
+            edges = {right(w) for w in controls}
+            results.append(('Nâng cao: thân thẳng chữ "Nâng cao"; ô sát mép phải, thẳng một mép; '
+                            'không còn hàng "Cỡ game" (ô chọn cỡ, nút "Đổi") trong Nâng cao (20/12)',
                             body_x == title_x and len(controls) >= 2 and len(edges) == 1
                             and right(a.advanced.body) - max(edges) <= 2
-                            and (not a.size_box.winfo_ismapped() or right(size_label) < a.size_box.winfo_rootx())
-                            and size_label.cget('text') == 'Cỡ game'
+                            and not hasattr(a, 'size_box') and not combos
+                            and not any(w.winfo_class() == 'TLabel' and w.cget('text') in ('Cỡ game', 'Game size')
+                                        for w in sub)
                             and not hasattr(a, 'diag_var')                          # bỏ công tắc Lưu ảnh chẩn đoán (09/12)
                             and 'Lưu ảnh chẩn đoán' not in [w.cget('text') for w in a.advanced.body.winfo_children()
                                                             if w.winfo_class() == 'TCheckbutton']
-                            and apply_btn.cget('text') == 'Đổi'                     # nút ngắn thay "Áp dụng" (09/12)
-                            and a.apply_tip.text == 'Đổi cửa sổ game sang cỡ này ngay',
+                            and not hasattr(a, 'apply_tip') and not hasattr(a, 'apply_window_size'),
                             f'thân {body_x} / chữ {title_x}, mép {sorted(edges)} / thân {right(a.advanced.body)}, '
-                            f'{size_label.cget("text")} / {apply_btn.cget("text")}'))
+                            f'{[w.winfo_class() for w in sub]}'))
+            # ⓘ giải thích bấm ngẫu nhiên nằm ngay sau tiêu đề "Nâng cao", không ở dòng "Vị trí bấm ngẫu nhiên"; bấm ⓘ không gập mục
+            head_kids = a.advanced.head.pack_slaves()
+            offset_row = next(w for w in a.advanced.body.winfo_children()
+                              if w.winfo_class() == 'TCheckbutton' and w.cget('text') == 'Vị trí bấm ngẫu nhiên')
+            shown, real_info = [], app.messagebox.showinfo
+            app.messagebox.showinfo = lambda title, msg, **kw: shown.append(title)
+            try:
+                state = a.advanced.opened
+                a.advanced.info.invoke()
+                pump(a.root)
+            finally:
+                app.messagebox.showinfo = real_info
+            results.append(('Nâng cao: ⓘ ngay sau tiêu đề; dòng "Vị trí bấm ngẫu nhiên" không có ⓘ; bấm ⓘ hiện giải thích, '
+                            'không gập / mở mục',
+                            a.advanced.info is not None and head_kids[head_kids.index(a.advanced.label) + 1] is a.advanced.info
+                            and offset_row.master is a.advanced.body and not hasattr(a, 'info_button')
+                            and len(shown) == 1 and a.advanced.opened == state,
+                            f'{[w.winfo_class() for w in head_kids]} {shown} {state}->{a.advanced.opened}'))
         finally:
             if not opened:
                 a.advanced.toggle()
@@ -252,7 +268,7 @@ def main():
                         and after == {'covenant': True, 'mystic': True, 'friendship': False} and marks == [False, True],
                         f'{before} -> {after}, schedule: {marks}'))
 
-        # cửa sổ game không phải 16:9 -> tự đổi về kích thước đang chọn
+        # cửa sổ game không phải 16:9 -> tự đổi về auto_size (không còn ô chọn cỡ game)
         results.append(('900x600 cần đổi, 1280x720 / 1366x768 thì không',
                         app.needs_resize(900, 600) and not app.needs_resize(1280, 720)
                         and not app.needs_resize(1366, 768) and not app.needs_resize(960, 540)
@@ -268,8 +284,38 @@ def main():
         ok = a.ensure_game_size()
         pump(game)
         size = tuple(win32gui.GetClientRect(hwnd)[2:])
-        results.append(('game thu nhỏ, 900x600 -> mở lại và tự đổi thành 1280x720', ok and size == (1280, 720)
+        results.append(('game thu nhỏ, 900x600 -> mở lại và tự đổi thành 960x540 (auto_size của 900)', ok and size == (960, 540)
                         and not win32gui.IsIconic(hwnd), str(size)))
+        # cửa sổ giả: ensure_game_size gọi set_client_size(auto_size, shrink=True); giả lập thì không đổi gì
+        class FakeWin:
+            def __init__(self, hwnd):
+                self.hwnd, self.calls = hwnd, []
+
+            def minimized(self):
+                return False
+
+            def set_client_size(self, w, h, shrink=False):
+                self.calls.append((w, h, shrink))
+                return None
+
+            def content_width(self):
+                return 1280
+        real_win, real_app_find, real_client, real_emu = a.window, a.find_window, win32gui.GetClientRect, a.emulator_mode
+        fake = a.window = FakeWin(hwnd)
+        a.find_window = lambda: None
+        a.emulator_mode = lambda: False
+        try:
+            for cw, ch in ((800, 600), (1500, 900), (1280, 720)):
+                win32gui.GetClientRect = lambda h, cw=cw, ch=ch: (0, 0, cw, ch)
+                a.ensure_game_size()
+            a.emulator_mode = lambda: True
+            win32gui.GetClientRect = lambda h: (0, 0, 800, 600)
+            emu_ok = a.ensure_game_size()
+        finally:
+            a.window, a.find_window, win32gui.GetClientRect, a.emulator_mode = real_win, real_app_find, real_client, real_emu
+        results.append(('ensure_game_size: 800x600 -> set_client_size(960, 540, shrink=True); 1500x900 -> (1488, 837); '
+                        '1280x720 không đổi; giả lập không đổi gì',
+                        fake.calls == [(960, 540, True), (1488, 837, True)] and emu_ok, str(fake.calls)))
         results.append(('tự mở lại game -> nhật ký ghi một dòng', a.log_box.get('1.0', 'end').count(i18n.t('log_restored')) == 1,
                         a.log_box.get('1.0', 'end')[-200:]))
 

@@ -32,7 +32,9 @@
     <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then trying again.</string>
     <string name="log_reconnected">The game reconnected.</string>
     <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); tapped to reconnect but no result came back. Check the shop before starting again. %1$s</string>
-    <string name="log_summary">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold · Covenant\u00A0%4$s · Mystic\u00A0%5$s · Friendship\u00A0%6$s · %7$s</string>
+    <!-- A run's summary in parts: one line each under Open floating panel, joined with " · " (+ the running time) in the log -->
+    <string name="summary_refreshes_skystone_gold">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold</string>
+    <string name="summary_covenant_mystic_friendship">Covenant\u00A0%1$s · Mystic\u00A0%2$s · Friendship\u00A0%3$s</string>
     <string name="stop_user">Stopped by user.</string>
     <string name="err_no_targets">No items selected to buy.</string>
     <string name="log_started">Started. Gold: %1$s | Skystone: %2$s</string>
@@ -71,8 +73,8 @@
 
     <!-- new for Android -->
     <string name="risk_title">Before you start</string>
-    <string name="risk_short">Unofficial. Automating the game may break Smilegate\'s terms; use at your own risk.</string>
-    <string name="risk_body">Arkysuite is a fan-made tool, not made or approved by Smilegate. Automating Epic Seven may break the game\'s terms of service, and an account could be suspended. Arkysuite taps at a normal human pace (random tap timing and position are optional and off by default), stops on anything unexpected, and uses the network only to check GitHub for updates. This does NOT make it undetectable and does NOT protect your account.</string>
+    <string name="risk_short">Unofficial tool. Automating the game may break Smilegate\'s terms. Use at your own risk.</string>
+    <string name="risk_body">Arkysuite is made by a player. It is <b>not made or approved by Smilegate</b>.\n\n• Automating Epic Seven may break the game\'s terms of service. <b>Your account may be suspended or permanently banned.</b>\n• Arkysuite taps at a normal human pace (random tap timing and position are optional, off by default) and stops on anything unexpected.\n• It uses the network to check GitHub for updates, and only sends usage statistics if you turn that option on.\n\n<b>None of this makes the tool undetectable or protects your account.</b></string>
     <string name="risk_accept">I understand and accept the risk</string>
     <string name="btn_start_overlay">Open floating panel</string>
     <string name="look_top_app">Foreground app: %1$s</string>
@@ -110,7 +112,6 @@
     <string name="btn_show_top_app">Show current foreground app</string>
     <string name="btn_share_diag">Share last run</string>
     <string name="btn_delete_diag">Delete diagnostics</string>
-    <string name="about_unofficial">Unofficial app by players. Not affiliated with Smilegate.</string>
 
     <!-- app screens -->
     <string name="onb_title_overlay">Display over other apps</string>
@@ -151,7 +152,6 @@
     <string name="perm_overlay">Display over other apps</string>
     <string name="perm_a11y">Accessibility service (taps)</string>
     <string name="perm_notif">Notifications (optional)</string>
-    <string name="perm_ok" translatable="false">✓</string>
     <string name="perm_todo" translatable="false">!</string>
     <string name="sec_permissions">Permissions</string>
     <string name="sec_history">History</string>
@@ -174,9 +174,7 @@
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
     <string name="tip_auto_dnd">Optional: turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
-    <string name="sec_about">About</string>
     <string name="about_version">v%1$s</string>
-    <string name="about_license">GPLv3 · Network access is only for optional update checks on GitHub. No telemetry.</string>
     <string name="top_app_none">(none seen yet: the accessibility service is off or no app has opened since it started)</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
@@ -201,6 +199,10 @@
     <string name="cd_menu">More options</string>
     <string name="menu_check_updates">Check for updates</string>
     <string name="menu_notify_updates">Notify me of updates</string>
+    <string name="menu_usage_stats">Share usage statistics</string>
+    <string name="usage_stats_desc">Help the developer see which tools are used. When you use a tool, Arkysuite sends a random installation ID, date, tool name, platform and app version. You can turn this off at any time.</string>
+    <string name="usage_stats_details">• Sent: random pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version.\n• Not sent: account, device name, hardware ID, screenshots, logs, inputs, balances or game actions.\n• Purpose: see which tools, platforms and versions are used.\n• Retention: stored up to 180 days; data already received expires on schedule even after turning this off.\n• Recipient: sent over HTTPS to the developer\'s Cloudflare Workers/D1 service. Network infrastructure may process your IP during connection; IP is not stored in usage data.\n• Turn off: uncheck this option at any time to stop sending immediately and delete the local ID.</string>
+    <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
     <!-- Support: same words as the PC Support button (shared/support.py) -->
@@ -308,7 +310,8 @@
     <string name="hist_forge_popup_stuck">A popup did not close</string>
     <string name="hist_forge_sell_not_less">Storage not emptied by Sell All</string>
     <string name="hist_row_forge">Sold %1$s · %2$s upgrades · FEVER %3$s · Challenge %4$s · Mission %5$s · Request %6$s</string>
-    <string name="log_forge_summary">Summary: sold %1$s times · %2$s\u00A0upgrades · FEVER\u00A0%3$s · Challenge won %4$s, lost %5$s · Mission\u00A0%6$s · Request\u00A0%7$s · %8$s</string>
+    <string name="summary_sold_upgrades_fever">Summary: sold %1$s times · %2$s\u00A0upgrades · FEVER\u00A0%3$s</string>
+    <string name="summary_challenge_mission_request">Challenge won %1$s, lost %2$s · Mission\u00A0%3$s · Request\u00A0%4$s</string>
 
     <string name="stop_forge_time_up">Ran for %1$s min: stopped.</string>
     <string name="err_forge_not_forge">The Artena\'s Idle Forge screen is not open: open the event screen, then press Start.</string>
@@ -332,23 +335,23 @@
     <string name="log_forge_idle">Nothing to do: checking again every %1$s s.</string>
     <string name="log_forge_storage_full">Storage is full: selling everything.</string>
     <string name="log_forge_storage_at">Storage has %1$s items (sell at %2$s): selling everything.</string>
-    <string name="log_forge_sold">Sold the storage (time %1$s).</string>
-    <string name="log_forge_fever">Started FEVER (time %1$s).</string>
-    <string name="log_forge_upgraded">Bought an upgrade (%1$s in total).</string>
+    <string name="log_forge_sold">Sold the storage (#%1$s).</string>
+    <string name="log_forge_fever">Started FEVER (#%1$s).</string>
+    <string name="log_forge_upgraded">Bought an upgrade (#%1$s).</string>
     <string name="log_forge_upgrade_cap">Bought %1$s upgrades in a row: closing the panel for now.</string>
     <string name="log_forge_upgrade_none">No card can be upgraded now: trying again in %1$s min.</string>
     <string name="log_forge_challenge_started">Pressed Challenge: waiting for the result (the tool taps nothing during the Challenge).</string>
-    <string name="log_forge_challenge_won">Challenge won (time %1$s): pressed Confirm.</string>
-    <string name="log_forge_challenge_lost">Challenge lost (time %1$s, %2$s in a row): pressed Back. Fighting again in %3$s s at the earliest.</string>
-    <string name="log_forge_challenge_lost_retry">Challenge lost (time %1$s, %2$s in a row): every upgrade is bought, pressed Retry.</string>
+    <string name="log_forge_challenge_won">Challenge won (#%1$s): pressed Confirm.</string>
+    <string name="log_forge_challenge_lost">Challenge lost (#%1$s, %2$s in a row): pressed Back. Fighting again in %3$s s at the earliest.</string>
+    <string name="log_forge_challenge_lost_retry">Challenge lost (#%1$s, %2$s in a row): every upgrade is bought, pressed Retry.</string>
     <string name="log_forge_retry_confirm">The game asked to confirm Retry: pressed Confirm.</string>
     <string name="log_forge_upgrades_left">Some upgrade cards still have a price: buying them when there is enough money, then fighting the Challenge again.</string>
     <string name="log_forge_upgrades_all_bought">Every upgrade is bought (cards are Complete or unlock at the next level): if the next Challenge is lost, the tool presses Retry.</string>
     <string name="log_forge_upgrades_unsure">Could not tell if every upgrade is bought: looking again in %1$s min before the next Challenge.</string>
     <string name="log_forge_upgrades_unsure_fight">No upgrade card shows a price, but the tool could not confirm every card is bought: fighting the Challenge again; if it is lost, the tool presses Back.</string>
     <string name="log_forge_challenge_not_lit">All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press it, looking again in %1$s min.</string>
-    <string name="log_forge_mission">Claimed a Mission reward (time %1$s).</string>
-    <string name="log_forge_request">Claimed the finished Requests (time %1$s).</string>
+    <string name="log_forge_mission">Claimed a Mission reward (#%1$s).</string>
+    <string name="log_forge_request">Claimed the finished Requests (#%1$s).</string>
     <string name="log_forge_request_none">Request has nothing to claim: looking again in 5 min.</string>
     <string name="log_forge_request_done_today">Requests are done for today: looking again after the reset at %1$s.</string>
     <string name="log_forge_popup_closed">Closed the %1$s popup.</string>
@@ -440,7 +443,7 @@
     <string name="title_energy_help">Buying Energy with Leif</string>
     <string name="msg_energy_help">When Start or Try again opens the Energy popup:\n\n• Option off: the tool taps Cancel and stops.\n• Option on: it buys 80 Energy with 1 Leif, but only when the Leif icon is in the left box, the Skystone icon in the right box, and the Leif box is selected - checked again right before tapping Buy. Anything else: Cancel and stop.\n\nThe tool never buys with Skystone. Max Leif empty = no limit.</string>
     <string name="hist_row_battle">Runs %1$s · Leif %2$s</string>
-    <string name="log_battle_summary">Summary: %1$s\u00A0runs · %2$s\u00A0Leif · %3$s</string>
+    <string name="summary_runs_leif">Summary: %1$s\u00A0runs · %2$s\u00A0Leif</string>
     <string name="status_stopping_battle">Stopping after this battle…</string>
     <string name="stop_battle_done">Battle runs finished.</string>
     <string name="stop_battle_energy">Out of energy (Leif limit reached or buy Leif is off).</string>
