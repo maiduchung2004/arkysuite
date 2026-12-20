@@ -11,8 +11,8 @@ nút báo lỗi trên thanh trên cùng, rồi chọn **Báo lỗi** hoặc **G�
 nút **Báo lỗi này** cạnh nút **Bắt đầu**.
 
 - **Báo lỗi**: viết tóm tắt (bắt buộc) và, nếu muốn, chuyện gì đã xảy ra. Ô **Gửi kèm file báo lỗi** được tích sẵn: file gồm log,
-  cài đặt và thông tin máy, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>` (bấm **Xem** để đọc trước
-  phần thông tin kỹ thuật). Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người chơi.
+  cài đặt và thông tin máy, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>` (trên PC, bấm **Xem** để
+  đọc trước phần thông tin kỹ thuật). Ảnh chụp game chỉ được thêm khi bạn tích chọn, vì ảnh có thể hiện tên người chơi.
 - **Góp ý**: một ô để viết góp ý.
 - **Email để tác giả trả lời** không bắt buộc.
 

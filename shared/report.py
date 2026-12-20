@@ -53,7 +53,7 @@ FEEDBACK_ENV = 'ARKYSUITE_FEEDBACK_URL'     # địa chỉ gốc khác (test: m�
 MAX_LINK = 2000             # ký tự của cả đường dẫn: GitHub lỗi khi quá ~7 KB lúc chưa đăng nhập, Windows có thể cắt đường dẫn dài
 MAX_ZIP = 9_000_000         # byte: chỗ nhận báo lỗi nhận file tới 9 MB (PUT, Content-Length), GitHub nhận zip tới 25 MB
 MAX_SUMMARY, MAX_TEXT, MAX_CONTACT, MAX_FIELD = 120, 4000, 200, 4000     # ký tự của summary, text, contact, details gửi đi
-BODY_MAX = 8192             # byte của thân POST /v1/feedback (JSON UTF-8)
+BODY_MAX = 32768            # byte của thân POST /v1/feedback (JSON UTF-8)
 HTTP_TIMEOUT = 30           # giây chờ mỗi lần đọc / ghi mạng
 UPLOAD_BLOCK = 64 * 1024    # byte mỗi lần gửi file (phần trăm và nút Huỷ cập nhật theo từng khối)
 REFERENCE = re.compile(r'[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}')     # mã báo cáo: 8 ký tự Crockford base32
@@ -133,11 +133,14 @@ TEXTS = {
                                'vi': 'Không mở được trình duyệt. Đường dẫn đã được chép: hãy dán vào trình duyệt.'},
     'ask_error': {'en': 'Something went wrong: {error}\n\nReport this problem? You see everything before it leaves your PC.',
                   'vi': 'Đã có lỗi: {error}\n\nBáo lỗi này? Bạn sẽ xem hết nội dung trước khi nó rời khỏi máy.'},
+    'dont_ask_today': {'en': "Don't ask again today", 'vi': 'Không hỏi lại trong hôm nay'},
+    'btn_report': {'en': 'Report', 'vi': 'Báo lỗi'},
 }
 
 _windows = {}       # khoá tool -> cửa sổ báo lỗi đang mở (mỗi tool một cửa sổ)
-_asked = set()      # khoá tool đã được mời báo lỗi sau một lỗi bất ngờ trong lần chạy này
+_prompts = {}       # khoá tool -> popup hỏi báo lỗi đang mở (mỗi tool một popup)
 _boxes = {}         # dữ liệu ảnh ô tích đã vẽ: (cỡ, màu...) -> chữ cho PhotoImage.put
+MUTE_FILE = 'report_mute.json'
 
 
 def text(key, lang, **kw):
@@ -1018,6 +1021,7 @@ class ReportWindow:
         self.picture_check = self.busy_note = None
         self.details = details_text(ctx, lang) if kind == 'bug' else ''
         owner = parent.winfo_toplevel()
+        self.owner, self._ready = owner, False
         self.win = tk.Toplevel(owner, bg=colors['bg'])
         self.win.report = self
         self.win.withdraw()                         # dựng xong mới hiện: không nháy
@@ -1033,6 +1037,7 @@ class ReportWindow:
         self.pictures = tk.BooleanVar(self.win, False)
         self.main_panel()
         title_bar(self.win, colors)
+        self.keep_on_screen()
         self.win.update_idletasks()
         left, top, right, bottom = self.work_area(owner)
         bar = self.px(40)                           # thanh tiêu đề và viền (reqheight chỉ tính phần trong)
@@ -1042,6 +1047,7 @@ class ReportWindow:
         x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - bar))
         self.win.geometry(f'+{x}+{y}')
         self.win.deiconify()
+        self._ready = True
         self.win.focus_set()
         self.widgets['summary' if kind == 'bug' else 'idea'].focus_set()     # gõ được ngay
         self.opened = time.monotonic()
@@ -1359,7 +1365,7 @@ class ReportWindow:
         lần lượt (ô thông tin kỹ thuật còn SHORT_DETAILS dòng, ô Chuyện gì đã xảy ra? / Góp ý còn 2 dòng, ô thông tin còn 2
         dòng; vẫn cuộn được), rồi đẩy cửa sổ lên cho đáy không lọt xuống dưới taskbar."""
         self.win.update_idletasks()
-        left, top, right, bottom = self.work_area(self.win)
+        left, top, right, bottom = self.work_area(self.win if self.win.winfo_ismapped() else self.owner)
         bar = self.px(40)
         box = self.widgets.get('details_box')
         box = box if box is not None and box.master.winfo_manager() else None
@@ -1378,17 +1384,27 @@ class ReportWindow:
                 w.configure(height=short)
                 self.win.update_idletasks()
         h = self.win.winfo_reqheight()
-        if self.win.winfo_y() + h + bar > bottom:
-            self.win.geometry(f'+{self.win.winfo_x()}+{max(top, bottom - h - bar)}')
+        if self._ready:
+            if self.win.winfo_ismapped():
+                cur_x, cur_y = self.win.winfo_x(), self.win.winfo_y()
+            else:
+                parts = re.findall(r'[+-]\d+', self.win.geometry())
+                cur_x, cur_y = (int(parts[-2]), int(parts[-1])) if len(parts) >= 2 else (self.win.winfo_x(), self.win.winfo_y())
+            if cur_y + h + bar > bottom:
+                self.win.geometry(f'+{cur_x}+{max(top, bottom - h - bar)}')
 
     def watch_busy(self):
         """Dòng "tool đang chạy" hiện / ẩn theo ctx['busy'](), xem lại mỗi giây."""
         self.busy_job = None
         if not self.busy_note.winfo_exists():
             return
-        if self.ctx.get('busy_note') and _call(self.ctx, 'busy', False):     # chỉ tool có phần bị bỏ khi đang chạy
+        was = bool(self.busy_note.winfo_manager())
+        show = bool(self.ctx.get('busy_note') and _call(self.ctx, 'busy', False))     # chỉ tool có phần bị bỏ khi đang chạy
+        if show and not was:
             self.busy_note.pack(fill='x', anchor='w', pady=(self.px(4), 0))
-        else:
+            if self._ready:
+                self.keep_on_screen()
+        elif not show and was:
             self.busy_note.pack_forget()
         self.busy_job = self.win.after(1000, self.watch_busy)
 
@@ -1592,16 +1608,156 @@ def _hub_blocked(parent):
         return False
 
 
-def ask_after_error(parent, ctx, colors, lang, error_text):
-    """Sau một lỗi bất ngờ: lần đầu trong lần chạy này (mỗi tool một lần) hỏi người chơi có muốn báo lỗi không (Có: mở cửa
-    sổ Báo lỗi). Trả về True nếu đã hỏi; False nếu không hỏi (đã hỏi rồi, hoặc tool này / tool khác trong cửa sổ chung
-    đang tự bấm vào game: không bật cửa sổ nào đè lên game; lần hỏi vẫn còn cho lỗi sau), khi đó tool hiện hộp báo lỗi cũ
-    của nó."""
-    key = ctx.get('key')
-    if key in _asked or _call(ctx, 'busy', False) or _hub_blocked(parent):
+def _today():
+    return time.strftime('%Y-%m-%d')
+
+
+def _mute_path(ctx):
+    data = ctx.get('data') if isinstance(ctx, dict) else None
+    return os.path.join(data, MUTE_FILE) if data else None
+
+
+def is_muted_today(ctx):
+    """True nếu tool này đã chọn 'Không hỏi lại trong hôm nay' cho ngày địa phương hiện tại."""
+    path = _mute_path(ctx)
+    if not path or not os.path.isfile(path):
         return False
-    _asked.add(key)
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f).get('day') == _today()
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def mute_today(ctx):
+    """Lưu ngày hôm nay vào report_mute.json của tool (tự hết hạn sang ngày hôm sau)."""
+    path = _mute_path(ctx)
+    if not path:
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        part = path + '.part'
+        with open(part, 'w', encoding='utf-8') as f:
+            json.dump({'day': _today()}, f)
+        os.replace(part, path)
+    except OSError:
+        pass
+
+
+def prompt_window(key):
+    """Popup hỏi báo lỗi đang mở của tool `key`, None nếu không có."""
+    win = _prompts.get(key)
+    try:
+        return win if win is not None and win.winfo_exists() else None
+    except tk.TclError:
+        return None
+
+
+class _ErrorPrompt:
+    """Popup báo lỗi theo bảng màu app: hiện tóm tắt lỗi, ô tích 'Không hỏi lại trong hôm nay', nút Báo lỗi và Đóng."""
+    WIDTH = 440
+
+    def __init__(self, parent, ctx, colors, lang, message, error_text):
+        self.parent, self.ctx, self.c, self.lang, self.error_text = parent, ctx, colors, lang, error_text
+        self.scale = parent.winfo_fpixels('1i') / 96
+        self.on_accent = colors['accent_fg']
+        pad = self.px(20)
+        inner = self.inner = self.px(self.WIDTH) - 2 * pad
+        owner = parent.winfo_toplevel()
+        self.win = tk.Toplevel(owner, bg=colors['bg'])
+        self.win.prompt = self
+        self.win.withdraw()
+        self.win.title(ctx.get('tool', 'Arkysuite'))
+        self.win.resizable(False, False)
+        self.win.transient(owner)
+        self.win.protocol('WM_DELETE_WINDOW', self.close)
+        self.win.bind('<Escape>', lambda e: self.close())
+        self.dont_ask = tk.BooleanVar(self.win, False)
+        self.widgets = {}
+
+        body = tk.Frame(self.win, bg=colors['bg'], padx=pad, pady=self.px(16))
+        body.pack(fill='both', expand=True)
+        tk.Frame(body, bg=colors['bg'], width=inner, height=1).pack()
+        lbl = tk.Label(body, text=message, bg=colors['bg'], fg=colors['fg'], font=(FONT, 10),
+                       justify='left', anchor='w', wraplength=inner)
+        lbl.pack(fill='x', anchor='w')
+        self.widgets['message'] = lbl
+        chk = _Check(self, body, text('dont_ask_today', lang), self.dont_ask)
+        chk.frame.pack(fill='x', anchor='w', pady=(self.px(14), 0))
+        self.widgets['dont_ask'] = chk.frame
+
+        row = tk.Frame(body, bg=colors['bg'])
+        row.pack(fill='x', pady=(self.px(16), 0))
+        close_btn = self._button(row, 'close', text('close', lang), self.close, main=False)
+        close_btn.master.pack(side='right')
+        report_btn = self._button(row, 'report', text('btn_report', lang), self.report, main=True)
+        report_btn.master.pack(side='right', padx=(0, self.px(8)))
+        report_btn.master.lower(close_btn.master)
+
+        title_bar(self.win, colors)
+        self.win.update_idletasks()
+        left, top, right, bottom = ReportWindow.work_area(owner)
+        bar = self.px(40)
+        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
+        x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
+        y = owner.winfo_rooty() + (owner.winfo_height() - h) // 3
+        x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - bar))
+        self.win.geometry(f'+{x}+{y}')
+        self.win.deiconify()
+        self.win.focus_set()
+
+    def px(self, n):
+        return max(1, int(round(n * self.scale)))
+
+    def _button(self, parent, name, label, command, main=False):
+        c = self.c
+        fill, fg = (c['accent'], self.on_accent) if main else (c['panel'], c['fg'])
+        hover = mix(c['accent'], c['fg'], 0.2) if main else c['hover']
+        edge = tk.Frame(parent, bg=c['accent'] if main else c['border'], padx=1, pady=1)
+        b = tk.Button(edge, text=label, command=command, font=(FONT, 10), bg=fill, fg=fg, activebackground=hover,
+                      activeforeground=fg, relief='flat', overrelief='flat', bd=0,
+                      highlightthickness=self.px(2), highlightbackground=fill, highlightcolor=fg if main else c['accent'],
+                      padx=self.px(12), pady=self.px(3), cursor='hand2')
+        b.pack(fill='both', expand=True)
+        b.bind('<Enter>', lambda e: b.configure(bg=hover, highlightbackground=hover))
+        b.bind('<Leave>', lambda e: b.configure(bg=fill, highlightbackground=fill))
+        self.widgets[name] = b
+        return b
+
+    def _finish(self):
+        if self.dont_ask.get():
+            mute_today(self.ctx)
+        key = self.ctx.get('key')
+        if _prompts.get(key) is self.win:
+            del _prompts[key]
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
+
+    def close(self):
+        self._finish()
+
+    def report(self):
+        self._finish()
+        open_report(self.parent, 'bug', self.ctx, self.c, self.lang, error=self.error_text)
+
+
+def _open_prompt(parent, ctx, colors, lang, message, error_text):
+    win = _ErrorPrompt(parent, ctx, colors, lang, message, error_text).win
+    _prompts[ctx.get('key')] = win
+    return win
+
+
+def ask_after_error(parent, ctx, colors, lang, error_text):
+    """Sau một lỗi bất ngờ hoặc lỗi dừng phiên bất thường: nếu tool chưa chọn 'Không hỏi lại trong hôm nay', không đang chạy
+    trên game và chưa có popup/cửa sổ báo lỗi nào đang mở cho tool này thì bật popup Báo lỗi kèm ô tích Không hỏi lại trong
+    hôm nay. Trả về True nếu đã mở popup; False nếu không mở."""
+    key = ctx.get('key')
+    if is_muted_today(ctx) or _call(ctx, 'busy', False) or _hub_blocked(parent):
+        return False
+    if prompt_window(key) is not None or window(key) is not None:
+        return False
     short = _cut(' '.join(str(error_text or '').split()), 300)
-    if messagebox.askyesno(ctx.get('tool', 'Arkysuite'), text('ask_error', lang, error=short), icon='error', parent=parent):
-        open_report(parent, 'bug', ctx, colors, lang, error=error_text)
+    _open_prompt(parent, ctx, colors, lang, text('ask_error', lang, error=short), error_text)
     return True

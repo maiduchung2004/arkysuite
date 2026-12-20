@@ -269,10 +269,11 @@ def error_checks(a, results):
         a.root.after(0, boom)
         pump(a, lambda: (len(REC.asked), len(shown)) != before, secs=5)
 
-    report._asked.clear()
+    report._prompts.clear()
     REC.asked.clear()
     shown.clear()
     REC.answer = False
+    REC.mute = False
     a.set_language('en')
     a.root.update()
     fail(ValueError('boom one'))
@@ -285,15 +286,20 @@ def error_checks(a, results):
                     and message.startswith('Something went wrong: ValueError: boom one\n\nReport this problem?'),
                     str((title, message))[:160]))
     results.append(('trả lời Không -> không mở cửa sổ báo lỗi', report.window(KEY) is None, str(report.window(KEY))))
+    REC.mute = True
     fail(KeyError('boom two'))
-    results.append(('lỗi thứ hai cùng lần chạy -> không hỏi lại, hộp thoại báo lỗi cũ',
-                    len(REC.asked) == 1 and len(shown) == 1 and shown[0][0] == (app.t('title_error'),
-                                                                            f"KeyError('boom two')\n{app.t('err_details')}"),
-                    str(shown)[:160]))
-    report._asked.clear()                     # lần chạy mới của tool
+    results.append(('lỗi thứ hai (tích Không hỏi lại hôm nay) -> hỏi xong tắt hết ngày',
+                    len(REC.asked) == 2 and report.is_muted_today(a.report_ctx), str(len(REC.asked))))
+    REC.mute = False
+    fail(KeyError('boom muted'))
+    results.append(('lỗi khi đã chọn Không hỏi lại hôm nay -> không hỏi, hộp thoại báo lỗi cũ',
+                    len(REC.asked) == 2 and len(shown) == 1, str(shown)[:160]))
+    mute_path = report._mute_path(a.report_ctx)
+    if mute_path and os.path.exists(mute_path):
+        os.remove(mute_path)
     a.state = 'running'                       # đang chạy: không bật cửa sổ nào đè lên game
     fail(RuntimeError('boom three'))
-    results.append(('đang chạy -> không hỏi, hộp thoại báo lỗi cũ', len(REC.asked) == 1 and len(shown) == 2,
+    results.append(('đang chạy -> không hỏi, hộp thoại báo lỗi cũ', len(REC.asked) == 2 and len(shown) == 2,
                     f'hỏi {len(REC.asked)}, hộp thoại cũ {len(shown)}'))
     a.state = 'idle'
     REC.answer = True
@@ -301,7 +307,7 @@ def error_checks(a, results):
     win = report.window(KEY)
     details = win.report.widgets['details_box'].get('1.0', 'end') if win else ''
     results.append(('chạy xong, lỗi kế tiếp -> vẫn hỏi (lần đang chạy không tính); Có -> cửa sổ Báo lỗi kèm lỗi đó',
-                    len(REC.asked) == 2 and len(shown) == 2 and win is not None and win.report.kind == 'bug'
+                    len(REC.asked) == 3 and len(shown) == 2 and win is not None and win.report.kind == 'bug'
                     and 'Last error: ZeroDivisionError: boom four' in details and 'in boom' in details,
                     details[details.find('Last error'):][:160].replace('\n', ' / ')))
     if win:

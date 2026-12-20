@@ -616,14 +616,16 @@ class App:
         return True if before is None else self.window.set_topmost(before)
 
     # ------------------------------------------------------------ báo lỗi (shared/report.py)
+    def report_context(self):
+        return {'tool': APP_TITLE, 'key': 'auto-labyrinth', 'version': VERSION, 'data': DATA,
+                'details': self.report_details, 'make_file': self.report_files, 'pictures': None,
+                'busy': lambda: self.state in BUSY}
+
     def open_report(self, kind):
         """Chỉ mở hộp xem trước chung. Nhật ký không đi kèm trừ khi người dùng chọn Tạo file."""
         if kind not in ('bug', 'idea'):
             return None
-        ctx = {'tool': APP_TITLE, 'key': 'auto-labyrinth', 'version': VERSION, 'data': DATA,
-               'details': self.report_details, 'make_file': self.report_files, 'pictures': None,
-               'busy': lambda: self.state in BUSY}
-        return report.open_report(self.root, kind, ctx, self.skin.colors, i18n.get_language())
+        return report.open_report(self.root, kind, self.report_context(), self.skin.colors, i18n.get_language())
 
     def report_details(self):
         """Chỉ trạng thái đã biết, không chụp hay tìm lại cửa sổ game, không đưa dữ liệu người chơi vào biểu mẫu."""
@@ -814,6 +816,8 @@ class App:
             play_sound(outcome == 'done')
         if not self.hub and outcome in ('done', 'failed'):
             flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))
+        if outcome == 'failed':
+            report.ask_after_error(self.root, self.report_context(), self.skin.colors, i18n.get_language(), 'Run failed')
 
     def render(self):
         bot = self.bot
@@ -1100,21 +1104,31 @@ class App:
                     self.root.destroy()
 
 
+_APP = None
+
+
 def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log và báo bằng hộp thoại."""
+    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log và mời báo lỗi."""
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}\n{"".join(traceback.format_exception(exc, val, tb))}')
-    messagebox.showerror(t('title_error'), f'{val!r}\n{t("err_details")}')
-
+    text_err = f'{val!r}'
+    try:
+        asked = _APP is not None and report.ask_after_error(
+            _APP.root, _APP.report_context(), _APP.skin.colors, i18n.get_language(), text_err)
+    except Exception:
+        asked = False
+    if not asked:
+        messagebox.showerror(t('title_error'), f'{text_err}\n{t("err_details")}')
 
 
 def main():
+    global _APP
     if not single_instance('Local\\E7AutoLabyrinth', APP_TITLE, tk_only=False):
         return
     root = EmbeddedRoot(*sys.argv[2:4]) if sys.argv[1:2] == ['--embed'] else tk.Tk()
     root.report_callback_exception = report_error
-    App(root)
+    _APP = App(root)
     root.mainloop()
 
 

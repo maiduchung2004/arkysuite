@@ -6,7 +6,7 @@ Theo dõi lượt draft World Arena trong cửa sổ *Epic Seven* (pre-ban, các
 Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ hay lưu lượng mạng của game. Tool là một phần của
 [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh.
 
-> Mới thử trên các trận đã ghi lại, chưa thử trong trận World Arena đang diễn ra. Chưa ai xác nhận nhà phát hành cho phép các tool
+> Đã thử trên các trận đã ghi lại và trong trận World Arena thật. Chưa ai xác nhận nhà phát hành cho phép các tool
 > như thế này. Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
 ## Cách dùng

@@ -728,6 +728,10 @@ class App:
         if self.cfg.sound:
             play_sound(outcome == 'done')
         flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))     # GA_ROOT: cửa sổ ngoài cùng
+        if outcome == 'failed':
+            reason = getattr(self, 'reason_label', None)
+            msg = reason.cget('text') if reason is not None else ''
+            report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(), msg or 'Run failed')
 
     def shown_state(self):
         bot, shown = self.bot, self.state

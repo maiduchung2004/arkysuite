@@ -34,14 +34,21 @@ CODE_RE = re.compile(r'[a-z0-9_]{1,40}')       # mã artifact / set đồ: đư�
 FILE_RE = re.compile(r'^assets/face/(c\d{4}(?:_s\d\d)?)_([ls])\.png$')
 
 
-def fetch(url, timeout=60):
+def fetch(url, timeout=60, max_bytes=None):
     import urllib.request        # chỉ nạp khi tải (~50 ms lúc mở tool)
+    limit = MAX_BYTES if max_bytes is None else max_bytes
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    chunks, total = [], 0
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+        while total <= limit:
+            chunk = r.read(min(1 << 20, limit + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    if total > limit:
         raise ValueError('too large: ' + url)
-    return data
+    return b''.join(chunks)
 
 
 def save_picture(url, path, timeout=60):

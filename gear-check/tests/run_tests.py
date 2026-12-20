@@ -908,7 +908,7 @@ class Report(unittest.TestCase):
                   mock.patch.object(app.messagebox, 'showerror', lambda *a, **k: self.boxes.append(a))):
             p.start()
             self.addCleanup(p.stop)
-        report._asked.clear()
+        report._prompts.clear()
         app.save_settings(dict(app.DEFAULTS, theme='light', language='en'), self.path)
         i18n.set_language('en')
         self.root = tk.Tk()
@@ -918,7 +918,7 @@ class Report(unittest.TestCase):
     def tearDown(self):
         for win in list(report._windows.values()):
             win.report.close()
-        report._asked.clear()
+        report._prompts.clear()
         try:
             if self.a.calc_job:
                 self.a.root.after_cancel(self.a.calc_job)
@@ -1038,14 +1038,14 @@ class Report(unittest.TestCase):
         self.assertEqual(app.last_error.count('  File "'), 3)
         self.assertEqual(self.a.ctx['last_error'](), app.last_error)
         app.report_error(*raised('second'))
-        self.assertEqual(len(self.asked), 1)                        # chỉ hỏi một lần mỗi lần chạy
-        self.assertEqual(self.boxes, [('Gear Check', "ValueError('second')\nDetails: logs/app_error.log")])
+        self.assertEqual(len(self.asked), 2)                        # chưa tích Không hỏi lại: vẫn hỏi
+        self.assertEqual(self.boxes, [])
         with open(os.path.join(self.tmp.name, 'logs', 'app_error.log'), encoding='utf-8') as f:
             self.assertEqual(f.read().count('Traceback (most recent call last):'), 2)
-        report._asked.clear()
+        report._prompts.clear()
         with mock.patch.object(report, 'ask_after_error', side_effect=tk.TclError('broken')):
             app.report_error(*raised('third'))
-        self.assertEqual(len(self.boxes), 2)
+        self.assertEqual(len(self.boxes), 1)
 
     def test_yes_opens_the_report_with_the_error(self):
         """Trả lời Có: cửa sổ Báo lỗi (tiếng đang dùng) có lỗi vừa xảy ra, đường dẫn đã che; clipboard có thêm log cuối và toàn

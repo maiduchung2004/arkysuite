@@ -37,7 +37,11 @@ import java.util.concurrent.Executors
  * builds only) with the newest run's diagnostics zip when ticked; errors keep every typed letter and a retry after a
  * failed upload only uploads the file. The link at the bottom is the public way ([BugReport.github] / [BugReport.openIdea]).
  */
-internal class ReportDialog(private val a: Activity, private val saveAs: (File) -> Unit) {
+internal class ReportDialog(
+    private val a: Activity,
+    private val saveAs: (File) -> Unit,
+    private val prefillError: String? = null,
+) {
     private var kind = Kind.BUG
     /** Kept across Send presses: after a 201 with a failed upload it holds the id, so Send again uploads only. */
     private var sender: FeedbackSender? = null
@@ -69,6 +73,12 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
         isChecked = true
         minHeight = Ui.dp(a, 48f)
     }
+    private val pictures = MaterialCheckBox(a).apply {
+        setText(R.string.opt_add_game_screenshots)
+        setTextColor(Ui.color(a, R.color.arky_fg))
+        isChecked = false
+        minHeight = Ui.dp(a, 48f)
+    }
     private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)
     private val ideaErr = errorLine()
     private val contact = field(multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
@@ -95,6 +105,9 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
         bugPart.addView(what, Ui.matchWrap())
         bugPart.addView(attach, Ui.matchWrap(Ui.dp(a, 8f)))
         bugPart.addView(Ui.note(a, a.getString(R.string.note_diag_contents)), Ui.matchWrap())
+        bugPart.addView(pictures, Ui.matchWrap(Ui.dp(a, 4f)))
+        attach.setOnCheckedChangeListener { _, checked -> pictures.isEnabled = checked; zip = null }
+        pictures.setOnCheckedChangeListener { _, _ -> zip = null }
         col.addView(bugPart, Ui.matchWrap())
         ideaPart.addView(Ui.body(a, a.getString(R.string.intro_ideas_welcome)), Ui.matchWrap(Ui.dp(a, 16f)))
         ideaPart.addView(label(R.string.label_your_feedback, idea), Ui.matchWrap(Ui.dp(a, 12f)))
@@ -210,6 +223,9 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
         }
         val s = sender ?: FeedbackSender(base, "Arkysuite-Android/${BuildConfig.VERSION_NAME}").also { sender = it }
         val bug = kind == Kind.BUG
+        val withFile = bug && attach.isChecked
+        val withPictures = withFile && pictures.isChecked
+        val baseDetails = BugReport.deviceInfo(a) + (prefillError?.takeIf { it.isNotBlank() }?.let { "\nLast error: $it" } ?: "")
         val report = FeedbackCore.Report(
             kind = kind,
             summary = if (bug) summary.text.toString() else "",
@@ -217,9 +233,8 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
             contact = contact.text.toString(),
             tool = FeedbackCore.toolName(Prefs.tool(a).key),
             version = BuildConfig.VERSION_NAME,
-            details = BugReport.deviceInfo(a),
+            details = baseDetails,
         )
-        val withFile = bug && attach.isChecked
         val runId = BugReport.runId(a)
         val app = a.applicationContext
         setSending(true)
@@ -232,7 +247,8 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
                 if (withFile) {
                     file = zip?.takeIf { s.awaitingFile && it.isFile }
                     if (file == null) {
-                        val made = Screens.zipRunBlocking(app, runId)
+                        val made = Screens.zipRunBlocking(app, runId, includePictures = withPictures,
+                            maxBytes = FeedbackCore.FILE_MAX)
                         file = made.getOrNull()
                         details += made.exceptionOrNull()?.let { "\nFile error: ${it.javaClass.simpleName}: ${it.message}" }
                             ?: if (file == null) "\nFile: none (no run yet)" else ""
@@ -293,8 +309,9 @@ internal class ReportDialog(private val a: Activity, private val saveAs: (File) 
 
     private fun openGithub() {
         val k = kind
+        val pics = k == Kind.BUG && attach.isChecked && pictures.isChecked
         dlg.dismiss()
-        if (k == Kind.BUG) BugReport.github(a, saveAs) else BugReport.openIdea(a)
+        if (k == Kind.BUG) BugReport.github(a, saveAs, includePictures = pics) else BugReport.openIdea(a)
     }
 
     /** Dialog gone (Cancel, back, the GitHub link, the activity closing): stop the transfer, keep nothing. */

@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.feedback
 
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.vision.MiniJson
 import java.io.File
 import java.io.IOException
@@ -20,8 +21,8 @@ object FeedbackCore {
     const val TEXT_MAX = 4000
     const val CONTACT_MAX = 200
     const val DETAILS_MAX = 4000
-    /** The Worker reads at most 8192 bytes of JSON (UTF-8), less than 4000 Vietnamese letters can take. */
-    const val BODY_MAX = 8192
+    /** The Worker reads at most 32768 bytes of JSON (UTF-8), enough for 4000 Vietnamese letters + 4000 details. */
+    const val BODY_MAX = 32768
     const val FILE_MAX = 9_000_000L
 
     /** Tool.key (prefs, history.csv) -> the Worker's tool name. */
@@ -87,7 +88,7 @@ object FeedbackCore {
     private fun codePoints(s: String) = s.codePointCount(0, s.length)
 
     /** JSON string body: quotes, backslash and every control character escaped; other letters stay raw UTF-8 (a
-     *  \u escape would take 6 bytes of the 8192). */
+     *  \u escape would take 6 bytes of the 32768). */
     private fun esc(s: String): String = buildString {
         for (ch in s) when {
             ch == '"' -> append("\\\"")
@@ -152,6 +153,13 @@ object FeedbackCore {
         status == 413 && upload -> Failure.TooBig(fileBytes)
         else -> Failure.Other(status)
     }
+
+    /** True for abnormal run-stop errors that offer a "Report this problem?" prompt after the run ends. */
+    fun isReportableStop(reason: StopReason): Boolean =
+        reason.isError && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.SCREEN_OFF
+
+    /** True when the per-tool "Don't ask again today" mute is not active for [today] (`yyyy-MM-dd`). */
+    fun shouldPromptError(mutedDay: String?, today: String): Boolean = mutedDay != today
 }
 
 /**

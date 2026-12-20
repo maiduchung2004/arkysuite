@@ -867,6 +867,9 @@ class OverlayService : Service(), PanelView.Listener {
         log.close()
         diag.close()
         val reasonText = Strings.stop(ui, reason, args)
+        if (io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.isReportableStop(reason)) {
+            Prefs.setPendingErrorReport(this, tool, reasonText)
+        }
         Prefs.setLastRun(this, tool, if (outcome == null) reasonText
             else Strings.lastRunText(outcome.summaryParts, outcome.duration, reasonText))
         runCatching { RunFiles.pruneRuns(this) }

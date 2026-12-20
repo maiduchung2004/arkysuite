@@ -11,6 +11,8 @@ import ctypes
 import datetime
 import json
 import os
+import re
+import shutil
 import sys
 import threading
 import time
@@ -26,8 +28,54 @@ from tracker import Tracker
 
 OUT = os.path.join(stove.DATA, 'logs', 'drafts')
 IDLE, ACTIVE = 1.0, 0.25            # giây giữa hai lần đọc khi chưa / đang draft
+KEEP_DRAFTS = 30                    # giữ tối đa 30 trận draft mới nhất
+MAX_DRAFTS_BYTES = 300 << 20        # tổng dung lượng ảnh trận tối đa 300 MB
+MAX_SHOT_H = 1080                   # thu nhỏ ảnh lớn hơn 1080 px chiều cao
+SHOT_QUALITY = 88                   # chất lượng JPEG khi lưu ảnh trận
+DRAFT_DIR_RE = re.compile(r'^\d{8}_\d{6}(?:_\d{3})?$')
 STAGE_TEXT = {'my_turn': 'your turn', 'opp_turn': "opponent's turn", 'ban': 'final ban', 'ready': 'formation'}
 SIDE_TEXT = {'me': 'YOU', 'opp': 'OPP'}
+
+
+def _folder_size(path):
+    total = 0
+    for dp, _, fns in os.walk(path):
+        for fn in fns:
+            try:
+                total += os.path.getsize(os.path.join(dp, fn))
+            except OSError:
+                pass
+    return total
+
+
+def prune_drafts(out=OUT, keep=KEEP_DRAFTS, max_bytes=MAX_DRAFTS_BYTES, active=None):
+    """Dọn các thư mục trận draft cũ quá số lượng `keep` hoặc tổng dung lượng `max_bytes`.
+    Luôn chừa lại thư mục `active` (trận đang ghi) và không đụng thư mục / file lạ."""
+    if not os.path.isdir(out):
+        return
+    active_abs = os.path.abspath(active) if active else None
+    try:
+        names = os.listdir(out)
+    except OSError:
+        return
+    dirs = []
+    for name in sorted(names, reverse=True):
+        if not DRAFT_DIR_RE.fullmatch(name):
+            continue
+        path = os.path.join(out, name)
+        if not os.path.isdir(path):
+            continue
+        if active_abs and os.path.abspath(path) == active_abs:
+            continue
+        dirs.append(path)
+    kept = used = 0
+    for path in dirs:
+        size = _folder_size(path)
+        if kept < keep and (kept == 0 or used + size <= max_bytes):
+            kept += 1
+            used += size
+        else:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 class Recorder:
@@ -52,6 +100,7 @@ class Recorder:
             known = self.tracker.known and {s: list(cards) for s, cards in self.tracker.known.items()}
         reading = self.vision.read(img, known) if img is not None else None
         with self.lock:
+            saved = False
             for kind, data in self.tracker.update(t, reading):
                 if kind == 'end':
                     self.finish(data)
@@ -59,9 +108,13 @@ class Recorder:
                     data.folder = os.path.join(self.out, datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3])
                     os.makedirs(data.folder)
                     self.frames = 0
+                    saved = False
+                    prune_drafts(self.out, active=data.folder)
                     self.log('--- new draft ---')
                 else:
-                    self._save(img, kind)
+                    if not saved:
+                        self._save(img, kind)
+                        saved = True
                     self._print(kind, data)
             if self.adviser and self.tracker.draft:
                 self._advise(self.tracker.draft)
@@ -77,7 +130,10 @@ class Recorder:
 
     def _save(self, img, kind):
         self.frames += 1
-        ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 93])
+        if img.shape[0] > MAX_SHOT_H:
+            w = round(img.shape[1] * MAX_SHOT_H / img.shape[0])
+            img = cv2.resize(img, (w, MAX_SHOT_H), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, SHOT_QUALITY])
         if ok:
             buf.tofile(os.path.join(self.tracker.draft.folder, f'{self.frames:02d}_{kind}.jpg'))
 
@@ -105,6 +161,7 @@ class Recorder:
         pb = result['prebans']
         self.log(f"pre-bans  YOU: {', '.join(map(self.name, pb['me']))} | OPP: {', '.join(map(self.name, pb['opp']))}")
         self.log(f"--- draft {'complete' if result['complete'] else 'INCOMPLETE'}: {d.folder} ---")
+        prune_drafts(self.out)
 
     def close(self):
         with self.lock:

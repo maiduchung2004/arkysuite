@@ -340,6 +340,7 @@ class App:
         # matches = số trận có thanh lượt mà speed.json đếm từ đó; days = [ngày đầu, ngày cuối] của các trận đó ([] với file cũ)
         self.h2h = {'a': None, 'b': None, 'busy': False, 'got': None, 'error': None, 'matches': None, 'days': None}
         self.warm_job, self.auto_job, self.auto_off, self.art_busy = None, None, False, False     # auto_off: người dùng đã bấm Stop trong lần mở này
+        self.art_checked_draft = None               # trận live đã kích hoạt kiểm ảnh tướng mới vì thiếu pre-ban
         self.status, self.shown, self.save_job = ('loading', None), None, None     # status: (mã, cỡ cửa sổ game / tên video / lỗi)
         self.board_draft = self.empty_board()
         # Báo lỗi / Góp ý (report.py): menu của nút con bọ ở góc trên và lời mời báo lỗi sau một lỗi bất ngờ (report_error).
@@ -983,6 +984,11 @@ class App:
         self.kind = v['kind']
         self.advice.render(v, c, pairs=self.cfg['compact'])
         self.pairs.render(v, c)
+        if (live is not None and d.stage in ('my_turn', 'opp_turn') and d.last - d.start >= 3.0
+                and any(h is None for s in SIDES for h in d.prebans[s])
+                and self.art_checked_draft is not d and not self.art_busy and not self.updater):
+            self.art_checked_draft = d
+            self.start_art_update()
         if (live is not None and self.video is None and self.adviser is not None
                 and v.get('kind') != 'wait' and v.get('rows')
                 and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):

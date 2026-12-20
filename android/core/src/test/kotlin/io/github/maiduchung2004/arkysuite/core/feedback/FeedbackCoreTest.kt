@@ -79,17 +79,24 @@ class FeedbackCoreTest {
     }
 
     @Test
-    fun bodyFitsIn8KbDetailsShortenedFirst() {
-        // 4000 Vietnamese letters (3 bytes each) and full details are far over 8192 bytes
-        val json = FeedbackCore.payload(report(text = "ệ".repeat(4000), details = "d".repeat(4000)), false)
-        assertTrue(json.toByteArray(Charsets.UTF_8).size <= FeedbackCore.BODY_MAX)
-        val p = parse(json)
-        assertEquals("", p["details"], "the details go before any of the user's text")
-        assertTrue((p["text"] as String).length > 2500)
-        // a text that fits keeps everything, the details are only cut as much as needed
-        val p2 = parse(FeedbackCore.payload(report(text = "ệ".repeat(2000), details = "d".repeat(4000)), false))
-        assertEquals(2000, (p2["text"] as String).length)
-        assertTrue((p2["details"] as String).length in 1000 until 4000)
+    fun bodyFitsIn32KbAndDetailsShortenedFirst() {
+        // 4000 Vietnamese letters + 4000-char details + full summary/contact fit in 32768 bytes without cutting
+        val viText = "ệ".repeat(4000)
+        val viDetails = "đ".repeat(4000)
+        val fullJson = FeedbackCore.payload(
+            report(summary = "t".repeat(120), text = viText, contact = "c".repeat(200), details = viDetails),
+            hasFile = true,
+        )
+        assertTrue(fullJson.toByteArray(Charsets.UTF_8).size <= FeedbackCore.BODY_MAX)
+        val full = parse(fullJson)
+        assertEquals(viText, full["text"], "4000 Vietnamese chars are sent uncut")
+        assertEquals(viDetails, full["details"], "full details are sent uncut")
+        // Over 32768 bytes (\u0001 encodes as 6 bytes each -> 48000 bytes): details are shortened first, text stays intact
+        val ctrlJson = FeedbackCore.payload(report(text = "\u0001".repeat(4000), details = "\u0001".repeat(4000)), false)
+        assertTrue(ctrlJson.toByteArray(Charsets.UTF_8).size <= FeedbackCore.BODY_MAX)
+        val p = parse(ctrlJson)
+        assertEquals(4000, (p["text"] as String).length, "text stays intact while details are shortened")
+        assertTrue((p["details"] as String).length in 1000 until 4000)
     }
 
     // ------------------------------------------------------------------ small rules
@@ -129,6 +136,21 @@ class FeedbackCoreTest {
         assertEquals(Failure.Other(413), FeedbackCore.failureFor(413, upload = false), "a 413 on the text is not the file")
         assertEquals(Failure.Other(400), FeedbackCore.failureFor(400, upload = false))
         assertEquals(Failure.Other(302), FeedbackCore.failureFor(302, upload = false))
+    }
+
+    @Test
+    fun errorPromptEligibilityAndDailyMute() {
+        val sr = io.github.maiduchung2004.arkysuite.core.bot.StopReason::class
+        assertTrue(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.NOT_SHOP))
+        assertTrue(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.UNEXPECTED))
+        assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.USER))
+        assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.MAX_REFRESHES))
+        assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.GAME_NOT_ON_TOP))
+        assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.SCREEN_OFF))
+        assertTrue(FeedbackCore.shouldPromptError(null, "2026-12-20"))
+        assertFalse(FeedbackCore.shouldPromptError("2026-12-20", "2026-12-20"))
+        assertTrue(FeedbackCore.shouldPromptError("2026-12-19", "2026-12-20"))
+        assertNotNull(sr)
     }
 
     // ------------------------------------------------------------------ sender against a fake server

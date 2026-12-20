@@ -129,45 +129,56 @@ object RunFiles {
         return historyRows.filter { Tool.of(it["tool"]) == tool }.takeLast(n).reversed()
     }
 
-    /** Zip one run (diag frames + log; [runId] null = no run, history.csv only) and history.csv into diag/share/ for
-     *  the share sheet and the bug report. */
-    fun zipRun(ctx: Context, runId: String?): File? {
+    /** Zip one run (log + history.csv, plus newest diag JPEGs when [includePictures] is true, capped at [maxBytes]). */
+    fun zipRun(ctx: Context, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE): File? {
         val id = runId
-        val sources = mutableListOf<Pair<File, String>>()
+        val textSources = mutableListOf<Pair<File, String>>()
+        val shotSources = mutableListOf<Pair<File, String>>()
         if (id != null) {
-            diagDir(ctx, id).listFiles()?.sortedBy { it.name }?.forEach { sources.add(it to "diag/run_$id/${it.name}") }
             val log = logFile(ctx, id)
-            if (log.exists()) sources.add(log to "logs/${log.name}")
+            if (log.exists()) textSources.add(log to "logs/${log.name}")
+            if (includePictures) {
+                diagDir(ctx, id).listFiles { f -> f.isFile }
+                    ?.sortedByDescending { it.name }
+                    ?.forEach { shotSources.add(it to "diag/run_$id/${it.name}") }
+            }
         }
         val hist = historyFile(ctx)
-        if (hist.exists()) sources.add(hist to "logs/history.csv")
-        if (sources.isEmpty()) return null
+        if (hist.exists()) textSources.add(hist to "logs/history.csv")
+        if (textSources.isEmpty() && shotSources.isEmpty()) return null
         val outDir = File(diagRoot(ctx), "share")
         outDir.deleteRecursively()
         outDir.mkdirs()
         val out = File(outDir, "arkysuite_diag_${id ?: newRunId()}.zip")
+        var approxBytes = 22L
         ZipOutputStream(BufferedOutputStream(FileOutputStream(out), 32 * 1024)).use { zip ->
             val crc32 = CRC32()
-            for ((file, name) in sources) {
+            for ((file, name) in textSources) {
                 if (!file.isFile) continue
-                if (name.endsWith(".jpg", ignoreCase = true)) {
-                    val bytes = file.readBytes()
-                    crc32.reset()
-                    crc32.update(bytes)
-                    val entry = ZipEntry(name).apply {
-                        method = ZipEntry.STORED
-                        size = bytes.size.toLong()
-                        compressedSize = bytes.size.toLong()
-                        crc = crc32.value
-                    }
-                    zip.putNextEntry(entry)
-                    zip.write(bytes)
-                    zip.closeEntry()
-                } else {
-                    zip.putNextEntry(ZipEntry(name))
-                    file.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                zip.flush()
+                approxBytes = out.length() + 46L + name.toByteArray(Charsets.UTF_8).size + 22L
+            }
+            for ((file, name) in shotSources) {
+                if (!file.isFile) continue
+                val size = file.length()
+                val overhead = 76L + 2L * name.toByteArray(Charsets.UTF_8).size
+                if (approxBytes + overhead + size > maxBytes) break
+                val bytes = file.readBytes()
+                crc32.reset()
+                crc32.update(bytes)
+                val entry = ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    this.size = bytes.size.toLong()
+                    compressedSize = bytes.size.toLong()
+                    crc = crc32.value
                 }
+                zip.putNextEntry(entry)
+                zip.write(bytes)
+                zip.closeEntry()
+                approxBytes += overhead + bytes.size
             }
         }
         return out
