@@ -521,11 +521,15 @@ def bar_icon(kind, size, color):
 
 
 def arrow_icon(size, color, down):
-    """Tam giác nhỏ ▸ / ▾ của mục gập / mở (Expander)."""
+    """Chevron mảnh bo tròn đầu (› / ⌄) của mục gập / mở (Expander), đồng bộ với icon ⓘ và Android."""
     S = size * SS
     m = np.zeros((S, S), np.uint8)
-    pts = [(0.3, 0.38), (0.7, 0.38), (0.5, 0.66)] if down else [(0.38, 0.28), (0.66, 0.5), (0.38, 0.72)]
-    cv2.fillPoly(m, [np.array([(int(x * S), int(y * S)) for x, y in pts], np.int32)], 255, cv2.LINE_AA)
+    pts = ([(0.22, 0.36), (0.50, 0.64), (0.78, 0.36)] if down
+           else [(0.36, 0.22), (0.64, 0.50), (0.36, 0.78)])
+    pts_arr = np.array([(x * S, y * S) for x, y in pts], np.float32)
+    thick = max(1, int(round(1.5 * SS * (size / 12))))
+    for (x1, y1), (x2, y2) in zip(pts_arr, pts_arr[1:]):
+        cv2.line(m, (int(round(x1)), int(round(y1))), (int(round(x2)), int(round(y2))), 255, thick, cv2.LINE_AA)
     return _compose(size, size, [(m, color)])
 
 
