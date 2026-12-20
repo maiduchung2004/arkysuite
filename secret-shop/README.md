@@ -94,7 +94,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | Stop after (minutes) | Run time limit, pauses not counted; an unconfirmed buy or refresh popup is cancelled, so nothing is spent. Blank or 0 = off |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window |
-| *Advanced:* Game size + Set | Steam only. Window size (16:9); **Start** and **Test scan** also resize it when it is not 16:9 or narrower than 960 px |
+| *Advanced:* Game window size | Steam only, no setting: **Start** and **Test scan** resize the game window by themselves when it is not 16:9 or narrower than 960 px (a narrower window becomes 960 x 540) |
 | *Advanced:* Restore the game when minimized | Steam and MEmu. Restores the game in the background without taking focus; writes a log line each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator |
 | *Advanced:* Random tap delay / offset | 0.1–0.2 s wait before each click / a random point inside the button. Off by default. They do **not** protect your account |

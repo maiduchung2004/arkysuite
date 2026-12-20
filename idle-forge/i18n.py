@@ -137,9 +137,9 @@ STRINGS = {
     'log_storage_at': {
         'en': 'Storage has {n} items (sell at {limit}): selling everything.',
         'vi': 'Kho có {n} món (ngưỡng {limit}): bán hết.'},
-    'log_sold': {'en': 'Sold the storage (time {n}).', 'vi': 'Đã bán hết kho (lần {n}).'},
-    'log_fever': {'en': 'Started FEVER (time {n}).', 'vi': 'Đã bật FEVER (lần {n}).'},
-    'log_upgraded': {'en': 'Bought an upgrade ({n} in total).', 'vi': 'Đã mua một nâng cấp (tổng {n}).'},
+    'log_sold': {'en': 'Sold the storage (#{n}).', 'vi': 'Đã bán hết kho (#{n}).'},
+    'log_fever': {'en': 'Started FEVER (#{n}).', 'vi': 'Đã bật FEVER (#{n}).'},
+    'log_upgraded': {'en': 'Bought an upgrade (#{n}).', 'vi': 'Đã mua một nâng cấp (#{n}).'},
     'log_upgrade_cap': {
         'en': 'Bought {n} upgrades in a row: closing the panel for now.',
         'vi': 'Đã mua liền {n} nâng cấp: tạm đóng bảng.'},
@@ -149,13 +149,13 @@ STRINGS = {
     'log_challenge_started': {
         'en': 'Pressed Challenge: waiting for the result (the tool clicks nothing during the Challenge).',
         'vi': 'Đã bấm Challenge: chờ kết quả (trong lúc đánh tool không bấm gì).'},
-    'log_challenge_won': {'en': 'Challenge won (time {n}): pressed Confirm.', 'vi': 'Thắng Challenge (lần {n}): đã bấm Confirm.'},
+    'log_challenge_won': {'en': 'Challenge won (#{n}): pressed Confirm.', 'vi': 'Thắng Challenge (#{n}): đã bấm Confirm.'},
     'log_challenge_lost': {
-        'en': 'Challenge lost (time {n}, {streak} in a row): pressed Back. Fighting again in {secs} s at the earliest.',
-        'vi': 'Thua Challenge (lần {n}, {streak} lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất {secs} giây.'},
+        'en': 'Challenge lost (#{n}, {streak} in a row): pressed Back. Fighting again in {secs} s at the earliest.',
+        'vi': 'Thua Challenge (#{n}, {streak} lần liên tiếp): đã bấm Back. Đánh lại sau ít nhất {secs} giây.'},
     'log_challenge_lost_retry': {
-        'en': 'Challenge lost (time {n}, {streak} in a row): every upgrade is bought, pressed Retry.',
-        'vi': 'Thua Challenge (lần {n}, {streak} lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.'},
+        'en': 'Challenge lost (#{n}, {streak} in a row): every upgrade is bought, pressed Retry.',
+        'vi': 'Thua Challenge (#{n}, {streak} lần liên tiếp): đã mua hết nâng cấp, đã bấm Retry.'},
     'log_retry_confirm': {
         'en': 'The game asked to confirm Retry: pressed Confirm.',
         'vi': 'Game hỏi lại có đánh lại không: đã bấm Confirm.'},
@@ -178,10 +178,10 @@ STRINGS = {
     'err_challenge_lost_streak': {
         'en': 'Lost the Challenge {n} times in a row: stopped.',
         'vi': 'Thua Challenge {n} lần liên tiếp: đã dừng.'},
-    'log_mission': {'en': 'Claimed a Mission reward (time {n}).', 'vi': 'Đã nhận thưởng Mission (lần {n}).'},
+    'log_mission': {'en': 'Claimed a Mission reward (#{n}).', 'vi': 'Đã nhận thưởng Mission (#{n}).'},
     'log_request': {
-        'en': 'Claimed the finished Requests (time {n}).',
-        'vi': 'Đã nhận thưởng các Request đã xong (lần {n}).'},
+        'en': 'Claimed the finished Requests (#{n}).',
+        'vi': 'Đã nhận thưởng các Request đã xong (#{n}).'},
     'log_request_none': {
         'en': 'Request has nothing to claim: looking again in 5 min.',
         'vi': 'Request không có gì để nhận: 5 phút nữa xem lại.'},
@@ -345,11 +345,7 @@ STRINGS = {
                        'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     # cửa sổ game: cỡ, ghim
-    'size_label': {'en': 'Game size', 'vi': 'Cỡ game'},
-    'btn_set_size': {'en': 'Set', 'vi': 'Đổi'},
-    'tip_set_size': {'en': 'Resize the game window to this size now', 'vi': 'Đổi cửa sổ game sang cỡ này ngay'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
-    'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
     'size_auto': {
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
         'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.'},

@@ -604,7 +604,7 @@ for rel, want in INTRO.items():
 # --- BlueStacks 13/12 (calib/epic_seven_1.0.1053, tài khoản đã đạt cấp tối đa, chạy thật 13/12, calib/NOTES.md).
 # Bản PC chạy giả lập chỉ nhận màn hình 16:9 (emu_source.ready_emulator) và co giãn ảnh về khung chuẩn
 # (AdbGame.capture), nên chỉ kiểm cỡ 16:9; cỡ tablet 1512/1620/1726/1800x1080 và 2160/2400x1080 là việc của bản
-# Android. Số đồ trên đầu popup kho (1970/1970 ở popup kho đầy Lv. 70, 17/12) bản PC không đọc (chỉ so dải
+# Android (NativeBsFramesTest.kt; không phải kiểm bị bỏ qua nên không in SKIP). Số đồ trên đầu popup kho (1970/1970 ở popup kho đầy Lv. 70, 17/12) bản PC không đọc (chỉ so dải
 # STORAGE_COUNT_STRIP), nên ở popup kho chỉ kiểm không đọc nhầm; số đồ đọc trên ô kho của màn Rèn (đọc bằng mắt 13/12).
 BS13 = os.path.join(c.CALIB, c.NATIVE)
 BS13_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
@@ -639,8 +639,6 @@ def main_taps(img):
 if os.environ.get('IF_TEST_NO_CALIB') or bs13_frame('main_n_badges_fever_ready', '1920x1080') is None:
     print(f'SKIP calib/{c.NATIVE} BlueStacks 13/12 frames not found: those checks skipped')
 else:
-    print('SKIP BlueStacks 13/12 tablet 1512/1620/1726/1800x1080 and 2160/2400x1080 frames: not 16:9, the PC emulator '
-          'path refuses them (ready_emulator); Android test only')
     # huy hiệu "N" đỏ (chưa mở từ lần reset ngày) không phải mũi tên cam của Upgrade, cũng không phải chấm Request có thưởng
     for size in BS13_SIZES:
         img = bs13_frame('main_n_badges_fever_ready', size)

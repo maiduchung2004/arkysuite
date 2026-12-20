@@ -77,6 +77,7 @@ class IdleForgeBot(
     val dayStore: ForgeDayStore = MemoryDayStore(),
     /** Time zone of the reset time in log_forge_request_done_today. */
     val zone: ZoneId = ZoneId.systemDefault(),
+    val onActivity: () -> Unit = {},
 ) {
     val stats = ForgeStats()
     @Volatile var failed: Boolean = false
@@ -93,6 +94,7 @@ class IdleForgeBot(
     @Volatile private var gracefulFlag = false
     @Volatile private var nowFlag = false
     private var stopLogged = false
+    private var activityDay: String? = null
     private var lastImg: Img? = null
     private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
@@ -1828,6 +1830,12 @@ class IdleForgeBot(
                         throw fail(StopReason.FORGE_UNEXPECTED, "after_retry", img, listOf("Retry", scr(ForgeScreen.MAIN)))
                     }
                     if (timeUp()) throw Finished()
+                    val todayVn = java.time.Instant.ofEpochMilli(System.currentTimeMillis())
+                        .atOffset(java.time.ZoneOffset.ofHours(7)).toLocalDate().toString()
+                    if (activityDay != todayVn && (v.storageFull(img) || v.storageCount(img) != null)) {
+                        activityDay = todayVn
+                        runCatching { onActivity() }
+                    }
                     val job = nextJob(img)
                     if (job != null) {
                         idleLogged = false

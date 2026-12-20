@@ -695,7 +695,9 @@ class OverlayService : Service(), PanelView.Listener {
     private class ToolOutcome(
         val reason: StopReason,
         val args: List<String>,
-        val summary: String?,
+        /** The `summary_*` parts and the running time (Strings.summaryLine / Strings.lastRunText). */
+        val summaryParts: List<String>,
+        val duration: String,
         val endView: (StopReason, List<String>) -> EndView,
         val writeHistory: (StopReason) -> Unit = {},
     )
@@ -858,15 +860,15 @@ class OverlayService : Service(), PanelView.Listener {
             }
             diag.saveNow(cap.rawSnapshot(), "raw_${reason.key}")
         }
-        val summary = outcome?.summary
-        if (summary != null) {
-            log.line(MonotonicClock.wallMs(), "DONE", summary)
+        if (outcome != null) {
+            log.line(MonotonicClock.wallMs(), "DONE", Strings.summaryLine(outcome.summaryParts, outcome.duration))
             outcome.writeHistory(reason)
         }
         log.close()
         diag.close()
         val reasonText = Strings.stop(ui, reason, args)
-        Prefs.setLastRun(this, tool, listOfNotNull(summary, reasonText).joinToString("\n"))
+        Prefs.setLastRun(this, tool, if (outcome == null) reasonText
+            else Strings.lastRunText(outcome.summaryParts, outcome.duration, reasonText))
         runCatching { RunFiles.pruneRuns(this) }
         val end = outcome?.endView?.invoke(reason, args) ?: emptyEnd(reason, args)
         main.post { onSessionEnd(end) }
@@ -905,20 +907,23 @@ class OverlayService : Service(), PanelView.Listener {
                 onStats = { s -> val snap = s.snapshot(); main.post { onStats(snap, limits) } },
                 noLimitConfirmed = Prefs.noLimitConfirmed(this),
                 randomDelay = st.randomDelay,
-                randomOffset = st.randomOffset)
+                randomOffset = st.randomOffset,
+                onActivity = { UsageStats.record(this, "secret-shop") })
             bot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val stats = b.stats.snapshot()
-            val summary = ui.getString(R.string.log_summary, NumFmt.number(stats.refreshes.toLong()),
-                NumFmt.number(stats.skystoneSpent.toLong()), NumFmt.number(stats.goldSpent),
-                NumFmt.number((stats.bought[Item.COVENANT] ?: 0).toLong()), NumFmt.number((stats.bought[Item.MYSTIC] ?: 0).toLong()),
-                NumFmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()),
-                Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
             ToolOutcome(
                 reason = reason,
                 args = b.stopArgs,
-                summary = summary,
+                summaryParts = listOf(
+                    ui.getString(R.string.summary_refreshes_skystone_gold, NumFmt.number(stats.refreshes.toLong()),
+                        NumFmt.number(stats.skystoneSpent.toLong()), NumFmt.number(stats.goldSpent)),
+                    ui.getString(R.string.summary_covenant_mystic_friendship,
+                        NumFmt.number((stats.bought[Item.COVENANT] ?: 0).toLong()),
+                        NumFmt.number((stats.bought[Item.MYSTIC] ?: 0).toLong()),
+                        NumFmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()))),
+                duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.SECRET_SHOP, r, a, stats, limits, null) },
                 writeHistory = { r -> runCatching { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
             )
@@ -958,19 +963,22 @@ class OverlayService : Service(), PanelView.Listener {
                 onStats = { s -> val snap = s.snapshot(); main.post { onForgeStats(snap) } },
                 randomDelay = fs.randomDelay,
                 randomOffset = fs.randomOffset,
-                dayStore = Prefs.forgeDayStore(this))
+                dayStore = Prefs.forgeDayStore(this),
+                onActivity = { UsageStats.record(this, "idle-forge") })
             forgeBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val stats = b.stats.snapshot()
-            val summary = ui.getString(R.string.log_forge_summary, NumFmt.number(stats.sold.toLong()),
-                NumFmt.number(stats.upgrades.toLong()), NumFmt.number(stats.fevers.toLong()), NumFmt.number(stats.challenges.toLong()),
-                NumFmt.number(stats.challengeFails.toLong()), NumFmt.number(stats.missions.toLong()), NumFmt.number(stats.requests.toLong()),
-                Strings.duration(ui, stats.elapsedMs(MonotonicClock)))
             ToolOutcome(
                 reason = reason,
                 args = b.stopArgs,
-                summary = summary,
+                summaryParts = listOf(
+                    ui.getString(R.string.summary_sold_upgrades_fever, NumFmt.number(stats.sold.toLong()),
+                        NumFmt.number(stats.upgrades.toLong()), NumFmt.number(stats.fevers.toLong())),
+                    ui.getString(R.string.summary_challenge_mission_request, NumFmt.number(stats.challenges.toLong()),
+                        NumFmt.number(stats.challengeFails.toLong()), NumFmt.number(stats.missions.toLong()),
+                        NumFmt.number(stats.requests.toLong()))),
+                duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.IDLE_FORGE, r, a, null, null, stats) },
                 writeHistory = { r -> runCatching { RunFiles.appendForgeHistory(this, runId, stats, r.key) } },
             )
@@ -1000,17 +1008,17 @@ class OverlayService : Service(), PanelView.Listener {
             val b = BattleBot(io, bs, onStats = { s ->
                 stats = s
                 main.post { onBattleStats(s) }
-            })
+            }, onActivity = { UsageStats.record(this, "auto-repeat-battle") })
             battleBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
             val elapsedMs = b.elapsedMs()
-            val summary = ui.getString(R.string.log_battle_summary, NumFmt.number(stats.runs.toLong()),
-                NumFmt.number(stats.leif.toLong()), Strings.duration(ui, elapsedMs))
             ToolOutcome(
                 reason = reason,
                 args = b.stopArgs,
-                summary = summary,
+                summaryParts = listOf(ui.getString(R.string.summary_runs_leif, NumFmt.number(stats.runs.toLong()),
+                    NumFmt.number(stats.leif.toLong()))),
+                duration = Strings.duration(ui, elapsedMs),
                 endView = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, stats) },
                 writeHistory = { r -> runCatching { RunFiles.appendBattleHistory(this, runId, stats, r.key, elapsedMs) } },
             )

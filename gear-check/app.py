@@ -24,6 +24,7 @@ import i18n
 import numfmt
 import report
 import score
+import usage_stats
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
 from numfmt import NO_DATA
@@ -528,9 +529,9 @@ class App:
         self.lock_enhance()
         if self.calc_job:
             self.root.after_cancel(self.calc_job)
-        self.calc_job = self.root.after(DEBOUNCE, self.recalc)
+        self.calc_job = self.root.after(DEBOUNCE, lambda: self.recalc(user=True))
 
-    def recalc(self):
+    def recalc(self, user=False):
         if self.calc_job:
             self.root.after_cancel(self.calc_job)
         self.calc_job = None
@@ -538,6 +539,8 @@ class App:
         self.view = evaluate(self.cfg['item'], self.cfg['target_score'])
         self.render()
         self.save()
+        if user and self.view.get('state') == 'ok':
+            usage_stats.record('gear-check', 'manual')
 
     def save(self):
         try:

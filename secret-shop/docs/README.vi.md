@@ -95,7 +95,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | Dừng sau (phút) | Giới hạn thời gian chạy, không tính lúc tạm dừng; popup mua hoặc refresh chưa xác nhận thì tool bấm huỷ, không tốn gì. Để trống hoặc 0 = tắt |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ |
-| *Nâng cao:* Cỡ game + Đổi | Chỉ với Steam. Kích thước cửa sổ (16:9); **Bắt đầu** và **Quét thử** cũng tự đổi khi cửa sổ không đúng 16:9 hoặc hẹp hơn 960 px |
+| *Nâng cao:* Cỡ cửa sổ game | Chỉ với Steam, không có cài đặt: **Bắt đầu** và **Quét thử** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (hẹp hơn thì đổi thành 960 x 540) |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Với Steam và MEmu. Mở lại game ở phía sau, không chiếm focus; mỗi lần ghi một dòng vào nhật ký |
 | *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
 | *Nâng cao:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |

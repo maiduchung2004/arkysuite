@@ -176,7 +176,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
             and any(isinstance(target, ast.Attribute) and target.attr == 'blocked' for target in node.targets)
             for node in ast.walk(init)
         ), 'The embedded app must begin blocked until the first Hub snapshot')
-        for command in ('start', 'record', 'apply_window_size'):
+        for command in ('start', 'record'):
             with self.subTest(command=command):
                 showerror = Mock()
                 gate = method(app, 'App', 'hub_allows_game_action', HUB_PENDING=pending,

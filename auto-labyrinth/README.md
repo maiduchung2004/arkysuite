@@ -43,8 +43,8 @@ select a row to see why it stopped.
 | Max minutes per battle | A battle longer than this stops the tool (default 10) |
 | Camp once when Morale ≤ | Camps once when Morale is at this value or lower (on by default, −10) |
 | Compact tracker while running | A small bar instead of the window while it runs |
-| *Advanced:* Game size + Set *(Steam)* | Game window size (16:9). **Start** resizes it when it is not 16:9 or too small |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
+| Game window size *(Steam)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
 | *Advanced:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety

@@ -165,7 +165,7 @@ def progress_checks(a):
     results = []
     a.ready_window = lambda: True
     real_bot = app.RepeatBot
-    app.RepeatBot = lambda win, cfg, on_log=None, on_update=None: FakeBot(cfg)
+    app.RepeatBot = lambda win, cfg, on_log=None, on_update=None, on_activity=None: FakeBot(cfg)
     a.cfg.tracker = False
     try:
         saved, a.bot = a.bot, None

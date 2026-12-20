@@ -84,7 +84,11 @@ class PaletteTest {
             Triple("error pill", b.err to t.errFill, text),
             Triple("update banner text", c.getValue("arky_on_accent") to c.getValue("arky_accent"), text),
             Triple("outlines and segment edges (muted) on card", b.muted to b.card, part),
-            Triple("guide step done", c.getValue("arky_on_primary") to b.ok, text),
+            // the green disc (Ui.okDisc: permission rows, ready bar, guide step done): the check is knocked out in the card
+            // colour, the disc sits on the card or on the ready bar
+            Triple("ok disc check", b.card to b.ok, part),
+            Triple("ok disc on card", b.ok to b.card, part),
+            Triple("ok disc on ready bar", b.ok to t.okFill, part),
             Triple("guide step later", b.fg to c.getValue("arky_border"), text),
             // floating panel (one set for both themes; its fill alpha left out)
             Triple("panel text", c.getValue("panel_text") to c.getValue("panel_bg"), text),

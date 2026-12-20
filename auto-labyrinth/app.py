@@ -25,12 +25,14 @@ from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_instance, topmost_before
+from steam_window import auto_size
 
 import i18n
 import laby
 import report
+from usage_stats import record as record_usage
 from i18n import t
-from laby import (DATA, DEFAULT_SIZE, LOGS, MIN_CONTENT_W, MIN_SHARP_W, WINDOW_SIZES, GameWindow, LabyrinthBot,
+from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
                   Recorder, Settings, read_history)
 from laby_ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
                            dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
@@ -53,10 +55,6 @@ def duration(seconds):
     h, rest = divmod(seconds, 3600)
     m, s = divmod(rest, 60)
     return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
-
-
-def size_text(size):
-    return f'{size[0]} × {size[1]}'
 
 
 def needs_resize(cw, ch):
@@ -93,8 +91,6 @@ class App:
             self.hub.on_pin_game = self.sync_pin_game
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
-        if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
-            self.cfg.window_size = DEFAULT_SIZE
         i18n.set_language(self.cfg.language)
         self.cfg.language = i18n.get_language()
         self._texts = []                # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
@@ -183,21 +179,8 @@ class App:
         self.advanced = Expander(sec, self.skin, on_toggle=lambda _: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
-        # Khung riêng cho từng nguồn (Giả lập: ô Địa chỉ ADB); cỡ cửa sổ game chỉ có ở Steam.
-        # Cùng bố cục Steam với Auto Repeat Battle / Idle Forge: chữ bên trái, ô chọn và nút Đổi bên phải.
+        # Khung riêng cho từng nguồn (Giả lập: ô Địa chỉ ADB); Steam không còn ô cỡ game (tự đổi cỡ khi Bắt đầu).
         self.steam_adv, self.emu_adv, _ = self.emu.build_adv_frames(adv)
-        row = ttk.Frame(self.steam_adv, style='CardInner.TFrame')
-        row.pack(fill='x')
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, 6))
-        self.apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_set_size')
-        self.apply_btn.pack(side='right')
-        self.apply_tip = Tip(self.apply_btn, t('tip_set_size'))
-        self.size_box = ttk.Combobox(row, state='readonly', width=11, values=[size_text(s) for s in WINDOW_SIZES],
-                                     style='Card.TCombobox')
-        self.size_box.current(WINDOW_SIZES.index(tuple(self.cfg.window_size)))
-        self.size_box.bind('<<ComboboxSelected>>', lambda e: self.on_size_selected())
-        self.size_box.pack(side='right', padx=(0, 6))
-        self._lockable.append((self.size_box, 'readonly'))
         self.add_switch(adv, 'opt_tap_delay', 'tap_delay', pady=2)
         self.add_switch(adv, 'opt_tap_offset', 'tap_offset', pady=2)
         row = ttk.Frame(adv, style='CardInner.TFrame')
@@ -409,7 +392,6 @@ class App:
     def retranslate(self):
         for widget, key, kw in self._texts:
             widget.config(text=t(key, **kw))
-        self.apply_tip.text = t('tip_set_size')
         self.show_title()
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
@@ -482,7 +464,7 @@ class App:
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        for box in (self.size_box, self.lang_box, self.device_box):
+        for box in (self.lang_box, self.device_box):
             color_dropdown(box, c)
         self.advanced.show()
         self.render_bar()
@@ -571,36 +553,15 @@ class App:
             self.find_window()
         self.root.after(2000, self.watch_window)
 
-    def on_size_selected(self):
-        self.size_box.selection_clear()
-        self.cfg.window_size = WINDOW_SIZES[self.size_box.current()]
-        self.save_settings(quiet=True)
-
-    def apply_window_size(self):
-        if self.state in BUSY or not self.hub_allows_game_action():
-            return False
-        if not self.window.alive() and not self.find_window():
-            messagebox.showerror(t('title_error'), t('err_no_window'), parent=self.root)
-            return False
-        w, h = WINDOW_SIZES[self.size_box.current()]
-        error = self.window.set_client_size(w, h)
-        self.find_window()
-        if error:
-            cw, ch = self.window.client_size()
-            messagebox.showerror(t('title_error'), t(error, w=w, h=h, cw=cw, ch=ch), parent=self.root)
-            return False
-        self.write(t('size_applied', w=w, h=h))
-        return True
-
     def ensure_game_size(self):
-        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc hẹp hơn MIN_SHARP_W thì tự đổi về cỡ đang chọn (màn hình nhỏ:
-        cỡ 16:9 lớn nhất vừa màn hình). Không đổi được mà ảnh vẫn đủ lớn thì chạy tiếp kèm cảnh báo."""
+        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc hẹp hơn MIN_SHARP_W thì tự đổi về cỡ 16:9 gần nhất (auto_size; hẹp quá
+        thì 960 × 540; màn hình nhỏ: cỡ 16:9 lớn nhất vừa màn hình). Không đổi được mà ảnh vẫn đủ lớn thì chạy tiếp kèm cảnh báo."""
         if self.window.minimized():
             self.window.restore_no_focus()
         cw, ch = self.window.client_size()
         if not needs_resize(cw, ch):
             return True
-        w, h = WINDOW_SIZES[self.size_box.current()]
+        w, h = auto_size(cw, MIN_SHARP_W)
         error = self.window.set_client_size(w, h, shrink=True)
         self.find_window()
         nw, nh = self.window.client_size()
@@ -813,7 +774,6 @@ class App:
         can_find = not busy and not (self.hub and self.hub.blocked is HUB_PENDING)
         launch_state = 'normal' if allowed and not busy else 'disabled'
         self.start_btn.configure(state=launch_state)
-        self.apply_btn.configure(state=launch_state)
         self.find_btn.configure(state='normal' if can_find else 'disabled')
         self.stop_btn.configure(state='normal' if self.state in ('running', 'recording') else 'disabled')
         self.pause_btn.configure(state='normal' if self.state == 'running' else 'disabled')
@@ -1071,7 +1031,8 @@ class App:
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
-        self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update)
+        self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
+                                on_activity=lambda p: record_usage('auto-labyrinth', p))
         self.elapsed = 0.0
         self.set_state('running')
         if self.hub:

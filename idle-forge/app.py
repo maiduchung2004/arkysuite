@@ -21,18 +21,19 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import hub_link
 import i18n
 import report
+import usage_stats
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
-from forge import (BASE_H, BASE_W, DATA, SERVERS, DEFAULT_SIZE, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER,
-                   WINDOW_SIZES, ForgeBot, GameWindow, Settings, jobs_text, read_history, screen_text)
+from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER,
+                   ForgeBot, GameWindow, Settings, jobs_text, read_history, screen_text)
 from hotkey import Hotkey, HotkeyTaken
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from steam_window import needs_resize, size_text    # vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ
+from steam_window import auto_size, needs_resize    # vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ (auto_size: cỡ đích)
 from numfmt import NO_DATA
 from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, MARGIN, PALETTES,
                       THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
-                      attention, color_dropdown, dark_title_bar, flash_taskbar, info_button, mix, on_screen, play_sound,
+                      attention, color_dropdown, dark_title_bar, flash_taskbar, mix, on_screen, play_sound,
                       slide_switch, status_text)
 
 APP_TITLE = "Artena's Idle Forge"
@@ -80,8 +81,6 @@ class App:
             self.hub.report(sound=bool(self.cfg.sound), pin_game=bool(self.cfg.pin_game))
         if self.cfg.theme not in PALETTES:
             self.cfg.theme = 'light'
-        if tuple(self.cfg.window_size or ()) not in WINDOW_SIZES:
-            self.cfg.window_size = DEFAULT_SIZE
         i18n.set_language(self.cfg.language)
         self.cfg.language = i18n.get_language()
         self._texts = []                # (widget, khoá chữ, tham số): đổi chữ khi đổi ngôn ngữ
@@ -207,30 +206,22 @@ class App:
 
         _, sec = self.section(left, 'sec_options')
         self.add_switch(sec, 'opt_tracker', 'tracker')
-        self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window())
+        # ⓘ ngay sau tiêu đề Nâng cao: giải thích nhịp / vị trí bấm ngẫu nhiên (cả hai nằm trong mục này)
+        tap_kw = dict(lo=f'{TAP_DELAY[0]:g}', hi=f'{TAP_DELAY[0] + TAP_JITTER:g}',
+                      hold_lo=f'{TAP_HOLD[0]:g}', hold_hi=f'{TAP_HOLD[1]:g}')
+        self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window(),
+                                 info=lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help', **tap_kw),
+                                                                  parent=self.root),
+                                 lang=i18n.get_language)
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
-        # Steam: Cỡ cửa sổ + Tự mở lại; Giả lập: Địa chỉ ADB (+ Tự mở lại khi giả lập chụp qua cửa sổ, cùng biến)
+        # Steam: Tự mở lại (cỡ cửa sổ tự đổi lúc Bắt đầu, không có ô chọn); Giả lập: Địa chỉ ADB (+ Tự mở lại khi giả lập chụp qua cửa sổ, cùng biến)
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
-        row = ttk.Frame(self.steam_adv, style='CardInner.TFrame')
-        row.pack(fill='x')
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'size_label').pack(side='left', padx=(0, px(BTN_GAP)))
-        apply_btn = self._tr(ttk.Button(row, command=self.apply_window_size, style='Card.TButton'), 'btn_set_size')
-        apply_btn.pack(side='right')
-        self.apply_tip = Tip(apply_btn, t('tip_set_size'))
-        self.size_box = ttk.Combobox(row, state='readonly', width=11, values=[size_text(s) for s in WINDOW_SIZES],
-                                     style='Card.TCombobox')
-        self.size_box.current(WINDOW_SIZES.index(tuple(self.cfg.window_size)))
-        self.size_box.bind('<<ComboboxSelected>>', lambda e: self.on_size_selected())
-        self.size_box.pack(side='right', padx=(0, px(BTN_GAP)))
-        self._lockable += [(self.size_box, 'readonly'), (apply_btn, 'normal')]
         # pady 2 (ARB: 4): thẻ Game cao thêm hàng Steam | Giả lập, mục Nâng cao mở vẫn vừa cỡ chung TOOL_SIZE ở 100 %
         self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', pady=2)
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', var=self.restore_var)
         self.add_check(adv, 'opt_tap_delay', 'tap_delay', pady=2)
-        self.add_check(adv, 'opt_tap_offset', 'tap_offset', info=('title_tap_help', 'msg_tap_help'),
-                       lo=f'{TAP_DELAY[0]:g}', hi=f'{TAP_DELAY[0] + TAP_JITTER:g}',
-                       hold_lo=f'{TAP_HOLD[0]:g}', hold_hi=f'{TAP_HOLD[1]:g}')
+        self.add_check(adv, 'opt_tap_offset', 'tap_offset')
         row = ttk.Frame(adv, style='CardInner.TFrame')
         if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
             row.pack(fill='x', pady=(px(BTN_GAP), 0))
@@ -354,11 +345,6 @@ class App:
         content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
         return head, content
 
-    def help_button(self, parent, title, message, **kw):
-        """Nút ⓘ (ui_style.info_button) ngay sau một tuỳ chọn: bấm để xem giải thích (kw: tham số của nội dung)."""
-        info_button(parent, self.skin, lambda: messagebox.showinfo(t(title), t(message, **kw), parent=self.root),
-                    i18n.get_language).pack(side='left', padx=(self.skin.px(4), 0))
-
     def number_entry(self, parent, value, row, decimal=False, no_limit=False):
         var = tk.StringVar(value=str(value))
         # chỉ gõ / dán được chữ số (ô thập phân: thêm một dấu . hoặc ,)
@@ -381,27 +367,21 @@ class App:
                                                                    padx=(0, self.skin.px(BTN_GAP)), pady=1)
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit)
 
-    def add_check(self, parent, key, attr, pady=0, info=None, tip=None, var=None, **kw):
+    def add_check(self, parent, key, attr, pady=0, tip=None, var=None):
         """Ô tích gắn với self.cfg.<attr> cho tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu (UX.md §1): tích là lưu ngay,
-        khoá khi đang chạy; `info`: (tiêu đề, nội dung) của nút ⓘ ngay sau (kw: tham số của nội dung); `tip`: khoá chú
+        khoá khi đang chạy; `tip`: khoá chú
         thích khi rê chuột; `var`: dùng chung biến của một ô khác (cùng cài đặt hiện ở hai chỗ). Trả về biến."""
-        return self._option(parent, key, attr, 'TCheckbutton', True, pady, info, tip, var, kw)
+        return self._option(parent, key, attr, 'TCheckbutton', True, pady, tip, var)
 
     def add_switch(self, parent, key, attr):
         """Công tắc gạt (có tác dụng ngay, kể cả khi đang chạy) gắn với self.cfg.<attr>: bật / tắt là lưu ngay."""
-        return self._option(parent, key, attr, 'Switch.TCheckbutton', False, 0, None, None, None, {})
+        return self._option(parent, key, attr, 'Switch.TCheckbutton', False, 0, None, None)
 
-    def _option(self, parent, key, attr, style, lock, pady, info, tip, var, kw):
+    def _option(self, parent, key, attr, style, lock, pady, tip, var):
         var = var if var is not None else tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         pady = self.skin.px(pady) if pady else 0
-        if info:
-            row = ttk.Frame(parent, style='CardInner.TFrame')
-            row.pack(anchor='w', pady=(pady, 0))
-            parent, pady = row, 0
         check = self._tr(ttk.Checkbutton(parent, variable=var, style=style), key)
-        check.pack(side='left' if info else 'top', anchor='w', pady=(pady, 0))
-        if info:
-            self.help_button(parent, *info, **kw)
+        check.pack(side='top', anchor='w', pady=(pady, 0))
         if tip:
             self._tips.append((Tip(check, t(tip), wrap=self.skin.px(TIP_WRAP), left=True), tip))
 
@@ -507,7 +487,6 @@ class App:
         show_window_status, load_history, render) mà cả lúc dựng lẫn lúc trạng thái đổi cùng gọi."""
         for widget, key, kw in self._texts:
             widget.config(text=t(key, **kw))
-        self.apply_tip.text = t('tip_set_size')
         for tip, key in self._tips:
             tip.text = t(key)
         self.tabs.tab(0, text=t('tab_log'))
@@ -581,7 +560,7 @@ class App:
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        for box in (self.server_box, self.size_box, self.lang_box, self.device_box):   # danh sách thả xuống (Listbox riêng của Tk)
+        for box in (self.server_box, self.lang_box, self.device_box):   # danh sách thả xuống (Listbox riêng của Tk)
             color_dropdown(box, c)
         self.render_bar()
         self.show_window_status()
@@ -636,36 +615,15 @@ class App:
             self.find_window()
         self.root.after(2000, self.watch_window)
 
-    def on_size_selected(self):
-        self.size_box.selection_clear()
-        self.cfg.window_size = WINDOW_SIZES[self.size_box.current()]
-        self.save_settings(quiet=True)
-
-    def apply_window_size(self):
-        if self.state in BUSY:
-            return False
-        if not self.window.alive() and not self.find_window():
-            messagebox.showerror(t('title_error'), t('err_no_window'), parent=self.root)
-            return False
-        w, h = WINDOW_SIZES[self.size_box.current()]
-        error = self.window.set_client_size(w, h)
-        self.find_window()
-        if error:
-            cw, ch = self.window.client_size()
-            messagebox.showerror(t('title_error'), t(error, w=w, h=h, cw=cw, ch=ch), parent=self.root)
-            return False
-        self.write(t('size_applied', w=w, h=h))
-        return True
-
     def ensure_game_size(self):
-        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc quá hẹp thì tự đổi về cỡ đang chọn. Không đổi được mà ảnh
+        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc quá hẹp thì tự đổi về cỡ 16:9 gần nhất (steam_window.auto_size). Không đổi được mà ảnh
         vẫn đủ lớn thì chạy tiếp kèm cảnh báo."""
         if self.window.minimized():
             self.window.restore_no_focus()
         cw, ch = self.window.client_size()
         if not needs_resize(cw, ch):
             return True
-        w, h = WINDOW_SIZES[self.size_box.current()]
+        w, h = auto_size(cw)
         error = self.window.set_client_size(w, h, shrink=True)
         self.find_window()
         nw, nh = self.window.client_size()
@@ -949,10 +907,9 @@ class App:
             w, h = self.window.client_size()
             game = f'{w}x{h}' + (' (not 16:9 or narrower than 960)' if needs_resize(w, h) else '')
         adb = (self.adb_var.get() or '').strip()
-        cfg = dict(asdict(self.cfg), window_size='x'.join(str(n) for n in self.cfg.window_size or ()),
-                   source=self.source_var.get(), adb_address=device_text(adb) if adb else 'automatic')
+        cfg = dict(asdict(self.cfg), source=self.source_var.get(), adb_address=device_text(adb) if adb else 'automatic')
         choices = {'source': ('steam', 'emulator'), 'adb_address': (cfg['adb_address'],),
-                   'window_size': [f'{a}x{b}' for a, b in WINDOW_SIZES], 'theme': list(PALETTES),
+                   'theme': list(PALETTES),
                    'stop_hotkey': [f'f{n}' for n in range(1, 25)]}
 
         def settings(keys):
@@ -962,7 +919,7 @@ class App:
                  ('Tasks', settings(tuple(attr for _, attr, _ in TASKS) + ('sell_at',))),
                  ('Run settings', settings(('check_every', 'max_minutes', 'tap_delay', 'tap_offset', 'auto_restore',
                                             'source', 'adb_address'))),
-                 ('Options', settings(('window_size', 'pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
+                 ('Options', settings(('pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
                  ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
         return [(label, self.emu.hide_devices(str(val))) for label, val in lines]
 
@@ -1060,7 +1017,8 @@ class App:
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
-        self.bot = ForgeBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update)
+        self.bot = ForgeBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
+                            on_activity=lambda p: usage_stats.record('idle-forge', p))
         self.elapsed = 0.0
         self.set_state('running')
         self.bot.start()

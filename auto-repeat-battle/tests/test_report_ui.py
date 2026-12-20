@@ -168,7 +168,7 @@ def window_checks(a, results):
                     f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}'))
     details = rw.widgets['details_box'].get('1.0', 'end')
     want = [f'Arkysuite {VERSION} (from source) · Auto Repeat Battle · language vi', 'Game window: not found', 'Run state: idle',
-            'Run settings: runs: 25, max_minutes: 0', 'tap_delay: true', 'Options: window_size: 1280x720, pin_game: false',
+            'Run settings: runs: 25, max_minutes: 0', 'tap_delay: true', 'Options: pin_game: false',
             'stop_hotkey: f8, theme: light', 'Last stop: failed: Unknown screen.', 'Last error: none']
     missing = [w for w in want if w not in details]
     results.append(('thông tin kỹ thuật: phiên bản, cỡ cửa sổ game, trạng thái, cài đặt chạy, lý do dừng gần nhất',

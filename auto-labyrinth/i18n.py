@@ -105,7 +105,7 @@ STRINGS = {
         'en': 'The game could not reconnect for over {secs} s: stopped.',
         'vi': 'Game không kết nối lại được sau {secs} giây: dừng.'},
     'stopped': {'en': 'Stopped on request.', 'vi': 'Đã dừng theo yêu cầu.'},
-    'log_battle_lost': {'en': 'Lost battle {n} ({secs} s).', 'vi': 'Thua trận {n} ({secs} giây).'},
+    'log_battle_lost': {'en': 'Lost battle #{n} ({secs} s).', 'vi': 'Thua trận #{n} ({secs} giây).'},
     'log_retry': {
         'en': 'Battle lost: pressed Retry (free), now moving to the exit.',
         'vi': 'Thua trận: đã bấm Retry (miễn phí), giờ dịch chuyển ra cổng.'},
@@ -115,8 +115,8 @@ STRINGS = {
     'log_wait_entry': {'en': 'Pressed Start once. Waiting for the labyrinth to load.',
                        'vi': 'Đã bấm Start một lần. Đang chờ mê cung tải xong.'},
     'log_entered': {'en': 'The labyrinth has loaded.', 'vi': 'Mê cung đã tải xong.'},
-    'log_battle': {'en': 'Battle {n}...', 'vi': 'Trận {n}...'},
-    'log_battle_won': {'en': 'Won battle {n} ({secs} s).', 'vi': 'Thắng trận {n} ({secs} giây).'},
+    'log_battle': {'en': 'Battle #{n}...', 'vi': 'Trận #{n}...'},
+    'log_battle_won': {'en': 'Won battle #{n} ({secs} s).', 'vi': 'Thắng trận #{n} ({secs} giây).'},
     'log_morale': {'en': 'Morale: {morale}.', 'vi': 'Morale: {morale}.'},
     'log_open_map': {'en': 'Opening the map to move to the exit.', 'vi': 'Mở bản đồ để dịch chuyển tới cửa ra.'},
     'log_waypoint': {'en': 'Moving to the exit (3 Morale).', 'vi': 'Dịch chuyển tới cửa ra (tốn 3 Morale).'},
@@ -321,12 +321,8 @@ STRINGS = {
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
     # cửa sổ game: cỡ, ghim
-    'size_label': {'en': 'Game size', 'vi': 'Cỡ game'},
-    'btn_set_size': {'en': 'Set', 'vi': 'Đổi'},
-    'tip_set_size': {'en': 'Resize the game window to this size now', 'vi': 'Đổi cửa sổ game sang cỡ này ngay'},
     'pin_game': {'en': 'Keep game on top', 'vi': 'Ghim game lên trên cùng'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
-    'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
     'size_auto': {
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
         'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.'},

@@ -125,7 +125,7 @@ STRINGS = {
         'vi': 'Không đọc được số vàng sau khi mua (nút Buy đã chuyển sang đã bán) - vẫn tính là đã mua.',
         'en': 'Could not read gold after buying (the Buy button turned to sold) - counted as bought.'},
     'log_bought': {
-        'vi': 'Đã mua {name} (lần thứ {n}).',
+        'vi': 'Đã mua {name} (#{n}).',
         'en': 'Bought {name} (#{n}).'},
     'err_no_refresh_popup': {
         'vi': 'Bấm Refresh nhưng không thấy popup xác nhận (ảnh: {path}).',
@@ -257,12 +257,8 @@ STRINGS = {
     'err_emu_no_game': {
         'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở game, vào Secret Shop rồi bấm lại.',
         'en': 'Epic Seven is not open in the emulator ({name}). Open the game on the Secret Shop, then try again.'},
-    'size_label': {'vi': 'Cỡ game', 'en': 'Game size'},
-    'btn_set_size': {'vi': 'Đổi', 'en': 'Set'},
-    'tip_set_size': {'vi': 'Đổi cửa sổ game sang cỡ này ngay', 'en': 'Resize the game window to this size now'},
     'pin_game': {'vi': 'Ghim game lên trên cùng', 'en': 'Keep game on top'},
     'pin_fail': {'vi': 'Không ghim được cửa sổ game.', 'en': 'Could not pin the game window.'},
-    'size_applied':{'vi': 'Đã đổi cửa sổ game thành {w} × {h}.', 'en': 'Game window resized to {w} × {h}.'},
     'size_auto': {
         'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.',
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.'},
@@ -391,8 +387,8 @@ STRINGS = {
     'prog_game_minimized': {'vi': 'Game đang bị thu nhỏ.', 'en': 'The game is minimized.'},
     'prog_game_offscreen': {'vi': 'Game tràn ra ngoài màn hình.', 'en': 'The game is off-screen.'},
     'prog_game_too_small': {'vi': 'Cửa sổ game quá nhỏ.', 'en': 'The game window is too small.'},
-    'prog_refresh': {'vi': 'Refresh {n}', 'en': 'Refresh {n}'},
-    'prog_refresh_of': {'vi': 'Refresh {n} / {total}', 'en': 'Refresh {n} / {total}'},
+    'prog_refresh': {'vi': 'Refresh #{n}', 'en': 'Refresh #{n}'},
+    'prog_refresh_of': {'vi': 'Refresh {n}/{total}', 'en': 'Refresh {n}/{total}'},
     'prog_rate': {'vi': '{sec:.1f} s/lần', 'en': '{sec:.1f} s each'},
     'prog_eta': {'vi': 'còn ~{eta}', 'en': '~{eta} left'},
     'prog_eta_wait': {'vi': 'đang ước tính thời gian còn lại...', 'en': 'estimating time left...'},

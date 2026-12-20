@@ -517,7 +517,7 @@ def run_estimate(s: Stats, L: Limits):
 class ShopBot:
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
                  auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
-                 diagnostics=True, wait_user=True):
+                 diagnostics=True, wait_user=True, on_activity=None):
         self.diagnostics = diagnostics      # lưu khung hình quanh mỗi lần mua / refresh (logs/diag/run_*/)
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent     # (thời điểm, ảnh) gần nhất, lưu lại khi có lỗi
@@ -542,6 +542,7 @@ class ShopBot:
         self._log = log                     # log(dòng, loại): loại = 'info' / 'buy' / 'warn' / 'error' / 'done'
         self._on_stats = on_stats or (lambda s: None)
         self._on_finish = on_finish or (lambda reason: None)
+        self._on_activity = on_activity
         self._stop = threading.Event()
         self._pause = threading.Event()
         self.thread = None
@@ -1259,6 +1260,12 @@ class ShopBot:
                 todo = (key, hits[0][1], hits[0][0])
                 break
             if not todo:
+                cb = getattr(self, '_on_activity', None)
+                if cb:
+                    try:
+                        cb('emulator' if self.adb else 'steam')
+                    except Exception:
+                        pass
                 return img, stop
             before = img
             self.diag(img, f'buy_{todo[0]}_decision')

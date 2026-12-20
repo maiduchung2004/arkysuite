@@ -283,11 +283,7 @@ STRINGS = {
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
     # cửa sổ game: cỡ, ghim
-    'size_label': {'en': 'Game size', 'vi': 'Cỡ game'},
-    'btn_set_size': {'en': 'Set', 'vi': 'Đổi'},
-    'tip_set_size': {'en': 'Resize the game window to this size now', 'vi': 'Đổi cửa sổ game sang cỡ này ngay'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
-    'size_applied': {'en': 'Game window resized to {w} × {h}.', 'vi': 'Đã đổi cửa sổ game thành {w} × {h}.'},
     'size_auto': {
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
         'vi': 'Cửa sổ game {cw} × {ch} không đúng tỉ lệ 16:9 hoặc quá nhỏ - đã tự đổi thành {w} × {h}.'},

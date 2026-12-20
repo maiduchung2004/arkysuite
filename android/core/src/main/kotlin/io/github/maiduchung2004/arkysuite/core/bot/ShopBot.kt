@@ -42,6 +42,7 @@ class ShopBot(
     val noLimitConfirmed: Boolean = false,
     val randomDelay: Boolean = false,
     val randomOffset: Boolean = false,
+    val onActivity: () -> Unit = {},
 ) {
     val stats = Stats()
     @Volatile var failed: Boolean = false
@@ -749,6 +750,7 @@ class ShopBot(
             }
             val t = todo ?: run {
                 trace("scanAndBuy ${now() - t0}ms bought=${boughtRows.size}")
+                runCatching { onActivity() }
                 return Pair(img, stop)
             }
             val before = img
@@ -759,6 +761,7 @@ class ShopBot(
             img = waitRestored(before, img, t.second, boughtRows)
         }
         trace("scanAndBuy ${now() - t0}ms bought=${boughtRows.size}")
+        runCatching { onActivity() }
         return Pair(img, stop)
     }
 

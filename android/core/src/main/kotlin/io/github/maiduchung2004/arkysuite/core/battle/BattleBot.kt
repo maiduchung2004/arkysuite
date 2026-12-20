@@ -23,6 +23,7 @@ class BattleBot(
     private val onStats: (BattleStats) -> Unit = {},
     private val vision: BattleVision = RealBattleVision(BattleAssets.shared),
     private val random: Random = Random.Default,
+    private val onActivity: () -> Unit = {},
 ) {
     @Volatile var failed: Boolean = false
         private set
@@ -481,6 +482,7 @@ class BattleBot(
         var storySkipped = false
 
         var inBattle = false
+        var battleReported = false
         var battleStarted = 0L
         var clearSeen = false
         var battleAutoAt = 0L
@@ -556,6 +558,7 @@ class BattleBot(
                     log("log_battle_story_team_full")
                     act(l.ptR(BattleLayout.START_BTN), BattleScreen.STORY_TEAM, "Start")
                     inBattle = true
+                    battleReported = false
                     battleStarted = now()
                     clearSeen = false
                 } else {
@@ -563,6 +566,7 @@ class BattleBot(
                     val after = waitStoryTeam()
                     if (after in STORY_TEAM_AUTO_BATTLE) {
                         inBattle = true
+                        battleReported = false
                         battleStarted = now()
                         clearSeen = (after == BattleScreen.CLEAR || after == BattleScreen.RESULT)
                     }
@@ -628,6 +632,7 @@ class BattleBot(
                         }
                         act(l.ptR(BattleLayout.START_BTN), BattleScreen.READY, "Start")
                         inBattle = true
+                        battleReported = false
                         battleStarted = now()
                         clearSeen = false
                     }
@@ -731,6 +736,10 @@ class BattleBot(
             }
 
             if (s != null) battleAutoStreak = 0
+            if (inBattle && connSince == null && (s == null || s == BattleScreen.CLEAR || s == BattleScreen.RESULT) && !battleReported) {
+                battleReported = true
+                runCatching { onActivity() }
+            }
             if (s == null || s == BattleScreen.COVERED || s == BattleScreen.CONNECTION) {
                 nap(if (inBattle && s == null) BATTLE_SLEEP else LOOP_SLEEP)
             }
