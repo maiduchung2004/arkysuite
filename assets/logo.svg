@@ -3,7 +3,7 @@
   <defs><clipPath id="card"><rect width="512" height="512" rx="116"/></clipPath></defs>
   <!-- cỡ lớn: từ 64 px -->
   <g id="large">
-    <g clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.5818) translate(-80 38)">
+    <g clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.4338) translate(45.2 51.5)">
     <clipPath id="lb"><path d="M180 644 C186 612 190 588 196 566 C208 506 240 462 280 432 C330 386 380 354 432 336 C486 313 540 302 590 302 C684 304 764 338 826 386 C870 422 902 472 926 527 C962 556 1014 584 1058 598 C1074 606 1070 632 1060 648 C1034 686 980 702 922 698 C896 692 876 684 862 668 L848 606 L808 592 C808 640 800 692 784 730 C766 764 704 784 652 779 C640 774 638 758 648 740 L684 660 L650 626 C632 644 618 664 606 692 C580 742 546 774 504 796 C460 814 414 812 374 799 C362 812 346 824 324 834 C272 854 190 852 140 834 C102 812 68 782 78 758 C104 722 140 690 180 662 Z"/></clipPath><clipPath id="le1"><path d="M178 54 C236 130 300 180 345 222 C386 264 416 304 436 342 L310 470 C262 424 240 352 230 290 C222 220 208 140 178 54 Z"/></clipPath><clipPath id="le2"><path d="M578 330 C586 226 596 146 605 90 C606 76 605 64 600 50 C611 56 620 65 625 77 C627 56 632 37 640 20 C668 88 735 160 790 228 C840 290 868 352 848 430 Z"/></clipPath><clipPath id="lfl"><path d="M142 800 C134 880 178 940 250 952 C290 1030 410 1060 520 1060 C630 1060 726 1040 772 994 C880 1012 980 930 968 834 C1024 826 1046 748 1018 676 L860 600 H300 Z"/></clipPath><clipPath id="lbk"><path d="M196 634 C150 646 112 660 92 671 C70 671 46 674 30 680 C14 688 18 714 25 738 C37 782 62 812 92 820 C112 826 128 828 142 832 L260 800 Z"/></clipPath>
     <clipPath id="ly1"><path d="M516 400 C552 402 584 434 593 464 C597 486 582 504 558 504 C535 504 517 490 510 468 C504 446 511 424 526 412 Q525 405 516 400 Z"/></clipPath><clipPath id="ly2"><path d="M746 383 C741 390 742 395 745 396 C768 400 792 428 800 452 C804 470 793 480 774 479 C752 477 734 458 729 436 C725 416 731 396 746 383 Z"/></clipPath><clipPath id="lmo"><path d="M641 484 C662 487 680 478 694 470 C701 477 709 482 719 482 C723 508 718 534 700 547 C682 559 656 560 643 547 C627 532 624 506 641 484 Z"/></clipPath>
     <radialGradient id="lbl"><stop offset="0" stop-color="#ff8798" stop-opacity=".88"/><stop offset=".45" stop-color="#ff9fb0" stop-opacity=".55"/><stop offset="1" stop-color="#d8c4f0" stop-opacity="0"/></radialGradient>
@@ -55,7 +55,7 @@
     <rect x="4.5" y="4.5" width="503" height="503" rx="111.5" fill="none" stroke="#16325c" stroke-width="9"/>
   </g>
   <!-- cỡ vừa: 32 đến 48 px, nét dày hơn, mắt miệng to hơn, có viền -->
-  <g id="medium" display="none" clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.6352) translate(-122 14)">
+  <g id="medium" display="none" clip-path="url(#card)"><rect width="512" height="512" fill="#ffc94a"/><g transform="matrix(-1 0 0 1 512 0) scale(0.4336) translate(41.8 43.2)">
     <clipPath id="me1">
     <path d="M178 54 C236 130 300 180 345 222 C386 264 416 304 436 342 L310 470 C262 424 240 352 230 290 C222 220 208 140 178 54 Z"/>
     </clipPath>
