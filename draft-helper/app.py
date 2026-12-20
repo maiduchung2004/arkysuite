@@ -1221,11 +1221,13 @@ class App:
             self.toggle_update()
 
     def auto_check(self):
+        """Tự cập nhật dữ liệu trận khi bật tự cập nhật; ảnh tướng mới thì kiểm mỗi ngày dù tắt tự cập nhật (nhẹ, ~2 giây), để
+        tướng mới ra vẫn nhận ra được ở pick và pre-ban."""
         self.auto_job = self.root.after(AUTO_NEXT, self.auto_check)
-        if not self.cfg['auto_update'] or self.auto_off or self.updater or self.live is not None:
+        if self.updater or self.live is not None:
             return
         state, now = load_update(self.update_state), datetime.datetime.now()
-        if update_due(state, now):
+        if self.cfg['auto_update'] and not self.auto_off and update_due(state, now):
             self.start_update(auto=True)
         elif not self.art_busy and art_due(state, now):
             self.start_art_update()

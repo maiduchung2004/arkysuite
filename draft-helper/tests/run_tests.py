@@ -1146,19 +1146,19 @@ class Interface(unittest.TestCase):
         self.assertEqual((toggle['text'], box.winfo_manager()), ('Ẩn ▾', 'pack'))
         toggle.event_generate('<Button-1>')
         self.assertEqual((toggle['text'], box.winfo_manager()), ('Xem ▸', ''))
-        self.assertEqual(rw.widgets['file_title']['text'], 'File log (không bắt buộc)')
+        self.assertEqual((rw.widgets['summary_label']['text'], rw.widgets['github']['text']),
+                         ('Tóm tắt', 'Báo công khai trên GitHub'))                # form gửi trong app (20/12)
         check = rw.widgets['file_pictures'].check
         self.assertEqual((check.label['text'], rw.pictures.get()), (report.text('file_drafts', 'vi'), False))
-        self.assertEqual(check.frame.winfo_manager(), '')                 # ô tích ảnh chỉ hiện sau khi đã tạo file một lần
-        rw.make_file()
+        self.assertEqual(check.frame.winfo_manager(), 'pack')               # ô tích ảnh hiện sẵn, không tích sẵn
+        rw.github()                                                     # Báo công khai trên GitHub: tạo file rồi mở form
         for _ in range(100):
             a.root.update()
-            if rw.file:
+            if rw.file and rw.file_job is None:
                 break
             time.sleep(0.05)
         self.assertTrue(rw.file and os.path.isfile(rw.file) and rw.file.startswith(self.path('reports')))   # file ở thư mục tạm
-        self.assertEqual((check.frame.winfo_manager(), rw.show_button.master.winfo_manager()), ('pack', 'pack'))
-        rw.go('github')
+        self.assertEqual(rec.revealed, [rw.file])                       # mở thư mục chứa file (Explorer giả)
         self.assertEqual(rec.opened, [rw.url])
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BDraft%20Helper%5D%20&tool=Draft%20Helper&'))
         self.assertEqual(rec.copied, [report.full_text(a.report_ctx, 'vi')])
@@ -1167,8 +1167,8 @@ class Interface(unittest.TestCase):
         self.assertEqual(pick(1), ['Báo lỗi…', 'Góp ý…'])
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.win.title(), rw.c), ('idea', 'Góp ý', app.PALETTES['light']))
-        rw.go('private')
-        self.assertTrue(rec.opened[-1].startswith(report.REPORT_PAGE + '#go=private&kind=idea&tool=Draft%20Helper&'))
+        rw.github()
+        self.assertTrue(rec.opened[-1].startswith(report.ISSUE_URL + '?template=idea.yml&title=%5BFeedback%5D%20&tool=Draft%20Helper&'))
         rw.close()
         a.close()
         self.assertEqual((len(menus), rec.browser, self.errors), (3, [], []))
@@ -1501,8 +1501,11 @@ class Interface(unittest.TestCase):
             app.save_update({'since': None, 'finished': None}, state)
             a.auto_var.set(False)
             a.toggle_auto()
-            a.auto_check()
-            self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật
+            with mock.patch.object(art, 'update', return_value=0) as art_update:
+                a.auto_check()
+                self.wait(a, lambda: not a.art_busy)
+            self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật: không cập nhật dữ liệu trận
+            self.assertEqual(art_update.call_count, 1)                  # nhưng vẫn kiểm ảnh tướng mới
             a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['auto_update'])
         self.assertEqual(self.errors, [])
@@ -1545,6 +1548,25 @@ class Interface(unittest.TestCase):
             a.auto_check()                                              # vừa kiểm xong: không chạy lại trong ngày
             self.assertEqual((len(calls), a.art_busy), (1, False))
         a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_art_checks_daily_with_auto_update_off(self):
+        """Tắt tự cập nhật dữ liệu trận vẫn kiểm ảnh tướng mới mỗi ngày (live 20/12: thiếu ảnh Psyche nên pre-ban thứ hai
+        không nhận ra), và không chạy đợt cập nhật dữ liệu dù đã quá hạn."""
+        state = self.path('update.json')
+        app.save_update({'since': None, 'finished': datetime.datetime.now() - datetime.timedelta(days=12), 'art': None}, state)
+        calls = []
+        with mock.patch.object(app, 'Updater', side_effect=AssertionError('no full update when auto update is off')):
+            a = self.open(start=False)
+            a.auto_var.set(False)
+            a.toggle_auto()
+            with mock.patch.object(art, 'update', side_effect=lambda log=print: (calls.append(1), 0)[1]):
+                a.auto_check()
+                self.wait(a, lambda: not a.art_busy and app.load_update(state)['art'] is not None)
+                self.assertEqual(len(calls), 1)
+                a.auto_check()                                          # đã kiểm hôm nay
+                self.assertEqual(len(calls), 1)
+            a.close()
         self.assertEqual(self.errors, [])
 
     def test_speed_tab(self):
