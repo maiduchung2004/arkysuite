@@ -149,7 +149,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(forced)
         if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
             return self.reply(400)
-        if len(body) > 8192:
+        if len(body) > 32768:
             return self.reply(413)
         try:
             e = check(json.loads(body.decode('utf-8')))
@@ -361,11 +361,28 @@ class PayloadTest(SendCase):
 
     def test_body_limit_cuts_details_first(self):
         ctx = {'key': 'gear-check', 'version': '1.9.1'}
-        text_ = 'ệ' * 4000                           # 12 000 byte UTF-8
-        p = report.feedback_payload('bug', ctx, 'Tóm tắt', text_, 'a@b.c', 'd' * 1200, True)
+        # 4000 Vietnamese letters + 4000-char details + full summary/contact fit in 32 KB without cutting
+        text_vi = 'ệ' * 4000
+        details_vi = 'đ' * 4000
+        full = report.feedback_payload('bug', ctx, 't' * 120, text_vi, 'c' * 200, details_vi, True)
+        self.assertEqual((full['text'], full['details']), (text_vi, details_vi))
+        self.assertLessEqual(len(report._body(full)), report.BODY_MAX)
+        self.assertIsNotNone(check(full))
+        ref, _ = report.post_feedback(self.base, full)
+        self.assertTrue(report.REFERENCE.fullmatch(ref))
+        # Over 32 KB (control chars encode as 6-byte \u0001 escapes): details shortened first, text kept intact
+        ctrl_text = '\u0001' * 4000
+        ctrl_details = '\u0001' * 4000
+        p = report.feedback_payload('bug', ctx, 'Tóm tắt', ctrl_text, 'a@b.c', ctrl_details, True)
         self.assertLessEqual(len(report._body(p)), report.BODY_MAX)
-        self.assertEqual(p['details'], '')           # details (của Arkysuite) bị bớt trước
-        self.assertTrue(text_.startswith(p['text']) and len(p['text']) > 2000)
+        self.assertEqual(p['text'], ctrl_text)
+        self.assertLess(len(p['details']), len(ctrl_details))
+        # When even text alone exceeds the limit (simulated 8 KB cap), details drop to '' before text is trimmed
+        with mock.patch.object(report, 'BODY_MAX', 8192):
+            p_small = report.feedback_payload('bug', ctx, 'Tóm tắt', text_vi, 'a@b.c', 'd' * 1200, True)
+            self.assertLessEqual(len(report._body(p_small)), 8192)
+            self.assertEqual(p_small['details'], '')
+            self.assertTrue(text_vi.startswith(p_small['text']) and len(p_small['text']) > 2000)
         p = report.feedback_payload('bug', ctx, 'Tóm tắt', 'ngắn', '', 'd' * 5000, False)
         self.assertEqual((p['details'], p['text']), ('d' * 4000, 'ngắn'))
         self.assertIsNotNone(check(p))

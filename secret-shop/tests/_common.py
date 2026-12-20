@@ -137,7 +137,7 @@ def ui_data(settings=None):
         app.AdbGame.real_find = app.AdbGame.find            # giữ hàm thật cho test_emulator (dùng với ADB giả)
     app.AdbGame.find = lambda self, emulators=None: False
     import report
-    report._asked.add('secret-shop')        # lỗi bất ngờ trong test giao diện không bật hộp mời báo lỗi thật (chặn cả bộ test)
+    report._prompts.clear()                 # lỗi bất ngờ trong test giao diện được chặn qua sandbox_report / mute_today
     return data
 
 

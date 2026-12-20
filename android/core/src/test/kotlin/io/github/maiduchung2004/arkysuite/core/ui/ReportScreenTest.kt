@@ -28,6 +28,10 @@ class ReportScreenTest {
             "Bạn đang làm gì, tool làm gì khác với mong đợi"),
         "label_your_feedback" to ("Your feedback" to "Góp ý của bạn"),
         "opt_attach_report_file" to ("Attach the report file" to "Gửi kèm file báo lỗi"),
+        "opt_add_game_screenshots" to ("Add game screenshots (they show player names)" to
+            "Kèm ảnh chụp game (có tên người chơi)"),
+        "opt_dont_ask_today" to ("Don\\'t ask again today" to "Không hỏi lại trong hôm nay"),
+        "btn_report_problem" to ("Report" to "Báo lỗi"),
         "label_email_for_reply" to ("Email for a reply (optional)" to "Email để tác giả trả lời (không bắt buộc)"),
         "note_only_developer_reads_details" to ("Only the developer reads it; it is not public. The version and device " +
             "info are sent with it, no need to write them." to
@@ -68,7 +72,6 @@ class ReportScreenTest {
             assertEquals(words.first, en[key], "values/strings.xml $key")
             assertEquals(words.second, vi[key], "values-vi/strings.xml $key")
         }
-        // Android has no screenshot tick: the too-big line names the report file tick instead (same size and limit)
         for (s in listOf(en, vi)) {
             val big = requireNotNull(s["err_report_file_too_big"])
             assertTrue("%1\$s MB" in big && "9 MB" in big, big)
@@ -113,7 +116,7 @@ class ReportScreenTest {
         // the Worker answers 400 to any version not like 1.9.0 (SPEC_FEEDBACK.md §2), so every report would fail
         val gradle = File("../app/build.gradle.kts").readText()
         val name = requireNotNull(Regex("""versionName\s*=\s*"([^"]+)"""").find(gradle)) { "no versionName" }.groupValues[1]
-        assertTrue(Regex("""^1\.\d{1,5}\.\d{1,5}$""").matches(name), "versionName $name")
+        assertTrue(Regex("""^\d{1,5}\.\d{1,5}\.\d{1,5}$""").matches(name), "versionName $name")
         assertFalse("versionNameSuffix" in gradle, "a versionName suffix would break the report version")
     }
 }

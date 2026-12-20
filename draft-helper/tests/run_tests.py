@@ -15,6 +15,7 @@ import tkinter.font as tkfont
 import traceback
 import types
 import unittest
+import urllib.error
 import zipfile
 from unittest import mock
 
@@ -28,6 +29,7 @@ import app            # noqa: E402
 import art            # noqa: E402
 import i18n           # noqa: E402
 import record         # noqa: E402
+import watch          # noqa: E402
 import report         # noqa: E402  (shared/report.py: app.py đã thêm shared vào sys.path)
 import support        # noqa: E402  (shared/support.py)
 import speed          # noqa: E402
@@ -344,6 +346,7 @@ class Suggestions(unittest.TestCase):
         for step, (role, slot) in enumerate(train.ORDER):
             v = advisor.view(self.few, d)
             self.assertTrue(advisor.lines(self.few, v))
+            self.assertFalse(v['warn_prebans'])
             seen.append(v['kind'])
             if v['kind'] == 'pick':                                    # chỉ lượt mình mới lọc theo tướng mình có
                 self.assertLessEqual({r['hero'] for r in v['rows']}, {'c0005', 'c0006'})
@@ -353,6 +356,31 @@ class Suggestions(unittest.TestCase):
         v = advisor.view(self.few, d)
         self.assertEqual((v['kind'], len(v['rows']), len(v['risk'])), ('ban', 4, 4))
         self.assertTrue(advisor.lines(self.few, v))
+
+    def test_missing_preban_warning(self):
+        # 2/4 and 3/4 pre-bans must warn with warn_prebans=True (live and manual); 4/4 clears it
+        for prebans in ([('me', 0, 'c0012'), ('opp', 0, 'c0013')],
+                        [('me', 0, 'c0012'), ('me', 1, 'c0014'), ('opp', 0, 'c0013')]):
+            for stage in ('my_turn', None):
+                d = Draft(0)
+                d.correct('first_pick', 'me')
+                d.stage = stage
+                for side, i, hero in prebans:
+                    d.correct(('preban', side, i), hero)
+                d.correct(('pick', 'me', 0), 'c0005')
+                v = advisor.view(self.few, d)
+                self.assertTrue(v['warn_prebans'], (prebans, stage))
+                want = i18n.t('note_prebans_missing' if stage else 'note_prebans')
+                self.assertIn(want, v['note'])
+        d = Draft(0)
+        d.correct('first_pick', 'me')
+        d.stage = 'my_turn'
+        for n, key in enumerate((s, i) for s in SIDES for i in range(2)):
+            d.correct(('preban', *key), f'c00{n + 12}')
+        d.correct(('pick', 'me', 0), 'c0005')
+        v = advisor.view(self.few, d)
+        self.assertFalse(v['warn_prebans'])
+        self.assertNotIn(i18n.t('note_prebans_missing'), v['note'])
 
     def test_model_matches_training_formula(self):
         """Điểm trong advisor phải bằng điểm train.py đã học."""
@@ -663,10 +691,54 @@ class Stove(unittest.TestCase):
         self.assertEqual(record.parse_account('123'), (123, None))
         self.assertEqual(record.parse_account(' Some One '), ('Some One', None))
         users = {'users': [{'nick_no': '5', 'nick_nm': 'abc'}, {'nick_no': '6', 'nick_nm': 'Abc'}]}
-        with mock.patch.object(art, 'fetch', lambda url, *a: json.dumps(users)):
-            self.assertEqual([record.find_player(n, 'world_eu') for n in ('abc', 'Abc')], [5, 6])
-            self.assertRaises(record.AccountError, record.find_player, 'nobody', 'world_eu')
+        with tempfile.TemporaryDirectory() as cache, mock.patch.object(record, 'LIST_CACHE', cache):
+            with mock.patch.object(art, 'fetch', lambda url, *a: json.dumps(users)):
+                self.assertEqual([record.find_player(n, 'world_eu') for n in ('abc', 'Abc')], [5, 6])
+                self.assertRaises(record.AccountError, record.find_player, 'nobody', 'world_eu')
         self.assertEqual([record.verdict(*x) for x in ((1, 2, 0.5), (45, 50, 0.5), (5, 50, 0.5), (0, 5, 0.0))], [0, 1, -1, 0])
+
+    def test_find_player_large_list_cache_and_errors(self):
+        payload = json.dumps({'users': [{'nick_no': '42', 'nick_nm': 'Hero'}]}).encode('utf-8')
+        with tempfile.TemporaryDirectory() as cache, mock.patch.object(record, 'LIST_CACHE', cache):
+            # Lớn hơn art.MAX_BYTES nhưng nhỏ hơn record.LIST_MAX_BYTES: tải được bình thường và lưu tạm
+            calls = []
+
+            def fake_urlopen(req, timeout=60):
+                calls.append(req.full_url)
+                return io.BytesIO(payload)
+            with mock.patch.object(art, 'MAX_BYTES', 10), mock.patch.object(record, 'LIST_MAX_BYTES', len(payload) + 100), \
+                    mock.patch('urllib.request.urlopen', fake_urlopen):
+                self.assertEqual(record.find_player('Hero', 'world_steam'), 42)
+                self.assertEqual(record.find_player('hero', 'world_steam'), 42)
+            self.assertEqual(len(calls), 1, 'lần tìm thứ hai phải dùng bản lưu tạm')
+            # Tên chưa có trong bản lưu tạm: tải lại đúng 1 lần
+            payload2 = json.dumps({'users': [{'nick_no': '42', 'nick_nm': 'Hero'}, {'nick_no': '99', 'nick_nm': 'Newbie'}]}).encode('utf-8')
+            with mock.patch('urllib.request.urlopen', lambda req, timeout=60: (calls.append(req.full_url), io.BytesIO(payload2))[1]):
+                self.assertEqual(record.find_player('Newbie', 'world_steam'), 99)
+            self.assertEqual(len(calls), 2)
+            # File cache hỏng: bỏ qua và tải lại
+            with open(os.path.join(cache, 'world_steam.json'), 'wb') as f:
+                f.write(b'{broken')
+            with mock.patch('urllib.request.urlopen', lambda req, timeout=60: (calls.append(req.full_url), io.BytesIO(payload))[1]):
+                self.assertEqual(record.find_player('Hero', 'world_steam'), 42)
+            self.assertEqual(len(calls), 3)
+            # Vượt quá LIST_MAX_BYTES: báo lỗi rõ ràng kèm khuyên nhập mã số tài khoản (EN + VI)
+            old_lang = i18n.get_language()
+            try:
+                for lang, phrase in (('en', 'account number'), ('vi', 'mã số tài khoản')):
+                    i18n.set_language(lang)
+                    with mock.patch.object(record, 'LIST_MAX_BYTES', 10), \
+                            mock.patch('urllib.request.urlopen', lambda *a, **k: io.BytesIO(payload)):
+                        with self.assertRaises(record.AccountError) as cm:
+                            record.find_player('Hero', 'world_global')
+                        self.assertIn(phrase, str(cm.exception))
+            finally:
+                i18n.set_language(old_lang)
+            # Lỗi mạng: báo rõ không tải được danh sách
+            with mock.patch.object(art, 'fetch', side_effect=urllib.error.URLError('offline')):
+                with self.assertRaises(record.AccountError) as cm:
+                    record.find_player('Hero', 'world_asia')
+                self.assertEqual(str(cm.exception), i18n.t('err_list_failed', server='Asia'))
 
 
 class Speed(unittest.TestCase):
@@ -854,8 +926,8 @@ class Interface(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        report._asked.discard('draft-helper')                           # mỗi test như một lần chạy mới
-        self.addCleanup(report._asked.discard, 'draft-helper')
+        report._prompts.pop('draft-helper', None)                       # mỗi test như một lần chạy mới
+        self.addCleanup(report._prompts.pop, 'draft-helper', None)
         self.addCleanup(lambda: [win.report.close() for win in list(report._windows.values())])
         return rec
 
@@ -1196,7 +1268,9 @@ class Interface(unittest.TestCase):
         self.assertIn('\nLast error: ValueError: broken 1\n  File "', rw.details)        # loại lỗi trước, rồi khung gọi
         rw.close()
         fail(2)
-        self.assertEqual((len(rec.asked), len(rec.boxes), rec.boxes[-1][1]), (1, 2, "ValueError('broken 2')\nDetails: logs/app_error.log"))
+        self.assertEqual((len(rec.asked), len(rec.boxes)), (2, 1))
+        if report.window('draft-helper'):
+            report.window('draft-helper').report.close()
         with open(self.path('logs', 'app_error.log'), encoding='utf-8') as f:
             log = f.read()
         self.assertEqual([n for n in range(3) if f'ValueError: broken {n}' in log], [0, 1, 2])
@@ -1687,6 +1761,43 @@ class Interface(unittest.TestCase):
         a.close()
         self.assertEqual(self.errors, [])
 
+    def test_missing_preban_highlight_and_art_check(self):
+        a = self.open(start=False)
+        try:
+            # Empty initial board: no missing pre-ban highlight
+            d0 = app.Draft(0)
+            a.board.render(d0, a.palette(), None)
+            self.assertEqual(a.board.find_withtag('preban_miss'), ())
+            # Live draft with 2/4 pre-bans and >= 3 s elapsed: highlights empty slots & triggers start_art_update once
+            d = app.Draft(10.0)
+            d.last = 13.5
+            d.stage = 'my_turn'
+            d.correct('first_pick', 'me')
+            d.correct(('preban', 'me', 0), 'c0001')
+            d.correct(('preban', 'opp', 0), 'c0002')
+            d.correct(('pick', 'me', 0), 'c0003')
+            a.watcher = types.SimpleNamespace(draft=d, rec=None, stopping=types.SimpleNamespace(set=lambda: None))
+            a.shown = None
+            with mock.patch.object(a, 'start_art_update') as art_check:
+                a.render()
+                self.assertTrue(a.board.find_withtag('preban_miss'))
+                self.assertEqual(art_check.call_count, 1)
+                a.shown = None
+                a.render()
+                self.assertEqual(art_check.call_count, 1, 'only once per draft')
+            # Fill remaining pre-bans: highlight cleared
+            d.correct(('preban', 'me', 1), 'c0004')
+            d.correct(('preban', 'opp', 1), 'c0005')
+            a.shown = None
+            with mock.patch.object(a, 'start_art_update') as art_check:
+                a.render()
+                self.assertEqual(a.board.find_withtag('preban_miss'), ())
+                self.assertEqual(art_check.call_count, 0)
+        finally:
+            a.watcher = None
+            a.close()
+        self.assertEqual(self.errors, [])
+
     def test_unreadable_hero_list_is_kept(self):
         with open(self.path('owned.txt'), 'w') as f:
             f.write('Vildred\nNobody At All\n')
@@ -1719,6 +1830,55 @@ class DownloadTest(unittest.TestCase):
         with mock.patch.object(art, 'MAX_BYTES', 10), mock.patch('urllib.request.urlopen', lambda *a, **k: io.BytesIO(b'x' * 11)):
             with self.assertRaises(ValueError):
                 art.fetch('https://example.com')
+
+
+class RecorderTest(unittest.TestCase):
+    def test_single_image_per_feed_and_resize(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logs = []
+            rec = watch.Recorder(out=tmp, log=logs.append)
+            folder = os.path.join(tmp, '20261220_120000_000')
+            os.makedirs(folder)
+            d = Draft(1.0)
+            d.folder = folder
+            rec.tracker.draft = d
+            img_1440 = np.zeros((1440, 2560, 3), dtype=np.uint8)
+            with mock.patch.object(rec.vision, 'read', return_value={}), \
+                    mock.patch.object(rec.tracker, 'update', return_value=[
+                        ('pick', ('me', 0, 'c0001')), ('stage', 'opp_turn')]):
+                rec.feed(2.0, img_1440)
+            jpgs = sorted(f for f in os.listdir(folder) if f.endswith('.jpg'))
+            self.assertEqual(len(jpgs), 1)
+            self.assertTrue(any('pick' in line for line in logs))
+            self.assertTrue(any("opponent's turn" in line for line in logs))
+            saved_big = cv2.imdecode(np.fromfile(os.path.join(folder, jpgs[0]), np.uint8), cv2.IMREAD_COLOR)
+            self.assertEqual(saved_big.shape[:2], (1080, 1920))
+            img_720 = np.zeros((720, 1280, 3), dtype=np.uint8)
+            rec._save(img_720, 'pick')
+            jpgs = sorted(f for f in os.listdir(folder) if f.endswith('.jpg'))
+            saved_small = cv2.imdecode(np.fromfile(os.path.join(folder, jpgs[1]), np.uint8), cv2.IMREAD_COLOR)
+            self.assertEqual(saved_small.shape[:2], (720, 1280))
+
+    def test_prune_drafts_count_bytes_active_and_foreign(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            names = [f'20261220_10000{i}_000' for i in range(5)]
+            for name in names:
+                p = os.path.join(tmp, name)
+                os.makedirs(p)
+                with open(os.path.join(p, 'a.jpg'), 'wb') as f:
+                    f.write(b'x' * 100)
+            os.makedirs(os.path.join(tmp, 'notes'))
+            with open(os.path.join(tmp, 'keep.txt'), 'w') as f:
+                f.write('stay')
+            active = os.path.join(tmp, names[0])
+            # keep=2 (non-active): keeps names[4], names[3] plus active names[0]
+            watch.prune_drafts(tmp, keep=2, max_bytes=10_000, active=active)
+            left = set(os.listdir(tmp))
+            self.assertEqual(left, {names[0], names[3], names[4], 'notes', 'keep.txt'})
+            # max_bytes=150 (smaller than 2*100): still keeps newest 1 completed folder (names[4]) plus active names[0]
+            watch.prune_drafts(tmp, keep=10, max_bytes=150, active=active)
+            left = set(os.listdir(tmp))
+            self.assertEqual(left, {names[0], names[4], 'notes', 'keep.txt'})
 
 
 if __name__ == '__main__':

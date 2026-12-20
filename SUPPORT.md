@@ -11,8 +11,9 @@ feedback…**; in the Android app, the bug button in the top bar, then **Report 
 stops because of an error, the Arkysuite window also shows **Report this problem** next to **Start**.
 
 - **Report a problem**: write a short summary (required) and, if you like, what happened. **Attach the report file** is ticked:
-  it adds logs, settings and device info, with your Windows user name, computer name and folders replaced by `<…>` (**Show**
-  lets you read the technical details first). Game screenshots go in only if you tick them, because they can show player names.
+  it adds logs, settings and device info, with your Windows user name, computer name and folders replaced by `<…>` (on PC,
+  **Show** lets you read the technical details first). Game screenshots go in only if you tick them, because they can show player
+  names.
 - **Send feedback**: one box for your idea.
 - **Email for a reply** is optional.
 

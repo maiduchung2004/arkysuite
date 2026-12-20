@@ -24,7 +24,8 @@ import java.io.File
 object BugReport {
     /** The dialog. [saveAs] opens a "save as" screen for the zip (the activity's CreateDocument launcher), used when
      *  Downloads cannot take it on the GitHub way. */
-    fun show(a: Activity, saveAs: (File) -> Unit) = ReportDialog(a, saveAs).show()
+    fun show(a: Activity, saveAs: (File) -> Unit, prefillError: String? = null) =
+        ReportDialog(a, saveAs, prefillError).show()
 
     private fun toolName(a: Activity): String = a.getString(Prefs.tool(a).nameRes)
 
@@ -41,8 +42,8 @@ object BugReport {
     }
 
     // ------------------------------------------------------------------ GitHub issue
-    internal fun github(a: Activity, saveAs: (File) -> Unit) {
-        Screens.zipRunAsync(a, runId(a)) { zip ->
+    internal fun github(a: Activity, saveAs: (File) -> Unit, includePictures: Boolean = false) {
+        Screens.zipRunAsync(a, runId(a), includePictures = includePictures, maxBytes = io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.FILE_MAX) { zip ->
             when {
                 zip == null -> openIssue(a)          // no run yet: the issue without a file
                 Build.VERSION.SDK_INT >= 29 -> {

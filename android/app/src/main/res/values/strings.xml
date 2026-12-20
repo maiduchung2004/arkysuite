@@ -223,7 +223,8 @@
     <string name="hint_what_you_were_doing">What you were doing, and what the tool did differently than expected</string>
     <string name="label_your_feedback">Your feedback</string>
     <string name="opt_attach_report_file">Attach the report file</string>
-    <string name="note_diag_contents">The diagnostics file holds the log and a few game screenshots of the newest run.</string>
+    <string name="note_diag_contents">Logs and run history.</string>
+    <string name="opt_add_game_screenshots">Add game screenshots (they show player names)</string>
     <string name="label_email_for_reply">Email for a reply (optional)</string>
     <string name="note_only_developer_reads_details">Only the developer reads it; it is not public. The version and device info are sent with it, no need to write them.</string>
     <string name="note_only_developer_reads">Only the developer reads it; it is not public.</string>
@@ -236,8 +237,11 @@
     <string name="err_no_connection">Could not send: no internet connection. Check your connection, then press Send again.</string>
     <string name="err_too_many_reports">Too many reports from this network. Wait a few minutes, then send again.</string>
     <string name="err_reports_paused">Reports are paused for now. Try again later, or report on GitHub.</string>
-    <!-- Android has no screenshot tick: the way out is to untick the report file -->
-    <string name="err_report_file_too_big">The report file is too big (%1$s MB, up to 9 MB). Untick Attach the report file, then send again.</string>
+    <string name="err_report_file_too_big">The report file is too big (%1$s MB, up to 9 MB). Untick the screenshots, then send again.</string>
+    <string name="title_something_went_wrong">Something went wrong</string>
+    <string name="msg_ask_report_error">%1$s\n\nReport this problem? You see everything before it leaves your phone.</string>
+    <string name="opt_dont_ask_today">Don\'t ask again today</string>
+    <string name="btn_report_problem">Report</string>
     <string name="err_could_not_send_code">Could not send (code %1$d). Send again, or report on GitHub.</string>
     <string name="err_test_builds_do_not_send">Test builds do not send reports. Please report on GitHub.</string>
     <string name="title_sent_reference">Sent. Reference: %1$s</string>

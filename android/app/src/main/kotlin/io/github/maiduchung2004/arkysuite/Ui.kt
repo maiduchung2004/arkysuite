@@ -551,23 +551,27 @@ object Screens {
     /** Zips one run ([runId] null = history.csv only) on a background thread (it can hold many JPEGs), then calls
      *  [then] on the UI thread with the zip (null = nothing to zip), unless the screen is gone. A second call while
      *  zipping only says so (a short message). */
-    fun zipRunAsync(a: Activity, runId: String?, then: (File?) -> Unit) {
+    fun zipRunAsync(a: Activity, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE,
+                    then: (File?) -> Unit) {
         if (!sharing.compareAndSet(false, true)) {
             Toast.makeText(a, R.string.msg_zip_busy, Toast.LENGTH_SHORT).show()
             return
         }
         val app = a.applicationContext
         Thread({
-            val zip = try { runCatching { RunFiles.zipRun(app, runId) }.getOrNull() } finally { sharing.set(false) }
+            val zip = try { runCatching { RunFiles.zipRun(app, runId, includePictures, maxBytes) }.getOrNull() }
+            finally { sharing.set(false) }
             a.runOnUiThread { if (!a.isFinishing && !a.isDestroyed) then(zip) }
         }, "arkysuite-zip").apply { isDaemon = true }.start()
     }
 
     /** Zips one run on the calling (background) thread, waiting while a share or another zip is being made (each
      *  zip rewrites diag/share/). The failure is kept, so a report can say why it has no file. */
-    fun zipRunBlocking(ctx: Context, runId: String?): Result<File?> {
+    fun zipRunBlocking(ctx: Context, runId: String?, includePictures: Boolean = true,
+                       maxBytes: Long = Long.MAX_VALUE): Result<File?> {
         while (!sharing.compareAndSet(false, true)) Thread.sleep(100)
-        return try { runCatching { RunFiles.zipRun(ctx.applicationContext, runId) } } finally { sharing.set(false) }
+        return try { runCatching { RunFiles.zipRun(ctx.applicationContext, runId, includePictures, maxBytes) } }
+        finally { sharing.set(false) }
     }
 
     /** The content:// URI of a zip in diag/ for another app (FileProvider; Uri.fromFile fails on Gmail). */

@@ -66,6 +66,8 @@ object Prefs {
      *  and, after that, App info (step 2 done). Only used for the step marks on Android 13+. */
     const val A11Y_GUIDE_TRIED = "a11y_guide_tried"
     const val A11Y_GUIDE_UNBLOCKED = "a11y_guide_unblocked"
+    const val ERROR_PROMPT_MUTE_DAY = "error_prompt_mute_day"
+    const val PENDING_ERROR_REPORT = "pending_error_report"
     /** Debug builds only: extra allowed foreground packages for the AVD smoke test (newline-separated). */
     const val DEBUG_TEST_PACKAGES = "debug_test_packages"
 
@@ -378,6 +380,26 @@ object Prefs {
 
     fun setLastRunId(ctx: Context, tool: Tool, runId: String) {
         sp(ctx).edit { putString(LAST_RUN_ID + "_" + tool.key, runId) }
+    }
+
+    private fun todayLocal(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    fun isErrorPromptMutedToday(ctx: Context, tool: Tool, today: String = todayLocal()): Boolean =
+        sp(ctx).getString(ERROR_PROMPT_MUTE_DAY + "_" + tool.key, null) == today
+
+    fun muteErrorPromptToday(ctx: Context, tool: Tool, today: String = todayLocal()) {
+        sp(ctx).edit { putString(ERROR_PROMPT_MUTE_DAY + "_" + tool.key, today) }
+    }
+
+    fun setPendingErrorReport(ctx: Context, tool: Tool, message: String) {
+        sp(ctx).edit { putString(PENDING_ERROR_REPORT + "_" + tool.key, message.take(300)) }
+    }
+
+    fun takePendingErrorReport(ctx: Context, tool: Tool): String? {
+        val k = PENDING_ERROR_REPORT + "_" + tool.key
+        val v = sp(ctx).getString(k, null) ?: return null
+        sp(ctx).edit { remove(k) }
+        return v
     }
 
     /** Debug builds: packages added with the "test_package" intent extra of MainActivity. Empty in release. */

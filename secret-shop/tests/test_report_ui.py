@@ -178,7 +178,7 @@ def main():
     try:
         ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator', 'adb_serial': SERIAL,
                  'limits': {'max_refreshes': 10}})
-        shared_report._asked.discard('secret-shop')     # ui_data coi như đã mời: test này tự kiểm tra lời mời
+        shared_report._prompts.pop('secret-shop', None) # mỗi test tự kiểm tra lời mời
         os.makedirs(e7bot.LOGS, exist_ok=True)
         a = app.App()
         wait_until(a.root, lambda: not a.searching, 5)  # lần tìm giả lập lúc mở (AdbGame.find giả: không thấy máy nào)
@@ -259,27 +259,26 @@ def main():
         logged = open(log_path, encoding='utf-8').read()
         box = a.log_box.get('1.0', 'end-1c')
         results.append(('lỗi bất ngờ -> logs/app_error.log (lỗi lặp lại liền ghi một lần) + dòng đỏ trong nhật ký + stderr; '
-                        'mời báo lỗi đúng một lần mỗi lần chạy',
-                        len(asks) == 1 and logged.count('RuntimeError:') == 1 and logged.count('ValueError: second') == 1
+                        'mời báo lỗi mỗi lỗi (chưa chọn Không hỏi lại)',
+                        len(asks) == 2 and logged.count('RuntimeError:') == 1 and logged.count('ValueError: second') == 1
                         and 'Something went wrong: ValueError: second problem. Details: logs\\app_error.log' in box
                         and 'ValueError: second problem' in sys.stderr.getvalue() and errors == [],
                         f'{len(asks)} lần hỏi, {logged.count("Traceback")} lỗi trong log'))
         a.bot = FakeBot()               # đang chạy
-        shared_report._asked.discard('secret-shop')
         a.root.after(0, boom)
         pump(a.root, 0.15)
-        running = (len(asks), 'secret-shop' in shared_report._asked, shared_report.window('secret-shop'))
+        running = (len(asks), shared_report.prompt_window('secret-shop'), shared_report.window('secret-shop'))
         a.bot = None
         logged = open(log_path, encoding='utf-8').read()
         results.append(('đang chạy: lỗi bất ngờ chỉ ghi lại, không hỏi, không bật hộp nào đè lên game (lời mời để dành)',
-                        running == (1, False, None) and logged.count('RuntimeError:') == 2 and errors == [], str(running)))
+                        running == (2, None, None) and logged.count('RuntimeError:') == 2 and errors == [], str(running)))
         rec.answer = True
         a.root.after(0, third)
         pump(a.root, 0.3)
         win = shared_report.window('secret-shop')
         details = win.report.details if win else ''
         results.append(('chọn Có -> cửa sổ Báo lỗi có lỗi vừa rồi, số serial máy thật đã che',
-                        len(asks) == 2 and win is not None and win.report.kind == 'bug'
+                        len(asks) == 3 and win is not None and win.report.kind == 'bug'
                         and "Last error: KeyError: '<device>'" in details and SERIAL not in details, details[-160:]))
         win.report.close()
         sys.stderr = real_stderr
@@ -507,7 +506,7 @@ def main():
         for p in sandbox:
             p.stop()
         shared_report._windows.pop('secret-shop', None)
-        shared_report._asked.add('secret-shop')     # như ui_data: test chạy sau không bật hộp mời thật
+        shared_report._prompts.pop('secret-shop', None)
     results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
                     tk._default_root is default_root, repr(tk._default_root)))
     return report(results)

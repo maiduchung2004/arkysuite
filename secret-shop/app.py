@@ -1545,6 +1545,9 @@ class App:
             elif not user_stop:
                 play_sound(True)
         flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))     # GA_ROOT: cửa sổ ngoài cùng
+        if failed:
+            report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(),
+                                   self.reason_text() or 'Run failed')
 
     def bot_status(self):
         """Stats.status của bot đang chạy (BOT_STATUS), 'pausing' khi đã bấm Tạm dừng mà bot đang làm nốt thao tác

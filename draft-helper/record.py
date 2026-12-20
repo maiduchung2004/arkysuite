@@ -6,6 +6,7 @@ Tên người chơi được tra trong danh sách tải về; chỉ mã số tà
 import json
 import os
 import re
+import time
 import urllib.error
 from collections import defaultdict
 
@@ -14,6 +15,9 @@ import stove
 from i18n import t
 
 DB = os.path.join(stove.DATA, 'data', 'my_matches.db')
+LIST_CACHE = os.path.join(stove.DATA, 'data', 'user_lists')
+LIST_MAX_BYTES = 128 << 20 # danh sách người chơi (Foundry ~39 MB, Global ~18,5 MB)
+LIST_TTL = 24 * 3600       # giữ tạm trên đĩa 24 giờ để tìm lại không phải tải lại
 SERVERS = {'Foundry': 'world_steam', 'Global': 'world_global', 'Asia': 'world_asia', 'Europe': 'world_eu', 'Korea': 'world_kor',
            'Japan': 'world_jpn'}
 LIST_URL = art.OFFICIAL + 'gameRecord/epic7/epic7_user_{}.json'
@@ -33,14 +37,48 @@ def parse_account(text):
     return (int(text), None) if text.isdigit() else (text, None)
 
 
+def _load_users(world, server, fresh=False):
+    """Danh sách người chơi của server (ưu tiên bản lưu tạm còn mới). Trả về (users, từ_cache?)."""
+    path = os.path.join(LIST_CACHE, f'{world}.json')
+    if not fresh and os.path.exists(path):
+        try:
+            if time.time() - os.path.getmtime(path) < LIST_TTL:
+                with open(path, encoding='utf-8') as f:
+                    return json.load(f)['users'], True
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    try:
+        raw = art.fetch(LIST_URL.format(world), 60, LIST_MAX_BYTES)
+    except urllib.error.HTTPError:
+        raise AccountError(t('err_no_list', server=server))
+    except ValueError as e:
+        key = 'err_list_too_large' if 'too large' in str(e) else 'err_list_failed'
+        raise AccountError(t(key, server=server))
+    except (urllib.error.URLError, OSError):
+        raise AccountError(t('err_list_failed', server=server))
+    data = raw.encode('utf-8') if isinstance(raw, str) else raw
+    try:
+        users = json.loads(data)['users']
+    except (ValueError, KeyError, TypeError):
+        raise AccountError(t('err_list_failed', server=server))
+    try:
+        os.makedirs(LIST_CACHE, exist_ok=True)
+        with open(path + '.part', 'wb') as f:
+            f.write(data)
+        os.replace(path + '.part', path)
+    except OSError:
+        pass
+    return users, False
+
+
 def find_player(name, world):
     """Mã số của người chơi có tên này ở server này."""
     server = next(k for k, v in SERVERS.items() if v == world)
-    try:
-        users = json.loads(art.fetch(LIST_URL.format(world)))['users']
-    except urllib.error.HTTPError:
-        raise AccountError(t('err_no_list', server=server))
+    users, cached = _load_users(world, server, fresh=False)
     found = [u for u in users if u['nick_nm'].lower() == name.lower()]
+    if not found and cached:
+        users, _ = _load_users(world, server, fresh=True)
+        found = [u for u in users if u['nick_nm'].lower() == name.lower()]
     if not found:
         raise AccountError(t('err_no_player', name=name, server=server))
     return int(max(found, key=lambda u: u['nick_nm'] == name)['nick_no'])

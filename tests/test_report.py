@@ -107,7 +107,7 @@ class Fake(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        report._asked.clear()
+        report._prompts.clear()
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -812,6 +812,40 @@ class WindowTest(TkCase):
                 self.assertLessEqual(y + rw.win.winfo_reqheight() + rw.px(40), area[3])
             rw.close()
 
+    def test_fits_on_open_and_when_busy_note_appears(self):
+        """Cửa sổ cao hơn vùng màn hình ngay lúc mở (vd tỉ lệ 150%) hoặc khi dòng 'tool đang chạy' hiện ra: tự hạ ô chữ và
+        giữ đáy trên taskbar."""
+        old = self.root.tk.call('tk', 'scaling')
+        for scale, area in ((None, (0, 0, 1600, 620)), (2.0, (0, 0, 1920, 960))):
+            try:
+                if scale is not None:
+                    self.root.tk.call('tk', 'scaling', scale)
+                with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
+                    rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', pictures='game',
+                                   busy=lambda: True, busy_note=True)
+                    self.root.update()
+                    y = int(re.findall(r'[+-]\d+', rw.win.geometry())[-1])
+                    self.assertGreaterEqual(y, area[1])
+                    self.assertLessEqual(y + rw.win.winfo_reqheight() + rw.px(40), area[3], (scale, area))
+                    self.assertEqual(int(rw.widgets['what'].cget('height')), 2)
+                    rw.close()
+            finally:
+                self.root.tk.call('tk', 'scaling', old)
+        busy = [False]
+        area = (0, 0, 1600, 620)
+        with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
+            rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', pictures='game',
+                           busy=lambda: busy[0], busy_note=True)
+            self.assertEqual(rw.widgets['file_busy'].winfo_manager(), '')
+            busy[0] = True
+            rw.win.after_cancel(rw.busy_job)
+            rw.watch_busy()
+            self.root.update()
+            y = int(re.findall(r'[+-]\d+', rw.win.geometry())[-1])
+            self.assertEqual(rw.widgets['file_busy'].winfo_manager(), 'pack')
+            self.assertLessEqual(y + rw.win.winfo_reqheight() + rw.px(40), area[3])
+            rw.close()
+
     def test_details_lines_come_back_on_a_larger_screen(self):
         """Ô thông tin đã thấp còn 4 dòng (màn hình thấp): màn hình đủ cao trở lại thì đóng / mở lại cho 7 dòng (08/12)."""
         area = [(100, 50, 1600, 400)]
@@ -887,37 +921,59 @@ class WindowTest(TkCase):
 
 
 class AskTest(TkCase):
-    """Lời mời báo lỗi sau một lỗi bất ngờ: một lần mỗi tool trong một lần chạy, không bao giờ khi tool đang chạy."""
+    """Popup Báo lỗi sau lỗi bất ngờ / dừng bất thường: không tích Không hỏi lại thì lần sau vẫn hỏi; tích thì tắt hết
+    hôm nay (riêng từng tool, sang ngày sau tự hỏi lại); không bao giờ bật khi tool đang chạy trên game."""
 
     def setUp(self):
         super().setUp()
-        self.asked, self.answer = [], False
+        report._prompts.clear()
 
-        def ask(title, message, **kw):
-            self.asked.append((title, message, kw.get('icon')))
-            return self.answer
-        p = mock.patch.object(report.messagebox, 'askyesno', ask)
-        p.start()
-        self.addCleanup(p.stop)
+    def tearDown(self):
+        for win in list(report._prompts.values()):
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+        report._prompts.clear()
+        super().tearDown()
 
-    def test_once_per_tool(self):
+    def test_prompt_repeat_until_muted_per_tool_and_expires(self):
         ctx = make_ctx(self.data)
         self.assertTrue(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: x'))
-        self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: y'))
-        self.assertEqual(self.asked, [('Secret Shop', report.text('ask_error', 'en', error='ValueError: x'), 'error')])
-        self.assertIsNone(report.window('secret-shop'))             # trả lời Không: không mở gì
-        gear = make_ctx(self.data, tool='Gear Check', key='gear-check')
-        self.assertTrue(report.ask_after_error(self.root, gear, TOOL['light'], 'vi', 'ValueError: z'))
-        self.assertEqual(self.asked[-1][:2], ('Gear Check', report.text('ask_error', 'vi', error='ValueError: z')))
+        p1 = report.prompt_window('secret-shop')
+        self.assertIsNotNone(p1)
+        self.assertEqual(p1.prompt.widgets['report'].cget('text'), report.text('btn_report', 'en'))
+        self.assertFalse(p1.prompt.dont_ask.get())
+        self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: dup'))   # đang mở: không trùng
+        p1.prompt.widgets['close'].invoke()                         # Đóng, không tích -> lần sau vẫn hỏi
+        self.assertIsNone(report.window('secret-shop'))
+        self.assertFalse(report.is_muted_today(ctx))
+        self.assertTrue(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: y'))
+        p2 = report.prompt_window('secret-shop')
+        p2.prompt.dont_ask.set(True)
+        p2.prompt.widgets['close'].invoke()                         # tích Không hỏi lại -> tắt hết hôm nay
+        self.assertTrue(report.is_muted_today(ctx))
+        self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: z'))
+        # Riêng từng tool: tool khác (thư mục data khác) vẫn hỏi
+        other_data = os.path.join(self.tmp, 'gear-data')
+        gear = make_ctx(other_data, tool='Gear Check', key='gear-check')
+        self.assertTrue(report.ask_after_error(self.root, gear, TOOL['light'], 'vi', 'ValueError: g'))
+        report.prompt_window('gear-check').prompt.widgets['close'].invoke()
+        # Sang ngày mới: tự hết hạn và hỏi lại
+        with open(report._mute_path(ctx), 'w', encoding='utf-8') as f:
+            json.dump({'day': '2000-01-01'}, f)
+        self.assertFalse(report.is_muted_today(ctx))
+        self.assertTrue(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: next'))
+        report.prompt_window('secret-shop').prompt.widgets['close'].invoke()
 
     def test_never_while_busy(self):
         busy = [True]
         ctx = make_ctx(self.data, busy=lambda: busy[0])
         self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: x'))
-        self.assertEqual(self.asked, [])
+        self.assertIsNone(report.prompt_window('secret-shop'))
         busy[0] = False
         self.assertTrue(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: y'))
-        self.assertEqual(len(self.asked), 1)
+        self.assertIsNotNone(report.prompt_window('secret-shop'))
 
     def test_never_while_another_tool_runs_in_the_hub(self):
         """Trong cửa sổ chung, tool khác đang tự bấm vào game (EmbeddedRoot.blocked): không hỏi, lần hỏi vẫn còn."""
@@ -927,16 +983,20 @@ class AskTest(TkCase):
         self.addCleanup(frame.destroy)
         ctx = make_ctx(self.data)
         self.assertFalse(report.ask_after_error(frame, ctx, TOOL['dark'], 'en', 'ValueError: x'))
-        self.assertEqual(self.asked, [])
+        self.assertIsNone(report.prompt_window('secret-shop'))
         self.root.blocked = None                    # tool kia đã dừng
         self.assertTrue(report.ask_after_error(frame, ctx, TOOL['dark'], 'en', 'ValueError: y'))
-        self.assertEqual(len(self.asked), 1)
+        self.assertIsNotNone(report.prompt_window('secret-shop'))
 
-    def test_yes_opens_the_report(self):
-        self.answer = True
+    def test_report_button_opens_the_report_and_saves_mute(self):
+        ctx = make_ctx(self.data, last_error=lambda: '')
         error = 'KeyError: 3\n  File "' + PROFILE + '\\x.py", line 1\n' + 'x' * 1000
-        report.ask_after_error(self.root, make_ctx(self.data, last_error=lambda: ''), HUB['light'], 'vi', error)
-        self.assertLessEqual(len(self.asked[0][1]), len(report.text('ask_error', 'vi', error='')) + 300)
+        self.assertTrue(report.ask_after_error(self.root, ctx, HUB['light'], 'vi', error))
+        p = report.prompt_window('secret-shop')
+        self.assertLessEqual(len(p.prompt.widgets['message'].cget('text')), len(report.text('ask_error', 'vi', error='')) + 300)
+        p.prompt.dont_ask.set(True)
+        p.prompt.widgets['report'].invoke()
+        self.assertTrue(report.is_muted_today(ctx))
         win = report.window('secret-shop')
         self.assertEqual((win.report.kind, win.report.lang), ('bug', 'vi'))
         self.assertIn('\nLast error: KeyError: 3\n', win.report.details)

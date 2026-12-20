@@ -92,7 +92,7 @@ class HubTest(unittest.TestCase):
                                 or self.answer)
         ask.start()
         self.addCleanup(ask.stop)
-        report._asked.clear()
+        report._prompts.clear()
         self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
         self.h = None
 
@@ -114,7 +114,7 @@ class HubTest(unittest.TestCase):
         time.sleep(0.2)
         self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = self.laby = None
         report._windows.clear()                     # cửa sổ báo lỗi (đã đóng cùng cửa sổ chung) cũng phải dọn ở luồng chính
-        report._asked.clear()
+        report._prompts.clear()
         gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -1012,47 +1012,56 @@ class HubTest(unittest.TestCase):
         self.assertEqual(hub.log_tail(path, size=len(data) - 1), 'Nguyễn Hoàng')      # bắt đầu ở byte thứ 2 của 'ễ'
 
     def test_errors_of_the_hub_itself(self):
-        """Lỗi của chính cửa sổ chung (hàm Tk gọi, sys.excepthook): nối vào logs/hub.log, vẫn in ra như trước, mời báo lỗi một lần
-        mỗi lần chạy, không mời khi một tool đang chạy (lần mời vẫn còn). Có: cửa sổ Báo lỗi của Arkysuite với lỗi đó."""
+        """Lỗi của chính cửa sổ chung (hàm Tk gọi, sys.excepthook): nối vào logs/hub.log, vẫn in ra như trước, mời báo lỗi mỗi
+        lỗi (khi chưa chọn Không hỏi lại trong hôm nay), không mời khi một tool đang chạy (lần mời vẫn còn). Báo lỗi: cửa sổ
+        Báo lỗi của Arkysuite với lỗi đó."""
         got = self.reports()
         h = self.open(tool='secret-shop', accepted=[])
         log = os.path.join(hub.LOGS, 'hub.log')
         self.assertEqual(h.root.report_callback_exception, h.crashed)
-        self.shop.state['busy'] = True                                              # một tool đang chạy: chỉ ghi lại
-        with mock.patch('sys.stderr', io.StringIO()) as err:
-            h.root.after(0, lambda: 1 / 0)
-            self.pump(0.3)
-        self.assertIn('ZeroDivisionError: division by zero', err.getvalue())
-        self.assertIn('Traceback (most recent call last):', read_text(log))
-        self.assertIn('ZeroDivisionError: division by zero', read_text(log))
-        self.assertEqual(self.dialogs, [])
-        self.shop.state['busy'], self.answer = False, True
-        with mock.patch('sys.stderr', io.StringIO()):
-            h.root.after(0, lambda: {}['missing'])
-            self.pump(0.3)
-        self.assertEqual(self.dialogs, [('Arkysuite', report.text('ask_error', 'en', error="KeyError: 'missing'"), 'error')])
-        win = report.window('hub')
-        rw = win.report
-        self.assertEqual((rw.kind, rw.lang, rw.ctx['tool'], rw.ctx['key']), ('bug', 'en', 'Arkysuite', 'hub'))
-        self.assertIn('\nLast error: Traceback (most recent call last):\n', rw.details)
-        self.assertIn("KeyError: 'missing'", rw.details)
-        self.assertIn('\nSecret Shop: not open', rw.details)
-        self.assertEqual([arc for arc, _, _ in rw.ctx['make_file'](False)], ['logs/hub.log'])
-        # sys.excepthook (lỗi thoát ra ngoài Tk): ghi lại; đã mời rồi thì không mời nữa; chờ đóng cửa sổ Báo lỗi đang mở
-        h.root.after(300, rw.close)
-        start = time.time()
-        try:
-            raise ValueError('after the loop')
-        except ValueError:
+        prompts = []
+
+        def fake_prompt(parent, ctx, colors, lang, message, error_text):
+            prompts.append((ctx['tool'], message, error_text))
+            if self.answer:
+                report.open_report(parent, 'bug', ctx, colors, lang, error=error_text)
+        with mock.patch.object(report, '_open_prompt', fake_prompt):
+            self.shop.state['busy'] = True                                              # một tool đang chạy: chỉ ghi lại
+            with mock.patch('sys.stderr', io.StringIO()) as err:
+                h.root.after(0, lambda: 1 / 0)
+                self.pump(0.3)
+            self.assertIn('ZeroDivisionError: division by zero', err.getvalue())
+            self.assertIn('Traceback (most recent call last):', read_text(log))
+            self.assertIn('ZeroDivisionError: division by zero', read_text(log))
+            self.assertEqual(prompts, [])
+            self.shop.state['busy'], self.answer = False, True
             with mock.patch('sys.stderr', io.StringIO()):
-                h.excepthook(*sys.exc_info())
-        self.assertGreater(time.time() - start, 0.2)
-        self.assertFalse(win.winfo_exists())
-        self.assertIn('ValueError: after the loop', read_text(log))
-        self.assertEqual(len(self.dialogs), 1)
-        with mock.patch('sys.stderr', io.StringIO()) as err:                       # Ctrl+C khi chạy từ dòng lệnh: không phải lỗi
-            h.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
-        self.assertIn('KeyboardInterrupt', err.getvalue())
+                h.root.after(0, lambda: {}['missing'])
+                self.pump(0.3)
+            self.assertEqual(prompts, [('Arkysuite', report.text('ask_error', 'en', error="KeyError: 'missing'"),
+                                        "KeyError: 'missing'")])
+            win = report.window('hub')
+            rw = win.report
+            self.assertEqual((rw.kind, rw.lang, rw.ctx['tool'], rw.ctx['key']), ('bug', 'en', 'Arkysuite', 'hub'))
+            self.assertIn('\nLast error: Traceback (most recent call last):\n', rw.details)
+            self.assertIn("KeyError: 'missing'", rw.details)
+            self.assertIn('\nSecret Shop: not open', rw.details)
+            self.assertEqual([arc for arc, _, _ in rw.ctx['make_file'](False)], ['logs/hub.log'])
+            # sys.excepthook (lỗi thoát ra ngoài Tk): ghi lại; cửa sổ Báo lỗi đang mở thì không mở thêm popup; chờ đóng nó
+            h.root.after(300, rw.close)
+            start = time.time()
+            try:
+                raise ValueError('after the loop')
+            except ValueError:
+                with mock.patch('sys.stderr', io.StringIO()):
+                    h.excepthook(*sys.exc_info())
+            self.assertGreater(time.time() - start, 0.2)
+            self.assertFalse(win.winfo_exists())
+            self.assertIn('ValueError: after the loop', read_text(log))
+            self.assertEqual(len(prompts), 1)
+            with mock.patch('sys.stderr', io.StringIO()) as err:                       # Ctrl+C khi chạy từ dòng lệnh: không phải lỗi
+                h.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
+            self.assertIn('KeyboardInterrupt', err.getvalue())
         self.assertNotIn('KeyboardInterrupt', read_text(log))
         self.assertEqual(got.browser, [])
 

@@ -6,7 +6,7 @@ Follows a World Arena draft in the *Epic Seven* window (pre-bans, picks, final b
 It only takes pictures of the window: it does not click and does not read the game's memory or network traffic. It is part of
 [Arkysuite](../README.md#install) and is available in English and **Vietnamese**.
 
-> Tested only on recorded matches, not yet in a live World Arena match. Nobody has confirmed that the publisher allows tools like
+> Tested on recorded matches and in live World Arena matches. Nobody has confirmed that the publisher allows tools like
 > this. See the [disclaimer](../README.md#disclaimer).
 
 ## Use

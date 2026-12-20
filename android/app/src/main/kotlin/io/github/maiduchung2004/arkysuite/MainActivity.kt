@@ -242,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         }
         refreshTopBar()
         renderTab()
+        maybeShowErrorPrompt()
     }
 
     override fun onPause() {
@@ -625,11 +626,44 @@ class MainActivity : AppCompatActivity() {
         Prefs.setTheme(this, next)
     }
 
-    private fun showReportDialog() {
-        BugReport.show(this) { zip ->
+    private var errorPrompt: AlertDialog? = null
+
+    private fun showReportDialog(prefillError: String? = null) {
+        BugReport.show(this, saveAs = { zip ->
             pendingZip = zip
             runCatching { saveZipLauncher.launch(zip.name) }.onFailure { pendingZip = null; BugReport.openIssue(this) }
+        }, prefillError = prefillError)
+    }
+
+    private fun maybeShowErrorPrompt() {
+        if (errorPrompt?.isShowing == true) return
+        val tool = Prefs.tool(this)
+        val err = Prefs.takePendingErrorReport(this, tool) ?: return
+        if (Prefs.isErrorPromptMutedToday(this, tool)) return
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val side = Ui.dp(this@MainActivity, 24f)
+            setPadding(side, Ui.dp(this@MainActivity, 12f), side, 0)
         }
+        box.addView(Ui.body(this, getString(R.string.msg_ask_report_error, err)), Ui.matchWrap())
+        val mute = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            setText(R.string.opt_dont_ask_today)
+            setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+            minHeight = Ui.dp(this@MainActivity, 48f)
+        }
+        box.addView(mute, Ui.matchWrap(Ui.dp(this, 8f)))
+        errorPrompt = AlertDialog.Builder(this)
+            .setTitle(R.string.title_something_went_wrong)
+            .setView(box)
+            .setPositiveButton(R.string.btn_report_problem) { _, _ ->
+                if (mute.isChecked) Prefs.muteErrorPromptToday(this, tool)
+                showReportDialog(prefillError = err)
+            }
+            .setNegativeButton(R.string.btn_close) { _, _ ->
+                if (mute.isChecked) Prefs.muteErrorPromptToday(this, tool)
+            }
+            .setOnDismissListener { errorPrompt = null }
+            .show()
     }
 
     private fun showOverflowMenu(anchor: View) {

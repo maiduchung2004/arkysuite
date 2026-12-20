@@ -355,16 +355,18 @@ def view(adviser, d):
     else:
         pairs, rows = [], []
     notes = []
+    missing_prebans = any(h is None for s in SIDES for h in d.prebans[s])
     if None in cards['me'] + cards['opp'] or (d.stage and sum(len(c) for c in cards.values()) < no - 1):
         notes.append(t('note_unknown'))
-    if len(prebans) < 2:
-        notes.append(t('note_prebans'))
+    if missing_prebans:
+        notes.append(t('note_prebans_missing' if d.stage in ('my_turn', 'opp_turn') else 'note_prebans'))
     if slot == GUARD and mine:
         notes.append(t('note_guard'))
     if not rows:
         notes.append(t('note_none_mine') if mine else t('note_no_data'))
     return {'kind': 'pick' if mine else 'opp_pick', 'title': t('pick_me' if mine else 'pick_opp', no=no),
-            'note': ' '.join(notes) if notes or mine else t('note_opp'), 'rows': rows, 'pairs': pairs}
+            'note': ' '.join(notes) if notes or mine else t('note_opp'), 'rows': rows, 'pairs': pairs,
+            'warn_prebans': bool(missing_prebans)}
 
 
 def count_text(n):

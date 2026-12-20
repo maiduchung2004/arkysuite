@@ -53,14 +53,23 @@ def sandbox_report(rec, browser_ok=True, ask=True):
     def ok():
         return getattr(rec, 'browser_ok', browser_ok)
 
-    def asked(title, message, **kw):
-        rec.asked.append((title, message, kw.get('icon')))
-        return getattr(rec, 'answer', False)
+    def _prompt(parent, ctx, colors, lang, message, error_text):
+        title = ctx.get('tool', 'Arkysuite')
+        if callable(ask):
+            if ask(title, message, icon='error', parent=parent):
+                report.open_report(parent, 'bug', ctx, colors, lang, error=error_text)
+            return None
+        rec.asked.append((title, message, 'error'))
+        if getattr(rec, 'mute', False):
+            report.mute_today(ctx)
+        if getattr(rec, 'answer', False):
+            report.open_report(parent, 'bug', ctx, colors, lang, error=error_text)
+        return None
     patches = [mock.patch.object(report, 'open_link', lambda url: rec.opened.append(url) or ok()),
                mock.patch.object(report, 'copy_text', lambda widget, value: rec.copied.append(value)),
                mock.patch.object(report, 'reveal', lambda path: rec.revealed.append(path)),
                mock.patch.object(webbrowser, 'open', lambda url, *a, **k: rec.browser.append(url) or ok()),
                mock.patch.object(report, 'feedback_url', lambda: None)]
     if ask:
-        patches.append(mock.patch.object(report.messagebox, 'askyesno', ask if callable(ask) else asked))
+        patches.append(mock.patch.object(report, '_open_prompt', _prompt))
     return patches

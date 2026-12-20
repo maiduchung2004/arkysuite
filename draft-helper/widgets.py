@@ -66,12 +66,13 @@ class Pictures:
             self.cache[key] = tk.PhotoImage(master=self.root, data=png_data(make()))
         return self.cache[key]
 
-    def icon(self, code, size, dim=False, back=None):
-        """Icon tròn; dim = xám tối (chưa có / bị ban); back = màu đĩa tròn nằm dưới tướng."""
+    def icon(self, code, size, dim=False, back=None, edge=None):
+        """Icon tròn; dim = xám tối (chưa có / bị ban); back = màu đĩa tròn nằm dưới tướng; edge = màu viền đĩa."""
         def make():
             src = _read('round', code) if code else None
             if src is None or back:
-                disc = rounded_rect(size, size, size / 2, back or EMPTY_FILL, mix(back, EMPTY_INK, 0.35) if back else EMPTY_EDGE)
+                disc = rounded_rect(size, size, size / 2, back or EMPTY_FILL,
+                                    edge or (mix(back, EMPTY_INK, 0.35) if back else EMPTY_EDGE), 1.8 if edge else 1.0)
                 if src is None:
                     return disc
             rgb, a = _resize(src, size, size)
@@ -83,7 +84,7 @@ class Pictures:
             if back:
                 return np.dstack([disc[..., :3] * (1 - a) + rgb * a, disc[..., 3:]])
             return np.dstack([rgb, a * 255])
-        return self._keep(('icon', code, size, dim, back), make)
+        return self._keep(('icon', code, size, dim, back, edge), make)
 
     def item(self, kind, code, size):
         """Hình set đồ / artifact, vừa trong ô vuông."""
@@ -171,7 +172,8 @@ class Board(tk.Canvas):
                 self.tag_bind(tag, '<Button-3>', lambda e, key=key: on_info(key))
                 self.tag_bind(tag, '<Enter>', lambda e: self.configure(cursor='hand2'))
                 self.tag_bind(tag, '<Leave>', lambda e: self.configure(cursor=''))
-        self.tips = {'win': Tip(self, '', tag='win'), 'first': Tip(self, '', tag='first')}
+        self.tips = {'win': Tip(self, '', tag='win'), 'first': Tip(self, '', tag='first'),
+                     'preban_miss': Tip(self, '', tag='preban_miss')}
 
     def render(self, d, colors, active, win=None, first=None):
         """active: (bên, thẻ) của lượt đang đi, hoặc None. win: khả năng thắng của mình (0-1) hoặc None; first: {tướng đối
@@ -220,6 +222,8 @@ class Board(tk.Canvas):
         mid, size = px(BOARD_W) / 2, px(40)
         self._win(mid, win, c)
         self.tips['win'].text, self.tips['first'].text = t('tip_win'), t('tip_first_rate')
+        self.tips['preban_miss'].text = t('tip_preban_missing')
+        warn_prebans = (d.stage in ('my_turn', 'opp_turn')) or any(d.count(s) for s in SIDES)
         top = (int(self['height']) - 2 * size - px(30)) / 2
         self.create_text(mid, top, text=t('prebans'), fill=c['muted'], font=(FONT + ' Semibold', 8))
         for s, side in enumerate(SIDES):
@@ -228,12 +232,18 @@ class Board(tk.Canvas):
                              font=(FONT + ' Semibold', 8))
             for i in range(2):
                 y, tag = top + px(46) + i * (size + px(4)), f'preban{side}{i}'
-                self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=c['slot']), tags=tag)
-                if d.prebans[side][i] is None:
+                empty = d.prebans[side][i] is None
+                miss = empty and warn_prebans
+                back = mix(c['card'], c['warn'], 0.16) if miss else c['slot']
+                edge = c['warn'] if miss else None
+                tags = (tag, 'preban_miss') if miss else tag
+                self.create_image(x, y, image=self.pictures.icon(d.prebans[side][i], size, back=back, edge=edge), tags=tags)
+                if empty:
                     cx, cy, arm = round(x), round(y), max(4, px(5))
-                    plus_color, plus_w = c['accent'] if c['slot'] else c['muted'], max(1, round(px(1.5)))
-                    self.create_line(cx - arm, cy, cx + arm + 1, cy, fill=plus_color, width=plus_w, tags=tag)
-                    self.create_line(cx, cy - arm, cx, cy + arm + 1, fill=plus_color, width=plus_w, tags=tag)
+                    plus_color = c['warn'] if miss else (c['accent'] if c['slot'] else c['muted'])
+                    plus_w = max(1, round(px(1.5)))
+                    self.create_line(cx - arm, cy, cx + arm + 1, cy, fill=plus_color, width=plus_w, tags=tags)
+                    self.create_line(cx, cy - arm, cx, cy + arm + 1, fill=plus_color, width=plus_w, tags=tags)
 
     def _win(self, mid, win, c):
         """Thanh khả năng thắng ở đầu cột giữa: phần của mình bên trái, của đối thủ bên phải, cùng màu với số bên dưới."""
@@ -339,7 +349,8 @@ class Suggestions(HeroCanvas):
         rows = v['rows'][:PAIR_ROWS if pairs else ROWS]
         self.rows = [(r['hero'],) for r in rows] + [p['heroes'] for p in pairs]
         if v['note']:
-            self.create_text(0, 0, text=v['note'], anchor='nw', width=width, fill=colors['muted'], font=(FONT, 8))
+            self.create_text(0, 0, text=v['note'], anchor='nw', width=width,
+                             fill=colors['warn'] if v.get('warn_prebans') else colors['muted'], font=(FONT, 8))
         if not v['rows']:
             return
         kind = 'pick' if v['kind'] == 'opp_pick' else v['kind']
