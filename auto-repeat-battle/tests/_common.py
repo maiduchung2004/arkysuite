@@ -3,6 +3,10 @@
 - dữ liệu tạm: settings.json, logs/, history.csv, diag/ và %LOCALAPPDATA% nằm trong một thư mục tạm, tự xoá khi thoát
   (atexit), không lẫn vào dữ liệu thật của người dùng;
 - không bao giờ tìm cửa sổ game thật (GameWindow.find luôn False);
+- chặn adb thật (AGENTS.md §2): thay adb_game.adb_open (mọi cổng adb server, mặc định 127.0.0.1:5037), listening_pids,
+  port_open và detect_emulators; không có adb server giả (cần thì xem secret-shop/tests/_adb_fake.py). Mọi test chạm
+  adb_game / AdbGame / emu_capture / maatouch nhập module này trước tiên; đổi tầng ADB thì thêm chốt chặn vào đây trước
+  khi chạy bất kỳ test nào;
 - setup_app(): nhập app.py với phím tắt giả (không đăng ký phím thật), âm báo giả (ghi vào SOUNDS), không nháy taskbar,
   không gọi người dùng (attention ghi vào ATTENTION);
 - open_app(): mở tool trong một cửa sổ Tk gần như trong suốt; report(): in OK / FAIL từng dòng.

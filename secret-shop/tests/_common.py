@@ -1,4 +1,9 @@
-"""Dùng chung cho các test: đường dẫn tool, cửa sổ game giả lập bằng ảnh trong calib/, chuẩn bị test giao diện."""
+"""Dùng chung cho các test: đường dẫn tool, cửa sổ game giả lập bằng ảnh trong calib/, chuẩn bị test giao diện.
+
+Chặn adb thật (AGENTS.md §2): mọi test chạm adb_game / AdbGame / emu_capture / maatouch phải nhập module này trước tiên.
+Module thay adb_game.adb_open (mọi cổng adb server, mặc định 127.0.0.1:5037), listening_pids và port_open. Test cần adb
+server thì chỉ dùng adb_game.real_adb_open trỏ vào server giả tests/_adb_fake.py (hai thứ này chỉ có ở Secret Shop).
+Đổi tầng ADB thì thêm chốt chặn vào đây trước khi chạy bất kỳ test nào."""
 import atexit
 import json
 import os
