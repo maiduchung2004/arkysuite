@@ -200,8 +200,8 @@
     <string name="menu_check_updates">Check for updates</string>
     <string name="menu_notify_updates">Notify me of updates</string>
     <string name="menu_usage_stats">Share usage statistics</string>
-    <string name="usage_stats_desc">Help the developer see which tools are used. When you use a tool, Arkysuite sends a random installation ID, date, tool name, platform and app version. You can turn this off at any time.</string>
-    <string name="usage_stats_details">• Sent: random pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version.\n• Not sent: account, device name, hardware ID, screenshots, logs, inputs, balances or game actions.\n• Purpose: see which tools, platforms and versions are used.\n• Retention: stored up to 180 days; data already received expires on schedule even after turning this off.\n• Recipient: sent over HTTPS to the developer\'s Cloudflare Workers/D1 service. Network infrastructure may process your IP during connection; IP is not stored in usage data.\n• Turn off: uncheck this option at any time to stop sending immediately and delete the local ID.</string>
+    <string name="usage_stats_desc">Helps the developer see which tools are used most.</string>
+    <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• Automatically deleted after 180 days. You can turn this off at any time.</string>
     <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>

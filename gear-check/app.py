@@ -29,7 +29,7 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
 from numfmt import NO_DATA
 from ui_style import (CARD_GAP, CARD_PAD, TITLE_GAP, MARGIN, PALETTES, THEME_ICON, IconBar, Skin, Tip, apply_base_styles, color_dropdown,
-                      dark_title_bar, mix, on_screen)
+                      dark_title_bar, mix, on_screen, theme_transition)
 
 APP_TITLE = 'Gear Check'
 FONT = 'Segoe UI'
@@ -441,7 +441,10 @@ class App:
 
     def toggle_theme(self):
         self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
-        self.apply_theme()
+        if self.hub:
+            self.apply_theme()
+        else:
+            theme_transition(self.root, self.apply_theme)
         self.save()
 
     def bar_tip(self, key):

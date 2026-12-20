@@ -29,10 +29,10 @@ from arb import (BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindo
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize    # vùng game không 16:9 / hẹp hơn 960: cần đổi cỡ
 from numfmt import NO_DATA
-from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, MARGIN,
-                      PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip,
+from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET, LEFT_COL,
+                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip,
                       apply_base_styles, attention, color_dropdown, dark_title_bar, flash_taskbar, info_button, mix,
-                      on_screen, play_sound, slide_switch, status_text)
+                      on_screen, play_sound, slide_switch, status_text, theme_transition)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -350,7 +350,7 @@ class App:
     def help_button(self, parent, title, message):
         """Nút ⓘ (ui_style.info_button) ngay sau một tuỳ chọn: bấm để xem giải thích."""
         info_button(parent, self.skin, lambda: messagebox.showinfo(t(title), t(message), parent=self.root),
-                    i18n.get_language).pack(side='left', padx=(self.skin.px(4), 0))
+                    i18n.get_language).pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
 
     def number_entry(self, parent, value, row, decimal=False, no_limit=False, off=None):
         var = tk.StringVar(value=str(value))
@@ -535,7 +535,10 @@ class App:
 
     def toggle_theme(self):
         self.cfg.theme = 'dark' if self.cfg.theme == 'light' else 'light'
-        self.apply_theme()
+        if self.hub:
+            self.apply_theme()
+        else:
+            theme_transition(self.root, self.apply_theme)
         self.save_settings(quiet=True)
 
     def palette(self):

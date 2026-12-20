@@ -895,10 +895,15 @@ class Hub:
         if was_busy and message.get('busy') is False:
             self.run_ended(page, before)
         if 'theme' in message and message['theme'] != self.cfg['theme']:
-            self.apply_theme(message['theme'])
-            for p in self.pages:
-                if p is not page:
-                    p.send(theme=message['theme'])
+            new_theme = message['theme']
+
+            def _swap_theme():
+                self.apply_theme(new_theme)
+                for p in self.pages:
+                    if p is not page:
+                        p.send(theme=new_theme)
+            from ui_style import theme_transition
+            theme_transition(self.root, _swap_theme)
         if 'language' in message:
             self.set_language(message['language'], page)
         for key in self.synced(page):

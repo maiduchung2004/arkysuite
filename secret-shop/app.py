@@ -33,7 +33,7 @@ from steam_window import auto_size, needs_resize
 from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, LINK_GAP,
                       MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
                       attention, color_dropdown, confirm, dark_title_bar, flash_taskbar, mix, play_sound,
-                      slide_switch, status_text, title_note)
+                      slide_switch, status_text, theme_transition, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
@@ -775,7 +775,10 @@ class App:
 
     def toggle_theme(self):
         self.theme_var.set('dark' if self.theme_var.get() == 'light' else 'light')
-        self.apply_theme()
+        if self.hub:
+            self.apply_theme()
+        else:
+            theme_transition(self.root, self.apply_theme)
 
     def palette(self):
         return PALETTES[self.theme_var.get()]

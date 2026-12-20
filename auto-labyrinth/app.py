@@ -36,7 +36,7 @@ from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthB
                   Recorder, Settings, read_history)
 from laby_ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
                            dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
-from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, TITLE_GAP, color_dropdown
+from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, TITLE_GAP, color_dropdown, theme_transition
 
 APP_TITLE = 'Auto Labyrinth'
 FONT = 'Segoe UI'
@@ -408,7 +408,11 @@ class App:
         self.render()
 
     def toggle_theme(self):
-        self.set_theme('dark' if self.cfg.theme == 'light' else 'light')
+        new_theme = 'dark' if self.cfg.theme == 'light' else 'light'
+        if self.hub:
+            self.set_theme(new_theme)
+        else:
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def set_theme(self, theme):
         if theme in PALETTES and theme != self.cfg.theme:

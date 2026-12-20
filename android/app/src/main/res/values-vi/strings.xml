@@ -187,8 +187,8 @@
     <string name="menu_check_updates">Kiểm tra bản cập nhật</string>
     <string name="menu_notify_updates">Báo khi có bản mới</string>
     <string name="menu_usage_stats">Gửi thống kê sử dụng</string>
-    <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng. Khi bạn dùng tool, Arkysuite gửi mã ngẫu nhiên của bản cài, ngày, tên tool, nền tảng và phiên bản. Bạn có thể tắt bất cứ lúc nào.</string>
-    <string name="usage_stats_details">• Dữ liệu gửi: mã bản cài ngẫu nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, định danh phần cứng, ảnh chụp, log, nội dung nhập, số dư hay thao tác game.\n• Mục đích: biết tool, nền tảng và phiên bản nào đang được dùng.\n• Lưu trữ: tối đa 180 ngày; dữ liệu đã nhận vẫn hết hạn theo lịch dù bạn tắt sau đó.\n• Bên nhận: gửi qua HTTPS tới dịch vụ Cloudflare Workers/D1 của tác giả. Hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối; IP không được lưu trong dữ liệu thống kê.\n• Cách tắt: bỏ chọn mục này bất cứ lúc nào để ngừng gửi ngay và xoá mã trên máy.</string>
+    <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng để ưu tiên cập nhật.</string>
+    <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.</string>
     <string name="btn_turn_on">Bật</string>
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>

@@ -51,27 +51,16 @@ TEXTS = {
         'vi': 'Gửi thống kê sử dụng',
     },
     'desc': {
-        'en': 'Help the developer see which tools are used. When you use a tool, Arkysuite sends a random installation ID, '
-              'date, tool name, platform and app version. You can turn this off at any time.',
-        'vi': 'Giúp tác giả biết tool nào được dùng. Khi bạn dùng tool, Arkysuite gửi mã ngẫu nhiên của bản cài, ngày, '
-              'tên tool, nền tảng và phiên bản. Bạn có thể tắt bất cứ lúc nào.',
+        'en': 'Helps the developer see which tools are used most.',
+        'vi': 'Giúp tác giả biết tool nào được dùng để ưu tiên cập nhật.',
     },
     'details': {
-        'en': '• Sent: random pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version.\n'
-              '• Not sent: account, PC name, hardware ID, screenshots, logs, inputs, balances or game actions.\n'
-              '• Purpose: see which tools, platforms and versions are used.\n'
-              '• Retention: stored up to 180 days; data already received expires on schedule even after turning this off.\n'
-              '• Recipient: sent over HTTPS to the developer\'s Cloudflare Workers/D1 service. Network infrastructure may '
-              'process your IP during connection; IP is not stored in usage data.\n'
-              '• Turn off: uncheck this option at any time to stop sending immediately and delete the local ID.',
-        'vi': '• Dữ liệu gửi: mã bản cài ngẫu nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng '
-              'và phiên bản.\n'
-              '• Không gửi: tài khoản, tên máy, định danh phần cứng, ảnh chụp, log, nội dung nhập, số dư hay thao tác game.\n'
-              '• Mục đích: biết tool, nền tảng và phiên bản nào đang được dùng.\n'
-              '• Lưu trữ: tối đa 180 ngày; dữ liệu đã nhận vẫn hết hạn theo lịch dù bạn tắt sau đó.\n'
-              '• Bên nhận: gửi qua HTTPS tới dịch vụ Cloudflare Workers/D1 của tác giả. Hạ tầng mạng có thể xử lý địa chỉ IP '
-              'khi kết nối; IP không được lưu trong dữ liệu thống kê.\n'
-              '• Cách tắt: bỏ chọn mục này bất cứ lúc nào để ngừng gửi ngay và xoá mã trên máy.',
+        'en': '• Sends only: a random install ID, date, tool name, platform, and app version.\n'
+              '• Never sends: your account, device name, screenshots, logs, or game actions.\n'
+              '• Automatically deleted after 180 days. You can turn this off at any time.',
+        'vi': '• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n'
+              '• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n'
+              '• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.',
     },
     'turn_on': {'en': 'Turn on', 'vi': 'Bật'},
     'cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
@@ -375,7 +364,7 @@ def ask_consent(parent, colors, lang):
     win.transient(parent)
     win.grab_set()
 
-    wrap = 420
+    wrap = 380
     tk.Label(win, text=text('title', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI Semibold', 12),
              anchor='w', justify='left', wraplength=wrap).pack(fill='x')
     tk.Label(win, text=text('desc', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI', 9),

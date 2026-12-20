@@ -137,11 +137,18 @@ object Ui {
     }
 
     /** A [section] heading in a row (room for a note at its end), with an "i" button after it when [onInfo] is
-     *  given. The 48 dp button sets the row height, so the row's top margin ([firstInCard] false) is 24 dp minus the
-     *  room the button already adds above the text; without the button the row keeps [section]'s 8 dp below. */
+     *  given. Both heading and button centre on the text midline; negative start margin keeps the visual gap ~6 dp
+     *  while preserving the 48 dp touch target (UX.md §5). */
     fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: (() -> Unit)? = null): LinearLayout =
         row(ctx).apply {
-            addView(section(ctx, text).apply { setPadding(0, 0, 0, 0) })
+            clipChildren = false
+            clipToPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            addView(section(ctx, text).apply {
+                setPadding(0, 0, 0, 0)
+                includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL
+            })
             if (onInfo != null) addView(infoBtn(ctx, onInfo)) else setPadding(0, 0, 0, dp(ctx, 8f))
             layoutParams = matchWrap(if (firstInCard) 0 else dp(ctx, 12f))
         }
@@ -230,6 +237,9 @@ object Ui {
         setOnClickListener { onClick() }
     }
 
+    /** Negative start margin pulling the 48 dp [infoBtn] close to its label (~6 dp visual gap, UX.md §5). */
+    const val INFO_BTN_NEG_START_DP = 10f
+
     /** A 48 dp touch target (Material minimum) around an 18 dp "i" icon; pressed, a 40 dp circle. */
     fun infoBtn(ctx: Context, onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_info)
@@ -240,7 +250,9 @@ object Ui {
         circleRipple(this)      // first: a background with padding (the mask's inset) replaces the view's padding
         val pad = dp(ctx, 15f)
         setPadding(pad, pad, pad, pad)
-        layoutParams = LinearLayout.LayoutParams(sz, sz)
+        layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+            marginStart = -dp(ctx, INFO_BTN_NEG_START_DP)
+        }
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }

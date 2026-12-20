@@ -6,6 +6,7 @@ assets/icon_*.png."""
 import base64
 import ctypes
 import os
+import sys
 import tkinter as tk
 import winsound
 from tkinter import font as tkfont
@@ -928,10 +929,77 @@ class Tip:
             self.win = None
 
 
+INFO_GAP = 1        # khe pack thêm trước info_button (+ 5 px đệm trong nút = ~6 px nhìn thấy tới vòng ⓘ, UX.md §5)
+
+
+def animations_enabled():
+    """Tôn trọng chế độ giảm chuyển động của Windows; tắt hẳn trong test và công cụ chụp ảnh."""
+    if 'unittest' in sys.modules or os.environ.get('ARKYSUITE_NO_ANIM') == '1':
+        return False
+    try:
+        import ctypes
+        val = ctypes.c_int(1)
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(val), 0)  # SPI_GETCLIENTAREAANIMATION
+        return bool(val.value)
+    except Exception:
+        return False
+
+
+def theme_transition(root, apply_fn, duration_ms=240):
+    """Đổi giao diện sáng/tối mượt (~240 ms) bằng nhịp mờ nhẹ alpha của cửa sổ; bỏ qua ngay trong test/giảm chuyển động."""
+    if not animations_enabled():
+        apply_fn()
+        return
+    try:
+        if root.state() != 'normal' or not root.winfo_ismapped() or float(root.attributes('-alpha')) < 0.99:
+            apply_fn()
+            return
+    except (tk.TclError, ValueError):
+        apply_fn()
+        return
+
+    old_jobs = getattr(root, '_theme_anim_jobs', ())
+    for job in old_jobs:
+        try:
+            root.after_cancel(job)
+        except tk.TclError:
+            pass
+    jobs = []
+    root._theme_anim_jobs = jobs
+
+    def set_alpha(a):
+        try:
+            root.attributes('-alpha', a)
+        except tk.TclError:
+            pass
+
+    def finish():
+        set_alpha(1.0)
+        root._theme_anim_jobs = ()
+
+    dip = max(1, duration_ms // 4)
+    rise = max(1, duration_ms - dip)
+    down = (0.94, 0.88, 0.84)
+    up = (0.87, 0.91, 0.95, 0.98, 0.995, 1.0)
+    for i, a in enumerate(down, 1):
+        jobs.append(root.after(int(dip * i / len(down)), lambda v=a: set_alpha(v)))
+
+    def swap():
+        try:
+            apply_fn()
+        except Exception:
+            finish()
+            raise
+    jobs.append(root.after(dip, swap))
+    for i, a in enumerate(up, 1):
+        t = dip + int(rise * i / len(up))
+        jobs.append(root.after(t, (finish if i == len(up) else (lambda v=a: set_alpha(v)))))
+
+
 def info_button(parent, skin, command, lang):
     """Nút ⓘ (bấm để xem giải thích) cạnh tiêu đề thẻ hay cạnh một tuỳ chọn: vùng bấm 24 x 24 (Info.TButton), đi tới
     được bằng Tab, rê chuột thì ⓘ màu nhấn và hiện chú thích "Xem giải thích". `command`: việc khi bấm (vd hộp giải
-    thích); `lang`: hàm trả về ngôn ngữ đang dùng. Trả về nút, tool tự pack / grid (khe tới chữ trước: px(4))."""
+    thích); `lang`: hàm trả về ngôn ngữ đang dùng. Trả về nút, tool tự pack / grid (khe tới chữ trước: px(INFO_GAP))."""
     im = skin.images
     button = ttk.Button(parent, image=(im['info'], 'active', im['info_hover']), style='Info.TButton', cursor='hand2',
                         command=command)
@@ -1013,7 +1081,7 @@ class Expander:
         self.label.pack(side='left', padx=(skin.px(4), 0))
         self.info = info_button(self.head, skin, info, lang) if info else None
         if self.info:
-            self.info.pack(side='left', padx=(skin.px(4), 0))
+            self.info.pack(side='left', padx=(skin.px(INFO_GAP), 0))
         self.body = ttk.Frame(parent, style=inner)
         for widget in (self.head, self.arrow, self.label):
             widget.bind('<Button-1>', lambda e: self.toggle())

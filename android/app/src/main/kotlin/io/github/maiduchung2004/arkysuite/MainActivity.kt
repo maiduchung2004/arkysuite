@@ -1,6 +1,7 @@
 package io.github.maiduchung2004.arkysuite
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -33,6 +35,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -184,6 +187,7 @@ class MainActivity : AppCompatActivity() {
         handleDebugExtras(intent)
         buildShell()
         setContentView(drawer)
+        applyThemeFadeOverlay()
         onBackPressedDispatcher.addCallback(this, closeDrawerOnBack)
         checkUpdates(manual = false)
     }
@@ -471,6 +475,7 @@ class MainActivity : AppCompatActivity() {
         drawerCol.removeAllViews()
         // header like the iOS app: icon at left, the title and under it the version
         val header = Ui.row(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 20f),
                 Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 4f))
         }
@@ -479,8 +484,14 @@ class MainActivity : AppCompatActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // decorative: the version is read
         }, LinearLayout.LayoutParams(Ui.dp(this, 44f), Ui.dp(this, 44f)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(Ui.title(this, getString(R.string.app_name)), Ui.matchWrap())
-        titles.addView(Ui.note(this, getString(R.string.about_version, BuildConfig.VERSION_NAME)), Ui.matchWrap())
+        titles.addView(Ui.title(this, getString(R.string.app_name)).apply {
+            setPadding(0, 0, 0, 0)
+            includeFontPadding = false
+        }, Ui.matchWrap())
+        titles.addView(Ui.note(this, getString(R.string.about_version, BuildConfig.VERSION_NAME)).apply {
+            setPadding(0, 0, 0, 0)
+            includeFontPadding = false
+        }, Ui.matchWrap(Ui.dp(this, 2f)))
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = Ui.dp(this@MainActivity, 16f)
         })
@@ -623,7 +634,54 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleTheme() {
         val next = if (Ui.isDark(this)) "light" else "dark"
+        val decor = window.decorView
+        if (ValueAnimator.areAnimatorsEnabled() && decor.width > 0 && decor.height > 0) {
+            themeTransitionBitmap?.takeUnless { it.isRecycled }?.recycle()
+            themeTransitionBitmap = runCatching {
+                Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                    decor.draw(Canvas(bmp))
+                }
+            }.getOrNull()
+        }
         Prefs.setTheme(this, next)
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    private fun applyThemeFadeOverlay() {
+        val snap = themeTransitionBitmap ?: return
+        themeTransitionBitmap = null
+        if (snap.isRecycled || !ValueAnimator.areAnimatorsEnabled()) {
+            if (!snap.isRecycled) snap.recycle()
+            return
+        }
+        val rootView = window.decorView as? ViewGroup ?: run {
+            snap.recycle()
+            return
+        }
+        val overlay = ImageView(this).apply {
+            setImageBitmap(snap)
+            scaleType = ImageView.ScaleType.FIT_XY
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        rootView.addView(overlay, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(250L)
+            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
+            .withEndAction {
+                (overlay.parent as? ViewGroup)?.removeView(overlay)
+                if (!snap.isRecycled) snap.recycle()
+            }
+            .start()
     }
 
     private var errorPrompt: AlertDialog? = null
@@ -1936,13 +1994,20 @@ class MainActivity : AppCompatActivity() {
     /** [label] with an "i" button right after it, like PC; a long label wraps (max width = row - button) instead of
      *  pushing the button out of a narrow card. The label and the button are two separate 48 dp targets. */
     private fun withInfo(label: TextView, onInfo: () -> Unit): LinearLayout {
-        val row = Ui.row(this)
+        val row = Ui.row(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        label.setPadding(label.paddingLeft, 0, 0, 0)
+        label.gravity = Gravity.CENTER_VERTICAL
         val info = Ui.infoBtn(this, onInfo)
         row.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT))
         row.addView(info)
         row.addOnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
-            val max = right - left - v.paddingLeft - v.paddingRight - info.layoutParams.width
+            val lp = info.layoutParams as ViewGroup.MarginLayoutParams
+            val max = right - left - v.paddingLeft - v.paddingRight - (lp.width + lp.marginStart)
             if (max > 0 && label.maxWidth != max) label.post { label.maxWidth = max }
         }
         return row
@@ -2002,6 +2067,8 @@ class MainActivity : AppCompatActivity() {
         /** The longest values expected in the number fields, for [fitWidth]. */
         private const val MAX_BUYS_SAMPLE = "9,999"
         private const val FORGE_SAMPLE = "999.5"
+        @Volatile
+        private var themeTransitionBitmap: Bitmap? = null
     }
 }
 
