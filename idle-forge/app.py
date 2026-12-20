@@ -34,7 +34,7 @@ from numfmt import NO_DATA
 from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, MARGIN, PALETTES,
                       THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
                       attention, color_dropdown, dark_title_bar, flash_taskbar, mix, on_screen, play_sound,
-                      slide_switch, status_text)
+                      slide_switch, status_text, theme_transition)
 
 APP_TITLE = "Artena's Idle Forge"
 FONT = 'Segoe UI'
@@ -510,7 +510,10 @@ class App:
 
     def toggle_theme(self):
         self.cfg.theme = 'dark' if self.cfg.theme == 'light' else 'light'
-        self.apply_theme()
+        if self.hub:
+            self.apply_theme()
+        else:
+            theme_transition(self.root, self.apply_theme)
         self.save_settings(quiet=True)
 
     def palette(self):

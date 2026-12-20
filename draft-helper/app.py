@@ -43,7 +43,7 @@ from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_t
 from tracker import GUARD, SIDES, Draft
 from ui_style import (CARD_PAD, TITLE_GAP, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
                       color_dropdown, dark_title_bar, info_button, on_screen, play_file, play_sound, slide_switch,
-                      title_note)
+                      theme_transition, title_note)
 from watch import status_text
 from widgets import BOARD_W, FONT, Board, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Suggestions
 
@@ -736,8 +736,14 @@ class App:
 
     def toggle_theme(self):
         self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
-        self.apply_theme()
-        self.render()
+        if self.hub:
+            self.apply_theme()
+            self.render()
+        else:
+            def _swap():
+                self.apply_theme()
+                self.render()
+            theme_transition(self.root, _swap)
 
     def toggle_topmost(self):
         self.set_topmost(not self.cfg['topmost'])
