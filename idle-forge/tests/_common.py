@@ -4,8 +4,10 @@
   (atexit), không lẫn vào dữ liệu thật của người dùng;
 - không bao giờ tìm, chụp hay bấm vào cửa sổ game thật: GameWindow.find luôn False, còn _post / capture /
   capture_client của shared/steam_window.GameWindow bị thay bằng hàm báo lỗi (chặn trước khi nhập forge);
-- chặn adb thật như Auto Repeat Battle (chế độ Giả lập): không nói chuyện với adb server, không chạy adb.exe, không dò
-  giả lập đang mở; AdbGame.find luôn False (bài test dùng máy giả);
+- chặn adb thật như Auto Repeat Battle (chế độ Giả lập, AGENTS.md §2): thay adb_game.adb_open (mọi cổng adb server, mặc
+  định 127.0.0.1:5037), listening_pids, port_open và detect_emulators: không nói chuyện với adb server, không chạy
+  adb.exe, không dò giả lập đang mở; AdbGame.find luôn False (bài test dùng máy giả). Mọi test chạm adb_game / AdbGame /
+  emu_capture / maatouch nhập module này trước tiên; đổi tầng ADB thì thêm chốt chặn vào đây trước khi chạy test;
 - khung hình tổng hợp (synthetic) dựng từ ảnh mẫu đã commit trong assets/, dùng được cả khi không có calib/;
 - setup_app() / open_app(): nhập app.py với phím tắt giả, âm báo giả, không nháy taskbar, không gọi người dùng
   (attention), ghi lại vào SOUNDS / FLASHES / ATTENTION (cho các bài test giao diện);
