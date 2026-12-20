@@ -109,9 +109,10 @@ def read_zip(path):
 
 
 def make_file(a, rw):
-    """Bấm Tạo file trong cửa sổ Báo lỗi, chờ zip xong (tạo ở luồng riêng). Trả về nội dung zip ({} nếu không tạo được)."""
+    """Bấm Báo công khai trên GitHub trong cửa sổ Báo lỗi (tạo file ở luồng riêng như khi bấm Gửi, rồi mở form GitHub giả),
+    chờ zip xong. Trả về nội dung zip ({} nếu không tạo được)."""
     rw.file = None
-    rw.widgets['file_create'].invoke()
+    rw.github()
     wait_until(a.root, lambda: rw.file_job is None)
     return read_zip(rw.file) if rw.file else {}
 
@@ -202,21 +203,21 @@ def main():
         menu_en = pick(a, 0)                            # con bọ -> Báo lỗi…
         bug = shared_report.window('secret-shop')
         got = bug and (bug.report.kind, bug.report.lang)
-        parts = bug and {k for k in ('file_create', 'file_pictures', 'old_version') if k in bug.report.widgets}
+        parts = bug and {k for k in ('attach', 'file_pictures', 'old_version') if k in bug.report.widgets}
         details = bug.report.details if bug else ''
         pick(a, 1)                                      # con bọ -> Góp ý…
         idea = shared_report.window('secret-shop')
         results.append(('con bọ -> Báo lỗi… mở cửa sổ Báo lỗi (tiếng Anh, tạo file có tích ảnh game, báo có bản mới); '
                         'con bọ -> Góp ý… mở cửa sổ Góp ý thay cho nó',
-                        got == ('bug', 'en') and parts == {'file_create', 'file_pictures', 'old_version'}
+                        got == ('bug', 'en') and parts == {'attach', 'file_pictures', 'old_version'}
                         and idea is not None and idea.report.kind == 'idea' and not bug.winfo_exists(),
                         f'{got} {parts} {idea and idea.report.kind}'))
         results.append(('thông tin kỹ thuật của Secret Shop: giả lập, cách nối ADB, trạng thái, tuỳ chọn; không có số serial',
                         all(s in details for s in ('Game: emulator not connected', 'ADB: not connected, address typed',
                                                    'Run state: idle', 'Options: random tap delay'))
                         and SERIAL not in details, details))
-        idea.report.go('github')
-        results.append(('Góp ý -> Tiếp tục trên GitHub: mở form qua report.open_link (đã thay), không mở trình duyệt thật, '
+        idea.report.github()
+        results.append(('Góp ý -> Góp ý công khai trên GitHub: mở form qua report.open_link (đã thay), không mở trình duyệt thật, '
                         'không đụng clipboard của người chơi',
                         len(opened) == 1 and opened[0].startswith(shared_report.ISSUE_URL) and len(copied) == 0
                         and browsed == [], opened[-1][:80] if opened else 'không mở'))
@@ -308,7 +309,7 @@ def main():
         app.selftest = selftest_spy
         app.detect_emulators = lambda: detects.append(1) or [{'name': 'LDPlayer', 'adb': 'adb.exe'}]
         app.AdbGame, FakeAdbGame.made = FakeAdbGame, 0
-        hidden = rw.widgets['file_pictures'].winfo_manager()    # bố cục gọn: ô tích ảnh chỉ hiện sau lần tạo file đầu
+        hidden = rw.widgets['file_pictures'].winfo_manager()    # form gửi trong app: ô tích ảnh hiện sẵn, không tích sẵn
         files = make_file(a, rw)
         shown = rw.widgets['file_pictures'].winfo_manager()
         text = '\n'.join(v for v in files.values() if v)
@@ -330,8 +331,8 @@ def main():
                                                     'targets.covenant: true', 'limits.max_refreshes: 10',
                                                     'planner.covenant_wanted: 605', 'source: emulator'))
                         and 'Arkyna' not in text and 'player_name' not in text, settings))
-        results.append(('ô tích "thêm ảnh chụp game" ẩn tới khi đã tạo file một lần, rồi mới hiện (bố cục gọn)',
-                        (hidden, shown) == ('', 'pack'), f'{hidden!r} -> {shown!r}'))
+        results.append(('ô tích "thêm ảnh chụp game" hiện sẵn và không tích sẵn',
+                        (hidden, shown, rw.pictures.get()) == ('pack', 'pack', False), f'{hidden!r} -> {shown!r}'))
         rw.picture_check.toggle()
         files = make_file(a, rw)
         results.append(('tích "thêm ảnh chụp game" -> có ảnh lỗi + ảnh chẩn đoán',
@@ -364,7 +365,7 @@ def main():
             gate.wait(10)
             return []
         app.report_files = slow_files
-        rw.widgets['file_create'].invoke()
+        rw.github()
         entered.wait(5)
         a.start()
         a.scan()
@@ -479,7 +480,7 @@ def main():
                         'ảnh game, ngôn ngữ chung)',
                         hub_menu == ['Báo lỗi…', 'Góp ý…']
                         and rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
-                        and 'file_create' in rw.widgets and 'file_pictures' in rw.widgets,
+                        and 'attach' in rw.widgets and 'file_pictures' in rw.widgets,
                         f'{rw.kind} {rw.lang} {rw.ctx.get("tool")}' if rw else 'không có cửa sổ'))
         pick(a, 1)
         new = shared_report.window('secret-shop')

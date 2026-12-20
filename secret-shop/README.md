@@ -128,7 +128,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
 **Report a problem:** use the bug button at the top right ([SUPPORT.md](../SUPPORT.md)). Secret Shop adds the game window or
-emulator screen size, how it takes screenshots and clicks, and why the last run stopped; **Create file** adds a self-test, your
+emulator screen size, how it takes screenshots and clicks, and why the last run stopped; the report file adds a self-test, your
 settings, the history and the logs of the last five runs. The serial number of a real phone connected over ADB is replaced by
 `<device>`. The tool always saves screenshots around each purchase and refresh, and before an error, in `logs/diag/` (last 5
 runs); they go into the report file only if you tick *Add game screenshots*, because they can show your in-game name.

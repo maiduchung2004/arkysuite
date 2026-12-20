@@ -39,7 +39,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | *Nâng cao:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
 
 Để báo lỗi hoặc góp ý, dùng nút hình con bọ ở góc trên bên phải. Báo lỗi cho bạn xem trước những gì được thêm vào (cỡ cửa sổ game,
-cài đặt chạy, lý do lần chạy trước dừng lại) và có thể kèm log của ba lần chạy gần nhất; chưa có gì được gửi cho tới khi bạn tự gửi.
+cài đặt chạy, lý do lần chạy trước dừng lại) và có thể kèm log của ba lần chạy gần nhất; chưa có gì được gửi cho tới khi bạn bấm **Gửi**.
 Chi tiết: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md).
 
 ## An toàn

@@ -1,8 +1,12 @@
 """Thống kê sử dụng tự nguyện (mặc định tắt) dùng chung cho cửa sổ chung Arkysuite và 6 tool PC.
 
 Chỉ dùng thư viện chuẩn của Python và tkinter (cửa sổ chung không nạp cv2 / numpy).
-Không gửi dữ liệu khi chưa bật hoặc khi ENDPOINT còn trống.
+Chỉ bản .exe phát hành (sys.frozen) gửi tới ENDPOINT, và chỉ khi người dùng đã bật. Chạy từ mã nguồn, test và công cụ chụp
+ảnh không gửi tới dịch vụ thật (muốn thử thì đặt ARKYSUITE_USAGE_URL hoặc truyền endpoint).
+Mọi lần đọc-sửa-ghi tệp trạng thái được khoá qua tệp khoá cạnh nó, để cửa sổ chung tắt thống kê thì tiến trình tool
+không ghi đè bật lại.
 """
+import contextlib
 import datetime
 import json
 import os
@@ -11,14 +15,18 @@ import sys
 import threading
 import time
 import tkinter as tk
-import urllib.error
 import urllib.request
 import uuid
 
+try:
+    import msvcrt
+except ImportError:         # ngoài Windows: không khoá giữa các tiến trình
+    msvcrt = None
+
 from hub_link import APP_ID, VERSION
 
-# Để trống cho tới khi bật máy chủ nhận thống kê thật.
-ENDPOINT = ''
+# Điểm nhận thống kê thật (Cloudflare Worker arkysuite-activity). Chỉ bản .exe phát hành gửi tới đây (xem _resolve_url).
+ENDPOINT = 'https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity'
 TOOLS = {
     'secret-shop': ('steam', 'emulator'),
     'auto-repeat-battle': ('steam', 'emulator'),
@@ -30,6 +38,10 @@ TOOLS = {
 RETRY_COOLDOWN = 15 * 60
 HTTP_TIMEOUT = 5
 STATE_FILE = 'usage_stats.json'
+LOCK_SUFFIX = '.lock'           # usage_stats.json.lock: tệp khoá giữa các tiến trình, không bao giờ xoá
+LOCK_WAIT = 3.0                 # giây chờ khoá tối đa (dài hơn lần thử ghi lại bên dưới)
+REPLACE_TRIES = 40              # os.replace bị chặn (tệp đang mở ở tiến trình khác): thử lại 40 x 0,05 s ~ 2 s
+REPLACE_SLEEP = 0.05
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 UUID4_RE = re.compile(r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$', re.I)
 
@@ -65,7 +77,8 @@ TEXTS = {
     'cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
 }
 
-_lock = threading.Lock()
+_lock = threading.Lock()         # chỉ giữ _gen / _inflight, không giữ khi đọc ghi tệp
+_file_lock = threading.Lock()    # giữ cùng tệp khoá, luôn lấy trước tệp khoá
 _gen = 0
 _inflight = set()
 
@@ -133,6 +146,59 @@ def load_state(data_dir=None):
         return {'enabled': False}
 
 
+@contextlib.contextmanager
+def _state_lock(data_dir=None):
+    """Khoá đọc-sửa-ghi tệp trạng thái giữa các luồng và các tiến trình. Trả về True nếu đã giữ được khoá."""
+    deadline = time.monotonic() + LOCK_WAIT
+    if not _file_lock.acquire(timeout=LOCK_WAIT):
+        yield False
+        return
+    fd = None
+    locked = False
+    try:
+        if msvcrt is None:
+            locked = True
+        else:
+            path = state_path(data_dir) + LOCK_SUFFIX
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+                while True:
+                    try:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        locked = True
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            break
+                        time.sleep(REPLACE_SLEEP)
+            except OSError:
+                pass
+        yield locked
+    finally:
+        if fd is not None:
+            if locked:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+            os.close(fd)
+        _file_lock.release()
+
+
+def _replace(tmp, path):
+    for i in range(REPLACE_TRIES):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_SLEEP)
+
+
 def _save_state(state, data_dir=None):
     path = state_path(data_dir)
     folder = os.path.dirname(path)
@@ -143,7 +209,7 @@ def _save_state(state, data_dir=None):
             json.dump(state, f, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        _replace(tmp, path)
         return True
     except OSError:
         try:
@@ -167,16 +233,14 @@ def cancel_pending():
 
 
 def set_enabled(enabled, data_dir=None):
+    """Bật (tạo mã UUID v4 mới) hoặc tắt (xoá mã, huỷ hàng chờ). Trả về True nếu đã ghi được trạng thái mới."""
     if enabled:
-        uid = str(uuid.uuid4())
-        state = {'enabled': True, 'install_id': uid, 'sent': {}, 'failed': {}}
-        with _lock:
-            _save_state(state, data_dir)
-        return True
-    cancel_pending()
-    with _lock:
-        _save_state({'enabled': False}, data_dir)
-    return False
+        state = {'enabled': True, 'install_id': str(uuid.uuid4()), 'sent': {}, 'failed': {}}
+    else:
+        cancel_pending()
+        state = {'enabled': False}
+    with _state_lock(data_dir) as locked:
+        return locked and _save_state(state, data_dir)
 
 
 def _resolve_url(endpoint):
@@ -185,12 +249,26 @@ def _resolve_url(endpoint):
     env_url = os.environ.get('ARKYSUITE_USAGE_URL', '').strip()
     if env_url:
         return env_url
+    if not getattr(sys, 'frozen', False):         # chạy từ mã nguồn, test, công cụ chụp ảnh: không gửi
+        return ''
     if 'unittest' in sys.modules or os.environ.get('ARKYSUITE_NO_USAGE_SEND') == '1':
         return ''
     return ENDPOINT.strip()
 
 
-def _http_post(url, payload):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Không đi theo chuyển hướng: 3xx thành HTTPError, tức gửi lỗi."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _build_opener(*handlers):
+    return urllib.request.build_opener(_NoRedirect, *handlers)
+
+
+def _http_post(url, payload, opener=None):
+    """Gửi một bản ghi. Chỉ coi là thành công khi máy chủ trả 204 (ghi mới hoặc trùng)."""
     data = json.dumps(payload, separators=(',', ':')).encode('utf-8')
     req = urllib.request.Request(
         url,
@@ -199,9 +277,9 @@ def _http_post(url, payload):
         headers={'Content-Type': 'application/json', 'User-Agent': f'{APP_ID}/{payload["version"]}'},
     )
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-            return 200 <= resp.status < 300
-    except (OSError, urllib.error.URLError, ValueError):
+        with (opener or _build_opener()).open(req, timeout=HTTP_TIMEOUT) as resp:
+            return resp.getcode() == 204
+    except Exception:           # mất mạng, 3xx/4xx/5xx, phản hồi hỏng: đều là gửi lỗi
         return False
 
 
@@ -250,9 +328,12 @@ def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender
                 if key in before['sent'].get(day, ()):
                     return False
                 ok = bool((sender or _http_post)(url, payload))
-                with _lock:
-                    if _gen != gen:
-                        return False
+                with _state_lock(data_dir) as locked:
+                    if not locked:
+                        return ok
+                    with _lock:
+                        if _gen != gen:
+                            return False
                     after = load_state(data_dir)
                     if not after.get('enabled') or after.get('install_id') != uid:
                         return False

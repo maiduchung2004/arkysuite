@@ -94,7 +94,8 @@ class IdleForgeBot(
     @Volatile private var gracefulFlag = false
     @Volatile private var nowFlag = false
     private var stopLogged = false
-    private var activityDay: String? = null
+    /** Clock time from which the usage-stats milestone (main screen with a readable storage) is checked again. */
+    private var activityAtMs = Long.MIN_VALUE
     private var lastImg: Img? = null
     private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
@@ -1830,10 +1831,11 @@ class IdleForgeBot(
                         throw fail(StopReason.FORGE_UNEXPECTED, "after_retry", img, listOf("Retry", scr(ForgeScreen.MAIN)))
                     }
                     if (timeUp()) throw Finished()
-                    val todayVn = java.time.Instant.ofEpochMilli(System.currentTimeMillis())
-                        .atOffset(java.time.ZoneOffset.ofHours(7)).toLocalDate().toString()
-                    if (activityDay != todayVn && (v.storageFull(img) || v.storageCount(img) != null)) {
-                        activityDay = todayVn
+                    // usage stats (like forge.py): after a report, look again only after ACTIVITY_EVERY; the client
+                    // keeps one send a day and the 15-min wait after a failed send, so a failed day is tried again
+                    val tAct = now()
+                    if (tAct >= activityAtMs && (v.storageFull(img) || v.storageCount(img) != null)) {
+                        activityAtMs = tAct + ACTIVITY_EVERY
                         runCatching { onActivity() }
                     }
                     val job = nextJob(img)
@@ -1987,6 +1989,8 @@ class IdleForgeBot(
          *  (forge.py REQUEST_BANNER_WAIT). */
         const val REQUEST_BANNER_WAIT = 20_000L
         const val LOOP_SLEEP = 300L
+        /** Usage stats: the milestone is looked at again after this long (the client's retry wait after a failure). */
+        const val ACTIVITY_EVERY = io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore.RETRY_COOLDOWN_MS
         /** Android: how long a Challenge result popup may take to sit at its place before Back / Confirm. */
         const val POPUP_PLACE_WAIT = 1_000L
         /** forge wait_for / settle interval. */

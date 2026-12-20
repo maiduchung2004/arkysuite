@@ -211,6 +211,13 @@ class EmbeddedRoot(tk.Tk):
     def geometry(self, value=None):                 # cửa sổ chung tự nhớ vị trí và theo cỡ của tool
         return super().geometry() if value is None else None
 
+    def title(self, string=None):
+        """Tiêu đề do cửa sổ chung giữ: Tk gửi tiêu đề của cửa sổ nhúng lên cửa sổ chứa nó, nên tool đặt tiêu đề (vd "Auto Repeat
+        Battle - Giả lập") sẽ đè tên cửa sổ chung, kể cả khi đang xem tool khác. Chỉ đọc, bỏ qua lệnh đặt."""
+        return super().title() if string is None else None
+
+    wm_title = title
+
     def minsize(self, width=None, height=None):
         self.report(minsize=[width, height])
 

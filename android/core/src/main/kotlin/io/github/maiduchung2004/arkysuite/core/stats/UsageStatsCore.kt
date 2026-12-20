@@ -24,6 +24,9 @@ object UsageStatsCore {
 
     fun isUuidV4(value: String?): Boolean = value != null && UUID4_REGEX.matches(value)
 
+    /** The ingest Worker answers 204 to a new or duplicate record; any other status (redirects included) is a failure. */
+    fun isAccepted(httpStatus: Int): Boolean = httpStatus == 204
+
     private fun jsonEscape(value: String): String = buildString {
         for (ch in value) {
             when (ch) {
@@ -81,8 +84,13 @@ class UsageStatsClient(
         store.enabled && UsageStatsCore.isUuidV4(store.installId)
     }
 
+    /** Taken by the caller when it queues a [record], so that a task queued before an off -> on switch is dropped. */
+    fun generation(): Long = generation.get()
+
     fun setEnabled(enabled: Boolean): Boolean = synchronized(lock) {
         if (enabled) {
+            generation.incrementAndGet()
+            inflight.clear()
             store.enable(UUID.randomUUID().toString())
             true
         } else {
@@ -93,18 +101,17 @@ class UsageStatsClient(
         }
     }
 
-    fun cancelPending() = synchronized(lock) {
-        generation.incrementAndGet()
-        inflight.clear()
-    }
-
-    /** Sends one activity event if enabled and eligible. Never throws. */
-    fun record(tool: String): Boolean = runCatching {
+    /**
+     * Sends one activity event if enabled and eligible. Never throws. [atMs]: when the milestone was reached (the day
+     * and the retry cooldown use it, not the time the queued task runs); [expectedGen]: the [generation] when the task
+     * was queued: a switch off or on since then drops it.
+     */
+    fun record(tool: String, atMs: Long = nowMs(), expectedGen: Long = generation()): Boolean = runCatching {
         if (tool !in UsageStatsCore.ANDROID_TOOLS) return@runCatching false
         val url = endpointProvider().trim()
         if (url.isEmpty()) return@runCatching false
 
-        val now = nowMs()
+        val now = atMs
         val day = UsageStatsCore.dayVn(now)
         val key = "$tool|${UsageStatsCore.PLATFORM_ANDROID}"
 
@@ -112,7 +119,7 @@ class UsageStatsClient(
         val gen: Long
         val flightKey: String
         synchronized(lock) {
-            if (!store.enabled) return@runCatching false
+            if (generation.get() != expectedGen || !store.enabled) return@runCatching false
             val currentId = store.installId
             if (!UsageStatsCore.isUuidV4(currentId)) return@runCatching false
             uid = currentId!!
@@ -125,7 +132,7 @@ class UsageStatsClient(
             }
             flightKey = "$uid|$day|$key"
             if (!inflight.add(flightKey)) return@runCatching false
-            gen = generation.get()
+            gen = expectedGen
         }
 
         try {

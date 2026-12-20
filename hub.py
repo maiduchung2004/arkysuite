@@ -745,12 +745,13 @@ class Hub:
             accepted = (ask or usage_stats.ask_consent)(self.root, self.colors, self.cfg['language'])
             if accepted:
                 usage_stats.set_enabled(True, DATA)
-                self.usage_var.set(True)
-                for p in self.pages:
-                    p.send(usage_stats=True)
+                self.usage_var.set(usage_stats.is_enabled(DATA))     # ghi lỗi thì công tắc giữ đúng trạng thái thật
+                if self.usage_var.get():
+                    for p in self.pages:
+                        p.send(usage_stats=True)
         else:
             usage_stats.set_enabled(False, DATA)
-            self.usage_var.set(False)
+            self.usage_var.set(usage_stats.is_enabled(DATA))
             for p in self.pages:
                 p.send(usage_stats=False)
 

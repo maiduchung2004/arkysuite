@@ -87,12 +87,13 @@ cài đặt bị hạn chế** (ứng dụng cũng hướng dẫn các bước n
 Không tài khoản, không quảng cáo. Thống kê sử dụng tự nguyện **mặc định tắt** (kể cả khi nâng cấp). Nếu bạn chủ động bật *Gửi thống
 kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
 nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản qua HTTPS tới dịch vụ Cloudflare
-Workers/D1 của tác giả (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
+Workers/D1 của tác giả tại `arkysuite-activity.maiduchung2004.workers.dev` (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
 thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch. Arkysuite không đọc bộ nhớ, file hay
 lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
-hoặc bằng **Báo khi có bản mới** trong menu ứng dụng) và khi bạn chọn *Kiểm tra bản cập nhật*. Ngoài ra chỉ Draft Helper dùng internet:
+hoặc bằng **Báo khi có bản mới** trong menu ứng dụng) và khi bạn chọn *Kiểm tra bản cập nhật*. Ngoài ra, trừ thống kê sử dụng
+tự nguyện ở trên, chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|
@@ -100,8 +101,8 @@ hoặc bằng **Báo khi có bản mới** trong menu ứng dụng) và khi bạ
 | *Cập nhật dữ liệu*, tự cập nhật (mặc định bật) | `e7api.onstove.com` (lịch sử trận chính thức) |
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
 
-Các nút báo lỗi và góp ý chỉ mở trình duyệt hoặc ứng dụng email: chưa có gì được gửi cho tới khi bạn tự gửi (xem
-[SUPPORT.vi.md](SUPPORT.vi.md)).
+*Báo lỗi* và *Góp ý* chỉ gửi những gì bạn viết (cùng file báo lỗi nếu được tích) tới `arkysuite-feedback.maiduchung2004.workers.dev`
+khi bạn bấm **Gửi**; báo lỗi được giữ 90 ngày (xem [SUPPORT.vi.md](SUPPORT.vi.md)).
 
 ## Chạy từ mã nguồn
 
@@ -118,8 +119,8 @@ không được công bố vì có tên người chơi khác, nên các test đ�
 
 ## Lỗi và góp ý
 
-Bấm nút **hình con bọ** ở góc trên bên phải của tool (trong ứng dụng Android là nút báo lỗi trên thanh trên cùng). Arkysuite không tự
-gửi gì. Các cách gửi, báo lỗi gồm những gì và trang báo lỗi: [SUPPORT.vi.md](SUPPORT.vi.md). Vấn đề bảo mật: [SECURITY.md](../SECURITY.md).
+Bấm nút **hình con bọ** ở góc trên bên phải của tool (trong ứng dụng Android là nút báo lỗi trên thanh trên cùng), viết chuyện đã
+xảy ra rồi bấm **Gửi**: báo lỗi đi thẳng tới tác giả. Báo lỗi gồm những gì và cách báo công khai trên GitHub: [SUPPORT.vi.md](SUPPORT.vi.md). Vấn đề bảo mật: [SECURITY.md](../SECURITY.md).
 
 ## Tuyên bố miễn trách nhiệm
 

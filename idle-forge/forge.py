@@ -51,6 +51,7 @@ import steam_window
 from adb_game import restore_emulator     # giả lập (adb_game.AdbGame): mở lại cửa sổ bị thu nhỏ
 from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 from checklist import SERVERS, period    # giờ reset hằng ngày của từng máy chủ (dùng chung với Checklist của hub)
+from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY    # báo mốc thống kê sử dụng lại sau 15 phút
 # app.py, build_assets.py, tests nhập các tên này từ forge
 from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
 
@@ -1068,7 +1069,7 @@ class ForgeBot:
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
         self._on_activity = on_activity
-        self._activity_day = None
+        self._activity_next = 0.0             # lần sớm nhất được báo lại mốc thống kê sử dụng (time.time())
         self._stop = threading.Event()          # Dừng lần 1: làm nốt việc đang dở rồi dừng
         self._stop_now = threading.Event()      # Dừng lần 2: dừng ngay
         self.thread = None
@@ -2361,10 +2362,10 @@ class ForgeBot:
                     raise Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
                 if self.pause_point():
                     continue
-                if self._on_activity:
-                    today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 7 * 3600))
-                    if self._activity_day != today and (v.storage_full(img) or v.storage_count(img) is not None):
-                        self._activity_day = today
+                if self._on_activity and time.time() >= self._activity_next:
+                    # usage_stats.record tự bỏ qua khi đã gửi hôm nay hoặc lỗi chưa quá 15 phút: chỉ báo lại mỗi 15 phút
+                    if v.storage_full(img) or v.storage_count(img) is not None:
+                        self._activity_next = time.time() + ACTIVITY_RETRY
                         try:
                             self._on_activity('emulator' if self.adb else 'steam')
                         except Exception:

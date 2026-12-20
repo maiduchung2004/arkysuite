@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite
 import android.content.Context
 import androidx.core.content.edit
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsClient
+import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStore
 import io.github.maiduchung2004.arkysuite.core.stats.UsageTransport
 import org.json.JSONObject
@@ -10,10 +11,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/** Android opt-in usage statistics wrapper. Default off; endpoint stays empty until live rollout. */
+/** Android opt-in usage statistics wrapper (specs/SPEC_ANALYTICS.md). Default off; release builds only. */
 object UsageStats {
-    /** Empty until the live ingest Worker is approved and enabled. Never sends in debug builds. */
-    const val DEFAULT_ENDPOINT = ""
+    /** The live ingest Worker. Debug builds never send (see [client]). */
+    const val DEFAULT_ENDPOINT = "https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity"
     private const val TIMEOUT_MS = 5_000
 
     private val executor = Executors.newSingleThreadExecutor { r ->
@@ -39,12 +40,15 @@ object UsageStats {
 
     fun setEnabled(ctx: Context, enabled: Boolean): Boolean = client(ctx).setEnabled(enabled)
 
+    /** Queues one event. The time and the switch generation are taken now, so a late task keeps the milestone's day
+     *  and a task queued before the switch went off (or off then on) is dropped. */
     fun record(ctx: Context, tool: String) {
-        val app = ctx.applicationContext
-        val c = client(app)
+        val c = client(ctx.applicationContext)
+        val gen = c.generation()
         if (!c.isEnabled()) return
+        val atMs = System.currentTimeMillis()
         runCatching {
-            executor.execute { c.record(tool) }
+            executor.execute { c.record(tool, atMs, gen) }
         }
     }
 
@@ -133,6 +137,8 @@ object UsageStats {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
+                instanceFollowRedirects = false
+                useCaches = false
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 setRequestProperty("Content-Type", "application/json")
@@ -142,7 +148,7 @@ object UsageStats {
                 val bytes = jsonBody.toByteArray(Charsets.UTF_8)
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }
-                conn.responseCode in 200..299
+                UsageStatsCore.isAccepted(conn.responseCode)
             } finally {
                 conn.disconnect()
             }

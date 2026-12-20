@@ -35,6 +35,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.ui.Palette
 import java.io.File
@@ -255,6 +256,54 @@ object Ui {
             cornerRadius = dp(ctx, 8f).toFloat()
             setColor(color(ctx, bgRes))
         }
+    }
+
+    /** The underline of a text field, as the theme draws it: arky_muted (>= 3:1 on the card, WCAG 1.4.11),
+     *  arky_primary while focused or pressed. A disabled field keeps arky_muted: the platform drawable dims it. */
+    fun fieldTint(ctx: Context): ColorStateList {
+        val muted = color(ctx, R.color.arky_muted)
+        val active = color(ctx, R.color.arky_primary)
+        return ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
+                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(muted, active, active, muted))
+    }
+
+    /** A segmented choice (MDC toggle button group, one always picked; Đại ca 18/12): the picked segment has a light
+     *  primary tint (14 % over the card), a 2 dp outline and text in the text colour; the others stay card-coloured
+     *  with a 1 dp border-colour outline and muted text. [onPick] gets the index of a newly picked segment. */
+    fun segmented(ctx: Context, labels: List<Int>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
+        val group = MaterialButtonToggleGroup(ctx).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        fun csl(on: Int, off: Int) = ColorStateList(states, intArrayOf(color(ctx, on), color(ctx, off)))
+        val ids = labels.map { res ->
+            val b = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                setText(res)
+                isAllCaps = false
+                // 8 dp sides (24 dp by default) and up to 2 lines: "Lặp một bàn" fits half of a 360 dp phone at
+                // font scale 1.3 without being cut
+                maxLines = 2
+                setPaddingRelative(dp(ctx, 8f), paddingTop, dp(ctx, 8f), paddingBottom)
+                minHeight = dp(ctx, 48f)
+                backgroundTintList = ColorStateList(states, intArrayOf(tones(ctx).select, color(ctx, R.color.arky_card)))
+                strokeColor = csl(R.color.arky_fg, R.color.arky_muted)
+                setTextColor(csl(R.color.arky_fg, R.color.arky_muted))
+            }
+            group.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            b.id
+        }
+        fun outline(b: MaterialButton) { b.strokeWidth = dp(ctx, if (b.isChecked) 2f else 1f) }
+        group.check(ids[selected])
+        ids.forEach { outline(group.findViewById(it)) }
+        group.addOnButtonCheckedListener { _, id, isChecked ->
+            outline(group.findViewById(id))
+            if (isChecked) onPick(ids.indexOf(id))
+        }
+        return group
     }
 
     fun row(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
@@ -512,6 +561,13 @@ object Screens {
             val zip = try { runCatching { RunFiles.zipRun(app, runId) }.getOrNull() } finally { sharing.set(false) }
             a.runOnUiThread { if (!a.isFinishing && !a.isDestroyed) then(zip) }
         }, "arkysuite-zip").apply { isDaemon = true }.start()
+    }
+
+    /** Zips one run on the calling (background) thread, waiting while a share or another zip is being made (each
+     *  zip rewrites diag/share/). The failure is kept, so a report can say why it has no file. */
+    fun zipRunBlocking(ctx: Context, runId: String?): Result<File?> {
+        while (!sharing.compareAndSet(false, true)) Thread.sleep(100)
+        return try { runCatching { RunFiles.zipRun(ctx.applicationContext, runId) } } finally { sharing.set(false) }
     }
 
     /** The content:// URI of a zip in diag/ for another app (FileProvider; Uri.fromFile fails on Gmail). */

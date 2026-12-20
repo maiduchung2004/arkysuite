@@ -57,6 +57,7 @@ from base_frame import BASE_H, BASE_W                                     # noqa
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
 from bot_base import prepare_emulator                                     # noqa: E402
 from steam_window import CONNECTION_TAP, connection_error                 # noqa: E402
+from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402  báo mốc thống kê lại sau 15 phút
 
 from i18n import t                                                        # noqa: E402
 import routes                                                             # noqa: E402
@@ -1057,7 +1058,7 @@ class LabyrinthBot:
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
         self._on_activity = on_activity
-        self._activity_day = None
+        self._activity_next = 0.0         # lần sớm nhất được báo lại mốc thống kê sử dụng (time.time())
         self._stop = threading.Event()
         self.thread = None
         self.battles = 0
@@ -1840,10 +1841,11 @@ class LabyrinthBot:
     def _mark_activity(self):
         if not self._on_activity:
             return
-        today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 7 * 3600))
-        if self._activity_day == today:
+        # usage_stats.record tự bỏ qua khi đã gửi hôm nay hoặc lỗi chưa quá 15 phút: chỉ báo lại mỗi 15 phút
+        now = time.time()
+        if now < self._activity_next:
             return
-        self._activity_day = today
+        self._activity_next = now + ACTIVITY_RETRY
         try:
             self._on_activity('emulator' if getattr(self.win, 'via_adb', False) else 'steam')
         except Exception:

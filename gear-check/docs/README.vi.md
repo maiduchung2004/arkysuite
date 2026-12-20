@@ -31,11 +31,10 @@ trị không khớp thì thẻ vẫn hiện các điểm). Cách sửa:
 - Khi các giá trị khớp với một mức cường hoá khác, viền đỏ nằm ở ô *Cường hoá*. Khi chúng không khớp với mức cường hoá nào, viền
   đỏ nằm ở các giá trị.
 
-Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*: chúng mở một cửa sổ nhỏ, từ đó
-mở trình duyệt tới form trên GitHub hoặc trang báo lỗi (gửi riêng, không cần tài khoản). *Báo lỗi* cho bạn xem thông tin kỹ
+Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*: chúng mở một cửa sổ nhỏ để bạn viết rồi bấm
+**Gửi** (đi thẳng tới tác giả, không công khai), hoặc dùng liên kết để báo công khai trên GitHub. *Báo lỗi* cho bạn xem thông tin kỹ
 thuật nó thêm vào (phiên bản, Windows, điểm mục tiêu, độ hiếm, cấp, mức cường hoá của món đồ và lỗi gần nhất) và có thể tạo file
-gửi kèm gồm cài đặt (cả chỉ số của món đồ) và log lỗi. Chưa có gì được đăng cho tới khi bạn bấm nút gửi; thông tin kỹ thuật hiện trong cửa sổ nằm trong đường dẫn trình duyệt
-mở. Xem [Lỗi và góp ý](../../docs/SUPPORT.vi.md).
+gửi kèm gồm cài đặt (cả chỉ số của món đồ) và log lỗi. Chưa có gì được gửi cho tới khi bạn bấm **Gửi**. Xem [Lỗi và góp ý](../../docs/SUPPORT.vi.md).
 
 ## Cách tính điểm
 

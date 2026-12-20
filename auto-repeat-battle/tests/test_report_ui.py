@@ -173,11 +173,10 @@ def window_checks(a, results):
     missing = [w for w in want if w not in details]
     results.append(('thông tin kỹ thuật: phiên bản, cỡ cửa sổ game, trạng thái, cài đặt chạy, lý do dừng gần nhất',
                     not missing, f'thiếu {missing}' if missing else details.strip().replace('\n', ' / ')))
-    # cửa sổ gọn (08/12): không câu giới thiệu; ô tích, ghi chú đã che tên và nút Xem ▸ cùng một dòng; ô chữ đóng sẵn
+    # form gửi trong app (20/12): không câu giới thiệu; ô tích Gửi kèm file báo lỗi và nút Xem ▸ cùng một dòng; ô chữ đóng sẵn
     box, toggle = rw.widgets['details_box'], rw.widgets.get('details_toggle')
-    same_row = toggle is not None and rw.widgets['details_include'].master is toggle.master \
-        is rw.widgets['details_scrubbed'].master
-    results.append(('cửa sổ gọn: không câu giới thiệu, ô tích + "đã che tên" + Xem ▸ một dòng, ô thông tin kỹ thuật đóng sẵn',
+    same_row = toggle is not None and rw.widgets['attach'].master is toggle.master
+    results.append(('cửa sổ gọn: không câu giới thiệu, ô tích Gửi kèm file báo lỗi + Xem ▸ một dòng, ô thông tin kỹ thuật đóng sẵn',
                     'intro' not in rw.widgets and same_row and not box.master.winfo_manager()
                     and toggle.cget('text') == 'Xem ▸', f'{toggle.cget("text") if toggle else "không có nút Xem"} | '
                     f'ô chữ {"hiện" if box.master.winfo_manager() else "ẩn"}'))
@@ -192,15 +191,15 @@ def window_checks(a, results):
         results.append(('bấm Xem ▸ -> ô thông tin kỹ thuật hiện, chữ thành Ẩn ▾; Enter -> ẩn lại',
                         shown == (True, 'Ẩn ▾') and not box.master.winfo_manager() and toggle.cget('text') == 'Xem ▸',
                         f'sau khi bấm {shown}, sau Enter {toggle.cget("text")}'))
-    file_row = rw.widgets['file_title'].master
-    results.append(('File log (không bắt buộc) và nút Tạo file cùng một dòng',
-                    rw.widgets['file_title'].cget('text') == 'File log (không bắt buộc)'
-                    and rw.widgets['file_create'].master.master is file_row, rw.widgets['file_title'].cget('text')))
+    labels = [rw.widgets[k].cget('text') for k in ('summary_label', 'what_label', 'contact_label', 'send', 'cancel', 'github')]
+    results.append(('form Báo lỗi: Tóm tắt, Chuyện gì đã xảy ra?, Email, Gửi / Huỷ, liên kết GitHub (tiếng Việt)',
+                    labels == ['Tóm tắt', 'Chuyện gì đã xảy ra? (không bắt buộc)', 'Email để tác giả trả lời (không bắt buộc)',
+                               'Gửi', 'Huỷ', 'Báo công khai trên GitHub'], str(labels)))
     old = rw.widgets.get('old_version')
     results.append(('cửa sổ chung đã biết bản 9.9.9 -> nhắc cập nhật trước', old is not None and '9.9.9' in old.cget('text'),
                     old.cget('text') if old else 'không có'))
-    results.append(('có phần file báo lỗi và ô tích ảnh game',
-                    'file_create' in rw.widgets and 'file_pictures' in rw.widgets, ', '.join(sorted(rw.widgets))))
+    results.append(('ô tích Gửi kèm file báo lỗi (tích sẵn) và ô tích ảnh game (không tích sẵn)',
+                    'file_pictures' in rw.widgets and rw.attach.get() and not rw.pictures.get(), ', '.join(sorted(rw.widgets))))
 
     diag_dir = os.path.join(arb.DIAG, 'run_20261204_100000')
     os.makedirs(diag_dir, exist_ok=True)
@@ -219,25 +218,19 @@ def window_checks(a, results):
     results.append(('file báo lỗi có tích ảnh game -> thêm ảnh lỗi và ảnh diag',
                     'logs/20261204_100000_unknown.png' in pic_names
                     and 'logs/diag/run_20261204_100000/01_100000_-0.5s.jpg' in pic_names, str(pic_names)))
-    rw.widgets['file_create'].invoke()
-    made = pump(a, lambda: rw.file is not None or rw.widgets['file_done'].cget('fg') == a.skin.colors['bad'])
+    rw.github()                                 # Báo công khai trên GitHub: tạo file (luồng riêng), mở form, mở thư mục
+    made = pump(a, lambda: rw.file_job is None and bool(REC.opened))
     inside = []
     if made and rw.file:
         with zipfile.ZipFile(rw.file) as z:
             inside = sorted(z.namelist())
-    results.append(('Tạo file -> zip trong <thư mục dữ liệu tạm>\\reports, có details.txt và đúng các file trên',
+    results.append(('Báo công khai trên GitHub -> zip trong <thư mục dữ liệu tạm>\\reports, có details.txt và đúng các file '
+                    'trên; mở thư mục chứa file',
                     made and os.path.dirname(rw.file or '') == os.path.join(DATA, 'reports')
-                    and inside == sorted(names + ['details.txt']), f'{rw.file} {inside}'))
-    # lượt 2 (08/12): không tiêu đề trong cửa sổ; sau khi tạo file: nút thành Tạo lại, dòng báo không có tên file
-    done, label = rw.widgets['file_done'].cget('text'), rw.widgets['file_create'].cget('text')
-    results.append(('không tiêu đề trong cửa sổ; đã tạo file -> nút "Tạo lại", dòng báo ngắn không có tên file',
-                    'heading' not in rw.widgets and label == 'Tạo lại' and done.startswith('Đã tạo file (')
-                    and done.endswith(' MB). Đính kèm vào form.') and os.path.basename(rw.file or '?') not in done,
-                    f'{label} | {done}'))
-
-    rw.go('github')
+                    and inside == sorted(names + ['details.txt']) and REC.revealed == [rw.file], f'{rw.file} {inside}'))
+    REC.revealed.clear()                        # Explorer giả (report.reveal): không tính là mở chương trình thật
     url = REC.opened[-1] if REC.opened else ''
-    results.append(('Tiếp tục trên GitHub -> form bug.yml, tiêu đề [Auto Repeat Battle], có thông tin kỹ thuật',
+    results.append(('Báo công khai trên GitHub -> form bug.yml, tiêu đề [Auto Repeat Battle], có thông tin kỹ thuật',
                     url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BAuto%20Repeat%20Battle%5D%20&tool=Auto%20'
                                    f'Repeat%20Battle&version={VERSION}&env=') and 'labels=' not in url, url[:160]))
     clip = REC.copied[-1] if REC.copied else ''
@@ -253,11 +246,13 @@ def window_checks(a, results):
                     new is not None and new.report.kind == 'idea' and not win.winfo_exists()
                     and new.report.c['bg'] == PALETTES['dark']['bg'] and new.title() == 'Góp ý',
                     f'{new.report.kind if new else None} | {new.title() if new else ""}'))
-    new.report.go('private')
-    url = REC.opened[-1]
-    results.append(('Gửi riêng -> trang báo lỗi, loại góp ý, tiếng Việt, không có thông tin kỹ thuật',
-                    url.startswith(f'{report.REPORT_PAGE}#go=private&kind=idea&tool=Auto%20Repeat%20Battle&version={VERSION}'
-                                   '&lang=vi') and '&env=' not in url, url))
+    opened = len(REC.opened)
+    new.report.widgets['idea'].insert('1.0', 'Thêm hẹn giờ dừng')
+    new.report.widgets['send'].invoke()         # chạy từ mã nguồn (test): không gửi, báo một dòng, chữ giữ nguyên
+    status = new.report.status.cget('text')
+    results.append(('Góp ý -> Gửi khi chạy từ mã nguồn: không gửi, báo "Bản thử nghiệm không gửi báo lỗi", chữ giữ nguyên',
+                    status == 'Bản thử nghiệm không gửi báo lỗi. Hãy báo trên GitHub.' and len(REC.opened) == opened
+                    and new.report.value('idea') == 'Thêm hẹn giờ dừng', status))
     new.report.close()
     a.toggle_theme()
     results.append(('không mở trình duyệt / chương trình thật nào', started() == [], str(started())))
@@ -344,7 +339,7 @@ def hub_checks(results):
         rw = win.report if win else None
         results.append(('menu Báo lỗi… trong cửa sổ chung -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
                         rw is not None and (rw.kind, win.title(), rw.ctx is a.report_ctx, rw.c is a.skin.colors)
-                        == ('bug', 'Báo lỗi', True, True) and 'file_create' in rw.widgets,
+                        == ('bug', 'Báo lỗi', True, True) and 'attach' in rw.widgets,
                         f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}' if rw else 'không có cửa sổ'))
         choose(a.bar.buttons['report'], 0)      # chọn lại Báo lỗi… ở nút góc: vẫn chỉ một cửa sổ báo lỗi
         hub.update()

@@ -57,7 +57,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
@@ -1133,7 +1132,7 @@ class MainActivity : AppCompatActivity() {
         val runsLabel = Ui.body(this, getString(if (bs.story) R.string.lbl_battle_stages else R.string.lbl_battle_runs))
         // what Story mode does, shown only while Story is picked
         val storyTip = Ui.note(this, getString(R.string.tip_battle_story)).apply { visibility = if (bs.story) View.VISIBLE else View.GONE }
-        val modes = segmented(listOf(R.string.battle_mode_repeat, R.string.battle_mode_story),
+        val modes = Ui.segmented(this, listOf(R.string.battle_mode_repeat, R.string.battle_mode_story),
             if (bs.story) 1 else 0) { index ->
             val story = index == 1
             runsLabel.setText(if (story) R.string.lbl_battle_stages else R.string.lbl_battle_runs)
@@ -1411,16 +1410,8 @@ class MainActivity : AppCompatActivity() {
     private fun isMarked(e: EditText): Boolean =
         e.error != null || e.backgroundTintList.let { it != null && it !== fieldTint }
 
-    /** The underline of every number field, as the theme draws it: arky_muted (>= 3:1 on the card, WCAG 1.4.11),
-     *  arky_primary while focused or pressed. A disabled field keeps arky_muted: the platform drawable dims it. */
-    private val fieldTint: ColorStateList by lazy {
-        val muted = Ui.color(this, R.color.arky_muted)
-        val active = Ui.color(this, R.color.arky_primary)
-        ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
-                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-            intArrayOf(muted, active, active, muted))
-    }
+    /** The underline of every number field ([Ui.fieldTint]); one instance, so [isMarked] can tell it from red. */
+    private val fieldTint: ColorStateList by lazy { Ui.fieldTint(this) }
 
     /** Scrolls to [e], focuses it (its error shows) and opens the keyboard. */
     private fun focusField(e: EditText) {
@@ -1921,45 +1912,6 @@ class MainActivity : AppCompatActivity() {
             if (max > 0 && label.maxWidth != max) label.post { label.maxWidth = max }
         }
         return row
-    }
-
-    /** A segmented choice (MDC toggle button group, one always picked; Đại ca 18/12): the picked segment has a light
-     *  primary tint (14 % over the card), a 2 dp outline and text in the text colour; the others stay card-coloured
-     *  with a 1 dp border-colour outline and muted text. [onPick] gets the index of a newly picked segment. */
-    private fun segmented(labels: List<Int>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
-        val group = MaterialButtonToggleGroup(this).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        fun csl(on: Int, off: Int) = ColorStateList(states, intArrayOf(Ui.color(this, on), Ui.color(this, off)))
-        val ids = labels.map { res ->
-            val b = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                id = View.generateViewId()
-                setText(res)
-                isAllCaps = false
-                // 8 dp sides (24 dp by default) and up to 2 lines: "Lặp một bàn" fits half of a 360 dp phone at
-                // font scale 1.3 without being cut
-                maxLines = 2
-                setPaddingRelative(Ui.dp(this@MainActivity, 8f), paddingTop, Ui.dp(this@MainActivity, 8f), paddingBottom)
-                minHeight = Ui.dp(this@MainActivity, 48f)
-                val card = Ui.color(this@MainActivity, R.color.arky_card)
-                val tint = Ui.tones(this@MainActivity).select
-                backgroundTintList = ColorStateList(states, intArrayOf(tint, card))
-                strokeColor = csl(R.color.arky_fg, R.color.arky_muted)
-                setTextColor(csl(R.color.arky_fg, R.color.arky_muted))
-            }
-            group.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            b.id
-        }
-        fun outline(b: MaterialButton) { b.strokeWidth = Ui.dp(this, if (b.isChecked) 2f else 1f) }
-        group.check(ids[selected])
-        ids.forEach { outline(group.findViewById(it)) }
-        group.addOnButtonCheckedListener { _, id, isChecked ->
-            outline(group.findViewById(id))
-            if (isChecked) onPick(ids.indexOf(id))
-        }
-        return group
     }
 
     /** The text of an empty Log / History: 14 sp muted, straight on the page (no card around nothing). */
