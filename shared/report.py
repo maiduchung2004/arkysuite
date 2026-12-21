@@ -1005,7 +1005,7 @@ class ReportWindow:
     ENTER_WAIT = 0.6        # giây đầu sau khi mở cửa sổ: bỏ qua Enter (Enter vừa bấm "Có" ở hộp hỏi, hay đang giữ Enter)
     DETAILS_LINES = 7       # số dòng của ô thông tin kỹ thuật
     SHORT_DETAILS = 4       # số dòng của ô đó khi cửa sổ cao hơn màn hình
-    WHAT_LINES, IDEA_LINES = 4, 6       # số dòng của ô Chuyện gì đã xảy ra? / Góp ý của bạn
+    WHAT_LINES, IDEA_LINES = 4, 4       # số dòng của ô Chuyện gì đã xảy ra? / Góp ý của bạn
 
     def __init__(self, parent, kind, ctx, colors, lang):
         self.kind, self.ctx, self.c, self.lang = kind, ctx, colors, lang
@@ -1251,10 +1251,10 @@ class ReportWindow:
                 box = tk.Frame(body, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'], padx=px(12),
                                pady=px(8))
                 box.pack(fill='x', pady=(px(4), 0))
-                self.label(box, 'old_version', text('old_version', self.lang, have=have, latest=latest.lstrip('vV')),
-                           wrap=self.inner - px(26))
                 self.button(box, 'download', text('download', self.lang),
-                            lambda: open_link(RELEASES_URL)).master.pack(anchor='w', pady=(px(8), 0))
+                            lambda: open_link(RELEASES_URL)).master.pack(side='right', anchor='center', padx=(px(10), 0))
+                self.label(box, 'old_version', text('old_version', self.lang, have=have, latest=latest.lstrip('vV')),
+                           wrap=self.inner - px(130), pady=0).pack(side='left', fill='x', expand=True)
             self.field(body, 'summary', text('summary', self.lang), MAX_SUMMARY)
             self.field(body, 'what', text('what', self.lang), MAX_TEXT, self.WHAT_LINES, text('what_hint', self.lang))
             self.file_part(body)

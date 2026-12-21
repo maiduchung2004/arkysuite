@@ -24,8 +24,13 @@ import java.io.File
 object BugReport {
     /** The dialog. [saveAs] opens a "save as" screen for the zip (the activity's CreateDocument launcher), used when
      *  Downloads cannot take it on the GitHub way. */
-    fun show(a: Activity, saveAs: (File) -> Unit, prefillError: String? = null) =
-        ReportDialog(a, saveAs, prefillError).show()
+    internal fun show(
+        a: Activity,
+        saveAs: (File) -> Unit,
+        prefillError: String? = null,
+        initialState: ReportDialog.State? = null,
+        onClosed: () -> Unit = {},
+    ): ReportDialog = ReportDialog(a, saveAs, prefillError, initialState, onClosed).show()
 
     private fun toolName(a: Activity): String = a.getString(Prefs.tool(a).nameRes)
 

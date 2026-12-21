@@ -275,4 +275,47 @@ class GeometryTest {
         assertTrue(q.sameCapture(2400, 1080, 2400.0 / 3200))
         assertTrue(g.toDevice(600.0, 270.0) != q.toDevice(600.0, 270.0))
     }
+
+    @Test
+    fun normalizeRgba_matchesToBgrAndNormalize_bitForBit() {
+        data class Case(val bufW: Int, val bufH: Int, val rowPad: Int, val g: Geometry)
+        val norm = FrameNormalizer()
+        val cases = listOf(
+            Case(960, 540, 0, Geometry(960, 540, 1.0, IntRect(0, 0, 960, 540), FrameMode.FULL_16_9)),
+            Case(1920, 1080, 64, Geometry(1920, 1080, 1.0, IntRect(0, 0, 1920, 1080), FrameMode.FULL_16_9)),
+            Case(2400, 1080, 128, Geometry(2400, 1080, 1.0, IntRect(240, 0, 1920, 1080), FrameMode.WIDE)),
+            Case(1512, 1080, 32, Geometry(1512, 1080, 1.0, IntRect(0, 114, 1512, 851), FrameMode.LETTERBOX)),
+            Case(2400, 1080, 0, Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)),
+        )
+        val rng = Random(42)
+        for ((bufW, bufH, rowPad, g) in cases) {
+            val pixelStride = 4
+            val rowStride = bufW * pixelStride + rowPad
+            val rgba = ByteArray(bufH * rowStride)
+            rng.nextBytes(rgba)
+            val buf = java.nio.ByteBuffer.wrap(rgba)
+            val fullBgr = ByteArray(bufW * bufH * 3)
+            var o = 0
+            for (y in 0 until bufH) {
+                var i = y * rowStride
+                for (x in 0 until bufW) {
+                    fullBgr[o] = rgba[i + 2]
+                    fullBgr[o + 1] = rgba[i + 1]
+                    fullBgr[o + 2] = rgba[i]
+                    o += 3
+                    i += pixelStride
+                }
+            }
+            val fullImg = Img(bufW, bufH, 3, fullBgr)
+            for (hudAlt in listOf(false, true)) {
+                val expected = norm.normalize(fullImg, g, hudAlt)
+                val actual = norm.normalizeRgba(buf, bufW, bufH, rowStride, pixelStride, g, hudAlt)
+                assertEquals("type ${bufW}x$bufH ${g.mode} hudAlt=$hudAlt", expected is WideFrame, actual is WideFrame)
+                assertTrue("base mismatch ${bufW}x$bufH ${g.mode} hudAlt=$hudAlt", expected.data.contentEquals(actual.data))
+                if (expected is WideFrame && actual is WideFrame) {
+                    assertTrue("hudAlt mismatch ${bufW}x$bufH ${g.mode}", expected.hudAlt.data.contentEquals(actual.hudAlt.data))
+                }
+            }
+        }
+    }
 }

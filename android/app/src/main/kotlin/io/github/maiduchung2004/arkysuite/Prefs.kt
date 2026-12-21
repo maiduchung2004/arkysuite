@@ -42,6 +42,7 @@ object Prefs {
     const val USAGE_FAILED_DAY = "usage_failed_day"
     const val USAGE_FAILED_MAP = "usage_failed_map"
     const val AUTO_DND = "auto_dnd"
+    const val DIM_SCREEN = "dim_screen"
     const val RANDOM_DELAY = "random_delay"
     const val RANDOM_OFFSET = "random_offset"
     const val LAST_UPDATE_CHECK = "last_update_check"
@@ -320,6 +321,12 @@ object Prefs {
 
     fun setAutoDnd(ctx: Context, v: Boolean) {
         sp(ctx).edit().putBoolean(AUTO_DND, v).apply()
+    }
+
+    fun dimScreen(ctx: Context): Boolean = sp(ctx).getBoolean(DIM_SCREEN, false)
+
+    fun setDimScreen(ctx: Context, v: Boolean) {
+        sp(ctx).edit().putBoolean(DIM_SCREEN, v).apply()
     }
 
     /** Stores and applies the app language. */

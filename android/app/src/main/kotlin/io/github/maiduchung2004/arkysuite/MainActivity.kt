@@ -189,6 +189,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(drawer)
         applyThemeFadeOverlay()
         onBackPressedDispatcher.addCallback(this, closeDrawerOnBack)
+        savedInstanceState?.getBundle(STATE_REPORT_DIALOG)?.let { b ->
+            val st = ReportDialog.State.fromBundle(b)
+            showReportDialog(prefillError = st.prefillError, initialState = st)
+        }
         checkUpdates(manual = false)
     }
 
@@ -200,6 +204,7 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(STATE_ADVANCED_OPEN, advancedExpanded)
         shownRunId?.let { outState.putString(STATE_SHOWN_RUN, it) }
         outState.putInt(STATE_SHOWN_RUN_COUNT, shownRunCount)
+        activeReport?.saveState()?.let { outState.putBundle(STATE_REPORT_DIALOG, it.toBundle()) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -685,12 +690,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var errorPrompt: AlertDialog? = null
+    private var activeReport: ReportDialog? = null
 
-    private fun showReportDialog(prefillError: String? = null) {
-        BugReport.show(this, saveAs = { zip ->
+    private fun showReportDialog(prefillError: String? = null, initialState: ReportDialog.State? = null) {
+        lateinit var ref: ReportDialog
+        ref = BugReport.show(this, saveAs = { zip ->
             pendingZip = zip
             runCatching { saveZipLauncher.launch(zip.name) }.onFailure { pendingZip = null; BugReport.openIssue(this) }
-        }, prefillError = prefillError)
+        }, prefillError = prefillError, initialState = initialState, onClosed = {
+            if (activeReport === ref) activeReport = null
+        })
+        activeReport = ref
     }
 
     private fun maybeShowErrorPrompt() {
@@ -1040,6 +1050,15 @@ class MainActivity : AppCompatActivity() {
             }
             cfg.addView(dndSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
             cfg.addView(Ui.note(this, getString(R.string.tip_auto_dnd)))
+
+            val dimSwitch = MaterialSwitch(this).apply {
+                setText(R.string.opt_dim_screen)
+                setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
+                isChecked = Prefs.dimScreen(this@MainActivity)
+                setOnCheckedChangeListener { _, on -> Prefs.setDimScreen(this@MainActivity, on) }
+            }
+            cfg.addView(dimSwitch, Ui.matchWrap(Ui.dp(this, 8f)))
+            cfg.addView(Ui.note(this, getString(R.string.tip_dim_screen)))
 
             // last item of Advanced (the app version is at the bottom of the tool drawer)
             val risk = Ui.button(this, getString(R.string.btn_risk_notice), outlined = true) { Screens.showRisk(this) }
@@ -2064,6 +2083,7 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_ADVANCED_OPEN = "advanced_open"
         private const val STATE_SHOWN_RUN = "shown_run"
         private const val STATE_SHOWN_RUN_COUNT = "shown_run_count"
+        private const val STATE_REPORT_DIALOG = "report_dialog"
         /** The longest values expected in the number fields, for [fitWidth]. */
         private const val MAX_BUYS_SAMPLE = "9,999"
         private const val FORGE_SAMPLE = "999.5"
