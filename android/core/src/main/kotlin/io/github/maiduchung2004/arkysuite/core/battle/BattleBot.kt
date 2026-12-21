@@ -797,7 +797,9 @@ class BattleBot(
         const val SERVER_TIMEOUT = 12_000L
         const val ACTION_TIMEOUT = 8_000L
         const val LOOP_SLEEP = 100L
-        const val BATTLE_SLEEP = 150L
+        // Redmi K70 Pro thermal benchmark (21/12): 150 ms in-battle polling kept arkysuite at ~83% CPU (peak 118%).
+        // Sleep 800 ms while in battle (still sliced by WAIT_SLICE = 100 ms so stopNow() stays responsive); PC stays 0.15 s.
+        const val BATTLE_SLEEP = 800L
         const val UNKNOWN_LIMIT = 60_000L
         const val STATIC_LIMIT = 30_000L
         const val UNKNOWN_POPUP_WAIT = 12_000L
