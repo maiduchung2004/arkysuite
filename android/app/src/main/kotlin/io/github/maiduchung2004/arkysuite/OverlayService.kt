@@ -384,10 +384,13 @@ class OverlayService : Service(), PanelView.Listener {
     private fun setKeepScreenOn(on: Boolean) {
         val v = panel ?: return
         val p = lp ?: return
-        val next = if (on) p.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val nextFlags = if (on) p.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         else p.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
-        if (next == p.flags) return
-        p.flags = next
+        val nextBright = if (on && Prefs.dimScreen(this)) DIM_BRIGHTNESS
+        else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (nextFlags == p.flags && nextBright == p.screenBrightness) return
+        p.flags = nextFlags
+        p.screenBrightness = nextBright
         runCatching { wm?.updateViewLayout(v, p) }
     }
 
@@ -806,6 +809,7 @@ class OverlayService : Service(), PanelView.Listener {
             cap.onSlowGrab = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [slow] capture=${ms}ms") }
             cap.resetGeometry()
             cap.panelRect = null
+            cap.resume()
             onMain { panel?.visibility = View.INVISIBLE }
             Thread.sleep(HIDE_SETTLE_MS)
             traceCapture(log, cap, tool, settingsTrace)
@@ -860,6 +864,7 @@ class OverlayService : Service(), PanelView.Listener {
             }
             diag.saveNow(cap.rawSnapshot(), "raw_${reason.key}")
         }
+        cap.pause()
         if (outcome != null) {
             log.line(MonotonicClock.wallMs(), "DONE", Strings.summaryLine(outcome.summaryParts, outcome.duration))
             outcome.writeHistory(reason)
@@ -885,7 +890,7 @@ class OverlayService : Service(), PanelView.Listener {
             "limits=ref:${limits.maxRefreshes}/bud:${limits.skystoneBudget}/" +
             "cap:${if (limits.hasRefreshLimit) limits.refreshCap.toString() else "inf"}/min:${limits.maxMinutes}/" +
             "cov:${limits.maxCovenant}/mys:${limits.maxMystic}/fp:${limits.maxFriendship} " +
-            "delay=${st.randomDelay} offset=${st.randomOffset} autoDnd=${Prefs.autoDnd(this)} " +
+            "delay=${st.randomDelay} offset=${st.randomOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)} " +
             "dndGranted=${Perms.dnd(this)} notifGranted=${Perms.notifications(this)}"
         runToolSession(
             cap = cap,
@@ -943,7 +948,7 @@ class OverlayService : Service(), PanelView.Listener {
         val settingsTrace = "sell=${s.sell} sellAt=${s.sellAt} upg=${s.upgrade} fev=${s.fever} " +
             "ch=${s.challenge} mis=${s.missions} req=${s.requests} check=${s.checkEverySec}s " +
             "maxMin=${s.maxMinutes} srv=${s.server} delay=${fs.randomDelay} offset=${fs.randomOffset} " +
-            "autoDnd=${Prefs.autoDnd(this)}"
+            "autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
         runToolSession(
             cap = cap,
             tool = Tool.IDLE_FORGE,
@@ -991,7 +996,7 @@ class OverlayService : Service(), PanelView.Listener {
     private fun runBattleSession(cap: CaptureFrameSource, bs: BattleSettings, runId: String) {
         val settingsTrace = "runs=${bs.runs} story=${bs.story} leif=${bs.buyLeif}(max=${bs.maxLeif}) " +
             "maxMin=${bs.maxMinutes} batMin=${bs.battleMinutes} auto=${bs.autoOn} " +
-            "delay=${bs.tapDelay} offset=${bs.tapOffset} autoDnd=${Prefs.autoDnd(this)}"
+            "delay=${bs.tapDelay} offset=${bs.tapOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
         runToolSession(
             cap = cap,
             tool = Tool.REPEAT_BATTLE,
@@ -1304,6 +1309,7 @@ class OverlayService : Service(), PanelView.Listener {
         private const val GEOMETRY_WAIT_MS = 5_000L
         private const val JOIN_MS = 15_000L
         private const val DISPLAY_CACHE_MS = 250L
+        private const val DIM_BRIGHTNESS = 0.01f
 
         /** True while the overlay (capture + panel) is up. */
         @Volatile var running = false

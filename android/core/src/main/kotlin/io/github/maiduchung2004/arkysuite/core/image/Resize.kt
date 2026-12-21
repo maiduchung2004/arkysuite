@@ -89,6 +89,161 @@ object Resize {
     }
 
     /**
+     * Fused RGBA ByteBuffer (rowStride, pixelStride >= 3) -> BGR sub-rectangle (x0, y0, sw, sh) downscaled to
+     * (dw, dh) with INTER_AREA, returning only the first [rows] rows. Bit-identical to converting the rectangle
+     * from RGBA to BGR and calling [areaU8] on it, without allocating or copying a full-resolution BGR buffer.
+     */
+    fun areaRgbaToBgrU8(
+        buf: java.nio.ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        x0: Int,
+        y0: Int,
+        sw: Int,
+        sh: Int,
+        dw: Int,
+        dh: Int,
+        rows: Int = dh,
+    ): Img {
+        require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
+        require(rows in 1..dh) { "bad rows $rows of $dh" }
+        require(sw >= dw && sh >= dh) { "areaRgbaToBgrU8 only downscales (${sw}x$sh -> ${dw}x$dh)" }
+        require(pixelStride >= 3) { "bad pixelStride $pixelStride" }
+        val rowBytes = (sw - 1) * pixelStride + 3
+        val out = ByteArray(dw * rows * 3)
+
+        if (sw == dw && sh == dh) {
+            val tmp = ByteArray(rowBytes)
+            for (y in 0 until rows) {
+                buf.position((y0 + y) * rowStride + x0 * pixelStride)
+                buf.get(tmp, 0, rowBytes)
+                var i = 0
+                var o = y * dw * 3
+                for (x in 0 until dw) {
+                    out[o] = tmp[i + 2]       // B
+                    out[o + 1] = tmp[i + 1]   // G
+                    out[o + 2] = tmp[i]       // R
+                    o += 3
+                    i += pixelStride
+                }
+            }
+            return Img(dw, rows, 3, out)
+        }
+
+        val scaleX = 1.0 / (dw.toDouble() / sw)
+        val scaleY = 1.0 / (dh.toDouble() / sh)
+        val iscaleX = scaleX.roundToInt()
+        val iscaleY = scaleY.roundToInt()
+        if (abs(scaleX - iscaleX) < EPS && abs(scaleY - iscaleY) < EPS) {
+            if (iscaleX == 2 && iscaleY == 2) {
+                val r0 = ByteArray(rowBytes)
+                val r1 = ByteArray(rowBytes)
+                val step2 = pixelStride shl 1
+                for (dy in 0 until rows) {
+                    val sy = y0 + (dy shl 1)
+                    buf.position(sy * rowStride + x0 * pixelStride)
+                    buf.get(r0, 0, rowBytes)
+                    buf.position((sy + 1) * rowStride + x0 * pixelStride)
+                    buf.get(r1, 0, rowBytes)
+                    var i = 0
+                    var o = dy * dw * 3
+                    for (dx in 0 until dw) {
+                        val j = i + pixelStride
+                        out[o] = (((r0[i + 2].toInt() and 0xFF) + (r0[j + 2].toInt() and 0xFF) +
+                            (r1[i + 2].toInt() and 0xFF) + (r1[j + 2].toInt() and 0xFF) + 2) shr 2).toByte()
+                        out[o + 1] = (((r0[i + 1].toInt() and 0xFF) + (r0[j + 1].toInt() and 0xFF) +
+                            (r1[i + 1].toInt() and 0xFF) + (r1[j + 1].toInt() and 0xFF) + 2) shr 2).toByte()
+                        out[o + 2] = (((r0[i].toInt() and 0xFF) + (r0[j].toInt() and 0xFF) +
+                            (r1[i].toInt() and 0xFF) + (r1[j].toInt() and 0xFF) + 2) shr 2).toByte()
+                        i += step2
+                        o += 3
+                    }
+                }
+                return Img(dw, rows, 3, out)
+            }
+            val area = iscaleX * iscaleY
+            val sc = 1f / area
+            val srcRows = Array(iscaleY) { ByteArray(rowBytes) }
+            for (dy in 0 until rows) {
+                for (yy in 0 until iscaleY) {
+                    buf.position((y0 + dy * iscaleY + yy) * rowStride + x0 * pixelStride)
+                    buf.get(srcRows[yy], 0, rowBytes)
+                }
+                for (dx in 0 until dw) {
+                    var ab = 0; var ag = 0; var ar = 0
+                    val base = dx * iscaleX * pixelStride
+                    for (yy in 0 until iscaleY) {
+                        val rr = srcRows[yy]
+                        var idx = base
+                        for (xx in 0 until iscaleX) {
+                            ab += rr[idx + 2].toInt() and 0xFF
+                            ag += rr[idx + 1].toInt() and 0xFF
+                            ar += rr[idx].toInt() and 0xFF
+                            idx += pixelStride
+                        }
+                    }
+                    val o = (dy * dw + dx) * 3
+                    if (area == 4) {
+                        out[o] = ((ab + 2) shr 2).toByte()
+                        out[o + 1] = ((ag + 2) shr 2).toByte()
+                        out[o + 2] = ((ar + 2) shr 2).toByte()
+                    } else {
+                        out[o] = satU8(ab * sc)
+                        out[o + 1] = satU8(ag * sc)
+                        out[o + 2] = satU8(ar * sc)
+                    }
+                }
+            }
+            return Img(dw, rows, 3, out)
+        }
+
+        val xt = areaTable(sw, dw, scaleX)
+        val yt = areaTable(sh, dh, scaleY)
+        val tmp = ByteArray(rowBytes)
+        val sum = FloatArray(dw * 3)
+        var bufA = FloatArray(dw * 3)
+        var rowA = -1
+        var bufB = FloatArray(dw * 3)
+        var rowB = -1
+        fun hrow(sy: Int): FloatArray {
+            if (sy == rowA) return bufA
+            if (sy == rowB) return bufB
+            val t = bufA; bufA = bufB; rowA = rowB; bufB = t; rowB = sy
+            val dst = bufB
+            java.util.Arrays.fill(dst, 0f)
+            buf.position((y0 + sy) * rowStride + x0 * pixelStride)
+            buf.get(tmp, 0, rowBytes)
+            for (dx in 0 until dw) {
+                val di = dx * 3
+                for (k in xt.start[dx] until xt.start[dx + 1]) {
+                    val a = xt.alpha[k]
+                    val si = xt.si[k] * pixelStride
+                    dst[di] += (tmp[si + 2].toInt() and 0xFF) * a       // B
+                    dst[di + 1] += (tmp[si + 1].toInt() and 0xFF) * a   // G
+                    dst[di + 2] += (tmp[si].toInt() and 0xFF) * a       // R
+                }
+            }
+            return dst
+        }
+        for (dy in 0 until rows) {
+            var first = true
+            for (j in yt.start[dy] until yt.start[dy + 1]) {
+                val beta = yt.alpha[j]
+                val h = hrow(yt.si[j])
+                if (first) {
+                    for (i in sum.indices) sum[i] = beta * h[i]
+                    first = false
+                } else {
+                    for (i in sum.indices) sum[i] += beta * h[i]
+                }
+            }
+            val o = dy * dw * 3
+            for (i in sum.indices) out[o + i] = satU8(sum[i])
+        }
+        return Img(dw, rows, 3, out)
+    }
+
+    /**
      * cv2.resize(src, (dw, dh), INTER_AREA) for float32, all cases: area table when both axes shrink (or keep),
      * else OpenCV's linear path with "area" coefficients (horizontal pass first, then vertical, in float).
      */

@@ -47,6 +47,8 @@ class CaptureFrameSource : FrameSource {
     private var projection: MediaProjection? = null
     private var vd: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    /** True only during an active bot session: while idle the VirtualDisplay surface stays null so GPU stops mirroring. */
+    private var active = false
 
     /** The display as last reported (device px, current orientation): the idle panel stays inside it. */
     @Volatile var displayW = 0; private set
@@ -141,8 +143,10 @@ class CaptureFrameSource : FrameSource {
             setSize(dispW, dispH)
             val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
             reader = r
+            // Surface starts null while idle (attached in resume(), detached in pause()) to avoid mirroring when not running.
             vd = p.createVirtualDisplay("arkysuite-capture", capW, capH, dpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null)
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
+            active = false
         }
     }
 
@@ -179,7 +183,7 @@ class CaptureFrameSource : FrameSource {
             val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
             reader = r
             v.resize(capW, capH, dpi)
-            v.surface = r.surface
+            v.surface = if (active) r.surface else null
             old?.close()
             geo = null
             return true
@@ -196,8 +200,41 @@ class CaptureFrameSource : FrameSource {
 
     private fun even(v: Int) = maxOf(2, v - (v and 1))
 
+    /** Attach the ImageReader surface to the VirtualDisplay when a session starts. */
+    fun resume() {
+        synchronized(lock) {
+            val v = vd ?: return
+            val r = reader ?: return
+            if (active) return
+            drainReader(r)
+            dropFrame()
+            v.surface = r.surface
+            active = true
+        }
+    }
+
+    /** Detach the VirtualDisplay surface when a session ends so SurfaceFlinger stops mirroring while idle. */
+    fun pause() {
+        synchronized(lock) {
+            active = false
+            runCatching { vd?.surface = null }
+            dropFrame()
+            reader?.let { drainReader(it) }
+            bgr = ByteArray(0)
+            row = ByteArray(0)
+        }
+    }
+
+    private fun drainReader(r: ImageReader) {
+        while (true) {
+            val img = try { r.acquireNextImage() } catch (_: Exception) { null } ?: break
+            runCatching { img.close() }
+        }
+    }
+
     fun release() {
         synchronized(lock) {
+            active = false
             runCatching { vd?.release() }
             vd = null
             dropFrame()
@@ -234,6 +271,8 @@ class CaptureFrameSource : FrameSource {
             tooSmallWait.reset()
             cachedImg = null
             cachedKey = null
+            // Locked grabs normalize directly from the RGBA ByteBuffer and no longer need the full BGR scratch buffer.
+            bgr = ByteArray(0)
             lockedLeftBar = 0
             lockedRightBar = 0
             if (hasFrame && bufW == g.captureW && bufH == g.captureH) {
@@ -515,11 +554,8 @@ class CaptureFrameSource : FrameSource {
                 if (!frameFresh && cachedImg != null && cachedKey == lockedKey) return cachedImg
                 val c = g.content
                 if (!anyAtLeast(b, c.x, c.y, c.w, c.h, ShopLayout.BLACK_MAX)) return null
-                // one capture column more on the right and one row more below when there is one: the second HUD band of
-                // FrameNormalizer (SPEC 2.3; WIDE: the column, LETTERBOX: the row)
-                val extra = if (needHudAlt) 1 else 0
-                val content = toBgr(b, c.x, c.y, minOf(c.w + extra, bufW - c.x), minOf(c.h + extra, bufH - c.y))
-                val norm = normalizer.normalize(content, g.copy(content = IntRect(0, 0, c.w, c.h)), needHudAlt)
+                // Normalize directly from the RGBA ByteBuffer to the BGR base frame (and hudAlt when needed).
+                val norm = normalizer.normalizeRgba(b, bufW, bufH, bufRowStride, bufPixelStride, g, needHudAlt)
                 cachedImg = norm
                 cachedKey = lockedKey
                 return norm

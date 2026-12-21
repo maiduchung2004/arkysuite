@@ -161,6 +161,8 @@
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
     <string name="tip_auto_dnd">Tuỳ chọn: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
+    <string name="opt_dim_screen">Tự giảm độ sáng khi chạy</string>
+    <string name="tip_dim_screen">Tuỳ chọn: hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">(chưa thấy ứng dụng nào: Trợ năng đang tắt hoặc chưa có ứng dụng nào mở từ khi bật)</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
@@ -202,6 +204,9 @@
     <string name="btn_download">Tải về</string>
     <string name="tab_report_problem">Báo lỗi</string>
     <string name="tab_send_feedback">Góp ý</string>
+    <string name="msg_report_old_version">Bạn đang dùng bản %1$s, đã có bản %2$s. Hãy cập nhật trước: có thể lỗi đã được sửa.</string>
+    <string name="btn_details_show">Xem ▸</string>
+    <string name="btn_details_hide">Ẩn ▾</string>
     <string name="intro_ideas_welcome">Mọi ý tưởng, mong muốn hay nhận xét đều được đón nhận, viết bằng tiếng Việt hoặc tiếng Anh.</string>
     <string name="label_summary">Tóm tắt</string>
     <string name="label_what_happened">Chuyện gì đã xảy ra? (không bắt buộc)</string>

@@ -816,7 +816,7 @@ class WindowTest(TkCase):
         """Cửa sổ cao hơn vùng màn hình ngay lúc mở (vd tỉ lệ 150%) hoặc khi dòng 'tool đang chạy' hiện ra: tự hạ ô chữ và
         giữ đáy trên taskbar."""
         old = self.root.tk.call('tk', 'scaling')
-        for scale, area in ((None, (0, 0, 1600, 620)), (2.0, (0, 0, 1920, 960))):
+        for scale, area in ((None, (0, 0, 1600, 580)), (2.0, (0, 0, 1920, 900))):
             try:
                 if scale is not None:
                     self.root.tk.call('tk', 'scaling', scale)
