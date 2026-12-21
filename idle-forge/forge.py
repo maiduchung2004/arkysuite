@@ -346,6 +346,7 @@ DEFAULT_SERVER = 'Global'  # máy chủ mặc định (giờ reset Request hằn
 UPGRADE_COOLDOWN = 120.0   # mở bảng Upgrade mà không mua được gì: chờ ngần ấy giây mới thử lại
 CHALLENGE_COOLDOWN = 300.0  # đủ 4/4 mà nút chưa sáng (hoặc không chắc): chờ ngần ấy giây mới mở lại popup
 LOOP_SLEEP = 0.3
+CHALLENGE_SLEEP = 0.8      # đang đánh Challenge: xem màn hình mỗi 0.8 s (đồng bộ Android) để nhẹ máy
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
@@ -2341,7 +2342,7 @@ class ForgeBot:
                 run_since = run_since or time.time()
                 if time.time() - run_since > CHALLENGE_RUN_MAX:
                     raise self.fail('err_challenge_stuck', 'challenge_stuck', img, secs=f'{CHALLENGE_RUN_MAX:g}')
-                self._stop_now.wait(LOOP_SLEEP)
+                self._stop_now.wait(CHALLENGE_SLEEP)
             elif s in POPUPS:
                 idle_logged = False
                 self.close_popup(s)

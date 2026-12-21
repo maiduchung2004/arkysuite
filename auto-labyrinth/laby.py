@@ -242,6 +242,7 @@ CLEAR_DELAY = 1.5
 CLEAR_TAPS = 8
 POPUP_TAPS = 8
 LOOP_SLEEP = 0.1
+BATTLE_SLEEP = 0.8         # đang đánh: xem màn hình mỗi 0.8 s (đồng bộ Android) để nhẹ máy
 UNKNOWN_LIMIT = 60.0       # không nhận ra màn nào quá ngần ấy giây (ngoài lúc đánh) -> dừng
 STATIC_LIMIT = 30.0        # màn hình đứng yên mà không có việc gì để làm quá ngần ấy giây -> dừng
 STILL_DIFF = 2.0
@@ -2117,7 +2118,7 @@ class LabyrinthBot:
                 if not in_battle and time.time() - known_at > UNKNOWN_LIMIT:
                     raise BotError(t('err_unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'unknown_screen')))
-            time.sleep(0.3 if s == 'battle' else LOOP_SLEEP)
+            self._stop.wait(BATTLE_SLEEP if s == 'battle' else LOOP_SLEEP)
 
     def _run(self):
         keep_awake(True)

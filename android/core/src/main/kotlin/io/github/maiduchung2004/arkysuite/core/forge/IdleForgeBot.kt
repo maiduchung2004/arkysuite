@@ -1810,7 +1810,7 @@ class IdleForgeBot(
                     if (t - runSince!! > CHALLENGE_RUN_MAX) {
                         throw fail(StopReason.FORGE_CHALLENGE_STUCK, "challenge_stuck", img, listOf(g(CHALLENGE_RUN_MAX / 1000.0)))
                     }
-                    nap(LOOP_SLEEP)
+                    nap(CHALLENGE_SLEEP)
                 }
                 s in ForgeScreen.POPUPS -> {
                     idleLogged = false
@@ -1989,6 +1989,8 @@ class IdleForgeBot(
          *  (forge.py REQUEST_BANNER_WAIT). */
         const val REQUEST_BANNER_WAIT = 20_000L
         const val LOOP_SLEEP = 300L
+        /** While a Challenge intro/battle runs, poll every 800 ms (sliced in WAIT_SLICE chunks) to stay light on CPU. */
+        const val CHALLENGE_SLEEP = 800L
         /** Usage stats: the milestone is looked at again after this long (the client's retry wait after a failure). */
         const val ACTIVITY_EVERY = io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore.RETRY_COOLDOWN_MS
         /** Android: how long a Challenge result popup may take to sit at its place before Back / Confirm. */

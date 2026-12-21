@@ -56,6 +56,7 @@ class BattleBotTest {
         val logs = ArrayList<LogEvent>()
         val diagTags = ArrayList<String>()
         var onTick: (() -> Unit)? = null
+        var onSleep: ((Long) -> Unit)? = null
         var onTap: ((TapRecord) -> Unit)? = null
 
         private fun stubImg(): Img = Img(baseW, BattleLayout.PC_H, 3, ByteArray(baseW * BattleLayout.PC_H * 3))
@@ -160,6 +161,7 @@ class BattleBotTest {
                     sleeps.add(ms)
                     clock.t += ms
                     onTick?.invoke()
+                    onSleep?.invoke(ms)
                 }
             },
             log = object : BotLog {
@@ -551,6 +553,72 @@ class BattleBotTest {
             else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
             assertTrue("grab $grabMs: $spent ms", spent >= BattleBot.AUTO_CONFIRM && spent <= BattleBot.AUTO_CONFIRM + 600)
         }
+    }
+
+    @Test
+    fun inBattleSleep_usesBattleSleepInWaitSlices_andStopNowInterrupts() {
+        // While inBattle && screen == null, each loop iteration sleeps BATTLE_SLEEP (800 ms) in WAIT_SLICE (100 ms) chunks.
+        val f1 = FakeBattle(BattleScreen.READY)
+        var ticks = 0
+        f1.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> { f1.screen = null; ticks = 0; f1.sleeps.clear() }
+                BattleScreen.CLEAR -> f1.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f1.screen = BattleScreen.TRY_AGAIN
+                else -> {}
+            }
+        }
+        f1.onTick = {
+            if (f1.screen == null && ++ticks >= 2) f1.screen = BattleScreen.CLEAR
+        }
+        val bot1 = BattleBot(f1.io, BattleSettings(runs = 1), vision = f1.vision)
+        assertEquals(StopReason.BATTLE_DONE, bot1.run())
+        val expectedSlices = (BattleBot.BATTLE_SLEEP / BattleBot.WAIT_SLICE).toInt()
+        assertEquals(800L, BattleBot.BATTLE_SLEEP)
+        // Skip leftState()'s initial 80 ms nap after tapping Start.
+        val battleSleeps = f1.sleeps.dropWhile { it != BattleBot.WAIT_SLICE }
+        assertTrue("Expected $expectedSlices wait slices during battle, got $battleSleeps", battleSleeps.size >= expectedSlices)
+        assertTrue("Expected WAIT_SLICE chunks, got ${battleSleeps.take(expectedSlices)}",
+            battleSleeps.take(expectedSlices).all { it == BattleBot.WAIT_SLICE })
+
+        // stopNow() called mid-BATTLE_SLEEP interrupts within WAIT_SLICE (<= 100 ms).
+        val f2 = FakeBattle(BattleScreen.READY)
+        lateinit var bot2: BattleBot
+        var inBattleSleeps = 0
+        f2.onTap = { tap ->
+            if (tap.state == BattleScreen.READY) {
+                f2.screen = null
+                f2.sleeps.clear()
+            }
+        }
+        f2.onSleep = { ms ->
+            if (f2.screen == null && ms == BattleBot.WAIT_SLICE && ++inBattleSleeps == 2) bot2.stopNow()
+        }
+        bot2 = BattleBot(f2.io, BattleSettings(runs = 1), vision = f2.vision)
+        assertEquals(StopReason.USER, bot2.run())
+        assertEquals(2, inBattleSleeps)
+        assertEquals(listOf(BattleBot.WAIT_SLICE, BattleBot.WAIT_SLICE), f2.sleeps.filter { it == BattleBot.WAIT_SLICE })
+
+        // battleAutoOn still detects and taps AUTO-off with BATTLE_SLEEP = 800 ms.
+        val f3 = FakeBattle(BattleScreen.READY)
+        var battleStartMs = Long.MAX_VALUE
+        f3.battleAutoOff = true
+        f3.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> { f3.screen = null; battleStartMs = f3.clock.t }
+                null -> if (abs(tap.x - 845.0) < 10.0) f3.battleAutoOff = false
+                BattleScreen.CLEAR -> f3.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f3.screen = BattleScreen.TRY_AGAIN
+                else -> {}
+            }
+        }
+        // Stay in battle for 5 s so at least two BATTLE_AUTO_EVERY_MS (1.2 s) checks fire.
+        f3.onTick = {
+            if (f3.screen == null && f3.clock.t - battleStartMs >= 5_000L) f3.screen = BattleScreen.CLEAR
+        }
+        val bot3 = BattleBot(f3.io, BattleSettings(runs = 1, autoOn = true), vision = f3.vision)
+        assertEquals(StopReason.BATTLE_DONE, bot3.run())
+        assertTrue("Expected in-battle AUTO tap, got ${f3.taps}", f3.taps.any { it.state == null && abs(it.x - 845.0) < 10.0 })
     }
 
     @Test

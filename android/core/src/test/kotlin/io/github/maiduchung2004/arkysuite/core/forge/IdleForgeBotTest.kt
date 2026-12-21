@@ -2660,6 +2660,29 @@ class IdleForgeBotTest {
      *  take 40 ms), like ShopBot: a slow server keeps the bot polling for the forge screen after Sell All, and the sell
      *  still happens once. (settle keeps the full POLL_MS on Android.) */
     @Test
+    fun challengeRunning_usesChallengeSleepInWaitSlices_andStopNowInterrupts() {
+        val g = FakeForge(state = "run")
+        val sleeps = ArrayList<Long>()
+        g.onSleep = { sleeps.add(it) }
+        val r = run(g, 5_000, stopTwice = true) { _, _ -> sleeps.size >= 16 }
+        val expectedSlices = (IdleForgeBot.CHALLENGE_SLEEP / IdleForgeBot.WAIT_SLICE).toInt()
+        assertEquals(800L, IdleForgeBot.CHALLENGE_SLEEP)
+        assertEquals(8, expectedSlices)
+        assertTrue(sleeps.toString(), sleeps.count { it == IdleForgeBot.WAIT_SLICE } >= expectedSlices)
+        clean(r)
+
+        // stopNow() called mid-CHALLENGE_SLEEP interrupts within WAIT_SLICE (<= 100 ms).
+        val g2 = FakeForge(state = "run")
+        val sleeps2 = ArrayList<Long>()
+        g2.onSleep = { ms -> sleeps2.add(ms) }
+        val r2 = run(g2, 5_000, stopTwice = true) { _, _ -> sleeps2.size >= 2 }
+        assertEquals(StopReason.USER, r2.reason)
+        assertTrue(sleeps2.toString(), sleeps2.size <= 3)
+        assertTrue(sleeps2.toString(), sleeps2.all { it == IdleForgeBot.WAIT_SLICE })
+        clean(r2)
+    }
+
+    @Test
     fun waitFor_napSubtractsGrabTime() {
         val g = FakeForge(full = true, sellDelay = 1_500)
         val sleeps = ArrayList<Long>()
