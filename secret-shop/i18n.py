@@ -341,7 +341,9 @@ STRINGS = {
     'log_hotkey_fail': {
         'vi': 'Không đăng ký được phím tắt ({e}). Dùng nút Dừng.',
         'en': 'Could not register the hotkey ({e}). Use the Stop button.'},
-    'hotkey_taken': {'vi': 'phím này đang được chương trình khác dùng', 'en': 'this key is already used by another program'},
+    'hotkey_taken': {
+        'vi': 'phím này đang được chương trình hoặc tool Arkysuite khác dùng',
+        'en': 'this key is already used by another program or Arkysuite tool'},
     'win_found': {'vi': 'Đã tìm thấy ({w} × {h})', 'en': 'Found ({w} × {h})'},
     'win_found_min': {'vi': 'Đã tìm thấy (đang thu nhỏ)', 'en': 'Found (minimized)'},
     'win_not_found':{'vi': 'Không tìm thấy game', 'en': 'Game not found'},

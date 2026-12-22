@@ -2087,6 +2087,75 @@ class Interface(unittest.TestCase):
             a.close()
         self.assertEqual(self.errors, [])
 
+    def test_set_active_pauses_and_resumes_watcher(self):
+        created = []
+
+        class FakeWatcher:
+            def __init__(self):
+                self.stopping = app.threading.Event()
+                self.draft = None
+                self.rec = None
+                self.started = False
+
+            def start(self):
+                self.started = True
+
+            def is_alive(self):
+                return self.started and not self.stopping.is_set()
+
+        a = self.open(start=False)
+        try:
+            a.make_watcher = lambda: (created.append(FakeWatcher()) or created[-1])
+            a.start_watcher()
+            w1 = created[-1]
+            self.assertIs(a.watcher, w1)
+            self.assertTrue(w1.started)
+
+            a.set_active(False)
+            self.assertIsNone(a.watcher)
+            self.assertTrue(w1.stopping.is_set())
+            self.assertEqual(a.status, ('idle', None))
+            self.assertEqual(a.pill['text'], '● Ready')
+            a.set_language('vi')
+            self.assertEqual(a.pill['text'], '● Sẵn sàng')
+            a.set_language('en')
+
+            a.set_active(True)
+            w2 = created[-1]
+            self.assertIs(a.watcher, w2)
+            self.assertEqual(len(created), 2)
+            self.assertTrue(w2.started)
+
+            w2.draft = Draft(10.0)
+            w2.draft.stage = 'my_turn'
+            a.set_active(False)
+            self.assertIs(a.watcher, w2)
+            self.assertFalse(w2.stopping.is_set())
+            self.assertTrue(w2.is_alive())
+        finally:
+            a.watcher = None
+            a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_correction_is_saved_without_a_ready_watcher(self):
+        a = self.open(start=False)
+        try:
+            d = Draft(10.0)
+            d.folder = self.path('drafts/20261222_200000_000')
+            os.makedirs(d.folder)
+            a.board_draft = d
+            for watcher, name in ((None, 'Estelle'), (types.SimpleNamespace(draft=None, rec=None), 'Lisette')):
+                with self.subTest(watcher=watcher):
+                    a.watcher, hero = watcher, self.hero(a, name)
+                    a.correct(('pick', 'me', 0), hero)
+                    with open(os.path.join(d.folder, 'draft.json'), encoding='utf-8') as f:
+                        saved = json.load(f)
+                    self.assertEqual((saved['picks']['me'][0], saved['names']), (hero, {hero: name}))
+        finally:
+            a.watcher = None
+            a.close()
+        self.assertEqual(self.errors, [])
+
 
 class DownloadTest(unittest.TestCase):
     """Dữ liệu tải về không được tin: mã lạ không thành tên file, nội dung không phải ảnh không được ghi."""

@@ -172,6 +172,9 @@ STRINGS = {
         'en': 'Game minimized: waiting until it is restored.',
         'vi': 'Game bị thu nhỏ: chờ mở lại.'},
     'log_restored': {'en': 'Game restored: continuing.', 'vi': 'Game đã mở lại: chạy tiếp.'},
+    'log_auto_restored': {
+        'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.',
+        'vi': 'Game bị thu nhỏ: đã tự mở lại. Đừng thu nhỏ game khi tool đang chạy.'},
     'rec_begin': {
         'en': 'Recording to {folder} (capture only, no clicks). Play yourself, then press Stop.',
         'vi': 'Ghi hình vào {folder} (chỉ chụp, không bấm). Tự chơi rồi bấm Dừng.'},
@@ -285,7 +288,9 @@ STRINGS = {
     'btn_stop_only': {'en': 'Stop', 'vi': 'Dừng'},
     'err_wait_hub': {'en': 'Waiting for Arkysuite.', 'vi': 'Đang chờ Arkysuite.'},
     'err_other_tool': {'en': '{name} is already controlling the game.', 'vi': '{name} đang điều khiển game.'},
-    'hotkey_taken': {'en': 'This hotkey is already in use.', 'vi': 'Phím tắt này đang được sử dụng.'},
+    'hotkey_taken': {
+        'en': 'this key is already used by another program or Arkysuite tool',
+        'vi': 'phím này đang được chương trình hoặc tool Arkysuite khác dùng'},
     'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
     'card_battles': {'en': 'Battles', 'vi': 'Trận'},

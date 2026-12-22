@@ -1073,6 +1073,20 @@ class HubTest(unittest.TestCase):
                 hub.main()
         self.assertIn('ValueError: cannot build the window', read_text(os.path.join(hub.LOGS, 'hub.log')))
 
+    def test_select_sends_active_to_pages(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        sent = []
+        record = lambda page, **kw: 'active' in kw and sent.append((page.key, kw['active']))
+        with mock.patch.object(TestPage, 'send', record):
+            h.tool_said(self.shop, {'ready': True})
+            h.tool_said(self.gear, {'ready': True})
+            self.assertEqual(sent, [('secret-shop', True), ('gear-check', False)])
+            sent.clear()
+            with mock.patch.object(self.shop, 'proc', mock.Mock()), mock.patch.object(self.gear, 'proc', mock.Mock()), \
+                    mock.patch.object(self.gear, 'frame', tk.Frame(h.content)):
+                h.select(self.gear)
+        self.assertEqual(sent, [('secret-shop', False), ('gear-check', True)])
+
 
 class HotkeyTest(unittest.TestCase):
     KEY = 'ctrl+alt+shift+f23'
@@ -1089,6 +1103,70 @@ class HotkeyTest(unittest.TestCase):
         key.remove()
         self.assertEqual(hits, [1])
         hotkey.Hotkey(self.KEY, print).remove()
+
+    def test_held_key(self):
+        codes = {'f8': 0x77, 's': 0x53, 'ctrl': 0x11, 'alt': 0x12, 'win': 0x5B, 'end': 0x23, 'cancel': 0x03}
+        for down, want in (((), None), (('f8',), 'f8'), (('ctrl',), None), (('ctrl', 'alt', 'end'), 'ctrl+alt+end'),
+                           (('ctrl', 'cancel'), 'ctrl+pause'), (('win', 's'), None)):
+            keyboard = types.SimpleNamespace(GetAsyncKeyState=lambda code: -32768 if code in [codes[d] for d in down] else 0)
+            with self.subTest(down=down), mock.patch.object(hotkey, 'user32', keyboard):
+                self.assertEqual(hotkey.held_key(), want)
+
+    def test_missed_key_watch(self):
+        root = tk.Tk()
+        root.attributes('-alpha', 0.01)
+
+        def watch(keys, front=True, stop_after=None):
+            """keys: [(giây, phím đang nhấn)] theo thứ tự; trả về các phím on_missed nhận được trong 0,6 giây."""
+            begin, missed = time.monotonic(), []
+
+            def held():
+                return [name for at, name in keys if time.monotonic() - begin >= at][-1]
+            with mock.patch.object(hotkey, 'held_key', held), \
+                    mock.patch.object(hotkey.MissedKeyWatch, 'in_front', lambda self: front):
+                w = hotkey.MissedKeyWatch(root, missed.append)
+                while time.monotonic() - begin < 0.6:
+                    root.update()
+                    if stop_after is not None and time.monotonic() - begin >= stop_after:
+                        w.stop()
+                    time.sleep(0.005)
+                w.stop()
+            return missed
+        try:
+            tap = [(0, None), (0.1, 'f8'), (0.2, None)]
+            self.assertEqual(watch(tap), ['f8'])
+            self.assertEqual(watch(tap, stop_after=0.15), [])
+            self.assertEqual(watch(tap, front=False), [])
+            self.assertEqual(watch([(0, 'space')]), [])
+            self.assertEqual(watch([(0, 'space'), (0.1, None), (0.2, 'space')]), ['space'])
+        finally:
+            root.destroy()
+
+    def test_watch_needs_the_visible_front_window(self):
+        root = tk.Tk()
+        root.attributes('-alpha', 0.01)
+        tab = tk.Frame(root)
+        tab.pack()
+        button = tk.Button(tab)
+        button.pack()
+        root.update()
+        window = user32.GetAncestor(root.winfo_id(), hotkey.GA_ROOT)
+        front = lambda hwnd: mock.patch.object(hotkey, 'user32', types.SimpleNamespace(
+            GetForegroundWindow=lambda: hwnd, GetAncestor=user32.GetAncestor, IsWindowVisible=user32.IsWindowVisible,
+            GetAsyncKeyState=lambda code: 0))
+        try:
+            w = hotkey.MissedKeyWatch(button, print)
+            w.stop()
+            with front(window):
+                self.assertTrue(w.in_front())
+            with front(window + 1):
+                self.assertFalse(w.in_front())
+            tab.pack_forget()
+            root.update()
+            with front(window):
+                self.assertFalse(w.in_front())
+        finally:
+            root.destroy()
 
     def test_names(self):
         self.assertEqual([hotkey.parse(n) for n in ('f8', 'ctrl+alt+s', 'shift+page up', 'ctrl+pause', 'alt+`')],
@@ -1311,6 +1389,48 @@ class IconTest(unittest.TestCase):
                 self.assertEqual(target.row.cget('bg'), c['menu'])
             finally:
                 root.destroy()
+
+    def test_info_icon_is_mirror_symmetric(self):
+        import numpy as np
+        import ui_style
+        im = ui_style.info_icon(14, '#615b84')
+        u8 = np.clip(im, 0, 255).round().astype(np.uint8)
+        self.assertTrue(np.array_equal(u8, u8[:, ::-1]))
+
+
+class FlatMenuTest(unittest.TestCase):
+    def test_tk_popup_above_and_cascade_hover_stable(self):
+        import flat_menu
+        root = tk.Tk()
+        root.attributes('-alpha', 0.01)
+        try:
+            colors = dict(tearoff=0, bg='#1e1b4b', fg='#ffffff', activebackground='#2e2a5b', activeforeground='#ffffff')
+            menu = flat_menu.FlatMenu(root, **colors)
+            sub = flat_menu.FlatMenu(menu, **colors)
+            sub.add_command(label='Child')
+            menu.add_cascade(label='Parent', menu=sub)
+            anchor_x, anchor_y = 120, 400
+            with mock.patch.object(flat_menu, 'work_area', return_value=(0, 0, 1920, 1080)):
+                menu.tk_popup(anchor_x, anchor_y, above=True)
+                pop = flat_menu._ACTIVE
+                root.update()
+                self.assertIsNotNone(pop)
+                self.assertEqual(pop.winfo_y() + pop.winfo_height(), anchor_y)
+                box = pop.winfo_children()[0]
+                row = box.winfo_children()[0]
+                widgets = [row, *row.winfo_children()]
+                self.assertGreaterEqual(len(widgets), 3)
+                subs = []
+                for w in widgets:
+                    w.event_generate('<Enter>')
+                    root.update()
+                    subs.append([c for c in pop.winfo_children() if isinstance(c, tk.Toplevel)])
+                self.assertTrue(all(len(s) == 1 for s in subs))
+                self.assertIs(subs[0][0], subs[1][0])
+                self.assertIs(subs[0][0], subs[2][0])
+        finally:
+            flat_menu._close_active()
+            root.destroy()
 
 
 class FrozenTest(unittest.TestCase):

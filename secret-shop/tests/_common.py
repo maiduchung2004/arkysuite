@@ -122,6 +122,8 @@ def ui_data(settings=None):
     """Chuẩn bị test giao diện: thư mục dữ liệu tạm (logs + settings.json, ghi `settings` nếu có), không đăng ký phím tắt
     toàn cục. Trả về thư mục dữ liệu."""
     import app
+    import hotkey
+    hotkey.held_key = lambda: None
     data = scratch()
     e7bot.LOGS = os.path.join(data, 'logs')
     app.SETTINGS = os.path.join(data, 'settings.json')

@@ -57,8 +57,10 @@ ATTENTION = []
 def setup_app():
     """app.py với dữ liệu tạm, phím tắt giả, âm báo giả, không nháy nút trên thanh tác vụ, không gọi người dùng."""
     import app
+    import hotkey
     app.LOGS, app.DATA = LOGS, DATA
     app.Hotkey = lambda name, callback: None
+    hotkey.held_key = lambda: None
     app.play_sound = SOUNDS.append
     app.flash_taskbar = lambda hwnd: None
     app.attention = lambda hwnd, sound=True: ATTENTION.append(sound)

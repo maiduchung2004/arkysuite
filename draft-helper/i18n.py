@@ -12,6 +12,7 @@ STRINGS = {
     'stage_ban': {'en': 'Final ban', 'vi': 'Ban cuối'},
     'stage_ready': {'en': 'Draft finished', 'vi': 'Draft xong'},
     'status_loading': {'en': 'Loading', 'vi': 'Đang tải'},
+    'status_idle': {'en': 'Ready', 'vi': 'Sẵn sàng'},
     'status_no_game': {'en': 'Waiting for the game', 'vi': 'Đang chờ game'},
     'status_hidden': {'en': 'Game minimized', 'vi': 'Game đang thu nhỏ'},
     'status_bad_size': {'en': 'Game window too narrow', 'vi': 'Cửa sổ game quá hẹp'},

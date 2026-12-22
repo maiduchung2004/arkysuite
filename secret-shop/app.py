@@ -25,16 +25,17 @@ import usage_stats
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
-from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken,  # noqa: F401
+from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken, MissedKeyWatch,  # noqa: F401
                     hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
 from steam_window import auto_size, needs_resize
-from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP,
-                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection, IconBar, Placeholder, Skin, Tip,
-                      apply_base_styles, attention, color_dropdown, confirm, dark_title_bar, flash_taskbar, info_button, mix,
-                      play_sound, slide_switch, status_text, theme_transition, title_note)
+from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
+                      INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
+                      IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, confirm,
+                      dark_title_bar, flash_taskbar, info_button, mix, play_sound, slide_switch, status_text,
+                      theme_transition, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'
@@ -153,6 +154,7 @@ class App:
         self.waiting_user = False
         self.state_before_scan = 'idle'
         self.hotkey_handle = None
+        self.missed_key_watch = None
         self.capturing_hotkey = False
         self.history_reasons = {}
         self._icons = {}
@@ -305,13 +307,15 @@ class App:
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
         row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x', pady=(px(4), 0))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, px(BTN_GAP)))
+        row.columnconfigure(0, weight=1)
+        row.columnconfigure(1, minsize=px(ADV_FIELD_W))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').grid(row=0, column=0, sticky='w', padx=(0, px(BTN_GAP)))
         hotkey = str(self.settings.get('hotkey', DEFAULT_HOTKEY))
         hotkey = DEFAULT_HOTKEY if hotkey == OLD_DEFAULT_HOTKEY else hotkey
         self.hotkey = hotkey if hotkey_ok(hotkey) else DEFAULT_HOTKEY
-        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.hotkey), width=16, command=self.capture_hotkey,
+        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.hotkey), width=14, command=self.capture_hotkey,
                                      style='Card.TButton')
-        self.hotkey_btn.pack(side='right')
+        self.hotkey_btn.grid(row=0, column=1, sticky='ew')
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
@@ -852,9 +856,13 @@ class App:
         self.capturing_hotkey = True
         self.hotkey_btn.config(text=t('hotkey_press'))
         self.hotkey_btn.focus_set()
+        self.missed_key_watch = MissedKeyWatch(self.hotkey_btn, self.pick_hotkey)
 
     def end_hotkey_capture(self):
         self.capturing_hotkey = False
+        if self.missed_key_watch is not None:
+            self.missed_key_watch.stop()
+            self.missed_key_watch = None
         self.hotkey_btn.config(text=hotkey_text(self.hotkey))
 
     def on_hotkey_key(self, event):
@@ -864,18 +872,20 @@ class App:
             self.end_hotkey_capture()
             return 'break'
         name = hotkey_from_event(event.keysym, event.state)
-        if name is None:
-            return 'break'
+        if name is not None:
+            self.pick_hotkey(name)
+        return 'break'
+
+    def pick_hotkey(self, name):
         if not name:
             self.log(t('hotkey_unsupported'), 'warn')
         elif not hotkey_ok(name):
             self.log(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
-        elif name != self.hotkey and self.setup_hotkey(name):
+        elif (name != self.hotkey or self.hotkey_handle is None) and self.setup_hotkey(name):
             self.hotkey = name
             self.stop_btn.config(text=self.stop_text())
             self.log(t('hotkey_set', hotkey=hotkey_text(name)))
         self.end_hotkey_capture()
-        return 'break'
 
     @property
     def emu_window(self):
@@ -1132,6 +1142,8 @@ class App:
 
     def lock_settings(self, locked):
         """Khoá các ô cài đặt khi bot đang chạy (bot đã đọc cài đặt lúc bấm Bắt đầu, sửa giữa chừng không có tác dụng)."""
+        if locked and self.capturing_hotkey:
+            self.end_hotkey_capture()
         for widget, normal in self._settings_widgets:
             widget.config(state='disabled' if locked else normal() if callable(normal) else normal)
         for hint in self._hints:

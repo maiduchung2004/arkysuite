@@ -26,7 +26,8 @@ dụng Android không có tool này.
 4. Tool chạy tới khi đã ra khỏi Khu 1, hoặc khi bấm **Dừng** hoặc **F10**.
 
 **Tạm dừng** dừng ở ngã rẽ kế tiếp. Muốn chạy tiếp, đưa game về một ngã rẽ trong mê cung rồi bấm **Chạy tiếp**. Nếu game
-bị thu nhỏ, tool chờ tới khi bạn mở lại. Tab *Lịch sử* liệt kê mọi lần chạy; chọn một dòng để xem lý do dừng.
+bị thu nhỏ, tool chờ tới khi bạn mở lại, hoặc tự mở lại game nếu bật *Tự mở lại game khi bị thu nhỏ*. Tab *Lịch sử* liệt
+kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 
 | Bước | Tool làm gì |
 |---|---|
@@ -43,6 +44,7 @@ bị thu nhỏ, tool chờ tới khi bạn mở lại. Tab *Lịch sử* liệt 
 | Cắm trại một lần khi Morale ≤ | Cắm trại một lần khi Morale bằng hoặc thấp hơn số này (mặc định bật, −10) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
+| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
 | Cỡ cửa sổ game *(Steam)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
 | *Nâng cao:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 

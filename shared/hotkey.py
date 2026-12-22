@@ -1,7 +1,9 @@
-"""Phím tắt toàn hệ thống bằng RegisterHotKey: Windows chỉ báo đúng tổ hợp đã đăng ký, tool không đọc các phím khác người dùng gõ."""
+"""Phím tắt toàn hệ thống bằng RegisterHotKey: Windows chỉ báo đúng tổ hợp đã đăng ký, tool không đọc các phím khác người dùng gõ.
+Chỉ trong lúc người dùng đang chọn phím tắt mới, MissedKeyWatch xem phím nào đang được nhấn."""
 import ctypes
 import re
 import threading
+import time
 from ctypes import wintypes
 
 MODIFIERS = {'alt': 1, 'ctrl': 2, 'shift': 4}
@@ -13,6 +15,12 @@ MODIFIER_KEYSYMS = {'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Shift_L', 'Shif
                     'Meta_L', 'Meta_R', 'Super_L', 'Super_R', 'Caps_Lock', 'Num_Lock'}
 TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))
 NO_REPEAT, WM_HOTKEY, WM_QUIT = 0x4000, 0x0312, 0x0012
+VK_CANCEL, GA_ROOT = 0x03, 2
+WIN_CODES = (0x5B, 0x5C)
+MODIFIER_CODES = (('ctrl', 0x11), ('alt', 0x12), ('shift', 0x10))
+KEY_NAMES = {**{0x6F + n: f'f{n}' for n in range(1, 25)},
+             **{ord(c.upper()): c for c in 'abcdefghijklmnopqrstuvwxyz0123456789'},
+             **{code: name for name, code in KEYS.items()}, VK_CANCEL: 'pause'}
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 
 
@@ -90,3 +98,45 @@ class Hotkey:
     def remove(self):
         user32.PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0)
         self.thread.join(2)
+
+
+def held_key():
+    """Tổ hợp phím dùng được đang được nhấn ('ctrl+alt+s'), hoặc None."""
+    def held(code):
+        return bool(user32.GetAsyncKeyState(code) & 0x8000)
+    if any(held(code) for code in WIN_CODES):
+        return None
+    key = next((name for code, name in KEY_NAMES.items() if held(code)), None)
+    return key and '+'.join([name for name, code in MODIFIER_CODES if held(code)] + [key])
+
+
+class MissedKeyWatch:
+    """Phím đã có chương trình đăng ký thì Windows giao cho chương trình đó, cửa sổ đang chờ phím không nhận được gì.
+    Phím nhấn khi cửa sổ của `widget` ở trước mà sau WAIT giây vẫn chưa stop() -> on_missed(tên phím), một lần."""
+    POLL_MS, WAIT = 20, 0.15
+
+    def __init__(self, widget, on_missed):
+        self.widget, self.on_missed = widget, on_missed
+        self.already_held, self.pressed, self.pressed_at = held_key(), None, 0.0
+        self.job = widget.after(self.POLL_MS, self.poll)
+
+    def in_front(self):
+        hwnd = self.widget.winfo_id()
+        return bool(user32.IsWindowVisible(hwnd)) and user32.GetForegroundWindow() == user32.GetAncestor(hwnd, GA_ROOT)
+
+    def poll(self):
+        self.job = self.widget.after(self.POLL_MS, self.poll)
+        if self.pressed is None:
+            name = held_key() if self.in_front() else None
+            if name is None:
+                self.already_held = None
+            elif name != self.already_held:
+                self.pressed, self.pressed_at = name, time.monotonic()
+        elif time.monotonic() - self.pressed_at >= self.WAIT:
+            self.stop()
+            self.on_missed(self.pressed)
+
+    def stop(self):
+        if self.job is not None:
+            self.widget.after_cancel(self.job)
+            self.job = None

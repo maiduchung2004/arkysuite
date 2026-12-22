@@ -113,6 +113,43 @@ def control(*methods):
     return ui
 
 
+class HotkeyTests(unittest.TestCase):
+    def test_stop_key_choice_always_ends_with_one_registered_key(self):
+        taken, live = {'f8'}, []
+
+        class HotkeyTaken(OSError):
+            pass
+
+        def register(name, _callback):
+            if name in taken or name in live:
+                raise HotkeyTaken('taken')
+            live.append(name)
+            return SimpleNamespace(remove=lambda: live.remove(name))
+        watches = []
+        ui = load_controller('setup_hotkey', 'stop_text', 'capture_hotkey', 'end_hotkey_capture', 'pick_hotkey',
+                             Hotkey=register, HotkeyTaken=HotkeyTaken, hotkey_ok=lambda name: True, hotkey_text=str.upper,
+                             t=lambda text_key, **_: text_key,
+                             MissedKeyWatch=lambda _widget, on_missed: watches.append(Mock(pick=on_missed)) or watches[-1])
+        ui.cfg = SimpleNamespace(stop_hotkey='f10')
+        ui.hotkey_handle = ui.missed_key_watch = ui.tracker = None
+        ui.capturing_hotkey = False
+        ui.hotkey_btn, ui.stop_btn = Mock(), Mock()
+        ui.msgs, ui.save_settings, ui.write = Queue(), Mock(), Mock()
+        for name, key, expected_log in (
+            ('same key, not registered yet', 'f10', 'hotkey_set'),
+            ('same key, already registered', 'f10', None),
+            ('key of another program', 'f8', 'err_hotkey'),
+        ):
+            with self.subTest(name):
+                ui.write.reset_mock()
+                ui.capture_hotkey()
+                watches[-1].pick(key)
+                self.assertFalse(ui.capturing_hotkey)
+                watches[-1].stop.assert_called_once_with()
+                self.assertEqual((live, ui.cfg.stop_hotkey), (['f10'], 'f10'))
+                self.assertEqual([c.args[0] for c in ui.write.call_args_list], [expected_log] if expected_log else [])
+
+
 class ActionStateTests(unittest.TestCase):
     def test_find_does_not_touch_window_while_busy_or_closing(self):
         ui = control('find_window', 'find_game')

@@ -16,7 +16,7 @@ from tkinter import messagebox, ttk
 
 import report
 from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators, enable_bluestacks_adb
-from ui_style import Placeholder
+from ui_style import ADV_FIELD_W, BTN_GAP, Placeholder
 
 EMU_HELP = {
     'en': 'https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators',
@@ -198,12 +198,16 @@ class EmulatorSource:
         self.emu_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
         row = ttk.Frame(self.emu_adv, style='CardInner.TFrame')
         row.pack(fill='x')
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'adb_address').pack(side='left', padx=(0, 6))
-        adb_entry = ttk.Entry(row, textvariable=self.adb_var, width=18)
-        adb_entry.pack(side='right')
+        row.columnconfigure(0, weight=1)
+        row.columnconfigure(1, minsize=self.skin.px(ADV_FIELD_W))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'adb_address').grid(
+            row=0, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)))
+        adb_entry = ttk.Entry(row, textvariable=self.adb_var, width=14)
+        adb_entry.grid(row=0, column=1, sticky='ew')
         adb_entry.bind('<Return>', lambda e: self.apply_adb_address())
         adb_entry.bind('<FocusOut>', lambda e: self.apply_adb_address(), add='+')
         self._settings_widgets.append((adb_entry, 'normal'))
+        self.adb_entry = adb_entry
         hint = Placeholder(adb_entry, self.adb_var)
         self._tr(hint.hint, 'ph_auto')
         self._hints.append(hint)
