@@ -907,13 +907,19 @@ class MainActivity : AppCompatActivity() {
             permRow(card, R.string.perm_a11y, state == AccessibilityState.CONNECTED, OnboardingActivity.STEP_A11Y, status)
             if (reconnect) {
                 card.addView(Ui.body(this, getString(R.string.guide_a11y_reconnect)))
-                card.addView(Ui.button(this, getString(R.string.btn_open_a11y)) {
+                val actions = Ui.row(this)
+                val gap = Ui.dp(this, 8f)
+                actions.addView(Ui.button(this, getString(R.string.btn_open_a11y)) {
                     try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     catch (_: android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                }, Ui.matchWrap(Ui.dp(this, 8f)))
-                card.addView(Ui.button(this, getString(R.string.btn_check_again), outlined = true) {
+                }, Ui.weight().apply { marginEnd = gap })
+                actions.addView(Ui.button(this, getString(R.string.btn_check_again), outlined = true) {
                     renderPermissions()
-                }, Ui.matchWrap(Ui.dp(this, 8f)))
+                }, Ui.weight())
+                for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
+                    setPaddingRelative(gap, paddingTop, gap, paddingBottom)
+                }
+                card.addView(actions, Ui.matchWrap(gap))
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 permRow(card, R.string.perm_notif, Perms.notifications(this), OnboardingActivity.STEP_NOTIF)
