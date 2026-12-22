@@ -36,6 +36,48 @@ enum class AccessibilityState {
     }
 }
 
+enum class OverlayStartOutcome { OPENED, FAILED }
+
+class OverlayStartTracker {
+    private var nextId = 1L
+    private var lastReq = 0L
+    private var lastOutcome: OverlayStartOutcome? = null
+    private var listener: ((Long, OverlayStartOutcome) -> Unit)? = null
+
+    @Synchronized fun nextRequest(): Long = nextId++
+
+    @Synchronized fun setListener(cb: ((Long, OverlayStartOutcome) -> Unit)?) {
+        listener = cb
+    }
+
+    fun report(reqId: Long, outcome: OverlayStartOutcome) {
+        if (reqId == 0L) return
+        val cb = synchronized(this) {
+            val current = listener
+            if (current == null) {
+                lastReq = reqId
+                lastOutcome = outcome
+                null
+            } else {
+                if (lastReq == reqId) {
+                    lastReq = 0L
+                    lastOutcome = null
+                }
+                current
+            }
+        }
+        cb?.invoke(reqId, outcome)
+    }
+
+    @Synchronized fun takeOutcome(reqId: Long): OverlayStartOutcome? {
+        if (reqId == 0L || reqId != lastReq) return null
+        val out = lastOutcome
+        lastReq = 0L
+        lastOutcome = null
+        return out
+    }
+}
+
 interface ForegroundGate {
     fun gameOnTop(): Boolean
 

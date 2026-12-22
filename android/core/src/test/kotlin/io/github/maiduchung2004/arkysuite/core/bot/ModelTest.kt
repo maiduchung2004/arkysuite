@@ -15,6 +15,29 @@ class ModelTest {
         assertEquals(AccessibilityState.UNKNOWN, AccessibilityState.resolve(false) { null })
     }
 
+    @Test fun overlayStartTrackerDeliversMatchingOutcomeOnce() {
+        val tracker = OverlayStartTracker()
+        val seen = mutableListOf<Pair<Long, OverlayStartOutcome>>()
+        val r1 = tracker.nextRequest()
+        val r2 = tracker.nextRequest()
+        assertTrue(r1 > 0L && r2 > r1)
+
+        tracker.report(0L, OverlayStartOutcome.OPENED)
+        assertNull(tracker.takeOutcome(0L))
+
+        tracker.setListener { id, out -> seen.add(id to out) }
+        tracker.report(r1, OverlayStartOutcome.OPENED)
+        tracker.report(r2, OverlayStartOutcome.FAILED)
+        assertEquals(listOf(r1 to OverlayStartOutcome.OPENED, r2 to OverlayStartOutcome.FAILED), seen)
+
+        tracker.setListener(null)
+        val r3 = tracker.nextRequest()
+        tracker.report(r3, OverlayStartOutcome.OPENED)
+        assertNull(tracker.takeOutcome(r2))
+        assertEquals(OverlayStartOutcome.OPENED, tracker.takeOutcome(r3))
+        assertNull(tracker.takeOutcome(r3))
+    }
+
     private fun stats(clock: FakeClock, refreshes: Int = 0, elapsedMs: Long = 0, skystone: Long? = null) = Stats().also {
         it.refreshes = refreshes
         it.skystone = skystone

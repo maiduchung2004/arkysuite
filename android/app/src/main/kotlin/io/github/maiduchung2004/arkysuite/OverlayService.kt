@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.Gravity
@@ -43,6 +44,8 @@ import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
+import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
+import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartTracker
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunEstimate
 import io.github.maiduchung2004.arkysuite.core.bot.ShopBot
@@ -120,6 +123,7 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private var connectionId = 0L
+    private var pendingStartReqId = 0L
     private var finished = false
     private val a11yLost = Runnable {
         if (!shuttingDown) {
@@ -199,12 +203,25 @@ class OverlayService : Service(), PanelView.Listener {
             }
             ACTION_START -> {
                 startInForeground()
-                if (running || shuttingDown) {
+                val reqId = intent.getLongExtra(EXTRA_START_REQUEST, 0L)
+                if (shuttingDown) {
+                    Toast.makeText(ui, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+                    startTracker.report(reqId, OverlayStartOutcome.FAILED)
                     return START_NOT_STICKY
                 }
+                if (running) {
+                    startTracker.report(reqId, if (panelAttached) OverlayStartOutcome.OPENED else OverlayStartOutcome.FAILED)
+                    return START_NOT_STICKY
+                }
+                pendingStartReqId = reqId
                 connectionId = intent.getLongExtra(EXTRA_CONNECTION, 0L)
                 if (!TapService.connected(connectionId)) {
                     Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+                    finishService()
+                    return START_NOT_STICKY
+                }
+                if (!Settings.canDrawOverlays(this)) {
+                    Toast.makeText(ui, R.string.err_overlay_permission, Toast.LENGTH_LONG).show()
                     finishService()
                     return START_NOT_STICKY
                 }
@@ -236,8 +253,6 @@ class OverlayService : Service(), PanelView.Listener {
                     shutdown(Strings.stop(ui, StopReason.NO_CAPTURE), StopReason.NO_CAPTURE)
                     return START_NOT_STICKY
                 }
-                addPanel()
-                main.post { checkResize() }
                 ContextCompat.registerReceiver(this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF),
                     ContextCompat.RECEIVER_NOT_EXPORTED)
                 screenReceiverOn = true
@@ -246,12 +261,22 @@ class OverlayService : Service(), PanelView.Listener {
                     a11yLost.run()
                     return START_NOT_STICKY
                 }
-                A11yForegroundGate.reload(this)
-                when (Prefs.tool(this)) {
-                    Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
-                    Tool.SECRET_SHOP -> AssetsCache.preload()
-                    Tool.REPEAT_BATTLE -> Thread({ runCatching { BattleAssets.shared } }, "arkysuite-assets").start()
+                val added = addPanel {
+                    A11yForegroundGate.reload(this)
+                    when (Prefs.tool(this)) {
+                        Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
+                        Tool.SECRET_SHOP -> AssetsCache.preload()
+                        Tool.REPEAT_BATTLE -> Thread({ runCatching { BattleAssets.shared } }, "arkysuite-assets").start()
+                    }
+                    completeStart(OverlayStartOutcome.OPENED)
                 }
+                if (!added) {
+                    val msgRes = if (Settings.canDrawOverlays(this)) R.string.err_overlay_open
+                        else R.string.err_overlay_permission
+                    shutdown(ui.getString(msgRes), null)
+                    return START_NOT_STICKY
+                }
+                main.post { checkResize() }
             }
             else -> if (!running) stopSelf()
         }
@@ -368,8 +393,10 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
 
-    private fun addPanel() {
-        val ctx = windowCtx ?: return
+    private fun addPanel(onAttached: (() -> Unit)? = null): Boolean {
+        if (!Settings.canDrawOverlays(this)) return false
+        val ctx = windowCtx ?: return false
+        val manager = wm ?: return false
         val v = PanelView(Strings.localized(ctx), this)
         val s = Prefs.load(this)
         val params = WindowManager.LayoutParams(
@@ -388,16 +415,57 @@ class OverlayService : Service(), PanelView.Listener {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         params.title = getString(R.string.app_name)
+        try {
+            manager.addView(v, params)
+        } catch (_: Exception) {
+            return false
+        }
         panel = v
         lp = params
-        wm?.addView(v, params)
         touchWatch.attached = true
         showIdle(null, null)
         main.post { clampPanel(save = false) }
+        if (v.isAttachedToWindow) {
+            onPanelAttached(v, onAttached)
+        } else {
+            v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    view.removeOnAttachStateChangeListener(this)
+                    onPanelAttached(view, onAttached)
+                }
+
+                override fun onViewDetachedFromWindow(view: View) {
+                    view.removeOnAttachStateChangeListener(this)
+                }
+            })
+        }
+        return true
+    }
+
+    private fun onPanelAttached(view: View, onAttached: (() -> Unit)?) {
+        if (shuttingDown || finished || panel !== view) return
+        if (!TapService.connected(connectionId)) {
+            a11yLost.run()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            shutdown(ui.getString(R.string.err_overlay_permission), null)
+            return
+        }
+        panelAttached = true
+        onAttached?.invoke()
+    }
+
+    private fun completeStart(outcome: OverlayStartOutcome) {
+        val req = pendingStartReqId
+        if (req == 0L) return
+        pendingStartReqId = 0L
+        startTracker.report(req, outcome)
     }
 
     private fun removePanel() {
         touchWatch.attached = false
+        panelAttached = false
         val v = panel ?: return
         panel = null
         runCatching { wm?.removeViewImmediate(v) }
@@ -1096,7 +1164,12 @@ class OverlayService : Service(), PanelView.Listener {
         updateNotification(stopNow = false)
         if (panel == null) return
         removePanel()
-        addPanel()
+        if (!addPanel()) {
+            val msgRes = if (Settings.canDrawOverlays(this)) R.string.err_overlay_open
+                else R.string.err_overlay_permission
+            shutdown(ui.getString(msgRes), null)
+            return
+        }
         lastEndForTool()?.let { showEnd(it) }
     }
 
@@ -1199,6 +1272,10 @@ class OverlayService : Service(), PanelView.Listener {
             Toast.makeText(ui, ui.getString(R.string.app_name) + ": " + userMessage, Toast.LENGTH_LONG).show()
         }
         val t = sessionThread
+        if (t == null && Looper.myLooper() == Looper.getMainLooper()) {
+            finishService()
+            return
+        }
         Thread {
             runCatching { t?.join(JOIN_MS) }
             main.post { finishService() }
@@ -1215,15 +1292,19 @@ class OverlayService : Service(), PanelView.Listener {
         if (configCallbacksOn) { runCatching { windowCtx?.unregisterComponentCallbacks(configCallbacks) }; configCallbacksOn = false }
         removePanel()
         shuttingDown = true
-        runCatching { projection?.unregisterCallback(projectionCallback) }
+        val p = projection
+        projection = null
+        runCatching { p?.unregisterCallback(projectionCallback) }
         capture?.release()
         capture = null
-        projection = null
+        runCatching { p?.stop() }
+        panelAttached = false
         running = false
         closing = false
         sessionActive = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+        completeStart(OverlayStartOutcome.FAILED)
     }
 
     override fun onDestroy() {
@@ -1245,6 +1326,7 @@ class OverlayService : Service(), PanelView.Listener {
         const val ACTION_START = "io.github.maiduchung2004.arkysuite.START"
         const val ACTION_STOP = "io.github.maiduchung2004.arkysuite.STOP"
         const val EXTRA_CONNECTION = "connection_id"
+        const val EXTRA_START_REQUEST = "start_request"
         const val EXTRA_CODE = "result_code"
         const val EXTRA_DATA = "result_data"
         private const val CHANNEL = "run"
@@ -1269,8 +1351,17 @@ class OverlayService : Service(), PanelView.Listener {
         @Volatile var running = false
             private set
 
+        @Volatile var panelAttached = false
+            private set
+
         @Volatile var sessionActive = false
             private set
+
+        private val startTracker = OverlayStartTracker()
+
+        fun nextStartRequest(): Long = startTracker.nextRequest()
+        fun setStartListener(cb: ((Long, OverlayStartOutcome) -> Unit)?) = startTracker.setListener(cb)
+        fun takeStartOutcome(reqId: Long): OverlayStartOutcome? = startTracker.takeOutcome(reqId)
     }
 }
 

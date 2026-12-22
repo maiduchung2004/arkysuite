@@ -95,8 +95,10 @@ class CaptureFrameSource : FrameSource {
             setSize(dispW, dispH)
             val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
             reader = r
-            vd = p.createVirtualDisplay("arkysuite-capture", capW, capH, dpi,
+            val display = p.createVirtualDisplay("arkysuite-capture", capW, capH, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
+                ?: throw IllegalStateException("createVirtualDisplay returned null")
+            vd = display
             active = false
         }
     }
