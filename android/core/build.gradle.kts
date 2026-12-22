@@ -42,6 +42,11 @@ val battleTemplates by tasks.registering {
 
 tasks.processResources { from(battleTemplates) }
 
+tasks.processTestResources {
+    exclude("fixtures", "fixtures/**")
+    includeEmptyDirs = false
+}
+
 tasks.test {
     useJUnit()
     if (!providers.gradleProperty("bench").isPresent) filter { excludeTestsMatching("*ShopReadTimingTest") }
@@ -55,6 +60,7 @@ tasks.test {
         }
     }
     val diskInputs = mapOf(
+        "testFixtures" to fileTree("src/test/resources/fixtures"),
         "calibIdleForge" to fileTree("../../idle-forge/calib") { exclude("_incoming_*/**") },
         "calibIdleForgeSets" to fileTree("../../idle-forge/tests") { include("calib_sets.json") },
         "calibSecretShop" to fileTree("../../secret-shop/calib"),
