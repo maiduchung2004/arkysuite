@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
+import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -20,10 +21,17 @@ class TapService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        instance = WeakReference(this)
+        val previousService = current()
+        if (previousService === this) return
+        previousService?.lost()
         homePackages = findHomePackages()
         A11yForegroundGate.reload(this)
         cachedLastGamePkg = Prefs.lastGamePackage(this)
+        synchronized(Companion) {
+            connectionId = android.os.SystemClock.elapsedRealtimeNanos()
+            instance = WeakReference(this)
+        }
+        notifyChanged()
     }
 
     /** The home-screen apps (MAIN/HOME, the manifest's <queries> entry): they cover the whole screen and MIUI's
@@ -34,7 +42,7 @@ class TapService : AccessibilityService() {
     }.getOrDefault(emptySet())
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (current() !== this || event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         var pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString()
         val raw = pkg
@@ -83,13 +91,16 @@ class TapService : AccessibilityService() {
     }
 
     private fun lost() {
-        if (instance?.get() === this) instance = null
         synchronized(Companion) {
+            if (current() !== this) return
+            instance = null
+            connectionId = 0L
             topPackage = null
             topClass = null
             eventSeq++
         }
         for (l in lostListeners) runCatching { l.run() }
+        notifyChanged()
     }
 
     companion object {
@@ -195,9 +206,20 @@ class TapService : AccessibilityService() {
 
         fun current(): TapService? = instance?.get()
 
-        /** Running now, or at least switched on in the system settings (it may still be binding). */
-        fun isEnabled(ctx: Context): Boolean {
-            if (current() != null) return true
+        @Volatile var connectionId = 0L
+            private set
+
+        fun connected(id: Long) = current() != null && id != 0L && id == connectionId
+
+        val changeListeners = CopyOnWriteArrayList<Runnable>()
+
+        private fun notifyChanged() = changeListeners.forEach { it.run() }
+
+        fun state(ctx: Context) = AccessibilityState.resolve(current() != null) {
+            runCatching { isEnabled(ctx) }.getOrNull()
+        }
+
+        private fun isEnabled(ctx: Context): Boolean {
             val enabled = Settings.Secure.getString(ctx.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             val me = ComponentName(ctx, TapService::class.java)

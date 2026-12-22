@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -55,6 +56,7 @@ import androidx.core.graphics.withTranslation
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isNotEmpty
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
@@ -80,7 +82,7 @@ import kotlin.math.roundToInt
 /** Permission checks shared by the main screen and onboarding (SPEC 5.3 step 1, 5.5). */
 object Perms {
     fun overlay(ctx: Context) = Settings.canDrawOverlays(ctx)
-    fun a11y(ctx: Context) = TapService.isEnabled(ctx)
+    fun a11y() = TapService.current() != null
     fun notifications(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     fun risk(ctx: Context) = Prefs.riskAccepted(ctx)
@@ -88,7 +90,7 @@ object Perms {
         ?.isNotificationPolicyAccessGranted == true
 
     /** Required ones only (notifications are optional). */
-    fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && a11y(ctx)
+    fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && a11y()
 }
 
 /** Main screen: Top Bar (drawer button + tool name + PC toolbar actions + Menu), update banner, 3-tab Bottom Bar (the
@@ -100,6 +102,14 @@ class MainActivity : AppCompatActivity() {
 
     private var currentTab = Tab.SHOP
     private var permsExpanded = false
+    private var captureConnection = 0L
+    private var overlayNote: TextView? = null
+    private val permissionsChanged = Runnable {
+        if (currentTab == Tab.SHOP) {
+            renderPermissions()
+            if (OverlayService.closing || !OverlayService.running) overlayNote?.visibility = View.GONE
+        }
+    }
     private var advancedExpanded = false
 
     private lateinit var root: LinearLayout
@@ -141,9 +151,20 @@ class MainActivity : AppCompatActivity() {
     private var shownRunCount = 0
 
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val connection = captureConnection
+        captureConnection = 0L
         val data = res.data
         if (res.resultCode == Activity.RESULT_OK && data != null) {
+            if (OverlayService.closing) {
+                Toast.makeText(this, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+            if (!TapService.connected(connection)) {
+                Toast.makeText(this, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
             val i = Intent(this, OverlayService::class.java)
+                .putExtra(OverlayService.EXTRA_CONNECTION, connection)
                 .setAction(OverlayService.ACTION_START)
                 .putExtra(OverlayService.EXTRA_CODE, res.resultCode)
                 .putExtra(OverlayService.EXTRA_DATA, data)
@@ -175,6 +196,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        captureConnection = savedInstanceState?.getLong("capture_connection") ?: 0L
         pendingZip = savedInstanceState?.getString(STATE_PENDING_ZIP)?.let(::File)
         // a theme or language switch recreates this screen: come back on the same tab, cards open as they were
         savedInstanceState?.let { s ->
@@ -200,6 +222,7 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         pendingZip?.let { outState.putString(STATE_PENDING_ZIP, it.path) }
         outState.putString(STATE_TAB, currentTab.name)
+        outState.putLong("capture_connection", captureConnection)
         outState.putBoolean(STATE_PERMS_OPEN, permsExpanded)
         outState.putBoolean(STATE_ADVANCED_OPEN, advancedExpanded)
         shownRunId?.let { outState.putString(STATE_SHOWN_RUN, it) }
@@ -239,6 +262,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        TapService.changeListeners.addIfAbsent(permissionsChanged)
         LiveLog.onChange = {
             runOnUiThread {
                 // a run opened from History does not change with live lines, only when a new session starts
@@ -255,6 +279,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        TapService.changeListeners.remove(permissionsChanged)
         // Autosave: a field still being typed in is saved too (when valid) before the panel re-reads the settings.
         flushSettings(showErrors = false)
         LiveLog.onChange = null
@@ -895,6 +920,7 @@ class MainActivity : AppCompatActivity() {
         flushSettings(showErrors = false)
         autoFields.clear()
         contentCol.removeAllViews()
+        overlayNote = null
         logView = null
         logEmptyView = null
         when (currentTab) {
@@ -904,9 +930,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderShopTab() {
-        val s = Prefs.load(this)
+    private fun renderPermissions() {
+        val state = TapService.state(this)
         val ready = Perms.ready(this)
+        val reconnect = state == AccessibilityState.DISCONNECTED || state == AccessibilityState.UNKNOWN
+        if (contentCol.isNotEmpty()) contentCol.removeViewAt(0)
 
         // 1. Permission banner / collapsible card
         if (ready && !permsExpanded) {
@@ -927,33 +955,57 @@ class MainActivity : AppCompatActivity() {
             }, Ui.weight())
             r.addView(Ui.chevronIcon(this, open = false))
             bar.addView(r, Ui.matchWrap())
-            bar.setOnClickListener { permsExpanded = true; renderTab() }
-            contentCol.addView(bar, Ui.matchWrap())
+            bar.setOnClickListener { permsExpanded = true; renderPermissions() }
+            contentCol.addView(bar, 0, Ui.matchWrap())
         } else {
             val card = Ui.card(this)
             if (!ready) Ui.tones(this).let { Ui.recolor(card, it.warnFill, it.warnLine) }
             val head = Ui.row(this)
             head.addView(TextView(this).apply {
-                text = getString(if (ready) R.string.sec_permissions else R.string.perm_missing_title)
+                text = getString(when {
+                    ready -> R.string.sec_permissions
+                    reconnect && Perms.risk(context) && Perms.overlay(context) -> R.string.hint_a11y_disconnected
+                    else -> R.string.perm_missing_title
+                })
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTextColor(Ui.color(this@MainActivity, if (ready) R.color.arky_fg else R.color.warn_amber))
                 typeface = Ui.medium
             }, Ui.weight())
             if (ready) {
                 head.addView(Ui.chevronIcon(this, open = true))
-                head.setOnClickListener { permsExpanded = false; renderTab() }
+                head.setOnClickListener { permsExpanded = false; renderPermissions() }
                 head.minimumHeight = Ui.dp(this, 48f)   // touch target
             }
             card.addView(head, Ui.matchWrap())
             permRow(card, R.string.perm_risk, Perms.risk(this), OnboardingActivity.STEP_RISK)
             permRow(card, R.string.perm_overlay, Perms.overlay(this), OnboardingActivity.STEP_OVERLAY)
-            permRow(card, R.string.perm_a11y, Perms.a11y(this), OnboardingActivity.STEP_A11Y)
+            val status = when (state) {
+                AccessibilityState.OFF -> R.string.state_a11y_off
+                AccessibilityState.CONNECTED -> R.string.state_a11y_connected
+                AccessibilityState.DISCONNECTED -> R.string.state_a11y_disconnected
+                AccessibilityState.UNKNOWN -> R.string.hint_a11y_disconnected
+            }
+            permRow(card, R.string.perm_a11y, state == AccessibilityState.CONNECTED, OnboardingActivity.STEP_A11Y, status)
+            if (reconnect) {
+                card.addView(Ui.body(this, getString(R.string.guide_a11y_reconnect)))
+                card.addView(Ui.button(this, getString(R.string.btn_open_a11y)) {
+                    try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    catch (_: android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }, Ui.matchWrap(Ui.dp(this, 8f)))
+                card.addView(Ui.button(this, getString(R.string.btn_check_again), outlined = true) {
+                    renderPermissions()
+                }, Ui.matchWrap(Ui.dp(this, 8f)))
+            }
             if (Build.VERSION.SDK_INT >= 33) {
                 permRow(card, R.string.perm_notif, Perms.notifications(this), OnboardingActivity.STEP_NOTIF)
             }
-            contentCol.addView(card, Ui.matchWrap())
+            contentCol.addView(card, 0, Ui.matchWrap())
         }
+    }
 
+    private fun renderShopTab() {
+        val s = Prefs.load(this)
+        renderPermissions()
         // 2. Hero card: Open floating panel, then the panel-open note and the last run right under it, each 4 dp below
         // the one above (the last run is one line per summary part, then the running time and the stop reason)
         val hero = Ui.card(this)
@@ -961,11 +1013,11 @@ class MainActivity : AppCompatActivity() {
         start.minHeight = Ui.dp(this, 52f)
         start.textSize = 16f
         hero.addView(start, Ui.matchWrap())
-        val running = if (!OverlayService.running) null else Ui.note(this, getString(R.string.overlay_running)).apply {
+        overlayNote = if (!OverlayService.running || OverlayService.closing) null else Ui.note(this, getString(R.string.overlay_running)).apply {
             setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
         }
         val lastRun = lastRunLocalized()?.let { text -> Ui.note(this, "").also { it.text = fitAtDots(it, text) } }
-        listOfNotNull(running, lastRun).forEach { hero.addView(it, Ui.matchWrap(Ui.dp(this, 4f))) }
+        listOfNotNull(overlayNote, lastRun).forEach { hero.addView(it, Ui.matchWrap(Ui.dp(this, 4f))) }
         contentCol.addView(hero, Ui.matchWrap(Ui.dp(this, 8f)))
 
         // 3. Inline settings card of the selected tool
@@ -1023,7 +1075,8 @@ class MainActivity : AppCompatActivity() {
             topAppView = Ui.note(this, "").apply { visibility = View.GONE }
             cfg.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
                 // No package while the service is off or has seen no window yet (the gate's NO_SIGNAL marker)
-                val top = if (TapService.topPackage == null) getString(R.string.top_app_none)
+                val top = if (!Perms.a11y()) getString(R.string.hint_a11y_disconnected)
+                    else if (TapService.topPackage == null) getString(R.string.top_app_none)
                     else A11yForegroundGate.topPackage()
                 topAppView?.apply { text = getString(R.string.look_top_app, top); visibility = View.VISIBLE }
             }, Ui.matchWrap(Ui.dp(this, 8f)))
@@ -1586,14 +1639,14 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.err_field_focus, Toast.LENGTH_SHORT).show()
             return
         }
+        if (!checkPermissions()) return
         if (Prefs.tool(this) == Tool.SECRET_SHOP && !Prefs.load(this).limits.hasRefreshLimit &&
             !Prefs.noLimitConfirmed(this)) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.title_no_limit)
                 .setMessage(R.string.msg_no_limit)
                 .setPositiveButton(R.string.btn_continue) { _, _ ->
-                    Prefs.setNoLimitConfirmed(this, true)
-                    startOverlay()
+                    startOverlay(confirmUnlimited = true)
                 }
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show()
@@ -1756,6 +1809,7 @@ class MainActivity : AppCompatActivity() {
         // pill text without it ("Could not verify the - purchase" otherwise); the others get the arguments the row (or
         // the bot's constants) still knows.
         val pill = when (rs) {
+            StopReason.A11Y_DISCONNECTED -> R.string.hint_a11y_disconnected
             StopReason.BUY_UNVERIFIED -> R.string.hist_buy_unverified
             StopReason.UNCERTAIN_BUY -> R.string.hist_uncertain_buy
             StopReason.WRONG_ITEM, StopReason.WRONG_ITEM_OPEN -> R.string.hist_wrong_item
@@ -1943,14 +1997,15 @@ class MainActivity : AppCompatActivity() {
     /** One permission row: its name, then the green disc (allowed; [Ui.okDisc], passive) or a round ! button (still
      *  needed, amber; Đại ca 18/12) at the end. The ! button is 48 dp (touch target) with a 28 dp amber ring and opens
      *  setup at this row's [step]; TalkBack reads it as "Fix: <permission>". */
-    private fun permRow(card: LinearLayout, label: Int, ok: Boolean, step: String) {
+    private fun permRow(card: LinearLayout, label: Int, ok: Boolean, step: String, status: Int? = null) {
         val row = Ui.row(this)
-        row.addView(Ui.body(this, getString(label)), Ui.weight())
+        val title = getString(label) + (status?.let { "\n" + getString(it) } ?: "")
+        row.addView(Ui.body(this, title), Ui.weight())
         if (ok) {
             // the disc sits where the ! buttons sit, in a row as tall as theirs; the row reads "granted"
             row.addView(Ui.endIcon(this, Ui.okDisc(this), heightDp = 48f))
             ViewCompat.setScreenReaderFocusable(row, true)
-            ViewCompat.setStateDescription(row, getString(R.string.state_granted))
+            ViewCompat.setStateDescription(row, getString(status ?: R.string.state_granted))
         } else {
             val amber = Ui.color(this, R.color.warn_amber)
             val mark = TextView(this).apply {
@@ -1974,7 +2029,7 @@ class MainActivity : AppCompatActivity() {
             // cut its stem: drop that padding so the glyph centres in the whole 48 dp box
             mark.setPadding(0, 0, 0, 0)
             mark.includeFontPadding = false
-            mark.contentDescription = "${getString(R.string.btn_fix)}: ${getString(label)}"
+            mark.contentDescription = "${getString(R.string.btn_fix)}: $title"
             mark.isClickable = true
             mark.isFocusable = true
             mark.setOnClickListener {
@@ -2055,11 +2110,19 @@ class MainActivity : AppCompatActivity() {
         moveTaskToBack(true)
     }
 
-    private fun startOverlay() {
-        if (!Perms.ready(this)) {
-            startActivity(Intent(this, OnboardingActivity::class.java))
-            return
+    private fun checkPermissions(): Boolean {
+        if (OverlayService.closing) {
+            Toast.makeText(this, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+            return false
         }
+        if (Perms.ready(this)) return true
+        startActivity(Intent(this, OnboardingActivity::class.java))
+        return false
+    }
+
+    private fun startOverlay(confirmUnlimited: Boolean = false) {
+        if (!checkPermissions()) return
+        if (confirmUnlimited) Prefs.setNoLimitConfirmed(this, true)
         if (OverlayService.running) {
             Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_SHORT).show()
             showGame()
@@ -2069,6 +2132,7 @@ class MainActivity : AppCompatActivity() {
         val i = if (Build.VERSION.SDK_INT >= 34) {
             mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
         } else mpm.createScreenCaptureIntent()
+        captureConnection = TapService.connectionId
         captureLauncher.launch(i)
     }
 

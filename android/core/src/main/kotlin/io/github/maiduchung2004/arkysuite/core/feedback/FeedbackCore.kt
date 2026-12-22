@@ -156,7 +156,7 @@ object FeedbackCore {
 
     /** True for abnormal run-stop errors that offer a "Report this problem?" prompt after the run ends. */
     fun isReportableStop(reason: StopReason): Boolean =
-        reason.isError && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.SCREEN_OFF
+        reason.isError && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.SCREEN_OFF
 
     /** True when the per-tool "Don't ask again today" mute is not active for [today] (`yyyy-MM-dd`). */
     fun shouldPromptError(mutedDay: String?, today: String): Boolean = mutedDay != today

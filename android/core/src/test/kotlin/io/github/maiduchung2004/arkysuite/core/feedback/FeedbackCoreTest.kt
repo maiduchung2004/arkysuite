@@ -147,6 +147,7 @@ class FeedbackCoreTest {
         assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.MAX_REFRESHES))
         assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.GAME_NOT_ON_TOP))
         assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.SCREEN_OFF))
+        assertFalse(FeedbackCore.isReportableStop(io.github.maiduchung2004.arkysuite.core.bot.StopReason.A11Y_DISCONNECTED))
         assertTrue(FeedbackCore.shouldPromptError(null, "2026-12-20"))
         assertFalse(FeedbackCore.shouldPromptError("2026-12-20", "2026-12-20"))
         assertTrue(FeedbackCore.shouldPromptError("2026-12-19", "2026-12-20"))

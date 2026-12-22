@@ -166,6 +166,7 @@ enum class StopReason(val key: String, val isError: Boolean) {
     REFRESH_UNVERIFIED("err_refresh_unverified", true), CONNECTION("err_connection", true),
     RESOURCE_LOW("err_resource_low", true), SCREEN_CHANGED("err_screen_changed", true),
     NO_CAPTURE("err_no_capture", true), CAPTURE_STOPPED("err_capture_stopped", true),
+    A11Y_DISCONNECTED("err_a11y_disconnected", true),
     GAME_NOT_ON_TOP("err_game_not_on_top", true), GAME_NO_SIGNAL("err_game_no_signal", true),
     TOUCH_BUSY("err_touch", true),
     TAP_FAILED("err_tap_failed", true), UNCERTAIN_BUY("err_uncertain_buy", true),

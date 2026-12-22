@@ -8,6 +8,13 @@ import org.junit.Test
 import kotlin.math.abs
 
 class ModelTest {
+    @Test fun accessibilityNeedsLiveService() {
+        assertEquals(AccessibilityState.CONNECTED, AccessibilityState.resolve(true) { error("unexpected settings read") })
+        assertEquals(AccessibilityState.DISCONNECTED, AccessibilityState.resolve(false) { true })
+        assertEquals(AccessibilityState.OFF, AccessibilityState.resolve(false) { false })
+        assertEquals(AccessibilityState.UNKNOWN, AccessibilityState.resolve(false) { null })
+    }
+
     private fun stats(clock: FakeClock, refreshes: Int = 0, elapsedMs: Long = 0, skystone: Long? = null) = Stats().also {
         it.refreshes = refreshes
         it.skystone = skystone

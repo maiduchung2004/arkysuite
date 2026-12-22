@@ -34,12 +34,9 @@ object A11yForegroundGate : ForegroundGate {
     override fun gameOnTop(): Boolean =
         TapService.current() != null && (GamePackages.matches(TapService.topPackage, patterns) || TapService.gameConfirmed())
 
-    /** The package (and window class) in front; [ForegroundGate.NO_SIGNAL] while the service is connected but has
-     *  seen no window yet (after a reinstall it needs the game window to open again); "none (service=false)" when
-     *  the service is off. */
     override fun topPackage(): String? {
-        val pkg = TapService.topPackage
-            ?: return if (TapService.current() != null) ForegroundGate.NO_SIGNAL else "none (service=false)"
+        if (TapService.current() == null) return ForegroundGate.NO_SERVICE
+        val pkg = TapService.topPackage ?: return ForegroundGate.NO_SIGNAL
         val cls = TapService.topClass
         val seen = if (TapService.gameConfirmed()) ", the game seen in the frames" else ""
         return if (cls.isNullOrBlank()) "$pkg$seen" else "$pkg ($cls$seen)"
@@ -77,7 +74,13 @@ object GestureWindows {
 }
 
 /** dispatchGesture taps (SPEC 5.2). Blocks the bot thread until the callback, or d + 1500 ms (= CANCELLED). */
-class AccessibilityTapper(private val gate: ForegroundGate) : Tapper {
+class AccessibilityTapper(private val gate: ForegroundGate, private val connectionId: Long) : Tapper {
+    private fun sendIfConnected(svc: AccessibilityService, gesture: GestureDescription,
+                                cb: AccessibilityService.GestureResultCallback): Boolean = synchronized(TapService) {
+        TapService.connected(connectionId) && svc === TapService.current() && gate.gameOnTop() &&
+            runCatching { svc.dispatchGesture(gesture, cb, main) }.getOrDefault(false)
+    }
+
     private val main = Handler(Looper.getMainLooper())
 
     override fun tap(x: Float, y: Float, durationMs: Long): TapResult =
@@ -143,7 +146,7 @@ class AccessibilityTapper(private val gate: ForegroundGate) : Tapper {
             override fun onCompleted(g: GestureDescription?) { result.set(TapResult.COMPLETED); latch.countDown() }
             override fun onCancelled(g: GestureDescription?) { result.set(TapResult.CANCELLED); latch.countDown() }
         }
-        val sent = try { svc.dispatchGesture(gesture, cb, main) } catch (e: RuntimeException) { false }
+        val sent = sendIfConnected(svc, gesture, cb)
         if (!sent) return null
         val done = latch.await(d + 1500L, TimeUnit.MILLISECONDS)
         return if (done) result.get() else TapResult.CANCELLED
@@ -166,7 +169,7 @@ class AccessibilityTapper(private val gate: ForegroundGate) : Tapper {
         }
         val start = MonotonicClock.nowMs()
         GestureWindows.begin(start)
-        val sent = try { svc.dispatchGesture(gesture, cb, main) } catch (e: RuntimeException) { false }
+        val sent = sendIfConnected(svc, gesture, cb)
         if (!sent) {
             GestureWindows.end(start, MonotonicClock.nowMs())
             return TapResult.NOT_SENT

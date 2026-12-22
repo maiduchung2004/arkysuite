@@ -66,6 +66,8 @@ message has no *Install anyway* button. Download `Arkysuite.apk` only from the G
   Protect** (not possible during a phone call), install `Arkysuite.apk`, then turn it back on straight away.
 - **From a PC:** turn on USB debugging on the phone, connect it and run `adb install -r Arkysuite.apk`.
 
+If **Accessibility service not connected** appears, open **Settings → Accessibility → Arkysuite**. Turn it on, or switch it off and back on if it is already on. Return to Arkysuite and check the status. Reopen the floating panel if needed and tap **Start** yourself. If this keeps happening, check battery restrictions for Arkysuite.
+
 On Android 13 or newer, if the Accessibility switch for Arkysuite is grey: **App info** → three dots (top right) → **Allow restricted
 settings** (the app also shows these steps). If someone asks you to turn off Play Protect while you are on a call with them, it is a
 scam: hang up.
