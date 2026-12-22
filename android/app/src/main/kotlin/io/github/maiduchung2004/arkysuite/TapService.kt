@@ -74,7 +74,7 @@ class TapService : AccessibilityService() {
             connectionId = 0L
             tracker.reset()
         }
-        for (l in lostListeners) runCatching { l.run() }
+        for (l in lostListeners) ignoreErrors { l.run() }
         notifyChanged()
     }
 

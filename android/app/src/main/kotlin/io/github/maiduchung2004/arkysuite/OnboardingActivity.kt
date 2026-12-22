@@ -35,7 +35,7 @@ class OnboardingActivity : AppCompatActivity() {
     private var index = 0
 
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        Prefs.sp(this).edit().putBoolean(Prefs.NOTIF_ASKED, true).apply()
+        Prefs.sp(this).edit { putBoolean(Prefs.NOTIF_ASKED, true) }
         next()
     }
 
@@ -116,7 +116,7 @@ class OnboardingActivity : AppCompatActivity() {
                 col.addView(Ui.body(this, getString(R.string.onb_overlay)))
                 status(done(step))
                 col.addView(Ui.button(this, getString(R.string.btn_open_settings)) {
-                    open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
                 }, Ui.matchWrap(gap))
                 checkAndNext(step)
             }
@@ -150,7 +150,7 @@ class OnboardingActivity : AppCompatActivity() {
                     } else next()
                 }, Ui.matchWrap(gap))
                 col.addView(Ui.button(this, getString(R.string.btn_skip), outlined = true) {
-                    Prefs.sp(this).edit().putBoolean(Prefs.NOTIF_ASKED, true).apply()
+                    Prefs.sp(this).edit { putBoolean(Prefs.NOTIF_ASKED, true) }
                     next()
                 }, Ui.matchWrap())
             }
@@ -228,7 +228,7 @@ class OnboardingActivity : AppCompatActivity() {
             } else {
                 val (bg, fg) = if (mark == Mark.NOW) R.color.arky_primary to R.color.arky_on_primary
                     else R.color.arky_border to R.color.arky_fg
-                text = n.toString()
+                text = io.github.maiduchung2004.arkysuite.core.text.NumFmt.number(n.toLong())
                 setTextColor(Ui.color(context, fg))
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.color(context, bg)) }
             }

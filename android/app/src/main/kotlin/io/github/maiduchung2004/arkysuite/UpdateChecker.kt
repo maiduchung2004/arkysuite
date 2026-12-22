@@ -2,9 +2,9 @@ package io.github.maiduchung2004.arkysuite
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.core.net.toUri
 import io.github.maiduchung2004.arkysuite.core.bot.ReleaseEntry
 import io.github.maiduchung2004.arkysuite.core.bot.ReleaseMatcher
 import org.json.JSONArray
@@ -90,8 +90,8 @@ object UpdateChecker {
     }
 
     fun openUrl(ctx: Context, url: String) {
-        runCatching {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ignoreErrors {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

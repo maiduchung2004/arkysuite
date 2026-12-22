@@ -28,6 +28,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isGone
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
@@ -388,7 +389,7 @@ object Ui {
     private fun firstText(g: ViewGroup): TextView? {
         for (i in 0 until g.childCount) {
             val c = g.getChildAt(i)
-            if (c.visibility == View.GONE) continue
+            if (c.isGone) continue
             if (c is TextView && c.background == null) return c
             if (c is ViewGroup) firstText(c)?.let { return it }
         }
@@ -410,11 +411,11 @@ object Ui {
         }
         fun edgeChild(first: Boolean): View? {
             val idx = if (first) 0 until card.childCount else (card.childCount - 1 downTo 0)
-            for (i in idx) card.getChildAt(i).takeIf { it.visibility != View.GONE }?.let { return it }
+            for (i in idx) card.getChildAt(i).takeIf { !it.isGone }?.let { return it }
             return null
         }
         fun badges(v: View, out: MutableList<View>) {
-            if (v.visibility == View.GONE) return
+            if (v.isGone) return
             if (v is ViewGroup) for (i in 0 until v.childCount) badges(v.getChildAt(i), out)
             else if (v.background != null && !v.isClickable && v !is android.widget.Button) out.add(v)
         }

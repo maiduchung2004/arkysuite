@@ -7,12 +7,9 @@ import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.battle.clamped
-import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
-import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
-import io.github.maiduchung2004.arkysuite.core.bot.Limits
-import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
+import io.github.maiduchung2004.arkysuite.core.bot.SettingsMigration
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
@@ -97,7 +94,7 @@ object Prefs {
     fun lastGamePackage(ctx: Context): String? = sp(ctx).getString(LAST_GAME_PACKAGE, null)
 
     fun setLastGamePackage(ctx: Context, pkg: String) {
-        sp(ctx).edit().putString(LAST_GAME_PACKAGE, pkg).apply()
+        sp(ctx).edit { putString(LAST_GAME_PACKAGE, pkg) }
     }
 
     fun sp(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -105,7 +102,7 @@ object Prefs {
     fun tool(ctx: Context): Tool = Tool.of(sp(ctx).getString(TOOL, null))
 
     fun setTool(ctx: Context, t: Tool) {
-        sp(ctx).edit().putString(TOOL, t.key).apply()
+        sp(ctx).edit { putString(TOOL, t.key) }
     }
 
     data class Forge(val settings: ForgeSettings, val randomDelay: Boolean, val randomOffset: Boolean)
@@ -113,8 +110,9 @@ object Prefs {
     fun loadForge(ctx: Context): Forge {
         val p = sp(ctx)
         val d = ForgeSettings()
-        val every = p.getFloat(FORGE_CHECK_EVERY, d.checkEverySec.toFloat()).toDouble()
-        val mins = p.getFloat(FORGE_MAX_MINUTES, d.maxMinutes.toFloat()).toDouble()
+        val rawEvery = p.getFloat(FORGE_CHECK_EVERY, d.checkEverySec.toFloat()).toDouble()
+        val rawMins = p.getFloat(FORGE_MAX_MINUTES, d.maxMinutes.toFloat()).toDouble()
+        val (every, mins) = SettingsMigration.normalizeForgeTiming(rawEvery, d.checkEverySec, rawMins, FORGE_MIN_CHECK_EVERY)
         val moved = p.getBoolean(FORGE_SELL_AT_V30, false)
         val sellAt = forgeSellAtAfterUpgrade(if (p.contains(FORGE_SELL_AT)) p.getInt(FORGE_SELL_AT, 0) else null, moved)
         if (!moved) p.edit { putInt(FORGE_SELL_AT, sellAt).putBoolean(FORGE_SELL_AT_V30, true) }
@@ -126,8 +124,8 @@ object Prefs {
                 fever = p.getBoolean(FORGE_FEVER, d.fever),
                 missions = p.getBoolean(FORGE_MISSIONS, d.missions),
                 requests = p.getBoolean(FORGE_REQUESTS, d.requests),
-                checkEverySec = if (every >= FORGE_MIN_CHECK_EVERY) every else d.checkEverySec,
-                maxMinutes = if (mins > 0) mins else 0.0,
+                checkEverySec = every,
+                maxMinutes = mins,
                 sellAt = sellAt,
                 server = ForgeServers.normalize(p.getString(FORGE_SERVER, d.server)),
             ),
@@ -141,35 +139,30 @@ object Prefs {
         return object : ForgeDayStore {
             override fun requestDay(): String? = sp(app).getString(FORGE_REQUEST_DAY, null)
             override fun setRequestDay(value: String) {
-                sp(app).edit().putString(FORGE_REQUEST_DAY, value).apply()
+                sp(app).edit { putString(FORGE_REQUEST_DAY, value) }
             }
         }
     }
 
-    fun parseSellAt(text: String): Int? {
-        val t = text.trim()
-        if (t.isEmpty()) return 0
-        if (!t.all { it in '0'..'9' }) return null
-        return t.toIntOrNull()
-    }
+    fun parseSellAt(text: String): Int? = SettingsMigration.parseSellAt(text)
 
     fun saveForge(ctx: Context, f: Forge) {
         val s = f.settings
-        sp(ctx).edit()
-            .putBoolean(FORGE_SELL, s.sell)
-            .putBoolean(FORGE_UPGRADE, s.upgrade)
-            .putBoolean(FORGE_CHALLENGE, s.challenge)
-            .putBoolean(FORGE_FEVER, s.fever)
-            .putBoolean(FORGE_MISSIONS, s.missions)
-            .putBoolean(FORGE_REQUESTS, s.requests)
-            .putFloat(FORGE_CHECK_EVERY, s.checkEverySec.toFloat())
-            .putFloat(FORGE_MAX_MINUTES, s.maxMinutes.toFloat())
-            .putInt(FORGE_SELL_AT, s.sellAt.coerceAtLeast(0))
-            .putBoolean(FORGE_SELL_AT_V30, true)
-            .putString(FORGE_SERVER, ForgeServers.normalize(s.server))
-            .putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
-            .putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)
-            .apply()
+        sp(ctx).edit {
+            putBoolean(FORGE_SELL, s.sell)
+            putBoolean(FORGE_UPGRADE, s.upgrade)
+            putBoolean(FORGE_CHALLENGE, s.challenge)
+            putBoolean(FORGE_FEVER, s.fever)
+            putBoolean(FORGE_MISSIONS, s.missions)
+            putBoolean(FORGE_REQUESTS, s.requests)
+            putFloat(FORGE_CHECK_EVERY, s.checkEverySec.toFloat())
+            putFloat(FORGE_MAX_MINUTES, s.maxMinutes.toFloat())
+            putInt(FORGE_SELL_AT, s.sellAt.coerceAtLeast(0))
+            putBoolean(FORGE_SELL_AT_V30, true)
+            putString(FORGE_SERVER, ForgeServers.normalize(s.server))
+            putBoolean(FORGE_RANDOM_DELAY, f.randomDelay)
+            putBoolean(FORGE_RANDOM_OFFSET, f.randomOffset)
+        }
     }
 
     fun loadBattle(ctx: Context): BattleSettings {
@@ -190,17 +183,17 @@ object Prefs {
 
     fun saveBattle(ctx: Context, settings: BattleSettings) {
         val b = settings.clamped()
-        sp(ctx).edit()
-            .putInt(BATTLE_RUNS, b.runs)
-            .putBoolean(BATTLE_STORY, b.story)
-            .putBoolean(BATTLE_BUY_LEIF, b.buyLeif)
-            .putInt(BATTLE_MAX_LEIF, b.maxLeif)
-            .putInt(BATTLE_MAX_MINUTES, b.maxMinutes)
-            .putInt(BATTLE_MINUTES, b.battleMinutes)
-            .putBoolean(BATTLE_AUTO_ON, b.autoOn)
-            .putBoolean(BATTLE_TAP_DELAY, b.tapDelay)
-            .putBoolean(BATTLE_TAP_OFFSET, b.tapOffset)
-            .apply()
+        sp(ctx).edit {
+            putInt(BATTLE_RUNS, b.runs)
+            putBoolean(BATTLE_STORY, b.story)
+            putBoolean(BATTLE_BUY_LEIF, b.buyLeif)
+            putInt(BATTLE_MAX_LEIF, b.maxLeif)
+            putInt(BATTLE_MAX_MINUTES, b.maxMinutes)
+            putInt(BATTLE_MINUTES, b.battleMinutes)
+            putBoolean(BATTLE_AUTO_ON, b.autoOn)
+            putBoolean(BATTLE_TAP_DELAY, b.tapDelay)
+            putBoolean(BATTLE_TAP_OFFSET, b.tapOffset)
+        }
     }
 
     fun load(ctx: Context): Settings {
@@ -211,19 +204,15 @@ object Prefs {
             if (p.getBoolean(TARGET_MYSTIC, Item.MYSTIC in d.targets)) add(Item.MYSTIC)
             if (p.getBoolean(TARGET_FRIENDSHIP, Item.FRIENDSHIP in d.targets)) add(Item.FRIENDSHIP)
         }
-        val limits = Limits(
+        val limits = SettingsMigration.migrateShopLimits(
             maxCovenant = p.getInt(MAX_COVENANT, d.limits.maxCovenant),
             maxMystic = p.getInt(MAX_MYSTIC, d.limits.maxMystic),
             maxFriendship = p.getInt(MAX_FRIENDSHIP, d.limits.maxFriendship),
             maxRefreshes = p.getInt(MAX_REFRESHES, d.limits.maxRefreshes),
-            maxMinutes = p.getInt(MAX_SHOP_MINUTES, d.limits.maxMinutes).coerceAtLeast(0),
-            skystoneBudget = p.getInt(LEGACY_SKYSTONE_BUDGET, d.limits.skystoneBudget).coerceAtLeast(0),
-        ).let { stored ->
-            if (stored.skystoneBudget >= REFRESH_COST) stored.copy(maxRefreshes = stored.refreshCap, skystoneBudget = 0)
-            else stored
-        }
-        val pkgText = p.getString(GAME_PACKAGES, null)
-        val packages = if (pkgText == null) d.gamePackages else GamePackages.parse(pkgText)
+            maxMinutes = p.getInt(MAX_SHOP_MINUTES, d.limits.maxMinutes),
+            legacySkystoneBudget = p.getInt(LEGACY_SKYSTONE_BUDGET, d.limits.skystoneBudget),
+        )
+        val packages = SettingsMigration.resolveGamePackages(p.getString(GAME_PACKAGES, null), d.gamePackages)
         return Settings(
             targets = targets,
             limits = limits,
@@ -233,7 +222,7 @@ object Prefs {
             checkUpdates = p.getBoolean(CHECK_UPDATES, d.checkUpdates),
             randomDelay = p.getBoolean(RANDOM_DELAY, d.randomDelay),
             randomOffset = p.getBoolean(RANDOM_OFFSET, d.randomOffset),
-            gamePackages = packages.ifEmpty { DEFAULT_GAME_PACKAGES },
+            gamePackages = packages,
             riskAcceptedVersion = p.getInt(RISK_ACCEPTED_VERSION, 0),
             panelX = p.getInt(PANEL_X, -1),
             panelY = p.getInt(PANEL_Y, -1),
@@ -241,29 +230,29 @@ object Prefs {
     }
 
     fun save(ctx: Context, s: Settings) {
-        sp(ctx).edit()
-            .putBoolean(TARGET_COVENANT, Item.COVENANT in s.targets)
-            .putBoolean(TARGET_MYSTIC, Item.MYSTIC in s.targets)
-            .putBoolean(TARGET_FRIENDSHIP, Item.FRIENDSHIP in s.targets)
-            .putInt(MAX_COVENANT, s.limits.maxCovenant)
-            .putInt(MAX_MYSTIC, s.limits.maxMystic)
-            .putInt(MAX_FRIENDSHIP, s.limits.maxFriendship)
-            .putInt(MAX_REFRESHES, s.limits.maxRefreshes)
-            .putInt(MAX_SHOP_MINUTES, s.limits.maxMinutes)
-            .putInt(LEGACY_SKYSTONE_BUDGET, s.limits.skystoneBudget)
-            .putString(LANGUAGE, s.language)
-            .putString(THEME, s.theme)
-            .putBoolean(SOUND_ENABLED, s.soundEnabled)
-            .putBoolean(CHECK_UPDATES, s.checkUpdates)
-            .putBoolean(RANDOM_DELAY, s.randomDelay)
-            .putBoolean(RANDOM_OFFSET, s.randomOffset)
-            .putString(GAME_PACKAGES, s.gamePackages.joinToString("\n"))
-            .apply()
+        sp(ctx).edit {
+            putBoolean(TARGET_COVENANT, Item.COVENANT in s.targets)
+            putBoolean(TARGET_MYSTIC, Item.MYSTIC in s.targets)
+            putBoolean(TARGET_FRIENDSHIP, Item.FRIENDSHIP in s.targets)
+            putInt(MAX_COVENANT, s.limits.maxCovenant)
+            putInt(MAX_MYSTIC, s.limits.maxMystic)
+            putInt(MAX_FRIENDSHIP, s.limits.maxFriendship)
+            putInt(MAX_REFRESHES, s.limits.maxRefreshes)
+            putInt(MAX_SHOP_MINUTES, s.limits.maxMinutes)
+            putInt(LEGACY_SKYSTONE_BUDGET, s.limits.skystoneBudget)
+            putString(LANGUAGE, s.language)
+            putString(THEME, s.theme)
+            putBoolean(SOUND_ENABLED, s.soundEnabled)
+            putBoolean(CHECK_UPDATES, s.checkUpdates)
+            putBoolean(RANDOM_DELAY, s.randomDelay)
+            putBoolean(RANDOM_OFFSET, s.randomOffset)
+            putString(GAME_PACKAGES, s.gamePackages.joinToString("\n"))
+        }
         A11yForegroundGate.reload(ctx)
     }
 
     fun setTheme(ctx: Context, theme: String) {
-        sp(ctx).edit().putString(THEME, theme).apply()
+        sp(ctx).edit { putString(THEME, theme) }
         applyTheme(theme)
     }
 
@@ -282,34 +271,34 @@ object Prefs {
     }
 
     fun setSoundEnabled(ctx: Context, v: Boolean) {
-        sp(ctx).edit().putBoolean(SOUND_ENABLED, v).apply()
+        sp(ctx).edit { putBoolean(SOUND_ENABLED, v) }
     }
 
     fun setCheckUpdates(ctx: Context, v: Boolean) {
-        sp(ctx).edit().putBoolean(CHECK_UPDATES, v).apply()
+        sp(ctx).edit { putBoolean(CHECK_UPDATES, v) }
     }
 
     fun autoDnd(ctx: Context): Boolean = sp(ctx).getBoolean(AUTO_DND, false)
 
     fun setAutoDnd(ctx: Context, v: Boolean) {
-        sp(ctx).edit().putBoolean(AUTO_DND, v).apply()
+        sp(ctx).edit { putBoolean(AUTO_DND, v) }
     }
 
     fun dimScreen(ctx: Context): Boolean = sp(ctx).getBoolean(DIM_SCREEN, false)
 
     fun setDimScreen(ctx: Context, v: Boolean) {
-        sp(ctx).edit().putBoolean(DIM_SCREEN, v).apply()
+        sp(ctx).edit { putBoolean(DIM_SCREEN, v) }
     }
 
     fun setLanguage(ctx: Context, lang: String) {
-        sp(ctx).edit().putString(LANGUAGE, lang).apply()
+        sp(ctx).edit { putString(LANGUAGE, lang) }
         applyLanguage(lang)
     }
 
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong(LAST_UPDATE_CHECK, 0L)
 
     fun setLastUpdateCheck(ctx: Context, ms: Long) {
-        sp(ctx).edit().putLong(LAST_UPDATE_CHECK, ms).apply()
+        sp(ctx).edit { putLong(LAST_UPDATE_CHECK, ms) }
     }
 
     fun foundUpdate(ctx: Context): Pair<String, String?>? {
@@ -319,37 +308,37 @@ object Prefs {
     }
 
     fun setFoundUpdate(ctx: Context, tag: String?, url: String?) {
-        val e = sp(ctx).edit()
-        if (tag == null) e.remove(UPDATE_TAG).remove(UPDATE_URL) else e.putString(UPDATE_TAG, tag).putString(UPDATE_URL, url)
-        e.apply()
+        sp(ctx).edit {
+            if (tag == null) remove(UPDATE_TAG).remove(UPDATE_URL) else putString(UPDATE_TAG, tag).putString(UPDATE_URL, url)
+        }
     }
 
     private fun lastRunKey(tool: Tool) = if (tool == Tool.SECRET_SHOP) LAST_RUN else LAST_RUN + "_" + tool.key
 
     fun clearLastRun(ctx: Context, tool: Tool) {
-        sp(ctx).edit().remove(lastRunKey(tool)).apply()
+        sp(ctx).edit { remove(lastRunKey(tool)) }
     }
 
     fun riskAccepted(ctx: Context): Boolean = sp(ctx).getInt(RISK_ACCEPTED_VERSION, 0) >= Settings.RISK_VERSION
 
     fun acceptRisk(ctx: Context) {
-        sp(ctx).edit().putInt(RISK_ACCEPTED_VERSION, Settings.RISK_VERSION).apply()
+        sp(ctx).edit { putInt(RISK_ACCEPTED_VERSION, Settings.RISK_VERSION) }
     }
 
     fun savePanelPos(ctx: Context, x: Int, y: Int) {
-        sp(ctx).edit().putInt(PANEL_X, x).putInt(PANEL_Y, y).apply()
+        sp(ctx).edit { putInt(PANEL_X, x).putInt(PANEL_Y, y) }
     }
 
     fun noLimitConfirmed(ctx: Context): Boolean = sp(ctx).getBoolean(NO_LIMIT_CONFIRMED, false)
 
     fun setNoLimitConfirmed(ctx: Context, v: Boolean) {
-        sp(ctx).edit().putBoolean(NO_LIMIT_CONFIRMED, v).apply()
+        sp(ctx).edit { putBoolean(NO_LIMIT_CONFIRMED, v) }
     }
 
     fun lastRun(ctx: Context, tool: Tool): String? = sp(ctx).getString(lastRunKey(tool), null)
 
     fun setLastRun(ctx: Context, tool: Tool, text: String) {
-        sp(ctx).edit().putString(lastRunKey(tool), text).apply()
+        sp(ctx).edit { putString(lastRunKey(tool), text) }
     }
 
     fun lastRunId(ctx: Context, tool: Tool): String? = sp(ctx).getString(LAST_RUN_ID + "_" + tool.key, null)
@@ -380,14 +369,14 @@ object Prefs {
 
     fun debugTestPackages(ctx: Context): List<String> {
         if (!BuildConfig.DEBUG) return emptyList()
-        return GamePackages.parse(sp(ctx).getString(DEBUG_TEST_PACKAGES, "") ?: "")
+        return io.github.maiduchung2004.arkysuite.core.bot.GamePackages.parse(sp(ctx).getString(DEBUG_TEST_PACKAGES, "") ?: "")
     }
 
     fun addDebugTestPackage(ctx: Context, pkg: String) {
         if (!BuildConfig.DEBUG || pkg.isBlank()) return
         val now = debugTestPackages(ctx).toMutableList()
         if (pkg.trim() !in now) now.add(pkg.trim())
-        sp(ctx).edit().putString(DEBUG_TEST_PACKAGES, now.joinToString("\n")).apply()
+        sp(ctx).edit { putString(DEBUG_TEST_PACKAGES, now.joinToString("\n")) }
         A11yForegroundGate.reload(ctx)
     }
 }
