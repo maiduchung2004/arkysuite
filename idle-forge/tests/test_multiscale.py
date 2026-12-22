@@ -52,6 +52,8 @@ BS_GROUPS = {
     'upgrade_unaffordable': {'screen': 'upgrade', 'arrows': 0},
     'upgrade_unaffordable_locked': {'screen': 'upgrade', 'arrows': 0},
     'request_daily_scrolled': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
+    'request_special': {'screen': 'request', 'request_daily_tab': False, 'request_dots': [],
+                        'request_complete': False},
     'request_daily_claimable': {'screen': 'request', 'request_daily_tab': True,
                                 'request_dots': [161, 319, 477, 635, 794]},
     'request_daily_all_complete': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
