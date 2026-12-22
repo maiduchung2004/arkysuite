@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import io.github.maiduchung2004.arkysuite.core.bot.ReleaseEntry
+import io.github.maiduchung2004.arkysuite.core.bot.ReleaseMatcher
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,28 +24,10 @@ object UpdateChecker {
 
     private val main = Handler(Looper.getMainLooper())
 
-    fun versionTuple(tag: String?): List<Int>? {
-        if (tag.isNullOrBlank()) return null
-        val s = tag.trim()
-            .removePrefix("android-").removePrefix("ANDROID-")
-            .removePrefix("v").removePrefix("V")
-            .substringBefore('-')
-        val parts = s.split('.')
-        if (parts.isEmpty()) return null
-        return parts.map { it.toIntOrNull() ?: return null }
-    }
+    fun versionTuple(tag: String?): List<Int>? = ReleaseMatcher.versionTuple(tag)
 
-    fun isNewer(remoteTag: String?, currentVersion: String = BuildConfig.VERSION_NAME): Boolean {
-        val r = versionTuple(remoteTag) ?: return false
-        val c = versionTuple(currentVersion) ?: return false
-        val len = maxOf(r.size, c.size)
-        for (i in 0 until len) {
-            val rv = r.getOrElse(i) { 0 }
-            val cv = c.getOrElse(i) { 0 }
-            if (rv != cv) return rv > cv
-        }
-        return false
-    }
+    fun isNewer(remoteTag: String?, currentVersion: String = BuildConfig.VERSION_NAME): Boolean =
+        ReleaseMatcher.isNewer(remoteTag, currentVersion)
 
     fun checkAsync(ctx: Context, manual: Boolean, onResult: (CheckResult) -> Unit) {
         val app = ctx.applicationContext
@@ -75,23 +59,29 @@ object UpdateChecker {
             if (conn.responseCode != 200) return CheckResult(Outcome.ERROR)
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val arr = JSONArray(body)
-            for (i in 0 until arr.length()) {
-                val rel = arr.optJSONObject(i) ?: continue
-                if (rel.optBoolean("draft", false) || rel.optBoolean("prerelease", false)) continue
-                val assets = rel.optJSONArray("assets") ?: continue
-                var hasApk = false
-                for (j in 0 until assets.length()) {
-                    val name = assets.optJSONObject(j)?.optString("name", "") ?: ""
-                    if (name.endsWith(".apk", ignoreCase = true)) { hasApk = true; break }
-                }
-                if (!hasApk) continue
-                val tag = rel.optString("tag_name", "")
-                if (versionTuple(tag) != null) {
-                    val url = rel.optString("html_url", RELEASES_URL).ifBlank { RELEASES_URL }
-                    return CheckResult(Outcome.FOUND, tag, url)
+            val entries = buildList {
+                for (i in 0 until arr.length()) {
+                    val rel = arr.optJSONObject(i) ?: continue
+                    val assets = rel.optJSONArray("assets")
+                    val names = buildList {
+                        if (assets != null) {
+                            for (j in 0 until assets.length()) {
+                                assets.optJSONObject(j)?.optString("name", "")?.let { add(it) }
+                            }
+                        }
+                    }
+                    add(ReleaseEntry(
+                        tag = rel.optString("tag_name", ""),
+                        url = rel.optString("html_url", RELEASES_URL),
+                        draft = rel.optBoolean("draft", false),
+                        prerelease = rel.optBoolean("prerelease", false),
+                        assetNames = names,
+                    ))
                 }
             }
-            CheckResult(Outcome.NO_APK)
+            val found = ReleaseMatcher.pickLatestApk(entries, RELEASES_URL)
+            if (found != null) CheckResult(Outcome.FOUND, found.first, found.second)
+            else CheckResult(Outcome.NO_APK)
         } finally {
             conn.disconnect()
         }
