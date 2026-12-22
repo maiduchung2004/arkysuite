@@ -341,7 +341,7 @@ class NativeBsFramesTest {
         "upgrade_bought_locked" to ForgeScreen.UPGRADE, "upgrade_bought_resorted" to ForgeScreen.UPGRADE,
         "challenge_pressed_main" to ForgeScreen.MAIN,
         "challenge_battle_skill_flash" to ForgeScreen.CHALLENGE_RUN,
-        "request_daily_scrolled" to ForgeScreen.REQUEST,
+        "request_daily_scrolled" to ForgeScreen.REQUEST, "request_special" to ForgeScreen.REQUEST,
         "upgrade_affordable_locked_complete" to ForgeScreen.UPGRADE, "upgrade_all_locked" to ForgeScreen.UPGRADE,
         "upgrade_idle_00" to ForgeScreen.UPGRADE, "upgrade_idle_01" to ForgeScreen.UPGRADE,
         "main_fever_charging" to ForgeScreen.MAIN, "main_artena_tired" to ForgeScreen.MAIN,
@@ -426,7 +426,7 @@ class NativeBsFramesTest {
         "request_daily_claimable", "request_daily_claimed",
         "challenge_popup_ready", "challenge_failed", "challenge_success", "challenge_retry_confirm",
         "level_up_new_crafting", "upgrade_locked_complete",
-        "request_daily_scrolled", "upgrade_affordable_locked_complete",
+        "request_daily_scrolled", "request_special", "upgrade_affordable_locked_complete",
         "upgrade_all_locked", "upgrade_idle_00", "upgrade_idle_01",
         "upgrade_unaffordable_locked",
         "storage_full_many_items",
@@ -480,7 +480,7 @@ class NativeBsFramesTest {
     private val forgeRequestComplete = mapOf(
         "request_daily_all_complete" to true, "request_daily_claimable" to false, "request_daily_claimed" to false,
         "request_daily_locked" to false,
-        "request_daily_scrolled" to false,
+        "request_daily_scrolled" to false, "request_special" to false,
     )
 
     private val forgeCounts = mapOf(
@@ -822,7 +822,7 @@ class NativeBsFramesTest {
         for ((kind, sizes) in frames(dir)) for ((size, f) in sizes) {
             if (kind in forgeTransition) continue
             val img = if (steam(kind, size)) toBase(VisionFixtures.decode(f)) else base(f, ForgeLayout.WIDE_ANCHORS).img
-            check("$kind $size", img, kind.startsWith("request_"))
+            check("$kind $size", img, kind.startsWith("request_") && kind != "request_special")
         }
         val calibSets = io.github.maiduchung2004.arkysuite.core.forge.ForgeCalib
         val reg = File(dir.parentFile, calibSets.REG)
@@ -859,6 +859,14 @@ class NativeBsFramesTest {
         assertTrue(footerBright(footer(banner, v.layout)))
         assertEquals(emptyList<Int>(), v.requestCardDots(banner))
         assertTrue(!v.requestLeftmostComplete(banner))
+        for ((size, f) in frames(dir)["request_live_claim_banner"].orEmpty()) {
+            val img = base(f, ForgeLayout.WIDE_ANCHORS).img
+            val sized = RealForgeVision(ForgeAssets.shared, ForgeLayout.provisional(img.width))
+            assertEquals("banner $size screen", ForgeScreen.REQUEST, sized.screen(img))
+            assertTrue("banner $size: the tab shows", !sized.requestTab(img))
+            assertTrue("banner $size: footer", footerBright(footer(img, sized.layout)))
+            assertEquals("banner $size dots", emptyList<Int>(), sized.requestCardDots(img))
+        }
         val after = frame("request_live_after_stop")
         assertEquals(ForgeScreen.REQUEST, v.screen(after))
         assertTrue(v.requestTab(after))

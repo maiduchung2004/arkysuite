@@ -674,6 +674,17 @@ def base_center(rel):
     return img[:, x:x + forge.BASE_W]
 
 
+for size in ('1440x1080', '1728x1080', '2160x1080', '2340x1080', '2400x1080'):
+    rel = f'{c.NATIVE}/request_live_claim_banner_{size}.png'
+    if os.environ.get('IF_TEST_NO_CALIB') or not os.path.exists(os.path.join(c.CALIB, rel)):
+        print(f'SKIP calib/{rel} not found')
+        continue
+    img = base_center(rel)
+    got = (v.screen(img), v.request_tab(img), v.request_claimable_dots(img))
+    check(f'calib request_live_claim_banner_{size} (centre crop): Request popup, tab hidden, no dots',
+          got == ('request', False, []), str(got))
+
+
 def footer_score(img):
     score, bright, _ = v._locate(img, 'request_footer', forge.REQUEST_FOOTER_REGION)
     return score, bright
@@ -760,6 +771,16 @@ else:
             continue
         check(f'calib {kind} ({len(got)} sizes, every price red): no price arrow', all(not a for a in got.values()),
               str({s: a for s, a in got.items() if a}))
+    special = {}
+    for size, rel in kind_files(c.NATIVE, 'request_special').items():
+        img = base_center(rel)
+        special[size] = (v.screen(img), v.request_tab(img), v.request_daily_tab(img), v.request_claimable_dots(img),
+                         v.request_leftmost_complete(img))
+    if special:
+        check(f'calib request_special ({len(special)} sizes): Request popup, not Daily Delivery, no dots, not done',
+              all(g == ('request', True, False, [], False) for g in special.values()), str(special))
+    else:
+        print(f'SKIP calib/{c.NATIVE}/request_special_*.png not found')
     common = os.path.join(os.path.dirname(c.TOOL), 'calib', 'game_common', c.NATIVE)
     negatives = [os.path.join(folder, f) for folder in (c.NATIVE, c.REG)
                  for f in sorted(os.listdir(os.path.join(c.CALIB, folder)))
