@@ -44,13 +44,17 @@ import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
+import io.github.maiduchung2004.arkysuite.core.bot.NoLimitAction
+import io.github.maiduchung2004.arkysuite.core.bot.NoLimitConfirmGate
 import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
 import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartTracker
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunEstimate
+import io.github.maiduchung2004.arkysuite.core.bot.SessionStopController
 import io.github.maiduchung2004.arkysuite.core.bot.ShopBot
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.Stats
+import io.github.maiduchung2004.arkysuite.core.bot.StopAction
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeAssets
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeLayout
@@ -101,10 +105,8 @@ class OverlayService : Service(), PanelView.Listener {
     @Volatile private var battleBot: BattleBot? = null
     @Volatile private var sessionTool = Tool.SECRET_SHOP
     @Volatile private var externalReason: StopReason? = null
-    @Volatile private var stopNowRequested = false
-    private var firstStopAt = 0L
-    private var noLimitAskedAt = 0L
-    @Volatile private var userStopped = false
+    private val stopCtrl = SessionStopController()
+    private val noLimitGate = NoLimitConfirmGate()
     private var notifTextId = R.string.notif_running
     private var showFp = false
     @Volatile private var shuttingDown = false
@@ -643,22 +645,21 @@ class OverlayService : Service(), PanelView.Listener {
             else -> null
         }
         if (problem != null) {
-            noLimitAskedAt = 0L
+            noLimitGate.reset()
             panel?.setMessage(problem + "\n" + ui.getString(R.string.buy_locked_hint))
             return
         }
         if (!s.limits.hasRefreshLimit && !Prefs.noLimitConfirmed(this)) {
-            val now = SystemClock.uptimeMillis()
-            val since = now - noLimitAskedAt
-            if (noLimitAskedAt == 0L || since > NO_LIMIT_CONFIRM_MS) {
-                noLimitAskedAt = now
-                panel?.setMessage(ui.getString(R.string.msg_no_limit_panel))
-                return
+            when (noLimitGate.onTap(SystemClock.uptimeMillis())) {
+                NoLimitAction.ASK_AGAIN -> {
+                    panel?.setMessage(ui.getString(R.string.msg_no_limit_panel))
+                    return
+                }
+                NoLimitAction.IGNORED -> return
+                NoLimitAction.CONFIRMED -> Prefs.setNoLimitConfirmed(this, true)
             }
-            if (since < STOP_DOUBLE_TAP_MS) return
-            Prefs.setNoLimitConfirmed(this, true)
         }
-        noLimitAskedAt = 0L
+        noLimitGate.reset()
         startSession()
     }
 
@@ -669,11 +670,9 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun requestStop() {
-        when (state) {
-            State.RUNNING -> {
+        when (stopCtrl.onUserStop(SystemClock.uptimeMillis())) {
+            StopAction.GRACEFUL -> {
                 state = State.STOPPING
-                userStopped = true
-                firstStopAt = SystemClock.uptimeMillis()
                 bot?.stop()
                 forgeBot?.stop()
                 battleBot?.stop()
@@ -687,8 +686,7 @@ class OverlayService : Service(), PanelView.Listener {
                 panel?.setStopNow(true)
                 updateNotification(stopNow = true)
             }
-            State.STOPPING -> if (!stopNowRequested && SystemClock.uptimeMillis() - firstStopAt >= STOP_DOUBLE_TAP_MS) {
-                stopNowRequested = true
+            StopAction.STOP_NOW -> {
                 bot?.stopNow()
                 forgeBot?.stopNow()
                 battleBot?.stopNow()
@@ -696,14 +694,14 @@ class OverlayService : Service(), PanelView.Listener {
                 panel?.setStatus(ui.getString(notifTextId))
                 updateNotification(stopNow = true)
             }
-            else -> {}
+            StopAction.NONE -> {}
         }
     }
 
     private fun stopSessionNow() {
         if (state == State.RUNNING || state == State.STOPPING) {
             state = State.STOPPING
-            stopNowRequested = true
+            stopCtrl.onImmediateStop()
             bot?.stopNow()
             forgeBot?.stopNow()
             battleBot?.stopNow()
@@ -751,8 +749,7 @@ class OverlayService : Service(), PanelView.Listener {
         sessionTool = tool
         panelTool = tool
         externalReason = null
-        stopNowRequested = false
-        userStopped = false
+        stopCtrl.onSessionStart()
         state = State.RUNNING
         setKeepScreenOn(true)
         val v = panel
@@ -861,12 +858,11 @@ class OverlayService : Service(), PanelView.Listener {
                 cap.relockOnChange = false
                 cap.needHudAlt = true
             }
-            externalReason?.let {
-                if (reason == StopReason.USER) {
-                    reason = it
-                    args = emptyList()
-                    log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-                }
+            val resolved = SessionStopController.resolveFinalStop(reason, args, externalReason)
+            reason = resolved.reason
+            args = resolved.args
+            if (resolved.overriddenByExternal) {
+                log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
             }
             if (reason.isError) {
                 log.line(MonotonicClock.wallMs(), "TRACE",
@@ -1107,13 +1103,12 @@ class OverlayService : Service(), PanelView.Listener {
         state = if (reason.isError) State.FAILED else State.DONE
         setKeepScreenOn(false)
         lastEnd = end
-        stopNowRequested = false
+        val wasUserStopped = stopCtrl.onSessionEnd()
         applyLanguageIfChanged()
         val reasonText = Strings.stop(ui, reason, end.args)
         notifTextId = R.string.notif_running
         updateNotification(stopNow = false)
-        val announce = reason != StopReason.USER && (reason.isError || !userStopped)
-        userStopped = false
+        val announce = SessionStopController.shouldAnnounceEnd(reason, wasUserStopped)
         if (announce) postResult(reason.isError, reasonText)
         if (!showEnd(end)) return
         if (announce && Prefs.load(this).soundEnabled) SoundAlert.play(this, reason.isError)
@@ -1336,8 +1331,6 @@ class OverlayService : Service(), PanelView.Listener {
         private const val CHANNEL_ERROR = "run_error_quiet"
         private const val NOTIF_ID = 1
         private const val NOTIF_RESULT_ID = 2
-        private const val STOP_DOUBLE_TAP_MS = 700L
-        private const val NO_LIMIT_CONFIRM_MS = 10_000L
         private const val HIDE_SETTLE_MS = 400L
         private const val PLACE_SETTLE_MS = 300L
         private const val GEOMETRY_WAIT_MS = 5_000L

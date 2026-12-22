@@ -5,6 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
+import io.github.maiduchung2004.arkysuite.core.bot.OnboardingFlow
+import io.github.maiduchung2004.arkysuite.core.bot.OnboardingProgress
+import io.github.maiduchung2004.arkysuite.core.bot.OnboardingStep
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -27,10 +30,8 @@ import io.github.maiduchung2004.arkysuite.GuideIllustration.Kind
 
 class OnboardingActivity : AppCompatActivity() {
 
-    private enum class Step { RISK, OVERLAY, A11Y, NOTIF, CAPTURE, DONE }
-
     private lateinit var col: LinearLayout
-    private val steps = Step.entries.filter { it != Step.NOTIF || Build.VERSION.SDK_INT >= 33 }
+    private val steps = OnboardingFlow.stepsForApi(Build.VERSION.SDK_INT)
     private var index = 0
 
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -44,7 +45,8 @@ class OnboardingActivity : AppCompatActivity() {
         val (scroll, c) = Ui.page(this)
         col = c
         setContentView(scroll)
-        index = savedInstanceState?.getInt(KEY_INDEX) ?: requestedStep() ?: firstMissing()
+        index = savedInstanceState?.getInt(KEY_INDEX)
+            ?: OnboardingFlow.initialIndex(steps, intent.getStringExtra(EXTRA_STEP), progress())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -59,7 +61,7 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private val permissionsChanged = Runnable {
-        if (steps[index] == Step.A11Y) render()
+        if (steps[index] == OnboardingStep.A11Y) render()
     }
 
     override fun onPause() {
@@ -67,29 +69,17 @@ class OnboardingActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    private fun done(s: Step): Boolean = when (s) {
-        Step.RISK -> Perms.risk(this)
-        Step.OVERLAY -> Perms.overlay(this)
-        Step.A11Y -> Perms.a11y()
-        Step.NOTIF -> Perms.notifications(this) || Prefs.sp(this).getBoolean(Prefs.NOTIF_ASKED, false)
-        Step.CAPTURE, Step.DONE -> false
-    }
+    private fun progress() = OnboardingProgress(
+        riskAccepted = Perms.risk(this),
+        overlayGranted = Perms.overlay(this),
+        a11yConnected = Perms.a11y(),
+        notifDone = Perms.notifications(this) || Prefs.sp(this).getBoolean(Prefs.NOTIF_ASKED, false),
+    )
 
-    private fun requestedStep(): Int? {
-        val name = intent.getStringExtra(EXTRA_STEP) ?: return null
-        val i = steps.indexOfFirst { it.name == name }
-        return i.takeIf { it >= 0 && !done(steps[it]) }
-    }
-
-    private fun firstMissing(): Int {
-        val i = steps.indexOfFirst { it != Step.CAPTURE && it != Step.DONE && !done(it) }
-        return if (i < 0) steps.indexOf(Step.CAPTURE) else i
-    }
+    private fun done(s: OnboardingStep): Boolean = OnboardingFlow.isDone(s, progress())
 
     private fun next() {
-        var i = index + 1
-        while (i < steps.size && steps[i] != Step.CAPTURE && steps[i] != Step.DONE && done(steps[i])) i++
-        index = minOf(i, steps.size - 1)
+        index = OnboardingFlow.nextIndex(steps, index, progress())
         render()
     }
 
@@ -105,7 +95,7 @@ class OnboardingActivity : AppCompatActivity() {
         col.addView(Ui.note(this, getString(R.string.onb_step, (index + 1).toString(), steps.size.toString())))
         val gap = Ui.dp(this, 12f)
         when (step) {
-            Step.RISK -> {
+            OnboardingStep.RISK -> {
                 col.addView(Ui.title(this, getString(R.string.risk_title)))
                 col.addView(Ui.body(this, getString(R.string.risk_short)).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
                 col.addView(Ui.body(this, getText(R.string.risk_body)))
@@ -121,7 +111,7 @@ class OnboardingActivity : AppCompatActivity() {
                 box.setOnCheckedChangeListener { _, c -> nextBtn.isEnabled = c }
                 col.addView(nextBtn, Ui.matchWrap(gap))
             }
-            Step.OVERLAY -> {
+            OnboardingStep.OVERLAY -> {
                 col.addView(Ui.title(this, getString(R.string.onb_title_overlay)))
                 col.addView(Ui.body(this, getString(R.string.onb_overlay)))
                 status(done(step))
@@ -130,7 +120,7 @@ class OnboardingActivity : AppCompatActivity() {
                 }, Ui.matchWrap(gap))
                 checkAndNext(step)
             }
-            Step.A11Y -> {
+            OnboardingStep.A11Y -> {
                 when (TapService.state(this)) {
                     AccessibilityState.OFF -> {
                         col.addView(Ui.title(this, getString(R.string.onb_title_a11y)))
@@ -150,7 +140,7 @@ class OnboardingActivity : AppCompatActivity() {
                 }
                 checkAndNext(step)
             }
-            Step.NOTIF -> {
+            OnboardingStep.NOTIF -> {
                 col.addView(Ui.title(this, getString(R.string.onb_title_notif)))
                 col.addView(Ui.body(this, getString(R.string.onb_notif)))
                 status(Perms.notifications(this))
@@ -164,14 +154,16 @@ class OnboardingActivity : AppCompatActivity() {
                     next()
                 }, Ui.matchWrap())
             }
-            Step.CAPTURE -> {
+            OnboardingStep.CAPTURE -> {
                 col.addView(Ui.title(this, getString(R.string.onb_title_capture)))
                 col.addView(Ui.body(this, getString(R.string.onb_capture)))
                 col.addView(Ui.button(this, getString(R.string.btn_next)) { next() }, Ui.matchWrap(gap))
             }
-            Step.DONE -> {
+            OnboardingStep.DONE -> {
                 col.addView(Ui.title(this, getString(R.string.onb_title_done)))
-                val missing = steps.filter { it != Step.CAPTURE && it != Step.DONE && it != Step.NOTIF && !done(it) }
+                val missing = steps.filter {
+                    it != OnboardingStep.CAPTURE && it != OnboardingStep.DONE && it != OnboardingStep.NOTIF && !done(it)
+                }
                 if (missing.isEmpty()) {
                     col.addView(Ui.body(this, getString(R.string.onb_finish)))
                 } else {
@@ -274,7 +266,7 @@ class OnboardingActivity : AppCompatActivity() {
         })
     }
 
-    private fun checkAndNext(step: Step) {
+    private fun checkAndNext(step: OnboardingStep) {
         val row = Ui.row(this)
         row.addView(Ui.button(this, getString(R.string.btn_check_again), outlined = true) { render() }, Ui.weight())
         row.addView(Ui.spacer(this, 1f).apply { layoutParams = LinearLayout.LayoutParams(Ui.dp(this@OnboardingActivity, 8f), 1) })

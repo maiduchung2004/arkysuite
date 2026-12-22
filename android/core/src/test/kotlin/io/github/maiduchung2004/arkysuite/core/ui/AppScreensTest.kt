@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.ui
 
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import java.io.File
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -98,5 +99,57 @@ class AppScreensTest {
             "OverlayService.addPanel must check canDrawOverlays")
         assertTrue(Regex("""try\s*\{\s*manager\.addView\(v,\s*params\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*return\s+false\s*\}""").containsMatchIn(overlay),
             "OverlayService.addPanel must catch WindowManager.addView failures")
+    }
+
+    @Test
+    fun stringsAndStopReasonsStayInSync() {
+        fun translatable(folder: String): Map<String, String> {
+            val text = File(res, "$folder/strings.xml").readText()
+                .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+            val entry = Regex("""<string\b([^>]*)>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            val nameRe = Regex("""\bname="(\w+)"""")
+            return entry.findAll(text).mapNotNull { m ->
+                val attrs = m.groupValues[1]
+                if ("""translatable="false"""" in attrs) return@mapNotNull null
+                val name = nameRe.find(attrs)?.groupValues?.get(1) ?: return@mapNotNull null
+                name to m.groupValues[2]
+            }.toMap()
+        }
+        val en = translatable("values")
+        val vi = translatable("values-vi")
+        assertEquals(emptySet(), en.keys - vi.keys, "EN strings missing in VI")
+        assertEquals(emptySet(), vi.keys - en.keys, "VI strings missing in EN")
+        val ph = Regex("""%\d+\$[sdfox]""")
+        for (k in en.keys intersect vi.keys) {
+            assertEquals(
+                ph.findAll(en.getValue(k)).map { it.value }.toSet(),
+                ph.findAll(vi.getValue(k)).map { it.value }.toSet(),
+                "placeholder mismatch in $k"
+            )
+        }
+        val keepXml = File(res, "raw/keep.xml").readText()
+        val prefixes = Regex("""@string/([a-z0-9_]+)\*""").findAll(keepXml).map { it.groupValues[1] }.toList()
+        val enAll = strings("values")
+        val viAll = strings("values-vi")
+        for (r in StopReason.entries) {
+            assertTrue(prefixes.any { r.key.startsWith(it) }, "StopReason ${r.name} key ${r.key} not in keep.xml prefixes $prefixes")
+            assertTrue(r.key in enAll && r.key in viAll, "StopReason ${r.name} key ${r.key} missing in EN/VI strings.xml")
+        }
+    }
+
+    @Test
+    fun manifestAndTapServiceHardening() {
+        val manifest = File("../app/src/main/AndroidManifest.xml").readText()
+        assertTrue("""android:allowBackup="false"""" in manifest)
+        assertTrue("""android:usesCleartextTraffic="false"""" in manifest)
+        val overlayMatch = Regex("""<service\b[^>]*android:name="\.OverlayService"[^>]*>""", RegexOption.DOT_MATCHES_ALL)
+            .find(manifest)
+        assertTrue(overlayMatch != null && """android:exported="false"""" in overlayMatch.value,
+            "OverlayService must stay non-exported")
+
+        val tapXml = File(res, "xml/tap_service.xml").readText()
+        assertTrue("""android:canRetrieveWindowContent="false"""" in tapXml)
+        assertTrue("""android:canPerformGestures="true"""" in tapXml)
+        assertTrue("""android:accessibilityEventTypes="typeWindowStateChanged"""" in tapXml)
     }
 }
