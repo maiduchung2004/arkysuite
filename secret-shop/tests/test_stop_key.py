@@ -5,6 +5,7 @@ import sys
 from _common import pump, report, ui_data
 import app
 import i18n
+from fakes import stop_key_checks
 from hotkey import HotkeyTaken
 
 class FreeKey:
@@ -68,6 +69,8 @@ def check(results):
     results.append(('chọn phím khác đăng ký được -> nút ghi phím mới', a.stop_btn.cget('text') == 'Dừng (F9)',
                     a.stop_btn.cget('text')))
     a.root.destroy()
+    results += stop_key_checks(lambda keys: open_app({}, keys), 'ctrl+alt+end', ('End', 0x4 | 0x20000), 'f8',
+                               lambda a: a.lock_settings(True))
     return report(results)
 
 

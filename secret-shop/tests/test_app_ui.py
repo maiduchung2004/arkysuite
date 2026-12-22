@@ -211,6 +211,19 @@ def main():
                             and offset_row.master is opt_body and not hasattr(a, 'info_button')
                             and len(shown) == 1 and a.advanced.opened == state,
                             f'{[w.winfo_class() for w in opt_kids]} {shown} {state}->{a.advanced.opened}'))
+            a.source_var.set('emulator')
+            a.emu.show_source()
+            a.fit_window()
+            pump(a.root)
+            try:
+                adb_w, key_w = a.emu.adb_entry.winfo_width(), a.hotkey_btn.winfo_width()
+                results.append(('Nâng cao (Giả lập): ô Địa chỉ ADB và nút Phím tắt dừng cùng bề rộng',
+                                adb_w > 0 and adb_w == key_w, f'adb={adb_w} hotkey={key_w}'))
+            finally:
+                a.source_var.set('steam')
+                a.emu.show_source()
+                a.fit_window()
+                pump(a.root)
         finally:
             if not opened:
                 a.advanced.toggle()

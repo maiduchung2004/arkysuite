@@ -82,6 +82,15 @@ def prune_drafts(out=OUT, keep=KEEP_DRAFTS, max_bytes=MAX_DRAFTS_BYTES, active=N
             shutil.rmtree(path, ignore_errors=True)
 
 
+def write_draft(d, names):
+    result = d.to_dict()
+    result['names'] = {c: names.get(c, c) for s in ('me', 'opp') for c in result['picks'][s] + result['prebans'][s] if c}
+    result['saved_at'] = datetime.datetime.now().isoformat(timespec='seconds')
+    with open(os.path.join(d.folder, 'draft.json'), 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
+    return result
+
+
 class Recorder:
     """Nhận từng khung hình; báo diễn biến qua `log` và lưu trận.
 
@@ -152,16 +161,8 @@ class Recorder:
             side, hero = data
             self.log(f'  {SIDE_TEXT[side]} hero banned: {self.name(hero)}')
 
-    def write(self, d):
-        result = d.to_dict()
-        result['names'] = {c: self.name(c) for s in ('me', 'opp') for c in result['picks'][s] + result['prebans'][s] if c}
-        result['saved_at'] = datetime.datetime.now().isoformat(timespec='seconds')
-        with open(os.path.join(d.folder, 'draft.json'), 'w', encoding='utf-8') as f:
-            json.dump(result, f, ensure_ascii=False, indent=1)
-        return result
-
     def finish(self, d):
-        result = self.write(d)
+        result = write_draft(d, self.vision.names)
         pb = result['prebans']
         self.log(f"pre-bans  YOU: {', '.join(map(self.name, pb['me']))} | OPP: {', '.join(map(self.name, pb['opp']))}")
         self.log(f"--- draft {'complete' if result['complete'] else 'INCOMPLETE'}: {d.folder} ---")

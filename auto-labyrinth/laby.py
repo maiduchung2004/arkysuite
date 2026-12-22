@@ -1152,7 +1152,16 @@ class LabyrinthBot:
             if not self.win.alive():
                 raise BotError(t('err_game_closed'))
             if self.win.minimized():
-                self.wait_restored()
+                if self.cfg.auto_restore:
+                    if getattr(self.win, 'via_adb', False):
+                        restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
+                    else:
+                        self.win.restore_no_focus()
+                        self._stop.wait(1.0)
+                        if not self.win.minimized():
+                            self.log(t('log_auto_restored'), 'warn')
+                if self.win.minimized():
+                    self.wait_restored()
                 deadline = time.time() + timeout
                 continue
             img = self.win.capture()
@@ -2032,7 +2041,7 @@ class LabyrinthBot:
         self.started = datetime.now()
         failed = False
         try:
-            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_restored')
+            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
             self._loop()
         except Finished as e:
             self.outcome, self.result = e.outcome, str(e)

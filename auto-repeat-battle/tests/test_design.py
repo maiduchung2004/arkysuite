@@ -123,6 +123,16 @@ def advanced_checks(a, lang):
                 and hotkey_label.winfo_rootx() == hotkey_row.winfo_rootx())
         results.append((f'[{lang}] chữ nằm trái, vừa hàng, không chồng lên nút ({hotkey_label.cget("text")})', fits,
                         f'req={hotkey_row.winfo_reqwidth()} w={hotkey_row.winfo_width()}'))
+        prev_source = a.source_var.get()
+        a.source_var.set('emulator')
+        a.emu.show_source()
+        a.root.update()
+        adb_w, hotkey_w = a.emu.adb_entry.winfo_width(), a.hotkey_btn.winfo_width()
+        a.source_var.set(prev_source)
+        a.emu.show_source()
+        a.root.update()
+        results.append((f'[{lang}] Giả lập: nút Phím tắt dừng cùng bề rộng ô Địa chỉ ADB',
+                        adb_w > 0 and adb_w == hotkey_w, f'adb={adb_w} hotkey={hotkey_w}'))
     finally:
         a.advanced.toggle()
         a.root.update()

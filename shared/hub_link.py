@@ -122,6 +122,7 @@ class EmbeddedRoot(tk.Tk):
         self.sound, self.on_sound = _env_bool('ARKYSUITE_SOUND'), lambda value: None
         self.pin_game, self.on_pin_game = _env_bool('ARKYSUITE_PIN_GAME'), lambda value: None
         self.topmost, self.on_topmost = _env_bool('ARKYSUITE_TOPMOST'), lambda value: None
+        self.active, self.on_active = True, lambda value: None
         self.blocked, self.gone = None, False
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
@@ -175,6 +176,9 @@ class EmbeddedRoot(tk.Tk):
             if 'topmost' in message:
                 self.topmost = bool(message['topmost'])
                 self.on_topmost(self.topmost)
+            if 'active' in message:
+                self.active = bool(message['active'])
+                self.on_active(self.active)
             if 'blocked' in message:
                 self.blocked = message['blocked']
             if message.get('usage_stats') is False:

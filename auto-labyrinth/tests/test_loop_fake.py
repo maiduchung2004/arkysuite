@@ -13,6 +13,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent
@@ -470,16 +471,38 @@ class FakeWindow:
         raise AssertionError('double click is never used on the Tirel route')
 
 
-def run_bot(game, tap_offset=False, seed=7):
+class MinimizedWindow(FakeWindow):
+    """Game bị thu nhỏ từ giây thứ 5 tới giây thứ 35, hoặc tới khi được mở lại."""
+
+    def __init__(self, game, restorable=True, via_adb=False):
+        super().__init__(game)
+        self.restorable, self.via_adb, self.restores = restorable, via_adb, 0
+        self.hidden = (game.clock.now + 5.0, game.clock.now + 35.0)
+
+    def minimized(self):
+        return self.hidden[0] <= self.game.clock.now < self.hidden[1]
+
+    def capture(self):
+        if self.minimized():
+            raise AssertionError('captured while minimized')
+        return super().capture()
+
+    def restore_no_focus(self):
+        self.restores += 1
+        if self.restorable:
+            self.hidden = (0.0, 0.0)
+
+
+def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
     clock = game.clock
     logs = []
-    cfg = laby.Settings(tap_offset=tap_offset, camp=False)
+    cfg = laby.Settings(tap_offset=tap_offset, camp=False, **settings)
     random.seed(seed)
     real_time, real_find = laby.time, laby.GameWindow.find
     laby.time = clock
     laby.GameWindow.find = lambda self: False
     try:
-        bot = laby.LabyrinthBot(FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
+        bot = laby.LabyrinthBot(window or FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
                                 vision=FakeVision(game))
         bot._stop = FakeEvent(clock)
         bot._run()
@@ -512,6 +535,25 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len(steps), len(routes.TIREL_AREA1))
         self.assertIn('dir=N n=1 total=7', steps[0])
         self.assertTrue(logged(logs, 'log_portal'))
+
+    def test_minimized_game_is_restored_only_when_the_option_is_on(self):
+        def restore_emulator(win, on_restored):
+            win.restore_no_focus()
+            on_restored()
+        for name, auto_restore, window, restores, restored, waited in (
+            ('off', False, {}, 0, False, True),
+            ('Steam', True, {}, 1, True, False),
+            ('emulator', True, {'via_adb': True}, 1, True, False),
+            ('restore fails', True, {'restorable': False}, 1, False, True),
+        ):
+            with self.subTest(name), mock.patch.object(laby, 'restore_emulator', restore_emulator):
+                game = Game(Clock())
+                win = MinimizedWindow(game, **window)
+                bot, logs = run_bot(game, window=win, auto_restore=auto_restore)
+                self.assertEqual(bot.outcome, 'done', bot.result)
+                self.assert_clean(game)
+                self.assertEqual((win.restores, logged(logs, 'log_auto_restored'), logged(logs, 'log_wait_minimized')),
+                                 (restores, restored, waited))
 
     def test_auto_assign_waits_and_never_taps(self):
         game = Game(Clock(), assign=True)

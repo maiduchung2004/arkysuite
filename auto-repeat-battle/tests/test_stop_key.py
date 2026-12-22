@@ -4,6 +4,7 @@ import sys
 
 import _common
 from _common import report
+from fakes import stop_key_checks  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
 
 
@@ -45,6 +46,8 @@ def main():
                     and a.hotkey_btn.cget('text') == 'F9',
                     f'{a.cfg.stop_hotkey} | {a.stop_btn.cget("text")}'))
     a.root.destroy()
+    results += stop_key_checks(lambda keys: _common.open_app({'language': 'en'}, hotkey=keys), 'f8', ('F8', 0), 'f9',
+                               lambda a: a.set_state('running'))
     return report(results)
 
 

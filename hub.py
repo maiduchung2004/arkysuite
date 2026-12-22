@@ -616,7 +616,9 @@ class Hub:
         menu.add_checkbutton(label=t('menu_usage_stats'), variable=self.usage_var, command=self.toggle_usage_stats)
         menu.add_separator()
         menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
-        menu.tk_popup(event.x_root, event.y_root)
+        x = self.menu.winfo_rootx() + self.px(8)
+        y = self.version_label.winfo_rooty() - self.px(4)
+        menu.tk_popup(x, y, above=True, owner_key='hub_version')
 
     def toggle_close_tray(self):
         self.cfg['close_to_tray'] = self.tray_var.get()
@@ -738,11 +740,16 @@ class Hub:
     def select(self, page):
         if page is self.page:
             return
-        if self.page and not self.must_ask(self.page):
-            self.back = self.page
+        prev = self.page
+        if prev and not self.must_ask(prev):
+            self.back = prev
         self.page, self.cfg['tool'], self.refused = page, page.key, False
+        if prev is not None and prev.proc:
+            prev.send(active=False)
         if page.proc is None and page.note == 'not_open' and not self.must_ask(page):
             page.start()
+        elif page.proc:
+            page.send(active=True)
         self.show()
 
     def must_ask(self, page):
@@ -898,6 +905,7 @@ class Hub:
         if {'busy', 'ready'} & set(message):
             self.tell_busy()
         if 'ready' in message:
+            page.send(active=(page is self.page))
             if page is self.page:
                 self.show()
             if page.state.get('theme') != self.cfg['theme']:

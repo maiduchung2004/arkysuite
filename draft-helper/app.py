@@ -63,8 +63,8 @@ UPDATE_STATE = os.path.join(art.DATA, 'data', 'update.json')
 AUTO_DAYS, ART_DAYS, RESUME_DAYS, STALE_DAYS = 3, 1, 7, 7
 AUTO_FIRST, AUTO_NEXT = 60_000, 1_800_000
 STAGES = {'my_turn': 'accent', 'opp_turn': 'muted', 'ban': 'warn', 'ready': 'ok'}
-STATUS = {'loading': 'muted', 'no_game': 'muted', 'hidden': 'warn', 'bad_size': 'warn', 'ok': 'ok', 'video': 'accent', 'ended': 'muted',
-          'error': 'bad', 'emu_wait': 'warn', 'emu_adb_off': 'warn'}
+STATUS = {'loading': 'muted', 'idle': 'muted', 'no_game': 'muted', 'hidden': 'warn', 'bad_size': 'warn', 'ok': 'ok', 'video': 'accent', 'ended': 'muted',
+          'error': 'bad', 'emu_wait': 'muted', 'emu_adb_off': 'warn'}
 PLAYERS = {300: 15, 1000: 40, 2000: 80}
 SOURCES = ('steam', 'emulator')
 TABS = ('draft', 'heroes', 'speed', 'record', 'data')
@@ -325,7 +325,9 @@ class App:
                 self.cfg['topmost'] = self.hub.topmost
             self.hub.on_sound = lambda v: self.set_sound(v, from_hub=True)
             self.hub.on_topmost = self.set_topmost
+            self.hub.on_active = self.set_active
             self.hub.report(sound=bool(self.cfg['sound']))
+        self.active = True
         i18n.set_language(self.cfg['language'] or i18n.detect())
         self._texts = []
         self.msgs = queue.Queue()
@@ -403,6 +405,22 @@ class App:
         adviser = advisor.Advisor(owned=self.owned)
         adviser.set_context(self.cfg['my_grade'], self.cfg['opp_grade'], self.rule_now())
         return adviser
+
+    def stop_watcher(self):
+        self.restart_pending = False
+        if self.watcher is not None:
+            self.watcher.stopping.set()
+            self.watcher = None
+
+    def set_active(self, active):
+        self.active = bool(active)
+        if not self.active:
+            if self.live is None:
+                self.stop_watcher()
+                self.status = ('idle', None)
+                self.render()
+        elif not self.video and (self.watcher is None or self.watcher.stopping.is_set()):
+            self.start_watcher()
 
     def start_watcher(self):
         self.status = ('loading', None)
@@ -841,7 +859,7 @@ class App:
         def change():
             d.correct(key, value)
             if d.folder:
-                self.watcher.rec.write(d)
+                watch.write_draft(d, self.names)
         self.locked(change)
         self.render()
 
@@ -940,7 +958,10 @@ class App:
         self.hero_win.show(hero)
 
     def poll(self):
-        if self.restart_pending and not self.watcher.is_alive():
+        if not self.active and self.live is None and self.watcher is not None:
+            self.stop_watcher()
+            self.status = ('idle', None)
+        if self.restart_pending and self.watcher is not None and not self.watcher.is_alive():
             self.start_watcher()
         try:
             while True:
@@ -1005,8 +1026,10 @@ class App:
         self.pill.configure(text='● ' + text, style=f'{color}.Pill.TLabel')
         if self.hub:
             self.hub.report(status=[color, text])
-        detail = t('click_to_correct') if live is not None else status_text(*self.status)
-        self.detail.configure(text='' if live is None and self.status[0] in ('no_game', 'hidden') else detail)
+        detail = (t('click_to_correct') if live is not None
+                  else '' if self.status[0] in ('no_game', 'hidden', 'idle')
+                  else status_text(*self.status))
+        self.detail.configure(text=detail)
         self.first_btn.configure(text=t('first_' + (d.first_pick or 'none')))
         self.clear_btn.state(['disabled' if live is not None else '!disabled'])
         self.locked(lambda: self.board.render(d, c, turn and turn[:2], win, first))

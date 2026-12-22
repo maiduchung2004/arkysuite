@@ -26,14 +26,14 @@ from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
 from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER,
                    ForgeBot, GameWindow, Settings, jobs_text, read_history, screen_text)
-from hotkey import Hotkey, HotkeyTaken, hotkey_from_event, hotkey_ok, hotkey_text
+from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA
-from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET, LEFT_COL,
-                      LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection, IconBar,
-                      Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
+from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET,
+                      LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
+                      IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
                       flash_taskbar, info_button, mix, on_screen, play_sound, slide_switch, status_text,
                       theme_transition)
 
@@ -94,6 +94,7 @@ class App:
         self._called = False
         self._hotkey_ok = True
         self.hotkey_handle = None
+        self.missed_key_watch = None
         self.capturing_hotkey = False
         self.history_reasons = {}
         self.msgs = queue.Queue()
@@ -225,12 +226,14 @@ class App:
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', var=self.restore_var)
         row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x', pady=(px(4), 0))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, px(BTN_GAP)))
+        row.columnconfigure(0, weight=1)
+        row.columnconfigure(1, minsize=px(ADV_FIELD_W))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').grid(row=0, column=0, sticky='w', padx=(0, px(BTN_GAP)))
         if not hotkey_ok(self.cfg.stop_hotkey):
             self.cfg.stop_hotkey = 'f9'
-        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.cfg.stop_hotkey), width=16,
+        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.cfg.stop_hotkey), width=14,
                                      command=self.capture_hotkey, style='Card.TButton')
-        self.hotkey_btn.pack(side='right')
+        self.hotkey_btn.grid(row=0, column=1, sticky='ew')
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._lockable.append((self.hotkey_btn, 'normal'))
@@ -690,6 +693,8 @@ class App:
         self.start_btn.config(state='disabled' if busy else 'normal')
         self.stop_btn.config(state='normal' if state == 'running' else 'disabled')
         self.pause_btn.config(state='normal' if state == 'running' else 'disabled')
+        if busy and self.capturing_hotkey:
+            self.end_hotkey_capture()
         for widget, normal in self._lockable:
             widget.config(state='disabled' if busy else normal)
         self.sync_sell_at()
@@ -727,9 +732,13 @@ class App:
         self.capturing_hotkey = True
         self.hotkey_btn.config(text=t('hotkey_press'))
         self.hotkey_btn.focus_set()
+        self.missed_key_watch = MissedKeyWatch(self.hotkey_btn, self.pick_hotkey)
 
     def end_hotkey_capture(self):
         self.capturing_hotkey = False
+        if self.missed_key_watch is not None:
+            self.missed_key_watch.stop()
+            self.missed_key_watch = None
         self.hotkey_btn.config(text=hotkey_text(self.cfg.stop_hotkey))
 
     def on_hotkey_key(self, event):
@@ -739,13 +748,16 @@ class App:
             self.end_hotkey_capture()
             return 'break'
         name = hotkey_from_event(event.keysym, event.state)
-        if name is None:
-            return 'break'
+        if name is not None:
+            self.pick_hotkey(name)
+        return 'break'
+
+    def pick_hotkey(self, name):
         if not name:
             self.write(t('hotkey_unsupported'), 'warn')
         elif not hotkey_ok(name):
             self.write(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
-        elif name != self.cfg.stop_hotkey and self.setup_hotkey(name):
+        elif (name != self.cfg.stop_hotkey or not self._hotkey_ok) and self.setup_hotkey(name):
             self.cfg.stop_hotkey = name
             self._hotkey_ok = True
             self.save_settings(quiet=True)
@@ -754,7 +766,6 @@ class App:
                 self.tr_stop.config(text=self.stop_btn.cget('text'))
             self.write(t('hotkey_set', hotkey=hotkey_text(name)))
         self.end_hotkey_capture()
-        return 'break'
 
     def finish(self, outcome):
         self.set_state(outcome)

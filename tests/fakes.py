@@ -5,16 +5,20 @@
   không đụng clipboard hay Explorer, không bật hộp thoại hỏi thật, không gửi báo lỗi đi đâu (report.feedback_url trả None:
   bấm Gửi chỉ hiện dòng "Bản thử nghiệm không gửi báo lỗi"). Quy tắc "test không bao giờ chạm trình duyệt / clipboard
   thật / chỗ nhận báo lỗi" nằm ở một chỗ này.
+- FakeKeys, stop_key_checks: phím tắt dừng giả và các kiểm tra chung cho nút Phím tắt dừng của mọi tool.
 Một bộ test dùng: sys.path thêm thư mục tests/ ở gốc repo, rồi `from fakes import FakeHub, sandbox_report`."""
 import os
 import sys
+import time
 import tkinter as tk
+import types
 import webbrowser
 from unittest import mock
 
 SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
 if SHARED not in sys.path:
     sys.path.append(SHARED)
+import hotkey       # noqa: E402
 import hub_link     # noqa: E402
 import report       # noqa: E402
 
@@ -36,6 +40,63 @@ class FakeHub(hub_link.EmbeddedRoot):
 
     def _send(self, message):
         self.messages.append(message)
+
+
+class FakeKeys:
+    """Thay lớp hotkey.Hotkey, không đăng ký phím thật. taken: phím chương trình khác đang giữ; live: phím tool đang giữ."""
+
+    def __init__(self, *taken):
+        self.taken, self.live = set(taken), []
+
+    def __call__(self, name, callback):
+        if name in self.taken or name in self.live:
+            raise hotkey.HotkeyTaken('taken')
+        self.live.append(name)
+        return types.SimpleNamespace(remove=lambda: self.live.remove(name))
+
+
+def stop_key_checks(open_app, key, press, other, start_run):
+    """[(tên, đạt, chi tiết)]: nút Phím tắt dừng luôn thoát chế độ chờ phím, và tool luôn giữ đúng một phím. open_app(keys): mở
+    tool tiếng Anh với FakeKeys; key: phím mặc định của tool, press: (keysym, state) của phím đó; other: phím khác;
+    start_run(a): khoá cài đặt như lúc bắt đầu chạy."""
+    results, text = [], hotkey.hotkey_text
+
+    def missed(a, name):
+        a.capture_hotkey()
+        with mock.patch.object(hotkey, 'held_key', lambda: name), \
+                mock.patch.object(hotkey.MissedKeyWatch, 'in_front', lambda watch: True):
+            end = time.time() + 3
+            while a.capturing_hotkey and time.time() < end:
+                a.root.update()
+                time.sleep(0.01)
+
+    def check(name, a, keys, ok=True):
+        shown = (a.hotkey_btn.cget('text'), a.stop_btn.cget('text'))
+        results.append((name, ok and not a.capturing_hotkey and a.missed_key_watch is None and keys.live == [key]
+                        and shown == (text(key), f'Stop ({text(key)})'), f'{keys.live} {shown}'))
+
+    keys = FakeKeys(key)
+    a = open_app(keys)
+    dead = keys.live == [] and a.stop_btn.cget('text') == 'Stop'
+    keys.taken.clear()
+    a.capture_hotkey()
+    a.on_hotkey_key(types.SimpleNamespace(keysym=press[0], state=press[1]))
+    check('phím bị giữ lúc mở tool, nay đã trống: chọn lại đúng phím đó -> đăng ký được', a, keys, dead)
+    a.root.destroy()
+
+    keys = FakeKeys(other)
+    a = open_app(keys)
+    missed(a, other)
+    log = a.log_box.get('1.0', 'end')
+    check('chọn phím chương trình khác đang giữ -> báo trong nhật ký, giữ phím cũ', a, keys,
+          'already used by another program or Arkysuite tool' in log)
+    missed(a, key)
+    check('chọn lại phím chính tool đang giữ -> thoát chờ phím, không báo gì', a, keys, a.log_box.get('1.0', 'end') == log)
+    a.capture_hotkey()
+    start_run(a)
+    check('bắt đầu chạy khi đang chờ phím -> thoát chờ phím, phím dừng còn nguyên', a, keys)
+    a.root.destroy()
+    return results
 
 
 def sandbox_report(rec, browser_ok=True, ask=True):

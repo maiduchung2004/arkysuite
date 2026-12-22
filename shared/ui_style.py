@@ -39,6 +39,7 @@ TITLE_GAP = 8
 TILE_PAD = (12, 8, 12, 8)
 INSET = 12
 LEFT_COL = 280
+ADV_FIELD_W = 120
 LINK_GAP = 12
 STATUS_DOT = '● '
 FOCUS_CLASSES = ('TButton', 'TCheckbutton', 'TRadiobutton')
@@ -364,17 +365,26 @@ def chevron(w, h, color, gap=0, thick=1.4):
     return np.pad(img, ((0, 0), (0, gap), (0, 0))) if gap else img
 
 
-def info_icon(size, color, ring=1.2):
-    """Biểu tượng ⓘ (vòng tròn mảnh + chữ i) cho nút giải thích cạnh tiêu đề mục."""
+def info_icon(size, color, ring=1.0):
+    """Biểu tượng ⓘ (vòng tròn mảnh + chữ i) căn giữa tuyệt đối theo toạ độ thực cho nút giải thích cạnh tiêu đề mục."""
     S = size * SS
-    ring_mask = np.zeros((S, S), np.uint8)
-    c = (S - 1) / 2
-    cv2.circle(ring_mask, (int(c), int(c)), int(c - ring * SS / 2), 255, max(1, int(ring * SS)), cv2.LINE_AA)
-    glyph = np.zeros((S, S), np.uint8)
-    stem = max(1, int(size * 0.13 * SS))
-    cv2.circle(glyph, (int(c), int(S * 0.30)), int(stem * 0.62), 255, -1, cv2.LINE_AA)
-    cv2.line(glyph, (int(c), int(S * 0.45)), (int(c), int(S * 0.73)), 255, stem, cv2.LINE_AA)
-    return _compose(size, size, [(np.maximum(ring_mask, glyph), color)])
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    c = (S - 1) / 2.0
+    dx = xx - c
+    half_ring = ring * SS / 2.0
+    r_mid = c - half_ring
+    ring_d = np.abs(np.hypot(dx, yy - c) - r_mid) - half_ring
+    ring_a = np.clip(0.5 - ring_d, 0.0, 1.0)
+    stem_r = max(0.5, size * 0.042 * SS)
+    dot_r = max(0.6, size * 0.048 * SS)
+    dot_y = c - size * 0.215 * SS
+    dot_d = np.hypot(dx, yy - dot_y) - dot_r
+    stem_y0 = c - size * 0.03 * SS
+    stem_y1 = c + size * 0.23 * SS
+    stem_d = np.hypot(dx, yy - np.clip(yy, stem_y0, stem_y1)) - stem_r
+    glyph_a = np.clip(0.5 - np.minimum(dot_d, stem_d), 0.0, 1.0)
+    mask = np.clip(np.maximum(ring_a, glyph_a) * 255.0, 0, 255).astype(np.uint8)
+    return _compose(size, size, [(mask, color)])
 
 
 def _slash(m, p, stroke, S):

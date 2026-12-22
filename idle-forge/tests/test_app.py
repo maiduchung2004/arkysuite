@@ -29,7 +29,7 @@ from tkinter import messagebox, ttk
 import _common
 from _common import SETTINGS, report
 import emu_source  # noqa: E402
-from fakes import FakeHub  # noqa: E402
+from fakes import FakeHub, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
@@ -478,6 +478,11 @@ def start_checks(results):
 def hotkey_checks(results):
     def taken(name, callback):
         raise HotkeyTaken('taken')
+
+    def open_with(keys):
+        fresh_settings({'language': 'en'})
+        return _common.open_app(hotkey=keys)
+    results += stop_key_checks(open_with, 'f9', ('F9', 0), 'f8', lambda a: a.set_state('running'))
     fresh_settings({'language': 'en'})
     a = _common.open_app(hotkey=taken)
     ok = a.stop_btn.cget('text') == 'Stop' and 'already used' in a.log_box.get('1.0', 'end')
@@ -705,7 +710,7 @@ def adv_head_checks(results):
               lambda: (not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected') and 'size_label' not in keys
                        and 'btn_set_size' not in keys and 'size_label' not in i18n.STRINGS
                        and not combos and a.lang_box.winfo_manager() == 'pack'
-                       and a.hotkey_btn.winfo_manager() == 'pack', str(combos)))
+                       and a.hotkey_btn.winfo_manager() == 'grid', str(combos)))
         a.capture_hotkey()
         class E:
             keysym = 'F10'
@@ -727,6 +732,13 @@ def adv_head_checks(results):
             check(results, f'tự đổi cỡ lúc Bắt đầu: cửa sổ {size[0]}x{size[1]}',
                   lambda: (ok and calls == [{(800, 600): (960, 540, True), (1500, 900): (1488, 837, True)}[size]],
                            str(calls)))
+        a.source_var.set('emulator')
+        a.emu.show_source()
+        a.advanced.toggle()
+        a.root.update()
+        adb_w, hotkey_w = a.emu.adb_entry.winfo_width(), a.hotkey_btn.winfo_width()
+        check(results, 'Giả lập: nút Phím tắt dừng cùng bề rộng ô Địa chỉ ADB',
+              lambda: (adb_w > 0 and adb_w == hotkey_w, f'adb={adb_w} hotkey={hotkey_w}'))
     finally:
         a.root.destroy()
 

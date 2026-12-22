@@ -5,6 +5,7 @@ from ctypes import wintypes
 
 _ORIG_TK_POPUP = tk.Menu.tk_popup
 _ACTIVE = None
+_ACTIVE_OWNER = None
 MONITOR_DEFAULTTONEAREST = 2
 EDGE = 4
 
@@ -40,9 +41,10 @@ def mix_color(a, b, t):
 
 
 def _close_active():
-    global _ACTIVE
+    global _ACTIVE, _ACTIVE_OWNER
     win = _ACTIVE
     _ACTIVE = None
+    _ACTIVE_OWNER = None
     if win is not None:
         try:
             win.destroy()
@@ -104,17 +106,22 @@ class FlatMenu(tk.Menu):
             return val == opts.get('value')
         return False
 
-    def tk_popup(self, x, y, entry=''):
+    def tk_popup(self, x, y, entry='', above=False, owner_key=None):
         if tk.Menu.tk_popup is not _ORIG_TK_POPUP:
             return tk.Menu.tk_popup(self, x, y)
+        global _ACTIVE, _ACTIVE_OWNER
+        if owner_key is not None and _ACTIVE is not None and _ACTIVE_OWNER == owner_key:
+            _close_active()
+            return
         _close_active()
-        pop = self._build_popup(x, y, parent_win=None)
-        global _ACTIVE
+        pop = self._build_popup(x, y, parent_win=None, above=above)
         _ACTIVE = pop
+        _ACTIVE_OWNER = owner_key
         pop.focus_set()
 
-    def _build_popup(self, x, y, parent_win, area=None):
-        """`area`: vùng dùng được để kéo menu vào (menu con: vùng của màn hình chứa menu cha); None = màn hình chứa (x, y)."""
+    def _build_popup(self, x, y, parent_win, area=None, above=False):
+        """`area`: vùng dùng được để kéo menu vào (menu con: vùng của màn hình chứa menu cha); None = màn hình chứa (x, y).
+        `above`: True thì đặt đáy menu tại y (mở lên phía trên nút neo)."""
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')
         fg = str(self.cget('fg') or '#ffffff')
@@ -134,8 +141,12 @@ class FlatMenu(tk.Menu):
         has_mark = any(k in ('checkbutton', 'radiobutton') for k, _ in self._items)
         has_sub = any(k == 'cascade' for k, _ in self._items)
         sub_win = [None]
+        sub_owner = [None]
+        active_row = [None]
+        active_paint = [None]
 
         def close_sub():
+            sub_owner[0] = None
             if sub_win[0] is not None:
                 try:
                     sub_win[0].destroy()
@@ -188,27 +199,56 @@ class FlatMenu(tk.Menu):
                     if isinstance(w, tk.Label):
                         w.configure(fg=c_fg)
 
+            def set_active(r=row, p=paint):
+                if active_row[0] is r:
+                    return
+                if active_paint[0] is not None:
+                    active_paint[0](False)
+                active_row[0] = r
+                active_paint[0] = p
+                p(True)
+
             def open_cascade(r=row, sub=opts.get('menu')):
+                if sub_owner[0] is r and sub_win[0] is not None:
+                    return
                 close_sub()
                 if isinstance(sub, FlatMenu):
-                    sx = r.winfo_rootx() + r.winfo_width() + 2
+                    sx = pop.winfo_rootx() + pop.winfo_width() - 1
                     sy = r.winfo_rooty() - 1
                     left, top, right, bottom = here = work_area(r.winfo_rootx(), r.winfo_rooty(), pop)
                     sw = sub._build_popup(sx, sy, parent_win=pop, area=here)
                     if sx + sw.winfo_reqwidth() > right - EDGE:
-                        nx = max(left + EDGE, r.winfo_rootx() - sw.winfo_reqwidth() - 2)
+                        nx = max(left + EDGE, pop.winfo_rootx() - sw.winfo_reqwidth() + 1)
                         sw.geometry(f'+{nx}+{clamp(sy, sw.winfo_reqheight(), top, bottom)}')
                     sub_win[0] = sw
+                    sub_owner[0] = r
 
-            def on_enter(_e, r=row, k=kind, o=opts, p=paint):
-                p(True)
+            def inside(widget, target):
+                if widget is None or target is None:
+                    return False
+                w_str, t_str = str(widget), str(target)
+                return w_str == t_str or w_str.startswith(t_str + '.')
+
+            def on_enter(_e, r=row, k=kind, o=opts, sa=set_active, oc=open_cascade):
+                sa(r)
                 if k == 'cascade':
-                    open_cascade(r, o.get('menu'))
+                    oc(r, o.get('menu'))
                 else:
                     close_sub()
 
-            def on_leave(_e, p=paint):
-                p(False)
+            def on_leave(e, r=row, p=paint):
+                try:
+                    under = pop.winfo_containing(e.x_root, e.y_root)
+                except tk.TclError:
+                    under = None
+                if inside(under, r):
+                    return
+                if sub_owner[0] is r and sub_win[0] is not None and inside(under, sub_win[0]):
+                    return
+                if active_row[0] is r:
+                    p(False)
+                    active_row[0] = None
+                    active_paint[0] = None
 
             def on_click(_e, i=idx, r=row, k=kind, o=opts, dis=disabled):
                 if dis:
@@ -227,7 +267,8 @@ class FlatMenu(tk.Menu):
 
         pop.update_idletasks()
         left, top, right, bottom = area or work_area(x, y, pop)
-        pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(y, pop.winfo_reqheight(), top, bottom)}')
+        py = y - pop.winfo_reqheight() if above else y
+        pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(py, pop.winfo_reqheight(), top, bottom)}')
 
         if parent_win is None:
             def on_focus_out(_e):

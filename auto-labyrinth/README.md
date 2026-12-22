@@ -26,8 +26,8 @@ Labyrinths and Areas are not supported yet.
 4. The tool runs until it has left Area 1, or until you press **Stop** or **F10**.
 
 **Pause** stops at the next junction. To continue, bring the game back to a junction in the Labyrinth and press
-**Resume**. If the game gets minimized, the tool waits until you open it again. The *History* tab lists every run;
-select a row to see why it stopped.
+**Resume**. If the game gets minimized, the tool waits until you open it again, or restores it by itself when
+*Restore the game when minimized* is on. The *History* tab lists every run; select a row to see why it stopped.
 
 | Step | What the tool does |
 |---|---|
@@ -44,6 +44,7 @@ select a row to see why it stopped.
 | Camp once when Morale ≤ | Camps once when Morale is at this value or lower (on by default, −10) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
+| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |
 | Game window size *(Steam)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
 | *Advanced:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
