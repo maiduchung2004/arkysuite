@@ -3,7 +3,7 @@ POST đúng hợp đồng, tải file lên, mọi nhánh lỗi giữ chữ đã 
 chạy từ mã nguồn không gửi, chữ tiếng Việt / tiếng Anh đủ khoá.
 Chỉ gửi tới một máy chủ giả cục bộ (http.server trên 127.0.0.1, kiểm như Worker arkysuite-feedback: analytics/feedback.js),
 không bao giờ tới chỗ thật. Không mở trình duyệt, không đụng clipboard, dữ liệu ở thư mục tạm (TkCase của test_report).
-Chạy: python tests/test_report_send.py (từ thư mục e7-tools)."""
+Chạy: python tests/test_report_send.py (từ thư mục arkysuite)."""
 import http.server
 import json
 import os

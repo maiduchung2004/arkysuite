@@ -2,7 +2,7 @@
 
 Every template is cut 1:1 from a native 960x540 capture (the base frame, shared/base_frame.py), never resampled:
 calib/epic_seven_1.0.1053 (Auto Labyrinth, BlueStacks + Steam, 19/12/2026) and the shared game frames in
-e7-tools/calib/game_common (battle, story scene, Skip popup; one set for every tool). Boxes are (x0, y0, x1, y1) on the
+arkysuite/calib/game_common (battle, story scene, Skip popup; one set for every tool). Boxes are (x0, y0, x1, y1) on the
 960x540 frame; the comment names the anchor group the tool searches the mark in (L / C / R, laby.ANCHORS). Marks are
 static text or icons: no numbers, player names, animated glow or map background.
 

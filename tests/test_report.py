@@ -4,7 +4,7 @@ lỗi sau một lỗi bất ngờ.
 Chỉ dùng thư viện có sẵn + tkinter. Tên người dùng / tên máy / thư mục đều giả, file ghi vào thư mục tạm; không bao giờ mở
 trình duyệt thật (report.open_link, webbrowser.open bị thay), không chạy Explorer, không đụng clipboard và dữ liệu thật
 trong %LOCALAPPDATA%, không gửi gì (sandbox_report: report.feedback_url trả None; gửi thật tới máy chủ giả cục bộ nằm ở
-tests/test_report_send.py). Chạy: python tests/test_report.py (từ thư mục e7-tools)."""
+tests/test_report_send.py). Chạy: python tests/test_report.py (từ thư mục arkysuite)."""
 import json
 import os
 import re

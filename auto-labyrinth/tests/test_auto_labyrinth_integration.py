@@ -1,6 +1,6 @@
 """Headless Auto Labyrinth / Hub contracts.
 
-Run (from e7-tools): python -B -m unittest discover -s auto-labyrinth/tests -p test_auto_labyrinth_integration.py
+Run (from arkysuite): python -B -m unittest discover -s auto-labyrinth/tests -p test_auto_labyrinth_integration.py
 No game, subprocess, Tk window, or third-party packages are needed.
 """
 import ast
