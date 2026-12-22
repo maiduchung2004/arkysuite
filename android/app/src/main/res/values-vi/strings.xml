@@ -151,7 +151,6 @@
     <string name="state_expanded">Đã mở</string>
     <string name="state_collapsed">Đã thu gọn</string>
     <string name="state_granted">Đã cho phép</string>
-    <string name="state_needed">Chưa cho phép</string>
     <string name="state_on">Bật</string>
     <string name="state_off">Tắt</string>
     <string name="sec_advanced">Nâng cao</string>

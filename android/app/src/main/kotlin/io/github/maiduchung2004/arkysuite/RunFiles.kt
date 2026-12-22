@@ -3,10 +3,11 @@ package io.github.maiduchung2004.arkysuite
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.core.graphics.createBitmap
 import io.github.maiduchung2004.arkysuite.core.battle.BattleStats
 import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
-import io.github.maiduchung2004.arkysuite.core.bot.Item
+import io.github.maiduchung2004.arkysuite.core.bot.HistoryCsv
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.Stats
@@ -30,10 +31,9 @@ import java.util.zip.ZipOutputStream
 object RunFiles {
     const val DIAG_KEEP_RUNS = 5
     const val LOG_KEEP_RUNS = 20
-    const val HISTORY_MAX_ROWS = 500
-    const val HISTORY_HEADER_V1 =
-        "started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified"
-    const val HISTORY_HEADER = HISTORY_HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests,battle_runs,battle_leif"
+    const val HISTORY_MAX_ROWS = HistoryCsv.MAX_ROWS
+    const val HISTORY_HEADER_V1 = HistoryCsv.HEADER_V1
+    const val HISTORY_HEADER = HistoryCsv.HEADER
 
     fun newRunId(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
@@ -60,24 +60,17 @@ object RunFiles {
 
     fun appendHistory(ctx: Context, runId: String, s: Stats, reasonKey: String, clockNow: Long) {
         val minutes = String.format(Locale.US, "%.1f", ((s.endMs ?: clockNow) - s.startMs).coerceAtLeast(0) / 60000.0)
-        val row = listOf(runId, minutes, s.refreshes, s.skystoneSpent, s.goldSpent, s.bought[Item.COVENANT] ?: 0,
-            s.bought[Item.MYSTIC] ?: 0, s.bought[Item.FRIENDSHIP] ?: 0, reasonKey, s.unverified).joinToString(",") +
-            "," + Tool.SECRET_SHOP.key + ",,,,,,,,,"
-        appendRow(ctx, row)
+        appendRow(ctx, HistoryCsv.formatShopRow(runId, minutes, s, reasonKey, Tool.SECRET_SHOP.key))
     }
 
     fun appendForgeHistory(ctx: Context, runId: String, s: ForgeStats, reasonKey: String) {
         val minutes = String.format(Locale.US, "%.1f", s.elapsedMs(MonotonicClock) / 60000.0)
-        val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.IDLE_FORGE.key, s.sold, s.upgrades,
-            s.fevers, s.challenges, s.challengeFails, s.missions, s.requests, "", "").joinToString(",")
-        appendRow(ctx, row)
+        appendRow(ctx, HistoryCsv.formatForgeRow(runId, minutes, s, reasonKey, Tool.IDLE_FORGE.key))
     }
 
     fun appendBattleHistory(ctx: Context, runId: String, s: BattleStats, reasonKey: String, elapsedMs: Long) {
         val minutes = String.format(Locale.US, "%.1f", elapsedMs.coerceAtLeast(0L) / 60000.0)
-        val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.REPEAT_BATTLE.key,
-            "", "", "", "", "", "", "", s.runs, s.leif).joinToString(",")
-        appendRow(ctx, row)
+        appendRow(ctx, HistoryCsv.formatBattleRow(runId, minutes, s, reasonKey, Tool.REPEAT_BATTLE.key))
     }
 
     @Synchronized
@@ -86,14 +79,8 @@ object RunFiles {
         f.parentFile?.mkdirs()
         historyKey = null
         val lines = if (f.exists()) f.readLines(Charsets.UTF_8).filter { it.isNotBlank() } else emptyList()
-        if (lines.isEmpty()) {
-            f.writeText(HISTORY_HEADER + "\n" + row + "\n", Charsets.UTF_8)
-        } else if (lines.size - 1 >= HISTORY_MAX_ROWS || lines[0] != HISTORY_HEADER) {
-            val keep = lines.drop(1).takeLast(HISTORY_MAX_ROWS - 1)
-            f.writeText((listOf(HISTORY_HEADER) + keep + row).joinToString("\n") + "\n", Charsets.UTF_8)
-        } else {
-            f.appendText(row + "\n", Charsets.UTF_8)
-        }
+        val plan = HistoryCsv.planAppend(lines, row, HISTORY_MAX_ROWS)
+        if (plan.rewrite) f.writeText(plan.content, Charsets.UTF_8) else f.appendText(plan.content, Charsets.UTF_8)
     }
 
     @Synchronized
@@ -103,14 +90,10 @@ object RunFiles {
         val key = f.length() to f.lastModified()
         if (key != historyKey) {
             val lines = f.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
-            val head = lines.firstOrNull()?.split(',') ?: emptyList()
-            historyRows = lines.drop(1).map { line ->
-                val cols = line.split(',')
-                head.indices.associate { head[it] to cols.getOrElse(it) { "" } }
-            }
+            historyRows = HistoryCsv.parseRows(lines)
             historyKey = key
         }
-        return historyRows.filter { Tool.of(it["tool"]) == tool }.takeLast(n).reversed()
+        return HistoryCsv.filterForTool(historyRows, tool.key, { Tool.of(it).key }, n)
     }
 
     fun zipRun(ctx: Context, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE): File? {
@@ -182,11 +165,9 @@ object RunFiles {
         Prefs.clearLastRun(ctx, tool)
         if (!f.exists()) return
         val lines = f.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
-        val head = lines.firstOrNull()?.split(',') ?: emptyList()
-        val toolCol = head.indexOf("tool")
-        val keep = lines.drop(1).filter { line -> Tool.of(line.split(',').getOrNull(toolCol)) != tool }
-        if (keep.isEmpty()) f.delete()
-        else f.writeText((listOf(lines[0]) + keep).joinToString("\n") + "\n", Charsets.UTF_8)
+        val keep = HistoryCsv.clearToolLines(lines, tool.key) { Tool.of(it).key }
+        if (keep == null) f.delete()
+        else f.writeText(keep.joinToString("\n") + "\n", Charsets.UTF_8)
     }
 
     fun readLog(ctx: Context, runId: String?, maxLines: Int = 200): List<String> {
@@ -263,14 +244,14 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     }
 
     override fun dumpRecent(tag: String) {
-        runCatching { encoder.submit(Runnable {}).get(DUMP_WAIT_MS, TimeUnit.MILLISECONDS) }
+        runCatching { encoder.submit(Runnable {}).get(DUMP_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
         val frames = synchronized(this) { ring.toList() }
         if (frames.isEmpty()) return
         val now = MonotonicClock.nowMs()
-        runCatching { dir.mkdirs() }
+        ignoreErrors { dir.mkdirs() }
         for (f in frames) {
             val name = f.tag ?: safeTag(String.format(Locale.US, "%s_%+.2fs", tag, (f.monoMs - now) / 1000.0))
-            runCatching { File(dir, fileName(f.seq, f.time, name)).writeBytes(f.jpeg) }
+            ignoreErrors { File(dir, fileName(f.seq, f.time, name)).writeBytes(f.jpeg) }
         }
     }
 
@@ -278,7 +259,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         if (img == null) return
         val safe = safeTag(tag)
         val (n, time) = synchronized(this) { ++seq to timeFmt.format(Date()) }
-        runCatching {
+        ignoreErrors {
             val jpeg = encodeDirect(img)
             dir.mkdirs()
             File(dir, fileName(n, time, safe)).writeBytes(jpeg)
@@ -298,7 +279,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
 
     private fun enqueue(n: Int, monoMs: Long, tag: String?, img: Img): String {
         val time = timeFmt.format(Date())
-        runCatching {
+        ignoreErrors {
             encoder.execute {
                 val jpeg = runCatching { encode(img) }.getOrNull() ?: return@execute
                 synchronized(this) {
@@ -345,7 +326,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         var bmp = encBmp
         if (bmp == null || bmp.width != w || bmp.height != h || bmp.isRecycled) {
             bmp?.recycle()
-            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bmp = createBitmap(w, h)
             encBmp = bmp
         }
         bmp.setPixels(px, 0, w, 0, 0, w, h)
@@ -355,7 +336,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     }
 
     fun close() {
-        runCatching {
+        ignoreErrors {
             encoder.submit {
                 encBmp?.recycle()
                 encBmp = null
@@ -417,7 +398,7 @@ class AndroidBotLog(
     @Synchronized
     fun close() {
         closed = true
-        runCatching { writer?.close() }
+        ignoreErrors { writer?.close() }
         writer = null
     }
 
@@ -429,7 +410,7 @@ class AndroidBotLog(
             if (flush || closed) w.flush()
             if (closed) { w.close(); writer = null }
         } catch (e: java.io.IOException) {
-            runCatching { writer?.close() }
+            ignoreErrors { writer?.close() }
             writer = null
         }
     }

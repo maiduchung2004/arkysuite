@@ -159,7 +159,7 @@ class CaptureFrameSource : FrameSource {
     fun pause() {
         synchronized(lock) {
             active = false
-            runCatching { vd?.surface = null }
+            ignoreErrors { vd?.surface = null }
             dropFrame()
             reader?.let { drainReader(it) }
             bgr = ByteArray(0)
@@ -170,28 +170,28 @@ class CaptureFrameSource : FrameSource {
     private fun drainReader(r: ImageReader) {
         while (true) {
             val img = try { r.acquireNextImage() } catch (_: Exception) { null } ?: break
-            runCatching { img.close() }
+            ignoreErrors { img.close() }
         }
     }
 
     fun release() {
         synchronized(lock) {
             active = false
-            runCatching { vd?.release() }
+            ignoreErrors { vd?.release() }
             vd = null
             dropFrame()
-            runCatching { reader?.close() }
+            ignoreErrors { reader?.close() }
             reader = null
             val p = projection
             projection = null
-            runCatching { p?.stop() }
+            ignoreErrors { p?.stop() }
             bgr = ByteArray(0)
             row = ByteArray(0)
         }
     }
 
     private fun dropFrame() {
-        runCatching { image?.close() }
+        ignoreErrors { image?.close() }
         image = null
         buf = null
         hasFrame = false
@@ -302,7 +302,7 @@ class CaptureFrameSource : FrameSource {
                 hasFrame = true
                 frameFresh = true
             } catch (e: IllegalStateException) {
-                runCatching { next.close() }
+                ignoreErrors { next.close() }
                 buf = null
             }
         }

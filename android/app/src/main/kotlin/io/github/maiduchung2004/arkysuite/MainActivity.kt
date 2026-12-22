@@ -12,10 +12,8 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
@@ -31,7 +29,6 @@ import android.text.TextUtils
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.text.style.ReplacementSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -52,8 +49,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.withTranslation
+import androidx.core.graphics.createBitmap
 import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -187,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             uri == null -> BugReport.openIssue(this)
             zip != null -> BugReport.saveTo(this, zip, uri)
             else -> {
-                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                ignoreErrors { DocumentsContract.deleteDocument(contentResolver, uri) }
                 BugReport.openIssue(this)
             }
         }
@@ -631,7 +629,7 @@ class MainActivity : AppCompatActivity() {
         if (ValueAnimator.areAnimatorsEnabled() && decor.width > 0 && decor.height > 0) {
             themeTransitionBitmap?.takeUnless { it.isRecycled }?.recycle()
             themeTransitionBitmap = runCatching {
-                Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                createBitmap(decor.width, decor.height).also { bmp ->
                     decor.draw(Canvas(bmp))
                 }
             }.getOrNull()
@@ -761,66 +759,6 @@ class MainActivity : AppCompatActivity() {
         pm.show()
     }
 
-    private fun showLanguageDialog() {
-        val cur = Strings.appLang(this)
-        val codes = arrayOf("system", "en", "vi")
-        val labels = arrayOf(getString(R.string.lang_system), getString(R.string.lang_en), getString(R.string.lang_vi))
-        val idx = codes.indexOf(cur).coerceAtLeast(0)
-        val dlg = AlertDialog.Builder(this)
-            .setTitle(R.string.menu_language)
-            .setSingleChoiceItems(labels, idx) { d, which ->
-                d.dismiss()
-                Prefs.setLanguage(this, codes[which])
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .create()
-        dlg.create()
-        dlg.findViewById<View>(androidx.appcompat.R.id.titleDividerNoCustom)?.visibility = View.GONE
-        dlg.listView?.let {
-            it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, -Ui.dp(this, 6f))
-            it.overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        dlg.show()
-        dlg.listView?.scrollIndicators = 0
-    }
-
-    private fun showUsageStatsDialog() {
-        val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 24f), 0)
-        }
-        col.addView(Ui.body(this, getString(R.string.usage_stats_desc)), Ui.matchWrap())
-        col.addView(Ui.note(this, getString(R.string.usage_stats_details)), Ui.matchWrap(Ui.dp(this, 12f)))
-        scroll.addView(col)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.menu_usage_stats)
-            .setView(scroll)
-            .setPositiveButton(R.string.btn_turn_on) { _, _ -> UsageStats.setEnabled(this, true) }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
-    private fun showSupportDialog() {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 14f), Ui.dp(this@MainActivity, 24f), 0)
-        }
-        col.addView(ImageView(this).apply {
-            setImageResource(R.drawable.donate_qr)
-            adjustViewBounds = true
-            contentDescription = getString(R.string.menu_support)
-        }, LinearLayout.LayoutParams(Ui.dp(this, 240f), ViewGroup.LayoutParams.WRAP_CONTENT))
-        col.addView(Ui.note(this, getString(R.string.support_qr_hint)).apply { gravity = Gravity.CENTER_HORIZONTAL },
-            Ui.matchWrap(Ui.dp(this, 12f)))
-        AlertDialog.Builder(this)
-            .setTitle(R.string.menu_support)
-            .setView(col)
-            .setNegativeButton(R.string.btn_close, null)
-            .show()
-    }
-
     private fun checkUpdates(manual: Boolean) {
         if (manual) Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
         UpdateChecker.checkAsync(this, manual) { res ->
@@ -836,29 +774,6 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT).show()
             }
         }
-    }
-
-    private fun offerUpdate() {
-        val found = Prefs.foundUpdate(this)
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.update_available, found?.first ?: ""))
-            .setMessage(R.string.update_install_note)
-            .setPositiveButton(R.string.btn_download) { _, _ ->
-                UpdateChecker.openUrl(this, found?.second ?: UpdateChecker.RELEASES_URL)
-            }
-            .setNeutralButton(R.string.btn_install_help) { _, _ ->
-                UpdateChecker.openUrl(this, getString(R.string.install_help_url))
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
-    private fun offerDownloadPage(msgRes: Int) {
-        AlertDialog.Builder(this)
-            .setMessage(msgRes)
-            .setPositiveButton(R.string.btn_download) { _, _ -> UpdateChecker.openUrl(this, UpdateChecker.RELEASES_URL) }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
     }
 
     private fun renderTab() {
@@ -1033,7 +948,7 @@ class MainActivity : AppCompatActivity() {
                         if (runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }.isSuccess) {
                             Prefs.setAutoDnd(this@MainActivity, true)
                         } else {
-                            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                            ignoreErrors { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                         }
                     } else {
                         Prefs.setAutoDnd(this@MainActivity, on)
@@ -1063,33 +978,14 @@ class MainActivity : AppCompatActivity() {
         contentCol.addView(cfg, Ui.matchWrap(Ui.dp(this, 8f)))
     }
 
-    private fun confirmClearHistory(tool: Tool) {
-        val dlg = AlertDialog.Builder(this)
-            .setMessage(R.string.msg_clear_history)
-            .setPositiveButton(R.string.btn_delete) { _, _ ->
-                RunFiles.clearHistory(this, tool)
-                shownRunId = null
-                Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
-                renderTab()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Ui.color(this, R.color.err_red))
+    private fun clearHistoryAction(tool: Tool) = confirmClearHistory(tool) {
+        shownRunId = null
+        renderTab()
     }
 
-    private fun confirmDeleteDiagnostics() {
-        val dlg = AlertDialog.Builder(this)
-            .setMessage(R.string.msg_delete_diag)
-            .setPositiveButton(R.string.btn_delete) { _, _ ->
-                RunFiles.deleteDiagnostics(this)
-                BugReport.deleteSavedCopies(this)
-                shownRunId = null
-                Toast.makeText(this, R.string.diag_deleted, Toast.LENGTH_SHORT).show()
-                renderTab()
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Ui.color(this, R.color.err_red))
+    private fun deleteDiagnosticsAction() = confirmDeleteDiagnostics {
+        shownRunId = null
+        renderTab()
     }
 
     private fun shopSettingsCard(s: io.github.maiduchung2004.arkysuite.core.bot.Settings): LinearLayout {
@@ -1173,7 +1069,7 @@ class MainActivity : AppCompatActivity() {
         val refreshRow = Ui.row(this)
         refreshRow.addView(Ui.body(this, getString(R.string.lim_max_refreshes)), Ui.weight())
         val estimate = Ui.note(this, "").apply {
-            getDrawable(R.drawable.ic_item_skystone)?.let { icon ->
+            AppCompatResources.getDrawable(this@MainActivity, R.drawable.ic_item_skystone)?.let { icon ->
                 val height = Ui.dp(this@MainActivity, 18f)
                 val width = (height.toFloat() * icon.intrinsicWidth / icon.intrinsicHeight).roundToInt()
                 icon.setBounds(0, 0, width, height)
@@ -1645,10 +1541,10 @@ class MainActivity : AppCompatActivity() {
         }, Ui.matchWrap())
         val actions = Ui.row(this)
         if (rows.isNotEmpty()) {
-            actions.addView(dangerButton(getString(R.string.btn_clear_history)) { confirmClearHistory(tool) },
+            actions.addView(dangerButton(getString(R.string.btn_clear_history)) { clearHistoryAction(tool) },
                 Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
         }
-        actions.addView(dangerButton(getString(R.string.btn_delete_diag)) { confirmDeleteDiagnostics() }, Ui.weight())
+        actions.addView(dangerButton(getString(R.string.btn_delete_diag)) { deleteDiagnosticsAction() }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
         }
@@ -1993,29 +1889,5 @@ class MainActivity : AppCompatActivity() {
         private const val FORGE_SAMPLE = "999.5"
         @Volatile
         private var themeTransitionBitmap: Bitmap? = null
-    }
-}
-
-private class CenteredIconSpan(private val icon: Drawable, private val box: Int, private val lead: Int,
-                               private val gap: Int) : ReplacementSpan() {
-    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
-        if (fm != null) {
-            val p = paint.fontMetricsInt
-            val extra = (icon.bounds.height() - (p.descent - p.ascent)).coerceAtLeast(0)
-            fm.ascent = p.ascent - extra / 2
-            fm.descent = p.descent + (extra - extra / 2)
-            fm.top = minOf(p.top, fm.ascent)
-            fm.bottom = maxOf(p.bottom, fm.descent)
-        }
-        return lead + box + gap
-    }
-
-    override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int,
-                      bottom: Int, paint: Paint) {
-        val p = paint.fontMetricsInt
-        val centerY = y + (p.ascent + p.descent) / 2f
-        canvas.withTranslation(x + lead + (box - icon.bounds.width()) / 2f, centerY - icon.bounds.height() / 2f) {
-            icon.draw(this)
-        }
     }
 }

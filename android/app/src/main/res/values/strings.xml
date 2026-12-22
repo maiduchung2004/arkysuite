@@ -158,7 +158,6 @@
     <string name="state_expanded">Expanded</string>
     <string name="state_collapsed">Collapsed</string>
     <string name="state_granted">Allowed</string>
-    <string name="state_needed">Not allowed yet</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="sec_advanced">Advanced</string>

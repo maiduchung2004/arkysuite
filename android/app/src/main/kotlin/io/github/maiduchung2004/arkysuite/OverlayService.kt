@@ -268,7 +268,7 @@ class OverlayService : Service(), PanelView.Listener {
                     when (Prefs.tool(this)) {
                         Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
                         Tool.SECRET_SHOP -> AssetsCache.preload()
-                        Tool.REPEAT_BATTLE -> Thread({ runCatching { BattleAssets.shared } }, "arkysuite-assets").start()
+                        Tool.REPEAT_BATTLE -> Thread({ ignoreErrors { BattleAssets.shared } }, "arkysuite-assets").start()
                     }
                     completeStart(OverlayStartOutcome.OPENED)
                 }
@@ -306,7 +306,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun updateNotification(stopNow: Boolean) {
         if (!running || shuttingDown) return
-        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(stopNow)) }
+        ignoreErrors { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(stopNow)) }
     }
 
     private fun notification(stopNow: Boolean): Notification {
@@ -340,7 +340,7 @@ class OverlayService : Service(), PanelView.Listener {
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_RESULT_ID, n) }
+        ignoreErrors { getSystemService(NotificationManager::class.java).notify(NOTIF_RESULT_ID, n) }
     }
 
     private fun setUpWindowContext() {
@@ -390,7 +390,7 @@ class OverlayService : Service(), PanelView.Listener {
         if (nextFlags == p.flags && nextBright == p.screenBrightness) return
         p.flags = nextFlags
         p.screenBrightness = nextBright
-        runCatching { wm?.updateViewLayout(v, p) }
+        ignoreErrors { wm?.updateViewLayout(v, p) }
     }
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
@@ -470,7 +470,7 @@ class OverlayService : Service(), PanelView.Listener {
         panelAttached = false
         val v = panel ?: return
         panel = null
-        runCatching { wm?.removeViewImmediate(v) }
+        ignoreErrors { wm?.removeViewImmediate(v) }
     }
 
     private fun clampPanel(save: Boolean) {
@@ -481,7 +481,7 @@ class OverlayService : Service(), PanelView.Listener {
         val a = allowed ?: IntRect(0, 0, cap.displayW, cap.displayH)
         p.x = p.x.coerceIn(a.x, maxOf(a.x, a.x + a.w - pw))
         p.y = p.y.coerceIn(a.y, maxOf(a.y, a.y + a.h - ph))
-        runCatching { wm?.updateViewLayout(v, p) }
+        ignoreErrors { wm?.updateViewLayout(v, p) }
         if (save) Prefs.savePanelPos(this, p.x, p.y)
         main.postDelayed({ updatePanelRect() }, 120)
     }
@@ -563,7 +563,7 @@ class OverlayService : Service(), PanelView.Listener {
             else -> placeInZone(v, p, g, ShopLayout.PANEL_SAFE_ZONE, inwardRound = false, fitBubble = false)
         }
         if (fh > cap.gameH) p.y = 0
-        runCatching { wm?.updateViewLayout(v, p) }
+        ignoreErrors { wm?.updateViewLayout(v, p) }
     }
 
     private fun placeInZone(
@@ -591,7 +591,7 @@ class OverlayService : Service(), PanelView.Listener {
         val p = lp ?: return
         if (!done) {
             p.x += dx; p.y += dy
-            runCatching { wm?.updateViewLayout(v, p) }
+            ignoreErrors { wm?.updateViewLayout(v, p) }
             main.post { updatePanelRect(check = false) }
         } else {
             val idle = state == State.IDLE || state == State.DONE || state == State.FAILED
@@ -719,7 +719,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun enableDndIfWanted() {
         if (!Prefs.autoDnd(this)) return
-        runCatching {
+        ignoreErrors {
             val nm = getSystemService(NotificationManager::class.java) ?: return
             if (!nm.isNotificationPolicyAccessGranted) return
             val cur = nm.currentInterruptionFilter
@@ -733,7 +733,7 @@ class OverlayService : Service(), PanelView.Listener {
     private fun restoreDnd() {
         val prev = dndPrevFilter ?: return
         dndPrevFilter = null
-        runCatching {
+        ignoreErrors {
             val nm = getSystemService(NotificationManager::class.java) ?: return
             if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(prev)
         }
@@ -742,7 +742,7 @@ class OverlayService : Service(), PanelView.Listener {
     private fun startSession() {
         val cap = capture ?: return
         if (!canStart()) return
-        runCatching { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_RESULT_ID) }
+        ignoreErrors { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_RESULT_ID) }
         enableDndIfWanted()
         sessionActive = true
         val tool = Prefs.tool(this)
@@ -899,7 +899,7 @@ class OverlayService : Service(), PanelView.Listener {
         }
         Prefs.setLastRun(this, tool, if (outcome == null) reasonText
             else Strings.lastRunText(outcome.summaryParts, outcome.duration, reasonText))
-        runCatching { RunFiles.pruneRuns(this) }
+        ignoreErrors { RunFiles.pruneRuns(this) }
         val end = outcome?.endView?.invoke(reason, args) ?: emptyEnd(reason, args)
         main.post { onSessionEnd(end) }
     }
@@ -955,7 +955,7 @@ class OverlayService : Service(), PanelView.Listener {
                         NumFmt.number((stats.bought[Item.FRIENDSHIP] ?: 0).toLong()))),
                 duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.SECRET_SHOP, r, a, stats, limits, null) },
-                writeHistory = { r -> runCatching { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
+                writeHistory = { r -> ignoreErrors { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
             )
         }
     }
@@ -1006,7 +1006,7 @@ class OverlayService : Service(), PanelView.Listener {
                         NumFmt.number(stats.requests.toLong()))),
                 duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.IDLE_FORGE, r, a, null, null, stats) },
-                writeHistory = { r -> runCatching { RunFiles.appendForgeHistory(this, runId, stats, r.key) } },
+                writeHistory = { r -> ignoreErrors { RunFiles.appendForgeHistory(this, runId, stats, r.key) } },
             )
         }
     }
@@ -1046,7 +1046,7 @@ class OverlayService : Service(), PanelView.Listener {
                     NumFmt.number(stats.leif.toLong()))),
                 duration = Strings.duration(ui, elapsedMs),
                 endView = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, stats) },
-                writeHistory = { r -> runCatching { RunFiles.appendBattleHistory(this, runId, stats, r.key, elapsedMs) } },
+                writeHistory = { r -> ignoreErrors { RunFiles.appendBattleHistory(this, runId, stats, r.key, elapsedMs) } },
             )
         }
     }
@@ -1272,7 +1272,7 @@ class OverlayService : Service(), PanelView.Listener {
             return
         }
         Thread {
-            runCatching { t?.join(JOIN_MS) }
+            ignoreErrors { t?.join(JOIN_MS) }
             main.post { finishService() }
         }.start()
     }
@@ -1282,17 +1282,17 @@ class OverlayService : Service(), PanelView.Listener {
         finished = true
         restoreDnd()
         TapService.lostListeners.remove(a11yLost)
-        if (screenReceiverOn) { runCatching { unregisterReceiver(screenReceiver) }; screenReceiverOn = false }
-        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
-        if (configCallbacksOn) { runCatching { windowCtx?.unregisterComponentCallbacks(configCallbacks) }; configCallbacksOn = false }
+        if (screenReceiverOn) { ignoreErrors { unregisterReceiver(screenReceiver) }; screenReceiverOn = false }
+        ignoreErrors { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
+        if (configCallbacksOn) { ignoreErrors { windowCtx?.unregisterComponentCallbacks(configCallbacks) }; configCallbacksOn = false }
         removePanel()
         shuttingDown = true
         val p = projection
         projection = null
-        runCatching { p?.unregisterCallback(projectionCallback) }
+        ignoreErrors { p?.unregisterCallback(projectionCallback) }
         capture?.release()
         capture = null
-        runCatching { p?.stop() }
+        ignoreErrors { p?.stop() }
         panelAttached = false
         running = false
         closing = false
@@ -1364,7 +1364,7 @@ private class LazyAssetCache<T : Any>(private val loader: () -> T) {
     fun get(): T = value ?: synchronized(this) { value ?: loader().also { value = it } }
 
     fun preload() {
-        if (value == null) Thread({ runCatching { get() } }, "arkysuite-assets").start()
+        if (value == null) Thread({ ignoreErrors { get() } }, "arkysuite-assets").start()
     }
 }
 
