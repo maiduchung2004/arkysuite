@@ -871,7 +871,7 @@ def have_frames():
     return all(frame_path(src, stem, '960x540').exists() for src, stem, _ in CROPS.values())
 
 
-@unittest.skipUnless(have_frames(), 'calib frames (auto-labyrinth/calib, e7-tools/calib/game_common) missing')
+@unittest.skipUnless(have_frames(), 'calib frames (auto-labyrinth/calib, arkysuite/calib/game_common) missing')
 class FrameLayoutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

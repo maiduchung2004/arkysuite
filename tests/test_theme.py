@@ -1,7 +1,7 @@
 """Bảng màu (shared/theme.py): màu gốc khớp bản Android (android/app/src/main/res/values{,-night}/colors.xml) và mọi cặp
 chữ / nền mà PC vẽ đủ độ tương phản (chữ >= 4.5:1, viền ô và vòng >= 3:1; WCAG 2.1 1.4.3 / 1.4.11). Đổi một màu gốc mà
 làm chữ khó đọc, hoặc chỉ đổi một bên PC / Android, thì test báo đúng cặp đó.
-Chỉ dùng thư viện có sẵn. Chạy: python tests/test_theme.py (từ thư mục e7-tools); tests/run_tests.py cũng chạy file này."""
+Chỉ dùng thư viện có sẵn. Chạy: python tests/test_theme.py (từ thư mục arkysuite); tests/run_tests.py cũng chạy file này."""
 import os
 import re
 import sys

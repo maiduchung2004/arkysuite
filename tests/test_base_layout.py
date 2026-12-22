@@ -1,7 +1,7 @@
 """Bố cục khung chuẩn dùng chung (shared/base_layout.py): to_base, layout, shift_reg / shift_pt và quy đổi điểm bấm
 BaseEmuWindow._to_device trên 16:9, máy tính bảng (4:3, 16:10) và điện thoại rộng (20:9, 21:9).
 Test thuần: ảnh numpy dựng sẵn, AdbGame giả (không gọi adb, không chụp màn hình thật).
-Chạy: python -m unittest tests.test_base_layout (từ thư mục e7-tools); tests/run_tests.py cũng chạy file này."""
+Chạy: python -m unittest tests.test_base_layout (từ thư mục arkysuite); tests/run_tests.py cũng chạy file này."""
 import os
 import sys
 import unittest
