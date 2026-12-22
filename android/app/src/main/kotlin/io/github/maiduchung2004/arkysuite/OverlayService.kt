@@ -128,15 +128,22 @@ class OverlayService : Service(), PanelView.Listener {
     private var screenReceiverOn = false
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            if (i?.action == Intent.ACTION_SCREEN_OFF) {
+            if (!shuttingDown && i?.action == Intent.ACTION_SCREEN_OFF) {
                 capture?.stopReason = StopReason.SCREEN_OFF
                 shutdown(Strings.stop(ui, StopReason.SCREEN_OFF), StopReason.SCREEN_OFF)
             }
         }
     }
 
+    private var connectionId = 0L
+    private var finished = false
     private val a11yLost = Runnable {
-        main.post { if (!shuttingDown) shutdown(ui.getString(R.string.a11y_lost), StopReason.TAP_FAILED) }
+        if (!shuttingDown) {
+            val reason = StopReason.A11Y_DISCONNECTED
+            externalReason = reason
+            capture?.stopReason = reason
+            shutdown(null, reason)
+        }
     }
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -217,7 +224,13 @@ class OverlayService : Service(), PanelView.Listener {
             ACTION_START -> {
                 // 1. Foreground first (within 5 s, before getMediaProjection).
                 startInForeground()
-                if (running) {
+                if (running || shuttingDown) {
+                    return START_NOT_STICKY
+                }
+                connectionId = intent.getLongExtra(EXTRA_CONNECTION, 0L)
+                if (!TapService.connected(connectionId)) {
+                    Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+                    finishService()
                     // A second consent while the overlay runs: keep the running one; the new token is never used.
                     return START_NOT_STICKY
                 }
@@ -258,6 +271,10 @@ class OverlayService : Service(), PanelView.Listener {
                     ContextCompat.RECEIVER_NOT_EXPORTED)
                 screenReceiverOn = true
                 TapService.lostListeners.add(a11yLost)
+                if (!TapService.connected(connectionId)) {
+                    a11yLost.run()
+                    return START_NOT_STICKY
+                }
                 A11yForegroundGate.reload(this)
                 when (Prefs.tool(this)) {
                     Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
@@ -591,8 +608,15 @@ class OverlayService : Service(), PanelView.Listener {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
+    private fun canStart(): Boolean {
+        if (shuttingDown || sessionThread != null) return false
+        if (TapService.connected(connectionId)) return true
+        panel?.setMessage(ui.getString(R.string.err_a11y_disconnected))
+        return false
+    }
+
     override fun onStart() {
-        if (sessionThread != null) return
+        if (!canStart()) return
         if (Prefs.tool(this) == Tool.IDLE_FORGE) {
             // Idle Forge has no purchase settings to check: only the risk notice.
             if (!Prefs.riskAccepted(this)) {
@@ -729,6 +753,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun startSession() {
         val cap = capture ?: return
+        if (!canStart()) return
         runCatching { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_RESULT_ID) }
         enableDndIfWanted()
         sessionActive = true
@@ -781,7 +806,7 @@ class OverlayService : Service(), PanelView.Listener {
     /** Run [block] on the main thread and wait for it (bot thread only). */
     private fun onMain(block: () -> Unit) {
         val latch = CountDownLatch(1)
-        main.post { try { block() } finally { latch.countDown() } }
+        main.post { try { if (!shuttingDown) block() } finally { latch.countDown() } }
         latch.await(3, TimeUnit.SECONDS)
     }
 
@@ -803,74 +828,88 @@ class OverlayService : Service(), PanelView.Listener {
         var args: List<String> = emptyList()
         var outcome: ToolOutcome? = null
         try {
-            cap.needHudAlt = needHudAlt
-            cap.wideAnchors = wideAnchors
-            cap.relockOnChange = relockOnChange
-            cap.onSlowGrab = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [slow] capture=${ms}ms") }
-            cap.resetGeometry()
-            cap.panelRect = null
-            cap.resume()
-            onMain { panel?.visibility = View.INVISIBLE }
-            Thread.sleep(HIDE_SETTLE_MS)
-            traceCapture(log, cap, tool, settingsTrace)
-            val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
-            cap.lockGeometry(g)
-            log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
-            onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
-            Thread.sleep(PLACE_SETTLE_MS)
-            onMain { updatePanelRect() }
-            if (state == State.STOPPING) throw StopEarly()
-            val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate), A11yForegroundGate, touchWatch,
-                MonotonicClock, ThreadSleeper, log, diag)
-            if (state == State.STOPPING) throw StopEarly()
-            outcome = body(g, io)
-            reason = outcome.reason
-            args = outcome.args
-        } catch (e: StopEarly) {
-            reason = StopReason.USER
-            log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
-        } catch (e: BotError) {
-            reason = e.reason; args = e.args
-            log.log(LogEvent(e.reason.key, e.args, Level.ERROR, MonotonicClock.wallMs()))
-        } catch (e: InterruptedException) {
-            reason = StopReason.USER
-        } catch (e: Throwable) {
-            reason = StopReason.UNEXPECTED; args = listOf(e.toString())
-            log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-            log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(4000))
-        } finally {
-            cap.onSlowGrab = null
-            cap.unlockGeometry()
-            cap.panelRect = null
-            cap.wideAnchors = emptyMap()
-            cap.relockOnChange = false
-            cap.needHudAlt = true
-        }
-        externalReason?.let { if (it != reason && reason == StopReason.USER) reason = it }
-        if (reason.isError) {
-            log.line(MonotonicClock.wallMs(), "TRACE",
-                "(trace) foreground top=${TapService.topPackage}/${TapService.topClass}")
-            val wins = TapService.recentEvents()
-            if (wins.isNotEmpty()) {
-                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) recent_windows: ${wins.joinToString(" | ")}")
+            try {
+                if (state == State.STOPPING) throw StopEarly()
+                cap.needHudAlt = needHudAlt
+                cap.wideAnchors = wideAnchors
+                cap.relockOnChange = relockOnChange
+                cap.onSlowGrab = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [slow] capture=${ms}ms") }
+                cap.resetGeometry()
+                cap.panelRect = null
+                cap.resume()
+                onMain { panel?.visibility = View.INVISIBLE }
+                Thread.sleep(HIDE_SETTLE_MS)
+                traceCapture(log, cap, tool, settingsTrace)
+                val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
+                if (state == State.STOPPING) throw StopEarly()
+                cap.lockGeometry(g)
+                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
+                onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
+                Thread.sleep(PLACE_SETTLE_MS)
+                onMain { updatePanelRect() }
+                if (state == State.STOPPING) throw StopEarly()
+                val io = BotIO(cap, AccessibilityTapper(A11yForegroundGate, connectionId), A11yForegroundGate, touchWatch,
+                    MonotonicClock, ThreadSleeper, log, diag)
+                if (state == State.STOPPING) throw StopEarly()
+                outcome = body(g, io)
+                reason = outcome.reason
+                args = outcome.args
+            } catch (e: StopEarly) {
+                reason = StopReason.USER
+                if (externalReason == null) log.log(LogEvent(reason.key, emptyList(), Level.DONE, MonotonicClock.wallMs()))
+            } catch (e: BotError) {
+                reason = e.reason; args = e.args
+                log.log(LogEvent(e.reason.key, e.args, Level.ERROR, MonotonicClock.wallMs()))
+            } catch (e: InterruptedException) {
+                reason = StopReason.USER
+            } catch (e: Throwable) {
+                reason = StopReason.UNEXPECTED; args = listOf(e.toString())
+                log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
+                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(4000))
+            } finally {
+                cap.onSlowGrab = null
+                cap.unlockGeometry()
+                cap.panelRect = null
+                cap.wideAnchors = emptyMap()
+                cap.relockOnChange = false
+                cap.needHudAlt = true
             }
-            if (diagnoseFrame != null) {
-                cap.lastNormFrame()?.let { im ->
-                    runCatching { diagnoseFrame(im) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { d ->
-                        log.line(MonotonicClock.wallMs(), "TRACE",
-                            "(trace) [diag] ${reason.key} frame=${im.width}x${im.height} $d")
-                    }
+            externalReason?.let {
+                if (reason == StopReason.USER) {
+                    reason = it
+                    args = emptyList()
+                    log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
                 }
             }
-            diag.saveNow(cap.rawSnapshot(), "raw_${reason.key}")
+            if (reason.isError) {
+                log.line(MonotonicClock.wallMs(), "TRACE",
+                    "(trace) foreground top=${TapService.topPackage}/${TapService.topClass}")
+                val wins = TapService.recentEvents()
+                if (wins.isNotEmpty()) {
+                    log.line(MonotonicClock.wallMs(), "TRACE", "(trace) recent_windows: ${wins.joinToString(" | ")}")
+                }
+                if (reason == StopReason.A11Y_DISCONNECTED || externalReason == StopReason.A11Y_DISCONNECTED) {
+                    val stage = if (outcome == null) "startup" else "bot"
+                    log.line(MonotonicClock.wallMs(), "TRACE", "(trace) accessibility=disconnected tool=$tool stage=$stage")
+                }
+                if (reason != StopReason.A11Y_DISCONNECTED && diagnoseFrame != null) {
+                    cap.lastNormFrame()?.let { im ->
+                        runCatching { diagnoseFrame(im) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { d ->
+                            log.line(MonotonicClock.wallMs(), "TRACE",
+                                "(trace) [diag] ${reason.key} frame=${im.width}x${im.height} $d")
+                        }
+                    }
+                }
+                if (reason != StopReason.A11Y_DISCONNECTED) diag.saveNow(cap.rawSnapshot(), "raw_${reason.key}")
+            }
+            cap.pause()
+            if (outcome != null) {
+                log.line(MonotonicClock.wallMs(), "DONE", Strings.summaryLine(outcome.summaryParts, outcome.duration))
+                outcome.writeHistory(reason)
+            }
+        } finally {
+            try { log.close() } finally { diag.close() }
         }
-        cap.pause()
-        if (outcome != null) {
-            log.line(MonotonicClock.wallMs(), "DONE", Strings.summaryLine(outcome.summaryParts, outcome.duration))
-            outcome.writeHistory(reason)
-        }
-        log.close()
-        diag.close()
         val reasonText = Strings.stop(ui, reason, args)
         if (io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.isReportableStop(reason)) {
             Prefs.setPendingErrorReport(this, tool, reasonText)
@@ -1074,6 +1113,18 @@ class OverlayService : Service(), PanelView.Listener {
         forgeBot = null
         battleBot = null
         allowed = null
+        if (shuttingDown) {
+            if (reason.isError && !finished) {
+                val message = Strings.stop(ui, reason, end.args)
+                if (externalReason == StopReason.A11Y_DISCONNECTED) {
+                    val brief = if (reason == StopReason.A11Y_DISCONNECTED) ui.getString(R.string.msg_a11y_interrupted) else message
+                    Toast.makeText(ui, brief, Toast.LENGTH_LONG).show()
+                }
+                postResult(true, message)
+                if (Prefs.load(this).soundEnabled) SoundAlert.play(this, true)
+            }
+            return
+        }
         state = if (reason.isError) State.FAILED else State.DONE
         setKeepScreenOn(false)
         lastEnd = end
@@ -1241,10 +1292,12 @@ class OverlayService : Service(), PanelView.Listener {
     private fun shutdown(userMessage: String?, reason: StopReason?) {
         if (shuttingDown) return
         shuttingDown = true
+        closing = true
         externalReason = reason
         stopSessionNow()
-        if (userMessage != null) {
-            Prefs.setLastRun(this, if (sessionThread != null) sessionTool else Prefs.tool(this), userMessage)
+        if (reason == StopReason.A11Y_DISCONNECTED) {
+            if (sessionThread == null) Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+        } else if (userMessage != null) {
             Toast.makeText(ui, ui.getString(R.string.app_name) + ": " + userMessage, Toast.LENGTH_LONG).show()
         }
         val t = sessionThread
@@ -1255,6 +1308,8 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun finishService() {
+        if (finished) return
+        finished = true
         restoreDnd()
         TapService.lostListeners.remove(a11yLost)
         if (screenReceiverOn) { runCatching { unregisterReceiver(screenReceiver) }; screenReceiverOn = false }
@@ -1267,6 +1322,7 @@ class OverlayService : Service(), PanelView.Listener {
         capture = null
         projection = null
         running = false
+        closing = false
         sessionActive = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1291,6 +1347,7 @@ class OverlayService : Service(), PanelView.Listener {
         internal var settingsVisibility: ((Boolean) -> Unit)? = null
         const val ACTION_START = "io.github.maiduchung2004.arkysuite.START"
         const val ACTION_STOP = "io.github.maiduchung2004.arkysuite.STOP"
+        const val EXTRA_CONNECTION = "connection_id"
         const val EXTRA_CODE = "result_code"
         const val EXTRA_DATA = "result_data"
         private const val CHANNEL = "run"
@@ -1310,6 +1367,9 @@ class OverlayService : Service(), PanelView.Listener {
         private const val JOIN_MS = 15_000L
         private const val DISPLAY_CACHE_MS = 250L
         private const val DIM_BRIGHTNESS = 0.01f
+
+        @Volatile var closing = false
+            private set
 
         /** True while the overlay (capture + panel) is up. */
         @Volatile var running = false

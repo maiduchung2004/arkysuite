@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -55,13 +56,23 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        TapService.changeListeners.addIfAbsent(permissionsChanged)
         render()
+    }
+
+    private val permissionsChanged = Runnable {
+        if (steps[index] == Step.A11Y) render()
+    }
+
+    override fun onPause() {
+        TapService.changeListeners.remove(permissionsChanged)
+        super.onPause()
     }
 
     private fun done(s: Step): Boolean = when (s) {
         Step.RISK -> Perms.risk(this)
         Step.OVERLAY -> Perms.overlay(this)
-        Step.A11Y -> Perms.a11y(this)
+        Step.A11Y -> Perms.a11y()
         Step.NOTIF -> Perms.notifications(this) || Prefs.sp(this).getBoolean(Prefs.NOTIF_ASKED, false)
         Step.CAPTURE, Step.DONE -> false
     }
@@ -124,9 +135,23 @@ class OnboardingActivity : AppCompatActivity() {
                 checkAndNext(step)
             }
             Step.A11Y -> {
-                col.addView(Ui.title(this, getString(R.string.onb_title_a11y)))
-                col.addView(Ui.body(this, getString(R.string.onb_a11y)).apply { setTextColor(Ui.color(context, R.color.arky_muted)) })
-                a11yGuide(done(step))
+                when (TapService.state(this)) {
+                    AccessibilityState.OFF -> {
+                        col.addView(Ui.title(this, getString(R.string.onb_title_a11y)))
+                        col.addView(Ui.body(this, getString(R.string.onb_a11y)).apply { setTextColor(Ui.color(context, R.color.arky_muted)) })
+                        a11yGuide()
+                    }
+                    AccessibilityState.CONNECTED -> {
+                        col.addView(Ui.title(this, getString(R.string.state_a11y_connected)))
+                        col.addView(Ui.body(this, getString(R.string.perm_a11y)))
+                        status(true)
+                    }
+                    else -> {
+                        col.addView(Ui.title(this, getString(R.string.hint_a11y_disconnected)))
+                        col.addView(Ui.body(this, getString(R.string.guide_a11y_reconnect)))
+                        col.addView(Ui.button(this, getString(R.string.btn_open_a11y)) { openA11y() }, Ui.matchWrap(gap))
+                    }
+                }
                 checkAndNext(step)
             }
             Step.NOTIF -> {
@@ -165,20 +190,17 @@ class OnboardingActivity : AppCompatActivity() {
 
     private enum class Mark { DONE, NOW, LATER }
 
-    /** Accessibility guide (SPEC 8.4). Android 13+ blocks the switch of a sideloaded app ("Restricted setting"), so
-     *  there are three cards: try to turn it on, unblock it in App info, turn it on again. The marks follow which
-     *  settings screen the user opened from here; all are done once the service is on. Older Android: one card. */
-    private fun a11yGuide(enabled: Boolean) {
+    private fun a11yGuide() {
         if (Build.VERSION.SDK_INT < 33) {
-            col.addView(guideCard(1, if (enabled) Mark.DONE else Mark.NOW, R.string.guide_step_on_title,
+            col.addView(guideCard(1, Mark.NOW, R.string.guide_step_on_title,
                 R.string.guide_step_on_body, listOf(Kind.A11Y_ON), R.string.btn_open_a11y) { openA11y() },
                 Ui.matchWrap(Ui.dp(this, 12f)))
             return
         }
         val sp = Prefs.sp(this)
-        val tried = enabled || sp.getBoolean(Prefs.A11Y_GUIDE_TRIED, false)
-        val unblocked = enabled || (tried && sp.getBoolean(Prefs.A11Y_GUIDE_UNBLOCKED, false))
-        val marks = listOf(tried, unblocked, enabled)
+        val tried = sp.getBoolean(Prefs.A11Y_GUIDE_TRIED, false)
+        val unblocked = tried && sp.getBoolean(Prefs.A11Y_GUIDE_UNBLOCKED, false)
+        val marks = listOf(tried, unblocked, false)
         val now = marks.indexOfFirst { !it }
         fun mark(i: Int) = if (marks[i]) Mark.DONE else if (i == now) Mark.NOW else Mark.LATER
         val top = Ui.dp(this, 12f)

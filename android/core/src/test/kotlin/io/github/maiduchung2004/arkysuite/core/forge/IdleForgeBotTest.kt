@@ -26,6 +26,20 @@ import kotlin.random.Random
  * the wide phone layout and its lock).
  */
 class IdleForgeBotTest {
+    @Test fun lossBeforeOrDuringGameWaitStopsWithoutImages() {
+        for (immediate in listOf(true, false)) {
+            val g = FakeForge()
+            g.onTop = false
+            if (immediate) g.offTopPackage = ForegroundGate.NO_SERVICE
+            g.onSleep = { g.offTopPackage = ForegroundGate.NO_SERVICE }
+            val r = run(g, 3000)
+            assertEquals(StopReason.A11Y_DISCONNECTED, r.reason)
+            assertEquals(!immediate, g.hasLog("wait_forge_game"))
+            assertTrue(r.acts.isEmpty())
+            assertFalse("dump_error" in g.diagTags)
+        }
+    }
+
     /** A loop that never moves the fake clock would hang the build: fail instead. */
     @get:Rule
     val timeout: Timeout = Timeout.seconds(60)

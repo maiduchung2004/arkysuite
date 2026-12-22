@@ -67,6 +67,8 @@ Google Play Protect chặn mọi ứng dụng dùng dịch vụ **Trợ năng** 
   Protect** (không tắt được khi đang gọi điện), cài `Arkysuite.apk`, rồi bật lại ngay.
 - **Từ máy tính:** bật gỡ lỗi USB trên điện thoại, cắm vào máy tính và chạy `adb install -r Arkysuite.apk`.
 
+Nếu thấy **Trợ năng chưa kết nối**, vào **Cài đặt → Trợ năng → Arkysuite**. Bật dịch vụ nếu đang tắt. Nếu đã bật, hãy tắt rồi bật lại. Quay lại Arkysuite để kiểm tra trạng thái, mở lại bảng nổi nếu cần rồi tự bấm **Bắt đầu**. Nếu lỗi tái diễn, hãy kiểm tra giới hạn pin của Arkysuite.
+
 Từ Android 13 trở lên, nếu công tắc Trợ năng của Arkysuite bị mờ: **Thông tin ứng dụng** → dấu ba chấm (góc trên phải) → **Cho phép
 cài đặt bị hạn chế** (ứng dụng cũng hướng dẫn các bước này). Nếu ai đó đang gọi điện cho bạn mà bảo tắt Play Protect thì đó là lừa
 đảo: hãy cúp máy.

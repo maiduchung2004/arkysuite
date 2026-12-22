@@ -371,6 +371,49 @@ class ShopBotTest {
         assertEquals(m, 1, g.tapperCalls)
     }
 
+    @Test fun missingServiceBeforeFirstSwipeBlocksEvenStaleWindowRecovery() {
+        val g = FakeGame()
+        g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.BOTTOM
+        g.onTop = false
+        g.staleAway = true
+        g.topPkg = ForegroundGate.NO_SERVICE
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 2))
+        assertEquals(StopReason.A11Y_DISCONNECTED, reason)
+        assertEquals(g.gold, bot.stats.gold)
+        assertEquals(g.stone, bot.stats.skystone)
+        assertEquals(0, g.tapperCalls)
+        assertEquals(0, bot.stats.refreshes)
+        assertEquals(0L, bot.stats.goldSpent)
+        assertEquals(0, bot.stats.skystoneSpent)
+        assertFalse("dump_error" in g.diagTags)
+        assertEquals(1, g.logKeys().count { it == reason.key })
+    }
+
+    @Test fun lostServiceAtConfirmDoesNotRetryOrDoubleCount() {
+        for (name in confirmNames) for (result in TapResult.entries) {
+            val g = if (name == "buy_confirm") FakeGame(listOf(COVENANT, null, null, null, null, null)) else FakeGame()
+            g.tapResult = {
+                if (it != name) TapResult.COMPLETED else {
+                    g.onTop = false
+                    g.topPkg = ForegroundGate.NO_SERVICE
+                    g.onGrab = { throw BotError(StopReason.A11Y_DISCONNECTED) }
+                    result
+                }
+            }
+            val (bot, reason) = runBot(g, Limits(maxRefreshes = 2))
+            val expected = when {
+                result != TapResult.CANCELLED -> StopReason.A11Y_DISCONNECTED
+                name == "buy_confirm" -> StopReason.UNCERTAIN_BUY
+                else -> StopReason.UNCERTAIN_REFRESH
+            }
+            assertEquals(expected, reason)
+            assertEquals(1, g.count(name))
+            assertEquals(if (result == TapResult.NOT_SENT) 0 else 1, bot.stats.unverified)
+            assertEquals(bot.stats.unverified, if (name == "buy_confirm") bot.stats.bought[COVENANT] else bot.stats.refreshes)
+            assertEquals(result == TapResult.CANCELLED, "dump_error" in g.diagTags)
+        }
+    }
+
     // 12b: the accessibility service runs but has seen no window yet (after a reinstall)
     @Test fun gateNoSignalFromGame() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))

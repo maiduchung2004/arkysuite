@@ -127,13 +127,15 @@ class BattleBot(
     }
 
     private fun waitForGame() {
+        val top = io.gate.requireService()
         val since = now()
-        log("wait_battle_game", listOf(io.gate.topPackage() ?: "none"), Level.WARN)
+        log("wait_battle_game", listOf(top ?: "none"), Level.WARN)
         var token: Long? = null
         var seen = 0
         var nextLook = since + GAME_SEEN_EVERY
         try {
             while (!io.gate.gameOnTop()) {
+                io.gate.requireService()
                 if (gracefulFlag) throw StopRequested()
                 if (now() >= nextLook) {
                     nextLook = now() + GAME_SEEN_EVERY
@@ -147,6 +149,7 @@ class BattleBot(
                         seen = if (img != null && vision.gameVisible(img)) seen + 1 else 0
                         if (seen >= GAME_SEEN_FRAMES) {
                             seen = 0
+                            io.gate.requireService()
                             if (io.gate.confirmGame(t)) {
                                 trace("gate: battle visible in $GAME_SEEN_FRAMES frames under late window event: reopened")
                             }
@@ -227,6 +230,7 @@ class BattleBot(
             }
             trace("click $what (${bx.toInt()}, ${by.toInt()}) hold=${hold}ms -> $r")
             if (r != TapResult.NOT_SENT) return true
+            io.gate.requireService()
             if (io.gate.gameOnTop() && ++notSent >= 2) throw BotError(StopReason.TAP_FAILED)
         }
     }
@@ -769,7 +773,7 @@ class BattleBot(
             failed = true
         }
         endMs = now()
-        if (failed) io.diag.dumpRecent("error")
+        if (failed && reason != StopReason.A11Y_DISCONNECTED) io.diag.dumpRecent("error")
         log(reason.key, stopArgs, if (failed) Level.ERROR else Level.DONE)
         emit()
         return reason

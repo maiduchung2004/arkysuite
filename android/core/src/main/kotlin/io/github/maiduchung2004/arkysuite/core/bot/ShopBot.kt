@@ -187,8 +187,10 @@ class ShopBot(
     }
 
     private fun requireGameOnTop() {
-        if (!io.gate.gameOnTop() && !shopSeenUnderLateEvent()) {
-            val top = io.gate.topPackage()
+        if (!io.gate.gameOnTop()) {
+            io.gate.requireService()
+            if (shopSeenUnderLateEvent()) return
+            val top = io.gate.requireService()
             log("log_gate_blocked", listOf(top ?: "none"), Level.WARN)
             for (e in io.gate.recentEvents()) trace("window $e")
             throw BotError(if (top == ForegroundGate.NO_SIGNAL) StopReason.GAME_NO_SIGNAL else StopReason.GAME_NOT_ON_TOP)
@@ -207,10 +209,12 @@ class ShopBot(
             if (haltNow()) throw StopRequested()
             sleep(GAME_SEEN_EVERY)
             if (io.gate.gameOnTop()) return true                 // the game's own event came meanwhile
+            io.gate.requireService()
             if (io.gate.staleToken() != token) return false
             val img = try { io.frames.peek() } catch (e: BotError) { null } ?: return false
             if (!vision.isShop(img)) return false
         }
+        io.gate.requireService()
         if (!io.gate.confirmGame(token)) return false
         trace("gate: the shop shows in $GAME_SEEN_FRAMES frames under a late window event: reopened")
         return true
@@ -255,6 +259,7 @@ class ShopBot(
         requireGameOnTop()
         gestures++
         val r = io.tapper.tap(dx, dy, hold)
+        if (r == TapResult.NOT_SENT) io.gate.requireService()
         trace("tap ${b.name} base=(${f1(bx)}, ${f1(by)}) hold=${hold}ms -> $r")
         return r
     }
@@ -276,6 +281,7 @@ class ShopBot(
             val r = io.tapper.drag(a.first, a.second, b.second, durationMs)
             trace("swipe x=${f1(x)} y ${f1(y0)} -> ${f1(y1)} requested=${durationMs}ms elapsed=${now() - start}ms -> $r")
             if (r != TapResult.NOT_SENT) return
+            io.gate.requireService()
             if (it == 0) ready(vision::isShop)
         }
         throw BotError(StopReason.TAP_FAILED)
@@ -661,7 +667,12 @@ class ShopBot(
             TapResult.CANCELLED -> {
                 stats.unverified += 1
                 count()
-                val path = save(grab(), "${kind.key}_unverified")
+                val path = try {
+                    save(grab(), "${kind.key}_unverified")
+                } catch (e: BotError) {
+                    if (e.reason != StopReason.A11Y_DISCONNECTED) throw e
+                    "-"
+                }
                 if (kind == Kind.BUY) throw BotError(StopReason.UNCERTAIN_BUY, listOf(name ?: "", path), path)
                 throw BotError(StopReason.UNCERTAIN_REFRESH, listOf(path), path)
             }
@@ -1062,7 +1073,7 @@ class ShopBot(
             failed = true
         }
         // GAME_NOT_ON_TOP / GAME_NO_SIGNAL: the recent frames may show another app; do not dump them
-        if (failed && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
+        if (failed && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)

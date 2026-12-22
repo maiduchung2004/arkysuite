@@ -32,12 +32,33 @@ interface Tapper {
         if (x0 == x1) drag(x0, y0, y1, durationMs) else TapResult.NOT_SENT
 }
 
+enum class AccessibilityState {
+    CONNECTED, OFF, DISCONNECTED, UNKNOWN;
+
+    companion object {
+        fun resolve(connected: Boolean, enabled: () -> Boolean?): AccessibilityState {
+            if (connected) return CONNECTED
+            return when (enabled()) {
+                true -> DISCONNECTED
+                false -> OFF
+                null -> UNKNOWN
+            }
+        }
+    }
+}
+
 /** Whether Epic Seven is the foreground app (accessibility window events). */
 interface ForegroundGate {
     fun gameOnTop(): Boolean
 
     /** What is in front, for the log; [NO_SIGNAL] when the service runs but has seen no window yet. */
     fun topPackage(): String?
+
+    fun requireService(): String? {
+        val top = topPackage()
+        if (top == NO_SERVICE) throw BotError(StopReason.A11Y_DISCONNECTED)
+        return top
+    }
 
     /**
      * While the gate is shut by a window that covers the whole screen and is known to send a late window-state event
@@ -55,6 +76,7 @@ interface ForegroundGate {
     fun recentEvents(): List<String> = emptyList()
 
     companion object {
+        const val NO_SERVICE = "@hint_a11y_disconnected"
         /** topPackage() while the accessibility service is connected but no window-state event came yet (e.g. just
          *  after the app was reinstalled): the gate stays shut until the game window opens again. It is a string
          *  resource name that :app resolves (Strings.byKey), so the log tells the user what to do. */

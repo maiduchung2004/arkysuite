@@ -38,6 +38,7 @@ class BattleBotTest {
         val layout = BattleLayout.forWidth(baseW)
         var screen: BattleScreen? = initialScreen
         var gameOnTop = true
+        var awayPackage = "com.android.launcher"
         var lastTouchMs: Long? = null
         var panelRect: IntRect? = null
         var nextTapResult: TapResult = TapResult.COMPLETED
@@ -149,7 +150,7 @@ class BattleBotTest {
             },
             gate = object : ForegroundGate {
                 override fun gameOnTop(): Boolean = gameOnTop
-                override fun topPackage(): String = if (gameOnTop) "com.stove.epic7.google" else "com.android.launcher"
+                override fun topPackage(): String = if (gameOnTop) "com.stove.epic7.google" else awayPackage
             },
             touch = object : TouchWatch {
                 override fun active(): Boolean = lastTouchMs != null && clock.nowMs() - lastTouchMs!! < 1000L
@@ -179,6 +180,23 @@ class BattleBotTest {
                 }
             },
         )
+    }
+
+    @Test fun lossBeforeOrDuringGameWaitStopsWithoutImages() {
+        for (immediate in listOf(true, false)) {
+            val f = FakeBattle()
+            f.gameOnTop = false
+            if (immediate) f.awayPackage = ForegroundGate.NO_SERVICE
+            f.onSleep = {
+                check(f.sleeps.size < 10)
+                f.awayPackage = ForegroundGate.NO_SERVICE
+            }
+            val bot = BattleBot(f.io, BattleSettings(runs = 2), vision = f.vision)
+            assertEquals(StopReason.A11Y_DISCONNECTED, bot.run())
+            assertEquals(if (immediate) 0 else 1, f.logs.count { it.key == "wait_battle_game" })
+            assertEquals(1, f.logs.count { it.key == StopReason.A11Y_DISCONNECTED.key })
+            assertTrue(f.taps.isEmpty() && f.diagTags.isEmpty())
+        }
     }
 
     @Test

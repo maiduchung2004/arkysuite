@@ -168,7 +168,14 @@
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>
     <string name="buy_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro và chọn ít nhất một vật phẩm.</string>
-    <string name="a11y_lost">Trợ năng đã bị tắt - đã dừng.</string>
+    <string name="state_a11y_off">Chưa bật</string>
+    <string name="state_a11y_disconnected">Đã bật nhưng chưa kết nối</string>
+    <string name="state_a11y_connected">Đã kết nối</string>
+    <string name="hint_a11y_disconnected">Trợ năng chưa kết nối</string>
+    <string name="overlay_closing">Đang đóng bảng nổi. Hãy thử lại sau ít giây.</string>
+    <string name="msg_a11y_interrupted">Trợ năng bị ngắt. Hãy mở lại bảng nổi.</string>
+    <string name="err_a11y_disconnected">Trợ năng chưa kết nối. Vào Cài đặt → Trợ năng → Arkysuite. Nếu đã bật, hãy tắt rồi bật lại.</string>
+    <string name="guide_a11y_reconnect">Bật Arkysuite trong Cài đặt → Trợ năng. Nếu đã bật, hãy tắt rồi bật lại.</string>
     <string name="unknown_value">?</string>
     <string name="share_title">Chia sẻ dữ liệu chẩn đoán</string>
     <string name="msg_starting">Đang chuẩn bị...</string>

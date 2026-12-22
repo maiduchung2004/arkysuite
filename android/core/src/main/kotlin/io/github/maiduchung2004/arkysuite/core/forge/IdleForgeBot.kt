@@ -256,12 +256,13 @@ class IdleForgeBot(
 
     /** forge wait_restored: the game is not in front; wait (no taps, time not counted). A Stop ends the run. */
     private fun waitForGame() {
+        val top = io.gate.requireService()
         val since = now()
         stats.status = "game"
         stats.waitingSinceMs = since
         // The argument is ForegroundGate.NO_SIGNAL ("switch away from the game and open it again") when the
         // service has seen no window yet; the panel shows this line as its message.
-        log("wait_forge_game", listOf(io.gate.topPackage() ?: "none"), Level.WARN)
+        log("wait_forge_game", listOf(top ?: "none"), Level.WARN)
         traceWindowEvents()
         emit()
         // A late window event (MIUI's home screen as it stops, our own screen after it launched the game) can shut
@@ -273,6 +274,7 @@ class IdleForgeBot(
         var nextLook = since + GAME_SEEN_EVERY
         try {
             while (!io.gate.gameOnTop()) {
+                io.gate.requireService()
                 if (gracefulFlag) throw StopRequested()     // nothing can be finished without the game
                 if (now() >= nextLook) {
                     nextLook = now() + GAME_SEEN_EVERY
@@ -288,6 +290,7 @@ class IdleForgeBot(
                         seen = if (img != null && vision.gameVisible(img)) seen + 1 else 0
                         if (seen >= GAME_SEEN_FRAMES) {
                             seen = 0
+                            io.gate.requireService()
                             if (io.gate.confirmGame(t)) {
                                 trace("gate: the forge shows in $GAME_SEEN_FRAMES frames under a late window event: reopened")
                                 traceWindowEvents()
@@ -433,6 +436,7 @@ class IdleForgeBot(
             }
             trace("click $what (${f1(bx)}, ${f1(by)}) on ${screen.id} hold=${hold}ms -> $r")
             if (r != TapResult.NOT_SENT) return img
+            io.gate.requireService()
             if (io.gate.gameOnTop() && ++notSent >= 2) throw BotError(StopReason.TAP_FAILED)
             // not delivered: the next round waits for the game if needed and checks the screen again
         }
@@ -513,6 +517,7 @@ class IdleForgeBot(
             }
             trace("drag cards left ${l.SCROLL_FROM} -> ${l.SCROLL_TO} -> $r")
             if (r != TapResult.NOT_SENT) return
+            io.gate.requireService()
             if (io.gate.gameOnTop() && ++notSent >= 2) throw BotError(StopReason.TAP_FAILED)
         }
     }
@@ -1906,7 +1911,7 @@ class IdleForgeBot(
             args = listOf(e.toString())
             failed = true
         }
-        if (failed) io.diag.dumpRecent("error")
+        if (failed && reason != StopReason.A11Y_DISCONNECTED) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)

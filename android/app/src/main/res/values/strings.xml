@@ -181,7 +181,14 @@
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
     <string name="buy_locked_hint">Start unlocks after accepting the risk notice and selecting at least one item.</string>
-    <string name="a11y_lost">The accessibility service was turned off - stopped.</string>
+    <string name="state_a11y_off">Off</string>
+    <string name="state_a11y_disconnected">On but not connected</string>
+    <string name="state_a11y_connected">Connected</string>
+    <string name="hint_a11y_disconnected">Accessibility service not connected</string>
+    <string name="overlay_closing">Panel closing. Try again in a moment.</string>
+    <string name="msg_a11y_interrupted">Accessibility disconnected. Reopen the panel.</string>
+    <string name="err_a11y_disconnected">Accessibility service not connected. Open Settings → Accessibility → Arkysuite. If it is on, turn it off and back on.</string>
+    <string name="guide_a11y_reconnect">Enable Arkysuite in Settings → Accessibility. If already on, turn it off and back on.</string>
     <string name="unknown_value">?</string>
     <string name="share_title">Share diagnostics</string>
     <string name="msg_starting">Preparing...</string>
