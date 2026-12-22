@@ -578,7 +578,8 @@ else:
               got == ('main', (BS13_N_COUNTS[size], 1415), 4, False,
                       {'fever_ready': True, 'mission_claimable': False, 'request_dot': False, 'storage_full': False,
                        'upgrade_badge': False}), str(got))
-    for name, flag in (('main_upgrade_arrow', 'upgrade_badge'), ('main_request_dot', 'request_dot')):
+    for name, flag in (('main_upgrade_arrow', 'upgrade_badge'),
+                       ('main_n_badges_request_dot_fever_ready_mission_done', 'request_dot')):
         path = os.path.join(BS13, f'{name}_1920x1080.png')
         if os.path.exists(path):
             img = build_assets.to_base(forge.imread(path))
@@ -768,7 +769,7 @@ else:
     seen = [(os.path.basename(rel), v.retry_confirm(base_center(rel))) for rel in negatives]
     check(f'calib Retry confirm dialog: none on the {len(seen)} failed-popup / main / connection-error frames',
           len(seen) > 0 and not any(g for _, g in seen), str([s for s in seen if s[1]]))
-    for size, want in (('2340x1080', 'lit'), ('2400x1080', 'fading')):
+    for size, want in (('1920x1080', 'lit'), ('2340x1080', 'lit'), ('2400x1080', 'fading')):
         rel = f'{c.NATIVE}/challenge_retry_confirm_{size}.png'
         if not os.path.exists(os.path.join(c.CALIB, rel)):
             print(f'SKIP calib/{rel} not found')

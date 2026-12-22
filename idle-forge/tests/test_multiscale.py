@@ -68,9 +68,6 @@ BS_GROUPS = {
                                                                             'mission_claimable': True},
     'main_storage_full_toast_no_space': {'screen': 'main', 'storage_full': True, 'upgrade_badge': True,
                                          'mission_claimable': True, 'challenge_dots': 3},
-    'main_challenge_open_request_dot': {'screen': 'main', 'challenge_dots': 4, 'upgrade_badge': True,
-                                        'request_dot': True},
-    'main_request_dot': {'screen': 'main', 'request_dot': True},
     'main_fever_active': {'screen': 'main', 'fever_active': True, 'mission_claimable': True},
     'main_n_badges_challenge_open_storage_full_many_items_mission_gold': {
         'screen': 'main', 'storage_count': (1970, 1970), 'storage_full': True, 'challenge_dots': 4,
