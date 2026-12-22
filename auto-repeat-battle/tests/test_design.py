@@ -79,27 +79,28 @@ def advanced_checks(a, lang):
                 yield k
                 yield from walk(k)
         combos = [w for w in walk(a.advanced.body) if w.winfo_class() == 'TCombobox']
-        lang_row = a.lang_box.master
-        lang_label = next(w for w in lang_row.winfo_children() if w.winfo_class() == 'TLabel')
         edge = right(a.timeout_entry)
-        got = right(a.lang_box), edge
-        results.append((f'[{lang}] mép phải ô Ngôn ngữ thẳng ô số phía trên', got[0] == got[1], str(got)))
-        results.append((f'[{lang}] Nâng cao không còn ô chọn Cỡ game (chỉ còn ô Ngôn ngữ)',
-                        combos == [a.lang_box] and not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected')
-                        and 'size_label' not in STRINGS and not hasattr(a.cfg, 'window_size'),
+        got = right(a.hotkey_btn), edge
+        results.append((f'[{lang}] mép phải nút Phím tắt dừng thẳng ô số phía trên', got[0] == got[1], str(got)))
+        results.append((f'[{lang}] Nâng cao không còn ô Ngôn ngữ hay Cỡ game (ô Ngôn ngữ ở thanh trên)',
+                        not combos and not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected')
+                        and 'size_label' not in STRINGS and not hasattr(a.cfg, 'window_size')
+                        and a.lang_box.winfo_ismapped() and a.lang_box.master is not a.advanced.body,
                         f'combos={len(combos)}'))
         adv = a.advanced
+        opt_head = a.tap_help_btn.master
+        opt_body = opt_head.master.winfo_children()[1]
         shown = []
-        offset_row = next(w for w in adv.body.winfo_children() if w.winfo_class() == 'TCheckbutton'
+        offset_row = next(w for w in opt_body.winfo_children() if w.winfo_class() == 'TCheckbutton'
                           and w.cget('text') == t('opt_tap_offset'))
         was = adv.opened
         with mock.patch('tkinter.messagebox.showinfo', lambda *args, **kw: shown.append(args)):
-            adv.info.invoke()
+            a.tap_help_btn.invoke()
             a.root.update()
-        results.append((f'[{lang}] ⓘ ngay sau tiêu đề Nâng cao, ô tuỳ chọn không còn ⓘ, bấm ⓘ không gập / mở',
-                        adv.info is not None and adv.info.master is adv.head
-                        and adv.head.pack_slaves()[:3] == [adv.arrow, adv.label, adv.info]
-                        and offset_row.master is adv.body and adv.opened == was
+        results.append((f'[{lang}] ⓘ ngay sau tiêu đề Tuỳ chọn, Nâng cao không còn ⓘ, bấm ⓘ không gập / mở',
+                        a.tap_help_btn is not None and not hasattr(adv, 'info')
+                        and len(opt_head.pack_slaves()) >= 2 and opt_head.pack_slaves()[1] is a.tap_help_btn
+                        and offset_row.master is opt_body and adv.opened == was
                         and shown == [(t('title_tap_help'), t('msg_tap_help'))],
                         f'opened={adv.opened} shown={[s[0] for s in shown]}'))
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
@@ -116,10 +117,12 @@ def advanced_checks(a, lang):
                     stack.append(w)
         results.append((f'[{lang}] ô tích {name!r} trong Nâng cao, mặc định tắt',
                         name in switches and a.cfg.auto_restore is False, ' | '.join(switches)))
-        fits = (right(lang_label) <= a.lang_box.winfo_rootx() and lang_row.winfo_reqwidth() <= lang_row.winfo_width()
-                and lang_label.winfo_rootx() == lang_row.winfo_rootx())
-        results.append((f'[{lang}] chữ nằm trái, vừa hàng, không chồng lên ô ({lang_label.cget("text")})', fits,
-                        f'req={lang_row.winfo_reqwidth()} w={lang_row.winfo_width()}'))
+        hotkey_row = a.hotkey_btn.master
+        hotkey_label = next(w for w in hotkey_row.winfo_children() if w.winfo_class() == 'TLabel')
+        fits = (right(hotkey_label) <= a.hotkey_btn.winfo_rootx() and hotkey_row.winfo_reqwidth() <= hotkey_row.winfo_width()
+                and hotkey_label.winfo_rootx() == hotkey_row.winfo_rootx())
+        results.append((f'[{lang}] chữ nằm trái, vừa hàng, không chồng lên nút ({hotkey_label.cget("text")})', fits,
+                        f'req={hotkey_row.winfo_reqwidth()} w={hotkey_row.winfo_width()}'))
     finally:
         a.advanced.toggle()
         a.root.update()

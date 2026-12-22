@@ -139,7 +139,7 @@ def run():
     shown = []
     app.messagebox.showinfo = lambda title, msg, **kw: shown.append((title, msg))
     a.show_tap_help()
-    results.append(('nút i ở mục Nâng cao -> giải thích nhịp / vị trí click ngẫu nhiên',
+    results.append(('nút i ở mục Tuỳ chọn -> giải thích nhịp / vị trí click ngẫu nhiên',
                     shown == [(app.t('title_tap_help'), app.t('msg_tap_help'))], str(shown)[:80]))
 
     a.save_settings()

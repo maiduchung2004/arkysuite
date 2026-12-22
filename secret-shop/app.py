@@ -25,15 +25,16 @@ import usage_stats
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
-from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
+from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken,  # noqa: F401
+                    hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
 from steam_window import auto_size, needs_resize
-from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, LINK_GAP,
-                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
-                      attention, color_dropdown, confirm, dark_title_bar, flash_taskbar, mix, play_sound,
-                      slide_switch, status_text, theme_transition, title_note)
+from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP,
+                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection, IconBar, Placeholder, Skin, Tip,
+                      apply_base_styles, attention, color_dropdown, confirm, dark_title_bar, flash_taskbar, info_button, mix,
+                      play_sound, slide_switch, status_text, theme_transition, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'
@@ -59,12 +60,6 @@ UI_ICON_SIZES = (16, 20, 24, 28, 32, 40, 48)
 HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 44), ('refresh', 'Refresh', 56),
                    ('sky', 'Skystone', 62), ('gold', 'gold', 64), ('cov', 'Cov', 40), ('mys', 'Mys', 40),
                    ('fp', 'FP', 40)]
-
-TK_KEYS = {'Prior': 'page up', 'Next': 'page down', 'Scroll_Lock': 'scroll lock', 'Pause': 'pause',
-           'Insert': 'insert', 'Delete': 'delete', 'Home': 'home', 'End': 'end', 'grave': '`', 'space': 'space'}
-MODIFIER_KEYSYMS = {'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Shift_L', 'Shift_R', 'Win_L', 'Win_R',
-                    'Meta_L', 'Meta_R', 'Super_L', 'Super_R', 'Caps_Lock', 'Num_Lock'}
-TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))
 
 REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
                    + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'tracker', 'sound', 'hotkey',
@@ -109,31 +104,6 @@ def compact(n):
         if n >= size:
             return f'{n / size:.3f}'.rstrip('0').rstrip('.') + unit if (n * 1000) % size == 0 else f'{n:,}'
     return f'{n:,}'
-
-
-def hotkey_from_event(keysym, state):
-    """Phím vừa nhấn (Tk) -> tên phím tắt của hotkey.py ('ctrl+alt+s').
-    None: mới nhấn phím bổ trợ (Ctrl / Alt / Shift), chờ phím tiếp theo; '': phím không hỗ trợ."""
-    if keysym in MODIFIER_KEYSYMS:
-        return None
-    if re.fullmatch(r'F([1-9]|1\d|2[0-4])', keysym) or (len(keysym) == 1 and keysym.isascii() and keysym.isalnum()):
-        key = keysym.lower()
-    elif keysym in TK_KEYS:
-        key = TK_KEYS[keysym]
-    else:
-        return ''
-    return '+'.join([name for name, bit in TK_MODIFIERS if state & bit] + [key])
-
-
-def hotkey_ok(name):
-    """Phím tắt dùng được: có Ctrl hoặc Alt (để không bắt nhầm khi gõ chữ), hoặc là F1-F24 / Scroll Lock.
-    Pause đứng một mình không nhận."""
-    *mods, key = name.split('+')
-    return bool({'ctrl', 'alt'} & set(mods)) or bool(re.fullmatch(r'f\d+|scroll lock', key))
-
-
-def hotkey_text(name):
-    return '+'.join(part.title() if len(part) > 1 else part.upper() for part in name.split('+'))
 
 
 def clock(seconds):
@@ -237,6 +207,14 @@ class App:
                            lang=i18n.get_language, report=self.open_report)
         self.bar.frame.pack(side='right')
         self.theme_btn = self.bar.buttons['theme']
+        lang_row = ttk.Frame(header)
+        if not self.hub:
+            lang_row.pack(side='right', padx=(0, px(LINK_GAP)))
+        self.lang_box = ttk.Combobox(lang_row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
+                                     style='TCombobox')
+        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
+        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
+        self.lang_box.pack(side='left')
 
         body = ttk.Frame(main)
         body.pack(fill='both', expand=True)
@@ -312,19 +290,21 @@ class App:
                                                                               pady=(px(4), 0))
         self.limit_entry(sec, 'max_minutes', saved).grid(row=1, column=2, padx=(px(BTN_GAP), 0), pady=(px(4), 1))
 
-        _, sec = self.section(left, 'sec_options')
+        head, sec = self.section(left, 'sec_options')
+        self.tap_help_btn = info_button(head, self.skin, self.show_tap_help, i18n.get_language)
+        self.tap_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
         self.tracker_var = self.add_switch(sec, 'opt_tracker', 'tracker', True)
-        self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window(), info=self.show_tap_help,
-                                 lang=i18n.get_language)
+        self.tap_delay_var = self.add_check(sec, 'opt_tap_delay', 'tap_delay', False)
+        self.tap_offset_var = self.add_check(sec, 'opt_tap_offset', 'tap_offset', False)
+
+        self.advanced = CollapsibleSection(left, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
-        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', True, pady=4)
+        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', True)
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
-        self.tap_delay_var = self.add_check(adv, 'opt_tap_delay', 'tap_delay', False)
-        self.tap_offset_var = self.add_check(adv, 'opt_tap_offset', 'tap_offset', False)
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(px(BTN_GAP), 0))
+        row.pack(fill='x', pady=(px(4), 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, px(BTN_GAP)))
         hotkey = str(self.settings.get('hotkey', DEFAULT_HOTKEY))
         hotkey = DEFAULT_HOTKEY if hotkey == OLD_DEFAULT_HOTKEY else hotkey
@@ -335,15 +315,6 @@ class App:
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
-        row = ttk.Frame(adv, style='CardInner.TFrame')
-        if not self.hub:
-            row.pack(fill='x', pady=(px(BTN_GAP), 0))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, px(BTN_GAP)))
-        self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
-                                     style='Card.TCombobox')
-        self.lang_box.current(list(i18n.LANGUAGES).index(i18n.get_language()))
-        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
-        self.lang_box.pack(side='right')
 
         row = ttk.Frame(left)
         row.pack(side='bottom', fill='x', pady=(px(2), 0))

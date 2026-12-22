@@ -22,7 +22,7 @@ import report
 import usage_stats
 from adb_game import detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
-from hotkey import Hotkey, HotkeyTaken
+from hotkey import Hotkey, HotkeyTaken, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from arb import (BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
@@ -30,9 +30,10 @@ from arb import (BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindo
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA
 from ui_style import (BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET, LEFT_COL,
-                      MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip,
-                      apply_base_styles, attention, color_dropdown, dark_title_bar, flash_taskbar, info_button, mix,
-                      on_screen, play_sound, slide_switch, status_text, theme_transition)
+                      LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection, IconBar,
+                      Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
+                      flash_taskbar, info_button, mix, on_screen, play_sound, slide_switch, status_text,
+                      theme_transition)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -85,6 +86,8 @@ class App:
         self.state = 'idle'
         self.elapsed = 0.0
         self.tracker = None
+        self.hotkey_handle = None
+        self.capturing_hotkey = False
         self._called = False
         self.history_reasons = {}
         self.msgs = queue.Queue()
@@ -115,6 +118,14 @@ class App:
                            dict.fromkeys(IconBar.ORDER, ''), lang=i18n.get_language,
                            report=self.open_report)
         self.bar.frame.pack(side='right')
+        lang_row = ttk.Frame(header)
+        if not self.hub:
+            lang_row.pack(side='right', padx=(0, px(LINK_GAP)))
+        self.lang_box = ttk.Combobox(lang_row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
+                                     style='TCombobox')
+        self.lang_box.current(list(i18n.LANGUAGES).index(self.cfg.language))
+        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.change_language())
+        self.lang_box.pack(side='left')
 
         body = ttk.Frame(main)
         body.pack(fill='both', expand=True)
@@ -153,7 +164,7 @@ class App:
         _, sec = self.section(left, 'sec_modes')
         sec.columnconfigure(0, weight=1)
         track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
-        track.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, px(BTN_GAP)))
+        track.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, px(4)))
         track.columnconfigure((0, 1), weight=1, uniform='mode')
         if self.cfg.mode not in ('repeat', 'story'):
             self.cfg.mode = 'repeat'
@@ -184,35 +195,38 @@ class App:
         self.timeout_var, self.timeout_entry = self.number_row(sec, 'lbl_timeout',
                                                                f'{self.cfg.battle_timeout_min:g}', 3, decimal=True)
 
-        _, sec = self.section(left, 'sec_options')
+        head, sec = self.section(left, 'sec_options')
+        self.tap_help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root),
+                                        i18n.get_language)
+        self.tap_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
         self.add_switch(sec, 'opt_tracker', 'tracker')
-        self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window(),
-                                 info=lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root),
-                                 lang=i18n.get_language)
+        self.add_check(sec, 'opt_tap_delay', 'tap_delay')
+        self.add_check(sec, 'opt_tap_offset', 'tap_offset')
+
+        self.advanced = CollapsibleSection(left, self.skin, on_toggle=lambda opened: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
-        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', pady=4)
+        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore')
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', var=self.restore_var)
-        self.add_check(adv, 'opt_tap_delay', 'tap_delay', pady=2)
-        self.add_check(adv, 'opt_tap_offset', 'tap_offset')
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        if not self.hub:
-            row.pack(fill='x', pady=(px(BTN_GAP), 0))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, px(BTN_GAP)))
-        self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
-                                     style='Card.TCombobox')
-        self.lang_box.current(list(i18n.LANGUAGES).index(self.cfg.language))
-        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.change_language())
-        self.lang_box.pack(side='right')
+        row.pack(fill='x', pady=(px(4), 0))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, px(BTN_GAP)))
+        if not hotkey_ok(self.cfg.stop_hotkey):
+            self.cfg.stop_hotkey = 'f8'
+        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.cfg.stop_hotkey), width=16,
+                                     command=self.capture_hotkey, style='Card.TButton')
+        self.hotkey_btn.pack(side='right')
+        self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
+        self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
+        self._lockable.append((self.hotkey_btn, 'normal'))
 
         row = ttk.Frame(left)
         row.pack(side='bottom', fill='x', pady=(px(2), 0))
         row.columnconfigure(0, weight=1, uniform='buttons')
         row.columnconfigure(1, weight=2, uniform='buttons')
         self.start_btn = self._tr(ttk.Button(row, command=self.start, style='Big.Accent.TButton'), 'btn_start')
-        self.stop_btn = self._tr(ttk.Button(row, command=self.stop, style='Big.Danger.TButton', state='disabled'),
-                                 'btn_stop', hotkey=self.cfg.stop_hotkey.upper())
+        self.stop_btn = ttk.Button(row, command=self.stop, style='Big.Danger.TButton', state='disabled')
         self.pause_btn = ttk.Button(row, text=t('btn_pause'), command=self.toggle_pause, state='disabled',
                                     style='Big.TButton')
         self.rec_btn = self._tr(ttk.Button(row, command=self.record, style='Big.TButton'), 'btn_record')
@@ -289,12 +303,8 @@ class App:
         self.render()
         self._showing_hint = True
         self.write(t('hint'), 'info', stamp=False)
-        try:
-            Hotkey(self.cfg.stop_hotkey, lambda: self.root.after(0, self.stop))
-        except Exception as e:
-            self.write(t('err_hotkey', hotkey=self.cfg.stop_hotkey.upper(), err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
-            self._texts.remove(next(x for x in self._texts if x[0] is self.stop_btn))
-            self._tr(self.stop_btn, 'btn_stop_plain')
+        self.setup_hotkey(self.cfg.stop_hotkey)
+        self.stop_btn.config(text=self.stop_text())
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)
         self.advanced.toggle()
         self.advanced.toggle()
@@ -487,6 +497,11 @@ class App:
     def retranslate(self):
         for widget, key, kw in self._texts:
             widget.config(text=t(key, **kw))
+        if self.capturing_hotkey:
+            self.hotkey_btn.config(text=t('hotkey_press'))
+        self.stop_btn.config(text=self.stop_text())
+        if self.tracker:
+            self.tr_stop.config(text=self.stop_btn.cget('text'))
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
         for name, key, _ in HISTORY_COLUMNS:
@@ -894,7 +909,7 @@ class App:
         choices = {'source': ('steam', 'emulator'), 'adb_address': (cfg['adb_address'],),
                    'mode': ('repeat', 'story'),
                    'theme': list(PALETTES),
-                   'stop_hotkey': [f'f{n}' for n in range(1, 25)]}
+                   'stop_hotkey': (cfg['stop_hotkey'],) if hotkey_ok(cfg['stop_hotkey']) else ()}
 
         def settings(keys):
             return report.settings_text(cfg, keys, choices).replace('\n', ', ')
@@ -1031,6 +1046,54 @@ class App:
                 job.stop()
         self.set_state('stopping')
 
+    def setup_hotkey(self, name):
+        try:
+            handle = Hotkey(name, lambda: self.root.after(0, self.stop))
+            if self.hotkey_handle is not None:
+                self.hotkey_handle.remove()
+            self.hotkey_handle = handle
+            return True
+        except Exception as e:
+            self.write(t('err_hotkey', hotkey=hotkey_text(name), err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
+            return False
+
+    def stop_text(self):
+        return t('btn_stop', hotkey=hotkey_text(self.cfg.stop_hotkey)) if self.hotkey_handle else t('btn_stop_plain')
+
+    def capture_hotkey(self):
+        if self.capturing_hotkey:
+            return
+        self.capturing_hotkey = True
+        self.hotkey_btn.config(text=t('hotkey_press'))
+        self.hotkey_btn.focus_set()
+
+    def end_hotkey_capture(self):
+        self.capturing_hotkey = False
+        self.hotkey_btn.config(text=hotkey_text(self.cfg.stop_hotkey))
+
+    def on_hotkey_key(self, event):
+        if not self.capturing_hotkey:
+            return None
+        if event.keysym == 'Escape':
+            self.end_hotkey_capture()
+            return 'break'
+        name = hotkey_from_event(event.keysym, event.state)
+        if name is None:
+            return 'break'
+        if not name:
+            self.write(t('hotkey_unsupported'), 'warn')
+        elif not hotkey_ok(name):
+            self.write(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
+        elif name != self.cfg.stop_hotkey and self.setup_hotkey(name):
+            self.cfg.stop_hotkey = name
+            self.save_settings(quiet=True)
+            self.stop_btn.config(text=self.stop_text())
+            if self.tracker:
+                self.tr_stop.config(text=self.stop_btn.cget('text'))
+            self.write(t('hotkey_set', hotkey=hotkey_text(name)))
+        self.end_hotkey_capture()
+        return 'break'
+
     def close(self):
         """Trả về False nếu người dùng chọn không đóng."""
         if self.state in BUSY:
@@ -1038,6 +1101,9 @@ class App:
                 return False
             self.stop()
         self.hide_tracker()
+        if self.hotkey_handle is not None:
+            self.hotkey_handle.remove()
+            self.hotkey_handle = None
         self.save_settings(quiet=True)
         if self.window.alive():
             self.pin_game(False)

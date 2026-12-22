@@ -218,7 +218,6 @@ STRINGS = {
         'vi': 'Bước này chưa chạy được trên giả lập: dừng.'},
 
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
-    'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'st_ready': {'en': 'Ready to verify', 'vi': 'Sẵn sàng kiểm tra'},
     'tip_sound_turn_on': {'en': 'Turn on sound alerts', 'vi': 'Bật âm báo'},
     'tip_sound_turn_off': {'en': 'Turn off sound alerts', 'vi': 'Tắt âm báo'},
@@ -335,9 +334,31 @@ STRINGS = {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
-    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
-    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
+    'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
+    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
+    'msg_tap_help': {
+        'en': '• Random tap delay: before each tap the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s.\n\n'
+              '• Random tap offset: each tap lands at a random spot inside the button instead of always the same '
+              'pixel.\n\n'
+              'Both make the taps look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây.\n\n'
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
+              'điểm.\n\n'
+              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+    'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
+    'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
+    'opt_hotkey': {'en': 'Stop hotkey', 'vi': 'Phím tắt dừng'},
+    'hotkey_press': {'en': 'Press keys... (Esc: cancel)', 'vi': 'Nhấn phím... (Esc: huỷ)'},
+    'hotkey_bad': {
+        'en': 'Cannot use {hotkey} as the hotkey: it needs Ctrl or Alt, or must be F1-F24 / Scroll Lock.',
+        'vi': 'Không dùng được phím tắt {hotkey}: cần có Ctrl hoặc Alt, hoặc là F1-F24 / Scroll Lock.'},
+    'hotkey_unsupported': {
+        'en': 'This key cannot be used. Use Ctrl or Alt with a letter, digit, F1-F24, Insert, Delete, '
+              'Home, End, Page Up/Down, Space or `; or F1-F24 / Scroll Lock on its own.',
+        'vi': 'Phím này không dùng được. Hãy dùng Ctrl hoặc Alt cùng một chữ cái, chữ số, F1-F24, Insert, Delete, '
+              'Home, End, Page Up/Down, Space hoặc `; hoặc F1-F24 / Scroll Lock đứng một mình.'},
+    'hotkey_set': {'en': 'Stop hotkey changed to {hotkey}.', 'vi': 'Đã đổi phím tắt dừng thành {hotkey}.'},
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xóa'},

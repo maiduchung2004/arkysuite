@@ -301,7 +301,6 @@ STRINGS = {
     'refresh_input_rounded': {'vi': '≈{n}', 'en': '≈{n}'},
     'ph_no_limit': {'vi': 'vô hạn', 'en': 'no limit'},
     'adv_title': {'vi': 'Nâng cao', 'en': 'Advanced'},
-    'lang_label': {'vi': 'Ngôn ngữ', 'en': 'Language'},
     'btn_stop_key': {'vi': 'Dừng ({hotkey})', 'en': 'Stop ({hotkey})'},
     'tip_sound_turn_off': {'vi': 'Tắt âm báo (chạy xong, đang chờ bạn)', 'en': 'Turn off sound alerts (run ended, waiting for you)'},
     'tip_sound_turn_on': {'vi': 'Bật âm báo (chạy xong, đang chờ bạn)', 'en': 'Turn on sound alerts (run ended, waiting for you)'},

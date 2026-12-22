@@ -17,7 +17,7 @@ def open_app(key):
 
 def main():
     results = []
-    a = open_app(lambda name, callback: None)
+    a = open_app(lambda name, callback: type('H', (), {'remove': lambda self: None})())
     results.append(('phím đăng ký được -> nút ghi Stop (F8)', a.stop_btn.cget('text') == 'Stop (F8)', a.stop_btn.cget('text')))
     a.root.destroy()
 
@@ -32,6 +32,18 @@ def main():
     a.show_tracker()
     a.root.update()
     results.append(('thanh theo dõi nhỏ ghi giống nút Dừng', a.tr_stop.cget('text') == 'Dừng', a.tr_stop.cget('text')))
+    a.root.destroy()
+
+    a = _common.open_app({'language': 'en'}, hotkey=lambda name, callback: type('H', (), {'remove': lambda self: None})())
+    a.capture_hotkey()
+    class E:
+        keysym = 'F9'
+        state = 0
+    a.on_hotkey_key(E())
+    results.append(('đổi phím tắt qua nút Phím tắt dừng -> cập nhật cfg và nút Dừng',
+                    a.cfg.stop_hotkey == 'f9' and a.stop_btn.cget('text') == 'Stop (F9)'
+                    and a.hotkey_btn.cget('text') == 'F9',
+                    f'{a.cfg.stop_hotkey} | {a.stop_btn.cget("text")}'))
     a.root.destroy()
     return report(results)
 

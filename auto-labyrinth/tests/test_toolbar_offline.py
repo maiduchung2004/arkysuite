@@ -78,8 +78,16 @@ class ToolbarTests(unittest.TestCase):
         support.report_menu.side_effect = lambda button, colors, lang, cb: cb
         report = SimpleNamespace(open_report=Mock(), latest_known=Mock())
         app_tree = parsed(APP)
-        scope = dict(ttk=widget_namespace(), IconBar=fake_iconbar(support),
-                     i18n=SimpleNamespace(get_language=lambda: 'vi'), report=report,
+        class FakeCombo(FakeWidget):
+            def current(self, index=None):
+                return index
+            def bind(self, *args, **kwargs):
+                pass
+        ttk_ns = widget_namespace()
+        ttk_ns.Combobox = FakeCombo
+        scope = dict(ttk=ttk_ns, IconBar=fake_iconbar(support), LINK_GAP=12,
+                     i18n=SimpleNamespace(get_language=lambda: 'vi', LANGUAGES={'en': 'English', 'vi': 'Tiếng Việt'}),
+                     report=report,
                      APP_TITLE='Auto Labyrinth', VERSION='test', DATA='not-opened',
                      LOGS='not-opened', t=lambda key, **_: key)
         exec(class_code(app_tree, 'App', APP), scope)
@@ -88,7 +96,7 @@ class ToolbarTests(unittest.TestCase):
         app.hub = app.root if embedded else None
         app.state = 'idle'
         app.report_files = Mock(side_effect=AssertionError('Opening report must not collect logs'))
-        app.cfg = SimpleNamespace(sound=True, pin_game=False)
+        app.cfg = SimpleNamespace(sound=True, pin_game=False, language='vi')
         app.set_pref = Mock()
         app.skin = SimpleNamespace(px=lambda n: n, images=MockImageMap(), colors={})
         app.build_toolbar(FakeWidget())
