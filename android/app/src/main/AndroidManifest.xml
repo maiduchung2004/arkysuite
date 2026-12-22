@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Arkysuite for Android. INTERNET is used to check GitHub for updates (API /releases?per_page=10, newest
-     release that has an .apk), to send a bug report or feedback when the user presses Send in Report a problem, and,
-     only if the user turns it on, optional usage statistics (off by default). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -13,9 +10,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
-    <!-- LAUNCHER: lets MainActivity find the game's launch intent to bring the game back after the panel opens.
-         HOME: lets TapService know the home-screen app, whose late window event may shut the gate (SPEC 5.5).
-         No package list is read. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -82,7 +76,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Per-app language on API < 33: AppCompat stores the choice itself. -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false"

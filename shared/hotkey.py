@@ -23,7 +23,7 @@ def parse(name):
     if code is None or any(m not in MODIFIERS for m in mods):
         raise ValueError(f'unknown key: {name}')
     if key == 'pause' and 'ctrl' in mods:
-        code = 0x03                                 # Ctrl+Pause được Windows báo là VK_CANCEL
+        code = 0x03
     return sum(MODIFIERS[m] for m in set(mods)), code
 
 
@@ -45,7 +45,7 @@ class Hotkey:
 
     def _run(self):
         msg = wintypes.MSG()
-        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)       # tạo hàng đợi trước khi remove() có thể gửi tin
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
         self.thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
         if not user32.RegisterHotKey(None, 1, self.mods | NO_REPEAT, self.code):
             self.error = ctypes.get_last_error() or -1

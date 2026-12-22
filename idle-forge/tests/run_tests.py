@@ -12,7 +12,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
-TIMEOUT = 1200          # giây cho một bài (test_loop.py chạy thời gian thật, đo riêng 621 s ngày 18/12)
+TIMEOUT = 1200
 
 
 def main(args):

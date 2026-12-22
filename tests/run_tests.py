@@ -25,8 +25,6 @@ from fakes import sandbox_report  # noqa: E402
 
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 user32 = ctypes.windll.user32
-# host.py (test_hub_killed) nạp file này rồi dựng cửa sổ chung ở tiến trình riêng: log của các tool (và logs/<tool>.prev.log khi
-# mở lại) vào thư mục tạm của test, không vào logs/ của thư mục mã nguồn
 if os.environ.get('HUB_TEST_DIR'):
     hub.LOGS = os.path.join(os.environ['HUB_TEST_DIR'], 'logs')
 
@@ -54,15 +52,10 @@ def read_text(path):
         return f.read()
 
 
-# Idle Forge mở được trong test khi đã có app.py và môi trường Python riêng (run.bat trong idle-forge)
 FORGE = os.path.join(os.path.dirname(HERE), 'idle-forge')
 FORGE_READY = all(os.path.exists(os.path.join(FORGE, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
-# Auto Labyrinth: tương tự, cần môi trường Python riêng (run.bat trong auto-labyrinth)
 LABY = os.path.join(os.path.dirname(HERE), 'auto-labyrinth')
 LABY_READY = all(os.path.exists(os.path.join(LABY, p)) for p in ('app.py', os.path.join('.venv', 'installed.ok')))
-# Các tool đã phát hành: bộ test này chỉ dựng, đọc tài liệu và kiểm script của đúng các tool này. Tool đang làm dở tự kiểm trong
-# tests/ của nó, nên hub.py có thêm tool đó hay thư mục của nó có hay không thì bộ test này vẫn như nhau. Tool mới phát hành thì
-# thêm mã của nó vào đây.
 SHIPPED = ('secret-shop', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'idle-forge', 'auto-labyrinth')
 SHIPPED_TOOLS = [t for t in hub.TOOLS if t[0] in SHIPPED]
 
@@ -79,14 +72,12 @@ class HubTest(unittest.TestCase):
         self.env.start()
         self.logs = mock.patch.object(hub, 'LOGS', os.path.join(self.tmp, 'logs'))
         self.logs.start()
-        self.asked = []                             # test không bao giờ hỏi GitHub: fetch_latest giả trả về self.latest
+        self.asked = []
         self.latest = None
         self.net = mock.patch.object(hub, 'fetch_latest', lambda: self.asked.append(1) or self.latest)
         self.net.start()
-        self.lang = mock.patch.object(hub, 'detect_language', lambda: 'en')     # Windows tiếng gì thì test vẫn chạy bằng tiếng Anh
+        self.lang = mock.patch.object(hub, 'detect_language', lambda: 'en')
         self.lang.start()
-        # Hộp thoại Có / Không của cửa sổ chung không bao giờ hiện thật (lỗi bất ngờ trong cửa sổ chung giờ hỏi có muốn báo lỗi
-        # không): ghi lại rồi trả lời self.answer
         self.dialogs, self.answer = [], False
         ask = mock.patch.object(hub.messagebox, 'askyesno', lambda title, message, **kw: self.dialogs.append((title, message, kw.get('icon')))
                                 or self.answer)
@@ -113,23 +104,19 @@ class HubTest(unittest.TestCase):
         self.env.stop()
         time.sleep(0.2)
         self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = self.laby = None
-        report._windows.clear()                     # cửa sổ báo lỗi (đã đóng cùng cửa sổ chung) cũng phải dọn ở luồng chính
+        report._windows.clear()
         report._prompts.clear()
-        gc.collect()                                # dọn Tk ở luồng chính: để luồng khác dọn thì Tcl dừng cả chương trình
+        gc.collect()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    # ------------------------------------------------------------ công cụ
     def open(self, **settings):
         with open(self.settings, 'w', encoding='utf-8') as f:
             json.dump({'accepted': hub.CLICKERS, **settings}, f)
         root = tk.Tk()
         root.attributes('-alpha', 0.01)
-        # Cửa sổ gần như trong suốt nhưng vẫn nhận chuột: một cú bấm thật (người đang dùng máy, bộ test khác chạy cùng lúc) trúng
-        # dòng Auto Repeat Battle trong danh sách là chọn nhầm tool, test_warning_before_a_tool_that_clicks từng đỏ chập chờn vì vậy.
-        # WS_EX_TRANSPARENT: chuột đi xuyên qua; test chỉ dùng invoke / event_generate
         root.update_idletasks()
         frame = user32.GetParent(root.winfo_id())
-        user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)     # GWL_EXSTYLE: WS_EX_LAYERED | WS_EX_TRANSPARENT
+        user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)
         self.h = hub.Hub(root, self.settings, SHIPPED_TOOLS, page=TestPage)
         pages = {p.key: p for p in self.h.pages}
         self.shop, self.repeat, self.draft, self.gear, self.forge, self.laby = (pages[key] for key in SHIPPED)
@@ -148,7 +135,7 @@ class HubTest(unittest.TestCase):
             t = time.time()
             try:
                 self.h.root.update()
-            except tk.TclError:                     # cửa sổ chung vừa đóng
+            except tk.TclError:
                 self.assertTrue(done(), what)
                 return
             self.slowest = max(self.slowest, time.time() - t)
@@ -196,7 +183,6 @@ class HubTest(unittest.TestCase):
         self.assertEqual((page.frame.winfo_width(), page.frame.winfo_height()), need)
         self.assertEqual(tuple(want[2:]), need)
 
-    # ------------------------------------------------------------ test
     def test_settings(self):
         for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1, "updates": 0, "checked": "x", '
                      '"latest": "new", "dismissed": 2}'):
@@ -215,7 +201,7 @@ class HubTest(unittest.TestCase):
                 h.tray_var.set(True)
                 h.toggle_close_tray()
                 self.assertTrue(hub.load_settings(self.settings)['close_to_tray'])
-                h.close()                                               # bật công tắc: bấm X thu xuống khay
+                h.close()
                 self.assertEqual(h.root.state(), 'withdrawn')
                 self.assertTrue(h.tray_hidden)
                 hub.reopen()
@@ -239,26 +225,26 @@ class HubTest(unittest.TestCase):
             try:
                 h.tray_var.set(True)
                 h.toggle_close_tray()
-                h.close()                                               # thu xuống khay
+                h.close()
                 self.assertTrue(h.tray_hidden)
-                run(self.repeat, ('ok', True), ('ok', False))           # chạy xong
+                run(self.repeat, ('ok', True), ('ok', False))
                 self.assertEqual(shown, [('Auto Repeat Battle', 'Run finished')])
-                run(self.forge, ('ok', True), ('bad', False))           # dừng vì lỗi
+                run(self.forge, ('ok', True), ('bad', False))
                 self.assertEqual(shown[1:], [("Artena's Idle Forge", 'Stopped: please check')])
                 del shown[:]
-                run(self.repeat, ('ok', True), ('warn', True), ('warn', False))     # tự dừng: Đang dừng -> Đã dừng
-                run(self.shop, ('ok', True), ('warn', True), ('ok', False))         # Secret Shop: Đang dừng -> Xong
-                run(self.shop, ('accent', True), ('muted', False))                  # quét xong
+                run(self.repeat, ('ok', True), ('warn', True), ('warn', False))
+                run(self.shop, ('ok', True), ('warn', True), ('ok', False))
+                run(self.shop, ('accent', True), ('muted', False))
                 self.assertEqual(shown, [])
                 h.tool_said(self.repeat, {'busy': True})
-                h.tool_ended(self.repeat, 1)                            # tool thoát vì lỗi giữa lúc đang chạy
+                h.tool_ended(self.repeat, 1)
                 self.assertEqual(shown, [('Auto Repeat Battle', 'Stopped: please check')])
-                h.balloon_clicked()                                     # bấm vào bong bóng: mở lại ở tool đó
+                h.balloon_clicked()
                 self.wait(lambda: h.root.state() == 'normal', what='restore from the balloon')
                 self.assertFalse(h.tray_hidden)
                 self.assertIs(h.page, self.repeat)
                 del shown[:]
-                run(self.forge, ('ok', True), ('ok', False))            # cửa sổ đang hiện: không báo thêm
+                run(self.forge, ('ok', True), ('ok', False))
                 run(self.forge, ('ok', True), ('bad', False))
                 self.assertEqual(shown, [])
             finally:
@@ -276,31 +262,30 @@ class HubTest(unittest.TestCase):
         self.assertIn(hub.VERSION, h.version_label['text'])
         saved = hub.load_settings(self.settings)
         self.assertEqual(saved['latest'], 'v99.0.0')
-        self.assertLess(abs(saved['checked'] - time.time()), 60)          # ghi ngay: tắt ngang thì lần sau vẫn không hỏi lại
+        self.assertLess(abs(saved['checked'] - time.time()), 60)
         rows = max(p.row.winfo_rooty() + p.row.winfo_height() for p in h.pages)
         self.assertTrue(h.arky.winfo_ismapped() and h.version_label.winfo_ismapped())
-        # từ trên xuống, không chồng lên nhau: danh sách tool, bong bóng, Arky, số phiên bản
         self.assertLess(rows, news.winfo_rooty())
         self.assertLessEqual(news.winfo_rooty() + news.winfo_height(), h.arky.winfo_rooty())
         self.assertLessEqual(h.arky.winfo_rooty() + h.arky.winfo_height(), h.version_label.winfo_rooty())
         with mock.patch.object(hub.webbrowser, 'open') as browse:
             h.news_button.event_generate('<Button-1>')
             browse.assert_called_once_with(hub.RELEASES)
-        h.check_updates()                           # chưa tới một ngày: dùng kết quả đã lưu, không hỏi lại
+        h.check_updates()
         self.pump(0.3)
         self.assertEqual(self.asked, [1])
         self.assertTrue(news.winfo_ismapped())
-        h.apply_theme('light')                      # đổi màu: vẽ lại bong bóng theo màu mới
+        h.apply_theme('light')
         self.assertEqual(h.news_close['bg'], hub.PALETTES['light']['panel'])
         h.apply_theme('dark')
-        h.news_close.event_generate('<Button-1>')   # ×: ẩn tới bản sau, nhớ cả khi mở lại
+        h.news_close.event_generate('<Button-1>')
         self.pump(0.3)
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(hub.load_settings(self.settings)['dismissed'], 'v99.0.0')
         h.got_latest('v99.1.0')
         self.pump(0.3)
         self.assertTrue(news.winfo_ismapped())
-        h.check_var.set(False)                      # menu của số phiên bản: tắt -> ẩn bong bóng, không hỏi nữa
+        h.check_var.set(False)
         h.toggle_updates()
         self.pump(0.3)
         self.assertFalse(news.winfo_ismapped())
@@ -309,13 +294,13 @@ class HubTest(unittest.TestCase):
         h.check_updates()
         self.pump(0.3)
         self.assertEqual(self.asked, [1])
-        h.check_var.set(True)                       # bật lại, đã quá một ngày: hỏi; bản trên GitHub không mới hơn -> không báo
+        h.check_var.set(True)
         self.latest = 'v' + hub.VERSION
         h.toggle_updates()
         self.wait(lambda: len(self.asked) == 2, what='hỏi lại GitHub')
         self.pump(0.3)
         self.assertFalse(news.winfo_ismapped())
-        self.latest, h.cfg['checked'] = None, 0     # không vào được mạng: không báo, không ghi lần hỏi, lần mở sau hỏi lại
+        self.latest, h.cfg['checked'] = None, 0
         h.check_updates()
         self.wait(lambda: len(self.asked) == 3, what='hỏi lại GitHub')
         self.pump(0.3)
@@ -329,36 +314,36 @@ class HubTest(unittest.TestCase):
         h = self.open(tool='secret-shop', accepted=[], updates=False)
         news = h.bubble
         self.pump(0.3)
-        self.assertEqual(self.asked, [])                        # đã tắt báo bản mới: không tự hỏi
+        self.assertEqual(self.asked, [])
         h.check_now()
         self.assertEqual(news.itemcget(h.news, 'text'), 'Checking for updates…')
-        h.check_now()                                           # đang hỏi: bấm thêm không hỏi thêm
+        h.check_now()
         self.wait(lambda: h.manual == 'latest', what='đã là bản mới nhất')
         self.pump(0.3)
         self.assertEqual(self.asked, [1])
         self.assertTrue(news.winfo_ismapped())
         self.assertEqual(news.itemcget(h.news, 'text'), f'You have the latest version ({hub.VERSION})')
         self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'hidden')
-        self.assertEqual(self.face(h), 'happy')                 # đã là bản mới nhất: Arky cười
-        h.news_close.event_generate('<Button-1>')               # ×: chỉ ẩn bong bóng, không ghi là bỏ qua bản nào
+        self.assertEqual(self.face(h), 'happy')
+        h.news_close.event_generate('<Button-1>')
         self.pump(0.3)
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(self.face(h), 'idle')
         self.assertIsNone(hub.load_settings(self.settings)['dismissed'])
-        self.latest, h.cfg['dismissed'] = 'v99.0.0', 'v99.0.0'   # bản mới đã bấm × trước đó: hỏi tay thì vẫn báo
+        self.latest, h.cfg['dismissed'] = 'v99.0.0', 'v99.0.0'
         h.check_now()
         self.wait(lambda: h.manual == 'news', what='có bản mới')
         self.pump(0.3)
         self.assertTrue(news.winfo_ismapped())
         self.assertEqual(news.itemcget(h.news, 'text'), 'Version 99.0.0 is out!')
         self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'normal')
-        self.assertEqual(self.face(h), 'update')                # có bản mới: Arky lấp lánh
+        self.assertEqual(self.face(h), 'update')
         h.news_close.event_generate('<Button-1>')
         self.pump(0.3)
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(self.face(h), 'idle')
-        self.latest = None                                      # không vào được mạng: hộp thoại, Có -> mở trang tải về
-        faces = []                                              # trong lúc hộp thoại mở: Arky buồn
+        self.latest = None
+        faces = []
         with mock.patch.object(hub.messagebox, 'askyesno', side_effect=lambda *a, **k: faces.append(self.face(h)) or True) as ask,                 mock.patch.object(hub.webbrowser, 'open') as browse:
             h.check_now()
             self.wait(lambda: ask.called, what='hộp thoại không kiểm tra được')
@@ -372,18 +357,18 @@ class HubTest(unittest.TestCase):
         warning = lambda page: (hub.t('warning', name=page.name), 'I understand', True)                         # noqa: E731
         self.pump()
         self.assertEqual(shown(), warning(self.shop))
-        h.set_language('vi')                                                        # menu dưới Arky: đổi ngay chữ đang hiện
+        h.set_language('vi')
         self.assertEqual(shown(), (hub.t('warning', name=self.shop.name), 'Tôi đã hiểu', True))
         self.assertIn('tự bấm trong game', shown()[0])
         h.set_language('en')
         self.assertEqual(shown(), warning(self.shop))
-        h.cancel.invoke()                                                           # chưa có tool nào để quay lại
+        h.cancel.invoke()
         self.assertIn('was not opened', shown()[0])
         self.assertEqual(shown()[1:], ('Start', False))
         h.again.invoke()
         self.assertEqual(shown(), warning(self.shop))
         self.assertIsNone(self.shop.proc)
-        self.ready(self.draft)                                                      # chỉ nhìn màn hình: không hỏi
+        self.ready(self.draft)
         h.select(self.repeat)
         self.assertEqual(shown(), warning(self.repeat))
         h.select(self.shop)
@@ -394,16 +379,16 @@ class HubTest(unittest.TestCase):
         self.assertEqual([self.shop.proc, self.repeat.proc], [None, None])
         h.select(self.repeat)
         h.again.invoke()
-        self.assertEqual(hub.load_settings(self.settings)['accepted'], ['auto-repeat-battle'])      # ghi ngay, lần sau không hỏi lại
+        self.assertEqual(hub.load_settings(self.settings)['accepted'], ['auto-repeat-battle'])
         self.assertIn('idle-forge', hub.CLICKERS)
-        h.select(self.forge)                                                        # Idle Forge cũng tự bấm: hỏi trước
+        h.select(self.forge)
         self.assertEqual(shown(), warning(self.forge))
         self.assertIsNone(self.forge.proc)
         h.select(self.repeat)
         self.wait(lambda: self.repeat.ready, what='mở sau khi đồng ý')
         self.pump()
         self.fits(self.repeat)
-        h.select(self.shop)                                                         # mỗi tool hỏi riêng
+        h.select(self.shop)
         self.assertEqual(shown(), warning(self.shop))
         self.close_all()
 
@@ -411,32 +396,30 @@ class HubTest(unittest.TestCase):
         h = self.open(theme='dark', tool='secret-shop')
         self.ready(self.shop)
         self.fits(self.shop)
-        self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'dark')    # tool đang để nền sáng: theo cửa sổ chung
+        self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'dark')
         self.assertEqual(self.shop.label.cget('text'), 'Not started')
-        self.assertIsNone(self.draft.proc)                                          # chỉ mở tool khi được chọn
-        self.assertFalse(self.can_resize())                                         # cỡ cố định, chung cho mọi tool
+        self.assertIsNone(self.draft.proc)
+        self.assertFalse(self.can_resize())
         window = user32.GetParent(h.root.winfo_id())
         size = [h.root.winfo_width(), h.root.winfo_height()]
-        self.assertEqual(size, [h.px(n) for n in hub_link.WINDOW_SIZE])                  # 16:9
+        self.assertEqual(size, [h.px(n) for n in hub_link.WINDOW_SIZE])
 
         self.ready(self.draft)
         self.fits(self.draft)
-        self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)       # đổi tool: cửa sổ không đổi cỡ
+        self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)
         self.assertFalse(self.can_resize())
         self.assertTrue(self.dark_bar())
-        self.assertEqual(h.root.attributes('-topmost'), 1)                          # Draft Helper ghim trên game
+        self.assertEqual(h.root.attributes('-topmost'), 1)
         self.assertFalse(self.shop.frame.winfo_ismapped())
 
-        # đổi màu ở một tool thì cửa sổ chung và tool kia đổi theo
         self.ask(self.draft, 'a.toggle_theme()')
         self.wait(lambda: h.cfg['theme'] == 'light', what='cửa sổ chung đổi màu')
         self.assertFalse(self.dark_bar())
-        for p in h.pages:                                                           # icon tool: bản bóng đậm của giao diện sáng
+        for p in h.pages:
             self.assertEqual(p.image.cget('image'), str(p.icons['light']))
             self.assertNotEqual(str(p.icons['light']), str(p.icons['dark']))
         self.wait(lambda: self.ask(self.shop, 'out = a.theme_var.get()') == 'light', what='Secret Shop đổi màu')
 
-        # ngôn ngữ chung: đổi ở một tool thì cửa sổ chung và tool kia đổi theo; đổi ở cửa sổ chung thì mọi tool đổi theo
         self.ask(self.draft, 'a.set_language("vi")')
         self.wait(lambda: h.cfg['language'] == 'vi', what='cửa sổ chung đổi ngôn ngữ')
         self.wait(lambda: self.shop.label.cget('text') == 'Chưa chạy', what='Secret Shop đổi ngôn ngữ')
@@ -444,10 +427,8 @@ class HubTest(unittest.TestCase):
         h.set_language('en')
         self.wait(lambda: self.shop.label.cget('text') == 'Not started', what='Secret Shop đổi lại tiếng Anh')
         self.wait(lambda: self.ask(self.draft, 'out = a.tabs.tab(a.tab_heroes, "text")') == 'My heroes', what='Draft Helper đổi lại')
-        # trong cửa sổ chung, ngôn ngữ chỉ đổi ở menu dưới Arky: không có ô Ngôn ngữ trong Nâng cao của tool
         self.assertEqual(self.ask(self.shop, 'out = a.lang_box.master.winfo_manager()'), '')
         self.assertEqual(self.ask(self.draft, 'out = a.lang_box.winfo_manager()'), '')
-        # 2 nút liên kết chung ở cuối thanh biểu tượng: GitHub mở trang mã nguồn; Ủng hộ mở menu (mục chưa có thì mờ)
         for page, bar in ((self.shop, 'bar'), (self.draft, 'icons')):
             self.assertEqual(self.ask(page, f'import support; got = []; support.webbrowser.open = got.append; '
                                             f'a.{bar}.buttons["github"].invoke(); out = got'), ['https://github.com/maiduchung2004/arkysuite'])
@@ -456,7 +437,6 @@ class HubTest(unittest.TestCase):
                                    'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1)]')
         self.assertEqual(menu, [['GitHub Sponsors (coming soon)', 'disabled'], ['Bank transfer QR (Vietnam) (coming soon)', 'disabled']])
 
-        # thu gọn: chỉ còn gợi ý, danh sách tool ẩn đi
         self.ask(self.draft, 'a.toggle_compact()')
         self.wait(lambda: not h.menu.winfo_ismapped(), what='ẩn danh sách')
         self.pump()
@@ -468,7 +448,6 @@ class HubTest(unittest.TestCase):
         self.ask(self.draft, 'a.toggle_topmost()')
         self.wait(lambda: h.root.attributes('-topmost') == 0, what='bỏ ghim')
 
-        # cửa sổ chi tiết tướng: nằm cạnh cửa sổ chung, thuộc về cửa sổ chung nên không bị nó che
         x, y, owner = self.ask(self.draft, 'a.show_hero(next(iter(a.names))); w = a.hero_win; w.update(); import ctypes; u = ctypes.windll.user32; '
                                            'out = [w.winfo_x(), w.winfo_y(), u.GetWindow(u.GetParent(w.winfo_id()), 4)]')
         self.assertEqual(owner, user32.GetParent(h.root.winfo_id()))
@@ -480,7 +459,7 @@ class HubTest(unittest.TestCase):
         self.fits(self.shop)
         self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)
         self.assertFalse(self.can_resize())
-        self.assertEqual(user32.GetParent(h.root.winfo_id()), window)               # dựng lại cửa sổ = màn hình loé trắng
+        self.assertEqual(user32.GetParent(h.root.winfo_id()), window)
         print(f'\n  cửa sổ chung khựng lâu nhất: {self.slowest:.2f} giây')
         self.close_all()
 
@@ -523,11 +502,11 @@ class HubTest(unittest.TestCase):
         mở đầu tiên của mỗi nhóm giữ lựa chọn của nó, cửa sổ chung lấy theo và lưu lại; từ đó đồng bộ trong đúng nhóm: sound
         cho mọi tool, pin_game cho các tool ghim game, topmost cho Draft Helper và Gear Check."""
         with open(os.path.join(self.tmp, 'repeat_settings.json'), 'w', encoding='utf-8') as f:
-            json.dump({'sound': False, 'pin_game': True}, f)                       # Gear Check: mặc định không ghim (topmost False)
+            json.dump({'sound': False, 'pin_game': True}, f)
         h = self.open(tool='auto-repeat-battle')
         self.assertEqual([h.cfg['sound'], h.cfg['pin_game'], h.cfg['topmost']], [None, None, None])
         self.ready(self.repeat)
-        self.assertEqual(self.ask(self.repeat, self.ENV_KEYS), [None, None, None])     # chưa biết: không gửi gì, tool giữ của nó
+        self.assertEqual(self.ask(self.repeat, self.ENV_KEYS), [None, None, None])
         self.assertEqual(self.ask(self.repeat, 'out = [a.cfg.sound, a.cfg.pin_game]'), [False, True])
         self.wait(lambda: h.cfg['sound'] is False and h.cfg['pin_game'] is True, what='hub lấy sound / pin_game của ARB')
         self.assertIsNone(h.cfg['topmost'])
@@ -536,34 +515,31 @@ class HubTest(unittest.TestCase):
 
         self.ready(self.gear)
         self.assertIsNone(self.ask(self.gear, self.ENV_KEYS)[2])
-        self.assertFalse(self.ask(self.gear, "out = a.cfg['topmost']"))               # bản 1.8.0 bật ghim Gear Check ở đây
+        self.assertFalse(self.ask(self.gear, "out = a.cfg['topmost']"))
         self.wait(lambda: h.cfg['topmost'] is False, what='hub lấy topmost của Gear Check')
         self.assertFalse(hub.load_settings(self.settings)['topmost'])
 
-        self.ready(self.shop)                                                       # tool mở sau dùng giá trị chung đã có
+        self.ready(self.shop)
         self.assertEqual(self.ask(self.shop, self.ENV_KEYS), ['0', '1', '0'])
         self.assertEqual(self.ask(self.shop, 'out = [a.sound_var.get(), a.pin_var.get()]'), [False, True])
         self.ready(self.draft)
         self.assertEqual(self.ask(self.draft, "out = [a.cfg['sound'], a.cfg['topmost']]"), [False, False])
 
-        # sound: sang mọi tool
         self.ask(self.draft, 'a.toggle_sound()')
         self.wait(lambda: h.cfg['sound'] is True, what='hub bật sound')
         self.wait(lambda: self.ask(self.repeat, 'out = a.cfg.sound'), what='ARB bật sound')
         self.wait(lambda: self.ask(self.shop, 'out = a.sound_var.get()'), what='Secret Shop bật sound')
         self.wait(lambda: self.ask(self.gear, 'out = a.hub.sound'), what='Gear Check nhận sound')
-        # pin_game: chỉ sang các tool ghim game
         self.ask(self.shop, 'a.apply_pin = lambda: None; a.toggle_pin()')
         self.wait(lambda: h.cfg['pin_game'] is False, what='hub tắt pin_game')
         self.wait(lambda: not self.ask(self.repeat, 'out = a.cfg.pin_game'), what='ARB tắt pin_game')
-        # topmost: chỉ giữa Draft Helper và Gear Check
         self.ask(self.gear, 'a.toggle_topmost()')
         self.wait(lambda: h.cfg['topmost'] is True, what='hub bật topmost')
         self.wait(lambda: self.ask(self.draft, "out = a.cfg['topmost']"), what='Draft Helper bật topmost')
         self.pump()
-        for page in (self.draft, self.gear):                                        # không nhận pin_game mới (còn giá trị lúc mở)
+        for page in (self.draft, self.gear):
             self.assertIs(self.ask(page, 'out = a.hub.pin_game'), True, page.key)
-        for page in (self.shop, self.repeat):                                       # không nhận topmost mới
+        for page in (self.shop, self.repeat):
             self.assertIs(self.ask(page, 'out = a.hub.topmost'), None if page is self.repeat else False, page.key)
         saved = hub.load_settings(self.settings)
         self.assertEqual([saved['sound'], saved['pin_game'], saved['topmost']], [True, False, True])
@@ -598,12 +574,11 @@ class HubTest(unittest.TestCase):
         h = self.open(tool='secret-shop')
         self.ready(self.shop)
         size = self.ask(self.shop, 'out = [a.root.winfo_width(), a.root.winfo_height()]')
-        self.assertEqual(size, [self.shop.frame.winfo_width(), self.shop.frame.winfo_height()])     # tool phủ kín khung
-        self.assertEqual(size, [h.px(n) for n in hub_link.TOOL_SIZE])                   # cỡ chung, lớn hơn cỡ nội dung cần
+        self.assertEqual(size, [self.shop.frame.winfo_width(), self.shop.frame.winfo_height()])
+        self.assertEqual(size, [h.px(n) for n in hub_link.TOOL_SIZE])
         self.assertGreater(size[0], self.ask(self.shop, 'out = a.root.winfo_reqwidth()'))
         w, least = h.root.minsize()[0], self.shop.state['minsize'][0]
         self.assertEqual(w, least + h.menu.winfo_width())
-        # ô nhập nhận phím thật gửi tới nó
         got = self.ask(self.shop, "e = a.limit_entries['max_covenant']; e.focus_force(); e.update(); e.event_generate('<Key-7>'); e.update(); "
                                   "out = a.limit_vars['max_covenant'].get()")
         self.assertEqual(got, '7')
@@ -623,7 +598,7 @@ class HubTest(unittest.TestCase):
         self.assertGreater(h.arky.winfo_rooty(), rows)
         self.assertLessEqual(h.arky.winfo_reqwidth(), h.menu.winfo_reqwidth())
         height = h.root.winfo_height()
-        h.root.geometry(f'{h.root.winfo_width()}x{rows - h.root.winfo_rooty() + h.px(60)}')        # cửa sổ thấp: ẩn
+        h.root.geometry(f'{h.root.winfo_width()}x{rows - h.root.winfo_rooty() + h.px(60)}')
         self.pump()
         self.assertFalse(h.arky.winfo_ismapped())
         h.root.geometry(f'{h.root.winfo_width()}x{height}')
@@ -642,7 +617,6 @@ class HubTest(unittest.TestCase):
         self.pump()
         self.fits(self.shop)
         self.assertEqual(self.shop.label.cget('text'), 'Running')
-        # đóng khi đang chạy: chờ bot xong việc dở rồi mới đóng
         start = time.time()
         self.close_all()
         self.assertGreater(time.time() - start, 1)
@@ -651,14 +625,13 @@ class HubTest(unittest.TestCase):
         h = self.open(tool='auto-repeat-battle', theme='dark')
         self.ready(self.repeat)
         self.fits(self.repeat)
-        self.assertEqual(self.ask(self.repeat, 'out = a.cfg.theme'), 'dark')            # cài đặt mặc định của tool là nền sáng
-        self.assertEqual(self.ask(self.repeat, 'out = a.lang_box.master.winfo_manager()'), '')   # ngôn ngữ: menu dưới Arky
+        self.assertEqual(self.ask(self.repeat, 'out = a.cfg.theme'), 'dark')
+        self.assertEqual(self.ask(self.repeat, 'out = a.lang_box.master.winfo_manager()'), '')
         self.ask(self.repeat, 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')
         self.wait(lambda: h.root.state() == 'withdrawn', what='cửa sổ chung ẩn khi có thanh nhỏ')
         self.ask(self.repeat, 'a.hide_tracker()')
         self.wait(lambda: h.root.state() == 'normal' and self.repeat.frame.winfo_ismapped(), what='cửa sổ chung hiện lại')
         self.assertEqual(self.repeat.state['status'], ['ok', 'Running'])
-        # đang chạy: Secret Shop (mở sau) không được bấm vào game; dừng rồi thì được
         self.ready(self.shop)
         start = ('a.window.alive = lambda: False; a.find_window = a.check_admin = a.ensure_game_size = lambda: True; a.window.count = 1; a.pin_var.set(False); '
                  'a.tracker_var.set(False); said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [bool(a.bot), said]')
@@ -670,16 +643,14 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: self.repeat.state['busy'] is False, what='dừng')
         self.pump()
         self.assertEqual(self.ask(self.shop, start), [True, []])
-        # chiều ngược lại
         self.pump()
         running, said = self.ask(self.repeat, 'said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [a.state, said]')
         self.assertNotEqual(running, 'running')
         self.assertIn('Secret Shop is running', said[0])
-        self.shop.proc.kill()                                                           # tool đang chạy chết: tool kia chạy được lại
+        self.shop.proc.kill()
         self.wait(lambda: self.shop.proc is None, what='Secret Shop chết')
         self.pump()
         self.assertEqual(self.ask(self.repeat, 'a.cfg.tracker = False; a.start(); out = a.state'), 'running')
-        # đóng cửa sổ chung lúc đang chạy: hỏi lại, cho thấy tool đang hỏi
         self.ready(self.draft)
         self.ask(self.repeat, 'app.messagebox.askyesno = lambda *a, **k: False')
         h.close()
@@ -690,9 +661,9 @@ class HubTest(unittest.TestCase):
 
     def test_gear_check(self):
         h = self.open(tool='gear-check', accepted=[])
-        self.ready(self.gear)                                                       # chỉ tính toán: không hỏi cảnh báo
+        self.ready(self.gear)
         self.fits(self.gear)
-        self.assertEqual(self.ask(self.gear, 'out = a.lang_box.master.winfo_manager()'), '')    # ngôn ngữ: menu dưới Arky
+        self.assertEqual(self.ask(self.gear, 'out = a.lang_box.master.winfo_manager()'), '')
         self.assertEqual(self.ask(self.gear, 'out = app.i18n.t("card_item")'), 'Item')
         h.set_language('vi')
         self.wait(lambda: self.ask(self.gear, 'out = app.i18n.t("card_item")') == 'Trang bị', what='Gear Check đổi ngôn ngữ theo')
@@ -704,7 +675,7 @@ class HubTest(unittest.TestCase):
         h = self.open(tool='idle-forge')
         self.ready(self.forge)
         self.fits(self.forge)
-        self.assertEqual(self.ask(self.forge, 'out = a.lang_box.master.winfo_manager()'), '')   # ngôn ngữ: menu dưới Arky
+        self.assertEqual(self.ask(self.forge, 'out = a.lang_box.master.winfo_manager()'), '')
         self.assertEqual(self.ask(self.forge, 'out = app.i18n.t("opt_sell")'), 'Sell items')
         h.set_language('vi')
         self.wait(lambda: self.ask(self.forge, 'out = app.i18n.t("opt_sell")') == 'Bán đồ', what='Idle Forge đổi ngôn ngữ theo')
@@ -760,13 +731,12 @@ class HubTest(unittest.TestCase):
 
     def test_already_open_and_keep_open(self):
         h = self.open(tool='draft-helper')
-        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):           # tool thấy mình đã mở ở nơi khác: thoát ngay với mã 0
+        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):
             h.open(self.shop)
             self.wait(lambda: self.shop.proc is None, what='thoát')
         self.h.select(self.shop)
         self.assertIn('already open', h.notice_text.cget('text'))
         self.ready(self.draft)
-        # đang cập nhật dữ liệu, người dùng chọn không đóng: cửa sổ chung ở lại
         self.ask(self.draft, "app.messagebox.askyesno = lambda *a, **k: False; a.updater = type('U', (), {'auto': False, 'stop': lambda s: None})()")
         h.close()
         self.assertTrue(h.closing)
@@ -812,8 +782,6 @@ class HubTest(unittest.TestCase):
                           ('draft-helper', ''),
                           *([('idle-forge', 'a.find_window = a.ensure_game_size = lambda: True; a.cfg.pin_game = False; a.start()')]
                             if FORGE_READY else []),
-                          # Auto Labyrinth chờ cửa sổ chung báo `blocked` rồi mới cho chạy (chưa có thì hiện lỗi err_wait_hub, hộp thoại
-                          # chặn lệnh): lệnh này có thể tới trước tin đó, nên coi như cửa sổ chung đã báo không có tool nào đang chạy
                           *([('auto-labyrinth', 'a.hub.blocked = None; a.ready_window = lambda: True; '
                                                 'a.window.client_size = lambda: (1280, 720); a.cfg.pin_game = False; a.start()')]
                             if LABY_READY else [])):
@@ -822,18 +790,17 @@ class HubTest(unittest.TestCase):
             host = subprocess.Popen([sys.executable, os.path.join(HERE, 'host.py'), self.settings, key], stdout=subprocess.PIPE, text=True)
             with host:
                 pid = int(host.stdout.readline())
-                handle = kernel32.OpenProcess(0x100001, False, pid)         # chờ được và tắt được
+                handle = kernel32.OpenProcess(0x100001, False, pid)
                 out, end = os.path.join(self.tmp, key + '.out'), time.time() + 20
-                while not os.path.exists(out) and time.time() < end:        # tool đã làm xong lệnh (Secret Shop: bot giả đang chạy)
+                while not os.path.exists(out) and time.time() < end:
                     time.sleep(0.05)
                 host.kill()
             stopped = kernel32.WaitForSingleObject(handle, 10000) == 0
             if not stopped:
-                kernel32.TerminateProcess(handle, 1)                        # test hỏng cũng không để lại tiến trình
+                kernel32.TerminateProcess(handle, 1)
             kernel32.CloseHandle(handle)
             self.assertTrue(os.path.exists(out) and stopped, f'{key}: dừng = {stopped}')
 
-    # ------------------------------------------------------------ báo lỗi, góp ý (shared/report.py)
     def reports(self):
         """Báo lỗi / Góp ý trong test: không mở trình duyệt, không đụng clipboard hay Explorer; cửa sổ báo lỗi gần như trong suốt,
         menu chỉ được giữ lại (không hiện ra); file báo lỗi vào thư mục tạm. Trả về nơi ghi lại các lời gọi."""
@@ -871,7 +838,7 @@ class HubTest(unittest.TestCase):
         Góp ý của cửa sổ chung cho tool đang chọn, cả khi tool đó chưa mở: cửa sổ của report.py (màu, ngôn ngữ, bản mới nhất đã
         lưu, log và thư mục dữ liệu của cửa sổ chung); liên kết GitHub tạo file và mở form."""
         got = self.reports()
-        h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0')            # cảnh báo: Secret Shop chưa mở
+        h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0')
         os.makedirs(hub.LOGS, exist_ok=True)
         for name in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log', 'draft-helper.log'):
             with open(os.path.join(hub.LOGS, name), 'w', encoding='utf-8') as f:
@@ -886,29 +853,29 @@ class HubTest(unittest.TestCase):
                 hub.t('menu_usage_stats'), hub.t('menu_check')])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
                               'Open the download page', 'Mở trang tải về'} & {label for _, label in items}, items)
-            h.open_report('bug')                                                    # Báo lỗi
+            h.open_report('bug')
             rw = report.window('secret-shop').report
             self.assertEqual((rw.kind, rw.lang, rw.ctx['tool'], rw.ctx['key'], rw.c), ('bug', lang, 'Secret Shop', 'secret-shop',
                                                                                        hub.PALETTES['dark']))
-            self.assertIn('old_version', rw.widgets)                                # bản mới nhất: kết quả đã lưu, không hỏi mạng
+            self.assertIn('old_version', rw.widgets)
             for line in ('Secret Shop: not open', 'Auto Repeat Battle: not open', 'Draft Helper: not open', 'Gear Check: not open',
                          "Artena's Idle Forge: not open", 'Last error: none'):
                 self.assertIn('\n' + line, rw.details)
             self.assertEqual(rw.ctx['make_file'](False), [('logs/' + n, os.path.join(hub.LOGS, n), True)
                                                           for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
-            rw.github()                                                             # Báo công khai trên GitHub: tạo file, mở form
+            rw.github()
             self.wait(lambda: rw.file is not None and rw.file_job is None, what='file báo lỗi')
-            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))   # thư mục dữ liệu của cửa sổ chung
+            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))
             with zipfile.ZipFile(rw.file) as z:
                 self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/hub.log', 'logs/secret-shop.log',
                                                         'logs/secret-shop.prev.log'])
             self.assertTrue(got.opened[-1].startswith(f'{report.ISSUE_URL}?template=bug.yml&title=%5BSecret%20Shop%5D%20'
                                                       f'&tool=Secret%20Shop&version={hub.VERSION}&env='), got.opened[-1])
             self.assertTrue(got.copied[-1].startswith(rw.details))
-            self.assertIn('\nLast log lines:\nsecret-shop.log line', got.copied[-1])        # log của tool đang chọn
+            self.assertIn('\nLast log lines:\nsecret-shop.log line', got.copied[-1])
             self.assertEqual(got.revealed[-1], rw.file)
             rw.close()
-            h.open_report('idea')                                                   # Góp ý
+            h.open_report('idea')
             rw = report.window('secret-shop').report
             self.assertEqual((rw.kind, rw.lang, rw.ctx['tool']), ('idea', lang, 'Secret Shop'))
             self.assertEqual(rw.widgets['github'].cget('text'), report.text('github_idea', lang))
@@ -927,12 +894,11 @@ class HubTest(unittest.TestCase):
             h = self.open(tool='draft-helper', accepted=[])
             self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi')
         self.pump(0.2)
-        self.assertEqual(self.face(h), 'sad')                   # tool dừng vì lỗi: Arky buồn
+        self.assertEqual(self.face(h), 'sad')
         panel = lambda: (h.notice_text.cget('text'), h.again.cget('text'), h.report_this.cget('text'),       # noqa: E731
                          h.again.winfo_manager(), h.report_this.winfo_manager())
         self.assertEqual(panel(), ('Draft Helper stopped because of an error.', 'Start', 'Report this problem', 'grid', 'grid'))
         self.assertNotIn(hub.LOGS, h.notice_text.cget('text'))
-        # cạnh nhau, rộng bằng nhau, cùng kiểu với các nút khác của khung thông báo
         self.assertEqual([(int(b.grid_info()['row']), int(b.grid_info()['column'])) for b in (h.again, h.report_this)], [(1, 0), (1, 1)])
         self.assertEqual(h.again.winfo_width(), h.report_this.winfo_width())
         self.assertEqual((h.report_this.cget('font'), h.report_this.cget('bg'), h.report_this.cget('relief')),
@@ -944,27 +910,26 @@ class HubTest(unittest.TestCase):
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.ctx['tool'], rw.ctx['key']), ('bug', 'Draft Helper', 'draft-helper'))
         self.assertIn('\nDraft Helper: stopped, exit code 3\n', rw.details)
-        # dòng lỗi lên đầu (ô thông tin kỹ thuật chỉ hiện dòng đầu), rồi các khung của Traceback cuối, không có 'first'
         self.assertIn('\nLast error: ValueError: boom\n  File ', rw.details)
         self.assertNotIn('first', rw.details)
         rw.close()
 
-        with self.crashing('second'):                                               # mở lại: log cũ thành .prev.log
+        with self.crashing('second'):
             h.again.invoke()
-            self.assertEqual((h.again.winfo_manager(), h.report_this.winfo_manager()), ('', ''))        # đang mở: không có nút
+            self.assertEqual((h.again.winfo_manager(), h.report_this.winfo_manager()), ('', ''))
             self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi lần nữa')
         self.assertTrue(read_text(os.path.join(hub.LOGS, 'draft-helper.prev.log')).startswith('first\nTraceback'))
         self.assertTrue(read_text(os.path.join(hub.LOGS, 'draft-helper.log')).startswith('second\nTraceback'))
 
-        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):     # thoát với mã 0: không phải lỗi
+        with mock.patch.object(TestPage, 'command', lambda page: ['-c', 'pass']):
             h.again.invoke()
             self.wait(lambda: self.draft.proc is None, what='thoát')
         self.assertIn('already open', h.notice_text.cget('text'))
-        self.assertEqual(self.face(h), 'idle')                  # không còn tool nào dừng vì lỗi
+        self.assertEqual(self.face(h), 'idle')
         self.assertEqual((h.again.winfo_manager(), h.report_this.winfo_manager()), ('grid', ''))
         self.assertEqual(h.tool_error(self.draft), '')
         self.assertIn('\nDraft Helper: stopped, exit code 0\n', report.details_text(h.report_ctx(self.draft), 'en'))
-        h.select(self.shop)                                                         # cảnh báo trước tool tự bấm: không có nút
+        h.select(self.shop)
         self.assertIn('clicks inside the game', h.notice_text.cget('text'))
         self.assertEqual(h.report_this.winfo_manager(), '')
         self.assertEqual(got.browser, [])
@@ -980,7 +945,7 @@ class HubTest(unittest.TestCase):
         envs, real = [], subprocess.Popen
         with mock.patch.dict(os.environ), mock.patch.object(TestPage, 'command', lambda page: [path]), \
                 mock.patch.object(hub.subprocess, 'Popen', lambda *a, **k: envs.append(k['env']) or real(*a, **k)):
-            for name in ('PYTHONUTF8', 'PYTHONIOENCODING'):    # máy đã bật sẵn UTF-8 cho Python: test không còn ý nghĩa
+            for name in ('PYTHONUTF8', 'PYTHONIOENCODING'):
                 os.environ.pop(name, None)
             self.open(tool='draft-helper', accepted=[])
             self.wait(lambda: self.draft.failed, what='Draft Helper dừng vì lỗi')
@@ -1009,7 +974,7 @@ class HubTest(unittest.TestCase):
         with open(path, 'wb') as f:
             f.write(data)
         self.assertEqual(hub.log_tail(path), 'ễ' * 10 + '\nNguyễn Hoàng')
-        self.assertEqual(hub.log_tail(path, size=len(data) - 1), 'Nguyễn Hoàng')      # bắt đầu ở byte thứ 2 của 'ễ'
+        self.assertEqual(hub.log_tail(path, size=len(data) - 1), 'Nguyễn Hoàng')
 
     def test_errors_of_the_hub_itself(self):
         """Lỗi của chính cửa sổ chung (hàm Tk gọi, sys.excepthook): nối vào logs/hub.log, vẫn in ra như trước, mời báo lỗi mỗi
@@ -1026,7 +991,7 @@ class HubTest(unittest.TestCase):
             if self.answer:
                 report.open_report(parent, 'bug', ctx, colors, lang, error=error_text)
         with mock.patch.object(report, '_open_prompt', fake_prompt):
-            self.shop.state['busy'] = True                                              # một tool đang chạy: chỉ ghi lại
+            self.shop.state['busy'] = True
             with mock.patch('sys.stderr', io.StringIO()) as err:
                 h.root.after(0, lambda: 1 / 0)
                 self.pump(0.3)
@@ -1047,7 +1012,6 @@ class HubTest(unittest.TestCase):
             self.assertIn("KeyError: 'missing'", rw.details)
             self.assertIn('\nSecret Shop: not open', rw.details)
             self.assertEqual([arc for arc, _, _ in rw.ctx['make_file'](False)], ['logs/hub.log'])
-            # sys.excepthook (lỗi thoát ra ngoài Tk): ghi lại; cửa sổ Báo lỗi đang mở thì không mở thêm popup; chờ đóng nó
             h.root.after(300, rw.close)
             start = time.time()
             try:
@@ -1059,7 +1023,7 @@ class HubTest(unittest.TestCase):
             self.assertFalse(win.winfo_exists())
             self.assertIn('ValueError: after the loop', read_text(log))
             self.assertEqual(len(prompts), 1)
-            with mock.patch('sys.stderr', io.StringIO()) as err:                       # Ctrl+C khi chạy từ dòng lệnh: không phải lỗi
+            with mock.patch('sys.stderr', io.StringIO()) as err:
                 h.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
             self.assertIn('KeyboardInterrupt', err.getvalue())
         self.assertNotIn('KeyboardInterrupt', read_text(log))
@@ -1069,15 +1033,15 @@ class HubTest(unittest.TestCase):
         os.makedirs(hub.LOGS)
         log = os.path.join(hub.LOGS, 'hub.log')
         with open(log, 'w', encoding='utf-8', newline='\n') as f:
-            f.writelines(f'old line {i:05d}\n' for i in range(15000))               # 240,000 byte
+            f.writelines(f'old line {i:05d}\n' for i in range(15000))
         hub.log_error('Traceback (most recent call last):\nValueError: new')
         size, text = os.path.getsize(log), read_text(log)
         self.assertTrue(hub.HUB_LOG_MAX // 2 - 16 <= size <= hub.HUB_LOG_MAX // 2, size)
-        self.assertRegex(text, r'^old line \d{5}\n')                                 # bắt đầu ở đầu một dòng
+        self.assertRegex(text, r'^old line \d{5}\n')
         self.assertNotIn('old line 00000', text)
         self.assertIn('old line 14999\n', text)
         self.assertTrue(text.endswith(f' Arkysuite {hub.VERSION}\nTraceback (most recent call last):\nValueError: new\n\n'), text[-200:])
-        hub.log_error('KeyError: 2')                                                # dưới giới hạn: chỉ nối thêm
+        hub.log_error('KeyError: 2')
         self.assertTrue(read_text(log).startswith(text))
         self.assertTrue(read_text(log).endswith('\nKeyError: 2\n\n'))
 
@@ -1116,7 +1080,7 @@ class HotkeyTest(unittest.TestCase):
     def test_press(self):
         hits = []
         key = hotkey.Hotkey(self.KEY, lambda: hits.append(1))
-        with self.assertRaises(OSError):            # một phím chỉ một nơi giữ được
+        with self.assertRaises(OSError):
             hotkey.Hotkey(self.KEY, print)
         user32.PostThreadMessageW(key.thread_id, hotkey.WM_HOTKEY, 1, 0)
         end = time.time() + 2
@@ -1124,7 +1088,7 @@ class HotkeyTest(unittest.TestCase):
             time.sleep(0.01)
         key.remove()
         self.assertEqual(hits, [1])
-        hotkey.Hotkey(self.KEY, print).remove()     # đã trả phím lại
+        hotkey.Hotkey(self.KEY, print).remove()
 
     def test_names(self):
         self.assertEqual([hotkey.parse(n) for n in ('f8', 'ctrl+alt+s', 'shift+page up', 'ctrl+pause', 'alt+`')],
@@ -1138,10 +1102,9 @@ class NumFmtTest(unittest.TestCase):
     """shared/numfmt.py: một kiểu ghi số và % cho mọi tool, cả hai thứ tiếng (35,382 và 4.2%, không cách trước %)."""
 
     def test_formats(self):
-        from numfmt import number, percent, rate      # shared/ đã có trong sys.path (qua hub)
+        from numfmt import number, percent, rate
         self.assertEqual([number(35382), number(5000), number(12.6)], ['35,382', '5,000', '13'])
         self.assertEqual([percent(0), percent(1), percent(0.73), percent(0.196)], ['0%', '100%', '73%', '20%'])
-        # 0% / 100% chỉ khi chắc chắn; 0.005 làm tròn thành '0%' nên cũng là '<1%'
         self.assertEqual([percent(0.005), percent(0.004), percent(0.995), percent(0.0051)], ['<1%', '<1%', '>99%', '1%'])
         self.assertEqual([percent(0.0004, 1), percent(0.9996, 1), percent(0.735, 1)], ['<0.1%', '>99.9%', '73.5%'])
         self.assertEqual([rate(0.042), rate(0.0074), rate(0.48), rate(0.011)], ['4.2%', '0.74%', '48%', '1.1%'])
@@ -1165,7 +1128,7 @@ class SharedHelpersTest(unittest.TestCase):
         self.assertEqual((text.get_language(), text.t('hi', name='An'), text.t('plain')), ('en', 'Hello An', 'a {b}'))
         text.set_language('vi')
         self.assertEqual((text.get_language(), text.t('hi', name='An')), ('vi', 'Chào An'))
-        text.set_language('fr')                     # mã lạ -> tiếng Anh
+        text.set_language('fr')
         self.assertEqual(text.get_language(), 'en')
         self.assertIn(lang.detect(), ('en', 'vi'))
         self.assertIs(hub.detect_language, lang.detect)
@@ -1198,7 +1161,7 @@ class SharedHelpersTest(unittest.TestCase):
             report.write_json(path, {'b': [1, 2]}, indent=None)
             with open(path, encoding='utf-8') as f:
                 self.assertEqual(json.load(f), {'b': [1, 2]})
-            self.assertEqual(os.listdir(os.path.dirname(path)), ['cfg.json'])      # không còn file .part
+            self.assertEqual(os.listdir(os.path.dirname(path)), ['cfg.json'])
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
@@ -1284,7 +1247,6 @@ class IconTest(unittest.TestCase):
             light = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_light_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             self.assertEqual(dark.shape, (34, 34, 4))
             self.assertEqual(light.shape, (34, 34, 4))
-            # khung của phần sáng của hình (không tính bóng, bản sáng có bóng riêng đậm hơn)
             dy, dx = np.nonzero((dark[..., 3] > 160) & (dark[..., :3].mean(axis=2) > 110))
             ly, lx = np.nonzero((light[..., 3] > 160) & (light[..., :3].mean(axis=2) > 110))
             dw, dh = int(dx.max() - dx.min() + 1), int(dy.max() - dy.min() + 1)
@@ -1386,9 +1348,9 @@ class FrozenTest(unittest.TestCase):
                     return eval(f.read())
             Mode = py_compile.PycInvalidationMode
             path = os.path.join(tmp, 't/app.py')
-            self.assertEqual(run('pyc', 'py', Mode.UNCHECKED_HASH), ('pyc', '__main__', path, [path, '--a']))   # bản dịch sẵn được dùng
-            self.assertEqual(run('pyc', 'py', Mode.CHECKED_HASH)[0], 'py')         # không khớp file .py: chạy file .py
-            self.assertIs(sys.modules['__main__'], main)                           # như runpy: trả lại __main__ cũ
+            self.assertEqual(run('pyc', 'py', Mode.UNCHECKED_HASH), ('pyc', '__main__', path, [path, '--a']))
+            self.assertEqual(run('pyc', 'py', Mode.CHECKED_HASH)[0], 'py')
+            self.assertIs(sys.modules['__main__'], main)
 
 
 def load_tests(loader, tests, pattern):

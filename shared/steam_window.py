@@ -24,25 +24,18 @@ import win32api
 import win32con
 import win32gui
 
-# ---------------------------------------------------------------- Khung chuẩn và mặc định
-from base_frame import BASE_H, BASE_W  # noqa: E402,F401  (khung chuẩn chung)
+from base_frame import BASE_H, BASE_W  # noqa: E402,F401
 TITLES = ('Epic Seven', '에픽세븐')
-# Hẹp hơn mức này thì tool tự phóng cửa sổ game khi bắt đầu chạy (đo 15/11/2026 trên game: 960x540 đọc số 40/40
-# khung như 1280x720, không sai lần nào).
 MIN_SHARP_W = 960
-CLICK_MOVE_DELAY = 0.04                  # đặt chuột tới vị trí trước khi nhấn
-CLICK_HOLD = 0.12                        # thời gian giữ chuột (nhấn quá nhanh game có thể bỏ qua)
+CLICK_MOVE_DELAY = 0.04
+CLICK_HOLD = 0.12
 
-# Game mất kết nối (ảnh 15/11): màn hình tối + vòng xoay chờ server (~8 s), rồi dải xanh ngang màn hình "There was a
-# connection error. Please try to connect again." -> chạm vào dải để game kết nối lại. Dải là lớp phủ chung của game,
-# cùng vị trí trên mọi màn. Nhận theo hình dạng / màu (không theo chữ, nên không phụ thuộc ngôn ngữ game).
-CONN_EDGES = (154, 384)                  # viền xám sáng trên / dưới của dải, chạy suốt chiều ngang
-CONN_BAND_ROW = 368                      # trong dải: xanh dương (B > R) suốt chiều ngang
-CONN_PLAIN_Y = (298, 376)                # nửa dưới dải không có nút (popup cùng kiểu thì có nút)
-CONNECTION_TAP = (199, 269)              # chạm để kết nối lại: trên dải, không phải nút nào
+CONN_EDGES = (154, 384)
+CONN_BAND_ROW = 368
+CONN_PLAIN_Y = (298, 376)
+CONNECTION_TAP = (199, 269)
 
 
-# ---------------------------------------------------------------- Đọc / ghi ảnh
 def imread(path, flags=cv2.IMREAD_COLOR):
     """cv2.imread không mở được đường dẫn có ký tự tiếng Việt -> đọc bằng numpy."""
     try:
@@ -65,7 +58,6 @@ def imwrite_jpg(path, img, quality=85):
     return ok
 
 
-# ---------------------------------------------------------------- Windows
 def restore_no_focus(hwnd):
     if hwnd:
         try:
@@ -110,7 +102,7 @@ def keep_awake(on):
     """Trong lúc chạy: không cho máy ngủ / tắt màn hình / khoá màn hình vì để lâu không dùng (máy ngủ thì game ngừng
     vẽ, lần chạy hỏng). Chỉ áp dụng cho luồng gọi hàm; tắt lại khi chạy xong. Không chặn được khoá tay (Win+L).
     (Khác hub_link.keep_awake(root) của cửa sổ chung.)"""
-    try:        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+    try:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))
     except Exception:
         pass
@@ -124,7 +116,6 @@ def is_elevated():
         return False
 
 
-# WinDLL riêng (use_last_error): đặt argtypes ở đây không ảnh hưởng ctypes.windll.kernel32 của chỗ khác
 _kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 _advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
 _gdi32 = ctypes.WinDLL('gdi32', use_last_error=True)
@@ -207,17 +198,17 @@ class DibSurface:
 def process_elevated(pid):
     """True: tiến trình chạy bằng quyền admin (không mở được vì quyền cao hơn cũng tính là True);
     False: quyền thường; None: không rõ."""
-    handle = _kernel32.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    handle = _kernel32.OpenProcess(0x1000, False, pid)
     if not handle:
-        return True if ctypes.get_last_error() == 5 else None      # ERROR_ACCESS_DENIED
+        return True if ctypes.get_last_error() == 5 else None
     try:
         token = wintypes.HANDLE()
-        if not _advapi32.OpenProcessToken(handle, 0x0008, ctypes.byref(token)):   # TOKEN_QUERY
+        if not _advapi32.OpenProcessToken(handle, 0x0008, ctypes.byref(token)):
             return True if ctypes.get_last_error() == 5 else None
         try:
             elevated, size = wintypes.DWORD(), wintypes.DWORD()
             if not _advapi32.GetTokenInformation(token, 20, ctypes.byref(elevated), 4, ctypes.byref(size)):
-                return None                                         # 20 = TokenElevation
+                return None
             return bool(elevated.value)
         finally:
             _kernel32.CloseHandle(token)
@@ -225,7 +216,6 @@ def process_elevated(pid):
         _kernel32.CloseHandle(handle)
 
 
-# ---------------------------------------------------------------- Kích thước cửa sổ game
 def needs_resize(cw, ch, min_w=None):
     """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn min_w (mặc định MIN_SHARP_W): ảnh mờ, đọc kém."""
     return ch <= 0 or cw < (MIN_SHARP_W if min_w is None else min_w) or abs(cw / ch - 16 / 9) > 0.01
@@ -240,12 +230,11 @@ def auto_size(cw, min_w=None):
     return w, w * 9 // 16
 
 
-# ---------------------------------------------------------------- Dải báo mất kết nối
 def connection_band(img, base_w=BASE_W):
     """Có dải xanh ngang màn hình của game (viền sáng trên / dưới + hàng xanh dương), ảnh khung chuẩn."""
     x = slice(20, base_w - 20)
 
-    def edge(y):    # sáng nhất trong ±3px (mọi cỡ cửa sổ), cột tối nhất trên cả chiều ngang
+    def edge(y):
         return img[y - 3:y + 3, x].astype(np.float32).mean(axis=2).max(axis=0).min()
     b, _, r = img[CONN_BAND_ROW, x].astype(np.float32).T
     return bool(edge(CONN_EDGES[0]) > 35 and edge(CONN_EDGES[1]) > 35 and (b - r).min() > 25)
@@ -261,23 +250,22 @@ def connection_error(img, base_w=BASE_W):
     return connection_band(img, base_w) and connection_plain(img, base_w)
 
 
-# ================================================================== Cửa sổ game
 class GameWindow:
     """Cửa sổ game bản Steam. Lớp con đặt các thuộc tính dưới đây và error(key) để giữ đúng cách chạy của tool."""
     TITLES = TITLES
     BASE_W, BASE_H = BASE_W, BASE_H
-    MIN_SHARP_W = MIN_SHARP_W              # set_client_size(shrink=True) không thu nhỏ hẹp hơn mức này
+    MIN_SHARP_W = MIN_SHARP_W
     CLICK_MOVE_DELAY = CLICK_MOVE_DELAY
-    CLICK_HOLD = CLICK_HOLD                # click() không truyền hold thì giữ chuột ngần ấy giây
-    WHEEL_INTERVAL = 0.03                  # khoảng nghỉ giữa các nấc cuộn
-    CHECK_OFFSCREEN = False                # capture() trả None khi một phần vùng game nằm ngoài màn hình (Secret Shop)
-    NO_RECT_ERROR = 'err_no_rect'          # khoá lỗi khi click / cuộn mà không có vùng game (Secret Shop: err_minimized)
-    ADMIN_ERROR = 'err_need_admin'         # khoá lỗi khi Windows chặn PostMessage (game chạy bằng quyền admin)
+    CLICK_HOLD = CLICK_HOLD
+    WHEEL_INTERVAL = 0.03
+    CHECK_OFFSCREEN = False
+    NO_RECT_ERROR = 'err_no_rect'
+    ADMIN_ERROR = 'err_need_admin'
 
     def __init__(self, title: str | None = None):
-        self.title = title      # tên cửa sổ cố định (thử nghiệm); None: một trong TITLES
+        self.title = title
         self.hwnd = 0
-        self.count = 0          # số cửa sổ game tìm thấy ở lần find() gần nhất (> 1: không biết điều khiển cái nào)
+        self.count = 0
         self.last_raw = None
         self.last_capture_ms = 0.0
         self._surface = None
@@ -298,7 +286,7 @@ class GameWindow:
                 found.append((win32gui.GetClassName(h) == 'GLFW30', h))
 
         win32gui.EnumWindows(cb, None)
-        found.sort(reverse=True)  # ưu tiên cửa sổ GLFW của bản Steam
+        found.sort(reverse=True)
         self.hwnd = found[0][1] if found else 0
         self.count = len(found)
         return bool(self.hwnd)
@@ -346,12 +334,12 @@ class GameWindow:
             return 'size_fail_fullscreen'
         left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
         _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch                   # viền + thanh tiêu đề
+        fw, fh = right - left - cw, bottom - top - ch
         monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
         ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
         if shrink and (w + fw > mr - ml or h + fh > mb - mt):
             fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
-            fit -= fit % 16                                             # 16:9 chẵn điểm ảnh
+            fit -= fit % 16
             if fit >= self.MIN_SHARP_W:
                 w, h = fit, fit * 9 // 16
         ww, wh = w + fw, h + fh
@@ -441,7 +429,6 @@ class GameWindow:
             crop = raw[oy:oy + h, ox:ox + w]
             if crop.size == 0:
                 return None
-            # Kiểm đen 2 tầng trên BGR slice trước khi cvtColor: khung đen thoát ngay, vẫn bắt 1 pixel = 10
             if crop[::16, ::16, :3].max() < 10 and crop[..., :3].max() < 10:
                 return None
             img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
@@ -527,5 +514,5 @@ class GameWindow:
             y = int(y0 + (y1 - y0) * i / steps)
             self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, win32api.MAKELONG(x, y))
             time.sleep(0.02)
-        time.sleep(0.1)  # dừng lại trước khi nhả để không bị "vuốt" quá đà
+        time.sleep(0.1)
         self._post(win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(x, y1))

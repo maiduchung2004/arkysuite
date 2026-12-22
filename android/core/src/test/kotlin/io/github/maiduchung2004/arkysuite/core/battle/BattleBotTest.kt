@@ -50,7 +50,7 @@ class BattleBotTest {
         var stageTitleId = 1
         var stageCanAdvance = true
         var screenFrameCounter = 0
-        var grabMs = 0L                     // time one frame grab takes on the fake clock
+        var grabMs = 0L
         val sleeps = ArrayList<Long>()
 
         val taps = ArrayList<TapRecord>()
@@ -252,7 +252,6 @@ class BattleBotTest {
                 BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
                 BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
                 BattleScreen.TRY_AGAIN -> {
-                    // Leave button on left
                     assertTrue("Expected Leave tap on left, got x=${tap.x}", tap.x < 200.0)
                     f.screen = BattleScreen.STAGE
                 }
@@ -333,7 +332,6 @@ class BattleBotTest {
                     abs(tap.x - BattleLayout.PE_CANCEL.first) < 5 -> f.screen = BattleScreen.READY
                 }
             } else if (tap.state == BattleScreen.READY) {
-                // Trigger second energy popup after first Leif
                 f.screen = BattleScreen.ENERGY_POPUP
             }
         }
@@ -352,7 +350,6 @@ class BattleBotTest {
 
     @Test
     fun defaultsMatchPc() {
-        // PC arb.py Config: 10 battles, Leif purchases off, Max Leif 1 once enabled.
         val d = BattleSettings()
         assertEquals(10, d.runs)
         assertEquals(1, d.maxLeif)
@@ -361,7 +358,6 @@ class BattleBotTest {
 
     @Test
     fun maxLeifZeroIsUnlimited() {
-        // Max Leif 0 (blank field) = no cap, like PC: the second energy popup is bought too, then the battle runs.
         val f = FakeBattle(BattleScreen.ENERGY_POPUP)
         var popups = 1
         var ticks = 0
@@ -401,7 +397,6 @@ class BattleBotTest {
 
     @Test
     fun clampedKeepsZeroAndSavedValues() {
-        // Prefs.loadBattle/saveBattle clamp through clamped(): blank Max Leif (0) and older saved caps stay as they are.
         assertEquals(0, BattleSettings(maxLeif = 0).clamped().maxLeif)
         assertEquals(3, BattleSettings(maxLeif = 3).clamped().maxLeif)
         assertEquals(0, BattleSettings(maxLeif = -1).clamped().maxLeif)
@@ -452,8 +447,6 @@ class BattleBotTest {
         assertTrue(bot.failed)
     }
 
-    /** One battle where autoCheck answers [answers] call by call (then the last one), counted per autoCheck call and
-     *  not per frame, so the "off" really reaches the AUTO_CONFIRM re-check (test_loop.py patches auto_check alike). */
     private fun runWithAutoAnswers(vararg answers: String): Triple<StopReason, BattleStats, BattleBot> {
         val f = FakeBattle(BattleScreen.READY)
         var calls = 0
@@ -479,7 +472,6 @@ class BattleBotTest {
 
     @Test
     fun autoOff_fadeInRecovers_doesNotFail() {
-        // The first Ready frame (before the loop) reads AUTO off while the switch fades in.
         val (reason, stats, bot) = runWithAutoAnswers("off", "no_supporter")
         assertEquals(StopReason.BATTLE_DONE, reason)
         assertEquals(1, stats.runs)
@@ -488,7 +480,6 @@ class BattleBotTest {
 
     @Test
     fun autoOff_fadeInOnLaterReady_doesNotFail() {
-        // A later Ready frame in the main loop reads AUTO off once (BattleBot loop READY branch, arb.py main loop).
         val (reason, stats, bot) = runWithAutoAnswers("on", "off", "on")
         assertEquals(StopReason.BATTLE_DONE, reason)
         assertEquals(1, stats.runs)
@@ -497,7 +488,6 @@ class BattleBotTest {
 
     @Test
     fun stop_finishesCurrentBattle_stopNow_stopsImmediately() {
-        // Graceful stop(): finishes battle and stops after RESULT Confirm
         val f1 = FakeBattle(BattleScreen.READY)
         lateinit var bot1: BattleBot
         var ticks1 = 0
@@ -520,7 +510,6 @@ class BattleBotTest {
         assertEquals(StopReason.USER, bot1.run())
         assertEquals(1, stats1.runs)
 
-        // Immediate stopNow(): aborts mid-battle without finishing
         val f2 = FakeBattle(BattleScreen.READY)
         lateinit var bot2: BattleBot
         f2.onTap = { tap ->
@@ -557,8 +546,6 @@ class BattleBotTest {
 
     @Test
     fun waitFor_napSubtractsGrabTime_timeoutUnchanged() {
-        // arb wait_for on the ADB path: the grab already took part of the 100 ms poll (like ShopBot nap). The AUTO-off
-        // check at start is a 500 ms waitFor that never succeeds here.
         for ((grabMs, nap) in listOf(0L to 100L, 40L to 60L, 150L to null)) {
             val f = FakeBattle(BattleScreen.READY)
             f.autoState = "off"
@@ -575,7 +562,6 @@ class BattleBotTest {
 
     @Test
     fun inBattleSleep_usesBattleSleepInWaitSlices_andStopNowInterrupts() {
-        // While inBattle && screen == null, each loop iteration sleeps BATTLE_SLEEP (800 ms) in WAIT_SLICE (100 ms) chunks.
         val f1 = FakeBattle(BattleScreen.READY)
         var ticks = 0
         f1.onTap = { tap ->
@@ -593,13 +579,11 @@ class BattleBotTest {
         assertEquals(StopReason.BATTLE_DONE, bot1.run())
         val expectedSlices = (BattleBot.BATTLE_SLEEP / BattleBot.WAIT_SLICE).toInt()
         assertEquals(800L, BattleBot.BATTLE_SLEEP)
-        // Skip leftState()'s initial 80 ms nap after tapping Start.
         val battleSleeps = f1.sleeps.dropWhile { it != BattleBot.WAIT_SLICE }
         assertTrue("Expected $expectedSlices wait slices during battle, got $battleSleeps", battleSleeps.size >= expectedSlices)
         assertTrue("Expected WAIT_SLICE chunks, got ${battleSleeps.take(expectedSlices)}",
             battleSleeps.take(expectedSlices).all { it == BattleBot.WAIT_SLICE })
 
-        // stopNow() called mid-BATTLE_SLEEP interrupts within WAIT_SLICE (<= 100 ms).
         val f2 = FakeBattle(BattleScreen.READY)
         lateinit var bot2: BattleBot
         var inBattleSleeps = 0
@@ -617,7 +601,6 @@ class BattleBotTest {
         assertEquals(2, inBattleSleeps)
         assertEquals(listOf(BattleBot.WAIT_SLICE, BattleBot.WAIT_SLICE), f2.sleeps.filter { it == BattleBot.WAIT_SLICE })
 
-        // battleAutoOn still detects and taps AUTO-off with BATTLE_SLEEP = 800 ms.
         val f3 = FakeBattle(BattleScreen.READY)
         var battleStartMs = Long.MAX_VALUE
         f3.battleAutoOff = true
@@ -630,7 +613,6 @@ class BattleBotTest {
                 else -> {}
             }
         }
-        // Stay in battle for 5 s so at least two BATTLE_AUTO_EVERY_MS (1.2 s) checks fire.
         f3.onTick = {
             if (f3.screen == null && f3.clock.t - battleStartMs >= 5_000L) f3.screen = BattleScreen.CLEAR
         }

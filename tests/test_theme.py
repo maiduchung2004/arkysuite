@@ -17,7 +17,6 @@ def mix(a, b, t):
     return theme._mix(a, b, t)
 
 RES = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res')
-# tên màu gốc ở PC -> tên trong colors.xml của Android
 ANDROID_NAME = {'bg': 'arky_bg', 'bar': 'arky_bar', 'card': 'arky_card', 'border': 'arky_border', 'fg': 'arky_fg',
                 'muted': 'arky_muted', 'primary': 'arky_primary', 'on_primary': 'arky_on_primary', 'accent': 'arky_accent',
                 'on_accent': 'arky_on_accent', 'warn': 'warn_amber', 'ok': 'ok_green', 'err': 'err_red'}
@@ -28,7 +27,7 @@ def android_colors(dark):
     raw = {}
     for folder in ('values', 'values-night') if dark else ('values',):
         with open(os.path.join(RES, folder, 'colors.xml'), encoding='utf-8') as f:
-            text = re.sub(r'<!--.*?-->', '', f.read(), flags=re.S)          # bỏ chú thích
+            text = re.sub(r'<!--.*?-->', '', f.read(), flags=re.S)
             raw.update(re.findall(r'<color\b[^>]*\bname="(\w+)"[^>]*>\s*([#@][^<\s]+)\s*</color>', text))
 
     def resolve(v, depth=0):
@@ -36,7 +35,7 @@ def android_colors(dark):
             raise ValueError(f'alias loop at {v}')
         if v.startswith('@color/'):
             return resolve(raw[v[len('@color/'):]], depth + 1)
-        return '#' + v[-6:].lower()                     # #AARRGGBB hoặc #RRGGBB -> #rrggbb
+        return '#' + v[-6:].lower()
     return {k: resolve(v) for k, v in raw.items()}
 
 
@@ -75,11 +74,9 @@ class ThemeTest(unittest.TestCase):
                      ('chú thích', c['tip_fg'], c['tip_bg'], text),
                      ('menu cửa sổ chung', hub['fg'], hub['menu'], text), ('menu khi rê', hub['fg'], hub['hover'], text),
                      ('chữ nút Danger', c['accent_fg'], c['bad'], text),
-                     ('viền ô nhập trên thẻ', mix(c['card'], c['muted'], 0.75), c['card'], part),       # ui_style Skin field
+                     ('viền ô nhập trên thẻ', mix(c['card'], c['muted'], 0.75), c['card'], part),
                      ('viền ô nhập trên nút / thẻ trong', mix(c['card'], c['muted'], 0.75), c['panel'], part)]
-            # ui_style Skin: nhãn trạng thái dạng viên thuốc, nền = nền cửa sổ pha 12% màu chữ
             pairs += [(f'nhãn {k}', c[k], mix(c['bg'], c[k], 0.12), text) for k in ('accent', 'ok', 'bad', 'warn', 'muted')]
-            # hub.py: dòng trạng thái của tool ở thanh bên, cả khi rê chuột lên dòng đó
             pairs += [(f'trạng thái {k} ở thanh bên{h}', hub[k], hub[back], text)
                       for k in ('muted', 'ok', 'bad', 'warn') for back, h in (('menu', ''), ('hover', ' khi rê'))]
             for what, fg, bg, need in pairs:

@@ -4,7 +4,7 @@ import os
 import sys
 
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
-if _SHARED not in sys.path:         # CLI / test nạp i18n trước app.py (app.py mới thêm shared/ vào sys.path)
+if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
 from lang import Lang, detect      # noqa: E402,F401
@@ -14,7 +14,6 @@ LANGUAGES = {'vi': 'Tiếng Việt', 'en': 'English'}
 
 STRINGS = {
     **EMU_TEXTS,
-    # ------------------------------------------------------------------ engine (e7bot.py)
     'err_assets_missing': {
         'vi': 'Thiếu file mẫu assets/{name} (chạy build_assets.py)',
         'en': 'Missing template file assets/{name} (run build_assets.py)'},
@@ -189,7 +188,6 @@ STRINGS = {
               'chép vào history.csv.',
         'en': 'history.csv is open in another program (Excel?) - this run was saved to {path} for now and will be '
               'copied into history.csv after the next run.'},
-    # Cột của logs/history.csv ('Friendship' phải giữ nguyên ở mọi ngôn ngữ: dùng để nhận ra file cũ)
     'hist_start': {'vi': 'Bắt đầu', 'en': 'Started'},
     'hist_minutes': {'vi': 'Thời gian (phút)', 'en': 'Duration (min)'},
     'hist_sky': {'vi': 'Skystone đã tiêu', 'en': 'Skystone spent'},
@@ -233,7 +231,6 @@ STRINGS = {
     'scan_marked': {
         'vi': 'Ảnh đánh dấu: {path} / scan_bottom.png',
         'en': 'Marked screenshots: {path} / scan_bottom.png'},
-    # ------------------------------------------------------------------ giao diện (app.py)
     'lim_max_covenant': {'vi': 'Mua Covenant tối đa', 'en': 'Max Covenant buys'},
     'lim_max_mystic': {'vi': 'Mua Mystic tối đa', 'en': 'Max Mystic buys'},
     'lim_max_friendship': {'vi': 'Mua Friendship tối đa', 'en': 'Max Friendship buys'},
@@ -241,7 +238,6 @@ STRINGS = {
     'lim_max_refreshes': {'vi': 'Refresh tối đa', 'en': 'Max refreshes'},
     'btn_find': {'vi': 'Tìm lại', 'en': 'Find again'},
     'sec_game': {'vi': 'Game', 'en': 'Game'},
-    # 3 câu riêng nhắc Secret Shop (các chuỗi Steam / Giả lập khác dùng chung từ shared/emu_source.py)
     'msg_enable_adb': {
         'vi': 'BlueStacks chỉ nhận thay đổi này khi mở lại.\n\nBấm OK rồi đóng BlueStacks (nút X ở góc trên bên phải). '
               'BlueStacks đóng hẳn thì tool bật ADB. Sau đó mở lại BlueStacks, vào Epic Seven → Secret Shop rồi bấm '
@@ -317,7 +313,7 @@ STRINGS = {
     'tip_resume': {'vi': 'Chạy tiếp', 'en': 'Resume'},
     'tip_to_light': {'vi': 'Chuyển sang nền sáng', 'en': 'Switch to the light theme'},
     'tip_to_dark': {'vi': 'Chuyển sang nền tối', 'en': 'Switch to the dark theme'},
-    'err_app': {'vi': 'Đã có lỗi: {e}. Chi tiết: logs\\app_error.log',      # lỗi của cửa sổ (report_error), không phải lần chạy
+    'err_app': {'vi': 'Đã có lỗi: {e}. Chi tiết: logs\\app_error.log',
                 'en': 'Something went wrong: {e}. Details: logs\\app_error.log'},
     'hotkey_press': {'vi': 'Nhấn phím... (Esc: huỷ)', 'en': 'Press keys... (Esc: cancel)'},
     'hotkey_bad': {
@@ -381,7 +377,6 @@ STRINGS = {
     'status_failed': {'vi': 'Lỗi - xem nhật ký', 'en': 'Error - see the log'},
     'card_time': {'vi': 'Thời gian', 'en': 'Elapsed'},
     'card_sky': {'vi': 'Skystone đã tiêu', 'en': 'Skystone spent'},
-    # lý do của nhãn trạng thái (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ (app.py STATUS_REASONS)
     'prog_mouse_moving': {'vi': 'Chuột đang di chuyển trên game.', 'en': 'The mouse is moving over the game.'},
     'prog_finishing_step': {'vi': 'Đang làm nốt thao tác dở.', 'en': 'Finishing the current step.'},
     'prog_game_minimized': {'vi': 'Game đang bị thu nhỏ.', 'en': 'The game is minimized.'},
@@ -408,13 +403,10 @@ STRINGS = {
                    'en': 'No runs yet. When a run ends, its result shows here.'},
     'btn_open_data': {'vi': 'Mở thư mục dữ liệu', 'en': 'Open data folder'},
     'err_open_data': {'vi': 'Không mở được thư mục dữ liệu: {e}', 'en': 'Could not open the data folder: {e}'},
-    # xoá lịch sử: nút trên bảng (chọn nhiều dòng bằng Ctrl / Shift), phím Delete, menu chuột phải; xoá dòng có Hoàn tác,
-    # xoá tất cả thì hỏi lại trước
     'btn_hist_delete': {'vi': 'Xoá', 'en': 'Delete'},
     'btn_hist_delete_all': {'vi': 'Xoá tất cả', 'en': 'Delete all'},
     'tip_hist_delete': {'vi': 'Xoá các lần chạy đang chọn (phím Delete)', 'en': 'Delete the selected runs (Delete key)'},
     'tip_hist_delete_all': {'vi': 'Xoá mọi lần chạy trong Lịch sử', 'en': 'Delete every run in History'},
-    # chú thích khi nút đang tắt: nói vì sao
     'tip_hist_pick_first': {'vi': 'Chọn trước một hoặc nhiều lần chạy (Ctrl / Shift + bấm để chọn nhiều)',
                             'en': 'Select one or more runs first (Ctrl or Shift + click for several)'},
     'tip_hist_none': {'vi': 'Lịch sử đang trống', 'en': 'History is empty'},

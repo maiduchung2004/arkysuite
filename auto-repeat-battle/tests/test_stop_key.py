@@ -2,7 +2,7 @@
 Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
 
-import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt giả
+import _common
 from _common import report
 from hotkey import HotkeyTaken  # noqa: E402
 
@@ -28,7 +28,7 @@ def main():
     a.set_language('vi')
     a.root.update()
     results.append(('đổi sang tiếng Việt -> nút chỉ ghi Dừng', a.stop_btn.cget('text') == 'Dừng', a.stop_btn.cget('text')))
-    a.state = 'running'                     # thanh theo dõi chỉ hiện khi đang chạy
+    a.state = 'running'
     a.show_tracker()
     a.root.update()
     results.append(('thanh theo dõi nhỏ ghi giống nút Dừng', a.tr_stop.cget('text') == 'Dừng', a.tr_stop.cget('text')))

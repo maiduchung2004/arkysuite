@@ -17,20 +17,14 @@ import time
 
 import adb_game
 
-LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'maatouch', 'maatouch')     # bản 1.1.0, xem README.md
-REMOTE = '/data/local/tmp/arkysuite-maatouch'       # tên riêng: không ghi đè / chạy nhầm bản maatouch của tool khác
-# Shell in pid của nó rồi exec app_process (exec giữ nguyên pid), nên `kill <pid>` dừng đúng MaaTouch của mình. Không dùng số
-# trong dòng '$' của MaaTouch: bản 1.1.0 luôn in 255, và máy cho adb chạy bằng root thì kill 255 dừng một tiến trình khác
+LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'maatouch', 'maatouch')
+REMOTE = '/data/local/tmp/arkysuite-maatouch'
 COMMAND = f'echo pid $$; export CLASSPATH={REMOTE}; exec app_process / com.shxyke.MaaTouch.App'
-# close() chỉ kill khi pid vẫn là MaaTouch: pid của MaaTouch đã thoát có thể đã thuộc tiến trình khác, mà có giả lập chạy adb
-# shell bằng root. /proc/<pid>/cmdline ngăn đối số bằng NUL, grep của toybox dừng so ở NUL đầu (chỉ thấy 'app_process'), nên
-# tr (toybox, có từ Android 7) đổi NUL thành dấu cách trước. Không dùng `ps -o ARGS=`: ps của Android 7 (toolbox) không có
-# -o. Thiếu tr, không đọc được file (pid không còn) hay không khớp -> grep không thấy gì -> không kill
 KILL = r"tr '\0' ' ' </proc/{pid}/cmdline | grep -q com.shxyke.MaaTouch && kill {pid}"
-PRESSURE = 255          # MaaTouch chia nguyên lực cho 255 (xem trên): 50 thành 0
-MOVE_EVERY = 0.01       # vuốt: một lần di mỗi ~10 ms, vị trí theo thời gian thật (như lệnh input swipe)
-SYNC_CHUNK = 64 * 1024  # sync: mỗi gói DATA tối đa 64 KiB
-DRAIN_READS = 16        # trước mỗi lần bấm đọc bỏ tối đa chừng này khối 64 KiB MaaTouch in ra (lỗi Java...)
+PRESSURE = 255
+MOVE_EVERY = 0.01
+SYNC_CHUNK = 64 * 1024
+DRAIN_READS = 16
 
 
 def push(serial, adb, local=LOCAL, remote=REMOTE, timeout=5.0):
@@ -41,7 +35,7 @@ def push(serial, adb, local=LOCAL, remote=REMOTE, timeout=5.0):
     try:
         _sync_send(serial, data, remote, int(os.path.getmtime(local)) & 0xFFFFFFFF, timeout)
     except adb_game.AdbServerDown:
-        raise                   # MaaTouch cũng cần adb server (luồng exec:): không có server thì thôi, không mở adb.exe
+        raise
     except (adb_game.AdbError, OSError):
         if not adb:
             raise
@@ -79,7 +73,7 @@ class MaaTouch:
     def __init__(self, serial, sock, size):
         self.serial, self.size, self.pid = serial, size, None
         self._sock = sock
-        self._lock = threading.Lock()       # một khoá cho mọi lần ghi, giữ suốt một lần bấm / vuốt: hai luồng không xen lệnh
+        self._lock = threading.Lock()
         self._closing = threading.Lock()
         self._closed = False
 
@@ -92,11 +86,11 @@ class MaaTouch:
         sock = adb_game.adb_open(serial, 'exec:' + COMMAND, timeout)
         touch = cls(serial, sock, tuple(size))
         try:
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)     # gửi ngay từng lệnh nhỏ, không chờ gộp gói
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             w, h = touch._read_header(timeout)
             if (w, h) != touch.size:
                 raise ValueError(f'MaaTouch: screen {w}x{h}, screenshot {touch.size[0]}x{touch.size[1]}')
-            sock.settimeout(timeout)                                        # lần ghi sau này: chờ tối đa chừng này
+            sock.settimeout(timeout)
         except BaseException:
             touch.close()
             raise
@@ -219,10 +213,10 @@ class MaaTouch:
             self._closed = True
         alive = self._alive()
         try:
-            self._sock.shutdown(socket.SHUT_RDWR)       # lần ghi đang chờ của luồng khác báo lỗi ngay
+            self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-        with self._lock:                                # đóng hẳn khi không còn lần ghi nào dở (chờ tối đa một quãng nghỉ)
+        with self._lock:
             try:
                 self._sock.close()
             except OSError:
@@ -230,5 +224,5 @@ class MaaTouch:
         if alive and self.pid is not None:
             try:
                 adb_game.adb_exec(self.serial, KILL.format(pid=self.pid), timeout=2)
-            except Exception:                           # máy đã đóng / adb server tắt: MaaTouch tự thoát khi luồng đóng
+            except Exception:
                 pass

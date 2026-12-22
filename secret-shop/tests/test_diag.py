@@ -10,12 +10,12 @@ import numpy as np
 
 from _common import FakeWindow, e7bot, load_frame, report, scratch, temp_logs
 import app
-import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
+import report as shared_report
 
 
 def run_bot(diagnostics):
     logs = temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')      # bấm Buy -> FakeWindow báo lỗi (Done)
+    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=diagnostics)
     bot._run()
     return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
@@ -59,7 +59,6 @@ def banner_case(covered, unread, stop_at=None):
 
 def main():
     results = []
-    # 09/12: bỏ công tắc "Lưu ảnh chẩn đoán", tool luôn lưu (app tạo ShopBot không truyền diagnostics); quét thử thì không
     default = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
     results.append(('mặc định luôn lưu ảnh quanh mỗi lần mua / refresh (không còn công tắc)', default.diagnostics is True,
                     str(default.diagnostics)))
@@ -73,7 +72,6 @@ def main():
     results.append(('log ghi trạng thái chẩn đoán + nơi lưu ảnh lỗi', 'diagnostics=True' in text
                     and 'frames before the error' in text, ''))
 
-    # chỉ giữ ảnh của 5 lần chạy gần nhất
     for i in range(7):
         os.makedirs(os.path.join(logs, 'diag', f'run_2026010{i}_000000'), exist_ok=True)
     bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
@@ -82,11 +80,9 @@ def main():
     kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*')))
     results.append(('mở lần chạy mới -> chỉ giữ 4 thư mục ảnh cũ gần nhất (+ lần này = 5)', len(kept) == 4, kept))
 
-    # ảnh lúc lỗi phủ ~15 giây (đủ cho lần chờ refresh dài nhất 12 giây)
     results.append(('ảnh lúc lỗi phủ ít nhất 12 giây trước lỗi',
                     e7bot.RECENT_FRAMES * e7bot.RECENT_EVERY >= e7bot.SERVER_TIMEOUT, ''))
 
-    # lưu cuốn chiếu: đầy thì xoá ảnh cũ nhất, ảnh lúc lỗi không bị xoá
     temp_logs()
     real_max = e7bot.DIAG_MAX_IMAGES
     e7bot.DIAG_MAX_IMAGES = 5
@@ -108,7 +104,6 @@ def main():
                     [n.split('_')[-1] for n in normal] == [f'frame{i}.jpg' for i in range(3, 8)]
                     and sum('_error_' in n for n in names) == 3, ', '.join(names)))
 
-    # Quét thử không lưu ảnh chẩn đoán: không mở log nên không dọn logs/diag, một thư mục mới sẽ đẩy ảnh của lần chạy thật
     seen = []
 
     class Spy(e7bot.ShopBot):
@@ -124,7 +119,6 @@ def main():
         e7bot.ShopBot = real_bot
     results.append(('Quét thử tạo ShopBot với diagnostics=False', seen == [False], str(seen)))
 
-    # file báo lỗi chỉ lấy ảnh lúc lỗi + 60 ảnh mới nhất
     logs = temp_logs()
     run_dir = os.path.join(logs, 'diag', 'run_20261115_120000')
     os.makedirs(run_dir)
@@ -136,7 +130,6 @@ def main():
     with open(os.path.join(logs, 'run_20261115_120000.log'), 'w', encoding='utf-8') as f:
         f.write(f'x {home}')
 
-    # file báo lỗi (cửa sổ Báo lỗi -> Tạo file): app.report_files chọn file, report.make_zip che và nén
     data = scratch()
     real = e7bot.DATA, app.selftest, app.SETTINGS
     e7bot.DATA, app.SETTINGS = data, os.path.join(data, 'settings.json')

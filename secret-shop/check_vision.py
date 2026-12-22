@@ -11,12 +11,10 @@ import sys
 import numpy as np
 
 import e7bot
-# số thật trên ảnh (một chỗ duy nhất) và cách thu ảnh calib về khung chuẩn như bot chụp
 from build_assets import (CALIB_TRUTH as TRUTH, LIVE_TRUTH, NATIVE, NATIVE_SIZES, NATIVE_TRAIN, NATIVE_TRUTH,
                           load_frame)
 
 CALIB = os.path.join(e7bot.ROOT, 'calib')
-# Vật phẩm mục tiêu có trên từng ảnh: {key: còn_hàng}; ảnh không liệt kê ở đây = không có mục tiêu nào
 ITEMS_SEEN = {
     'shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
     'shop_top_covenant_sold_960x540.png': {'covenant': False},
@@ -53,9 +51,6 @@ def main():
 
     cases = [(os.path.join(CALIB, n), t) for n, t in TRUTH.items()]
     cases += [(f, LIVE_TRUTH) for f in sorted(glob.glob(os.path.join(CALIB, NATIVE, 'shop_bottom_drift_*_1920x1080.png')))]
-    # ảnh gốc: chỉ cỡ giữ riêng (build_assets.NATIVE_HELD_OUT) tính vào kết quả chính; cỡ này chưa học ở bộ đọc chính
-    # (digits.npz) nhưng bộ đọc phụ có học một ảnh 1440. Các cỡ còn lại đã nằm trong mẫu chữ số nên chỉ báo riêng và chỉ
-    # yêu cầu không đọc sai
     cases += [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRUTH.items() if n not in NATIVE_TRAIN]
     learned = [(os.path.join(CALIB, n), t) for n, t in NATIVE_TRAIN.items()]
     counts, learned_counts = read_counts(v, cases), read_counts(v, learned)
@@ -65,7 +60,6 @@ def main():
     if counts['SAI'] or learned_counts['SAI'] or counts['đúng'] < 0.7 * total:
         ok = False
 
-    # ảnh có số thật + mọi ảnh ITEMS_SEEN đang có (không quét cả thư mục: nhiều ảnh gốc khác không nằm trong ITEMS_SEEN)
     seen = (os.path.join(CALIB, NATIVE, n) for n in ITEMS_SEEN)
     shops = sorted({os.path.normpath(p) for p in (*(os.path.join(CALIB, n) for n in (*TRUTH, *NATIVE_TRUTH)),
                                                   *(p for p in seen if os.path.exists(p)))})
@@ -97,7 +91,7 @@ def main():
     drift = max(np.abs(a - b).mean() for a, b in itertools.combinations(bottoms, 2))
     moved = load_frame(drift_files[0])
     shifted = moved.copy()
-    shifted[50:, 330:] = np.roll(moved[50:, 330:], 2, axis=0)      # danh sách lệch 2px
+    shifted[50:, 330:] = np.roll(moved[50:, 330:], 2, axis=0)
     shift_diff = np.abs(bot._small(shifted) - bot._small(moved)).mean()
     list_diff = np.abs(bot._small(top) - bot._small(moved)).mean()
     still = e7bot.STILL_DIFF

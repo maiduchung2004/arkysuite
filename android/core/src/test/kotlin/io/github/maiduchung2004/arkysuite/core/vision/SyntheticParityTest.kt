@@ -15,7 +15,6 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.max
 
-/** SPEC.md 6.1.2: resize / gray / NCC against cv2 on generated data (parity/synthetic.json, committed). */
 class SyntheticParityTest {
     private val doc = VisionFixtures.synthetic
 
@@ -91,7 +90,6 @@ class SyntheticParityTest {
             println("ncc ${m["kind"]}: max |d| = $worst")
             assertTrue("ncc ${m["kind"]} max |d| = $worst", worst <= 2e-4)
             if (m["kind"] == "u8c3") {
-                // flat area img[0:15, 0:20] = 77: windows fully inside it have zero variance -> exactly 0
                 var flat = 0
                 for (y in 0..(15 - th)) for (x in 0..(20 - tw)) {
                     assertEquals("flat window ($x,$y)", 0f, map.get(x, y))

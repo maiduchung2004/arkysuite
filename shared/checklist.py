@@ -5,9 +5,6 @@ from datetime import datetime, timedelta, timezone
 from tkinter import ttk
 
 
-# UTC offset of the reset from the start of the corresponding in-game date.
-# Korea/Asia/Japan 18:00 UTC the day before, Europe 03:00 UTC, Global and Foundry 10:00 UTC (Foundry confirmed in game,
-# 12/12/2026). Sources: TinusTK/epicsevenbot README, epic7db.com news, epicsevensteam.com/updates.
 SERVERS = {'Asia': -6, 'Korea': -6, 'Japan': -6, 'Europe': 3, 'Global': 10, 'Foundry': 10}
 TASKS = {
     'daily': {

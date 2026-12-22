@@ -38,7 +38,7 @@ DATA = os.path.join(TMP, 'data')
 LOGS = os.path.join(DATA, 'logs')
 SETTINGS = os.path.join(TMP, 'settings.json')
 
-import i18n  # noqa: E402,F401  (thêm shared/ vào sys.path)
+import i18n  # noqa: E402,F401
 import steam_window  # noqa: E402
 
 
@@ -46,7 +46,6 @@ def _blocked(*_a, **_k):
     raise AssertionError('tests never touch the real game window')
 
 
-# Chốt chặn đặt trước khi nhập forge: không cú bấm / cuộn / chụp nào tới được cửa sổ thật
 steam_window.GameWindow._post = _blocked
 steam_window.GameWindow.capture = _blocked
 steam_window.GameWindow.capture_client = _blocked
@@ -75,21 +74,19 @@ def _no_adb_exe(*_a, **_k):
     raise adb_game.AdbError('tests never run the real adb.exe')
 
 
-adb_game.run_adb = _no_adb_exe                          # adb.exe thật (HD-Adb devices, dumpsys window...)
-adb_game.AdbGame.find = lambda self, emulators=None: False     # chế độ Giả lập: không dò máy thật (bài test dùng máy giả)
+adb_game.run_adb = _no_adb_exe
+adb_game.AdbGame.find = lambda self, emulators=None: False
 SOUNDS = []
-FLASHES = []            # hwnd mỗi lần nháy taskbar (flash_taskbar giả)
-ATTENTION = []          # (hwnd, sound) mỗi lần gọi người dùng (attention giả: không nháy, không phát âm thật)
+FLASHES = []
+ATTENTION = []
 
 CALIB = os.path.join(TOOL, 'calib')
-# calib/ (CALIB.md mục 4): NATIVE = ảnh gốc theo phiên bản game, tên <màn>[_<trạng thái>][_N]_<W>x<H>.png;
-# REG = ảnh cũ / không chuẩn ở đúng cỡ thật và các bản ghi rec_a / rec_b / rec_c. Thứ tự các nhóm ảnh cũ: calib_sets.json
 with open(os.path.join(HERE, 'calib_sets.json'), encoding='utf-8') as _f:
     SETS = json.load(_f)
 NATIVE = SETS['folders']['native']
 REG = SETS['folders']['regressions']
 HAVE_CALIB = (os.path.isdir(os.path.join(CALIB, NATIVE)) and os.path.isdir(os.path.join(CALIB, REG))
-              and not os.environ.get('IF_TEST_NO_CALIB'))       # đặt biến này để thử như máy không có calib/
+              and not os.environ.get('IF_TEST_NO_CALIB'))
 
 
 def reg(name):
@@ -129,7 +126,6 @@ def calib_frame(name):
     return img
 
 
-# ================================================================== Khung hình tổng hợp từ assets/
 _T = {}
 
 
@@ -153,22 +149,21 @@ def background(seed=1):
     return (img.astype(np.float32) * 0.35 + np.array([30, 45, 60], np.float32)).clip(0, 255).astype(np.uint8)
 
 
-ORANGE = (60, 140, 250)          # BGR mũi tên cam / lửa
+ORANGE = (60, 140, 250)
 GREEN_DOT = (70, 200, 100)
 DARK_DOT = (30, 35, 45)
 
 
-CREAM = (170, 225, 250)          # BGR viền sáng kem / vàng quanh thẻ Mission nhận được thưởng
-REQUEST_ORANGE = (42, 96, 208)   # BGR chấm cam trên nút Request (đo trên ảnh điện thoại)
-CARD_DOT_ORANGE = (13, 87, 221)  # BGR chấm cam trên thẻ Request đã xong (popup)
-REQUEST_TAB_OFF = (233, 243, 247)  # BGR nền be của tab không được chọn trong popup Request (đo 12/12)
-REQUEST_COMPLETE_X, REQUEST_COMPLETE_Y = 141, 259   # chữ "Complete" của thẻ trái nhất (build_assets: request_complete)
-REQUEST_CARD_PITCH = 158         # thẻ Request cách nhau ~158 px (tâm 182, 341, 499, 657, 816)
-# chữ "Complete" trên thẻ 1-4 (mọi thẻ đã nhận: forge đòi cả 4 thẻ đầu, thẻ 5 bị mép popup cắt ở màn rộng)
+CREAM = (170, 225, 250)
+REQUEST_ORANGE = (42, 96, 208)
+CARD_DOT_ORANGE = (13, 87, 221)
+REQUEST_TAB_OFF = (233, 243, 247)
+REQUEST_COMPLETE_X, REQUEST_COMPLETE_Y = 141, 259
+REQUEST_CARD_PITCH = 158
 REQUEST_COMPLETE_ALL = tuple(REQUEST_COMPLETE_X + dx for dx in forge.REQUEST_COMPLETE_SLOTS)
-REQUEST_DOT_AT = (28, 402)       # tâm chấm trên nút Request (PC)
-REQUEST_FOOTER_AT = (302, 428)   # dòng chân popup Request "The Daily Delivery list resets daily..." (build_assets)
-STAMINA_LOW = 0.18               # vòng thể lực còn ~18%: ~110 điểm xanh (giữa mức mệt cũ 40 và STAMINA_MIN 150)
+REQUEST_DOT_AT = (28, 402)
+REQUEST_FOOTER_AT = (302, 428)
+STAMINA_LOW = 0.18
 
 
 def mission_card(img, mission=0, glow=False):
@@ -208,7 +203,7 @@ def draw_count(img, text):
     x0, y0, x1, y1 = forge.STORAGE_COUNT_REGION
     img[y0:y1, x0:x1] = 235
     if text is None:
-        img[y0 + 2:y1 - 2, x0 + 2:x1 - 2] = (40, 60, 200)     # số bay lên màu đỏ phủ kín dòng số
+        img[y0 + 2:y1 - 2, x0 + 2:x1 - 2] = (40, 60, 200)
         return img
     ink = np.zeros((y1 - y0, x1 - x0), np.float32)
     x = 4
@@ -260,10 +255,10 @@ def main_frame(full=False, fever='0', badge=True, dots=3, seed=1, tired=False, s
         pts = np.array([[63, 288], [74, 301], [68, 301], [68, 318], [58, 318], [58, 301], [52, 301]], np.int32)
         cv2.fillPoly(img, [pts], ORANGE)
     x0, y0, x1, y1 = forge.STAMINA_REGION
-    img[y0:y1, x0:x1] = (60, 60, 60)                    # nền chân dung (không xanh)
-    if not tired:                                       # vòng thể lực xanh (đầy hoặc còn một phần)
+    img[y0:y1, x0:x1] = (60, 60, 60)
+    if not tired:
         cv2.ellipse(img, ((x0 + x1) // 2, (y0 + y1) // 2), (38, 38), -90, 0, 360 * (1 if stamina is None else stamina),
-                    (230, 200, 60), 2)           # vòng đầy ~620 điểm xanh như ảnh thật (PC 622, điện thoại 636)
+                    (230, 200, 60), 2)
     for i, (x, y) in enumerate(forge.CHALLENGE_DOTS):
         cv2.circle(img, (x, y), 7, GREEN_DOT if i < dots else DARK_DOT, -1)
     if count is not False:
@@ -309,21 +304,21 @@ def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=(), com
         paste(img, 'crafting_title', 437, 113)
     elif kind == 'request':
         paste(img, 'request_tab', 332, 78)
-        img[72:104, 485:672] = REQUEST_TAB_OFF      # tab Special Delivery không được chọn: nền be
+        img[72:104, 485:672] = REQUEST_TAB_OFF
         for x in request_dots:
             cv2.circle(img, (x, 335), 4, CARD_DOT_ORANGE, -1)
         for x in (() if complete_at is None else complete_at if isinstance(complete_at, tuple) else (complete_at,)):
             paste(img, 'request_complete', x, REQUEST_COMPLETE_Y)
         paste(img, 'request_footer', *REQUEST_FOOTER_AT)
-        if banner:      # banner phần thưởng (ô món đồ + tên trên nền xanh đậm) che chữ và nền của cả hai tab
+        if banner:
             img[45:121, 275:700] = (70, 45, 30)
             img[50:112, 350:410] = (60, 140, 200)
             cv2.putText(img, 'Lesser Equipment Charm', (420, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-    elif kind == 'challenge_failed':                    # "Promotion Challenge Failed": Back (trái) và Retry (phải)
+    elif kind == 'challenge_failed':
         paste(img, 'failed_title', 584, 137)
         img[370:410, 393:482] = (54, 70, 92)
         img[370:410, 497:561] = (54, 70, 92)
-    elif kind == 'challenge_success':                   # "Promotion Challenge Success": Confirm
+    elif kind == 'challenge_success':
         paste(img, 'success_title', 576, 137)
         img[370:406, 422:538] = (54, 70, 92)
     if tap_close:
@@ -346,7 +341,7 @@ def upgrade_frame(cards, under=None):
         x0, x1 = max(0, cx - 72), min(forge.BASE_W, cx + 72)
         if x0 >= x1:
             continue
-        rng = np.random.default_rng(100 + cid * 50 + level)         # mỗi thẻ (và mỗi cấp) một hình riêng
+        rng = np.random.default_rng(100 + cid * 50 + level)
         art = rng.integers(40, 220, (6, 6, 3), dtype=np.uint8)
         art = cv2.resize(art, (144, 149), interpolation=cv2.INTER_NEAREST)
         img[288:437, x0:x1] = art[:, x0 - (cx - 72):x1 - (cx - 72)]

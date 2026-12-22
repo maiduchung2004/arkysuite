@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock
 
 
-ROOT = Path(__file__).resolve().parents[2]          # e7-tools: file này nằm ở auto-labyrinth/tests/
+ROOT = Path(__file__).resolve().parents[2]
 KEY = 'auto-labyrinth'
 SCRIPT = f'{KEY}/app.py'
 
@@ -96,10 +96,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
     def test_spec_contains_runtime_modules_and_resources(self):
         sources = set(ast.literal_eval(assignment(self.spec, 'TOOLS'))[KEY])
         self.assertLessEqual({'app.py', 'i18n.py', 'laby.py', 'routes.py'}, sources)
-        # The old explorer (maze.py, navigate.py) stays in later/ on this PC only and never ships.
         self.assertFalse({'maze.py', 'navigate.py'} & sources)
-        # A private module imported by a shipped tool file must ship too; shared modules
-        # (in shared/) are bundled separately by the spec.
         for name in sorted(sources):
             with self.subTest(name=name):
                 for node in ast.walk(parsed(f'{KEY}/{name}')):
@@ -126,7 +123,6 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
         self.assertIn(('assets/*.png', 'assets'), pairs, 'The Hub icon uses the shared asset bundle')
 
     def test_fake_hub_blocks_other_tool_and_clears_block(self):
-        # Exercise the real Hub sender and embedded receiver over an in-memory pipe.
         tell_busy = method(self.hub, 'Hub', 'tell_busy')
         send = method(self.hub, 'Page', 'send', json=json)
         poll = method(parsed('shared/hub_link.py'), 'EmbeddedRoot', '_poll')
@@ -189,7 +185,6 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
                 fake = SimpleNamespace(closing=False, state='idle', root=object(), hub=remote,
                                        cfg=SimpleNamespace(labyrinth_id='tirel'),
                                        window=SimpleNamespace(alive=Mock(return_value=False)), save_settings=Mock(return_value=True), find_window=Mock(return_value=False))
-                # Start checks the game through ready_window, which looks the game up with find_window first.
                 fake.ready_window = lambda: fake.find_window()
                 fake.hub_allows_game_action = lambda: gate(fake)
                 action(fake)
@@ -206,7 +201,6 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
                 fake.window.alive.assert_not_called()
                 showerror.assert_called_once_with('title_error', 'err_other_tool', parent=fake.root)
 
-                # An explicit unlock permits only the mocked game-window lookup.
                 remote._inbox.put({'blocked': None})
                 poll(remote)
                 action(fake)

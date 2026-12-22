@@ -13,8 +13,7 @@ COV = load('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png')
 COV_SOLD = load('epic_seven_1.0.1053/shop_top_covenant_sold_960x540.png')
 FP = load('epic_seven_1.0.1053/shop_top_fp_960x540.png')
 BASE = load('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png')
-X0 = 318                                    # các dòng của danh sách nằm từ x=318 sang phải
-# dòng 1 bắt đầu ở y=68 (đồng vàng dòng 1 ở y=71 trên ảnh thu về khung chuẩn), dòng sau cách 109 (đồng vàng y 71 -> 180)
+X0 = 318
 
 
 def band(img, row):
@@ -37,11 +36,11 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
         put(im, 1, band(COV, 4) if state['cov'] else band(COV_SOLD, 3))
         fp_band = band(FP, 2).copy()
         if not state['fp']:
-            fp_band[30:80, 796 - X0:934 - X0] = band(COV_SOLD, 3)[30:80, 796 - X0:934 - X0]   # nút Buy xám
+            fp_band[30:80, 796 - X0:934 - X0] = band(COV_SOLD, 3)[30:80, 796 - X0:934 - X0]
         put(im, 2, fp_band)
         if state['bought_at'] and time.time() - state['bought_at'] < transient_secs:
             if transient == 'dim':
-                im[211:251, 796:934] = COV_SOLD[320:360, 796:934]       # nút Buy x 796-934
+                im[211:251, 796:934] = COV_SOLD[320:360, 796:934]
             elif transient == 'cover':
                 im[179:288, 328:e7bot.BASE_W] = (225, 225, 225)
         return im
@@ -72,7 +71,7 @@ def main():
     global VISION
     VISION = e7bot.Vision()
     results = []
-    both = [('covenant', 122), ('friendship', 231)]     # nút Buy dòng 1 / 2: đồng vàng 71 / 180 + COIN_TO_BUY
+    both = [('covenant', 122), ('friendship', 231)]
     bought, secs = run()
     results.append(('Covenant + Friendship cùng màn hình -> mua cả hai, không chờ thêm', bought == both and secs < 0.3,
                     f'{bought} {secs:.2f}s'))

@@ -7,21 +7,12 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Second reader (ocr.py GlyphReader 110-172): slide whole-digit templates along the strip and keep the best
- * non-overlapping places. It vetoes kNN mis-splits such as "171,184,100" read as "17".
- */
 open class GlyphReader(val t: GlyphTemplates) {
 
     private class Taken(val a: Int, val b: Int, val d: Int, val score: Double, val margin: Double)
 
-    /** The number in [box], or null. */
     fun read(img: Img, box: Rect): Long? = readEx(img, box).first
 
-    /**
-     * (number, margin of each digit left to right) or (null, null) (ocr.py read_ex). A digit's margin is its score
-     * minus the best other digit's score at the same place (GLYPH_MARGIN or more when read).
-     */
     open fun readEx(img: Img, box: Rect): Pair<Long?, List<Double>?> {
         val none = Pair<Long?, List<Double>?>(null, null)
         val raw = Segmenter.minGray(img, box.x0, max(0, box.y0 - 3), box.x1, box.y1 + 3)
@@ -107,7 +98,6 @@ open class GlyphReader(val t: GlyphTemplates) {
         }
         if (chain.isEmpty() || !tall.all { it } || chain[0].a > OcrConst.MAX_START + 2 ||
             chain.any { it.margin < OcrConst.GLYPH_MARGIN }) return none
-        // rows with bright pixels inside the characters (columns a+1 until b-1 of each)
         var minRow = Int.MAX_VALUE
         var maxRow = -1
         for (y in 0 until H) {

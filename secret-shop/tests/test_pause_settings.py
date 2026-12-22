@@ -12,7 +12,6 @@ from _common import e7bot, report, ui_data
 def main():
     results = []
 
-    # 7. luồng bot bật / tắt tạm dừng liên tục, luồng giao diện đọc elapsed() liên tục
     s = e7bot.Stats()
     stop = threading.Event()
 
@@ -27,7 +26,7 @@ def main():
     while time.time() < end:
         try:
             v = s.elapsed()
-        except Exception as e:      # noqa: BLE001 - test ghi lại mọi lỗi
+        except Exception as e:      # noqa: BLE001
             errors.append(repr(e))
             continue
         if v < last - 1e-6:
@@ -46,7 +45,6 @@ def main():
                     paused_view < 0.1 and s.elapsed() < 0.15 and s.pause_start is None,
                     f'{paused_view:.2f}s / {s.elapsed():.2f}s'))
 
-    # 8. settings.json sai kiểu
     import app
     bad = {'limits': {'max_refreshes': '100', 'skystone_budget': 300, 'gold_budget': 2.5, 'max_mystic': -1},
            'targets': {'covenant': 'yes', 'mystic': False}, 'app_pos': [10], 'window_size': 'big',
@@ -58,7 +56,7 @@ def main():
                     app.clean_settings([1, 2]) == {} and app.clean_settings(None) == {}, ''))
 
     real_find = app.GameWindow.find
-    app.GameWindow.find = lambda self: False        # không tìm cửa sổ game thật
+    app.GameWindow.find = lambda self: False
     try:
         data = ui_data(bad)
         try:
@@ -69,7 +67,6 @@ def main():
             opened, a = repr(e), None
         results.append(('settings.json sai kiểu -> tool vẫn mở được', opened is None, str(opened)))
 
-        # ghi hỏng giữa chừng: file cũ còn nguyên, không lẫn nửa file mới
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:
             json.dump({'theme': 'dark', 'limits': {'max_refreshes': 7}}, f)
         before = open(app.SETTINGS, 'rb').read()

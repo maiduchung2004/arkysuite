@@ -1,6 +1,5 @@
 package io.github.maiduchung2004.arkysuite.core.bot
 
-/** The shop items the bot can buy (e7bot.py ITEMS 128-132). Declaration order = scan order. */
 enum class Item(val key: String, val displayName: String, val price: Long) {
     COVENANT("covenant", "Covenant Bookmarks", 184_000),
     MYSTIC("mystic", "Mystic Medals", 280_000),
@@ -11,10 +10,8 @@ enum class Item(val key: String, val displayName: String, val price: Long) {
     }
 }
 
-/** Skystone per refresh (e7bot.py REFRESH_COST). */
 const val REFRESH_COST = 3
 
-/** Limits of one run; 0 = no limit (e7bot.py Limits 401-408 + the Android Skystone budget). */
 data class Limits(
     val maxCovenant: Int = 0,
     val maxMystic: Int = 0,
@@ -23,11 +20,8 @@ data class Limits(
     val skystoneBudget: Int = 0,
     val maxMinutes: Int = 0,
 ) {
-    /** True when at least one refresh cap is set (a budget below 3 Skystone is a cap of 0 refreshes). */
     val hasRefreshLimit: Boolean get() = maxRefreshes > 0 || skystoneBudget > 0
 
-    /** Min of the non-zero caps among maxRefreshes and skystoneBudget / 3; 0 if both are 0.
-     *  Use [hasRefreshLimit] to tell "no limit" from "budget too small for one refresh". */
     val refreshCap: Int
         get() {
             val caps = buildList {
@@ -37,7 +31,6 @@ data class Limits(
             return caps.minOrNull() ?: 0
         }
 
-    /** Per-item buy cap, 0 = no limit. */
     fun maxFor(item: Item): Int = when (item) {
         Item.COVENANT -> maxCovenant
         Item.MYSTIC -> maxMystic
@@ -45,42 +38,35 @@ data class Limits(
     }
 }
 
-/** Exact names or globs with '*'. Default follows the PC rule (adb_game.GAME_PACKAGE = 'epic7', a substring)
- *  plus the Korean publisher prefix. */
 val DEFAULT_GAME_PACKAGES: List<String> = listOf("*epic7*", "com.smilegate.epicseven*")
 
-/** Persisted by :app in SharedPreferences "settings" with exactly these English keys (snake_case in prefs). */
 data class Settings(
-    val targets: Set<Item> = Item.entries.toSet(),                 // "target_covenant", "target_mystic", "target_friendship"
-    val limits: Limits = Limits(maxRefreshes = 50),                // "max_covenant" ... "max_refreshes", "skystone_budget", "max_shop_minutes"
-    val language: String = "system",                               // "language": "system" | "en" | "vi"
-    val theme: String = "system",                                  // "theme": "system" | "light" | "dark"
-    val soundEnabled: Boolean = true,                              // "sound_enabled"
-    val checkUpdates: Boolean = true,                              // "check_updates"
-    val randomDelay: Boolean = false,                              // "random_delay" (default off = fastest safe)
-    val randomOffset: Boolean = false,                             // "random_offset" (default off = button center)
-    val gamePackages: List<String> = DEFAULT_GAME_PACKAGES,       // "game_packages": newline-separated
-    val riskAcceptedVersion: Int = 0,                              // "risk_accepted_version" (current = 1)
-    val panelX: Int = -1, val panelY: Int = -1,                    // "panel_x", "panel_y" (device px)
+    val targets: Set<Item> = Item.entries.toSet(),
+    val limits: Limits = Limits(maxRefreshes = 50),
+    val language: String = "system",
+    val theme: String = "system",
+    val soundEnabled: Boolean = true,
+    val checkUpdates: Boolean = true,
+    val randomDelay: Boolean = false,
+    val randomOffset: Boolean = false,
+    val gamePackages: List<String> = DEFAULT_GAME_PACKAGES,
+    val riskAcceptedVersion: Int = 0,
+    val panelX: Int = -1, val panelY: Int = -1,
 ) {
     companion object {
         const val RISK_VERSION = 1
     }
 }
 
-/** Foreground-package matching for the [ForegroundGate] (SPEC 5.2): exact names or globs where '*' matches any
- *  run of characters (also empty). Case-sensitive. Blank patterns are ignored. */
 object GamePackages {
     fun matches(pkg: String?, patterns: List<String>): Boolean {
         if (pkg.isNullOrEmpty()) return false
         return patterns.any { p -> val t = p.trim(); t.isNotEmpty() && glob(pkg, t) }
     }
 
-    /** Parse the newline-separated prefs value. */
     fun parse(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun glob(s: String, p: String): Boolean {
-        // iterative wildcard match, '*' only
         var si = 0; var pi = 0; var star = -1; var mark = 0
         while (si < s.length) {
             if (pi < p.length && p[pi] != '*' && p[pi] == s[si]) { si++; pi++ }
@@ -93,8 +79,6 @@ object GamePackages {
     }
 }
 
-/** Run statistics (e7bot Stats 411-441). Written by the bot thread, read by the UI through [snapshot].
- *  Times use the [Clock.nowMs] timebase. */
 class Stats {
     @Volatile var refreshes = 0
     @Volatile var skystoneSpent = 0
@@ -103,11 +87,9 @@ class Stats {
         linkedMapOf(Item.COVENANT to 0, Item.MYSTIC to 0, Item.FRIENDSHIP to 0))
     @Volatile var gold: Long? = null
     @Volatile var skystone: Long? = null
-    /** Actions confirmed in the game (confirm tap delivered) but not balance-proved; the run stopped. */
     @Volatile var unverified = 0
     @Volatile var startMs = 0L
     @Volatile var endMs: Long? = null
-    /** null, or "touch" while the bot waits for the user to stop touching the screen. */
     @Volatile var status: String? = null
 
     fun elapsedMs(clock: Clock): Long = maxOf(0L, (endMs ?: clock.nowMs()) - startMs)
@@ -126,10 +108,6 @@ class Stats {
             "gold=$gold, skystone=$skystone, unverified=$unverified, status=$status)"
 }
 
-/** e7bot.run_estimate: (fraction done 0..1, ms left, expected total refreshes); unknown parts are null.
- *  Uses the cap reached first: [Limits.refreshCap], the Skystone on hand or [Limits.maxMinutes]. The time cap uses
- *  the clock of ShopBot.timeUp ([Stats.elapsedMs]): the fraction is the larger of the refresh and time fractions,
- *  the time left the smaller; with only the time cap both come from time alone (total stays null). */
 object RunEstimate {
     fun of(s: Stats, l: Limits, clock: Clock): Triple<Double?, Long?, Int?> {
         val caps = mutableListOf<Int>()
@@ -175,8 +153,6 @@ enum class StopReason(val key: String, val isError: Boolean) {
     SCREEN_OFF("err_screen_off", true),
     UNEXPECTED("err_unexpected", true),
 
-    // Idle Forge (IdleForgeBot). Arguments are listed in IdleForgeBot's class doc; an argument starting with '@' is
-    // the name of another string resource that :app resolves (screen, button, no-tap area and job names).
     FORGE_TIME_UP("stop_forge_time_up", false), FORGE_NOT_FORGE("err_forge_not_forge", true),
     FORGE_SCREEN_CHANGED("err_forge_screen_changed", true), FORGE_FORBIDDEN_TAP("err_forge_forbidden_tap", true),
     FORGE_UNEXPECTED("err_forge_unexpected", true), FORGE_NO_EFFECT("err_forge_no_effect", true),
@@ -188,20 +164,14 @@ enum class StopReason(val key: String, val isError: Boolean) {
     FORGE_UNKNOWN_SCREEN("err_forge_unknown_screen", true), FORGE_CHALLENGE_STUCK("err_forge_challenge_stuck", true),
     FORGE_CHALLENGE_LOST_STREAK("err_forge_challenge_lost_streak", true),
 
-    // Auto Repeat Battle (BattleBot).
     BATTLE_DONE("stop_battle_done", false), BATTLE_ENERGY("stop_battle_energy", false),
     BATTLE_FAILED("err_battle_failed", true), BATTLE_TIMEOUT("err_battle_timeout", true),
     BATTLE_UNKNOWN("err_battle_unknown", true), BATTLE_AUTO("err_battle_auto", true),
 }
 
-/** A stop with a reason. [args] are pre-formatted strings for the string resource named [StopReason.key]
- *  (positional %1$s ...). [diagPath] = the diagnostic frame saved for it, if any. */
 class BotError(val reason: StopReason, val args: List<String> = emptyList(), val diagPath: String? = null) :
     Exception("${reason.key} $args")
 
-/** The user pressed Stop (not an error). */
 class StopRequested : Exception("stop requested")
 
 enum class TapResult { COMPLETED, CANCELLED, NOT_SENT }
-// COMPLETED: onCompleted fired. CANCELLED: onCancelled (may or may not have reached the game).
-// NOT_SENT: service not connected / dispatchGesture returned false / gate closed: certainly not delivered.

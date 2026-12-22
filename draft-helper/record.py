@@ -16,12 +16,12 @@ from i18n import t
 
 DB = os.path.join(stove.DATA, 'data', 'my_matches.db')
 LIST_CACHE = os.path.join(stove.DATA, 'data', 'user_lists')
-LIST_MAX_BYTES = 128 << 20 # danh sách người chơi (Foundry ~39 MB, Global ~18,5 MB)
-LIST_TTL = 24 * 3600       # giữ tạm trên đĩa 24 giờ để tìm lại không phải tải lại
+LIST_MAX_BYTES = 128 << 20
+LIST_TTL = 24 * 3600
 SERVERS = {'Foundry': 'world_steam', 'Global': 'world_global', 'Asia': 'world_asia', 'Europe': 'world_eu', 'Korea': 'world_kor',
            'Japan': 'world_jpn'}
 LIST_URL = art.OFFICIAL + 'gameRecord/epic7/epic7_user_{}.json'
-MIN_MET = 5                # số trận tối thiểu để một tướng vào danh sách khó thắng
+MIN_MET = 5
 
 
 class AccountError(Exception):
@@ -137,7 +137,7 @@ def summary(no, world, path=DB):
                     h['fought'] += 1
                     h['won'] += won
     games, won = (turn[True][i] + turn[False][i] for i in (0, 1))
-    hard = lambda h: (h['won'] + MIN_MET * won / games) / (h['fought'] + MIN_MET)           # ít trận thì kéo về mức chung
+    hard = lambda h: (h['won'] + MIN_MET * won / games) / (h['fought'] + MIN_MET)
     return {'games': games, 'won': won, 'first': turn[True], 'second': turn[False],
             'days': [min(r[0] for r in rows)[:10], max(r[0] for r in rows)[:10]],
             'heroes': [{'hero': c, **h} for c, h in sorted(mine.items(), key=lambda x: (-x[1]['picked'], -x[1]['won']))],

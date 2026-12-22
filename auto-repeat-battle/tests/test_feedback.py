@@ -7,7 +7,7 @@ tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
 import sys
 import types
 
-import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common
 from _common import ATTENTION, report
 import ui_style  # noqa: E402
 
@@ -64,7 +64,7 @@ def switch_checks(a):
         a.root.setvar(str(tk_var), 1)
         first = getattr(check, '_slide_job', None)
         style_mid = str(check.cget('style'))
-        a.root.setvar(str(tk_var), 0)                  # bấm lại ngay: huỷ lượt trượt cũ
+        a.root.setvar(str(tk_var), 0)
         second = getattr(check, '_slide_job', None)
         pending = a.root.tk.call('after', 'info')
         results.append(('bật: núm bắt đầu trượt (khung A1) và có lượt trượt đang chờ',
@@ -142,7 +142,6 @@ def tracker_checks(a):
             got += (tips[1].text,)
             a.toggle_pause()
             results.append((f'[{lang}] chú thích nút mở lại / Tạm dừng / Chạy tiếp', got == want[lang], str(got)))
-        # đang hiện thanh theo dõi (cửa sổ chính ẩn): gọi người dùng qua cửa sổ thanh theo dõi
         hwnds, real = [], app.attention
         app.attention = lambda hwnd, sound=True: hwnds.append(hwnd)
         try:

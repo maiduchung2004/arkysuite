@@ -5,36 +5,24 @@ import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import kotlin.math.exp
 import kotlin.math.sqrt
 
-/**
- * Port of forge.py's storage line reader (digit_ink, digit_spans, digit_window, load_digit_samples,
- * read_storage_count; idle-forge/forge.py): the "N/cap" line on the storage box, read character by character.
- *
- * ink = 255 - green over [ForgeLayout.STORAGE_COUNT_REGION] (already shifted by the centre group C); a character is a
- * run of columns with ink > [INK]; each one, 11 x 20 around its centre and moved by -1..1 px, is blurred (3 x 3 Gaussian,
- * sigma 0.8, border reflect-101 inside the window, like cv2.GaussianBlur on the cropped window) and compared (zero-mean
- * NCC, TM_CCOEFF_NORMED) with every sample of the sheet. Same thresholds as forge.py; parity: ForgeParityTest
- * (synthetic, committed) and ForgeDigitsParityTest (local calib frames).
- */
 object StorageCount {
     const val CHARS = "0123456789/"
-    const val W = 11                     // forge DIGIT_W
-    const val ROW0 = 3                   // forge DIGIT_ROWS
+    const val W = 11
+    const val ROW0 = 3
     const val ROW1 = 23
     const val H = ROW1 - ROW0
-    const val INK = 115.0                // forge DIGIT_INK
-    const val MAX_W = 12                 // forge DIGIT_MAX_W
-    const val MIN = 0.85                 // forge DIGIT_MIN
-    const val MARGIN = 0.08              // forge DIGIT_MARGIN
+    const val INK = 115.0
+    const val MAX_W = 12
+    const val MIN = 0.85
+    const val MARGIN = 0.08
     const val SIGMA = 0.8
 
-    /** cv2.getGaussianKernel(3, 0.8) (float32 like the kernel cv2.GaussianBlur uses on float32 images). */
     val KERNEL: FloatArray = run {
         val w = DoubleArray(3) { exp(-((it - 1) * (it - 1)) / (2 * SIGMA * SIGMA)) }
         val s = w.sum()
         FloatArray(3) { (w[it] / s).toFloat() }
     }
 
-    /** A blurred, zero-mean window, its sum of squares, and pre-normalized unit [DoubleArray] for fast dot-product NCC. */
     class Prepared(val v: DoubleArray, val ss: Double) {
         val unit: DoubleArray = DoubleArray(v.size).also { u ->
             if (ss > 0.0) {
@@ -44,10 +32,8 @@ object StorageCount {
         }
     }
 
-    /** char -> blurred samples (forge.load_digit_samples). */
     class Samples(val byChar: Map<Char, List<Prepared>>)
 
-    /** Ink (255 - green) of [region] of [img], row-major, [Rect.x1]-[Rect.x0] wide (clamped like numpy slicing). */
     fun ink(img: Img, region: Rect): Triple<Int, Int, FloatArray> {
         val x0 = region.x0.coerceIn(0, img.width)
         val x1 = region.x1.coerceIn(x0, img.width)
@@ -64,7 +50,6 @@ object StorageCount {
         return Triple(w, h, out)
     }
 
-    /** forge.digit_spans: the column runs [a, b) with a pixel of ink > [INK], left to right. */
     fun spans(w: Int, h: Int, ink: FloatArray): List<Pair<Int, Int>> {
         val cols = BooleanArray(w) { x -> (0 until h).any { y -> ink[y * w + x] > INK } }
         val out = ArrayList<Pair<Int, Int>>()
@@ -79,7 +64,6 @@ object StorageCount {
         return out
     }
 
-    /** forge.digit_window: the [W] x [H] window centred on [a, b), moved by (dx, dy); null outside the strip. */
     fun window(w: Int, h: Int, ink: FloatArray, a: Int, b: Int, dx: Int, dy: Int): FloatArray? {
         val x = Math.floorDiv(a + b, 2) + dx - W / 2
         val y0 = ROW0 + dy
@@ -95,7 +79,6 @@ object StorageCount {
         else -> i
     }
 
-    /** cv2.GaussianBlur(src, (3, 3), 0.8) of a [w] x [h] float image, default border (reflect-101). */
     fun blur(src: FloatArray, w: Int, h: Int, tmp: FloatArray = FloatArray(w * h), out: FloatArray = FloatArray(w * h)): FloatArray {
         val k = KERNEL
         for (y in 0 until h) for (x in 0 until w) {
@@ -121,7 +104,6 @@ object StorageCount {
         return Prepared(v, ss)
     }
 
-    /** forge._ncc: zero-mean normalised correlation, 0 when a side is flat. */
     fun ncc(a: Prepared, b: Prepared): Double {
         if (a.ss <= 0.0 || b.ss <= 0.0) return 0.0
         val av = a.unit
@@ -131,8 +113,6 @@ object StorageCount {
         return s
     }
 
-    /** forge.load_digit_samples: row i of [sheet] (channel 1 when it has 3) holds the samples of CHARS[i], one per
-     *  [W]-wide cell; an all-zero cell is empty. */
     fun samples(sheet: Img): Samples {
         val g = if (sheet.channels >= 3) 1 else 0
         val out = LinkedHashMap<Char, MutableList<Prepared>>()
@@ -149,11 +129,6 @@ object StorageCount {
         return Samples(out)
     }
 
-    /**
-     * forge.read_storage_count: (items, capacity) from the storage line in [region] of [img], or null when not sure: a
-     * character wider than [MAX_W] (joined or covered), no window inside the strip, a best match under [MIN] or not
-     * [MARGIN] above the second character, not exactly one '/', a side without digits, or items > capacity.
-     */
     fun read(img: Img, region: Rect, samples: Samples): Pair<Int, Int>? {
         val (w, h, ink) = ink(img, region)
         val text = StringBuilder()

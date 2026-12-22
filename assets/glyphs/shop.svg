@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="110 110 817 817" width="817" height="817">
-  <!-- "??" của Secret Shop ở sảnh Epic Seven: đường viền theo icon_alarm_secretshop, màu và bóng theo renew_icon_quick_secretshop (cả hai 64 px); © Smilegate -->
+  <!-- © Smilegate -->
   <defs>
     <linearGradient id="g" x1="0" y1="254" x2="0" y2="782" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#fcfbfa"/><stop offset=".6" stop-color="#eeefef"/><stop offset="1" stop-color="#d2dde3"/>

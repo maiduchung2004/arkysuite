@@ -18,14 +18,14 @@ from types import SimpleNamespace
 from _common import e7bot, pump, report, scratch, ui_data
 import app
 import i18n
-import report as shared_report      # shared/report.py (report của _common là hàm in kết quả)
-from fakes import FakeHub, sandbox_report     # tests/ ở gốc repo (_common thêm vào sys.path)
+import report as shared_report
+from fakes import FakeHub, sandbox_report
 from hub_link import TOOL_SIZE
 
-SERIAL = 'R5CT0001'                 # số serial của một máy Android thật (giả): địa chỉ tự nhập trong ô ADB
-OLD_SERIAL = 'R5CT0002'             # máy thật của một lần trước, chỉ còn trong lỗi của adb: device '...' not found
-EMULATOR = 'emulator-5554'          # serial của giả lập: giữ nguyên trong báo lỗi
-PHONE = 'R5CT0003'                  # điện thoại thật nối USB ở lần tìm trước, rồi người chơi chuyển sang giả lập
+SERIAL = 'R5CT0001'
+OLD_SERIAL = 'R5CT0002'
+EMULATOR = 'emulator-5554'
+PHONE = 'R5CT0003'
 PICTURES = ('.png', '.jpg')
 
 
@@ -80,8 +80,6 @@ class FakeAdbGame:
         pass
 
 
-# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
-# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật. Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại trước mỗi lần mở tool để đo cỡ.
 _first = tk.Tk()
 NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
 _first.destroy()
@@ -148,17 +146,15 @@ def close(a):
 
 def main():
     results = []
-    default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
-    local = scratch()          # %LOCALAPPDATA% tạm: không đọc / ghi dữ liệu thật của người dùng
+    default_root = tk._default_root
+    local = scratch()
     os.makedirs(os.path.join(local, 'Arkysuite'))
     with open(os.path.join(local, 'Arkysuite', 'settings.json'), 'w', encoding='utf-8') as f:
-        json.dump({'latest': 'v99.0.0'}, f)         # cửa sổ chung đã biết có bản mới hơn (report.latest_known)
+        json.dump({'latest': 'v99.0.0'}, f)
     real_env, real_data, real_stderr = os.environ.get('LOCALAPPDATA'), e7bot.DATA, sys.stderr
     real_app = app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest
     real_error = app.messagebox.showerror
     real_bot, real_files = app.ShopBot, app.report_files
-    # Báo lỗi / Góp ý trong hộp cát: không mở trình duyệt, không gửi gì, không đụng clipboard thật; rec.answer = trả lời
-    # hộp "Báo lỗi này?" (mặc định Không)
     rec = SimpleNamespace(answer=False)
     sandbox = sandbox_report(rec)
     opened, copied, browsed, asks = rec.opened, rec.copied, rec.browser, rec.asked
@@ -170,7 +166,7 @@ def main():
 
     os.environ['LOCALAPPDATA'] = local
     e7bot.DATA = os.path.join(local, 'Arkysuite', 'secret-shop')
-    app.GameWindow.find = lambda self: False            # không bao giờ tìm / chụp cửa sổ game thật
+    app.GameWindow.find = lambda self: False
     app.messagebox.showerror = lambda *a, **k: errors.append(a)
     for p in sandbox:
         p.start()
@@ -178,14 +174,13 @@ def main():
     try:
         ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator', 'adb_serial': SERIAL,
                  'limits': {'max_refreshes': 10}})
-        shared_report._prompts.pop('secret-shop', None) # mỗi test tự kiểm tra lời mời
+        shared_report._prompts.pop('secret-shop', None)
         os.makedirs(e7bot.LOGS, exist_ok=True)
         a = app.App()
-        wait_until(a.root, lambda: not a.searching, 5)  # lần tìm giả lập lúc mở (AdbGame.find giả: không thấy máy nào)
-        a.emu_window.devices = [('Android device', SERIAL), ('LDPlayer', EMULATOR)]   # lần dò gần nhất (chỉ để hiện)
+        wait_until(a.root, lambda: not a.searching, 5)
+        a.emu_window.devices = [('Android device', SERIAL), ('LDPlayer', EMULATOR)]
         pump(a.root, 0.2)
 
-        # ---- 1 nút góc trên: Báo lỗi / Góp ý (con bọ, như bản Android), nằm giữa GitHub và Ủng hộ
         bar = a.bar
         keys = ('sound', 'pin', 'size', 'theme', 'github', 'report', 'sponsor')
         image = str(bar.buttons['report'].cget('image')[0])
@@ -200,12 +195,12 @@ def main():
             bar.buttons['report'].event_generate('<Leave>')
             return out
         tip_en = tip()
-        menu_en = pick(a, 0)                            # con bọ -> Báo lỗi…
+        menu_en = pick(a, 0)
         bug = shared_report.window('secret-shop')
         got = bug and (bug.report.kind, bug.report.lang)
         parts = bug and {k for k in ('attach', 'file_pictures', 'old_version') if k in bug.report.widgets}
         details = bug.report.details if bug else ''
-        pick(a, 1)                                      # con bọ -> Góp ý…
+        pick(a, 1)
         idea = shared_report.window('secret-shop')
         results.append(('con bọ -> Báo lỗi… mở cửa sổ Báo lỗi (tiếng Anh, tạo file có tích ảnh game, báo có bản mới); '
                         'con bọ -> Góp ý… mở cửa sổ Góp ý thay cho nó',
@@ -226,7 +221,7 @@ def main():
         a.lang_box.current(list(i18n.LANGUAGES).index('vi'))
         a.on_language_selected()
         tip_vi = tip()
-        menu_vi = pick(a, 0)                            # con bọ -> Báo lỗi…, tiếng Việt
+        menu_vi = pick(a, 0)
         win = shared_report.window('secret-shop')
         reports = os.path.join(e7bot.DATA, 'reports')
         results.append(('chú thích và menu của nút con bọ: tiếng Anh / tiếng Việt',
@@ -241,8 +236,7 @@ def main():
         a.lang_box.current(list(i18n.LANGUAGES).index('en'))
         a.on_language_selected()
 
-        # ---- lỗi bất ngờ trong giao diện: logs/app_error.log + dòng đỏ, mời báo lỗi một lần, không khi đang chạy
-        sys.stderr = io.StringIO()      # Tk in lỗi ra stderr như trước: gom lại cho kết quả test gọn
+        sys.stderr = io.StringIO()
         log_path = os.path.join(e7bot.LOGS, 'app_error.log')
 
         def boom():
@@ -253,7 +247,7 @@ def main():
 
         def third():
             raise KeyError(SERIAL)
-        for fn in (boom, second, second):           # second hai lần liền: cùng một lỗi (vd. mỗi lần poll) chỉ ghi một lần
+        for fn in (boom, second, second):
             a.root.after(0, fn)
             pump(a.root, 0.15)
         logged = open(log_path, encoding='utf-8').read()
@@ -264,7 +258,7 @@ def main():
                         and 'Something went wrong: ValueError: second problem. Details: logs\\app_error.log' in box
                         and 'ValueError: second problem' in sys.stderr.getvalue() and errors == [],
                         f'{len(asks)} lần hỏi, {logged.count("Traceback")} lỗi trong log'))
-        a.bot = FakeBot()               # đang chạy
+        a.bot = FakeBot()
         a.root.after(0, boom)
         pump(a.root, 0.15)
         running = (len(asks), shared_report.prompt_window('secret-shop'), shared_report.window('secret-shop'))
@@ -283,7 +277,6 @@ def main():
         win.report.close()
         sys.stderr = real_stderr
 
-        # ---- file báo lỗi: không có số serial máy thật / chữ tự do, ảnh chỉ khi tích, không tự kiểm tra khi đang chạy
         logs = e7bot.LOGS
         with open(os.path.join(logs, 'run_20261208_120000.log'), 'w', encoding='utf-8') as f:
             f.write(f'Connected to Android device {SERIAL} (screen 1280 x 720)\nadb -s {SERIAL} shell input tap 10 20\n'
@@ -299,16 +292,16 @@ def main():
             with open(path, 'wb') as f:
                 f.write(b'picture')
         a.log(f'Connected to {SERIAL}')
-        pick(a, 0)                                      # con bọ -> Báo lỗi…
+        pick(a, 0)
         rw = shared_report.window('secret-shop').report
-        with open(app.SETTINGS, 'w', encoding='utf-8') as f:     # sửa tay: chữ tự do, khoá lạ
+        with open(app.SETTINGS, 'w', encoding='utf-8') as f:
             json.dump({'source': 'emulator', 'adb_serial': SERIAL, 'hotkey': 'ctrl+alt+f9', 'theme': 'Arkyna',
                        'player_name': 'Arkyna', 'targets': {'covenant': True}, 'limits': {'max_refreshes': 10},
                        'planner': {'covenant_wanted': 605}}, f)
         app.selftest = selftest_spy
         app.detect_emulators = lambda: detects.append(1) or [{'name': 'LDPlayer', 'adb': 'adb.exe'}]
         app.AdbGame, FakeAdbGame.made = FakeAdbGame, 0
-        hidden = rw.widgets['file_pictures'].winfo_manager()    # form gửi trong app: ô tích ảnh hiện sẵn, không tích sẵn
+        hidden = rw.widgets['file_pictures'].winfo_manager()
         files = make_file(a, rw)
         shown = rw.widgets['file_pictures'].winfo_manager()
         text = '\n'.join(v for v in files.values() if v)
@@ -338,8 +331,8 @@ def main():
                         {'logs/unknown_20261208_120000.png', 'logs/diag/run_20261208_120000/0001_120000_refresh.jpg',
                          'logs/diag/run_20261208_120000/0002_120000_error_-1.00s.jpg'} <= set(files),
                         str(sorted(n for n in files if n.endswith(PICTURES)))))
-        a.bot = FakeBot()               # đang chạy
-        pump(a.root, 1.2)               # cửa sổ xem lại trạng thái mỗi giây
+        a.bot = FakeBot()
+        pump(a.root, 1.2)
         note = rw.widgets['file_busy'].winfo_ismapped()
         before = (len(selftests), len(detects), FakeAdbGame.made)
         files = make_file(a, rw)
@@ -350,13 +343,12 @@ def main():
                         and {'settings.txt', 'logs/history.csv', 'logs/run_20261208_120000.log'} <= set(files),
                         f'{sorted(files)} {before}'))
 
-        # ---- đang tạo file báo lỗi: Bắt đầu / Quét thử bị từ chối (tự kiểm tra có thể đang nối ADB), báo một dòng
         app.AdbGame, PhoneGame.phones = PhoneGame, [PHONE]
-        a.find_game()                   # lần tìm thấy điện thoại thật (USB)
+        a.find_game()
         wait_until(a.root, lambda: not a.searching, 5)
         app.ShopBot = FakeBot
-        a.tracker_var.set(False)        # không thu về thanh theo dõi
-        a.ready_window = a.check_admin = lambda: True      # không tìm lại cửa sổ / hỏi quyền admin
+        a.tracker_var.set(False)
+        a.ready_window = a.check_admin = lambda: True
         gate, entered = threading.Event(), threading.Event()
 
         def slow_files(pictures, live=True, hide=None):
@@ -376,15 +368,14 @@ def main():
                         'tự kiểm tra), mỗi lần bấm một dòng trong nhật ký',
                         refused == (None, False, 2) and not getattr(a, 'report_making', True), str(refused)))
 
-        # ---- số serial điện thoại thật: dòng "Running on" đã che; vẫn che sau khi tìm lại ra giả lập khác
-        a.start()                       # file đã xong: chạy được
+        a.start()
         box = a.log_box.get('1.0', 'end-1c')
         results.append(('Bắt đầu với điện thoại thật: dòng "Running on" ghi <device>, không ghi số serial',
                         a.bot is not None and 'Running on: Android device (<device>, 1280 × 720)' in box
                         and PHONE not in box, box.splitlines()[-1]))
         a.bot, a.run_state = None, 'idle'
-        a.log(f'adb -s {PHONE} shell input tap 1 2')        # dòng có serial (vd. của bản cũ / lỗi của adb) còn trong nhật ký
-        PhoneGame.phones = []           # rút điện thoại, chuyển sang giả lập: lần tìm mới không còn biết máy đó
+        a.log(f'adb -s {PHONE} shell input tap 1 2')
+        PhoneGame.phones = []
         a.find_game()
         wait_until(a.root, lambda: not a.searching, 5)
         tail = a.report_log_tail()
@@ -399,7 +390,6 @@ def main():
         app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest = real_app
         app.GameWindow.find = lambda self: False
 
-        # ---- bề ngang: cửa sổ mở đúng cỡ TOOL_SIZE ở 100% và 150%, mọi tab, cả hai ngôn ngữ, còn dư >= 8 px
         sizes = []
         for scaling in (96 / 72, 144 / 72):
             for lang in ('en', 'vi'):
@@ -416,7 +406,7 @@ def main():
                     a.fit_window()
                     need = a.root.winfo_reqwidth()
                     ok = need <= want[0] - a.skin.px(8) and tuple(a.root.minsize()) == want
-                    if scaling == 96 / 72:      # 150%: cửa sổ có thể to hơn màn hình của máy chạy test
+                    if scaling == 96 / 72:
                         ok = ok and (a.root.winfo_width(), a.root.winfo_height()) == want
                     sizes.append((f'{a.skin.scale:.1f}', lang, tab, need, want[0], ok))
                 close(a)
@@ -426,8 +416,6 @@ def main():
                         ' '.join(f'{s[0]}/{s[1]}/tab{s[2]}:{s[3]}<={s[4]}' for s in sizes if not s[-1]) or
                         f'dư ít nhất {min(s[4] - s[3] for s in sizes)} px'))
 
-        # ---- chiều cao: chế độ Giả lập + mở Nâng cao (cột trái cao nhất), mọi trạng thái của thẻ Game, mọi tab, vẫn vừa
-        # cỡ chung TOOL_SIZE ở 100% và 150%, cả hai ngôn ngữ, còn dư >= 4 px
         emu_states = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
                       ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
                       ('giả lập chặn ADB', 'adb_refused', False, None, ''),
@@ -467,7 +455,6 @@ def main():
                         ' '.join(f'{s[0]}/{s[1]}: cao nhất {s[2]}<={s[3]} ({s[4]}, tab{s[5]})' for s in tall if not s[-1])
                         or f'dư ít nhất {min(s[3] - s[2] for s in tall)} px'))
 
-        # ---- trong cửa sổ chung: menu con bọ góc trên mở cửa sổ của chính tool, theo ngôn ngữ chung
         ui_data({'language': 'en', 'theme': 'light', 'source': 'steam', 'limits': {'max_refreshes': 10}})
         hub = FakeHub('vi')
         a = app.App(hub)

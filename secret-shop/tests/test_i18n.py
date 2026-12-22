@@ -36,7 +36,7 @@ def used_keys():
 
 def hard_coded():
     """Chuỗi có ký tự ngoài ASCII trong code (trừ docstring). Được phép: tên cửa sổ game bản Hàn, dấu ×."""
-    allowed = {'에픽세븐', ' × ', ' · ', '● ', '☾', '☀', '⤡', '⤢', '⏸', '▶'}   # tên game bản Hàn, ký hiệu giao diện
+    allowed = {'에픽세븐', ' × ', ' · ', '● ', '☾', '☀', '⤡', '⤢', '⏸', '▶'}
     found = []
     for name in ('e7bot.py', 'app.py', 'ocr.py'):
         tree = ast.parse(open(f'{ROOT}/{name}', encoding='utf-8').read())

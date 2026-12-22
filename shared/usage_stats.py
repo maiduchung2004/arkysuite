@@ -20,12 +20,11 @@ import uuid
 
 try:
     import msvcrt
-except ImportError:         # ngoài Windows: không khoá giữa các tiến trình
+except ImportError:
     msvcrt = None
 
 from hub_link import APP_ID, VERSION
 
-# Điểm nhận thống kê thật (Cloudflare Worker arkysuite-activity). Chỉ bản .exe phát hành gửi tới đây (xem _resolve_url).
 ENDPOINT = 'https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity'
 TOOLS = {
     'secret-shop': ('steam', 'emulator'),
@@ -38,9 +37,9 @@ TOOLS = {
 RETRY_COOLDOWN = 15 * 60
 HTTP_TIMEOUT = 5
 STATE_FILE = 'usage_stats.json'
-LOCK_SUFFIX = '.lock'           # usage_stats.json.lock: tệp khoá giữa các tiến trình, không bao giờ xoá
-LOCK_WAIT = 3.0                 # giây chờ khoá tối đa (dài hơn lần thử ghi lại bên dưới)
-REPLACE_TRIES = 40              # os.replace bị chặn (tệp đang mở ở tiến trình khác): thử lại 40 x 0,05 s ~ 2 s
+LOCK_SUFFIX = '.lock'
+LOCK_WAIT = 3.0
+REPLACE_TRIES = 40
 REPLACE_SLEEP = 0.05
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 UUID4_RE = re.compile(r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$', re.I)
@@ -66,8 +65,8 @@ TEXTS = {
     'cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
 }
 
-_lock = threading.Lock()         # chỉ giữ _gen / _inflight, không giữ khi đọc ghi tệp
-_file_lock = threading.Lock()    # giữ cùng tệp khoá, luôn lấy trước tệp khoá
+_lock = threading.Lock()
+_file_lock = threading.Lock()
 _gen = 0
 _inflight = set()
 
@@ -238,7 +237,7 @@ def _resolve_url(endpoint):
     env_url = os.environ.get('ARKYSUITE_USAGE_URL', '').strip()
     if env_url:
         return env_url
-    if not getattr(sys, 'frozen', False):         # chạy từ mã nguồn, test, công cụ chụp ảnh: không gửi
+    if not getattr(sys, 'frozen', False):
         return ''
     if 'unittest' in sys.modules or os.environ.get('ARKYSUITE_NO_USAGE_SEND') == '1':
         return ''
@@ -268,7 +267,7 @@ def _http_post(url, payload, opener=None):
     try:
         with (opener or _build_opener()).open(req, timeout=HTTP_TIMEOUT) as resp:
             return resp.getcode() == 204
-    except Exception:           # mất mạng, 3xx/4xx/5xx, phản hồi hỏng: đều là gửi lỗi
+    except Exception:
         return False
 
 

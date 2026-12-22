@@ -17,7 +17,7 @@ def new_app(settings_path):
 
 def main():
     real_find = app.GameWindow.find
-    app.GameWindow.find = lambda self: False        # không tìm cửa sổ game thật (game có thể đang mở)
+    app.GameWindow.find = lambda self: False
     try:
         return run()
     finally:
@@ -37,7 +37,6 @@ def run():
     v, e = a.limit_vars, a.limit_entries
     results = []
 
-    # Refresh tối đa, thời gian và Mua tối đa của ba món
     results.append(('5 ô giới hạn', list(v) == ['max_covenant', 'max_mystic', 'max_friendship', 'max_refreshes', 'max_minutes'],
                     str(list(v))))
     results.append(('ô trống -> chữ mờ "không giới hạn"', hint_shown(a, 'max_refreshes') == (True, 'Hint.TLabel')
@@ -65,8 +64,7 @@ def run():
     v['max_refreshes'].set('')
     results.append(('xoá Refresh -> hết số Skystone, chữ mờ hiện lại',
                     a.sky_equiv.cget('text') == '' and hint_shown(a, 'max_refreshes')[0], repr(a.sky_equiv.cget('text'))))
-    # ô Refresh tối đa còn handler rời ô riêng (thu gọn số): không được thay mất handler FocusOut của chữ mờ
-    next(h for h in a._hints if h.entry is e['max_refreshes']).hint.place_forget()     # như lúc đang gõ: chữ mờ ẩn
+    next(h for h in a._hints if h.entry is e['max_refreshes']).hint.place_forget()
     e['max_refreshes'].event_generate('<FocusOut>')
     a.root.update()
     results.append(('ô Refresh trống, rời ô -> chữ mờ "không giới hạn" hiện lại', hint_shown(a, 'max_refreshes')[0],
@@ -80,7 +78,6 @@ def run():
                     str(e['max_mystic'].cget('state')) == 'normal'
                     and hint_shown(a, 'max_mystic') == (True, 'Hint.TLabel'), str(hint_shown(a, 'max_mystic'))))
 
-    # 08/12: bỏ tích một món -> ô Mua tối đa của nó mờ đi (khoá), tích lại -> mở; khoá / mở khi chạy giữ đúng trạng thái
     tv = a.target_vars
     tv['covenant'].set(False)
     a.root.update()
@@ -99,7 +96,6 @@ def run():
     results.append(('tích lại -> ô mở, chữ mờ thường',
                     str(e['max_covenant'].cget('state')) == 'normal'
                     and hint_shown(a, 'max_covenant') == (True, 'Hint.TLabel'), str(hint_shown(a, 'max_covenant'))))
-    # 08/12: bấm vào chữ mờ của ô đang khoá (bot đang chạy, ô trống) -> không vào gõ, chữ mờ vẫn hiện
     v['max_mystic'].set('')
     e['max_refreshes'].focus_set()
     a.lock_settings(True)
@@ -113,7 +109,6 @@ def run():
                     f"{hint_shown(a, 'max_mystic')} focus={focus}"))
     a.lock_settings(False)
     a.root.update()
-    # ô khoá có số sai không chặn Bắt đầu (người dùng không sửa được ô khoá): bỏ tích cả 3 món -> lỗi "chưa chọn món"
     errors, real_ready, real_error = [], a.ready_window, app.messagebox.showerror
     a.ready_window = lambda: True
     app.messagebox.showerror = lambda title, msg, **kw: errors.append(title)
@@ -132,7 +127,6 @@ def run():
     v['max_covenant'].set('')
     a.root.update()
 
-    # gõ / dán: ô số chỉ nhận chữ số + dấu ngăn cách; chữ khác bị chặn
     for key, text, want in (('max_covenant', 'abc', ''), ('max_covenant', '12a', ''), ('max_covenant', '-5', ''),
                             ('max_covenant', '1,000', '1,000'), ('max_mystic', '5M', ''), ('max_mystic', '30', '30')):
         v[key].set('')
@@ -162,7 +156,6 @@ def run():
                     f'{b.limit_vars["max_refreshes"].get()} / {b.limit_vars["max_mystic"].get()}'))
     b.root.destroy()
 
-    # settings.json cũ chỉ đặt Skystone tối đa 100 -> Refresh tối đa 33 (= 99 Skystone, không vượt 100)
     with open(path, 'w', encoding='utf-8') as f:
         json.dump({'limits': {'skystone_budget': 100, 'max_refreshes': 0}, 'limit_master': 'skystone_budget'}, f)
     c = new_app(path)

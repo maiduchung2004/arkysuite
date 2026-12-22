@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Debug build label, so it can sit next to the release build on one device -->
     <string name="app_name" translatable="false">Arkysuite dev</string>
 </resources>

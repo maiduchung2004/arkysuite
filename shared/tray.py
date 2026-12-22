@@ -54,7 +54,7 @@ class Tray:
         comctl32.DefSubclassProc.restype = w.LPARAM
         shell32.Shell_NotifyIconW.argtypes = [w.DWORD, ctypes.POINTER(NotifyIcon)]
         self.window = user32.CreateWindowExW(0, 'Static', WINDOW_TITLE, 0, 0, 0, 0, 0, None, None, None, None)
-        self.icon = user32.LoadImageW(None, icon_path, 1, 0, 0, 0x50)  # IMAGE_ICON, LR_LOADFROMFILE | LR_DEFAULTSIZE
+        self.icon = user32.LoadImageW(None, icon_path, 1, 0, 0, 0x50)
         self.callback = CALLBACK(self.dispatch)
         if not self.window or not self.icon or not comctl32.SetWindowSubclass(self.window, self.callback, 1, 0):
             self.close()
@@ -66,19 +66,18 @@ class Tray:
 
     def show(self):
         if not self.visible:
-            self.visible = bool(shell32.Shell_NotifyIconW(0, self.data(0x7)))  # NIM_ADD, NIF_MESSAGE | NIF_ICON | NIF_TIP
+            self.visible = bool(shell32.Shell_NotifyIconW(0, self.data(0x7)))
         return self.visible
 
     def notify(self, title, body):
         if not self.show():
             return False
-        data = self.data(0x10)  # NIF_INFO
+        data = self.data(0x10)
         data.title, data.info = title[:63], body[:255]
-        data.info_flags, data.balloon_icon = 0x24, self.icon  # NIIF_USER | NIIF_LARGE_ICON
-        return bool(shell32.Shell_NotifyIconW(1, data))  # NIM_MODIFY
+        data.info_flags, data.balloon_icon = 0x24, self.icon
+        return bool(shell32.Shell_NotifyIconW(1, data))
 
     def dispatch(self, window, message, wparam, lparam, *_):
-        # Tk may be pumping Windows messages here. Defer all Tk calls to Hub.poll.
         if message == REOPEN:
             self.pending.append(self.on_reopen)
             return 0
@@ -108,7 +107,7 @@ class Tray:
     def close(self):
         if self.window:
             if self.visible:
-                shell32.Shell_NotifyIconW(2, self.data(0))  # NIM_DELETE
+                shell32.Shell_NotifyIconW(2, self.data(0))
                 self.visible = False
             comctl32.RemoveWindowSubclass(self.window, self.callback, 1)
             user32.DestroyWindow(self.window)

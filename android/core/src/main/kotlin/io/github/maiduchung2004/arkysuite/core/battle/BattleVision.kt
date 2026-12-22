@@ -53,10 +53,6 @@ interface BattleVision {
     fun meanAbsDiff(a: ShortArray, b: ShortArray): Double
 }
 
-/**
- * Port of `arb.py` `Vision` + `small_gray` + `stage_title_gray`, using pure-JVM [Ncc], [Gray], [Resize], and
- * [ColorChecks] with [BattleLayout] anchored geometry.
- */
 class RealBattleVision(val assets: BattleAssets) : BattleVision {
     private val tmplMean = HashMap<String, Double>()
 
@@ -401,7 +397,6 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             BattleScreen.STAGE, BattleScreen.RESULT, BattleScreen.TRY_AGAIN,
             BattleScreen.CLEAR, BattleScreen.CLEAR_PORTAL, BattleScreen.FRIENDLY_DIR,
         )
-        /** `arb.py` `Vision.border`: min over 4 edges of the 10th percentile of max(min(G, R)) within ±6px. */
         fun border(img: Img, box: Rect): Double {
             val pad = 6
             val inset = 15

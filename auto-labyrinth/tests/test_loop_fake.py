@@ -17,7 +17,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent
 sys.path.insert(0, str(HERE))
-import _common  # noqa: E402,F401  (temporary data, adb blocked, before laby)
+import _common  # noqa: E402,F401
 import numpy as np  # noqa: E402
 
 import build_assets  # noqa: E402
@@ -30,11 +30,10 @@ def _key_text(key, **kw):
     return key + (' ' + ' '.join(f'{k}={v}' for k, v in sorted(kw.items())) if kw else '')
 
 
-laby.t = _key_text                                    # contract keys may not be in i18n.py yet; logs show the key
+laby.t = _key_text
 laby.keep_awake = lambda on: None
-laby._read_labyrinth_title = lambda crop: None        # never start PowerShell OCR
+laby._read_labyrinth_title = lambda crop: None
 
-# Buttons on the 960x540 frame (measured on the calib frames, see laby.py)
 LEAVE_BOX = (20, 473, 144, 520)
 LOBBY_X0 = 150
 RETRY_BOX = (737, 472, 940, 520)
@@ -50,7 +49,7 @@ SKIP_TUTORIAL_BOX = (812, 8, 952, 42)
 AUTO_BOX = (825, 5, 865, 45)
 MINIMAP_BOX = (0, 0, 165, 96)
 MAP_CLOSE_BOX = (700, 474, 938, 520)
-PIN = (321, 260)                                     # starting waypoint pin (map_tirel_area1_waypoints)
+PIN = (321, 260)
 PORTAL_LABEL = (478, 198)
 AITHER_BUBBLE = (435, 205)
 
@@ -59,7 +58,6 @@ def inside(pt, box):
     return laby.inside(pt, box)
 
 
-# ================================================================== fake clock, window, game, vision
 class Clock:
     LIMIT = 3600.0
 
@@ -108,13 +106,13 @@ class Game:
                  confirm_frames=None, bubble_jump=False, label_drift=0, wander=False, label_bob=False):
         self.clock = clock
         self.taps = []
-        self.forbidden = []                       # taps that must never happen (paid Retry, Confirm without Free...)
-        self.auto = False                         # Auto in the maze
+        self.forbidden = []
+        self.auto = False
         self.battle_auto = False
         self.counter = 0
         self.tutorial, self.assign = tutorial, assign
         self.after_skip_tutorial = after_skip_tutorial
-        self.losses = list(losses)                # outcome of the battle after each loss point: 'free' / 'paid'
+        self.losses = list(losses)
         self.sets = sets or [s.ways for s in routes.TIREL_AREA1]
         self.goes = [s.go for s in routes.TIREL_AREA1]
         self.aither_bubble, self.bubble_stays = aither_bubble, bubble_stays
@@ -123,16 +121,16 @@ class Game:
         self.retry_popup_free = retry_popup_free
         self.entry, self.story_after, self.gap_before_boss = entry, set(story_after), gap_before_boss
         self.confirm_ignored, self.popup_free_vanish = confirm_ignored, popup_free_vanish
-        self.start_pin = start_pin                # False: the starting waypoint is hidden or covered on the map
-        self.waypoint_confirm = waypoint_confirm  # False: the Waypoint popup does not show "Confirm" on its right button
-        self.fade = fade                          # True: defeat / Waypoint popup fade out after Confirm (real run 19/12)
-        self.confirm_frames = confirm_frames      # "Confirm" on the Waypoint popup shows on that many frames only
-        self.bubble_jump = bubble_jump            # True: Aither's bubble moves 12 px once, after the first read
-        self.label_drift = label_drift            # the Clear Portal label is 16 px off on that many reads (camera pans)
+        self.start_pin = start_pin
+        self.waypoint_confirm = waypoint_confirm
+        self.fade = fade
+        self.confirm_frames = confirm_frames
+        self.bubble_jump = bubble_jump
+        self.label_drift = label_drift
         self.label_bob = label_bob
-        self.wander = wander                      # True: bubble and label move between every two reads (never settle)
+        self.wander = wander
         self.bubble_reads = self.label_reads = 0
-        self.gi = 0                               # junction index in the route
+        self.gi = 0
         self.exiting = False
         self.then = None
         self.state = {}
@@ -153,7 +151,7 @@ class Game:
         return {'screen': 'explore', 'compass': ways, 'bubble': bubble, 'morale': 40}
 
     def frame(self):
-        self.clock.now += 0.02                    # capture latency (event mock)
+        self.clock.now += 0.02
         if self.then and self.clock.now >= self.then[0]:
             nxt = self.then[1]
             self.then = None
@@ -161,16 +159,15 @@ class Game:
         self.counter += 1
         f = np.zeros((1, laby.BASE_W, 3), np.uint8).view(Frame)
         f.state = dict(self.state, auto=self.auto, battle_auto=self.battle_auto, n=self.counter)
-        if f.state.get('animate'):                # an animated screen: the pixels change on every frame
+        if f.state.get('animate'):
             f[:] = (self.counter % 2) * 200
         if f.state.get('confirm_left') is not None:
             left = f.state['confirm_left'] - 1
             self.state = dict(self.state, confirm_left=left, confirm=left > 0 and self.state.get('confirm'))
-        if f.state.get('vanish'):                 # "Free" shows on the first look only
+        if f.state.get('vanish'):
             self.state = dict(self.state, free=False, vanish=False)
         return f
 
-    # --- taps
     def tap(self, x, y):
         st = self.state
         self.taps.append((round(x), round(y), st.get('screen'), dict(st)))
@@ -194,7 +191,7 @@ class Game:
         if not inside((x, y), START_BOX):
             return
         if self.assign:
-            self.assign = False                   # the player sets the team, then the team screen comes back
+            self.assign = False
             self.show({'screen': 'auto_assign'}, 5.0, {'screen': 'team'})
             return
         first = self.entry or ({'screen': 'tutorial'} if self.tutorial else self.junction())
@@ -230,7 +227,7 @@ class Game:
             if not st.get('confirm'):
                 self.forbidden.append(('Waypoint Confirm without "Confirm"', x, y))
             room = {'screen': 'explore', 'compass': {'N', 'S'}, 'portal': PORTAL_LABEL, 'morale': 27}
-            if self.fade:                         # "Confirm" fades first, the popup is gone 0.58 s after the tap
+            if self.fade:
                 self.show({'screen': 'popup', 'kind': 'waypoint', 'confirm': False, 'fading': True}, 0.6,
                           ({'screen': None}, 0.4, room))
             else:
@@ -247,7 +244,7 @@ class Game:
             if d in st.get('compass', ()) and abs(x - cx) <= 22 and abs(y - cy) <= 22:
                 return self.walk(d, st)
         bubble = st.get('bubble')
-        if bubble and abs(x - bubble[0] - 40) <= 20 and bubble[1] + 40 <= y <= bubble[1] + 90:   # Aither's body
+        if bubble and abs(x - bubble[0] - 40) <= 20 and bubble[1] + 40 <= y <= bubble[1] + 90:
             if self.bubble_stays:
                 return
             after = dict(st, bubble=None)
@@ -268,14 +265,14 @@ class Game:
         walking = {'screen': 'explore', 'compass': set(), 'morale': 40}
         if self.losses and self.gi == 2:
             self.show(walking, self.WALK, ({'screen': 'battle'}, self.BATTLE, self.defeat_state()))
-        elif self.gi == len(self.sets):             # boss, its story, then the Clear Portal room
+        elif self.gi == len(self.sets):
             story = {'screen': 'skip', 'after': self.junction()}
             boss = ({'screen': 'battle'}, self.BATTLE, story)
-            if self.gap_before_boss:                # unreadable frames (animation) right after the tap
+            if self.gap_before_boss:
                 self.show({'screen': None}, self.gap_before_boss, boss)
             else:
                 self.show(walking, self.WALK, boss)
-        elif idx in self.story_after:               # a story cuts in right after the tap
+        elif idx in self.story_after:
             self.show({'screen': 'skip', 'after': self.junction()})
         else:
             self.show(walking, self.WALK, self.junction())
@@ -300,18 +297,18 @@ class Game:
 
     def tap_retry_popup(self, x, y, st):
         if inside((x, y), RETRY_POP_CONFIRM_BOX) and st.get('free') and self.confirm_ignored:
-            self.confirm_ignored -= 1                 # the game missed this tap: the popup stays
+            self.confirm_ignored -= 1
         elif inside((x, y), RETRY_POP_CONFIRM_BOX) and st.get('free'):
             self.exiting = True
             self.battle_auto = False
-            if self.losses:                       # the team walks straight into the next battle and loses again
+            if self.losses:
                 nxt = self.defeat_state()
                 if self.second_defeat_free:
                     nxt['free'] = True
                 self.show({'screen': 'battle'}, self.BATTLE, nxt)
-            else:                                 # back on the tile before the lost battle (ordinary maze screen)
+            else:
                 back = {'screen': 'explore', 'compass': set(self.sets[1]), 'morale': 30}
-                if self.fade:                     # the defeat screen (still with "Free") fades for 1.4 s
+                if self.fade:
                     self.show({'screen': 'defeat', 'free': True, 'fading': True}, 1.4, back)
                 else:
                     self.show(back)
@@ -365,9 +362,9 @@ class FakeVision:
             g = self.game
             g.label_reads += 1
             if g.label_reads <= g.label_drift or (g.wander and g.label_reads % 2):
-                at = (at[0] + 16, at[1])          # camera pan: sideways
+                at = (at[0] + 16, at[1])
             elif g.label_bob and g.label_reads % 2:
-                at = (at[0], at[1] + 16)          # the label bobs up and down (real run 19/12: -18..+14 px)
+                at = (at[0], at[1] + 16)
         return at
 
     def npc_bubble(self, img):
@@ -480,7 +477,7 @@ def run_bot(game, tap_offset=False, seed=7):
     random.seed(seed)
     real_time, real_find = laby.time, laby.GameWindow.find
     laby.time = clock
-    laby.GameWindow.find = lambda self: False        # never look for the real game window
+    laby.GameWindow.find = lambda self: False
     try:
         bot = laby.LabyrinthBot(FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
                                 vision=FakeVision(game))
@@ -495,7 +492,6 @@ def logged(logs, key):
     return any(m.startswith(key) for m in logs)
 
 
-# ================================================================== loop tests
 class LoopTests(unittest.TestCase):
     def assert_clean(self, game):
         self.assertEqual(game.forbidden, [])
@@ -510,7 +506,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(game.gi, len(routes.TIREL_AREA1))
         self.assertTrue(logged(logs, 'log_skip_tutorial'))
         self.assertTrue(logged(logs, 'log_talk_npc'))
-        self.assertTrue(logged(logs, 'log_auto_on'))            # Auto turned on in the maze and in battle
+        self.assertTrue(logged(logs, 'log_auto_on'))
         self.assertTrue(game.auto and game.battle_auto)
         steps = [m for m in logs if m.startswith('log_route_step')]
         self.assertEqual(len(steps), len(routes.TIREL_AREA1))
@@ -524,7 +520,7 @@ class LoopTests(unittest.TestCase):
         self.assert_clean(game)
         self.assertTrue(logged(logs, 'log_set_team'))
         self.assertFalse([tp for tp in game.taps if tp[2] == 'auto_assign'])
-        self.assertEqual(sum(1 for tp in game.taps if tp[2] == 'team'), 2)   # Start again once the team is set
+        self.assertEqual(sum(1 for tp in game.taps if tp[2] == 'team'), 2)
 
     def test_unknown_skip_tutorial_confirm_stops(self):
         for after in ('other', None):
@@ -589,7 +585,6 @@ class LoopTests(unittest.TestCase):
         confirms = [tp for tp in game.taps if tp[2] == 'retry_popup' and inside(tp[:2], RETRY_POP_CONFIRM_BOX)]
         self.assertEqual(len(confirms), 1)
         self.assertTrue(confirms[0][3]['free'])
-        # minimap -> Area 2 waypoint pin -> Waypoint Confirm -> Clear Portal -> Stop Exploring -> CLEAR -> MVP
         self.assertEqual([tp[:2] for tp in game.taps if tp[2] == 'map'], [PIN])
         waypoint = [tp for tp in game.taps if tp[3].get('kind') == 'waypoint']
         self.assertEqual(len(waypoint), 1)
@@ -653,7 +648,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(bot.outcome, 'failed', bot.result)
         self.assertTrue(bot.result.startswith('done_lost_twice'))
         retry_taps = [tp for tp in game.taps if tp[2] == 'defeat' and inside(tp[:2], RETRY_BOX)]
-        self.assertEqual(len(retry_taps), 1)                      # the Retry is used once per run
+        self.assertEqual(len(retry_taps), 1)
 
     def test_free_vanishing_before_the_tap_is_not_retried(self):
         game = Game(Clock(), losses=['free'], free_vanish=True)
@@ -722,20 +717,17 @@ class LoopTests(unittest.TestCase):
         self.assertFalse([tp for tp in game.taps if tp[2] == 'retry_popup' and inside(tp[:2], RETRY_POP_CONFIRM_BOX)])
 
     def test_fading_screens_after_confirm_are_not_tapped(self):
-        # real run 19/12: the defeat screen (still with "Free") fades ~1.4 s after Confirm (Free); the Waypoint popup
-        # loses "Confirm" first and is gone ~0.6 s after its Confirm. Neither is a second loss or an unwanted popup.
         game = Game(Clock(), losses=['free'], fade=True)
         bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'stopped', bot.result)
         self.assertTrue(bot.result.startswith('done_lost_left'), bot.result)
-        self.assert_clean(game)                                   # no tap at all on a fading screen
+        self.assert_clean(game)
         self.assertFalse(bot.leaving)
         self.assertFalse(logged(logs, 'log_leave_paid') or logged(logs, 'log_leave_no_free_retry'))
         self.assertFalse(logged(logs, 'log_popup_cancel'))
         self.assertTrue(logged(logs, 'log_waypoint'))
 
     def test_confirm_vanishing_before_the_tap_is_never_confirmed(self):
-        # "Confirm" on the Waypoint popup is there on the loop frame but gone on the frame just before the tap
         game = Game(Clock(), losses=['free'], confirm_frames=2)
         bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'failed')
@@ -766,8 +758,8 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(skips, ['Aither'])
         self.assertEqual(bot.outcome, 'done', bot.result)
         self.assert_clean(game)
-        self.assertEqual(len([m for m in logs if m.startswith('log_talk_npc')]), 1)   # one log per real tap
-        self.assertEqual(bot.route.talk_tries, 0)                 # reset when the route went on
+        self.assertEqual(len([m for m in logs if m.startswith('log_talk_npc')]), 1)
+        self.assertEqual(bot.route.talk_tries, 0)
         self.assertFalse(logged(logs, 'log_npc_no_new_talk'))
 
     def test_portal_label_bobbing_is_tapped_without_a_skip(self):
@@ -790,14 +782,13 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len([tp for tp in game.taps if tp[2] == 'explore' and tp[3].get('portal')]), 1)
 
     def test_targets_that_never_settle_are_bounded(self):
-        # bubble: skipped checks count as a try only after EXPLORE_STUCK s, then the route goes on; label: stop
         game = Game(Clock(), wander=True)
         bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'failed')
         self.assertTrue(bot.result.startswith('err_target_moving'), bot.result)
         self.assert_clean(game)
         self.assertFalse(logged(logs, 'log_talk_npc'))
-        self.assertFalse(logged(logs, 'log_npc_no_new_talk'))   # "tapped 3 times" only after real taps
+        self.assertFalse(logged(logs, 'log_npc_no_new_talk'))
         self.assertEqual(game.gi, len(routes.TIREL_AREA1))
         self.assertFalse(logged(logs, 'log_object'))
         on_compass = lambda tp: any(abs(tp[0] - cx) <= 22 and abs(tp[1] - cy) <= 22 for cx, cy in laby.COMPASS.values())
@@ -816,7 +807,7 @@ class LoopTests(unittest.TestCase):
 
 class EmuWindowTests(unittest.TestCase):
     def make(self, raw):
-        win = laby.EmuWindow.__new__(laby.EmuWindow)       # no AdbGame.__init__: never looks for a device
+        win = laby.EmuWindow.__new__(laby.EmuWindow)
         win.size = (raw.shape[1], raw.shape[0])
         win.capture_raw = lambda: raw
         return win
@@ -831,20 +822,18 @@ class EmuWindowTests(unittest.TestCase):
 
     def test_hold_drag_double_click_fail_closed(self):
         win = self.make(np.full((540, 960, 3), 90, np.uint8))
-        win.release()                                       # nothing held: no-op
+        win.release()
         for call in (lambda: win.press(10, 10), lambda: win.drag(1, 2, 3, 4), lambda: win.double_click(5, 5)):
             with self.assertRaises(laby.BotError) as e:
                 call()
             self.assertTrue(str(e.exception).startswith('err_emu_unsupported'))
 
 
-# ================================================================== 15-size frame checks (skip when frames are missing)
 AL_CALIB = TOOL / 'calib' / 'epic_seven_1.0.1053'
 GC_CALIB = TOOL.parent / 'calib' / 'game_common' / 'epic_seven_1.0.1053'
 SIZES = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080', '1440x1080', '1512x1080', '1620x1080',
          '1726x1080', '1728x1080', '1800x1080', '2160x1080', '2340x1080', '2400x1080', '2520x1080')
 AL, GC = 'al', 'gc'
-# template name -> (source, frame stem, box on the 960x540 original): the cut of build_assets.py (= assets/)
 CROPS = {name: (GC if os.path.isabs(src) else AL, os.path.basename(src)[:-len('_960x540.png')], box)
          for name, (src, box) in build_assets.CROPS.items()}
 SCREENS = {
@@ -863,7 +852,6 @@ SCREENS = {
     (AL, 'camp_choose_topic_no3up_tirel'): 'camp_topic', (AL, 'camp_topic_dialogue_tirel'): 'camp_dialog',
     (AL, 'camp_result_morale_tirel'): 'tap_close', (AL, 'clear_tirel'): 'clear',
     (AL, 'mvp_result_tirel'): 'mvp', (AL, 'story_clear_portal_tirel'): 'skip',
-    # battle_auto_on is mid-animation: the turn banner covers the hourglass on some sizes (None = still in battle)
     (GC, 'battle_auto_off'): 'battle', (GC, 'battle_auto_on'): ('battle', None), (GC, 'battle_auto_locked'): 'battle',
     (GC, 'skip_popup_story'): 'story_skip', (GC, 'story_dialog_skip'): 'skip',
 }
@@ -944,7 +932,7 @@ class FrameLayoutTests(unittest.TestCase):
         for size, img in self.frames(AL, 'popup_retry_free'):
             with self.subTest(size=size):
                 self.assertTrue(self.v.retry_pop_free(img))
-                paid = img.copy()                 # cover "Free" with the button background: not free any more
+                paid = img.copy()
                 x0, y0, x1, y1 = laby.region(img, laby.RETRY_POP_FREE_REGION)
                 paid[y0 + 9:y1 - 8, x0 + 18:x1 - 19] = paid[y0 + 9:y1 - 8, x0 + 18:x0 + 19]
                 self.assertFalse(self.v.retry_pop_free(paid))
@@ -956,7 +944,6 @@ class FrameLayoutTests(unittest.TestCase):
         for stem in ('failed_retry_free', 'failed_retry_paid'):
             for size, img in self.frames(AL, stem):
                 with self.subTest(frame=stem, size=size):
-                    # where the Leave template really is on this frame, and the button box around it
                     _, _, (cx, cy) = self.v._mark(img, 'leave_btn', laby.LEAVE_REGION)
                     t0x, t0y, t1x, t1y = CROPS['leave_btn'][2]
                     ox, oy = cx - (t0x + t1x) // 2, cy - (t0y + t1y) // 2
@@ -968,7 +955,7 @@ class FrameLayoutTests(unittest.TestCase):
                         self.assertFalse(inside(corner, laby.region(img, laby.RETRY_BOX)))
 
     def test_tap_points_inside_their_buttons(self):
-        cases = (  # (frame, template that locates the button, tap spec, spread, button box on 960x540)
+        cases = (
             ('area_select_tirel', 'area_select_team', laby.SELECT_TEAM, laby.TAP_OFFSET, SELECT_TEAM_BOX),
             ('team_setup_tirel', 'team_start', laby.TEAM_START, laby.TAP_OFFSET, START_BOX),
             ('failed_retry_free', 'retry_btn', laby.RETRY, laby.RETRY_SPREAD, RETRY_BOX),
@@ -1006,7 +993,7 @@ class FrameLayoutTests(unittest.TestCase):
                         self.assertTrue(inside(corner, box), (corner, box))
 
     def test_story_and_camp_taps(self):
-        cases = (  # (source, frame, locating template, tap spec, spread, box on 960x540)
+        cases = (
             (GC, 'skip_popup_story', 'skip_buttons', laby.SKIP_CONFIRM, laby.TAP_OFFSET, STORY_CONFIRM_BOX),
             (AL, 'camp_heroes_conv2_tirel', 'camp_back', laby.CAMP_BACK, (6, 4), (12, 8, 98, 42)),
             (AL, 'camp_choose_topic_tirel', 'camp_back', laby.CAMP_TOPIC_BACK, (6, 4), (12, 8, 98, 42)),
@@ -1026,7 +1013,6 @@ class FrameLayoutTests(unittest.TestCase):
                         self.assertTrue(inside(corner, (bx0 + ox, by0 + oy, bx1 + ox, by1 + oy)), corner)
 
     def test_title_and_area_crops_hold_the_text(self):
-        # OCR reads these crops; the team frames have chat banners over the title at some sizes, so use Area select
         base = load_frame(str(frame_path(AL, 'area_select_tirel', '960x540')))
         for spec in (laby.LABYRINTH_TITLE_REGIONS['area_select'], laby.AREA_NAME_REGIONS['area_select']):
             x0, y0, x1, y1 = spec[0]
@@ -1094,8 +1080,6 @@ class FrameLayoutTests(unittest.TestCase):
                 self.assertEqual(len(self.v.camp_bubbles(img)), 4)
 
     def test_start_pin_found_white_and_not_covered(self):
-        # the starting waypoint is white on every map frame (team at the start, mid-route, replay, first clear at the
-        # NW junction): tap it at the fixed offset from the Area 2 pin
         for stem in ('map_tirel_area1_waypoints', 'map_tirel_area1_start', 'map_tirel_area1_midroute',
                      'map_junction_nw_tirel'):
             for size, img in self.frames(AL, stem):
@@ -1105,24 +1089,20 @@ class FrameLayoutTests(unittest.TestCase):
                     self.assertIsNotNone(at)
                     self.assertLessEqual(abs(at[0] - a2[0] - laby.START_PIN_DX), 3)
                     self.assertLessEqual(abs(at[1] - a2[1] - laby.START_PIN_DY), 3)
-        # the grey Area 2 pin of a first clear is never taken for a white one
         for size, img in self.frames(AL, 'map_tirel_area1_start'):
             with self.subTest(frame='start grey area2', size=size):
                 self.assertIsNone(self.v.pin_reached(img, self.v.area2_label_pin(img), laby.START_PIN_MATCH))
-        # map opened at the NW junction: the grey pin lies under the N button
         pin = self.v.t['map_pin']
         th, tw = pin.shape[:2]
         for size, img in self.frames(AL, 'map_junction_nw_tirel'):
             with self.subTest(frame='junction_nw', size=size):
                 at = self.v.area2_label_pin(img)
                 self.assertIsNotNone(at)
-                # a white pin pasted over the N button there is still never tapped (the N button guard on its own)
                 white = img.copy()
                 white[at[1] - th // 2:at[1] - th // 2 + th, at[0] - tw // 2:at[0] - tw // 2 + tw] = pin
                 self.assertIsNotNone(self.v.pin_reached(white, at))
-                if layout(img)[0] == layout(img)[1]:          # label and N button share the anchor: pin under N
+                if layout(img)[0] == layout(img)[1]:
                     self.assertTrue(self.v.pin_covered(white, at))
-        # a direction button drawn near a white pin also blocks the tap
         for size, img in self.frames(AL, 'map_tirel_area1_waypoints'):
             with self.subTest(frame='waypoints + button', size=size):
                 at = self.v.start_pin(img)

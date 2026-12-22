@@ -1,18 +1,8 @@
 package io.github.maiduchung2004.arkysuite.core.vision
 
-/**
- * Every base-frame constant of SPEC.md 2.1 (e7bot.py TOPBAR_REGION .. SCROLL_OFFSET, steam_window.py CONN_EDGES .. CONNECTION_TAP).
- *
- * The default instance [PC] has the PC values ([PC_W] x [PC_H], the PC BASE_W x BASE_H of shared/base_frame.py).
- * For a WIDE frame ([forWidth]) with baseW' > PC_W every anchored entry moves: LEFT keeps x, CENTER adds
- * (baseW' - PC_W) / 2, RIGHT adds baseW' - PC_W. Right edges written
- * as BASE_W in Python become baseW'. Default anchors: all CENTER (= a centre 16:9 crop).
- * Anchor keys are the property names below, e.g. "TOPBAR_REGION".
- */
 @Suppress("PropertyName")
 class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<String, Anchor> = emptyMap()) {
 
-    /** x shift of an anchored entry. */
     fun shift(name: String): Int = when (anchors[name] ?: Anchor.CENTER) {
         Anchor.LEFT -> 0
         Anchor.CENTER -> (baseW - PC_W) / 2
@@ -49,18 +39,13 @@ class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<
     val COIN_REGION = r("COIN_REGION", 790, 0, 845, baseH)
     val LIST_TOP_COIN_Y = 71
     val LIST_BOTTOM_COIN_Y = 452
-    /** "not at the top" probe: a coin at LIST_TOP_COIN_Y + 55 (e7bot.py list_position). */
     val LIST_TOP_PROBE_DY = 55
-    /** "not at the bottom" probe: a coin at LIST_BOTTOM_COIN_Y + 54 (e7bot.py list_position). */
     val LIST_BOTTOM_PROBE_DY = 54
     val CONN_RETRY_REGION = r("CONN_RETRY_REGION", 397, 303, 567, 383)
-    /** Coin y -> its row's Buy button y (e7bot.py COIN_TO_BUY). */
     val COIN_TO_BUY = 51
     val ICON_X = 421 + shift("ICON_X")
     val ICON_SIZE = 57
-    /** Row Buy button: centre x, centre y - by, width, height. */
     val BUY_ROW_BOX = TapBox(865 + shift("BUY_ROW_BOX"), 1, 136, 38)
-    /** Fixed tap point -> its button box (centre x, centre y, w, h). Keys equal the shifted points above. */
     val BUTTON_BOXES: Map<Pair<Int, Int>, TapBox> = shift("BUTTON_BOXES").let { e ->
         mapOf(
             REFRESH_BTN to TapBox(163 + e, 496, 224, 46),
@@ -75,24 +60,17 @@ class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<
     val CONN_BAND_ROW = 368
     val CONN_PLAIN_Y = Pair(298, 376)
     val CONNECTION_TAP = p("CONNECTION_TAP", 199, 269)
-    /** Connection band columns: 20 until baseW - 20 (full width, steam_window.py connection_band / connection_plain). */
     val CONN_X = Pair(20, baseW - 20)
-    /** Read boxes from the icon positions: gold (gx + 22, sx - 5), stone (sx + 19, min(baseW, sx + 138)); on a WIDE
-     *  geometry the numbers are read in these boxes cut just after the number (Segmenter.cutAfterNumber, SPEC.md 2.3). */
     val GOLD_BOX_DX = 22
     val GOLD_BOX_END_DX = -5
     val STONE_BOX_DX = 19
     val STONE_BOX_W = 119
-    /** Fallback drag of the list (e7bot.py scroll_list, attempt 4): from y DRAG_Y.first to .second (to the top). */
     val DRAG_Y = Pair(149, 477)
 
     companion object {
-        /** The base frame: PC BASE_W x BASE_H (shared/base_frame.py). The only Android literal of it. */
         const val PC_W = 960
         const val PC_H = 540
 
-        // Vision thresholds (SPEC.md 2.2; e7bot.py ITEM_THRESHOLD .. CONN_RETRY_THRESHOLD, Vision.is_shop,
-        // find_resource_boxes and the coin find_all calls)
         const val ITEM_THRESHOLD = 0.70
         const val SCREEN_THRESHOLD = 0.75
         const val POPUP_ITEM_THRESHOLD = 0.80
@@ -105,10 +83,8 @@ class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<
         const val STILL_DIFF = 3.0
         const val NEW_LIST_ICON_DIFF = 15.0
         const val SETTLE_CALM = 1.0
-        /** Black frame: max below this -> no frame (adb_game.py AdbGame.capture). */
         const val BLACK_MAX = 10
 
-        // Taps (SPEC.md 2.6)
         const val TAP_BOX = 0.8
         val TAP_OFFSET_WIDE = Pair(40, 10)
         val SCROLL_OFFSET = Pair(25, 25)
@@ -118,7 +94,6 @@ class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<
         fun forWidth(baseW: Int, anchors: Map<String, Anchor> = emptyMap()): ShopLayout =
             if (baseW == PC_W && anchors.isEmpty()) PC else ShopLayout(baseW, PC_H, anchors)
 
-        /** Where the compact panel may sit (base px, LEFT anchored): on the shop keeper art, away from every region. */
         val PANEL_SAFE_ZONE = Rect(8, 58, 298, 147)
     }
 }

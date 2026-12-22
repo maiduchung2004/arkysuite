@@ -20,21 +20,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-/**
- * DEBUG BUILD ONLY (SPEC 6.3). A scripted fake Secret Shop for the AVD smoke test; never touches a real game.
- *
- * It shows images from its own app folder (push them with adb to
- * /sdcard/Android/data/<package>/files/smoke/), full screen, landscape and letterboxed like the real game,
- * and swaps them on scripted taps. Every touch is written to smoke/touches.log in base coordinates (ShopLayout.PC_W x PC_H).
- *
- * smoke/script.txt (base coordinates; '#' starts a comment):
- *   start shop.png
- *   on shop.png tap 815 99 934 149 -> popup_buy.png
- *   on popup_buy.png tap 497 358 725 408 -> after_buy.png
- *   on shop.png drag -> shop_bottom.png
- *   on after_buy.png wait 1500 -> shop.png        (timed switch, ms)
- * While this activity is in front, the debug gate reports the pseudo package io.github.maiduchung2004.arkysuite.debug.
- */
 class DebugShopActivity : Activity() {
 
     private data class Rule(val from: String, val kind: String, val box: RectF?, val to: String, val waitMs: Long = 0)
@@ -114,7 +99,6 @@ class DebugShopActivity : Activity() {
         }
     }
 
-    /** Letterboxed image rect inside the view (keeps the image's aspect). */
     private fun imageRect(w: Int, h: Int, b: Bitmap): RectF {
         val s = minOf(w.toFloat() / b.width, h.toFloat() / b.height)
         val iw = b.width * s; val ih = b.height * s

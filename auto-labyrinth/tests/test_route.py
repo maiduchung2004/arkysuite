@@ -23,7 +23,6 @@ class StepTests(unittest.TestCase):
         self.assertIs(routes.ROUTES[('tirel', 1)], TIREL_AREA1)
 
     def test_consecutive_steps_never_share_a_set(self):
-        # the bot confirms a move it did not see (story or battle cut in) by the next junction's set
         for route in routes.ROUTES.values():
             for a, b in zip(route, route[1:]):
                 self.assertNotEqual(a.ways, b.ways)
@@ -33,7 +32,6 @@ class TrackerTests(unittest.TestCase):
     def test_moves_on_only_after_advance(self):
         r = RouteTracker()
         self.assertEqual(r.check({'N', 'W'}).go, 'N')
-        # the compass has not gone yet (battle, camp, talk...): the same set is still the same step
         self.assertEqual(r.check({'W', 'N'}).go, 'N')
         self.assertEqual(r.index, 0)
         r.advance()
@@ -52,7 +50,6 @@ class TrackerTests(unittest.TestCase):
             r.check({'N', 'E'})
         self.assertEqual(str(e.exception), 'NE')
         self.assertEqual(e.exception.expected, frozenset({'N', 'W'}))
-        # the old set after advancing is unexpected too (a desync is never followed silently)
         r.advance()
         with self.assertRaises(RouteUnexpected):
             r.check({'N', 'W'})
@@ -76,7 +73,7 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse(r.wants_talk(True))
         r.advance()
         self.assertEqual(r.talk_tries, 0)
-        self.assertFalse(r.wants_talk(True))        # step 4 is not a talk step
+        self.assertFalse(r.wants_talk(True))
 
     def test_after_last_step_expects_boss_then_portal(self):
         r = RouteTracker()
@@ -85,7 +82,6 @@ class TrackerTests(unittest.TestCase):
             r.advance()
         self.assertTrue(r.done)
         self.assertIsNone(r.step)
-        # the Clear Portal room shows N and S: the route has no step for it
         with self.assertRaises(RouteUnexpected):
             r.check({'N', 'S'})
         with self.assertRaises(RouteUnexpected):

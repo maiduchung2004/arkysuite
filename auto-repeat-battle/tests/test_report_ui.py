@@ -25,7 +25,7 @@ import zipfile
 from tkinter import messagebox
 from types import SimpleNamespace
 
-import _common      # trước app / arb: dữ liệu tạm (cả %LOCALAPPDATA%), không tìm game, phím tắt / âm báo giả
+import _common
 from _common import DATA
 from fakes import FakeHub, sandbox_report  # noqa: E402
 import i18n  # noqa: E402
@@ -36,8 +36,6 @@ from ui_style import PALETTES, IconBar  # noqa: E402
 
 app = _common.setup_app()
 KEY = 'auto-repeat-battle'
-# report.open_link / copy_text / reveal, webbrowser.open, messagebox.askyesno giả (tests/fakes.py): REC.opened, REC.copied,
-# REC.revealed, REC.browser, REC.asked = (tiêu đề, lời hỏi, icon); REC.answer = câu trả lời của hộp thoại "Báo lỗi này?"
 REC = SimpleNamespace(answer=False)
 for _patch in sandbox_report(REC):
     _patch.start()
@@ -54,16 +52,13 @@ def started():
 real_top = tk.Toplevel.__init__
 
 
-def faint(self, *args, **kw):                 # cửa sổ con (cửa sổ báo lỗi, chú thích) gần như trong suốt
+def faint(self, *args, **kw):
     real_top(self, *args, **kw)
     self.attributes('-alpha', 0.01)
 
 
 tk.Toplevel.__init__ = faint
 
-# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
-# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật (150 % rồi 150 %: thấp 26 px). Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại
-# trước mỗi lần mở tool để đo cỡ (reset_scaling).
 _first = tk.Tk()
 NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
 _first.destroy()
@@ -134,7 +129,7 @@ def bar_checks(a, results):
     def tip():
         bar.buttons['report'].event_generate('<Enter>')
         text = bar.link_tips['report'].text
-        bar.buttons['report'].event_generate('<Leave>')     # rời chuột ngay: không mở cửa sổ chú thích
+        bar.buttons['report'].event_generate('<Leave>')
         return text
     got = tip()
     results.append(('chú thích tiếng Anh khi rê chuột', got == 'Report a problem or send feedback', got))
@@ -173,7 +168,6 @@ def window_checks(a, results):
     missing = [w for w in want if w not in details]
     results.append(('thông tin kỹ thuật: phiên bản, cỡ cửa sổ game, trạng thái, cài đặt chạy, lý do dừng gần nhất',
                     not missing, f'thiếu {missing}' if missing else details.strip().replace('\n', ' / ')))
-    # form gửi trong app (20/12): không câu giới thiệu; ô tích Gửi kèm file báo lỗi và nút Xem ▸ cùng một dòng; ô chữ đóng sẵn
     box, toggle = rw.widgets['details_box'], rw.widgets.get('details_toggle')
     same_row = toggle is not None and rw.widgets['attach'].master is toggle.master
     results.append(('cửa sổ gọn: không câu giới thiệu, ô tích Gửi kèm file báo lỗi + Xem ▸ một dòng, ô thông tin kỹ thuật đóng sẵn',
@@ -181,11 +175,11 @@ def window_checks(a, results):
                     and toggle.cget('text') == 'Xem ▸', f'{toggle.cget("text") if toggle else "không có nút Xem"} | '
                     f'ô chữ {"hiện" if box.master.winfo_manager() else "ẩn"}'))
     if toggle is not None:
-        a.root.update()                         # nút chữ phải hiện rồi mới nhận cú bấm chuột giả
+        a.root.update()
         toggle.event_generate('<Button-1>')
         a.root.update()
         shown = (box.winfo_ismapped(), toggle.cget('text'))
-        toggle.focus_force()                    # phím Enter tới nút chữ đang được chọn (focus)
+        toggle.focus_force()
         toggle.event_generate('<Return>')
         a.root.update()
         results.append(('bấm Xem ▸ -> ô thông tin kỹ thuật hiện, chữ thành Ẩn ▾; Enter -> ẩn lại',
@@ -206,7 +200,7 @@ def window_checks(a, results):
     open(os.path.join(arb.LOGS, '20261204_100000_unknown.png'), 'wb').write(b'png')
     open(os.path.join(diag_dir, '01_100000_-0.5s.jpg'), 'wb').write(b'jpg')
 
-    files = []                                  # make_zip gọi make_file ở luồng riêng: thử đúng như vậy
+    files = []
     worker = threading.Thread(target=lambda: files.extend(rw.ctx['make_file'](False)))
     worker.start()
     worker.join(10)
@@ -218,7 +212,7 @@ def window_checks(a, results):
     results.append(('file báo lỗi có tích ảnh game -> thêm ảnh lỗi và ảnh diag',
                     'logs/20261204_100000_unknown.png' in pic_names
                     and 'logs/diag/run_20261204_100000/01_100000_-0.5s.jpg' in pic_names, str(pic_names)))
-    rw.github()                                 # Báo công khai trên GitHub: tạo file (luồng riêng), mở form, mở thư mục
+    rw.github()
     made = pump(a, lambda: rw.file_job is None and bool(REC.opened))
     inside = []
     if made and rw.file:
@@ -228,17 +222,17 @@ def window_checks(a, results):
                     'trên; mở thư mục chứa file',
                     made and os.path.dirname(rw.file or '') == os.path.join(DATA, 'reports')
                     and inside == sorted(names + ['details.txt']) and REC.revealed == [rw.file], f'{rw.file} {inside}'))
-    REC.revealed.clear()                        # Explorer giả (report.reveal): không tính là mở chương trình thật
+    REC.revealed.clear()
     url = REC.opened[-1] if REC.opened else ''
     results.append(('Báo công khai trên GitHub -> form bug.yml, tiêu đề [Auto Repeat Battle], có thông tin kỹ thuật',
                     url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BAuto%20Repeat%20Battle%5D%20&tool=Auto%20'
                                    f'Repeat%20Battle&version={VERSION}&env=') and 'labels=' not in url, url[:160]))
     clip = REC.copied[-1] if REC.copied else ''
-    hint = i18n.STRINGS['hint']['vi']           # dòng đầu của nhật ký tự đổi theo ngôn ngữ đang chọn (tiếng Việt)
+    hint = i18n.STRINGS['hint']['vi']
     results.append(('clipboard: thông tin kỹ thuật + các dòng nhật ký cuối của tool',
                     'Game window: not found' in clip and f'Last log lines:\n{hint}' in clip, clip[-120:].replace('\n', ' / ')))
 
-    a.toggle_theme()                            # nền tối: cửa sổ Góp ý mở theo màu nền đang dùng
+    a.toggle_theme()
     a.root.update()
     choose(a.bar.buttons['report'], 1)
     new = report.window(KEY)
@@ -248,7 +242,7 @@ def window_checks(a, results):
                     f'{new.report.kind if new else None} | {new.title() if new else ""}'))
     opened = len(REC.opened)
     new.report.widgets['idea'].insert('1.0', 'Thêm hẹn giờ dừng')
-    new.report.widgets['send'].invoke()         # chạy từ mã nguồn (test): không gửi, báo một dòng, chữ giữ nguyên
+    new.report.widgets['send'].invoke()
     status = new.report.status.cget('text')
     results.append(('Góp ý -> Gửi khi chạy từ mã nguồn: không gửi, báo "Bản thử nghiệm không gửi báo lỗi", chữ giữ nguyên',
                     status == 'Bản thử nghiệm không gửi báo lỗi. Hãy báo trên GitHub.' and len(REC.opened) == opened
@@ -297,7 +291,7 @@ def error_checks(a, results):
     mute_path = report._mute_path(a.report_ctx)
     if mute_path and os.path.exists(mute_path):
         os.remove(mute_path)
-    a.state = 'running'                       # đang chạy: không bật cửa sổ nào đè lên game
+    a.state = 'running'
     fail(RuntimeError('boom three'))
     results.append(('đang chạy -> không hỏi, hộp thoại báo lỗi cũ', len(REC.asked) == 2 and len(shown) == 2,
                     f'hỏi {len(REC.asked)}, hộp thoại cũ {len(shown)}'))
@@ -318,7 +312,7 @@ def entry_checks(a, results):
     """Ô khoá (ô Mua tối đa của hàng Leif khi chưa bật mua) mờ theo c['disabled'] như Secret Shop (bản cũ: c['muted'])."""
     a.buy_var.set(False)
     a.update_leif_row()
-    for _ in range(2):                          # nền hiện tại, rồi nền kia; cuối cùng trở về nền ban đầu
+    for _ in range(2):
         theme, c = a.cfg.theme, a.palette()
         got = [str(color) for state, color in ((tuple(str(s) for s in m[:-1]), m[-1])
                                                for m in a.style.map('TEntry', 'foreground')) if state == ('disabled',)]
@@ -347,9 +341,8 @@ def hub_checks(results):
                         rw is not None and (rw.kind, win.title(), rw.ctx is a.report_ctx, rw.c is a.skin.colors)
                         == ('bug', 'Báo lỗi', True, True) and 'attach' in rw.widgets,
                         f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}' if rw else 'không có cửa sổ'))
-        choose(a.bar.buttons['report'], 0)      # chọn lại Báo lỗi… ở nút góc: vẫn chỉ một cửa sổ báo lỗi
+        choose(a.bar.buttons['report'], 0)
         hub.update()
-        # cửa sổ còn ở trang đầu được dựng lại cho thông tin mới (report.open_report), nhưng vẫn chỉ có một cửa sổ
         opened = [w for w in hub.winfo_children() if getattr(w, 'report', None) and w.winfo_exists()]
         results.append(('chọn lại Báo lỗi… -> vẫn đúng một cửa sổ Báo lỗi',
                         len(opened) == 1 and report.window(KEY) is opened[0] and opened[0].report.kind == 'bug',
@@ -376,7 +369,7 @@ def width_checks(results):
             a = open_app(lang, scaling)
             try:
                 px, header = a.skin.px, a.bar.frame.master
-                room = header.winfo_width()             # bề rộng hàng trên trong cửa sổ cỡ cố định
+                room = header.winfo_width()
                 too_wide = []
                 for key in statuses:
                     a.status_label.config(text=f'●  {app.t(key)}')
@@ -398,7 +391,6 @@ def width_checks(results):
                 a.root.destroy()
 
 
-# mọi trạng thái của thẻ Game ở chế độ Giả lập: (tên, lỗi của AdbGame, thấy máy, tên giả lập, Địa chỉ ADB tự nhập)
 EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
               ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
               ('giả lập chặn ADB', 'adb_refused', False, None, ''),

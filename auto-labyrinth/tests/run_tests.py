@@ -12,7 +12,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
-TIMEOUT = 600           # giây cho một bài
+TIMEOUT = 600
 
 
 def main(args):

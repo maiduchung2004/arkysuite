@@ -14,7 +14,7 @@ import i18n
 
 def main():
     results = []
-    default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
+    default_root = tk._default_root
     i18n.set_language('en')
     win = e7bot.GameWindow()
     win.hwnd = 1
@@ -53,13 +53,9 @@ def main():
     finally:
         e7bot.process_elevated, e7bot.self_elevated = real
 
-    # Giao diện: game cần quyền admin, người dùng chọn "Không" -> không chạy, ghi cảnh báo.
-    # Cửa sổ game giả (Toplevel của Tk): không tìm / đụng tới game thật (19/11: dùng game thật -> kết quả tuỳ lúc). Có
-    # master riêng, test tự đóng: tk.Toplevel() không có master tự tạo một cửa sổ Tk mặc định không ai đóng, còn sống
-    # suốt các module chạy sau trong cùng tiến trình run_tests.py (đã làm hỏng một test của planner)
     ui_data()
     owner = tk.Tk()
-    owner.withdraw()                    # chỉ làm master, không cần hiện
+    owner.withdraw()
     game = tk.Toplevel(owner)
     game.geometry('1280x720+40+40')
     game.update()
@@ -80,7 +76,7 @@ def main():
         a.root.destroy()
     finally:
         app.GameWindow.find, app.ShopBot.start, app.messagebox.askyesno, app.messagebox.showerror = real
-        owner.destroy()                 # đóng cả cửa sổ game giả
+        owner.destroy()
     results.append(('giao diện: hỏi mở lại bằng quyền admin, chọn Không -> không chạy',
                     asked == [i18n.t('title_admin')] and not started and a.bot is None
                     and i18n.t('warn_admin') in log and not errors, f'hỏi={asked} chạy={bool(started)} lỗi={errors}'))

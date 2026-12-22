@@ -5,20 +5,15 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Reads the app's colors.xml (light) and values-night/colors.xml (dark), mixes the tones like the app does and
- *  checks every pair the app draws: text >= 4.5:1, rings and outlines >= 3:1 (WCAG 2.1 1.4.3 / 1.4.11). A colour
- *  change that makes something hard to read fails here, with the pair and its ratio. */
 class PaletteTest {
     private val res = File("../app/src/main/res")
 
-    /** name -> raw value of one file, comments left out; any attributes besides name are allowed. */
     private fun entries(file: String): Map<String, String> {
         val text = File(res, file).readText().replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
         val entry = Regex("""<color\b[^>]*\bname=["'](\w+)["'][^>]*>\s*([^<]*?)\s*</color>""")
         return entry.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
     }
 
-    /** name -> ARGB of one theme: the light file, then the night file on top; `@color/x` follows x. */
     private fun colors(dark: Boolean): Map<String, Int> {
         val raw = LinkedHashMap(entries("values/colors.xml"))
         if (dark) raw.putAll(entries("values-night/colors.xml"))
@@ -37,7 +32,6 @@ class PaletteTest {
         return raw.mapValues { (k, v) -> resolve(k, v) }
     }
 
-    /** The BASE names: the light arky_* names, the dark_* names and mustard. */
     private fun isBase(name: String) = name.startsWith("arky_") || name.startsWith("dark_") || name == "mustard"
 
     private fun base(c: Map<String, Int>) = Palette.Base(
@@ -50,13 +44,11 @@ class PaletteTest {
 
     private fun check(dark: Boolean) {
         val c = colors(dark)
-        // contrast and mix ignore alpha, so the base colours must be opaque
         val seeThrough = c.filter { (k, v) -> isBase(k) && (v ushr 24) != 0xFF }.keys
         assertTrue(seeThrough.isEmpty(), "base colours with alpha: $seeThrough")
         val b = base(c)
         val t = Palette.tones(b, dark)
         val theme = if (dark) "dark" else "light"
-        // (what, foreground, background, minimum)
         val text = 4.5
         val part = 3.0
         val pairs = listOf(
@@ -84,13 +76,10 @@ class PaletteTest {
             Triple("error pill", b.err to t.errFill, text),
             Triple("update banner text", c.getValue("arky_on_accent") to c.getValue("arky_accent"), text),
             Triple("outlines and segment edges (muted) on card", b.muted to b.card, part),
-            // the green disc (Ui.okDisc: permission rows, ready bar, guide step done): the check is knocked out in the card
-            // colour, the disc sits on the card or on the ready bar
             Triple("ok disc check", b.card to b.ok, part),
             Triple("ok disc on card", b.ok to b.card, part),
             Triple("ok disc on ready bar", b.ok to t.okFill, part),
             Triple("guide step later", b.fg to c.getValue("arky_border"), text),
-            // floating panel (one set for both themes; its fill alpha left out)
             Triple("panel text", c.getValue("panel_text") to c.getValue("panel_bg"), text),
             Triple("panel dim text", c.getValue("panel_text_dim") to c.getValue("panel_bg"), text),
             Triple("panel Start text", c.getValue("panel_start_fg") to c.getValue("panel_start"), text),
@@ -110,7 +99,6 @@ class PaletteTest {
     @Test fun darkThemeContrast() = check(dark = true)
 
     @Test fun darkThemeSetsEveryBaseName() {
-        // a name the night file misses silently falls back to the light colour; only the accent is shared
         val shared = setOf("arky_accent")
         val light = entries("values/colors.xml").keys.filter { it.startsWith("arky_") }
         val missing = light - entries("values-night/colors.xml").keys - shared
@@ -118,7 +106,6 @@ class PaletteTest {
     }
 
     @Test fun panelIsTheSameInBothThemes() {
-        // the panel is drawn from a service, whose night mode is the system's, not the app's toggle
         val light = colors(dark = false)
         val dark = colors(dark = true)
         val differ = light.keys.filter { it.startsWith("panel_") && light[it] != dark[it] }
@@ -126,7 +113,6 @@ class PaletteTest {
     }
 
     @Test fun mixMatchesHandValues() {
-        // 10% mustard on the dark card, the value first checked on the emulator (18/12)
         assertEquals(0xFF422F43.toInt(), Palette.mix(0xFF312243.toInt(), 0xFFD9A846.toInt(), 0.10f))
         assertEquals(0xFFFFFFFF.toInt(), Palette.mix(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0f))
     }

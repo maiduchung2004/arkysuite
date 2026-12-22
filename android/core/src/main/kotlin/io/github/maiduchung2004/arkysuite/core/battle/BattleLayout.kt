@@ -4,10 +4,6 @@ import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 
-/**
- * Anchored base-frame layout for Auto Repeat Battle (`arb.py` `layout()`, `shift_reg`, `shift_pt` and all
- * regions/points/thresholds/timings). Base frame height is [PC_H] (540), standard 16:9 width is [PC_W] (960).
- */
 class BattleLayout private constructor(val baseW: Int) {
     val baseH: Int = PC_H
     val bar: Int = maxOf(0, (baseW - MAX_CONTENT_W) / 2)
@@ -43,7 +39,6 @@ class BattleLayout private constructor(val baseW: Int) {
 
         val WIDE_ANCHORS: Map<String, Anchor> = mapOf("BATTLE" to Anchor.LEFT)
 
-        // Ready screen (L / R)
         val READY_TITLE_REGION = Rect(0, 0, 140, 60)
         val START_REGION = Rect(775, 462, 920, 528)
         val START_BTN = Pair(845, 495)
@@ -51,21 +46,17 @@ class BattleLayout private constructor(val baseW: Int) {
         val NO_SUPPORTER_REGION = Rect(516, 298, 686, 468)
         val NO_SUPPORTER_ALLOWED_REGION = Rect(520, 346, 680, 411)
 
-        // Inventory full popup (C)
         val INV_TITLE_REGION = Rect(335, 130, 625, 205)
         val INV_BUTTONS_REGION = Rect(220, 330, 740, 418)
 
-        // Connection Unlocked popup (C)
         val CONN_UNLOCK_TITLE_REGION = Rect(335, 110, 625, 185)
         val CONN_UNLOCK_OK_REGION = Rect(380, 345, 580, 430)
         val CONN_UNLOCK_OK = Pair(480, 388)
 
-        // Story Team screen (L / C)
         val STORY_TEAM_REGION = Rect(105, 52, 300, 96)
         val STORY_TEAM_SLOTS_REGION = Rect(130, 180, 500, 410)
         const val STORY_TEAM_YELLOW_PX = 500
 
-        // Auto always on (R)
         const val READY_AUTO_DX = 99
         val READY_AUTO_SPREAD = Pair(8, 4)
         val BATTLE_AUTO_REGION = Rect(805, 0, 885, 60)
@@ -73,7 +64,6 @@ class BattleLayout private constructor(val baseW: Int) {
         const val BATTLE_AUTO_EVERY_MS = 1_200L
         val BATTLE_AUTO_SPREAD = Pair(6, 6)
 
-        // Purchase / Insufficient Energy popup (C)
         val PE_SUBTITLE_REGION = Rect(258, 154, 706, 214)
         val PE_BUTTONS_REGION = Rect(298, 377, 666, 448)
         val PE_LEIF_REGION = Rect(278, 223, 378, 314)
@@ -84,7 +74,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val PE_CANCEL = Pair(400, 413)
         val PE_BUY = Pair(560, 413)
 
-        // Post-battle screens (C / R / L)
         val CLEAR_REGION = Rect(362, 293, 607, 378)
         val CLEAR_TOP_REGION = Rect(362, 169, 607, 264)
         val CLEAR_TAP = Pair(696, 249)
@@ -103,7 +92,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val SELECT_TEAM = Pair(810, 498)
         val SUPPORTER_READY_HEART_REGION = Rect(565, 137, 665, 230)
 
-        // Stage info (Episode) (R / L)
         val STAGE_READY_REGION = Rect(765, 457, PC_W, PC_H)
         val STAGE_ICONS_REGION = Rect(586, 452, 766, PC_H)
         val STAGE_READY = Pair(843, 497)
@@ -112,28 +100,23 @@ class BattleLayout private constructor(val baseW: Int) {
         val STAGE_TITLE_REGION = Rect(66, 154, 243, 197)
         const val STAGE_CHANGED_DIFF = 8.0
 
-        // Quick Battling (R)
         val QUICK_REGION = Rect(775, 452, PC_W, PC_H)
         val QUICK_TOGGLE = Pair(926, 497)
         val QUICK_SPREAD = Pair(8, 8)
 
-        // Friend request popup (C)
         val FRIEND_TITLE_REGION = Rect(397, 94, 567, 170)
         val FRIEND_TEXT_REGION = Rect(298, 159, 666, 234)
         val FRIEND_BUTTONS_REGION = Rect(288, 353, 676, 443)
         val FRIEND_CANCEL = Pair(400, 396)
 
-        // Tap to close popup (C)
         val TAP_CLOSE_REGION = Rect(248, 119, 716, 528)
 
-        // Story dialog Skip (R / C)
         val SKIP_CORNER_REGION = Rect(636, 0, PC_W, 90)
         val STORY_SPREAD = Pair(8, 6)
         val SKIP_TEXT_REGION = Rect(308, 208, 656, 279)
         val SKIP_BUTTONS_REGION = Rect(298, 303, 666, 388)
         val SKIP_CONFIRM = Pair(560, 345)
 
-        // Friendly Stage (C)
         val CLEAR_PORTAL_REGION = Rect(400, 140, 560, 270)
         val CLEAR_PORTAL_TAP = Pair(478, 255)
         val CLEAR_PORTAL_TITLE_REGION = Rect(380, 130, 580, 195)
@@ -149,10 +132,8 @@ class BattleLayout private constructor(val baseW: Int) {
         const val FRIENDLY_DIR_RED_PX = 20
         val FRIENDLY_DIR_SPREAD = Pair(12, 12)
 
-        // Connection error band tap (C)
         val CONNECTION_TAP = Pair(199, 269)
 
-        // Thresholds
         const val SCREEN_THRESHOLD = 0.75
         const val ICON_THRESHOLD = 0.80
         const val COVERED_BRIGHT = 0.7

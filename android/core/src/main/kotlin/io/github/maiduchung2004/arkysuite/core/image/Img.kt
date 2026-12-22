@@ -2,12 +2,6 @@ package io.github.maiduchung2004.arkysuite.core.image
 
 import java.security.MessageDigest
 
-/**
- * 8-bit image, row-major, no padding. channels == 3 -> B,G,R interleaved (same order as OpenCV, so every Python
- * index [:, :, 0] = B, 1 = G, 2 = R carries over 1:1). channels == 1 -> gray. (SPEC.md 1.3)
- *
- * The data array is shared, not copied: treat an Img as immutable once it is built.
- */
 open class Img(val width: Int, val height: Int, val channels: Int, val data: ByteArray) {
     init {
         require(width >= 0 && height >= 0 && channels in 1..4) { "bad image shape ${width}x${height}x$channels" }
@@ -16,7 +10,6 @@ open class Img(val width: Int, val height: Int, val channels: Int, val data: Byt
 
     fun get(x: Int, y: Int, c: Int = 0): Int = data[(y * width + x) * channels + c].toInt() and 0xFF
 
-    /** img[y0:y1, x0:x1] with numpy slicing rules for non-negative bounds: clamps, never throws (empty -> 0x0). */
     fun crop(x0: Int, y0: Int, x1: Int, y1: Int): Img {
         val ax0 = x0.coerceIn(0, width)
         val ax1 = x1.coerceIn(ax0, width)
@@ -33,7 +26,6 @@ open class Img(val width: Int, val height: Int, val channels: Int, val data: Byt
         return Img(w, h, channels, out)
     }
 
-    /** Mean over all elements (all channels), like ndarray.mean(). 0.0 for an empty image (numpy gives nan). */
     fun mean(): Double {
         if (data.isEmpty()) return 0.0
         var s = 0L
@@ -41,7 +33,6 @@ open class Img(val width: Int, val height: Int, val channels: Int, val data: Byt
         return s.toDouble() / data.size
     }
 
-    /** Max over all elements (0 for an empty image). */
     fun max(): Int {
         var m = 0
         for (b in data) {
@@ -51,13 +42,11 @@ open class Img(val width: Int, val height: Int, val channels: Int, val data: Byt
         return m
     }
 
-    /** True when any element is >= [v] (stops at the first one; cheap "is this frame black?" test). */
     fun anyAtLeast(v: Int): Boolean {
         for (b in data) if ((b.toInt() and 0xFF) >= v) return true
         return false
     }
 
-    /** md5 of the raw data, lowercase hex (same as hashlib.md5(arr.tobytes()) of the numpy array). */
     fun md5(): String = md5Hex(data)
 
     companion object {
@@ -75,7 +64,6 @@ open class Img(val width: Int, val height: Int, val channels: Int, val data: Byt
     }
 }
 
-/** 1-channel float image (red-minus-blue images, OCR strips, glyph templates), row-major. */
 class FImg(val width: Int, val height: Int, val data: FloatArray) {
     init {
         require(data.size == width * height) { "data size ${data.size} != ${width}x$height" }
@@ -83,7 +71,6 @@ class FImg(val width: Int, val height: Int, val data: FloatArray) {
 
     fun get(x: Int, y: Int): Float = data[y * width + x]
 
-    /** numpy-style clamped slice [y0:y1, x0:x1]. */
     fun crop(x0: Int, y0: Int, x1: Int, y1: Int): FImg {
         val ax0 = x0.coerceIn(0, width)
         val ax1 = x1.coerceIn(ax0, width)
@@ -98,7 +85,6 @@ class FImg(val width: Int, val height: Int, val data: FloatArray) {
     }
 
     companion object {
-        /** A 1-channel Img as float (values 0..255). */
         fun of(img: Img): FImg {
             require(img.channels == 1) { "FImg.of needs a 1-channel image" }
             val out = FloatArray(img.data.size)

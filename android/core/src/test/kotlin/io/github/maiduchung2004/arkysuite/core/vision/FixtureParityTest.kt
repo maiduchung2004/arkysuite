@@ -14,10 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/**
- * SPEC.md 6.1.3: every calib frame (682 at the 960 x 540 export) against what the PC e7bot.Vision read on it (fixtures/expected.json, LOCAL
- * ONLY). Runs twice: Ncc.exact = true and the pyramid (Ncc.exact = false). Skipped when the fixtures are absent.
- */
 class FixtureParityTest {
 
     @Test
@@ -43,10 +39,6 @@ class FixtureParityTest {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
-    /**
-     * The WIDE balance rules (RealShopVision.wide: the box cut after the number, SPEC.md 2.3) on every calib frame:
-     * never a wrong number. A read must be null, the PC read, the frame's truth or one of [WIDE_KNOWN_READS].
-     */
     @Test
     fun wideRulesNeverWrong() {
         val doc = VisionFixtures.fixturesOrSkip()
@@ -78,7 +70,6 @@ class FixtureParityTest {
     private class Report(val mode: String) {
         val fails = ArrayList<String>()
         val warns = ArrayList<String>()
-        /** Pyramid only: best matches below NOISE_FLOOR that differ from the exact search (see the class doc). */
         val noise = ArrayList<String>()
         val pyramid get() = mode == "pyramid"
         var checks = 0
@@ -139,30 +130,13 @@ class FixtureParityTest {
     }
 
     companion object {
-        /**
-         * [wideRulesNeverWrong]: reads the PC leaves null that are right (checked by eye on the frame's HUD). On these
-         * Auto Repeat Battle frames a clock icon follows the Skystone; the cut box ends before it.
-         */
         val WIDE_KNOWN_READS: Map<String, Long> = listOf("0001_094715_screen", "0002_094717_click_635_254", "0003_094717_screen")
             .associate { "arb/record_20261211_094715/$it.png skystone" to 18_946L }
 
         const val SCORE_TOL = 2e-3
         const val VEC_TOL = 1e-4
-        /**
-         * Pyramid mode only (deviation from SPEC.md 6.1.3, reported): a best match whose exact score is below this
-         * floor may differ from the exact search, as long as the pyramid score is not higher than the exact one.
-         * Such matches are background noise that no decision reads (the lowest decision threshold is 0.70,
-         * ShopLayout.ITEM_THRESHOLD / COIN_THRESHOLD, so the margin is 0.05); finding their exact maximum would need
-         * a near-exhaustive search. Decisions, every above-floor position and score, OCR, items, coins and rows must
-         * still be equal. The floor was 0.55 (= 0.75 - Ncc.COARSE_MARGIN), then 0.60 since the 960 x 540 base:
-         * res_stone on two ARB frames (record_20261211_094715 0045 and 0079) has its exact best at 0.5885 and 0.5580
-         * and the pyramid finds a lower one; the 966 x 543 code failed them too. It was raised to 0.65 in fd60c2d
-         * without a recorded reason; a run at 0.60 on 2026-12-17 (1401 frames) still passed both modes, so no current
-         * fixture needs 0.65.
-         */
         const val NOISE_FLOOR = 0.65
 
-        /** Shared with GeometryTest: compare every vision value of one base frame. */
         internal fun compareFrame(v: RealShopVision, img: Img, x: Map<String, Any?>, name: String, rep: Any, withVectors: Boolean) {
             rep as Report
             val a = v.assets
@@ -178,7 +152,6 @@ class FixtureParityTest {
                 }
                 rep.check(abs(got.score - ws) <= SCORE_TOL) { "$name: $label score ${got.score} vs $ws" }
                 if (got.x != wx || got.y != wy) {
-                    // near tie: the expected position scores within tolerance of our best
                     val alt = score(wx, wy)
                     if (abs(got.x - wx) <= 1 && abs(got.y - wy) <= 1 && abs(alt - got.score) <= SCORE_TOL) {
                         rep.warns.add("$name: $label at (${got.x},${got.y}) vs (${wx},$wy), near tie ${got.score} / $alt")

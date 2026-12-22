@@ -43,7 +43,7 @@ def main():
             results.append((f'game ban đầu topmost={original}: bỏ ghim -> trả về như cũ', off, ''))
             results.append((f'game ban đầu topmost={original}: đóng tool -> trả về như cũ', closed, ''))
     finally:
-        app.GameWindow.find = real_find         # các test sau dùng lại hàm tìm cửa sổ thật
+        app.GameWindow.find = real_find
     root.destroy()
     return report(results)
 

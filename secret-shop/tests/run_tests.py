@@ -5,7 +5,7 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import ROOT  # noqa: E402  (thêm thư mục tool vào sys.path)
+from _common import ROOT  # noqa: E402
 import check_vision  # noqa: E402
 
 TESTS = ['test_i18n', 'test_parse_int', 'test_limits_ui', 'test_flow', 'test_refresh_confirm', 'test_speed', 'test_resize', 'test_capture_post', 'test_pin',

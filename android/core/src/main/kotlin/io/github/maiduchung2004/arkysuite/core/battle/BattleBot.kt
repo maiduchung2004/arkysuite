@@ -13,10 +13,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
-/**
- * Android Kotlin port of `auto-repeat-battle/arb.py` (`RepeatBot`) supporting both Repeat and Story modes,
- * using [BotIO] for foreground gate, user touch safety, floating panel exclusion, frame capture, and diagnostics.
- */
 class BattleBot(
     private val io: BotIO,
     private val settings: BattleSettings = BattleSettings(),
@@ -235,7 +231,6 @@ class BattleBot(
         }
     }
 
-    /** arb wait_for; the grab already took part of [intervalMs] (like ShopBot nap and arb nap on the ADB path). */
     private fun waitFor(timeoutMs: Long, intervalMs: Long = POLL_MS, cond: (Img) -> Boolean): Img? {
         val waited0 = waitedMs
         val deadline = now() + timeoutMs
@@ -781,8 +776,6 @@ class BattleBot(
 
     companion object {
         const val SETTLE_DEFAULT = 80L
-        // PC waits 1.0 s (SETTLE_RESULT_TO_STAGE) when the result Confirm leads to the stage screen (Story or the last
-        // battle, Steam 14/12); Android keeps 800 ms until a phone trace shows the same.
         val SETTLE_MS: Map<BattleScreen, Long> = mapOf(BattleScreen.RESULT to 800L)
         const val ACT_RETRY = 2_500L
         const val ACT_ATTEMPTS = 3
@@ -801,8 +794,6 @@ class BattleBot(
         const val SERVER_TIMEOUT = 12_000L
         const val ACTION_TIMEOUT = 8_000L
         const val LOOP_SLEEP = 100L
-        // Redmi K70 Pro thermal benchmark (21/12): 150 ms in-battle polling kept arkysuite at ~83% CPU (peak 118%).
-        // Sleep 800 ms while in battle (still sliced by WAIT_SLICE = 100 ms so stopNow() stays responsive); PC stays 0.15 s.
         const val BATTLE_SLEEP = 800L
         const val UNKNOWN_LIMIT = 60_000L
         const val STATIC_LIMIT = 30_000L

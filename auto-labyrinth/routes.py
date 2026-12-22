@@ -17,10 +17,10 @@ DIRECTIONS = ('N', 'E', 'W', 'S')
 
 @dataclass(frozen=True)
 class Step:
-    ways: frozenset          # direction buttons the junction shows
-    go: str                  # button to tap
-    npc: str | None = None   # NPC name shown in the speech box here (advisory: logged, never a reason to stop)
-    talk: bool = False       # tap the NPC's "..." bubble first (at most TALK_TRIES times), then go
+    ways: frozenset
+    go: str
+    npc: str | None = None
+    talk: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, 'ways', frozenset(self.ways))
@@ -30,15 +30,14 @@ class Step:
 
 TALK_TRIES = 4
 
-# Tirel Castle in Chaos, Area 1 (Hall of Silence). Then: boss battle (Elson) -> story -> Clear Portal room.
 TIREL_AREA1 = (
     Step({'N', 'W'}, 'N', npc='Crozet'),
     Step({'N', 'E', 'W', 'S'}, 'N', npc='Iseria'),
-    Step({'S'}, 'S', npc='Aither', talk=True),    # dead end: talk to Aither, then back S
+    Step({'S'}, 'S', npc='Aither', talk=True),
     Step({'N', 'E', 'W', 'S'}, 'W'),
-    Step({'N', 'E', 'W'}, 'W'),                    # bottom-left 3-way
-    Step({'E'}, 'E'),                              # Gold Chest dead end (the chest opens by itself)
-    Step({'N', 'E', 'W'}, 'N'),                    # -> Elson
+    Step({'N', 'E', 'W'}, 'W'),
+    Step({'E'}, 'E'),
+    Step({'N', 'E', 'W'}, 'N'),
 )
 
 ROUTES = {('tirel', 1): TIREL_AREA1}

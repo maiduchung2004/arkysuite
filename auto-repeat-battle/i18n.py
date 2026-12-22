@@ -5,7 +5,7 @@ import os
 import sys
 
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
-if _SHARED not in sys.path:         # arb.py --selftest / --record, build_assets.py chạy không qua app.py
+if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
@@ -15,7 +15,6 @@ LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
     **EMU_TEXTS,
-    # ------------------------------------------------------------------ engine (arb.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
@@ -205,12 +204,10 @@ STRINGS = {
         'en': 'Epic Seven window (Steam) not found.',
         'vi': 'Không tìm thấy cửa sổ Epic Seven (bản Steam).'},
 
-    # ------------------------------------------------------------------ giao diện (app.py)
     'sec_game': {'en': 'Game', 'vi': 'Game'},
     'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
     'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
     'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
-    # 3 câu riêng nhắc bàn đánh (các chuỗi Steam / Giả lập khác dùng chung từ shared/emu_source.py)
     'msg_enable_adb': {
         'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
               'right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, open the stage in '
@@ -264,7 +261,6 @@ STRINGS = {
         'en': '~{per} s per battle',
         'vi': 'Mỗi trận ~{per} giây'},
     'first_battle': {'en': 'Running the first battle...', 'vi': 'Đang đánh trận đầu tiên...'},
-    # lý do của nhãn "Đang chờ" (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ
     'prog_game_minimized': {'en': 'The game is minimized.', 'vi': 'Game đang bị thu nhỏ.'},
     'prog_story_team': {'en': 'Arrange your team and press Start Quest.',
                         'vi': 'Hãy tự xếp đội hình rồi bấm Start Quest.'},
@@ -282,7 +278,6 @@ STRINGS = {
                        'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
-    # cửa sổ game: cỡ, ghim
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
     'size_auto': {
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
@@ -299,7 +294,6 @@ STRINGS = {
     'size_fail_other': {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
-    # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
@@ -344,7 +338,6 @@ STRINGS = {
               '• Bật tuỳ chọn: mua 80 Energy bằng 1 Leif, chỉ khi icon Leif nằm ô trái, icon Skystone nằm ô phải và ô '
               'Leif đang được chọn - kiểm tra lại ngay trước khi bấm Buy. Khác đi: bấm Cancel rồi dừng.\n\n'
               'Tool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.'},
-    # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},
@@ -367,7 +360,7 @@ STRINGS = {
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
 }
 
-from lang import Lang  # noqa: E402  (bộ máy chữ chung: shared/lang.py)
+from lang import Lang  # noqa: E402
 
 _lang = Lang(STRINGS, LANGUAGES)
 t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

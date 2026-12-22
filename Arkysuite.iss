@@ -1,13 +1,8 @@
-; Inno Setup 6: dist\Arkysuite\ (from Arkysuite.spec) -> dist\Arkysuite-Setup.exe. Used by build_exe.bat, which passes the version:
-;   ISCC.exe /DAppVersion=1.1.0 Arkysuite.iss
-; Installs for the current user only (no administrator rights) in %LOCALAPPDATA%\Programs\Arkysuite, with Start menu and desktop
-; shortcuts and an uninstaller. Settings and logs stay in %LOCALAPPDATA%\Arkysuite, also after an uninstall.
 #ifndef AppVersion
   #error Pass the version: ISCC.exe /DAppVersion=x.y.z Arkysuite.iss
 #endif
 
 [Setup]
-; Never change AppId: Windows uses it to find the installed copy when a new version is installed over it
 AppId={{6F755F11-5153-4274-AA2A-6BEC680E92DF}
 AppName=Arkysuite
 AppVersion={#AppVersion}
@@ -24,7 +19,6 @@ DisableReadyPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; The shared window holds this mutex while it runs (hub.single_instance): Setup and the uninstaller ask to close it first
 AppMutex=E7Tools
 CloseApplications=yes
 OutputDir=dist
@@ -43,7 +37,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
-; Files of the previous version that the new one no longer has
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]

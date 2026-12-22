@@ -17,7 +17,7 @@ sys.path.insert(0, str(TOOL))
 if str(SHARED) not in sys.path:
     sys.path.append(str(SHARED))
 
-import adb_game  # noqa: E402  (blocked first: base_layout imports it)
+import adb_game  # noqa: E402
 
 
 def _no_adb_server(serial, service, timeout=10.0):
@@ -31,8 +31,8 @@ adb_game.port_open = lambda serial, timeout=0.1: False
 import build_assets  # noqa: E402
 from base_layout import layout, load_frame  # noqa: E402
 
-MATCH = 0.75          # laby.SCREEN_THRESHOLD; lowest score on the 19/12 captures: npc_bubble 0.80
-SLACK = 20            # px around the cut box (after the anchor shift); the Clear Portal label floats ~15 px
+MATCH = 0.75
+SLACK = 20
 
 
 def _missing():
@@ -74,7 +74,7 @@ class AssetsBuildTests(unittest.TestCase):
                 if img is None:
                     img = cache[path] = load_frame(path)
                 best = -1.0
-                for dx in set(layout(img)):         # left / centre / right anchor shift on wide frames
+                for dx in set(layout(img)):
                     a, b = max(0, x0 + dx - SLACK), max(0, y0 - SLACK)
                     c, d = min(img.shape[1], x1 + dx + SLACK), min(img.shape[0], y1 + SLACK)
                     if c - a >= tmpl.shape[1] and d - b >= tmpl.shape[0]:

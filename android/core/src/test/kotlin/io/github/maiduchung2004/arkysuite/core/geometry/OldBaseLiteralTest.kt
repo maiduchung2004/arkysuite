@@ -5,27 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * No Kotlin source of the Android app (android/core and android/app, main and test; not build/, .gradle/ or test
- * fixtures) uses the numbers of the old 966 x 543 base frame in code any more: the base frame is ShopLayout.PC_W x PC_H
- * (960 x 540). Only numbers in code count: comments and strings (a calib name "966x543") are stripped first. The
- * Python side of this guard is tests/test_guards.py of the repo (the hub suite).
- */
 class OldBaseLiteralTest {
 
-    /** Written from a string so this file does not trip its own check. */
     private val old = "966x543".split('x').toSet()
 
-    /** "path:line" -> reason, for a genuine use unrelated to the old base frame (none so far). */
     private val allowed = emptyMap<String, String>()
 
     private val skipDirs = setOf("build", ".gradle", "fixtures", ".idea", ".cxx")
 
-    /**
-     * [text] with comments, string and char literals blanked (line breaks kept, so line numbers stay right), in one
-     * left-to-right pass so a "//" inside a string or a quote inside a comment is not misread. String templates
-     * ("${...}") are blanked with their string: no old base number hides there today.
-     */
     internal fun codeOnly(text: String): String {
         val out = StringBuilder(text.length)
         var i = 0
@@ -50,7 +37,6 @@ class OldBaseLiteralTest {
         return out.toString()
     }
 
-    /** (line, number) of every old base number in [text]'s code. */
     internal fun hits(text: String): List<Pair<Int, String>> {
         val num = Regex("(?<![\\w.])(\\d+)(?:\\.0+)?[fFdDL]?(?![\\w.])")
         return codeOnly(text).lines().flatMapIndexed { i, line ->

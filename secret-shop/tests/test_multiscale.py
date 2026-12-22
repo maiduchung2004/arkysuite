@@ -15,12 +15,11 @@ from _common import CALIB, e7bot, load_frame, report
 from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
 
 SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
-NATIVE_BS = 'epic_seven_1.0.1053'                  # ảnh chuẩn đa cỡ (11 cỡ; bản PC kiểm các cỡ 16:9)
+NATIVE_BS = 'epic_seven_1.0.1053'
 BS_16_9 = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080')
-STONE5 = (206554924, 19065)                          # vàng / Skystone trên ảnh shop_top_stone5_*
-TABLET_W = (1512, 1620, 1726, 1800)                  # ảnh *_<W>x1080
-TABLET_SIM_W = (1280, 1440, 1500, 1600)              # hình 16:9 của ảnh 1800 thu về các bề rộng này (tablet khác cỡ)
-# nhóm ảnh tablet -> (vàng, Skystone), vật phẩm {key: [(y nút Buy, còn hàng)]} (đọc bằng mắt trên ảnh)
+STONE5 = (206554924, 19065)
+TABLET_W = (1512, 1620, 1726, 1800)
+TABLET_SIM_W = (1280, 1440, 1500, 1600)
 TABLET = {
     'shop_top_fp': ((210685606, 19342), {'friendship': [(231, True)]}),
     'shop_bottom': ((210685606, 19342), {}),
@@ -30,26 +29,22 @@ TABLET = {
     'shop_bottom_fp_covenant_sold': ((209211606, 18964), {'covenant': [(286, False)], 'friendship': [(177, False)]}),
     'shop_bottom_fp_mystic': ((209211606, 18757), {'mystic': [(395, True)], 'friendship': [(503, True)]}),
     'shop_bottom_fp_mystic_sold': ((208913606, 18757), {'mystic': [(395, False)], 'friendship': [(503, False)]}),
-    # 13/12, chạy thật APK ở tablet 1512x1080: sau 3 lần refresh bot dừng vì không đọc được vàng 205,452,924 (chữ số "5"
-    # thứ hai chỉ cách "6" 0.002-0.009 ở k-NN). panel_*: bảng nổi của tool nằm bên trái (đang chạy / đã dừng)
     'shop_top_after_refresh': ((205452924, 18984), {}),
     'shop_top_panel_running': ((205452924, 18993), {}),
     'shop_top_panel_stopped': ((205452924, 18984), {}),
 }
-TABLET_SIZES = {                                     # nhóm không có đủ TABLET_W: các bề rộng có ảnh (lớn nhất ở cuối)
+TABLET_SIZES = {
     'shop_top_after_refresh': (1512, 1620, 1728, 1800),
     'shop_top_panel_running': (1512,),
     'shop_top_panel_stopped': (1512,),
 }
-# 13/12, APK chạy thật 5 refresh mỗi cỡ (một ảnh mỗi cỡ, chỉ kiểm vàng / Skystone): bảng nổi đang chạy, lời thoại
-# của thương nhân che giữa màn hình. Ảnh rộng hơn 16:9 (2160-2520) chỉ bản Android đọc (NativeBsFramesTest)
 LIVE_TABLET = {
     'shop_live_running_1440x1080': (205128924, 18912),
     'shop_live_running_b_1728x1080': (205200924, 18927),
     'shop_live_bubble_c_1620x1080': (205074924, 18897),
 }
-AFTER_REFRESH = (205452924, 18984)                   # vàng / Skystone trên ảnh shop_top_after_refresh_1920x1080
-AFTER_REFRESH_W = (960, 1024, 1280, 1366, 1440, 1600)  # ảnh 1920x1080 thu về các cỡ cửa sổ 16:9 này
+AFTER_REFRESH = (205452924, 18984)
+AFTER_REFRESH_W = (960, 1024, 1280, 1366, 1440, 1600)
 
 
 def corners(cx, cy, w, h):
@@ -168,11 +163,9 @@ def check_stone5(v, bot, steam):
         d = ds[0]
         want = (d['is_shop'] and not d['covered'] and d['list'] == screen[5:] and d['resources'] == STONE5
                 and len(d['rows']) == 4 and all(a for _, a in d['rows']) and d['buy_row_boxes'] and d['refresh_box'])
-        # vật phẩm của lượt hàng này: Friendship Points ở dòng 1 (đầu danh sách)
         want = want and d['items'] == {'covenant': [], 'mystic': [], 'friendship': [(122, True)]}
         ref = steam.get(screen)
         if ref is not None:
-            # cùng dòng (y nút Buy lệch tối đa 2px) như ảnh Steam (lượt hàng khác nên không so vật phẩm)
             keep = ('is_shop', 'covered', 'buy_popup', 'refresh_popup', 'list', 'rows', 'buy_row_boxes', 'refresh_box')
             want = want and same([{k: ref[k] for k in keep}, {k: d[k] for k in keep}])
         results.append((f'BlueStacks {kind}: {len(ds)} cỡ 16:9 -> vàng / Skystone {STONE5}, dòng như ảnh Steam',

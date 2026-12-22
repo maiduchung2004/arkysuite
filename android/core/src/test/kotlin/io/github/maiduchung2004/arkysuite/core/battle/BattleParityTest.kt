@@ -15,7 +15,6 @@ class BattleParityTest {
         assertEquals(45, BattleAssets.shared.t.size)
     }
 
-    // 20:9 phone captures (2400 x 1080). Same cases and expected values as phone_cases in test_multiscale.py.
     @Test fun phoneScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
         assumeTrue(folder.isDirectory)
@@ -23,7 +22,7 @@ class BattleParityTest {
         val normalizer = FrameNormalizer()
         val expected = mapOf(
             "select_supporter_story_background_battling_cleared" to BattleScreen.SUPPORTER,
-            "ready_story_team" to BattleScreen.STORY_TEAM,      // three empty glowing slots
+            "ready_story_team" to BattleScreen.STORY_TEAM,
             "ready_hunt" to BattleScreen.READY,
         )
         assumeTrue(expected.keys.any { File(folder, "${it}_2400x1080.png").isFile })
@@ -40,8 +39,6 @@ class BattleParityTest {
         }
     }
 
-    // Local calibration only. Expected screen names match test_multiscale.py. The battle, story scene and Skip popup
-    // frames are shared by every tool, so they live in the common calib (calib/game_common).
     @Test fun nativeScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
         val common = File("../../calib/game_common/epic_seven_1.0.1053")
@@ -86,7 +83,6 @@ class BattleParityTest {
             val screen = expected[file.nameWithoutExtension.substringBeforeLast('_')] ?: continue
             val image = VisionFixtures.decode(file)
             val size = file.name.substringAfterLast('_')
-            // The live session locks geometry before combat. Dark transition frames can resemble bars.
             val geometry = locks.getOrPut(size) {
                 val ready = File(folder, "ready_hunt_$size")
                 val reference = if (ready.exists()) VisionFixtures.decode(ready) else image
@@ -98,7 +94,6 @@ class BattleParityTest {
             if (screen == "energy_popup") {
                 val popup = vision.energyPopup(frame)
                 assertEquals(true, popup.layoutOk && popup.leifSelected, file.name)
-                // A highlighted Skystone option must always veto Buy.
                 assertEquals(false, popup.copy(stoneBorder = popup.leifBorder).leifSelected, file.name)
             }
             if (screen == "ready") {

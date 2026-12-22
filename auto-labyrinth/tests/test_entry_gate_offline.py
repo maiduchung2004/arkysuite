@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import Mock, call, mock_open, patch
 
 sys.path.insert(0, str(Path(__file__).absolute().parent))
-import _common  # noqa: E402,F401  (temporary data, adb blocked, before laby)
+import _common  # noqa: E402,F401
 import laby  # noqa: E402
 
 
@@ -79,7 +79,6 @@ class LabyrinthPreferenceTests(unittest.TestCase):
         again = laby.Settings.load()
         self.assertEqual((again.source, again.adb_serial, again.emulator_choice, again.camp),
                          (cfg.source, cfg.adb_serial, cfg.emulator_choice, cfg.camp))
-        # laby is imported once per process: DATA is the temporary folder of whichever test module imported it first
         self.assertTrue(os.path.abspath(laby.SETTINGS).startswith(os.path.abspath(tempfile.gettempdir())), laby.SETTINGS)
 
 
@@ -107,7 +106,7 @@ class EntryGateTests(unittest.TestCase):
     def run_frames(self, *images):
         self.bot.grab = Mock(side_effect=[*images, laby.StopRequested()])
         with patch.object(laby.time, 'sleep'), \
-             patch.object(laby, 'point', side_effect=lambda img, spec: spec[0]):    # frames are not images
+             patch.object(laby, 'point', side_effect=lambda img, spec: spec[0]):
             self.bot._loop()
 
     def test_wrong_or_unknown_initial_screen_sends_no_input(self):
@@ -125,7 +124,6 @@ class EntryGateTests(unittest.TestCase):
                 self.assertEqual(self.bot.win.mock_calls, [])
 
     def test_initial_title_hidden_for_a_moment_is_read_again(self):
-        # BlueStacks 19/12: a summon banner covered the title on the first Area frame; read again, then Select Team
         area = frame('area_select')
         with self.assertRaises(laby.BotError):
             self.run_frames(frame('area_select', None), area, area, area, frame('team', OTHER))
@@ -174,7 +172,6 @@ class EntryGateTests(unittest.TestCase):
         self.assertTrue(self.bot.entered)
 
     def test_team_title_hidden_for_a_moment_is_read_again(self):
-        # a chat banner covers the title on the first Team frame: read again on fresh frames, then Start
         area, team = frame('area_select'), frame('team')
         with self.assertRaises(laby.StopRequested):
             self.run_frames(area, area, area, frame('team', None), team, team, frame('explore'), frame('explore'))
@@ -195,8 +192,6 @@ class EntryGateTests(unittest.TestCase):
             self.assertEqual(self.bot.win.mock_calls, [])
 
     def test_start_watches_loading_through_dim_team_without_a_second_click(self):
-        # Actual failure order: an unclassified loading frame, a dimmed
-        # frame still classified as Team, then the confirmed labyrinth HUD.
         bot = self.bot
         team, dim = frame('team'), frame('team')
         dim.title_key = _key('not-the-same-luminance')

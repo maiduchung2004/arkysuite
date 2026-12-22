@@ -9,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC 6.2: the ShopBot state machine on a scripted shop (no images, no device). */
 class ShopBotTest {
     private val confirmNames = setOf("buy_confirm", "refresh_confirm")
 
@@ -21,8 +20,6 @@ class ShopBotTest {
         return bot to bot.run()
     }
 
-    /** Every tap the bot sent was dispatched with a hold inside TAP_HOLD_MS (random delay on) or of exactly
-     *  FIXED_HOLD_MS (random delay off, the default); no tap hit nothing. */
     private fun assertSaneTaps(g: FakeGame, randomDelay: Boolean = true) {
         for (t in g.taps) {
             if (!t.name.startsWith("swipe")) {
@@ -48,9 +45,6 @@ class ShopBotTest {
         assertFalse(m, bot.failed)
     }
 
-    /** Stop after runs out just after the Buy Confirm tap and the popup closes 2 s later: the time is not checked
-     *  again once Confirm was tapped, so the buy finishes and counts (no Cancel, no BUY_POPUP_STUCK), then the run
-     *  stops with SHOP_TIME_UP (e7bot close_popup checks before_tap only before its first tap the same way). */
     @Test fun timeLimitAfterConfirmTapCountsPurchase() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null), gold = 10_000_000, stone = 1_000)
         var tapped: FakeGame.Popup.Buy? = null
@@ -73,7 +67,6 @@ class ShopBotTest {
         assertFalse(m, bot.failed)
     }
 
-    // 1
     @Test fun happyPath() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC), gold = 10_000_000, stone = 1_000)
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
@@ -94,12 +87,10 @@ class ShopBotTest {
         assertTrue(m, "log_started" in g.logKeys() && "stop_max_refreshes" in g.logKeys())
         assertEquals(2, g.logs.count { it.key == "log_bought" })
         assertSaneTaps(g)
-        // each confirm tapped exactly once in a row (never repeated)
         val names = g.taps.map { it.name }
         for (i in 1 until names.size) assertFalse(m, names[i] in confirmNames && names[i] == names[i - 1])
     }
 
-    /** The same run with the settings a new user gets: no random delay or offset, 45 ms holds, exact centres. */
     @Test fun happyPathUserDefaults() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC), gold = 10_000_000, stone = 1_000)
         var randomSleeps = 0
@@ -140,7 +131,6 @@ class ShopBotTest {
         assertEquals(1, g.count("refresh_confirm"))
     }
 
-    // 2
     @Test fun buyMismatchStopsUnverified() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p -> gg.popup = null; gg.gold -= p.item.price + 1_000; gg.rows[p.row].sold = true }
@@ -153,12 +143,10 @@ class ShopBotTest {
         assertEquals(1, bot.stats.unverified)
         assertEquals(1, g.count("buy_confirm"))
         assertTrue(bot.failed)
-        // args: name, before, after, expected, path
         assertEquals(listOf("Covenant Bookmarks", "10,000,000", "9,815,000", "9,816,000", "diag/buy_unverified.jpg"),
             bot.stopArgs)
     }
 
-    // 3
     @Test fun goldUnreadableAfterConfirmIsUncertain() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p ->
@@ -169,11 +157,10 @@ class ShopBotTest {
         assertEquals(m, StopReason.UNCERTAIN_BUY, r)
         assertEquals(1, bot.stats.unverified)
         assertEquals(1, bot.stats.bought[COVENANT])
-        assertEquals(m, "buy_confirm", g.taps.last().name)   // no further tap
+        assertEquals(m, "buy_confirm", g.taps.last().name)
         assertTrue(m, "buy_unverified" in g.diagTags)
     }
 
-    // 4
     @Test fun refreshTakesSixSkystone() {
         val g = FakeGame(stone = 500)
         g.refreshConfirmEffect = { gg -> gg.popup = null; gg.stone -= 6; gg.newList() }
@@ -186,12 +173,11 @@ class ShopBotTest {
         assertEquals(listOf("500", "494", "497", "diag/refresh_unverified.jpg"), bot.stopArgs)
     }
 
-    // 5
     @Test fun skystoneCountsDownThenOk() {
         val g = FakeGame(stone = 24_447)
         g.refreshConfirmEffect = { gg ->
             gg.popup = null; gg.stone -= 3; gg.newList()
-            repeat(12) { gg.stoneShow.addLast(24_445) }     // lingers about 0.5 s on an in-between number
+            repeat(12) { gg.stoneShow.addLast(24_445) }
         }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 1))
         val m = msg(g, bot)
@@ -201,7 +187,6 @@ class ShopBotTest {
         assertEquals(0, bot.stats.unverified)
     }
 
-    // 6
     @Test fun notShopAtStartMakesNoTap() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.notShop = true
@@ -213,7 +198,6 @@ class ShopBotTest {
         assertEquals(listOf("diag/not_shop.jpg"), bot.stopArgs)
     }
 
-    // 7
     @Test fun unknownPopupBeforeBuyTap() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onSleep = { ms -> if (ms in TapPlan.TAP_DELAY_MS && g.popup == null && g.taps.isNotEmpty()) g.popup = FakeGame.Popup.Unknown }
@@ -225,10 +209,9 @@ class ShopBotTest {
         assertTrue("screen_changed" in g.diagTags)
     }
 
-    // 8
     @Test fun refreshPopupStaysAfterConfirm() {
         val g = FakeGame()
-        g.refreshConfirmEffect = { }        // server never answers, popup stays
+        g.refreshConfirmEffect = { }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
         assertEquals(m, StopReason.REFRESH_POPUP_STUCK, r)
@@ -238,7 +221,6 @@ class ShopBotTest {
         assertEquals("12", bot.stopArgs[0])
     }
 
-    // 9
     @Test fun buyPopupStaysAfterConfirm() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { _, _ -> }
@@ -250,7 +232,6 @@ class ShopBotTest {
         assertEquals(1, bot.stats.unverified)
     }
 
-    // 10a
     @Test fun fadingBuyPopupIsRechecked() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onTap = { t -> if (t.name == "buy_row") repeat(3) { g.popupScores.addLast(0.76) } }
@@ -261,7 +242,6 @@ class ShopBotTest {
         assertEquals(0, g.count("buy_cancel"))
     }
 
-    // 10b
     @Test fun wrongItemInBuyPopupIsCancelled() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.popupItemOverride = MYSTIC
@@ -274,7 +254,6 @@ class ShopBotTest {
         assertEquals("0.30", bot.stopArgs[1])
     }
 
-    // 11a
     @Test fun connectionErrorClearsAfterTwoTaps() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p ->
@@ -290,11 +269,9 @@ class ShopBotTest {
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(0, bot.stats.unverified)
         assertTrue(m, "log_connection_lost" in g.logKeys() && "log_reconnected" in g.logKeys())
-        // connection taps jitter +-40 x, +-10 y around (199, 269)
         for (t in conn) assertTrue(t.x in 159f..239f && t.y in 259f..279f)
     }
 
-    // 11b
     @Test fun connectionErrorNeverClears() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.connTapsToClear = Int.MAX_VALUE
@@ -314,7 +291,6 @@ class ShopBotTest {
         assertTrue(g.clock.t - start >= 60_000)
     }
 
-    // 12
     @Test fun gateClosesBeforeTap() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onSleep = { ms -> if (ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty()) g.onTop = false }
@@ -322,12 +298,10 @@ class ShopBotTest {
         val m = msg(g, bot)
         assertEquals(m, StopReason.GAME_NOT_ON_TOP, r)
         assertEquals(m, 0, g.count("buy_row"))
-        assertEquals(m, 1, g.tapperCalls)      // only the first swipe, before the gate closed
+        assertEquals(m, 1, g.tapperCalls)
         assertFalse("no frame dump of another app", "dump_error" in g.diagTags)
     }
 
-    // 12c: a late window event (MIUI's home screen as it stops behind the game) shuts the gate while the shop is in
-    // front: three shop frames reopen it and the run goes on (SPEC 5.5)
     @Test fun gateLateEvent_shopSeen_reopened_runGoesOn() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         var shut = false
@@ -343,7 +317,6 @@ class ShopBotTest {
         assertFalse(m, g.logs.any { it.key == "log_gate_blocked" })
     }
 
-    // 12d: the same late event, but the frames do not show the shop: no tap, GAME_NOT_ON_TOP as before
     @Test fun gateLateEvent_notShop_stops() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onSleep = { ms ->
@@ -357,7 +330,6 @@ class ShopBotTest {
         assertEquals(m, 1, g.tapperCalls)
     }
 
-    // 12e: a newer window event during the looks (the user moves on): no reopening, GAME_NOT_ON_TOP
     @Test fun gateLateEvent_newerEvent_stops() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onSleep = { ms ->
@@ -414,7 +386,6 @@ class ShopBotTest {
         }
     }
 
-    // 12b: the accessibility service runs but has seen no window yet (after a reinstall)
     @Test fun gateNoSignalFromGame() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onTop = false
@@ -427,7 +398,6 @@ class ShopBotTest {
         assertFalse("no frame dump of another app", "dump_error" in g.diagTags)
     }
 
-    // 13a
     @Test fun refreshConfirmNotSent() {
         val g = FakeGame()
         g.tapResult = { n -> if (n == "refresh_confirm") TapResult.NOT_SENT else TapResult.COMPLETED }
@@ -439,7 +409,6 @@ class ShopBotTest {
         assertEquals(0, bot.stats.unverified)
     }
 
-    // 13b
     @Test fun buyConfirmCancelled() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.tapResult = { n -> if (n == "buy_confirm") TapResult.CANCELLED else TapResult.COMPLETED }
@@ -448,13 +417,11 @@ class ShopBotTest {
         assertEquals(m, StopReason.UNCERTAIN_BUY, r)
         assertEquals(m, 1, g.count("buy_confirm"))
         assertEquals(1, bot.stats.unverified)
-        // the tap may have reached the game: counted like any confirmed buy (SPEC 1.7.3)
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(COVENANT.price.toLong(), bot.stats.goldSpent)
         assertEquals(1, g.logs.count { it.key == "log_bought" })
     }
 
-    // 13b': a cancelled refresh Confirm is counted too
     @Test fun refreshConfirmCancelled() {
         val g = FakeGame()
         g.tapResult = { n -> if (n == "refresh_confirm") TapResult.CANCELLED else TapResult.COMPLETED }
@@ -467,7 +434,6 @@ class ShopBotTest {
         assertEquals(listOf("diag/refresh_unverified.jpg"), bot.stopArgs)
     }
 
-    // 13c: a retryable tap that is not sent is retried once after a fresh screen check
     @Test fun retryableTapNotSentOnceIsRetried() {
         val g = FakeGame()
         var first = true
@@ -478,7 +444,6 @@ class ShopBotTest {
         assertEquals(1, bot.stats.refreshes)
     }
 
-    // 14a
     @Test fun stopWhileRefreshPopupOpen() {
         val g = FakeGame()
         lateinit var bot: ShopBot
@@ -496,7 +461,6 @@ class ShopBotTest {
         assertFalse(bot.failed)
     }
 
-    // 14b: a graceful stop after the refresh Confirm: the new round is scanned and bought, then no refresh
     @Test fun gracefulStopWhileWaitingForServerFinishesTheNewRound() {
         val g = FakeGame()
         g.nextLists.addLast(listOf(null, null, null, null, null, MYSTIC))
@@ -515,7 +479,6 @@ class ShopBotTest {
         assertFalse(bot.failed)
     }
 
-    // 14b': an immediate stop while waiting for the server: the refresh is counted as done but unverified
     @Test fun stopNowWhileWaitingForServer() {
         val g = FakeGame()
         lateinit var bot: ShopBot
@@ -530,7 +493,6 @@ class ShopBotTest {
         assertFalse("log_stop_after_round" in g.logKeys())
     }
 
-    // 14c: an immediate stop while the buy popup is open -> Cancel, nothing bought
     @Test fun stopNowWhileBuyPopupOpen() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         lateinit var bot: ShopBot
@@ -545,7 +507,6 @@ class ShopBotTest {
         assertEquals(1_000L, g.stone); assertEquals(m, 0, g.count("refresh"))
     }
 
-    // 14d: a graceful stop never cancels a buy: the open popup is confirmed
     @Test fun gracefulStopWhileBuyPopupOpenStillBuys() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         lateinit var bot: ShopBot
@@ -560,7 +521,6 @@ class ShopBotTest {
         assertEquals(m, 0, g.count("refresh"))
     }
 
-    // 14e: a graceful stop mid-scan: the rest of this round (the bottom of the list) is still bought, no refresh
     @Test fun gracefulStopMidScanFinishesTheRound() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         lateinit var bot: ShopBot
@@ -579,7 +539,6 @@ class ShopBotTest {
         assertFalse(bot.failed)
     }
 
-    // 14g: stopNow with no frame right after a completed buy Confirm: the buy is still counted (unverified)
     @Test fun stopNowWithNoFrameAfterBuyConfirmCounts() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         lateinit var bot: ShopBot
@@ -594,7 +553,6 @@ class ShopBotTest {
         assertTrue("log_stop_unconfirmed" in g.logKeys())
     }
 
-    // 14h: the capture is lost right after a completed refresh Confirm: the refresh is still counted
     @Test fun captureLostAfterRefreshConfirmCounts() {
         val g = FakeGame()
         g.onTap = { t -> if (t.name == "refresh_confirm") g.frameNull = true }
@@ -607,7 +565,6 @@ class ShopBotTest {
         assertEquals(1, bot.stats.unverified)
     }
 
-    // 14f: a second Stop (stopNow) while finishing the round stops at once
     @Test fun secondStopIsImmediate() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         lateinit var bot: ShopBot
@@ -618,14 +575,13 @@ class ShopBotTest {
         val m = msg(g, bot)
         assertEquals(m, StopReason.USER, r)
         assertEquals(m, 1, bot.stats.bought[COVENANT]); assertEquals(m, 0, bot.stats.bought[MYSTIC])
-        assertEquals(m, 1, g.count("swipe_bottom"))      // no further swipe once stopNow was seen
+        assertEquals(m, 1, g.count("swipe_bottom"))
         assertEquals(m, 0, g.count("buy_row") - 1)
         assertEquals(m, 0, g.count("refresh"))
         assertTrue(bot.stopRequested); assertTrue(bot.stoppingNow)
         assertFalse(bot.failed)
     }
 
-    // 14g: a graceful stop during startup (before the first scan) ends the run with nothing tapped or bought
     @Test fun gracefulStopDuringStartup() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         lateinit var bot: ShopBot
@@ -642,7 +598,6 @@ class ShopBotTest {
         assertFalse(bot.failed)
     }
 
-    // 14h: Stop pressed before run() even starts
     @Test fun stopBeforeRun() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         val bot = g.bot(Limits(maxRefreshes = 3), listOf(COVENANT))
@@ -651,7 +606,6 @@ class ShopBotTest {
         assertEquals(0, g.tapperCalls)
     }
 
-    // 15
     @Test fun baselineUnreadableAtStart() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.goldUnreadable = true
@@ -661,7 +615,6 @@ class ShopBotTest {
         assertTrue("hint_unreadable" in g.logKeys())
     }
 
-    // 16
     @Test fun goldBelowExpectedLater() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         g.onDrag = { toTop -> if (!toTop && g.rows[0].sold) g.gold -= 5_000 }
@@ -673,7 +626,6 @@ class ShopBotTest {
         assertEquals(1, g.count("buy_confirm"))
     }
 
-    // 17
     @Test fun twoTargetsSecondLooksSoldForAMoment() {
         val g = FakeGame(listOf(COVENANT, MYSTIC, null, null, null, null))
         g.buyConfirmEffect = { gg, p ->
@@ -689,7 +641,6 @@ class ShopBotTest {
         assertTrue(m, "mystic_available_again" in g.diagTags)
     }
 
-    // 18a
     @Test fun shortUserTouchWaitsThenContinues() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.touchFrom = g.clock.t + 1_000; g.touchUntil = g.clock.t + 1_500
@@ -700,7 +651,6 @@ class ShopBotTest {
         assertEquals(1, bot.stats.bought[COVENANT])
     }
 
-    // 18b
     @Test fun longUserTouchStops() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.touchFrom = g.clock.t + 1_000; g.touchUntil = g.clock.t + 13_000
@@ -710,7 +660,6 @@ class ShopBotTest {
         assertEquals(listOf("10"), bot.stopArgs)
     }
 
-    // 19a
     @Test fun perItemCapsReached() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         g.nextLists.addLast(listOf(COVENANT, null, null, null, null, MYSTIC))
@@ -721,7 +670,6 @@ class ShopBotTest {
         assertEquals(0, bot.stats.refreshes)
     }
 
-    // 19b
     @Test fun skystoneShort() {
         val g = FakeGame(stone = 2)
         val (bot, r) = runBot(g, Limits(maxRefreshes = 5))
@@ -729,7 +677,6 @@ class ShopBotTest {
         assertEquals(0, g.count("refresh"))
     }
 
-    // 19c
     @Test fun skystoneBudgetNineIsThreeRefreshes() {
         val g = FakeGame(stone = 1_000)
         val (bot, r) = runBot(g, Limits(skystoneBudget = 9))
@@ -740,7 +687,6 @@ class ShopBotTest {
         assertEquals(listOf("3"), bot.stopArgs)
     }
 
-    // 19d
     @Test fun goldShort() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null), gold = 100_000)
         val (bot, r) = runBot(g, Limits(maxRefreshes = 5))
@@ -786,12 +732,11 @@ class ShopBotTest {
         val io2 = BotIO(panelled, g.tapper, g.gate, g.touch, g.clock, g.sleeper, g.log, g.diag)
         val bot = ShopBot(io2, g.vision, Limits(maxRefreshes = 1), listOf(COVENANT), kotlin.random.Random(1))
         assertEquals(StopReason.TAP_FAILED, bot.run())
-        assertEquals(1, g.tapperCalls)          // the swipe at x 611-661 is outside the panel, the Buy row is not
+        assertEquals(1, g.tapperCalls)
     }
 
     private fun traces(g: FakeGame) = g.logs.filter { it.key == "trace" }.map { it.args.first() }
 
-    /** Speed-up: after a proved refresh the Skystone before the next refresh is one read of the expected value. */
     @Test fun skystoneBeforeRefreshIsOneReadWhenItMatches() {
         val g = FakeGame()
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
@@ -802,7 +747,6 @@ class ShopBotTest {
         assertEquals(994L, bot.stats.skystone)
     }
 
-    /** The one-read shortcut never hides a change: a lower Skystone than expected still stops with RESOURCE_LOW. */
     @Test fun skystoneBelowExpectedStillStopsAfterShortcut() {
         val g = FakeGame()
         g.onDrag = { toTop -> if (!toTop && g.count("refresh_confirm") == 1) g.stone -= 10 }
@@ -814,24 +758,18 @@ class ShopBotTest {
         assertFalse(m, traces(g).any { it.startsWith("baseline quick which=1") })
     }
 
-    /** Speed-up: a row of an item bought earlier in the round that looks sold at the other end of the list is not
-     *  re-checked for SOLD_RECHECK (each item appears at most once per list). */
     @Test fun itemBoughtInRoundIsNotRecheckedAtTheOtherEnd() {
-        // row 2 is visible at the top (Buy y 340) and at the bottom (Buy y 177)
         val g = FakeGame(listOf(null, null, FRIENDSHIP, null, null, null))
         val (bot, r) = runBot(g, Limits(maxRefreshes = 1), listOf(FRIENDSHIP))
         val m = msg(g, bot)
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertEquals(m, 1, bot.stats.bought[FRIENDSHIP])
         val scans = traces(g).filter { it.startsWith("scanAndBuy ") }
-        // round 1: top (buys), bottom (sold row seen); the bottom scan must not wait for the re-check
         val bottomMs = scans[1].removePrefix("scanAndBuy ").substringBefore("ms").toLong()
         assertTrue("$m scans=$scans", bottomMs < ShopBot.SOLD_RECHECK)
         assertFalse(m, "friendship_available_again" in g.diagTags)
     }
 
-    /** A heads-up notification banner covers the top bar (icons not found) at startup for 6 s while the shop stays
-     *  visible: readSteady extends past 4 s, logs wait_banner once, and succeeds once the banner clears. */
     @Test fun bannerAutoWaitRecoversAfter6s() {
         val g = FakeGame(gold = 10_000_000, stone = 1_000)
         g.topBarCovered = true
@@ -845,8 +783,6 @@ class ShopBotTest {
         assertEquals(null, bot.stats.status)
     }
 
-    /** Icons found but the Gold digits never read (not a banner): no extra wait and no wait_banner; the start read
-     *  gives up after its 4 s and the run stops with UNREADABLE_BALANCE. */
     @Test fun unreadableDigitsWithIconsDoNotWaitForBanner() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.goldUnreadable = true
@@ -859,7 +795,6 @@ class ShopBotTest {
         assertTrue("$m $read", ms < 4_000 + ShopBot.BANNER_EXTEND_MS / 2)
     }
 
-    /** An immediate Stop during the banner wait ends the read at once (no 8 s wait to the end); status cleared. */
     @Test fun stopDuringBannerWaitStopsPromptly() {
         val g = FakeGame(gold = 10_000_000, stone = 1_000)
         g.topBarCovered = true

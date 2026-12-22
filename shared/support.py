@@ -10,7 +10,7 @@ from tkinter import ttk
 from flat_menu import FlatMenu, mix_color
 
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'
-SPONSOR_URL = ''     # https://github.com/sponsors/maiduchung2004 khi GitHub duyệt xong (07/12 vẫn chờ); để trống: "coming soon"
+SPONSOR_URL = ''
 QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'donate_qr.png')
 
 TEXTS = {
@@ -27,7 +27,7 @@ TEXTS = {
     'qr_hint': {'en': 'Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!',
                 'vi': 'Quét bằng app ngân hàng hoặc MoMo.\nCảm ơn bạn đã ủng hộ Arkysuite!'},
     'close': {'en': 'Close', 'vi': 'Đóng'},
-    'tip_info': {'en': 'Show explanation', 'vi': 'Xem giải thích'},       # nút ⓘ (ui_style.info_button)
+    'tip_info': {'en': 'Show explanation', 'vi': 'Xem giải thích'},
 }
 
 
@@ -78,7 +78,7 @@ def show_qr(widget, colors, lang):
     win.resizable(False, False)
     win.transient(owner)
     image = tk.PhotoImage(master=win, file=QR_FILE)
-    while image.width() > 300:                      # ảnh QR to: thu nhỏ nguyên lần cho nét
+    while image.width() > 300:
         image = image.subsample(2)
     label = tk.Label(win, image=image, bg=c['bg'], bd=0)
     label.image = image
@@ -87,7 +87,7 @@ def show_qr(widget, colors, lang):
              justify='center').pack(pady=(10, 10))
     ttk.Button(win, text=text('close', lang), command=win.destroy).pack()
     win.bind('<Escape>', lambda e: win.destroy())
-    from ui_style import PALETTES, dark_title_bar     # ui_style nạp support khi khởi động: nạp ngược lúc dùng
+    from ui_style import PALETTES, dark_title_bar
     dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
     win.update_idletasks()
     x = owner.winfo_rootx() + (owner.winfo_width() - win.winfo_reqwidth()) // 2

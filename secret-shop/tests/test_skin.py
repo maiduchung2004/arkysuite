@@ -96,8 +96,6 @@ def main():
                      if str(s.lookup(st, 'background', state)).lower() != c[key].lower()]
             results.append((f'nền {theme}: màu 4 góc của nút / ô nhập / ô chọn / tab / khung / nhãn = màu nền ở mọi '
                             f'trạng thái (khoá, rê chuột, bấm...)', not wrong, str(wrong[:4])))
-            # nút ⓘ sau "Vị trí bấm ngẫu nhiên" (17/12: ui_style.info_button, vùng bấm 24 x 24, đi tới được bằng Tab, rê
-            # chuột: ⓘ màu nhấn + chú thích "Show explanation"); ⓘ cạnh tiêu đề Vật phẩm đã bỏ (Đại ca 18/12)
             im = a.skin.images
             want_image = f"{im['info']} active {im['info_hover']}"
             icons = [w for w in widgets(a.root) if w.winfo_class() == 'TButton' and str(w.cget('style')) == 'Info.TButton']
@@ -108,7 +106,6 @@ def main():
             results.append((f'nền {theme}: 1 nút ⓘ (Info.TButton), ảnh ⓘ / ⓘ màu nhấn khi rê chuột, nhận Tab, vùng bấm '
                             f'>= 24 px', len(icons) == 1 and set(got) == {want_image}
                             and set(focus) <= {'', '1', 'ttk::takefocus'} and not small, f'{got} {focus} nhỏ {len(small)}'))
-            # mép ảnh nửa trong suốt không bị pha đen (25/11: vệt đen ở góc nút / khung)
             img = rounded_rect(40, 24, 8, c['accent'])
             edge = img[(img[..., 3] > 30) & (img[..., 3] < 225)]
             dark = (edge[:, :3].max(axis=1) < 0.8 * max(hex_rgb(c['accent']))).mean() if len(edge) else 1
@@ -117,20 +114,18 @@ def main():
                             *on_button(a)))
             results.append((f'nền {theme}: biểu tượng Báo lỗi / Góp ý (con bọ) đủ 4 màu, màu thường như các nút góc khác '
                             f'(logo GitHub vẫn màu chữ), không còn bong bóng thoại', *mask_icons(a)))
-            a.toggle_theme()                        # đổi màu nền lúc tool đang mở: nút đang bật theo màu của nền mới
-            a.root.update_idletasks()               # không update(): hẹn giờ poll của tool cũ sẽ chạy sau khi tool bị đóng
+            a.toggle_theme()
+            a.root.update_idletasks()
             results.append((f'nền {theme} rồi đổi màu nền lúc đang mở: nút góc đang bật vẫn đúng', *on_button(a)))
             a.root.destroy()
     finally:
         app.GameWindow.find, app.App.setup_hotkey, app.SETTINGS = real
-    # biểu tượng tắt = biểu tượng bật có gạch chéo (không chỉ khác màu): giữ phần lớn nét, phần gạch đủ thấy
     for on, off in (('bell', 'bell_off'), ('pin', 'pin_off')):
         a_ink, b_ink = (bar_icon(k, 36, '#000000')[..., 3] > 128 for k in (on, off))
         kept = (a_ink & b_ink).sum() / max(1, a_ink.sum())
         changed = (a_ink ^ b_ink).sum() / max(1, (a_ink | b_ink).sum())
         results.append((f'biểu tượng {off}: vẫn là {on} nhưng có gạch chéo', kept >= 0.5 and changed >= 0.2,
                         f'giữ {kept:.0%} nét, đổi {changed:.0%}'))
-    # Báo lỗi / Góp ý (con bọ): đậm và to gần bằng trái tim Ủng hộ đứng cạnh, nằm giữa ô
     def shape(kind):
         ink = bar_icon(kind, 36, '#000000')[..., 3] / 255
         ys, xs = (ink > 0.5).nonzero()
@@ -142,7 +137,7 @@ def main():
               and max(abs(x - 17.5), abs(y - 17.5)) <= 1.5)
         results.append(('biểu tượng bug: đậm, to gần bằng trái tim Ủng hộ và nằm giữa ô', ok,
                         f'độ đậm {weight / heart[0]:.2f}, cỡ {span}/{heart[1]} px, tâm ({x}, {y})'))
-    except Exception as e:                          # bản cũ: chưa có mặt nạ con bọ
+    except Exception as e:
         results.append(('biểu tượng bug vẽ được từ mặt nạ', False, repr(e)))
     return report(results)
 

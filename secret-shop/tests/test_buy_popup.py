@@ -33,7 +33,7 @@ def run(v, first, later):
 
     def close_popup(point, is_popup, check=None, **k):
         if point == e7bot.BUY_CONFIRM:
-            raise Reached()             # qua được bước kiểm tra món -> sắp bấm Buy trong popup
+            raise Reached()
         return True, later
     bot.close_popup = close_popup
     t0 = time.time()
@@ -61,7 +61,7 @@ def main():
     results.append(('popup chụp lúc đang hiện dần -> xem lại khung mới, đúng Mystic -> mua tiếp (không báo "sai món")',
                     outcome == 'mua tiếp' and not saved and secs < 0.5, f'{outcome} {secs:.2f}s {traces}'))
 
-    wrong = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))     # popup của món khác (Friendship)
+    wrong = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))
     outcome, saved, traces, secs = run(v, wrong, wrong)
     results.append(('popup đúng là món khác -> sau tối đa 1s vẫn không khớp -> huỷ, báo "sai món" như cũ',
                     outcome.startswith('báo lỗi') and saved == ['buy_wrong_item']

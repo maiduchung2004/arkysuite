@@ -15,15 +15,6 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.abs
 
-/**
- * RealForgeVision against forge.py Vision on the local calib frames (idle-forge/calib/regressions: the 2400x1080 phone
- * frames of calib_sets.json 'phone_expected', normalised to 1200x540 like FrameNormalizer, and the old 966x543 'user'
- * frames brought to the base size; both like
- * build_assets.to_base, see ForgeCalib.toBase), with forge.py's constants shifted by
- * layout group exactly like ForgeLayout. Expected values: android/tools/export_forge.py expected ->
- * fixtures/forge_expected.json (LOCAL ONLY). Skipped when that file or calib/ is missing. Runs with the exact NCC and
- * with the pyramid. Also: the HSV saturation against cv2 (committed parity/forge_synthetic.json) and the assets.
- */
 class ForgeParityTest {
 
     private val expectedFile = File(VisionFixtures.fixturesDir, "forge_expected.json")
@@ -70,7 +61,6 @@ class ForgeParityTest {
                     if (want == null || abs(got - want.num()) > tol) fails.add("$rel $name: kotlin=$got python=$want")
                 }
 
-                // lock
                 val lk = e["lock"].obj()
                 val lock = RealForgeVision(assets).lock(img)
                 when (lk["status"]) {
@@ -85,7 +75,6 @@ class ForgeParityTest {
                     else -> check("lock", lock is ForgeLock.Unsupported, true)
                 }
 
-                // vision on the session layout
                 val u = e["layout"].obj()
                 val v = RealForgeVision(assets, ForgeLayout.of(img.width, u["tl"].int(), u["col"].int(), u["r"].int()))
                 val x = e["vision"].obj()
@@ -107,7 +96,6 @@ class ForgeParityTest {
                 if (x.containsKey("storage_count")) {
                     val want = x["storage_count"]?.arr()?.map { it.int() }
                     val got = v.storageCount(img)?.toList()
-                    // a resized frame that differs from cv2's by a pixel may read or not; it never reads another number
                     if (img.md5() == e["md5"] || (got != null && want != null)) check("storage_count", got, want)
                     else if (got != want) warns.add("$rel storage_count: kotlin=$got python=$want (resized frame differs)")
                 }
@@ -127,11 +115,9 @@ class ForgeParityTest {
                     "fever_100" to l.FEVER_TEXT_REGION)) {
                     val want = scores[name].num()
                     val got = Ncc.best(img, assets[name], region).score
-                    // the pyramid may miss a weak best match (FixtureParityTest's noise floor); strong ones must agree
                     if (exact || want >= 0.5) near("score $name", got, want, 1e-4)
                 }
             }
-            // change detectors (mission_changed / card_changed) on frame pairs (no NCC: same for both modes)
             for (pr in doc["pairs"]?.arr() ?: emptyList()) {
                 val e = pr.obj()
                 val tag = "${e["before"]} -> ${e["after"]}"
@@ -188,7 +174,6 @@ class ForgeParityTest {
         val a = ForgeAssets.load()
         assertEquals(ForgeAssets.NAMES.toSet(), a.t.keys)
         for ((n, im) in a.t) assertTrue("$n", im.channels == 3 && im.width > 0 && im.height > 0)
-        // crop sizes of idle-forge/build_assets.py
         assertEquals(Pair(164, 26), a["title"].let { it.width to it.height })
         assertEquals(Pair(62, 40), a["upgrade_button"].let { it.width to it.height })
         assertEquals(Pair(36, 14), a["mission_word"].let { it.width to it.height })

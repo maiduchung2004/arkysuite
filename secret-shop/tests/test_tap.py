@@ -26,7 +26,6 @@ def main():
     results.append(('mặc định tắt -> bấm đúng điểm, giữ chuột cố định',
                     all((x, y, h) == (500, 300, e7bot.CLICK_HOLD) for x, y, h, _ in out), ''))
 
-    # vị trí ngẫu nhiên: đều trong ô 80% x 80% quanh tâm từng nút (BUTTON_BOXES / BUY_ROW_BOX)
     boxes = {'Buy từng dòng': ((e7bot.BUY_BTN_X, 300), (e7bot.BUY_ROW_BOX[0], 300 + e7bot.BUY_ROW_BOX[1])
                                + e7bot.BUY_ROW_BOX[2:])}
     names = {e7bot.REFRESH_BTN: 'Refresh', e7bot.REFRESH_CONFIRM: 'Confirm refresh', e7bot.BUY_CONFIRM: 'Buy (popup)',
@@ -42,14 +41,12 @@ def main():
                         inside and spread and len({(round(x), round(y)) for x, y, _, _ in out}) > 100,
                         f'x {min(dx):+.2f}..{max(dx):+.2f}, y {min(dy):+.2f}..{max(dy):+.2f} (đơn vị: nửa ô)'))
 
-        # 4 góc ô bấm nằm trong nút hình viên thuốc (bo tròn bán kính h/2: chặt hơn góc thật của nút)
         hw, hh, r = w / 2, h / 2, h / 2
         corners = [(sx * w * e7bot.TAP_BOX / 2, sy * h * e7bot.TAP_BOX / 2) for sx in (-1, 1) for sy in (-1, 1)]
         ok = all(abs(y) <= hh and (abs(x) <= hw - r or ((abs(x) - (hw - r)) ** 2 + y ** 2) ** 0.5 <= r)
                  for x, y in corners)
         results.append((f'{name}: 4 góc ô bấm nằm trong mép nút đã đo', ok, ''))
 
-    # trên ảnh thật: 4 góc ô bấm của nút Buy từng dòng và nút Buy trong popup đều trên nền xanh lá của nút
     v = e7bot.Vision()
     calib = os.path.join(os.path.dirname(e7bot.ASSETS), 'calib')
     img = load_frame(os.path.join(calib, 'epic_seven_1.0.1053/shop_top_fp_960x540.png'))
@@ -60,13 +57,11 @@ def main():
             ('Buy (popup)', pop, e7bot.BUTTON_BOXES[e7bot.BUY_CONFIRM])):
         corners = [(cx + sx * w * e7bot.TAP_BOX / 2, cy + sy * h * e7bot.TAP_BOX / 2) for sx in (-1, 1)
                    for sy in (-1, 1)]
-        # góc sát ô giá / số lượng tối màu: xét điểm sáng nhất quanh góc (±2px) có sắc xanh lá
         green = [any(int(g) - int(r) > 10 for b, g, r in im[int(y) - 2:int(y) + 3, int(x) - 2:int(x) + 3]
                      .reshape(-1, 3)) for x, y in corners]
         results.append((f'{name}: 4 góc ô bấm trên ảnh thật đều thuộc nút xanh', all(green),
                         str([(round(x), round(y)) for x, y in corners])))
 
-    # không bao giờ bấm lên thanh tiêu đề, kể cả dòng sát mép trên
     out, _ = clicks(False, True, 200, (e7bot.BUY_BTN_X, 50))
     results.append(('Buy dòng sát mép trên -> không bấm cao hơn LIST_TOP_Y',
                     min(y for _, y, _, _ in out) >= e7bot.LIST_TOP_Y, ''))
@@ -75,7 +70,6 @@ def main():
     waits = [c[3] - s for c, s in zip(out, starts)]
     holds = [h for _, _, h, _ in out]
     lo, hi = e7bot.TAP_DELAY
-    # mỗi lần bấm còn tốn ~17ms chụp màn hình giả (FakeWindow.capture)
     results.append(('nhịp ngẫu nhiên -> nghỉ trong khoảng 0.10-0.20s trước mỗi click',
                     all(lo <= w <= hi + 0.1 for w in waits) and max(waits) - min(waits) > 0.03,
                     f'{min(waits):.2f}..{max(waits):.2f}s'))

@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Arkysuite colours, dark theme: only points the arky_* names at the dark_* BASE colours of values/colors.xml
-  (change the colours there). arky_accent is the same mustard in both themes, so it is not repeated here.
--->
 <resources>
     <color name="arky_bg">@color/dark_bg</color>
     <color name="arky_bar">@color/dark_bar</color>

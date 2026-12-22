@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the diagnostics zip can be shared, and only through the share sheet or the email app the user opens. -->
 <paths>
     <files-path name="diag" path="diag/" />
 </paths>

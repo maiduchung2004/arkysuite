@@ -4,8 +4,8 @@ README tiếng Việt vẫn viết số kiểu Việt trong câu văn; chỉ ch�
 Đọc số người dùng gõ vào ô nhập (parse_number) cũng ở đây, chung cho Secret Shop (app.py và planner.py)."""
 import re
 
-UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))      # đơn vị rút gọn, lớn trước
-NO_DATA = '—'       # thẻ số / ô điểm chưa có dữ liệu (trước khi chạy), một kiểu cho mọi tool; số 0 thật vẫn ghi "0"
+UNITS = (('B', 10 ** 9), ('M', 10 ** 6), ('K', 10 ** 3))
+NO_DATA = '—'
 
 
 def number(n):

@@ -1,6 +1,4 @@
 @echo off
-rem Builds dist\Arkysuite-Setup.exe and its SHA-256 (needs Python 3, Inno Setup 6 and, the first time, an internet connection).
-rem draft-helper\data must hold a learned model: press Update in the Data tab of Draft Helper first.
 cd /d "%~dp0"
 if not exist draft-helper\data\model.npz goto :fail
 set ISCC=

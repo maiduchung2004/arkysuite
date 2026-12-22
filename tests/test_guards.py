@@ -12,12 +12,11 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-OLD_BASE = {int(n) for n in '966x543'.split('x')}       # viết bằng chuỗi để chính file này không vi phạm
+OLD_BASE = {int(n) for n in '966x543'.split('x')}
 SKIP_PARTS = {'calib', 'build', '.venv', 'fixtures', 'node_modules'}
-# chỗ dùng 966 / 543 thật sự không liên quan khung chuẩn cũ: 'đường/dẫn.py:dòng' -> lý do
 ALLOWED = {
-    'auto-repeat-battle/build_assets.py:43': 'toạ độ x0=543 của nút auto_on trên khung chuẩn 960x540',
-    'auto-repeat-battle/build_assets.py:102': 'toạ độ x0=543 của nhãn ready_auto_label trên khung chuẩn 960x540',
+    'auto-repeat-battle/build_assets.py:39': 'toạ độ x0=543 của nút auto_on trên khung chuẩn 960x540',
+    'auto-repeat-battle/build_assets.py:79': 'toạ độ x0=543 của nhãn ready_auto_label trên khung chuẩn 960x540',
 }
 
 
@@ -53,7 +52,6 @@ class OldBaseLiteralTest(unittest.TestCase):
         self.assertGreater(len(files), 50, 'git ls-files found too few .py files')
         found = []
         for rel in files:
-            # a broken or non-UTF-8 file (e.g. a scratch .py left in the repo) fails with its name, not as an error
             try:
                 with open(os.path.join(ROOT, rel), encoding='utf-8') as f:
                     numbers = old_base_numbers(f.read())

@@ -1,7 +1,5 @@
 import java.util.Properties
 
-// Arkysuite for Android: the app module (SPEC.md 1.1).
-// AGP 9 builds Kotlin itself, so only com.android.application is applied here (no kotlin-android plugin).
 plugins {
     id("com.android.application")
 }
@@ -9,7 +7,7 @@ plugins {
 android {
     namespace = "io.github.maiduchung2004.arkysuite"
     compileSdk = 36
-    buildToolsVersion = "36.1.0"      // the one the Setup agent installed
+    buildToolsVersion = "36.1.0"
 
     defaultConfig {
         applicationId = "io.github.maiduchung2004.arkysuite"
@@ -36,8 +34,6 @@ android {
     }
 
     buildTypes {
-        // Debug installs beside the release build (own package, label "Arkysuite dev"), so a test device keeps both.
-        // Not ".debug": that name is DebugShopActivity's pseudo game package (Prefs.DEBUG_GAME_PACKAGE).
         debug {
             applicationIdSuffix = ".dev"
         }
@@ -54,7 +50,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // English first, Vietnamese second; drop every other language that libraries bring in.
     androidResources {
         localeFilters += listOf("en", "vi")
     }

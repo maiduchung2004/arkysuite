@@ -4,17 +4,11 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import kotlin.math.abs
 
-/**
- * ocr.NumberReader: kNN per digit AND the glyph reader must agree (SPEC.md 3, number reading).
- * Values are Long (gold already passes 138 M).
- */
 class NumberReader(val knn: KnnSamples, val glyphs: GlyphReader) {
-    /** [sure]: every digit at margin MIN_MARGIN or more; [margins]: each digit's margin, left to right. */
     data class KnnRead(val value: Long?, val sure: Boolean, val extent: Pair<Int, Int>?, val margins: List<Double> = emptyList())
 
     private val distBuf = ThreadLocal<DoubleArray>()
 
-    /** Nearest sample by mean L1 distance (first one on ties); returns (label, margin to the nearest other label). */
     fun classify(v: FloatArray): Pair<Int, Double> {
         val n = knn.n
         val dim = knn.dim
@@ -59,11 +53,6 @@ class NumberReader(val knn: KnnSamples, val glyphs: GlyphReader) {
         return KnnRead(text.replace(",", "").toLong(), sure, seg.extent, margins)
     }
 
-    /**
-     * Accept only when the glyph reader reads the same number as kNN and kNN is sure, or not sure but [agrees] (ocr.py
-     * AGREE_MARGIN / GLYPH_SURE). If the glyph reader reads nothing, accept the kNN value only when kNN is sure and the
-     * value equals [accept] (the expected value after a buy / refresh).
-     */
     fun read(img: Img, box: Rect, accept: Long? = null): Long? {
         val k = readKnnEx(img, box)
         val value = k.value ?: return null
@@ -73,11 +62,6 @@ class NumberReader(val knn: KnnSamples, val glyphs: GlyphReader) {
     }
 
     companion object {
-        /**
-         * An unsure kNN read the glyph reader read the same: each kNN digit at margin AGREE_MARGIN or more, or any
-         * margin when the glyph reader's same digit (k-th with k-th) beats every other digit by GLYPH_SURE or more.
-         * No glyph margins: AGREE_MARGIN for all; another digit count: no.
-         */
         fun agrees(margins: List<Double>, gaps: List<Double>?): Boolean {
             if (gaps.isNullOrEmpty()) return margins.all { it >= OcrConst.AGREE_MARGIN }
             if (gaps.size != margins.size) return false

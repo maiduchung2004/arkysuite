@@ -32,19 +32,16 @@ class RunLogsTest {
         assertNull(RunLogs.latestFor(emptyList(), null))
         assertEquals("20261212_143005", RunLogs.latestFor(listOf("20261211_090000", "20261212_143005"), null))
         assertEquals("20261212_143005", RunLogs.latestFor(listOf("20261212_143005", "20261211_090000"), null))
-        // the last started run has no history row yet (stopped before the bot ran, running, app killed)
         assertEquals("20261212_150000", RunLogs.latestFor(listOf("20261212_143005"), "20261212_150000"))
         assertEquals("20261212_150000", RunLogs.latestFor(emptyList(), "20261212_150000"))
-        // an older started id (pref from before) does not hide a newer history row
         assertEquals("20261212_143005", RunLogs.latestFor(listOf("20261212_143005"), "20261211_090000"))
-        // malformed cells are ignored
         assertEquals("20261211_090000", RunLogs.latestFor(listOf("", null, "99999999_999999x", "20261211_090000"), "bad"))
         assertNull(RunLogs.latestFor(listOf("", null), ""))
     }
 
     @Test fun shownRun() {
         assertNull(RunLogs.shownRun(null, "20261212_143005"))
-        assertNull(RunLogs.shownRun("20261212_143005", "20261212_143005"))     // the latest run: shown as today
+        assertNull(RunLogs.shownRun("20261212_143005", "20261212_143005"))
         assertEquals("20261211_090000", RunLogs.shownRun("20261211_090000", "20261212_143005"))
         assertEquals("20261211_090000", RunLogs.shownRun("20261211_090000", null))
     }

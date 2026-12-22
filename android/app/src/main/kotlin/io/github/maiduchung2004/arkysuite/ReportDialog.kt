@@ -33,16 +33,6 @@ import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackSender
 import java.io.File
 import java.util.concurrent.Executors
 
-/**
- * Report a problem / Send feedback (top bar; specs/SPEC_FEEDBACK.md §1): one dialog with the two kinds as a
- * segmented choice at the top. Send posts the report to the arkysuite-feedback Worker ([FeedbackSender], release
- * builds only) with the newest run's diagnostics zip when ticked; errors keep every typed letter and a retry after a
- * failed upload only uploads the file. The link at the bottom is the public way ([BugReport.github] / [BugReport.openIdea]).
- *
- * State survives activity recreation (screen rotation, theme/language change) via [saveState] and [initialState].
- * Layout & typography follow UX.md §5: two text sizes (14 sp labels/inputs/controls, 12 sp notes/errors), outlined
- * input boxes, and 1 dp dividers separating Content, Attachments, and Contact/Send zones.
- */
 internal class ReportDialog(
     private val a: Activity,
     private val saveAs: (File) -> Unit,
@@ -50,7 +40,6 @@ internal class ReportDialog(
     private val initialState: State? = null,
     private val onClosed: () -> Unit = {},
 ) {
-    /** Snapshot of the open dialog saved across configuration changes. */
     data class State(
         val kind: Kind = Kind.BUG,
         val summary: String = "",
@@ -105,9 +94,7 @@ internal class ReportDialog(
 
     private var kind = initialState?.kind ?: Kind.BUG
     private var detailsOpen = initialState?.detailsOpen ?: false
-    /** Kept across Send presses: after a 201 with a failed upload it holds the id, so Send again uploads only. */
     private var sender: FeedbackSender? = null
-    /** The zip of the last Send (a retry of the upload sends the same file). */
     @Volatile private var zip: File? = null
     private var sending = false
     private var closed = false
@@ -192,7 +179,6 @@ internal class ReportDialog(
         setPadding(0, 0, 0, 0)
         visibility = View.GONE
     }
-    /** Text-styled button (no fill, no outline), like the Risk notice button: the public GitHub way. */
     private val github = Ui.button(a, a.getString(R.string.link_report_github), outlined = true) { openGithub() }.apply {
         strokeWidth = 0
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -229,7 +215,6 @@ internal class ReportDialog(
             return this
         }
 
-        // Zone 1: Content (Bug / Idea)
         col.addView(toggle, Ui.matchWrap())
         val foundUpdate = Prefs.foundUpdate(a)?.takeIf { UpdateChecker.isNewer(it.first) }
         if (foundUpdate != null) {
@@ -271,7 +256,6 @@ internal class ReportDialog(
         bugPart.addView(label(R.string.label_what_happened, what), Ui.matchWrap(Ui.dp(a, 8f)))
         bugPart.addView(what, Ui.matchWrap())
 
-        // Zone 2: Attachments (Bug only)
         bugPart.addView(Ui.divider(a), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1f)).apply {
             topMargin = Ui.dp(a, 10f)
             bottomMargin = Ui.dp(a, 4f)
@@ -307,7 +291,6 @@ internal class ReportDialog(
         ideaPart.addView(ideaErr, Ui.matchWrap(Ui.dp(a, 4f)))
         col.addView(ideaPart, Ui.matchWrap())
 
-        // Zone 3: Contact & Send
         col.addView(Ui.divider(a), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1f)).apply {
             topMargin = Ui.dp(a, 8f)
             bottomMargin = Ui.dp(a, 8f)
@@ -333,7 +316,7 @@ internal class ReportDialog(
         val scroll = ScrollView(a).apply { addView(col) }
         val d = AlertDialog.Builder(a)
             .setView(scroll)
-            .setPositiveButton(R.string.btn_send, null)      // listener set after show(): a press must not close it
+            .setPositiveButton(R.string.btn_send, null)
             .setNegativeButton(R.string.btn_cancel, null)
             .create()
         dlg = d
@@ -344,23 +327,19 @@ internal class ReportDialog(
             if (!transitioningToSent) close(notify = true)
         }
         d.show()
-        // the form shrinks above the keyboard (its ScrollView scrolls), so Send and the status line stay in sight
         @Suppress("DEPRECATION")
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         return this
     }
 
-    // ------------------------------------------------------------------ views
     private fun vertical() = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
 
-    /** The words above [field] (14 sp medium); TalkBack reads them as the field's name. */
     private fun label(res: Int, field: EditText): TextView = Ui.body(a, a.getString(res), sp = 14f).apply {
         typeface = Ui.medium
         setPadding(0, 0, 0, Ui.dp(a, 4f))
         labelFor = field.id
     }
 
-    /** A text field: 14 sp inside a clean outlined box (8 dp radius, UX.md §5), cut at [max] letters. */
     private fun field(multiLine: Boolean, max: Int): EditText {
         val box = GradientDrawable().apply {
             cornerRadius = Ui.dp(a, 8f).toFloat()
@@ -410,7 +389,6 @@ internal class ReportDialog(
         visibility = View.GONE
     }
 
-    /** [msg] under [e] with a red border (null: normal again). */
     private fun showError(e: EditText, line: TextView, msg: String?) {
         line.text = msg ?: ""
         line.visibility = if (msg == null) View.GONE else View.VISIBLE
@@ -437,7 +415,7 @@ internal class ReportDialog(
     private fun setKind(k: Kind) {
         if (k == kind) return
         kind = k
-        if (sender?.awaitingFile == true) sender = null      // that bug's text is in; the new kind starts afresh
+        if (sender?.awaitingFile == true) sender = null
         applyKind(k)
         status.visibility = View.GONE
         dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(R.string.btn_send)
@@ -455,7 +433,6 @@ internal class ReportDialog(
         for (i in 0 until toggle.childCount) toggle.getChildAt(i).isEnabled = !on
     }
 
-    // ------------------------------------------------------------------ send
     private fun send() {
         if (sending || closed) return
         val ideaText = idea.text.toString()
@@ -492,7 +469,6 @@ internal class ReportDialog(
         setSending(true)
         setStatus(a.getString(R.string.status_sending), warn = false)
         executor.execute {
-            // always answers, so the dialog never stays on "Sending..."
             val result = runCatching {
                 var details = report.details
                 var file: File? = null
@@ -545,7 +521,6 @@ internal class ReportDialog(
         Failure.TestBuild -> a.getString(R.string.err_test_builds_do_not_send)
     }
 
-    /** "Sent. Reference: K7P2-9QXD", the thank-you note, Copy reference (stays open, says Copied) and Close. */
     private fun showSent(id: String) {
         sentId = id
         val d = AlertDialog.Builder(a)
@@ -574,7 +549,6 @@ internal class ReportDialog(
         if (k == Kind.BUG) BugReport.github(a, saveAs, includePictures = pics) else BugReport.openIdea(a)
     }
 
-    /** Dialog gone (Cancel, back, the GitHub link, the activity closing): stop the transfer, keep nothing. */
     private fun close(notify: Boolean) {
         if (closed) return
         closed = true

@@ -24,29 +24,27 @@ from ctypes import wintypes
 import cv2
 import numpy as np
 
-# adb_game chỉ nạp file này lúc chọn cách chụp (pick_capture), nên nạp ngược ở đây không vòng
-from adb_game import WINDOW_CAPTURE as WINDOW_EMULATORS, adb_address      # chụp qua cửa sổ (WindowCapture): MEmu
-OPTIONAL_WINDOW_EMULATORS = ('BlueStacks',)  # tăng tốc tùy chọn bằng PrintWindow; vẫn fallback screencap khi thu nhỏ
+from adb_game import WINDOW_CAPTURE as WINDOW_EMULATORS, adb_address
+OPTIONAL_WINDOW_EMULATORS = ('BlueStacks',)
 
-NO_WINDOW = subprocess.CREATE_NO_WINDOW     # ldconsole.exe / MuMuManager.exe không bật cửa sổ console
-OPEN_BUDGET = 3.0               # open_all chờ tối đa chừng này giây (cả chạy ldconsole / MuMuManager lẫn nạp DLL)
-CONSOLE_TIMEOUT = 5.0           # ldconsole list2 / MuMuManager info, trong phần còn lại của OPEN_BUDGET
-GRAB_TIMEOUT = 1.0              # một lần chụp quá chừng này giây -> CaptureError, bỏ hẳn cách chụp
-CLOSE_WAIT = 2.0                # close() chờ giải phóng tối đa chừng này giây
+NO_WINDOW = subprocess.CREATE_NO_WINDOW
+OPEN_BUDGET = 3.0
+CONSOLE_TIMEOUT = 5.0
+GRAB_TIMEOUT = 1.0
+CLOSE_WAIT = 2.0
 SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION, WAIT_TIMEOUT = 0x00100000, 0x1000, 0x102
-# thư mục có external_renderer_ipc.dll, tính từ thư mục cài MuMu, theo thứ tự thử
 MUMU_SDKS = ('shell\\sdk', 'nx_device\\12.0\\shell\\sdk', 'nx_main\\sdk', 'nx_device\\15.0\\shell\\sdk')
-WINDOW_ASPECT = 0.01            # khung vẽ trong cửa sổ: tỉ lệ rộng / cao lệch tỉ lệ màn hình máy tối đa 1% (MEmu: 0,1-0,2%)
-WINDOW_MIN = 320                # ... và rộng ít nhất chừng này điểm ảnh (nút, thanh công cụ nhỏ hơn nhiều)
-PW_CLIENT_FULL = 3              # PrintWindow: PW_CLIENTONLY | PW_RENDERFULLCONTENT (đọc được khung OpenGL / DirectX)
+WINDOW_ASPECT = 0.01
+WINDOW_MIN = 320
+PW_CLIENT_FULL = 3
 
-kernel32 = ctypes.WinDLL('kernel32')        # bản riêng: khai báo kiểu ở đây không đổi ctypes.windll.kernel32 dùng chung
+kernel32 = ctypes.WinDLL('kernel32')
 kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 kernel32.WaitForSingleObject.restype = wintypes.DWORD
 kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')     # bản riêng, như kernel32
+user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 for _name, _res, _args in (
         ('EnumChildWindows', wintypes.BOOL, (wintypes.HWND, WNDENUMPROC, wintypes.LPARAM)),
@@ -75,8 +73,6 @@ class _BitmapInfo(ctypes.Structure):
                 ('biPlanes', wintypes.WORD), ('biBitCount', wintypes.WORD), ('biCompression', wintypes.DWORD),
                 ('biSizeImage', wintypes.DWORD), ('biXPelsPerMeter', wintypes.LONG), ('biYPelsPerMeter', wintypes.LONG),
                 ('biClrUsed', wintypes.DWORD), ('biClrImportant', wintypes.DWORD), ('bmiColors', wintypes.DWORD * 4)]
-# IScreenShotClass của ldopengl (đối tượng C++): hàm ảo thứ 1 là cap(), thứ 2 là release(). Gọi với ctypes.c_void_p(con trỏ
-# đối tượng) làm 'this' (số nguyên trần thì ctypes báo TypeError)
 LD_CAP = ctypes.WINFUNCTYPE(ctypes.c_void_p)(1, 'cap')
 LD_RELEASE = ctypes.WINFUNCTYPE(None)(2, 'release')
 
@@ -132,7 +128,7 @@ def open_all(info, serial, size, owner=None, hwnd=0):
             cap = _open_window(info, size, hwnd, deadline, needs_window=False)
         else:
             return []
-    except Exception:               # thiếu file, chương trình / DLL lỗi, quá giờ...: adb_game dùng screencap
+    except Exception:
         return []
     return [] if cap is None else [cap]
 
@@ -254,14 +250,12 @@ def _open_ldopengl(info, serial, size, owner, deadline):
     folder = info.get('folder') or ''
     dll, console = os.path.join(folder, 'ldopengl64.dll'), os.path.join(folder, 'ldconsole.exe')
     if not folder or not os.path.isfile(dll) or not os.path.isfile(console):
-        return None                 # LDPlayer cũ (trước 9.0.78) chưa có ldopengl
-    if not owner:                   # không biết chương trình nào nghe cổng ADB: không đoán máy theo địa chỉ
+        return None
+    if not owner:
         return None
     rows = parse_list2(run_console([console, 'list2'], _left(deadline, CONSOLE_TIMEOUT)))
-    # 07/12: BlueStacks giữ cổng 5555 (emulator-5554) mà LDPlayer cũng chạy máy 0: không máy LDPlayer nào khớp
     index = next((i for i, row in rows.items() if row[2] == owner), None)
     sysboot, pid, _, width, height = rows.get(index, (0, 0, 0, 0, 0))
-    # DLL trả vùng nhớ rộng x cao x 3 byte theo cỡ của máy: khác cỡ screencap thì đọc quá cuối vùng nhớ -> sập tool
     if sysboot != 1 or pid <= 0 or (width, height) != size:
         return None
     return LdOpenGL(dll, index, pid, size, _left(deadline))
@@ -273,7 +267,7 @@ def _open_nemu_ipc(info, serial, size, owner, deadline):
     MuMuManager / không thấy máy đó: chỉ khi đúng một tiến trình MuMu đang chạy và cổng theo quy ước (mumu_index)."""
     root, dll = mumu_sdk(info.get('folder') or '')
     if not dll:
-        return None                 # MuMu cũ (trước 3.8.13) chưa có nemu_ipc
+        return None
     manager, port = mumu_manager(info, root), serial_port(serial)
     found = None
     if manager and port is not None:
@@ -281,9 +275,9 @@ def _open_nemu_ipc(info, serial, size, owner, deadline):
         found = parse_mumu_info(out, port)
     index, pid, vm = found or (mumu_index(serial), 0, 0)
     if owner and vm and vm != owner:
-        return None                 # chương trình khác giữ cổng ADB đó: máy ADB không phải máy MuMu này
+        return None
     if pid <= 0 and len(info.get('pids') or []) == 1:
-        pid = info.get('pid') or 0  # một tiến trình MuMu: tiến trình của chính máy đó
+        pid = info.get('pid') or 0
     if index is None or pid <= 0:
         return None
     return NemuIpc(dll, root, index, pid, size, _left(deadline))
@@ -369,17 +363,17 @@ class _Capture:
     của nó; người gọi chờ kết quả có hạn. Quá hạn / máy đã đóng: cách chụp hỏng hẳn (mọi lần chụp sau báo lỗi ngay, close()
     không chờ luồng đang kẹt trong DLL)."""
     name = ''
-    exact = True            # ảnh đúng cỡ màn hình máy `size` (WindowCapture: cỡ khung vẽ trong cửa sổ, cùng tỉ lệ)
-    needs_window = False    # chỉ chụp được khi cửa sổ giả lập không thu nhỏ
+    exact = True
+    needs_window = False
 
     def __init__(self, pid, size, timeout):
-        self.size = size                    # (rộng, cao) của máy lúc mở
-        self._jobs = queue.Queue()          # việc cho luồng riêng; None = dừng
-        self._state = threading.Lock()      # giữ thứ tự: không việc nào vào hàng sau lệnh dừng của close()
-        self._busy = threading.Lock()       # mỗi lúc một lần chụp: thời hạn tính cho riêng lần đó
+        self.size = size
+        self._jobs = queue.Queue()
+        self._state = threading.Lock()
+        self._busy = threading.Lock()
         self._closed = self._dead = False
-        self._stopped = threading.Event()   # luồng riêng đã giải phóng xong và dừng
-        self._proc = _Process(pid)          # không theo dõi được tiến trình của máy -> CaptureError, không mở
+        self._stopped = threading.Event()
+        self._proc = _Process(pid)
         try:
             threading.Thread(target=self._loop, name='emu_capture ' + self.name, daemon=True).start()
             self._call(self._open, timeout)
@@ -494,7 +488,7 @@ class LdOpenGL(_Capture):
             raise CaptureError('ldopengl: cap() returned NULL')
         w, h = self.size
         frame = np.frombuffer((ctypes.c_ubyte * (w * h * 3)).from_address(addr), np.uint8).reshape(h, w, 3)
-        return cv2.flip(frame, 0)           # chép ngay, lật thành ảnh xuôi chiều
+        return cv2.flip(frame, 0)
 
     def _release(self):
         if self._this is not None:
@@ -541,7 +535,7 @@ class NemuIpc(_Capture):
 
     def _capture(self):
         self._check_alive()
-        if self._display_size() != self.size:      # đổi độ phân giải: vùng nhớ không còn đúng cỡ
+        if self._display_size() != self.size:
             raise CaptureError('nemu_ipc: screen size changed')
         w, h = ctypes.c_int(0), ctypes.c_int(0)
         if self._lib.nemu_capture_display(self._conn, 0, len(self._buf), w, h, self._buf) != 0:
@@ -592,18 +586,18 @@ class WindowCapture(_Capture):
             raise CaptureError('PrintWindow: emulator window closed or minimized')
         w, h = client_size(self.child) if user32.IsWindow(self.child) else (0, 0)
         if not user32.IsWindowVisible(self.child) or not fits_screen(w, h, self.size):
-            self._find()                    # giả lập dựng lại khung vẽ (đổi cỡ cửa sổ, xoay màn hình...)
+            self._find()
             w, h = client_size(self.child)
             if not fits_screen(w, h, self.size):
                 raise CaptureError('PrintWindow: screen area changed')
         self._surface(w, h)
-        ctypes.memset(self._bits, 0, w * h * 4)     # vẽ hỏng thì ảnh đen (adb_game nhận ra), không phải ảnh cũ
+        ctypes.memset(self._bits, 0, w * h * 4)
         if not user32.PrintWindow(self.child, self._dc, PW_CLIENT_FULL):
             raise CaptureError('PrintWindow: failed')
-        gdi32.GdiFlush()                    # GDI vẽ xong vào bitmap rồi mới đọc
+        gdi32.GdiFlush()
         bgra = np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(self._bits), np.uint8).reshape(h, w, 4)
         self.native = (w, h)
-        return cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)      # bản sao riêng
+        return cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
 
     def _surface(self, w, h):
         """Bitmap 32 bit BGRA (dòng trên cùng trước) w x h trong một DC bộ nhớ; giữ lại cho các lần chụp sau cùng cỡ."""

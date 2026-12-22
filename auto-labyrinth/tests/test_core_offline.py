@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import _common  # noqa: E402,F401  (temporary data, adb blocked, before laby)
+import _common  # noqa: E402,F401
 import build_assets  # noqa: E402
 import laby  # noqa: E402
 
@@ -46,7 +46,7 @@ class SteamBindingTests(unittest.TestCase):
 
         def post(message, *_):
             calls.append(message)
-            if len(calls) == 4:                  # the move while the button is down
+            if len(calls) == 4:
                 raise RuntimeError('fake move failure')
 
         win._post = post
@@ -76,7 +76,7 @@ class RetryTests(unittest.TestCase):
         self.bot.win = Mock()
         self.bot.exiting = self.bot.leaving = self.bot.retried = False
         self.bot.retry_taps = self.bot.confirm_taps = 0
-        for name, fake in (('point', lambda img, spec: spec[0]), ('t', lambda key, **kw: key)):  # t: keys of the X2 i18n contract
+        for name, fake in (('point', lambda img, spec: spec[0]), ('t', lambda key, **kw: key)):
             patcher = patch.object(laby, name, side_effect=fake)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -136,7 +136,7 @@ class OfflineResourceTests(unittest.TestCase):
         expected = {name + '.png' for name in (*laby.Vision.NAMES, 'digits')}
         shipped = {p.name for p in Path(laby.ASSETS).iterdir() if p.is_file()}
         self.assertEqual(expected, shipped)
-        self.assertEqual(set(laby.Vision.NAMES), set(build_assets.CROPS))     # every template is cut, none is unused
+        self.assertEqual(set(laby.Vision.NAMES), set(build_assets.CROPS))
         self.assertEqual(len(laby.Vision.NAMES), len(set(laby.Vision.NAMES)))
         self.assertEqual(len(laby.Vision().t), len(laby.Vision.NAMES))
         self.assertEqual(Path(laby.SETTINGS).parent, Path(laby.DATA))
@@ -149,7 +149,6 @@ class OfflineResourceTests(unittest.TestCase):
         self.assertEqual((laby.BASE_W, laby.BASE_H), (960, 540))
         self.assertEqual(laby.HUD_POTION_REGION, ((0, 455, 100, laby.BASE_H), 'L'))
         self.assertEqual(laby.SKIP_CORNER_REGION[0][2], laby.BASE_W)
-        # every template's search region holds its cut box (build_assets.CROPS) on the base frame
         regions = {'hud_potion': laby.HUD_POTION_REGION, 'battle_glass': laby.BATTLE_GLASS_REGION,
                    'camp_back': laby.CAMP_BACK_REGION, 'camp_left': laby.CAMP_LEFT_REGION,
                    'dialog_mark': laby.DIALOG_MARK_REGION, 'pop_confirm': laby.POP_CONFIRM_REGION,

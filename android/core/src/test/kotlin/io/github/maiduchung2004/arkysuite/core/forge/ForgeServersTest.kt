@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
 
-/** ForgeServers.period = shared/checklist.py period(server, 'daily', now): the in-game date and the next reset. */
 class ForgeServersTest {
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
 

@@ -14,12 +14,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Port of forge.py Vision (idle-forge/forge.py class Vision) and its frame comparisons (small_gray, card_changed,
- * mission_changed 513-540), on the shifted [layout]. Colour rules are exactly forge.py's today (phone-robust stamina
- * and challenge dots). The connection check is steam_window.connection_error with its default base width (ShopLayout.PC_W), like
- * forge.py. Parity with forge.py on the calib frames: ForgeParityTest (local only).
- */
 class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout.PC) : ForgeVision {
     @Volatile
     override var layout: ForgeLayout = layout
@@ -31,7 +25,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
 
     private fun best(img: Img, name: String, region: Rect): Match = Ncc.best(img, assets[name], region)
 
-    /** cv2.minMaxLoc of the full exact map (the lock positions must not depend on the pyramid). */
     private fun exactBest(img: Img, name: String, region: Rect): Match {
         val m = Ncc.matchMap(img, assets[name], region)
         if (m.data.isEmpty()) return Match(0.0, region.x0, region.y0)
@@ -39,7 +32,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return Match(s.toDouble(), x + region.x0.coerceIn(0, img.width), y + region.y0.coerceIn(0, img.height))
     }
 
-    /** forge _locate: (score, brightness against the template, match). */
     private fun locate(img: Img, name: String, region: Rect): Triple<Double, Double, Match> {
         val m = best(img, name, region)
         val t = assets[name]
@@ -75,7 +67,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return score >= ForgeLayout.SCREEN_THRESHOLD && bright > ForgeLayout.COVERED_BRIGHT
     }
 
-    // ------------------------------------------------------------------ lock
     override fun lock(img: Img): ForgeLock {
         val w = img.width
         if (w == ForgeLayout.PC_W) {
@@ -85,7 +76,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         if (w < ForgeLayout.PC_W) return ForgeLock.Unsupported("frame ${w}px wide")
         val title = exactBest(img, "title", ForgeLayout.titleSearch(w))
         val button = exactBest(img, "upgrade_button", ForgeLayout.upgradeButtonSearch(w))
-        // the better of the PC cut and the wide-frame cut (frames 2400 px wide and wider are drawn softer: SPEC 11.2)
         val mission = listOfNotNull("mission_word", "mission_word_wide".takeIf { it in assets.t })
             .map { exactBest(img, it, ForgeLayout.missionWordSearch(w)) }.maxByOrNull { it.score }!!
         val craft = exactBest(img, "crafting_label", ForgeLayout.craftingSearch(w))
@@ -97,8 +87,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         }
         val c = (w - ForgeLayout.PC_W) / 2
         if (abs(craft.x - ForgeLayout.CRAFTING_LABEL_X - c) > ForgeLayout.CRAFTING_TOL) return ForgeLock.Unsupported(detail)
-        // The no-tap areas move with the same offsets, so a wrong match could not be caught later: only plausible
-        // places count (the right row, an offset between the PC place and the far edge of the frame).
         val tl = title.x - ForgeLayout.TITLE_X
         val col = button.x - ForgeLayout.UPGRADE_BUTTON_X
         val r = mission.x - ForgeLayout.MISSION_WORD_X
@@ -110,8 +98,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return ForgeLock.Locked(l)
     }
 
-    // ------------------------------------------------------------------ screens
-    /** forge_state: "bright" (title lit), "covered" (dimmed by a popup) or null. */
     fun forgeState(img: Img): String? {
         val (score, bright) = locate(img, "title", layout.TITLE_REGION)
         if (score < ForgeLayout.TITLE_THRESHOLD) return null
@@ -165,7 +151,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             ForgeScreen.CHALLENGE_SUCCESS -> Pair("success_title", ForgeLayout.SUCCESS_TITLE_X)
             else -> return false
         }
-        // exact positions (not the pyramid), like the lock
         val t = exactBest(img, name, l.RESULT_TITLE_REGION)
         val close = exactBest(img, "tap_close", l.TAP_CLOSE_REGION)
         return t.score >= ForgeLayout.SCREEN_THRESHOLD && close.score >= ForgeLayout.SCREEN_THRESHOLD &&
@@ -180,7 +165,7 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         val saved = layout
         if (saved.baseW != img.width) layout = ForgeLayout.provisional(img.width)
         try {
-            return screenOf(img, intro = false) in ForgeScreen.SURE   // the intro is one mark only: not sure
+            return screenOf(img, intro = false) in ForgeScreen.SURE
         } finally {
             layout = saved
         }
@@ -203,15 +188,12 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return if (state == "covered") ForgeScreen.COVERED else null
     }
 
-    /** forge challenge_intro: the pink anvil of the Challenge intro in the middle of the screen (the 3-2-1 countdown
-     *  between shows no anvil: null screen). Assets without the template (tests that build their own): false. */
     fun challengeIntro(img: Img): Boolean {
         if ("challenge_intro" !in assets.t) return false
         val (score, bright) = locate(img, "challenge_intro", layout.CHALLENGE_INTRO_REGION)
         return score >= ForgeLayout.INTRO_THRESHOLD && bright > ForgeLayout.COVERED_BRIGHT
     }
 
-    // ------------------------------------------------------------------ forge screen
     override fun storageFull(img: Img): Boolean {
         val ex = Ncc.exact
         val l = layout
@@ -294,8 +276,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return orange >= ForgeLayout.REQUEST_DOT_MIN && white >= ForgeLayout.REQUEST_DOT_WHITE
     }
 
-    /** forge request_dot: enough dot-orange pixels and fewer than [ForgeLayout.REQUEST_DOT_WHITE] white ones (an
-     *  orange "N" badge with its white letter is not a finished Request). */
     override fun requestDot(img: Img): Boolean {
         val (orange, white) = newBadgeInRect(img, layout.REQUEST_DOT_BOX)
         return orange >= ForgeLayout.REQUEST_DOT_MIN && white < ForgeLayout.REQUEST_DOT_WHITE
@@ -306,7 +286,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return orange >= ForgeLayout.REQUEST_DOT_MIN && white >= ForgeLayout.REQUEST_DOT_WHITE
     }
 
-    /** forge request_daily_tab: the Request popup shows the Daily Delivery tab (white) and not Special Delivery. */
     fun requestDailyTab(img: Img): Boolean {
         fun warm(r: Rect): Double {
             var sum = 0L
@@ -329,9 +308,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         }
     }
 
-    /** Columns of [ForgeLayout.REQUEST_DOT_BAND] holding dot-orange pixels, grouped when at most [DOT_GAP] px apart;
-     *  each group with at least [ForgeLayout.REQUEST_CARD_DOT_MIN] pixels is one dot (its centre x); none when the popup
-     *  is not on the Daily Delivery tab. */
     override fun requestCardDots(img: Img): List<Int> {
         if (!requestDailyTab(img)) return emptyList()
         val r = layout.REQUEST_DOT_BAND
@@ -365,7 +341,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return out
     }
 
-    /** forge dot_green: mean colour of the 7 x 7 patch around the dot. */
     fun dotGreen(img: Img, center: Pair<Int, Int>): Boolean {
         val (cx, cy) = center
         val r = ForgeLayout.DOT_R
@@ -412,7 +387,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return if (all == 0) 0.0 else hit.toDouble() / all
     }
 
-    // ------------------------------------------------------------------ popups
     override fun sellAllReady(img: Img): Boolean =
         popup(img) == ForgeScreen.STORAGE && brightMatch(img, "sell_all", layout.SELL_ALL_REGION)
 
@@ -487,8 +461,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             val px0 = max(0, lx + x0); val px1 = min(img.width, lx + x0 + tw)
             val py0 = max(0, ly + y0); val py1 = min(img.height, ly + y0 + th)
             val n = max(0, px1 - px0) * max(0, py1 - py0)
-            // a real arrow is orange (not text or an icon of the same shape) with a yellow core (not the red price text
-            // of a card without enough gold): forge.py price_arrows, the green sum compared as integers
             val (orange, green) = orangeGreenInRect(img, px0, py0, px1, py1)
             if (n > 0 && orange.toDouble() / n > ForgeLayout.ARROW_ORANGE && green >= ForgeLayout.ARROW_GREEN.toLong() * orange) {
                 points.add(Pair(lx + x0 + tw / 2, ly + y0 + th / 2))
@@ -498,8 +470,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return points.sortedWith(compareBy({ it.first }, { it.second }))
     }
 
-    /** Clears the match map around the peak at ([lx], [ly]): [ForgeLayout.PRICE_PEAK_GAP] in x, the template height in y
-     *  (forge.py price_arrows / _row_hits). */
     private fun clearPeak(res: FloatArray, mw: Int, mh: Int, lx: Int, ly: Int, th: Int) {
         val gap = ForgeLayout.PRICE_PEAK_GAP
         for (y in max(0, ly - th) until min(mh, ly + th)) {
@@ -507,8 +477,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         }
     }
 
-    /** forge _row_hits: x centres of the matches of template [name] scoring at least [threshold] along the price row,
-     *  at least [ForgeLayout.PRICE_PEAK_GAP] apart like [priceArrows], left to right. */
     private fun rowHits(img: Img, name: String, threshold: Double): List<Int> {
         val region = layout.PRICE_ROW_REGION
         val tmpl = assets[name]
@@ -528,15 +496,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return xs.sorted()
     }
 
-    /**
-     * forge upgrades_left. Only matches whose centre lies in [ForgeLayout.UPGRADE_PANEL_X] count. Any price coin or
-     * orange arrow: true. Otherwise each padlock / "Complete" gives a card anchor (centre minus
-     * [ForgeLayout.CARD_ANCHOR_DX]); the grid phase is the leftmost anchor plus the median of every anchor's circular
-     * offset from it ([ForgeLayout.CARD_PITCH]); card k at phase + k * pitch is wholly on screen when its price button
-     * ([ForgeLayout.CARD_PILL]) lies in [ForgeLayout.UPGRADE_PANEL_INNER_X], and is known when an anchor lies within
-     * [ForgeLayout.CARD_SLOT_TOL] px of it. False only with at least [ForgeLayout.MIN_FULL_SLOTS] whole cards, all known;
-     * no anchor, or any doubt: null. Assets without the templates (tests that build their own): null.
-     */
     override fun upgradesLeft(img: Img): Boolean? {
         if (UPGRADE_TEMPLATES.any { it !in assets.t }) return null
         val l = layout
@@ -551,7 +510,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         if (anchors.isEmpty()) return null
         val pitch = ForgeLayout.CARD_PITCH
         val a0 = anchors[0]
-        // circular offsets around the leftmost anchor (Python % is a floor modulo: always >= 0), numpy's median
         val res = anchors.map { (it - a0 + pitch / 2).mod(pitch) - pitch / 2 }.sorted()
         val mid = res.size / 2
         val median = if (res.size % 2 == 1) res[mid] else (res[mid - 1] + res[mid]) / 2
@@ -570,9 +528,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return if (full >= ForgeLayout.MIN_FULL_SLOTS && known == full) false else null
     }
 
-    /** forge retry_confirm: retry_ask scoring at least [ForgeLayout.RETRY_ASK_THRESHOLD] in RETRY_ASK_REGION, lit when
-     *  its brightness against the template (forge _locate) is above [ForgeLayout.COVERED_BRIGHT], else fading; null
-     *  below the threshold (or without the template). */
     override fun retryConfirm(img: Img): RetryAsk? {
         if ("retry_ask" !in assets.t) return null
         val (score, bright) = locate(img, "retry_ask", layout.RETRY_ASK_REGION)
@@ -580,7 +535,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         return if (bright > ForgeLayout.COVERED_BRIGHT) RetryAsk.LIT else RetryAsk.FADING
     }
 
-    // ------------------------------------------------------------------ frame comparisons
     override fun smallGray(img: Img, region: Rect): ShortArray {
         val crop = img.crop(region.x0, region.y0, region.x1, region.y1)
         val dw = crop.width / 2
@@ -621,8 +575,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return n
         }
 
-        /** (orange pixels, sum of their green channel) in the rect: forge price_arrows' mask of the match and
-         *  patch[..., 1][mask].sum(). */
         fun orangeGreenInRect(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Pair<Int, Long> {
             var n = 0
             var g = 0L
@@ -642,10 +594,8 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return Pair(n, g)
         }
 
-        /** The templates [upgradesLeft] reads. */
         private val UPGRADE_TEMPLATES = listOf("price_coin", "upgrade_lock", "upgrade_complete", "price_arrow")
 
-        /** forge._orange: red high, blue low, green medium (upgrade arrows, Fever fire). */
         fun isOrange(b: Int, g: Int, r: Int): Boolean = r > 190 && r - b > 90 && g > 70 && g < 200 && r - g > 40
 
         fun orangeCount(img: Img): Int {
@@ -658,7 +608,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return n
         }
 
-        /** The orange of the Request dots (BGR about (13, 87, 221) in the popup, (42, 96, 208) on the main screen). */
         fun isRequestOrange(b: Int, g: Int, r: Int): Boolean = r > 190 && g > 60 && g < 130 && b < 90 && r - g > 80
 
         fun requestOrangeCount(img: Img): Int {
@@ -671,7 +620,6 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return n
         }
 
-        /** Pixels with min(B, G, R) > 200 (forge request_dot: the white letter of an "N" badge). */
         fun whiteCount(img: Img): Int {
             var n = 0
             val d = img.data
@@ -683,10 +631,8 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
             return n
         }
 
-        /** Request card dots: columns with dot pixels at most this many px apart belong to one dot. */
         const val DOT_GAP = 3
 
-        /** OpenCV's 8-bit BGR2HSV saturation: s = (diff * sdiv[v] + 2^11) >> 12 with sdiv[v] = round(255 * 2^12 / v). */
         private val SDIV = IntArray(256) { if (it == 0) 0 else Math.round((255 shl 12).toDouble() / it).toInt() }
 
         fun saturation(b: Int, g: Int, r: Int): Int {

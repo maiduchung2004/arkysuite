@@ -41,13 +41,10 @@ import io.github.maiduchung2004.arkysuite.core.ui.Palette
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Small helpers to build the screens in code (no layout XML, no Compose: the APK stays small). */
 object Ui {
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun color(ctx: Context, resId: Int): Int = ContextCompat.getColor(ctx, resId)
 
-    /** The soft fills, borders and selections of the current theme, mixed from the base colours of colors.xml
-     *  (core Palette: change a base colour or a mix amount there, never a hex here). */
     fun tones(ctx: Context): Palette.Tones {
         return Palette.tones(Palette.Base(
             bg = color(ctx, R.color.arky_bg), card = color(ctx, R.color.arky_card), fg = color(ctx, R.color.arky_fg),
@@ -56,12 +53,9 @@ object Ui {
         ), isDark(ctx))
     }
 
-    /** True when [ctx] shows the dark theme (the app's own toggle in an activity, the system's in a service). */
     fun isDark(ctx: Context): Boolean =
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    /** Recolours a [card] or [pill] background (also inside a [tappableCard] ripple): [fill], and a 1 dp [line]
-     *  border when given. Fails loudly on any other background instead of doing nothing. */
     fun recolor(v: View, fill: Int, line: Int? = null) {
         val bg = v.background
         val shape = bg as? GradientDrawable ?: (bg as? RippleDrawable)?.getDrawable(0) as? GradientDrawable
@@ -70,7 +64,6 @@ object Ui {
         if (line != null) shape.setStroke(dp(v.context, 1f), line)
     }
 
-    /** Medium weight (sans-serif-medium) for headings and titles: M3 titles use medium, not bold. */
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     fun applyInsets(view: View) {
@@ -82,8 +75,6 @@ object Ui {
         }
     }
 
-    /** Edge to edge for one bar: pads [view] by the [types] insets on the sides asked for, on top of the padding it
-     *  has now (set its own padding first), so the bar draws under the system bar in its own colour. */
     fun padForInsets(view: View, types: Int, left: Boolean = false, top: Boolean = false, right: Boolean = false,
                      bottom: Boolean = false) {
         val base = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
@@ -95,7 +86,6 @@ object Ui {
         }
     }
 
-    /** A vertical page inside a ScrollView that pads itself for the system bars (edge-to-edge on API 35+). */
     fun page(a: Activity): Pair<View, LinearLayout> {
         val scroll = ScrollView(a).apply {
             isFillViewport = true
@@ -118,17 +108,12 @@ object Ui {
         setPadding(0, 0, 0, dp(ctx, 8f))
     }
 
-    /** A section heading ("Tasks", "Limits"...): 17 sp Be Vietnam Pro SemiBold in the primary colour (user choice 18/12:
-     *  coloured, a different typeface and larger than the 12 / 14 / 16 sp text; 18 -> 17 sp with PC 16 -> 15 px, 19/12), above the 14 sp options, with
-     *  24 dp above and 8 dp below it. One style in every tool. */
     fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
         styleSectionHeading(this)
         setPadding(0, dp(ctx, 24f), 0, dp(ctx, 8f))
     }
 
-    /** Section heading: Be Vietnam Pro SemiBold in the primary purple, like PC (Đại ca 18/12). The font ships in
-     *  res/font (OFL, licence in res/raw/license_be_vietnam_pro.txt); if it cannot load, bold sans-serif. */
     fun styleSectionHeading(view: TextView) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         view.typeface = runCatching { ResourcesCompat.getFont(view.context, R.font.be_vietnam_pro_semibold) }.getOrNull()
@@ -136,9 +121,6 @@ object Ui {
         view.setTextColor(color(view.context, R.color.arky_primary))
     }
 
-    /** A [section] heading in a row (room for a note at its end), with an "i" button after it when [onInfo] is
-     *  given. Both heading and button centre on the text midline; negative start margin keeps the visual gap ~6 dp
-     *  while preserving the 48 dp touch target (UX.md §5). */
     fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: (() -> Unit)? = null): LinearLayout =
         row(ctx).apply {
             clipChildren = false
@@ -178,7 +160,6 @@ object Ui {
         return b
     }
 
-    /** The theme's touch ripple as [v]'s background (selectableItemBackground). */
     fun ripple(v: View) {
         val tv = TypedValue()
         if (v.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
@@ -186,7 +167,6 @@ object Ui {
         }
     }
 
-    /** The theme's ripple colour (colorControlHighlight). */
     private fun highlight(ctx: Context): Int {
         val tv = TypedValue()
         return if (ctx.theme.resolveAttribute(android.R.attr.colorControlHighlight, tv, true)) {
@@ -194,8 +174,6 @@ object Ui {
         } else 0x1F000000
     }
 
-    /** The press feedback of a 48 dp icon button: a 40 dp circle centred on the icon (the M3 icon button's state
-     *  layer), drawn inside the button. The borderless ripple spread far past the button and the top bar. */
     private fun circleRipple(v: View) {
         val ctx = v.context
         val mask = InsetDrawable(GradientDrawable().apply {
@@ -205,9 +183,6 @@ object Ui {
         v.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), null, mask)
     }
 
-    /** Makes a [card] tappable: the theme's ripple drawn inside its rounded background, at least 48 dp tall, and
-     *  [actionLabel] (when set) read by TalkBack as what a double tap does ("double tap to View log"); the card's
-     *  own texts are still read. */
     fun tappableCard(card: View, actionLabel: CharSequence?, onClick: () -> Unit) {
         val ctx = card.context
         card.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), card.background, null)
@@ -220,7 +195,6 @@ object Ui {
         }
     }
 
-    /** A 48 dp touch target (Material minimum) around a 22 dp icon; pressed, a 40 dp circle. */
     fun iconBtn(ctx: Context, iconRes: Int, contentDesc: String, tintRes: Int = R.color.arky_fg,
                 onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(iconRes)
@@ -228,7 +202,7 @@ object Ui {
         this.contentDescription = contentDesc
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
-        circleRipple(this)      // first: a background with padding (the mask's inset) replaces the view's padding
+        circleRipple(this)
         val pad = dp(ctx, 13f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
@@ -237,17 +211,15 @@ object Ui {
         setOnClickListener { onClick() }
     }
 
-    /** Negative start margin pulling the 48 dp [infoBtn] close to its label (~6 dp visual gap, UX.md §5). */
     const val INFO_BTN_NEG_START_DP = 10f
 
-    /** A 48 dp touch target (Material minimum) around an 18 dp "i" icon; pressed, a 40 dp circle. */
     fun infoBtn(ctx: Context, onClick: () -> Unit): ImageView = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_info)
         setColorFilter(color(ctx, R.color.arky_muted))
         contentDescription = ctx.getString(R.string.cd_info)
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
-        circleRipple(this)      // first: a background with padding (the mask's inset) replaces the view's padding
+        circleRipple(this)
         val pad = dp(ctx, 15f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
@@ -270,8 +242,6 @@ object Ui {
         }
     }
 
-    /** The underline of a text field, as the theme draws it: arky_muted (>= 3:1 on the card, WCAG 1.4.11),
-     *  arky_primary while focused or pressed. A disabled field keeps arky_muted: the platform drawable dims it. */
     fun fieldTint(ctx: Context): ColorStateList {
         val muted = color(ctx, R.color.arky_muted)
         val active = color(ctx, R.color.arky_primary)
@@ -281,9 +251,6 @@ object Ui {
             intArrayOf(muted, active, active, muted))
     }
 
-    /** A segmented choice (MDC toggle button group, one always picked; Đại ca 18/12): the picked segment has a light
-     *  primary tint (14 % over the card), a 2 dp outline and text in the text colour; the others stay card-coloured
-     *  with a 1 dp border-colour outline and muted text. [onPick] gets the index of a newly picked segment. */
     fun segmented(ctx: Context, labels: List<Int>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
         val group = MaterialButtonToggleGroup(ctx).apply {
             isSingleSelection = true
@@ -296,8 +263,6 @@ object Ui {
                 id = View.generateViewId()
                 setText(res)
                 isAllCaps = false
-                // 8 dp sides (24 dp by default) and up to 2 lines: "Lặp một bàn" fits half of a 360 dp phone at
-                // font scale 1.3 without being cut
                 maxLines = 2
                 setPaddingRelative(dp(ctx, 8f), paddingTop, dp(ctx, 8f), paddingBottom)
                 minHeight = dp(ctx, 48f)
@@ -323,12 +288,10 @@ object Ui {
         gravity = Gravity.CENTER_VERTICAL
     }
 
-    /** A framed box: card colour, 1 dp border, 12 dp corners (UX.md 5), 16 dp at the sides. Its top and bottom
-     *  padding follow the text-in-a-frame rule ([evenTextInsets]). */
     fun card(ctx: Context, bgRes: Int = R.color.arky_card, strokeRes: Int = R.color.arky_border): LinearLayout =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            val p = dp(ctx, 16f)       // M3 / UX.md 5: 16 dp inside a card, 12 dp corners
+            val p = dp(ctx, 16f)
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
                 cornerRadius = dp(ctx, 12f).toFloat()
@@ -338,18 +301,10 @@ object Ui {
             evenTextInsets(this)
         }
 
-    /** Text in a frame (UX.md 5): from the frame to the cap top of the first line and from the last baseline to the
-     *  frame. One value for top and bottom, a multiple of 4; 20 dp is the least a 48 dp touch row at the edge allows
-     *  (its 14 sp label sits ~20 dp from the row's own edges). */
     const val TEXT_INSET_DP = 20f
 
-    /** Trailing icons of a card row (the ! / check permission marks, the open/close chevrons of the permissions card
-     *  and the Advanced row) share one centre column: each sits in the middle of a cell this wide at the row's end
-     *  (UX.md 5). */
     const val END_CELL_DP = 48f
 
-    /** [d] centred in the [END_CELL_DP] cell at a row's end, [heightDp] tall; not read on its own (the row it is in is
-     *  the touch target or carries the state, and says what it does). */
     fun endIcon(ctx: Context, d: Drawable, heightDp: Float = 24f) = ImageView(ctx).apply {
         setImageDrawable(d)
         scaleType = ImageView.ScaleType.CENTER
@@ -357,22 +312,14 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(dp(ctx, END_CELL_DP), dp(ctx, heightDp))
     }
 
-    /** Open/close arrows (permissions card, Advanced row) share one look: the ic_chevron_* pair (24 dp, 2.25 stroke)
-     *  in the muted colour; down = closed (a tap opens), up = open (UX.md 5). */
     fun chevron(open: Boolean) = if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down
     fun chevronTint(ctx: Context) = color(ctx, R.color.arky_muted)
-    /** A [chevron] in the [END_CELL_DP] cell at a row's end. */
     fun chevronIcon(ctx: Context, open: Boolean) =
         endIcon(ctx, ContextCompat.getDrawable(ctx, chevron(open))!!.mutate().apply { setTint(chevronTint(ctx)) })
 
-    /** The "allowed / done" mark (Đại ca chose E, 20/12): a solid ok_green disc with the check knocked out in the card
-     *  colour (white on light, the card's violet on dark), drawn as a shape: a font's check mark looks different on
-     *  every phone. [sizeDp] is the disc; as a view background it fills the view. Passive: never a button. */
     fun okDisc(ctx: Context, sizeDp: Float = 24f): Drawable =
         OkDisc(dp(ctx, sizeDp), color(ctx, R.color.ok_green), color(ctx, R.color.arky_card))
 
-    /** The Material check ((5,12.5) (9.5,17) (19,7.5) on a 24 grid) at 2/3 of the disc, stroke 1/10 of the disc
-     *  (2.4 dp on 24 dp), round ends and corner. */
     private class OkDisc(private val size: Int, fill: Int, knock: Int) : Drawable() {
         private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
         private val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -413,13 +360,8 @@ object Ui {
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    /** End padding of a full-width button whose [iconDp] end icon sits in the [END_CELL_DP] cell. */
     fun endCellPadding(ctx: Context, iconDp: Float = 24f) = dp(ctx, (END_CELL_DP - iconDp) / 2)
 
-    /** The text an edge child of a card is measured on, or null when that edge is a control (a filled or outlined
-     *  button, a field, a checkbox or switch: the card keeps 16 dp there). A row counts as text when it holds no such
-     *  control; its text is its first TextView without a background (a pill, the ! ring or a step circle sits beside
-     *  the text, it is not the text). A button drawn as plain text (no fill, no outline: Advanced, Risk notice) is text. */
     private fun edgeText(v: View): TextView? = when (v) {
         is android.widget.EditText, is android.widget.CompoundButton -> null
         is MaterialButton -> v.takeIf { textLike(it) }
@@ -453,14 +395,6 @@ object Ui {
         return null
     }
 
-    /** Sets [card]'s top and bottom padding so that the first line of its first child and the last line of its last
-     *  child sit [TEXT_INSET_DP] from the frame, measured on the laid-out letters ([edgeText]): a TextView's box does
-     *  not show where they are (font padding, line spacing, view padding, and the extra room a 48 dp touch row leaves
-     *  around its label all differ). A padding never goes below 0: a 48 dp row then reaches into it and keeps its whole
-     *  touch target. An edge that is a control keeps 16 dp, and so does a badge beside the edge text (a view with its own
-     *  background that is not tapped: the step number circle, a status pill). Checked after each layout, before the card is drawn: a new
-     *  padding skips that frame and lays the card out again (a layout listener cannot do it: a layout asked for from
-     *  there is dropped). */
     private fun evenTextInsets(card: ViewGroup) {
         val inset = dp(card.context, TEXT_INSET_DP)
         val base = dp(card.context, 16f)
@@ -479,7 +413,6 @@ object Ui {
             for (i in idx) card.getChildAt(i).takeIf { it.visibility != View.GONE }?.let { return it }
             return null
         }
-        // a badge beside the edge text (step number circle, status pill) is not text: it keeps the 16 dp side padding
         fun badges(v: View, out: MutableList<View>) {
             if (v.visibility == View.GONE) return
             if (v is ViewGroup) for (i in 0 until v.childCount) badges(v.getChildAt(i), out)
@@ -494,7 +427,7 @@ object Ui {
             var padBottom = base
             val contentBottom = card.height - card.paddingBottom
             top?.layout?.let { l ->
-                top.paint.getTextBounds("H", 0, 1, bounds)   // bounds.top = -cap height
+                top.paint.getTextBounds("H", 0, 1, bounds)
                 val capTop = yIn(top) + top.totalPaddingTop + l.getLineBaseline(0) + bounds.top
                 padTop = maxOf(0, inset - (capTop - card.paddingTop))
                 mutableListOf<View>().also { badges(first, it) }.forEach { b ->
@@ -508,14 +441,12 @@ object Ui {
                     padBottom = maxOf(padBottom, base - (contentBottom - (yIn(b) + b.height)))
                 }
             }
-            // the next layout finds the same values (they do not depend on the padding) and draws
             if (padTop == card.paddingTop && padBottom == card.paddingBottom) true
             else {
                 card.setPadding(card.paddingLeft, padTop, card.paddingRight, padBottom)
                 false
             }
         }
-        // on the window's observer only while the card is on screen, so a card a redraw dropped leaves nothing behind
         card.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnPreDrawListener(check)
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(check)
@@ -543,7 +474,6 @@ object Ui {
     }
 }
 
-/** Actions shared by the main screen and the Settings screen. */
 object Screens {
     private val sharing = AtomicBoolean(false)
 
@@ -554,15 +484,11 @@ object Screens {
     fun showRisk(a: Activity) {
         AlertDialog.Builder(a)
             .setTitle(R.string.risk_title)
-            // getText, not getString: keeps the <b> key phrases of risk_body
             .setMessage(TextUtils.concat(a.getText(R.string.risk_short), "\n\n", a.getText(R.string.risk_body)))
             .setPositiveButton(R.string.btn_ok, null)
             .show()
     }
 
-    /** Zips one run ([runId] null = history.csv only) on a background thread (it can hold many JPEGs), then calls
-     *  [then] on the UI thread with the zip (null = nothing to zip), unless the screen is gone. A second call while
-     *  zipping only says so (a short message). */
     fun zipRunAsync(a: Activity, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE,
                     then: (File?) -> Unit) {
         if (!sharing.compareAndSet(false, true)) {
@@ -577,8 +503,6 @@ object Screens {
         }, "arkysuite-zip").apply { isDaemon = true }.start()
     }
 
-    /** Zips one run on the calling (background) thread, waiting while a share or another zip is being made (each
-     *  zip rewrites diag/share/). The failure is kept, so a report can say why it has no file. */
     fun zipRunBlocking(ctx: Context, runId: String?, includePictures: Boolean = true,
                        maxBytes: Long = Long.MAX_VALUE): Result<File?> {
         while (!sharing.compareAndSet(false, true)) Thread.sleep(100)
@@ -586,10 +510,8 @@ object Screens {
         finally { sharing.set(false) }
     }
 
-    /** The content:// URI of a zip in diag/ for another app (FileProvider; Uri.fromFile fails on Gmail). */
     fun zipUri(ctx: Context, zip: File): Uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", zip)
 
-    /** Zips run [runId] (the Log tab's run), then opens the share sheet. */
     fun shareRun(a: Activity, runId: String) {
         zipRunAsync(a, runId) { zip ->
             if (zip == null) {

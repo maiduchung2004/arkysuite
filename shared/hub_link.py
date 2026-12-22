@@ -18,15 +18,13 @@ import tkinter as tk
 from ctypes import wintypes
 
 
-GONE_WAIT = 100         # giây: cửa sổ chung đã mất mà tool chưa đóng xong (Secret Shop cần tới 87 giây) thì thoát luôn
+GONE_WAIT = 100
 
 APP_ID = 'Arkysuite'
-VERSION = '1.9.0'       # số phiên bản của cả Arkysuite; bản phát hành có tag v<VERSION>: tăng số này trước mỗi lần phát hành
-# Cửa sổ chung 16:9 (2/3 màn hình 1920×1080, bằng cỡ mặc định của cửa sổ game), px ở tỉ lệ 100 %: danh sách tool rộng MENU_W
-# bên trái, phần còn lại là cỡ chung, cố định của mọi tool, nên chuyển tool không đổi cỡ cửa sổ
+VERSION = '1.9.0'
 WINDOW_SIZE, MENU_W = (1280, 720), 184
 TOOL_SIZE = (WINDOW_SIZE[0] - MENU_W, WINDOW_SIZE[1])
-PINNED = 'E7ToolsTopmostBefore'      # dấu trên cửa sổ game: trước khi tool đầu tiên ghim, nó không (1) / có (2) "luôn trên cùng"
+PINNED = 'E7ToolsTopmostBefore'
 
 
 def remember_topmost(hwnd, topmost):
@@ -40,7 +38,7 @@ def topmost_before(hwnd):
     return {1: False, 2: True}.get(ctypes.windll.user32.RemovePropW(wintypes.HWND(hwnd), PINNED))
 
 
-_MUTEXES = []           # handle mutex của single_instance: giữ tới khi thoát chương trình
+_MUTEXES = []
 
 
 def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True, front=True, on_fail=None):
@@ -54,7 +52,7 @@ def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True,
     kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     mutex = kernel32.CreateMutexW(None, False, name)
-    if ctypes.get_last_error() != 183:              # ERROR_ALREADY_EXISTS
+    if ctypes.get_last_error() != 183:
         if not mutex:
             return on_fail
         _MUTEXES.append(mutex)
@@ -74,13 +72,13 @@ def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True,
             if owner.value == pid or (visible_only and not user32.IsWindowVisible(hwnd)):
                 return True
             found.append(hwnd)
-            return False                            # dừng ở cửa sổ đầu tiên
+            return False
         try:
             user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(check), 0)
         except (OSError, ctypes.ArgumentError):
             pass
         for hwnd in found:
-            user32.ShowWindow(hwnd, 9)              # SW_RESTORE
+            user32.ShowWindow(hwnd, 9)
             user32.SetForegroundWindow(hwnd)
     return None
 
@@ -91,7 +89,7 @@ def use_logo(root, folder):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
         root.iconbitmap(default=os.path.join(folder, 'assets', 'arkysuite.ico'))
     except (OSError, AttributeError, tk.TclError):
-        pass                                        # thiếu file logo: dùng biểu tượng mặc định
+        pass
 
 
 def keep_awake(root):
@@ -101,7 +99,7 @@ def keep_awake(root):
     hwnd = root.winfo_id()
 
     def beat():
-        while ctypes.windll.user32.PostMessageW(hwnd, 0, 0, 0):         # cửa sổ đã đóng thì trả về 0
+        while ctypes.windll.user32.PostMessageW(hwnd, 0, 0, 0):
             time.sleep(0.1)
     threading.Thread(target=beat, daemon=True).start()
 
@@ -117,21 +115,20 @@ class EmbeddedRoot(tk.Tk):
 
     def __init__(self, frame, theme):
         super().__init__(use=frame)
-        use_logo(self, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))        # tool nằm trong thư mục của cửa sổ chung
-        self.theme, self.on_theme = theme, lambda value: None       # tool gán on_theme để đổi màu theo cửa sổ chung
-        self.language = os.environ.get('ARKYSUITE_LANGUAGE')        # ngôn ngữ chung; tool gán on_language để đổi theo
+        use_logo(self, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.theme, self.on_theme = theme, lambda value: None
+        self.language = os.environ.get('ARKYSUITE_LANGUAGE')
         self.on_language = lambda value: None
         self.sound, self.on_sound = _env_bool('ARKYSUITE_SOUND'), lambda value: None
         self.pin_game, self.on_pin_game = _env_bool('ARKYSUITE_PIN_GAME'), lambda value: None
         self.topmost, self.on_topmost = _env_bool('ARKYSUITE_TOPMOST'), lambda value: None
-        self.blocked, self.gone = None, False                       # tên tool khác đang tự bấm vào game; cửa sổ chung đã mất
+        self.blocked, self.gone = None, False
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
-        self.after(1, lambda: self.report(ready=True))              # chạy khi tool đã dựng xong giao diện
+        self.after(1, lambda: self.report(ready=True))
         self._poll()
         keep_awake(self)
 
-    # ------------------------------------------------------------ nói chuyện với cửa sổ chung
     def report(self, **state):
         """Báo trạng thái; chỉ gửi những mục đã đổi so với lần trước."""
         changed = {k: v for k, v in state.items() if k not in self._sent or self._sent[k] != v}
@@ -144,7 +141,7 @@ class EmbeddedRoot(tk.Tk):
         try:
             os.write(1, (json.dumps(message) + '\n').encode())
         except OSError:
-            pass                                    # cửa sổ chung đã tắt
+            pass
 
     def _read(self):
         rest, data = b'', b' '
@@ -156,7 +153,6 @@ class EmbeddedRoot(tk.Tk):
             *lines, rest = (rest + data).split(b'\n')
             for line in lines:
                 self._inbox.put(json.loads(line))
-        # Cửa sổ chung đã tắt, có thể là tắt đột ngột: đóng như khi người dùng bấm đóng, không để tool chạy tiếp mà không ai thấy
         self._inbox.put({'close': True, 'gone': True})
         time.sleep(GONE_WAIT)
         os._exit(1)
@@ -185,12 +181,11 @@ class EmbeddedRoot(tk.Tk):
                 import usage_stats
                 usage_stats.cancel_pending()
             if message.get('close'):
-                self.gone = 'gone' in message           # không còn ai để hỏi lại
+                self.gone = 'gone' in message
                 if self._on_close() is False:
                     self._send({'stay': True})
-                return                              # tool có thể đã đóng: không đụng tới cửa sổ nữa
+                return
 
-    # ------------------------------------------------------------ lệnh cửa sổ
     def _outer(self):
         rect = wintypes.RECT()
         ctypes.windll.user32.GetWindowRect(ctypes.windll.user32.GetAncestor(self.winfo_id(), 2), ctypes.byref(rect))
@@ -208,7 +203,7 @@ class EmbeddedRoot(tk.Tk):
     def deiconify(self):
         self.report(hidden=False)
 
-    def geometry(self, value=None):                 # cửa sổ chung tự nhớ vị trí và theo cỡ của tool
+    def geometry(self, value=None):
         return super().geometry() if value is None else None
 
     def title(self, string=None):

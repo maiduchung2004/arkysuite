@@ -24,22 +24,22 @@ sys.path.insert(0, TOOL)
 REPO_TESTS = os.path.join(os.path.dirname(TOOL), 'tests')
 if REPO_TESTS not in sys.path:
     sys.path.append(REPO_TESTS)
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
+sys.stdout.reconfigure(encoding='utf-8')
 
 TMP = tempfile.mkdtemp(prefix='arb_test_')
 atexit.register(shutil.rmtree, TMP, ignore_errors=True)
-os.environ['LOCALAPPDATA'] = os.path.join(TMP, 'localappdata')     # không đọc / ghi cài đặt thật của cửa sổ chung
+os.environ['LOCALAPPDATA'] = os.path.join(TMP, 'localappdata')
 DATA = os.path.join(TMP, 'data')
 LOGS = os.path.join(DATA, 'logs')
 SETTINGS = os.path.join(TMP, 'settings.json')
 
 import arb  # noqa: E402
-import adb_game  # noqa: E402  (arb -> i18n đã thêm shared/ vào sys.path)
+import adb_game  # noqa: E402
 
 arb.SETTINGS, arb.LOGS = SETTINGS, LOGS
 arb.HISTORY = os.path.join(LOGS, 'history.csv')
 arb.DIAG = os.path.join(LOGS, 'diag')
-arb.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
+arb.GameWindow.find = lambda self: False
 
 
 def _no_adb_server(serial, service, timeout=10.0):
@@ -50,8 +50,8 @@ adb_game.adb_open = _no_adb_server
 adb_game.listening_pids = lambda: {}
 adb_game.port_open = lambda serial, timeout=0.1: False
 adb_game.detect_emulators = lambda processes=None: []
-SOUNDS = []                                   # play_sound(ok) của các lần chạy xong (không phát tiếng thật)
-ATTENTION = []                                # attention(hwnd, sound): mỗi lần gọi người dùng ghi `sound` (không nháy, không kêu)
+SOUNDS = []
+ATTENTION = []
 
 
 def setup_app():

@@ -13,11 +13,9 @@ import tkinter as tk
 
 folder, sys.argv = sys.argv[1], ['app.py', *sys.argv[2:]]
 key, TMP = os.path.basename(folder), os.environ['HUB_TEST_DIR']
-# Thư mục tạm của tool (vd ss_test_ của _common) nằm trong HUB_TEST_DIR, thư mục test cha tự xoá: test cha giết
-# tiến trình này nên atexit không kịp dọn, trước đây mỗi lần chạy bộ hub để lại 2 thư mục trong %TEMP%
 tempfile.tempdir = TMP
 sys.path[:0] = [folder, os.path.join(folder, 'tests')]
-if key == 'auto-labyrinth':     # laby.DATA (cài đặt, logs/) đọc biến này lúc nhập: đặt trước khi nhập app, không thì ghi vào %LOCALAPPDATA% thật
+if key == 'auto-labyrinth':
     os.environ['ARKYSUITE_DATA'] = os.path.join(TMP, 'labyrinth_data')
 import app  # noqa: E402
 
@@ -25,7 +23,7 @@ apps = []
 real_top = tk.Toplevel.__init__
 
 
-def faint(self, *args, **kw):           # cửa sổ con gần như trong suốt: không làm phiền người đang dùng máy
+def faint(self, *args, **kw):
     real_top(self, *args, **kw)
     self.attributes('-alpha', 0.01)
 
@@ -53,11 +51,11 @@ def read_text(path):
 
 
 def follow(a):
-    faulthandler.dump_traceback_later(8)                        # giao diện treo quá 8 giây: ghi ra log chỗ đang kẹt
+    faulthandler.dump_traceback_later(8)
     path = os.path.join(TMP, key + '.cmd')
     if os.path.exists(path):
         code = patient(lambda: read_text(path))
-        patient(lambda: os.remove(path))                        # xoá xong mới chạy: không bao giờ chạy một lệnh hai lần
+        patient(lambda: os.remove(path))
         scope = {'a': a, 'app': app, 'tk': tk}
         try:
             exec(code, scope)
@@ -96,7 +94,7 @@ if key == 'secret-shop':
             pass
 
         def stop(self):
-            self.left = 8                   # còn 8 lần hỏi (khoảng 1,6 giây) mới xong việc dở
+            self.left = 8
 
         def is_alive(self):
             if self.left is not None:
@@ -110,9 +108,6 @@ elif key == 'auto-repeat-battle':
     arb.SETTINGS, app.LOGS = os.path.join(TMP, 'repeat_settings.json'), os.path.join(TMP, 'repeat_logs')
     arb.HISTORY = os.path.join(app.LOGS, 'history.csv')
     arb.GameWindow.find = lambda self: False
-    # Không dò / kết nối giả lập thật (như tests/_common.py của tool): app.py đã nhập sẵn detect_emulators, nên thay cả tên
-    # trong app. Trước đây giả lập thật đang mở thì tool chọn nguồn giả lập, AdbGame.find chạy `HD-Adb devices` và bật adb
-    # server thật của BlueStacks
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 
@@ -148,7 +143,6 @@ elif key == 'auto-repeat-battle':
 elif key == 'idle-forge':
     import adb_game
     import forge
-    # Không dò / kết nối giả lập thật (như Auto Repeat Battle ở trên): đặt trước mọi thứ khác của nhánh này
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 
@@ -188,8 +182,6 @@ elif key == 'auto-labyrinth':
     import adb_game
     import emu_source
     import laby
-    # Không dò / kết nối giả lập thật, không đổi cấu hình BlueStacks, không mở lại cửa sổ giả lập (như tests/_common.py của
-    # tool): app / laby / emu_source đã nhập sẵn tên từ adb_game, nên thay cả tên trong các module đó
     app.detect_emulators = emu_source.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 

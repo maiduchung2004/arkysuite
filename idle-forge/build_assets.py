@@ -21,58 +21,42 @@ from forge import (ASSETS, BASE_H, BASE_W, DIGIT_CHARS, DIGIT_W, ROOT, digit_ink
                    imwrite)
 
 CALIB = os.path.join(ROOT, 'calib')
-NATIVE = 'epic_seven_1.0.1053'      # ảnh gốc theo phiên bản game (CALIB.md mục 4): BlueStacks 13/12 và Steam 13/12
-NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')     # 4 cỡ cửa sổ của bộ Steam (tests/test_multiscale.py)
+NATIVE = 'epic_seven_1.0.1053'
+NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
 N = NATIVE + '/'
-R = 'regressions/'  # ảnh cũ / không chuẩn ở đúng cỡ thật (Challenge 12/12 1280x720, ảnh điện thoại) và các bản ghi rec_*
+R = 'regressions/'
 
-# tên mẫu: (ảnh nguồn, (x0, y0, x1, y1) trên khung chuẩn)
 CROPS = {
-    'title': (N + 'main_960x540.png', (51, 12, 215, 38)),                 # chữ "Artena's Idle Forge" góc trên trái
-    'crafting_label': (N + 'main_960x540.png', (233, 464, 313, 484)),     # nhãn "Crafting Info" ở đáy màn Rèn
-    'upgrade_header': (N + 'upgrade_affordable_960x540.png', (437, 204, 517, 229)),  # chữ "Upgrade" đầu bảng Upgrade
-    # popup Storage kho đầy lưới 12 món (BlueStacks 17/12, Lv. 70)
-    'tap_close': (N + 'storage_full_many_items_960x540.png', (434, 510, 524, 530)),  # dòng "Tap to close." dưới popup
-    'storage_title': (N + 'storage_full_many_items_960x540.png', (442, 65, 517, 90)),  # tiêu đề popup "Storage"
-    'sell_all': (N + 'storage_full_many_items_960x540.png', (442, 452, 522, 482)),     # chữ "Sell All" trên nút
-    'levelup_title': (N + 'level_up_960x540.png', (407, 102, 552, 132)),  # popup "Forge Level Up"
-    'crafting_title': (N + 'crafting_info_960x540.png', (437, 113, 524, 135)),  # popup "Crafting Info"
-    'request_tab': (N + 'request_daily_all_complete_960x540.png', (332, 78, 431, 100)),  # tab "Daily Delivery" (popup Request)
-    # chữ "Complete" trên nhãn xanh của thẻ 1 (popup Request, mọi thẻ đã nhận): BlueStacks 1920x1080 (thu đúng x0.5),
-    # khớp đều hơn trên các cỡ khác so với ảnh 960x540 (bộ đủ 15 cỡ 17/12; cắt ra giống từng điểm ảnh với ảnh 13/12 cũ)
+    'title': (N + 'main_960x540.png', (51, 12, 215, 38)),
+    'crafting_label': (N + 'main_960x540.png', (233, 464, 313, 484)),
+    'upgrade_header': (N + 'upgrade_affordable_960x540.png', (437, 204, 517, 229)),
+    'tap_close': (N + 'storage_full_many_items_960x540.png', (434, 510, 524, 530)),
+    'storage_title': (N + 'storage_full_many_items_960x540.png', (442, 65, 517, 90)),
+    'sell_all': (N + 'storage_full_many_items_960x540.png', (442, 452, 522, 482)),
+    'levelup_title': (N + 'level_up_960x540.png', (407, 102, 552, 132)),
+    'crafting_title': (N + 'crafting_info_960x540.png', (437, 113, 524, 135)),
+    'request_tab': (N + 'request_daily_all_complete_960x540.png', (332, 78, 431, 100)),
     'request_complete': (N + 'request_daily_all_complete_1920x1080.png', (141, 259, 225, 278)),
-    # nửa trái dòng chân popup Request "The Daily Delivery list resets daily" (banner phần thưởng sau khi nhận che hai tab
-    # nhưng không che dòng này): BlueStacks 1920x1080 (thu đúng x0.5)
     'request_footer': (N + 'request_daily_locked_1920x1080.png', (302, 428, 520, 447)),
-    'challenge_title': (N + 'challenge_popup_960x540.png', (412, 113, 548, 134)),  # "Promotion Rewards" (popup Challenge)
-    # cái đe hồng giữa màn mở đầu Challenge (đe + búa, trước / xen giữa đếm ngược 3-2-1); búa bay quanh nên không lấy
+    'challenge_title': (N + 'challenge_popup_960x540.png', (412, 113, 548, 134)),
     'challenge_intro': (N + 'challenge_intro_1440x1080.png', (450, 272, 504, 302)),
-    # huy hiệu đỏ "Full" trên ô kho
     'full_badge': (R + 'main_n_badges_storage_full_fever_ready_1280x720.png', (661, 428, 739, 452)),
-    'fever_100': (R + 'rec_b_6336_1280x720.png', (743, 487, 807, 507)),   # chữ "100%" trên vòng FEVER (chưa có ảnh gốc)
-    'price_arrow': (R + 'upgrade_affordable_2_1280x720.png', (139, 447, 161, 475)),  # mũi tên cam trên nút giá (thẻ mua được; mũi tên nhạt nhất, khớp mũi tên mờ tốt hơn)
-    'retry_button': (R + 'challenge_battle_2_1280x720.png', (61, 459, 121, 524)),  # nút tròn "Retry" góc dưới trái màn Challenge
-    'failed_title': (R + 'challenge_failed_1280x720.png', (584, 137, 695, 177)),   # chữ "Failed" của "Promotion Challenge Failed"
-    'success_title': (R + 'challenge_success_1280x720.png', (576, 137, 715, 177)),  # chữ "Success" của "Promotion Challenge Success"
-    'upgrade_button': (N + 'main_960x540.png', (18, 340, 80, 380)),       # nửa dưới nút Upgrade + chữ (bản Android dò cột trái)
-    'mission_word': (N + 'main_960x540.png', (791, 57, 827, 71)),         # chữ "Mission" trên thẻ Mission (bản Android dò mép phải)
-    # bảng Upgrade (Vision.upgrades_left, BlueStacks 1920x1080 thu đúng x0.5): đồng xu bạc đầu trái nút giá (thẻ có giá,
-    # vàng hay đỏ), ổ khoá trắng của thẻ "Unlocks at Lv. N", chữ "Complete" của thẻ "Upgrade Complete"
+    'fever_100': (R + 'rec_b_6336_1280x720.png', (743, 487, 807, 507)),
+    'price_arrow': (R + 'upgrade_affordable_2_1280x720.png', (139, 447, 161, 475)),
+    'retry_button': (R + 'challenge_battle_2_1280x720.png', (61, 459, 121, 524)),
+    'failed_title': (R + 'challenge_failed_1280x720.png', (584, 137, 695, 177)),
+    'success_title': (R + 'challenge_success_1280x720.png', (576, 137, 715, 177)),
+    'upgrade_button': (N + 'main_960x540.png', (18, 340, 80, 380)),
+    'mission_word': (N + 'main_960x540.png', (791, 57, 827, 71)),
     'price_coin': (N + 'upgrade_affordable_1920x1080.png', (54, 460, 78, 484)),
     'upgrade_lock': (N + 'upgrade_all_locked_1920x1080.png', (59, 461, 77, 479)),
     'upgrade_complete': (N + 'upgrade_locked_complete_1920x1080.png', (852, 462, 908, 480)),
-    # chữ "Promotion Challenge again?" của hộp thoại hỏi lại sau Retry (Vision.retry_confirm): ảnh 2340x1080 giữ tỉ lệ
-    # (1170x540, cột giữa dời c = 105); chưa có ảnh 16:9 của hộp thoại, có thì cắt lại từ ảnh 16:9
     'retry_ask': (N + 'challenge_retry_confirm_2340x1080.png', (571, 234, 759, 254)),
 }
 
-# Mẫu chỉ bản Android dùng (dò vị trí cột nút trái / mép phải trên màn điện thoại rộng hơn 16:9); forge.py không đọc
 ANDROID_ONLY = ('upgrade_button', 'mission_word')
 
 
-# Mẫu chữ số của dòng "N/cap" trên ô kho (assets/storage_digits.png): ảnh nguồn -> chữ trên dòng đó. Ảnh giữ tỉ lệ khi
-# thu về cao BASE_H (điện thoại 2400x1080 -> 1200x540: nhóm giữa dời (rộng - BASE_W) // 2), để có mẫu của cả PC lẫn điện
-# thoại. Cỡ 1440x810 của NATIVE không đưa vào mẫu: tests/test_multiscale.py đọc nó như ảnh chưa học.
 DIGIT_SOURCES = {
     R + 'rec_b_0000_1280x720.png': '551/560', R + 'rec_b_0700_1280x720.png': '71/560',
     R + 'rec_b_1400_1280x720.png': '167/605', R + 'rec_b_2100_1280x720.png': '263/605',

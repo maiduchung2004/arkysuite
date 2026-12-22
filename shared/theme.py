@@ -6,8 +6,6 @@ Các màu còn lại (hover, viền nút đang rê, chữ mờ khi tắt, chú t
 pha một hằng số, nên đổi một màu gốc thì mọi chỗ dùng nó đổi theo. Tím + mù tạt: Đại ca chọn 18/12.
 """
 
-# Màu gốc của mỗi giao diện (tên như bản Android). primary: tiêu đề, nút chính, link, ô tích, công tắc, tab đang chọn;
-# accent (mù tạt): màu nhấn duy nhất còn lại (nút Start, cảnh báo). bar: thanh trên/menu; card: thẻ, nút thường.
 BASE = {
     'light': {'bg': '#f5f3fc', 'bar': '#eae6f8', 'card': '#ffffff', 'border': '#cbc5e3', 'fg': '#1c1640', 'muted': '#615b84',
               'primary': '#5b3dbf', 'on_primary': '#ffffff', 'accent': '#d9a846', 'on_accent': '#1c1640',
@@ -17,13 +15,12 @@ BASE = {
              'warn': '#d9a846', 'ok': '#81d8a5', 'err': '#ff8d93'},
 }
 
-# Tỉ lệ pha (0 = giữ màu đầu, 1 = thành màu sau), sáng / tối
-HOVER = {'light': 0.14, 'dark': 0.12}          # nền khi rê chuột: thẻ pha màu chính
-PRIMARY_HOVER = {'light': 0.18, 'dark': 0.25}  # nút màu chính khi rê: tối hơn (sáng) / sáng hơn (tối)
-ACCENT_HOVER = {'light': 0.08, 'dark': 0.15}   # nút Start khi rê
-DISABLED = 0.45                                # chữ của thứ đang tắt: chữ phụ pha về màu thẻ
-MENU_HOVER = {'light': 0.08, 'dark': 0.14}     # mục menu của cửa sổ chung khi rê: thanh menu pha màu chính
-SLOT = 0.08                                    # nền ô pre-ban của Draft Helper (chỉ giao diện sáng)
+HOVER = {'light': 0.14, 'dark': 0.12}
+PRIMARY_HOVER = {'light': 0.18, 'dark': 0.25}
+ACCENT_HOVER = {'light': 0.08, 'dark': 0.15}
+DISABLED = 0.45
+MENU_HOVER = {'light': 0.08, 'dark': 0.14}
+SLOT = 0.08
 
 
 def _mix(a, b, t):
@@ -36,8 +33,8 @@ def _roles(theme):
     """Tên màu mà ui_style và các tool dùng, lấy từ BASE. panel: nền nút và thẻ trong; card: nền thẻ ngoài (giao diện
     tối dùng màu thanh để thẻ thấp hơn nút một bậc)."""
     b, dark = BASE[theme], theme == 'dark'
-    away = '#ffffff' if dark else '#000000'    # rê chuột: sáng lên ở giao diện tối, tối đi ở giao diện sáng
-    tip = BASE['dark']                         # chú thích: cùng một màu tối ở cả hai giao diện (đổi card/primary tối là đổi cả nó)
+    away = '#ffffff' if dark else '#000000'
+    tip = BASE['dark']
     return {'bg': b['bg'], 'panel': b['card'], 'card': b['bar'] if dark else b['card'],
             'hover': _mix(b['card'], b['primary'], HOVER[theme]), 'fg': b['fg'], 'muted': b['muted'],
             'disabled': _mix(b['muted'], b['card'], DISABLED), 'border': b['border'],
@@ -48,8 +45,6 @@ def _roles(theme):
             'slot': None if dark else _mix(b['card'], b['primary'], SLOT)}
 
 
-# gold: chỉ nút chính (Start); accent (màu chính): thứ bấm được, công tắc, ô tích, tab đang chọn, thanh tiến độ, viền focus.
-# tip_bg / tip_fg: chú thích khi rê chuột (ui_style.Tip). slot: nền ô pre-ban của Draft Helper (None = màu mặc định).
 PALETTES = {theme: _roles(theme) for theme in BASE}
 
 _HUB_KEYS = ('bg', 'fg', 'muted', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg', 'panel')

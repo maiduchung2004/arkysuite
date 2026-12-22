@@ -29,20 +29,20 @@ import support  # noqa: E402
 import theme  # noqa: E402
 from fakes import sandbox_report  # noqa: E402
 
-USER = 'Nguyễn Văn An'                          # tên người dùng Windows giả, có chữ ngoài ASCII
+USER = 'Nguyễn Văn An'
 PROFILE = 'C:\\Users\\' + USER
-SHORT = 'C:\\Users\\NGUYNV~1'                    # dạng 8.3 giả của PROFILE
+SHORT = 'C:\\Users\\NGUYNV~1'
 LOCAL = PROFILE + '\\AppData\\Local'
 PC = 'DESKTOP-K7Q2ZX'
-APP = LOCAL + '\\Programs\\Arkysuite'            # thư mục cài giả (nằm trong thư mục người dùng: quy tắc a trước b)
+APP = LOCAL + '\\Programs\\Arkysuite'
 SPEC_KEYS = {'title_bug', 'title_idea', 'intro_idea', 'old_version', 'download', 'summary', 'what', 'what_hint', 'idea_box',
              'attach', 'attach_note', 'details_show', 'details_hide', 'file_pictures', 'file_drafts', 'file_busy', 'contact',
              'private_note', 'private_note_idea', 'send', 'send_again', 'cancel', 'sending', 'uploading', 'need_summary',
              'need_idea', 'sent', 'sent_note', 'copy_id', 'copied', 'close', 'github_bug', 'github_idea', 'ask_error'}
 
 
-TOOL = theme.PALETTES      # Skin.colors của các tool
-HUB = theme.HUB_PALETTES   # bảng màu của cửa sổ chung
+TOOL = theme.PALETTES
+HUB = theme.HUB_PALETTES
 THEMES = [('tool dark', TOOL['dark']), ('tool light', TOOL['light']), ('hub dark', HUB['dark']), ('hub light', HUB['light'])]
 
 
@@ -67,7 +67,7 @@ def press(widget, key):
     script = widget.bind(key)
     assert script, key
     script = re.sub(r'%(.)', lambda m: str(widget) if m.group(1) == 'W' else '0', script)
-    widget.tk.eval('foreach _ 1 {' + script + '}')        # vòng một lần: 'break' của binding (return 'break') hợp lệ
+    widget.tk.eval('foreach _ 1 {' + script + '}')
 
 
 def slot(body, widget):
@@ -115,7 +115,6 @@ class Fake(unittest.TestCase):
         self.assertEqual(self.started, [], 'có chương trình được chạy')
 
 
-# ------------------------------------------------------------ che thông tin cá nhân
 class ScrubTest(Fake):
     def check(self, pairs, names=()):
         for given, want in pairs:
@@ -132,22 +131,22 @@ class ScrubTest(Fake):
             (LOCAL.replace('\\', '/') + '/Arkysuite/logs', '<data>/logs'),
             (SHORT + '\\AppData\\Local\\Arkysuite\\logs\\a.log', '<data>\\logs\\a.log'),
             (json.dumps(LOCAL + '\\Arkysuite\\settings.json'), json.dumps('<data>\\settings.json')),
-            (LOCAL + '\\ArkysuiteOld\\x', '%USERPROFILE%\\AppData\\Local\\ArkysuiteOld\\x'),     # tên thư mục còn tiếp
+            (LOCAL + '\\ArkysuiteOld\\x', '%USERPROFILE%\\AppData\\Local\\ArkysuiteOld\\x'),
         ])
 
     def test_b_user_folder_in_every_spelling(self):
         self.check([
             (PROFILE + '\\Documents\\a.txt', '%USERPROFILE%\\Documents\\a.txt'),
-            ('C:\\USERS\\NGUYỄN VĂN AN\\Desktop', '%USERPROFILE%\\Desktop'),            # không phân biệt hoa thường
+            ('C:\\USERS\\NGUYỄN VĂN AN\\Desktop', '%USERPROFILE%\\Desktop'),
             ('c:/users/nguyễn văn an/desktop', '%USERPROFILE%/desktop'),
-            (PROFILE.replace('\\', '\\\\') + '\\\\x.py', '%USERPROFILE%\\\\x.py'),       # '\' đôi (repr, chuỗi JSON)
-            (SHORT + '\\AppData\\Local\\Temp\\x', '%USERPROFILE%\\AppData\\Local\\Temp\\x'),    # dạng 8.3
-            (json.dumps(PROFILE + '\\Documents'), json.dumps('%USERPROFILE%\\Documents')),     # \uXXXX của JSON
+            (PROFILE.replace('\\', '\\\\') + '\\\\x.py', '%USERPROFILE%\\\\x.py'),
+            (SHORT + '\\AppData\\Local\\Temp\\x', '%USERPROFILE%\\AppData\\Local\\Temp\\x'),
+            (json.dumps(PROFILE + '\\Documents'), json.dumps('%USERPROFILE%\\Documents')),
             ('file:///' + urllib.parse.quote(PROFILE.replace('\\', '/') + '/Desktop/x.png', safe=':/'),
              'file:///%USERPROFILE%/Desktop/x.png'),
-            (PROFILE + 'h\\x', 'C:\\Users\\<user>\\x'),            # thư mục người khác tên dài hơn: không thành %USERPROFILE%h
+            (PROFILE + 'h\\x', 'C:\\Users\\<user>\\x'),
         ])
-        self.assertIn('\\u1ec5', json.dumps(PROFILE))              # đúng là có \uXXXX trong mẫu thử
+        self.assertIn('\\u1ec5', json.dumps(PROFILE))
 
     def test_c_other_users(self):
         self.check([
@@ -169,10 +168,10 @@ class ScrubTest(Fake):
             self.check([('minh said hi', '<user> said hi'), ('Minhanh said hi', 'Minhanh said hi'),
                         ('C:\\Users\\minh\\x', '%USERPROFILE%\\x')])
         with mock.patch.dict(os.environ, USERNAME='Administrator', USERPROFILE='C:\\Users\\Administrator'):
-            self.check([('Run as Administrator', 'Run as Administrator'),          # tên chung chung: chỉ che đường dẫn
+            self.check([('Run as Administrator', 'Run as Administrator'),
                         ('C:\\Users\\Administrator\\x', '%USERPROFILE%\\x')])
         with mock.patch.dict(os.environ, USERNAME='An', USERPROFILE='C:\\Users\\An', COMPUTERNAME='PC'):
-            self.check([('An apple on the PC', 'An apple on the PC')])              # dưới 3 ký tự: không che chữ
+            self.check([('An apple on the PC', 'An apple on the PC')])
 
     def test_e_players_and_devices(self):
         self.check([('player Kise id 123456789 won', 'player <player> id <player> won'),
@@ -183,7 +182,7 @@ class ScrubTest(Fake):
             ('adb -s 0123ABCD shell', 'adb -s <device> shell'),
             ('R58M12ABCDE\tdevice product:x', '<device>\tdevice product:x'),
             ('adb-R58M12ABCDE-AbCdEf._adb-tls-connect._tcp', '<device>'),
-            ('serial=emulator-5554', 'serial=emulator-5554'),                  # giả lập: giữ nguyên
+            ('serial=emulator-5554', 'serial=emulator-5554'),
             ('adb -s 127.0.0.1:5555 shell', 'adb -s 127.0.0.1:5555 shell'),
             ('adb -s localhost:5565 shell', 'adb -s localhost:5565 shell'),
             ('emulator-5556\tdevice', 'emulator-5556\tdevice'),
@@ -208,8 +207,8 @@ class ScrubTest(Fake):
             ('D%3A%5CBackup%5C' + quote(USER, safe='') + '%5Cx', 'D%3A%5CBackup%5C<user>%5Cx'),
             ('\\\\NAS-NGUYEN\\Photos\\x', '\\\\<host>\\Photos\\x'),
             ('open "\\\\192.168.1.5\\share"', 'open "\\\\<host>\\share"'),
-            ("'\\\\\\\\NAS\\\\share'", "'\\\\\\\\<host>\\\\share'"),        # repr: '\' đôi
-            ('\\\\?\\C:\\Games\\x', '\\\\?\\C:\\Games\\x'),               # không phải tên máy
+            ("'\\\\\\\\NAS\\\\share'", "'\\\\\\\\<host>\\\\share'"),
+            ('\\\\?\\C:\\Games\\x', '\\\\?\\C:\\Games\\x'),
             ('\\\\.\\pipe\\x', '\\\\.\\pipe\\x'),
             (PROFILE + '\\OneDrive - Trường THPT Lê Lợi\\Documents', '%USERPROFILE%\\OneDrive - <org>\\Documents'),
             (json.dumps(PROFILE + '\\OneDrive - Trường THPT Lê Lợi\\x'), json.dumps('%USERPROFILE%\\OneDrive - <org>\\x')),
@@ -233,7 +232,7 @@ class ScrubTest(Fake):
             ('token=zz', 'token=[Filtered]'),
             ('"token": "abc"', '"token": [Filtered]'),
             ('password: hunter2', 'password: [Filtered]'),
-            ('hotkey=ctrl+alt+end keyboard=on', 'hotkey=ctrl+alt+end keyboard=on'),     # không phải khoá bí mật
+            ('hotkey=ctrl+alt+end keyboard=on', 'hotkey=ctrl+alt+end keyboard=on'),
         ])
 
     def test_g_mentions(self):
@@ -242,7 +241,7 @@ class ScrubTest(Fake):
 
     def test_h_line_still_naming_someone(self):
         self.check([
-            ('ok\nnguyen van an was here\nlast', 'ok\n[line removed]\nlast'),       # viết không dấu
+            ('ok\nnguyen van an was here\nlast', 'ok\n[line removed]\nlast'),
             ('ok\nNguyen Van An2 here', 'ok\n[line removed]'),
             ('host ' + PC.lower() + '2', '[line removed]'),
             ('first\nKise123 won', 'first\n[line removed]'),
@@ -253,7 +252,6 @@ class ScrubTest(Fake):
         self.assertIsNone(report.scrub(None))
 
 
-# ------------------------------------------------------------ thông tin kỹ thuật, đường dẫn
 class DetailsTest(Fake):
     def test_layout(self):
         d = report.details_text(make_ctx(self.data), 'vi')
@@ -304,7 +302,7 @@ class DetailsTest(Fake):
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)
         self.assertEqual({k: v[0] for k, v in q.items()}, {'template': 'idea.yml', 'title': '[Feedback] ',
                                                           'tool': 'Secret Shop', 'version': '2.4.0'})
-        url = report.github_link('bug', ctx, d, '  Vàng\n không   đọc được ' + 'x' * 200)    # tiêu đề: tóm tắt người chơi gõ
+        url = report.github_link('bug', ctx, d, '  Vàng\n không   đọc được ' + 'x' * 200)
         title = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)['title'][0]
         self.assertEqual(title, '[Secret Shop] ' + ('Vàng không đọc được ' + 'x' * 200)[:report.MAX_SUMMARY])
 
@@ -331,7 +329,6 @@ class DetailsTest(Fake):
             self.assertNotIn('assignees=', url)
 
 
-# ------------------------------------------------------------ file báo lỗi
 class ZipTest(Fake):
     def setUp(self):
         super().setUp()
@@ -345,7 +342,7 @@ class ZipTest(Fake):
         with open(self.settings, 'w', encoding='utf-8', newline='\n') as f:
             f.write('theme: dark\nfolder: ' + PROFILE + '\\Pictures\n')
         self.shots = []
-        for i in range(4):                                  # ảnh 0 cũ nhất ... ảnh 3 mới nhất
+        for i in range(4):
             path = os.path.join(src, f'shot{i}.png')
             with open(path, 'wb') as f:
                 f.write(os.urandom(70_000))
@@ -378,7 +375,7 @@ class ZipTest(Fake):
                              [f'pictures/shot{i}.png' for i in range(4)])
 
     def test_pictures_newest_first_within_max_zip(self):
-        with mock.patch.object(report, 'MAX_ZIP', 200_000):         # chỗ cho 2 ảnh 70 KB, không đủ cho ảnh thứ 3
+        with mock.patch.object(report, 'MAX_ZIP', 200_000):
             path = report.make_zip(self.ctx(), True)
         self.assertLessEqual(os.path.getsize(path), 200_000)
         with zipfile.ZipFile(path) as z:
@@ -425,7 +422,6 @@ class ZipTest(Fake):
                 self.assertNotIn(secret, text)
 
 
-# ------------------------------------------------------------ chữ, cài đặt, phiên bản, mở đường dẫn
 class TextTest(Fake):
     def test_texts(self):
         self.assertLessEqual(SPEC_KEYS, set(report.TEXTS))
@@ -441,7 +437,7 @@ class TextTest(Fake):
                          {'tip_report': {'en': 'Report a problem or send feedback', 'vi': 'Báo lỗi hoặc góp ý'},
                           'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
                           'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'}})
-        self.assertNotIn('tip_feedback', support.TEXTS)         # nút Góp ý riêng đã gộp vào menu của nút con bọ
+        self.assertNotIn('tip_feedback', support.TEXTS)
 
     def test_settings_text(self):
         settings = {'theme': 'dark', 'sound': True, 'runs': 25, 'ratio': 1.5, 'name': 'Kise', 'folder': 'C:\\Games',
@@ -480,7 +476,7 @@ class TextTest(Fake):
             raise OSError('no browser')
         with mock.patch('webbrowser.open', fail):
             self.assertIs(report.open_link(url), False)
-        with mock.patch.object(report, '_elevated', lambda: True):      # quyền quản trị: nhờ Explorer mở
+        with mock.patch.object(report, '_elevated', lambda: True):
             self.assertIs(report.open_link(url), True)
             self.assertEqual(self.started, [([report.explorer(), url],)])
             self.started.clear()
@@ -501,14 +497,13 @@ class TextTest(Fake):
         self.started.clear()
 
 
-# ------------------------------------------------------------ cửa sổ
 class TkCase(Fake):
     """Nền cho test cần Tk: một cửa sổ gốc ẩn; open_link, copy_text, reveal chỉ ghi lại lời gọi."""
 
     @classmethod
     def setUpClass(cls):
         cls.root = tk.Tk()
-        cls.root.withdraw()                         # cửa sổ báo lỗi gắn với cửa sổ ẩn này nên cũng không hiện ra
+        cls.root.withdraw()
 
     @classmethod
     def tearDownClass(cls):
@@ -517,7 +512,7 @@ class TkCase(Fake):
     def setUp(self):
         super().setUp()
         self.opened, self.copied, self.revealed, self.browser_ok = [], [], [], True
-        for p in sandbox_report(self, ask=False):  # open_link trả về self.browser_ok; webbrowser.open vẫn ghi vào self.browser
+        for p in sandbox_report(self, ask=False):
             p.start()
             self.addCleanup(p.stop)
 
@@ -569,11 +564,11 @@ class WindowTest(TkCase):
                         rw = self.open(kind, colors, lang, make_file=self.files, pictures='game')
                         w = rw.widgets
                         self.assertEqual(rw.win.title(), report.text('title_' + kind, lang))
-                        self.assertNotIn('heading', w)      # thanh tiêu đề đã ghi tên cửa sổ: không lặp lại (08/12)
+                        self.assertNotIn('heading', w)
                         bug = kind == 'bug'
                         labels = {'contact_label': 'contact', 'private_note': 'private_note' if bug else 'private_note_idea',
                                   'send': 'send', 'cancel': 'cancel', 'github': 'github_' + kind}
-                        if bug:                     # báo lỗi: không có câu giới thiệu (08/12); thứ tự theo SPEC_FEEDBACK.md
+                        if bug:
                             self.assertNotIn('intro', w)
                             labels.update(summary_label='summary', what_label='what', what_hint='what_hint',
                                           attach_note='attach_note', details_toggle='details_show')
@@ -582,25 +577,23 @@ class WindowTest(TkCase):
                             self.assertEqual(str(box.cget('state')), 'disabled')
                             self.assertEqual(w['attach'].check.label.cget('text'), report.text('attach', lang))
                             self.assertEqual(w['file_pictures'].check.label.cget('text'), report.text('file_pictures', lang))
-                            self.assertEqual((rw.attach.get(), rw.pictures.get()), (True, False))    # ảnh không tích sẵn
+                            self.assertEqual((rw.attach.get(), rw.pictures.get()), (True, False))
                             order = ['summary', 'what', 'attach', 'file_pictures', 'contact', 'private_note', 'send']
-                        else:                       # góp ý: không có thông tin kỹ thuật, không có file
+                        else:
                             labels.update(intro='intro_idea', idea_label='idea_box')
                             self.assertFalse({'summary', 'what', 'details_box', 'attach', 'file_pictures'} & set(w))
                             order = ['intro', 'idea', 'contact', 'private_note', 'send']
                         for key, value in labels.items():
                             self.assertEqual(w[key].cget('text'), report.text(value, lang), key)
-                        slots = [slot(rw.body, w[k]) for k in order]     # thứ tự trên màn hình (cửa sổ không hiện)
+                        slots = [slot(rw.body, w[k]) for k in order]
                         self.assertEqual(slots, sorted(slots), order)
                         self.assertEqual(rw.status.winfo_manager(), '')
-                        # nút chính là Gửi: tô màu nhấn, chữ trắng trên nền sáng / màu nền trên nền tối; Enter bấm nút này
                         dark = name.endswith('dark')
                         self.assertEqual((w['send'].cget('bg'), w['send'].cget('fg')),
                                          (colors['accent'], colors['bg'] if dark else '#ffffff'))
                         self.assertEqual(w['cancel'].cget('bg'), colors['panel'])
                         self.assertIs(rw.main, w['send'])
                         self.assertEqual(w['github'].cget('fg'), colors['accent'])
-                        # không còn phần nào màu xám mặc định của Windows: mọi nền là màu của bảng màu
                         allowed = {colors[k].lower() for k in ('bg', 'panel', 'accent', 'border')}
                         wrong = [(x.winfo_class(), x.cget('bg')) for x in descendants(rw.win)
                                  if x.cget('bg').lower() not in allowed]
@@ -610,17 +603,17 @@ class WindowTest(TkCase):
 
     def test_width_follows_the_screen_scale(self):
         old = self.root.tk.call('tk', 'scaling')
-        self.root.tk.call('tk', 'scaling', 2.0)     # 144 dpi = 150 %
+        self.root.tk.call('tk', 'scaling', 2.0)
         try:
             rw = self.open('bug', make_file=self.files)
-            self.assertAlmostEqual(rw.scale, 1.5, places=2)     # Tk làm tròn: 1i = 143.86 điểm ảnh
+            self.assertAlmostEqual(rw.scale, 1.5, places=2)
             self.assertLessEqual(abs(rw.win.winfo_reqwidth() - 780), 3)
         finally:
             self.root.tk.call('tk', 'scaling', old)
 
     def test_pictures_check(self):
         rw = self.open('bug', make_file=self.files)
-        self.assertNotIn('file_pictures', rw.widgets)                    # pictures None: không có ô tích ảnh
+        self.assertNotIn('file_pictures', rw.widgets)
         rw.close()
         for kind, key in (('game', 'file_pictures'), ('drafts', 'file_drafts')):
             for lang in ('en', 'vi'):
@@ -631,21 +624,21 @@ class WindowTest(TkCase):
                 self.assertFalse(rw.pictures.get(), 'ô tích ảnh phải tắt sẵn')
                 check.toggle()
                 self.assertTrue(rw.pictures.get())
-                rw.widgets['attach'].check.toggle()  # bỏ tích gửi file: ô tích ảnh mờ, không bấm được
+                rw.widgets['attach'].check.toggle()
                 self.assertFalse(check.enabled)
                 check.toggle()
                 self.assertTrue(rw.pictures.get())
                 rw.widgets['attach'].check.toggle()
                 self.assertTrue(check.enabled)
                 rw.close()
-        self.assertEqual(report.text('file_pictures', 'vi'), 'Kèm ảnh chụp game (có tên người chơi)')   # bỏ "rồi bấm Tạo lại"
+        self.assertEqual(report.text('file_pictures', 'vi'), 'Kèm ảnh chụp game (có tên người chơi)')
 
     def test_busy_note(self):
         busy = [True]
-        rw = self.open('bug', make_file=self.files, busy=lambda: busy[0])     # tool không có phần bị bỏ khi đang chạy
+        rw = self.open('bug', make_file=self.files, busy=lambda: busy[0])
         self.assertEqual(rw.widgets['file_busy'].winfo_manager(), '')
         rw.close()
-        rw = self.open('bug', make_file=self.files, busy=lambda: busy[0], busy_note=True)    # Secret Shop
+        rw = self.open('bug', make_file=self.files, busy=lambda: busy[0], busy_note=True)
         self.assertEqual(rw.widgets['file_busy'].winfo_manager(), 'pack')
         self.assertEqual(rw.widgets['file_busy'].cget('text'), report.text('file_busy', 'en'))
         busy[0] = False
@@ -680,7 +673,7 @@ class WindowTest(TkCase):
                                                               'tool': 'Secret Shop', 'version': '2.4.0', 'env': rw.details})
             self.assertEqual(self.copied, [report.full_text(self.ctx, lang)])
             self.assertEqual(self.revealed, [rw.file])
-            with zipfile.ZipFile(rw.file) as z:     # ô tích ảnh không tích: không có ảnh
+            with zipfile.ZipFile(rw.file) as z:
                 self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log'])
                 self.assertEqual(z.read('logs/run.log').decode('utf-8'), 'start %USERPROFILE%\n')
             self.assertEqual((rw.value('summary'), rw.value('what')), ('Vàng không đọc được', 'Dừng ở cửa hàng'))
@@ -695,7 +688,7 @@ class WindowTest(TkCase):
         rw.github()
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BSecret%20Shop%5D%20&'), rw.url)
         self.assertEqual((self.copied, self.revealed, rw.file), ([rw.details], [], None))
-        self.browser_ok = False                     # trình duyệt không mở: chép đường dẫn, báo một dòng
+        self.browser_ok = False
         rw.github()
         self.assertEqual(self.copied[-1], rw.url)
         self.assertEqual((rw.status.winfo_manager(), rw.status.cget('text')),
@@ -718,17 +711,17 @@ class WindowTest(TkCase):
             rw = self.open('bug')
             self.assertTrue(rw.win.bind('<Escape>') and rw.win.bind('<Return>'))
             self.type_in(rw, summary='Lỗi', contact='a@b.c')
-            rw.opened -= 1                          # đã mở được một lúc (Enter không bị bỏ qua)
-            rw.enter()                              # Enter = nút chính (Gửi)
+            rw.opened -= 1
+            rw.enter()
             self.assertEqual(sends, [1])
             self.assertEqual(rw.status.cget('text'), report.text('test_builds_not_sent', 'en'))
-        same = report.open_report(self.root, 'bug', self.ctx, TOOL['dark'], 'en')     # cùng loại: đưa cửa sổ lên, giữ chữ
+        same = report.open_report(self.root, 'bug', self.ctx, TOOL['dark'], 'en')
         self.assertIs(same, rw.win)
         self.assertEqual((rw.value('summary'), rw.value('contact')), ('Lỗi', 'a@b.c'))
-        idea = self.open('idea')                    # loại khác: thay cửa sổ cũ
+        idea = self.open('idea')
         self.assertFalse(rw.win.winfo_exists())
         self.assertIs(report.window('secret-shop'), idea.win)
-        hub = self.open('bug', HUB['light'], tool='Arkysuite', key='hub')     # tool khác: cửa sổ riêng
+        hub = self.open('bug', HUB['light'], tool='Arkysuite', key='hub')
         self.assertIs(report.window('secret-shop'), idea.win)
         self.assertIs(report.window('hub'), hub.win)
         press(idea.win, '<Escape>')
@@ -747,21 +740,21 @@ class WindowTest(TkCase):
             rw = self.open('bug')
             self.type_in(rw, summary='Lỗi')
             key.time = 100
-            rw.enter(key)                           # vừa mở: bỏ qua
+            rw.enter(key)
             self.assertEqual(sends, [])
             rw.enter_up(key)
-            rw.opened -= 1                          # đã mở được một giây
+            rw.opened -= 1
             key.time = 200
-            rw.enter(key)                           # giữ phím: KeyPress lặp, không có KeyRelease ở giữa
+            rw.enter(key)
             rw.enter(key)
             self.assertEqual(sends, [1])
             key.time = 300
-            rw.enter_up(key)                        # kiểu X11: cặp KeyRelease + KeyPress cùng thời điểm khi giữ phím
+            rw.enter_up(key)
             rw.enter(key)
             self.assertEqual(sends, [1])
             rw.enter_up(type('Key', (), {'time': 900}))
             key.time = 1000
-            rw.enter(key)                           # lần bấm mới
+            rw.enter(key)
             self.assertEqual(sends, [1, 1])
 
     def test_reopen_keeps_the_text_and_gives_fresh_details(self):
@@ -781,7 +774,7 @@ class WindowTest(TkCase):
         self.assertIs(win, rw.win)
         self.assertTrue(rw.details.endswith('\nLast error: ValueError: boom'))
         self.assertEqual(rw.value('summary'), 'Lỗi đọc vàng')
-        rw.sent_panel('K7P2-9QXD')                  # đã gửi: mở lại là một form mới
+        rw.sent_panel('K7P2-9QXD')
         self.assertEqual(rw.widgets['sent'].cget('text'), report.text('sent', 'en', id='K7P2-9QXD'))
         new = report.open_report(self.root, 'bug', self.ctx, TOOL['dark'], 'en')
         self.assertIsNot(new, rw.win)
@@ -790,25 +783,24 @@ class WindowTest(TkCase):
     def test_fits_the_work_area_of_its_monitor(self):
         """Cửa sổ nằm trong vùng dùng được của màn hình (trừ taskbar); thấp hơn chiều cao cửa sổ thì ô thông tin còn 4 dòng,
         rồi ô Chuyện gì đã xảy ra? còn 2 dòng, rồi ô thông tin còn 2 dòng."""
-        left, top, right, bottom = report.ReportWindow.work_area(self.root)       # hỏi Windows thật (chỉ đọc)
+        left, top, right, bottom = report.ReportWindow.work_area(self.root)
         self.assertTrue(right > left and bottom > top)
         for area, lines in (((0, 0, 3000, 3000), 7), ((100, 50, 1600, 400), 4)):
             with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
                 rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0')
                 x = int(re.findall(r'[+-]\d+', rw.win.geometry())[-2])
                 self.assertTrue(area[0] <= x <= area[2] - rw.win.winfo_reqwidth(), (x, area))
-                # ô thông tin đóng sẵn: mở ra (08/12). Cửa sổ không hiện (cửa sổ gốc ẩn) nên winfo_x là 0: chỉ xét y sau đó
                 press(rw.widgets['details_toggle'], '<Button-1>')
                 self.root.update()
             self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), 'pack')
             height = int(rw.widgets['details_box'].cget('height'))
             if lines == 7:
                 self.assertEqual((height, int(rw.widgets['what'].cget('height'))), (7, rw.WHAT_LINES), area)
-            else:                                   # vùng cao 350 px: mọi ô đã thấp hết mức
+            else:
                 self.assertEqual((height, int(rw.widgets['what'].cget('height'))), (2, 2), area)
             y = int(re.findall(r'[+-]\d+', rw.win.geometry())[-1])
             self.assertGreaterEqual(y, area[1])
-            if lines == 7:                          # màn hình đủ cao: đáy cửa sổ không lọt xuống taskbar
+            if lines == 7:
                 self.assertLessEqual(y + rw.win.winfo_reqheight() + rw.px(40), area[3])
             rw.close()
 
@@ -856,7 +848,7 @@ class WindowTest(TkCase):
             self.root.update()
             self.assertLessEqual(int(box.cget('height')), rw.SHORT_DETAILS)
             area[0] = (0, 0, 3000, 3000)
-            press(toggle, '<Button-1>')             # Ẩn rồi Xem lại
+            press(toggle, '<Button-1>')
             press(toggle, '<Button-1>')
             self.root.update()
             self.assertEqual((int(box.cget('height')), int(rw.widgets['what'].cget('height'))),
@@ -872,7 +864,7 @@ class WindowTest(TkCase):
         w = rw.widgets
         order = w['github'].master.winfo_children()
         self.assertEqual([order.index(x) for x in (w['github'], w['send'].master, w['cancel'].master)], [0, 1, 2])
-        for name in ('what', 'details_box'):        # ô nhiều dòng: Tab sang ô sau, không gõ ký tự Tab
+        for name in ('what', 'details_box'):
             self.assertTrue(name == 'details_box' or w[name].bind('<Tab>'), name)
 
     def test_details_hidden_until_shown(self):
@@ -882,7 +874,7 @@ class WindowTest(TkCase):
             frame, toggle = rw.widgets['details_box'].master, rw.widgets['details_toggle']
             self.assertEqual(frame.winfo_manager(), '')
             self.assertEqual(toggle.cget('text'), report.text('details_show', lang))
-            self.assertEqual(rw.widgets['attach'].master, toggle.master)     # ô tích và nút chữ: một dòng
+            self.assertEqual(rw.widgets['attach'].master, toggle.master)
             for key in ('<Button-1>', '<space>', '<Return>'):
                 with self.subTest(lang=lang, key=key):
                     height = rw.win.winfo_reqheight()
@@ -895,7 +887,7 @@ class WindowTest(TkCase):
                     self.root.update()
                     self.assertEqual(frame.winfo_manager(), '')
                     self.assertEqual(toggle.cget('text'), report.text('details_show', lang))
-            self.assertEqual(rw.status.winfo_manager(), '')     # Enter trên nút chữ không bấm nút Gửi
+            self.assertEqual(rw.status.winfo_manager(), '')
             rw.close()
 
     def test_check_box_centred_on_the_text(self):
@@ -944,22 +936,20 @@ class AskTest(TkCase):
         self.assertIsNotNone(p1)
         self.assertEqual(p1.prompt.widgets['report'].cget('text'), report.text('btn_report', 'en'))
         self.assertFalse(p1.prompt.dont_ask.get())
-        self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: dup'))   # đang mở: không trùng
-        p1.prompt.widgets['close'].invoke()                         # Đóng, không tích -> lần sau vẫn hỏi
+        self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: dup'))
+        p1.prompt.widgets['close'].invoke()
         self.assertIsNone(report.window('secret-shop'))
         self.assertFalse(report.is_muted_today(ctx))
         self.assertTrue(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: y'))
         p2 = report.prompt_window('secret-shop')
         p2.prompt.dont_ask.set(True)
-        p2.prompt.widgets['close'].invoke()                         # tích Không hỏi lại -> tắt hết hôm nay
+        p2.prompt.widgets['close'].invoke()
         self.assertTrue(report.is_muted_today(ctx))
         self.assertFalse(report.ask_after_error(self.root, ctx, TOOL['dark'], 'en', 'ValueError: z'))
-        # Riêng từng tool: tool khác (thư mục data khác) vẫn hỏi
         other_data = os.path.join(self.tmp, 'gear-data')
         gear = make_ctx(other_data, tool='Gear Check', key='gear-check')
         self.assertTrue(report.ask_after_error(self.root, gear, TOOL['light'], 'vi', 'ValueError: g'))
         report.prompt_window('gear-check').prompt.widgets['close'].invoke()
-        # Sang ngày mới: tự hết hạn và hỏi lại
         with open(report._mute_path(ctx), 'w', encoding='utf-8') as f:
             json.dump({'day': '2000-01-01'}, f)
         self.assertFalse(report.is_muted_today(ctx))
@@ -984,7 +974,7 @@ class AskTest(TkCase):
         ctx = make_ctx(self.data)
         self.assertFalse(report.ask_after_error(frame, ctx, TOOL['dark'], 'en', 'ValueError: x'))
         self.assertIsNone(report.prompt_window('secret-shop'))
-        self.root.blocked = None                    # tool kia đã dừng
+        self.root.blocked = None
         self.assertTrue(report.ask_after_error(frame, ctx, TOOL['dark'], 'en', 'ValueError: y'))
         self.assertIsNotNone(report.prompt_window('secret-shop'))
 
@@ -1005,5 +995,5 @@ class AskTest(TkCase):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    sys.stderr.reconfigure(encoding='utf-8')      # unittest in tên test (và dòng đầu docstring tiếng Việt) ra stderr
+    sys.stderr.reconfigure(encoding='utf-8')
     unittest.main(verbosity=2)

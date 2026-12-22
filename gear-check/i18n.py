@@ -3,23 +3,20 @@ chọn (cùng cách làm với các tool khác của Arkysuite). Tên chỉ số
 import os
 import sys
 
-SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')    # shared/lang.py
+SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
 if SHARED not in sys.path:
     sys.path.append(SHARED)
 
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
-    # ------------------------------------------------------------------ trạng thái
     'st_enter': {'en': 'Type an item', 'vi': 'Nhập trang bị'},
     'st_check': {'en': 'Check the values', 'vi': 'Kiểm tra lại giá trị'},
     'st_score': {'en': 'Score {score}', 'vi': 'Điểm {score}'},
-    # ------------------------------------------------------------------ nút góc trên
     'tip_unpin': {'en': 'Stop keeping this window above the game', 'vi': 'Thôi giữ cửa sổ này trên game'},
     'tip_pin': {'en': 'Keep this window above the game', 'vi': 'Giữ cửa sổ này trên game'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    # ------------------------------------------------------------------ thẻ Trang bị
     'card_item': {'en': 'Item', 'vi': 'Trang bị'},
     'btn_clear': {'en': 'Clear', 'vi': 'Xoá'},
     'tip_clear': {'en': 'Clear the main stat, substats and enhancement. Level and rarity stay.',
@@ -43,7 +40,6 @@ STRINGS = {
                           'vi': 'Trang bị {rarity} ở +{enhance} có 1 chỉ số phụ.'},
     'hint_same': {'en': 'Each substat must differ from the main stat and from the other substats.',
                   'vi': 'Mỗi chỉ số phụ phải khác chỉ số chính và khác các chỉ số phụ còn lại.'},
-    # giá trị không thể có: nói rõ đã so với trang bị nào (cấp, độ hiếm, mức cường hoá) và cần kiểm tra gì
     'hint_odd_stat': {'en': '{stat} {value} does not fit a level {level} {rarity} item at +{enhance}; check it.',
                       'vi': '{stat} {value} không khớp với trang bị {rarity} cấp {level} ở +{enhance}; hãy kiểm tra lại.'},
     'hint_odd': {'en': 'These values do not fit a level {level} {rarity} item at +{enhance}; check the enhancement and '
@@ -57,13 +53,11 @@ STRINGS = {
     'hint_lv90': {'en': 'Level 90 items are reforged and already at +15.',
                   'vi': 'Trang bị cấp 90 là đồ đã reforge, luôn ở +15.'},
     'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
-    # ------------------------------------------------------------------ thẻ Điểm
     'card_score': {'en': 'Score', 'vi': 'Điểm'},
-    # thẻ Điểm lúc chưa nhập gì: tool để làm gì
     'score_empty': {'en': "Type an item's stats to see its score and whether it is worth enhancing.",
                     'vi': 'Nhập chỉ số của một món đồ để xem điểm và có nên cường hoá tiếp không.'},
     'check_first': {'en': 'Check the values first.', 'vi': 'Kiểm tra lại các chỉ số trước.'},
-    'equipment_score': {'en': 'Equipment Score {score}', 'vi': 'Điểm trang bị {score}'},     # như Equipment Score trong game
+    'equipment_score': {'en': 'Equipment Score {score}', 'vi': 'Điểm trang bị {score}'},
     'fribbels_score': {'en': 'Fribbels gear score: {score}', 'vi': 'Gear score của Fribbels: {score}'},
     'after_reforge': {'en': 'After reforge: {score}', 'vi': 'Sau khi reforge: {score}'},
     'sec_future': {'en': 'If you keep enhancing', 'vi': 'Nếu cường hoá tiếp'},
@@ -77,7 +71,6 @@ STRINGS = {
     'adv_keep': {'en': 'Keep enhancing', 'vi': 'Nên cường hoá tiếp'},
     'adv_maybe': {'en': 'Borderline', 'vi': 'Tuỳ bạn'},
     'adv_stop': {'en': 'Stop here', 'vi': 'Nên dừng'},
-    # các mốc theo số % đang hiện (score.advise): 50% là "Nên cường hoá tiếp", 20% là "Tuỳ bạn"
     'future_note': {'en': 'From {trials} simulated enhancements; "from … to" holds 8 in 10 of them. '
                           'Keep enhancing: a chance of 50% or more. Borderline: 20 to 49%. Stop here: under 20%. '
                           'The advice is a probability, not a promise.',
@@ -99,12 +92,11 @@ STRINGS = {
                  'vi': 'Điểm = Equipment Score mà game hiện: chỉ số phụ (chỉ số % ×1, Speed ×2, Crit Chance ×1.6, '
                        'Crit Damage ×1.14, chỉ số cố định được quy đổi) cộng chỉ số chính (cũng được quy đổi). Gear score của '
                        'Fribbels chỉ tính chỉ số phụ.'},
-    # ------------------------------------------------------------------ lỗi
     'error_details': {'en': '{error}\nDetails: logs/app_error.log', 'vi': '{error}\nChi tiết: logs/app_error.log'},
 }
 
 
-from lang import Lang, detect      # noqa: E402,F401  bộ máy chữ chung (shared/lang.py)
+from lang import Lang, detect      # noqa: E402,F401
 
 _lang = Lang(STRINGS, LANGUAGES)
 t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

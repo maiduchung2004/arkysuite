@@ -8,7 +8,7 @@ import sys
 import tkinter as tk
 from unittest import mock
 
-import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common
 from _common import SOUNDS, report
 import arb  # noqa: E402
 from i18n import STRINGS, t  # noqa: E402
@@ -18,7 +18,7 @@ app = _common.setup_app()
 
 
 def open_app():
-    return _common.open_app({'sound': True, 'theme': 'light', 'language': 'en'})     # âm báo bật, nền sáng, tiếng Anh
+    return _common.open_app({'sound': True, 'theme': 'light', 'language': 'en'})
 
 
 def right(w):
@@ -74,7 +74,6 @@ def advanced_checks(a, lang):
     a.advanced.toggle()
     a.root.update()
     try:
-        # 20/12: bỏ hẳn hàng Cỡ game (cỡ tự đổi khi bấm Bắt đầu): Nâng cao không còn ô chọn cỡ, hàng Ngôn ngữ vẫn thẳng ô số
         def walk(w):
             for k in w.winfo_children():
                 yield k
@@ -89,7 +88,6 @@ def advanced_checks(a, lang):
                         combos == [a.lang_box] and not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected')
                         and 'size_label' not in STRINGS and not hasattr(a.cfg, 'window_size'),
                         f'combos={len(combos)}'))
-        # 20/12: ⓘ của hai tuỳ chọn bấm ngẫu nhiên nằm ngay sau tiêu đề Nâng cao, không còn ở dòng "Vị trí bấm ngẫu nhiên"
         adv = a.advanced
         shown = []
         offset_row = next(w for w in adv.body.winfo_children() if w.winfo_class() == 'TCheckbutton'
@@ -104,8 +102,6 @@ def advanced_checks(a, lang):
                         and offset_row.master is adv.body and adv.opened == was
                         and shown == [(t('title_tap_help'), t('msg_tap_help'))],
                         f'opened={adv.opened} shown={[s[0] for s in shown]}'))
-        # 09/12: "Tự mở lại game khi bị thu nhỏ" trong Nâng cao, mặc định tắt (tool chờ như trước). 17/12: là ô tích
-        # (chỉ có tác dụng khi bấm Bắt đầu, UX.md §1), không phải công tắc
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
         switches = []
         stack = [a.advanced.body]
@@ -264,9 +260,9 @@ def emulator_ui_checks():
         results.append(('mở lần hai: nhận ra cửa sổ chính với mọi tiêu đề (Steam / Giả lập, vi / en) và thanh theo dõi',
                         all(s in titles for s in shown) and app.APP_TITLE in titles, f'{shown} / {titles}'))
     finally:
-        for job in a.root.tk.call('after', 'info'):     # việc hẹn giờ còn chờ không chạy sau khi đóng cửa sổ
+        for job in a.root.tk.call('after', 'info'):
             a.root.after_cancel(job)
-        a.root.tk.call('tk', 'scaling', 96 / 72)        # tỉ lệ Tk chung cả tiến trình: các kiểm tra sau chạy ở 100 %
+        a.root.tk.call('tk', 'scaling', 96 / 72)
         a.root.destroy()
     return results
 
@@ -306,7 +302,6 @@ def resize_checks(a):
                             ok is True and win.calls == ([want] if want else []), f'{win.calls}'))
     finally:
         a.emu = real_emu
-    # settings.json cũ còn trường window_size vẫn nạp được (trường bị bỏ qua)
     with open(_common.SETTINGS, 'w', encoding='utf-8') as f:
         json.dump({'window_size': [1280, 720], 'runs': 7}, f)
     results.append(('settings.json cũ có window_size -> nạp bình thường, trường bị bỏ qua',

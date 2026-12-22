@@ -1,37 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Arkysuite colours. Every colour value of the app is in this file.
-
-  To change the look, change only the BASE colours below: the light theme is the arky_* names, the dark theme the
-  dark_* names (values-night/colors.xml only points the arky_* names at them), and mustard is the one accent of both.
-  Everything else follows: themes.xml maps them to Material roles, the floating panel points at the dark colours,
-  and the soft fills, borders and selections are mixed from them in code (core Palette.kt: one line per mix amount).
-  The :core:test unit test PaletteTest fails with the pair and its ratio if a change makes any text below 4.5:1 or a
-  ring/outline below 3:1.
--->
 <resources>
-    <!-- BASE, both themes: the one accent, mustard (user choice 18/12: Start, update banner, dark warnings, ! marks) -->
     <color name="mustard">#FFD9A846</color>
 
-    <!-- BASE, light theme: surfaces and text -->
     <color name="arky_bg">#FFF5F3FC</color>
     <color name="arky_bar">#FFEAE6F8</color>
     <color name="arky_card">#FFFFFFFF</color>
     <color name="arky_border">#FFCBC5E3</color>
     <color name="arky_fg">#FF1C1640</color>
     <color name="arky_muted">#FF615B84</color>
-    <!-- BASE, light theme: primary (headings, main button, links, selections) and the accent -->
     <color name="arky_primary">#FF5B3DBF</color>
     <color name="arky_on_primary">#FFFFFFFF</color>
     <color name="arky_accent">@color/mustard</color>
     <color name="arky_on_accent">#FF1C1640</color>
-    <!-- BASE, light theme: status text and marks (warn = a darker mustard so it reads on white) -->
     <color name="warn_amber">#FF7A4F00</color>
     <color name="ok_green">#FF146B30</color>
     <color name="err_red">#FFB5263D</color>
 
-    <!-- BASE, dark theme: violet surfaces "Tím violet" (user choice 18/12: CIELAB C* 18 / hue 309), lavender primary.
-         Text on primary and on mustard is dark_bg; warnings use mustard itself. -->
     <color name="dark_bg">#FF1E142B</color>
     <color name="dark_bar">#FF291C38</color>
     <color name="dark_card">#FF312243</color>
@@ -42,8 +26,6 @@
     <color name="dark_ok">#FF81D8A5</color>
     <color name="dark_err">#FFFF8D93</color>
 
-    <!-- Floating panel: always dark over the game, one set for both app themes (PanelView adds the alpha of
-         panel_bg and panel_stroke) -->
     <color name="panel_bg">@color/dark_bg</color>
     <color name="panel_stroke">@color/dark_primary</color>
     <color name="panel_btn_sec">#FF503D6B</color>
@@ -60,6 +42,5 @@
     <color name="dot_error">#FFFF6B73</color>
     <color name="stop_red">#FFD73A49</color>
 
-    <!-- App icon background (adaptive icon): a lighter mustard of its own, set apart from the accent on purpose -->
     <color name="ic_launcher_background">#FFC94A</color>
 </resources>

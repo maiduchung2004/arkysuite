@@ -26,7 +26,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-import _common      # trước app / forge: dữ liệu tạm (cả %LOCALAPPDATA%), chặn game thật, phím tắt / âm báo giả
+import _common
 from _common import SETTINGS, report
 import emu_source  # noqa: E402
 from fakes import FakeHub  # noqa: E402
@@ -51,9 +51,6 @@ def fresh_settings(data=None):
             json.dump(data, f)
 
 
-# `tk scaling` đặt ở một cửa sổ Tk còn giữ cho cửa sổ mở sau trong cùng tiến trình: chữ mặc định (ô nhập, ô chọn) của cửa
-# sổ sau dựng sai cỡ, đo cỡ thấp hơn thật (150 % rồi 150 %: thấp 26 px). Đọc độ phóng gốc trước mọi cửa sổ khác, đặt lại
-# trước mỗi lần mở tool để đo cỡ (reset_scaling).
 _first = tk.Tk()
 NATIVE_SCALING = float(_first.tk.call('tk', 'scaling'))
 _first.destroy()
@@ -75,7 +72,6 @@ def params(text):
     return {name for _, name, _, _ in string.Formatter().parse(text) if name}
 
 
-# ------------------------------------------------------------------ bảng chữ
 def used_keys():
     """Khoá chữ hằng trong app.py và shared/emu_source.py (mục Game Steam / Giả lập): t('k'), _tr(w, 'k'),
     t('a' if c else 'b'), cùng các khoá dựng theo bảng."""
@@ -102,7 +98,7 @@ def used_keys():
     keys.update(k for _, k, _ in app.HISTORY_COLUMNS)
     keys.update(k for k, _, _ in app.TASKS)
     keys.update(tip for _, _, tip in app.TASKS if tip)
-    keys.update(emu_source.TEXTS)          # chữ Steam / Giả lập dùng chung: shared/emu_source.py dùng (i18n.py nhập cả bảng)
+    keys.update(emu_source.TEXTS)
     keys.update(('title_tap_help', 'msg_tap_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
                  'size_fail_too_big', 'size_fail_other'))
     return keys
@@ -122,14 +118,13 @@ def i18n_checks(results):
     results.append(('chữ tiếng Anh không có dấu tiếng Việt', not en_vi, str(en_vi)))
 
 
-# ------------------------------------------------------------------ dựng + đổi ngôn ngữ
 def texts(a):
     """{đường dẫn widget: chữ} của mọi widget có chữ, cộng chữ tab, tiêu đề cột, chú thích nút."""
     out = {}
 
     def walk(w):
         try:
-            text = '' if w.winfo_class() in ('TEntry', 'Entry') else w.cget('text')     # Entry: 'text' = tên biến
+            text = '' if w.winfo_class() in ('TEntry', 'Entry') else w.cget('text')
             if text:
                 out[str(w)] = str(text)
         except tk.TclError:
@@ -247,7 +242,6 @@ def build_checks(results):
                     a.root.destroy()
 
 
-# mọi trạng thái của thẻ Game ở chế độ Giả lập: (tên, lỗi của AdbGame, thấy máy, tên giả lập, Địa chỉ ADB tự nhập)
 EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator', False, None, ''),
               ('BlueStacks tắt ADB + nút Bật ADB giúp tôi', 'adb_off_bluestacks', False, None, ''),
               ('giả lập chặn ADB', 'adb_refused', False, None, ''),
@@ -286,7 +280,6 @@ def emulator_height_checks(results):
                 a.root.destroy()
 
 
-# ------------------------------------------------------------------ cài đặt
 def settings_checks(results):
     a = open_app('en')
     results.append(('cài mới: ô ngưỡng bán mặc định 30',
@@ -308,7 +301,7 @@ def settings_checks(results):
     cfg = forge.Settings.load()
     results.append(('Settings.load đọc lại đúng', all(getattr(cfg, k) == v for k, v in flips.items())
                     and cfg.check_every == 15 and cfg.max_minutes == 42.5, str(cfg)))
-    a = _common.open_app(report_errors=True)          # mở lại với settings.json vừa lưu
+    a = _common.open_app(report_errors=True)
     results.append(('mở lại tool: ô ngưỡng bán ghi 100, khoá vì Bán đồ đang tắt',
                     a.sell_at_var.get() == '100' and str(a.sell_at_entry.cget('state')) == 'disabled',
                     f'{a.sell_at_var.get()!r} {a.sell_at_entry.cget("state")}'))
@@ -321,7 +314,7 @@ def settings_checks(results):
     shown = {k: a.task_vars[k].get() for k in flips}
     results.append(('mở lại tool: công tắc và ô số giữ nguyên', shown == flips and a.check_var.get() == '15'
                     and a.minutes_var.get() == '42.5', f'{shown} {a.check_var.get()} {a.minutes_var.get()}'))
-    a.check_var.set('1')                               # dưới mức nhỏ nhất
+    a.check_var.set('1')
     ok = a.save_settings()
     results.append(('ô "xem lại sau" quá nhỏ: tô đỏ, không lưu, không chạy', not ok
                     and a.check_entry.cget('style') == 'Bad.TEntry'
@@ -336,7 +329,7 @@ def settings_checks(results):
     results.append(('ô phút để trống = không giới hạn (0)', forge.Settings.load().max_minutes == 0, ''))
     results.append(('ô ngưỡng bán để trống = 0 (chỉ bán khi đầy)', forge.Settings.load().sell_at == 0
                     and json.load(open(SETTINGS, encoding='utf-8'))['sell_at'] == 0, ''))
-    a.sell_at_var.set('9' * 400)                       # dán chuỗi số rất dài: float = inf, không được lỗi trong Tk
+    a.sell_at_var.set('9' * 400)
     try:
         ok = a.save_settings()
     except Exception as exc:                           # noqa: BLE001
@@ -346,12 +339,11 @@ def settings_checks(results):
                     and json.load(open(SETTINGS, encoding='utf-8'))['sell_at'] == 0, repr(ok)))
     a.root.destroy()
     loaded = []
-    for raw in (-5, 'abc', 12.7, None, '40', True, float('inf')):    # settings.json sửa tay (true, 1e400)
+    for raw in (-5, 'abc', 12.7, None, '40', True, float('inf')):
         json.dump({'sell_at': raw, 'sell_at_default30': True}, open(SETTINGS, 'w', encoding='utf-8'))
         loaded.append(forge.Settings.load().sell_at)
     results.append(('Settings.load: sell_at sửa tay sai -> số nguyên >= 0', loaded == [0, 0, 12, 0, 40, 0, 0],
                     str(loaded)))
-    # nâng cấp từ bản mặc định 0 (đã lưu 0 khi bấm Bắt đầu): chuyển sang 30 một lần; số khác giữ nguyên
     moved = []
     for old in ({'sell_at': 0}, {}, {'sell_at': 'abc'}, {'sell_at': 0, 'sell_at_default30': False}, {'sell_at': 12},
                 {'sell_at': 100}):
@@ -363,10 +355,10 @@ def settings_checks(results):
     results.append(('settings.json nằm trong thư mục tạm, %LOCALAPPDATA% tạm',
                     SETTINGS.startswith(_common.TMP) and os.environ['LOCALAPPDATA'].startswith(_common.TMP), SETTINGS))
 
-    a = open_app('en', sell_at=0, source='steam')    # settings.json của bản cũ: mở tool lần đầu sau khi nâng cấp
+    a = open_app('en', sell_at=0, source='steam')
     first = a.sell_at_var.get()
     a.task_vars['sell'].set(True)
-    a.sell_at_var.set('')                              # người dùng để trống lại (chỉ bán khi đầy)
+    a.sell_at_var.set('')
     ok = a.save_settings()
     a.root.destroy()
     data = json.load(open(SETTINGS, encoding='utf-8'))
@@ -415,7 +407,7 @@ def server_checks(results):
           lambda: (label.cget('text') == 'Máy chủ' and tip.text == 'Dùng để biết lúc Request bắt đầu lại mỗi ngày.'
                    and box.get() == 'Europe', f'{label.cget("text")!r} {tip.text!r} {box.get()}'))
     a.root.destroy()
-    a = _common.open_app(report_errors=True)          # mở lại với settings.json vừa lưu
+    a = _common.open_app(report_errors=True)
     check(results, 'Máy chủ: mở lại tool giữ Europe', lambda: (a.server_box.get() == 'Europe', a.server_box.get()))
     a.root.destroy()
     a = open_app('en', server='Mars', request_day='Global|2026-12-12')
@@ -425,7 +417,6 @@ def server_checks(results):
     a.root.destroy()
 
 
-# ------------------------------------------------------------------ Bắt đầu / Dừng
 class Win:
     """Cửa sổ game giả cho ready_window. `hwnd`: cửa sổ Tk của bài test (emu_source đọc cỡ vùng trong), không phải game."""
     def __init__(self, found, count=1, hwnd=0):
@@ -477,7 +468,6 @@ def start_checks(results):
     bot.finish_run('stopped', 'Stopped.')
     a.pump()
     a.root.update()
-    # ô chọn giả lập: khoá khi chưa dò được máy nào (emu_source.update_device_box), kể cả khi không chạy
     unlocked = all(str(w.cget('state')) != 'disabled' for w, _ in a._lockable if w is not a.device_box)
     results.append(('bot xong: trạng thái Stopped, mở khoá cài đặt, dòng tiến độ ghi lý do',
                     a.state == 'stopped' and unlocked and a.progress_label.cget('text') == 'Stopped.'
@@ -536,7 +526,6 @@ def hub_checks(results):
     a.close()
 
 
-# ------------------------------------------------------------------ Steam / Giả lập (shared/emu_source.py)
 class FakeEmu:
     """Giả lập giả thay adb_game.AdbGame (không adb, không máy thật): `found` = dò thấy máy, `size` = màn hình máy,
     `game` = Epic Seven đang mở, `serial` = địa chỉ ADB (số máy thật để thử che <device>)."""
@@ -594,7 +583,7 @@ def emulator_checks(results):
     fresh_settings()
     fresh = forge.Settings.load().source
     broken = []
-    for text in ('{"language": "en"', '[1, 2]'):         # có file mà hỏng / không phải object: người dùng cũ -> Steam
+    for text in ('{"language": "en"', '[1, 2]'):
         with open(SETTINGS, 'w', encoding='utf-8') as f:
             f.write(text)
         broken.append(forge.Settings.load().source)
@@ -647,7 +636,7 @@ def emulator_checks(results):
     FakeBot.last.finish_run()
     a.pump()
 
-    use_emu(a, FakeEmu(serial='R58M123ABC'))           # điện thoại thật cắm USB: số máy là thông tin cá nhân
+    use_emu(a, FakeEmu(serial='R58M123ABC'))
     a.find_window()
     a.adb_var.set('R58M123ABC')
     details = ' '.join(f'{k}: {v}' for k, v in a.report_details())
@@ -666,8 +655,6 @@ def emulator_checks(results):
     results.append(('đóng tool: đóng kết nối giả lập (MaaTouch, adb shell)', a.emu.emu_window.closed >= 1,
                     str(a.emu.emu_window.closed)))
 
-    # 150 %, Giả lập chưa kết nối, đổi en -> vi: trước đây dòng trạng thái (tự xuống dòng theo bề rộng) đòi bề rộng, cột
-    # trái và chỗ xuống dòng đẩy nhau mãi -> root.update() không bao giờ xong (đứng giao diện)
     a = open_app('en', 2.0, source='emulator')
     settle(a)
     use_emu(a, FakeEmu(found=False))
@@ -679,7 +666,6 @@ def emulator_checks(results):
     a.root.destroy()
 
 
-# ------------------------------------------------------------------ công tắc trượt, gọi người dùng, Dừng ngay, âm báo
 def check(results, name, fn):
     """Một kiểm tra; lỗi khi kiểm (vd. thiếu thuộc tính ở code cũ) = FAIL, không chặn các kiểm tra sau."""
     try:
@@ -760,8 +746,6 @@ def polish_checks(results):
           lambda: (slides == [False, True] and a.cfg.fever is True and a.cfg.tracker is True, slides))
     a.root.destroy()
 
-    # Request: công tắc dùng được (không khoá, không chú thích "Chưa hỗ trợ"), mặc định bật, lưu vào trường claim_requests;
-    # trường 'requests' cũ (bản công tắc bị khoá tắt, không phải người dùng chọn) bị bỏ qua -> mặc định mới
     a = open_app('en', requests=False)
     var = a.task_vars['claim_requests']
     box = next(w for w, key, _ in a._texts if key == 'opt_requests')
@@ -783,7 +767,6 @@ def polish_checks(results):
                    and 'Request' not in a.progress_label.cget('text'), f'{box.cget("text")!r} {a.progress_label.cget("text")!r}'))
     a.root.destroy()
 
-    # thanh tiến độ luôn hiện (không giới hạn phút: trống), ngay trên dòng tiến độ; thẻ số "—" khi chưa chạy
     a = open_app('en')
     order = a.progress.master.pack_slaves()
     unlimited = (a.progress.winfo_ismapped(), order.index(a.progress) + 1 == order.index(a.progress_label),
@@ -794,7 +777,6 @@ def polish_checks(results):
           lambda: (unlimited == (True, True, ['—'], '● Not started') and a.progress.winfo_ismapped(), str(unlimited)))
     a.root.destroy()
 
-    # Dừng lần 1 -> nút (cửa sổ chính + thanh theo dõi) ghi Dừng ngay; bấm nữa = dừng ngay
     a = running_app('en', tracker=True)
     bot = FakeBot.last
     tips = lambda: (getattr(a, 'tr_expand_tip', None) and a.tr_expand_tip.text,       # noqa: E731
@@ -841,7 +823,6 @@ def polish_checks(results):
                        f'{_common.SOUNDS} {_common.FLASHES}'))
         a.root.destroy()
 
-    # phím dừng bị giữ: Dừng ngay không ghi phím
     fresh_settings({'language': 'en'})
     a = _common.open_app(hotkey=lambda name, callback: (_ for _ in ()).throw(HotkeyTaken('taken')))
     app.ForgeBot = FakeBot
@@ -854,7 +835,6 @@ def polish_checks(results):
     a.pump()
     a.root.destroy()
 
-    # game bị thu nhỏ giữa chừng: gọi người dùng một lần mỗi lượt chờ, nháy thanh theo dõi khi đang hiện
     a = running_app('en', tracker=True)
     bot = FakeBot.last
     del _common.ATTENTION[:]

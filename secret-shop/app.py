@@ -14,7 +14,7 @@ import traceback
 import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))     # phần dùng chung của các tool
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 import e7bot
 import hub_link
 import i18n
@@ -28,7 +28,7 @@ from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa
 from hotkey import Hotkey, HotkeyTaken, parse as parse_hotkey
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int    # parse_int: '' -> 0, '1,000' / '1.5M' -> số, sai -> None
+from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
 from steam_window import auto_size, needs_resize
 from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, LEFT_COL, LINK_GAP,
                       MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, Expander, IconBar, Placeholder, Skin, Tip, apply_base_styles,
@@ -36,49 +36,36 @@ from ui_style import (BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRO
                       slide_switch, status_text, theme_transition, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
-TITLE = 'Secret Shop'               # tên cửa sổ, không thêm "E7" (bản tới 2.3: "E7 Secret Shop - Steam")
-DEFAULT_HOTKEY = 'ctrl+alt+end'      # End không ra ký tự khi đi với Ctrl+Alt (AltGr), khác với Ctrl+Alt+chữ cái
-OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'   # mặc định tới 2.1.0, trùng phím chụp màn hình của Zalo PC: đổi sang mặc định mới
+TITLE = 'Secret Shop'
+DEFAULT_HOTKEY = 'ctrl+alt+end'
+OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'
 
 FONT = 'Segoe UI'
-# Màu chữ trong nhật ký theo loại dòng (khoá trong bảng màu)
 LOG_COLORS = {'time': 'muted', 'info': 'fg', 'buy': 'accent', 'warn': 'warn', 'error': 'bad', 'done': 'ok'}
-# Trạng thái lần chạy (chữ: 'status_' + trạng thái) -> màu nhãn trạng thái. Tạm dừng do người dùng: xám, không cảnh báo
 STATUS_COLORS = {'idle': 'muted', 'scanning': 'accent', 'running': 'ok', 'stopping': 'warn', 'paused': 'muted',
                  'pausing': 'muted', 'waiting': 'warn', 'done': 'ok', 'failed': 'bad'}
-# Stats.status của bot đang chạy -> trạng thái hiện trên nhãn (chỉ 1-2 chữ; lý do ở dòng dưới thanh tiến độ: reason_text)
 BOT_STATUS = {'paused': 'paused', 'pointer': 'paused', 'wait_minimized': 'waiting', 'wait_offscreen': 'waiting',
               'wait_small': 'waiting'}
-DIVIDER_GAP = 16        # vạch chia hai cột cách mỗi cột ngần này (bội số 4, UX.md §5)
+DIVIDER_GAP = 16
 
-# Ô giới hạn (chữ: 'lim_' + tên). 30/11: bỏ Chạy tối đa / Vàng tối đa / Giữ lại Skystone / Giữ lại vàng khỏi giao diện
-# cho gọn (người dùng yêu cầu). 05/12: bỏ ô Skystone tối đa (cùng giới hạn với Refresh tối đa, số Skystone hiện cạnh ô
-# refresh); settings.json cũ chỉ có Skystone tối đa thì đổi ra số refresh lúc mở tool.
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 THEMES = ['light', 'dark']
-# Đóng tool khi bot đang chạy: chờ bot xong thao tác dở dang (popup refresh tới SERVER_TIMEOUT, rồi chờ server tới
-# CONNECTION_WAIT) và ghi lịch sử, quá ngần ấy giây thì đóng luôn.
 CLOSE_WAIT = e7bot.SERVER_TIMEOUT + e7bot.CONNECTION_WAIT + 15
-# Thẻ số liệu bên phải: (tên, khoá chữ tiêu đề hoặc None nếu là tên riêng không dịch)
 CARDS = [('time', 'card_time'), ('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None)]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
-UI_ICON_SIZES = (16, 20, 24, 28, 32, 40, 48)   # icon tài nguyên làm sẵn trong assets/ui (build_assets.py)
-# Cột bảng lịch sử: (tên, khoá chữ tiêu đề hoặc chữ cố định, độ rộng)
+UI_ICON_SIZES = (16, 20, 24, 28, 32, 40, 48)
 HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 44), ('refresh', 'Refresh', 56),
                    ('sky', 'Skystone', 62), ('gold', 'gold', 64), ('cov', 'Cov', 40), ('mys', 'Mys', 40),
                    ('fp', 'FP', 40)]
 
-# Phím tắt dừng: tên phím của Tk -> tên phím của hotkey.py
 TK_KEYS = {'Prior': 'page up', 'Next': 'page down', 'Scroll_Lock': 'scroll lock', 'Pause': 'pause',
            'Insert': 'insert', 'Delete': 'delete', 'Home': 'home', 'End': 'end', 'grave': '`', 'space': 'space'}
 MODIFIER_KEYSYMS = {'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Shift_L', 'Shift_R', 'Win_L', 'Win_R',
                     'Meta_L', 'Meta_R', 'Super_L', 'Super_R', 'Caps_Lock', 'Num_Lock'}
-TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))     # bit trong event.state của Tk trên Windows
+TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))
 
-# Cài đặt trong file báo lỗi (report.settings_text): chỉ các khoá này; mục tiêu, giới hạn và số của Kế hoạch triệu hồi
-# tách ra từng dòng (report_settings)
 REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
                    + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'tracker', 'sound', 'hotkey',
                       'theme', 'language'] + [f'planner.{key}' for key, _, _ in planner.FIELDS])
@@ -166,7 +153,7 @@ def duration(seconds):
 def relaunch_as_admin():
     """Mở lại tool bằng quyền admin (Windows hỏi UAC). Trả về True nếu đã mở."""
     if getattr(sys, 'frozen', False):
-        exe, params = sys.executable, '--run secret-shop/app.py' if os.environ.get('ARKYSUITE_DATA') else None      # trong Arkysuite.exe / .exe riêng
+        exe, params = sys.executable, '--run secret-shop/app.py' if os.environ.get('ARKYSUITE_DATA') else None
     else:
         exe, params = sys.executable, f'"{os.path.abspath(sys.argv[0])}"'
     try:
@@ -178,32 +165,32 @@ def relaunch_as_admin():
 class App:
     def __init__(self, root=None):
         self.root = root or tk.Tk()
-        self.hub = root if isinstance(root, EmbeddedRoot) else None      # đang nằm trong cửa sổ chung Arkysuite
+        self.hub = root if isinstance(root, EmbeddedRoot) else None
         if not self.hub:
-            self.root.withdraw()        # chạy riêng: dựng xong mới hiện, cửa sổ hiện một lần đã vẽ đủ (không loé trắng, đổi cỡ)
+            self.root.withdraw()
         self.root.title(TITLE + ' - Steam')
-        self.root.resizable(False, False)       # cỡ cố định, chung cho mọi tool (TOOL_SIZE)
+        self.root.resizable(False, False)
         self.q = queue.Queue()
         self.bot = None
         self.scanning = False
         self.closing_since = None
-        self.steam_window = GameWindow()                    # Steam: cửa sổ "Epic Seven"; Giả lập: self.emu.emu_window (ADB)
+        self.steam_window = GameWindow()
         self.last_stats = None
-        self.run_limits = Limits()          # giới hạn của lần chạy đang hiển thị (để ước tính thời gian còn lại)
-        self.run_state = 'idle'             # idle / scanning / running / stopping / done / failed
-        self.tracker = None                 # thanh theo dõi thu nhỏ (Toplevel) khi đang chạy
-        self.tracker_pos = None             # vị trí cửa sổ chính lúc ẩn đi để hiện thanh theo dõi
-        self.waiting_user = False           # bot đang chờ người dùng sửa cửa sổ game (đã gọi attention một lần)
+        self.run_limits = Limits()
+        self.run_state = 'idle'
+        self.tracker = None
+        self.tracker_pos = None
+        self.waiting_user = False
         self.state_before_scan = 'idle'
         self.hotkey_handle = None
         self.capturing_hotkey = False
         self.history_reasons = {}
         self._icons = {}
         self.settings = self.load_settings()
-        i18n.set_language((self.hub and self.hub.language) or self.settings.get('language') or i18n.detect())    # trong cửa sổ chung: ngôn ngữ chung
+        i18n.set_language((self.hub and self.hub.language) or self.settings.get('language') or i18n.detect())
         self.lang_var = tk.StringVar(value=i18n.get_language())
         self.style = ttk.Style(self.root)
-        self.skin = Skin(self.root, self.style)     # ảnh bo tròn: nút, công tắc, ô tích, khung
+        self.skin = Skin(self.root, self.style)
         self.theme_var = tk.StringVar(value=self.settings.get('theme', 'light'))
         if self.hub:
             self.theme_var.set(self.hub.theme)
@@ -212,19 +199,17 @@ class App:
         if self.theme_var.get() not in THEMES:
             self.theme_var.set('light')
         self.style.theme_use('clam')
-        self.skin.apply(self.palette())     # ảnh vẽ sẵn (biểu tượng ⓘ...) cần có trước khi dựng giao diện
-        # Báo lỗi / Góp ý (shared/report.py): nút con bọ góc trên (menu Báo lỗi… / Góp ý…), nút Báo lỗi… ở tab Lịch sử, lời mời sau một lỗi bất ngờ.
-        # make_file chạy ở luồng riêng (không đụng widget / biến Tk); busy: bot đang chạy / đang quét thử
-        self.last_error = ''                # lỗi bất ngờ gần nhất trong giao diện (report_error)
-        self._error_seen = ''               # ... nguyên văn, để lỗi lặp lại liền (mỗi lần poll) chỉ ghi một lần
-        self.report_making = False          # đang tạo file báo lỗi (tự kiểm tra có thể đang nối ADB): Bắt đầu / Quét thử chờ
+        self.skin.apply(self.palette())
+        self.last_error = ''
+        self._error_seen = ''
+        self.report_making = False
         self.report_ctx = {'tool': TITLE, 'key': 'secret-shop', 'version': VERSION, 'data': e7bot.DATA,
                            'details': self.report_details, 'last_error': lambda: self.hide_devices(self.last_error),
                            'log_tail': self.report_log_tail, 'make_file': self.files_for_report, 'pictures': 'game', 'busy_note': True,
                            'busy': self.busy, 'latest': lambda: report.latest_known()}
         self.root.report_callback_exception = self.report_error
-        self._texts = []        # (widget, key, tham số, viết hoa) để đổi chữ khi đổi ngôn ngữ
-        self._settings_widgets = []     # (widget, trạng thái bình thường): khoá lại khi bot đang chạy
+        self._texts = []
+        self._settings_widgets = []
         pos = self.settings.get('app_pos')
         if pos and self.on_screen(*pos):
             self.root.geometry(f'+{pos[0]}+{pos[1]}')
@@ -233,8 +218,6 @@ class App:
         main = ttk.Frame(self.root, padding=self.skin.pad(MARGIN))
         main.pack(fill='both', expand=True)
 
-        # Hàng trên cùng (giống mọi tool trong Arkysuite): trạng thái bên trái; 4 nút cố định bên phải: âm báo khi
-        # xong, ghim game, thu về thanh theo dõi (khi đang chạy), màu nền; rồi nhóm liên kết GitHub, Báo lỗi / Góp ý, Ủng hộ
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, px(CARD_GAP)))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
@@ -258,19 +241,16 @@ class App:
         body = ttk.Frame(main)
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
-        left.grid(row=0, column=0, sticky='nsew')       # cao hết cửa sổ: hàng nút nằm sát đáy; rộng hết minsize
-        # đường chia phẳng 1 px (ttk.Separator khắc nổi 2 px), màu tô trong apply_theme
+        left.grid(row=0, column=0, sticky='nsew')
         self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
         self.divider.grid(row=0, column=1, sticky='ns', padx=px(DIVIDER_GAP))
         right = ttk.Frame(body)
         right.grid(row=0, column=2, sticky='nsew')
-        body.columnconfigure(0, minsize=px(LEFT_COL))       # cột trái rộng như Auto Repeat Battle / Idle Forge
+        body.columnconfigure(0, minsize=px(LEFT_COL))
         body.columnconfigure(2, weight=1)
         body.rowconfigure(0, weight=1)
 
-        # ---------------- Cột trái: cài đặt
-        # Game: chọn Steam / Giả lập (shared/emu_source.py)
-        self._pinned = set()            # cửa sổ game (hwnd) tool này đã ghim
+        self._pinned = set()
         self._hints = []
         self.emu = EmulatorSource(
             root=self.root, skin=self.skin, steam_window=self.steam_window,
@@ -295,11 +275,10 @@ class App:
         self.fix_row, self.enable_btn, self.help_link = self.emu.fix_row, self.emu.enable_btn, self.emu.help_link
         self.adb_var = self.emu.adb_var
 
-        # Vật phẩm: mỗi món một dòng gồm ô tích, giá và số lần mua tối đa (ô trống = không giới hạn)
         self.limit_vars, self.limit_entries = {}, {}
         self.refresh_display = None
         saved = dict(self.settings.get('limits', {'skystone_budget': 300}))
-        if not saved.get('max_refreshes') and saved.get('skystone_budget'):     # settings.json cũ: chỉ đặt Skystone
+        if not saved.get('max_refreshes') and saved.get('skystone_budget'):
             saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
         head, sec = self.section(left, 'box_items')
         self._tr(title_note(head), 'max_buys')
@@ -307,24 +286,21 @@ class App:
         self.target_vars = {}
         for row_no, (key, info) in enumerate(ITEMS.items()):
             var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
-            # icon gần chữ hơn gần ô tích (Đại ca 18/12): 4 px trước icon, không thêm sau (chữ tự cách ảnh vài px)
             check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 18, box=21, lead=4),
                                     compound='left')
             check.grid(row=row_no, column=0, sticky='w')
             self._settings_widgets.append((check, 'normal'))
             self.target_vars[key] = var
-            entry = self.limit_entry(sec, BUY_LIMITS[key], saved, enabled=var.get)    # bỏ tích: ô mua tối đa mờ đi
+            entry = self.limit_entry(sec, BUY_LIMITS[key], saved, enabled=var.get)
             entry.grid(row=row_no, column=1, padx=(px(BTN_GAP), 0), pady=1)
             var.trace_add('write', lambda *a, c=check, e=entry, v=var: c.instate(['disabled'])
                           or self.set_entry_state(e, 'normal' if v.get() else 'disabled'))
 
-        # Giới hạn refresh (tổng Skystone tương ứng hiện bên trái ô)
         _, sec = self.section(left, 'sec_limits')
         sec.columnconfigure(1, weight=1)
         self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_refreshes').grid(row=0, column=0, sticky='w')
         refresh_entry = self.limit_entry(sec, 'max_refreshes', saved)
         refresh_entry.grid(row=0, column=2, padx=(px(BTN_GAP), 0), pady=1)
-        # add='+': giữ handler FocusIn/FocusOut của chữ mờ "không giới hạn" (Placeholder) đã gắn vào cùng ô
         refresh_entry.bind('<FocusIn>', lambda event: self.show_refresh_input(editing=True), add='+')
         refresh_entry.bind('<FocusOut>', lambda event: self.show_refresh_input(editing=False), add='+')
         self.sky_equiv = ttk.Label(sec, style='CardMuted.TLabel', width=1, anchor='e', compound='left')
@@ -336,17 +312,14 @@ class App:
                                                                               pady=(px(4), 0))
         self.limit_entry(sec, 'max_minutes', saved).grid(row=1, column=2, padx=(px(BTN_GAP), 0), pady=(px(4), 1))
 
-        # Tuỳ chọn: thanh theo dõi nhỏ; phần ít dùng nằm trong "Nâng cao" (mặc định gập)
         _, sec = self.section(left, 'sec_options')
         self.tracker_var = self.add_switch(sec, 'opt_tracker', 'tracker', True)
-        # ⓘ ngay sau tiêu đề "Nâng cao" (cả hai tuỳ chọn bấm ngẫu nhiên nằm trong mục này); bấm ⓘ không gập / mở mục
         self.advanced = Expander(sec, self.skin, on_toggle=lambda opened: self.fit_window(), info=self.show_tap_help,
                                  lang=i18n.get_language)
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
         self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', True, pady=4)
-        # Giả lập chụp qua cửa sổ (MEmu): thu nhỏ thì không chụp được -> cùng ô tích, chỉ hiện khi máy đang chọn là loại đó
         self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
         self.tap_delay_var = self.add_check(adv, 'opt_tap_delay', 'tap_delay', False)
         self.tap_offset_var = self.add_check(adv, 'opt_tap_offset', 'tap_offset', False)
@@ -363,7 +336,7 @@ class App:
         self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
         self._settings_widgets.append((self.hotkey_btn, 'normal'))
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        if not self.hub:        # trong cửa sổ chung: đổi ngôn ngữ ở menu dưới Arky
+        if not self.hub:
             row.pack(fill='x', pady=(px(BTN_GAP), 0))
         self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, px(BTN_GAP)))
         self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
@@ -372,7 +345,6 @@ class App:
         self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.on_language_selected())
         self.lang_box.pack(side='right')
 
-        # Nút: chưa chạy = Quét thử + Bắt đầu (nút chính, rộng gấp đôi); đang chạy = Tạm dừng + Dừng (kèm phím tắt)
         row = ttk.Frame(left)
         row.pack(side='bottom', fill='x', pady=(px(2), 0))
         row.columnconfigure(0, weight=1, uniform='buttons')
@@ -384,7 +356,6 @@ class App:
         self.stop_btn = ttk.Button(row, command=self.stop, state='disabled', style='Big.Danger.TButton')
         self.show_actions(False)
 
-        # ---------------- Cột phải: theo dõi lần chạy
 
         cards = ttk.Frame(right)
         cards.pack(fill='x')
@@ -392,7 +363,6 @@ class App:
         for i, (name, key) in enumerate(CARDS):
             card = ttk.Frame(cards, style='Card.TFrame', padding=self.skin.pad(TILE_PAD))
             card.grid(row=0, column=i, sticky='nsew', padx=(0 if i == 0 else px(CARD_GAP), 0))
-            # ô Skystone rộng hơn 1/4 (uniform chia theo weight): đủ chỗ cho "414 / 1,002" (FONT_VALUE) cạnh icon
             cards.columnconfigure(i, weight=5 if name == 'sky' else 4, uniform='card')
             title = ttk.Label(card, style='CardTitle.TLabel')
             if key:
@@ -400,23 +370,20 @@ class App:
             else:
                 title.config(text=CARD_NAMES[name])
             title.grid(row=0, column=0, columnspan=2, sticky='w')
-            card.columnconfigure(1, weight=1)   # tiêu đề dài hơn icon + số: phần dư dồn về bên phải, số sát icon
+            card.columnconfigure(1, weight=1)
             if name in CARD_ICONS:
                 ttk.Label(card, image=self.icon(CARD_ICONS[name], 24), style='CardTitle.TLabel').grid(
                     row=1, column=0, sticky='w', padx=(0, px(BTN_GAP)))
-            # ô Skystone: số chiếm cố định 6 ký tự khi tính bố cục và giãn theo chỗ trống của ô (sticky 'ew'), để đổi
-            # "414" <-> "414 / 1,000" không làm ô / cửa sổ đổi cỡ (17/11: cỡ đổi -> chọn lại chữ -> cỡ đổi... cửa sổ nháy)
             sky = name == 'sky'
             self.card_values[name] = ttk.Label(card, text=NO_DATA, style='CardValue.TLabel', width=6 if sky else None)
             self.card_values[name].grid(row=1, column=1 if name in CARD_ICONS else 0, sticky='ew' if sky else 'w')
-        self._sky_text = None           # (đầy đủ "414 / 1,000", gọn "414"): ô hẹp thì chỉ hiện số đã tiêu
+        self._sky_text = None
         self.card_values['sky'].bind('<Configure>', lambda e: self.fit_sky_card())
 
         self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
         self.progress.pack(fill='x', pady=(px(CARD_GAP), 0))
         self.progress_label = ttk.Label(right, text='', style='Muted.TLabel')
         self.progress_label.pack(anchor='w', padx=(px(INSET), 0))
-        # Dòng "Hiện có [vàng] ... [Skystone] ... · đã tiêu [vàng] ..." (ẩn khi chưa chạy)
         self.now_frame = ttk.Frame(right)
         self._tr(ttk.Label(self.now_frame, style='Muted.TLabel'), 'now_title').pack(side='left', padx=(px(INSET), px(4)))
         self.now_gold = ttk.Label(self.now_frame, style='Muted.TLabel', image=self.icon('gold', 16, gap=3),
@@ -449,18 +416,15 @@ class App:
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word', padx=px(INSET),
                                pady=px(4), spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
-        # dòng dài xuống dòng thẳng dưới nội dung, không quay về dưới giờ: thụt đúng bề rộng phần giờ "00:00:00  "
         indent = tkfont.Font(font=self.log_box.cget('font')).measure('00:00:00  ')
         for tag in LOG_COLORS:
             self.log_box.tag_configure(tag, lmargin2=indent)
-        self.log_box.tag_configure('no_stamp', lmargin2=0)     # dòng gợi ý không ghi giờ (log(stamp=False)): không thụt
+        self.log_box.tag_configure('no_stamp', lmargin2=0)
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        # Hàng dưới bảng: dòng lý do / "Đã xoá ..." (+ Hoàn tác) bên trái; bên phải Xoá, Xoá tất cả, Mở thư mục dữ liệu.
-        # Xoá dòng: Hoàn tác được; Xoá tất cả: hỏi lại trước (confirm)
         bottom = ttk.Frame(tab, padding=self.skin.pad((INSET, 4, 4, 4)))
         bottom.pack(side='bottom', fill='x')
         actions = ttk.Frame(bottom)
@@ -470,18 +434,13 @@ class App:
                                                    image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
                                         'btn_hist_delete')
         self.hist_delete_btn.pack(side='left')
-        # Xoá tất cả (hiếm dùng, xoá cả các lần chạy bảng không hiện): không có hình thùng rác nên không trông như cặp nút
-        # sinh đôi để bấm nhầm; hỏi lại + Hoàn tác được. Ba nút sát nhau như thanh nút góc trên (Đại ca 19/12): Xoá / Xoá tất cả
-        # cách BAR_GAP, nhóm Mở thư mục dữ liệu cách LINK_GAP
         self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history), 'btn_hist_delete_all')
         self.hist_delete_all_btn.pack(side='left', padx=(px(BAR_GAP), 0))
         self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
         self._tr(ttk.Button(actions, command=self.open_data_folder), 'btn_open_data').pack(side='left', padx=(px(LINK_GAP), 0))
         self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
         self.history_reason.pack(side='left')
-        # Hoàn tác lần xoá vừa rồi: chỉ hiện ngay sau một lần xoá, cạnh dòng "Đã xoá ..." (show_history_reason)
         self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete), 'btn_undo')
-        # dòng lý do xuống dòng trong phần còn lại bên trái các nút: không bao giờ đẩy nút ra ngoài / nới rộng cửa sổ
         bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
             self.skin.px(120), e.width - actions.winfo_reqwidth() - self.undo_btn.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', justify='left',
@@ -491,13 +450,13 @@ class App:
         tab.bind('<Configure>', lambda e: self.history_totals.config(wraplength=max(self.skin.px(200),
                                                                                    e.width - self.skin.px(2 * INSET))))
         self.totals = None
-        self.history_rows = {}          # iid -> dòng lịch sử (9 cột): xoá đúng dòng đó trong file
-        self.history_undo = None        # (ảnh chụp trước, sau, số dòng) của lần xoá vừa rồi: nút Hoàn tác
-        self.history_note = None        # ('deleted' / 'restored', số dòng): dòng chữ dưới bảng sau khi xoá / hoàn tác
-        self.history_popup = None       # menu chuột phải của bảng (history_menu)
-        self.history_marked = set()     # các dòng vừa được Hoàn tác (được chọn lại): dòng "Đã khôi phục ..." còn hiện
+        self.history_rows = {}
+        self.history_undo = None
+        self.history_note = None
+        self.history_popup = None
+        self.history_marked = set()
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=10,
-                                    selectmode='extended')      # chọn nhiều dòng bằng Ctrl / Shift để xoá một lần
+                                    selectmode='extended')
         for name, _, width in HISTORY_COLUMNS:
             self.history.column(name, width=width, minwidth=width, anchor='w' if name == 'when' else 'e',
                                 stretch=name == 'when')
@@ -505,19 +464,16 @@ class App:
         self.history.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
-        # chưa có lần chạy: chữ mờ giữa vùng bảng trống (load_history hiện / ẩn)
         self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
         self.history.bind('<<TreeviewSelect>>', lambda e: self.on_history_select())
         self.history.bind('<Delete>', lambda e: self.delete_selected_history())
-        for key in ('a', 'A'):                  # 'A': khi bật Caps Lock
+        for key in ('a', 'A'):
             self.history.bind(f'<Control-{key}>',
                               lambda e: self.history.selection_set(self.history.get_children()) or 'break')
         for key in ('z', 'Z'):
             self.history.bind(f'<Control-{key}>', lambda e: self.undo_history_delete())
-        self.history.bind('<Escape>', lambda e: self.history.selection_set(()))     # bỏ chọn
+        self.history.bind('<Escape>', lambda e: self.history.selection_set(()))
         self.history.bind('<Button-3>', self.history_menu)
-        # Kế hoạch triệu hồi: chỉ tính toán theo bảng tỉ lệ của game, không đụng tới game (planner.py). Planner biết món
-        # nào đang được tích mua (bot mua cả Friendship: tốn thêm vàng); tích / bỏ tích một món thì planner tính lại
         self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, self.settings.get('planner', {}),
                                           ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
         self.tabs.add(self.planner)
@@ -531,17 +487,16 @@ class App:
         self.find_game(then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True))
         self.setup_hotkey(self.hotkey)
         self.load_history()
-        if not self.history_reasons:            # chưa chạy lần nào: nhật ký chỉ cách bắt đầu
+        if not self.history_reasons:
             self.log(t('hint_first_run'), text_tag='first_run_hint', stamp=False)
-        self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)       # cỡ chung; nội dung cần hơn thì to hơn
-        self.advanced.toggle()                  # cỡ nhỏ nhất đo lúc mục Nâng cao đang mở: mở / gập sau đó không đổi cỡ
+        self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)
+        self.advanced.toggle()
         self.advanced.toggle()
         if not self.hub:
-            self.root.deiconify()       # thanh tiêu đề tối đặt lúc còn ẩn (apply_theme) vẫn giữ
+            self.root.deiconify()
         self.root.protocol('WM_DELETE_WINDOW', self.on_close)
         self.root.after(150, self.poll)
 
-    # ------------------------------------------------------------ dựng giao diện
     def icon(self, name, size, gap=0, box=None, lead=0):
         """Icon tài nguyên (assets/ui) ở cỡ làm sẵn gần nhất với `size` theo độ phóng màn hình, thêm `gap` điểm ảnh trong
         suốt bên phải (khoảng cách tới chữ) và `lead` bên trái. `box`: đặt icon giữa một ô rộng cố định (để các dòng
@@ -596,10 +551,9 @@ class App:
                                                   or (key == 'max_refreshes' and self.refresh_display is not None
                                                       and text == self.refresh_display[0])),
                                            '%P'))
-        var.trace_add('write', lambda *a: entry.config(style='TEntry'))    # sửa ô bị tô đỏ -> hết đỏ
+        var.trace_add('write', lambda *a: entry.config(style='TEntry'))
         self._settings_widgets.append((entry, (lambda: 'normal' if enabled() else 'disabled') if enabled else 'normal'))
         self.limit_vars[key], self.limit_entries[key] = var, entry
-        # món không tích: ô mờ, không hiện "không giới hạn" (giới hạn không dùng tới; Đại ca 19/12)
         hint = Placeholder(entry, var, off=(lambda: not enabled()) if enabled else None)
         self._tr(hint.hint, 'ph_no_limit')
         self._hints.append(hint)
@@ -678,7 +632,7 @@ class App:
         if self.hub:
             self.hub.report(sound=value)
         if not from_hub and value:
-            play_sound(True)            # vừa bật: nghe thử
+            play_sound(True)
 
     def toggle_pin(self):
         self.set_pin_game(not self.pin_var.get(), from_hub=False)
@@ -716,7 +670,6 @@ class App:
         content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
         return head, content
 
-    # ------------------------------------------------------------ ngôn ngữ
     def _tr(self, widget, key, **kw):
         """Đặt chữ cho widget theo ngôn ngữ hiện tại và ghi nhớ để đổi khi đổi ngôn ngữ."""
         self._texts.append((widget, key, kw))
@@ -740,7 +693,7 @@ class App:
         self.planner.retranslate()
         for name, key, _ in HISTORY_COLUMNS:
             self.history.heading(name, text=t(key) if key in i18n.STRINGS else key,
-                                 anchor='w' if name == 'when' else 'e')    # tiêu đề căn như số trong cột
+                                 anchor='w' if name == 'when' else 'e')
         if self.capturing_hotkey:
             self.hotkey_btn.config(text=t('hotkey_press'))
         if self.tracker:
@@ -768,7 +721,6 @@ class App:
             self.lang_box.current(list(i18n.LANGUAGES).index(code))
             self.change_language()
 
-    # ------------------------------------------------------------ màu nền
     def set_theme(self, theme):
         if theme != self.theme_var.get():
             self.toggle_theme()
@@ -789,34 +741,27 @@ class App:
         s = self.style
         s.theme_use('clam')
         self.skin.apply(c)
-        apply_base_styles(s, c, FONT)       # phần chung: '.', TLabel, khung, nút, ô nhập, viên thuốc (ui_style)
+        apply_base_styles(s, c, FONT)
         s.configure('Muted.TLabel', foreground=c['muted'])
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'])
         font = self.skin.font
-        # liên kết "Xem hướng dẫn" của mục Game khi dùng giả lập (shared/emu_source.py)
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=font(FONT_BODY + ('underline',)))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
-        # Start / Dừng: đệm trừ 1 mỗi bên cho viền focus 1 px của layout chung (ui_style): nút giữ đúng cỡ cũ
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
             s.configure(f'{kind}.TButton', foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
             s.configure(f'Big.{kind}.TButton', padding=(5, 4), font=font(FONT_STRONG))
-        s.configure('Big.TButton', padding=(5, 4), font=font(FONT_BODY))     # hàng nút dưới cột trái: cao hơn nút thường
-        # ô nhập bo góc (ảnh vẽ sẵn; Bad.TEntry = viền đỏ khi nhập sai); mọi ô nhập đều nằm trong khung bo góc
-        s.map('TEntry', foreground=[('disabled', c['disabled'])])     # ô khoá mờ như ô tích khoá và chữ "không giới hạn"
-        # ô chọn bo góc: `background` = màu 4 góc (ô ngôn ngữ trên nền cửa sổ, ô cỡ cửa sổ game trong khung)
+        s.configure('Big.TButton', padding=(5, 4), font=font(FONT_BODY))
+        s.map('TEntry', foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TSeparator', background=c['border'])
-        # thanh tiến độ (ảnh vẽ sẵn, màu nhấn: Skin): `background` = màu 4 góc bo tròn = nền sau thanh
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
                     thickness=6)
         s.configure('TNotebook', background=c['bg'], bordercolor=mix(c['card'], c['border'], 0.55), tabmargins=(0, 0, 0, 0))
-        # tab gạch chân (ảnh vẽ sẵn): tab đang chọn chữ đậm màu + gạch màu nhấn
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
-        # 'clam' đổi padding của tab đang chọn (6 4 6 2): chữ nhảy 3-6 px khi chuyển tab -> giữ đúng padding như tab thường
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', (12, 3, 12, 5))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -825,17 +770,15 @@ class App:
         s.configure('Treeview.Heading', background=c['bg'], foreground=c['muted'], bordercolor=c['border'],
                     lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
-        # thanh cuộn mảnh (ảnh con trượt vẽ sẵn, không mũi tên)
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
-        s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])     # "Chưa có lần chạy nào." giữa bảng
+        s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])
         self.root.configure(bg=c['bg'])
         self.divider.config(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        # danh sách thả xuống của các ô chọn (Listbox riêng của Tk, không theo ttk.Style)
         color_dropdown(self.lang_box, c)
         self.render_bar()
         self.show_window_status()
@@ -848,7 +791,6 @@ class App:
         if self.hub:
             self.hub.report(theme=self.theme_var.get())
 
-    # ------------------------------------------------------------ kích thước cửa sổ game
     def ensure_game_size(self):
         """Trước khi chạy / quét thử: cửa sổ game không đúng tỉ lệ 16:9 hoặc hẹp hơn khung chuẩn thì tự đổi về kích thước
         auto_size (hẹp hơn 960: cỡ 16:9 nhỏ nhất đọc được; màn hình nhỏ: cỡ 16:9 lớn nhất vừa màn hình). Không đổi được mà ảnh vẫn đủ lớn để đọc thì chạy tiếp
@@ -859,7 +801,7 @@ class App:
             return True
         if self.window.minimized():
             if not self.restore_var.get():
-                return True                 # đã tắt "tự mở lại": bot chờ người dùng mở lại như trước
+                return True
             self.window.restore_no_focus()
             self.log(t('log_restored'), 'warn')
         _, _, cw, ch = win32gui.GetClientRect(self.window.hwnd)
@@ -879,7 +821,6 @@ class App:
         messagebox.showerror(t('title_error'), reason)
         return False
 
-    # ------------------------------------------------------------ settings
     def load_settings(self):
         try:
             with open(SETTINGS, encoding='utf-8') as f:
@@ -888,7 +829,6 @@ class App:
             return {}
 
     def save_settings(self):
-        # Đang hiện thanh theo dõi thì cửa sổ chính bị ẩn: lấy vị trí đã ghi lúc ẩn
         pos = self.tracker_pos if self.tracker else [self.root.winfo_x(), self.root.winfo_y()]
         data = {
             'targets': {k: v.get() for k, v in self.target_vars.items()},
@@ -909,7 +849,7 @@ class App:
             'tracker_pos': self.tracker_position(),
             'planner': self.planner.values(),
         }
-        try:       # ghi ra file tạm rồi thay hẳn: tắt máy / đầy ổ giữa chừng không làm hỏng settings.json đang có
+        try:
             os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
             tmp = SETTINGS + '.tmp'
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -918,7 +858,6 @@ class App:
         except Exception:
             pass
 
-    # ------------------------------------------------------------ phím tắt dừng
     def setup_hotkey(self, name):
         """Đăng ký phím tắt dừng toàn hệ thống (bỏ phím cũ chỉ khi phím mới đăng ký được). True nếu được."""
         try:
@@ -954,7 +893,7 @@ class App:
             self.end_hotkey_capture()
             return 'break'
         name = hotkey_from_event(event.keysym, event.state)
-        if name is None:                    # mới nhấn Ctrl / Alt / Shift: chờ phím tiếp theo
+        if name is None:
             return 'break'
         if not name:
             self.log(t('hotkey_unsupported'), 'warn')
@@ -967,7 +906,6 @@ class App:
         self.end_hotkey_capture()
         return 'break'
 
-    # ------------------------------------------------------------ nguồn game (chuyển tiếp sang shared/emu_source.py)
     @property
     def emu_window(self):
         return self.emu.emu_window if hasattr(self, 'emu') else self.__dict__.get('_emu_window')
@@ -1130,7 +1068,7 @@ class App:
     def scan(self):
         if self.bot or self.scanning:
             return
-        if self.report_making:                  # tự kiểm tra của file báo lỗi có thể đang nối ADB: không mở thêm kết nối
+        if self.report_making:
             self.log(t('log_report_making'), 'warn')
             return
         if not self.ready_window() or not self.check_admin() or not self.ensure_game_size():
@@ -1141,11 +1079,10 @@ class App:
         self.render_status()
         self.scan_btn.config(state='disabled')
         self.start_btn.config(state='disabled')
-        self.device_box.config(state='disabled')    # quét trên máy đang chọn: không đổi máy giữa chừng
-        for seg in self.source_btns:                # ... và không đổi Steam / Giả lập giữa chừng
+        self.device_box.config(state='disabled')
+        for seg in self.source_btns:
             seg.config(state='disabled')
         self.log(t('log_scanning'))
-        # biến Tk: đọc ở luồng giao diện. Bot của lần quét theo công tắc này như khi Bắt đầu (Steam lẫn giả lập)
         restore = self.restore_var.get()
 
         def work():
@@ -1161,17 +1098,17 @@ class App:
     def start(self):
         if self.bot or self.scanning:
             return
-        if self.report_making:                  # như scan(): chờ file báo lỗi tạo xong
+        if self.report_making:
             self.log(t('log_report_making'), 'warn')
             return
         if not self.ready_window():
             return
         values = {key: self.limit_value(key) for key in LIMIT_FIELDS}
-        for item, var in self.target_vars.items():     # ô mờ của vật phẩm không tích: không kiểm, không dùng
+        for item, var in self.target_vars.items():
             if not var.get() and values[BUY_LIMITS[item]] is None:
                 values[BUY_LIMITS[item]] = 0
         bad = [k for k in LIMIT_FIELDS if values[k] is None]
-        for key in LIMIT_FIELDS:                # tô đỏ đúng ô nhập sai (sửa ô đó thì hết đỏ)
+        for key in LIMIT_FIELDS:
             self.limit_entries[key].config(style='Bad.TEntry' if key in bad else 'TEntry')
         if bad:
             messagebox.showerror(t('title_bad_limits'),
@@ -1200,8 +1137,8 @@ class App:
             return
         self.run_limits = limits
         self.run_state = 'running'
-        self.forget_history_undo()              # lần chạy này sẽ ghi thêm vào history.csv: không hoàn tác lần xoá cũ nữa
-        self.show_history_reason()              # khoá nút Xoá / Xoá tất cả tới khi dừng (finish nạp lại lịch sử)
+        self.forget_history_undo()
+        self.show_history_reason()
         self.start_btn.config(state='disabled')
         self.scan_btn.config(state='disabled')
         self.stop_btn.config(state='normal')
@@ -1209,11 +1146,10 @@ class App:
         self.show_actions(True)
         self.lock_settings(True)
         if self.pin_var.get():
-            self.pin_game(True)                 # game mở lại sau khi tool ghim thì cửa sổ mới chưa được ghim
+            self.pin_game(True)
         w, h = self.window_size
         if self.emulator_mode():
             self.remember_devices()
-        # serial máy Android thật hiện là <device> (giả lập giữ nguyên): số máy không vào nhật ký / báo lỗi
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.log(t('log_source', where=where))
@@ -1230,15 +1166,14 @@ class App:
         for hint in self._hints:
             hint.refresh()
 
-    # ------------------------------------------------------------ ô giới hạn
     def show_tap_help(self):
         messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root)
 
     @staticmethod
     def on_screen(x, y):
         import win32api
-        left, top = win32api.GetSystemMetrics(76), win32api.GetSystemMetrics(77)      # SM_X/YVIRTUALSCREEN
-        width, height = win32api.GetSystemMetrics(78), win32api.GetSystemMetrics(79)  # SM_CX/CYVIRTUALSCREEN
+        left, top = win32api.GetSystemMetrics(76), win32api.GetSystemMetrics(77)
+        width, height = win32api.GetSystemMetrics(78), win32api.GetSystemMetrics(79)
         return left <= x < left + width - 100 and top <= y < top + height - 100
 
     def stop(self):
@@ -1284,9 +1219,9 @@ class App:
                 self.root.after(200, self.on_close)
                 return
         if self.window.alive():
-            self.pin_game(False)                # đóng tool: trả cửa sổ game về trạng thái trước khi ghim
+            self.pin_game(False)
         if hasattr(self.window, 'close'):
-            self.window.close()                 # giả lập: đóng phiên adb shell mở sẵn
+            self.window.close()
         self.root.destroy()
 
     def apply_pin(self):
@@ -1299,22 +1234,21 @@ class App:
         """Ghim cửa sổ game; bỏ ghim = trả về đúng trạng thái trước khi tool ghim lần đầu."""
         hwnd = self.window.hwnd
         if not hwnd:
-            return False                        # giả lập chưa tìm thấy cửa sổ
+            return False
         if on:
             remember_topmost(hwnd, self.window.is_topmost())
             self._pinned.add(hwnd)
             return self.window.set_topmost(True)
         if hwnd not in self._pinned:
-            return True                         # tool chưa từng ghim cửa sổ này: không đụng tới
+            return True
         self._pinned.discard(hwnd)
         before = topmost_before(hwnd)
         return before is None or self.window.set_topmost(before)
 
-    # ------------------------------------------------------------ báo lỗi / góp ý
     def open_report(self, kind='bug'):
         """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của shared/report.py: menu của nút con bọ ở góc trên. Người chơi xem hết thông tin trước khi gửi; tool không tự gửi gì."""
         if kind == 'bug':
-            self.save_settings()            # file báo lỗi đọc cài đặt đã lưu: lưu trước cho khớp với giao diện lúc này
+            self.save_settings()
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def busy(self):
@@ -1390,18 +1324,18 @@ class App:
                 f.write(f'--- {time.strftime("%Y-%m-%d %H:%M:%S")}\n{text}\n')
         except OSError:
             pass
-        if sys.stderr:                      # như trước (Tk in ra stderr): trong cửa sổ chung là logs/secret-shop.log
+        if sys.stderr:
             try:
                 sys.stderr.write('Exception in Tkinter callback\n' + text)
             except (OSError, ValueError):
                 pass
-        frames = ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))      # loại lỗi, nội dung, 3 bước cuối
+        frames = ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))
         self.last_error = ''.join(traceback.format_exception_only(exc, val)).strip() + '\n' + frames.rstrip()
         short = f'{exc.__name__}: {val}'
         try:
             self.log(t('err_app', e=short), 'error')
             report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(), short)
-        except Exception:                   # cửa sổ đang đóng...: lỗi đã nằm trong app_error.log
+        except Exception:
             pass
 
     def copy_log(self):
@@ -1427,7 +1361,6 @@ class App:
         except OSError as e:
             self.log(t('err_open_data', e=e), 'warn')
 
-    # ------------------------------------------------------------ thanh theo dõi thu nhỏ
     def show_tracker(self):
         """Ẩn cửa sổ chính, hiện thanh nhỏ luôn nằm trên cùng (số món đã mua, Skystone, thời gian còn lại, nút Dừng)."""
         if self.tracker or not self.bot:
@@ -1438,19 +1371,16 @@ class App:
         px = self.skin.px
         tr.resizable(False, False)
         tr.attributes('-topmost', True)
-        # cửa sổ thường (không phải toolwindow): có nút thu nhỏ + có trên taskbar để mở lại sau khi thu nhỏ
         frame = ttk.Frame(tr, padding=(px(12), px(8)))
         frame.pack(fill='both', expand=True)
         self.tr_status = ttk.Label(frame, text='', style='muted.Pill.TLabel')
         self.tr_status.pack(side='left', padx=(0, px(BTN_GAP)))
         self.tr_items = {}
         for key in list(ITEMS) + ['skystone']:
-            # icon sát số của nó, các cặp icon-số cách nhau rộng hơn: không đọc nhầm số sang icon kế bên (Đại ca 08/12)
             self.tr_items[key] = ttk.Label(frame, image=self.icon(key, 16, gap=1), compound='left')
             self.tr_items[key].pack(side='left', padx=(px(16) if self.tr_items else px(BTN_GAP), 0))
-        self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')     # thời gian đã chạy
+        self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')
         self.tr_time.pack(side='left', padx=(px(CARD_GAP), px(CARD_GAP)))
-        # 3 nút cùng chiều cao (fill='y'): Tạm dừng / Chạy tiếp, Dừng, mở lại cửa sổ đầy đủ
         expand = ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton', command=self.hide_tracker)
         expand.pack(side='right', fill='y')
         self.tr_expand_tip = Tip(expand, t('tip_expand'))
@@ -1459,12 +1389,12 @@ class App:
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
                                    command=self.toggle_pause)
         self.tr_pause.pack(side='right', fill='y', padx=(0, px(BTN_GAP)))
-        self.tr_pause_tip = Tip(self.tr_pause, '')      # chữ theo trạng thái: update_pause_btn
+        self.tr_pause_tip = Tip(self.tr_pause, '')
         if self.run_state == 'stopping':
             self.tr_stop.config(state='disabled')
             self.tr_pause.config(state='disabled')
         tr.protocol('WM_DELETE_WINDOW', self.hide_tracker)
-        pos = self.settings.get('tracker_pos')      # chỗ người dùng đã kéo thanh theo dõi tới lần trước
+        pos = self.settings.get('tracker_pos')
         if not (isinstance(pos, list) and len(pos) == 2 and self.on_screen(*pos)):
             pos = [self.root.winfo_x(), self.root.winfo_y()]
         tr.geometry(f'+{pos[0]}+{pos[1]}')
@@ -1490,11 +1420,10 @@ class App:
         self.root.deiconify()
         self.root.lift()
 
-    # ------------------------------------------------------------ cập nhật UI
     def poll(self):
         try:
             self.handle_queue()
-        finally:                                # lỗi khi xử lý một sự kiện không được làm giao diện ngừng cập nhật
+        finally:
             self.root.after(250, self.poll)
 
     def handle_queue(self):
@@ -1527,10 +1456,10 @@ class App:
 
     def finish(self):
         stats, failed = self.bot.stats, self.bot.failed
-        user_stop = self.run_state == 'stopping'     # người dùng tự bấm Dừng (đang ngồi ở máy): đọc trước khi ghi đè
+        user_stop = self.run_state == 'stopping'
         self.bot = None
         self.run_state = 'failed' if failed else 'done'
-        self.render_stats(stats)                # bot đã dừng: không còn hiện "còn ~..."
+        self.render_stats(stats)
         self.start_btn.config(state='normal')
         self.scan_btn.config(state='normal')
         self.stop_btn.config(state='disabled')
@@ -1541,13 +1470,12 @@ class App:
         self.hide_tracker()
         self.render_status()
         self.load_history()
-        # âm báo: lỗi -> âm lỗi (kể cả đã bấm Dừng trước đó); xong bình thường -> âm xong; người dùng tự dừng -> im lặng
         if self.sound_var.get():
             if failed:
                 play_sound(False)
             elif not user_stop:
                 play_sound(True)
-        flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))     # GA_ROOT: cửa sổ ngoài cùng
+        flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))
         if failed:
             report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(),
                                    self.reason_text() or 'Run failed')
@@ -1581,7 +1509,7 @@ class App:
         status = self.bot_status()
         state = BOT_STATUS.get(status, status) or self.run_state
         reason = self.reason_text()
-        style = f'{STATUS_COLORS[state]}.Pill.TLabel'      # nhãn viên thuốc: nền nhạt + chữ cùng màu trạng thái
+        style = f'{STATUS_COLORS[state]}.Pill.TLabel'
         self.status_label.config(text=status_text(t('status_' + state)), style=style)
         if self.hub:
             self.hub.report(status=[STATUS_COLORS[state], t('status_' + state)], busy=bool(self.bot or self.scanning))
@@ -1596,7 +1524,7 @@ class App:
             return
         full, short = self._sky_text
         label = self.card_values['sky']
-        room = label.winfo_width()      # chỗ thật của số trong ô (không phụ thuộc chữ đang hiện)
+        room = label.winfo_width()
         font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('CardValue.TLabel', 'font'))
         text = full if room <= 1 or font.measure(full) <= room else short
         if label.cget('text') != text:
@@ -1607,8 +1535,7 @@ class App:
         lần mỗi lượt chờ (nháy taskbar 3 lần + âm nhẹ nếu bật âm báo). Không gọi lại khi vẽ lại cùng lượt chờ."""
         waiting = bool(self.bot) and s is not None and s.status in ('wait_minimized', 'wait_offscreen', 'wait_small')
         if waiting and not self.waiting_user:
-            # đang hiện thanh theo dõi thì cửa sổ chính bị ẩn: nháy thanh theo dõi (có trên taskbar)
-            attention(ctypes.windll.user32.GetAncestor((self.tracker or self.root).winfo_id(), 2),   # GA_ROOT
+            attention(ctypes.windll.user32.GetAncestor((self.tracker or self.root).winfo_id(), 2),
                       sound=self.sound_var.get())
         self.waiting_user = waiting
 
@@ -1616,7 +1543,7 @@ class App:
         self.last_stats = s
         self.render_status()
         self.call_when_waiting(s)
-        if s is None:                   # chưa chạy: thẻ số "—" (chưa có dữ liệu), số 0 chỉ hiện khi đã chạy
+        if s is None:
             for label in self.card_values.values():
                 label.config(text=NO_DATA)
             self._sky_text = None
@@ -1638,7 +1565,6 @@ class App:
             parts.append(t('prog_rate', sec=s.elapsed() / s.refreshes))
         if self.bot:
             parts.append(t('prog_eta', eta=duration(eta)) if eta is not None else t('prog_eta_wait'))
-        # đang tạm dừng / chờ: lý do thay cho số refresh (render_status)
         self.progress_label.config(text=self.reason_text() or ' · '.join(parts))
         self.now_gold.config(text=e7bot._fmt(s.gold))
         self.now_sky.config(text=e7bot._fmt(s.skystone))
@@ -1654,7 +1580,7 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons, self.history_rows = {}, {}
-        rows = e7bot.read_history(limit=None)     # đọc history.csv một lần: 200 dòng mới nhất cho bảng, tất cả cho dòng tổng
+        rows = e7bot.read_history(limit=None)
         for row in rows[:200]:
             when, minutes, refresh, sky, gold, cov, mys, fp, reason = row
             try:
@@ -1664,7 +1590,6 @@ class App:
             iid = self.history.insert('', 'end', values=(when[:16], minutes, refresh, sky, gold, cov, mys, fp))
             self.history_reasons[iid], self.history_rows[iid] = reason, row
         self.totals = e7bot.history_totals(rows)
-        # chưa có lần chạy: bỏ dải trống của dòng tổng, hiện chữ giữa bảng; có thì dòng tổng về lại trên bảng
         if rows:
             self.history_empty.place_forget()
             if not self.history_totals.winfo_manager():
@@ -1676,7 +1601,6 @@ class App:
         self.render_totals()
         self.show_history_reason()
 
-    # ------------------------------------------------------------ xoá lịch sử
     def update_history_buttons(self):
         """Xoá: khi có dòng đang chọn; Xoá tất cả: khi có lần chạy; cả hai khoá khi bot đang chạy (bot ghi thêm một dòng
         vào history.csv lúc dừng). Chú thích nói nút làm gì, hoặc vì sao nút đang tắt."""
@@ -1712,16 +1636,16 @@ class App:
             self.history.selection_set(row)
             self.history.focus(row)
         selected = self.history.selection()
-        if not selected:                        # bấm phải vào chỗ trống, chưa chọn dòng nào: không có gì để xoá
+        if not selected:
             return 'break'
         self.update_history_buttons()
         c = self.skin.colors
-        if self.history_popup is None:          # một menu dùng lại (mỗi lần bấm phải không tạo thêm widget)
+        if self.history_popup is None:
             from flat_menu import FlatMenu
             self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
         menu = self.history_popup
         menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))          # theo màu nền hiện tại
+                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
         menu.delete(0, 'end')
         label = t('menu_hist_delete_n', n=len(selected)) if len(selected) > 1 else t('btn_hist_delete')
         menu.add_command(label=label, command=self.delete_selected_history,
@@ -1748,7 +1672,7 @@ class App:
     def delete_all_history(self):
         if self.bot or not self.history_rows or not self.ask_delete_all():
             return
-        self.delete_history_rows(e7bot.read_history(limit=None), undo=True)     # Hoàn tác được như xoá từng dòng
+        self.delete_history_rows(e7bot.read_history(limit=None), undo=True)
 
     def delete_history_rows(self, rows, undo):
         """Xoá `rows` khỏi file lịch sử rồi nạp lại bảng và số tổng. `undo`: giữ ảnh chụp trước khi xoá (và các dòng đã
@@ -1763,7 +1687,7 @@ class App:
             return
         first = min((self.history.index(iid) for iid in self.history.selection()), default=0)
         self.forget_history_undo()
-        if rows and not removed:                # file đã bị sửa ngoài tool (Excel lưu lại...) từ lúc bảng được nạp
+        if rows and not removed:
             self.load_history()
             self.history.focus_set()
             messagebox.showerror(t('title_error'), t('err_history_stale'), parent=self.root)
@@ -1771,7 +1695,6 @@ class App:
         self.history_undo = (before, after, removed, rows) if undo and removed else None
         self.history_note = ('deleted', removed)
         self.load_history()
-        # nút Xoá vừa tắt: bàn phím quay về bảng, đứng ở dòng ngay sau chỗ vừa xoá (mũi tên / Delete / Ctrl+Z dùng tiếp được)
         kids = self.history.get_children()
         if kids:
             self.history.focus(kids[min(first, len(kids) - 1)])
@@ -1797,7 +1720,6 @@ class App:
             return
         self.history_note = ('restored', removed)
         self.load_history()
-        # chọn lại các lần chạy vừa khôi phục và cuộn tới đó: thấy ngay chúng đã về chỗ cũ
         want = collections.Counter(tuple(row) for row in rows)
         back = []
         for iid, row in self.history_rows.items():
@@ -1811,8 +1733,6 @@ class App:
             self.history.see(back[0])
         self.history.focus_set()
         self.show_history_reason()
-        # các <<TreeviewSelect>> của lần nạp lại / chọn lại ở trên chạy trước (idle chạy khi hàng đợi trống); sau đó bấm vào
-        # dòng nào, kể cả dòng vừa khôi phục, cũng hiện lý do dừng của dòng đó như thường
         self.history.after_idle(lambda: setattr(self, 'history_marked', set()))
 
     def render_totals(self):
@@ -1843,7 +1763,7 @@ class App:
         elif selected:
             text = self.history_reasons.get(selected[0], '')
         else:
-            text = t('hist_pick') if self.history_reasons else ''      # trống: chữ mờ giữa bảng đã báo
+            text = t('hist_pick') if self.history_reasons else ''
         self.history_reason.config(text=text)
         if self.history_undo and not selected and not self.bot:
             if not self.undo_btn.winfo_manager():
@@ -1857,7 +1777,7 @@ class App:
         stamp=False: không ghi giờ (gợi ý lúc mở tool, như Auto Repeat Battle / Idle Forge)."""
         m = re.match(r'\[(\d\d:\d\d:\d\d)\] ', msg)
         when, text = (m.group(1), msg[m.end():]) if m else (time.strftime('%H:%M:%S'), msg)
-        at_end = self.log_box.yview()[1] >= 0.999       # đang kéo lên đọc dòng cũ thì không giật về cuối
+        at_end = self.log_box.yview()[1] >= 0.999
         self.log_box.config(state='normal')
         if stamp:
             self.log_box.insert('end', when + '  ', 'time')
@@ -1912,7 +1832,7 @@ def selftest():
         else:
             shop = vision.is_shop(img)
             gold = stone = None
-            deadline = time.time() + 3      # vệt sáng nền có lúc che số: đọc nhiều khung
+            deadline = time.time() + 3
             while img is not None and time.time() < deadline and (gold is None or stone is None):
                 g, s = vision.read_resources(img)
                 gold = g if gold is None else gold
@@ -1935,7 +1855,7 @@ def report_settings(settings):
     flat['adb_address'] = device_text(adb) if adb else 'automatic'
     hotkey = settings.get('hotkey')
     try:
-        parse_hotkey(hotkey)                # phím tắt hợp lệ (chọn bằng cách nhấn phím, không phải chữ gõ tay): hiện ra
+        parse_hotkey(hotkey)
     except (ValueError, AttributeError):
         hotkey = DEFAULT_HOTKEY
     choices = {'source': ('steam', 'emulator'), 'theme': THEMES, 'language': tuple(i18n.LANGUAGES),
@@ -1952,7 +1872,7 @@ def report_files(pictures, live=True, hide=None):
     `hide`: thay số serial máy Android thật trong chữ (file nào có thay thì chép ra reports/parts). report.make_zip che
     tiếp tên người dùng, thư mục... Trả về [(tên trong zip, đường dẫn, là chữ?)]."""
     logs, parts = e7bot.LOGS, os.path.join(e7bot.DATA, 'reports', 'parts')
-    shutil.rmtree(parts, ignore_errors=True)       # phần của lần trước
+    shutil.rmtree(parts, ignore_errors=True)
     os.makedirs(parts, exist_ok=True)
 
     def newest(pattern, n):
@@ -1975,7 +1895,7 @@ def report_files(pictures, live=True, hide=None):
         path = os.path.join(e7bot.DATA, 'selftest.txt')
         try:
             selftest()
-        except Exception as e:              # tự kiểm tra hỏng: vẫn tạo được file báo lỗi, kèm lỗi đó
+        except Exception as e:
             path = os.path.join(parts, 'selftest.txt')
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(f'self-test failed: {e!r}\n')
@@ -2008,7 +1928,6 @@ def single_instance(name='Local\\E7SecretShop', bring_to_front=True):
     """Chỉ cho chạy một tool: hai tool cùng điều khiển một game sẽ bấm loạn. Đã có tool đang chạy thì đưa cửa sổ của nó
     (cửa sổ Tk đang hiện; bản tới 2.3 tên "E7 Secret Shop") lên trước và trả về False. Giữ handle mutex tới khi thoát."""
     global _INSTANCE_MUTEX
-    # on_fail=True: CreateMutexW hỏng (NULL, vd. bản admin đang giữ mutex) vẫn cho chạy như trước
     _INSTANCE_MUTEX = hub_link.single_instance(name, (TITLE, 'E7 ' + TITLE), prefix=True, front=bring_to_front,
                                                on_fail=True)
     return _INSTANCE_MUTEX is not None
@@ -2022,9 +1941,9 @@ def main():
         return selftest()
     if not single_instance():
         return 0
-    moved = e7bot.move_old_data()           # trước migrate_data: dữ liệu của 2.3.0 mới hơn bản cạnh chương trình
+    moved = e7bot.move_old_data()
     copied = e7bot.migrate_data()
-    app = App(EmbeddedRoot(*sys.argv[2:4]) if sys.argv[1:2] == ['--embed'] else None)     # --embed <khung> <màu nền>
+    app = App(EmbeddedRoot(*sys.argv[2:4]) if sys.argv[1:2] == ['--embed'] else None)
     if moved:
         app.log(t('log_moved_data', old=e7bot.OLD_DATA, path=e7bot.DATA))
     if copied:

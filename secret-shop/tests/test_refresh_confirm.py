@@ -32,7 +32,7 @@ def run(linger):
     bot._on_stats = lambda s: None
     bot.grab = lambda timeout=15.0: img
     bot.save_debug = lambda im, tag: 'x.png'
-    bot.click_until = lambda p, cond, **k: img            # popup refresh đã mở
+    bot.click_until = lambda p, cond, **k: img
     bot.wait_result = lambda which, exp, ok, **k: ('ok', img, exp)
     clicks = []
 

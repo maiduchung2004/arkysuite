@@ -26,11 +26,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or HERE
 DB = os.path.join(DATA, 'data', 'matches.db')
 API = 'https://e7api.onstove.com/gameApi/'
-WORLDS = ('world_steam', 'world_global', 'world_kor', 'world_asia', 'world_jpn', 'world_eu')    # world_steam = Foundry
-PAUSE = 0.8               # giây nghỉ giữa hai yêu cầu
-REFRESH_HOURS = 20        # người đã lấy trong khoảng này thì coi như xong
-MAX_BYTES = 32 << 20      # câu trả lời lớn nhất chấp nhận, cả trước và sau khi giải nén
-MAX_FAILS = 5             # số lỗi liên tiếp thì dừng hẳn
+WORLDS = ('world_steam', 'world_global', 'world_kor', 'world_asia', 'world_jpn', 'world_eu')
+PAUSE = 0.8
+REFRESH_HOURS = 20
+MAX_BYTES = 32 << 20
+MAX_FAILS = 5
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS matches(
@@ -51,7 +51,7 @@ class ApiError(Exception):
 
 
 def call(method, **query):
-    from urllib import request   # chỉ nạp khi gọi API (~50 ms lúc mở tool)
+    from urllib import request
     req = request.Request(API + method + '?' + urllib.parse.urlencode({'lang': 'en', **query}), method='POST',
                                  data=b'', headers={'Content-Type': 'application/json;charset=UTF-8',
                                                     'Accept-Encoding': 'gzip', 'User-Agent': 'Mozilla/5.0'})

@@ -8,11 +8,11 @@ import sys
 import time
 from unittest.mock import Mock
 
-from _common import CALIB, FakeWindow, e7bot, load_frame, report, temp_logs     # _common trước tiên: chặn adb server thật
+from _common import CALIB, FakeWindow, e7bot, load_frame, report, temp_logs
 from build_assets import GAME_COMMON_CALIB
 
-CAPTURE = 0.2           # một lần screencap qua ADB
-LOADING = os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')  # shop bị phủ tối (vòng xoay chờ server)
+CAPTURE = 0.2
+LOADING = os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')
 PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 'MaaTouch'}
 
 
@@ -72,7 +72,6 @@ def ready_grabs():
     adb, steam = FakeAdbWindow(), CountingWindow()
     for win in (adb, steam):
         make_bot(win).ready(lambda im: True)
-    # chuột thật di chuyển trên giả lập 0,4 giây rồi đứng yên; trong lúc chờ, màn hình đã đổi -> dừng, không bấm
     moved = FakeAdbWindow()
     t0 = time.time()
     moved.cursor_on_game = lambda: (500 + int(min(time.time() - t0, 0.4) * 1000) // 50, 400)
@@ -128,14 +127,14 @@ def loops_no_sleep():
     for name in ('epic_seven_1.0.1053/shop_bottom_960x540.png', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', LOADING):
         win.frames[name] = load_frame(os.path.join(CALIB, name))
     bot = make_bot(win)
-    bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1053/popup_buy_friendship_960x540.png']     # popup mua của món khác (Friendship)
-    bot.close_popup = lambda *a, **k: (True, None)                             # huỷ popup sai món, không bấm gì
+    bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1053/popup_buy_friendship_960x540.png']
+    bot.close_popup = lambda *a, **k: (True, None)
     before = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
 
     def wrong_item():
         try:
             bot.buy('mystic', 231, 0.98)
-        except e7bot.BotError:      # không phải Mystic Medals: xem lại POPUP_RECHECK giây rồi báo "sai món"
+        except e7bot.BotError:
             pass
     steps = [
         ('wait_for', 'top', lambda: bot.wait_for(lambda im: False, timeout=0.15)),
@@ -190,7 +189,7 @@ def run_until_shop(win):
 def methods_log():
     """Bắt đầu chạy trên giả lập: một dòng nhật ký nói cách chụp / bấm prepare() đã chọn. prepare() lỗi: không ghi, vẫn
     chạy; cửa sổ Steam (không có prepare): không ghi gì, không gắn on_fallback."""
-    head = e7bot.t('log_emu_methods', capture='|', ms='', touch='').split('|')[0]      # phần chữ trước {capture}
+    head = e7bot.t('log_emu_methods', capture='|', ms='', touch='').split('|')[0]
     found = {}
     for name, result in (('picked', PICKED), ('empty', {}), ('error', RuntimeError('emu_capture failed'))):
         win = FakeAdbWindow()
@@ -240,8 +239,8 @@ def fallback_log():
     win.prepare, win.on_fallback = prepared(PICKED), None
     logs, _ = run_until_shop(win)
     n = len(logs)
-    win.on_fallback('ldopengl', 'screencap')        # như AdbGame._fast_failed
-    win.on_fallback('MaaTouch', 'input')            # như AdbGame._drop_touch
+    win.on_fallback('ldopengl', 'screencap')
+    win.on_fallback('MaaTouch', 'input')
     want = [e7bot.t('log_emu_fallback', old='ldopengl', new='screencap'),
             e7bot.t('log_emu_fallback', old='MaaTouch', new='input')]
     new = logs[n:]
@@ -300,19 +299,19 @@ def run_cycles(win, mouse=(), scan=None):
     bot.baseline = Mock(wraps=bot.baseline)
 
     def click_until(point, cond, **k):
-        if point != e7bot.REFRESH_BTN:                  # không mua gì: on_arrive giả không bấm Buy
+        if point != e7bot.REFRESH_BTN:
             events.append(('click', point))
             raise e7bot.StopRequested()
         cuts.append(len(events))
-        if len(cuts) == 2:                              # lần refresh thứ hai: dừng như bấm Dừng
+        if len(cuts) == 2:
             raise e7bot.StopRequested()
-        return win.capture()                            # popup refresh giả (wait_settled / close_popup cũng giả)
+        return win.capture()
     bot.click_until = click_until
     bot.wait_settled = lambda point, **k: None
     bot.close_popup = lambda point, is_popup, **k: (True, None)
 
     def wait_result(which, expected, settled_ok, **k):
-        win.pos = 'top'                                 # danh sách mới, game đưa về đầu
+        win.pos = 'top'
         for where in mouse:
             win.cursor = where
             bot.grab()
@@ -397,7 +396,7 @@ def moved_while_buying():
         if win.pos != 'top':
             return False
         tops.append(True)
-        if len(tops) != 2:              # lần quét nửa trên thứ hai = lần đầu ngay sau refresh
+        if len(tops) != 2:
             return False
         win.pos = 'bottom'
         return True
@@ -415,7 +414,7 @@ def mouse_while_swiping():
         spots = iter(range(1 << 30))
         win.cursor_on_game = lambda spots=spots: (500 + next(spots), 400)
         bot = make_bot(win)
-        bot.wait_pointer = lambda: False        # lúc bot vuốt: chuột đã đứng yên POINTER_STILL giây
+        bot.wait_pointer = lambda: False
         arrived = []
         try:
             bot.scroll_list(to_top, on_arrive=lambda im, win=win: arrived.append(win.pos) or im)

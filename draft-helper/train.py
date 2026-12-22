@@ -29,37 +29,29 @@ import numpy as np
 import speed
 import stove
 
-DATA = stove.DATA      # thư mục dữ liệu: định nghĩa một chỗ ở stove.py
-MIN_MATCHES = 10000       # ít trận hơn thì không học lại: kết quả sẽ kém hơn model đang có
+DATA = stove.DATA
+MIN_MATCHES = 10000
 DB = os.path.join(DATA, 'data', 'matches.db')
 MODEL = os.path.join(DATA, 'data', 'model.npz')
 GEAR = os.path.join(DATA, 'data', 'gear.json')
 HEROES = os.path.join(DATA, 'assets', 'heroes.json')
 TEST_FROM = '2026-11-29'
 
-# 10 lượt pick: (bên, thẻ); bên 0 = pick trước, 1 = pick sau
 ORDER = ((0, 0), (1, 0), (1, 1), (0, 1), (0, 2), (1, 2), (1, 3), (0, 3), (0, 4), (1, 4))
 BANNABLE = (0, 1, 3, 4)
 GEAR_DAYS, GEAR_TOP = 30, 6
-PICK_DAYS, WIN_DAYS = 5.0, 30.0      # trận cũ hơn chừng này ngày chỉ nặng một nửa; thói quen pick đổi nhanh hơn sức mạnh tướng
+PICK_DAYS, WIN_DAYS = 5.0, 30.0
 PICK_L2, PICK_EPOCHS = 3e-5, 3
-# rule 0 = không học: trên một nửa số trận có luật để riêng (--evaluate-rules), phần tướng theo luật làm đoán thắng kém đi
-# (logloss 0,6557 so với 0,6545), còn trong mô hình pick thì luật có ích (top 5: 63,6 % so với 62,4 %).
-# grade 0 = không học: hàng hạng chủ yếu học chênh trình độ giữa hai hạng, không phải tướng; trừ mức chung của mỗi hạng thì đoán
-# thắng kém đi (--evaluate, 5v5: 61,8 % so với 62,4 %). Hạng chỉ dùng trong mô hình pick (top 5: 59,9 % so với 59,8 %).
 VALUE_L2 = {'hero': 30.0, 'ally': 200.0, 'enemy': 30.0, 'player': 50.0, 'grade': 0, 'rule': 0}
 BAN_L2, BAN_EPOCHS = 5e-5, 12
-# thứ tự gợi ý = log(tỉ lệ người chơi hạng cao chọn) + hệ số * log(khả năng thắng ước tính)
 PICK_WIN_WEIGHT, BAN_WIN_WEIGHT = 3.0, 6.0
-MIN_SHARE = 0.005         # không gợi ý tướng mà dưới 0,5 % người chơi hạng cao chọn ở thế này
-# hạng (grade_code của lịch sử đấu chính thức), cao xuống thấp; Silver, Bronze gộp vào Gold vì quá ít trận
+MIN_SHARE = 0.005
 GRADES = ('legend', 'emperor', 'warlord', 'champion', 'challenger', 'master', 'gold')
 GRADE_OF = {**{g: i for i, g in enumerate(GRADES)}, 'silver': 6, 'bronze': 6}
-GRADE_DROP = 0.25         # học pick: bỏ hạng ở chừng này lượt để mô hình cũng đoán được khi người dùng không chọn hạng
-MIN_RULE = 200            # luật Warfare có ít trận hơn chừng này thì coi như trận không có luật
+GRADE_DROP = 0.25
+MIN_RULE = 200
 
 
-# ---------------------------------------------------------------- dữ liệu
 class Data:
     """Các trận dạng mảng số. picks (N, 2, 5), prebans (N, 2, 2), banned (N, 2) = vị trí thẻ bị ban, fp_win (N,),
     grade (N, 2) = chỉ số trong GRADES (-1 = không rõ), rule (N,) = chỉ số trong rules (-1 = không có luật).
@@ -104,7 +96,7 @@ def load(path=DB):
                       'fp_grade, sp_grade, rule FROM matches ORDER BY day, seq').fetchall()
     db.close()
     rows = [(r[0][:10], *r[1:]) for r in rows
-            if all(c[0] == 'c' for s in r[1:5] for c in s.split())            # bỏ trận mang quái 3 sao
+            if all(c[0] == 'c' for s in r[1:5] for c in s.split())
             and all(len(s.split()) == 2 for s in r[3:5])
             and r[1].split().index(r[5]) != 2 and r[2].split().index(r[6]) != 2]
     for r in rows:
@@ -115,7 +107,6 @@ def load(path=DB):
     return Data(sorted(codes), rows, sorted(r for r, n in seen.items() if r and n >= MIN_RULE))
 
 
-# ---------------------------------------------------------------- pick
 def pick_width(n_hero, n_rule):
     """Số hàng của ma trận pick: 10 lượt, đồng đội, đối thủ, pre-ban (mỗi loại n_hero), hạng, luật Warfare."""
     return 10 + 3 * n_hero + len(GRADES) + n_rule
@@ -142,7 +133,7 @@ def _padded_pick_set(d, n_hero):
     for step in range(10):
         x, y, gone = pick_inputs(d, step, n_hero)
         pad = 16 - x.shape[1]
-        xs.append(np.pad(x, ((0, 0), (0, pad)), constant_values=pick_width(n_hero, len(d.rules))))     # cột thừa trỏ vào hàng bỏ đi
+        xs.append(np.pad(x, ((0, 0), (0, pad)), constant_values=pick_width(n_hero, len(d.rules))))
         gones.append(np.pad(gone, ((0, 0), (0, 13 - gone.shape[1])), constant_values=n_hero))
         ys.append(y)
     return np.concatenate(xs), np.concatenate(ys), np.concatenate(gones)
@@ -150,7 +141,7 @@ def _padded_pick_set(d, n_hero):
 
 def _design(x, width):
     m = np.zeros((len(x), width + 1), np.float32)
-    m[np.arange(len(x))[:, None], x] = 1                 # hai bên cùng pre-ban một tướng thì chỉ tính một lần
+    m[np.arange(len(x))[:, None], x] = 1
     return m[:, :width]
 
 
@@ -185,7 +176,7 @@ def fit_pick(d, l2=PICK_L2, epochs=PICK_EPOCHS, days=PICK_DAYS, batch=2048, lr=0
     sw = sw / sw.mean()
     w = np.zeros((width, n_hero), np.float32)
     opt, rng = Adam(w.shape, lr), np.random.default_rng(seed)
-    x[rng.random(len(x)) < GRADE_DROP, 1] = width                      # lượt không biết hạng: như khi người dùng không chọn
+    x[rng.random(len(x)) < GRADE_DROP, 1] = width
     total = epochs * int(np.ceil(len(y) / batch))
     for _ in range(epochs):
         perm = rng.permutation(len(y))
@@ -208,7 +199,6 @@ def pick_logits(w, d, step):
     return z, y
 
 
-# ---------------------------------------------------------------- value
 ALLY5 = [(a, b) for a in range(5) for b in range(a)]
 
 
@@ -219,7 +209,6 @@ def _value_terms(d, after_ban):
     if after_ban:
         alive[np.arange(len(d))[:, None], [[0, 1]], d.banned] = 0
     hero = [(d.picks[:, s, i], (1 - 2 * s) * alive[:, s, i]) for s in (0, 1) for i in range(5)]
-    # tướng ở từng hạng (của bên có tướng đó) và ở từng luật Warfare: chỉ phần lệch so với hero, không rõ / không có thì bỏ
     grade = [(np.maximum(d.grade[:, s], 0) * n + d.picks[:, s, i], (1 - 2 * s) * alive[:, s, i] * (d.grade[:, s] >= 0))
              for s in (0, 1) for i in range(5)]
     rule = [(np.maximum(d.rule, 0) * n + d.picks[:, s, i], (1 - 2 * s) * alive[:, s, i] * (d.rule >= 0))
@@ -245,7 +234,7 @@ def fit_value(d, after_ban, l2=VALUE_L2, days=WIN_DAYS, steps=250, lr=0.03):
     terms = _value_terms(d, after_ban)
     _, pl = np.unique(d.players, return_inverse=True)
     pl = pl.reshape(-1, 2)
-    terms['player'] = (pl, np.tile(np.float32([1, -1]), (len(d), 1)))          # trình độ người chơi: học để trừ ra, không dùng khi gợi ý
+    terms['player'] = (pl, np.tile(np.float32([1, -1]), (len(d), 1)))
     size = {'hero': n, 'ally': n * n, 'enemy': n * n, 'player': pl.max() + 1, 'grade': len(GRADES) * n, 'rule': len(d.rules) * n}
     w = {k: np.zeros(size[k], np.float32) for k in terms if l2.get(k) and size[k]}
     opt = {k: Adam(v.shape, lr) for k, v in w.items()}
@@ -262,7 +251,7 @@ def fit_value(d, after_ban, l2=VALUE_L2, days=WIN_DAYS, steps=250, lr=0.03):
             opt[k].step(w[k], (grad + l2[k] * w[k]) / len(d), rate)
     out = {'bias': bias[0], 'hero': w['hero'], 'ally': np.zeros((n, n), np.float32), 'enemy': np.zeros((n, n), np.float32),
            'grade': w.get('grade', np.zeros(len(GRADES) * n, np.float32)).reshape(len(GRADES), n),
-           'grade_any': np.zeros(n, np.float32),          # khi không rõ hạng: trung bình các hạng theo số lần gặp
+           'grade_any': np.zeros(n, np.float32),
            'rule': w.get('rule', np.zeros(len(d.rules) * n, np.float32)).reshape(len(d.rules), n)}
     if 'ally' in w:
         a = w['ally'].reshape(n, n)
@@ -297,7 +286,6 @@ def value_logit(v, d, after_ban):
     return z
 
 
-# ---------------------------------------------------------------- ban sau draft
 def ban_features(d, side):
     """Bên `side` bị ban: (N, 4) tướng ban được, (N, 5) đội mình của tướng đó, (N, 5) đội ra tay ban, (N,) đáp án 0-3."""
     team, other = d.picks[:, side], d.picks[:, 1 - side]
@@ -345,7 +333,6 @@ def fit_ban(d, l2=BAN_L2, epochs=BAN_EPOCHS, days=WIN_DAYS, batch=2048, lr=0.02,
     return m
 
 
-# ---------------------------------------------------------------- pre-ban và số trận
 def preban_rates(d):
     """(2, H): tỉ lệ trận mà bên pick trước / sau pre-ban tướng đó (trận mới nặng hơn)."""
     sw = d.weight(PICK_DAYS)
@@ -395,15 +382,15 @@ def gear_stats(path=DB, days=GEAR_DAYS):
                       "WHERE m.day >= (SELECT date(max(day), ?) FROM matches)", (f'-{days} days',)).fetchall()
     db.close()
     parts = {text for *_, a, b in rows for side in (a, b) for text in (x.split(':')[1] for x in side.split())}
-    small = {s for text in parts if text.count('+') == 2 for s in text.split('+')}        # có 3 set cùng lúc: cả ba là set 2 món
-    named = {text: '+'.join(sorted(text.split('+'), key=lambda s: (s in small, s))) for text in parts}     # set 4 món đứng trước
+    small = {s for text in parts if text.count('+') == 2 for s in text.split('+')}
+    named = {text: '+'.join(sorted(text.split('+'), key=lambda s: (s in small, s))) for text in parts}
     total = defaultdict(lambda: [0, 0, 0])
     used = {'sets': defaultdict(lambda: defaultdict(lambda: [0, 0])), 'artifacts': defaultdict(lambda: defaultdict(lambda: [0, 0]))}
     for _, fp, sp, fp_win, *gear in rows:
         for picks, text, won in ((fp, gear[0], fp_win), (sp, gear[1], 1 - fp_win)):
             for hero, item in zip(picks.split(), text.split()):
                 artifact, sets, bar = item.split(':')
-                if item == '::':                  # tướng bị ban, không ra trận
+                if item == '::':
                     continue
                 t = total[hero]
                 t[0], t[1], t[2] = t[0] + 1, t[1] + won, t[2] + (bar == '100')
@@ -425,7 +412,6 @@ def save_gear(path=GEAR, db=DB):
     return out['matches']
 
 
-# ---------------------------------------------------------------- thứ tự gợi ý
 def sigmoid(z):
     return 1 / (1 + np.exp(-z))
 
@@ -448,7 +434,6 @@ def ban_order(share, win):
     return np.log(np.maximum(share, 1e-12)) + BAN_WIN_WEIGHT * np.log(win)
 
 
-# ---------------------------------------------------------------- đánh giá
 def hit_rates(logits, y, ks):
     rank = (logits > logits[np.arange(len(y)), y][:, None]).sum(1)
     return [float((rank < k).mean()) for k in ks]
@@ -598,7 +583,7 @@ def evaluate(train, test, log=print):
                                                'exact_state': round(exact[s, 2], 4), 'exact_state_used': round(used[s], 4)}
                                   for s in range(10)}
     res['pick_win_rate'] = {'real_pick_was_first_suggestion': followed[0], 'real_pick_outside_top5': followed[1]}
-    new = test.take(~np.isin(test.players, train.players).all(1))         # có người chơi chưa gặp trong phần học
+    new = test.take(~np.isin(test.players, train.players).all(1))
     res['matches_with_a_new_player'] = len(new)
     res['pick_top5_with_a_new_player'] = round(float(eval_pick(w, v5, new)[0][:, 2].mean()), 4)
     for name, after, v in (('value_5v5', False, v5), ('value_4v4', True, v4)):
@@ -607,12 +592,12 @@ def evaluate(train, test, log=print):
         res[name + '_heroes_only'] = eval_value(fit_value(train, after, {**VALUE_L2, 'ally': 0, 'enemy': 0, 'grade': 0, 'rule': 0}),
                                                 test, after)
     res['first_pick_win_rate'] = float(test.fp_win.mean())
-    unknown = test.take(slice(None))                                    # người dùng không chọn hạng
+    unknown = test.take(slice(None))
     unknown.grade = np.full_like(test.grade, -1)
     res['pick_without_grades'] = {f'top{k}': round(float(eval_pick(w, v5, unknown, ks)[0][:, i].mean()), 4) for i, k in enumerate(ks)}
     res['value_5v5_without_grades'] = eval_value(v5, unknown, False)
     res['pick_top5_by_grade'] = {}
-    for g, name in enumerate(GRADES):                                   # hạng của bên pick trước
+    for g, name in enumerate(GRADES):
         part = test.take(test.grade[:, 0] == g)
         if len(part) >= 300:
             res['pick_top5_by_grade'][name] = {'matches': len(part), 'model': round(float(eval_pick(w, v5, part)[0][:, 2].mean()), 4),

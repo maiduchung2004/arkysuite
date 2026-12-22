@@ -18,45 +18,29 @@ import numpy as np
 STATS = ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'spd', 'cc', 'cd', 'atk', 'def', 'hp')
 NAMES = {'atk_pct': 'Attack %', 'def_pct': 'Defense %', 'hp_pct': 'Health %', 'eff': 'Effectiveness',
          'res': 'Effect Resistance', 'spd': 'Speed', 'cc': 'Critical Hit Chance', 'cd': 'Critical Hit Damage',
-         'atk': 'Attack', 'def': 'Defense', 'hp': 'Health'}           # tên như trong game (người chơi dùng tên tiếng Anh)
-PERCENT = ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'cc', 'cd')      # giá trị hiện kèm dấu %
+         'atk': 'Attack', 'def': 'Defense', 'hp': 'Health'}
+PERCENT = ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'cc', 'cd')
 FLAT = ('atk', 'def', 'hp')
-# Equipment Score trong game, hệ số của chỉ số phụ: chỉ số % ×1, Speed ×2, Crit Chance ×1.6, Crit Damage ×8/7 (như gear
-# score của Fribbels); chỉ số cố định khác Fribbels: Attack 0.095, Defense 2/15, Health 0.02
 SUB_WEIGHTS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
                'atk': 0.095, 'def': 2 / 15, 'hp': 0.02}
-# hệ số của chỉ số chính: 26 / giá trị ở +15 của đồ cấp 90 với chỉ số %, Crit Chance, Crit Damage và Defense. Attack, Health và
-# Speed không theo quy tắc đó: lấy giữa khoảng mà 208 món cho phép (Attack 0.04968..0.05, Health 0.009242..0.009312, Speed
-# 0.5854..0.5873, hẹp lại nhờ 15 đôi giày Speed +15 cấp 85, 88, 90 thêm vào ngày 08/12).
 MAIN_WEIGHTS = {'atk_pct': 0.4, 'def_pct': 0.4, 'hp_pct': 0.4, 'eff': 0.4, 'res': 0.4, 'cc': 26 / 60, 'cd': 26 / 70,
                 'def': 26 / 310, 'atk': 0.0498, 'hp': 0.00928, 'spd': 0.586}
-# gear score của Fribbels Optimizer, chỉ tính chỉ số phụ: một dòng nhỏ để so với Fribbels. Chỉ số cố định quy đổi theo giá trị
-# trung bình của tướng (Attack 3.46/39, Defense 4.99/31, Health 3.09/174)
 FRIBBELS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
             'atk': 3.46 / 39, 'def': 4.99 / 31, 'hp': 3.09 / 174}
 
 RARITIES = ('Epic', 'Heroic', 'Rare', 'Good', 'Normal')
-START_SUBS = {'Normal': 0, 'Good': 1, 'Rare': 2, 'Heroic': 3, 'Epic': 4}       # số chỉ số phụ lúc +0
-TABLE_OF = {'Epic': 'Epic', 'Heroic': 'Heroic', 'Rare': 'Rare', 'Good': 'Rare', 'Normal': 'Rare'}   # bảng roll theo độ hiếm
+START_SUBS = {'Normal': 0, 'Good': 1, 'Rare': 2, 'Heroic': 3, 'Epic': 4}
+TABLE_OF = {'Epic': 'Epic', 'Heroic': 'Heroic', 'Rare': 'Rare', 'Good': 'Rare', 'Normal': 'Rare'}
 LEVELS = (85, 88, 90)
-REFORGE_LEVEL, REFORGED_LEVEL = 85, 90      # chỉ đồ cấp 85 ở +15 reforge được (thành cấp 90)
-MAX_ENHANCE, ROLL_EVERY = 15, 3             # mỗi +3 là một lần roll: +3, +6, +9, +12, +15
-# Ô Cường hoá chỉ có các mốc chỉ số phụ đổi. Chỉ số chính thì tăng ở mọi +1 (MAIN_GROWTH): món đồ ở giữa hai mốc (vd. +4, +10:
-# 2 trong 208 món của fixture) nhập ở mốc ngay dưới thì số roll, phần giả lập và lời khuyên vẫn đúng, còn chỉ số chính và điểm
-# hiện tại là của mốc đó, thấp hơn số game hiện tối đa 4 điểm (cấp 88 Speed: +14 so với +12 kém 3.43)
+REFORGE_LEVEL, REFORGED_LEVEL = 85, 90
+MAX_ENHANCE, ROLL_EVERY = 15, 3
 ENHANCE_STEPS = tuple(range(0, MAX_ENHANCE + 1, ROLL_EVERY))
-MAX_SUBS, MAX_ROLLS = 4, 6                  # một chỉ số phụ có nhiều nhất 6 lần roll (xuất hiện + 5 lần nâng)
-# Chỉ số chính ở +15 theo cấp trang bị, như nhau ở mọi độ hiếm (ảnh chụp đồ Heroic, Rare); cấp 90 = đồ cấp 85 +15 đã reforge
-# (Fribbels reforge.js). Ở +n: giá trị ở +0 (= giá trị ở +15 / 5) nhân MAIN_GROWTH[n]; game hiện số đã làm tròn (main_shown).
+MAX_SUBS, MAX_ROLLS = 4, 6
 MAIN_AT_15 = {85: {'pct': 60, 'cc': 55, 'cd': 65, 'spd': 40, 'atk': 500, 'hp': 2700, 'def': 300},
               88: {'pct': 65, 'cc': 60, 'cd': 70, 'spd': 45, 'atk': 515, 'hp': 2765, 'def': 310},
               90: {'pct': 65, 'cc': 60, 'cd': 70, 'spd': 45, 'atk': 525, 'hp': 2835, 'def': 310}}
-MAIN_GROWTH = (1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.3, 3.6, 3.9, 4.25, 5)      # +0 .. +15
+MAIN_GROWTH = (1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.4, 2.6, 2.8, 3, 3.3, 3.6, 3.9, 4.25, 5)
 
-# Giá trị của MỘT lần roll theo cấp trang bị, độ hiếm và nhóm chỉ số (kind): {giá trị: khả năng}, hoặc (nhỏ nhất, lớn nhất)
-# với chỉ số cố định (mọi giá trị trong khoảng như nhau). Số lấy nguyên từ Fribbels itemSimulator.js: percentProbabilitiesByTier
-# và flatRollsByTier (khoảng cố định = floor(khoảng gốc × hệ số × độ hiếm) của reforge.js). Fribbels không có bảng cho Good
-# và Normal: dùng bảng Rare như Fribbels (TABLE_OF). Chỉ có nguồn này, chưa đối chiếu được với nguồn thứ hai.
 ROLLS = {
     85: {
         'Epic': {'pct': {4: .2, 5: .2, 6: .2, 7: .2, 8: .2}, 'cc': {3: .33333, 4: .33333, 5: .33333},
@@ -81,12 +65,10 @@ ROLLS = {
                  'atk': (34, 48), 'def': (28, 36), 'hp': (160, 206)},
     },
 }
-# Reforge cộng thêm theo số lần roll (1..6) của chỉ số phụ; chỉ số cố định cộng theo mỗi lần roll
 REFORGE = {'pct': (1, 3, 4, 5, 7, 8), 'cd': (1, 2, 3, 4, 6, 7), 'cc': (1, 2, 3, 4, 5, 6), 'spd': (0, 1, 2, 3, 4, 4)}
 REFORGE_PER_ROLL = {'atk': 11, 'def': 9, 'hp': 56}
 
 KEEP, MAYBE, STOP = 'keep', 'maybe', 'stop'
-# khả năng đạt điểm mục tiêu, tính bằng số % nguyên đang hiện trên cửa sổ: từ 50% nên cường hoá tiếp, từ 20% tuỳ người chơi
 KEEP_AT, MAYBE_AT = 50, 20
 
 
@@ -100,7 +82,7 @@ def roll_table(stat, level, rarity='Epic'):
     """Giá trị của MỘT lần roll và khả năng của từng giá trị: (tuple giá trị tăng dần, tuple khả năng, tổng bằng 1).
     Cấp 90 là đồ cấp 85 đã reforge, không roll thêm: dùng bảng cấp 85."""
     table = ROLLS[REFORGE_LEVEL if level == REFORGED_LEVEL else level][TABLE_OF[rarity]][kind(stat)]
-    if isinstance(table, tuple):            # chỉ số cố định: mọi giá trị trong khoảng như nhau
+    if isinstance(table, tuple):
         table = dict.fromkeys(range(table[0], table[1] + 1), 1)
     values, total = sorted(table), sum(table.values())
     return tuple(values), tuple(table[v] / total for v in values)
@@ -165,7 +147,7 @@ def game_score(main, subs, level, enhance):
     total = sum(SUB_WEIGHTS[stat] * value for stat, value in subs)
     if main:
         total += MAIN_WEIGHTS[main] * main_value(main, level, enhance)
-    return math.floor(round(total, 6))      # round: lỗi làm tròn của số thực (…25.9999999) không làm mất 1 điểm
+    return math.floor(round(total, 6))
 
 
 def fribbels_score(subs):
@@ -197,10 +179,10 @@ def infer_rolls(subs, rarity, enhance, level):
     với trang bị cấp `level`, độ hiếm `rarity` ở +`enhance`). Trả về (danh sách số lần roll, odd)."""
     if not subs:
         return [], False
-    total = upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)     # đồ cấp 90 luôn ở +15
+    total = upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)
     if total == 0 and all(value_range(s, 1, level, rarity)[0] <= v <= value_range(s, 1, level, rarity)[1] for s, v in subs):
         return [1] * len(subs), False
-    options = []                    # mỗi chỉ số: [(n, hợp lệ, lệch ra ngoài khoảng, -log khả năng)] cho n = 1..6
+    options = []
     for stat, value in subs:
         values, probs = roll_table(stat, level, rarity)
         mean = sum(v * p for v, p in zip(values, probs))
@@ -273,7 +255,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
         stat[:, i], value[:, i], count[:, i] = STATS.index(s), v, n
     tables = [_roll_arrays(s, level, rarity) for s in STATS]
 
-    def draw(picked):                       # một lần roll cho mỗi lượt; picked: vị trí trong STATS của chỉ số được roll
+    def draw(picked):
         got = np.zeros(trials)
         for k in np.unique(picked):
             where = picked == k
@@ -282,7 +264,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
 
     have = min(len(subs), MAX_SUBS)
     for r in range(rolls_done(enhance) + 1, rolls_done(MAX_ENHANCE) + 1):
-        if have < min(r, MAX_SUBS):         # thêm chỉ số mới: như nhau ở mọi lượt giả lập
+        if have < min(r, MAX_SUBS):
             allowed = np.ones((trials, len(STATS)), bool)
             if main in STATS:
                 allowed[:, STATS.index(main)] = False
@@ -291,7 +273,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
             pick = np.argmax(rng.random((trials, len(STATS))) * allowed, axis=1)
             stat[:, have], value[:, have], count[:, have] = pick, draw(pick), 1
             have += 1
-        else:                               # nâng một chỉ số phụ đang có
+        else:
             slot = rng.integers(0, have, trials)
             value[every, slot] += draw(stat[every, slot])
             count[every, slot] += 1

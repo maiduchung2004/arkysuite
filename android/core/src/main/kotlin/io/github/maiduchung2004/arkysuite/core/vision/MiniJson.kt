@@ -1,10 +1,5 @@
 package io.github.maiduchung2004.arkysuite.core.vision
 
-/**
- * Tiny JSON reader (no dependency allowed in :core). Objects -> LinkedHashMap<String, Any?>, arrays -> ArrayList,
- * numbers -> Long when integral and without exponent / fraction, else Double; true/false/null as Kotlin values.
- * Used for secretshop/manifest.json and by the tests for the parity files.
- */
 object MiniJson {
     fun parse(text: String): Any? {
         val p = Parser(text)

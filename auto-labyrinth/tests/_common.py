@@ -17,15 +17,15 @@ sys.path.insert(0, TOOL)
 SHARED = os.path.join(os.path.dirname(TOOL), 'shared')
 if SHARED not in sys.path:
     sys.path.append(SHARED)
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
+sys.stdout.reconfigure(encoding='utf-8')
 
 TMP = tempfile.mkdtemp(prefix='al_test_')
 atexit.register(shutil.rmtree, TMP, ignore_errors=True)
-os.environ['LOCALAPPDATA'] = os.path.join(TMP, 'localappdata')     # không đọc / ghi cài đặt thật của cửa sổ chung
+os.environ['LOCALAPPDATA'] = os.path.join(TMP, 'localappdata')
 DATA = os.path.join(TMP, 'data')
-os.environ['ARKYSUITE_DATA'] = DATA                                  # laby.DATA / LOGS / SETTINGS đọc biến này lúc nhập
+os.environ['ARKYSUITE_DATA'] = DATA
 
-import adb_game  # noqa: E402  (chặn trước khi laby / app nhập tên từ nó)
+import adb_game  # noqa: E402
 
 
 def _no_adb_server(serial, service, timeout=10.0):
@@ -52,4 +52,4 @@ import laby  # noqa: E402
 assert laby.DATA == DATA, (laby.DATA, DATA)
 laby.restore_emulator = _no_restore
 REAL_FIND = laby.GameWindow.find
-laby.GameWindow.find = lambda self: False     # không bao giờ tìm cửa sổ game thật
+laby.GameWindow.find = lambda self: False

@@ -34,19 +34,17 @@ class FakeBot:
 
 def main():
     results = []
-    default_root = tk._default_root     # cửa sổ Tk mặc định lúc bắt đầu (chạy riêng: None), so lại ở cuối main()
+    default_root = tk._default_root
     i18n.set_language('vi')
 
-    # 1. chỉ một tool: lần gọi thứ hai cùng tên -> False
     name = f'Local\\E7SecretShop-test-{os.getpid()}'
     first = app.single_instance(name)
     keep = app._INSTANCE_MUTEX
-    second = app.single_instance(name, bring_to_front=False)   # không đụng tới cửa sổ tool thật đang mở
+    second = app.single_instance(name, bring_to_front=False)
     results.append(('mở tool lần hai -> không mở thêm (lần đầu được, lần hai không)', first and not second,
                     f'{first} {second}'))
     ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(keep))
 
-    # 2. game bị thu nhỏ (tắt tự mở lại) -> trạng thái "wait_minimized", mở lại -> hết
     temp_logs()
     win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     state = {'min': True}
@@ -64,7 +62,6 @@ def main():
     results.append(('game thu nhỏ -> trạng thái "Đang chờ: game bị thu nhỏ", mở lại -> hết',
                     seen[:1] == ['wait_minimized'] and seen[-1] is None, str(seen)))
 
-    # game bị thu nhỏ (bật tự mở lại) -> tự mở lại và ghi một dòng vào nhật ký, mỗi lần mở lại một dòng
     win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     state = {'min': True, 'restored': 0}
     real_capture = win.capture
@@ -81,7 +78,6 @@ def main():
                     first and second and state['restored'] == 2 and len(notes) == 2
                     and all(a[1:] == ('warn',) for a in notes), f'{state["restored"]} lần mở, {lines}'))
 
-    # không thấy màn hình Secret Shop -> lỗi nói rõ phải làm gì
     bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {'friendship': True},
                         log=lambda *a: None)
     bot.vision.is_shop = lambda img: False
@@ -99,19 +95,16 @@ def main():
                     and 'open the Secret Shop in the game, close all popups, then press Start again' in msgs['en'],
                     str(msgs)))
 
-    # 3-6: giao diện
     ui_data({'language': 'vi', 'limits': {'max_refreshes': 10}})
-    # Cửa sổ game giả có master riêng, test tự đóng: tk.Toplevel() không có master tự tạo một cửa sổ Tk mặc định không
-    # ai đóng, còn sống suốt các module chạy sau trong cùng tiến trình run_tests.py (đã làm hỏng một test của planner)
     owner = tk.Tk()
-    owner.withdraw()                    # chỉ làm master, không cần hiện
+    owner.withdraw()
     game = tk.Toplevel(owner)
     game.geometry('1280x720+40+40')
     game.update()
     hwnd = ctypes.windll.user32.GetParent(game.winfo_id())
     real = (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror, app.attention,
             ui_style.animations_on)
-    calls = []                          # attention(hwnd, sound): không nháy taskbar / phát âm thật trong test
+    calls = []
     app.attention = lambda hwnd, sound=True: calls.append((hwnd, sound))
     app.GameWindow.find = lambda self: setattr(self, 'hwnd', hwnd) or True
     app.GameWindow.needs_admin = lambda self: False
@@ -120,15 +113,12 @@ def main():
     app.messagebox.showerror = lambda title, msg, **k: errors.append(msg)
     try:
         a = app.App()
-        # ô "Skystone đã tiêu" vẽ ngay khi cửa sổ chưa xếp xong bố cục, ở cỡ cố định (17/11: hiện "414 / 1," bị cắt; cỡ chung
-        # TOOL_SIZE đủ rộng cho cả "414 / 1,000")
         early = e7bot.Stats()
         early.skystone_spent = 414
-        a.run_limits = e7bot.Limits(max_refreshes=334)         # 334 lần x 3 = 1,002 Skystone
+        a.run_limits = e7bot.Limits(max_refreshes=334)
         a.render_stats(early)
         pump(a.root)
         early_text = a.card_values['sky'].cget('text')
-        # chữ đổi -> cỡ ô / cửa sổ đổi -> chọn lại chữ... (17/11: cửa sổ nháy liên tục) -> phải đứng yên
         seen = set()
         for _ in range(30):
             pump(a.root, 0.02)
@@ -141,9 +131,9 @@ def main():
         reminder_vi = i18n.t('hint_open_shop')
         results.append(('Secret Shop reminder is the first log line', reminder_vi in log.splitlines()[0], ''))
         guide_vi = i18n.t('hint_first_run')
-        a.log(guide_vi)                         # dòng đã ghi có cùng chữ, chỉ hướng dẫn ban đầu được dịch lại
+        a.log(guide_vi)
         before = a.log_box.get('1.0', 'end')
-        a.set_language('en')                    # đổi ngôn ngữ từ cửa sổ chung
+        a.set_language('en')
         reminder_en = i18n.t('hint_open_shop')
         guide_en = i18n.t('hint_first_run')
         english = a.log_box.get('1.0', 'end')
@@ -153,7 +143,6 @@ def main():
                         english == before.replace(reminder_vi, reminder_en, 1).replace(guide_vi, guide_en, 1)
                         and a.log_box.get('1.0', 'end') == before and str(a.log_box.cget('state')) == 'disabled', ''))
 
-        # 3. nhật ký: đang kéo lên đọc thì không giật về cuối; đang ở cuối thì vẫn tự cuộn
         for i in range(80):
             a.log(f'dòng {i}')
         pump(a.root)
@@ -170,7 +159,6 @@ def main():
         results.append(('nhật ký: đang đọc ở trên -> không giật; đang ở cuối -> theo dòng mới',
                         bottom >= 0.999 and stayed and a.log_box.yview()[1] >= 0.999, f'{bottom} {stayed}'))
 
-        # 3b. công tắc trượt dùng ui_style.slide_switch: bấm lần hai huỷ lượt trượt đang dở, khung cuối là ảnh thật
         check = next(w for w, key, *_ in a._texts if key == 'opt_tracker')
         ui_style.animations_on = lambda: True
         a.tracker_var.set(not a.tracker_var.get())
@@ -183,7 +171,7 @@ def main():
         results.append(('công tắc: đang trượt -> khung giữa, bấm lần hai huỷ lượt cũ, xong -> Switch.TCheckbutton',
                         mid.startswith('A') and job1 and job2 and job1 != job2 and job1 not in pending
                         and job2 in pending and done == ('Switch.TCheckbutton', None), f'{mid} {job1} {job2} {done}'))
-        ui_style.animations_on = lambda: False         # Windows tắt hiệu ứng: đổi ngay, không trượt
+        ui_style.animations_on = lambda: False
         a.tracker_var.set(not a.tracker_var.get())
         instant = str(check.cget('style')), getattr(check, '_slide_job', 'none')
         a.tracker_var.set(not a.tracker_var.get())
@@ -191,8 +179,7 @@ def main():
                         instant == ('Switch.TCheckbutton', None), str(instant)))
         ui_style.animations_on = real[5]
 
-        # 4. ô nhập sai -> tô đỏ đúng ô đó; sửa -> hết đỏ
-        a.limit_vars['max_covenant'].set('1,00')        # nhóm số sai
+        a.limit_vars['max_covenant'].set('1,00')
         a.start()
         bad_style = str(a.limit_entries['max_covenant'].cget('style'))
         other = str(a.limit_entries['max_mystic'].cget('style'))
@@ -202,7 +189,6 @@ def main():
                         bad_style == 'Bad.TEntry' and other in ('', 'TEntry') and fixed == 'TEntry'
                         and a.bot is None and len(errors) == 1, f'{bad_style} / {other} / {fixed}'))
 
-        # 5. thanh theo dõi nhớ vị trí người dùng kéo tới
         a.start()
         pump(a.root)
         a.tracker.geometry('+321+234')
@@ -216,7 +202,6 @@ def main():
         results.append(('thanh theo dõi mở lại đúng chỗ đã kéo tới, vị trí được lưu', pos == (321, 234)
                         and saved == [321, 234], f'{pos} {saved}'))
 
-        # 5b. nút trên thanh theo dõi có chú thích, đổi theo Tạm dừng / Chạy tiếp và theo ngôn ngữ
         tips = [a.tr_expand_tip.text, a.tr_pause_tip.text]
         a.toggle_pause()
         tips.append(a.tr_pause_tip.text)
@@ -229,21 +214,20 @@ def main():
                         tips == ['Mở lại cửa sổ đầy đủ', 'Tạm dừng', 'Chạy tiếp', 'Show the full window again', 'Resume',
                                  'Pause'], str(tips)))
 
-        # 2b. trạng thái chờ hiện trên giao diện, gọi người dùng một lần mỗi lượt chờ (nháy thanh theo dõi đang hiện)
         a.bot.stats.status = 'wait_minimized'
         pump(a.root, 0.35)
         results.append(('trạng thái "Đang chờ" trên giao diện và thanh theo dõi, lý do "Game đang bị thu nhỏ." ở dòng tiến độ',
                         a.status_label.cget('text') == a.tr_status.cget('text') == '● Đang chờ'
                         and a.progress_label.cget('text') == 'Game đang bị thu nhỏ.',
                         f"{a.tr_status.cget('text')} / {a.progress_label.cget('text')}"))
-        a.bot.stats.status = 'wait_offscreen'          # cùng lượt chờ, chỉ đổi lý do: không gọi lại
+        a.bot.stats.status = 'wait_offscreen'
         pump(a.root, 0.6)
-        a.render_stats(a.bot.stats)                    # vẽ lại (đổi ngôn ngữ, mở thanh theo dõi): không gọi lại
+        a.render_stats(a.bot.stats)
         once = list(calls)
         a.bot.stats.status = None
         pump(a.root, 0.35)
         a.sound_var.set(False)
-        a.bot.stats.status = 'wait_small'               # lượt chờ mới, tắt âm báo: nháy taskbar, không phát âm
+        a.bot.stats.status = 'wait_small'
         pump(a.root, 0.35)
         a.sound_var.set(True)
         tracker_hwnd = ctypes.windll.user32.GetAncestor(a.tracker.winfo_id(), 2)
@@ -255,9 +239,6 @@ def main():
         a.q.put(('finish', 'ok'))
         pump(a.root, 0.4)
 
-        # ô "Skystone đã tiêu" sau khi chạy xong (17/11: "414 / 1,000" bị cắt ở cửa sổ nhỏ nhất):
-        # rộng -> đầy đủ, hẹp -> chỉ "414", kéo rộng lại -> đầy đủ (không cần cập nhật số). Cửa sổ có cỡ cố định, nên bỏ cỡ nhỏ
-        # nhất để thử ô hẹp như cửa sổ cũ (900px)
         stats.skystone_spent = 414
         a.run_limits.max_refreshes = 334
         a.root.minsize(1, 1)
@@ -275,7 +256,7 @@ def main():
     finally:
         (app.GameWindow.find, app.GameWindow.needs_admin, app.ShopBot, app.messagebox.showerror, app.attention,
          ui_style.animations_on) = real
-        owner.destroy()                 # đóng cả cửa sổ game giả
+        owner.destroy()
     results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
                     tk._default_root is default_root, repr(tk._default_root)))
     return report(results)
