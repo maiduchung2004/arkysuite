@@ -1,4 +1,4 @@
-"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png (cả bộ biểu cảm arky_<mood>_*.png) từ docs/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png (cả bộ biểu cảm arky_<mood>_*.png) và hai lớp icon Android mipmap-*/ic_launcher_{foreground,monochrome}.png từ assets/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
 import os
 import pathlib
 import struct
@@ -12,6 +12,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 EDGE = os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe')
 SIZES, S = (16, 20, 24, 32, 40, 48, 64, 128, 256), 1024
+ANDROID_RES = os.path.join(HERE, 'android', 'app', 'src', 'main', 'res')
+ANDROID_SIZES, ANDROID_SCALE = {'mdpi': 108, 'hdpi': 162, 'xhdpi': 216, 'xxhdpi': 324, 'xxxhdpi': 432}, 0.58
 
 
 def render(svg):
@@ -51,13 +53,24 @@ def ico(pictures):
     return head + body
 
 
+def launcher_layers(picture, n):
+    ys, xs = np.nonzero(picture[..., 3] > 8)
+    (cx, cy), _ = cv2.minEnclosingCircle(np.column_stack([xs, ys]).astype(np.float32))
+    side = round(np.ptp(xs) / ANDROID_SCALE)
+    move = np.float32([[1, 0, side / 2 - round(cx)], [0, 1, side / 2 - round(cy)]])
+    foreground = shrink(cv2.warpAffine(picture, move, (side, side), flags=cv2.INTER_NEAREST), n)
+    monochrome = np.full_like(foreground, 255)
+    monochrome[..., 3] = foreground[..., 3]
+    return {'foreground': foreground, 'monochrome': monochrome}
+
+
 INK = '#16325c'
 SPARK = (f'<path d="M0 -34 C4 -10 10 -4 34 0 C10 4 4 10 0 34 C-4 10 -10 4 -34 0 C-10 -4 -4 -10 0 -34 Z" fill="#ffe75c" stroke="{INK}" '
          'stroke-width="5" stroke-linejoin="round" transform="translate({x} {y}) scale({s})"/>')
 
 
 def moods(svg):
-    """Bộ biểu cảm của Arky cho cửa sổ chung, đổi mắt / miệng của docs/arky.svg: idle (như cũ), happy (mắt cười, đã là bản mới
+    """Bộ biểu cảm của Arky cho cửa sổ chung, đổi mắt / miệng của assets/arky.svg: idle (như cũ), happy (mắt cười, đã là bản mới
     nhất), update (sao lấp lánh, có bản mới), sad (lông mày cụp, miệng mếu, giọt nước mắt: tool dừng vì lỗi, không kiểm tra được)."""
     a, b = svg.index('    <path d="M516 400'), svg.index('    <path d="M508 506')
     c, d = svg.index('    <path d="M641 484'), svg.index('  </g>\n</svg>')
@@ -86,9 +99,13 @@ if __name__ == '__main__':
         f.write(ico([shrink(small if n <= 24 else medium if n <= 48 else large, n) for n in SIZES]))
     cv2.imencode('.png', shrink(large, 256))[1].tofile(os.path.join(HERE, 'docs', 'logo.png'))
     cv2.imencode('.png', shrink(medium, 96))[1].tofile(os.path.join(HERE, 'docs', 'favicon.png'))
-    with open(os.path.join(HERE, 'docs', 'arky.svg'), encoding='utf-8') as f:
+    with open(os.path.join(HERE, 'assets', 'arky.svg'), encoding='utf-8') as f:
         arky = f.read()
     for mood, face in moods(arky).items():
         picture = render(face.replace('width="540" height="535"', f'width="{S}" height="{S}"'))
+        if mood == 'idle':
+            for density, n in ANDROID_SIZES.items():
+                for layer, image in launcher_layers(picture, n).items():
+                    cv2.imencode('.png', image)[1].tofile(os.path.join(ANDROID_RES, f'mipmap-{density}', f'ic_launcher_{layer}.png'))
         for n in (144, 180, 216, 288):
             cv2.imencode('.png', shrink(picture, n))[1].tofile(os.path.join(HERE, 'assets', f'arky_{n}.png' if mood == 'idle' else f'arky_{mood}_{n}.png'))
