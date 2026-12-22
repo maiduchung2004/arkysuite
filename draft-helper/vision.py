@@ -5,37 +5,45 @@ CHIỀU CAO, thẻ bên mình neo mép trái, thẻ đối thủ neo mép phải
 """
 import hashlib
 import os
+import sys
 
 import cv2
 import numpy as np
 
 import art
 
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in sys.path:
+    sys.path.append(_SHARED)
+from base_frame import BASE_H   # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL_DIR = os.path.join(HERE, 'assets', 'labels')
-CACHE = os.path.join(art.DATA, 'data', 'vision_cache.npz')     # mẫu đã dựng: dựng lại mất ~1.5 s mỗi lần mở tool
+CACHE = os.path.join(art.DATA, 'data', 'vision_cache.npz')
 CACHE_FORMAT = 1
 
 REF_W, REF_H = 2000, 1070
-S = 0.4                                   # mọi phép so làm ở 40 % khung đo (cao 428 px)
-CANON_H = round(REF_H * S)
+CANON_H = BASE_H
+S = CANON_H / REF_H
+LEGACY_LABEL_H = 428
 
-CARD_TOP = (180, 328, 477, 625, 774)      # mép trên 5 thẻ
-ART_H, ART_LEFT, ART_RIGHT = 126, 27, 1550    # ảnh dọc: cao 126; bên mình lật gương, sát x=27; đối thủ sát x=1550
-GUARD = 2                                 # thẻ thứ 3 (Ban Protection): khiên và sao che bớt mặt nên vùng so nhỏ hơn
-# vùng so trên thẻ: x0, x1 tuyệt đối; y0, y1 tính từ mép trên thẻ
+CARD_TOP = (180, 328, 477, 625, 774)
+ART_H, ART_LEFT, ART_RIGHT = 126, 27, 1550
+GUARD = 2
 PATCH = {('me', False): (60, 190, 14, 90), ('me', True): (100, 188, 11, 79),
          ('opp', False): (1390, 1520, 14, 90), ('opp', True): (1372, 1474, 11, 79)}
-PREBAN_X, PREBAN_Y = (649, 732, 842, 925), 1008    # tâm 4 icon Pre-Ban: 2 của mình, 2 của đối thủ
-PREBAN_D, PREBAN_R = 75, 27               # đường kính icon game vẽ ra, bán kính vùng so (bỏ viền vàng)
-LABEL_BOX = (660, 915, 30, 84)            # chữ trên đồng hồ: Your Turn / Opponent's Turn / BAN / Ready
+PREBAN_X, PREBAN_Y = (649, 732, 842, 925), 1008
+PREBAN_D, PREBAN_R = 75, 27
+LABEL_BOX = (660, 915, 30, 84)
 LABELS = ('my_turn', 'opp_turn', 'ban', 'ready')
 
-HERO_MIN, HERO_GAP = 0.80, 0.05           # điểm tối thiểu, khoảng cách tối thiểu với tướng đứng nhì
+HERO_MIN, HERO_GAP = 0.80, 0.05
 PREBAN_MIN, PREBAN_GAP = 0.80, 0.08
-DIM_MIN = 0.50                            # điểm tối thiểu với tướng đã biết để coi là thẻ của nó bị tối đi
+PREBAN_HIGH_SCORE, PREBAN_HIGH_SCORE_GAP = 0.97, 0.06
+DIM_MIN = 0.50
 LABEL_MIN = 0.75
-GAIN_LOCKED, GAIN_HELD = 0.76, 0.36       # độ sáng so với ảnh gốc: đã chốt ~0.9, đang rê chuột ~0.46, bị ban ~0.3
+CARD_GAIN_MIN, CARD_GAIN_HELD, CARD_GAIN_LOCKED = 0.12, 0.36, 0.74
+PREBAN_GAIN_MIN = 0.76
 
 
 class Matcher:
@@ -65,10 +73,10 @@ class Matcher:
         q1 = sw(big_s, (h, w)).reshape(k, -1).T
         qq1 = sw(big_q, (h, w)).reshape(k, -1).T
         num = self.tmpl @ q3
-        m = self.mask @ np.hstack([q1, qq1])          # một phép nhân 1-kênh cho cả tổng và tổng bình phương
+        m = self.mask @ np.hstack([q1, qq1])
         mq, mqq = m[:, :k], m[:, k:]
         var = mqq - mq ** 2 / self.n[:, None]
-        score = num / np.sqrt(self.norm2[:, None] * np.maximum(var, self.n[:, None]))   # sàn: độ lệch chuẩn 1
+        score = num / np.sqrt(self.norm2[:, None] * np.maximum(var, self.n[:, None]))
         shift = score.argmax(1)
         rows = np.arange(len(shift))
         best = score[rows, shift]
@@ -100,7 +108,7 @@ def _part_name(key):
 
 def _cache_key():
     """Khoá của bộ mẫu đã dựng: danh sách ảnh tướng (tên, cỡ, giờ sửa), code dựng mẫu và bản cv2/numpy; None nếu không đọc được."""
-    h = hashlib.sha256(f'{CACHE_FORMAT} {cv2.__version__} {np.__version__}\n'.encode())
+    h = hashlib.sha256(f'{CACHE_FORMAT} {CANON_H} {cv2.__version__} {np.__version__}\n'.encode())
     try:
         for kind in ('wide', 'round'):
             with os.scandir(os.path.join(art.ART, kind)) as it:
@@ -108,7 +116,7 @@ def _cache_key():
             if not files:
                 return None
             h.update(f'{kind} {files}\n'.encode())
-        for module in (__file__, art.__file__):       # vision.py, art.py: mọi phép dựng mẫu và hằng số nằm ở đây
+        for module in (__file__, art.__file__):
             with open(module, 'rb') as f:
                 h.update(f.read())
     except OSError:
@@ -160,7 +168,7 @@ class DraftVision:
                 raise RuntimeError('No hero pictures. Run: python art.py')
             parts = {_part_name(k): self._card_parts(wide, *k) for k in PATCH}
             parts['preban'] = self._preban_parts(rnd)
-            if key and _cache_key() == key:         # ảnh tướng không đổi trong lúc dựng (đang tải ảnh mới chẳng hạn)
+            if key and _cache_key() == key:
                 _save_cache(key, parts)
         self.cards = {k: Matcher(*parts[_part_name(k)], reach=2) for k in PATCH}
         self.prebans = Matcher(*parts['preban'], reach=2)
@@ -168,9 +176,18 @@ class DraftVision:
         for name in LABELS:
             path = os.path.join(LABEL_DIR, name + '.png')
             if os.path.exists(path):
-                self.labels[name] = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_GRAYSCALE)
+                tmpl = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_GRAYSCALE)
+                if tmpl is not None and CANON_H != LEGACY_LABEL_H:
+                    interp = cv2.INTER_AREA if CANON_H < LEGACY_LABEL_H else cv2.INTER_LINEAR
+                    tmpl = cv2.resize(
+                        tmpl,
+                        (round(tmpl.shape[1] * CANON_H / LEGACY_LABEL_H),
+                         round(tmpl.shape[0] * CANON_H / LEGACY_LABEL_H)),
+                        interpolation=interp,
+                    )
+                if tmpl is not None:
+                    self.labels[name] = tmpl
 
-    # ------------------------------------------------------------ dựng mẫu
     @staticmethod
     def _card_parts(wide, side, guard):
         """(codes, patches, masks) cho Matcher của một loại thẻ."""
@@ -184,7 +201,7 @@ class DraftVision:
             else:
                 left = ART_RIGHT * S - img.shape[1] * scale
             p, m = _warp(img, scale, x0 * S - left, y0 * S, w, h)
-            if m.mean() < 0.25:           # gần như không có hình trong vùng so
+            if m.mean() < 0.25:
                 continue
             codes.append(code)
             patches.append(p)
@@ -207,7 +224,6 @@ class DraftVision:
             masks.append(m & disc)
         return np.array(codes), np.stack(patches), np.stack(masks)
 
-    # ------------------------------------------------------------ đọc ảnh
     @staticmethod
     def fits(img):
         """Ảnh client đủ cao và không hẹp hơn 16:9 (canon() đọc được)."""
@@ -216,7 +232,7 @@ class DraftVision:
 
     @staticmethod
     def canon(img):
-        """Ảnh client BGR -> ảnh cao 428 px, hoặc None nếu cửa sổ hẹp hơn 16:9."""
+        """Ảnh client BGR -> ảnh cao CANON_H px, hoặc None nếu cửa sổ hẹp hơn 16:9."""
         if not DraftVision.fits(img):
             return None
         h, w = img.shape[:2]
@@ -255,16 +271,17 @@ class DraftVision:
         cy = (CARD_TOP[i] + (y0 + y1) / 2) * S - 0.5
         code, score, gap, gain, k = self.cards[side, i == GUARD].match(canon, cx, cy, known)
         out = {'hero': None, 'state': 'empty', 'guess': code, 'score': round(score, 3), 'gap': round(gap, 3),
-               'gain': round(gain, 2), 'dimmed': bool(k and k[0] >= DIM_MIN and k[1] < GAIN_HELD)}
-        if score >= HERO_MIN and gap >= HERO_GAP:
+               'gain': round(gain, 2), 'dimmed': bool(k and k[0] >= DIM_MIN and k[1] < CARD_GAIN_HELD)}
+        if score >= HERO_MIN and gap >= HERO_GAP and gain >= CARD_GAIN_MIN:
             out['hero'] = code
-            out['state'] = 'locked' if gain >= GAIN_LOCKED else 'held' if gain >= GAIN_HELD else 'dark'
+            out['state'] = 'locked' if gain >= CARD_GAIN_LOCKED else 'held' if gain >= CARD_GAIN_HELD else 'dark'
         return out
 
     def preban(self, canon, i):
         cx = self._x(canon, PREBAN_X[i], 'c') - 0.5
         code, score, gap, gain, _ = self.prebans.match(canon, cx, PREBAN_Y * S - 0.5)
-        ok = score >= PREBAN_MIN and gap >= PREBAN_GAP and gain >= GAIN_LOCKED
+        min_gap = PREBAN_HIGH_SCORE_GAP if score >= PREBAN_HIGH_SCORE else PREBAN_GAP
+        ok = score >= PREBAN_MIN and gap >= min_gap and gain >= PREBAN_GAIN_MIN
         return {'hero': code if ok else None, 'guess': code, 'score': round(score, 3), 'gap': round(gap, 3),
                 'gain': round(gain, 2)}
 

@@ -24,14 +24,17 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+import _common        # noqa: E402,F401
+import adb_game       # noqa: E402
+import gamewin        # noqa: E402
 import advisor        # noqa: E402
 import app            # noqa: E402
 import art            # noqa: E402
 import i18n           # noqa: E402
 import record         # noqa: E402
 import watch          # noqa: E402
-import report         # noqa: E402  (shared/report.py: app.py đã thêm shared vào sys.path)
-import support        # noqa: E402  (shared/support.py)
+import report         # noqa: E402
+import support        # noqa: E402
 import speed          # noqa: E402
 import stove          # noqa: E402
 import train          # noqa: E402
@@ -39,10 +42,10 @@ import verify         # noqa: E402
 import vision         # noqa: E402
 from tracker import END_AFTER, SIDES, Draft, Tracker, first_picker, other      # noqa: E402
 
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))     # tests/ ở gốc repo: đồ giả dùng chung
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))
 from fakes import sandbox_report    # noqa: E402
 
-CACHE_DIR = tempfile.TemporaryDirectory()      # cache mẫu của DraftVision: không đọc cache cũ, không ghi vào draft-helper/data
+CACHE_DIR = tempfile.TemporaryDirectory()
 vision.CACHE = os.path.join(CACHE_DIR.name, 'vision_cache.npz')
 
 
@@ -78,7 +81,7 @@ def real_python():
 
 class FirstPicker(unittest.TestCase):
     def test_every_turn(self):
-        counts = ((0, 0), (1, 0), (1, 2), (3, 2), (3, 4), (5, 4))        # (bên pick trước, bên pick sau) đầu mỗi lượt
+        counts = ((0, 0), (1, 0), (1, 2), (3, 2), (3, 4), (5, 4))
         for i, (a, b) in enumerate(counts):
             turn = 'me' if i % 2 == 0 else 'opp'
             self.assertEqual(first_picker(turn, a, b), 'me')
@@ -114,6 +117,41 @@ class Tracking(unittest.TestCase):
         tracker.update(reads[8][0], stray)
         self.assertEqual(tracker.draft.picks, before)
 
+    @staticmethod
+    def pick_frame(stage, me=(), opp=()):
+        frame = {'stage': stage, 'prebans': None}
+        for side, picks in (('me', me), ('opp', opp)):
+            frame[side] = [{'hero': hero, 'state': 'locked' if hero else 'empty', 'dimmed': False}
+                           for hero in (*picks, *([None] * (5 - len(picks))))]
+        return frame
+
+    def test_opening_pick_survives_conflicting_turn_readings(self):
+        for first, start, next_turn in (('me', 'my_turn', 'opp_turn'), ('opp', 'opp_turn', 'my_turn')):
+            with self.subTest(first=first):
+                tracker = Tracker()
+                for tick in range(4):
+                    tracker.update(tick / 4, self.pick_frame(start))
+                self.assertEqual(tracker.draft.first_pick, first)
+                for tick in range(4, 8):
+                    tracker.update(tick / 4, self.pick_frame(next_turn, **{first: ['c0001']}))
+                self.assertEqual(tracker.draft.pick_no(first, 0), 1)
+                frame = self.pick_frame(start, **{first: ['c0001'], other(first): ['c0002']})
+                for tick in range(8, 48):
+                    tracker.update(tick / 4, frame)
+                self.assertEqual(tracker.draft.first_pick, first)
+
+    def test_mid_draft_uses_distinct_confirmed_turn_evidence(self):
+        tracker = Tracker()
+        frames = (
+            self.pick_frame('my_turn', opp=['c0001']),
+            self.pick_frame('my_turn', me=['c0002', 'c0003'], opp=['c0001']),
+            self.pick_frame('opp_turn', me=['c0002', 'c0003', 'c0006'], opp=['c0001', 'c0004', 'c0005']),
+        )
+        for i, frame in enumerate(frames):
+            for tick in range(40 if i == 2 else 8):
+                tracker.update(2 * i + tick / 4, frame)
+        self.assertEqual(tracker.draft.first_pick, 'opp')
+
     def test_ends_after_a_gap(self):
         tracker, r = Tracker(), next(r for _, r in fixture('reads.json.gz') if r and r['stage'] == 'my_turn')
         tracker.update(0, r)
@@ -132,15 +170,12 @@ class Tracking(unittest.TestCase):
         tracker.update(0.0, frame('opp_turn'))
         tracker.update(0.25, frame('opp_turn'))
         self.assertEqual(tracker.draft.stage, 'opp_turn')
-        # Frame đầu báo my_turn nhưng thẻ #1 của đối thủ mới thấy lần 1 (chưa đủ CONFIRM) -> giữ opp_turn
         ev1 = tracker.update(10.0, frame('my_turn', opp=['c0001']))
         self.assertEqual((tracker.draft.stage, ev1), ('opp_turn', []))
-        # Frame sau thẻ đối thủ đủ CONFIRM -> chốt thẻ và chuyển sang my_turn ngay cùng lúc
         ev2 = tracker.update(10.25, frame('my_turn', opp=['c0001']))
         self.assertEqual((tracker.draft.stage, tracker.draft.picks['opp'][0]), ('my_turn', 'c0001'))
         self.assertEqual([k for k, _ in ev2], ['pick', 'stage'])
 
-        # Nếu thẻ đối thủ mãi không đọc được -> sau TURN_SETTLE vẫn chuyển sang my_turn để người dùng sửa tay
         tracker2 = Tracker()
         tracker2.update(0.0, frame('opp_turn'))
         tracker2.update(0.25, frame('opp_turn'))
@@ -170,7 +205,7 @@ class Corrections(unittest.TestCase):
         self.assertIs(tracker.draft, d)
         self.assertEqual((d.picks['me'][1], d.banned['opp'], d.first_pick), ('c1001', 0, 'opp'))
         self.assertEqual(d.to_dict()['corrected'], ['banned.opp', 'first_pick', 'pick.me.1'])
-        d.correct(('pick', 'me', 1), None)                  # bỏ sửa: máy đọc lại từ đầu
+        d.correct(('pick', 'me', 1), None)
         for t, r in reads[30:45]:
             tracker.update(t, r)
         self.assertEqual(d.picks['me'][1], right)
@@ -206,7 +241,7 @@ class Suggestions(unittest.TestCase):
             pre = [free.pop() for _ in range(4)]
             team = [[], []]
             for side, _ in train.ORDER:
-                want = 1 if 2 in team[1 - side] and 1 in free else free[-1]        # KILLER luôn được lấy để trị VICTIM
+                want = 1 if 2 in team[1 - side] and 1 in free else free[-1]
                 free.remove(want)
                 team[side].append(want)
             z = 1.2 * ((0 in team[0]) - (0 in team[1]))
@@ -247,8 +282,6 @@ class Suggestions(unittest.TestCase):
             got = self.a.win(advisor.FIRST, mine, theirs, banned) + self.a.win(advisor.SECOND, theirs, mine, banned[::-1])
             self.assertAlmostEqual(got, 1, 5)
         self.assertLess(self.a.win(advisor.FIRST, mine, theirs, (0, 3)), self.a.win(advisor.FIRST, mine, theirs, (1, 3)) - 0.05)
-        # bàn chưa đủ tướng: bên có nhiều tướng hơn không được cộng sẵn; trung bình (theo số lần được chọn) của một tướng đứng
-        # một mình đúng bằng khả năng thắng khi chưa có tướng nào (chỉ phần pick trước)
         z = [np.log(p / (1 - p)) for p in (self.a.win(advisor.FIRST, [h], []) for h in self.a.codes)]
         self.assertAlmostEqual(np.average(z, weights=self.a.m['n_hero'][0]), float(self.a.m['v5_bias']), 4)
 
@@ -268,7 +301,7 @@ class Suggestions(unittest.TestCase):
             got = self.a.pairs(role, mine, theirs, pre)
             self.assertEqual(bool(got), (role, slot) in ((1, 0), (0, 1), (1, 2), (0, 3)))
             for p in got:
-                self.assertIn(self.KILLER, p['heroes'])                            # đối thủ có VICTIM: cặp nào cũng phải có KILLER
+                self.assertIn(self.KILLER, p['heroes'])
                 self.assertFalse(set(p['heroes']) & {*mine, *theirs, *pre})
                 self.assertEqual(p['guard'], p['heroes'][2 - slot] if slot in (1, 2) else None)
             self.assertEqual(len({frozenset(p['heroes']) for p in got}), len(got))
@@ -288,7 +321,7 @@ class Suggestions(unittest.TestCase):
         hated = advisor.Advisor.pairs(self.a, advisor.FIRST, ['c0010'], ['c0011', 'c0016'], ['c0012', 'c0013', 'c0014', 'c0015'], k=300)
         hated = [p for p in hated if self.HATED in p['heroes']]
         self.assertTrue(hated)
-        self.assertEqual({p['guard'] for p in hated}, {self.HATED})                # tướng hay bị ban vào thẻ 3
+        self.assertEqual({p['guard'] for p in hated}, {self.HATED})
 
     def test_details(self):
         d = self.a.details(self.KILLER)
@@ -298,6 +331,62 @@ class Suggestions(unittest.TestCase):
         self.assertAlmostEqual(sum(d['steps']), 1, places=5)
         self.assertEqual(d['matches'], int((self.data.picks == 1).sum()))
         self.assertIsNone(d['gear'])
+
+    def test_no_stats_note_all_stages_and_languages(self):
+        """Tướng chưa có số liệu ở pick / pre-ban hai bên: hiện ghi chú ngắn đúng tiếng, tên tướng (rơi về mã),
+        bỏ trùng, bỏ None, giữ nguyên cảnh báo khác và điểm số."""
+        names = {**self.a.names, 'c9991': 'New Hero'}
+        with mock.patch.object(self.a, 'names', names):
+            d = Draft(0)
+            d.correct(('preban', 'me', 0), 'c9991')
+            d.correct(('preban', 'opp', 0), 'c9991')
+            d.correct(('preban', 'opp', 1), 'c9992')
+            d.correct('first_pick', 'opp')
+            d.correct(('pick', 'opp', 0), self.VICTIM)
+            d.stage = 'my_turn'
+            v = advisor.view(self.a, d)
+            self.assertEqual(v['kind'], 'pick')
+            self.assertTrue(v['warn_prebans'])
+            self.assertIn('Some pre-bans were not read', v['note'])
+            self.assertIn('No stats for New Hero, c9992.', v['note'])
+            self.assertEqual(v['note'].count('New Hero'), 1)
+            self.assertEqual(v['rows'][0]['hero'], self.KILLER)
+
+            d2 = Draft(0)
+            d2.correct('first_pick', 'me')
+            d2.correct(('pick', 'me', 0), 'c0010')
+            d2.correct(('preban', 'me', 0), 'c0012')
+            d2.correct(('preban', 'me', 1), 'c0013')
+            d2.correct(('preban', 'opp', 0), 'c0014')
+            d2.correct(('preban', 'opp', 1), 'c9991')
+            i18n.set_language('vi')
+            try:
+                v2 = advisor.view(self.a, d2)
+                self.assertEqual(v2['kind'], 'opp_pick')
+                self.assertIn('Chưa có số liệu cho New Hero.', v2['note'])
+            finally:
+                i18n.set_language('en')
+
+            d3 = Draft(0)
+            d3.correct('first_pick', 'me')
+            d3.correct(('preban', 'me', 0), 'c9991')
+            for i in range(5):
+                d3.correct(('pick', 'me', i), f'c{i + 4:04d}')
+                d3.correct(('pick', 'opp', i), f'c{i + 10:04d}')
+            v3 = advisor.view(self.a, d3)
+            self.assertEqual(v3['kind'], 'ban')
+            self.assertIn('No stats for New Hero.', v3['note'])
+
+            d3.correct(('pick', 'opp', 4), 'c9992')
+            v4 = advisor.view(self.a, d3)
+            self.assertEqual(v4['kind'], 'wait')
+            self.assertEqual(v4['note'], 'No stats for New Hero, c9992.')
+
+            d4 = Draft(0)
+            d4.correct(('preban', 'me', 0), 'c9991')
+            v5 = advisor.view(self.a, d4)
+            self.assertEqual(v5['kind'], 'wait')
+            self.assertIn('No stats for New Hero.', v5['note'])
         self.assertIsNone(self.a.details('c9999'))
 
     def test_final_bans(self):
@@ -310,7 +399,7 @@ class Suggestions(unittest.TestCase):
             self.assertEqual(risk[0]['hero'], self.HATED)
             strong = [self.STRONG, *plain[1:]]
             self.assertEqual(max(self.a.bans(role, hated, strong)[0], key=lambda s: s['win_change'])['hero'], self.STRONG)
-            self.assertNotIn(plain[2], [s['hero'] for s in self.a.bans(role, hated, plain)[0]])      # thẻ 3 không ban được
+            self.assertNotIn(plain[2], [s['hero'] for s in self.a.bans(role, hated, plain)[0]])
         self.assertIsNone(self.a.bans(advisor.FIRST, plain, hated[:4]))
 
     def test_turns(self):
@@ -330,7 +419,7 @@ class Suggestions(unittest.TestCase):
         d.correct('first_pick', 'me')
         d.correct(('pick', 'me', 0), 'c0004')
         d.stage, d.changed, d.last = 'my_turn', 10, 10.5
-        self.assertEqual(advisor.next_turn(d), ('opp', 0, 2))          # vừa chốt thẻ, chữ báo lượt chưa kịp đổi
+        self.assertEqual(advisor.next_turn(d), ('opp', 0, 2))
         d.last = 13
         self.assertEqual(advisor.next_turn(d), ('me', 1, 4))
         self.assertIn('not known', advisor.view(self.a, d)['note'])
@@ -348,7 +437,7 @@ class Suggestions(unittest.TestCase):
             self.assertTrue(advisor.lines(self.few, v))
             self.assertFalse(v['warn_prebans'])
             seen.append(v['kind'])
-            if v['kind'] == 'pick':                                    # chỉ lượt mình mới lọc theo tướng mình có
+            if v['kind'] == 'pick':
                 self.assertLessEqual({r['hero'] for r in v['rows']}, {'c0005', 'c0006'})
                 self.assertEqual('cannot be banned' in v['note'], slot == 2)
             d.correct(('pick', 'opp' if role == 0 else 'me', slot), f'c00{step:02d}' if step < 10 else None)
@@ -358,7 +447,6 @@ class Suggestions(unittest.TestCase):
         self.assertTrue(advisor.lines(self.few, v))
 
     def test_missing_preban_warning(self):
-        # 2/4 and 3/4 pre-bans must warn with warn_prebans=True (live and manual); 4/4 clears it
         for prebans in ([('me', 0, 'c0012'), ('opp', 0, 'c0013')],
                         [('me', 0, 'c0012'), ('me', 1, 'c0014'), ('opp', 0, 'c0013')]):
             for stage in ('my_turn', None):
@@ -411,7 +499,7 @@ class Suggestions(unittest.TestCase):
             advisor.write_owned({'c2', 'c1'}, names, path)
             self.assertEqual(sorted(advisor.read_owned(names, path)), ['c1', 'c2'])
         self.few.set_owned([])
-        self.assertTrue(self.few.owned.all())                           # danh sách rỗng = mọi tướng
+        self.assertTrue(self.few.owned.all())
         self.few.set_owned(['c0005', 'c0006'])
 
 
@@ -461,10 +549,10 @@ class GradesAndRules(unittest.TestCase):
 
     def test_suggestions_follow_rank_and_rule(self):
         self.assertEqual((self.a.grades, self.a.rules), (list(train.GRADES), [self.RULE]))
-        self.assertGreater(self.share(self.LEGEND, me='legend'), 1.5 * self.share(self.LEGEND, me='master'))     # ít trận, học 3 vòng: chưa sát 0,8 / 0,04
+        self.assertGreater(self.share(self.LEGEND, me='legend'), 1.5 * self.share(self.LEGEND, me='master'))
         self.assertGreater(self.share(self.RULED, me='master', rule=self.RULE), 1.5 * self.share(self.RULED, me='master'))
         self.assertEqual(self.a.grade, {'me': self.a.grades.index('master'), 'opp': None})
-        self.a.set_context(me='diamond', rule='rta_cs_unknown_desc')           # chưa học: như không chọn
+        self.a.set_context(me='diamond', rule='rta_cs_unknown_desc')
         self.assertEqual((self.a.grade['me'], self.a.rule), (None, None))
 
     def test_win_chance_ignores_rank(self):
@@ -495,6 +583,18 @@ class Vision(unittest.TestCase):
         cls.v = vision.DraftVision()
         cls.truth = fixture('match.json')
 
+    def test_canon_preserves_aspect_ratio_at_shared_height(self):
+        for width, height, expected_width in ((1920, 1080, 960), (2400, 1080, 1200)):
+            frame = np.zeros((height, width, 3), np.uint8)
+            self.assertEqual(self.v.canon(frame).shape, (540, expected_width, 3))
+
+    def test_faint_empty_slot_does_not_look_banned(self):
+        frame = self.v.canon(image('09_pick.jpg'))
+        result = ('c3157', 0.802, 0.060, 0.07, None)
+        with mock.patch.object(self.v.cards['opp', False], 'match', return_value=result):
+            card = self.v.card(frame, 'opp', 4)
+        self.assertEqual((card['hero'], card['state']), (None, 'empty'))
+
     def test_real_screens(self):
         for size in ((1280, 720), (1224, 689), (2560, 1440)):
             for name, stage in (('09_pick.jpg', 'opp_turn'), ('16_stage.jpg', 'ban'), ('20_banned.jpg', 'ready')):
@@ -503,8 +603,12 @@ class Vision(unittest.TestCase):
                 for side in ('me', 'opp'):
                     for card, hero in zip(r[side], self.truth['picks'][side]):
                         self.assertIn(card['hero'], (None, hero), (name, size, side))
+                if stage == 'ban':
+                    card = r['opp'][3]
+                    self.assertEqual((card['hero'], card['state']),
+                                     (self.truth['picks']['opp'][3], 'locked'), size)
                 if r['prebans']:
-                    got = [p['hero'] for p in r['prebans']]       # lịch sử chính thức xếp 2 pre-ban khác thứ tự màn hình
+                    got = [p['hero'] for p in r['prebans']]
                     self.assertEqual([set(got[:2]), set(got[2:])],
                                      [set(self.truth['prebans'][side]) for side in ('me', 'opp')], (name, size))
 
@@ -569,7 +673,45 @@ class Vision(unittest.TestCase):
         rng = np.random.default_rng(1)
         self.assertIsNone(self.v.read(np.zeros((689, 1224, 3), np.uint8)))
         self.assertIsNone(self.v.read(rng.integers(0, 255, (689, 1224, 3), dtype=np.uint8)))
-        self.assertIsNone(self.v.read(np.full((689, 900, 3), 90, np.uint8)))          # hẹp hơn 16:9
+        self.assertIsNone(self.v.read(np.full((689, 900, 3), 90, np.uint8)))
+
+    def test_preban_rejects_ambiguous_matches(self):
+        frame = self.v.canon(image('09_pick.jpg'))
+        for score, gap in ((0.94, 0.07), (0.99, 0.05)):
+            with self.subTest(score=score, gap=gap):
+                with mock.patch.object(self.v.prebans, 'match', return_value=('c4143', score, gap, 0.95, None)):
+                    self.assertIsNone(self.v.preban(frame, 0)['hero'])
+
+    def test_every_round_icon_in_all_preban_slots(self):
+        """Ghép ảnh tròn gốc vào bốn ô, sau đó chuẩn hóa và đọc mã tướng."""
+        icons = art.load_kind('round')
+        self.assertTrue(icons)
+        ref_height = vision.REF_H
+        for width, height in ((1280, 720), (2400, 1080)):
+            scale = height / ref_height
+            size = round(vision.PREBAN_D * scale)
+            canvas = np.full((height, width, 3), (34, 29, 45), np.uint8)
+            y = round(vision.PREBAN_Y * scale - size / 2)
+            slots = [round(width / 2 + (x - vision.REF_W / 2) * scale - size / 2) for x in vision.PREBAN_X]
+            blank = self.v.canon(canvas)
+            self.assertEqual([self.v.preban(blank, i)['hero'] for i in range(len(slots))], [None] * len(slots))
+            tiles = []
+            for code, source in icons:
+                icon = cv2.resize(source, (size, size), interpolation=cv2.INTER_AREA)
+                alpha = icon[..., 3:] / 255
+                tile = np.rint(icon[..., :3] * alpha + canvas[0, 0] * (1 - alpha)).astype(np.uint8)
+                tiles.append((code, tile))
+            for start in range(len(tiles)):
+                expected = []
+                for slot, x in enumerate(slots):
+                    code, tile = tiles[(start + slot) % len(tiles)]
+                    canvas[y:y + size, x:x + size] = tile
+                    expected.append(code)
+                canon = self.v.canon(canvas)
+                for slot, code in enumerate(expected):
+                    got = self.v.preban(canon, slot)
+                    with self.subTest(size=(width, height), slot=slot + 1, expected=code):
+                        self.assertEqual(got['hero'], code, got)
 
     def test_every_portrait_is_told_apart(self):
         """Dán từng ảnh mẫu (kể cả skin) lên thẻ giả ở cỡ cửa sổ 1224x689 rồi đọc lại."""
@@ -587,6 +729,83 @@ class Vision(unittest.TestCase):
                     screen = cv2.resize(screen, (1224, 689), interpolation=cv2.INTER_AREA)
                     screen = np.clip(screen + rng.normal(0, 4, screen.shape), 0, 255).astype(np.uint8)
                     self.assertEqual(self.v.card(self.v.canon(screen), side, i)['hero'], code, (side, i))
+
+
+class Emulator(unittest.TestCase):
+    def test_discovery_only_probes_owned_bluestacks(self):
+        detected = [{'name': 'BlueStacks', 'adb': 'HD-Adb.exe', 'pid': 42,
+                     'serials': ['127.0.0.1:5555', '127.0.0.1:5575']}]
+        owners = {('127.0.0.1', 5555): 42, ('127.0.0.1', 5575): 99}
+        others = ['PHONE_USB', '192.168.1.2:5555', '127.0.0.1:5575', '127.0.0.1:5585']
+        with (mock.patch.object(adb_game, 'listening_pids', return_value=owners),
+              mock.patch.object(adb_game, '_process_path', side_effect={42: 'HD-Player.exe', 99: 'dnplayer.exe'}.get),
+              mock.patch.object(adb_game, 'list_devices', return_value=['127.0.0.1:5555', *others]),
+              mock.patch.object(adb_game, 'adb_exec', return_value=b'arky') as shell,
+              mock.patch.object(adb_game.AdbGame, '_device_window', return_value=0)):
+            backend = adb_game.AdbGame()
+            self.assertTrue(backend.find(detected, require_known_owner=True))
+            self.assertEqual(backend.devices, [('BlueStacks', '127.0.0.1:5555')])
+            shell.assert_called_once_with('127.0.0.1:5555', 'echo arky', timeout=5)
+            backend.close()
+
+    def test_no_bluestacks_and_adb_off(self):
+        with mock.patch.object(adb_game, 'AdbGame', autospec=True) as factory:
+            source = gamewin.BlueStacksWindow()
+            self.assertFalse(source.find())
+            factory.assert_not_called()
+            factory.return_value.find.return_value = False
+            factory.return_value.problem = 'adb_off_bluestacks'
+            with mock.patch.object(adb_game, 'detect_emulators', return_value=[{'name': 'BlueStacks'}]):
+                self.assertFalse(source.find())
+            self.assertEqual(source.problem, 'adb_off_bluestacks')
+            self.assertFalse(source.alive())
+            source.close()
+
+    def test_watch_reads_16_9_and_20_9_and_reconnects(self):
+        names = ('09_pick.jpg', '16_stage.jpg', '20_banned.jpg')
+        frames = [cv2.resize(image(name), (1920, 1080), interpolation=cv2.INTER_AREA) for name in names]
+        wide = []
+        for frame in frames:
+            expanded = np.zeros((1080, 2400, 3), np.uint8)
+            expanded[:, :480] = frame[:, :480]
+            expanded[:, 720:1520] = frame[:, 480:1280]
+            expanded[:, 1760:] = frame[:, 1280:]
+            wide.append(expanded)
+
+        reader = vision.DraftVision()
+        reads = []
+        statuses = []
+        rec = mock.Mock()
+        def feed(_, img):
+            reads.append(reader.read(img) if img is not None else None)
+            return reads[-1] is not None
+        rec.feed.side_effect = feed
+        stop = mock.Mock()
+        stop.is_set.side_effect = lambda: len(reads) == 7
+        devices = [{'name': 'BlueStacks'}, {'name': 'LDPlayer'}]
+        with (mock.patch.object(adb_game, 'detect_emulators', return_value=devices),
+              mock.patch.object(adb_game, 'AdbGame', autospec=True) as factory,
+              mock.patch.object(gamewin, 'GameWindow') as steam):
+            backend = factory.return_value
+            backend.minimized.return_value = False
+            backend.capture_raw.side_effect = [*frames, None, *wide]
+            watch.watch_game(rec, lambda code, detail: statuses.append((code, detail)), stop, 'emulator')
+        steam.assert_not_called()
+        self.assertEqual(backend.find.call_args_list, [mock.call(emulators=devices[:1], require_known_owner=True)] * 2)
+        self.assertEqual(backend.close.call_count, 2)
+        self.assertEqual(statuses, [('ok', (1920, 1080)), ('emu_wait', None), ('ok', (2400, 1080))])
+        self.assertEqual([r['stage'] if r else None for r in reads],
+                         ['opp_turn', 'ban', 'ready', None, 'opp_turn', 'ban', 'ready'])
+        truth = fixture('match.json')
+        for r in (reads[0], reads[4]):
+            got = [slot['hero'] for slot in r['prebans']]
+            self.assertEqual([set(got[:2]), set(got[2:])], [set(truth['prebans'][s]) for s in SIDES])
+        for side in SIDES:
+            reference = [card['hero'] for card in reads[1][side]]
+            self.assertGreaterEqual(sum(hero is not None for hero in reference), 3)
+            self.assertEqual([card['hero'] for card in reads[5][side]], reference)
+            for got, want in zip(reference, truth['picks'][side]):
+                self.assertIn(got, (None, want))
 
 
 class Stove(unittest.TestCase):
@@ -617,7 +836,7 @@ class Stove(unittest.TestCase):
             for item in items.values():
                 artifact, sets, bar = item.split(':')
                 self.assertTrue(item == '::' or (artifact.startswith('ef') and sets.startswith('set_') and 0 <= int(bar) <= 100))
-        self.assertEqual(sum(x.endswith(':100') for t in got[1:] for x in t.split()), 1)       # đúng một tướng đi trước
+        self.assertEqual(sum(x.endswith(':100') for t in got[1:] for x in t.split()), 1)
         self.assertIsNone(stove.parse_builds(dict(b, teamBettleInfo='"MY_TEAM":[]')))
 
     def test_gear_statistics(self):
@@ -653,11 +872,11 @@ class Stove(unittest.TestCase):
             self.assertRaises(KeyboardInterrupt, run, stove.recent())
             run(stove.recent())
             self.assertEqual(asked, [1, 2, 3, 3, 4, 5])
-            run(stove.recent())                                                    # đã đủ 5 người: không hỏi thêm
+            run(stove.recent())
             self.assertEqual(len(asked), 6)
-            run('2999-01-01T00:00:00')                                             # mốc mới: lấy lại từ đầu bảng
+            run('2999-01-01T00:00:00')
             self.assertEqual(asked[6:7], [1])
-            gc.collect()                                                           # đóng file sqlite để xoá được thư mục tạm
+            gc.collect()
 
     def test_my_record(self):
         b = fixture('battle.json')
@@ -670,7 +889,7 @@ class Stove(unittest.TestCase):
             self.assertIsNone(record.summary(*me, db))
             with mock.patch.object(stove, 'call', lambda method, **q: {'value': {'result_body': answers[method]}}):
                 got = record.load(*me, db)
-                record.load(*me, db)                                               # tải lại không cộng trùng
+                record.load(*me, db)
             self.assertEqual(got, {'no': me[0], 'world': me[1], 'name': 'Someone', 'season': {'name': 'Test Season', 'won': 7, 'lost': 3}})
             s = record.summary(*me, db)
             self.assertEqual((s['games'], s['won'], s['first'][0] + s['second'][0]), (2, 1, 2))
@@ -680,7 +899,7 @@ class Stove(unittest.TestCase):
             self.assertEqual(set(heroes), {h['hero_code'] for h in deck})
             for code, h in heroes.items():
                 self.assertEqual((h['picked'], h['fought'], h['won']), (2, 0, 0) if code == banned else (2, 2, 1))
-            self.assertEqual(s['opponents'], [])                                   # mới gặp 2 lần
+            self.assertEqual(s['opponents'], [])
             self.assertIsNone(record.summary(1, me[1], db))
             answers['getUserInfo'] = None
             with mock.patch.object(stove, 'call', lambda method, **q: {'value': {'result_body': answers[method]}}):
@@ -700,7 +919,6 @@ class Stove(unittest.TestCase):
     def test_find_player_large_list_cache_and_errors(self):
         payload = json.dumps({'users': [{'nick_no': '42', 'nick_nm': 'Hero'}]}).encode('utf-8')
         with tempfile.TemporaryDirectory() as cache, mock.patch.object(record, 'LIST_CACHE', cache):
-            # Lớn hơn art.MAX_BYTES nhưng nhỏ hơn record.LIST_MAX_BYTES: tải được bình thường và lưu tạm
             calls = []
 
             def fake_urlopen(req, timeout=60):
@@ -711,18 +929,15 @@ class Stove(unittest.TestCase):
                 self.assertEqual(record.find_player('Hero', 'world_steam'), 42)
                 self.assertEqual(record.find_player('hero', 'world_steam'), 42)
             self.assertEqual(len(calls), 1, 'lần tìm thứ hai phải dùng bản lưu tạm')
-            # Tên chưa có trong bản lưu tạm: tải lại đúng 1 lần
             payload2 = json.dumps({'users': [{'nick_no': '42', 'nick_nm': 'Hero'}, {'nick_no': '99', 'nick_nm': 'Newbie'}]}).encode('utf-8')
             with mock.patch('urllib.request.urlopen', lambda req, timeout=60: (calls.append(req.full_url), io.BytesIO(payload2))[1]):
                 self.assertEqual(record.find_player('Newbie', 'world_steam'), 99)
             self.assertEqual(len(calls), 2)
-            # File cache hỏng: bỏ qua và tải lại
             with open(os.path.join(cache, 'world_steam.json'), 'wb') as f:
                 f.write(b'{broken')
             with mock.patch('urllib.request.urlopen', lambda req, timeout=60: (calls.append(req.full_url), io.BytesIO(payload))[1]):
                 self.assertEqual(record.find_player('Hero', 'world_steam'), 42)
             self.assertEqual(len(calls), 3)
-            # Vượt quá LIST_MAX_BYTES: báo lỗi rõ ràng kèm khuyên nhập mã số tài khoản (EN + VI)
             old_lang = i18n.get_language()
             try:
                 for lang, phrase in (('en', 'account number'), ('vi', 'mã số tài khoản')):
@@ -734,7 +949,6 @@ class Stove(unittest.TestCase):
                         self.assertIn(phrase, str(cm.exception))
             finally:
                 i18n.set_language(old_lang)
-            # Lỗi mạng: báo rõ không tải được danh sách
             with mock.patch.object(art, 'fetch', side_effect=urllib.error.URLError('offline')):
                 with self.assertRaises(record.AccountError) as cm:
                     record.find_player('Hero', 'world_asia')
@@ -754,12 +968,10 @@ class Speed(unittest.TestCase):
         self.assertAlmostEqual(speed.first_chance(250, [250, 250, 250]), 0.25, places=12)
         self.assertEqual((speed.first_chance(400, [250, 300]), speed.first_chance(200, [300, 100])), (1.0, 0.0))
         for mine in (270, 276, 280, 282, 285, 290, 296):
-            # hai tướng: có công thức. d = chênh lệch phần cố định; phần ngẫu nhiên là hiệu hai biến đều (phân bố tam giác)
             top = max(mine, 282)
             d = 100 * (mine - 282) / top
             exact = 1 - (self.R - d) ** 2 / (2 * self.R ** 2) if d >= 0 else max(0, self.R + d) ** 2 / (2 * self.R ** 2)
             self.assertAlmostEqual(speed.first_chance(mine, [282]), exact, places=12, msg=mine)
-        # nhiều tướng: so với 1 triệu lần thử (cách cũ thử 20.000 lần: 300 với 295/296/290/299/300 ra 0,328, đúng là 0,323)
         rng = np.random.default_rng(3)
         for mine, others in ((300, [295, 296, 290, 299, 300]), (277, [282, 270]), (290, [282, 300, 287])):
             bars = speed._bars([mine, *others], rng, 1_000_000)
@@ -773,7 +985,7 @@ class Speed(unittest.TestCase):
             text, top = app.percent(speed.first_chance(mine, others)), max(mine, *others)
             if text == '100%':
                 self.assertGreaterEqual(mine, speed.sure_first(others), (mine, others))
-            elif text == '0%':                          # có tướng hơn hẳn phần ngẫu nhiên
+            elif text == '0%':
                 self.assertTrue(any(100 * (o - mine) / top >= self.R for o in others), (mine, others))
         for mine in range(100, 451):
             for enemy in range(100, 401):
@@ -784,7 +996,7 @@ class Speed(unittest.TestCase):
             check(mine, [int(s) for s in rng.integers(int(mine * 0.9), int(mine * 1.1) + 1, rng.integers(1, 6))])
         self.assertEqual([app.percent(speed.first_chance(*x)) for x in ((241, [229]), (134, [141]), (317, [332]), (9500, [9999]))],
                          ['>99%', '<1%', '<1%', '<1%'])
-        self.assertGreater(speed.first_chance(9500, [9999] * 5), 0)                 # cỡ 1e-17 mà vẫn dương
+        self.assertGreater(speed.first_chance(9500, [9999] * 5), 0)
 
     def test_exact_shortcuts_agree_with_rolling(self):
         """1 và 0 tính thẳng: thử thật nhiều lần cũng không lần nào ra khác."""
@@ -800,7 +1012,7 @@ class Speed(unittest.TestCase):
         self.assertEqual(s, 297)
         self.assertEqual(speed.first_chance(s, [282, 250]), 1.0)
         self.assertLess(speed.first_chance(s - 2, [282, 250]), 1.0)
-        for o in range(100, 400):                       # đúng là số nhỏ nhất: chậm hơn 1 thì phần ngẫu nhiên đảo được
+        for o in range(100, 400):
             s = speed.sure_first([o])
             self.assertLessEqual(100 * o / s + self.R, 100 + 1e-9)
             self.assertGreater(100 * o / (s - 1) + self.R, 100)
@@ -810,25 +1022,25 @@ class Speed(unittest.TestCase):
 
     def test_head_to_head(self):
         a, b, x = 'c1001', 'c1002', 'c1003'
-        rows = [('2026-11-20', f'{a} {b} {x} c2001 c2002', 'c3001 c3002 c3003 c3004 c3005', [100, 90, 80, 70, 60], [50] * 5),   # cùng đội
+        rows = [('2026-11-20', f'{a} {b} {x} c2001 c2002', 'c3001 c3002 c3003 c3004 c3005', [100, 90, 80, 70, 60], [50] * 5),
                 ('2026-11-21', f'{a} c2001 c2002 c2003 c2004', f'c3001 {b} c3002 c3003 c3004', [80, 1, 1, 1, 1], [1, 100, 1, 1, 1]),
-                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [90] * 5, [90] * 5),           # bằng nhau
-                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [None, 1, 1, 1, 1], [9] * 5),  # a bị ban
-                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [70] * 5, [''] * 5),           # thiếu thanh lượt
-                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', 'c3001 c3002 c3003 c3004 c3005', [70] * 5, [70] * 5),            # không có b
-                ('2026-10-23', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [100, 50, 1, 1, 1], [1] * 5),     # vừa đủ 30 ngày
-                ('2026-10-22', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [50, 100, 1, 1, 1], [1] * 5)]     # quá 30 ngày
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [90] * 5, [90] * 5),
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [None, 1, 1, 1, 1], [9] * 5),
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', f'c3001 c3002 c3003 c3004 {b}', [70] * 5, [''] * 5),
+                ('2026-11-22', f'{a} c2001 c2002 c2003 c2004', 'c3001 c3002 c3003 c3004 c3005', [70] * 5, [70] * 5),
+                ('2026-10-23', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [100, 50, 1, 1, 1], [1] * 5),
+                ('2026-10-22', f'{b} {a} c2001 c2002 c2003', 'c3001 c3002 c3003 c3004 c3005', [50, 100, 1, 1, 1], [1] * 5)]
         none = {'n': 0, 'a_ahead': 0, 'b_ahead': 0, 'ties': 0, 'ratio': None}
         self.assertEqual(speed.SPEED_DAYS, 30)
         with tempfile.TemporaryDirectory() as folder:
             db, path = os.path.join(folder, 'matches.db'), os.path.join(folder, 'speed.json')
             speed_db(db, rows)
-            got = speed.pair_stats(db, min_n=1)                             # 30 ngày tính lùi từ trận mới nhất (22/11)
+            got = speed.pair_stats(db, min_n=1)
             self.assertEqual((got['matches'], got['days']), (7, ['2026-10-23', '2026-11-22']))
-            self.assertIn([got['heroes'].index(a), got['heroes'].index(b), 4, 1, 2, 1.125], got['pairs'])     # trung vị của 0,9 1 1,25 2
+            self.assertIn([got['heroes'].index(a), got['heroes'].index(b), 4, 1, 2, 1.125], got['pairs'])
             self.assertEqual(speed.pair_stats(db, min_n=1, days=60)['matches'], 8)
             self.assertEqual(speed.save_table(db, path), len(speed.pair_stats(db)['pairs']))
-            self.assertEqual(speed.save_table(db, path), 0)                 # mặc định: cặp ít hơn MIN_PAIR trận không được ghi
+            self.assertEqual(speed.save_table(db, path), 0)
             self.assertEqual((speed.load_table(path)['matches'], speed.head_to_head(speed.load_table(path), a, b)), (7, none))
             speed.save_table(db, path, min_n=1)
             table = speed.load_table(path)
@@ -839,7 +1051,7 @@ class Speed(unittest.TestCase):
             self.assertEqual((speed.head_to_head(table, a, 'c9999'), speed.head_to_head(table, a, a)), (none, none))
             with open(path, encoding='utf-8') as f:
                 saved = json.load(f)
-            del saved['days']                                               # speed.json của bản trước chưa ghi ngày: vẫn đọc được
+            del saved['days']
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump(saved, f)
             self.assertEqual((speed.load_table(path)['days'], speed.load_table(path)['pairs']), ([], table['pairs']))
@@ -863,11 +1075,10 @@ class Docs(unittest.TestCase):
         files = sorted(f for f in os.listdir(self.ROOT) if f.endswith('.py'))
         self.assertIn('speed.py', files)
         for name, text in self.readmes():
-            rows = [line for line in text.splitlines() if line.startswith('| `')]      # bảng file cho nhà phát triển
+            rows = [line for line in text.splitlines() if line.startswith('| `')]
             for file in files:
                 self.assertTrue(any(f'`{file}`' in row for row in rows), (name, file))
-            self.assertIn('data/speed.json', next(row for row in rows if '`train.py`' in row), name)     # train.py ghi cả speed.json
-    # Không dùng thành ngữ trong chữ tiếng Anh: tests/run_tests.py ở gốc repo (DocsTest.test_no_idioms) xét chung cho mọi tool
+            self.assertIn('data/speed.json', next(row for row in rows if '`train.py`' in row), name)
 
 
 class Interface(unittest.TestCase):
@@ -878,7 +1089,7 @@ class Interface(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = lambda *p: os.path.join(self.tmp.name, *p)
         self.errors, self.sounds = [], []
-        detect = mock.patch.object(i18n, 'detect', lambda: 'en')       # Windows tiếng gì thì test vẫn chạy bằng tiếng Anh
+        detect = mock.patch.object(i18n, 'detect', lambda: 'en')
         detect.start()
         self.addCleanup(detect.stop)
         self.addCleanup(i18n.set_language, 'en')
@@ -886,7 +1097,7 @@ class Interface(unittest.TestCase):
     def open(self, scaling=None, **kw):
         root = tk.Tk()
         root.attributes('-alpha', 0.01)
-        if scaling:                                 # điểm ảnh mỗi point: 96 / 72 = 100 %, 144 / 72 = 150 %
+        if scaling:
             root.tk.call('tk', 'scaling', scaling)
         root.report_callback_exception = lambda *e: self.errors.append(e[1])
         a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
@@ -916,7 +1127,7 @@ class Interface(unittest.TestCase):
         def faint(top, *args, **kw):
             real(top, *args, **kw)
             top.attributes('-alpha', 0.01)
-        patches = [*sandbox_report(rec),                                # trình duyệt, clipboard, Explorer, câu hỏi: giả
+        patches = [*sandbox_report(rec),
                    mock.patch.object(app.messagebox, 'showerror', lambda title, message, **k: rec.boxes.append((title, message))),
                    mock.patch.dict(os.environ, {'LOCALAPPDATA': self.path('local')}),
                    mock.patch.object(tempfile, 'tempdir', self.path()),
@@ -926,7 +1137,7 @@ class Interface(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        report._prompts.pop('draft-helper', None)                       # mỗi test như một lần chạy mới
+        report._prompts.pop('draft-helper', None)
         self.addCleanup(report._prompts.pop, 'draft-helper', None)
         self.addCleanup(lambda: [win.report.close() for win in list(report._windows.values())])
         return rec
@@ -938,7 +1149,7 @@ class Interface(unittest.TestCase):
         a.picker.grid_.query.set('lisette')
         a.picker.grid_.on_click(a.picker.grid_.shown[0])
         self.assertEqual(a.board_draft.prebans['me'][0], self.hero(a, 'Lisette'))
-        for n in range(10):                                             # bấm gợi ý đầu tiên cho cả 10 lượt
+        for n in range(10):
             self.assertIn(f'pick #{n + 1}', a.advice_title['text'])
             a.take(a.advice.rows[0], a.advice.rows[0][0])
         self.assertEqual(len({h for s in SIDES for h in a.board_draft.picks[s]}), 10)
@@ -957,21 +1168,21 @@ class Interface(unittest.TestCase):
     def test_hero_pictures_are_ready_before_they_are_needed(self):
         a = self.open(start=False)
         grid, made = a.hero_grid, []
-        self.assertEqual((grid.canvas.find_all(), len(grid.shown)), ((), len(a.heroes())))      # tab ẩn: chưa vẽ
+        self.assertEqual((grid.canvas.find_all(), len(grid.shown)), ((), len(a.heroes())))
         a.warm_icons()
         self.wait(a, lambda: a.warm_job is None)
         real = app.Pictures._keep
-        hero_items = lambda c: len([i for i in c.find_all() if 'hover' not in c.gettags(i)])  # hình + tên từng tướng
+        hero_items = lambda c: len([i for i in c.find_all() if 'hover' not in c.gettags(i)])
 
         def keep(pictures, key, make):
             made.extend([key] if key not in pictures.cache else [])
             return real(pictures, key, make)
         with mock.patch.object(app.Pictures, '_keep', keep):
             a.toggle_theme()
-            made.clear()                                                # bàn draft và gợi ý được dựng lại theo màu mới
+            made.clear()
             a.tabs.select(a.tab_heroes)
             a.root.update()
-            grid.canvas.event_generate('<Motion>', x=10, y=10)     # chuột nằm trên lưới: có nền nổi (hover)
+            grid.canvas.event_generate('<Motion>', x=10, y=10)
             self.assertEqual(len(grid.canvas.find_withtag('hover')), 1)
             self.assertEqual(hero_items(grid.canvas), 2 * len(a.heroes()))
             self.assertEqual(grid.canvas['bg'], a.palette()['card'])
@@ -986,13 +1197,13 @@ class Interface(unittest.TestCase):
         a = self.open(start=False)
         board = a.board
         texts = lambda tag: [board.itemcget(i, 'text') for i in board.find_withtag(tag) if board.type(i) == 'text']
-        self.assertEqual(texts('win'), ['Win chance', '—', '—'])                  # chưa có tướng: gạch dài ở chỗ hai con số
+        self.assertEqual(texts('win'), ['Win chance', '—', '—'])
         zio = self.hero(a, 'Zio')
         a.correct(('pick', 'opp', 0), zio)
         win = advisor.win_chance(a.adviser, a.board_draft)
         self.assertEqual(texts('win'), ['Win chance', f'{round(win * 100)}%', f'{100 - round(win * 100)}%'])
         self.assertEqual(texts('first'), [f'{a.adviser.first_rate(zio):.0%} first'])
-        a.correct(('pick', 'me', 0), zio)                               # thẻ của mình không ghi tỉ lệ đi trước
+        a.correct(('pick', 'me', 0), zio)
         a.correct(('pick', 'opp', 0), None)
         self.assertEqual(texts('first'), [])
         a.edit(('pick', 'opp', 0))
@@ -1007,7 +1218,7 @@ class Interface(unittest.TestCase):
         grid.toggle('role', 'mage')
         self.assertEqual({(a.info[c]['element'], a.info[c]['role']) for c in grid.shown}, {('fire', 'mage'), ('ice', 'mage')})
         self.assertEqual(grid.found['text'], f'{len(grid.shown)} found')
-        grid._hover(types.SimpleNamespace(x=a.skin.px(grid.CELL_W) * 1.5, y=a.skin.px(10)))     # chuột trên tướng thứ hai
+        grid._hover(types.SimpleNamespace(x=a.skin.px(grid.CELL_W) * 1.5, y=a.skin.px(10)))
         self.assertEqual((grid.hot, len(grid.canvas.find_withtag('hover'))), (grid.shown[1], 1))
         grid._hover(None)
         self.assertEqual(grid.canvas.find_withtag('hover'), ())
@@ -1015,10 +1226,10 @@ class Interface(unittest.TestCase):
         self.assertEqual([grid.canvas.itemcget(i, 'text') for i in grid.canvas.find_all()], ['No hero matches.'])
         a.picker.destroy()
         a.tabs.select(a.tab_heroes)
-        a.hero_grid.toggle('role', 'knight')                            # Tích tất cả chỉ tích các tướng đang hiện
+        a.hero_grid.toggle('role', 'knight')
         a.own_all(True)
         self.assertEqual({a.info[c]['role'] for c in a.owned}, {'knight'})
-        a.toggle_theme()                                                # nền sáng: biểu tượng class đổi sang màu tối
+        a.toggle_theme()
         self.assertIn(('badge', 'knight', a.skin.px(app.HeroGrid.BADGE), True, False), a.pictures.cache)
         a.close()
         self.assertEqual(self.errors, [])
@@ -1037,20 +1248,20 @@ class Interface(unittest.TestCase):
         self.assertEqual((a.cfg['my_grade'], a.cfg['opp_grade']), ('legend', 'champion'))
         known = lambda g: a.adviser.grades.index(g) if g in a.adviser.grades else None
         self.assertEqual(a.adviser.grade, {'me': known('legend'), 'opp': known('champion')})
-        a.cfg['rule'] = 'rta_cs_dodge_down_desc'                       # luật Warfare chỉ có ở trận Champion trở lên
+        a.cfg['rule'] = 'rta_cs_dodge_down_desc'
         self.assertEqual(a.rule_now(), 'rta_cs_dodge_down_desc')
         boxes['opp_grade'].current(1 + advisor.GRADES.index('master'))
         a.context_chosen('opp_grade')
         self.assertEqual((a.rule_now(), a.cfg['rule'], boxes['rule'].current()), (None, 'rta_cs_dodge_down_desc', 0))
         self.assertIn('disabled', boxes['rule'].state())
-        a.cfg['rule'] = None                                            # chưa lưu luật nào: vẫn khoá
+        a.cfg['rule'] = None
         a.show_context()
         self.assertIn('disabled', boxes['rule'].state())
         a.cfg['rule'] = 'rta_cs_dodge_down_desc'
         boxes['opp_grade'].current(4)
         a.context_chosen('opp_grade')
         self.assertEqual(app.rule_text('rta_cs_dodge_down_desc'), 'Evasion down')
-        self.assertEqual(app.rule_text('rta_cs_soul_gain_10_desc'), 'Soul gain 10')         # luật chưa có chữ: theo mã
+        self.assertEqual(app.rule_text('rta_cs_soul_gain_10_desc'), 'Soul gain 10')
         a.set_language('vi')
         self.assertEqual((boxes['my_grade'].get(), boxes['rule']['values'][0]), ('Legend', 'Không có luật'))
         a.close()
@@ -1062,7 +1273,6 @@ class Interface(unittest.TestCase):
     def test_mouse_on_a_pair(self):
         a = self.open(start=False)
         a.correct(('pick', 'me', 0), self.hero(a, 'Estelle'))
-        # ba cặp nằm dưới bàn draft, bảng gợi ý bên phải chỉ còn 6 tướng; thu gọn: cặp về lại bảng gợi ý (4 tướng + 3 cặp)
         self.assertEqual((len(a.advice.rows), len(a.pairs.rows)), (6, 3))
         a.toggle_compact()
         self.assertEqual([len(r) for r in a.advice.rows], [1] * 4 + [2] * 3)
@@ -1070,7 +1280,7 @@ class Interface(unittest.TestCase):
         self.assertEqual((len(a.advice.rows), len(a.pairs.rows)), (6, 3))
         pair = a.pairs.rows[-1]
         self.assertEqual(len(pair), 2)
-        x0, y0, x1, y1, *_ = a.pairs.areas[-1]                          # nửa phải của dòng cặp cuối
+        x0, y0, x1, y1, *_ = a.pairs.areas[-1]
         a.pairs.event_generate('<Button-3>', x=int(x0 + x1) // 2, y=int(y0 + y1) // 2)
         self.assertEqual(a.hero_win.hero, pair[1])
         self.assertEqual(a.hero_win.title(), a.names[pair[1]])
@@ -1098,16 +1308,16 @@ class Interface(unittest.TestCase):
     def test_turn_ban_and_update_sounds(self):
         """Tới lượt pick: turn.wav, tới lúc ban: ban.wav; cập nhật dữ liệu xong: done, lỗi: error, tự bấm Dừng: im."""
         a, files, results = self.open(start=False), [], []
-        del a.chime                                                     # âm báo thật, chỉ thay chỗ phát
-        a.use_new_data = lambda: None                                   # không nạp lại mô hình
+        del a.chime
+        a.use_new_data = lambda: None
         draft = types.SimpleNamespace(stage=None)
         with mock.patch.object(app, 'play_file', lambda path: files.append(os.path.basename(path)) or True),                 mock.patch.object(app, 'play_sound', results.append),                 mock.patch.object(app.App, 'live', property(lambda self: draft)):
             for stage in ('my_turn', 'my_turn', 'opp_turn', 'ban', 'ban'):
                 draft.stage = stage
                 a.alert()
             self.assertEqual(files, ['turn.wav', 'ban.wav'])
-            a.toggle_sound()                                            # tắt: không kêu
-            a.toggle_sound()                                            # bật lại: nghe thử tiếng tới lượt
+            a.toggle_sound()
+            a.toggle_sound()
             self.assertEqual(files, ['turn.wav', 'ban.wav', 'turn.wav'])
             a.update_finished(True, 'done')
             a.update_finished(False, i18n.t('update_stopped'))
@@ -1122,7 +1332,7 @@ class Interface(unittest.TestCase):
     def test_tab_labels_do_not_jump(self):
         """Tab đang chọn và tab khác cùng lề: chữ tab không nhảy khi đổi tab (theme clam tự đổi lề tab đang chọn)."""
         a = self.open(start=False)
-        for _ in range(2):                                              # cả nền tối lẫn nền sáng
+        for _ in range(2):
             look = lambda *state: a.style.lookup('TNotebook.Tab', 'padding', state)
             self.assertEqual(look('selected'), look())
             a.toggle_theme()
@@ -1140,7 +1350,6 @@ class Interface(unittest.TestCase):
         def toggle_all():
             for toggle in (a.toggle_sound, a.toggle_topmost, a.toggle_compact, a.toggle_theme):
                 toggle()
-        # mặc định: có âm báo, ghim, hiện đầy đủ, nền tối
         self.assertEqual(look(), [('Turn off the sound when it is your turn', 'On.Icon.TButton'),
                                   ('Stop keeping this window above the game', 'On.Icon.TButton'),
                                   ('Show only the suggestions', 'Icon.TButton'), ('Switch to the light theme', 'Icon.TButton')])
@@ -1150,9 +1359,9 @@ class Interface(unittest.TestCase):
         self.assertEqual(look(), [('Turn on the sound when it is your turn', 'Icon.TButton'),
                                   ('Keep this window above the game', 'Icon.TButton'),
                                   ('Show everything', 'Icon.TButton'), ('Switch to the dark theme', 'Icon.TButton')])
-        self.assertEqual(bar.buttons['pin']['image'][0], 'skin_icon_pin_off_off')       # đinh ghim gạch chéo, màu xám
-        self.assertEqual(bar.buttons['sound']['image'][0], 'skin_icon_bell_off_off')    # chuông gạch chéo, màu xám
-        a.set_language('vi')                                            # đổi ngôn ngữ: chú thích theo trạng thái đang có
+        self.assertEqual(bar.buttons['pin']['image'][0], 'skin_icon_pin_off_off')
+        self.assertEqual(bar.buttons['sound']['image'][0], 'skin_icon_bell_off_off')
+        a.set_language('vi')
         self.assertEqual([text for text, _ in look()],
                          ['Bật âm báo khi tới lượt bạn', 'Giữ cửa sổ này trên game', 'Hiện đầy đủ', 'Chuyển sang nền tối'])
         toggle_all()
@@ -1167,7 +1376,7 @@ class Interface(unittest.TestCase):
         Draft Helper theo ngôn ngữ và màu nền đang dùng, với các dòng riêng của tool và ô tích ảnh lượt draft (cảnh báo tên hai
         người chơi) tắt sẵn."""
         rec = self.reporting()
-        menus = []                                                      # tk_popup chặn luồng trên Windows: chỉ ghi lại menu
+        menus = []
         show = mock.patch.object(support, 'show_menu', lambda menu, button: menus.append((menu, button)))
         show.start()
         self.addCleanup(show.stop)
@@ -1210,32 +1419,31 @@ class Interface(unittest.TestCase):
         for line in ('Compact: off', 'Automatic update: on', 'Account: not set', 'Game window: loading', 'Last error: none'):
             self.assertIn('\n' + line, details)
         self.assertRegex(details, r'\nMatch data: \d{1,3}(,\d{3})* matches, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, learned \d{4}-\d\d-\d\d \d\d:\d\d\n')
-        # bản gọn (08/12): ô thông tin kỹ thuật đóng sẵn, nút chữ Xem ▸ / Ẩn ▾ mở / đóng
         toggle, box = rw.widgets['details_toggle'], rw.widgets['details_box'].master
         self.assertEqual((toggle['text'], box.winfo_manager()), ('Xem ▸', ''))
-        rw.win.update()                                                 # sự kiện chuột chỉ tới nút đã hiện trên màn hình
+        rw.win.update()
         toggle.event_generate('<Button-1>')
         self.assertEqual((toggle['text'], box.winfo_manager()), ('Ẩn ▾', 'pack'))
         toggle.event_generate('<Button-1>')
         self.assertEqual((toggle['text'], box.winfo_manager()), ('Xem ▸', ''))
         self.assertEqual((rw.widgets['summary_label']['text'], rw.widgets['github']['text']),
-                         ('Tóm tắt', 'Báo công khai trên GitHub'))                # form gửi trong app (20/12)
+                         ('Tóm tắt', 'Báo công khai trên GitHub'))
         check = rw.widgets['file_pictures'].check
         self.assertEqual((check.label['text'], rw.pictures.get()), (report.text('file_drafts', 'vi'), False))
-        self.assertEqual(check.frame.winfo_manager(), 'pack')               # ô tích ảnh hiện sẵn, không tích sẵn
-        rw.github()                                                     # Báo công khai trên GitHub: tạo file rồi mở form
+        self.assertEqual(check.frame.winfo_manager(), 'pack')
+        rw.github()
         for _ in range(100):
             a.root.update()
             if rw.file and rw.file_job is None:
                 break
             time.sleep(0.05)
-        self.assertTrue(rw.file and os.path.isfile(rw.file) and rw.file.startswith(self.path('reports')))   # file ở thư mục tạm
-        self.assertEqual(rec.revealed, [rw.file])                       # mở thư mục chứa file (Explorer giả)
+        self.assertTrue(rw.file and os.path.isfile(rw.file) and rw.file.startswith(self.path('reports')))
+        self.assertEqual(rec.revealed, [rw.file])
         self.assertEqual(rec.opened, [rw.url])
         self.assertTrue(rw.url.startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BDraft%20Helper%5D%20&tool=Draft%20Helper&'))
         self.assertEqual(rec.copied, [report.full_text(a.report_ctx, 'vi')])
         rw.close()
-        a.toggle_theme()                                                # nền sáng: cửa sổ theo màu mới
+        a.toggle_theme()
         self.assertEqual(pick(1), ['Báo lỗi…', 'Góp ý…'])
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.win.title(), rw.c), ('idea', 'Góp ý', app.PALETTES['light']))
@@ -1257,7 +1465,7 @@ class Interface(unittest.TestCase):
                 raise ValueError(f'broken {n}')
             except ValueError as e:
                 app.report_error(ValueError, e, e.__traceback__, a)
-        with mock.patch.object(app.App, 'live', property(lambda self: Draft(0))):         # đang có một lượt draft
+        with mock.patch.object(app.App, 'live', property(lambda self: Draft(0))):
             fail(0)
         self.assertEqual((rec.asked, rec.boxes), ([], [('Draft Helper', "ValueError('broken 0')\nDetails: logs/app_error.log")]))
         rec.answer = True
@@ -1265,7 +1473,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(rec.asked, [('Draft Helper', report.text('ask_error', 'en', error='ValueError: broken 1'), 'error')])
         rw = report.window('draft-helper').report
         self.assertEqual((rw.kind, rw.lang), ('bug', 'en'))
-        self.assertIn('\nLast error: ValueError: broken 1\n  File "', rw.details)        # loại lỗi trước, rồi khung gọi
+        self.assertIn('\nLast error: ValueError: broken 1\n  File "', rw.details)
         rw.close()
         fail(2)
         self.assertEqual((len(rec.asked), len(rec.boxes)), (2, 1))
@@ -1287,7 +1495,8 @@ class Interface(unittest.TestCase):
             json.dump({'account': {'no': no, 'name': name, 'world': 'world_global'}, 'theme': 'light', 'pos': [10, 20]}, f)
         folder = self.path('drafts', '20261208_201500_123')
         os.makedirs(folder)
-        for file, data in (('01_pick.jpg', b'jpg' * 100), ('draft.json', b'{"picks": {"me": [], "opp": []}}')):
+        jpg = cv2.imencode('.jpg', np.zeros((16, 16, 3), np.uint8))[1].tobytes()
+        for file, data in (('01_pick.jpg', jpg), ('draft.json', b'{"picks": {"me": [], "opp": []}}')):
             with open(os.path.join(folder, file), 'wb') as f:
                 f.write(data)
         a = self.open(start=False)
@@ -1297,7 +1506,7 @@ class Interface(unittest.TestCase):
         except RuntimeError:
             app.log_error(traceback.format_exc())
         a.note(f'record: {name} ({no})')
-        a.account_box.delete(0, 'end')                                 # gõ tài khoản khác, chưa bấm Load
+        a.account_box.delete(0, 'end')
         a.account_box.insert(0, f'https://epic7.onstove.com/en/gg/battlerecord/world_global/{typed}')
         app.log_error(f'HTTP Error 500 for getUserInfo nick_no={typed}')
         details, full = report.details_text(a.report_ctx, 'en'), report.full_text(a.report_ctx, 'en')
@@ -1311,7 +1520,7 @@ class Interface(unittest.TestCase):
             self.assertEqual(z.read('settings.txt').decode('utf-8').splitlines(),
                              ['theme: light', 'topmost: true', 'compact: false', 'sound: true', 'auto_update: true', 'players: 1000',
                               'language: (not set)'])
-        with zipfile.ZipFile(report.make_zip(a.report_ctx, True)) as z:      # tích ảnh: thêm ảnh và draft.json của lượt draft
+        with zipfile.ZipFile(report.make_zip(a.report_ctx, True)) as z:
             self.assertEqual(sorted(z.namelist()), ['details.txt', 'drafts/20261208_201500_123/01_pick.jpg',
                                                     'drafts/20261208_201500_123/draft.json', 'logs/app_error.log', 'settings.txt'])
             texts += [z.read(n).decode('utf-8') for n in z.namelist() if not n.endswith('.jpg')]
@@ -1351,13 +1560,13 @@ class Interface(unittest.TestCase):
             bar, head = a.icons, a.icons.frame.master
             shown = lambda: [next(k for k, w in bar.buttons.items() if w is s) for s in bar.frame.pack_slaves()]
             self.assertEqual(shown(), [*bar.ORDER, *links])
-            a.status = ('ok', (1920, 1080))                            # game đang mở: dòng chi tiết 'Watching the game (1920 x 1080)'
+            a.status = ('ok', (1920, 1080))
             a.toggle_compact()
             for lang in ('en', 'vi'):
                 a.set_language(lang)
                 a.root.update_idletasks()
                 self.assertEqual(shown(), list(bar.ORDER), (scaling, lang))
-                self.assertLessEqual(head.winfo_reqwidth(), a.tabs.winfo_reqwidth(), (scaling, lang))     # không rộng hơn gợi ý
+                self.assertLessEqual(head.winfo_reqwidth(), a.tabs.winfo_reqwidth(), (scaling, lang))
             a.toggle_compact()
             self.assertEqual(shown(), [*bar.ORDER, *links])
             a.close()
@@ -1380,7 +1589,7 @@ class Interface(unittest.TestCase):
             a = self.open(start=False)
             a.tabs.select(a.tab_record)
             a.root.update()
-            self.assertEqual(asked, [])                                 # chưa có tài khoản thì không gọi mạng
+            self.assertEqual(asked, [])
             a.account_box.insert(0, 'nobody')
             a.load_record()
             self.wait(a, lambda: not a.record_busy)
@@ -1396,7 +1605,7 @@ class Interface(unittest.TestCase):
             self.assertEqual(a.account_box.get(), 'Someone')
             a.tabs.select(a.tab_record)
             a.root.update()
-            self.assertEqual(len(a.my_table.canvas.areas), 5)                 # bảng vẽ khi mở tab, từ trận đã lưu
+            self.assertEqual(len(a.my_table.canvas.areas), 5)
             self.wait(a, lambda: a.record_fresh)
             a.close()
         self.assertEqual(asked, [('nobody', 'world_steam'), ('Someone', 'world_steam'), (got['no'], got['world'])])
@@ -1404,20 +1613,20 @@ class Interface(unittest.TestCase):
 
     def test_vietnamese(self):
         a = self.open(start=False)
-        self.assertEqual(a.lang_box.winfo_manager(), 'grid')        # chạy riêng: có ô Ngôn ngữ (cửa sổ chung: menu dưới Arky)
+        self.assertEqual(a.lang_box.winfo_manager(), 'grid')
         a.lang_box.current(1)
         a.lang_box.event_generate('<<ComboboxSelected>>')
         a.root.update()
         self.assertEqual((a.cfg['language'], a.advice_title['text'], a.tabs.tab(a.tab_data, 'text')), ('vi', 'Gợi ý pre-ban', 'Dữ liệu'))
         self.assertEqual((a.first_btn['text'], a.players_box.get(), a.data_more.label['text']),
-                         ('Bạn pick trước', '1,000 người chơi, khoảng 40 phút', 'Nâng cao'))       # số kiểu của game ở cả hai thứ tiếng
+                         ('Bạn pick trước', '1,000 người chơi, khoảng 40 phút', 'Nâng cao'))
         a.correct(('preban', 'me', 0), self.hero(a, 'Lisette'))
         a.correct(('preban', 'opp', 0), self.hero(a, 'Notos'))
         self.assertEqual(a.advice_title['text'], 'Pick #1 của bạn')
         a.show_hero(self.hero(a, 'Lisette'))
         self.assertEqual(a.pill['text'], '● Đang tải')
         a.close()
-        b = self.open(start=False)                  # lần sau vẫn tiếng Việt, đổi lại tiếng Anh được
+        b = self.open(start=False)
         self.assertEqual((b.cfg['language'], b.tabs.tab(b.tab_heroes, 'text')), ('vi', 'Tướng của tôi'))
         b.set_language('en')
         self.assertEqual((b.advice_title['text'], b.tabs.tab(b.tab_heroes, 'text'), b.lang_box.get()),
@@ -1449,10 +1658,10 @@ class Interface(unittest.TestCase):
         path = self.path('settings.json')
         good = {'theme': 'light', 'topmost': False, 'compact': True, 'sound': False, 'auto_update': False, 'players': 2000,
                 'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi',
-                'my_grade': 'legend', 'opp_grade': 'gold', 'rule': 'rta_cs_dodge_down_desc'}
+                'my_grade': 'legend', 'opp_grade': 'gold', 'rule': 'rta_cs_dodge_down_desc', 'source': 'emulator'}
         bad = {'theme': ['light'], 'topmost': 1, 'compact': 'yes', 'sound': None, 'auto_update': 1.0, 'players': 2000.0,
                'pos': [10.5, 20], 'account': {'no': 2 ** 70, 'name': 'Someone', 'world': 'world_global'}, 'language': {'vi': 1},
-               'my_grade': ['legend'], 'opp_grade': 'diamond', 'rule': 5}
+               'my_grade': ['legend'], 'opp_grade': 'diamond', 'rule': 5, 'source': ['emulator']}
         others = [('theme', 2.5), ('theme', {}), ('players', [2000]), ('players', True), ('language', ['vi']), ('language', 1.0),
                   ('account', {'no': 7.0, 'name': 'Someone', 'world': 'world_global'}),
                   ('account', {'no': 7, 'name': ['Someone'], 'world': 'world_global'}),
@@ -1465,11 +1674,40 @@ class Interface(unittest.TestCase):
         with open(path, 'w') as f:
             json.dump(bad, f)
         self.assertEqual(app.load_settings(path), app.DEFAULTS)
-        a = self.open(start=False)                                      # mở được, theo mặc định
+        a = self.open(start=False)
         self.assertEqual((a.cfg['theme'], a.cfg['players'], type(a.cfg['players']), a.players_box.get(), i18n.get_language()),
                          ('dark', 1000, int, '1,000 players, about 40 minutes', 'en'))
         a.close()
         self.assertEqual(self.errors, [])
+
+    def test_game_source_switch_and_language(self):
+        a = self.open(start=False)
+        self.assertEqual(a.cfg['source'], 'steam')
+        self.assertEqual(a.source_buttons[1]['text'], 'Emulator')
+        a.source_buttons[1].invoke()
+        self.assertEqual((a.cfg['source'], a.status), ('emulator', ('emu_wait', None)))
+        a.set_language('vi')
+        self.assertEqual(a.source_buttons[1]['text'], 'Giả lập')
+        a.close()
+        self.assertEqual(app.load_settings(self.path('settings.json'))['source'], 'emulator')
+
+    def test_source_change_waits_for_old_capture(self):
+        a = self.open(start=False)
+        old = mock.Mock(draft=None, rec=None)
+        old.stopping.is_set.return_value = True
+        old.is_alive.side_effect = [True, False, False]
+        new = mock.Mock(draft=None, rec=None)
+        a.watcher = old
+        a.make_watcher = mock.Mock(return_value=new)
+        a.source_buttons[1].invoke()
+        old.stopping.set.assert_called_once()
+        new.start.assert_not_called()
+        a.post('watch_status', (old, 'ok', (1920, 1080)))
+        a.root.after_cancel(a.poll_job)
+        a.poll()
+        new.start.assert_called_once()
+        self.assertEqual(a.status, ('loading', None))
+        a.close()
 
     def test_follows_a_draft(self):
         """Video ghép từ 4 ảnh của một trận thật: bàn chạy theo game, sửa tay được, file ghi lại cả phần sửa."""
@@ -1484,7 +1722,7 @@ class Interface(unittest.TestCase):
         folder = a.live.folder
         self.wait(a, lambda: a.advice_title['text'] == 'Final ban')
         board = copy.deepcopy(a.live.picks)
-        a.take(a.advice.rows[0], a.advice.rows[0][0])                                        # đang có trận: bấm gợi ý chỉ xem chi tiết
+        a.take(a.advice.rows[0], a.advice.rows[0][0])
         self.assertEqual((a.live.picks, a.hero_win.hero), (board, a.advice.rows[0][0]))
         self.assertIn('disabled', a.clear_btn.state())
         a.correct(('pick', 'opp', 0), 'c1001')
@@ -1493,8 +1731,8 @@ class Interface(unittest.TestCase):
         d = a.board_draft
         self.assertEqual(d.picks['me'], truth['picks']['me'])
         self.assertEqual(d.picks['opp'], ['c1001', *truth['picks']['opp'][1:]])
-        self.assertEqual(self.sounds, ['ban'])                                               # 4 ảnh này không có lúc tới lượt mình
-        a.correct(('pick', 'opp', 0), truth['picks']['opp'][0])                              # sửa sau khi trận đã xong
+        self.assertEqual(self.sounds, ['ban'])
+        a.correct(('pick', 'opp', 0), truth['picks']['opp'][0])
         with open(os.path.join(folder, 'draft.json'), encoding='utf-8') as f:
             saved = json.load(f)
         self.assertEqual((saved['picks'], saved['corrected']), (truth['picks'], ['pick.opp.0']))
@@ -1552,7 +1790,7 @@ class Interface(unittest.TestCase):
             return made[-1]
         with mock.patch.object(app, 'Updater', updater), mock.patch.object(app.messagebox, 'askyesno') as ask:
             a = self.open(start=False)
-            self.assertTrue(a.cfg['auto_update'])                       # mặc định bật tự cập nhật
+            self.assertTrue(a.cfg['auto_update'])
             with real_python():
                 a.auto_check()
                 self.wait(a, lambda: made and made[0].proc)
@@ -1571,15 +1809,15 @@ class Interface(unittest.TestCase):
                 self.wait(a, lambda: a.updater is None)
             self.assertIsNone(app.load_update(state)['since'])
             a.auto_check()
-            self.assertEqual(len(made), 2)                              # vừa xong, chưa tới hạn
+            self.assertEqual(len(made), 2)
             app.save_update({'since': None, 'finished': None}, state)
             a.auto_var.set(False)
             a.toggle_auto()
             with mock.patch.object(art, 'update', return_value=0) as art_update:
                 a.auto_check()
                 self.wait(a, lambda: not a.art_busy)
-            self.assertEqual(len(made), 2)                              # đã tắt tự cập nhật: không cập nhật dữ liệu trận
-            self.assertEqual(art_update.call_count, 1)                  # nhưng vẫn kiểm ảnh tướng mới
+            self.assertEqual(len(made), 2)
+            self.assertEqual(art_update.call_count, 1)
             a.close()
         self.assertFalse(app.load_settings(self.path('settings.json'))['auto_update'])
         self.assertEqual(self.errors, [])
@@ -1593,14 +1831,14 @@ class Interface(unittest.TestCase):
             sw = a.auto_switch
             a.auto_var.set(False)
             a.toggle_auto()
-            self.assertEqual(str(sw.cget('style')), f'A{app.Skin.SWITCH_FRAMES}.Switch.TCheckbutton')   # tắt: từ phía bật
+            self.assertEqual(str(sw.cget('style')), f'A{app.Skin.SWITCH_FRAMES}.Switch.TCheckbutton')
             first = sw._slide_job
             self.assertIsNotNone(first)
             a.auto_var.set(True)
             a.toggle_auto()
             self.assertNotEqual(sw._slide_job, first)
-            self.assertNotIn(first, a.root.tk.call('after', 'info'))          # lượt trượt cũ đã huỷ
-            self.assertEqual(str(sw.cget('style')), 'A1.Switch.TCheckbutton')                           # bật: từ phía tắt
+            self.assertNotIn(first, a.root.tk.call('after', 'info'))
+            self.assertEqual(str(sw.cget('style')), 'A1.Switch.TCheckbutton')
             self.wait(a, lambda: sw._slide_job is None, 5)
             self.assertEqual(str(sw.cget('style')), 'Switch.TCheckbutton')
             self.assertTrue(a.cfg['auto_update'])
@@ -1619,7 +1857,7 @@ class Interface(unittest.TestCase):
             self.wait(a, lambda: not a.art_busy and len(reloaded) == 1)
             self.assertEqual((len(calls), len(reloaded)), (1, 1))
             self.assertIsNotNone(app.load_update(state)['art'])
-            a.auto_check()                                              # vừa kiểm xong: không chạy lại trong ngày
+            a.auto_check()
             self.assertEqual((len(calls), a.art_busy), (1, False))
         a.close()
         self.assertEqual(self.errors, [])
@@ -1638,7 +1876,7 @@ class Interface(unittest.TestCase):
                 a.auto_check()
                 self.wait(a, lambda: not a.art_busy and app.load_update(state)['art'] is not None)
                 self.assertEqual(len(calls), 1)
-                a.auto_check()                                          # đã kiểm hôm nay
+                a.auto_check()
                 self.assertEqual(len(calls), 1)
             a.close()
         self.assertEqual(self.errors, [])
@@ -1653,13 +1891,13 @@ class Interface(unittest.TestCase):
         note = next(widget for widget, key, _ in a._texts if key == 'speed_note')
         self.assertEqual(note['text'], 'Battles start with a small random push (up to 5%), so with close speeds either one may move first. '
                                        'Skills, artifacts or exclusive equipment that add combat readiness at the start are not counted.')
-        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))     # chưa đủ số: lời nhắc, không gạch
-        for text in ('3x0', '3²', '①'):                                # chỉ nhận chữ số int() đọc được: '²', '①' qua được isdigit
+        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))
+        for text in ('3x0', '3²', '①'):
             a.speed_boxes[0].insert(0, text)
             self.assertEqual(a.speed_boxes[0].get(), '')
         a.speed_boxes[0].insert(0, '300')
         self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))
-        a.speed_boxes[2].insert(0, '282')                               # ô đối thủ trống được bỏ qua
+        a.speed_boxes[2].insert(0, '282')
         self.assertEqual(look(), ('You move first: 100%', 'Speed for a sure first turn: 297'))
         a.speed_boxes[0].delete(0, 'end')
         a.speed_boxes[0].insert(0, '282')
@@ -1667,14 +1905,13 @@ class Interface(unittest.TestCase):
         a.speed_boxes[3].insert(0, '400')
         self.assertEqual(look(), ('You move first: 0%', 'Speed for a sure first turn: 422'))
         a.speed_boxes[3].delete(0, 'end')
-        for box, value in ((0, '241'), (2, '229')):                     # chưa chắc chắn thì không ghi 100% (cần 242)
+        for box, value in ((0, '241'), (2, '229')):
             a.speed_boxes[box].delete(0, 'end')
             a.speed_boxes[box].insert(0, value)
         self.assertEqual(look(), ('You move first: >99%', 'Speed for a sure first turn: 242'))
         for box in (0, 2):
             a.speed_boxes[box].delete(0, 'end')
             a.speed_boxes[box].insert(0, '282')
-        # Trong trận thật: chọn hai tướng bằng cửa sổ chọn tướng
         self.assertEqual(a.h2h_head['text'], 'Choose two heroes to see which one usually starts with more combat readiness.')
         for side, name in (('a', 'Arbiter Vildred'), ('b', 'Lone Crescent Bellona')):
             a.choose_h2h(side)
@@ -1683,7 +1920,7 @@ class Interface(unittest.TestCase):
             a.picker.grid_.on_click(a.picker.grid_.shown[0])
             self.assertEqual(a.h2h_btns[side]['text'], name)
         self.wait(a, lambda: not a.h2h['busy'])
-        self.assertEqual(a.h2h_head['text'], 'No match data yet. Press Update data.')            # chưa có data/speed.json
+        self.assertEqual(a.h2h_head['text'], 'No match data yet. Press Update data.')
         x, y = self.hero(a, 'Arbiter Vildred'), self.hero(a, 'Lone Crescent Bellona')
         row = lambda day, bar_x, bar_y: (day, f'{x} c2001 c2002 c2003 c2004', f'c3001 {y} c3002 c3003 c3004', [bar_x] * 5, [bar_y] * 5)
         speed_db(db, [row('2026-11-20', 100, 95)] * 10)
@@ -1692,7 +1929,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.h2h_head['text'], 'Looking through the matches...')
         self.wait(a, lambda: not a.h2h['busy'])
         self.assertEqual(a.h2h_head['text'], 'Not enough matches with both heroes (fewer than 30)')
-        speed_db(db, [row('2026-11-21', 90, 100)] * 30 + [row('2026-11-21', 90, 90)] * 10)       # 10 trận bằng thanh lượt
+        speed_db(db, [row('2026-11-21', 90, 100)] * 30 + [row('2026-11-21', 90, 90)] * 10)
         speed.save_table(db, table)
         a.start_h2h()
         self.wait(a, lambda: not a.h2h['busy'])
@@ -1702,25 +1939,22 @@ class Interface(unittest.TestCase):
                                    'Lone Crescent Bellona usually starts with about 11% more combat readiness than Arbiter Vildred',
                                    'From 50 World Arena matches with gear data, 20 Nov 2026 to 21 Nov 2026'))
         self.assertEqual(a.h2h_head['style'], 'Big.TLabel')
-        # Một cặp thật của speed.json: b cao hơn ở 120 trận, a ở 111, bằng nhau 46. Chỉ ghi '43%' của b thì người đọc tưởng a
-        # cao hơn ở 57%, nên ghi cả hai bên và phần bằng nhau
         a.h2h_loaded(x, y, {'n': 277, 'a_ahead': 111, 'b_ahead': 120, 'ties': 46, 'ratio': 1.03}, 35382, ['2026-11-01', '2026-11-29'],
                      None)
         self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 43% of 277 matches, Arbiter Vildred in 40%',
                                    'In 17% both start with equal combat readiness, so they may move in either order\n'
                                    'Lone Crescent Bellona usually starts with about 3% more combat readiness than Arbiter Vildred',
                                    'From 35,382 World Arena matches with gear data, 1 Nov 2026 to 29 Nov 2026'))
-        a.h2h_loaded(x, y, {'n': 1200, 'a_ahead': 600, 'b_ahead': 600, 'ties': 0, 'ratio': 1.001}, 1200, [], None)   # file cũ: không ngày
+        a.h2h_loaded(x, y, {'n': 1200, 'a_ahead': 600, 'b_ahead': 600, 'ties': 0, 'ratio': 1.001}, 1200, [], None)
         self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 50% of 1,200 matches, Arbiter Vildred in 50%',
                                    'Lone Crescent Bellona usually starts with about the same combat readiness as Arbiter Vildred',
                                    'From 1,200 World Arena matches with gear data'))
-        # Thanh lượt cũng ghi bằng %, nên '107% more combat readiness' đọc như vượt 100%: từ gấp đôi trở lên ghi 'gấp … lần'
         a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 30, 'b_ahead': 270, 'ties': 0, 'ratio': 2.07}, 300, [], None)
         self.assertEqual(a.h2h_line['text'],
                          'Lone Crescent Bellona usually starts with about 2.1 times as much combat readiness as Arbiter Vildred')
         a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 270, 'b_ahead': 30, 'ties': 0, 'ratio': 1 / 2.07}, 300, [], None)
         self.assertEqual(a.h2h_line['text'], 'Lone Crescent Bellona usually starts with about 52% less combat readiness than Arbiter Vildred')
-        with open(table, 'w') as f:                                     # file hỏng: báo lỗi, ghi log, bỏ dòng nguồn của số liệu cũ
+        with open(table, 'w') as f:
             f.write('{"matches": 5')
         with mock.patch.object(app, 'LOGS', self.path('logs')):
             a.start_h2h()
@@ -1730,7 +1964,7 @@ class Interface(unittest.TestCase):
         speed.save_table(db, table)
         a.start_h2h()
         self.wait(a, lambda: not a.h2h['busy'])
-        a.set_language('vi')                                            # mọi chữ của tab đổi theo ngôn ngữ
+        a.set_language('vi')
         self.assertEqual(a.tabs.tab(a.tab_speed, 'text'), 'Tốc độ')
         self.assertEqual(look(), ('Bạn đi trước: 50%', 'Tốc độ để chắc chắn đi trước: 297'))
         self.assertEqual(note['text'], 'Lúc vào trận, thanh lượt được cộng thêm một chút ngẫu nhiên (tới 5%), nên tốc độ sát nhau thì ai '
@@ -1751,11 +1985,11 @@ class Interface(unittest.TestCase):
         """Dòng bằng thanh lượt (h2h_ties) tiếng Anh nằm gọn trên một dòng của ô Trong trận thật ở 100-175%, còn chừa ít nhất
         5% bề rộng (464/470 px là quá sát). Dài hơn thì ttk xuống dòng, để lại một mẩu ngắn ngay trên dòng 'usually starts...'."""
         a = self.open(start=False)
-        font = tkfont.Font(root=a.root, font=a.style.lookup('Card.TLabel', 'font'))          # chữ của h2h_line: Segoe UI 9
-        wrap = a.root.winfo_pixels(a.h2h_line['wraplength']) / a.skin.scale                # px(470) quy về 100%
+        font = tkfont.Font(root=a.root, font=a.style.lookup('Card.TLabel', 'font'))
+        wrap = a.root.winfo_pixels(a.h2h_line['wraplength']) / a.skin.scale
         for scale in (1, 1.25, 1.5, 1.75):
             sized = tkfont.Font(root=a.root, family=font.actual('family'), size=-round(font.actual('size') * 96 / 72 * scale))
-            for pct in ('100%', '>99%'):                                            # phần trăm dài nhất mà percent() ghi ra
+            for pct in ('100%', '>99%'):
                 width = sized.measure(i18n.STRINGS['h2h_ties']['en'].format(pct=pct))
                 self.assertLessEqual(width, 0.95 * round(wrap * scale), (scale, pct))
         a.close()
@@ -1764,11 +1998,9 @@ class Interface(unittest.TestCase):
     def test_missing_preban_highlight_and_art_check(self):
         a = self.open(start=False)
         try:
-            # Empty initial board: no missing pre-ban highlight
             d0 = app.Draft(0)
             a.board.render(d0, a.palette(), None)
             self.assertEqual(a.board.find_withtag('preban_miss'), ())
-            # Live draft with 2/4 pre-bans and >= 3 s elapsed: highlights empty slots & triggers start_art_update once
             d = app.Draft(10.0)
             d.last = 13.5
             d.stage = 'my_turn'
@@ -1785,7 +2017,6 @@ class Interface(unittest.TestCase):
                 a.shown = None
                 a.render()
                 self.assertEqual(art_check.call_count, 1, 'only once per draft')
-            # Fill remaining pre-bans: highlight cleared
             d.correct(('preban', 'me', 1), 'c0004')
             d.correct(('preban', 'opp', 1), 'c0005')
             a.shown = None
@@ -1807,6 +2038,54 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.owned, set())
         self.assertTrue(os.path.exists(self.path('owned_unreadable.txt')))
         a.close()
+
+    def test_stale_model_notice_and_no_overlap(self):
+        """Mô hình quá 7 ngày VÀ tắt tự cập nhật: hiện nhắc ngắn ở cả 2 thứ tiếng, chế độ thu gọn,
+        đổi lúc bật/tắt tự cập nhật, khi nạp lại dữ liệu, không đọc đĩa mỗi frame và không đè tiêu đề cột."""
+        a = self.open(start=False)
+        texts = lambda: [a.advice.itemcget(i, 'text') for i in a.advice.find_all() if a.advice.type(i) == 'text']
+        try:
+            a.model_time = datetime.datetime.now() - datetime.timedelta(days=6, hours=23)
+            a.auto_var.set(False)
+            a.toggle_auto()
+            self.assertFalse(any('days old' in x for x in texts()))
+
+            a.model_time = datetime.datetime.now() - datetime.timedelta(days=8)
+            with mock.patch.object(os.path, 'getmtime', side_effect=AssertionError('no disk IO per frame')):
+                a.shown = None
+                a.render()
+                self.assertTrue(any('Data is 8 days old.' in x for x in texts()))
+
+                a.toggle_compact()
+                note_items = [i for i in a.advice.find_all() if a.advice.type(i) == 'text' and 'Data is 8 days old.' in a.advice.itemcget(i, 'text')]
+                header_items = [i for i in a.advice.find_all() if a.advice.type(i) == 'text' and a.advice.itemcget(i, 'text') == 'Picking first']
+                self.assertTrue(note_items and header_items)
+                self.assertLess(a.advice.bbox(note_items[0])[3], a.advice.bbox(header_items[0])[1])
+                a.toggle_compact()
+
+                a.set_language('vi')
+                self.assertTrue(any('Dữ liệu đã cũ (8 ngày).' in x for x in texts()))
+                a.set_language('en')
+
+                a.auto_var.set(True)
+                a.toggle_auto()
+                self.assertFalse(any('days old' in x for x in texts()))
+
+                a.auto_var.set(False)
+                a.toggle_auto()
+                self.assertTrue(any('days old' in x for x in texts()))
+
+            with mock.patch.object(art, 'hero_names', return_value={'c9999': 'New Hero'}):
+                a.use_new_art()
+                self.assertEqual(a.adviser.name('c9999'), 'New Hero')
+
+            with (mock.patch.object(os.path, 'getmtime', return_value=time.time()),
+                  mock.patch.object(a, 'start_h2h'), mock.patch.object(a, 'start_watcher')):
+                a.use_new_data()
+            self.assertFalse(any('days old' in x for x in texts()))
+        finally:
+            a.close()
+        self.assertEqual(self.errors, [])
 
 
 class DownloadTest(unittest.TestCase):
@@ -1871,14 +2150,99 @@ class RecorderTest(unittest.TestCase):
             with open(os.path.join(tmp, 'keep.txt'), 'w') as f:
                 f.write('stay')
             active = os.path.join(tmp, names[0])
-            # keep=2 (non-active): keeps names[4], names[3] plus active names[0]
             watch.prune_drafts(tmp, keep=2, max_bytes=10_000, active=active)
             left = set(os.listdir(tmp))
             self.assertEqual(left, {names[0], names[3], names[4], 'notes', 'keep.txt'})
-            # max_bytes=150 (smaller than 2*100): still keeps newest 1 completed folder (names[4]) plus active names[0]
             watch.prune_drafts(tmp, keep=10, max_bytes=150, active=active)
             left = set(os.listdir(tmp))
             self.assertEqual(left, {names[0], names[4], 'notes', 'keep.txt'})
+
+    def test_prepare_shots_and_report_zip(self):
+        """prepare_shots: ưu tiên theo trận mới nhất và mốc (đầu, cuối, giữa) trước ảnh phụ, sắp theo số khung,
+        thu nhỏ tối đa rộng 1280 (không phóng to), JPEG 80, bỏ ảnh hỏng/thiếu, tôn trọng MAX_ZIP và giữ nguyên file gốc."""
+        with tempfile.TemporaryDirectory() as tmp:
+            drafts = os.path.join(tmp, 'drafts')
+            data_dir = os.path.join(tmp, 'data')
+            os.makedirs(data_dir)
+            big = np.full((1440, 2560, 3), 120, np.uint8)
+            small = np.full((480, 640, 3), 80, np.uint8)
+            big_jpg = cv2.imencode('.jpg', big, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes()
+            small_jpg = cv2.imencode('.jpg', small, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes()
+
+            match_names = [f'20261220_10000{i}_000' for i in range(6)]
+            for idx, mname in enumerate(match_names):
+                mdir = os.path.join(drafts, mname)
+                os.makedirs(mdir)
+                with open(os.path.join(mdir, 'draft.json'), 'w', encoding='utf-8') as f:
+                    json.dump({'player': 'SecretPlayer', 'idx': idx}, f)
+                for fname, payload in (('1_preban.jpg', big_jpg), ('2_pick.jpg', small_jpg),
+                                       ('10_ban.jpg', small_jpg), ('corrupt.jpg', b'not-a-jpg')):
+                    with open(os.path.join(mdir, fname), 'wb') as f:
+                        f.write(payload)
+            orig_size = os.path.getsize(os.path.join(drafts, match_names[5], '1_preban.jpg'))
+
+            instance = types.SimpleNamespace(cfg=app.DEFAULTS, drafts=drafts)
+
+            def make_file(pictures):
+                with mock.patch.object(app, 'LOGS', tmp), mock.patch.object(tempfile, 'gettempdir', return_value=tmp):
+                    return app.App.report_files(instance, pictures)
+
+            called = []
+
+            def spy_prepare(shots):
+                called.append(len(shots))
+                yield from watch.prepare_shots(shots)
+
+            ctx = {'tool': 'Draft Helper', 'key': 'draft-helper', 'version': '1.0', 'data': data_dir,
+                   'details': lambda: [], 'last_error': lambda: '', 'log_tail': lambda: '',
+                   'make_file': make_file, 'prepare_shots': spy_prepare, 'names': lambda: ['SecretPlayer']}
+
+            z0 = report.make_zip(ctx, False)
+            self.assertEqual(called, [])
+            with zipfile.ZipFile(z0) as z:
+                self.assertEqual(z.namelist(), ['details.txt', 'settings.txt'])
+
+            z1 = report.make_zip(ctx, True)
+            self.assertEqual(len(called), 1)
+            with zipfile.ZipFile(z1) as z:
+                names = z.namelist()
+                self.assertFalse(any(match_names[0] in n for n in names))
+                self.assertFalse(any('corrupt.jpg' in n for n in names))
+                self.assertIn(f'drafts/{match_names[5]}/draft.json', names)
+                self.assertNotIn('SecretPlayer', z.read(f'drafts/{match_names[5]}/draft.json').decode('utf-8'))
+                self.assertIn('<player>', z.read(f'drafts/{match_names[5]}/draft.json').decode('utf-8'))
+                json_pos = max(i for i, n in enumerate(names) if n.endswith('.json'))
+                jpg_pos = min(i for i, n in enumerate(names) if n.endswith('.jpg'))
+                self.assertLess(json_pos, jpg_pos)
+                img_big = cv2.imdecode(np.frombuffer(z.read(f'drafts/{match_names[5]}/1_preban.jpg'), np.uint8), cv2.IMREAD_COLOR)
+                img_small = cv2.imdecode(np.frombuffer(z.read(f'drafts/{match_names[5]}/2_pick.jpg'), np.uint8), cv2.IMREAD_COLOR)
+                self.assertEqual(img_big.shape[:2], (720, 1280))
+                self.assertEqual(img_small.shape[:2], (480, 640))
+            self.assertEqual(os.path.getsize(os.path.join(drafts, match_names[5], '1_preban.jpg')), orig_size)
+
+            self.assertEqual([n for n in names if n.endswith('.jpg')],
+                             [f'drafts/{m}/{fn}' for fn in ('1_preban.jpg', '10_ban.jpg', '2_pick.jpg')
+                              for m in reversed(match_names[1:])])
+            src = os.path.join(drafts, match_names[-1], '2_pick.jpg')
+            frames = [(f'm/{i}_pick.jpg', src) for i in (10, 3, 1, 4, 2)]
+            frames += [('older/01_stage.jpg', src + '.missing'), ('other/01_stage.jpg', os.path.join(drafts, match_names[-1], 'corrupt.jpg'))]
+            self.assertEqual([arc for arc, _ in watch.prepare_shots(frames)],
+                             [f'm/{i}_pick.jpg' for i in (1, 10, 3, 2, 4)])
+
+            decoded = []
+
+            def counted_shots(shots):
+                for arc, data in watch.prepare_shots(shots):
+                    decoded.append(arc)
+                    yield arc, data
+
+            ctx_lim = {**ctx, 'prepare_shots': counted_shots}
+            with mock.patch.object(report, 'MAX_ZIP', 12_000):
+                z2 = report.make_zip(ctx_lim, True)
+            self.assertLessEqual(os.path.getsize(z2), 12_000)
+            self.assertLess(len(decoded), len(make_file(True)))
+
+            self.assertEqual(len(decoded), 1)
 
 
 if __name__ == '__main__':

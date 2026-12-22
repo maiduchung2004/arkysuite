@@ -7,7 +7,6 @@ import sys
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
-    # ------------------------------------------------------------------ trạng thái
     'stage_my_turn': {'en': 'Your turn', 'vi': 'Tới lượt bạn'},
     'stage_opp_turn': {'en': "Opponent's turn", 'vi': 'Lượt đối thủ'},
     'stage_ban': {'en': 'Final ban', 'vi': 'Ban cuối'},
@@ -29,7 +28,14 @@ STRINGS = {
     'watch_error': {'en': '{error} (details: logs/app_error.log)', 'vi': '{error} (chi tiết: logs/app_error.log)'},
     'first_start': {'en': 'First start: {part:.0%}', 'vi': 'Lần mở đầu: {part:.0%}'},
     'click_to_correct': {'en': 'Click a card to correct it', 'vi': 'Bấm vào thẻ để sửa'},
-    # ------------------------------------------------------------------ 4 nút góc trên
+    'source_steam': {'en': 'Steam', 'vi': 'Steam'},
+    'source_emulator': {'en': 'Emulator', 'vi': 'Giả lập'},
+    'status_emu_wait': {'en': 'Waiting for BlueStacks', 'vi': 'Đang chờ BlueStacks'},
+    'watch_emu_wait': {'en': 'Open Epic Seven in BlueStacks and check the ADB connection.',
+                       'vi': 'Mở Epic Seven trong BlueStacks và kiểm tra kết nối ADB.'},
+    'status_emu_adb_off': {'en': 'ADB is off', 'vi': 'ADB đang tắt'},
+    'watch_emu_adb_off': {'en': 'Turn on Android Debug Bridge (ADB) in BlueStacks settings.',
+                          'vi': 'Bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.'},
     'tip_sound_turn_off': {'en': 'Turn off the sound when it is your turn', 'vi': 'Tắt âm báo khi tới lượt bạn'},
     'tip_sound_turn_on': {'en': 'Turn on the sound when it is your turn', 'vi': 'Bật âm báo khi tới lượt bạn'},
     'tip_unpin': {'en': 'Stop keeping this window above the game', 'vi': 'Thôi giữ cửa sổ này trên game'},
@@ -38,14 +44,12 @@ STRINGS = {
     'tip_show_all': {'en': 'Show everything', 'vi': 'Hiện đầy đủ'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    # ------------------------------------------------------------------ tab
     'tab_draft': {'en': 'Draft', 'vi': 'Draft'},
     'tab_heroes': {'en': 'My heroes', 'vi': 'Tướng của tôi'},
     'tab_record': {'en': 'My record', 'vi': 'Thành tích'},
     'tab_data': {'en': 'Data', 'vi': 'Dữ liệu'},
     'tab_data_busy': {'en': 'Data (updating)', 'vi': 'Dữ liệu (đang cập nhật)'},
     'tab_speed': {'en': 'Speed', 'vi': 'Tốc độ'},
-    # ------------------------------------------------------------------ tab Draft
     'card_draft': {'en': 'Draft', 'vi': 'Draft'},
     'card_pairs': {'en': 'Both picks of this turn together', 'vi': 'Cặp tướng pick cùng lượt'},
     'btn_clear': {'en': 'Clear', 'vi': 'Xoá'},
@@ -81,7 +85,6 @@ STRINGS = {
               'Khả năng thắng (đầu bàn draft): khả năng thắng của bạn với các tướng trên bàn, chỉ tính theo tướng.\n\n'
               '"đi trước" trên thẻ đối thủ: tỉ lệ tướng đó vào trận với thanh lượt đầy (đi trước) trong các trận thật.\n\n'
               'Các con số lấy từ trận của người chơi khác. Chúng không biết trang bị, tốc độ hay artifact của bạn.'},
-    # bàn draft
     'cannot_be_banned': {'en': 'Cannot be banned', 'vi': 'Không bị ban được'},
     'banned': {'en': 'Banned', 'vi': 'Bị ban'},
     'prebans': {'en': 'Pre-bans', 'vi': 'Pre-ban'},
@@ -121,14 +124,12 @@ STRINGS = {
                              'Skills and artifacts that fill the bar at the start are counted too.',
                        'vi': 'Tỉ lệ tướng này vào trận với thanh lượt đầy (đi trước) trong các trận thật 30 ngày qua.\n'
                              'Có tính cả kỹ năng và artifact làm đầy thanh lượt lúc vào trận.'},
-    # tiêu đề cửa sổ chọn tướng, tiêu đề bảng gợi ý
     'pick_me': {'en': 'Your pick #{no}', 'vi': 'Pick #{no} của bạn'},
     'pick_opp': {'en': "Opponent's pick #{no}", 'vi': 'Pick #{no} của đối thủ'},
     'card_me': {'en': 'Your card {n}', 'vi': 'Thẻ {n} của bạn'},
     'card_opp': {'en': "Opponent's card {n}", 'vi': 'Thẻ {n} của đối thủ'},
     'preban_me': {'en': 'Your pre-ban {n}', 'vi': 'Pre-ban {n} của bạn'},
     'preban_opp': {'en': "Opponent's pre-ban {n}", 'vi': 'Pre-ban {n} của đối thủ'},
-    # bảng gợi ý (advisor.view)
     'no_data_title': {'en': 'No match data yet', 'vi': 'Chưa có dữ liệu trận'},
     'no_data_note': {'en': 'Open the Data tab and press Update data.', 'vi': 'Mở tab Dữ liệu và bấm Cập nhật dữ liệu.'},
     'preban_title': {'en': 'Pre-ban suggestions', 'vi': 'Gợi ý pre-ban'},
@@ -150,9 +151,11 @@ STRINGS = {
                        'vi': 'Không tướng nào của bạn hợp ở đây. Tích thêm ở tab Tướng của tôi.'},
     'note_no_data': {'en': 'No data for this position.', 'vi': 'Chưa có dữ liệu cho vị trí này.'},
     'note_opp': {'en': 'What strong players pick in their place.', 'vi': 'Người chơi giỏi pick gì ở vị trí của đối thủ.'},
+    'note_no_stats': {'en': 'No stats for {names}.', 'vi': 'Chưa có số liệu cho {names}.'},
+    'note_stale_data': {'en': 'Data is {days} days old. Update in the Data tab.',
+                        'vi': 'Dữ liệu đã cũ ({days} ngày). Cập nhật ở tab Dữ liệu.'},
     'reason_with': {'en': 'with {name} {rate} of {count}', 'vi': 'cùng {name} {rate} / {count}'},
     'reason_vs': {'en': 'vs {name} {rate} of {count}', 'vi': 'gặp {name} {rate} / {count}'},
-    # tiêu đề cột
     'col_picked': {'en': 'Picked', 'vi': 'Pick'},
     'col_banned': {'en': 'Banned', 'vi': 'Ban'},
     'col_win': {'en': 'Win', 'vi': 'Thắng'},
@@ -164,12 +167,11 @@ STRINGS = {
     'col_you_won': {'en': 'You won', 'vi': 'Bạn thắng'},
     'col_used': {'en': 'Used', 'vi': 'Dùng'},
     'col_win_rate': {'en': 'Win rate', 'vi': 'Tỉ lệ thắng'},
-    'col_item_win': {'en': 'Win rate', 'vi': 'Thắng'},       # bảng trang bị: cột hẹp, cạnh cột Dùng
+    'col_item_win': {'en': 'Win rate', 'vi': 'Thắng'},
     'risk_title': {'en': 'Your heroes, most likely to be banned first', 'vi': 'Tướng của bạn, dễ bị ban nhất ở trước'},
     'on_guard': {'en': 'on card 3, cannot be banned', 'vi': 'ở thẻ 3, không bị ban được'},
     'pairs_hint': {'en': 'Turns where a player picks two heroes show three good pairs here.',
                    'vi': 'Lượt pick hai tướng sẽ hiện ba cặp tốt ở đây.'},
-    # ------------------------------------------------------------------ thẻ chi tiết tướng
     'no_hero_matches': {'en': 'No matches with this hero in the data yet.', 'vi': 'Dữ liệu chưa có trận nào với tướng này.'},
     'stat_matches': {'en': 'Matches', 'vi': 'Số trận'},
     'stat_picked_in': {'en': 'Picked in', 'vi': 'Tỉ lệ pick'},
@@ -191,7 +193,6 @@ STRINGS = {
     'search': {'en': 'Search', 'vi': 'Tìm'},
     'no_such_hero': {'en': 'No hero matches.', 'vi': 'Không có tướng nào khớp.'},
     'heroes_found': {'en': '{n} found', 'vi': 'Có {n} tướng'},
-    # ------------------------------------------------------------------ tab My heroes
     'untick_all': {'en': 'Untick all', 'vi': 'Bỏ tích tất cả'},
     'tick_all': {'en': 'Tick all', 'vi': 'Tích tất cả'},
     'owned_count': {'en': '{n} of {total} heroes', 'vi': '{n} / {total} tướng'},
@@ -200,7 +201,6 @@ STRINGS = {
         'en': 'Your hero list could not be read ({error}).\nIt was kept as {file}. Please tick your heroes again in My heroes.',
         'vi': 'Không đọc được danh sách tướng của bạn ({error}).\nFile cũ được giữ lại với tên {file}. Hãy tích lại tướng '
               'của bạn ở tab Tướng của tôi.'},
-    # ------------------------------------------------------------------ tab Speed
     'speed_first': {'en': 'Who moves first', 'vi': 'Ai đi trước'},
     'speed_mine': {'en': 'Your speed', 'vi': 'Tốc độ của bạn'},
     'speed_enemies': {'en': 'Enemy speeds', 'vi': 'Tốc độ đối thủ'},
@@ -237,7 +237,6 @@ STRINGS = {
                         'vi': 'Từ {matches} trận World Arena có dữ liệu trang bị, trong khoảng {start} tới {end}'},
     'h2h_error': {'en': 'The match data could not be read. Details: logs/app_error.log',
                   'vi': 'Không đọc được dữ liệu trận. Chi tiết: logs/app_error.log'},
-    # ------------------------------------------------------------------ tab My record
     'my_account': {'en': 'My account', 'vi': 'Tài khoản của tôi'},
     'btn_load': {'en': 'Load', 'vi': 'Tải'},
     'account_hint': {'en': 'Your player name, your account number, or the address of your record page on epic7.onstove.com/gg',
@@ -271,7 +270,6 @@ STRINGS = {
     'err_no_player': {'en': 'No player called {name} on {server}.', 'vi': 'Không có người chơi tên {name} ở {server}.'},
     'err_unknown_account': {'en': 'The official site does not know this account on this server.',
                             'vi': 'Trang chính thức không có tài khoản này ở server này.'},
-    # ------------------------------------------------------------------ tab Data
     'match_data': {'en': 'Match data', 'vi': 'Dữ liệu trận'},
     'data_hint': {'en': 'New matches come from the official match history. You can keep playing while it runs. '
                         'If it is stopped, the next update continues from there.',
@@ -298,17 +296,15 @@ STRINGS = {
     'update_stopped': {'en': 'Stopped. The next update continues from here.',
                        'vi': 'Đã dừng. Lần cập nhật sau sẽ làm tiếp từ đây.'},
     'update_done': {'en': 'Done.', 'vi': 'Xong.'},
-    # ------------------------------------------------------------------ đóng, lỗi
     'close_updating': {'en': 'The data update is still running. Close anyway? The next update continues from here.',
                        'vi': 'Đang cập nhật dữ liệu. Vẫn đóng? Lần cập nhật sau sẽ làm tiếp từ đây.'},
     'error_details': {'en': '{error}\nDetails: logs/app_error.log', 'vi': '{error}\nChi tiết: logs/app_error.log'},
 }
 
-# watch.py / advisor.py chạy riêng (không qua app.py) vẫn cần thư mục shared/ để nạp lang
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
 if _SHARED not in sys.path:
     sys.path.append(_SHARED)
-from lang import Lang, detect   # noqa: E402,F401  (detect: app.py gọi i18n.detect())
+from lang import Lang, detect   # noqa: E402,F401
 
 _lang = Lang(STRINGS, LANGUAGES)
 t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

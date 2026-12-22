@@ -11,12 +11,17 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 
 ## Cách dùng
 
-Game phải để tiếng Anh, cửa sổ tỉ lệ 16:9 trở lên và không bị thu nhỏ. Cửa sổ khác có thể che game.
+Đặt game sang tiếng Anh. Chọn **Steam** hoặc **Giả lập** ở đầu Draft Helper.
+- **Steam:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
+- **Giả lập:** Mở Epic Seven trong BlueStacks và bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.
+  Dùng màn hình ngang. Đợt kiểm thử ảnh đầu tiên gồm hai tỉ lệ 16:9 và 20:9.
 
 **Tab Draft**
 
 - **Khi có trận**, bàn draft chạy theo game (viền sáng đánh dấu lượt đang đi), danh sách bên phải gợi ý pre-ban, lượt pick của bạn,
   tướng đối thủ có thể pick hoặc ban cuối.
+- Phần gợi ý ghi tên tướng chưa có số liệu. Nếu bạn tắt tự cập nhật và dữ liệu đã quá 7 ngày,
+  tool nhắc bạn cập nhật ở tab **Dữ liệu**.
 - **Đọc sai hoặc thiếu tướng:** bấm vào thẻ và chọn đúng tướng; tool giữ chỗ bạn đã sửa. *Xoá* trả thẻ lại cho tool.
 - **Khi không có trận**, tự điền bàn; bấm vào một gợi ý để đặt tướng đó vào lượt kế tiếp.
 - **Lượt chọn hai tướng** còn hiện ba cặp hợp nhau dưới bàn draft. Nếu lượt đó có thẻ thứ ba (thẻ không bị ban được), tướng hay
@@ -52,7 +57,7 @@ tướng khắc chế.
 
 **Nút hình con bọ** (góc trên bên phải, ẩn khi cửa sổ chỉ hiện gợi ý): **Báo lỗi…** hoặc **Góp ý…**, xem
 [SUPPORT.vi.md](../../docs/SUPPORT.vi.md). Tên và mã số tài khoản của bạn không bao giờ được gửi kèm; ảnh lượt draft đã lưu (có tên
-của cả hai người chơi) chỉ được thêm vào file báo lỗi khi bạn tích chọn.
+của cả hai người chơi) chỉ được thêm vào file báo lỗi khi bạn tích chọn (ưu tiên các khung chính của tối đa 5 trận gần nhất, tự thu gọn cho vừa dung lượng).
 
 ## Tool tốt đến đâu?
 
