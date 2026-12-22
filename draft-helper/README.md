@@ -11,12 +11,17 @@ It only takes pictures of the window: it does not click and does not read the ga
 
 ## Use
 
-The game must be in English, its window 16:9 or wider and not minimized. Other windows may cover it.
+Set the game language to English. Select **Steam** or **Emulator** at the top of Draft Helper.
+- **Steam:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
+- **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
+  Use a landscape screen. The first image tests cover 16:9 and 20:9.
 
 **Draft tab**
 
 - **In a match** the board follows the game (a bright frame marks the current turn), and the list on the right suggests pre-bans,
   your pick, the opponent's likely picks or the final ban.
+- The suggestions list heroes whose stats are missing. If automatic updates are off and the data is more than
+  7 days old, a reminder points you to the **Data** tab.
 - **Wrong or missing hero:** click the card and choose the right one; the tool keeps your correction. *Clear* gives the card back.
 - **Without a match** fill the board yourself; click a suggestion to put it into the next turn.
 - **Two-pick turns** also show three good pairs under the board. If the turn includes the third card (which cannot be banned),
@@ -51,7 +56,7 @@ The game must be in English, its window 16:9 or wider and not minimized. Other w
 
 **Bug icon** (top right, hidden while the window shows only the suggestions): **Report a problem…** or **Send feedback…**, see
 [SUPPORT.md](../SUPPORT.md). Your account name and number are never added; recorded draft pictures, which show both players'
-names, go into the report file only if you tick them.
+names, go into the report file only if you tick them (key frames from up to the last 5 matches, resized to fit).
 
 ## How good is it?
 

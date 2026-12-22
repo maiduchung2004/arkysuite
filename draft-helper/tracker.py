@@ -10,10 +10,10 @@ PICK_NO = {'first': (1, 4, 5, 8, 9), 'second': (2, 3, 6, 7, 10)}
 GUARD = 2
 SIDES = ('me', 'opp')
 
-CONFIRM = 2          # số lần đọc liên tiếp giống nhau để nhận một thẻ / một ban
-REPLACE = 4          # số lần liên tiếp để thay thẻ đã nhận
-TURN_SETTLE = 0.75   # giây chờ thẻ đối thủ kịp chốt khi màn hình vừa chuyển sang lượt mình / lúc ban
-END_AFTER = 12.0     # giây không thấy màn draft thì coi như trận draft đã xong
+CONFIRM = 2
+REPLACE = 4
+TURN_SETTLE = 0.75
+END_AFTER = 12.0
 
 
 def other(side):
@@ -41,19 +41,29 @@ class Draft:
         self.start = self.last = t
         self.picks = {s: [None] * 5 for s in SIDES}
         self.held = {s: [None] * 5 for s in SIDES}
-        self.banned = dict.fromkeys(SIDES)          # vị trí thẻ bị ban sau draft của mỗi bên
+        self.banned = dict.fromkeys(SIDES)
         self.stage = None
-        self.changed = t                            # lúc có pick gần nhất
-        self.folder = None                          # nơi watch.Recorder lưu trận này
-        self.fixed = {}                             # ô người dùng sửa tay: khoá -> giá trị; máy đọc không ghi đè
-        self._run = {}                              # (loại, bên, vị trí) -> (giá trị, số lần liên tiếp)
-        self._wait = None                           # (stage đang chờ chuyển, mốc thời gian bắt đầu chờ)
+        self.changed = t
+        self.folder = None
+        self.fixed = {}
+        self._run = {}
+        self._wait = None
         self._first = Counter()
+        self._first_confirmed = None
+        self._empty_first = None
+        self._first_seen = set()
         self._prebans = [Counter() for _ in range(4)]
 
     @property
     def first_pick(self):
-        return self.fixed.get('first_pick') or (self._first.most_common(1)[0][0] if self._first else None)
+        if manual := self.fixed.get('first_pick'):
+            return manual
+        if self._first_confirmed:
+            return self._first_confirmed
+        top = self._first.most_common(2)
+        if not top or (len(top) > 1 and top[0][1] == top[1][1]):
+            return None
+        return top[0][0]
 
     @property
     def read_prebans(self):
@@ -118,7 +128,7 @@ class Tracker:
     def __init__(self):
         self.draft = None
         self._changed = 0
-        self._seen = 0                              # số lần liên tiếp thấy màn draft
+        self._seen = 0
 
     def update(self, t, reading):
         events = []
@@ -126,10 +136,11 @@ class Tracker:
         if d and t - d.last > END_AFTER:
             events.append(('end', d))
             d = self.draft = None
-        # chữ Ready cũng hiện sau cửa sổ chọn pre-ban: khi chưa có thẻ nào thì chưa phải lúc draft
         drafting = reading and (reading['stage'] in ('my_turn', 'opp_turn') or any(c['hero'] for s in SIDES for c in reading[s]))
         self._seen = self._seen + 1 if drafting else 0
         if reading is None or (d is None and self._seen < CONFIRM):
+            if d is not None:
+                d._run.pop(('first',), None)
             return events
         stage = reading['stage']
         if d and self._restarted(d, reading):
@@ -154,13 +165,11 @@ class Tracker:
             d._wait = None
             d.stage = stage
             events.append(('stage', stage))
-        if not waiting and stage in ('my_turn', 'opp_turn'):
-            # chỉ suy khi các thẻ đã chốt liền nhau từ trên xuống (không sót thẻ nào)
-            n = {s: d.count(s) for s in SIDES}
-            if all(all(d.picks[s][:n[s]]) for s in SIDES):
-                first = first_picker('me' if stage == 'my_turn' else 'opp', n['me'], n['opp'])
-                if first:
-                    d._first[first] += 1
+        reading_turn = not waiting and stage in ('my_turn', 'opp_turn')
+        if not reading_turn:
+            d._run.pop(('first',), None)
+        if reading_turn:
+            self._update_first_pick(d, stage, reading)
             for i, p in enumerate(reading['prebans'] or ()):
                 if p['hero']:
                     d._prebans[i][p['hero']] += 1
@@ -193,6 +202,33 @@ class Tracker:
         if d.stage != 'opp_turn':
             return False
         return (stage == 'my_turn' and d.count('opp') <= d.count('me')) or (stage == 'ban' and d.count('opp') < 5)
+
+    def _update_first_pick(self, d, stage, reading):
+        if d._first_confirmed is not None:
+            return
+        n = {s: d.count(s) for s in SIDES}
+        eligible = (
+            all(all(d.picks[s][:n[s]]) for s in SIDES)
+            and all((c['state'] == 'locked') == (h is not None) for s in SIDES for c, h in zip(reading[s], d.picks[s]))
+        )
+        if not eligible:
+            d._run.pop(('first',), None)
+            return
+        opening = d._empty_first
+        if opening and n[opening] == 1 and n[other(opening)] == 0:
+            d._first_confirmed = opening
+            return
+        turn = 'me' if stage == 'my_turn' else 'opp'
+        key = (turn, n['me'], n['opp'])
+        if self._same(d, ('first',), key) < CONFIRM or key in d._first_seen:
+            return
+        if not any(n.values()):
+            if opening:
+                return
+            d._empty_first = turn
+        d._first_seen.add(key)
+        if first := first_picker(*key):
+            d._first[first] += 1
 
     @staticmethod
     def _same(d, key, value):

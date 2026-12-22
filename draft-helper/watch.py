@@ -9,6 +9,7 @@ Chỉ lưu ảnh khi đang ở màn draft.
 import argparse
 import ctypes
 import datetime
+from itertools import zip_longest
 import json
 import os
 import re
@@ -18,6 +19,7 @@ import threading
 import time
 
 import cv2
+import numpy as np
 
 import advisor
 import art
@@ -27,11 +29,13 @@ from i18n import t
 from tracker import Tracker
 
 OUT = os.path.join(stove.DATA, 'logs', 'drafts')
-IDLE, ACTIVE = 1.0, 0.25            # giây giữa hai lần đọc khi chưa / đang draft
-KEEP_DRAFTS = 30                    # giữ tối đa 30 trận draft mới nhất
-MAX_DRAFTS_BYTES = 300 << 20        # tổng dung lượng ảnh trận tối đa 300 MB
-MAX_SHOT_H = 1080                   # thu nhỏ ảnh lớn hơn 1080 px chiều cao
-SHOT_QUALITY = 88                   # chất lượng JPEG khi lưu ảnh trận
+IDLE, ACTIVE = 1.0, 0.25
+KEEP_DRAFTS = 30
+MAX_DRAFTS_BYTES = 300 << 20
+MAX_SHOT_H = 1080
+SHOT_QUALITY = 88
+REPORT_MAX_W = 1280
+REPORT_QUALITY = 80
 DRAFT_DIR_RE = re.compile(r'^\d{8}_\d{6}(?:_\d{3})?$')
 STAGE_TEXT = {'my_turn': 'your turn', 'opp_turn': "opponent's turn", 'ban': 'final ban', 'ready': 'formation'}
 SIDE_TEXT = {'me': 'YOU', 'opp': 'OPP'}
@@ -170,6 +174,48 @@ class Recorder:
                 self.tracker.draft = None
 
 
+def _report_frames(frames):
+    """Ảnh đầu, cuối và một lượt pick giữa trận, rồi mới tới các ảnh còn lại."""
+    frames.sort(key=lambda item: int(os.path.basename(item[0]).split('_', 1)[0]))
+    first = frames.pop(0)
+    last = frames.pop() if frames else None
+    mid = None
+    if frames:
+        picks = [f for f in frames if f[0].endswith('_pick.jpg')] or frames
+        mid = picks[len(picks) // 2]
+        frames.remove(mid)
+    return [first, last, mid, *frames]
+
+
+def prepare_shots(shots):
+    """Lần lượt lấy cùng một mốc ở từng trận, từ trận mới nhất. Chỉ nén khi ZIP cần thêm ảnh."""
+    groups = {}
+    for arc, src in shots:
+        folder, _, name = arc.rpartition('/')
+        if name.partition('_')[0].isdecimal():
+            groups.setdefault(folder, []).append((arc, src))
+    matches = [_report_frames(groups[key]) for key in sorted(groups, reverse=True)]
+    for group in zip_longest(*matches):
+        for item in group:
+            if not item:
+                continue
+            arc, src = item
+            try:
+                raw = np.fromfile(src, np.uint8)
+                img = cv2.imdecode(raw, cv2.IMREAD_COLOR) if raw.size else None
+                if img is None:
+                    continue
+                h, w = img.shape[:2]
+                if w > REPORT_MAX_W:
+                    size = (REPORT_MAX_W, max(1, round(h * REPORT_MAX_W / w)))
+                    img = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+                ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, REPORT_QUALITY])
+            except (OSError, cv2.error):
+                continue
+            if ok:
+                yield arc, buf.tobytes()
+
+
 def status_text(code, value):
     """Chữ của một tình trạng (mã như watch_game, thêm 'loading', 'error', 'video', 'ended'): value là cỡ cửa sổ (rộng, cao),
     lỗi, hoặc tên video."""
@@ -179,26 +225,35 @@ def status_text(code, value):
     return t('watch_' + code, w=w, h=h, error=value)
 
 
-def watch_game(rec, status=None, stop=None):
+def watch_game(rec, status=None, stop=None, source='steam'):
     """Chạy tới khi `stop` (threading.Event) bật. status(mã, cỡ cửa sổ game hoặc None) được gọi mỗi khi tình trạng cửa sổ
     game đổi."""
     import gamewin
     status, stop = status or (lambda code, value: rec.log(status_text(code, value))), stop or threading.Event()
-    game, last = gamewin.GameWindow(), None
-    while not stop.is_set():
-        img = game.capture() if game.alive() or game.find() else None
-        if not game.alive():
-            now = 'no_game', None
-        elif img is None:
-            now = 'hidden', None
-        elif not vision.DraftVision.fits(img):
-            now = 'bad_size', (img.shape[1], img.shape[0])
-        else:
-            now = 'ok', (img.shape[1], img.shape[0])
-        if now != last:
-            status(*now)
-            last = now
-        stop.wait(ACTIVE if rec.feed(time.monotonic(), img) else IDLE)
+    game = gamewin.BlueStacksWindow() if source == 'emulator' else gamewin.GameWindow()
+    last = None
+    try:
+        while not stop.is_set():
+            img = game.capture() if game.alive() or game.find() else None
+            if stop.is_set():
+                break
+            if source == 'emulator' and img is None:
+                now = ('emu_adb_off' if game.problem == 'adb_off_bluestacks' else 'emu_wait'), None
+            elif not game.alive():
+                now = 'no_game', None
+            elif img is None:
+                now = 'hidden', None
+            elif not vision.DraftVision.fits(img):
+                now = 'bad_size', (img.shape[1], img.shape[0])
+            else:
+                now = 'ok', (img.shape[1], img.shape[0])
+            if now != last:
+                status(*now)
+                last = now
+            stop.wait(ACTIVE if rec.feed(time.monotonic(), img) else IDLE)
+    finally:
+        if source == 'emulator':
+            game.close()
 
 
 def watch_video(rec, path, stop=None, speed=None):

@@ -24,15 +24,15 @@ from train import BANNABLE, GRADES as GRADES, MODEL, ORDER, _softmax, ban_order,
 
 OWNED = os.path.join(stove.DATA, 'owned.txt')
 FIRST, SECOND = 0, 1
-MIN_PAIR = 30              # số trận tối thiểu để nêu một cặp tướng làm lý do
-MIN_DETAIL = 100           # và để vào danh sách hợp / khắc chế ở thẻ chi tiết
-MIN_FIRST = 30             # số trận có thanh lượt tối thiểu để ghi tỉ lệ đi trước trên thẻ tướng đối thủ
-PAIR_POOL, PAIR_MATES = 12, 4      # gợi ý cặp: xét chừng này tướng đầu, mỗi tướng thêm chừng này bạn ghép
+MIN_PAIR = 30
+MIN_DETAIL = 100
+MIN_FIRST = 30
+PAIR_POOL, PAIR_MATES = 12, 4
 ELEMENTS = {'fire': 'Fire', 'ice': 'Ice', 'wind': 'Earth', 'light': 'Light', 'dark': 'Dark'}
 ROLES = {'knight': 'Knight', 'warrior': 'Warrior', 'assassin': 'Thief', 'ranger': 'Ranger', 'mage': 'Mage', 'manauser': 'Soul Weaver'}
-PAIR_TURNS = [(role, slot) for (role, slot), (after, _) in zip(ORDER, ORDER[1:]) if role == after]      # thẻ đầu của lượt 2 tướng
-MIN_PAIR_SHARE = 0.001     # không nêu cặp mà dưới 0,1 % người chơi hạng cao chọn
-STALE = 2.0                # giây: sau pick gần nhất chừng này thì tin chữ báo lượt trên màn hình hơn số thẻ đọc được
+PAIR_TURNS = [(role, slot) for (role, slot), (after, _) in zip(ORDER, ORDER[1:]) if role == after]
+MIN_PAIR_SHARE = 0.001
+STALE = 2.0
 
 
 class Advisor:
@@ -45,7 +45,6 @@ class Advisor:
         self.names = {c: h['name'] for c, h in self.info.items()}
         self.n = len(self.codes)
         self.w = np.asarray(self.m['pick'], dtype=np.float32)
-        # hạng và luật Warfare mô hình đã học (model.npz cũ không có: bỏ qua), và lựa chọn của người dùng (chỉ số hoặc None)
         self.grades = [str(g) for g in self.m.get('grades', ())]
         self.rules = [str(r) for r in self.m.get('rules', ())]
         self.grade, self.rule = {'me': None, 'opp': None}, None
@@ -53,7 +52,7 @@ class Advisor:
         self.set_owned(owned)
         n, pairs = self.m['n_hero'][0].astype(np.float64), self.m['n_ally'][0].astype(np.float64)
         self._mean_value = {k: (n / max(n.sum(), 1), float((self.m[k + 'ally'] * pairs).sum() / max(pairs.sum(), 1)))
-                            for k in ('v5_', 'v4_')}        # trọng số theo số lần được chọn, và trung bình một cặp đồng đội
+                            for k in ('v5_', 'v4_')}
         self._win_level = {k: float((self.m[k + 'hero'] + self.m.get(k + 'grade_any', 0)) @ self._mean_value[k][0])
                            for k in ('v5_', 'v4_')}
         try:
@@ -78,7 +77,7 @@ class Advisor:
         v = self.m[k + 'hero']
         if grade is not None and k + 'grade' in self.m:
             v = v + self.m[k + 'grade'][grade]
-        elif k + 'grade_any' in self.m:                 # không rõ hạng: trung bình các hạng
+        elif k + 'grade_any' in self.m:
             v = v + self.m[k + 'grade_any']
         if self.rule is not None and k + 'rule' in self.m:
             v = v + self.m[k + 'rule'][self.rule]
@@ -91,9 +90,8 @@ class Advisor:
         """Bỏ ô trống và tướng mới chưa có trong dữ liệu."""
         return [self.ix[c] for c in codes if c in self.ix]
 
-    # ------------------------------------------------------------ pick
     def _logits(self, role, mine, theirs, prebans, n_mine, grade=None):
-        step, extra = ORDER.index((role, n_mine)), 10 + 3 * self.n           # hàng hạng, rồi hàng luật (train.pick_inputs)
+        step, extra = ORDER.index((role, n_mine)), 10 + 3 * self.n
         rows = [step] + [10 + a for a in mine] + [10 + self.n + e for e in theirs] + [10 + 2 * self.n + p for p in set(prebans)]
         if grade is not None and len(self.w) > extra:
             rows.append(extra + grade)
@@ -183,7 +181,7 @@ class Advisor:
                 break
             a, b = sorted((c[i], c[j]), key=lambda h: -(self.ban_rate[h] if GUARD in slots else first[h]))
             if slots[1] == GUARD:
-                a, b = b, a                       # tướng hay bị ban hơn vào thẻ 3
+                a, b = b, a
             guard = {slots[0]: a, slots[1]: b}.get(GUARD)
             out.append({'heroes': (self.codes[a], self.codes[b]), 'share': float(joint[i, j]),
                         'win_change': float(sigmoid(gain[i, j]) - 0.5), 'guard': None if guard is None else self.codes[guard]})
@@ -201,7 +199,6 @@ class Advisor:
                     found.append((float(push), kind, self.codes[o], n, won / n))
         return [f[1:] for f in sorted(found, reverse=True)[:2]]
 
-    # ------------------------------------------------------------ ban sau draft
     def _ban_share(self, side, team, other):
         """Xác suất từng thẻ ban được của đội `team` (bên `side`) bị đối phương ban."""
         z = np.array([self.m['ban_hero'][team[i]] + self.m['ban_slot'][side][j]
@@ -248,7 +245,7 @@ class Advisor:
             return None
         m, k = self.m, 'v4_' if four else 'v5_'
         _, ally = self._mean_value[k]
-        level = self._win_level[k]                                              # mức chung của tướng, giống nhau cho hai bên
+        level = self._win_level[k]
         z = m[k + 'enemy'][np.ix_(a, b)].sum() - level * (len(a) - len(b))
         for team, grade, sign in ((a, grades[0], 1), (b, grades[1], -1)):
             z += sign * self._hero_value(k, grade)[team].sum()
@@ -262,7 +259,6 @@ class Advisor:
         g = self.gear['heroes'].get(code)
         return g['first'] / g['n'] if g and g['n'] >= MIN_FIRST else None
 
-    # ------------------------------------------------------------ pre-ban
     def prebans(self, k=6):
         """Tướng người chơi hạng cao hay pre-ban nhất: hero, first / second = tỉ lệ khi pick trước / sau."""
         rate = self.m['preban']
@@ -270,7 +266,6 @@ class Advisor:
                 for h in np.argsort(-rate.max(0))[:k]]
 
 
-    # ------------------------------------------------------------ thẻ chi tiết
     def details(self, code):
         """Mọi điều đã biết về một tướng, cho cửa sổ chi tiết. None nếu tướng chưa có trong dữ liệu."""
         if code not in self.ix or not self.m['n_hero'][0, self.ix[code]]:
@@ -305,7 +300,7 @@ def next_turn(d):
     if not turns:
         return None
     now = {'my_turn': 'me', 'opp_turn': 'opp'}.get(d.stage)
-    if now and turns[0][0] != now and d.last - d.changed > STALE:        # có thẻ bên kia chưa đọc được
+    if now and turns[0][0] != now and d.last - d.changed > STALE:
         return next((t for t in turns if t[0] == now), turns[0])
     return turns[0]
 
@@ -329,15 +324,19 @@ def view(adviser, d):
     if not prebans and not n_picks:
         if d is None or d.stage is None:
             return {'kind': 'preban', 'title': t('preban_title'), 'rows': adviser.prebans(), 'note': t('preban_note')}
+    unknown = dict.fromkeys(h for s in SIDES for h in (*d.prebans[s], *d.picks[s]) if h and h not in adviser.ix)
+    no_stats = t('note_no_stats', names=', '.join(adviser.name(h) for h in unknown)) if unknown else ''
     if d.first_pick is None:
-        return {'kind': 'wait', 'title': t('reading'), 'note': '', 'rows': []}
+        return {'kind': 'wait', 'title': t('reading'), 'note': no_stats, 'rows': []}
     role = FIRST if d.first_pick == 'me' else SECOND
     turn = next_turn(d)
     if turn is None:
         got = adviser.bans(role, d.picks['me'], d.picks['opp']) if n_picks == 10 else None
         if got is None:
-            return {'kind': 'wait', 'title': t('final_ban'), 'rows': [], 'note': t('note_unknown')}
-        return {'kind': 'ban', 'title': t('final_ban'), 'note': t('note_ban'), 'rows': got[0], 'risk': got[1]}
+            note = no_stats if n_picks == 10 else (t('note_unknown') + ' ' + no_stats).strip()
+            return {'kind': 'wait', 'title': t('final_ban'), 'rows': [], 'note': note}
+        return {'kind': 'ban', 'title': t('final_ban'), 'note': (t('note_ban') + ' ' + no_stats).strip(),
+                'rows': got[0], 'risk': got[1]}
     side, slot, no = turn
     cards = {s: d.picks[s][:max((i + 1 for i, h in enumerate(d.picks[s]) if h), default=0)] for s in SIDES}
     mine = side == 'me'
@@ -364,6 +363,8 @@ def view(adviser, d):
         notes.append(t('note_guard'))
     if not rows:
         notes.append(t('note_none_mine') if mine else t('note_no_data'))
+    if no_stats:
+        notes.append(no_stats)
     return {'kind': 'pick' if mine else 'opp_pick', 'title': t('pick_me' if mine else 'pick_opp', no=no),
             'note': ' '.join(notes) if notes or mine else t('note_opp'), 'rows': rows, 'pairs': pairs,
             'warn_prebans': bool(missing_prebans)}
@@ -399,7 +400,6 @@ def lines(adviser, v):
     return out
 
 
-# ---------------------------------------------------------------- tên tướng
 def find_codes(texts, names):
     """Tên tiếng Anh (không phân biệt hoa thường, được viết thiếu nếu chỉ khớp một tướng) -> code."""
     low = {n.lower(): c for c, n in names.items()}
