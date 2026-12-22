@@ -161,7 +161,7 @@
     <string name="opt_dim_screen">Tự giảm độ sáng khi chạy</string>
     <string name="tip_dim_screen">Tuỳ chọn: hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
     <string name="about_version">v%1$s</string>
-    <string name="top_app_none">(chưa thấy ứng dụng nào: Trợ năng đang tắt hoặc chưa có ứng dụng nào mở từ khi bật)</string>
+    <string name="top_app_none">Trợ năng đã kết nối nhưng chưa có tín hiệu cửa sổ. Hãy chuyển khỏi game rồi mở lại.</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>
     <string name="buy_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro và chọn ít nhất một vật phẩm.</string>
@@ -171,6 +171,8 @@
     <string name="hint_a11y_disconnected">Trợ năng chưa kết nối</string>
     <string name="overlay_closing">Đang đóng bảng nổi. Hãy thử lại sau ít giây.</string>
     <string name="msg_a11y_interrupted">Trợ năng bị ngắt. Hãy mở lại bảng nổi.</string>
+    <string name="err_overlay_permission">Chưa có quyền Hiển thị trên ứng dụng khác. Hãy bật lại quyền rồi mở lại bảng nổi.</string>
+    <string name="err_overlay_open">Không mở được bảng nổi. Hãy kiểm tra quyền Hiển thị trên ứng dụng khác rồi thử lại.</string>
     <string name="err_a11y_disconnected">Trợ năng chưa kết nối. Vào Cài đặt → Trợ năng → Arkysuite. Nếu đã bật, hãy tắt rồi bật lại.</string>
     <string name="guide_a11y_reconnect">Bật Arkysuite trong Cài đặt → Trợ năng. Nếu đã bật, hãy tắt rồi bật lại.</string>
     <string name="unknown_value">?</string>

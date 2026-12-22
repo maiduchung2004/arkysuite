@@ -70,4 +70,33 @@ class AppScreensTest {
         assertFalse(Regex("""Ui\.section\(this, getString\(R\.string\.sec_options\)\)""").containsMatchIn(main),
             "an Options heading without the tap help \"i\"")
     }
+
+    @Test
+    fun overlayStartAndTopAppChecks() {
+        val en = strings("values")
+        val vi = strings("values-vi")
+        for (key in listOf("err_overlay_permission", "err_overlay_open", "top_app_none")) {
+            assertTrue(key in en, "values/strings.xml missing $key")
+            assertTrue(key in vi, "values-vi/strings.xml missing $key")
+        }
+        val enTop = en.getValue("top_app_none")
+        val viTop = vi.getValue("top_app_none")
+        assertFalse("off" in enTop.lowercase(), "EN top_app_none should not claim Accessibility is off")
+        assertFalse("đang tắt" in viTop.lowercase(), "VI top_app_none should not claim Accessibility is off")
+        assertTrue("switch away" in enTop.lowercase() && "open it again" in enTop.lowercase())
+        assertTrue("chuyển khỏi game" in viTop.lowercase() && "mở lại" in viTop.lowercase())
+
+        val main = source("MainActivity.kt")
+        assertTrue("if (!Perms.overlay(this))" in main, "MainActivity captureLauncher must recheck overlay permission")
+        assertTrue("OverlayStartOutcome.OPENED" in main && "OverlayService.panelAttached" in main,
+            "MainActivity must wait for confirmed panel attach before reporting success")
+        assertTrue("ForegroundGate.NO_SERVICE" in main && "ForegroundGate.NO_SIGNAL" in main,
+            "MainActivity btn_show_top_app must distinguish NO_SERVICE and NO_SIGNAL")
+
+        val overlay = source("OverlayService.kt")
+        assertTrue("if (!Settings.canDrawOverlays(this)) return false" in overlay,
+            "OverlayService.addPanel must check canDrawOverlays")
+        assertTrue(Regex("""try\s*\{\s*manager\.addView\(v,\s*params\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*return\s+false\s*\}""").containsMatchIn(overlay),
+            "OverlayService.addPanel must catch WindowManager.addView failures")
+    }
 }

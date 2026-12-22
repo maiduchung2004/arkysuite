@@ -23,6 +23,7 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.InputType
@@ -65,9 +66,11 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.maiduchung2004.arkysuite.core.battle.BattleSettings
 import io.github.maiduchung2004.arkysuite.core.bot.DEFAULT_GAME_PACKAGES
+import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
+import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
@@ -98,11 +101,13 @@ class MainActivity : AppCompatActivity() {
     private var currentTab = Tab.SHOP
     private var permsExpanded = false
     private var captureConnection = 0L
+    private var pendingStartRequest = 0L
+    private var pendingStartAt = 0L
     private var overlayNote: TextView? = null
     private val permissionsChanged = Runnable {
         if (currentTab == Tab.SHOP) {
             renderPermissions()
-            if (OverlayService.closing || !OverlayService.running) overlayNote?.visibility = View.GONE
+            if (OverlayService.closing || !OverlayService.panelAttached) overlayNote?.visibility = View.GONE
         }
     }
     private var advancedExpanded = false
@@ -145,18 +150,30 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
                 return@registerForActivityResult
             }
+            if (!Perms.overlay(this)) {
+                if (currentTab == Tab.SHOP) renderPermissions()
+                Toast.makeText(this, R.string.err_overlay_permission, Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
+            }
             if (!TapService.connected(connection)) {
                 Toast.makeText(this, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
+            val reqId = OverlayService.nextStartRequest()
+            pendingStartRequest = reqId
+            pendingStartAt = SystemClock.uptimeMillis()
             val i = Intent(this, OverlayService::class.java)
                 .putExtra(OverlayService.EXTRA_CONNECTION, connection)
+                .putExtra(OverlayService.EXTRA_START_REQUEST, reqId)
                 .setAction(OverlayService.ACTION_START)
                 .putExtra(OverlayService.EXTRA_CODE, res.resultCode)
                 .putExtra(OverlayService.EXTRA_DATA, data)
-            ContextCompat.startForegroundService(this, i)
-            Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_LONG).show()
-            showGame()
+            try {
+                ContextCompat.startForegroundService(this, i)
+            } catch (_: Exception) {
+                pendingStartRequest = 0L
+                Toast.makeText(this, R.string.err_overlay_open, Toast.LENGTH_LONG).show()
+            }
         } else {
             Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_LONG).show()
         }
@@ -180,6 +197,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         captureConnection = savedInstanceState?.getLong("capture_connection") ?: 0L
+        pendingStartRequest = savedInstanceState?.getLong(STATE_PENDING_START) ?: 0L
+        if (pendingStartRequest != 0L) pendingStartAt = SystemClock.uptimeMillis()
         pendingZip = savedInstanceState?.getString(STATE_PENDING_ZIP)?.let(::File)
         savedInstanceState?.let { s ->
             currentTab = s.getString(STATE_TAB)?.let { n -> Tab.entries.firstOrNull { it.name == n } } ?: Tab.SHOP
@@ -205,6 +224,7 @@ class MainActivity : AppCompatActivity() {
         pendingZip?.let { outState.putString(STATE_PENDING_ZIP, it.path) }
         outState.putString(STATE_TAB, currentTab.name)
         outState.putLong("capture_connection", captureConnection)
+        outState.putLong(STATE_PENDING_START, pendingStartRequest)
         outState.putBoolean(STATE_PERMS_OPEN, permsExpanded)
         outState.putBoolean(STATE_ADVANCED_OPEN, advancedExpanded)
         shownRunId?.let { outState.putString(STATE_SHOWN_RUN, it) }
@@ -229,6 +249,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) pendingStartRequest = 0L
         OverlayService.settingsVisibility?.invoke(false)
         super.onStop()
     }
@@ -243,6 +264,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         TapService.changeListeners.addIfAbsent(permissionsChanged)
+        OverlayService.setStartListener { id, out -> runOnUiThread { onOverlayStartOutcome(id, out) } }
+        OverlayService.takeStartOutcome(pendingStartRequest)?.let { onOverlayStartOutcome(pendingStartRequest, it) }
         LiveLog.onChange = {
             runOnUiThread {
                 if (currentTab == Tab.LOG && !logRefreshPosted &&
@@ -259,6 +282,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         TapService.changeListeners.remove(permissionsChanged)
+        OverlayService.setStartListener(null)
         flushSettings(showErrors = false)
         LiveLog.onChange = null
         root.removeCallbacks(logRefresh)
@@ -936,7 +960,7 @@ class MainActivity : AppCompatActivity() {
         start.minHeight = Ui.dp(this, 52f)
         start.textSize = 16f
         hero.addView(start, Ui.matchWrap())
-        overlayNote = if (!OverlayService.running || OverlayService.closing) null else Ui.note(this, getString(R.string.overlay_running)).apply {
+        overlayNote = if (!OverlayService.panelAttached || OverlayService.closing) null else Ui.note(this, getString(R.string.overlay_running)).apply {
             setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
         }
         val lastRun = lastRunLocalized()?.let { text -> Ui.note(this, "").also { it.text = fitAtDots(it, text) } }
@@ -990,9 +1014,11 @@ class MainActivity : AppCompatActivity() {
             cfg.addView(Ui.note(this, getString(R.string.game_packages_hint)))
             topAppView = Ui.note(this, "").apply { visibility = View.GONE }
             cfg.addView(Ui.button(this, getString(R.string.btn_show_top_app), outlined = true) {
-                val top = if (!Perms.a11y()) getString(R.string.hint_a11y_disconnected)
-                    else if (TapService.topPackage == null) getString(R.string.top_app_none)
-                    else A11yForegroundGate.topPackage()
+                val top = when (val raw = A11yForegroundGate.topPackage()) {
+                    ForegroundGate.NO_SERVICE -> getString(R.string.hint_a11y_disconnected)
+                    ForegroundGate.NO_SIGNAL, null -> getString(R.string.top_app_none)
+                    else -> raw
+                }
                 topAppView?.apply { text = getString(R.string.look_top_app, top); visibility = View.VISIBLE }
             }, Ui.matchWrap(Ui.dp(this, 8f)))
             cfg.addView(topAppView)
@@ -1916,14 +1942,32 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
+    private fun onOverlayStartOutcome(reqId: Long, outcome: OverlayStartOutcome) {
+        if (reqId == 0L || reqId != pendingStartRequest) return
+        pendingStartRequest = 0L
+        if (isFinishing || isDestroyed) return
+        if (outcome == OverlayStartOutcome.OPENED && OverlayService.panelAttached && !OverlayService.closing) {
+            Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_LONG).show()
+            showGame()
+        } else if (currentTab == Tab.SHOP) {
+            renderPermissions()
+            overlayNote?.visibility = View.GONE
+        }
+    }
+
     private fun startOverlay(confirmUnlimited: Boolean = false) {
         if (!checkPermissions()) return
         if (confirmUnlimited) Prefs.setNoLimitConfirmed(this, true)
-        if (OverlayService.running) {
+        if (OverlayService.panelAttached) {
             Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_SHORT).show()
             showGame()
             return
         }
+        if (pendingStartRequest != 0L && SystemClock.uptimeMillis() - pendingStartAt > START_WAIT_MS &&
+            !OverlayService.running) {
+            pendingStartRequest = 0L
+        }
+        if (OverlayService.running || pendingStartRequest != 0L) return
         val mpm = getSystemService(MediaProjectionManager::class.java)
         val i = if (Build.VERSION.SDK_INT >= 34) {
             mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
@@ -1943,6 +1987,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_SHOWN_RUN = "shown_run"
         private const val STATE_SHOWN_RUN_COUNT = "shown_run_count"
         private const val STATE_REPORT_DIALOG = "report_dialog"
+        private const val STATE_PENDING_START = "pending_start_request"
+        private const val START_WAIT_MS = 5_000L
         private const val MAX_BUYS_SAMPLE = "9,999"
         private const val FORGE_SAMPLE = "999.5"
         @Volatile

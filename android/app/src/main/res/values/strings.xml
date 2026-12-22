@@ -168,7 +168,7 @@
     <string name="opt_dim_screen">Dim screen while running</string>
     <string name="tip_dim_screen">Optional: lowers screen brightness to minimum when Start is pressed and restores it when the run or panel ends, to save battery and reduce heat. Screen capture is unaffected.</string>
     <string name="about_version">v%1$s</string>
-    <string name="top_app_none">(none seen yet: the accessibility service is off or no app has opened since it started)</string>
+    <string name="top_app_none">Accessibility connected, no window signal yet. Switch away from the game and open it again.</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
     <string name="buy_locked_hint">Start unlocks after accepting the risk notice and selecting at least one item.</string>
@@ -178,6 +178,8 @@
     <string name="hint_a11y_disconnected">Accessibility service not connected</string>
     <string name="overlay_closing">Panel closing. Try again in a moment.</string>
     <string name="msg_a11y_interrupted">Accessibility disconnected. Reopen the panel.</string>
+    <string name="err_overlay_permission">Display over other apps is not allowed. Allow it and reopen the panel.</string>
+    <string name="err_overlay_open">Could not open the floating panel. Check Display over other apps and try again.</string>
     <string name="err_a11y_disconnected">Accessibility service not connected. Open Settings → Accessibility → Arkysuite. If it is on, turn it off and back on.</string>
     <string name="guide_a11y_reconnect">Enable Arkysuite in Settings → Accessibility. If already on, turn it off and back on.</string>
     <string name="unknown_value">?</string>
