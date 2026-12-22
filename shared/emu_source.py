@@ -197,7 +197,7 @@ class EmulatorSource:
         self.steam_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
         self.emu_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
         row = ttk.Frame(self.emu_adv, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(0, 4))
+        row.pack(fill='x')
         self._tr(ttk.Label(row, style='Card.TLabel'), 'adb_address').pack(side='left', padx=(0, 6))
         adb_entry = ttk.Entry(row, textvariable=self.adb_var, width=18)
         adb_entry.pack(side='right')
@@ -417,7 +417,7 @@ class EmulatorSource:
             by_window = self.window_found and w.emulator in WINDOW_CAPTURE
             if by_window != bool(self.emu_restore.winfo_manager()):
                 if by_window:
-                    self.emu_restore.pack(fill='x')
+                    self.emu_restore.pack(fill='x', pady=(self.skin.px(4), 0))
                 else:
                     self.emu_restore.pack_forget()
                 self._fit_window()

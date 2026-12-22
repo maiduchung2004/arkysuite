@@ -7,8 +7,38 @@ from ctypes import wintypes
 MODIFIERS = {'alt': 1, 'ctrl': 2, 'shift': 4}
 KEYS = {'page up': 0x21, 'page down': 0x22, 'end': 0x23, 'home': 0x24, 'insert': 0x2D, 'delete': 0x2E, 'space': 0x20,
         'pause': 0x13, 'scroll lock': 0x91, '`': 0xC0}
+TK_KEYS = {'Prior': 'page up', 'Next': 'page down', 'Scroll_Lock': 'scroll lock', 'Pause': 'pause',
+           'Insert': 'insert', 'Delete': 'delete', 'Home': 'home', 'End': 'end', 'grave': '`', 'space': 'space'}
+MODIFIER_KEYSYMS = {'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Shift_L', 'Shift_R', 'Win_L', 'Win_R',
+                    'Meta_L', 'Meta_R', 'Super_L', 'Super_R', 'Caps_Lock', 'Num_Lock'}
+TK_MODIFIERS = (('ctrl', 0x0004), ('alt', 0x20000), ('shift', 0x0001))
 NO_REPEAT, WM_HOTKEY, WM_QUIT = 0x4000, 0x0312, 0x0012
 user32 = ctypes.WinDLL('user32', use_last_error=True)
+
+
+def hotkey_from_event(keysym, state):
+    """Phím vừa nhấn (Tk) -> tên phím tắt của hotkey.py ('ctrl+alt+s').
+    None: mới nhấn phím bổ trợ (Ctrl / Alt / Shift), chờ phím tiếp theo; '': phím không hỗ trợ."""
+    if keysym in MODIFIER_KEYSYMS:
+        return None
+    if re.fullmatch(r'F([1-9]|1\d|2[0-4])', keysym) or (len(keysym) == 1 and keysym.isascii() and keysym.isalnum()):
+        key = keysym.lower()
+    elif keysym in TK_KEYS:
+        key = TK_KEYS[keysym]
+    else:
+        return ''
+    return '+'.join([name for name, bit in TK_MODIFIERS if state & bit] + [key])
+
+
+def hotkey_ok(name):
+    """Phím tắt dùng được: có Ctrl hoặc Alt (để không bắt nhầm khi gõ chữ), hoặc là F1-F24 / Scroll Lock.
+    Pause đứng một mình không nhận."""
+    *mods, key = name.split('+')
+    return bool({'ctrl', 'alt'} & set(mods)) or bool(re.fullmatch(r'f\d+|scroll lock', key))
+
+
+def hotkey_text(name):
+    return '+'.join(part.title() if len(part) > 1 else part.upper() for part in name.split('+'))
 
 
 def parse(name):

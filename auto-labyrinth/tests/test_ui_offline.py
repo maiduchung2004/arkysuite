@@ -391,7 +391,11 @@ class FirstReleaseCardTests(unittest.TestCase):
         self.assertIn('self.emu = EmulatorSource(', source)
         self.assertIn('adb_cls=emu_window_class', source)
         self.assertIn('self.emu.build_game_card(sec)', source)
-        self.assertIn('self.steam_adv, self.emu_adv, _ = self.emu.build_adv_frames(adv)', source)
+        self.assertIn('self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)', source)
+        self.assertIn('self.advanced = CollapsibleSection(', source)
+        self.assertIn('self.tap_help_btn = info_button(', source)
+        self.assertIn("self.add_check(self.steam_adv, 'auto_restore', 'auto_restore')", source)
+        self.assertIn('self.hotkey_btn = ttk.Button(', source)
         self.assertNotIn('ttk.Frame(self.steam_adv', source)
         self.assertNotIn('ttk.Combobox(self.steam_adv', source)
 

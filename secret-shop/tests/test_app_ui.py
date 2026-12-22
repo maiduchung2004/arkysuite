@@ -172,15 +172,17 @@ def main():
         try:
             def right(w):
                 return w.winfo_rootx() + w.winfo_width()
-            body_x, title_x = a.advanced.body.winfo_rootx(), a.advanced.label.winfo_rootx()
-            controls = [w for w in (a.hotkey_btn, a.lang_box) if w.winfo_ismapped()]
+            body_x, frame_x = a.advanced.body.winfo_rootx(), a.advanced.frame.winfo_rootx()
+            controls = [w for w in (a.hotkey_btn,) if w.winfo_ismapped()]
             combos = [w for w in a.advanced.body.winfo_children() if w.winfo_class() == 'TCombobox']
             sub = [k for w in a.advanced.body.winfo_children() for k in w.winfo_children()]
             edges = {right(w) for w in controls}
-            results.append(('Nâng cao: thân thẳng chữ "Nâng cao"; ô sát mép phải, thẳng một mép; '
-                            'không còn hàng "Cỡ game" (ô chọn cỡ, nút "Đổi") trong Nâng cao (20/12)',
-                            body_x == title_x and len(controls) >= 2 and len(edges) == 1
+            results.append(('Nâng cao: là thẻ riêng thẳng mép trái; nút Phím tắt dừng sát mép phải; '
+                            'không còn ô Ngôn ngữ hay Cỡ game trong Nâng cao',
+                            a.advanced.frame.master is a.advanced.frame.master and not hasattr(a.advanced, 'info')
+                            and body_x > frame_x and len(controls) == 1 and len(edges) == 1
                             and right(a.advanced.body) - max(edges) <= 2
+                            and a.lang_box.winfo_ismapped() and a.lang_box.master is not a.advanced.body
                             and not hasattr(a, 'size_box') and not combos
                             and not any(w.winfo_class() == 'TLabel' and w.cget('text') in ('Cỡ game', 'Game size')
                                         for w in sub)
@@ -188,25 +190,27 @@ def main():
                             and 'Lưu ảnh chẩn đoán' not in [w.cget('text') for w in a.advanced.body.winfo_children()
                                                             if w.winfo_class() == 'TCheckbutton']
                             and not hasattr(a, 'apply_tip') and not hasattr(a, 'apply_window_size'),
-                            f'thân {body_x} / chữ {title_x}, mép {sorted(edges)} / thân {right(a.advanced.body)}, '
+                            f'thân {body_x} / thẻ {frame_x}, mép {sorted(edges)} / thân {right(a.advanced.body)}, '
                             f'{[w.winfo_class() for w in sub]}'))
-            head_kids = a.advanced.head.pack_slaves()
-            offset_row = next(w for w in a.advanced.body.winfo_children()
+            opt_head = a.tap_help_btn.master
+            opt_kids = opt_head.pack_slaves()
+            opt_body = opt_head.master.winfo_children()[1]
+            offset_row = next(w for w in opt_body.winfo_children()
                               if w.winfo_class() == 'TCheckbutton' and w.cget('text') == 'Vị trí bấm ngẫu nhiên')
             shown, real_info = [], app.messagebox.showinfo
             app.messagebox.showinfo = lambda title, msg, **kw: shown.append(title)
             try:
                 state = a.advanced.opened
-                a.advanced.info.invoke()
+                a.tap_help_btn.invoke()
                 pump(a.root)
             finally:
                 app.messagebox.showinfo = real_info
-            results.append(('Nâng cao: ⓘ ngay sau tiêu đề; dòng "Vị trí bấm ngẫu nhiên" không có ⓘ; bấm ⓘ hiện giải thích, '
-                            'không gập / mở mục',
-                            a.advanced.info is not None and head_kids[head_kids.index(a.advanced.label) + 1] is a.advanced.info
-                            and offset_row.master is a.advanced.body and not hasattr(a, 'info_button')
+            results.append(('Tuỳ chọn: ⓘ ngay sau tiêu đề; dòng "Vị trí bấm ngẫu nhiên" nằm trong Tuỳ chọn; bấm ⓘ hiện giải thích, '
+                            'không gập / mở Nâng cao',
+                            a.tap_help_btn is not None and len(opt_kids) >= 2 and opt_kids[1] is a.tap_help_btn
+                            and offset_row.master is opt_body and not hasattr(a, 'info_button')
                             and len(shown) == 1 and a.advanced.opened == state,
-                            f'{[w.winfo_class() for w in head_kids]} {shown} {state}->{a.advanced.opened}'))
+                            f'{[w.winfo_class() for w in opt_kids]} {shown} {state}->{a.advanced.opened}'))
         finally:
             if not opened:
                 a.advanced.toggle()

@@ -679,16 +679,19 @@ def adv_head_checks(results):
     a = open_app('en')
     try:
         adv = a.advanced
-        packed = [str(w) for w in adv.head.pack_slaves()]
+        opt_head = a.tap_help_btn.master
+        opt_body = opt_head.master.winfo_children()[1]
+        packed = [str(w) for w in opt_head.pack_slaves()]
         INFOS.clear()
-        adv.info.invoke()
-        check(results, 'Nâng cao: ⓘ ngay sau tiêu đề, bấm ⓘ hiện giải thích và không gập / mở mục',
-              lambda: (adv.info is not None and packed.index(str(adv.info)) == packed.index(str(adv.label)) + 1
+        a.tap_help_btn.invoke()
+        check(results, 'Tuỳ chọn: ⓘ ngay sau tiêu đề, bấm ⓘ hiện giải thích và không gập / mở Nâng cao',
+              lambda: (a.tap_help_btn is not None and not hasattr(adv, 'info')
+                       and len(packed) >= 2 and packed[1] == str(a.tap_help_btn)
                        and len(INFOS) == 1 and INFOS[0][0] == i18n.STRINGS['title_tap_help']['en']
                        and adv.opened is False, f'{packed} {INFOS}'))
         offset = [w for w, k, _ in a._texts if k == 'opt_tap_offset'][0]
-        check(results, 'dòng Vị trí bấm ngẫu nhiên: không còn ⓘ (cha là thân mục Nâng cao)',
-              lambda: (str(offset.master) == str(adv.body), str(offset.master)))
+        check(results, 'dòng Vị trí bấm ngẫu nhiên nằm trong Tuỳ chọn',
+              lambda: (str(offset.master) == str(opt_body), str(offset.master)))
         keys = [k for _, k, _ in a._texts]
         combos = []
 
@@ -698,10 +701,20 @@ def adv_head_checks(results):
                     combos.append(c)
                 walk(c)
         walk(adv.body)
-        check(results, 'Nâng cao: không còn dòng Cỡ game (không ô chọn cỡ, không nút Đổi), chỉ còn ô Ngôn ngữ',
+        check(results, 'Nâng cao: không còn ô Ngôn ngữ hay Cỡ game, có nút Phím tắt dừng',
               lambda: (not hasattr(a, 'size_box') and not hasattr(a, 'on_size_selected') and 'size_label' not in keys
                        and 'btn_set_size' not in keys and 'size_label' not in i18n.STRINGS
-                       and combos == [a.lang_box], str(combos)))
+                       and not combos and a.lang_box.winfo_manager() == 'pack'
+                       and a.hotkey_btn.winfo_manager() == 'pack', str(combos)))
+        a.capture_hotkey()
+        class E:
+            keysym = 'F10'
+            state = 0
+        a.on_hotkey_key(E())
+        check(results, 'đổi phím tắt qua nút Phím tắt dừng -> cập nhật cfg và nút Dừng',
+              lambda: (a.cfg.stop_hotkey == 'f10' and a.stop_btn.cget('text') == 'Stop (F10)'
+                       and a.hotkey_btn.cget('text') == 'F10',
+                       f'{a.cfg.stop_hotkey} | {a.stop_btn.cget("text")}'))
         calls = []
         a.window.minimized = lambda: False
         a.find_window = lambda: None

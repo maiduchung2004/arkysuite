@@ -1018,10 +1018,9 @@ class IconBar:
 
 class Expander:
     """Mục gập / mở (mặc định gập) trong một khung: dòng "▸ <chữ>", bấm để hiện / ẩn `body`. Tool tự đặt chữ cho
-    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm. `info`: việc của nút ⓘ (info_button) ngay sau chữ, vd
-    giải thích các tuỳ chọn bên trong (bấm ⓘ không gập / mở); `lang`: hàm trả về ngôn ngữ cho chú thích của nút đó."""
+    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm."""
 
-    def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame', info=None, lang=lambda: 'en'):
+    def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame'):
         self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
         self.head = ttk.Frame(parent, style=inner, cursor='hand2')
         self.head.pack(fill='x', pady=(skin.px(8), 0))
@@ -1029,9 +1028,6 @@ class Expander:
         self.arrow.pack(side='left')
         self.label = ttk.Label(self.head, style='Link.TLabel')
         self.label.pack(side='left', padx=(skin.px(4), 0))
-        self.info = info_button(self.head, skin, info, lang) if info else None
-        if self.info:
-            self.info.pack(side='left', padx=(skin.px(INFO_GAP), 0))
         self.body = ttk.Frame(parent, style=inner)
         for widget in (self.head, self.arrow, self.label):
             widget.bind('<Button-1>', lambda e: self.toggle())
@@ -1048,6 +1044,38 @@ class Expander:
         if self.opened:
             indent = self.arrow.winfo_reqwidth() + self.skin.px(4)
             self.body.pack(fill='x', after=self.head, pady=(self.skin.px(4), 0), padx=(indent, 0))
+        else:
+            self.body.pack_forget()
+
+
+class CollapsibleSection:
+    """Mục gập / mở dạng thẻ riêng ở cột trái: tiêu đề Section.TLabel bên trái, chevron bên phải, nội dung thẳng mép trái."""
+
+    def __init__(self, parent, skin, opened=False, on_toggle=None):
+        self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
+        self.frame = ttk.Frame(parent, style='Card.TFrame', padding=skin.pad(CARD_PAD))
+        self.frame.pack(fill='x', pady=(0, skin.px(CARD_GAP)))
+        self.head = ttk.Frame(self.frame, style='CardInner.TFrame', cursor='hand2')
+        self.head.pack(fill='x')
+        self.label = ttk.Label(self.head, style='Section.TLabel', cursor='hand2')
+        self.label.pack(side='left')
+        self.arrow = ttk.Label(self.head, style='Card.TLabel', cursor='hand2')
+        self.arrow.pack(side='right')
+        self.body = ttk.Frame(self.frame, style='CardInner.TFrame')
+        for widget in (self.head, self.label, self.arrow):
+            widget.bind('<Button-1>', lambda e: self.toggle())
+        self.show()
+
+    def toggle(self):
+        self.opened = not self.opened
+        self.show()
+        if self.on_toggle:
+            self.on_toggle(self.opened)
+
+    def show(self):
+        self.arrow.configure(image=self.skin.images['arrow_down' if self.opened else 'arrow_right'])
+        if self.opened:
+            self.body.pack(fill='x', after=self.head, pady=(self.skin.px(TITLE_GAP), 0))
         else:
             self.body.pack_forget()
 

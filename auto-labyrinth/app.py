@@ -22,7 +22,7 @@ from adb_game import detect_emulators, enable_bluestacks_adb
 from base_frame import BASE_H, BASE_W
 from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
-from hotkey import Hotkey, HotkeyTaken
+from hotkey import Hotkey, HotkeyTaken, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_instance, topmost_before
 from steam_window import auto_size
 
@@ -33,9 +33,10 @@ from usage_stats import record as record_usage
 from i18n import t
 from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
                   Recorder, Settings, read_history)
-from laby_ui_style import (PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
-                           dark_title_bar, flash_taskbar, mix, on_screen, play_sound, slide_switch)
-from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, TITLE_GAP, color_dropdown, theme_transition
+from laby_ui_style import (BTN_GAP, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
+                           CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
+                           flash_taskbar, info_button, mix, on_screen, play_sound, slide_switch)
+from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, color_dropdown, theme_transition
 
 APP_TITLE = 'Auto Labyrinth'
 FONT = 'Segoe UI'
@@ -72,6 +73,7 @@ class App:
         self.closing = False
         self.syncing_pin = False
         self.hotkey_handle = None
+        self.capturing_hotkey = False
         self.window_status = ('missing', None)
         self._action_state = None
         self.cfg = Settings.load()
@@ -168,23 +170,31 @@ class App:
                                                                f'{self.cfg.battle_timeout_min:g}', 0, decimal=True)
         self.build_camp_row(grid)
 
-        _, sec = self.section(left, 'sec_options')
+        head, sec = self.section(left, 'sec_options')
+        self.tap_help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root),
+                                        i18n.get_language)
+        self.tap_help_btn.pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
         self.add_switch(sec, 'opt_tracker', 'tracker', lock=False)
-        self.advanced = Expander(sec, self.skin, on_toggle=lambda _: self.fit_window())
+        self.add_check(sec, 'opt_tap_delay', 'tap_delay')
+        self.add_check(sec, 'opt_tap_offset', 'tap_offset')
+
+        self.advanced = CollapsibleSection(left, self.skin, on_toggle=lambda _: self.fit_window())
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
-        self.steam_adv, self.emu_adv, _ = self.emu.build_adv_frames(adv)
-        self.add_switch(adv, 'opt_tap_delay', 'tap_delay', pady=2)
-        self.add_switch(adv, 'opt_tap_offset', 'tap_offset', pady=2)
+        self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
+        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore')
+        self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', var=self.restore_var)
         row = ttk.Frame(adv, style='CardInner.TFrame')
-        if not self.hub:
-            row.pack(fill='x', pady=(6, 0))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'lang_label').pack(side='left')
-        self.lang_box = ttk.Combobox(row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
-                                     style='Card.TCombobox')
-        self.lang_box.current(list(i18n.LANGUAGES).index(self.cfg.language))
-        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.change_language())
-        self.lang_box.pack(side='right')
+        row.pack(fill='x', pady=(self.skin.px(4), 0))
+        self._tr(ttk.Label(row, style='Card.TLabel'), 'opt_hotkey').pack(side='left', padx=(0, self.skin.px(BTN_GAP)))
+        if not hotkey_ok(self.cfg.stop_hotkey):
+            self.cfg.stop_hotkey = 'f10'
+        self.hotkey_btn = ttk.Button(row, text=hotkey_text(self.cfg.stop_hotkey), width=16,
+                                     command=self.capture_hotkey, style='Card.TButton')
+        self.hotkey_btn.pack(side='right')
+        self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
+        self.hotkey_btn.bind('<FocusOut>', lambda e: self.end_hotkey_capture())
+        self._lockable.append((self.hotkey_btn, 'normal'))
 
         bottom = ttk.Frame(left)
         bottom.pack(side='bottom', fill='x', pady=(4, 0))
@@ -270,10 +280,7 @@ class App:
         self.render()
         self.write(t('hint'), 'info', stamp=False)
         self._showing_hint = True
-        try:
-            self.hotkey_handle = Hotkey(self.cfg.stop_hotkey, lambda: self.msgs.put(('stop', None, None)))
-        except (OSError, ValueError) as e:
-            self.write(t('err_hotkey', key=self.cfg.stop_hotkey, err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
+        self.setup_hotkey(self.cfg.stop_hotkey)
         self.render()
         self.advanced.toggle()
         self.advanced.toggle()
@@ -291,6 +298,14 @@ class App:
         self.bar.frame.pack(side='right')
         for button in self.bar.buttons.values():
             button.configure(takefocus=True)
+        lang_row = ttk.Frame(parent)
+        if not self.hub:
+            lang_row.pack(side='right', padx=(0, self.skin.px(LINK_GAP)))
+        self.lang_box = ttk.Combobox(lang_row, state='readonly', width=11, values=list(i18n.LANGUAGES.values()),
+                                     style='TCombobox')
+        self.lang_box.current(list(i18n.LANGUAGES).index(self.cfg.language))
+        self.lang_box.bind('<<ComboboxSelected>>', lambda e: self.change_language())
+        self.lang_box.pack(side='left')
 
     def _tr(self, widget, key, **kw):
         """Đặt chữ theo ngôn ngữ hiện tại và ghi nhớ để đổi khi đổi ngôn ngữ."""
@@ -311,12 +326,9 @@ class App:
         return head, content
 
     def help_button(self, head, title, message):
-        """Biểu tượng ⓘ nhỏ cạnh tiêu đề mục: xám nhạt, rê chuột thì màu nhấn + con trỏ bàn tay, bấm để xem giải thích."""
-        icon = ttk.Label(head, image=self.skin.images['info'], style='Card.TLabel', cursor='hand2')
-        icon.pack(side='left', padx=(5, 0))
-        icon.bind('<Enter>', lambda e: icon.config(image=self.skin.images['info_hover']))
-        icon.bind('<Leave>', lambda e: icon.config(image=self.skin.images['info']))
-        icon.bind('<Button-1>', lambda e: messagebox.showinfo(t(title), t(message), parent=self.root))
+        """Nút ⓘ (ui_style.info_button) cạnh tiêu đề mục: bấm để xem giải thích."""
+        info_button(head, self.skin, lambda: messagebox.showinfo(t(title), t(message), parent=self.root),
+                    i18n.get_language).pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
 
     def build_camp_row(self, parent):
         parent.rowconfigure(1, pad=6)
@@ -339,6 +351,20 @@ class App:
         var.trace_add('write', lambda *a: entry.config(style='TEntry'))
         self._lockable.append((entry, 'normal'))
         return var, entry
+
+    def add_check(self, parent, key, attr, pady=0, var=None):
+        """Ô tích gắn với self.cfg.<attr>: tích là lưu ngay, khoá khi đang chạy. Trả về biến."""
+        if var is None:
+            var = tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
+        check = self._tr(ttk.Checkbutton(parent, variable=var, style='TCheckbutton'), key)
+        check.pack(anchor='w', pady=(pady, 0))
+
+        def changed(*_):
+            setattr(self.cfg, attr, bool(var.get()))
+            self.save_settings(quiet=True)
+        var.trace_add('write', changed)
+        self._lockable.append((check, 'normal'))
+        return var
 
     def add_switch(self, parent, key, attr, lock=True, command=None, pady=0, **kw):
         """Công tắc gạt gắn với self.cfg.<attr>: bật / tắt là lưu ngay; `lock`: khoá khi đang chạy. Trả về biến."""
@@ -378,6 +404,8 @@ class App:
     def retranslate(self):
         for widget, key, kw in self._texts:
             widget.config(text=t(key, **kw))
+        if self.capturing_hotkey:
+            self.hotkey_btn.config(text=t('hotkey_press'))
         self.show_title()
         self.tabs.tab(0, text=t('tab_log'))
         self.tabs.tab(1, text=t('tab_history'))
@@ -826,7 +854,7 @@ class App:
         self.status_label.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
         pausing = bool(bot and bot.pause_requested and self.state == 'running')
         self.pause_btn.config(text=t('btn_resume' if pausing else 'btn_pause'))
-        stop_text = t('btn_stop', hotkey=self.cfg.stop_hotkey.upper()) if self.hotkey_handle else t('btn_stop_only')
+        stop_text = self.stop_text()
         self.stop_btn.configure(text=stop_text)
         if self.tracker:
             self.tr_stop.configure(text=stop_text)
@@ -856,6 +884,54 @@ class App:
             self.tr_morale.config(text=f'{t("card_morale")} {morale}')
             self.tr_time.config(text=duration(self.elapsed))
 
+    def setup_hotkey(self, name):
+        try:
+            handle = Hotkey(name, lambda: self.msgs.put(('stop', None, None)))
+            if self.hotkey_handle is not None:
+                self.hotkey_handle.remove()
+            self.hotkey_handle = handle
+            return True
+        except (OSError, ValueError) as e:
+            self.write(t('err_hotkey', key=hotkey_text(name), err=t('hotkey_taken') if isinstance(e, HotkeyTaken) else e), 'warn')
+            return False
+
+    def stop_text(self):
+        return t('btn_stop', hotkey=hotkey_text(self.cfg.stop_hotkey)) if self.hotkey_handle else t('btn_stop_only')
+
+    def capture_hotkey(self):
+        if self.capturing_hotkey:
+            return
+        self.capturing_hotkey = True
+        self.hotkey_btn.config(text=t('hotkey_press'))
+        self.hotkey_btn.focus_set()
+
+    def end_hotkey_capture(self):
+        self.capturing_hotkey = False
+        self.hotkey_btn.config(text=hotkey_text(self.cfg.stop_hotkey))
+
+    def on_hotkey_key(self, event):
+        if not self.capturing_hotkey:
+            return None
+        if event.keysym == 'Escape':
+            self.end_hotkey_capture()
+            return 'break'
+        name = hotkey_from_event(event.keysym, event.state)
+        if name is None:
+            return 'break'
+        if not name:
+            self.write(t('hotkey_unsupported'), 'warn')
+        elif not hotkey_ok(name):
+            self.write(t('hotkey_bad', hotkey=hotkey_text(name)), 'warn')
+        elif name != self.cfg.stop_hotkey and self.setup_hotkey(name):
+            self.cfg.stop_hotkey = name
+            self.save_settings(quiet=True)
+            self.stop_btn.configure(text=self.stop_text())
+            if self.tracker:
+                self.tr_stop.configure(text=self.stop_text())
+            self.write(t('hotkey_set', hotkey=hotkey_text(name)))
+        self.end_hotkey_capture()
+        return 'break'
+
     def show_tracker(self):
         """Ẩn cửa sổ chính, hiện thanh nhỏ luôn nằm trên cùng (trận, morale, thời gian, nút Dừng)."""
         if self.tracker or self.state not in ('running', 'stopping'):
@@ -878,7 +954,7 @@ class App:
         expand = ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton', command=self.hide_tracker)
         expand.pack(side='right', fill='y')
         self.tr_expand_tip = Tip(expand, t('tip_expand'))
-        stop_text = t('btn_stop', hotkey=self.cfg.stop_hotkey.upper()) if self.hotkey_handle else t('btn_stop_only')
+        stop_text = self.stop_text()
         self.tr_stop = ttk.Button(frame, text=stop_text, command=self.stop,
                                   style='Danger.TButton', state=self.stop_btn.cget('state'))
         self.tr_stop.pack(side='right', padx=(0, 6))
@@ -1073,6 +1149,7 @@ class App:
         if self.hotkey_handle:
             self.hotkey_handle.remove()
             self.hotkey_handle = None
+        self.capturing_hotkey = False
         try:
             self.save_settings(quiet=True)
         finally:

@@ -348,8 +348,18 @@ STRINGS = {
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
+    'opt_hotkey': {'en': 'Stop hotkey', 'vi': 'Phím tắt dừng'},
+    'hotkey_press': {'en': 'Press keys... (Esc: cancel)', 'vi': 'Nhấn phím... (Esc: huỷ)'},
+    'hotkey_bad': {
+        'en': 'Cannot use {hotkey} as the hotkey: it needs Ctrl or Alt, or must be F1-F24 / Scroll Lock.',
+        'vi': 'Không dùng được phím tắt {hotkey}: cần có Ctrl hoặc Alt, hoặc là F1-F24 / Scroll Lock.'},
+    'hotkey_unsupported': {
+        'en': 'This key cannot be used. Use Ctrl or Alt with a letter, digit, F1-F24, Insert, Delete, '
+              'Home, End, Page Up/Down, Space or `; or F1-F24 / Scroll Lock on its own.',
+        'vi': 'Phím này không dùng được. Hãy dùng Ctrl hoặc Alt cùng một chữ cái, chữ số, F1-F24, Insert, Delete, '
+              'Home, End, Page Up/Down, Space hoặc `; hoặc F1-F24 / Scroll Lock đứng một mình.'},
+    'hotkey_set': {'en': 'Stop hotkey changed to {hotkey}.', 'vi': 'Đã đổi phím tắt dừng thành {hotkey}.'},
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
-    'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'tip_sound_turn_off': {'en': 'Turn off sound alerts (run ended, waiting for you)', 'vi': 'Tắt âm báo (chạy xong, đang chờ bạn)'},
     'tip_sound_turn_on': {'en': 'Turn on sound alerts (run ended, waiting for you)', 'vi': 'Bật âm báo (chạy xong, đang chờ bạn)'},
     'tip_unpin': {'en': 'Stop keeping the game window on top', 'vi': 'Bỏ ghim cửa sổ game'},
