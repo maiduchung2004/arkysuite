@@ -24,6 +24,7 @@ import ctypes
 import gc
 import http.client
 import json
+import math
 import os
 import platform
 import re
@@ -41,7 +42,6 @@ import webbrowser
 import zipfile
 from ctypes import wintypes
 from tkinter import font as tkfont
-from tkinter import messagebox
 
 import numfmt
 import support
@@ -317,7 +317,7 @@ def settings_text(settings, keys, choices=None):
             lines.append(f'{key}: (not set)')
             continue
         value = settings[key]
-        if isinstance(value, bool) or (isinstance(value, (int, float)) and value == value):
+        if isinstance(value, bool) or (isinstance(value, (int, float)) and not math.isnan(value)):
             shown = json.dumps(value)
         elif isinstance(value, (str, int, float)) and key in choices and value in choices[key]:
             shown = str(value)

@@ -16,9 +16,13 @@ TIMEOUT = 1200
 
 
 def main(args):
+    quick = '--quick' in args
+    names = [a for a in args if a != '--quick']
     files = sorted(glob.glob(os.path.join(HERE, 'test_*.py')))
-    if args:
-        files = [f for f in files if any(a in os.path.basename(f) for a in args)]
+    if quick:
+        files = [f for f in files if os.path.basename(f) != 'test_loop.py']
+    if names:
+        files = [f for f in files if any(a in os.path.basename(f) for a in names)]
     if not files:
         print('no test file matches', args)
         return False
