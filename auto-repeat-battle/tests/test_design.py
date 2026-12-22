@@ -12,7 +12,7 @@ import _common
 from _common import SOUNDS, report
 import arb  # noqa: E402
 from i18n import STRINGS, t  # noqa: E402
-from ui_style import BTN_GAP, PALETTES, mix  # noqa: E402
+from ui_style import PALETTES, mix  # noqa: E402
 
 app = _common.setup_app()
 

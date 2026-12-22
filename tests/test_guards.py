@@ -6,6 +6,7 @@ calib "966x543") không tính. Bản Kotlin của chốt này nằm ở android/
 chỉ android/ đổi. Chạy cùng bộ test hub: python tests\\run_tests.py."""
 import io
 import os
+import re
 import subprocess
 import tokenize
 import unittest
@@ -62,6 +63,79 @@ class OldBaseLiteralTest(unittest.TestCase):
                       if f'{rel.replace(os.sep, "/")}:{line}' not in ALLOWED]
         self.assertEqual(found, [], 'old base frame 966x543 numbers in code (use BASE_W / BASE_H, or list the line in '
                                     'ALLOWED with the reason)')
+
+
+class AllToolsI18nParityTest(unittest.TestCase):
+    TOOLS = ('secret-shop', 'idle-forge', 'auto-repeat-battle', 'draft-helper', 'gear-check', 'auto-labyrinth')
+    PLACEHOLDER = re.compile(r'\{[a-zA-Z0-9_]+\}')
+
+    def test_en_vi_keys_and_placeholders_match(self):
+        import importlib.util
+        problems = []
+        for tool in self.TOOLS:
+            path = os.path.join(ROOT, tool, 'i18n.py')
+            spec = importlib.util.spec_from_file_location(f'i18n_{tool.replace("-", "_")}', path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            table = getattr(mod, 'STRINGS', None) or getattr(mod, 'TEXT', None) or getattr(mod, 'T', None)
+            if not isinstance(table, dict):
+                problems.append(f'{tool}/i18n.py: missing STRINGS dict')
+                continue
+            for key, entry in table.items():
+                if not isinstance(entry, dict):
+                    continue
+                if 'en' not in entry or 'vi' not in entry:
+                    problems.append(f'{tool}/i18n.py:{key}: missing en/vi')
+                    continue
+                p_en = set(self.PLACEHOLDER.findall(entry['en']))
+                p_vi = set(self.PLACEHOLDER.findall(entry['vi']))
+                if p_en != p_vi:
+                    problems.append(f'{tool}/i18n.py:{key}: placeholder mismatch {sorted(p_en)} vs {sorted(p_vi)}')
+        self.assertEqual(problems, [])
+
+
+class AdbTestGuardOrderTest(unittest.TestCase):
+    TOOLS = ('secret-shop', 'auto-repeat-battle', 'idle-forge')
+    ADB_MODS = ('adb_game', 'emu_capture', 'maatouch')
+    ADB_REF = re.compile(r'\b(adb_game|AdbGame|emu_capture|maatouch)\b')
+
+    def test_adb_tests_import_common_first(self):
+        import ast
+        problems = []
+        for tool in self.TOOLS:
+            tdir = os.path.join(ROOT, tool, 'tests')
+            if not os.path.isdir(tdir):
+                continue
+            for name in sorted(os.listdir(tdir)):
+                if not (name.startswith('test_') and name.endswith('.py')):
+                    continue
+                full = os.path.join(tdir, name)
+                with open(full, encoding='utf-8') as f:
+                    text = f.read()
+                if not self.ADB_REF.search(text):
+                    continue
+                tree = ast.parse(text, filename=full)
+                common_line = None
+                adb_line = None
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            top = alias.name.split('.')[0]
+                            if top == '_common' and (common_line is None or node.lineno < common_line):
+                                common_line = node.lineno
+                            if top in self.ADB_MODS and (adb_line is None or node.lineno < adb_line):
+                                adb_line = node.lineno
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        top = node.module.split('.')[0]
+                        if top == '_common' and (common_line is None or node.lineno < common_line):
+                            common_line = node.lineno
+                        if top in self.ADB_MODS and (adb_line is None or node.lineno < adb_line):
+                            adb_line = node.lineno
+                if common_line is None:
+                    problems.append(f'{tool}/tests/{name}: references ADB module without importing _common')
+                elif adb_line is not None and adb_line < common_line:
+                    problems.append(f'{tool}/tests/{name}: imports ADB module at line {adb_line} before _common at {common_line}')
+        self.assertEqual(problems, [])
 
 
 if __name__ == '__main__':

@@ -9,7 +9,6 @@ import queue
 import re
 import stat
 import sys
-import time
 import tkinter as tk
 import traceback
 from datetime import datetime
