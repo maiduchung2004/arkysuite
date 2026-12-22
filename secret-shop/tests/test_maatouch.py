@@ -13,15 +13,14 @@ import threading
 import time
 import zipfile
 
-from _common import report      # trước mọi thứ có thể chạm adb: _common thay adb_game.adb_open bằng hàm báo không có server
+from _common import report
 import adb_game  # noqa: I001
 import maatouch
 from _adb_fake import FakeAdbServer, fail, okay
 
 SERIAL = 'emulator-5554'
 PID = 4321
-GREETING = b'^ 10 1920 1080 255\n$ 255\n'          # như MaaTouch 1.1.0 (App.getGreeting): '$ 255' không phải pid
-# Lệnh dừng MaaTouch mà close() gửi, viết nguyên văn (không lấy từ maatouch.py): chỉ kill khi pid vẫn là MaaTouch
+GREETING = b'^ 10 1920 1080 255\n$ 255\n'
 KILL = "tr '\\0' ' ' </proc/%d/cmdline | grep -q com.shxyke.MaaTouch && kill %d" % (PID, PID)
 
 
@@ -51,8 +50,8 @@ class FakeDevice:
         self.parts, self.sync_fail, self.reset = parts, sync_fail, reset
         self.files, self.packets, self.mtime, self.quit = {}, [], None, False
         self.lines, self.raw, self.kills, self.starts = [], b'', [], 0
-        self.hangup = threading.Event()         # đặt -> MaaTouch giả "chết": đóng luồng (reset: đóng kiểu reset, RST)
-        self.ended = threading.Event()          # luồng MaaTouch đã đóng (bên gọi đóng, hoặc hangup)
+        self.hangup = threading.Event()
+        self.ended = threading.Event()
 
     def __call__(self, service, conn):
         if service == 'sync:':
@@ -93,11 +92,11 @@ class FakeDevice:
         self.starts += 1
         buf = b''
         try:
-            for i, part in enumerate(self.parts):       # gửi từng mảnh: dòng đầu có thể tới làm nhiều lần
+            for i, part in enumerate(self.parts):
                 if i:
                     time.sleep(0.01)
                 conn.sendall(part)
-            conn.settimeout(0.02)                       # sau mảnh cuối đọc ngay: thời điểm nhận lệnh đầu không bị trễ
+            conn.settimeout(0.02)
             while not self.hangup.is_set():
                 try:
                     data = conn.recv(4096)
@@ -111,7 +110,7 @@ class FakeDevice:
                 while b'\n' in buf:
                     line, buf = buf.split(b'\n', 1)
                     self.lines.append((now, line.decode()))
-            if self.reset:                              # đóng kiểu reset (Windows: linger bật, 0 giây -> RST thay vì FIN)
+            if self.reset:
                 conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('HH', 1, 0))
         finally:
             self.ended.set()
@@ -157,7 +156,7 @@ def died(reset=False, then=None):
         try:
             dev.hangup.set()
             dev.ended.wait(1)
-            time.sleep(0.05)                        # FIN / RST tới nơi
+            time.sleep(0.05)
             out = then(touch) if then else None
         finally:
             touch.close()
@@ -186,7 +185,7 @@ def main():
         return False
     results, pushes, state = [], [], {'fail': False}
 
-    def fake_run_adb(adb, *args, timeout=10, binary=False):        # không bao giờ chạy adb.exe thật
+    def fake_run_adb(adb, *args, timeout=10, binary=False):
         pushes.append((adb, *args))
         if state['fail']:
             raise adb_game.AdbError('adb push failed')
@@ -194,7 +193,6 @@ def main():
     real_run = adb_game.run_adb
     adb_game.run_adb = fake_run_adb
     try:
-        # 1. file đi kèm: zip có classes.dex chứa lớp khởi chạy, giấy phép Apache 2.0, README ghi đúng SHA-256
         folder = os.path.dirname(maatouch.LOCAL)
         with open(maatouch.LOCAL, 'rb') as f:
             bundled = f.read()
@@ -211,7 +209,6 @@ def main():
                         and 'Apache License' in lic and 'Version 2.0, January 2004' in lic and digest in readme,
                         f'{len(bundled)} byte, {digest[:16]}'))
 
-        # 2. mở: đẩy file qua sync: (đúng từng byte), chạy MaaTouch, dòng đầu tới làm nhiều mảnh, có 'v 1' / dòng lạ trước
         dev = FakeDevice(parts=(b'pid %d\nv 1\nWARNING: linker: unused DT entry\n^ 10 19' % PID, b'20 1080 255\n$ 2', b'55\n'))
 
         def run(srv):
@@ -232,7 +229,6 @@ def main():
                         "'$ 255' của MaaTouch)", pid == PID and size == (1920, 1080) and dev.kills == [KILL],
                         f'pid {pid}, size {size}, kills {dev.kills}'))
 
-        # 3. file lớn: gói DATA tối đa 64 KiB, ghép lại đúng
         blob = os.urandom(200_000)
         dev = FakeDevice()
         with tempfile.TemporaryDirectory() as tmp:
@@ -244,7 +240,6 @@ def main():
                         dev.packets == [65536, 65536, 65536, 200_000 - 3 * 65536]
                         and dev.files.get('/data/local/tmp/big', (b'',))[0] == blob, str(dev.packets)))
 
-        # 4. sync: bị từ chối -> adb push (adb.exe giả); không có adb -> AdbError; adb push cũng lỗi -> không chạy MaaTouch
         dev = FakeDevice(sync_fail=True)
 
         def run(srv):
@@ -270,8 +265,6 @@ def main():
                         and len(pushes) == 2 and 'Read-only file system' in no_adb and started == 'adb push failed'
                         and dev.starts == 0, f'{no_adb} / {started}'))
 
-        # 4b. không có adb server (hàm chặn của _common) -> AdbServerDown, không mở adb.exe để đẩy file (MaaTouch cũng cần
-        #     server), nên lớp chặn của test đủ giữ máy thật an toàn
         pushes.clear()
         down = []
         for act in (lambda: maatouch.push(SERIAL, 'no-such-adb.exe'),
@@ -284,7 +277,6 @@ def main():
         results.append(('không có adb server -> đẩy file / mở MaaTouch báo AdbServerDown, không chạy adb push',
                         down == ['down', 'down'] and pushes == [], f'{down} {pushes}'))
 
-        # 5. MaaTouch báo cỡ màn hình khác cỡ ảnh chụp -> ValueError, đóng luồng, dừng MaaTouch
         dev = FakeDevice(parts=(b'pid %d\n^ 10 1080 1920 255\n$ 255\n' % PID,))
 
         def run(srv):
@@ -298,8 +290,6 @@ def main():
                         got.startswith('MaaTouch: screen 1080x1920') and dev.ended.wait(1) and dev.kills == [KILL],
                         f'{got}; kills {dev.kills}'))
 
-        # 6. không có dòng đầu trong thời hạn -> AdbError, đóng luồng, dừng MaaTouch; luồng đóng trước dòng đầu -> AdbError
-        #    kèm dòng máy in ra, không kill (chưa biết pid)
         dev = FakeDevice(parts=(b'pid %d\nv 1\n' % PID,))
 
         def run(srv):
@@ -326,7 +316,6 @@ def main():
                         and aborted == 'MaaTouch: stream closed (Aborted)' and dead.kills == [],
                         f'{late} ({spent:.2f}s); {aborted}'))
 
-        # 7. bấm: đúng từng byte, giữ đúng thời gian, kẹp trong màn hình, trả về khi đã gửi lệnh nhả
         dev = FakeDevice()
 
         def run(srv):
@@ -353,8 +342,6 @@ def main():
                         and t1 - t0 >= 0.12 and times[0 if len(times) < 8 else 6] <= t1 + 0.05,
                         f'{holds[1] * 1000:.1f} ms, tap() {(t1 - t0) * 1000:.0f} ms'))
 
-        # 8. vuốt: chạm điểm đầu, di theo thời gian thật (~10 ms một lần, toạ độ đi một chiều), lần di cuối đúng điểm cuối,
-        #    nhả ngay; tổng ~ms. ms = 0 -> chạm, di tới điểm cuối, nhả
         dev = FakeDevice()
 
         def run(srv):
@@ -391,7 +378,6 @@ def main():
         results.append(('vuốt 0 ms -> chạm, di tới điểm cuối, nhả', quick == ['d 0 10 10 255', 'c', 'm 0 50 50 255', 'c',
                                                                        'u 0', 'c'], str(quick)))
 
-        # 8b. kéo có giữ (Idle Forge kéo ngang danh sách thẻ): di tới điểm cuối, giữ yên `hold` giây rồi mới nhả
         dev = FakeDevice()
 
         def run(srv):
@@ -409,12 +395,11 @@ def main():
         texts = [ln for _, ln in lines]
         results.append(('kéo có giữ 0,15 s: di cuối đúng điểm cuối, nhả sau >= 150 ms, mỗi lệnh có c, swipe() trả về sau '
                         'khi nhả', len(cmds) >= 3 and cmds[0][1] == 'd 0 700 250 255' and cmds[-2][1] == 'm 0 300 250 255'
-                        and cmds[-1][1] == 'u 0' and cmds[-1][0] - cmds[-2][0] >= 0.14     # giờ nhận ở máy giả: lệch ~ms
+                        and cmds[-1][1] == 'u 0' and cmds[-1][0] - cmds[-2][0] >= 0.14
                         and texts[1::2] == ['c'] * (len(texts) // 2) and 0.25 <= spent <= 0.4,
                         f'giữ {(cmds[-1][0] - cmds[-2][0]) * 1000:.0f} ms, swipe() {spent * 1000:.0f} ms' if len(cmds) >= 2
                         else str(texts[:6])))
 
-        # 9. hai luồng cùng bấm: mỗi lần bấm liền một khối (chạm, c, nhả, c), không xen lệnh của nhau
         dev = FakeDevice()
 
         def run(srv):
@@ -438,7 +423,6 @@ def main():
                         and blocks.count(['d 0 100 100 255', 'c', 'u 0', 'c']) == 15
                         and blocks.count(['d 0 200 200 255', 'c', 'u 0', 'c']) == 15, f'{len(got)} dòng'))
 
-        # 10. MaaTouch chết / luồng đóng giữa chừng -> lần bấm / vuốt sau báo AdbError, không mở lại, không gửi lại
         dev = FakeDevice()
 
         def run(srv):
@@ -465,8 +449,6 @@ def main():
                         and reqs.count('sync:') == 1 and [ln for _, ln in dev.lines] == ['d 0 10 10 255', 'c', 'u 0', 'c'],
                         str(errors)))
 
-        # 11. đóng: hai lần không lỗi, đóng luồng, kill <pid> đúng một lần; bấm sau khi đóng -> AdbError. adb server đã tắt
-        #     lúc đóng (kill không tới được) -> vẫn không lỗi
         dev = FakeDevice()
 
         def run(srv):
@@ -483,7 +465,7 @@ def main():
         dev2 = FakeDevice()
         touch = on_device(dev2, lambda srv: start())
         try:
-            touch.close()               # adb_open lúc này là hàm chặn của _common: kill báo AdbServerDown, bỏ qua
+            touch.close()
             quiet = dev2.ended.wait(1) and dev2.kills == []
         except Exception as e:
             quiet = repr(e)
@@ -492,7 +474,6 @@ def main():
                         and reqs.count('exec:' + KILL) == 1 and after == 'MaaTouch: closed' and quiet is True,
                         f'kills {dev.kills}, {after}, {quiet}'))
 
-        # 12. đóng khi luồng khác đang vuốt -> lần vuốt dừng ngay (AdbError), đóng không phải chờ hết lần vuốt
         dev = FakeDevice()
 
         def run(srv):
@@ -519,8 +500,6 @@ def main():
                         out.get('swipe', '').startswith('MaaTouch:') and spent < 0.5 and stop < 0.5
                         and dev.kills == [KILL], f'{out.get("swipe")}; close {spent * 1000:.0f} ms'))
 
-        # 13. hỏng trước khi gửi được gì của lần bấm / vuốt -> TouchNotSent (bấm bằng input thay thế là an toàn): đối tượng
-        #     đã đóng; luồng đã đóng (MaaTouch thoát: FIN) / bị reset (RST) trước lần bấm. Không gì của lần đó tới máy
         dev = FakeDevice()
 
         def run(srv):
@@ -537,8 +516,6 @@ def main():
                         and len(rst) == 2 and all(a.startswith('TouchNotSent: MaaTouch: ') for a in rst)
                         and dev.lines == fin_dev.lines == rst_dev.lines == [], f'{closed[0]} / {fin[0]} / {rst[0]}'))
 
-        # 14. hỏng từ lần ghi đầu trở đi (lúc kiểm tra luồng vẫn tốt) -> AdbError thường, không phải TouchNotSent: lần bấm có
-        #     thể đã tới game, không được bấm lại bằng input. Lần ghi đầu lỗi; đóng lúc đang giữ ngón (đã gửi lệnh chạm)
         dev = FakeDevice()
 
         def run(srv):
@@ -571,16 +548,12 @@ def main():
                         and mid.startswith('AdbError: MaaTouch: ') and [ln for _, ln in dev.lines] == ['d 0 10 10 255', 'c'],
                         f'{first[0]} / {mid}'))
 
-        # 15. đóng khi luồng đã chết (MaaTouch đã thoát: FIN; luồng bị reset: RST) -> không gửi lệnh dừng nào: pid của
-        #     MaaTouch đã thoát có thể đã thuộc tiến trình khác (system_server, game...)
         _, fin_execs, fin_dev = died()
         _, rst_execs, rst_dev = died(reset=True)
         results.append(('đóng khi luồng đã chết (FIN / RST) -> không gửi lệnh dừng nào (pid có thể thuộc tiến trình khác)',
                         fin_execs == rst_execs == ['exec:' + maatouch.COMMAND] and fin_dev.kills == rst_dev.kills == [],
                         f'{fin_execs[1:]} {rst_execs[1:]}'))
 
-        # 16. đóng khi luồng còn sống (không có gì để đọc; MaaTouch in thêm một dòng chưa đọc) -> đúng một lệnh dừng, đúng
-        #     nguyên văn: kill chỉ khi cmdline của pid (NUL đổi thành dấu cách) có com.shxyke.MaaTouch
         dev = FakeDevice()
 
         def run(srv):

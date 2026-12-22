@@ -10,15 +10,9 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/**
- * The converted Secret Shop templates (SPEC.md 3), loaded from the classpath folder /secretshop/ (Java resources of
- * :core: works in JVM tests and on Android). [load] checks every md5 against manifest.json, so a stale conversion
- * fails loudly.
- */
 class ShopAssets(
     val items: Map<Item, Img>, val coin: Img, val resGold: Img, val resStone: Img, val shopMark: Img,
     val buyPopup: Img, val refreshPopup: Img, val connRetry: Img,
-    /** 96 %, 100 %, 104 % (pre-scaled with cv2 INTER_AREA by tools/export_fixtures.py). */
     val popupItems: Map<Item, List<Img>>,
     val digits: KnnSamples, val glyphs: GlyphTemplates,
 ) {
@@ -26,7 +20,6 @@ class ShopAssets(
         const val ROOT = "/secretshop/"
         val POPUP_SCALES = listOf("096", "100", "104")
 
-        /** Loaded once per process (the assets never change at run time). */
         val shared: ShopAssets by lazy { load() }
 
         fun load(): ShopAssets {

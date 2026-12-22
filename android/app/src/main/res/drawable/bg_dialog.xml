@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Every AlertDialog's window (themes.xml ThemeOverlay.Arkysuite.Dialog): the card colour of the palette with the
-     card border, 28 dp corners (M3 dialog), 16 dp from the screen edges. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:insetLeft="16dp"
     android:insetTop="16dp"

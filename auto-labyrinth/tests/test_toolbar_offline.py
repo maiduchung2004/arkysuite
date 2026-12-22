@@ -55,7 +55,6 @@ def widget_namespace():
 def fake_iconbar(support):
     path = ROOT / 'shared' / 'ui_style.py'
     tree = parsed(path)
-    # IconBar reads the module's gap constants (BAR_GAP, LINK_GAP ...): take every literal constant from ui_style.
     namespace = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
                  if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                  and node.targets[0].id.isupper() and isinstance(node.value, ast.Constant)}
@@ -76,7 +75,6 @@ class ToolbarTests(unittest.TestCase):
     def verify_mode(self, embedded):
         support = SimpleNamespace(open_repo=Mock(), support_menu=Mock(), report_menu=Mock(),
                                   text=Mock(return_value='Link'))
-        # A mock menu returns the real callback so both report choices can be exercised.
         support.report_menu.side_effect = lambda button, colors, lang, cb: cb
         report = SimpleNamespace(open_report=Mock(), latest_known=Mock())
         app_tree = parsed(APP)

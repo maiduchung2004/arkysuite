@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- English (default). Keys = SPEC.md 5.8; wording from secret-shop/i18n.py where the meaning is the same.
-     Every argument is a pre-formatted string (numbers through NumFmt: 35,382 and 4.2%). -->
 <resources>
     <string name="app_name" translatable="false">Arkysuite</string>
     <string name="tool_secret_shop">Secret Shop</string>
     <string name="panel_title">Arkysuite · Secret Shop</string>
 
-    <!-- kept from i18n.py -->
     <string name="gold">Gold</string>
     <string name="skystone">Skystone</string>
     <string name="err_resource_low">%1$s is now %2$s, lower than the expected %3$s (unexpected deduction?). Screenshot: %4$s</string>
@@ -32,7 +29,6 @@
     <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then trying again.</string>
     <string name="log_reconnected">The game reconnected.</string>
     <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); tapped to reconnect but no result came back. Check the shop before starting again. %1$s</string>
-    <!-- A run's summary in parts: one line each under Open floating panel, joined with " · " (+ the running time) in the log -->
     <string name="summary_refreshes_skystone_gold">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold</string>
     <string name="summary_covenant_mystic_friendship">Covenant\u00A0%1$s · Mystic\u00A0%2$s · Friendship\u00A0%3$s</string>
     <string name="stop_user">Stopped by user.</string>
@@ -71,7 +67,6 @@
     <string name="msg_no_limit">No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?</string>
     <string name="hist_empty">No runs yet. When a run ends, its result shows here.</string>
 
-    <!-- new for Android -->
     <string name="risk_title">Before you start</string>
     <string name="risk_short">Unofficial tool. Automating the game may break Smilegate\'s terms. Use at your own risk.</string>
     <string name="risk_body">Arkysuite is made by a player. It is <b>not made or approved by Smilegate</b>.\n\n• Automating Epic Seven may break the game\'s terms of service. <b>Your account may be suspended or permanently banned.</b>\n• Arkysuite taps at a normal human pace (random tap timing and position are optional, off by default) and stops on anything unexpected.\n• It uses the network to check GitHub for updates, and only sends usage statistics if you turn that option on.\n\n<b>None of this makes the tool undetectable or protects your account.</b></string>
@@ -81,8 +76,6 @@
     <string name="err_game_not_on_top">Epic Seven is no longer in front (another app, the notification shade or a dialog opened) - stopped without tapping.</string>
     <string name="err_game_no_signal">No signal from the game yet: switch away from the game and open it again, then press Start - stopped without tapping.</string>
     <string name="log_gate_blocked">Foreground check saw: %1$s</string>
-    <!-- ForegroundGate.NO_SIGNAL: the argument of log_gate_blocked / wait_forge_game while the accessibility
-         service has seen no window yet (e.g. after a reinstall). -->
     <string name="hint_no_signal_from_game">no signal from the game yet, switch away from the game and open it again</string>
     <string name="err_capture_stopped">Screen capture was stopped (by Android or the lock screen).</string>
     <string name="err_screen_off">The screen turned off - stopped.</string>
@@ -113,10 +106,8 @@
     <string name="btn_share_diag">Share last run</string>
     <string name="btn_delete_diag">Delete diagnostics</string>
 
-    <!-- app screens -->
     <string name="onb_title_overlay">Display over other apps</string>
     <string name="onb_title_a11y">Turn on Accessibility</string>
-    <!-- Accessibility guide (onboarding): step cards and the labels inside the drawn phone screens -->
     <string name="guide_step_try_title">Try to turn on Arkysuite</string>
     <string name="guide_step_try_body">Open <b>Accessibility</b> → <b>Downloaded apps</b> → <b>Arkysuite</b> and tap the switch. If \"<b>Restricted setting</b>\" shows, tap <b>OK</b>.</string>
     <string name="guide_step_unblock_title">Unblock it</string>
@@ -194,7 +185,6 @@
     <string name="msg_starting">Preparing...</string>
     <string name="onb_finish">All set. Tap Open floating panel, allow screen sharing, open the screen of the selected tool in the game, then tap Start on the floating panel.</string>
 
-    <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Shop</string>
     <string name="tab_log">Log</string>
     <string name="tab_history">History</string>
@@ -214,7 +204,6 @@
     <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
-    <!-- Support: same words as the PC Support button (shared/support.py) -->
     <string name="menu_support">Support Arkysuite</string>
     <string name="support_qr_hint">Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!</string>
     <string name="btn_close">Close</string>
@@ -223,7 +212,6 @@
     <string name="update_up_to_date">You have the latest version (%1$s)</string>
     <string name="update_failed">Could not check for updates. Open the download page instead?</string>
     <string name="btn_download">Download</string>
-    <!-- Report a problem / Send feedback, sent in the app (specs/SPEC_FEEDBACK.md, same words as PC) -->
     <string name="tab_report_problem">Report a problem</string>
     <string name="tab_send_feedback">Send feedback</string>
     <string name="msg_report_old_version">You have version %1$s; version %2$s is out. Please update first: the problem may already be fixed.</string>
@@ -275,19 +263,16 @@
     <string name="log_empty">No logs yet. Start a run to see live activity here.</string>
     <string name="btn_copy_log">Copy log</string>
     <string name="log_copied">Log copied.</string>
-    <!-- Log tab: a run opened from a History card; %1$s = its start "dd/MM HH:mm" (as on the card) -->
     <string name="log_viewing_run">Run of %1$s</string>
     <string name="btn_latest_run">Latest run</string>
     <string name="btn_share_run">Share this run</string>
     <string name="hist_view_log">View log</string>
-    <!-- %1$s = RunFiles.LOG_KEEP_RUNS -->
     <string name="log_run_deleted">This run\'s log was deleted (only the last %1$s runs are kept).</string>
     <string name="btn_clear_history">Clear history</string>
     <string name="msg_clear_history">Delete the run history of this tool?</string>
     <string name="history_cleared">History cleared.</string>
     <string name="btn_start_short">Start</string>
 
-    <!-- Graceful stop, panel, updates -->
     <string name="btn_stop_now">Stop now</string>
     <string name="status_stopping_round">Finishing this round...</string>
     <string name="log_stop_after_round">Stop pressed: finishing this round (scroll and buy), then stopping without refreshing. Press Stop again to stop now.</string>
@@ -296,8 +281,6 @@
     <string name="update_install_note">Play Protect blocked the install? Tap Install help.</string>
     <string name="btn_install_help">Install help</string>
     <string name="install_help_url">https://github.com/maiduchung2004/arkysuite#app-blocked-to-protect-your-device</string>
-    <!-- Idle Forge (IdleForgeBot, SPEC 11). Wording from idle-forge/i18n.py ("click" becomes "tap"); event and button
-         names stay English as in the game. Arguments starting with '@' are resolved by Strings.byKey. -->
     <string name="tool_idle_forge" translatable="false">Artena\'s Idle Forge</string>
     <string name="panel_title_forge">Arkysuite · Artena\'s Idle Forge</string>
     <string name="tab_forge">Forge</string>
@@ -435,7 +418,6 @@
     <string name="log_forge_job_missions">missions</string>
     <string name="log_forge_job_requests">requests</string>
     <string name="log_forge_job_none">nothing (every task is off)</string>
-    <!-- UX round 12/12: result notifications, delete diagnostics confirm, settings autosave -->
     <string name="notif_channel_done">Run finished</string>
     <string name="notif_channel_error">Stopped by an error</string>
     <string name="notif_done_title">Run finished</string>
@@ -444,14 +426,12 @@
     <string name="btn_delete">Delete</string>
     <string name="hint_autosave">Changes are saved by themselves.</string>
     <string name="err_field_focus">Fix the highlighted field first.</string>
-    <!-- 12/12: per-field errors and the panel's no-limit confirmation -->
     <string name="err_count">Numbers only, or leave blank.</string>
     <string name="err_check_every">A number of seconds, at least 3.</string>
     <string name="err_minutes">A number of minutes, or blank for no limit.</string>
     <string name="err_sell_at">A whole number of items, or blank.</string>
     <string name="msg_no_limit_panel">No refresh limit is set: the tool may continue to spend Skystone until the run ends. Tap Start again to run anyway.</string>
 
-    <!-- Auto Repeat Battle (BattleBot) -->
     <string name="tool_repeat_battle" translatable="false">Auto Repeat Battle</string>
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Battle</string>

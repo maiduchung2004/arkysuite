@@ -16,8 +16,8 @@ import numpy as np
 from adb_game import AdbError, AdbGame
 from base_frame import BASE_H, BASE_W
 
-MAX_CONTENT_W = 1184       # chiều rộng nội dung tối đa của E7 ở chiều cao 540 (~2368x1080); rộng hơn có viền 2 bên
-RATIO_TOL = 0.02           # lệch tỉ lệ khung dưới mức này vẫn coi là 16:9
+MAX_CONTENT_W = 1184
+RATIO_TOL = 0.02
 
 
 def to_base(img):

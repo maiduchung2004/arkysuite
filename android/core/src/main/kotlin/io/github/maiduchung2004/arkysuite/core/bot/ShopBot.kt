@@ -10,28 +10,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.random.Random
 
-/**
- * Port of e7bot.ShopBot (adb branch) with the Android safety rules of SPEC 1.7.1 - 1.7.3:
- * - a fresh frame, the foreground gate and the screen check before every gesture;
- * - tap delay, hold and position from [TapPlan] (random delay / offset are off by default: no delay, 45 ms hold,
- *   button centre; the user can turn them on);
- * - one-shot confirm taps (never re-tapped);
- * - balance proof: a buy counts as proved only when gold drops by the price, a refresh only when Skystone drops by 3;
- *   anything else stops the run with a diagnostic frame.
- *
- * [noLimitConfirmed] = the user confirmed the msg_no_limit dialog (required when [limits] has no refresh cap).
- *
- * Stopping: [stop] is graceful - the round in progress (a round starts at [run] and again at every refresh Confirm
- * tap) is finished, i.e. both ends of the list are scanned and every allowed target is bought, then the run ends
- * instead of refreshing; an open refresh popup that was not confirmed is cancelled. Before the first scan a graceful
- * stop ends the run at once. [stopNow] is immediate (an unconfirmed buy or refresh popup is cancelled, scrolling and
- * waiting end at once). A confirm tap that was sent is always counted, unless the popup is still open
- * after SERVER_TIMEOUT (BUY/REFRESH_POPUP_STUCK, marked unverified). Both end with [StopReason.USER].
- *
- * Stop reasons come back from [run]; their message arguments are in [stopArgs] (pre-formatted strings for the string
- * resource [StopReason.key]) and the diagnostic frame in [stopDiagPath]. For [StopReason.CONNECTION] the arguments
- * are the inner reason key (err_buy_unverified / err_refresh_unverified) followed by that reason's arguments.
- */
 class ShopBot(
     val io: BotIO,
     val vision: ShopVision,
@@ -54,18 +32,14 @@ class ShopBot(
 
     @Volatile private var gracefulFlag = false
     @Volatile private var nowFlag = false
-    /** True once the first scan began: from then on a graceful stop waits for the end of the round. */
     @Volatile private var roundsStarted = false
     private var stopLogged = false
     private val plan = TapPlan(vision.layout, random, randomDelay, randomOffset)
-    /** Value expected after the last verified action, index 0 = gold, 1 = Skystone (e7bot self.expected). */
     private val expected = arrayOfNulls<Long>(2)
-    /** End of the list the game is known to show (e7bot self._list_end); null = not sure. */
     private var listEnd: ListPos? = null
     private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
 
-    /** Number of gestures sent to the Tapper (for logs and tests). */
     var gestures = 0
         private set
 
@@ -74,33 +48,26 @@ class ShopBot(
     private enum class Kind(val key: String) { BUY("buy"), REFRESH("refresh") }
     private enum class Confirm { CLOSED, OPEN, SKIPPED }
 
-    /** A graceful or an immediate stop was requested. */
     val stopRequested: Boolean get() = gracefulFlag || nowFlag
 
-    /** An immediate stop was requested. */
     val stoppingNow: Boolean get() = nowFlag
 
-    /** Graceful stop: finish the round in progress, then stop instead of refreshing (any thread). */
     fun stop() {
         gracefulFlag = true
     }
 
-    /** Immediate stop (any thread). */
     fun stopNow() {
         nowFlag = true
     }
 
-    /** Whether the bot must stop at once: an immediate stop, or any stop before the first scan began. */
     private fun haltNow(): Boolean = nowFlag || (gracefulFlag && !roundsStarted)
 
-    /** Logs log_stop_after_round once, on the bot thread, when a graceful stop is first seen during the rounds. */
     private fun noticeStop() {
         if (stopLogged || !roundsStarted || !gracefulFlag || nowFlag) return
         stopLogged = true
         log("log_stop_after_round", level = Level.WARN)
     }
 
-    // ------------------------------------------------------------------ utilities
     private fun now() = io.clock.nowMs()
 
     private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
@@ -114,7 +81,6 @@ class ShopBot(
         if (ms > 0) io.sleeper.sleep(ms)
     }
 
-    /** e7bot nap 626-633, adb branch: the grab already took part of the interval. */
     private fun nap(interval: Long) = sleep(interval - lastGrabMs)
 
     private fun save(img: Img?, tag: String): String = io.diag.save(img, tag) ?: ""
@@ -126,8 +92,6 @@ class ShopBot(
         if (which == 0) stats.gold = v else stats.skystone = v
     }
 
-    // ------------------------------------------------------------------ frames and user touches
-    /** e7bot grab 635-689: null frames are retried every 300 ms for up to 15 s. */
     private fun grab(timeout: Long = GRAB_TIMEOUT): Img {
         val deadline = now() + timeout
         var warned = false
@@ -145,12 +109,11 @@ class ShopBot(
             warned = true
             if (haltNow()) throw StopRequested()
             if (now() > deadline) throw BotError(StopReason.NO_CAPTURE)
-            listEnd = null          // no frame: the user may have used the game
+            listEnd = null
             sleep(GRAB_RETRY)
         }
     }
 
-    /** e7bot watch_pointer: a new user touch means the list may have moved. */
     private fun watchTouch() {
         val t = io.touch.lastUserTouchMs()
         if (t != null && t != lastTouchSeen) {
@@ -164,7 +127,6 @@ class ShopBot(
         return now() - t < POINTER_STILL
     }
 
-    /** e7bot wait_pointer 711-733: wait until the user stops touching; more than 10 s -> TOUCH_BUSY. */
     private fun waitPointer() {
         watchTouch()
         if (!touchBusy()) return
@@ -197,18 +159,12 @@ class ShopBot(
         }
     }
 
-    /**
-     * SPEC 5.5: the gate is shut by a late window event (the home screen as it stops behind the game, our own screen
-     * after it launched the game) while the game may be back in front. Only then: GAME_SEEN_FRAMES looks,
-     * GAME_SEEN_EVERY apart, must all show the shop under that same event; then the gate is reopened. Anything else
-     * (no such event, a newer event, a portrait or refused frame, not the shop) gives up at once: GAME_NOT_ON_TOP.
-     */
     private fun shopSeenUnderLateEvent(): Boolean {
         val token = io.gate.staleToken() ?: return false
         repeat(GAME_SEEN_FRAMES) {
             if (haltNow()) throw StopRequested()
             sleep(GAME_SEEN_EVERY)
-            if (io.gate.gameOnTop()) return true                 // the game's own event came meanwhile
+            if (io.gate.gameOnTop()) return true
             io.gate.requireService()
             if (io.gate.staleToken() != token) return false
             val img = try { io.frames.peek() } catch (e: BotError) { null } ?: return false
@@ -220,8 +176,6 @@ class ShopBot(
         return true
     }
 
-    // ------------------------------------------------------------------ gestures
-    /** Android ready(): wait for the user, then always a fresh frame, the gate and the screen check. */
     private fun ready(check: ((Img) -> Boolean)?) {
         waitPointer()
         val t0 = now()
@@ -236,7 +190,6 @@ class ShopBot(
         trace("ready grab=${grabMs}ms check=${now() - tCheck}ms")
     }
 
-    /** Base point -> device px, refusing points outside the content rect or inside the panel. */
     private fun toDevice(bx: Double, by: Double): Pair<Float, Float> {
         val g = io.frames.geometry ?: throw BotError(StopReason.TAP_FAILED)
         val d = g.toDevice(bx, by)
@@ -248,7 +201,6 @@ class ShopBot(
         return d
     }
 
-    /** e7bot click 763-777. Returns null when [beforeTap] said no (nothing sent). */
     private fun click(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?, beforeTap: (() -> Boolean)? = null): TapResult? {
         sleep(plan.delayMs())
         ready(check)
@@ -264,7 +216,6 @@ class ShopBot(
         return r
     }
 
-    /** A retryable tap (table 1.7.2): NOT_SENT -> re-check the screen and send once more; twice -> TAP_FAILED. */
     private fun tapRetryable(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?) {
         if (click(b, rowY, check) != TapResult.NOT_SENT) return
         trace("${b.name}: tap not sent, checking the screen and trying once more")
@@ -287,7 +238,6 @@ class ShopBot(
         throw BotError(StopReason.TAP_FAILED)
     }
 
-    /** e7bot wheel + adb_game 1046-1050: a swipe of 60 base px per notch (at most 5). */
     private fun wheel(notches: Int, durationMs: Long) {
         ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
@@ -298,15 +248,12 @@ class ShopBot(
         swipe(x, y0, y1, durationMs)
     }
 
-    /** e7bot drag + adb_game 1052-1063. */
     private fun drag(by0: Int, by1: Int) {
         ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
         swipe(plan.scrollJitter(lx), by0.toDouble(), by1.toDouble(), TapPlan.SWIPE_RETRY_MS)
     }
 
-    // ------------------------------------------------------------------ waiting
-    /** e7bot wait_stable 797-814 (50 ms interval > 1 frame at 30 fps so cached frames do not look calm). */
     private fun waitStable(timeout: Long = 4000, interval: Long = STABLE_POLL_MS): Img {
         val t0 = now()
         var prev: ShortArray? = null
@@ -335,8 +282,6 @@ class ShopBot(
         return img
     }
 
-    /** e7bot wait_for 816-824. [stoppable] = an immediate stop ends the wait; false around popups (a popup that opens
-     *  must still be cancelled, the wait after a confirm tap must still count it). */
     private fun waitFor(timeout: Long = 3000, interval: Long = POLL_MS, stoppable: Boolean = false,
                         cond: (Img) -> Boolean): Img? {
         val deadline = now() + timeout
@@ -349,7 +294,6 @@ class ShopBot(
         }
     }
 
-    /** e7bot wait_settled 1024-1040: the area around a button stops animating, optionally starting with [firstFrame]. */
     private fun waitSettled(point: Pair<Int, Int>, timeout: Long = 1500, interval: Long = SETTLE_POLL_MS,
                             firstFrame: Img? = null) {
         val t0 = now()
@@ -377,11 +321,6 @@ class ShopBot(
         trace("waitSettled timeout ${now() - t0}ms frames=$frames")
     }
 
-    // ------------------------------------------------------------------ gold / Skystone
-    /** e7bot read_steady: 3 equal non-null reads in a row, only while the shop shows. When [timeout] runs out with the
-     *  shop still under a banner that hides the top bar (Gold / Skystone icons not found, [ShopVision.resourceBoxes]
-     *  null), waits [BANNER_EXTEND_MS] more, once per call; icons found but the number unread or unsteady: no extra
-     *  wait. An immediate stop ends the read at once ([StopRequested]). */
     private fun readSteady(which: Int, first: Img? = null, timeout: Long = 4000): Long? {
         val t0 = now()
         var img = first
@@ -433,7 +372,6 @@ class ShopBot(
         return null
     }
 
-    /** e7bot baseline 858-871. A value below the expected one -> RESOURCE_LOW. Unreadable -> the expected value. */
     private fun baseline(which: Int, img: Img? = null): Long? {
         val exp = expected[which]
         if (img != null && exp != null && vision.isShop(img)) {
@@ -460,8 +398,6 @@ class ShopBot(
 
     private data class Result(val status: Status, val img: Img?, val value: Long?)
 
-    /** e7bot wait_result 873-944 (statuses ok / mismatch / unread / timeout / connection). Never re-taps a confirm
-     *  button; on a connection error it taps CONNECTION_TAP at most every 3 s. */
     private fun waitResult(which: Int, expected: Long, settledOk: (Img) -> Boolean, before: Long,
                            timeout: Long = SERVER_TIMEOUT, firstFrame: Img? = null): Result {
         var prev: ShortArray? = null
@@ -555,8 +491,6 @@ class ShopBot(
         return Result(if (lost) Status.CONNECTION else Status.TIMEOUT, img, last)
     }
 
-    // ------------------------------------------------------------------ limits
-    /** e7bot limit_before_refresh 947-956 with refreshCap. */
     private fun timeUp(): Boolean = limits.maxMinutes > 0 && stats.elapsedMs(io.clock) >= limits.maxMinutes * 60_000L
 
     private fun checkTimeLimit() {
@@ -575,7 +509,6 @@ class ShopBot(
         return null
     }
 
-    /** e7bot can_buy 958-968: (allowed, stop reason). */
     private fun canBuy(item: Item): Pair<Boolean, Stop?> {
         val cap = limits.maxFor(item)
         if (cap > 0 && (stats.bought[item] ?: 0) >= cap) return Pair(false, null)
@@ -584,8 +517,6 @@ class ShopBot(
         return Pair(true, null)
     }
 
-    // ------------------------------------------------------------------ actions
-    /** e7bot ensure_shop 971-976. */
     private fun ensureShop(timeout: Long = 10_000): Img {
         return waitFor(timeout, 250, stoppable = true, cond = vision::isShop) ?: run {
             val path = save(grab(), "not_shop")
@@ -593,7 +524,6 @@ class ShopBot(
         }
     }
 
-    /** e7bot click_until 978-992 (retryable taps only). Not cut by a stop: a popup it opens is closed by the caller. */
     private fun clickUntil(b: Button, rowY: Int = 0, attempts: Int = 2, timeout: Long = 3000, cond: (Img) -> Boolean): Img? {
         for (i in 0 until attempts) {
             if (i > 0) {
@@ -609,7 +539,6 @@ class ShopBot(
         return null
     }
 
-    /** e7bot wait_cover 994-1022: a covered shop after a tap (server wait / connection error). */
     private fun waitCover(cond: (Img) -> Boolean): Img? {
         val deadline = now() + CONNECTION_WAIT
         var lost = false
@@ -640,7 +569,6 @@ class ShopBot(
         return found
     }
 
-    /** e7bot close_popup 1042-1057 for retryable (cancel) buttons; works after a stop. True = the popup closed. */
     private fun closePopup(b: Button, isPopup: (Img) -> Boolean, attempts: Int = 3, timeout: Long = 2500): Boolean {
         repeat(attempts) {
             waitSettled(plan.point(b))
@@ -651,11 +579,6 @@ class ShopBot(
         return false
     }
 
-    /** A one-shot confirm (table 1.7.2): exactly one tap, then wait up to SERVER_TIMEOUT for the popup to close.
-     *  Returns the outcome and the first frame seen after the popup closed (for waitResult).
-     *  NOT_SENT -> TAP_FAILED (nothing spent); CANCELLED -> [count] (the game may have taken it), UNCERTAIN_*.
-     *  COMPLETED: if the wait for the popup to close throws (stop, capture lost), [count] runs before rethrowing;
-     *  otherwise the caller counts after the result. */
     private fun confirmOnce(b: Button, kind: Kind, isPopup: (Img) -> Boolean, check: (Img) -> Boolean,
                             beforeTap: () -> Boolean, name: String?, count: () -> Unit,
                             firstFrame: Img? = null): Pair<Confirm, Img?> {
@@ -689,7 +612,7 @@ class ShopBot(
             val outcome = if (!isPopup(last)) Confirm.CLOSED else Confirm.OPEN
             trace("confirmOnce ${b.name} waitClose=${now() - tClose}ms -> $outcome")
             return if (outcome == Confirm.CLOSED) Pair(Confirm.CLOSED, last) else Pair(Confirm.OPEN, null)
-        } catch (e: Throwable) {    // the tap reached the game: count it even if a stop or capture loss ends the wait
+        } catch (e: Throwable) {
             stats.unverified += 1
             count()
             if (e is StopRequested) log("log_stop_unconfirmed", level = Level.WARN)
@@ -697,7 +620,6 @@ class ShopBot(
         }
     }
 
-    /** e7bot scroll_list 1059-1114, adb branch (no confirming swipe). */
     private fun scrollList(toTop: Boolean, onArrive: ((Img) -> Img)?, start: Img?): Img {
         val want = if (toTop) ListPos.TOP else ListPos.BOTTOM
         val notches = if (toTop) MAX_NOTCHES else -MAX_NOTCHES
@@ -712,7 +634,7 @@ class ShopBot(
             if (seen == want && (swiped || listEnd == want)) {
                 if (onArrive != null) img = onArrive(img)
                 if (vision.listPosition(img) == want) return img
-                listEnd = null          // the list moved while buying: swipe back and scan again
+                listEnd = null
                 swiped = false
                 continue
             }
@@ -730,7 +652,6 @@ class ShopBot(
         throw BotError(if (toTop) StopReason.SCROLL_TOP else StopReason.SCROLL_BOTTOM, listOf(path), path)
     }
 
-    /** e7bot scan_and_buy 1116-1150. */
     private fun scanAndBuy(start: Img, boughtInRound: MutableSet<Item> = mutableSetOf()): Pair<Img, Stop?> {
         val t0 = now()
         var img = start
@@ -776,7 +697,6 @@ class ShopBot(
         return Pair(img, stop)
     }
 
-    /** e7bot available_rows 1161-1180: ([(score, buy y)] in stock, newest frame). */
     private fun availableRows(start: Img, item: Item, boughtRows: List<Int>,
                               boughtInRound: Set<Item> = emptySet()): Pair<List<Pair<Double, Int>>, Img> {
         var img = start
@@ -798,7 +718,6 @@ class ShopBot(
         return Pair(emptyList(), img)
     }
 
-    /** e7bot wait_restored 1182-1212: wait until the other rows look as before the buy. */
     private fun waitRestored(before: Img, start: Img, by: Int, bought: List<Int>): Img {
         var img = start
         val skip = listOf(by) + bought
@@ -817,7 +736,7 @@ class ShopBot(
                 }
                 return img
             }
-            if (haltNow()) throw StopRequested()     // the buy was already counted
+            if (haltNow()) throw StopRequested()
             if (now() - t0 > POST_BUY_SETTLE) {
                 val path = save(img, "after_buy")
                 trace("list not back to normal ${POST_BUY_SETTLE}ms after buying: Buy changed at $changed, " +
@@ -829,7 +748,6 @@ class ShopBot(
         }
     }
 
-    /** e7bot buy 1214-1263 with the one-shot confirm and the balance proof. */
     private fun buy(item: Item, by: Int, score: Double): Img {
         checkTimeLimit()
         val name = item.displayName
@@ -864,7 +782,6 @@ class ShopBot(
         }
         save(popup, "buy_${item.key}_popup")
 
-        // Android: an immediate stop while the buy popup is open -> Cancel, nothing spent (a graceful stop buys)
         val (outcome, afterPopup) = if (haltNow()) Pair(Confirm.SKIPPED, null) else
             confirmOnce(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() && !timeUp() }, name,
                 { countBuy(item) }, firstFrame = popup)
@@ -886,18 +803,17 @@ class ShopBot(
         try {
             img = confirm(Kind.BUY, 0, goldBefore, exp, { im -> !vision.buyAvailable(im, by) }, "buy_${item.key}", name,
                 firstFrame = afterPopup)
-        } catch (e: StopRequested) {        // Confirm was tapped: the game took the gold even if we did not see it
+        } catch (e: StopRequested) {
             stopped = true
             stats.unverified += 1
             log("log_stop_unconfirmed", level = Level.WARN)
-        } finally {                         // every outcome after the confirm tap counts the buy (SPEC 1.7.3)
+        } finally {
             countBuy(item)
         }
         if (stopped) throw StopRequested()
         return img!!
     }
 
-    /** Counts a buy whose Confirm tap reached the game (proved or not, SPEC 1.7.3). */
     private fun countBuy(item: Item) {
         stats.bought[item] = (stats.bought[item] ?: 0) + 1
         stats.goldSpent += item.price
@@ -905,14 +821,12 @@ class ShopBot(
         emit()
     }
 
-    /** Counts a refresh whose Confirm tap reached the game (proved or not, SPEC 1.7.3). */
     private fun countRefresh() {
         stats.refreshes += 1
         stats.skystoneSpent += REFRESH_COST
         emit()
     }
 
-    /** e7bot refresh 1265-1316 with the one-shot confirm and the balance proof. */
     private fun refresh(views: Map<ListPos, Img>): Img {
         val tPrep = now()
         val before = views.mapValues { vision.rowIcons(it.value) }
@@ -923,7 +837,7 @@ class ShopBot(
         val stoneBefore = stats.skystone ?: throw BotError(StopReason.UNREADABLE_BALANCE)
         views[ListPos.BOTTOM]?.let { save(it, "refresh_before") }
         trace("refresh prep=${now() - tPrep}ms")
-        if (stopRequested) throw StopRequested()     // a graceful stop never opens the refresh popup
+        if (stopRequested) throw StopRequested()
         checkTimeLimit()
         val popup = clickUntil(Button.REFRESH_BTN, cond = vision::isRefreshPopup) ?: run {
             val path = save(grab(), "refresh_no_popup")
@@ -932,7 +846,7 @@ class ShopBot(
         val (outcome, afterPopup) = if (stopRequested) Pair(Confirm.SKIPPED, null) else
             confirmOnce(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopup,
                 { !stopRequested && !timeUp() }, null, ::countRefresh, firstFrame = popup)
-        if (outcome == Confirm.SKIPPED) {      // any Stop before Confirm -> Cancel, no Skystone spent
+        if (outcome == Confirm.SKIPPED) {
             noticeStop()
             closePopup(Button.REFRESH_CANCEL, vision::isRefreshPopup)
             log("log_refresh_cancelled", level = Level.WARN)
@@ -945,7 +859,6 @@ class ShopBot(
             val path = save(grab(), "refresh_popup_stuck")
             throw BotError(StopReason.REFRESH_POPUP_STUCK, listOf(num(SERVER_TIMEOUT / 1000), path), path)
         }
-        // The game shows the new list from the top; trust that only while user touches are watched.
         listEnd = if (io.touch.active()) ListPos.TOP else null
         val exp = stoneBefore - REFRESH_COST
         var stopped = false
@@ -956,19 +869,18 @@ class ShopBot(
             stopped = true
             stats.unverified += 1
             log("log_stop_unconfirmed", level = Level.WARN)
-        } finally {                         // every outcome after the confirm tap counts the refresh
+        } finally {
             countRefresh()
         }
         if (stopped) throw StopRequested()
         return img!!
     }
 
-    /** e7bot confirm 1318-1336, Android rule: only "ok" passes; unread stops with UNCERTAIN_*. */
     private fun confirm(kind: Kind, which: Int, before: Long, exp: Long, settledOk: (Img) -> Boolean,
                         tag: String, name: String?, firstFrame: Img? = null): Img {
         val res = try {
             waitResult(which, exp, settledOk, before, firstFrame = firstFrame)
-        } catch (e: BotError) {             // e.g. GAME_NOT_ON_TOP / TAP_FAILED on a connection tap: not proved
+        } catch (e: BotError) {
             stats.unverified += 1
             emit()
             throw e
@@ -979,7 +891,6 @@ class ShopBot(
             expected[which] = res.value
             return res.img
         }
-        // not proved: counted (by the caller), marked unverified, the run stops with a diagnostic frame
         stats.unverified += 1
         setResource(which, if (res.status == Status.MISMATCH) res.value else null)
         emit()
@@ -1000,8 +911,6 @@ class ShopBot(
         throw BotError(innerReason, inner, path)
     }
 
-    // ------------------------------------------------------------------ main loop
-    /** Blocking; :app runs it on one dedicated thread. */
     fun run(): StopReason {
         stats.startMs = now()
         var reason = StopReason.USER
@@ -1012,7 +921,7 @@ class ShopBot(
                 throw BotError(StopReason.UNEXPECTED, listOf("no refresh or Skystone limit set and not confirmed"))
             }
             lastTouchSeen = io.touch.lastUserTouchMs()
-            grab()                                  // the geometry is known after the first frame
+            grab()
             if (io.frames.geometry == null) throw BotError(StopReason.TAP_FAILED)
             ensureShop()
             baseline(0)
@@ -1021,12 +930,11 @@ class ShopBot(
                 log("hint_unreadable", level = Level.WARN)
                 throw BotError(StopReason.UNREADABLE_BALANCE)
             }
-            if (stopRequested) throw StopRequested()  // stopped during startup: nothing scanned, nothing bought
+            if (stopRequested) throw StopRequested()
             roundsStarted = true
             log("log_started", listOf(num(stats.gold), num(stats.skystone)))
             emit()
             var img: Img? = null
-            // One round = scan and buy at the top and at the bottom, then refresh; a graceful stop ends before refresh.
             loop@ while (true) {
                 val roundStart = now()
                 var stop: Stop? = null
@@ -1043,7 +951,7 @@ class ShopBot(
                     views[if (toTop) ListPos.TOP else ListPos.BOTTOM] = img
                     stop = stop ?: reasons.firstOrNull { it != null }
                 }
-                if (stopRequested) {                    // the round is done: stop instead of refreshing
+                if (stopRequested) {
                     noticeStop()
                     throw StopRequested()
                 }
@@ -1072,7 +980,6 @@ class ShopBot(
             reason = StopReason.UNEXPECTED; args = listOf(e.toString())
             failed = true
         }
-        // GAME_NOT_ON_TOP / GAME_NO_SIGNAL: the recent frames may show another app; do not dump them
         if (failed && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
@@ -1098,16 +1005,13 @@ class ShopBot(
         const val POPUP_RECHECK = 1_000L
         const val GRAB_TIMEOUT = 15_000L
         const val GRAB_RETRY = 300L
-        /** Reopening a gate shut by a late window event (SPEC 5.5): frames in a row, and the time between them. */
         const val GAME_SEEN_FRAMES = 3
         const val GAME_SEEN_EVERY = 600L
         const val MISMATCH_AFTER = 1_500L
         const val UNREAD_AFTER = 2_000L
         const val ROW_TOL = 8
-        /** Swipe notches of a scroll (60 base px each). */
         const val MAX_NOTCHES = 5
 
-        /** Comma groups independent of the locale, like shared/numfmt.py number(); null -> "?" (e7bot _fmt). */
         fun num(n: Long?): String = if (n == null) "?" else String.format(Locale.ROOT, "%,d", n)
         internal fun f2(v: Double): String = String.format(Locale.ROOT, "%.2f", v)
         internal fun f1(v: Double): String = String.format(Locale.ROOT, "%.1f", v)

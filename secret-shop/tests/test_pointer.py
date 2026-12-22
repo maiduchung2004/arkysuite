@@ -36,7 +36,6 @@ def main():
     took = click_time(bot)
     results.append(('chuột nằm yên trên game từ đầu -> bấm ngay', took < 0.2 and 'warn' not in logs, f'{took:.2f}s'))
 
-    # di chuyển 0.6s (mỗi 50ms một chỗ) rồi đứng yên -> bấm sau khi đứng yên đủ POINTER_STILL giây
     bot, win, logs, states = make_bot(lambda t: (500 + int(min(t, 0.6) * 1000) // 50, 400))
     bot.watch_pointer()
     time.sleep(0.1)
@@ -46,14 +45,12 @@ def main():
                     want - 0.2 < took < want + 0.5 and win.clicks and 'warn' in logs, f'{took:.2f}s (cần ~{want:.1f}s)'))
     results.append(('trạng thái "tạm dừng" được báo rồi xoá', 'pointer' in states and states[-1] is None, str(states)))
 
-    # di chuyển rồi rời khỏi game -> tiếp tục ngay khi rời đi
     bot, win, logs, _ = make_bot(lambda t: (500 + int(t * 1000) // 50, 400) if t < 0.5 else None)
     bot.watch_pointer()
     time.sleep(0.1)
     took = click_time(bot)
     results.append(('chuột rời khỏi game -> tiếp tục ngay', 0.2 < took < 0.8 and win.clicks, f'{took:.2f}s'))
 
-    # di chuyển liên tục -> dừng vì lỗi sau POINTER_TIMEOUT giây (rút ngắn cho test)
     old = e7bot.POINTER_TIMEOUT
     e7bot.POINTER_TIMEOUT = 1.0
     try:
@@ -69,7 +66,6 @@ def main():
     finally:
         e7bot.POINTER_TIMEOUT = old
 
-    # bấm Dừng trong lúc đang chờ -> dừng theo yêu cầu (không phải lỗi)
     bot, win, logs, _ = make_bot(lambda t: (500 + int(t * 1000) // 50, 400))
     bot.watch_pointer()
     time.sleep(0.1)
@@ -83,7 +79,6 @@ def main():
         kind = repr(e)
     results.append(('bấm Dừng khi đang chờ chuột -> dừng theo yêu cầu', kind == 'StopRequested', kind))
 
-    # đang chờ chuột thì người dùng đóng popup mua -> không bấm Confirm vào màn hình khác
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
     win.frames['popup'] = load_frame(f'{e7bot.ROOT}/calib/epic_seven_1.0.1053/popup_buy_friendship_960x540.png')
     win.pos = 'popup'
@@ -91,7 +86,7 @@ def main():
     time.sleep(0.1)
     real_watch = bot.watch_pointer
 
-    def watch_and_close():          # 0.3s sau khi bắt đầu chờ: popup bị đóng, về danh sách shop
+    def watch_and_close():
         real_watch()
         if time.time() - start > 0.3:
             win.pos = 'top'
@@ -105,7 +100,6 @@ def main():
     results.append(('popup bị đóng trong lúc chờ chuột -> dừng, không bấm Confirm',
                     not win.clicks and outcome != 'bấm', outcome[:70]))
 
-    # game bị thu nhỏ trong lúc chờ chuột -> tự mở lại rồi mới bấm (không báo lỗi)
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
     state = {'min': False, 'restored': 0}
     win.minimized = lambda: state['min']
@@ -132,7 +126,6 @@ def main():
     results.append(('game bị thu nhỏ trong lúc chờ chuột -> tự mở lại rồi bấm', outcome == 'bấm'
                     and state['restored'] == 1, f'{outcome}, mở lại {state["restored"]} lần'))
 
-    # bấm Dừng khi bot đang chờ cửa sổ game bị thu nhỏ -> dừng theo yêu cầu, không phải lỗi
     temp_logs()
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     win.minimized = lambda: True

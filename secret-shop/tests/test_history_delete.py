@@ -43,7 +43,7 @@ def file_tests(results):
     logs = temp_logs()
     path = os.path.join(logs, 'history.csv')
     pending = os.path.join(logs, e7bot.HISTORY_PENDING)
-    original = write_csv(path, [HEADER, R1, R2, R2, R4])        # R2 hai lần: hai lần chạy giống hệt nhau
+    original = write_csv(path, [HEADER, R1, R2, R2, R4])
     results.append(('đọc lịch sử: mới nhất trước', e7bot.read_history() == [R4, R2, R2, R1], ''))
 
     before, after, removed = e7bot.delete_history([R1])
@@ -67,7 +67,6 @@ def file_tests(results):
     results.append(('dòng không có trong file -> không xoá gì, không ghi lại file',
                     removed == 0 and before == after and read_bytes(path) == original, ''))
 
-    # dòng đang chờ ghi (history.csv đã từng bị Excel khoá) cũng xoá / hoàn tác được
     pending_raw = write_csv(pending, [HEADER, R5])
     results.append(('dòng đang chờ ghi hiện trong lịch sử', e7bot.read_history()[0] == R5, ''))
     before, after, removed = e7bot.delete_history([R5])
@@ -76,7 +75,6 @@ def file_tests(results):
     ok = e7bot.restore_history(before, after)
     results.append(('Hoàn tác -> file chờ ghi trở lại đúng từng byte', ok and read_bytes(pending) == pending_raw, ''))
 
-    # một file bị khoá giữa chừng: file đã ghi được trả lại như cũ, không file nào đổi một nửa
     h = lock(pending)
     try:
         try:
@@ -104,7 +102,6 @@ def file_tests(results):
                     repr(error)))
     os.remove(pending)
 
-    # sau khi xoá, bot ghi thêm một lần chạy -> không hoàn tác nữa (sẽ làm mất lần chạy mới)
     before, after, removed = e7bot.delete_history([R1])
     bot_with(42).write_history('new run')
     ok = e7bot.restore_history(before, after)
@@ -112,7 +109,6 @@ def file_tests(results):
     results.append(('có lần chạy mới sau khi xoá -> không hoàn tác, giữ lần chạy mới',
                     ok is False and rows[0][2] == '42' and R1 not in rows, str([r[2] for r in rows])))
 
-    # file cũ 8 cột (chưa có Friendship): xoá -> thành 9 cột như khi bot ghi thêm; hoàn tác -> lại đúng file cũ
     old8 = write_csv(path, [HEADER[:7] + HEADER[8:], R1[:7] + R1[8:], R4[:7] + R4[8:]])
     rows = e7bot.read_history()
     before, after, removed = e7bot.delete_history([rows[1]])
@@ -123,7 +119,6 @@ def file_tests(results):
     ok = e7bot.restore_history(before, after)
     results.append(('file cũ 8 cột -> Hoàn tác trả lại đúng từng byte', ok and read_bytes(path) == old8, ''))
 
-    # Excel lưu lại kiểu ANSI: xoá -> ghi lại thành UTF-8, chữ có dấu còn nguyên
     write_csv(path, [HEADER[:1] + ['Phut'] + HEADER[2:], R1[:8] + ['Café stop'], R4], encoding='cp1252')
     e7bot.delete_history([R4])
     raw = read_bytes(path)
@@ -131,7 +126,6 @@ def file_tests(results):
                     raw.startswith(b'\xef\xbb\xbf') and e7bot.read_history() == [R1[:8] + ['Café stop']],
                     str(e7bot.read_history())))
 
-    # xoá tất cả (dòng chờ ghi cũng xoá): chỉ còn dòng tiêu đề
     write_csv(path, [HEADER, R1, R2, R4])
     write_csv(pending, [HEADER, R5])
     before, after, removed = e7bot.delete_history(e7bot.read_history(limit=None))
@@ -159,7 +153,7 @@ def answer_confirm(a, title, act, seen):
             if tries[0] < 100:
                 a.root.after(50, poll)
             else:
-                close_all()                 # không thấy hộp thoại: không để test treo
+                close_all()
             return
         dlg = dialogs[0]
         dlg.update()
@@ -171,7 +165,7 @@ def answer_confirm(a, title, act, seen):
                     modal=str(dlg.grab_current()) == str(dlg), bg=dlg.cget('bg'))
         try:
             act(dlg, yes, no)
-        finally:                            # hộp thoại vẫn mở sau khi trả lời: đóng (confirm trả về False, test báo FAIL)
+        finally:
             a.root.after(500, lambda: dlg.winfo_exists() and dlg.destroy())
     a.root.after(50, poll)
 
@@ -183,7 +177,7 @@ def a_t(key, **kw):
 
 def ui_tests(results):
     import app
-    language = app.i18n.get_language()          # trả lại ngôn ngữ cũ cho các test chạy sau trong cùng tiến trình
+    language = app.i18n.get_language()
     ui_data({'language': 'en', 'theme': 'dark'})
     os.makedirs(e7bot.LOGS)
     path = os.path.join(e7bot.LOGS, 'history.csv')
@@ -199,7 +193,7 @@ def ui_tests(results):
     a = None
     try:
         a = app.App()
-        a.tabs.select(1)                # tab Lịch sử (bảng phải hiện thì mới nhận phím được)
+        a.tabs.select(1)
         pump(a.root, 0.3)
         tree = a.history
         rows = tree.get_children()
@@ -210,7 +204,6 @@ def ui_tests(results):
         results.append(('nút Xoá đang tắt -> chú thích nói vì sao ("Select one or more runs first…")',
                         a.hist_tips[0].text == a_t('tip_hist_pick_first')
                         and a.hist_tips[1].text == a_t('tip_hist_delete_all'), a.hist_tips[0].text))
-        # 08/12: Xoá, Xoá tất cả chuyển xuống hàng dưới bảng, cạnh Mở thư mục dữ liệu (một khung, bên phải); bỏ nút Báo lỗi
         actions = a.hist_delete_btn.master
         order = [str(b.cget('text')) for b in actions.pack_slaves()]
         results.append(('hàng dưới bảng: Delete, Delete all, Open data folder cùng một khung bên phải dòng lý do',
@@ -286,7 +279,6 @@ def ui_tests(results):
         pump(a.root, 0.2)
         results.append(('Ctrl+A -> chọn hết các dòng', len(tree.selection()) == 3, str(len(tree.selection()))))
 
-        # chọn dòng khác sau khi xoá: dòng "Đã xoá" và nút Hoàn tác biến mất (lần xoá đó thôi hoàn tác)
         tree.selection_set(tree.get_children()[0])
         pump(a.root, 0.1)
         a.delete_selected_history()
@@ -300,7 +292,6 @@ def ui_tests(results):
         a.load_history()
         pump(a.root, 0.1)
 
-        # menu chuột phải: bấm vào dòng chưa chọn -> chọn riêng dòng đó; chỉ có Xoá (Xoá tất cả chỉ ở nút); dùng lại một menu
         tree.selection_set(())
         pump(a.root, 0.1)
         rows = tree.get_children()
@@ -317,19 +308,18 @@ def ui_tests(results):
         tree.selection_set(rows[:2])
         pump(a.root, 0.1)
         if box:
-            a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))      # dòng 2 đã nằm trong lựa chọn
+            a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
         results.append(('chọn 2 dòng rồi bấm phải -> giữ lựa chọn, menu "Delete 2 runs"',
                         len(tree.selection()) == 2 and menus[-1] == [(a_t('menu_hist_delete_n', n=2), 'normal', '')],
                         str(menus[-1])))
         tree.selection_set(())
         pump(a.root, 0.1)
         count = len(menus)
-        a.history_menu(SimpleNamespace(y=10000, x_root=0, y_root=0))                     # chỗ trống, chưa chọn gì
+        a.history_menu(SimpleNamespace(y=10000, x_root=0, y_root=0))
         results.append(('bấm phải vào chỗ trống khi chưa chọn dòng -> không hiện menu', len(menus) == count, ''))
         tree.selection_set(rows[1])
         pump(a.root, 0.1)
 
-        # bot đang chạy: bot ghi thêm một dòng lúc dừng -> khoá cả hai nút, phím tắt và menu
         a.bot = SimpleNamespace(stats=e7bot.Stats(), failed=False)
         a.show_history_reason()
         asked = []
@@ -347,7 +337,6 @@ def ui_tests(results):
                         'không xoá gì; dừng -> mở lại', locked and not a.hist_delete_btn.instate(['disabled']),
                         str(menus[-1])))
 
-        # file bị sửa ngoài tool sau khi bảng được nạp (Excel lưu '10.8' thành '10.80'...) -> không xoá gì, báo lỗi, nạp lại
         tree.selection_set(tree.get_children()[0])
         pump(a.root, 0.1)
         before_edit = read_bytes(path)
@@ -365,7 +354,6 @@ def ui_tests(results):
         a.load_history()
         pump(a.root, 0.1)
 
-        # history.csv đang mở trong Excel -> báo lỗi, bảng và file không đổi
         tree.selection_set(tree.get_children()[0])
         pump(a.root, 0.1)
         h = lock(path)
@@ -379,7 +367,6 @@ def ui_tests(results):
                         and len(e7bot.read_history()) == 3, str(errors)))
         errors.clear()
 
-        # có lần chạy mới sau khi xoá -> Undo báo không hoàn tác được, giữ lần chạy mới
         tree.selection_set(tree.get_children()[-1])
         pump(a.root, 0.1)
         a.delete_selected_history()
@@ -393,7 +380,6 @@ def ui_tests(results):
                         and not a.undo_btn.winfo_manager() and len(tree.get_children()) == 3, str(errors)))
         errors.clear()
 
-        # hộp thoại hỏi lại của Xoá tất cả (hàm thật): đúng chữ, nút chính màu đỏ, Huỷ được chọn sẵn, Esc / đóng = Huỷ
         T = a.totals
         seen, answers = {}, []
         answer_confirm(a, a_t('title_delete_all'), lambda dlg, yes, no: no.invoke(), seen)
@@ -425,7 +411,6 @@ def ui_tests(results):
         results.append(('hộp thoại: Cancel -> không, Delete all -> có, Esc -> không, nút đóng X -> không',
                         answers == [False, True, False, False] and len(tree.get_children()) == 3, str(answers)))
 
-        # Xoá tất cả: Huỷ -> không xoá; đồng ý -> xoá hết, số tổng về 0, có Undo (trả lại đúng từng byte)
         full = read_bytes(path)
         asked.clear()
         a.ask_delete_all = lambda: asked.append(1) or False
@@ -442,7 +427,6 @@ def ui_tests(results):
                         and a.hist_delete_btn.instate(['disabled']) and a.hist_tips[1].text == a_t('tip_hist_none'),
                         a.history_reason.cget('text')))
 
-        # đổi ngôn ngữ: chữ nút, chú thích, dòng dưới bảng theo ngôn ngữ mới
         a.lang_var.set('vi')
         a.change_language()
         pump(a.root, 0.1)

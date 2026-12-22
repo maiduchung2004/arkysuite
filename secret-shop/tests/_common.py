@@ -32,28 +32,22 @@ def calib_frame(*path):
     ảnh calib/epic_seven_1.0.1053 ở cỡ cửa sổ thật; không bao giờ ghi lại vào calib/."""
     return load_frame(os.path.join(CALIB, *path))
 
-# tests/ ở gốc repo: đồ giả dùng chung (fakes.FakeHub, fakes.sandbox_report)
 REPO_TESTS = os.path.join(os.path.dirname(ROOT), 'tests')
 if REPO_TESTS not in sys.path:
     sys.path.append(REPO_TESTS)
 
 if not hasattr(adb_game, 'real_adb_open'):
-    adb_game.real_adb_open = adb_game.adb_open      # hàm thật, cho test nói chuyện với adb server giả (_adb_fake)
+    adb_game.real_adb_open = adb_game.adb_open
 
 
 def _no_adb_server(serial, service, timeout=10.0):
     raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
 
-# Không test nào nói chuyện với adb server thật: giả lập có thể đang chạy trên máy chạy test (07/12: một test cũ chưa chặn
-# đường này đã bấm thật vào LDPlayer). Báo "không có server", chưa gửi gì, nên AdbGame dùng run_adb / subprocess giả của test
 adb_game.adb_open = _no_adb_server
-# Cổng đang nghe trên máy chạy test (giả lập thật nào đang mở) không được đổi kết quả test: coi như không biết chủ cổng nào,
-# find() đặt tên máy theo địa chỉ như trước. Test cần chủ cổng thì tự thay hàm này
 if not hasattr(adb_game, 'real_listening_pids'):
     adb_game.real_listening_pids = adb_game.listening_pids
 adb_game.listening_pids = lambda: {}
-# ... và không mở kết nối TCP tới cổng ADB của giả lập thật (find() thử cổng trước khi connect): cổng nào cũng coi như đóng
 adb_game.port_open = lambda serial, timeout=0.1: False
 
 
@@ -82,7 +76,7 @@ class FakeWindow:
         return e7bot.BASE_W
 
     def capture(self):
-        time.sleep(0.017)               # PrintWindow thật mất ~17 ms
+        time.sleep(0.017)
         return self.frames[self.pos].copy()
 
     def wheel(self, x, y, notches):
@@ -135,14 +129,14 @@ def ui_data(settings=None):
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:
             json.dump(settings, f)
     if not hasattr(app.App, 'real_setup_hotkey'):
-        app.App.real_setup_hotkey = app.App.setup_hotkey      # giữ hàm thật cho test_stop_key (dùng với phím giả)
+        app.App.real_setup_hotkey = app.App.setup_hotkey
     app.App.setup_hotkey = lambda self, *a: True
-    app.detect_emulators = lambda: []                       # không bao giờ dò / kết nối giả lập thật
+    app.detect_emulators = lambda: []
     if not hasattr(app.AdbGame, 'real_find'):
-        app.AdbGame.real_find = app.AdbGame.find            # giữ hàm thật cho test_emulator (dùng với ADB giả)
+        app.AdbGame.real_find = app.AdbGame.find
     app.AdbGame.find = lambda self, emulators=None: False
     import report
-    report._prompts.clear()                 # lỗi bất ngờ trong test giao diện được chặn qua sandbox_report / mute_today
+    report._prompts.clear()
     return data
 
 

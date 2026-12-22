@@ -17,7 +17,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))     # tests/fakes.py ở gốc repo
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))
 import app      # noqa: E402
 import i18n     # noqa: E402
 import numfmt   # noqa: E402
@@ -26,7 +26,7 @@ import score    # noqa: E402
 import support  # noqa: E402
 from fakes import sandbox_report    # noqa: E402
 
-sys.stdout.reconfigure(encoding='utf-8')      # in được tiếng Việt cả khi đầu ra bị chuyển sang tệp / ống (pipe)
+sys.stdout.reconfigure(encoding='utf-8')
 
 
 def item(level=85, rarity='Epic', enhance=0, main='atk', subs=()):
@@ -44,12 +44,9 @@ def fresh(stat, value, rarity):
 class Score(unittest.TestCase):
     def test_game_score_by_hand(self):
         """Equipment Score của hai món trong game (ô chi tiết của món, ảnh 08/12), tính tay."""
-        # Defense 300 (cấp 85, +15): Effect Resistance 19 + Crit Chance 9 × 1.6 + Defense % 16 + Speed 6 × 2 = 61.4, chỉ số
-        # chính 300 × 26/310 = 25.16 -> 86.56: game hiện 86; Gear Check cũ chỉ tính chỉ số phụ theo Fribbels: 61
         subs = [('res', 19), ('cc', 9), ('def_pct', 16), ('spd', 6)]
         self.assertEqual(score.game_score('def', subs, 85, 15), 86)
         self.assertEqual(score.fribbels_score(subs), 61)
-        # Attack 515 (cấp 88, +15): 9 + 9 + 15 × 2 + 12 × 1.6 = 67.2, 515 × 0.0498 = 25.647 -> 92.847: 92
         self.assertEqual(score.game_score('atk', [('hp_pct', 9), ('atk_pct', 9), ('spd', 15), ('cc', 12)], 88, 15), 92)
         self.assertEqual(score.game_score(None, [], 85, 0), 0)
 
@@ -73,32 +70,30 @@ class Score(unittest.TestCase):
                  ('hp', 85, 15, 2700), ('hp', 88, 15, 2765), ('hp', 90, 15, 2835), ('atk', 90, 15, 525), ('eff', 90, 15, 65)]
         for main, level, enhance, shown in cases:
             self.assertEqual(score.main_shown(main, level, enhance), shown, (main, level, enhance))
-        self.assertAlmostEqual(score.main_value('spd', 85, 6), 17.6)       # điểm tính theo giá trị thật, không phải 17
+        self.assertAlmostEqual(score.main_value('spd', 85, 6), 17.6)
         self.assertEqual(score.ENHANCE_STEPS, (0, 3, 6, 9, 12, 15))
 
     def test_fribbels_score(self):
-        # Speed 18 × 2 = 36, Crit Chance 12 × 1.6 = 19.2, Crit Damage 21 × 8/7 = 24, Attack % 8 = 8 -> 87.2
         self.assertEqual(score.fribbels_score([('spd', 18), ('cc', 12), ('cd', 21), ('atk_pct', 8)]), 87)
         self.assertEqual(score.fribbels_score([]), 0)
-        self.assertEqual(score.fribbels_score([('def', 62), ('eff', 10)]), 20)      # Defense 4.99 / 31: 9.98 + 10
-        # Attack 3.46 / 39, Health 3.09 / 174 (Equipment Score: 0.095, 0.02 -> 10, 20)
-        self.assertEqual(score.fribbels_score([('atk', 100)]), 9)                   # 8.87
-        self.assertEqual(score.fribbels_score([('hp', 1000)]), 18)                  # 17.76
+        self.assertEqual(score.fribbels_score([('def', 62), ('eff', 10)]), 20)
+        self.assertEqual(score.fribbels_score([('atk', 100)]), 9)
+        self.assertEqual(score.fribbels_score([('hp', 1000)]), 18)
 
     def test_flat_stats(self):
         """Chỉ số cố định trong Equipment Score: Attack 0.095, Defense 2/15, Health 0.02 mỗi điểm (khác Fribbels)."""
-        self.assertEqual(score.game_score(None, [('atk', 40)], 85, 0), 3)                   # 3.8
-        self.assertEqual(score.game_score(None, [('def', 30)], 85, 0), 4)                   # 4.0
-        self.assertEqual(score.game_score(None, [('hp', 200), ('eff', 10)], 85, 0), 14)     # 4.0 + 10
+        self.assertEqual(score.game_score(None, [('atk', 40)], 85, 0), 3)
+        self.assertEqual(score.game_score(None, [('def', 30)], 85, 0), 4)
+        self.assertEqual(score.game_score(None, [('hp', 200), ('eff', 10)], 85, 0), 14)
 
     def test_roll_ranges(self):
-        self.assertEqual(score.roll_range('spd', 85), (2, 5))                 # Epic: Speed 5 rất hiếm
+        self.assertEqual(score.roll_range('spd', 85), (2, 5))
         self.assertEqual(score.roll_range('eff', 88), (5, 9))
         self.assertEqual(score.roll_range('atk', 85, 'Epic'), (33, 46))
-        self.assertEqual(score.roll_range('atk', 85, 'Normal'), (29, 42))     # Good, Normal: bảng Rare như Fribbels
+        self.assertEqual(score.roll_range('atk', 85, 'Normal'), (29, 42))
         self.assertEqual(score.roll_range('atk_pct', 85, 'Normal'), (4, 7))
-        self.assertEqual(score.roll_range('cc', 90), (3, 5))                  # cấp 90: bảng cấp 85
-        values, probs = score.roll_table('spd', 88, 'Epic')                   # khả năng của từng giá trị, tổng bằng 1
+        self.assertEqual(score.roll_range('cc', 90), (3, 5))
+        values, probs = score.roll_table('spd', 88, 'Epic')
         self.assertEqual(values, (3, 4, 5))
         self.assertAlmostEqual(sum(probs), 1)
         self.assertLess(probs[2], 0.01)
@@ -117,21 +112,18 @@ class Score(unittest.TestCase):
             for value, odd in ((lo, False), (hi, False), (lo - 1, True), (hi + 1, True)):
                 self.assertEqual(score.infer_rolls(fresh(stat, value, rarity), rarity, 0, level)[1], odd, (what, value))
         self.assertEqual(score.roll_range('hp', 85, 'Normal'), (141, 182))
-        # các trường hợp bị báo nhầm trước đây: Epic 85 Health 314 (2 lần roll), Epic 88 Attack 37
         self.assertFalse(score.infer_rolls([('hp', 314), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 3, 85)[1])
         self.assertFalse(score.infer_rolls([('atk', 37), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 0, 88)[1])
-        # cấp 90: Crit Chance nhỏ nhất là 3 + 1 (reforge)
         lv90 = [('spd', 22), ('cc', 5), ('atk_pct', 8), ('cd', 7)]
         self.assertFalse(score.infer_rolls(lv90, 'Epic', 15, 90)[1])
         self.assertTrue(score.infer_rolls([('spd', 22), ('cc', 3), ('atk_pct', 8), ('cd', 7)], 'Epic', 15, 90)[1])
 
     def test_substats_by_rarity(self):
-        # chỉ số phụ còn thiếu đến ở các lần roll cuối (+0, +3, +6, +9, +12, +15)
         self.assertEqual([score.expected_subs(r, 0) for r in ('Normal', 'Good', 'Rare', 'Heroic', 'Epic')], [0, 1, 2, 3, 4])
         steps = range(0, 16, 3)
-        self.assertEqual([score.expected_subs('Heroic', e) for e in steps], [3, 3, 3, 3, 4, 4])     # thứ 4 ở +12
-        self.assertEqual([score.expected_subs('Rare', e) for e in steps], [2, 2, 2, 3, 4, 4])       # +9 và +12
-        self.assertEqual([score.expected_subs('Good', e) for e in steps], [1, 1, 2, 3, 4, 4])       # +6, +9, +12
+        self.assertEqual([score.expected_subs('Heroic', e) for e in steps], [3, 3, 3, 3, 4, 4])
+        self.assertEqual([score.expected_subs('Rare', e) for e in steps], [2, 2, 2, 3, 4, 4])
+        self.assertEqual([score.expected_subs('Good', e) for e in steps], [1, 1, 2, 3, 4, 4])
         self.assertEqual([score.expected_subs('Normal', e) for e in steps], [0, 1, 2, 3, 4, 4])
         self.assertEqual([score.upgrades_done('Heroic', e) for e in steps], [0, 1, 2, 3, 3, 4])
         self.assertEqual([score.upgrades_done('Rare', e) for e in steps], [0, 1, 2, 2, 2, 3])
@@ -143,8 +135,8 @@ class Score(unittest.TestCase):
         subs = [('spd', 18), ('cc', 4), ('atk_pct', 7), ('cd', 6)]
         rolls, odd = score.infer_rolls(subs, 'Epic', 15, 85)
         self.assertFalse(odd)
-        self.assertEqual(sum(n - 1 for n in rolls), 5)                      # Epic +15: 5 lần nâng
-        self.assertIn(rolls[0], (5, 6))                                     # Speed 18: 4 tới 6 lần roll; 6 dễ xảy ra nhất
+        self.assertEqual(sum(n - 1 for n in rolls), 5)
+        self.assertIn(rolls[0], (5, 6))
         self.assertEqual(rolls, [6, 1, 1, 1])
 
     def test_infer_rolls_spread(self):
@@ -158,17 +150,15 @@ class Score(unittest.TestCase):
 
     def test_infer_rolls_heroic_88(self):
         rolls, odd = score.infer_rolls([('atk_pct', 22), ('cc', 5), ('cd', 7), ('spd', 4)], 'Heroic', 12, 88)
-        self.assertEqual((rolls, odd), ([4, 1, 1, 1], False))               # 3 lần nâng (+3, +6, +9), +12 thêm chỉ số thứ 4
+        self.assertEqual((rolls, odd), ([4, 1, 1, 1], False))
 
     def test_infer_rolls_odd(self):
         self.assertTrue(score.infer_rolls([('spd', 20), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 0, 85)[1])
         self.assertTrue(score.infer_rolls([('spd', 3), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 15, 85)[1])
-        # misfits: chỉ ra đúng giá trị không khớp với số lần roll nào; cả bộ sai (mức cường hoá) thì rỗng
         self.assertEqual(score.misfits([('spd', 20), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 0, 85), [0])
         self.assertEqual(score.misfits([('spd', 3), ('cc', 4), ('cd', 5), ('eff', 5)], 'Epic', 15, 85), [])
 
     def test_infer_rolls_level_90(self):
-        # đồ cấp 90 = cấp 85 +15 đã reforge: Speed 22 = 6 lần roll (18) + 4
         subs = score.reforge([('spd', 18), ('cc', 4), ('atk_pct', 7), ('cd', 6)], [6, 1, 1, 1])
         self.assertEqual(score.infer_rolls(subs, 'Epic', 15, 90), ([6, 1, 1, 1], False))
 
@@ -186,8 +176,8 @@ class Score(unittest.TestCase):
         a = score.simulate('hp', subs, 'Epic', 3, 85, seed=1)
         self.assertTrue((a == score.simulate('hp', subs, 'Epic', 3, 85, seed=1)).all())
         self.assertEqual(len(a), 5000)
-        self.assertTrue((a[:-1] <= a[1:]).all())                            # đã sắp xếp
-        self.assertGreater(a.min(), score.game_score('hp', subs, 85, 3))     # 4 lần nâng + reforge luôn tăng điểm
+        self.assertTrue((a[:-1] <= a[1:]).all())
+        self.assertGreater(a.min(), score.game_score('hp', subs, 85, 3))
 
     def test_simulate_matches_final_score(self):
         """Mỗi lượt giả lập cho đúng final_score của món đồ +15 đó: đồ cấp 85 sau reforge (chỉ số phụ cộng phần reforge, chỉ
@@ -201,54 +191,50 @@ class Score(unittest.TestCase):
             self.assertEqual(list(sim), want, level)
 
     def test_simulate_adds_new_substats(self):
-        a = score.simulate('spd', [('spd', 4)], 'Good', 0, 88, trials=2000)  # Speed là chỉ số chính: không bao giờ được thêm
+        a = score.simulate('spd', [('spd', 4)], 'Good', 0, 88, trials=2000)
         self.assertEqual(len(a), 2000)
         b = score.simulate('hp', [], 'Normal', 0, 85, trials=2000)
         self.assertGreater(b.min(), 0)
         stat, value, count = score.roll_out('spd', [('cc', 4)], 'Good', 0, 88, trials=2000)
         self.assertFalse((stat[:, 1:] == score.STATS.index('spd')).any())
-        self.assertTrue(all(len(set(row)) == 4 for row in stat))             # không trùng chỉ số đã có
+        self.assertTrue(all(len(set(row)) == 4 for row in stat))
         self.assertTrue((value > 0).all())
 
     def test_new_substats_come_last(self):
         """Chỉ số phụ còn thiếu đến ở các lần roll cuối: Heroic thêm cái thứ 4 ở +12, nên ở +15 nó có nhiều nhất 2 lần roll;
         Rare thêm ở +9 và +12; Good ở +6, +9, +12. Chỉ số mới không trùng chỉ số chính hay chỉ số đã có."""
         stat, value, count = score.roll_out('atk', [('spd', 4), ('cc', 4), ('cd', 5)], 'Heroic', 0, 85, trials=3000)
-        self.assertEqual(set(count[:, 3]), {1, 2})                           # có ở +12, có thể được nâng ở +15
+        self.assertEqual(set(count[:, 3]), {1, 2})
         self.assertAlmostEqual((count[:, 3] == 2).mean(), 0.25, delta=0.04)
-        self.assertEqual(set(count.sum(axis=1)), {8})                        # 4 chỉ số + 4 lần nâng
+        self.assertEqual(set(count.sum(axis=1)), {8})
         self.assertFalse((stat == score.STATS.index('atk')).any())
         self.assertTrue(all(len(set(row)) == 4 for row in stat))
         stat, value, count = score.roll_out('hp', [('spd', 4), ('cc', 4)], 'Rare', 0, 85, trials=3000)
         self.assertTrue((count[:, 2:] <= 2).all() and (count[:, 2:].sum(axis=1) <= 3).all())
         self.assertEqual(set(count.sum(axis=1)), {7})
         stat, value, count = score.roll_out('hp', [('spd', 3)], 'Good', 0, 85, trials=3000)
-        self.assertTrue((count[:, 0] >= 2).all())                            # lần +3 nâng chỉ số có sẵn
+        self.assertTrue((count[:, 0] >= 2).all())
         self.assertTrue((count[:, 1:] <= 2).all())
         self.assertEqual(set(count.sum(axis=1)), {6})
-        # món Heroic nhập ở +6 (3 chỉ số phụ): chỉ số thứ 4 vẫn đến ở +12
         stat, value, count = score.roll_out('atk', [('spd', 10), ('cc', 5), ('cd', 6)], 'Heroic', 6, 85, trials=2000)
         self.assertEqual(set(count[:, 3]), {1, 2})
         self.assertEqual(set(count.sum(axis=1)), {8})
 
     def test_simulate_uses_roll_chances(self):
         """Lần roll cuối của một món Epic cấp 88 ở +12, so với cách tính tay theo bảng Fribbels: Speed 5 chỉ có 0.5%."""
-        subs = [('spd', 18), ('cc', 4), ('cd', 6), ('eff', 6)]                 # 55.26 điểm; Speed đã có 5 lần roll
+        subs = [('spd', 18), ('cc', 4), ('cd', 6), ('eff', 6)]
         a = score.simulate('atk_pct', subs, 'Epic', 12, 88, trials=20000)
-        # ở +15: chỉ số chính Attack % 65 × 0.4 = 26, cộng lại 81.26. Đạt 90 khi lần cuối cộng từ 8.75 điểm: Speed +5 (0.00498),
-        # Crit Chance +6 (0.25), Crit Damage +8 (0.2) hoặc Effectiveness +9 (0.2); mỗi chỉ số phụ có khả năng 1/4
         self.assertAlmostEqual(score.chance(a, 90), 0.25 * (0.00498 + 0.25 + 0.2 + 0.2), delta=0.01)
         self.assertEqual(score.chance(a, 92), 0)
-        self.assertEqual((a.min(), a.max()), (85, 91))      # Crit Damage +4: 85.83; Speed +5: 91.26 (cấp 88: không reforge)
+        self.assertEqual((a.min(), a.max()), (85, 91))
 
     def test_simulate_at_15_is_one_value(self):
         subs = [('spd', 18), ('cc', 4), ('atk_pct', 7), ('cd', 6)]
         a = score.simulate('hp', subs, 'Epic', 15, 85)
         self.assertEqual(len(a), 1)
-        # đồ cấp 85: sau reforge, chỉ số chính thành của cấp 90 (Health 2835)
         self.assertEqual(a[0], score.game_score('hp', score.reforge(subs, [6, 1, 1, 1]), 90, 15))
         self.assertEqual(a[0], 94)
-        self.assertEqual(score.simulate('hp', subs, 'Epic', 15, 88)[0], score.game_score('hp', subs, 88, 15))   # không reforge
+        self.assertEqual(score.simulate('hp', subs, 'Epic', 15, 88)[0], score.game_score('hp', subs, 88, 15))
 
     def test_simulate_is_fast(self):
         start = time.perf_counter()
@@ -259,16 +245,15 @@ class Score(unittest.TestCase):
     def test_chance_and_advice(self):
         a = score.simulate('hp', [('spd', 3), ('cc', 4), ('cd', 5), ('eff', 6)], 'Epic', 0, 85)
         chances = [score.chance(a, x) for x in range(0, 120, 5)]
-        self.assertTrue(all(x >= y for x, y in zip(chances, chances[1:])))  # mục tiêu cao hơn: khả năng không tăng
+        self.assertTrue(all(x >= y for x, y in zip(chances, chances[1:])))
         self.assertEqual(chances[0], 1)
         self.assertEqual(score.chance(a, 999), 0)
         self.assertLessEqual(score.percentile(a, 10), score.percentile(a, 50))
-        # lời khuyên theo số % nguyên đang hiện
         self.assertEqual([score.advise(p) for p in (90, 50, 49, 20, 19)],
                          [score.KEEP, score.KEEP, score.MAYBE, score.MAYBE, score.STOP])
 
     def test_chance_is_exact(self):
-        self.assertEqual(score.chance(np.arange(5000.0), 4000), 0.2)          # 1000 trên 5000: đúng 20%, không phải 19.99…%
+        self.assertEqual(score.chance(np.arange(5000.0), 4000), 0.2)
 
 
 class Evaluate(unittest.TestCase):
@@ -278,7 +263,6 @@ class Evaluate(unittest.TestCase):
     def test_incomplete_and_bad(self):
         self.assertEqual(app.evaluate(item(main=None, subs=[('spd', 4)]), 60)['state'], 'incomplete')
         self.assertEqual(app.evaluate(item(main=None, subs=[('spd', 4), ('cc', 4)]), 60)['hint'], ('hint_fill', {'n': 4}))
-        # đã chọn chỉ số chính: chỉ nhắc chỉ số phụ
         self.assertEqual(app.evaluate(item(subs=[('spd', 4), ('cc', 4)]), 60)['hint'], ('hint_fill_subs', {'n': 4}))
         got = app.evaluate(item(subs=[('spd', 4), ('spd', 3), ('cc', 4), ('cd', 5)]), 60)
         self.assertEqual((got['hint'][0], got['marks']), ('hint_same', {'stat0', 'stat1'}))
@@ -287,7 +271,6 @@ class Evaluate(unittest.TestCase):
         got = app.evaluate(item(rarity='Rare', subs=[('spd', 4), ('cc', 4), ('cd', 5)]), 60)
         self.assertEqual((got['state'], got['hint']), ('bad', ('hint_too_many', {'rarity': 'Rare', 'enhance': 0, 'n': 2})))
         self.assertEqual(got['marks'], {'rarity', 'enhance'})
-        # có giá trị ở dòng chưa chọn chỉ số (dù đã đủ chỉ số phụ): nhắc chọn chỉ số, không bảo điền thêm
         stray = item(rarity='Rare', main='hp', subs=[('spd', 4), ('cc', 4)])
         stray['subs'][2] = {'stat': None, 'value': 5}
         self.assertEqual(app.evaluate(stray, 60)['hint'], ('hint_pick_stat', {}))
@@ -319,11 +302,10 @@ class Evaluate(unittest.TestCase):
             self.assertEqual((got['state'], got['odd']), ('ok', False), (rarity, enhance))
             self.assertIn(got['advice'], (score.KEEP, score.MAYBE, score.STOP))
         got = app.evaluate(item(rarity='Heroic', enhance=12, subs=[('spd', 12), ('cc', 5), ('cd', 6)]), 60)
-        self.assertEqual(got['hint'], ('hint_fill_subs', {'n': 4}))              # +12: Heroic đã có đủ 4
+        self.assertEqual(got['hint'], ('hint_fill_subs', {'n': 4}))
 
     def test_impossible_values(self):
         """Giá trị không thể có: không số roll, khả năng, lời khuyên hay đánh giá (không bao giờ 'Great'); nói cần kiểm tra gì."""
-        # Cường hoá còn ở +15 của món trước, món mới ở +0: từng giá trị đều có thể có, cả bộ thì không
         got = app.evaluate(item(enhance=15, main='hp', subs=[('spd', 4), ('cc', 4), ('cd', 5), ('eff', 5)]), 20)
         self.assertEqual((got['state'], got['odd']), ('ok', True))
         self.assertEqual(got['hint'], ('hint_odd', {'level': 85, 'rarity': 'Epic', 'enhance': 15}))
@@ -331,23 +313,19 @@ class Evaluate(unittest.TestCase):
         for key in ('verdict', 'final', 'reforged', 'sim', 'chance', 'advice'):
             self.assertNotIn(key, got)
         self.assertEqual(got['rolls'], {})
-        # món đã cường hoá nhập khi ô Cường hoá còn ở +0 (Xoá đưa nó về +0): Speed 18 không thể là một lần roll, nhưng cả bộ
-        # khớp với một mức cao hơn, nên viền đỏ ở ô Cường hoá, không ở các giá trị đúng
         for rarity, subs in (('Epic', [('spd', 18), ('cc', 4), ('atk_pct', 7), ('cd', 6)]),
-                             ('Heroic', [('spd', 12), ('cc', 4), ('cd', 6)])):          # Heroic +6: 3 chỉ số phụ
+                             ('Heroic', [('spd', 12), ('cc', 4), ('cd', 6)])):
             got = app.evaluate(item(rarity=rarity, enhance=0, main='hp', subs=subs), 60)
             self.assertEqual(got['hint'], ('hint_odd', {'level': 85, 'rarity': rarity, 'enhance': 0}), rarity)
             self.assertEqual(got['marks'], {'enhance'}, rarity)
             self.assertNotIn('advice', got)
             self.assertEqual(i18n.t(got['hint'][0], **got['hint'][1]),
                              f'These values do not fit a level 85 {rarity} item at +0; check the enhancement and the values.')
-        # giá trị không khớp ở mức cường hoá nào (Speed 40 quá 6 lần roll): nói tên chỉ số, viền đỏ đúng ô đó
         got = app.evaluate(item(enhance=0, main='hp', subs=[('spd', 40), ('cc', 4), ('atk_pct', 7), ('cd', 6)]), 60)
         self.assertEqual(got['hint'], ('hint_odd_stat', {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'stat': 'Speed',
                                                          'value': '40'}))
         self.assertEqual(got['marks'], {'value0'})
         self.assertEqual(i18n.t(got['hint'][0], **got['hint'][1]), 'Speed 40 does not fit a level 85 Epic item at +0; check it.')
-        # cấp 90 (không có ô Cường hoá để sửa): từng giá trị có thể có, cả bộ thiếu 5 lần nâng: viền đỏ ở mọi giá trị
         got = app.evaluate(item(level=90, main='hp', subs=[('spd', 5), ('cc', 4), ('atk_pct', 5), ('cd', 5)]), 60)
         self.assertEqual((got['hint'][0], got['marks']), ('hint_odd_reforged', {'value0', 'value1', 'value2', 'value3'}))
         self.assertNotIn('verdict', got)
@@ -357,7 +335,7 @@ class Evaluate(unittest.TestCase):
         +15 có 4 chỉ số phụ chứ không phải 3. Không mức cường hoá nào có 3 chỉ số phụ khớp, nên viền đỏ ở ô Health % (giá trị
         sai) chứ không ở Cường hoá, ở mọi mức từ +0 tới +11 (trước đây: ô Cường hoá, chọn mức nào cũng không hết đỏ)."""
         for subs in ([('hp_pct', 40), ('atk', 40), ('cd', 6)], [('spd', 20), ('cc', 4), ('cd', 6)]):
-            for enhance in range(12):                                       # Heroic +0 tới +11: 3 chỉ số phụ
+            for enhance in range(12):
                 got = app.evaluate(item(rarity='Heroic', enhance=enhance, main='hp', subs=subs), 60)
                 self.assertEqual((got['hint'][0], got['marks']), ('hint_odd_stat', {'value0'}), (subs[0], enhance))
         got = app.evaluate(item(rarity='Heroic', main='hp', subs=[('hp_pct', 40), ('atk', 40), ('cd', 6)]), 60)
@@ -376,7 +354,7 @@ class Evaluate(unittest.TestCase):
         self.assertEqual(i18n.t(got['hint'][0], **got['hint'][1]), 'These values do not fit a level 85 Epic item; check them.')
         for key in ('verdict', 'final', 'reforged', 'sim', 'chance', 'advice'):
             self.assertNotIn(key, got)
-        for enhance in range(score.MAX_ENHANCE + 1):                        # mọi mức: viền đỏ chỉ ở các ô giá trị
+        for enhance in range(score.MAX_ENHANCE + 1):
             marks = app.evaluate(item(enhance=enhance, subs=subs), 60)['marks']
             self.assertTrue(marks and all(m.startswith('value') for m in marks), (enhance, marks))
 
@@ -406,7 +384,7 @@ class Interface(unittest.TestCase):
 
     def tearDown(self):
         try:
-            if self.a.calc_job:                 # lần tính còn chờ: huỷ, kẻo chạy sau khi cửa sổ đã đóng
+            if self.a.calc_job:
                 self.a.root.after_cancel(self.a.calc_job)
         except tk.TclError:
             pass
@@ -440,21 +418,19 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.pill.cget('text'), '● Type an item')
         self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score —')  # chưa tính ngay: chờ gõ xong
+        self.assertEqual(a.score_label.cget('text'), 'Equipment Score —')
         self.wait_calc()
-        # 8 + 8 + 6.86 + 8 = 30.86, chỉ số chính Health 540 × 1.6 = 864 × 0.00928 = 8.02 -> 38
         self.assertEqual(a.score_label.cget('text'), 'Equipment Score 38')
         self.assertEqual(a.pill.cget('text'), '● Score 38')
         self.assertEqual(a.fribbels_label.cget('text'), 'Fribbels gear score: 31')
         self.assertEqual(a.main_value.cget('text'), '864')
-        self.assertEqual(sorted(r['rolls'].cget('text') for r in a.rows), ['×1', '×1', '×1', '×2'])     # +3: một lần nâng
+        self.assertEqual(sorted(r['rolls'].cget('text') for r in a.rows), ['×1', '×1', '×1', '×2'])
         self.assertEqual([r['unit'].cget('text') for r in a.rows], ['', '%', '%', '%'])
         self.assertEqual(a.plan_title.cget('text'), 'If you keep enhancing')
         self.assertRegex(a.line1.cget('text'), r'^At \+15 and reforged: usually \d+ \(from \d+ to \d+\)$')
         self.assertRegex(a.line2.cget('text'), r'^Chance to reach 85: ')
         self.assertIn(a.advice.cget('text'), ('Keep enhancing', 'Borderline', 'Stop here'))
         self.assertFalse(a.reforge_label.winfo_manager())
-        # mục tiêu cao: khả năng thấp -> nên dừng
         a.target_var.set('200')
         self.wait_calc()
         self.assertEqual(a.line2.cget('text'), 'Chance to reach 200: 0%')
@@ -467,13 +443,13 @@ class Interface(unittest.TestCase):
     def test_main_value_is_computed(self):
         """Không có ô nhập giá trị chỉ số chính: tool tính theo cấp, chỉ số và mức cường hoá, hiện như game cạnh ô Chỉ số chính."""
         a = self.a
-        self.assertEqual(a.main_value.cget('text'), '')                     # chưa chọn chỉ số chính
+        self.assertEqual(a.main_value.cget('text'), '')
         self.type_item(level='88', enhance='+15', main='Attack %')
         self.wait_calc()
         self.assertEqual(a.main_value.cget('text'), '65%')
         self.type_item(level='85', enhance='+6', main='Speed')
         self.wait_calc()
-        self.assertEqual(a.main_value.cget('text'), '17')                   # 8 × 2.2 = 17.6: game hiện 17
+        self.assertEqual(a.main_value.cget('text'), '17')
         a.main_box.set('')
         a.changed()
         self.wait_calc()
@@ -482,7 +458,7 @@ class Interface(unittest.TestCase):
     def test_shown_percent_matches_advice(self):
         """'20%' luôn đi với 'Borderline', không bao giờ với 'Stop here', đúng như ghi chú dưới lời khuyên."""
         a = self.a
-        sims = np.array([50.0] * 804 + [80.0] * 196)                         # 19.6%: hiện '20%'
+        sims = np.array([50.0] * 804 + [80.0] * 196)
         with mock.patch.object(score, 'simulate', return_value=sims):
             self.type_item(enhance='+0', subs=[('Speed', '3'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
                                                ('Effectiveness', '6')])
@@ -498,8 +474,6 @@ class Interface(unittest.TestCase):
         self.type_item(enhance='+15', subs=[('Speed', '18'), ('Critical Hit Chance', '4'), ('Attack %', '7'),
                                             ('Critical Hit Damage', '6')])
         self.wait_calc()
-        # 36 + 6.4 + 7 + 6.86 = 56.26, Health 2700 × 0.00928 = 25.06 -> 81; sau reforge: Speed 22, Crit Chance 5, Attack % 8,
-        # Crit Damage 7 = 68, Health 2835 (cấp 90) = 26.31 -> 94
         self.assertEqual(a.score_label.cget('text'), 'Equipment Score 81')
         self.assertEqual(a.reforge_label.cget('text'), 'After reforge: 94')
         self.assertEqual(a.main_value.cget('text'), '2,700')
@@ -507,7 +481,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.plan_title.cget('text'), 'Against your target')
         self.assertEqual(a.line1.cget('text'), 'Final score after reforge: 94 (target 85)')
         self.assertEqual(a.advice.cget('text'), 'Good')
-        # 'Good': nhãn trung tính (nền viên thuốc của 'muted', chữ thường), không màu nhấn
         self.assertEqual((str(a.advice.cget('style')), str(a.pill.cget('style'))), ('Card.fg.Pill.TLabel', 'fg.Pill.TLabel'))
         self.assertEqual(a.style.lookup('Card.fg.Pill.TLabel', 'foreground'), app.PALETTES['light']['fg'])
         self.assertEqual(a.style.layout('fg.Pill.TLabel'), a.style.layout('muted.Pill.TLabel'))
@@ -515,7 +488,6 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual(a.advice.cget('text'), 'Great')
         self.assertEqual(str(a.advice.cget('style')), 'Card.ok.Pill.TLabel')
-        # cấp 90: ô Cường hoá khoá ở +15, không reforge nữa
         a.level_box.set('90')
         a.changed()
         self.assertEqual(a.enhance_box.get(), '+15')
@@ -524,20 +496,19 @@ class Interface(unittest.TestCase):
         self.assertFalse(a.reforge_label.winfo_manager())
         self.assertEqual(a.main_value.cget('text'), '2,835')
         self.assertEqual(a.hint.cget('text'), 'Level 90 items are reforged and already at +15.')
-        a.rows[0]['var'].set('40')                                          # Speed 40 không thể có ở đồ cấp 90
+        a.rows[0]['var'].set('40')
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'Speed 40 does not fit a level 90 Epic item at +15; check it.')
         self.assertEqual(str(a.hint.cget('style')), 'CardWarn.TLabel')
         self.assertEqual(str(a.pill.cget('style')), 'warn.Pill.TLabel')
         self.assertEqual(str(a.rows[0]['entry'].cget('style')), 'Bad.TEntry')
-        self.assertFalse(a.advice.winfo_manager())                          # không có 'Great' cho giá trị không thể có
+        self.assertFalse(a.advice.winfo_manager())
         a.level_box.set('88')
         a.changed()
         self.assertFalse(a.enhance_box.instate(['disabled']))
 
     def test_impossible_values_in_the_window(self):
         a = self.a
-        # Cường hoá còn ở +15 của món trước, món mới mới ở +0: không 'Great' / 'Good' / 'Weak', chỉ một dòng nhắc
         self.type_item(enhance='+15', subs=[('Speed', '4'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
                                             ('Effectiveness', '5')])
         a.target_var.set('20')
@@ -545,21 +516,19 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.hint.cget('text'),
                          'These values do not fit a level 85 Epic item at +15; check the enhancement and the values.')
         self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.Card.TCombobox')
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score 50')       # 25.11 + Health 2700: 25.06
+        self.assertEqual(a.score_label.cget('text'), 'Equipment Score 50')
         for widget in (a.advice, a.line1, a.line2, a.plan_note, a.reforge_label):
             self.assertFalse(widget.winfo_manager(), widget)
         self.assertEqual((a.check.cget('text'), str(a.check.cget('style'))), ('Check the values first.', 'CardBodyMuted.TLabel'))
         self.assertTrue(a.check.winfo_manager())
         self.assertEqual([r['rolls'].cget('text') for r in a.rows], [''] * 4)
         self.assertEqual(str(a.pill.cget('style')), 'warn.Pill.TLabel')
-        # sửa mức cường hoá: hết viền đỏ, có lại khả năng và lời khuyên
         a.enhance_box.set('+0')
         a.changed()
         self.wait_calc()
         self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
         self.assertFalse(a.check.winfo_manager())
         self.assertTrue(a.advice.winfo_manager())
-        # một giá trị không thể có ở mức cường hoá nào: nói tên chỉ số và trang bị, viền đỏ đúng ô đó
         a.rows[0]['var'].set('40')
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'Speed 40 does not fit a level 85 Epic item at +0; check it.')
@@ -581,7 +550,7 @@ class Interface(unittest.TestCase):
         self.assertEqual((a.view['state'], a.view['odd']), ('ok', False))
         a.clear()
         self.assertEqual(a.enhance_box.get(), '+0')
-        self.type_item(enhance=a.enhance_box.get(), subs=finished)          # món sau: quên chọn mức cường hoá, ô vẫn +0
+        self.type_item(enhance=a.enhance_box.get(), subs=finished)
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'),
                          'These values do not fit a level 85 Epic item at +0; check the enhancement and the values.')
@@ -616,7 +585,7 @@ class Interface(unittest.TestCase):
         a.set_language('vi')
         self.assertEqual(a.hint.cget('text'), 'Các giá trị này không khớp với trang bị Epic cấp 85; hãy kiểm tra lại.')
         a.set_language('en')
-        a.rows[1]['var'].set('4')                                           # Crit Chance 4, Crit Damage 6: đúng
+        a.rows[1]['var'].set('4')
         a.rows[2]['var'].set('6')
         self.wait_calc()
         self.assertEqual((a.view['state'], a.view['odd']), ('ok', False))
@@ -643,7 +612,6 @@ class Interface(unittest.TestCase):
         a.set_language('vi')
         self.assertEqual(a.plan_note.cget('text'), 'Tốt: từ mục tiêu trở lên. Rất tốt: từ 1,009 trở lên. Yếu: dưới mục tiêu.')
         a.set_language('en')
-        # điểm sau reforge và kết quả giả lập từ 1,000 trở lên (món thật không tới, chỉ để thử cách ghi số)
         with mock.patch.object(score, 'final_score', return_value=1234):
             a.target_var.set('998')
             self.wait_calc()
@@ -664,13 +632,13 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'foreground'), app.PALETTES['light']['muted'])
         self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'font'), a.style.lookup('Score.TLabel', 'font'))
         self.assertEqual(a.empty.winfo_manager(), 'pack')
-        slaves = a.empty.master.pack_slaves()                               # dòng điểm ở trên, lời nhắc ở dưới
+        slaves = a.empty.master.pack_slaves()
         self.assertLess(slaves.index(a.score_label), slaves.index(a.empty))
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
         self.wait_calc()
         self.assertEqual(str(a.score_label.cget('style')), 'Score.TLabel')
         self.assertEqual(a.empty.winfo_manager(), '')
-        a.clear()                                                           # trống lại: lại '—' chữ mờ
+        a.clear()
         self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
         a.set_language('vi')
         self.assertEqual(a.score_label.cget('text'), 'Điểm trang bị —')
@@ -692,16 +660,16 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
                          ['Card.TCombobox'] * 3 + ['Unset.Card.TCombobox'] * 2)
-        a.rows[2]['box'].set('Health')                                      # trùng chỉ số chính: viền đỏ thắng chữ mờ
+        a.rows[2]['box'].set('Health')
         a.changed()
         self.wait_calc()
         self.assertEqual(str(a.rows[2]['box'].cget('style')), 'Bad.Card.TCombobox')
-        a.rows[2]['box'].set(app.NO_DATA)                                   # chọn lại '—': chưa chọn, chữ mờ
+        a.rows[2]['box'].set(app.NO_DATA)
         a.changed()
         self.wait_calc()
         self.assertIsNone(a.read_item()['subs'][2]['stat'])
         self.assertEqual(str(a.rows[2]['box'].cget('style')), 'Unset.Card.TCombobox')
-        a.toggle_theme()                                                    # nền tối: màu mờ của nền tối
+        a.toggle_theme()
         self.assertEqual(a.style.lookup('Unset.Card.TCombobox', 'foreground', ['readonly']), app.PALETTES['dark']['muted'])
         a.clear()
         self.assertEqual([str(b.cget('style')) for b in [a.main_box] + [r['box'] for r in a.rows]],
@@ -724,7 +692,7 @@ class Interface(unittest.TestCase):
         self.type_item(main='Speed', subs=[('Speed', '4'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
                                            ('Effectiveness', '5')])
         self.wait_calc()
-        self.assertEqual(a.empty.cget('text'), 'Check the values first.')    # không bảo "nhập chỉ số" khi đã nhập đủ
+        self.assertEqual(a.empty.cget('text'), 'Check the values first.')
         self.assertEqual(a.pill.cget('text'), '● Check the values')
         self.assertEqual([str(b.cget('style')) for b in (a.main_box, a.rows[0]['box'], a.rows[1]['box'])],
                          ['Bad.Card.TCombobox', 'Bad.Card.TCombobox', 'Card.TCombobox'])
@@ -733,7 +701,6 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual([str(b.cget('style')) for b in (a.main_box, a.rows[0]['box'])], ['Card.TCombobox'] * 2)
         self.assertEqual(a.view['state'], 'ok')
-        # nhiều chỉ số phụ hơn độ hiếm cho phép: viền đỏ ở Độ hiếm và Cường hoá
         a.rarity_box.set('Rare')
         a.changed()
         self.wait_calc()
@@ -759,21 +726,21 @@ class Interface(unittest.TestCase):
     def test_dropdowns_show_every_row(self):
         a = self.a
         heights = [int(str(b.cget('height'))) for b in (a.enhance_box, a.main_box, a.rows[0]['box'], a.level_box)]
-        self.assertEqual(heights, [6, 11, 12, 3])                     # +0, +3, … +15; 11 chỉ số, '—' + 11 chỉ số, 3 cấp
+        self.assertEqual(heights, [6, 11, 12, 3])
         self.assertEqual(list(a.enhance_box.cget('values')), ['+0', '+3', '+6', '+9', '+12', '+15'])
 
     def test_alone_shows_once_at_full_size(self):
         """Chạy riêng: cửa sổ ẩn trong lúc dựng và hiện một lần, đã đủ cỡ (không hiện thấp, rộng rồi mới giãn ra)."""
         root = tk.Tk()
-        root.attributes('-alpha', 0.0)                                      # có hiện thì cũng không thấy
+        root.attributes('-alpha', 0.0)
         try:
             states, shown = [], []
-            root.deiconify = lambda: shown.append(root.minsize())           # không hiện thật: chỉ ghi lại lúc gọi
+            root.deiconify = lambda: shown.append(root.minsize())
             real = app.dark_title_bar
             with mock.patch.object(app, 'dark_title_bar', lambda win, dark: (states.append(win.state()), real(win, dark))):
                 b = app.App(root, settings=self.path)
             px = b.skin.px
-            self.assertEqual(set(states), {'withdrawn'})                     # lúc vẽ thanh tiêu đề: chưa hiện
+            self.assertEqual(set(states), {'withdrawn'})
             self.assertEqual(shown, [(px(app.TOOL_SIZE[0]), px(app.TOOL_SIZE[1]))])
         finally:
             root.destroy()
@@ -786,12 +753,12 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.score_label.cget('text'), 'Điểm trang bị 38')
         self.assertEqual(a.fribbels_label.cget('text'), 'Gear score của Fribbels: 31')
         self.assertEqual(a.plan_title.cget('text'), 'Nếu cường hoá tiếp')
-        self.assertRegex(a.line2.cget('text'), r'^Khả năng đạt 85: [<>]?\d+%$')     # không có dấu cách trước %
+        self.assertRegex(a.line2.cget('text'), r'^Khả năng đạt 85: [<>]?\d+%$')
         self.assertIn(a.advice.cget('text'), ('Nên cường hoá tiếp', 'Tuỳ bạn', 'Nên dừng'))
-        self.assertIn('Tính từ 5,000 lần', a.plan_note.cget('text'))         # số kiểu của game ở cả hai ngôn ngữ
+        self.assertIn('Tính từ 5,000 lần', a.plan_note.cget('text'))
         self.assertEqual(a.pill.cget('text'), '● Điểm 38')
         self.assertEqual(a.icons.tips['theme'].text, 'Chuyển sang nền tối')
-        for widget, key, kw in a._texts:                                    # mọi chữ cố định đều đã đổi
+        for widget, key, kw in a._texts:
             self.assertEqual(widget.cget('text'), i18n.t(key, **kw))
         a.toggle_theme()
         self.root.update()
@@ -800,13 +767,12 @@ class Interface(unittest.TestCase):
         a.toggle_topmost()
         self.assertTrue(a.cfg['topmost'])
         self.assertEqual(str(a.icons.buttons['pin'].cget('style')), 'On.Icon.TButton')
-        self.assertFalse(a.icons.buttons['sound'].winfo_manager())          # tool này chỉ có ghim và màu nền
+        self.assertFalse(a.icons.buttons['sound'].winfo_manager())
         a.set_language('en')
         self.assertEqual(a.plan_title.cget('text'), 'If you keep enhancing')
 
     def test_settings_kept(self):
         a = self.a
-        # Heroic ở +6 có 3 chỉ số phụ (cái thứ 4 đến ở +12)
         self.type_item(rarity='Heroic', enhance='+6', main='Attack', subs=[('Speed', '7'), ('Effectiveness', '5'),
                                                                            ('Health %', '6')])
         a.target_var.set('70')
@@ -829,7 +795,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(b.view['state'], 'ok')
         b.clear()
         self.assertEqual((b.enhance_box.get(), b.main_box.get(), b.rows[0]['box'].get()), ('+0', '', app.NO_DATA))
-        self.assertEqual(b.rarity_box.get(), 'Heroic')                      # Xoá giữ cấp và độ hiếm
+        self.assertEqual(b.rarity_box.get(), 'Heroic')
         self.assertEqual(b.pill.cget('text'), '● Type an item')
 
     def test_bad_settings_file(self):
@@ -840,13 +806,11 @@ class Interface(unittest.TestCase):
         self.assertEqual((cfg['theme'], cfg['target_score'], cfg['item']['level']), ('dark', 85, 85))
         self.assertEqual(len(cfg['item']['subs']), app.ROWS)
         self.assertEqual(cfg['item']['subs'][0], {'stat': None, 'value': None})
-        # sửa tay: cấp 85.0 (số thực), màu nền / ngôn ngữ là list / dict: tool vẫn mở được, dùng giá trị mặc định
         with open(self.path, 'w', encoding='utf-8') as f:
             json.dump({'theme': [], 'language': {}, 'item': {'level': 85.0, 'enhance': 3.0}}, f)
         cfg = app.load_settings(self.path)
         self.assertEqual((cfg['theme'], cfg['language'], cfg['item']['level'], cfg['item']['enhance']), ('dark', None, 85, 0))
         self.assertIs(type(cfg['item']['level']), int)
-        # mục tiêu cũ theo gear score của Fribbels ('target', thấp hơn ~25 điểm): không dùng; mức cường hoá lẻ về mốc ngay dưới
         with open(self.path, 'w', encoding='utf-8') as f:
             json.dump({'target': 60, 'item': {'enhance': 14}}, f)
         cfg = app.load_settings(self.path)
@@ -856,7 +820,7 @@ class Interface(unittest.TestCase):
         self.root.withdraw()
         b = app.App(self.root, settings=self.path)
         self.assertEqual(b.level_box.get(), '85')
-        os.remove(self.path)                                                # lần mở đầu: chưa có file
+        os.remove(self.path)
         self.assertEqual(app.load_settings(self.path), app.DEFAULTS)
 
     def test_strings_have_both_languages(self):
@@ -897,8 +861,6 @@ class Report(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, 'settings.json')
         self.boxes, self.answer = [], False
-        # trình duyệt, clipboard, Explorer và hộp thoại hỏi: đồ giả chung (tests/fakes.py), ghi vào self.opened, self.copied,
-        # self.browser, self.asked; hộp thoại hỏi trả về self.answer
         for p in (mock.patch.object(app, 'DATA', self.tmp.name),
                   mock.patch.object(app, 'LOGS', os.path.join(self.tmp.name, 'logs')),
                   mock.patch.object(app, 'REPORT_SETTINGS', os.path.join(self.tmp.name, 'report-settings.txt')),
@@ -961,7 +923,7 @@ class Report(unittest.TestCase):
         self.assertEqual(str(bar.buttons['report'].cget('image')[0]), 'skin_icon_bug')
         self.assertEqual(self.tip('report'), 'Report a problem or send feedback')
         calls = []
-        bar.report = calls.append                                   # chỉ xem menu gọi gì, không mở cửa sổ báo lỗi
+        bar.report = calls.append
         for lang, labels in (('en', ['Report a problem…', 'Send feedback…']), ('vi', ['Báo lỗi…', 'Góp ý…'])):
             self.a.set_language(lang)
             with mock.patch.object(tk.Menu, 'tk_popup', lambda m, x, y, entry='': None):
@@ -990,19 +952,18 @@ class Report(unittest.TestCase):
         self.assertRegex(lines[0], r'^Arkysuite \d+\.\d+\.\d+ \((from source|installed)\) · Gear Check · language en$')
         self.assertEqual(lines[2:], ['Target score: 75', 'Item: Heroic, level 85, +6', 'Last error: none'])
         self.assertIn('attach', rw.widgets)
-        self.assertNotIn('file_pictures', rw.widgets)               # Gear Check không có ảnh
-        # form gửi trong app (20/12): không lời dẫn, ô thông tin kỹ thuật đóng sẵn tới khi bấm Xem ▸
+        self.assertNotIn('file_pictures', rw.widgets)
         self.assertNotIn('intro', rw.widgets)
         self.assertEqual(rw.widgets['summary_label'].cget('text'), 'Summary')
         self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), '')
-        for w in (a.root, rw.win):                                  # nút chữ phải hiện rồi mới nhận cú bấm chuột giả
-            w.attributes('-alpha', 0.0)                             # có hiện thì cũng không thấy
+        for w in (a.root, rw.win):
+            w.attributes('-alpha', 0.0)
         a.root.deiconify()
         rw.win.update()
         rw.widgets['details_toggle'].event_generate('<Button-1>')
         self.assertEqual(rw.widgets['details_box'].master.winfo_manager(), 'pack')
         self.assertEqual(rw.widgets['details_toggle'].cget('text'), 'Hide ▾')
-        rw.github()                                                 # Báo công khai trên GitHub: tạo file (luồng riêng), mở form
+        rw.github()
         end = time.time() + 10
         while rw.file_job and time.time() < end:
             rw.win.update()
@@ -1017,7 +978,7 @@ class Report(unittest.TestCase):
         idea = report.window('gear-check').report
         self.assertEqual((idea.kind, idea.lang, idea.win.title()), ('idea', 'vi', 'Góp ý'))
         self.assertFalse(win.winfo_exists())
-        a.target_var.set('')                                        # ô mục tiêu trống
+        a.target_var.set('')
         a.recalc()
         a.toggle_theme()
         self.pick(0)
@@ -1033,12 +994,11 @@ class Report(unittest.TestCase):
         self.assertEqual(self.asked, [('Gear Check', report.text('ask_error', 'en', error='ValueError: bad level'), 'error')])
         self.assertEqual(self.boxes, [])
         self.assertIsNone(report.window('gear-check'))
-        # lỗi gần nhất cho báo lỗi: loại lỗi và lời nhắn, rồi 3 khung gọi cuối
         self.assertTrue(app.last_error.startswith('ValueError: bad level\n  File "'), app.last_error)
         self.assertEqual(app.last_error.count('  File "'), 3)
         self.assertEqual(self.a.ctx['last_error'](), app.last_error)
         app.report_error(*raised('second'))
-        self.assertEqual(len(self.asked), 2)                        # chưa tích Không hỏi lại: vẫn hỏi
+        self.assertEqual(len(self.asked), 2)
         self.assertEqual(self.boxes, [])
         with open(os.path.join(self.tmp.name, 'logs', 'app_error.log'), encoding='utf-8') as f:
             self.assertEqual(f.read().count('Traceback (most recent call last):'), 2)
@@ -1058,13 +1018,13 @@ class Report(unittest.TestCase):
         self.assertEqual((rw.kind, rw.lang), ('bug', 'vi'))
         self.assertIn('\nLast error: ValueError: bad level\n  File "', rw.details)
         self.assertNotIn(os.environ['USERPROFILE'], rw.details)
-        rw.github()                                                 # Báo công khai trên GitHub: tạo file, mở form
+        rw.github()
         end = time.time() + 10
         while rw.file_job and time.time() < end:
             rw.win.update()
             time.sleep(0.02)
         self.assertTrue(self.opened[0].startswith(report.ISSUE_URL + '?template=bug.yml&title=%5BGear%20Check%5D%20&tool=Gear%20Check&'))
-        self.assertIn('\nLast log lines:\n--- ', self.copied[0])     # phần cuối app_error.log
+        self.assertIn('\nLast log lines:\n--- ', self.copied[0])
         self.assertIn('\nFull last error:\nValueError: bad level\n', self.copied[0])
 
     def test_report_file(self):
@@ -1077,12 +1037,12 @@ class Report(unittest.TestCase):
         a.rows[0]['var'].set('4')
         a.target_var.set('')
         a.recalc()
-        a.cfg['language'] = 'Nguyễn'                                 # chữ lạ (vd. từ biến môi trường của cửa sổ chung)
+        a.cfg['language'] = 'Nguyễn'
         got = {}
         worker = threading.Thread(target=lambda: got.update(files=a.ctx['make_file'](True)))
         worker.start()
         worker.join(10)
-        self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS, True)])     # chưa có lỗi: chưa có log
+        self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS, True)])
         with open(app.REPORT_SETTINGS, encoding='utf-8') as f:
             self.assertEqual(f.read().split('\n'),
                              ['theme: light', 'topmost: false', 'language: <text>', 'target: none', 'level: 85',
@@ -1105,7 +1065,7 @@ class Report(unittest.TestCase):
     def test_window_fits_at_100_and_150_percent(self):
         """Nút Báo lỗi không làm cửa sổ rộng hơn cỡ cố định của mọi tool (TOOL_SIZE) ở tỉ lệ 100 % và 150 %: dòng trên cùng
         (chữ trạng thái dài nhất của cả hai ngôn ngữ, khoảng trống, 5 nút góc) vừa trong khung chính."""
-        for scaling, scale in ((96 / 72, 1.0), (2.0, 1.5)):        # tk scaling: điểm ảnh mỗi point (96 dpi, 144 dpi)
+        for scaling, scale in ((96 / 72, 1.0), (2.0, 1.5)):
             root = tk.Tk()
             root.withdraw()
             root.tk.call('tk', 'scaling', scaling)
@@ -1114,7 +1074,7 @@ class Report(unittest.TestCase):
                 px = b.skin.px
                 self.assertAlmostEqual(b.skin.scale, scale, places=2)
                 self.assertEqual(len(b.icons.frame.pack_slaves()), 5)
-                room = px(app.TOOL_SIZE[0]) - px(app.MARGIN[0]) - px(app.MARGIN[2])     # lề cửa sổ hai bên
+                room = px(app.TOOL_SIZE[0]) - px(app.MARGIN[0]) - px(app.MARGIN[2])
                 for lang in i18n.LANGUAGES:
                     b.set_language(lang)
                     for color, text in (('muted', i18n.t('st_enter')), ('warn', i18n.t('st_check')),
@@ -1135,31 +1095,27 @@ class Docs(unittest.TestCase):
         folder, texts = os.path.dirname(HERE), {}
         for lang, name in (('en', 'README.md'), ('vi', os.path.join('docs', 'README.vi.md'))):
             with open(os.path.join(folder, name), encoding='utf-8') as f:
-                texts[lang] = ' '.join(f.read().split())                     # bỏ xuống dòng giữa câu
-        has = lambda lang, part: self.assertTrue(part in texts[lang], f'{lang}: thiếu {part!r}')    # lỗi không in cả README
+                texts[lang] = ' '.join(f.read().split())
+        has = lambda lang, part: self.assertTrue(part in texts[lang], f'{lang}: thiếu {part!r}')
         try:
             for lang in texts:
                 i18n.set_language(lang)
                 for key in ('card_item', 'card_score', 'sec_future', 'lbl_target', 'lbl_rolls', 'btn_clear', 'adv_keep',
                             'adv_maybe', 'adv_stop', 'verdict_great', 'verdict_good', 'verdict_weak', 'check_first',
-                            'lbl_enhance'):         # viền đỏ ở ô Cường hoá khi các giá trị khớp một mức khác
+                            'lbl_enhance'):
                     has(lang, f'*{i18n.t(key)}*')
                 has(lang, '*{}*'.format(i18n.t('hint_odd_stat', stat='Speed', value='40', level=85, rarity='Epic', enhance=15)))
-                for key in ('tip_report', 'menu_report', 'menu_feedback'):     # nút con bọ: chú thích và hai mục menu
+                for key in ('tip_report', 'menu_report', 'menu_feedback'):
                     has(lang, f'*{support.text(key, lang)}*')
         finally:
             i18n.set_language('en')
-        # Giữ số phiên bản ra mắt Gear Check khi Arkysuite đổi cách đánh số.
         self.assertEqual(texts['en'].count('(introduced in 1.4.0)'), 1)
         self.assertEqual(texts['vi'].count('(ra mắt ở bản 1.4.0)'), 1)
-        # một nút con bọ mở menu Báo lỗi… / Góp ý… (12/12), không còn nút bong bóng thoại
         has('en', 'The bug button in the top right corner, *Report a problem or send feedback*, opens a menu with '
                   '*Report a problem…* and *Send feedback…*')
         has('vi', 'Nút hình con bọ ở góc trên bên phải, *Báo lỗi hoặc góp ý*, mở một menu có *Báo lỗi…* và *Góp ý…*')
         self.assertNotIn('speech bubble', texts['en'])
         self.assertNotIn('bong bóng chat', texts['vi'])
-        # gửi trong app (20/12, SPEC_FEEDBACK.md): cửa sổ nhỏ có nút Gửi (tới thẳng tác giả), liên kết báo công khai trên GitHub;
-        # trang báo lỗi / form gửi riêng (Tally) đã bỏ
         has('en', 'they open a small window where you write and press **Send** (it goes straight to the developer, not public), '
                   'or use the link to report publicly on GitHub.')
         has('vi', 'chúng mở một cửa sổ nhỏ để bạn viết rồi bấm **Gửi** (đi thẳng tới tác giả, không công khai), hoặc dùng liên '
@@ -1169,13 +1125,10 @@ class Docs(unittest.TestCase):
         for lang, text in texts.items():
             for old in ('the report page', 'trang báo lỗi', 'send privately', 'gửi riêng', 'coming soon', 'sắp có'):
                 self.assertNotIn(old, text, lang)
-        # chỉ số phụ còn thiếu đến ở các lần roll cuối (score.expected_subs)
         has('en', 'a Heroic item its 4th substat at +12, a Rare item its 3rd at +9 and its 4th at +12')
         has('vi', 'đồ Heroic có chỉ số phụ thứ 4 ở +12, đồ Rare có chỉ số thứ 3 ở +9 và thứ 4 ở +12')
-        # viền đỏ khi không mức cường hoá nào khớp: ở các giá trị (app.evaluate)
         has('en', 'When they fit no enhancement at all, the red border is on the values.')
         has('vi', 'Khi chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.')
-        # điểm như Equipment Score của game: mục tiêu mặc định, các mốc cường hoá, hệ số trong bảng đúng như score.py
         target = app.DEFAULTS['target_score']
         has('en', f'**Target score** ({target} by default)')
         has('vi', f'**Điểm mục tiêu** (mặc định {target})')
@@ -1185,7 +1138,7 @@ class Docs(unittest.TestCase):
             for stat, name in (('atk', 'Attack'), ('hp', 'Health'), ('spd', 'Speed')):
                 has(lang, f'| {name} | {str(score.MAIN_WEIGHTS[stat]).replace(".", sep)} |')
             has(lang, f'| Speed | {score.SUB_WEIGHTS["spd"]} |')
-            has(lang, '| 0{}095 |'.format(sep))                                   # Attack cố định
+            has(lang, '| 0{}095 |'.format(sep))
             self.assertNotIn('The main stat does not count', texts[lang])
             self.assertNotIn('Chỉ số chính không được tính', texts[lang])
 

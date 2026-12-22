@@ -21,15 +21,9 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.random.Random
 
-/** SPEC.md 6.1.4: GeometryDetector, FrameNormalizer and the base <-> device mapping. */
 class GeometryTest {
 
-    // ------------------------------------------------------------------------------------- fixtures (local only)
 
-    /**
-     * RealShopVision.readGold on a non-WIDE vision (SPEC.md 2.3): Gold the base frame cannot read (its number blanked)
-     * is read in [WideFrame.hudAlt] (here the frame's own top rows); the same pixels as a plain Img read null.
-     */
     @Test
     fun goldSecondTryInHudBand_notWideOnly() {
         val doc = VisionFixtures.fixturesOrSkip()
@@ -77,7 +71,6 @@ class GeometryTest {
             for ((got, exp) in listOf(g.content.x to r[0], g.content.y to r[1], g.content.w to r[2], g.content.h to r[3])) {
                 assertTrue("$name: rect ${g.content} vs ${r.toList()}", abs(got - exp) <= 2)
             }
-            // our normalization vs cv2 INTER_AREA of the expected rect
             val ours = norm.normalize(frame, g)
             val cv = VisionFixtures.pngNoCache(m["cv2_base"] as String)
             assertEquals(cv.md5(), m["cv2_base_bgr_md5"])
@@ -92,7 +85,6 @@ class GeometryTest {
             println("$name: ${g.mode} ${g.content}, normalize vs cv2: max |d| $maxD, mean |d| ${"%.5f".format(mean)}")
             assertTrue("$name: normalize max |d| $maxD", maxD <= 2)
             assertTrue("$name: normalize mean |d| $mean", mean <= 0.1)
-            // vision decisions on our own normalized frame
             val x = m["vision"].obj()
             assertEquals("$name: is_shop", x["is_shop"], v.isShop(ours))
             assertEquals("$name: is_buy_popup", x["is_buy_popup"], v.isBuyPopup(ours))
@@ -111,7 +103,6 @@ class GeometryTest {
         }
     }
 
-    // ------------------------------------------------------------------------------------- synthetic (always)
 
     private fun picture(w: Int, h: Int, seed: Int): Img {
         val r = Random(seed)
@@ -151,20 +142,14 @@ class GeometryTest {
         val pic = picture(1920, 1080, 1)
         check(pic, FrameMode.FULL_16_9, 0, 0, 1920, 1080)
         check(embed(pic, 2400, 1080, 240, 0), FrameMode.PILLARBOX, 240, 0, 1920, 1080)
-        check(embed(pic, 2400, 1080, 100, 0), FrameMode.PILLARBOX, 100, 0, 1920, 1080)           // cutout: one-sided
+        check(embed(pic, 2400, 1080, 100, 0), FrameMode.PILLARBOX, 100, 0, 1920, 1080)
         check(embed(pic, 1920, 1200, 0, 60), FrameMode.LETTERBOX, 0, 60, 1920, 1080)
-        // near-black bars (<= 12) still count as bars
         check(embed(pic, 2400, 1080, 240, 0) { x, _ -> x % 13 }, FrameMode.PILLARBOX, 240, 0, 1920, 1080)
-        // bars with the picture 1.5 % too wide: snapped to 16:9, centred
         val wide = picture(1950, 1080, 2)
         check(embed(wide, 2400, 1080, 225, 0), FrameMode.PILLARBOX, 240, 0, 1920, 1080)
-        // no bars, wider than 16:9: WIDE, centre 16:9 crop (default anchors all CENTER)
         check(picture(2400, 1080, 3), FrameMode.WIDE, 240, 0, 1920, 1080)
-        // wide picture next to a one-sided cutout bar: still WIDE, centre 16:9 crop of the inner rect
         check(embed(picture(2300, 1080, 7), 2400, 1080, 100, 0), FrameMode.WIDE, 100 + 190, 0, 1920, 1080)
-        // game capped at 19.5:9 on a 20:9 screen: two thin bars, still WIDE
         check(embed(picture(2340, 1080, 8), 2400, 1080, 30, 0), FrameMode.WIDE, 30 + 210, 0, 1920, 1080)
-        // no bars, narrower (tablet 4:3): centre crop of the full width
         check(picture(1440, 1080, 4), FrameMode.LETTERBOX, 0, 135, 1440, 810)
     }
 
@@ -172,7 +157,6 @@ class GeometryTest {
     fun panelOnSideBarDoesNotShiftContent() {
         val pic = picture(1920, 1080, 11)
         val panel = IntRect(10, 130, 440, 360)
-        // Paint bright panel pixels over the left black bar (x = 10..449, y = 130..489)
         val frame = embed(pic, 2400, 1080, 240, 0) { x, y ->
             if (x >= panel.x && x < panel.right && y >= panel.y && y < panel.bottom) 200 else 0
         }
@@ -181,11 +165,6 @@ class GeometryTest {
         assertEquals(IntRect(240, 0, 1920, 1080), g.content)
     }
 
-    /**
-     * LETTERBOX with a scale above 1 and a capture row under the picture: the second HUD band (SPEC.md 2.3) is the top
-     * HUD_ROWS rows of the whole content resized one capture row lower (same scale), on the area-table path (1512 wide,
-     * the 3:2 tablet) and the box path (1920 wide, scale 2). No band without a row under the content or at scale 1.
-     */
     @Test
     fun letterboxSecondHudBand() {
         val rows = FrameNormalizer.HUD_ROWS
@@ -205,7 +184,6 @@ class GeometryTest {
                 alt.data.contentEquals(want.data.copyOf(g.baseW * rows * 3)))
             assertTrue("${pw}x$fh: band equals the base frame", !alt.data.contentEquals(img.data.copyOf(g.baseW * rows * 3)))
         }
-        // the picture down to the last row (no bar under it) and scale 1: no band
         val full = picture(1920, 1080, 9)
         assertTrue(FrameNormalizer().normalize(full, GeometryDetector.detect(full, 1.0)!!) !is WideFrame)
         val one = embed(picture(960, 540, 10), 960, 600, 0, 30)
@@ -218,7 +196,6 @@ class GeometryTest {
     fun syntheticRejects() {
         assertNull("black frame", GeometryDetector.detect(Img(1920, 1080, 3, ByteArray(1920 * 1080 * 3)), 1.0))
         assertNull("dark frame (max 9)", GeometryDetector.detect(Img(64, 36, 3, ByteArray(64 * 36 * 3) { 9 }), 1.0))
-        // side bars around a picture far from 16:9 -> unsupported
         assertNull(GeometryDetector.detect(embed(picture(1000, 1080, 5), 2400, 1080, 700, 0), 1.0))
     }
 
@@ -227,17 +204,16 @@ class GeometryTest {
         val g = GeometryDetector.detect(picture(2400, 1080, 6), 1.0, mapOf("TOPBAR_REGION" to Anchor.RIGHT))!!
         assertEquals(FrameMode.WIDE, g.mode)
         assertEquals(IntRect(0, 0, 2400, 1080), g.content)
-        assertEquals(1200, g.baseW)                                 // round(2400 * PC_H / 1080)
+        assertEquals(1200, g.baseW)
         val layout = g.layout(mapOf("TOPBAR_REGION" to Anchor.RIGHT, "ICON_REGION" to Anchor.LEFT))
         assertEquals(377 + 240, layout.TOPBAR_REGION.x0)
         assertEquals(1200, layout.TOPBAR_REGION.x1)
         assertEquals(402, layout.ICON_REGION.x0)
-        assertEquals(164 + 120, layout.REFRESH_BTN.first)           // default CENTER: + (1200 - PC_W) / 2
+        assertEquals(164 + 120, layout.REFRESH_BTN.first)
     }
 
     @Test
     fun deviceMapping() {
-        // K70 Pro: display 3200 x 1440 captured at 2400 x 1080 (scale 0.75), pillarboxed 1920 x 1080 content
         val g = Geometry(2400, 1080, 0.75, IntRect(240, 0, 1920, 1080), FrameMode.PILLARBOX)
         val (x0, y0) = g.toDevice(0.0, 0.0)
         assertEquals(320f, x0, 1e-3f)
@@ -264,13 +240,10 @@ class GeometryTest {
 
     @Test
     fun sameCapture_needsSameSizeAndScale() {
-        // locked on 2400x1080 (capture 2400x1080, scale 1); CaptureFrameSource computes the scale as bufW / gameW
         val g = Geometry(2400, 1080, 2400.0 / 2400, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
         assertTrue(g.sameCapture(2400, 1080, 2400.0 / 2400))
-        // 3200x1440 is captured at 2400x1080 too (height capped at 1080), at scale 0.75: not the same capture
         assertTrue(!g.sameCapture(2400, 1080, 2400.0 / 3200))
         assertTrue(!g.sameCapture(2340, 1080, 1.0))
-        // the same capture at 0.75: a tap at base (600, 270) maps to other device px than at scale 1
         val q = Geometry(2400, 1080, 2400.0 / 3200, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
         assertTrue(q.sameCapture(2400, 1080, 2400.0 / 3200))
         assertTrue(g.toDevice(600.0, 270.0) != q.toDevice(600.0, 270.0))

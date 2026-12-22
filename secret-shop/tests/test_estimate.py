@@ -31,7 +31,6 @@ def main():
     cases.append(('Không giới hạn -> không ước tính', (f, eta, total) == (None, None, None), f'{f} {eta} {total}'))
     f, eta, total = e7bot.run_estimate(stats(0, 1, skystone=2), L())
     cases.append(('Skystone < 3 -> 0 lần, xong 100%', total == 0 and f == 1.0, f'{f} {eta} {total}'))
-    # Dừng sau (phút): cùng đồng hồ với time_up() (s.elapsed()), chạm trước thì quyết định phần xong và giờ còn lại
     f, eta, total = e7bot.run_estimate(stats(50, 300), L(max_refreshes=1000, max_minutes=10))
     cases.append(('Refresh 1000 + Dừng sau 10 phút, 5 phút xong 50 -> 50%, còn ~300s (giờ chạm trước)',
                   close(f * 100, 50) and close(eta, 300) and total == 1000, f'{f} {eta} {total}'))

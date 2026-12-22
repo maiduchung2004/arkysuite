@@ -1,13 +1,8 @@
 package io.github.maiduchung2004.arkysuite.core.ocr
 
-/** Bounding box (x, y, w, h) and pixel count of one connected component, like cv2 CC_STAT_*. */
 data class Component(val x: Int, val y: Int, val w: Int, val h: Int, val area: Int)
 
 object Components {
-    /**
-     * 8-connectivity labelling of [mask] (row-major, w x h). Components come in raster order of their first pixel
-     * (the order cv2.connectedComponentsWithStats numbers them in practice); callers must not rely on more.
-     */
     fun label8(mask: BooleanArray, w: Int, h: Int): List<Component> {
         require(mask.size == w * h) { "mask size" }
         val seen = BooleanArray(w * h)

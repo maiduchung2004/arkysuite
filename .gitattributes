@@ -1,2 +1,1 @@
-# Store every file byte-for-byte (keeps CRLF in .bat files, never touches images / data)
 * -text

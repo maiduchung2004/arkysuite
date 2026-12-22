@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tiếng Việt. Khóa = SPEC.md 5.8; câu chữ lấy từ secret-shop/i18n.py khi cùng nghĩa. Tên vật phẩm giữ tiếng Anh như
-     trong game. -->
 <resources>
     <string name="tool_secret_shop">Secret Shop</string>
     <string name="panel_title">Arkysuite · Secret Shop</string>
@@ -109,7 +107,6 @@
 
     <string name="onb_title_overlay">Hiển thị trên ứng dụng khác</string>
     <string name="onb_title_a11y">Bật quyền Trợ năng</string>
-    <!-- Hướng dẫn Trợ năng (onboarding): thẻ các bước và chữ trong hình màn hình điện thoại -->
     <string name="guide_step_try_title">Thử bật Arkysuite</string>
     <string name="guide_step_try_body">Mở <b>Trợ năng</b> → <b>Ứng dụng đã tải xuống</b> → <b>Arkysuite</b>, gạt công tắc. Thấy \"<b>Cài đặt bị hạn chế</b>\" thì bấm <b>OK</b>.</string>
     <string name="guide_step_unblock_title">Gỡ chặn</string>
@@ -181,7 +178,6 @@
     <string name="msg_starting">Đang chuẩn bị...</string>
     <string name="onb_finish">Xong. Bấm Mở bảng nổi, cho phép chia sẻ màn hình, mở màn của tool đang chọn trong game rồi bấm Bắt đầu trên bảng nổi.</string>
 
-    <!-- Main UI, Toolbar, Tabs, Random options, Updates -->
     <string name="tab_shop">Cửa hàng</string>
     <string name="tab_log">Nhật ký</string>
     <string name="tab_history">Lịch sử</string>
@@ -270,7 +266,6 @@
     <string name="history_cleared">Đã xoá lịch sử.</string>
     <string name="btn_start_short">Bắt đầu</string>
 
-    <!-- Graceful stop, panel, updates -->
     <string name="btn_stop_now">Dừng ngay</string>
     <string name="status_stopping_round">Đang chạy nốt lượt này...</string>
     <string name="log_stop_after_round">Đã bấm Dừng: chạy nốt lượt này (lướt và mua) rồi dừng, không refresh nữa. Bấm Dừng lần nữa để dừng ngay.</string>
@@ -279,8 +274,6 @@
     <string name="update_install_note">Play Protect chặn cài đặt? Bấm Hướng dẫn cài.</string>
     <string name="btn_install_help">Hướng dẫn cài</string>
     <string name="install_help_url" formatted="false">https://github.com/maiduchung2004/arkysuite/blob/main/docs/README.vi.md#%C4%91%C3%A3-ch%E1%BA%B7n-%E1%BB%A9ng-d%E1%BB%A5ng-%C4%91%E1%BB%83-b%E1%BA%A3o-v%E1%BB%87-thi%E1%BA%BFt-b%E1%BB%8B-c%E1%BB%A7a-b%E1%BA%A1n</string>
-    <!-- Idle Forge (IdleForgeBot, SPEC 11). Câu chữ lấy từ idle-forge/i18n.py; tên sự kiện và tên nút giữ tiếng Anh như
-         trong game. -->
     <string name="panel_title_forge">Arkysuite · Artena\'s Idle Forge</string>
     <string name="tab_forge">Rèn</string>
     <string name="cd_open_tool_list">Mở danh sách tool</string>
@@ -416,7 +409,6 @@
     <string name="log_forge_job_missions">Mission</string>
     <string name="log_forge_job_requests">Request</string>
     <string name="log_forge_job_none">không có (mọi việc đều tắt)</string>
-    <!-- UX round 12/12: result notifications, delete diagnostics confirm, settings autosave -->
     <string name="notif_channel_done">Chạy xong</string>
     <string name="notif_channel_error">Dừng do lỗi</string>
     <string name="notif_done_title">Đã chạy xong</string>
@@ -425,14 +417,12 @@
     <string name="btn_delete">Xoá</string>
     <string name="hint_autosave">Thay đổi được tự lưu.</string>
     <string name="err_field_focus">Hãy sửa ô đang tô đỏ trước.</string>
-    <!-- 12/12: per-field errors and the panel's no-limit confirmation -->
     <string name="err_count">Chỉ nhập số, hoặc để trống.</string>
     <string name="err_check_every">Số giây, ít nhất 3.</string>
     <string name="err_minutes">Số phút, hoặc để trống nếu không giới hạn.</string>
     <string name="err_sell_at">Số món (số nguyên), hoặc để trống.</string>
     <string name="msg_no_limit_panel">Chưa đặt giới hạn số lần refresh: tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Bấm Bắt đầu lần nữa để vẫn chạy.</string>
 
-    <!-- Auto Repeat Battle (BattleBot) -->
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Trận đấu</string>
     <string name="group_battle">Chiến đấu</string>

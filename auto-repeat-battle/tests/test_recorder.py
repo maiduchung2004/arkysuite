@@ -7,15 +7,15 @@ import csv
 import os
 import sys
 
-import _common  # noqa: F401  (trước arb: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
+import _common  # noqa: F401
 import arb
 import numpy as np
 from _common import TMP, report
 
 SCREEN_A = np.zeros((540, 960, 3), np.uint8)
 SCREEN_B = np.full((540, 960, 3), 200, np.uint8)
-CAPTURES = 12               # ~2.4 s với Recorder.EVERY = 0.2 s
-CLICK_AT = 2                # chuột trái giữ trong lúc khung thứ 2 là khung mới nhất
+CAPTURES = 12
+CLICK_AT = 2
 
 
 class FakeWindow:
@@ -53,7 +53,7 @@ def main():
     win = FakeWindow()
     arb.CALIB = os.path.join(TMP, 'calib')
     arb.Recorder.STOP_FLAG = os.path.join(TMP, 'stop_record.flag')
-    arb.Recorder.MAX_MINUTES = 0.25      # vòng lặp không chụp (lỗi cũ) thì tự dừng sau 15 s thay vì 30 phút
+    arb.Recorder.MAX_MINUTES = 0.25
     arb.win32api = FakeMouse(win)
     logs = []
     rec = arb.Recorder(win, on_log=lambda m, level: logs.append(m))

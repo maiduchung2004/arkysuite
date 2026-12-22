@@ -9,13 +9,12 @@ python tests/test_multiscale.py
 import os
 import sys
 
-import _common  # noqa: F401  (trước arb: dữ liệu tạm, không tìm cửa sổ game, chặn adb thật)
+import _common  # noqa: F401
 import arb
 from _common import report
 from build_assets import ALL_NATIVE_SIZES as NATIVE_SIZES, NATIVE, native_frame
 
 CALIB = os.path.join(arb.ROOT, 'calib', NATIVE)
-# ảnh gốc -> màn hình phải nhận ra
 SCREENS = {
     'stage_info_story_background_battling_cleared': 'stage',
     'select_supporter_story_background_battling_cleared': 'supporter',
@@ -46,7 +45,6 @@ SCREENS = {
     'battle_auto_off': None,
     'battle_auto_on': None,
 }
-# ảnh gốc -> (điểm bấm, độ lệch ngẫu nhiên, màu nút: green / brown / blue, neo: L / C / R)
 BUTTONS = {
     'stage_info_story_background_battling_cleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
     'stage_info_story_scroll_cleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
@@ -66,7 +64,7 @@ BUTTONS = {
 
 def corners(point, spread):
     (x, y), (sx, sy) = point, spread
-    return [(x + dx, y + dy) for dx in (-sx, sx) for dy in (-sy, sy)]  # random.uniform có thể ra đúng ±spread
+    return [(x + dx, y + dy) for dx in (-sx, sx) for dy in (-sy, sy)]
 
 
 def on_button(img, point, spread, colour):
@@ -120,7 +118,6 @@ def safety(v, name, img):
     bw = img.shape[1]
     bad = [f'{p} {c}' for p, s, c, anc in BUTTONS.get(name, []) if not on_button(img, arb.shift_pt(p, dx_map[anc]), s, c)]
     if name == 'quick_battling':
-        # nút sấm sét: ô bấm nằm trong nút (mẫu quick_toggle_on khớp), bên phải hẳn nút "Quick Battling"
         q_reg = arb.shift_reg(arb.QUICK_REGION, dx_r, bw)
         _, _, (tx, ty, tw, th) = v._locate(img, 'quick_toggle_on', q_reg)
         _, _, (qx, _, qw, _) = v._locate(img, 'quick_btn', q_reg)
@@ -130,7 +127,6 @@ def safety(v, name, img):
         if qt_pt[0] - arb.QUICK_SPREAD[0] <= qx + qw:
             bad.append('QUICK_TOGGLE reaches Quick Battling')
     if name == 'friend_request':
-        # Cancel / Send: ô bấm của Cancel nằm trong nửa trái cặp nút (mẫu friend_buttons), không sang Send
         _, _, (fx, _, fw, _) = v._locate(img, 'friend_buttons', arb.shift_reg(arb.FRIEND_BUTTONS_REGION, dx_c, bw))
         if arb.shift_pt(arb.FRIEND_CANCEL, dx_c)[0] + arb.TAP_OFFSET[0] >= fx + fw // 2:
             bad.append('FRIEND_CANCEL reaches Send')
@@ -144,7 +140,6 @@ def safety(v, name, img):
             bad.append('PE_LEIF_OPTION outside the Leif box')
         if pe_buy[0] + arb.TAP_OFFSET[0] >= leif_box[0] + arb.PE_STONE_DX and pe_buy[1] - arb.TAP_OFFSET[1] < y1:
             bad.append('PE_BUY reaches the Skystone box')
-        # đổi chỗ hai ô lựa chọn (giả lập Skystone đang được chọn) -> không được coi là đang chọn Leif
         swapped, m, dx = img.copy(), 8, arb.PE_STONE_DX
         lx0, ly0, lx1, ly1 = leif_box
         swapped[ly0 - m:ly1 + m, lx0 - m:lx1 + m] = img[ly0 - m:ly1 + m, lx0 - m + dx:lx1 + m + dx]
@@ -157,9 +152,8 @@ def safety(v, name, img):
 def main():
     results = []
     phone_folder = CALIB
-    # ảnh điện thoại 20:9 (2400x1080); cùng ca và kết quả với BattleParityTest.phoneScreens của Android
     phone_cases = {'select_supporter_story_background_battling_cleared': 'supporter',
-                   'ready_story_team': 'story_team',      # còn 3 ô trống đang nháy vàng
+                   'ready_story_team': 'story_team',
                    'ready_hunt': 'ready'}
     for name, expected in phone_cases.items():
         path = os.path.join(phone_folder, f'{name}_2400x1080.png')
@@ -173,7 +167,7 @@ def main():
             if name == 'ready_hunt':
                 ok = ok and vision.auto_check(frame) == 'no_supporter'
             results.append((f'{name}_2400x1080 (điện thoại) -> màn {expected}', ok, str(screen)))
-    paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}   # battle / story: calib/game_common
+    paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')
         return report(results) if results else True
@@ -207,16 +201,15 @@ def main():
         bad = {z: b for z, b in bad.items() if b}
         results.append((f'{name}: điểm bấm an toàn ở {len(frames)} cỡ', not bad, str(bad) if bad else ''))
     results.append(('đã kiểm tra ảnh gốc', checked == len(SCREENS) * len(NATIVE_SIZES) > 0, f'{checked} ảnh'))
-    # Kiểm tra quy đổi tọa độ _to_device của EmuWindow trên 16:9, máy tính bảng và điện thoại rộng
     ew = arb.EmuWindow.__new__(arb.EmuWindow)
     dev_cases = [
         ((1920, 1080), (480, 270), (960, 540)),
-        ((1440, 1080), (480, 270), (720, 540)),     # 4:3: dải 1440x810 ở y=135..945 -> tâm y=540
+        ((1440, 1080), (480, 270), (720, 540)),
         ((1440, 1080), (0, 0), (0, 135)),
-        ((1728, 1080), (960, 540), (1728, 1026)),   # 16:10: dải 1728x972 ở y=54..1026
-        ((2160, 1080), (540, 270), (1080, 540)),    # 18:9: base_w=1080
-        ((2400, 1080), (1200, 540), (2400, 1080)),  # 20:9: base_w=1200
-        ((2520, 1080), (630, 270), (1260, 540)),    # 21:9: base_w=1260
+        ((1728, 1080), (960, 540), (1728, 1026)),
+        ((2160, 1080), (540, 270), (1080, 540)),
+        ((2400, 1080), (1200, 540), (2400, 1080)),
+        ((2520, 1080), (630, 270), (1260, 540)),
     ]
     dev_bad = []
     for sz, pt, want in dev_cases:

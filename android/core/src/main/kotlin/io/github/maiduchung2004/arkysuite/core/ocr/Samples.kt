@@ -6,13 +6,11 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** kNN digit samples (digits.bin, format E7KN in SPEC.md 3): labels 0-9 and n x dim float vectors. */
 class KnnSamples(val n: Int, val dim: Int, val labels: ByteArray, val x: FloatArray, val xMd5: String? = null) {
     init {
         require(labels.size == n && x.size == n * dim) { "KnnSamples shape" }
     }
 
-    /** Samples transposed (dim-major), cached once per KnnSamples instance across sessions. */
     val xt: DoubleArray by lazy {
         DoubleArray(n * dim).also { t ->
             for (i in 0 until n) for (k in 0 until dim) t[k * n + i] = x[i * dim + k].toDouble()
@@ -40,7 +38,6 @@ class KnnSamples(val n: Int, val dim: Int, val labels: ByteArray, val x: FloatAr
     }
 }
 
-/** Whole-digit glyph templates (glyphs.bin, format E7GL): (digit, template), file order kept (it breaks ties). */
 class GlyphTemplates(val list: List<Pair<Int, FImg>>) {
     companion object {
         fun read(stream: InputStream): GlyphTemplates {
@@ -67,7 +64,6 @@ class GlyphTemplates(val list: List<Pair<Int, FImg>>) {
         }
     }
 
-    /** All pixels concatenated as little-endian float32 (for the manifest md5). */
     internal fun pixelBytes(): ByteArray {
         val total = list.sumOf { it.second.data.size }
         val bb = ByteBuffer.allocate(total * 4).order(ByteOrder.LITTLE_ENDIAN)

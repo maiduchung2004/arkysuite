@@ -84,11 +84,11 @@ def fake_bot(stop_when=None, adb=False):
             if stop_when == 'popup':
                 bot.stop()
         elif stop_when == 'time_buy_after' and (x, y) == e7bot.BUY_CONFIRM and clicks.count((x, y)) == 1:
-            time_up()               # lần bấm Confirm đầu: server chậm, popup còn mở; hết giờ ngay sau đó
+            time_up()
         elif (x, y) in (e7bot.REFRESH_CANCEL, e7bot.REFRESH_CONFIRM, e7bot.BUY_CANCEL, e7bot.BUY_CONFIRM):
             state['popup'] = False
         return True
-    if stop_when == 'tap_delay':        # click() thật: nghỉ TAP_DELAY, ready(), rồi bấm vào cửa sổ giả
+    if stop_when == 'tap_delay':
         bot.win = type('W', (), {'click': lambda self, x, y, hold=None: click(x, y)})()
         bot.tap_delay, bot.tap_offset = True, False
         bot.wait_pointer = lambda: False
@@ -102,7 +102,7 @@ def fake_bot(stop_when=None, adb=False):
             raise e7bot.StopRequested()
         return 'ok', IMG, expected
     bot.wait_result = wait_result
-    bot.wait_for = lambda cond, timeout=3.0, interval=0.05: IMG if cond(IMG) else None    # không chờ thật 2,5 s
+    bot.wait_for = lambda cond, timeout=3.0, interval=0.05: IMG if cond(IMG) else None
     if stop_when == 'before':
         bot.stop()
     return bot, clicks
@@ -203,9 +203,8 @@ def main():
                     out == 'stopped' and bot.stats.bought['covenant'] == 1 and bot.stats.gold_spent == price,
                     f'{out}, bought={bot.stats.bought["covenant"]}, gold={bot.stats.gold_spent}'))
 
-    # số đọc khi chưa biết số trước thao tác: không thành mức dự kiến -> lần đọc sau thấp hơn không bị coi là lỗi
     bot, _ = fake_bot()
-    bot.wait_result = lambda which, exp, ok, **k: ('ok', IMG, 1_000_000)     # số cũ, game chưa trừ xong
+    bot.wait_result = lambda which, exp, ok, **k: ('ok', IMG, 1_000_000)
     bot.confirm('buy', 0, None, None, lambda im: True, 'buy_covenant', name='Covenant Bookmarks')
     bot.read_steady = lambda which, img=None, timeout=4.0: 816_000
     try:
@@ -221,7 +220,6 @@ def main():
     results.append(('biết số trước khi mua -> vẫn giữ mức dự kiến để phát hiện bị trừ thêm',
                     bot.expected[0] == 1_000_000, str(bot.expected)))
 
-    # đóng tool khi bot đang chạy: chờ đủ một lần chờ popup + chờ server dài nhất
     import app
     results.append(('đóng tool chờ được hết popup refresh + chờ server',
                     app.CLOSE_WAIT > e7bot.SERVER_TIMEOUT + e7bot.CONNECTION_WAIT, f'{app.CLOSE_WAIT:g}s'))
@@ -241,7 +239,6 @@ def main():
         results.append((f'đóng tool, bot vẫn chạy sau {waited:g}s -> {"đóng" if want == "destroy" else "chờ tiếp"}',
                         calls == [want], str(calls)))
 
-    # nút Cancel của popup refresh: 4 góc ô bấm 80% nằm trên nút nâu (popup nền xanh)
     pop = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
     cx, cy, w, h = e7bot.BUTTON_BOXES[e7bot.REFRESH_CANCEL]
     corners = [(cx + sx * w * e7bot.TAP_BOX / 2, cy + sy * h * e7bot.TAP_BOX / 2) for sx in (-1, 1) for sy in (-1, 1)]
@@ -250,7 +247,6 @@ def main():
     results.append(('Cancel (popup refresh): 4 góc ô bấm trên ảnh thật đều thuộc nút nâu', all(brown),
                     str([(round(x), round(y)) for x, y in corners])))
 
-    # test ô giới hạn mở giao diện thật: trong lúc chạy không được tìm cửa sổ game thật, xong thì trả lại hàm tìm như cũ
     import test_limits_ui
     real_find, real_run, found = app.GameWindow.find, test_limits_ui.run, []
 
@@ -258,7 +254,7 @@ def main():
         found.append(1)
         return False
     app.GameWindow.find = probe
-    test_limits_ui.run = lambda: app.GameWindow.find(app.GameWindow()) is False   # thay giao diện bằng một lần tìm
+    test_limits_ui.run = lambda: app.GameWindow.find(app.GameWindow()) is False
     try:
         ok = test_limits_ui.main()
         restored = app.GameWindow.find is probe

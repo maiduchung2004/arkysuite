@@ -33,7 +33,6 @@ class UsageStatsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        # không bao giờ chạm %LOCALAPPDATA% thật hay gửi tới địa chỉ đặt trong môi trường
         self.env = mock.patch.dict(os.environ, {'ARKYSUITE_USAGE_DIR': self.dir})
         self.env.start()
         os.environ.pop('ARKYSUITE_USAGE_URL', None)
@@ -64,7 +63,6 @@ class UsageStatsTest(unittest.TestCase):
         self.assertTrue(usage_stats.is_uuid4(state['install_id']))
 
         captured = []
-        # 2026-12-19 17:30:00 UTC == 2026-12-20 00:30:00 UTC+7 (Asia/Ho_Chi_Minh)
         ts = 1797701400.0
         self.assertEqual(usage_stats.day_vn(ts), '2026-12-20')
 
@@ -91,14 +89,10 @@ class UsageStatsTest(unittest.TestCase):
         calls = []
         sender = lambda _url, payload: calls.append((payload['day'], payload['tool'], payload['platform'])) or True
 
-        # Same tool on same platform same day -> sent once
         self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, sender=sender, now=ts, background=False))
         self.assertFalse(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, sender=sender, now=ts + 60, background=False))
-        # Same tool on emulator same day -> sent separately
         self.assertTrue(usage_stats.record('secret-shop', 'emulator', data_dir=self.dir, sender=sender, now=ts + 120, background=False))
-        # Next Vietnam day -> sent again
         self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, sender=sender, now=ts + 86400, background=False))
-        # Invalid tool/platform combo -> rejected
         self.assertFalse(usage_stats.record('draft-helper', 'android', data_dir=self.dir, sender=sender, now=ts, background=False))
         self.assertFalse(usage_stats.record('gear-check', 'steam', data_dir=self.dir, sender=sender, now=ts, background=False))
         self.assertEqual(len(calls), 3)
@@ -111,10 +105,8 @@ class UsageStatsTest(unittest.TestCase):
         sender = lambda _url, payload: calls.append(payload['day']) or ok_flag['ok']
 
         self.assertFalse(usage_stats.record('idle-forge', 'steam', data_dir=self.dir, sender=sender, now=ts, background=False))
-        # Within 15 min cooldown -> skipped
         self.assertFalse(usage_stats.record('idle-forge', 'steam', data_dir=self.dir, sender=sender, now=ts + 300, background=False))
         self.assertEqual(len(calls), 1)
-        # After 15 min cooldown -> retried and succeeds
         ok_flag['ok'] = True
         self.assertTrue(usage_stats.record('idle-forge', 'steam', data_dir=self.dir, sender=sender, now=ts + 901, background=False))
         self.assertEqual(len(calls), 2)
@@ -144,19 +136,16 @@ class UsageStatsTest(unittest.TestCase):
         self.assertNotIn('sent', state)
         self.assertNotIn('failed', state)
 
-        # Re-enabling creates a new UUID
         usage_stats.set_enabled(True, self.dir)
         new_state = usage_stats.load_state(self.dir)
         self.assertTrue(usage_stats.is_uuid4(new_state['install_id']))
 
     def test_endpoint_live_but_only_frozen_builds_send(self):
         self.assertEqual(usage_stats.ENDPOINT, LIVE_URL)
-        # chạy từ mã nguồn (không frozen): không gửi, kể cả khi không có unittest
         with mock.patch.object(sys, 'frozen', False, create=True), \
                 mock.patch.dict(sys.modules, {'unittest': None}):
             sys.modules.pop('unittest')
             self.assertEqual(usage_stats._resolve_url(None), '')
-        # bản frozen: trong test vẫn chặn, chỉ endpoint / ARKYSUITE_USAGE_URL tường minh mới mở
         with mock.patch.object(sys, 'frozen', True, create=True):
             self.assertEqual(usage_stats._resolve_url(None), '')
             self.assertEqual(usage_stats._resolve_url(FAKE_URL), FAKE_URL)
@@ -166,11 +155,9 @@ class UsageStatsTest(unittest.TestCase):
                     mock.patch.dict(sys.modules, {'unittest': None}):
                 sys.modules.pop('unittest')
                 self.assertEqual(usage_stats._resolve_url(None), '')
-            # bản phát hành thật (frozen, không unittest): trả địa chỉ thật, chỉ gọi hàm, không gửi gì
             with mock.patch.dict(sys.modules, {'unittest': None}):
                 sys.modules.pop('unittest')
                 self.assertEqual(usage_stats._resolve_url(None), LIVE_URL)
-        # không frozen + unittest: record không gửi gì
         usage_stats.set_enabled(True, self.dir)
         self.assertFalse(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, background=False))
 
@@ -210,7 +197,6 @@ class UsageStatsTest(unittest.TestCase):
         self.assertEqual(nap.call_count, usage_stats.REPLACE_TRIES - 1)
         self.assertFalse(usage_stats.is_enabled(self.dir))
         self.assertEqual([f for f in os.listdir(self.dir) if f.endswith('.tmp')], [])
-        # bị chặn một lúc rồi được: vẫn ghi
         real_replace = os.replace
         calls = {'n': 0}
 
@@ -250,7 +236,6 @@ class UsageStatsTest(unittest.TestCase):
 
         def sender(_url, _payload):
             free_during_send.append(lock_free())
-            # tiến trình khác (cửa sổ chung) tắt thống kê trong lúc đang gửi: không đụng _gen của tiến trình này
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump({'enabled': False}, f)
             return True
@@ -268,7 +253,6 @@ class UsageStatsTest(unittest.TestCase):
         self.assertEqual(held_on_replace, [], 'disabled state must not be written back')
         self.assertEqual(usage_stats.load_state(self.dir), {'enabled': False})
 
-        # ghi bình thường: khoá được giữ lúc thay tệp
         usage_stats.set_enabled(True, self.dir)
         with mock.patch.object(usage_stats.os, 'replace', side_effect=watch_replace):
             self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir,
@@ -312,21 +296,18 @@ class UsageStatsTest(unittest.TestCase):
             fake.pages = [FakePage(), FakePage()]
             fake.usage_var = tk.BooleanVar(root, False)
 
-            # Cancel consent -> stays off, no UUID
             fake.usage_var.set(True)
             fake.toggle_usage_stats(ask=lambda *_: False)
             self.assertFalse(fake.usage_var.get())
             self.assertFalse(usage_stats.is_enabled(self.dir))
             self.assertEqual(sent, [])
 
-            # Accept consent -> turns on, broadcasts True
             fake.usage_var.set(True)
             fake.toggle_usage_stats(ask=lambda *_: True)
             self.assertTrue(fake.usage_var.get())
             self.assertTrue(usage_stats.is_enabled(self.dir))
             self.assertEqual(sent, [{'usage_stats': True}, {'usage_stats': True}])
 
-            # Turn off -> clears immediately, broadcasts False
             sent.clear()
             fake.usage_var.set(False)
             fake.toggle_usage_stats(ask=lambda *_: True)
@@ -371,7 +352,6 @@ class UsageStatsTest(unittest.TestCase):
         return src, ast.parse(src)
 
     def test_auto_labyrinth_reports_again_after_15_min(self):
-        # laby.py cần pywin32 (không có ở Python của bộ test hub): chạy đúng mã của Bot._mark_activity với đồng hồ giả
         src, tree = self._bot_source(os.path.join('auto-labyrinth', 'laby.py'))
         self.assertNotIn('_activity_day', src)
         self.assertIn('from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY', src)
@@ -393,7 +373,6 @@ class UsageStatsTest(unittest.TestCase):
         self.assertEqual(calls, ['steam', 'emulator'])
 
     def test_idle_forge_reports_again_after_15_min(self):
-        # forge.py cần pywin32: chạy đúng khối kiểm mốc trong ForgeBot._run với đồng hồ và nhận diện giả
         src, tree = self._bot_source(os.path.join('idle-forge', 'forge.py'))
         self.assertNotIn('_activity_day', src)
         self.assertIn('from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY', src)
@@ -407,14 +386,14 @@ class UsageStatsTest(unittest.TestCase):
         bot = mock.Mock(_on_activity=calls.append, _activity_next=0.0, adb=False)
         vision = mock.Mock(storage_full=mock.Mock(return_value=False), storage_count=mock.Mock(return_value=None))
         gate = ns['gate']
-        gate(bot, vision, 'img')                     # chưa đọc được kho: chưa tính mốc
+        gate(bot, vision, 'img')
         self.assertEqual(calls, [])
         vision.storage_count.return_value = 12
         gate(bot, vision, 'img')
         self.assertEqual(calls, ['steam'])
         vision.reset_mock()
         clock['t'] += usage_stats.RETRY_COOLDOWN - 1
-        gate(bot, vision, 'img')                     # trong 15 phút: không kiểm lại kho
+        gate(bot, vision, 'img')
         self.assertEqual(calls, ['steam'])
         vision.storage_full.assert_not_called()
         vision.storage_count.assert_not_called()

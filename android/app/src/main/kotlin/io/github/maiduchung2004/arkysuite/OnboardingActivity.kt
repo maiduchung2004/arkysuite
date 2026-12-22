@@ -25,8 +25,6 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.maiduchung2004.arkysuite.GuideIllustration.Kind
 
-/** One screen per step (SPEC 8.4), starting at the first missing step. Most steps have one settings button and
- *  "Check again"; the Accessibility step shows the step-card guide. */
 class OnboardingActivity : AppCompatActivity() {
 
     private enum class Step { RISK, OVERLAY, A11Y, NOTIF, CAPTURE, DONE }
@@ -77,7 +75,6 @@ class OnboardingActivity : AppCompatActivity() {
         Step.CAPTURE, Step.DONE -> false
     }
 
-    /** The step a permission row's ! button asked for ([EXTRA_STEP]), when it is still missing. */
     private fun requestedStep(): Int? {
         val name = intent.getStringExtra(EXTRA_STEP) ?: return null
         val i = steps.indexOfFirst { it.name == name }
@@ -90,7 +87,6 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun next() {
-        // Skip steps that are already fine.
         var i = index + 1
         while (i < steps.size && steps[i] != Step.CAPTURE && steps[i] != Step.DONE && done(steps[i])) i++
         index = minOf(i, steps.size - 1)
@@ -112,7 +108,7 @@ class OnboardingActivity : AppCompatActivity() {
             Step.RISK -> {
                 col.addView(Ui.title(this, getString(R.string.risk_title)))
                 col.addView(Ui.body(this, getString(R.string.risk_short)).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
-                col.addView(Ui.body(this, getText(R.string.risk_body)))   // getText keeps the <b> key phrases
+                col.addView(Ui.body(this, getText(R.string.risk_body)))
                 val box = CheckBox(this).apply {
                     setText(R.string.risk_accept)
                     isChecked = Perms.risk(this@OnboardingActivity)
@@ -218,8 +214,6 @@ class OnboardingActivity : AppCompatActivity() {
         col.addView(Ui.note(this, getString(R.string.guide_no_dots)), Ui.matchWrap(top))
     }
 
-    /** Opens Accessibility settings, asking (best effort, some phones ignore it) to scroll to Arkysuite's row.
-     *  Marks step 1 of the guide as tried. */
     private fun openA11y() {
         Prefs.sp(this).edit { putBoolean(Prefs.A11Y_GUIDE_TRIED, true) }
         val key = ComponentName(this, TapService::class.java).flattenToString()
@@ -228,7 +222,6 @@ class OnboardingActivity : AppCompatActivity() {
             .putExtra(EXTRA_SHOW_FRAGMENT_ARGS, Bundle().apply { putString(EXTRA_FRAGMENT_ARG_KEY, key) }))
     }
 
-    /** One step card: status circle + title, short text, the drawn screens, one full-width button. */
     private fun guideCard(n: Int, mark: Mark, titleRes: Int, bodyRes: Int, pictures: List<Kind>,
                           buttonRes: Int, onClick: () -> Unit): LinearLayout {
         val card = Ui.card(this)
@@ -238,7 +231,7 @@ class OnboardingActivity : AppCompatActivity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Ui.medium
             if (mark == Mark.DONE) {
-                background = Ui.okDisc(context, 26f)   // the green disc of the permissions card, at this circle's size
+                background = Ui.okDisc(context, 26f)
                 contentDescription = getString(R.string.state_granted)
             } else {
                 val (bg, fg) = if (mark == Mark.NOW) R.color.arky_primary to R.color.arky_on_primary
@@ -254,7 +247,6 @@ class OnboardingActivity : AppCompatActivity() {
         head.addView(Ui.body(this, getString(titleRes), 16f).apply { typeface = Ui.medium },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = titleGap })
         card.addView(head)
-        // The text lines up with the title, under the circle's column.
         val body = Ui.body(this, getText(bodyRes)).apply { setTextColor(Ui.color(context, R.color.arky_muted)) }
         card.addView(body, Ui.matchWrap(Ui.dp(this, 4f)).apply { marginStart = circleSize + titleGap })
         card.addView(guidePictures(pictures), Ui.matchWrap(Ui.dp(this, 12f)))
@@ -262,14 +254,12 @@ class OnboardingActivity : AppCompatActivity() {
         return card
     }
 
-    /** The drawn screens of a card, laid out from the width the card really gets (see [GuideIllustration.Row]). */
     private fun guidePictures(kinds: List<Kind>): GuideIllustration.Row {
         val box = GuideIllustration.Row(this)
         kinds.forEach { box.addView(GuideIllustration(this, it)) }
         return box
     }
 
-    /** Allowed: the green disc ([Ui.okDisc]); not yet: an amber dash. */
     private fun status(ok: Boolean) {
         if (ok) {
             col.addView(ImageView(this).apply {
@@ -296,7 +286,6 @@ class OnboardingActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_INDEX = "step"
-        /** Start at this step (a [Step] name) when it is still missing: the permission rows' ! buttons. */
         const val EXTRA_STEP = "start_step"
         const val STEP_RISK = "RISK"
         const val STEP_OVERLAY = "OVERLAY"

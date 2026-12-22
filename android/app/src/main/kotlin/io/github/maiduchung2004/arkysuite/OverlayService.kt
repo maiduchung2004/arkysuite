@@ -72,23 +72,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/**
- * Foreground service of type mediaProjection (SPEC 5.3): screen capture, the floating panel, and the one bot thread
- * ("arkysuite-bot") that runs the selected tool's bot (Secret Shop: ShopBot; Idle Forge: IdleForgeBot, SPEC 11).
- */
 class OverlayService : Service(), PanelView.Listener {
 
     private enum class State { IDLE, RUNNING, STOPPING, DONE, FAILED }
 
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var ui: Context                 // context in the app language
-    private var uiLang = ""                           // the app language [ui] and the panel were built in
-    /** What the panel shows after a run ended, kept so it can be shown again in a new app language or when the main
-     *  screen switches back to [tool] (the tool of that run). */
+    private lateinit var ui: Context
+    private var uiLang = ""
     private class EndView(val tool: Tool, val reason: StopReason, val args: List<String>, val st: Stats?,
                           val limits: Limits?, val forgeStats: ForgeStats?, val battleStats: BattleStats? = null)
     private var lastEnd: EndView? = null
-    /** The tool the panel shows now (title, counters, plan); null before the first panel. */
     private var panelTool: Tool? = null
     private var wm: WindowManager? = null
     private var windowCtx: Context? = null
@@ -103,26 +96,17 @@ class OverlayService : Service(), PanelView.Listener {
     @Volatile private var bot: ShopBot? = null
     @Volatile private var forgeBot: IdleForgeBot? = null
     @Volatile private var battleBot: BattleBot? = null
-    /** Tool of the running (or last) session, read once at Start (Prefs "tool"). */
     @Volatile private var sessionTool = Tool.SECRET_SHOP
     @Volatile private var externalReason: StopReason? = null
-    /** Stop pressed a second time, or the service is going away: the bot stops at once (ShopBot.stopNow). */
     @Volatile private var stopNowRequested = false
-    /** Uptime of the first (graceful) Stop: a second Stop sooner than [STOP_DOUBLE_TAP_MS] is a double tap, ignored. */
     private var firstStopAt = 0L
-    /** Uptime of the Start tap that showed msg_no_limit_panel (0 = not asked): a second Start within
-     *  [NO_LIMIT_CONFIRM_MS] confirms running with no refresh / Skystone limit. */
     private var noLimitAskedAt = 0L
-    /** The user pressed Stop in this session: its end plays no sound and posts no result notification. */
     @Volatile private var userStopped = false
-    /** Text of the ongoing notification: the run state the panel shows (running / finishing the round or step). */
     private var notifTextId = R.string.notif_running
-    /** Friendship is a target of the running session (settings are read once per run). */
     private var showFp = false
     @Volatile private var shuttingDown = false
     private var dndPrevFilter: Int? = null
 
-    /** Area the panel may sit in while a session runs (device px); null = anywhere on screen. */
     private var allowed: IntRect? = null
 
     private var screenReceiverOn = false
@@ -147,7 +131,6 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private val projectionCallback = object : MediaProjection.Callback() {
-        // API 34+: the captured content changed size (rotation); check the display again.
         override fun onCapturedContentResize(width: Int, height: Int) {
             invalidateDisplayInfo()
             main.post { checkResize() }
@@ -173,7 +156,6 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
-    /** The window context's configuration can arrive after the display callback: check again then. */
     private val configCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             invalidateDisplayInfo()
@@ -185,16 +167,11 @@ class OverlayService : Service(), PanelView.Listener {
     private var configCallbacksOn = false
     private var resizePosted = false
 
-    /** Read the display (size, density, rotation) from the Display itself and pass it to the capture, which stays
-     *  landscape and is rebuilt only for another display size or density. */
     private fun checkResize() {
         resizePosted = false
         val cap = capture ?: return
         val d = displayInfo(force = true)
         if (cap.resize(d.w, d.h, d.dpi, d.rotation)) {
-            // A running Secret Shop session sees SCREEN_CHANGED at its next grab (a portrait screen, a landscape flip or
-            // a new size under the locked geometry); Idle Forge waits for the landscape game and goes on with the same
-            // geometry (relockOnChange).
             clampPanel(save = state == State.IDLE || state == State.DONE || state == State.FAILED)
         }
     }
@@ -218,11 +195,9 @@ class OverlayService : Service(), PanelView.Listener {
         when (intent?.action) {
             ACTION_STOP -> {
                 if (!running) { stopSelf(); return START_NOT_STICKY }
-                // During a session the notification's Stop is the panel's Stop; otherwise it closes the overlay.
                 if (sessionThread != null) requestStop() else shutdown(null, null)
             }
             ACTION_START -> {
-                // 1. Foreground first (within 5 s, before getMediaProjection).
                 startInForeground()
                 if (running || shuttingDown) {
                     return START_NOT_STICKY
@@ -231,7 +206,6 @@ class OverlayService : Service(), PanelView.Listener {
                 if (!TapService.connected(connectionId)) {
                     Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
                     finishService()
-                    // A second consent while the overlay runs: keep the running one; the new token is never used.
                     return START_NOT_STICKY
                 }
                 val code = intent.getIntExtra(EXTRA_CODE, 0)
@@ -245,7 +219,6 @@ class OverlayService : Service(), PanelView.Listener {
                 }
                 running = true
                 projection = p
-                // 2. The callback before createVirtualDisplay (API 34 requires it).
                 p.registerCallback(projectionCallback, main)
                 setUpWindowContext()
                 val cap = CaptureFrameSource()
@@ -254,7 +227,6 @@ class OverlayService : Service(), PanelView.Listener {
                 cap.onMismatch = {
                     main.post { if (!resizePosted) { resizePosted = true; main.post { checkResize() } } }
                 }
-                // Listen before the VirtualDisplay exists, so a rotation in between is not missed.
                 getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
                 windowCtx?.let { if (it !== this) { it.registerComponentCallbacks(configCallbacks); configCallbacksOn = true } }
                 val d = displayInfo()
@@ -265,7 +237,6 @@ class OverlayService : Service(), PanelView.Listener {
                     return START_NOT_STICKY
                 }
                 addPanel()
-                // A change between displayInfo() and start() is caught here.
                 main.post { checkResize() }
                 ContextCompat.registerReceiver(this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF),
                     ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -287,13 +258,10 @@ class OverlayService : Service(), PanelView.Listener {
         return START_NOT_STICKY
     }
 
-    // ------------------------------------------------------------------ notification
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL,
             ui.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
-        // Result channels are silent & LOW importance: never pop heads-up banners over the game.
-        // Delete legacy channels so existing installs pick up the lower importance on upgrade.
         nm.deleteNotificationChannel(LEGACY_CHANNEL_DONE)
         nm.deleteNotificationChannel(LEGACY_CHANNEL_ERROR)
         for ((id, name) in listOf(
@@ -309,8 +277,6 @@ class OverlayService : Service(), PanelView.Listener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
     }
 
-    /** Post the notification again so its Stop action reads "Stop now" ([stopNow]) or "Stop" and its text is
-     *  [notifTextId]. */
     private fun updateNotification(stopNow: Boolean) {
         if (!running || shuttingDown) return
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(stopNow)) }
@@ -332,11 +298,6 @@ class OverlayService : Service(), PanelView.Listener {
             .build()
     }
 
-    /**
-     * One notification when a run ends by itself (not after the user's Stop): finished (CHANNEL_DONE) or stopped by an
-     * error (CHANNEL_ERROR), with [text] (the final message the panel shows) as its body. Opens the main screen.
-     * Skipped silently without the notification permission.
-     */
     private fun postResult(isError: Boolean, text: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ContextCompat.checkSelfPermission(this,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -355,7 +316,6 @@ class OverlayService : Service(), PanelView.Listener {
         runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_RESULT_ID, n) }
     }
 
-    // ------------------------------------------------------------------ display + window
     private fun setUpWindowContext() {
         val ctx: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val d = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -374,11 +334,6 @@ class OverlayService : Service(), PanelView.Listener {
         cachedDisplayAt = 0L
     }
 
-    /**
-     * Full display size in device px (the coordinates dispatchGesture uses), density and rotation, read from the
-     * Display itself: it matches the display state that fired onDisplayChanged, unlike a window context's
-     * configuration, which arrives through a separate callback and can still be the old one.
-     */
     private fun displayInfo(force: Boolean = false): DisplayInfo {
         val now = SystemClock.uptimeMillis()
         if (!force) {
@@ -461,8 +416,6 @@ class OverlayService : Service(), PanelView.Listener {
         main.postDelayed({ updatePanelRect() }, 120)
     }
 
-    /** Record the panel rect for the bot; [check] = also stop the session if it now covers a shop region (not while
-     *  the user is still dragging: the drag end clamps it back into its zone first). */
     private fun updatePanelRect(check: Boolean = true) {
         val v = panel ?: return
         val cap = capture ?: return
@@ -481,11 +434,6 @@ class OverlayService : Service(), PanelView.Listener {
         if (check && covers) cap.panelBlocked = true
     }
 
-    /**
-     * Idle Forge: true when the panel rect (device px) is inside the game picture but not inside the forge panel safe
-     * zone (ForgeLayout.panelSafeZone, proven by ForgeLayoutSafetyTest to miss every region read, compared or tapped
-     * on every forge screen). Half a base px of rounding is allowed.
-     */
     private fun panelCoversForge(r: IntRect, g: Geometry): Boolean {
         val s = g.captureScale
         val c = g.content
@@ -498,11 +446,6 @@ class OverlayService : Service(), PanelView.Listener {
         return x0 < z.x0 - tol || y0 < z.y0 - tol || x1 > z.x1 + tol || y1 > z.y1 + tol
     }
 
-    /**
-     * True when the panel rect (device px) overlaps a region the bot reads or taps (base frame): the top bar, the
-     * item icon and coin columns, the row Buy buttons, the popups and every fixed button. The next grab then stops
-     * with SCREEN_CHANGED instead of missing an item behind the panel.
-     */
     private fun panelCoversShop(r: IntRect, g: Geometry): Boolean {
         val s = g.captureScale
         val c = g.content
@@ -524,11 +467,6 @@ class OverlayService : Service(), PanelView.Listener {
         return hits(ct.first - ox, ct.second - oy, ct.first + ox, ct.second + oy)
     }
 
-    /**
-     * Placement for a session (SPEC 5.4): dock the full panel in a side bar that is at least as wide as the panel;
-     * otherwise the compact row (or the Stop bubble) inside PANEL_SAFE_ZONE mapped to device px (Idle Forge: the
-     * forge safe zone, rounded inwards, with a bubble no larger than the zone).
-     */
     private fun placeForSession(g: Geometry) {
         val v = panel ?: return
         val p = lp ?: return
@@ -576,7 +514,6 @@ class OverlayService : Service(), PanelView.Listener {
         p.y = zy
     }
 
-    // ------------------------------------------------------------------ panel callbacks
     override fun onOutsideTouch() = touchWatch.onOutsideTouch()
 
     override fun onDrag(dx: Int, dy: Int, done: Boolean) {
@@ -594,8 +531,6 @@ class OverlayService : Service(), PanelView.Listener {
 
     override fun onPanelLayout() {
         main.post {
-            // A message grows the idle panel: pull it back on screen so Start stays reachable (not saved, so the
-            // spot the user chose is kept). While running, only record the rect for the bot.
             if (state == State.IDLE || state == State.DONE || state == State.FAILED) clampPanel(save = false)
             else updatePanelRect()
         }
@@ -604,7 +539,6 @@ class OverlayService : Service(), PanelView.Listener {
     override fun onSettings() {
         if (sessionThread != null) return
         startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_SETTINGS)
-            // CLEAR_TOP + singleTop: reuse the existing main screen (onNewIntent), never stack a second one.
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
@@ -618,7 +552,6 @@ class OverlayService : Service(), PanelView.Listener {
     override fun onStart() {
         if (!canStart()) return
         if (Prefs.tool(this) == Tool.IDLE_FORGE) {
-            // Idle Forge has no purchase settings to check: only the risk notice.
             if (!Prefs.riskAccepted(this)) {
                 panel?.setMessage(ui.getString(R.string.risk_short) + "\n" + ui.getString(R.string.forge_locked_hint))
                 return
@@ -647,8 +580,6 @@ class OverlayService : Service(), PanelView.Listener {
             return
         }
         if (!s.limits.hasRefreshLimit && !Prefs.noLimitConfirmed(this)) {
-            // No refresh / Skystone limit: the first Start asks on the panel, a second Start within
-            // NO_LIMIT_CONFIRM_MS confirms (a tap sooner than STOP_DOUBLE_TAP_MS is an accidental double tap).
             val now = SystemClock.uptimeMillis()
             val since = now - noLimitAskedAt
             if (noLimitAskedAt == 0L || since > NO_LIMIT_CONFIRM_MS) {
@@ -669,12 +600,6 @@ class OverlayService : Service(), PanelView.Listener {
         if (sessionThread == null) shutdown(null, null) else requestStop()
     }
 
-    /**
-     * The user's Stop (panel, compact row, bubble, notification). First press = graceful: the bot finishes the round
-     * in progress (scroll and buy) and stops instead of refreshing; before the bot exists the session ends at its next
-     * check with nothing bought. Second press = stop now; a second press within [STOP_DOUBLE_TAP_MS] of the first is
-     * an accidental double tap and is ignored. The status dot turns amber while the session stops.
-     */
     private fun requestStop() {
         when (state) {
             State.RUNNING -> {
@@ -707,7 +632,6 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
-    /** Immediate stop of a session (service going away, capture or permission lost, screen off). */
     private fun stopSessionNow() {
         if (state == State.RUNNING || state == State.STOPPING) {
             state = State.STOPPING
@@ -718,11 +642,9 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
-    // ------------------------------------------------------------------ sessions
     private class ToolOutcome(
         val reason: StopReason,
         val args: List<String>,
-        /** The `summary_*` parts and the running time (Strings.summaryLine / Strings.lastRunText). */
         val summaryParts: List<String>,
         val duration: String,
         val endView: (StopReason, List<String>) -> EndView,
@@ -794,8 +716,6 @@ class OverlayService : Service(), PanelView.Listener {
         t.start()
     }
 
-    /** A new run id for [tool]'s session: stored as that tool's last started run (the Log tab of that tool finds
-     *  its log even without a history row) and given to the live log. */
     private fun beginRun(tool: Tool): String {
         val runId = RunFiles.newRunId()
         Prefs.setLastRunId(this, tool, runId)
@@ -803,7 +723,6 @@ class OverlayService : Service(), PanelView.Listener {
         return runId
     }
 
-    /** Run [block] on the main thread and wait for it (bot thread only). */
     private fun onMain(block: () -> Unit) {
         val latch = CountDownLatch(1)
         main.post { try { if (!shuttingDown) block() } finally { latch.countDown() } }
@@ -977,10 +896,6 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
-    /**
-     * The Idle Forge session (SPEC 11): the geometry is found with ForgeLayout.WIDE_ANCHORS (full width on wide
-     * screens), the panel goes to the forge safe zone, and IdleForgeBot locks its layout offsets itself.
-     */
     private fun runForgeSession(cap: CaptureFrameSource, fs: Prefs.Forge, runId: String) {
         var lastVision: RealForgeVision? = null
         val s = fs.settings
@@ -1074,9 +989,6 @@ class OverlayService : Service(), PanelView.Listener {
 
     private class StopEarly : Exception()
 
-    /** Session start trace (before the geometry search, so a failed search still has it): the capture size, the
-     *  display as reported now, its mode (physical px) and density, and the phone make, model and Android version (no
-     *  personal data). */
     private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource, tool: Tool, settingsTrace: String) {
         val d = displayInfo()
         val mode = runCatching {
@@ -1092,7 +1004,6 @@ class OverlayService : Service(), PanelView.Listener {
         log.line(now, "TRACE", "(trace) settings $settingsTrace")
     }
 
-    /** Grab until the frame source finds a geometry (5 s). BotErrors (TOO_SMALL...) pass through. */
     private fun waitGeometry(cap: CaptureFrameSource): Geometry? {
         val end = MonotonicClock.nowMs() + GEOMETRY_WAIT_MS
         while (MonotonicClock.nowMs() < end) {
@@ -1129,12 +1040,10 @@ class OverlayService : Service(), PanelView.Listener {
         setKeepScreenOn(false)
         lastEnd = end
         stopNowRequested = false
-        applyLanguageIfChanged()                     // language changed during the run: panel + texts in the new one
+        applyLanguageIfChanged()
         val reasonText = Strings.stop(ui, reason, end.args)
         notifTextId = R.string.notif_running
         updateNotification(stopNow = false)
-        // Sound and result notification only when the run ended by itself (done or error), never after the user's
-        // Stop, unless that run still ended with an error.
         val announce = reason != StopReason.USER && (reason.isError || !userStopped)
         userStopped = false
         if (announce) postResult(reason.isError, reasonText)
@@ -1142,7 +1051,6 @@ class OverlayService : Service(), PanelView.Listener {
         if (announce && Prefs.load(this).soundEnabled) SoundAlert.play(this, reason.isError)
     }
 
-    /** Show a finished run on the full panel (result, counters, red dot on an error); false without a panel. */
     private fun showEnd(end: EndView): Boolean {
         val v = panel ?: return false
         v.visibility = View.VISIBLE
@@ -1155,13 +1063,11 @@ class OverlayService : Service(), PanelView.Listener {
         return true
     }
 
-    /** The result part of [showEnd]: counters, status line and dot of the finished run [end]. */
     private fun showEndTexts(v: PanelView, end: EndView) {
         val reason = end.reason
         if (end.st != null && end.limits != null) onStats(end.st, end.limits)
         end.forgeStats?.let { onForgeStats(it) }
         end.battleStats?.let { onBattleStats(it) }
-        // the status words shared with PC: Error - see the log / Stopped (the user's Stop) / Finished
         val status = when {
             reason.isError -> R.string.status_failed
             reason == StopReason.USER -> R.string.status_stopped
@@ -1171,12 +1077,9 @@ class OverlayService : Service(), PanelView.Listener {
         v.setDot(if (reason.isError) PanelView.Dot.ERROR else PanelView.Dot.IDLE)
     }
 
-    /** The kept result of the last run, only while it belongs to the tool picked now (Prefs "tool"). */
     private fun lastEndForTool(): EndView? =
         lastEnd?.takeIf { (state == State.DONE || state == State.FAILED) && it.tool == Prefs.tool(this) }
 
-    /** The main screen closed (no run): re-read its settings. If it switched the tool, the panel shows that tool's
-     *  last result when the kept one is of that tool, else its idle state, never the other tool's result. */
     private fun refreshIdlePanel(v: PanelView) {
         if (Prefs.tool(this) == panelTool) { updateIdlePlan(v, Prefs.load(this)); return }
         val end = lastEndForTool()
@@ -1185,8 +1088,6 @@ class OverlayService : Service(), PanelView.Listener {
         showIdle(null, null)
     }
 
-    /** The app language changed while the panel was open (the main screen's menu): rebuild the panel and the
-     *  notification in the new language, keeping the last result. Never during a run: applied when it ends. */
     private fun applyLanguageIfChanged() {
         val lang = Strings.appLang(this)
         if (lang == uiLang || sessionThread != null) return
@@ -1248,7 +1149,6 @@ class OverlayService : Service(), PanelView.Listener {
         v.setMessage(text)
     }
 
-    /** The Idle Forge tasks that are on, in the app language (log_forge_job_*), for the idle plan line. */
     private fun forgeJobsText(c: io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings): String {
         val ids = buildList {
             if (c.sell) add(R.string.log_forge_job_sell)
@@ -1287,8 +1187,6 @@ class OverlayService : Service(), PanelView.Listener {
         v.setCompact(capText, skySpent, c, m, f)
     }
 
-    // ------------------------------------------------------------------ shutdown
-    /** Stop everything (SPEC 5.3 step 6): stop the session, join it (15 s), release capture and panel, stop. */
     private fun shutdown(userMessage: String?, reason: StopReason?) {
         if (shuttingDown) return
         shuttingDown = true
@@ -1318,7 +1216,7 @@ class OverlayService : Service(), PanelView.Listener {
         removePanel()
         shuttingDown = true
         runCatching { projection?.unregisterCallback(projectionCallback) }
-        capture?.release()          // releases VirtualDisplay, ImageReader and stops the projection
+        capture?.release()
         capture = null
         projection = null
         running = false
@@ -1338,7 +1236,6 @@ class OverlayService : Service(), PanelView.Listener {
         super.onDestroy()
     }
 
-    /** Plain sleeps on the bot thread. */
     private object ThreadSleeper : Sleeper {
         override fun sleep(ms: Long) { if (ms > 0) Thread.sleep(ms) }
     }
@@ -1357,9 +1254,7 @@ class OverlayService : Service(), PanelView.Listener {
         private const val CHANNEL_ERROR = "run_error_quiet"
         private const val NOTIF_ID = 1
         private const val NOTIF_RESULT_ID = 2
-        /** A second Stop (or no-limit Start) sooner than this after the first is an accidental double tap (ignored). */
         private const val STOP_DOUBLE_TAP_MS = 700L
-        /** A second panel Start within this time after msg_no_limit_panel confirms running with no limit. */
         private const val NO_LIMIT_CONFIRM_MS = 10_000L
         private const val HIDE_SETTLE_MS = 400L
         private const val PLACE_SETTLE_MS = 300L
@@ -1371,11 +1266,9 @@ class OverlayService : Service(), PanelView.Listener {
         @Volatile var closing = false
             private set
 
-        /** True while the overlay (capture + panel) is up. */
         @Volatile var running = false
             private set
 
-        /** True from Start until the session ended (the main screen does not switch tools meanwhile). */
         @Volatile var sessionActive = false
             private set
     }
@@ -1391,14 +1284,12 @@ private class LazyAssetCache<T : Any>(private val loader: () -> T) {
     }
 }
 
-/** Idle Forge templates, loaded once per process on a background thread (like [AssetsCache]). */
 object ForgeAssetsCache {
     private val cache = LazyAssetCache { ForgeAssets.load() }
     fun get(): ForgeAssets = cache.get()
     fun preload() = cache.preload()
 }
 
-/** ShopAssets are loaded once per process (digits.bin is about 1.5 MB) on a background thread. */
 object AssetsCache {
     private val cache = LazyAssetCache { ShopAssets.load() }
     fun get(): ShopAssets = cache.get()

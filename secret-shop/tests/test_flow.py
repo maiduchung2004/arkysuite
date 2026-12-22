@@ -16,8 +16,8 @@ def run(top, bottom, limits, targets):
 
 def main():
     results = []
-    buy_row2 = (e7bot.BUY_BTN_X, 231)          # đồng vàng dòng 2 (y=180) + COIN_TO_BUY
-    buy_row4 = (e7bot.BUY_BTN_X, 449)          # đồng vàng dòng 4 (y=398) + COIN_TO_BUY
+    buy_row2 = (e7bot.BUY_BTN_X, 231)
+    buy_row4 = (e7bot.BUY_BTN_X, 449)
     for lang in ('vi', 'en'):
         i18n.set_language(lang)
         cases = [

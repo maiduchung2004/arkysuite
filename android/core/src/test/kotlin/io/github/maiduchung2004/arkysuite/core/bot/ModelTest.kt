@@ -23,7 +23,6 @@ class ModelTest {
 
     private fun close(a: Double?, b: Double) = a != null && abs(a - b) < 0.5
 
-    /** Cases of secret-shop/tests/test_estimate.py. */
     @Test fun runEstimate() {
         val c = FakeClock()
         var (f, eta, total) = RunEstimate.of(stats(c, 4, 40_000), Limits(maxRefreshes = 10), c)
@@ -38,11 +37,9 @@ class ModelTest {
         RunEstimate.of(stats(c, 0, 1_000, skystone = 2), Limits(), c).let { (f2, _, t2) ->
             assertEquals(0, t2); assertEquals(1.0, f2!!, 0.0)
         }
-        // Android: the Skystone budget is a refresh cap too
         RunEstimate.of(stats(c, 1, 10_000), Limits(skystoneBudget = 9), c).let { (_, _, t2) -> assertEquals(3, t2) }
     }
 
-    /** Stop after (minutes), cases of test_estimate.py: same clock as ShopBot.timeUp, the cap reached first wins. */
     @Test fun runEstimateTimeCap() {
         val c = FakeClock()
         RunEstimate.of(stats(c, 50, 300_000), Limits(maxRefreshes = 1000, maxMinutes = 10), c).let { (f, e, t) ->
@@ -57,7 +54,6 @@ class ModelTest {
         RunEstimate.of(stats(c, 3, 700_000), Limits(maxMinutes = 10), c).let { (f, e, _) ->
             assertEquals(1.0, f!!, 0.0); assertEquals(0L, e)
         }
-        // the run's elapsed time stops at endMs, as in ShopBot.timeUp
         RunEstimate.of(stats(c, 0, 400_000).also { it.endMs = it.startMs + 120_000 }, Limits(maxMinutes = 10), c)
             .let { (f, e, _) -> assertTrue(close(f!! * 100, 20.0)); assertTrue(close(e!! / 1000.0, 480.0)) }
         RunEstimate.of(stats(c, 3, 30_000), Limits(maxMinutes = 0), c).let { assertEquals(Triple(null, null, null), it) }
@@ -82,7 +78,7 @@ class ModelTest {
         assertFalse(GamePackages.matches("com.android.systemui", d))
         assertFalse(GamePackages.matches("com.miui.home", d))
         assertFalse(GamePackages.matches(null, d))
-        assertFalse(GamePackages.matches("com.stove.EPIC7.google", d))          // case-sensitive
+        assertFalse(GamePackages.matches("com.stove.EPIC7.google", d))
         assertTrue(GamePackages.matches("a.b", listOf("a.b")))
         assertFalse(GamePackages.matches("a.bc", listOf("a.b")))
         assertTrue(GamePackages.matches("a.bc", listOf("", "a.b*")))

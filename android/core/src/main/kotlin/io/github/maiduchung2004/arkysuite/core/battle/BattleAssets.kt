@@ -6,14 +6,9 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import java.io.IOException
 import java.io.InputStream
 
-/**
- * Auto Repeat Battle templates (auto-repeat-battle/assets PNGs converted to BGR E7Im resources under
- * classpath `/battle/<stem>.img`).
- */
 class BattleAssets(val t: Map<String, Img>) {
     operator fun get(name: String): Img = t[name] ?: throw IllegalArgumentException("no battle template $name")
 
-    /** Pre-converted grayscale direction templates for Friendly Stage (`dir_n`, `dir_w`, `dir_e`, `dir_s`). */
     val grayDir: Map<String, Img> by lazy {
         val out = LinkedHashMap<String, Img>(4)
         for (dir in listOf("N", "W", "E", "S")) {

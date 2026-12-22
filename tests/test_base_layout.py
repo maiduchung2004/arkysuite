@@ -15,7 +15,6 @@ import adb_game  # noqa: E402
 import base_layout as bl  # noqa: E402
 from base_frame import BASE_H, BASE_W  # noqa: E402
 
-# (rộng, cao) máy -> (rộng, cao) sau to_base
 SIZES = {
     '16:9': ((1920, 1080), (BASE_W, BASE_H)),
     '16:9 960': ((960, 540), (BASE_W, BASE_H)),
@@ -33,7 +32,7 @@ def blank(w, h):
 class FakeEmu(bl.BaseEmuWindow):
     """BaseEmuWindow không qua AdbGame.__init__: không mở adb; capture_raw trả ảnh dựng sẵn."""
 
-    def __init__(self, w, h, img=None):           # noqa: super().__init__ cố ý bỏ qua (sẽ dò adb)
+    def __init__(self, w, h, img=None):           # noqa
         self.size = (w, h)
         self.frame_width = 0
         self._img = img
@@ -57,10 +56,9 @@ class ToBaseTest(unittest.TestCase):
         self.assertIs(bl.to_base(img), img)
 
     def test_tablet_crops_centre_band(self):
-        # 4:3 1024x768: dải 16:9 cao 576 ở giữa (y 96..672); vạch trắng ở mép trên / dưới dải phải còn sau khi thu nhỏ
         img = blank(1024, 768)
-        img[:96] = 255                       # viền trên ngoài dải: phải bị cắt
-        img[672:] = 255                      # viền dưới ngoài dải: phải bị cắt
+        img[:96] = 255
+        img[672:] = 255
         out = bl.to_base(img)
         self.assertEqual(out.shape[:2], (BASE_H, BASE_W))
         self.assertEqual(int(out.max()), 0)
@@ -68,7 +66,6 @@ class ToBaseTest(unittest.TestCase):
 
 class LayoutTest(unittest.TestCase):
     def test_offsets(self):
-        # 16:9 / máy tính bảng: không dời; rộng hơn 1184 thì có viền 2 bên: 20:9 (1200) viền 8 px, 21:9 (1260) viền 38 px
         want = {'16:9': (0, 0, 0), '4:3': (0, 0, 0), '16:10': (0, 0, 0),
                 '20:9': (8, 120, 232), '21:9': (38, 150, 262)}
         for name, offsets in want.items():
@@ -76,7 +73,6 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(bl.layout(bl.to_base(blank(*SIZES[name][0]))), offsets)
 
     def test_wide_content_capped(self):
-        # nội dung phải không vượt MAX_CONTENT_W: mép phải nhóm phải (BASE_W + dx_r) - mép trái nhóm trái (dx_l)
         for name in ('20:9', '21:9'):
             dx_l, _, dx_r = bl.layout(bl.to_base(blank(*SIZES[name][0])))
             self.assertLessEqual(BASE_W + dx_r - dx_l, bl.MAX_CONTENT_W)
@@ -84,7 +80,6 @@ class LayoutTest(unittest.TestCase):
     def test_shift(self):
         self.assertEqual(bl.shift_pt((845, 495), 240), (1085, 495))
         self.assertEqual(bl.shift_reg((775, 462, 920, 528), 240, 1200), (1015, 462, 1160, 528))
-        # vùng sát mép bị kẹp trong [0, bw]
         self.assertEqual(bl.shift_reg((824, 462, BASE_W, 533), 262, 1200), (1086, 462, 1200, 533))
         self.assertEqual(bl.shift_reg((0, 0, 140, 60), -10, BASE_W), (0, 0, 130, 60))
 
@@ -113,9 +108,9 @@ class ToDeviceTest(unittest.TestCase):
 
     def test_exact_mapping(self):
         self.assertEqual(FakeEmu(1920, 1080)._to_device(845, 495), (1690, 990))
-        self.assertEqual(FakeEmu(1024, 768)._to_device(480, 0), (512, 96))        # dải 16:9 bắt đầu ở y 96
+        self.assertEqual(FakeEmu(1024, 768)._to_device(480, 0), (512, 96))
         self.assertEqual(FakeEmu(1024, 768)._to_device(480, BASE_H), (512, 672))
-        self.assertEqual(FakeEmu(2400, 1080)._to_device(1085, 495), (2170, 990))  # 20:9: khung 1200 rộng
+        self.assertEqual(FakeEmu(2400, 1080)._to_device(1085, 495), (2170, 990))
         self.assertEqual(FakeEmu(2520, 1080)._to_device(1260, 540), (2520, 1080))
 
     def test_size_unknown_captures_first(self):

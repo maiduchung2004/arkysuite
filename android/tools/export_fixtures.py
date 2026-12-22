@@ -35,7 +35,6 @@ SS = os.path.join(REPO, 'secret-shop')
 ARB = os.path.join(REPO, 'auto-repeat-battle')
 SHARED = os.path.join(REPO, 'shared')
 GAME_COMMON = os.path.join(REPO, 'calib', 'game_common', 'epic_seven_1.0.1053')
-# Auto Repeat Battle frames moved to the common calib (19/12): still listed under 'arb' with their old name
 ARB_COMMON = ('battle_auto_on_', 'battle_auto_off_', 'battle_auto_locked_', 'story_dialog_skip_', 'skip_popup_story_')
 for p in (SS, SHARED):
     if p not in sys.path:
@@ -53,8 +52,6 @@ DEFAULT_FIXTURES = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fi
 DEFAULT_ASSETS = os.path.join(ANDROID, 'core', 'src', 'main', 'resources', 'secretshop')
 DEFAULT_PARITY = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'parity')
 
-# Same truth tables the PC checks use (check_vision.py / tests/test_numbers.py), copied so this script does not import
-# check_vision (it builds a ShopBot with a real GameWindow).
 EXTRA_TRUTH = {
     'regressions/skystone_24414.png': (172656100, 24414),
     'regressions/gold_170080100.png': (170080100, 23811),
@@ -78,14 +75,14 @@ POPUP_ITEM = {
     'epic_seven_1.0.1053/popup_buy_covenant_960x540.png': 'covenant',
     'epic_seven_1.0.1053/popup_buy_mystic_960x540.png': 'mystic',
 }
-CONNECTION_TRUTH = {     # tests/test_connection.py
+CONNECTION_TRUTH = {
     'steam_scaled_960x540/connection_error_countdown2_960x540.png': True,
     'steam_scaled_960x540/connection_error_countdown3_960x540.png': True,
     'steam_scaled_960x540/connection_error_retry_960x540.png': True,
     'steam_scaled_960x540/connection_loading_960x540.png': False,
     'epic_seven_1.0.1053/popup_refresh_960x540.png': False,
 }
-SKIP_DIRS = ('ui_icons',)        # transparent UI icons, not game frames
+SKIP_DIRS = ('ui_icons',)
 
 
 def r6(x):
@@ -118,7 +115,6 @@ def normalize(img):
     return cv2.resize(img, (e7bot.BASE_W, e7bot.BASE_H), interpolation=interp)
 
 
-# ---------------------------------------------------------------------------------------------------------- fixtures
 def best_entry(v, img, tmpl, region):
     s, (x, y) = v.best(img, tmpl, region)
     return {'score': r6(s), 'x': int(x), 'y': int(y)}
@@ -260,7 +256,6 @@ def phone_frames(base):
     f = np.zeros((1080, 1440, 3), np.uint8)
     f[135:945] = small
     out['phone_letter_1440x1080'] = (f, {'mode': 'LETTERBOX', 'rect': [0, 135, 1440, 810]})
-    # wide screen, game draws its background to the edges (real layout unknown: see SPEC 1.4) -> centre 16:9 crop
     f = np.zeros((1080, 2400, 3), np.uint8)
     f[:, 240:2160] = content
     f[:, :240] = cv2.flip(content[:, :240], 1)
@@ -295,7 +290,6 @@ def cmd_fixtures(out_dir):
         entry['vision'] = vision_entry(v, base, with_vectors=(source == 'ss'))
         entries.append(entry)
 
-    # epic_seven_1.0.1053/shop_bottom_drift_*: 12 s of the drifting light streak at the list bottom (check_vision: drift < STILL_DIFF)
     live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('epic_seven_1.0.1053/shop_bottom_drift_')),
                   key=lambda e: e['name'])
     motion = []
@@ -335,7 +329,6 @@ def cmd_fixtures(out_dir):
     return len(entries), len(motion), len(geometry)
 
 
-# ---------------------------------------------------------------------------------------------------------- assets
 def write_e7im(path, img):
     img = np.ascontiguousarray(img)
     h, w = img.shape[:2]
@@ -361,8 +354,6 @@ def cmd_assets(out_dir):
         write_e7im(os.path.join(out_dir, n + '.img'), img)
         manifest['files'][n + '.img'] = {'w': img.shape[1], 'h': img.shape[0], 'c': 3, 'bgr_md5': md5(img),
                                          'source': f'secret-shop/assets/{n}.png', 'source_sha256': source_sha(n + '.png')}
-    # e7bot.Vision.popup_items: item icons at 96 / 100 / 104 % (cv2 INTER_AREA). Shipped pre-scaled so :core never
-    # needs OpenCV's INTER_AREA enlarge path.
     for key in e7bot.ITEMS:
         icon = imread(os.path.join(src, key + '.png'))
         for s, tag in ((0.96, '096'), (1.0, '100'), (1.04, '104')):
@@ -395,14 +386,12 @@ def cmd_assets(out_dir):
     return len(manifest['files'])
 
 
-# ---------------------------------------------------------------------------------------------------------- synthetic
 def cmd_synthetic(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     rng = np.random.default_rng(20261209)
     doc = {'generator': 'android/tools/export_fixtures.py synthetic', 'version': GENERATOR_VERSION,
            'opencv': cv2.__version__}
 
-    # ocr.segment_ex: float32 patch (w <= 13, h 9..20) -> cv2.resize(.., (12, 16), INTER_AREA): up, down and mixed
     cases = []
     for h in range(9, 21):
         for w in range(1, 14):
@@ -411,9 +400,7 @@ def cmd_synthetic(out_dir):
             cases.append({'w': w, 'h': h, 'src': [r6(x) for x in src.ravel()], 'dst': [r6(x) for x in dst.ravel()]})
     doc['resize_float_area_12x16'] = cases
 
-    # frame downscale (uint8 BGR, INTER_AREA, both scales >= 1): same scale factors as real captures, small sizes
     cases = []
-    # (the full 1920x1080 -> BASE_W x BASE_H case lives in the local fixtures: geometry/*.base.png)
     for (sw, sh), (dw, dh) in (((191, 107), (96, 54)), ((150, 84), (75, 42)), ((131, 74), (66, 37)),
                                ((64, 36), (32, 18)), ((100, 60), (97, 58)), ((61, 35), (60, 34)), ((44, 25), (22, 12))):
         src = rng.integers(0, 256, (sh, sw, 3), dtype=np.uint8)
@@ -422,17 +409,15 @@ def cmd_synthetic(out_dir):
                       'dst': dst.ravel().tolist()})
     doc['resize_u8_area'] = cases
 
-    # cv2.cvtColor BGR2GRAY (uint8)
     src = rng.integers(0, 256, (20, 30, 3), dtype=np.uint8)
     doc['gray'] = {'w': 30, 'h': 20, 'src': src.ravel().tolist(),
                    'dst': cv2.cvtColor(src, cv2.COLOR_BGR2GRAY).ravel().tolist()}
 
-    # cv2.matchTemplate TM_CCOEFF_NORMED: uint8 3-channel, float 1-channel, and a flat window (guard branch)
     ncc = []
     img = rng.integers(0, 256, (40, 60, 3), dtype=np.uint8)
     tmpl = img[12:21, 30:41].copy()
     tmpl = np.clip(tmpl.astype(np.int16) + rng.integers(-6, 7, tmpl.shape), 0, 255).astype(np.uint8)
-    img[0:15, 0:20] = 77                                       # flat area: windows inside it have zero variance
+    img[0:15, 0:20] = 77
     res = cv2.matchTemplate(img, tmpl, cv2.TM_CCOEFF_NORMED)
     ncc.append({'kind': 'u8c3', 'w': 60, 'h': 40, 'tw': 11, 'th': 9, 'img': img.ravel().tolist(),
                 'tmpl': tmpl.ravel().tolist(), 'result': [r6(x) for x in res.ravel()],

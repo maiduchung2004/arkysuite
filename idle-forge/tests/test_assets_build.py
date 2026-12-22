@@ -9,7 +9,7 @@ import tempfile
 import cv2
 import numpy as np
 
-import _common as c  # noqa: E402  (trước forge)
+import _common as c  # noqa: E402
 import build_assets  # noqa: E402
 
 

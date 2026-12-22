@@ -13,37 +13,19 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/**
- * cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, TM_CCOEFF_NORMED), written from the OpenCV formula (SPEC.md 1.5):
- *   num = sum_c sum T'_c * I_c,  tn2 = sum_c sum T'_c^2,  wv = sum_c (sumI2_c - sumI_c^2 / N)
- *   t = sqrt(max(wv, 0)) * sqrt(tn2);  r = num / t if |num| < t, sign(num) if |num| < 1.125 t, else 0.
- * Multi-channel images are summed over channels. A constant template gives 1 everywhere (OpenCV's guard).
- *
- * Speed: when [exact] is false, [best] and [findAll] on uint8 images run a 2x pyramid: exact NCC on 2x2-averaged
- * copies picks candidates, which are re-scored with exact full-resolution NCC in a small neighbourhood. Scores at the
- * reported positions are always the exact values. [matchMap] is always exact.
- */
 object Ncc {
-    /** Tests flip this to true to compare the pyramid with the exact search. */
     @Volatile
     var exact: Boolean = false
 
-    /** Split big exact searches across threads (plain java.util.concurrent pool). */
     @Volatile
     var parallel: Boolean = true
 
-    /** Pyramid: candidates for findAll have a coarse score >= thr - COARSE_MARGIN. */
     const val COARSE_MARGIN = 0.20
-    /** Pyramid: max number of coarse local maxima re-scored for best() (highest first). */
     const val BEST_CANDIDATES = 16
-    /** Pyramid (findAll): full-res neighbourhood around 2*coarse position: 2c-R .. 2c+R+1 on both axes. */
     const val REFINE_RADIUS = 2
-    /** Pyramid (best): stop refining candidates whose coarse score is this far below the best exact score so far. */
     const val EARLY_STOP = 0.30
-    /** Pyramid (best): max hill-climb steps from each candidate. */
     const val CLIMB_STEPS = 6
 
-    // ------------------------------------------------------------------------------------------------ public API
 
     fun matchMap(img: Img, tmpl: Img, region: Rect): FloatMap {
         val reg = U8Region.of(img, region) ?: return FloatMap(0, 0, FloatArray(0))
@@ -60,7 +42,6 @@ object Ncc {
         return floatMap(sub, tmpl)
     }
 
-    /** e7bot.Vision.best: first maximum in row-major order, position + region offset. */
     fun best(img: Img, tmpl: Img, region: Rect): Match {
         val x0 = region.x0.coerceIn(0, img.width)
         val x1 = region.x1.coerceIn(x0, img.width)
@@ -80,10 +61,6 @@ object Ncc {
         return Match(s.toDouble(), x + x0, y + y0)
     }
 
-    /**
-     * max over [tmpls] of best(img, it, region).score, building the region's integral images once instead of once
-     * per template. Same values as calling [best] for each; throws on an empty list like maxOf.
-     */
     fun bestScore(img: Img, tmpls: List<Img>, region: Rect): Double {
         if (tmpls.isEmpty()) throw NoSuchElementException("no templates")
         val reg = U8Region.of(img, region) ?: return 0.0
@@ -109,7 +86,6 @@ object Ncc {
         return Match(s.toDouble(), x + ox, y + oy)
     }
 
-    /** e7bot.Vision.find_all: repeated max + suppression of +-template/2 around each hit. */
     fun findAll(img: Img, tmpl: Img, region: Rect, thr: Double, limit: Int = 6): List<Match> {
         val x0 = region.x0.coerceIn(0, img.width)
         val x1 = region.x1.coerceIn(x0, img.width)
@@ -129,13 +105,11 @@ object Ncc {
         return suppressLoop(map, t.w, t.h, thr, limit, x0, y0)
     }
 
-    // ------------------------------------------------------------------------------------------------ uint8 core
 
-    /** A template ready for the integer kernel. */
     internal class PT(val w: Int, val h: Int, val cn: Int, val v: IntArray) {
         val n = w * h
         val mean = DoubleArray(cn)
-        val norm: Double            // sqrt(tn2)
+        val norm: Double
         val flat: Boolean
         init {
             val s = LongArray(cn)
@@ -161,7 +135,6 @@ object Ncc {
         }
     }
 
-    /** An image region as ints with per-channel integral images of the values and their squares. */
     internal class U8Region(val w: Int, val h: Int, val cn: Int, val v: IntArray) {
         val sum = LongArray((w + 1) * (h + 1) * cn)
         val sq = LongArray((w + 1) * (h + 1) * cn)
@@ -186,7 +159,6 @@ object Ncc {
         }
         val coarse: U8Region by lazy { U8Region(w / 2, h / 2, cn, down2(v, w, h, cn)) }
 
-        /** One IntArray per channel (unit stride along x, so the map kernel's inner loop vectorizes). */
         val planes: Array<IntArray> by lazy {
             Array(cn) { c -> IntArray(w * h) { p -> v[p * cn + c] } }
         }
@@ -225,7 +197,6 @@ object Ncc {
         }
     }
 
-    /** Exact score at result position (x, y) of region [r]. */
     internal fun scoreAt(r: U8Region, t: PT, x: Int, y: Int): Float {
         require(r.cn == t.cn) { "channel mismatch ${r.cn} vs ${t.cn}" }
         val cn = r.cn
@@ -295,11 +266,6 @@ object Ncc {
         return FloatMap(ow, oh, out)
     }
 
-    /**
-     * Result rows y0 until y1. Inner loop = acc[x] += t * plane[base + x] over a whole result row (unit stride, no
-     * reduction), which the JIT vectorizes. Int is exact here: sum T*I <= 255^2 * N * cn < 2^31 for every template
-     * we ship (popup_buy: 1.38e9); bigger templates take the per-position Long path.
-     */
     private fun rows(r: U8Region, t: PT, out: FloatArray, ow: Int, y0: Int, y1: Int) {
         if (255L * 255L * t.n * t.cn >= Int.MAX_VALUE) {
             for (y in y0 until y1) for (x in 0 until ow) out[y * ow + x] = scoreAt(r, t, x, y)
@@ -330,7 +296,6 @@ object Ncc {
         }
     }
 
-    /** Exact score directly from raw [Img.data] without allocating a full-res [U8Region]. */
     private fun scoreAtRaw(img: Img, ox: Int, oy: Int, t: PT, x: Int, y: Int): Float {
         val cn = img.channels
         require(cn == t.cn) { "channel mismatch $cn vs ${t.cn}" }
@@ -406,7 +371,6 @@ object Ncc {
         return coeff(num, wv, t.norm)
     }
 
-    /** 2x2 average directly from [Img.data] into a coarse [U8Region] (half width/height). */
     private fun down2Raw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int): U8Region {
         val cn = img.channels
         val iw = img.width
@@ -474,7 +438,6 @@ object Ncc {
             if (isMax) cands.add(y * cm.width + x)
         }
         cands.sortWith(compareByDescending<Int> { cm.data[it] }.thenBy { it })
-        // Small open-addressing cache (~16 KB) instead of full ow*oh FloatArray+BooleanArray (saves 500-750 KB/call)
         val cap = 2048
         val mask = cap - 1
         val keys = IntArray(cap) { -1 }
@@ -513,7 +476,6 @@ object Ncc {
             used++
             val cx = ci % cm.width
             val cy = ci / cm.width
-            // the 2x2 block under the coarse position, then hill-climb over the 8 neighbours to a local maximum
             var hx = -1
             var hy = -1
             var hs = Float.NEGATIVE_INFINITY
@@ -562,9 +524,7 @@ object Ncc {
         return FloatMap(ow, oh, out)
     }
 
-    // ------------------------------------------------------------------------------------------------ float core
 
-    /** A float image with its integral images, reusable across templates (the glyph reader runs 46 on one strip). */
     class FloatPrep(val img: FImg) {
         internal val w = img.width
         internal val h = img.height
@@ -587,7 +547,6 @@ object Ncc {
         }
     }
 
-    /** cv2.matchTemplate(img, tmpl, TM_CCOEFF_NORMED) on a whole prepared float image. */
     fun matchMap(p: FloatPrep, tmpl: FImg): FloatMap {
         if (tmpl.width > p.w || tmpl.height > p.h || tmpl.width == 0 || tmpl.height == 0) return FloatMap(0, 0, FloatArray(0))
         return floatMap(p, tmpl)
@@ -657,9 +616,7 @@ object Ncc {
         return FloatMap(ow, oh, out)
     }
 
-    // ------------------------------------------------------------------------------------------------ helpers
 
-    /** First maximum in row-major order (cv2.minMaxLoc). */
     internal fun argmax(m: FloatMap): Triple<Float, Int, Int> {
         var bs = Float.NEGATIVE_INFINITY
         var bi = 0
@@ -688,7 +645,6 @@ object Ncc {
         return hits
     }
 
-    /** 2x2 average with round-half-up; odd last row / column dropped. */
     private fun down2(v: IntArray, w: Int, h: Int, cn: Int): IntArray {
         val cw = w / 2
         val ch = h / 2

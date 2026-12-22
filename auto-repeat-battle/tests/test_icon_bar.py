@@ -5,18 +5,15 @@ link_checks). Phím tắt giả (không đăng ký phím thật), dữ liệu t�
 import sys
 import tkinter as tk
 
-import _common      # trước app / arb: dữ liệu tạm, không tìm game, phím tắt / âm báo giả
+import _common
 from _common import report
 from ui_style import BAR_GAP, LINK_GAP, IconBar  # noqa: E402
 
 ON, OFF = 'On.Icon.TButton', 'Icon.TButton'
-# tên ảnh = skin_icon_<biểu tượng><màu>: chưa ghim = 'pin_off' (gạch chéo) + '_off' (xám). 'icon_pin_off' là tên bản cũ
-# hiện khi chưa ghim (đinh ghim không gạch chéo); nay không nút nào dùng tên này
 PIN_OFF = 'icon_pin_off_off'
 
 
 def open_app():
-    # lúc mở: âm báo bật, chưa ghim, nền sáng, tiếng Anh
     return _common.open_app({'sound': True, 'pin_game': False, 'theme': 'light', 'language': 'en'})
 
 
@@ -119,7 +116,7 @@ def link_checks(a):
         got = layout(bar)
         results.append(('show_links(True): hiện lại đúng thứ tự và khoảng cách', got == want and len(old.frame.pack_slaves()) == 6,
                         str(got)))
-    except Exception as e:                          # bản cũ: IconBar chưa nhận report= / chưa có show_links
+    except Exception as e:
         results.append(('IconBar(report=)', False, repr(e)))
     finally:
         top.destroy()
@@ -155,7 +152,7 @@ def main():
         check('bấm đổi sang nền tối -> chú thích chuyển sang nền sáng, nút thường', 'theme',
               'Switch to the light theme', OFF)
 
-        a.set_language('vi')                # đang: âm báo tắt, đã ghim, nền tối
+        a.set_language('vi')
         a.root.update()
         check('tiếng Việt, âm báo đang tắt', 'sound', 'Bật âm báo (chạy xong, đang chờ bạn)', OFF)
         check('tiếng Việt, đang ghim', 'pin', 'Bỏ ghim cửa sổ game', ON)

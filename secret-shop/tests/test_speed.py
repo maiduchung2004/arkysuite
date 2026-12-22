@@ -5,7 +5,7 @@ import time
 
 from _common import Done, FakeWindow, e7bot, report, temp_logs
 
-LIMIT = 0.5      # giây (đo 14/11/2026: 0.25 s)
+LIMIT = 0.5
 
 
 def once():

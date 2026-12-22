@@ -25,65 +25,52 @@ import cv2
 import numpy as np
 import win32api
 
-from i18n import t      # i18n.py tự thêm shared/ vào sys.path
+from i18n import t
 from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 import steam_window
-# dùng ở đây và để app.py, build_assets.py, tests nhập từ arb như trước
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
-# bố cục khung chuẩn dùng chung (shared/base_layout.py); EmuWindow, load_frame... vẫn nhập được từ arb như trước
 from base_layout import MAX_CONTENT_W, BaseEmuWindow, layout, load_frame, shift_pt, shift_reg, to_base  # noqa: F401
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get('ARKYSUITE_DATA') or ROOT         # bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\auto-repeat-battle
+DATA = os.environ.get('ARKYSUITE_DATA') or ROOT
 ASSETS = os.path.join(ROOT, 'assets')
 LOGS = os.path.join(DATA, 'logs')
 CALIB = os.path.join(DATA, 'calib')
 SETTINGS = os.path.join(DATA, 'settings.json')
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn BASE_W x BASE_H = 960x540)
-# Đo lại 13/12 trên ảnh chụp gốc 960x540 (calib/native_20261212, Steam 12/12); vùng tìm = vùng cũ (khung 966x543) quy
-# đổi, nới ra ngoài 1 px khi làm tròn; mép khung là BASE_W / BASE_H.
 READY_TITLE_REGION = (0, 0, 140, 60)
 START_REGION = (775, 462, 920, 528)
 START_BTN = (845, 495)
-# bàn có ô chọn độ khó (Hard, 26/11) đẩy supporter + công tắc AUTO xuống ~26 px -> vùng tìm cao hơn
 AUTO_REGION = (516, 382, 686, 463)
-NO_SUPPORTER_REGION = (516, 298, 686, 468)   # ô Supporter trống ở chỗ supporter + công tắc AUTO
-NO_SUPPORTER_ALLOWED_REGION = (520, 346, 680, 411)   # "Supporters cannot participate." (Hunt / Spirit Altar)
-# Popup chật kho (Hero / Artifact / Equipment) trên màn Ready
+NO_SUPPORTER_REGION = (516, 298, 686, 468)
+NO_SUPPORTER_ALLOWED_REGION = (520, 346, 680, 411)
 INV_TITLE_REGION = (335, 130, 625, 205)
 INV_BUTTONS_REGION = (220, 330, 740, 418)
-# Popup Connection Unlocked (bấm OK)
 CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
 CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
 CONN_UNLOCK_OK = (480, 388)
-# Màn Ready kiểu Story Team (nhãn xanh góc trên trái): chờ người dùng tự xếp đội
 STORY_TEAM_REGION = (105, 52, 300, 96)
-STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)   # vùng 3 ô đội hình vàng nháy khi chưa xếp đủ tướng
+STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)
 STORY_TEAM_YELLOW_PX = 500
-# Tự bật AUTO (khi bật tuỳ chọn Auto always on): định vị công tắc trên Ready và nút AUTO tắt trong trận
 READY_AUTO_DX = 99
 READY_AUTO_SPREAD = (8, 4)
 BATTLE_AUTO_REGION = (805, 0, 885, 60)
 BATTLE_AUTO_THRESHOLD = 0.90
 BATTLE_AUTO_EVERY = 1.2
 BATTLE_AUTO_SPREAD = (6, 6)
-# Popup Purchase Energy (đo trên ảnh gốc 960x540 12/12)
-PE_SUBTITLE_REGION = (258, 154, 706, 214)  # dòng chữ chung của popup Purchase / Insufficient Energy
+PE_SUBTITLE_REGION = (258, 154, 706, 214)
 PE_BUTTONS_REGION = (298, 377, 666, 448)
-PE_LEIF_REGION = (278, 223, 378, 314)      # icon Leif phải nằm trong ô lựa chọn trái
-PE_STONE_REGION = (491, 223, 592, 314)     # icon Skystone phải nằm trong ô lựa chọn phải
-PE_LEIF_BOX = (286, 231, 458, 327)         # viền ô lựa chọn Leif (trái, trên, phải, dưới); ô Skystone lệch +215
+PE_LEIF_REGION = (278, 223, 378, 314)
+PE_STONE_REGION = (491, 223, 592, 314)
+PE_LEIF_BOX = (286, 231, 458, 327)
 PE_STONE_DX = 215
-PE_LEIF_OPTION = (373, 273)                # bấm vào ô Leif để chọn
+PE_LEIF_OPTION = (373, 273)
 PE_CANCEL = (400, 413)
 PE_BUY = (560, 413)
-# Sau trận (đo trên bản ghi 25/11): CLEAR (chạm để qua) -> MVP (Confirm) -> Try again -> Select Supporter
-# (Select Team) -> Ready (Start)
 CLEAR_REGION = (362, 293, 607, 378)
-CLEAR_TOP_REGION = (362, 169, 607, 264)     # bàn không có Stage Mission: chữ CLEAR nhỏ hơn, nằm cao hơn (26/11)
-CLEAR_TAP = (696, 249)                     # chạm vào vùng trống trên màn CLEAR
+CLEAR_TOP_REGION = (362, 169, 607, 264)
+CLEAR_TAP = (696, 249)
 RESULT_CONFIRM_REGION = (785, 452, BASE_W, BASE_H)
 RESULT_DETAILS_REGION = (670, 452, 835, BASE_H)
 RESULT_CONFIRM = (875, 494)
@@ -95,39 +82,26 @@ SUPPORTER_TITLE_REGION = (139, 39, 416, 115)
 SELECT_TEAM_REGION = (730, 462, 895, BASE_H)
 SELECT_TEAM = (810, 498)
 SUPPORTER_READY_HEART_REGION = (565, 137, 665, 230)
-# Màn thông tin bàn đánh (chọn bàn trong Episode): nút Ready -> Select Supporter -> màn xếp đội (đo 25/11)
 STAGE_READY_REGION = (765, 457, BASE_W, BASE_H)
 STAGE_ICONS_REGION = (586, 452, 766, BASE_H)
 STAGE_READY = (843, 497)
-# Chế độ Cốt truyện (đo 11/12 trên Episode 2/3/4): bàn đang chọn luôn ở tâm (41, 174), bàn kế tiếp ngay dưới ở (41, 249).
-# So vùng tên bàn đang chọn (STAGE_TITLE_REGION) trước và sau khi bấm: cùng bàn lệch ~2.7, khác bàn lệch >21.
 NEXT_STAGE_BTN = (41, 249)
 NEXT_STAGE_SPREAD = (12, 12)
 STAGE_TITLE_REGION = (66, 154, 243, 197)
 STAGE_CHANGED_DIFF = 8.0
-# Màn xếp đội ở chế độ Quick Battling (25/11): bấm nút sấm sét (907-949 x 474-518 trên ảnh gốc 960x540) để tắt, về lại
-# nút Start. Không bao giờ bấm nút "Quick Battling" bên trái nó (mép phải x 899). Nút sấm sét nhỏ: lệch ngẫu nhiên chỉ ±8.
 QUICK_REGION = (775, 452, BASE_W, BASE_H)
 QUICK_TOGGLE = (926, 497)
 QUICK_SPREAD = (8, 8)
-# Popup "Friend" sau trận có supporter (25/11): mời kết bạn -> luôn bấm Cancel (nút 326-474 x 372-418 trên ảnh gốc
-# 960x540; Send bắt đầu từ x 487)
 FRIEND_TITLE_REGION = (397, 94, 567, 170)
 FRIEND_TEXT_REGION = (298, 159, 666, 234)
 FRIEND_BUTTONS_REGION = (288, 353, 676, 443)
 FRIEND_CANCEL = (400, 396)
-# Popup báo tin có dòng "Tap to close." (tăng cấp thân thiết, ...): vị trí có thể khác nhau tuỳ popup -> tìm rộng
 TAP_CLOSE_REGION = (248, 119, 716, 528)
-# Cảnh truyện giữa lúc auto (26/11): bấm "Skip >" góc trên phải, rồi Confirm ở popup "Are you sure you want to skip the
-# story?" (Cancel 325-474 / Confirm 487-635 x 322-367 trên ảnh gốc 960x540). Nút Skip nhỏ: lệch ngẫu nhiên tối đa ±8 / ±6.
-# Nhận diện chính nút "Skip >" (chữ trắng) ở góc trên phải rồi bấm vào đúng chỗ tìm thấy (người dùng 26/11: dựa vào nút
-# Skip, không dựa vào cảnh truyện). Vùng tìm rộng cả góc phải để nút lệch chỗ vẫn thấy.
 SKIP_CORNER_REGION = (636, 0, BASE_W, 90)
 STORY_SPREAD = (8, 6)
 SKIP_TEXT_REGION = (308, 208, 656, 279)
 SKIP_BUTTONS_REGION = (298, 303, 666, 388)
 SKIP_CONFIRM = (560, 345)
-# Friendly Stage: cổng Clear Portal ở giữa màn, popup xác nhận Stop Exploring, và 4 nút hướng N / W / E / S
 CLEAR_PORTAL_REGION = (400, 140, 560, 270)
 CLEAR_PORTAL_TAP = (478, 255)
 CLEAR_PORTAL_TITLE_REGION = (380, 130, 580, 195)
@@ -142,69 +116,44 @@ FRIENDLY_DIR_REGIONS = {
 FRIENDLY_DIR_THRESHOLD = 0.72
 FRIENDLY_DIR_RED_PX = 20
 FRIENDLY_DIR_SPREAD = (12, 12)
-# Game mất kết nối (giống Secret Shop, ảnh 15/11): dải xanh "There was a connection error..." -> chạm vào dải
-# (CONNECTION_TAP) để game kết nối lại. Phép nhận dải và các CONN_* nằm ở shared/steam_window.py.
-CONNECTION_RETAP = 3.0                   # dải vẫn còn thì chạm lại sau ngần ấy giây
-CONNECTION_WAIT = 120.0                  # mất kết nối liên tục quá ngần ấy giây (không về được màn nào) -> dừng
+CONNECTION_RETAP = 3.0
+CONNECTION_WAIT = 120.0
 
 SCREEN_THRESHOLD = 0.75
 ICON_THRESHOLD = 0.80
-COVERED_BRIGHT = 0.7       # màn Ready bị popup phủ tối: độ sáng mẫu "Ready" < 70% bình thường
-BORDER_ON = 140            # viền vàng nhạt của ô đang chọn: min(G, R) ~200-230; ô không chọn ~25-80
+COVERED_BRIGHT = 0.7
+BORDER_ON = 140
 SERVER_TIMEOUT = 12.0
-ACTION_TIMEOUT = 8.0       # chờ popup đóng sau khi chạm "Tap to close."
-# Tối ưu 25/11 (trước: chờ cố định ~10 giây mỗi trận). Sau khi bấm nút: màn kế tiếp đã nhận ra thì đi tiếp ngay; chỉ
-# khi sang màn lạ (đang vào trận, chuyển cảnh) mới cần màn cũ biến mất liên tục GONE_HOLD giây. Bấm mà màn không đổi
-# sau ACT_RETRY giây thì bấm lại (chỉ khi vẫn đúng màn đó), tối đa ACT_ATTEMPTS lần.
+ACTION_TIMEOUT = 8.0
 ACT_RETRY = 2.5
 ACT_ATTEMPTS = 3
-# Đo trên game thật 26/11 (6 trận, tính từ lúc tool nhận ra màn): Confirm màn MVP bấm lúc 0.5-0.74 s bị game bỏ qua
-# (4/4), lúc 0.9 s trở đi được nhận (2/2; trước đó bấm ~1.2 s: 42/42). SETTLE 0.8 -> bấm ~1.0 s.
-# Đo lại 11/12 (trace): stage/try_again/supporter/ready đều nhận cú bấm ngay và chuyển màn sau 0.18-0.45 s
-# -> hạ SETTLE_DEFAULT xuống 0.08 s; ACT_RETRY theo từng màn (ACT_RETRY_STATE, chỉ Steam).
-SETTLE = {'result': 0.8}   # chờ ngần ấy giây sau khi màn hiện rồi mới bấm nút (màn MVP có hiệu ứng mở đầu)
-# Confirm màn MVP mà dẫn về màn chọn bàn (Cốt truyện, hoặc trận cuối của lượt chạy): đo 14/12 trên Steam, bấm ~0.99 s bị
-# bỏ qua 2/3 lần (dẫn sang Try again: nhận 4/4) -> chờ 1.0 s (bấm ~1.2 s như đợt 26/11: 42/42). Bản Android giữ 800 ms.
+SETTLE = {'result': 0.8}
 SETTLE_RESULT_TO_STAGE = 1.0
-# Confirm được nhận thì màn MVP sang Try again sau ~0.28 s (về màn chọn bàn: ~0.64 s) -> bị bỏ qua thì bấm lại sau 1.5 s;
-# các màn chuyển nhanh: 1.8-2.0 s (có đệm chống lag)
 ACT_RETRY_STATE = {'result': 1.5, 'stage': 2.0, 'try_again': 1.8, 'supporter': 1.8}
 SETTLE_DEFAULT = 0.08
-GONE_HOLD = 0.6             # rời sang màn lạ: màn cũ phải biến mất liên tục ngần ấy giây
-GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8}   # riêng Start / Confirm MVP giữ lâu hơn để tránh hiệu ứng chạm che nút
-AUTO_CONFIRM = 0.5          # chờ xác nhận ngắn trước khi kết luận AUTO tắt (tránh màn Ready đang fade-in)
-STORY_TEAM_LEFT_HOLD = 2.0  # màn Story Team: chờ khác 'story_team' liên tục ngần ấy giây (tránh hiệu ứng thanh kiếm mở đầu)
-# màn CLEAR: chạm lần đầu sau ngần ấy giây. Đo 26/11: chạm lúc 0.49 / 0.63 / 0.89 s đều được nhận (6/6); 0.35 -> ~0.5 s
+GONE_HOLD = 0.6
+GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8}
+AUTO_CONFIRM = 0.5
+STORY_TEAM_LEFT_HOLD = 2.0
 CLEAR_FIRST = 0.35
-CLEAR_DELAY = 1.0          # ... chưa qua màn thì chạm lại sau mỗi ngần ấy giây
-LOOP_SLEEP = 0.1           # nghỉ giữa hai lần xem màn hình khi không có thao tác
-BATTLE_SLEEP = 0.8         # đang đánh: xem màn hình mỗi 0.8 s (đồng bộ Android) để nhẹ máy
+CLEAR_DELAY = 1.0
+LOOP_SLEEP = 0.1
+BATTLE_SLEEP = 0.8
 CLEAR_TAPS = 8
-POPUP_TAPS = 8             # popup "Tap to close." nối tiếp nhau: đóng tối đa ngần ấy cái liền
-UNKNOWN_LIMIT = 60.0      # ngoài lúc đang đánh: không nhận ra màn nào quá ngần ấy giây (kể cả màn có chuyển động) -> dừng
-STATIC_LIMIT = 30.0        # màn hình lạ đứng yên quá ngần ấy giây (thua trận, popup lạ...) -> dừng
-STILL_DIFF = 2.0           # chênh lệch trung bình (ảnh xám thu nhỏ) dưới mức này = đứng yên
-# màn Ready bị phủ tối mà không phải popup đã biết quá ngần ấy giây -> dừng. Trước 4 s; nâng lên 12 s vì vòng xoay chờ
-# server cũng phủ tối màn Ready ~8 s trước khi game báo mất kết nối.
+POPUP_TAPS = 8
+UNKNOWN_LIMIT = 60.0
+STATIC_LIMIT = 30.0
+STILL_DIFF = 2.0
 UNKNOWN_POPUP_WAIT = 12.0
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 ENERGY_PER_LEIF = 80
-# MIN_SHARP_W (960, steam_window): cửa sổ game hẹp hơn mức này hoặc không đúng 16:9 thì tự đổi cỡ khi bắt đầu chạy
-# "Nhịp click ngẫu nhiên": thời gian chờ trước mỗi click thành ngẫu nhiên trong [chờ, chờ + TAP_JITTER] (chờ ổn định
-# của màn, ít nhất TAP_DELAY[0]) thay vì cộng thêm 0.1-0.2 giây vào mọi lần chờ; giữ chuột lâu / nhanh hơn một chút
 TAP_DELAY = (0.10, 0.20)
 TAP_JITTER = 0.15
 TAP_HOLD = (0.10, 0.20)
-# "Vị trí click ngẫu nhiên": lệch tối đa (x, y) trên khung chuẩn. Đo lại 13/12 trên ảnh gốc 960x540: nút hẹp nhất là
-# Leave (~122 px) và Confirm kết quả (~126 px), mọi nút cao >= 45; ô Leif 172 x 96 và cách ô Skystone 43 -> ±40 / ±10
-# vẫn nằm trong nút nhưng sát mép: còn ~13 px ngang (mép phải Start khi tắt Quick Battle, Try again), >= 11 px dọc.
-# tests/test_multiscale.py kiểm cả 4 góc ô bấm trên mọi cỡ gốc.
 TAP_OFFSET = (40, 10)
 HISTORY = os.path.join(LOGS, 'history.csv')
-# Chẩn đoán (giống Secret Shop): luôn giữ ~15 giây khung hình gần nhất trong bộ nhớ (30 khung, mỗi 0.5 s, JPEG) và lưu
-# ra logs/diag/run_*/ khi tool dừng vì lỗi; chỉ giữ ảnh của DIAG_KEEP_RUNS lần lỗi gần nhất.
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG = os.path.join(LOGS, 'diag')
 DIAG_KEEP_RUNS = 5
@@ -231,7 +180,6 @@ class Finished(Exception):
 EmuWindow = BaseEmuWindow
 
 
-# ================================================================== Cửa sổ game
 class GameWindow(steam_window.GameWindow):
     """Cửa sổ game bản Steam (shared/steam_window.py); lỗi báo bằng BotError theo ngôn ngữ của tool."""
     NO_RECT_ERROR = 'err_no_rect'
@@ -240,12 +188,11 @@ class GameWindow(steam_window.GameWindow):
         return BotError(t(key))
 
 
-# ================================================================== Nhận diện màn hình
 @dataclass
 class EnergyPopup:
-    leif_icon: float        # độ khớp icon Leif trong ô trái
-    stone_icon: float       # độ khớp icon Skystone trong ô phải
-    leif_border: float      # độ sáng viền ô trái (ô đang chọn có viền vàng nhạt)
+    leif_icon: float
+    stone_icon: float
+    leif_border: float
     stone_border: float
 
     @property
@@ -296,8 +243,6 @@ class Vision(VisionMixin):
             return None
         return 'ready' if min(b1, b2) > COVERED_BRIGHT else 'covered'
 
-    # Dải xanh "There was a connection error. Please try to connect again." của game, nửa dưới dải trống (dùng chung
-    # với Secret Shop: shared/steam_window.py)
     @staticmethod
     def is_connection_error(img):
         if img.shape[1] > BASE_W:
@@ -363,8 +308,6 @@ class Vision(VisionMixin):
                 self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)) and \
                 self._bright_match(img, 'supporter_ready_heart', shift_reg(SUPPORTER_READY_HEART_REGION, dx_r, bw)):
             return 'supporter'
-        # độ sáng chỉ xét ở nút Ready / View Story (popup phủ tối cả nút); 2 nút vuông nằm trên ảnh nền của bàn, nền tối
-        # (Episode 3) làm chúng tối hơn mẫu dù không có popup
         stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
         if (self._bright_match(img, 'stage_ready', stage_reg)
                 or self._bright_match(img, 'stage_view_story', stage_reg)) and \
@@ -517,7 +460,7 @@ class Vision(VisionMixin):
         if score < SCREEN_THRESHOLD:
             return None
         th, tw = self.t['tap_close'].shape[:2]
-        return x + tw // 2, y + th // 3          # giữa dòng chữ (mũi tên nằm ở phần dưới ảnh mẫu)
+        return x + tw // 2, y + th // 3
 
     def auto_on(self, img):
         dx_r = layout(img)[2]
@@ -573,7 +516,7 @@ class Vision(VisionMixin):
         """Độ sáng viền của một ô lựa chọn: mỗi cạnh lấy đường sáng nhất trong ±6px quanh vị trí đo, rồi lấy điểm tối
         nhất (bách phân vị 10) dọc cạnh - viền phải chạy liền; trả về cạnh tối nhất trong 4 cạnh."""
         x0, y0, x1, y1 = box
-        pad, inset = 6, 15                                              # bỏ góc bo tròn
+        pad, inset = 6, 15
 
         def min_gr(patch):
             return np.minimum(patch[..., 1], patch[..., 2]).astype(np.float32)
@@ -596,32 +539,29 @@ class Vision(VisionMixin):
         )
 
 
-# ================================================================== Cài đặt
 @dataclass
 class Settings:
-    runs: int = 10                       # số trận cần đánh (hoặc số bàn ở chế độ Cốt truyện)
-    mode: str = 'repeat'                 # 'repeat': lặp một bàn; 'story': tự sang bàn kế tiếp trong chương
-    buy_energy_with_leif: bool = False   # hết Energy thì mua bằng Leif (1 Leif = 80 Energy)
-    # số Leif tối đa được dùng trong một lần chạy (0 = không giới hạn, ô trống trên giao diện). Mặc định 1 (17/12, như
-    # bản Android): đây là tiêu tiền trong game. Người đã lưu cài đặt giữ đúng số đã lưu, kể cả 0
+    runs: int = 10
+    mode: str = 'repeat'
+    buy_energy_with_leif: bool = False
     max_leif: int = 1
-    battle_timeout_min: float = 10.0     # một trận lâu hơn ngần ấy phút thì dừng
-    max_minutes: float = 0               # chạy quá ngần ấy phút thì dừng trước trận kế tiếp (0 = không giới hạn)
+    battle_timeout_min: float = 10.0
+    max_minutes: float = 0
     stop_hotkey: str = 'f8'
-    theme: str = 'light'                 # màu nền giao diện: 'light' / 'dark'
-    pin_game: bool = False               # ghim cửa sổ game lên trên cùng
-    tap_delay: bool = False              # nhịp click ngẫu nhiên
-    tap_offset: bool = False             # vị trí click ngẫu nhiên
-    auto_restore: bool = False           # game bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
-    auto_always_on: bool = False         # luôn bật AUTO (trên Ready và trong trận)
-    sound: bool = True                   # âm báo khi chạy xong và khi đang chờ người dùng
-    tracker: bool = True                 # thu nhỏ thành thanh theo dõi khi chạy
-    app_pos: list = None                 # vị trí cửa sổ tool lần trước
-    tracker_pos: list = None             # vị trí thanh theo dõi lần trước
-    language: str = 'en'                 # ngôn ngữ giao diện + nhật ký: 'en' (mặc định) / 'vi'
-    source: str = ''                     # 'steam' / 'emulator' (trống: tự dò lần đầu)
-    adb_serial: str = ''                 # địa chỉ ADB tự nhập cho giả lập (trống: tự dò)
-    emulator_choice: list = None         # [tên giả lập, serial] người dùng chọn trong ô Chọn giả lập
+    theme: str = 'light'
+    pin_game: bool = False
+    tap_delay: bool = False
+    tap_offset: bool = False
+    auto_restore: bool = False
+    auto_always_on: bool = False
+    sound: bool = True
+    tracker: bool = True
+    app_pos: list = None
+    tracker_pos: list = None
+    language: str = 'en'
+    source: str = ''
+    adb_serial: str = ''
+    emulator_choice: list = None
 
     @classmethod
     def load(cls):
@@ -639,7 +579,6 @@ class Settings:
             json.dump(asdict(self), f, indent=2)
 
 
-# ================================================================== Bot
 def small_gray(img):
     """Ảnh xám thu nhỏ 240x135 (int16) để so hai khung hình: màn hình đứng yên / đã đổi."""
     return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (240, 135), interpolation=cv2.INTER_AREA).astype(np.int16)
@@ -666,29 +605,27 @@ class RepeatBot:
         self.thread = None
         self.runs_done = 0
         self.leif_used = 0
-        self.result = None          # lý do dừng
-        self.outcome = None         # 'done' / 'stopped' / 'failed' khi đã dừng
+        self.result = None
+        self.outcome = None
         self._cursor = None
         self._cursor_moved = 0.0
-        self._screen_at = 0.0       # mốc giờ màn hiện tại xuất hiện (đo tốc độ trong trace)
+        self._screen_at = 0.0
         self._pause = threading.Event()
-        self.paused = False         # đang tạm dừng thật (đã tới điểm an toàn)
-        self.paused_secs = 0.0      # tổng thời gian tạm dừng (không tính vào thời gian chạy / giới hạn phút)
+        self.paused = False
+        self.paused_secs = 0.0
         self.pause_start = None
-        self.waiting = False        # đang chờ người dùng (cửa sổ game thu nhỏ hoặc màn Story Team)
-        self.waiting_reason = ''    # 'minimized' / 'story_team'
-        self._shift = 0.0           # thời gian chờ chưa bù vào các mốc giờ của vòng lặp
+        self.waiting = False
+        self.waiting_reason = ''
+        self._shift = 0.0
         self.started = None
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
-        self._recent = self._diag_buf.recent     # (thời điểm, ảnh JPEG) ~15 giây gần nhất
+        self._recent = self._diag_buf.recent
         self._slow_logged_at = 0.0
         os.makedirs(LOGS, exist_ok=True)
-        # Mỗi lần chạy một file log (đóng cửa sổ tool vẫn còn để xem lại)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
         self._logfile = None
 
-    # --- tiện ích
     def _write_log(self, text):
         try:
             if self._logfile is not None:
@@ -799,7 +736,7 @@ class RepeatBot:
             self.waiting, self.waiting_reason, self.pause_start = False, '', None
             self.on_update(self)
         self.log(t('log_restored'))
-        self._stop.wait(1.0)            # game vẽ lại khung hình sau khi được mở lại
+        self._stop.wait(1.0)
 
     def wait_story_team(self):
         """Màn Story Team cần người dùng tự xếp tướng: chờ kèm báo động trên app (âm thanh + nháy taskbar) tới khi
@@ -868,15 +805,15 @@ class RepeatBot:
             if not self.win.alive():
                 raise BotError(t('err_game_closed'))
             if self.win.minimized():
-                if self.cfg.auto_restore:       # công tắc "Tự mở lại game khi bị thu nhỏ": mở lại, không chiếm focus
+                if self.cfg.auto_restore:
                     if self.adb:
                         restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
                     else:
                         self.win.restore_no_focus()
-                        self._stop.wait(1.0)    # game vẽ lại khung hình sau khi được mở lại
+                        self._stop.wait(1.0)
                         if not self.win.minimized():
                             self.log(t('log_auto_restored'), 'warn')
-                if self.win.minimized():        # tắt công tắc / mở lại không được: chờ người dùng mở lại
+                if self.win.minimized():
                     self.wait_restored()
                 deadline = time.time() + timeout
                 continue
@@ -970,7 +907,6 @@ class RepeatBot:
     def _pt(point, anchor, img):
         return shift_pt(point, layout(img)[{'L': 0, 'C': 1, 'R': 2}[anchor]])
 
-    # --- các bước
     def handle_energy_popup(self, img):
         """Popup Purchase Energy (bấm Start khi thiếu Energy). Trả về True nếu đã mua bằng Leif."""
         v = self.vision
@@ -994,7 +930,6 @@ class RepeatBot:
             if img is None:
                 self.click(cancel_pt, is_popup, 'Cancel')
                 raise BotError(t('err_leif_select'))
-        # Kiểm tra lại ngay trước khi bấm Buy: popup vẫn mở và đang chọn Leif (không bao giờ mua bằng Skystone)
         self.pause(SETTLE_DEFAULT)
         self.click(buy_pt, lambda im: is_popup(im) and v.energy_popup(im).leif_selected, 'Buy')
         img = self.wait_for(lambda im: v.screen(im) in ('ready', 'try_again'), SERVER_TIMEOUT)
@@ -1010,7 +945,7 @@ class RepeatBot:
         biến mất liên tục `hold` giây (hiệu ứng sáng khi chạm che nút một lúc làm màn hình trông như đã đổi, rồi nút
         hiện lại - 25/11 vì thế Start bị bấm 2 lần mỗi trận)."""
         t0 = time.time()
-        if self.adb:                            # giả lập: đợi qua khung hình đệm ngay sau cú bấm
+        if self.adb:
             self._stop.wait(0.08)
         deadline = time.time() + timeout
         since = None
@@ -1038,12 +973,11 @@ class RepeatBot:
         """Bấm nút của màn `state` rồi chờ màn đó biến mất; vẫn còn thì bấm lại 1 lần, rồi dừng. `settle`: số giây chờ
         trước cú bấm đầu (mặc định theo SETTLE / SETTLE_DEFAULT)."""
         is_state = lambda im: self.vision.is_screen(im, state)
-        # Nút vừa hiện có thể chưa nhận cú bấm (25/11: Confirm bấm ngay khi màn MVP hiện thì không có tác dụng)
         self.pause(SETTLE.get(state, SETTLE_DEFAULT) if settle is None else settle)
         for attempt in range(ACT_ATTEMPTS):
             seen_dt = f' (+{time.time() - self._screen_at:.2f}s)' if self._screen_at else ''
             if not self.click(point, is_state, f'{what}{seen_dt}', strict=False, spread=spread):
-                return                              # màn hình đã tự đổi: để vòng lặp xem lại
+                return
             retry = ACT_RETRY if self.adb else ACT_RETRY_STATE.get(state, ACT_RETRY)
             if self.left_state(state, retry, hold=GONE_HOLD_STATE.get(state, GONE_HOLD)):
                 return
@@ -1086,12 +1020,12 @@ class RepeatBot:
         next_pt = self._pt(NEXT_STAGE_BTN, 'L', img)
         for _ in range(2):
             if not self.click(next_pt, is_stage, 'Next stage', strict=False, spread=NEXT_STAGE_SPREAD):
-                return True                     # màn hình đã tự đổi (sang cảnh khác): để vòng lặp xem lại
+                return True
             changed = self.wait_for(
                 lambda im: not is_stage(im) or np.abs(stage_title_gray(im) - before).mean() > STAGE_CHANGED_DIFF,
                 2.0)
             if changed is not None:
-                self._stop.wait(0.35)           # chờ danh sách cuộn xong về đúng vị trí
+                self._stop.wait(0.35)
                 return True
         return False
 
@@ -1106,7 +1040,6 @@ class RepeatBot:
         đánh xong)."""
         return self.cfg.max_minutes > 0 and self.elapsed() >= self.cfg.max_minutes * 60
 
-    # --- vòng chạy
     def start(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -1125,10 +1058,10 @@ class RepeatBot:
                 raise BotError(t('err_auto_off_start'))
         warned_no_supporter = False
         story_mode = self.cfg.mode == 'story'
-        need_next = False                       # chế độ Cốt truyện: vừa qua 1 bàn, cần sang bàn kế tiếp ở màn stage
-        entered_stage = None                    # vùng tên bàn lúc bấm Ready (nếu game tự sang bàn mới thì khỏi bấm)
-        stage_entered = False                   # vừa bấm Ready từ màn stage (nhận diện bàn chỉ có cốt truyện)
-        story_skipped = False                   # vừa bấm Confirm bỏ qua cốt truyện sau khi vào từ màn stage
+        need_next = False
+        entered_stage = None
+        stage_entered = False
+        story_skipped = False
         buy = t('buy_on', max=self.cfg.max_leif or '∞') if self.cfg.buy_energy_with_leif else t('buy_off')
         self.log(t('log_begin_story' if story_mode else 'log_begin', runs=self.total_text(), buy=buy))
         if self.cfg.max_minutes > 0:
@@ -1136,13 +1069,13 @@ class RepeatBot:
         in_battle, battle_started, clear_seen = False, 0.0, False
         battle_auto_at, battle_auto_streak = 0.0, 0
         ref, still_since, covered_since = None, time.time(), None
-        known_at = time.time()          # lần gần nhất nhận ra một màn đã biết
-        conn_since, conn_tapped = None, 0.0     # mất kết nối từ lúc nào / lần chạm dải thông báo gần nhất
+        known_at = time.time()
+        conn_since, conn_tapped = None, 0.0
         last_screen = 'start'
         while True:
             img = self.grab()
             shift, self._shift = self._shift, 0.0
-            if shift:                       # vừa chờ game bị thu nhỏ: dời mọi mốc giờ, không tính lúc chờ
+            if shift:
                 still_since, known_at, battle_started = still_since + shift, known_at + shift, battle_started + shift
                 covered_since = covered_since and covered_since + shift
                 conn_since = conn_since and conn_since + shift
@@ -1224,20 +1157,17 @@ class RepeatBot:
                     self.log(t('log_friendly_dir', dir=d))
                     self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD)
             elif s in ('ready', 'try_again', 'supporter', 'stage', 'quick'):
-                # Màn thua cũng có nút Try again (26/11): trận vừa bấm Start mà kết thúc ở Try again, không qua màn CLEAR
-                # -> coi là thua, dừng hẳn (người dùng chọn: thua thì dừng), không bấm Try again
                 if s == 'try_again' and in_battle and not clear_seen:
                     raise BotError(t('err_defeat', n=self.runs_done + 1, total=self.total_text())
                                    + t('image', path=self.save_debug(img, 'defeat')))
                 if story_mode and s == 'stage' and not need_next and stage_entered and story_skipped:
-                    # Bàn chỉ có cốt truyện (không đánh): đã Skip xong và quay lại màn stage -> sang bàn kế tiếp
                     need_next, stage_entered, story_skipped = True, False, False
                 if self.done():
                     raise Finished(t('done_story_runs' if story_mode else 'done_runs', runs=self.runs_done))
                 if self.time_up():
                     raise Finished(t('done_story_time' if story_mode else 'done_time',
                                      mins=f'{self.cfg.max_minutes:g}', runs=self.runs_done))
-                if self.pause_point():          # người dùng có thể đã dùng game: xem lại màn hình từ đầu
+                if self.pause_point():
                     ref, still_since, known_at = None, time.time(), time.time()
                     continue
                 if s == 'ready':
@@ -1266,7 +1196,6 @@ class RepeatBot:
                 elif s == 'stage':
                     if story_mode and need_next:
                         if entered_stage is not None and np.abs(stage_title_gray(img) - entered_stage).mean() > STAGE_CHANGED_DIFF:
-                            # Vừa qua bàn cốt truyện lần đầu: game đã tự chuyển sang bàn mới rồi
                             need_next = False
                             self.log(t('log_next_stage'))
                         else:
@@ -1295,7 +1224,6 @@ class RepeatBot:
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
                                secs=f'{time.time() - battle_started:.0f}'), 'win')
                     self.on_update(self)
-                # Confirm dẫn về màn chọn bàn (Cốt truyện / trận cuối) nhận cú bấm muộn hơn sang Try again
                 to_stage = story_mode or self.done()
                 self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm',
                          settle=SETTLE_RESULT_TO_STAGE if to_stage else None)
@@ -1303,7 +1231,7 @@ class RepeatBot:
                 covered_since = covered_since or time.time()
                 if time.time() - covered_since > UNKNOWN_POPUP_WAIT:
                     raise BotError(t('err_unknown_popup') + t('image', path=self.save_debug(img, 'unknown_popup')))
-            elif conn_since:                    # vòng xoay chờ server giữa hai lần game báo mất kết nối
+            elif conn_since:
                 if time.time() - conn_since > CONNECTION_WAIT:
                     raise BotError(t('err_connection', secs=f'{CONNECTION_WAIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'connection')))
@@ -1342,7 +1270,7 @@ class RepeatBot:
                     except Exception:
                         pass
             if s is None or s in ('covered', 'connection'):
-                self._stop.wait(BATTLE_SLEEP if in_battle and s is None else LOOP_SLEEP)    # chỉ nghỉ khi chưa hành động; xong hành động thì xem màn kế tiếp ngay
+                self._stop.wait(BATTLE_SLEEP if in_battle and s is None else LOOP_SLEEP)
 
     def _run(self):
         keep_awake(True)
@@ -1370,7 +1298,7 @@ class RepeatBot:
             self.outcome, self.result = 'failed', str(e)
             self.log(self.result, 'error')
             failed = True
-        except Exception as e:                       # lỗi không lường trước: vẫn báo rõ, không treo giao diện
+        except Exception as e:
             self.outcome, self.result = 'failed', t('err_unexpected', err=repr(e))
             self.log(self.result, 'error')
             failed = True
@@ -1417,17 +1345,16 @@ def read_history(limit=200):
     return rows[:limit] if limit else rows
 
 
-# ================================================================== Ghi hình (chỉ chụp, không bấm)
 class Recorder:
     """Chụp màn hình game trong lúc người dùng tự đánh, để lấy ảnh mẫu cho các màn chưa biết.
     Lưu khung hình khi màn hình đổi đáng kể, và khung hình ngay trước mỗi lần người dùng bấm chuột trái vào game
     (kèm tọa độ trên khung chuẩn trong clicks.csv). Không gửi bất kỳ thao tác nào vào game."""
 
     EVERY = 0.2
-    CHANGE = 6.0            # chênh lệch trung bình (ảnh xám thu nhỏ) để coi là màn hình đã đổi
-    MIN_GAP = 1.0           # giữa hai ảnh "màn hình đổi" ít nhất ngần ấy giây
+    CHANGE = 6.0
+    MIN_GAP = 1.0
     MAX_MINUTES = 30
-    STOP_FLAG = os.path.join(LOGS, 'stop_record.flag')   # tạo file này để dừng bản ghi chạy bằng --record
+    STOP_FLAG = os.path.join(LOGS, 'stop_record.flag')
 
     def __init__(self, window: GameWindow, on_log=None):
         self.win = window
@@ -1452,7 +1379,7 @@ class Recorder:
 
     def _run(self):
         os.makedirs(self.folder, exist_ok=True)
-        if os.path.exists(self.STOP_FLAG):         # cờ dừng còn sót từ lần trước
+        if os.path.exists(self.STOP_FLAG):
             os.remove(self.STOP_FLAG)
         self.on_log(t('rec_begin', folder=self.folder), 'info')
         last_small, last_saved_at, last = None, 0.0, None
@@ -1466,7 +1393,7 @@ class Recorder:
                 if not self.win.alive():
                     self.on_log(t('rec_game_closed'), 'warn')
                     break
-                down = bool(win32api.GetAsyncKeyState(0x01) & 0x8000)     # chuột trái
+                down = bool(win32api.GetAsyncKeyState(0x01) & 0x8000)
                 if down and not was_down and last is not None:
                     pos = self.win.cursor_on_game()
                     base = self.win.to_base(*pos) if pos else None
@@ -1475,7 +1402,7 @@ class Recorder:
                         w.writerow([f'{time.time() - started:.2f}', base[0], base[1], name])
                         f.flush()
                 was_down = down
-                if time.time() < next_capture:       # chuột kiểm tra mỗi 10 ms (cú bấm nhanh), chụp mỗi EVERY giây
+                if time.time() < next_capture:
                     time.sleep(0.01)
                     continue
                 next_capture = time.time() + self.EVERY
@@ -1490,7 +1417,6 @@ class Recorder:
         self.on_log(t('rec_end', n=self.saved, folder=self.folder), 'info')
 
 
-# ================================================================== Tự kiểm tra (offline)
 def selftest():
     """Kiểm tra nhận diện trên ảnh hiệu chỉnh (không đụng tới game). Mọi ảnh được thu về khung chuẩn như bot chụp."""
     v = Vision()
@@ -1498,7 +1424,6 @@ def selftest():
     def load(*parts):
         return load_frame(os.path.join(CALIB, *parts))
 
-    # shared game screens (battle, story scene, Skip popup): the repo's common calib, next to this tool's folder
     common = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1053')
 
     ready, popup, other = load('epic_seven_1.0.1053', 'ready_story_background_battling_cleared_960x540.png'), \
@@ -1516,7 +1441,6 @@ def selftest():
         'quests: not ready': v.ready_state(other) is None,
         'quests: not energy popup': not v.is_energy_popup(other),
     }
-    # Giả lập Skystone đang được chọn: đổi chỗ hai ô lựa chọn -> không được coi là đang chọn Leif
     x0, y0, x1, y1 = PE_LEIF_BOX
     swapped = popup.copy()
     left = popup[y0 - 8:y1 + 8, x0 - 8:x1 + 8].copy()
@@ -1524,13 +1448,11 @@ def selftest():
     swapped[y0 - 8:y1 + 8, x0 - 8:x1 + 8] = right
     swapped[y0 - 8:y1 + 8, x0 - 8 + PE_STONE_DX:x1 + 8 + PE_STONE_DX] = left
     checks['swapped: not leif_selected'] = not v.energy_popup(swapped).leif_selected
-    # Ô Leif không có viền (chưa chọn gì), icon vẫn đúng chỗ -> không được bấm Buy
     plain = popup.copy()
     plain[y0 - 8:y1 + 8, x0 - 8:x1 + 8] = popup[y0 - 8:y1 + 8, x0 - 8 + PE_STONE_DX:x1 + 8 + PE_STONE_DX]
-    plain[239:298, 293:358] = popup[239:298, 293:358]      # giữ lại icon Leif
+    plain[239:298, 293:358] = popup[239:298, 293:358]
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
-    # Ảnh đang đánh / di chuyển trong epic_seven_1.0.1053: không được nhận nhầm thành màn nút bấm
     battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png',
                    'battle_repeat_1920x1080.png', 'explore_friendly_stage_auto_on_1920x1080.png')
     battle_dir = {n: common if n.startswith('battle_auto_') else 'epic_seven_1.0.1053' for n in battle_imgs}
@@ -1539,61 +1461,48 @@ def selftest():
     checks['battle: none recognized'] = not wrong
     for w in wrong:
         print('  wrong battle frame', w)
-    # Popup thật khi bấm Start lúc thiếu Energy: tiêu đề "Insufficient Energy"
     live = load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png')
     checks['insufficient: is_energy_popup'] = v.is_energy_popup(live)
     checks['insufficient: leif_selected'] = v.energy_popup(live).leif_selected
-    # Màn thông tin bàn và Select Supporter trên ảnh gốc 960x540
     st_info = load('epic_seven_1.0.1053', 'stage_info_story_background_battling_cleared_960x540.png')
     checks['stage info: stage'] = v.screen(st_info) == 'stage'
     sup = load('epic_seven_1.0.1053', 'select_supporter_story_background_battling_cleared_960x540.png')
     checks['supporter: screen'] = v.screen(sup) == 'supporter'
     checks['supporter: is_screen'] = v.is_screen(sup, 'supporter')
-    # Bản ghi vào màn xếp đội từ màn thông tin bàn đánh (25/11) - tuỳ chọn nếu có ảnh cũ
     rec2 = os.path.join(CALIB, 'record_20261125_162412')
     want2 = {1: 'stage', 2: 'stage', 3: None, 4: 'supporter', 5: 'supporter', 7: 'ready'}
     for n, want in want2.items():
         paths = glob.glob(os.path.join(rec2, f'{n:04d}_*.png'))
         if paths:
             checks[f'stage record frame {n}: {want}'] = v.screen(load_frame(paths[0])) == want
-    # Popup "Friend" mời kết bạn với supporter (25/11): nhận là 'friend', không nhầm với popup mua Energy (cũng Cancel)
     friend = load('epic_seven_1.0.1053', 'friend_request_960x540.png')
     checks['friend popup: friend'] = v.screen(friend) == 'friend'
     checks['energy popup: not friend'] = v.screen(popup) == 'energy_popup'
-    # Màn xếp đội ở chế độ Quick Battling (25/11): nhận là 'quick', không phải 'ready' / màn lạ
     quick = load('epic_seven_1.0.1053', 'quick_battling_960x540.png')
     checks['quick battling: quick'] = v.screen(quick) == 'quick'
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
-    # Bàn Hard (15/12): ô chọn độ khó đẩy công tắc AUTO xuống thấp hơn
     hard = load('epic_seven_1.0.1053', 'ready_hard_auto_on_960x540.png')
     checks['hard stage: ready'] = v.screen(hard) == 'ready'
     checks['hard stage: auto on'] = v.auto_check(hard) == 'on'
-    # Màn CLEAR Hunt (không có Stage Mission): chữ CLEAR nhỏ hơn, nằm cao hơn
     checks['hunt: clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_hunt_1920x1080.png')) == 'clear'
-    # Cảnh truyện giữa lúc auto + popup xác nhận bỏ qua; popup không được nhầm với dải mất kết nối
     story = common
     scene = load(story, 'story_dialog_skip_960x540.png')
     checks['story scene: skip button'] = v.screen(scene) == 'skip'
     point = v.skip_point(scene)
     checks['skip button: point on the button'] = point is not None and abs(point[0] - 916) <= 6
     checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup_story_960x540.png')) == 'story_skip'
-    # Màn thông tin bàn Episode 3 nền tối: thêm nút Trust Level bên trái 2 nút vuông
     checks['dark stage info: stage'] = v.screen(
         load('epic_seven_1.0.1053', 'stage_info_dark_960x540.png')) == 'stage'
-    # Màn Ready chưa chọn supporter: không có công tắc AUTO -> vẫn chạy được
     nosup = load('epic_seven_1.0.1053', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
     checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
     checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
-    # Popup "Hero Friendship Level Increase" đè lên màn MVP (25/11): phải nhận là 'tap_close', không phải màn MVP
     pop = load('epic_seven_1.0.1053', 'friendship_level_up_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
-    # Bàn cốt truyện chưa qua lần đầu: nút "Start Quest" viền vàng thay cho "Start"
     sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_boss_uncleared_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
     checks['start quest: auto on'] = v.auto_check(sq) == 'on'
-    # Bàn View Story + các màn Friendly Stage
     for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
         checks[f'view story ({fname[:31]}): stage'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'stage'
     for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
@@ -1607,7 +1516,6 @@ def selftest():
     checks['friendly clear_portal_popup'] = v.screen(
         load('epic_seven_1.0.1053', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
     checks['friendly clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_friendly_stage_960x540.png')) == 'clear'
-    # Hunt / Spirit Altar ("Supporters cannot participate."), popup chật kho, popup Connection Unlocked
     for fname in ('ready_hunt_960x540.png', 'ready_spirit_altar_960x540.png'):
         im_ns = load('epic_seven_1.0.1053', fname)
         checks[f'{fname[:-12]}: ready'] = v.screen(im_ns) == 'ready'
@@ -1630,7 +1538,7 @@ def selftest():
 if __name__ == '__main__':
     if '--selftest' in sys.argv:
         sys.exit(0 if selftest() else 1)
-    if '--record' in sys.argv:          # ghi hình không cần giao diện; dừng bằng file logs/stop_record.flag
+    if '--record' in sys.argv:
         os.makedirs(LOGS, exist_ok=True)
         if os.path.exists(Recorder.STOP_FLAG):
             os.remove(Recorder.STOP_FLAG)

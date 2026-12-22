@@ -1,4 +1,3 @@
-# Arkysuite opens this form with tool, version and env filled in from the link (ids are part of the link: never rename them)
 name: "Report a problem / Báo lỗi"
 description: "A tool does something wrong, shows an error or stops. / Một tool chạy sai, hiện lỗi hoặc dừng giữa chừng."
 title: "[Tool] "

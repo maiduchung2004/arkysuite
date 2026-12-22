@@ -24,18 +24,18 @@ class TakenKey:
 
 def open_app(settings, key):
     ui_data({'language': 'en', **settings})
-    app.App.setup_hotkey = app.App.real_setup_hotkey     # ui_data tắt hàm này; ở đây cần hàm thật với phím giả
+    app.App.setup_hotkey = app.App.real_setup_hotkey
     app.Hotkey = key
     a = app.App()
     pump(a.root)
-    a.show_actions(True)                       # nút Dừng chỉ hiện khi đang chạy
+    a.show_actions(True)
     return a
 
 
 def main():
     results = []
     real_find, real_hotkey = app.GameWindow.find, app.Hotkey
-    app.GameWindow.find = lambda self: False   # không bao giờ tìm cửa sổ game thật
+    app.GameWindow.find = lambda self: False
     try:
         return check(results)
     finally:

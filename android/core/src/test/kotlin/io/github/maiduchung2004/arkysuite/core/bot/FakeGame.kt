@@ -14,22 +14,11 @@ import io.github.maiduchung2004.arkysuite.core.vision.ShopVision
 import java.util.IdentityHashMap
 import kotlin.math.abs
 
-/** Fake monotonic clock: only sleeps, grabs and gestures move it. */
-/** [wallBase] + [t] is the wall time (UTC epoch ms; 2025-12-06 05:46:40 UTC at t = 0 by default). */
 class FakeClock(var t: Long = 1_000_000L, var wallBase: Long = 1_765_000_000_000L) : Clock {
     override fun nowMs(): Long = t
     override fun wallMs(): Long = wallBase + t
 }
 
-/**
- * A scripted model of the Secret Shop (SPEC 6.2). It is the FrameSource (frames are 1x1 stubs mapped to a state
- * snapshot), the ShopVision (answers from the snapshot), the Tapper (hit-tests the PC button boxes and changes the
- * state), the ForegroundGate, the TouchWatch, the Sleeper, the BotLog and the DiagSink.
- *
- * List model: 6 rows. TOP shows rows 0..3 with Buy y [TOP_BUY_Y]; BOTTOM shows rows 2..5 with Buy y [BOTTOM_BUY_Y]
- * (coin y + COIN_TO_BUY 51 on the native 960 x 540 frames: coins 71 / 180 / 289 / 397-398 at the top, 126 / 235 / 343 /
- * 452 at the bottom).
- */
 class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_000, var stone: Long = 1_000) {
     class Row(val item: Item?, var sold: Boolean, val icon: Int)
 
@@ -57,17 +46,11 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var notShop = false
     var goldUnreadable = false
     var stoneUnreadable = false
-    /** A heads-up banner over the top bar: the shop still shows but the Gold / Skystone icons are not found
-     *  ([ShopVision.resourceBoxes] null) and neither number reads. */
     var topBarCovered = false
-    /** Per-frame overrides of the shown value (null entry = unreadable that frame); used before the real value. */
     val goldShow = ArrayDeque<Long?>()
     val stoneShow = ArrayDeque<Long?>()
-    /** Per-frame popup item scores while a Buy popup is open (fading in); default 0.92 / 0.30. */
     val popupScores = ArrayDeque<Double>()
-    /** The Buy popup shows this item instead of the row's item. */
     var popupItemOverride: Item? = null
-    /** Rows that look sold (button grey) until clock time [flashUntil]. */
     var flashRows = emptySet<Int>()
     var flashUntil = 0L
     var version = 0
@@ -75,14 +58,12 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var connTapsToClear = 2
     var connTaps = 0
 
-    // gate / touch
     var onTop = true
     var topPkg: String? = "com.stove.epic7.google"
     var touchFrom: Long? = null
     var touchUntil: Long = 0
     var touchActive = true
 
-    // effects and hooks
     var buyConfirmEffect: (FakeGame, Popup.Buy) -> Unit = { g, p ->
         g.popup = null; g.gold -= p.item.price; g.rows[p.row].sold = true; g.version++
     }
@@ -93,7 +74,6 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var onTap: (TapRec) -> Unit = {}
     var onDrag: (Boolean) -> Unit = {}
 
-    // records
     val taps = mutableListOf<TapRec>()
     var tapperCalls = 0
     val diagTags = mutableListOf<String>()
@@ -111,7 +91,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         version++
     }
 
-    fun visible(): List<Pair<Int, Int>> =   // (row index, buy y)
+    fun visible(): List<Pair<Int, Int>> =
         if (pos == ListPos.TOP) (0..3).map { it to TOP_BUY_Y[it] } else (2..5).map { it to BOTTOM_BUY_Y[it - 2] }
 
     fun count(name: String) = taps.count { it.name == name }
@@ -119,7 +99,6 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
 
     fun snap(img: Img): Snap = snaps[img] ?: error("unknown frame")
 
-    // ------------------------------------------------------------------ BotIO parts
     val frames = object : FrameSource {
         override fun grab(): Img? {
             grabs++
@@ -227,7 +206,6 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         }
     }
 
-    /** The gate is shut by a late window event (home screen, our own screen): staleToken() = [staleSeq]. */
     var staleAway = false
     var staleSeq = 1L
     var confirmCalls = 0
@@ -266,7 +244,6 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
 
     val io = BotIO(frames, tapper, gate, touch, clock, sleeper, log, diag)
 
-    // ------------------------------------------------------------------ ShopVision from the snapshot
     val vision = object : ShopVision {
         override val layout: ShopLayout = ShopLayout.PC
         private fun shopVisible(s: Snap) = !s.notShop
@@ -309,17 +286,14 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun settleRegion(img: Img, point: Pair<Int, Int>): Img = img
     }
 
-    /** A bot with random delay and offset ON (the widest timing and position spread) unless told otherwise. */
     fun bot(limits: Limits, targets: List<Item>, seed: Int = 7,
             noLimitConfirmed: Boolean = false, randomDelay: Boolean = true, randomOffset: Boolean = true): ShopBot =
         ShopBot(io, vision, limits, targets, kotlin.random.Random(seed), noLimitConfirmed = noLimitConfirmed,
             randomDelay = randomDelay, randomOffset = randomOffset)
 
-    /** A bot with the constructor defaults, i.e. the settings a new user gets (random delay and offset OFF). */
     fun defaultBot(limits: Limits, targets: List<Item>): ShopBot = ShopBot(io, vision, limits, targets)
 
     companion object {
-        /** Buy y of the 4 visible rows with the list at the top / at the bottom (see the class comment). */
         val TOP_BUY_Y = listOf(122, 231, 340, 448)
         val BOTTOM_BUY_Y = listOf(177, 286, 394, 503)
     }

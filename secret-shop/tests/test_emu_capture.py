@@ -13,14 +13,14 @@ import time
 
 import numpy as np
 
-from _common import report, scratch  # noqa: I001  (trước mọi thứ: chặn adb server thật, thêm thư mục shared vào sys.path)
+from _common import report, scratch  # noqa: I001
 import emu_capture
 from emu_capture import CaptureError
 
-W, H = 16, 8                    # màn hình máy giả: nhỏ cho nhanh, không vuông
-ME = os.getpid()                # "tiến trình của máy giả lập" luôn còn chạy: chính tiến trình test
-VBOX = 4343                     # vboxpid của máy LDPlayer giả = chương trình nghe cổng ADB của máy (owner); chỉ để so
-BLOCKED = []                    # lần định nạp DLL thật / chạy chương trình thật của giả lập (phải rỗng)
+W, H = 16, 8
+ME = os.getpid()
+VBOX = 4343
+BLOCKED = []
 
 
 def no_dll(path):
@@ -33,9 +33,7 @@ def no_program(args, timeout):
     raise CaptureError('tests never run a real emulator program')
 
 
-# LDPlayer có thể đang chạy trên máy chạy test: không test nào nạp DLL thật hay chạy chương trình thật của giả lập. Mỗi test
-# đặt DLL / chương trình giả trong khối `with Fakes(...)`, ra khỏi khối thì chặn lại như cũ
-REAL_RUN = emu_capture.run_console      # hàm thật: chỉ thử với python gốc (vô hại), không bao giờ với chương trình của giả lập
+REAL_RUN = emu_capture.run_console
 emu_capture.load_library, emu_capture.run_console = no_dll, no_program
 
 
@@ -56,7 +54,7 @@ class Fakes:
     def load(self, path):
         self.loads.append(path)
         if self.block is not None:
-            self.block.wait(10)             # nạp DLL treo tới khi test nhả
+            self.block.wait(10)
         if self.load_error is not None:
             raise self.load_error
         return self.dll
@@ -68,9 +66,9 @@ class Fakes:
         return self.out
 
 
-PROTO_THIS = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p)                    # void *f(this)
-PROTO_RELEASE = ctypes.WINFUNCTYPE(None, ctypes.c_void_p)                           # void release(this)
-PROTO_CREATE = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint)    # CreateScreenShotInstance
+PROTO_THIS = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p)
+PROTO_RELEASE = ctypes.WINFUNCTYPE(None, ctypes.c_void_p)
+PROTO_CREATE = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint)
 PROTO_CONNECT = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_wchar_p, ctypes.c_int)
 PROTO_DISCONNECT = ctypes.WINFUNCTYPE(None, ctypes.c_int)
 PROTO_CAPTURE = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
@@ -86,9 +84,9 @@ class FakeLdDll:
         self.null, self.cap_null, self.hang = null, False, None
         self.created, self.this = [], []
         self.caps = self.released = self.wrong = 0
-        self._fns = (PROTO_THIS(self._wrong), PROTO_THIS(self._cap), PROTO_RELEASE(self._release))    # giữ hàm C sống
+        self._fns = (PROTO_THIS(self._wrong), PROTO_THIS(self._cap), PROTO_RELEASE(self._release))
         self.vtable = (ctypes.c_void_p * 3)(*(ctypes.cast(f, ctypes.c_void_p).value for f in self._fns))
-        self.obj = (ctypes.c_void_p * 1)(ctypes.addressof(self.vtable))     # đối tượng C++: trước hết là con trỏ bảng hàm ảo
+        self.obj = (ctypes.c_void_p * 1)(ctypes.addressof(self.vtable))
         self.CreateScreenShotInstance = PROTO_CREATE(self._create)
 
     def _create(self, index, pid):
@@ -103,7 +101,7 @@ class FakeLdDll:
         self.this.append(this)
         self.caps += 1
         if self.hang is not None:
-            self.hang.wait(10)              # treo tới khi test nhả
+            self.hang.wait(10)
         return None if self.cap_null else self.frame.ctypes.data
 
     def _release(self, this):
@@ -138,7 +136,7 @@ class FakeNemuDll:
         width[0], height[0] = w, h
         if not pixels:
             return 0
-        if size < w * h * 4:                # DLL thật không ghi quá vùng nhớ: báo lỗi
+        if size < w * h * 4:
             self.overflow = True
             return 1
         ctypes.memmove(pixels, self.frame.ctypes.data, w * h * 4)
@@ -210,7 +208,6 @@ def main():
 def run(results, tmp):
     img = pattern()
 
-    # 1. địa chỉ ADB -> cổng, số thứ tự máy MuMu
     port_want = {'emulator-5554': 5555, 'emulator-5556': 5557, '127.0.0.1:5555': 5555, 'localhost:5557': 5557,
                  '127.0.0.1:16384': 16384, '192.168.1.5:5555': None, 'abc': None, '': None}
     mumu_want = {'127.0.0.1:16384': 0, '127.0.0.1:16416': 1, '127.0.0.1:16418': 1, '127.0.0.1:16414': 1,
@@ -221,7 +218,6 @@ def run(results, tmp):
     results.append(('địa chỉ ADB -> cổng trên máy này (emulator-N -> N + 1), số thứ tự máy MuMu 16384 + 32i (lệch <= 2); '
                     'địa chỉ khác -> không đoán', not bad, f'sai: {bad}'))
 
-    # 2. ldconsole list2: tên máy không phải UTF-8 / có dấu phẩy
     out = (b'0,' + '雷电模拟器'.encode('gbk') + b',1442604,2032850,1,4242,4343,1280,720,240\r\n'
            b'1,LDPlayer-1,0,0,0,-1,-1,1920,1080,280\r\n'
            b'2,Shop, alt,0,0,1,555,556,1600,900,240\r\n'
@@ -231,7 +227,6 @@ def run(results, tmp):
                     'dòng lạ bỏ qua', rows == {0: (1, 4242, 4343, 1280, 720), 1: (0, -1, -1, 1920, 1080),
                                                2: (1, 555, 556, 1600, 900)}, str(rows)))
 
-    # 3. LDPlayer mở được: chụp qua bảng hàm ảo, ảnh lộn ngược -> xuôi
     ld_dir = os.path.join(tmp, 'LDPlayer9')
     for name in ('dnplayer.exe', 'ldconsole.exe', 'ldopengl64.dll'):
         touch(ld_dir, name)
@@ -245,7 +240,7 @@ def run(results, tmp):
     try:
         if caps:
             shot = caps[0].grab()
-            fake.frame[:] = 0               # DLL ghi khung hình mới vào vùng nhớ cũ: ảnh đã chụp không đổi
+            fake.frame[:] = 0
     finally:
         close_all(caps)
     results.append(('LDPlayer: list2 -> máy 0 có vboxpid = chương trình nghe cổng ADB (owner), đang chạy, đúng cỡ -> mở '
@@ -263,14 +258,13 @@ def run(results, tmp):
     err = secs = again = None
     if caps:
         t0 = time.perf_counter()
-        caps[0].close()                     # lần hai: không làm gì
+        caps[0].close()
         again = time.perf_counter() - t0
         err, secs = grab_error(caps[0])
     results.append(('close() gọi lại được (release một lần, không chờ); chụp sau khi đóng -> CaptureError ngay',
                     fake.released == 1 and again is not None and again < 0.05 and isinstance(err, CaptureError)
                     and secs < 0.05, f'release {fake.released}, {err}'))
 
-    # 4. LDPlayer: chỉ mở máy có vboxpid là chương trình nghe cổng ADB của máy (owner), không đoán theo địa chỉ
     def ld_open(rows, serial='emulator-5554', size=(W, H), folder=ld_dir, null=False, owner=VBOX):
         """open_all cho LDPlayer với list2 giả; đóng ngay những gì mở được. Trả về (các cách mở được, Fakes, DLL giả)."""
         dll = FakeLdDll(img, null=null)
@@ -283,11 +277,11 @@ def run(results, tmp):
     turned = ld_open([(0, 'LDPlayer', 1, ME, H, W, VBOX)])
     results.append(('LDPlayer: cỡ máy trong list2 khác cỡ screencap (cả khi xoay ngang / dọc) -> không mở, không nạp DLL',
                     not other_size[0] and not other_size[1].loads and not turned[0] and not turned[1].loads, ''))
-    booting = ld_open([(0, 'LDPlayer', 0, ME, W, H, VBOX)])            # máy ảo đã chạy, Android chưa khởi động xong
+    booting = ld_open([(0, 'LDPlayer', 0, ME, W, H, VBOX)])
     no_pid = ld_open([(0, 'LDPlayer', 1, -1, W, H, VBOX)])
     results.append(('LDPlayer: máy khớp owner chưa khởi động xong (sysboot 0) hoặc không có playerpid -> không mở',
                     not any(got or fk.loads for got, fk, _ in (booting, no_pid)), ''))
-    taken = ld_open([running, (1, 'LDPlayer-1', 0, -1, W, H)], owner=7777)     # 7777: HD-Player.exe của BlueStacks
+    taken = ld_open([running, (1, 'LDPlayer-1', 0, -1, W, H)], owner=7777)
     unknown = ld_open([running], owner=None)
     results.append(('LDPlayer: chương trình nghe cổng ADB không phải máy ảo của máy nào trong list2 (07/12: BlueStacks giữ '
                     'cổng 5555 = emulator-5554 khi LDPlayer chạy máy 0) -> không mở; không biết chương trình nghe cổng -> '
@@ -310,7 +304,6 @@ def run(results, tmp):
                     '(emulator-5554) hay không theo quy ước (127.0.0.1:5556)', len(got1) == 1 and dll.created == [(1, ME)]
                     and len(got0) == 1 and dll2.created == [(0, ME)], f'{dll.created} {dll2.created}'))
 
-    # 5. cap() trả NULL: lần này lỗi, lần sau vẫn chụp được
     fake = FakeLdDll(img)
     with Fakes(fake, list2(running)):
         caps = emu_capture.open_all(info, 'emulator-5554', (W, H), owner=VBOX)
@@ -326,8 +319,7 @@ def run(results, tmp):
     results.append(('cap() trả NULL -> CaptureError, lần chụp sau vẫn được',
                     isinstance(err, CaptureError) and again is not None and np.array_equal(again, img), str(err)))
 
-    # 6. máy giả lập đóng: không gọi vào DLL nữa
-    base = getattr(sys, '_base_executable', '') or sys.executable     # python gốc: một tiến trình (python của .venv mở thêm một)
+    base = getattr(sys, '_base_executable', '') or sys.executable
     child = subprocess.Popen([base, '-I', '-c', 'import time; time.sleep(60)'], creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         fake = FakeLdDll(img)
@@ -366,7 +358,6 @@ def run(results, tmp):
         child.wait(5)
     results.append(('tiến trình con của test đã dừng', child.poll() is not None, str(child.poll())))
 
-    # 7. lệnh chụp treo: CaptureError sau ~1 giây, cách chụp hỏng hẳn
     fake = FakeLdDll(img)
     with Fakes(fake, list2(running)):
         caps = emu_capture.open_all(info, 'emulator-5554', (W, H), owner=VBOX)
@@ -384,7 +375,7 @@ def run(results, tmp):
             closing = time.perf_counter() - t0
             stuck_release = fake.released
     finally:
-        fake.hang.set()                     # nhả lần chụp đang treo: luồng riêng chạy nốt, giải phóng rồi dừng
+        fake.hang.set()
         close_all(caps)
     late = wait_until(lambda: fake.released == 1 and not workers(), 3)
     results.append(('lệnh chụp treo -> CaptureError sau ~1 giây; các lần sau lỗi ngay; close() không chờ luồng đang kẹt',
@@ -394,7 +385,6 @@ def run(results, tmp):
     results.append(('lệnh treo trả về sau đó -> luồng riêng giải phóng (máy còn chạy) rồi dừng', late,
                     f'release {fake.released}, {workers()}'))
 
-    # 8. MuMu: thư mục cài và DLL
     mumu = os.path.join(tmp, 'MuMuPlayer-12.0')
     shell_dll = touch(mumu, 'shell', 'sdk', 'external_renderer_ipc.dll')
     touch(mumu, 'nx_main', 'sdk', 'external_renderer_ipc.dll')
@@ -409,8 +399,6 @@ def run(results, tmp):
     results.append(('MuMu: thư mục cài = đi ngược lên từ thư mục exe tối đa 3 cấp; DLL ở thư mục sdk đầu tiên có (theo thứ tự)',
                     found == [(mumu, shell_dll), (mumu, shell_dll), (None, None), (other, nx_dll), (None, None)],
                     str(found)))
-    # MuMu 6 (07/12) và MuMu 12 bản 4.x: exe trong nx_device\<bản Android>\shell, cạnh đó cũng có shell\sdk. nemu_connect
-    # cần thư mục cài (cấp cao nhất có DLL), không phải nx_device\<bản>
     found6 = []
     for version, want_sdk in (('15.0', ('nx_main', 'sdk')), ('12.0', ('nx_device', '12.0', 'shell', 'sdk'))):
         root = os.path.join(tmp, 'MuMu6-' + version, 'MuMuPlayer')
@@ -422,7 +410,6 @@ def run(results, tmp):
     results.append(('MuMu 6 / MuMu 12 4.x: exe trong nx_device\\<bản>\\shell -> thư mục cài MuMuPlayer (không phải '
                     'nx_device\\<bản>), DLL theo thứ tự MUMU_SDKS', found6 == [True, True], str(found6)))
 
-    # 9. MuMu mở được theo cổng: RGBA lộn ngược -> BGR xuôi
     mumu_info = {'name': 'MuMu', 'pid': ME, 'pids': [ME], 'adb': os.path.join(mumu, 'shell', 'adb.exe'),
                  'folder': os.path.join(mumu, 'shell'), 'serials': []}
     nemu = FakeNemuDll(img)
@@ -433,8 +420,8 @@ def run(results, tmp):
         if caps:
             shot = caps[0].grab()
             nemu.set_image(np.zeros_like(img))
-            black = caps[0].grab()          # vùng nhớ dùng lại: ảnh chụp trước không đổi
-            nemu.set_image(np.zeros((H * 2, W * 2, 3), np.uint8))       # máy đổi độ phân giải
+            black = caps[0].grab()
+            nemu.set_image(np.zeros((H * 2, W * 2, 3), np.uint8))
             changed, _ = grab_error(caps[0])
     finally:
         close_all(caps)
@@ -459,7 +446,6 @@ def run(results, tmp):
                     'đang điều khiển -> không mở, không nạp DLL', not got and not f.loads and not nemu.connects,
                     f'{f.loads} {nemu.connects}'))
 
-    # 10. MuMu: cổng không theo quy ước -> MuMuManager
     manager = touch(mumu, 'shell', 'MuMuManager.exe')
     vms = {'0': {'index': '0', 'adb_host_ip': '127.0.0.1', 'adb_port': 16384, 'pid': 1, 'name': 'MuMu模拟器12'},
            '1': {'index': '1', 'adb_host_ip': '127.0.0.1', 'adb_port': 7555, 'pid': ME, 'name': 'MuMu模拟器12-1'}}
@@ -488,8 +474,6 @@ def run(results, tmp):
     close_all(got)
     results.append(('không có MuMuManager.exe -> không mở, không chạy gì', not got and not f.runs and not f.loads, ''))
 
-    # 10a. MuMu nhiều máy: máy có cổng ADB đó theo MuMuManager; MuMuManager cho pid máy ảo (headless_pid) thì đó phải là
-    # chương trình nghe cổng ADB của máy (owner)
     pair = {'0': {'index': '0', 'adb_port': 16384, 'pid': ME, 'headless_pid': 5100},
             '1': {'index': '1', 'adb_port': 16416, 'pid': ME, 'headless_pid': 5101}}
     opened = []
@@ -503,8 +487,6 @@ def run(results, tmp):
                     'chương trình nghe cổng -> theo cổng; chương trình khác giữ cổng -> không mở, không nạp DLL',
                     opened == [(1, [(mumu, 1)], 1), (1, [(mumu, 1)], 1), (0, [], 0)], str(opened)))
 
-    # 10c. giả lập chạy nhiều máy: tiến trình có cửa sổ của đúng máy (adb_game ghim / theo dõi cửa sổ đó): LDPlayer theo
-    # vboxpid = owner, MuMu theo MuMuManager (pid máy ảo phải trùng owner); không biết / lỗi -> None
     found = []
     with Fakes(None, list2(running, (1, 'LDPlayer-1', 1, 2222, W, H, VBOX + 1))) as fk:
         found += [emu_capture.player_pid(info, s, o) for s, o in (('emulator-5556', VBOX + 1), ('emulator-5554', 7777),
@@ -519,12 +501,10 @@ def run(results, tmp):
                     'MuMuManager; không biết owner / chương trình khác giữ cổng / không có máy / lỗi -> None',
                     found == [2222, None, None, 3333, 3333, None, None, None] and ld_runs == 2, f'{found} runs={ld_runs}'))
 
-    # 10b. MuMu hai máy: theo dõi tiến trình của chính máy đang điều khiển, không phải tiến trình MuMu thấy đầu tiên
-    # (info['pid']): máy kia đóng thì vẫn chụp; máy này đóng thì không gọi vào DLL nữa
     players = [subprocess.Popen([base, '-I', '-c', 'import time; time.sleep(60)'],
                                 creationflags=subprocess.CREATE_NO_WINDOW) for _ in range(2)]
     try:
-        pids = [p.pid for p in players]     # máy 0 (thấy đầu tiên), máy 1 (máy đang điều khiển, 127.0.0.1:16416)
+        pids = [p.pid for p in players]
         both = {'0': dict(pair['0'], pid=pids[0]), '1': dict(pair['1'], pid=pids[1])}
         nemu = FakeNemuDll(img)
         with Fakes(nemu, json.dumps(both).encode()):
@@ -555,7 +535,6 @@ def run(results, tmp):
             p.wait(5)
     results.append(('tiến trình con của test (hai máy MuMu giả) đã dừng', all(p.poll() is not None for p in players), ''))
 
-    # 11. MuMu: không kết nối được / khác cỡ screencap
     refused = FakeNemuDll(img, handle=0)
     with Fakes(refused):
         got = emu_capture.open_all(mumu_info, '127.0.0.1:16384', (W, H))
@@ -574,7 +553,6 @@ def run(results, tmp):
     results.append(('MuMu: tiến trình của máy đã đóng -> không mở, không gọi nemu_connect', not got and not gone.connects,
                     str(gone.connects)))
 
-    # 12. open_all không bao giờ báo lỗi
     weird = [({}, 'emulator-5554', (W, H)), (None, 'emulator-5554', (W, H)), ('garbage', 'emulator-5554', (W, H)),
              ({'name': 'BlueStacks', 'folder': ld_dir, 'pid': ME}, 'emulator-5554', (W, H)),
              ({'name': 'Nox', 'folder': ld_dir, 'pid': ME}, '127.0.0.1:62001', (W, H)),
@@ -606,21 +584,19 @@ def run(results, tmp):
     results.append(('nạp DLL lỗi / chương trình của giả lập lỗi -> [] (không báo lỗi), luồng riêng đã dừng',
                     all(o == [] for o in outcomes) and wait_until(lambda: not workers(), 2), f'{outcomes} {workers()}'))
 
-    # 13. open_all không chờ quá ~3 giây
     block = threading.Event()
     fake = FakeLdDll(img)
     with Fakes(fake, list2(running), block=block):
         t0 = time.perf_counter()
         caps = emu_capture.open_all(info, 'emulator-5554', (W, H), owner=VBOX)
         spent = time.perf_counter() - t0
-    block.set()                             # nhả DLL đang nạp: luồng riêng tạo xong, giải phóng rồi dừng
+    block.set()
     close_all(caps)
     late = wait_until(lambda: fake.released == 1 and not workers(), 3)
     results.append(('nạp DLL treo -> open_all trả [] sau ~3 giây; DLL nạp xong sau đó -> luồng riêng giải phóng rồi dừng',
                     caps == [] and 2.8 <= spent <= 3.6 and late and fake.created == [(0, ME)],
                     f'{spent:.2f}s, release {fake.released}'))
 
-    # 14. run_console thật, với python gốc thay cho ldconsole: trả stdout; quá giờ -> dừng chương trình, CaptureError
     printed = REAL_RUN([base, '-I', '-c', "print('0,LDPlayer')"], 10)
     pid_file = os.path.join(tmp, 'hung.pid')
     hung = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(30)"
@@ -640,22 +616,18 @@ def run(results, tmp):
         proc = emu_capture._Process(hung_pid)
         stopped = not proc.alive()
         proc.close()
-    except CaptureError:                    # tiến trình đã mất hẳn
+    except CaptureError:
         stopped = True
     results.append(('run_console: trả stdout (bytes); chương trình treo -> CaptureError sau thời hạn, chương trình đã dừng',
                     printed.strip() == b'0,LDPlayer' and isinstance(timed_out, CaptureError) and spent < 2.5
                     and hung_pid > 0 and stopped, f'{printed!r} {timed_out} {spent:.2f}s pid {hung_pid}'))
 
-    # 15. MEmu: chụp qua cửa sổ, trên cửa sổ Tk của một tiến trình con (như cửa sổ giả lập: tiến trình khác vẽ nó)
     window_capture(results, base)
 
     results.append(('không nạp DLL thật, không chạy chương trình thật của giả lập; mọi luồng riêng đã dừng',
                     not BLOCKED and wait_until(lambda: not workers(), 3), f'{BLOCKED} {workers()}'))
 
 
-# Cửa sổ "giả lập" giả: thanh tiêu đề + thanh công cụ (khác tỉ lệ); khung chứa nội dung cả cửa sổ tình cờ gần 16:9
-# (693x390) và khung chứa 640x360 nằm nông hơn khung vẽ; khung vẽ 640x360 có hai ô màu; trong khung vẽ một ô 16:9 nhỏ hơn
-# nửa (400x225, nằm sâu hơn). In ra: cửa sổ ngoài cùng, khung vẽ, pid của chính nó
 FAKE_EMULATOR = r'''
 import ctypes, os, tkinter as tk
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -682,7 +654,7 @@ root.mainloop()
 def window_capture(results, python):
     import adb_game
     user32 = ctypes.windll.user32
-    size = (1280, 720)                      # màn hình máy (theo screencap); khung vẽ trong cửa sổ nhỏ hơn, cùng tỉ lệ
+    size = (1280, 720)
     child = subprocess.Popen([python, '-I', '-c', FAKE_EMULATOR], stdout=subprocess.PIPE, text=True)
     caps = []
     try:
@@ -717,7 +689,7 @@ def window_capture(results, python):
                         type(bs_cap).__name__ == 'WindowCapture' and bs_cap.needs_window is False,
                         repr(bs_caps)))
         close_all(bs_caps)
-        user32.ShowWindow(top, 6)           # SW_MINIMIZE: cửa sổ của chính test
+        user32.ShowWindow(top, 6)
         wait_until(lambda: user32.IsIconic(top), 2)
         mini, _ = grab_error(cap)
         g = adb_game.AdbGame()
@@ -735,7 +707,7 @@ def window_capture(results, python):
         later, spent = grab_error(cap)
         results.append(('giả lập đóng -> CaptureError, các lần sau lỗi ngay', isinstance(dead, CaptureError)
                         and isinstance(later, CaptureError) and spent < 0.1, f'{dead} / {later}'))
-    except Exception as e:                  # lỗi bất ngờ: một dòng không đạt, các kiểm tra khác vẫn chạy
+    except Exception as e:
         results.append(('chụp qua cửa sổ: không lỗi bất ngờ', False, repr(e)))
     finally:
         close_all(caps)

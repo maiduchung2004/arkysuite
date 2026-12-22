@@ -18,7 +18,7 @@ import numpy as np
 
 import stove
 
-DATA = stove.DATA          # thư mục dữ liệu (định nghĩa ở stove.py); bản .exe của Arkysuite: %LOCALAPPDATA%\Arkysuite\draft-helper
+DATA = stove.DATA
 ART = os.path.join(DATA, 'assets', 'art')
 HEROES = os.path.join(DATA, 'assets', 'heroes.json')
 ITEMS = os.path.join(DATA, 'assets', 'items.json')
@@ -29,13 +29,13 @@ HERO_URL = OFFICIAL + 'gameRecord/epic7/epic7_hero.json'
 ITEM_URL = {'artifacts': OFFICIAL + 'gameRecord/epic7/epic7_artifact.json', 'sets': OFFICIAL + 'gameRecord/epic7/epic7_equip.json'}
 ITEM_ART = {'artifacts': OFFICIAL + 'event/live/epic7/guide/wearingStatus/images/artifact/{}_ico.png',
             'sets': OFFICIAL + 'event/live/epic7/guide/wearingStatus/images/sets/{}.png'}
-MAX_BYTES = 32 << 20        # file lớn nhất chấp nhận tải (danh sách file của kho ảnh khoảng vài MB)
-CODE_RE = re.compile(r'[a-z0-9_]{1,40}')       # mã artifact / set đồ: được dùng làm tên file
+MAX_BYTES = 32 << 20
+CODE_RE = re.compile(r'[a-z0-9_]{1,40}')
 FILE_RE = re.compile(r'^assets/face/(c\d{4}(?:_s\d\d)?)_([ls])\.png$')
 
 
 def fetch(url, timeout=60, max_bytes=None):
-    import urllib.request        # chỉ nạp khi tải (~50 ms lúc mở tool)
+    import urllib.request
     limit = MAX_BYTES if max_bytes is None else max_bytes
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     chunks, total = [], 0
@@ -84,7 +84,7 @@ def update(log=print, progress=lambda part: None):
         if not m:
             continue
         code, kind = m.group(1), {'l': 'wide', 's': 'round'}[m.group(2)]
-        if kind == 'round' and '_s' in code:      # hàng Pre-Ban không bao giờ hiện skin
+        if kind == 'round' and '_s' in code:
             continue
         path = os.path.join(ART, kind, code + '.png')
         if not os.path.exists(path):

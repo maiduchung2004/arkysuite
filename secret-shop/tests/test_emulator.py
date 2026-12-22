@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from _common import FakeWindow, pump, report, scratch, temp_logs, ui_data
-import app  # noqa: I001  (thêm thư mục shared vào sys.path)
+import app  # noqa: I001
 import adb_game
 import i18n
 from _adb_fake import FakeAdbServer, fail, okay
@@ -21,14 +21,14 @@ from adb_game import (AdbGame, bluestacks_adb_enabled, bluestacks_ports, detect_
                       parse_screencap)
 from base_frame import BASE_H, BASE_W
 
-CX, CY = BASE_W // 2, BASE_H // 2                               # giữa khung chuẩn
-DX, DY = round(CX * 1920 / BASE_W), round(CY * 1080 / BASE_H)   # điểm đó trên màn hình giả lập 1920x1080
+CX, CY = BASE_W // 2, BASE_H // 2
+DX, DY = round(CX * 1920 / BASE_W), round(CY * 1080 / BASE_H)
 
 
 def raw_image(w, h, head):
     """Ảnh screencap thô giả: đầu 12 byte (Android cũ) hoặc 16 byte (Android 9+), điểm ảnh RGBA."""
     rgba = np.zeros((h, w, 4), np.uint8)
-    rgba[..., 0], rgba[..., 1], rgba[..., 2], rgba[..., 3] = 200, 100, 50, 255     # R G B A
+    rgba[..., 0], rgba[..., 1], rgba[..., 2], rgba[..., 3] = 200, 100, 50, 255
     header = w.to_bytes(4, 'little') + h.to_bytes(4, 'little') + (1).to_bytes(4, 'little')
     return header + (b'\0\0\0\0' if head == 16 else b'') + rgba.tobytes()
 
@@ -38,8 +38,8 @@ class FakeAdb:
 
     def __init__(self, ready, size=(1920, 1080), listening=(), e7=None):
         self.ready, self.size, self.calls = ready, size, []
-        self.listening = set(listening)         # cổng TCP có giả lập đang nghe: connect được, sau đó có trong `devices`
-        self.e7 = e7                            # máy đang mở Epic Seven (None = mọi máy)
+        self.listening = set(listening)
+        self.e7 = e7
 
     def __call__(self, adb, *args, timeout=10, binary=False):
         self.calls.append(args)
@@ -75,7 +75,7 @@ class FastCap:
     def __init__(self, name, frame, delay=0.0):
         self.name, self.frame, self.delay = name, frame, delay
         self.fail, self.closed, self.grabs = False, 0, 0
-        self.queue = []                         # ảnh trả về trước `frame`, mỗi lần chụp một ảnh
+        self.queue = []
 
     def grab(self):
         self.grabs += 1
@@ -177,7 +177,6 @@ def with_modules(**fakes):
 def adb_layer():
     """Lớp ADB nhanh: socket tới adb server, chọn cách chụp nhanh có kiểm tra, MaaTouch, không gửi lại lệnh bấm."""
     results = []
-    # a. adb server giả: chụp / input / độ phân giải qua socket, không mở adb.exe; FAIL -> lỗi kèm lý do của server
     frame = raw_image(64, 36, 16)
 
     def handler(service, conn):
@@ -185,7 +184,7 @@ def adb_layer():
             okay(conn)
             conn.sendall(frame)
         elif service.startswith('exec:input '):
-            okay(conn)                  # đóng luồng = lệnh input đã chạy xong
+            okay(conn)
         else:
             fail(conn, 'closed')
     real_port, real_run = adb_game.ADB_PORT, adb_game.run_adb
@@ -198,7 +197,7 @@ def adb_layer():
         with FakeAdbServer(handler) as srv:
             adb_game.ADB_PORT, adb_game.adb_open, adb_game.run_adb = srv.port, adb_game.real_adb_open, no_exe
             g = AdbGame(base=(BASE_W, BASE_H))
-            g.serial, g.adb, g.touch_tried = 'emulator-5554', 'adb.exe', True      # không thử MaaTouch ở đây
+            g.serial, g.adb, g.touch_tried = 'emulator-5554', 'adb.exe', True
             img = g.capture()
             g.click(CX, CY)
             size = g.read_size()
@@ -218,10 +217,9 @@ def adb_layer():
                         and 'exec:input tap 32 18' in reqs and reqs.count('host:transport:emulator-5554') >= 3
                         and size == (64, 36) and refused == 'closed' and missing == "device 'emulator-9999' not found",
                         f'{reqs} {refused} {missing}'))
-        # b. adb server không chạy -> dùng adb.exe như cũ, từ đó không thử socket nữa
         probe = socketless = None
         with FakeAdbServer(handler) as srv:
-            pass                                            # cổng vừa đóng: không còn ai nghe
+            pass
         adb_game.ADB_PORT, adb_game.run_adb = srv.port, FakeAdb(['emulator-5554'], size=(64, 36))
         g2 = AdbGame()
         g2.serial, g2.adb, g2.touch_tried = 'emulator-5554', 'adb.exe', True
@@ -235,7 +233,6 @@ def adb_layer():
         adb_game.ADB_PORT, adb_game.run_adb = real_port, real_run
         adb_game.adb_open = sys.modules['_common']._no_adb_server
 
-    # c. chọn cách chụp: ảnh khớp screencap (lật dọc / đổi R-B) thì dùng, ảnh khác / chậm hơn thì bỏ (đóng lại)
     ref = picture()
 
     def game(cands, shots=None):
@@ -289,7 +286,6 @@ def adb_layer():
     results.append(('màn hình một màu (đang tải) -> chưa chọn, lần chụp sau mới so', waiting == (False, 0)
                     and g.picked and g.grabber is early, f'{waiting} {g.picked}'))
 
-    # d. cách chụp nhanh hỏng / ra ảnh đen giữa chừng -> sau FAST_FAILS lần thì về screencap, báo một lần
     for kind in ('error', 'black'):
         cap = FastCap('ldopengl', ref.copy())
         g, restore = game([cap])
@@ -319,22 +315,21 @@ def adb_layer():
     results.append(('màn hình thật sự đen (screencap cũng đen) -> không tính là hỏng', g.grabber is dark
                     and g.fast_fails == 0, str(g.fast_fails)))
 
-    # d2. ảnh của cách chụp nhanh đứng hình (giả lập ngừng vẽ cho nó) -> so với screencap, bỏ nó; cửa sổ thu nhỏ -> screencap
     popup = ref.copy()
-    cv2.rectangle(popup, (60, 40), (260, 140), (240, 240, 240), -1)        # màn hình thật đã đổi (vd. hiện cửa sổ xác nhận)
+    cv2.rectangle(popup, (60, 40), (260, 140), (240, 240, 240), -1)
 
     def started(shots, cap):
         g, restore = game([cap], shots=shots)
         g.on_fallback = lambda old, new: g.notes.append((old, new))
         g.notes = []
-        g.capture_raw()                 # chọn cách chụp
-        g.capture_raw()                 # ảnh nhanh đầu tiên: nhớ mẫu
+        g.capture_raw()
+        g.capture_raw()
         return g, restore
 
     frozen = FastCap('ldopengl', ref.copy())
     g, restore = started([ref, popup, popup], frozen)
     try:
-        g.same_since -= adb_game.FROZEN_SECS + 1                  # cùng một ảnh nhanh đã hơn FROZEN_SECS giây
+        g.same_since -= adb_game.FROZEN_SECS + 1
         got = g.capture_raw()
         after = g.capture_raw()
     finally:
@@ -360,7 +355,7 @@ def adb_layer():
     g, restore = started([ref, popup], moving)
     try:
         g.same_since -= adb_game.FROZEN_SECS + 1
-        moving.queue = [ref.copy(), popup.copy()]                 # màn hình đổi giữa ảnh nhanh và ảnh screencap
+        moving.queue = [ref.copy(), popup.copy()]
         got = g.capture_raw()
     finally:
         restore()
@@ -370,7 +365,7 @@ def adb_layer():
     g, restore = started([ref] + [popup] * 6, sliding)
     try:
         kept = []
-        for k in range(adb_game.FAST_FAILS):                      # ảnh nhanh có đổi nhưng không lần nào khớp screencap
+        for k in range(adb_game.FAST_FAILS):
             g.checked_at -= adb_game.VERIFY_EVERY + 1
             sliding.queue = [np.roll(ref, 2 * k + 1, axis=1), np.roll(ref, 2 * k + 2, axis=1)]
             g.capture_raw()
@@ -388,7 +383,7 @@ def adb_layer():
         got = g.capture_raw()
         iconic = (hidden.grabs - grabs, g.screencaps - before, g.checked_at)
         g._iconic = lambda: False
-        g.capture_raw()                                            # mở lại cửa sổ: ảnh nhanh đầu tiên được so ngay
+        g.capture_raw()
         reopened = g.screencaps - before
     finally:
         restore()
@@ -423,7 +418,7 @@ def adb_layer():
 
     def closing_shot():
         img = first_shot()
-        g.close()                       # Tìm lại đúng lúc đang chụp ảnh đầu tiên
+        g.close()
         return img
     g._screencap = closing_shot
     try:
@@ -434,7 +429,6 @@ def adb_layer():
                     np.array_equal(got, ref) and g.grabber is None and late.grabs == 0 and not late.closed and g.picked,
                     f'grabs={late.grabs} closed={late.closed}'))
 
-    # d3. MEmu: screencap thường ra ảnh trắng tinh -> chụp qua cửa sổ (ảnh cỡ khung vẽ trong cửa sổ, nhỏ hơn màn hình máy)
     results.extend(window_capture(game, ref))
     return results + touch_and_shell()
 
@@ -452,7 +446,7 @@ class WindowCap(FastCap):
 def window_capture(game, ref):
     results = []
     white = np.full_like(ref, 255)
-    small = cv2.resize(ref, (240, 135), interpolation=cv2.INTER_AREA)       # khung vẽ 240x135, màn hình máy 320x180
+    small = cv2.resize(ref, (240, 135), interpolation=cv2.INTER_AREA)
 
     def memu(cands, shots=None):
         g, restore = game(cands, shots)
@@ -477,7 +471,7 @@ def window_capture(game, ref):
     win = WindowCap('PrintWindow', small)
     g, restore = memu([win], shots=[white, white, ref])
     try:
-        first = g.capture()                 # ảnh đầu là ảnh screencap dùng để so (rộng 320)
+        first = g.capture()
         width = g.content_width()
     finally:
         restore()
@@ -503,7 +497,7 @@ def window_capture(game, ref):
         g.state['iconic'] = True
         waiting = [g.capture_raw() for _ in range(adb_game.PICK_TRIES + 2)]
         before = (g.minimized(), g.picked, g.pick_tries, win.grabs, all(w is None for w in waiting), g.screencaps)
-        deferred = g.prepare()              # bot không tự mở lại (auto_restore tắt): chưa chọn gì, nhật ký không ghi gì
+        deferred = g.prepare()
         g.state['iconic'] = False
         g.capture_raw()
         picked = (g.picked, g.grabber is win, g.minimized())
@@ -524,16 +518,16 @@ def window_capture(game, ref):
     notes = []
     try:
         g.on_fallback = lambda old, new: notes.append((old, new))
-        g.capture_raw()                     # chọn chụp qua cửa sổ (screencap trắng: không so)
-        g.stale = 2                         # vài lần so không khớp trước đó: cách chụp mới đếm lại từ đầu
-        win.fail = True                     # khung vẽ mất (vd. đang đổi cỡ cửa sổ): FAST_FAILS lần liền hỏng
+        g.capture_raw()
+        g.stale = 2
+        win.fail = True
         for _ in range(adb_game.FAST_FAILS):
             g.capture_raw()
         dropped = (g.grabber is None, g.picked, g.repicks, len(notes), g.stale)
         win.fail = False
-        again = g.capture_raw()             # lần chụp sau: chọn lại, mở lại cách chụp qua cửa sổ
+        again = g.capture_raw()
         repicked = (g.grabber is win, g.picked, again is not None)
-        g.capture_raw()                     # một ảnh tốt: đếm lại từ đầu
+        g.capture_raw()
         reset = g.repicks
     finally:
         restore()
@@ -546,7 +540,7 @@ def window_capture(game, ref):
     notes = []
     try:
         g.on_fallback = lambda old, new: notes.append((old, new))
-        for _ in range(adb_game.WINDOW_REPICKS + 1):     # chọn được nhưng hỏng ngay sau đó, lần nào cũng vậy
+        for _ in range(adb_game.WINDOW_REPICKS + 1):
             win.fail = False
             g.capture_raw()
             win.fail = True
@@ -563,7 +557,7 @@ def window_capture(game, ref):
     try:
         g.on_fallback = lambda old, new: notes.append((old, new))
         g.capture_raw()
-        win.fail = True                     # khung vẽ mất hẳn: lần chọn lại không mở được gì
+        win.fail = True
         for _ in range(adb_game.FAST_FAILS + adb_game.PICK_TRIES):
             g.capture_raw()
         lost = (g.grabber is None, g.picked, g.methods.get('capture'), notes)
@@ -572,15 +566,15 @@ def window_capture(game, ref):
     results.append(('MEmu: chọn lại mà không mở được cách chụp qua cửa sổ (thử đủ PICK_TRIES lần) -> về screencap, báo một lần',
                     lost == (True, True, 'screencap', [('PrintWindow', 'screencap')]), str(lost)))
     win = WindowCap('PrintWindow', small)
-    moved = np.roll(ref, 100, axis=1)       # màn hình thật đã đổi (vd. bảng mua vừa hiện lên)
+    moved = np.roll(ref, 100, axis=1)
     g, restore = memu([win], shots=[ref, moved, moved, moved])
     notes = []
     try:
         g.on_fallback = lambda old, new: notes.append((old, new))
-        g.capture_raw()                     # chọn (so được với ảnh có hình)
-        g.capture_raw()                     # ảnh qua cửa sổ đầu tiên: nhớ mẫu
+        g.capture_raw()
+        g.capture_raw()
         g.same_since -= adb_game.FROZEN_SECS + 1
-        g.capture_raw()                     # đứng hình -> so: screencap đã khác, chụp lại vẫn y ảnh cũ
+        g.capture_raw()
         frozen = (g.grabber is None, g.picked, g.repicks, g.methods.get('capture'), notes)
     finally:
         restore()
@@ -590,13 +584,13 @@ def window_capture(game, ref):
     win = WindowCap('PrintWindow', small)
     g, restore = memu([win], shots=[white] * 13 + [ref] + [white] * 50)
     try:
-        sys.modules['emu_capture'].render_window = lambda top, size: 7      # khung vẽ đo thẳng trong cửa sổ: rộng 240
+        sys.modules['emu_capture'].render_window = lambda top, size: 7
         sys.modules['emu_capture'].client_size = lambda hwnd: (240, 135)
-        g.capture_raw()                     # chọn chụp qua cửa sổ (screencap trắng: không so)
+        g.capture_raw()
         win.fail = True
-        for _ in range(adb_game.FAST_FAILS):    # hỏng -> chờ chọn lại
+        for _ in range(adb_game.FAST_FAILS):
             g.capture_raw()
-        gap = g.capture()                   # lần chọn lại chưa được (cửa sổ vẫn hỏng): bot nhận ảnh screencap rộng 320
+        gap = g.capture()
         gap_width = (gap is not None, g.frame_width, g.content_width(), g.picked)
     finally:
         restore()
@@ -604,7 +598,7 @@ def window_capture(game, ref):
                     'phải của ảnh screencap (320): cửa sổ nhỏ không lọt qua kiểm tra cỡ', gap_width == (True, 320, 240, False),
                     str(gap_width)))
     win = WindowCap('PrintWindow', small)
-    win.fail = True                         # khung vẽ chưa chụp được, screencap trắng tinh: chưa chọn được gì
+    win.fail = True
     g, restore = memu([win], shots=[white] * 30)
     try:
         none_yet = (g.prepare(), g.picked)
@@ -615,14 +609,14 @@ def window_capture(game, ref):
     win = WindowCap('PrintWindow', small)
     g, restore = memu([win], shots=[ref] + [white] * 10)
     try:
-        g.capture_raw()                     # chọn (so được với ảnh có hình)
-        g.capture_raw()                     # ảnh qua cửa sổ đầu tiên: nhớ mẫu
+        g.capture_raw()
+        g.capture_raw()
         g.same_since -= adb_game.FROZEN_SECS + 1
         before = g.screencaps
-        frozen = g.capture_raw()            # đứng hình -> so với screencap: trắng tinh, chưa so được
-        waited = g.capture_raw()            # vừa thử: FROZEN_SECS nữa mới thử lại
+        frozen = g.capture_raw()
+        waited = g.capture_raw()
         checks = g.screencaps - before
-        win.frame = np.zeros_like(small)    # màn hình đen (đang tải?), screencap trắng: không biết -> không có ảnh
+        win.frame = np.zeros_like(small)
         dark = g.capture_raw()
     finally:
         restore()
@@ -633,7 +627,7 @@ def window_capture(game, ref):
     g, restore = game([], shots=[ref, white, ref])
     try:
         g.capture_raw()
-        none = g.capture_raw()              # chỉ screencap: ảnh trắng tinh -> không có ảnh (không đưa ảnh trắng cho bot)
+        none = g.capture_raw()
         pic = g.capture_raw()
     finally:
         restore()
@@ -641,7 +635,7 @@ def window_capture(game, ref):
                     and adb_game.no_picture(white) and not adb_game.no_picture(ref), ''))
     g, restore = memu([])
     try:
-        g.hwnd = 0                          # MEmu nhiều máy, không biết cửa sổ nào: không chờ cửa sổ
+        g.hwnd = 0
         g.state['iconic'] = True
         no_window = (g.minimized(), g.capture_raw() is not None, g.picked)
     finally:
@@ -655,7 +649,6 @@ def touch_and_shell():
     results = []
     ref = picture()
 
-    # e. MaaTouch: bấm / vuốt qua MaaTouch; hỏng giữa chừng -> không bấm lại lần đó, từ lần sau dùng input
     restore = with_modules(maatouch=types.SimpleNamespace(MaaTouch=FakeTouch))
     try:
         def touch_game(transport='socket'):
@@ -724,8 +717,6 @@ def touch_and_shell():
                             [swipe[-1] for swipe in fast_touch.swipes] == [240, 600]
                             and [command.split()[-1] for command in g.sent] == ['600'],
                             f'{fast_touch.swipes} {g.sent}'))
-        # kéo ngang có giữ (Idle Forge cuộn danh sách thẻ Upgrade): một lần vuốt MaaTouch 400 ms + giữ 0,15 s; MaaTouch
-        # hỏng trước khi gửi -> một lần input swipe 550 ms; hỏng sau khi đã gửi -> không kéo lại (kéo 2 lần bỏ qua thẻ)
         g = touch_game()
         g.drag_h(700, 300, 250)
         drag_touch = g.touch
@@ -763,7 +754,7 @@ def touch_and_shell():
         touch, g.grabber = g.touch, cap
         g.close()
         FakeTouch.started.clear()
-        g.click(CX, CY)                   # luồng còn dùng đối tượng đã đóng (vd. Quét thử): input, không mở lại MaaTouch
+        g.click(CX, CY)
         closed_state = (g.touch is None and g.grabber is None and g.picked and g.touch_tried and not FakeTouch.started
                         and g.sent == [f'tap {DX} {DY}'])
         g.devices = [('LDPlayer', 'emulator-5554')]
@@ -772,7 +763,7 @@ def touch_and_shell():
                         touch.closed == 1 and cap.closed == 1 and closed_state and not g.picked and not g.touch_tried
                         and g.methods == {}, f'{touch.closed} {cap.closed} {closed_state} {g.methods}'))
         g = touch_game()
-        FakeTouch.during_start = g.close    # Tìm lại đúng lúc đang mở MaaTouch
+        FakeTouch.during_start = g.close
         g.click(CX, CY)
         FakeTouch.during_start = None
         raced = FakeTouch.last
@@ -783,7 +774,6 @@ def touch_and_shell():
         FakeTouch.refuse = False
         FakeTouch.during_start = None
 
-    # f. phiên adb shell: lệnh đã gửi mà không thấy báo xong -> báo lỗi, KHÔNG gửi lần hai; chưa gửi được -> gửi lại
     real_popen = adb_game.subprocess.Popen
     try:
         shells = [FakeShell(answer=False)]
@@ -813,7 +803,6 @@ def main():
     results = []
     i18n.set_language('vi')
 
-    # 1. ảnh screencap thô: cả hai kiểu đầu ảnh -> BGR đúng màu, đúng cỡ
     ok = True
     for head in (12, 16):
         img = parse_screencap(raw_image(8, 4, head))
@@ -825,7 +814,6 @@ def main():
         bad = True
     results.append(('screencap thô (đầu 12 / 16 byte) -> ảnh BGR, dữ liệu hỏng -> báo lỗi', ok and bad, ''))
 
-    # 2. BlueStacks: cổng trong bluestacks.conf (Hyper-V đổi cổng) và công tắc ADB
     tmp = scratch()
     conf = os.path.join(tmp, 'bluestacks.conf')
     with open(conf, 'w', encoding='utf-8') as f:
@@ -834,7 +822,7 @@ def main():
     results.append(('bluestacks.conf -> cổng từng máy, ADB đang tắt',
                     bluestacks_ports(conf) == ['127.0.0.1:5555', '127.0.0.1:5617']
                     and bluestacks_adb_enabled(conf) is False, str(bluestacks_ports(conf))))
-    with open(conf, 'wb') as f:                       # file thật dùng CRLF
+    with open(conf, 'wb') as f:
         f.write(b'bst.a="1"\r\nbst.enable_adb_access="0"\r\nbst.enable_adb_access_x="0"\r\n')
     enable_bluestacks_adb(conf)
     with open(conf, 'rb') as f, open(conf + '.arkysuite.bak', 'rb') as g:
@@ -850,7 +838,6 @@ def main():
                     and old.count(b'access="0"') == 1 and bluestacks_adb_enabled(conf) is True
                     and added == b'bst.a="1"\nbst.enable_adb_access="1"\n', repr(now)))
 
-    # 3. dò giả lập theo tiến trình đang chạy: tên, adb trong thư mục cài, địa chỉ thử
     ld = os.path.join(tmp, 'LDPlayer')
     os.makedirs(ld)
     open(os.path.join(ld, 'adb.exe'), 'w').close()
@@ -860,10 +847,9 @@ def main():
                     len(found) == 1 and found[0]['name'] == 'LDPlayer' and found[0]['adb'] == os.path.join(ld, 'adb.exe')
                     and found[0]['serials'][0] == 'emulator-5554', str(found)[:120]))
 
-    # 4. kết nối: emulator-5554 và 127.0.0.1:5555 là cùng một máy; máy lạ mang tên giả lập duy nhất đang chạy
     real_run, real_port = adb_game.run_adb, adb_game.port_open
     real = {k: getattr(AdbGame, k) for k in ('capture_raw', 'read_size', 'game_open')}
-    AdbGame.find = getattr(AdbGame, 'real_find', AdbGame.find)     # bộ test chung đã tắt hàm này (ui_data)
+    AdbGame.find = getattr(AdbGame, 'real_find', AdbGame.find)
     fake = FakeAdb(['emulator-5554'], listening={'127.0.0.1:5555', '127.0.0.1:5565'})
     adb_game.run_adb = fake
     asked = []
@@ -873,15 +859,13 @@ def main():
                  'serials': ['127.0.0.1:5555', '127.0.0.1:5565', '127.0.0.1:5575']}]
         g = AdbGame(base=(BASE_W, BASE_H))
         g._main_window = lambda pid: 0
-        g.shell = lambda cmd, timeout=10: None          # phiên adb shell giả: nhận lệnh
+        g.shell = lambda cmd, timeout=10: None
         ok = g.find(emus)
         connected = [c[1] for c in fake.calls if c[0] == 'connect']
         results.append(('tìm: chỉ connect cổng TCP đang mở và chưa có máy (5555 = emulator-5554, 5575 đóng), đặt tên theo '
                         'giả lập', ok and connected == ['127.0.0.1:5565'] and sorted(asked) == ['127.0.0.1:5565', '127.0.0.1:5575']
                         and g.devices == [('BlueStacks', 'emulator-5554'), ('BlueStacks', '127.0.0.1:5565')]
                         and g.serial == 'emulator-5554', f'{connected} {g.devices}'))
-        # 4a. hai giả lập cùng chạy, địa chỉ theo quy ước trùng nhau (07/12: BlueStacks giữ cổng 5555 = emulator-5554 của
-        # LDPlayer): tên máy theo chương trình đang nghe cổng ADB; không biết chủ cổng -> theo địa chỉ như cũ
         two = [{'name': 'BlueStacks', 'pid': 0, 'adb': 'adb.exe', 'serials': ['127.0.0.1:5555']},
                {'name': 'LDPlayer', 'pid': 0, 'adb': 'adb.exe', 'serials': ['emulator-5554', '127.0.0.1:5555']}]
         real_path, real_listen = adb_game._process_path, adb_game.listening_pids
@@ -904,7 +888,7 @@ def main():
                             ([('LDPlayer', 'emulator-5554')], 222, 'LDPlayer'),
                             ([('LDPlayer', 'emulator-5554')], None, 'LDPlayer')], str(labels)))
         import socket
-        with socket.socket() as srv:                    # bảng cổng thật của máy (chỉ đọc): cổng test vừa mở là của test
+        with socket.socket() as srv:
             srv.bind(('127.0.0.1', 0))
             srv.listen()
             mine = adb_game.real_listening_pids().get(('127.0.0.1', srv.getsockname()[1]))
@@ -916,8 +900,6 @@ def main():
                         and [(adb_game.adb_address(s) or (None, None))[1] for s in ('127.0.0.1:5555', 'emulator-5554', 'localhost:16384',
                                                             '192.168.1.5:5555')] == [5555, 5555, 16384, None],
                         f'{mine} {os.getpid()} {owners}'))
-        # 4b. BlueStacks nghe 127.0.0.1:5555, LDPlayer nghe 0.0.0.0:5555 (07/12): tìm thêm LDPlayer ở 127.0.0.2:5555; máy
-        # đang mở Epic Seven lên đầu (BlueStacks đang chơi game khác)
         both = FakeAdb(['emulator-5554'], listening={'127.0.0.2:5555'}, e7={'127.0.0.2:5555'})
         ld_adb = r'C:\LDPlayer\LDPlayer9\adb.exe'
         pids = {111: r'C:\Program Files\BlueStacks_nxt\HD-Player.exe',
@@ -942,8 +924,6 @@ def main():
                         and [c[1] for c in both.calls if c[0] == 'connect'] == ['127.0.0.2:5555'] and not probed,
                         f'{gb.devices} {gb.owner} {[c for c in both.calls if c[0] == "connect"]}'))
         results.append(('hai giả lập dùng chung ADB server -> dùng bộ ADB đang chạy', gb.adb == ld_adb, str(gb.adb)))
-        # 4b2. một máy nghe hai cổng ADB (07/12: MuMu 6 nghe 16384 và 7555, cùng một MuMuNxDevice.exe): một dòng, giữ cổng
-        # 16384 (MuMuManager và nemu_ipc tìm máy theo cổng đó) dù adb liệt kê 7555 trước; không biết chủ cổng -> giữ cả hai
         mumu = [{'name': 'MuMu', 'pid': 0, 'adb': 'adb.exe',
                  'serials': ['127.0.0.1:%d' % (16384 + 32 * i) for i in range(8)] + ['127.0.0.1:7555']}]
         mumu_exe = r'C:\Program Files\Netease\MuMuPlayer\nx_device\15.0\shell\MuMuNxDevice.exe'
@@ -966,8 +946,6 @@ def main():
                             ([('MuMu', '127.0.0.1:16384')], '127.0.0.1:16384', 24600),
                             ([('MuMu', '127.0.0.1:7555'), ('MuMu', '127.0.0.1:16384')], '127.0.0.1:7555', None)],
                         str(listed)))
-        # 4c. cổng ADB của máy đang chọn đổi chủ (giả lập đóng / mở lại, adb server khởi động lại): không bấm, không chụp
-        # (tên máy có thể đã trỏ sang giả lập khác); không biết chủ cổng -> như cũ
         sent_b, blocked = [], []
         gb.transport, gb.touch_tried, gb.size = 'exe', True, (1920, 1080)
         gb.shell = lambda cmd, timeout=10: sent_b.append(cmd)
@@ -989,8 +967,6 @@ def main():
         results.append(('cổng ADB của máy đang chọn đổi chủ -> báo lỗi, không bấm, không chụp; chủ cũ / không biết chủ -> như cũ',
                         blocked == [True, True, 0, False, False, 1, False, False, 1]
                         and sent_b == [f'input tap {DX} {DY}', f'input tap {DX} {DY}'], f'{blocked} {sent_b}'))
-        # 4d. đổi máy: cửa sổ (ghim, chuột thật, thu nhỏ) theo máy vừa chọn: cửa sổ của chương trình nhận cổng ADB
-        # (BlueStacks), không có thì cửa sổ chính của giả lập (LDPlayer: cổng do máy ảo chạy ngầm nhận)
         gb.emulators = [dict(two[0], pid=111), dict(two[1], pid=444)]
         gb._main_window = lambda pid: {111: 1001, 444: 1004}.get(pid, 0)
         windows = []
@@ -999,8 +975,6 @@ def main():
             windows.append((gb.emulator, gb.owner, gb.hwnd))
         results.append(('đổi máy -> cửa sổ theo máy vừa chọn (BlueStacks: HD-Player nhận cổng; LDPlayer: cửa sổ giả lập)',
                         windows == [('BlueStacks', 111, 1001), ('LDPlayer', 222, 1004)], str(windows)))
-        # 4e. LDPlayer chạy hai máy: cửa sổ của đúng máy đang chọn (emu_capture.player_pid); không biết -> 0, không lấy
-        # cửa sổ máy kia
         gb.emulators = [dict(two[0], pid=111), dict(two[1], pid=444, pids=[444, 445])]
         gb._main_window = lambda pid: {111: 1001, 444: 1004, 445: 1005}.get(pid, 0)
         asked_pid, multi = [], []
@@ -1014,7 +988,6 @@ def main():
                 restore()
         results.append(('giả lập chạy nhiều máy -> cửa sổ của đúng máy đang chọn; không biết máy nào -> không lấy cửa sổ máy khác',
                         multi == [1005, 0] and asked_pid == [('127.0.0.2:5555', 222)] * 2, f'{multi} {asked_pid}'))
-        # 4f. tìm lại (Bắt đầu / Quét thử gọi find) giữ máy người dùng đã chọn, không quay về máy đầu danh sách
         kept = []
         try:
             adb_game.run_adb = both
@@ -1036,17 +1009,16 @@ def main():
         fake.calls.clear()
         g6 = AdbGame(serial='192.168.1.5:5555')
         g6.shell = lambda cmd, timeout=10: None
-        found6 = g6.find([dict(emus[0], name='LDPlayer')])      # không phụ thuộc bluestacks.conf của máy chạy test
+        found6 = g6.find([dict(emus[0], name='LDPlayer')])
         results.append(('địa chỉ ADB tự nhập -> connect luôn, không thử cổng trước; không kết nối được -> adb_no_device',
                         not found6 and [c[1] for c in fake.calls if c[0] == 'connect'] == ['192.168.1.5:5555']
                         and '192.168.1.5:5555' not in asked and g6.problem == 'adb_no_device', str(g6.problem)))
 
-        # 5. chụp: chuẩn hoá về khung chuẩn; click / cuộn đổi sang toạ độ 1920x1080
         sent = []
         g.shell = lambda cmd, timeout=10: sent.append(cmd)
         img = g.capture()
         g.click(CX, CY)
-        g.wheel(600, 300, 6)            # cuộn lên = vuốt xuống
+        g.wheel(600, 300, 6)
         g.wheel(600, 300, -6)
         y = [int(c.split()[3]) for c in sent[1:]], [int(c.split()[5]) for c in sent[1:]]
         results.append((f'chụp -> {BASE_W}x{BASE_H}; click ({CX}, {CY}) -> input tap {DX} {DY}; cuộn lên = vuốt xuống, cuộn xuống = vuốt lên',
@@ -1055,7 +1027,6 @@ def main():
                         and all(c.endswith(' 600') for c in sent[1:]), str(sent)))
         results.append(('Epic Seven đang mở (dumpsys window có epic7)', g.game_open(), ''))
 
-        # 5a. độ phân giải: chỉ đọc 12 byte đầu của screencap rồi dừng adb; không đọc được -> None, giữ cỡ cũ
         real_popen, killed = adb_game.subprocess.Popen, []
 
         class Screencap:
@@ -1079,7 +1050,6 @@ def main():
         results.append(('độ phân giải: đọc 12 byte đầu rồi dừng adb (không tải cả ảnh); không đọc được -> giữ cỡ cũ',
                         got == (1280, 720) and killed[0] == 12 and lost is None and g7.size == (1280, 720), f'{got} {killed}'))
 
-        # 5b. có máy nhưng chặn lệnh (BlueStacks tắt ADB vẫn cho chụp màn hình, chặn input / echo) -> không coi là tìm thấy
         def refuse(cmd, timeout=10):
             raise adb_game.AdbError('adb shell: ' + cmd)
         g4 = AdbGame()
@@ -1092,7 +1062,6 @@ def main():
                         not ok_bs and g4.problem == 'adb_off_bluestacks' and g4.serial is None and not g4.devices
                         and not ok_ld and g5.problem == 'adb_refused', f'{g4.problem} {g5.problem}'))
 
-        # 6. không có máy nào: BlueStacks tắt ADB -> báo đúng lý do
         fake.ready = []
         real_enabled = adb_game.bluestacks_adb_enabled
         adb_game.bluestacks_adb_enabled = lambda conf=None: False
@@ -1107,7 +1076,6 @@ def main():
     finally:
         adb_game.run_adb, adb_game.port_open = real_run, real_port
 
-    # 7. giao diện: nút chuyển Steam / Giả lập, Nâng cao chỉ hiện tuỳ chọn của nguồn đang chọn
     state = {'found': True}
 
     def fake_find(self, emulators=None):
@@ -1124,7 +1092,7 @@ def main():
     app.AdbGame.game_open = lambda self: True
     errors = []
     real_error, real_steam = app.messagebox.showerror, app.GameWindow.find
-    app.GameWindow.find = lambda self: False        # không tìm cửa sổ game Steam thật
+    app.GameWindow.find = lambda self: False
     app.messagebox.showerror = lambda title, msg, **k: errors.append(msg)
     try:
         a = app.App()
@@ -1145,7 +1113,7 @@ def main():
                         a.emu_window.serial == 'emulator-5556'
                         and a.load_settings().get('emulator_choice') == ['LDPlayer', 'emulator-5556'],
                         str(a.emulator_choice)))
-        a.scanning = True                   # đang quét thử trên máy thứ hai
+        a.scanning = True
         a.device_box.current(1)
         a.select_device()
         a.scanning = False
@@ -1175,7 +1143,7 @@ def main():
             for on in (True, False):
                 a.restore_var.set(on)
                 a.scan()
-                pump(a.root, 0.4)                   # luồng quét giả xong, hàng đợi trả 'scan_done'
+                pump(a.root, 0.4)
         finally:
             app.scan_once = real_scan
             a.restore_var.set(True)
@@ -1183,9 +1151,6 @@ def main():
                         [kw.get('auto_restore') for _, kw in scans] == [True, False]
                         and all(win is a.emu_window and callable(kw.get('log')) for win, kw in scans) and not a.scanning,
                         str([kw.get('auto_restore') for _, kw in scans])))
-        # Đang quét thử: hai nút Steam / Giả lập bị khoá như ô chọn máy (bấm không có tác dụng). Đổi nguồn bằng code
-        # (nút đổi biến trước rồi mới gọi change_source) -> nút quay về nguồn đang quét, cửa sổ bot dùng và tên cửa sổ
-        # giữ nguyên. Quét xong -> mở lại hai nút
         go, real_scan = threading.Event(), app.scan_once
         app.scan_once = lambda win, **kw: go.wait(5) and 'ok'
         segs = {s.cget('value'): s for s, _ in a._settings_widgets if s.winfo_class() == 'TRadiobutton'}
@@ -1205,7 +1170,7 @@ def main():
         finally:
             app.scan_once = real_scan
             go.set()
-            a.source_var.set('emulator')            # code cũ để nút ở Steam: đặt lại để các bước sau chạy như trước
+            a.source_var.set('emulator')
         results.append(('đang quét thử -> nút Steam / Giả lập bị khoá; đổi nguồn giữa chừng -> nút quay về Giả lập, '
                         'cửa sổ bot dùng + tên cửa sổ giữ nguyên; quét xong -> mở lại hai nút',
                         len(segs) == 2 and all(locked) and clicked == ('emulator', True, True)
@@ -1248,7 +1213,6 @@ def main():
         results.append(('BlueStacks tắt ADB -> Bắt đầu báo bấm "Bật ADB giúp tôi"', not a.ready_window()
                         and errors[-1] == i18n.t('err_emu_adb_off'), errors[-1][:60]))
 
-        # Bật ADB giúp tôi: hỏi trước; BlueStacks còn chạy thì chỉ chờ, đóng hẳn rồi mới ghi cài đặt
         asked, wrote, running = [], [], {'on': True}
         real_ask, real_enable, real_detect = app.messagebox.askokcancel, app.enable_bluestacks_adb, app.detect_emulators
         app.messagebox.askokcancel = lambda title, msg, **k: asked.append(msg) or True
@@ -1262,7 +1226,7 @@ def main():
                             asked == [i18n.t('msg_enable_adb')] and not wrote and waiting == '● ' + i18n.t('emu_wait_close')
                             and not a.fix_row.winfo_manager(), waiting))
             running['on'] = False
-            state['problem'] = 'adb_no_emulator'        # BlueStacks đã đóng
+            state['problem'] = 'adb_no_emulator'
             pump(a.root, 1.3)
             log = a.log_box.get('1.0', 'end')
             results.append(('BlueStacks đóng -> ghi cài đặt một lần, báo mở lại BlueStacks, nhật ký có hướng dẫn',
@@ -1287,11 +1251,10 @@ def main():
                         and not a.emu_adv.winfo_manager() and not a.fix_row.winfo_manager()
                         and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'), a.win_label.cget('text')))
         results.append(('tên cửa sổ theo nguồn: Steam', a.root.title() == 'Secret Shop - Steam', a.root.title()))
-        # chuyển sang Giả lập: tìm ở luồng nền nên giao diện không đứng; đổi ý về Steam giữa chừng thì bỏ kết quả cũ
         state['found'] = True
 
         def slow_find(self, emulators=None):
-            time.sleep(0.4)                     # adb chậm (lần đầu sau khi bật máy: ~5 giây)
+            time.sleep(0.4)
             return fake_find(self, emulators)
         app.AdbGame.find = slow_find
         a.source_var.set('emulator')
@@ -1299,7 +1262,7 @@ def main():
         a.change_source()
         spent = time.perf_counter() - t0
         searching = (a.win_label.cget('text'), str(a.start_btn.cget('state')))
-        a.show_window_status()                  # đổi nền / ngôn ngữ giữa lúc tìm: ô Game vẫn báo đang tìm
+        a.show_window_status()
         redrawn = a.win_label.cget('text')
         pump(a.root, 0.9)
         results.append(('chuyển sang Giả lập -> báo đang tìm ngay (cả khi vẽ lại), khoá Bắt đầu, giao diện không đứng; tìm xong hiện máy',
@@ -1311,7 +1274,7 @@ def main():
         a.change_source()
         a.source_var.set('emulator')
         a.change_source()
-        a.source_var.set('steam')               # đổi ý khi chưa tìm xong
+        a.source_var.set('steam')
         a.change_source()
         unlocked = (str(a.scan_btn.cget('state')), str(a.start_btn.cget('state')))
         pump(a.root, 0.9)
@@ -1334,7 +1297,6 @@ def main():
                         str({k: saved.get(k) for k in ('source', 'adb_serial')})))
         a.root.destroy()
 
-        # lần đầu (chưa lưu nguồn): không thấy Steam mà có giả lập đang chạy -> chọn Giả lập
         ui_data({'language': 'vi'})
         app.AdbGame.find = fake_find
         app.detect_emulators = lambda: [{'name': 'MuMu'}]
@@ -1364,7 +1326,7 @@ def scan_restore():
         def __init__(self, emulator=True):
             self.iconic, self.events = True, []
             if emulator:
-                self.prepare = dict             # có prepare = cửa sổ giả lập (AdbGame)
+                self.prepare = dict
 
         def alive(self):
             return True
@@ -1406,13 +1368,13 @@ def scan_minimized_midway():
     người dùng mở lại (quét thử không có nút Dừng), báo cửa sổ đang bị thu nhỏ bằng chữ của quét thử (mở lại rồi quét
     lại). Ảnh shop thật trong calib/, không đụng game."""
     import e7bot
-    temp_logs()                                 # ảnh đánh dấu scan_top / scan_bottom ghi vào thư mục tạm
+    temp_logs()
 
     class Win(FakeWindow):
         def __init__(self):
             super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
             self.iconic, self.shots, self.restores = False, 0, 0
-            self.prepare = dict                 # có prepare = cửa sổ giả lập (AdbGame)
+            self.prepare = dict
 
         def minimized(self):
             return self.iconic
@@ -1424,7 +1386,7 @@ def scan_minimized_midway():
         def capture(self):
             if not self.iconic:
                 self.shots += 1
-                self.iconic = self.shots == 2   # người dùng thu nhỏ MEmu ngay sau khung hình đầu của lần quét
+                self.iconic = self.shots == 2
             return None if self.iconic else super().capture()
 
     out = []
@@ -1453,7 +1415,7 @@ def scan_window_problems():
     nửa nào lưu ảnh: không chỉ tới ảnh cũ / không có); một nửa lưu được -> vẫn có. Ảnh shop thật trong calib/, không đụng
     game."""
     import e7bot
-    temp_logs()                                 # ảnh đánh dấu scan_top / scan_bottom ghi vào thư mục tạm
+    temp_logs()
 
     class Win(FakeWindow):
         """Gặp `problem` ('minimized' / 'offscreen' / 'small') từ lúc `when` rồi giữ nguyên: 'read' = ngay sau khung hình
@@ -1477,7 +1439,7 @@ def scan_window_problems():
         def content_width(self):
             return 600 if self.bad and self.problem == 'small' else super().content_width()
 
-        def capture(self):                      # thu nhỏ / tràn màn hình: không chụp được (như GameWindow.capture)
+        def capture(self):
             self.shots += 1
             self.bad = self.bad or (self.when == 'read' and self.shots == 2)
             return None if self.bad and self.problem != 'small' else super().capture()
@@ -1528,11 +1490,11 @@ def minimized_after_capture():
             self.restores += 1
             self.iconic = False
 
-        def content_width(self):                # GetClientRect của cửa sổ đang thu nhỏ: rỗng -> 0
+        def content_width(self):
             return 0 if self.iconic else super().content_width()
 
         def capture(self):
-            if self.iconic:                     # đang thu nhỏ: không chụp được
+            if self.iconic:
                 self.iconic = not self.user
                 return None
             self.shots += 1

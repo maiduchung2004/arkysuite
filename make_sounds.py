@@ -14,10 +14,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SR = 44100
-MALLET = ((1, 1.0, 1.0), (2, 0.18, 0.5), (4, 0.06, 0.25))     # (bậc hoạ âm, độ lớn, tắt nhanh hơn bao nhiêu): sáng, như chuông nhỏ
-WARM = ((1, 1.0, 1.0), (2, 0.30, 0.6), (3, 0.10, 0.4))         # không có bậc 4: ấm hơn, cho âm lỗi
+MALLET = ((1, 1.0, 1.0), (2, 0.18, 0.5), (4, 0.06, 0.25))
+WARM = ((1, 1.0, 1.0), (2, 0.30, 0.6), (3, 0.10, 0.4))
 SOUNDS = {
-    # tên: (các nốt (bắt đầu s, tần số Hz, thời gian tắt s, thời gian vào s), độ dài s, đỉnh dBFS, hoạ âm)
     'assets/done.wav': (((0.000, 1046.50, 0.10, 0.005), (0.085, 1318.51, 0.10, 0.005), (0.170, 1567.98, 0.20, 0.005)), 0.60, -12, MALLET),
     'assets/error.wav': (((0.000, 880.00, 0.14, 0.012), (0.180, 739.99, 0.26, 0.012)), 0.75, -11, WARM),
     'draft-helper/assets/turn.wav': (((0.000, 783.99, 0.09, 0.005), (0.120, 1174.66, 0.20, 0.005)), 0.55, -12, MALLET),
@@ -28,7 +27,7 @@ SOUNDS = {
 
 def note(f, n, tau, attack, partials):
     t = np.arange(n) / SR
-    env = np.minimum(t / attack, 1.0) * np.exp(-t / tau)            # vào thẳng (không có tiếng tách) rồi tắt dần
+    env = np.minimum(t / attack, 1.0) * np.exp(-t / tau)
     return env * sum(a * np.exp(-t / (tau * d)) * np.sin(2 * np.pi * f * m * t) for m, a, d in partials)
 
 
@@ -36,9 +35,9 @@ def render(notes, length, peak_db, partials):
     out = np.zeros(int(SR * length))
     for start, f, tau, attack in notes:
         s = int(SR * start)
-        out[s:] += note(f, len(out) - s, tau, attack, partials)    # nốt trước còn ngân khi nốt sau vào
+        out[s:] += note(f, len(out) - s, tau, attack, partials)
     fade = int(SR * 0.04)
-    out[-fade:] *= 0.5 * (1 + np.cos(np.linspace(0, np.pi, fade)))  # 40 ms cuối tắt mềm
+    out[-fade:] *= 0.5 * (1 + np.cos(np.linspace(0, np.pi, fade)))
     out *= 10 ** (peak_db / 20) / np.abs(out).max()
     return np.round(out * 32767).astype('<i2')
 

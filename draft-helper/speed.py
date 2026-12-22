@@ -23,10 +23,9 @@ import numpy as np
 
 import stove
 
-RANDOM_CR = 5.0         # số điểm phần trăm thanh lượt ngẫu nhiên cộng thêm lúc vào trận, đều trong 0..RANDOM_CR
-MIN_PAIR = 30           # cặp tướng có ít trận chung hơn chừng này thì không ghi vào speed.json, không kết luận
-SPEED_DAYS = 30         # speed.json chỉ đếm trận trong chừng này ngày, tính lùi từ trận mới nhất (như gear.json): bản cân bằng
-                        # đổi tốc độ hay thanh lượt đầu trận của tướng thì số liệu cũ không còn đúng
+RANDOM_CR = 5.0
+MIN_PAIR = 30
+SPEED_DAYS = 30
 SPEED = os.path.join(stove.DATA, 'data', 'speed.json')
 
 
@@ -71,11 +70,11 @@ def first_chance(mine, others):
     total = 0.0
     for lo, hi in zip(cuts, cuts[1:]):
         mid = (lo + hi) / 2
-        if any(d + mid <= 0 for d in gaps):     # có tướng chắc chắn cao hơn mình trên đoạn này
+        if any(d + mid <= 0 for d in gaps):
             continue
-        coef = [1.0]                            # hệ số bậc 0, 1, 2... theo v của tích các (a + v)
+        coef = [1.0]
         for d in gaps:
-            if d + mid < r:                     # tướng này chưa chắc thấp hơn mình: nhân (a + v)
+            if d + mid < r:
                 a = max(0.0, d + lo)
                 coef = [x * a + y for x, y in zip(coef + [0.0], [0.0] + coef)]
         w = hi - lo
@@ -93,7 +92,6 @@ def sure_first(others):
     return math.ceil(o * 100 / (100 - RANDOM_CR) - 1e-9)
 
 
-# ---------------------------------------------------------------- trận thật
 def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):
     """Một lượt qua các trận có thanh lượt (bảng builds) trong `days` ngày gần nhất (tính lùi từ trận mới nhất, như gear.json
     của train.py), đếm cho mọi cặp tướng cùng ra trận (cùng đội hay khác đội, không bị ban, có thanh lượt). Trả về dạng gọn
@@ -107,13 +105,13 @@ def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):
     finally:
         db.close()
     ids, keys = {}, []
-    pid, order, ratio = array('i'), array('b'), array('f')      # mỗi lần một cặp gặp nhau: mã cặp, ai cao hơn (1 = i, 2 = j, 0 = bằng), j / i
+    pid, order, ratio = array('i'), array('b'), array('f')
     for _, fp, sp, fp_gear, sp_gear in rows:
         bars = {}
         for picks, gear in ((fp, fp_gear), (sp, sp_gear)):
             for hero, item in zip(picks.split(), gear.split()):
                 bar = item.rsplit(':', 1)[-1]
-                if item != '::' and bar.isdigit():              # '::' = bị ban, không ra trận
+                if item != '::' and bar.isdigit():
                     bars[hero] = int(bar)
         fought = sorted(bars.items())
         for k, (a, x) in enumerate(fought):
@@ -128,7 +126,7 @@ def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):
     pid, order, ratio = np.frombuffer(pid, np.int32), np.frombuffer(order, np.int8), np.frombuffer(ratio, np.float32)
     n = np.bincount(pid, minlength=len(keys))
     ahead = [np.bincount(pid[order == side], minlength=len(keys)) for side in (1, 2)]
-    sort = np.lexsort((ratio, pid))                             # theo cặp, trong cặp theo tỉ lệ; nan xếp cuối
+    sort = np.lexsort((ratio, pid))
     start = np.concatenate([[0], np.cumsum(n)[:-1]])
     valid = np.bincount(pid[~np.isnan(ratio)], minlength=len(keys))
     heroes = sorted({h for pair in keys for h in pair})
@@ -175,7 +173,7 @@ def head_to_head(table, a, b):
         n, x, y, r = got
     elif (b, a) in table['pairs']:
         n, y, x, r = table['pairs'][(b, a)]
-        r = 1 / r if r else None                # trung vị của nghịch đảo = nghịch đảo của trung vị (đúng khi n lẻ, gần đúng khi chẵn)
+        r = 1 / r if r else None
     else:
         return {'n': 0, 'a_ahead': 0, 'b_ahead': 0, 'ties': 0, 'ratio': None}
     return {'n': n, 'a_ahead': x, 'b_ahead': y, 'ties': n - x - y, 'ratio': r}

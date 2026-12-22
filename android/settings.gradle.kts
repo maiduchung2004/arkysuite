@@ -1,4 +1,3 @@
-// Arkysuite for Android (SPEC.md 1.1). No network use in the app; Gradle itself downloads build tools.
 pluginManagement {
     repositories {
         google()

@@ -6,14 +6,9 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
 
-/**
- * Test-only access to the golden data (SPEC.md 4). The fixtures folder is LOCAL ONLY (git-ignored): tests that need
- * it call [fixturesOrSkip], which uses JUnit Assume so they are skipped with a clear message when it is absent.
- */
 @Suppress("UNCHECKED_CAST")
 object VisionFixtures {
     private val testResources: File by lazy {
-        // Gradle runs tests with the module folder as working directory; the classpath copy works as well.
         val cands = listOf(File("src/test/resources"), File("core/src/test/resources"))
         cands.firstOrNull { File(it, "parity").isDirectory || File(it, "fixtures").isDirectory }
             ?: File("src/test/resources")
@@ -44,13 +39,11 @@ object VisionFixtures {
 
     private val cache = ConcurrentHashMap<String, java.lang.ref.SoftReference<Img>>()
 
-    /** Decode a fixture PNG (path relative to the fixtures folder) into a BGR Img. Cached softly. */
     fun png(rel: String): Img {
         cache[rel]?.get()?.let { return it }
         return decode(File(fixturesDir, rel)).also { cache[rel] = java.lang.ref.SoftReference(it) }
     }
 
-    /** Decode without caching (big geometry frames). */
     fun pngNoCache(rel: String): Img = decode(File(fixturesDir, rel))
 
     fun decode(file: File): Img {
@@ -77,7 +70,6 @@ object VisionFixtures {
         return Img(w, h, 3, out)
     }
 
-    // ----------------------------------------------------------------------------------------- JSON helpers
     fun Any?.obj(): Map<String, Any?> = this as Map<String, Any?>
     fun Any?.arr(): List<Any?> = this as List<Any?>
     fun Any?.num(): Double = (this as Number).toDouble()

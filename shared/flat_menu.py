@@ -6,7 +6,7 @@ from ctypes import wintypes
 _ORIG_TK_POPUP = tk.Menu.tk_popup
 _ACTIVE = None
 MONITOR_DEFAULTTONEAREST = 2
-EDGE = 4                                # khoảng cách tối thiểu từ menu tới mép vùng dùng được
+EDGE = 4
 
 
 def work_area(x, y, widget):
@@ -16,7 +16,7 @@ def work_area(x, y, widget):
     class Info(ctypes.Structure):
         _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
     try:
-        user32 = ctypes.WinDLL('user32')    # bản riêng: không đổi restype của ctypes.windll.user32 dùng chung
+        user32 = ctypes.WinDLL('user32')
         user32.MonitorFromPoint.restype = ctypes.c_void_p
         monitor = user32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), MONITOR_DEFAULTTONEAREST)
         info = Info(ctypes.sizeof(Info))
@@ -195,7 +195,7 @@ class FlatMenu(tk.Menu):
                     sy = r.winfo_rooty() - 1
                     left, top, right, bottom = here = work_area(r.winfo_rootx(), r.winfo_rooty(), pop)
                     sw = sub._build_popup(sx, sy, parent_win=pop, area=here)
-                    if sx + sw.winfo_reqwidth() > right - EDGE:     # không đủ chỗ bên phải: mở sang trái menu cha
+                    if sx + sw.winfo_reqwidth() > right - EDGE:
                         nx = max(left + EDGE, r.winfo_rootx() - sw.winfo_reqwidth() - 2)
                         sw.geometry(f'+{nx}+{clamp(sy, sw.winfo_reqheight(), top, bottom)}')
                     sub_win[0] = sw
@@ -226,7 +226,7 @@ class FlatMenu(tk.Menu):
                 w.bind('<Button-1>', on_click)
 
         pop.update_idletasks()
-        left, top, right, bottom = area or work_area(x, y, pop)    # màn hình được bấm (cả màn hình phụ, toạ độ âm)
+        left, top, right, bottom = area or work_area(x, y, pop)
         pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(y, pop.winfo_reqheight(), top, bottom)}')
 
         if parent_win is None:

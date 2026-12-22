@@ -8,39 +8,28 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-/**
- * In-app bug reports and feedback (specs/SPEC_FEEDBACK.md): the contract with the `arkysuite-feedback` Worker
- * (`POST /v1/feedback`, then `PUT /v1/feedback/{id}/file` for the diagnostics zip). Pure JVM, so the payload, the
- * answer -> message mapping and the sender run in the unit tests against a local fake server.
- */
 object FeedbackCore {
-    /** The live Worker. Only release builds send ([base]); tests pass a local fake server's address instead. */
     const val LIVE_BASE = "https://arkysuite-feedback.maiduchung2004.workers.dev"
     const val PLATFORM = "android"
     const val SUMMARY_MAX = 120
     const val TEXT_MAX = 4000
     const val CONTACT_MAX = 200
     const val DETAILS_MAX = 4000
-    /** The Worker reads at most 32768 bytes of JSON (UTF-8), enough for 4000 Vietnamese letters + 4000 details. */
     const val BODY_MAX = 32768
     const val FILE_MAX = 9_000_000L
 
-    /** Tool.key (prefs, history.csv) -> the Worker's tool name. */
     private val TOOLS = mapOf(
         "secret_shop" to "secret-shop",
         "idle_forge" to "idle-forge",
         "repeat_battle" to "auto-repeat-battle",
     )
-    /** 8 Crockford base32 letters with a dash in the middle (the Worker's reportId). */
     val REPORT_ID = Regex("^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
     private val TOKEN = Regex("^[0-9a-f]{64}$")
 
     enum class Kind(val wire: String) { BUG("bug"), IDEA("idea") }
 
-    /** The required field left empty: "Please write a short summary." / "Please write your feedback." */
     enum class Missing { SUMMARY, IDEA }
 
-    /** What one press of Send carries. [hasFile] is decided by the sender (a zip was made or not). */
     data class Report(
         val kind: Kind,
         val summary: String,
@@ -51,44 +40,31 @@ object FeedbackCore {
         val details: String,
     )
 
-    /** Why a send failed: one line of the spec's error table each. */
     sealed class Failure {
-        /** No connection, a timeout or a dropped connection. */
         object NoConnection : Failure()
-        /** 429: too many reports from this network. */
         object TooMany : Failure()
-        /** 503: reports are switched off or the day's limit is reached. */
         object Paused : Failure()
-        /** The zip is over [FILE_MAX] (checked before sending, or a 413 on the upload). */
         data class TooBig(val bytes: Long) : Failure()
-        /** Any other answer (4xx/5xx, a redirect, a broken 201). */
         data class Other(val code: Int) : Failure()
-        /** A debug build: never sends. */
         object TestBuild : Failure()
     }
 
-    /** The Worker's address, or null for a debug build (it never sends; the dialog says "Test builds do not send"). */
     fun base(debug: Boolean): String? = if (debug) null else LIVE_BASE
 
     fun toolName(key: String): String = TOOLS[key] ?: "hub"
 
-    /** The required field of [kind] that is still blank, or null when Send may go on. */
     fun missing(kind: Kind, summary: String, text: String): Missing? = when (kind) {
         Kind.BUG -> if (summary.isBlank()) Missing.SUMMARY else null
         Kind.IDEA -> if (text.isBlank()) Missing.IDEA else null
     }
 
-    /** "9.4" for the "{size} MB" of the too-big message (the limit is 9 000 000 bytes, so MB = 10^6 bytes). */
     fun sizeMb(bytes: Long): String = String.format(Locale.US, "%.1f", bytes / 1_000_000.0)
 
-    /** The first [max] code points of [s] (the Worker counts code points, never cuts a surrogate pair). */
     fun cut(s: String, max: Int): String =
         if (s.codePointCount(0, s.length) <= max) s else s.substring(0, s.offsetByCodePoints(0, max))
 
     private fun codePoints(s: String) = s.codePointCount(0, s.length)
 
-    /** JSON string body: quotes, backslash and every control character escaped; other letters stay raw UTF-8 (a
-     *  \u escape would take 6 bytes of the 32768). */
     private fun esc(s: String): String = buildString {
         for (ch in s) when {
             ch == '"' -> append("\\\"")
@@ -106,9 +82,6 @@ object FeedbackCore {
             "\"contact\":\"${esc(contact)}\",\"tool\":\"${esc(r.tool)}\",\"platform\":\"$PLATFORM\"," +
             "\"version\":\"${esc(r.version)}\",\"details\":\"${esc(details)}\",\"has_file\":$hasFile}"
 
-    /** The exact 9 fields of `POST /v1/feedback`, within every limit: summary trimmed (empty for an idea), each
-     *  field cut to its maximum, has_file only for a bug. When the JSON is still over [BODY_MAX] bytes, the
-     *  details (ours) are shortened first, then the end of the text. */
     fun payload(r: Report, hasFile: Boolean): String {
         val bug = r.kind == Kind.BUG
         val summary = if (bug) cut(r.summary.trim(), SUMMARY_MAX) else ""
@@ -118,7 +91,6 @@ object FeedbackCore {
         val file = bug && hasFile
         fun body() = json(r, summary, text, contact, details, file)
         fun fits(t: String, d: String) = json(r, summary, t, contact, d, file).toByteArray(Charsets.UTF_8).size <= BODY_MAX
-        /** The most code points of [s] kept (binary search) with [fitsWith] still true. */
         fun shrink(s: String, fitsWith: (String) -> Boolean): String {
             var lo = 0
             var hi = codePoints(s)
@@ -133,7 +105,6 @@ object FeedbackCore {
         return body()
     }
 
-    /** A 201's `{"id":…,"upload":…}`; null when it is broken (bad id, no 64-hex token while a file follows). */
     data class Created(val id: String, val upload: String?)
 
     fun parseCreated(body: String, hasFile: Boolean): Created? {
@@ -145,8 +116,6 @@ object FeedbackCore {
         return Created(id, if (hasFile) upload else null)
     }
 
-    /** The error line for an HTTP answer. A 413 is "file too big" only on the upload ([fileBytes] = zip size); on
-     *  the text it is the generic line. */
     fun failureFor(status: Int, upload: Boolean, fileBytes: Long = 0): Failure = when {
         status == 429 -> Failure.TooMany
         status == 503 -> Failure.Paused
@@ -154,20 +123,12 @@ object FeedbackCore {
         else -> Failure.Other(status)
     }
 
-    /** True for abnormal run-stop errors that offer a "Report this problem?" prompt after the run ends. */
     fun isReportableStop(reason: StopReason): Boolean =
         reason.isError && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.SCREEN_OFF
 
-    /** True when the per-tool "Don't ask again today" mute is not active for [today] (`yyyy-MM-dd`). */
     fun shouldPromptError(mutedDay: String?, today: String): Boolean = mutedDay != today
 }
 
-/**
- * Sends one report: POST the text, then (when a zip goes with it) PUT the zip with a fixed length and progress.
- * One sender per dialog: when the text was taken (201) but the upload failed, the next [send] only uploads the file
- * with the same id; if that id is no longer valid (401/404) it starts again from the POST. Blocking: run it on a
- * background thread. [cancel] may be called from any thread and drops the connection.
- */
 class FeedbackSender(
     private val base: String,
     private val userAgent: String,
@@ -184,7 +145,6 @@ class FeedbackSender(
     @Volatile private var cancelled = false
     @Volatile private var conn: HttpURLConnection? = null
 
-    /** True when the text was taken and only the file is left (the next Send uploads only). */
     val awaitingFile: Boolean get() = pending != null
 
     fun cancel() {
@@ -192,7 +152,6 @@ class FeedbackSender(
         try { conn?.disconnect() } catch (_: Exception) {}
     }
 
-    /** [zip] null = no file (has_file false). [onUpload] gets 0..100 while the zip goes up. */
     fun send(report: FeedbackCore.Report, zip: File?, onUpload: (Int) -> Unit = {}): Result {
         val file = zip?.takeIf { report.kind == FeedbackCore.Kind.BUG }
         if (file != null && file.length() > FeedbackCore.FILE_MAX) {
@@ -200,7 +159,7 @@ class FeedbackSender(
         }
         return try {
             sendOnce(report, file, onUpload, mayRestart = true)
-        } catch (_: Exception) {      // IOException (no network, timeout, dropped), or anything odd on the way
+        } catch (_: Exception) {
             if (cancelled) Result.Cancelled else Result.Failed(FeedbackCore.Failure.NoConnection)
         } finally {
             conn = null
@@ -219,7 +178,6 @@ class FeedbackSender(
             pending = c
             c
         }
-        // the text is in; the user unticked the file before this retry: nothing more to send
         val token = created.upload
         if (file == null || token == null) {
             pending = null
@@ -227,9 +185,9 @@ class FeedbackSender(
         }
         if (cancelled) return Result.Cancelled
         return when (val status = put(created.id, token, file, onUpload)) {
-            204, 409 -> { pending = null; Result.Sent(created.id) }       // 409: the file is already there
+            204, 409 -> { pending = null; Result.Sent(created.id) }
             401, 404 -> if (old != null && mayRestart) {
-                pending = null                                              // the old id expired: send it all again
+                pending = null
                 sendOnce(report, file, onUpload, mayRestart = false)
             } else Result.Failed(FeedbackCore.Failure.Other(status))
             else -> Result.Failed(FeedbackCore.failureFor(status, upload = true, fileBytes = file.length()))
@@ -250,7 +208,6 @@ class FeedbackSender(
         return c
     }
 
-    /** status and body (at most 4 KB) of the POST. */
     private fun post(json: String): Pair<Int, String> {
         val c = open("/v1/feedback", "POST")
         try {
@@ -277,8 +234,6 @@ class FeedbackSender(
         String(buf, 0, n, Charsets.UTF_8)
     }
 
-    /** The PUT's status. A server that answers before the whole file is sent (413, 401…) can break the write: its
-     *  status still counts when it can be read. */
     private fun put(id: String, token: String, file: File, onUpload: (Int) -> Unit): Int {
         val c = open("/v1/feedback/$id/file", "PUT")
         try {

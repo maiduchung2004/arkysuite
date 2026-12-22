@@ -6,17 +6,9 @@ import io.github.maiduchung2004.arkysuite.core.vision.MiniJson
 import java.io.IOException
 import java.io.InputStream
 
-/**
- * The Idle Forge templates (the idle-forge/assets PNG files converted by `android/tools/export_forge.py assets`), loaded from
- * the classpath folder /idleforge/ of :core (works in JVM tests and in the APK). [load] checks every size and md5
- * against manifest.json, so a stale conversion fails loudly. [t] maps the forge.py template name to its image;
- * [digits] is the sample sheet of the storage line "N/cap" (idle-forge/assets/storage_digits.png, read by
- * [StorageCount]), or null in tests that build their own assets.
- */
 class ForgeAssets(val t: Map<String, Img>, val digits: Img? = null) {
     operator fun get(name: String): Img = t[name] ?: throw IllegalArgumentException("no Idle Forge template $name")
 
-    /** The digit samples, blurred once (forge.load_digit_samples). */
     val digitSamples: StorageCount.Samples by lazy {
         StorageCount.samples(digits ?: throw IllegalStateException("no Idle Forge digit samples ($DIGITS.img)"))
     }
@@ -24,8 +16,6 @@ class ForgeAssets(val t: Map<String, Img>, val digits: Img? = null) {
     companion object {
         const val ROOT = "/idleforge/"
 
-        /** forge.Vision.NAMES + the Android-only lock templates (build_assets.ANDROID_ONLY, and mission_word_wide cut by
-         *  export_forge.py WIDE_CROPS). */
         val NAMES = listOf(
             "title", "crafting_label", "upgrade_header", "tap_close", "storage_title", "sell_all", "levelup_title",
             "crafting_title", "request_tab", "challenge_title", "full_badge", "fever_100", "price_arrow",
@@ -34,10 +24,8 @@ class ForgeAssets(val t: Map<String, Img>, val digits: Img? = null) {
             "mission_word_wide",
         )
 
-        /** The digit sample sheet: loaded and checked like the templates, kept apart from [t]. */
         const val DIGITS = "storage_digits"
 
-        /** Loaded once per process (the templates never change at run time). */
         val shared: ForgeAssets by lazy { load() }
 
         fun load(): ForgeAssets {

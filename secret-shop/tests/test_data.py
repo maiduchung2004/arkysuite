@@ -31,7 +31,6 @@ def main():
                     e7bot.DATA == os.path.join(os.environ['LOCALAPPDATA'], 'Arkysuite', 'secret-shop')
                     and e7bot.OLD_DATA == os.path.join(os.environ['LOCALAPPDATA'], 'E7SecretShop'), e7bot.DATA))
 
-    # %LOCALAPPDATA%\E7SecretShop (đến 2.3.0) -> DATA: dời cả thư mục, xoá thư mục cũ đã trống
     def make_old(theme):
         old = os.path.join(scratch(), 'E7SecretShop')
         os.makedirs(os.path.join(old, 'logs'))
@@ -64,7 +63,7 @@ def main():
     old, new = make_old('dark'), os.path.join(scratch(), 'secret-shop')
     real_rename = os.rename
 
-    def busy(src, dst):                     # file đang mở: không đổi tên được ra khỏi thư mục cũ
+    def busy(src, dst):
         if os.path.normcase(os.path.abspath(src)).startswith(os.path.normcase(os.path.abspath(old))):
             raise PermissionError(32, 'in use')
         return real_rename(src, dst)
@@ -84,13 +83,13 @@ def main():
     results.append(('chưa có lịch sử -> danh sách rỗng', e7bot.read_history() == [], ''))
     with open(os.path.join(logs, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
-        w.writerow(['Bắt đầu', 'Phút', 'Refresh', 'Sky', 'Vàng', 'Covenant', 'Mystic', 'Lý do'])     # file cũ: 8 cột
+        w.writerow(['Bắt đầu', 'Phút', 'Refresh', 'Sky', 'Vàng', 'Covenant', 'Mystic', 'Lý do'])
         w.writerow(['2026-11-13 10:00:00', '1.0', '5', '15', '0', '0', '0', 'cũ'])
         w.writerow(['2026-11-14 10:00:00', '2.0', '10', '30', '18000', '0', '0', '1', 'mới'])
     rows = e7bot.read_history()
     results.append(('đọc lịch sử: mới nhất trước, file cũ thêm cột Friendship trống',
                     [r[-1] for r in rows] == ['mới', 'cũ'] and rows[1][7] == '' and len(rows[1]) == 9, str(rows)))
-    with open(os.path.join(logs, 'history.csv'), 'w', newline='', encoding='cp1252') as f:   # Excel lưu lại kiểu ANSI
+    with open(os.path.join(logs, 'history.csv'), 'w', newline='', encoding='cp1252') as f:
         w = csv.writer(f)
         w.writerow(['h'] * 9)
         w.writerow(['2026-11-14 10:00:00', '2.0', '10', '30', '18000', '0', '0', '1', 'Lý do: café'])

@@ -17,7 +17,7 @@ TOOL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHARED = os.path.join(os.path.dirname(TOOL), 'shared')
 sys.path.insert(0, TOOL)
 if SHARED not in sys.path:
-    sys.path.append(SHARED)         # numfmt, hub_link, ui_style: như dòng sys.path của app.py
+    sys.path.append(SHARED)
 import i18n         # noqa: E402
 import numfmt       # noqa: E402
 import planner      # noqa: E402
@@ -27,7 +27,7 @@ from planner import (BOOKMARKS_PER_PULL, CAP, COVENANT_ITEM, FRIENDSHIP_GOLD, GA
                      LIMITED_GUARANTEE_PULLS, MEDALS_PER_PULL, MYSTIC_GUARANTEE_PULLS, MYSTIC_ITEM, REFRESH_SKYSTONE)
 
 NONE_TICKED = {'covenant': False, 'mystic': False, 'friendship': False}
-NB = '\u00a0'       # dấu cách không ngắt dòng trong planner.STRINGS ('tỉ lệ', 'K / M / B')
+NB = '\u00a0'
 
 
 def style_like_app(root):
@@ -40,7 +40,7 @@ def style_like_app(root):
     c = PALETTES['light']
     skin.apply(c)
     s.configure('.', font=(FONT, 9))
-    s.configure('Section.TLabel', font=skin.font(FONT_STRONG))     # như apply_base_styles (ui_style)
+    s.configure('Section.TLabel', font=skin.font(FONT_STRONG))
     s.configure('CardValue.TLabel', font=(FONT + ' Semibold', 14))
     s.configure('TButton', padding=(8, 2), width=0)
     s.configure('TEntry', padding=(4, 1))
@@ -92,7 +92,6 @@ class RatesTest(unittest.TestCase):
             self.assertAlmostEqual(self.chance(groups, j, planner.SHOP_SLOTS), GAME_RATES[item], places=6, msg=item)
 
     def test_rates_shown(self):
-        # 4.2808% / 1.1174% -> chữ 4.28% / 1.12% (numfmt.rate: tối đa 2 chữ số thập phân)
         self.assertEqual((numfmt.rate(GAME_RATES['covenant']), numfmt.rate(GAME_RATES['mystic']),
                           numfmt.rate(GAME_RATES['friendship'])), ('4.28%', '1.12%', '72.55%'))
         self.assertEqual(planner.SHOP_LEVEL, 13)
@@ -110,7 +109,6 @@ class MathTest(unittest.TestCase):
         self.assertEqual(planner.buys_needed(0, 50), 0)
 
     def test_guarantee_presets(self):
-        # planner-7: banner giới hạn chắc chắn ra ở lượt 121, banner Mystic ở lượt 201
         self.assertEqual(LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL, 605)
         self.assertEqual(MYSTIC_GUARANTEE_PULLS * MEDALS_PER_PULL, 10_050)
 
@@ -131,7 +129,7 @@ class MathTest(unittest.TestCase):
         self.assertEqual(r['fr_buys'], fr)
         self.assertEqual(r['gold'], 121 * COVENANT_ITEM[1] + fr * FRIENDSHIP_GOLD)
         self.assertGreater(r['gold_short'], 0)
-        r = planner.plan(have, {'covenant': 10 ** 9}, GAME_RATES, friendship=True)        # không có số lần refresh
+        r = planner.plan(have, {'covenant': 10 ** 9}, GAME_RATES, friendship=True)
         self.assertEqual((r['status'], r['fr_buys']), ('beyond', None))
 
     def test_friendship_rate_from_the_game_table(self):
@@ -167,7 +165,7 @@ class MathTest(unittest.TestCase):
         mys = planner.plan({}, {'mystic': 1000}, self.RATES)['refresh_median']
         both = planner.plan({}, {'covenant': 600, 'mystic': 1000}, self.RATES)['refresh_median']
         self.assertGreaterEqual(both, max(cov, mys))
-        self.assertLess(both, cov + mys)        # cùng những lần refresh, không cộng dồn
+        self.assertLess(both, cov + mys)
 
     def test_adding_a_goal_never_lowers_the_estimate(self):
         """planner-8: Mystic cần nhiều lần refresh hơn; thêm mục tiêu Covenant không được ra ít lần refresh hơn (mỗi món
@@ -183,9 +181,9 @@ class MathTest(unittest.TestCase):
 
     def test_skystone_chance(self):
         r = planner.plan({'skystone': 0}, {'covenant': 600}, self.RATES)
-        self.assertEqual((r['sky_chance'], numfmt.percent(r['sky_chance'])), (0.0, '0%'))    # chắc chắn thiếu
+        self.assertEqual((r['sky_chance'], numfmt.percent(r['sky_chance'])), (0.0, '0%'))
         r = planner.plan({'skystone': 10 ** 7}, {'covenant': 600}, self.RATES)
-        self.assertEqual(numfmt.percent(r['sky_chance']), '>99%')      # mô phỏng không bao giờ ghi 100%
+        self.assertEqual(numfmt.percent(r['sky_chance']), '>99%')
         r = planner.plan({}, {'covenant': 600}, self.RATES)
         r = planner.plan({'skystone': r['skystone_median']}, {'covenant': 600}, self.RATES)
         self.assertTrue(0.45 <= r['sky_chance'] <= 0.55, r['sky_chance'])
@@ -199,13 +197,12 @@ class MathTest(unittest.TestCase):
         r = planner.plan({}, {'covenant': 50, 'mystic': 50}, {'covenant': 0.01, 'mystic': 0.0})
         self.assertEqual((r['status'], r['impossible']), ('impossible', 'mystic'))
         self.assertIsNone(planner.simulate(1, 0, 0.0, 0.5))
-        r = planner.plan({}, {'covenant': 50}, {'covenant': 0.01, 'mystic': 0.0})   # món tỉ lệ 0 không cần: vẫn tính
+        r = planner.plan({}, {'covenant': 50}, {'covenant': 0.01, 'mystic': 0.0})
         self.assertEqual(r['status'], 'ok')
 
     def test_huge_goal(self):
         r = planner.plan({}, {'covenant': 10 ** 12}, self.RATES)
         self.assertEqual(r['status'], 'beyond')
-        # trung vị 210,000 (> trần, < 2 x trần): phải mô phỏng rồi mới biết là quá trần
         r = planner.plan({}, {'covenant': int(CAP * 1.05 * 0.012) * 5}, self.RATES)
         self.assertEqual((r['status'], r['refresh_median'], r['sky_chance']), ('beyond', None, None))
         r = planner.plan({}, {'covenant': int(CAP * 0.95 * 0.012) * 5}, self.RATES)
@@ -218,13 +215,12 @@ class MathTest(unittest.TestCase):
         self.assertEqual((r['status'], r['sky_chance']), ('beyond', None))
 
     def test_p90_beyond_the_cap(self):
-        r = planner.plan({}, {'mystic': 39_000}, self.RATES)     # trung vị ~195,000, 9/10 trường hợp > 200,000
+        r = planner.plan({}, {'mystic': 39_000}, self.RATES)
         self.assertEqual(r['status'], 'ok')
         self.assertLessEqual(r['refresh_median'], CAP)
         self.assertIsNone(r['refresh_p90'])
 
     def test_speed(self):
-        # mô phỏng thật (kỳ vọng 83,333 lần refresh < 2 x trần), không phải lối thoát sớm 'beyond'
         start = time.perf_counter()
         r = planner.plan({}, {'covenant': 5_000, 'mystic': 10_000}, self.RATES)
         elapsed = time.perf_counter() - start
@@ -238,13 +234,13 @@ class MathTest(unittest.TestCase):
         self.assertEqual(planner.parse_amount('25M'), 25_000_000)
         self.assertEqual(planner.parse_amount('1.5k'), 1500)
         self.assertIsNone(planner.parse_amount('1,00'))
-        self.assertIsNone(planner.parse_amount('25M', units=False))          # K / M / B chỉ ở ô vàng
+        self.assertIsNone(planner.parse_amount('25M', units=False))
         self.assertEqual(planner.parse_amount('10000000000'), planner.MAX_AMOUNT)
-        self.assertIsNone(planner.parse_amount('10000000001'))                # quá MAX_AMOUNT
-        self.assertIsNone(planner.parse_amount('1' * (planner.MAX_CHARS + 1)))  # quá MAX_CHARS ký tự
-        self.assertIsNone(planner.parse_amount('9' * 5000))                   # không đổi chuỗi khổng lồ ra số
+        self.assertIsNone(planner.parse_amount('10000000001'))
+        self.assertIsNone(planner.parse_amount('1' * (planner.MAX_CHARS + 1)))
+        self.assertIsNone(planner.parse_amount('9' * 5000))
         self.assertIsNone(planner.parse_amount('99999B'))
-        for n in (0, 35_382, planner.MAX_AMOUNT - 1, planner.MAX_AMOUNT):    # chữ trong ô đọc lại ra đúng số
+        for n in (0, 35_382, planner.MAX_AMOUNT - 1, planner.MAX_AMOUNT):
             self.assertEqual(planner.parse_amount(planner.amount_text(n)), n)
         self.assertEqual(planner.amount_text(35_382), '35,382')
         self.assertEqual(planner.fmt_gold(22_080_000), '22.08M')
@@ -256,7 +252,7 @@ class MathTest(unittest.TestCase):
         lớn hơn một thì không; số lớn nhất đã lưu cũng hiện đúng như chữ nhắc."""
         shown = numfmt.number(planner.MAX_AMOUNT)
         self.assertEqual(shown, '10,000,000,000')
-        for units in (True, False):                     # ô vàng và các ô khác
+        for units in (True, False):
             self.assertEqual(planner.parse_amount(shown, units=units), planner.MAX_AMOUNT)
             self.assertIsNone(planner.parse_amount(numfmt.number(planner.MAX_AMOUNT + 1), units=units))
         self.assertEqual(planner.amount_text(planner.MAX_AMOUNT), shown)
@@ -279,7 +275,6 @@ class StringsTest(unittest.TestCase):
                 self.assertNotIn(' %', text, (key, lang))
 
     def test_no_luck_wording(self):
-        # planner-2: tỉ lệ là tỉ lệ của game, không phải "độ may" của người chơi
         for texts in planner.STRINGS.values():
             for text in texts.values():
                 self.assertNotRegex(text, r'(?i)luck|độ may|pity')
@@ -301,11 +296,11 @@ class StringsTest(unittest.TestCase):
 
     def test_used_keys_exist(self):
         used = self.used_keys(planner.__file__, ('pt', '_tr'))
-        used |= self.used_keys(os.path.join(TOOL, 'app.py'), ('pt',))       # app.py: planner.pt('tab_planner')
+        used |= self.used_keys(os.path.join(TOOL, 'app.py'), ('pt',))
         self.assertIn('rates', used)
-        self.assertTrue({'want_pull', 'want_pulls'} <= used, used)     # cả hai nhánh của pt('a' if ... else 'b')
+        self.assertTrue({'want_pull', 'want_pulls'} <= used, used)
         self.assertFalse(used - set(planner.STRINGS), sorted(used - set(planner.STRINGS)))
-        self.assertIn('box_items', i18n.STRINGS)            # tên mục Vật phẩm cần mua trong cảnh báo
+        self.assertIn('box_items', i18n.STRINGS)
 
     def test_no_hard_coded_text(self):
         tree = ast.parse(open(planner.__file__, encoding='utf-8').read())
@@ -329,8 +324,6 @@ class UiTest(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.withdraw()
-        # lỗi trong callback của Tk (trace của biến, after, nút, sự kiện) bị tkinter bắt rồi chỉ in ra qua
-        # report_callback_exception, test không thấy: gom lại, cuối mỗi test (tearDown) phải không có lỗi nào
         self.callback_errors = []
         self.root.report_callback_exception = lambda *e: self.callback_errors.append(e)
         self.lang = i18n.get_language()
@@ -349,7 +342,7 @@ class UiTest(unittest.TestCase):
     def type_and_wait(self, tab, values):
         for key, text in values.items():
             tab.vars[key].set(text)
-        self.assertIsNotNone(tab._job)          # chưa tính ngay (chờ gõ xong)
+        self.assertIsNotNone(tab._job)
         self.wait(tab)
 
     def wait(self, tab):
@@ -388,7 +381,6 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.pull_labels['mystic_wanted'].cget('text'), '= 1 pull')
 
     def test_rows_name_the_unit(self):
-        # planner-9: hàng ghi đúng tên vật phẩm (như ô Vật phẩm cần mua), không chỉ 'Covenant' / 'Mystic'
         i18n.set_language('vi')
         tab = self.build()
         texts = {w.cget('text') for w in tab.winfo_children()[0].winfo_children()[1].winfo_children()
@@ -400,7 +392,7 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.preset_buttons['preset_limited'].cget('text'), 'Chắc chắn ra tướng giới hạn (121 lượt)')
         self.assertEqual(tab.preset_buttons['preset_mystic'].cget('text'), 'Chắc chắn ra tướng Mystic (201 lượt)')
         i18n.set_language('en')
-        tab.retranslate()               # chữ số lượt dựng lại theo ngôn ngữ mới
+        tab.retranslate()
         self.assertEqual(tab.pull_labels['covenant_wanted'].cget('text'), '= 120 pulls')
 
     def test_vietnamese_and_retranslate(self):
@@ -408,7 +400,7 @@ class UiTest(unittest.TestCase):
         tab = self.build({'covenant_wanted': 600, 'mystic_owned': 'x'})
         self.assertRegex(tab.big.cget('text'), r'^Khoảng [\d,]+ lần refresh$')
         self.assertEqual(tab.vars['covenant_wanted'].get(), '600')
-        self.assertEqual(tab.vars['mystic_owned'].get(), '')       # giá trị sai kiểu trong settings bị bỏ
+        self.assertEqual(tab.vars['mystic_owned'].get(), '')
         self.assertRegex(tab.lines['sky_enough'].cget('text'), r'^Đủ Skystone trong (<1|\d+|>99)% trường hợp$')
         self.assertEqual(tab.lines['rates'].cget('text'), self.RATES_VI)
         i18n.set_language('en')
@@ -422,7 +414,7 @@ class UiTest(unittest.TestCase):
         i18n.set_language('en')
         tab = self.build()
         sky = tab.entries['skystone_owned']
-        sky.insert(0, '10k')                    # ô Skystone chặn chữ khi gõ / dán
+        sky.insert(0, '10k')
         self.assertEqual(tab.vars['skystone_owned'].get(), '')
         tab.entries['gold_owned'].insert(0, '25M')
         self.assertEqual(tab.vars['gold_owned'].get(), '25M')
@@ -433,7 +425,7 @@ class UiTest(unittest.TestCase):
         self.assertEqual(str(sky.cget('style')), 'Bad.TEntry')
         self.assertEqual(str(tab.entries['gold_owned'].cget('style')), 'TEntry')
         tab.vars['skystone_owned'].set('100')
-        self.assertEqual(str(sky.cget('style')), 'TEntry')       # sửa ô -> hết đỏ ngay, chưa cần chờ tính lại
+        self.assertEqual(str(sky.cget('style')), 'TEntry')
         self.wait(tab)
         self.assertRegex(tab.big.cget('text'), r'^About [\d,]+ refreshes$')
 
@@ -442,9 +434,9 @@ class UiTest(unittest.TestCase):
         test_ux / test_admin / test_app_ui để lại một cửa sổ Tk thừa, không bị đóng, làm cửa sổ mặc định (tk.Toplevel()
         không có master tự tạo nó, game.destroy() không đóng nó): trước đây gõ vào ô không tới tab.vars, đặt tab.vars không
         hiện trong ô (test_bad_input_marks_the_field lỗi khi chạy cả bộ)."""
-        other = tk.Tk()                 # cửa sổ Tk mặc định khác cửa sổ chứa tab, như cửa sổ bị để lại
+        other = tk.Tk()
         other.withdraw()
-        other.report_callback_exception = self.root.report_callback_exception     # lỗi callback ở đây cũng gom
+        other.report_callback_exception = self.root.report_callback_exception
         self.addCleanup(other.destroy)
         real = tk._default_root
         tk._default_root = other
@@ -454,9 +446,9 @@ class UiTest(unittest.TestCase):
         finally:
             tk._default_root = real
         tab.entries['gold_owned'].insert(0, '25M')
-        self.assertEqual(tab.vars['gold_owned'].get(), '25M')              # gõ vào ô -> tới biến của tab
+        self.assertEqual(tab.vars['gold_owned'].get(), '25M')
         tab.vars['covenant_wanted'].set('600')
-        self.assertEqual(tab.entries['covenant_wanted'].get(), '600')      # đặt biến -> hiện trong ô
+        self.assertEqual(tab.entries['covenant_wanted'].get(), '600')
         self.wait(tab)
         self.assertRegex(tab.big.cget('text'), r'^About [\d,]+ refreshes$')
 
@@ -468,7 +460,7 @@ class UiTest(unittest.TestCase):
                           'skystone_owned': -5, 'unknown_key': 3})
         self.assertEqual(tab.vars['covenant_wanted'].get(), '')
         self.assertEqual(tab.vars['mystic_wanted'].get(), '')
-        self.assertEqual(tab.vars['gold_owned'].get(), '10,000,000,000')    # đúng MAX_AMOUNT: giữ, đọc lại hợp lệ
+        self.assertEqual(tab.vars['gold_owned'].get(), '10,000,000,000')
         self.assertEqual(tab.vars['skystone_owned'].get(), '')
         self.assertNotIn('unknown_key', tab.values())
         self.assertNotEqual(tab.big.cget('text'), 'Check the numbers')
@@ -476,10 +468,10 @@ class UiTest(unittest.TestCase):
             self.type_and_wait(tab, {'covenant_wanted': '9' * digits})
             self.assertEqual(tab.big.cget('text'), 'Check the numbers')
             self.assertEqual(str(tab.entries['covenant_wanted'].cget('style')), 'Bad.TEntry')
-            self.assertEqual(tab.values()['covenant_wanted'], 0)    # values() không lỗi, giữ số hợp lệ trước đó
-        self.type_and_wait(tab, {'covenant_wanted': '9,999,999,999'})      # lớn nhưng hợp lệ: quá trần, không lỗi
+            self.assertEqual(tab.values()['covenant_wanted'], 0)
+        self.type_and_wait(tab, {'covenant_wanted': '9,999,999,999'})
         self.assertEqual(tab.big.cget('text'), 'More than 200,000 refreshes')
-        self.assertEqual(tab.lines['sky_enough'].cget('text'), '')         # planner-15: không phán đủ Skystone
+        self.assertEqual(tab.lines['sky_enough'].cget('text'), '')
 
     def test_absurd_numbers_do_not_raise(self):
         """planner-6: số lớn hơn MAX_AMOUNT (10**400 đã lưu trong settings.json, hàng trăm chữ số gõ vào ô) không bao giờ
@@ -488,7 +480,7 @@ class UiTest(unittest.TestCase):
         có + vàng + Skystone, có chọn Friendship, tới plan() mà không lỗi: quá trần."""
         real, largest = planner.plan, []
 
-        def spy(have, want, *a, **k):           # số lớn nhất mỗi lần tới plan()
+        def spy(have, want, *a, **k):
             largest.append(max([0, *have.values(), *want.values()]))
             return real(have, want, *a, **k)
         planner.plan = spy
@@ -565,11 +557,11 @@ class UiTest(unittest.TestCase):
         tab.schedule()
         self.wait(tab)
         self.assertEqual(warn.cget('text'), '')
-        self.assertFalse(warn.winfo_manager())          # ẩn hẳn, không để dòng trống
+        self.assertFalse(warn.winfo_manager())
         self.assertNotIn('Friendship', tab.lines['gold'].cget('text'))
         self.assertTrue(tab.lines['gold'].cget('text').endswith('đủ vàng'))
         ticks.update(friendship=True)
-        tab.apply_preset('covenant_wanted', 10 ** 9)    # quá trần + Friendship: không phán đủ / thiếu vàng
+        tab.apply_preset('covenant_wanted', 10 ** 9)
         self.assertTrue(tab.lines['gold'].cget('text').endswith('chưa tính Friendship'))
 
     def test_friendship_gold_shortfall(self):
@@ -593,16 +585,12 @@ class UiTest(unittest.TestCase):
         style.configure('warn.Pill.TLabel', foreground='#8c4a00')
         tab = self.build({'mystic_wanted': 50}, ticked=lambda: NONE_TICKED)
         self.assertEqual(str(tab.lines['warn'].cget('foreground')), '#8c4a00')
-        style.theme_use('clam')                 # như app.apply_theme khi đổi nền Sáng / Tối
+        style.theme_use('clam')
         style.configure('warn.Pill.TLabel', foreground='#ffb766')
         self.root.update()
         self.assertEqual(str(tab.lines['warn'].cget('foreground')), '#ffb766')
 
     def test_cards_padded_from_pane_border(self):
-        # planner-14: lề quanh hai thẻ (cả bốn phía), thẻ không dính viền khung notebook. Cửa sổ ẩn chưa đặt vị trí con
-        # nên đo theo cỡ xin: 2 cột bằng nhau (khoảng giữa hai thẻ chia đôi cho hai cột) + lề trái phải; thẻ cao nhất + lề
-        # trên dưới. Khoảng giữa chỉ tính một lần (trước đây cả khoảng nằm ở cột trái: cột uniform tính nó hai lần, tab
-        # rộng thêm một PAD, cửa sổ chỉ còn dư 2 px ở 100%) và hai thẻ rộng bằng nhau
         tab = self.build()
         self.root.update_idletasks()
         left, right = tab.grid_slaves(row=0, column=0)[0], tab.grid_slaves(row=0, column=1)[0]
@@ -610,7 +598,7 @@ class UiTest(unittest.TestCase):
         column = max(left.winfo_reqwidth() + half, right.winfo_reqwidth() + planner.PAD - half)
         self.assertEqual(tab.winfo_reqwidth(), 2 * column + 2 * planner.PAD)
         self.assertEqual(tab.winfo_reqheight(), max(left.winfo_reqheight(), right.winfo_reqheight()) + 2 * planner.PAD)
-        tab.pack_forget()       # cửa sổ ẩn: đặt tab (place) đúng cỡ xin thì hai thẻ mới có bề ngang thật
+        tab.pack_forget()
         tab.place(x=0, y=0, width=tab.winfo_reqwidth(), height=tab.winfo_reqheight())
         self.root.update_idletasks()
         self.assertEqual(left.winfo_width(), right.winfo_width())
@@ -627,7 +615,7 @@ class UiTest(unittest.TestCase):
             label = tab.pull_labels[field]
             tab.apply_preset(field, one)
             self.root.update_idletasks()
-            height = label.winfo_reqheight()            # '= 1 pull': một dòng
+            height = label.winfo_reqheight()
             tab.apply_preset(field, thousand)
             self.root.update_idletasks()
             self.assertEqual(label.cget('text'), '= 1,000 pulls')
@@ -674,10 +662,10 @@ class UiTest(unittest.TestCase):
         i18n.set_language('vi')
         tab = self.build(px=skin.px)
         rates, hint = tab.lines['rates'], tab.lines['p90']
-        texts = [rates.cget('text')]                    # tỉ lệ ... theo bảng tỉ lệ Secret Shop Lv.13
+        texts = [rates.cget('text')]
         tab.vars['skystone_owned'].set('1,00')
         tab.recalculate()
-        texts.append(hint.cget('text'))                 # chữ nhắc ô sai
+        texts.append(hint.cget('text'))
         i18n.set_language('en')
         tab.retranslate()
         texts.append(hint.cget('text'))
@@ -689,7 +677,7 @@ class UiTest(unittest.TestCase):
         canvas = tk.Canvas(self.root)
         probe = ttk.Label(self.root, style=style, text='x')
         self.root.update_idletasks()
-        border = probe.winfo_reqheight() - space        # nhãn một dòng = một dòng chữ + viền
+        border = probe.winfo_reqheight() - space
 
         def lines(text, width):
             item = canvas.create_text(0, 0, text=text, font=font, width=width, anchor='nw')
@@ -712,14 +700,13 @@ class UiTest(unittest.TestCase):
         """planner-1: tab Kế hoạch (cả hai ngôn ngữ) không bao giờ xin rộng hơn phần của nó trong cửa sổ cỡ TOOL_SIZE, ở
         mọi trạng thái, cả khi chưa mở tab (notebook xin chỗ theo tab rộng nhất)."""
         skin = style_like_app(self.root)
-        # phần của tab: TOOL_SIZE trừ lề cửa sổ (2 x 14), cột cài đặt bên trái (272), vạch ngăn (2 x 14 + 2), viền notebook
         share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
         states = (
             {},
             {'covenant_wanted': '605', 'skystone_owned': '12,000', 'gold_owned': '25M'},
             {'covenant_wanted': '605', 'mystic_wanted': '10,050', 'gold_owned': '25M'},
             {'mystic_wanted': '39,000'},
-            {'covenant_wanted': '5,000', 'mystic_wanted': '50,000', 'gold_owned': '25M'},     # '= 1,000 pulls' hai hàng
+            {'covenant_wanted': '5,000', 'mystic_wanted': '50,000', 'gold_owned': '25M'},
             {'covenant_wanted': '9,999,999,999', 'mystic_wanted': '9,999,999,999'},
             {'covenant_wanted': '99999999999999'},
         )

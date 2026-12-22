@@ -13,9 +13,7 @@ def main():
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     a = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_960x540.png'))
     other = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
-    # danh sách "mới" chỉ khác danh sách cũ đúng một dòng (dòng 2 thay icon khác)
     b = a.copy()
-    # ô icon dòng 2 (đỉnh y=185: đồng vàng 180 + 5) lấy từ ô icon dòng 4 của ảnh khác (đỉnh y=403: đồng vàng 398 + 5)
     x0, x1, size = e7bot.ICON_X, e7bot.ICON_X + e7bot.ICON_SIZE, e7bot.ICON_SIZE
     b[185:185 + size, x0:x1] = other[403:403 + size, x0:x1]
     whole = float(np.abs(bot._small(a) - bot._small(b)).mean())

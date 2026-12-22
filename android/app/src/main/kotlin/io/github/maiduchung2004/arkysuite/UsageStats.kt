@@ -11,9 +11,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/** Android opt-in usage statistics wrapper (specs/SPEC_ANALYTICS.md). Default off; release builds only. */
 object UsageStats {
-    /** The live ingest Worker. Debug builds never send (see [client]). */
     const val DEFAULT_ENDPOINT = "https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity"
     private const val TIMEOUT_MS = 5_000
 
@@ -40,8 +38,6 @@ object UsageStats {
 
     fun setEnabled(ctx: Context, enabled: Boolean): Boolean = client(ctx).setEnabled(enabled)
 
-    /** Queues one event. The time and the switch generation are taken now, so a late task keeps the milestone's day
-     *  and a task queued before the switch went off (or off then on) is dropped. */
     fun record(ctx: Context, tool: String) {
         val c = client(ctx.applicationContext)
         val gen = c.generation()

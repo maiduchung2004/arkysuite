@@ -22,83 +22,40 @@ import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * MediaProjection -> VirtualDisplay -> ImageReader -> base frame (SPEC 5.3).
- *
- * - One VirtualDisplay per projection; a display size or density change calls [resize] (VirtualDisplay.resize + a
- *   new ImageReader surface), never a second createVirtualDisplay.
- * - The capture is always landscape (Epic Seven only runs in landscape): long side x short side of the display,
- *   scaled so the short side is at most 1080 px (3200 x 1440 -> 2400 x 1080), whatever the rotation was when the
- *   projection started. A rotation alone never rebuilds it. While the display is portrait the mirrored picture is a
- *   portrait screen pillarboxed in the landscape frame: that is not the game, and [grab] returns null for it (under
- *   a locked geometry: SCREEN_CHANGED, or a wait with [relockOnChange]).
- * - The geometry (content rect of the 16:9 game picture) is detected on the full frame until [lockGeometry];
- *   after that only the content rect (and one column on its right and one row under it, when there is one: the
- *   second HUD band of FrameNormalizer) is copied and normalized to the base frame.
- * - The newest ImageReader image is kept open (not copied) until a newer one arrives; each grab reads the rect it
- *   needs from it into a reused BGR buffer.
- * - [grab] throws BotError(CAPTURE_STOPPED / SCREEN_OFF) once [stopReason] is set, TOO_SMALL for a game picture
- *   narrower than the base frame (ShopLayout.PC_W capture px) for longer than [TOO_SMALL_MS] (a single dark frame returns null), and
- *   SCREEN_CHANGED when the screen size changes under a locked geometry.
- */
 class CaptureFrameSource : FrameSource {
     private val lock = Any()
 
     private var projection: MediaProjection? = null
     private var vd: VirtualDisplay? = null
     private var reader: ImageReader? = null
-    /** True only during an active bot session: while idle the VirtualDisplay surface stays null so GPU stops mirroring. */
     private var active = false
 
-    /** The display as last reported (device px, current orientation): the idle panel stays inside it. */
     @Volatile var displayW = 0; private set
     @Volatile var displayH = 0; private set
-    /** The display in landscape (long side x short side, device px): the game's screen, used for the capture scale
-     *  and the session panel placement. */
     @Volatile var gameW = 0; private set
     @Volatile var gameH = 0; private set
     @Volatile var capW = 0; private set
     @Volatile var capH = 0; private set
     private var dpi = 0
-    /** Rotation of the last landscape report (-1 = no landscape report yet): a different one is a landscape flip. */
     private var landRot = -1
 
-    /** The display changed (size, density or a landscape flip) while a geometry was locked: the next grab stops. */
     @Volatile private var changedUnderLock = false
 
-    /** Current real display size (device px, current orientation) from the Display itself, checked on every grab. */
     @Volatile var realSize: (() -> Pair<Int, Int>?)? = null
 
-    /** Called (from the capture or bot thread) when the display size no longer matches the capture (a resolution or
-     *  display size change, never a rotation alone); the owner resizes. */
     @Volatile var onMismatch: (() -> Unit)? = null
 
-    /** Set by the owner when the panel overlaps a region the bot reads or taps: the next grab stops. */
     @Volatile var panelBlocked = false
 
-    /** Anchors passed to GeometryDetector.detect for the running tool: empty (Secret Shop) keeps the centre 16:9 crop
-     *  of a wide screen; Idle Forge passes ForgeLayout.WIDE_ANCHORS for the full width (SPEC 2.3). Set before
-     *  [resetGeometry]. */
     @Volatile var wideAnchors: Map<String, Anchor> = emptyMap()
 
-    /**
-     * Idle Forge (SPEC 11.4): a display change under the locked geometry (a portrait launcher or app while the game is
-     * away) does not stop the run by itself. Once the capture has the locked size again, the locked geometry is used
-     * again (with the usual side-bar check) and the run goes on; another capture size for longer than [RELOCK_MS]
-     * stops with SCREEN_CHANGED. Meanwhile grab returns null. Secret Shop leaves it off (any change stops at once).
-     */
     @Volatile var relockOnChange = false
-    /** Since when (MonotonicClock) the frames keep showing another capture size than the locked one; 0 = not now. */
     private val relockWait = Lasting(RELOCK_MS, RELOCK_GAP_MS)
-    /** A too small game picture stops the run only when it lasts (a dark transition frame reads as a tiny picture). */
     private val tooSmallWait = Lasting(TOO_SMALL_MS, TOO_SMALL_GAP_MS)
 
-    // Side bars (capture px) of the frame the geometry was locked on; their inner columns must stay black.
     private var lockedLeftBar = 0
     private var lockedRightBar = 0
 
-    // Last good frame: the newest image, held open (its RGBA plane is [buf]). Reused when acquireLatestImage returns
-    // null (the screen did not change); closed when a newer image arrives, on resize and on release.
     private var image: Image? = null
     private var buf: ByteBuffer? = null
     private var bufW = 0
@@ -110,20 +67,16 @@ class CaptureFrameSource : FrameSource {
     private var cachedImg: Img? = null
     private var cachedKey: String? = null
 
-    // Reused per grab (never handed out: normalize() always returns a new image).
     private var bgr = ByteArray(0)
     private var row = ByteArray(0)
 
     @Volatile private var geo: Geometry? = null
     @Volatile private var lockedKey: String? = null
-    /** The geometry [lockGeometry] locked (kept while a display change clears [geo]). */
     private var lockedGeo: Geometry? = null
     @Volatile var stopReason: StopReason? = null
     @Volatile override var panelRect: IntRect? = null
 
-    /** Last problem seen while no geometry could be found (for the panel). */
     @Volatile var lastProblem: StopReason? = null; private set
-    /** Message arguments of [lastProblem] (the picture width for TOO_SMALL). */
     @Volatile var lastProblemArgs: List<String> = emptyList(); private set
 
     @Volatile var needHudAlt: Boolean = true
@@ -133,7 +86,6 @@ class CaptureFrameSource : FrameSource {
 
     override val geometry: Geometry? get() = geo
 
-    /** Create the one VirtualDisplay of [p]. Call after projection.registerCallback (API 34 requires that order). */
     fun start(p: MediaProjection, dispW: Int, dispH: Int, densityDpi: Int, rot: Int) {
         synchronized(lock) {
             projection = p
@@ -143,21 +95,12 @@ class CaptureFrameSource : FrameSource {
             setSize(dispW, dispH)
             val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
             reader = r
-            // Surface starts null while idle (attached in resume(), detached in pause()) to avoid mirroring when not running.
             vd = p.createVirtualDisplay("arkysuite-capture", capW, capH, dpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null)
             active = false
         }
     }
 
-    /**
-     * A display report ([dispW] x [dispH] in its current orientation). Only a change of the long side, the short side
-     * or the density resizes the same VirtualDisplay onto a new ImageReader; the capture stays landscape. Portrait <->
-     * landscape changes nothing here ([grab] tells a portrait screen from the game). A landscape flip (landscape <->
-     * reverse landscape) drops the frame and counts as a change under a lock: a one-sided cutout bar moves to the
-     * other side, so a locked geometry would crop and tap at the wrong offset. Returns true when the report differs
-     * from the last one (the owner then clamps the panel).
-     */
     fun resize(dispW: Int, dispH: Int, densityDpi: Int, rot: Int): Boolean {
         synchronized(lock) {
             val v = vd ?: return false
@@ -190,7 +133,6 @@ class CaptureFrameSource : FrameSource {
         }
     }
 
-    /** Landscape capture size for a display of [dispW] x [dispH] in either orientation. Caller holds [lock]. */
     private fun setSize(dispW: Int, dispH: Int) {
         gameW = maxOf(dispW, dispH); gameH = min(dispW, dispH)
         val s = min(1.0, 1080.0 / gameH)
@@ -200,7 +142,6 @@ class CaptureFrameSource : FrameSource {
 
     private fun even(v: Int) = maxOf(2, v - (v and 1))
 
-    /** Attach the ImageReader surface to the VirtualDisplay when a session starts. */
     fun resume() {
         synchronized(lock) {
             val v = vd ?: return
@@ -213,7 +154,6 @@ class CaptureFrameSource : FrameSource {
         }
     }
 
-    /** Detach the VirtualDisplay surface when a session ends so SurfaceFlinger stops mirroring while idle. */
     fun pause() {
         synchronized(lock) {
             active = false
@@ -248,7 +188,6 @@ class CaptureFrameSource : FrameSource {
         }
     }
 
-    /** Close the held image (before its reader closes). Caller holds [lock]. */
     private fun dropFrame() {
         runCatching { image?.close() }
         image = null
@@ -259,7 +198,6 @@ class CaptureFrameSource : FrameSource {
         cachedKey = null
     }
 
-    /** Use [g] for the rest of the session (the panel is placed for it). Call right after the grab that found it. */
     fun lockGeometry(g: Geometry) {
         synchronized(lock) {
             geo = g
@@ -271,12 +209,10 @@ class CaptureFrameSource : FrameSource {
             tooSmallWait.reset()
             cachedImg = null
             cachedKey = null
-            // Locked grabs normalize directly from the RGBA ByteBuffer and no longer need the full BGR scratch buffer.
             bgr = ByteArray(0)
             lockedLeftBar = 0
             lockedRightBar = 0
             if (hasFrame && bufW == g.captureW && bufH == g.captureH) {
-                // Same rule as GeometryDetector (all rows), so the bars equal the ones the geometry came from.
                 while (lockedLeftBar < bufW / 2 && columnBlack(lockedLeftBar, null, full = true)) lockedLeftBar++
                 while (lockedRightBar < bufW / 2 && columnBlack(bufW - 1 - lockedRightBar, null, full = true)) {
                     lockedRightBar++
@@ -301,7 +237,6 @@ class CaptureFrameSource : FrameSource {
         }
     }
 
-    /** Forget the geometry so the next grab detects it again (session start, panel hidden). */
     fun resetGeometry() {
         synchronized(lock) {
             lockedKey = null
@@ -319,11 +254,6 @@ class CaptureFrameSource : FrameSource {
         }
     }
 
-    /**
-     * Column [x] of [buf] is black (every channel <= GeometryDetector.BLACK), sampled on every 4th row over all rows
-     * ([full]) or the middle 80 % (heads-up notifications and gesture hints stay out), skipping rows the panel covers
-     * at that column ([skip], capture px). Caller holds [lock].
-     */
     private fun columnBlack(x: Int, skip: IntRect?, full: Boolean = false): Boolean {
         val buf = buf ?: return true
         if (x < 0 || x >= bufW) return true
@@ -341,7 +271,6 @@ class CaptureFrameSource : FrameSource {
         return true
     }
 
-    /** The panel rect in capture px with a small margin (its stroke), or null. */
     private fun panelInCapture(scale: Double): IntRect? {
         val p = panelRect ?: return null
         val m = 4
@@ -349,13 +278,6 @@ class CaptureFrameSource : FrameSource {
             (p.w * scale).toInt() + 2 * m, (p.h * scale).toInt() + 2 * m)
     }
 
-    /**
-     * The held frame is a portrait screen pillarboxed in the landscape capture (the display is portrait: not the
-     * game): the middle column of each side bar such a screen leaves is black over all rows and the portrait screen
-     * between the bars has a picture. A landscape game frame fills the capture, so this is false for it even when the
-     * reported display size is stale; an all-black frame is false too (no frame, not a change). A display too close
-     * to square to leave such bars is judged by [portraitReport] alone. Caller holds [lock] and has a frame.
-     */
     private fun portraitFrame(b: ByteBuffer, portraitReport: Boolean): Boolean {
         val bar = (bufW - (bufH.toLong() * gameH / maxOf(1, gameW)).toInt()) / 2
         if (bar < 8) return portraitReport
@@ -363,8 +285,6 @@ class CaptureFrameSource : FrameSource {
             anyAtLeast(b, bar, 0, bufW - 2 * bar, bufH, ShopLayout.BLACK_MAX)
     }
 
-    /** Hold the newest image as [buf] (closing the previous one); false when there is no frame at all yet.
-     *  Caller holds [lock]. */
     private fun pull(): Boolean {
         val r = reader ?: return false
         frameFresh = false
@@ -387,7 +307,6 @@ class CaptureFrameSource : FrameSource {
         return hasFrame
     }
 
-    /** Read row [y], columns [cx] until [cx] + [cw], of [b] into [row]; returns its length. Caller holds [lock]. */
     private fun readRow(b: ByteBuffer, y: Int, cx: Int, cw: Int): Int {
         val n = (cw - 1) * bufPixelStride + 3
         if (row.size < n) row = ByteArray(n)
@@ -396,7 +315,6 @@ class CaptureFrameSource : FrameSource {
         return n
     }
 
-    /** True when any R, G or B value in the rect is >= [v] (stops at the first one). Caller holds [lock]. */
     private fun anyAtLeast(b: ByteBuffer, cx: Int, cy: Int, cw: Int, ch: Int, v: Int): Boolean {
         if (cw <= 0) return false
         for (y in cy until cy + ch) {
@@ -411,10 +329,6 @@ class CaptureFrameSource : FrameSource {
         return false
     }
 
-    /**
-     * The rect (cx, cy, cw, ch) of the RGBA plane [b] as a BGR Img backed by the reused [bgr] buffer (only passed to
-     * the detector and the normalizer, never handed out). Caller holds [lock].
-     */
     private fun toBgr(b: ByteBuffer, cx: Int, cy: Int, cw: Int, ch: Int): Img {
         require(cx >= 0 && cy >= 0 && cw >= 0 && ch >= 0 && cx + cw <= bufW && cy + ch <= bufH) {
             "content rect ($cx,$cy,$cw,$ch) outside ${bufW}x$bufH"
@@ -428,9 +342,9 @@ class CaptureFrameSource : FrameSource {
             readRow(b, y, cx, cw)
             var i = 0
             for (x in 0 until cw) {
-                out[o] = row[i + 2]       // B
-                out[o + 1] = row[i + 1]   // G
-                out[o + 2] = row[i]       // R
+                out[o] = row[i + 2]
+                out[o + 1] = row[i + 1]
+                out[o + 2] = row[i]
                 o += 3
                 i += bufPixelStride
             }
@@ -438,7 +352,6 @@ class CaptureFrameSource : FrameSource {
         return Img(cw, ch, 3, out)
     }
 
-    /** Full capture buffer as a standalone BGR Img copy (for error diagnostics). */
     fun rawSnapshot(): Img? = synchronized(lock) {
         val b = buf ?: return null
         if (bufW <= 0 || bufH <= 0) return null
@@ -446,7 +359,6 @@ class CaptureFrameSource : FrameSource {
         Img(src.width, src.height, src.channels, src.data.copyOf())
     }
 
-    /** Last normalized frame delivered to the bot (or null before the first locked frame). */
     fun lastNormFrame(): Img? = synchronized(lock) { cachedImg }
 
     override fun peek(): Img? {
@@ -459,9 +371,6 @@ class CaptureFrameSource : FrameSource {
         val t0 = MonotonicClock.nowMs()
         try {
             stopReason?.let { throw BotError(it) }
-            // The display itself must still have the sides the capture was made for (a missed or late size callback would
-            // otherwise scale taps wrongly); its orientation is not compared (the capture is always landscape). Asked
-            // outside the lock (a binder call).
             val real = realSize?.invoke()
             synchronized(lock) {
                 val relock = relockOnChange && lockedKey != null
@@ -474,11 +383,8 @@ class CaptureFrameSource : FrameSource {
                 }
                 if (!pull()) return null
                 val b = buf ?: return null
-                if (bufW != capW || bufH != capH) return null      // an image of a reader being replaced
+                if (bufW != capW || bufH != capH) return null
                 val scale = bufW.toDouble() / maxOf(1, gameW)
-                // A portrait display (the user left the game): the frame is not the game. Checked on the frame too, so a
-                // stale portrait report never hides the landscape game, and (Idle Forge) a stale pillarboxed frame right
-                // after the game is back is not read as the game.
                 val portraitReport = real != null && real.first < real.second
                 if ((portraitReport || (relock && changedUnderLock)) && portraitFrame(b, portraitReport)) {
                     if (lockedKey == null) {
@@ -487,8 +393,6 @@ class CaptureFrameSource : FrameSource {
                         return null
                     }
                     if (!relock) throw BotError(StopReason.SCREEN_CHANGED, listOf("-"))
-                    // Idle Forge: wait for the landscape game; the locked geometry is used again once it is back. Only a
-                    // portrait report counts towards RELOCK_MS (with a landscape report this is a stale frame).
                     changedUnderLock = true
                     if (portraitReport && relockWait.seen(MonotonicClock.nowMs())) {
                         throw BotError(StopReason.SCREEN_CHANGED, listOf("-"))
@@ -501,10 +405,6 @@ class CaptureFrameSource : FrameSource {
                     g = null
                 }
                 if (relock && changedUnderLock) {
-                    // The display is back to the size the geometry was locked on: use the locked geometry again (not a
-                    // new detection, which the visible panel could change); the bar check below still stops on a flip
-                    // that moved a one-sided bar. Only at the same capture scale: a same-aspect resolution switch gives
-                    // the same capture size at another scale (taps elsewhere, the panel placed for the old one).
                     val lg = lockedGeo
                     if (lg != null && lg.sameCapture(bufW, bufH, scale)) {
                         geo = lg
@@ -514,15 +414,11 @@ class CaptureFrameSource : FrameSource {
                         cachedImg = null
                         cachedKey = null
                     } else {
-                        // another capture size or scale than the locked one (a new resolution): no frame; only a lasting one is a
-                        // real change
                         if (relockWait.seen(MonotonicClock.nowMs())) throw BotError(StopReason.SCREEN_CHANGED, listOf("-"))
                         return null
                     }
                 }
                 if (g == null || lockedKey == null) {
-                    // A black frame (no picture yet) is not converted at all; GeometryDetector repeats this test on
-                    // the BGR frame, where it stops at the first bright pixel.
                     if (!anyAtLeast(b, 0, 0, bufW, bufH, ShopLayout.BLACK_MAX)) return null
                     val full = toBgr(b, 0, 0, bufW, bufH)
                     val d = GeometryDetector.detect(full, scale, wideAnchors, panelInCapture(scale))
@@ -544,8 +440,6 @@ class CaptureFrameSource : FrameSource {
                     geo = d
                     return normalizer.normalize(full, d, needHudAlt)
                 }
-                // Under a locked geometry the bars must still be where they were: the column just inside each bar
-                // that was there at lock time must stay black (a flip to reverse landscape moves a one-sided bar).
                 val skip = panelInCapture(scale)
                 if ((lockedLeftBar > 0 && !columnBlack(lockedLeftBar - 1, skip)) ||
                     (lockedRightBar > 0 && !columnBlack(bufW - lockedRightBar, skip))) {
@@ -554,7 +448,6 @@ class CaptureFrameSource : FrameSource {
                 if (!frameFresh && cachedImg != null && cachedKey == lockedKey) return cachedImg
                 val c = g.content
                 if (!anyAtLeast(b, c.x, c.y, c.w, c.h, ShopLayout.BLACK_MAX)) return null
-                // Normalize directly from the RGBA ByteBuffer to the BGR base frame (and hudAlt when needed).
                 val norm = normalizer.normalizeRgba(b, bufW, bufH, bufRowStride, bufPixelStride, g, needHudAlt)
                 cachedImg = norm
                 cachedKey = lockedKey
@@ -573,10 +466,8 @@ class CaptureFrameSource : FrameSource {
     }
 
     private companion object {
-        /** relockOnChange: another capture size than the locked one for this long (ms) is a real change: stop. */
         const val RELOCK_MS = 3_000L
         const val RELOCK_GAP_MS = 1_000L
-        /** A game picture narrower than the base frame for this long (ms) stops with TOO_SMALL. */
         const val TOO_SMALL_MS = 3_000L
         const val TOO_SMALL_GAP_MS = 1_000L
         const val SLOW_GRAB_MS = 500L

@@ -8,15 +8,9 @@ import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 
-/**
- * The sound when a run finishes or fails: res/raw/done.wav and error.wav, the same files as the PC tools
- * (e7-tools/assets). Played as a notification event; the short system tone is only the fallback when a file cannot
- * be loaded or played. Call on the main thread.
- */
 object SoundAlert {
     private val main = Handler(Looper.getMainLooper())
 
-    /** Players still sounding: a strong reference so none is collected before it ends. */
     private val playing = mutableSetOf<MediaPlayer>()
 
     private val attrs: AudioAttributes = AudioAttributes.Builder()

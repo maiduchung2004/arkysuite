@@ -6,7 +6,7 @@ import os
 import sys
 
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
-if _SHARED not in sys.path:         # forge.py, build_assets.py chạy không qua app.py
+if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
@@ -16,7 +16,6 @@ LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
     **EMU_TEXTS,
-    # ------------------------------------------------------------------ engine (forge.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
@@ -84,7 +83,6 @@ STRINGS = {
     'done_time': {
         'en': 'Ran for {mins} min: stopped.',
         'vi': 'Hết {mins} phút: đã dừng.'},
-    # tên màn hình trong log / lỗi
     'scr_main': {'en': 'forge screen', 'vi': 'màn Rèn'},
     'scr_upgrade': {'en': 'Upgrade panel', 'vi': 'bảng Upgrade'},
     'scr_storage': {'en': 'Storage', 'vi': 'Storage'},
@@ -98,7 +96,6 @@ STRINGS = {
     'scr_covered': {'en': 'unknown popup', 'vi': 'popup lạ'},
     'scr_connection': {'en': 'connection error', 'vi': 'mất kết nối'},
     'scr_unknown': {'en': 'unknown screen', 'vi': 'màn lạ'},
-    # tên nút trong log / lỗi
     'what_storage': {'en': 'the storage box', 'vi': 'ô kho'},
     'what_challenge_popup': {'en': 'Challenge', 'vi': 'Challenge'},
     'what_upgrade_card': {'en': 'an upgrade card', 'vi': 'thẻ nâng cấp'},
@@ -106,7 +103,6 @@ STRINGS = {
     'what_scroll': {'en': 'the card list (to scroll it)', 'vi': 'danh sách thẻ (để cuộn)'},
     'what_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
     'what_request_card': {'en': 'a finished Request card', 'vi': 'thẻ Request đã xong'},
-    # vùng cấm bấm trong lỗi err_forbidden_tap (forge.ZONE_KEYS)
     'zone_back': {'en': 'the back arrow', 'vi': 'mũi tên quay lại'},
     'zone_help': {'en': 'the "?" button', 'vi': 'nút "?"'},
     'zone_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
@@ -117,7 +113,6 @@ STRINGS = {
     'zone_popup_prev': {'en': 'the "<" arrow of Promotion Rewards', 'vi': 'mũi tên "<" của Promotion Rewards'},
     'zone_popup_next': {'en': 'the ">" arrow of Promotion Rewards', 'vi': 'mũi tên ">" của Promotion Rewards'},
     'zone_retry_popup': {'en': 'the Retry button after a lost Challenge', 'vi': 'nút Retry khi thua Challenge'},
-    # việc làm (log lúc bắt đầu)
     'job_sell': {'en': 'sell', 'vi': 'bán đồ'},
     'job_upgrade': {'en': 'upgrade', 'vi': 'nâng cấp'},
     'job_challenge': {'en': 'Challenge', 'vi': 'Challenge'},
@@ -125,7 +120,6 @@ STRINGS = {
     'job_missions': {'en': 'missions', 'vi': 'Mission'},
     'job_requests': {'en': 'requests', 'vi': 'Request'},
     'job_none': {'en': 'nothing (every task is off)', 'vi': 'không có (mọi việc đều tắt)'},
-    # nhật ký
     'log_begin': {
         'en': 'Started: {jobs}. With nothing to do, the tool checks again every {secs} s.',
         'vi': 'Bắt đầu: {jobs}. Không có việc thì kiểm tra lại mỗi {secs} giây.'},
@@ -218,14 +212,12 @@ STRINGS = {
     'log_diag_saved': {
         'en': 'Saved the last {n} screenshots before the error: {folder}',
         'vi': 'Đã lưu {n} ảnh màn hình trước lỗi: {folder}'},
-    # ------------------------------------------------------------------ công tắc việc làm (Settings, app.py dùng)
     'opt_sell': {'en': 'Sell items', 'vi': 'Bán đồ'},
     'opt_upgrade': {'en': 'Buy upgrades', 'vi': 'Mua nâng cấp'},
     'opt_challenge': {'en': 'Challenge', 'vi': 'Challenge'},
     'opt_fever': {'en': 'FEVER', 'vi': 'FEVER'},
     'opt_missions': {'en': 'Claim Missions', 'vi': 'Nhận Mission'},
     'opt_requests': {'en': 'Requests', 'vi': 'Request'},
-    # chú thích khi rê chuột lên công tắc / ô ngưỡng bán (app.TASKS)
     'tip_opt_upgrade': {
         'en': 'Buys every card with an orange arrow until none are left.',
         'vi': 'Mua mọi thẻ có mũi tên cam tới khi hết.'},
@@ -246,9 +238,6 @@ STRINGS = {
         'en': 'Empty or 0: sell only when the storage is full.',
         'vi': 'Để trống hoặc 0: chỉ bán khi kho đầy.'},
 
-    # ------------------------------------------------------------------ giao diện (app.py)
-    # mục Game: Steam / Giả lập (các chuỗi Giả lập dùng chung từ shared/emu_source.py; win_*, err_no_window,
-    # err_many_windows chỉ dùng cho Steam)
     'sec_game': {'en': 'Game', 'vi': 'Game'},
     'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
     'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
@@ -261,7 +250,6 @@ STRINGS = {
     'err_many_windows': {
         'en': '{n} Epic Seven windows are open: the tool cannot tell which one to control. Close the others first.',
         'vi': 'Đang mở {n} cửa sổ Epic Seven: tool không biết điều khiển cửa sổ nào. Hãy đóng bớt, chỉ để một cửa sổ.'},
-    # 3 câu riêng nhắc mở màn sự kiện (thay chữ chung của shared/emu_source.py)
     'msg_enable_adb': {
         'en': 'BlueStacks only picks up this change when it starts.\n\nPress OK, then close BlueStacks (the X at the top '
               "right). Once BlueStacks has closed, the tool turns ADB on. Then open BlueStacks again, open the Artena's "
@@ -278,7 +266,6 @@ STRINGS = {
         'en': "Epic Seven is not open in the emulator ({name}). Open the Artena's Idle Forge event screen, then try "
               'again.',
         'vi': "Epic Seven chưa mở trong giả lập ({name}). Mở màn sự kiện Artena's Idle Forge rồi bấm lại."},
-    # mục Việc cần làm / Giới hạn
     'sec_tasks': {'en': 'Tasks', 'vi': 'Việc cần làm'},
     'sec_limits': {'en': 'Limits', 'vi': 'Giới hạn'},
     'lbl_check_every': {'en': 'Check every (seconds)', 'vi': 'Kiểm tra mỗi (giây)'},
@@ -292,7 +279,6 @@ STRINGS = {
         'en': 'The tool stops by itself after this many minutes. Leave it blank to run until you click Stop.',
         'vi': 'Tool tự dừng sau ngần ấy phút. Để trống thì chạy đến khi bấm Dừng.'},
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
-    # nút
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
     'btn_stop_plain': {'en': 'Stop', 'vi': 'Dừng'},
@@ -300,7 +286,6 @@ STRINGS = {
     'btn_stop_now_plain': {'en': 'Stop now', 'vi': 'Dừng ngay'},
     'btn_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'btn_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
-    # thẻ số, dòng dưới thanh tiến độ, thanh theo dõi nhỏ
     'card_sold': {'en': 'Sold', 'vi': 'Đã bán'},
     'card_upgrades': {'en': 'Upgrades', 'vi': 'Nâng cấp'},
     'card_fevers': {'en': 'FEVER', 'vi': 'FEVER'},
@@ -316,7 +301,6 @@ STRINGS = {
     'tip_expand': {'en': 'Show the full window again', 'vi': 'Mở lại cửa sổ đầy đủ'},
     'tip_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'tip_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
-    # trạng thái
     'st_idle': {'en': 'Not started', 'vi': 'Chưa chạy'},
     'st_running': {'en': 'Running', 'vi': 'Đang chạy'},
     'st_stopping': {'en': 'Stopping...', 'vi': 'Đang dừng...'},
@@ -324,7 +308,6 @@ STRINGS = {
     'st_paused': {'en': 'Paused', 'vi': 'Đang tạm dừng'},
     'st_waiting': {'en': 'Waiting', 'vi': 'Đang chờ'},
     'st_done': {'en': 'Finished', 'vi': 'Đã xong'},
-    # lý do của nhãn "Đang chờ" (nhãn chỉ 1-2 chữ), hiện ở dòng dưới thanh tiến độ
     'prog_game_minimized': {'en': 'The game is minimized.', 'vi': 'Game đang bị thu nhỏ.'},
     'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
@@ -344,7 +327,6 @@ STRINGS = {
     'err_other_tool': {'en': '{name} is running. Stop it first: two tools tapping the game at once would clash.',
                        'vi': '{name} đang chạy. Hãy dừng nó trước: hai tool cùng bấm vào game sẽ loạn.'},
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
-    # cửa sổ game: cỡ, ghim
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
     'size_auto': {
         'en': 'The game window was {cw} × {ch} (not 16:9 or too small) - resized it to {w} × {h}.',
@@ -361,7 +343,6 @@ STRINGS = {
     'size_fail_other': {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
-    # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
@@ -388,7 +369,6 @@ STRINGS = {
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
               'điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
               'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
-    # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},
@@ -412,7 +392,7 @@ STRINGS = {
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
 }
 
-from lang import Lang  # noqa: E402  (bộ máy chữ chung: shared/lang.py)
+from lang import Lang  # noqa: E402
 
 _lang = Lang(STRINGS, LANGUAGES)
 t, set_language, get_language = _lang.t, _lang.set_language, _lang.get_language

@@ -6,22 +6,10 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * cv2.resize(..., INTER_AREA), written down from OpenCV's documented behaviour (SPEC.md 1.3). The parity data in
- * parity/synthetic.json and the local fixtures are the ground truth.
- */
 object Resize {
 
-    /**
-     * cv2.resize(src, (dw, dh), INTER_AREA) for uint8, ONLY when sw >= dw and sh >= dh (downscale; the capture path).
-     * Same size -> copy. Integer factors -> box average. Otherwise the area weight table.
-     */
     fun areaU8(src: Img, dw: Int, dh: Int): Img = areaU8(src, 0, 0, src.width, src.height, dw, dh)
 
-    /**
-     * [areaU8] of the sub-rectangle (x0, y0, sw, sh) of [src], without copying it first. [rows]: only the first rows
-     * of the dw x dh result (the same pixels, a dw x rows image), for a band without resizing the whole rectangle.
-     */
     fun areaU8(src: Img, x0: Int, y0: Int, sw: Int, sh: Int, dw: Int, dh: Int, rows: Int = dh): Img {
         require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
         require(rows in 1..dh) { "bad rows $rows of $dh" }
@@ -47,7 +35,6 @@ object Resize {
         val yt = areaTable(sh, dh, scaleY)
         val out = ByteArray(dw * rows * cn)
         val sum = FloatArray(dw * cn)
-        // horizontal pass of one source row, cached: neighbouring destination rows share their boundary source row
         var bufA = FloatArray(dw * cn)
         var rowA = -1
         var bufB = FloatArray(dw * cn)
@@ -55,7 +42,6 @@ object Resize {
         fun hrow(sy: Int): FloatArray {
             if (sy == rowA) return bufA
             if (sy == rowB) return bufB
-            // evict the older one (rows come in ascending order)
             val t = bufA; bufA = bufB; rowA = rowB; bufB = t; rowB = sy
             val buf = bufB
             java.util.Arrays.fill(buf, 0f)
@@ -88,11 +74,6 @@ object Resize {
         return Img(dw, rows, cn, out)
     }
 
-    /**
-     * Fused RGBA ByteBuffer (rowStride, pixelStride >= 3) -> BGR sub-rectangle (x0, y0, sw, sh) downscaled to
-     * (dw, dh) with INTER_AREA, returning only the first [rows] rows. Bit-identical to converting the rectangle
-     * from RGBA to BGR and calling [areaU8] on it, without allocating or copying a full-resolution BGR buffer.
-     */
     fun areaRgbaToBgrU8(
         buf: java.nio.ByteBuffer,
         rowStride: Int,
@@ -120,9 +101,9 @@ object Resize {
                 var i = 0
                 var o = y * dw * 3
                 for (x in 0 until dw) {
-                    out[o] = tmp[i + 2]       // B
-                    out[o + 1] = tmp[i + 1]   // G
-                    out[o + 2] = tmp[i]       // R
+                    out[o] = tmp[i + 2]
+                    out[o + 1] = tmp[i + 1]
+                    out[o + 2] = tmp[i]
                     o += 3
                     i += pixelStride
                 }
@@ -218,9 +199,9 @@ object Resize {
                 for (k in xt.start[dx] until xt.start[dx + 1]) {
                     val a = xt.alpha[k]
                     val si = xt.si[k] * pixelStride
-                    dst[di] += (tmp[si + 2].toInt() and 0xFF) * a       // B
-                    dst[di + 1] += (tmp[si + 1].toInt() and 0xFF) * a   // G
-                    dst[di + 2] += (tmp[si].toInt() and 0xFF) * a       // R
+                    dst[di] += (tmp[si + 2].toInt() and 0xFF) * a
+                    dst[di + 1] += (tmp[si + 1].toInt() and 0xFF) * a
+                    dst[di + 2] += (tmp[si].toInt() and 0xFF) * a
                 }
             }
             return dst
@@ -243,10 +224,6 @@ object Resize {
         return Img(dw, rows, 3, out)
     }
 
-    /**
-     * cv2.resize(src, (dw, dh), INTER_AREA) for float32, all cases: area table when both axes shrink (or keep),
-     * else OpenCV's linear path with "area" coefficients (horizontal pass first, then vertical, in float).
-     */
     fun areaF32(src: FImg, dw: Int, dh: Int): FImg {
         require(dw > 0 && dh > 0) { "bad size ${dw}x$dh" }
         val sw = src.width
@@ -299,7 +276,6 @@ object Resize {
             }
             return FImg(dw, dh, out)
         }
-        // Linear path with area coefficients (at least one axis enlarges).
         val xs = IntArray(dw)
         val xf = FloatArray(dw)
         for (dx in 0 until dw) {
@@ -322,7 +298,6 @@ object Resize {
             ys[dy] = sy
             yf[dy] = fy
         }
-        // horizontal pass on every source row
         val hrows = FloatArray(sh * dw)
         for (y in 0 until sh) {
             val ro = y * sw
@@ -345,17 +320,11 @@ object Resize {
         return FImg(dw, dh, out)
     }
 
-    // ---------------------------------------------------------------------------------------------------------------
 
-    private const val EPS = 2.220446049250313e-16   // DBL_EPSILON
+    private const val EPS = 2.220446049250313e-16
 
-    /** Weight table, grouped by destination index: entries start[d] until start[d+1]. Immutable once built. */
     private class AreaTab(val start: IntArray, val si: IntArray, val alpha: FloatArray)
 
-    /**
-     * Built tables by (n, dn): the capture path resizes the same sizes every frame. The scale is a pure function of
-     * (n, dn), so a cached table equals a fresh one. Bounded: cleared when it grows past [TAB_CACHE_MAX] sizes.
-     */
     private val tabCache = java.util.concurrent.ConcurrentHashMap<Long, AreaTab>()
     private const val TAB_CACHE_MAX = 64
 
@@ -368,7 +337,6 @@ object Resize {
 
     private fun buildAreaTable(n: Int, dn: Int, scale: Double): AreaTab {
         val start = IntArray(dn + 1)
-        // per destination: at most floor(scale) whole cells plus two partial ones (+1 slack for float rounding)
         val cap = dn * (floor(scale).toInt() + 3)
         val si = IntArray(cap)
         val al = FloatArray(cap)
@@ -396,8 +364,6 @@ object Resize {
         return AreaTab(start, si.copyOf(k), al.copyOf(k))
     }
 
-    /** Integer-factor box mean (OpenCV resizeAreaFast) of the sub-rectangle at ([x0], [y0]) of [src], without copying
-     *  it first. 2x2 on uint8 rounds half up like its SIMD path. */
     private fun boxU8(src: Img, x0: Int, y0: Int, dw: Int, dh: Int, fx: Int, fy: Int): Img {
         val cn = src.channels
         val sw = src.width
@@ -436,7 +402,6 @@ object Resize {
         return Img(dw, dh, cn, out)
     }
 
-    /** saturate_cast<uchar>(float): round to nearest, ties to even (cvRound), clamp 0..255. */
     private fun satU8(v: Float): Byte {
         val r = Math.rint(v.toDouble()).toInt()
         return (if (r < 0) 0 else if (r > 255) 255 else r).toByte()

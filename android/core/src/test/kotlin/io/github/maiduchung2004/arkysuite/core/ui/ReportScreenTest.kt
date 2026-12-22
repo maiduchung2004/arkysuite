@@ -6,8 +6,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Report a problem / Send feedback sent in the app (specs/SPEC_FEEDBACK.md, 20/12): the dialog's words match the
- *  spec in both languages, the email way is gone (strings, code, manifest <queries>), and a debug build never sends. */
 class ReportScreenTest {
     private val res = File("../app/src/main/res")
     private val src = File("../app/src/main/kotlin/io/github/maiduchung2004/arkysuite")
@@ -18,7 +16,6 @@ class ReportScreenTest {
         return entry.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
     }
 
-    /** key -> (EN, VI), as in the spec's tables ({placeholders} as Android format arguments). */
     private val spec = mapOf(
         "tab_report_problem" to ("Report a problem" to "Báo lỗi"),
         "tab_send_feedback" to ("Send feedback" to "Góp ý"),
@@ -113,7 +110,6 @@ class ReportScreenTest {
 
     @Test
     fun releaseVersionIsWhatTheWorkerTakes() {
-        // the Worker answers 400 to any version not like 1.9.0 (SPEC_FEEDBACK.md §2), so every report would fail
         val gradle = File("../app/build.gradle.kts").readText()
         val name = requireNotNull(Regex("""versionName\s*=\s*"([^"]+)"""").find(gradle)) { "no versionName" }.groupValues[1]
         assertTrue(Regex("""^\d{1,5}\.\d{1,5}\.\d{1,5}$""").matches(name), "versionName $name")

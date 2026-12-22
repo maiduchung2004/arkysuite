@@ -22,8 +22,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The in-app report contract (specs/SPEC_FEEDBACK.md §2): payload, limits, answer -> error line, and the sender
- *  against a fake server on 127.0.0.1 (never the live Worker). */
 class FeedbackCoreTest {
     private val id = "K7P2-9QXD"
     private val token = "ab".repeat(32)
@@ -35,7 +33,6 @@ class FeedbackCoreTest {
 
     private fun parse(json: String) = MiniJson.parse(json) as Map<*, *>
 
-    // ------------------------------------------------------------------ payload
     @Test
     fun bugPayloadHasExactlyTheContractFields() {
         val p = parse(FeedbackCore.payload(report(summary = "  Stops  ", contact = " me@x.y "), hasFile = true))
@@ -80,7 +77,6 @@ class FeedbackCoreTest {
 
     @Test
     fun bodyFitsIn32KbAndDetailsShortenedFirst() {
-        // 4000 Vietnamese letters + 4000-char details + full summary/contact fit in 32768 bytes without cutting
         val viText = "ệ".repeat(4000)
         val viDetails = "đ".repeat(4000)
         val fullJson = FeedbackCore.payload(
@@ -91,7 +87,6 @@ class FeedbackCoreTest {
         val full = parse(fullJson)
         assertEquals(viText, full["text"], "4000 Vietnamese chars are sent uncut")
         assertEquals(viDetails, full["details"], "full details are sent uncut")
-        // Over 32768 bytes (\u0001 encodes as 6 bytes each -> 48000 bytes): details are shortened first, text stays intact
         val ctrlJson = FeedbackCore.payload(report(text = "\u0001".repeat(4000), details = "\u0001".repeat(4000)), false)
         assertTrue(ctrlJson.toByteArray(Charsets.UTF_8).size <= FeedbackCore.BODY_MAX)
         val p = parse(ctrlJson)
@@ -99,7 +94,6 @@ class FeedbackCoreTest {
         assertTrue((p["details"] as String).length in 1000 until 4000)
     }
 
-    // ------------------------------------------------------------------ small rules
     @Test
     fun requiredFields() {
         assertEquals(FeedbackCore.Missing.SUMMARY, FeedbackCore.missing(Kind.BUG, "  ", "text"))
@@ -154,10 +148,8 @@ class FeedbackCoreTest {
         assertNotNull(sr)
     }
 
-    // ------------------------------------------------------------------ sender against a fake server
     private class Req(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray)
 
-    /** Answers each request with the next scripted (status, body) for its method; records every request. */
     private inner class Fake {
         val requests: MutableList<Req> = Collections.synchronizedList(mutableListOf())
         val posts = ArrayDeque<Pair<Int, String>>()
@@ -310,7 +302,6 @@ class FeedbackCoreTest {
         val s = sender(f)
         val z = zip()
         assertEquals(Result.Failed(Failure.TooBig(z.length())), s.send(report(), z))
-        // the text is in: the file unticked, Send again needs nothing more
         assertEquals(Result.Sent(id), s.send(report(), null))
         assertEquals(listOf("POST", "PUT"), f.requests.map { it.method })
     }
@@ -326,7 +317,7 @@ class FeedbackCoreTest {
 
     @Test
     fun noServerIsNoConnection() {
-        val port = ServerSocket(0).use { it.localPort }     // closed again: nothing listens there
+        val port = ServerSocket(0).use { it.localPort }
         val s = FeedbackSender("http://127.0.0.1:$port", "Arkysuite-Android/test", 2_000, 2_000)
         assertEquals(Result.Failed(Failure.NoConnection), s.send(report(), null))
     }

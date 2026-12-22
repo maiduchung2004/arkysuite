@@ -8,12 +8,6 @@ import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.obj
 import org.junit.Test
 
-/**
- * Benchmark, not a pass/fail test: measures the time of one full shop read on this JVM (isShop, covered, both
- * popups, connection error, readResources, listPosition, findItem for all three items), in both NCC modes, plus
- * geometry detect + normalize of a 2400 x 1080 capture. Runs only with `gradlew :core:test -Pbench` (and the local
- * fixtures); the normal test run leaves it out (core/build.gradle.kts). Restores Ncc.exact and Ncc.parallel afterwards.
- */
 class ShopReadTimingTest {
     private fun fullRead(v: RealShopVision, img: Img): Int {
         var n = 0
@@ -40,12 +34,11 @@ class ShopReadTimingTest {
         try {
             for (exact in listOf(true, false)) {
                 Ncc.exact = exact
-                repeat(2) { shops.take(10).forEach { fullRead(v, it) } }     // JIT warm-up
+                repeat(2) { shops.take(10).forEach { fullRead(v, it) } }
                 val t0 = System.nanoTime()
                 var sink = 0
                 for (img in shops) sink += fullRead(v, img)
                 val ms = (System.nanoTime() - t0) / 1e6 / shops.size
-                // find_item for 3 items and isShop alone (the SPEC budgets)
                 val t1 = System.nanoTime()
                 for (img in shops) for (item in Item.entries) sink += v.findItem(img, item).size
                 val fi = (System.nanoTime() - t1) / 1e6 / shops.size

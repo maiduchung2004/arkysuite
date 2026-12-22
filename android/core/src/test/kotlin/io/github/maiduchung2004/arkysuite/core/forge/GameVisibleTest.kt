@@ -8,11 +8,6 @@ import org.junit.Test
 import java.io.File
 import kotlin.random.Random
 
-/**
- * RealForgeVision.gameVisible (reopening a gate shut by a late window event, SPEC 5.5): never true on frames that are
- * not the forge, true on the forge screens, and [ForgeVision.layout] never changes. The calib part is LOCAL ONLY
- * (skipped when idle-forge/calib is missing).
- */
 class GameVisibleTest {
 
     private fun noise(w: Int, seed: Int): Img {
@@ -40,14 +35,13 @@ class GameVisibleTest {
     @Test
     fun calibPhone_forgeScreens_true_layoutKept() {
         val dir = ForgeCalib.orSkip()
-        // the phone frames at 2400 x 1080 (calib_sets.json 'phone_visible')
         val names = ForgeCalib.set("phone_visible").filter { File(dir, "${ForgeCalib.REG}/$it").isFile }
         assertTrue(names.isNotEmpty())
         for (n in names) {
             val img = ForgeCalib.base(ForgeCalib.reg(n))
             val v = RealForgeVision(ForgeAssets.shared)
             assertTrue(n, v.gameVisible(img))
-            assertEquals(n, ForgeLayout.PC, v.layout)       // before the lock: the provisional look leaves no trace
+            assertEquals(n, ForgeLayout.PC, v.layout)
             if (v.lock(img) is ForgeLock.Locked) {
                 val l = v.layout
                 assertTrue(n, v.gameVisible(img))

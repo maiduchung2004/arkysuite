@@ -25,7 +25,7 @@ class LastingTest {
         val l = Lasting(3_000, 1_000)
         assertFalse(l.seen(0))
         assertFalse(l.seen(800))
-        assertFalse(l.seen(2_500))      // more than 1 s after the last bad frame: counts from here
+        assertFalse(l.seen(2_500))
         assertFalse(l.seen(3_400))
         assertFalse(l.seen(4_300))
         assertFalse(l.seen(5_200))

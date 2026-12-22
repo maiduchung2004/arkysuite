@@ -1,7 +1,7 @@
 """GameWindow.capture() (shared/steam_window.py): phần xử lý sau PrintWindow (cắt vùng game, bỏ kênh alpha, chặn khung
 đen, đổi về khung chuẩn) phải cho ra đúng từng điểm ảnh như cách cũ (view [..., :3] rồi resize), trên khung BGRA giả
 (không đụng cửa sổ game)."""
-from _common import report  # noqa: I001  (_common trước tiên: chặn adb thật)
+from _common import report  # noqa: I001
 import steam_window  # noqa: E402
 
 import cv2  # noqa: E402

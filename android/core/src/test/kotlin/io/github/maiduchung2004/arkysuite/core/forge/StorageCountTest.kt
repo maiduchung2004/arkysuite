@@ -13,12 +13,6 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.abs
 
-/**
- * [StorageCount] against forge.py on generated data (no game frames; committed parity/forge_synthetic.json from
- * `export_forge.py synthetic`): cv2.getGaussianKernel(3, 0.8), cv2.GaussianBlur of a float window, forge._ncc, and
- * storage lines built from the digit samples, read by forge.read_storage_count (PC and wide frames, and lines that
- * must not read). The calib frames: ForgeDigitsParityTest (local only).
- */
 class StorageCountTest {
 
     @Suppress("UNCHECKED_CAST")
@@ -87,7 +81,6 @@ class StorageCountTest {
             val got = StorageCount.read(img, r, samples)?.toList()
             assertEquals("line '${e["text"]}' at width $w", want, got)
             if (got != null) read++
-            // the same through RealForgeVision on that layout
             assertEquals(want, RealForgeVision(ForgeAssets.shared, layout).storageCount(img)?.toList())
         }
         assertTrue("too few lines read: $read", read >= 6)
@@ -100,7 +93,6 @@ class StorageCountTest {
         val h = ForgeLayout.PC_H
         val blank = Img(w, h, 3, ByteArray(w * h * 3) { 230.toByte() })
         assertNull(StorageCount.read(blank, ForgeLayout.PC.STORAGE_COUNT_REGION, samples))
-        // one wide dark bar (joined characters / covered line): wider than MAX_W
         val d = blank.data.copyOf()
         val r = ForgeLayout.PC.STORAGE_COUNT_REGION
         for (y in r.y0 + 5 until r.y0 + 20) for (x in r.x0 + 10 until r.x0 + 30) d[(y * w + x) * 3 + 1] = 20
@@ -120,10 +112,9 @@ class StorageCountTest {
         val w = 20
         val h = 28
         val ink = FloatArray(w * h) { it.toFloat() }
-        // centre (3 + 6) // 2 = 4 -> x = 4 - 5 = -1: outside
         assertNull(StorageCount.window(w, h, ink, 3, 6, 0, 0))
-        val win = StorageCount.window(w, h, ink, 5, 8, 0, 0)!!    // centre 6 -> x 1
+        val win = StorageCount.window(w, h, ink, 5, 8, 0, 0)!!
         assertEquals(ink[3 * w + 1], win[0], 0f)
-        assertNull(StorageCount.window(w, h, ink, 5, 8, 0, 6))   // rows 9..29 > 28
+        assertNull(StorageCount.window(w, h, ink, 5, 8, 0, 6))
     }
 }

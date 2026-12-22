@@ -9,14 +9,6 @@ import org.junit.Test
 import java.io.File
 import kotlin.math.abs
 
-/**
- * The Request dots (RealForgeVision.requestDot / requestCardDots) on the local phone calib frames (LOCAL ONLY: skipped
- * without idle-forge/calib/regressions):
- *  - the forge main screen with the orange dot on the Request button (the Upgrade "N" badge, orange too, is not it);
- *  - the Request popup (Daily Delivery): 5 finished cards, the list scrolled with 4 finished cards and one 0/5, and
- *    the claimed state (4 "Complete" stamps and one 0/5, no dot).
- * Plus a synthetic frame (always runs): an orange dot counts, the same dot with a white "N" letter does not.
- */
 class ForgeRequestVisionTest {
 
     private fun frame(rel: String): Img {
@@ -37,10 +29,8 @@ class ForgeRequestVisionTest {
         assertEquals(53, l.col)
         assertEquals(ForgeScreen.MAIN, v.screen(img))
         assertTrue(v.requestDot(img))
-        // the Upgrade badge area holds no dot-orange pixel worth a dot
         val b = l.UPGRADE_BADGE_BOX
         assertTrue(RealForgeVision.requestOrangeCount(img.crop(b.x0, b.y0, b.x1, b.y1)) < ForgeLayout.REQUEST_DOT_MIN)
-        // without the dot (painted over with a pixel next to the box) the button reads as nothing to claim
         val r = l.REQUEST_DOT_BOX
         val bare = Img(img.width, img.height, img.channels, img.data.copyOf())
         val src = ((r.y0 - 2) * img.width + r.x0 - 2) * 3
@@ -62,10 +52,10 @@ class ForgeRequestVisionTest {
         val cx = (r.x0 + r.x1) / 2
         val cy = (r.y0 + r.y1) / 2
         for (y in r.y0 until r.y1) for (x in r.x0 until r.x1) {
-            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= 36) paint(x, y, 42, 96, 208)   // main-screen dot colour
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= 36) paint(x, y, 42, 96, 208)
         }
         assertTrue(v.requestDot(img))
-        for (y in cy - 3..cy + 3) {                     // a white "N": two strokes and the diagonal
+        for (y in cy - 3..cy + 3) {
             paint(cx - 2, y, 255, 255, 255); paint(cx + 2, y, 255, 255, 255); paint(cx + (y - cy) / 2, y, 255, 255, 255)
         }
         assertFalse(v.requestDot(img))
@@ -78,7 +68,6 @@ class ForgeRequestVisionTest {
         assertEquals(ForgeScreen.REQUEST, v.popup(done))
         val dots = v.requestCardDots(done)
         assertEquals("$dots", 5, dots.size)
-        // the dots sit at card centre - 22: unscrolled centres 182, 341, 499, 657, 816 (+c)
         for ((i, cx) in listOf(182, 341, 499, 657, 816).withIndex()) {
             assertTrue("$dots card $i", abs(dots[i] + ForgeLayout.REQUEST_CARD_DX - (cx + phone.c)) <= 4)
         }
@@ -90,7 +79,6 @@ class ForgeRequestVisionTest {
         val v = RealForgeVision(ForgeAssets.shared, phone)
         val done = frame(ForgeCalib.reg("request_daily_done_2400x1080.png"))
         assertTrue(v.requestDailyTab(done))
-        // swap the tab backgrounds: Special Delivery selected (white), Daily Delivery not (beige)
         val img = Img(done.width, done.height, done.channels, done.data.copyOf())
         fun fill(r: io.github.maiduchung2004.arkysuite.core.vision.Rect, b: Int, g: Int, rr: Int) {
             for (y in r.y0 until r.y1) for (x in r.x0 until r.x1) {
@@ -124,13 +112,10 @@ class ForgeRequestVisionTest {
 
     @Test
     fun popup_leftmostComplete_onlyWhenEveryCardIsClaimed() {
-        // phone: the leftmost card is finished (dot), unfinished 0/5 after the claim (cards 2-4 "Complete"), or the list
-        // is scrolled -> no
         val v = RealForgeVision(ForgeAssets.shared, phone)
         for (name in listOf("request_daily_done", "request_daily_claimed", "request_daily_scrolled")) {
             assertFalse(name, v.requestLeftmostComplete(frame(ForgeCalib.reg("${name}_2400x1080.png"))))
         }
-        // PC u08 / u10 (old 966 x 543 frames): every card "Complete" -> yes
         val pc = RealForgeVision(ForgeAssets.shared)
         for (name in listOf("request_daily_all_complete", "request_daily_all_complete_2")) {
             assertTrue(name, pc.requestLeftmostComplete(frame(ForgeCalib.reg("${name}_966x543.png"))))
@@ -139,9 +124,6 @@ class ForgeRequestVisionTest {
 
     @Test
     fun popup_leftmostComplete_syntheticPlacement() {
-        // the template pasted on a plain popup: cards 1-4 (base x 141, +159, +317, +475) count; card 1 alone (a claimed
-        // card stamped in place next to an unfinished one), cards 1-3, cards 2-4, card 2 alone or a list scrolled 30 px
-        // do not, nor the same stamps darkened under a dialog
         val t = ForgeAssets.shared["request_complete"]
         val all = listOf(141, 300, 458, 616)
         fun popup(xs: List<Int>, dim: Boolean = false): Img {
@@ -152,7 +134,7 @@ class ForgeRequestVisionTest {
                     img.data[i] = b.toByte(); img.data[i + 1] = g.toByte(); img.data[i + 2] = rr.toByte()
                 }
             }
-            fill(ForgeLayout.PC.REQUEST_DAILY_PATCH, 247, 247, 247)     // Daily Delivery selected
+            fill(ForgeLayout.PC.REQUEST_DAILY_PATCH, 247, 247, 247)
             fill(ForgeLayout.PC.REQUEST_SPECIAL_PATCH, 233, 243, 247)
             for (x in xs) for (y in 0 until t.height) for (xx in 0 until t.width) for (ch in 0 until 3) {
                 img.data[((259 + y) * img.width + x + xx) * 3 + ch] = t.data[(y * t.width + xx) * 3 + ch]
@@ -174,9 +156,6 @@ class ForgeRequestVisionTest {
 
     @Test
     fun popup_rewardBannerOverTheTab_stillRequestByTheFooter_tabHidden() {
-        // "Tap to close." with the Daily Delivery tab and / or the footer line pasted on a plain frame (PC and phone
-        // layouts): the tab or the footer makes the Request popup; only the tab makes requestTab (the reward banner
-        // over the tabs, real run 13/12); neither -> no known popup; the same darkened under a dialog -> none
         for (l in listOf(ForgeLayout.PC, phone)) {
             fun popup(tab: Boolean, footer: Boolean, dim: Boolean = false): Img {
                 val img = Img(l.baseW, ForgeLayout.PC_H, 3, ByteArray(l.baseW * ForgeLayout.PC_H * 3) { 200.toByte() })
@@ -206,7 +185,6 @@ class ForgeRequestVisionTest {
 
     @Test
     fun pcMainScreen_withoutDot() {
-        // the PC lock basis frame shows no dot on the Request button
         val img = frame(ForgeCalib.reg("main_966x543.png"))
         val v = RealForgeVision(ForgeAssets.shared)
         assertTrue(v.lock(img) is ForgeLock.Locked)

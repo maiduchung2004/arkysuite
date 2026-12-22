@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** SPEC.md 6.1.1: every resource loads, md5s equal manifest.json (checked inside load()), shapes are right. */
 class AssetsTest {
     @Test
     fun loadsAndMatchesManifest() {

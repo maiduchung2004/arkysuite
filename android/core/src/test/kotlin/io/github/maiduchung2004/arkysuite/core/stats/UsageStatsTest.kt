@@ -71,7 +71,6 @@ class UsageStatsTest {
     fun enableGeneratesUuidV4AndExactFiveFieldJson() {
         val store = MemoryStore()
         val captured = mutableListOf<String>()
-        // 2026-12-19 17:30:00 UTC == 2026-12-20 00:30:00 UTC+7
         val now = 1797701400_000L
         assertEquals("2026-12-20", UsageStatsCore.dayVn(now))
 
@@ -182,7 +181,6 @@ class UsageStatsTest {
         assertFalse(client.record("secret-shop", queuedAt, queuedGen))
         assertEquals(0, calls)
         assertTrue(store.sentKeys.isEmpty())
-        // a task queued after the switch came back on is sent
         assertTrue(client.record("secret-shop", queuedAt, client.generation()))
         assertEquals(1, calls)
     }
@@ -221,7 +219,6 @@ class UsageStatsTest {
         val store = MemoryStore()
         val bodies = mutableListOf<String>()
         var ok = false
-        // 2026-12-19 23:59:30 UTC+7; the task runs one minute later, on 2026-12-20 (UTC+7)
         val queuedAt = 1797699570_000L
         var runAt = queuedAt + 60_000L
         assertEquals("2026-12-19", UsageStatsCore.dayVn(queuedAt))
@@ -240,7 +237,6 @@ class UsageStatsTest {
         assertEquals("2026-12-19", store.failedDay)
         assertEquals(queuedAt, store.failedTimes["auto-repeat-battle|android"])
 
-        // the next day's first milestone is not held back by the failure of the day before
         ok = true
         runAt += 1_000L
         assertTrue(client.record("auto-repeat-battle", runAt, client.generation()))
@@ -256,8 +252,6 @@ class UsageStatsTest {
         }
     }
 
-    /** Idle Forge looks at the milestone at most once per 15 min and reports each time it holds (the client dedups
-     *  per day), so a send that failed is tried again later in the same run. */
     @Test
     fun idleForgeReportsAtMostOncePer15Min() {
         fun runForge(countFrom: Long): Pair<List<Long>, StopReason> {
@@ -276,13 +270,11 @@ class UsageStatsTest {
         val every = IdleForgeBot.ACTIVITY_EVERY
         assertEquals(UsageStatsCore.RETRY_COOLDOWN_MS, every)
 
-        // storage readable from the start: at 0, 15 and 30 min
         val (steady, r1) = runForge(0L)
         assertEquals(StopReason.FORGE_TIME_UP, r1)
         assertEquals(3, steady.size, steady.toString())
         for (i in 1 until steady.size) assertTrue(steady[i] - steady[i - 1] >= every, steady.toString())
 
-        // storage unreadable for the first minute: reported as soon as it is readable (like forge.py), then every 15 min
         val (late, r2) = runForge(60_000L)
         assertEquals(StopReason.FORGE_TIME_UP, r2)
         assertTrue(late.isNotEmpty() && late[0] >= 60_000L && late[0] < every, late.toString())

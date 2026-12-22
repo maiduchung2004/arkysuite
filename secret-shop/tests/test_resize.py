@@ -13,7 +13,7 @@ from _common import e7bot, report
 
 def main():
     root = tk.Tk()
-    root.geometry('800x450+20000+20000')         # đặt ngoài màn hình: tool phải kéo vào trong
+    root.geometry('800x450+20000+20000')
     root.update()
     win = e7bot.GameWindow()
     win.hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
@@ -44,11 +44,10 @@ def main():
             results.append((f'ghim lên trên cùng = {on}', ok and win.is_topmost() == on, f'is_topmost={win.is_topmost()}'))
         err = win.set_client_size(20000, 12000)
         results.append(('quá lớn so với màn hình -> báo lỗi', err == 'size_fail_too_big', f'lỗi={err}'))
-        # màn hình nhỏ (giả lập vùng làm việc 1366x728 / 1280x760 / 1024x728): tự dùng cỡ 16:9 lớn nhất vừa màn hình
         real_info = win32api.GetMonitorInfo
         left, top, right, bottom = win32gui.GetWindowRect(win.hwnd)
         _, _, cw, ch = win32gui.GetClientRect(win.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch       # viền + thanh tiêu đề (16x39 ở 100%)
+        fw, fh = right - left - cw, bottom - top - ch
 
         def biggest(ww, wh):
             fit = min(ww - fw, (wh - fh) * 16 // 9)

@@ -34,12 +34,6 @@ def main():
         individual = tuple(v.read_resource(img, which, expected) for which, expected in enumerate(want))
         results.append((f'khung lỗi {path[-1]}: đọc riêng từng tài nguyên', individual == want, str(individual)))
 
-    # 17/11, cửa sổ 1024px: dấu "+" trắng trên icon Skystone sát con số bị bộ đọc 2 khớp nhầm thành "1" ("119,844").
-    # Ảnh này lưu ở khung cũ 966x543; thu về khung chuẩn 960x540 là thu nhỏ lần hai, nét số "1" mảnh tối dưới ngưỡng
-    # nên không còn đọc được: chỉ được không đọc, không bao giờ ra 119,844. Dấu "+" cũng nằm sát số Skystone trên ảnh
-    # chụp gốc 12/12 (4 cỡ cửa sổ, và cửa sổ 1024px mô phỏng từ ảnh 1920x1080): ở đó phải đọc đúng 19,065.
-    # TODO(base960): kiểm tra tạm, nới từ "đúng 19,844" -> chụp gốc một khung 1024x576 có dấu "+" cạnh số Skystone ở
-    # lần chạy thật được duyệt tới (calib/, AGENTS.md 5.6) rồi đòi đọc đúng chính xác trên khung đó.
     img = frame('regressions', 'sky_19844_plus_sign.png')
     _, stone_box = v.resource_boxes(img)
     b, both = nr.glyphs.read(img, stone_box), nr.read(img, stone_box)
@@ -71,11 +65,6 @@ def main():
         got = v.read_resources(frame('regressions', name))
         results.append((f'cửa sổ 1024px (ảnh thật): đọc đúng {want}', got == want, str(got)))
 
-    # 15/11: k-NN tách sai, đọc "17" mà vẫn chắc chắn -> bộ đọc 2 đọc đủ số -> phủ quyết (không nhận "17"). Ảnh lưu ở
-    # khung cũ 966x543, thu về khung chuẩn (thu nhỏ lần hai) thì cả hai bộ đều không tách được số: chỉ còn kiểm tra là
-    # không nhận số sai; cách phủ quyết được kiểm tra ngay dưới bằng k-NN giả chắc chắn đọc "17" trên khung thật.
-    # TODO(base960): kiểm tra tạm, nới từ "k-NN đọc 17 chắc chắn" -> thay bằng khung chụp gốc ở khung chuẩn mới khi gặp
-    # lại lỗi k-NN đọc thiếu chữ số trong lần chạy thật được duyệt.
     img = frame('regressions', 'gold_171184100_knn17.png')
     gold_box, _ = v.resource_boxes(img)
     knn, sure, _ = nr.read_knn_ex(img, gold_box)
@@ -83,11 +72,8 @@ def main():
                     nr.read(img, gold_box) in (171184100, None),
                     f'k-NN {knn} {sure} / B {nr.glyphs.read(img, gold_box)} / cả hai {nr.read(img, gold_box)}'))
 
-    # quy tắc kết hợp: khác nhau -> không nhận; bộ đọc 2 không đọc được -> chỉ nhận khi đúng khít số dự kiến
     img = frame('regressions', 'gold_170080100.png')
     gold_box, _ = v.resource_boxes(img)
-    # phủ quyết: k-NN (giả) chắc chắn đọc "17", bộ đọc 2 thật đọc đủ 170,080,100 -> không nhận, kể cả khi dự kiến 17
-    # đồ giả thay _read_knn_margins (giá trị, độ cách từng chữ số, phạm vi x): read() và read_knn_ex dùng chung hàm này
     glyph = nr.glyphs.read(img, gold_box)
     try:
         nr._read_knn_margins = lambda _image, _box: (17, [1.0, 1.0], None)
@@ -111,13 +97,9 @@ def main():
                     out == {'khác': None, 'rỗng, không dự kiến': None, 'rỗng, đúng dự kiến': 170080100,
                             'rỗng, dự kiến khác': None}, str(out)))
 
-    # 13/12 (tablet 1512x1080): k-NN chưa chắc chắn (một chữ số cách lựa chọn thứ hai < MIN_MARGIN) mà bộ đọc 2 đọc ra
-    # đúng cùng số -> nhận nếu mọi chữ số cách ít nhất AGREE_MARGIN; dưới mức đó, bộ đọc 2 khác hoặc rỗng -> không nhận.
-    # 13/12 (tablet 1512 / 1800x1080, vàng 205,452,924 sau refresh): một chữ số k-NN cách < AGREE_MARGIN -> vẫn nhận nếu
-    # chính chữ số đó ở bộ đọc 2 cách ít nhất GLYPH_SURE; chữ số khác (không phải chữ số yếu) chắc ở bộ đọc 2 thì không đủ
     def knn_gap(gaps):
         return lambda _image, _box: (170080100, gaps, None)
-    weak = [0.1] * 8 + [0.005]                          # chữ số cuối k-NN cách 0.005
+    weak = [0.1] * 8 + [0.005]
     strong, low = nr.GLYPH_SURE + 0.005, nr.GLYPH_SURE - 0.005
     out = {}
     try:
@@ -145,7 +127,6 @@ def main():
                             'chữ số yếu, bộ 2 dưới GLYPH_SURE': (None, None),
                             'chữ số yếu, bộ 2 chắc chữ số khác': (None, None),
                             'chữ số yếu, bộ 2 chắc nhưng khác số': (None, None)}, str(out)))
-    # k-NN thật với mức riêng từng chữ số: danh sách khác số chữ số -> không chắc chắn (không ghép lệch)
     knn_val, _, _ = nr.read_knn_ex(img, gold_box)
     n_digits = len(str(knn_val)) if knn_val is not None else 0
     lists = (nr.read_knn_ex(img, gold_box, [0.0] * n_digits)[1], nr.read_knn_ex(img, gold_box, [0.0] * (n_digits - 1))[1],
@@ -154,7 +135,6 @@ def main():
     results.append(('k-NN mức riêng từng chữ số: đúng số chữ số -> theo mức của từng chữ số; thiếu / thừa -> không chắc '
                     'chắn', n_digits == 9 and lists == (True, False, False, False), f'{knn_val} {lists}'))
 
-    # ảnh mẫu đủ 10 chữ số; đọc nhanh
     digits = {d for d, _ in nr.glyphs.templates}
     t0 = time.perf_counter()
     for _ in range(50):
@@ -163,8 +143,6 @@ def main():
     results.append(('ảnh mẫu đủ 0-9, đọc một số < 5 ms', digits == set(range(10)) and ms < 5,
                     f'{len(nr.glyphs.templates)} mẫu, {ms:.2f} ms'))
 
-    # k-NN tính khoảng cách trong vùng nhớ dựng sẵn (nhanh hơn ~3 lần): mọi khoảng cách, chữ số chọn, độ cách biệt và
-    # kết quả read_knn_ex phải giống hệt từng bit cách tính cũ, trên mọi chữ số của mọi ảnh trong calib/.
     def knn_old(image, box):
         tokens, extent = ocr.segment_ex(image, box)
         if not tokens:
@@ -186,7 +164,7 @@ def main():
 
     pngs = sorted(glob.glob(os.path.join(CALIB, '**', '*.png'), recursive=True))
     frames = [(os.path.relpath(p, CALIB), lambda p=p: load_frame(p)) for p in pngs]
-    for p in pngs:      # cửa sổ 1024px mô phỏng từ ảnh gốc 1920x1080 (như kiểm tra dấu "+" ở trên)
+    for p in pngs:
         if os.path.basename(p) in ('shop_top_1920x1080.png', 'shop_bottom_1920x1080.png'):
             frames.append((os.path.relpath(p, CALIB) + '@1024', lambda p=p: simulate_window(
                 cv2.imdecode(np.fromfile(p, dtype=np.uint8), cv2.IMREAD_COLOR), 1024)))
@@ -212,7 +190,6 @@ def main():
     else:
         print('  (bỏ qua: không có calib/)')
 
-    # chờ kết quả mua trên khung 02:49 (trước đây: OCR Windows rỗng -> chờ 12s rồi báo lỗi)
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v
@@ -224,8 +201,6 @@ def main():
     results.append(('chờ kết quả mua trên khung lỗi 02:49 -> xác nhận ngay',
                     status == 'ok' and val == 170080100 and secs < 3, f'{status} {val} {secs:.1f}s'))
 
-    # 14/12 (tablet 1728x1080 / 1440x1080): vệt nền tối (dưới WHITE_THRESHOLD) ngay sau chữ số cuối cùng từng bị
-    # GlyphReader khớp nhầm thành chữ số '1' rồi loại cả số vì chiều cao sai -> vẫn đọc đúng số Gold.
     syn = frame('regressions', 'gold_170080100.png').copy()
     gbox, _ = v.resource_boxes(syn)
     gx0, gy0, gx1, gy1 = gbox

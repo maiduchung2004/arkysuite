@@ -9,15 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * [StorageCount] against forge.read_storage_count on the local calib frames (LOCAL ONLY: skipped without
- * idle-forge/calib or fixtures/forge_digits_expected.json from `export_forge.py digits`): in calib/regressions the
- * recordings rec_c and rec_a, the 'user' frames, every 8th rec_b frame, the 'user_1280', 'challenge_1280' and
- * 'request_phone' frames (idle-forge/tests/calib_sets.json), then calib/epic_seven_1.0.1053 (BlueStacks and Steam), each
- * brought to the base height like build_assets.to_base ([ForgeCalib.toBase]). Frames already at the base size must
- * read exactly the same; a resized frame whose pixels differ from cv2's may read where forge.py did not (or the other
- * way round), but never another number.
- */
 class ForgeDigitsParityTest {
 
     private val expectedFile = File(VisionFixtures.fixturesDir, "forge_digits_expected.json")

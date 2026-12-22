@@ -27,17 +27,12 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** App-private files (SPEC 5.7). Nothing here touches the network; sharing goes through the share sheet only. */
 object RunFiles {
     const val DIAG_KEEP_RUNS = 5
-    /** Run logs kept, so the History tab can open the log of a recent run (both tools together). */
     const val LOG_KEEP_RUNS = 20
-    /** history.csv keeps the newest rows only. */
     const val HISTORY_MAX_ROWS = 500
-    /** history.csv before Idle Forge: still read (a row without "tool" is Secret Shop) and upgraded on append. */
     const val HISTORY_HEADER_V1 =
         "started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified"
-    /** One file for all tools: the Secret Shop columns, then "tool" ([Tool.key]), Idle Forge, and Repeat Battle counters. */
     const val HISTORY_HEADER = HISTORY_HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests,battle_runs,battle_leif"
 
     fun newRunId(): String = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -48,7 +43,6 @@ object RunFiles {
     fun logFile(ctx: Context, runId: String) = File(logsDir(ctx), "run_$runId.log")
     fun historyFile(ctx: Context) = File(logsDir(ctx), "history.csv")
 
-    /** Keep the last [DIAG_KEEP_RUNS] diag run folders and the last [LOG_KEEP_RUNS] run logs. */
     fun pruneRuns(ctx: Context) {
         val runs = diagRoot(ctx).listFiles { f -> f.isDirectory }?.map { it.name } ?: emptyList()
         for (old in RunLogs.toDelete(runs, DIAG_KEEP_RUNS)) File(diagRoot(ctx), old).deleteRecursively()
@@ -56,19 +50,14 @@ object RunFiles {
         for (old in RunLogs.toDelete(logs, LOG_KEEP_RUNS)) File(logsDir(ctx), old).delete()
     }
 
-    /** The log of [runId] exists (false for a malformed id). */
     fun hasLog(ctx: Context, runId: String?): Boolean = RunLogs.isRunId(runId) && logFile(ctx, runId!!).isFile
 
-    /** The newest run of [tool] (SPEC 8.5 Log tab): its history rows and its last started session (a run with no
-     *  history row, or the one running now). The other tool's runs never count. */
     fun latestRunId(ctx: Context, tool: Tool): String? =
         RunLogs.latestFor(readHistory(ctx, HISTORY_MAX_ROWS, tool).map { it["started"] }, Prefs.lastRunId(ctx, tool))
 
-    // Parsed history.csv (oldest first) and the file state it was read from, so drawing a tab does not re-read it.
     private var historyRows: List<Map<String, String>> = emptyList()
     private var historyKey: Pair<Long, Long>? = null
 
-    /** Append one Secret Shop run to history.csv. */
     fun appendHistory(ctx: Context, runId: String, s: Stats, reasonKey: String, clockNow: Long) {
         val minutes = String.format(Locale.US, "%.1f", ((s.endMs ?: clockNow) - s.startMs).coerceAtLeast(0) / 60000.0)
         val row = listOf(runId, minutes, s.refreshes, s.skystoneSpent, s.goldSpent, s.bought[Item.COVENANT] ?: 0,
@@ -77,7 +66,6 @@ object RunFiles {
         appendRow(ctx, row)
     }
 
-    /** Append one Idle Forge run to history.csv ("minutes" = running time without the waits for the game). */
     fun appendForgeHistory(ctx: Context, runId: String, s: ForgeStats, reasonKey: String) {
         val minutes = String.format(Locale.US, "%.1f", s.elapsedMs(MonotonicClock) / 60000.0)
         val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.IDLE_FORGE.key, s.sold, s.upgrades,
@@ -85,7 +73,6 @@ object RunFiles {
         appendRow(ctx, row)
     }
 
-    /** Append one Repeat Battle run to history.csv. */
     fun appendBattleHistory(ctx: Context, runId: String, s: BattleStats, reasonKey: String, elapsedMs: Long) {
         val minutes = String.format(Locale.US, "%.1f", elapsedMs.coerceAtLeast(0L) / 60000.0)
         val row = listOf(runId, minutes, "", "", "", "", "", "", reasonKey, "", Tool.REPEAT_BATTLE.key,
@@ -93,8 +80,6 @@ object RunFiles {
         appendRow(ctx, row)
     }
 
-    /** Append [row]; an old header is replaced by [HISTORY_HEADER] (old rows stay as they are: missing columns read
-     *  as ""); past [HISTORY_MAX_ROWS] rows the oldest ones are dropped. */
     @Synchronized
     private fun appendRow(ctx: Context, row: String) {
         val f = historyFile(ctx)
@@ -111,7 +96,6 @@ object RunFiles {
         }
     }
 
-    /** Last [n] history rows of [tool], newest first, as column maps (English header keys). */
     @Synchronized
     fun readHistory(ctx: Context, n: Int = 20, tool: Tool = Tool.SECRET_SHOP): List<Map<String, String>> {
         val f = historyFile(ctx)
@@ -129,7 +113,6 @@ object RunFiles {
         return historyRows.filter { Tool.of(it["tool"]) == tool }.takeLast(n).reversed()
     }
 
-    /** Zip one run (log + history.csv, plus newest diag JPEGs when [includePictures] is true, capped at [maxBytes]). */
     fun zipRun(ctx: Context, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE): File? {
         val id = runId
         val textSources = mutableListOf<Pair<File, String>>()
@@ -191,7 +174,6 @@ object RunFiles {
         LiveLog.clear()
     }
 
-    /** Delete the history rows of [tool] (the other tool's rows stay). */
     @Synchronized
     fun clearHistory(ctx: Context, tool: Tool) {
         val f = historyFile(ctx)
@@ -207,12 +189,10 @@ object RunFiles {
         else f.writeText((listOf(lines[0]) + keep).joinToString("\n") + "\n", Charsets.UTF_8)
     }
 
-    /** Read the log of [runId] (null or malformed = nothing), excluding TRACE lines, newest lines at the bottom. */
     fun readLog(ctx: Context, runId: String?, maxLines: Int = 200): List<String> {
         if (!RunLogs.isRunId(runId)) return emptyList()
         val f = logFile(ctx, runId!!)
         if (!f.exists()) return emptyList()
-        // streamed, keeping only the last maxLines (a long run's log is mostly TRACE lines; never all in memory)
         return runCatching {
             val last = ArrayDeque<String>(maxLines)
             f.useLines(Charsets.UTF_8) { seq ->
@@ -226,7 +206,6 @@ object RunFiles {
         }.getOrDefault(emptyList())
     }
 
-    /** BGR or gray Img to an ARGB bitmap. */
     fun toBitmap(img: Img): Bitmap {
         val w = img.width; val h = img.height; val d = img.data
         val px = IntArray(w * h)
@@ -247,25 +226,18 @@ object RunFiles {
     }
 }
 
-/**
- * Diagnostic frames of one run (SPEC 5.7), kept only near an error. During a run nothing is written: [remember]
- * (every >= [RECENT_EVERY_MS]) and [save] (tagged frames) put the frame, as JPEG 85 bytes, into an in-memory ring
- * (at most [RECENT_FRAMES] remembered + [SAVED_FRAMES] saved frames, [RING_MAX_BYTES] in all). [dumpRecent] (an
- * error stop) writes the ring to diag/run_<id>/NNNN_HHmmss_<tag>.jpg. JPEG encoding runs on one background thread,
- * so the bot thread does not wait for it.
- */
 class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     private class Frame(val seq: Int, val monoMs: Long, val time: String, val tag: String?, val jpeg: ByteArray)
 
     private val dir = RunFiles.diagDir(ctx, runId)
-    private val ring = ArrayDeque<Frame>()           // guarded by this
+    private val ring = ArrayDeque<Frame>()
     private var lastRemember = Long.MIN_VALUE
     private var lastRememberedImg: Img? = null
     private var seq = 0
-    private val timeFmt = SimpleDateFormat("HHmmss", Locale.US) // guarded by this
-    private var encPx = IntArray(0)                  // encoder thread only
-    private var encBmp: Bitmap? = null               // encoder thread only
-    private val encOut = ByteArrayOutputStream(256 * 1024) // encoder thread only
+    private val timeFmt = SimpleDateFormat("HHmmss", Locale.US)
+    private var encPx = IntArray(0)
+    private var encBmp: Bitmap? = null
+    private val encOut = ByteArrayOutputStream(256 * 1024)
     private val encoder = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { r ->
         Thread(r, "arkysuite-diag").apply { isDaemon = true }
     }.apply { allowCoreThreadTimeOut(true) }
@@ -275,14 +247,12 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         if (img === lastRememberedImg) return
         val now = MonotonicClock.nowMs()
         if (lastRemember != Long.MIN_VALUE && now - lastRemember < RECENT_EVERY_MS) return
-        // The encoder is behind: skip this routine frame instead of queueing raw frames (tagged frames always go).
         if (encoder.queue.size >= MAX_PENDING) return
         lastRemember = now
         lastRememberedImg = img
         enqueue(++seq, now, null, img)
     }
 
-    /** Keeps [img] in the ring; returns the path it gets when the ring is dumped (an error stop). */
     @Synchronized
     override fun save(img: Img?, tag: String): String? {
         if (img == null) return null
@@ -292,9 +262,8 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         return "diag/run_$runId/${fileName(n, time, safe)}"
     }
 
-    /** Write every frame still in the ring (remembered and saved) to diag/run_<id>/. */
     override fun dumpRecent(tag: String) {
-        runCatching { encoder.submit(Runnable {}).get(DUMP_WAIT_MS, TimeUnit.MILLISECONDS) }   // frames still being encoded
+        runCatching { encoder.submit(Runnable {}).get(DUMP_WAIT_MS, TimeUnit.MILLISECONDS) }
         val frames = synchronized(this) { ring.toList() }
         if (frames.isEmpty()) return
         val now = MonotonicClock.nowMs()
@@ -305,7 +274,6 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         }
     }
 
-    /** Encode and write one diagnostic frame directly to diag/run_<id>/ (used on error stop for raw frame). */
     fun saveNow(img: Img?, tag: String) {
         if (img == null) return
         val safe = safeTag(tag)
@@ -328,7 +296,6 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         }
     }
 
-    /** Queue [img] for encoding into the ring; returns its HHmmss time. Caller holds this. */
     private fun enqueue(n: Int, monoMs: Long, tag: String?, img: Img): String {
         val time = timeFmt.format(Date())
         runCatching {
@@ -343,7 +310,6 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         return time
     }
 
-    /** Drop the oldest frames past the limits. Caller holds this. */
     private fun trim() {
         fun dropOldest(saved: Boolean) {
             val i = ring.indexOfFirst { (it.tag != null) == saved }
@@ -418,9 +384,6 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
     }
 }
 
-/** Writes each event as a formatted line (current language) to logs/run_<id>.log and hands it to the UI.
- *  The file stays open for the run: TRACE lines are buffered, every other line flushes them to disk, [close]
- *  flushes the rest (so the bot thread does not open and close the file for every trace line). */
 class AndroidBotLog(
     private val ctx: Context,
     runId: String,
@@ -429,7 +392,7 @@ class AndroidBotLog(
     private val file = RunFiles.logFile(ctx, runId)
     private val fileFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val uiFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
-    private var writer: java.io.Writer? = null      // guarded by this; opened on the first line
+    private var writer: java.io.Writer? = null
     private var closed = false
 
     init {
@@ -451,7 +414,6 @@ class AndroidBotLog(
         if (level != "TRACE") LiveLog.push("${uiFmt.format(date)} [$level] $text")
     }
 
-    /** Flushes and closes the file; later lines are appended (and flushed) one by one. */
     @Synchronized
     fun close() {
         closed = true
@@ -459,7 +421,6 @@ class AndroidBotLog(
         writer = null
     }
 
-    /** Caller holds this. A write error drops the writer; the next line opens it again. */
     private fun write(s: String, flush: Boolean) {
         try {
             val w = writer ?: java.io.BufferedWriter(java.io.OutputStreamWriter(
@@ -478,13 +439,11 @@ class AndroidBotLog(
     }
 }
 
-/** In-memory log ring for the active/last run so the Log tab refreshes live without re-reading disk on every line. */
 object LiveLog {
     private const val MAX = 200
     private val lines = ArrayDeque<String>()
-    private var runId: String? = null                   // the run these lines belong to; guarded by this
+    private var runId: String? = null
     @Volatile var onChange: (() -> Unit)? = null
-    /** Counts the sessions started, so the Log tab can see that a new run began while it showed an older one. */
     @Volatile var runCount = 0
         private set
 
@@ -503,7 +462,6 @@ object LiveLog {
         onChange?.invoke()
     }
 
-    /** The lines of run [id] (empty when the lines held belong to another run, e.g. the other tool's). */
     @Synchronized
     fun snapshot(id: String?): List<String> = if (id != null && id == runId) lines.toList() else emptyList()
 

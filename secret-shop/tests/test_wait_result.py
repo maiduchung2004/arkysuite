@@ -39,7 +39,6 @@ def run(script, before=24447, cost=3, timeout=4.0):
 
 def main():
     results = []
-    # đúng như log 22:47: server chậm (giữ 24,447 1.6s) rồi đếm dần, dừng ở 24,445 0.4s
     status, val, secs = run([(1.6, 24447), (1.8, 24446), (2.2, 24445), (99, 24444)])
     results.append(('server chậm + đếm dần dừng ở 24,445 -> chờ tới 24,444, không báo lỗi', status == 'ok' and val == 24444,
                     f'{status} {val} {secs:.1f}s'))

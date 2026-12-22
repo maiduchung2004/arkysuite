@@ -19,12 +19,6 @@ import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.random.Random
 
-/**
- * Every applicable scenario of idle-forge/tests/test_loop.py (numbers in the test names), on [FakeForge] and the fake
- * clock with forge.py's real timings. Pause scenarios (23, 28) and the PC history file (29) do not apply on Android;
- * the PC "minimised" scenario (24) is the game leaving the front. Android-only cases follow (gate, NOT_SENT, panel,
- * the wide phone layout and its lock).
- */
 class IdleForgeBotTest {
     @Test fun lossBeforeOrDuringGameWaitStopsWithoutImages() {
         for (immediate in listOf(true, false)) {
@@ -40,7 +34,6 @@ class IdleForgeBotTest {
         }
     }
 
-    /** A loop that never moves the fake clock would hang the build: fail instead. */
     @get:Rule
     val timeout: Timeout = Timeout.seconds(60)
 
@@ -49,7 +42,6 @@ class IdleForgeBotTest {
         override fun toString() = "acts=$acts reason=$reason args=${bot.stopArgs} violations=${g.violations} stats=${bot.stats}"
     }
 
-    /** Run until [until] holds (or [timeoutMs] of fake time), then press Stop (twice when [stopTwice]). */
     private fun run(g: FakeForge, timeoutMs: Long = 15_000, stopTwice: Boolean = false,
                     settings: ForgeSettings = ForgeSettings(checkEverySec = 0.3), randomDelay: Boolean = false,
                     randomOffset: Boolean = false, seed: Int = 7, store: ForgeDayStore = MemoryDayStore(),
@@ -76,8 +68,6 @@ class IdleForgeBotTest {
         return Run(g, bot, reason)
     }
 
-    /** test 31: no scenario taps a Retry button (lost-Challenge popup or run screen), refused taps included, except the
-     *  lost popup's Retry when it is right by the ground truth ([FakeForge.retryOk]: every upgrade bought after a Back). */
     private fun noRetryTaps(g: FakeForge) {
         val retry = listOf(g.mainForbidden.getValue("retry_popup"), g.mainForbidden.getValue("retry_run"))
         for (t in g.taps) {
@@ -85,13 +75,11 @@ class IdleForgeBotTest {
             assertFalse("Retry tapped: $t", retry.any { it.contains(t.x, t.y) })
         }
         assertTrue("allowed Retry off the lost popup: ${g.retryAllowed}", g.retryAllowed.all { it.state == "challenge_failed" })
-        // the intro / run / countdown screens get no tap at all
         assertTrue("tap during a Challenge: ${g.taps}", g.taps.none { it.state in setOf("intro", "run", "countdown") })
     }
 
     private fun clean(r: Run) = assertTrue("violations ${r.g.violations}", r.g.violations.isEmpty())
 
-    // ------------------------------------------------------------------ sell
     @Test
     fun t01_sellOnce() = both { wide ->
         val r = run(FakeForge(full = true, wide = wide), 10_000, settings = s(upgrade = false)) { g, b -> b.stats.sold == 1 && g.state == "main" }
@@ -102,7 +90,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ sell at N items (storage line "N/cap")
     @Test
     fun sellAt_countReachesLimit_sellsOnce() = both { wide ->
         val r = run(FakeForge(count = 120, wide = wide), 10_000, settings = s(upgrade = false, sellAt = 100)) { g, b ->
@@ -173,7 +160,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAt_fullWins_fullLogAndCheck() {
-        // "Full" shows: the old log line and check, whatever the line reads
         val r = run(FakeForge(full = true, count = 300, sellKeepsCount = true), 10_000, settings = s(upgrade = false, sellAt = 100)) { _, b ->
             b.stats.sold == 1
         }
@@ -194,7 +180,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAt_lineUnreadableAfterSell_counts() {
-        // after Sell All the line is covered on every frame: not a failure
         val g = FakeForge(count = 150)
         var sold = false
         g.countHidden = { sold }
@@ -208,7 +193,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAt_lineCoveredAtRecheck_looksAgainThenTaps() {
-        // every other frame is covered: the storage is tapped only on a frame that still reads >= sell_at
         val g = FakeForge(count = 120)
         g.countHidden = { it % 2 == 1 }
         val r = run(g, 10_000, settings = s(upgrade = false, sellAt = 100)) { _, b -> b.stats.sold == 1 }
@@ -219,7 +203,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAt_lineStaysCoveredAtRecheck_noTapNoStop() {
-        // the line reads once (the job starts), then stays covered: no storage tap, no error stop
         val g = FakeForge(count = 120)
         g.countHidden = { it > 0 }
         val r = run(g, 8_000, settings = s(upgrade = false, sellAt = 100))
@@ -230,7 +213,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAt_lineDropsBelowAtRecheck_noTapNoStop() {
-        // the storage was emptied by hand between the job and the tap: dropped without a tap (forge.py skips it too)
         val g = FakeForge(count = 120)
         g.onGrab = { if (g.countReads >= 1) g.count = 3 }
         val r = run(g, 5_000, settings = s(upgrade = false, sellAt = 100))
@@ -240,8 +222,6 @@ class IdleForgeBotTest {
 
     @Test
     fun full_goneAtRecheck_lookAgain_noTapNoStop() {
-        // "Full" gone and the line below the limit right before the tap: looked at again for LOOK_AGAIN, still the forge
-        // -> no tap and no stop (13/12: the step is redone later; it used to stop with err_forge_screen_changed)
         val g = FakeForge(full = true, count = 50)
         var n = 0
         g.onGrab = { if (++n == 3) g.full = false }
@@ -254,7 +234,6 @@ class IdleForgeBotTest {
 
     @Test
     fun full_goneAtRecheck_lineCovered_noTapNoStop() {
-        // same with the storage line unreadable: no tap, no stop
         val g = FakeForge(full = true, count = 150)
         g.countHidden = { true }
         var n = 0
@@ -282,7 +261,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ ignored sell taps (user report 12/12, Xiaomi)
     private fun traced(g: FakeForge, msg: String) = g.logs.count { it.key == "trace" && it.args == listOf(msg) }
 
     @Test
@@ -293,8 +271,7 @@ class IdleForgeBotTest {
         assertEquals(StopReason.USER, r.reason)
         assertEquals(1, r.bot.stats.sold)
         assertEquals(1, traced(g, "storage tap ignored, tapping again (try 2/5)"))
-        assertEquals(1, g.logs.count { it.key == "log_forge_storage_full" })      // the info line once
-        // the second tap comes after STORAGE_OPEN_WAIT
+        assertEquals(1, g.logs.count { it.key == "log_forge_storage_full" })
         val (t1, t2) = g.taps.filter { it.state == "main" }.map { it.at }
         assertTrue("taps at $t1, $t2", t2 - t1 >= IdleForgeBot.STORAGE_OPEN_WAIT)
         clean(r)
@@ -312,7 +289,6 @@ class IdleForgeBotTest {
 
     @Test
     fun storageTapIgnoredFiveTimes_noEffect() = both { wide ->
-        // every tap repeated until it works (13/12): MAX_TAP_TRIES taps STORAGE_OPEN_WAIT apart, then the no-effect error
         val g = FakeForge(full = true, dropStorageTaps = 99, wide = wide)
         val r = run(g, 30_000, settings = s(upgrade = false))
         assertEquals(r.toString(), List(IdleForgeBot.MAX_TAP_TRIES) { "storage" }, r.acts)
@@ -320,7 +296,6 @@ class IdleForgeBotTest {
         assertEquals(listOf(IdleForgeBot.W_STORAGE, "5"), r.bot.stopArgs)
         val at = g.taps.map { it.at }
         for (i in 1 until at.size) assertTrue("taps at $at", at[i] - at[i - 1] >= IdleForgeBot.STORAGE_OPEN_WAIT)
-        // the last tap waits ACTION_TIMEOUT
         assertTrue(g.clock.t - at.last() in IdleForgeBot.ACTION_TIMEOUT..IdleForgeBot.ACTION_TIMEOUT + 1_000)
         clean(r)
     }
@@ -334,13 +309,11 @@ class IdleForgeBotTest {
         assertEquals(StopReason.USER, r.reason)
         assertFalse(r.bot.failed)
         assertEquals(1, traced(g, "storage no longer due after the ignored tap: not selling now"))
-        assertEquals(0, traced(g, "storage tap ignored, tapping again (try 2/5)"))               // no second tap
+        assertEquals(0, traced(g, "storage tap ignored, tapping again (try 2/5)"))
     }
 
     @Test
     fun storageTapIgnored_levelUpInstead_noSecondTap() {
-        // Forge Level Up shows by itself while the storage tap is ignored: no second tap, the main loop closes the
-        // popup, then the storage is opened again (forge.py the same)
         val g = FakeForge(full = true, dropStorageTaps = 1)
         var shown = false
         g.onGrab = { if (!shown && g.acts() == listOf("storage")) { shown = true; g.state = "levelup" } }
@@ -353,7 +326,6 @@ class IdleForgeBotTest {
 
     @Test
     fun storageTapIgnored_stopPressed_noSecondTap() {
-        // a first Stop while the ignored storage tap is waited for: nothing was opened, so no second tap and no error
         val g = FakeForge(full = true, dropStorageTaps = 1)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, _ -> f.acts() == listOf("storage") }
         assertEquals(r.toString(), listOf("storage"), r.acts)
@@ -376,7 +348,6 @@ class IdleForgeBotTest {
 
     @Test
     fun storageTapIgnored_fullGone_noSecondTapNoError() {
-        // a "Full" sale whose badge went away while the storage did not open: ends quietly too
         val g = FakeForge(full = true, dropStorageTaps = 1)
         g.tapResult = { name -> if (name == "storage") g.full = false; TapResult.COMPLETED }
         val r = run(g, 8_000, settings = s(upgrade = false))
@@ -387,7 +358,6 @@ class IdleForgeBotTest {
 
     @Test
     fun storageOpensLate_noSecondTap() {
-        // the storage opens late, after STORAGE_OPEN_WAIT, right on the second tap's own frame: no second tap, no stop
         val g = FakeForge(full = true, dropStorageTaps = 1)
         var opened = false
         g.onGrab = {
@@ -424,7 +394,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllTookEffect_popupStaysLong_noSecondPress() {
-        // sold at once, the storage (now empty) closes only after 3 s, longer than SELL_ALL_WAIT: not ignored
         val g = FakeForge(full = true, sellDelay = 3_000)
         val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all"), r.acts)
@@ -435,8 +404,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllAckSlowerThanFrames_shorterThanWait_noSecondPress() {
-        // the press is taken but the picture stays the same for a while (slow server, no spinner): within SELL_ALL_WAIT
-        // the list empties, so it is not "ignored"
         val g = FakeForge(full = true, sellAckDelay = IdleForgeBot.SELL_ALL_WAIT - 1_000)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all"), r.acts)
@@ -447,8 +414,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllAckSlowerThanWait_knownLimit_secondPressOnSale() {
-        // known limit (never measured on a phone): a taken press that changes nothing for longer than SELL_ALL_WAIT
-        // looks ignored, so Sell All is pressed again while the sale is in flight (the game ignores it here)
         val g = FakeForge(full = true, sellAckDelay = IdleForgeBot.SELL_ALL_WAIT + 1_000)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all", "sell_all"), r.acts)
@@ -458,7 +423,6 @@ class IdleForgeBotTest {
         assertEquals(listOf("Sell All pressed again after the sale"), g.violations)
     }
 
-    /** fake time from the last Sell All press to the Tap to close tap */
     private fun closeAfterLastPress(g: FakeForge): Long {
         val acts = g.acts()
         return g.times[acts.lastIndexOf("tap_close")] - g.times[acts.lastIndexOf("sell_all")]
@@ -466,14 +430,11 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllWait_countsFromLastPress() {
-        // SELL_TIMEOUT counts from the last press actually sent (forge.py): twice ignored, the third press sells (the
-        // storage stays open) -> Tap to close SELL_TIMEOUT after the third press
         val g = FakeForge(full = true, sellStays = true, dropSellTaps = 2)
         val r = run(g, 30_000, settings = s(upgrade = false)) { _, b -> b.stats.sold == 1 }
         assertEquals(r.toString(), listOf("storage", "sell_all", "sell_all", "sell_all", "tap_close"), r.acts)
         val gap = closeAfterLastPress(g)
         assertTrue("gap $gap", gap >= IdleForgeBot.SELL_TIMEOUT && gap < IdleForgeBot.SELL_TIMEOUT + 1_500)
-        // no second press sent (the storage changed at its check): from the first press, not after SELL_ALL_WAIT too
         val h = FakeForge(full = true, sellStays = true, dropSellTaps = 1)
         h.onGrab = {
             if (h.sells == 0 && traced(h, "Sell All tap ignored, tapping again (try 2/5)") == 1) { h.sells = 1; h.full = false }
@@ -486,7 +447,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllDialog_noSecondPress() {
-        // a dialog over the storage after the press is an effect: no second press (then today's handling)
         val g = FakeForge(full = true, sellDialog = true)
         val r = run(g, 20_000, settings = s(upgrade = false))
         assertEquals(r.toString(), listOf("storage", "sell_all"), r.acts)
@@ -507,7 +467,6 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllIgnored_storageChangesBeforeSecondPress_noSecondPress() {
-        // the first press lands late: the list empties right at the second press's own check -> not pressed again
         val g = FakeForge(full = true, sellStays = true, dropSellTaps = 1)
         g.onGrab = {
             if (g.sells == 0 && traced(g, "Sell All tap ignored, tapping again (try 2/5)") == 1) {
@@ -520,10 +479,8 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ upgrades
     @Test
     fun t04b_edgeArrowSkipped() = both { wide ->
-        // an arrow whose price tap box would leave the frame (card cut by the edge) is skipped, not tapped
         val g = FakeForge(cards = listOf(1 to 2, 2 to 1, 3 to 0, 4 to 1, 5 to 0, 6 to 0, 7 to 1), wide = wide, edgeArrow = true)
         val r = run(g, 60_000) { f, b -> f.state == "main" && !f.badge && b.stats.upgrades >= 5 }
         assertEquals(r.toString(), 5, r.bot.stats.upgrades)
@@ -593,14 +550,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    /**
-     * The card row re-sorts between the settled frame the arrows were read on and the frame taken just before the tap
-     * (live 12/12: a card glowed and moved to the front, the row slid by one card): [moves] times, a card without an
-     * arrow (id 9) comes in at the front, or leaves again. Armed when the bot reads the arrows; done on the next grab.
-     */
-    /** The row moves on the frame after each arrow read ([moves] times): card 9 comes in and goes again; [sticky]: every
-     *  card changes (level up) on that frame and shows no arrow there, so no frame right after an arrow read passes the
-     *  check before the price tap. */
     private fun shiftingRow(g: FakeForge, moves: Int, sticky: Boolean = false): () -> Int {
         val extra = FakeForge.Card(9, 0)
         var armed = false
@@ -632,7 +581,6 @@ class IdleForgeBotTest {
         assertEquals(1, moves())
         assertEquals(1, movedTraces(g))
         assertFalse(r.bot.failed)
-        // the first price tap went to card 1 at its new place (second slot), never to the old first slot (card 9 now)
         val buys = r.acts.filter { it.startsWith("buy") }
         assertEquals(r.toString(), listOf("buy 1", "buy 3"), buys)
         val firstBuy = g.taps.first { it.state == "upgrade" }
@@ -643,9 +591,6 @@ class IdleForgeBotTest {
 
     @Test
     fun upgradeCardsKeepMoving_lookAgain_noStop() = both { wide ->
-        // the row moves before every tap: UPGRADE_MOVED_RETRIES quiet retries, then the frame is looked at again for
-        // LOOK_AGAIN (13/12) instead of stopping with err_forge_screen_changed; a card is bought only on a frame that
-        // passes the check
         val g = FakeForge(cards = listOf(1 to 1, 2 to 0, 3 to 1), wide = wide)
         shiftingRow(g, 99)
         val r = run(g, 60_000)
@@ -658,8 +603,6 @@ class IdleForgeBotTest {
 
     @Test
     fun upgradeCardsKeepMoving_stopsScreenChanged() = both { wide ->
-        // the row never comes back: UPGRADE_MOVED_RETRIES quiet retries, then a look for LOOK_AGAIN, still the Upgrade
-        // panel with the card moved -> err_forge_screen_changed (forge.py the same), never an endless redo
         val g = FakeForge(cards = listOf(1 to 1, 2 to 0, 3 to 1), wide = wide)
         shiftingRow(g, 9_999, sticky = true)
         val r = run(g, 60_000)
@@ -672,7 +615,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ FEVER
     @Test
     fun t07_fever100_tapOnce() = both { wide ->
         val g = FakeForge(fever = "100", wide = wide)
@@ -723,8 +665,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t09d_ringDrainsAsTapLands_noStop_tapAgainWhenRested() {
-        // real run 12/12: the ring drained right as FEVER was tapped, the game ignored it and Artena was tired for a
-        // while during the 2 s check (here twice, each time rested again before the check ends): never a stop
         val g = FakeForge(fever = "100", drainOnFeverTap = 2, drainFor = 1_500)
         val r = run(g, 20_000, settings = s(upgrade = false)) { _, b -> b.stats.fevers == 1 }
         assertEquals(r.toString(), StopReason.USER, r.reason)
@@ -752,8 +692,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t09f_ignoredWhileRested_thenTiredBeforeSecondTap_countsAsTiredMiss() {
-        // the first tap is ignored while she is rested and she is tired right before the second one: no tap now, a
-        // tired miss; three such rounds in a row stop the run (never a FEVER tap on every round forever)
         val g = FakeForge(fever = "100", dropFeverTaps = 9)
         var handled = 0
         g.onGrab = {
@@ -781,7 +719,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ Challenge
     @Test
     fun t10_challengeLit_win_confirm_closeNextTier() = both { wide ->
         val g = FakeForge(dots = 4, lit = true, countdown = 600, runFor = 1_500, wide = wide)
@@ -809,10 +746,8 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ every tap until it works (user rule 13/12)
     @Test
     fun backIgnoredOnce_tappedAgain_runGoesOn() = both { wide ->
-        // real run 13/12 (Xiaomi): the Back tap on "Promotion Challenge Failed" was ignored and the run stopped
         val g = FakeForge(dots = 4, lit = true, outcomes = listOf("failed"), dropResultTaps = 1, wide = wide)
         val r = run(g, 30_000, settings = s(upgrade = false)) { f, b -> b.stats.challengeFails == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("challenge_label", "challenge_btn", "back", "back"), r.acts)
@@ -838,11 +773,8 @@ class IdleForgeBotTest {
 
     @Test
     fun resultPopup_firstTapOnlyOnceStill() {
-        // the first Back waits for the popup to stand still (POPUP_SETTLE unchanged, forge.py the same): real run 13/12,
-        // Back sent 0.84 s after the popup showed was ignored; the popup here is still opening for 1 s
         val g = FakeForge(dots = 4, lit = true, outcomes = listOf("failed"), resultOpening = 1_000)
         var shownAt = -1L
-        // the frame of this grab (taken 40 ms on) is the first to show the popup when the battle ends on it
         g.onGrab = {
             val end = g.until["run"]
             if (shownAt < 0 && g.state == "run" && g.afterResult == "failed" && end != null && g.clock.t + 40 >= end) {
@@ -876,8 +808,6 @@ class IdleForgeBotTest {
 
     @Test
     fun feverRightAfterChallengePress_noTapUntilResult() {
-        // real run 13/12: 0.4 s after the Challenge press a frame still read as the forge, FEVER was at 100 % and the bot
-        // tapped FEVER. Now nothing else runs until the Challenge screen or its result shows.
         val g = FakeForge(dots = 4, lit = true, mainAfterPress = 1_000, introFor = 500)
         g.tapResult = { name -> if (name == "challenge_btn") g.fever = "100"; TapResult.COMPLETED }
         val r = run(g, 30_000, settings = s(upgrade = false)) { _, b -> b.stats.challenges == 1 }
@@ -890,8 +820,6 @@ class IdleForgeBotTest {
 
     @Test
     fun challengeIntroRightBeforeTheTap_noTap_waitsForResult() {
-        // the Challenge intro shows on the frame looked at right before the Challenge press: it has started, nothing is
-        // tapped and the result is waited for (it used to stop with "the screen changed before tapping Challenge")
         val g = FakeForge(dots = 4, lit = true)
         var n = 0
         g.onGrab = {
@@ -911,7 +839,6 @@ class IdleForgeBotTest {
 
     @Test
     fun challengePopupClosedRightBeforeTheTap_noTapNoStop() {
-        // the popup closes by itself right before the press: looked at again for LOOK_AGAIN, the forge -> redone later
         val g = FakeForge(dots = 4, lit = true)
         var n = 0
         g.onGrab = { if (g.state == "challenge" && ++n == 8) g.state = "main" }
@@ -940,32 +867,28 @@ class IdleForgeBotTest {
 
     @Test
     fun t10cPrime_nextJob_upgradesBeforeChallenge() {
-        // user rule 13/12: Challenge only once no upgrade is left to buy, on the first try too (no loss before)
         val g = FakeForge(dots = 4, cards = listOf(1 to 1))
         val bot = IdleForgeBot(g.io, g.vision, ForgeSettings())
         val frame = g.frames.grab()!!
-        assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(frame))         // 4/4 dots + arrow: buy upgrades first
-        bot.cool["challenge"] = g.clock.t + IdleForgeBot.CHALLENGE_RETRY  // after a loss: still upgrades first
+        assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(frame))
+        bot.cool["challenge"] = g.clock.t + IdleForgeBot.CHALLENGE_RETRY
         assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(frame))
         bot.cool.remove("challenge")
         bot.cool["upgrade"] = g.clock.t + 60_000
-        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(frame))       // nothing buyable (cooling): retry
+        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(frame))
         g.cards.clear()
-        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(g.frames.grab()!!))   // no Upgrade arrow: retry
-        // after a loss the Upgrade cooldown no longer lets the Challenge run: the panel decides (user choice 17/12)
+        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(g.frames.grab()!!))
         val noArrow = g.frames.grab()!!
         bot.afterLoss = true
         bot.verdict = UpgradeVerdict.DUE
-        assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(noArrow))       // look at once, even cooling, no arrow
+        assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(noArrow))
         bot.verdict = UpgradeVerdict.PRICED
-        assertEquals(null, bot.nextJob(noArrow))                           // a price left, cooling: neither job
+        assertEquals(null, bot.nextJob(noArrow))
         bot.verdict = UpgradeVerdict.BOUGHT
-        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(noArrow))     // every card bought: fight
-        // Buy upgrades off: Challenge as soon as its dots are full, the arrow does not hold it back
+        assertEquals(IdleForgeBot.Job.CHALLENGE, bot.nextJob(noArrow))
         val g3 = FakeForge(dots = 4, cards = listOf(1 to 1))
         val bot3 = IdleForgeBot(g3.io, g3.vision, ForgeSettings(upgrade = false))
         assertEquals(IdleForgeBot.Job.CHALLENGE, bot3.nextJob(g3.frames.grab()!!))
-        // FEVER ready but tired: other jobs first, else wait for Artena
         val g2 = FakeForge(fever = "100", tiredFor = 60_000, cards = listOf(1 to 1))
         val bot2 = IdleForgeBot(g2.io, g2.vision, ForgeSettings())
         assertEquals(IdleForgeBot.Job.UPGRADE, bot2.nextJob(g2.frames.grab()!!))
@@ -975,7 +898,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t10cSecond_run_upgradesFirst_thenChallenge() {
-        // 4/4 dots and the Upgrade arrow: every upgrade is bought (panel closed, arrow gone) before Challenge is pressed
         val g = FakeForge(dots = 4, lit = true, cards = listOf(1 to 1, 2 to 1))
         val r = run(g, 60_000) { f, b -> b.stats.challenges == 1 && f.state == "main" }
         val a = r.acts
@@ -1030,7 +952,6 @@ class IdleForgeBotTest {
         assertEquals(emptyList<String>(), r.acts)
     }
 
-    // ------------------------------------------------------------------ unknown screens, connection, popups
     @Test
     fun t13_unknownPopupAtStart_notForge() {
         for (state in listOf("unknown", "unknown_tc")) {
@@ -1086,7 +1007,6 @@ class IdleForgeBotTest {
         assertTrue(g.hasLog("log_forge_begin", "@log_forge_job_none", "0.3"))
     }
 
-    // ------------------------------------------------------------------ Missions
     @Test
     fun t17_missionNotGlowing_noTap() {
         val r = run(FakeForge(missions = listOf(30_000)), 1_500)
@@ -1127,7 +1047,6 @@ class IdleForgeBotTest {
 
     @Test
     fun missionTapIgnoredOnce_tapAgain_counted() {
-        // the first tap on the glowing card is ignored: tapped again MISSION_WAIT later (it used to stop the run)
         val g = FakeForge(missions = listOf(0), dropMissionTaps = 1)
         val r = run(g, 15_000) { _, b -> b.stats.missions == 1 }
         assertEquals(r.toString(), listOf("mission", "mission"), r.acts)
@@ -1137,7 +1056,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ Requests (Daily Delivery)
     @Test
     fun request_dot_openTapLeftmostClose_countedOnce() = both { wide ->
         val g = FakeForge(reqDone = 3, wide = wide)
@@ -1145,7 +1063,7 @@ class IdleForgeBotTest {
         assertEquals(r.toString(), listOf("request_btn", "request_card", "tap_close"), r.acts)
         val tap = g.taps[1]
         assertEquals("request", tap.state)
-        assertEquals((g.reqDotX(0) + 22).toDouble(), tap.x, 0.01)          // the leftmost finished card
+        assertEquals((g.reqDotX(0) + 22).toDouble(), tap.x, 0.01)
         assertEquals(ForgeLayout.REQUEST_CARD_Y.toDouble(), tap.y, 0.01)
         assertEquals(1, r.bot.stats.requests)
         assertTrue(g.hasLog("log_forge_request", "1"))
@@ -1164,7 +1082,7 @@ class IdleForgeBotTest {
 
     @Test
     fun request_nothingToClaim_closeAndLookAgainIn5Min() {
-        val g = FakeForge(reqDot = true)                     // the button dot (or "N" badge) shows, no card is finished
+        val g = FakeForge(reqDot = true)
         val r = run(g, 320_000)
         assertEquals(r.toString(), listOf("request_btn", "tap_close", "request_btn", "tap_close"), r.acts)
         assertTrue(g.times[2] - g.times[0] >= IdleForgeBot.REQUEST_COOLDOWN)
@@ -1176,9 +1094,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_claimed_doneForTheDay_noReopenWithDotVisible() {
-        // after the claim the leftmost card is "Complete" (every card claimed) and the button dot stays (phone
-        // sample): not opened again for the rest of the in-game day, well past the 5 min cooldown; the wall time is
-        // 2025-12-06 05:46 UTC, before the Global reset at 10:00 UTC
         val g = FakeForge(reqDone = 2, reqDotStays = true, completeAfter = listOf(true))
         val store = MemoryDayStore()
         val r = run(g, 2 * IdleForgeBot.REQUEST_COOLDOWN, store = store)
@@ -1195,7 +1110,7 @@ class IdleForgeBotTest {
     fun request_doneForTheDay_reopenedAfterTheNextReset() {
         val g = FakeForge(reqDone = 2, reqDotStays = true, completeAfter = listOf(true, true))
         val reset = ForgeServers.period("Global", g.clock.wallMs()).second
-        g.clock.wallBase = reset - 120_000 - g.clock.t          // 2 min before the Global reset
+        g.clock.wallBase = reset - 120_000 - g.clock.t
         var refilled = false
         g.onTime = {
             if (!refilled && g.clock.wallMs() >= reset) { refilled = true; g.reqDone = 2; g.reqComplete = false }
@@ -1206,7 +1121,7 @@ class IdleForgeBotTest {
             "tap_close"), r.acts)
         assertEquals(2, r.bot.stats.requests)
         assertTrue(g.times[3] >= g.times[0] + 120_000 - 1_000)
-        assertTrue(g.hasLog("log_forge_request_done_today", "17:00"))   // 10:00 UTC in Vietnam
+        assertTrue(g.hasLog("log_forge_request_done_today", "17:00"))
         assertEquals("Global|2025-12-06", store.value)
         clean(r)
     }
@@ -1217,16 +1132,13 @@ class IdleForgeBotTest {
         val store = MemoryDayStore()
         run(g, 60_000, store = store) { f, b -> b.stats.requests == 1 && f.state == "main" }
         assertEquals(listOf("request_btn", "request_card", "tap_close"), g.acts())
-        // a new bot with the same settings and the stored mark (the app restarted): nothing is opened
         g.onTime = {}
         g.reqDone = 2
         val again = run(g, 60_000, store = store)
         assertEquals(again.toString(), listOf("request_btn", "request_card", "tap_close"), g.acts())
-        // an unknown saved server reads as Global: still done
         g.onTime = {}
         run(g, 30_000, settings = ForgeSettings(checkEverySec = 0.3, server = "Mars"), store = store)
         assertEquals(3, g.acts().size)
-        // another server has its own day: opened again
         g.onTime = {}
         val other = run(g, 60_000, settings = ForgeSettings(checkEverySec = 0.3, server = "Asia"), store = store) { f, b ->
             b.stats.requests == 1 && f.state == "main"
@@ -1238,8 +1150,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_claimed_leftmostNotComplete_noDayMark_cooldown() {
-        // cards still unfinished after the claim, the button dot stays (phone sample): no day mark, the popup is not
-        // opened again within the 5 min cooldown
         val g = FakeForge(reqDone = 2, reqDotStays = true)
         val store = MemoryDayStore()
         val r = run(g, IdleForgeBot.REQUEST_COOLDOWN - 30_000, store = store)
@@ -1253,8 +1163,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dotBackLaterSameDay_claimedAgain_dayMarkOnlyOnceLeftmostComplete() {
-        // another card finishes 1 min after the first claim: opened again after the cooldown and claimed; that claim
-        // leaves the leftmost card "Complete" -> day mark, not opened again although the button keeps its dot
         val g = FakeForge(reqDone = 2, reqDotStays = true, completeAfter = listOf(false, true),
             reqAgain = Pair(60_000L, 1))
         val store = MemoryDayStore()
@@ -1270,7 +1178,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_nothingToClaim_leftmostComplete_dayMark_noReopen() {
-        // every card was claimed by hand, the button still shows a dot: one look, day mark, never opened again today
         val g = FakeForge(reqDot = true, reqComplete = true)
         val store = MemoryDayStore()
         val r = run(g, 2 * IdleForgeBot.REQUEST_COOLDOWN, store = store)
@@ -1284,7 +1191,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_completeReadNotSteady_noDayMark() {
-        // "Complete" read on every second frame only (the list still moving): never a day mark
         val claimed = MemoryDayStore()
         val g = FakeForge(reqDone = 2, completeAfter = listOf("flicker"))
         val r = run(g, 30_000, store = claimed)
@@ -1300,8 +1206,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dotStays_nothingToClaim_waitDoubles_cappedAt30Min() {
-        // the button keeps its dot (phone sample after a claim) and the popup has nothing to claim each time: the
-        // waits between openings are 5, 10, 20 and then 30 min, never shorter, no day mark
         val g = FakeForge(reqDot = true)
         val store = MemoryDayStore()
         val r = run(g, 4_000_000, store = store)
@@ -1318,9 +1222,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dotOffAfterNothingToClaim_waitStartsOver_never5MinBetweenOpenings() {
-        // two openings with nothing to claim (next wait 10 min), then the button's dot goes away for 20 s and comes
-        // back: the wait is cut to 5 min from the last opening (never shorter), and the wait after the next opening is
-        // 5 min again
         val g = FakeForge(reqDot = true)
         val t0 = g.clock.t
         g.onTime = {
@@ -1331,7 +1232,7 @@ class IdleForgeBotTest {
         val opens = g.times.filterIndexed { i, _ -> r.acts.getOrNull(i) == "request_btn" }.map { it - t0 }
         assertEquals(r.toString(), 4, opens.size)
         assertTrue("$opens", opens[1] in 300_000 until 330_000)
-        assertTrue("$opens", opens[2] - opens[1] in 300_000 until 330_000)   // not 600 s
+        assertTrue("$opens", opens[2] - opens[1] in 300_000 until 330_000)
         assertTrue("$opens", opens[3] - opens[2] in 300_000 until 330_000)
         assertEquals(0, r.bot.stats.requests)
         clean(r)
@@ -1339,9 +1240,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dailyResetWhilePopupOpen_noDayMark() {
-        // the popup opens on 2025-12-05 (in-game) and the Global reset passes while the cards are read: the "Complete"
-        // stamps were yesterday's, so nothing is stored (neither the old nor the new day); the button keeps its dot: the
-        // cooldown keeps the popup closed, so the old stamps are never taken as the new day's mark
         val g = FakeForge(reqDot = true, reqComplete = true)
         val reset = ForgeServers.period("Global", g.clock.wallMs()).second
         var jumped = false
@@ -1373,7 +1271,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dotsSlideWhileOpening_claimedOnceTheyStop() = both { wide ->
-        // the card list slides in: the dots move 12 px a frame for the first frames, then stand still
         val g = FakeForge(reqDone = 3, reqShift = 60, wide = wide)
         var opened = false
         g.tapResult = { name -> if (name == "request_btn") opened = true; TapResult.COMPLETED }
@@ -1381,7 +1278,7 @@ class IdleForgeBotTest {
         val r = run(g, 30_000) { f, b -> b.stats.requests == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("request_btn", "request_card", "tap_close"), r.acts)
         assertEquals(0, g.reqShift)
-        assertEquals((g.reqDotX(0) + 22).toDouble(), g.taps[1].x, 0.01)    // where the leftmost dot stopped
+        assertEquals((g.reqDotX(0) + 22).toDouble(), g.taps[1].x, 0.01)
         assertFalse(g.logs.any { it.key == "trace" && it.args.first().startsWith("request dots moved") })
         clean(r)
     }
@@ -1400,7 +1297,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_dotsHiddenForOneFrameAfterTap_notAClaim_noDayMark() {
-        // a frame or two without the dots (tap feedback, redraw) is not a claim: they must stay gone REQUEST_CONFIRM
         val store = MemoryDayStore()
         val g = FakeForge(reqDone = 2, ignoreRequest = true, reqHideFrames = 2)
         val r = run(g, 120_000, store = store)
@@ -1414,7 +1310,7 @@ class IdleForgeBotTest {
     @Test
     fun request_levelUpAfterIgnoredClaimTap_cardNeverTappedTwice() {
         val g = FakeForge(reqDone = 2, ignoreRequest = true)
-        popupAfterTap(g, "request_card", after = 2)     // Level Up covers the popup while the dots are awaited
+        popupAfterTap(g, "request_card", after = 2)
         val r = run(g, 120_000)
         assertEquals(r.toString(), listOf("request_btn", "request_card", "tap_close"), r.acts)
         assertEquals("levelup", g.clicks.last().first)
@@ -1427,7 +1323,7 @@ class IdleForgeBotTest {
     @Test
     fun request_popupGoneAfterSettle_stops() {
         val g = FakeForge(reqDone = 2)
-        popupAfterTap(g, "request_btn", after = 2, popup = "main")   // the popup closed again by itself
+        popupAfterTap(g, "request_btn", after = 2, popup = "main")
         val r = run(g, 30_000)
         assertEquals(r.toString(), listOf("request_btn"), r.acts)
         assertEquals(StopReason.FORGE_UNEXPECTED, r.reason)
@@ -1446,10 +1342,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // real run 13/12 (BlueStacks 1920x1080): right after the claim the game's reward banner lay over the Request tabs
-    // for more than 3 s (longer than UNKNOWN_POPUP_WAIT and REQUEST_TIMEOUT). The popup is still the Request popup (its
-    // footer line): nothing is tapped while the banner shows, the claim counts once, "Complete" is read after the banner
-    // and the popup is closed as before (python test_loop.py "reward banner over the tabs")
     @Test
     fun request_rewardBannerAfterClaim_noTapWhileUp_countedOnce_dayStored() = both { wide ->
         val g = FakeForge(reqDone = 3, completeAfter = listOf(true), bannerFor = 6_000, wide = wide)
@@ -1468,7 +1360,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_rewardBannerWhenPopupOpens_waitsForTab_thenClaims() = both { wide ->
-        // the banner still covers the tabs when the popup opens (a claim by hand just before): no dot read, no tap
         val g = FakeForge(reqDone = 2, completeAfter = listOf(true), wide = wide)
         var shown = false
         g.onTime = {
@@ -1484,7 +1375,6 @@ class IdleForgeBotTest {
 
     @Test
     fun request_popupOpenAtStartUnderBanner_waitsNoTap_thenTapToClose() = both { wide ->
-        // the game opened (and claimed) the popup itself: the bot first sees it with the banner over the tabs
         val g = FakeForge(state = "request", bannerNow = 6_000, reqComplete = true, wide = wide)
         val r = run(g, 60_000) { f, _ -> f.state == "main" }
         assertEquals(r.toString(), listOf("tap_close"), r.acts)
@@ -1526,19 +1416,16 @@ class IdleForgeBotTest {
 
     @Test
     fun request_afterSell_beforeUpgradeAndChallenge() {
-        // user choice 17/12 (PC L1): sell, FEVER, Mission, Request, Upgrade, Challenge
         val g = FakeForge(full = true, reqDone = 1)
         val r = run(g, 30_000, settings = s(upgrade = false)) { f, b -> b.stats.requests == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all", "request_btn", "request_card", "tap_close"), r.acts)
         clean(r)
-        // a Request dot, the Upgrade arrow and 4/4 dots: Request first; Request cooling: Upgrade next
         val g2 = FakeForge(dots = 4, reqDone = 1, cards = listOf(1 to 1))
         val bot = IdleForgeBot(g2.io, g2.vision, ForgeSettings())
         val frame = g2.frames.grab()!!
         assertEquals(IdleForgeBot.Job.REQUEST, bot.nextJob(frame))
         bot.cool["request"] = g2.clock.t + 60_000
         assertEquals(IdleForgeBot.Job.UPGRADE, bot.nextJob(frame))
-        // the full loop: the Request is claimed before the Upgrade panel opens
         val g3 = FakeForge(reqDone = 1, cards = listOf(1 to 1) + LOCKED)
         val r3 = run(g3, 60_000, settings = s(challenge = false)) { f, b -> b.stats.requests == 1 && b.stats.upgrades == 1 && f.state == "main" }
         val a = r3.acts
@@ -1546,7 +1433,6 @@ class IdleForgeBotTest {
         clean(r3)
     }
 
-    // ------------------------------------------------------------------ everything at once
     @Test
     fun t18_allTasks_randomPositionAndDelay() = both { wide ->
         val g = FakeForge(full = true, fever = "100", dots = 4, lit = true, cards = listOf(1 to 1, 2 to 1, 3 to 0), wide = wide)
@@ -1565,7 +1451,6 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ no-tap areas
     @Test
     fun t19_clickRefusesForbiddenAreas() {
         for ((pz, scr) in listOf(
@@ -1587,7 +1472,6 @@ class IdleForgeBotTest {
         }
     }
 
-    // ------------------------------------------------------------------ Stop
     @Test
     fun t20_stopOnceDuringUpgrades_finishPurchase_closePanel() {
         val g = FakeForge(cards = listOf(1 to 5, 2 to 5, 3 to 5))
@@ -1610,8 +1494,6 @@ class IdleForgeBotTest {
         assertFalse(r.toString(), "close_upgrade" in r.acts)
     }
 
-    /** After the storage sells once, the gate shuts for good under a late window event (real run 12/12 16:34: MIUI's
-     *  home screen as it stopped behind the game); [visible] = the frames still show the forge. */
     private fun lateEventAfterSell(g: FakeForge, visible: Boolean = true): () -> Long? {
         var awayAt: Long? = null
         g.forgeVisibleWhileAway = visible
@@ -1638,7 +1520,6 @@ class IdleForgeBotTest {
         assertTrue(g.hasLog("log_forge_game_back"))
         assertEquals(1, g.confirmCalls)
         assertEquals(IdleForgeBot.GAME_SEEN_FRAMES, g.visibleChecks.size)
-        // no tap while the gate was shut; the first one only after GAME_SEEN_FRAMES looks GAME_SEEN_EVERY apart
         val next = g.taps.first { it.at >= t0 }
         assertTrue("tapped ${next.at - t0} ms after the late event",
             next.at - t0 >= IdleForgeBot.GAME_SEEN_FRAMES * IdleForgeBot.GAME_SEEN_EVERY)
@@ -1661,7 +1542,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t24e_newerWindowEvents_countStartsAgain_neverReopened() {
-        // a newer window event between looks (the user moves between apps): never GAME_SEEN_FRAMES under one event
         val g = FakeForge(full = true, fever = "100")
         val awayAt = lateEventAfterSell(g)
         val prev = g.onTime
@@ -1678,7 +1558,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t24f_realLeave_noStaleToken_framesNotRead() {
-        // another app in front (no stale token): the gate is left to the window events, no frame is read for it
         val g = FakeForge(full = true, offTopAfterSell = 3_000)
         val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.offTopUntil in 1 until f.clock.t - 800 }
         assertEquals(r.toString(), StopReason.USER, r.reason)
@@ -1689,8 +1568,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t24g_realHomeScreen_portrait_longWait_noStop() {
-        // the user really is on the (portrait) home screen for 8 s: a stale token, but the looks get no frame and the
-        // relock timeout of a grab is never started, so the run keeps waiting and goes on when the game is back
         val g = FakeForge(full = true, fever = "100")
         g.portraitWhileAway = true
         val awayAt = lateEventAfterSell(g, visible = false)
@@ -1710,7 +1587,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t24h_lookRefusedByFrameSource_noStop() {
-        // a landscape app the frame source refuses (another size or bars): the look counts as no frame, never a stop
         val g = FakeForge(full = true, fever = "100")
         g.refuseWhileAway = true
         val awayAt = lateEventAfterSell(g, visible = false)
@@ -1729,9 +1605,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_lateOwnScreenEvent_atStart_levelUpClosed() {
-        // real run 12/12 17:04: right after the capture consent our own MainActivity's late event shut the gate before
-        // the first frame, with the Forge Level Up popup open; the run waited until Stop. Now the frames reopen the
-        // gate, then the popup is closed and the run locks.
         val g = FakeForge(state = "levelup", full = true, wide = true)
         g.onTop = false
         g.staleAway = true
@@ -1767,8 +1640,6 @@ class IdleForgeBotTest {
 
     @Test
     fun t24b_noSignalFromGame_waitTellsWhatToDo() {
-        // Service connected but no window event yet (after a reinstall): the wait names the marker that :app shows
-        // as "no signal from the game yet, switch away from the game and open it again".
         val g = FakeForge(full = true, offTopAfterSell = 1_500)
         g.offTopPackage = ForegroundGate.NO_SIGNAL
         val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.offTopUntil in 1 until f.clock.t - 800 }
@@ -1830,12 +1701,10 @@ class IdleForgeBotTest {
         }
     }
 
-    // ------------------------------------------------------------------ Android only
     @Test
     fun gateClosed_framesNeverClassified_noUnknownScreenStop() {
         val g = FakeForge()
         val t0 = g.clock.t
-        // another app on top for 10 s (> UNKNOWN_WAIT): its frames would read as an unknown screen
         g.onTime = {
             if (g.clock.t in t0 + 600..t0 + 10_600) { g.onTop = false; g.state = "countdown" }
             else if (!g.onTop) { g.onTop = true; g.state = "main" }
@@ -1903,7 +1772,7 @@ class IdleForgeBotTest {
         g.tapResult = { name ->
             if (name == "sell_all" && !closed) {
                 closed = true
-                g.offTopUntil = g.clock.t + 3_000          // the user switched apps right at the tap
+                g.offTopUntil = g.clock.t + 3_000
                 TapResult.NOT_SENT
             } else TapResult.COMPLETED
         }
@@ -1916,7 +1785,7 @@ class IdleForgeBotTest {
     @Test
     fun tapInsideThePanel_refused() {
         val g = FakeForge(full = true)
-        g.panelRect = IntRect(650, 450, 60, 60)            // over the storage box
+        g.panelRect = IntRect(650, 450, 60, 60)
         val r = run(g, 10_000, settings = s(upgrade = false))
         assertEquals(StopReason.TAP_FAILED, r.reason)
         assertEquals(0, g.tapperCalls)
@@ -1956,7 +1825,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_stopWhileWaitingForMain_userStop() {
-        // parity review 1: a first Stop during the layout-lock wait ends the run as a user stop, not err_forge_not_forge
         val g = FakeForge(state = "unknown", wide = true)
         val t0 = g.clock.t
         val r = run(g, 60_000) { f, _ -> f.clock.t > t0 + 2_000 }
@@ -1968,8 +1836,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_levelUpAtStart_closedThenLocks_runGoesOn() {
-        // real run 12/12 (diag 110213): started on the Forge Level Up popup, the lock waited for the main screen and
-        // the run stopped with err_forge_not_forge. Now one "Tap to close." tap, then the lock and the run go on.
         for (randomOffset in listOf(false, true)) {
             val g = FakeForge(state = "levelup", full = true, wide = true)
             val r = run(g, 20_000, settings = s(upgrade = false), randomOffset = randomOffset) { f, b ->
@@ -2004,7 +1870,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_popupClosed_lockWaitStartsAgain() {
-        // the 10 s wait for the main screen counts again from the close: main 14 s after the start still locks
         val g = FakeForge(state = "unknown", wide = true)
         val t0 = g.clock.t
         g.onGrab = {
@@ -2019,8 +1884,6 @@ class IdleForgeBotTest {
         assertTrue("locked at ${g.clock.t - t0}", g.clock.t - t0 > 14_000)
     }
 
-    // ------------------------------------------------------------------ start on any event screen (both layouts)
-    /** On the wide layout: the layout is locked and the start screen got no "open the main screen" warning. */
     private fun lockedWithoutWarning(r: Run) {
         assertEquals(r.toString(), r.g.layout, r.g.vision.layout)
         assertFalse(r.toString(), r.g.hasLog("wait_forge_main"))
@@ -2034,7 +1897,6 @@ class IdleForgeBotTest {
             assertEquals(r.toString(), StopReason.USER, r.reason)
             assertEquals(r.toString(), 1, r.bot.stats.upgrades)
             if (wide) {
-                // before the lock: the panel is closed with UPGRADE_CLOSE (nothing bought), then the run opens it again
                 assertEquals(r.toString(), listOf("close_upgrade", "upgrade_btn", "buy 1", "close_upgrade"), r.acts)
                 val tap = g.taps.first()
                 assertEquals("upgrade", tap.state)
@@ -2044,7 +1906,6 @@ class IdleForgeBotTest {
                 }
                 lockedWithoutWarning(r)
             } else {
-                // 16:9 locks at once: the main loop buys on the open panel, then closes it (forge.py)
                 assertEquals(r.toString(), listOf("buy 1", "close_upgrade"), r.acts)
             }
             clean(r)
@@ -2070,7 +1931,6 @@ class IdleForgeBotTest {
                 "confirm" in f.acts() && f.state == "main"
             }
             assertEquals(r.toString(), StopReason.USER, r.reason)
-            // Confirm, then the next tier's Promotion Rewards popup is closed with "Tap to close."
             assertEquals(r.toString(), listOf("confirm", "tap_close"), r.acts)
             assertEquals(1, r.bot.stats.challenges)
             assertTrue(g.hasLog("log_forge_challenge_won", "1"))
@@ -2097,8 +1957,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_resultPopupAtStart_slowWayBack_waitsLikeTheRun() {
-        // after Back the way back to the forge (an unknown full screen) may last up to CHALLENGE_WAIT (30 s), like in
-        // the run: 15 s of it before the lock is waited for, not err_forge_not_forge after the 10 s lock wait
         val g = FakeForge(state = "challenge_failed", wide = true)
         g.onGrab = {
             g.times.lastOrNull()?.let { at ->
@@ -2125,7 +1983,6 @@ class IdleForgeBotTest {
 
     @Test
     fun startDuringChallenge_noTapUntilResult() = both { wide ->
-        // the Challenge lasts longer than the 10 s wait for the main screen: it is waited for, not err_forge_not_forge
         for ((result, tap) in listOf("failed" to "back", "success" to "confirm")) {
             val g = FakeForge(state = "run", dots = 4, wide = wide)
             val t0 = g.clock.t
@@ -2167,7 +2024,6 @@ class IdleForgeBotTest {
 
     @Test
     fun startOnUnknownScreen_noTap_stillStops() = both { wide ->
-        // "unknown" = a covered / unknown popup, "countdown" = a full screen the bot cannot name
         for (state in listOf("unknown", "unknown_tc", "countdown")) {
             val g = FakeForge(state = state, wide = wide)
             val t0 = g.clock.t
@@ -2185,7 +2041,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_mainScreenThatDoesNotLock_noTap_notForge() {
-        // a known screen the lock cannot measure (lock templates too weak) keeps the old wait and stop
         val g = FakeForge(full = true, fever = "100", wide = true)
         g.lockFails = true
         val t0 = g.clock.t
@@ -2208,7 +2063,6 @@ class IdleForgeBotTest {
 
     @Test
     fun resultPopupShifted_noBack_unsupported() = both { wide ->
-        // safety review 1: a lost popup away from its expected place never gets the fixed-point Back tap
         val g = FakeForge(dots = 4, lit = true, outcomes = listOf("failed"), wide = wide)
         g.popupShift = 60
         val r = run(g, 30_000, settings = s(upgrade = false))
@@ -2229,7 +2083,6 @@ class IdleForgeBotTest {
 
     @Test
     fun wide_arrowOutsideUpgradePanel_neverTapped() {
-        // safety review 2: an orange shape right of the panel (x >= 1173 on the phone: col 53, r 232) is not a card
         val g = FakeForge(cards = listOf(1 to 1, 2 to 1, 3 to 0), wide = true)
         g.strayArrowX = 1188
         val r = run(g, 60_000) { f, b -> f.state == "main" && !f.badge && b.stats.upgrades >= 2 }
@@ -2255,11 +2108,6 @@ class IdleForgeBotTest {
         assertEquals("60", IdleForgeBot.g(60.0))
     }
 
-    // ------------------------------------------------------------------ a known popup instead of the expected screen
-    /**
-     * The first [tap] that lands: [then] runs (e.g. the tap is ignored), and the [after]-th frame grabbed after it
-     * shows the [popup] instead (Forge Level Up appears by itself, real run 12/12).
-     */
     private fun popupAfterTap(g: FakeForge, tap: String, after: Int = 1, popup: String = "levelup", then: () -> Unit = {}) {
         var grabs = -1
         g.tapResult = { name ->
@@ -2276,7 +2124,7 @@ class IdleForgeBotTest {
     @Test
     fun levelUpInsteadOfUpgradePanel_closed_upgradeAgain() = both { wide ->
         val g = FakeForge(cards = listOf(1 to 1), wide = wide)
-        popupAfterTap(g, "upgrade_btn") { g.dropUpgradeTaps = 1 }      // the tap opened Level Up, not the panel
+        popupAfterTap(g, "upgrade_btn") { g.dropUpgradeTaps = 1 }
         val r = run(g, 30_000) { f, b -> f.state == "main" && b.stats.upgrades >= 1 }
         assertEquals(r.toString(), listOf("upgrade_btn", "tap_close", "upgrade_btn", "buy 1"), r.acts.take(4))
         assertEquals(listOf("levelup"), g.clicks.filter { it.second == "tap_close" }.map { it.first }.take(1))
@@ -2289,7 +2137,6 @@ class IdleForgeBotTest {
 
     @Test
     fun levelUp1700msAfterUpgradeTap_closed_upgradeAgain() {
-        // as in the real run log: neither Upgrade tap opens the panel, Level Up shows 1.7 s after the first (after the retry)
         val g = FakeForge(cards = listOf(1 to 1), dropUpgradeTaps = 2)
         var tappedAt = -1L
         g.tapResult = { name ->
@@ -2332,7 +2179,6 @@ class IdleForgeBotTest {
 
     @Test
     fun levelUpCoversStorageBeforeSellAll_closed_sellOnce() {
-        // the storage opened (first frame), then Level Up covered it while it settled: no Sell All yet, so no stop
         val g = FakeForge(full = true)
         popupAfterTap(g, "storage", after = 2)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
@@ -2351,7 +2197,7 @@ class IdleForgeBotTest {
         assertEquals(r.toString(), listOf("storage", "sell_all", "tap_close"), r.acts)
         assertEquals("levelup", g.clicks[2].first)
         assertEquals(1, g.sells)
-        assertEquals(0, r.bot.stats.sold)                // not checked, so not counted
+        assertEquals(0, r.bot.stats.sold)
         assertEquals(StopReason.USER, r.reason)
         assertFalse(r.bot.failed)
         tracedInstead(g, "the forge after Sell All")
@@ -2372,14 +2218,7 @@ class IdleForgeBotTest {
         clean(r)
     }
 
-    // ------------------------------------------------------------------ helpers
-    // ------------------------------------------------------------------ after a loss (PC L1-L14, user choice 17/12)
-    // Back, look at the Upgrade panel (even with no arrow on the button), a priced card left: wait for the money and buy
-    // it before fighting again; every card "Complete" / "Unlocks at Lv. N": the next loss presses Retry (and Confirm if
-    // the game asks again) until a win; LOSS_STREAK_MAX losses in a row: Back, then stop with an error. The first loss
-    // after a win always presses Back.
 
-    /** setup() of [run]: the "after a loss" state set beforehand (instead of a whole loss / look sequence). */
     private fun preset(verdict: UpgradeVerdict = UpgradeVerdict.BOUGHT, unsure: Int = 0,
                        afterLoss: Boolean = true, then: (IdleForgeBot) -> Unit = {}): (IdleForgeBot) -> Unit = { b ->
         b.afterLoss = afterLoss
@@ -2391,7 +2230,6 @@ class IdleForgeBotTest {
     private fun logCount(g: FakeForge, key: String, vararg args: String) =
         g.logs.count { it.key == key && (args.isEmpty() || it.args == args.toList()) }
 
-    /** The lost popup at the start, every upgrade bought, the ground truth matching the preset state. */
     private fun failPopup(wide: Boolean = false) = FakeForge(state = "challenge_failed", dots = 4, cards = LOCKED, wide = wide).also {
         it.lostSinceWin = true
         it.checkedSinceBack = true
@@ -2406,8 +2244,6 @@ class IdleForgeBotTest {
 
     @Test
     fun afterLoss_L2_redPrices_noChallengeUntilBought() = both { wide ->
-        // a loss with red prices (not enough money): Back, the panel opened without the arrow, no Challenge while a card
-        // has a price (even after CHALLENGE_RETRY), bought once the money is there, looked at again, then fight and win
         val moneyAt = 300_000L
         val g = FakeForge(dots = 4, lit = true, outcomes = listOf("failed", "success"), cards = listOf(1 to 1, 2 to 1) + LOCKED.take(5),
             left = setOf(1, 2), moneyAt = moneyAt, wide = wide)
@@ -2423,7 +2259,6 @@ class IdleForgeBotTest {
         assertEquals(r.toString(), listOf("buy 1", "buy 2"), a.filter { it.startsWith("buy") }.sorted())
         assertEquals(listOf(2, 1, 1), listOf(r.bot.stats.upgrades, r.bot.stats.challengeFails, r.bot.stats.challenges))
         assertTrue(r.toString(), "retry" !in a)
-        // the verdict lines: "still priced" once, then "all bought"; never the plain "nothing to buy" line
         assertEquals(r.g.logKeys().toString(), 1, logCount(g, "log_forge_upgrades_left"))
         assertEquals(1, logCount(g, "log_forge_upgrades_all_bought"))
         assertEquals(0, logCount(g, "log_forge_upgrade_none"))
@@ -2447,7 +2282,6 @@ class IdleForgeBotTest {
     @Test
     fun afterLoss_L4_confirmDialog() {
         both { wide ->
-            // Retry -> Confirm -> the fight -> win
             val g = lost2(wide, retryDialog = "lit")
             val r = run(g, 300_000, until = won)
             assertEquals(r.toString(), listOf("challenge_btn", "retry", "retry_confirm", "confirm", "tap_close"), r.acts.takeLast(5))
@@ -2456,7 +2290,6 @@ class IdleForgeBotTest {
             assertEquals("Confirm of the dialog is not a new Challenge", 2, logCount(g, "log_forge_challenge_started"))
             clean(r)
         }
-        // still fading: no tap until it is lit, then one Confirm
         val g = lost2(retryDialog = "fade", dialogFade = 1_000)
         val r = run(g, 300_000, until = won)
         val a = r.acts
@@ -2464,14 +2297,12 @@ class IdleForgeBotTest {
         assertTrue(r.toString(), g.times[a.indexOf("retry_confirm")] - g.dialogAt >= 1_000)
         assertEquals(1, r.bot.stats.challenges)
         clean(r)
-        // the dialog with no Retry before it: an unknown popup, no tap
         val g2 = FakeForge(retryDialog = "lit")
         val t0 = g2.clock.t
         g2.onTime = { if (g2.clock.t >= t0 + 600 && g2.state == "main") g2.state = "retry_confirm" }
         val r2 = run(g2, 20_000)
         assertEquals(r2.toString(), StopReason.FORGE_UNKNOWN_POPUP, r2.reason)
         assertTrue(r2.toString(), g2.taps.isEmpty())
-        // the dialog gone right before the Confirm tap: no tap, no error, the fight goes on
         val g3 = lost2(retryDialog = "vanish")
         val r3 = run(g3, 300_000, until = won)
         assertTrue(r3.toString(), "retry" in r3.acts && "retry_confirm" !in r3.acts)
@@ -2482,21 +2313,18 @@ class IdleForgeBotTest {
 
     @Test
     fun afterLoss_L5_retryIgnored_orNoFight() = both { wide ->
-        // ignored twice -> the 3rd tap takes, the loss counted once
         val g = lost2(wide, dropRetryTaps = 2)
         val r = run(g, 300_000, until = won)
         assertEquals(r.toString(), 3, r.acts.count { it == "retry" })
         assertEquals(listOf(1, 2), listOf(r.bot.stats.challenges, r.bot.stats.challengeFails))
         assertEquals(1, traced(g, "Retry tap ignored, tapping again (try 3/${IdleForgeBot.MAX_TAP_TRIES})"))
         clean(r)
-        // always ignored -> MAX_TAP_TRIES taps, err_forge_no_effect
         val g2 = lost2(wide, dropRetryTaps = 99)
         val r2 = run(g2, 300_000)
         assertEquals(r2.toString(), IdleForgeBot.MAX_TAP_TRIES, r2.acts.count { it == "retry" })
         assertEquals(StopReason.FORGE_NO_EFFECT, r2.reason)
         assertEquals(listOf("Retry", IdleForgeBot.MAX_TAP_TRIES.toString()), r2.bot.stopArgs)
         assertEquals(1, r2.bot.stats.challengeFails)
-        // the run screen then the forge with no result / the forge at once (no fight within CHALLENGE_WAIT): stop
         for (to in listOf("run_main", "main")) {
             val g3 = lost2(wide, retryTo = to)
             val r3 = run(g3, 300_000)
@@ -2510,22 +2338,18 @@ class IdleForgeBotTest {
 
     @Test
     fun afterLoss_L6_stopOnLostPopup_back_stopDuringDialog() {
-        // control: every upgrade bought, the lost popup -> Retry
         val g = failPopup()
         val r = run(g, 10_000, setup = preset()) { f, _ -> "retry" in f.acts() }
         assertEquals(r.toString(), listOf("retry"), r.acts.take(1))
         clean(r)
-        // before the lock (a wide frame opening on the lost popup) Retry is never sent: Back
         val gw = failPopup(wide = true)
         val rw = run(gw, 10_000, setup = preset()) { f, _ -> f.acts().isNotEmpty() }
         assertEquals(rw.toString(), listOf("back"), rw.acts.take(1))
-        // Stop on the lost popup -> Back, stopped
         val g2 = failPopup()
         val r2 = run(g2, 10_000, setup = preset { it.stop() })
         assertEquals(r2.toString(), listOf("back"), r2.acts)
         assertEquals(StopReason.USER, r2.reason)
         clean(r2)
-        // Stop while the dialog shows -> no Confirm, stopped
         val g3 = lost2(retryDialog = "fade", dialogFade = 300_000)
         val r3 = run(g3, 300_000) { f, _ -> f.state == "retry_confirm" }
         assertEquals(r3.toString(), listOf("retry"), r3.acts.takeLast(1))
@@ -2560,7 +2384,6 @@ class IdleForgeBotTest {
         assertEquals("no 11th Challenge", listOf("success"), g.outcomes.toList())
         assertTrue(g.hasLog("log_forge_challenge_lost", max.toString(), max.toString(), "60"))
         clean(r)
-        // 9 losses, a win, 9 losses, a win: no stop (the streak starts over after the win)
         val nine = List(max - 1) { "failed" }
         val g2 = FakeForge(dots = 4, lit = true, outcomes = nine + "success" + nine + "success", cards = LOCKED, countdown = 200,
             runFor = 300, winRearm = true)
@@ -2589,7 +2412,6 @@ class IdleForgeBotTest {
         val up = IdleForgeBot.Job.UPGRADE
         val ch = IdleForgeBot.Job.CHALLENGE
         assertEquals(listOf(up, null, up, null, up, ch, ch), jobs)
-        // a loss while Upgrade cools down: the check opens anyway, buys the last card, looks again, fight, win
         val g2 = FakeForge(dots = 4, lit = true, outcomes = listOf("failed", "success"), cards = listOf(1 to 1) + LOCKED.take(6), badgeOff = true)
         val r = run(g2, 300_000, setup = { it.cool["upgrade"] = g2.clock.t + 600_000 }, until = won)
         assertEquals(r.toString(), listOf("challenge_label", "challenge_btn", "back", "upgrade_btn", "buy 1", "close_upgrade", "upgrade_btn",
@@ -2608,13 +2430,11 @@ class IdleForgeBotTest {
 
     @Test
     fun afterLoss_L11_interruptedLook_keepsVerdict_purchaseSetsDue() {
-        // Stop during the look: verdict unchanged, no cooldown
         val g = FakeForge(state = "upgrade", cards = LOCKED)
         val r = run(g, 10_000, setup = preset(UpgradeVerdict.UNSURE, 1) { it.stop() })
         assertEquals(r.toString(), listOf("close_upgrade"), r.acts)
         assertEquals(UpgradeVerdict.UNSURE to 1, r.bot.verdict to r.bot.unsureChecks)
         assertTrue("upgrade" !in r.bot.cool || r.bot.cool.getValue("upgrade") <= g.clock.t)
-        // a popup during the look: verdict unchanged
         val g2 = FakeForge(state = "upgrade", cards = LOCKED)
         val t0 = g2.clock.t
         g2.onTime = { if (g2.clock.t >= t0 + 200 && g2.state == "upgrade" && "tap_close" !in g2.acts()) g2.state = "crafting" }
@@ -2624,7 +2444,6 @@ class IdleForgeBotTest {
             atClose.isNotEmpty()
         }
         assertEquals(listOf(UpgradeVerdict.UNSURE to 1), atClose)
-        // a purchase, then a popup: verdict DUE
         val g3 = FakeForge(state = "upgrade", cards = listOf(1 to 1) + LOCKED.take(6))
         g3.onTime = { if ("buy 1" in g3.acts() && g3.state == "upgrade" && "tap_close" !in g3.acts()) g3.state = "crafting" }
         val atClose3 = mutableListOf<Pair<UpgradeVerdict, Int>>()
@@ -2643,7 +2462,6 @@ class IdleForgeBotTest {
         assertEquals(r.toString(), listOf("tap_close", "upgrade_btn", "close_upgrade"), r.acts)
         assertEquals(UpgradeVerdict.BOUGHT, r.bot.verdict)
         clean(r)
-        // no loss: close it only
         val r2 = run(FakeForge(state = "levelup", cards = LOCKED), 2_000)
         assertEquals(r2.toString(), listOf("tap_close"), r2.acts)
     }
@@ -2661,8 +2479,6 @@ class IdleForgeBotTest {
         assertEquals(g.logKeys().toString(), 2, logCount(g, "log_forge_upgrades_unsure", "2"))
         assertEquals(2, logCount(g, "log_forge_upgrades_unsure_fight"))
         clean(r)
-        // a bought-out card that shows no mark (nothing tells it is done): not sure, never BOUGHT (16:9 only: a wide
-        // frame opening on the panel closes it before the lock, nothing is read there)
         if (wide) return@both
         val g2 = FakeForge(state = "upgrade", cards = LOCKED, cardMarks = mapOf(12 to null))
         val r2 = run(g2, 10_000, setup = preset(UpgradeVerdict.DUE)) { f, _ -> "close_upgrade" in f.acts() }
@@ -2670,9 +2486,6 @@ class IdleForgeBotTest {
         assertTrue(g2.hasLog("log_forge_upgrades_unsure", "2"))
     }
 
-    /** forge wait_for on the ADB path: the poll nap is [IdleForgeBot.POLL_MS] minus the grab time (FakeForge grabs
-     *  take 40 ms), like ShopBot: a slow server keeps the bot polling for the forge screen after Sell All, and the sell
-     *  still happens once. (settle keeps the full POLL_MS on Android.) */
     @Test
     fun challengeRunning_usesChallengeSleepInWaitSlices_andStopNowInterrupts() {
         val g = FakeForge(state = "run")
@@ -2685,7 +2498,6 @@ class IdleForgeBotTest {
         assertTrue(sleeps.toString(), sleeps.count { it == IdleForgeBot.WAIT_SLICE } >= expectedSlices)
         clean(r)
 
-        // stopNow() called mid-CHALLENGE_SLEEP interrupts within WAIT_SLICE (<= 100 ms).
         val g2 = FakeForge(state = "run")
         val sleeps2 = ArrayList<Long>()
         g2.onSleep = { ms -> sleeps2.add(ms) }
@@ -2713,7 +2525,6 @@ class IdleForgeBotTest {
         ForgeSettings(sell, upgrade, challenge, fever, missions, requests, checkEverySec = 0.3, maxMinutes = maxMinutes,
             sellAt = sellAt)
 
-    /** Runs [body] on the 16:9 PC layout and on the 2400x1080 phone layout. */
     private fun both(body: (Boolean) -> Unit) {
         body(false)
         body(true)
@@ -2724,7 +2535,6 @@ class IdleForgeBotTest {
     }
 
     companion object {
-        /** 7 bought-out cards (5 seen whole), each showing its mark ("Unlocks at Lv. N" by default; PC LOCKED). */
         val LOCKED: List<Pair<Int, Int>> = List(7) { 10 + it to 0 }
     }
 }

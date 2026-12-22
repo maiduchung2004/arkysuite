@@ -22,7 +22,7 @@ def render(svg):
         subprocess.run([EDGE, '--headless=new', '--disable-gpu', '--no-first-run', '--user-data-dir=' + os.path.join(tmp, 'edge'),
                         '--default-background-color=00000000', '--force-device-scale-factor=1', f'--window-size={S},{S}',
                         '--screenshot=' + out, pathlib.Path(page).as_uri()], timeout=60, capture_output=True)
-        for _ in range(50):                         # Edge có lúc trả về trước khi ghi xong ảnh
+        for _ in range(50):
             if os.path.exists(out) and os.path.getsize(out):
                 break
             time.sleep(0.2)
@@ -59,8 +59,8 @@ SPARK = (f'<path d="M0 -34 C4 -10 10 -4 34 0 C10 4 4 10 0 34 C-4 10 -10 4 -34 0 
 def moods(svg):
     """Bộ biểu cảm của Arky cho cửa sổ chung, đổi mắt / miệng của docs/arky.svg: idle (như cũ), happy (mắt cười, đã là bản mới
     nhất), update (sao lấp lánh, có bản mới), sad (lông mày cụp, miệng mếu, giọt nước mắt: tool dừng vì lỗi, không kiểm tra được)."""
-    a, b = svg.index('    <path d="M516 400'), svg.index('    <path d="M508 506')        # mắt; sau đó là vệt má (giữ)
-    c, d = svg.index('    <path d="M641 484'), svg.index('  </g>\n</svg>')               # miệng
+    a, b = svg.index('    <path d="M516 400'), svg.index('    <path d="M508 506')
+    c, d = svg.index('    <path d="M641 484'), svg.index('  </g>\n</svg>')
     eyes, mouth = svg[a:b], svg[c:d]
     tear = (f'<path d="M520 508 C512 524 506 536 506 546 C506 560 516 568 528 568 C540 568 548 558 546 546 C544 534 532 522 520 508 Z" '
             f'fill="#a8dcff" stroke="{INK}" stroke-width="5" stroke-linejoin="round"/>')
@@ -90,5 +90,5 @@ if __name__ == '__main__':
         arky = f.read()
     for mood, face in moods(arky).items():
         picture = render(face.replace('width="540" height="535"', f'width="{S}" height="{S}"'))
-        for n in (144, 180, 216, 288):                  # ARKY_SIZES trong hub.py
+        for n in (144, 180, 216, 288):
             cv2.imencode('.png', shrink(picture, n))[1].tofile(os.path.join(HERE, 'assets', f'arky_{n}.png' if mood == 'idle' else f'arky_{mood}_{n}.png'))

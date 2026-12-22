@@ -51,7 +51,7 @@ def main():
         build_assets.ASSETS = out
         try:
             build_assets.main()
-        except FileNotFoundError as e:      # build_assets.py đọc một nguồn mới chưa có trong sources() mà máy này thiếu
+        except FileNotFoundError as e:
             print(f'  (bỏ qua: thiếu ảnh calib {e}; thêm nó vào sources())')
             return report([])
         finally:

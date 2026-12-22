@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DrawerLayout saves its open/closed state only when it has an id -->
     <item name="tool_drawer" type="id" />
 </resources>

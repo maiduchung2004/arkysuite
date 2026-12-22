@@ -9,10 +9,6 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * Checks GitHub public releases for a newer Android APK release (ignores PC-only releases without .apk assets).
- * Supports both `android-vX.Y.Z` and `vX.Y.Z` tags as long as the release attaches an `.apk`. Optional usage stats are handled separately in `UsageStats.kt` (off by default).
- */
 object UpdateChecker {
     const val REPO_URL = "https://github.com/maiduchung2004/arkysuite"
     const val RELEASES_URL = "$REPO_URL/releases"
@@ -20,8 +16,6 @@ object UpdateChecker {
     private const val RELEASES_API = "https://api.github.com/repos/maiduchung2004/arkysuite/releases?per_page=10"
     private const val CHECK_EVERY_MS = 24L * 3600L * 1000L
 
-    /** FOUND: an APK release ([tag], [url]); NO_APK: the page holds no APK release, so the state is unknown
-     *  (not "up to date"); ERROR: network or HTTP failure. */
     enum class Outcome { FOUND, NO_APK, ERROR }
 
     data class CheckResult(val outcome: Outcome, val tag: String? = null, val url: String? = null)
@@ -51,9 +45,6 @@ object UpdateChecker {
         return false
     }
 
-    /** Fetch latest Android APK release on a background thread. When [manual] is false, respects 24h cooldown.
-     *  A newer release is stored in Prefs (Prefs.foundUpdate) so the banner survives recreation; a release that is
-     *  not newer clears it. */
     fun checkAsync(ctx: Context, manual: Boolean, onResult: (CheckResult) -> Unit) {
         val app = ctx.applicationContext
         if (!manual) {
@@ -100,7 +91,6 @@ object UpdateChecker {
                     return CheckResult(Outcome.FOUND, tag, url)
                 }
             }
-            // No Android APK release among the latest releases: unknown, not "up to date".
             CheckResult(Outcome.NO_APK)
         } finally {
             conn.disconnect()

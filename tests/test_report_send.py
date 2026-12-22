@@ -21,13 +21,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shared'))
 sys.path.append(HERE)
 import report  # noqa: E402
-from test_report import TOOL, TkCase, make_ctx  # noqa: E402  (lớp nền không có test: không chạy lại test của test_report)
+from test_report import TOOL, TkCase, make_ctx  # noqa: E402
 
-REAL_FEEDBACK_URL = report.feedback_url        # sandbox_report thay hàm này bằng lambda: None
+REAL_FEEDBACK_URL = report.feedback_url
 FIELDS = ('kind', 'summary', 'text', 'contact', 'tool', 'platform', 'version', 'details', 'has_file')
 TOOLS = {'secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'draft-helper', 'gear-check', 'hub'}
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-SPEC = {      # SPEC_FEEDBACK.md mục 1: chữ khác + bảng lỗi (VI, EN)
+SPEC = {
     'summary': ('Tóm tắt', 'Summary'),
     'what': ('Chuyện gì đã xảy ra? (không bắt buộc)', 'What happened? (optional)'),
     'what_hint': ('Bạn đang làm gì, tool làm gì khác với mong đợi',
@@ -273,10 +273,10 @@ class PayloadTest(SendCase):
         self.assertNotIn('Transfer-Encoding', put['headers'])
         with open(rw.file, 'rb') as f:
             self.assertEqual(self.server.files[ref], f.read())
-        with zipfile.ZipFile(rw.file) as z:         # ô tích ảnh không tích sẵn: không có ảnh
+        with zipfile.ZipFile(rw.file) as z:
             self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log'])
             self.assertEqual(z.read('details.txt').decode('utf-8'), report.full_text(self.ctx, 'en'))
-        w = rw.widgets                              # khung xác nhận thay cho form
+        w = rw.widgets
         self.assertEqual(w['sent'].cget('text'), report.text('sent', 'en', id=ref))
         self.assertEqual(w['sent_note'].cget('text'), report.text('sent_note', 'en'))
         self.assertFalse({'summary', 'send', 'github'} & set(w))
@@ -317,7 +317,7 @@ class PayloadTest(SendCase):
             self.assertEqual(payload, {'kind': 'idea', 'summary': '', 'text': 'Thêm nút dừng nhanh, cảm ơn!', 'contact': '',
                                        'tool': 'secret-shop', 'platform': 'pc', 'version': '1.9.1', 'details': '',
                                        'has_file': False})
-            self.assertIn('Thêm nút'.encode('utf-8'), self.server.posts()[-1]['body'])     # UTF-8, không \\uXXXX
+            self.assertIn('Thêm nút'.encode('utf-8'), self.server.posts()[-1]['body'])
             self.assertIn('sent', rw.widgets)
             rw.close()
         self.assertEqual(self.server.puts(), [])
@@ -343,7 +343,7 @@ class PayloadTest(SendCase):
             ref = report.deliver(self.base, job, state)
         self.assertTrue(report.REFERENCE.fullmatch(ref))
         self.assertEqual(state['pct'], 100)
-        self.assertGreater(len(seen), 2)            # nhiều khối: phần trăm đi lên dần
+        self.assertGreater(len(seen), 2)
 
     def test_file_error_still_sends_the_text(self):
         def broken(ctx, pictures, lang='en', details=None):
@@ -361,7 +361,6 @@ class PayloadTest(SendCase):
 
     def test_body_limit_cuts_details_first(self):
         ctx = {'key': 'gear-check', 'version': '1.9.1'}
-        # 4000 Vietnamese letters + 4000-char details + full summary/contact fit in 32 KB without cutting
         text_vi = 'ệ' * 4000
         details_vi = 'đ' * 4000
         full = report.feedback_payload('bug', ctx, 't' * 120, text_vi, 'c' * 200, details_vi, True)
@@ -370,14 +369,12 @@ class PayloadTest(SendCase):
         self.assertIsNotNone(check(full))
         ref, _ = report.post_feedback(self.base, full)
         self.assertTrue(report.REFERENCE.fullmatch(ref))
-        # Over 32 KB (control chars encode as 6-byte \u0001 escapes): details shortened first, text kept intact
         ctrl_text = '\u0001' * 4000
         ctrl_details = '\u0001' * 4000
         p = report.feedback_payload('bug', ctx, 'Tóm tắt', ctrl_text, 'a@b.c', ctrl_details, True)
         self.assertLessEqual(len(report._body(p)), report.BODY_MAX)
         self.assertEqual(p['text'], ctrl_text)
         self.assertLess(len(p['details']), len(ctrl_details))
-        # When even text alone exceeds the limit (simulated 8 KB cap), details drop to '' before text is trimmed
         with mock.patch.object(report, 'BODY_MAX', 8192):
             p_small = report.feedback_payload('bug', ctx, 'Tóm tắt', text_vi, 'a@b.c', 'd' * 1200, True)
             self.assertLessEqual(len(report._body(p_small)), 8192)
@@ -398,7 +395,7 @@ class FormTest(SendCase):
             self.assertEqual((need.winfo_manager(), need.cget('text')), ('pack', report.text('need_summary', lang)))
             self.assertEqual(self.typed(rw), {'summary': '   ', 'what': 'Chuyện dài', 'contact': 'x@y.z'})
             rw.widgets['summary'].var.set('Có tóm tắt')
-            self.press_send(rw)                     # đủ ô bắt buộc: gửi được, Chuyện gì / Email không bắt buộc
+            self.press_send(rw)
             self.assertIn('sent', rw.widgets)
             rw.close()
             rw = self.form('idea', lang=lang, idea='\n  \n', contact='')
@@ -406,7 +403,7 @@ class FormTest(SendCase):
             need = rw.widgets['idea_need']
             self.assertEqual((need.winfo_manager(), need.cget('text')), ('pack', report.text('need_idea', lang)))
             rw.close()
-        self.assertEqual(len(self.server.requests), 4)       # mỗi ngôn ngữ một lần gửi (phần chữ + file)
+        self.assertEqual(len(self.server.requests), 4)
 
     def test_limits(self):
         rw = self.form(summary='s' * 200, contact='c' * 300)
@@ -439,7 +436,7 @@ class FormTest(SendCase):
         self.assertIsNone(rw.send_job)
         self.assertEqual(self.server.requests, [])
         with mock.patch.object(rw.win, 'focus_get', lambda: rw.widgets['summary']):
-            rw.enter()                              # Enter trong ô một dòng: Gửi
+            rw.enter()
         self.assertTrue(self.pump(lambda: 'sent' in rw.widgets, 20))
 
     def test_sending_state_and_cancel(self):
@@ -456,13 +453,13 @@ class FormTest(SendCase):
             self.assertEqual(str(rw.widgets['send'].cget('state')), 'disabled')
             self.assertEqual(self.status(rw), report.text('sending', 'vi'))
             self.assertEqual(str(rw.widgets['cancel'].cget('state')), 'normal')
-            rw.widgets['cancel'].invoke()           # Huỷ: đóng, dừng tải file
+            rw.widgets['cancel'].invoke()
             self.assertFalse(rw.win.winfo_exists())
             self.assertTrue(rw.cancel.is_set())
             gate.set()
             time.sleep(0.5)
             self.root.update()
-        self.assertEqual(self.server.files, {})     # đã huỷ: không tải file lên
+        self.assertEqual(self.server.files, {})
 
     def test_cancel_stops_the_upload(self):
         state, calls = {'accepted': None}, []
@@ -471,7 +468,7 @@ class FormTest(SendCase):
 
         def cancelled():
             calls.append(1)
-            return state.get('accepted') is not None    # bấm Huỷ ngay sau khi phần chữ đã được nhận
+            return state.get('accepted') is not None
         with self.assertRaises(report.Cancelled):
             report.deliver(self.base, job, state, cancelled)
         self.assertEqual(len(self.server.posts()), 1)
@@ -484,10 +481,10 @@ class ErrorTest(SendCase):
         self.press_send(rw)
         self.assertEqual(self.status(rw), want)
         self.assertEqual(rw.status.cget('fg'), TOOL['dark']['bad'])
-        self.assertEqual(self.typed(rw), before)    # chữ đã gõ giữ nguyên
+        self.assertEqual(self.typed(rw), before)
         self.assertEqual(rw.widgets['send'].cget('text'), report.text('send_again', lang))
         self.assertEqual(str(rw.widgets['send'].cget('state')), 'normal')
-        self.assertIn('github', rw.widgets)         # liên kết GitHub vẫn ở dưới
+        self.assertIn('github', rw.widgets)
         self.assertNotIn('sent', rw.widgets)
 
     def test_each_error_keeps_the_text(self):
@@ -495,8 +492,8 @@ class ErrorTest(SendCase):
             for kind in ('bug', 'idea'):
                 for code, key, kw in ((429, 'too_many_reports', {}), (503, 'reports_paused', {}),
                                       (500, 'not_sent_code', {'code': 500}), (400, 'not_sent_code', {'code': 400}),
-                                      (413, 'not_sent_code', {'code': 413}),     # 413 của phần chữ: không phải file quá lớn
-                                      (302, 'not_sent_code', {'code': 302})):    # không đi theo chuyển hướng
+                                      (413, 'not_sent_code', {'code': 413}),
+                                      (302, 'not_sent_code', {'code': 302})):
                     with self.subTest(lang=lang, kind=kind, code=code):
                         self.server.plan['post'] = [code]
                         rw = self.form(kind, lang=lang, idea='Ý tưởng')
@@ -511,7 +508,7 @@ class ErrorTest(SendCase):
             rw.close()
 
     def test_broken_answer(self):
-        for body in (b'not json', b'{"id": "bad"}', b'[1]', json.dumps({'id': 'K7P2-9QXD'}).encode()):  # thiếu token
+        for body in (b'not json', b'{"id": "bad"}', b'[1]', json.dumps({'id': 'K7P2-9QXD'}).encode()):
             with self.subTest(body=body):
                 self.server.post_body = body
                 rw = self.form()
@@ -528,7 +525,7 @@ class ErrorTest(SendCase):
         rw = self.form(lang='vi')
         self.check_error(rw, report.text('not_sent_code', 'vi', code=500), 'vi')
         self.assertIsNotNone(rw.accepted)
-        self.press_send(rw)                         # Gửi lại: chỉ tải file, cùng mã
+        self.press_send(rw)
         self.assertEqual((len(self.server.posts()), len(self.server.puts())), (1, 2))
         ref = next(iter(self.server.reports))
         self.assertEqual({p['path'] for p in self.server.puts()}, {f'/v1/feedback/{ref}/file'})
@@ -542,7 +539,7 @@ class ErrorTest(SendCase):
         self.press_send(rw)
         size = f'{max(0.1, os.path.getsize(rw.file) / 1_000_000):,.1f}'
         self.assertEqual(self.status(rw), report.text('file_too_big', 'en', size=size))
-        rw.widgets['file_pictures'].check.toggle()  # bỏ tích ảnh rồi gửi lại: file làm lại, chỉ tải file
+        rw.widgets['file_pictures'].check.toggle()
         self.press_send(rw)
         self.assertEqual((len(self.server.posts()), len(self.server.puts())), (1, 2))
         with zipfile.ZipFile(rw.file) as z:
@@ -555,7 +552,7 @@ class ErrorTest(SendCase):
             self.press_send(rw)
         size = f'{max(0.1, os.path.getsize(rw.file) / 1_000_000):,.1f}'
         self.assertEqual(self.status(rw), report.text('file_too_big', 'en', size=size))
-        self.assertEqual(self.server.requests, [])  # chưa gửi gì
+        self.assertEqual(self.server.requests, [])
 
     def test_expired_token_starts_over(self):
         for code in (401, 404):
@@ -564,7 +561,7 @@ class ErrorTest(SendCase):
             self.check_error(rw, report.text('not_sent_code', 'en', code=code))
             self.assertIsNone(rw.accepted)
             posts = len(self.server.posts())
-            self.press_send(rw)                     # gửi lại từ đầu: phần chữ rồi file
+            self.press_send(rw)
             self.assertEqual(len(self.server.posts()), posts + 1)
             self.assertIn('sent', rw.widgets)
             rw.close()
@@ -597,9 +594,9 @@ class NoSendTest(TkCase):
         env = report.FEEDBACK_ENV
         with mock.patch.dict(os.environ):
             os.environ.pop(env, None)
-            self.assertIsNone(REAL_FEEDBACK_URL())                         # mã nguồn: không gửi
+            self.assertIsNone(REAL_FEEDBACK_URL())
             with mock.patch.object(sys, 'frozen', True, create=True):
-                self.assertIsNone(REAL_FEEDBACK_URL())                     # bản .exe nhưng đang chạy test: không gửi chỗ thật
+                self.assertIsNone(REAL_FEEDBACK_URL())
             for url, want in (('http://127.0.0.1:8787/', 'http://127.0.0.1:8787'), ('http://localhost:9', 'http://localhost:9'),
                               (report.FEEDBACK_URL, None), ('https://example.com', None), ('  ', None)):
                 os.environ[env] = url
@@ -638,7 +635,7 @@ class TextTest(unittest.TestCase):
         """Không còn chữ thừa (đường gửi riêng cũ, hướng dẫn dán / kéo file vào form trình duyệt đã bỏ)."""
         with open(report.__file__, encoding='utf-8') as f:
             src = f.read().split('\n}\n', 1)[1]
-        built = {'title_bug', 'title_idea', 'need_summary', 'need_idea', 'github_bug', 'github_idea'}   # 'title_' + kind...
+        built = {'title_bug', 'title_idea', 'need_summary', 'need_idea', 'github_bug', 'github_idea'}
         unused = [k for k in report.TEXTS if k not in built and f"'{k}'" not in src]
         self.assertEqual(unused, [])
         for old in ('go_private', 'go_github', 'next_bug', 'next_file', 'open_again', 'thanks', 'copy_details',

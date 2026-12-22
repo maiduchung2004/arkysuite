@@ -57,7 +57,7 @@ if FORGE_DIR not in sys.path:
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-import forge  # noqa: E402   (Vision and constants only)
+import forge  # noqa: E402
 from build_assets import ANDROID_ONLY, to_base  # noqa: E402
 
 GENERATOR_VERSION = 1
@@ -68,21 +68,15 @@ DEFAULT_DIGITS = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fixt
 DIGITS_NAME = 'storage_digits'
 CALIB = os.path.join(FORGE_DIR, 'calib')
 with open(os.path.join(FORGE_DIR, 'tests', 'calib_sets.json'), encoding='utf-8') as _f:
-    SETS = json.load(_f)                            # ordered sets of calib/regressions (names only)
+    SETS = json.load(_f)
 NATIVE, REG = SETS['folders']['native'], SETS['folders']['regressions']
-PC_W, PC_H = forge.BASE_W, forge.BASE_H             # the base frame (shared/base_frame.py; ForgeLayout.PC_W / PC_H)
+PC_W, PC_H = forge.BASE_W, forge.BASE_H
 
-# ForgeLayout.kt lock constants (spec section 2; template x / y on the Steam frames calib/epic_seven_1.0.1053/main_*)
 TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 51, 18, 791, 233
 LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 
-# Android-only templates cut here (not by build_assets): name -> (calib frame, (x0, y0, x1, y1) on it after to_base).
-# mission_word_wide: "Mission" on a 2400 x 1080 frame (1200 x 540: x 1023 = MISSION_WORD_X + r 232); the game draws
-# frames 2400 px wide and wider softer than 16:9 ones, where mission_word scores 0.67 (this one 0.73 on 16:9 frames,
-# which never lock: the lock uses the better of the two).
 WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1053/main_exchange_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
 
-# Layout group of each forge.py region (ForgeLayout.kt); WIDE = whole width when the frame is wider than PC_W
 GROUP = {
     'TITLE_REGION': 'TL', 'CRAFTING_LABEL_REGION': 'C', 'UPGRADE_HEADER_REGION': 'WIDE', 'TAP_CLOSE_REGION': 'C',
     'STORAGE_TITLE_REGION': 'C', 'SELL_ALL_REGION': 'C', 'LEVELUP_TITLE_REGION': 'C', 'CRAFTING_TITLE_REGION': 'C',
@@ -92,11 +86,8 @@ GROUP = {
     'RESULT_TITLE_REGION': 'C', 'MISSION_CARD': 'R', 'STAMINA_REGION': 'C', 'PRICE_ROW_REGION': 'WIDE',
     'PANEL_REGION': 'WIDE', 'RETRY_ASK_REGION': 'C',
 }
-# x spans of the Upgrade panel read by forge.Vision.upgrades_left at call time: on a wide frame both are the locked
-# panel span of ForgeLayout.UPGRADE_PANEL_X (COL + 18 .. R + 941, inside the frame), see apply_layout
 PANEL_SPANS = ('UPGRADE_PANEL_X', 'UPGRADE_PANEL_INNER_X')
 ORIG = {k: getattr(forge, k) for k in list(GROUP) + ['FEVER_GLOW_X', 'CHALLENGE_DOTS', 'MISSION_RING'] + list(PANEL_SPANS)}
-# Vision._POPUPS holds the region tuples taken at import, so apply_layout rebuilds it from the shifted constants
 ORIG_POPUPS = forge.Vision._POPUPS
 POPUP_KEYS = tuple(next(k for k in GROUP if ORIG[k] is reg) for _, _, reg in ORIG_POPUPS)
 
@@ -130,7 +121,6 @@ def sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-# ---------------------------------------------------------------------------------------------------------- assets
 def write_e7im(path, img):
     img = np.ascontiguousarray(img)
     h, w = img.shape[:2]
@@ -163,7 +153,7 @@ def cmd_assets(out_dir):
                                          'source': f'build_assets.to_base(idle-forge/calib/{rel})[{y0}:{y1}, {x0}:{x1}]',
                                          'source_sha256': sha256(path)}
     path = os.path.join(src, DIGITS_NAME + '.png')
-    img = imread(path)                              # 3 identical channels; load_digit_samples reads channel 1
+    img = imread(path)
     if img is None:
         raise FileNotFoundError(path)
     write_e7im(os.path.join(out_dir, DIGITS_NAME + '.img'), img)
@@ -177,7 +167,6 @@ def cmd_assets(out_dir):
     return len(manifest['files'])
 
 
-# ---------------------------------------------------------------------------------------------------------- synthetic
 def cmd_synthetic(out_file):
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
     rng = np.random.default_rng(20261212)
@@ -193,10 +182,9 @@ def cmd_synthetic(out_file):
     print(f'synthetic: {2 + len(doc["storage_lines"])} cases -> {out_file}')
 
 
-# storage lines: (text, frame width); the line is built from the digit samples at an 11 px pitch
 STORAGE_LINES = (('85/380', PC_W), ('0/300', PC_W), ('300/300', PC_W), ('99/1000', PC_W), ('999/1280', PC_W), ('47/120', 1200),
                  ('9/96', 1201), ('12/', PC_W), ('1/2/3', PC_W), ('50/40', PC_W), ('', PC_W))
-STORAGE_BG = 230                                    # light background: ink 25, under DIGIT_INK
+STORAGE_BG = 230
 
 
 def glyph_cells():
@@ -266,8 +254,6 @@ def digit_cases(rng):
     }
 
 
-# ---------------------------------------------------------------------------------------------------------- expected
-# price-arrow x positions for card_changed: inside 0..PC_W on every layout (ax 30 checks the left clamp)
 PAIR_AX = (30, 120, 300, 500, 700, 900)
 
 
@@ -361,7 +347,7 @@ def cmd_expected(out_file):
     user = [p for p in reg_set('user') if os.path.isfile(p)]
     if not phone and not user:
         raise SystemExit(f'no calib frames under {CALIB}')
-    session = None                                  # phone: the lock of the first main frame, used for every frame
+    session = None
     loaded = []
     for p in phone + user:
         full = imread(p)
@@ -387,7 +373,7 @@ def cmd_expected(out_file):
         frames.append({'file': rel, 'full_w': full.shape[1], 'full_h': full.shape[0], 'w': W, 'h': im.shape[0],
                        'md5_full': md5(full), 'md5': md5(im), 'lock': lk, 'layout': used, 'vision': read_all(v, im)})
         print(f'{rel}: {frames[-1]["vision"]["screen"]} lock={lk["status"]} used={used}')
-    pairs = []                                      # change detectors (mission_changed / card_changed) on frame pairs
+    pairs = []
     for group in (phone, user):
         ims = [(p, im) for p, _, im in loaded if p in group]
         for (pa, a), (pb, b) in [(x, x) for x in ims[:1]] + list(zip(ims, ims[1:])):
@@ -419,11 +405,10 @@ def cmd_expected(out_file):
     return len(frames)
 
 
-# ---------------------------------------------------------------------------------------------------------- digits
 def cmd_digits(out_file):
     samples = forge.load_digit_samples()
     sets = [rec('c'), rec('a'), reg_set('user'), rec('b', 8), reg_set('user_1280'), reg_set('challenge_1280'),
-            reg_set('request_phone'),      # 2400x1080 shots, two with a 4-digit line (1080/1370)
+            reg_set('request_phone'),
             sorted(glob.glob(os.path.join(CALIB, NATIVE, '*.png')))]
     frames = []
     for paths in sets:
@@ -431,8 +416,8 @@ def cmd_digits(out_file):
             full = imread(p)
             h, w = full.shape[:2]
             if w / h < PC_W / PC_H - 0.01:
-                continue                            # 4:3 / 16:10 (bars top and bottom): :app crops, to_base stretches
-            im = to_base(full)                      # like the PC tool (16:9 -> PC_W x PC_H, wider: height PC_H)
+                continue
+            im = to_base(full)
             off = (im.shape[1] - PC_W) // 2
             got = forge.read_storage_count(im, samples, off)
             frames.append({'file': os.path.relpath(p, FORGE_DIR).replace('\\', '/'), 'w': im.shape[1],

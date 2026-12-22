@@ -5,7 +5,7 @@ import os
 import sys
 
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
-if _SHARED not in sys.path:         # laby.py --record chạy không qua app.py
+if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
@@ -30,7 +30,6 @@ def t(key, **kw):
 
 STRINGS = {
     **EMU_TEXTS,
-    # ------------------------------------------------------------------ engine (laby.py)
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
@@ -185,7 +184,6 @@ STRINGS = {
     'err_no_window': {
         'en': 'Epic Seven window (Steam) not found.',
         'vi': 'Không tìm thấy cửa sổ Epic Seven (bản Steam).'},
-    # tuyến Tirel Castle in Chaos, Khu 1 (bản đầu)
     'log_set_team': {
         'en': 'Auto Assign popup: set your team yourself. The tool waits.',
         'vi': 'Popup Auto Assign: hãy tự xếp đội. Tool đang chờ.'},
@@ -219,7 +217,6 @@ STRINGS = {
         'en': 'This step does not work on an emulator yet: stopped.',
         'vi': 'Bước này chưa chạy được trên giả lập: dừng.'},
 
-    # ------------------------------------------------------------------ giao diện (app.py)
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
     'lang_label': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'st_ready': {'en': 'Ready to verify', 'vi': 'Sẵn sàng kiểm tra'},
@@ -320,7 +317,6 @@ STRINGS = {
     'title_error': {'en': 'Error', 'vi': 'Lỗi'},
     'err_details': {'en': 'Details: logs\\app_error.log', 'vi': 'Chi tiết: logs\\app_error.log'},
     'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
-    # cửa sổ game: cỡ, ghim
     'pin_game': {'en': 'Keep game on top', 'vi': 'Ghim game lên trên cùng'},
     'pin_fail': {'en': 'Could not pin the game window.', 'vi': 'Không ghim được cửa sổ game.'},
     'size_auto': {
@@ -338,12 +334,10 @@ STRINGS = {
     'size_fail_other': {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
-    # tuỳ chọn
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp click ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí click ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},
-    # nhật ký / lịch sử
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xóa'},

@@ -6,7 +6,6 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
-/** Pure JVM core for opt-in usage statistics (SPEC_ANALYTICS.md). Disabled by default. */
 object UsageStatsCore {
     val ANDROID_TOOLS = setOf("secret-shop", "auto-repeat-battle", "idle-forge")
     const val PLATFORM_ANDROID = "android"
@@ -24,7 +23,6 @@ object UsageStatsCore {
 
     fun isUuidV4(value: String?): Boolean = value != null && UUID4_REGEX.matches(value)
 
-    /** The ingest Worker answers 204 to a new or duplicate record; any other status (redirects included) is a failure. */
     fun isAccepted(httpStatus: Int): Boolean = httpStatus == 204
 
     private fun jsonEscape(value: String): String = buildString {
@@ -42,7 +40,6 @@ object UsageStatsCore {
         }
     }
 
-    /** Exact 5-field JSON payload accepted by POST /v1/activity. */
     fun payloadJson(installId: String, day: String, tool: String, platform: String, version: String): String =
         "{\"install_id\":\"${jsonEscape(installId)}\"," +
             "\"day\":\"${jsonEscape(day)}\"," +
@@ -84,7 +81,6 @@ class UsageStatsClient(
         store.enabled && UsageStatsCore.isUuidV4(store.installId)
     }
 
-    /** Taken by the caller when it queues a [record], so that a task queued before an off -> on switch is dropped. */
     fun generation(): Long = generation.get()
 
     fun setEnabled(enabled: Boolean): Boolean = synchronized(lock) {
@@ -101,11 +97,6 @@ class UsageStatsClient(
         }
     }
 
-    /**
-     * Sends one activity event if enabled and eligible. Never throws. [atMs]: when the milestone was reached (the day
-     * and the retry cooldown use it, not the time the queued task runs); [expectedGen]: the [generation] when the task
-     * was queued: a switch off or on since then drops it.
-     */
     fun record(tool: String, atMs: Long = nowMs(), expectedGen: Long = generation()): Boolean = runCatching {
         if (tool !in UsageStatsCore.ANDROID_TOOLS) return@runCatching false
         val url = endpointProvider().trim()

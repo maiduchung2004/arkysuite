@@ -15,10 +15,10 @@ import make_logo
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = (16, 20, 24, 28, 32, 40, 48)
 TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth')
-SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}   # unsharp mask sau khi thu nhỏ: cỡ nhỏ mạnh hơn
-PAD = 3                                         # lề trong suốt quanh hình để bóng giao diện sáng không bị cắt ở viền
-SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.84       # BGR: xám xanh đậm như bóng "??" ở sảnh; một mức chung cho giao diện sáng
-HALO = 0.01                                     # bản sáng giữ phần hình trong HALO x cạnh dài quanh phần sáng, bỏ bóng sẵn có ngoài đó
+SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}
+PAD = 3
+SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.84
+HALO = 0.01
 
 
 def source(name):
@@ -43,24 +43,23 @@ def without_halo(picture):
     bright = ((a > 0.5) & (lum > 110)).astype(np.uint8)
     r = max(1, round(HALO * max(picture.shape[:2])))
     keep = cv2.dilate(bright, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(np.float32)
-    # giữ nguyên khung ảnh gốc (không cắt lại sát hình): hình bản sáng thu nhỏ đúng tỉ lệ như bản tối, không to hơn
     return picture * np.clip(cv2.GaussianBlur(keep, (0, 0), max(0.5, r / 3)), 0, 1)[..., None]
 
 
 def icon(picture, n, light=False):
     h, w = picture.shape[:2]
     k = n / max(h, w)
-    size = max(1, round(w * k)), max(1, round(h * k))                       # cạnh tròn số điểm ảnh, đặt ở lề tròn số
+    size = max(1, round(w * k)), max(1, round(h * k))
     small = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
     blur = cv2.GaussianBlur(small, (0, 0), 0.7)
     small = small + SHARPEN[n] * (small - blur)
     small[..., 3] = small[..., 3].clip(0, 255)
-    small[..., :3] = small[..., :3].clip(0, small[..., 3:])                  # màu nhân sẵn không vượt alpha
+    small[..., :3] = small[..., :3].clip(0, small[..., 3:])
     canvas = n + 2 * PAD
     out = np.zeros((canvas, canvas, 4), np.float32)
     y, x = (canvas - size[1]) // 2, (canvas - size[0]) // 2
     out[y:y + size[1], x:x + size[0]] = small
-    if light:                                   # bóng loang 1 px quanh hình, lệch xuống 1 px, mờ 0,7 px, nằm dưới hình
+    if light:
         spread = cv2.dilate(out[..., 3], np.ones((3, 3), np.uint8))
         shifted = np.zeros_like(spread)
         shifted[1:] = spread[:-1]

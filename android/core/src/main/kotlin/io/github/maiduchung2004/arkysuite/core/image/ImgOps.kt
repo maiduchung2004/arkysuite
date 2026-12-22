@@ -2,7 +2,6 @@ package io.github.maiduchung2004.arkysuite.core.image
 
 import kotlin.math.abs
 
-/** Shared low-level [Img] and signature arithmetic used across vision implementations. */
 object ImgOps {
     fun meanInRect(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Double {
         val ax0 = x0.coerceIn(0, img.width)

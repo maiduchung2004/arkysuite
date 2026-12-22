@@ -18,7 +18,6 @@ import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.forgeSellAtAfterUpgrade
 
-/** SharedPreferences "settings" with the English keys of SPEC.md 1.7 `Settings` (snake_case). */
 object Prefs {
     const val FILE = "settings"
 
@@ -46,7 +45,6 @@ object Prefs {
     const val RANDOM_DELAY = "random_delay"
     const val RANDOM_OFFSET = "random_offset"
     const val LAST_UPDATE_CHECK = "last_update_check"
-    /** Newer APK release found by the last update check (tag + page), so the banner survives recreation. */
     const val UPDATE_TAG = "update_tag"
     const val UPDATE_URL = "update_url"
     const val GAME_PACKAGES = "game_packages"
@@ -55,30 +53,20 @@ object Prefs {
     const val PANEL_X = "panel_x"
     const val PANEL_Y = "panel_y"
 
-    /** The user confirmed the "no refresh limit" dialog (msg_no_limit) for the saved limits. */
     const val NO_LIMIT_CONFIRMED = "no_limit_confirmed"
-    /** Last run summary line for the main screen (already formatted in the language of that moment). */
     const val LAST_RUN = "last_run"
-    /** The run id of each tool's last started session (+ "_" + tool key), so the Log tab finds that tool's newest
-     *  log even when the run left no history row (stopped before the bot ran, or the app was killed). */
     const val LAST_RUN_ID = "last_run_id"
     const val NOTIF_ASKED = "notif_asked"
-    /** Accessibility guide (onboarding, SPEC 8.4): the user opened Accessibility settings from it (step 1 done)
-     *  and, after that, App info (step 2 done). Only used for the step marks on Android 13+. */
     const val A11Y_GUIDE_TRIED = "a11y_guide_tried"
     const val A11Y_GUIDE_UNBLOCKED = "a11y_guide_unblocked"
     const val ERROR_PROMPT_MUTE_DAY = "error_prompt_mute_day"
     const val PENDING_ERROR_REPORT = "pending_error_report"
-    /** Debug builds only: extra allowed foreground packages for the AVD smoke test (newline-separated). */
     const val DEBUG_TEST_PACKAGES = "debug_test_packages"
 
-    /** Pseudo package the debug build reports while its DebugShopActivity (a scripted fake shop) is in front. */
     const val DEBUG_GAME_PACKAGE = "io.github.maiduchung2004.arkysuite.debug"
 
-    /** The selected tool ([Tool.key]); missing = Secret Shop, so existing users see no change. */
     const val TOOL = "tool"
 
-    // Idle Forge settings (ForgeSettings; defaults = the PC tool's). Random tap delay / offset are Forge's own.
     const val FORGE_SELL = "forge_sell"
     const val FORGE_UPGRADE = "forge_upgrade"
     const val FORGE_CHALLENGE = "forge_challenge"
@@ -88,20 +76,14 @@ object Prefs {
     const val FORGE_CHECK_EVERY = "forge_check_every"
     const val FORGE_MAX_MINUTES = "forge_max_minutes"
     const val FORGE_SELL_AT = "forge_sell_at"
-    /** Set once [FORGE_SELL_AT] was moved to the default 30 ([forgeSellAtAfterUpgrade]); later saves keep the user's 0. */
     const val FORGE_SELL_AT_V30 = "forge_sell_at_v30"
     const val FORGE_RANDOM_DELAY = "forge_random_delay"
     const val FORGE_RANDOM_OFFSET = "forge_random_offset"
-    /** Game server of the Requests' daily reset (ForgeServers names; unknown -> Global). */
     const val FORGE_SERVER = "forge_server"
-    /** Request day mark "<server>|<in-game date>" written by the bot after a claim (kept apart from [Forge], so a
-     *  settings save never writes an old mark back). */
     const val FORGE_REQUEST_DAY = "forge_request_day"
 
-    /** Smallest "Check every" value in seconds (PC idle-forge app.py MIN_CHECK_EVERY). */
     const val FORGE_MIN_CHECK_EVERY = 3.0
 
-    // Repeat Battle settings (BattleSettings)
     const val BATTLE_RUNS = "battle_runs"
     const val BATTLE_STORY = "battle_story"
     const val BATTLE_BUY_LEIF = "battle_buy_leif"
@@ -112,7 +94,6 @@ object Prefs {
     const val BATTLE_TAP_DELAY = "battle_tap_delay"
     const val BATTLE_TAP_OFFSET = "battle_tap_offset"
 
-    /** The last game package TapService saw in front ("last_game_package"), for [MainActivity] to reopen it. */
     fun lastGamePackage(ctx: Context): String? = sp(ctx).getString(LAST_GAME_PACKAGE, null)
 
     fun setLastGamePackage(ctx: Context, pkg: String) {
@@ -127,7 +108,6 @@ object Prefs {
         sp(ctx).edit().putString(TOOL, t.key).apply()
     }
 
-    /** Idle Forge settings plus its random tap delay / offset switches. */
     data class Forge(val settings: ForgeSettings, val randomDelay: Boolean, val randomOffset: Boolean)
 
     fun loadForge(ctx: Context): Forge {
@@ -156,7 +136,6 @@ object Prefs {
         )
     }
 
-    /** The Idle Forge Request day mark in the preferences (the bot reads and writes it from its thread). */
     fun forgeDayStore(ctx: Context): ForgeDayStore {
         val app = ctx.applicationContext
         return object : ForgeDayStore {
@@ -167,7 +146,6 @@ object Prefs {
         }
     }
 
-    /** "Sell at (items)": blank = 0, else a whole number >= 0 (digits only, fits an Int); null when invalid. */
     fun parseSellAt(text: String): Int? {
         val t = text.trim()
         if (t.isEmpty()) return 0
@@ -197,8 +175,6 @@ object Prefs {
     fun loadBattle(ctx: Context): BattleSettings {
         val p = sp(ctx)
         val d = BattleSettings()
-        // A saved value always wins over the default (runs 1 -> 10 reaches only users who never saved); Max Leif 0 = blank =
-        // unlimited, older saved values (>= 1) load unchanged.
         return BattleSettings(
             runs = p.getInt(BATTLE_RUNS, d.runs),
             story = p.getBoolean(BATTLE_STORY, d.story),
@@ -243,7 +219,6 @@ object Prefs {
             maxMinutes = p.getInt(MAX_SHOP_MINUTES, d.limits.maxMinutes).coerceAtLeast(0),
             skystoneBudget = p.getInt(LEGACY_SKYSTONE_BUDGET, d.limits.skystoneBudget).coerceAtLeast(0),
         ).let { stored ->
-            // Convert the old budget to the actual cap. Sub-refresh budgets preserve an explicit zero cap.
             if (stored.skystoneBudget >= REFRESH_COST) stored.copy(maxRefreshes = stored.refreshCap, skystoneBudget = 0)
             else stored
         }
@@ -265,8 +240,6 @@ object Prefs {
         )
     }
 
-    /** Writes the keys the Settings screen edits. The risk version and panel position have their own writers,
-     *  so a Settings save never overwrites what the overlay stored meanwhile. */
     fun save(ctx: Context, s: Settings) {
         sp(ctx).edit()
             .putBoolean(TARGET_COVENANT, Item.COVENANT in s.targets)
@@ -303,7 +276,6 @@ object Prefs {
         AppCompatDelegate.setDefaultNightMode(mode)
     }
 
-    /** Applies the app language ("system", "en" or "vi"); AppCompat recreates the open activities. */
     fun applyLanguage(lang: String) {
         AppCompatDelegate.setApplicationLocales(
             if (lang == "system") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(lang))
@@ -329,7 +301,6 @@ object Prefs {
         sp(ctx).edit().putBoolean(DIM_SCREEN, v).apply()
     }
 
-    /** Stores and applies the app language. */
     fun setLanguage(ctx: Context, lang: String) {
         sp(ctx).edit().putString(LANGUAGE, lang).apply()
         applyLanguage(lang)
@@ -341,7 +312,6 @@ object Prefs {
         sp(ctx).edit().putLong(LAST_UPDATE_CHECK, ms).apply()
     }
 
-    /** The stored newer release (tag to page URL), or null. */
     fun foundUpdate(ctx: Context): Pair<String, String?>? {
         val p = sp(ctx)
         val tag = p.getString(UPDATE_TAG, null) ?: return null
@@ -354,7 +324,6 @@ object Prefs {
         e.apply()
     }
 
-    /** The last run text of each tool: Secret Shop keeps the old "last_run" key (no change for existing users). */
     private fun lastRunKey(tool: Tool) = if (tool == Tool.SECRET_SHOP) LAST_RUN else LAST_RUN + "_" + tool.key
 
     fun clearLastRun(ctx: Context, tool: Tool) {
@@ -409,7 +378,6 @@ object Prefs {
         return v
     }
 
-    /** Debug builds: packages added with the "test_package" intent extra of MainActivity. Empty in release. */
     fun debugTestPackages(ctx: Context): List<String> {
         if (!BuildConfig.DEBUG) return emptyList()
         return GamePackages.parse(sp(ctx).getString(DEBUG_TEST_PACKAGES, "") ?: "")

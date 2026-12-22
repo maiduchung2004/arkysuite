@@ -57,7 +57,7 @@ from base_frame import BASE_H, BASE_W                                     # noqa
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
 from bot_base import prepare_emulator                                     # noqa: E402
 from steam_window import CONNECTION_TAP, connection_error                 # noqa: E402
-from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402  báo mốc thống kê lại sau 15 phút
+from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402
 
 from i18n import t                                                        # noqa: E402
 import routes                                                             # noqa: E402
@@ -69,7 +69,6 @@ LOGS = os.path.join(DATA, 'logs')
 CAPTURES = os.path.join(DATA, 'captures')
 SETTINGS = os.path.join(DATA, 'settings.json')
 
-# Stable persisted IDs for the top-level list (app.py). The first release only runs 'tirel' (Settings forces it).
 LABYRINTH_CHOICES = {
     'tirel': 'Tirel Castle in Chaos',
     'great_farche': 'Great Farche Labyrinth',
@@ -81,144 +80,110 @@ RELEASE_LABYRINTH = 'tirel'
 RELEASE_AREA = 1
 AREA_NAME = 'Hall of Silence'
 
-# ---------------------------------------------------------------- Bố cục (khung chuẩn 960x540)
-# Đo 19/12 trên ảnh gốc 960x540 trong calib/epic_seven_1.0.1053 (BlueStacks, tài khoản test) và e7-tools/calib/
-# game_common; mỗi vùng / điểm bấm kiểm ở cả 15 cỡ (tests/test_loop_fake.py, FrameLayoutTests). Mỗi hằng là
-# (vùng hoặc điểm, nhóm neo): 'L' mép trái, 'C' giữa, 'R' mép phải. Ô mẫu (cắt từ ảnh 960x540) ghi ở chú thích.
 ANCHORS = {'L': 0, 'C': 1, 'R': 2}
-# Tên mê cung (chữ vàng) và tên Area (chữ trắng) ở khung phải; đọc bằng OCR
 LABYRINTH_TITLE_REGIONS = {'area_select': ((740, 62, 900, 86), 'R'), 'team': ((690, 58, 850, 82), 'R')}
 AREA_NAME_REGIONS = {'area_select': ((744, 84, 896, 110), 'R'), 'team': ((690, 88, 800, 111), 'R')}
-TITLE_KEY_DIFF = 6.0                 # hai ảnh chụp cùng tên lệch trung bình dưới ngần ấy mức xám (ADB có nhiễu vài điểm)
-# Màn chọn Area: nút Select Team (700-940 x 472-520), mẫu chữ (770, 485, 868, 506)
+TITLE_KEY_DIFF = 6.0
 SELECT_TEAM_REGION = ((755, 472, 885, 518), 'R')
 SELECT_TEAM = ((820, 496), 'R')
-# Màn xếp đội: nút Start (694-940 x 472-520), mẫu chữ (800, 485, 840, 505); nhãn "Labyrinth - Team 1" (0, 55, 104, 97)
 TEAM_START_REGION = ((785, 472, 855, 518), 'R')
 TEAM_START = ((818, 496), 'R')
 TEAM_TITLE_REGION = ((0, 45, 120, 107), 'L')
-# Popup Auto Assign trên màn xếp đội (đội Labyrinth còn trống): tiêu đề (415, 150, 545, 180). Không bao giờ bấm.
 AUTO_ASSIGN_REGION = ((395, 140, 565, 190), 'C')
-AUTO_ASSIGN_WAIT = 600.0             # chờ người chơi tự xếp đội tối đa ngần ấy giây rồi dừng (chưa đo)
-# Nút "Skip Tutorial" góc trên phải (822, 12, 920, 38)
+AUTO_ASSIGN_WAIT = 600.0
 SKIP_TUTORIAL_REGION = ((800, 0, BASE_W, 55), 'R')
-TUTORIAL_CONFIRM_WAIT = 2.0          # bấm Skip Tutorial rồi mà màn lạ quá ngần ấy giây = popup xác nhận chưa biết: dừng
-# Trong mê cung: bình thuốc góc dưới trái, không có ô số (30, 486, 76, 530); đồng hồ cát khi đánh (14, 44, 36, 70)
+TUTORIAL_CONFIRM_WAIT = 2.0
 HUD_POTION_REGION = ((0, 455, 100, BASE_H), 'L')
 BATTLE_GLASS_REGION = ((0, 30, 55, 85), 'L')
-# Nút hướng ở ngã rẽ (neo giữa): tâm từng nút; mẫu 44x44 quanh tâm trên junction_nesw_npc_tirel
 COMPASS = {'N': (97, 190), 'E': (865, 190), 'W': (97, 380), 'S': (865, 380)}
 COMPASS_HALF = 22
 COMPASS_PAD = 20
-COMPASS_THRESHOLD = 0.6              # 15 cỡ: nút thật >= 0.81, chỗ không có nút <= 0.40
+COMPASS_THRESHOLD = 0.6
 COMPASS_SPREAD = (8, 8)
-# Minimap góc trên trái (chạm = mở bản đồ lớn), ô morale (90, 98, 166, 126)
 MINIMAP_TAP = ((83, 47), 'L')
 MORALE_REGION = ((84, 98, 170, 126), 'L')
-MORALE_DIGIT_X0 = 40                 # trong vùng trên: chữ số bắt đầu từ cột này (bên trái là mặt cười, cũng màu trắng)
-# Nút lều (cắm trại) góc dưới trái
+MORALE_DIGIT_X0 = 40
 TENT = ((115, 505), 'L')
-# NPC: bong bóng "..." (mẫu (420, 203, 450, 227) trên Aither); bấm vào thân nhân vật, dưới bên phải bong bóng
-# (bấm sát bong bóng có lần không mở hội thoại, chạy thật 19/12)
 NPC_BUBBLE_REGION = ((150, 150, 820, 440), 'C')
-NPC_BUBBLE_MATCH = 0.75              # 15 cỡ: Aither >= 0.80, chỗ không có bong bóng <= 0.67
+NPC_BUBBLE_MATCH = 0.75
 NPC_TAP_DX = 40
 NPC_TAP_DY = 60
-NPC_NAME_REGION = ((255, 86, 440, 106), 'C')   # tên NPC trong khung lời thoại (chỉ ghi nhật ký, không bao giờ dừng)
-# Nhãn "Clear Portal" trên cổng (445, 168, 512, 228); bấm vào thân cổng ngay dưới nhãn
+NPC_NAME_REGION = ((255, 86, 440, 106), 'C')
 LBL_PORTAL_REGION = ((150, 110, 820, 330), 'C')
 LABEL_TAP_DY = 90
-LABEL_BOB = 24        # nhãn Clear Portal nhấp nhô theo chiều dọc: lệch dọc tối đa 18 px giữa hai ảnh (13 lượt)
-PORTAL_WAIT = 6.0                    # hết tuyến mà ở ngã rẽ không thấy nhãn Clear Portal ngần ấy giây: dừng
-# Popup 2 nút (Camping / Clear Portal / Waypoint / Auto Assign): tiêu đề + Cancel (326-474) / Confirm (487-635) x 350-393
+LABEL_BOB = 24
+PORTAL_WAIT = 6.0
 POPUP_TITLE_REGION = ((380, 140, 580, 195), 'C')
 POPUP_CANCEL_REGION = ((300, 340, 500, 405), 'C')
 POPUP_CANCEL = ((400, 371), 'C')
 POPUP_CONFIRM = ((561, 371), 'C')
 POPUPS = {'pop_camping': 'camping', 'pop_waypoint': 'waypoint', 'pop_portal': 'portal'}
-# Chữ "Confirm" trên nút phải của popup Waypoint (530, 358, 594, 382); popup Clear Portal ghi "Stop Exploring" ở đó
 POP_CONFIRM_REGION = ((505, 348, 620, 394), 'C')
-# Bản đồ lớn: nút Close (700-938 x 474-520, neo phải). Mốc neo: nhãn "...Training Ground" trên dải nâu (150, 134,
-# 250, 156; tìm khắp bản đồ, neo giữa); cột mốc cửa Area 2 (mẫu map_pin (262, 283, 294, 322)) ở (-70, -34) so với tâm
-# nhãn. Thua thì về cổng ban đầu (Đại ca 19/12): cột mốc cổng đầu ở (+190, +149) so với cột mốc Area 2 (5 bộ bản đồ,
-# mọi cỡ, lệch <= 1). Cổng đầu luôn trắng (đội xuất phát ở đó): khớp 0.72-1.00 (thấp khi đội đứng trên nó, có quầng
-# sáng), cột mốc xám khớp <= 0.59, sáng <= 0.41. Tới cổng đầu thì phòng có Clear Portal như lúc thắng.
 MAP_CLOSE_REGION = ((690, 465, BASE_W, 530), 'R')
 MAP_CLOSE = ((817, 497), 'R')
 MAP_LABEL_REGION = ((-200, 0, 680, BASE_H), 'C')
-MAP_LABEL_MATCH = 0.70               # 15 cỡ: nhãn 0.80-1.00 trên bản đồ
+MAP_LABEL_MATCH = 0.70
 AREA2_PIN_DX, AREA2_PIN_DY = -70, -34
 START_PIN_DX, START_PIN_DY = 190, 149
 START_PIN_MATCH = 0.70
-PIN_SEARCH = 6                       # cột mốc phải nằm trong ngần ấy điểm ảnh quanh điểm tính từ nhãn
+PIN_SEARCH = 6
 PIN_MATCH = 0.8
 PIN_BRIGHT = 0.75
-# Nút hướng vẫn vẽ đè lên bản đồ (map_junction_nw_tirel, 15 cỡ: N ở (97, 144) neo trái, khớp 0.87-0.88): cột mốc nằm
-# dưới một nút hướng thì không bấm (cú bấm sẽ trúng nút hướng). Chỗ nút N luôn bị loại, kể cả lúc nút không hiện.
 MAP_N_BUTTON = ((97, 144), 'L')
-PIN_COVER = COMPASS_HALF + 8         # nửa nút hướng + độ lệch cú bấm (4) + biên
+PIN_COVER = COMPASS_HALF + 8
 MAP_FAILURES = 3
-# Thanh nút góc trên phải (? x2 Auto chat Pause), mẫu nét trắng (738, 8, 815, 42); nút Auto ở giữa
 TOPBAR_REGION = ((728, 0, 840, 55), 'R')
 TOPBAR_AT = ((738, 8), 'R')
 TOPBAR_MATCH = 0.8
-TOPBAR_WHITE = 185                   # so nét trắng của các nút (không so nền)
+TOPBAR_WHITE = 185
 AUTO_BTN = ((845, 25), 'R')
 AUTO_ICON = ((825, 5, 865, 45), 'R')
-# Chỉ xét NÉT TRẮNG của biểu tượng (03/12): tỉ lệ điểm đổi giữa 2 khung cách 0.3 s là 5.7-13% khi bật, 0.0% khi tắt
 AUTO_SPIN = 0.03
-ENTRY_TOPBAR_WAIT = 6.0              # vừa vào mê cung: chờ thanh nút hiện tối đa ngần ấy giây rồi mới bật Auto
-AUTO_CHECK_EVERY = 20.0              # đo 29/11: xem nút Auto tốn ~1 s -> mỗi 20 s
-# Trong trận: nút Auto tắt (mẫu (828, 8, 862, 42) trên battle_auto_off); bật: 0.38-0.84, tắt: >= 0.94
+ENTRY_TOPBAR_WAIT = 6.0
+AUTO_CHECK_EVERY = 20.0
 BATTLE_AUTO_REGION = ((815, 0, 875, 55), 'R')
 BATTLE_AUTO_THRESHOLD = 0.90
 BATTLE_AUTO_EVERY = 1.2
-BATTLE_AUTO_TAPS = 6                 # số lần bấm Auto tối đa mỗi trận
+BATTLE_AUTO_TAPS = 6
 BATTLE_AUTO_SPREAD = (6, 6)
-# Cắm trại (cảnh cắm trại và lời thoại neo giữa, khung chọn chủ đề neo phải)
-CAMP_BACK_REGION = ((0, 0, 130, 60), 'C')           # chữ "Back" không có mũi tên (48, 12, 95, 38)
+CAMP_BACK_REGION = ((0, 0, 130, 60), 'C')
 CAMP_BACK = ((55, 25), 'C')
-CAMP_TOPIC_BACK = ((55, 25), 'L')                 # Back trên màn chọn chủ đề bám mép trái
-CAMP_LEFT_REGION = ((380, 475, 580, 520), 'C')       # "Conversations Left" không có số (405, 485, 536, 507)
-CAMP_BUBBLE_REGION = ((150, 150, 820, 440), 'C')     # bong bóng "..." (280, 275, 322, 303)
+CAMP_TOPIC_BACK = ((55, 25), 'L')
+CAMP_LEFT_REGION = ((380, 475, 580, 520), 'C')
+CAMP_BUBBLE_REGION = ((150, 150, 820, 440), 'C')
 CAMP_BUBBLE_DY = 45
-CAMP_TOPIC_REGION = ((610, 100, 810, 150), 'R')      # "Choose Topic" (636, 110, 786, 136)
-CAMP_TOPICS = ((710, 192), (710, 298))               # tâm hai nút chủ đề (neo phải)
-TOPIC_ARROW_DY = 49                  # hàng mũi tên "Morale Change" nằm dưới tâm nút chủ đề ngần ấy
-TOPIC_ARROW_X = (706, 774, 841)      # mũi tên cạnh 3 chân dung (neo phải)
-TOPIC_ARROW_MIN = 15                 # mũi tên cam đo được 34-43 điểm ảnh
-DIALOG_MARK_REGION = ((440, 500, 520, BASE_H), 'C')  # dấu "▼" cuối lời thoại (466, 510, 494, 530)
+CAMP_TOPIC_REGION = ((610, 100, 810, 150), 'R')
+CAMP_TOPICS = ((710, 192), (710, 298))
+TOPIC_ARROW_DY = 49
+TOPIC_ARROW_X = (706, 774, 841)
+TOPIC_ARROW_MIN = 15
+DIALOG_MARK_REGION = ((440, 500, 520, BASE_H), 'C')
 DIALOG_TAP = ((480, 470), 'C')
-# Sau khi ra: CLEAR (chạm) -> MVP (Confirm)
-CLEAR_REGION = ((380, 190, 585, 245), 'C')           # chữ "CLEAR" (400, 203, 565, 233)
+CLEAR_REGION = ((380, 190, 585, 245), 'C')
 CLEAR_TAP = ((700, 250), 'C')
-MVP_RESULTS_REGION = ((690, 465, 820, 525), 'R')     # nút "Battle Results" (700, 475, 808, 515)
+MVP_RESULTS_REGION = ((690, 465, 820, 525), 'R')
 MVP_CONFIRM = ((876, 495), 'R')
-# Màn thua: chữ FAILED (555, 105, 685, 128); Leave (20-144 x 473-520, ngay cạnh Lobby 150-251); Retry (737-940 x 472-520)
-# có ô "Free" (775, 485, 822, 507) khi miễn phí, hoặc giá Skystone khi mất tiền (15 cỡ: Free >= 0.89, giá <= 0.36)
 FAILED_REGION = ((540, 95, 700, 140), 'C')
-LEAVE_REGION = ((10, 465, 155, 525), 'L')            # mẫu (22, 475, 143, 515)
+LEAVE_REGION = ((10, 465, 155, 525), 'L')
 LEAVE = ((85, 496), 'L')
 LEAVE_SPREAD = (12, 6)
-RETRY_REGION = ((840, 475, 925, 518), 'R')           # chữ "Retry" (855, 483, 905, 508)
-RETRY_BOX = ((737, 472, 940, 520), 'R')              # cả nút Retry: không bao giờ bấm vào đây khi không có "Free"
+RETRY_REGION = ((840, 475, 925, 518), 'R')
+RETRY_BOX = ((737, 472, 940, 520), 'R')
 RETRY_FREE_REGION = ((755, 478, 830, 514), 'R')
 RETRY = ((880, 496), 'R')
 RETRY_SPREAD = (15, 8)
-# Bấm Retry -> popup "Retry" (Cancel 318-436, Confirm 442-640 x 370-416); nút Confirm ghi "Free" (488, 384, 526, 404)
-RETRY_TITLE_REGION = ((420, 100, 540, 155), 'C')     # "Retry" (450, 113, 510, 142)
-RETRY_POP_CANCEL_REGION = ((305, 362, 450, 422), 'C')  # (322, 372, 432, 412)
+RETRY_TITLE_REGION = ((420, 100, 540, 155), 'C')
+RETRY_POP_CANCEL_REGION = ((305, 362, 450, 422), 'C')
 RETRY_POP_FREE_REGION = ((470, 375, 545, 412), 'C')
 RETRY_POP_CONFIRM = ((592, 393), 'C')
 RETRY_POP_CONFIRM_SPREAD = (20, 6)
 RETRY_POP_CANCEL = ((377, 392), 'C')
-RETRY_POP_CANCEL_SPREAD = (10, 6)    # Confirm bắt đầu cách 25 px bên phải
-# Chung với Auto Repeat Battle (ảnh e7-tools/calib/game_common)
-TAP_CLOSE_REGION = ((250, 120, 720, 530), 'C')       # "Tap to close" (436, 424, 522, 442)
-SKIP_CORNER_REGION = ((636, 0, BASE_W, 90), 'R')     # "Skip >" (890, 18, 945, 40); trên "Skip Tutorial" chỉ 0.48
+RETRY_POP_CANCEL_SPREAD = (10, 6)
+TAP_CLOSE_REGION = ((250, 120, 720, 530), 'C')
+SKIP_CORNER_REGION = ((636, 0, BASE_W, 90), 'R')
 STORY_SPREAD = (8, 6)
-SKIP_TEXT_REGION = ((310, 215, 650, 270), 'C')       # (345, 230, 615, 255)
-SKIP_BUTTONS_REGION = ((300, 310, 660, 380), 'C')    # (325, 322, 635, 368)
+SKIP_TEXT_REGION = ((310, 215, 650, 270), 'C')
+SKIP_BUTTONS_REGION = ((300, 310, 660, 380), 'C')
 SKIP_CONFIRM = ((560, 345), 'C')
 CONNECTION_RETAP = 3.0
 CONNECTION_WAIT = 120.0
@@ -229,32 +194,29 @@ ACTION_TIMEOUT = 8.0
 ACT_RETRY = 2.5
 ACT_ATTEMPTS = 3
 TEAM_ENTRY_TIMEOUT = 15.0
-TITLE_REREAD = 3.0          # tên mê cung / Khu chưa đọc được (dải chat che tiêu đề): đọc lại trên ảnh mới ngần ấy giây
+TITLE_REREAD = 3.0
 TEAM_ENTRY_SCREENS = ('explore', 'battle', 'story_skip', 'skip', 'tutorial', 'tap_close')
 SETTLE = {'mvp': 0.8}
 SETTLE_DEFAULT = 0.3
-# Steam 19/12: explore -> None -> explore chớp ở nhịp vòng lặp: p99 (max) 0.47 s, n=15 -> 0.47 x 1.5 ~ 0.75 (trước 1.5).
-# Mẫu là khung explore, chưa phải chuyển cảnh sau act(): lần chạy thật kế tiếp xem không có cú bấm lại sau khi màn mờ dần.
 GONE_HOLD = 0.75
-FADE_WAIT = 1.5       # màn thua / popup còn mờ dần sau cú Confirm: thua 1,4 s, popup < 0,6 s (chạy thật 19/12)
-CLEAR_FIRST = 2.1     # Steam 19/12, n=12: chạm ở +0,63 s luôn hụt (12/12), ở +2,32-2,46 s luôn ăn (12/12)
+FADE_WAIT = 1.5
+CLEAR_FIRST = 2.1
 CLEAR_DELAY = 1.5
 CLEAR_TAPS = 8
 POPUP_TAPS = 8
 LOOP_SLEEP = 0.1
-BATTLE_SLEEP = 0.8         # đang đánh: xem màn hình mỗi 0.8 s (đồng bộ Android) để nhẹ máy
-UNKNOWN_LIMIT = 60.0       # không nhận ra màn nào quá ngần ấy giây (ngoài lúc đánh) -> dừng
-STATIC_LIMIT = 30.0        # màn hình đứng yên mà không có việc gì để làm quá ngần ấy giây -> dừng
+BATTLE_SLEEP = 0.8
+UNKNOWN_LIMIT = 60.0
+STATIC_LIMIT = 30.0
 STILL_DIFF = 2.0
-# Nút hướng phải giữ nguyên ngần ấy giây mới chọn: vào phòng có rương, lúc đầu chỉ hiện 1 nút (đường vừa tới)
 JUNCTION_STABLE = 0.6
-JUNCTION_STABLE_SINGLE = 1.8   # chỉ 1 nút (ngõ cụt / phòng rương đang mở): chờ lâu hơn mới quyết định
+JUNCTION_STABLE_SINGLE = 1.8
 JUNCTION_WAIT = 4.0
-DIRECTION_TAPS = 2         # bấm một hướng ngần ấy lần mà nhóm không đi: dừng
-MOVE_HOLD = 0.4            # la bàn biến mất liên tục ngần ấy giây = nhóm đã đi theo hướng vừa bấm
-EXPLORE_STUCK = 45.0       # trong mê cung không có nút hướng nào quá ngần ấy giây (Auto đi) -> dừng
-TENT_TRIES = 4             # số chỗ dừng khác nhau thử bấm nút trại khi bấm mà không mở được
-TENT_WAIT = 3.0            # bấm lều mà không hiện popup Camping trong ngần ấy giây = chưa cắm trại được
+DIRECTION_TAPS = 2
+MOVE_HOLD = 0.4
+EXPLORE_STUCK = 45.0
+TENT_TRIES = 4
+TENT_WAIT = 3.0
 CLICK_MOVE_DELAY = 0.04
 CLICK_HOLD = 0.12
 MIN_CONTENT_W = 720
@@ -293,7 +255,7 @@ def imwrite(path, img):
 
 
 def keep_awake(on):
-    try:        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+    try:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))
     except Exception:
         pass
@@ -337,10 +299,9 @@ class Finished(Exception):
         self.outcome = outcome
 
 
-# ================================================================== Cửa sổ game (chép từ Auto Repeat Battle)
 def _process_image(pid):
     """Read the executable of the window owner; deny unknown/unreadable processes."""
-    process = win32api.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    process = win32api.OpenProcess(0x1000, False, pid)
     try:
         buf = ctypes.create_unicode_buffer(32768)
         size = ctypes.c_uint32(len(buf))
@@ -376,7 +337,7 @@ class GameWindow:
                     if pid and _is_steam_image(_process_image(pid)):
                         found.append((h, pid))
             except (OSError, pywintypes.error):
-                pass  # Window was closed or process identity could not be verified.
+                pass
 
         win32gui.EnumWindows(cb, None)
         self.hwnd, self._pid = max(found, default=(0, 0))
@@ -442,7 +403,7 @@ class GameWindow:
             under = win32gui.WindowFromPoint(pos)
         except pywintypes.error:
             return None
-        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None   # GA_ROOT
+        return pos if under and ctypes.windll.user32.GetAncestor(under, 2) == self.hwnd else None
 
     def _post(self, msg, wparam, lparam):
         if not self.alive():
@@ -482,7 +443,7 @@ class GameWindow:
         try:
             bmp.CreateCompatibleBitmap(mfc_dc, cw, ch)
             mem_dc.SelectObject(bmp)
-            if not ctypes.windll.user32.PrintWindow(self.hwnd, mem_dc.GetSafeHdc(), 3):   # CLIENTONLY|RENDERFULL
+            if not ctypes.windll.user32.PrintWindow(self.hwnd, mem_dc.GetSafeHdc(), 3):
                 return None
             raw = np.frombuffer(bmp.GetBitmapBits(True), dtype=np.uint8).reshape(ch, cw, 4)
             img = raw[oy:oy + h, ox:ox + w, :3]
@@ -553,7 +514,6 @@ class EmuWindow(BaseEmuWindow):
         raise BotError(t('err_emu_unsupported'))
 
 
-# ================================================================== Đọc số morale
 class MoraleReader:
     """Đọc số trắng trong ô morale: tách từng chữ số (vùng trắng liền), so với mẫu chữ số (assets/digits.png, mỗi chữ số
     một ô GW x GH); dấu trừ là gạch ngang ngắn ngay trước chữ số đầu."""
@@ -601,12 +561,9 @@ class MoraleReader:
             value = int(text)
         except ValueError:
             return None
-        return value if abs(value) <= 50 else None       # đang đổi số, hai số chồng nhau (03/12: -7 / -8 thành -78)
+        return value if abs(value) <= 50 else None
 
 
-# ================================================================== Nhận diện màn hình
-# Windows' local en-US OCR recognizer. Feed only the small title crop, never
-# a full frame, a filename, or user-controlled PowerShell code. No temp files.
 _LABYRINTH_OCR_SCRIPT = r"""
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -686,8 +643,6 @@ def same_key(a, b):
 
 
 def _title_text_key(text):
-    # Normalize case, horizontal whitespace and typographic apostrophes only.
-    # Do not accept substring matches, other modes containing "Azmakalis", or multi-line results.
     if not isinstance(text, str) or not text.isprintable():
         return None
     return ' '.join(text.replace('’', "'").casefold().split())
@@ -696,7 +651,6 @@ def _title_text_key(text):
 _LABYRINTH_TITLES = {_title_text_key(title): key for key, title in LABYRINTH_CHOICES.items()}
 
 class Vision:
-    # Ảnh mẫu (assets/<tên>.png, đúng các mẫu build_assets.py cắt từ ảnh gốc 960x540)
     NAMES = ('area_select_team', 'team_start', 'team_title', 'auto_assign_title', 'skip_tutorial',
              'cmp_n', 'cmp_e', 'cmp_w', 'cmp_s', 'hud_potion', 'topbar', 'npc_bubble', 'lbl_portal',
              'pop_camping', 'pop_cancel', 'pop_portal', 'pop_waypoint', 'pop_confirm', 'map_close', 'map_pin',
@@ -717,7 +671,6 @@ class Vision:
         self._title_cache = None
         self._area_cache = None
 
-    # --- so khớp ảnh mẫu
     @staticmethod
     def best(img, tmpl, reg):
         x0, y0, x1, y1 = reg
@@ -756,7 +709,6 @@ class Vision:
                 return kind
         return 'other'
 
-    # --- tên mê cung / Area (OCR, chỉ trên vùng chữ nhỏ)
     def labyrinth_title_key(self, img, screen):
         spec = LABYRINTH_TITLE_REGIONS.get(screen)
         return None if spec is None else _crop_key(_crop(img, spec))
@@ -791,7 +743,6 @@ class Vision:
         crop = _crop(img, NPC_NAME_REGION)
         return None if crop is None else _title_text_key(_read_labyrinth_title(crop))
 
-    # --- màn hình
     def screen(self, img):
         """Tên màn hình đang hiện:
         'connection', 'story_skip', 'skip', 'retry_popup', 'auto_assign', 'popup' (xem popup()), 'tutorial', 'tap_close',
@@ -841,7 +792,6 @@ class Vision:
             return 'clear'
         return None
 
-    # --- trong mê cung
     def compass(self, img):
         """Các nút hướng đang hiện ở ngã rẽ: {'N': (x, y), ...} (chỉ nút sáng, không bị popup che)."""
         out = {}
@@ -886,7 +836,6 @@ class Vision:
         score, bright, center = self._mark(img, 'battle_auto_off', BATTLE_AUTO_REGION)
         return center if score >= BATTLE_AUTO_THRESHOLD and bright > COVERED_BRIGHT else None
 
-    # --- bản đồ lớn và popup Waypoint
     def area2_label_pin(self, img):
         """Điểm cột mốc cửa ra Area 2 tính từ nhãn "...Training Ground" trên bản đồ lớn, hoặc None (không thấy nhãn)."""
         score, _, (x, y) = self._mark(img, 'map_area2_label', MAP_LABEL_REGION)
@@ -933,7 +882,6 @@ class Vision:
         """Popup Waypoint: nút phải ghi "Confirm"."""
         return self._match(img, 'pop_confirm', POP_CONFIRM_REGION)
 
-    # --- cắm trại
     def camp_bubbles(self, img):
         """Bong bóng "..." trên đầu các nhân vật còn nói chuyện được: [(x, y)] từ trái sang phải."""
         tmpl = self.t['camp_bubble']
@@ -965,7 +913,7 @@ class Vision:
                 continue
             rows = np.nonzero(mask.any(axis=1))[0]
             top, bottom = mask[rows[0]].sum(), mask[rows[-1]].sum()
-            if bottom > top:                       # tam giác đỉnh hướng lên: hàng dưới rộng hơn hàng trên
+            if bottom > top:
                 count += 1
         return count
 
@@ -974,7 +922,6 @@ class Vision:
         topics = [point(img, (p, 'R')) for p in CAMP_TOPICS]
         return next((p for p in topics if self.up_arrows(img, p) == 3), None)
 
-    # --- nút chung
     def skip_point(self, img):
         score, bright, center = self._mark(img, 'skip_btn', SKIP_CORNER_REGION)
         return center if score >= SCREEN_THRESHOLD and bright > COVERED_BRIGHT else None
@@ -991,7 +938,6 @@ class Vision:
         th, tw = tmpl.shape[:2]
         return x + tw // 2, y + th // 3
 
-    # --- CLEAR / thua
     def retry_free(self, img):
         """Màn thua: nút Retry có ô "Free" (không tốn Skystone)."""
         return self._match(img, 'retry_free', RETRY_FREE_REGION)
@@ -1005,12 +951,11 @@ class Vision:
         return self._match(img, 'defeat_failed', FAILED_REGION) and self._bright_match(img, 'leave_btn', LEAVE_REGION)
 
 
-# ================================================================== Cài đặt
 @dataclass
 class Settings:
-    camp: bool = True                    # tự cắm trại (một lần mỗi lượt)
-    camp_morale: int = -10               # ... khi morale <= ngần ấy
-    battle_timeout_min: float = 10.0     # một trận lâu hơn ngần ấy phút thì dừng
+    camp: bool = True
+    camp_morale: int = -10
+    battle_timeout_min: float = 10.0
     stop_hotkey: str = 'f10'
     theme: str = 'light'
     pin_game: bool = False
@@ -1023,13 +968,12 @@ class Settings:
     language: str = 'en'
     labyrinth_id: str = RELEASE_LABYRINTH
     follow_guide: bool = True
-    auto_restore: bool = False           # giả lập bị thu nhỏ: tự mở lại (tắt: chờ người dùng mở lại)
-    source: str = ''                     # 'steam' / 'emulator' (trống: tự dò lần đầu)
-    adb_serial: str = ''                 # địa chỉ ADB tự nhập cho giả lập (trống: tự dò)
-    emulator_choice: list = None         # [tên giả lập, serial] người dùng chọn trong ô Chọn giả lập
+    auto_restore: bool = False
+    source: str = ''
+    adb_serial: str = ''
+    emulator_choice: list = None
 
     def __post_init__(self):
-        # Bản phát hành đầu chỉ chạy Tirel Castle in Chaos, Area 1 theo tuyến (SPEC §0): cài đặt cũ không đổi được.
         self.labyrinth_id = RELEASE_LABYRINTH
         self.follow_guide = True
 
@@ -1050,7 +994,6 @@ class Settings:
             json.dump(asdict(self), f, indent=2)
 
 
-# ================================================================== Bot
 class LabyrinthBot:
     def __init__(self, window, settings: Settings, on_log=None, on_update=None, vision=None, on_activity=None):
         self.win = window
@@ -1059,21 +1002,21 @@ class LabyrinthBot:
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
         self._on_activity = on_activity
-        self._activity_next = 0.0         # lần sớm nhất được báo lại mốc thống kê sử dụng (time.time())
+        self._activity_next = 0.0
         self._stop = threading.Event()
         self.thread = None
         self.battles = 0
         self.losses = 0
-        self.morale = None          # morale đọc được gần nhất
-        self.steps = 0              # số lần chọn hướng
+        self.morale = None
+        self.steps = 0
         self.camped = False
-        self.exiting = False        # đã Retry (miễn phí) sau một trận thua: đang ra cổng
-        self.leaving = False        # đã bấm Leave ở màn thua: chờ CLEAR / MVP / màn chọn Area
-        self.retry_taps = 0         # số lần đã bấm Retry (có "Free") trong lượt
-        self.retried = False        # đã Confirm (Free) ở popup Retry: lần thua sau chỉ bấm Leave
-        self.confirm_taps = 0       # số lần đã bấm Confirm (Free) ở popup Retry
-        self.portal_taps = 0        # số lần bấm Clear Portal mà chưa thấy popup
-        self.pending_move = False   # đã bấm hướng của bước tuyến mà chưa xác nhận nhóm đã đi
+        self.exiting = False
+        self.leaving = False
+        self.retry_taps = 0
+        self.retried = False
+        self.confirm_taps = 0
+        self.portal_taps = 0
+        self.pending_move = False
         self.route = routes.RouteTracker(routes.ROUTES[(RELEASE_LABYRINTH, RELEASE_AREA)])
         self.result = None
         self.outcome = None
@@ -1092,7 +1035,6 @@ class LabyrinthBot:
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
 
-    # --- tiện ích (giống Auto Repeat Battle)
     def log(self, msg, level='info'):
         line = f'{datetime.now():%H:%M:%S} {msg}'
         try:
@@ -1329,7 +1271,6 @@ class LabyrinthBot:
         start = time.time()
         for i in range(CLEAR_TAPS):
             if self.wait_for(lambda im: not is_clear(im), CLEAR_FIRST if i == 0 else CLEAR_DELAY) is not None:
-                # đo CLEAR_FIRST (mới 3 mẫu 19/12: cú bấm ở +0.63 s không ăn, ở +2.33 s ăn)
                 self.trace(f'CLEAR gone {time.time() - start:.2f} s after the first look, {i} taps')
                 return
             self.pause(0)
@@ -1364,7 +1305,6 @@ class LabyrinthBot:
             self._stop.wait(0.15)
         return None
 
-    # --- popup 2 nút
     def handle_popup(self, img):
         kind = self.vision.popup(img)
         still = self.on_popup(kind)
@@ -1375,8 +1315,6 @@ class LabyrinthBot:
             self.log(t('log_camp'))
             self.act(POPUP_CONFIRM, still, 'Confirm')
         elif kind == 'waypoint' and self.exiting and self.pin_tapped and self.vision.waypoint_confirm(img):
-            # chỉ popup Waypoint do chính tool mở (vừa bấm cột mốc Area 2), và nút phải đúng là "Confirm" trên ảnh ngay
-            # trước cú bấm; chờ popup đi thì chỉ xét popup Waypoint (chữ "Confirm" mờ trước khi popup mờ hết)
             self.pin_tapped = False
             self.act(POPUP_CONFIRM, still, 'Confirm', check=lambda im: still(im) and self.vision.waypoint_confirm(im),
                      on_tap=lambda: self.log(t('log_waypoint')))
@@ -1385,12 +1323,11 @@ class LabyrinthBot:
             self.log(t('log_portal'))
             self.act(POPUP_CONFIRM, still, 'Stop Exploring')
             self.left_labyrinth = True
-        else:                       # popup không định mở (ví dụ Clear Portal giữa tuyến): Cancel
+        else:
             if self.wait_for(lambda im: not still(im), FADE_WAIT) is not None:
-                return              # popup đang mờ dần sau cú Confirm (chạy thật 19/12): không bấm Cancel
+                return
             self.act(POPUP_CANCEL, still, 'Cancel', on_tap=lambda: self.log(t('log_popup_cancel', kind=kind)))
 
-    # --- ngã rẽ theo tuyến
     def stable_compass(self, options):
         """Chờ các nút hướng giữ nguyên JUNCTION_STABLE giây (1 nút: JUNCTION_STABLE_SINGLE; tối đa JUNCTION_WAIT).
         Trả về (ảnh, nút, ổn định?) mới nhất."""
@@ -1416,7 +1353,6 @@ class LabyrinthBot:
         v, route = self.vision, self.route
         img, options, stable = self.stable_compass(options)
         if not options or not stable:
-            # la bàn chưa đứng yên: xem lại ở vòng sau; nút hướng cứ hiện / mất mãi quá EXPLORE_STUCK giây thì dừng
             self.unsettled_since = self.unsettled_since or time.time()
             if time.time() - self.unsettled_since > EXPLORE_STUCK:
                 raise BotError(t('err_junction_unsettled', secs=f'{EXPLORE_STUCK:.0f}')
@@ -1424,14 +1360,13 @@ class LabyrinthBot:
             return
         self.unsettled_since = None
         if self.pending_move and not route.done:
-            # đã bấm hướng mà chưa thấy nhóm đi (truyện / trận chen vào): bộ nút của bước kế = đã đi
             ways = frozenset(options)
             nxt = route.steps[route.index + 1].ways if route.index + 1 < route.total else None
             if ways != route.step.ways and (ways == nxt or (nxt is None and v.portal_label(img) is not None)):
                 self.trace(f'route step {route.index + 1}: move confirmed at the next junction')
                 self.advance_route()
             elif ways == route.step.ways:
-                self.pending_move = False            # vẫn ở ngã rẽ cũ: cú bấm chưa ăn, bấm lại
+                self.pending_move = False
         if route.done:
             self.portal_room(img, options)
             return
@@ -1441,7 +1376,7 @@ class LabyrinthBot:
             self.route_unexpected(img, e.ways, routes.dirs_text(e.expected or ()))
         if step.npc and self.npc_checked != route.index:
             self.npc_checked = route.index
-            name = v.npc_name(img)                   # chỉ ghi nhật ký: tài khoản đã qua Area 1 có thể không còn NPC
+            name = v.npc_name(img)
             if name != _title_text_key(step.npc):
                 self.trace(f'route step {route.index + 1}: expected NPC {step.npc}, read {name!r}')
         morale = self.read_morale()
@@ -1449,7 +1384,6 @@ class LabyrinthBot:
                 and self.tent_fails < TENT_TRIES and self.tent_at != self.steps):
             self.click(TENT, lambda im: v.screen(im) == 'explore', t('what_tent'), strict=False, spread=(8, 8))
             if self.wait_for(lambda im: v.popup(im) == 'camping', TENT_WAIT) is None:
-                # 03/12: vừa hết trận boss / cảnh truyện thì nút trại chưa nhận bấm -> thử lại ở chỗ dừng kế
                 self.tent_fails, self.tent_at = self.tent_fails + 1, self.steps
                 self.log(t('log_tent_unavailable'), 'warn')
             return
@@ -1460,7 +1394,7 @@ class LabyrinthBot:
                 return
             if bubble is not None and not self.talk_warned:
                 self.talk_warned = True
-                if self.talk_sent:           # "bấm 3 lần mà không mở": chỉ khi đã thật sự bấm
+                if self.talk_sent:
                     self.log(t('log_npc_no_new_talk', what=step.npc))
                 else:
                     self.trace(f'{step.npc}: bubble never held still for a tap, going on')
@@ -1492,14 +1426,12 @@ class LabyrinthBot:
                           strict=False, spread=(6, 6)):
             if self.skipped_tap(route.step.npc or 'NPC', why[0] if why else 'check failed'):
                 self.skip_since = None
-                route.talked()               # bong bóng cứ dịch mãi: tính một lần, hết lượt thì đi tiếp như bấm không ăn
+                route.talked()
             return
         self.skip_since = None
         self.talk_sent = True
         route.talked()
         self.log(t('log_talk_npc'))
-        # Steam 19/12, n=14: cú đầu không bao giờ mở hội thoại (Aither chỉ quay lại, bong bóng dịch), cú thứ hai mở trong
-        # 0,15 s; routes.TALK_TRIES = 4 để còn dư hai lượt
         self.wait_for(lambda im: not same_bubble(im), ACT_RETRY)
 
     def go(self, step, options, before):
@@ -1515,12 +1447,11 @@ class LabyrinthBot:
         for tap in range(DIRECTION_TAPS):
             self.pause(SETTLE_DEFAULT)
             if not self.click(options[d], same, d, strict=False, spread=COMPASS_SPREAD):
-                # la bàn đổi trước cú bấm: xem lại ở vòng sau (đã bấm lần trước thì chờ xác nhận nhóm đã đi)
                 self.pending_move = self.pending_move or tap > 0
                 return
             moved = self.moved(options, before)
             if moved is None:
-                self.pending_move = True             # màn khác chen vào (truyện, popup): xác nhận ở ngã rẽ / trận kế
+                self.pending_move = True
                 return
             if moved:
                 self.advance_route()
@@ -1580,7 +1511,6 @@ class LabyrinthBot:
                 return False
             now = v.portal_label(live)
             why[:] = ['label gone' if now is None else f'label moved ({now[0] - x:+.0f}, {now[1] - y:+.0f})']
-            # nhãn nhấp nhô lên xuống (Steam 19/12, 13 lượt: lệch dọc -18..+14, ngang 0); điểm bấm là thân cổng dưới nhãn
             return now is not None and abs(now[0] - x) <= 8 and abs(now[1] - y) <= LABEL_BOB
 
         if self.portal_taps >= ACT_ATTEMPTS:
@@ -1589,7 +1519,6 @@ class LabyrinthBot:
         self.pause(SETTLE_DEFAULT)
         if not self.click((x, min(BASE_H - 30, y + LABEL_TAP_DY)), same_portal, 'Clear Portal', strict=False,
                           spread=(10, 10)):
-            # nhãn còn trôi theo camera (chạy thật 19/12: lệch 16 px ngay lúc tới phòng): không tính một lần bấm
             if self.skipped_tap('Clear Portal', why[0] if why else 'check failed'):
                 raise BotError(t('err_target_moving', what=t('obj_lbl_portal'), secs=f'{EXPLORE_STUCK:.0f}')
                                + t('image', path=self.save_debug(self.grab(), 'stuck')))
@@ -1600,11 +1529,10 @@ class LabyrinthBot:
         if self.wait_for(lambda im: v.popup(im) == 'portal', ACTION_TIMEOUT) is None:
             self.trace('Clear Portal: no popup after the tap')
 
-    # --- thua: Retry (miễn phí) một lần, rồi ra cổng; không có "Free" hoặc thua lần nữa: Leave
     def handle_defeat(self, img):
         v = self.vision
         if self.retried and self.wait_for(lambda im: v.screen(im) != 'defeat', FADE_WAIT) is not None:
-            return                  # màn thua còn mờ dần sau Confirm (Free) (chạy thật 19/12): chưa phải thua lần hai
+            return
         if v.retry_free(img) and not self.retried:
             if self.retry_taps >= ACT_ATTEMPTS:
                 raise BotError(t('err_stuck', what='Retry', n=ACT_ATTEMPTS)
@@ -1613,7 +1541,6 @@ class LabyrinthBot:
             def free(live):
                 return v.screen(live) == 'defeat' and v.retry_free(live)
 
-            # "Free" phải còn trên ảnh chụp ngay trước cú bấm; mất thì không bấm, vòng sau sẽ bấm Leave
             self.pause(SETTLE['mvp'])
             if self.click(RETRY, free, 'Retry', strict=False, spread=RETRY_SPREAD):
                 self.retry_taps += 1
@@ -1629,7 +1556,6 @@ class LabyrinthBot:
                     and (self.retried or not v.retry_free(live)))
 
         def tapped():
-            # chỉ khi cú Leave thật sự gửi đi (màn thua mờ dần trước cú bấm thì không, chạy thật 19/12)
             if not self.leaving:
                 self.leaving = True
                 self.log(t('log_leave_paid' if self.retried else 'log_leave_no_free_retry'), 'warn')
@@ -1653,13 +1579,12 @@ class LabyrinthBot:
 
         self.pause(SETTLE_DEFAULT)
         if not self.click(RETRY_POP_CONFIRM, free, 'Confirm (Free)', strict=False, spread=RETRY_POP_CONFIRM_SPREAD):
-            return                                   # "Free" mất trước cú bấm: vòng sau sẽ Cancel và dừng
+            return
         self.confirm_taps += 1
         if self.wait_for(lambda im: v.screen(im) != 'retry_popup', ACT_RETRY) is None:
-            return                                   # popup vẫn còn: vòng sau bấm lại (vẫn chỉ khi còn chữ "Free")
+            return
         self.retried = self.exiting = True
         self.log(t('log_retry'), 'warn')
-        # màn thua còn mờ dần sau Confirm (Free) (chạy thật 19/12: 0.98 s, n=1): chờ nó đi ở đây, không coi là thua lần hai
         start = time.time()
         gone = self.wait_for(lambda im: v.screen(im) != 'defeat', FADE_WAIT) is not None
         self.trace(f'defeat fade after Confirm (Free): {time.time() - start:.2f} s' + ('' if gone else ', still up'))
@@ -1696,12 +1621,10 @@ class LabyrinthBot:
             return
         self.pin_tapped = True
         if self.wait_for(lambda im: v.screen(im) != 'map', 4.0) is None:
-            # đang đứng ngay ở phòng cổng đầu (không cần dịch chuyển): đóng bản đồ, tìm Clear Portal trong phòng
             self.pin_tapped = False
             self.log(t('log_pin_no_popup'), 'warn')
             self.act(MAP_CLOSE, is_map, 'Close')
 
-    # --- nút Auto
     def auto_spinning(self):
         """Nút Auto trong mê cung đang bật (biểu tượng quay)?"""
         a = self.vision.auto_icon(self.grab())
@@ -1730,7 +1653,7 @@ class LabyrinthBot:
             self._stop.wait(0.2)
             self.check_stop()
         for _ in range(2):
-            if not self.set_auto(True):              # không bấm = Auto đã bật (hoặc không xem được)
+            if not self.set_auto(True):
                 break
         self.auto_checked = time.time()
 
@@ -1738,7 +1661,7 @@ class LabyrinthBot:
         v = self.vision
         if s == 'camp_scene':
             bubbles = v.camp_bubbles(img)
-            if not bubbles:                            # hết lượt nói chuyện: game tự đưa về mê cung
+            if not bubbles:
                 self.camp_empty_since = self.camp_empty_since or time.time()
                 if time.time() - self.camp_empty_since > STATIC_LIMIT:
                     raise BotError(t('err_camp_no_talk', secs=f'{STATIC_LIMIT:.0f}')
@@ -1746,7 +1669,7 @@ class LabyrinthBot:
                 return
             self.camp_empty_since = None
             left = [b for b in bubbles if all(abs(b[0] - x) > 25 for x in self.camp_skipped)]
-            if not left:                               # mọi nhân vật còn lại đều không có chủ đề 3 mũi tên lên
+            if not left:
                 self.log(t('log_camp_leave'), 'warn')
                 self.act(CAMP_BACK, self.on_screen('camp_scene'), 'Back', spread=(6, 4))
                 return
@@ -1757,7 +1680,7 @@ class LabyrinthBot:
                        spread=(6, 6))
             self.wait_for(lambda im: v.screen(im) != 'camp_scene', ACT_RETRY)
         elif s == 'camp_topic':
-            self.pause(0.4)                            # hàng mũi tên hiện sau tiêu đề một chút
+            self.pause(0.4)
             img = self.grab()
             at = v.camp_topic(img)
             if at is None:
@@ -1767,12 +1690,11 @@ class LabyrinthBot:
                 self.act(CAMP_TOPIC_BACK, self.on_screen('camp_topic'), 'Back', spread=(6, 4))
                 return
             self.act(at, self.on_screen('camp_topic'), t('what_topic'), spread=(20, 6))
-        else:                                          # lời thoại: chạm để chạy tiếp
+        else:
             self.pause(0.4)
             self.click(DIALOG_TAP, self.on_screen('camp_dialog'), t('what_dialog'), strict=False, spread=(30, 10))
             self._stop.wait(0.5)
 
-    # --- vòng chạy
     def start(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -1794,8 +1716,6 @@ class LabyrinthBot:
         return actual
 
     def _entry_action(self, at, screen, img, what):
-        # Tên chưa đọc được (vd. dải chat che tiêu đề): đọc lại trên ảnh mới tối đa TITLE_REREAD giây rồi mới dừng.
-        # Đọc ra mê cung khác thì dừng ngay.
         deadline = time.time() + TITLE_REREAD
         while True:
             try:
@@ -1813,13 +1733,11 @@ class LabyrinthBot:
             self._stop.wait(0.3)
             self.check_stop()
             img = self.grab()
-            if self.vision.screen(img) != screen:      # màn đổi trong lúc đọc lại: dừng, không bấm gì (SPEC §7.1)
+            if self.vision.screen(img) != screen:
                 raise BotError(t('err_entry_screen_changed'))
         still = self.on_screen(screen)
 
         def verify_fresh(live):
-            # OCR can take longer than a capture. Never click against the older frame used for OCR, or accept a new
-            # title using a stale result.
             if not still(live):
                 raise BotError(t('err_entry_screen_changed'))
             if not same_key(self.vision.labyrinth_title_key(live, screen), title) or \
@@ -1828,7 +1746,6 @@ class LabyrinthBot:
             self.check_stop()
 
         if screen == 'team':
-            # A sent Start can consume a run. Never re-send it when the outgoing Team screen flashes again during loading.
             self.pause(SETTLE_DEFAULT)
 
             def can_start(live):
@@ -1842,7 +1759,6 @@ class LabyrinthBot:
     def _mark_activity(self):
         if not self._on_activity:
             return
-        # usage_stats.record tự bỏ qua khi đã gửi hôm nay hoặc lỗi chưa quá 15 phút: chỉ báo lại mỗi 15 phút
         now = time.time()
         if now < self._activity_next:
             return
@@ -1856,12 +1772,12 @@ class LabyrinthBot:
         """Đã về màn chọn Area sau CLEAR / MVP: kết quả của lượt (theo việc đã Retry / bấm Leave, không theo số trận thua:
         một trận thua có thể đếm hai lần khi nhóm đi thẳng vào trận cũ)."""
         if self.leaving:
-            if self.retried:                           # đã Retry miễn phí, thua lần nữa: Leave
+            if self.retried:
                 raise Finished(t('done_lost_twice'), 'failed')
-            raise Finished(t('done_lost_no_free_retry'), 'failed')   # thua lần đầu mà Retry không miễn phí: Leave
-        if self.exiting:                               # đã Retry miễn phí rồi ra qua Clear Portal
+            raise Finished(t('done_lost_no_free_retry'), 'failed')
+        if self.exiting:
             raise Finished(t('done_lost_left'), 'stopped')
-        if not self.route.done:                         # về màn chọn Area khi chưa đi hết tuyến
+        if not self.route.done:
             raise Finished(t('err_route_not_finished'), 'failed')
         raise Finished(t('done_exit', battles=self.battles, morale=self.morale))
 
@@ -1870,10 +1786,8 @@ class LabyrinthBot:
         img = self.grab()
         first = v.screen(img)
         if first not in ('area_select', 'team', 'auto_assign'):
-            # chỉ bắt đầu ở màn chọn Area / xếp đội (xác minh được Tirel Area 1 trước mọi cú bấm)
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
         if first != 'auto_assign':
-            # tên mê cung bị che một lúc (dải chat / thông báo triệu hồi, BlueStacks 19/12): đọc lại tối đa TITLE_REREAD giây
             deadline = time.time() + TITLE_REREAD
             while True:
                 try:
@@ -1895,9 +1809,9 @@ class LabyrinthBot:
         self.camp_skipped, self.camp_hero_x = [], None
         self.npc_checked, self.talk_warned, self.talk_sent = None, False, False
         self.unsettled_since, self.camp_empty_since = None, None
-        self.skip_since = None          # (mục tiêu, lúc) lần đầu bỏ qua cú bấm vì ảnh kiểm tra không qua (skipped_tap)
+        self.skip_since = None
         self.pin_tapped, self.map_failures = False, 0
-        self.entry_check = True         # lần đầu thấy mê cung sau khi vào: bật Auto trước
+        self.entry_check = True
         battle_auto_at, battle_auto_streak, battle_auto_taps = 0.0, 0, 0
         self.auto_checked = 0.0
         self.left_labyrinth, self.entered = False, False
@@ -1921,7 +1835,6 @@ class LabyrinthBot:
             s = v.screen(img)
             if team_loading_until is not None:
                 if s == 'auto_assign':
-                    # Start không chạy (đội Labyrinth còn trống): người chơi tự xếp đội rồi tool bấm Start lại
                     team_loading_until, team_loading_screen, self.entered = None, None, False
                 elif time.monotonic() >= team_loading_until:
                     raise BotError(t('err_team_entry_timeout', secs=f'{TEAM_ENTRY_TIMEOUT:g}'))
@@ -1944,13 +1857,13 @@ class LabyrinthBot:
             if s != 'explore':
                 explore_since, self.unsettled_since = None, None
             if s not in (None, 'explore'):
-                self.skip_since = None          # chuỗi bỏ qua chỉ tính liên tục trong mê cung (không mang qua popup / trận)
+                self.skip_since = None
             if s != 'camp_scene':
                 self.camp_empty_since = None
             if s in ('team', 'explore', 'battle'):
-                assign_since = None             # người chơi đã xếp đội xong
+                assign_since = None
             if tutorial_at is not None and s not in (None, 'tutorial', 'story_skip', 'popup'):
-                tutorial_at, tutorial_taps = None, 0     # Skip Tutorial xong (popup xác nhận đã qua)
+                tutorial_at, tutorial_taps = None, 0
             small = self._small(img)
             if ref is None or small.shape != ref.shape or np.abs(small - ref).mean() > STILL_DIFF:
                 ref, still_since = small, time.time()
@@ -1966,18 +1879,17 @@ class LabyrinthBot:
                 else:
                     self.battles += 1
                     self.log(t('log_battle_won', n=self.battles, secs=f'{time.time() - battle_started:.0f}'), 'win')
-                    self.auto_checked = 0.0          # hết trận: xem lại nút Auto của mê cung ngay
+                    self.auto_checked = 0.0
                 self.on_update(self)
                 if s == 'explore':
                     morale = self.read_morale()
                     if morale is not None:
                         self.log(t('log_morale', morale=morale))
             if in_battle and time.time() - battle_started > self.cfg.battle_timeout_min * 60:
-                # trong trận, hoặc màn lạ ngay sau trận (giới hạn màn lạ không tính lúc in_battle): vẫn có giới hạn
                 raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
                                + t('image', path=self.save_debug(img, 'battle_timeout')))
             if s == 'connection' and last_conn_frame is not True:
-                last_conn_frame = True          # một khung chuyển cảnh tối cũng giống dải mất kết nối: chờ khung kế
+                last_conn_frame = True
             elif s == 'connection':
                 if not conn_since:
                     conn_since = time.time()
@@ -1994,7 +1906,6 @@ class LabyrinthBot:
             elif s == 'story_skip':
                 self.act(SKIP_CONFIRM, self.on_screen('story_skip'), 'Confirm')
             elif s == 'tutorial':
-                # bấm Skip Tutorial; nút vẫn còn sau ACT_RETRY giây (cú bấm không ăn) thì bấm lại, tối đa ACT_ATTEMPTS lần
                 if tutorial_at is None or time.time() - tutorial_at > ACT_RETRY:
                     if tutorial_taps >= ACT_ATTEMPTS:
                         raise BotError(t('err_stuck', what='Skip Tutorial', n=ACT_ATTEMPTS)
@@ -2008,7 +1919,6 @@ class LabyrinthBot:
             elif s == 'popup':
                 self.handle_popup(img)
             elif s == 'auto_assign':
-                # Đội Labyrinth còn trống: không bấm gì (không Cancel, không Confirm), chờ người chơi tự xếp đội
                 if assign_since is None:
                     assign_since = time.time()
                     self.log(t('log_set_team'), 'warn')
@@ -2016,7 +1926,6 @@ class LabyrinthBot:
                     raise BotError(t('err_assign_timeout', secs=f'{AUTO_ASSIGN_WAIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'auto_assign')))
             elif assign_since is not None and s is None:
-                # người chơi đang xếp đội (màn quản lý đội...): chờ tới khi màn xếp đội quay lại, tối đa AUTO_ASSIGN_WAIT
                 if time.time() - assign_since > AUTO_ASSIGN_WAIT:
                     raise BotError(t('err_assign_timeout', secs=f'{AUTO_ASSIGN_WAIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'auto_assign')))
@@ -2034,7 +1943,6 @@ class LabyrinthBot:
                     if self.pending_move and not self.route.done:
                         self.trace(f'route step {self.route.index + 1}: move confirmed by a battle')
                         self.advance_route()
-                # Auto bật trong mọi trận (cả lúc đang ra cổng): nút Auto tắt 2 lần liền thì bấm
                 if battle_auto_taps < BATTLE_AUTO_TAPS and time.time() - battle_auto_at >= BATTLE_AUTO_EVERY:
                     battle_auto_at = time.time()
                     at = v.battle_auto_off_point(img)
@@ -2060,7 +1968,7 @@ class LabyrinthBot:
                 self._mark_activity()
                 if time.time() - self.auto_checked >= AUTO_CHECK_EVERY:
                     self.auto_checked = time.time()
-                    self.set_auto(True)                 # Auto bật: game tự đi tới ngã rẽ kế
+                    self.set_auto(True)
                     continue
                 if (self.pending_move and self.route.index == self.route.total - 1
                         and v.portal_label(img) is not None):
@@ -2098,7 +2006,7 @@ class LabyrinthBot:
             elif s == 'team':
                 if self.left_labyrinth:
                     self._finish()
-                if self.entered:            # đã vào rồi mà lại về màn xếp đội: không bấm Start lần nữa (tốn một lượt)
+                if self.entered:
                     raise BotError(t('err_team_again') + t('image', path=self.save_debug(img, 'team_again')))
                 self._entry_action(TEAM_START, 'team', img, 'Start')
                 self.entered, self.entry_check = True, True
@@ -2110,7 +2018,6 @@ class LabyrinthBot:
                                    + t('image', path=self.save_debug(img, 'connection')))
             else:
                 if tutorial_at is not None and time.time() - tutorial_at > TUTORIAL_CONFIRM_WAIT:
-                    # popup xác nhận Skip Tutorial chưa có ảnh calib: màn lạ sau cú bấm = dừng, không bấm gì
                     raise BotError(t('err_unknown_popup') + t('image', path=self.save_debug(img, 'unknown_popup')))
                 if time.time() - still_since > STATIC_LIMIT:
                     raise BotError(t('err_static', secs=f'{STATIC_LIMIT:.0f}')
@@ -2145,7 +2052,7 @@ class LabyrinthBot:
             try:
                 self.win.release()
             except (OSError, pywintypes.error, BotError):
-                pass  # The game may already have closed; still complete cleanup.
+                pass
             if failed:
                 folder = self.dump_recent()
                 if folder:
@@ -2180,7 +2087,6 @@ def read_history(limit=200):
     return rows[:limit] if limit else rows
 
 
-# ================================================================== Ghi hình (chỉ chụp, không bấm)
 class Recorder:
     """Chụp màn hình game trong lúc người dùng tự chơi (khung hình khi màn hình đổi + ngay trước mỗi cú bấm chuột trái,
     kèm tọa độ trong clicks.csv), để lấy ảnh mẫu cho màn chưa biết. Không gửi thao tác nào vào game."""

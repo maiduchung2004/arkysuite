@@ -6,20 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** SPEC 6.1 #8: random delay and offset are OFF by default (no delay, 45 ms hold, button centre). When ON, seeded
- *  taps stay inside 80 % of their button box with y >= 55; delays 50-150 ms, holds 50-100 ms; swipe x within ±25. */
 class TapJitterTest {
     private val n = 10_000
 
-    /** The timing the owner approved; changing any of these needs a new decision. */
     @Test fun timingConstantsArePinned() {
         assertEquals(300L, TapPlan.SWIPE_MS)
         assertEquals(600L, TapPlan.SWIPE_RETRY_MS)
         assertEquals(45L, TapPlan.FIXED_HOLD_MS)
         assertEquals(50L..150L, TapPlan.TAP_DELAY_MS)
         assertEquals(50L..100L, TapPlan.TAP_HOLD_MS)
-        assertEquals(50L, ShopBot.STABLE_POLL_MS)       // waitStable
-        assertEquals(40L, ShopBot.SETTLE_POLL_MS)       // waitSettled
+        assertEquals(50L, ShopBot.STABLE_POLL_MS)
+        assertEquals(40L, ShopBot.SETTLE_POLL_MS)
         assertEquals(25L, ShopBot.POLL_MS)
         val plan = TapPlan(ShopLayout.PC, Random(0))
         assertEquals(false, plan.randomDelay); assertEquals(false, plan.randomOffset)
@@ -50,7 +47,6 @@ class TapJitterTest {
                     assertTrue(x >= 0 && x < layout.baseW && y < layout.baseH)
                     minX = minOf(minX, x); maxX = maxOf(maxX, x)
                 }
-                // the jitter really spreads over the box (not a fixed point)
                 assertTrue("$b spread", maxX - minX > hx)
             }
         }
@@ -60,7 +56,6 @@ class TapJitterTest {
             val x = plan.scrollJitter(plan.listPoint.first.toDouble())
             assertTrue(x >= plan.listPoint.first - 25.0 && x <= plan.listPoint.first + 25.0)
         }
-        // Default fast mode (randomDelay = false, randomOffset = false)
         val fast = TapPlan(layout, Random(seed))
         assertEquals(0L, fast.delayMs())
         assertEquals(TapPlan.FIXED_HOLD_MS, fast.holdMs())
@@ -73,7 +68,7 @@ class TapJitterTest {
     @Test fun pcLayout() = check(ShopLayout.PC, 20261209)
 
     @Test fun wideLayoutShiftsCentreAnchors() {
-        val wide = ShopLayout.forWidth(1200, emptyMap())     // 2400 x 1080
+        val wide = ShopLayout.forWidth(1200, emptyMap())
         check(wide, 42)
         val e = (1200 - ShopLayout.PC_W) / 2
         val plan = TapPlan(wide, Random(1))

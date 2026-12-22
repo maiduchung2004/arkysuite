@@ -11,12 +11,10 @@ from unittest.mock import Mock, call
 
 APP = Path(__file__).absolute().parents[1] / 'app.py'
 HUB_PENDING = object()
-# Chữ mới cho tuyến Tirel Castle in Chaos, Khu 1 (hợp đồng giữa giao diện và laby.py)
 CONTRACT_KEYS = ('wip_label', 'route_scope', 'log_set_team', 'log_skip_tutorial', 'log_talk_npc', 'log_route_step',
                  'err_route_unexpected', 'log_leave_paid', 'done_lost_left', 'done_lost_twice', 'err_emu_unsupported')
 
 
-# Code that asks i18n.py for text: the tool, plus shared/emu_source.py (Steam / Emulator card, calls the tool's _tr / t).
 SHIPPED = [*(APP.with_name(name) for name in ('app.py', 'laby.py', 'routes.py', 'build_assets.py')),
            APP.parents[1] / 'shared' / 'emu_source.py']
 
@@ -51,7 +49,6 @@ def own_strings():
 
 
 def load_controller(*methods, **bindings):
-    # Run only the real controller methods, not the UI/game imports or constructor.
     module = app_tree()
     cls = next(x for x in module.body if isinstance(x, ast.ClassDef) and x.name == 'App')
     scope = {}
@@ -340,7 +337,6 @@ class ActionStateTests(unittest.TestCase):
         grid = Mock()
         grid.grid_size.return_value = (0, 0)
 
-        # Use the production constructor's two calls, not independently fabricated row numbers.
         app = ast.parse(APP.read_text(encoding='utf-8-sig'), filename=str(APP))
         cls = next(node for node in app.body if isinstance(node, ast.ClassDef) and node.name == 'App')
         init = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == '__init__')
@@ -431,8 +427,6 @@ class FirstReleaseCardTests(unittest.TestCase):
             self.assertEqual({name for _, name, _, _ in string.Formatter().parse(strings[key]['en']) if name}, fields)
 
     def test_every_constant_key_used_by_the_ui_exists(self):
-        # t() raises KeyError on a missing key, so a key used by app.py, laby.py or routes.py must exist (vd. a missing
-        # log key would crash the bot on the FAILED screen before it presses Leave).
         strings, _ = own_strings()
         emu_keys = set(shared_emu_keys())
         used = set()
@@ -446,8 +440,6 @@ class FirstReleaseCardTests(unittest.TestCase):
         self.assertEqual(sorted(used - set(strings) - emu_keys), [])
 
     def test_no_unused_key(self):
-        # A key is used when its name is a string anywhere in the shipped code; st_ / out_ / card_ keys are built
-        # from a state, outcome or card name ('st_' + shown ...). later/ (old explorer, not shipped) does not count.
         strings, _ = own_strings()
         names = set()
         for path in SHIPPED:
