@@ -10,6 +10,9 @@ import android.view.accessibility.AccessibilityEvent
 import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundTracker
 import java.lang.ref.WeakReference
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 class TapService : AccessibilityService() {
@@ -44,7 +47,7 @@ class TapService : AccessibilityService() {
             ownPackage = packageName,
             debugMode = BuildConfig.DEBUG,
             debugGamePackage = Prefs.DEBUG_GAME_PACKAGE,
-            clockLabel = clockFmt.format(java.util.Date()),
+            clockLabel = clockLabel(),
         )
         if (!res.tracked) return
         val pkg = res.trackedPackage ?: return
@@ -83,7 +86,9 @@ class TapService : AccessibilityService() {
         @Volatile private var cachedLastGamePkg: String? = null
 
         private val tracker = ForegroundTracker()
-        private val clockFmt = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US)
+        private val clockFmt = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US)
+
+        private fun clockLabel(): String = LocalTime.now().format(clockFmt)
 
         fun shouldTrackWindow(fullScreen: Boolean, cls: String?): Boolean =
             ForegroundTracker.shouldTrackWindow(fullScreen, cls)
@@ -107,7 +112,7 @@ class TapService : AccessibilityService() {
             val svc = instance?.get() ?: return false
             return synchronized(Companion) {
                 if (instance?.get() !== svc) return false
-                tracker.confirmGame(token, true, clockFmt.format(java.util.Date()))
+                tracker.confirmGame(token, true, clockLabel())
             }
         }
 
