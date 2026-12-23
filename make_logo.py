@@ -99,6 +99,8 @@ if __name__ == '__main__':
         f.write(ico([shrink(small if n <= 24 else medium if n <= 48 else large, n) for n in SIZES]))
     cv2.imencode('.png', shrink(large, 256))[1].tofile(os.path.join(HERE, 'docs', 'logo.png'))
     cv2.imencode('.png', shrink(medium, 96))[1].tofile(os.path.join(HERE, 'docs', 'favicon.png'))
+    with open(os.path.join(HERE, 'docs', 'favicon.ico'), 'wb') as f:
+        f.write(ico([shrink(small if n <= 24 else medium, n) for n in (16, 32, 48)]))
     with open(os.path.join(HERE, 'assets', 'arky.svg'), encoding='utf-8') as f:
         arky = f.read()
     for mood, face in moods(arky).items():

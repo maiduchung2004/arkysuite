@@ -1,4 +1,4 @@
-# Arkysuite: Epic Seven tools for PC
+# Arkysuite: Epic Seven tools for PC & Android
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
