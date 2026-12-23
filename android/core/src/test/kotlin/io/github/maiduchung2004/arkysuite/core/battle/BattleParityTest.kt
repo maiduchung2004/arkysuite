@@ -9,6 +9,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class BattleParityTest {
     @Test fun templatesLoad() {
@@ -71,7 +72,9 @@ class BattleParityTest {
             "connection_unlocked" to "connection_unlocked",
             "ready_story_team" to "story_team",
             "battle_auto_off" to "unknown",
+            "battle_auto_off_try_again" to "try_again",
             "battle_auto_on" to "unknown",
+            "battle_auto_locked" to "unknown",
         )
         val vision = RealBattleVision(BattleAssets.shared)
         val normalizer = FrameNormalizer()
@@ -102,7 +105,14 @@ class BattleParityTest {
                 if (!noSupporter) assertEquals(false, vision.noSupporter(frame), file.name)
             }
             if (file.name.startsWith("battle_auto_")) {
-                assertEquals(file.name.startsWith("battle_auto_off_"), vision.battleAutoOffPoint(frame) != null, file.name)
+                val off = file.name.startsWith("battle_auto_off_")
+                val corner = BattleLayout.forWidth(frame.width).shiftR(BattleLayout.BATTLE_AUTO_REGION)
+                val lit = VisionFixtures.withBrightCorner(frame, corner)
+                assertEquals(off, vision.battleAutoOffPoint(frame) != null, file.name)
+                if (off) assertEquals(vision.battleAutoOffPoint(frame), vision.battleAutoOffPoint(lit), "${file.name} on bright scenery")
+                for (share in listOf(0.6, 0.8)) for (picture in listOf(frame, lit)) {
+                    assertNull(vision.battleAutoOffPoint(VisionFixtures.dimmed(picture, share)), "${file.name} dimmed to $share")
+                }
             }
             checked++
         }

@@ -9,6 +9,8 @@ python tests/test_multiscale.py
 import os
 import sys
 
+import numpy as np
+
 import _common  # noqa: F401
 import arb
 from _common import report
@@ -44,6 +46,7 @@ SCREENS = {
     'ready_story_team': 'story_team',
     'battle_auto_off': None,
     'battle_auto_on': None,
+    'battle_auto_locked': None,
 }
 BUTTONS = {
     'stage_info_story_background_battling_cleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
@@ -109,6 +112,18 @@ def same(ds):
             elif d[k] != val:
                 return False
     return True
+
+
+def on_bright_scenery(img):
+    x0, y0, x1, y1 = arb.shift_reg(arb.BATTLE_AUTO_REGION, arb.layout(img)[2], img.shape[1])
+    lit = img.copy()
+    corner = lit[y0:y1, x0:x1]
+    np.maximum(corner, 120 * np.triu(np.ones(corner.shape[:2], np.uint8))[..., None], out=corner)
+    return lit
+
+
+def dimmed(img):
+    return [(img * dim).astype(np.uint8) for dim in (0.6, 0.8)]
 
 
 def safety(v, name, img):
@@ -192,8 +207,10 @@ def main():
         if name in ('friendly_stage_junction_3way', 'friendly_stage_junction_4way'):
             ok = ok and d['friendly_dir'] == 'N'
         if name == 'battle_auto_off':
-            ok = ok and all(v.battle_auto_off_point(im) is not None for im in frames)
-        if name == 'battle_auto_on':
+            lit = [on_bright_scenery(im) for im in frames]
+            ok = ok and all(v.battle_auto_off_point(im) is not None for im in frames + lit)
+            ok = ok and all(v.battle_auto_off_point(dim) is None for im in frames + lit for dim in dimmed(im))
+        if name in ('battle_auto_on', 'battle_auto_locked'):
             ok = ok and all(v.battle_auto_off_point(im) is None for im in frames)
         results.append((f'{name}: {len(frames)} cỡ cửa sổ -> cùng quyết định, màn {want}', ok,
                         '' if ok else '; '.join(str(x) for x in ds)))
@@ -201,6 +218,15 @@ def main():
         bad = {z: b for z, b in bad.items() if b}
         results.append((f'{name}: điểm bấm an toàn ở {len(frames)} cỡ', not bad, str(bad) if bad else ''))
     results.append(('đã kiểm tra ảnh gốc', checked == len(SCREENS) * len(NATIVE_SIZES) > 0, f'{checked} ảnh'))
+    sunny = {z: native_frame(f'battle_auto_off_try_again_{z}.png') for z in NATIVE_SIZES}
+    sunny = {z: arb.load_frame(path) for z, path in sunny.items() if os.path.isfile(path)}
+    if sunny:
+        missed = [z for z, im in sunny.items() if v.screen(im) != 'try_again' or v.battle_auto_off_point(im) is None
+                  or any(v.battle_auto_off_point(dim) is not None for dim in dimmed(im))]
+        results.append((f'battle_auto_off_try_again: {len(sunny)} cỡ cửa sổ -> thấy AUTO tắt trên cảnh sáng thật', not missed,
+                        ', '.join(missed)))
+    else:
+        print('  (bỏ qua: không có ảnh battle_auto_off_try_again)')
     ew = arb.EmuWindow.__new__(arb.EmuWindow)
     dev_cases = [
         ((1920, 1080), (480, 270), (960, 540)),

@@ -5,7 +5,7 @@ enum class RunResult {
 
     companion object {
         fun of(reason: StopReason?): RunResult = when {
-            reason == null || reason == StopReason.USER -> STOPPED
+            reason == null || reason == StopReason.USER || reason == StopReason.LABY_LOST_LEFT -> STOPPED
             reason.isError -> FAILED
             else -> DONE
         }

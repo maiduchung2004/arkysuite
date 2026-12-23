@@ -14,7 +14,7 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 Đặt game sang tiếng Anh. Chọn **Steam** hoặc **Giả lập** ở đầu Draft Helper.
 - **Steam:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
 - **Giả lập:** Mở Epic Seven trong BlueStacks và bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.
-  Dùng màn hình ngang. Đã thử bằng ảnh ở tỉ lệ 16:9 và 20:9, chưa xác nhận trong trận thật.
+  Dùng màn hình ngang. Đã thử bằng ảnh 16:9 và ảnh quay một trận thật ở 20:9 (2400x1080); chưa dùng trực tiếp trong trận.
 
 **Tab Draft**
 
@@ -136,6 +136,8 @@ thường cao hơn thực tế từ một phần ba tới một nửa.
 | `stove.py`, `train.py`, `advisor.py` | Thu thập trận; học từ đó và ghi `data/model.npz`, `data/gear.json`, `data/speed.json` (`train.py --evaluate` chạy lại phép thử ở trên); tính gợi ý |
 | `speed.py`, `art.py`, `record.py` | Tab Tốc độ; tên và ảnh; thành tích của bạn |
 | `watch.py`, `verify.py` | Chạy trong console; đối chiếu các lượt draft đã ghi với lịch sử chính thức |
+| `phone_export.py` | Ghi mô hình, ảnh nhãn và dữ liệu test thành file cho app Android (đang làm) |
+| `iphone_check.py` | Đọc một thư mục ảnh iPhone và cho biết bộ đọc draft thấy gì (đang làm) |
 
 Ảnh tướng lấy từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp), dự án không ghi giấy phép, nên ảnh được
 tải về khi dùng lần đầu và không nằm trong repository này (biểu tượng hệ và class của dự án đó nằm trong `assets/icons`, xem

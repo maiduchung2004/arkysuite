@@ -24,6 +24,12 @@ object FeedbackCore {
         "secret_shop" to "secret-shop",
         "idle_forge" to "idle-forge",
         "repeat_battle" to "auto-repeat-battle",
+        "labyrinth" to "auto-labyrinth",
+        "draft_helper" to "draft-helper",
+    )
+    private val NOT_REPORTABLE = setOf(
+        StopReason.A11Y_DISCONNECTED, StopReason.GAME_NOT_ON_TOP, StopReason.SCREEN_OFF,
+        StopReason.LABY_LOST_TWICE, StopReason.LABY_LOST_NO_RETRY,
     )
     val REPORT_ID = Regex("^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
     private val TOKEN = Regex("^[0-9a-f]{64}$")
@@ -130,7 +136,7 @@ object FeedbackCore {
     }
 
     fun isReportableStop(reason: StopReason): Boolean =
-        reason.isError && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.SCREEN_OFF
+        reason.isError && reason !in NOT_REPORTABLE
 
     fun shouldPromptError(mutedDay: String?, today: String): Boolean = mutedDay != today
 }

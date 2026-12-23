@@ -7,12 +7,20 @@ import org.junit.Test
 
 class OnboardingFlowTest {
     @Test fun stepsForApiIncludesNotificationsOnlyFromApi33() {
-        assertFalse(OnboardingStep.NOTIF in OnboardingFlow.stepsForApi(32))
-        assertTrue(OnboardingStep.NOTIF in OnboardingFlow.stepsForApi(33))
+        assertFalse(OnboardingStep.NOTIF in OnboardingFlow.stepsForApi(32, needsAccessibility = true))
+        assertTrue(OnboardingStep.NOTIF in OnboardingFlow.stepsForApi(33, needsAccessibility = true))
+    }
+
+    @Test fun aToolThatNeverTapsIsNotAskedForAccessibility() {
+        val steps = OnboardingFlow.stepsForApi(33, needsAccessibility = false)
+        assertEquals(OnboardingStep.entries - OnboardingStep.A11Y, steps)
+        val p = OnboardingProgress(riskAccepted = true, overlayGranted = true, a11yConnected = false, notifDone = true)
+        assertEquals(steps.indexOf(OnboardingStep.CAPTURE), OnboardingFlow.initialIndex(steps, null, p))
+        assertEquals(steps.indexOf(OnboardingStep.CAPTURE), OnboardingFlow.initialIndex(steps, "A11Y", p))
     }
 
     @Test fun initialIndexHonorsMissingRequestAndNeverSkipsDisconnectedA11y() {
-        val steps = OnboardingFlow.stepsForApi(33)
+        val steps = OnboardingFlow.stepsForApi(33, needsAccessibility = true)
         val allButA11y = OnboardingProgress(riskAccepted = true, overlayGranted = true, a11yConnected = false, notifDone = true)
         assertEquals(steps.indexOf(OnboardingStep.A11Y), OnboardingFlow.initialIndex(steps, null, allButA11y))
         assertEquals(steps.indexOf(OnboardingStep.A11Y), OnboardingFlow.initialIndex(steps, "RISK", allButA11y))
@@ -25,7 +33,7 @@ class OnboardingFlowTest {
     }
 
     @Test fun nextIndexSkipsDoneStepsButStopsAtCaptureAndDone() {
-        val steps = OnboardingFlow.stepsForApi(33)
+        val steps = OnboardingFlow.stepsForApi(33, needsAccessibility = true)
         val p = OnboardingProgress(riskAccepted = true, overlayGranted = true, a11yConnected = true, notifDone = true)
         assertEquals(steps.indexOf(OnboardingStep.CAPTURE), OnboardingFlow.nextIndex(steps, 0, p))
         assertEquals(steps.indexOf(OnboardingStep.DONE), OnboardingFlow.nextIndex(steps, steps.indexOf(OnboardingStep.CAPTURE), p))

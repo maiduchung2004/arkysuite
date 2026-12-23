@@ -45,6 +45,9 @@ class SessionStopControllerTest {
         assertTrue(SessionStopController.shouldAnnounceEnd(StopReason.MAX_REFRESHES, userStopped = false))
         assertTrue(SessionStopController.shouldAnnounceEnd(StopReason.BUY_UNVERIFIED, userStopped = true))
         assertTrue(SessionStopController.shouldAnnounceEnd(StopReason.A11Y_DISCONNECTED, userStopped = false))
+        assertFalse(SessionStopController.shouldAnnounceEnd(StopReason.LABY_LOST_LEFT, userStopped = false))
+        assertTrue(SessionStopController.shouldAnnounceEnd(StopReason.LABY_LOST_TWICE, userStopped = false))
+        assertTrue(SessionStopController.shouldAnnounceEnd(StopReason.LABY_DONE, userStopped = false))
     }
 
     @Test fun noLimitConfirmGateEnforcesWindowAndReset() {

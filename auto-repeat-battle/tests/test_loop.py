@@ -237,6 +237,92 @@ def run(win, **cfg):
     return bot, logs
 
 
+BATTLE_AUTO_AT = (845, 28)
+
+
+def battle_with_auto_taps():
+    win = FakeWindow()
+    win.on_battle_tap = None
+    real_click, real_capture, extended = win.click, win.capture, []
+
+    def click(bx, by, hold=0):
+        if win.state == 'battle' and win.on_battle_tap:
+            win.on_battle_tap(bx, by)
+        else:
+            real_click(bx, by, hold=hold)
+
+    def capture():
+        if win.state == 'battle' and not extended:
+            extended.append(True)
+            win.battle_until = time.time() + 15.0
+        return real_capture()
+
+    win.click, win.capture = click, capture
+    return win
+
+
+class SteppedClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def time(self):
+        return self.now
+
+    def wait(self, secs):
+        self.now += secs
+
+    sleep = wait
+
+
+def auto_tapped_off_after_the_player_turned_it_on(after):
+    clock = SteppedClock()
+    acts_at, taps = clock.now + after, []
+
+    def cursor():
+        reached = clock.now - acts_at + 0.3
+        return None if reached < 0 else (500 + int(min(reached, 0.3) * 1000), 30)
+
+    def grab():
+        clock.wait(0.05)
+        late = clock.now - acts_at
+        return late < 0 or late % 0.45 < 0.2
+
+    bot = RepeatBot.__new__(RepeatBot)
+    bot._stop, bot._cursor, bot._cursor_moved, bot.adb = clock, None, 0.0, False
+    bot.cfg = Settings(tap_delay=False, tap_offset=False)
+    bot.check_stop, bot.trace, bot.grab = lambda: None, lambda msg: None, grab
+    bot.vision = type('Looks', (), {'battle_auto_off_point': staticmethod(lambda off: BATTLE_AUTO_AT if off else None)})
+    bot.win = type('Win', (), {'cursor_on_game': staticmethod(cursor),
+                               'click': staticmethod(lambda bx, by: taps.append(clock.now))})
+    real_time, arb.time = arb.time, clock
+    try:
+        arb.random.seed(int(after * 100))
+        bot.tap_battle_auto(BATTLE_AUTO_AT)
+    finally:
+        arb.time = real_time
+    return any(at > acts_at for at in taps)
+
+
+def auto_stays_off(start, turning):
+    clock = SteppedClock()
+    bot = RepeatBot.__new__(RepeatBot)
+    bot._stop = clock
+    bot.vision = arb.Vision()
+    icon_off, icon_on = frame('battle_auto_off_960x540.png', GAME_COMMON_CALIB), FRAMES['battle']
+
+    def grab():
+        clock.wait(0.05)
+        return icon_off if not turning or (clock.now + start * 0.05) % 0.45 < 0.2 else icon_on
+
+    bot.grab = grab
+    real_time, arb.time = arb.time, clock
+    try:
+        arb.random.seed(start)
+        return bot.battle_auto_stays_off()
+    finally:
+        arb.time = real_time
+
+
 def main():
     ok = True
 
@@ -670,6 +756,50 @@ def main():
         FRAMES['ready'] = saved_ready
         FRAMES['battle'] = saved_battle
         arb.BATTLE_AUTO_EVERY = saved_every
+
+    real_off_point, saved_static = arb.Vision.battle_auto_off_point, arb.STATIC_LIMIT
+    try:
+        arb.BATTLE_AUTO_EVERY, arb.STATIC_LIMIT = 0.0, 30.0
+        win, looks, auto_taps = battle_with_auto_taps(), [0], []
+        win.on_battle_tap = lambda bx, by: auto_taps.append((bx, by))
+        def turning_icon(self, im):
+            looks[0] += 1
+            if looks[0] >= 14:
+                win.battle_until = time.time()
+            return None if looks[0] % 7 == 0 else BATTLE_AUTO_AT
+        arb.Vision.battle_auto_off_point = turning_icon
+        bot, logs = run(win, runs=1, auto_always_on=True)
+        good = bot.runs_done == 1 and looks[0] >= 14 and not auto_taps
+        print('OK  ' if good else 'FAIL', 'AUTO đang bật (biểu tượng xoay) không bị bấm tắt:', bot.result,
+              f'taps={len(auto_taps)} looks={looks[0]}')
+        ok &= good
+
+        win, looks = battle_with_auto_taps(), [0]
+        def minimized_during_extra_looks(self, im):
+            looks[0] += 1
+            if looks[0] == 4:
+                win.min_until = time.time() + 3.2
+                win.battle_until = win.min_until + 1.5
+            return BATTLE_AUTO_AT if looks[0] <= 4 else None
+        arb.Vision.battle_auto_off_point = minimized_during_extra_looks
+        bot, logs = run(win, runs=1, auto_always_on=True, battle_timeout_min=0.05)
+        good = bot.runs_done == 1 and looks[0] > 4 and bot.paused_secs > 3
+        print('OK  ' if good else 'FAIL', 'game bị thu nhỏ lúc đang nhìn AUTO -> không tính vào giới hạn một trận:',
+              bot.result, f'looks={looks[0]}')
+        ok &= good
+    finally:
+        arb.Vision.battle_auto_off_point = real_off_point
+        arb.BATTLE_AUTO_EVERY, arb.STATIC_LIMIT = saved_every, saved_static
+
+    turning = [auto_stays_off(start, turning=True) for start in range(10)]
+    still = auto_stays_off(0, turning=False)
+    good = not any(turning) and still
+    print('OK  ' if good else 'FAIL', f'nhìn thêm trước khi bấm AUTO: xoay -> {sum(turning)}/10 lần bấm, đứng yên -> {still}')
+    ok &= good
+
+    wrong = sum(auto_tapped_off_after_the_player_turned_it_on(step * 0.02) for step in range(100))
+    print('FAIL' if wrong else 'OK  ', f'người chơi tự bật AUTO lúc tool đang nhìn: {wrong}/100 lần bị bấm tắt')
+    ok &= not wrong
 
     win = FakeWindow()
     orig_auto = arb.Vision.auto_check

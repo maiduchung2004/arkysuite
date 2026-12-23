@@ -221,7 +221,7 @@ def watch_game(rec, status=None, stop=None, source='steam'):
     game đổi."""
     import gamewin
     status, stop = status or (lambda code, value: rec.log(status_text(code, value))), stop or threading.Event()
-    game = gamewin.BlueStacksWindow() if source == 'emulator' else gamewin.GameWindow()
+    game = gamewin.open_source(source)
     last = None
     try:
         while not stop.is_set():
@@ -230,8 +230,8 @@ def watch_game(rec, status=None, stop=None, source='steam'):
             img = game.capture() if found else None
             if stop.is_set():
                 break
-            if source == 'emulator' and img is None:
-                now = ('emu_adb_off' if game.problem == 'adb_off_bluestacks' else 'emu_wait'), None
+            if img is None and game.waiting():
+                now = game.waiting(), None
             elif not game.alive():
                 now = 'no_game', None
             elif img is None:
@@ -245,8 +245,7 @@ def watch_game(rec, status=None, stop=None, source='steam'):
                 last = now
             stop.wait(ACTIVE if rec.feed(taken, img) else IDLE)
     finally:
-        if source == 'emulator':
-            game.close()
+        game.close()
 
 
 def watch_video(rec, path, stop=None, speed=None):

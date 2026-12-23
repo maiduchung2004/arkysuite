@@ -27,7 +27,7 @@ import win32api
 
 from i18n import t
 from adb_game import restore_emulator
-from bot_base import DiagBuffer, VisionMixin, prepare_emulator
+from bot_base import DiagBuffer, VisionMixin, WhiteIcon, prepare_emulator
 import steam_window
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
 from base_layout import MAX_CONTENT_W, BaseEmuWindow, layout, load_frame, shift_pt, shift_reg, to_base  # noqa: F401
@@ -56,9 +56,13 @@ STORY_TEAM_YELLOW_PX = 500
 READY_AUTO_DX = 99
 READY_AUTO_SPREAD = (8, 4)
 BATTLE_AUTO_REGION = (805, 0, 885, 60)
-BATTLE_AUTO_THRESHOLD = 0.90
+BATTLE_AUTO_THRESHOLD = 0.88
+BATTLE_AUTO_WHITE = 0.85
 BATTLE_AUTO_EVERY = 1.2
 BATTLE_AUTO_SPREAD = (6, 6)
+BATTLE_AUTO_STILL = 0.6
+BATTLE_AUTO_STILL_FRAMES = 5
+BATTLE_AUTO_STILL_GAP = (0.05, 0.15)
 PE_SUBTITLE_REGION = (258, 154, 706, 214)
 PE_BUTTONS_REGION = (298, 377, 666, 448)
 PE_LEIF_REGION = (278, 223, 378, 314)
@@ -227,6 +231,7 @@ class Vision(VisionMixin):
             self.t[name] = img
         self.g_dir = {k: cv2.cvtColor(self.t[f'dir_{k.lower()}'], cv2.COLOR_BGR2GRAY) for k in FRIENDLY_DIR_REGIONS}
         self._tmean = {k: max(1.0, float(v.mean())) for k, v in self.t.items()}
+        self.battle_auto_icon = WhiteIcon(self.t['battle_auto_off'])
 
     def ready_state(self, img):
         """'ready': màn Ready không bị che; 'covered': màn Ready bị popup / vòng chờ phủ tối; None: màn khác."""
@@ -499,11 +504,8 @@ class Vision(VisionMixin):
     def battle_auto_off_point(self, img):
         """Tâm nút AUTO ở góc trên phải trong trận nếu đang tắt, ngược lại None."""
         dx_r = layout(img)[2]
-        score, bright, (x, y, tw, th) = self._locate(
-            img, 'battle_auto_off', shift_reg(BATTLE_AUTO_REGION, dx_r, img.shape[1]))
-        if score < BATTLE_AUTO_THRESHOLD or bright <= COVERED_BRIGHT:
-            return None
-        return x + tw // 2, y + th // 2
+        score, white, center = self.battle_auto_icon.locate(img, shift_reg(BATTLE_AUTO_REGION, dx_r, img.shape[1]))
+        return center if score >= BATTLE_AUTO_THRESHOLD and white > BATTLE_AUTO_WHITE else None
 
     def is_energy_popup(self, img):
         dx_c = layout(img)[1]
@@ -851,6 +853,22 @@ class RepeatBot:
             pos = self.win.cursor_on_game()
             if pos != self._cursor:
                 self._cursor, self._cursor_moved = pos, time.time()
+
+    def tap_battle_auto(self, point):
+        self.wait_pointer()
+        pointer_moved = self._cursor_moved
+        return self.battle_auto_stays_off() and self.click(
+            point, lambda im: self._cursor_moved == pointer_moved and self.vision.battle_auto_off_point(im) is not None,
+            'AUTO', strict=False, spread=BATTLE_AUTO_SPREAD)
+
+    def battle_auto_stays_off(self):
+        started, frames = time.time(), 0
+        while frames < BATTLE_AUTO_STILL_FRAMES or time.time() - started < BATTLE_AUTO_STILL:
+            if self.vision.battle_auto_off_point(self.grab()) is None:
+                return False
+            frames += 1
+            self._stop.wait(random.uniform(*BATTLE_AUTO_STILL_GAP))
+        return True
 
     def click(self, point, check, what, strict=True, spread=TAP_OFFSET):
         """Bấm `point` chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình (`check(ảnh)`). Sai màn hình: dừng
@@ -1252,13 +1270,12 @@ class RepeatBot:
                     if pt is not None:
                         battle_auto_streak += 1
                         if battle_auto_streak >= 2:
-                            if self.click(pt, lambda im: v.battle_auto_off_point(im) is not None,
-                                          'AUTO', strict=False, spread=BATTLE_AUTO_SPREAD):
+                            if self.tap_battle_auto(pt):
                                 self.log(t('log_battle_auto_on'))
                             battle_auto_streak = 0
                     else:
                         battle_auto_streak = 0
-                if in_battle and time.time() - battle_started > self.cfg.battle_timeout_min * 60:
+                if in_battle and time.time() - battle_started - self._shift > self.cfg.battle_timeout_min * 60:
                     raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
                                    + t('image', path=self.save_debug(img, 'battle_timeout')))
             if s is not None:

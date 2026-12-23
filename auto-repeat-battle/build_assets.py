@@ -22,7 +22,8 @@ ALL_NATIVE_SIZES = (
 )
 N = f'{NATIVE}/'
 GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', NATIVE)
-COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_locked', 'story_dialog_skip', 'skip_popup_story')
+COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_off_try_again', 'battle_auto_locked', 'story_dialog_skip',
+                 'skip_popup_story')
 G = GAME_COMMON_CALIB + os.sep
 
 

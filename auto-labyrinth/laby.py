@@ -55,7 +55,7 @@ if SHARED not in sys.path:
 from adb_game import restore_emulator                                    # noqa: E402
 from base_frame import BASE_H, BASE_W                                     # noqa: E402
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
-from bot_base import prepare_emulator                                     # noqa: E402
+from bot_base import WhiteIcon, prepare_emulator                          # noqa: E402
 from steam_window import CONNECTION_TAP, connection_error                 # noqa: E402
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402
 
@@ -142,8 +142,12 @@ AUTO_SPIN = 0.03
 ENTRY_TOPBAR_WAIT = 6.0
 AUTO_CHECK_EVERY = 20.0
 BATTLE_AUTO_REGION = ((815, 0, 875, 55), 'R')
-BATTLE_AUTO_THRESHOLD = 0.90
+BATTLE_AUTO_THRESHOLD = 0.88
+BATTLE_AUTO_WHITE = 0.85
 BATTLE_AUTO_EVERY = 1.2
+BATTLE_AUTO_STILL = 0.6
+BATTLE_AUTO_STILL_FRAMES = 5
+BATTLE_AUTO_STILL_GAP = (0.05, 0.15)
 BATTLE_AUTO_TAPS = 6
 BATTLE_AUTO_SPREAD = (6, 6)
 CAMP_BACK_REGION = ((0, 0, 130, 60), 'C')
@@ -667,6 +671,7 @@ class Vision:
             if img is None:
                 raise FileNotFoundError(t('err_assets_missing', name=name))
             self.t[name] = img
+        self.battle_auto_icon = WhiteIcon(self.t['battle_auto_off'])
         self.morale_reader = MoraleReader(digits)
         self._title_cache = None
         self._area_cache = None
@@ -833,8 +838,8 @@ class Vision:
 
     def battle_auto_off_point(self, img):
         """Trong trận: tâm nút Auto nếu đang tắt (chưa bấm bật), ngược lại None."""
-        score, bright, center = self._mark(img, 'battle_auto_off', BATTLE_AUTO_REGION)
-        return center if score >= BATTLE_AUTO_THRESHOLD and bright > COVERED_BRIGHT else None
+        score, white, center = self.battle_auto_icon.locate(img, region(img, BATTLE_AUTO_REGION))
+        return center if score >= BATTLE_AUTO_THRESHOLD and white > BATTLE_AUTO_WHITE else None
 
     def area2_label_pin(self, img):
         """Điểm cột mốc cửa ra Area 2 tính từ nhãn "...Training Ground" trên bản đồ lớn, hoặc None (không thấy nhãn)."""
@@ -1527,6 +1532,8 @@ class LabyrinthBot:
         if self.portal_taps >= ACT_ATTEMPTS:
             raise BotError(t('err_stuck', what='Clear Portal', n=ACT_ATTEMPTS)
                            + t('image', path=self.save_debug(img, 'stuck')))
+        if self.read_morale() is None:
+            self.trace('Clear Portal: Morale not read, keeping the last value')
         self.pause(SETTLE_DEFAULT)
         if not self.click((x, min(BASE_H - 30, y + LABEL_TAP_DY)), same_portal, 'Clear Portal', strict=False,
                           spread=(10, 10)):
@@ -1635,6 +1642,22 @@ class LabyrinthBot:
             self.pin_tapped = False
             self.log(t('log_pin_no_popup'), 'warn')
             self.act(MAP_CLOSE, is_map, 'Close')
+
+    def tap_battle_auto(self, at):
+        self.wait_pointer()
+        pointer_moved = self._cursor_moved
+        return self.battle_auto_stays_off() and self.click(
+            at, lambda im: self._cursor_moved == pointer_moved and self.vision.battle_auto_off_point(im) is not None,
+            'Auto', strict=False, spread=BATTLE_AUTO_SPREAD)
+
+    def battle_auto_stays_off(self):
+        started, frames = time.time(), 0
+        while frames < BATTLE_AUTO_STILL_FRAMES or time.time() - started < BATTLE_AUTO_STILL:
+            if self.vision.battle_auto_off_point(self.grab()) is None:
+                return False
+            frames += 1
+            self._stop.wait(random.uniform(*BATTLE_AUTO_STILL_GAP))
+        return True
 
     def auto_spinning(self):
         """Nút Auto trong mê cung đang bật (biểu tượng quay)?"""
@@ -1959,8 +1982,7 @@ class LabyrinthBot:
                     at = v.battle_auto_off_point(img)
                     battle_auto_streak = battle_auto_streak + 1 if at else 0
                     if at and battle_auto_streak >= 2:
-                        if self.click(at, lambda im: v.battle_auto_off_point(im) is not None, 'Auto', strict=False,
-                                      spread=BATTLE_AUTO_SPREAD):
+                        if self.tap_battle_auto(at):
                             battle_auto_taps += 1
                             self.log(t('log_auto_on'))
                         battle_auto_streak = 0

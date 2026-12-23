@@ -1,0 +1,1363 @@
+package io.github.maiduchung2004.arkysuite.core.labyrinth
+
+import io.github.maiduchung2004.arkysuite.core.bot.BotError
+import io.github.maiduchung2004.arkysuite.core.bot.BotIO
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.bot.StopRequested
+import io.github.maiduchung2004.arkysuite.core.bot.TapPlan
+import io.github.maiduchung2004.arkysuite.core.bot.TapResult
+import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.text.Level
+import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+import kotlin.random.Random
+
+class LabyrinthBot(
+    private val io: BotIO,
+    private val settings: LabyrinthSettings = LabyrinthSettings(),
+    private val onStats: (LabyrinthStats) -> Unit = {},
+    private val vision: LabyrinthVision = RealLabyrinthVision(LabyrinthAssets.shared),
+    private val random: Random = Random.Default,
+    private val onError: (Throwable) -> Unit = {},
+) {
+    @Volatile var failed: Boolean = false
+        private set
+    @Volatile var stopArgs: List<String> = emptyList()
+        private set
+    @Volatile private var gracefulFlag = false
+    @Volatile private var nowFlag = false
+    private var stopLogged = false
+    private var proving = false
+    private var lastImg: Img? = null
+    private var lastGrabMs = 0L
+
+    private var startMs = 0L
+    private var endMs: Long? = null
+    private var awayMs = 0L
+
+    private val route = RouteTracker()
+    private var battles = 0
+    private var morale: Int? = null
+
+    private var entered = false
+    private var entryCheck = true
+    private var leftLabyrinth = false
+    private var pendingMove = false
+    private var movedAt: Long? = null
+
+    private var camped = false
+    private var tentTries = 0
+    private var tentAt = -1
+    private var campHeroX: Int? = null
+    private val campSkipped = ArrayList<Int>()
+    private val campEmpty = Stretch()
+
+    private var exiting = false
+    private var leavePressed = false
+    private var retryTaps = 0
+    private var confirmTaps = 0
+    private var retried = false
+    private val questionGone = Stretch()
+    private val defeatUntapped = Stretch()
+    private var portalTaps = 0
+    private var pinTapped = false
+    private var mapLooks = 0
+
+    private var talkTaps = 0
+    private var talkWarned = false
+    private var heldBackTarget: String? = null
+    private val heldBack = Stretch()
+
+    private val walking = Stretch()
+    private val unsettled = Stretch()
+    private var autoCheckedAt: Long? = null
+
+    private var inBattle = false
+    private var battleStarted = 0L
+    private var battleAutoAt: Long? = null
+    private var battleAutoStreak = 0
+    private var battleAutoTaps = 0
+
+    private var knownAt = 0L
+    private var stillPicture: ShortArray? = null
+    private var stillSince = 0L
+    private var connectionSeen = false
+    private var connectionSince: Long? = null
+    private var connectionTappedAt: Long? = null
+    private var assignSince: Long? = null
+    private var tutorialAt: Long? = null
+    private var tutorialTaps = 0
+
+    private var lastScreen: Any? = "start"
+    private val placesTraced = HashSet<LabyrinthScreen>()
+
+    private class Finished(val reason: StopReason, val args: List<String> = emptyList()) : Exception(reason.key)
+
+    private enum class Move { DONE, NONE, INTERRUPTED }
+
+    private class Junction(val img: Img, val options: Map<LabyrinthDir, Pair<Int, Int>>, val stable: Boolean)
+
+    private inner class Stretch {
+        private var since: Long? = null
+        private var awayAtStart = 0L
+
+        fun reset() {
+            since = null
+        }
+
+        fun ms(): Long {
+            val t = now()
+            val from = since
+            if (from == null || awayAtStart != awayMs) {
+                since = t
+                awayAtStart = awayMs
+                return 0L
+            }
+            return t - from
+        }
+    }
+
+    fun stop() {
+        gracefulFlag = true
+    }
+
+    fun stopNow() {
+        gracefulFlag = true
+        nowFlag = true
+    }
+
+    private fun now(): Long = io.clock.nowMs()
+
+    private fun active(): Long = now() - awayMs
+
+    fun elapsedMs(): Long = if (startMs == 0L) 0L else max(0L, (endMs ?: now()) - startMs - awayMs)
+
+    private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
+        io.log.log(LogEvent(key, args, level, io.clock.wallMs()))
+
+    private fun trace(msg: String) = log("trace", listOf(msg), Level.TRACE)
+
+    private fun proved(what: String, tapAt: Long, tries: Int = 1) = trace("proof $what +${now() - tapAt}ms tries=$tries")
+
+    private fun emit() = onStats(LabyrinthStats(battles, morale, elapsedMs() / 60_000.0))
+
+    private fun checkStop() {
+        if (nowFlag || gracefulFlag && !proving) throw StopRequested()
+    }
+
+    private fun noticeStop() {
+        if (stopLogged || !gracefulFlag) return
+        stopLogged = true
+        log("log_forge_stop_requested", level = Level.WARN)
+    }
+
+    private inline fun <T> proof(block: () -> T): T {
+        val outer = proving
+        proving = true
+        try {
+            return block()
+        } finally {
+            proving = outer
+        }
+    }
+
+    private fun nap(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            checkStop()
+            val s = min(left, WAIT_SLICE)
+            io.sleeper.sleep(s)
+            left -= s
+        }
+    }
+
+    private fun uniform(a: Double, b: Double): Double = if (b <= a) a else a + random.nextDouble() * (b - a)
+
+    private fun pauseBefore(baseMs: Long) {
+        val ms = if (settings.tapDelay) {
+            val lo = max(baseMs, TapPlan.TAP_DELAY_MS.first)
+            uniform(lo.toDouble(), (lo + TapPlan.TAP_DELAY_MS.last - TapPlan.TAP_DELAY_MS.first).toDouble()).toLong()
+        } else baseMs
+        nap(ms)
+    }
+
+    private fun holdMs(): Long =
+        if (settings.tapDelay) uniform(TapPlan.TAP_HOLD_MS.first.toDouble(), TapPlan.TAP_HOLD_MS.last.toDouble()).toLong()
+        else TapPlan.FIXED_HOLD_MS
+
+    private fun fail(reason: StopReason, tag: String, img: Img?, args: List<String> = emptyList()): BotError =
+        BotError(reason, args, io.diag.save(img ?: lastImg, tag))
+
+    private fun overdue(reason: StopReason, tag: String, img: Img?, limitMs: Long): BotError =
+        fail(reason, tag, img, listOf(seconds(limitMs)))
+
+    private fun stuck(what: String, taps: Int): BotError =
+        fail(StopReason.LABY_STUCK, "stuck", lastImg, listOf(what, taps.toString()))
+
+    private fun grab(): Img {
+        var deadline = now() + GRAB_TIMEOUT
+        while (true) {
+            checkStop()
+            noticeStop()
+            if (!io.gate.gameOnTop()) {
+                waitForGame()
+                deadline = now() + GRAB_TIMEOUT
+                continue
+            }
+            val t0 = now()
+            val img = io.frames.grab()
+            lastGrabMs = now() - t0
+            if (!io.gate.gameOnTop()) continue
+            if (img != null) {
+                io.diag.remember(img)
+                lastImg = img
+                return img
+            }
+            if (now() > deadline) throw BotError(StopReason.NO_CAPTURE)
+            io.sleeper.sleep(GRAB_RETRY)
+        }
+    }
+
+    private fun waitForGame() {
+        val top = io.gate.requireService()
+        val since = now()
+        log("wait_battle_game", listOf(top ?: "none"), Level.WARN)
+        var token: Long? = null
+        var seen = 0
+        var nextLook = since + GAME_SEEN_EVERY
+        try {
+            while (!io.gate.gameOnTop()) {
+                io.gate.requireService()
+                if (gracefulFlag) throw StopRequested()
+                if (now() >= nextLook) {
+                    nextLook = now() + GAME_SEEN_EVERY
+                    val t = io.gate.staleToken()
+                    if (t != token) {
+                        token = t
+                        seen = 0
+                    }
+                    if (t != null) {
+                        val img = try { io.frames.peek() } catch (_: BotError) { null }
+                        seen = if (img != null && vision.gameVisible(img)) seen + 1 else 0
+                        if (seen >= GAME_SEEN_FRAMES) {
+                            seen = 0
+                            io.gate.requireService()
+                            if (io.gate.confirmGame(t)) {
+                                trace("gate: labyrinth visible in $GAME_SEEN_FRAMES frames under late window event: reopened")
+                            }
+                        }
+                    }
+                }
+                io.sleeper.sleep(GATE_POLL)
+            }
+        } finally {
+            awayMs += now() - since
+        }
+        log("log_battle_game_back")
+        nap(GAME_BACK_SETTLE)
+    }
+
+    private fun touchBusy(): Boolean {
+        val t = io.touch.lastUserTouchMs() ?: return false
+        return now() - t < POINTER_STILL
+    }
+
+    private fun waitPointer() {
+        if (!touchBusy()) return
+        log("wait_touch", level = Level.WARN)
+        val since = now()
+        while (touchBusy()) {
+            checkStop()
+            if (now() - since > POINTER_TIMEOUT) throw BotError(StopReason.TOUCH_BUSY, listOf(seconds(POINTER_TIMEOUT)))
+            io.sleeper.sleep(POINTER_POLL)
+        }
+        log("log_touch_back")
+    }
+
+    private fun toDevice(bx: Double, by: Double): Pair<Float, Float> {
+        val g = io.frames.geometry ?: throw BotError(StopReason.TAP_FAILED)
+        val d = g.toDevice(bx, by)
+        if (g.toBase(d.first, d.second) == null) throw BotError(StopReason.TAP_FAILED)
+        val p = io.frames.panelRect
+        if (p != null && d.first >= p.x && d.first < p.right && d.second >= p.y && d.second < p.bottom) {
+            throw BotError(StopReason.TAP_FAILED)
+        }
+        return d
+    }
+
+    private fun clickFound(
+        what: String,
+        spread: Pair<Int, Int>,
+        settle: Long = SETTLE_DEFAULT,
+        find: (Img) -> Pair<Int, Int>?,
+    ): Boolean {
+        var notSent = 0
+        while (true) {
+            pauseBefore(settle)
+            waitPointer()
+            val at = find(grab())
+            if (at == null) {
+                if (!io.gate.gameOnTop()) continue
+                return false
+            }
+            var bx = at.first.toDouble()
+            var by = at.second.toDouble()
+            if (settings.tapOffset) {
+                bx += uniform(-spread.first.toDouble(), spread.first.toDouble())
+                by += uniform(-spread.second.toDouble(), spread.second.toDouble())
+            }
+            checkStop()
+            if (touchBusy()) continue
+            val hold = holdMs()
+            val (dx, dy) = toDevice(bx, by)
+            val r = if (io.gate.gameOnTop()) io.tapper.tap(dx, dy, hold) else TapResult.NOT_SENT
+            trace("click $what (${bx.toInt()}, ${by.toInt()}) hold=${hold}ms -> $r")
+            if (r != TapResult.NOT_SENT) return true
+            io.gate.requireService()
+            if (io.gate.gameOnTop() && ++notSent >= 2) throw BotError(StopReason.TAP_FAILED)
+        }
+    }
+
+    private fun place(tap: LabyrinthTap, check: (Img) -> Boolean): (Img) -> Pair<Int, Int>? =
+        { img -> if (check(img)) LabyrinthLayout.forWidth(img.width).point(tap) else null }
+
+    private fun click(what: String, tap: LabyrinthTap, settle: Long = SETTLE_DEFAULT, check: (Img) -> Boolean): Boolean =
+        clickFound(what, tap.spread, settle, place(tap, check))
+
+    private fun waitFor(timeoutMs: Long, cond: (Img) -> Boolean): Img? {
+        val deadline = active() + timeoutMs
+        while (true) {
+            val img = grab()
+            if (cond(img)) return img
+            if (active() > deadline) return null
+            nap(POLL_MS - lastGrabMs)
+        }
+    }
+
+    private fun screen(img: Img): LabyrinthScreen? {
+        val s = vision.screen(img)
+        if (s != null) knownAt = active()
+        return s
+    }
+
+    private fun on(name: LabyrinthScreen): (Img) -> Boolean = { screen(it) == name }
+
+    private fun gone(still: (Img) -> Boolean, onTop: LabyrinthScreen?): Boolean = proof {
+        val deadline = active() + ACT_RETRY
+        val missing = Stretch()
+        while (active() < deadline) {
+            val img = grab()
+            if (still(img)) {
+                missing.reset()
+            } else {
+                val s = screen(img)
+                val other = s != null && s != LabyrinthScreen.EXPLORE && s != onTop
+                if (missing.ms() >= GONE_HOLD || other) return true
+            }
+            nap(PROOF_POLL)
+        }
+        false
+    }
+
+    private fun actFound(
+        what: String,
+        spread: Pair<Int, Int>,
+        still: (Img) -> Boolean,
+        settle: Long = SETTLE_DEFAULT,
+        onTap: () -> Unit = {},
+        find: (Img) -> Pair<Int, Int>?,
+    ): Boolean {
+        var onTop: LabyrinthScreen? = null
+        for (tries in 1..ACT_ATTEMPTS) {
+            val sent = clickFound(what, spread, settle) { img ->
+                onTop = screen(img)
+                find(img)
+            }
+            if (!sent) return tries > 1
+            val tapAt = now()
+            if (tries == 1) onTap()
+            if (gone(still, onTop)) {
+                proved(what, tapAt, tries)
+                return true
+            }
+            trace("$what: no change after ${ACT_RETRY}ms, try $tries/$ACT_ATTEMPTS")
+        }
+        throw stuck(what, ACT_ATTEMPTS)
+    }
+
+    private fun act(
+        what: String,
+        tap: LabyrinthTap,
+        still: (Img) -> Boolean,
+        check: (Img) -> Boolean = still,
+        settle: Long = SETTLE_DEFAULT,
+        onTap: () -> Unit = {},
+    ): Boolean = actFound(what, tap.spread, still, settle, onTap, place(tap, check))
+
+    private fun traceNames(img: Img, s: LabyrinthScreen) {
+        val n = vision.nameScores(img, s) ?: return
+        trace("names ${s.id}: title ${score(n.titleA)} ${score(n.titleB)} area ${score(n.nameA)} ${score(n.nameB)}")
+    }
+
+    private fun tracePlaces(img: Img, s: LabyrinthScreen) {
+        val names = TRACED_PLACES[s] ?: return
+        if (!placesTraced.add(s)) return
+        val found = vision.places(img).filter { it.name in names }
+        trace("places ${s.id}: " + found.joinToString { "${it.name} ${score(it.score)} (${it.dx}, ${it.dy})" })
+        traceNames(img, s)
+    }
+
+    private fun nameUnknown(img: Img?, s: LabyrinthScreen): BotError {
+        if (img != null) traceNames(img, s)
+        return fail(StopReason.LABY_NAME, "name", img)
+    }
+
+    private fun startCheck() {
+        val since = active()
+        while (true) {
+            val img = grab()
+            when (val s = screen(img)) {
+                LabyrinthScreen.AUTO_ASSIGN -> return
+                LabyrinthScreen.AREA_SELECT, LabyrinthScreen.TEAM -> return confirmStartNames(img, s)
+                else -> if (active() - since > NAME_REREAD) throw fail(StopReason.LABY_NOT_READY, "not_ready", img)
+            }
+            nap(NAME_EVERY)
+        }
+    }
+
+    private fun confirmStartNames(first: Img, firstScreen: LabyrinthScreen) {
+        var img = first
+        var s = firstScreen
+        val since = active()
+        while (true) {
+            tracePlaces(img, s)
+            if (vision.namesConfirmed(img, s)) return
+            if (active() - since > NAME_REREAD) throw nameUnknown(img, s)
+            nap(NAME_EVERY)
+            img = grab()
+            s = screen(img)?.takeIf { it == LabyrinthScreen.AREA_SELECT || it == LabyrinthScreen.TEAM }
+                ?: throw fail(StopReason.LABY_NOT_READY, "not_ready", img)
+        }
+    }
+
+    private fun clickNamed(what: String, tap: LabyrinthTap, name: LabyrinthScreen): Boolean {
+        var since: Long? = null
+        while (true) {
+            var changed = false
+            val sent = click(what, tap) { img ->
+                changed = screen(img) != name
+                !changed && vision.namesConfirmed(img, name)
+            }
+            if (sent) return true
+            if (changed) return false
+            val from = since ?: active().also { since = it }
+            if (active() - from > NAME_REREAD) throw nameUnknown(lastImg, name)
+        }
+    }
+
+    private fun selectTeam() {
+        for (tries in 1..ACT_ATTEMPTS) {
+            if (!clickNamed("Select Team", LabyrinthLayout.SELECT_TEAM, LabyrinthScreen.AREA_SELECT)) {
+                if (tries == 1) throw fail(StopReason.LABY_ENTRY_CHANGED, "entry_changed", lastImg)
+                return
+            }
+            val tapAt = now()
+            if (gone(on(LabyrinthScreen.AREA_SELECT), LabyrinthScreen.AREA_SELECT)) {
+                proved("Select Team", tapAt, tries)
+                return
+            }
+        }
+        throw stuck("Select Team", ACT_ATTEMPTS)
+    }
+
+    private fun pressStart() {
+        if (!clickNamed("Start", LabyrinthLayout.TEAM_START, LabyrinthScreen.TEAM)) {
+            throw fail(StopReason.LABY_ENTRY_CHANGED, "entry_changed", lastImg)
+        }
+        entered = true
+        entryCheck = true
+        val tapAt = now()
+        log("log_laby_wait_entry")
+        waitEntry(tapAt)
+    }
+
+    private fun waitEntry(tapAt: Long): Unit = proof {
+        val deadline = active() + ENTRY_TIMEOUT
+        var last: LabyrinthScreen? = null
+        while (true) {
+            val img = grab()
+            val s = screen(img)
+            traceScreen(s)
+            if (s == LabyrinthScreen.AUTO_ASSIGN) {
+                entered = false
+                autoAssign(img)
+                return
+            }
+            if (active() >= deadline) throw overdue(StopReason.LABY_ENTRY_TIMEOUT, "entry", img, ENTRY_TIMEOUT)
+            if (s != null && s == last && s in ENTRY_SCREENS) {
+                proved("Start", tapAt)
+                log("log_laby_entered")
+                return
+            }
+            last = s
+            nap(LOOP_SLEEP)
+        }
+    }
+
+    private fun autoAssign(img: Img) {
+        val since = assignSince
+        if (since == null) {
+            assignSince = active()
+            log("log_laby_set_team", level = Level.WARN)
+        } else if (active() - since > AUTO_ASSIGN_WAIT) {
+            throw overdue(StopReason.LABY_ASSIGN_TIMEOUT, "auto_assign", img, AUTO_ASSIGN_WAIT)
+        }
+    }
+
+    private fun readMorale(): Int? {
+        var last: Int? = null
+        repeat(MORALE_LOOKS) {
+            val value = vision.morale(grab())
+            if (value != null && value == last) {
+                if (value != morale) {
+                    morale = value
+                    emit()
+                }
+                return value
+            }
+            last = value
+            nap(MORALE_EVERY)
+        }
+        return null
+    }
+
+    private fun autoTurning(ready: (Img) -> Boolean): Boolean? {
+        var last = grab().takeIf(ready)?.let(vision::autoIcon) ?: return null
+        var turning = 0
+        var still = 0
+        repeat(AUTO_PAIRS) {
+            nap(AUTO_LOOK_EVERY)
+            val next = grab().takeIf(ready)?.let(vision::autoIcon) ?: return null
+            if (turned(last, next)) {
+                turning++
+                still = 0
+            } else {
+                still++
+                turning = 0
+            }
+            if (turning >= AUTO_ON_PAIRS) return true
+            if (still >= AUTO_OFF_PAIRS) return false
+            last = next
+        }
+        return null
+    }
+
+    private fun turned(a: ShortArray, b: ShortArray): Boolean =
+        a.size == b.size && vision.meanAbsDiff(a, b) >= LabyrinthLayout.AUTO_SPIN
+
+    private fun setAuto(on: Boolean): Boolean {
+        val ready = { img: Img -> screen(img) == LabyrinthScreen.EXPLORE && vision.topbarOk(img) }
+        if (autoTurning(ready) != !on) return false
+        val sent = click("Auto", LabyrinthLayout.AUTO_BTN, check = ready)
+        if (sent) {
+            log(if (on) "log_laby_auto_on" else "log_laby_auto_off")
+            proof { nap(AUTO_TAP_WAIT) }
+        }
+        return sent
+    }
+
+    private fun entryAutoOn() {
+        val deadline = active() + ENTRY_TOPBAR_WAIT
+        var img = grab()
+        while (!vision.topbarOk(img) && active() < deadline) {
+            nap(TOPBAR_EVERY)
+            img = grab()
+        }
+        tracePlaces(img, LabyrinthScreen.EXPLORE)
+        for (tries in 1..ENTRY_AUTO_TAPS) if (!setAuto(true)) break
+        autoCheckedAt = active()
+    }
+
+    private fun advanceRoute() {
+        trace("route step ${route.index + 1}/${route.total} done")
+        route.advance()
+        pendingMove = false
+        heldBackTarget = null
+        movedAt = active()
+    }
+
+    private fun stableCompass(first: Map<LabyrinthDir, Pair<Int, Int>>): Junction {
+        var options = first
+        val same = Stretch().apply { ms() }
+        val deadline = active() + JUNCTION_WAIT
+        while (true) {
+            nap(JUNCTION_EVERY)
+            val img = grab()
+            val now = if (screen(img) == LabyrinthScreen.EXPLORE) vision.compass(img) else emptyMap()
+            if (now.keys != options.keys) {
+                options = now
+                same.reset()
+            }
+            val held = same.ms()
+            if (options.isNotEmpty() && held >= if (options.size == 1) JUNCTION_STABLE_SINGLE else JUNCTION_STABLE) {
+                return Junction(img, options, true)
+            }
+            if (active() > deadline) return Junction(img, options, false)
+        }
+    }
+
+    private fun confirmPendingMove(j: Junction) {
+        val step = route.step
+        if (!pendingMove || step == null) return
+        val next = route.next
+        if (j.options.keys == step.ways) {
+            pendingMove = false
+        } else if (if (next != null) j.options.keys == next.ways else vision.portalLabel(j.img) != null) {
+            trace("route step ${route.index + 1}: move confirmed at the next junction")
+            advanceRoute()
+        }
+    }
+
+    private fun atJunction(seen: Map<LabyrinthDir, Pair<Int, Int>>) {
+        val j = stableCompass(seen)
+        if (j.options.isEmpty() || !j.stable) {
+            if (unsettled.ms() > EXPLORE_STUCK) {
+                throw overdue(StopReason.LABY_JUNCTION_UNSETTLED, "stuck_junction", j.img, EXPLORE_STUCK)
+            }
+            return
+        }
+        unsettled.reset()
+        movedAt?.let { trace("compass ${LabyrinthRoute.dirsText(j.options.keys)} stable, walk ${active() - it}ms") }
+        movedAt = null
+        confirmPendingMove(j)
+        if (route.done) return portalRoom(j)
+        val step = try {
+            route.check(j.options.keys)
+        } catch (e: RouteUnexpected) {
+            throw routeUnexpected(j.img, e.ways, LabyrinthRoute.dirsText(e.expected.orEmpty()))
+        }
+        val moraleHere = readMorale()
+        if (wantsCamp(moraleHere)) return tapTent()
+        if (step.talkTo != null) {
+            val bubble = vision.npcBubble(j.img)
+            if (bubble != null && route.wantsTalk(true)) return talk(step.talkTo, bubble)
+            if (bubble != null && !talkWarned) {
+                talkWarned = true
+                if (talkTaps > 0) log("log_laby_npc_no_new_talk", listOf(step.talkTo, talkTaps.toString()))
+                else trace("${step.talkTo}: bubble never held still for a tap, going on")
+            }
+        }
+        go(step, moraleHere)
+    }
+
+    private fun routeUnexpected(img: Img?, ways: Set<LabyrinthDir>, expected: String): BotError =
+        fail(StopReason.LABY_ROUTE, "route_unexpected", img, listOf(LabyrinthRoute.dirsText(ways), expected))
+
+    private fun wantsCamp(value: Int?): Boolean =
+        settings.camp && !camped && value != null && value <= settings.campMorale &&
+            tentTries < TENT_TRIES && tentAt != route.index
+
+    private fun tapTent() {
+        if (click("Camp", LabyrinthLayout.TENT, check = on(LabyrinthScreen.EXPLORE))) {
+            val tapAt = now()
+            if (proof { waitFor(TENT_WAIT) { vision.popup(it) == LabyrinthPopup.CAMPING } } != null) return proved("Camp", tapAt)
+        }
+        tentTries++
+        tentAt = route.index
+        log("log_laby_tent_unavailable", level = Level.WARN)
+    }
+
+    private fun near(a: Pair<Int, Int>, b: Pair<Int, Int>, dx: Int, dy: Int): Boolean =
+        abs(a.first - b.first) <= dx && abs(a.second - b.second) <= dy
+
+    private fun inMaze(img: Img): Boolean = screen(img) == LabyrinthScreen.EXPLORE && vision.popup(img) == null
+
+    private fun heldBackTooLong(what: String): Boolean {
+        if (heldBackTarget != what) {
+            heldBackTarget = what
+            heldBack.reset()
+        }
+        trace("$what: moved or gone before the tap, not tapped")
+        return heldBack.ms() > EXPLORE_STUCK
+    }
+
+    private fun talk(who: String, bubble: Pair<Int, Int>) {
+        val sameBubble = { img: Img ->
+            vision.npcBubble(img)?.takeIf { inMaze(img) && near(it, bubble, TARGET_SHIFT, TARGET_SHIFT) }
+        }
+        val sent = clickFound(who, LabyrinthLayout.NPC_SPREAD) { img ->
+            sameBubble(img)?.let {
+                Pair(it.first + LabyrinthLayout.NPC_TAP_DX, min(LabyrinthLayout.FOUND_TAP_MAX_Y, it.second + LabyrinthLayout.NPC_TAP_DY))
+            }
+        }
+        if (!sent) {
+            if (heldBackTooLong(who)) {
+                heldBackTarget = null
+                route.talked()
+            }
+            return
+        }
+        val tapAt = now()
+        heldBackTarget = null
+        route.talked()
+        talkTaps++
+        log("log_laby_talk_npc")
+        if (proof { waitFor(ACT_RETRY) { sameBubble(it) == null } } != null) proved(who, tapAt, route.talkTries)
+    }
+
+    private fun go(step: RouteStep, before: Int?) {
+        val what = step.go.name
+        for (tries in 1..DIRECTION_TAPS) {
+            val sent = clickFound(what, LabyrinthLayout.COMPASS_SPREAD) { img ->
+                if (screen(img) != LabyrinthScreen.EXPLORE) null
+                else vision.compass(img).takeIf { it.keys == step.ways }?.get(step.go)
+            }
+            if (!sent) {
+                if (tries > 1) pendingMove = true
+                return
+            }
+            val tapAt = now()
+            if (tries == 1) {
+                log("log_laby_route_step", listOf((route.index + 1).toString(), route.total.toString(), what))
+            }
+            when (moved(before)) {
+                Move.DONE -> {
+                    proved(what, tapAt, tries)
+                    return advanceRoute()
+                }
+                Move.INTERRUPTED -> {
+                    pendingMove = true
+                    return
+                }
+                Move.NONE -> trace("$what: no change after ${ACT_RETRY}ms, try $tries/$DIRECTION_TAPS")
+            }
+        }
+        throw stuck(what, DIRECTION_TAPS)
+    }
+
+    private fun moved(before: Int?): Move = proof {
+        val deadline = active() + ACT_RETRY
+        val noCompass = Stretch()
+        while (active() < deadline) {
+            val img = grab()
+            when (screen(img)) {
+                LabyrinthScreen.BATTLE -> return Move.DONE
+                LabyrinthScreen.EXPLORE -> {
+                    val value = vision.morale(img)
+                    if (before != null && value != null && value != before) return Move.DONE
+                    if (vision.compass(img).isNotEmpty()) noCompass.reset()
+                    else if (noCompass.ms() >= MOVE_HOLD) return Move.DONE
+                }
+                null -> {}
+                else -> return Move.INTERRUPTED
+            }
+            nap(PROOF_POLL)
+        }
+        Move.NONE
+    }
+
+    private fun portalRoom(j: Junction) {
+        val img = j.img.takeIf { vision.portalLabel(it) != null }
+            ?: waitFor(PORTAL_WAIT) { vision.portalLabel(it) != null }
+            ?: throw routeUnexpected(lastImg, j.options.keys, CLEAR_PORTAL)
+        tapPortal(img)
+    }
+
+    private fun tapPortal(img: Img) {
+        val label = vision.portalLabel(img) ?: return
+        if (portalTaps >= ACT_ATTEMPTS) throw stuck(CLEAR_PORTAL, ACT_ATTEMPTS)
+        if (readMorale() == null) trace("$CLEAR_PORTAL: Morale not read, keeping the last value")
+        val sent = clickFound(CLEAR_PORTAL, LabyrinthLayout.PORTAL_SPREAD) { live ->
+            vision.portalLabel(live)?.takeIf { inMaze(live) && near(it, label, TARGET_SHIFT, LABEL_BOB) }?.let {
+                Pair(it.first, min(LabyrinthLayout.FOUND_TAP_MAX_Y, it.second + LabyrinthLayout.LABEL_TAP_DY))
+            }
+        }
+        if (!sent) {
+            if (heldBackTooLong(CLEAR_PORTAL)) {
+                throw overdue(StopReason.LABY_TARGET_MOVING, "stuck_portal", lastImg, EXPLORE_STUCK)
+            }
+            return
+        }
+        val tapAt = now()
+        heldBackTarget = null
+        portalTaps++
+        log("log_laby_tap_portal")
+        if (proof { waitFor(ACTION_TIMEOUT) { vision.popup(it) == LabyrinthPopup.PORTAL } } != null) {
+            proved(CLEAR_PORTAL, tapAt, portalTaps)
+        }
+    }
+
+    private fun handlePopup(img: Img) {
+        val kind = vision.popup(img)
+        if (kind == null || kind == LabyrinthPopup.OTHER) {
+            throw fail(StopReason.LABY_UNKNOWN_POPUP, "unknown_popup", img)
+        }
+        val still = { im: Img -> screen(im) == LabyrinthScreen.POPUP && vision.popup(im) == kind }
+        val confirm = LabyrinthLayout.POPUP_CONFIRM
+        if (kind == LabyrinthPopup.CAMPING && settings.camp && !camped && !exiting) {
+            camped = true
+            act("Confirm", confirm, still) { log("log_laby_camp") }
+        } else if (kind == LabyrinthPopup.WAYPOINT && exiting && pinTapped && vision.waypointConfirm(img)) {
+            pinTapped = false
+            act("Confirm", confirm, still, check = { still(it) && vision.waypointConfirm(it) }) { log("log_laby_waypoint") }
+        } else if (kind == LabyrinthPopup.PORTAL && (exiting || route.done)) {
+            portalTaps = 0
+            if (act("Stop Exploring", confirm, still) { log("log_laby_portal") }) leftLabyrinth = true
+        } else if (waitFor(FADE_WAIT) { !still(it) } == null) {
+            act("Cancel", LabyrinthLayout.POPUP_CANCEL, still) { log("log_laby_popup_cancel", listOf(kind.id)) }
+        }
+    }
+
+    private fun closePopups() {
+        for (tries in 1..POPUP_TAPS) {
+            val sent = clickFound("Tap to close", LabyrinthLayout.TAP_OFFSET) { img ->
+                if (screen(img) == LabyrinthScreen.TAP_CLOSE) vision.tapClosePoint(img) else null
+            }
+            if (!sent) return
+            val tapAt = now()
+            if (proof { waitFor(ACTION_TIMEOUT) { screen(it) != LabyrinthScreen.TAP_CLOSE } } != null) {
+                proved("Tap to close", tapAt, tries)
+            }
+        }
+        throw fail(StopReason.LABY_POPUP_STUCK, "popup_stuck", lastImg)
+    }
+
+    private fun tutorial() {
+        val last = tutorialAt
+        if (last != null && active() - last <= ACT_RETRY) return
+        if (tutorialTaps >= ACT_ATTEMPTS) throw stuck("Skip Tutorial", ACT_ATTEMPTS)
+        val sent = clickFound("Skip Tutorial", LabyrinthLayout.STORY_SPREAD) { img ->
+            if (screen(img) == LabyrinthScreen.TUTORIAL) vision.skipTutorialPoint(img) else null
+        }
+        if (!sent) return
+        if (tutorialTaps == 0) log("log_laby_skip_tutorial")
+        tutorialAt = active()
+        tutorialTaps++
+    }
+
+    private fun passClear() {
+        val from = now()
+        for (taps in 0..CLEAR_TAPS) {
+            val left = { img: Img -> screen(img) != LabyrinthScreen.CLEAR }
+            val gone = if (taps == 0) waitFor(CLEAR_FIRST, left) else proof { waitFor(CLEAR_DELAY, left) }
+            if (gone != null) {
+                trace("CLEAR gone +${now() - from}ms, $taps taps")
+                return
+            }
+            if (taps < CLEAR_TAPS) click("CLEAR", LabyrinthLayout.CLEAR_TAP, settle = 0L, check = on(LabyrinthScreen.CLEAR))
+        }
+        throw fail(StopReason.LABY_CLEAR_STUCK, "clear_stuck", lastImg)
+    }
+
+    private fun passResult() {
+        act("Confirm", LabyrinthLayout.MVP_CONFIRM, on(LabyrinthScreen.MVP), settle = SETTLE_RESULT) {
+            log("log_laby_cleared", level = Level.BUY)
+        }
+        leftLabyrinth = true
+    }
+
+    private fun handleDefeat(img: Img) {
+        if (retried && waitFor(FADE_WAIT) { screen(it) != LabyrinthScreen.DEFEAT } != null) return
+        val tapped = if (retried || !vision.retryFree(img)) leave() else tapRetry()
+        if (tapped) defeatUntapped.reset()
+        else if (defeatUntapped.ms() > STATIC_LIMIT) {
+            throw overdue(StopReason.LABY_STATIC, "stuck_defeat", lastImg, STATIC_LIMIT)
+        }
+    }
+
+    private fun tapRetry(): Boolean {
+        val defeat = on(LabyrinthScreen.DEFEAT)
+        if (retryTaps >= ACT_ATTEMPTS) throw stuck("Retry", ACT_ATTEMPTS)
+        if (!click("Retry", LabyrinthLayout.RETRY, SETTLE_RESULT) { defeat(it) && vision.retryFree(it) }) return false
+        val tapAt = now()
+        retryTaps++
+        if (proof { waitFor(ACT_RETRY) { !defeat(it) } } != null) proved("Retry", tapAt, retryTaps)
+        return true
+    }
+
+    private fun leave(): Boolean {
+        val canLeave = { img: Img ->
+            screen(img) == LabyrinthScreen.DEFEAT && vision.leaveOk(img) && (retried || !vision.retryFree(img))
+        }
+        return act("Leave", LabyrinthLayout.LEAVE, canLeave, settle = SETTLE_RESULT) {
+            leavePressed = true
+            log(if (retried) "log_laby_leave_paid" else "log_laby_leave_no_free_retry", level = Level.WARN)
+        }
+    }
+
+    private fun handleRetryPopup(img: Img) {
+        val question = on(LabyrinthScreen.RETRY_POPUP)
+        if (retryTaps == 0 || retried || !vision.retryPopFree(img)) {
+            act("Cancel", LabyrinthLayout.RETRY_POP_CANCEL, question)
+            throw fail(StopReason.LABY_RETRY_NOT_FREE, "retry_not_free", img)
+        }
+        if (confirmTaps >= ACT_ATTEMPTS) throw stuck("Confirm (Free)", ACT_ATTEMPTS)
+        val sent = click("Confirm (Free)", LabyrinthLayout.RETRY_POP_CONFIRM) { question(it) && vision.retryPopFree(it) }
+        if (!sent) return
+        val tapAt = now()
+        confirmTaps++
+        questionGone.reset()
+        if (!gone({ question(it) || screen(it) == LabyrinthScreen.CONNECTION }, LabyrinthScreen.RETRY_POPUP)) return
+        proved("Confirm (Free)", tapAt, confirmTaps)
+        freeRetryUsed()
+        waitFor(FADE_WAIT) { screen(it) != LabyrinthScreen.DEFEAT }
+    }
+
+    private fun freeRetryUsed() {
+        retried = true
+        exiting = true
+        log("log_laby_retry", level = Level.WARN)
+    }
+
+    private fun lateConfirm(s: LabyrinthScreen?) {
+        if (confirmTaps == 0 || retried) return
+        when (s) {
+            LabyrinthScreen.RETRY_POPUP, LabyrinthScreen.CONNECTION -> questionGone.reset()
+            null -> if (questionGone.ms() >= GONE_HOLD) freeRetryUsed()
+            else -> freeRetryUsed()
+        }
+    }
+
+    private fun headForExit(img: Img) {
+        if (vision.portalLabel(img) != null) return tapPortal(img)
+        setAuto(false)
+        act(MINIMAP, LabyrinthLayout.MINIMAP_TAP, on(LabyrinthScreen.EXPLORE)) { log("log_laby_open_map") }
+    }
+
+    private fun handleMap(img: Img) {
+        val isMap = on(LabyrinthScreen.MAP)
+        if (!exiting) {
+            act("Close", LabyrinthLayout.MAP_CLOSE, isMap)
+            return
+        }
+        val pin = vision.startPin(img)
+        mapLooks++
+        if (pin == null || mapLooks > MAP_LOOKS) throw fail(StopReason.LABY_NO_EXIT, "no_exit", img)
+        val sent = clickFound("Starting waypoint", LabyrinthLayout.PIN_SPREAD) { live ->
+            if (isMap(live)) vision.startPin(live)?.takeIf { near(it, pin, PIN_SHIFT, PIN_SHIFT) } else null
+        }
+        if (!sent) return
+        val tapAt = now()
+        pinTapped = true
+        if (proof { waitFor(PIN_WAIT) { !isMap(it) } } != null) return proved("Starting waypoint", tapAt, mapLooks)
+        pinTapped = false
+        log("log_laby_pin_no_popup", level = Level.WARN)
+        act("Close", LabyrinthLayout.MAP_CLOSE, isMap)
+    }
+
+    private fun campHeroes(img: Img): List<Pair<Int, Int>> =
+        vision.campBubbles(img).filter { b -> campSkipped.all { abs(b.first - it) > CAMP_HERO_NEAR } }
+
+    private fun campScene(img: Img) {
+        if (vision.campBubbles(img).isEmpty()) {
+            if (campEmpty.ms() > STATIC_LIMIT) {
+                throw overdue(StopReason.LABY_CAMP_NO_TALK, "camp_no_talk", img, STATIC_LIMIT)
+            }
+            return
+        }
+        campEmpty.reset()
+        val scene = on(LabyrinthScreen.CAMP_SCENE)
+        if (campHeroes(img).isEmpty()) {
+            act("Back", LabyrinthLayout.CAMP_BACK, scene) { log("log_laby_camp_leave", level = Level.WARN) }
+            return
+        }
+        val sent = clickFound("Hero", LabyrinthLayout.CAMP_HERO_SPREAD) { live ->
+            val hero = if (scene(live)) campHeroes(live).firstOrNull() else null
+            campHeroX = hero?.first ?: campHeroX
+            hero?.let { Pair(it.first, it.second + LabyrinthLayout.CAMP_BUBBLE_DY) }
+        }
+        if (!sent) return
+        val tapAt = now()
+        if (proof { waitFor(ACT_RETRY) { !scene(it) } } != null) proved("Hero", tapAt)
+    }
+
+    private fun campTopic() {
+        nap(SETTLE_CAMP)
+        val topics = on(LabyrinthScreen.CAMP_TOPIC)
+        val img = grab()
+        if (!topics(img)) return
+        if (vision.campTopic(img) == null) {
+            campHeroX?.let { campSkipped.add(it) }
+            act("Back", LabyrinthLayout.CAMP_TOPIC_BACK, topics) { log("log_laby_no_good_topic", level = Level.WARN) }
+            return
+        }
+        actFound(TOPIC, LabyrinthLayout.CAMP_TOPICS.first().spread, topics) { live ->
+            if (topics(live)) vision.campTopic(live) else null
+        }
+    }
+
+    private fun campDialog() {
+        click("Dialogue", LabyrinthLayout.DIALOG_TAP, SETTLE_CAMP, on(LabyrinthScreen.CAMP_DIALOG))
+        nap(DIALOG_EVERY)
+    }
+
+    private fun battle(img: Img) {
+        if (!inBattle) {
+            inBattle = true
+            battleStarted = active()
+            battleAutoAt = null
+            battleAutoStreak = 0
+            battleAutoTaps = 0
+            log("log_laby_battle", listOf((battles + 1).toString()))
+            if (pendingMove && !route.done) {
+                trace("route step ${route.index + 1}: move confirmed by a battle")
+                advanceRoute()
+            }
+        }
+        val last = battleAutoAt
+        if (battleAutoTaps >= BATTLE_AUTO_TAPS || last != null && active() - last < BATTLE_AUTO_EVERY) return
+        battleAutoAt = active()
+        if (vision.battleAutoOffPoint(img) == null) {
+            battleAutoStreak = 0
+            return
+        }
+        if (++battleAutoStreak < BATTLE_AUTO_LOOKS) return
+        battleAutoStreak = 0
+        if (tapBattleAuto()) {
+            battleAutoTaps++
+            log("log_battle_auto_on")
+        }
+    }
+
+    private fun tapBattleAuto(): Boolean {
+        waitPointer()
+        val touchedAt = io.touch.lastUserTouchMs()
+        return battleAutoStaysOff() && clickFound("Auto", LabyrinthLayout.BATTLE_AUTO_SPREAD) { img ->
+            vision.battleAutoOffPoint(img).takeIf { io.touch.lastUserTouchMs() == touchedAt }
+        }
+    }
+
+    private fun battleAutoStaysOff(): Boolean {
+        val since = active()
+        var looks = 0
+        while (looks < BATTLE_AUTO_STILL_LOOKS || active() - since < BATTLE_AUTO_STILL) {
+            if (vision.battleAutoOffPoint(grab()) == null) return false
+            looks++
+            nap(random.nextLong(BATTLE_AUTO_STILL_GAP.first, BATTLE_AUTO_STILL_GAP.last + 1))
+        }
+        return true
+    }
+
+    private fun endBattle(s: LabyrinthScreen?) {
+        if (!inBattle || s == null || s in BATTLE_GOES_ON) return
+        inBattle = false
+        val ms = active() - battleStarted
+        val secs = (ms / 1000.0).roundToLong().toString()
+        trace("battle ended ${ms}ms -> ${s.id}")
+        if (s == LabyrinthScreen.DEFEAT) {
+            log("log_laby_battle_lost", listOf((battles + 1).toString(), secs), Level.WARN)
+        } else {
+            battles++
+            autoCheckedAt = null
+            log("log_laby_battle_won", listOf(battles.toString(), secs), Level.BUY)
+        }
+        emit()
+        if (s == LabyrinthScreen.EXPLORE) readMorale()?.let { log("log_laby_morale", listOf(it.toString())) }
+    }
+
+    private fun explore(img: Img) {
+        entered = true
+        if (exiting) return headForExit(img)
+        if (entryCheck) {
+            entryCheck = false
+            return entryAutoOn()
+        }
+        val checked = autoCheckedAt
+        if (checked == null || active() - checked >= AUTO_CHECK_EVERY) {
+            autoCheckedAt = active()
+            setAuto(true)
+            return
+        }
+        if (pendingMove && route.index == route.total - 1 && vision.portalLabel(img) != null) {
+            trace("route: last move confirmed by the Clear Portal label")
+            advanceRoute()
+        }
+        val options = vision.compass(img)
+        if (options.isNotEmpty()) {
+            walking.reset()
+            atJunction(options)
+        } else if (route.done && vision.portalLabel(img) != null) {
+            tapPortal(img)
+        } else if (walking.ms() > EXPLORE_STUCK) {
+            throw overdue(StopReason.LABY_NO_JUNCTION, "stuck_explore", img, EXPLORE_STUCK)
+        }
+    }
+
+    private fun connectionLost(img: Img) {
+        if (!connectionSeen) {
+            connectionSeen = true
+            return
+        }
+        val since = connectionSince ?: active().also {
+            connectionSince = it
+            log("log_battle_connection_lost", level = Level.WARN)
+        }
+        if (active() - since > CONNECTION_WAIT) throw noConnection(img)
+        val last = connectionTappedAt
+        if (last != null && active() - last <= CONNECTION_RETAP) return
+        click("Reconnect", LabyrinthLayout.CONNECTION_TAP) { vision.isConnectionError(it) }
+        connectionTappedAt = active()
+    }
+
+    private fun noConnection(img: Img): BotError =
+        overdue(StopReason.LABY_CONNECTION, "connection", img, CONNECTION_WAIT)
+
+    private fun unknown(img: Img) {
+        val lost = connectionSince
+        val skipped = tutorialAt
+        if (assignSince != null) return autoAssign(img)
+        if (lost != null) {
+            if (active() - lost > CONNECTION_WAIT) throw noConnection(img)
+            return
+        }
+        if (skipped != null && active() - skipped > TUTORIAL_CONFIRM_WAIT) {
+            throw fail(StopReason.LABY_UNKNOWN_POPUP, "unknown_popup", img)
+        }
+        val small = vision.smallGray(img)
+        val before = stillPicture
+        if (before == null || vision.meanAbsDiff(small, before) > STILL_DIFF) {
+            stillPicture = small
+            stillSince = active()
+        }
+        if (active() - stillSince > STATIC_LIMIT) {
+            throw overdue(StopReason.LABY_STATIC, "unknown_screen", img, STATIC_LIMIT)
+        }
+        if (!inBattle && active() - knownAt > UNKNOWN_LIMIT) {
+            throw overdue(StopReason.LABY_UNKNOWN_SCREEN, "unknown_screen", img, UNKNOWN_LIMIT)
+        }
+    }
+
+    private fun finish(): Nothing = throw when {
+        leavePressed && retried -> Finished(StopReason.LABY_LOST_TWICE)
+        leavePressed -> Finished(StopReason.LABY_LOST_NO_RETRY)
+        exiting -> Finished(StopReason.LABY_LOST_LEFT)
+        !route.done -> Finished(StopReason.LABY_NOT_FINISHED)
+        else -> Finished(StopReason.LABY_DONE, LabyrinthStats(battles, morale).let { listOf(it.battles.toString(), it.moraleText) })
+    }
+
+    private fun traceScreen(s: LabyrinthScreen?, lookMs: Long? = null) {
+        if (s == lastScreen) return
+        lastScreen = s
+        trace("screen ${s?.id} (grab ${lastGrabMs}ms" + (lookMs?.let { ", look ${it}ms" } ?: "") + ")")
+    }
+
+    private fun updateClocks(s: LabyrinthScreen?) {
+        if (s != LabyrinthScreen.CONNECTION) connectionSeen = false
+        if (s != LabyrinthScreen.EXPLORE) {
+            walking.reset()
+            unsettled.reset()
+            if (s != null) heldBackTarget = null
+        }
+        if (s != LabyrinthScreen.CAMP_SCENE) campEmpty.reset()
+        if (s != LabyrinthScreen.DEFEAT) defeatUntapped.reset()
+        if (s in TEAM_WAS_SET) assignSince = null
+        if (s != null && s !in TUTORIAL_GOES_ON) {
+            tutorialAt = null
+            tutorialTaps = 0
+        }
+        if (connectionSince != null && s != null && s != LabyrinthScreen.CONNECTION) {
+            connectionSince = null
+            log("log_battle_reconnected")
+        }
+        if (s != null || assignSince != null || connectionSince != null) stillPicture = null
+        lateConfirm(s)
+    }
+
+    private fun handle(img: Img, s: LabyrinthScreen?) {
+        when (s) {
+            LabyrinthScreen.CONNECTION -> connectionLost(img)
+            LabyrinthScreen.SKIP ->
+                actFound("Skip", LabyrinthLayout.STORY_SPREAD, on(LabyrinthScreen.SKIP), onTap = { log("log_laby_skip_button") }) {
+                    if (screen(it) == LabyrinthScreen.SKIP) vision.skipPoint(it) else null
+                }
+            LabyrinthScreen.STORY_SKIP -> act("Confirm", LabyrinthLayout.SKIP_CONFIRM, on(LabyrinthScreen.STORY_SKIP))
+            LabyrinthScreen.TUTORIAL -> tutorial()
+            LabyrinthScreen.POPUP -> handlePopup(img)
+            LabyrinthScreen.AUTO_ASSIGN -> autoAssign(img)
+            LabyrinthScreen.TAP_CLOSE -> closePopups()
+            LabyrinthScreen.DEFEAT -> handleDefeat(img)
+            LabyrinthScreen.RETRY_POPUP -> handleRetryPopup(img)
+            LabyrinthScreen.BATTLE -> battle(img)
+            LabyrinthScreen.EXPLORE -> explore(img)
+            LabyrinthScreen.MAP -> handleMap(img)
+            LabyrinthScreen.CAMP_SCENE -> campScene(img)
+            LabyrinthScreen.CAMP_TOPIC -> campTopic()
+            LabyrinthScreen.CAMP_DIALOG -> campDialog()
+            LabyrinthScreen.CLEAR -> passClear()
+            LabyrinthScreen.MVP -> passResult()
+            LabyrinthScreen.AREA_SELECT -> {
+                if (leftLabyrinth || entered) finish()
+                tracePlaces(img, s)
+                selectTeam()
+            }
+            LabyrinthScreen.TEAM -> {
+                if (leftLabyrinth) finish()
+                if (entered) throw fail(StopReason.LABY_TEAM_AGAIN, "team_again", img)
+                tracePlaces(img, s)
+                pressStart()
+            }
+            null -> unknown(img)
+        }
+    }
+
+    private fun loop() {
+        startCheck()
+        log("log_laby_route_scope")
+        emit()
+        while (true) {
+            val img = grab()
+            val t0 = now()
+            val s = screen(img)
+            traceScreen(s, now() - t0)
+            updateClocks(s)
+            endBattle(s)
+            if (inBattle && active() - battleStarted > settings.battleMinutes * 60_000L) {
+                throw fail(StopReason.BATTLE_TIMEOUT, "battle_timeout", img)
+            }
+            handle(img, s)
+            nap(if (inBattle && (s == null || s == LabyrinthScreen.BATTLE)) BATTLE_SLEEP else LOOP_SLEEP)
+        }
+    }
+
+    fun run(): StopReason {
+        startMs = now()
+        endMs = null
+        knownAt = active()
+        var reason = StopReason.USER
+        var unexpected: Exception? = null
+        try {
+            grab()
+            if (io.frames.geometry == null) throw BotError(StopReason.TAP_FAILED)
+            loop()
+        } catch (e: Finished) {
+            reason = e.reason
+            stopArgs = e.args
+            failed = e.reason.isError
+        } catch (_: StopRequested) {
+            reason = StopReason.USER
+        } catch (e: BotError) {
+            reason = e.reason
+            stopArgs = e.args
+            failed = e.reason.isError
+        } catch (e: Exception) {
+            reason = StopReason.UNEXPECTED
+            stopArgs = listOf(e.toString())
+            failed = true
+            unexpected = e
+        }
+        endMs = now()
+        if (failed && reason !in NO_PICTURES) io.diag.dumpRecent("error")
+        log(reason.key, stopArgs, if (failed) Level.ERROR else if (reason == StopReason.LABY_LOST_LEFT) Level.WARN else Level.DONE)
+        emit()
+        unexpected?.let { runCatching { onError(it) } }
+        return reason
+    }
+
+    companion object {
+        const val SETTLE_DEFAULT = 300L
+        const val SETTLE_RESULT = 800L
+        const val SETTLE_CAMP = 400L
+        const val ACT_RETRY = 2_500L
+        const val ACT_ATTEMPTS = 3
+        const val GONE_HOLD = 750L
+        const val LOOP_SLEEP = 100L
+        const val BATTLE_SLEEP = 800L
+        const val JUNCTION_EVERY = 150L
+        const val JUNCTION_STABLE = 600L
+        const val JUNCTION_STABLE_SINGLE = 1_800L
+        const val JUNCTION_WAIT = 4_000L
+        const val MOVE_HOLD = 400L
+        const val DIRECTION_TAPS = 2
+        const val ENTRY_TIMEOUT = 15_000L
+        const val ENTRY_TOPBAR_WAIT = 6_000L
+        const val ENTRY_AUTO_TAPS = 2
+        const val TOPBAR_EVERY = 200L
+        const val FADE_WAIT = 1_500L
+        const val NAME_REREAD = 3_000L
+        const val NAME_EVERY = 300L
+        const val PORTAL_WAIT = 6_000L
+        const val ACTION_TIMEOUT = 8_000L
+        const val EXPLORE_STUCK = 45_000L
+        const val AUTO_ASSIGN_WAIT = 600_000L
+        const val AUTO_CHECK_EVERY = 20_000L
+        const val AUTO_LOOK_EVERY = 300L
+        const val AUTO_PAIRS = 8
+        const val AUTO_ON_PAIRS = 2
+        const val AUTO_OFF_PAIRS = 3
+        const val AUTO_TAP_WAIT = 800L
+        const val BATTLE_AUTO_EVERY = 1_200L
+        const val BATTLE_AUTO_TAPS = 6
+        const val BATTLE_AUTO_LOOKS = 2
+        const val BATTLE_AUTO_STILL = 600L
+        const val BATTLE_AUTO_STILL_LOOKS = 5
+        val BATTLE_AUTO_STILL_GAP = 50L..150L
+        const val MORALE_LOOKS = 6
+        const val MORALE_EVERY = 150L
+        const val TENT_TRIES = 4
+        const val TENT_WAIT = 3_000L
+        const val CAMP_HERO_NEAR = 25
+        const val DIALOG_EVERY = 500L
+        const val TARGET_SHIFT = 8
+        const val LABEL_BOB = 24
+        const val PIN_SHIFT = 4
+        const val PIN_WAIT = 4_000L
+        const val MAP_LOOKS = 3
+        const val CLEAR_FIRST = 2_100L
+        const val CLEAR_DELAY = 1_500L
+        const val CLEAR_TAPS = 8
+        const val POPUP_TAPS = 8
+        const val TUTORIAL_CONFIRM_WAIT = 2_000L
+        const val STATIC_LIMIT = 30_000L
+        const val STILL_DIFF = 2.0
+        const val UNKNOWN_LIMIT = 60_000L
+        const val CONNECTION_RETAP = 3_000L
+        const val CONNECTION_WAIT = 120_000L
+
+        const val POINTER_STILL = 1_000L
+        const val POINTER_TIMEOUT = 10_000L
+        const val POINTER_POLL = 50L
+        const val GRAB_TIMEOUT = 15_000L
+        const val GRAB_RETRY = 300L
+        const val POLL_MS = 100L
+        const val PROOF_POLL = 50L
+        const val WAIT_SLICE = 100L
+        const val GATE_POLL = 200L
+        const val GAME_BACK_SETTLE = 1_000L
+        const val GAME_SEEN_FRAMES = 3
+        const val GAME_SEEN_EVERY = 600L
+
+        const val CLEAR_PORTAL = "Clear Portal"
+        const val MINIMAP = "@what_laby_minimap"
+        const val TOPIC = "@what_laby_topic"
+
+        val ENTRY_SCREENS: Set<LabyrinthScreen> = setOf(
+            LabyrinthScreen.EXPLORE, LabyrinthScreen.BATTLE, LabyrinthScreen.STORY_SKIP,
+            LabyrinthScreen.SKIP, LabyrinthScreen.TUTORIAL, LabyrinthScreen.TAP_CLOSE,
+        )
+        private val BATTLE_GOES_ON: Set<LabyrinthScreen> = setOf(
+            LabyrinthScreen.BATTLE, LabyrinthScreen.SKIP, LabyrinthScreen.STORY_SKIP,
+            LabyrinthScreen.CONNECTION, LabyrinthScreen.RETRY_POPUP,
+        )
+        private val TEAM_WAS_SET: Set<LabyrinthScreen> =
+            setOf(LabyrinthScreen.TEAM, LabyrinthScreen.EXPLORE, LabyrinthScreen.BATTLE)
+        private val TUTORIAL_GOES_ON: Set<LabyrinthScreen> =
+            setOf(LabyrinthScreen.TUTORIAL, LabyrinthScreen.STORY_SKIP, LabyrinthScreen.POPUP)
+        private val TRACED_PLACES: Map<LabyrinthScreen, Set<String>> = mapOf(
+            LabyrinthScreen.AREA_SELECT to setOf("area_select_team"),
+            LabyrinthScreen.TEAM to setOf("team_start"),
+            LabyrinthScreen.EXPLORE to setOf("hud_potion", "topbar"),
+        )
+        private val NO_PICTURES: Set<StopReason> = setOf(
+            StopReason.A11Y_DISCONNECTED, StopReason.GAME_NOT_ON_TOP, StopReason.GAME_NO_SIGNAL,
+            StopReason.LABY_LOST_TWICE, StopReason.LABY_LOST_NO_RETRY,
+        )
+
+        fun seconds(ms: Long): String = (ms / 1000).toString()
+
+        private fun score(value: Double): String = String.format(Locale.US, "%.3f", value)
+    }
+}

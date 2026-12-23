@@ -82,6 +82,11 @@ class Case(unittest.TestCase):
     def template(self, name):
         return self.reader.templates[name]
 
+    def is_filled(self, img, x0, x1, y0, y1):
+        """Ô đo trên ảnh cao 540 px."""
+        k = img.shape[0] / HEIGHT
+        return (img[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k)] == mask.FILL).all()
+
     def paste_rank(self, img, text, side, x_gap=0):
         """Đặt ảnh chữ hạng (cao 19 px) vào đầu bảng draft, xoá chữ hạng và tên đang có ở đó."""
         w = text.shape[1]
@@ -119,6 +124,72 @@ class Case(unittest.TestCase):
             img[y:y + 62, 14:180] = img[y:y + 62, 580:730] = 50
         paste(img, warm(self.template('rank_silver')), (HEADER_RANK_RIGHT - 40, HEADER_RANK_Y))
         return img
+
+
+CALIB = os.path.join(os.path.dirname(HERE), 'calib', 'epic_seven_1.0.1053')
+NO_CARDS = (None,) * 5
+REAL_DRAFT = (
+    ('vs_first_me', None, None, None), ('preban_first_me', None, None, None),
+    ('draft_my_turn', 'my_turn', NO_CARDS, NO_CARDS),
+    ('draft_opp_turn', 'opp_turn', ('c5089', None, None, None, None), ('c1118', None, None, None, None)),
+    ('draft_opp_turn_2', 'opp_turn', ('c5089', 'c1091', 'c2129', None, None), ('c1118', 'c1179', None, None, None)),
+    ('draft_my_turn_2', 'my_turn', ('c5089', 'c1091', 'c2129', 'c1060', None), ('c1118', 'c1179', 'c2027', 'c2070', None)),
+    ('draft_my_turn_3', 'my_turn', ('c5089', 'c1091', 'c2129', 'c1060', 'c2113'), ('c1118', 'c1179', 'c2027', 'c2070', None)),
+    ('draft_opp_turn_3', 'opp_turn', ('c5089', 'c1091', 'c2129', 'c1060', 'c1176'), ('c1118', 'c1179', 'c2027', 'c2070', None)),
+    ('draft_ban', 'ban', ('c5089', 'c1091', None, 'c1060', 'c1176'), ('c1118', 'c1179', None, 'c2070', 'c5009')),
+    ('draft_ready', 'ready', ('c5089', 'c1091', 'c2129', None, 'c1176'), ('c1118', 'c1179', 'c2027', 'c2070', 'c5009')))
+REAL_PREBANS = ['c2188', 'c2187', 'c2076', 'c2181']
+NAMES_AND_PORTRAITS = (202, 400, 0, 86), (630, 789, 0, 86), (0, 86, 0, 86), (912, 1200, 0, 86)
+NO_DRAFT = ('battle_start', 'battle_last', 'result_victory_opening', 'result_victory', 'result_victory_closing', 'world_arena')
+
+
+@unittest.skipUnless(os.path.isdir(CALIB), 'no draft-helper/calib')
+class RealWideDraft(Case):
+    """Một trận thật trên BlueStacks 2400x1080: game vẽ rộng 2368, còn 16 px viền mỗi bên."""
+
+    def load(self, name):
+        return cv2.imdecode(np.fromfile(os.path.join(CALIB, name + '_2400x1080.png'), np.uint8), cv2.IMREAD_COLOR)
+
+    def test_screens_before_the_draft(self):
+        self.assertEqual(self.read(self.load('vs_first_me')), {'screen': 'vs', 'first_pick': 'me', 'rank': None})
+        self.assertEqual(self.read(self.load('preban_first_me')), {'screen': 'preban', 'first_pick': 'me', 'rank': None})
+
+    def test_every_hero_is_read(self):
+        for name, stage, me, opp in REAL_DRAFT:
+            img = self.load(name)
+            read = self.vision.read(img)
+            with self.subTest(name=name):
+                self.assertEqual(read and read['stage'], stage)
+                if stage:
+                    self.assertEqual([[card['hero'] for card in read[side]] for side in ('me', 'opp')], [list(me), list(opp)])
+                    self.assertEqual(self.read(img)['rank'], 'placement')
+                    got = self.masker.mask(img)
+                    self.assertEqual((got.screen, got.ranks), (stage, {'me': True, 'opp': True}))
+                    self.assertEqual(self.read(got.image), self.read(img))
+                    self.assertEqual(self.vision.read(got.image), read)
+                    for area in NAMES_AND_PORTRAITS:
+                        self.assertTrue(self.is_filled(got.image, *area), area)
+                if stage in ('my_turn', 'opp_turn'):
+                    self.assertEqual([preban['hero'] for preban in read['prebans']], REAL_PREBANS)
+
+    def test_nothing_is_read_after_the_draft(self):
+        for name in NO_DRAFT:
+            img = self.load(name)
+            self.assertIsNone(self.vision.read(img), name)
+            self.assertEqual(self.read(img), {'screen': None, 'first_pick': None, 'rank': None}, name)
+
+
+class SideBars(unittest.TestCase):
+    def test_only_screens_wider_than_the_game_draws_have_side_bars(self):
+        for (w, h), bar in {(960, 540): 0, (1920, 1080): 0, (2340, 1080): 0, (2368, 1080): 0, (2400, 1080): 16, (1200, 540): 8,
+                            (2520, 1080): 76, (3200, 1440): 64 / 3}.items():
+            self.assertAlmostEqual(vision.side_bar(w, h), bar, msg=(w, h))
+
+    def test_edge_places_start_at_the_side_bars(self):
+        plain, wide = (np.zeros((540, w, 3), np.uint8) for w in (1184, 1200))
+        for x, anchor, moved in ((100, 'l', 8), (1000, 'c', 8), (1900, 'r', 8)):
+            self.assertAlmostEqual(vision.DraftVision._x(wide, x, anchor) - vision.DraftVision._x(plain, x, anchor), moved)
+            self.assertAlmostEqual(screens.Frame(wide).x(x, anchor), vision.DraftVision._x(wide, x, anchor))
 
 
 class Screens(Case):
@@ -204,11 +275,6 @@ class Screens(Case):
 
 
 class Masking(Case):
-    def is_filled(self, img, x0, x1, y0, y1):
-        """Ô đo trên ảnh cao 540 px."""
-        k = img.shape[0] / HEIGHT
-        return (img[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k)] == mask.FILL).all()
-
     def test_same_reading_after_masking(self):
         for name, img in self.fixtures.items():
             for picture in (img, resized(img, 480), resized(img, 1080)):

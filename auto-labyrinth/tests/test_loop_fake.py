@@ -104,7 +104,7 @@ class Game:
                  losses=(), sets=None, aither_bubble=True, bubble_stays=False, free_vanish=False,
                  second_defeat_free=False, retry_popup_free=True, entry=None, story_after=(), gap_before_boss=0.0,
                  confirm_ignored=0, popup_free_vanish=False, start_pin=True, waypoint_confirm=True, fade=False,
-                 confirm_frames=None, bubble_jump=False, label_drift=0, wander=False, label_bob=False):
+                 confirm_frames=None, bubble_jump=False, label_drift=0, wander=False, label_bob=False, walk_to_portal=False):
         self.clock = clock
         self.taps = []
         self.forbidden = []
@@ -130,6 +130,7 @@ class Game:
         self.label_drift = label_drift
         self.label_bob = label_bob
         self.wander = wander
+        self.walk_to_portal = walk_to_portal
         self.bubble_reads = self.label_reads = 0
         self.gi = 0
         self.exiting = False
@@ -159,7 +160,8 @@ class Game:
             self.show(*nxt) if isinstance(nxt, tuple) else self.show(nxt)
         self.counter += 1
         f = np.zeros((1, laby.BASE_W, 3), np.uint8).view(Frame)
-        f.state = dict(self.state, auto=self.auto, battle_auto=self.battle_auto, n=self.counter)
+        f.state = dict(self.state, auto=self.auto, battle_auto=self.battle_auto, n=self.counter,
+                       auto_icon_upright=(self.clock.now - self.clock.start) % 0.45 < 0.2)
         if f.state.get('animate'):
             f[:] = (self.counter % 2) * 200
         if f.state.get('confirm_left') is not None:
@@ -208,7 +210,8 @@ class Game:
 
     def tap_story_skip(self, x, y, st):
         if inside((x, y), STORY_CONFIRM_BOX):
-            self.show(st.get('after') or self.junction())
+            after = st.get('after') or self.junction()
+            self.show(*after) if isinstance(after, tuple) else self.show(after)
 
     def tap_skip(self, x, y, st):
         if x > 860 and y < 60:
@@ -267,7 +270,9 @@ class Game:
         if self.losses and self.gi == 2:
             self.show(walking, self.WALK, ({'screen': 'battle'}, self.BATTLE, self.defeat_state()))
         elif self.gi == len(self.sets):
-            story = {'screen': 'skip', 'after': self.junction()}
+            room = self.junction()
+            corridor = {'screen': 'explore', 'compass': set(), 'morale': room['morale'] + 1}
+            story = {'screen': 'skip', 'after': (corridor, 3 * self.WALK, room) if self.walk_to_portal else room}
             boss = ({'screen': 'battle'}, self.BATTLE, story)
             if self.gap_before_boss:
                 self.show({'screen': None}, self.gap_before_boss, boss)
@@ -283,8 +288,10 @@ class Game:
         return {'screen': 'defeat', 'free': kind == 'free', 'vanish': self.free_vanish}
 
     def tap_battle(self, x, y, st):
-        if not self.battle_auto and abs(x - 845) <= 20 and abs(y - 25) <= 20:
-            self.battle_auto = True
+        if abs(x - 845) <= 20 and abs(y - 25) <= 20:
+            if self.battle_auto:
+                self.forbidden.append(('battle Auto tapped off', x, y))
+            self.battle_auto = not self.battle_auto
 
     def tap_defeat(self, x, y, st):
         if inside((x, y), RETRY_BOX):
@@ -392,7 +399,8 @@ class FakeVision:
 
     def battle_auto_off_point(self, img):
         st = img.state
-        return (845, 25) if st.get('screen') == 'battle' and not st.get('battle_auto') else None
+        looks_off = not st.get('battle_auto') or st.get('auto_icon_upright')
+        return (845, 25) if st.get('screen') == 'battle' and looks_off else None
 
     def start_pin(self, img):
         return PIN if img.state.get('screen') == 'map' and self.game.start_pin else None
@@ -471,6 +479,29 @@ class FakeWindow:
         raise AssertionError('double click is never used on the Tirel route')
 
 
+class PlayerTurnsAutoOnWindow(FakeWindow):
+    def __init__(self, game, after):
+        super().__init__(game)
+        self.after, self.battle_seen, self.acted_at = after, None, None
+
+    def player(self):
+        now = self.game.clock.now
+        if self.battle_seen is None and self.game.state.get('screen') == 'battle':
+            self.battle_seen = now
+        if self.battle_seen and self.acted_at is None and now - self.battle_seen >= self.after:
+            self.acted_at = now
+            self.game.battle_auto = True
+
+    def capture(self):
+        self.player()
+        return super().capture()
+
+    def cursor_on_game(self):
+        self.player()
+        reached = self.game.clock.now - self.battle_seen - self.after + 0.3 if self.battle_seen else -1.0
+        return None if reached < 0 else (500 + int(min(reached, 0.3) * 1000), 30)
+
+
 class MinimizedWindow(FakeWindow):
     """Game bị thu nhỏ từ giây thứ 5 tới giây thứ 35, hoặc tới khi được mở lại."""
 
@@ -535,6 +566,33 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len(steps), len(routes.TIREL_AREA1))
         self.assertIn('dir=N n=1 total=7', steps[0])
         self.assertTrue(logged(logs, 'log_portal'))
+
+    def test_rotating_battle_auto_icon_is_never_tapped_off(self):
+        for start in range(10):
+            with self.subTest(start=start):
+                game = Game(Clock(), entry=({'screen': 'battle'}, 40.0 + start * 0.05, {'screen': 'story_skip'}))
+                game.battle_auto = True
+                bot, _ = run_bot(game, seed=start)
+                self.assertEqual(bot.outcome, 'done', bot.result)
+                self.assert_clean(game)
+                self.assertFalse([tp for tp in game.taps if tp[2] == 'battle'])
+
+    def test_battle_auto_turned_on_by_the_player_is_not_tapped_off(self):
+        for step in range(100):
+            after = 1.0 + step * 0.02
+            with self.subTest(after=after):
+                game = Game(Clock(), entry=({'screen': 'battle'}, 40.0, {'screen': 'story_skip'}))
+                bot, _ = run_bot(game, seed=step, window=PlayerTurnsAutoOnWindow(game, after))
+                self.assertEqual(bot.outcome, 'done', bot.result)
+                self.assert_clean(game)
+
+    def test_final_morale_is_the_one_shown_in_the_portal_room(self):
+        game = Game(Clock(), walk_to_portal=True)
+        bot, logs = run_bot(game)
+        self.assertEqual(bot.outcome, 'done', bot.result)
+        self.assert_clean(game)
+        self.assertTrue(logged(logs, 'log_morale morale=31'))
+        self.assertIn('morale=30', bot.result)
 
     def test_minimized_game_is_restored_only_when_the_option_is_on(self):
         def restore_emulator(win, on_restored):
@@ -624,6 +682,7 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(logged(logs, 'log_open_map'))
         self.assertTrue(logged(logs, 'log_waypoint'))
         self.assertTrue(logged(logs, 'log_portal'))
+        self.assertEqual(bot.morale, 27)
         confirms = [tp for tp in game.taps if tp[2] == 'retry_popup' and inside(tp[:2], RETRY_POP_CONFIRM_BOX)]
         self.assertEqual(len(confirms), 1)
         self.assertTrue(confirms[0][3]['free'])
@@ -895,6 +954,7 @@ SCREENS = {
     (AL, 'camp_result_morale_tirel'): 'tap_close', (AL, 'clear_tirel'): 'clear',
     (AL, 'mvp_result_tirel'): 'mvp', (AL, 'story_clear_portal_tirel'): 'skip',
     (GC, 'battle_auto_off'): 'battle', (GC, 'battle_auto_on'): ('battle', None), (GC, 'battle_auto_locked'): 'battle',
+    (GC, 'battle_auto_off_try_again'): None,
     (GC, 'skip_popup_story'): 'story_skip', (GC, 'story_dialog_skip'): 'skip',
 }
 COMPASS_SETS = {
@@ -1103,10 +1163,26 @@ class FrameLayoutTests(unittest.TestCase):
                     self.assertEqual(self.v.morale(img), want)
 
     def test_battle_auto_off_point(self):
-        for stem, off in (('battle_auto_off', True), ('battle_auto_on', False)):
+        for stem, off in (('battle_auto_off', True), ('battle_auto_off_try_again', True), ('battle_auto_on', False),
+                          ('battle_auto_locked', False)):
             for size, img in self.frames(GC, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertEqual(self.v.battle_auto_off_point(img) is not None, off)
+
+    def test_battle_auto_off_point_on_bright_scenery(self):
+        for size, img in (*self.frames(GC, 'battle_auto_off'), *self.frames(GC, 'battle_auto_off_try_again')):
+            x0, y0, x1, y1 = laby.region(img, laby.BATTLE_AUTO_REGION)
+            lit = img.copy()
+            corner = lit[y0:y1, x0:x1]
+            np.maximum(corner, 120 * np.triu(np.ones(corner.shape[:2], np.uint8))[..., None], out=corner)
+            with self.subTest(size=size):
+                self.assertIsNotNone(self.v.battle_auto_off_point(lit))
+                for dim in (0.6, 0.8):
+                    self.assertIsNone(self.v.battle_auto_off_point((img * dim).astype(np.uint8)))
+                    self.assertIsNone(self.v.battle_auto_off_point((lit * dim).astype(np.uint8)))
+        boss = TOOL / 'calib' / 'video_20261129' / 'boss_battle.png'
+        if boss.exists():
+            self.assertIsNotNone(self.v.battle_auto_off_point(load_frame(str(boss))))
 
     def test_camp_topic_and_bubbles(self):
         for size, img in self.frames(AL, 'camp_choose_topic_tirel'):

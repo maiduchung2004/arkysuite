@@ -14,9 +14,8 @@ import cv2
 import numpy as np
 
 from adb_game import AdbError, AdbGame
-from base_frame import BASE_H, BASE_W
+from base_frame import BASE_H, BASE_W, MAX_CONTENT_W
 
-MAX_CONTENT_W = 1184
 RATIO_TOL = 0.02
 
 

@@ -246,6 +246,20 @@ def emulator_ui_checks():
         results.append(('150 %, Giả lập, đổi en -> vi: không đứng giao diện, dòng Game đổi chữ',
                         a.emu.win_label.cget('width') == 1 and text.startswith('● ') and 'giả lập' in text.lower(),
                         text))
+        box = a.emu.device_box
+        box.configure(state='normal')
+        for lang in ('vi', 'en'):
+            a.set_language(lang)
+            cut = []
+            for name in ('BlueStacks · emulator-5554', 'BlueStacks · 127.0.0.1:5555', 'MuMu · 127.0.0.1:16384',
+                         t('emu_choice_offline', name='BlueStacks')):
+                box.set(name)
+                box.xview_moveto(0)
+                a.root.update()
+                if box.xview() != (0.0, 1.0):
+                    cut.append(name)
+            results.append((f'[{lang}] ô chọn giả lập hiện đủ tên máy, không cụt', not cut and box.winfo_ismapped(),
+                            f'rộng {box.winfo_width()}, cụt {cut}'))
         titles = []
         real = app.hub_link.single_instance
         app.hub_link.single_instance = lambda name, t, **kw: titles.extend(t) or 1

@@ -167,6 +167,20 @@ enum class StopReason(val key: String, val isError: Boolean) {
     BATTLE_DONE("stop_battle_done", false), BATTLE_ENERGY("stop_battle_energy", false),
     BATTLE_FAILED("err_battle_failed", true), BATTLE_TIMEOUT("err_battle_timeout", true),
     BATTLE_UNKNOWN("err_battle_unknown", true), BATTLE_AUTO("err_battle_auto", true),
+
+    LABY_DONE("stop_laby_done", false), LABY_LOST_LEFT("stop_laby_lost_left", false),
+    LABY_LOST_TWICE("err_laby_lost_twice", true), LABY_LOST_NO_RETRY("err_laby_lost_no_retry", true),
+    LABY_NOT_FINISHED("err_laby_not_finished", true), LABY_NOT_READY("err_laby_not_ready", true),
+    LABY_NAME("err_laby_name", true), LABY_ENTRY_CHANGED("err_laby_entry_changed", true),
+    LABY_ENTRY_TIMEOUT("err_laby_entry_timeout", true), LABY_TEAM_AGAIN("err_laby_team_again", true),
+    LABY_ASSIGN_TIMEOUT("err_laby_assign_timeout", true), LABY_ROUTE("err_laby_route", true),
+    LABY_NO_JUNCTION("err_laby_no_junction", true), LABY_JUNCTION_UNSETTLED("err_laby_junction_unsettled", true),
+    LABY_TARGET_MOVING("err_laby_target_moving", true), LABY_CAMP_NO_TALK("err_laby_camp_no_talk", true),
+    LABY_RETRY_NOT_FREE("err_laby_retry_not_free", true), LABY_NO_EXIT("err_laby_no_exit", true),
+    LABY_STUCK("err_laby_stuck", true), LABY_CLEAR_STUCK("err_laby_clear_stuck", true),
+    LABY_POPUP_STUCK("err_laby_popup_stuck", true), LABY_UNKNOWN_POPUP("err_laby_unknown_popup", true),
+    LABY_STATIC("err_laby_static", true), LABY_UNKNOWN_SCREEN("err_laby_unknown_screen", true),
+    LABY_CONNECTION("err_laby_connection", true),
 }
 
 class BotError(val reason: StopReason, val args: List<String> = emptyList(), val diagPath: String? = null) :

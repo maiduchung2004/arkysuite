@@ -50,12 +50,16 @@ import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
 import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartTracker
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunEstimate
+import io.github.maiduchung2004.arkysuite.core.bot.RunResult
 import io.github.maiduchung2004.arkysuite.core.bot.SessionStopController
 import io.github.maiduchung2004.arkysuite.core.bot.ShopBot
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.Stats
 import io.github.maiduchung2004.arkysuite.core.bot.StopAction
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
+import io.github.maiduchung2004.arkysuite.core.draft.DraftEnd
+import io.github.maiduchung2004.arkysuite.core.draft.words
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeAssets
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeLayout
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
@@ -64,6 +68,12 @@ import io.github.maiduchung2004.arkysuite.core.forge.RealForgeVision
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthAssets
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthBot
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthLayout
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthSettings
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthStats
+import io.github.maiduchung2004.arkysuite.core.labyrinth.RealLabyrinthVision
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
@@ -89,7 +99,8 @@ class OverlayService : Service(), PanelView.Listener {
     private lateinit var ui: Context
     private var uiLang = ""
     private class EndView(val tool: Tool, val reason: StopReason, val args: List<String>, val st: Stats?,
-                          val limits: Limits?, val forgeStats: ForgeStats?, val battleStats: BattleStats? = null)
+                          val limits: Limits?, val forgeStats: ForgeStats?, val battleStats: BattleStats? = null,
+                          val labyrinthStats: LabyrinthStats? = null)
     private var lastEnd: EndView? = null
     private var panelTool: Tool? = null
     private var wm: WindowManager? = null
@@ -105,6 +116,8 @@ class OverlayService : Service(), PanelView.Listener {
     @Volatile private var bot: ShopBot? = null
     @Volatile private var forgeBot: IdleForgeBot? = null
     @Volatile private var battleBot: BattleBot? = null
+    @Volatile private var labyrinthBot: LabyrinthBot? = null
+    @Volatile private var draft: DraftSession? = null
     @Volatile private var sessionTool = Tool.SECRET_SHOP
     @Volatile private var externalReason: StopReason? = null
     private val stopCtrl = SessionStopController()
@@ -182,6 +195,7 @@ class OverlayService : Service(), PanelView.Listener {
         if (cap.resize(d.w, d.h, d.dpi, d.rotation)) {
             clampPanel(save = state == State.IDLE || state == State.DONE || state == State.FAILED)
         }
+        draft?.screenChanged()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -191,6 +205,7 @@ class OverlayService : Service(), PanelView.Listener {
         ui = Strings.localized(this)
         uiLang = Strings.appLang(this)
         settingsVisibility = { visible ->
+            draft?.settingsShown(visible)
             if (sessionThread == null && !shuttingDown) {
                 if (!visible) applyLanguageIfChanged()
                 panel?.visibility = if (visible) View.INVISIBLE else View.VISIBLE
@@ -219,7 +234,7 @@ class OverlayService : Service(), PanelView.Listener {
                 }
                 pendingStartReqId = reqId
                 connectionId = intent.getLongExtra(EXTRA_CONNECTION, 0L)
-                if (!TapService.connected(connectionId)) {
+                if (!mayRun()) {
                     Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
                     finishService()
                     return START_NOT_STICKY
@@ -260,8 +275,16 @@ class OverlayService : Service(), PanelView.Listener {
                 ContextCompat.registerReceiver(this, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF),
                     ContextCompat.RECEIVER_NOT_EXPORTED)
                 screenReceiverOn = true
+                if (Prefs.tool(this) == Tool.DRAFT_HELPER) {
+                    if (!startDraft(cap)) {
+                        val msgRes = if (Settings.canDrawOverlays(this)) R.string.err_overlay_open
+                            else R.string.err_overlay_permission
+                        shutdown(ui.getString(msgRes), null)
+                    }
+                    return START_NOT_STICKY
+                }
                 TapService.lostListeners.add(a11yLost)
-                if (!TapService.connected(connectionId)) {
+                if (!mayRun()) {
                     a11yLost.run()
                     return START_NOT_STICKY
                 }
@@ -271,6 +294,8 @@ class OverlayService : Service(), PanelView.Listener {
                         Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
                         Tool.SECRET_SHOP -> AssetsCache.preload()
                         Tool.REPEAT_BATTLE -> Thread({ ignoreErrors { BattleAssets.shared } }, "arkysuite-assets").start()
+                        Tool.LABYRINTH -> Thread({ ignoreErrors { LabyrinthAssets.shared } }, "arkysuite-assets").start()
+                        Tool.DRAFT_HELPER -> Unit
                     }
                     completeStart(OverlayStartOutcome.OPENED)
                 }
@@ -448,7 +473,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun onPanelAttached(view: View, onAttached: (() -> Unit)?) {
         if (shuttingDown || finished || panel !== view) return
-        if (!TapService.connected(connectionId)) {
+        if (!mayRun()) {
             a11yLost.run()
             return
         }
@@ -500,7 +525,7 @@ class OverlayService : Service(), PanelView.Listener {
         val g = cap.geometry ?: return
         val covers = when (sessionTool) {
             Tool.IDLE_FORGE -> panelCoversForge(r, g)
-            Tool.REPEAT_BATTLE -> false
+            Tool.REPEAT_BATTLE, Tool.LABYRINTH, Tool.DRAFT_HELPER -> false
             Tool.SECRET_SHOP -> panelCoversShop(r, g)
         }
         if (check && covers) cap.panelBlocked = true
@@ -562,6 +587,7 @@ class OverlayService : Service(), PanelView.Listener {
             }
             sessionTool == Tool.IDLE_FORGE -> placeInZone(v, p, g, ForgeLayout.panelSafeZone(g.baseW), inwardRound = true, fitBubble = true)
             sessionTool == Tool.REPEAT_BATTLE -> placeInZone(v, p, g, BattleLayout.panelSafeZone(g.baseW), inwardRound = true, fitBubble = true)
+            sessionTool == Tool.LABYRINTH -> placeInZone(v, p, g, LabyrinthLayout.panelSafeZone(g.baseW), inwardRound = true, fitBubble = true)
             else -> placeInZone(v, p, g, ShopLayout.PANEL_SAFE_ZONE, inwardRound = false, fitBubble = false)
         }
         if (fh > cap.gameH) p.y = 0
@@ -614,9 +640,11 @@ class OverlayService : Service(), PanelView.Listener {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
+    private fun mayRun() = ToolRules.mayRun(Prefs.tool(this).needsAccessibility, TapService.connected(connectionId))
+
     private fun canStart(): Boolean {
         if (shuttingDown || sessionThread != null) return false
-        if (TapService.connected(connectionId)) return true
+        if (mayRun()) return true
         panel?.setMessage(ui.getString(R.string.err_a11y_disconnected))
         return false
     }
@@ -631,7 +659,7 @@ class OverlayService : Service(), PanelView.Listener {
             startSession()
             return
         }
-        if (Prefs.tool(this) == Tool.REPEAT_BATTLE) {
+        if (Prefs.tool(this) == Tool.REPEAT_BATTLE || Prefs.tool(this) == Tool.LABYRINTH) {
             if (!Prefs.riskAccepted(this)) {
                 panel?.setMessage(ui.getString(R.string.risk_short) + "\n" + ui.getString(R.string.battle_locked_hint))
                 return
@@ -672,16 +700,18 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun requestStop() {
+        draft?.let { it.stop(); return }
         when (stopCtrl.onUserStop(SystemClock.uptimeMillis())) {
             StopAction.GRACEFUL -> {
                 state = State.STOPPING
                 bot?.stop()
                 forgeBot?.stop()
                 battleBot?.stop()
+                labyrinthBot?.stop()
                 notifTextId = when (sessionTool) {
-                    Tool.IDLE_FORGE -> R.string.status_stopping_step
+                    Tool.IDLE_FORGE, Tool.LABYRINTH -> R.string.status_stopping_step
                     Tool.REPEAT_BATTLE -> R.string.status_stopping_battle
-                    Tool.SECRET_SHOP -> R.string.status_stopping_round
+                    Tool.SECRET_SHOP, Tool.DRAFT_HELPER -> R.string.status_stopping_round
                 }
                 panel?.setStatus(ui.getString(notifTextId))
                 panel?.setDot(PanelView.Dot.STOPPING)
@@ -692,6 +722,7 @@ class OverlayService : Service(), PanelView.Listener {
                 bot?.stopNow()
                 forgeBot?.stopNow()
                 battleBot?.stopNow()
+                labyrinthBot?.stopNow()
                 notifTextId = R.string.status_stopping
                 panel?.setStatus(ui.getString(notifTextId))
                 updateNotification(stopNow = true)
@@ -701,12 +732,14 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun stopSessionNow() {
+        draft?.stop(externalReason ?: StopReason.USER)
         if (state == State.RUNNING || state == State.STOPPING) {
             state = State.STOPPING
             stopCtrl.onImmediateStop()
             bot?.stopNow()
             forgeBot?.stopNow()
             battleBot?.stopNow()
+            labyrinthBot?.stopNow()
         }
     }
 
@@ -741,6 +774,35 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
+    private fun startDraft(cap: CaptureFrameSource): Boolean {
+        ignoreErrors { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_RESULT_ID) }
+        val session = DraftSession(this, windowCtx ?: this, cap, Tool.DRAFT_HELPER, { SoundAlert.play(this, it) }, ::onDraftEnd)
+        if (!session.start()) return false
+        draft = session
+        sessionThread = session.thread
+        sessionTool = Tool.DRAFT_HELPER
+        runningTool = Tool.DRAFT_HELPER
+        sessionActive = true
+        state = State.RUNNING
+        panelAttached = true
+        completeStart(OverlayStartOutcome.OPENED)
+        main.post { checkResize() }
+        return true
+    }
+
+    private fun onDraftEnd(end: DraftEnd) {
+        draft = null
+        sessionThread = null
+        runningTool = null
+        sessionActive = false
+        if (end.isError) {
+            applyLanguageIfChanged()
+            postResult(true, Strings.byKey(ui, end.words.key, end.words.args))
+            if (Prefs.load(this).soundEnabled) SoundAlert.play(this, true)
+        }
+        shutdown(null, null)
+    }
+
     private fun startSession() {
         val cap = capture ?: return
         if (!canStart()) return
@@ -749,6 +811,7 @@ class OverlayService : Service(), PanelView.Listener {
         sessionActive = true
         val tool = Prefs.tool(this)
         sessionTool = tool
+        runningTool = tool
         panelTool = tool
         externalReason = null
         stopCtrl.onSessionStart()
@@ -768,6 +831,8 @@ class OverlayService : Service(), PanelView.Listener {
             }
             Tool.IDLE_FORGE -> v?.setForgeCounters("0", "0", "0", "0", "0", "0")
             Tool.REPEAT_BATTLE -> v?.setBattleCounters("0", "0")
+            Tool.LABYRINTH -> v?.setLabyrinthCounters("0", LabyrinthStats.NO_DATA)
+            Tool.DRAFT_HELPER -> Unit
         }
         v?.setButtons(running = true, startOk = false)
         v?.setStopNow(false)
@@ -777,6 +842,8 @@ class OverlayService : Service(), PanelView.Listener {
                 Tool.SECRET_SHOP -> runShopSession(cap, settings!!, runId)
                 Tool.IDLE_FORGE -> runForgeSession(cap, Prefs.loadForge(this), runId)
                 Tool.REPEAT_BATTLE -> runBattleSession(cap, Prefs.loadBattle(this), runId)
+                Tool.LABYRINTH -> runLabyrinthSession(cap, Prefs.loadLabyrinth(this), runId)
+                Tool.DRAFT_HELPER -> Unit
             }
         }
         sessionThread = t
@@ -1057,6 +1124,39 @@ class OverlayService : Service(), PanelView.Listener {
         }
     }
 
+    private fun runLabyrinthSession(cap: CaptureFrameSource, ls: LabyrinthSettings, runId: String) {
+        val settingsTrace = "camp=${ls.camp}(morale<=${ls.campMorale}) batMin=${ls.battleMinutes} " +
+            "delay=${ls.tapDelay} offset=${ls.tapOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
+        runToolSession(
+            cap = cap,
+            tool = Tool.LABYRINTH,
+            runId = runId,
+            wideAnchors = LabyrinthLayout.WIDE_ANCHORS,
+            relockOnChange = true,
+            needHudAlt = false,
+            settingsTrace = settingsTrace,
+            diagnoseFrame = { im -> "screen=${RealLabyrinthVision(LabyrinthAssets.shared).screen(im)}" },
+            emptyEnd = { r, a -> EndView(Tool.LABYRINTH, r, a, null, null, null, labyrinthStats = LabyrinthStats()) },
+        ) { _, io ->
+            var stats = LabyrinthStats()
+            val b = LabyrinthBot(io, ls, onStats = { s ->
+                stats = s
+                main.post { onLabyrinthStats(s) }
+            })
+            labyrinthBot = b
+            if (state == State.STOPPING) throw StopEarly()
+            val reason = b.run()
+            ToolOutcome(
+                reason = reason,
+                args = b.stopArgs,
+                summaryParts = listOf(ui.getString(R.string.summary_laby, NumFmt.number(stats.battles.toLong()), stats.moraleText)),
+                duration = Strings.duration(ui, b.elapsedMs()),
+                endView = { r, a -> EndView(Tool.LABYRINTH, r, a, null, null, null, labyrinthStats = stats) },
+                writeHistory = { r -> ignoreErrors { RunFiles.appendLabyrinthHistory(this, runId, stats, r.key) } },
+            )
+        }
+    }
+
     private class StopEarly : Exception()
 
     private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource, tool: Tool, settingsTrace: String) {
@@ -1089,10 +1189,12 @@ class OverlayService : Service(), PanelView.Listener {
         restoreDnd()
         val reason = end.reason
         sessionThread = null
+        runningTool = null
         sessionActive = false
         bot = null
         forgeBot = null
         battleBot = null
+        labyrinthBot = null
         allowed = null
         if (shuttingDown) {
             if (reason.isError && !finished) {
@@ -1137,10 +1239,11 @@ class OverlayService : Service(), PanelView.Listener {
         if (end.st != null && end.limits != null) onStats(end.st, end.limits)
         end.forgeStats?.let { onForgeStats(it) }
         end.battleStats?.let { onBattleStats(it) }
-        val status = when {
-            reason.isError -> R.string.status_failed
-            reason == StopReason.USER -> R.string.status_stopped
-            else -> R.string.status_done
+        end.labyrinthStats?.let { onLabyrinthStats(it) }
+        val status = when (RunResult.of(reason)) {
+            RunResult.FAILED -> R.string.status_failed
+            RunResult.STOPPED -> R.string.status_stopped
+            RunResult.DONE -> R.string.status_done
         }
         showIdle(ui.getString(status), Strings.stop(ui, reason, end.args))
         v.setDot(if (reason.isError) PanelView.Dot.ERROR else PanelView.Dot.IDLE)
@@ -1179,8 +1282,8 @@ class OverlayService : Service(), PanelView.Listener {
         val startOk = updateIdlePlan(v, Prefs.load(this))
         val locked = when (Prefs.tool(this)) {
             Tool.IDLE_FORGE -> R.string.forge_locked_hint
-            Tool.REPEAT_BATTLE -> R.string.battle_locked_hint
-            Tool.SECRET_SHOP -> R.string.onb_done
+            Tool.REPEAT_BATTLE, Tool.LABYRINTH -> R.string.battle_locked_hint
+            Tool.SECRET_SHOP, Tool.DRAFT_HELPER -> R.string.onb_done
         }
         v.setStatusAndMessage(status ?: ui.getString(R.string.status_idle),
             message ?: if (startOk) null else ui.getString(locked))
@@ -1204,6 +1307,12 @@ class OverlayService : Service(), PanelView.Listener {
             val runsText = if (bs.runs > 0) NumFmt.number(bs.runs.toLong()) else ui.getString(R.string.ph_no_limit)
             val modeText = ui.getString(if (bs.story) R.string.battle_mode_story else R.string.battle_mode_repeat)
             v.setPlanText(ui.getString(R.string.battle_plan, runsText, modeText))
+            return startOk
+        }
+        if (tool == Tool.LABYRINTH) {
+            val startOk = Prefs.riskAccepted(this)
+            v.setButtons(running = false, startOk = startOk)
+            v.setPlanText(ui.getString(R.string.laby_route_scope))
             return startOk
         }
         val startOk = s.riskAcceptedVersion >= io.github.maiduchung2004.arkysuite.core.bot.Settings.RISK_VERSION &&
@@ -1244,6 +1353,11 @@ class OverlayService : Service(), PanelView.Listener {
     private fun onBattleStats(s: BattleStats) {
         val v = panel ?: return
         v.setBattleCounters(NumFmt.number(s.runs.toLong()), NumFmt.number(s.leif.toLong()))
+    }
+
+    private fun onLabyrinthStats(s: LabyrinthStats) {
+        val v = panel ?: return
+        v.setLabyrinthCounters(NumFmt.number(s.battles.toLong()), s.moraleText)
     }
 
     private fun fmt(n: Long?): String = if (n == null) ui.getString(R.string.unknown_value) else NumFmt.number(n)
@@ -1302,6 +1416,7 @@ class OverlayService : Service(), PanelView.Listener {
         panelAttached = false
         running = false
         closing = false
+        runningTool = null
         sessionActive = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1354,6 +1469,9 @@ class OverlayService : Service(), PanelView.Listener {
             private set
 
         @Volatile var sessionActive = false
+            private set
+
+        @Volatile var runningTool: Tool? = null
             private set
 
         private val startTracker = OverlayStartTracker()

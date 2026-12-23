@@ -17,6 +17,7 @@ error_reports.json.*.tmp
 
 draft-helper/assets/art/
 draft-helper/data/
+/android/draft-data/
 
 auto-labyrinth/later/
 auto-labyrinth/shots/

@@ -13,6 +13,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.Stats
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthStats
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -72,6 +73,9 @@ object RunFiles {
         val minutes = String.format(Locale.US, "%.1f", elapsedMs.coerceAtLeast(0L) / 60000.0)
         appendRow(ctx, HistoryCsv.formatBattleRow(runId, minutes, s, reasonKey, Tool.REPEAT_BATTLE.key))
     }
+
+    fun appendLabyrinthHistory(ctx: Context, runId: String, s: LabyrinthStats, reasonKey: String) =
+        appendRow(ctx, HistoryCsv.formatLabyrinthRow(runId, s, reasonKey, Tool.LABYRINTH.key))
 
     @Synchronized
     private fun appendRow(ctx: Context, row: String) {

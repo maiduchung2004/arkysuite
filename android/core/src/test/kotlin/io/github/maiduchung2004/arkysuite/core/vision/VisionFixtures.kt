@@ -46,6 +46,22 @@ object VisionFixtures {
 
     fun pngNoCache(rel: String): Img = decode(File(fixturesDir, rel))
 
+    fun withBrightCorner(img: Img, area: Rect): Img = painted(img) { x, y, level ->
+        val lit = x in area.x0 until area.x1 && y in area.y0 until area.y1 && x - area.x0 >= y - area.y0
+        if (lit) maxOf(level, 120) else level
+    }
+
+    fun dimmed(img: Img, share: Double): Img = painted(img) { _, _, level -> (level * share).toInt() }
+
+    private inline fun painted(img: Img, level: (Int, Int, Int) -> Int): Img {
+        val data = img.data.copyOf()
+        for (i in data.indices) {
+            val pixel = i / img.channels
+            data[i] = level(pixel % img.width, pixel / img.width, data[i].toInt() and 0xFF).toByte()
+        }
+        return Img(img.width, img.height, img.channels, data)
+    }
+
     fun decode(file: File): Img {
         val bi = ImageIO.read(file) ?: error("cannot decode $file")
         val w = bi.width

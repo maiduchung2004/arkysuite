@@ -10,8 +10,9 @@ data class OnboardingProgress(
 )
 
 object OnboardingFlow {
-    fun stepsForApi(sdkInt: Int): List<OnboardingStep> =
-        OnboardingStep.entries.filter { it != OnboardingStep.NOTIF || sdkInt >= 33 }
+    fun stepsForApi(sdkInt: Int, needsAccessibility: Boolean): List<OnboardingStep> = OnboardingStep.entries.filter {
+        (it != OnboardingStep.NOTIF || sdkInt >= 33) && (it != OnboardingStep.A11Y || needsAccessibility)
+    }
 
     fun isDone(step: OnboardingStep, p: OnboardingProgress): Boolean = when (step) {
         OnboardingStep.RISK -> p.riskAccepted

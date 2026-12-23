@@ -16,8 +16,8 @@ ROOT = os.path.dirname(HERE)
 OLD_BASE = {int(n) for n in '966x543'.split('x')}
 SKIP_PARTS = {'calib', 'build', '.venv', 'fixtures', 'node_modules'}
 ALLOWED = {
-    'auto-repeat-battle/build_assets.py:39': 'toạ độ x0=543 của nút auto_on trên khung chuẩn 960x540',
-    'auto-repeat-battle/build_assets.py:79': 'toạ độ x0=543 của nhãn ready_auto_label trên khung chuẩn 960x540',
+    'auto-repeat-battle/build_assets.py:40': 'toạ độ x0=543 của nút auto_on trên khung chuẩn 960x540',
+    'auto-repeat-battle/build_assets.py:80': 'toạ độ x0=543 của nhãn ready_auto_label trên khung chuẩn 960x540',
     'draft-helper/mask.py:61': 'toạ độ y=966 của chữ dưới thẻ tướng ở màn VS',
 }
 

@@ -54,9 +54,9 @@ emulator through ADB (Android Debug Bridge), so other windows may cover the emul
    event screen), then choose **Emulator** in the tool. The *Game* box shows the emulator's name and screen size.
 
 If the tool cannot find the emulator (for example BlueStacks with Hyper-V, or bridged network mode), type the ADB address the
-emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). **Choose emulator** under *Game* selects a specific
-device (or **Automatic**); the tool remembers it and asks you to reconnect it or pick another if it goes offline. Google Play
-Games for PC has no ADB, so the tool cannot use it.
+emulator shows in *Advanced → ADB address* (for example `127.0.0.1:5555`). The **Emulator** list under *Game* selects a
+specific device (or **Automatic**); the tool remembers it and asks you to reconnect it or pick another if it goes offline.
+Google Play Games for PC has no ADB, so the tool cannot use it.
 
 **Speed:** LDPlayer 9 and MuMu Player 12 are read straight from the emulator, MEmu from its window, the others through ADB
 screenshots (slower). Taps and swipes go through MaaTouch, a small program the tool copies into the emulator. At **Start** the

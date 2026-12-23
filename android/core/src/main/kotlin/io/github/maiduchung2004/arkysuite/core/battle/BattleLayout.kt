@@ -60,8 +60,12 @@ class BattleLayout private constructor(val baseW: Int) {
         const val READY_AUTO_DX = 99
         val READY_AUTO_SPREAD = Pair(8, 4)
         val BATTLE_AUTO_REGION = Rect(805, 0, 885, 60)
-        const val BATTLE_AUTO_THRESHOLD = 0.90
+        const val BATTLE_AUTO_THRESHOLD = 0.88
+        const val BATTLE_AUTO_WHITE = 0.85
         const val BATTLE_AUTO_EVERY_MS = 1_200L
+        const val BATTLE_AUTO_STILL_MS = 600L
+        const val BATTLE_AUTO_STILL_LOOKS = 5
+        val BATTLE_AUTO_STILL_GAP_MS = 50L..150L
         val BATTLE_AUTO_SPREAD = Pair(6, 6)
 
         val PE_SUBTITLE_REGION = Rect(258, 154, 706, 214)

@@ -38,7 +38,7 @@ from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthB
 from laby_ui_style import (ADV_FIELD_W, BTN_GAP, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
                            CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
                            flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch)
-from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, color_dropdown, theme_transition
+from ui_style import COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, color_dropdown, theme_transition
 
 APP_TITLE = 'Auto Labyrinth'
 FONT = 'Segoe UI'
@@ -133,8 +133,8 @@ class App:
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsew')
         right = ttk.Frame(body)
-        right.grid(row=0, column=1, sticky='nsew', padx=(28, 0))
-        body.columnconfigure(0, minsize=self.skin.px(280))
+        right.grid(row=0, column=1, sticky='nsew', padx=(self.skin.px(COL_GAP), 0))
+        body.columnconfigure(0, minsize=self.skin.px(292))
         body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
