@@ -131,7 +131,8 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 emulator screen size, how it takes screenshots and clicks, and why the last run stopped; the report file adds a self-test, your
 settings, the history and the logs of the last five runs. The serial number of a real phone connected over ADB is replaced by
 `<device>`. The tool always saves screenshots around each purchase and refresh, and before an error, in `logs/diag/` (last 5
-runs); they go into the report file only if you tick *Add game screenshots*, because they can show your in-game name.
+runs). *Add game screenshots* is ticked, so a report includes pictures from around the stop. They can show your in-game name and
+other players' names: untick it to leave them out.
 
 **Delete runs:** in the *History* tab, select runs (Ctrl+click, Shift+click or Ctrl+A; the table shows the 200 newest) and press
 **Delete**, the Delete key or right-click → **Delete** (**Delete N runs** for several); totals are recalculated. **Delete all** asks
