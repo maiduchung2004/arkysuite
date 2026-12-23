@@ -9,7 +9,9 @@ import types
 
 import _common
 from _common import ATTENTION, report
+import arb  # noqa: E402
 import ui_style  # noqa: E402
+from fakes import crash_callback_checks  # noqa: E402
 
 app = _common.setup_app()
 
@@ -164,7 +166,7 @@ def progress_checks(a):
     results = []
     a.ready_window = lambda: True
     real_bot = app.RepeatBot
-    app.RepeatBot = lambda win, cfg, on_log=None, on_update=None, on_activity=None: FakeBot(cfg)
+    app.RepeatBot = lambda win, cfg, on_log=None, on_update=None, on_activity=None, on_crash=None: FakeBot(cfg)
     a.cfg.tracker = False
     try:
         saved, a.bot = a.bot, None
@@ -195,8 +197,15 @@ def progress_checks(a):
     return results
 
 
+def crash_checks():
+    return crash_callback_checks(
+        lambda on_crash, on_log: arb.RepeatBot(types.SimpleNamespace(content_width=lambda: 960), arb.Settings(), on_log=on_log,
+                                               vision=object(), on_crash=on_crash),
+        '_loop', arb.BotError('known problem'))
+
+
 def main():
-    results = []
+    results = crash_checks()
     a = _common.open_app({'sound': True, 'theme': 'light', 'language': 'en', 'tracker': False})
     try:
         results += switch_checks(a)

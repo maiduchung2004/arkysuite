@@ -20,6 +20,7 @@ import traceback
 from tkinter import messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import error_reports
 import i18n
 import numfmt
 import report
@@ -642,6 +643,7 @@ class App:
         self.root.destroy()
 
 
+@error_reports.captured_after('gear-check')
 def report_error(exc, val, tb):
     """Lỗi trong giao diện: pythonw không có console, nên ghi ra file. Lần đầu trong lần chạy này hỏi người chơi có muốn báo
     lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này); các lần sau báo bằng hộp thoại như cũ."""

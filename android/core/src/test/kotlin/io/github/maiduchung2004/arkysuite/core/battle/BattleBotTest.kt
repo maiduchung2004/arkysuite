@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.battle
 
+import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
@@ -346,6 +347,24 @@ class BattleBotTest {
         assertEquals(StopReason.BATTLE_ENERGY, reason)
         assertFalse(bot.failed)
         assertEquals(1, statsHistory.last().leif)
+    }
+
+    @Test
+    fun unexpectedErrorIsPassedOnceAfterTheLogAndIntendedStopsAreNot() {
+        for (error in listOf(IllegalStateException("boom"), BotError(StopReason.UNEXPECTED))) {
+            val f = FakeBattle()
+            var ticks = 0
+            f.onTick = { if (++ticks == 5) throw error }
+            val passed = ArrayList<Throwable>()
+            val bot = BattleBot(f.io, BattleSettings(runs = 2), vision = f.vision, onError = {
+                passed.add(it)
+                assertEquals(StopReason.UNEXPECTED.key, f.logs.last().key)
+                throw OutOfMemoryError()
+            })
+            assertEquals(StopReason.UNEXPECTED, bot.run())
+            assertTrue(bot.failed)
+            assertEquals(if (error is BotError) emptyList<Throwable>() else listOf(error), passed)
+        }
     }
 
     @Test

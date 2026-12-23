@@ -18,6 +18,7 @@ from tkinter import messagebox, ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import error_reports
 import hub_link
 import i18n
 import report
@@ -1062,7 +1063,8 @@ class App:
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
         self.bot = ForgeBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                            on_activity=lambda p: usage_stats.record('idle-forge', p))
+                            on_activity=lambda p: usage_stats.record('idle-forge', p),
+                            on_crash=lambda e: error_reports.capture('idle-forge', type(e), e, e.__traceback__))
         self.elapsed = 0.0
         self.set_state('running')
         self.bot.start()
@@ -1115,6 +1117,7 @@ _APP = None
 _LAST_ERROR = ''
 
 
+@error_reports.captured_after('idle-forge')
 def report_error(exc, val, tb):
     """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log. Lỗi đầu tiên: hỏi có muốn báo lỗi
     không (không bao giờ hỏi khi đang chạy); các lỗi sau, hoặc đang chạy: hộp thoại báo lỗi."""

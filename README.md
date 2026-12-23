@@ -90,6 +90,12 @@ statistics* (under the version number under Arky on PC, or in the top-right menu
 pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version over HTTPS to the developer's
 Cloudflare Workers/D1 service at `arkysuite-activity.maiduchung2004.workers.dev` (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
 stored in usage data). Turning it off stops sending immediately and deletes the local ID; data already received expires on schedule.
+
+Sending errors automatically is a separate switch in the same menu, also **off by default**. If you turn on *Send errors
+automatically*, a program error in a tool sends only the error type, its place in the code (file, function, line), tool name, platform
+and app version to the same address: never the error message, an installation ID, your account, screenshots or logs. Each error is sent
+at most once a day and deleted after 90 days. Turning it off also deletes errors that are still waiting to be sent.
+
 Arkysuite does not read the game's memory, files or network traffic. Your settings, logs and recorded drafts stay in
 `%LOCALAPPDATA%\Arkysuite`.
 
@@ -97,7 +103,7 @@ The PC tools and the Android app ask `api.github.com` whether a new version is o
 number under Arky, or in the app menu, with **Show updates and notices**) and when you choose *Check for updates*. With the same
 switch on, they also read short notices from the developer (for example, a tool that is broken after a game update) from
 `arkysuite-feedback.maiduchung2004.workers.dev` when you open the app and every 6 hours. This request carries no installation ID and
-nothing about you. Apart from that and the optional usage statistics above, only Draft Helper goes online:
+nothing about you. Apart from that, the optional usage statistics and automatic errors above, and the reports you send yourself, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|

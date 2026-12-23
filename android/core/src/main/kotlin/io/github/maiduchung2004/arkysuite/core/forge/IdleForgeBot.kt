@@ -31,6 +31,7 @@ class IdleForgeBot(
     val dayStore: ForgeDayStore = MemoryDayStore(),
     val zone: ZoneId = ZoneId.systemDefault(),
     val onActivity: () -> Unit = {},
+    val onError: (Throwable) -> Unit = {},
 ) {
     val stats = ForgeStats()
     @Volatile var failed: Boolean = false
@@ -1528,6 +1529,7 @@ class IdleForgeBot(
         stats.startMs = now()
         var reason = StopReason.USER
         var args: List<String> = emptyList()
+        var unexpected: Exception? = null
         try {
             lastTouchSeen = io.touch.lastUserTouchMs()
             val first = grab()
@@ -1548,12 +1550,14 @@ class IdleForgeBot(
             reason = StopReason.UNEXPECTED
             args = listOf(e.toString())
             failed = true
+            unexpected = e
         }
         if (failed && reason != StopReason.A11Y_DISCONNECTED) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)
         emit()
+        unexpected?.let { runCatching { onError(it) } }
         return reason
     }
 

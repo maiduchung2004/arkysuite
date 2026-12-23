@@ -54,6 +54,7 @@ limit_threads(READ_THREADS)
 import advisor
 import art
 import doubts
+import error_reports
 import i18n
 import mask
 import record
@@ -2229,6 +2230,7 @@ class App:
         self.root.destroy()
 
 
+@error_reports.captured_after('draft-helper')
 def report_error(exc, val, tb, app=None):
     """Lỗi trong giao diện: pythonw không có console, nên ghi ra file. `app`: cửa sổ đã dựng xong (main gắn vào); lần đầu
     trong lần chạy này hỏi có muốn báo lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này). Các lần sau, khi

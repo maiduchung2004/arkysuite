@@ -11,6 +11,7 @@ import numpy as np
 from _common import FakeWindow, e7bot, load_frame, report, scratch, temp_logs
 import app
 import report as shared_report
+from fakes import crash_callback_checks
 
 
 def run_bot(diagnostics):
@@ -196,6 +197,11 @@ def main():
     results.append(('read_steady: bấm Dừng trong lúc chờ banner -> dừng ngay, không chờ hết 8 s',
                     got == 'stopped' and waits == 1 and secs < 7.0 and b_bot.stats.status is None,
                     f'{got} cảnh báo={waits} {secs:.2f}s status={b_bot.stats.status}'))
+    temp_logs()
+    results += crash_callback_checks(
+        lambda on_crash, on_log: e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'),
+                                               e7bot.Limits(), {'friendship': True}, log=on_log, on_crash=on_crash),
+        'ensure_shop', e7bot.BotError('known problem'))
     return report(results)
 
 

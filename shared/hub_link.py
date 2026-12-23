@@ -184,6 +184,9 @@ class EmbeddedRoot(tk.Tk):
             if message.get('usage_stats') is False:
                 import usage_stats
                 usage_stats.cancel_pending()
+            if 'error_reports' in message:
+                import error_reports
+                error_reports.cancel_pending()
             if message.get('close'):
                 self.gone = 'gone' in message
                 if self._on_close() is False:

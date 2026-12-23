@@ -391,7 +391,7 @@ internal class ReportDialog(
             id = View.generateViewId()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(a, R.color.arky_fg))
-            setHintTextColor(Ui.color(a, R.color.arky_muted))
+            setHintTextColor(Ui.hintColor(a))
             background = Ui.FieldBox(a)
             val hp = Ui.dp(a, 12f)
             val vp = Ui.dp(a, 8f)

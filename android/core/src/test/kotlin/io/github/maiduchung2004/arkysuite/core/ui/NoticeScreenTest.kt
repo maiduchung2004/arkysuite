@@ -51,7 +51,7 @@ class NoticeScreenTest {
         assertTrue("?.takeIf { Prefs.load(ctx).checkUpdates }" in view.substringAfter("fun baseIfOn(").substringBefore("\n"))
         assertTrue("baseIfOn(app) ?: return" in viewBody("fetchIfDue(ctx"), "fetching ignores the switch")
         assertTrue("if (!Prefs.load(ctx).checkUpdates) return null" in viewBody("current(ctx"), "showing ignores the switch")
-        val switch = mainBody("showOverflowMenu").substringAfter("setCheckUpdates(this, next)").substringBefore("3 ->")
+        val switch = mainBody("showUpdatesAndNotices").substringAfter("setCheckUpdates(this, on)")
         assertTrue("refreshTopBar()" in switch && "noticeStrip.fetchIfDue()" in switch, "turning the switch on must show and fetch at once")
     }
 

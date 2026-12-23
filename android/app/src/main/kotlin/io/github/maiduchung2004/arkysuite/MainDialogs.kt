@@ -38,20 +38,30 @@ internal fun MainActivity.showLanguageDialog() {
     dlg.listView?.scrollIndicators = 0
 }
 
-internal fun MainActivity.showUsageStatsDialog() {
+internal fun MainActivity.showUsageStatsDialog() =
+    showConsentDialog(R.string.menu_usage_stats, R.string.usage_stats_desc, R.string.usage_stats_details) {
+        UsageStats.setEnabled(this, true)
+    }
+
+internal fun MainActivity.showSendErrorsDialog() =
+    showConsentDialog(R.string.menu_send_errors, R.string.send_errors_desc, R.string.send_errors_details) {
+        ErrorReports.setEnabled(this, true)
+    }
+
+private fun MainActivity.showConsentDialog(title: Int, desc: Int, details: Int, turnOn: () -> Unit) {
     val scroll = ScrollView(this)
     val col = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(Ui.dp(this@showUsageStatsDialog, 24f), Ui.dp(this@showUsageStatsDialog, 16f),
-            Ui.dp(this@showUsageStatsDialog, 24f), 0)
+        setPadding(Ui.dp(this@showConsentDialog, 24f), Ui.dp(this@showConsentDialog, 16f),
+            Ui.dp(this@showConsentDialog, 24f), 0)
     }
-    col.addView(Ui.body(this, getString(R.string.usage_stats_desc)), Ui.matchWrap())
-    col.addView(Ui.note(this, getString(R.string.usage_stats_details)), Ui.matchWrap(Ui.dp(this, 12f)))
+    col.addView(Ui.body(this, getString(desc)), Ui.matchWrap())
+    col.addView(Ui.note(this, getString(details)), Ui.matchWrap(Ui.dp(this, 12f)))
     scroll.addView(col)
     AlertDialog.Builder(this)
-        .setTitle(R.string.menu_usage_stats)
+        .setTitle(title)
         .setView(scroll)
-        .setPositiveButton(R.string.btn_turn_on) { _, _ -> UsageStats.setEnabled(this, true) }
+        .setPositiveButton(R.string.btn_turn_on) { _, _ -> turnOn() }
         .setNegativeButton(R.string.btn_cancel, null)
         .show()
 }

@@ -2,18 +2,15 @@ package io.github.maiduchung2004.arkysuite
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.maiduchung2004.arkysuite.core.net.JsonPost
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsClient
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStore
-import io.github.maiduchung2004.arkysuite.core.stats.UsageTransport
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 object UsageStats {
     const val DEFAULT_ENDPOINT = "https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity"
-    private const val TIMEOUT_MS = 5_000
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "arkysuite-usage").apply { isDaemon = true }
@@ -27,7 +24,9 @@ object UsageStats {
         return synchronized(this) {
             cachedClient ?: UsageStatsClient(
                 store = PrefsUsageStore(ctx.applicationContext),
-                transport = HttpUsageTransport,
+                transport = { url, body ->
+                    UsageStatsCore.isAccepted(JsonPost.send(url, body, "Arkysuite-Android/${BuildConfig.VERSION_NAME}"))
+                },
                 version = BuildConfig.VERSION_NAME,
                 endpointProvider = { if (BuildConfig.DEBUG) "" else DEFAULT_ENDPOINT },
             ).also { cachedClient = it }
@@ -125,31 +124,6 @@ object UsageStats {
                     putString(Prefs.USAGE_FAILED_MAP, obj.toString())
                 }
             }
-        }
-    }
-
-    private object HttpUsageTransport : UsageTransport {
-        override fun post(url: String, jsonBody: String): Boolean = try {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                instanceFollowRedirects = false
-                useCaches = false
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("User-Agent", "Arkysuite-Android/${BuildConfig.VERSION_NAME}")
-            }
-            try {
-                val bytes = jsonBody.toByteArray(Charsets.UTF_8)
-                conn.setFixedLengthStreamingMode(bytes.size)
-                conn.outputStream.use { it.write(bytes) }
-                UsageStatsCore.isAccepted(conn.responseCode)
-            } finally {
-                conn.disconnect()
-            }
-        } catch (_: Exception) {
-            false
         }
     }
 }

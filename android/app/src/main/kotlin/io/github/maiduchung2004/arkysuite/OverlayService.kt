@@ -79,6 +79,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 
+internal class BotThread(val tool: Tool, body: () -> Unit) : Thread(body, "arkysuite-bot")
+
 class OverlayService : Service(), PanelView.Listener {
 
     private enum class State { IDLE, RUNNING, STOPPING, DONE, FAILED }
@@ -770,13 +772,13 @@ class OverlayService : Service(), PanelView.Listener {
         v?.setButtons(running = true, startOk = false)
         v?.setStopNow(false)
         val runId = beginRun(tool)
-        val t = Thread({
+        val t = BotThread(tool) {
             when (tool) {
                 Tool.SECRET_SHOP -> runShopSession(cap, settings!!, runId)
                 Tool.IDLE_FORGE -> runForgeSession(cap, Prefs.loadForge(this), runId)
                 Tool.REPEAT_BATTLE -> runBattleSession(cap, Prefs.loadBattle(this), runId)
             }
-        }, "arkysuite-bot")
+        }
         sessionThread = t
         t.start()
     }
@@ -850,6 +852,7 @@ class OverlayService : Service(), PanelView.Listener {
                 reason = StopReason.UNEXPECTED; args = listOf(e.toString())
                 log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
                 log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(4000))
+                ErrorReports.report(this, tool, e)
             } finally {
                 cap.onSlowGrab = null
                 cap.unlockGeometry()
@@ -938,7 +941,8 @@ class OverlayService : Service(), PanelView.Listener {
                 noLimitConfirmed = Prefs.noLimitConfirmed(this),
                 randomDelay = st.randomDelay,
                 randomOffset = st.randomOffset,
-                onActivity = { UsageStats.record(this, "secret-shop") })
+                onActivity = { UsageStats.record(this, "secret-shop") },
+                onError = { ErrorReports.report(this, Tool.SECRET_SHOP, it) })
             bot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -990,7 +994,8 @@ class OverlayService : Service(), PanelView.Listener {
                 randomDelay = fs.randomDelay,
                 randomOffset = fs.randomOffset,
                 dayStore = Prefs.forgeDayStore(this),
-                onActivity = { UsageStats.record(this, "idle-forge") })
+                onActivity = { UsageStats.record(this, "idle-forge") },
+                onError = { ErrorReports.report(this, Tool.IDLE_FORGE, it) })
             forgeBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1034,7 +1039,8 @@ class OverlayService : Service(), PanelView.Listener {
             val b = BattleBot(io, bs, onStats = { s ->
                 stats = s
                 main.post { onBattleStats(s) }
-            }, onActivity = { UsageStats.record(this, "auto-repeat-battle") })
+            }, onActivity = { UsageStats.record(this, "auto-repeat-battle") },
+                onError = { ErrorReports.report(this, Tool.REPEAT_BATTLE, it) })
             battleBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()

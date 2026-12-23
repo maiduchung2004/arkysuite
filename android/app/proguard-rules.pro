@@ -1,0 +1,1 @@
+-keepnames class java.**,javax.**,android.**,androidx.**,kotlin.**,kotlinx.**,dalvik.**,libcore.**,com.android.**,com.google.**,sun.**

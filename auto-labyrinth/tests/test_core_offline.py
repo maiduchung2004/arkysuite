@@ -7,8 +7,10 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common  # noqa: E402,F401
+sys.path.append(str(Path(_common.TOOL).parent / 'tests'))
 import build_assets  # noqa: E402
 import laby  # noqa: E402
+from fakes import crash_callback_checks  # noqa: E402
 
 
 class SteamBindingTests(unittest.TestCase):
@@ -144,6 +146,13 @@ class OfflineResourceTests(unittest.TestCase):
         self.assertEqual(Path(laby.CAPTURES).parent, Path(laby.DATA))
         self.assertEqual(laby.Settings().stop_hotkey, 'f10')
         self.assertNotEqual(Path(laby.DATA), Path(laby.ROOT))
+
+    def test_crash_is_told_after_the_log_and_known_stops_are_not(self):
+        for name, ok, detail in crash_callback_checks(
+                lambda on_crash, on_log: laby.LabyrinthBot(Mock(prepare=None), laby.Settings(), on_log=on_log, vision=Mock(),
+                                                           on_crash=on_crash),
+                '_loop', laby.BotError('known problem')):
+            self.assertTrue(ok, f'{name}: {detail}')
 
     def test_base_frame_and_match_regions(self):
         self.assertEqual((laby.BASE_W, laby.BASE_H), (960, 540))

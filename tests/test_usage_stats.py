@@ -26,6 +26,7 @@ for p in (ROOT, SHARED):
         sys.path.insert(0, p)
 
 import hub  # noqa: E402
+import opt_in  # noqa: E402
 import usage_stats  # noqa: E402
 
 
@@ -162,7 +163,7 @@ class UsageStatsTest(unittest.TestCase):
         self.assertFalse(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, background=False))
 
     def _post(self, status, location=None):
-        """Gửi qua opener thật của usage_stats nhưng HTTPS giả (không ra mạng, không proxy)."""
+        """Gửi qua opener thật của opt_in nhưng HTTPS giả (không ra mạng, không proxy)."""
         seen = []
 
         class FakeHTTPS(urllib.request.HTTPSHandler):
@@ -175,7 +176,7 @@ class UsageStatsTest(unittest.TestCase):
                 resp.msg = 'fake'
                 return resp
 
-        opener = usage_stats._build_opener(urllib.request.ProxyHandler({}), FakeHTTPS())
+        opener = opt_in.build_opener(urllib.request.ProxyHandler({}), FakeHTTPS())
         payload = {'install_id': 'x', 'day': '2026-12-20', 'tool': 'secret-shop', 'platform': 'steam', 'version': '1.9.0'}
         return usage_stats._http_post(FAKE_URL, payload, opener=opener), seen
 
@@ -187,14 +188,14 @@ class UsageStatsTest(unittest.TestCase):
             ok, seen = self._post(code, location='https://example.invalid/other')
             self.assertFalse(ok, code)
             self.assertEqual(seen, [FAKE_URL], f'{code} must not be followed')
-        self.assertIsNone(usage_stats._NoRedirect().redirect_request(None, None, 302, 'Found', {}, FAKE_URL))
+        self.assertIsNone(opt_in.NoRedirect().redirect_request(None, None, 302, 'Found', {}, FAKE_URL))
 
     def test_set_enabled_reports_failed_save(self):
-        with mock.patch.object(usage_stats.os, 'replace', side_effect=PermissionError('busy')) as rep, \
-                mock.patch.object(usage_stats.time, 'sleep') as nap:
+        with mock.patch.object(opt_in.os, 'replace', side_effect=PermissionError('busy')) as rep, \
+                mock.patch.object(opt_in.time, 'sleep') as nap:
             self.assertFalse(usage_stats.set_enabled(True, self.dir))
-        self.assertEqual(rep.call_count, usage_stats.REPLACE_TRIES)
-        self.assertEqual(nap.call_count, usage_stats.REPLACE_TRIES - 1)
+        self.assertEqual(rep.call_count, opt_in.REPLACE_TRIES)
+        self.assertEqual(nap.call_count, opt_in.REPLACE_TRIES - 1)
         self.assertFalse(usage_stats.is_enabled(self.dir))
         self.assertEqual([f for f in os.listdir(self.dir) if f.endswith('.tmp')], [])
         real_replace = os.replace
@@ -206,7 +207,7 @@ class UsageStatsTest(unittest.TestCase):
                 raise PermissionError('busy')
             return real_replace(src, dst)
 
-        with mock.patch.object(usage_stats.os, 'replace', side_effect=flaky), mock.patch.object(usage_stats.time, 'sleep'):
+        with mock.patch.object(opt_in.os, 'replace', side_effect=flaky), mock.patch.object(opt_in.time, 'sleep'):
             self.assertTrue(usage_stats.set_enabled(True, self.dir))
         self.assertTrue(usage_stats.is_enabled(self.dir))
         self.assertTrue(usage_stats.set_enabled(False, self.dir))
@@ -218,10 +219,10 @@ class UsageStatsTest(unittest.TestCase):
 
         def lock_free():
             """Hỏi từ một handle khác (như tiến trình khác) xem tệp khoá có đang bị giữ không."""
-            if usage_stats.msvcrt is None:
+            if opt_in.msvcrt is None:
                 return True
             import msvcrt
-            fd = os.open(path + usage_stats.LOCK_SUFFIX, os.O_RDWR | os.O_CREAT)
+            fd = os.open(path + opt_in.LOCK_SUFFIX, os.O_RDWR | os.O_CREAT)
             try:
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
                 os.lseek(fd, 0, os.SEEK_SET)
@@ -247,17 +248,17 @@ class UsageStatsTest(unittest.TestCase):
             held_on_replace.append(lock_free())
             return real_replace(src, dst)
 
-        with mock.patch.object(usage_stats.os, 'replace', side_effect=watch_replace):
+        with mock.patch.object(opt_in.os, 'replace', side_effect=watch_replace):
             self.assertFalse(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, sender=sender, background=False))
         self.assertEqual(free_during_send, [True], 'lock must not be held during the HTTP request')
         self.assertEqual(held_on_replace, [], 'disabled state must not be written back')
         self.assertEqual(usage_stats.load_state(self.dir), {'enabled': False})
 
         usage_stats.set_enabled(True, self.dir)
-        with mock.patch.object(usage_stats.os, 'replace', side_effect=watch_replace):
+        with mock.patch.object(opt_in.os, 'replace', side_effect=watch_replace):
             self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir,
                                                sender=lambda *_: True, background=False))
-        if usage_stats.msvcrt is not None:
+        if opt_in.msvcrt is not None:
             self.assertEqual(held_on_replace, [False])
 
     def test_send_write_back_skipped_when_lock_busy(self):
@@ -271,7 +272,7 @@ class UsageStatsTest(unittest.TestCase):
             def __exit__(self, *exc):
                 return False
 
-        with mock.patch.object(usage_stats, '_state_lock', lambda *_: Busy()):
+        with mock.patch.object(usage_stats, 'file_lock', lambda *_: Busy()):
             self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir,
                                                sender=lambda *_: True, background=False))
             self.assertFalse(usage_stats.set_enabled(False, self.dir))
@@ -326,7 +327,7 @@ class UsageStatsTest(unittest.TestCase):
                 for answer in (True, False):
                     def press():
                         win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-                        want = usage_stats.text('turn_on' if answer else 'cancel', 'en')
+                        want = opt_in.BUTTONS['turn_on' if answer else 'cancel']['en']
                         row = [w for f in win.winfo_children() for w in f.winfo_children() if isinstance(w, tk.Button)]
                         next(w for w in row if w['text'] == want).invoke()
                     root.after(50, press)

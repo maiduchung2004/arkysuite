@@ -56,6 +56,7 @@ class PaletteTest {
             Triple("text on page", b.fg to b.bg, text),
             Triple("muted text on card", b.muted to b.card, text),
             Triple("muted text on page", b.muted to b.bg, text),
+            Triple("hint text in an empty field", t.hint to b.bg, text),
             Triple("muted tab label on bar", b.muted to c.getValue("arky_bar"), text),
             Triple("picked tab label on bar", b.primary to c.getValue("arky_bar"), text),
             Triple("heading / link on card", b.primary to b.card, text),

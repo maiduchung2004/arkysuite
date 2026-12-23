@@ -162,7 +162,7 @@ class ReportScreenTest {
         assertTrue("setNegativeButton(R.string.btn_check_status, null)" in sent, "a builder listener closes the dialog and loses the reference")
         val onShow = sent.substringAfter("setOnShowListener {").substringBefore("setOnDismissListener")
         assertTrue("BUTTON_NEGATIVE).setOnClickListener { openReportStatus(a, id) }" in onShow)
-        assertTrue("7 -> openReportStatus(this)" in File(src, "MainActivity.kt").readText(), "the menu opens the page without a reference")
+        assertTrue("R.string.menu_check_report) { openReportStatus(this) }" in File(src, "MainActivity.kt").readText(), "the menu opens the page without a reference")
     }
 
     @Test

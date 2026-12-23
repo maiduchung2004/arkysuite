@@ -10,6 +10,10 @@ selftest.txt
 usage_stats.json
 usage_stats.json.lock
 usage_stats.json.*.tmp
+error_reports.json
+error_reports.json.lock
+error_reports.json.sending.lock
+error_reports.json.*.tmp
 
 draft-helper/assets/art/
 draft-helper/data/

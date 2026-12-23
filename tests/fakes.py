@@ -6,6 +6,7 @@
   bấm Gửi chỉ hiện dòng "Bản thử nghiệm không gửi báo lỗi"). Quy tắc "test không bao giờ chạm trình duyệt / clipboard
   thật / chỗ nhận báo lỗi" nằm ở một chỗ này.
 - FakeKeys, stop_key_checks: phím tắt dừng giả và các kiểm tra chung cho nút Phím tắt dừng của mọi tool.
+- crash_callback_checks: bot báo lỗi bất ngờ qua on_crash, sau khi đã ghi nhật ký, và không báo các lần dừng có chủ ý.
 - look_checks: hai cột, dải nút dưới nhật ký / lịch sử và số lớn trong thẻ số liệu trông giống nhau ở mọi tool.
 Một bộ test dùng: sys.path thêm thư mục tests/ ở gốc repo, rồi `from fakes import FakeHub, sandbox_report`."""
 import os
@@ -139,6 +140,25 @@ def look_checks(a, gap, show_numbers):
                     any(text != NO_DATA for text, _ in shown)
                     and all(color == c['muted' if text == NO_DATA else 'fg'] for text, color in shown), str(shown)))
     return results
+
+
+def crash_callback_checks(make_bot, step, intended_stop):
+    def run(error, listening=True):
+        order = []
+        bot = make_bot((lambda e: order.append(e)) if listening else None, lambda *_: order.append('log'))
+
+        def fail(*_a, **_k):
+            raise error
+        setattr(bot, step, fail)
+        bot._run()
+        return order
+    crash = KeyError('missing')
+    order = run(crash)
+    stopped = run(intended_stop)
+    return [('lỗi bất ngờ -> on_crash nhận đúng lỗi một lần, sau khi ghi nhật ký',
+             order.count(crash) == 1 and 'log' in order[:order.index(crash)] and crash.__traceback__ is not None, str(order)),
+            ('dừng có chủ ý -> không gọi on_crash', intended_stop not in stopped and 'log' in stopped, str(stopped)),
+            ('không có on_crash -> bot vẫn kết thúc như cũ', 'log' in run(KeyError('missing'), listening=False), '')]
 
 
 def sandbox_report(rec, browser_ok=True, ask=True):

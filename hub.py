@@ -27,6 +27,7 @@ from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, single_instance, us
 from lang import Lang, detect as detect_language    # noqa: E402
 from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
+import error_reports                                # noqa: E402
 import notices                                      # noqa: E402
 import report                                       # noqa: E402
 import support                                      # noqa: E402
@@ -92,6 +93,7 @@ STRINGS = {
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
     'menu_updates': {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'},
     'menu_usage_stats': {'en': 'Share usage statistics', 'vi': 'Gửi thống kê sử dụng'},
+    'menu_error_reports': {'en': 'Send errors automatically', 'vi': 'Gửi lỗi tự động'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
     'menu_close_tray': {'en': 'Close to notification area', 'vi': 'Đóng xuống khay hệ thống'},
@@ -406,6 +408,7 @@ class Hub:
         self.best_notice, self.news_notice, self.notice_window = None, None, None
         self.next_notice_tick = 0
         self.usage_var = tk.BooleanVar(root, usage_stats.is_enabled(DATA))
+        self.errors_var = tk.BooleanVar(root, error_reports.is_enabled(DATA))
         self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
         self.manual, self.manual_job = None, None
         self.lang_var = tk.StringVar(root, self.cfg['language'])
@@ -690,10 +693,12 @@ class Hub:
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
         menu.add_cascade(label=t('menu_language'), menu=languages)
         menu.add_checkbutton(label=t('menu_close_tray'), variable=self.tray_var, command=self.toggle_close_tray)
-        menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
-        menu.add_checkbutton(label=t('menu_usage_stats'), variable=self.usage_var, command=self.toggle_usage_stats)
         menu.add_separator()
+        menu.add_checkbutton(label=t('menu_updates'), variable=self.check_var, command=self.toggle_updates)
         menu.add_command(label=t('menu_check'), command=self.check_now, state='disabled' if self.manual == 'checking' else 'normal')
+        menu.add_separator()
+        menu.add_checkbutton(label=t('menu_usage_stats'), variable=self.usage_var, command=self.toggle_usage_stats)
+        menu.add_checkbutton(label=t('menu_error_reports'), variable=self.errors_var, command=self.toggle_error_reports)
         x = self.menu.winfo_rootx() + self.px(8)
         y = self.version_label.winfo_rooty() - self.px(4)
         menu.tk_popup(x, y, above=True, owner_key='hub_version')
@@ -802,20 +807,26 @@ class Hub:
         self.check_updates()
 
     def toggle_usage_stats(self, ask=None):
-        if self.usage_var.get():
-            self.usage_var.set(False)
-            accepted = (ask or usage_stats.ask_consent)(self.root, self.colors, self.cfg['language'])
+        self.toggle_opt_in(usage_stats, 'usage_stats', self.usage_var, ask)
+
+    def toggle_error_reports(self, ask=None):
+        self.toggle_opt_in(error_reports, 'error_reports', self.errors_var, ask)
+
+    def toggle_opt_in(self, feature, message, var, ask):
+        if var.get():
+            var.set(False)
+            accepted = (ask or feature.ask_consent)(self.root, self.colors, self.cfg['language'])
             if accepted:
-                usage_stats.set_enabled(True, DATA)
-                self.usage_var.set(usage_stats.is_enabled(DATA))
-                if self.usage_var.get():
+                feature.set_enabled(True, DATA)
+                var.set(feature.is_enabled(DATA))
+                if var.get():
                     for p in self.pages:
-                        p.send(usage_stats=True)
+                        p.send(**{message: True})
         else:
-            usage_stats.set_enabled(False, DATA)
-            self.usage_var.set(usage_stats.is_enabled(DATA))
+            feature.set_enabled(False, DATA)
+            var.set(feature.is_enabled(DATA))
             for p in self.pages:
-                p.send(usage_stats=False)
+                p.send(**{message: False})
 
     def select(self, page):
         if page is self.page:
@@ -1025,6 +1036,7 @@ class Hub:
             self.notify_run(page, True)
         if code:
             page.ended('error')
+            error_reports.flush(DATA)
         elif was_ready:
             page.ended('closed')
         else:
@@ -1084,7 +1096,7 @@ class Hub:
             return '\n'.join([lines[-1]] + lines[1:-1])
         return text
 
-    def crashed(self, kind, value, tb):
+    def crashed(self, kind, value, tb, leaving=False):
         """Lỗi bất ngờ của chính cửa sổ chung (root.report_callback_exception; sys.excepthook qua excepthook): ghi vào
         logs/hub.log (và ra cửa sổ dòng lệnh nếu có, như trước), rồi mời báo lỗi một lần mỗi lần chạy. Không mời khi một tool
         đang chạy (không bật hộp thoại đè lên game; lần mời vẫn còn). Không bao giờ gây thêm lỗi."""
@@ -1099,13 +1111,14 @@ class Hub:
                                        ''.join(traceback.format_exception_only(kind, value)).strip())
         except Exception:
             log_error(traceback.format_exc())
+        error_reports.capture('hub', kind, value, tb, leaving=leaving, data_dir=DATA)
 
     def excepthook(self, kind, value, tb):
         """sys.excepthook (main): lỗi thoát ra ngoài vòng chờ của Tk, sau đó chương trình tắt. Như crashed, rồi chờ người dùng
         đóng cửa sổ Báo lỗi nếu vừa mở nó. Ctrl+C khi chạy từ dòng lệnh không phải lỗi."""
         if issubclass(kind, KeyboardInterrupt):
             return sys.__excepthook__(kind, value, tb)
-        self.crashed(kind, value, tb)
+        self.crashed(kind, value, tb, leaving=True)
         win = report.window('hub')
         if win is not None:
             try:
@@ -1162,6 +1175,7 @@ def run_script(script, args):
         except OSError:
             setattr(sys, name, open(os.devnull, 'w', encoding='utf-8'))
     sys.argv, sys.path[:0] = [path, *args], [os.path.dirname(path)]
+    error_reports.watch_threads(folder)
     try:
         import importlib.machinery
         code = importlib.machinery.SourceFileLoader('__main__', path).get_code('__main__')
@@ -1172,6 +1186,7 @@ def run_script(script, args):
         return e.code if isinstance(e.code, int) else int(e.code is not None)
     except BaseException:
         traceback.print_exc()
+        error_reports.capture(folder, *sys.exc_info(), leaving=True)
         return 1
     return 0
 
@@ -1192,8 +1207,11 @@ def main():
         hub = Hub(root)
     except Exception:
         log_error(traceback.format_exc())
+        error_reports.capture('hub', *sys.exc_info(), leaving=True, data_dir=DATA)
         raise
     sys.excepthook = hub.excepthook
+    error_reports.watch_threads('hub', DATA)
+    error_reports.flush(DATA)
     root.mainloop()
     return 0
 

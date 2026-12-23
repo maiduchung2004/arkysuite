@@ -592,7 +592,7 @@ def stage_title_gray(img):
 
 class RepeatBot:
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
-                 on_activity=None):
+                 on_activity=None, on_crash=None):
         self.win = window
         self.adb = getattr(window, 'via_adb', False)
         self.cfg = settings
@@ -600,6 +600,7 @@ class RepeatBot:
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
         self._on_activity = on_activity
+        self._on_crash = on_crash or (lambda error: None)
         self._battle_reported = False
         self._stop = threading.Event()
         self.thread = None
@@ -1301,6 +1302,7 @@ class RepeatBot:
         except Exception as e:
             self.outcome, self.result = 'failed', t('err_unexpected', err=repr(e))
             self.log(self.result, 'error')
+            self._on_crash(e)
             failed = True
         finally:
             if failed:

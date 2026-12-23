@@ -55,6 +55,8 @@ object Ui {
         ), isDark(ctx))
     }
 
+    fun hintColor(ctx: Context): Int = tones(ctx).hint
+
     fun isDark(ctx: Context): Boolean =
         (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
