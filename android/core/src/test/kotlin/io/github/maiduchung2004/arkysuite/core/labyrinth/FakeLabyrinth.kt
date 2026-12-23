@@ -69,6 +69,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
     val logs = ArrayList<LogEvent>()
     val diagTags = ArrayList<String>()
     val grabs = ArrayList<Long>()
+    val battleAutoSeenOff = ArrayList<Long>()
 
     var sets: List<Set<LabyrinthDir>> = LabyrinthRoute.TIREL_AREA1.map { it.ways }
     var tutorial = false
@@ -451,8 +452,11 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
             return (if (turning) iconSteps else iconStill)(img.scene().number).toShort().let { step -> ShortArray(16) { step } }
         }
 
-        override fun battleAutoOffPoint(img: Img) =
-            if (img.scene().screen == LabyrinthScreen.BATTLE && img.scene().battleAutoLooksOff) moved(img, right(Pair(845, 25))) else null
+        override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? {
+            if (img.scene().screen != LabyrinthScreen.BATTLE || !img.scene().battleAutoLooksOff) return null
+            battleAutoSeenOff.add(clock.t)
+            return moved(img, right(Pair(845, 25)))
+        }
 
         override fun startPin(img: Img) =
             if (img.scene().screen == LabyrinthScreen.MAP && startPin) moved(img, center(PIN)) else null

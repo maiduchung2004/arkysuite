@@ -44,7 +44,7 @@ class LabyrinthParityTest {
     fun battleAutoIsSeenOffOnBrightSceneryAndNeverWhenDimmed() {
         LabyrinthCalib.orSkip()
         val files = LabyrinthCalib.pictures(LabyrinthCalib.common).filter { LabyrinthCalib.state(it).startsWith("battle_auto_off") }
-        assertEquals(29, files.size)
+        assertEquals(30, files.size)
         val vision = RealLabyrinthVision(LabyrinthAssets.shared)
         for (file in files) {
             val clean = LabyrinthCalib.frame(file)

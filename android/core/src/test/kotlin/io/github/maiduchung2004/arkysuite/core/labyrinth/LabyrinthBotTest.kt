@@ -917,7 +917,7 @@ class LabyrinthBotTest {
 
     @Test fun turningBattleAutoIconIsNeverTapped() {
         for (seed in 1..60) {
-            val f = maze(1_000L to battle, 40_000L + seed * 50 to walking) {
+            val f = maze(1_000L to battle, 400_000L + seed * 50 to walking) {
                 battleAuto = true
                 iconTurn = 300L + seed * 10
             }
@@ -934,6 +934,8 @@ class LabyrinthBotTest {
         val tapAt = f.tapsOn(LabyrinthScreen.BATTLE).first().at
         val looks = f.grabs.filter { it in tapAt - 1_500..tapAt }.zipWithNext().filter { (a, b) -> b - a <= 170 }
         assertTrue("$looks", looks.size >= 5 && looks.last().second - looks.first().first >= 600)
+        val (seenFirst, seenAgain) = f.battleAutoSeenOff
+        assertTrue("$seenFirst $seenAgain", seenAgain - seenFirst >= 1_200)
     }
 
     @Test fun battleAutoTurnedOnByThePlayerDuringTheLooksIsNotTappedOff() {
@@ -957,6 +959,27 @@ class LabyrinthBotTest {
             val firstBattleTaps = f.tapsOn(LabyrinthScreen.BATTLE).count { it.at - firstLook!! < 18_000 }
             assertEquals("$afterMs ms, $turn ms", if (turnedOnAt == null) 1 else 0, firstBattleTaps)
         }
+    }
+
+    @Test fun battleAutoTurnedOffByThePlayerComesBackWithin15Seconds() {
+        val waits = (5_000L..15_000L step 500L).map { offAfterMs ->
+            var battleSeen: Long? = null
+            var offAt: Long? = null
+            val f = maze(1_000L to battle, 40_000L to walking) { battleAuto = true }
+            f.entry = f.entry!! + (1_000L to f.junction())
+            f.onGrab = {
+                if (f.scene.screen == LabyrinthScreen.BATTLE) {
+                    val seen = battleSeen ?: f.clock.t.also { battleSeen = it }
+                    if (offAt == null && f.clock.t - seen >= offAfterMs) {
+                        f.battleAuto = false
+                        offAt = f.clock.t
+                    }
+                }
+            }
+            play(f).ends(StopReason.LABY_DONE, "2", "30")
+            f.tapsOn(LabyrinthScreen.BATTLE).first().at - offAt!!
+        }
+        assertTrue("$waits", waits.max() in 9_000L..15_000L)
     }
 
     @Test fun moraleIsReadAgainBeforeTheClearPortal() {

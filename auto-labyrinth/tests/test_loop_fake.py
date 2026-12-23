@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import random
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -110,6 +111,7 @@ class Game:
         self.forbidden = []
         self.auto = False
         self.battle_auto = False
+        self.battle_auto_seen_off_at = []
         self.counter = 0
         self.tutorial, self.assign = tutorial, assign
         self.after_skip_tutorial = after_skip_tutorial
@@ -400,7 +402,10 @@ class FakeVision:
     def battle_auto_off_point(self, img):
         st = img.state
         looks_off = not st.get('battle_auto') or st.get('auto_icon_upright')
-        return (845, 25) if st.get('screen') == 'battle' and looks_off else None
+        if st.get('screen') != 'battle' or not looks_off:
+            return None
+        self.game.battle_auto_seen_off_at.append(self.game.clock.now)
+        return 845, 25
 
     def start_pin(self, img):
         return PIN if img.state.get('screen') == 'map' and self.game.start_pin else None
@@ -502,6 +507,23 @@ class PlayerTurnsAutoOnWindow(FakeWindow):
         return None if reached < 0 else (500 + int(min(reached, 0.3) * 1000), 30)
 
 
+class PlayerTurnsAutoOffWindow(FakeWindow):
+    def __init__(self, game, after):
+        super().__init__(game)
+        self.after, self.battle_seen, self.off_at, self.on_again_at = after, None, None, None
+
+    def capture(self):
+        now = self.game.clock.now
+        if self.battle_seen is None and self.game.state.get('screen') == 'battle':
+            self.battle_seen = now
+        if self.battle_seen and self.off_at is None and now - self.battle_seen >= self.after:
+            self.off_at = now
+            self.game.battle_auto = False
+        elif self.off_at and self.on_again_at is None and self.game.battle_auto:
+            self.on_again_at = now
+        return super().capture()
+
+
 class MinimizedWindow(FakeWindow):
     """Game bị thu nhỏ từ giây thứ 5 tới giây thứ 35, hoặc tới khi được mở lại."""
 
@@ -570,7 +592,7 @@ class LoopTests(unittest.TestCase):
     def test_rotating_battle_auto_icon_is_never_tapped_off(self):
         for start in range(10):
             with self.subTest(start=start):
-                game = Game(Clock(), entry=({'screen': 'battle'}, 40.0 + start * 0.05, {'screen': 'story_skip'}))
+                game = Game(Clock(), entry=({'screen': 'battle'}, 400.0 + start * 0.05, {'screen': 'story_skip'}))
                 game.battle_auto = True
                 bot, _ = run_bot(game, seed=start)
                 self.assertEqual(bot.outcome, 'done', bot.result)
@@ -585,6 +607,41 @@ class LoopTests(unittest.TestCase):
                 bot, _ = run_bot(game, seed=step, window=PlayerTurnsAutoOnWindow(game, after))
                 self.assertEqual(bot.outcome, 'done', bot.result)
                 self.assert_clean(game)
+
+    def test_battle_auto_turned_off_by_the_player_comes_back_within_15_seconds(self):
+        waits = []
+        for step in range(20):
+            game = Game(Clock(), entry=({'screen': 'battle'}, 40.0, {'screen': 'story_skip'}))
+            game.battle_auto = True
+            window = PlayerTurnsAutoOffWindow(game, 5.0 + step * 0.5)
+            bot, _ = run_bot(game, seed=step, window=window)
+            self.assertEqual(bot.outcome, 'done', bot.result)
+            self.assert_clean(game)
+            waits.append(window.on_again_at - window.off_at)
+            seen_first, seen_again = game.battle_auto_seen_off_at[:2]
+            self.assertGreaterEqual(seen_again - seen_first, 1.2)
+        self.assertLess(max(waits), 15.0)
+        self.assertGreater(max(waits), 9.0)
+
+    def test_slow_captures_do_not_keep_step_with_the_turning_battle_auto_icon(self):
+        def looks_off_all_along(seed, capture_secs):
+            clock = Clock()
+            bot = laby.LabyrinthBot.__new__(laby.LabyrinthBot)
+            bot._stop = FakeEvent(clock)
+            bot.vision = SimpleNamespace(battle_auto_off_point=lambda off: (845, 25) if off else None)
+            first_look = seed % 12 * 0.01 - capture_secs
+
+            def grab():
+                clock.sleep(capture_secs)
+                return (clock.now - clock.start + first_look) % 0.69 < 0.12
+
+            bot.grab = grab
+            random.seed(seed)
+            with mock.patch.object(laby, 'time', clock):
+                return bot.battle_auto_stays_off()
+
+        self.assertEqual(sum(looks_off_all_along(seed, 0.01) for seed in range(300)), 0)
+        self.assertLess(sum(looks_off_all_along(seed, 0.6) for seed in range(300)), 15)
 
     def test_final_morale_is_the_one_shown_in_the_portal_room(self):
         game = Game(Clock(), walk_to_portal=True)

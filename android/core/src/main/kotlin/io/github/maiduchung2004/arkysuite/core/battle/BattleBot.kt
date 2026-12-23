@@ -733,7 +733,8 @@ class BattleBot(
                 if (!inBattle && now() - knownAt > UNKNOWN_LIMIT) {
                     throw fail(StopReason.BATTLE_UNKNOWN, "unknown_screen", img)
                 }
-                if (inBattle && settings.autoOn && now() - battleAutoAt >= BattleLayout.BATTLE_AUTO_EVERY_MS) {
+                val autoWait = if (battleAutoStreak > 0) BattleLayout.BATTLE_AUTO_AGAIN_MS else BattleLayout.BATTLE_AUTO_EVERY_MS
+                if (inBattle && settings.autoOn && now() - battleAutoAt >= autoWait) {
                     battleAutoAt = now()
                     val autoPt = vision.battleAutoOffPoint(img)
                     if (autoPt != null) {

@@ -588,7 +588,7 @@ class BattleBotTest {
     @Test
     fun turningBattleAutoIcon_isNeverTapped() {
         for (phase in 0L until 450L step 15L) {
-            val (f, play) = oneBattle(battleMs = 40_000L)
+            val (f, play) = oneBattle(battleMs = 400_000L)
             f.battleAutoLooksOff = { (it + phase) % 450L < 200L }
             assertEquals(StopReason.BATTLE_DONE, play())
             assertTrue("phase $phase: ${f.taps}", f.taps.none { it.state == null })
@@ -624,8 +624,33 @@ class BattleBotTest {
         f.battleAutoLooksOff = { t -> f.battleAutoOff.also { if (it) looks.add(t) } }
         assertEquals(StopReason.BATTLE_DONE, play())
         assertEquals(1, f.taps.count { it.state == null })
+        assertTrue("$looks", looks[1] - looks[0] >= 1_200L)
         val unbroken = looks.zipWithNext().takeLastWhile { (a, b) -> b - a <= 170L }
         assertTrue("$looks", unbroken.size >= 5 && unbroken.last().second - unbroken.first().first >= 600L)
+    }
+
+    @Test
+    fun battleAuto_turnedOffByThePlayer_comesBackWithin15Seconds() {
+        val waits = (5_000L..15_000L step 500L).map { offAfterMs ->
+            val (f, play) = oneBattle(battleMs = 40_000L)
+            var offAt = Long.MAX_VALUE
+            var tappedAt = 0L
+            val tap = f.onTap
+            f.onTap = {
+                if (it.state == BattleScreen.READY) offAt = f.clock.t + offAfterMs
+                if (it.state == null) tappedAt = f.clock.t
+                tap?.invoke(it)
+            }
+            val battle = f.onTick
+            f.onTick = {
+                if (tappedAt == 0L && f.clock.t >= offAt) f.battleAutoOff = true
+                battle?.invoke()
+            }
+            assertEquals(StopReason.BATTLE_DONE, play())
+            assertEquals(1, f.taps.count { it.state == null })
+            tappedAt - offAt
+        }
+        assertTrue("$waits", waits.max() in 9_000L..15_000L)
     }
 
     @Test

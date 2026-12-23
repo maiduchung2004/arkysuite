@@ -303,7 +303,7 @@ def auto_tapped_off_after_the_player_turned_it_on(after):
     return any(at > acts_at for at in taps)
 
 
-def auto_stays_off(start, turning):
+def auto_stays_off(start, turning, capture=0.05, half_turn=0.45, looks_off=0.2):
     clock = SteppedClock()
     bot = RepeatBot.__new__(RepeatBot)
     bot._stop = clock
@@ -311,8 +311,8 @@ def auto_stays_off(start, turning):
     icon_off, icon_on = frame('battle_auto_off_960x540.png', GAME_COMMON_CALIB), FRAMES['battle']
 
     def grab():
-        clock.wait(0.05)
-        return icon_off if not turning or (clock.now + start * 0.05) % 0.45 < 0.2 else icon_on
+        clock.wait(capture)
+        return icon_off if not turning or (clock.now + start * 0.05) % half_turn < looks_off else icon_on
 
     bot.grab = grab
     real_time, arb.time = arb.time, clock
@@ -325,6 +325,7 @@ def auto_stays_off(start, turning):
 
 def main():
     ok = True
+    static_limit = arb.STATIC_LIMIT
 
     win = FakeWindow()
     t0 = time.time()
@@ -717,13 +718,13 @@ def main():
 
     saved_ready = FRAMES['ready']
     saved_battle = FRAMES['battle']
-    saved_every = arb.BATTLE_AUTO_EVERY
+    saved_every, saved_again = arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN
     try:
         ready_off = saved_ready.copy()
         cv2.rectangle(ready_off, (615, 392), (665, 420), (80, 80, 80), -1)
         FRAMES['ready'] = ready_off
         FRAMES['battle'] = frame('battle_auto_off_960x540.png', GAME_COMMON_CALIB)
-        arb.BATTLE_AUTO_EVERY = 0.05
+        arb.BATTLE_AUTO_EVERY = arb.BATTLE_AUTO_AGAIN = 0.05
         win = FakeWindow()
         orig_click = win.click
         def click_auto(bx, by, hold=0.12):
@@ -755,7 +756,7 @@ def main():
     finally:
         FRAMES['ready'] = saved_ready
         FRAMES['battle'] = saved_battle
-        arb.BATTLE_AUTO_EVERY = saved_every
+        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN = saved_every, saved_again
 
     real_off_point, saved_static = arb.Vision.battle_auto_off_point, arb.STATIC_LIMIT
     try:
@@ -790,6 +791,31 @@ def main():
     finally:
         arb.Vision.battle_auto_off_point = real_off_point
         arb.BATTLE_AUTO_EVERY, arb.STATIC_LIMIT = saved_every, saved_static
+
+    try:
+        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.STATIC_LIMIT = 1.5, 0.3, 30.0
+        win, looked_at = battle_with_auto_taps(), []
+        def off_in_the_second_look(self, im):
+            looked_at.append(time.time())
+            if len(looked_at) == 4:
+                win.battle_until = time.time()
+            return BATTLE_AUTO_AT if len(looked_at) == 2 else None
+        arb.Vision.battle_auto_off_point = off_in_the_second_look
+        bot, logs = run(win, runs=1, auto_always_on=True)
+        gaps = [b - a for a, b in zip(looked_at, looked_at[1:])][:3]
+        good = (bot.runs_done == 1 and len(gaps) == 3 and gaps[0] >= 1.5 and 0.3 <= gaps[1] < 1.4 and gaps[2] >= 1.5
+                and saved_every + saved_again < static_limit / 2)
+        print('OK  ' if good else 'FAIL', 'AUTO đang bật thì nhìn thưa, thấy tắt một lần thì nhìn lại ngay:',
+              ' '.join(f'{gap:.2f}' for gap in gaps))
+        ok &= good
+    finally:
+        arb.Vision.battle_auto_off_point = real_off_point
+        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.STATIC_LIMIT = saved_every, saved_again, saved_static
+
+    slow = sum(auto_stays_off(start, turning=True, capture=0.6, half_turn=0.69, looks_off=0.12) for start in range(1000))
+    good = slow < 10
+    print('OK  ' if good else 'FAIL', f'chụp chậm 0,6 giây một ảnh, AUTO đang quay: {slow}/1000 lần tưởng là tắt')
+    ok &= good
 
     turning = [auto_stays_off(start, turning=True) for start in range(10)]
     still = auto_stays_off(0, turning=False)
