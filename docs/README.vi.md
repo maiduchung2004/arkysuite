@@ -90,14 +90,21 @@ Không tài khoản, không quảng cáo. Thống kê sử dụng tự nguyện 
 kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
 nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản qua HTTPS tới dịch vụ Cloudflare
 Workers/D1 của tác giả tại `arkysuite-activity.maiduchung2004.workers.dev` (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
-thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch. Arkysuite không đọc bộ nhớ, file hay
+thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch.
+
+Gửi lỗi tự động là một công tắc riêng trong cùng menu, cũng **mặc định tắt**. Nếu bạn bật *Gửi lỗi tự động*, khi một tool gặp lỗi
+chương trình, Arkysuite chỉ gửi loại lỗi, vị trí trong mã (file, hàm, dòng), tên tool, nền tảng và phiên bản tới cùng địa chỉ trên:
+không bao giờ gửi nội dung lỗi, mã bản cài, tài khoản, ảnh chụp hay log. Mỗi lỗi gửi tối đa một lần mỗi ngày và bị xoá sau 90 ngày. Tắt
+công tắc cũng xoá các lỗi đang chờ gửi.
+
+Arkysuite không đọc bộ nhớ, file hay
 lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
 hoặc trong menu ứng dụng, bằng **Báo bản mới và thông báo**) và khi bạn chọn *Kiểm tra bản cập nhật*. Khi công tắc này bật, app còn đọc
 thông báo ngắn của tác giả (ví dụ một tool bị hỏng sau khi game cập nhật) từ `arkysuite-feedback.maiduchung2004.workers.dev` lúc bạn
-mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ngoài ra, trừ thống kê sử dụng tự nguyện ở trên, chỉ
-Draft Helper dùng internet:
+mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ngoài ra, trừ thống kê sử dụng và lỗi tự động
+ở trên cùng các báo cáo do bạn tự gửi, chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|

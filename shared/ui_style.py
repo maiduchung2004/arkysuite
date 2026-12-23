@@ -717,7 +717,7 @@ class Skin:
         self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
-        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['muted'], font=self.font(FONT_BODY),
+        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['hint'], font=self.font(FONT_BODY),
                              borderwidth=0, padding=0)
         self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
                              font=self.font(FONT_BODY), borderwidth=0, padding=0)

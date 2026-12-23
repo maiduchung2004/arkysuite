@@ -21,6 +21,7 @@ class ShopBot(
     val randomDelay: Boolean = false,
     val randomOffset: Boolean = false,
     val onActivity: () -> Unit = {},
+    val onError: (Throwable) -> Unit = {},
 ) {
     val stats = Stats()
     @Volatile var failed: Boolean = false
@@ -915,6 +916,7 @@ class ShopBot(
         stats.startMs = now()
         var reason = StopReason.USER
         var args: List<String> = emptyList()
+        var unexpected: Exception? = null
         try {
             if (targets.isEmpty()) throw BotError(StopReason.NO_TARGETS)
             if (!limits.hasRefreshLimit && !noLimitConfirmed) {
@@ -979,12 +981,14 @@ class ShopBot(
         } catch (e: Exception) {
             reason = StopReason.UNEXPECTED; args = listOf(e.toString())
             failed = true
+            unexpected = e
         }
         if (failed && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)
         emit()
+        unexpected?.let { runCatching { onError(it) } }
         return reason
     }
 

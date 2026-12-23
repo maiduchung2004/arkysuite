@@ -63,7 +63,8 @@ class ThemeTest(unittest.TestCase):
             hub = theme.HUB_PALETTES[name]
             pairs = [('chữ trên thẻ', c['fg'], c['card'], text), ('chữ trên nút / thẻ trong', c['fg'], c['panel'], text),
                      ('chữ trên nền', c['fg'], c['bg'], text), ('chữ phụ trên thẻ', c['muted'], c['card'], text),
-                     ('chữ phụ trên nền', c['muted'], c['bg'], text), ('chữ khi rê', c['fg'], c['hover'], text),
+                     ('chữ phụ trên nền', c['muted'], c['bg'], text), ('chữ gợi ý trong ô nhập', c['hint'], c['panel'], text),
+                     ('chữ khi rê', c['fg'], c['hover'], text),
                      ('chữ phụ khi rê', c['muted'], c['hover'], text), ('màu chính trên thẻ', c['accent'], c['card'], text),
                      ('màu chính trên nền', c['accent'], c['bg'], text),
                      ('chữ trên nút màu chính', c['accent_fg'], c['accent'], text),

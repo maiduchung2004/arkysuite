@@ -16,6 +16,7 @@ from tkinter import font as tkfont, messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 import e7bot
+import error_reports
 import hub_link
 import i18n
 import numfmt
@@ -1118,7 +1119,8 @@ class App:
                                on_stats=lambda s: self.q.put(('stats', s)),
                                on_finish=lambda r: self.q.put(('finish', r)),
                                tap_delay=self.tap_delay_var.get(), tap_offset=self.tap_offset_var.get(),
-                               on_activity=lambda p: usage_stats.record('secret-shop', p))
+                               on_activity=lambda p: usage_stats.record('secret-shop', p),
+                               on_crash=lambda e: error_reports.capture('secret-shop', type(e), e, e.__traceback__))
         except Exception as e:
             messagebox.showerror(t('title_error'), t('err_start', e=repr(e)))
             return
@@ -1326,6 +1328,7 @@ class App:
             report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(), short)
         except Exception:
             pass
+        error_reports.capture('secret-shop', exc, val, tb)
 
     def copy_log(self):
         text = self.log_box.get('1.0', 'end-1c').strip()

@@ -926,7 +926,7 @@ def jobs_text(cfg):
 
 class ForgeBot:
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
-                 on_activity=None):
+                 on_activity=None, on_crash=None):
         self.win = window
         self.cfg = settings
         self.adb = getattr(window, 'via_adb', False)
@@ -934,6 +934,7 @@ class ForgeBot:
         self.on_log = on_log or (lambda msg, level: print(msg))
         self.on_update = on_update or (lambda bot: None)
         self._on_activity = on_activity
+        self._on_crash = on_crash or (lambda error: None)
         self._activity_next = 0.0
         self._stop = threading.Event()
         self._stop_now = threading.Event()
@@ -2247,6 +2248,7 @@ class ForgeBot:
         except Exception as e:
             self.outcome, self.result = 'failed', t('err_unexpected_error', err=repr(e))
             self.log(self.result, 'error')
+            self._on_crash(e)
             failed = True
         finally:
             if failed:

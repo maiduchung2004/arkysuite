@@ -25,12 +25,13 @@ import string
 import sys
 import threading
 import tkinter as tk
+import types
 from tkinter import messagebox, ttk
 
 import _common
 from _common import SETTINGS, report
 import emu_source  # noqa: E402
-from fakes import FakeHub, look_checks, stop_key_checks  # noqa: E402
+from fakes import FakeHub, crash_callback_checks, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
@@ -165,7 +166,7 @@ def retranslate_checks(results):
 
 class FakeBot:
     """Bot giả có đủ trường app.py đọc; thread giả sống tới khi finish_run()."""
-    def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None):
+    def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None, on_crash=None):
         self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
         self.stops = []
         self.sold, self.upgrades, self.fevers, self.challenges, self.missions, self.requests = 2, 5, 1, 0, 3, 4
@@ -903,6 +904,13 @@ def look(results):
     a.root.destroy()
 
 
+def crash_checks():
+    return crash_callback_checks(
+        lambda on_crash, on_log: forge.ForgeBot(types.SimpleNamespace(content_width=lambda: 960), forge.Settings(), on_log=on_log,
+                                                vision=object(), on_crash=on_crash),
+        '_loop', forge.BotError('known problem'))
+
+
 def safe(results, name, fn):
     try:
         fn()
@@ -928,6 +936,7 @@ def main():
     safe(results, 'Steam / Giả lập', lambda: emulator_checks(results))
     safe(results, 'Nâng cao: ⓘ, Cỡ game', lambda: adv_head_checks(results))
     safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
+    safe(results, 'lỗi bất ngờ của bot', lambda: results.extend(crash_checks()))
     os.makedirs(os.path.join(forge.DIAG, 'run_20261208_120000'), exist_ok=True)
     open(os.path.join(_common.LOGS, '20261208_120000_unknown.png'), 'wb').write(b'png')
     open(os.path.join(forge.DIAG, 'run_20261208_120000', '01_120000_-0.5s.jpg'), 'wb').write(b'jpg')

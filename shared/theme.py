@@ -19,6 +19,7 @@ HOVER = {'light': 0.14, 'dark': 0.12}
 PRIMARY_HOVER = {'light': 0.18, 'dark': 0.25}
 ACCENT_HOVER = {'light': 0.08, 'dark': 0.15}
 DISABLED = 0.45
+HINT = {'light': 0.14, 'dark': 0.22}
 MENU_HOVER = {'light': 0.08, 'dark': 0.14}
 SLOT = 0.08
 CARD_LINE = 0.55
@@ -41,7 +42,8 @@ def _roles(theme):
     tip = BASE['dark']
     return {'bg': b['bg'], 'panel': b['card'], 'card': b['card'],
             'hover': _mix(b['card'], b['primary'], HOVER[theme]), 'fg': b['fg'], 'muted': b['muted'],
-            'disabled': _mix(b['muted'], b['card'], DISABLED), 'border': b['border'],
+            'hint': _mix(b['muted'], b['card'], HINT[theme]), 'disabled': _mix(b['muted'], b['card'], DISABLED),
+            'border': b['border'],
             'card_line': _mix(b['card'], b['border'], CARD_LINE),
             'accent': b['primary'], 'accent_fg': b['on_primary'], 'accent_hover': _mix(b['primary'], away, PRIMARY_HOVER[theme]),
             'ok': b['ok'], 'bad': b['err'], 'warn': b['warn'],
@@ -54,7 +56,7 @@ def _roles(theme):
 
 PALETTES = {theme: _roles(theme) for theme in BASE}
 
-_HUB_KEYS = ('bg', 'fg', 'muted', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg', 'panel')
+_HUB_KEYS = ('bg', 'fg', 'muted', 'hint', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg', 'panel')
 HUB_PALETTES = {theme: {**{k: PALETTES[theme][k] for k in _HUB_KEYS}, 'menu': BASE[theme]['bar'],
                         'hover': _mix(BASE[theme]['bar'], BASE[theme]['primary'], MENU_HOVER[theme])}
                 for theme in BASE}

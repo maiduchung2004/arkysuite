@@ -462,7 +462,7 @@ def run_estimate(s: Stats, L: Limits):
 class ShopBot:
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
                  auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
-                 diagnostics=True, wait_user=True, on_activity=None):
+                 diagnostics=True, wait_user=True, on_activity=None, on_crash=None):
         self.diagnostics = diagnostics
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent
@@ -486,6 +486,7 @@ class ShopBot:
         self._on_stats = on_stats or (lambda s: None)
         self._on_finish = on_finish or (lambda reason: None)
         self._on_activity = on_activity
+        self._on_crash = on_crash or (lambda error: None)
         self._stop = threading.Event()
         self._pause = threading.Event()
         self.thread = None
@@ -1399,6 +1400,7 @@ class ShopBot:
         self.thread.start()
 
     def _run(self):
+        crash = None
         reason = t('stop_user')
         self._open_logfile()
         keep_awake(True)
@@ -1458,6 +1460,7 @@ class ShopBot:
         except Exception as e:
             reason = t('err_unexpected', e=repr(e))
             self.failed = True
+            crash = e
         if self.failed:
             self.dump_recent()
         self.stats.end = time.time()
@@ -1477,6 +1480,8 @@ class ShopBot:
                 self._logfile.close()
                 self._logfile = None
             self._on_finish(reason)
+        if crash is not None:
+            self._on_crash(crash)
 
     def write_history(self, reason):
         """Thêm dòng của lần chạy này vào logs/history.csv. File đang mở trong Excel (bị khoá ghi) -> lưu tạm vào

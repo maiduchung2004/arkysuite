@@ -221,6 +221,7 @@ class MainActivity : AppCompatActivity() {
             showReportDialog(prefillError = st.prefillError, initialState = st)
         }
         checkUpdates(manual = false)
+        ErrorReports.sendQueued(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -732,43 +733,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOverflowMenu(anchor: View) {
-        val s = Prefs.load(this)
-        val pm = PopupMenu(this, anchor)
-        val m = pm.menu
-        m.add(0, 1, 0, R.string.menu_check_updates)
-        m.add(0, 2, 1, R.string.menu_notify_updates).apply { isCheckable = true; isChecked = s.checkUpdates }
-        m.add(0, 6, 2, R.string.menu_usage_stats).apply { isCheckable = true; isChecked = UsageStats.isEnabled(this@MainActivity) }
-        m.add(0, 7, 2, R.string.menu_check_report)
-        m.add(0, 3, 3, R.string.menu_download_page)
-        m.add(0, 4, 4, R.string.menu_language)
-        m.add(0, 5, 5, R.string.menu_support)
-        pm.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> checkUpdates(manual = true)
-                2 -> {
-                    val next = !s.checkUpdates
-                    Prefs.setCheckUpdates(this, next)
-                    if (!next) Prefs.setFoundUpdate(this, null, null)
-                    refreshTopBar()
-                    noticeStrip.fetchIfDue()
-                    item.isChecked = next
-                }
-                3 -> UpdateChecker.openUrl(this, UpdateChecker.RELEASES_URL)
-                4 -> showLanguageDialog()
-                5 -> showSupportDialog()
-                7 -> openReportStatus(this)
-                6 -> {
-                    if (UsageStats.isEnabled(this)) {
-                        UsageStats.setEnabled(this, false)
-                        item.isChecked = false
-                    } else {
-                        showUsageStatsDialog()
-                    }
-                }
-            }
-            true
-        }
-        pm.show()
+        val updates = Prefs.load(this).checkUpdates
+        val stats = UsageStats.isEnabled(this)
+        val errors = ErrorReports.isEnabled(this)
+        MenuPopup.show(anchor, listOf(
+            listOf(
+                MenuPopup.Row(R.drawable.ic_language, R.string.menu_language) { showLanguageDialog() },
+                MenuPopup.Row(R.drawable.ic_bell, R.string.menu_notify_updates, updates) { showUpdatesAndNotices(!updates) },
+            ),
+            listOf(
+                MenuPopup.Row(R.drawable.ic_refresh, R.string.menu_check_updates) { checkUpdates(manual = true) },
+                MenuPopup.Row(R.drawable.ic_download, R.string.menu_download_page) {
+                    UpdateChecker.openUrl(this, UpdateChecker.RELEASES_URL)
+                },
+            ),
+            listOf(MenuPopup.Row(R.drawable.ic_search, R.string.menu_check_report) { openReportStatus(this) }),
+            listOf(
+                MenuPopup.Row(R.drawable.ic_stats, R.string.menu_usage_stats, stats) {
+                    if (stats) UsageStats.setEnabled(this, false) else showUsageStatsDialog()
+                },
+                MenuPopup.Row(R.drawable.ic_send, R.string.menu_send_errors, errors) {
+                    if (errors) ErrorReports.setEnabled(this, false) else showSendErrorsDialog()
+                },
+            ),
+            listOf(MenuPopup.Row(R.drawable.ic_heart, R.string.menu_support) { showSupportDialog() }),
+        ))
+    }
+
+    private fun showUpdatesAndNotices(on: Boolean) {
+        Prefs.setCheckUpdates(this, on)
+        if (!on) Prefs.setFoundUpdate(this, null, null)
+        refreshTopBar()
+        noticeStrip.fetchIfDue()
     }
 
     private fun checkUpdates(manual: Boolean) {
@@ -940,7 +936,7 @@ class MainActivity : AppCompatActivity() {
                     InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setText(s.gamePackages.joinToString("\n"))
                 setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-                setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+                setHintTextColor(Ui.hintColor(this@MainActivity))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 background = Ui.FieldBox(this@MainActivity)
                 val hp = Ui.dp(this@MainActivity, 12f)
@@ -1243,7 +1239,7 @@ class MainActivity : AppCompatActivity() {
             styleNumberField(this)
             setText(if (fs.sellAt > 0) fs.sellAt.toString() else "")
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-            setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+            setHintTextColor(Ui.hintColor(this@MainActivity))
             maxLines = 1
             setHorizontallyScrolling(true)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -1307,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
         styleNumberField(this)
         setText(if (value <= 0 && blankHint != null) "" else IdleForgeBot.g(value))
         setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-        setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+        setHintTextColor(Ui.hintColor(this@MainActivity))
         if (blankHint != null) hint = blankHint
         maxLines = 1
         setHorizontallyScrolling(true)
@@ -1697,7 +1693,7 @@ class MainActivity : AppCompatActivity() {
         styleNumberField(this)
         setText(if (value > 0) NumFmt.number(value.toLong()) else "")
         setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
-        setHintTextColor(Ui.color(this@MainActivity, R.color.arky_muted))
+        setHintTextColor(Ui.hintColor(this@MainActivity))
         hint = getString(R.string.ph_no_limit)
         maxLines = 1
         setHorizontallyScrolling(true)
@@ -1917,7 +1913,7 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_REPORT_DIALOG = "report_dialog"
         private const val STATE_PENDING_START = "pending_start_request"
         private const val START_WAIT_MS = 5_000L
-        private const val MAX_BUYS_SAMPLE = "9,999"
+        private const val MAX_BUYS_SAMPLE = "999,999"
         private const val FORGE_SAMPLE = "999.5"
         @Volatile
         private var themeTransitionBitmap: Bitmap? = null

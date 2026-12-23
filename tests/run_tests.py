@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tkinter as tk
 import types
@@ -1112,11 +1113,11 @@ class HubTest(unittest.TestCase):
         for lang in ('en', 'vi'):
             h.set_language(lang)
             items, _ = self.menu(got)
-            self.assertEqual([kind for kind, _ in items], ['command', 'separator', 'cascade', 'checkbutton', 'checkbutton',
-                                                           'checkbutton', 'separator', 'command'])
+            self.assertEqual([kind for kind, _ in items], ['command', 'separator', 'cascade', 'checkbutton', 'separator',
+                                                           'checkbutton', 'command', 'separator', 'checkbutton', 'checkbutton'])
             self.assertEqual([label for _, label in items if label], [
                 hub.t('menu_checklist'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
-                hub.t('menu_usage_stats'), hub.t('menu_check')])
+                hub.t('menu_check'), hub.t('menu_usage_stats'), hub.t('menu_error_reports')])
             self.assertEqual(hub.t('menu_updates'), {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'}[lang])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
                               'Open the download page', 'Mở trang tải về'} & {label for _, label in items}, items)
@@ -1331,7 +1332,7 @@ class HubTest(unittest.TestCase):
         def broken(root):
             raise ValueError('cannot build the window')
         with mock.patch.object(hub, 'single_instance', return_value=1), mock.patch.object(hub.tk, 'Tk', Root), \
-                mock.patch.object(sys, 'excepthook', sys.excepthook):
+                mock.patch.object(sys, 'excepthook', sys.excepthook), mock.patch.object(threading, 'excepthook', threading.excepthook):
             with mock.patch.object(hub, 'Hub', Built):
                 self.assertEqual(hub.main(), 0)
                 self.assertEqual(sys.excepthook, made[0].excepthook)
@@ -1729,7 +1730,7 @@ class FrozenTest(unittest.TestCase):
                 with mock.patch.object(hub, 'SCRIPTS', ('t/app.py',)), mock.patch.object(hub, 'HERE', tmp), \
                         mock.patch.object(hub, 'DATA', tmp), mock.patch.dict(os.environ), mock.patch.object(sys, 'argv', ['x']), \
                         mock.patch.object(sys, 'path', list(sys.path)), mock.patch.object(sys, 'stdout', sys.stdout), \
-                        mock.patch.object(sys, 'stderr', sys.stderr):
+                        mock.patch.object(sys, 'stderr', sys.stderr), mock.patch.object(threading, 'excepthook', threading.excepthook):
                     self.assertEqual(hub.run_script('t/app.py', ['--a']), 0)
                 with open(out, encoding='utf-8') as f:
                     return eval(f.read())
@@ -1744,9 +1745,10 @@ def load_tests(loader, tests, pattern):
     """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_report_send.py (gửi báo lỗi
     tới máy chủ giả cục bộ), tests/test_guards.py (chốt chặn cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android,
     độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py), tests/test_ui_style.py
-    (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện) và tests/test_notices.py
-    (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
+    (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện), tests/test_error_reports.py
+    (gửi lỗi tự động, shared/error_reports.py) và tests/test_notices.py (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
     import test_base_layout
+    import test_error_reports
     import test_guards
     import test_notices
     import test_report
@@ -1761,6 +1763,7 @@ def load_tests(loader, tests, pattern):
     tests.addTests(loader.loadTestsFromModule(test_ui_style))
     tests.addTests(loader.loadTestsFromModule(test_base_layout))
     tests.addTests(loader.loadTestsFromModule(test_usage_stats))
+    tests.addTests(loader.loadTestsFromModule(test_error_reports))
     tests.addTests(loader.loadTestsFromModule(test_notices))
     return tests
 

@@ -1383,7 +1383,7 @@ class ReportWindow:
             w.pack(side='left', fill='both', expand=True)
             tip = None
             if hint:
-                tip = tk.Label(box, text=hint, bg=c['panel'], fg=c['muted'], font=(FONT, 10), justify='left', anchor='nw',
+                tip = tk.Label(box, text=hint, bg=c['panel'], fg=c['hint'], font=(FONT, 10), justify='left', anchor='nw',
                                padx=0, pady=0, bd=0, wraplength=self.inner - px(30), cursor='xterm')
                 tip.bind('<Button-1>', lambda e: w.focus_set())
                 self.widgets[name + '_hint'] = tip

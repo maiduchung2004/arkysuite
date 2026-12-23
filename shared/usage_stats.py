@@ -1,29 +1,20 @@
 """Thống kê sử dụng tự nguyện (mặc định tắt) dùng chung cho cửa sổ chung Arkysuite và 6 tool PC.
 
-Chỉ dùng thư viện chuẩn của Python và tkinter (cửa sổ chung không nạp cv2 / numpy).
+Chỉ dùng thư viện chuẩn của Python và tkinter (cửa sổ chung không nạp cv2 / numpy). Khoá, ghi tệp, gửi và hộp xin phép: opt_in.py.
 Chỉ bản .exe phát hành (sys.frozen) gửi tới ENDPOINT, và chỉ khi người dùng đã bật. Chạy từ mã nguồn, test và công cụ chụp
 ảnh không gửi tới dịch vụ thật (muốn thử thì đặt ARKYSUITE_USAGE_URL hoặc truyền endpoint).
 Mọi lần đọc-sửa-ghi tệp trạng thái được khoá qua tệp khoá cạnh nó, để cửa sổ chung tắt thống kê thì tiến trình tool
 không ghi đè bật lại.
 """
-import contextlib
-import datetime
-import json
 import os
 import re
-import sys
 import threading
 import time
-import tkinter as tk
-import urllib.request
 import uuid
 
-try:
-    import msvcrt
-except ImportError:
-    msvcrt = None
-
-from hub_link import APP_ID, VERSION
+import opt_in
+from hub_link import VERSION
+from opt_in import day_vn, default_dir, file_lock, load_json, save_json
 
 ENDPOINT = 'https://arkysuite-activity.maiduchung2004.workers.dev/v1/activity'
 TOOLS = {
@@ -35,13 +26,7 @@ TOOLS = {
     'gear-check': ('manual',),
 }
 RETRY_COOLDOWN = 15 * 60
-HTTP_TIMEOUT = 5
 STATE_FILE = 'usage_stats.json'
-LOCK_SUFFIX = '.lock'
-LOCK_WAIT = 3.0
-REPLACE_TRIES = 40
-REPLACE_SLEEP = 0.05
-VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 UUID4_RE = re.compile(r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$', re.I)
 
 TEXTS = {
@@ -61,39 +46,15 @@ TEXTS = {
               '• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n'
               '• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.',
     },
-    'turn_on': {'en': 'Turn on', 'vi': 'Bật'},
-    'cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
 }
 
 _lock = threading.Lock()
-_file_lock = threading.Lock()
 _gen = 0
 _inflight = set()
 
 
-def text(key, lang):
-    return TEXTS[key].get(lang, TEXTS[key]['en'])
-
-
 def is_uuid4(value):
     return isinstance(value, str) and bool(UUID4_RE.match(value))
-
-
-def day_vn(now=None):
-    ts = time.time() if now is None else now
-    return datetime.datetime.fromtimestamp(ts, VN_TZ).strftime('%Y-%m-%d')
-
-
-def default_dir():
-    env_dir = os.environ.get('ARKYSUITE_USAGE_DIR')
-    if env_dir:
-        return env_dir
-    tool_data = os.environ.get('ARKYSUITE_DATA')
-    if tool_data:
-        return os.path.dirname(os.path.abspath(tool_data))
-    if getattr(sys, 'frozen', False):
-        return os.path.join(os.environ['LOCALAPPDATA'], APP_ID)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def state_path(data_dir=None):
@@ -127,85 +88,7 @@ def _clean_state(raw):
 
 
 def load_state(data_dir=None):
-    try:
-        with open(state_path(data_dir), encoding='utf-8') as f:
-            return _clean_state(json.load(f))
-    except (OSError, ValueError):
-        return {'enabled': False}
-
-
-@contextlib.contextmanager
-def _state_lock(data_dir=None):
-    """Khoá đọc-sửa-ghi tệp trạng thái giữa các luồng và các tiến trình. Trả về True nếu đã giữ được khoá."""
-    deadline = time.monotonic() + LOCK_WAIT
-    if not _file_lock.acquire(timeout=LOCK_WAIT):
-        yield False
-        return
-    fd = None
-    locked = False
-    try:
-        if msvcrt is None:
-            locked = True
-        else:
-            path = state_path(data_dir) + LOCK_SUFFIX
-            try:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-                while True:
-                    try:
-                        os.lseek(fd, 0, os.SEEK_SET)
-                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-                        locked = True
-                        break
-                    except OSError:
-                        if time.monotonic() >= deadline:
-                            break
-                        time.sleep(REPLACE_SLEEP)
-            except OSError:
-                pass
-        yield locked
-    finally:
-        if fd is not None:
-            if locked:
-                try:
-                    os.lseek(fd, 0, os.SEEK_SET)
-                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-                except OSError:
-                    pass
-            os.close(fd)
-        _file_lock.release()
-
-
-def _replace(tmp, path):
-    for i in range(REPLACE_TRIES):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if i == REPLACE_TRIES - 1:
-                raise
-            time.sleep(REPLACE_SLEEP)
-
-
-def _save_state(state, data_dir=None):
-    path = state_path(data_dir)
-    folder = os.path.dirname(path)
-    tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp'
-    try:
-        os.makedirs(folder, exist_ok=True)
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(state, f, indent=1)
-            f.flush()
-            os.fsync(f.fileno())
-        _replace(tmp, path)
-        return True
-    except OSError:
-        try:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-        except OSError:
-            pass
-        return False
+    return _clean_state(load_json(state_path(data_dir)))
 
 
 def is_enabled(data_dir=None):
@@ -227,8 +110,9 @@ def set_enabled(enabled, data_dir=None):
     else:
         cancel_pending()
         state = {'enabled': False}
-    with _state_lock(data_dir) as locked:
-        return locked and _save_state(state, data_dir)
+    path = state_path(data_dir)
+    with file_lock(path) as locked:
+        return locked and save_json(path, state)
 
 
 def _resolve_url(endpoint):
@@ -237,38 +121,12 @@ def _resolve_url(endpoint):
     env_url = os.environ.get('ARKYSUITE_USAGE_URL', '').strip()
     if env_url:
         return env_url
-    if not getattr(sys, 'frozen', False):
-        return ''
-    if 'unittest' in sys.modules or os.environ.get('ARKYSUITE_NO_USAGE_SEND') == '1':
-        return ''
-    return ENDPOINT.strip()
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Không đi theo chuyển hướng: 3xx thành HTTPError, tức gửi lỗi."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def _build_opener(*handlers):
-    return urllib.request.build_opener(_NoRedirect, *handlers)
+    return ENDPOINT.strip() if opt_in.sending_allowed() else ''
 
 
 def _http_post(url, payload, opener=None):
     """Gửi một bản ghi. Chỉ coi là thành công khi máy chủ trả 204 (ghi mới hoặc trùng)."""
-    data = json.dumps(payload, separators=(',', ':')).encode('utf-8')
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method='POST',
-        headers={'Content-Type': 'application/json', 'User-Agent': f'{APP_ID}/{payload["version"]}'},
-    )
-    try:
-        with (opener or _build_opener()).open(req, timeout=HTTP_TIMEOUT) as resp:
-            return resp.getcode() == 204
-    except Exception:
-        return False
+    return opt_in.post_json(url, payload, opener) == 204
 
 
 def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender=None, now=None, background=True):
@@ -316,7 +174,7 @@ def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender
                 if key in before['sent'].get(day, ()):
                     return False
                 ok = bool((sender or _http_post)(url, payload))
-                with _state_lock(data_dir) as locked:
+                with file_lock(state_path(data_dir)) as locked:
                     if not locked:
                         return ok
                     with _lock:
@@ -335,7 +193,7 @@ def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender
                         failed_today[key] = now_ts
                     after['sent'] = {day: sent_today} if sent_today else {}
                     after['failed'] = {day: failed_today} if failed_today else {}
-                    _save_state(after, data_dir)
+                    save_json(state_path(data_dir), after)
                 return ok
             except Exception:
                 return False
@@ -352,47 +210,4 @@ def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender
 
 
 def ask_consent(parent, colors, lang):
-    """Hộp thoại xin phép trước khi bật gửi thống kê sử dụng. Trả về True nếu người dùng bấm Bật."""
-    import report
-
-    c = colors
-    result = {'ok': False}
-    win = tk.Toplevel(parent, bg=c['bg'], padx=18, pady=16)
-    win.title(text('title', lang))
-    win.resizable(False, False)
-    win.transient(parent)
-    win.grab_set()
-
-    wrap = 380
-    tk.Label(win, text=text('title', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI Semibold', 12),
-             anchor='w', justify='left', wraplength=wrap).pack(fill='x')
-    tk.Label(win, text=text('desc', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI', 9),
-             anchor='w', justify='left', wraplength=wrap).pack(fill='x', pady=(10, 10))
-    box = tk.Frame(win, bg=c['panel'], padx=12, pady=10, highlightthickness=1,
-                   highlightbackground=c.get('border', c['muted']), highlightcolor=c.get('border', c['muted']))
-    box.pack(fill='x')
-    tk.Label(box, text=text('details', lang), bg=c['panel'], fg=c['muted'], font=('Segoe UI', 9),
-             anchor='w', justify='left', wraplength=wrap - 24).pack(fill='x')
-
-    def finish(ok):
-        result['ok'] = ok
-        win.destroy()
-
-    buttons = tk.Frame(win, bg=c['bg'])
-    buttons.pack(fill='x', pady=(14, 0))
-    tk.Button(buttons, text=text('cancel', lang), command=lambda: finish(False),
-              bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-              relief='flat', bd=0, padx=14, pady=6, cursor='hand2', font=('Segoe UI', 9)).pack(side='right')
-    tk.Button(buttons, text=text('turn_on', lang), command=lambda: finish(True),
-              bg=c['gold'], fg=c['gold_fg'], activebackground=c['gold'], activeforeground=c['gold_fg'],
-              relief='flat', bd=0, padx=14, pady=6, cursor='hand2', font=('Segoe UI Semibold', 9)).pack(side='right', padx=(0, 8))
-    win.protocol('WM_DELETE_WINDOW', lambda: finish(False))
-    win.bind('<Escape>', lambda _e: finish(False))
-    report.title_bar(win, c)
-    win.update_idletasks()
-    x = parent.winfo_rootx() + (parent.winfo_width() - win.winfo_reqwidth()) // 2
-    y = parent.winfo_rooty() + (parent.winfo_height() - win.winfo_reqheight()) // 3
-    win.geometry(f'+{max(0, x)}+{max(0, y)}')
-    win.focus_set()
-    win.wait_window()
-    return result['ok']
+    return opt_in.ask_consent(parent, colors, lang, TEXTS)

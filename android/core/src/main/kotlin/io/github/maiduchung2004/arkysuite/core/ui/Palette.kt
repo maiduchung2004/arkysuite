@@ -18,6 +18,7 @@ object Palette {
         val okLine: Int,
         val errFill: Int,
         val cardLine: Int,
+        val hint: Int,
     )
 
     const val NAV_LIGHT = 0.14f
@@ -29,6 +30,8 @@ object Palette {
     const val STATUS_LIGHT = 0.20f
     const val STATUS_DARK = 0.24f
     const val CARD_LINE_DARK = 0.55f
+    const val HINT_LIGHT = 0.10f
+    const val HINT_DARK = 0.28f
     const val DISABLED_ALPHA = 0.65f
 
     fun tones(b: Base, dark: Boolean): Tones {
@@ -43,6 +46,7 @@ object Palette {
             okLine = mix(b.card, b.ok, OK_LINE),
             errFill = mix(statusBase, b.err, status),
             cardLine = if (dark) mix(b.card, b.border, CARD_LINE_DARK) else b.border,
+            hint = mix(b.muted, b.bg, if (dark) HINT_DARK else HINT_LIGHT),
         )
     }
 

@@ -27,6 +27,7 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_
 from numfmt import NO_DATA
 from steam_window import auto_size
 
+import error_reports
 import i18n
 import laby
 import report
@@ -1105,7 +1106,8 @@ class App:
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
         self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                                on_activity=lambda p: record_usage('auto-labyrinth', p))
+                                on_activity=lambda p: record_usage('auto-labyrinth', p),
+                                on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
         self.elapsed = 0.0
         self.set_state('running')
         if self.hub:
@@ -1177,6 +1179,7 @@ class App:
 _APP = None
 
 
+@error_reports.captured_after('auto-labyrinth')
 def report_error(exc, val, tb):
     """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log và mời báo lỗi."""
     os.makedirs(LOGS, exist_ok=True)

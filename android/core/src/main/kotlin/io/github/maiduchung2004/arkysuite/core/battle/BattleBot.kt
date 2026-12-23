@@ -20,6 +20,7 @@ class BattleBot(
     private val vision: BattleVision = RealBattleVision(BattleAssets.shared),
     private val random: Random = Random.Default,
     private val onActivity: () -> Unit = {},
+    private val onError: (Throwable) -> Unit = {},
 ) {
     @Volatile var failed: Boolean = false
         private set
@@ -749,6 +750,7 @@ class BattleBot(
         startMs = now()
         endMs = null
         var reason = StopReason.USER
+        var unexpected: Exception? = null
         try {
             val first = grab()
             if (io.frames.geometry == null) throw BotError(StopReason.TAP_FAILED)
@@ -766,11 +768,13 @@ class BattleBot(
             reason = StopReason.UNEXPECTED
             stopArgs = listOf(e.toString())
             failed = true
+            unexpected = e
         }
         endMs = now()
         if (failed && reason != StopReason.A11Y_DISCONNECTED) io.diag.dumpRecent("error")
         log(reason.key, stopArgs, if (failed) Level.ERROR else Level.DONE)
         emit()
+        unexpected?.let { runCatching { onError(it) } }
         return reason
     }
 

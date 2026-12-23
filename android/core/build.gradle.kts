@@ -68,6 +68,7 @@ tasks.test {
         "calibGameCommon" to fileTree("../../calib/game_common"),
         "appKotlinSources" to fileTree("../app/src") { include("**/*.kt") },
         "appColors" to fileTree("../app/src/main/res") { include("values*/colors.xml") },
+        "appProguardRules" to fileTree("../app") { include("proguard-rules.pro") },
         "appStrings" to fileTree("../app/src/main/res") { include("values*/strings.xml") },
     )
     for ((name, tree) in diskInputs) {
