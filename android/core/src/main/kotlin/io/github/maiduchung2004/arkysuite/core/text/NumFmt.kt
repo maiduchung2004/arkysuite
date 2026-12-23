@@ -9,6 +9,8 @@ object NumFmt {
 
     fun number(n: Long): String = String.format(Locale.US, "%,d", n)
 
+    fun megabytes(bytes: Long): String = String.format(Locale.US, "%.2f MB", bytes / 1e6)
+
     fun compactNumber(n: Long): Pair<String, Boolean> {
         if (n < 1_000_000) return number(n) to false
         var i = UNITS.indexOfLast { n >= it.first }
@@ -27,4 +29,6 @@ object NumFmt {
         if (PLAIN.matches(s) || GROUPED.matches(s)) return s.replace(Regex("[,. ]"), "").toLongOrNull()
         return null
     }
+
+    fun parseWhole(text: String, range: IntRange): Int? = text.trim().toIntOrNull()?.takeIf { it in range }
 }

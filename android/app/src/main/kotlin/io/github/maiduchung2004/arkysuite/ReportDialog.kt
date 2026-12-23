@@ -198,11 +198,13 @@ internal class ReportDialog(
         }
         visibility = if (detailsOpen) View.VISIBLE else View.GONE
     }
+    private val hasPictures = Prefs.tool(a) != Tool.DRAFT_HELPER
     private val pictures = MaterialCheckBox(a).apply {
         setText(R.string.opt_add_game_screenshots)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(Ui.color(a, R.color.arky_fg))
-        isChecked = initialState?.pictures ?: false
+        isChecked = hasPictures && initialState?.pictures == true
+        visibility = if (hasPictures) View.VISIBLE else View.GONE
         minHeight = Ui.dp(a, 44f)
     }
     private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)

@@ -65,6 +65,14 @@ android {
     }
 }
 
+val unreleasedToolData = listOf("/labyrinth/**", "/draft/**")
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.resources.excludes.addAll(unreleasedToolData)
+    }
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.androidx.core.ktx)

@@ -68,7 +68,7 @@ class SessionStopController {
             }
 
         fun shouldAnnounceEnd(reason: StopReason, userStopped: Boolean): Boolean =
-            reason != StopReason.USER && (reason.isError || !userStopped)
+            reason != StopReason.USER && reason != StopReason.LABY_LOST_LEFT && (reason.isError || !userStopped)
     }
 }
 

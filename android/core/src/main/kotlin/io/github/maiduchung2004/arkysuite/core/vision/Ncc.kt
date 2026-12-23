@@ -26,6 +26,7 @@ object Ncc {
     const val EARLY_STOP = 0.30
     const val CLIMB_STEPS = 6
 
+    enum class Reach { HALF_TEMPLATE, WHOLE_TEMPLATE }
 
     fun matchMap(img: Img, tmpl: Img, region: Rect): FloatMap {
         val reg = U8Region.of(img, region) ?: return FloatMap(0, 0, FloatArray(0))
@@ -86,7 +87,9 @@ object Ncc {
         return Match(s.toDouble(), x + ox, y + oy)
     }
 
-    fun findAll(img: Img, tmpl: Img, region: Rect, thr: Double, limit: Int = 6): List<Match> {
+    fun findAll(
+        img: Img, tmpl: Img, region: Rect, thr: Double, limit: Int = 6, reach: Reach = Reach.HALF_TEMPLATE,
+    ): List<Match> {
         val x0 = region.x0.coerceIn(0, img.width)
         val x1 = region.x1.coerceIn(x0, img.width)
         val y0 = region.y0.coerceIn(0, img.height)
@@ -102,7 +105,7 @@ object Ncc {
             val reg = U8Region.of(img, region) ?: return emptyList()
             fullMap(reg, t)
         }
-        return suppressLoop(map, t.w, t.h, thr, limit, x0, y0)
+        return suppressLoop(map, t.w, t.h, thr, limit, x0, y0, reach)
     }
 
 
@@ -625,10 +628,15 @@ object Ncc {
         return Triple(bs, bi % m.width, bi / m.width)
     }
 
-    private fun suppressLoop(map: FloatMap, tw: Int, th: Int, thr: Double, limit: Int, ox: Int, oy: Int): List<Match> {
+    private fun suppressLoop(
+        map: FloatMap, tw: Int, th: Int, thr: Double, limit: Int, ox: Int, oy: Int, reach: Reach,
+    ): List<Match> {
         val d = map.data
         val w = map.width
         val h = map.height
+        val whole = reach == Reach.WHOLE_TEMPLATE
+        val before = if (whole) Pair(tw, th) else Pair(tw / 2, th / 2)
+        val after = if (whole) Pair(tw - 1, th - 1) else before
         val hits = ArrayList<Match>()
         while (hits.size < limit) {
             var bs = Float.NEGATIVE_INFINITY
@@ -638,8 +646,8 @@ object Ncc {
             val lx = bi % w
             val ly = bi / w
             hits.add(Match(bs.toDouble(), lx + ox, ly + oy))
-            for (y in max(0, ly - th / 2)..min(h - 1, ly + th / 2)) {
-                for (x in max(0, lx - tw / 2)..min(w - 1, lx + tw / 2)) d[y * w + x] = -1f
+            for (y in max(0, ly - before.second)..min(h - 1, ly + after.second)) {
+                for (x in max(0, lx - before.first)..min(w - 1, lx + after.first)) d[y * w + x] = -1f
             }
         }
         return hits

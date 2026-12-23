@@ -33,6 +33,7 @@ object BugReport {
         append("Tool: ").append(toolName(a)).append('\n')
         append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
         append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')')
+        if (Prefs.tool(a) == Tool.DRAFT_HELPER) append('\n').append(DraftData.reportDetails(a))
     }
 
     internal fun github(a: Activity, saveAs: (File) -> Unit, includePictures: Boolean = false) {

@@ -166,6 +166,21 @@ class UiStyleTest(unittest.TestCase):
                 self.assertEqual(len({sizes for _, sizes in seen}), 1)
                 self.assertEqual(len(calls), settled)
 
+    def test_progress_bar_fills_its_whole_width(self):
+        for theme in THEMES:
+            for scale in SCALES:
+                root = self.open(theme, scale)
+                width = self.skin.px(760)
+                root.geometry(f'{width}x60')
+                bar = ttk.Progressbar(self.card, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
+                bar.pack(fill='x')
+                accent = np.array(root.winfo_rgb(self.colors['accent'])) // 257
+                for value in (0.25, 0.75, 1.0):
+                    bar.configure(value=value)
+                    near = np.abs(pixels(bar).astype(int) - accent).sum(axis=2) < 24
+                    with self.subTest(theme=theme, scale=scale, value=value):
+                        self.assertAlmostEqual(near.sum(axis=1).max() / bar.winfo_width(), value, delta=0.02)
+
     def test_missing_number_uses_muted_colour(self):
         for theme in THEMES:
             self.open(theme)

@@ -2,6 +2,7 @@
 
 Chỉ đọc ảnh, không đụng vào game. Toạ độ đo trên khung 2000x1070 (game tiếng Anh, bản Steam); game co giãn theo
 CHIỀU CAO, thẻ bên mình neo mép trái, thẻ đối thủ neo mép phải, phần giữa neo tâm. Cửa sổ phải rộng từ 16:9 trở lên.
+Game chỉ vẽ rộng tới MAX_CONTENT_W trên BASE_H (2368x1080); màn hình rộng hơn (20:9) có viền hai bên, mép neo tính từ viền.
 """
 import hashlib
 import os
@@ -15,7 +16,7 @@ import art
 _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
 if _SHARED not in sys.path:
     sys.path.append(_SHARED)
-from base_frame import BASE_H   # noqa: E402
+from base_frame import BASE_H, MAX_CONTENT_W   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABEL_DIR = os.path.join(HERE, 'assets', 'labels')
@@ -157,6 +158,10 @@ def _save_cache(key, parts):
             pass
 
 
+def side_bar(w, h):
+    return max(0.0, (w - MAX_CONTENT_W * h / BASE_H) / 2)
+
+
 class DraftVision:
     def __init__(self):
         self.names = art.hero_names()
@@ -241,10 +246,11 @@ class DraftVision:
 
     @staticmethod
     def _x(canon, x, anchor):
-        if anchor == 'l':
-            return x * S
-        w = canon.shape[1]
-        return w - (REF_W - x) * S if anchor == 'r' else w / 2 + (x - REF_W / 2) * S
+        h, w = canon.shape[:2]
+        if anchor == 'c':
+            return w / 2 + (x - REF_W / 2) * S
+        bar = side_bar(w, h)
+        return bar + x * S if anchor == 'l' else w - bar - (REF_W - x) * S
 
     def label(self, canon):
         """Chữ trên đồng hồ: (tên hoặc None, điểm)."""

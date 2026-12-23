@@ -109,6 +109,7 @@ class FeedbackCoreTest {
         assertEquals("secret-shop", FeedbackCore.toolName("secret_shop"))
         assertEquals("idle-forge", FeedbackCore.toolName("idle_forge"))
         assertEquals("auto-repeat-battle", FeedbackCore.toolName("repeat_battle"))
+        assertEquals("draft-helper", FeedbackCore.toolName("draft_helper"))
         assertNull(FeedbackCore.base(debug = true), "debug builds never send")
         assertEquals("https://arkysuite-feedback.maiduchung2004.workers.dev", FeedbackCore.base(debug = false))
         assertEquals("9.4", FeedbackCore.sizeMb(9_400_000))
@@ -147,6 +148,18 @@ class FeedbackCoreTest {
         assertFalse(FeedbackCore.shouldPromptError("2026-12-20", "2026-12-20"))
         assertTrue(FeedbackCore.shouldPromptError("2026-12-19", "2026-12-20"))
         assertNotNull(sr)
+    }
+
+    @Test
+    fun labyrinthIsSentUnderItsServiceNameAndALossIsNotAFault() {
+        val reason = io.github.maiduchung2004.arkysuite.core.bot.StopReason::valueOf
+        assertEquals("auto-labyrinth", FeedbackCore.toolName("labyrinth"))
+        for (name in listOf("LABY_DONE", "LABY_LOST_LEFT", "LABY_LOST_TWICE", "LABY_LOST_NO_RETRY")) {
+            assertFalse(FeedbackCore.isReportableStop(reason(name)), name)
+        }
+        for (name in listOf("LABY_NOT_FINISHED", "LABY_ROUTE", "LABY_STUCK", "LABY_NAME", "LABY_ENTRY_TIMEOUT")) {
+            assertTrue(FeedbackCore.isReportableStop(reason(name)), name)
+        }
     }
 
     private class Req(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray)

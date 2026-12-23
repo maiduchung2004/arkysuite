@@ -4,7 +4,7 @@ import os
 import cv2
 import numpy as np
 
-from vision import LABEL_DIR, REF_H, REF_W
+from vision import LABEL_DIR, REF_H, REF_W, side_bar
 
 TEMPLATES = ('vs_logo', 'pill_vs', 'preban_title', 'preban_time', 'pill_preban', 'rank_silver', 'rank_master', 'rank_placement')
 RANKS = ('silver', 'master', 'placement')
@@ -49,11 +49,12 @@ class Frame:
     def __init__(self, img):
         self.h, self.w = img.shape[:2]
         self.scale = self.h / REF_H
+        self.bar = side_bar(self.w, self.h)
 
     def x(self, x, anchor):
-        if anchor == 'l':
-            return x * self.scale
-        return self.w - (REF_W - x) * self.scale if anchor == 'r' else self.w / 2 + (x - REF_W / 2) * self.scale
+        if anchor == 'c':
+            return self.w / 2 + (x - REF_W / 2) * self.scale
+        return self.bar + x * self.scale if anchor == 'l' else self.w - self.bar - (REF_W - x) * self.scale
 
     def box(self, x0, x1, anchor, y0, y1):
         return (slice(round(y0 * self.scale), round(y1 * self.scale)),

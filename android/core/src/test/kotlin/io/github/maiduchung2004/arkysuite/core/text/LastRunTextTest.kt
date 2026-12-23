@@ -12,6 +12,13 @@ class LastRunTextTest {
         assertEquals(listOf("400", "1,200", "2,760,000", "5", "2", "0", "41", "48"), bright(text))
     }
 
+    @Test fun aMinusBelongsToItsNumber() {
+        fun numbers(text: String) = LastRunText.numbers(text).map { text.substring(it) }
+        assertEquals(listOf("4", "-12"), numbers("4 battles · Morale -12"))
+        assertEquals(listOf("4", "8"), numbers("4-8"))
+        assertEquals(listOf("4"), numbers("4 battles · Morale —"))
+    }
+
     @Test fun reasonAloneOnTheLastLineStaysPlain() {
         assertEquals(listOf("12", "24"), bright("12m 24s\nReached 120 refreshes."))
         assertEquals(emptyList(), bright("Reached 120 refreshes."))

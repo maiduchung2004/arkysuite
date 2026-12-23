@@ -41,8 +41,8 @@ TILE_PAD = (12, 8, 12, 8)
 INSET = 12
 ICON_TINT = 0.18
 ICON_TINT_HOVER = 0.28
-LEFT_COL = 280
-COL_GAP = 32
+LEFT_COL = 296
+COL_GAP = 16
 ADV_FIELD_W = 120
 LINK_GAP = 12
 STATUS_DOT = '● '
@@ -742,7 +742,7 @@ class Skin:
         s.layout('Vertical.TScrollbar', [('Vertical.Scrollbar.trough', {'sticky': 'ns', 'children': [
             ('Thin.thumb', {'expand': '1', 'sticky': 'nswe'})]})])
         s.element_create('Run.trough', 'image', im['pbar_trough'], border=(px(3), 0), sticky='ew')
-        s.element_create('Run.pbar', 'image', im['pbar'], border=(px(3), 0), sticky='nsw')
+        s.element_create('Run.pbar', 'image', im['pbar'], border=(px(3), 0), sticky='nswe')
         s.layout('Run.Horizontal.TProgressbar', [('Run.trough', {'sticky': 'ew', 'children': [
             ('Run.pbar', {'side': 'left', 'sticky': 'ns'})]})])
         s.element_create('Underline.tab', 'image', im['tab'], ('selected', im['tab_selected']),

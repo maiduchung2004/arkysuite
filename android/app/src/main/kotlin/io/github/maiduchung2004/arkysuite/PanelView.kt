@@ -82,9 +82,9 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val forgeMissions = TextView(ctx)
     private val forgeRequests = TextView(ctx)
     private val forgeChallenges = TextView(ctx)
-    private val battleBox = LinearLayout(ctx)
-    private val battleRuns = TextView(ctx)
-    private val battleLeif = TextView(ctx)
+    private val pairBox = LinearLayout(ctx)
+    private val pairFirst = TextView(ctx)
+    private val pairSecond = TextView(ctx)
     private var currentTool = Tool.SECRET_SHOP
     private var compactStacked = false
 
@@ -102,9 +102,9 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private val compactForge = LinearLayout(ctx)
     private val compactForgeDot = View(ctx)
     private val compactForgeLines = listOf(TextView(ctx), TextView(ctx), TextView(ctx))
-    private val compactBattle = LinearLayout(ctx)
-    private val compactBattleDot = View(ctx)
-    private val compactBattleLine = TextView(ctx)
+    private val compactPair = LinearLayout(ctx)
+    private val compactPairDot = View(ctx)
+    private val compactPairLine = TextView(ctx)
     private val compactStop = button(R.string.btn_stop, color(R.color.stop_red), touchInset = false)
 
     private val bubble = TextView(ctx)
@@ -291,14 +291,14 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         }
         full.addView(forgeBox)
 
-        battleBox.orientation = LinearLayout.VERTICAL
-        battleBox.setPadding(0, dp(5f), 0, dp(7f))
-        battleBox.visibility = GONE
+        pairBox.orientation = LinearLayout.VERTICAL
+        pairBox.setPadding(0, dp(5f), 0, dp(7f))
+        pairBox.visibility = GONE
         val bRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        bRow.addView(textTile(battleRuns), tileLp(false))
-        bRow.addView(textTile(battleLeif), tileLp(true))
-        battleBox.addView(bRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        full.addView(battleBox)
+        bRow.addView(textTile(pairFirst), tileLp(false))
+        bRow.addView(textTile(pairSecond), tileLp(true))
+        pairBox.addView(bRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        full.addView(pairBox)
 
         planRow.orientation = LinearLayout.HORIZONTAL
         planRow.gravity = Gravity.CENTER_VERTICAL
@@ -412,19 +412,19 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         }
         compactTextCol.addView(compactForge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        compactBattle.orientation = LinearLayout.HORIZONTAL
-        compactBattle.gravity = Gravity.CENTER_VERTICAL
-        compactBattle.visibility = GONE
-        dot(compactBattleDot, dp(7f))
-        compactBattleLine.setTextColor(color(R.color.panel_text))
-        compactBattleLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        compactBattleLine.typeface = Typeface.DEFAULT_BOLD
-        compactBattleLine.maxLines = 1
-        compactBattleLine.isSingleLine = true
-        compactBattleLine.ellipsize = TextUtils.TruncateAt.END
-        compactBattle.addView(compactBattleDot)
-        compactBattle.addView(compactBattleLine)
-        compactTextCol.addView(compactBattle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        compactPair.orientation = LinearLayout.HORIZONTAL
+        compactPair.gravity = Gravity.CENTER_VERTICAL
+        compactPair.visibility = GONE
+        dot(compactPairDot, dp(7f))
+        compactPairLine.setTextColor(color(R.color.panel_text))
+        compactPairLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        compactPairLine.typeface = Typeface.DEFAULT_BOLD
+        compactPairLine.maxLines = 1
+        compactPairLine.isSingleLine = true
+        compactPairLine.ellipsize = TextUtils.TruncateAt.END
+        compactPair.addView(compactPairDot)
+        compactPair.addView(compactPairLine)
+        compactTextCol.addView(compactPair, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         compactStop.minHeight = dp(30f)
         compactStop.maxLines = 1
@@ -551,7 +551,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     fun fitCompact(maxW: Int, maxH: Int) {
         if (currentTool == Tool.IDLE_FORGE) { fitForgeCompact(maxW, maxH); return }
-        if (currentTool == Tool.REPEAT_BATTLE) { fitBattleCompact(maxW, maxH); return }
+        if (currentTool == Tool.REPEAT_BATTLE) { fitPairCompact(maxW, maxH); return }
+        if (currentTool == Tool.LABYRINTH) { fitLabyrinthCompact(maxW, maxH); return }
         var sp = 11f
         while (sp >= 8.5f) {
             compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
@@ -598,12 +599,12 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         for ((i, tv) in compactForgeLines.withIndex()) tv.text = shown[i]
     }
 
-    private fun fitBattleCompact(maxW: Int, maxH: Int) {
+    private fun fitPairCompact(maxW: Int, maxH: Int) {
         fit@ for (stacked in listOf(false, true)) {
             setCompactStacked(stacked)
             var sp = 11f
             while (sp >= 8f) {
-                compactBattleLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactPairLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
                 compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
                 compactStop.minHeight = if (stacked) 0 else minOf(dp(30f), (maxH * 0.72f).toInt())
                 if (stacked) compactStop.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
@@ -615,6 +616,22 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             }
         }
     }
+
+    private fun fitLabyrinthCompact(maxW: Int, maxH: Int) {
+        val shown = compactPairLine.text
+        compactPairLine.text = pairLine(context.getString(R.string.laby_tile_battles, WIDE_BATTLES),
+            context.getString(R.string.laby_tile_morale, WIDE_MORALE))
+        setPairWidth(ViewGroup.LayoutParams.WRAP_CONTENT)
+        fitPairCompact(maxW, maxH)
+        setPairWidth(compactPair.measuredWidth)
+        compactPairLine.text = shown
+    }
+
+    private fun setPairWidth(w: Int) {
+        compactPair.layoutParams = (compactPair.layoutParams as LinearLayout.LayoutParams).apply { width = w }
+    }
+
+    private fun pairLine(first: String, second: String) = "$first · $second"
 
     fun fitBubble(maxPx: Int) {
         val size = minOf(dp(48f), maxPx).coerceAtLeast(1)
@@ -652,7 +669,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         (statusDot.background as GradientDrawable).setColor(c)
         (compactDot.background as GradientDrawable).setColor(c)
         (compactForgeDot.background as GradientDrawable).setColor(c)
-        (compactBattleDot.background as GradientDrawable).setColor(c)
+        (compactPairDot.background as GradientDrawable).setColor(c)
     }
 
     fun setStatus(text: String) { statusText.text = text }
@@ -676,7 +693,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     fun clearCounters() {
         countersBox.visibility = GONE
         forgeBox.visibility = GONE
-        battleBox.visibility = GONE
+        pairBox.visibility = GONE
     }
 
     fun setTool(tool: Tool) {
@@ -685,14 +702,18 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             Tool.SECRET_SHOP -> R.string.panel_title
             Tool.IDLE_FORGE -> R.string.panel_title_forge
             Tool.REPEAT_BATTLE -> R.string.panel_title_battle
+            Tool.LABYRINTH -> R.string.panel_title_labyrinth
+            Tool.DRAFT_HELPER -> tool.nameRes
         })
+        val hasPair = tool == Tool.REPEAT_BATTLE || tool == Tool.LABYRINTH
         compactTopRow.visibility = if (tool == Tool.SECRET_SHOP) VISIBLE else GONE
         compactBotRow.visibility = if (tool == Tool.SECRET_SHOP) VISIBLE else GONE
         compactForge.visibility = if (tool == Tool.IDLE_FORGE) VISIBLE else GONE
-        compactBattle.visibility = if (tool == Tool.REPEAT_BATTLE) VISIBLE else GONE
+        compactPair.visibility = if (hasPair) VISIBLE else GONE
         if (tool != Tool.SECRET_SHOP) countersBox.visibility = GONE
         if (tool != Tool.IDLE_FORGE) forgeBox.visibility = GONE
-        if (tool != Tool.REPEAT_BATTLE) battleBox.visibility = GONE
+        if (!hasPair) pairBox.visibility = GONE
+        setPairWidth(ViewGroup.LayoutParams.WRAP_CONTENT)
         if (tool != Tool.IDLE_FORGE) {
             fitBubble(dp(48f))
             setCompactStacked(false)
@@ -703,14 +724,17 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         }
     }
 
-    fun setBattleCounters(runs: String, leif: String) {
-        val c = context
-        val runsText = c.getString(R.string.battle_tile_runs, runs)
-        val leifText = c.getString(R.string.battle_tile_leif, leif)
-        battleRuns.text = runsText
-        battleLeif.text = leifText
-        compactBattleLine.text = "$runsText · $leifText"
-        battleBox.visibility = VISIBLE
+    fun setBattleCounters(runs: String, leif: String) =
+        setPairCounters(context.getString(R.string.battle_tile_runs, runs), context.getString(R.string.battle_tile_leif, leif))
+
+    fun setLabyrinthCounters(battles: String, morale: String) =
+        setPairCounters(context.getString(R.string.laby_tile_battles, battles), context.getString(R.string.laby_tile_morale, morale))
+
+    private fun setPairCounters(first: String, second: String) {
+        pairFirst.text = first
+        pairSecond.text = second
+        compactPairLine.text = pairLine(first, second)
+        pairBox.visibility = VISIBLE
         planRow.visibility = GONE
     }
 
@@ -774,14 +798,14 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         }
         plan.text = capText ?: ""
         planRow.visibility = if (countersBox.isVisible || forgeBox.isVisible ||
-            battleBox.isVisible || (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
+            pairBox.isVisible || (items.isEmpty() && capText.isNullOrEmpty())) GONE else VISIBLE
     }
 
     fun setPlanText(text: String) {
         planIcons.removeAllViews()
         plan.text = text
         planRow.visibility = if (countersBox.isVisible || forgeBox.isVisible ||
-            battleBox.isVisible) GONE else VISIBLE
+            pairBox.isVisible) GONE else VISIBLE
     }
 
     fun setButtons(running: Boolean, startOk: Boolean) {
@@ -797,5 +821,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private companion object {
         const val RIPPLE = 0x40FFFFFF
         const val CLOSE_TOUCH_DP = 44f
+        const val WIDE_BATTLES = "99"
+        const val WIDE_MORALE = "-50"
     }
 }

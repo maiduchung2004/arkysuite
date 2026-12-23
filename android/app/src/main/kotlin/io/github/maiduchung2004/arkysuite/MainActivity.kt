@@ -76,9 +76,13 @@ import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.RunResult
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthBot
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthSettings
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthStats
 import io.github.maiduchung2004.arkysuite.core.text.LastRunText
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import java.io.File
@@ -94,7 +98,7 @@ object Perms {
     fun dnd(ctx: Context) = ctx.getSystemService(android.app.NotificationManager::class.java)
         ?.isNotificationPolicyAccessGranted == true
 
-    fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && a11y()
+    fun ready(ctx: Context) = risk(ctx) && overlay(ctx) && ToolRules.mayRun(Prefs.tool(ctx).needsAccessibility, a11y())
 }
 
 class MainActivity : AppCompatActivity() {
@@ -137,6 +141,10 @@ class MainActivity : AppCompatActivity() {
 
     private val autoFields = mutableListOf<AutoField>()
 
+    private val draftPages by lazy {
+        DraftPages(this, contentCol, { OverlayService.runningTool.let { it != null && it != Tool.DRAFT_HELPER } }, { startOverlay() })
+    }
+
     private var logView: TextView? = null
     private var logEmptyView: TextView? = null
     private var logLines: List<String> = emptyList()
@@ -159,7 +167,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.err_overlay_permission, Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
-            if (!TapService.connected(connection)) {
+            if (!ToolRules.mayRun(Prefs.tool(this).needsAccessibility, TapService.connected(connection))) {
                 Toast.makeText(this, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
                 return@registerForActivityResult
             }
@@ -509,7 +517,7 @@ class MainActivity : AppCompatActivity() {
         val current = Prefs.tool(this)
         val running = if (OverlayService.sessionActive) current else null
         for (group in ToolGroup.entries) {
-            val tools = Tool.entries.filter { it.group == group }
+            val tools = Tool.shown.filter { it.group == group }
             if (tools.isEmpty()) continue
             drawerCol.addView(TextView(this).apply {
                 setText(group.titleRes)
@@ -580,8 +588,13 @@ class MainActivity : AppCompatActivity() {
             drawer.closeDrawer(GravityCompat.START)
             return
         }
-        if (OverlayService.sessionActive) {
-            Toast.makeText(this, R.string.msg_tool_busy, Toast.LENGTH_SHORT).show()
+        val refusal = when {
+            OverlayService.sessionActive -> R.string.msg_tool_busy
+            OverlayService.running && tool == Tool.DRAFT_HELPER -> R.string.msg_close_panel_first
+            else -> null
+        }
+        if (refusal != null) {
+            Toast.makeText(this, refusal, Toast.LENGTH_SHORT).show()
             return
         }
         Prefs.setTool(this, tool)
@@ -599,8 +612,11 @@ class MainActivity : AppCompatActivity() {
         tabViews[Tab.SHOP]?.second?.setText(when (tool) {
             Tool.IDLE_FORGE -> R.string.tab_forge
             Tool.REPEAT_BATTLE -> R.string.tab_battle
+            Tool.LABYRINTH -> R.string.tab_laby
+            Tool.DRAFT_HELPER -> R.string.draft_tab_draft
             Tool.SECRET_SHOP -> R.string.tab_shop
         })
+        tabViews[Tab.HISTORY]?.second?.setText(if (tool == Tool.DRAFT_HELPER) R.string.draft_tab_heroes else R.string.tab_history)
         val s = Prefs.load(this)
         soundBtn.setImageResource(if (s.soundEnabled) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
         ViewCompat.setStateDescription(soundBtn, getString(if (s.soundEnabled) R.string.state_on else R.string.state_off))
@@ -801,7 +817,9 @@ class MainActivity : AppCompatActivity() {
     private fun renderPermissions() {
         val state = TapService.state(this)
         val ready = Perms.ready(this)
-        val reconnect = state == AccessibilityState.DISCONNECTED || state == AccessibilityState.UNKNOWN
+        val needsAccessibility = Prefs.tool(this).needsAccessibility
+        val reconnect = needsAccessibility &&
+            (state == AccessibilityState.DISCONNECTED || state == AccessibilityState.UNKNOWN)
         if (contentCol.isNotEmpty()) contentCol.removeViewAt(0)
 
         if (ready && !permsExpanded) {
@@ -845,13 +863,15 @@ class MainActivity : AppCompatActivity() {
             card.addView(head, Ui.matchWrap())
             permRow(card, R.string.perm_risk, Perms.risk(this), OnboardingActivity.STEP_RISK)
             permRow(card, R.string.perm_overlay, Perms.overlay(this), OnboardingActivity.STEP_OVERLAY)
-            val status = when (state) {
-                AccessibilityState.OFF -> R.string.state_a11y_off
-                AccessibilityState.CONNECTED -> R.string.state_a11y_connected
-                AccessibilityState.DISCONNECTED -> R.string.state_a11y_disconnected
-                AccessibilityState.UNKNOWN -> R.string.hint_a11y_disconnected
+            if (needsAccessibility) {
+                val status = when (state) {
+                    AccessibilityState.OFF -> R.string.state_a11y_off
+                    AccessibilityState.CONNECTED -> R.string.state_a11y_connected
+                    AccessibilityState.DISCONNECTED -> R.string.state_a11y_disconnected
+                    AccessibilityState.UNKNOWN -> R.string.hint_a11y_disconnected
+                }
+                permRow(card, R.string.perm_a11y, state == AccessibilityState.CONNECTED, OnboardingActivity.STEP_A11Y, status)
             }
-            permRow(card, R.string.perm_a11y, state == AccessibilityState.CONNECTED, OnboardingActivity.STEP_A11Y, status)
             if (reconnect) {
                 card.addView(Ui.body(this, getString(R.string.guide_a11y_reconnect)))
                 val actions = Ui.row(this)
@@ -878,6 +898,10 @@ class MainActivity : AppCompatActivity() {
     private fun renderShopTab() {
         val s = Prefs.load(this)
         renderPermissions()
+        if (Prefs.tool(this) == Tool.DRAFT_HELPER) {
+            draftPages.addDraftTab()
+            return
+        }
         val start = Ui.button(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         start.minHeight = Ui.dp(this, 52f)
         start.textSize = 16f
@@ -886,17 +910,21 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
         }
         val tool = Prefs.tool(this)
+        val route = if (tool == Tool.LABYRINTH) labyrinthRoute() else null
         val howToStart = when (tool) {
             Tool.IDLE_FORGE -> R.string.forge_hint
             Tool.REPEAT_BATTLE -> R.string.battle_hint
-            Tool.SECRET_SHOP -> null
+            Tool.LABYRINTH -> R.string.laby_hint
+            Tool.SECRET_SHOP, Tool.DRAFT_HELPER -> null
         }?.let { Ui.note(this, getString(it)) }
         val lastRun = lastRunLocalized()?.let { text -> Ui.note(this, "").also { it.text = lastRunStyled(it, text) } }
-        listOfNotNull(overlayNote, howToStart, lastRun).forEach { contentCol.addView(it, Ui.matchWrap()) }
+        listOfNotNull(overlayNote, route, howToStart, lastRun).forEach { contentCol.addView(it, Ui.matchWrap()) }
 
         when (tool) {
             Tool.IDLE_FORGE -> addForgeCards()
             Tool.REPEAT_BATTLE -> addBattleCards()
+            Tool.LABYRINTH -> addLabyrinthCards()
+            Tool.DRAFT_HELPER -> Unit
             Tool.SECRET_SHOP -> addShopCards(s)
         }
         addAdvancedCard(s)
@@ -1194,6 +1222,63 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun labyrinthRoute(): View = Ui.row(this).apply {
+        addView(Ui.body(context, getString(R.string.laby_route_scope)), Ui.weight())
+        addView(Ui.pill(context, getString(R.string.laby_wip), R.color.arky_card, R.color.arky_muted),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = Ui.dp(context, 8f) })
+    }
+
+    private fun addLabyrinthCards() {
+        val ls = Prefs.loadLabyrinth(this)
+        val campLabel = getString(R.string.opt_laby_camp)
+        val moraleField = signedField(ls.campMorale).apply { contentDescription = campLabel }
+        fun campMorale() = NumFmt.parseWhole(moraleField.text.toString(), LabyrinthSettings.CAMP_MORALE_RANGE)
+        autoField(moraleField, check = { if (campMorale() == null) getString(R.string.err_laby_camp_morale) else null }) {
+            val v = campMorale() ?: return@autoField
+            saveLabyrinthChange { it.copy(campMorale = v) }
+        }
+        val minutesField = numberField(ls.battleMinutes).apply { hint = null }
+        fun battleMinutes() = parseCount(minutesField)?.takeIf { it > 0 }
+        autoField(minutesField, check = { if (battleMinutes() == null) getString(R.string.err_battle_minutes) else null }) {
+            val v = battleMinutes() ?: return@autoField
+            saveLabyrinthChange { it.copy(battleMinutes = v) }
+        }
+        val fieldW = fitWidth(MAX_BUYS_SAMPLE, moraleField, minutesField)
+
+        val exploration = topicCard(R.string.sec_laby) {
+            Screens.helpDialog(this, R.string.title_laby_help, R.string.msg_laby_help)
+        }
+        fun enableMorale(on: Boolean) {
+            moraleField.isEnabled = on
+            Ui.dim(on, moraleField)
+            if (!on) markField(moraleField, null)
+        }
+        enableMorale(ls.camp)
+        val camp = checkBox(campLabel, ls.camp) { on ->
+            enableMorale(on)
+            saveLabyrinthChange { it.copy(camp = on) }
+        }
+        exploration.addView(Ui.row(this).apply {
+            addView(camp, Ui.alignCheckBox(context, Ui.weight()))
+            addView(moraleField, LinearLayout.LayoutParams(fieldW, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginStart = Ui.dp(context, 8f) })
+        }, Ui.matchWrap())
+
+        val limits = topicCard(R.string.sec_limits)
+        limits.addView(labeledField(getString(R.string.lbl_battle_minutes), minutesField, fieldW), Ui.matchWrap())
+
+        val options = topicCard(R.string.sec_options) {
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+        }
+        options.addView(checkBox(getString(R.string.opt_random_delay), ls.tapDelay) { on ->
+            saveLabyrinthChange { it.copy(tapDelay = on) }
+        })
+        options.addView(checkBox(getString(R.string.opt_random_offset), ls.tapOffset) { on ->
+            saveLabyrinthChange { it.copy(tapOffset = on) }
+        })
+    }
+
     private fun addForgeCards() {
         val f = Prefs.loadForge(this)
         val fs = f.settings
@@ -1403,6 +1488,12 @@ class MainActivity : AppCompatActivity() {
         if (next != prev) Prefs.saveBattle(this, next)
     }
 
+    private fun saveLabyrinthChange(change: (LabyrinthSettings) -> LabyrinthSettings) {
+        val prev = Prefs.loadLabyrinth(this)
+        val next = change(prev)
+        if (next != prev) Prefs.saveLabyrinth(this, next)
+    }
+
     private fun onStartTapped() {
         val bad = flushSettings(showErrors = true)
         if (bad != null) {
@@ -1532,6 +1623,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderHistoryTab() {
         val tool = Prefs.tool(this)
+        if (tool == Tool.DRAFT_HELPER) {
+            draftPages.addHeroesTab()
+            return
+        }
         val rows = RunFiles.readHistory(this, 20, tool)
         contentCol.addView(Ui.section(this, "${getString(R.string.sec_history)} (${rows.size})"), Ui.matchWrap())
         if (rows.isEmpty()) contentCol.addView(emptyText(getString(R.string.hist_empty)), Ui.matchWrap())
@@ -1566,6 +1661,8 @@ class MainActivity : AppCompatActivity() {
             StopReason.FORGE_NO_EFFECT -> R.string.hist_forge_no_effect
             StopReason.FORGE_POPUP_STUCK -> R.string.hist_forge_popup_stuck
             StopReason.FORGE_SELL_NOT_LESS -> R.string.hist_forge_sell_not_less
+            StopReason.LABY_STUCK -> R.string.hist_forge_no_effect
+            StopReason.LABY_ROUTE -> R.string.hist_laby_route
             else -> 0
         }
         val args = when (rs) {
@@ -1576,6 +1673,14 @@ class MainActivity : AppCompatActivity() {
             StopReason.FORGE_CHALLENGE_LOST_STREAK -> listOf(IdleForgeBot.LOSS_STREAK_MAX.toString())
             StopReason.FORGE_FEVER_IGNORED_TIRED -> listOf(IdleForgeBot.FEVER_TIRED_MISSES.toString())
             StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(IdleForgeBot.MAX_TAP_TRIES.toString())
+            StopReason.LABY_DONE -> listOf(r["laby_battles"].orEmpty().ifBlank { "0" }, lastMorale(r))
+            StopReason.LABY_ENTRY_TIMEOUT -> listOf(LabyrinthBot.seconds(LabyrinthBot.ENTRY_TIMEOUT))
+            StopReason.LABY_ASSIGN_TIMEOUT -> listOf(LabyrinthBot.seconds(LabyrinthBot.AUTO_ASSIGN_WAIT))
+            StopReason.LABY_NO_JUNCTION, StopReason.LABY_JUNCTION_UNSETTLED, StopReason.LABY_TARGET_MOVING ->
+                listOf(LabyrinthBot.seconds(LabyrinthBot.EXPLORE_STUCK))
+            StopReason.LABY_CAMP_NO_TALK, StopReason.LABY_STATIC -> listOf(LabyrinthBot.seconds(LabyrinthBot.STATIC_LIMIT))
+            StopReason.LABY_UNKNOWN_SCREEN -> listOf(LabyrinthBot.seconds(LabyrinthBot.UNKNOWN_LIMIT))
+            StopReason.LABY_CONNECTION -> listOf(LabyrinthBot.seconds(LabyrinthBot.CONNECTION_WAIT))
             else -> emptyList()
         }
         val text = runCatching {
@@ -1584,6 +1689,8 @@ class MainActivity : AppCompatActivity() {
         }.getOrDefault(reasonKey)
         return text to RunResult.of(rs)
     }
+
+    private fun lastMorale(r: Map<String, String>): String = r["laby_morale"].orEmpty().ifBlank { LabyrinthStats.NO_DATA }
 
     private fun runDuration(r: Map<String, String>): String {
         val raw = r["minutes"] ?: return "-"
@@ -1630,6 +1737,8 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.summary_challenge_mission_request, n("challenges"), n("challenge_fails"),
                     n("missions"), n("requests")))
             Tool.REPEAT_BATTLE -> listOf(getString(R.string.summary_runs_leif, n("battle_runs"), n("battle_leif")))
+            Tool.LABYRINTH -> listOf(getString(R.string.summary_laby, n("laby_battles"), lastMorale(r)))
+            Tool.DRAFT_HELPER -> return null
             Tool.SECRET_SHOP -> listOf(
                 getString(R.string.summary_refreshes_skystone_gold, n("refreshes"), n("skystone_spent"), n("gold_spent")),
                 getString(R.string.summary_covenant_mystic_friendship, n("covenant"), n("mystic"), n("friendship")))
@@ -1656,6 +1765,8 @@ class MainActivity : AppCompatActivity() {
             Tool.IDLE_FORGE -> getString(R.string.hist_row_forge, n("sold"), n("upgrades"), n("fevers"), n("challenges"),
                 n("missions"), n("requests"))
             Tool.REPEAT_BATTLE -> getString(R.string.hist_row_battle, n("battle_runs"), n("battle_leif"))
+            Tool.LABYRINTH -> getString(R.string.hist_row_laby, n("laby_battles"), lastMorale(r))
+            Tool.DRAFT_HELPER -> ""
             Tool.SECRET_SHOP -> getString(R.string.hist_row, n("refreshes"), n("skystone_spent"), n("covenant"),
                 n("mystic"), n("friendship"))
         }
@@ -1698,6 +1809,12 @@ class MainActivity : AppCompatActivity() {
         maxLines = 1
         setHorizontallyScrolling(true)
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
+    }
+
+    private fun signedField(value: Int): EditText = numberField(0).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+        hint = null
+        setText(NumFmt.number(value.toLong()))
     }
 
     private fun enableLimitField(f: EditText, on: Boolean) {

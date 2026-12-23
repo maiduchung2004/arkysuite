@@ -65,8 +65,8 @@ class AppScreensTest {
     @Test
     fun tapHelpSitsAfterOptionsHeading() {
         val main = source("MainActivity.kt")
-        assertEquals(3, Regex("""topicCard\(R\.string\.sec_options\) \{""").findAll(main).count(),
-            "Secret Shop, Auto Repeat Battle and Idle Forge: the Options heading carries the tap help \"i\"")
+        assertEquals(4, Regex("""topicCard\(R\.string\.sec_options\) \{""").findAll(main).count(),
+            "Secret Shop, Auto Repeat Battle, Auto Labyrinth and Idle Forge: the Options heading carries the tap help \"i\"")
         assertFalse(Regex("""withInfo\(checkBox\(getString\(R\.string\.opt_random_offset\)""").containsMatchIn(main),
             "the \"i\" is still after Random tap offset")
         assertFalse(Regex("""topicCard\(R\.string\.sec_options\)(?! \{)""").containsMatchIn(main),
@@ -82,6 +82,7 @@ class AppScreensTest {
         val topics = mapOf(
             "addShopCards" to listOf("box_items", "sec_limits", "sec_options"),
             "addBattleCards" to listOf("sec_modes", "sec_limits", "sec_options"),
+            "addLabyrinthCards" to listOf("sec_laby", "sec_limits", "sec_options"),
             "addForgeCards" to listOf("sec_tasks", "sec_limits", "sec_options"),
         )
         for ((name, want) in topics) {

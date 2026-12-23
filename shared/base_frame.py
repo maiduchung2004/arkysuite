@@ -6,3 +6,4 @@ Chỉ đổi số ở đây (bản Android: ShopLayout.PC_W / PC_H); không vi�
 cỡ hay gặp: 1280x720 (x3/4), 1440x810 (x2/3), 1920x1080 (x1/2), điện thoại 2400x1080 -> 1200x540.
 """
 BASE_W, BASE_H = 960, 540
+MAX_CONTENT_W = 1184

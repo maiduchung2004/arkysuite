@@ -9,9 +9,8 @@ import _common
 
 sys.path.append(os.path.join(os.path.dirname(_common.TOOL), 'tests'))
 from fakes import look_checks  # noqa: E402
+from ui_style import COL_GAP  # noqa: E402
 import app  # noqa: E402
-
-COLUMN_GAP = 28
 
 
 def show_run(a):
@@ -28,7 +27,7 @@ def main():
     root.attributes('-alpha', 0.01)
     a = app.App(root)
     try:
-        results = look_checks(a, COLUMN_GAP, lambda: show_run(a))
+        results = look_checks(a, a.skin.px(COL_GAP), lambda: show_run(a))
     finally:
         a.bot, a.state = None, 'idle'
         root.destroy()

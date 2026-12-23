@@ -434,6 +434,30 @@ class BattleBot(
         return vision.screen(grab())
     }
 
+    private fun tapBattleAuto(point: Pair<Int, Int>): Boolean {
+        waitPointer()
+        val touchedAt = io.touch.lastUserTouchMs()
+        return battleAutoStaysOff() && click(
+            point,
+            { im -> io.touch.lastUserTouchMs() == touchedAt && vision.battleAutoOffPoint(im) != null },
+            "AUTO",
+            strict = false,
+            spread = BattleLayout.BATTLE_AUTO_SPREAD,
+        )
+    }
+
+    private fun battleAutoStaysOff(): Boolean {
+        val since = now()
+        var looks = 0
+        while (looks < BattleLayout.BATTLE_AUTO_STILL_LOOKS || now() - since < BattleLayout.BATTLE_AUTO_STILL_MS) {
+            if (vision.battleAutoOffPoint(grab()) == null) return false
+            looks++
+            val gap = BattleLayout.BATTLE_AUTO_STILL_GAP_MS
+            nap(random.nextLong(gap.first, gap.last + 1))
+        }
+        return true
+    }
+
     private fun selectNextStage(img: Img): Boolean {
         val l = BattleLayout.forWidth(img.width)
         val before = vision.stageTitleGray(img)
@@ -715,22 +739,14 @@ class BattleBot(
                     if (autoPt != null) {
                         battleAutoStreak++
                         if (battleAutoStreak >= 2) {
-                            if (click(
-                                    autoPt,
-                                    { im -> vision.battleAutoOffPoint(im) != null },
-                                    "AUTO",
-                                    strict = false,
-                                    spread = BattleLayout.BATTLE_AUTO_SPREAD,
-                                )) {
-                                log("log_battle_auto_on")
-                            }
+                            if (tapBattleAuto(autoPt)) log("log_battle_auto_on")
                             battleAutoStreak = 0
                         }
                     } else {
                         battleAutoStreak = 0
                     }
                 }
-                if (inBattle && settings.battleMinutes > 0 && now() - battleStarted > settings.battleMinutes * 60_000L) {
+                if (inBattle && settings.battleMinutes > 0 && now() - battleStarted - shiftMs > settings.battleMinutes * 60_000L) {
                     throw fail(StopReason.BATTLE_TIMEOUT, "battle_timeout", img)
                 }
             }

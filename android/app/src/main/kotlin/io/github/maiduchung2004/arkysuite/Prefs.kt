@@ -10,10 +10,13 @@ import io.github.maiduchung2004.arkysuite.core.battle.clamped
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.bot.SettingsMigration
+import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.forgeSellAtAfterUpgrade
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthSettings
+import io.github.maiduchung2004.arkysuite.core.labyrinth.clamped
 
 object Prefs {
     const val FILE = "settings"
@@ -94,6 +97,12 @@ object Prefs {
     const val BATTLE_TAP_DELAY = "battle_tap_delay"
     const val BATTLE_TAP_OFFSET = "battle_tap_offset"
 
+    const val LABY_CAMP = "laby_camp"
+    const val LABY_CAMP_MORALE = "laby_camp_morale"
+    const val LABY_BATTLE_MINUTES = "laby_battle_minutes"
+    const val LABY_TAP_DELAY = "laby_tap_delay"
+    const val LABY_TAP_OFFSET = "laby_tap_offset"
+
     fun lastGamePackage(ctx: Context): String? = sp(ctx).getString(LAST_GAME_PACKAGE, null)
 
     fun setLastGamePackage(ctx: Context, pkg: String) {
@@ -102,7 +111,8 @@ object Prefs {
 
     fun sp(ctx: Context): SharedPreferences = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun tool(ctx: Context): Tool = Tool.of(sp(ctx).getString(TOOL, null))
+    fun tool(ctx: Context): Tool =
+        ToolRules.openTool(Tool.of(sp(ctx).getString(TOOL, null)), Tool.shown, Tool.SECRET_SHOP)
 
     fun setTool(ctx: Context, t: Tool) {
         sp(ctx).edit { putString(TOOL, t.key) }
@@ -196,6 +206,29 @@ object Prefs {
             putBoolean(BATTLE_AUTO_ON, b.autoOn)
             putBoolean(BATTLE_TAP_DELAY, b.tapDelay)
             putBoolean(BATTLE_TAP_OFFSET, b.tapOffset)
+        }
+    }
+
+    fun loadLabyrinth(ctx: Context): LabyrinthSettings {
+        val p = sp(ctx)
+        val d = LabyrinthSettings()
+        return LabyrinthSettings(
+            camp = p.getBoolean(LABY_CAMP, d.camp),
+            campMorale = p.getInt(LABY_CAMP_MORALE, d.campMorale),
+            battleMinutes = p.getInt(LABY_BATTLE_MINUTES, d.battleMinutes),
+            tapDelay = p.getBoolean(LABY_TAP_DELAY, d.tapDelay),
+            tapOffset = p.getBoolean(LABY_TAP_OFFSET, d.tapOffset),
+        ).clamped()
+    }
+
+    fun saveLabyrinth(ctx: Context, settings: LabyrinthSettings) {
+        val l = settings.clamped()
+        sp(ctx).edit {
+            putBoolean(LABY_CAMP, l.camp)
+            putInt(LABY_CAMP_MORALE, l.campMorale)
+            putInt(LABY_BATTLE_MINUTES, l.battleMinutes)
+            putBoolean(LABY_TAP_DELAY, l.tapDelay)
+            putBoolean(LABY_TAP_OFFSET, l.tapOffset)
         }
     }
 

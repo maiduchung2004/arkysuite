@@ -2,13 +2,16 @@ package io.github.maiduchung2004.arkysuite.core.bot
 
 import io.github.maiduchung2004.arkysuite.core.battle.BattleStats
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthStats
+import java.util.Locale
 
 object HistoryCsv {
     const val MAX_ROWS = 500
     const val HEADER_V1 =
         "started,minutes,refreshes,skystone_spent,gold_spent,covenant,mystic,friendship,stop_reason,unverified"
     const val HEADER =
-        HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests,battle_runs,battle_leif"
+        HEADER_V1 + ",tool,sold,upgrades,fevers,challenges,challenge_fails,missions,requests,battle_runs,battle_leif" +
+            ",laby_battles,laby_morale"
 
     data class AppendResult(val rewrite: Boolean, val content: String)
 
@@ -24,7 +27,7 @@ object HistoryCsv {
             s.bought[Item.FRIENDSHIP] ?: 0,
             reasonKey,
             s.unverified,
-        ).joinToString(",") + "," + toolKey + ",,,,,,,,,"
+        ).joinToString(",") + "," + toolKey + ",,,,,,,,,,,"
 
     fun formatForgeRow(runId: String, minutes: String, s: ForgeStats, reasonKey: String, toolKey: String): String =
         listOf(
@@ -46,6 +49,8 @@ object HistoryCsv {
             s.challengeFails,
             s.missions,
             s.requests,
+            "",
+            "",
             "",
             "",
         ).joinToString(",")
@@ -72,6 +77,34 @@ object HistoryCsv {
             "",
             s.runs,
             s.leif,
+            "",
+            "",
+        ).joinToString(",")
+
+    fun formatLabyrinthRow(runId: String, s: LabyrinthStats, reasonKey: String, toolKey: String): String =
+        listOf(
+            runId,
+            String.format(Locale.US, "%.1f", s.minutes),
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            reasonKey,
+            "",
+            toolKey,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            s.battles,
+            s.morale ?: "",
         ).joinToString(",")
 
     fun planAppend(existingNonBlankLines: List<String>, row: String, maxRows: Int = MAX_ROWS): AppendResult =

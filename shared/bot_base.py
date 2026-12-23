@@ -7,6 +7,7 @@ import shutil
 import time
 
 import cv2
+import numpy as np
 
 
 def template_best(img, tmpl, region):
@@ -38,6 +39,47 @@ class VisionMixin:
     def _bright_match(self, img, name, region):
         score, bright = self._mark(img, name, region)
         return score >= self.SCREEN_THRESHOLD and bright > self.COVERED_BRIGHT
+
+
+class WhiteIcon:
+    """Biểu tượng nét trắng đè lên cảnh game: so hình nét, bất kể cảnh phía sau sáng hay tối, nét có lệch nửa điểm ảnh."""
+    STROKE_KERNEL = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    STROKE_WHITE = 200
+    MIN_HEADROOM = 40
+    GREY = 150
+    GREY_TO_WHITE = 80
+
+    def __init__(self, tmpl):
+        self.shape = tmpl.shape[:2]
+        levels = np.pad(tmpl.min(axis=2).astype(np.int32), ((0, 1), (0, 1)), 'edge')
+        self.half_steps = [self._half_step(levels, right, down) for down in (0, 1) for right in (0, 1)]
+
+    @classmethod
+    def _half_step(cls, levels, right, down):
+        h, w = levels.shape
+        parts = [levels[y:y + h - 1, x:x + w - 1] for y in range(down + 1) for x in range(right + 1)]
+        moved = ((sum(parts) + len(parts) // 2) // len(parts)).astype(np.uint8)
+        on_stroke = moved > cls.STROKE_WHITE
+        return cls._strokes(moved), on_stroke, float(np.median(moved[on_stroke]))
+
+    @classmethod
+    def _strokes(cls, levels):
+        behind = cv2.morphologyEx(levels, cv2.MORPH_OPEN, cls.STROKE_KERNEL).astype(np.int32)
+        levels = levels.astype(np.int32)
+        over_behind = (levels - behind) * 255 // np.maximum(255 - behind, cls.MIN_HEADROOM)
+        near_white = np.clip(levels - cls.GREY, 0, cls.GREY_TO_WHITE) * 255 // cls.GREY_TO_WHITE
+        return np.minimum(over_behind, near_white).astype(np.uint8)
+
+    def locate(self, img, region):
+        """(độ khớp hình nét, độ trắng của nét so với ảnh mẫu, tâm chỗ khớp)."""
+        x0, y0, x1, y1 = region
+        h, w = self.shape
+        levels = img[y0:y1, x0:x1].min(axis=2)
+        strokes, whole = self._strokes(levels), (0, 0, x1 - x0, y1 - y0)
+        looks = [(*template_best(strokes, tmpl, whole), on_stroke, level) for tmpl, on_stroke, level in self.half_steps]
+        score, (x, y), on_stroke, level = max(looks, key=lambda look: look[0])
+        white = np.median(levels[y:y + h, x:x + w][on_stroke]) / level
+        return score, float(white), (x + x0 + w // 2, y + y0 + h // 2)
 
 
 class DiagBuffer:

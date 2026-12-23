@@ -18,17 +18,19 @@ object SoundAlert {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
-    fun play(ctx: Context, isError: Boolean) {
+    fun play(ctx: Context, isError: Boolean) = play(ctx, if (isError) R.raw.error else R.raw.done) { tone(isError) }
+
+    fun play(ctx: Context, sound: Int, instead: () -> Unit = {}) {
         val app = ctx.applicationContext
         val mp = runCatching {
             val session = app.getSystemService(AudioManager::class.java).generateAudioSessionId()
-            MediaPlayer.create(app, if (isError) R.raw.error else R.raw.done, attrs, session)
+            MediaPlayer.create(app, sound, attrs, session)
         }.getOrNull()
-        if (mp == null) { tone(isError); return }
+        if (mp == null) { instead(); return }
         playing.add(mp)
         mp.setOnCompletionListener { release(it) }
         mp.setOnErrorListener { p, _, _ -> release(p); true }
-        runCatching { mp.start() }.onFailure { release(mp); tone(isError) }
+        runCatching { mp.start() }.onFailure { release(mp); instead() }
     }
 
     private fun release(mp: MediaPlayer) {

@@ -9,6 +9,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.Match
 import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
+import io.github.maiduchung2004.arkysuite.core.vision.WhiteIcon
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -55,6 +56,7 @@ interface BattleVision {
 
 class RealBattleVision(val assets: BattleAssets) : BattleVision {
     private val tmplMean = HashMap<String, Double>()
+    private val battleAutoIcon by lazy { WhiteIcon(assets["battle_auto_off"]) }
 
     private fun tmean(name: String): Double = synchronized(tmplMean) {
         tmplMean.getOrPut(name) { assets[name].mean() }
@@ -349,10 +351,8 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
 
     override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? {
         val l = BattleLayout.forWidth(img.width)
-        val (score, bright, m) = locate(img, "battle_auto_off", l.shiftR(BattleLayout.BATTLE_AUTO_REGION))
-        if (score < BattleLayout.BATTLE_AUTO_THRESHOLD || bright <= BattleLayout.COVERED_BRIGHT) return null
-        val t = assets["battle_auto_off"]
-        return Pair(m.x + t.width / 2, m.y + t.height / 2)
+        val icon = battleAutoIcon.find(img, l.shiftR(BattleLayout.BATTLE_AUTO_REGION))
+        return icon.center.takeIf { icon.score >= BattleLayout.BATTLE_AUTO_THRESHOLD && icon.white > BattleLayout.BATTLE_AUTO_WHITE }
     }
 
     override fun isEnergyPopup(img: Img): Boolean {

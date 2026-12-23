@@ -28,7 +28,7 @@ ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")
 TEXTS = {
     'src_steam': {'vi': 'Steam', 'en': 'Steam'},
     'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
-    'emu_choose': {'vi': 'Chọn giả lập', 'en': 'Choose emulator'},
+    'emu_choose': {'vi': 'Chọn giả lập', 'en': 'Emulator'},
     'emu_auto': {'vi': 'Tự động', 'en': 'Automatic'},
     'emu_choice_offline': {'vi': '{name} (chưa kết nối)', 'en': '{name} (not connected)'},
     'emu_preferred_missing': {'vi': 'Máy đã chọn chưa kết nối', 'en': 'Selected emulator is not connected'},

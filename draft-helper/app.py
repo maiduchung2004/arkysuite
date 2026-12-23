@@ -55,6 +55,7 @@ import advisor
 import art
 import doubts
 import error_reports
+import gamewin
 import i18n
 import mask
 import record
@@ -100,9 +101,11 @@ AUTO_DAYS, ART_DAYS, RESUME_DAYS, STALE_DAYS = 3, 1, 7, 7
 AUTO_FIRST, AUTO_NEXT = 60_000, 1_800_000
 STAGES = {'my_turn': 'accent', 'opp_turn': 'muted', 'ban': 'warn', 'ready': 'ok'}
 STATUS = {'loading': 'muted', 'idle': 'muted', 'no_game': 'muted', 'hidden': 'warn', 'bad_size': 'warn', 'ok': 'ok', 'video': 'accent', 'ended': 'muted',
-          'error': 'bad', 'emu_wait': 'muted', 'emu_adb_off': 'warn'}
+          'error': 'bad', 'emu_wait': 'muted', 'emu_adb_off': 'warn', 'iphone_wait': 'muted', 'iphone_setup': 'warn'}
 PLAYERS = {300: 15, 1000: 40, 2000: 80}
-SOURCES = ('steam', 'emulator')
+SOURCES = gamewin.source_names()
+FIRST_STATUS = {'steam': 'no_game', 'emulator': 'emu_wait', 'iphone': 'iphone_wait'}
+DRAFT_FOLDER_END = {'iphone': '-iphone'}
 TABS = ('draft', 'heroes', 'speed', 'record', 'data')
 TITLE_STYLES = {'opp_pick': 'Opp.Section.TLabel', 'ban': 'Ban.Section.TLabel'}
 HELP = (('col_picked', 'tip_col_picked'), ('col_banned', 'tip_col_banned'), ('col_win', 'tip_col_win'), ('col_ban_risk', 'tip_col_ban_risk'),
@@ -205,7 +208,7 @@ class Watcher(threading.Thread):
 
     def __init__(self, out, post, video=None, speed=1.0, source='steam', looks=watch.LOOKS, ask_pictures=True):
         super().__init__(daemon=True)
-        self.looks, self.ask_pictures = looks, ask_pictures and not video
+        self.looks, self.ask_pictures = looks, ask_pictures and not video and source != 'iphone'
         self.out, self.post, self.video, self.speed = out, post, video, speed
         self.source = source
         self.rec, self.stopping = None, threading.Event()
@@ -441,7 +444,8 @@ class App:
         i18n.set_language(self.cfg['language'] or i18n.detect())
         self._texts = []
         self.msgs = queue.Queue()
-        self.make_watcher = lambda: Watcher(out, self.post, video, speed, self.cfg['source'], self.looks_path, self.cfg['ask_pictures'])
+        self.make_watcher = lambda: Watcher(out + DRAFT_FOLDER_END.get(self.cfg['source'], ''), self.post, video, speed, self.cfg['source'],
+                                            self.looks_path, self.cfg['ask_pictures'])
         self.restart_pending = False
         self.watcher, self.updater, self.picker, self.hero_win, self.help_win = None, None, None, None, None
         self.kind, self.time_shown = None, ('', False)
@@ -597,7 +601,7 @@ class App:
             return
         self.cfg['source'] = source
         self.save_cfg()
-        self.status = ('emu_wait' if source == 'emulator' else 'no_game', None)
+        self.status = (FIRST_STATUS[source], None)
         if self.watcher:
             self.start_watcher()
         self.render()
@@ -1562,7 +1566,7 @@ class App:
                 and self.art_checked_draft is not d and not self.art_busy and not self.updater):
             self.art_checked_draft = d
             self.start_art_update()
-        if (live is not None and self.video is None and self.adviser is not None
+        if (live is not None and self.video is None and self.cfg['source'] != 'iphone' and self.adviser is not None
                 and v.get('kind') != 'wait' and v.get('rows')
                 and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):
             usage_stats.record('draft-helper', 'steam')
@@ -1849,7 +1853,7 @@ class App:
         self.save_cfg()
         slide_switch(self.ask_switch, self.cfg['ask_pictures'])
         if self.watcher:
-            self.watcher.ask_pictures = self.cfg['ask_pictures'] and not self.video
+            self.watcher.ask_pictures = self.cfg['ask_pictures'] and not self.video and self.watcher.source != 'iphone'
             if self.watcher.rec:
                 self.watcher.rec.doubts.enabled = self.watcher.ask_pictures
         if not self.cfg['ask_pictures']:

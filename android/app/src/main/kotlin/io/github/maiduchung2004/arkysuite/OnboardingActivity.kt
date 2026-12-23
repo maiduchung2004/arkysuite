@@ -31,7 +31,7 @@ import io.github.maiduchung2004.arkysuite.GuideIllustration.Kind
 class OnboardingActivity : AppCompatActivity() {
 
     private lateinit var col: LinearLayout
-    private val steps = OnboardingFlow.stepsForApi(Build.VERSION.SDK_INT)
+    private val steps by lazy { OnboardingFlow.stepsForApi(Build.VERSION.SDK_INT, Prefs.tool(this).needsAccessibility) }
     private var index = 0
 
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {

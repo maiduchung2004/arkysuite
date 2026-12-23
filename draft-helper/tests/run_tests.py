@@ -27,7 +27,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-import _common        # noqa: E402,F401
+import _common        # noqa: E402
 import adb_game       # noqa: E402
 import gamewin        # noqa: E402
 import advisor        # noqa: E402
@@ -52,12 +52,13 @@ from fakes import sandbox_report    # noqa: E402
 import doubts         # noqa: E402
 import screens        # noqa: E402
 import test_doubts    # noqa: E402
+import test_iphone    # noqa: E402
 import test_screens   # noqa: E402
 from test_report_send import FakeFeedback     # noqa: E402
 
 
 def load_tests(loader, tests, pattern):
-    tests.addTests(loader.loadTestsFromModule(module) for module in (test_screens, test_doubts))
+    tests.addTests(loader.loadTestsFromModule(module) for module in (test_screens, test_doubts, test_iphone))
     return tests
 
 CACHE_DIR = tempfile.TemporaryDirectory()
@@ -1239,13 +1240,7 @@ class Emulator(unittest.TestCase):
     def test_watch_reads_16_9_and_20_9_and_reconnects(self):
         names = ('09_pick.jpg', '16_stage.jpg', '20_banned.jpg')
         frames = [cv2.resize(image(name), (1920, 1080), interpolation=cv2.INTER_AREA) for name in names]
-        wide = []
-        for frame in frames:
-            expanded = np.zeros((1080, 2400, 3), np.uint8)
-            expanded[:, :480] = frame[:, :480]
-            expanded[:, 720:1520] = frame[:, 480:1280]
-            expanded[:, 1760:] = frame[:, 1280:]
-            wide.append(expanded)
+        wide = [_common.widened(frame) for frame in frames]
 
         reader = vision.DraftVision()
         reads = []
@@ -4558,6 +4553,23 @@ class Interface(unittest.TestCase):
         finally:
             a.watcher = None
             a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_iphone_drafts_stay_apart_and_are_not_counted(self):
+        with mock.patch.object(app, 'SOURCES', ('steam', 'emulator', 'iphone')):
+            a, d = self.open(start=False), Draft(10.0)
+            d.stage = 'my_turn'
+            d.correct('first_pick', 'me')
+            try:
+                for source, folder, counted in (('steam', 'drafts', True), ('emulator', 'drafts', True), ('iphone', 'drafts-iphone', False)):
+                    with (self.subTest(source=source), mock.patch.object(app.usage_stats, 'record') as record,
+                          mock.patch.object(app.App, 'live', property(lambda self: d))):
+                        a.cfg['source'], a.shown = source, None
+                        self.assertEqual(a.make_watcher().out, self.path(folder))
+                        a.render()
+                        self.assertEqual(record.called, counted)
+            finally:
+                a.close()
         self.assertEqual(self.errors, [])
 
     def test_correction_is_saved_without_a_ready_watcher(self):
