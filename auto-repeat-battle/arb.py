@@ -58,11 +58,14 @@ READY_AUTO_SPREAD = (8, 4)
 BATTLE_AUTO_REGION = (805, 0, 885, 60)
 BATTLE_AUTO_THRESHOLD = 0.88
 BATTLE_AUTO_WHITE = 0.85
-BATTLE_AUTO_EVERY = 1.2
+BATTLE_AUTO_EVERY = 10.0
+BATTLE_AUTO_AGAIN = 1.2
 BATTLE_AUTO_SPREAD = (6, 6)
 BATTLE_AUTO_STILL = 0.6
 BATTLE_AUTO_STILL_FRAMES = 5
 BATTLE_AUTO_STILL_GAP = (0.05, 0.15)
+BATTLE_AUTO_SLOW_LOOK = 0.45
+BATTLE_AUTO_SLOW_GAP = (0.05, 0.40)
 PE_SUBTITLE_REGION = (258, 154, 706, 214)
 PE_BUTTONS_REGION = (298, 377, 666, 448)
 PE_LEIF_REGION = (278, 223, 378, 314)
@@ -864,10 +867,12 @@ class RepeatBot:
     def battle_auto_stays_off(self):
         started, frames = time.time(), 0
         while frames < BATTLE_AUTO_STILL_FRAMES or time.time() - started < BATTLE_AUTO_STILL:
+            look_started = time.time()
             if self.vision.battle_auto_off_point(self.grab()) is None:
                 return False
             frames += 1
-            self._stop.wait(random.uniform(*BATTLE_AUTO_STILL_GAP))
+            slow = time.time() - look_started >= BATTLE_AUTO_SLOW_LOOK
+            self._stop.wait(random.uniform(*(BATTLE_AUTO_SLOW_GAP if slow else BATTLE_AUTO_STILL_GAP)))
         return True
 
     def click(self, point, check, what, strict=True, spread=TAP_OFFSET):
@@ -1264,7 +1269,8 @@ class RepeatBot:
                 if not in_battle and time.time() - known_at > UNKNOWN_LIMIT:
                     raise BotError(t('err_unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
                                    + t('image', path=self.save_debug(img, 'unknown_screen')))
-                if in_battle and self.cfg.auto_always_on and time.time() - battle_auto_at >= BATTLE_AUTO_EVERY:
+                auto_wait = BATTLE_AUTO_AGAIN if battle_auto_streak else BATTLE_AUTO_EVERY
+                if in_battle and self.cfg.auto_always_on and time.time() - battle_auto_at >= auto_wait:
                     battle_auto_at = time.time()
                     pt = v.battle_auto_off_point(img)
                     if pt is not None:

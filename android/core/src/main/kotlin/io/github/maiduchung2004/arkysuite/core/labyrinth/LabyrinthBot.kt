@@ -1009,7 +1009,8 @@ class LabyrinthBot(
             }
         }
         val last = battleAutoAt
-        if (battleAutoTaps >= BATTLE_AUTO_TAPS || last != null && active() - last < BATTLE_AUTO_EVERY) return
+        val wait = if (battleAutoStreak > 0) BATTLE_AUTO_AGAIN else BATTLE_AUTO_EVERY
+        if (battleAutoTaps >= BATTLE_AUTO_TAPS || last != null && active() - last < wait) return
         battleAutoAt = active()
         if (vision.battleAutoOffPoint(img) == null) {
             battleAutoStreak = 0
@@ -1289,7 +1290,8 @@ class LabyrinthBot(
         const val AUTO_ON_PAIRS = 2
         const val AUTO_OFF_PAIRS = 3
         const val AUTO_TAP_WAIT = 800L
-        const val BATTLE_AUTO_EVERY = 1_200L
+        const val BATTLE_AUTO_EVERY = 10_000L
+        const val BATTLE_AUTO_AGAIN = 1_200L
         const val BATTLE_AUTO_TAPS = 6
         const val BATTLE_AUTO_LOOKS = 2
         const val BATTLE_AUTO_STILL = 600L

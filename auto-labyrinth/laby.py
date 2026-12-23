@@ -144,10 +144,13 @@ AUTO_CHECK_EVERY = 20.0
 BATTLE_AUTO_REGION = ((815, 0, 875, 55), 'R')
 BATTLE_AUTO_THRESHOLD = 0.88
 BATTLE_AUTO_WHITE = 0.85
-BATTLE_AUTO_EVERY = 1.2
+BATTLE_AUTO_EVERY = 10.0
+BATTLE_AUTO_AGAIN = 1.2
 BATTLE_AUTO_STILL = 0.6
 BATTLE_AUTO_STILL_FRAMES = 5
 BATTLE_AUTO_STILL_GAP = (0.05, 0.15)
+BATTLE_AUTO_SLOW_LOOK = 0.45
+BATTLE_AUTO_SLOW_GAP = (0.05, 0.40)
 BATTLE_AUTO_TAPS = 6
 BATTLE_AUTO_SPREAD = (6, 6)
 CAMP_BACK_REGION = ((0, 0, 130, 60), 'C')
@@ -1653,10 +1656,12 @@ class LabyrinthBot:
     def battle_auto_stays_off(self):
         started, frames = time.time(), 0
         while frames < BATTLE_AUTO_STILL_FRAMES or time.time() - started < BATTLE_AUTO_STILL:
+            look_started = time.time()
             if self.vision.battle_auto_off_point(self.grab()) is None:
                 return False
             frames += 1
-            self._stop.wait(random.uniform(*BATTLE_AUTO_STILL_GAP))
+            slow = time.time() - look_started >= BATTLE_AUTO_SLOW_LOOK
+            self._stop.wait(random.uniform(*(BATTLE_AUTO_SLOW_GAP if slow else BATTLE_AUTO_STILL_GAP)))
         return True
 
     def auto_spinning(self):
@@ -1977,7 +1982,8 @@ class LabyrinthBot:
                     if self.pending_move and not self.route.done:
                         self.trace(f'route step {self.route.index + 1}: move confirmed by a battle')
                         self.advance_route()
-                if battle_auto_taps < BATTLE_AUTO_TAPS and time.time() - battle_auto_at >= BATTLE_AUTO_EVERY:
+                auto_wait = BATTLE_AUTO_AGAIN if battle_auto_streak else BATTLE_AUTO_EVERY
+                if battle_auto_taps < BATTLE_AUTO_TAPS and time.time() - battle_auto_at >= auto_wait:
                     battle_auto_at = time.time()
                     at = v.battle_auto_off_point(img)
                     battle_auto_streak = battle_auto_streak + 1 if at else 0
