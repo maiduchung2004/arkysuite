@@ -1,4 +1,4 @@
-"""Thông báo của tác giả trong cửa sổ chung: tải, kiểm và chọn cái để hiện (specs/SPEC_NOTICES.md). Chỉ dùng thư viện có sẵn."""
+"""Thông báo của tác giả trong cửa sổ chung: tải, kiểm và chọn cái để hiện (specs/services/NOTICES.md). Chỉ dùng thư viện có sẵn."""
 import datetime
 import http.client
 import json

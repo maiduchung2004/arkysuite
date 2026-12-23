@@ -1,4 +1,4 @@
-"""Hộp chi tiết của một thông báo, mở từ bong bóng của Arky trong cửa sổ chung (specs/SPEC_NOTICES.md)."""
+"""Hộp chi tiết của một thông báo, mở từ bong bóng của Arky trong cửa sổ chung (specs/services/NOTICES.md)."""
 import tkinter as tk
 
 import notices

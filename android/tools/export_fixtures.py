@@ -1,4 +1,4 @@
-"""Golden data for the Android port of Secret Shop (see android/SPEC.md, section 4).
+"""Golden data for the Android port of Secret Shop (see specs/android/SPEC.md §8.2, outside this repo).
 
 Run with the Secret Shop venv (OpenCV + numpy + the PC code):
     secret-shop\\.venv\\Scripts\\python.exe android\\tools\\export_fixtures.py fixtures
@@ -15,7 +15,7 @@ Sub-commands (each takes --out DIR to write somewhere else, e.g. a scratch folde
   synthetic  small generated cases for resize / gray / NCC parity (no game pixels)
              -> android/core/src/test/resources/parity/   (committed)
 
-Binary formats (all little-endian) are documented in SPEC.md section 3. Nothing here touches a game, a phone or an
+Binary formats are all little-endian. Nothing here touches a game, a phone or an
 emulator: it only reads PNG files on disk.
 """
 from __future__ import annotations
@@ -268,7 +268,7 @@ def cmd_fixtures(out_dir):
     v = e7bot.Vision()
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, '.gitignore'), 'w', encoding='utf-8') as f:
-        f.write('# Local only: frames show other players\' names (SPEC.md 4). Never commit this folder.\n*\n')
+        f.write('# Local only: frames show other players\' names. Never commit this folder.\n*\n')
     entries = []
     for source, rel, path in frame_list():
         raw = imread(path)
