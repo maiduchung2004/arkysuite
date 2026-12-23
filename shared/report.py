@@ -1,5 +1,5 @@
 """Báo lỗi (Report a problem) và Góp ý (Send feedback) chung cho cả Arkysuite: nút con bọ ở góc mọi tool (IconBar, menu Báo
-lỗi… / Góp ý…), menu dưới Arky và lời mời báo lỗi sau một lỗi bất ngờ đều mở cùng một cửa sổ ở đây (specs/SPEC_FEEDBACK.md).
+lỗi… / Góp ý…), menu dưới Arky và lời mời báo lỗi sau một lỗi bất ngờ đều mở cùng một cửa sổ ở đây (specs/services/FEEDBACK.md).
 
 Cửa sổ là một form: báo lỗi có Tóm tắt (bắt buộc), Chuyện gì đã xảy ra?, ô tích Gửi kèm file báo lỗi (Xem ▸: phần thông tin
 kỹ thuật, đã thay tên người dùng Windows, tên máy, thư mục... bằng <…>), ô tích ảnh game (tích sẵn, hiện ảnh lúc dừng) và Email;
@@ -873,7 +873,7 @@ def _file_error_text(error):
 
 
 def failure_text(error, lang, offered=False):
-    """Dòng báo lỗi gửi (SPEC_FEEDBACK.md mục 1, bảng lỗi) cho `error` (SendError, FileError hay lỗi bất ngờ). `offered`: cửa
+    """Dòng báo lỗi gửi (specs/services/FEEDBACK.md mục 1, bảng lỗi) cho `error` (SendError, FileError hay lỗi bất ngờ). `offered`: cửa
     sổ gửi ảnh tool đọc chưa chắc, không có ô tích và liên kết GitHub để nhắc tới."""
     cause = error.__cause__ if isinstance(error, FileError) else error
     code = error.code if isinstance(error, SendError) else type(cause).__name__

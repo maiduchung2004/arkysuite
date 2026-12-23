@@ -1,4 +1,4 @@
-"""Gửi Báo lỗi / Góp ý trong app (shared/report.py, specs/SPEC_FEEDBACK.md): form (ô bắt buộc / không bắt buộc), thân
+"""Gửi Báo lỗi / Góp ý trong app (shared/report.py, specs/services/FEEDBACK.md): form (ô bắt buộc / không bắt buộc), thân
 POST đúng hợp đồng, tải file lên, mọi nhánh lỗi giữ chữ đã gõ, gửi lại chỉ tải file, mã hết hạn thì gửi lại từ đầu, bản
 chạy từ mã nguồn không gửi, chữ tiếng Việt / tiếng Anh đủ khoá.
 Chỉ gửi tới một máy chủ giả cục bộ (http.server trên 127.0.0.1, kiểm như Worker arkysuite-feedback: analytics/feedback.js),
