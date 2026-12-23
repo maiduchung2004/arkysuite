@@ -7,7 +7,7 @@ from collections import Counter
 
 from _common import report, ui_data, widgets
 import app
-from ui_style import bar_icon, hex_rgb, mix, rounded_rect
+from ui_style import ICON_TINT, ICON_TINT_HOVER, bar_icon, hex_rgb, mix, rounded_rect
 
 
 def contrast(a, b):
@@ -26,19 +26,19 @@ def centre(img):
 
 
 def on_button(a):
-    """Nút góc đang bật (IconBar, 07/12) của tool `a`, đo trên ảnh đã vẽ: layout riêng, cả nút tô màu nhấn (rê chuột:
-    accent_hover), biểu tượng màu accent_fg; biểu tượng trên màu tô và màu tô trên nền tương phản >= 3:1 (nút đang bật
-    nhận ra trước hết nhờ màu tô). Mất layout thì ttk lặng lẽ lùi về nút thường, còn biểu tượng màu accent_fg nằm trên
-    nền panel gần như biến mất."""
+    """Nút góc đang bật (IconBar) của tool `a`, đo trên ảnh đã vẽ: layout riêng, nền tím nhạt (rê chuột: đậm hơn), biểu
+    tượng màu accent; biểu tượng trên nền tím nhạt và trên nền cửa sổ tương phản >= 3:1. Mất layout thì ttk lặng lẽ lùi về
+    nút thường, không còn nền tím nhạt."""
     c = a.palette()
     try:
         layout = str(a.style.layout('On.Icon.TButton')[0][0])
         drawn = [centre(a.skin.images[k]) for k in ('IconOn.btn', 'IconOn.btn_hover', 'icon_bell_on')]
     except (tk.TclError, KeyError) as e:
         return False, repr(e)
-    want = [hex_rgb(c[k]) for k in ('accent', 'accent_hover', 'accent_fg')]
+    fills = [mix(c['bg'], c['accent'], t) for t in (ICON_TINT, ICON_TINT_HOVER)]
+    want = [hex_rgb(color) for color in (*fills, c['accent'])]
     near = all(max(abs(x - y) for x, y in zip(d, w)) <= 2 for d, w in zip(drawn, want))
-    ratios = contrast(c['accent_fg'], c['accent']), contrast(c['accent'], c['bg'])
+    ratios = [contrast(c['accent'], back) for back in (*fills, c['bg'])]
     return layout == 'IconOn.button' and near and min(ratios) >= 3, f'{layout} {drawn} {ratios[0]:.2f} {ratios[1]:.2f}'
 
 
@@ -110,7 +110,7 @@ def main():
             edge = img[(img[..., 3] > 30) & (img[..., 3] < 225)]
             dark = (edge[:, :3].max(axis=1) < 0.8 * max(hex_rgb(c['accent']))).mean() if len(edge) else 1
             results.append((f'nền {theme}: mép bo tròn giữ đúng màu (không pha đen)', dark == 0, f'{dark:.0%} điểm ảnh mép bị tối'))
-            results.append((f'nền {theme}: nút góc đang bật tô cả nút màu nhấn, biểu tượng màu accent_fg, đủ tương phản',
+            results.append((f'nền {theme}: nút góc đang bật có biểu tượng màu nhấn trên nền tím nhạt, đủ tương phản',
                             *on_button(a)))
             results.append((f'nền {theme}: biểu tượng Báo lỗi / Góp ý (con bọ) đủ 4 màu, màu thường như các nút góc khác '
                             f'(logo GitHub vẫn màu chữ), không còn bong bóng thoại', *mask_icons(a)))

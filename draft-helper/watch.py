@@ -9,34 +9,33 @@ Chỉ lưu ảnh khi đang ở màn draft.
 import argparse
 import ctypes
 import datetime
-from itertools import zip_longest
 import json
 import os
-import re
 import shutil
 import sys
 import threading
 import time
 
 import cv2
-import numpy as np
 
 import advisor
 import art
+import doubts
+import mask
+import screens
 import stove
 import vision
+from doubts import DRAFT_DIR_RE
 from i18n import t
 from tracker import Tracker
 
 OUT = os.path.join(stove.DATA, 'logs', 'drafts')
+LOOKS = os.path.join(stove.DATA, 'data', 'doubt_looks.json')
 IDLE, ACTIVE = 1.0, 0.25
 KEEP_DRAFTS = 30
 MAX_DRAFTS_BYTES = 300 << 20
 MAX_SHOT_H = 1080
 SHOT_QUALITY = 88
-REPORT_MAX_W = 1280
-REPORT_QUALITY = 80
-DRAFT_DIR_RE = re.compile(r'^\d{8}_\d{6}(?:_\d{3})?$')
 STAGE_TEXT = {'my_turn': 'your turn', 'opp_turn': "opponent's turn", 'ban': 'final ban', 'ready': 'formation'}
 SIDE_TEXT = {'me': 'YOU', 'opp': 'OPP'}
 
@@ -94,13 +93,18 @@ def write_draft(d, names):
 class Recorder:
     """Nhận từng khung hình; báo diễn biến qua `log` và lưu trận.
 
-    `lock` giữ cho giao diện đọc / sửa trận (tracker.draft) không chen vào giữa một lần đọc.
+    `lock` giữ cho giao diện đọc / sửa trận (tracker.draft) không chen vào giữa một lần đọc. clock(): bây giờ theo gốc thời gian của
+    `feed`; với game thì thời điểm của ảnh là trước lúc chụp, vì chụp BlueStacks qua ADB tốn thời gian.
     """
 
-    def __init__(self, out=OUT, log=print, adviser=None):
+    def __init__(self, out=OUT, log=print, adviser=None, looks=LOOKS, version='', ask_pictures=True, kept=None):
         self.vision, self.tracker, self.adviser = vision.DraftVision(), Tracker(), adviser
-        self.out, self.log = out, log
+        self.reader, self.before = screens.ScreenReader(), screens.LobbyWatch()
+        self.doubts = doubts.Collector(mask.Masker(self.vision, self.reader), looks, version, ask_pictures)
+        self.board_seen, self.quiet_reads, self.read_at = False, 0, None
+        self.out, self.log, self.kept = out, log, kept
         self.lock = threading.RLock()
+        self.clock = time.monotonic
         self.frames = 0
         self._shown = None
 
@@ -108,11 +112,19 @@ class Recorder:
         return self.vision.names.get(code, code) if code else '?'
 
     def feed(self, t, img):
-        """Trả về True nếu đang trong một trận draft. Đọc ảnh (15-20 ms) nằm ngoài `lock`: giao diện không phải chờ."""
+        """Trả về True nếu cần đọc nhanh: đang trong một trận draft hoặc trận sắp draft. Đọc ảnh (15-20 ms) nằm ngoài `lock`: giao diện
+        không phải chờ. Các màn trước trận (screens) không bao giờ được đưa vào Tracker."""
         with self.lock:
             known = self.tracker.known and {s: list(cards) for s, cards in self.tracker.known.items()}
-        reading = self.vision.read(img, known) if img is not None else None
+            drafting = self.tracker.draft is not None
+        glance = self.vision.glance(img) if img is not None else None
+        seen = self.reader.read(*glance[:2]) if glance else screens.NOTHING
+        if drafting and seen['screen'] == 'empty_board':
+            seen = {**seen, 'screen': None}
+        reading = self.vision.read(img, known, glance) if glance and not seen['screen'] else None
         with self.lock:
+            self.before.feed(t, seen)
+            self._note_read(t, glance, reading is not None or seen['screen'] is not None)
             saved = False
             for kind, data in self.tracker.update(t, reading):
                 if kind == 'end':
@@ -120,18 +132,33 @@ class Recorder:
                 elif kind == 'start':
                     data.folder = os.path.join(self.out, datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3])
                     os.makedirs(data.folder)
+                    self.doubts.start(data)
+                    self.before.started(data)
                     self.frames = 0
                     saved = False
                     prune_drafts(self.out, active=data.folder)
                     self.log('--- new draft ---')
                 else:
                     if not saved:
-                        self._save(img, kind)
+                        self._save(img, kind, reading)
                         saved = True
                     self._print(kind, data)
+            if self.doubts.feed(t, reading, img, glance and glance[0], seen['rank']):
+                self._save(img, 'final', reading)
+            if self.tracker.draft:
+                self.before.follow(self.tracker.draft)
             if self.adviser and self.tracker.draft:
                 self._advise(self.tracker.draft)
-            return self.tracker.draft is not None
+            return self.tracker.draft is not None or (self.lobby is not None and glance is not None)
+
+    @property
+    def lobby(self):
+        return self.before.lobby
+
+    def _note_read(self, t, glance, board):
+        """board_seen: lần đọc vừa rồi có thấy bàn draft hay màn trước trận. quiet_reads: số lần đọc liền nhau tới read_at không thấy."""
+        self.read_at, self.board_seen = t, board
+        self.quiet_reads = 0 if board or glance is None else self.quiet_reads + 1
 
     def _advise(self, d):
         """In gợi ý khi nội dung đổi; chỉ cho lượt của mình và lúc ban."""
@@ -141,14 +168,16 @@ class Recorder:
                 self._shown = v
                 self.log('\n'.join('    > ' + x for x in advisor.lines(self.adviser, v)))
 
-    def _save(self, img, kind):
+    def _save(self, img, kind, reading=None):
         self.frames += 1
         if img.shape[0] > MAX_SHOT_H:
             w = round(img.shape[1] * MAX_SHOT_H / img.shape[0])
             img = cv2.resize(img, (w, MAX_SHOT_H), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, SHOT_QUALITY])
         if ok:
-            buf.tofile(os.path.join(self.tracker.draft.folder, f'{self.frames:02d}_{kind}.jpg'))
+            name = f'{self.frames:02d}_{kind}.jpg'
+            buf.tofile(os.path.join(self.tracker.draft.folder, name))
+            self.doubts.saved(name, reading)
 
     def _print(self, kind, data):
         d = self.tracker.draft
@@ -163,58 +192,19 @@ class Recorder:
 
     def finish(self, d):
         result = write_draft(d, self.vision.names)
+        count = self.doubts.finish(d)
         pb = result['prebans']
         self.log(f"pre-bans  YOU: {', '.join(map(self.name, pb['me']))} | OPP: {', '.join(map(self.name, pb['opp']))}")
         self.log(f"--- draft {'complete' if result['complete'] else 'INCOMPLETE'}: {d.folder} ---")
         prune_drafts(self.out)
+        if self.kept:
+            self.kept(d.folder, count, d.last)
 
     def close(self):
         with self.lock:
             if self.tracker.draft:
                 self.finish(self.tracker.draft)
                 self.tracker.draft = None
-
-
-def _report_frames(frames):
-    """Ảnh đầu, cuối và một lượt pick giữa trận, rồi mới tới các ảnh còn lại."""
-    frames.sort(key=lambda item: int(os.path.basename(item[0]).split('_', 1)[0]))
-    first = frames.pop(0)
-    last = frames.pop() if frames else None
-    mid = None
-    if frames:
-        picks = [f for f in frames if f[0].endswith('_pick.jpg')] or frames
-        mid = picks[len(picks) // 2]
-        frames.remove(mid)
-    return [first, last, mid, *frames]
-
-
-def prepare_shots(shots):
-    """Lần lượt lấy cùng một mốc ở từng trận, từ trận mới nhất. Chỉ nén khi ZIP cần thêm ảnh."""
-    groups = {}
-    for arc, src in shots:
-        folder, _, name = arc.rpartition('/')
-        if name.partition('_')[0].isdecimal():
-            groups.setdefault(folder, []).append((arc, src))
-    matches = [_report_frames(groups[key]) for key in sorted(groups, reverse=True)]
-    for group in zip_longest(*matches):
-        for item in group:
-            if not item:
-                continue
-            arc, src = item
-            try:
-                raw = np.fromfile(src, np.uint8)
-                img = cv2.imdecode(raw, cv2.IMREAD_COLOR) if raw.size else None
-                if img is None:
-                    continue
-                h, w = img.shape[:2]
-                if w > REPORT_MAX_W:
-                    size = (REPORT_MAX_W, max(1, round(h * REPORT_MAX_W / w)))
-                    img = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
-                ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, REPORT_QUALITY])
-            except (OSError, cv2.error):
-                continue
-            if ok:
-                yield arc, buf.tobytes()
 
 
 def status_text(code, value):
@@ -235,7 +225,9 @@ def watch_game(rec, status=None, stop=None, source='steam'):
     last = None
     try:
         while not stop.is_set():
-            img = game.capture() if game.alive() or game.find() else None
+            found = game.alive() or game.find()
+            taken = time.monotonic()
+            img = game.capture() if found else None
             if stop.is_set():
                 break
             if source == 'emulator' and img is None:
@@ -251,7 +243,7 @@ def watch_game(rec, status=None, stop=None, source='steam'):
             if now != last:
                 status(*now)
                 last = now
-            stop.wait(ACTIVE if rec.feed(time.monotonic(), img) else IDLE)
+            stop.wait(ACTIVE if rec.feed(taken, img) else IDLE)
     finally:
         if source == 'emulator':
             game.close()
@@ -262,6 +254,8 @@ def watch_video(rec, path, stop=None, speed=None):
     stop, cap = stop or threading.Event(), cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS)
     step, n, start = max(1, round(fps * ACTIVE)), 0, time.monotonic()
+    if speed:
+        rec.clock = lambda: (time.monotonic() - start) * speed
     while not stop.is_set() and cap.grab():
         if n % step == 0:
             if speed:

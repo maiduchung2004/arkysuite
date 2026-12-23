@@ -21,6 +21,10 @@ ACCENT_HOVER = {'light': 0.08, 'dark': 0.15}
 DISABLED = 0.45
 MENU_HOVER = {'light': 0.08, 'dark': 0.14}
 SLOT = 0.08
+CARD_LINE = 0.55
+OPPONENT = '#d0483e'
+OPPONENT_SHIFT = {'light': 0.10, 'dark': 0.25}
+BANNED_FG = 0.6
 
 
 def _mix(a, b, t):
@@ -30,19 +34,22 @@ def _mix(a, b, t):
 
 
 def _roles(theme):
-    """Tên màu mà ui_style và các tool dùng, lấy từ BASE. panel: nền nút và thẻ trong; card: nền thẻ ngoài (giao diện
-    tối dùng màu thanh để thẻ thấp hơn nút một bậc)."""
+    """Tên màu mà ui_style và các tool dùng, lấy từ BASE. panel: nền nút và thẻ trong; card: nền thẻ ngoài; card_line:
+    viền thẻ, giao diện tối cùng giá trị trên PC, Android và iOS. opp: đỏ của đối thủ (Draft Helper), chữ đọc được trên card, bg và panel; banned / banned_fg: chữ "Bị ban" và chữ khác trên thẻ bị ban, nền banned_bg tối ở cả hai giao diện."""
     b, dark = BASE[theme], theme == 'dark'
     away = '#ffffff' if dark else '#000000'
     tip = BASE['dark']
-    return {'bg': b['bg'], 'panel': b['card'], 'card': b['bar'] if dark else b['card'],
+    return {'bg': b['bg'], 'panel': b['card'], 'card': b['card'],
             'hover': _mix(b['card'], b['primary'], HOVER[theme]), 'fg': b['fg'], 'muted': b['muted'],
             'disabled': _mix(b['muted'], b['card'], DISABLED), 'border': b['border'],
+            'card_line': _mix(b['card'], b['border'], CARD_LINE),
             'accent': b['primary'], 'accent_fg': b['on_primary'], 'accent_hover': _mix(b['primary'], away, PRIMARY_HOVER[theme]),
             'ok': b['ok'], 'bad': b['err'], 'warn': b['warn'],
             'gold': b['accent'], 'gold_fg': b['on_accent'], 'gold_hover': _mix(b['accent'], away, ACCENT_HOVER[theme]),
             'tip_bg': _mix(tip['card'], tip['primary'], HOVER['dark']), 'tip_fg': tip['fg'],
-            'slot': None if dark else _mix(b['card'], b['primary'], SLOT)}
+            'slot': None if dark else _mix(b['card'], b['primary'], SLOT),
+            'opp': _mix(OPPONENT, away, OPPONENT_SHIFT[theme]),
+            'banned': tip['err'], 'banned_fg': _mix(tip['fg'], tip['muted'], BANNED_FG), 'banned_bg': tip['bar']}
 
 
 PALETTES = {theme: _roles(theme) for theme in BASE}

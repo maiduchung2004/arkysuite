@@ -285,14 +285,18 @@ class DraftVision:
         return {'hero': code if ok else None, 'guess': code, 'score': round(score, 3), 'gap': round(gap, 3),
                 'gain': round(gain, 2)}
 
-    def read(self, img, known=None):
-        """Đọc cả màn hình. None nếu đây không phải màn draft. known: {'me': [5 tướng đã nhận], 'opp': [...]}."""
+    def glance(self, img):
+        """(canon, chữ trên đồng hồ hoặc None, điểm): phần đọc nhanh của mọi ảnh; None nếu cửa sổ hẹp hơn 16:9."""
         canon = self.canon(img)
-        if canon is None:
+        return None if canon is None else (canon, *self.label(canon))
+
+    def read(self, img, known=None, glance=None):
+        """Đọc cả màn hình. None nếu đây không phải màn draft. known: {'me': [5 tướng đã nhận], 'opp': [...]}. glance: glance(img) nếu
+        đã có."""
+        glance = glance or self.glance(img)
+        if glance is None or glance[1] is None:
             return None
-        stage, score = self.label(canon)
-        if stage is None:
-            return None
+        canon, stage, score = glance
         known = known or {'me': [None] * 5, 'opp': [None] * 5}
         return {'stage': stage, 'stage_score': round(score, 3),
                 'me': [self.card(canon, 'me', i, known['me'][i]) for i in range(5)],

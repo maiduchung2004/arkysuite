@@ -14,6 +14,7 @@
   tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích (UX.md §1); ô Request (trường claim_requests, mặc định bật) dùng được
   như các việc khác, trường 'requests' cũ (bản khoá tắt) bị bỏ qua; thẻ số Request ("—" khi chưa chạy); thanh tiến độ
   luôn hiện; nhãn trạng thái 1-2 chữ, lý do chờ ở dòng tiến độ; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
+  hai cột, dải nút dưới nhật ký và thẻ số liệu (fakes.look_checks);
   chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
 Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
 import ast
@@ -29,11 +30,12 @@ from tkinter import messagebox, ttk
 import _common
 from _common import SETTINGS, report
 import emu_source  # noqa: E402
-from fakes import FakeHub, stop_key_checks  # noqa: E402
+from fakes import FakeHub, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
 from hub_link import TOOL_SIZE  # noqa: E402
+from ui_style import COL_GAP  # noqa: E402
 
 app = _common.setup_app()
 ERRORS, INFOS = [], []
@@ -890,6 +892,17 @@ def polish_checks(results):
     a.root.destroy()
 
 
+def look(results):
+    a = open_app('vi')
+
+    def show_run():
+        a.bot, a.state = FakeBot(None, a.cfg), 'running'
+        a.render()
+    results += look_checks(a, a.skin.px(COL_GAP), show_run)
+    a.bot, a.state = None, 'idle'
+    a.root.destroy()
+
+
 def safe(results, name, fn):
     try:
         fn()
@@ -904,6 +917,7 @@ def main():
     safe(results, 'bảng chữ', lambda: i18n_checks(results))
     safe(results, 'dựng giao diện', lambda: build_checks(results))
     safe(results, 'chiều cao ở chế độ Giả lập + Nâng cao', lambda: emulator_height_checks(results))
+    safe(results, 'hai cột / dải nút / thẻ số liệu', lambda: look(results))
     safe(results, 'đổi ngôn ngữ', lambda: retranslate_checks(results))
     safe(results, 'đổi ngôn ngữ khi đang chạy', lambda: running_retranslate_checks(results))
     safe(results, 'cài đặt', lambda: settings_checks(results))

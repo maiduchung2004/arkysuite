@@ -1,5 +1,5 @@
 """4 nút góc trên bên phải (IconBar) sau mỗi lần bấm âm báo / ghim / màu nền: chữ chú thích nói việc nút sẽ làm khi bấm
-lúc đó; nút đang bật tô cả nút màu nhấn (On.Icon.TButton), đang tắt là nút thường (Icon.TButton); chưa ghim thì biểu
+lúc đó; nút đang bật có nền tím nhạt (On.Icon.TButton), đang tắt là nút thường (Icon.TButton); chưa ghim thì biểu
 tượng là đinh ghim gạch chéo. Nhóm nút liên kết khi tool truyền report= (một nút Báo lỗi mở menu Báo lỗi… / Góp ý…:
 link_checks). Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
@@ -86,7 +86,7 @@ def link_checks(a):
         menu = open_menu(bar.buttons['report'])
         got = menu_labels(menu)
         results.append(('bấm Báo lỗi (tiếng Anh) -> menu Report a problem… / Send feedback…',
-                        got == ['Report a problem…', 'Send feedback…'], str(got)))
+                        got == ['Report a problem…', 'Send feedback…', 'Check a report…'], str(got)))
         if menu:
             menu.invoke(0)
             menu.destroy()
@@ -95,7 +95,7 @@ def link_checks(a):
         results.append(('chú thích tiếng Việt khi rê chuột', got == 'Báo lỗi hoặc góp ý', got))
         menu = open_menu(bar.buttons['report'])
         got = menu_labels(menu)
-        results.append(('bấm Báo lỗi (tiếng Việt) -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…'], str(got)))
+        results.append(('bấm Báo lỗi (tiếng Việt) -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…'], str(got)))
         if menu:
             menu.invoke(1)
             menu.destroy()
@@ -134,7 +134,7 @@ def main():
         results.append((name, got[:2] == (tip, style) and got[2].endswith(image), ' | '.join(got)))
 
     try:
-        check('mở tool, âm báo đang bật -> chú thích tắt âm báo, cả nút tô màu nhấn', 'sound',
+        check('mở tool, âm báo đang bật -> chú thích tắt âm báo, biểu tượng màu nhấn trên nền tím nhạt', 'sound',
               'Turn off sound alerts (run ended, waiting for you)', ON, 'icon_bell_on')
         check('mở tool, chưa ghim -> chú thích ghim, nút thường, đinh ghim gạch chéo', 'pin',
               'Keep the game window on top', OFF, PIN_OFF)
@@ -146,7 +146,7 @@ def main():
         check('bấm tắt âm báo -> chú thích bật âm báo, nút thường', 'sound', 'Turn on sound alerts (run ended, waiting for you)', OFF,
               'icon_bell_off_off')
         click(a, 'pin')
-        check('bấm ghim -> chú thích bỏ ghim, cả nút tô màu nhấn, đinh ghim', 'pin',
+        check('bấm ghim -> chú thích bỏ ghim, biểu tượng màu nhấn trên nền tím nhạt, đinh ghim', 'pin',
               'Stop keeping the game window on top', ON, 'icon_pin_on')
         click(a, 'theme')
         check('bấm đổi sang nền tối -> chú thích chuyển sang nền sáng, nút thường', 'theme',

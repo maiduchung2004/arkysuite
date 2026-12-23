@@ -74,8 +74,18 @@ class ThemeTest(unittest.TestCase):
                      ('chú thích', c['tip_fg'], c['tip_bg'], text),
                      ('menu cửa sổ chung', hub['fg'], hub['menu'], text), ('menu khi rê', hub['fg'], hub['hover'], text),
                      ('chữ nút Danger', c['accent_fg'], c['bad'], text),
+                     ('chữ phụ trên khung nhật ký', c['muted'], c['panel'], text),
+                     ('đối thủ trên thẻ', c['opp'], c['card'], text), ('đối thủ trên nền', c['opp'], c['bg'], text),
+                     ('đối thủ trên thẻ trong', c['opp'], c['panel'], text),
+                     ('chữ trên thẻ màu đối thủ', c['fg'], mix(c['card'], c['opp'], 0.30), text),
+                     ('"Bị ban" trên thẻ bị ban', c['banned'], c['banned_bg'], text),
+                     ('chữ trên thẻ bị ban', c['banned_fg'], c['banned_bg'], text),
                      ('viền ô nhập trên thẻ', mix(c['card'], c['muted'], 0.75), c['card'], part),
-                     ('viền ô nhập trên nút / thẻ trong', mix(c['card'], c['muted'], 0.75), c['panel'], part)]
+                     ('viền ô nhập trên nút / thẻ trong', mix(c['card'], c['muted'], 0.75), c['panel'], part),
+                     ('biểu tượng nút góc đang bật', c['accent'], mix(c['bg'], c['accent'], 0.18), part),
+                     ('biểu tượng nút góc đang bật khi rê', c['accent'], mix(c['bg'], c['accent'], 0.28), part),
+                     ('viền nút đang chọn trên nền của nó', c['accent'], c['panel'], part),
+                     ('viền nút đang chọn trên nút bên cạnh', c['accent'], mix(c['card'], c['bg'], 0.6), part)]
             pairs += [(f'nhãn {k}', c[k], mix(c['bg'], c[k], 0.12), text) for k in ('accent', 'ok', 'bad', 'warn', 'muted')]
             pairs += [(f'trạng thái {k} ở thanh bên{h}', hub[k], hub[back], text)
                       for k in ('muted', 'ok', 'bad', 'warn') for back, h in (('menu', ''), ('hover', ' khi rê'))]

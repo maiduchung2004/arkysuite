@@ -7,6 +7,7 @@ import sys
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 STRINGS = {
+    'stage_preban': {'en': 'Pre-ban', 'vi': 'Pre-ban'},
     'stage_my_turn': {'en': 'Your turn', 'vi': 'Tới lượt bạn'},
     'stage_opp_turn': {'en': "Opponent's turn", 'vi': 'Lượt đối thủ'},
     'stage_ban': {'en': 'Final ban', 'vi': 'Ban cuối'},
@@ -37,12 +38,17 @@ STRINGS = {
     'status_emu_adb_off': {'en': 'ADB is off', 'vi': 'ADB đang tắt'},
     'watch_emu_adb_off': {'en': 'Turn on Android Debug Bridge (ADB) in BlueStacks settings.',
                           'vi': 'Bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.'},
-    'tip_sound_turn_off': {'en': 'Turn off the sound when it is your turn', 'vi': 'Tắt âm báo khi tới lượt bạn'},
-    'tip_sound_turn_on': {'en': 'Turn on the sound when it is your turn', 'vi': 'Bật âm báo khi tới lượt bạn'},
+    'tip_sound_turn_off': {'en': 'Turn off the sounds (your turn, final ban, time almost up)',
+                           'vi': 'Tắt âm báo (tới lượt bạn, ban cuối, sắp hết giờ)'},
+    'tip_sound_turn_on': {'en': 'Turn on the sounds (your turn, final ban, time almost up)',
+                          'vi': 'Bật âm báo (tới lượt bạn, ban cuối, sắp hết giờ)'},
     'tip_unpin': {'en': 'Stop keeping this window above the game', 'vi': 'Thôi giữ cửa sổ này trên game'},
     'tip_pin': {'en': 'Keep this window above the game', 'vi': 'Giữ cửa sổ này trên game'},
     'tip_show_suggestions': {'en': 'Show only the suggestions', 'vi': 'Chỉ hiện gợi ý'},
     'tip_show_all': {'en': 'Show everything', 'vi': 'Hiện đầy đủ'},
+    'auto_compact': {'en': 'Shrink when a draft starts', 'vi': 'Tự thu gọn khi vào draft'},
+    'tip_auto_compact': {'en': 'Show only the suggestions during a draft, then go back to the full window.',
+                         'vi': 'Chỉ hiện gợi ý trong lúc draft, xong thì về lại cửa sổ đầy đủ.'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
     'tab_draft': {'en': 'Draft', 'vi': 'Draft'},
@@ -59,33 +65,69 @@ STRINGS = {
     'first_me': {'en': 'You pick first', 'vi': 'Bạn pick trước'},
     'first_opp': {'en': 'Opponent picks first', 'vi': 'Đối thủ pick trước'},
     'first_none': {'en': 'Who picks first?', 'vi': 'Ai pick trước?'},
+    'first_auto': {'en': 'Automatic (read from the game)', 'vi': 'Tự động (đọc từ game)'},
+    'btn_not_banned': {'en': 'Not banned', 'vi': 'Không bị ban'},
+    'guess_first': {'en': 'Closest guesses first', 'vi': 'Tướng đoán gần đúng nhất ở đầu'},
+    'after_last': {'en': 'Last match', 'vi': 'Trận vừa rồi'},
+    'after_next': {'en': 'Next pre-ban', 'vi': 'Pre-ban trận tới'},
     'help_title': {'en': 'What the numbers mean', 'vi': 'Ý nghĩa các con số'},
     'right_click_hint': {'en': 'Right-click a hero for details', 'vi': 'Chuột phải vào tướng để xem chi tiết'},
-    'help': {
-        'en': 'Picked / Banned: how often strong players pick or ban this hero in this exact situation (estimate).\n\n'
-              'Win: change in the chance to win, in percentage points, compared with the average choice here. Values above '
-              '+10 are usually one third to one half too high.\n\n'
-              'Ban risk: how often this hero is banned at the end when it can be banned. The third card cannot be banned.\n\n'
-              'Matches: number of recorded matches with this hero. Trust small numbers less.\n\n'
-              'Second line: the win rate of this hero with an ally or against an opponent, and the number of matches.\n\n'
-              'Both picks of this turn together: pairs that strong players take in one turn. The hero that is banned more '
-              'often goes to the third card when that card is part of the turn.\n\n'
-              'Right-click any hero for gear sets, artifacts, allies and counters.\n\n'
-              'Win chance (top of the board): your chance to win with the heroes on the board, from heroes only.\n\n'
-              '"first" on an opponent card: how often that hero started real matches with a full turn bar (moved first).\n\n'
-              "The numbers come from other players' matches. They do not know your gear, speed or artifacts.",
-        'vi': 'Pick / Ban: tỉ lệ người chơi giỏi pick hoặc ban tướng này đúng trong tình huống này (ước tính).\n\n'
-              'Thắng: khả năng thắng tăng hay giảm bao nhiêu điểm phần trăm so với lựa chọn trung bình ở đây. Giá trị trên '
-              '+10 thường cao hơn thực tế từ một phần ba tới một nửa.\n\n'
-              'Rủi ro ban: tỉ lệ tướng này bị ban ở cuối khi nó có thể bị ban. Thẻ thứ ba không bị ban được.\n\n'
-              'Số trận: số trận đã ghi có tướng này. Số nhỏ thì nên tin ít hơn.\n\n'
-              'Dòng thứ hai: tỉ lệ thắng của tướng này khi đi cùng một đồng đội hoặc khi gặp một đối thủ, và số trận.\n\n'
-              'Cặp tướng pick cùng lượt: các cặp người chơi giỏi lấy trong một lượt. Tướng hay bị ban hơn được đặt vào '
-              'thẻ thứ ba khi thẻ đó thuộc lượt này.\n\n'
-              'Chuột phải vào tướng bất kỳ để xem bộ trang bị, artifact, tướng hợp và tướng khắc chế.\n\n'
-              'Khả năng thắng (đầu bàn draft): khả năng thắng của bạn với các tướng trên bàn, chỉ tính theo tướng.\n\n'
-              '"đi trước" trên thẻ đối thủ: tỉ lệ tướng đó vào trận với thanh lượt đầy (đi trước) trong các trận thật.\n\n'
-              'Các con số lấy từ trận của người chơi khác. Chúng không biết trang bị, tốc độ hay artifact của bạn.'},
+    'tip_col_picked': {'en': 'How often strong players pick this hero in this exact situation (estimate).',
+                       'vi': 'Tỉ lệ người chơi giỏi pick tướng này đúng trong tình huống này (ước tính).'},
+    'tip_col_banned': {'en': 'How often strong players ban this hero in this exact situation (estimate).',
+                       'vi': 'Tỉ lệ người chơi giỏi ban tướng này đúng trong tình huống này (ước tính).'},
+    'tip_col_win': {'en': 'Change in the chance to win, in percentage points, compared with the average choice here. '
+                          'Values above +10 are usually one third to one half too high.',
+                    'vi': 'Khả năng thắng tăng hay giảm bao nhiêu điểm phần trăm so với lựa chọn trung bình ở đây. '
+                          'Giá trị trên +10 thường cao hơn thực tế từ một phần ba tới một nửa.'},
+    'tip_col_threat': {'en': 'How much easier this hero makes it for the opponent to win against the heroes on the board, compared '
+                             'with their average choice here. High: 5 percentage points or more. Medium: 1 to 5. Low: less than 1.',
+                       'vi': 'Tướng này giúp đối thủ dễ thắng đội trên bàn hơn bao nhiêu, so với lựa chọn trung bình của họ ở đây. '
+                             'Cao: từ 5 điểm phần trăm. Vừa: từ 1 tới 5. Thấp: dưới 1.'},
+    'tip_col_win_after': {'en': 'Your estimated chance to win if you ban this hero. It counts the heroes only, and each hero the '
+                                'opponent may ban from your side.',
+                          'vi': 'Khả năng thắng ước tính của bạn nếu ban tướng này. Chỉ tính theo tướng, và có tính việc đối thủ '
+                                'có thể ban từng tướng của bạn.'},
+    'tip_col_replies': {'en': 'Which of your heroes strong players pick most often next, after the picks the opponent is likely to '
+                              'make now. It is an estimate of what players choose. It does not say that the pick wins more.',
+                        'vi': 'Trong các tướng của bạn, những tướng người chơi giỏi hay pick tiếp nhất, sau các tướng mà đối thủ dễ '
+                              'pick lúc này. Đây là ước tính về lựa chọn của người chơi, không có nghĩa là pick vậy dễ thắng hơn.'},
+    'tip_col_order': {'en': '"Before 78%": in 78% of the matches with both heroes, the opponent hero started with more combat '
+                            'readiness than this hero of yours.',
+                      'vi': '"Trước 78%": ở 78% số trận có cả hai tướng, tướng đối thủ vào trận với thanh lượt cao hơn tướng này '
+                            'của bạn.'},
+    'tip_col_ban_risk': {'en': 'How often this hero is banned at the end when it can be banned. The third card cannot be banned.',
+                         'vi': 'Tỉ lệ tướng này bị ban ở cuối khi nó có thể bị ban. Thẻ thứ ba không bị ban được.'},
+    'tip_col_first': {'en': 'How often strong players pre-ban this hero when they pick first.',
+                      'vi': 'Tỉ lệ người chơi giỏi pre-ban tướng này khi họ pick trước.'},
+    'tip_col_second': {'en': 'How often strong players pre-ban this hero when they pick second.',
+                       'vi': 'Tỉ lệ người chơi giỏi pre-ban tướng này khi họ pick sau.'},
+    'help_sample': {'en': 'Fewer than {enough} recorded matches with this hero: trust its numbers less. Below {least} matches the '
+                          'numbers are hidden and the row says "Not enough matches".',
+                    'vi': 'Tướng này có dưới {enough} trận đã ghi: nên tin các con số ít hơn. Dưới {least} trận thì ẩn số và ghi '
+                          '"Chưa đủ trận".'},
+    'help_reason': {'en': 'Line under the name', 'vi': 'Dòng dưới tên tướng'},
+    'help_reason_text': {'en': 'The strongest reason: strong players pick this hero more often with that ally or against that '
+                               'opponent. Open the hero to see every reason with its win rate and number of matches.',
+                         'vi': 'Lý do mạnh nhất: người chơi giỏi hay pick tướng này hơn khi có đồng đội đó hoặc khi gặp đối thủ '
+                               'đó. Mở tướng để xem đủ lý do kèm tỉ lệ thắng và số trận.'},
+    'help_pairs_text': {'en': 'Pairs that strong players take in one turn. The hero that is banned more often goes to the third '
+                              'card when that card is part of the turn.',
+                        'vi': 'Các cặp người chơi giỏi lấy trong một lượt. Tướng hay bị ban hơn được đặt vào thẻ thứ ba khi thẻ '
+                              'đó thuộc lượt này.'},
+    'help_prepare_text': {'en': 'After the final ban: the four opponent heroes that stay, the one that moves first most often on top. '
+                                'Before / After compares the start of real matches with both heroes. Under it are the gear sets and '
+                                'artifacts that players use most on that hero.',
+                          'vi': 'Sau ban cuối: bốn tướng còn lại của đối thủ, tướng hay đi trước nhất ở trên. Trước / Sau là so lúc '
+                                'vào trận trong các trận thật có cả hai tướng. Dưới đó là bộ trang bị và artifact người chơi hay '
+                                'dùng nhất cho tướng đó.'},
+    'help_first': {'en': '"first" next to a hero', 'vi': '"đi trước" cạnh một tướng'},
+    'help_details': {'en': 'More about a hero', 'vi': 'Xem thêm về một tướng'},
+    'help_details_text': {'en': 'Right-click any hero for gear sets, artifacts, allies and counters.',
+                          'vi': 'Chuột phải vào tướng bất kỳ để xem bộ trang bị, artifact, tướng hợp và tướng khắc chế.'},
+    'help_source': {'en': 'Where the numbers come from', 'vi': 'Nguồn số liệu'},
+    'help_source_text': {'en': "Other players' matches. They do not know your gear, speed or artifacts.",
+                         'vi': 'Trận của người chơi khác. Các con số không biết trang bị, tốc độ hay artifact của bạn.'},
     'cannot_be_banned': {'en': 'Cannot be banned', 'vi': 'Không bị ban được'},
     'banned': {'en': 'Banned', 'vi': 'Bị ban'},
     'prebans': {'en': 'Pre-bans', 'vi': 'Pre-ban'},
@@ -107,6 +149,8 @@ STRINGS = {
     'rule_dodge_down': {'en': 'Evasion down', 'vi': 'Giảm né tránh'},
     'rule_resist_50': {'en': 'Effect Resistance +50%', 'vi': 'Kháng hiệu ứng +50%'},
     'rule_soulburn': {'en': 'Soul Burn damage up', 'vi': 'Tăng sát thương Soul Burn'},
+    'rule_soul_10': {'en': 'Start with 10 Soul', 'vi': 'Đầu trận có 10 Soul'},
+    'rule_shield_60': {'en': 'Start with a barrier for 2 turns', 'vi': 'Đầu trận có lá chắn 2 lượt'},
     'tip_context': {'en': 'Ranks and the Warfare rule change the pick suggestions: players at each rank pick differently,\n'
                           'and some heroes are picked more under a rule.\n'
                           'They do not change the win chance or the suggestions for the last ban.\n'
@@ -117,8 +161,10 @@ STRINGS = {
                           'Luật Warfare chỉ có ở trận từ Champion trở lên.'},
     'win_chance': {'en': 'Win chance', 'vi': 'Khả năng thắng'},
     'tip_win': {'en': "Your chance to win with the heroes on the board, from the matches of strong players.\n"
+                      "Once all ten heroes are picked, it also counts which heroes are likely to be banned.\n"
                       "Players' skill, gear and speed are not counted, so use it only as a hint.",
                 'vi': 'Khả năng thắng của bạn với các tướng trên bàn, tính từ trận của người chơi giỏi.\n'
+                      'Khi đã đủ mười tướng thì tính cả việc tướng nào dễ bị ban.\n'
                       'Không tính trình độ người chơi, trang bị và tốc độ, nên chỉ để tham khảo.'},
     'first_rate': {'en': '{pct} first', 'vi': '{pct} đi trước'},
     'tip_first_rate': {'en': 'How often this hero started with a full turn bar (moved first) in real matches of the last 30 days.\n'
@@ -133,8 +179,49 @@ STRINGS = {
     'preban_opp': {'en': "Opponent's pre-ban {n}", 'vi': 'Pre-ban {n} của đối thủ'},
     'no_data_title': {'en': 'No match data yet', 'vi': 'Chưa có dữ liệu trận'},
     'no_data_note': {'en': 'Open the Data tab and press Update data.', 'vi': 'Mở tab Dữ liệu và bấm Cập nhật dữ liệu.'},
+    'turn_me_one': {'en': 'Your turn · pick #{no}', 'vi': 'Tới lượt bạn · Pick #{no}'},
+    'turn_me_two': {'en': 'Your turn · pick #{no} and #{after}', 'vi': 'Tới lượt bạn · Pick #{no} và #{after}'},
+    'turn_opp_one': {'en': "Opponent's turn · pick #{no}", 'vi': 'Lượt đối thủ · Pick #{no}'},
+    'turn_opp_two': {'en': "Opponent's turn · pick #{no} and #{after}", 'vi': 'Lượt đối thủ · Pick #{no} và #{after}'},
+    'time_left': {'en': '{clock} left', 'vi': 'còn {clock}'},
+    'time_almost_up': {'en': 'Time almost up · {clock}', 'vi': 'Sắp hết giờ · {clock}'},
+    'tip_time_left': {'en': 'Counted from when the turn started, so it can differ from the game by one second. '
+                            'It is hidden when the start of the turn was not seen, such as for the first pick.',
+                      'vi': 'Tính từ lúc lượt bắt đầu nên có thể lệch một giây so với game. Không hiện khi tool không thấy lúc lượt '
+                            'bắt đầu, như ở pick đầu tiên.'},
+    'order_line': {'en': 'Best choice on top: counts how often it is picked and the chance to win.',
+                   'vi': 'Nên chọn nhất ở trên: tính cả độ phổ biến và khả năng thắng.'},
+    'sample_none': {'en': 'Not enough matches', 'vi': 'Chưa đủ trận'},
+    'sample_low': {'en': 'Few matches', 'vi': 'Ít trận'},
+    'mates_of': {'en': 'Pick together with {name}', 'vi': 'Pick cùng {name}'},
+    'best_with': {'en': 'Goes best with {name}', 'vi': 'Hợp nhất với {name}'},
+    'replies_title': {'en': 'Your heroes to answer with (estimate)', 'vi': 'Tướng của bạn để đáp trả (ước tính)'},
+    'threat_high': {'en': 'High', 'vi': 'Cao'},
+    'threat_medium': {'en': 'Medium', 'vi': 'Vừa'},
+    'threat_low': {'en': 'Low', 'vi': 'Thấp'},
+    'counters': {'en': 'counters {name}', 'vi': 'khắc {name}'},
+    'often_first': {'en': 'often moves first', 'vi': 'hay đi trước'},
+    'own_rate': {'en': 'you won {won} of {n}', 'vi': 'bạn thắng {won} / {n}'},
+    'own_with': {'en': 'You won {won} of {n} matches with it', 'vi': 'Bạn thắng {won} / {n} trận với tướng này'},
+    'lost_to': {'en': 'you often lose to this hero: won {won} of {n}', 'vi': 'bạn hay thua tướng này: thắng {won} / {n}'},
+    'prepare_title': {'en': 'Before the battle', 'vi': 'Chuẩn bị vào trận'},
+    'prepare_lead': {'en': 'Opponent heroes: do they usually move before or after yours?',
+                     'vi': 'Tướng của đối thủ: thường đi trước hay sau tướng của bạn?'},
+    'moves_before': {'en': 'Before', 'vi': 'Trước'},
+    'moves_after': {'en': 'After', 'vi': 'Sau'},
+    'moves_even': {'en': 'Even', 'vi': 'Ngang nhau'},
+    'gear_short': {'en': 'Not enough matches for gear sets and artifacts', 'vi': 'Chưa đủ trận để biết bộ trang bị và artifact'},
+    'note_ban_unread': {'en': 'The two banned heroes are not both known yet. If one stays missing, click it below.',
+                        'vi': 'Chưa biết đủ hai tướng bị ban. Nếu vẫn thiếu, bấm vào tướng bị ban ở dưới.'},
+    'which_banned_me': {'en': 'Which of your heroes was banned?', 'vi': 'Tướng nào của bạn bị ban?'},
+    'which_banned_opp': {'en': 'Which opponent hero was banned?', 'vi': 'Tướng nào của đối thủ bị ban?'},
+    'auto_ticked': {'en': 'Now ticked in My heroes: {names}.', 'vi': 'Đã tích thêm ở Tướng của tôi: {names}.'},
     'preban_title': {'en': 'Pre-ban suggestions', 'vi': 'Gợi ý pre-ban'},
     'preban_note': {'en': 'How often strong players pre-ban each hero.', 'vi': 'Tỉ lệ người chơi giỏi pre-ban từng tướng.'},
+    'preban_note_first': {'en': 'You pick first: most pre-banned by strong players who pick first on top.',
+                          'vi': 'Bạn pick trước: tướng người chơi giỏi hay pre-ban nhất khi pick trước ở trên cùng.'},
+    'preban_note_second': {'en': 'You pick second: most pre-banned by strong players who pick second on top.',
+                           'vi': 'Bạn pick sau: tướng người chơi giỏi hay pre-ban nhất khi pick sau ở trên cùng.'},
     'reading': {'en': 'Reading the draft...', 'vi': 'Đang đọc bàn draft...'},
     'final_ban': {'en': 'Final ban', 'vi': 'Ban cuối'},
     'note_unknown': {'en': 'Some cards are not known. Click them to fill them in.',
@@ -146,6 +233,8 @@ STRINGS = {
                              'vi': 'Có ô pre-ban chưa đọc được — bấm vào ô tô màu để chọn.'},
     'tip_preban_missing': {'en': 'Pre-ban not read — click to choose',
                            'vi': 'Chưa đọc được pre-ban — bấm để chọn'},
+    'unread': {'en': 'Not read', 'vi': 'Chưa đọc được'},
+    'tip_unread': {'en': 'This card was not read. Click to choose the hero.', 'vi': 'Thẻ này chưa đọc được. Bấm để chọn tướng.'},
     'note_guard': {'en': 'This card cannot be banned: good for a hero with a high ban risk.',
                    'vi': 'Thẻ này không bị ban được: hợp với tướng có rủi ro ban cao.'},
     'note_none_mine': {'en': 'None of your heroes fits here. Tick more in My heroes.',
@@ -155,13 +244,19 @@ STRINGS = {
     'note_no_stats': {'en': 'No stats for {names}.', 'vi': 'Chưa có số liệu cho {names}.'},
     'note_stale_data': {'en': 'Data is {days} days old. Update in the Data tab.',
                         'vi': 'Dữ liệu đã cũ ({days} ngày). Cập nhật ở tab Dữ liệu.'},
+    'fits_with': {'en': 'fits with {name}', 'vi': 'hợp với {name}'},
+    'fits_against': {'en': 'fits against {name}', 'vi': 'hợp khi gặp {name}'},
+    'banned_rate': {'en': '{pct} banned', 'vi': '{pct} bị ban'},
+    'why_suggested': {'en': 'Suggested now', 'vi': 'Lý do gợi ý lúc này'},
     'reason_with': {'en': 'with {name} {rate} of {count}', 'vi': 'cùng {name} {rate} / {count}'},
     'reason_vs': {'en': 'vs {name} {rate} of {count}', 'vi': 'gặp {name} {rate} / {count}'},
     'col_picked': {'en': 'Picked', 'vi': 'Pick'},
     'col_banned': {'en': 'Banned', 'vi': 'Ban'},
     'col_win': {'en': 'Win', 'vi': 'Thắng'},
+    'col_threat': {'en': 'Threat', 'vi': 'Đáng ngại'},
+    'col_win_after': {'en': 'Win chance', 'vi': 'Khả năng thắng'},
+    'col_moves_first': {'en': 'First', 'vi': 'Đi trước'},
     'col_ban_risk': {'en': 'Ban risk', 'vi': 'Rủi ro ban'},
-    'col_matches': {'en': 'Matches', 'vi': 'Số trận'},
     'col_first': {'en': 'Picking first', 'vi': 'Pick trước'},
     'col_second': {'en': 'Picking second', 'vi': 'Pick sau'},
     'col_met': {'en': 'Met', 'vi': 'Gặp'},
@@ -170,9 +265,7 @@ STRINGS = {
     'col_win_rate': {'en': 'Win rate', 'vi': 'Tỉ lệ thắng'},
     'col_item_win': {'en': 'Win rate', 'vi': 'Thắng'},
     'risk_title': {'en': 'Your heroes, most likely to be banned first', 'vi': 'Tướng của bạn, dễ bị ban nhất ở trước'},
-    'on_guard': {'en': 'on card 3, cannot be banned', 'vi': 'ở thẻ 3, không bị ban được'},
-    'pairs_hint': {'en': 'Turns where a player picks two heroes show three good pairs here.',
-                   'vi': 'Lượt pick hai tướng sẽ hiện ba cặp tốt ở đây.'},
+    'on_guard': {'en': 'card 3, cannot be banned', 'vi': 'thẻ 3, không bị ban được'},
     'no_hero_matches': {'en': 'No matches with this hero in the data yet.', 'vi': 'Dữ liệu chưa có trận nào với tướng này.'},
     'stat_matches': {'en': 'Matches', 'vi': 'Số trận'},
     'stat_picked_in': {'en': 'Picked in', 'vi': 'Tỉ lệ pick'},
@@ -196,6 +289,14 @@ STRINGS = {
     'heroes_found': {'en': '{n} found', 'vi': 'Có {n} tướng'},
     'untick_all': {'en': 'Untick all', 'vi': 'Bỏ tích tất cả'},
     'tick_all': {'en': 'Tick all', 'vi': 'Tích tất cả'},
+    'untick_shown': {'en': 'Untick the heroes shown', 'vi': 'Bỏ tích các tướng đang hiện'},
+    'tick_shown': {'en': 'Tick the heroes shown', 'vi': 'Tích các tướng đang hiện'},
+    'tick_used': {'en': 'Tick the heroes you used ({n} new)', 'vi': 'Tích các tướng đã dùng ({n} tướng mới)'},
+    'used_empty': {'en': 'No hero is ticked, so every hero is suggested. After this, only these {n} are suggested.',
+                   'vi': 'Chưa tích tướng nào nên tool gợi ý mọi tướng. Tích xong, tool chỉ gợi ý {n} tướng này.'},
+    'used_all': {'en': 'Every hero you used is ticked.', 'vi': 'Các tướng bạn đã dùng đều được tích.'},
+    'used_done': {'en': '{n} ticked. Only the {total} heroes in My heroes are suggested.',
+                  'vi': 'Đã tích thêm {n}. Tool chỉ gợi ý {total} tướng ở Tướng của tôi.'},
     'owned_count': {'en': '{n} of {total} heroes', 'vi': '{n} / {total} tướng'},
     'owned_none': {'en': 'Click the heroes you own', 'vi': 'Bấm vào các tướng bạn có'},
     'owned_unreadable': {
@@ -255,8 +356,10 @@ STRINGS = {
     'record_season': {'en': ' Official total for {name}: {won} won, {lost} lost.',
                       'vi': ' Tổng chính thức của {name}: thắng {won}, thua {lost}.'},
     'this_season': {'en': 'This season', 'vi': 'Mùa này'},
-    'record_none': {'en': 'No World Arena matches found for this account yet.',
-                    'vi': 'Chưa thấy trận World Arena nào của tài khoản này.'},
+    'record_none': {'en': 'The account was found, but the official match history has no matches for it yet. That page can take a few '
+                          'days to update; try again later.',
+                    'vi': 'Đã tìm thấy tài khoản, nhưng lịch sử đấu chính thức chưa có trận nào. Trang này có thể cập nhật chậm vài '
+                          'ngày; hãy thử lại sau.'},
     'your_heroes': {'en': 'Your heroes', 'vi': 'Tướng của bạn'},
     'hardest': {'en': 'Hardest opponents', 'vi': 'Đối thủ khó nhất'},
     'hardest_empty': {'en': 'Heroes you fought at least {n} times appear here.',
@@ -278,6 +381,25 @@ STRINGS = {
                         'Nếu dừng giữa chừng, lần cập nhật sau sẽ làm tiếp từ đó.'},
     'auto_update': {'en': 'Update by itself when the last update is more than {days} days old',
                     'vi': 'Tự cập nhật khi lần cập nhật trước đã quá {days} ngày'},
+    'ask_pictures_switch': {'en': 'After a match, ask to send pictures the tool was unsure about',
+                            'vi': 'Sau trận, hỏi gửi ảnh tool đọc chưa chắc'},
+    'ask_picture_one': {'en': 'The tool was unsure about 1 picture. Send it to the developer?',
+                        'vi': 'Có 1 ảnh tool đọc chưa chắc. Gửi giúp tác giả?'},
+    'ask_pictures': {'en': 'The tool was unsure about {n} pictures. Send them to the developer?',
+                     'vi': 'Có {n} ảnh tool đọc chưa chắc. Gửi giúp tác giả?'},
+    'btn_view_pictures': {'en': 'View pictures', 'vi': 'Xem ảnh'},
+    'btn_never_ask': {'en': "Don't ask again", 'vi': 'Không hỏi lại'},
+    'shot_recorded': {'en': 'Draft of {day}, {time}: picture {n}', 'vi': 'Trận {day}, {time}: ảnh {n}'},
+    'why_corrected': {'en': 'You corrected: {cell}', 'vi': 'Bạn đã sửa: {cell}'},
+    'why_replaced': {'en': 'Read in two different ways: {cell}', 'vi': 'Đọc hai lần khác nhau: {cell}'},
+    'why_unread': {'en': 'Could not read: {cell}', 'vi': 'Không đọc được: {cell}'},
+    'why_weak': {'en': 'Not sure: {cell}', 'vi': 'Đọc chưa chắc: {cell}'},
+    'why_rank': {'en': "Opponent's rank has no sample yet", 'vi': 'Hạng đối thủ chưa có mẫu'},
+    'why_rule': {'en': 'Warfare rule you chose: {rule}', 'vi': 'Luật Warfare bạn đã chọn: {rule}'},
+    'why_more': {'en': '{why} (and {n} more)', 'vi': '{why} (và {n} ô khác)'},
+    'cell_banned_me': {'en': 'Your banned hero', 'vi': 'Tướng bị ban của bạn'},
+    'cell_banned_opp': {'en': "Opponent's banned hero", 'vi': 'Tướng bị ban của đối thủ'},
+    'cell_first': {'en': 'First pick side', 'vi': 'Bên pick trước'},
     'btn_update': {'en': 'Update data', 'vi': 'Cập nhật dữ liệu'},
     'btn_stop': {'en': 'Stop', 'vi': 'Dừng'},
     'btn_drafts': {'en': 'Open recorded drafts', 'vi': 'Mở các trận draft đã ghi'},

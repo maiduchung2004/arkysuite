@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 object Palette {
     data class Base(
         val bg: Int, val card: Int, val fg: Int, val muted: Int,
-        val primary: Int, val warn: Int, val ok: Int, val err: Int,
+        val primary: Int, val warn: Int, val ok: Int, val err: Int, val border: Int,
     )
 
     data class Tones(
@@ -17,6 +17,7 @@ object Palette {
         val okFill: Int,
         val okLine: Int,
         val errFill: Int,
+        val cardLine: Int,
     )
 
     const val NAV_LIGHT = 0.14f
@@ -27,6 +28,8 @@ object Palette {
     const val OK_LINE = 0.45f
     const val STATUS_LIGHT = 0.20f
     const val STATUS_DARK = 0.24f
+    const val CARD_LINE_DARK = 0.55f
+    const val DISABLED_ALPHA = 0.65f
 
     fun tones(b: Base, dark: Boolean): Tones {
         val statusBase = if (dark) b.bg else b.card
@@ -39,6 +42,7 @@ object Palette {
             okFill = mix(statusBase, b.ok, status),
             okLine = mix(b.card, b.ok, OK_LINE),
             errFill = mix(statusBase, b.err, status),
+            cardLine = if (dark) mix(b.card, b.border, CARD_LINE_DARK) else b.border,
         )
     }
 

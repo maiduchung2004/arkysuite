@@ -1,9 +1,9 @@
 """Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện: tiếng Anh hoặc tiếng Việt (STRINGS).
 
 Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
-Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool và báo khi có bản mới,
-cùng Báo lỗi (shared/report.py: nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng thư viện
-có sẵn của Python.
+Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool, báo khi có
+bản mới và thông báo của tác giả, cùng Báo lỗi (shared/report.py: nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng
+thư viện có sẵn của Python.
 """
 import ctypes
 import json
@@ -27,10 +27,12 @@ from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, single_instance, us
 from lang import Lang, detect as detect_language    # noqa: E402
 from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
+import notices                                      # noqa: E402
 import report                                       # noqa: E402
 import support                                      # noqa: E402
 import usage_stats                                  # noqa: E402
 from flat_menu import FlatMenu                      # noqa: E402
+from notice_window import NoticeWindow              # noqa: E402
 from report import log_tail, mix, rgb, version_tuple    # noqa: E402
 
 TITLE = 'Arkysuite'
@@ -88,7 +90,7 @@ STRINGS = {
     'check_failed': {'en': 'Could not check for updates. Check your internet connection or try again later.\n\n'
                            'Open the download page instead?',
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
-    'menu_updates': {'en': 'Notify me of updates', 'vi': 'Báo khi có bản mới'},
+    'menu_updates': {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'},
     'menu_usage_stats': {'en': 'Share usage statistics', 'vi': 'Gửi thống kê sử dụng'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
     'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
@@ -106,6 +108,8 @@ ICON_SIZES, ARKY_SIZES = (16, 20, 24, 28, 32, 40, 48), (144, 180, 216, 288)
 LATEST_API = support.REPO_URL.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases/latest'
 RELEASES = report.RELEASES_URL
 CHECK_EVERY = 24 * 3600
+NOTICE_TICK = 30
+MANUAL_ANSWER_MS = 8000
 BUBBLE, BUBBLE_TAIL = (164, 82), 10
 from theme import HUB_PALETTES as PALETTES
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
@@ -199,7 +203,11 @@ def load_settings(path=SETTINGS):
             'close_to_tray': got.get('close_to_tray') is True,
             'checked': got.get('checked') if type(got.get('checked')) is int else 0,
             'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
-            'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None}
+            'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None,
+            'notices': notices.parse_list(got.get('notices')),
+            'notices_checked': got.get('notices_checked') if type(got.get('notices_checked')) is int else 0,
+            'notices_failed': got.get('notices_failed') is True,
+            'notices_hidden': notices.parse_hidden(got.get('notices_hidden'))}
 
 
 def log_error(text):
@@ -395,6 +403,8 @@ class Hub:
         self.moods['idle'], self.mood = self.picture, 'idle'
         self.arky = tk.Label(self.menu, image=self.picture, bd=0)
         self.updates, self.check_var, self.news_on, self.bubble_images = queue.Queue(), tk.BooleanVar(root, self.cfg['updates']), False, {}
+        self.best_notice, self.news_notice, self.notice_window = None, None, None
+        self.next_notice_tick = 0
         self.usage_var = tk.BooleanVar(root, usage_stats.is_enabled(DATA))
         self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
         self.manual, self.manual_job = None, None
@@ -407,12 +417,13 @@ class Hub:
         self.bubble = tk.Canvas(self.menu, width=self.px(BUBBLE[0]), height=self.px(BUBBLE[1]), highlightthickness=0, bd=0)
         self.bubble_back = self.bubble.create_image(0, 0, anchor='nw')
         self.news = self.bubble.create_text(self.px(12), self.px(11), anchor='nw', font=(FONT + ' Semibold', 9))
+        self.news_level = self.bubble.create_text(self.px(12), self.px(10), anchor='nw', font=(FONT + ' Semibold', 8))
         self.news_close = tk.Label(self.bubble, text='\u2715', font=(FONT, 8), bd=0, cursor='hand2', width=2)
         self.bubble.create_window(self.px(BUBBLE[0] - 6), self.px(6), window=self.news_close, anchor='ne')
         self.news_close.bind('<Button-1>', lambda e: self.dismiss_news())
         self.news_button = tk.Label(self.bubble, compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
         self.news_button_item = self.bubble.create_window(self.px(12), self.px(36), window=self.news_button, anchor='nw')
-        self.news_button.bind('<Button-1>', lambda e: webbrowser.open(RELEASES))
+        self.news_button.bind('<Button-1>', lambda e: self.open_news())
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
         self.checklist = Checklist(root, self.cfg['checklist'], self.save, self.notify_checklist,
@@ -468,6 +479,7 @@ class Hub:
         self.news_button.configure(fg=c['gold_fg'], bg=c['panel'])
         if self.news_on:
             self.draw_bubble(short=self.manual in ('checking', 'latest'))
+        self.redraw_notice_window()
         for w in (self.content, self.notice, self.notice_text.master):
             w.configure(bg=c['bg'])
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
@@ -493,6 +505,51 @@ class Hub:
         self.show_news()
         if self.cfg['updates'] and not 0 <= time.time() - self.cfg['checked'] < CHECK_EVERY:
             threading.Thread(target=lambda: self.updates.put(fetch_latest()), daemon=True).start()
+        self.load_notices(notices.RETRY_SECONDS)
+
+    def load_notices(self, max_age):
+        base = report.feedback_url()
+        if base and self.cfg['updates'] and not 0 <= time.time() - self.cfg['notices_checked'] < max_age:
+            self.cfg['notices_checked'], self.cfg['notices_failed'] = int(time.time()), True
+            threading.Thread(target=lambda: self.updates.put(('notices', notices.fetch(base))), daemon=True).start()
+
+    def got_notices(self, found):
+        if found is not None:
+            self.cfg['notices'], self.cfg['notices_failed'] = found, False
+            self.cfg['notices_hidden'] = notices.prune_hidden(self.cfg['notices_hidden'], found)
+        self.save()
+        self.show_news()
+
+    def pick_notice(self):
+        if not self.cfg['updates']:
+            return None
+        return notices.pick(self.cfg['notices'], self.page.key, VERSION, self.cfg['notices_hidden'], time.time())
+
+    def tick_notices(self):
+        if time.monotonic() < self.next_notice_tick:
+            return
+        self.next_notice_tick = time.monotonic() + NOTICE_TICK
+        self.load_notices(notices.RETRY_SECONDS if self.cfg['notices_failed'] else notices.REFRESH_SECONDS)
+        if self.pick_notice() != self.best_notice:
+            self.show_news()
+
+    def open_news(self):
+        if not self.news_notice:
+            return webbrowser.open(RELEASES)
+        if self.notice_window:
+            self.notice_window.close()
+        self.notice_window = NoticeWindow(self.root, self.news_notice, self.colors, self.cfg['language'], self.hide_notice)
+
+    def redraw_notice_window(self):
+        if self.notice_window and self.notice_window.is_open():
+            self.notice_window.render(self.colors, self.cfg['language'])
+
+    def hide_notice(self, notice):
+        self.cfg['notices_hidden'] = notices.parse_hidden([*self.cfg['notices_hidden'], notices.mark(notice)])
+        self.save()
+        if self.notice_window and self.notice_window.notice == notice:
+            self.notice_window.close()
+        self.show_news()
 
     def remember_latest(self, tag):
         if tag:
@@ -519,11 +576,10 @@ class Hub:
             if messagebox.askyesno(TITLE, t('check_failed'), parent=self.root):
                 webbrowser.open(RELEASES)
             self.set_manual(None)
-        elif version_tuple(tag) > version_tuple(VERSION):
-            self.set_manual('news')
         else:
-            self.set_manual('latest')
-            self.manual_job = self.root.after(8000, lambda: self.set_manual(None))
+            newer = version_tuple(tag) > version_tuple(VERSION)
+            self.set_manual('news' if newer else 'latest')
+            self.manual_job = self.root.after(MANUAL_ANSWER_MS, lambda: self.set_manual('news_answered' if newer else None))
 
     def set_manual(self, state):
         if self.manual_job:
@@ -535,14 +591,24 @@ class Hub:
     def show_news(self):
         latest = self.cfg['latest']
         newer = version_tuple(latest) > version_tuple(VERSION)
-        news = newer and (self.manual == 'news' or (self.cfg['updates'] and version_tuple(latest) > version_tuple(self.cfg['dismissed'])))
+        news = newer and (self.manual in ('news', 'news_answered') or (self.cfg['updates'] and version_tuple(latest) > version_tuple(self.cfg['dismissed'])))
         say = None
         if self.manual in ('checking', 'latest'):
             say = t('checking') if self.manual == 'checking' else t('up_to_date', version=VERSION)
-        self.news_on = bool(say) or news
+        notice = self.best_notice = self.pick_notice()
+        if self.manual in ('checking', 'latest', 'news') or (notice and news and notice['level'] != 'warning'):
+            notice = None
+        self.news_notice = notice
+        self.news_on = bool(say or notice) or news
         if self.news_on:
-            self.bubble.itemconfigure(self.news, text=say or t('news', version=latest.lstrip('v')),
-                                      width=self.px(BUBBLE[0] - 40) if say else 0)
+            if notice:
+                headline, wrap = notice['title'][self.cfg['language']], self.px(BUBBLE[0] - 24)
+            else:
+                headline, wrap = say or t('news', version=latest.lstrip('v')), self.px(BUBBLE[0] - 40) if say else 0
+            self.bubble.itemconfigure(self.news, text=headline, width=wrap)
+            self.bubble.itemconfigure(self.news_level, text=notices.text('level_' + notice['level'], self.cfg['language'])
+                                      if notice else '')
+            self.news_button.configure(text=notices.text('view', self.cfg['language']) if notice else t('download'))
             self.bubble.itemconfigure(self.news_button_item, state='hidden' if say else 'normal')
             self.draw_bubble(short=bool(say))
         self.arky_mood()
@@ -551,11 +617,13 @@ class Hub:
 
     def arky_mood(self):
         """Mặt Arky theo tình huống: buồn khi một tool dừng vì lỗi hay không kiểm tra được bản cập nhật, vui khi vừa kiểm tra và
-        đã là bản mới nhất, lấp lánh khi bong bóng báo có bản mới, còn lại mặt thường."""
+        đã là bản mới nhất, buồn khi bong bóng là thông báo cảnh báo, lấp lánh khi bong bóng báo có bản mới, còn lại mặt thường."""
         if self.manual == 'failed' or any(p.failed for p in self.pages):
             mood = 'sad'
         elif self.manual == 'latest':
             mood = 'happy'
+        elif self.news_notice:
+            mood = 'sad' if self.news_notice['level'] == 'warning' else 'idle'
         elif self.news_on and self.manual != 'checking':
             mood = 'update'
         else:
@@ -566,8 +634,16 @@ class Hub:
 
     def draw_bubble(self, short=False):
         """Nền bong bóng (màu nổi và viền mảnh như khung của các tool, bo 8 px) và nút Download (vàng như nút Start, bo 5 px),
-        vẽ một lần cho mỗi bảng màu. short: bong bóng chỉ có chữ (không có nút), thấp vừa đủ cho chữ."""
+        vẽ một lần cho mỗi bảng màu. short: bong bóng chỉ có chữ (không có nút), thấp vừa đủ cho chữ. Thông báo của tác giả: cao
+        theo số dòng của tiêu đề."""
         c, px, w, h = self.colors, self.px, self.px(BUBBLE[0]), self.px(BUBBLE[1])
+        notice, button_y = self.news_notice, self.px(36)
+        self.bubble.coords(self.news, px(12), px(27 if notice else 11))
+        if notice:
+            self.bubble.itemconfigure(self.news_level, fill=c['warn' if notice['level'] == 'warning' else 'muted'])
+            button_y = self.bubble.bbox(self.news)[3] + px(8)
+            h = button_y + px(36) + px(BUBBLE_TAIL)
+        self.bubble.coords(self.news_button_item, px(12), button_y)
         if short:
             self.bubble.update_idletasks()
             h = self.bubble.bbox(self.news)[3] + px(10) + px(BUBBLE_TAIL)
@@ -587,10 +663,12 @@ class Hub:
         if self.manual in ('checking', 'latest'):
             self.set_manual(None)
             return
-        self.manual = None
+        if self.news_notice:
+            self.hide_notice(self.news_notice)
+            return
         self.cfg['dismissed'] = self.cfg['latest']
         self.save()
-        self.show_news()
+        self.set_manual(None)
 
     def _paint_version(self, hover):
         c = self.colors
@@ -697,7 +775,6 @@ class Hub:
         _text.set_language(code)
         self.cfg['language'] = code
         self.lang_var.set(code)
-        self.news_button.configure(text=t('download'))
         self.cancel.configure(text=t('btn_cancel'))
         self.report_this.configure(text=t('btn_report_this'))
 
@@ -710,6 +787,7 @@ class Hub:
             if p is not source:
                 p.send(language=code)
         self.show_news()
+        self.redraw_notice_window()
         if self.page.ready:
             for p in self.pages:
                 p.paint()
@@ -719,6 +797,8 @@ class Hub:
     def toggle_updates(self):
         self.cfg['updates'] = self.check_var.get()
         self.save()
+        if self.notice_window and not self.cfg['updates']:
+            self.notice_window.close()
         self.check_updates()
 
     def toggle_usage_stats(self, ask=None):
@@ -751,6 +831,7 @@ class Hub:
         elif page.proc:
             page.send(active=True)
         self.show()
+        self.show_news()
 
     def must_ask(self, page):
         return page.key in CLICKERS and page.key not in self.cfg['accepted']
@@ -856,9 +937,10 @@ class Hub:
         while not self.updates.empty():
             got = self.updates.get()
             if isinstance(got, tuple):
-                self.got_manual(got[1])
+                (self.got_notices if got[0] == 'notices' else self.got_manual)(got[1])
             else:
                 self.got_latest(got)
+        self.tick_notices()
         while not self.inbox.empty():
             page, proc, message = self.inbox.get()
             if proc is not page.proc:

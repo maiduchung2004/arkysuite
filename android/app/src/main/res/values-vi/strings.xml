@@ -64,6 +64,7 @@
     <string name="dur_s">%1$s giây</string>
     <string name="title_no_limit">Không có giới hạn Skystone</string>
     <string name="msg_no_limit">Chưa đặt giới hạn số lần refresh. Tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Tiếp tục?</string>
+    <string name="hist_error">Lỗi</string>
     <string name="hist_empty">Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.</string>
 
     <string name="risk_title">Trước khi bắt đầu</string>
@@ -156,9 +157,9 @@
     <string name="sec_advanced">Nâng cao</string>
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
-    <string name="tip_auto_dnd">Tuỳ chọn: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
+    <string name="tip_auto_dnd">Tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
     <string name="opt_dim_screen">Tự giảm độ sáng khi chạy</string>
-    <string name="tip_dim_screen">Tuỳ chọn: hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
+    <string name="tip_dim_screen">Hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Trợ năng đã kết nối nhưng chưa có tín hiệu cửa sổ. Hãy chuyển khỏi game rồi mở lại.</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
@@ -191,7 +192,7 @@
     <string name="cd_report">Báo lỗi hoặc góp ý</string>
     <string name="cd_menu">Thêm tuỳ chọn</string>
     <string name="menu_check_updates">Kiểm tra bản cập nhật</string>
-    <string name="menu_notify_updates">Báo khi có bản mới</string>
+    <string name="menu_notify_updates">Báo bản mới và thông báo</string>
     <string name="menu_usage_stats">Gửi thống kê sử dụng</string>
     <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng để ưu tiên cập nhật.</string>
     <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.</string>
@@ -232,6 +233,10 @@
     <string name="err_too_many_reports">Đang có quá nhiều báo lỗi từ mạng này. Đợi vài phút rồi gửi lại.</string>
     <string name="err_reports_paused">Chỗ nhận báo lỗi đang tạm nghỉ. Thử lại sau, hoặc báo trên GitHub.</string>
     <string name="err_report_file_too_big">File báo lỗi quá lớn (%1$s MB, tối đa 9 MB). Bỏ tích ảnh rồi gửi lại.</string>
+    <string name="err_report_file_not_made">Chưa gửi gì: không tạo được file báo lỗi (%1$s). Hãy gửi lại, hoặc bỏ tích file báo lỗi để chỉ gửi phần chữ.</string>
+    <string name="err_file_could_not_be_created">Không tạo được file: %1$s</string>
+    <string name="note_text_received_file_fixed">Phần chữ đã được nhận. Gửi lại sẽ gửi đúng file này.</string>
+    <string name="note_sent_without_file">Không có file báo lỗi kèm theo: chưa có lần chạy nào.</string>
     <string name="title_something_went_wrong">Đã có lỗi</string>
     <string name="msg_ask_report_error">%1$s\n\nBáo lỗi này? Bạn sẽ xem hết nội dung trước khi nó rời khỏi máy.</string>
     <string name="opt_dont_ask_today">Không hỏi lại trong hôm nay</string>
@@ -239,8 +244,15 @@
     <string name="err_could_not_send_code">Không gửi được (mã %1$d). Gửi lại, hoặc báo trên GitHub.</string>
     <string name="err_test_builds_do_not_send">Bản thử nghiệm không gửi báo lỗi. Hãy báo trên GitHub.</string>
     <string name="title_sent_reference">Đã gửi. Mã: %1$s</string>
-    <string name="note_thanks_every_report">Cảm ơn bạn! Tác giả đọc mọi báo lỗi và góp ý. Nếu bạn để email, tác giả có thể trả lời qua email.</string>
+    <string name="note_thanks_every_report">Cảm ơn bạn! Tác giả đọc mọi báo lỗi và góp ý. Giữ mã này để xem trạng thái và câu trả lời. Nếu bạn để email, tác giả có thể trả lời qua email.</string>
     <string name="btn_copy_reference">Chép mã</string>
+    <string name="btn_check_status">Xem trạng thái</string>
+    <string name="menu_check_report">Tra cứu báo cáo…</string>
+    <string name="btn_view">Xem</string>
+    <string name="btn_hide_notice">Ẩn thông báo này</string>
+    <string name="label_warning">Cảnh báo</string>
+    <string name="label_notice">Thông báo</string>
+    <string name="notice_language">vi</string>
     <string name="msg_copied">Đã chép</string>
     <string name="link_report_github">Báo công khai trên GitHub</string>
     <string name="link_feedback_github">Góp ý công khai trên GitHub</string>
@@ -317,6 +329,9 @@
     <string name="hist_forge_no_effect">Bấm mà không có gì đổi</string>
     <string name="hist_buy_unverified">Không xác nhận được giao dịch</string>
     <string name="hist_uncertain_buy">Đã mua, không đọc được vàng</string>
+    <string name="hist_uncertain_refresh">Đã refresh, không đọc được Skystone</string>
+    <string name="hist_refresh_popup_stuck">Popup refresh không đóng</string>
+    <string name="hist_gold_short">Không đủ vàng để mua</string>
     <string name="hist_wrong_item">Sai popup mua</string>
     <string name="hist_resource_low">Số dư thấp hơn dự kiến</string>
     <string name="hist_touch_busy">Bạn chạm vào game liên tục</string>
@@ -416,7 +431,6 @@
     <string name="notif_error_title">Đã dừng: cần xem lại</string>
     <string name="msg_delete_diag">Xoá toàn bộ dữ liệu chẩn đoán? Sau đó sẽ không chia sẻ được lần chạy gần nhất.</string>
     <string name="btn_delete">Xoá</string>
-    <string name="hint_autosave">Thay đổi được tự lưu.</string>
     <string name="err_field_focus">Hãy sửa ô đang tô đỏ trước.</string>
     <string name="err_count">Chỉ nhập số, hoặc để trống.</string>
     <string name="err_check_every">Số giây, ít nhất 3.</string>

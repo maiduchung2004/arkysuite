@@ -77,8 +77,8 @@ scam: hang up.
 - Arkysuite starts in the language of Windows (English or Vietnamese). To change it, click the version number under Arky, then
   *Language*; all tools follow.
 - Tools that click ask you to accept a warning (*I understand*) the first time, and only one of them can run at a time.
-- Draft Helper downloads about 42 MB of pictures on its first start. It read every pick and ban correctly in 28 recorded matches,
-  but has not been tried in a live match yet.
+- Draft Helper downloads about 42 MB of pictures on its first start. It read every pick and ban correctly in 28 recorded matches
+  and has been used in only a few live matches, so check the board.
 - If the game runs as administrator, Secret Shop reopens itself as administrator.
 - The version number under Arky also opens **Checklist** (a Windows reminder in the last two hours before each reset) and **Close to
   notification area** (Windows then tells you when a tool finishes or stops on an error).
@@ -94,17 +94,22 @@ Arkysuite does not read the game's memory, files or network traffic. Your settin
 `%LOCALAPPDATA%\Arkysuite`.
 
 The PC tools and the Android app ask `api.github.com` whether a new version is out (at most once a day; turn it off under the version
-number under Arky, or with **Notify me of updates** in the app menu) and when you choose *Check for updates*. Apart from that and the
-optional usage statistics above, only Draft Helper goes online:
+number under Arky, or in the app menu, with **Show updates and notices**) and when you choose *Check for updates*. With the same
+switch on, they also read short notices from the developer (for example, a tool that is broken after a game update) from
+`arkysuite-feedback.maiduchung2004.workers.dev` when you open the app and every 6 hours. This request carries no installation ID and
+nothing about you. Apart from that and the optional usage statistics above, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|
-| First start, *Update data* | `static-pubcomm.onstove.com` (official hero and item lists, item pictures), `raw.githubusercontent.com` / `api.github.com` (hero pictures from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
+| First start, *Update data*, and a check for new heroes (about once a day and when a pre-ban is not read, also with automatic update off) | `static-pubcomm.onstove.com` (official hero and item lists, item pictures), `raw.githubusercontent.com` / `api.github.com` (hero pictures from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Update data*, automatic update (on by default) | `e7api.onstove.com` (official match history) |
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
 
 *Report a problem* and *Send feedback* send what you write (and the report file, if ticked) to
 `arkysuite-feedback.maiduchung2004.workers.dev` only when you press **Send**; reports are kept 90 days (see [SUPPORT.md](SUPPORT.md)).
+Once sent, it cannot be taken back. Draft Helper never sends pictures by itself. Draft pictures you choose to send have both players' names
+covered, but the match can still be found by its heroes; useful pictures may be kept as private samples.
+*Check a report* opens a page at the same address in your browser.
 
 ## Run from source
 

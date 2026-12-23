@@ -9,8 +9,8 @@ import sys
 
 TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'),
          'auto-repeat-battle': ('app.py', 'i18n.py', 'arb.py'),
-         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'gamewin.py', 'i18n.py', 'record.py', 'speed.py', 'stove.py', 'tracker.py', 'train.py',
-                          'vision.py', 'watch.py', 'widgets.py'),
+         'draft-helper': ('advisor.py', 'app.py', 'art.py', 'doubts.py', 'gamewin.py', 'i18n.py', 'mask.py', 'record.py', 'screens.py',
+                          'speed.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py', 'watch.py', 'widgets.py'),
          'gear-check': ('app.py', 'i18n.py', 'score.py'),
          'idle-forge': ('app.py', 'forge.py', 'i18n.py'),
          'auto-labyrinth': ('app.py', 'i18n.py', 'laby.py', 'laby_ui_style.py', 'routes.py')}

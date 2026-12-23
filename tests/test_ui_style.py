@@ -1,0 +1,187 @@
+"""Chi tiết vẽ của shared/ui_style.py, kiểm trên điểm ảnh thật của một cửa sổ gần như trong suốt (PrintWindow): viền ô nhập
+liền đủ bốn cạnh khi có chữ mờ, viền ô chọn trống / công tắc tắt nhạt bằng viền ô số, thanh cuộn chỉ hiện khi có gì để
+cuộn, dấu "chưa có số liệu" màu phụ.
+Chạy: python tests/test_ui_style.py (từ thư mục arkysuite, Python có cv2); tests/run_tests.py cũng chạy file này."""
+import ctypes
+import ctypes.wintypes as W
+import os
+import sys
+import time
+import tkinter as tk
+import unittest
+from tkinter import font as tkfont
+from tkinter import ttk
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shared'))
+import ui_style  # noqa: E402
+from numfmt import NO_DATA  # noqa: E402
+from test_theme import contrast  # noqa: E402
+
+SCALES = (100, 125, 150)
+THEMES = ('light', 'dark')
+SETTLE = 0.1
+user32, gdi32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')
+user32.GetDC.restype = gdi32.CreateCompatibleDC.restype = gdi32.CreateCompatibleBitmap.restype = W.HANDLE
+gdi32.SelectObject.restype = W.HANDLE
+user32.GetDC.argtypes = (W.HWND,)
+user32.ReleaseDC.argtypes = (W.HWND, W.HANDLE)
+user32.PrintWindow.argtypes = (W.HWND, W.HANDLE, W.UINT)
+gdi32.CreateCompatibleDC.argtypes = gdi32.DeleteDC.argtypes = gdi32.DeleteObject.argtypes = (W.HANDLE,)
+gdi32.CreateCompatibleBitmap.argtypes = (W.HANDLE, ctypes.c_int, ctypes.c_int)
+gdi32.SelectObject.argtypes = (W.HANDLE, W.HANDLE)
+gdi32.GetBitmapBits.argtypes = (W.HANDLE, W.LONG, ctypes.c_void_p)
+
+
+def pixels(widget):
+    """Ảnh RGB (cao, rộng, 3) của riêng `widget`. Windows vẽ cửa sổ chậm hơn Tk, nhất là khi máy để không: đợi tới khi hai lần chụp
+    cách nhau SETTLE giây giống nhau."""
+    widget.winfo_toplevel().update()
+    time.sleep(SETTLE)
+    last = capture(widget)
+    for _ in range(20):
+        time.sleep(SETTLE)
+        image = capture(widget)
+        if np.array_equal(image, last):
+            break
+        last = image
+    return image
+
+
+def capture(widget):
+    """Chụp `widget` bằng PrintWindow từ cửa sổ chứa nó."""
+    root = widget.winfo_toplevel()
+    hwnd, w, h = root.winfo_id(), root.winfo_width(), root.winfo_height()
+    screen = user32.GetDC(None)
+    dc = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, w, h)
+    old = gdi32.SelectObject(dc, bitmap)
+    user32.PrintWindow(hwnd, dc, 2)
+    raw = np.zeros((h, w, 4), np.uint8)
+    gdi32.SelectObject(dc, old)
+    gdi32.GetBitmapBits(bitmap, raw.nbytes, raw.ctypes.data)
+    image = raw[..., 2::-1]
+    gdi32.DeleteObject(bitmap)
+    gdi32.DeleteDC(dc)
+    user32.ReleaseDC(None, screen)
+    x, y = widget.winfo_rootx() - root.winfo_rootx(), widget.winfo_rooty() - root.winfo_rooty()
+    return image[y:y + widget.winfo_height(), x:x + widget.winfo_width()]
+
+
+class UiStyleTest(unittest.TestCase):
+    def open(self, theme='dark', scale=100):
+        """Cửa sổ như ở độ phóng màn hình `scale` %: cả tỉ lệ của Tk lẫn phông chữ mặc định của ô nhập."""
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.tk.call('tk', 'scaling', 96 / 72 * scale / 100)
+        for name in ('TkTextFont', 'TkDefaultFont'):
+            tkfont.nametofont(name, root).configure(size=-round(12 * scale / 100))
+        root.attributes('-alpha', 0.01)
+        style = ttk.Style(root)
+        style.theme_use('clam')
+        self.skin, self.colors = ui_style.Skin(root, style), ui_style.PALETTES[theme]
+        self.skin.apply(self.colors)
+        ui_style.apply_base_styles(style, self.colors)
+        self.card = ttk.Frame(root, style='CardInner.TFrame', padding=8)
+        self.card.pack(fill='both', expand=True)
+        return root
+
+    def image_color(self, name, x, y):
+        return '#%02x%02x%02x' % tuple(self.skin.images[name].get(x, y)[:3])
+
+    def test_no_limit_text_leaves_all_four_edges(self):
+        for theme in THEMES:
+            for scale in SCALES:
+                root = self.open(theme, scale)
+                rows = []
+                for text in ('vô hạn', 'no limit', ''):
+                    entry = ttk.Entry(self.card, width=7, justify='right')
+                    entry.pack(pady=4)
+                    var = tk.StringVar(root)
+                    entry.configure(textvariable=var)
+                    rows.append((entry, ui_style.Placeholder(entry, var, text) if text else None))
+                for state in ('normal', 'disabled'):
+                    for entry, hint in rows:
+                        entry.configure(state=state)
+                        if hint:
+                            hint.refresh()
+                    plain = pixels(rows[-1][0]).astype(int)
+                    for entry, hint in rows[:-1]:
+                        shown = pixels(entry).astype(int)
+                        self.assertTrue(hint.hint.winfo_ismapped())
+                        for edge, line in (('top', np.s_[0]), ('bottom', np.s_[-1]), ('left', np.s_[:, 0]),
+                                           ('right', np.s_[:, -1])):
+                            with self.subTest(theme=theme, scale=scale, state=state, text=hint.hint.cget('text'), edge=edge):
+                                self.assertEqual(np.abs(shown[line] - plain[line]).max(), 0)
+                        self.assertGreater(np.abs(shown - plain).max(), 40)
+
+    def test_no_limit_text_hides_while_typing(self):
+        root = self.open()
+        var = tk.StringVar(root)
+        entry = ttk.Entry(self.card, textvariable=var)
+        entry.pack()
+        hint = ui_style.Placeholder(entry, var, 'no limit')
+        root.update()
+        self.assertTrue(hint.hint.winfo_ismapped())
+        entry.focus_get = lambda: entry
+        entry.event_generate('<FocusIn>')
+        root.update()
+        self.assertFalse(hint.hint.winfo_ismapped())
+
+    def test_unticked_borders_match_number_field(self):
+        for theme in THEMES:
+            for scale in SCALES:
+                self.open(theme, scale)
+                px, card = self.skin.px, self.colors['card']
+                field = self.image_color('field', 100, 0)
+                for name, x, y in (('cb_off', px(8), 0), ('cb_off', 0, px(8)), ('sw_off', px(15), 0)):
+                    with self.subTest(theme=theme, scale=scale, image=name, x=x, y=y):
+                        self.assertEqual(self.image_color(name, x, y), field)
+                        self.assertGreaterEqual(contrast(self.image_color(name, x, y), card), 3.0)
+                self.assertNotEqual(self.image_color('cb_off', px(8), 1), field)
+                self.assertEqual(self.image_color('cb_off', px(8), 1), card)
+
+    def test_scrollbar_shows_only_when_something_scrolls(self):
+        for theme in THEMES:
+            root = self.open(theme)
+            box = tk.Text(self.card, height=6, width=20, bg=self.colors['panel'])
+            bar = ttk.Scrollbar(self.card, orient='vertical', command=box.yview)
+            calls = []
+            box.configure(yscrollcommand=lambda *a: (calls.append(a), bar.set(*a)))
+            bar.pack(side='right', fill='y')
+            box.pack(side='left')
+            seen = []
+            for lines in (2, 40, 2):
+                box.delete('1.0', 'end')
+                box.insert('1.0', '\n'.join('line' for _ in range(lines)))
+                middle = pixels(bar)[4:-4, 1:-1].astype(int)
+                seen.append((int(np.ptp(middle, axis=(0, 1)).max()) > 40, (bar.winfo_width(), box.winfo_width())))
+            settled = len(calls)
+            for _ in range(5):
+                root.update()
+            with self.subTest(theme=theme):
+                self.assertEqual([shown for shown, _ in seen], [False, True, False])
+                self.assertEqual(len({sizes for _, sizes in seen}), 1)
+                self.assertEqual(len(calls), settled)
+
+    def test_missing_number_uses_muted_colour(self):
+        for theme in THEMES:
+            self.open(theme)
+            style, c = self.skin.style, self.colors
+            style.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=('Segoe UI', -20))
+            label = ttk.Label(self.card)
+            got = []
+            for text in (NO_DATA, '0', NO_DATA):
+                ui_style.show_value(label, text)
+                name = str(label.cget('style'))
+                got.append((label.cget('text'), style.lookup(name, 'foreground')))
+                self.assertEqual((style.lookup(name, 'background'), str(style.lookup(name, 'font'))),
+                                 (c['card'], str(style.lookup('CardValue.TLabel', 'font'))))
+            with self.subTest(theme=theme):
+                self.assertEqual(got, [(NO_DATA, c['muted']), ('0', c['fg']), (NO_DATA, c['muted'])])
+
+
+if __name__ == '__main__':
+    unittest.main()

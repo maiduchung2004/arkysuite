@@ -6,6 +6,7 @@
   bấm Gửi chỉ hiện dòng "Bản thử nghiệm không gửi báo lỗi"). Quy tắc "test không bao giờ chạm trình duyệt / clipboard
   thật / chỗ nhận báo lỗi" nằm ở một chỗ này.
 - FakeKeys, stop_key_checks: phím tắt dừng giả và các kiểm tra chung cho nút Phím tắt dừng của mọi tool.
+- look_checks: hai cột, dải nút dưới nhật ký / lịch sử và số lớn trong thẻ số liệu trông giống nhau ở mọi tool.
 Một bộ test dùng: sys.path thêm thư mục tests/ ở gốc repo, rồi `from fakes import FakeHub, sandbox_report`."""
 import os
 import sys
@@ -13,6 +14,7 @@ import time
 import tkinter as tk
 import types
 import webbrowser
+from tkinter import ttk
 from unittest import mock
 
 SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
@@ -21,6 +23,7 @@ if SHARED not in sys.path:
 import hotkey       # noqa: E402
 import hub_link     # noqa: E402
 import report       # noqa: E402
+from numfmt import NO_DATA  # noqa: E402
 
 
 class FakeHub(hub_link.EmbeddedRoot):
@@ -96,6 +99,45 @@ def stop_key_checks(open_app, key, press, other, start_run):
     start_run(a)
     check('bắt đầu chạy khi đang chờ phím -> thoát chờ phím, phím dừng còn nguyên', a, keys)
     a.root.destroy()
+    return results
+
+
+def look_checks(a, gap, show_numbers):
+    """[(tên, đạt, chi tiết)] cho tool `a` vừa mở, chưa chạy lần nào: hai cột chỉ cách nhau `gap` điểm ảnh trống (không có
+    vạch ở giữa); dải nút dưới nhật ký và lịch sử cùng màu với nhật ký ở cả hai màu nền; số lớn là NO_DATA màu phụ, có số
+    thì về màu chữ thường. show_numbers(): cho các thẻ hiện số như khi đang chạy (có thể để lại vài thẻ NO_DATA)."""
+    results = []
+    a.root.update()
+    right = a.tabs.master
+    columns = sorted(right.master.grid_slaves(row=0), key=lambda w: w.winfo_x())
+    space = columns[-1].winfo_x() - columns[0].winfo_x() - columns[0].winfo_width()
+    results.append((f'hai cột: không có vạch ở giữa, cách nhau {gap} px', len(columns) == 2 and columns[-1] is right
+                    and space == gap, f'{len(columns)} ô, cách {space}'))
+
+    def tree(widget):
+        yield widget
+        for child in widget.winfo_children():
+            yield from tree(child)
+
+    def numbers():
+        return [(w.cget('text'), str(a.style.lookup(str(w.cget('style')), 'foreground'))) for w in a.card_values.values()]
+    for _ in range(2):
+        c = a.palette()
+        strips = [a.log_copied_label.master, a.history_reason.master]
+        off = [f'{w.winfo_class()} {w.cget("style")}' for strip in strips for w in tree(strip)
+               if str(a.style.lookup(str(w.cget('style')) or w.winfo_class(), 'background')) != a.log_box.cget('bg')]
+        results.append(('dải nút dưới nhật ký / lịch sử cùng màu nhật ký', not off and a.log_box.cget('bg') == c['panel']
+                        and sum(isinstance(w, ttk.Button) for strip in strips for w in tree(strip)) >= 3, str(off)))
+        results.append(('chưa có số liệu: mọi thẻ hiện NO_DATA màu phụ', set(numbers()) == {(NO_DATA, c['muted'])},
+                        str(numbers())))
+        a.toggle_theme()
+        a.root.update()
+    show_numbers()
+    c = a.palette()
+    shown = numbers()
+    results.append(('có số thì số về màu chữ thường, thẻ còn trống vẫn màu phụ',
+                    any(text != NO_DATA for text, _ in shown)
+                    and all(color == c['muted' if text == NO_DATA else 'fg'] for text, color in shown), str(shown)))
     return results
 
 

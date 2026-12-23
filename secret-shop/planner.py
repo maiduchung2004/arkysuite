@@ -16,7 +16,7 @@ import i18n
 import numfmt
 from hub_link import TOOL_SIZE
 from numfmt import UNITS
-from ui_style import LEFT_COL, MARGIN, TITLE_GAP
+from ui_style import COL_GAP, LEFT_COL, MARGIN, TITLE_GAP
 
 BOOKMARKS_PER_PULL = 5
 MEDALS_PER_PULL = 50
@@ -48,8 +48,7 @@ FIELDS = (('covenant_owned', 0, 0), ('covenant_wanted', 1, 0), ('mystic_owned', 
 ROW_NAMES = (ITEM_NAMES['covenant'], ITEM_NAMES['mystic'], 'Skystone', None)
 PER_PULL = {'covenant_wanted': BOOKMARKS_PER_PULL, 'mystic_wanted': MEDALS_PER_PULL}
 
-DIVIDER_W = 2 * 16 + 1
-TAB_W = TOOL_SIZE[0] - MARGIN[0] - MARGIN[2] - LEFT_COL - DIVIDER_W - 2 - 10
+TAB_W = TOOL_SIZE[0] - MARGIN[0] - MARGIN[2] - LEFT_COL - COL_GAP - 2 - 10
 PAD = 8
 CARD_PAD = (12, 8, 12, 10)
 TEXT_W = (TAB_W - 3 * PAD) // 2 - CARD_PAD[0] - CARD_PAD[2]

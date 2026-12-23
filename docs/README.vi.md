@@ -78,8 +78,8 @@ cài đặt bị hạn chế** (ứng dụng cũng hướng dẫn các bước n
 - Arkysuite lúc đầu theo ngôn ngữ của Windows (tiếng Anh hoặc tiếng Việt). Muốn đổi, bấm số phiên bản dưới Arky rồi chọn *Ngôn ngữ*;
   mọi tool đổi theo.
 - Các tool tự bấm cần bạn đồng ý một cảnh báo (*Tôi đã hiểu*) ở lần mở đầu tiên, và mỗi lúc chỉ chạy được một tool tự bấm.
-- Lần đầu mở, Draft Helper tải khoảng 42 MB ảnh. Tool đã đọc đúng mọi pick và ban trong 28 trận được ghi lại, nhưng chưa được thử
-  trong trận đang diễn ra.
+- Lần đầu mở, Draft Helper tải khoảng 42 MB ảnh. Tool đã đọc đúng mọi pick và ban trong 28 trận được ghi lại, nhưng mới được dùng
+  trong vài trận thật, nên hãy nhìn lại bàn draft.
 - Nếu game chạy bằng quyền admin, Secret Shop tự mở lại bằng quyền admin.
 - Số phiên bản dưới Arky còn mở **Danh sách việc cần làm** (Windows nhắc trong hai giờ cuối trước mỗi kỳ reset) và **Đóng xuống khay
   hệ thống** (khi đó Windows báo lúc một tool chạy xong hoặc dừng vì lỗi).
@@ -94,17 +94,21 @@ thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu
 lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
-hoặc bằng **Báo khi có bản mới** trong menu ứng dụng) và khi bạn chọn *Kiểm tra bản cập nhật*. Ngoài ra, trừ thống kê sử dụng
-tự nguyện ở trên, chỉ Draft Helper dùng internet:
+hoặc trong menu ứng dụng, bằng **Báo bản mới và thông báo**) và khi bạn chọn *Kiểm tra bản cập nhật*. Khi công tắc này bật, app còn đọc
+thông báo ngắn của tác giả (ví dụ một tool bị hỏng sau khi game cập nhật) từ `arkysuite-feedback.maiduchung2004.workers.dev` lúc bạn
+mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ngoài ra, trừ thống kê sử dụng tự nguyện ở trên, chỉ
+Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
 |---|---|
-| Lần mở đầu tiên, *Cập nhật dữ liệu* | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
+| Lần mở đầu tiên, *Cập nhật dữ liệu*, và lúc kiểm tra tướng mới (khoảng mỗi ngày một lần và khi không đọc được pre-ban, cả khi tắt tự cập nhật) | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Cập nhật dữ liệu*, tự cập nhật (mặc định bật) | `e7api.onstove.com` (lịch sử trận chính thức) |
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
 
 *Báo lỗi* và *Góp ý* chỉ gửi những gì bạn viết (cùng file báo lỗi nếu được tích) tới `arkysuite-feedback.maiduchung2004.workers.dev`
-khi bạn bấm **Gửi**; báo lỗi được giữ 90 ngày (xem [SUPPORT.vi.md](SUPPORT.vi.md)).
+khi bạn bấm **Gửi**; báo lỗi được giữ 90 ngày (xem [SUPPORT.vi.md](SUPPORT.vi.md)). Đã gửi thì không rút lại được. Draft Helper không bao
+giờ tự gửi ảnh. Ảnh draft bạn chọn gửi đã được che tên hai người chơi, nhưng vẫn có thể tìm ra trận đấu nhờ các tướng; ảnh hữu ích có thể được
+giữ lại làm mẫu riêng. *Tra cứu báo cáo* mở một trang ở cùng địa chỉ bằng trình duyệt của bạn.
 
 ## Chạy từ mã nguồn
 

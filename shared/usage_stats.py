@@ -368,10 +368,10 @@ def ask_consent(parent, colors, lang):
              anchor='w', justify='left', wraplength=wrap).pack(fill='x')
     tk.Label(win, text=text('desc', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI', 9),
              anchor='w', justify='left', wraplength=wrap).pack(fill='x', pady=(10, 10))
-    box = tk.Frame(win, bg=c['card'], padx=12, pady=10, highlightthickness=1,
+    box = tk.Frame(win, bg=c['panel'], padx=12, pady=10, highlightthickness=1,
                    highlightbackground=c.get('border', c['muted']), highlightcolor=c.get('border', c['muted']))
     box.pack(fill='x')
-    tk.Label(box, text=text('details', lang), bg=c['card'], fg=c['muted'], font=('Segoe UI', 9),
+    tk.Label(box, text=text('details', lang), bg=c['panel'], fg=c['muted'], font=('Segoe UI', 9),
              anchor='w', justify='left', wraplength=wrap - 24).pack(fill='x')
 
     def finish(ok):

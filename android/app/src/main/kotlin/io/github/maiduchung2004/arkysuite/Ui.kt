@@ -51,6 +51,7 @@ object Ui {
             bg = color(ctx, R.color.arky_bg), card = color(ctx, R.color.arky_card), fg = color(ctx, R.color.arky_fg),
             muted = color(ctx, R.color.arky_muted), primary = color(ctx, R.color.arky_primary),
             warn = color(ctx, R.color.warn_amber), ok = color(ctx, R.color.ok_green), err = color(ctx, R.color.err_red),
+            border = color(ctx, R.color.arky_border),
         ), isDark(ctx))
     }
 
@@ -112,7 +113,7 @@ object Ui {
     fun section(ctx: Context, text: CharSequence): TextView = TextView(ctx).apply {
         this.text = text
         styleSectionHeading(this)
-        setPadding(0, dp(ctx, 24f), 0, dp(ctx, 8f))
+        setPadding(0, 0, 0, dp(ctx, 8f))
     }
 
     fun styleSectionHeading(view: TextView) {
@@ -122,7 +123,7 @@ object Ui {
         view.setTextColor(color(view.context, R.color.arky_primary))
     }
 
-    fun sectionRow(ctx: Context, text: CharSequence, firstInCard: Boolean, onInfo: (() -> Unit)? = null): LinearLayout =
+    fun sectionRow(ctx: Context, text: CharSequence, onInfo: (() -> Unit)? = null): LinearLayout =
         row(ctx).apply {
             clipChildren = false
             clipToPadding = false
@@ -133,7 +134,7 @@ object Ui {
                 gravity = Gravity.CENTER_VERTICAL
             })
             if (onInfo != null) addView(infoBtn(ctx, onInfo)) else setPadding(0, 0, 0, dp(ctx, 8f))
-            layoutParams = matchWrap(if (firstInCard) 0 else dp(ctx, 12f))
+            layoutParams = matchWrap()
         }
 
     fun body(ctx: Context, text: CharSequence, sp: Float = 14f): TextView = TextView(ctx).apply {
@@ -243,14 +244,72 @@ object Ui {
         }
     }
 
-    fun fieldTint(ctx: Context): ColorStateList {
-        val muted = color(ctx, R.color.arky_muted)
-        val active = color(ctx, R.color.arky_primary)
-        return ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
-                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-            intArrayOf(muted, active, active, muted))
+    const val FIELD_RADIUS_DP = 8f
+    const val FIELD_INSET_DP = 4f
+
+    class FieldBox private constructor(private val ctx: Context, private val shape: GradientDrawable, insetY: Int) :
+        InsetDrawable(shape, 0, insetY, 0, insetY) {
+        constructor(ctx: Context, insetYDp: Float = 0f) : this(ctx, GradientDrawable().apply {
+            cornerRadius = dp(ctx, FIELD_RADIUS_DP).toFloat()
+            setColor(color(ctx, R.color.arky_bg))
+        }, dp(ctx, insetYDp))
+
+        private var focused = false
+        var error = false
+            set(value) {
+                field = value
+                drawOutline()
+            }
+
+        init { drawOutline() }
+
+        private fun drawOutline() {
+            val (widthDp, colorRes) = when {
+                error -> 1.5f to R.color.err_red
+                focused -> 1.5f to R.color.arky_primary
+                else -> 1f to R.color.arky_border
+            }
+            shape.setStroke(dp(ctx, widthDp), color(ctx, colorRes))
+        }
+
+        override fun isStateful() = true
+
+        override fun onStateChange(state: IntArray): Boolean {
+            val changed = super.onStateChange(state)
+            val now = android.R.attr.state_focused in state
+            if (now == focused) return changed
+            focused = now
+            drawOutline()
+            return true
+        }
     }
+
+    fun fieldButton(ctx: Context, text: CharSequence, onClick: () -> Unit): MaterialButton =
+        button(ctx, text, outlined = true, onClick = onClick).apply {
+            styleFieldShape(this)
+            strokeColor = ColorStateList.valueOf(color(ctx, R.color.arky_border))
+            backgroundTintList = ColorStateList.valueOf(color(ctx, R.color.arky_bg))
+            setTextColor(color(ctx, R.color.arky_fg))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.DEFAULT
+            letterSpacing = 0f
+            setPaddingRelative(dp(ctx, 12f), paddingTop, dp(ctx, 12f), paddingBottom)
+        }
+
+    private fun styleFieldShape(b: MaterialButton) {
+        val inset = dp(b.context, FIELD_INSET_DP)
+        b.cornerRadius = dp(b.context, FIELD_RADIUS_DP)
+        b.insetTop = inset
+        b.insetBottom = inset
+        b.minHeight = dp(b.context, 48f)
+        b.strokeWidth = dp(b.context, 1f)
+    }
+
+    const val CHECK_BOX_SIDE_DP = 7f
+
+    fun alignCheckBox(ctx: Context, lp: LinearLayout.LayoutParams) = lp.apply { marginStart = -dp(ctx, CHECK_BOX_SIDE_DP) }
+
+    fun dim(on: Boolean, vararg views: View) = views.forEach { it.alpha = if (on) 1f else Palette.DISABLED_ALPHA }
 
     fun segmented(ctx: Context, labels: List<Int>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
         val group = MaterialButtonToggleGroup(ctx).apply {
@@ -266,21 +325,16 @@ object Ui {
                 isAllCaps = false
                 maxLines = 2
                 setPaddingRelative(dp(ctx, 8f), paddingTop, dp(ctx, 8f), paddingBottom)
-                minHeight = dp(ctx, 48f)
-                backgroundTintList = ColorStateList(states, intArrayOf(tones(ctx).select, color(ctx, R.color.arky_card)))
-                strokeColor = csl(R.color.arky_fg, R.color.arky_muted)
+                styleFieldShape(this)
+                backgroundTintList = ColorStateList(states, intArrayOf(tones(ctx).select, color(ctx, R.color.arky_bg)))
+                strokeColor = csl(R.color.arky_primary, R.color.arky_border)
                 setTextColor(csl(R.color.arky_fg, R.color.arky_muted))
             }
             group.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             b.id
         }
-        fun outline(b: MaterialButton) { b.strokeWidth = dp(ctx, if (b.isChecked) 2f else 1f) }
         group.check(ids[selected])
-        ids.forEach { outline(group.findViewById(it)) }
-        group.addOnButtonCheckedListener { _, id, isChecked ->
-            outline(group.findViewById(id))
-            if (isChecked) onPick(ids.indexOf(id))
-        }
+        group.addOnButtonCheckedListener { _, id, isChecked -> if (isChecked) onPick(ids.indexOf(id)) }
         return group
     }
 
@@ -289,15 +343,17 @@ object Ui {
         gravity = Gravity.CENTER_VERTICAL
     }
 
-    fun card(ctx: Context, bgRes: Int = R.color.arky_card, strokeRes: Int = R.color.arky_border): LinearLayout =
+    fun card(ctx: Context, bgRes: Int = R.color.arky_card): LinearLayout =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             val p = dp(ctx, 16f)
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
                 cornerRadius = dp(ctx, 12f).toFloat()
                 setColor(color(ctx, bgRes))
-                setStroke(dp(ctx, 1f), color(ctx, strokeRes))
+                setStroke(dp(ctx, 1f), tones(ctx).cardLine)
             }
             evenTextInsets(this)
         }
