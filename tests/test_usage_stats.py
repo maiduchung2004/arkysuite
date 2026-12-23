@@ -318,6 +318,22 @@ class UsageStatsTest(unittest.TestCase):
         finally:
             hub.DATA = old_data
 
+    def test_consent_dialog_opens_with_the_hub_colours(self):
+        root = tk.Tk()
+        root.geometry('10x10-3000-3000')
+        try:
+            for palette in hub.PALETTES.values():
+                for answer in (True, False):
+                    def press():
+                        win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+                        want = usage_stats.text('turn_on' if answer else 'cancel', 'en')
+                        row = [w for f in win.winfo_children() for w in f.winfo_children() if isinstance(w, tk.Button)]
+                        next(w for w in row if w['text'] == want).invoke()
+                    root.after(50, press)
+                    self.assertEqual(usage_stats.ask_consent(root, palette, 'en'), answer)
+        finally:
+            root.destroy()
+
     def test_hub_toggle_shows_real_state_when_save_fails(self):
         old_data = hub.DATA
         hub.DATA = self.dir

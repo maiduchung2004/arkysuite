@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 import support
+from numfmt import NO_DATA
 from theme import PALETTES
 
 SS = 4
@@ -38,7 +39,10 @@ BAR_GAP = 4
 TITLE_GAP = 8
 TILE_PAD = (12, 8, 12, 8)
 INSET = 12
+ICON_TINT = 0.18
+ICON_TINT_HOVER = 0.28
 LEFT_COL = 280
+COL_GAP = 32
 ADV_FIELD_W = 120
 LINK_GAP = 12
 STATUS_DOT = '● '
@@ -98,8 +102,9 @@ def load_fonts():
 
 def apply_base_styles(style, c, font=FONT):
     """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
-    nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, viền
-    focus. Mỗi tool thêm style riêng sau đó, nhưng không đặt lại Section.TLabel, Info.TButton hay `focuscolor`."""
+    nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, dải nút
+    cùng màu nhật ký (Log.*), viền focus. Mỗi tool thêm style riêng sau đó, nhưng không đặt lại Section.TLabel,
+    Info.TButton hay `focuscolor`."""
     s = style
     scale = s.master.winfo_fpixels('1i') / 96
 
@@ -121,12 +126,16 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Section.TLabel', background=c['card'], foreground=c['accent'], font=fnt(heading), borderwidth=0,
                 padding=(0, -round(scale), 0, 0))
     s.configure('TitleNote.TLabel', background=c['card'], foreground=c['muted'], borderwidth=0, padding=0)
+    s.configure('NoData.CardValue.TLabel', foreground=c['muted'])
+    s.configure('Log.TFrame', background=c['panel'])
+    s.configure('Log.Muted.TLabel', background=c['panel'], foreground=c['muted'])
     for key in Skin.PILLS:
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
     s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(7, 1), width=0)
     s.map('TButton', foreground=[('disabled', c['disabled'])])
     s.configure('Card.TButton', background=c['card'])
+    s.configure('Log.TButton', background=c['panel'])
     s.configure('Icon.TButton', padding=(5, 4))
     s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.focus', {
         'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
@@ -166,6 +175,12 @@ def title_note(head):
     label = ttk.Label(head, style='TitleNote.TLabel')
     label.pack(side='right', anchor='s', pady=(0, max(0, descent(heading) - descent(FONT_BODY))))
     return label
+
+
+def show_value(label, text):
+    """Chữ của số lớn trong thẻ số liệu (CardValue.TLabel): dấu NO_DATA khi chưa có số liệu dùng màu phụ, có số thì về màu
+    chữ thường."""
+    label.configure(text=text, style='NoData.CardValue.TLabel' if text == NO_DATA else 'CardValue.TLabel')
 
 
 def color_dropdown(box, c):
@@ -341,7 +356,7 @@ def switch(w, h, pos, track, knob, border=None, gap=0):
     return np.pad(img, ((0, 0), (0, gap), (0, 0))) if gap else img
 
 
-def checkbox(size, on, fill, border, mark, gap=0, bw=1.3):
+def checkbox(size, on, fill, border, mark, gap=0):
     """Ô tích vuông bo góc; khi chọn: tô `fill` và vẽ dấu ✓ màu `mark`."""
     r = size * 0.22
     if on:
@@ -351,7 +366,7 @@ def checkbox(size, on, fill, border, mark, gap=0, bw=1.3):
         cv2.polylines(m, [pts.astype(np.int32)], False, 255, max(1, int(size * 0.13 * SS)), cv2.LINE_AA)
         layers.append((m, mark))
     else:
-        layers = [(_rounded_mask(size, size, r), border), (_rounded_mask(size, size, r, bw), fill)]
+        layers = [(_rounded_mask(size, size, r), border), (_rounded_mask(size, size, r, 1.0), fill)]
     img = _compose(size, size, layers)
     return np.pad(img, ((0, 0), (0, gap), (0, 0))) if gap else img
 
@@ -567,7 +582,7 @@ class Skin:
         return {'': (c['panel'], c['hover'], c['border']),
                 'Accent.': (c['gold'], c['gold_hover'], c['gold_hover']),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
-                'IconOn.': (c['accent'], c['accent_hover'], c['accent_hover'])}
+                'IconOn.': (mix(c['bg'], c['accent'], ICON_TINT),) + (mix(c['bg'], c['accent'], ICON_TINT_HOVER),) * 2}
 
     def bar_image(self, kind):
         """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
@@ -599,46 +614,48 @@ class Skin:
         r = px(4)
         size = 2 * r + px(8)
         borders = {'': mix(c['panel'], c['border'], 0.8)}
+        hover_borders = {**borders, 'IconOn.': c['accent']}
         b = r + px(2)
 
         def button(fill, border):
             return stretch(rounded_rect(size, size, r, fill, border), b, b, px(320), px(64))
         disabled_data = png_data(button(mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5)))
         for kind, (normal, hover, pressed) in self.button_fills(c).items():
-            border = borders.get(kind)
-            self._put(f'{kind}btn', button(normal, border))
+            self._put(f'{kind}btn', button(normal, borders.get(kind)))
+            border = hover_borders.get(kind)
             self._put(f'{kind}btn_hover', button(hover, border))
             self._put(f'{kind}btn_pressed', button(pressed, border))
             self._put_data(f'{kind}btn_disabled', disabled_data)
+        self._put('icon_btn', np.zeros((size, size, 4), np.float32))
         cr = px(8)
         csize = 2 * cr + px(8)
         cb_ = cr + px(2)
-        self._put('card', stretch(rounded_rect(csize, csize, cr, c['card'], mix(c['card'], c['border'], 0.55)),
+        self._put('card', stretch(rounded_rect(csize, csize, cr, c['card'], c['card_line']),
                                   cb_, cb_, px(720), px(300)))
         sw, sh, gap = px(30), px(16), px(7)
         off_track = mix(c['card'], c['border'], 0.25)
+        field_border = mix(c['card'], c['muted'], 0.75)
         self._put('sw_on', switch(sw, sh, True, c['accent'], c['accent_fg'], gap=gap))
         for i in range(1, self.SWITCH_FRAMES + 1):
             t = i / (self.SWITCH_FRAMES + 1)
-            track, knob, edge = mix(off_track, c['accent'], t), mix(c['muted'], c['accent_fg'], t), mix(c['muted'],
-                                                                                                     c['accent'], t)
+            track, knob, edge = (mix(a, b, t) for a, b in ((off_track, c['accent']), (c['muted'], c['accent_fg']),
+                                                           (field_border, c['accent'])))
             self._put(f'sw_anim{i}', switch(sw, sh, t, track, knob, edge, gap=gap))
         self._put('sw_on_hover', switch(sw, sh, True, c['accent_hover'], c['accent_fg'], gap=gap))
-        self._put('sw_off', switch(sw, sh, False, off_track, c['muted'], c['muted'], gap=gap))
+        self._put('sw_off', switch(sw, sh, False, off_track, c['muted'], field_border, gap=gap))
         self._put('sw_off_hover', switch(sw, sh, False, mix(off_track, c['border'], 0.5), c['fg'], c['fg'], gap=gap))
         self._put('sw_on_disabled', switch(sw, sh, True, c['disabled'], c['card'], gap=gap))
         self._put('sw_off_disabled', switch(sw, sh, False, c['card'], c['disabled'], c['disabled'], gap=gap))
         cb, gap = px(16), px(6)
         self._put('cb_on', checkbox(cb, True, c['accent'], c['accent'], c['accent_fg'], gap))
         self._put('cb_on_hover', checkbox(cb, True, c['accent_hover'], c['accent_hover'], c['accent_fg'], gap))
-        self._put('cb_off', checkbox(cb, False, c['card'], c['muted'], None, gap))
+        self._put('cb_off', checkbox(cb, False, c['card'], field_border, None, gap))
         self._put('cb_off_hover', checkbox(cb, False, c['hover'], c['fg'], None, gap))
         self._put('cb_on_disabled', checkbox(cb, True, c['disabled'], c['disabled'], c['card'], gap))
         self._put('cb_off_disabled', checkbox(cb, False, c['card'], c['disabled'], None, gap))
         fr = px(4)
         fsize = 2 * fr + px(8)
         fb = fr + px(2)
-        field_border = mix(c['card'], c['muted'], 0.75)
 
         def field(fill, border, bw=1.0):
             return stretch(rounded_rect(fsize, fsize, fr, fill, border, bw), fb, fb, px(240), px(48))
@@ -654,15 +671,15 @@ class Skin:
 
         def seg(fill, border=None):
             return stretch(rounded_rect(ssize, ssize, sr, fill, border), sb, sb, px(240), px(48))
-        self._put('seg_track', seg(track, mix(c['card'], c['border'], 0.55)))
-        self._put('seg_on', seg(c['panel'], mix(c['panel'], c['muted'], 0.7)))
+        self._put('seg_track', seg(track, c['card_line']))
+        self._put('seg_on', seg(c['panel'], c['accent']))
         self._put('seg_off', seg(track))
         self._put('seg_off_hover', seg(mix(track, c['panel'], 0.45)))
-        self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4)))
+        self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4), mix(track, c['accent'], 0.5)))
         self._put('chevron_disabled', chevron(px(10), px(6), c['disabled'], gap=px(7)))
         self._put('info', info_icon(px(14), c['muted']))
         self._put('info_hover', info_icon(px(14), c['accent']))
-        tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent_fg'], '_off': c['muted'], '_dis': c['disabled']}
+        tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent'], '_off': c['muted'], '_dis': c['disabled']}
         for kind in BAR_ICONS:
             for suffix, color in tones.items():
                 self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
@@ -676,11 +693,12 @@ class Skin:
                                    px(400)))
         self._put('thumb_hover', stretch(thumb(px(12), px(24), px(6), mix(c['panel'], c['muted'], 0.9)), 0, tb, None,
                                          px(400)))
+        self._put('thumb_none', np.zeros((px(24), px(12), 4), np.float32))
         self._put('tab', stretch(underline(px(12), px(12), px(2), c['bg']), px(4), 0, px(160)))
         self._put('tab_hover', stretch(underline(px(12), px(12), px(2), c['border']), px(4), 0, px(160)))
         self._put('tab_selected', stretch(underline(px(12), px(12), px(2), c['accent']), px(4), 0, px(160)))
         bh = px(6)
-        self._put('pbar_trough', stretch(rounded_rect(px(24), bh, bh / 2, mix(c['bg'], c['hover'], 0.7)), px(3), 0, px(400)))
+        self._put('pbar_trough', stretch(rounded_rect(px(24), bh, bh / 2, c['hover']), px(3), 0, px(400)))
         self._put('pbar', stretch(rounded_rect(px(24), bh, bh / 2, c['accent']), px(3), 0, px(400)))
         ph = px(22)
         for key in self.PILLS:
@@ -699,9 +717,10 @@ class Skin:
         self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
-        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['muted'], font=self.font(FONT_BODY))
+        self.style.configure('Hint.TLabel', background=c['panel'], foreground=c['muted'], font=self.font(FONT_BODY),
+                             borderwidth=0, padding=0)
         self.style.configure('HintOff.TLabel', background=mix(c['bg'], c['card'], 0.5), foreground=c['disabled'],
-                             font=self.font(FONT_BODY))
+                             font=self.font(FONT_BODY), borderwidth=0, padding=0)
         self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=self.font(FONT_BODY))
 
     def _create(self, r, cr, fr, ph):
@@ -717,8 +736,9 @@ class Skin:
         s.layout('TCombobox', [('Round.field', {'sticky': 'nswe', 'children': [
             ('Chevron.arrow', {'side': 'right', 'sticky': ''}),
             ('Combobox.padding', {'sticky': 'nswe', 'children': [('Combobox.textarea', {'sticky': 'nswe'})]})]})])
-        s.element_create('Thin.thumb', 'image', im['thumb'], ('pressed', im['thumb_hover']),
-                         ('active', im['thumb_hover']), border=(0, px(6), 0, px(6)), height=0, sticky='ns')
+        s.element_create('Thin.thumb', 'image', im['thumb'], ('disabled', im['thumb_none']),
+                         ('pressed', im['thumb_hover']), ('active', im['thumb_hover']), border=(0, px(6), 0, px(6)),
+                         height=0, sticky='ns')
         s.layout('Vertical.TScrollbar', [('Vertical.Scrollbar.trough', {'sticky': 'ns', 'children': [
             ('Thin.thumb', {'expand': '1', 'sticky': 'nswe'})]})])
         s.element_create('Run.trough', 'image', im['pbar_trough'], border=(px(3), 0), sticky='ew')
@@ -747,8 +767,11 @@ class Skin:
                              ('active', im[f'{kind}btn_hover']), border=border, padding=self.px(2), width=0,
                              height=0, sticky='nsew')
             s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': label(True)})])
-        s.layout('Icon.TButton', [('Round.button', {'sticky': 'nsew', 'children': label(False)})])
-        s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['IconOn.btn_disabled']),
+        s.element_create('Icon.button', 'image', im['icon_btn'], ('disabled', im['icon_btn']), ('pressed', im['btn_pressed']),
+                         ('active', im['btn_hover']), border=border, padding=self.px(2), width=0, height=0,
+                         sticky='nsew')
+        s.layout('Icon.TButton', [('Icon.button', {'sticky': 'nsew', 'children': label(False)})])
+        s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['icon_btn']),
                          ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=border,
                          padding=self.px(2), width=0, height=0, sticky='nsew')
         s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label(False)})])
@@ -870,7 +893,8 @@ class Tip:
         self.win.attributes('-topmost', True)
         tk.Label(self.win, text=self.text, bg=self.colors['tip_bg'], fg=self.colors['tip_fg'],
                  font=font_px(FONT_BODY, scale), padx=px(8), pady=px(4), wraplength=self.wrap,
-                 justify='left').pack()
+                 justify='left', highlightthickness=1,
+                 highlightbackground=mix(self.colors['tip_bg'], self.colors['tip_fg'], 0.28)).pack()
         self.win.update_idletasks()
         if self.tag:
             self.win.geometry(f'+{self.widget.winfo_pointerx() + px(12)}+{self.widget.winfo_pointery() + px(18)}')
@@ -971,11 +995,12 @@ def info_button(parent, skin, command, lang):
 class IconBar:
     """Nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền; cách ra một
     khoảng là nhóm nút liên kết chung của Arkysuite: GitHub, Báo lỗi / Góp ý, Ủng hộ (support.py).
-    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút; nút đang
-    bật được tô cả nút màu nhấn, chú thích (tip) nói việc nút sẽ làm khi bấm lúc đó.
+    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút; nút chỉ
+    có biểu tượng, khung hiện khi rê chuột, nút đang bật có biểu tượng màu nhấn trên nền tím nhạt; chú thích
+    (tip) nói việc nút sẽ làm khi bấm lúc đó.
     `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của các nút liên kết.
     `report`: hàm report(kind) mở cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của tool (report.open_report); nút con bọ (khoá
-    'report') mở menu chọn một trong hai (như bản Android). None thì không có nút này. show_links() ẩn / hiện cả nhóm liên kết."""
+    'report') mở menu của support.report_menu (như bản Android). None thì không có nút này. show_links() ẩn / hiện cả nhóm liên kết."""
     ORDER = ('sound', 'pin', 'size', 'theme')
 
     def __init__(self, parent, skin, commands, tips, lang=lambda: 'en', report=None):
@@ -1016,7 +1041,7 @@ class IconBar:
         return support.report_menu(self.buttons['report'], self.skin.colors, self.lang(), self.report)
 
     def show(self, key, icon, on=None, enabled=True, tip=None):
-        """on: True = đang bật (cả nút tô màu nhấn), False = đang tắt (biểu tượng xám), None = nút hành động."""
+        """on: True = đang bật (biểu tượng màu nhấn trên nền tím nhạt), False = đang tắt (biểu tượng xám), None = nút hành động."""
         im, button = self.skin.images, self.buttons[key]
         tone = '' if on is None else '_on' if on else '_off'
         button.configure(style='On.Icon.TButton' if on else 'Icon.TButton',
@@ -1093,7 +1118,9 @@ class CollapsibleSection:
 class Placeholder:
     """Chữ mờ trong ô nhập khi ô trống và không đang gõ (ví dụ "no limit"); không đụng tới nội dung ô.
     Gọi refresh() sau khi khoá / mở ô (nền chữ theo nền ô). `off`: hàm trả về True khi ô bị tắt theo tuỳ chọn của nó
-    (vd bỏ tích món, tắt mua bằng Leif): giới hạn không dùng tới nên ẩn chữ; ô chỉ khoá lúc đang chạy thì chữ vẫn hiện."""
+    (vd bỏ tích món, tắt mua bằng Leif): giới hạn không dùng tới nên ẩn chữ; ô chỉ khoá lúc đang chạy thì chữ vẫn hiện.
+    Nhãn thấp hơn ô EDGE điểm ảnh mỗi phía để không che viền ô."""
+    EDGE = 2
 
     def __init__(self, entry, var, text='', off=None):
         self.entry, self.var, self.off = entry, var, off
@@ -1113,4 +1140,4 @@ class Placeholder:
             self.hint.place_forget()
             return
         self.hint.configure(style='HintOff.TLabel' if self.entry.instate(['disabled']) else 'Hint.TLabel')
-        self.hint.place(relx=1.0, x=-6, rely=0.5, anchor='e')
+        self.hint.place(relx=1.0, x=-6, y=self.EDGE, relheight=1.0, height=-2 * self.EDGE, anchor='ne')

@@ -76,6 +76,13 @@ class HubTest(unittest.TestCase):
         self.latest = None
         self.net = mock.patch.object(hub, 'fetch_latest', lambda: self.asked.append(1) or self.latest)
         self.net.start()
+        self.notice_asks, self.found = [], None
+        notice_net = mock.patch.object(hub.notices, 'fetch', lambda base: self.notice_asks.append(base) or self.found)
+        notice_net.start()
+        self.addCleanup(notice_net.stop)
+        no_address = mock.patch.object(report, 'feedback_url', lambda: None)
+        no_address.start()
+        self.addCleanup(no_address.stop)
         self.lang = mock.patch.object(hub, 'detect_language', lambda: 'en')
         self.lang.start()
         self.dialogs, self.answer = [], False
@@ -185,14 +192,16 @@ class HubTest(unittest.TestCase):
 
     def test_settings(self):
         for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1, "updates": 0, "checked": "x", '
-                     '"latest": "new", "dismissed": 2}'):
+                     '"latest": "new", "dismissed": 2, "notices": [{"id": 1}, 5], "notices_checked": true, "notices_failed": 1, '
+                     '"notices_hidden": ["x", 1]}'):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
             self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
                                                                 'size': [640, 560], 'accepted': [], 'updates': True, 'sound': None,
                                                                 'pin_game': None, 'topmost': None, 'close_to_tray': False,
                                                                 'checked': 0, 'checklist': {'server': '', 'enabled': False, 'progress': {}},
-                                                                'latest': None, 'dismissed': None})
+                                                                'latest': None, 'dismissed': None, 'notices': [],
+                                                                'notices_checked': 0, 'notices_failed': False, 'notices_hidden': []})
 
     def test_tray_relaunch_restores_the_hidden_hub(self):
         h = self.open(tool='secret-shop', accepted=[])
@@ -350,6 +359,263 @@ class HubTest(unittest.TestCase):
             browse.assert_called_once_with(hub.RELEASES)
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual((faces, self.face(h)), (['sad'], 'idle'))
+
+    @staticmethod
+    def developer_notice(ref='K7P2-9QXD', **over):
+        def date(days):
+            return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() + days * 86400))
+        return {'id': ref, 'rev': 1, 'level': 'warning', 'tools': ['secret-shop'], 'targets': {'pc': {'from': '', 'fixed_in': ''}},
+                'title': {'vi': 'Tạm dừng dùng tool này', 'en': 'Please stop using this tool'},
+                'text': {'vi': 'Game vừa đổi màn hình.', 'en': 'The game has just changed its screen.'},
+                'updated_at': date(-1), 'ends_at': date(5), **over}
+
+    def bubble_shows(self):
+        h = self.h
+        if not h.bubble.winfo_ismapped():
+            return None
+        texts = [h.bubble.itemcget(item, 'text') for item in (h.news_level, h.news)]
+        if h.bubble.itemcget(h.news_button_item, 'state') != 'hidden':
+            texts.append(h.news_button.cget('text'))
+        return tuple(texts)
+
+    def test_notice_in_the_bubble(self):
+        """Thông báo của tác giả theo tool đang chọn và ngôn ngữ; warning trước bản mới, bản mới trước info; × ẩn đúng thông báo."""
+        warning = self.developer_notice()
+        info = self.developer_notice('AAAA-0001', level='info', tools=['hub'], title={'vi': 'Bảo trì', 'en': 'Maintenance'})
+        h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0', checked=int(time.time()), notices=[info, warning])
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows(), ('Warning', 'Please stop using this tool', 'View'))
+        self.assertEqual(self.face(h), 'sad')
+        self.assertIsNone(h.notice_window)
+        h.set_language('vi')
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows(), ('Cảnh báo', 'Tạm dừng dùng tool này', 'Xem'))
+        h.apply_theme('light')
+        self.assertEqual(h.bubble.itemcget(h.news_level, 'fill'), hub.PALETTES['light']['warn'])
+        h.set_language('en')
+        h.select(self.repeat)
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows(), ('', 'Version 99.0.0 is out!', 'Download'))
+        self.assertEqual(self.face(h), 'update')
+        h.news_close.event_generate('<Button-1>')
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows(), ('Notice', 'Maintenance', 'View'))
+        self.assertEqual(self.face(h), 'idle')
+        self.assertEqual(hub.load_settings(self.settings)['notices_hidden'], [])
+        h.news_close.event_generate('<Button-1>')
+        self.pump(0.2)
+        self.assertIsNone(self.bubble_shows())
+        h.select(self.shop)
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows()[0], 'Warning')
+        self.latest = 'v99.0.0'
+        h.check_now()
+        self.assertEqual(self.bubble_shows(), ('', 'Checking for updates…'))
+        self.wait(lambda: h.manual == 'news', what='trả lời kiểm tra bản cập nhật')
+        self.assertEqual(self.bubble_shows(), ('', 'Version 99.0.0 is out!', 'Download'))
+        h.news_close.event_generate('<Button-1>')
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows()[0], 'Warning')
+        h.news_close.event_generate('<Button-1>')
+        self.pump(0.2)
+        self.assertIsNone(self.bubble_shows())
+        saved = hub.load_settings(self.settings)
+        self.assertEqual(saved['notices_hidden'], ['AAAA-0001:1', 'K7P2-9QXD:1'])
+        self.assertEqual({n['id'] for n in saved['notices']}, {'AAAA-0001', 'K7P2-9QXD'})
+        self.assertEqual(self.notice_asks, [])
+
+    def test_notice_window(self):
+        """Nút Xem mở hộp chi tiết: đủ chữ, con trỏ ở Đóng; Đóng thì giữ thông báo, Ẩn thông báo này thì ẩn."""
+        h = self.open(tool='secret-shop', accepted=[], notices=[self.developer_notice()])
+        self.pump(0.2)
+        h.news_button.event_generate('<Button-1>')
+        first = h.notice_window
+        first.win.attributes('-alpha', 0.01)
+        shown = lambda window: [window.widgets[k].cget('text') for k in ('level', 'title', 'text', 'hide', 'close')]     # noqa: E731
+        self.assertEqual(shown(first), ['Warning', 'Please stop using this tool', 'The game has just changed its screen.',
+                                        'Hide this notice', 'Close'])
+        self.pump(0.2)
+        self.assertEqual(str(first.win.tk.call('focus', '-lastfor', first.win)), str(first.widgets['close']))
+        self.assertEqual(first.win.grab_current(), None)
+        h.set_language('vi')
+        h.apply_theme('light')
+        self.assertEqual(shown(first), ['Cảnh báo', 'Tạm dừng dùng tool này', 'Game vừa đổi màn hình.', 'Ẩn thông báo này', 'Đóng'])
+        self.assertEqual(first.win.cget('bg'), hub.PALETTES['light']['bg'])
+        h.open_news()
+        self.assertFalse(first.is_open())
+        second = h.notice_window
+        second.win.attributes('-alpha', 0.01)
+        self.assertTrue(second.win.bind('<Escape>'))
+        second.widgets['close'].invoke()
+        self.assertFalse(second.is_open())
+        self.pump(0.1)
+        self.assertEqual(self.bubble_shows()[0], 'Cảnh báo')
+        h.open_news()
+        h.notice_window.widgets['hide'].invoke()
+        self.pump(0.1)
+        self.assertFalse(h.notice_window.is_open())
+        self.assertIsNone(self.bubble_shows())
+        self.assertEqual(hub.load_settings(self.settings)['notices_hidden'], ['K7P2-9QXD:1'])
+
+    def test_notice_loading(self):
+        """Tải khi quá 1 giờ lúc mở, rồi mỗi 6 giờ; lỗi thì giữ danh sách cũ; tắt công tắc thì không tải, không hiện."""
+        old, new = self.developer_notice(), self.developer_notice(rev=2, title={'vi': 'Mới', 'en': 'New'})
+        base, hour = mock.patch.object(hub.report, 'feedback_url', lambda: 'http://127.0.0.1:9'), 3600
+        h = self.open(tool='secret-shop', accepted=[], notices=[old], notices_hidden=['K7P2-9QXD:1', 'AAAA-0001:1'])
+        self.pump(0.2)
+        self.assertEqual((self.notice_asks, h.cfg['notices_checked'], self.bubble_shows()), ([], 0, None))
+
+        def tick(age):
+            h.cfg['notices_checked'], h.next_notice_tick = int(time.time()) - age, 0
+            before = len(self.notice_asks)
+            self.pump(0.3)
+            return len(self.notice_asks) - before
+        base.start()
+        self.addCleanup(base.stop)
+        self.assertEqual(tick(7 * hour), 1)
+        self.assertEqual(self.notice_asks, ['http://127.0.0.1:9'])
+        self.assertEqual((h.cfg['notices'], self.bubble_shows()), ([old], None))
+        self.assertLess(abs(hub.load_settings(self.settings)['notices_checked'] - time.time()), 60)
+        self.assertEqual(tick(hour // 2), 0)
+        self.found = [new]
+        self.assertEqual(tick(hour + 5), 1)
+        self.assertEqual(self.bubble_shows(), ('Warning', 'New', 'View'))
+        saved = hub.load_settings(self.settings)
+        self.assertEqual((saved['notices'], saved['notices_hidden']), ([new], ['K7P2-9QXD:1']))
+        self.assertEqual(tick(5 * hour), 0)
+        self.assertEqual(tick(-2 * hour), 1)
+        h.check_var.set(False)
+        h.toggle_updates()
+        self.pump(0.2)
+        self.assertIsNone(self.bubble_shows())
+        self.assertEqual(tick(50 * hour), 0)
+        self.assertIsNone(self.bubble_shows())
+        h.cfg['notices_checked'] = int(time.time()) - hour // 2
+        h.check_var.set(True)
+        asked = len(self.notice_asks)
+        h.toggle_updates()
+        self.pump(0.2)
+        self.assertEqual(self.bubble_shows(), ('Warning', 'New', 'View'))
+        self.assertEqual(len(self.notice_asks), asked)
+        h.cfg['notices_checked'], self.found = 0, []
+        h.check_updates()
+        self.pump(0.3)
+        self.assertEqual(len(self.notice_asks), asked + 1)
+        self.assertIsNone(self.bubble_shows())
+        self.assertEqual(hub.load_settings(self.settings)['notices'], [])
+
+    def test_failed_notice_load_is_retried_soon_after_a_restart(self):
+        address = mock.patch.object(hub.report, 'feedback_url', lambda: 'http://127.0.0.1:9')
+        address.start()
+        self.addCleanup(address.stop)
+        for found, asks_two_hours_later in ((None, 1), ([], 0)):
+            self.found, self.notice_asks[:] = found, []
+            h = self.open(tool='secret-shop', accepted=[])
+            self.wait(lambda: self.notice_asks and h.updates.empty(), what='tải thông báo')
+            self.pump(0.2)
+            h.close(force=True)
+            saved = read_json(self.settings)
+            self.assertIs(saved['notices_failed'], found is None)
+            saved['notices_checked'] -= 300
+            h = self.open(**saved)
+            self.pump(0.3)
+            self.assertEqual(len(self.notice_asks), 1)
+            h.cfg['notices_checked'], h.next_notice_tick = int(time.time()) - 2 * 3600, 0
+            self.pump(0.3)
+            self.assertEqual(len(self.notice_asks), 1 + asks_two_hours_later)
+            h.close(force=True)
+        self.h = None
+
+    def test_update_answer_gives_way_to_a_warning(self):
+        self.latest = 'v99.0.0'
+        update = ('', 'Version 99.0.0 is out!', 'Download')
+        self.assertEqual(hub.MANUAL_ANSWER_MS, 8000)
+        h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0', dismissed='v99.0.0', checked=int(time.time()),
+                      notices=[self.developer_notice(), self.developer_notice('AAAA-0001', level='info', tools=['hub'])])
+        with mock.patch.object(hub, 'MANUAL_ANSWER_MS', 600):
+            h.check_now()
+            self.wait(lambda: h.manual == 'news', what='có bản mới')
+            self.assertEqual(self.bubble_shows(), update)
+            self.wait(lambda: h.manual == 'news_answered', what='hết lượt trả lời')
+            self.pump(0.1)
+            self.assertEqual((self.bubble_shows()[0], self.face(h)), ('Warning', 'sad'))
+            h.select(self.repeat)
+            self.pump(0.1)
+            self.assertEqual((self.bubble_shows(), self.face(h)), (update, 'update'))
+            h.select(self.shop)
+            h.dismiss_news()
+            self.pump(0.1)
+            self.assertEqual(self.bubble_shows(), update)
+            h.dismiss_news()
+            self.pump(0.1)
+            self.assertEqual(self.bubble_shows()[0], 'Notice')
+            h.check_now()
+            self.wait(lambda: h.manual == 'news', what='có bản mới')
+            h.dismiss_news()
+            self.pump(0.9)
+            self.assertEqual((h.manual, self.bubble_shows()[0]), (None, 'Notice'))
+
+    def test_notice_window_closes_when_notices_are_turned_off(self):
+        h = self.open(tool='secret-shop', accepted=[], checked=int(time.time()), notices=[self.developer_notice()])
+        h.open_news()
+        h.notice_window.win.attributes('-alpha', 0.01)
+        h.toggle_updates()
+        self.assertTrue(h.notice_window.is_open())
+        h.check_var.set(False)
+        h.toggle_updates()
+        self.assertFalse(h.notice_window.is_open())
+        self.pump(0.1)
+        self.assertIsNone(self.bubble_shows())
+        h.check_var.set(True)
+        h.toggle_updates()
+        self.pump(0.1)
+        self.assertEqual(self.bubble_shows()[0], 'Warning')
+
+    def test_notice_ends_while_the_window_is_open(self):
+        self.assertLessEqual(hub.NOTICE_TICK, 60)
+        ends_at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() + 6))
+        with mock.patch.object(hub, 'NOTICE_TICK', 0.2):
+            h = self.open(tool='secret-shop', accepted=[], notices=[self.developer_notice(ends_at=ends_at)])
+            self.pump(0.2)
+            self.assertIsNotNone(self.bubble_shows())
+            self.wait(lambda: h.best_notice is None, 10, 'thông báo hết hạn')
+            self.pump(0.1)
+        self.assertIsNone(self.bubble_shows())
+
+    def test_long_notice_titles_fit(self):
+        """Tiêu đề 60 ký tự, kể cả một chữ liền, nằm gọn trong bong bóng với nút Xem ở 100, 125 và 150 %; Arky vẫn còn chỗ."""
+        def scaling(value=None):
+            root = tk.Tk()
+            old = root.tk.call('tk', 'scaling', *([] if value is None else [value]))
+            root.destroy()
+            return old
+        self.addCleanup(scaling, scaling())
+        titles = {'vi': 'Tạm dừng tự làm mới cửa hàng vì game vừa đổi giao diện mới.'.ljust(60, '!'), 'en': 'W' * 60}
+        self.assertEqual({len(title) for title in titles.values()}, {60})
+        real_tk = tk.Tk
+        for percent in (100, 125, 150):
+            def scaled():
+                window = real_tk()
+                window.tk.call('tk', 'scaling', percent / 100 * 96 / 72)
+                return window
+            with mock.patch.object(tk, 'Tk', scaled):
+                h = self.open(tool='secret-shop', accepted=[], notices=[self.developer_notice(title=titles)])
+            self.assertAlmostEqual(h.scale, percent / 100, delta=0.02)
+            for code in titles:
+                h.set_language(code)
+                self.pump(0.2)
+                self.assertEqual(self.bubble_shows()[1], titles[code])
+                left, _, right, bottom = h.bubble.bbox(h.news)
+                button = h.bubble.bbox(h.news_button_item)
+                self.assertLessEqual(right, h.px(hub.BUBBLE[0] - 8), (percent, code))
+                self.assertLess(bottom, button[1], (percent, code))
+                self.assertLessEqual(button[3], h.bubble.winfo_height() - h.px(hub.BUBBLE_TAIL), (percent, code))
+                rows = max(p.row.winfo_rooty() + p.row.winfo_height() for p in h.pages)
+                self.assertLess(rows, h.bubble.winfo_rooty(), (percent, code))
+                self.assertTrue(h.version_label.winfo_ismapped(), (percent, code))
+                self.assertTrue(h.arky.winfo_ismapped(), (percent, code))
+            h.close(force=True)
+        self.h = None
 
     def test_warning_before_a_tool_that_clicks(self):
         h = self.open(tool='secret-shop', accepted=[])
@@ -851,6 +1117,7 @@ class HubTest(unittest.TestCase):
             self.assertEqual([label for _, label in items if label], [
                 hub.t('menu_checklist'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
                 hub.t('menu_usage_stats'), hub.t('menu_check')])
+            self.assertEqual(hub.t('menu_updates'), {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'}[lang])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
                               'Open the download page', 'Mở trang tải về'} & {label for _, label in items}, items)
             h.open_report('bug')
@@ -865,7 +1132,7 @@ class HubTest(unittest.TestCase):
                                                           for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
             rw.github()
             self.wait(lambda: rw.file is not None and rw.file_job is None, what='file báo lỗi')
-            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports'))
+            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports', 'github'))
             with zipfile.ZipFile(rw.file) as z:
                 self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/hub.log', 'logs/secret-shop.log',
                                                         'logs/secret-shop.prev.log'])
@@ -1476,20 +1743,25 @@ class FrozenTest(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_report_send.py (gửi báo lỗi
     tới máy chủ giả cục bộ), tests/test_guards.py (chốt chặn cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android,
-    độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py) và tests/test_usage_stats.py
-    (thống kê sử dụng tự nguyện), sau các test ở đây."""
+    độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py), tests/test_ui_style.py
+    (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện) và tests/test_notices.py
+    (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
     import test_base_layout
     import test_guards
+    import test_notices
     import test_report
     import test_report_send
     import test_theme
+    import test_ui_style
     import test_usage_stats
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_report_send))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
+    tests.addTests(loader.loadTestsFromModule(test_ui_style))
     tests.addTests(loader.loadTestsFromModule(test_base_layout))
     tests.addTests(loader.loadTestsFromModule(test_usage_stats))
+    tests.addTests(loader.loadTestsFromModule(test_notices))
     return tests
 
 

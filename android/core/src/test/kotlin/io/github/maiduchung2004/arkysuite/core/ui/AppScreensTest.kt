@@ -1,6 +1,7 @@
 package io.github.maiduchung2004.arkysuite.core.ui
 
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.text.LastRunText
 import java.io.File
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -64,12 +65,91 @@ class AppScreensTest {
     @Test
     fun tapHelpSitsAfterOptionsHeading() {
         val main = source("MainActivity.kt")
-        assertEquals(3, Regex("""Ui\.sectionRow\(this, getString\(R\.string\.sec_options\), firstInCard = false\) \{""").findAll(main).count(),
+        assertEquals(3, Regex("""topicCard\(R\.string\.sec_options\) \{""").findAll(main).count(),
             "Secret Shop, Auto Repeat Battle and Idle Forge: the Options heading carries the tap help \"i\"")
         assertFalse(Regex("""withInfo\(checkBox\(getString\(R\.string\.opt_random_offset\)""").containsMatchIn(main),
             "the \"i\" is still after Random tap offset")
-        assertFalse(Regex("""Ui\.section\(this, getString\(R\.string\.sec_options\)\)""").containsMatchIn(main),
+        assertFalse(Regex("""topicCard\(R\.string\.sec_options\)(?! \{)""").containsMatchIn(main),
             "an Options heading without the tap help \"i\"")
+    }
+
+    private fun body(main: String, name: String) =
+        main.substringAfter("private fun $name(").substringBefore("\n    }\n")
+
+    @Test
+    fun everyTopicHasItsOwnTitledCard() {
+        val main = source("MainActivity.kt")
+        val topics = mapOf(
+            "addShopCards" to listOf("box_items", "sec_limits", "sec_options"),
+            "addBattleCards" to listOf("sec_modes", "sec_limits", "sec_options"),
+            "addForgeCards" to listOf("sec_tasks", "sec_limits", "sec_options"),
+        )
+        for ((name, want) in topics) {
+            val code = body(main, name)
+            assertEquals(want, Regex("""topicCard\(R\.string\.(\w+)\)""").findAll(code).map { it.groupValues[1] }.toList(), name)
+            assertFalse("Ui.card(" in code || "Ui.section" in code, "$name builds a card or heading outside topicCard")
+        }
+        assertTrue("Ui.card(this)" in body(main, "addAdvancedCard"), "Advanced has no card of its own")
+        assertTrue("contentCol.addView(start" in body(main, "renderShopTab"), "Open floating panel must sit on the page")
+        for (folder in langs) assertFalse("hint_autosave" in strings(folder), "$folder/strings.xml still has hint_autosave")
+    }
+
+    @Test
+    fun longAdvancedTextsAreBehindTheInfoButton() {
+        val main = source("MainActivity.kt")
+        for (key in listOf("auto_dnd", "dim_screen")) {
+            assertTrue("switchRow(R.string.opt_$key, R.string.tip_$key," in main, "opt_$key has no info button")
+            assertEquals(1, Regex("""R\.string\.tip_$key\b""").findAll(main).count(), "tip_$key is still written on the page")
+        }
+    }
+
+    @Test
+    fun fieldsShareOneBox() {
+        for (name in listOf("MainActivity.kt", "ReportDialog.kt")) {
+            assertTrue("Ui.FieldBox(" in source(name), "$name does not use the shared field box")
+        }
+        assertFalse("fieldTint" in source("MainActivity.kt") + source("Ui.kt"), "a field still has the underline tint")
+    }
+
+    @Test
+    fun historyShowsRunsFirstAndDeletesLast() {
+        val code = body(source("MainActivity.kt"), "renderHistoryTab")
+        assertTrue(code.indexOf("historyCard(r)") in 0 until code.indexOf("R.string.btn_clear_history"), "runs must come first")
+        for (action in listOf("clearHistoryAction(tool)", "deleteDiagnosticsAction()")) assertTrue("dangerText" in code && action in code)
+        val main = source("MainActivity.kt")
+        assertTrue("= confirmClearHistory(tool)" in main && "= confirmDeleteDiagnostics" in main, "deleting must ask first")
+        for (folder in langs) {
+            val s = strings(folder)
+            for (key in listOf("status_done", "status_stopped", "hist_error")) {
+                assertTrue(s.getValue(key).split(' ').size <= 2, "$folder $key is longer than two words")
+            }
+        }
+    }
+
+    @Test
+    fun historyReasonsReadAsWholeSentences() {
+        val code = body(source("MainActivity.kt"), "formatStopReason")
+        assertTrue("LastRunText.shortReason(" in code, "History must shorten reasons with LastRunText.shortReason")
+        fun reasons(text: String) = Regex("""StopReason\.([A-Z0-9_]+)""").findAll(text).map { it.groupValues[1] }.toSet()
+        val short = reasons(code.substringAfter("val pill = when").substringBefore("else -> 0"))
+        val filled = reasons(code.substringAfter("val args = when").substringBefore("else -> emptyList()"))
+        val bad = langs.flatMap { folder ->
+            val s = strings(folder)
+            StopReason.entries.filter { it.name !in short }.mapNotNull { r ->
+                val shown = LastRunText.shortReason(s.getValue(r.key))
+                val emptyArg = r.name !in filled && Regex("""%\d+\$""").containsMatchIn(shown)
+                val screenshotTail = Regex("""(Screenshot|Ảnh)\W*$""").containsMatchIn(shown)
+                if (emptyArg || screenshotTail) "$folder ${r.name}: $shown" else null
+            }
+        }
+        assertTrue(bad.isEmpty(), "give these a hist_* text:\n" + bad.joinToString("\n"))
+    }
+
+    @Test
+    fun lockedSellRowKeepsReadableText() {
+        val code = body(source("MainActivity.kt"), "addForgeCards")
+        assertTrue("Ui.dim(on, sellRow)" in code, "muted text under a locked row must not be dimmed again")
+        assertTrue("sellField.hint = if (on) \"0\" else null" in code, "a locked blank field must not show a dimmed hint")
     }
 
     @Test

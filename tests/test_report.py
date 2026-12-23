@@ -38,7 +38,7 @@ APP = LOCAL + '\\Programs\\Arkysuite'
 SPEC_KEYS = {'title_bug', 'title_idea', 'intro_idea', 'old_version', 'download', 'summary', 'what', 'what_hint', 'idea_box',
              'attach', 'attach_note', 'details_show', 'details_hide', 'file_pictures', 'file_drafts', 'file_busy', 'contact',
              'private_note', 'private_note_idea', 'send', 'send_again', 'cancel', 'sending', 'uploading', 'need_summary',
-             'need_idea', 'sent', 'sent_note', 'copy_id', 'copied', 'close', 'github_bug', 'github_idea', 'ask_error'}
+             'need_idea', 'sent', 'sent_note', 'copy_id', 'copied', 'check_status', 'close', 'github_bug', 'github_idea', 'ask_error'}
 
 
 TOOL = theme.PALETTES
@@ -247,6 +247,18 @@ class ScrubTest(Fake):
             ('first\nKise123 won', 'first\n[line removed]'),
         ], names=['Kise'])
 
+    def test_time_of_a_recorded_draft(self):
+        folder = LOCAL + '\\Arkysuite\\draft-helper\\logs\\drafts\\20261220_213638_739'
+        self.check([
+            (folder + '\\03_pick.jpg', '<data>\\draft-helper\\logs\\drafts\\<draft>\\03_pick.jpg'),
+            (repr(folder), "'<data>\\\\draft-helper\\\\logs\\\\drafts\\\\<draft>'"),
+            ('D:/tool/logs/drafts/20261220_213638/draft.json', 'D:/tool/logs/drafts/<draft>/draft.json'),
+            ('logs\\drafts\\20261220_2136…', 'logs\\drafts\\<draft>…'),
+            ('drafts/1/03_pick.jpg', 'drafts/1/03_pick.jpg'),
+            ('logs\\run_20261220_213638.log', 'logs\\run_20261220_213638.log'),
+        ])
+        self.assertNotIn('2136', report.scrub(json.dumps(repr(folder))))
+
     def test_empty(self):
         self.assertEqual(report.scrub(''), '')
         self.assertIsNone(report.scrub(None))
@@ -398,6 +410,62 @@ class ZipTest(Fake):
         self.assertEqual(mine, sorted(old[-(report.KEEP_REPORTS - 1):] + [os.path.basename(path)]))
         self.assertTrue(all(name in left for name in others), left)
 
+    def test_github_files_have_their_own_folder_with_only_the_newest(self):
+        private = report.make_zip(self.ctx(), True)
+        folder = os.path.join(self.data, 'reports', 'github')
+        self.assertFalse(os.path.exists(folder))
+        os.makedirs(folder)
+        for name in ('Arkysuite-secret-shop-report-20200101-000000.zip', 'Arkysuite-hub-report-20990101-000000.zip',
+                     'Arkysuite-hub-report-20200101-000000.zip.part', 'notes.txt'):
+            with open(os.path.join(folder, name), 'wb') as f:
+                f.write(b'old')
+        path = report.make_zip(self.ctx(), False, public=True)
+        self.assertEqual(os.path.dirname(path), folder)
+        self.assertEqual(sorted(os.listdir(folder)), [os.path.basename(path), 'notes.txt'])
+        self.assertTrue(os.path.isfile(private))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.data, 'reports'))), [os.path.basename(private), 'github'])
+
+    def test_github_file_without_pictures_when_the_tool_says_so(self):
+        asked = []
+
+        def make_file(pictures):
+            asked.append(pictures)
+            return self.make_file(pictures) + ([('drafts/a/draft.json', self.settings, True)] if pictures else [])
+        ctx = dict(self.ctx(), make_file=make_file)
+        for over, want in (({}, True), ({'private_pictures': True}, False), ({'load_shots': list}, False)):
+            asked.clear()
+            with zipfile.ZipFile(report.make_zip(dict(ctx, **over), True, public=True)) as z:
+                names = z.namelist()
+            self.assertEqual(asked, [want], over)
+            self.assertEqual(any(n.startswith(('pictures/', 'drafts/')) for n in names), want, names)
+        with self.assertRaises(ValueError):
+            report.make_zip(ctx, False, shots=[('drafts/1/a.jpg', b'x')], public=True)
+
+    def test_reviewed_pictures_go_in_unchanged(self):
+        asked = []
+
+        def make_file(pictures):
+            asked.append(pictures)
+            return [('settings.txt', self.settings, True)]
+        ctx = dict(self.ctx(), make_file=make_file)
+        shots = [('drafts/1/a.jpg', os.urandom(5000)), ('drafts/1/draft.json', '{"player": "Kise", "me": "' + USER + '"}')]
+        with zipfile.ZipFile(report.make_zip(ctx, True, shots=shots)) as z:
+            self.assertEqual(z.namelist(), ['details.txt', 'settings.txt', 'drafts/1/a.jpg', 'drafts/1/draft.json'])
+            self.assertEqual(z.read('drafts/1/a.jpg'), shots[0][1])
+            self.assertEqual(z.read('drafts/1/draft.json').decode('utf-8'), '{"player": "<player>", "me": "<user>"}')
+        self.assertEqual(asked, [False])
+        with self.assertRaises(ValueError):
+            report.make_zip(ctx, False, shots=[shots[0], shots[0]])
+
+    def test_reviewed_pictures_over_the_limit_are_an_error(self):
+        shots = [(f'drafts/{i}/a.jpg', os.urandom(70_000)) for i in range(4)]
+        with mock.patch.object(report, 'MAX_ZIP', 200_000):
+            with self.assertRaises(report.SendError) as caught:
+                report.make_zip(self.ctx(), False, shots=shots)
+        self.assertEqual((caught.exception.code, caught.exception.stage), (413, 'file'))
+        self.assertGreater(caught.exception.size, 280_000)
+        self.assertEqual(os.listdir(os.path.join(self.data, 'reports')), [])
+
     def test_hub_logs_included_and_scrubbed_when_present(self):
         hub_logs = os.path.join(os.path.dirname(os.path.abspath(self.data)), 'logs')
         os.makedirs(hub_logs, exist_ok=True)
@@ -433,10 +501,11 @@ class TextTest(Fake):
         self.assertEqual(report.text('title_bug', 'fr'), 'Report a problem')
         self.assertEqual(report.text('old_version', 'vi', have='2.4.0', latest='2.5.0'),
                          'Bạn đang dùng bản 2.4.0, đã có bản 2.5.0. Hãy cập nhật trước: có thể lỗi đã được sửa.')
-        self.assertEqual({k: support.TEXTS[k] for k in ('tip_report', 'menu_report', 'menu_feedback')},
+        self.assertEqual({k: support.TEXTS[k] for k in ('tip_report', 'menu_report', 'menu_feedback', 'menu_check_report')},
                          {'tip_report': {'en': 'Report a problem or send feedback', 'vi': 'Báo lỗi hoặc góp ý'},
                           'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
-                          'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'}})
+                          'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'},
+                          'menu_check_report': {'en': 'Check a report…', 'vi': 'Tra cứu báo cáo…'}})
         self.assertNotIn('tip_feedback', support.TEXTS)
 
     def test_settings_text(self):
@@ -617,7 +686,7 @@ class WindowTest(TkCase):
         rw.close()
         for kind, key in (('game', 'file_pictures'), ('drafts', 'file_drafts')):
             for lang in ('en', 'vi'):
-                rw = self.open('bug', lang=lang, make_file=self.files, pictures=kind)
+                rw = self.open('bug', lang=lang, make_file=self.files, pictures=kind, load_shots=kind == 'drafts' and list or None)
                 check = rw.widgets['file_pictures'].check
                 self.assertEqual(check.label.cget('text'), report.text(key, lang))
                 self.assertEqual(check.frame.winfo_manager(), 'pack')
@@ -632,6 +701,9 @@ class WindowTest(TkCase):
                 self.assertTrue(check.enabled)
                 rw.close()
         self.assertEqual(report.text('file_pictures', 'vi'), 'Kèm ảnh chụp game (có tên người chơi)')
+        rw = self.open('bug', make_file=self.files, pictures='drafts')
+        self.assertEqual(rw.widgets['file_pictures'].check.label.cget('text'), report.text('file_pictures', 'en'),
+                         'chưa có khung xem ảnh đã che thì không được nói là đã che tên')
 
     def test_busy_note(self):
         busy = [True]
@@ -673,6 +745,7 @@ class WindowTest(TkCase):
                                                               'tool': 'Secret Shop', 'version': '2.4.0', 'env': rw.details})
             self.assertEqual(self.copied, [report.full_text(self.ctx, lang)])
             self.assertEqual(self.revealed, [rw.file])
+            self.assertEqual(os.path.dirname(rw.file), os.path.join(self.data, 'reports', 'github'))
             with zipfile.ZipFile(rw.file) as z:
                 self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log'])
                 self.assertEqual(z.read('logs/run.log').decode('utf-8'), 'start %USERPROFILE%\n')

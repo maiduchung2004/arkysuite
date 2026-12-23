@@ -1,18 +1,19 @@
 """Đợt chỉnh giao diện + âm báo (09/12): âm khi chạy xong (người dùng tự dừng: im lặng; xong: âm xong; lỗi: âm lỗi),
-vạch chia hai cột là khung phẳng 1 px, tab đang chọn / không chọn cùng lề (chữ không nhảy), hàng Cỡ game và Ngôn ngữ
-trong mục Nâng cao thẳng mép phải với các ô số, tab Lịch sử trống không có dải trống mà có chữ mờ giữa bảng. Phím tắt giả
+hai cột, dải nút dưới nhật ký và thẻ số liệu (fakes.look_checks), tab đang chọn / không chọn cùng lề (chữ không nhảy),
+hàng Cỡ game và Ngôn ngữ trong mục Nâng cao thẳng mép phải với các ô số, tab Lịch sử trống không có dải trống mà có chữ mờ giữa bảng. Phím tắt giả
 (không đăng ký phím thật), âm báo giả, dữ liệu tạm, không đụng tới game."""
 import json
 import os
 import sys
-import tkinter as tk
+import types
 from unittest import mock
 
 import _common
 from _common import SOUNDS, report
 import arb  # noqa: E402
 from i18n import STRINGS, t  # noqa: E402
-from ui_style import PALETTES, mix  # noqa: E402
+from fakes import look_checks  # noqa: E402
+from ui_style import COL_GAP, PALETTES  # noqa: E402
 
 app = _common.setup_app()
 
@@ -40,26 +41,16 @@ def sound_checks(a):
     return results
 
 
-def divider_checks(a):
-    results = []
-    d = getattr(a, 'divider', None)
-    if not isinstance(d, tk.Frame):
-        return [('vạch chia hai cột là tk.Frame (self.divider)', False, repr(d))]
-    info = d.grid_info()
-    pad = a.skin.px(app.DIVIDER_GAP)
-    results.append((f'vạch chia: rộng 1 px, không viền, cột 1, padx {pad}',
-                    (d.cget('width'), d.cget('bd'), d.cget('highlightthickness'), int(info['column']),
-                     str(info['padx'])) == (1, 0, 0, 1, str(pad)) and d.winfo_width() == 1,
-                    f"{d.cget('width')} {d.cget('bd')} {d.cget('highlightthickness')} col={info['column']} "
-                    f"padx={info['padx']} w={d.winfo_width()}"))
-    for _ in range(2):
-        c = PALETTES[a.cfg.theme]
-        want = mix(c['bg'], c['border'], 0.5)
-        results.append((f'vạch chia nền {a.cfg.theme}: mix(bg, border, 0.5)', d.cget('bg') == want,
-                        f"{d.cget('bg')} / {want}"))
-        a.toggle_theme()
-        a.root.update()
-    return results
+def show_run(a):
+    """Cho các thẻ hiện số như khi đang chạy, với bot giả."""
+    bot = types.SimpleNamespace(cfg=a.cfg, waiting=False, waiting_reason='', pause_requested=False, paused=False,
+                                runs_done=2, leif_used=0, result=None, elapsed=lambda: 30.0)
+    saved, a.bot, a.state = a.bot, bot, 'running'
+    try:
+        a.render()
+    finally:
+        a.bot, a.state = saved, 'idle'
+        a.render()
 
 
 def tab_checks(a):
@@ -217,7 +208,6 @@ def leif_checks():
 
 def waiting_checks(a):
     """Nhãn trạng thái 1-2 chữ ("Đang chờ"); lý do (game thu nhỏ, xếp đội Story Team) hiện ở dòng dưới thanh tiến độ."""
-    import types
     results = []
     bot = types.SimpleNamespace(cfg=a.cfg, waiting=True, waiting_reason='', pause_requested=False, paused=False,
                                 runs_done=2, leif_used=0, result=None, elapsed=lambda: 30.0)
@@ -327,9 +317,9 @@ def main():
     results += leif_checks()
     a = open_app()
     try:
+        results += look_checks(a, a.skin.px(COL_GAP), lambda: show_run(a))
         results += waiting_checks(a)
         results += sound_checks(a)
-        results += divider_checks(a)
         results += tab_checks(a)
         results += advanced_checks(a, 'en')
         en_hint = a.log_box.get('1.0', 'end').strip()

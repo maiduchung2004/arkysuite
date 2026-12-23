@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 object FeedbackCore {
@@ -17,6 +18,7 @@ object FeedbackCore {
     const val DETAILS_MAX = 4000
     const val BODY_MAX = 32768
     const val FILE_MAX = 9_000_000L
+    private const val FILE_ERROR_MAX = 100
 
     private val TOOLS = mapOf(
         "secret_shop" to "secret-shop",
@@ -25,6 +27,7 @@ object FeedbackCore {
     )
     val REPORT_ID = Regex("^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
     private val TOKEN = Regex("^[0-9a-f]{64}$")
+    private val FOLDERS = Regex("/(?:[^/\\s:]+/)+")
 
     enum class Kind(val wire: String) { BUG("bug"), IDEA("idea") }
 
@@ -45,6 +48,7 @@ object FeedbackCore {
         object TooMany : Failure()
         object Paused : Failure()
         data class TooBig(val bytes: Long) : Failure()
+        data class FileNotMade(val error: String) : Failure()
         data class Other(val code: Int) : Failure()
         object TestBuild : Failure()
     }
@@ -62,6 +66,9 @@ object FeedbackCore {
 
     fun cut(s: String, max: Int): String =
         if (s.codePointCount(0, s.length) <= max) s else s.substring(0, s.offsetByCodePoints(0, max))
+
+    fun fileErrorText(e: Throwable): String =
+        cut(listOfNotNull(e.javaClass.simpleName, e.message?.replace(FOLDERS, "")).joinToString(": "), FILE_ERROR_MAX)
 
     private fun codePoints(s: String) = s.codePointCount(0, s.length)
 
@@ -116,10 +123,9 @@ object FeedbackCore {
         return Created(id, if (hasFile) upload else null)
     }
 
-    fun failureFor(status: Int, upload: Boolean, fileBytes: Long = 0): Failure = when {
-        status == 429 -> Failure.TooMany
-        status == 503 -> Failure.Paused
-        status == 413 && upload -> Failure.TooBig(fileBytes)
+    fun failureFor(status: Int): Failure = when (status) {
+        429 -> Failure.TooMany
+        503 -> Failure.Paused
         else -> Failure.Other(status)
     }
 
@@ -136,29 +142,62 @@ class FeedbackSender(
     private val readTimeoutMs: Int = 30_000,
 ) {
     sealed class Result {
-        data class Sent(val id: String) : Result()
+        data class Sent(val id: String, val withoutFile: Boolean = false) : Result()
         data class Failed(val failure: FeedbackCore.Failure) : Result()
         object Cancelled : Result()
     }
 
+    private class ReportFile(val path: String, val bytes: ByteArray) {
+        val sha256: String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(Locale.US, it) }
+    }
+
+    data class Accepted(val id: String, val upload: String, val path: String, val sha256: String)
+
     @Volatile private var pending: FeedbackCore.Created? = null
+    @Volatile private var fixedFile: ReportFile? = null
     @Volatile private var cancelled = false
     @Volatile private var conn: HttpURLConnection? = null
 
-    val awaitingFile: Boolean get() = pending != null
+    val fileFixed: Boolean get() = fixedFile != null
+
+    val accepted: Accepted? get() {
+        val file = fixedFile ?: return null
+        val created = pending ?: return null
+        return Accepted(created.id, created.upload ?: return null, file.path, file.sha256)
+    }
+
+    fun resume(accepted: Accepted): Boolean {
+        val file = runCatching { read(File(accepted.path)) }.getOrNull()?.takeIf { it.sha256 == accepted.sha256 } ?: return false
+        fixedFile = file
+        pending = FeedbackCore.Created(accepted.id, accepted.upload)
+        return true
+    }
+
+    private fun read(file: File) = ReportFile(file.path, file.readBytes())
 
     fun cancel() {
         cancelled = true
         try { conn?.disconnect() } catch (_: Exception) {}
     }
 
-    fun send(report: FeedbackCore.Report, zip: File?, onUpload: (Int) -> Unit = {}): Result {
-        val file = zip?.takeIf { report.kind == FeedbackCore.Kind.BUG }
-        if (file != null && file.length() > FeedbackCore.FILE_MAX) {
-            return Result.Failed(FeedbackCore.Failure.TooBig(file.length()))
+    fun send(report: FeedbackCore.Report, makeFile: (() -> File?)? = null, onUpload: (Int) -> Unit = {}): Result {
+        var offered: ReportFile? = null
+        var withoutFile = false
+        if (report.kind == FeedbackCore.Kind.BUG && makeFile != null && !fileFixed) {
+            offered = runCatching {
+                val made = makeFile()
+                if (made != null && made.length() > FeedbackCore.FILE_MAX) {
+                    return Result.Failed(FeedbackCore.Failure.TooBig(made.length()))
+                }
+                made?.let(::read)
+            }.getOrElse { return Result.Failed(FeedbackCore.Failure.FileNotMade(FeedbackCore.fileErrorText(it))) }
+            withoutFile = offered == null
         }
+        val sent = if (withoutFile) report.copy(details = report.details + "\nFile: none (no run yet)") else report
         return try {
-            sendOnce(report, file, onUpload, mayRestart = true)
+            val result = sendOnce(sent, offered, onUpload, mayRestart = true)
+            if (withoutFile && result is Result.Sent) result.copy(withoutFile = true) else result
         } catch (_: Exception) {
             if (cancelled) Result.Cancelled else Result.Failed(FeedbackCore.Failure.NoConnection)
         } finally {
@@ -166,31 +205,34 @@ class FeedbackSender(
         }
     }
 
-    private fun sendOnce(report: FeedbackCore.Report, file: File?, onUpload: (Int) -> Unit, mayRestart: Boolean): Result {
+    private fun sendOnce(report: FeedbackCore.Report, offered: ReportFile?, onUpload: (Int) -> Unit, mayRestart: Boolean): Result {
         if (cancelled) return Result.Cancelled
-        val old = pending
+        val bug = report.kind == FeedbackCore.Kind.BUG
+        val file = if (bug) fixedFile ?: offered else null
+        val old = if (bug) pending else null
         val created = if (old != null) old else {
             val (status, body) = post(FeedbackCore.payload(report, file != null))
-            if (status != 201) return Result.Failed(FeedbackCore.failureFor(status, upload = false))
-            val c = FeedbackCore.parseCreated(body, file != null)
+            if (status != 201) return Result.Failed(FeedbackCore.failureFor(status))
+            FeedbackCore.parseCreated(body, file != null)
                 ?: return Result.Failed(FeedbackCore.Failure.Other(status))
-            if (file == null) return Result.Sent(c.id)
-            pending = c
-            c
         }
         val token = created.upload
-        if (file == null || token == null) {
-            pending = null
-            return Result.Sent(created.id)
-        }
+        if (file == null || token == null) return Result.Sent(created.id)
+        fixedFile = file
+        pending = created
         if (cancelled) return Result.Cancelled
-        return when (val status = put(created.id, token, file, onUpload)) {
-            204, 409 -> { pending = null; Result.Sent(created.id) }
-            401, 404 -> if (old != null && mayRestart) {
+        return when (val status = put(created.id, token, file.bytes, onUpload)) {
+            204, 409 -> {
                 pending = null
-                sendOnce(report, file, onUpload, mayRestart = false)
-            } else Result.Failed(FeedbackCore.Failure.Other(status))
-            else -> Result.Failed(FeedbackCore.failureFor(status, upload = true, fileBytes = file.length()))
+                fixedFile = null
+                Result.Sent(created.id)
+            }
+            401, 404 -> {
+                pending = null
+                if (old != null && mayRestart) sendOnce(report, file, onUpload, mayRestart = false)
+                else Result.Failed(FeedbackCore.Failure.Other(status))
+            }
+            else -> Result.Failed(FeedbackCore.failureFor(status))
         }
     }
 
@@ -234,30 +276,25 @@ class FeedbackSender(
         String(buf, 0, n, Charsets.UTF_8)
     }
 
-    private fun put(id: String, token: String, file: File, onUpload: (Int) -> Unit): Int {
+    private fun put(id: String, token: String, bytes: ByteArray, onUpload: (Int) -> Unit): Int {
         val c = open("/v1/feedback/$id/file", "PUT")
         try {
-            val total = file.length()
             c.setRequestProperty("Content-Type", "application/zip")
             c.setRequestProperty("Authorization", "Bearer $token")
-            c.setFixedLengthStreamingMode(total)
+            c.setFixedLengthStreamingMode(bytes.size)
             var lastPct = -1
             try {
                 c.outputStream.use { out ->
-                    file.inputStream().use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        var sent = 0L
-                        onUpload(0)
-                        lastPct = 0
-                        while (true) {
-                            if (cancelled) throw IOException("cancelled")
-                            val r = input.read(buf)
-                            if (r < 0) break
-                            out.write(buf, 0, r)
-                            sent += r
-                            val pct = if (total > 0) (sent * 100 / total).toInt() else 100
-                            if (pct != lastPct) { lastPct = pct; onUpload(pct) }
-                        }
+                    var sent = 0
+                    onUpload(0)
+                    lastPct = 0
+                    while (sent < bytes.size) {
+                        if (cancelled) throw IOException("cancelled")
+                        val n = minOf(64 * 1024, bytes.size - sent)
+                        out.write(bytes, sent, n)
+                        sent += n
+                        val pct = (sent * 100L / bytes.size).toInt()
+                        if (pct != lastPct) { lastPct = pct; onUpload(pct) }
                     }
                 }
             } catch (e: IOException) {

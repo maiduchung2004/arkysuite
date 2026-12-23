@@ -1,11 +1,11 @@
 """Nhóm nút liên kết cố định ở cuối thanh biểu tượng của mọi tool: GitHub (trang mã nguồn), Báo lỗi / Góp ý (một nút, menu
-chọn Báo lỗi hoặc Góp ý, mở cửa sổ của report.py; chỉ có khi tool truyền report= cho IconBar) và Ủng hộ (GitHub Sponsors /
-mã QR chuyển khoản trong nước).
+chọn Báo lỗi, Góp ý hoặc Tra cứu báo cáo, mở cửa sổ của report.py hay trang tra cứu; chỉ có khi tool
+truyền report= cho IconBar) và Ủng hộ (GitHub Sponsors / mã QR chuyển khoản trong nước).
 Chữ song ngữ ở đây vì cả 4 tool dùng chung."""
 import os
 import tkinter as tk
 import webbrowser
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from flat_menu import FlatMenu, mix_color
 
@@ -19,6 +19,7 @@ TEXTS = {
     'tip_report': {'en': 'Report a problem or send feedback', 'vi': 'Báo lỗi hoặc góp ý'},
     'menu_report': {'en': 'Report a problem…', 'vi': 'Báo lỗi…'},
     'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'},
+    'menu_check_report': {'en': 'Check a report…', 'vi': 'Tra cứu báo cáo…'},
     'tip_sponsor': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'menu_sponsors': {'en': 'GitHub Sponsors', 'vi': 'GitHub Sponsors'},
     'menu_qr': {'en': 'Bank transfer QR (Vietnam)', 'vi': 'Chuyển khoản bằng mã QR'},
@@ -40,7 +41,7 @@ def open_repo():
 
 
 def popup_menu(button, colors):
-    """Menu nhỏ ngay dưới nút, cùng màu với menu dưới Arky; mục mờ dùng màu 'disabled'."""
+    """Menu nhỏ ngay dưới nút, cùng màu với thẻ; mục mờ dùng màu 'disabled'."""
     c = colors
     return FlatMenu(button, tearoff=0, bd=0, bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                     disabledforeground=c['disabled'], border=mix_color(c['card'], c['fg'], 0.28))
@@ -50,17 +51,24 @@ def show_menu(menu, button):
     menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
 
 
+def check_report(widget, lang):
+    import report
+    if not report.open_status_page(widget):
+        messagebox.showwarning('Arkysuite', report.text('no_browser_link_copied', lang), parent=widget)
+
+
 def report_menu(button, colors, lang, report):
-    """Menu của nút Báo lỗi / Góp ý (như bản Android: một nút, hai lựa chọn): report('bug') hoặc report('idea')."""
+    """Menu của nút Báo lỗi / Góp ý (như bản Android): report('bug'), report('idea') hoặc Tra cứu báo cáo."""
     menu = popup_menu(button, colors)
     menu.add_command(label=text('menu_report', lang), command=lambda: report('bug'))
     menu.add_command(label=text('menu_feedback', lang), command=lambda: report('idea'))
+    menu.add_command(label=text('menu_check_report', lang), command=lambda: check_report(button, lang))
     show_menu(menu, button)
     return menu
 
 
 def support_menu(button, colors, lang):
-    """Menu nhỏ ngay dưới nút Ủng hộ, cùng màu với menu dưới Arky. Mục nào chưa có liên kết / ảnh QR thì mờ đi."""
+    """Menu nhỏ ngay dưới nút Ủng hộ. Mục nào chưa có liên kết / ảnh QR thì mờ đi."""
     menu = popup_menu(button, colors)
     has_qr = os.path.isfile(QR_FILE)
     menu.add_command(label=text('menu_sponsors', lang) + ('' if SPONSOR_URL else text('soon', lang)),

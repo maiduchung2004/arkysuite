@@ -29,10 +29,10 @@ from arb import (BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindo
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA
-from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP, INSET,
-                      LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
+from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
+                      INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
                       IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
-                      flash_taskbar, info_button, mix, on_screen, play_sound, slide_switch, status_text,
+                      flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch, status_text,
                       theme_transition)
 
 APP_TITLE = 'Auto Repeat Battle'
@@ -43,7 +43,6 @@ STATUS = {'idle': 'muted', 'running': 'ok', 'recording': 'accent', 'stopping': '
           'waiting_story': 'warn'}
 WAIT_REASONS = {'waiting': 'prog_game_minimized', 'waiting_story': 'prog_story_team'}
 BUSY = ('running', 'recording', 'stopping')
-DIVIDER_GAP = 16
 DEV = '--dev' in sys.argv or os.environ.get('ARKYSUITE_DEV') == '1'
 HISTORY_COLUMNS = [('started', 'col_started', 112), ('minutes', 'col_min', 44), ('battles', 'col_battles', 52),
                    ('leif', 'col_leif', 40), ('outcome', 'col_outcome', 70)]
@@ -132,12 +131,10 @@ class App:
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsew')
-        self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
-        self.divider.grid(row=0, column=1, sticky='ns', padx=px(DIVIDER_GAP))
         right = ttk.Frame(body)
-        right.grid(row=0, column=2, sticky='nsew')
+        right.grid(row=0, column=1, sticky='nsew', padx=(px(COL_GAP), 0))
         body.columnconfigure(0, minsize=px(LEFT_COL))
-        body.columnconfigure(2, weight=1)
+        body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
         self.emu = EmulatorSource(
@@ -245,7 +242,8 @@ class App:
             cards.columnconfigure(i, weight=1, uniform='card')
             self.card_titles[key] = self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key)
             self.card_titles[key].pack(anchor='w')
-            self.card_values[key] = ttk.Label(card, text=NO_DATA, style='CardValue.TLabel')
+            self.card_values[key] = ttk.Label(card)
+            show_value(self.card_values[key], NO_DATA)
             self.card_values[key].pack(anchor='w')
         self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
         self.progress.pack(fill='x', pady=(px(CARD_GAP), 0))
@@ -258,16 +256,16 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, padding=self.skin.pad((INSET, 4, 4, 4)))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
         log_bottom.pack(side='bottom', fill='x')
         self._copied_job = None
-        self.log_copied_label = ttk.Label(log_bottom, text='', style='Muted.TLabel')
+        self.log_copied_label = ttk.Label(log_bottom, text='', style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
-        log_actions = ttk.Frame(log_bottom)
+        log_actions = ttk.Frame(log_bottom, style='Log.TFrame')
         log_actions.pack(side='right')
-        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log), 'btn_copy_log')
+        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log, style='Log.TButton'), 'btn_copy_log')
         self.copy_log_btn.pack(side='left')
-        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.log_box = tk.Text(tab, height=8, width=48, state='disabled', font=self.skin.font(FONT_BODY),
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word', padx=px(INSET),
@@ -278,10 +276,10 @@ class App:
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, padding=self.skin.pad((INSET, 4, 4, 4)))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_logs), 'btn_open_logs').pack(side='right')
-        self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=280, justify='left')
+        self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
+        self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
         self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', padding=self.skin.pad((INSET, 4, INSET, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -559,7 +557,7 @@ class App:
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
                     thickness=6)
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
+        s.configure('TNotebook', background=c['bg'], bordercolor=c['card_line'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
@@ -573,7 +571,6 @@ class App:
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
         self.root.configure(bg=c['bg'])
-        self.divider.config(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
@@ -761,9 +758,9 @@ class App:
         running = self.state in ('running', 'stopping')
         if running:
             self.elapsed = bot.elapsed()
-        self.card_values['runs'].config(text=f'{runs} / {total_text}')
-        self.card_values['leif'].config(text=str(bot.leif_used))
-        self.card_values['time'].config(text=duration(self.elapsed))
+        show_value(self.card_values['runs'], f'{runs} / {total_text}')
+        show_value(self.card_values['leif'], str(bot.leif_used))
+        show_value(self.card_values['time'], duration(self.elapsed))
         minutes = bot.cfg.max_minutes
         self.progress['value'] = (runs / total if total else min(1.0, self.elapsed / (minutes * 60)) if minutes
                                   else 0)

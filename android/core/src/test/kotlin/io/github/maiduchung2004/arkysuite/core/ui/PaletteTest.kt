@@ -37,7 +37,7 @@ class PaletteTest {
     private fun base(c: Map<String, Int>) = Palette.Base(
         bg = c.getValue("arky_bg"), card = c.getValue("arky_card"), fg = c.getValue("arky_fg"),
         muted = c.getValue("arky_muted"), primary = c.getValue("arky_primary"), warn = c.getValue("warn_amber"),
-        ok = c.getValue("ok_green"), err = c.getValue("err_red"),
+        ok = c.getValue("ok_green"), err = c.getValue("err_red"), border = c.getValue("arky_border"),
     )
 
     private fun hex(c: Int) = "#%06X".format(c and 0xFFFFFF)
@@ -65,17 +65,27 @@ class PaletteTest {
             Triple("drawer pill muted text", b.muted to t.navActive, text),
             Triple("drawer pill icon", b.primary to t.navActive, part),
             Triple("picked segment text", b.fg to t.select, text),
+            Triple("picked segment outline on its fill", b.primary to t.select, part),
+            Triple("picked segment outline on card", b.primary to b.card, part),
+            Triple("picked segment outline on the other segment", b.primary to b.bg, part),
+            Triple("focused field outline on card", b.primary to b.card, part),
+            Triple("field error outline on card", b.err to b.card, part),
+            Triple("locked row label", Palette.mix(b.card, b.fg, Palette.DISABLED_ALPHA) to b.card, text),
+            Triple("locked field value", Palette.mix(b.card, b.fg, Palette.DISABLED_ALPHA) to
+                Palette.mix(b.card, b.bg, Palette.DISABLED_ALPHA), text),
             Triple("warning text on card", b.warn to b.card, text),
             Triple("permissions title on its card", b.warn to t.warnFill, text),
             Triple("permission row text", b.fg to t.warnFill, text),
             Triple("ok text on card", b.ok to b.card, text),
+            Triple("ok text on page", b.ok to b.bg, text),
+            Triple("delete text on page", b.err to b.bg, text),
             Triple("done pill", b.ok to t.okFill, text),
             Triple("ready bar text", b.fg to t.okFill, text),
             Triple("ready bar arrow", b.muted to t.okFill, text),
             Triple("error text on card", b.err to b.card, text),
             Triple("error pill", b.err to t.errFill, text),
             Triple("update banner text", c.getValue("arky_on_accent") to c.getValue("arky_accent"), text),
-            Triple("outlines and segment edges (muted) on card", b.muted to b.card, part),
+            Triple("outlines (muted) on card", b.muted to b.card, part),
             Triple("ok disc check", b.card to b.ok, part),
             Triple("ok disc on card", b.ok to b.card, part),
             Triple("ok disc on ready bar", b.ok to t.okFill, part),

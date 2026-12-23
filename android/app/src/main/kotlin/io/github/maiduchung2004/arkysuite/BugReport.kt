@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import java.io.File
 
 object BugReport {
@@ -35,24 +36,26 @@ object BugReport {
     }
 
     internal fun github(a: Activity, saveAs: (File) -> Unit, includePictures: Boolean = false) {
-        Screens.zipRunAsync(a, runId(a), includePictures = includePictures, maxBytes = io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.FILE_MAX) { zip ->
-            when {
-                zip == null -> openIssue(a)
-                Build.VERSION.SDK_INT >= 29 -> {
-                    val app = a.applicationContext
-                    Thread({
-                        val name = saveToDownloads(app, zip)
-                        a.runOnUiThread {
-                            if (a.isFinishing || a.isDestroyed) return@runOnUiThread
-                            if (name != null) attachHint(a, "${Environment.DIRECTORY_DOWNLOADS}/$name")
-                            else saveAs(zip)
-                        }
-                    }, "arkysuite-save").apply { isDaemon = true }.start()
+        val app = a.applicationContext
+        val runId = runId(a)
+        Thread({
+            val made = Screens.zipRunBlocking(app, runId, includePictures, FeedbackCore.FILE_MAX)
+            val zip = made.getOrNull()
+            val saved = if (zip != null && Build.VERSION.SDK_INT >= 29 && !closed(a)) saveToDownloads(app, zip) else null
+            a.runOnUiThread {
+                val error = made.exceptionOrNull()
+                when {
+                    error != null -> openIssueWith(a, null, a.getString(R.string.err_file_could_not_be_created, FeedbackCore.fileErrorText(error)))
+                    saved != null -> attachHint(a, "${Environment.DIRECTORY_DOWNLOADS}/$saved")
+                    closed(a) -> {}
+                    zip == null -> openIssue(a)
+                    else -> saveAs(zip)
                 }
-                else -> saveAs(zip)
             }
-        }
+        }, "arkysuite-save").apply { isDaemon = true }.start()
     }
+
+    private fun closed(a: Activity) = a.isFinishing || a.isDestroyed
 
     fun saveTo(a: Activity, zip: File, uri: Uri) {
         val app = a.applicationContext
@@ -62,7 +65,7 @@ object BugReport {
                 displayName(app, uri) ?: zip.name
             }.getOrNull()
             a.runOnUiThread {
-                if (a.isFinishing || a.isDestroyed) return@runOnUiThread
+                if (closed(a)) return@runOnUiThread
                 if (name != null) attachHint(a, name)
                 else {
                     Toast.makeText(a, R.string.msg_save_failed, Toast.LENGTH_LONG).show()
@@ -72,10 +75,17 @@ object BugReport {
         }, "arkysuite-save").apply { isDaemon = true }.start()
     }
 
-    private fun attachHint(a: Activity, where: String) {
+    private fun attachHint(a: Activity, where: String) =
+        openIssueWith(a, R.string.title_file_saved, a.getString(R.string.msg_attach_saved_file, where))
+
+    private fun openIssueWith(a: Activity, title: Int?, message: String) {
+        if (closed(a)) {
+            Toast.makeText(a.applicationContext, message, Toast.LENGTH_LONG).show()
+            return
+        }
         AlertDialog.Builder(a)
-            .setTitle(R.string.title_file_saved)
-            .setMessage(a.getString(R.string.msg_attach_saved_file, where))
+            .apply { title?.let(::setTitle) }
+            .setMessage(message)
             .setPositiveButton(R.string.btn_open_github_issue) { _, _ -> openIssue(a) }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()

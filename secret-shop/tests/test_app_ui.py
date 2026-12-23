@@ -14,6 +14,8 @@ import win32gui
 from _common import e7bot, pump, report, ui_data
 import app
 import i18n
+from fakes import look_checks
+from ui_style import COL_GAP
 
 
 class FakeBot:
@@ -66,6 +68,15 @@ def emulator_freeze_check():
         a.on_close()
 
 
+def show_run(a):
+    """Cho các thẻ hiện số như khi đang chạy."""
+    stats = e7bot.Stats()
+    stats.refreshes, stats.skystone_spent, stats.bought['friendship'] = 4, 12, 2
+    a.run_limits = e7bot.Limits(max_refreshes=10)
+    a.render_stats(stats)
+    a.root.update()
+
+
 def main():
     results = []
     default_root = tk._default_root
@@ -97,6 +108,9 @@ def main():
     app.messagebox.showerror = app.messagebox.askyesno = no_dialog
     try:
         a = app.App()
+        pump(a.root)
+        results += look_checks(a, a.skin.px(COL_GAP), lambda: show_run(a))
+        a.render_stats(None)
         pump(a.root)
 
         icon = lambda: str(a.theme_btn.cget('image')[0])
@@ -149,12 +163,8 @@ def main():
                         and slaves.index(a.history_totals) < slaves.index(a.history_scroll)
                         and len(a.history.get_children()) == 1, f'{empty} {a.history_empty.winfo_manager()!r}'))
 
-        divider = getattr(a, 'divider', None)
-        results.append(('đường chia cột: tk.Frame 1 px màu mix(nền, viền); viền notebook = mix(thẻ, viền, 0.55)',
-                        isinstance(divider, tk.Frame) and int(divider.cget('width')) == 1
-                        and divider.cget('bg') == app.mix(pal['bg'], pal['border'], 0.5)
-                        and a.style.lookup('TNotebook', 'bordercolor') == app.mix(pal['card'], pal['border'], 0.55),
-                        repr(divider)))
+        border = a.style.lookup('TNotebook', 'bordercolor')
+        results.append(('viền notebook = mix(thẻ, viền, 0.55)', border == app.mix(pal['card'], pal['border'], 0.55), border))
         results.append(('thanh tiến trình: nền style = màu nền sau thanh (góc bo tròn không lộ màu nhấn)',
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background') == pal['bg'],
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background')))
@@ -477,7 +487,7 @@ def main():
             for _ in want:
                 a.bar.buttons[key].invoke()
                 got.append(look(key))
-            results.append((f'nút {name}: bấm 2 lần -> chú thích nói việc sẽ làm khi bấm, nút bật tô cả nút, đúng biểu tượng',
+            results.append((f'nút {name}: bấm 2 lần -> chú thích nói việc sẽ làm khi bấm, nút bật có nền tím nhạt, đúng biểu tượng',
                             all(tip == w[0] and style == w[1] and image.endswith(w[2])
                                 for (tip, style, image), w in zip(got, want)), str(got)))
         a.lang_box.current(list(i18n.LANGUAGES).index('vi'))

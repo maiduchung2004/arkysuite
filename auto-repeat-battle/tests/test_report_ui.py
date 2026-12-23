@@ -134,14 +134,14 @@ def bar_checks(a, results):
     got = tip()
     results.append(('chú thích tiếng Anh khi rê chuột', got == 'Report a problem or send feedback', got))
     got = choose(bar.buttons['report'], None)
-    results.append(('bấm Báo lỗi -> menu Report a problem… / Send feedback…', got == ['Report a problem…', 'Send feedback…'],
+    results.append(('bấm Báo lỗi -> menu Report a problem… / Send feedback…', got == ['Report a problem…', 'Send feedback…', 'Check a report…'],
                     str(got)))
     a.set_language('vi')
     a.root.update()
     got = tip()
     results.append(('đổi sang tiếng Việt -> chú thích tiếng Việt', got == 'Báo lỗi hoặc góp ý', got))
     got = choose(bar.buttons['report'], None)
-    results.append(('đổi sang tiếng Việt -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…'], str(got)))
+    results.append(('đổi sang tiếng Việt -> menu Báo lỗi… / Góp ý…', got == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…'], str(got)))
 
 
 def window_checks(a, results):
@@ -218,9 +218,9 @@ def window_checks(a, results):
     if made and rw.file:
         with zipfile.ZipFile(rw.file) as z:
             inside = sorted(z.namelist())
-    results.append(('Báo công khai trên GitHub -> zip trong <thư mục dữ liệu tạm>\\reports, có details.txt và đúng các file '
+    results.append(('Báo công khai trên GitHub -> zip trong <thư mục dữ liệu tạm>\\reports\\github, có details.txt và đúng các file '
                     'trên; mở thư mục chứa file',
-                    made and os.path.dirname(rw.file or '') == os.path.join(DATA, 'reports')
+                    made and os.path.dirname(rw.file or '') == os.path.join(DATA, 'reports', 'github')
                     and inside == sorted(names + ['details.txt']) and REC.revealed == [rw.file], f'{rw.file} {inside}'))
     REC.revealed.clear()
     url = REC.opened[-1] if REC.opened else ''

@@ -65,6 +65,7 @@
     <string name="dur_s">%1$ss</string>
     <string name="title_no_limit">No Skystone limit</string>
     <string name="msg_no_limit">No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?</string>
+    <string name="hist_error">Error</string>
     <string name="hist_empty">No runs yet. When a run ends, its result shows here.</string>
 
     <string name="risk_title">Before you start</string>
@@ -163,9 +164,9 @@
     <string name="sec_advanced">Advanced</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
-    <string name="tip_auto_dnd">Optional: turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
+    <string name="tip_auto_dnd">Turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
     <string name="opt_dim_screen">Dim screen while running</string>
-    <string name="tip_dim_screen">Optional: lowers screen brightness to minimum when Start is pressed and restores it when the run or panel ends, to save battery and reduce heat. Screen capture is unaffected.</string>
+    <string name="tip_dim_screen">Lowers screen brightness to minimum when Start is pressed and restores it when the run or panel ends, to save battery and reduce heat. Screen capture is unaffected.</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Accessibility connected, no window signal yet. Switch away from the game and open it again.</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
@@ -198,7 +199,7 @@
     <string name="cd_report">Report a bug or feedback</string>
     <string name="cd_menu">More options</string>
     <string name="menu_check_updates">Check for updates</string>
-    <string name="menu_notify_updates">Notify me of updates</string>
+    <string name="menu_notify_updates">Show updates and notices</string>
     <string name="menu_usage_stats">Share usage statistics</string>
     <string name="usage_stats_desc">Helps the developer see which tools are used most.</string>
     <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• Automatically deleted after 180 days. You can turn this off at any time.</string>
@@ -239,6 +240,10 @@
     <string name="err_too_many_reports">Too many reports from this network. Wait a few minutes, then send again.</string>
     <string name="err_reports_paused">Reports are paused for now. Try again later, or report on GitHub.</string>
     <string name="err_report_file_too_big">The report file is too big (%1$s MB, up to 9 MB). Untick the screenshots, then send again.</string>
+    <string name="err_report_file_not_made">Nothing was sent: the report file could not be created (%1$s). Send again, or untick the report file to send only the text.</string>
+    <string name="err_file_could_not_be_created">The file could not be created: %1$s</string>
+    <string name="note_text_received_file_fixed">The text has been received. Send again sends this same file.</string>
+    <string name="note_sent_without_file">No report file was attached: there is no run yet.</string>
     <string name="title_something_went_wrong">Something went wrong</string>
     <string name="msg_ask_report_error">%1$s\n\nReport this problem? You see everything before it leaves your phone.</string>
     <string name="opt_dont_ask_today">Don\'t ask again today</string>
@@ -246,8 +251,15 @@
     <string name="err_could_not_send_code">Could not send (code %1$d). Send again, or report on GitHub.</string>
     <string name="err_test_builds_do_not_send">Test builds do not send reports. Please report on GitHub.</string>
     <string name="title_sent_reference">Sent. Reference: %1$s</string>
-    <string name="note_thanks_every_report">Thank you! Every report and idea is read. If you left an email, the developer may reply by email.</string>
+    <string name="note_thanks_every_report">Thank you! Every report and idea is read. Keep this reference to check its status and any reply. If you left an email, the developer may reply by email.</string>
     <string name="btn_copy_reference">Copy reference</string>
+    <string name="btn_check_status">Check status</string>
+    <string name="menu_check_report">Check a report…</string>
+    <string name="btn_view">View</string>
+    <string name="btn_hide_notice">Hide this notice</string>
+    <string name="label_warning">Warning</string>
+    <string name="label_notice">Notice</string>
+    <string name="notice_language">en</string>
     <string name="msg_copied">Copied</string>
     <string name="link_report_github">Report publicly on GitHub</string>
     <string name="link_feedback_github">Post publicly on GitHub</string>
@@ -326,6 +338,9 @@
     <string name="hist_forge_no_effect">A tap changed nothing</string>
     <string name="hist_buy_unverified">Purchase not verified</string>
     <string name="hist_uncertain_buy">Bought, gold not read after</string>
+    <string name="hist_uncertain_refresh">Refreshed, Skystone not read after</string>
+    <string name="hist_refresh_popup_stuck">Refresh popup did not close</string>
+    <string name="hist_gold_short">Not enough gold to buy</string>
     <string name="hist_wrong_item">Wrong purchase popup</string>
     <string name="hist_resource_low">Balance lower than expected</string>
     <string name="hist_touch_busy">You kept touching the game</string>
@@ -425,7 +440,6 @@
     <string name="notif_error_title">Stopped: please check</string>
     <string name="msg_delete_diag">Delete all diagnostics files? You cannot share the last run after this.</string>
     <string name="btn_delete">Delete</string>
-    <string name="hint_autosave">Changes are saved by themselves.</string>
     <string name="err_field_focus">Fix the highlighted field first.</string>
     <string name="err_count">Numbers only, or leave blank.</string>
     <string name="err_check_every">A number of seconds, at least 3.</string>

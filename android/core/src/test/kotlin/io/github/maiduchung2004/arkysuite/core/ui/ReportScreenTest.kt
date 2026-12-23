@@ -35,6 +35,14 @@ class ReportScreenTest {
             "Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi."),
         "note_only_developer_reads" to ("Only the developer reads it; it is not public." to
             "Chỉ tác giả đọc được, không công khai."),
+        "note_text_received_file_fixed" to ("The text has been received. Send again sends this same file." to
+            "Phần chữ đã được nhận. Gửi lại sẽ gửi đúng file này."),
+        "note_sent_without_file" to ("No report file was attached: there is no run yet." to
+            "Không có file báo lỗi kèm theo: chưa có lần chạy nào."),
+        "err_report_file_not_made" to ("Nothing was sent: the report file could not be created (%1\$s). Send again, or untick " +
+            "the report file to send only the text." to
+            "Chưa gửi gì: không tạo được file báo lỗi (%1\$s). Hãy gửi lại, hoặc bỏ tích file báo lỗi để chỉ gửi phần chữ."),
+        "err_file_could_not_be_created" to ("The file could not be created: %1\$s" to "Không tạo được file: %1\$s"),
         "btn_send" to ("Send" to "Gửi"),
         "btn_send_again" to ("Send again" to "Gửi lại"),
         "status_sending" to ("Sending…" to "Đang gửi…"),
@@ -52,9 +60,12 @@ class ReportScreenTest {
         "err_test_builds_do_not_send" to ("Test builds do not send reports. Please report on GitHub." to
             "Bản thử nghiệm không gửi báo lỗi. Hãy báo trên GitHub."),
         "title_sent_reference" to ("Sent. Reference: %1\$s" to "Đã gửi. Mã: %1\$s"),
-        "note_thanks_every_report" to ("Thank you! Every report and idea is read. If you left an email, the developer " +
-            "may reply by email." to
-            "Cảm ơn bạn! Tác giả đọc mọi báo lỗi và góp ý. Nếu bạn để email, tác giả có thể trả lời qua email."),
+        "note_thanks_every_report" to ("Thank you! Every report and idea is read. Keep this reference to check its status " +
+            "and any reply. If you left an email, the developer may reply by email." to
+            "Cảm ơn bạn! Tác giả đọc mọi báo lỗi và góp ý. Giữ mã này để xem trạng thái và câu trả lời. " +
+            "Nếu bạn để email, tác giả có thể trả lời qua email."),
+        "btn_check_status" to ("Check status" to "Xem trạng thái"),
+        "menu_check_report" to ("Check a report…" to "Tra cứu báo cáo…"),
         "btn_copy_reference" to ("Copy reference" to "Chép mã"),
         "msg_copied" to ("Copied" to "Đã chép"),
         "link_report_github" to ("Report publicly on GitHub" to "Báo công khai trên GitHub"),
@@ -99,6 +110,59 @@ class ReportScreenTest {
         for (gone in listOf("const val EMAIL", "arkysuite@gmail.com", "ACTION_SEND", "emailApps", "sendEmail")) {
             assertFalse(gone in report, "BugReport still has $gone")
         }
+    }
+
+    @Test
+    fun fileErrorsAreNotSwallowed() {
+        val report = File(src, "BugReport.kt").readText()
+        assertTrue("R.string.err_file_could_not_be_created, FeedbackCore.fileErrorText(error)" in report)
+        assertFalse("zipRunAsync" in report, "zipRunAsync hides why the file could not be created")
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("FeedbackCore.FILE_MAX).getOrThrow()" in dialog)
+        assertFalse("File error" in dialog)
+    }
+
+    @Test
+    fun boxesAreLockedWhileSendingAndOnceTheFileIsFixed() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("val free = !sending && !fixed" in dialog)
+        assertTrue("attach.isEnabled = free" in dialog)
+        assertTrue("pictures.isEnabled = attach.isEnabled && attach.isChecked" in dialog)
+        assertEquals(1, Regex("""attach\.isEnabled = """).findAll(dialog).count())
+        assertEquals(1, Regex("""pictures\.isEnabled = """).findAll(dialog).count())
+    }
+
+    @Test
+    fun switchIsLockedWhileAnAcceptedReportStillWaitsForItsFile() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("val free = !sending && !fixed" in dialog)
+        assertTrue("part.isEnabled = free" in dialog, "an idea sent now would close the form and drop the waiting file")
+    }
+
+    @Test
+    fun githubFileIsNotSavedForAClosedScreenAndItsErrorIsStillShown() {
+        val report = File(src, "BugReport.kt").readText()
+        val github = report.substringAfter("internal fun github(").substringBefore("fun saveTo(")
+        assertTrue("SDK_INT >= 29 && !closed(a)) saveToDownloads(app, zip)" in github)
+        assertTrue(github.indexOf("error != null ->") in 0 until github.indexOf("closed(a) -> {}"),
+            "the error must be shown before a closed screen ends the route")
+        val show = report.substringAfter("private fun openIssueWith(").substringBefore("fun openIssue(")
+        assertTrue("if (closed(a))" in show && "Toast.makeText(a.applicationContext, message" in show)
+    }
+
+    @Test
+    fun closingTheFormKeepsTheSentDialog() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("if (sent == null) close(notify = true)" in dialog, "the form's dismiss message arrives after showSent")
+    }
+
+    @Test
+    fun checkingTheStatusKeepsTheSentDialogOpen() {
+        val sent = File(src, "ReportDialog.kt").readText().substringAfter("private fun showSent(").substringBefore("private fun openGithub(")
+        assertTrue("setNegativeButton(R.string.btn_check_status, null)" in sent, "a builder listener closes the dialog and loses the reference")
+        val onShow = sent.substringAfter("setOnShowListener {").substringBefore("setOnDismissListener")
+        assertTrue("BUTTON_NEGATIVE).setOnClickListener { openReportStatus(a, id) }" in onShow)
+        assertTrue("7 -> openReportStatus(this)" in File(src, "MainActivity.kt").readText(), "the menu opens the page without a reference")
     }
 
     @Test

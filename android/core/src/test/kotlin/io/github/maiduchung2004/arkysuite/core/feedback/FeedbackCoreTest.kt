@@ -7,6 +7,8 @@ import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Kind
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackSender.Result
 import io.github.maiduchung2004.arkysuite.core.vision.MiniJson
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -124,12 +126,11 @@ class FeedbackCoreTest {
 
     @Test
     fun answersMapToTheErrorTable() {
-        assertEquals(Failure.TooMany, FeedbackCore.failureFor(429, upload = false))
-        assertEquals(Failure.Paused, FeedbackCore.failureFor(503, upload = true))
-        assertEquals(Failure.TooBig(9_500_000), FeedbackCore.failureFor(413, upload = true, fileBytes = 9_500_000))
-        assertEquals(Failure.Other(413), FeedbackCore.failureFor(413, upload = false), "a 413 on the text is not the file")
-        assertEquals(Failure.Other(400), FeedbackCore.failureFor(400, upload = false))
-        assertEquals(Failure.Other(302), FeedbackCore.failureFor(302, upload = false))
+        assertEquals(Failure.TooMany, FeedbackCore.failureFor(429))
+        assertEquals(Failure.Paused, FeedbackCore.failureFor(503))
+        assertEquals(Failure.Other(413), FeedbackCore.failureFor(413), "the server's 413 never asks to untick")
+        assertEquals(Failure.Other(400), FeedbackCore.failureFor(400))
+        assertEquals(Failure.Other(302), FeedbackCore.failureFor(302))
     }
 
     @Test
@@ -154,6 +155,7 @@ class FeedbackCoreTest {
         val requests: MutableList<Req> = Collections.synchronizedList(mutableListOf())
         val posts = ArrayDeque<Pair<Int, String>>()
         val puts = ArrayDeque<Int>()
+        val lostAnswer = -1
         var hold: CountDownLatch? = null
         val arrived = CountDownLatch(1)
         val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -172,6 +174,7 @@ class FeedbackCoreTest {
                 if (ex.requestMethod == "POST") posts.removeFirstOrNull() ?: (500 to "")
                 else (puts.removeFirstOrNull() ?: 500) to ""
             }
+            if (status == lostAnswer) { ex.close(); return }
             if (status == 302) ex.responseHeaders.add("Location", "$base/elsewhere")
             val bytes = text.toByteArray()
             ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
@@ -217,7 +220,7 @@ class FeedbackCoreTest {
         f.puts.add(204)
         val z = zip()
         val pcts = mutableListOf<Int>()
-        assertEquals(Result.Sent(id), sender(f).send(report(), z) { pcts.add(it) })
+        assertEquals(Result.Sent(id), sender(f).send(report(), { z }) { pcts.add(it) })
         assertEquals(listOf("POST", "PUT"), f.requests.map { it.method })
         assertEquals(true, parse(String(f.requests[0].body, Charsets.UTF_8))["has_file"])
         val put = f.requests[1]
@@ -234,7 +237,7 @@ class FeedbackCoreTest {
     fun ideaNeverSendsTheFile() {
         val f = fake()
         f.posts.add(created(false))
-        assertEquals(Result.Sent(id), sender(f).send(report(kind = Kind.IDEA, text = "idea"), zip()))
+        assertEquals(Result.Sent(id), sender(f).send(report(kind = Kind.IDEA, text = "idea"), { zip() }))
         assertEquals(listOf("POST"), f.requests.map { it.method })
     }
 
@@ -244,7 +247,7 @@ class FeedbackCoreTest {
                                       400 to Failure.Other(400), 500 to Failure.Other(500))) {
             val f = fake()
             f.posts.add(status to "")
-            assertEquals(Result.Failed(want), sender(f).send(report(), zip()), "POST $status")
+            assertEquals(Result.Failed(want), sender(f).send(report(), { zip() }), "POST $status")
             assertEquals(1, f.requests.size)
         }
     }
@@ -272,11 +275,11 @@ class FeedbackCoreTest {
         f.puts.add(204)
         val s = sender(f)
         val z = zip()
-        assertEquals(Result.Failed(Failure.Other(500)), s.send(report(), z))
-        assertTrue(s.awaitingFile)
-        assertEquals(Result.Sent(id), s.send(report(summary = "changed"), z))
+        assertEquals(Result.Failed(Failure.Other(500)), s.send(report(), { z }))
+        assertTrue(s.fileFixed)
+        assertEquals(Result.Sent(id), s.send(report(summary = "changed"), { z }))
         assertEquals(listOf("POST", "PUT", "PUT"), f.requests.map { it.method })
-        assertFalse(s.awaitingFile)
+        assertFalse(s.fileFixed)
     }
 
     @Test
@@ -289,21 +292,139 @@ class FeedbackCoreTest {
         f.puts.add(204)
         val s = sender(f)
         val z = zip()
-        assertIs<Result.Failed>(s.send(report(), z))
-        assertEquals(Result.Sent(id), s.send(report(), z))
+        val first = z.readBytes()
+        assertIs<Result.Failed>(s.send(report(), { z }))
+        assertEquals(Result.Sent(id), s.send(report(), { zip(1_000) }))
         assertEquals(listOf("POST", "PUT", "PUT", "POST", "PUT"), f.requests.map { it.method })
+        assertTrue(f.requests.last().body.contentEquals(first))
+    }
+
+    private fun failedUpload(f: Fake, answer: Int, file: File): FeedbackSender {
+        f.posts.add(created(true))
+        f.puts.add(answer)
+        return sender(f).also { assertIs<Result.Failed>(it.send(report(), { file })) }
     }
 
     @Test
-    fun uploadTooBigAndUntickedFile() {
+    fun lostAnswerThenOtherChoiceSendsTheSameBytes() {
+        for (secondFile in listOf(null, { zip(1_000) }, { error("no space left") })) {
+            for (answer in listOf(204, 409)) {
+                val f = fake()
+                val z = zip()
+                val first = z.readBytes()
+                val s = failedUpload(f, f.lostAnswer, z)
+                f.puts.add(answer)
+                assertEquals(Result.Sent(id), s.send(report(), secondFile))
+                assertEquals(listOf("POST", "PUT", "PUT"), f.requests.map { it.method })
+                assertTrue(f.requests.last().body.contentEquals(first))
+            }
+        }
+    }
+
+    @Test
+    fun fileDeletedOrChangedOnDiskStillSendsTheSameBytes() {
+        for (change in listOf<(File) -> Unit>({ it.delete() }, { it.writeBytes(ByteArray(10)) })) {
+            val f = fake()
+            val z = zip()
+            val first = z.readBytes()
+            val s = failedUpload(f, 500, z)
+            change(z)
+            f.puts.add(204)
+            assertEquals(Result.Sent(id), s.send(report(), { z }))
+            assertTrue(f.requests.last().body.contentEquals(first))
+        }
+    }
+
+    @Test
+    fun serverRefusalKeepsTheChoiceFixed() {
+        for (status in listOf(413, 415, 429, 500, 503)) {
+            val f = fake()
+            val s = failedUpload(f, status, zip())
+            assertTrue(s.fileFixed, "PUT $status")
+            f.puts.add(413)
+            assertEquals(Result.Failed(Failure.Other(413)), s.send(report(), null))
+            assertEquals(listOf("POST", "PUT", "PUT"), f.requests.map { it.method })
+        }
+    }
+
+    @Test
+    fun expiredIdTwiceKeepsTheSameBytes() {
         val f = fake()
-        f.posts.add(created(true))
-        f.puts.add(413)
-        val s = sender(f)
         val z = zip()
-        assertEquals(Result.Failed(Failure.TooBig(z.length())), s.send(report(), z))
+        val first = z.readBytes()
+        val s = failedUpload(f, 401, z)
+        assertTrue(s.fileFixed)
+        assertNull(s.accepted)
+        f.posts.add(created(true))
+        f.puts.add(204)
         assertEquals(Result.Sent(id), s.send(report(), null))
-        assertEquals(listOf("POST", "PUT"), f.requests.map { it.method })
+        assertTrue(f.requests.last().body.contentEquals(first))
+        assertEquals(true, parse(String(f.requests[2].body, Charsets.UTF_8))["has_file"])
+    }
+
+    @Test
+    fun ideaDoesNotFinishOrForgetTheAcceptedReport() {
+        val f = fake()
+        val s = failedUpload(f, 500, zip())
+        f.posts.add(201 to """{"id":"AAAA-BBBB"}""")
+        assertEquals(Result.Sent("AAAA-BBBB"), s.send(report(kind = Kind.IDEA, text = "idea"), null))
+        assertTrue(s.fileFixed)
+        f.puts.add(204)
+        assertEquals(Result.Sent(id), s.send(report(), null))
+        assertEquals(listOf("POST", "PUT", "POST", "PUT"), f.requests.map { it.method })
+    }
+
+    @Test
+    fun fileErrorStopsBeforeAnythingIsSent() {
+        val f = fake()
+        val s = sender(f)
+        val failed = s.send(report(), { throw IOException("write failed: ENOSPC (No space left on device)") })
+        assertEquals(Result.Failed(Failure.FileNotMade("IOException: write failed: ENOSPC (No space left on device)")), failed)
+        val gone = zip().also { it.delete() }
+        assertIs<Failure.FileNotMade>(assertIs<Result.Failed>(s.send(report(), { gone })).failure)
+        assertTrue(f.requests.isEmpty())
+        assertFalse(s.fileFixed)
+        f.posts.add(created(false))
+        assertEquals(Result.Sent(id), s.send(report(), null))
+        assertEquals(false, parse(String(f.requests.single().body, Charsets.UTF_8))["has_file"])
+    }
+
+    @Test
+    fun noRunYetSaysNoFileWentAlong() {
+        val f = fake()
+        f.posts.add(created(false))
+        assertEquals(Result.Sent(id, withoutFile = true), sender(f).send(report(), { null }))
+        val sent = parse(String(f.requests.single().body, Charsets.UTF_8))
+        assertEquals(false, sent["has_file"])
+        assertTrue((sent["details"] as String).endsWith("\nFile: none (no run yet)"))
+    }
+
+    @Test
+    fun fileErrorTextIsShortAndHasNoFolders() {
+        assertEquals("FileNotFoundException: arkysuite_diag_1.zip: open failed: ENOTDIR (Not a directory)",
+            FeedbackCore.fileErrorText(FileNotFoundException(
+                "/data/user/0/io.github.maiduchung2004.arkysuite/files/diag/share/arkysuite_diag_1.zip: open failed: " +
+                    "ENOTDIR (Not a directory)")))
+        assertEquals("IOException", FeedbackCore.fileErrorText(IOException()))
+        assertEquals(100, FeedbackCore.fileErrorText(IOException("x".repeat(300))).length)
+    }
+
+    @Test
+    fun acceptedReportResumesOnlyWithTheSameFile() {
+        val f = fake()
+        val z = zip()
+        val first = z.readBytes()
+        val accepted = assertNotNull(failedUpload(f, f.lostAnswer, z).accepted)
+        val resumed = sender(f)
+        assertTrue(resumed.resume(accepted))
+        assertTrue(resumed.fileFixed)
+        f.puts.add(409)
+        assertEquals(Result.Sent(id), resumed.send(report(), null))
+        assertTrue(f.requests.last().body.contentEquals(first))
+        z.writeBytes(first.copyOf().also { it[100] = 0; it[101] = 0 })
+        assertFalse(sender(f).also { assertFalse(it.resume(accepted)) }.fileFixed)
+        z.delete()
+        assertFalse(sender(f).resume(accepted))
     }
 
     @Test
@@ -311,7 +432,7 @@ class FeedbackCoreTest {
         val f = fake()
         val big = File.createTempFile("arky-feedback-big", ".zip").also { tmp.add(it) }
         RandomAccessFile(big, "rw").use { it.setLength(FeedbackCore.FILE_MAX + 1) }
-        assertEquals(Result.Failed(Failure.TooBig(FeedbackCore.FILE_MAX + 1)), sender(f).send(report(), big))
+        assertEquals(Result.Failed(Failure.TooBig(FeedbackCore.FILE_MAX + 1)), sender(f).send(report(), { big }))
         assertTrue(f.requests.isEmpty())
     }
 

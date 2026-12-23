@@ -226,7 +226,7 @@ def main():
         reports = os.path.join(e7bot.DATA, 'reports')
         results.append(('chú thích và menu của nút con bọ: tiếng Anh / tiếng Việt',
                         tip_en == 'Report a problem or send feedback' and tip_vi == 'Báo lỗi hoặc góp ý'
-                        and menu_en == ['Report a problem…', 'Send feedback…'] and menu_vi == ['Báo lỗi…', 'Góp ý…'],
+                        and menu_en == ['Report a problem…', 'Send feedback…', 'Check a report…'] and menu_vi == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…'],
                         f'{tip_en!r} {tip_vi!r} {menu_en} {menu_vi}'))
         results.append(('con bọ -> Báo lỗi… (tiếng Việt) mở cửa sổ Báo lỗi tiếng Việt, không tự tạo zip / tự kiểm tra',
                         win is not None and (win.report.kind, win.report.lang) == ('bug', 'vi')
@@ -464,7 +464,7 @@ def main():
         rw = win.report if win else None
         results.append(('trong cửa sổ chung: con bọ -> Báo lỗi… (menu tiếng Việt) -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có '
                         'ảnh game, ngôn ngữ chung)',
-                        hub_menu == ['Báo lỗi…', 'Góp ý…']
+                        hub_menu == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…']
                         and rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
                         and 'attach' in rw.widgets and 'file_pictures' in rw.widgets,
                         f'{rw.kind} {rw.lang} {rw.ctx.get("tool")}' if rw else 'không có cửa sổ'))

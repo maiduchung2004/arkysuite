@@ -44,6 +44,9 @@ object Prefs {
     const val LAST_UPDATE_CHECK = "last_update_check"
     const val UPDATE_TAG = "update_tag"
     const val UPDATE_URL = "update_url"
+    private const val NOTICES = "notices"
+    private const val NOTICES_TRIED_AT = "notices_tried_at"
+    private const val NOTICES_HIDDEN = "notices_hidden"
     const val GAME_PACKAGES = "game_packages"
     const val LAST_GAME_PACKAGE = "last_game_package"
     const val RISK_ACCEPTED_VERSION = "risk_accepted_version"
@@ -311,6 +314,24 @@ object Prefs {
         sp(ctx).edit {
             if (tag == null) remove(UPDATE_TAG).remove(UPDATE_URL) else putString(UPDATE_TAG, tag).putString(UPDATE_URL, url)
         }
+    }
+
+    fun notices(ctx: Context): String? = sp(ctx).getString(NOTICES, null)
+
+    fun hiddenNotices(ctx: Context): Set<String> = sp(ctx).getStringSet(NOTICES_HIDDEN, null)?.toSet().orEmpty()
+
+    fun saveNotices(ctx: Context, json: String, hidden: Set<String>) {
+        sp(ctx).edit { putString(NOTICES, json).putStringSet(NOTICES_HIDDEN, hidden) }
+    }
+
+    fun hideNotice(ctx: Context, key: String) {
+        sp(ctx).edit { putStringSet(NOTICES_HIDDEN, hiddenNotices(ctx) + key) }
+    }
+
+    fun noticesTriedAt(ctx: Context): Long = sp(ctx).getLong(NOTICES_TRIED_AT, 0L)
+
+    fun setNoticesTriedAt(ctx: Context, ms: Long) {
+        sp(ctx).edit { putLong(NOTICES_TRIED_AT, ms) }
     }
 
     private fun lastRunKey(tool: Tool) = if (tool == Tool.SECRET_SHOP) LAST_RUN else LAST_RUN + "_" + tool.key

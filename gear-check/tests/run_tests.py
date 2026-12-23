@@ -914,7 +914,7 @@ class Report(unittest.TestCase):
 
     def test_corner_buttons(self):
         """Ghim, màu nền | GitHub, Báo lỗi (con bọ), Ủng hộ: Góp ý gộp vào nút Báo lỗi như bản Android (12/12), không còn nút
-        bong bóng thoại; chú thích theo ngôn ngữ đang dùng; bấm nút thì mở menu nhỏ Báo lỗi… / Góp ý… theo ngôn ngữ."""
+        bong bóng thoại; chú thích theo ngôn ngữ đang dùng; bấm nút thì mở menu nhỏ Báo lỗi… / Góp ý… / Tra cứu báo cáo… theo ngôn ngữ."""
         bar = self.a.icons
         shown = [next(k for k, w in bar.buttons.items() if w is s) for s in bar.frame.pack_slaves()]
         self.assertEqual(shown, ['pin', 'theme', 'github', 'report', 'sponsor'])
@@ -924,15 +924,17 @@ class Report(unittest.TestCase):
         self.assertEqual(self.tip('report'), 'Report a problem or send feedback')
         calls = []
         bar.report = calls.append
-        for lang, labels in (('en', ['Report a problem…', 'Send feedback…']), ('vi', ['Báo lỗi…', 'Góp ý…'])):
+        for lang, labels in (('en', ['Report a problem…', 'Send feedback…', 'Check a report…']), ('vi', ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…'])):
             self.a.set_language(lang)
             with mock.patch.object(tk.Menu, 'tk_popup', lambda m, x, y, entry='': None):
                 menu = bar.report_menu()
             self.assertEqual([menu.entrycget(i, 'label') for i in range(menu.index('end') + 1)], labels)
             menu.invoke(0)
             menu.invoke(1)
+            with mock.patch.object(report, 'open_status_page', lambda widget: calls.append('status') or True):
+                menu.invoke(2)
             menu.destroy()
-        self.assertEqual(calls, ['bug', 'idea', 'bug', 'idea'])
+        self.assertEqual(calls, ['bug', 'idea', 'status'] * 2)
         self.assertEqual(self.tip('report'), 'Báo lỗi hoặc góp ý')
 
     def test_buttons_open_the_report_window(self):

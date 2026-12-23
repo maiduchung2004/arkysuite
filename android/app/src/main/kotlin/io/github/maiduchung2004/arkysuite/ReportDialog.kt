@@ -5,9 +5,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -31,6 +34,7 @@ import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Failure
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Kind
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackSender
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 
 internal class ReportDialog(
@@ -51,6 +55,9 @@ internal class ReportDialog(
         val detailsOpen: Boolean = false,
         val prefillError: String? = null,
         val sentId: String? = null,
+        val sentWithoutFile: Boolean = false,
+        val deliveryKey: String? = null,
+        val accepted: FeedbackSender.Accepted? = null,
     ) {
         fun toBundle(): Bundle = Bundle().apply {
             putString(KEY_KIND, kind.name)
@@ -63,6 +70,9 @@ internal class ReportDialog(
             putBoolean(KEY_DETAILS_OPEN, detailsOpen)
             prefillError?.let { putString(KEY_PREFILL, it) }
             sentId?.let { putString(KEY_SENT_ID, it) }
+            putBoolean(KEY_SENT_WITHOUT_FILE, sentWithoutFile)
+            deliveryKey?.let { putString(KEY_DELIVERY, it) }
+            accepted?.let { putStringArray(KEY_ACCEPTED, arrayOf(it.id, it.upload, it.path, it.sha256)) }
         }
 
         companion object {
@@ -76,6 +86,9 @@ internal class ReportDialog(
             private const val KEY_DETAILS_OPEN = "details_open"
             private const val KEY_PREFILL = "prefill"
             private const val KEY_SENT_ID = "sent_id"
+            private const val KEY_SENT_WITHOUT_FILE = "sent_without_file"
+            private const val KEY_DELIVERY = "delivery"
+            private const val KEY_ACCEPTED = "accepted"
 
             fun fromBundle(b: Bundle): State = State(
                 kind = b.getString(KEY_KIND)?.let { n -> Kind.entries.firstOrNull { it.name == n } } ?: Kind.BUG,
@@ -88,22 +101,50 @@ internal class ReportDialog(
                 detailsOpen = b.getBoolean(KEY_DETAILS_OPEN, false),
                 prefillError = b.getString(KEY_PREFILL),
                 sentId = b.getString(KEY_SENT_ID),
+                sentWithoutFile = b.getBoolean(KEY_SENT_WITHOUT_FILE, false),
+                deliveryKey = b.getString(KEY_DELIVERY),
+                accepted = b.getStringArray(KEY_ACCEPTED)?.let { (id, upload, path, sha256) ->
+                    FeedbackSender.Accepted(id, upload, path, sha256)
+                },
             )
+        }
+    }
+
+    private class Delivery(base: String, val key: String = UUID.randomUUID().toString()) {
+        val sender = FeedbackSender(base, "Arkysuite-Android/${BuildConfig.VERSION_NAME}")
+        var sending = false
+        var percent: Int? = null
+        var result: FeedbackSender.Result? = null
+        var onChange: (() -> Unit)? = null
+
+        fun start(report: FeedbackCore.Report, makeFile: (() -> File?)?) {
+            sending = true
+            percent = null
+            result = null
+            executor.execute {
+                val outcome = sender.send(report, makeFile) { pct -> update { percent = pct } }
+                update {
+                    sending = false
+                    result = outcome
+                }
+            }
+        }
+
+        private fun update(change: () -> Unit) {
+            mainThread.post {
+                change()
+                onChange?.invoke()
+            }
         }
     }
 
     private var kind = initialState?.kind ?: Kind.BUG
     private var detailsOpen = initialState?.detailsOpen ?: false
-    private var sender: FeedbackSender? = null
-    @Volatile private var zip: File? = null
-    private var sending = false
+    private var delivery: Delivery? = resumeDelivery(initialState)
     private var closed = false
-    private var transitioningToSent = false
     private var dlg: AlertDialog? = null
     private var sentDlg: AlertDialog? = null
-    private var sentId: String? = null
-    private val fieldBoxes = HashMap<EditText, GradientDrawable>()
-    private val fieldHasError = HashSet<EditText>()
+    private var sent: FeedbackSender.Result.Sent? = null
 
     private val col = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
@@ -162,7 +203,6 @@ internal class ReportDialog(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(Ui.color(a, R.color.arky_fg))
         isChecked = initialState?.pictures ?: false
-        isEnabled = initialState?.attach ?: true
         minHeight = Ui.dp(a, 44f)
     }
     private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)
@@ -192,8 +232,9 @@ internal class ReportDialog(
 
     fun saveState(): State? {
         if (closed) return null
-        val sid = sentId
-        if (sid != null && sentDlg?.isShowing == true) return State(sentId = sid)
+        sent?.takeIf { sentDlg?.isShowing == true }?.let {
+            return State(sentId = it.id, sentWithoutFile = it.withoutFile, deliveryKey = delivery?.key)
+        }
         if (dlg?.isShowing != true) return null
         return State(
             kind = kind,
@@ -205,13 +246,17 @@ internal class ReportDialog(
             pictures = pictures.isChecked,
             detailsOpen = detailsOpen,
             prefillError = prefillError,
+            deliveryKey = delivery?.key,
+            accepted = delivery?.sender?.accepted,
         )
     }
 
     fun show(): ReportDialog {
         (a as? LifecycleOwner)?.lifecycle?.addObserver(lifecycleWatch)
-        initialState?.sentId?.let { id ->
-            showSent(id)
+        val alreadySent = delivery?.result as? FeedbackSender.Result.Sent
+            ?: initialState?.sentId?.let { FeedbackSender.Result.Sent(it, initialState.sentWithoutFile) }
+        if (alreadySent != null) {
+            showSent(alreadySent)
             return this
         }
 
@@ -280,8 +325,7 @@ internal class ReportDialog(
             bottomMargin = Ui.dp(a, 4f)
         })
         bugPart.addView(pictures, Ui.matchWrap())
-        attach.setOnCheckedChangeListener { _, checked -> pictures.isEnabled = checked; zip = null }
-        pictures.setOnCheckedChangeListener { _, _ -> zip = null }
+        attach.setOnCheckedChangeListener { _, _ -> updateControls() }
         col.addView(bugPart, Ui.matchWrap())
 
         ideaPart.addView(Ui.note(a, a.getString(R.string.intro_ideas_welcome)).apply { setPadding(0, 0, 0, 0) },
@@ -316,7 +360,7 @@ internal class ReportDialog(
         val scroll = ScrollView(a).apply { addView(col) }
         val d = AlertDialog.Builder(a)
             .setView(scroll)
-            .setPositiveButton(R.string.btn_send, null)
+            .setPositiveButton(sendLabel(), null)
             .setNegativeButton(R.string.btn_cancel, null)
             .create()
         dlg = d
@@ -324,11 +368,13 @@ internal class ReportDialog(
             d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { send() }
         }
         d.setOnDismissListener {
-            if (!transitioningToSent) close(notify = true)
+            if (sent == null) close(notify = true)
         }
         d.show()
         @Suppress("DEPRECATION")
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        updateControls()
+        delivery?.let(::watch)
         return this
     }
 
@@ -340,18 +386,13 @@ internal class ReportDialog(
         labelFor = field.id
     }
 
-    private fun field(multiLine: Boolean, max: Int): EditText {
-        val box = GradientDrawable().apply {
-            cornerRadius = Ui.dp(a, 8f).toFloat()
-            setColor(Ui.color(a, R.color.arky_bg))
-            setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_border))
-        }
-        return EditText(a).apply {
+    private fun field(multiLine: Boolean, max: Int): EditText =
+        EditText(a).apply {
             id = View.generateViewId()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(a, R.color.arky_fg))
             setHintTextColor(Ui.color(a, R.color.arky_muted))
-            background = box
+            background = Ui.FieldBox(a)
             val hp = Ui.dp(a, 12f)
             val vp = Ui.dp(a, 8f)
             setPadding(hp, vp, hp, vp)
@@ -368,20 +409,7 @@ internal class ReportDialog(
                 maxLines = 1
                 imeOptions = EditorInfo.IME_ACTION_NEXT
             }
-            fieldBoxes[this] = box
-            setOnFocusChangeListener { _, _ -> updateFieldBorder(this) }
         }
-    }
-
-    private fun updateFieldBorder(e: EditText) {
-        val box = fieldBoxes[e] ?: return
-        val (widthDp, colorRes) = when {
-            e in fieldHasError -> 1.5f to R.color.err_red
-            e.hasFocus() -> 1.5f to R.color.arky_primary
-            else -> 1f to R.color.arky_border
-        }
-        box.setStroke(Ui.dp(a, widthDp), Ui.color(a, colorRes))
-    }
 
     private fun errorLine(): TextView = Ui.note(a, "").apply {
         setTextColor(Ui.color(a, R.color.err_red))
@@ -392,8 +420,7 @@ internal class ReportDialog(
     private fun showError(e: EditText, line: TextView, msg: String?) {
         line.text = msg ?: ""
         line.visibility = if (msg == null) View.GONE else View.VISIBLE
-        if (msg == null) fieldHasError.remove(e) else fieldHasError.add(e)
-        updateFieldBorder(e)
+        (e.background as Ui.FieldBox).error = msg != null
     }
 
     private fun buildBaseDetails(): String =
@@ -415,10 +442,10 @@ internal class ReportDialog(
     private fun setKind(k: Kind) {
         if (k == kind) return
         kind = k
-        if (sender?.awaitingFile == true) sender = null
+        delivery?.result = null
         applyKind(k)
         status.visibility = View.GONE
-        dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(R.string.btn_send)
+        dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(sendLabel())
     }
 
     private fun setStatus(text: String, warn: Boolean) {
@@ -427,14 +454,39 @@ internal class ReportDialog(
         status.visibility = View.VISIBLE
     }
 
-    private fun setSending(on: Boolean) {
-        sending = on
-        dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = !on
-        for (i in 0 until toggle.childCount) toggle.getChildAt(i).isEnabled = !on
+    private fun sendLabel(): Int =
+        if (delivery?.sender?.fileFixed == true) R.string.btn_send_again else R.string.btn_send
+
+    private fun updateControls() {
+        val sending = delivery?.sending == true
+        val fixed = delivery?.sender?.fileFixed == true
+        dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = !sending
+        val free = !sending && !fixed
+        for (i in 0 until toggle.childCount) {
+            val part = toggle.getChildAt(i)
+            part.isEnabled = free
+            Ui.dim(free || part.id == toggle.checkedButtonId, part)
+        }
+        attach.isEnabled = free
+        pictures.isEnabled = attach.isEnabled && attach.isChecked
+        if (!sending) attachNote.setText(if (fixed) R.string.note_text_received_file_fixed else R.string.note_diag_contents)
+    }
+
+    private fun watch(d: Delivery) {
+        d.onChange = { if (!closed && !a.isFinishing && !a.isDestroyed) showDelivery(d) }
+        showDelivery(d)
+    }
+
+    private fun showDelivery(d: Delivery) {
+        updateControls()
+        val result = d.result
+        if (result != null) done(result)
+        else if (d.sending) setStatus(d.percent?.let { a.getString(R.string.status_uploading, it) }
+            ?: a.getString(R.string.status_sending), warn = false)
     }
 
     private fun send() {
-        if (sending || closed) return
+        if (delivery?.sending == true || closed) return
         val ideaText = idea.text.toString()
         when (FeedbackCore.missing(kind, summary.text.toString(), ideaText)) {
             FeedbackCore.Missing.SUMMARY -> {
@@ -450,11 +502,10 @@ internal class ReportDialog(
             setStatus(message(Failure.TestBuild), warn = true)
             return
         }
-        val s = sender ?: FeedbackSender(base, "Arkysuite-Android/${BuildConfig.VERSION_NAME}").also { sender = it }
+        val d = delivery ?: Delivery(base).also { delivery = it }
         val bug = kind == Kind.BUG
         val withFile = bug && attach.isChecked
         val withPictures = withFile && pictures.isChecked
-        val baseDetails = buildBaseDetails()
         val report = FeedbackCore.Report(
             kind = kind,
             summary = if (bug) summary.text.toString() else "",
@@ -462,50 +513,25 @@ internal class ReportDialog(
             contact = contact.text.toString(),
             tool = FeedbackCore.toolName(Prefs.tool(a).key),
             version = BuildConfig.VERSION_NAME,
-            details = baseDetails,
+            details = buildBaseDetails(),
         )
         val runId = BugReport.runId(a)
         val app = a.applicationContext
-        setSending(true)
-        setStatus(a.getString(R.string.status_sending), warn = false)
-        executor.execute {
-            val result = runCatching {
-                var details = report.details
-                var file: File? = null
-                if (withFile) {
-                    file = zip?.takeIf { s.awaitingFile && it.isFile }
-                    if (file == null) {
-                        val made = Screens.zipRunBlocking(app, runId, includePictures = withPictures,
-                            maxBytes = FeedbackCore.FILE_MAX)
-                        file = made.getOrNull()
-                        details += made.exceptionOrNull()?.let { "\nFile error: ${it.javaClass.simpleName}: ${it.message}" }
-                            ?: if (file == null) "\nFile: none (no run yet)" else ""
-                    }
-                    zip = file
-                }
-                s.send(report.copy(details = details), file) { pct ->
-                    ui { setStatus(a.getString(R.string.status_uploading, pct), warn = false) }
-                }
-            }.getOrElse { FeedbackSender.Result.Failed(Failure.NoConnection) }
-            ui { done(result) }
-        }
-    }
-
-    private fun ui(block: () -> Unit) = a.runOnUiThread {
-        if (!closed && !a.isFinishing && !a.isDestroyed) block()
+        d.start(report, if (!withFile) null else {
+            { Screens.zipRunBlocking(app, runId, withPictures, FeedbackCore.FILE_MAX).getOrThrow() }
+        })
+        watch(d)
     }
 
     private fun done(result: FeedbackSender.Result) {
-        setSending(false)
         when (result) {
             is FeedbackSender.Result.Sent -> {
-                transitioningToSent = true
                 dlg?.dismiss()
-                transitioningToSent = false
-                showSent(result.id)
+                showSent(result)
             }
             is FeedbackSender.Result.Failed -> {
                 setStatus(message(result.failure), warn = true)
+                status.post { status.requestRectangleOnScreen(Rect(0, 0, status.width, status.height)) }
                 dlg?.getButton(DialogInterface.BUTTON_POSITIVE)?.setText(R.string.btn_send_again)
             }
             FeedbackSender.Result.Cancelled -> {}
@@ -517,16 +543,20 @@ internal class ReportDialog(
         Failure.TooMany -> a.getString(R.string.err_too_many_reports)
         Failure.Paused -> a.getString(R.string.err_reports_paused)
         is Failure.TooBig -> a.getString(R.string.err_report_file_too_big, FeedbackCore.sizeMb(f.bytes))
+        is Failure.FileNotMade -> a.getString(R.string.err_report_file_not_made, f.error)
         is Failure.Other -> a.getString(R.string.err_could_not_send_code, f.code)
         Failure.TestBuild -> a.getString(R.string.err_test_builds_do_not_send)
     }
 
-    private fun showSent(id: String) {
-        sentId = id
+    private fun showSent(result: FeedbackSender.Result.Sent) {
+        sent = result
+        val id = result.id
+        val thanks = a.getString(R.string.note_thanks_every_report)
         val d = AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.title_sent_reference, id))
-            .setMessage(R.string.note_thanks_every_report)
+            .setMessage(if (result.withoutFile) a.getString(R.string.note_sent_without_file) + "\n\n" + thanks else thanks)
             .setNeutralButton(R.string.btn_copy_reference, null)
+            .setNegativeButton(R.string.btn_check_status, null)
             .setPositiveButton(R.string.btn_close, null)
             .create()
         sentDlg = d
@@ -537,6 +567,7 @@ internal class ReportDialog(
                 cm.setPrimaryClip(ClipData.newPlainText("Arkysuite", id))
                 copy.setText(R.string.msg_copied)
             }
+            d.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener { openReportStatus(a, id) }
         }
         d.setOnDismissListener { close(notify = true) }
         d.show()
@@ -552,8 +583,9 @@ internal class ReportDialog(
     private fun close(notify: Boolean) {
         if (closed) return
         closed = true
-        sender?.cancel()
-        sender = null
+        delivery?.onChange = null
+        if (notify || a.isFinishing) delivery?.sender?.cancel() else keptDelivery = delivery
+        delivery = null
         (a as? LifecycleOwner)?.lifecycle?.removeObserver(lifecycleWatch)
         if (dlg?.isShowing == true) dlg?.dismiss()
         if (sentDlg?.isShowing == true) sentDlg?.dismiss()
@@ -562,5 +594,16 @@ internal class ReportDialog(
 
     private companion object {
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "arkysuite-feedback").apply { isDaemon = true } }
+        val mainThread = Handler(Looper.getMainLooper())
+        var keptDelivery: Delivery? = null
+
+        fun resumeDelivery(state: State?): Delivery? {
+            val kept = keptDelivery
+            keptDelivery = null
+            if (kept != null && kept.key == state?.deliveryKey) return kept
+            kept?.sender?.cancel()
+            val accepted = state?.accepted ?: return null
+            return FeedbackCore.base(BuildConfig.DEBUG)?.let { Delivery(it) }?.takeIf { it.sender.resume(accepted) }
+        }
     }
 }

@@ -18,8 +18,27 @@ stops because of an error, the Arkysuite window also shows **Report this problem
 - **Email for a reply** is optional.
 
 Press **Send**: the report goes straight to the developer over HTTPS (`arkysuite-feedback.maiduchung2004.workers.dev`), is not
-public, and is deleted after 90 days. You get a reference such as `K7P2-9QXD`. Nothing is sent before you press **Send**. If
-sending fails, what you wrote stays in the window: press **Send again** or use the GitHub link.
+public, and is deleted after 90 days. You get a reference such as `K7P2-9QXD`. Nothing is sent before you press **Send**.
+Once sent, it cannot be taken back. If sending fails, what you wrote stays in the window: press **Send again** or use the GitHub link.
+If the report file cannot be created, nothing is sent: press **Send again**, or untick the file to send only the text.
+
+### Draft Helper pictures
+
+Draft Helper adds pictures of recorded drafts only if you tick *Add recorded draft pictures (both players' names hidden)*, or if you open
+them with **View pictures** when it asks after a match. One report has at most 6. The report also has the draft these pictures belong to
+(heroes, bans and who picks first), and what the tool was unsure about or you corrected or chose in them.
+
+- **What is covered:** the whole picture except the heroes, the pre-bans, the turn text, the clock and the rank. The names, clans and
+  portraits of both players are covered. A picture where this cannot be done is left out. A game message on top of the heroes is not
+  covered, so look at each picture. **Send** works only after you have seen all of them, and you can remove any.
+- **Not anonymous:** even with the names covered, the match can still be found in the official match history by its heroes.
+- **How long it is kept:** the copy on the server is deleted after 90 days. The developer may keep useful pictures, with the names
+  covered, as private samples.
+- **GitHub:** the file for a public report never has Draft Helper pictures.
+
+Keep the reference. **Check status** (after sending) or **Check a report…** (in the bug button's menu on PC, the top-right menu on
+Android) opens a page that shows whether the report was received, is being worked on, needs more information or was handled, and any
+public reply. Anyone with the reference can see this page, but it never shows what you wrote or your email.
 
 ## On GitHub (public)
 

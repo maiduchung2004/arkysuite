@@ -31,11 +31,11 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
 from steam_window import auto_size, needs_resize
-from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
-                      INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
-                      IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, confirm,
-                      dark_title_bar, flash_taskbar, info_button, mix, play_sound, slide_switch, status_text,
-                      theme_transition, title_note)
+from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE,
+                      INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP,
+                      CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown,
+                      confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound, show_value, slide_switch,
+                      status_text, theme_transition, title_note)
 
 SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
 TITLE = 'Secret Shop'
@@ -48,7 +48,6 @@ STATUS_COLORS = {'idle': 'muted', 'scanning': 'accent', 'running': 'ok', 'stoppi
                  'pausing': 'muted', 'waiting': 'warn', 'done': 'ok', 'failed': 'bad'}
 BOT_STATUS = {'paused': 'paused', 'pointer': 'paused', 'wait_minimized': 'waiting', 'wait_offscreen': 'waiting',
               'wait_small': 'waiting'}
-DIVIDER_GAP = 16
 
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
@@ -222,12 +221,10 @@ class App:
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsew')
-        self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
-        self.divider.grid(row=0, column=1, sticky='ns', padx=px(DIVIDER_GAP))
         right = ttk.Frame(body)
-        right.grid(row=0, column=2, sticky='nsew')
+        right.grid(row=0, column=1, sticky='nsew', padx=(px(COL_GAP), 0))
         body.columnconfigure(0, minsize=px(LEFT_COL))
-        body.columnconfigure(2, weight=1)
+        body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
         self._pinned = set()
@@ -261,7 +258,7 @@ class App:
         if not saved.get('max_refreshes') and saved.get('skystone_budget'):
             saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
         head, sec = self.section(left, 'box_items')
-        self._tr(title_note(head), 'max_buys')
+        max_buys = self._tr(title_note(head), 'max_buys')
         sec.columnconfigure(0, weight=1)
         self.target_vars = {}
         for row_no, (key, info) in enumerate(ITEMS.items()):
@@ -275,6 +272,7 @@ class App:
             entry.grid(row=row_no, column=1, padx=(px(BTN_GAP), 0), pady=1)
             var.trace_add('write', lambda *a, c=check, e=entry, v=var: c.instate(['disabled'])
                           or self.set_entry_state(e, 'normal' if v.get() else 'disabled'))
+        self.center_over(max_buys, entry)
 
         _, sec = self.section(left, 'sec_limits')
         sec.columnconfigure(1, weight=1)
@@ -350,7 +348,8 @@ class App:
                 ttk.Label(card, image=self.icon(CARD_ICONS[name], 24), style='CardTitle.TLabel').grid(
                     row=1, column=0, sticky='w', padx=(0, px(BTN_GAP)))
             sky = name == 'sky'
-            self.card_values[name] = ttk.Label(card, text=NO_DATA, style='CardValue.TLabel', width=6 if sky else None)
+            self.card_values[name] = ttk.Label(card, width=6 if sky else None)
+            show_value(self.card_values[name], NO_DATA)
             self.card_values[name].grid(row=1, column=1 if name in CARD_ICONS else 0, sticky='ew' if sky else 'w')
         self._sky_text = None
         self.card_values['sky'].bind('<Configure>', lambda e: self.fit_sky_card())
@@ -376,16 +375,16 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, padding=self.skin.pad((INSET, 4, 4, 4)))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
         log_bottom.pack(side='bottom', fill='x')
         self._copied_job = None
-        self.log_copied_label = ttk.Label(log_bottom, text='', style='Muted.TLabel')
+        self.log_copied_label = ttk.Label(log_bottom, text='', style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
-        log_actions = ttk.Frame(log_bottom)
+        log_actions = ttk.Frame(log_bottom, style='Log.TFrame')
         log_actions.pack(side='right')
-        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log), 'btn_copy_log')
+        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log, style='Log.TButton'), 'btn_copy_log')
         self.copy_log_btn.pack(side='left')
-        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=self.skin.font(FONT_BODY),
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word', padx=px(INSET),
@@ -400,22 +399,24 @@ class App:
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, padding=self.skin.pad((INSET, 4, 4, 4)))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
         bottom.pack(side='bottom', fill='x')
-        actions = ttk.Frame(bottom)
+        actions = ttk.Frame(bottom, style='Log.TFrame')
         actions.pack(side='right')
         im = self.skin.images
         self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history, compound='left',
+                                                   style='Log.TButton',
                                                    image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
                                         'btn_hist_delete')
         self.hist_delete_btn.pack(side='left')
-        self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history), 'btn_hist_delete_all')
+        self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history, style='Log.TButton'), 'btn_hist_delete_all')
         self.hist_delete_all_btn.pack(side='left', padx=(px(BAR_GAP), 0))
         self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
-        self._tr(ttk.Button(actions, command=self.open_data_folder), 'btn_open_data').pack(side='left', padx=(px(LINK_GAP), 0))
-        self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=300, justify='left')
+        self._tr(ttk.Button(actions, command=self.open_data_folder, style='Log.TButton'), 'btn_open_data').pack(
+            side='left', padx=(px(LINK_GAP), 0))
+        self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=300, justify='left')
         self.history_reason.pack(side='left')
-        self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete), 'btn_undo')
+        self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete, style='Log.TButton'), 'btn_undo')
         bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
             self.skin.px(120), e.width - actions.winfo_reqwidth() - self.undo_btn.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', justify='left',
@@ -515,6 +516,12 @@ class App:
         else:
             self._settings_widgets.append((check, 'normal'))
         return var
+
+    def center_over(self, note, entry):
+        def place(event=None):
+            note.pack_configure(padx=(0, max(0, (entry.winfo_width() - note.winfo_reqwidth()) // 2)))
+        note.bind('<Configure>', place, add='+')
+        entry.bind('<Configure>', place, add='+')
 
     def limit_entry(self, parent, key, saved, enabled=None):
         """Ô nhập một giới hạn (chỉ gõ / dán được chữ số + dấu ngăn cách; chữ khác bị chặn); ô trống hiện chữ mờ
@@ -735,7 +742,7 @@ class App:
         s.configure('TSeparator', background=c['border'])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
                     thickness=6)
-        s.configure('TNotebook', background=c['bg'], bordercolor=mix(c['card'], c['border'], 0.55), tabmargins=(0, 0, 0, 0))
+        s.configure('TNotebook', background=c['bg'], bordercolor=c['card_line'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', (12, 3, 12, 5))])
@@ -749,7 +756,6 @@ class App:
                     lightcolor=c['panel'], darkcolor=c['panel'])
         s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])
         self.root.configure(bg=c['bg'])
-        self.divider.config(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
@@ -1511,7 +1517,7 @@ class App:
         font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('CardValue.TLabel', 'font'))
         text = full if room <= 1 or font.measure(full) <= room else short
         if label.cget('text') != text:
-            label.config(text=text)
+            show_value(label, text)
 
     def call_when_waiting(self, s):
         """Bot đang chạy mà phải chờ người dùng sửa cửa sổ game (thu nhỏ / tràn màn hình / quá nhỏ): gọi người dùng một
@@ -1528,7 +1534,7 @@ class App:
         self.call_when_waiting(s)
         if s is None:
             for label in self.card_values.values():
-                label.config(text=NO_DATA)
+                show_value(label, NO_DATA)
             self._sky_text = None
             self.progress.config(value=0)
             self.progress_label.config(text='')
@@ -1536,11 +1542,11 @@ class App:
             return
         L = self.run_limits
         sky_cap = L.max_refreshes * e7bot.REFRESH_COST
-        self.card_values['time'].config(text=clock(s.elapsed()))
+        show_value(self.card_values['time'], clock(s.elapsed()))
         self._sky_text = (f'{s.skystone_spent:,}' + (f' / {sky_cap:,}' if sky_cap else ''), f'{s.skystone_spent:,}')
         self.fit_sky_card()
         for key in ITEMS:
-            self.card_values[key].config(text=str(s.bought[key]))
+            show_value(self.card_values[key], str(s.bought[key]))
         fraction, eta, total = e7bot.run_estimate(s, L)
         self.progress.config(value=fraction or 0)
         parts = [t('prog_refresh_of', n=s.refreshes, total=total) if total else t('prog_refresh', n=s.refreshes)]

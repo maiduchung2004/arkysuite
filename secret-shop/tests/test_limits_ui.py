@@ -49,6 +49,15 @@ def run():
     results.append(('Limit inputs share a column',
                     e['max_refreshes'].winfo_rootx() == e['max_minutes'].winfo_rootx()
                     and e['max_refreshes'].winfo_width() == e['max_minutes'].winfo_width(), ''))
+    first_language = a.lang_var.get()
+    for lang in ('en', 'vi', first_language):
+        a.lang_var.set(lang)
+        a.change_language()
+        a.root.update()
+        note = next(w for w in e['max_covenant'].master.master.winfo_children()[0].winfo_children()
+                    if str(w.cget('style')) == 'TitleNote.TLabel')
+        middle = [w.winfo_rootx() + w.winfo_width() / 2 for w in (note, e['max_covenant'])]
+        results.append((f'{lang}: chữ Mua tối đa ở giữa ô nhập', abs(middle[0] - middle[1]) <= 1, str(middle)))
     width = a.root.winfo_reqwidth()
     v['max_refreshes'].set('1000000001')
     a.root.update()

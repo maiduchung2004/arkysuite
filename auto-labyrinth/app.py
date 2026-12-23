@@ -24,6 +24,7 @@ from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_instance, topmost_before
+from numfmt import NO_DATA
 from steam_window import auto_size
 
 import i18n
@@ -35,7 +36,7 @@ from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthB
                   Recorder, Settings, read_history)
 from laby_ui_style import (ADV_FIELD_W, BTN_GAP, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
                            CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
-                           flash_taskbar, info_button, mix, on_screen, play_sound, slide_switch)
+                           flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch)
 from ui_style import FONT_BODY, FONT_STRONG, FONT_VALUE, color_dropdown, theme_transition
 
 APP_TITLE = 'Auto Labyrinth'
@@ -130,12 +131,10 @@ class App:
         body.pack(fill='both', expand=True)
         left = ttk.Frame(body)
         left.grid(row=0, column=0, sticky='nsew')
-        self.divider = tk.Frame(body, width=1, bd=0, highlightthickness=0)
-        self.divider.grid(row=0, column=1, sticky='ns', padx=14)
         right = ttk.Frame(body)
-        right.grid(row=0, column=2, sticky='nsew')
+        right.grid(row=0, column=1, sticky='nsew', padx=(28, 0))
         body.columnconfigure(0, minsize=self.skin.px(280))
-        body.columnconfigure(2, weight=1)
+        body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
         self.emu = EmulatorSource(
@@ -224,7 +223,8 @@ class App:
             card.grid(row=0, column=i, sticky='nsew', padx=(0 if i == 0 else 6, 0))
             cards.columnconfigure(i, weight=1, uniform='card')
             self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key).pack(anchor='w')
-            self.card_values[key] = ttk.Label(card, text='-', style='CardValue.TLabel')
+            self.card_values[key] = ttk.Label(card)
+            show_value(self.card_values[key], NO_DATA)
             self.card_values[key].pack(anchor='w')
         self.progress_label = ttk.Label(right, style='Muted.TLabel', wraplength=300, justify='left')
         right.bind('<Configure>', lambda e: self.progress_label.config(wraplength=max(200, e.width)))
@@ -234,15 +234,15 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(8, 0))
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, padding=(6, 4))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=(6, 4))
         log_bottom.pack(side='bottom', fill='x')
-        self.log_copied_label = ttk.Label(log_bottom, style='Muted.TLabel')
+        self.log_copied_label = ttk.Label(log_bottom, style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
-        log_actions = ttk.Frame(log_bottom)
+        log_actions = ttk.Frame(log_bottom, style='Log.TFrame')
         log_actions.pack(side='right')
-        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log), 'btn_copy_log')
+        self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log, style='Log.TButton'), 'btn_copy_log')
         self.copy_log_btn.pack(side='left')
-        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log), 'btn_clear_log')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(6, 0))
         self.log_box = tk.Text(tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY), relief='flat',
                                borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
@@ -252,10 +252,10 @@ class App:
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = ttk.Frame(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, padding=(6, 4))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=(6, 4))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_logs), 'btn_open_logs').pack(side='right')
-        self.history_reason = ttk.Label(bottom, text='', style='Muted.TLabel', wraplength=280, justify='left')
+        self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
+        self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
         self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', padding=(6, 4, 6, 4))
         self.history_totals.pack(side='top', fill='x')
@@ -466,7 +466,7 @@ class App:
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['border'], tabmargins=(0, 0, 0, 0))
+        s.configure('TNotebook', background=c['bg'], bordercolor=c['card_line'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
@@ -480,7 +480,6 @@ class App:
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
         self.root.configure(bg=c['bg'])
-        self.divider.configure(bg=mix(c['bg'], c['border'], 0.5))
         self.log_box.config(bg=c['panel'], fg=c['fg'], insertbackground=c['fg'],
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
@@ -875,10 +874,10 @@ class App:
         running = self.state in ('running', 'stopping')
         if running:
             self.elapsed = bot.elapsed()
-        morale = '-' if bot.morale is None else str(bot.morale)
-        self.card_values['battles'].config(text=str(bot.battles))
-        self.card_values['morale'].config(text=morale)
-        self.card_values['time'].config(text=duration(self.elapsed))
+        morale = NO_DATA if bot.morale is None else str(bot.morale)
+        show_value(self.card_values['battles'], str(bot.battles))
+        show_value(self.card_values['morale'], morale)
+        show_value(self.card_values['time'], duration(self.elapsed))
         if running:
             self.progress_label.config(text=t('exiting') if bot.exiting else t('exploring', steps=bot.steps))
         else:
