@@ -42,9 +42,6 @@ SETTINGS = os.path.join(DATA, 'settings.json')
 READY_TITLE_REGION = (0, 0, 140, 60)
 START_REGION = (775, 462, 920, 528)
 START_BTN = (845, 495)
-AUTO_REGION = (516, 382, 686, 463)
-NO_SUPPORTER_REGION = (516, 298, 686, 468)
-NO_SUPPORTER_ALLOWED_REGION = (520, 346, 680, 411)
 INV_TITLE_REGION = (335, 130, 625, 205)
 INV_BUTTONS_REGION = (220, 330, 740, 418)
 CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
@@ -53,8 +50,6 @@ CONN_UNLOCK_OK = (480, 388)
 STORY_TEAM_REGION = (105, 52, 300, 96)
 STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)
 STORY_TEAM_YELLOW_PX = 500
-READY_AUTO_DX = 99
-READY_AUTO_SPREAD = (8, 4)
 BATTLE_AUTO_REGION = (805, 0, 885, 60)
 BATTLE_AUTO_THRESHOLD = 0.88
 BATTLE_AUTO_WHITE = 0.85
@@ -140,7 +135,6 @@ ACT_RETRY_STATE = {'result': 1.5, 'stage': 2.0, 'try_again': 1.8, 'supporter': 1
 SETTLE_DEFAULT = 0.08
 GONE_HOLD = 0.6
 GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8}
-AUTO_CONFIRM = 0.5
 STORY_TEAM_LEFT_HOLD = 2.0
 CLEAR_FIRST = 0.35
 CLEAR_DELAY = 1.0
@@ -215,9 +209,9 @@ class EnergyPopup:
 class Vision(VisionMixin):
     SCREEN_THRESHOLD = SCREEN_THRESHOLD
     COVERED_BRIGHT = COVERED_BRIGHT
-    NAMES = ('ready_title', 'start_btn', 'start_quest_btn', 'auto_on', 'no_supporter', 'no_supporter_allowed',
+    NAMES = ('ready_title', 'start_btn', 'start_quest_btn',
              'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok', 'story_team_badge',
-             'ready_auto_label', 'battle_auto_off',
+             'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
              'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_ready_heart',
@@ -470,39 +464,12 @@ class Vision(VisionMixin):
         th, tw = self.t['tap_close'].shape[:2]
         return x + tw // 2, y + th // 3
 
-    def auto_on(self, img):
-        dx_r = layout(img)[2]
-        return self._bright_match(img, 'auto_on', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
-
     def story_team_has_empty(self, img):
         """Màn Story Team vẫn còn ô vàng nháy (chưa xếp đủ tướng)."""
         x0, y0, x1, y1 = shift_reg(STORY_TEAM_SLOTS_REGION, layout(img)[1], img.shape[1])
         roi = img[y0:y1, x0:x1]
         b, g, r = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
         return int(((r > 200) & (g > 180) & (r - b > 80) & (g - b > 60)).sum()) >= STORY_TEAM_YELLOW_PX
-
-    def no_supporter(self, img):
-        """Màn Ready chưa chọn supporter hoặc bàn không cho supporter (Hunt / Spirit Altar): không có công tắc AUTO."""
-        dx_r = layout(img)[2]
-        bw = img.shape[1]
-        return (self._bright_match(img, 'no_supporter', shift_reg(NO_SUPPORTER_REGION, dx_r, bw))
-                or self._bright_match(img, 'no_supporter_allowed', shift_reg(NO_SUPPORTER_ALLOWED_REGION, dx_r, bw)))
-
-    def auto_check(self, img):
-        """'on': công tắc AUTO đang bật; 'no_supporter': không có công tắc để xem; 'off': có công tắc mà đang tắt."""
-        if self.auto_on(img):
-            return 'on'
-        if self.ready_auto_point(img) is not None:
-            return 'off'
-        return 'no_supporter' if self.no_supporter(img) else 'off'
-
-    def ready_auto_point(self, img):
-        """Tâm công tắc AUTO trên màn Ready (dù đang tắt), None nếu không thấy chữ AUTO."""
-        dx_r = layout(img)[2]
-        score, bright, (x, y, _, th) = self._locate(img, 'ready_auto_label', shift_reg(AUTO_REGION, dx_r, img.shape[1]))
-        if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
-            return None
-        return x + READY_AUTO_DX, y + th // 2
 
     def battle_auto_off_point(self, img):
         """Tâm nút AUTO ở góc trên phải trong trận nếu đang tắt, ngược lại None."""
@@ -777,22 +744,6 @@ class RepeatBot:
             self.on_update(self)
         self.log(t('log_story_team_resumed'))
         return self.vision.screen(self.grab())
-
-    def ensure_ready_auto(self, img):
-        """Tuỳ chọn Luôn bật AUTO: công tắc AUTO trên màn Ready đang tắt thì tự bấm bật lên."""
-        v = self.vision
-        pt = v.ready_auto_point(img)
-        if pt is None:
-            raise BotError(t('err_ready_auto_stuck') + t('image', path=self.save_debug(img, 'ready_auto_off')))
-        for _ in range(2):
-            self.pause(SETTLE_DEFAULT)
-            if not self.click(pt, lambda im: v.screen(im) == 'ready' and v.auto_check(im) == 'off',
-                              'AUTO', strict=False, spread=READY_AUTO_SPREAD):
-                return
-            if self.wait_for(lambda im: v.auto_check(im) == 'on', 2.0) is not None:
-                self.log(t('log_ready_auto_on'))
-                return
-        raise BotError(t('err_ready_auto_stuck') + t('image', path=self.save_debug(self.grab(), 'ready_auto_off')))
 
     def _story_team_ready(self, img):
         """Xác nhận Story Team đã đủ tướng (không còn ô vàng nháy, Start Quest sáng) qua 2 khung hình cách 0.25s."""
@@ -1077,10 +1028,6 @@ class RepeatBot:
         if first not in ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
                          'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
-        if first == 'ready' and v.auto_check(img) == 'off' and not self.cfg.auto_always_on:
-            if self.wait_for(lambda im: v.screen(im) != 'ready' or v.auto_check(im) != 'off', AUTO_CONFIRM) is None:
-                raise BotError(t('err_auto_off_start'))
-        warned_no_supporter = False
         story_mode = self.cfg.mode == 'story'
         need_next = False
         entered_stage = None
@@ -1195,19 +1142,6 @@ class RepeatBot:
                     ref, still_since, known_at = None, time.time(), time.time()
                     continue
                 if s == 'ready':
-                    auto = v.auto_check(img)
-                    if auto == 'off':
-                        if not self.cfg.auto_always_on:
-                            if self.wait_for(
-                                lambda im: v.screen(im) != 'ready' or v.auto_check(im) != 'off', AUTO_CONFIRM
-                            ) is None:
-                                raise BotError(t('err_auto_off'))
-                            continue
-                        self.ensure_ready_auto(img)
-                        continue
-                    if auto == 'no_supporter' and not warned_no_supporter:
-                        warned_no_supporter = True
-                        self.log(t('warn_no_supporter'), 'warn')
                     self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time(), False
                     self._battle_reported = False
@@ -1457,7 +1391,6 @@ def selftest():
     info = v.energy_popup(popup)
     checks = {
         'ready: ready': v.ready_state(ready) == 'ready',
-        'ready: auto_on': v.auto_on(ready),
         'ready: not energy popup': not v.is_energy_popup(ready),
         'popup: ready covered': v.ready_state(popup) == 'covered',
         'popup: is_energy_popup': v.is_energy_popup(popup),
@@ -1508,7 +1441,6 @@ def selftest():
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
     hard = load('epic_seven_1.0.1053', 'ready_hard_auto_on_960x540.png')
     checks['hard stage: ready'] = v.screen(hard) == 'ready'
-    checks['hard stage: auto on'] = v.auto_check(hard) == 'on'
     checks['hunt: clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_hunt_1920x1080.png')) == 'clear'
     story = common
     scene = load(story, 'story_dialog_skip_960x540.png')
@@ -1520,14 +1452,17 @@ def selftest():
         load('epic_seven_1.0.1053', 'stage_info_dark_960x540.png')) == 'stage'
     nosup = load('epic_seven_1.0.1053', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
-    checks['no supporter: auto_check'] = v.auto_check(nosup) == 'no_supporter'
-    checks['with supporter: auto on'] = v.auto_check(ready) == 'on'
     pop = load('epic_seven_1.0.1053', 'friendship_level_up_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
     sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_boss_uncleared_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
-    checks['start quest: auto on'] = v.auto_check(sq) == 'on'
+    no_pet = load('regressions', 'ready_start_quest_story_no_pet_960x540.png')
+    if no_pet is None:
+        print('  skipped: ready_start_quest_story_no_pet_960x540.png is missing')
+    else:
+        checks['no pet: ready'] = v.screen(no_pet) == 'ready' and v.is_screen(no_pet, 'ready')
+        checks['no pet: ready_state'] = v.ready_state(no_pet) == 'ready'
     for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
         checks[f'view story ({fname[:31]}): stage'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'stage'
     for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
@@ -1544,7 +1479,6 @@ def selftest():
     for fname in ('ready_hunt_960x540.png', 'ready_spirit_altar_960x540.png'):
         im_ns = load('epic_seven_1.0.1053', fname)
         checks[f'{fname[:-12]}: ready'] = v.screen(im_ns) == 'ready'
-        checks[f'{fname[:-12]}: no_supporter'] = v.auto_check(im_ns) == 'no_supporter'
     for fname in ('ready_insufficient_hero_inventory_960x540.png', 'ready_insufficient_artifact_inventory_960x540.png'):
         checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
@@ -1553,7 +1487,6 @@ def selftest():
     checks['story team'] = v.screen(st_im) == 'story_team' and v.story_team_has_empty(st_im)
     checks['battle auto off'] = v.battle_auto_off_point(load(common, 'battle_auto_off_960x540.png')) is not None
     checks['battle auto on: not off'] = v.battle_auto_off_point(load(common, 'battle_auto_on_960x540.png')) is None
-    checks['ready auto point'] = v.ready_auto_point(ready) == (642, 406)
     print(f'popup info: {info}')
     for name, ok in checks.items():
         print(f'{"OK  " if ok else "FAIL"} {name}')

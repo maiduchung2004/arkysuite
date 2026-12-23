@@ -240,6 +240,46 @@ def run(win, **cfg):
 BATTLE_AUTO_AT = (845, 28)
 
 
+def ready_starts_with_one_tap(name, ready, auto_always_on):
+    saved_ready = FRAMES['ready']
+    FRAMES['ready'] = ready
+    win, taps = FakeWindow(), []
+    real_click = win.click
+
+    def click(bx, by, hold=0):
+        taps.append((win.state, (bx, by)))
+        real_click(bx, by, hold=hold)
+
+    win.click = click
+    try:
+        bot, _ = run(win, runs=1, auto_always_on=auto_always_on)
+    finally:
+        FRAMES['ready'] = saved_ready
+    ready_taps = [at for state, at in taps if state == 'ready']
+    good = (bot.outcome == 'done' and bot.runs_done == 1 and len(ready_taps) == 1
+            and all(abs(a - b) <= tol for a, b, tol in zip(ready_taps[0], arb.START_BTN, arb.TAP_OFFSET)))
+    print('OK  ' if good else 'FAIL', f'{name}, auto_always_on={auto_always_on} -> bấm Start đúng một lần:',
+          bot.outcome, ready_taps, bot.result)
+    return good
+
+
+def supporter_switch_off(ready):
+    off = ready.copy()
+    cv2.rectangle(off, (615, 392), (665, 420), (80, 80, 80), -1)
+    return off
+
+
+def ready_start_cases():
+    cases = [('Ready có công tắc Supporter đang tắt', supporter_switch_off(FRAMES['ready']))]
+    no_pet = frame('ready_start_quest_story_no_pet_960x540.png', os.path.join(CALIB, 'regressions'))
+    if no_pet is None:
+        print('  (bỏ qua: không có ảnh ready_start_quest_story_no_pet)')
+    else:
+        cases.append(('Ready đội không có pet', no_pet))
+    return all([ready_starts_with_one_tap(name, ready, auto_always_on)
+                for name, ready in cases for auto_always_on in (False, True)])
+
+
 def battle_with_auto_taps():
     win = FakeWindow()
     win.on_battle_tap = None
@@ -406,7 +446,7 @@ def main():
     bot, logs = run(win, runs=2)
     FRAMES['ready'] = saved_ready
     warns = sum('supporter' in m for m in logs)
-    good = bot.runs_done == 2 and warns == 1
+    good = bot.runs_done == 2 and warns == 0
     print('OK  ' if good else 'FAIL', 'chưa chọn supporter:', bot.result, f'nhắc {warns} lần')
     ok &= good
 
@@ -643,7 +683,7 @@ def main():
         win = FakeWindow()
         bot, logs = run(win, runs=2)
         warns = sum('supporter' in m for m in logs)
-        good = bot.runs_done == 2 and warns == 1
+        good = bot.runs_done == 2 and warns == 0
         print('OK  ' if good else 'FAIL', 'Hunt không có supporter:', bot.result, f'nhắc {warns} lần')
         ok &= good
     finally:
@@ -720,17 +760,12 @@ def main():
     saved_battle = FRAMES['battle']
     saved_every, saved_again = arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN
     try:
-        ready_off = saved_ready.copy()
-        cv2.rectangle(ready_off, (615, 392), (665, 420), (80, 80, 80), -1)
-        FRAMES['ready'] = ready_off
+        FRAMES['ready'] = supporter_switch_off(saved_ready)
         FRAMES['battle'] = frame('battle_auto_off_960x540.png', GAME_COMMON_CALIB)
         arb.BATTLE_AUTO_EVERY = arb.BATTLE_AUTO_AGAIN = 0.05
         win = FakeWindow()
         orig_click = win.click
         def click_auto(bx, by, hold=0.12):
-            if win.state == 'ready' and abs(bx - 642) <= 15 and abs(by - 406) <= 15:
-                FRAMES['ready'] = saved_ready
-                return
             if win.state == 'battle' and abs(bx - 845) <= 15 and abs(by - 28) <= 15:
                 FRAMES['battle'] = saved_battle
                 return
@@ -749,9 +784,9 @@ def main():
         bot.start()
         bot.thread.join(timeout=15)
         good = (bot.runs_done == 1
-                and any('màn Ready đang tắt: đã bật lên' in m for m in logs)
+                and [state for state, _ in win.clicks].count('ready') == 1
                 and any('trong trận đang tắt: đã bật lên' in m for m in logs))
-        print('OK  ' if good else 'FAIL', 'Auto always on (Ready + trong trận):', bot.result)
+        print('OK  ' if good else 'FAIL', 'Luôn bật AUTO chỉ bấm nút AUTO trong trận:', bot.result)
         ok &= good
     finally:
         FRAMES['ready'] = saved_ready
@@ -827,37 +862,7 @@ def main():
     print('FAIL' if wrong else 'OK  ', f'người chơi tự bật AUTO lúc tool đang nhìn: {wrong}/100 lần bị bấm tắt')
     ok &= not wrong
 
-    win = FakeWindow()
-    orig_auto = arb.Vision.auto_check
-    calls = [0]
-    def fade_auto(self, im):
-        calls[0] += 1
-        return 'off' if calls[0] == 1 else 'no_supporter'
-    arb.Vision.auto_check = fade_auto
-    try:
-        bot, _ = run(win, runs=1, auto_always_on=False)
-        good = bot.outcome == 'done' and bot.runs_done == 1 and calls[0] >= 2
-        print('OK  ' if good else 'FAIL', 'Ready fade-in auto_off guard:', bot.outcome, bot.runs_done, calls[0], bot.result)
-        ok &= good
-    finally:
-        arb.Vision.auto_check = orig_auto
-
-    win = FakeWindow()
-    later_off = [0]
-    def later_fade_auto(self, im):
-        if win.battles == 1 and win.state == 'ready' and not later_off[0]:
-            later_off[0] = 1
-            return 'off'
-        return orig_auto(self, im)
-    arb.Vision.auto_check = later_fade_auto
-    try:
-        bot, _ = run(win, runs=2, auto_always_on=False)
-        good = bot.outcome == 'done' and bot.runs_done == 2 and later_off[0] == 1
-        print('OK  ' if good else 'FAIL', 'Ready fade-in auto_off guard (trận sau):', bot.outcome, bot.runs_done,
-              later_off[0], bot.result)
-        ok &= good
-    finally:
-        arb.Vision.auto_check = orig_auto
+    ok &= ready_start_cases()
 
     orig_stage = FRAMES['stage']
     stage2 = orig_stage.copy()

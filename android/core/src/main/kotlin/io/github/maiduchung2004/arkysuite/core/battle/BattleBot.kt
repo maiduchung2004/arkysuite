@@ -282,7 +282,6 @@ class BattleBot(
     ) {
         val isState = { im: Img ->
             vision.isScreen(im, state) && when (state) {
-                BattleScreen.READY -> vision.autoCheck(im) != "off"
                 BattleScreen.STORY_TEAM -> vision.readyState(im) == "ready" && !vision.storyTeamHasEmpty(im)
                 else -> true
             }
@@ -370,27 +369,6 @@ class BattleBot(
         leifUsed++
         log("log_battle_bought_leif", listOf(leifUsed.toString()))
         emit()
-    }
-
-    private fun ensureReadyAuto(img: Img) {
-        val pt = vision.readyAutoPoint(img) ?: throw fail(StopReason.BATTLE_AUTO, "ready_auto_off", img)
-        for (i in 0 until 2) {
-            pauseBefore(SETTLE_DEFAULT)
-            if (!click(
-                    pt,
-                    { im -> vision.isScreen(im, BattleScreen.READY) && vision.autoCheck(im) == "off" },
-                    "AUTO",
-                    strict = false,
-                    spread = BattleLayout.READY_AUTO_SPREAD,
-                )) {
-                return
-            }
-            if (waitFor(2_000L) { im -> vision.autoCheck(im) == "on" } != null) {
-                log("log_battle_ready_auto_on")
-                return
-            }
-        }
-        throw fail(StopReason.BATTLE_AUTO, "ready_auto_off", grab())
     }
 
     private fun storyTeamReady(img: Img): Boolean {
@@ -492,13 +470,7 @@ class BattleBot(
         if (first !in BattleScreen.START_SCREENS) {
             throw fail(StopReason.BATTLE_UNKNOWN, "not_ready", firstImg)
         }
-        if (first == BattleScreen.READY && vision.autoCheck(firstImg) == "off" && !settings.autoOn) {
-            if (waitFor(AUTO_CONFIRM) { vision.screen(it) != BattleScreen.READY || vision.autoCheck(it) != "off" } == null) {
-                throw fail(StopReason.BATTLE_AUTO, "auto_off_start", firstImg)
-            }
-        }
         emit()
-        var warnedNoSupporter = false
         val storyMode = settings.story
         var needNext = false
         var enteredStage: ShortArray? = null
@@ -639,21 +611,6 @@ class BattleBot(
                 if (gracefulFlag) throw StopRequested()
                 when (s) {
                     BattleScreen.READY -> {
-                        val auto = vision.autoCheck(img)
-                        if (auto == "off") {
-                            if (!settings.autoOn) {
-                                if (waitFor(AUTO_CONFIRM) { vision.screen(it) != BattleScreen.READY || vision.autoCheck(it) != "off" } == null) {
-                                    throw fail(StopReason.BATTLE_AUTO, "auto_off", img)
-                                }
-                                continue
-                            }
-                            ensureReadyAuto(img)
-                            continue
-                        }
-                        if (auto == "no_supporter" && !warnedNoSupporter) {
-                            warnedNoSupporter = true
-                            log("log_battle_no_supporter", level = Level.WARN)
-                        }
                         act(l.ptR(BattleLayout.START_BTN), BattleScreen.READY, "Start")
                         inBattle = true
                         battleReported = false
@@ -806,7 +763,6 @@ class BattleBot(
             BattleScreen.STORY_TEAM to 1_500L,
             BattleScreen.RESULT to 800L,
         )
-        const val AUTO_CONFIRM = 500L
         const val STORY_TEAM_LEFT_HOLD = 2_000L
         const val CLEAR_FIRST = 350L
         const val CLEAR_DELAY = 1_000L

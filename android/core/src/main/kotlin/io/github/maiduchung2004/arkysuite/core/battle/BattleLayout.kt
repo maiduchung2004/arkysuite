@@ -42,9 +42,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val READY_TITLE_REGION = Rect(0, 0, 140, 60)
         val START_REGION = Rect(775, 462, 920, 528)
         val START_BTN = Pair(845, 495)
-        val AUTO_REGION = Rect(516, 382, 686, 463)
-        val NO_SUPPORTER_REGION = Rect(516, 298, 686, 468)
-        val NO_SUPPORTER_ALLOWED_REGION = Rect(520, 346, 680, 411)
 
         val INV_TITLE_REGION = Rect(335, 130, 625, 205)
         val INV_BUTTONS_REGION = Rect(220, 330, 740, 418)
@@ -57,8 +54,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val STORY_TEAM_SLOTS_REGION = Rect(130, 180, 500, 410)
         const val STORY_TEAM_YELLOW_PX = 500
 
-        const val READY_AUTO_DX = 99
-        val READY_AUTO_SPREAD = Pair(8, 4)
         val BATTLE_AUTO_REGION = Rect(805, 0, 885, 60)
         const val BATTLE_AUTO_THRESHOLD = 0.88
         const val BATTLE_AUTO_WHITE = 0.85

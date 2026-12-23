@@ -17,7 +17,7 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
    [emulator guide](../secret-shop/README.md#emulators)).
 2. Choose **Repeat stage** (replay the same stage) or **Story** (advance to the next stage after each clear, skipping story scenes
    and closing *Story Clear* popups).
-3. Open the stage: its info screen (**Ready**), the team screen (**Start** / **Start Quest**, with **AUTO** on, or turn on *Auto always on*) or the **Try again** screen.
+3. Open the stage: its info screen (**Ready**), the team screen (**Start** / **Start Quest**) or the **Try again** screen. **AUTO** must already be on in battle, or turn on *Auto always on*.
 4. Enter the number of battles / stages (leave blank for unlimited). Optional limits: **Buy Energy with Leif** (with **Max Leif**: 1 by default, blank = no limit), **Stop after (minutes)**, and **Max minutes per battle** (blank = no limit).
 5. Press **Start**. Stop with **Stop** or **F8**.
 
@@ -29,7 +29,7 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | Setting | Meaning |
 |---|---|
 | Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
-| *Modes:* Auto always on | Turns **AUTO** on by itself on the team screen and in battle. Off by default: **AUTO** must already be on |
+| *Modes:* Auto always on | Turns the **AUTO** button in battle back on when it is off. Off by default: **AUTO** must already be on in battle. The AUTO switch under the Supporter on the team screen is left as you set it |
 | Compact tracker while running | A small bar replaces the window while it runs |
 | *Advanced:* Game window *(Steam)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
