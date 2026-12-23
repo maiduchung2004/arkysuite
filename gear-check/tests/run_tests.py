@@ -951,8 +951,8 @@ class Report(unittest.TestCase):
         rw = win.report
         self.assertEqual((rw.kind, rw.lang, rw.c, win.title()), ('bug', 'en', app.PALETTES['light'], 'Report a problem'))
         lines = rw.details.split('\n')
-        self.assertRegex(lines[0], r'^Arkysuite \d+\.\d+\.\d+ \((from source|installed)\) · Gear Check · language en$')
-        self.assertEqual(lines[2:], ['Target score: 75', 'Item: Heroic, level 85, +6', 'Last error: none'])
+        self.assertRegex(lines[0], r'^Windows: ')
+        self.assertEqual(lines[1:], ['Target score: 75', 'Item: Heroic, level 85, +6', 'App: from source, language en, theme light'])
         self.assertIn('attach', rw.widgets)
         self.assertNotIn('file_pictures', rw.widgets)
         self.assertNotIn('intro', rw.widgets)
@@ -1041,19 +1041,19 @@ class Report(unittest.TestCase):
         a.recalc()
         a.cfg['language'] = 'Nguyễn'
         got = {}
-        worker = threading.Thread(target=lambda: got.update(files=a.ctx['make_file'](True)))
+        worker = threading.Thread(target=lambda: got.update(files=a.ctx['make_file']()))
         worker.start()
         worker.join(10)
-        self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS, True)])
+        self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS)])
         with open(app.REPORT_SETTINGS, encoding='utf-8') as f:
             self.assertEqual(f.read().split('\n'),
-                             ['theme: light', 'topmost: false', 'language: <text>', 'target: none', 'level: 85',
+                             ['topmost: false', 'target: none', 'level: 85',
                               'rarity: Epic', 'enhance: 0', 'main: hp', 'sub1_stat: spd', 'sub1_value: 4']
                              + [f'sub{i}_{part}: none' for i in range(2, 5) for part in ('stat', 'value')] + [''])
         a.cfg['language'] = 'en'
         app.log_error('Traceback (most recent call last):\n  File "' + os.path.join(os.environ['USERPROFILE'], 'x.py')
                       + '", line 1\nValueError: x')
-        path = report.make_zip(a.ctx, False)
+        path = report.make_zip(a.ctx)
         self.assertEqual(os.path.dirname(path), os.path.join(self.tmp.name, 'reports'))
         self.assertRegex(os.path.basename(path), r'^Arkysuite-gear-check-report-\d{8}-\d{6}\.zip$')
         with zipfile.ZipFile(path) as z:

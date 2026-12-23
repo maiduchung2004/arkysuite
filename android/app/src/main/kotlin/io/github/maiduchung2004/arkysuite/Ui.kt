@@ -548,24 +548,22 @@ object Screens {
             .show()
     }
 
-    fun zipRunAsync(a: Activity, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE,
-                    then: (File?) -> Unit) {
+    private fun zipRunAsync(a: Activity, runId: String, then: (File?) -> Unit) {
         if (!sharing.compareAndSet(false, true)) {
             Toast.makeText(a, R.string.msg_zip_busy, Toast.LENGTH_SHORT).show()
             return
         }
         val app = a.applicationContext
         Thread({
-            val zip = try { runCatching { RunFiles.zipRun(app, runId, includePictures, maxBytes) }.getOrNull() }
+            val zip = try { runCatching { RunFiles.zipRuns(app, listOf(runId), RunFiles.pictures(app, runId)) }.getOrNull() }
             finally { sharing.set(false) }
             a.runOnUiThread { if (!a.isFinishing && !a.isDestroyed) then(zip) }
         }, "arkysuite-zip").apply { isDaemon = true }.start()
     }
 
-    fun zipRunBlocking(ctx: Context, runId: String?, includePictures: Boolean = true,
-                       maxBytes: Long = Long.MAX_VALUE): Result<File?> {
+    fun zipReportBlocking(ctx: Context, runIds: List<String>, pictures: List<File>): Result<File?> {
         while (!sharing.compareAndSet(false, true)) Thread.sleep(100)
-        return try { runCatching { RunFiles.zipRun(ctx.applicationContext, runId, includePictures, maxBytes) } }
+        return try { runCatching { RunFiles.zipRuns(ctx.applicationContext, runIds, pictures) } }
         finally { sharing.set(false) }
     }
 

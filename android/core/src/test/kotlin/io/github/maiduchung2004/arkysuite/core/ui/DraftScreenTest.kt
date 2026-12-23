@@ -128,7 +128,8 @@ class DraftScreenTest {
     @Test fun aReportOffersNoGamePictures() {
         val dialog = source("ReportDialog.kt")
         assertTrue("private val hasPictures = Prefs.tool(a) != Tool.DRAFT_HELPER" in dialog)
-        assertTrue("isChecked = hasPictures && initialState?.pictures == true" in dialog)
+        assertTrue("isChecked = hasPictures && initialState?.pictures != false" in dialog)
+        assertTrue("if (hasPictures) emptyList() else DraftData.reportDetails(a).lines()" in dialog)
         assertTrue("visibility = if (hasPictures) View.VISIBLE else View.GONE" in dialog)
         assertTrue("if (Prefs.tool(a) == Tool.DRAFT_HELPER) append('\\n').append(DraftData.reportDetails(a))" in source("BugReport.kt"))
     }

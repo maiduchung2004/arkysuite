@@ -18,6 +18,7 @@
   chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
 Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
 import ast
+import datetime
 import json
 import os
 import re
@@ -28,12 +29,16 @@ import tkinter as tk
 import types
 from tkinter import messagebox, ttk
 
+import cv2
+import numpy as np
+
 import _common
 from _common import SETTINGS, report
 import emu_source  # noqa: E402
 from fakes import FakeHub, crash_callback_checks, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
+import run_records  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
 from hub_link import TOOL_SIZE  # noqa: E402
 from ui_style import COL_GAP  # noqa: E402
@@ -168,7 +173,7 @@ class FakeBot:
     """Bot giả có đủ trường app.py đọc; thread giả sống tới khi finish_run()."""
     def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None, on_crash=None):
         self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
-        self.stops = []
+        self.stops, self.logfile = [], os.devnull
         self.sold, self.upgrades, self.fevers, self.challenges, self.missions, self.requests = 2, 5, 1, 0, 3, 4
         self.pause_requested = self.paused = self.waiting = False
         self.screen_name, self.result, self.outcome = 'upgrade', None, None
@@ -648,8 +653,8 @@ def emulator_checks(results):
     a.find_window()
     a.adb_var.set('R58M123ABC')
     details = ' '.join(f'{k}: {v}' for k, v in a.report_details())
-    results.append(('Báo lỗi: số máy Android thật được che (<device>), có nguồn Giả lập',
-                    'R58M123ABC' not in details and '<device>' in details and 'source: emulator' in details, details))
+    results.append(('Báo lỗi: số máy Android thật được che (<device>); cài đặt của lần chạy có nguồn Giả lập',
+                    'R58M123ABC' not in details and '<device>' in details and 'source: emulator' in a.run_settings(), details))
 
     use_emu(a, FakeEmu(found=False))
     a.find_window()
@@ -938,14 +943,15 @@ def main():
     safe(results, 'công tắc trượt / gọi người dùng / Dừng ngay / âm báo', lambda: polish_checks(results))
     safe(results, 'lỗi bất ngờ của bot', lambda: results.extend(crash_checks()))
     os.makedirs(os.path.join(forge.DIAG, 'run_20261208_120000'), exist_ok=True)
-    open(os.path.join(_common.LOGS, '20261208_120000_unknown.png'), 'wb').write(b'png')
-    open(os.path.join(forge.DIAG, 'run_20261208_120000', '01_120000_-0.5s.jpg'), 'wb').write(b'jpg')
-    no_pic = [arc for arc, _, _ in app.App.report_files(False)]
-    with_pic = [arc for arc, _, _ in app.App.report_files(True)]
-    results.append(('report_files(True) kèm ảnh lỗi/diag, False chỉ lấy log chữ',
-                    'logs/20261208_120000_unknown.png' not in no_pic
-                    and 'logs/20261208_120000_unknown.png' in with_pic
-                    and 'logs/diag/run_20261208_120000/01_120000_-0.5s.jpg' in with_pic, str(with_pic)))
+    for path in (os.path.join(_common.LOGS, '20261208_120000_unknown.png'),
+                 os.path.join(forge.DIAG, 'run_20261208_120000', '01_120000_-0.5s.jpg')):
+        cv2.imencode(path[-4:], np.full((180, 320, 3), 90, np.uint8))[1].tofile(path)
+    runs = run_records.all_runs(_common.LOGS, [('2026-12-08 12:00:00', '1', 'Unknown screen', True)])
+    files = [arc for arc, _ in run_records.log_files(_common.LOGS, runs)]
+    shots = [shot.arc for shot in run_records.pictures(_common.LOGS, runs, datetime.datetime(2026, 12, 8, 13))]
+    results.append(('báo lỗi: ảnh lúc dừng và khung hình diag nằm trong ảnh gửi kèm, không nằm trong các file chữ',
+                    shots == ['pictures/20261208_120000_unknown.jpg', 'pictures/diag/run_20261208_120000/01_120000_-0.5s.jpg']
+                    and not any(name.endswith(('.png', '.jpg')) for name in files), f'{files} {shots}'))
     results.append(('không có lỗi giao diện bất ngờ (logs/app_error.log)',
                     not os.path.exists(os.path.join(_common.LOGS, 'app_error.log')), ''))
     return report(results)

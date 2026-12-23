@@ -25,6 +25,9 @@ import zipfile
 from tkinter import messagebox
 from types import SimpleNamespace
 
+import cv2
+import numpy as np
+
 import _common
 from _common import DATA
 from fakes import FakeHub, sandbox_report  # noqa: E402
@@ -148,7 +151,7 @@ def window_checks(a, results):
     """Đang tiếng Việt (bar_checks đổi). Có lịch sử một lần chạy lỗi, 4 log lần chạy, logs/app_error.log, và cửa sổ chung đã
     biết có bản mới hơn."""
     write(arb.HISTORY, 'started,minutes,battles,target,leif,outcome,result\n'
-                        '2026-12-07 10:00:00,1.0,1,5,0,failed,Unknown screen.\n')
+                        '2026-12-04 10:00:00,1.0,1,5,0,failed,Unknown screen.\n')
     for day in (1, 2, 3, 4):
         write(os.path.join(app.LOGS, f'run_2026120{day}_100000.log'), f'10:00:0{day} run {day}\n')
     write(os.path.join(app.LOGS, 'app_error.log'), '--- 2026-12-07 10:00:00\nTraceback: old error\n')
@@ -162,11 +165,10 @@ def window_checks(a, results):
                     (rw.kind, win.title(), rw.ctx['tool'], rw.c is a.skin.colors) == ('bug', 'Báo lỗi', 'Auto Repeat Battle', True),
                     f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}'))
     details = rw.widgets['details_box'].get('1.0', 'end')
-    want = [f'Arkysuite {VERSION} (from source) · Auto Repeat Battle · language vi', 'Game window: not found', 'Run state: idle',
-            'Run settings: runs: 25, max_minutes: 0', 'tap_delay: true', 'Options: pin_game: false',
-            'stop_hotkey: f8, theme: light', 'Last stop: failed: Unknown screen.', 'Last error: none']
-    missing = [w for w in want if w not in details]
-    results.append(('thông tin kỹ thuật: phiên bản, cỡ cửa sổ game, trạng thái, cài đặt chạy, lý do dừng gần nhất',
+    want = ['Stop: Unknown screen. · run 2026-12-04 10:00:00 (UTC', 'after 60 s', 'Game window: not found',
+            'Run state: idle', 'Options: pin_game: false', 'stop_hotkey: f8', 'App: from source, language vi, theme light']
+    missing = [w for w in want if w not in details] + [w for w in ('Last error', 'sound', 'Run settings') if w in details]
+    results.append(('thông tin kỹ thuật: lý do dừng gần nhất, cỡ cửa sổ game, trạng thái, tuỳ chọn, ngôn ngữ và nền; không có dòng thừa',
                     not missing, f'thiếu {missing}' if missing else details.strip().replace('\n', ' / ')))
     box, toggle = rw.widgets['details_box'], rw.widgets.get('details_toggle')
     same_row = toggle is not None and rw.widgets['attach'].master is toggle.master
@@ -192,26 +194,26 @@ def window_checks(a, results):
     old = rw.widgets.get('old_version')
     results.append(('cửa sổ chung đã biết bản 9.9.9 -> nhắc cập nhật trước', old is not None and '9.9.9' in old.cget('text'),
                     old.cget('text') if old else 'không có'))
-    results.append(('ô tích Gửi kèm file báo lỗi (tích sẵn) và ô tích ảnh game (không tích sẵn)',
-                    'file_pictures' in rw.widgets and rw.attach.get() and not rw.pictures.get(), ', '.join(sorted(rw.widgets))))
+    results.append(('ô tích Gửi kèm file báo lỗi và ô tích ảnh game đều tích sẵn',
+                    'file_pictures' in rw.widgets and rw.attach.get() and rw.pictures.get(), ', '.join(sorted(rw.widgets))))
 
     diag_dir = os.path.join(arb.DIAG, 'run_20261204_100000')
     os.makedirs(diag_dir, exist_ok=True)
-    open(os.path.join(arb.LOGS, '20261204_100000_unknown.png'), 'wb').write(b'png')
-    open(os.path.join(diag_dir, '01_100000_-0.5s.jpg'), 'wb').write(b'jpg')
+    for path in (os.path.join(arb.LOGS, '20261204_100000_unknown.png'), os.path.join(diag_dir, '01_100000_-0.5s.jpg')):
+        cv2.imencode(path[-4:], np.full((180, 320, 3), 90, np.uint8))[1].tofile(path)
 
     files = []
-    worker = threading.Thread(target=lambda: files.extend(rw.ctx['make_file'](False)))
+    worker = threading.Thread(target=lambda: files.extend(rw.ctx['make_file']()))
     worker.start()
     worker.join(10)
-    names = [arc for arc, _, _ in files]
-    results.append(('file báo lỗi: 3 log lần chạy mới nhất + logs/app_error.log, đều là chữ (luồng riêng)',
+    names = [arc for arc, _ in files]
+    results.append(('file báo lỗi: log 3 lần chạy mới nhất, lịch sử, logs/app_error.log (luồng riêng)',
                     names == ['logs/run_20261202_100000.log', 'logs/run_20261203_100000.log', 'logs/run_20261204_100000.log',
-                              'logs/app_error.log'] and all(is_text for _, _, is_text in files), str(names)))
-    pic_names = [arc for arc, _, _ in rw.ctx['make_file'](True)]
-    results.append(('file báo lỗi có tích ảnh game -> thêm ảnh lỗi và ảnh diag',
-                    'logs/20261204_100000_unknown.png' in pic_names
-                    and 'logs/diag/run_20261204_100000/01_100000_-0.5s.jpg' in pic_names, str(pic_names)))
+                              'logs/history.csv', 'logs/app_error.log'], str(names)))
+    pic_names = [shot.arc for shot in rw.ctx['game_pictures']()]
+    results.append(('ảnh gửi kèm: ảnh lúc dừng rồi khung hình diag của lần chạy',
+                    pic_names == ['pictures/20261204_100000_unknown.jpg',
+                                  'pictures/diag/run_20261204_100000/01_100000_-0.5s.jpg'], str(pic_names)))
     rw.github()
     made = pump(a, lambda: rw.file_job is None and bool(REC.opened))
     inside = []

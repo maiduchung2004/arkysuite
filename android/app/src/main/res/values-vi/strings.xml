@@ -222,7 +222,10 @@
     <string name="label_your_feedback">Góp ý của bạn</string>
     <string name="opt_attach_report_file">Gửi kèm file báo lỗi</string>
     <string name="note_diag_contents">Nhật ký và lịch sử chạy.</string>
-    <string name="opt_add_game_screenshots">Kèm ảnh chụp game (có tên người chơi)</string>
+    <string name="opt_add_game_screenshots">Kèm ảnh chụp game</string>
+    <string name="note_screen_when_stopped">Màn hình lúc tool dừng. Số ảnh sẽ gửi: %1$d.</string>
+    <string name="cd_screen_when_stopped">Màn hình lúc tool dừng</string>
+    <string name="cd_screen_when_stopped_enlarge">Màn hình lúc tool dừng. Chạm để xem lớn</string>
     <string name="label_email_for_reply">Email để tác giả trả lời (không bắt buộc)</string>
     <string name="note_only_developer_reads_details">Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.</string>
     <string name="note_only_developer_reads">Chỉ tác giả đọc được, không công khai.</string>

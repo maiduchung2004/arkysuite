@@ -18,7 +18,7 @@ import shutil
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import cv2
@@ -467,6 +467,8 @@ class ShopBot:
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent
         self._run_id = datetime.now().strftime('%Y%m%d_%H%M%S')
+        os.makedirs(LOGS, exist_ok=True)
+        self.logfile = os.path.join(LOGS, f'run_{self._run_id}.log')
         self._diag_dir = None
         self._diag_count = 0
         self._diag_saved = collections.deque()
@@ -519,12 +521,8 @@ class ShopBot:
 
     def _open_logfile(self):
         try:
-            os.makedirs(LOGS, exist_ok=True)
-            self._logfile = open(os.path.join(LOGS, f'run_{self._run_id}.log'), 'w', encoding='utf-8')
-            self._logfile.write(f'targets={self.targets} limits={asdict(self.limits)} '
-                                f'window={self.win.content_width()}px auto_restore={self.auto_restore} '
-                                f'tap_delay={self.tap_delay} tap_offset={self.tap_offset} '
-                                f'diagnostics={self.diagnostics}'
+            self._logfile = open(self.logfile, 'a', encoding='utf-8')
+            self._logfile.write(f'window={self.win.content_width()}px diagnostics={self.diagnostics}'
                                 + (f' methods={getattr(self.win, "methods", None)}' if getattr(self.win, 'methods', None) else '')
                                 + '\n')
         except OSError:

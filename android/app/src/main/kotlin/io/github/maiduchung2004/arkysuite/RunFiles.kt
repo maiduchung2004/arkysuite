@@ -100,61 +100,40 @@ object RunFiles {
         return HistoryCsv.filterForTool(historyRows, tool.key, { Tool.of(it).key }, n)
     }
 
-    fun zipRun(ctx: Context, runId: String?, includePictures: Boolean = true, maxBytes: Long = Long.MAX_VALUE): File? {
-        val id = runId
-        val textSources = mutableListOf<Pair<File, String>>()
-        val shotSources = mutableListOf<Pair<File, String>>()
-        if (id != null) {
-            val log = logFile(ctx, id)
-            if (log.exists()) textSources.add(log to "logs/${log.name}")
-            if (includePictures) {
-                diagDir(ctx, id).listFiles { f -> f.isFile }
-                    ?.sortedByDescending { it.name }
-                    ?.forEach { shotSources.add(it to "diag/run_$id/${it.name}") }
-            }
-        }
-        val hist = historyFile(ctx)
-        if (hist.exists()) textSources.add(hist to "logs/history.csv")
-        if (textSources.isEmpty() && shotSources.isEmpty()) return null
+    fun pictures(ctx: Context, runId: String): List<File> =
+        diagDir(ctx, runId).listFiles { f -> f.isFile }?.sortedByDescending { it.name }.orEmpty()
+
+    fun zipRuns(ctx: Context, runIds: List<String>, pictures: List<File>): File? {
+        val texts = (runIds.map { logFile(ctx, it) } + historyFile(ctx)).filter { it.isFile }
+        if (texts.isEmpty() && pictures.isEmpty()) return null
         val outDir = File(diagRoot(ctx), "share")
         outDir.deleteRecursively()
         outDir.mkdirs()
-        val out = File(outDir, "arkysuite_diag_${id ?: newRunId()}.zip")
-        var approxBytes = 22L
+        val out = File(outDir, "arkysuite_diag_${runIds.firstOrNull() ?: newRunId()}.zip")
         ZipOutputStream(BufferedOutputStream(FileOutputStream(out), 32 * 1024)).use { zip ->
-            val crc32 = CRC32()
-            for ((file, name) in textSources) {
-                if (!file.isFile) continue
-                zip.putNextEntry(ZipEntry(name))
+            for (file in texts) {
+                zip.putNextEntry(ZipEntry("logs/${file.name}"))
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
-                zip.flush()
-                approxBytes = out.length() + 46L + name.toByteArray(Charsets.UTF_8).size + 22L
             }
-            for ((file, name) in shotSources) {
+            for (file in pictures) {
                 if (!file.isFile) continue
-                val size = file.length()
-                val overhead = 76L + 2L * name.toByteArray(Charsets.UTF_8).size
-                if (approxBytes + overhead + size > maxBytes) break
                 val bytes = file.readBytes()
-                crc32.reset()
-                crc32.update(bytes)
-                val entry = ZipEntry(name).apply {
+                zip.putNextEntry(ZipEntry("diag/${file.parentFile?.name}/${file.name}").apply {
                     method = ZipEntry.STORED
-                    this.size = bytes.size.toLong()
+                    size = bytes.size.toLong()
                     compressedSize = bytes.size.toLong()
-                    crc = crc32.value
-                }
-                zip.putNextEntry(entry)
+                    crc = CRC32().apply { update(bytes) }.value
+                })
                 zip.write(bytes)
                 zip.closeEntry()
-                approxBytes += overhead + bytes.size
             }
         }
         return out
     }
 
     fun deleteDiagnostics(ctx: Context) {
+        Prefs.setDiagnosticsDeletedAt(ctx, System.currentTimeMillis())
         diagRoot(ctx).deleteRecursively()
         File(ctx.filesDir, "look").deleteRecursively()
         logsDir(ctx).listFiles { f -> f.name.startsWith("run_") }?.forEach { it.delete() }

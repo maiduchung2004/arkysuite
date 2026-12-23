@@ -2084,8 +2084,9 @@ class Interface(unittest.TestCase):
         self.assertEqual((rw.kind, rw.lang, rw.win.title(), rw.c), ('bug', 'vi', 'Báo lỗi', app.PALETTES['dark']))
         details = rw.widgets['details_box'].get('1.0', 'end-1c')
         self.assertEqual(details, report.details_text(a.report_ctx, 'vi'))
-        self.assertIn(' · Draft Helper · language vi\n', details)
-        for line in ('Compact: off', 'Automatic update: on', 'Account: not set', 'Game window: loading', 'Last error: none'):
+        self.assertIn('\nApp: from source, language vi, theme ', details)
+        self.assertNotIn('Last error', details)
+        for line in ('Compact: off', 'Automatic update: on', 'Account: not set', 'Game window: loading'):
             self.assertIn('\n' + line, details)
         self.assertRegex(details, r'\nMatch data: \d{1,3}(,\d{3})* matches, \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, learned \d{4}-\d\d-\d\d \d\d:\d\d\n')
         toggle, box = rw.widgets['details_toggle'], rw.widgets['details_box'].master
@@ -2182,15 +2183,14 @@ class Interface(unittest.TestCase):
         self.assertIn('\nAccount: set (server: Global)\n', details)
         self.assertIn('\nLast error: HTTP Error 500 for getUserInfo nick_no=<player>', details)
         self.assertIn('record: <player> (<player>)', full)
-        with zipfile.ZipFile(report.make_zip(a.report_ctx, False)) as z:
+        with zipfile.ZipFile(report.make_zip(a.report_ctx)) as z:
             self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/app_error.log', 'settings.txt'])
             texts = [z.read(n).decode('utf-8') for n in z.namelist()]
             self.assertIn('nick_no=<player> failed for <player>', z.read('logs/app_error.log').decode('utf-8'))
             self.assertEqual(z.read('settings.txt').decode('utf-8').splitlines(),
-                             ['theme: light', 'topmost: true', 'compact: false', 'auto_compact: false', 'sound: true', 'auto_update: true', 'players: 1000',
-                              'language: (not set)', 'ask_pictures: true'])
-        for ticked in (True, False):
-            self.assertEqual([name for name, _, _ in a.report_files(ticked)], ['logs/app_error.log', 'settings.txt'])
+                             ['topmost: true', 'compact: false', 'auto_compact: false', 'auto_update: true', 'players: 1000',
+                              'ask_pictures: true'])
+        self.assertEqual([name for name, _ in a.report_files()], ['logs/app_error.log', 'settings.txt'])
         for text in [details, full, *texts]:
             for secret in (name, str(no), str(typed)):
                 self.assertNotIn(secret, text)
@@ -2734,7 +2734,7 @@ class Interface(unittest.TestCase):
         words = b'\n'.join([*(name.encode() for name in got), *(data for name, data in got.items() if name.endswith('.json'))])
         for trace in (b'look', b'saved_at', b'02_pick', b'202612', b'2026-12'):
             self.assertNotIn(trace, words)
-        with zipfile.ZipFile(report.make_zip(a.report_ctx, True, public=True)) as z:
+        with zipfile.ZipFile(report.make_zip(a.report_ctx, public=True)) as z:
             public = z.read('details.txt').decode('utf-8')
         for details in (got['details.txt'].decode('utf-8'), public, report.full_text(a.report_ctx, 'en')):
             for trace in ('draft saved', 'unsure', '202612'):
@@ -2814,9 +2814,8 @@ class Interface(unittest.TestCase):
         self.assertEqual((len(pictures), {self.marked(data) for data in pictures}), (6, {0}))
         self.assertNotIn(b'2026-12-20T', b''.join(data for name, data in got.items() if name.startswith('drafts') and name.endswith('.json')))
         rw.close()
-        for ticked in (False, True):
-            with zipfile.ZipFile(report.make_zip(a.report_ctx, ticked)) as z:
-                self.assertEqual([name for name in z.namelist() if name.startswith('drafts') or name.endswith('.jpg')], [])
+        with zipfile.ZipFile(report.make_zip(a.report_ctx)) as z:
+            self.assertEqual([name for name in z.namelist() if name.startswith('drafts') or name.endswith('.jpg')], [])
         a.close()
         self.assertEqual(self.errors, [])
 

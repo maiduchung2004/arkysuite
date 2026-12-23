@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 
 import vision
+from run_records import fitted
 from tracker import GUARD, PICK_NO, SIDES
 
 SETTLED_READS = 8
@@ -227,20 +228,8 @@ def sendable(masker, picture):
     only_rank = bool(picture.marks) and all(mark['why'] == 'rank' for mark in picture.marks)
     if masked.image is None or (only_rank and not masked.ranks['opp']):
         return None
-    ok, data = cv2.imencode('.jpg', _fitted(masked.image, SEND_MAX_W, masked.image.shape[0]), [cv2.IMWRITE_JPEG_QUALITY, SEND_QUALITY])
+    ok, data = cv2.imencode('.jpg', fitted(masked.image, SEND_MAX_W, masked.image.shape[0]), [cv2.IMWRITE_JPEG_QUALITY, SEND_QUALITY])
     return data.tobytes() if ok else None
-
-
-def as_png(data, max_w, max_h):
-    """Ảnh PNG giải ra từ đúng các byte JPEG `data`, vừa khung max_w x max_h, không phóng to."""
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-    return cv2.imencode('.png', _fitted(img, max_w, max_h), [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
-
-
-def _fitted(img, max_w, max_h):
-    h, w = img.shape[:2]
-    part = min(1, max_w / w, max_h / h)
-    return img if part == 1 else cv2.resize(img, (max(1, int(w * part)), max(1, int(h * part))), interpolation=cv2.INTER_AREA)
 
 
 def read_draft(folder):

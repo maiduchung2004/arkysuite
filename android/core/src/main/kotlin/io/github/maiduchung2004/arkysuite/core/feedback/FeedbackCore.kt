@@ -18,6 +18,7 @@ object FeedbackCore {
     const val DETAILS_MAX = 4000
     const val BODY_MAX = 32768
     const val FILE_MAX = 9_000_000L
+    const val NO_FILE_LINE = "\nFile: none (no run yet)"
     private const val FILE_ERROR_MAX = 100
 
     private val TOOLS = mapOf(
@@ -73,8 +74,10 @@ object FeedbackCore {
     fun cut(s: String, max: Int): String =
         if (s.codePointCount(0, s.length) <= max) s else s.substring(0, s.offsetByCodePoints(0, max))
 
+    fun withoutFolders(s: String): String = s.replace(FOLDERS, "")
+
     fun fileErrorText(e: Throwable): String =
-        cut(listOfNotNull(e.javaClass.simpleName, e.message?.replace(FOLDERS, "")).joinToString(": "), FILE_ERROR_MAX)
+        cut(listOfNotNull(e.javaClass.simpleName, e.message?.let(::withoutFolders)).joinToString(": "), FILE_ERROR_MAX)
 
     private fun codePoints(s: String) = s.codePointCount(0, s.length)
 
@@ -200,7 +203,7 @@ class FeedbackSender(
             }.getOrElse { return Result.Failed(FeedbackCore.Failure.FileNotMade(FeedbackCore.fileErrorText(it))) }
             withoutFile = offered == null
         }
-        val sent = if (withoutFile) report.copy(details = report.details + "\nFile: none (no run yet)") else report
+        val sent = if (withoutFile) report.copy(details = report.details + FeedbackCore.NO_FILE_LINE) else report
         return try {
             val result = sendOnce(sent, offered, onUpload, mayRestart = true)
             if (withoutFile && result is Result.Sent) result.copy(withoutFile = true) else result

@@ -15,6 +15,8 @@ import tkinter as tk
 import zipfile
 from types import SimpleNamespace
 
+import numpy as np
+
 from _common import e7bot, pump, report, scratch, ui_data
 import app
 import i18n
@@ -32,6 +34,7 @@ PICTURES = ('.png', '.jpg')
 class FakeBot:
     """Thay ShopBot: bot "đang chạy" mà không chụp / bấm gì vào game."""
     failed = pause_requested = False
+    logfile = os.devnull
 
     def __init__(self, *a, **kw):
         self.stats, self.thread = e7bot.Stats(), None
@@ -207,9 +210,9 @@ def main():
                         got == ('bug', 'en') and parts == {'attach', 'file_pictures', 'old_version'}
                         and idea is not None and idea.report.kind == 'idea' and not bug.winfo_exists(),
                         f'{got} {parts} {idea and idea.report.kind}'))
-        results.append(('thông tin kỹ thuật của Secret Shop: giả lập, cách nối ADB, trạng thái, tuỳ chọn; không có số serial',
+        results.append(('thông tin kỹ thuật của Secret Shop: giả lập, cách nối ADB, trạng thái, ngôn ngữ và nền; không có số serial',
                         all(s in details for s in ('Game: emulator not connected', 'ADB: not connected, address typed',
-                                                   'Run state: idle', 'Options: random tap delay'))
+                                                   'Run state: idle', 'App: from source, language en, theme light'))
                         and SERIAL not in details, details))
         idea.report.github()
         results.append(('Góp ý -> Góp ý công khai trên GitHub: mở form qua report.open_link (đã thay), không mở trình duyệt thật, '
@@ -289,8 +292,7 @@ def main():
         os.makedirs(diag)
         for path in (os.path.join(logs, 'unknown_20261208_120000.png'), os.path.join(diag, '0001_120000_refresh.jpg'),
                      os.path.join(diag, '0002_120000_error_-1.00s.jpg')):
-            with open(path, 'wb') as f:
-                f.write(b'picture')
+            e7bot.imwrite_jpg(path, np.full((180, 320, 3), 90, np.uint8))
         a.log(f'Connected to {SERIAL}')
         pick(a, 0)
         rw = shared_report.window('secret-shop').report
@@ -306,8 +308,8 @@ def main():
         shown = rw.widgets['file_pictures'].winfo_manager()
         text = '\n'.join(v for v in files.values() if v)
         settings = files.get('settings.txt') or ''
-        results.append(('Tạo file: tự kiểm tra mới (giả lập, máy giả), cài đặt, lịch sử, log chạy, app_error.log; không ảnh '
-                        'khi chưa tích',
+        results.append(('file cho GitHub: tự kiểm tra mới (giả lập, máy giả), cài đặt, lịch sử, log chạy, app_error.log; '
+                        'không bao giờ có ảnh',
                         {'details.txt', 'selftest.txt', 'settings.txt', 'logs/history.csv', 'logs/app_error.log',
                          'logs/run_20261208_120000.log'} <= set(files) and not any(n.endswith(PICTURES) for n in files)
                         and (len(selftests), len(detects), FakeAdbGame.made) == (1, 1, 1)
@@ -318,19 +320,20 @@ def main():
                         SERIAL not in text and OLD_SERIAL not in text
                         and EMULATOR in (files.get('logs/run_20261208_120000.log') or ''),
                         [line for line in text.splitlines() if 'R5CT' in line][:3] or 'sạch'))
-        results.append(('cài đặt trong file báo lỗi: chỉ các khoá đã chọn, chữ tự do thành <text>, địa chỉ máy thật <device>',
-                        all(s in settings for s in ('adb_address: <device>', 'hotkey: ctrl+alt+f9', 'theme: <text>',
-                                                    'targets.covenant: true', 'limits.max_refreshes: 10',
-                                                    'planner.covenant_wanted: 605', 'source: emulator'))
+        results.append(('cài đặt trong file báo lỗi: chỉ các khoá đã chọn, địa chỉ máy thật <device>',
+                        settings.splitlines()[:4] == ['adb_address: <device>', 'pin_game: (not set)', 'tracker: (not set)',
+                                                       'hotkey: ctrl+alt+f9']
+                        and 'planner.covenant_wanted: 605' in settings
                         and 'Arkyna' not in text and 'player_name' not in text, settings))
-        results.append(('ô tích "thêm ảnh chụp game" hiện sẵn và không tích sẵn',
-                        (hidden, shown, rw.pictures.get()) == ('pack', 'pack', False), f'{hidden!r} -> {shown!r}'))
-        rw.picture_check.toggle()
-        files = make_file(a, rw)
-        results.append(('tích "thêm ảnh chụp game" -> có ảnh lỗi + ảnh chẩn đoán',
-                        {'logs/unknown_20261208_120000.png', 'logs/diag/run_20261208_120000/0001_120000_refresh.jpg',
-                         'logs/diag/run_20261208_120000/0002_120000_error_-1.00s.jpg'} <= set(files),
-                        str(sorted(n for n in files if n.endswith(PICTURES)))))
+        results.append(('ô tích Kèm ảnh chụp game hiện sẵn và tích sẵn',
+                        (hidden, shown, rw.pictures.get()) == ('pack', 'pack', True), f'{hidden!r} -> {shown!r}'))
+        wait_until(a.root, lambda: rw.load_job is None)
+        sent = [shot.arc for shot in rw.game_shots]
+        results.append(('ảnh sẽ gửi: ảnh lúc dừng đứng đầu, rồi các khung hình mới nhất; có ảnh nhỏ trong cửa sổ',
+                        sent == ['pictures/unknown_20261208_120000.jpg',
+                                 'pictures/diag/run_20261208_120000/0002_120000_error_-1.00s.jpg',
+                                 'pictures/diag/run_20261208_120000/0001_120000_refresh.jpg'] and 'stop_picture' in rw.widgets,
+                        str(sent)))
         a.bot = FakeBot()
         pump(a.root, 1.2)
         note = rw.widgets['file_busy'].winfo_ismapped()
@@ -351,7 +354,7 @@ def main():
         a.ready_window = a.check_admin = lambda: True
         gate, entered = threading.Event(), threading.Event()
 
-        def slow_files(pictures, live=True, hide=None):
+        def slow_files(runs, live=True, hide=None):
             entered.set()
             gate.wait(10)
             return []

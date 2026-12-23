@@ -86,6 +86,7 @@ if key == 'secret-shop':
     class FakeBot:
         """Thay ShopBot: không chụp / bấm gì vào game. Dừng mất một lúc như bot thật."""
         failed = pause_requested = False
+        logfile = os.devnull
 
         def __init__(self, window, limits, targets, on_finish=None, **kw):
             self.stats, self.on_finish, self.thread, self.left = e7bot.Stats(), on_finish, self, None
@@ -122,7 +123,7 @@ elif key == 'auto-repeat-battle':
         """Thay RepeatBot: không chụp / bấm gì vào game."""
         waiting = pause_requested = paused = False
         runs_done = leif_used = 0
-        outcome, result = 'stopped', ''
+        outcome, result, logfile = 'stopped', '', os.devnull
 
         def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None, on_crash=None):
             self.cfg, self.thread, self.running = cfg, self, False
@@ -160,7 +161,7 @@ elif key == 'idle-forge':
         """Thay ForgeBot: không chụp / bấm gì vào game."""
         waiting = pause_requested = paused = stopping = False
         sold = upgrades = fevers = challenges = 0
-        outcome, result, screen_name = 'stopped', '', ''
+        outcome, result, screen_name, logfile = 'stopped', '', '', os.devnull
 
         def __init__(self, window, settings, on_log=None, on_update=None, vision=None, on_activity=None, on_crash=None):
             self.settings, self.thread, self.running = settings, self, False
@@ -206,6 +207,7 @@ elif key == 'auto-labyrinth':
         waiting = pause_requested = paused = exiting = False
         battles = steps = 0
         morale = outcome = result = None
+        logfile = os.devnull
 
         def __init__(self, window, settings, on_log=None, on_update=None, vision=None, on_activity=None, on_crash=None):
             self.settings, self.thread, self.running = settings, self, False

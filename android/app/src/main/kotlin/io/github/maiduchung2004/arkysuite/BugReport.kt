@@ -19,16 +19,13 @@ object BugReport {
     internal fun show(
         a: Activity,
         saveAs: (File) -> Unit,
-        prefillError: String? = null,
         initialState: ReportDialog.State? = null,
         onClosed: () -> Unit = {},
-    ): ReportDialog = ReportDialog(a, saveAs, prefillError, initialState, onClosed).show()
+    ): ReportDialog = ReportDialog(a, saveAs, initialState, onClosed).show()
 
     private fun toolName(a: Activity): String = a.getString(Prefs.tool(a).nameRes)
 
-    internal fun runId(a: Activity): String? = RunFiles.latestRunId(a, Prefs.tool(a))
-
-    internal fun deviceInfo(a: Activity): String = buildString {
+    private fun deviceInfo(a: Activity): String = buildString {
         append("App: Arkysuite Android ").append(BuildConfig.VERSION_NAME).append('\n')
         append("Tool: ").append(toolName(a)).append('\n')
         append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
@@ -36,11 +33,11 @@ object BugReport {
         if (Prefs.tool(a) == Tool.DRAFT_HELPER) append('\n').append(DraftData.reportDetails(a))
     }
 
-    internal fun github(a: Activity, saveAs: (File) -> Unit, includePictures: Boolean = false) {
+    internal fun github(a: Activity, saveAs: (File) -> Unit) {
         val app = a.applicationContext
-        val runId = runId(a)
+        val tool = Prefs.tool(a)
         Thread({
-            val made = Screens.zipRunBlocking(app, runId, includePictures, FeedbackCore.FILE_MAX)
+            val made = runCatching { Screens.zipReportBlocking(app, ReportData.runs(app, tool).sent, emptyList()).getOrThrow() }
             val zip = made.getOrNull()
             val saved = if (zip != null && Build.VERSION.SDK_INT >= 29 && !closed(a)) saveToDownloads(app, zip) else null
             a.runOnUiThread {

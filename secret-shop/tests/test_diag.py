@@ -140,26 +140,27 @@ def main():
     with open(os.path.join(logs, 'history.csv'), 'w', encoding='utf-8-sig') as f:
         f.write('h\n')
     try:
-        jpgs = [arc for arc, _, is_text in app.report_files(True) if not is_text]
-        path = shared_report.make_zip({'key': 'secret-shop', 'data': data, 'make_file': app.report_files}, True,
-                                      details='details')
+        shots = app.run_records.pictures(logs, app.report_runs())
+        jpgs = [shot.arc for shot in shots]
+        path = shared_report.make_zip({'key': 'secret-shop', 'data': data, 'make_file': lambda: app.report_files(app.report_runs())},
+                                      details='details', shots=[(shot.arc, shot.data) for shot in shots])
     finally:
         e7bot.DATA, app.selftest, app.SETTINGS = real
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         kept = z.read('settings.txt').decode() + z.read('logs/run_20261115_120000.log').decode()
     results.append(('file báo lỗi không có tên người dùng Windows (log: %USERPROFILE%, cài đặt: chỉ các khoá đã chọn)',
-                    'theme: dark' in kept and 'path' not in kept and os.environ['USERPROFILE'] not in kept
+                    'pin_game: ' in kept and 'path' not in kept and os.environ['USERPROFILE'] not in kept
                     and '%USERPROFILE%' + os.sep + 'x' in kept, kept[-200:]))
     results.append(('file báo lỗi -> zip có selftest, settings, history, log chạy, ảnh chẩn đoán',
                     path.startswith(os.path.join(data, 'reports')) and {'selftest.txt', 'settings.txt',
                                                                         'logs/history.csv'} <= set(names)
                     and any(n.startswith('logs/run_') and n.endswith('.log') for n in names)
-                    and any(n.startswith('logs/diag/') and n.endswith('.jpg') for n in names),
+                    and any(n.startswith('pictures/diag/') and n.endswith('.jpg') for n in names),
                     f'{len(names)} file'))
-    results.append(('file báo lỗi gọn: 5 ảnh lúc lỗi + 60 ảnh chẩn đoán mới nhất (không lấy cả 100)',
-                    len(jpgs) == 65 and sum('_error_' in n for n in jpgs) == 5
-                    and not any('0039_' in n for n in jpgs) and any('0099_' in n for n in jpgs), f'{len(jpgs)} ảnh'))
+    results.append(('ảnh gửi kèm: 12 ảnh mới nhất của lần chạy, đủ 5 ảnh lúc lỗi',
+                    len(jpgs) == 12 and sum('_error_' in n for n in jpgs) == 5
+                    and any('0099_' in n for n in jpgs), f'{len(jpgs)} ảnh'))
 
     raw_logs = []
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')

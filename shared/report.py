@@ -2,7 +2,7 @@
 lỗi… / Góp ý…), menu dưới Arky và lời mời báo lỗi sau một lỗi bất ngờ đều mở cùng một cửa sổ ở đây (specs/SPEC_FEEDBACK.md).
 
 Cửa sổ là một form: báo lỗi có Tóm tắt (bắt buộc), Chuyện gì đã xảy ra?, ô tích Gửi kèm file báo lỗi (Xem ▸: phần thông tin
-kỹ thuật, đã thay tên người dùng Windows, tên máy, thư mục... bằng <…>), ô tích ảnh (tool có ảnh, không tích sẵn) và Email;
+kỹ thuật, đã thay tên người dùng Windows, tên máy, thư mục... bằng <…>), ô tích ảnh game (tích sẵn, hiện ảnh lúc dừng) và Email;
 góp ý có Góp ý của bạn (bắt buộc) và Email. Bấm Gửi: luồng riêng tạo file báo lỗi (make_zip), gửi phần chữ tới chỗ nhận báo
 lỗi (POST /v1/feedback) rồi tải file lên (PUT /v1/feedback/{mã}/file); xong thì hiện mã báo cáo. Không tạo / đọc được file
 thì không gửi gì; phần chữ đã được nhận mà tải file lỗi thì nội dung gửi cố định, Gửi lại tải đúng các byte cũ. Chỉ gửi khi
@@ -19,14 +19,14 @@ và thanh cuộn ở đây là widget tk thường, tô theo bảng màu của t
 
 ctx (mỗi tool và cửa sổ chung tự dựng, một dict):
     'tool': tên hiện ra ('Secret Shop'), 'key': khoá thư mục ('secret-shop', cũng là `tool` gửi đi), 'version': số phiên
-    bản, 'data': thư mục dữ liệu của tool (file báo lỗi nằm ở <data>/reports); các hàm: 'details' -> [(nhãn, giá trị)]
-    (nhãn tiếng Anh), 'last_error' -> chữ của lỗi gần nhất hoặc '', 'log_tail' -> các dòng log cuối hoặc '', 'make_file'
-    (pictures) -> [(tên trong zip, đường dẫn, là chữ?)] hoặc None, 'pictures': 'game' / 'drafts' / None (ô tích thêm ảnh),
-    'load_shots' (không bắt buộc) -> [Shot] (mới trước, tối đa MAX_SHOTS), gọi ở luồng riêng khi tích ô ảnh: chỉ các ảnh này
-    được gửi, make_file không được hỏi ảnh nữa; 'shots_extra' (không bắt buộc): nhận [id ảnh sẽ gửi], trả
+    bản, 'data': thư mục dữ liệu của tool (file báo lỗi nằm ở <data>/reports); các hàm: 'run_details' (không bắt buộc) ->
+    các dòng của lần chạy cần báo, đứng đầu phần thông tin kỹ thuật (run_records.stop_lines), 'details' -> [(nhãn, giá trị)]
+    (nhãn tiếng Anh), 'last_error' -> chữ của lỗi gần nhất hoặc '', 'log_tail' -> các dòng log cuối hoặc '', 'make_file' ->
+    [(tên trong zip, đường dẫn file chữ)] hoặc None, 'theme' (không bắt buộc) -> 'dark' / 'light', 'game_pictures' (không bắt
+    buộc) -> [Shot] ảnh game sẽ gửi, ảnh lúc dừng đứng đầu, gọi ở luồng riêng (run_records.pictures); 'load_shots' (không
+    bắt buộc) -> [Shot] (mới trước, tối đa MAX_SHOTS), gọi ở luồng riêng khi tích ô ảnh: chỉ các ảnh này được gửi; 'shots_extra' (không bắt buộc): nhận [id ảnh sẽ gửi], trả
     [(tên trong zip, chữ hoặc bytes)] đi kèm ảnh; 'shots_done' (không bắt buộc): nhận ([id đã gửi], [id đã bỏ]) một lần, sau
-    khi gửi xong hoặc khi đóng cửa sổ (hai hàm này gọi ở luồng Tk); 'private_pictures' (không bắt buộc): True thì file cho
-    GitHub không bao giờ có ảnh (make_file(False));
+    khi gửi xong hoặc khi đóng cửa sổ (hai hàm này gọi ở luồng Tk); file cho GitHub không bao giờ có ảnh;
     'busy' -> tool đang tự bấm vào game?, 'busy_note' (không bắt buộc): True thì lúc busy hiện dòng file_busy (chỉ Secret
     Shop: file làm khi đang chạy thì thiếu phần tự kiểm tra), 'latest' -> bản mới nhất đã biết (latest_known) hoặc None,
     'names' (không bắt buộc) -> các chữ phải che thành <player> (tên trong game, mã tài khoản)."""
@@ -72,8 +72,9 @@ UPLOAD_BLOCK = 64 * 1024
 REFERENCE = re.compile(r'[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}')
 UPLOAD_TOKEN = re.compile(r'[0-9a-f]{64}')
 KEEP_REPORTS = 5
-MAX_DETAILS = 1200
-LOG_LINES, LOG_WIDTH = 30, 300
+MAX_DETAILS = 3000
+ERROR_ROOM = 600
+LOG_LINES, LOG_WIDTH, LINE_WIDTH = 30, 300, 600
 TEXT_LIMIT = 2_000_000
 CUT_NOTE = '… (full details on the clipboard: Ctrl+V)'
 APP_DIR = (os.path.dirname(sys.executable) if getattr(sys, 'frozen', False)
@@ -101,7 +102,10 @@ TEXTS = {
                     'vi': 'log, cài đặt, thông tin máy; đã che tên người dùng, tên máy'},
     'details_show': {'en': 'Show ▸', 'vi': 'Xem ▸'},
     'details_hide': {'en': 'Hide ▾', 'vi': 'Ẩn ▾'},
-    'file_pictures': {'en': 'Add game screenshots (they show player names)', 'vi': 'Kèm ảnh chụp game (có tên người chơi)'},
+    'file_pictures': {'en': 'Add game screenshots', 'vi': 'Kèm ảnh chụp game'},
+    'stop_picture': {'en': 'The screen when the tool stopped. Pictures sent: {n}.',
+                     'vi': 'Màn hình lúc tool dừng. Số ảnh sẽ gửi: {n}.'},
+    'game_picture': {'en': 'Game screenshot', 'vi': 'Ảnh chụp game'},
     'file_drafts': {'en': "Add recorded draft pictures (both players' names hidden)",
                     'vi': 'Kèm ảnh lượt draft đã lưu (đã che tên hai người chơi)'},
     'file_busy': {'en': 'A run is going: the file is made without the self-test.',
@@ -170,7 +174,7 @@ TEXTS = {
     'shot_remove': {'en': 'Remove', 'vi': 'Bỏ'},
     'shot_add': {'en': 'Add back', 'vi': 'Thêm lại'},
     'tip_shot_open': {'en': 'Click to enlarge', 'vi': 'Bấm để xem lớn'},
-    'github_no_shots': {'en': 'The file for GitHub has no draft pictures.', 'vi': 'File cho GitHub không có ảnh draft.'},
+    'github_no_shots': {'en': 'The file for GitHub has no pictures.', 'vi': 'File cho GitHub không có ảnh.'},
     'no_browser_link_copied': {'en': 'Your browser did not open. The link is copied: paste it into your browser.',
                                'vi': 'Không mở được trình duyệt. Đường dẫn đã được chép: hãy dán vào trình duyệt.'},
     'ask_error': {'en': 'Something went wrong: {error}\n\nReport this problem? You see everything before it leaves your PC.',
@@ -443,27 +447,33 @@ def _cut(line, limit):
     return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
 
 
-def intro_line(ctx, lang):
-    """Dòng đầu của phần thông tin kỹ thuật: phiên bản, kiểu cài, tool, ngôn ngữ (chép vào clipboard khi bỏ tích)."""
+def intro_line(ctx):
+    """Dòng đầu của details.txt và clipboard: phiên bản và tool (báo lỗi gửi đi đã có hai trường riêng này)."""
+    return f"Arkysuite {ctx.get('version', '?')} · {ctx.get('tool', 'Arkysuite')}"
+
+
+def _app_line(ctx, lang):
+    theme = _call(ctx, 'theme')
     where = 'installed' if getattr(sys, 'frozen', False) else 'from source'
-    return f"Arkysuite {ctx.get('version', '?')} ({where}) · {ctx.get('tool', 'Arkysuite')} · language {lang}"
+    return f'App: {where}, language {lang}' + (f', theme {theme}' if theme else '')
+
+
+def _lines(ctx, key):
+    try:
+        got = ctx[key]() if callable(ctx.get(key)) else []
+        return [_cut(f'{label}: {value}', LINE_WIDTH) for label, value in got or []]
+    except Exception as e:
+        return [f'Details: not available ({type(e).__name__})']
 
 
 def details_text(ctx, lang):
-    """Phần thông tin kỹ thuật bằng tiếng Anh, đã che, tối đa MAX_DETAILS ký tự (đi cùng đường dẫn tới form):
-    phiên bản, Windows, các dòng riêng của tool (ctx['details']), lỗi gần nhất."""
+    """Phần thông tin kỹ thuật bằng tiếng Anh, đã che, tối đa MAX_DETAILS ký tự: lần chạy cần báo (ctx['run_details']),
+    Windows, các dòng riêng của tool (ctx['details']), ngôn ngữ và nền, lỗi giao diện gần nhất nếu có."""
     names = _names(ctx)
-    lines = [intro_line(ctx, lang), _system()]
-    try:
-        for label, value in (ctx['details']() if callable(ctx.get('details')) else []) or []:
-            lines.append(_cut(f'{label}: {value}', 200))
-    except Exception as e:
-        lines.append(f'Details: not available ({type(e).__name__})')
-    head = scrub('\n'.join(lines), names)
-    if len(head) > MAX_DETAILS - 40:
-        head = _cut(head, MAX_DETAILS - 40)
-    tail = 'Last error: ' + (scrub(_last_error(ctx), names) or 'none')
-    return head + '\n' + _cut(tail, MAX_DETAILS - len(head) - 1)
+    lines = [*_lines(ctx, 'run_details'), _system(), *_lines(ctx, 'details'), _app_line(ctx, lang)]
+    error = scrub(_last_error(ctx), names)
+    head = _cut(scrub('\n'.join(lines), names), MAX_DETAILS - (ERROR_ROOM if error else 0))
+    return head + '\n' + _cut('Last error: ' + error, MAX_DETAILS - len(head) - 1) if error else head
 
 
 def _log_tail(value):
@@ -472,9 +482,9 @@ def _log_tail(value):
 
 
 def _full(ctx, details):
-    """Chữ chép vào clipboard / details.txt: `details` + các dòng log cuối + toàn bộ lỗi gần nhất, đã che."""
+    """Chữ chép vào clipboard / details.txt: phiên bản, `details`, các dòng log cuối, toàn bộ lỗi gần nhất, đã che."""
     error = _last_error(ctx)
-    parts = [details, '', 'Last log lines:', _log_tail(_call(ctx, 'log_tail', '')) or 'none']
+    parts = [intro_line(ctx), details, '', 'Last log lines:', _log_tail(_call(ctx, 'log_tail', '')) or 'none']
     if error:
         parts += ['', 'Full last error:', error]
     return scrub('\n'.join(parts), _names(ctx))
@@ -631,27 +641,20 @@ class Shot:
         return self.decode(self.data, max_w, max_h)
 
 
-def _github_without_pictures(ctx):
-    return bool(ctx.get('private_pictures')) or callable(ctx.get('load_shots'))
-
-
-def make_zip(ctx, pictures, lang='en', details=None, shots=None, public=False):
+def make_zip(ctx, lang='en', details=None, shots=None, public=False):
     """File báo lỗi <data>/reports/Arkysuite-<key>-report-<YYYYmmdd-HHMMSS>.zip: details.txt (`details`, mặc định full_text),
-    các file của ctx['make_file'](pictures): file chữ đã che (scrub), ảnh chỉ khi tích `pictures`, mới trước, tới khi zip đủ
-    MAX_ZIP. `shots`: [(tên trong zip, bytes hoặc chữ)] người chơi đã xem: ghi nguyên các byte (chữ thì che), make_file(False),
-    quá MAX_ZIP là SendError(413), không bỏ bớt ảnh nào. `public` (file cho GitHub): thư mục reports/github, chỉ giữ file mới
-    nhất, không có ảnh khi tool đặt 'private_pictures'. Giữ KEEP_REPORTS file riêng mới nhất của tool. Chạy ở luồng riêng được
-    (không gọi Tk). Trả về đường dẫn file zip."""
+    các file chữ của ctx['make_file']() đã che (scrub). `shots`: [(tên trong zip, bytes hoặc chữ)] ảnh gửi kèm: ghi nguyên
+    các byte (chữ thì che); file quá MAX_ZIP là SendError(413), không bỏ bớt ảnh nào. `public` (file cho GitHub): thư mục
+    reports/github, chỉ giữ file mới nhất, không bao giờ có ảnh. Giữ KEEP_REPORTS file riêng mới nhất của tool. Chạy ở luồng
+    riêng được (không gọi Tk). Trả về đường dẫn file zip."""
     if public and shots is not None:
-        raise ValueError('reviewed pictures are never public')
-    pictures = bool(pictures) and shots is None and not callable(ctx.get('load_shots')) and not (
-        public and _github_without_pictures(ctx))
+        raise ValueError('pictures are never public')
     folder = os.path.join(ctx['data'], 'reports', *(['github'] if public else []))
     os.makedirs(folder, exist_ok=True)
     prefix = f"Arkysuite-{ctx['key']}-report-"
     path = os.path.join(folder, f'{prefix}{time.strftime("%Y%m%d-%H%M%S")}.zip')
     names = _names(ctx)
-    files = list(ctx['make_file'](pictures) or []) if callable(ctx.get('make_file')) else []
+    files = list(ctx['make_file']() or []) if callable(ctx.get('make_file')) else []
     key = ctx.get('key')
     if key and key != 'hub':
         hub_logs = os.path.join(os.path.dirname(os.path.abspath(ctx['data'])), 'logs')
@@ -659,14 +662,12 @@ def make_zip(ctx, pictures, lang='en', details=None, shots=None, public=False):
             for name in ('hub.log', f'{key}.log', f'{key}.prev.log'):
                 src = os.path.join(hub_logs, name)
                 if os.path.isfile(src) and os.path.getsize(src) > 0:
-                    files.append((f'logs/hub/{name}', src, True))
-    raw = [(arc, src) for arc, src, is_text in files if not is_text and pictures and os.path.isfile(src)]
-    raw.sort(key=lambda item: os.path.getmtime(item[1]), reverse=True)
+                    files.append((f'logs/hub/{name}', src))
     part, done = path + '.part', {'details.txt'}
     with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('details.txt', details if details is not None else full_text(ctx, lang))
-        for arc, src, is_text in files:
-            value = _read_text(src) if is_text and arc not in done else None
+        for arc, src in files:
+            value = _read_text(src) if arc not in done else None
             if value is not None:
                 z.writestr(arc, scrub(value, names))
                 done.add(arc)
@@ -678,16 +679,8 @@ def make_zip(ctx, pictures, lang='en', details=None, shots=None, public=False):
             else:
                 z.writestr(arc, value, compress_type=zipfile.ZIP_STORED)
             done.add(arc)
-        for arc, src in raw:
-            if arc in done:
-                continue
-            used = z.fp.tell() + sum(46 + len(i.filename.encode()) for i in z.infolist()) + 22
-            if used + 76 + 2 * len(arc.encode()) + os.path.getsize(src) > MAX_ZIP:
-                break
-            z.write(src, arc, zipfile.ZIP_STORED)
-            done.add(arc)
     size = os.path.getsize(part)
-    if shots is not None and size > MAX_ZIP:
+    if not public and size > MAX_ZIP:
         os.remove(part)
         raise SendError(413, 'file', size)
     os.replace(part, path)
@@ -828,7 +821,7 @@ def upload_file(base, ref, token, data, progress=lambda pct: None, cancelled=lam
 
 def _report_bytes(job, state):
     try:
-        path = make_zip(job['ctx'], job['pictures'], job['lang'], job['full'], shots=job.get('shots'))
+        path = make_zip(job['ctx'], job['lang'], job['full'], shots=job.get('shots'))
         state['file'] = path
         with open(path, 'rb') as f:
             data = f.read()
@@ -836,14 +829,12 @@ def _report_bytes(job, state):
         raise
     except Exception as e:
         raise FileError() from e
-    if len(data) > MAX_ZIP:
-        raise SendError(413, 'file', len(data))
     return data
 
 
 def deliver(base, job, state, cancelled=lambda: False):
     """Cả lần gửi, ở luồng riêng (không gọi Tk). job: dict kind, ctx (bản chụp), summary, text, contact, details, attach,
-    pictures, shots (không bắt buộc, xem make_zip), lang, full (details.txt). state: dict chung với cửa sổ: 'accepted' = (mã,
+    shots (không bắt buộc, xem make_zip), lang, full (details.txt). state: dict chung với cửa sổ: 'accepted' = (mã,
     token) khi phần chữ đã được nhận (lần trước tải file lỗi: chỉ tải lại file với mã cũ), 'data' = các byte của file từ lúc
     phần chữ được nhận (mọi lần gửi sau dùng lại, không tạo file mới), 'file' = file báo lỗi vừa tạo, 'pct' = phần trăm đã tải
     lên. File được tạo và đọc xong trước khi gửi phần chữ. Trả về mã báo cáo; lỗi: SendError / FileError / Cancelled."""
@@ -1100,14 +1091,12 @@ def _start(work):
 
 class _Viewer:
     """Khung xem ảnh sắp gửi, một cột cạnh form: một ảnh lớn, ‹ › sang ảnh khác, Bỏ / Thêm lại, bấm vào ảnh để xem đúng cỡ gửi
-    (CLICK_WAIT giây đầu ảnh lớn bỏ qua cú bấm: bấm đúp không đóng ngay ảnh vừa mở).
     `seen` / `removed`: số thứ tự các ảnh đã hiện / đã bỏ; ảnh không mở được không bao giờ tính là đã xem."""
     WIDTH, MIN_WIDTH, CHROME = 640, 240, 210
-    CLICK_WAIT = 0.6
 
     def __init__(self, owner, shots, side):
         self.owner, self.shots, self.side, self.index = owner, shots, side, 0
-        self.seen, self.removed, self.image, self.big = set(), set(), None, None
+        self.seen, self.removed, self.image = set(), set(), None
         c, px, lang = owner.c, owner.px, owner.lang
         left, top, right, bottom = owner.work_area(owner.owner)
         room = min(right - left - px(owner.WIDTH) - owner.pad - px(16), (bottom - top - px(self.CHROME)) * 16 // 9)
@@ -1196,27 +1185,8 @@ class _Viewer:
         self.toggle.configure(state='normal' if enabled else 'disabled', cursor='hand2' if enabled else 'arrow')
 
     def enlarge(self):
-        if self.image is None:
-            return
-        owner, shot = self.owner, self.shots[self.index]
-        left, top, right, bottom = owner.work_area(owner.win if owner.win.winfo_ismapped() else owner.owner)
-        room_w, room_h = right - left - owner.px(16), bottom - top - owner.px(40)
-        if self.big is not None and self.big.winfo_exists():
-            self.big.destroy()
-        self.big = big = tk.Toplevel(owner.win, bg=owner.c['bg'])
-        big.withdraw()
-        big.title(shot.label)
-        big.resizable(False, False)
-        big.transient(owner.win)
-        big.image = tk.PhotoImage(master=big, data=shot.view(room_w, room_h))
-        tk.Label(big, image=big.image, bg=owner.c['bg'], bd=0, cursor='hand2').pack()
-        big.bind('<Escape>', lambda e: big.destroy())
-        big.bind('<Button-1>', lambda e: time.monotonic() - big.opened >= self.CLICK_WAIT and big.destroy())
-        title_bar(big, owner.c)
-        big.geometry(f'+{left + max(0, room_w - big.image.width()) // 2}+{top + max(0, room_h - big.image.height()) // 2}')
-        big.deiconify()
-        big.focus_set()
-        big.opened = time.monotonic()
+        if self.image is not None:
+            self.owner.enlarge(self.shots[self.index], self.shots[self.index].label)
 
 
 class ReportWindow:
@@ -1226,6 +1196,8 @@ class ReportWindow:
     ảnh và liên kết GitHub."""
     WIDTH = 520
     ENTER_WAIT = 0.6
+    CLICK_WAIT = 0.6
+    PREVIEW = 160, 90
     DETAILS_LINES = 7
     SHORT_DETAILS = 4
     WHAT_LINES, IDEA_LINES = 4, 4
@@ -1234,6 +1206,7 @@ class ReportWindow:
         self.kind, self.ctx, self.c, self.lang = kind, ctx, colors, lang
         self.shots, self.offered = list(shots or ())[:MAX_SHOTS], bool(shots)
         self.viewer, self.shots_done, self.settled = None, ctx.get('shots_done'), False
+        self.game_shots, self.preview, self.big = [], None, None
         self.scale = parent.winfo_fpixels('1i') / 96
         self.on_accent = colors['accent_fg']
         self.pad = self.px(20)
@@ -1261,7 +1234,7 @@ class ReportWindow:
         self.win.bind('<KeyRelease-Return>', self.enter_up)
         self.enter_down, self.enter_up_time = False, None
         self.attach = tk.BooleanVar(self.win, True)
-        self.pictures = tk.BooleanVar(self.win, False)
+        self.pictures = tk.BooleanVar(self.win, callable(ctx.get('game_pictures')) and not callable(ctx.get('load_shots')))
         self.main_panel()
         title_bar(self.win, colors)
         self.keep_on_screen()
@@ -1281,6 +1254,28 @@ class ReportWindow:
 
     def px(self, n):
         return max(1, int(round(n * self.scale)))
+
+    def enlarge(self, shot, title):
+        """Ảnh lớn của `shot`, vừa màn hình; bấm hoặc Esc để đóng (CLICK_WAIT giây đầu bỏ qua cú bấm: bấm đúp không đóng ngay
+        ảnh vừa mở)."""
+        left, top, right, bottom = self.work_area(self.win if self.win.winfo_ismapped() else self.owner)
+        room_w, room_h = right - left - self.px(16), bottom - top - self.px(40)
+        if self.big is not None and self.big.winfo_exists():
+            self.big.destroy()
+        self.big = big = tk.Toplevel(self.win, bg=self.c['bg'])
+        big.withdraw()
+        big.title(title)
+        big.resizable(False, False)
+        big.transient(self.win)
+        big.image = tk.PhotoImage(master=big, data=shot.view(room_w, room_h))
+        tk.Label(big, image=big.image, bg=self.c['bg'], bd=0, cursor='hand2').pack()
+        big.bind('<Escape>', lambda e: big.destroy())
+        big.bind('<Button-1>', lambda e: time.monotonic() - big.opened >= self.CLICK_WAIT and big.destroy())
+        title_bar(big, self.c)
+        big.geometry(f'+{left + max(0, room_w - big.image.width()) // 2}+{top + max(0, room_h - big.image.height()) // 2}')
+        big.deiconify()
+        big.focus_set()
+        big.opened = time.monotonic()
 
     @staticmethod
     def work_area(widget):
@@ -1528,7 +1523,8 @@ class ReportWindow:
 
     def file_part(self, body):
         """Ô tích Gửi kèm file báo lỗi (tích sẵn) và nút chữ Xem ▸ (mở / đóng ô thông tin kỹ thuật, đóng sẵn) một dòng, ghi
-        chú bên dưới; ô tích ảnh (tool có ảnh, không tích sẵn, mờ khi bỏ tích gửi file); dòng "tool đang chạy"."""
+        chú bên dưới; ô tích ảnh (ảnh game tích sẵn, ảnh draft không; mờ khi bỏ tích gửi file) và ảnh lúc dừng; dòng "tool
+        đang chạy"."""
         c, px = self.c, self.px
         part = tk.Frame(body, bg=c['bg'])
         part.pack(fill='x', pady=(px(12), 0))
@@ -1537,19 +1533,81 @@ class ReportWindow:
                         justify='left', anchor='w', wraplength=self.inner - px(26))
         note.pack(fill='x', anchor='w', padx=(px(26), 0), after=self.widgets['attach'].master)
         self.widgets['attach_note'] = note
-        kind = None if self.offered else self.ctx.get('pictures')
-        if kind in ('game', 'drafts'):
-            hidden_names = kind == 'drafts' and callable(self.ctx.get('load_shots'))
-            self.picture_check = _Check(self, part, text('file_drafts' if hidden_names else 'file_pictures', self.lang),
-                                        self.pictures)
+        drafts, game = callable(self.ctx.get('load_shots')), callable(self.ctx.get('game_pictures'))
+        if not self.offered and (drafts or game):
+            self.picture_check = _Check(self, part, text('file_drafts' if drafts else 'file_pictures', self.lang), self.pictures)
             self.picture_check.frame.pack(fill='x', pady=(px(6), 0))
             self.widgets['file_pictures'] = self.picture_check.frame
+            if game and not drafts:
+                self.load_game_pictures()
         for var in (self.attach, self.pictures):
             var.trace_add('write', lambda *a: self.choice_changed())
         self.busy_note = tk.Label(part, text=text('file_busy', self.lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9),
                                   justify='left', anchor='w', wraplength=self.inner)
         self.widgets['file_busy'] = self.busy_note
         self.watch_busy()
+
+    def load_game_pictures(self):
+        """Lấy các ảnh game sẽ gửi ở luồng riêng (đọc file, nén lại); nút Gửi chờ tới khi có đủ."""
+        if self.load_job:
+            self.win.after_cancel(self.load_job)
+        work, result = self.ctx['game_pictures'], {}
+
+        def load():
+            try:
+                result['shots'] = list(work() or ())
+            except Exception:
+                result['shots'] = []
+        self.load_job = self.win.after(20, self.game_pictures_loaded, _start(load), result)
+        self.update_controls()
+
+    def game_pictures_loaded(self, thread, result):
+        self.load_job = None
+        if thread.is_alive():
+            self.load_job = self.win.after(50, self.game_pictures_loaded, thread, result)
+            return
+        self.game_shots = result.get('shots', [])
+        if self.preview is not None:
+            self.preview.destroy()
+            self.preview = None
+        if self.game_shots:
+            self.stop_picture(self.game_shots[0])
+        self.place_preview()
+        self.update_controls()
+
+    def stop_picture(self, shot):
+        """Ảnh nhỏ của màn hình lúc dừng và số ảnh sẽ gửi, dưới ô tích ảnh; bấm vào ảnh để xem lớn."""
+        c, px = self.c, self.px
+        try:
+            image = tk.PhotoImage(master=self.win, data=shot.view(*map(px, self.PREVIEW)))
+        except Exception:
+            return
+        self.preview = tk.Frame(self.picture_check.frame.master, bg=c['bg'])
+        picture = tk.Label(self.preview, image=image, bg=c['panel'], bd=0, cursor='hand2', takefocus=1, highlightthickness=1,
+                           highlightbackground=c['border'], highlightcolor=c['accent'])
+        picture.image = image
+        picture.pack(side='left', anchor='n')
+        for key in ('<Button-1>', '<space>', '<Return>'):
+            picture.bind(key, lambda e: self.enlarge(shot, text('game_picture', self.lang)) or 'break')
+        note = self.label(self.preview, 'stop_picture_note', text('stop_picture', self.lang, n=len(self.game_shots)),
+                          fg=c['muted'], font=(FONT, 9), wrap=self.inner - px(26 + 12) - image.width())
+        note.pack_configure(side='left', anchor='n', padx=(px(12), 0))
+        self.widgets['stop_picture'] = picture
+
+    def place_preview(self):
+        if self.preview is None:
+            return
+        self.show_preview(self.with_pictures())
+        if self._ready:
+            self.keep_on_screen()
+
+    def show_preview(self, shown):
+        if self.preview is None or shown == bool(self.preview.winfo_manager()):
+            return
+        if shown:
+            self.preview.pack(fill='x', anchor='w', padx=(self.px(26), 0), pady=(self.px(4), 0), after=self.picture_check.frame)
+        else:
+            self.preview.pack_forget()
 
     def with_pictures(self):
         """Người chơi đang chọn gửi kèm ảnh?"""
@@ -1573,6 +1631,8 @@ class ReportWindow:
                 self.load_job = self.win.after(100, self.shots_loaded, _start(work), result)
             if self.load_job:
                 self.show_status(text('shots_preparing', self.lang) if want else '')
+        else:
+            self.place_preview()
         self.update_controls()
 
     def shots_loaded(self, thread, result):
@@ -1678,6 +1738,8 @@ class ReportWindow:
         self.ctx = ctx
         if self.kind != 'bug':
             return
+        if self.picture_check is not None and callable(ctx.get('game_pictures')):
+            self.load_game_pictures()
         self.details = details_text(ctx, self.lang)
         box = self.widgets.get('details_box')
         if box is not None:
@@ -1689,7 +1751,7 @@ class ReportWindow:
     def keep_on_screen(self):
         """Cửa sổ vừa cao lên (mở ô thông tin kỹ thuật, hiện dòng báo): cửa sổ cao hơn vùng màn hình thì các ô chữ thấp lại
         lần lượt (ô thông tin kỹ thuật còn SHORT_DETAILS dòng, ô Chuyện gì đã xảy ra? / Góp ý còn 2 dòng, ô thông tin còn 2
-        dòng; vẫn cuộn được), rồi đẩy cửa sổ lên cho đáy không lọt xuống dưới taskbar."""
+        dòng; vẫn cuộn được), vẫn cao thì bỏ ảnh nhỏ lúc dừng, rồi đẩy cửa sổ lên cho đáy không lọt xuống dưới taskbar."""
         self.win.update_idletasks()
         left, top, right, bottom = self.work_area(self.win if self.win.winfo_ismapped() else self.owner)
         bar = self.px(40)
@@ -1702,12 +1764,17 @@ class ReportWindow:
                 w.configure(height=normal)
         if text_box is not None:
             text_box.configure(height=self.WHAT_LINES if self.kind == 'bug' else self.IDEA_LINES)
+        self.show_preview(self.with_pictures())
         self.win.update_idletasks()
         for w, _, short in steps:
             if self.win.winfo_reqheight() + bar <= bottom - top:
                 break
             if w is not None:
                 w.configure(height=short)
+                self.win.update_idletasks()
+        else:
+            if self.win.winfo_reqheight() + bar > bottom - top:
+                self.show_preview(False)
                 self.win.update_idletasks()
         h = self.win.winfo_reqheight()
         if self._ready:
@@ -1783,9 +1850,11 @@ class ReportWindow:
         if self.offered and not kept:
             self.show_status(text('shots_none', self.lang), bad=True)
             return
-        shots = tuple((shot.arc, shot.data) for shot in kept) if self.viewer is not None else None
+        if self.viewer is None and attach and self.with_pictures():
+            kept = self.game_shots
+        shots = tuple((shot.arc, shot.data) for shot in kept)
         extra = self.ctx.get('shots_extra')
-        if kept and self.data is None and callable(extra):
+        if self.viewer is not None and kept and self.data is None and callable(extra):
             try:
                 shots += tuple(extra([shot.id for shot in kept]) or ())
             except Exception as e:
@@ -1795,7 +1864,7 @@ class ReportWindow:
                 return
         job = {'kind': self.kind, 'ctx': self.snapshot(), 'summary': self.value('summary'),
                'text': self.value('what' if bug else 'idea'), 'contact': self.value('contact'), 'details': self.details,
-               'attach': attach, 'pictures': bool(self.pictures.get()), 'shots': shots, 'lang': self.lang,
+               'attach': attach, 'shots': shots, 'lang': self.lang,
                'full': _full(self.ctx, self.details) if attach else None}
         self.state = state = {'accepted': self.accepted, 'data': self.data}
         self.cancel = threading.Event()
@@ -1877,19 +1946,17 @@ class ReportWindow:
     def github(self):
         """Liên kết Báo công khai trên GitHub: báo lỗi có tích gửi file thì tạo file ở luồng riêng (selftest của Secret Shop
         mất vài giây) rồi mở form GitHub (điền sẵn tool, phiên bản, tiêu đề, thông tin kỹ thuật; thông tin đầy đủ trong
-        clipboard) và mở thư mục reports/github; góp ý chỉ mở form. Tool giữ ảnh riêng tư mà ô ảnh đang tích: báo một dòng là
-        file này không có ảnh."""
+        clipboard) và mở thư mục reports/github; góp ý chỉ mở form. Ô ảnh đang tích: báo một dòng là file này không có ảnh."""
         if self.send_job or self.file_job:
             return
         if self.kind != 'bug' or not self.attach.get():
             self.open_github(None)
             return
-        details, snapshot, pictures, lang, result = (_full(self.ctx, self.details), self.snapshot(), bool(self.pictures.get()),
-                                                     self.lang, {})
+        details, snapshot, lang, result = _full(self.ctx, self.details), self.snapshot(), self.lang, {}
 
         def work():
             try:
-                result['path'] = make_zip(snapshot, pictures, lang, details, public=True)
+                result['path'] = make_zip(snapshot, lang, details, public=True)
             except Exception as e:
                 result['error'] = e
         self.set_sending(True)
@@ -1905,7 +1972,7 @@ class ReportWindow:
             return
         self.set_sending(False)
         self.file = result.get('path') or self.file
-        left_out = self.with_pictures() and _github_without_pictures(self.ctx)
+        left_out = self.with_pictures() and (self.viewer is not None or self.game_shots)
         self.open_github(result.get('path'), text('github_no_shots', self.lang) if left_out else '')
         error = result.get('error')
         if error is not None:

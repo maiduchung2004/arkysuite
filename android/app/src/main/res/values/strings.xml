@@ -229,7 +229,10 @@
     <string name="label_your_feedback">Your feedback</string>
     <string name="opt_attach_report_file">Attach the report file</string>
     <string name="note_diag_contents">Logs and run history.</string>
-    <string name="opt_add_game_screenshots">Add game screenshots (they show player names)</string>
+    <string name="opt_add_game_screenshots">Add game screenshots</string>
+    <string name="note_screen_when_stopped">The screen when the tool stopped. Pictures sent: %1$d.</string>
+    <string name="cd_screen_when_stopped">The screen when the tool stopped</string>
+    <string name="cd_screen_when_stopped_enlarge">The screen when the tool stopped. Tap to enlarge</string>
     <string name="label_email_for_reply">Email for a reply (optional)</string>
     <string name="note_only_developer_reads_details">Only the developer reads it; it is not public. The version and device info are sent with it, no need to write them.</string>
     <string name="note_only_developer_reads">Only the developer reads it; it is not public.</string>

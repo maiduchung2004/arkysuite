@@ -11,6 +11,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.bot.SettingsMigration
 import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
+import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
@@ -59,6 +60,10 @@ object Prefs {
     const val NO_LIMIT_CONFIRMED = "no_limit_confirmed"
     const val LAST_RUN = "last_run"
     const val LAST_RUN_ID = "last_run_id"
+    private const val LAST_ERROR_STOP = "last_error_stop"
+    private const val DIAG_DELETED_AT = "diag_deleted_at"
+    private const val A11Y_LOST_AT = "a11y_lost_at"
+    private const val A11Y_LOST_BY = "a11y_lost_by"
     const val NOTIF_ASKED = "notif_asked"
     const val A11Y_GUIDE_TRIED = "a11y_guide_tried"
     const val A11Y_GUIDE_UNBLOCKED = "a11y_guide_unblocked"
@@ -399,6 +404,26 @@ object Prefs {
 
     fun setLastRunId(ctx: Context, tool: Tool, runId: String) {
         sp(ctx).edit { putString(LAST_RUN_ID + "_" + tool.key, runId) }
+    }
+
+    fun lastErrorStop(ctx: Context, tool: Tool): RunEnd? =
+        RunEnd.fromText(sp(ctx).getString(LAST_ERROR_STOP + "_" + tool.key, null))
+
+    fun setLastErrorStop(ctx: Context, tool: Tool, end: RunEnd) {
+        sp(ctx).edit { putString(LAST_ERROR_STOP + "_" + tool.key, end.toText()) }
+    }
+
+    fun diagnosticsDeletedAt(ctx: Context): Long = sp(ctx).getLong(DIAG_DELETED_AT, 0L)
+
+    fun setDiagnosticsDeletedAt(ctx: Context, ms: Long) {
+        sp(ctx).edit { putLong(DIAG_DELETED_AT, ms) }
+    }
+
+    fun accessibilityLost(ctx: Context): Pair<Long, String?> =
+        sp(ctx).let { it.getLong(A11Y_LOST_AT, 0L) to it.getString(A11Y_LOST_BY, null) }
+
+    fun setAccessibilityLost(ctx: Context, ms: Long, by: String) {
+        sp(ctx).edit(commit = true) { putLong(A11Y_LOST_AT, ms).putString(A11Y_LOST_BY, by) }
     }
 
     private fun todayLocal(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())

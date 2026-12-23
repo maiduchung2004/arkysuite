@@ -10,14 +10,12 @@ import os
 import re
 import socket
 import string
-import struct
 import sys
 import threading
 import time
 import tkinter as tk
 import unittest
 import zipfile
-import zlib
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +24,7 @@ sys.path.append(HERE)
 import report  # noqa: E402
 import support  # noqa: E402
 import theme  # noqa: E402
-from test_report import TOOL, TkCase, make_ctx, press  # noqa: E402
+from test_report import TOOL, TkCase, make_ctx, png, press  # noqa: E402
 
 REAL_FEEDBACK_URL = report.feedback_url
 FIELDS = ('kind', 'summary', 'text', 'contact', 'tool', 'platform', 'version', 'details', 'has_file')
@@ -53,7 +51,9 @@ SPEC = {
     'shots_failed': ('Không mở được ảnh đã lưu.', 'The saved pictures could not be opened.'),
     'shot_remove': ('Bỏ', 'Remove'), 'shot_add': ('Thêm lại', 'Add back'),
     'tip_shot_open': ('Bấm để xem lớn', 'Click to enlarge'),
-    'github_no_shots': ('File cho GitHub không có ảnh draft.', 'The file for GitHub has no draft pictures.'),
+    'file_pictures': ('Kèm ảnh chụp game', 'Add game screenshots'),
+    'stop_picture': ('Màn hình lúc tool dừng. Số ảnh sẽ gửi: {n}.', 'The screen when the tool stopped. Pictures sent: {n}.'),
+    'github_no_shots': ('File cho GitHub không có ảnh.', 'The file for GitHub has no pictures.'),
     'attach_note': ('log, cài đặt, thông tin máy; đã che tên người dùng, tên máy',
                     'logs, settings, device info; user and computer names hidden'),
     'contact': ('Email để tác giả trả lời (không bắt buộc)', 'Email for a reply (optional)'),
@@ -277,7 +277,7 @@ class SendCase(TkCase):
 
 class PayloadTest(SendCase):
     def test_bug_with_file_follows_the_contract(self):
-        rw = self.form(summary='  Gold not read  ', contact=' me@example.com ', pictures='game')
+        rw = self.form(summary='  Gold not read  ', contact=' me@example.com ', game_pictures=list)
         self.press_send(rw)
         self.assertEqual(len(self.server.posts()), 1)
         post = self.server.posts()[0]
@@ -313,13 +313,17 @@ class PayloadTest(SendCase):
         self.assertIsNone(report.window('secret-shop'))
         self.assertEqual(self.opened, [])
 
-    def test_pictures_when_ticked(self):
-        rw = self.form(pictures='game')
-        rw.widgets['file_pictures'].check.toggle()
-        self.press_send(rw)
-        with zipfile.ZipFile(rw.file) as z:
-            self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log', 'logs/shot.png'])
-        self.assertIn('sent', rw.widgets)
+    def test_game_pictures_are_sent_unless_unticked(self):
+        for ticked in (True, False):
+            rw = self.form(game_pictures=self.game_pictures)
+            if not ticked:
+                rw.widgets['file_pictures'].check.toggle()
+            self.press_send(rw)
+            with zipfile.ZipFile(rw.file) as z:
+                self.assertEqual({n: z.read(n) for n in z.namelist() if n.startswith('pictures/')},
+                                 {s.arc: s.data for s in self.game_pictures()} if ticked else {})
+            self.assertIn('sent', rw.widgets)
+            rw.close()
 
     def test_without_the_file(self):
         rw = self.form(summary='Crash', what='', contact='')
@@ -356,7 +360,7 @@ class PayloadTest(SendCase):
     def test_upload_progress(self):
         state = {'accepted': None}
         job = {'kind': 'bug', 'ctx': self.job_ctx(), 'summary': 'x', 'text': '', 'contact': '',
-               'details': 'd', 'attach': True, 'pictures': True, 'lang': 'en', 'full': 'full'}
+               'details': 'd', 'attach': True, 'shots': [('pictures/a.jpg', os.urandom(3000))], 'lang': 'en', 'full': 'full'}
         seen = []
         real = report._Upload.read
 
@@ -371,7 +375,7 @@ class PayloadTest(SendCase):
         self.assertGreater(len(seen), 2)
 
     def test_file_error_stops_the_send(self):
-        def unreadable(ctx, pictures, lang='en', details=None, shots=None):
+        def unreadable(ctx, lang='en', details=None, shots=None):
             return os.path.join(self.tmp, 'gone.zip')
         for lang in ('en', 'vi'):
             for broken, name in ((mock.Mock(side_effect=PermissionError('denied')), 'PermissionError: denied'),
@@ -573,7 +577,7 @@ class FormTest(SendCase):
     def test_cancel_stops_the_upload(self):
         state, calls = {'accepted': None}, []
         job = {'kind': 'bug', 'ctx': self.job_ctx(), 'summary': 'x', 'text': '', 'contact': '', 'details': 'd',
-               'attach': True, 'pictures': False, 'lang': 'en', 'full': 'full'}
+               'attach': True, 'lang': 'en', 'full': 'full'}
 
         def cancelled():
             calls.append(1)
@@ -651,8 +655,7 @@ class ErrorTest(SendCase):
                 with self.subTest(lang=lang, key=key):
                     self.server.requests.clear()
                     self.server.lose_answers = [True]
-                    rw = self.form(lang=lang, pictures='game')
-                    rw.widgets['file_pictures'].check.toggle()
+                    rw = self.form(lang=lang, game_pictures=self.game_pictures)
                     self.check_error(rw, report.text('no_connection', lang), lang)
                     ref = rw.accepted[0]
                     stored = self.server.files[ref]
@@ -669,19 +672,18 @@ class ErrorTest(SendCase):
 
     def test_choice_stays_open_while_nothing_was_accepted(self):
         self.server.plan['post'] = [500]
-        rw = self.form(pictures='game')
-        rw.widgets['file_pictures'].check.toggle()
+        rw = self.form(game_pictures=self.game_pictures)
         self.check_error(rw, report.text('not_sent_code', 'en', code=500))
         rw.widgets['file_pictures'].check.toggle()
         self.assertFalse(rw.pictures.get())
         self.press_send(rw)
         with zipfile.ZipFile(rw.file) as z:
-            self.assertNotIn('logs/shot.png', z.namelist())
+            self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log'])
         self.assertIn('sent', rw.widgets)
 
     def test_a_file_the_server_refuses_never_asks_to_untick(self):
         self.server.plan['put'] = [413]
-        rw = self.form(pictures='game')
+        rw = self.form(game_pictures=self.game_pictures)
         self.check_error(rw, report.text('not_sent_code', 'en', code=413))
         self.assertFalse(rw.widgets['attach'].check.enabled)
 
@@ -689,8 +691,7 @@ class ErrorTest(SendCase):
         rw = self.form()
         with mock.patch.object(report, 'MAX_ZIP', 10):
             self.press_send(rw)
-        size = f'{max(0.1, os.path.getsize(rw.file) / 1_000_000):,.1f}'
-        self.assertEqual(self.status(rw), report.text('file_too_big', 'en', size=size))
+        self.assertEqual(self.status(rw), report.text('file_too_big', 'en', size='0.1'))
         self.assertEqual(self.server.requests, [])
 
     def test_expired_token_starts_over(self):
@@ -727,15 +728,6 @@ class ErrorTest(SendCase):
         self.assertIn('sent', rw.widgets)
 
 
-def png(width, height, color):
-    """PNG một màu, chỉ dùng thư viện có sẵn."""
-    def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-    rows = (b'\0' + bytes(color) * width) * height
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
-
-
 class ShotCase(SendCase):
     """Tool giả có ảnh tổng hợp: `decoded` ghi lại đúng các byte khung xem đã nhận, `done` ghi lại lời gọi shots_done."""
     SIZE = (1280, 720)
@@ -760,13 +752,9 @@ class ShotCase(SendCase):
         self.asked.append(list(ids))
         return [('drafts/1/doubts.json', json.dumps({'files': [i.rpartition('/')[2] for i in ids]}))]
 
-    def make_files(self, pictures):
-        self.assertFalse(pictures, 'ảnh gốc không bao giờ được hỏi tới')
-        return self.files(False)[:1]
-
     def shot_ctx(self, **over):
-        return dict(dict(version='1.9.1', key='draft-helper', tool='Draft Helper', make_file=self.make_files, pictures='drafts',
-                         private_pictures=True, shots_extra=self.extra,
+        return dict(dict(version='1.9.1', key='draft-helper', tool='Draft Helper', make_file=self.files,
+                         shots_extra=self.extra,
                          shots_done=lambda sent, removed: self.done.append((sent, removed))), **over)
 
     def offer(self, shots, lang='en', **over):
@@ -983,7 +971,7 @@ class OfferTest(ShotCase):
         area = (0, 0, 1366, 728)
         with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget: area)):
             press(rw.widgets['shot_picture'], '<Button-1>')
-            big = rw.viewer.big
+            big = rw.big
             self.assertEqual(self.decoded[-1][0], rw.viewer.shots[0].data)
             self.assertLessEqual(big.image.width(), 1280)
             self.assertLessEqual(big.image.height() + rw.px(40), 728)
@@ -995,10 +983,10 @@ class OfferTest(ShotCase):
     def test_a_double_click_keeps_the_large_picture_open(self):
         rw = self.offer([self.shot(1)])
         press(rw.widgets['shot_picture'], '<Button-1>')
-        big = rw.viewer.big
+        big = rw.big
         press(big, '<Button-1>')
         self.assertTrue(big.winfo_exists())
-        big.opened -= 2 * rw.viewer.CLICK_WAIT
+        big.opened -= 2 * rw.CLICK_WAIT
         press(big, '<Button-1>')
         self.assertFalse(big.winfo_exists())
         self.assertTrue(rw.win.winfo_exists())

@@ -7,10 +7,10 @@ import ctypes
 import os
 import queue
 import re
-import stat
 import sys
 import tkinter as tk
 import traceback
+from dataclasses import asdict
 from datetime import datetime
 from tkinter import messagebox, ttk
 
@@ -31,6 +31,7 @@ import error_reports
 import i18n
 import laby
 import report
+import run_records
 from usage_stats import record as record_usage
 from i18n import t
 from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
@@ -637,11 +638,13 @@ class App:
 
     def report_context(self):
         return {'tool': APP_TITLE, 'key': 'auto-labyrinth', 'version': VERSION, 'data': DATA,
-                'details': self.report_details, 'make_file': self.report_files, 'pictures': None,
+                'run_details': self.report_run, 'details': self.report_details,
+                'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
+                'make_file': self.report_files, 'game_pictures': self.report_pictures, 'theme': lambda: self.cfg.theme,
                 'busy': lambda: self.state in BUSY}
 
     def open_report(self, kind):
-        """Chỉ mở hộp xem trước chung. Nhật ký không đi kèm trừ khi người dùng chọn Tạo file."""
+        """Chỉ mở hộp xem trước chung."""
         if kind not in ('bug', 'idea'):
             return None
         return report.open_report(self.root, kind, self.report_context(), self.skin.colors, i18n.get_language())
@@ -658,32 +661,23 @@ class App:
         return [(label, self.emu.hide_devices(str(value))) for label, value in
                 (('Game client', client), ('Game window', window), ('Run state', self.state))]
 
-    @staticmethod
-    def report_files(_pictures):
-        """Tối đa ba nhật ký gần nhất và log lỗi giao diện; report.py che thông tin rồi mới ghi ZIP."""
-        runs, errors = [], []
-        try:
-            folder = os.lstat(LOGS)
-            if not stat.S_ISDIR(folder.st_mode) or getattr(folder, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-                return []
-            with os.scandir(LOGS) as entries:
-                for entry in entries:
-                    name = entry.name
-                    if name != 'app_error.log' and not re.fullmatch(r'run_[0-9]{8}_[0-9]{6}[.]log', name):
-                        continue
-                    try:
-                        info = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    if not stat.S_ISREG(info.st_mode) or (
-                        getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                    ):
-                        continue
-                    files = errors if name == 'app_error.log' else runs
-                    files.append((f'logs/{name}', entry.path, True))
-        except OSError:
-            return []
-        return sorted(runs)[-3:] + errors
+    def run_settings(self):
+        cfg = dict(asdict(self.cfg), source=self.source_var.get())
+        return report.settings_text(cfg, ('source', 'camp', 'camp_morale', 'battle_timeout_min', 'tap_delay', 'tap_offset',
+                                          'auto_restore'), {'source': ('steam', 'emulator')}).replace('\n', ', ')
+
+    def report_runs(self):
+        """Các lần chạy cho báo lỗi; gọi được ở luồng riêng (không đụng tới Tk)."""
+        return run_records.all_runs(LOGS, run_records.table_rows(read_history(limit=None)), self.state in BUSY)
+
+    def report_run(self):
+        return [(label, self.emu.hide_devices(value)) for label, value in run_records.stop_lines(self.report_runs(), VERSION)]
+
+    def report_files(self):
+        return run_records.log_files(LOGS, self.report_runs())
+
+    def report_pictures(self):
+        return run_records.pictures(LOGS, self.report_runs())
 
     def on_log(self, msg, level='info'):
         self.msgs.put(('log', msg, level))
@@ -1108,6 +1102,7 @@ class App:
         self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
                                 on_activity=lambda p: record_usage('auto-labyrinth', p),
                                 on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
+        run_records.start_log(self.bot.logfile, VERSION, [('Game', where), ('Settings', self.run_settings())])
         self.elapsed = 0.0
         self.set_state('running')
         if self.hub:

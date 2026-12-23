@@ -44,11 +44,14 @@ import io.github.maiduchung2004.arkysuite.core.draft.msToNextSecond
 import io.github.maiduchung2004.arkysuite.core.draft.withChanges
 import io.github.maiduchung2004.arkysuite.core.draft.words
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
+import io.github.maiduchung2004.arkysuite.core.feedback.ReportDetails
+import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -157,7 +160,7 @@ class DraftSession(
         watch = null
         ignoreErrors { giveBackTheCapture() }
         val end = DraftEnds.of(asked, failure, watched)
-        ignoreErrors { report(log, end) }
+        ignoreErrors { report(log, runId, end) }
         log.close()
         ignoreErrors { RunFiles.pruneRuns(service) }
         main.post {
@@ -173,9 +176,11 @@ class DraftSession(
         capture.onSlowGrab = { log.trace("[slow] capture=${it}ms") }
         capture.resetGeometry()
         log.trace(
-            "app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) tool=${tool.key} " +
+            "app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) " +
+                "utc=${ReportDetails.utcOffset(ZoneId.systemDefault(), MonotonicClock.wallMs())} tool=${tool.key} " +
                 "capture ${capture.capW}x${capture.capH} display ${capture.displayW}x${capture.displayH} density ${look.density} " +
-                "device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
+                "device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) " +
+                DraftPrefs.load(service).let { "settings rank=${it.myGrade} opponent=${it.oppGrade} rule=${it.rule} heroes=${it.owned.size}" },
         )
         DraftEnds.requireReadable(ScreenSize(capture.gameW, capture.gameH))
         val assets = DraftData.assets
@@ -238,9 +243,10 @@ class DraftSession(
         capture.pause()
     }
 
-    private fun report(log: AndroidBotLog, end: DraftEnd) {
+    private fun report(log: AndroidBotLog, runId: String, end: DraftEnd) {
         val words = end.words
         log.log(LogEvent(words.key, words.args, if (end.isError) Level.ERROR else Level.DONE, MonotonicClock.wallMs()))
+        if (end.isError) Prefs.setLastErrorStop(service, tool, RunEnd(runId, end.reason.key, MonotonicClock.wallMs()))
         val cause = end.cause
         if (end.reason == StopReason.UNEXPECTED && cause != null) {
             log.trace("stack:\n" + cause.stackTraceToString().take(LONGEST_STACK))

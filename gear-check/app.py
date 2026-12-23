@@ -208,7 +208,7 @@ class App:
         self.view = {'state': 'incomplete', 'hint': None, 'rolls': {}}
         self.ctx = {'tool': APP_TITLE, 'key': REPORT_KEY, 'version': VERSION, 'data': DATA, 'details': self.report_details,
                     'last_error': lambda: last_error, 'log_tail': log_tail, 'make_file': self.report_files,
-                    'pictures': None, 'busy': lambda: False, 'latest': report.latest_known}
+                    'theme': lambda: self.cfg['theme'], 'busy': lambda: False, 'latest': report.latest_known}
         root.title(APP_TITLE)
         root.resizable(False, False)
         if on_screen(self.cfg['pos']):
@@ -616,24 +616,24 @@ class App:
         return [('Target score', 'not set' if target is None else numfmt.number(target)),
                 ('Item', f"{item['rarity']}, level {item['level']}, +{item['enhance']}")]
 
-    def report_files(self, pictures):
+    def report_files(self):
         """File cho file báo lỗi (report.make_zip gọi ở luồng riêng: không đụng tới Tk, chỉ đọc self.cfg): settings.txt là cài
         đặt đang dùng qua report.settings_text (chỉ đúng / sai, số và lựa chọn đã biết, chữ khác thành <text>), món đồ đang
-        xem tách thành từng dòng; và logs/app_error.log (report giữ phần cuối). Tool không có ảnh: bỏ qua `pictures`."""
+        xem tách thành từng dòng; và logs/app_error.log (report giữ phần cuối)."""
         cfg = dict(self.cfg)
         item = cfg['item']
-        values = {'theme': cfg['theme'], 'topmost': cfg['topmost'], 'language': cfg['language'] or 'auto',
+        values = {'topmost': cfg['topmost'],
                   'target': 'none' if cfg['target_score'] is None else cfg['target_score'], 'level': item['level'],
                   'rarity': item['rarity'], 'enhance': item['enhance'], 'main': item['main'] or 'none'}
         for i, sub in enumerate(item['subs'], 1):
             values[f'sub{i}_stat'], values[f'sub{i}_value'] = sub['stat'] or 'none', sub['value'] or 'none'
-        known = (*PALETTES, *i18n.LANGUAGES, *score.RARITIES, *score.STATS, 'auto', 'none')
+        known = (*score.RARITIES, *score.STATS, 'none')
         os.makedirs(os.path.dirname(REPORT_SETTINGS), exist_ok=True)
         with open(REPORT_SETTINGS, 'w', encoding='utf-8') as f:
             f.write(report.settings_text(values, list(values), dict.fromkeys(values, known)) + '\n')
-        files = [('settings.txt', REPORT_SETTINGS, True)]
+        files = [('settings.txt', REPORT_SETTINGS)]
         log = os.path.join(LOGS, 'app_error.log')
-        return files + [('logs/app_error.log', log, True)] if os.path.isfile(log) else files
+        return files + [('logs/app_error.log', log)] if os.path.isfile(log) else files
 
     def close(self):
         if self.calc_job:
