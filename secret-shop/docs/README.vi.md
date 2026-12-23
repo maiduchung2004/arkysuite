@@ -131,8 +131,9 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 **Báo lỗi:** dùng nút con bọ ở góc trên bên phải ([SUPPORT.vi.md](../../docs/SUPPORT.vi.md)). Secret Shop gửi kèm cỡ cửa sổ game
 hoặc màn hình giả lập, cách tool chụp màn hình và bấm, lý do dừng của lần chạy gần nhất; file báo lỗi thêm phần tự kiểm tra, cài
 đặt, lịch sử và log của năm lần chạy gần nhất. Số serial của điện thoại thật nối qua ADB được thay bằng `<device>`. Tool luôn lưu
-ảnh quanh mỗi lần mua và refresh, cùng ngay trước lỗi, vào `logs/diag/` (5 lần chạy gần nhất); ảnh chỉ vào file báo lỗi khi bạn
-tích *Kèm ảnh chụp game*, vì ảnh có thể hiện tên trong game của bạn.
+ảnh quanh mỗi lần mua và refresh, cùng ngay trước lỗi, vào `logs/diag/` (5 lần chạy gần nhất). Ô *Kèm ảnh chụp game* được tích
+sẵn nên báo lỗi có kèm ảnh game quanh lúc tool dừng. Ảnh có thể hiện tên trong game của bạn và của người chơi khác: không muốn gửi
+ảnh thì bỏ tích.
 
 **Xoá lần chạy:** ở tab *Lịch sử*, chọn các lần chạy (Ctrl+bấm, Shift+bấm hoặc Ctrl+A; bảng hiện 200 lần mới nhất) rồi bấm **Xoá**,
 phím Delete hoặc chuột phải → **Xoá** (**Xoá N lần chạy** khi chọn nhiều); số tổng được tính lại. **Xoá tất cả** hỏi lại trước.
