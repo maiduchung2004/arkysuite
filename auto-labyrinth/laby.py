@@ -1,11 +1,11 @@
 """Auto Labyrinth - engine tự đi Labyrinth của Epic Seven (Steam và giả lập Android qua ADB).
 
-Bản phát hành đầu (SPEC_AUTO_LABYRINTH.md §0, chốt 19/12): chỉ Tirel Castle in Chaos, Area 1 (Hall of Silence), theo
+Bản phát hành đầu (specs/pc/AUTO_LABYRINTH.md §0, chốt 19/12): chỉ Tirel Castle in Chaos, Area 1 (Hall of Silence), theo
 tuyến Follow guide (routes.py), nhãn "Work in progress".
 - Bắt đầu ở màn chọn Area (Select Team) hoặc màn xếp đội (Start); đọc tên mê cung + tên Area bằng Windows OCR, sai thì
   dừng trước mọi cú bấm. Popup Auto Assign: không bấm gì, chờ người chơi tự xếp đội.
 - Trong mê cung: bật Auto, để game tự đi; chỉ ra tay ở ngã rẽ: so bộ nút hướng với bước kế của tuyến rồi bấm hướng
-  của bước đó. Bộ nút lạ = dừng. Bước nói chuyện (Aither): bấm bong bóng "..." tối đa 3 lần rồi đi tiếp.
+  của bước đó. Bộ nút lạ = dừng. Bước nói chuyện (Aither): bấm bong bóng "..." tối đa 4 lần rồi đi tiếp.
 - Trận đánh: Auto luôn bật. Cảnh truyện: Skip rồi Confirm. Skip Tutorial: bấm; popup xác nhận lạ thì dừng.
 - Hết tuyến: trận boss -> truyện -> phòng Clear Portal: bấm cổng -> Stop Exploring -> CLEAR (phải có dấu tích
   "Clear Area 1") -> MVP Confirm -> màn chọn Area thì xong.
@@ -1414,7 +1414,7 @@ class LabyrinthBot:
             if bubble is not None and not self.talk_warned:
                 self.talk_warned = True
                 if self.talk_sent:
-                    self.log(t('log_npc_no_new_talk', what=step.npc))
+                    self.log(t('log_npc_no_new_talk', what=step.npc, n=routes.TALK_TRIES))
                 else:
                     self.trace(f'{step.npc}: bubble never held still for a tap, going on')
         self.go(step, options, morale)

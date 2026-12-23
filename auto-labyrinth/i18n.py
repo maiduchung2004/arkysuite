@@ -142,8 +142,8 @@ STRINGS = {
         'vi': 'Đã vào mê cung mà lại về màn xếp đội: dừng (không bấm Start lần nữa, sẽ tốn thêm một lượt).'},
     'log_auto_on': {'en': 'Auto was off: turned it on.', 'vi': 'Auto đang tắt: đã bật.'},
     'log_npc_no_new_talk': {
-        'en': 'Tapped {what} 3 times and no talk opened: going on (maybe already talked in an earlier run).',
-        'vi': 'Bấm {what} 3 lần mà không mở hội thoại: đi tiếp (có thể đã nói chuyện ở lượt trước).'},
+        'en': 'Tapped {what} {n} times and no talk opened: going on (maybe already talked in an earlier run).',
+        'vi': 'Bấm {what} {n} lần mà không mở hội thoại: đi tiếp (có thể đã nói chuyện ở lượt trước).'},
     'obj_lbl_portal': {'en': 'the Clear Portal', 'vi': 'Clear Portal'},
     'what_clear': {'en': 'the CLEAR screen', 'vi': 'màn CLEAR'},
     'what_minimap': {'en': 'the minimap', 'vi': 'minimap'},
