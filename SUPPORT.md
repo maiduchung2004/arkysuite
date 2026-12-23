@@ -12,8 +12,9 @@ stops because of an error, the Arkysuite window also shows **Report this problem
 
 - **Report a problem**: write a short summary (required) and, if you like, what happened. **Attach the report file** is ticked:
   it adds logs, settings and device info, with your Windows user name, computer name and folders replaced by `<…>` (on PC,
-  **Show** lets you read the technical details first). Game screenshots go in only if you tick them, because they can show player
-  names.
+  **Show** lets you read the technical details first). **Add game screenshots** is ticked
+  too: these are pictures of the game around the stop, and they can show player names. Untick it to leave them out. The file for
+  GitHub never has pictures.
 - **Send feedback**: one box for your idea.
 - **Email for a reply** is optional.
 
