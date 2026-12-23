@@ -486,7 +486,6 @@
     <string name="log_battle_game_back">Đã quay lại game.</string>
     <string name="log_battle_popup_closed">Đã đóng bảng thưởng.</string>
     <string name="log_battle_bought_leif">Leif đã dùng: %1$s.</string>
-    <string name="log_battle_ready_auto_on">Đã bật AUTO trước trận.</string>
     <string name="log_battle_story_team_wait">Xếp đủ đội hình để tiếp tục.</string>
     <string name="log_battle_story_team_resumed">Đội hình đã sẵn sàng, tiếp tục.</string>
     <string name="log_battle_reconnected">Đã kết nối lại.</string>
@@ -498,7 +497,6 @@
     <string name="log_battle_stop_exploring">Đã kết thúc khám phá.</string>
     <string name="log_battle_clear_portal">Đã vào cổng ra.</string>
     <string name="log_battle_friendly_dir">Hướng đi: %1$s.</string>
-    <string name="log_battle_no_supporter">Chưa chọn người hỗ trợ.</string>
     <string name="log_battle_next_stage">Đang sang bàn kế tiếp.</string>
     <string name="log_battle_quick_off">Đã tắt Quick Battling.</string>
     <string name="log_battle_won">Số trận thắng: %1$s.</string>

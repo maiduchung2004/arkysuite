@@ -67,23 +67,6 @@ STRINGS = {
     'err_not_ready': {
         'en': 'No stage screen found (stage info with Ready, team screen with Start, or Try again).',
         'vi': 'Không thấy màn của bàn cần đánh (thông tin bàn có nút Ready, màn xếp đội có nút Start, hoặc Try again).'},
-    'err_auto_off_start': {
-        'en': 'AUTO is off on the Ready screen: turn AUTO on before starting.',
-        'vi': 'Công tắc AUTO trên màn Ready đang tắt: bật AUTO trước khi chạy.'},
-    'warn_no_supporter': {
-        'en': 'No AUTO switch on the Ready screen (no supporter): make sure AUTO is on in battle '
-              '(the tool stops if a battle runs past the time limit).',
-        'vi': 'Màn Ready không có công tắc AUTO để kiểm tra (không có supporter): hãy chắc chắn AUTO đang bật trong '
-              'trận (trận quá thời gian tối đa thì tool dừng).'},
-    'err_auto_off': {
-        'en': 'AUTO is off on the Ready screen: stopped.',
-        'vi': 'Công tắc AUTO trên màn Ready đang tắt: dừng.'},
-    'log_ready_auto_on': {
-        'en': 'AUTO was off on Ready: turned it on.',
-        'vi': 'Công tắc AUTO trên màn Ready đang tắt: đã bật lên.'},
-    'err_ready_auto_stuck': {
-        'en': 'Could not turn AUTO on on the Ready screen.',
-        'vi': 'Không bật được công tắc AUTO trên màn Ready.'},
     'log_battle_auto_on': {
         'en': 'AUTO was off in battle: turned it on.',
         'vi': 'Nút AUTO trong trận đang tắt: đã bật lên.'},

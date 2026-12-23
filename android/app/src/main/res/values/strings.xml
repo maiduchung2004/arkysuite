@@ -496,7 +496,6 @@
     <string name="log_battle_game_back">Game back in front.</string>
     <string name="log_battle_popup_closed">Closed the reward screen.</string>
     <string name="log_battle_bought_leif">Leif used: %1$s.</string>
-    <string name="log_battle_ready_auto_on">Turned on AUTO before starting.</string>
     <string name="log_battle_story_team_wait">Fill the empty team slots to continue.</string>
     <string name="log_battle_story_team_resumed">Team ready, continuing.</string>
     <string name="log_battle_reconnected">Reconnected.</string>
@@ -508,7 +507,6 @@
     <string name="log_battle_stop_exploring">Finished exploring.</string>
     <string name="log_battle_clear_portal">Entered the exit portal.</string>
     <string name="log_battle_friendly_dir">Direction: %1$s.</string>
-    <string name="log_battle_no_supporter">No supporter selected.</string>
     <string name="log_battle_next_stage">Moving to the next stage.</string>
     <string name="log_battle_quick_off">Turned off Quick Battling.</string>
     <string name="log_battle_won">Battles won: %1$s.</string>

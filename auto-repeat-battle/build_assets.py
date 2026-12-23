@@ -37,8 +37,6 @@ CROPS = {
     'ready_title': (N + 'ready_story_background_battling_cleared_960x540.png', (10, 10, 110, 45)),
     'start_btn': (N + 'ready_story_background_battling_cleared_960x540.png', (812, 477, 887, 510)),
     'start_quest_btn': (N + 'ready_start_quest_story_boss_uncleared_960x540.png', (817, 478, 913, 511)),
-    'auto_on': (N + 'ready_story_background_battling_cleared_960x540.png', (543, 394, 660, 418)),
-    'no_supporter': (N + 'ready_no_supporter_960x540.png', (563, 335, 633, 397)),
     'pe_subtitle': (N + 'purchase_energy_960x540.png', (292, 173, 672, 195)),
     'pe_leif': (N + 'purchase_energy_960x540.png', (295, 240, 354, 296)),
     'pe_stone': (N + 'purchase_energy_960x540.png', (509, 240, 568, 296)),
@@ -71,13 +69,11 @@ CROPS = {
     'dir_w': (N + 'friendly_stage_junction_4way_960x540.png', (76, 364, 114, 402)),
     'dir_e': (N + 'friendly_stage_junction_4way_960x540.png', (845, 170, 883, 208)),
     'dir_s': (N + 'friendly_stage_junction_4way_960x540.png', (845, 364, 883, 402)),
-    'no_supporter_allowed': (N + 'ready_hunt_960x540.png', (548, 361, 654, 389)),
     'inv_title': (N + 'ready_insufficient_hero_inventory_960x540.png', (365, 152, 597, 185)),
     'inv_buttons': (N + 'ready_insufficient_hero_inventory_960x540.png', (244, 348, 718, 398)),
     'conn_unlock_title': (N + 'connection_unlocked_960x540.png', (365, 131, 596, 162)),
     'conn_unlock_ok': (N + 'connection_unlocked_960x540.png', (404, 362, 556, 414)),
     'story_team_badge': (N + 'ready_story_team_960x540.png', (120, 62, 232, 86)),
-    'ready_auto_label': (N + 'ready_story_background_battling_cleared_960x540.png', (543, 394, 600, 418)),
     'battle_auto_off': (G + 'battle_auto_off_960x540.png', (829, 14, 861, 42)),
 }
 

@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 
 class BattleParityTest {
     @Test fun templatesLoad() {
-        assertEquals(45, BattleAssets.shared.t.size)
+        assertEquals(41, BattleAssets.shared.t.size)
     }
 
     @Test fun phoneScreens() {
@@ -36,8 +36,18 @@ class BattleParityTest {
             assertEquals(screen, vision.screen(frame), name)
             assertEquals(true, vision.isScreen(frame, screen), name)
             if (screen == BattleScreen.STORY_TEAM) assertEquals(true, vision.storyTeamHasEmpty(frame), name)
-            if (name == "ready_hunt") assertEquals("no_supporter", vision.autoCheck(frame), name)
         }
+    }
+
+    @Test fun readyWithoutPetIsReady() {
+        val file = File("../../auto-repeat-battle/calib/regressions/ready_start_quest_story_no_pet_960x540.png")
+        assumeTrue(file.isFile)
+        val vision = RealBattleVision(BattleAssets.shared)
+        val image = VisionFixtures.decode(file)
+        val geometry = assertNotNull(GeometryDetector.detect(image, 1.0, BattleLayout.WIDE_ANCHORS))
+        val frame = FrameNormalizer().normalize(image, geometry)
+        assertEquals(BattleScreen.READY, vision.screen(frame))
+        assertEquals(true, vision.isScreen(frame, BattleScreen.READY))
     }
 
     @Test fun nativeScreens() {
@@ -98,11 +108,6 @@ class BattleParityTest {
                 val popup = vision.energyPopup(frame)
                 assertEquals(true, popup.layoutOk && popup.leifSelected, file.name)
                 assertEquals(false, popup.copy(stoneBorder = popup.leifBorder).leifSelected, file.name)
-            }
-            if (screen == "ready") {
-                val noSupporter = file.name.startsWith("ready_hunt_") || file.name.startsWith("ready_spirit_altar_")
-                assertEquals(if (noSupporter) "no_supporter" else "on", vision.autoCheck(frame), file.name)
-                if (!noSupporter) assertEquals(false, vision.noSupporter(frame), file.name)
             }
             if (file.name.startsWith("battle_auto_")) {
                 val off = file.name.startsWith("battle_auto_off_")

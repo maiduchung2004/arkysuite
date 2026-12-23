@@ -44,7 +44,6 @@ class BattleBotTest {
         var lastTouchMs: Long? = null
         var panelRect: IntRect? = null
         var nextTapResult: TapResult = TapResult.COMPLETED
-        var autoState = "on"
         var battleAutoOff = false
         var battleAutoLooksOff: (Long) -> Boolean = { battleAutoOff }
         var storyTeamEmpty = false
@@ -78,10 +77,6 @@ class BattleBotTest {
                 BattleScreen.COVERED -> "covered"
                 else -> null
             }
-
-            override fun autoCheck(img: Img): String = autoState
-            override fun readyAutoPoint(img: Img): Pair<Int, Int>? =
-                if (autoState == "off") layout.ptR(Pair(642, 406)) else null
 
             override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? =
                 if (battleAutoLooksOff(clock.t)) layout.ptR(Pair(845, 30)) else null
@@ -460,51 +455,45 @@ class BattleBotTest {
     }
 
     @Test
-    fun autoOff_failsWhenAutoOnDisabled() {
-        val f = FakeBattle(BattleScreen.READY)
-        f.autoState = "off"
-        val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), vision = f.vision)
-        assertEquals(StopReason.BATTLE_AUTO, bot.run())
-        assertTrue(bot.failed)
-    }
-
-    private fun runWithAutoAnswers(vararg answers: String): Triple<StopReason, BattleStats, BattleBot> {
-        val f = FakeBattle(BattleScreen.READY)
-        var calls = 0
-        val vision = object : BattleVision by f.vision {
-            override fun autoCheck(img: Img): String = answers[minOf(calls++, answers.size - 1)]
-        }
-        var ticks = 0
-        f.onTick = { if (f.screen == null && ++ticks >= 3) f.screen = BattleScreen.CLEAR }
-        f.onTap = { tap ->
-            when (tap.state) {
-                BattleScreen.READY -> { f.screen = null; ticks = 0 }
-                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
-                BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
-                else -> {}
+    fun ready_isStartedWithOneTapWhateverAutoOnSays() {
+        for (autoOn in listOf(false, true)) {
+            val f = FakeBattle(BattleScreen.READY)
+            var ticks = 0
+            f.onTick = { if (f.screen == null && ++ticks >= 3) f.screen = BattleScreen.CLEAR }
+            f.onTap = { tap ->
+                when (tap.state) {
+                    BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                    BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                    BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
+                    else -> {}
+                }
             }
+            var stats = BattleStats()
+            val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = autoOn), onStats = { stats = it }, vision = f.vision)
+            assertEquals("autoOn $autoOn", StopReason.BATTLE_DONE, bot.run())
+            assertFalse(bot.failed)
+            assertEquals(1, stats.runs)
+            val tap = f.taps.single { it.state == BattleScreen.READY }
+            val start = f.layout.ptR(BattleLayout.START_BTN)
+            assertTrue("autoOn $autoOn: $tap", abs(tap.x - start.first) <= BattleLayout.TAP_OFFSET.first + 1 &&
+                abs(tap.y - start.second) <= BattleLayout.TAP_OFFSET.second + 1)
         }
-        var stats = BattleStats()
-        val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), onStats = { stats = it }, vision = vision)
-        val reason = bot.run()
-        assertTrue("autoCheck calls: $calls", calls > answers.size - 1)
-        return Triple(reason, stats, bot)
     }
 
     @Test
-    fun autoOff_fadeInRecovers_doesNotFail() {
-        val (reason, stats, bot) = runWithAutoAnswers("off", "no_supporter")
-        assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(1, stats.runs)
-        assertFalse(bot.failed)
-    }
-
-    @Test
-    fun autoOff_fadeInOnLaterReady_doesNotFail() {
-        val (reason, stats, bot) = runWithAutoAnswers("on", "off", "on")
-        assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(1, stats.runs)
-        assertFalse(bot.failed)
+    fun readyThatNeverLeaves_failsAsStuckAndTapsOnlyStart() {
+        for (autoOn in listOf(false, true)) {
+            val f = FakeBattle(BattleScreen.READY)
+            val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = autoOn), vision = f.vision)
+            assertEquals("autoOn $autoOn", StopReason.BATTLE_FAILED, bot.run())
+            assertTrue("${f.diagTags}", "stuck_ready" in f.diagTags)
+            val start = f.layout.ptR(BattleLayout.START_BTN)
+            assertEquals(BattleBot.ACT_ATTEMPTS, f.taps.size)
+            assertTrue("${f.taps}", f.taps.all {
+                abs(it.x - start.first) <= BattleLayout.TAP_OFFSET.first + 1 &&
+                    abs(it.y - start.second) <= BattleLayout.TAP_OFFSET.second + 1
+            })
+        }
     }
 
     @Test
@@ -677,16 +666,17 @@ class BattleBotTest {
     @Test
     fun waitFor_napSubtractsGrabTime_timeoutUnchanged() {
         for ((grabMs, nap) in listOf(0L to 100L, 40L to 60L, 150L to null)) {
-            val f = FakeBattle(BattleScreen.READY)
-            f.autoState = "off"
+            val f = FakeBattle(BattleScreen.ENERGY_POPUP)
             f.grabMs = grabMs
-            val bot = BattleBot(f.io, BattleSettings(runs = 1, autoOn = false), vision = f.vision)
-            val t0 = f.clock.t
-            assertEquals(StopReason.BATTLE_AUTO, bot.run())
-            val spent = f.clock.t - t0
+            var tappedAt = 0L
+            f.onTap = { tappedAt = f.clock.t }
+            val bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = false), vision = f.vision)
+            assertEquals(StopReason.BATTLE_ENERGY, bot.run())
+            assertEquals(1, f.taps.size)
+            val spent = f.clock.t - tappedAt
             if (nap == null) assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isEmpty())
             else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
-            assertTrue("grab $grabMs: $spent ms", spent >= BattleBot.AUTO_CONFIRM && spent <= BattleBot.AUTO_CONFIRM + 600)
+            assertTrue("grab $grabMs: $spent ms", spent >= 5_000L && spent <= 5_600L)
         }
     }
 

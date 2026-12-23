@@ -39,8 +39,6 @@ interface BattleVision {
     fun isScreen(img: Img, state: BattleScreen): Boolean
     fun gameVisible(img: Img): Boolean
     fun readyState(img: Img): String?
-    fun autoCheck(img: Img): String
-    fun readyAutoPoint(img: Img): Pair<Int, Int>?
     fun battleAutoOffPoint(img: Img): Pair<Int, Int>?
     fun storyTeamHasEmpty(img: Img): Boolean
     fun isEnergyPopup(img: Img): Boolean
@@ -304,11 +302,6 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return Pair(m.x + t.width / 2, m.y + t.height / 3)
     }
 
-    fun autoOn(img: Img): Boolean {
-        val l = BattleLayout.forWidth(img.width)
-        return brightMatch(img, "auto_on", l.shiftR(BattleLayout.AUTO_REGION))
-    }
-
     override fun storyTeamHasEmpty(img: Img): Boolean {
         val l = BattleLayout.forWidth(img.width)
         val r = l.shiftC(BattleLayout.STORY_TEAM_SLOTS_REGION)
@@ -327,26 +320,6 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             }
         }
         return yellow >= BattleLayout.STORY_TEAM_YELLOW_PX
-    }
-
-    fun noSupporter(img: Img): Boolean {
-        val l = BattleLayout.forWidth(img.width)
-        return brightMatch(img, "no_supporter", l.shiftR(BattleLayout.NO_SUPPORTER_REGION)) ||
-            brightMatch(img, "no_supporter_allowed", l.shiftR(BattleLayout.NO_SUPPORTER_ALLOWED_REGION))
-    }
-
-    override fun autoCheck(img: Img): String {
-        if (autoOn(img)) return "on"
-        if (readyAutoPoint(img) != null) return "off"
-        return if (noSupporter(img)) "no_supporter" else "off"
-    }
-
-    override fun readyAutoPoint(img: Img): Pair<Int, Int>? {
-        val l = BattleLayout.forWidth(img.width)
-        val (score, bright, m) = locate(img, "ready_auto_label", l.shiftR(BattleLayout.AUTO_REGION))
-        if (score < BattleLayout.SCREEN_THRESHOLD || bright <= BattleLayout.COVERED_BRIGHT) return null
-        val t = assets["ready_auto_label"]
-        return Pair(m.x + BattleLayout.READY_AUTO_DX, m.y + t.height / 2)
     }
 
     override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? {

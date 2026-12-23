@@ -22,9 +22,9 @@ class BattleAssets(val t: Map<String, Img>) {
         const val ROOT = "/battle/"
 
         val NAMES = listOf(
-            "ready_title", "start_btn", "start_quest_btn", "auto_on", "no_supporter", "no_supporter_allowed",
+            "ready_title", "start_btn", "start_quest_btn",
             "inv_title", "inv_buttons", "conn_unlock_title", "conn_unlock_ok", "story_team_badge",
-            "ready_auto_label", "battle_auto_off",
+            "battle_auto_off",
             "pe_subtitle", "pe_leif", "pe_stone", "pe_buttons",
             "clear_text", "clear_text_top", "result_confirm", "result_details", "try_again", "leave_lobby",
             "supporter_title", "select_team", "tap_close", "stage_ready", "stage_view_story", "stage_icons",

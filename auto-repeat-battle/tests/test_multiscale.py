@@ -1,5 +1,5 @@
 """Cùng một màn hình chụp gốc ở 15 cỡ (calib/epic_seven_1.0.1053: 5 cỡ 16:9, 6 cỡ máy tính bảng, 4 cỡ điện thoại rộng),
-thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình, màn Ready (ready_state, công tắc AUTO), popup mua
+thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình, màn Ready (ready_state), popup mua
 Energy (bố cục, ô Leif đang chọn), điểm nút Skip / "Tap to close." (lệch nhau tối đa 2px sau khi quy về neo). Thêm các
 kiểm tra an toàn điểm bấm trên cả 15 cỡ và kiểm tra quy đổi tọa độ _to_device của EmuWindow.
 Không có ảnh gốc (calib/ không công khai) thì bỏ qua.
@@ -90,7 +90,7 @@ def decisions(v, img):
     fd = v.friendly_dir(img) if screen == 'friendly_dir' else None
     sp = v.skip_point(img)
     tc = v.tap_close_point(img)
-    d = {'screen': screen, 'ready_state': v.ready_state(img), 'auto_check': v.auto_check(img),
+    d = {'screen': screen, 'ready_state': v.ready_state(img),
          'energy_popup': v.is_energy_popup(img),
          'skip_point': (sp[0] - dx_r, sp[1]) if sp else None,
          'tap_close_point': (tc[0] - dx_c, tc[1]) if tc else None,
@@ -180,8 +180,16 @@ def main():
             if expected == 'story_team':
                 ok = ok and vision.story_team_has_empty(frame)
             if name == 'ready_hunt':
-                ok = ok and vision.auto_check(frame) == 'no_supporter'
+                ok = ok and vision.ready_state(frame) == 'ready'
             results.append((f'{name}_2400x1080 (điện thoại) -> màn {expected}', ok, str(screen)))
+    no_pet = os.path.join(arb.ROOT, 'calib', 'regressions', 'ready_start_quest_story_no_pet_960x540.png')
+    if os.path.isfile(no_pet):
+        frame, vision = arb.load_frame(no_pet), arb.Vision()
+        got = vision.screen(frame), vision.ready_state(frame)
+        results.append(('ready_start_quest_story_no_pet -> màn ready, ready_state ready',
+                        got == ('ready', 'ready') and vision.is_screen(frame, 'ready'), str(got)))
+    else:
+        print('  (bỏ qua: không có ảnh ready_start_quest_story_no_pet)')
     paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')
@@ -196,10 +204,7 @@ def main():
         d = ds[0]
         ok = sizes and d['screen'] == want and same(ds)
         if want == 'ready':
-            want_auto = 'no_supporter' if name in ('ready_hunt', 'ready_spirit_altar') else 'on'
-            ok = ok and d['ready_state'] == 'ready' and d['auto_check'] == want_auto
-        if name == 'ready_story_background_battling_cleared':
-            ok = ok and all(not v.no_supporter(im) for im in frames)
+            ok = ok and d['ready_state'] == 'ready'
         if want == 'energy_popup':
             ok = ok and d['ready_state'] != 'ready' and d['energy'] == (True, True, True, False)
         if want == 'skip':

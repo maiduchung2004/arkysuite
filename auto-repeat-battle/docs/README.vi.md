@@ -17,7 +17,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
    [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)).
 2. Chọn **Lặp một bàn** (đánh lại cùng một bàn) hoặc **Cốt truyện** (đánh xong tự chuyển sang bàn tiếp theo, tự bỏ qua cảnh truyện
    và đóng popup *Story Clear*).
-3. Mở bàn cần đánh: màn thông tin bàn (nút **Ready**), màn xếp đội (nút **Start** / **Start Quest**, đã bật **AUTO**, hoặc bật *Luôn bật AUTO*) hoặc màn **Try again**.
+3. Mở bàn cần đánh: màn thông tin bàn (nút **Ready**), màn xếp đội (nút **Start** / **Start Quest**) hoặc màn **Try again**. Nút **AUTO** trong trận phải được bật sẵn, hoặc bật *Luôn bật AUTO*.
 4. Nhập số trận / số bàn (để trống = chạy vô hạn). Tuỳ chọn giới hạn: **Mua năng lượng bằng Leif** (kèm **Leif tối đa**: mặc định 1, để trống = vô hạn), **Dừng sau (phút)** và **Một trận tối đa (phút)** (để trống = không giới hạn).
 5. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
 
@@ -30,7 +30,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | Cài đặt | Nghĩa |
 |---|---|
 | Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; rồi Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* và *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có) |
-| *Chế độ:* Luôn bật AUTO | Tự bật **AUTO** ở màn xếp đội và trong trận. Mặc định tắt: **AUTO** phải được bật sẵn |
+| *Chế độ:* Luôn bật AUTO | Tự bật lại nút **AUTO** trong trận khi nút đang tắt. Mặc định tắt: **AUTO** trong trận phải được bật sẵn. Công tắc AUTO dưới Supporter ở màn xếp đội được giữ nguyên như bạn đặt |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Cửa sổ game *(Steam)* | Không có ô chọn cỡ: **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (nhỏ nhất 960 × 540) |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
