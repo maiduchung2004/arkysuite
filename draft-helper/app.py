@@ -60,6 +60,7 @@ import i18n
 import mask
 import record
 import report
+import run_records
 import screens
 import stove
 import support
@@ -113,7 +114,7 @@ HELP = (('col_picked', 'tip_col_picked'), ('col_banned', 'tip_col_banned'), ('co
         ('col_threat', 'tip_col_threat'), ('replies_title', 'tip_col_replies'), ('final_ban', 'tip_col_win_after'),
         ('prepare_title', 'help_prepare_text'), ('win_chance', 'tip_win'), ('help_first', 'tip_first_rate'), ('help_details', 'help_details_text'),
         ('help_source', 'help_source_text'))
-REPORT_SETTINGS = ('theme', 'topmost', 'compact', 'auto_compact', 'sound', 'auto_update', 'players', 'language', 'ask_pictures')
+REPORT_SETTINGS = ('topmost', 'compact', 'auto_compact', 'auto_update', 'players', 'ask_pictures')
 NEXT_AFTER = 180.0
 SAME_TURN = 60.0
 HELP_W, HELP_GAP = 470, 28
@@ -460,7 +461,7 @@ class App:
         self.report_ctx = {'tool': APP_TITLE, 'key': 'draft-helper', 'version': VERSION,
                            'data': os.path.dirname(os.path.abspath(settings)), 'details': self.report_details,
                            'last_error': lambda: _last_error, 'log_tail': lambda: '\n'.join(self.notes),
-                           'make_file': self.report_files, 'pictures': 'drafts', 'private_pictures': True,
+                           'make_file': self.report_files, 'theme': lambda: self.cfg['theme'],
                            'load_shots': self.recorded_shots, 'shots_extra': self.shots_extra, 'shots_done': self.shots_done,
                            'busy': lambda: self.live is not None, 'latest': report.latest_known, 'names': self.report_names}
         root.title(APP_TITLE)
@@ -1977,7 +1978,7 @@ class App:
                 continue
             no = numbers.setdefault(picture.folder, len(numbers) + 1)
             shots.append(report.Shot((picture.folder, picture.file, no), self.picture_label(picture), f'drafts/{no}/{picture.file}', data,
-                                     doubts.as_png))
+                                     run_records.as_png))
             if len(shots) == limit:
                 break
         return shots
@@ -2196,14 +2197,14 @@ class App:
             pass
         return [str(x) for x in (account.get('name'), account.get('no'), typed, found) if x]
 
-    def report_files(self, pictures):
+    def report_files(self):
         """Phần file của báo lỗi (report.make_zip gọi ở luồng riêng: không đụng tới Tk): cuối logs/app_error.log và các cài đặt trong
         REPORT_SETTINGS (report.settings_text). Ảnh draft không bao giờ đi đường này, chỉ qua recorded_shots và dòng hỏi gửi ảnh."""
         cfg = {k: v for k, v in dict(self.cfg).items() if v is not None}
         path = os.path.join(tempfile.gettempdir(), 'Arkysuite-draft-helper-settings.txt')
         with open(path, 'w', encoding='utf-8') as f:
-            f.write(report.settings_text(cfg, REPORT_SETTINGS, {'theme': list(PALETTES), 'language': list(i18n.LANGUAGES)}) + '\n')
-        return [('logs/app_error.log', os.path.join(LOGS, 'app_error.log'), True), ('settings.txt', path, True)]
+            f.write(report.settings_text(cfg, REPORT_SETTINGS) + '\n')
+        return [('logs/app_error.log', os.path.join(LOGS, 'app_error.log')), ('settings.txt', path)]
 
     def close(self):
         """Trả về False nếu người dùng chọn không đóng."""

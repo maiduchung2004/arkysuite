@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +21,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,11 +38,11 @@ import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackSender
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 
 internal class ReportDialog(
     private val a: Activity,
     private val saveAs: (File) -> Unit,
-    private val prefillError: String? = null,
     private val initialState: State? = null,
     private val onClosed: () -> Unit = {},
 ) {
@@ -51,9 +53,8 @@ internal class ReportDialog(
         val idea: String = "",
         val contact: String = "",
         val attach: Boolean = true,
-        val pictures: Boolean = false,
+        val pictures: Boolean = true,
         val detailsOpen: Boolean = false,
-        val prefillError: String? = null,
         val sentId: String? = null,
         val sentWithoutFile: Boolean = false,
         val deliveryKey: String? = null,
@@ -68,7 +69,6 @@ internal class ReportDialog(
             putBoolean(KEY_ATTACH, attach)
             putBoolean(KEY_PICTURES, pictures)
             putBoolean(KEY_DETAILS_OPEN, detailsOpen)
-            prefillError?.let { putString(KEY_PREFILL, it) }
             sentId?.let { putString(KEY_SENT_ID, it) }
             putBoolean(KEY_SENT_WITHOUT_FILE, sentWithoutFile)
             deliveryKey?.let { putString(KEY_DELIVERY, it) }
@@ -84,7 +84,6 @@ internal class ReportDialog(
             private const val KEY_ATTACH = "attach"
             private const val KEY_PICTURES = "pictures"
             private const val KEY_DETAILS_OPEN = "details_open"
-            private const val KEY_PREFILL = "prefill"
             private const val KEY_SENT_ID = "sent_id"
             private const val KEY_SENT_WITHOUT_FILE = "sent_without_file"
             private const val KEY_DELIVERY = "delivery"
@@ -97,9 +96,8 @@ internal class ReportDialog(
                 idea = b.getString(KEY_IDEA, ""),
                 contact = b.getString(KEY_CONTACT, ""),
                 attach = b.getBoolean(KEY_ATTACH, true),
-                pictures = b.getBoolean(KEY_PICTURES, false),
+                pictures = b.getBoolean(KEY_PICTURES, true),
                 detailsOpen = b.getBoolean(KEY_DETAILS_OPEN, false),
-                prefillError = b.getString(KEY_PREFILL),
                 sentId = b.getString(KEY_SENT_ID),
                 sentWithoutFile = b.getBoolean(KEY_SENT_WITHOUT_FILE, false),
                 deliveryKey = b.getString(KEY_DELIVERY),
@@ -117,12 +115,12 @@ internal class ReportDialog(
         var result: FeedbackSender.Result? = null
         var onChange: (() -> Unit)? = null
 
-        fun start(report: FeedbackCore.Report, makeFile: (() -> File?)?) {
+        fun start(report: () -> FeedbackCore.Report, makeFile: (() -> File?)?) {
             sending = true
             percent = null
             result = null
             executor.execute {
-                val outcome = sender.send(report, makeFile) { pct -> update { percent = pct } }
+                val outcome = sender.send(report(), makeFile) { pct -> update { percent = pct } }
                 update {
                     sending = false
                     result = outcome
@@ -188,7 +186,6 @@ internal class ReportDialog(
         typeface = Typeface.MONOSPACE
         setTextColor(Ui.color(a, R.color.arky_fg))
         setTextIsSelectable(true)
-        text = buildBaseDetails()
         val pad = Ui.dp(a, 10f)
         setPadding(pad, pad, pad, pad)
         background = GradientDrawable().apply {
@@ -199,14 +196,31 @@ internal class ReportDialog(
         visibility = if (detailsOpen) View.VISIBLE else View.GONE
     }
     private val hasPictures = Prefs.tool(a) != Tool.DRAFT_HELPER
+    private val data = loadData()
     private val pictures = MaterialCheckBox(a).apply {
         setText(R.string.opt_add_game_screenshots)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(Ui.color(a, R.color.arky_fg))
-        isChecked = hasPictures && initialState?.pictures == true
+        isChecked = hasPictures && initialState?.pictures != false
         visibility = if (hasPictures) View.VISIBLE else View.GONE
-        minHeight = Ui.dp(a, 44f)
+        minHeight = Ui.dp(a, 48f)
     }
+    private val stopPicture = ImageView(a).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = a.getString(R.string.cd_screen_when_stopped_enlarge)
+        clipToOutline = true
+        background = GradientDrawable().apply {
+            cornerRadius = Ui.dp(a, 8f).toFloat()
+            setColor(Ui.color(a, R.color.arky_bg))
+        }
+        foreground = GradientDrawable().apply {
+            cornerRadius = Ui.dp(a, 8f).toFloat()
+            setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_border))
+        }
+    }
+    private val stopPictureNote = Ui.note(a, "").apply { setPadding(0, 0, 0, 0) }
+    private val stopPictureBox = vertical().apply { visibility = View.GONE }
+    private var enlargedDlg: AlertDialog? = null
     private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)
     private val ideaErr = errorLine()
     private val contact = field(multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
@@ -247,7 +261,6 @@ internal class ReportDialog(
             attach = attach.isChecked,
             pictures = pictures.isChecked,
             detailsOpen = detailsOpen,
-            prefillError = prefillError,
             deliveryKey = delivery?.key,
             accepted = delivery?.sender?.accepted,
         )
@@ -327,7 +340,14 @@ internal class ReportDialog(
             bottomMargin = Ui.dp(a, 4f)
         })
         bugPart.addView(pictures, Ui.matchWrap())
+        stopPictureBox.addView(stopPicture)
+        stopPictureBox.addView(stopPictureNote, Ui.matchWrap(Ui.dp(a, 4f)))
+        bugPart.addView(stopPictureBox, Ui.matchWrap().apply {
+            marginStart = Ui.dp(a, 32f)
+            bottomMargin = Ui.dp(a, 8f)
+        })
         attach.setOnCheckedChangeListener { _, _ -> updateControls() }
+        pictures.setOnCheckedChangeListener { _, _ -> updateControls() }
         col.addView(bugPart, Ui.matchWrap())
 
         ideaPart.addView(Ui.note(a, a.getString(R.string.intro_ideas_welcome)).apply { setPadding(0, 0, 0, 0) },
@@ -425,8 +445,44 @@ internal class ReportDialog(
         (e.background as Ui.FieldBox).error = msg != null
     }
 
-    private fun buildBaseDetails(): String =
-        BugReport.deviceInfo(a) + (prefillError?.takeIf { it.isNotBlank() }?.let { "\nLast error: $it" } ?: "")
+    private fun loadData(): FutureTask<ReportData> {
+        val app = a.applicationContext
+        val tool = Prefs.tool(a)
+        val draftLines = if (hasPictures) emptyList() else DraftData.reportDetails(a).lines()
+        val screenWidth = a.resources.displayMetrics.widthPixels
+        val task = FutureTask { ReportData.load(app, tool, draftLines, screenWidth) }
+        Thread({
+            task.run()
+            val loaded = runCatching { task.get() }.getOrNull() ?: return@Thread
+            mainThread.post { if (!closed) showData(loaded) }
+        }, "arkysuite-report").apply { isDaemon = true }.start()
+        return task
+    }
+
+    private fun showData(loaded: ReportData) {
+        detailsBox.text = loaded.details
+        val picture = loaded.preview?.takeIf { hasPictures } ?: return
+        val height = Ui.dp(a, PREVIEW_HEIGHT_DP)
+        val width = (height * picture.width / picture.height).coerceIn(Ui.dp(a, 48f), Ui.dp(a, PREVIEW_MAX_WIDTH_DP))
+        stopPicture.layoutParams = LinearLayout.LayoutParams(width, height)
+        stopPicture.setImageBitmap(picture)
+        stopPicture.setOnClickListener { enlarge(picture) }
+        stopPictureNote.text = a.getString(R.string.note_screen_when_stopped, loaded.pictures.size)
+        updateControls()
+    }
+
+    private fun enlarge(picture: Bitmap) {
+        val pad = Ui.dp(a, 16f)
+        val image = ImageView(a).apply {
+            adjustViewBounds = true
+            setImageBitmap(picture)
+            contentDescription = a.getString(R.string.cd_screen_when_stopped)
+            setPadding(pad, pad, pad, 0)
+        }
+        enlargedDlg = AlertDialog.Builder(a).setView(image).setPositiveButton(R.string.btn_close, null).show().apply {
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
 
     private fun toggleDetails() {
         detailsOpen = !detailsOpen
@@ -471,6 +527,8 @@ internal class ReportDialog(
         }
         attach.isEnabled = free
         pictures.isEnabled = attach.isEnabled && attach.isChecked
+        val isPictureSent = attach.isChecked && pictures.isChecked && initialState?.accepted == null
+        stopPictureBox.visibility = if (isPictureSent && stopPicture.drawable != null) View.VISIBLE else View.GONE
         if (!sending) attachNote.setText(if (fixed) R.string.note_text_received_file_fixed else R.string.note_diag_contents)
     }
 
@@ -515,13 +573,19 @@ internal class ReportDialog(
             contact = contact.text.toString(),
             tool = FeedbackCore.toolName(Prefs.tool(a).key),
             version = BuildConfig.VERSION_NAME,
-            details = buildBaseDetails(),
+            details = "",
         )
-        val runId = BugReport.runId(a)
         val app = a.applicationContext
-        d.start(report, if (!withFile) null else {
-            { Screens.zipRunBlocking(app, runId, withPictures, FeedbackCore.FILE_MAX).getOrThrow() }
-        })
+        val loading = data
+        d.start(
+            report = { report.copy(details = runCatching { loading.get().details }.getOrDefault("")) },
+            makeFile = if (!withFile) null else {
+                {
+                    val loaded = loading.get()
+                    Screens.zipReportBlocking(app, loaded.runIds, if (withPictures) loaded.pictures else emptyList()).getOrThrow()
+                }
+            },
+        )
         watch(d)
     }
 
@@ -577,9 +641,8 @@ internal class ReportDialog(
 
     private fun openGithub() {
         val k = kind
-        val pics = k == Kind.BUG && attach.isChecked && pictures.isChecked
         dlg?.dismiss()
-        if (k == Kind.BUG) BugReport.github(a, saveAs, includePictures = pics) else BugReport.openIdea(a)
+        if (k == Kind.BUG) BugReport.github(a, saveAs) else BugReport.openIdea(a)
     }
 
     private fun close(notify: Boolean) {
@@ -589,12 +652,15 @@ internal class ReportDialog(
         if (notify || a.isFinishing) delivery?.sender?.cancel() else keptDelivery = delivery
         delivery = null
         (a as? LifecycleOwner)?.lifecycle?.removeObserver(lifecycleWatch)
+        if (enlargedDlg?.isShowing == true) enlargedDlg?.dismiss()
         if (dlg?.isShowing == true) dlg?.dismiss()
         if (sentDlg?.isShowing == true) sentDlg?.dismiss()
         if (notify) onClosed()
     }
 
     private companion object {
+        const val PREVIEW_HEIGHT_DP = 80f
+        const val PREVIEW_MAX_WIDTH_DP = 200f
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "arkysuite-feedback").apply { isDaemon = true } }
         val mainThread = Handler(Looper.getMainLooper())
         var keptDelivery: Delivery? = null

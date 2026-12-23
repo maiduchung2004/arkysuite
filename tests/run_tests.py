@@ -1127,10 +1127,11 @@ class HubTest(unittest.TestCase):
                                                                                        hub.PALETTES['dark']))
             self.assertIn('old_version', rw.widgets)
             for line in ('Secret Shop: not open', 'Auto Repeat Battle: not open', 'Draft Helper: not open', 'Gear Check: not open',
-                         "Artena's Idle Forge: not open", 'Last error: none'):
+                         "Artena's Idle Forge: not open"):
                 self.assertIn('\n' + line, rw.details)
-            self.assertEqual(rw.ctx['make_file'](False), [('logs/' + n, os.path.join(hub.LOGS, n), True)
-                                                          for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
+            self.assertNotIn('Last error', rw.details)
+            self.assertEqual(rw.ctx['make_file'](), [('logs/' + n, os.path.join(hub.LOGS, n))
+                                                     for n in ('secret-shop.log', 'secret-shop.prev.log', 'hub.log')])
             rw.github()
             self.wait(lambda: rw.file is not None and rw.file_job is None, what='file báo lỗi')
             self.assertEqual(os.path.dirname(rw.file), os.path.join(self.tmp, 'reports', 'github'))
@@ -1139,7 +1140,7 @@ class HubTest(unittest.TestCase):
                                                         'logs/secret-shop.prev.log'])
             self.assertTrue(got.opened[-1].startswith(f'{report.ISSUE_URL}?template=bug.yml&title=%5BSecret%20Shop%5D%20'
                                                       f'&tool=Secret%20Shop&version={hub.VERSION}&env='), got.opened[-1])
-            self.assertTrue(got.copied[-1].startswith(rw.details))
+            self.assertTrue(got.copied[-1].startswith(report.intro_line(rw.ctx) + '\n' + rw.details))
             self.assertIn('\nLast log lines:\nsecret-shop.log line', got.copied[-1])
             self.assertEqual(got.revealed[-1], rw.file)
             rw.close()
@@ -1279,7 +1280,7 @@ class HubTest(unittest.TestCase):
             self.assertIn('\nLast error: Traceback (most recent call last):\n', rw.details)
             self.assertIn("KeyError: 'missing'", rw.details)
             self.assertIn('\nSecret Shop: not open', rw.details)
-            self.assertEqual([arc for arc, _, _ in rw.ctx['make_file'](False)], ['logs/hub.log'])
+            self.assertEqual([arc for arc, _ in rw.ctx['make_file']()], ['logs/hub.log'])
             h.root.after(300, rw.close)
             start = time.time()
             try:
@@ -1746,18 +1747,21 @@ def load_tests(loader, tests, pattern):
     tới máy chủ giả cục bộ), tests/test_guards.py (chốt chặn cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android,
     độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py), tests/test_ui_style.py
     (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện), tests/test_error_reports.py
-    (gửi lỗi tự động, shared/error_reports.py) và tests/test_notices.py (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
+    (gửi lỗi tự động, shared/error_reports.py), tests/test_run_records.py (lần chạy, log và ảnh của báo lỗi,
+    shared/run_records.py) và tests/test_notices.py (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
     import test_base_layout
     import test_error_reports
     import test_guards
     import test_notices
     import test_report
     import test_report_send
+    import test_run_records
     import test_theme
     import test_ui_style
     import test_usage_stats
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_report_send))
+    tests.addTests(loader.loadTestsFromModule(test_run_records))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
     tests.addTests(loader.loadTestsFromModule(test_ui_style))

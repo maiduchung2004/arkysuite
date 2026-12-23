@@ -226,7 +226,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, closeDrawerOnBack)
         savedInstanceState?.getBundle(STATE_REPORT_DIALOG)?.let { b ->
             val st = ReportDialog.State.fromBundle(b)
-            showReportDialog(prefillError = st.prefillError, initialState = st)
+            showReportDialog(st)
         }
         checkUpdates(manual = false)
         ErrorReports.sendQueued(this)
@@ -706,12 +706,12 @@ class MainActivity : AppCompatActivity() {
     private var errorPrompt: AlertDialog? = null
     private var activeReport: ReportDialog? = null
 
-    private fun showReportDialog(prefillError: String? = null, initialState: ReportDialog.State? = null) {
+    private fun showReportDialog(initialState: ReportDialog.State? = null) {
         lateinit var ref: ReportDialog
         ref = BugReport.show(this, saveAs = { zip ->
             pendingZip = zip
             runCatching { saveZipLauncher.launch(zip.name) }.onFailure { pendingZip = null; BugReport.openIssue(this) }
-        }, prefillError = prefillError, initialState = initialState, onClosed = {
+        }, initialState = initialState, onClosed = {
             if (activeReport === ref) activeReport = null
         })
         activeReport = ref
@@ -739,7 +739,7 @@ class MainActivity : AppCompatActivity() {
             .setView(box)
             .setPositiveButton(R.string.btn_report_problem) { _, _ ->
                 if (mute.isChecked) Prefs.muteErrorPromptToday(this, tool)
-                showReportDialog(prefillError = err)
+                showReportDialog()
             }
             .setNegativeButton(R.string.btn_close) { _, _ ->
                 if (mute.isChecked) Prefs.muteErrorPromptToday(this, tool)

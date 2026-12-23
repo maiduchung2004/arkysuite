@@ -104,7 +104,10 @@ class SendErrorsScreenTest {
             .substringBefore("} finally {")
         assertTrue(caught.indexOf("stackTraceToString()") in 0 until caught.indexOf("ErrorReports.report(this, tool, e)"))
         for (tool in listOf("SECRET_SHOP", "IDLE_FORGE", "REPEAT_BATTLE")) {
-            assertTrue("onError = { ErrorReports.report(this, Tool.$tool, it) }" in service, tool)
+            assertTrue("onError = { onBotError(Tool.$tool, io.log, it) }" in service, tool)
         }
+        val fromBot = service.substringAfter("private fun onBotError(").substringBefore("\n    }\n")
+        assertTrue(fromBot.indexOf("stackTraceToString()") in
+            0 until fromBot.indexOf("if (tool != Tool.LABYRINTH) ErrorReports.report(this, tool, error)"))
     }
 }

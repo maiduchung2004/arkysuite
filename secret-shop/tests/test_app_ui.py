@@ -21,7 +21,7 @@ from ui_style import COL_GAP
 class FakeBot:
     """Thay ShopBot: không chụp / bấm gì vào game."""
     def __init__(self, window, limits, targets, **kw):
-        self.kw = kw
+        self.kw, self.logfile = kw, os.path.join(e7bot.DATA, 'header.log')
         self.stats = e7bot.Stats()
         self.failed = False
         self.thread = None
@@ -341,6 +341,11 @@ def main():
 
         a.tap_delay_var.set(True)
         a.start()
+        with open(a.bot.logfile, encoding='utf-8') as f:
+            header = f.readline()
+        results.append(('Bắt đầu: dòng đầu của log có phiên bản, múi giờ, game và mọi cài đặt của lần chạy',
+                        all(s in header for s in (f'Arkysuite {app.VERSION} | Time zone: UTC', ' | Game: ', 'source: ', 'targets.mystic: ',
+                                                  'limits.max_refreshes: ', 'tap_offset: ')), header.strip()))
         pump(a.root)
         saved = json.load(open(app.SETTINGS, encoding='utf-8'))
         results.append(('bấm Bắt đầu -> tự lưu cài đặt (gồm tuỳ chọn mới)',

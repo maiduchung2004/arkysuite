@@ -25,8 +25,12 @@ class ReportScreenTest {
             "Bạn đang làm gì, tool làm gì khác với mong đợi"),
         "label_your_feedback" to ("Your feedback" to "Góp ý của bạn"),
         "opt_attach_report_file" to ("Attach the report file" to "Gửi kèm file báo lỗi"),
-        "opt_add_game_screenshots" to ("Add game screenshots (they show player names)" to
-            "Kèm ảnh chụp game (có tên người chơi)"),
+        "opt_add_game_screenshots" to ("Add game screenshots" to "Kèm ảnh chụp game"),
+        "note_screen_when_stopped" to ("The screen when the tool stopped. Pictures sent: %1\$d." to
+            "Màn hình lúc tool dừng. Số ảnh sẽ gửi: %1\$d."),
+        "cd_screen_when_stopped" to ("The screen when the tool stopped" to "Màn hình lúc tool dừng"),
+        "cd_screen_when_stopped_enlarge" to ("The screen when the tool stopped. Tap to enlarge" to
+            "Màn hình lúc tool dừng. Chạm để xem lớn"),
         "opt_dont_ask_today" to ("Don\\'t ask again today" to "Không hỏi lại trong hôm nay"),
         "btn_report_problem" to ("Report" to "Báo lỗi"),
         "label_email_for_reply" to ("Email for a reply (optional)" to "Email để tác giả trả lời (không bắt buộc)"),
@@ -118,7 +122,7 @@ class ReportScreenTest {
         assertTrue("R.string.err_file_could_not_be_created, FeedbackCore.fileErrorText(error)" in report)
         assertFalse("zipRunAsync" in report, "zipRunAsync hides why the file could not be created")
         val dialog = File(src, "ReportDialog.kt").readText()
-        assertTrue("FeedbackCore.FILE_MAX).getOrThrow()" in dialog)
+        assertTrue("if (withPictures) loaded.pictures else emptyList()).getOrThrow()" in dialog)
         assertFalse("File error" in dialog)
     }
 
@@ -130,6 +134,42 @@ class ReportScreenTest {
         assertTrue("pictures.isEnabled = attach.isEnabled && attach.isChecked" in dialog)
         assertEquals(1, Regex("""attach\.isEnabled = """).findAll(dialog).count())
         assertEquals(1, Regex("""pictures\.isEnabled = """).findAll(dialog).count())
+    }
+
+    @Test
+    fun picturesAreTickedAtFirstAndARestoredChoiceIsKept() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("val pictures: Boolean = true," in dialog)
+        assertTrue("pictures = b.getBoolean(KEY_PICTURES, true)" in dialog && "putBoolean(KEY_PICTURES, pictures)" in dialog)
+        assertTrue("isChecked = hasPictures && initialState?.pictures != false" in dialog)
+        val switch = dialog.substringAfter("private fun setKind(").substringBefore("\n    }\n")
+        assertFalse("pictures" in switch, "switching the kind must keep the box as it is")
+    }
+
+    @Test
+    fun theShownPictureAndNumberAreTheOnesInTheFile() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        assertTrue("getString(R.string.note_screen_when_stopped, loaded.pictures.size)" in dialog)
+        assertTrue("val picture = loaded.preview?.takeIf { hasPictures } ?: return" in dialog)
+        assertTrue("val isPictureSent = attach.isChecked && pictures.isChecked && initialState?.accepted == null" in dialog)
+        val data = File(src, "ReportData.kt").readText()
+        assertTrue("ReportPictures.choose(" in data)
+        assertTrue("if (preview == null) emptyList() else pictures" in data, "a picture nobody can see must not be sent")
+    }
+
+    @Test
+    fun thePublicFileNeverHasPictures() {
+        val github = File(src, "BugReport.kt").readText().substringAfter("internal fun github(").substringBefore("fun saveTo(")
+        assertTrue("Screens.zipReportBlocking(app, ReportData.runs(app, tool).sent, emptyList())" in github)
+    }
+
+    @Test
+    fun everyRunSaysItsVersionAndSettingsFirst() {
+        val session = File(src, "OverlayService.kt").readText().substringAfter("private fun runToolSession(")
+        assertTrue(session.indexOf("traceRun(log, tool, settingsTrace)") in 0 until session.indexOf("throw StopEarly()"))
+        val header = session.substringAfter("private fun traceRun(").substringBefore("\n    }\n")
+        for (part in listOf("app=", "utc=", "display ", "dpi ", "device ", "settings \$settingsTrace")) assertTrue(part in header, part)
+        assertTrue("Prefs.setLastErrorStop(this, tool, RunEnd(runId, reason.key" in session)
     }
 
     @Test

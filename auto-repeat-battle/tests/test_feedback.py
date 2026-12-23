@@ -4,6 +4,7 @@ mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ng
 chạy không giới hạn số trận / phút: trống), dòng dưới nó để trống lúc chưa chạy (19/12); công tắc chỉ còn ở tuỳ
 chọn có tác dụng ngay ("Thanh theo dõi nhỏ khi chạy"), tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích. Bot giả, phím
 tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
+import os
 import sys
 import types
 
@@ -19,7 +20,7 @@ app = _common.setup_app()
 class FakeBot:
     """Đủ thuộc tính cho App.render / pump; không chạy luồng nào."""
     def __init__(self, cfg):
-        self.cfg = cfg
+        self.cfg, self.logfile = cfg, os.devnull
         self.waiting = self.paused = self._pause = False
         self.runs_done = self.leif_used = 0
         self.result = None

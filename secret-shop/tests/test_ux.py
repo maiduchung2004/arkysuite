@@ -16,6 +16,8 @@ import ui_style
 
 
 class FakeBot:
+    logfile = os.devnull
+
     def __init__(self, *a, **k):
         self.stats, self.failed, self.thread, self.pause_requested = e7bot.Stats(), False, None, False
 

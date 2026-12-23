@@ -1,0 +1,215 @@
+"""Các lần chạy của một tool cho báo lỗi: chọn lần chạy cần báo, dòng thông tin của lần đó, log và ảnh gửi kèm."""
+import glob
+import os
+import re
+import time
+from datetime import datetime, timedelta
+
+import report
+
+LOG_NAME = re.compile(r'run_(\d{8}_\d{6})\.log')
+PICTURE_TIME = re.compile(r'(\d{8}_\d{6})(?!\d)')
+ID_FORMAT, HISTORY_FORMAT = '%Y%m%d_%H%M%S', '%Y-%m-%d %H:%M:%S'
+FIELD_SEPARATOR = ' | '
+APP_FIELD = 'Arkysuite '
+NEWEST_RUNS = 3
+ERROR_DAYS = 7
+START_GAP = timedelta(seconds=60)
+PICTURE_DELAY = timedelta(seconds=90)
+MAX_PICTURES, MAX_PICTURE_BYTES = 12, 3_000_000
+SMALL_JPEG = 400_000
+SEND_WIDTH = 1920
+
+
+class Run:
+    def __init__(self, started, log=None, reason='', failed=False, seconds=None):
+        self.started, self.log, self.reason, self.failed, self.seconds = started, log, reason, failed, seconds
+
+    @property
+    def id(self):
+        return LOG_NAME.fullmatch(os.path.basename(self.log)).group(1) if self.log else f'{self.started:{ID_FORMAT}}'
+
+    @property
+    def ended(self):
+        if self.seconds is None and self.log:
+            try:
+                return max(self.started, datetime.fromtimestamp(os.path.getmtime(self.log)))
+            except OSError:
+                pass
+        return self.started + timedelta(seconds=self.seconds or 0)
+
+    def header(self):
+        """{nhãn: giá trị} ở dòng đầu của log; {} khi log mất hoặc do bản cũ ghi."""
+        try:
+            with open(self.log or '', encoding='utf-8') as f:
+                fields = f.readline(8000).rstrip('\n').split(FIELD_SEPARATOR)
+        except (OSError, UnicodeDecodeError):
+            return {}
+        if not fields[0].startswith(APP_FIELD):
+            return {}
+        return dict([('Version', fields[0][len(APP_FIELD):])] + [f.split(': ', 1) for f in fields[1:] if ': ' in f])
+
+
+def utc_offset():
+    zone = time.strftime('%z')
+    return f'UTC{zone[:3]}:{zone[3:]}'
+
+
+def start_log(path, version, lines):
+    """Dòng đầu của log một lần chạy: phiên bản, múi giờ, rồi các dòng (nhãn, giá trị) của tool."""
+    fields = [APP_FIELD + version, f'Time zone: {utc_offset()}'] + [f'{label}: {value}' for label, value in lines]
+    try:
+        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(' '.join(FIELD_SEPARATOR.join(fields).split()) + '\n')
+    except OSError:
+        pass
+
+
+def _time(value, *formats):
+    for pattern in formats:
+        try:
+            return datetime.strptime(value, pattern)
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def _seconds(minutes):
+    try:
+        return round(float(minutes) * 60)
+    except (TypeError, ValueError):
+        return None
+
+
+def table_rows(rows):
+    """Các dòng của history.csv dạng dict (Auto Repeat Battle, Idle Forge, Auto Labyrinth) -> dòng cho all_runs."""
+    return [(r.get('started'), r.get('minutes'), r.get('result'), r.get('outcome') == 'failed') for r in rows]
+
+
+def all_runs(logs, history, running=False):
+    """Mọi lần chạy còn dấu vết, mới nhất trước. `history`: [(bắt đầu, phút, lý do dừng, dừng vì lỗi?)]."""
+    try:
+        found = {m.group(1): os.path.join(logs, m.group(0)) for m in map(LOG_NAME.fullmatch, os.listdir(logs)) if m}
+    except OSError:
+        found = {}
+    files = {when: path for run_id, path in found.items() if (when := _time(run_id, ID_FORMAT))}
+    runs = []
+    for started, minutes, reason, failed in history:
+        when = _time(started, HISTORY_FORMAT, HISTORY_FORMAT[:-3])
+        if when is None:
+            continue
+        near = max((t for t in files if when - START_GAP <= t <= when + timedelta(seconds=2)), default=None)
+        runs.append(Run(when, files.pop(near, None), str(reason or ''), bool(failed), _seconds(minutes)))
+    for when, path in files.items():
+        now_running = running and when == max(files)
+        runs.append(Run(when, path, 'still running' if now_running else 'no result recorded'))
+    return sorted(runs, key=lambda run: run.started, reverse=True)
+
+
+def reported(runs, now=None):
+    """Lần chạy cần báo: lần lỗi mới nhất trong ERROR_DAYS ngày, không có thì lần chạy mới nhất."""
+    oldest = (now or datetime.now()) - timedelta(days=ERROR_DAYS)
+    return next((run for run in runs if run.failed and run.ended >= oldest), runs[0] if runs else None)
+
+
+def sent(runs, now=None):
+    picked, target = runs[:NEWEST_RUNS], reported(runs, now)
+    return picked + [target] if target and target not in picked else picked
+
+
+def stop_lines(runs, version, now=None):
+    """Các dòng của lần chạy cần báo ở đầu phần thông tin kỹ thuật."""
+    run = reported(runs, now)
+    if run is None:
+        return [('Stop', 'no run yet')]
+    after = '' if run.seconds is None else f' · after {run.seconds} s'
+    lines = [('Stop', f'{run.reason} · run {run.started:{HISTORY_FORMAT}} ({utc_offset()}){after}')]
+    if run is not runs[0]:
+        lines.append(('Newest run', f'{runs[0].started:{HISTORY_FORMAT}} · {runs[0].reason}'))
+    header = run.header()
+    if header.get('Version', version) != version:
+        lines.append(('Version in that run', header['Version']))
+    lines += [(f'{label} in that run', header[label]) for label in ('Game', 'Settings') if label in header]
+    if run.log is None:
+        lines.append(('Log', 'missing'))
+    return lines
+
+
+def log_files(logs, runs, now=None):
+    """[(tên trong zip, đường dẫn)]: log các lần chạy được gửi, lịch sử và log lỗi giao diện."""
+    paths = [run.log for run in reversed(sent(runs, now)) if run.log]
+    paths += glob.glob(os.path.join(logs, 'history*.csv')) + [os.path.join(logs, 'app_error.log')]
+    return [('logs/' + os.path.basename(path), path) for path in paths if os.path.isfile(path)]
+
+
+def _last_screenshot(logs, run):
+    """[ảnh chụp cuối cùng của `run`], ưu tiên ảnh gốc trước khi đổi cỡ; [] nếu lần chạy không lưu ảnh nào."""
+    shots = []
+    for path in glob.glob(os.path.join(logs, '*.png')):
+        stamp = PICTURE_TIME.search(os.path.basename(path))
+        when = stamp and _time(stamp.group(1), ID_FORMAT)
+        if when and run.started - timedelta(seconds=1) <= when <= run.ended + PICTURE_DELAY:
+            shots.append((when, path.endswith('_raw.png'), path))
+    return [path for _, _, path in sorted(shots, reverse=True)[:1]]
+
+
+def _frames(logs, run):
+    return sorted(glob.glob(os.path.join(logs, 'diag', f'run_{run.id}', '*.jpg')), reverse=True)
+
+
+def _picture_paths(logs, runs, now):
+    target = reported(runs, now)
+    if target is None:
+        return []
+    others = [(_last_screenshot(logs, run) + _frames(logs, run))[:1] for run in sent(runs, now)
+              if run is not target and run.failed]
+    others = [path for paths in others for path in paths]
+    own = _last_screenshot(logs, target) + _frames(logs, target)
+    return own[:MAX_PICTURES - len(others)] + others
+
+
+def _jpeg(path):
+    import cv2
+    import numpy as np
+    try:
+        data = np.fromfile(path, np.uint8)
+    except OSError:
+        return None
+    if path.endswith('.jpg') and 0 < data.size <= SMALL_JPEG:
+        return data.tobytes()
+    image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    if image is None:
+        return None
+    ok, small = cv2.imencode('.jpg', fitted(image, SEND_WIDTH, image.shape[0]), [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return small.tobytes() if ok else None
+
+
+def fitted(image, max_w, max_h):
+    import cv2
+    h, w = image.shape[:2]
+    part = min(1, max_w / w, max_h / h)
+    if part == 1:
+        return image
+    return cv2.resize(image, (max(1, int(w * part)), max(1, int(h * part))), interpolation=cv2.INTER_AREA)
+
+
+def as_png(data, max_w, max_h):
+    """Ảnh PNG giải ra từ đúng các byte JPEG `data`, vừa khung max_w x max_h, không phóng to."""
+    import cv2
+    import numpy as np
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    return cv2.imencode('.png', fitted(image, max_w, max_h), [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
+
+
+def pictures(logs, runs, now=None):
+    """[report.Shot] sẽ gửi kèm, ảnh lúc dừng của lần chạy cần báo đứng đầu; tối đa MAX_PICTURES ảnh, MAX_PICTURE_BYTES byte."""
+    shots, used = [], 0
+    for path in _picture_paths(logs, runs, now):
+        data = _jpeg(path)
+        if data is None or used + len(data) > MAX_PICTURE_BYTES:
+            continue
+        used += len(data)
+        name = os.path.splitext(os.path.relpath(path, logs).replace(os.sep, '/'))[0]
+        shots.append(report.Shot(name, '', f'pictures/{name}.jpg', data, as_png))
+    return shots

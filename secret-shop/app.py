@@ -1,7 +1,6 @@
 """Giao diện cho tool refresh Secret Shop - Epic Seven (Steam)."""
 import collections
 import ctypes
-import glob
 import json
 import os
 import queue
@@ -22,6 +21,7 @@ import i18n
 import numfmt
 import planner
 import report
+import run_records
 import usage_stats
 from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
@@ -62,9 +62,10 @@ HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 44), ('refres
                    ('sky', 'Skystone', 62), ('gold', 'gold', 64), ('cov', 'Cov', 40), ('mys', 'Mys', 40),
                    ('fp', 'FP', 40)]
 
-REPORT_SETTINGS = (['source', 'adb_address'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
-                   + ['auto_restore', 'pin_game', 'tap_delay', 'tap_offset', 'tracker', 'sound', 'hotkey',
-                      'theme', 'language'] + [f'planner.{key}' for key, _, _ in planner.FIELDS])
+RUN_SETTINGS = (['source'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
+                + ['auto_restore', 'tap_delay', 'tap_offset'])
+REPORT_SETTINGS = ['pin_game', 'tracker', 'hotkey'] + [f'planner.{key}' for key, _, _ in planner.FIELDS]
+ERROR_STARTS = tuple(i18n.STRINGS[key][lang].split('{')[0] for key in ('err_prefix', 'err_unexpected') for lang in i18n.LANGUAGES)
 
 
 def clean_settings(data):
@@ -176,9 +177,11 @@ class App:
         self._error_seen = ''
         self.report_making = False
         self.report_ctx = {'tool': TITLE, 'key': 'secret-shop', 'version': VERSION, 'data': e7bot.DATA,
-                           'details': self.report_details, 'last_error': lambda: self.hide_devices(self.last_error),
-                           'log_tail': self.report_log_tail, 'make_file': self.files_for_report, 'pictures': 'game', 'busy_note': True,
-                           'busy': self.busy, 'latest': lambda: report.latest_known()}
+                           'run_details': self.report_run, 'details': self.report_details,
+                           'last_error': lambda: self.hide_devices(self.last_error), 'log_tail': self.report_log_tail,
+                           'make_file': self.files_for_report, 'game_pictures': self.report_pictures,
+                           'theme': self.theme_var.get, 'busy_note': True, 'busy': self.busy,
+                           'latest': lambda: report.latest_known()}
         self.root.report_callback_exception = self.report_error
         self._texts = []
         self._settings_widgets = []
@@ -839,6 +842,7 @@ class App:
             os.replace(tmp, SETTINGS)
         except Exception:
             pass
+        return data
 
     def setup_hotkey(self, name):
         """Đăng ký phím tắt dừng toàn hệ thống (bỏ phím cũ chỉ khi phím mới đăng ký được). True nếu được."""
@@ -1112,7 +1116,7 @@ class App:
                 return
         if not self.check_admin() or not self.ensure_game_size():
             return
-        self.save_settings()
+        saved = self.save_settings()
         try:
             self.bot = ShopBot(self.window, limits, targets, auto_restore=self.restore_var.get(),
                                log=lambda m, level='info': self.q.put(('log', (m, level))),
@@ -1142,6 +1146,8 @@ class App:
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.log(t('log_source', where=where))
+        run_records.start_log(self.bot.logfile, VERSION,
+                              [('Game', where), ('Settings', settings_text(saved, RUN_SETTINGS).replace('\n', ', '))])
         self.bot.start()
         self.render_stats(self.bot.stats)
         self.render_bar()
@@ -1249,12 +1255,9 @@ class App:
 
     def report_details(self):
         """Các dòng riêng của Secret Shop trong phần thông tin kỹ thuật (nhãn tiếng Anh): game ở đâu và cỡ, cách chụp /
-        bấm, trạng thái, lý do dừng gần nhất, tuỳ chọn. Không có số serial của máy Android thật, tài khoản hay tên trong
-        game. Chạy ở luồng giao diện (lúc mở cửa sổ)."""
+        bấm, trạng thái. Không có số serial của máy Android thật, tài khoản hay tên trong game. Chạy ở luồng giao diện (lúc
+        mở cửa sổ)."""
         w = self.window
-
-        def on(var):
-            return 'on' if var.get() else 'off'
         lines = [('Tool window', 'inside Arkysuite' if self.hub else 'standalone')]
         if self.emulator_mode():
             where = (f'emulator {w.emulator}' if self.window_found
@@ -1273,11 +1276,18 @@ class App:
                      if found else 'Steam, game window not found')
             lines += [('Game', where), ('Capture', 'PrintWindow'), ('Input', 'PostMessage')]
         status = self.last_stats.status if self.last_stats is not None and self.run_state == 'running' else None
-        lines += [('Run state', self.run_state + (f' ({status})' if status else '')),
-                  ('Last stop', next(iter(self.history_reasons.values()), '') or 'none'),
-                  ('Options', f'random tap delay {on(self.tap_delay_var)}, random tap '
-                              f'offset {on(self.tap_offset_var)}, restore minimized game {on(self.restore_var)}')]
+        lines.append(('Run state', self.run_state + (f' ({status})' if status else '')))
         return [(label, self.hide_devices(str(value))) for label, value in lines]
+
+    def report_run(self):
+        return [(label, self.hide_devices(value)) for label, value in run_records.stop_lines(self.report_runs(), VERSION)]
+
+    def report_runs(self):
+        """Các lần chạy cho báo lỗi; gọi được ở luồng riêng (không đụng tới Tk)."""
+        return report_runs(running=bool(self.bot))
+
+    def report_pictures(self):
+        return run_records.pictures(e7bot.LOGS, self.report_runs())
 
     def report_log_tail(self):
         """Các dòng cuối của nhật ký cho báo lỗi (luồng giao diện), số serial máy Android thật đã thay."""
@@ -1290,13 +1300,13 @@ class App:
     def remember_devices(self):
         return self.emu.remember_devices()
 
-    def files_for_report(self, pictures):
+    def files_for_report(self):
         """ctx['make_file'] của cửa sổ Báo lỗi (luồng riêng): bot đang chạy / đang quét thử thì không tự kiểm tra lại.
         Trong lúc tạo (report_making), Bắt đầu / Quét thử bị từ chối: bot không chạy song song với lần tự kiểm tra đang
         nối ADB (tự kiểm tra chỉ xem bot có chạy không một lần, lúc bắt đầu)."""
         self.report_making = True
         try:
-            return report_files(pictures, live=not self.busy(), hide=self.hide_devices)
+            return report_files(self.report_runs(), live=not self.busy(), hide=self.hide_devices)
         finally:
             self.report_making = False
 
@@ -1837,9 +1847,9 @@ def selftest():
     return 0 if vision is not None else 1
 
 
-def report_settings(settings):
-    """Cài đặt cho file báo lỗi: chỉ các khoá REPORT_SETTINGS, giá trị đúng / sai, số hoặc lựa chọn đã biết; chữ khác thành
-    <text> (report.settings_text). Địa chỉ ADB tự nhập chỉ hiện khi là địa chỉ của giả lập."""
+def settings_text(settings, keys):
+    """Cài đặt cho báo lỗi: chỉ các khoá `keys`, giá trị đúng / sai, số hoặc lựa chọn đã biết; chữ khác thành <text>
+    (report.settings_text). Địa chỉ ADB tự nhập chỉ hiện khi là địa chỉ của giả lập."""
     flat = dict(settings)
     for group in ('targets', 'limits', 'planner'):
         flat.update({f'{group}.{k}': v for k, v in (settings.get(group) or {}).items()})
@@ -1850,25 +1860,24 @@ def report_settings(settings):
         parse_hotkey(hotkey)
     except (ValueError, AttributeError):
         hotkey = DEFAULT_HOTKEY
-    choices = {'source': ('steam', 'emulator'), 'theme': THEMES, 'language': tuple(i18n.LANGUAGES),
-               'hotkey': (DEFAULT_HOTKEY, hotkey),
-               'adb_address': (flat['adb_address'],)}
-    return report.settings_text(flat, REPORT_SETTINGS, choices)
+    choices = {'source': ('steam', 'emulator'), 'hotkey': (DEFAULT_HOTKEY, hotkey), 'adb_address': (flat['adb_address'],)}
+    return report.settings_text(flat, keys, choices)
 
 
-def report_files(pictures, live=True, hide=None):
+def report_runs(running=False):
+    rows = [(row[0], row[1], row[-1], row[-1].startswith(ERROR_STARTS)) for row in e7bot.read_history(limit=None)]
+    return run_records.all_runs(e7bot.LOGS, rows, running)
+
+
+def report_files(runs, live=True, hide=None):
     """Các file của file báo lỗi (ctx['make_file'] của cửa sổ Báo lỗi; chạy ở luồng riêng, không đụng Tk): selftest.txt
     (tự kiểm tra mới, chỉ khi `live`: bot đang chạy thì không, để không mở thêm kết nối ADB), cài đặt đã lưu
-    (report_settings), history.csv, cuối app_error.log, 5 log chạy gần nhất; tích `pictures` thì thêm 20 ảnh lỗi gần nhất,
-    ảnh lúc lỗi của 2 lần chạy gần nhất và 60 ảnh chẩn đoán mới nhất (report.make_zip lấy ảnh mới trước tới khi đủ cỡ).
-    `hide`: thay số serial máy Android thật trong chữ (file nào có thay thì chép ra reports/parts). report.make_zip che
-    tiếp tên người dùng, thư mục... Trả về [(tên trong zip, đường dẫn, là chữ?)]."""
-    logs, parts = e7bot.LOGS, os.path.join(e7bot.DATA, 'reports', 'parts')
+    (REPORT_SETTINGS), log của các lần chạy `runs`, lịch sử và app_error.log (run_records.log_files). `hide`: thay số serial
+    máy Android thật trong chữ (file nào có thay thì chép ra reports/parts). report.make_zip che tiếp tên người dùng, thư
+    mục... Trả về [(tên trong zip, đường dẫn)]."""
+    parts = os.path.join(e7bot.DATA, 'reports', 'parts')
     shutil.rmtree(parts, ignore_errors=True)
     os.makedirs(parts, exist_ok=True)
-
-    def newest(pattern, n):
-        return sorted(glob.glob(pattern), key=os.path.getmtime)[-n:]
 
     def text_file(arc, path):
         try:
@@ -1881,7 +1890,7 @@ def report_files(pictures, live=True, hide=None):
             path = os.path.join(parts, arc.replace('/', '_'))
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(clean)
-        return arc, path, True
+        return arc, path
     files = []
     if live:
         path = os.path.join(e7bot.DATA, 'selftest.txt')
@@ -1897,22 +1906,11 @@ def report_files(pictures, live=True, hide=None):
             saved = clean_settings(json.load(f))
     except (OSError, ValueError):
         saved = {}
+    keys = (['adb_address'] if saved.get('source') == 'emulator' else []) + REPORT_SETTINGS
     with open(os.path.join(parts, 'settings.txt'), 'w', encoding='utf-8') as f:
-        f.write(report_settings(saved) + '\n')
-    files.append(('settings.txt', os.path.join(parts, 'settings.txt'), True))
-    for path in ([os.path.join(logs, name) for name in ('history.csv', e7bot.HISTORY_PENDING, 'app_error.log')]
-                 + newest(os.path.join(logs, 'run_*.log'), 5)):
-        if os.path.isfile(path):
-            files.append(text_file('logs/' + os.path.basename(path), path))
-    if pictures:
-        picked = newest(os.path.join(logs, '*.png'), 20)
-        folders = [d for d in sorted(glob.glob(os.path.join(logs, 'diag', 'run_*')), key=os.path.getmtime)
-                   if glob.glob(os.path.join(d, '*.jpg'))]
-        for folder in folders[-2:]:
-            picked += sorted(glob.glob(os.path.join(folder, '*_error_*.jpg')))
-        if folders:
-            picked += [f for f in sorted(glob.glob(os.path.join(folders[-1], '*.jpg'))) if '_error_' not in f][-60:]
-        files += [('logs/' + os.path.relpath(f, logs).replace(os.sep, '/'), f, False) for f in picked]
+        f.write(settings_text(saved, keys) + '\n')
+    files.append(('settings.txt', os.path.join(parts, 'settings.txt')))
+    files += [text_file(arc, path) for arc, path in run_records.log_files(e7bot.LOGS, runs)]
     return [f for f in files if f]
 
 

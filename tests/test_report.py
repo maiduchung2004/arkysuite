@@ -10,14 +10,17 @@ import os
 import re
 import shutil
 import string
+import struct
 import sys
 import tempfile
+import threading
 import time
 import tkinter as tk
 import tkinter.font as tkfont
 import unittest
 import urllib.parse
 import zipfile
+import zlib
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +39,7 @@ LOCAL = PROFILE + '\\AppData\\Local'
 PC = 'DESKTOP-K7Q2ZX'
 APP = LOCAL + '\\Programs\\Arkysuite'
 SPEC_KEYS = {'title_bug', 'title_idea', 'intro_idea', 'old_version', 'download', 'summary', 'what', 'what_hint', 'idea_box',
-             'attach', 'attach_note', 'details_show', 'details_hide', 'file_pictures', 'file_drafts', 'file_busy', 'contact',
+             'attach', 'attach_note', 'details_show', 'details_hide', 'file_pictures', 'file_drafts', 'stop_picture', 'game_picture', 'file_busy', 'contact',
              'private_note', 'private_note_idea', 'send', 'send_again', 'cancel', 'sending', 'uploading', 'need_summary',
              'need_idea', 'sent', 'sent_note', 'copy_id', 'copied', 'check_status', 'close', 'github_bug', 'github_idea', 'ask_error'}
 
@@ -56,9 +59,18 @@ def make_ctx(data, **over):
            'details': lambda: [('Source', 'Emulator LDPlayer 9 (1280 x 720)'), ('Run', 'stopped (Skystone limit reached)')],
            'last_error': lambda: 'ValueError: could not read the gold amount\n  File "' + PROFILE + '\\e7bot.py", line 812',
            'log_tail': lambda: '12:00:01 start\n12:00:05 refresh 1',
-           'make_file': None, 'pictures': None, 'busy': lambda: False, 'latest': lambda: None}
+           'make_file': None, 'busy': lambda: False, 'latest': lambda: None}
     ctx.update(over)
     return ctx
+
+
+def png(width, height, color):
+    """PNG một màu, chỉ dùng thư viện có sẵn."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    rows = (b'\0' + bytes(color) * width) * height
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
 def press(widget, key):
@@ -266,15 +278,17 @@ class ScrubTest(Fake):
 
 class DetailsTest(Fake):
     def test_layout(self):
-        d = report.details_text(make_ctx(self.data), 'vi')
+        ctx = make_ctx(self.data, run_details=lambda: [('Stop', 'Unknown screen')], theme=lambda: 'dark')
+        d = report.details_text(ctx, 'vi')
         lines = d.split('\n')
-        self.assertEqual(lines[0], 'Arkysuite 2.4.0 (from source) · Secret Shop · language vi')
+        self.assertEqual(lines[0], 'Stop: Unknown screen')
         self.assertRegex(lines[1], r'^Windows: .+ · scale \d+% · administrator: no$')
-        self.assertEqual(lines[2:4], ['Source: Emulator LDPlayer 9 (1280 x 720)', 'Run: stopped (Skystone limit reached)'])
-        self.assertEqual(lines[4], 'Last error: ValueError: could not read the gold amount')
-        self.assertEqual(lines[5], '  File "%USERPROFILE%\\e7bot.py", line 812')
+        self.assertEqual(lines[2:5], ['Source: Emulator LDPlayer 9 (1280 x 720)', 'Run: stopped (Skystone limit reached)',
+                                      'App: from source, language vi, theme dark'])
+        self.assertEqual(lines[5], 'Last error: ValueError: could not read the gold amount')
+        self.assertEqual(lines[6], '  File "%USERPROFILE%\\e7bot.py", line 812')
         self.assertNotIn(USER, d)
-        self.assertTrue(report.details_text(make_ctx(self.data, last_error=lambda: ''), 'en').endswith('\nLast error: none'))
+        self.assertTrue(report.details_text(make_ctx(self.data, last_error=lambda: ''), 'en').endswith('\nApp: from source, language en'))
 
     def test_length(self):
         ctx = make_ctx(self.data, details=lambda: [(f'Line {i}', 'chữ dài ' * 80) for i in range(30)],
@@ -282,20 +296,20 @@ class DetailsTest(Fake):
         d = report.details_text(ctx, 'en')
         self.assertLessEqual(len(d), report.MAX_DETAILS)
         self.assertTrue(d.split('\n')[-1].startswith('Last error: EEE'), d[-80:])
-        self.assertTrue(all(len(line) <= 200 for line in d.split('\n')[2:-1]))
+        self.assertTrue(all(len(line) <= report.LINE_WIDTH for line in d.split('\n')[:-1]))
 
     def test_broken_tool_functions(self):
         """Hàm của tool lỗi: cửa sổ vẫn có thông tin, không tự gây lỗi."""
         def boom():
             raise RuntimeError('x')
-        d = report.details_text(make_ctx(self.data, details=boom, last_error=boom, log_tail=boom), 'en')
-        self.assertIn('Details: not available (RuntimeError)', d)
-        self.assertTrue(d.endswith('Last error: none'))
+        d = report.details_text(make_ctx(self.data, run_details=boom, details=boom, last_error=boom, log_tail=boom, theme=boom), 'en')
+        self.assertEqual(d.count('Details: not available (RuntimeError)'), 2)
+        self.assertTrue(d.endswith('\nApp: from source, language en'))
 
     def test_full_text(self):
         ctx = make_ctx(self.data, log_tail=lambda: '\n'.join(f'line {i} ' + 'x' * 400 for i in range(50)))
         full = report.full_text(ctx, 'en')
-        self.assertTrue(full.startswith(report.details_text(ctx, 'en') + '\n\nLast log lines:\n'))
+        self.assertTrue(full.startswith('Arkysuite 2.4.0 · Secret Shop\n' + report.details_text(ctx, 'en') + '\n\nLast log lines:\n'))
         tail = full.split('Last log lines:\n')[1].split('\n\nFull last error:')[0].split('\n')
         self.assertEqual(len(tail), report.LOG_LINES)
         self.assertTrue(tail[0].startswith('line 20 ') and all(len(line) <= report.LOG_WIDTH for line in tail))
@@ -353,25 +367,16 @@ class ZipTest(Fake):
         self.settings = os.path.join(src, 'settings.txt')
         with open(self.settings, 'w', encoding='utf-8', newline='\n') as f:
             f.write('theme: dark\nfolder: ' + PROFILE + '\\Pictures\n')
-        self.shots = []
-        for i in range(4):
-            path = os.path.join(src, f'shot{i}.png')
-            with open(path, 'wb') as f:
-                f.write(os.urandom(70_000))
-            os.utime(path, (time.time() - 1000 + i * 10,) * 2)
-            self.shots.append(path)
 
-    def make_file(self, pictures):
-        return ([('logs/run.log', self.log, True), ('settings.txt', self.settings, True),
-                 ('missing.log', os.path.join(self.tmp, 'none.log'), True)]
-                + [(f'pictures/shot{i}.png', path, False) for i, path in enumerate(self.shots)])
+    def make_file(self):
+        return [('logs/run.log', self.log), ('settings.txt', self.settings), ('missing.log', os.path.join(self.tmp, 'none.log'))]
 
     def ctx(self):
-        return make_ctx(self.data, make_file=self.make_file, pictures='game', names=lambda: ['Kise'])
+        return make_ctx(self.data, make_file=self.make_file, names=lambda: ['Kise'])
 
-    def test_text_is_scrubbed_and_pictures_only_when_ticked(self):
+    def test_text_is_scrubbed(self):
         ctx = self.ctx()
-        path = report.make_zip(ctx, False)
+        path = report.make_zip(ctx)
         self.assertEqual(os.path.dirname(path), os.path.join(self.data, 'reports'))
         self.assertRegex(os.path.basename(path), r'^Arkysuite-secret-shop-report-\d{8}-\d{6}\.zip$')
         with zipfile.ZipFile(path) as z:
@@ -381,19 +386,8 @@ class ZipTest(Fake):
             self.assertEqual(z.read('settings.txt').decode('utf-8'), 'theme: dark\nfolder: %USERPROFILE%\\Pictures\n')
             self.assertEqual(z.read('details.txt').decode('utf-8'), report.full_text(ctx, 'en'))
         details = 'chữ người chơi đã xem'
-        with zipfile.ZipFile(report.make_zip(ctx, True, 'vi', details)) as z:
+        with zipfile.ZipFile(report.make_zip(ctx, 'vi', details)) as z:
             self.assertEqual(z.read('details.txt').decode('utf-8'), details)
-            self.assertEqual(sorted(n for n in z.namelist() if n.startswith('pictures/')),
-                             [f'pictures/shot{i}.png' for i in range(4)])
-
-    def test_pictures_newest_first_within_max_zip(self):
-        with mock.patch.object(report, 'MAX_ZIP', 200_000):
-            path = report.make_zip(self.ctx(), True)
-        self.assertLessEqual(os.path.getsize(path), 200_000)
-        with zipfile.ZipFile(path) as z:
-            self.assertEqual(sorted(n for n in z.namelist() if n.startswith('pictures/')),
-                             ['pictures/shot2.png', 'pictures/shot3.png'])
-            self.assertEqual(z.getinfo('pictures/shot3.png').compress_type, zipfile.ZIP_STORED)
 
     def test_keeps_the_newest_reports(self):
         folder = os.path.join(self.data, 'reports')
@@ -403,7 +397,7 @@ class ZipTest(Fake):
         for name in old + others + ['Arkysuite-secret-shop-report-20200101-000000.zip.part']:
             with open(os.path.join(folder, name), 'wb') as f:
                 f.write(b'old')
-        path = report.make_zip(self.ctx(), False)
+        path = report.make_zip(self.ctx())
         left = sorted(os.listdir(folder))
         mine = [n for n in left if n.startswith('Arkysuite-secret-shop-report-')]
         self.assertEqual(len(mine), report.KEEP_REPORTS)
@@ -411,7 +405,7 @@ class ZipTest(Fake):
         self.assertTrue(all(name in left for name in others), left)
 
     def test_github_files_have_their_own_folder_with_only_the_newest(self):
-        private = report.make_zip(self.ctx(), True)
+        private = report.make_zip(self.ctx())
         folder = os.path.join(self.data, 'reports', 'github')
         self.assertFalse(os.path.exists(folder))
         os.makedirs(folder)
@@ -419,49 +413,33 @@ class ZipTest(Fake):
                      'Arkysuite-hub-report-20200101-000000.zip.part', 'notes.txt'):
             with open(os.path.join(folder, name), 'wb') as f:
                 f.write(b'old')
-        path = report.make_zip(self.ctx(), False, public=True)
+        path = report.make_zip(self.ctx(), public=True)
         self.assertEqual(os.path.dirname(path), folder)
         self.assertEqual(sorted(os.listdir(folder)), [os.path.basename(path), 'notes.txt'])
         self.assertTrue(os.path.isfile(private))
         self.assertEqual(sorted(os.listdir(os.path.join(self.data, 'reports'))), [os.path.basename(private), 'github'])
 
-    def test_github_file_without_pictures_when_the_tool_says_so(self):
-        asked = []
-
-        def make_file(pictures):
-            asked.append(pictures)
-            return self.make_file(pictures) + ([('drafts/a/draft.json', self.settings, True)] if pictures else [])
-        ctx = dict(self.ctx(), make_file=make_file)
-        for over, want in (({}, True), ({'private_pictures': True}, False), ({'load_shots': list}, False)):
-            asked.clear()
-            with zipfile.ZipFile(report.make_zip(dict(ctx, **over), True, public=True)) as z:
-                names = z.namelist()
-            self.assertEqual(asked, [want], over)
-            self.assertEqual(any(n.startswith(('pictures/', 'drafts/')) for n in names), want, names)
+    def test_pictures_are_never_public(self):
         with self.assertRaises(ValueError):
-            report.make_zip(ctx, False, shots=[('drafts/1/a.jpg', b'x')], public=True)
+            report.make_zip(self.ctx(), shots=[('drafts/1/a.jpg', b'x')], public=True)
+        self.assertFalse(os.path.exists(os.path.join(self.data, 'reports')))
 
-    def test_reviewed_pictures_go_in_unchanged(self):
-        asked = []
-
-        def make_file(pictures):
-            asked.append(pictures)
-            return [('settings.txt', self.settings, True)]
-        ctx = dict(self.ctx(), make_file=make_file)
+    def test_pictures_go_in_unchanged(self):
+        ctx = dict(self.ctx(), make_file=lambda: [('settings.txt', self.settings)])
         shots = [('drafts/1/a.jpg', os.urandom(5000)), ('drafts/1/draft.json', '{"player": "Kise", "me": "' + USER + '"}')]
-        with zipfile.ZipFile(report.make_zip(ctx, True, shots=shots)) as z:
+        with zipfile.ZipFile(report.make_zip(ctx, shots=shots)) as z:
             self.assertEqual(z.namelist(), ['details.txt', 'settings.txt', 'drafts/1/a.jpg', 'drafts/1/draft.json'])
             self.assertEqual(z.read('drafts/1/a.jpg'), shots[0][1])
+            self.assertEqual(z.getinfo('drafts/1/a.jpg').compress_type, zipfile.ZIP_STORED)
             self.assertEqual(z.read('drafts/1/draft.json').decode('utf-8'), '{"player": "<player>", "me": "<user>"}')
-        self.assertEqual(asked, [False])
         with self.assertRaises(ValueError):
-            report.make_zip(ctx, False, shots=[shots[0], shots[0]])
+            report.make_zip(ctx, shots=[shots[0], shots[0]])
 
-    def test_reviewed_pictures_over_the_limit_are_an_error(self):
+    def test_pictures_over_the_limit_are_an_error(self):
         shots = [(f'drafts/{i}/a.jpg', os.urandom(70_000)) for i in range(4)]
         with mock.patch.object(report, 'MAX_ZIP', 200_000):
             with self.assertRaises(report.SendError) as caught:
-                report.make_zip(self.ctx(), False, shots=shots)
+                report.make_zip(self.ctx(), shots=shots)
         self.assertEqual((caught.exception.code, caught.exception.stage), (413, 'file'))
         self.assertGreater(caught.exception.size, 280_000)
         self.assertEqual(os.listdir(os.path.join(self.data, 'reports')), [])
@@ -475,7 +453,7 @@ class ZipTest(Fake):
             f.write(f'child stderr line\nsaved {PROFILE}\\Pictures\\a.png on {PC}\n')
         with open(os.path.join(hub_logs, 'secret-shop.prev.log'), 'w', encoding='utf-8') as f:
             f.write('')
-        path = report.make_zip(self.ctx(), False)
+        path = report.make_zip(self.ctx())
         with zipfile.ZipFile(path) as z:
             self.assertIn('logs/hub/hub.log', z.namelist())
             self.assertIn('logs/hub/secret-shop.log', z.namelist())
@@ -595,6 +573,8 @@ class TkCase(Fake):
         self.ctx = make_ctx(self.data, **over)
         win = report.open_report(self.root, kind, self.ctx, colors or TOOL['dark'], lang)
         self.root.update()
+        if self.ctx.get('game_pictures'):
+            self.assertTrue(self.pump(lambda: win.report.load_job is None))
         return win.report
 
     def pump(self, done, secs=10):
@@ -604,14 +584,19 @@ class TkCase(Fake):
             time.sleep(0.02)
         return done()
 
-    def files(self, pictures):
+    def files(self):
         log = os.path.join(self.tmp, 'run.log')
         with open(log, 'w', encoding='utf-8', newline='\n') as f:
             f.write(f'start {PROFILE}\n')
-        shot = os.path.join(self.tmp, 'shot.png')
-        with open(shot, 'wb') as f:
-            f.write(b'png' * 1000)
-        return [('logs/run.log', log, True), ('logs/shot.png', shot, False)]
+        return [('logs/run.log', log)]
+
+    def game_pictures(self):
+        return [report.Shot(f'{i}.jpg', '', f'pictures/{i}.jpg', b'\xff\xd8' + bytes([i]) * 3000, self.game_png) for i in (1, 2, 3)]
+
+    @staticmethod
+    def game_png(data, max_w, max_h):
+        scale = min(1, max_w / 1280, max_h / 720)
+        return png(int(1280 * scale), int(720 * scale), (40, 90, 160))
 
 
 class WindowTest(TkCase):
@@ -630,7 +615,7 @@ class WindowTest(TkCase):
             for name, colors in THEMES:
                 for kind in ('bug', 'idea'):
                     with self.subTest(lang=lang, theme=name, kind=kind):
-                        rw = self.open(kind, colors, lang, make_file=self.files, pictures='game')
+                        rw = self.open(kind, colors, lang, make_file=self.files, game_pictures=self.game_pictures)
                         w = rw.widgets
                         self.assertEqual(rw.win.title(), report.text('title_' + kind, lang))
                         self.assertNotIn('heading', w)
@@ -646,8 +631,9 @@ class WindowTest(TkCase):
                             self.assertEqual(str(box.cget('state')), 'disabled')
                             self.assertEqual(w['attach'].check.label.cget('text'), report.text('attach', lang))
                             self.assertEqual(w['file_pictures'].check.label.cget('text'), report.text('file_pictures', lang))
-                            self.assertEqual((rw.attach.get(), rw.pictures.get()), (True, False))
-                            order = ['summary', 'what', 'attach', 'file_pictures', 'contact', 'private_note', 'send']
+                            self.assertEqual((rw.attach.get(), rw.pictures.get()), (True, True))
+                            self.assertEqual(w['stop_picture_note'].cget('text'), report.text('stop_picture', lang, n=3))
+                            order = ['summary', 'what', 'attach', 'file_pictures', 'stop_picture', 'contact', 'private_note', 'send']
                         else:
                             labels.update(intro='intro_idea', idea_label='idea_box')
                             self.assertFalse({'summary', 'what', 'details_box', 'attach', 'file_pictures'} & set(w))
@@ -684,15 +670,15 @@ class WindowTest(TkCase):
         rw = self.open('bug', make_file=self.files)
         self.assertNotIn('file_pictures', rw.widgets)
         rw.close()
-        for kind, key in (('game', 'file_pictures'), ('drafts', 'file_drafts')):
+        for source, key, ticked in (('game_pictures', 'file_pictures', True), ('load_shots', 'file_drafts', False)):
             for lang in ('en', 'vi'):
-                rw = self.open('bug', lang=lang, make_file=self.files, pictures=kind, load_shots=kind == 'drafts' and list or None)
+                rw = self.open('bug', lang=lang, make_file=self.files, **{source: self.game_pictures})
                 check = rw.widgets['file_pictures'].check
                 self.assertEqual(check.label.cget('text'), report.text(key, lang))
                 self.assertEqual(check.frame.winfo_manager(), 'pack')
-                self.assertFalse(rw.pictures.get(), 'ô tích ảnh phải tắt sẵn')
-                check.toggle()
-                self.assertTrue(rw.pictures.get())
+                self.assertEqual(rw.pictures.get(), ticked)
+                if not ticked:
+                    check.toggle()
                 rw.widgets['attach'].check.toggle()
                 self.assertFalse(check.enabled)
                 check.toggle()
@@ -700,10 +686,60 @@ class WindowTest(TkCase):
                 rw.widgets['attach'].check.toggle()
                 self.assertTrue(check.enabled)
                 rw.close()
-        self.assertEqual(report.text('file_pictures', 'vi'), 'Kèm ảnh chụp game (có tên người chơi)')
-        rw = self.open('bug', make_file=self.files, pictures='drafts')
-        self.assertEqual(rw.widgets['file_pictures'].check.label.cget('text'), report.text('file_pictures', 'en'),
-                         'chưa có khung xem ảnh đã che thì không được nói là đã che tên')
+        self.assertEqual(report.TEXTS['file_pictures'], {'en': 'Add game screenshots', 'vi': 'Kèm ảnh chụp game'})
+
+    def test_stop_picture_preview(self):
+        rw = self.open('bug', make_file=self.files, game_pictures=self.game_pictures)
+        w = rw.widgets
+        self.assertEqual((w['stop_picture'].image.width(), w['stop_picture'].image.height()), (rw.px(160), rw.px(90)))
+        self.assertEqual(rw.preview.winfo_manager(), 'pack')
+        self.assertIsNone(rw.big)
+        for key in ('<Button-1>', '<space>', '<Return>'):
+            press(w['stop_picture'], key)
+            self.assertEqual(rw.big.title(), report.text('game_picture', 'en'))
+            self.assertGreater(rw.big.image.width(), rw.px(160))
+            press(rw.big, '<Escape>')
+            self.assertFalse(rw.big.winfo_exists())
+        for name in ('file_pictures', 'attach'):
+            w[name].check.toggle()
+            self.assertEqual(rw.preview.winfo_manager(), '', name)
+            w[name].check.toggle()
+            self.assertEqual(rw.preview.winfo_manager(), 'pack', name)
+
+    def test_stop_picture_shows_on_common_screens(self):
+        old = self.root.tk.call('tk', 'scaling')
+        try:
+            for scale, area in ((1, (0, 0, 1366, 728)), (1.5, (0, 0, 1920, 1008))):
+                self.root.tk.call('tk', 'scaling', scale * 96 / 72)
+                with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
+                    for lang in ('en', 'vi'):
+                        rw = self.open('bug', lang=lang, make_file=self.files, game_pictures=self.game_pictures)
+                        self.assertEqual(rw.preview.winfo_manager(), 'pack', (area, lang))
+                        self.assertLessEqual(rw.win.winfo_reqheight() + rw.px(40), area[3])
+                        rw.close()
+        finally:
+            self.root.tk.call('tk', 'scaling', old)
+
+    def test_send_waits_for_the_game_pictures(self):
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        with mock.patch.object(self, 'pump', lambda done: True):
+            rw = self.open('bug', make_file=self.files, game_pictures=lambda: gate.wait(10) and self.game_pictures())
+        self.assertEqual(str(rw.widgets['send'].cget('state')), 'disabled')
+        gate.set()
+        self.assertTrue(self.pump(lambda: rw.load_job is None))
+        self.assertEqual((str(rw.widgets['send'].cget('state')), len(rw.game_shots)), ('normal', 3))
+
+    def test_no_game_picture_leaves_the_box_and_no_preview(self):
+        def fail():
+            raise OSError('gone')
+        for source in (list, fail):
+            rw = self.open('bug', make_file=self.files, game_pictures=source)
+            self.assertEqual((rw.game_shots, rw.preview), ([], None))
+            self.assertIn('file_pictures', rw.widgets)
+            self.assertNotIn('stop_picture', rw.widgets)
+            self.assertEqual(str(rw.widgets['send'].cget('state')), 'normal')
+            rw.close()
 
     def test_busy_note(self):
         busy = [True]
@@ -734,7 +770,7 @@ class WindowTest(TkCase):
         """Báo công khai trên GitHub: tạo file (luồng riêng), mở form điền sẵn (tiêu đề có tóm tắt), chép thông tin đầy đủ,
         mở thư mục chứa file; form giữ nguyên chữ đã gõ."""
         for lang in ('en', 'vi'):
-            rw = self.open('bug', lang=lang, make_file=self.files, pictures='game')
+            rw = self.open('bug', lang=lang, make_file=self.files, game_pictures=self.game_pictures)
             self.type_in(rw, summary='Vàng không đọc được', what='Dừng ở cửa hàng')
             press(rw.widgets['github'], '<Button-1>')
             self.assertEqual(rw.status.cget('text'), report.text('file_making', lang))
@@ -750,7 +786,7 @@ class WindowTest(TkCase):
                 self.assertEqual(sorted(z.namelist()), ['details.txt', 'logs/run.log'])
                 self.assertEqual(z.read('logs/run.log').decode('utf-8'), 'start %USERPROFILE%\n')
             self.assertEqual((rw.value('summary'), rw.value('what')), ('Vàng không đọc được', 'Dừng ở cửa hàng'))
-            self.assertEqual(rw.status.winfo_manager(), '')
+            self.assertEqual(rw.status.cget('text'), report.text('github_no_shots', lang))
             self.assertEqual(str(rw.widgets['send'].cget('state')), 'normal')
             rw.close()
             self.opened.clear(), self.copied.clear(), self.revealed.clear()
@@ -835,7 +871,7 @@ class WindowTest(TkCase):
         cửa sổ mới."""
         state = {'error': ''}
         rw = self.open('bug', make_file=self.files, last_error=lambda: state['error'])
-        self.assertTrue(rw.details.endswith('\nLast error: none'))
+        self.assertNotIn('Last error', rw.details)
         self.type_in(rw, summary='Lỗi đọc vàng')
         state['error'] = 'KeyError: 9'
         win = report.open_report(self.root, 'bug', self.ctx, TOOL['dark'], 'en')
@@ -886,20 +922,21 @@ class WindowTest(TkCase):
                 if scale is not None:
                     self.root.tk.call('tk', 'scaling', scale)
                 with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
-                    rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', pictures='game',
+                    rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', game_pictures=self.game_pictures,
                                    busy=lambda: True, busy_note=True)
                     self.root.update()
                     y = int(re.findall(r'[+-]\d+', rw.win.geometry())[-1])
                     self.assertGreaterEqual(y, area[1])
                     self.assertLessEqual(y + rw.win.winfo_reqheight() + rw.px(40), area[3], (scale, area))
                     self.assertEqual(int(rw.widgets['what'].cget('height')), 2)
+                    self.assertEqual(rw.preview.winfo_manager(), '')
                     rw.close()
             finally:
                 self.root.tk.call('tk', 'scaling', old)
         busy = [False]
         area = (0, 0, 1600, 620)
         with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget, a=area: a)):
-            rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', pictures='game',
+            rw = self.open('bug', make_file=self.files, latest=lambda: 'v9.0.0', game_pictures=self.game_pictures,
                            busy=lambda: busy[0], busy_note=True)
             self.assertEqual(rw.widgets['file_busy'].winfo_manager(), '')
             busy[0] = True
@@ -965,7 +1002,7 @@ class WindowTest(TkCase):
 
     def test_check_box_centred_on_the_text(self):
         """Ô tích ngang tâm chữ của dòng đầu (0,3 em trên đường chân chữ), thấp hơn tâm cả dòng như trước (08/12)."""
-        rw = self.open('bug', make_file=self.files, pictures='game')
+        rw = self.open('bug', make_file=self.files, game_pictures=self.game_pictures)
         font = tkfont.Font(root=self.root, family='Segoe UI', size=10)
         ascent, line = font.metrics('ascent'), font.metrics('linespace')
         em = rw.win.winfo_fpixels('1p') * 10

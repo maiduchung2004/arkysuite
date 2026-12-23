@@ -43,6 +43,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.bot.Limits
+import io.github.maiduchung2004.arkysuite.core.bot.BotLog
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
 import io.github.maiduchung2004.arkysuite.core.bot.NoLimitAction
 import io.github.maiduchung2004.arkysuite.core.bot.NoLimitConfirmGate
@@ -60,6 +61,8 @@ import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
 import io.github.maiduchung2004.arkysuite.core.draft.DraftEnd
 import io.github.maiduchung2004.arkysuite.core.draft.words
+import io.github.maiduchung2004.arkysuite.core.feedback.ReportDetails
+import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeAssets
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeLayout
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
@@ -83,6 +86,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
+import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -882,6 +886,7 @@ class OverlayService : Service(), PanelView.Listener {
         var outcome: ToolOutcome? = null
         try {
             try {
+                traceRun(log, tool, settingsTrace)
                 if (state == State.STOPPING) throw StopEarly()
                 cap.needHudAlt = needHudAlt
                 cap.wideAnchors = wideAnchors
@@ -892,7 +897,7 @@ class OverlayService : Service(), PanelView.Listener {
                 cap.resume()
                 onMain { panel?.visibility = View.INVISIBLE }
                 Thread.sleep(HIDE_SETTLE_MS)
-                traceCapture(log, cap, tool, settingsTrace)
+                traceCapture(log, cap)
                 val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
                 if (state == State.STOPPING) throw StopEarly()
                 cap.lockGeometry(g)
@@ -918,7 +923,7 @@ class OverlayService : Service(), PanelView.Listener {
             } catch (e: Throwable) {
                 reason = StopReason.UNEXPECTED; args = listOf(e.toString())
                 log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(4000))
+                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(STACK_MAX_CHARS))
                 ErrorReports.report(this, tool, e)
             } finally {
                 cap.onSlowGrab = null
@@ -935,6 +940,7 @@ class OverlayService : Service(), PanelView.Listener {
                 log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
             }
             if (reason.isError) {
+                Prefs.setLastErrorStop(this, tool, RunEnd(runId, reason.key, MonotonicClock.wallMs()))
                 log.line(MonotonicClock.wallMs(), "TRACE",
                     "(trace) foreground top=${TapService.topPackage}/${TapService.topClass}")
                 val wins = TapService.recentEvents()
@@ -1009,7 +1015,7 @@ class OverlayService : Service(), PanelView.Listener {
                 randomDelay = st.randomDelay,
                 randomOffset = st.randomOffset,
                 onActivity = { UsageStats.record(this, "secret-shop") },
-                onError = { ErrorReports.report(this, Tool.SECRET_SHOP, it) })
+                onError = { onBotError(Tool.SECRET_SHOP, io.log, it) })
             bot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1062,7 +1068,7 @@ class OverlayService : Service(), PanelView.Listener {
                 randomOffset = fs.randomOffset,
                 dayStore = Prefs.forgeDayStore(this),
                 onActivity = { UsageStats.record(this, "idle-forge") },
-                onError = { ErrorReports.report(this, Tool.IDLE_FORGE, it) })
+                onError = { onBotError(Tool.IDLE_FORGE, io.log, it) })
             forgeBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1107,7 +1113,7 @@ class OverlayService : Service(), PanelView.Listener {
                 stats = s
                 main.post { onBattleStats(s) }
             }, onActivity = { UsageStats.record(this, "auto-repeat-battle") },
-                onError = { ErrorReports.report(this, Tool.REPEAT_BATTLE, it) })
+                onError = { onBotError(Tool.REPEAT_BATTLE, io.log, it) })
             battleBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1142,7 +1148,7 @@ class OverlayService : Service(), PanelView.Listener {
             val b = LabyrinthBot(io, ls, onStats = { s ->
                 stats = s
                 main.post { onLabyrinthStats(s) }
-            })
+            }, onError = { onBotError(Tool.LABYRINTH, io.log, it) })
             labyrinthBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1159,19 +1165,33 @@ class OverlayService : Service(), PanelView.Listener {
 
     private class StopEarly : Exception()
 
-    private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource, tool: Tool, settingsTrace: String) {
+    private fun traceRun(log: AndroidBotLog, tool: Tool, settingsTrace: String) {
+        val now = MonotonicClock.wallMs()
         val d = displayInfo()
         val mode = runCatching {
             getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
                 .let { "${it.physicalWidth}x${it.physicalHeight}" }
         }.getOrDefault("?")
-        val now = MonotonicClock.wallMs()
         log.line(now, "TRACE",
             "(trace) app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) " +
-                "tool=${tool.key} capture ${cap.capW}x${cap.capH} display ${d.w}x${d.h} rot ${d.rotation} mode $mode " +
-                "dpi ${d.dpi} device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} " +
-                "(SDK ${Build.VERSION.SDK_INT})")
-        log.line(now, "TRACE", "(trace) settings $settingsTrace")
+                "utc=${ReportDetails.utcOffset(ZoneId.systemDefault(), now)} tool=${tool.key} " +
+                "display ${d.w}x${d.h} rot ${d.rotation} mode $mode dpi ${d.dpi} " +
+                "device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} " +
+                "(SDK ${Build.VERSION.SDK_INT}) settings $settingsTrace")
+    }
+
+    private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource) {
+        val d = displayInfo()
+        log.line(MonotonicClock.wallMs(), "TRACE",
+            "(trace) capture ${cap.capW}x${cap.capH} display ${d.w}x${d.h} rot ${d.rotation}")
+    }
+
+    private fun onBotError(tool: Tool, log: BotLog, error: Throwable) {
+        ignoreErrors {
+            val stack = "stack:\n" + error.stackTraceToString().take(STACK_MAX_CHARS)
+            log.log(LogEvent("trace", listOf(stack), Level.TRACE, MonotonicClock.wallMs()))
+        }
+        if (tool != Tool.LABYRINTH) ErrorReports.report(this, tool, error)
     }
 
     private fun waitGeometry(cap: CaptureFrameSource): Geometry? {
@@ -1457,6 +1477,7 @@ class OverlayService : Service(), PanelView.Listener {
         private const val GEOMETRY_WAIT_MS = 5_000L
         private const val JOIN_MS = 15_000L
         private const val DISPLAY_CACHE_MS = 250L
+        private const val STACK_MAX_CHARS = 4000
         private const val DIM_BRIGHTNESS = 0.01f
 
         @Volatile var closing = false

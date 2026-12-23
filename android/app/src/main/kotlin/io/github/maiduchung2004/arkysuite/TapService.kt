@@ -21,7 +21,7 @@ class TapService : AccessibilityService() {
         super.onServiceConnected()
         val previousService = current()
         if (previousService === this) return
-        previousService?.lost()
+        previousService?.lost(by = null)
         tracker.setHomePackages(findHomePackages())
         A11yForegroundGate.reload(this)
         cachedLastGamePkg = Prefs.lastGamePackage(this)
@@ -61,16 +61,17 @@ class TapService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
-        lost()
+        lost("onUnbind")
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        lost()
+        lost("onDestroy")
         super.onDestroy()
     }
 
-    private fun lost() {
+    private fun lost(by: String?) {
+        val lostAt = System.currentTimeMillis()
         synchronized(Companion) {
             if (current() !== this) return
             instance = null
@@ -79,6 +80,7 @@ class TapService : AccessibilityService() {
         }
         for (l in lostListeners) ignoreErrors { l.run() }
         notifyChanged()
+        if (by != null) ignoreErrors { Prefs.setAccessibilityLost(this, lostAt, by) }
     }
 
     companion object {
@@ -135,7 +137,7 @@ class TapService : AccessibilityService() {
             runCatching { isEnabled(ctx) }.getOrNull()
         }
 
-        private fun isEnabled(ctx: Context): Boolean {
+        fun isEnabled(ctx: Context): Boolean {
             val enabled = Settings.Secure.getString(ctx.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             val me = ComponentName(ctx, TapService::class.java)

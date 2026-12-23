@@ -96,6 +96,7 @@ class ToolbarTests(unittest.TestCase):
         app.hub = app.root if embedded else None
         app.state = 'idle'
         app.report_files = Mock(side_effect=AssertionError('Opening report must not collect logs'))
+        app.report_pictures = Mock(side_effect=AssertionError('Opening report must not collect pictures'))
         app.cfg = SimpleNamespace(sound=True, pin_game=False, language='vi')
         app.set_pref = Mock()
         app.skin = SimpleNamespace(px=lambda n: n, images=MockImageMap(), colors={})
@@ -120,9 +121,10 @@ class ToolbarTests(unittest.TestCase):
             self.assertIs(owner, app.root)
             self.assertEqual(actual, kind)
             self.assertEqual(context['key'], 'auto-labyrinth')
-            self.assertIsNone(context.get('pictures'))
             self.assertIs(context['make_file'], app.report_files)
+            self.assertIs(context['game_pictures'], app.report_pictures)
             app.report_files.assert_not_called()
+            app.report_pictures.assert_not_called()
             self.assertEqual((colors, lang), (app.skin.colors, 'vi'))
         self.assertEqual(report.open_report.call_count, 2)
 

@@ -1063,13 +1063,13 @@ class Hub:
         names = ([page.key + '.log', page.key + '.prev.log'] if page
                  else [p.key + ext for p in self.pages for ext in ('.log', '.prev.log')]) + ['hub.log']
 
-        def make_file(pictures):
-            return [('logs/' + n, os.path.join(folder, n), True) for n in names if os.path.isfile(os.path.join(folder, n))]
+        def make_file():
+            return [('logs/' + n, os.path.join(folder, n)) for n in names if os.path.isfile(os.path.join(folder, n))]
         return {'tool': page.name if page else TITLE, 'key': key, 'version': VERSION, 'data': DATA,
                 'details': self.report_details,
                 'last_error': lambda: self.tool_error(page) if page else self.crash,
                 'log_tail': lambda: log_tail(os.path.join(folder, key + '.log')),
-                'make_file': make_file, 'pictures': None, 'busy': lambda: False, 'latest': lambda: self.cfg['latest']}
+                'make_file': make_file, 'theme': lambda: self.cfg['theme'], 'busy': lambda: False, 'latest': lambda: self.cfg['latest']}
 
     def report_details(self):
         """Thông tin kỹ thuật (tiếng Anh) cho báo lỗi: mỗi tool đang mở hay không, mã thoát của lần chạy trước."""

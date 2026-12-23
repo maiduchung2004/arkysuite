@@ -20,6 +20,7 @@ import error_reports
 import hub_link
 import i18n
 import report
+import run_records
 import usage_stats
 from adb_game import detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
@@ -106,9 +107,11 @@ class App:
         main = ttk.Frame(root, padding=self.skin.pad(MARGIN))
         main.pack(fill='both', expand=True)
         self.report_ctx = {'tool': APP_TITLE, 'key': 'auto-repeat-battle', 'version': VERSION, 'data': DATA,
-                           'details': self.report_details, 'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
+                           'run_details': self.report_run, 'details': self.report_details,
+                           'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
                            'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
-                           'make_file': self.report_files, 'pictures': 'game', 'busy': lambda: self.state in BUSY,
+                           'make_file': self.report_files, 'game_pictures': self.report_pictures,
+                           'theme': lambda: self.cfg.theme, 'busy': lambda: self.state in BUSY,
                            'latest': report.latest_known}
         header = ttk.Frame(main)
         header.pack(fill='x', pady=(0, px(CARD_GAP)))
@@ -893,9 +896,8 @@ class App:
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):
-        """Dòng thông tin kỹ thuật riêng của tool trong cửa sổ Báo lỗi (nhãn tiếng Anh): cỡ cửa sổ game, trạng thái, cài đặt
-        chạy (chỉ đúng / sai, số hoặc lựa chọn đã biết: report.settings_text), lý do dừng của lần chạy gần nhất. Chỉ đọc
-        cửa sổ game đã tìm thấy, không tìm lại, không bấm gì."""
+        """Dòng thông tin kỹ thuật riêng của tool trong cửa sổ Báo lỗi (nhãn tiếng Anh): cỡ cửa sổ game, trạng thái, tuỳ chọn.
+        Chỉ đọc cửa sổ game đã tìm thấy, không tìm lại, không bấm gì."""
         if self.emulator_mode():
             w = self.emu.emu_window
             game = (f'{w.emulator} ({device_text(w.serial)}, {w.size[0]}x{w.size[1]})' if self.emu.window_found
@@ -907,45 +909,33 @@ class App:
         else:
             w, h = self.window.client_size()
             game = f'{w}x{h}' + (' (not 16:9 or narrower than 960)' if needs_resize(w, h) else '')
-        adb = (self.adb_var.get() or '').strip()
-        cfg = dict(asdict(self.cfg), source=self.source_var.get(), adb_address=device_text(adb) if adb else 'automatic')
-        choices = {'source': ('steam', 'emulator'), 'adb_address': (cfg['adb_address'],),
-                   'mode': ('repeat', 'story'),
-                   'theme': list(PALETTES),
-                   'stop_hotkey': (cfg['stop_hotkey'],) if hotkey_ok(cfg['stop_hotkey']) else ()}
-
-        def settings(keys):
-            return report.settings_text(cfg, keys, choices).replace('\n', ', ')
-        last = next(iter(read_history(limit=1)), {})
         lines = [('Game window', game), ('Run state', self.state),
-                 ('Run settings', settings(('runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif',
-                                            'battle_timeout_min', 'tap_delay', 'tap_offset', 'auto_restore',
-                                            'source', 'adb_address', 'mode'))),
-                 ('Options', settings(('pin_game', 'tracker', 'sound', 'stop_hotkey', 'theme'))),
-                 ('Last stop', ': '.join(v for v in (last.get('outcome'), last.get('result')) if v) or 'none')]
+                 ('Options', self.settings_line(('pin_game', 'tracker', 'stop_hotkey')))]
         return [(label, self.emu.hide_devices(str(val))) for label, val in lines]
 
-    @staticmethod
-    def report_files(pictures):
-        """Các file cho file báo lỗi: log của 3 lần chạy gần nhất và logs/app_error.log (report.make_zip chỉ lấy phần cuối và
-        che thông tin cá nhân). make_zip gọi hàm này ở luồng riêng: không đụng tới Tk. Tích `pictures` thì thêm tối đa 20
-        ảnh lỗi gần nhất và 60 ảnh chẩn đoán gần nhất."""
-        try:
-            names = sorted(n for n in os.listdir(LOGS) if n.startswith('run_') and n.endswith('.log'))[-3:]
-        except OSError:
-            names = []
-        if os.path.isfile(os.path.join(LOGS, 'app_error.log')):
-            names.append('app_error.log')
-        files = [(f'logs/{name}', os.path.join(LOGS, name), True) for name in names]
-        if pictures:
-            import glob
-            picked = sorted(glob.glob(os.path.join(LOGS, '*.png')), key=os.path.getmtime)[-20:]
-            folders = [d for d in sorted(glob.glob(os.path.join(LOGS, 'diag', 'run_*')), key=os.path.getmtime)
-                       if glob.glob(os.path.join(d, '*.jpg'))]
-            if folders:
-                picked += sorted(glob.glob(os.path.join(folders[-1], '*.jpg')))[-60:]
-            files += [('logs/' + os.path.relpath(f, LOGS).replace(os.sep, '/'), f, False) for f in picked]
-        return files
+    def settings_line(self, keys):
+        """Các cài đặt `keys` trên một dòng (chỉ đúng / sai, số hoặc lựa chọn đã biết: report.settings_text)."""
+        cfg = dict(asdict(self.cfg), source=self.source_var.get())
+        choices = {'source': ('steam', 'emulator'), 'mode': ('repeat', 'story'),
+                   'stop_hotkey': (cfg['stop_hotkey'],) if hotkey_ok(cfg['stop_hotkey']) else ()}
+        return report.settings_text(cfg, keys, choices).replace('\n', ', ')
+
+    def run_settings(self):
+        return self.settings_line(('source', 'mode', 'runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif',
+                                   'battle_timeout_min', 'tap_delay', 'tap_offset', 'auto_restore'))
+
+    def report_runs(self):
+        """Các lần chạy cho báo lỗi; gọi được ở luồng riêng (không đụng tới Tk)."""
+        return run_records.all_runs(LOGS, run_records.table_rows(read_history(limit=None)), self.state in BUSY)
+
+    def report_run(self):
+        return [(label, self.emu.hide_devices(value)) for label, value in run_records.stop_lines(self.report_runs(), VERSION)]
+
+    def report_files(self):
+        return run_records.log_files(LOGS, self.report_runs())
+
+    def report_pictures(self):
+        return run_records.pictures(LOGS, self.report_runs())
 
     @staticmethod
     def read_number(var, low, allow_empty=False):
@@ -1018,6 +1008,7 @@ class App:
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
                              on_activity=lambda p: usage_stats.record('auto-repeat-battle', p),
                              on_crash=lambda e: error_reports.capture('auto-repeat-battle', type(e), e, e.__traceback__))
+        run_records.start_log(self.bot.logfile, VERSION, [('Game', where), ('Settings', self.run_settings())])
         self.elapsed = 0.0
         self.set_state('running')
         self.bot.start()
