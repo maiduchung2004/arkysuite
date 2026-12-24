@@ -44,6 +44,7 @@ SCREENS = {
     'ready_insufficient_artifact_inventory': 'inventory_full',
     'connection_unlocked': 'connection_unlocked',
     'ready_story_team': 'story_team',
+    'ready_tutorial_supporter_auto': 'covered',
     'battle_auto_off': None,
     'battle_auto_on': None,
     'battle_auto_locked': None,
