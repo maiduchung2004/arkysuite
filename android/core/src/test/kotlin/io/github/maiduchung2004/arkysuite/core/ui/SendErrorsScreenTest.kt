@@ -34,7 +34,7 @@ class SendErrorsScreenTest {
                 "• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.",
                 "• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.",
                 "• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0",
-                "• Automatically deleted after 90 days. You can turn this off at any time.",
+                "• You can turn this off at any time.",
             ),
             en.getValue("send_errors_details").split("\\n"),
         )
@@ -43,7 +43,7 @@ class SendErrorsScreenTest {
                 "• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.",
                 "• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.",
                 "• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0",
-                "• Tự động xoá sau 90 ngày. Bạn có thể tắt bất cứ lúc nào.",
+                "• Bạn có thể tắt bất cứ lúc nào.",
             ),
             vi.getValue("send_errors_details").split("\\n"),
         )

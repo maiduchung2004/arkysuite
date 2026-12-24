@@ -17,22 +17,28 @@
     khi nút Upgrade không có mũi tên): còn thì chờ đủ tiền mua nốt rồi mới đánh lại; mọi thẻ đã "Complete" / "Unlocks at
     Lv. N" thì lần thua sau bấm Retry (và Confirm nếu game hỏi lại) tới khi thắng. Lần thua đầu sau một trận thắng luôn
     bấm Back. Thua LOSS_STREAK_MAX lần liên tiếp: bấm Back rồi dừng báo lỗi.
-- Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; gặp popup lạ, mất kết nối, cảnh báo của game
-  hay bấm mà kết quả khác dự kiến thì dừng ngay (lưu ảnh vào logs/).
-- Bấm tới khi được (Đại ca chọn 13/12): game bỏ qua một cú bấm (hết thời gian chờ của bước mà chưa thấy tác dụng) thì
-  chụp ảnh mới và chỉ bấm lại khi ảnh đó vẫn qua đúng phép kiểm của cú bấm đầu (cùng màn, nút vẫn sẵn sàng, chưa có gì
-  cú bấm đầu làm đổi đã đổi); thấy gì khác thì không bấm, để vòng chính / phần xử lý sẵn có lo. Mỗi bước tối đa
-  MAX_TAP_TRIES cú bấm (kể cả cú đầu), cú thứ MAX_TAP_TRIES vẫn bị bỏ qua mới dừng báo lỗi. Ảnh ngay trước cú bấm đầu
-  sai phép kiểm thì nhìn thêm tối đa LOOK_AGAIN giây trước khi báo "màn hình đã đổi" (về màn Rèn / popup đã biết: để
-  sau, không lỗi). Vùng cấm được kiểm trước mọi cú bấm, kể cả cú bấm lại.
-  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry trừ bước bấm Retry khi thua mà đã mua hết nâng cấp, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong click().
+- Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; gặp cảnh báo của game hay bấm mà kết quả
+  khác dự kiến thì dừng ngay (lưu ảnh vào logs/). Màn Rèn bị popup lạ / banner thưởng che: chờ COVERED_WAIT giây, không
+  bấm; màn lạ: chờ UNKNOWN_WAIT giây (đứng yên: STILL_WAIT); chưa hết mới dừng.
+- Mất kết nối: chạm vào thông báo của game ngay rồi mỗi ANSWER_WAIT giây, tối đa CONNECTION_WAIT giây; game kết nối lại
+  thì vòng chính làm tiếp việc đang dở.
+- Bấm tới khi được: cú bấm không có tác dụng sau ANSWER_WAIT giây (chỉ tính lúc nút còn hiện, không bị
+  che) thì chụp ảnh mới và chỉ bấm lại khi ảnh đó vẫn qua đúng phép kiểm của cú bấm đầu (cùng màn, nút vẫn sẵn sàng, chưa
+  có gì cú bấm đầu làm đổi đã đổi); thấy gì khác thì không bấm, để vòng chính / phần xử lý sẵn có lo. Mỗi bước tối đa TAPS
+  cú bấm (kể cả cú đầu), sau cú cuối vẫn chờ đủ ANSWER_WAIT giây rồi mới dừng báo lỗi. Sell All và nút giá: chỉ bấm lại
+  khi kho / thẻ còn y nguyên, chưa bấm Dừng, chưa hết giờ; một lần bán / mua chỉ tính một lần. Ảnh ngay trước cú bấm đầu
+  sai phép kiểm thì nhìn thêm tối đa LOOK_AGAIN giây rồi để vòng chính xử lý màn đang thấy. Vùng cấm được kiểm trước mọi
+  cú bấm, kể cả cú bấm lại.
+  Có danh sách vùng cấm bấm (FORBIDDEN_ZONES: Exchange, nút quay lại, "?", Retry trừ bước bấm Retry khi thua mà đã mua hết nâng cấp, thẻ Mission trừ bước nhận thưởng, nút Request trừ bước mở popup để nhận thưởng...) kiểm trong send_tap().
 """
 from __future__ import annotations
 
 import collections
 import csv
 import ctypes
+import itertools
 import json
+import math
 import os
 import random
 import sys
@@ -43,8 +49,6 @@ from datetime import datetime, timezone
 
 import cv2
 import numpy as np
-import win32api
-import win32con
 
 from i18n import t
 import steam_window
@@ -52,7 +56,7 @@ from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 from checklist import SERVERS, period
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY
-from steam_window import BASE_H, BASE_W, imread, imwrite, keep_awake  # noqa: F401
+from steam_window import BASE_H, BASE_W, CONNECTION_TAP, imread, imwrite, keep_awake  # noqa: F401
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ARKYSUITE_DATA') or ROOT
@@ -135,11 +139,11 @@ REQUEST_TAP = (54, 418)
 REQUEST_CARD_DX, REQUEST_CARD_Y, REQUEST_CARD_MAX_X = 22, 227, 839
 FEVER_TAP = (773, 483)
 PRICE_TAP_DX, PRICE_TAP_Y = -8, 470
-SCROLL_Y, SCROLL_FROM, SCROLL_TO = 398, 795, 119
 SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
           'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
           'tap_close': (20, 3), 'back_btn': (10, 8), 'confirm_btn': (12, 6), 'mission': (30, 10),
-          'request_btn': (8, 8), 'request_card': (20, 10), 'retry_btn': (10, 8), 'retry_confirm': (20, 6)}
+          'request_btn': (8, 8), 'request_card': (20, 10), 'retry_btn': (10, 8), 'retry_confirm': (20, 6),
+          'connection': (40, 10)}
 
 FORBIDDEN_ZONES = {
     'back': (0, 0, 45, 50),
@@ -184,27 +188,23 @@ MISSION_CHANGED = 18.0
 BTN_LIT_MEAN, BTN_LIT_SAT, BTN_LIT_WHITE = 140, 45, 60
 BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
 
+TAPS = 3
+ANSWER_WAIT = 5.0
+COVERED_WAIT = 15.0
+STILL_WAIT = 30.0
+UNKNOWN_WAIT = 60.0
+CONNECTION_WAIT = 60.0
+LOSS_REST = 1.0
+POPUP_AWAY = 1.0
 SETTLE_DEFAULT = 0.15
 STAMINA_REGION = (219, 323, 308, 413)
 STAMINA_MIN = 150
 STAMINA_MAX = 850
 TIRED_RECHECK = 0.5
-FEVER_CONFIRM = 2.0
 FEVER_TIRED_MISSES = 3
 FEVER_SETTLE = 1.0
 POPUP_SETTLE = 0.5
-ACTION_TIMEOUT = 6.0
-MAX_TAP_TRIES = 5
-TAP_RETRY_WAIT = 1.0
-RESULT_RETRY_WAIT = 1.5
 LOOK_AGAIN = 2.0
-UPGRADE_OPEN_WAIT = 1.5
-STORAGE_OPEN_WAIT = 1.5
-SELL_TIMEOUT = 8.0
-SELL_ALL_WAIT = 3.0
-MISSION_WAIT = 2.0
-CHALLENGE_PRESS_WAIT = 1.5
-UPGRADE_TIMEOUT = 5.0
 PANEL_STILL = 3.0
 PANEL_HOLD = 0.6
 PANEL_MAX_WAIT = 5.0
@@ -213,8 +213,6 @@ CARD_STRIPS = ((-109, 455, -12, 487), (-109, 418, -14, 448), (-42, 306, -8, 330)
 STRIP_CHANGED = 1.5
 MAX_UPGRADE_TAPS = 100
 UPGRADE_MOVED_RETRIES = 3
-UNKNOWN_POPUP_WAIT = 3.0
-UNKNOWN_WAIT = 6.0
 CHALLENGE_WAIT = 30.0
 CHALLENGE_RUN_MAX = 40.0
 CHALLENGE_RETRY = 60.0
@@ -222,9 +220,7 @@ LOSS_STREAK_MAX = 10
 UNSURE_FIGHT_AFTER = 2
 MISSION_LOOK = 0.3
 MISSION_SETTLE = 3.3
-REQUEST_TIMEOUT = 5.0
 REQUEST_CONFIRM = 0.5
-REQUEST_BANNER_WAIT = 20.0
 REQUEST_COOLDOWN = 300.0
 REQUEST_COOLDOWN_MAX = 1800.0
 DEFAULT_SERVER = 'Global'
@@ -246,6 +242,8 @@ HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenge
 POPUPS = ('storage', 'levelup', 'crafting', 'request', 'challenge')
 RESULTS = ('challenge_failed', 'challenge_success')
 RUNNING = ('challenge_intro', 'challenge_run')
+TOOK, IGNORED, COVERED = 'took', 'ignored', 'covered'
+GAVE_UP, LEFT, LOST, NOT_TAPPED = 'gave up', 'left', 'lost', 'not tapped'
 SCREEN_KEYS = {'main': 'scr_main', 'upgrade': 'scr_upgrade', 'storage': 'scr_storage', 'levelup': 'scr_levelup',
                'crafting': 'scr_crafting', 'request': 'scr_request', 'challenge': 'scr_challenge',
                'covered': 'scr_covered', 'connection': 'scr_connection', 'challenge_run': 'scr_challenge_run',
@@ -274,25 +272,16 @@ class Finished(Exception):
     """Dừng bình thường (hết giới hạn thời gian)."""
 
 
+class ConnectionLost(Exception):
+    pass
+
+
 class GameWindow(steam_window.GameWindow):
     """Cửa sổ game bản Steam (shared/steam_window.py); lỗi báo bằng BotError theo ngôn ngữ của tool."""
     NO_RECT_ERROR = 'err_no_rect'
 
     def error(self, key):
         return BotError(t(key))
-
-    def drag_h(self, bx0, bx1, by, steps=20):
-        """Kéo ngang trên khung chuẩn từ bx0 tới bx1 ở độ cao by (cuộn danh sách thẻ của bảng Upgrade)."""
-        x0, y = self._to_client(bx0, by)
-        x1, _ = self._to_client(bx1, by)
-        self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x0, y))
-        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32api.MAKELONG(x0, y))
-        for i in range(1, steps + 1):
-            x = int(x0 + (x1 - x0) * i / steps)
-            self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, win32api.MAKELONG(x, y))
-            time.sleep(0.02)
-        time.sleep(0.15)
-        self._post(win32con.WM_LBUTTONUP, 0, win32api.MAKELONG(x1, y))
 
 
 def forbidden_zone(point, screen=None, allow=()):
@@ -510,7 +499,7 @@ class Vision(VisionMixin):
 
     def popup(self, img):
         """Popup đã biết đang mở (dòng "Tap to close." và tiêu đề đều sáng), hoặc None (kể cả khi popup đã biết bị một
-        hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot dừng, không chạm). Popup Request: tab "Daily Delivery"
+        hộp thoại lạ phủ tối: khi đó screen() trả 'covered' và bot chờ, không chạm). Popup Request: tab "Daily Delivery"
         hoặc dòng chân popup sáng (banner phần thưởng che tab vẫn là popup Request; chỉ bấm khi request_tab() đúng)."""
         if self.tap_close_point(img) is None:
             return None
@@ -914,6 +903,12 @@ def card_changed(before, img, ax):
     return any(diff((max(0, ax + x0), y0, min(BASE_W, ax + x1), y1)) > STRIP_CHANGED for x0, y0, x1, y1 in CARD_STRIPS)
 
 
+def lasting(since, lasts, at):
+    if not lasts:
+        return None
+    return at if since is None else since
+
+
 JOB_KEYS = (('sell', 'job_sell'), ('upgrade', 'job_upgrade'), ('challenge', 'job_challenge'), ('fever', 'job_fever'),
             ('missions', 'job_missions'), ('claim_requests', 'job_requests'))
 
@@ -959,11 +954,23 @@ class ForgeBot:
         self.paused_secs = 0.0
         self.pause_start = None
         self.waiting = False
-        self._shift = 0.0
+        self._img = self._seen_img = self._seen = self._still_gray = None
+        self._frame_at = self._pressed_at = 0.0
+        self._covered_since = self._blind_since = self._still_since = self._dots_gone_since = None
+        self._interrupted = False
+        self._counted_result = None
+        self._popup_taps, self._popup_away = {}, None
+        self._closing, self._closing_since = None, 0.0
+        self._lost_since = self._lost_tapped = self._lost_back = None
+        self._lost_seen, self._lost_clear, self._noted_at = 0.0, math.inf, 0.0
+        self._lost_secs = 0.0
+        self._comebacks = 0
         self.started = None
         self._cool = {}
         self._grace_until = 0.0
         self._challenge_pending = 0.0
+        self._challenge_unanswered, self._challenges_ignored = False, 0
+        self._fight_since = None
         self._loss_streak = 0
         self._after_loss = False
         self._verdict = 'due'
@@ -1098,9 +1105,7 @@ class ForgeBot:
                 self.check_stop()
                 time.sleep(0.2)
         finally:
-            waited = time.time() - self.pause_start
-            self.paused_secs += waited
-            self._shift += waited
+            self.paused_secs += time.time() - self.pause_start
             self.waiting, self.pause_start = False, None
             self.on_update(self)
         self.log(t('log_restored'))
@@ -1125,6 +1130,7 @@ class ForgeBot:
                     self.wait_restored()
                 deadline = time.time() + timeout
                 continue
+            self._frame_at = self.game_time()
             t0 = time.perf_counter()
             img = self.win.capture()
             dt_ms = (time.perf_counter() - t0) * 1000.0
@@ -1141,6 +1147,128 @@ class ForgeBot:
             if time.time() > deadline:
                 raise BotError(t('err_no_capture'))
             time.sleep(0.3)
+
+    def game_time(self):
+        return time.time() - self.paused_secs
+
+    def look(self):
+        self._img = self.grab()
+        if self.vision.is_connection_error(self._img) and self.reconnect():
+            raise ConnectionLost()
+        if self.loss_open:
+            self.see(self._img)
+        return self._img
+
+    def see(self, img):
+        if img is not self._seen_img:
+            self._seen_img, self._seen = img, self.vision.screen(img)
+            self._note_waits(img)
+        return self._seen
+
+    def _note_waits(self, img):
+        at, unknown = self._frame_at, self._seen is None
+        covered = self._seen == 'covered' or (self._seen == 'request' and not self.vision.request_tab(img))
+        if not covered:
+            self._lost_clear += at - self._noted_at
+        self._noted_at = at
+        self._note_popup(img)
+        self._covered_since = lasting(self._covered_since, covered, at)
+        self._blind_since = lasting(self._blind_since, covered or unknown, at)
+        if not unknown:
+            self._still_since = None
+            return
+        gray = small_gray(img, PANEL_REGION)
+        if self._still_since is None or np.abs(gray - self._still_gray).mean() > PANEL_STILL:
+            self._still_since, self._still_gray = at, gray
+
+    def _note_popup(self, img):
+        away = any(self.vision.retry_confirm(img) is None if popup == 'retry_confirm' else self._seen != popup
+                   for popup in self._popup_taps)
+        self._popup_away = lasting(self._popup_away, away, self._frame_at)
+        if away and self._frame_at - self._popup_away >= POPUP_AWAY:
+            self._popup_taps = {}
+        if self._seen not in (None, 'covered', 'connection', self._closing):
+            self._closing = None
+
+    def forget_waits(self):
+        self._covered_since = self._blind_since = self._still_since = None
+
+    def waited_too_long(self):
+        def over(since, limit):
+            return since is not None and self._frame_at - since > limit
+        if over(self._covered_since, COVERED_WAIT):
+            return COVERED_WAIT
+        if self._frame_at < self._grace_until:
+            return None
+        if over(self._still_since, STILL_WAIT):
+            return STILL_WAIT
+        return UNKNOWN_WAIT if over(self._blind_since, UNKNOWN_WAIT) else None
+
+    def stop_waiting(self, img):
+        if self.waited_too_long():
+            raise self.hidden_too_long(img)
+
+    def hidden_too_long(self, img):
+        if self._covered_since is not None:
+            return self.fail('err_unknown_popup', 'request_banner' if self.see(img) == 'request' else 'unknown_popup', img)
+        return self.fail('err_unknown_screen', 'unknown_screen', img, secs=f'{self.waited_too_long() or UNKNOWN_WAIT:g}')
+
+    def is_back(self, img):
+        return self.see(img) not in (None, 'covered') or self.vision.retry_confirm(img) is not None
+
+    @property
+    def loss_open(self):
+        return self._lost_clear < COVERED_WAIT
+
+    def reconnect(self):
+        entered = away = self.game_time()
+        since, tapped = self._frame_at, None
+        if self.loss_open:
+            since, tapped, away = self._lost_since, self._lost_tapped, self._lost_back
+        sent, message_shows = False, True
+        while True:
+            due = message_shows and (tapped is None or self.game_time() - tapped >= ANSWER_WAIT)
+            if due:
+                self.wait_pointer()
+            img = self.grab()
+            message_shows = self.vision.is_connection_error(img)
+            if not message_shows and not sent:
+                self._img = img
+                return False
+            if not message_shows and self.is_back(img):
+                break
+            self.screen_name = 'connection'
+            if self.stopping:
+                raise StopRequested()
+            if self.time_up():
+                raise self.time_is_up()
+            if self._frame_at - since > CONNECTION_WAIT:
+                raise self.fail('err_connection', 'connection', img)
+            if due and message_shows:
+                if not sent:
+                    self.log(t('log_connection_lost'), 'warn')
+                self.send_tap(img, CONNECTION_TAP, t('scr_connection'), 'connection', SPREAD['connection'])
+                sent, tapped = True, self._pressed_at
+                self._lost_since, self._lost_tapped = since, tapped
+            if message_shows and tapped is not None:
+                self._lost_seen = self._noted_at = self._frame_at
+                self._lost_clear = 0.0
+            self.nap(0.1)
+        self._lost_back = self.game_time()
+        self._lost_secs += self._lost_back - away
+        lost_secs = self._lost_back - entered
+        self._grace_until += lost_secs
+        self._retry_until += lost_secs
+        if self._challenge_pending:
+            self._challenge_pending += lost_secs
+        self._after_retry = self._challenge_unanswered = False
+        self._popup_taps, self._closing = {}, None
+        self._comebacks += 1
+        self.log(t('log_reconnected'))
+        return True
+
+    def time_is_up(self):
+        return Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
 
     def wait_pointer(self):
         """Chuột thật đang di chuyển trên cửa sổ game thì chờ nó đứng yên / rời game (tối đa POINTER_TIMEOUT giây).
@@ -1163,37 +1291,52 @@ class ForgeBot:
     def pause(self, base):
         if self.cfg.tap_delay:
             base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
-        self._stop_now.wait(base)
+        self.rest(base)
+
+    def rest(self, secs):
+        while secs > LOSS_REST and self.loss_open:
+            self._stop_now.wait(LOSS_REST)
+            self.look()
+            secs -= LOSS_REST
+        self._stop_now.wait(secs)
 
     def click(self, point, check, what, screen, spread=(0, 0), allow=(), skip=None):
         """Bấm `point` chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình (`check(ảnh)`); trả về ảnh đó. Sai thì nhìn thêm
-        tối đa LOOK_AGAIN giây: phép kiểm đúng lại thì bấm; `skip(ảnh)` đúng (ở ảnh đầu hay bất kỳ ảnh nào sau đó) thì
-        không bấm, không dừng, trả về None ngay (làm lại ở vòng sau); hết LOOK_AGAIN mà là màn đã biết (màn Rèn, bảng
-        Upgrade, popup đã biết, popup kết quả, Challenge đã bắt đầu) thì cũng trả về None (vòng chính xử lý), màn lạ thì
-        dừng (màn hình đã đổi). Điểm bấm cuối cùng (sau khi lệch ngẫu nhiên) rơi vào vùng cấm của màn `screen` (trừ các
-        vùng `allow`) thì dừng, không bấm."""
+        tối đa LOOK_AGAIN giây: phép kiểm đúng lại thì bấm; `skip(ảnh)` đúng hoặc hết LOOK_AGAIN thì không bấm, trả về None
+        (vòng chính xử lý màn đang thấy). Điểm bấm cuối cùng (sau khi lệch ngẫu nhiên) rơi vào vùng cấm của màn `screen`
+        (trừ các vùng `allow`) thì dừng, không bấm."""
         self.wait_pointer()
-        img = self.grab()
-        if not check(img):
+        img = self.look()
+        deadline = self.game_time() + LOOK_AGAIN
+        first = True
+        while not check(img):
             if skip and skip(img):
                 self.trace(f'not clicking {what}: no longer needed')
                 return None
-            deadline = time.time() + LOOK_AGAIN
-            while True:
-                self._stop_now.wait(0.1)
-                img = self.grab()
-                if check(img):
-                    self.trace(f'{what}: screen right again after a look, clicking')
-                    break
-                if skip and skip(img):
-                    self.trace(f'not clicking {what}: no longer needed')
-                    return None
-                if time.time() >= deadline:
-                    seen = self.vision.screen(img)
-                    if seen in ('main', 'upgrade') + POPUPS + RESULTS + RUNNING:
-                        self.trace(f'not clicking {what}: {seen} on screen, doing it later')
-                        return None
-                    raise self.fail('err_screen_changed', 'screen_changed', img, what=what)
+            if not first and self.game_time() >= deadline:
+                self.trace(f'not clicking {what}: {self.see(img)} on screen, doing it later')
+                return None
+            first = False
+            self._stop_now.wait(0.1)
+            img = self.look()
+        if not first:
+            self.trace(f'{what}: screen right again after a look, clicking')
+        self.forget_waits()
+        self.send_tap(img, point, what, screen, spread, allow)
+        return img
+
+    def click_again(self, tries, label, point, still, what, screen, spread, took, allow=()):
+        def over(im):
+            return took(im) or self.stopping or self.see(im) not in (None, 'covered', screen)
+        if tries < TAPS:
+            if still(self._img):
+                self.trace(f'{label} tap ignored, tapping again (try {tries + 1}/{TAPS})')
+            return self.click(point, still, what, screen, spread, allow, skip=over)
+        if still(self._img) or self.wait_for(lambda im: still(im) or over(im), LOOK_AGAIN) is not None and still(self._img):
+            return self._img
+        return None
+
+    def send_tap(self, img, point, what, screen, spread, allow=()):
         bx, by = point
         if self.cfg.tap_offset:
             bx += random.uniform(-spread[0], spread[0])
@@ -1205,40 +1348,95 @@ class ForgeBot:
             self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
         else:
             self.win.click(bx, by)
+        self._pressed_at = self.game_time()
         self.trace(f'click {what} ({bx:.0f}, {by:.0f}) on {screen}')
-        return img
 
-    def tap_again(self, point, still, what, screen, spread, tries, allow=(), label=None):
-        """Cú bấm trước bị game bỏ qua: chụp ảnh mới, chỉ bấm lần thứ `tries` khi ảnh đó (và ảnh click() kiểm ngay trước
-        cú bấm) vẫn qua `still` (cùng phép kiểm của cú đầu, chưa có gì cú đầu làm đổi đã đổi). Trả về ảnh lúc bấm, hoặc
-        None (không bấm, không lỗi: màn / trạng thái đã khác, phần gọi xử lý tiếp như cũ)."""
-        if not still(self.grab()):
-            return None
-        self.trace(f'{label or what} tap ignored, tapping again (try {tries}/{MAX_TAP_TRIES})')
-        return self.click(point, still, what, screen, spread, allow, skip=lambda im: True)
-
-    def retap_until(self, point, still, what, screen, spread, effect, wait, last_wait=None, allow=(), label=None):
-        """Cú bấm đầu đã gửi: chờ `effect(ảnh)` tối đa `wait` giây (ít nhất TAP_RETRY_WAIT; sau cú thứ MAX_TAP_TRIES:
-        `last_wait`), chưa thấy thì bấm lại (tap_again) tới MAX_TAP_TRIES cú. Trả về (ảnh có tác dụng hoặc None, số cú
-        đã bấm). Không bấm lại vì màn đã khác: chờ `effect` thêm tối đa `last_wait` giây (màn đang chuyển)."""
-        wait = max(wait, TAP_RETRY_WAIT)
-        tries = 1
+    def wait_answer(self, home, took, shown=None, since=None, rest=None, stoppable=False):
+        rest = rest or self.nap
+        self._interrupted = False
+        ends = self.game_time() - self._lost_secs + UNKNOWN_WAIT
         while True:
-            last = tries >= MAX_TAP_TRIES
-            img = self.wait_for(effect, last_wait if last and last_wait else wait)
-            if img is not None or last:
-                return img, tries
-            if self.tap_again(point, still, what, screen, spread, tries + 1, allow, label) is None:
-                return self.wait_for(effect, last_wait or wait), tries
+            try:
+                self.look()
+                if took(self._img):
+                    return TOOK
+                seen = self.see(self._img)
+                if seen in POPUPS and seen != home:
+                    return IGNORED
+                offered = shown(self._img) if shown else self._blind_since is None
+                if offered:
+                    self.forget_waits()
+                elif self.waited_too_long():
+                    return COVERED
+                elif stoppable and self.stopping and seen in (None, 'covered'):
+                    raise StopRequested()
+                since = lasting(since, offered, self._frame_at)
+                if offered and self._frame_at - max(since, self._lost_seen) > ANSWER_WAIT:
+                    return IGNORED
+                if self._frame_at - self._lost_secs > ends:
+                    return IGNORED if self._blind_since is None else COVERED
+            except ConnectionLost:
+                self._interrupted, since = True, None
+                continue
+            rest(0.1)
+
+    def press(self, point, check, what, screen, spread, took, tag, still=None, shown=None, allow=(), skip=None, label=None,
+              tapped=None, rest=None, stuck=None, popup=None):
+        def ignored(n):
+            return stuck() if stuck else self.fail('err_no_effect', tag, self._img, what=what, n=n)
+        if popup and popup == self._closing:
+            if self.game_time() - self._closing_since >= UNKNOWN_WAIT:
+                raise ignored(TAPS)
+        elif popup:
+            self._closing, self._closing_since = popup, self.game_time()
+        tries = self._popup_taps.get(popup, 0)
+        if not tries:
+            pressed = self.click(point, check, what, screen, spread, allow, skip)
+            if pressed is None:
+                return NOT_TAPPED
+            tries = 1
+            if tapped:
+                tapped(pressed)
+        while True:
+            if popup:
+                self._popup_taps, self._popup_away = {popup: tries}, None
+            answer = self.wait_answer(screen, took, shown, self._pressed_at, rest, stoppable=True)
+            if answer == TOOK:
+                return TOOK
+            if answer == COVERED:
+                raise self.hidden_too_long(self._img)
+            if self._interrupted:
+                return LOST
+            if not shown and self.see(self._img) != screen:
+                return LEFT
+            if self.click_again(tries, label or what, point, still or check, what, screen, spread, took, allow) is None:
+                return TOOK if took(self._img) else GAVE_UP
+            if tries >= TAPS:
+                raise ignored(tries)
             tries += 1
 
-    def tap_until(self, point, check, what, screen, spread, effect, wait, last_wait=None, allow=(), skip=None,
-                  label=None):
-        """click() rồi retap_until() với cùng phép kiểm `check`. Trả về (ảnh có tác dụng hoặc None, số cú đã bấm); số cú
-        0 = click() không bấm (làm lại sau)."""
-        if self.click(point, check, what, screen, spread, allow, skip) is None:
-            return None, 0
-        return self.retap_until(point, check, what, screen, spread, effect, wait, last_wait, allow, label)
+    def spending_is_over(self):
+        return self.stopping or self.time_up()
+
+    def spend_until_proven(self, point, what, screen, spread, proven, offered, label=None):
+        since, taps, tries = self._pressed_at, 1, 1
+        while True:
+            answer = self.wait_answer(screen, proven, since=since)
+            if answer != IGNORED or tries >= TAPS or self.spending_is_over():
+                return answer, taps
+            since = None
+            try:
+                if not offered(self._img) and not offered(self.look()):
+                    return answer, taps
+                self.trace(f'{label or what} tap ignored, tapping again (try {tries + 1}/{TAPS})')
+                self.wait_pointer()
+                fits = offered(self.look())
+                tries += 1
+                if fits and not self.spending_is_over():
+                    self.send_tap(self._img, point, what, screen, spread)
+                    since, taps = self._pressed_at, taps + 1
+            except ConnectionLost:
+                pass
 
     def nap(self, interval):
         """Nghỉ giữa hai lần chụp trong wait_for / settle. Giả lập (ADB): lần chụp vừa rồi (screencap 0.15-0.45 s) đã là
@@ -1252,22 +1450,12 @@ class ForgeBot:
     def wait_for(self, cond, timeout, interval=0.1):
         deadline = time.time() + timeout
         while True:
-            img = self.grab()
+            img = self.look()
             if cond(img):
                 return img
             if time.time() > deadline:
                 return None
             self.nap(interval)
-
-    def wait_state(self, states, timeout):
-        """Chờ màn hình thành một trong `states`; trả về (ảnh, màn) hoặc (None, màn cuối cùng thấy)."""
-        seen = [None]
-
-        def cond(im):
-            seen[0] = self.vision.screen(im)
-            return seen[0] in states
-        img = self.wait_for(cond, timeout)
-        return img, seen[0]
 
     def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None, hold=None):
         """Chờ màn `state` đứng yên trong `region` liên tục `hold` giây (mặc định PANEL_HOLD; hết hiệu ứng mở / xếp lại); trả về ảnh
@@ -1277,8 +1465,8 @@ class ForgeBot:
         hold = PANEL_HOLD if hold is None else hold
         ref, ref_key, since, img = None, None, time.time(), None
         while True:
-            img = self.grab()
-            if self.vision.screen(img) != state:
+            img = self.look()
+            if self.see(img) != state:
                 return None
             cur = small_gray(img, region)
             cur_key = key(img) if key else None
@@ -1296,11 +1484,20 @@ class ForgeBot:
     def popup_instead(self, seen, expected, what):
         """Sau cú bấm mở `what` mà game hiện một popup "Tap to close" đã biết khác `expected` (vd. Forge Level Up tự
         hiện khi lò lên cấp, chạy thật 12/12): không phải lỗi. Trả về True để việc đang làm trả lại vòng chính (vòng
-        chính đóng popup rồi chọn lại việc); màn khác (màn Rèn, màn lạ...) vẫn dừng như cũ. Không bấm thêm gì ở đây."""
+        chính đóng popup rồi chọn lại việc). Không bấm thêm gì ở đây."""
         if seen in POPUPS and seen != expected:
             self.trace(f'{seen} popup appeared instead of {what}: closing it first')
             return True
         return False
+
+    def check_other_screen(self, expected, name, what, tag):
+        seen = self.see(self._img)
+        if seen == expected or self.popup_instead(seen, expected, name):
+            return
+        if self._blind_since is not None:
+            self.trace(f'{name} is covered: waiting for it')
+            return
+        raise self.fail('err_unexpected', tag, self._img, what=what, seen=screen_text(seen))
 
     def request_open(self, img):
         """Popup Request mở và thấy tab "Daily Delivery" (không có banner phần thưởng đè lên): mới được bấm vào popup."""
@@ -1308,43 +1505,43 @@ class ForgeBot:
 
     def wait_request_tab(self, img=None):
         """Popup Request mà banner phần thưởng che tab (chỉ nhận ra nhờ dòng chân popup): chờ, không bấm gì, tới khi thấy
-        lại tab. Trả về ảnh cuối: có tab, hoặc không còn là popup Request (phần gọi xem v.popup). Quá REQUEST_BANNER_WAIT
-        giây (không tính lúc game thu nhỏ) thì dừng như popup lạ."""
+        lại tab. Trả về ảnh cuối: có tab, hoặc không còn là popup Request (phần gọi xem v.popup). Quá COVERED_WAIT giây
+        thì dừng như popup lạ."""
         v = self.vision
-        img = self.grab() if img is None else img
+        img = self.look() if img is None else img
         since = None
         while v.popup(img) == 'request' and not v.request_tab(img):
             if since is None:
-                since, shift = time.time(), self._shift
+                since = self.game_time()
                 self.trace('reward banner over the Request tabs: waiting, tapping nothing')
-            elif time.time() - since - (self._shift - shift) > REQUEST_BANNER_WAIT:
-                raise self.fail('err_unknown_popup', 'request_banner', img)
+            self.see(img)
+            self.stop_waiting(img)
             self._stop_now.wait(0.1)
-            img = self.grab()
+            img = self.look()
         if since is not None:
-            self.trace(f'Request tabs visible again after {time.time() - since:.1f} s')
+            self.trace(f'Request tabs visible again after {self.game_time() - since:.1f} s')
         return img
 
     def settle_request(self, region, key):
         """settle() của popup Request mà ảnh trả về luôn thấy tab (banner phần thưởng che tab thì chờ banner tan rồi chờ
         đứng yên lại); `key` cũng phải giữ nguyên. None khi popup Request đã rời đi."""
         v = self.vision
-        deadline, shift = time.time() + REQUEST_BANNER_WAIT, self._shift
+        deadline = self.game_time() + COVERED_WAIT + PANEL_MAX_WAIT
         while True:
             if v.popup(self.wait_request_tab()) != 'request':
                 return None
             img = self.settle('request', region, key=lambda im: (v.request_tab(im), key(im)))
             if img is None or v.request_tab(img):
                 return img
-            if time.time() - (self._shift - shift) > deadline:
+            if self.game_time() > deadline:
                 raise self.fail('err_unknown_popup', 'request_banner', img)
 
     def close_popup(self, kind):
         """Đóng popup đã biết `kind` bằng cách chạm vào dòng "Tap to close.", rồi kiểm popup đã đóng; popup vẫn y nguyên
-        thì chạm lại (tối đa MAX_TAP_TRIES cú). Popup Request có banner phần thưởng che tab: chờ banner tan rồi mới chạm."""
+        thì chạm lại (tối đa TAPS cú). Popup Request có banner phần thưởng che tab: chờ banner tan rồi mới chạm."""
         v = self.vision
         self.pause(POPUP_SETTLE)
-        img = self.grab()
+        img = self.look()
         if kind == 'request':
             img = self.wait_request_tab(img)
             still = self.request_open
@@ -1353,13 +1550,9 @@ class ForgeBot:
         point = v.tap_close_point(img) if still(img) else None
         if point is None:
             return
-        img, n = self.tap_until(point, still, 'Tap to close', kind, SPREAD['tap_close'], lambda im: v.popup(im) != kind,
-                                TAP_RETRY_WAIT, ACTION_TIMEOUT)
-        if n == 0:
-            return
-        if img is None:
-            raise self.fail('err_popup_stuck', 'popup_stuck', what=screen_text(kind))
-        self.log(t('log_popup_closed', what=screen_text(kind)))
+        if self.press(point, still, 'Tap to close', kind, SPREAD['tap_close'], lambda im: v.popup(im) != kind, 'popup_stuck',
+                      stuck=lambda: self.fail('err_popup_stuck', 'popup_stuck', what=screen_text(kind)), popup=kind) == TOOK:
+            self.log(t('log_popup_closed', what=screen_text(kind)))
 
     def sell_due(self, img):
         """Lý do bán kho trên ảnh màn Rèn `img`: ('full', None) khi có huy hiệu "Full", ('at', (số đồ, sức chứa)) khi
@@ -1432,96 +1625,84 @@ class ForgeBot:
 
     def sell(self, img):
         """Kho đầy / đạt ngưỡng sell_at: mở kho -> bấm Sell All -> kiểm kho đã hết "Full" (và khi bán theo ngưỡng: số đồ
-        đã giảm, nếu đọc được). Game bỏ qua cú bấm (Xiaomi 12/12) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi nút: ô kho
-        khi sau STORAGE_OPEN_WAIT vẫn màn Rèn, vẫn cần bán và chưa bấm Dừng; Sell All khi sau SELL_ALL_WAIT kho vẫn y
-        nguyên. Sau đó chờ màn Rèn tối đa SELL_TIMEOUT tính từ cú bấm Sell All cuối. Không bấm gì khác trong kho."""
+        đã giảm, nếu đọc được). Game bỏ qua cú bấm (Xiaomi 12/12) thì bấm lại, tối đa TAPS cú mỗi nút: ô kho khi vẫn màn
+        Rèn, vẫn cần bán và chưa bấm Dừng; Sell All khi kho vẫn y nguyên, chưa bấm Dừng, chưa hết giờ. Không bấm gì khác
+        trong kho."""
         v = self.vision
         due = self.sell_due(img)
         if not due:
             return
         reason, before = due
-        skip = None
         if reason == 'full':
             self.log(t('log_storage_full'))
-        else:
-            skip = lambda im: v.is_screen(im, 'main')      # noqa: E731
         self.pause(SETTLE_DEFAULT)
-        due_now = lambda im: v.is_screen(im, 'main') and self.sell_due(im) is not None     # noqa: E731
-        if self.click(STORAGE_TAP, due_now, t('what_storage'), 'main', SPREAD['storage'], skip=skip) is None:
+
+        def due_now(im):
+            return v.is_screen(im, 'main') and self.sell_due(im) is not None
+
+        def tapped(_im):
+            if reason == 'at':
+                self.log(t('log_storage_at', n=before[0], limit=self.cfg.sell_at))
+        opened = self.press(STORAGE_TAP, due_now, t('what_storage'), 'main', SPREAD['storage'],
+                            lambda im: self.see(im) == 'storage', 'storage_not_open',
+                            still=lambda im: not self.stopping and due_now(im), label='storage', tapped=tapped)
+        if opened == LEFT:
+            self.check_other_screen('storage', 'the storage', t('what_storage'), 'storage_not_open')
+        elif opened == GAVE_UP:
+            self.trace('storage no longer due after the ignored tap: not selling now')
+        if opened != TOOK:
             return
-        if reason == 'at':
-            self.log(t('log_storage_at', n=before[0], limit=self.cfg.sell_at))
-        tries = 1
-        img, seen = self.wait_state(('storage',), STORAGE_OPEN_WAIT)
-        while img is None and seen == 'main' and tries < MAX_TAP_TRIES:
-            if self.stopping:
-                self.trace('storage did not open and Stop was pressed: not tapping again')
-                return
-            now = self.grab()
-            if not due_now(now):
-                if v.is_screen(now, 'main'):
-                    self.trace('storage no longer due after the ignored tap: not selling now')
-                    return
-                break
-            self.trace(f'storage tap ignored, tapping again (try {tries + 1}/{MAX_TAP_TRIES})')
-            at_tap = []
-            if self.click(STORAGE_TAP, due_now, t('what_storage'), 'main', SPREAD['storage'],
-                          skip=lambda im: at_tap.append(v.screen(im)) or True) is None:
-                if at_tap[-1] == 'main':
-                    self.trace('storage no longer due after the ignored tap: not selling now')
-                    return
-                break
-            tries += 1
-            img, seen = self.wait_state(('storage',), STORAGE_OPEN_WAIT)
-        if img is None:
-            img, seen = self.wait_state(('storage',), max(0.0, ACTION_TIMEOUT - STORAGE_OPEN_WAIT))
-        if img is None:
-            if self.popup_instead(seen, 'storage', 'the storage'):
-                return
-            if seen == 'main' and tries >= MAX_TAP_TRIES:
-                raise self.fail('err_no_effect', 'storage_not_open', what=t('what_storage'), n=tries)
-            raise self.fail('err_unexpected', 'storage_not_open', what=t('what_storage'), seen=screen_text(seen))
         img = self.settle('storage', STORAGE_PANEL)
         if img is None:
-            now = self.grab()
-            if self.popup_instead(v.screen(now), 'storage', 'the storage'):
-                return
-        if img is None or not v.sell_all_ready(img):
-            raise self.fail('err_unexpected', 'storage_changed', img, what=t('what_storage'),
-                            seen=screen_text(v.screen(img) if img is not None else None))
-        pressed_img = self.click(SELL_ALL, v.sell_all_ready, 'Sell All', 'storage', SPREAD['sell_all'])
-        if pressed_img is None:
+            self.look()
+            self.check_other_screen('storage', 'the storage', t('what_storage'), 'storage_changed')
             return
-        pressed = time.time()
-        panel, count_strip = small_gray(pressed_img, STORAGE_PANEL), small_gray(pressed_img, STORAGE_COUNT_STRIP)
+        if not v.sell_all_ready(img):
+            raise self.fail('err_unexpected', 'storage_changed', img, what=t('what_storage'),
+                            seen=screen_text(self.see(img)))
+        pressed = self.click(SELL_ALL, v.sell_all_ready, 'Sell All', 'storage', SPREAD['sell_all'])
+        if pressed is not None:
+            self.prove_sale(pressed, before)
 
-        def untouched(im):
-            """Kho vẫn y nguyên như ảnh lúc bấm Sell All: nút Sell All còn sáng (vẫn popup kho, không popup / hộp thoại
-            nào khác phủ lên), dòng "N/cap" và danh sách đồ không đổi."""
-            return (v.sell_all_ready(im)
-                    and np.abs(small_gray(im, STORAGE_COUNT_STRIP) - count_strip).mean() <= STRIP_CHANGED
-                    and np.abs(small_gray(im, STORAGE_PANEL) - panel).mean() <= PANEL_STILL)
-        tries = 1
-        while tries < MAX_TAP_TRIES and self.wait_for(lambda im: not untouched(im),
-                                                      max(SELL_ALL_WAIT, TAP_RETRY_WAIT)) is None:
-            if self.tap_again(SELL_ALL, untouched, 'Sell All', 'storage', SPREAD['sell_all'], tries + 1) is None:
-                break
-            tries += 1
-            pressed = time.time()
-        img, seen = self.wait_state(('main',), max(0.0, SELL_TIMEOUT - (time.time() - pressed)))
-        if img is None and seen == 'storage':
-            self.close_popup('storage')
-            img, seen = self.wait_state(('main',), ACTION_TIMEOUT)
-        if img is None:
-            if self.popup_instead(seen, 'storage', 'the forge after Sell All'):
-                return
-            raise self.fail('err_unexpected', 'after_sell', what='Sell All', seen=screen_text(seen))
-        if v.storage_full(img):
+    def prove_sale(self, pressed, before):
+        v = self.vision
+        panel, count_strip = small_gray(pressed, STORAGE_PANEL), small_gray(pressed, STORAGE_COUNT_STRIP)
+        comebacks = self._comebacks
+
+        def answered(im):
+            seen = self.see(im)
+            return seen == 'main' or (seen in POPUPS and seen != 'storage')
+
+        def changed(im):
+            return (np.abs(small_gray(im, STORAGE_COUNT_STRIP) - count_strip).mean() > STRIP_CHANGED
+                    or np.abs(small_gray(im, STORAGE_PANEL) - panel).mean() > PANEL_STILL)
+        answer, taps = self.spend_until_proven(SELL_ALL, 'Sell All', 'storage', SPREAD['sell_all'], answered,
+                                               lambda im: v.sell_all_ready(im) and not changed(im))
+        if answer != TOOK and self.see(self._img) == 'storage' and changed(self._img):
+            self.trace('the storage changed but its popup is still open: closing it')
+            try:
+                self.close_popup('storage')
+            except ConnectionLost:
+                pass
+            answer = self.wait_answer('storage', answered)
+        img = self._img
+        seen = self.see(img)
+        if answer != TOOK:
+            if seen == 'storage':
+                raise self.fail('err_no_effect', 'sell_failed', img, what='Sell All', n=taps)
+            raise self.fail('err_unexpected', 'after_sell', img, what='Sell All', seen=screen_text(seen))
+        if self.popup_instead(seen, 'storage', 'the forge after Sell All'):
+            return
+        full = v.storage_full(img)
+        after = None if full or before is None else v.storage_count(img)
+        not_less = after is not None and after[0] >= before[0]
+        if (full or not_less) and self._comebacks != comebacks:
+            self.trace('the connection was lost and the storage is not lower: nothing was sold')
+            return
+        if full:
             raise self.fail('err_sell_failed', 'sell_failed', img)
-        if reason == 'at':
-            after = v.storage_count(img)
-            if after is not None and after[0] >= before[0]:
-                raise self.fail('err_sell_not_less', 'sell_failed', img, n=after[0])
+        if not_less:
+            raise self.fail('err_sell_not_less', 'sell_failed', img, n=after[0])
         self.sold += 1
         self.log(t('log_sold', n=self.sold), 'win')
         self.on_update(self)
@@ -1533,52 +1714,49 @@ class ForgeBot:
 
     def fever(self, img):
         """Vòng FEVER đủ 100%: bấm, kiểm Fever đã bật (viền lửa / hết 100%); game bỏ qua cú bấm (vòng vẫn 100%, Artena
-        khoẻ) thì bấm lại, tối đa MAX_TAP_TRIES cú. Game bỏ qua cú bấm vì Artena mệt (vòng thể lực cạn đúng lúc bấm, chạy
-        thật 12/12) thì không tính là lỗi: vòng chính chờ Artena hồi rồi bấm lại; bị bỏ qua vì mệt FEVER_TIRED_MISSES lần
+        khoẻ) thì bấm lại, tối đa TAPS cú. Game bỏ qua cú bấm vì Artena mệt (vòng thể lực cạn đúng lúc bấm, chạy thật
+        12/12) thì không tính là lỗi: vòng chính chờ Artena hồi rồi bấm lại; bị bỏ qua vì mệt FEVER_TIRED_MISSES lần
         liên tiếp thì dừng."""
         v = self.vision
         self.pause(SETTLE_DEFAULT)
-        if v.artena_tired(self.grab()):
+        if v.artena_tired(self.look()):
             return
         if self.click(FEVER_TAP, lambda im: v.is_screen(im, 'main') and not v.fever_active(im), 'FEVER', 'main',
                       SPREAD['fever']) is None:
             return
-        still = lambda im: v.is_screen(im, 'main') and v.fever_ready(im) and not v.artena_tired(im)     # noqa: E731
-        tries = 1
-        while True:
-            tired_seen = []
+        tired_seen = []
 
-            def started(im):
-                main = v.screen(im) == 'main'
-                if main and v.artena_tired(im):
-                    tired_seen.append(True)
-                return not main or v.fever_active(im)
+        def ready(im):
+            return v.is_screen(im, 'main') and v.fever_ready(im) and not v.artena_tired(im)
 
-            img = self.wait_for(started, max(FEVER_CONFIRM, TAP_RETRY_WAIT))
-            if img is not None:
+        def started(im):
+            if self.see(im) != 'main':
+                return self._blind_since is None
+            if v.artena_tired(im):
+                tired_seen.append(True)
+            return v.fever_active(im)
+        for tries in itertools.count(1):
+            answer = self.wait_answer('main', started, since=self._pressed_at, stoppable=True)
+            if answer == TOOK:
                 break
-            again = self.grab()
-            again_main = v.is_screen(again, 'main')
-            if tired_seen or (again_main and v.artena_tired(again)):
+            if answer == COVERED:
+                raise self.hidden_too_long(self._img)
+            if self._interrupted:
+                return
+            if tired_seen:
                 self._fever_tired_miss()
                 return
-            if not again_main:
-                return
-            if tries >= MAX_TAP_TRIES:
-                raise self.fail('err_fever_no_effect', 'fever', again, n=tries)
-            if self.tap_again(FEVER_TAP, still, 'FEVER', 'main', SPREAD['fever'], tries + 1) is None:
-                again = self.grab()
-                if started(again):
-                    img = again
+            if self.click_again(tries, 'FEVER', FEVER_TAP, ready, 'FEVER', 'main', SPREAD['fever'],
+                                lambda im: started(im) or bool(tired_seen)) is None:
+                if started(self._img):
                     break
-                if v.artena_tired(again):
+                if tired_seen:
                     self._fever_tired_miss()
-                    return
-                self.trace('FEVER not ready on the check before tapping again: back to the main loop')
                 return
-            tries += 1
+            if tries >= TAPS:
+                raise self.fail('err_fever_no_effect', 'fever', self._img, n=tries)
         self._fever_tired_misses = 0
-        if v.screen(img) == 'main':
+        if self.see(self._img) == 'main':
             self.fevers += 1
             self.log(t('log_fever', n=self.fevers), 'win')
             self.on_update(self)
@@ -1594,41 +1772,35 @@ class ForgeBot:
     def challenge(self, img):
         """Đủ 4/4 điều kiện: mở popup Promotion Rewards, bấm Challenge chỉ khi nút sáng (chắc chắn). Chưa sáng / không
         chắc: đóng popup, ghi log, chờ CHALLENGE_COOLDOWN rồi mới xem lại. Game bỏ qua cú bấm chữ Challenge / nút
-        Challenge (màn / popup vẫn y nguyên) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi bước. Ngay trước cú bấm mà Challenge
-        đã bắt đầu (màn mở đầu / màn đánh): không bấm gì, chờ kết quả như sau một cú bấm Challenge."""
+        Challenge (màn / popup vẫn y nguyên) thì bấm lại, tối đa TAPS cú mỗi bước. Ngay trước cú bấm mà Challenge đã bắt
+        đầu (màn mở đầu / màn đánh): không bấm gì, chờ kết quả như sau một cú bấm Challenge."""
         v = self.vision
+        self._challenge_unanswered = False
         self.pause(SETTLE_DEFAULT)
         full = len(CHALLENGE_DOTS)
         begun = []
 
         def started(im):
-            if v.screen(im) in RUNNING:
+            if self.see(im) in RUNNING:
                 begun.append(True)
                 return True
             return False
-        seen = [None]
-
-        def opened(im):
-            seen[0] = v.screen(im)
-            return seen[0] == 'challenge'
-        img, n = self.tap_until(CHALLENGE_LABEL, lambda im: v.is_screen(im, 'main') and v.challenge_dots(im) == full,
-                                t('what_challenge_popup'), 'main', SPREAD['challenge_label'], opened,
-                                STORAGE_OPEN_WAIT, ACTION_TIMEOUT, skip=started, label='Challenge popup')
+        opened = self.press(CHALLENGE_LABEL, lambda im: v.is_screen(im, 'main') and v.challenge_dots(im) == full,
+                            t('what_challenge_popup'), 'main', SPREAD['challenge_label'],
+                            lambda im: self.see(im) == 'challenge', 'challenge_not_open', skip=started,
+                            label='Challenge popup')
         if begun:
             self.challenge_started()
             return
-        if n == 0:
+        if opened == LEFT:
+            self.check_other_screen('challenge', 'Promotion Rewards', 'Challenge', 'challenge_not_open')
+        elif opened == GAVE_UP:
+            self.trace('Challenge no longer 4/4 after an ignored tap: not opening now')
+        if opened != TOOK:
             return
-        if img is None:
-            if self.popup_instead(seen[0], 'challenge', 'Promotion Rewards'):
-                return
-            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
-                raise self.fail('err_no_effect', 'challenge_not_open', what=t('what_challenge_popup'), n=n)
-            if seen[0] == 'main':
-                self.trace('Challenge no longer 4/4 after an ignored tap: not opening now')
-                return
-            raise self.fail('err_unexpected', 'challenge_not_open', what='Challenge', seen=screen_text(seen[0]))
         img = self.settle('challenge', (388, 438, 576, 502))
+        if img is None and self._blind_since is not None:
+            return
         state = v.challenge_button(img) if img is not None else None
         if state != 'lit':
             mean, sat, white = v.button_style(img) if img is not None else (0, 0, 0)
@@ -1638,29 +1810,23 @@ class ForgeBot:
             self.close_popup('challenge')
             return
         lit = lambda im: v.popup(im) == 'challenge' and v.challenge_button(im) == 'lit'     # noqa: E731
-        img, n = self.tap_until(CHALLENGE_BTN, lit, 'Challenge', 'challenge', SPREAD['challenge_btn'],
-                                lambda im: not lit(im), CHALLENGE_PRESS_WAIT, ACTION_TIMEOUT, skip=started)
-        if begun:
+        pressed = self.press(CHALLENGE_BTN, lit, 'Challenge', 'challenge', SPREAD['challenge_btn'], lambda im: not lit(im),
+                             'challenge', skip=started)
+        if begun or pressed not in (NOT_TAPPED, LOST):
+            self._challenge_unanswered = not begun
             self.challenge_started()
-            return
-        if n == 0:
-            return
-        if img is None:
-            raise self.fail('err_no_effect', 'challenge', what='Challenge', n=n)
-        self.challenge_started()
 
     def challenge_started(self, log=True):
         """Đã bấm Challenge / Retry / Confirm của hộp thoại hỏi lại (hoặc Challenge đã bắt đầu): đếm ngược 3-2-1-START
         (màn lạ) rồi màn đánh 20 s ('challenge_run'): vòng chính chờ, không bấm gì, không làm việc nào khác tới khi thấy
         màn mở đầu / màn đánh / popup kết quả (hoặc hết CHALLENGE_WAIT); popup kết quả do challenge_result xử lý."""
-        self._grace_until = self._challenge_pending = time.time() + CHALLENGE_WAIT
+        self._grace_until = self._challenge_pending = self.game_time() + CHALLENGE_WAIT
         if log:
             self.log(t('log_challenge_started'))
 
     def challenge_result(self, kind):
-        """Popup kết quả Challenge: chờ popup đứng yên (nút đã hiện xong), rồi bấm; popup còn y nguyên sau
-        RESULT_RETRY_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú. Thắng -> Confirm, đếm lại từ đầu. Thua (đếm mỗi popup một
-        lần, ngay khi cú bấm có tác dụng):
+        """Popup kết quả Challenge: chờ popup đứng yên (nút đã hiện xong), rồi bấm; popup còn y nguyên thì bấm lại, tối
+        đa TAPS cú. Thắng -> Confirm, đếm lại từ đầu. Thua (đếm mỗi popup một lần, ngay khi cú bấm có tác dụng):
         - retry_mode() (đã thua từ lần thắng trước và bảng Upgrade chắc chắn đã mua hết), chưa tới lần thua thứ
           LOSS_STREAK_MAX, không Dừng / Tạm dừng / hết giờ -> Retry (allow=('retry_popup',)); hộp thoại hỏi lại (nếu có)
           do vòng chính bấm Confirm trong CHALLENGE_WAIT giây sau đó;
@@ -1672,6 +1838,7 @@ class ForgeBot:
         self._retry_until, self._after_retry = 0.0, False
         if self.settle(kind, RESULT_BUTTONS_REGION, hold=POPUP_SETTLE) is None:
             return
+        came_back = self.forget_result(kind)
         use_retry = (not won and self.retry_mode() and self._loss_streak + 1 < LOSS_STREAK_MAX and not self.stopping
                      and not self.pause_requested and not self.time_up())
         if won:
@@ -1680,13 +1847,12 @@ class ForgeBot:
             point, what, spread, allow = RETRY_BTN, 'Retry', SPREAD['retry_btn'], ('retry_popup',)
         else:
             point, what, spread, allow = BACK_BTN, 'Back', SPREAD['back_btn'], ()
-        img, n = self.tap_until(point, lambda im: v.popup(im) == kind, what, kind, spread,
-                                lambda im: v.popup(im) != kind, RESULT_RETRY_WAIT, ACTION_TIMEOUT, allow=allow)
-        if n == 0:
+        pressed = self.press(point, lambda im: v.popup(im) == kind, what, kind, spread, lambda im: v.popup(im) != kind,
+                             'challenge_result', allow=allow, popup=kind)
+        if pressed == LOST or (pressed == NOT_TAPPED and not came_back):
             return
-        if img is None:
-            raise self.fail('err_no_effect', 'challenge_result', what=what, n=n)
-        self._grace_until = time.time() + CHALLENGE_WAIT
+        self._grace_until = self.game_time() + CHALLENGE_WAIT
+        self._counted_result = kind
         if won:
             self.challenges += 1
             self._loss_streak, self._after_loss = 0, False
@@ -1695,7 +1861,7 @@ class ForgeBot:
         elif use_retry:
             self.challenge_fails += 1
             self._loss_streak += 1
-            self._retry_until, self._after_retry = time.time() + CHALLENGE_WAIT, True
+            self._retry_until, self._after_retry = self.game_time() + CHALLENGE_WAIT, not self._interrupted
             self.challenge_started(log=False)
             self.log(t('log_challenge_lost_retry', n=self.challenge_fails, streak=self._loss_streak), 'warn')
         else:
@@ -1713,34 +1879,44 @@ class ForgeBot:
                 raise self.fail('err_challenge_lost_streak', 'challenge_lost_streak', n=LOSS_STREAK_MAX)
         self.on_update(self)
 
+    def forget_result(self, kind):
+        if self._counted_result != kind:
+            return False
+        self._counted_result = None
+        self.trace('the result popup is back: its last tap did not work')
+        if kind == 'challenge_success':
+            self.challenges -= 1
+        else:
+            self.challenge_fails -= 1
+            self._loss_streak -= 1
+        return True
+
     def claim_mission(self, img):
-        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ, kiểm thẻ đã đổi (thẻ vẫn y nguyên, vẫn sáng viền sau
-        MISSION_WAIT thì bấm lại, tối đa MAX_TAP_TRIES cú), chờ hết hoạt cảnh. Mission kế tiếp nếu cũng xong thì vòng
-        chính nhận ở lượt sau."""
+        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ, kiểm thẻ đã đổi (thẻ vẫn y nguyên, vẫn sáng viền thì bấm
+        lại, tối đa TAPS cú), chờ hết hoạt cảnh. Mission kế tiếp nếu cũng xong thì vòng chính nhận ở lượt sau."""
         v = self.vision
-        ok = lambda im: v.is_screen(im, 'main') and v.mission_claimable(im)
+        before = []
         self.pause(MISSION_LOOK)
-        before = self.grab()
-        if not ok(before):
+
+        def claimable(im):
+            return v.is_screen(im, 'main') and v.mission_claimable(im)
+
+        def changed(im):
+            return mission_changed(before[0], im)
+        if not claimable(self.look()):
             return
-        before = self.click(MISSION_TAP, ok, t('what_mission'), 'main', SPREAD['mission'], allow=('mission',))
-        if before is None:
-            return
-        img, n = self.retap_until(MISSION_TAP, lambda im: ok(im) and not mission_changed(before, im), t('what_mission'),
-                                  'main', SPREAD['mission'],
-                                  lambda im: v.screen(im) != 'main' or mission_changed(before, im), MISSION_WAIT,
-                                  ACTION_TIMEOUT, allow=('mission',), label='Mission card')
-        if img is None and n < MAX_TAP_TRIES:
+        pressed = self.press(MISSION_TAP, claimable, t('what_mission'), 'main', SPREAD['mission'],
+                             lambda im: changed(im) if self.see(im) == 'main' else self._blind_since is None, 'mission',
+                             still=lambda im: claimable(im) and not changed(im), allow=('mission',), label='Mission card',
+                             tapped=before.append)
+        if pressed == GAVE_UP:
             self.trace('Mission card not glowing on the check before tapping again: back to the main loop')
-            return
-        if img is None:
-            raise self.fail('err_no_effect', 'mission', what=t('what_mission'), n=n)
-        if v.screen(img) != 'main':
+        if pressed != TOOK or self.see(self._img) != 'main':
             return
         self.missions += 1
         self.log(t('log_mission', n=self.missions), 'win')
         self.on_update(self)
-        self._stop_now.wait(MISSION_SETTLE)
+        self.rest(MISSION_SETTLE)
 
     def requests_done_today(self):
         """Đã nhận hết Request trong ngày trong game hiện tại của máy chủ đang chọn (thẻ trái nhất đã "Complete"; đổi
@@ -1753,33 +1929,13 @@ class ForgeBot:
             self.log(t('log_request_done_today', time=reset))
         return True
 
-    def wait_request_claimed(self):
-        """Sau cú bấm thẻ Request: trả về ảnh ngay khi popup Request không còn (popup / màn khác), hoặc ảnh khi popup
-        Request đã hết chấm cam liên tục REQUEST_CONFIRM giây; None nếu tới REQUEST_TIMEOUT vẫn còn chấm. Chấm hiện lại
-        thì đếm lại từ đầu (một khung lẻ thiếu chấm không tính là đã nhận). Banner phần thưởng che tab (chạy thật 13/12):
-        chờ banner tan (wait_request_tab, không bấm), thời gian đó không tính vào REQUEST_TIMEOUT, rồi mới đọc chấm trên
-        các ảnh thấy tab."""
-        v = self.vision
-        deadline = time.time() + REQUEST_TIMEOUT
-        since = None
-        while True:
-            img = self.grab()
-            if v.popup(img) == 'request' and not v.request_tab(img):
-                t0 = time.time()
-                img = self.wait_request_tab(img)
-                deadline += time.time() - t0
-                since = None
-            if v.popup(img) != 'request':
-                return img
-            if v.request_claimable_dots(img):
-                since = None
-            elif since is None:
-                since = time.time()
-            elif time.time() - since >= REQUEST_CONFIRM:
-                return img
-            if since is None and time.time() > deadline:
-                return None
-            self._stop_now.wait(0.1)
+    def request_left(self, img):
+        return self.see(img) != 'request' and self._blind_since is None
+
+    def request_claimed(self, img):
+        gone = self.see(img) == 'request' and self.request_open(img) and not self.vision.request_claimable_dots(img)
+        self._dots_gone_since = lasting(self._dots_gone_since, gone, self._frame_at)
+        return self.request_left(img) or (gone and self._frame_at - self._dots_gone_since >= REQUEST_CONFIRM)
 
     def request_all_complete(self):
         """Popup Request (tab Daily Delivery): chờ các thẻ đứng yên (thẻ vừa nhận dời về cuối danh sách) với kết quả
@@ -1817,40 +1973,30 @@ class ForgeBot:
 
     def claim_request(self, img):
         """Nút Request có chấm cam: mở popup (cú bấm duy nhất được vào vùng 'request'), bấm vào thẻ đã xong trái nhất
-        (game nhận hết các thẻ đã xong cùng lúc), chờ hết chấm, đóng popup. Game bỏ qua cú bấm nút / thẻ (vẫn màn Rèn có
-        chấm / chấm vẫn đúng trên thẻ đó) thì bấm lại, tối đa MAX_TAP_TRIES cú mỗi bước. Sau khi nhận (hoặc khi không có
-        gì để nhận): thẻ trái nhất "Complete" chắc chắn (request_all_complete) thì nhớ ngày, không mở lại tới giờ reset;
-        không thì REQUEST_COOLDOWN giây sau mới xem lại (nút có chấm lại là nhận tiếp; mở liền nhau mà không có gì để
-        nhận thì chờ gấp đôi mỗi lần, tối đa REQUEST_COOLDOWN_MAX). Không bấm tab, ô thưởng hay đồng hồ."""
+        (game nhận hết các thẻ đã xong cùng lúc), chờ popup hết chấm liên tục REQUEST_CONFIRM giây (một khung lẻ thiếu
+        chấm không tính là đã nhận), đóng popup. Game bỏ qua cú bấm nút / thẻ (vẫn màn Rèn có chấm / chấm vẫn đúng trên
+        thẻ đó) thì bấm lại, tối đa TAPS cú mỗi bước. Sau khi nhận (hoặc khi không có gì để nhận): thẻ trái nhất
+        "Complete" chắc chắn (request_all_complete) thì nhớ ngày, không mở lại tới giờ reset; không thì REQUEST_COOLDOWN
+        giây sau mới xem lại (nút có chấm lại là nhận tiếp; mở liền nhau mà không có gì để nhận thì chờ gấp đôi mỗi lần,
+        tối đa REQUEST_COOLDOWN_MAX). Không bấm tab, ô thưởng hay đồng hồ."""
         v = self.vision
         day = game_day(self.cfg.server)[0]
         self.pause(SETTLE_DEFAULT)
-        seen = [None]
-
-        def opened(im):
-            seen[0] = v.screen(im)
-            return seen[0] == 'request'
-        img, n = self.tap_until(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and (v.request_dot(im) or v.request_new(im)), t('zone_request'),
-                                'main', SPREAD['request_btn'], opened, STORAGE_OPEN_WAIT, ACTION_TIMEOUT,
-                                allow=('request',), skip=lambda im: v.is_screen(im, 'main'), label='Request button')
-        if n == 0:
+        opened = self.press(REQUEST_TAP, lambda im: v.is_screen(im, 'main') and (v.request_dot(im) or v.request_new(im)),
+                            t('zone_request'), 'main', SPREAD['request_btn'], lambda im: self.see(im) == 'request',
+                            'request_not_open', allow=('request',), skip=lambda im: v.is_screen(im, 'main'),
+                            label='Request button')
+        if opened == LEFT:
+            self.check_other_screen('request', 'the Request popup', t('zone_request'), 'request_not_open')
+        elif opened == GAVE_UP:
+            self.trace('Request button dot gone after an ignored tap: not opening now')
+        if opened != TOOK:
             return
-        if img is None:
-            if self.popup_instead(seen[0], 'request', 'the Request popup'):
-                return
-            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
-                raise self.fail('err_no_effect', 'request_not_open', what=t('zone_request'), n=n)
-            if seen[0] == 'main':
-                self.trace('Request button dot gone after an ignored tap: not opening now')
-                return
-            raise self.fail('err_unexpected', 'request_not_open', what=t('zone_request'), seen=screen_text(seen[0]))
         img = self.settle_request(REQUEST_BAND, v.request_claimable_dots)
         if img is None:
-            img = self.grab()
-            seen = v.screen(img)
-            if self.popup_instead(seen, 'request', 'the Request popup'):
-                return
-            raise self.fail('err_unexpected', 'request_changed', img, what=t('zone_request'), seen=screen_text(seen))
+            self.look()
+            self.check_other_screen('request', 'the Request popup', t('zone_request'), 'request_changed')
+            return
         dots = v.request_claimable_dots(img)
         if not dots:
             done = self.request_all_complete()
@@ -1860,39 +2006,40 @@ class ForgeBot:
             if done:
                 self.request_day_done(day)
             else:
-                self._cool['request'] = time.time() + min(REQUEST_COOLDOWN * 2 ** min(self._request_idle, 8),
-                                                          REQUEST_COOLDOWN_MAX)
+                wait = min(REQUEST_COOLDOWN * 2 ** min(self._request_idle, 8), REQUEST_COOLDOWN_MAX)
+                self._cool['request'] = time.time() + wait
                 self._request_idle += 1
                 self._request_idle_at = time.time()
-                self.log(t('log_request_none'))
+                self.log(t('log_request_none', mins=f'{wait / 60:g}'))
             self.close_popup('request')
             return
         card = (min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y)
         card_ok = lambda im: self.request_open(im) and any(abs(x - dots[0]) <= 6     # noqa: E731
                                                            for x in v.request_claimable_dots(im))
-        if self.click(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'],
-                      skip=self.request_open) is None:
+        self._dots_gone_since = None
+        claimed = self.press(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'], self.request_claimed,
+                             'request_card', skip=self.request_open, label='Request card', rest=self._stop_now.wait)
+        if claimed == LOST:
+            return
+        if claimed == NOT_TAPPED:
+            if v.popup(self._img) != 'request':
+                return
             self.trace('request dots moved before the tap: not claiming now')
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
             self.close_popup('request')
             return
-        img, tries, moved = self.wait_request_claimed(), 1, False
-        while img is None and tries < MAX_TAP_TRIES:
-            if self.tap_again(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'], tries + 1,
-                              label='Request card') is None:
-                moved = True
-                img = self.wait_request_claimed()
-                break
-            tries += 1
-            img = self.wait_request_claimed()
-        if img is not None and v.popup(img) != 'request':
+        if claimed == GAVE_UP:
+            claimed = self.wait_answer('request', self.request_claimed, rest=self._stop_now.wait)
+            if claimed == COVERED:
+                raise self.hidden_too_long(self._img)
+            if self._interrupted and claimed != TOOK:
+                return
+        if self.see(self._img) != 'request':
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
             return
-        if img is None and not moved:
-            raise self.fail('err_no_effect', 'request_card', what=t('what_request_card'), n=tries)
-        if img is None:
+        if claimed != TOOK:
             self._cool['request'] = time.time() + REQUEST_COOLDOWN
-            self.log(t('log_request_unchanged'), 'warn')
+            self.log(t('log_request_unchanged', mins=f'{REQUEST_COOLDOWN / 60:g}'), 'warn')
         else:
             self.requests += 1
             self._request_idle = 0
@@ -1914,48 +2061,23 @@ class ForgeBot:
         self.pause(SETTLE_DEFAULT)
         forced = self.check_due()
         ready = lambda im: v.is_screen(im, 'main') and (v.upgrade_badge(im) or v.upgrade_new(im) or self.check_due())  # noqa: E731
-        seen = [None]
-
-        def opened(im):
-            seen[0] = v.screen(im)
-            return seen[0] == 'upgrade'
-        img, n = self.tap_until(UPGRADE_BTN, ready, 'Upgrade', 'main', SPREAD['upgrade_btn'], opened,
-                                UPGRADE_OPEN_WAIT, ACTION_TIMEOUT)
-        if n == 0:
-            return
-        if img is None:
-            if self.popup_instead(seen[0], None, 'the Upgrade panel'):
-                return
-            if seen[0] == 'main' and n >= MAX_TAP_TRIES:
-                raise self.fail('err_no_effect', 'upgrade_not_open', what='Upgrade', n=n)
-            if seen[0] == 'main':
-                self.trace('Upgrade panel check: panel not open after an ignored tap, looking again later'
-                           if forced else 'Upgrade arrow gone after an ignored tap: not opening now')
-                return
-            raise self.fail('err_unexpected', 'upgrade_not_open', what='Upgrade', seen=screen_text(seen[0]))
-        self.upgrade_pass()
-
-    def scroll_cards(self):
-        """Kéo danh sách thẻ sang trái một lần để xem các thẻ bên phải."""
-        v = self.vision
-        for x in (SCROLL_FROM, SCROLL_TO):
-            zone = forbidden_zone((x, SCROLL_Y), 'upgrade')
-            if zone:
-                raise self.fail('err_forbidden_tap', 'forbidden', what=t('what_scroll'), zone=t(ZONE_KEYS[zone]))
-        self.wait_pointer()
-        img = self.grab()
-        if not v.is_screen(img, 'upgrade'):
-            raise self.fail('err_screen_changed', 'screen_changed', img, what=t('what_scroll'))
-        self.win.drag_h(SCROLL_FROM, SCROLL_TO, SCROLL_Y)
-        self.trace('drag cards left')
+        opened = self.press(UPGRADE_BTN, ready, 'Upgrade', 'main', SPREAD['upgrade_btn'],
+                            lambda im: self.see(im) == 'upgrade', 'upgrade_not_open')
+        if opened == LEFT:
+            self.check_other_screen('upgrade', 'the Upgrade panel', 'Upgrade', 'upgrade_not_open')
+        elif opened == GAVE_UP:
+            self.trace('Upgrade panel check: panel not open after an ignored tap, looking again later'
+                       if forced else 'Upgrade arrow gone after an ignored tap: not opening now')
+        elif opened == TOOK:
+            self.upgrade_pass()
 
     def upgrade_pass(self):
         """Bảng Upgrade đang mở: bấm nút giá của thẻ có mũi tên cam đầu tiên (từ trái), chờ thẻ đổi và danh sách xếp
-        lại xong, xem lại; hết mũi tên thì kéo sang phải xem một lần; rồi đóng bảng. Sau khi thua (after_loss_checks):
-        đọc upgrades_left ở ảnh đứng yên đầu tiên không có mũi tên (r1), ảnh mới sau ARROW_LOOK (r2) và ảnh đứng yên
-        sau lần kéo (r3) để kết luận còn thẻ có giá không (set_verdict); mỗi lần mua -> 'due' (xem lại ngay)."""
+        lại xong, xem lại; hết mũi tên thì đóng bảng. Game tự dồn thẻ còn mua được sang trái nên không kéo danh sách. Sau
+        khi thua (after_loss_checks): đọc upgrades_left ở ảnh đứng yên đầu tiên không có mũi tên (r1) và ảnh mới sau
+        ARROW_LOOK (r2) để kết luận còn thẻ có giá không (set_verdict); mỗi lần mua -> 'due' (xem lại ngay)."""
         v = self.vision
-        bought, scrolled, interrupted = 0, False, False
+        bought, interrupted = 0, False
         verdict_on = self.after_loss_checks()
         reads = []
         moved = 0
@@ -1969,68 +2091,43 @@ class ForgeBot:
                 break
             arrows = v.price_arrows(img)
             if not arrows:
-                look = self.wait_for(lambda im: v.screen(im) != 'upgrade' or bool(v.price_arrows(im)), ARROW_LOOK)
-                if look is not None and v.screen(look) != 'upgrade':
+                look = self.wait_for(lambda im: self.see(im) != 'upgrade' or bool(v.price_arrows(im)), ARROW_LOOK)
+                if look is not None and self.see(look) != 'upgrade':
                     return
                 if look is not None:
                     img, arrows = look, v.price_arrows(look)
             if not arrows:
-                if scrolled:
-                    if verdict_on:
-                        self.panel_read(img, reads)
-                    break
                 if verdict_on:
                     self.panel_read(img, reads)
-                    again = self.grab()
-                    if v.screen(again) != 'upgrade':
+                    again = self.look()
+                    if self.see(again) != 'upgrade':
                         return
                     self.panel_read(again, reads)
-                self.scroll_cards()
-                scrolled = True
-                continue
+                break
             ax, ay = arrows[0]
             before = img
             point = (ax + PRICE_TAP_DX, PRICE_TAP_Y)
-            if self.click(point, lambda im: v.is_screen(im, 'upgrade') and (
-                          any(abs(p[0] - ax) <= 6 for p in v.price_arrows(im)) or not card_changed(before, im, ax)),
-                          t('what_upgrade_card'), 'upgrade', SPREAD['price'],
-                          skip=lambda im: moved < UPGRADE_MOVED_RETRIES and v.is_screen(im, 'upgrade')) is None:
-                if moved >= UPGRADE_MOVED_RETRIES and v.is_screen(self.grab(), 'upgrade'):
-                    raise self.fail('err_screen_changed', 'screen_changed', what=t('what_upgrade_card'))
+            pressed = self.click(point, lambda im: v.is_screen(im, 'upgrade') and (
+                                 any(abs(p[0] - ax) <= 6 for p in v.price_arrows(im)) or not card_changed(before, im, ax)),
+                                 t('what_upgrade_card'), 'upgrade', SPREAD['price'],
+                                 skip=lambda im: moved < UPGRADE_MOVED_RETRIES and v.is_screen(im, 'upgrade'))
+            if pressed is None:
+                if moved >= UPGRADE_MOVED_RETRIES and v.is_screen(self.look(), 'upgrade'):
+                    raise self.fail('err_screen_changed', 'screen_changed', self._img, what=t('what_upgrade_card'))
                 moved += 1
                 self.trace('upgrade cards moved before the tap: looking again')
                 continue
             moved = 0
-
-            def changed(im):
-                return v.screen(im) != 'upgrade' or card_changed(before, im, ax)
-            tries = 1
-            while True:
-                img = self.wait_for(changed, max(UPGRADE_TIMEOUT, TAP_RETRY_WAIT))
-                took = img is not None
-                if took and v.screen(img) == 'upgrade':
-                    img = self.settle('upgrade', PANEL_REGION)
-                    took = img is None or changed(img)
-                if took:
-                    break
-                if tries >= MAX_TAP_TRIES:
-                    raise self.fail('err_upgrade_no_change', 'upgrade_no_change', img, n=tries)
-                if self.tap_again(point, lambda im: not changed(im), t('what_upgrade_card'), 'upgrade', SPREAD['price'],
-                                  tries + 1, label='upgrade card') is None:
-                    img = self.grab()
-                    took = False
-                    break
-                tries += 1
-            if took and img is not None and v.screen(img) == 'upgrade':
-                ready = img
+            self.prove_upgrade(point, before, pressed, ax)
             bought += 1
             if verdict_on:
                 self._verdict, self._unsure_checks = 'due', 0
             self.upgrades += 1
             self.log(t('log_upgraded', n=self.upgrades))
             self.on_update(self)
-            if img is None or v.screen(img) != 'upgrade':
+            if self.see(self._img) != 'upgrade':
                 return
+            ready = self._img
         else:
             self.log(t('log_upgrade_cap', n=MAX_UPGRADE_TAPS), 'warn')
         if not bought and not interrupted:
@@ -2040,6 +2137,23 @@ class ForgeBot:
             else:
                 self.log(t('log_upgrade_none', mins=f'{UPGRADE_COOLDOWN / 60:g}'))
         self.close_upgrade()
+
+    def prove_upgrade(self, point, before, pressed, ax):
+        def other_card(im):
+            return card_changed(before, im, ax) and card_changed(pressed, im, ax)
+
+        def proven(im):
+            if self.see(im) in POPUPS:
+                return True
+            if self.see(im) != 'upgrade' or not other_card(im):
+                return False
+            still = self.settle('upgrade', PANEL_REGION)
+            return self.see(self._img) in POPUPS or (still is not None and other_card(still))
+        answer, taps = self.spend_until_proven(point, t('what_upgrade_card'), 'upgrade', SPREAD['price'], proven,
+                                               lambda im: self.see(im) == 'upgrade' and not card_changed(before, im, ax),
+                                               label='upgrade card')
+        if answer != TOOK:
+            raise self.fail('err_upgrade_no_change', 'upgrade_no_change', self._img, n=taps)
 
     def panel_read(self, img, reads):
         """Một lần đọc upgrades_left (True / False / None) sau khi thua, thêm vào `reads`. Thấy thẻ có giá trong khi
@@ -2052,13 +2166,13 @@ class ForgeBot:
         return left
 
     def set_verdict(self, reads):
-        """Cuối lượt xem bảng sau khi thua, không mua được gì và không bị ngắt: có lần đọc True -> 'priced'; cả r1, r2,
-        r3 đều False -> 'bought' (lần thua sau bấm Retry); còn lại -> 'unsure' (UNSURE_FIGHT_AFTER lần liên tiếp thì vẫn
+        """Cuối lượt xem bảng sau khi thua, không mua được gì và không bị ngắt: có lần đọc True -> 'priced'; cả r1, r2
+        đều False -> 'bought' (lần thua sau bấm Retry); còn lại -> 'unsure' (UNSURE_FIGHT_AFTER lần liên tiếp thì vẫn
         đánh Challenge, thua bấm Back). Dòng log chỉ ghi khi kết luận khác lần ghi trước kể từ lần thua gần nhất."""
         if any(r is True for r in reads):
             self._verdict, self._unsure_checks = 'priced', 0
             stage, text = 'priced', t('log_upgrades_left')
-        elif len(reads) >= 3 and all(r is False for r in reads):
+        elif len(reads) >= 2 and all(r is False for r in reads):
             self._verdict, self._unsure_checks = 'bought', 0
             stage, text = 'bought', t('log_upgrades_all_bought')
         else:
@@ -2074,28 +2188,17 @@ class ForgeBot:
             self.log(text)
 
     def close_upgrade(self):
-        """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng, kiểm đã về màn Rèn; bảng vẫn mở sau
-        TAP_RETRY_WAIT thì chạm lại (tối đa MAX_TAP_TRIES cú)."""
-        v = self.vision
+        """Đóng bảng Upgrade bằng cách chạm chỗ trống phía trên bảng, kiểm đã về màn Rèn; bảng vẫn mở thì chạm lại (tối
+        đa TAPS cú)."""
         self.pause(SETTLE_DEFAULT)
-        seen = [None]
-
-        def closed(im):
-            seen[0] = v.screen(im)
-            return seen[0] in ('main',) + POPUPS
-        img, n = self.tap_until(UPGRADE_CLOSE, lambda im: v.is_screen(im, 'upgrade'), t('what_close_upgrade'), 'upgrade',
-                                SPREAD['close_upgrade'], closed, TAP_RETRY_WAIT, ACTION_TIMEOUT,
-                                label='close Upgrade')
-        if n == 0:
-            return
-        if img is None:
-            if seen[0] == 'upgrade' and n >= MAX_TAP_TRIES:
-                raise self.fail('err_no_effect', 'upgrade_not_closed', what=t('what_close_upgrade'), n=n)
-            raise self.fail('err_unexpected', 'upgrade_not_closed', what=t('what_close_upgrade'), seen=screen_text(seen[0]))
+        if self.press(UPGRADE_CLOSE, lambda im: self.vision.is_screen(im, 'upgrade'), t('what_close_upgrade'), 'upgrade',
+                      SPREAD['close_upgrade'], lambda im: self.see(im) in ('main',) + POPUPS, 'upgrade_not_closed',
+                      label='close Upgrade') == LEFT:
+            self.check_other_screen('main', 'the forge', t('what_close_upgrade'), 'upgrade_not_closed')
 
     def idle(self, secs):
         """Không có việc: chờ `secs` giây (Dừng / Tạm dừng cắt ngang ngay)."""
-        deadline = time.time() + secs
+        deadline = time.time() + (min(secs, LOSS_REST) if self.loss_open else secs)
         while time.time() < deadline and not self.stopping and not self._pause.is_set():
             self.check_stop()
             self._stop_now.wait(min(0.2, max(0.0, deadline - time.time())))
@@ -2113,35 +2216,41 @@ class ForgeBot:
         self.log(t('log_begin', jobs=jobs_text(self.cfg), secs=f'{self.cfg.check_every:g}'))
         if self.cfg.max_minutes > 0:
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
-        unknown_since, idle_logged, last, run_since, pend_logged = None, False, 'start', None, False
         while True:
-            img = self.grab()
-            shift, self._shift = self._shift, 0.0
-            if shift and unknown_since:
-                unknown_since += shift
-            if shift and run_since:
-                run_since += shift
-            if shift and self._grace_until:
-                self._grace_until += shift
-            if shift and self._challenge_pending:
-                self._challenge_pending += shift
-            if shift and self._retry_until:
-                self._retry_until += shift
-            s = v.screen(img)
+            try:
+                self._play()
+            except ConnectionLost:
+                pass
+
+    def _play(self):
+        v = self.vision
+        idle_logged, last, run_since, pend_logged = False, 'start', None, False
+        while True:
+            img = self.look()
+            s = self.see(img)
             self.screen_name = s
             if s != last:
                 self.trace(f'screen {s}')
                 last = s
-            if s == 'connection':
-                raise self.fail('err_connection', 'connection', img)
             if self.stopping and s not in POPUPS + RESULTS + ('upgrade',):
                 raise StopRequested()
-            if s not in (None, 'covered'):
-                unknown_since = None
             if s not in RUNNING:
                 run_since = None
-            if s in RUNNING + RESULTS or (self._challenge_pending and time.time() >= self._challenge_pending):
+            if s not in (None, 'covered') + RESULTS:
+                self._counted_result = None
+            if s not in (None, 'covered', *self._popup_taps):
+                self._popup_taps = {}
+            if s not in (None, 'covered') + RUNNING:
+                self._fight_since = None
+            if s in RUNNING + RESULTS:
+                self._challenge_pending, self._challenge_unanswered, self._challenges_ignored = 0.0, False, 0
+            elif self._challenge_pending and self.game_time() >= self._challenge_pending:
                 self._challenge_pending = 0.0
+            if s == 'challenge':
+                self._challenges_ignored += self._challenge_unanswered
+                self._challenge_unanswered = False
+                if self._challenges_ignored >= TAPS and not self._challenge_pending:
+                    raise self.fail('err_no_effect', 'challenge', img, what='Challenge', n=TAPS)
             if self._challenge_pending and s in ('main', 'upgrade') + POPUPS:
                 if not pend_logged:
                     self.trace(f'{s} right after the Challenge press: waiting for the Challenge, tapping nothing')
@@ -2154,8 +2263,9 @@ class ForgeBot:
                 self.challenge_result(s)
             elif s in RUNNING:
                 idle_logged = False
-                run_since = run_since or time.time()
-                if time.time() - run_since > CHALLENGE_RUN_MAX:
+                now = self._frame_at - self._lost_secs
+                run_since, self._fight_since = run_since or now, self._fight_since or now
+                if now - run_since > CHALLENGE_RUN_MAX or now - self._fight_since > CHALLENGE_RUN_MAX + UNKNOWN_WAIT:
                     raise self.fail('err_challenge_stuck', 'challenge_stuck', img, secs=f'{CHALLENGE_RUN_MAX:g}')
                 self._stop_now.wait(CHALLENGE_SLEEP)
             elif s in POPUPS:
@@ -2173,7 +2283,7 @@ class ForgeBot:
                 if self._after_retry:
                     raise self.fail('err_unexpected', 'after_retry', img, what='Retry', seen=screen_text('main'))
                 if self.time_up():
-                    raise Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
+                    raise self.time_is_up()
                 if self.pause_point():
                     continue
                 if self._on_activity and time.time() >= self._activity_next:
@@ -2193,31 +2303,29 @@ class ForgeBot:
                     idle_logged = True
                 self.idle(self.cfg.check_every)
             else:
-                now = time.time()
-                ask = v.retry_confirm(img) if now < self._retry_until else None
-                if ask:
-                    unknown_since = None
-                    if ask == 'fading':
-                        self._stop_now.wait(LOOP_SLEEP)
-                        continue
-                    lit = lambda im: v.retry_confirm(im) == 'lit'     # noqa: E731
-                    done, n = self.tap_until(RETRY_CONFIRM_BTN, lit, 'Confirm', 'covered', SPREAD['retry_confirm'],
-                                             lambda im: v.retry_confirm(im) is None, RESULT_RETRY_WAIT, ACTION_TIMEOUT,
-                                             skip=lambda im: not lit(im))
-                    if n == 0:
-                        continue
-                    if done is None:
-                        raise self.fail('err_no_effect', 'retry_confirm', what='Confirm', n=n)
-                    self._retry_until = 0.0
-                    self.challenge_started(log=False)
-                    self.log(t('log_retry_confirm'))
+                ask = v.retry_confirm(img) if self.game_time() < self._retry_until else None
+                if ask is not None:
+                    self.forget_waits()
+                    self._counted_result = None
+                if ask == 'lit':
+                    self.confirm_retry()
                     continue
-                unknown_since = unknown_since or now
-                if s == 'covered' and now - unknown_since > UNKNOWN_POPUP_WAIT:
-                    raise self.fail('err_unknown_popup', 'unknown_popup', img)
-                elif s is None and now - unknown_since > UNKNOWN_WAIT and now >= self._grace_until:
-                    raise self.fail('err_unknown_screen', 'unknown_screen', img, secs=f'{UNKNOWN_WAIT:g}')
+                self.stop_waiting(img)
                 self._stop_now.wait(LOOP_SLEEP)
+
+    def confirm_retry(self):
+        v = self.vision
+
+        def lit(im):
+            return v.retry_confirm(im) == 'lit'
+        if self.press(RETRY_CONFIRM_BTN, lit, 'Confirm', 'covered', SPREAD['retry_confirm'],
+                      lambda im: v.retry_confirm(im) is None, 'retry_confirm',
+                      shown=lambda im: v.retry_confirm(im) is not None, skip=lambda im: not lit(im),
+                      popup='retry_confirm') not in (TOOK, GAVE_UP):
+            return
+        self.challenge_started(log=False)
+        self._retry_until = self._challenge_pending
+        self.log(t('log_retry_confirm'))
 
     def _run(self):
         keep_awake(True)

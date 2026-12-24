@@ -88,6 +88,7 @@ class Stats {
     @Volatile var gold: Long? = null
     @Volatile var skystone: Long? = null
     @Volatile var unverified = 0
+    @Volatile var numberErrors = 0
     @Volatile var startMs = 0L
     @Volatile var endMs: Long? = null
     @Volatile var status: String? = null
@@ -99,13 +100,14 @@ class Stats {
         s.refreshes = refreshes; s.skystoneSpent = skystoneSpent; s.goldSpent = goldSpent
         synchronized(bought) { s.bought.putAll(bought) }
         s.gold = gold; s.skystone = skystone; s.unverified = unverified
+        s.numberErrors = numberErrors
         s.startMs = startMs; s.endMs = endMs; s.status = status
         return s
     }
 
     override fun toString(): String =
         "Stats(refreshes=$refreshes, skystoneSpent=$skystoneSpent, goldSpent=$goldSpent, bought=$bought, " +
-            "gold=$gold, skystone=$skystone, unverified=$unverified, status=$status)"
+            "gold=$gold, skystone=$skystone, unverified=$unverified, numberErrors=$numberErrors, status=$status)"
 }
 
 object RunEstimate {
@@ -167,6 +169,7 @@ enum class StopReason(val key: String, val isError: Boolean) {
     BATTLE_DONE("stop_battle_done", false), BATTLE_ENERGY("stop_battle_energy", false),
     BATTLE_FAILED("err_battle_failed", true), BATTLE_TIMEOUT("err_battle_timeout", true),
     BATTLE_UNKNOWN("err_battle_unknown", true), BATTLE_AUTO("err_battle_auto", true),
+    BATTLE_CONNECTION("err_battle_connection", true),
 
     LABY_DONE("stop_laby_done", false), LABY_LOST_LEFT("stop_laby_lost_left", false),
     LABY_LOST_TWICE("err_laby_lost_twice", true), LABY_LOST_NO_RETRY("err_laby_lost_no_retry", true),
@@ -180,7 +183,13 @@ enum class StopReason(val key: String, val isError: Boolean) {
     LABY_STUCK("err_laby_stuck", true), LABY_CLEAR_STUCK("err_laby_clear_stuck", true),
     LABY_POPUP_STUCK("err_laby_popup_stuck", true), LABY_UNKNOWN_POPUP("err_laby_unknown_popup", true),
     LABY_STATIC("err_laby_static", true), LABY_UNKNOWN_SCREEN("err_laby_unknown_screen", true),
-    LABY_CONNECTION("err_laby_connection", true),
+    LABY_CONNECTION("err_laby_connection", true);
+
+    val keepsPictures: Boolean get() = this !in WITHOUT_PICTURES
+
+    private companion object {
+        val WITHOUT_PICTURES = setOf(A11Y_DISCONNECTED, GAME_NOT_ON_TOP, GAME_NO_SIGNAL, LABY_LOST_TWICE, LABY_LOST_NO_RETRY)
+    }
 }
 
 class BotError(val reason: StopReason, val args: List<String> = emptyList(), val diagPath: String? = null) :

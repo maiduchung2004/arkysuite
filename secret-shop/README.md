@@ -104,10 +104,13 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 
 - The item in the buy popup must be the target item; otherwise the tool cancels and stops.
 - After a purchase, gold must drop by exactly the price; after a refresh, Skystone must drop by exactly 3 and the list must change.
-  The refresh **Confirm** is pressed only once, so a slow server cannot cause a double refresh.
+- A button that gets no answer is pressed again: at most 3 times, 2.5 s apart. **Confirm** is pressed again only when a new picture
+  still shows the same popup and your gold / Skystone did not change. If the game lags and takes two presses, it can still spend twice.
 - **Stop** while the refresh popup is open presses *Cancel*, so no Skystone is spent.
 - After waiting for your mouse, it checks the screen again before it clicks.
-- If the game loses its connection, it taps the message so the game reconnects. Any other unknown screen stops it and saves a screenshot.
+- If the game loses its connection, it taps the message so the game reconnects.
+- If a window covers the shop or another screen opens, it does not click: it waits for the shop (15 s for a covered shop, 30–60 s for another
+  screen), then scans the list again. If the shop does not come back, it stops and saves a screenshot.
 
 ## Troubleshooting
 
@@ -120,10 +123,11 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | Epic Seven is not open in the emulator | Open the game on the Secret Shop, then press **Start** again |
 | The emulator screen is W × H | Choose 1280 × 720 or 1920 × 1080 (16:9, landscape) in the emulator settings |
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |
-| The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect and never clicks Refresh / Buy again. If it stops, check the shop and start again |
+| The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect, then goes on where it was. If it stops, check the shop and start again |
+| Clicked Confirm but the popup did not close | The purchase or refresh may have gone through or not: check the shop, your gold and Skystone, then start again |
 | The game screen changed while waiting for the mouse | Go back to the Secret Shop and start again |
 | Administrator rights needed / Windows blocks the tool from clicking the game | The game runs as administrator: answer **Yes** to reopen the tool as administrator |
-| Could not read gold / Skystone | Choose 1280 × 720 or larger and press **Set** |
+| Could not read gold / Skystone, or read it wrong | The run goes on with the number the tool worked out. When it ends, please press **Report** in the window that asks |
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 

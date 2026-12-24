@@ -24,6 +24,7 @@ sys.path.append(HERE)
 import report  # noqa: E402
 import support  # noqa: E402
 import theme  # noqa: E402
+from fakes import button_fill  # noqa: E402
 from test_report import TOOL, TkCase, make_ctx, png, press  # noqa: E402
 
 REAL_FEEDBACK_URL = report.feedback_url
@@ -464,7 +465,7 @@ class StatusPageTest(SendCase):
             ref, w = rw.ref, rw.widgets
             self.assertEqual([w[k].cget('text') for k in ('check_status', 'copy_id', 'close')],
                              [report.text(k, lang) for k in ('check_status', 'copy_id', 'close')])
-            row = w['close'].master.master
+            row = w['close'].master
             self.assertLessEqual(row.winfo_reqwidth(), rw.inner)
             self.assertIs(rw.main, w['close'])
             w['check_status'].invoke()
@@ -563,7 +564,7 @@ class FormTest(SendCase):
             rw.widgets['send'].invoke()
             self.root.update()
             self.assertEqual(str(rw.widgets['send'].cget('state')), 'disabled')
-            self.assertEqual(str(rw.widgets['send'].cget('bg')), rw.c['panel'])
+            self.assertEqual(button_fill(rw.widgets['send']), rw.c['panel'])
             self.assertEqual(self.status(rw), report.text('sending', 'vi'))
             self.assertEqual(str(rw.widgets['cancel'].cget('state')), 'normal')
             rw.widgets['cancel'].invoke()
@@ -597,7 +598,7 @@ class ErrorTest(SendCase):
         self.assertEqual(self.typed(rw), before)
         self.assertEqual(rw.widgets['send'].cget('text'), report.text('send_again', lang))
         self.assertEqual(str(rw.widgets['send'].cget('state')), 'normal')
-        self.assertEqual(str(rw.widgets['send'].cget('bg')), rw.c['accent'])
+        self.assertEqual(button_fill(rw.widgets['send']), rw.c['accent'])
         self.assertIn('github', rw.widgets)
         self.assertNotIn('sent', rw.widgets)
 

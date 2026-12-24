@@ -86,13 +86,16 @@ cài đặt bị hạn chế** (ứng dụng cũng hướng dẫn các bước n
 
 ## Dữ liệu của bạn và mạng
 
-Không tài khoản, không quảng cáo. Thống kê sử dụng tự nguyện **mặc định tắt** (kể cả khi nâng cấp). Nếu bạn chủ động bật *Gửi thống
-kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
+Không tài khoản, không quảng cáo. Thống kê sử dụng và lỗi chương trình không bao giờ được gửi trước khi bạn đồng ý. Sau lượt chạy đầu
+tiên không dừng vì lỗi, Arkysuite hỏi **một lần** có gửi hai loại này không: hai ô được tích sẵn, bạn có thể bỏ tích từng ô, và chỉ
+gửi khi bạn bấm **Đồng ý**. Bạn có thể đổi hai công tắc này trong menu bất cứ lúc nào.
+
+Nếu bạn đồng ý *Gửi thống kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
 nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản qua HTTPS tới dịch vụ Cloudflare
 Workers/D1 của tác giả tại `arkysuite-activity.maiduchung2004.workers.dev` (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
 thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch.
 
-Gửi lỗi tự động là một công tắc riêng trong cùng menu, cũng **mặc định tắt**. Nếu bạn bật *Gửi lỗi tự động*, khi một tool gặp lỗi
+Gửi lỗi tự động là một công tắc riêng trong cùng menu. Nếu bạn đồng ý *Gửi lỗi tự động*, khi một tool gặp lỗi
 chương trình, Arkysuite chỉ gửi loại lỗi, vị trí trong mã (file, hàm, dòng), tên tool, nền tảng và phiên bản tới cùng địa chỉ trên:
 không bao giờ gửi nội dung lỗi, mã bản cài, tài khoản, ảnh chụp hay log. Mỗi lỗi gửi tối đa một lần mỗi ngày và bị xoá sau 90 ngày. Tắt
 công tắc cũng xoá các lỗi đang chờ gửi.

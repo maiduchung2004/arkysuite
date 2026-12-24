@@ -58,6 +58,16 @@ class DraftVisionParityTest {
         assertTrue(largest < 1e-5)
     }
 
+    @Test fun aPictureSeenTwiceKeepsEveryWindow() {
+        val vision = DraftVision(templates, DraftTestData.assets)
+        val canon = canon(frames().first { it["stage"] == Stage.MY_TURN.key })
+        val label = vision.label(canon)
+        val reading = vision.read(canon, label, null)
+        assertEquals(0, vision.endLook())
+        assertEquals(reading, vision.read(canon, label, null))
+        assertEquals(2 * CARDS + DraftLayout.PREBAN_X.size, vision.endLook())
+    }
+
     @Test fun everyTemplateGivesThePcNumbers() {
         val vision = DraftVision(templates, DraftTestData.assets, firstStep = false)
         val differences = eachFrame { frame ->

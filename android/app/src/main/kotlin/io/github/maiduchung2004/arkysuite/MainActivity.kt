@@ -219,6 +219,7 @@ class MainActivity : AppCompatActivity() {
             shownRunId = s.getString(STATE_SHOWN_RUN)
             shownRunCount = s.getInt(STATE_SHOWN_RUN_COUNT)
         }
+        askSending = AskSending(this, savedInstanceState)
         handleDebugExtras(intent)
         buildShell()
         setContentView(drawer)
@@ -243,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         shownRunId?.let { outState.putString(STATE_SHOWN_RUN, it) }
         outState.putInt(STATE_SHOWN_RUN_COUNT, shownRunCount)
         activeReport?.saveState()?.let { outState.putBundle(STATE_REPORT_DIALOG, it.toBundle()) }
+        askSending.saveState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -265,6 +267,13 @@ class MainActivity : AppCompatActivity() {
         if (!isChangingConfigurations) pendingStartRequest = 0L
         OverlayService.settingsVisibility?.invoke(false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        askSending.close()
+        if (isChangingConfigurations) askedToReport?.let { (tool, message) -> Prefs.setPendingErrorReport(this, tool, message) }
+        errorPrompt?.dismiss()
+        super.onDestroy()
     }
 
     private fun handleDebugExtras(i: Intent?) {
@@ -291,7 +300,15 @@ class MainActivity : AppCompatActivity() {
         refreshTopBar()
         noticeStrip.resume()
         renderTab()
+        if (OverlayService.sessionActive) askSending.close()
         maybeShowErrorPrompt()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !OverlayService.sessionActive && !wasAskedToReport && activeReport == null) {
+            askSending.showIfDue()
+        }
     }
 
     override fun onPause() {
@@ -712,6 +729,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var errorPrompt: AlertDialog? = null
+    private var askedToReport: Pair<Tool, String>? = null
+    private var wasAskedToReport = false
+    private lateinit var askSending: AskSending
     private var activeReport: ReportDialog? = null
 
     private fun showReportDialog(initialState: ReportDialog.State? = null) {
@@ -727,6 +747,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun maybeShowErrorPrompt() {
         if (errorPrompt?.isShowing == true) return
+        wasAskedToReport = false
         val tool = Prefs.tool(this)
         val err = Prefs.takePendingErrorReport(this, tool) ?: return
         if (Prefs.isErrorPromptMutedToday(this, tool)) return
@@ -742,6 +763,9 @@ class MainActivity : AppCompatActivity() {
             minHeight = Ui.dp(this@MainActivity, 48f)
         }
         box.addView(mute, Ui.matchWrap(Ui.dp(this, 8f)))
+        askSending.close()
+        wasAskedToReport = true
+        askedToReport = tool to err
         errorPrompt = AlertDialog.Builder(this)
             .setTitle(R.string.title_something_went_wrong)
             .setView(box)
@@ -752,7 +776,10 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(R.string.btn_close) { _, _ ->
                 if (mute.isChecked) Prefs.muteErrorPromptToday(this, tool)
             }
-            .setOnDismissListener { errorPrompt = null }
+            .setOnDismissListener {
+                errorPrompt = null
+                askedToReport = null
+            }
             .show()
     }
 
@@ -1694,6 +1721,7 @@ class MainActivity : AppCompatActivity() {
             StopReason.FORGE_FORBIDDEN_TAP -> R.string.hist_forge_forbidden_tap
             StopReason.FORGE_UNEXPECTED -> R.string.hist_forge_unexpected
             StopReason.FORGE_NO_EFFECT -> R.string.hist_forge_no_effect
+            StopReason.FORGE_UNKNOWN_SCREEN -> R.string.hist_forge_unknown_screen
             StopReason.FORGE_POPUP_STUCK -> R.string.hist_forge_popup_stuck
             StopReason.FORGE_SELL_NOT_LESS -> R.string.hist_forge_sell_not_less
             StopReason.LABY_STUCK -> R.string.hist_forge_no_effect
@@ -1703,19 +1731,15 @@ class MainActivity : AppCompatActivity() {
         val args = when (rs) {
             StopReason.MAX_REFRESHES -> listOf(r["refreshes"]?.toLongOrNull()?.let { NumFmt.number(it) } ?: "-")
             StopReason.FORGE_TIME_UP -> listOf(r["minutes"]?.toDoubleOrNull()?.let { IdleForgeBot.g(it) } ?: "-")
-            StopReason.FORGE_UNKNOWN_SCREEN -> listOf(IdleForgeBot.g(IdleForgeBot.UNKNOWN_WAIT / 1000.0))
             StopReason.FORGE_CHALLENGE_STUCK -> listOf(IdleForgeBot.g(IdleForgeBot.CHALLENGE_RUN_MAX / 1000.0))
             StopReason.FORGE_CHALLENGE_LOST_STREAK -> listOf(IdleForgeBot.LOSS_STREAK_MAX.toString())
             StopReason.FORGE_FEVER_IGNORED_TIRED -> listOf(IdleForgeBot.FEVER_TIRED_MISSES.toString())
-            StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(IdleForgeBot.MAX_TAP_TRIES.toString())
+            StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(IdleForgeBot.TAPS.toString())
             StopReason.LABY_DONE -> listOf(r["laby_battles"].orEmpty().ifBlank { "0" }, lastMorale(r))
-            StopReason.LABY_ENTRY_TIMEOUT -> listOf(LabyrinthBot.seconds(LabyrinthBot.ENTRY_TIMEOUT))
             StopReason.LABY_ASSIGN_TIMEOUT -> listOf(LabyrinthBot.seconds(LabyrinthBot.AUTO_ASSIGN_WAIT))
-            StopReason.LABY_NO_JUNCTION, StopReason.LABY_JUNCTION_UNSETTLED, StopReason.LABY_TARGET_MOVING ->
-                listOf(LabyrinthBot.seconds(LabyrinthBot.EXPLORE_STUCK))
             StopReason.LABY_CAMP_NO_TALK, StopReason.LABY_STATIC -> listOf(LabyrinthBot.seconds(LabyrinthBot.STATIC_LIMIT))
-            StopReason.LABY_UNKNOWN_SCREEN -> listOf(LabyrinthBot.seconds(LabyrinthBot.UNKNOWN_LIMIT))
-            StopReason.LABY_CONNECTION -> listOf(LabyrinthBot.seconds(LabyrinthBot.CONNECTION_WAIT))
+            StopReason.LABY_NO_JUNCTION, StopReason.LABY_JUNCTION_UNSETTLED, StopReason.LABY_TARGET_MOVING, StopReason.LABY_UNKNOWN_SCREEN ->
+                listOf(LabyrinthBot.seconds(LabyrinthBot.UNKNOWN_LIMIT))
             else -> emptyList()
         }
         val text = runCatching {

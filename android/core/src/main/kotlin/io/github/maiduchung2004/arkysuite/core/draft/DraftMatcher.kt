@@ -38,8 +38,10 @@ class DraftMatcher(private val templates: TemplateSet, firstStep: Boolean) {
         }
     }
 
-    fun match(canon: Img, centre: Spot, known: String?): HeroMatch {
-        val around = Warp.subPixelRect(canon, centre.x, centre.y, width + 2 * DraftLayout.REACH, height + 2 * DraftLayout.REACH)
+    fun window(canon: Img, centre: Spot): Img =
+        Warp.subPixelRect(canon, centre.x, centre.y, width + 2 * DraftLayout.REACH, height + 2 * DraftLayout.REACH)
+
+    fun match(around: Img, known: String?): HeroMatch {
         val chosen = halfSize?.closest(around, EXACT_TEMPLATES)
         if (chosen != null) for (template in codes.indices) if (codes[template] == known) chosen[template] = true
         val search = ExactSearch(around)
@@ -73,8 +75,11 @@ class DraftMatcher(private val templates: TemplateSet, firstStep: Boolean) {
         private val colours = IntArray(around.data.size) { around.data[it].toInt() and 0xFF }
         private val sums = IntArray(around.width * around.height)
         private val squares = IntArray(sums.size)
+        private val boxSums = IntArray(SHIFTS * SHIFTS)
+        private val boxSquares = IntArray(boxSums.size)
         private val patch = IntArray(pixels * 3)
-        private val mask = IntArray(pixels)
+        private val outside = IntArray(pixels)
+        private var outsideCount = 0
         var score = 0.0
             private set
         var gain = 0.0
@@ -86,28 +91,37 @@ class DraftMatcher(private val templates: TemplateSet, firstStep: Boolean) {
                 sums[at] += colour
                 squares[at] += colour * colour
             }
+            for (position in boxSums.indices) for (y in 0 until height) {
+                val row = corner(position) + y * aroundWidth
+                for (at in row until row + width) {
+                    boxSums[position] += sums[at]
+                    boxSquares[position] += squares[at]
+                }
+            }
         }
 
+        private fun corner(position: Int): Int = position / SHIFTS * aroundWidth + position % SHIFTS
+
         fun run(template: Int) {
+            outsideCount = 0
             for (pixel in 0 until pixels) {
                 val inside = templates.inside(template, pixel)
-                mask[pixel] = if (inside) 1 else 0
+                if (!inside) outside[outsideCount++] = pixel / width * aroundWidth + pixel % width
                 for (c in 0 until 3) patch[pixel * 3 + c] = if (inside) templates.colour(template, pixel, c) else 0
             }
             score = Double.NEGATIVE_INFINITY
-            for (dy in 0..2 * DraftLayout.REACH) for (dx in 0..2 * DraftLayout.REACH) tryPosition(template, dx, dy)
+            for (position in boxSums.indices) tryPosition(template, position)
         }
 
-        private fun tryPosition(template: Int, dx: Int, dy: Int) {
+        private fun tryPosition(template: Int, position: Int) {
+            val corner = corner(position)
             var products = 0
-            var sum = 0
-            var square = 0
-            for (y in 0 until height) {
-                val row = y * width
-                val aroundRow = (y + dy) * aroundWidth + dx
-                products += dot(patch, row * 3, colours, aroundRow * 3, width * 3)
-                sum += dot(mask, row, sums, aroundRow, width)
-                square += dot(mask, row, squares, aroundRow, width)
+            for (y in 0 until height) products += dot(patch, y * width * 3, colours, (corner + y * aroundWidth) * 3, width * 3)
+            var sum = boxSums[position]
+            var square = boxSquares[position]
+            for (i in 0 until outsideCount) {
+                sum -= sums[corner + outside[i]]
+                square -= squares[corner + outside[i]]
             }
             val count = samples[template]
             val common = products - mean[template] * sum
@@ -128,6 +142,7 @@ class DraftMatcher(private val templates: TemplateSet, firstStep: Boolean) {
 
     private companion object {
         const val EXACT_TEMPLATES = 16
+        const val SHIFTS = 2 * DraftLayout.REACH + 1
     }
 }
 

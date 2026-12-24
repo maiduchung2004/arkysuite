@@ -226,6 +226,8 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
         return "diag/run_$runId/${fileName(n, time, safe)}"
     }
 
+    override fun keep(img: Img, tag: String) = saveNow(img, tag)
+
     override fun dumpRecent(tag: String) {
         runCatching { encoder.submit(Runnable {}).get(DUMP_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
         val frames = synchronized(this) { ring.toList() }
@@ -339,7 +341,7 @@ class AndroidDiagSink(ctx: Context, private val runId: String) : DiagSink {
 
     companion object {
         private val UNSAFE_TAG = Regex("[^A-Za-z0-9_+.-]")
-        const val RECENT_FRAMES = 30
+        const val RECENT_FRAMES = 34
         const val RECENT_EVERY_MS = 500L
         const val SAVED_FRAMES = 30
         const val RING_MAX_BYTES = 16L * 1024 * 1024

@@ -259,6 +259,12 @@ class GeometryTest {
             Case(2400, 1080, 128, Geometry(2400, 1080, 1.0, IntRect(240, 0, 1920, 1080), FrameMode.WIDE)),
             Case(1512, 1080, 32, Geometry(1512, 1080, 1.0, IntRect(0, 114, 1512, 851), FrameMode.LETTERBOX)),
             Case(2400, 1080, 0, Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)),
+            Case(1600, 720, 64, Geometry(1600, 720, 1.0, IntRect(0, 0, 1600, 720), FrameMode.WIDE, baseW = 1200)),
+            Case(1600, 720, 0, Geometry(1600, 720, 1.0, IntRect(160, 0, 1280, 720), FrameMode.PILLARBOX)),
+            Case(1280, 800, 32, Geometry(1280, 800, 1.0, IntRect(0, 40, 1280, 720), FrameMode.LETTERBOX)),
+            Case(1728, 1080, 128, Geometry(1728, 1080, 1.0, IntRect(0, 54, 1728, 972), FrameMode.LETTERBOX)),
+            Case(2400, 1080, 64, Geometry(2400, 1080, 1.0, IntRect(87, 0, 2313, 1080), FrameMode.WIDE, baseW = 1157)),
+            Case(2560, 1600, 64, Geometry(2560, 1600, 1.0, IntRect(0, 80, 2560, 1440), FrameMode.LETTERBOX)),
         )
         val rng = Random(42)
         for ((bufW, bufH, rowPad, g) in cases) {

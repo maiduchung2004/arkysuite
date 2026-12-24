@@ -43,16 +43,21 @@ class BattleBotTest {
         var awayPackage = "com.android.launcher"
         var lastTouchMs: Long? = null
         var panelRect: IntRect? = null
+        var isMessageGoneBeforeTap = false
         var nextTapResult: TapResult = TapResult.COMPLETED
         var battleAutoOff = false
         var battleAutoLooksOff: (Long) -> Boolean = { battleAutoOff }
         var storyTeamEmpty = false
         var energyLayoutOk = true
         var leifSelected = true
+        var leifOwned = 0
+        var battleStep = 1
         var stageTitleId = 1
         var stageCanAdvance = true
         var screenFrameCounter = 0
         var grabMs = 0L
+        var lookMs = 0L
+        var pictures = 0
         val sleeps = ArrayList<Long>()
 
         val taps = ArrayList<TapRecord>()
@@ -65,11 +70,12 @@ class BattleBotTest {
         private fun stubImg(): Img = Img(baseW, BattleLayout.PC_H, 3, ByteArray(baseW * BattleLayout.PC_H * 3))
 
         val vision = object : BattleVision {
-            override fun screen(img: Img): BattleScreen? = this@FakeBattle.screen
-            override fun isScreen(img: Img, state: BattleScreen): Boolean =
-                this@FakeBattle.screen == state &&
-                    !(state != BattleScreen.CONNECTION && this@FakeBattle.screen == BattleScreen.CONNECTION) &&
-                    !(state != BattleScreen.ENERGY_POPUP && this@FakeBattle.screen == BattleScreen.ENERGY_POPUP)
+            override fun screen(img: Img): BattleScreen? {
+                clock.t += lookMs
+                return this@FakeBattle.screen
+            }
+
+            override fun isScreen(img: Img, state: BattleScreen): Boolean = screen(img) == state
 
             override fun gameVisible(img: Img): Boolean = this@FakeBattle.screen in BattleScreen.SURE_SCREENS
             override fun readyState(img: Img): String? = when (this@FakeBattle.screen) {
@@ -82,7 +88,11 @@ class BattleBotTest {
                 if (battleAutoLooksOff(clock.t)) layout.ptR(Pair(845, 30)) else null
 
             override fun storyTeamHasEmpty(img: Img): Boolean = storyTeamEmpty
-            override fun isEnergyPopup(img: Img): Boolean = this@FakeBattle.screen == BattleScreen.ENERGY_POPUP
+            override fun energyPopupState(img: Img): BattleScreen? =
+                this@FakeBattle.screen.takeIf { it == BattleScreen.ENERGY_POPUP || it == BattleScreen.COVERED }
+
+            override fun ownedLeif(img: Img): ShortArray = ShortArray(16) { (leifOwned * 100).toShort() }
+
             override fun energyPopup(img: Img): EnergyPopup = EnergyPopup(
                 leifIcon = if (energyLayoutOk) 0.95 else 0.2,
                 stoneIcon = if (energyLayoutOk) 0.95 else 0.2,
@@ -90,7 +100,8 @@ class BattleBotTest {
                 stoneBorder = if (leifSelected) 50.0 else 210.0,
             )
 
-            override fun isConnectionError(img: Img): Boolean = this@FakeBattle.screen == BattleScreen.CONNECTION
+            override fun isConnectionError(img: Img): Boolean =
+                this@FakeBattle.screen == BattleScreen.CONNECTION && !isMessageGoneBeforeTap
             override fun skipPoint(img: Img): Pair<Int, Int>? =
                 if (this@FakeBattle.screen == BattleScreen.SKIP) layout.ptR(Pair(916, 30)) else null
 
@@ -102,7 +113,7 @@ class BattleBotTest {
 
             override fun smallGray(img: Img): ShortArray {
                 screenFrameCounter++
-                val v = if (this@FakeBattle.screen == null) screenFrameCounter.toShort() else 10.toShort()
+                val v = if (this@FakeBattle.screen == null) (screenFrameCounter * battleStep).toShort() else 10.toShort()
                 return ShortArray(16) { v }
             }
 
@@ -130,6 +141,7 @@ class BattleBotTest {
                 )
                 override val panelRect: IntRect? get() = this@FakeBattle.panelRect
                 override fun grab(): Img {
+                    pictures++
                     clock.t += grabMs
                     onTick?.invoke()
                     return stubImg()
@@ -488,7 +500,7 @@ class BattleBotTest {
             assertEquals("autoOn $autoOn", StopReason.BATTLE_FAILED, bot.run())
             assertTrue("${f.diagTags}", "stuck_ready" in f.diagTags)
             val start = f.layout.ptR(BattleLayout.START_BTN)
-            assertEquals(BattleBot.ACT_ATTEMPTS, f.taps.size)
+            assertEquals(BattleBot.TAPS, f.taps.size)
             assertTrue("${f.taps}", f.taps.all {
                 abs(it.x - start.first) <= BattleLayout.TAP_OFFSET.first + 1 &&
                     abs(it.y - start.second) <= BattleLayout.TAP_OFFSET.second + 1
@@ -669,10 +681,13 @@ class BattleBotTest {
             val f = FakeBattle(BattleScreen.ENERGY_POPUP)
             f.grabMs = grabMs
             var tappedAt = 0L
-            f.onTap = { tappedAt = f.clock.t }
+            f.onTap = {
+                tappedAt = f.clock.t
+                f.sleeps.clear()
+            }
             val bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = false), vision = f.vision)
             assertEquals(StopReason.BATTLE_ENERGY, bot.run())
-            assertEquals(1, f.taps.size)
+            assertEquals(BattleBot.TAPS, f.taps.size)
             val spent = f.clock.t - tappedAt
             if (nap == null) assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isEmpty())
             else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
@@ -739,6 +754,938 @@ class BattleBotTest {
         val bot3 = BattleBot(f3.io, BattleSettings(runs = 1, autoOn = true), vision = f3.vision)
         assertEquals(StopReason.BATTLE_DONE, bot3.run())
         assertTrue("Expected in-battle AUTO tap, got ${f3.taps}", f3.taps.any { it.state == null && abs(it.x - 845.0) < 10.0 })
+    }
+
+    @Test
+    fun lookTimes_countEachPictureOnce_battleApartFromTheRest() {
+        val times = LookTimes()
+        fun picture() = Img(1, 1, 1, ByteArray(1))
+        assertEquals("looks in battle 0; other 0", times.summary())
+        val seenTwice = picture()
+        times.add(seenTwice, true, 4, 30)
+        times.add(seenTwice, true, 4, 10)
+        times.add(picture(), true, 8, 20)
+        times.add(picture(), false, 3, 5)
+        assertEquals(
+            "looks in battle 2, grab avg 6.0 max 8 ms, look avg 30.0 max 40 ms; other 1, grab avg 3.0 max 3 ms, look avg 5.0 max 5 ms",
+            times.summary(),
+        )
+    }
+
+    @Test
+    fun run_tracesTheTimeOfEachNewScreenAndOneSummaryBeforeTheReason() {
+        val (f, play) = oneBattle(battleMs = 20_000L)
+        f.lookMs = 7L
+        assertEquals(StopReason.BATTLE_DONE, play())
+        val traces = f.logs.filter { it.key == "trace" }.map { it.args.first() }
+        assertTrue("$traces", "screen ready (grab 20ms, look 7ms)" in traces && "screen null (grab 20ms, look 7ms)" in traces)
+        val summary = traces.single { it.startsWith("looks in battle ") }
+        assertTrue(summary, Regex("""looks in battle [1-9]\d*, grab avg 20\.0 max 20 ms, .*; other [1-9]\d*, grab avg 20\.0 .*""").matches(summary))
+        assertEquals(listOf("trace", StopReason.BATTLE_DONE.key), f.logs.takeLast(2).map { it.key })
+    }
+
+    private fun popups(count: Int): FakeBattle {
+        val f = FakeBattle(BattleScreen.TAP_CLOSE)
+        var left = count
+        f.onTap = { tap -> if (tap.state == BattleScreen.TAP_CLOSE && --left == 0) f.screen = BattleScreen.TRY_AGAIN }
+        return f
+    }
+
+    private val shortRun = BattleSettings(runs = 1, maxMinutes = 1)
+
+    @Test
+    fun rewardPopup_isTappedWhereThePictureBeforeTheTapShowsIt() {
+        val f = popups(1)
+        val places = ArrayList<Int>()
+        val vision = object : BattleVision by f.vision {
+            override fun tapClosePoint(img: Img): Pair<Int, Int>? =
+                f.vision.tapClosePoint(img)?.let { Pair(it.first, 100 + f.pictures) }
+        }
+        val tapped = f.onTap
+        f.onTap = {
+            places.add(100 + f.pictures)
+            tapped?.invoke(it)
+        }
+        BattleBot(f.io, shortRun, vision = vision).run()
+        assertEquals(places.first().toDouble(), f.taps.first { it.state == BattleScreen.TAP_CLOSE }.y, 0.6)
+    }
+
+    @Test
+    fun rewardPopup_isLoggedOnce_andOnlyWhenItHasClosed() {
+        val f = popups(1)
+        BattleBot(f.io, shortRun, vision = f.vision).run()
+        assertEquals(1, f.taps.count { it.state == BattleScreen.TAP_CLOSE })
+        assertEquals(1, f.logs.count { it.key == "log_battle_popup_closed" })
+
+        val refused = popups(1)
+        refused.nextTapResult = TapResult.NOT_SENT
+        assertEquals(StopReason.TAP_FAILED, BattleBot(refused.io, vision = refused.vision).run())
+        assertEquals(0, refused.logs.count { it.key == "log_battle_popup_closed" })
+
+        val gone = popups(1)
+        gone.onSleep = { gone.screen = BattleScreen.TRY_AGAIN }
+        BattleBot(gone.io, shortRun, vision = gone.vision).run()
+        assertEquals(0, gone.logs.count { it.key == "log_battle_popup_closed" })
+        assertTrue(gone.taps.none { it.state == BattleScreen.TAP_CLOSE })
+    }
+
+    @Test
+    fun rewardPopupThatStays_failsAfterThreeTaps() {
+        val f = popups(Int.MAX_VALUE)
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, vision = f.vision).run())
+        assertEquals(BattleBot.TAPS, f.taps.size)
+        assertEquals(0, f.logs.count { it.key == "log_battle_popup_closed" })
+        assertTrue("${f.diagTags}", "popup_stuck" in f.diagTags)
+    }
+
+    @Test
+    fun rewardPopup_isTappedOnlyAfterTheFingerIsAway() {
+        val f = popups(1)
+        val touchedAt = f.clock.t
+        f.lastTouchMs = touchedAt
+        var tappedAt = 0L
+        val tapped = f.onTap
+        f.onTap = {
+            if (tappedAt == 0L) tappedAt = f.clock.t
+            tapped?.invoke(it)
+        }
+        BattleBot(f.io, shortRun, vision = f.vision).run()
+        assertEquals(1, f.logs.count { it.key == "wait_touch" })
+        assertTrue(tappedAt - touchedAt >= BattleBot.POINTER_STILL)
+    }
+
+    private fun teamLooks(looks: String): FakeBattle {
+        val f = FakeBattle(BattleScreen.STORY_TEAM)
+        lateinit var bot: BattleBot
+        val look = { looks.getOrElse(f.pictures - 3) { 'f' } }
+        val vision = object : BattleVision by f.vision {
+            override fun storyTeamHasEmpty(img: Img): Boolean = look() == 'e'
+            override fun readyState(img: Img): String? = if (look() == 'd') "covered" else "ready"
+        }
+        f.onTap = { bot.stopNow() }
+        f.onSleep = { if (f.logs.any { it.key == "log_battle_story_team_wait" }) bot.stopNow() }
+        bot = BattleBot(f.io, BattleSettings(runs = 1, story = true), vision = vision)
+        assertEquals(StopReason.USER, bot.run())
+        return f
+    }
+
+    @Test
+    fun storyTeam_startsOnTwoFullLooksInARow_andWaitsAtOnceForAnEmptySlot() {
+        for (looks in listOf("ff", "dff", "fdff", "ddff")) {
+            val f = teamLooks(looks)
+            assertEquals(looks, 1, f.taps.size)
+            assertEquals(looks, 0, f.logs.count { it.key == "log_battle_story_team_wait" })
+            assertEquals(looks, (looks.length - 1) * 250L + BattleBot.SETTLE_DEFAULT, f.sleeps.sum())
+        }
+        for (looks in listOf("e", "fe", "de", "dfe", "ddd", "fdd", "dfd", "ddfd", "fdfd")) {
+            val f = teamLooks(looks)
+            assertTrue("$looks: ${f.taps}", f.taps.isEmpty())
+            assertEquals(looks, 1, f.logs.count { it.key == "log_battle_story_team_wait" })
+            val waitedAt = f.sleeps.sum() - 100L
+            assertEquals(looks, (looks.length - 1) * 250L, waitedAt)
+        }
+    }
+
+    @Test
+    fun storyTeam_filledByThePlayer_isNeverStartedByTheTool() {
+        for (isStartedByThePlayer in listOf(false, true)) {
+            val f = FakeBattle(BattleScreen.STORY_TEAM)
+            lateinit var bot: BattleBot
+            f.storyTeamEmpty = true
+            var waitsSince: Long? = null
+            f.onSleep = {
+                if (waitsSince == null && f.logs.any { it.key == "log_battle_story_team_wait" }) waitsSince = f.clock.t
+                val waited = waitsSince?.let { f.clock.t - it } ?: 0L
+                if (waited > 1_000L) f.storyTeamEmpty = false
+                if (waited > 6_000L) if (isStartedByThePlayer) f.screen = null else bot.stopNow()
+                if (waited > 12_000L) bot.stopNow()
+            }
+            bot = BattleBot(f.io, BattleSettings(runs = 1, story = true), vision = f.vision)
+            assertEquals(StopReason.USER, bot.run())
+            assertTrue("${f.taps}", f.taps.isEmpty())
+            assertEquals(1, f.logs.count { it.key == "log_battle_story_team_wait" })
+            assertEquals(if (isStartedByThePlayer) 1 else 0, f.logs.count { it.key == "log_battle_story_team_resumed" })
+        }
+    }
+
+    @Test
+    fun storyTeam_thatLeavesBetweenTheLooks_isNotTapped() {
+        val f = FakeBattle(BattleScreen.STORY_TEAM)
+        f.storyTeamEmpty = true
+        f.onSleep = { f.screen = BattleScreen.TRY_AGAIN }
+        BattleBot(f.io, shortRun.copy(story = true), vision = f.vision).run()
+        assertEquals(1, f.logs.count { it.key == "log_battle_story_team_wait" })
+        assertEquals(1, f.logs.count { it.key == "log_battle_story_team_resumed" })
+        assertTrue(f.taps.none { it.state == BattleScreen.STORY_TEAM })
+    }
+
+    private fun stageAfterAWin(title: (Int) -> Int?): FakeBattle {
+        val f = FakeBattle(BattleScreen.STAGE)
+        lateinit var bot: BattleBot
+        var ticks = 0
+        var readings = 0
+        var isWon = false
+        val vision = object : BattleVision by f.vision {
+            override fun stageTitleGray(img: Img): ShortArray {
+                if (isWon) title(++readings)?.let { f.stageTitleId = it }
+                return f.vision.stageTitleGray(img)
+            }
+        }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> if (isWon) bot.stopNow() else f.screen = BattleScreen.READY
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> { isWon = true; f.screen = BattleScreen.STAGE }
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+        bot = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision)
+        assertEquals(StopReason.USER, bot.run())
+        return f
+    }
+
+    @Test
+    fun stage_isTakenAsMovedOnOnlyWhenTheSecondReadingAgrees() {
+        val ready = BattleLayout.STAGE_READY.first
+        val next = BattleLayout.NEXT_STAGE_BTN.first
+        fun lastTapIsNear(f: FakeBattle, x: Int) = abs(f.taps.last().x - x) <= 40.0
+        assertTrue(lastTapIsNear(stageAfterAWin { 2 }, ready))
+        assertTrue(lastTapIsNear(stageAfterAWin { 1 }, next))
+        val misread = stageAfterAWin { reading -> if (reading == 1) 2 else 1 }
+        assertTrue("${misread.taps}", lastTapIsNear(misread, next))
+    }
+
+    @Test
+    fun stage_enteredLastIsTheTitleReadAtTheTap() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        lateinit var bot: BattleBot
+        var ticks = 0
+        var isWon = false
+        val since = f.clock.t
+        val vision = object : BattleVision by f.vision {
+            override fun stageTitleGray(img: Img): ShortArray {
+                f.stageTitleId = if (!isWon && f.clock.t - since < 250L) 9 else 1
+                return f.vision.stageTitleGray(img)
+            }
+        }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> if (isWon) bot.stopNow() else f.screen = BattleScreen.READY
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> { isWon = true; f.screen = BattleScreen.STAGE }
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+        bot = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision)
+        assertEquals(StopReason.USER, bot.run())
+        assertTrue("${f.taps}", abs(f.taps.last().x - BattleLayout.NEXT_STAGE_BTN.first) <= 40.0)
+    }
+
+    @Test
+    fun stage_titleThatNeverSettles_doesNotBlockReady() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        lateinit var bot: BattleBot
+        val vision = object : BattleVision by f.vision {
+            override fun stageTitleGray(img: Img): ShortArray {
+                f.stageTitleId = f.pictures
+                return f.vision.stageTitleGray(img)
+            }
+        }
+        f.onTap = { bot.stopNow() }
+        bot = BattleBot(f.io, BattleSettings(runs = 1, story = true), vision = vision)
+        assertEquals(StopReason.USER, bot.run())
+        assertEquals(1, f.taps.size)
+        assertEquals(BattleBot.SETTLE_SEEN + 2 * (BattleBot.TITLE_AGAIN + BattleBot.SETTLE_DEFAULT), f.sleeps.sum())
+    }
+
+    private class Opening(val f: FakeBattle, private val game: (TapRecord) -> Unit) {
+        var ignored = 0
+        private var shown = f.screen
+        private var shownAt = f.clock.t
+
+        fun look() {
+            if (f.screen == shown) return
+            shown = f.screen
+            shownAt = f.clock.t
+        }
+
+        fun tap(tap: TapRecord) {
+            val needs = when (tap.state) {
+                BattleScreen.RESULT -> 1_000L
+                BattleScreen.TAP_CLOSE -> 500L
+                else -> 300L
+            }
+            if (f.clock.t - shownAt < needs) ignored++ else game(tap)
+            look()
+        }
+    }
+
+    @Test
+    fun taps_waitUntilTheScreenHasOpened_howeverFastPicturesAre() {
+        for (pictureMs in listOf(5L, 60L, 250L)) {
+            val f = FakeBattle(BattleScreen.STAGE)
+            f.grabMs = pictureMs
+            f.leifSelected = false
+            var ticks = 0
+            var energy = 1
+            val opening = Opening(f) { tap ->
+                when (tap.state) {
+                    BattleScreen.STAGE -> f.screen = BattleScreen.QUICK
+                    BattleScreen.QUICK -> f.screen = BattleScreen.READY
+                    BattleScreen.READY -> { ticks = 0; f.screen = if (energy-- > 0) BattleScreen.ENERGY_POPUP else null }
+                    BattleScreen.ENERGY_POPUP -> if (f.leifSelected) f.screen = BattleScreen.READY else f.leifSelected = true
+                    BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                    BattleScreen.RESULT -> f.screen = BattleScreen.TAP_CLOSE
+                    BattleScreen.TAP_CLOSE -> f.screen = BattleScreen.TRY_AGAIN
+                    BattleScreen.TRY_AGAIN -> f.screen = BattleScreen.STAGE
+                    else -> {}
+                }
+            }
+            f.onTick = {
+                if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR
+                opening.look()
+            }
+            f.onTap = opening::tap
+            val bot = BattleBot(f.io, BattleSettings(runs = 3, buyLeif = true, maxLeif = 1), vision = f.vision)
+            assertEquals(StopReason.BATTLE_DONE, bot.run())
+            assertEquals("$pictureMs ms: ${f.taps}", 0, opening.ignored)
+            assertEquals(3, f.taps.count { it.state == BattleScreen.RESULT })
+            assertEquals(3, f.taps.count { it.state == BattleScreen.TAP_CLOSE })
+            assertEquals(3, f.logs.count { it.key == "log_battle_popup_closed" })
+        }
+    }
+
+    private fun popupTappedAfter(place: (Long) -> Int?): Long {
+        val f = FakeBattle(BattleScreen.TAP_CLOSE)
+        lateinit var bot: BattleBot
+        val since = f.clock.t
+        f.onTick = { f.screen = if (place(f.clock.t - since) == null) null else BattleScreen.TAP_CLOSE }
+        val vision = object : BattleVision by f.vision {
+            override fun tapClosePoint(img: Img): Pair<Int, Int>? = place(f.clock.t - since)?.let { Pair(480, it) }
+        }
+        f.onTap = { bot.stopNow() }
+        bot = BattleBot(f.io, BattleSettings(runs = 1), vision = vision)
+        assertEquals(StopReason.USER, bot.run())
+        assertEquals(1, f.taps.size)
+        return f.clock.t - since
+    }
+
+    @Test
+    fun rewardPopup_isTappedOnlyAfterItStoodStillForAWhile() {
+        assertTrue(popupTappedAfter { 400 } in 600L..720L)
+        assertTrue(popupTappedAfter { t -> if (t in 200L..450L) null else 400 } in 600L..900L)
+        assertTrue(popupTappedAfter { t -> if (t in 200L..1_500L) null else 400 } in 2_100L..2_400L)
+        assertTrue(popupTappedAfter { t -> if (t < 500L) 480 - (t / 10).toInt() else 430 } in 1_050L..1_300L)
+    }
+
+    @Test
+    fun rewardPopup_atAnotherPlaceIsTheNextOne() {
+        val f = FakeBattle(BattleScreen.TAP_CLOSE)
+        val tappedAt = ArrayList<Long>()
+        val vision = object : BattleVision by f.vision {
+            override fun tapClosePoint(img: Img): Pair<Int, Int>? = Pair(480, if (tappedAt.size % 2 == 0) 480 else 400)
+        }
+        f.onTap = { tap ->
+            if (tap.state == BattleScreen.TAP_CLOSE) {
+                tappedAt.add(f.clock.t)
+                if (tappedAt.size == 3) f.screen = BattleScreen.TRY_AGAIN
+            }
+        }
+        BattleBot(f.io, shortRun, vision = vision).run()
+        assertEquals(3, f.logs.count { it.key == "log_battle_popup_closed" })
+        assertEquals(3, tappedAt.size)
+        for (i in 1..2) assertTrue("$tappedAt", tappedAt[i] - tappedAt[i - 1] in 600L..900L)
+    }
+
+    @Test
+    fun stage_thatLeavesBeforeTheSecondReading_isNotTapped() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        var ticks = 0
+        var isRead = false
+        val vision = object : BattleVision by f.vision {
+            override fun stageTitleGray(img: Img): ShortArray {
+                if (f.stageTitleId == 2) isRead = true
+                return f.vision.stageTitleGray(img)
+            }
+        }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> f.screen = BattleScreen.READY
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> { f.stageTitleId = 2; f.screen = BattleScreen.STAGE }
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+        f.onSleep = { if (isRead) f.screen = BattleScreen.INVENTORY_FULL }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision).run())
+        assertTrue("${f.diagTags}", "inventory_full" in f.diagTags)
+        assertEquals(1, f.taps.count { it.state == BattleScreen.STAGE })
+        assertEquals(0, f.logs.count { it.key == "log_battle_next_stage" })
+    }
+
+    private fun FakeBattle.tapsNear(point: Pair<Int, Int>) =
+        taps.filter { abs(it.x - point.first) <= 40.0 && abs(it.y - point.second) <= 20.0 }
+
+    private class Purchase(val f: FakeBattle, val stats: BattleStats, val reason: StopReason, val buyAt: List<Long>, val endedAt: Long)
+
+    private fun purchase(
+        settings: BattleSettings = BattleSettings(runs = 1, buyLeif = true, maxLeif = 1),
+        afterTick: (FakeBattle, BattleBot, List<Long>) -> Unit = { _, _, _ -> },
+        onBuy: (FakeBattle, Int) -> Unit,
+    ): Purchase {
+        val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+        val buyAt = ArrayList<Long>()
+        var stats = BattleStats()
+        lateinit var bot: BattleBot
+        f.onTap = { tap ->
+            if (tap.state == BattleScreen.READY) bot.stopNow()
+            if (tap.state == BattleScreen.ENERGY_POPUP && abs(tap.x - BattleLayout.PE_BUY.first) < 5) {
+                buyAt.add(f.clock.t)
+                onBuy(f, buyAt.size)
+            }
+        }
+        f.onTick = { if (buyAt.isNotEmpty()) afterTick(f, bot, buyAt) }
+        bot = BattleBot(f.io, settings, onStats = { stats = it }, vision = f.vision)
+        val reason = bot.run()
+        return Purchase(f, stats, reason, buyAt, f.clock.t)
+    }
+
+    private fun assertApart(times: List<Long>, ms: Long = BattleBot.ANSWER_WAIT) =
+        times.zipWithNext().forEach { (a, b) -> assertTrue("$times", b - a in ms..ms + 700L) }
+
+    @Test
+    fun purchase_isTappedUntilItWorks_andCountedOnce() {
+        for (worksAt in 1..BattleBot.TAPS) {
+            val p = purchase { f, tap -> if (tap == worksAt) f.screen = BattleScreen.READY }
+            assertEquals(StopReason.USER, p.reason)
+            assertEquals(worksAt, p.buyAt.size)
+            assertApart(p.buyAt)
+            assertEquals(1, p.stats.leif)
+            assertEquals(1, p.f.logs.count { it.key == "log_battle_bought_leif" })
+        }
+    }
+
+    @Test
+    fun purchase_thatNeverReacts_stopsAfterThreeTapsUnproven() {
+        val p = purchase { _, _ -> }
+        assertEquals(StopReason.BATTLE_FAILED, p.reason)
+        assertTrue("${p.f.diagTags}", "after_buy" in p.f.diagTags)
+        assertEquals(BattleBot.TAPS, p.buyAt.size)
+        assertEquals(BattleBot.TAPS, p.f.taps.size)
+        assertApart(p.buyAt + p.endedAt)
+        assertEquals(0, p.stats.leif)
+        assertEquals(1, p.f.logs.count { it.key == "log_battle_leif_unproven" })
+    }
+
+    @Test
+    fun purchase_waitsWithoutATapWhileTheGameIsBusy() {
+        for ((busy, ms) in listOf(BattleScreen.COVERED to 13_000L, null to 40_000L, BattleScreen.CONNECTION to 40_000L)) {
+            for (after in listOf(BattleScreen.READY, BattleScreen.ENERGY_POPUP)) {
+                val p = purchase(afterTick = { f, _, buyAt ->
+                    if (buyAt.size == 1 && f.screen == busy && f.clock.t - buyAt[0] >= ms) f.screen = after
+                }) { f, tap -> f.screen = if (tap == 1) busy else BattleScreen.READY }
+                assertEquals("$busy $after", StopReason.USER, p.reason)
+                assertEquals("$busy $after", 1, p.stats.leif)
+                assertEquals("$busy $after", if (after == BattleScreen.READY) 1 else 2, p.buyAt.size)
+                assertApart(p.buyAt, ms + BattleBot.ANSWER_WAIT)
+                assertEquals("$busy $after", if (busy == BattleScreen.CONNECTION) 8 else 0,
+                    p.f.taps.count { it.state == BattleScreen.CONNECTION })
+            }
+        }
+    }
+
+    @Test
+    fun purchase_popupThatIsNotTheSameIsNotTappedAgain() {
+        val p = purchase { f, _ -> f.leifSelected = false }
+        assertEquals(StopReason.BATTLE_FAILED, p.reason)
+        assertEquals(1, p.f.taps.size)
+        assertTrue(p.endedAt - p.buyAt[0] in BattleBot.COVERED_LIMIT..BattleBot.COVERED_LIMIT + 600L)
+    }
+
+    @Test
+    fun purchase_isNotTappedAgainOnceTheOwnedNumberHasChanged() {
+        for (closes in listOf(true, false)) {
+            val p = purchase(afterTick = { f, _, buyAt ->
+                if (f.clock.t - buyAt[0] >= 2_000L) f.leifOwned = 1
+                if (closes && f.clock.t - buyAt[0] >= 8_000L) f.screen = BattleScreen.READY
+            }) { _, _ -> }
+            assertEquals("$closes", if (closes) StopReason.USER else StopReason.BATTLE_FAILED, p.reason)
+            assertEquals("$closes", 1, p.buyAt.size)
+            assertEquals("$closes", if (closes) 1 else 0, p.stats.leif)
+            assertEquals("$closes", if (closes) 0 else 1, p.f.logs.count { it.key == "log_battle_leif_unproven" })
+        }
+    }
+
+    @Test
+    fun energyPopup_thatLeavesOrIsCoveredBeforeATap_isLookedAtAgain() {
+        for (away in listOf(BattleScreen.COVERED, BattleScreen.READY)) for (selected in listOf(true, false)) for (picture in 3..8) {
+            val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+            f.leifSelected = selected
+            lateinit var bot: BattleBot
+            var bought = 0
+            f.onTap = { tap ->
+                when {
+                    tap.state == BattleScreen.READY -> bot.stopNow()
+                    abs(tap.x - BattleLayout.PE_LEIF_OPTION.first) < 5 -> f.leifSelected = true
+                    else -> { bought++; f.screen = BattleScreen.READY }
+                }
+            }
+            f.onTick = {
+                if (f.pictures == picture && f.taps.isEmpty()) f.screen = away
+                if (f.pictures == picture + 20 && away == BattleScreen.COVERED && f.screen == away) f.screen = BattleScreen.ENERGY_POPUP
+            }
+            bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = true, maxLeif = 1), vision = f.vision)
+            assertEquals("$away $selected $picture ${f.diagTags}", StopReason.USER, bot.run())
+            assertTrue("$away $selected $picture", bought <= 1)
+        }
+    }
+
+    @Test
+    fun purchase_givesUpWhenTheGameStaysBusy() {
+        val limits = listOf(BattleScreen.COVERED to BattleBot.COVERED_LIMIT, null to BattleBot.UNKNOWN_LIMIT, BattleScreen.CONNECTION to BattleBot.UNKNOWN_LIMIT)
+        for ((busy, ms) in limits) {
+            val p = purchase { f, _ -> f.screen = busy }
+            assertEquals("$busy", StopReason.BATTLE_FAILED, p.reason)
+            assertTrue("$busy ${p.f.diagTags}", "after_buy" in p.f.diagTags)
+            assertEquals("$busy", 1, p.buyAt.size)
+            assertEquals("$busy", 0, p.stats.leif)
+            assertTrue("$busy ${p.endedAt - p.buyAt[0]}", p.endedAt - p.buyAt[0] in ms..ms + 600L)
+        }
+    }
+
+    @Test
+    fun purchase_isNotRepeatedAfterStopOrTheTimeLimit() {
+        for (stop in listOf(BattleBot::stop, BattleBot::stopNow)) {
+            val stopped = purchase(afterTick = { f, bot, buyAt -> if (f.clock.t - buyAt[0] >= 2_000L) stop(bot) }) { _, _ -> }
+            assertEquals(1, stopped.buyAt.size)
+            assertEquals(1, stopped.f.logs.count { it.key == "log_battle_leif_unproven" })
+        }
+        val late = purchase(BattleSettings(runs = 1, buyLeif = true, maxLeif = 1, maxMinutes = 1),
+            afterTick = { f, _, buyAt -> if (f.clock.t - buyAt[0] in 1_000L..30_000L) f.clock.t += 60_000L }) { _, _ -> }
+        assertEquals(1, late.buyAt.size)
+    }
+
+    @Test
+    fun energyPopup_LeifBoxAndCancelAreTappedAgain() {
+        for (ignored in 0 until BattleBot.TAPS) {
+            val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+            f.leifSelected = false
+            var leifTaps = 0
+            var cancelTaps = 0
+            lateinit var bot: BattleBot
+            f.onTap = { tap ->
+                when {
+                    tap.state == BattleScreen.READY -> f.screen = BattleScreen.ENERGY_POPUP
+                    abs(tap.x - BattleLayout.PE_LEIF_OPTION.first) < 5 -> if (leifTaps++ == ignored) f.leifSelected = true
+                    abs(tap.x - BattleLayout.PE_CANCEL.first) < 5 -> if (cancelTaps++ == ignored) f.screen = BattleScreen.READY
+                    else -> f.screen = BattleScreen.READY
+                }
+            }
+            bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = true, maxLeif = 1), vision = f.vision)
+            assertEquals(StopReason.BATTLE_ENERGY, bot.run())
+            assertEquals(ignored + 1, leifTaps)
+            assertEquals(ignored + 1, cancelTaps)
+        }
+        val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+        f.leifSelected = false
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(buyLeif = true), vision = f.vision).run())
+        assertTrue("${f.diagTags}", "leif_select" in f.diagTags)
+        assertEquals(BattleBot.TAPS, f.tapsNear(BattleLayout.PE_LEIF_OPTION).size)
+        assertTrue(f.taps.none { abs(it.x - BattleLayout.PE_BUY.first) < 5 })
+    }
+
+    @Test
+    fun energyPopup_coveredAfterCancel_isWaitedFor() {
+        for ((back, cancels) in listOf(BattleScreen.ENERGY_POPUP to 2, BattleScreen.READY to 1)) {
+            val f = FakeBattle(BattleScreen.ENERGY_POPUP)
+            var tappedAt = 0L
+            f.onTap = {
+                tappedAt = f.clock.t
+                f.screen = if (f.taps.size == 1) BattleScreen.COVERED else BattleScreen.READY
+            }
+            f.onTick = { if (f.screen == BattleScreen.COVERED && f.clock.t - tappedAt >= 7_000L) f.screen = back }
+            assertEquals("$back", StopReason.BATTLE_ENERGY, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("$back", cancels, f.taps.size)
+        }
+    }
+
+    @Test
+    fun ignoredTaps_areRepeatedEveryFiveSeconds() {
+        val steps = mapOf(
+            BattleScreen.READY to null,
+            BattleScreen.CLEAR to BattleScreen.RESULT,
+            BattleScreen.RESULT to BattleScreen.TAP_CLOSE,
+            BattleScreen.TAP_CLOSE to BattleScreen.TRY_AGAIN,
+        )
+        for (ignored in 0 until BattleBot.TAPS) {
+            val f = FakeBattle(BattleScreen.READY)
+            val times = HashMap<BattleScreen, ArrayList<Long>>()
+            var ticks = 0
+            f.onTap = { tap ->
+                val at = times.getOrPut(tap.state!!) { ArrayList() }
+                at.add(f.clock.t)
+                if (at.size > ignored && tap.state in steps) f.screen = steps[tap.state]
+            }
+            f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+            assertEquals(StopReason.BATTLE_DONE, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            for (step in steps.keys) {
+                assertEquals("$step", ignored + 1, times[step]!!.size)
+                assertApart(times[step]!!)
+            }
+        }
+    }
+
+    @Test
+    fun screenThatLeavesLateAfterTheLastTap_isASuccess() {
+        for (leaving in listOf(BattleScreen.READY, BattleScreen.CLEAR, BattleScreen.TAP_CLOSE)) {
+            val f = FakeBattle(leaving.takeIf { it != BattleScreen.CLEAR } ?: BattleScreen.READY)
+            var lastTapAt = Long.MAX_VALUE
+            var isDone = false
+            f.onTap = { tap ->
+                if (tap.state == leaving) {
+                    if (f.taps.count { it.state == leaving } == BattleBot.TAPS) lastTapAt = f.clock.t
+                } else if (tap.state == BattleScreen.READY) f.screen = BattleScreen.CLEAR
+                else f.screen = BattleScreen.INVENTORY_FULL
+            }
+            f.onTick = {
+                if (!isDone && f.clock.t - lastTapAt >= 4_800L) {
+                    isDone = true
+                    f.screen = BattleScreen.INVENTORY_FULL
+                }
+            }
+            assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 5), vision = f.vision).run())
+            assertEquals("$leaving", listOf("inventory_full", "dump:error"), f.diagTags)
+            assertEquals("$leaving", BattleBot.TAPS, f.taps.count { it.state == leaving })
+        }
+    }
+
+    private fun busyBeforeStart(busy: BattleScreen?, backAt: Long, back: BattleScreen?): Pair<FakeBattle, StopReason> {
+        val f = FakeBattle(BattleScreen.READY)
+        lateinit var bot: BattleBot
+        val since = f.clock.t
+        f.onTap = { tap -> if (tap.state == BattleScreen.READY) bot.stopNow() }
+        f.onTick = {
+            if (f.pictures > 2) {
+                if (f.clock.t - since < backAt) f.screen = busy else if (f.screen == busy) f.screen = back
+            }
+        }
+        bot = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision)
+        return f to bot.run()
+    }
+
+    @Test
+    fun unknownWindow_isWaitedFor15Seconds() {
+        val (back, reason) = busyBeforeStart(BattleScreen.COVERED, 14_000L, BattleScreen.READY)
+        assertEquals(StopReason.USER, reason)
+        assertEquals(1, back.taps.size)
+        val since = FakeClock().t
+        val (stays, failed) = busyBeforeStart(BattleScreen.COVERED, Long.MAX_VALUE, null)
+        assertEquals(StopReason.BATTLE_UNKNOWN, failed)
+        assertTrue("${stays.diagTags}", "unknown_popup" in stays.diagTags)
+        assertTrue(stays.taps.isEmpty())
+        assertTrue("${stays.clock.t - since}", stays.clock.t - since in 15_000L..16_000L)
+    }
+
+    @Test
+    fun lostConnection_isTappedEveryFiveSecondsForAMinute() {
+        val since = FakeClock().t
+        val (lost, failed) = busyBeforeStart(BattleScreen.CONNECTION, Long.MAX_VALUE, null)
+        assertEquals(StopReason.BATTLE_CONNECTION, failed)
+        assertTrue("${lost.diagTags}", "connection" in lost.diagTags)
+        assertEquals(12, lost.taps.size)
+        assertTrue("${lost.clock.t - since}", lost.clock.t - since in 60_000L..61_000L)
+
+        for (back in listOf(BattleScreen.READY, BattleScreen.COVERED, null)) {
+            val (f, reason) = busyBeforeStart(BattleScreen.CONNECTION, 40_000L, back)
+            assertEquals("$back", if (back == BattleScreen.READY) StopReason.USER else StopReason.BATTLE_CONNECTION, reason)
+            assertEquals("$back", 8, f.taps.count { it.state == BattleScreen.CONNECTION })
+            if (back != BattleScreen.READY) {
+                assertTrue("$back ${f.diagTags}", "connection" in f.diagTags)
+                assertTrue("$back ${f.clock.t - since}", f.clock.t - since in 60_000L..61_000L)
+            }
+        }
+    }
+
+    private data class LostBattle(val f: FakeBattle, val reason: StopReason, val endedAt: Long, val autoTapsAt: List<Long>)
+
+    private fun connectionInBattle(
+        moves: Boolean = true,
+        autoOffFrom: Long = Long.MAX_VALUE,
+        away: LongRange = LongRange.EMPTY,
+        isLost: (Long) -> Boolean,
+    ): LostBattle {
+        val f = FakeBattle(BattleScreen.READY)
+        f.battleStep = 10
+        var startedAt = Long.MAX_VALUE
+        val autoTapsAt = ArrayList<Long>()
+        f.battleAutoLooksOff = { it - startedAt >= autoOffFrom && autoTapsAt.isEmpty() }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> { startedAt = f.clock.t; f.screen = null }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.STAGE
+                null -> autoTapsAt.add(f.clock.t - startedAt)
+                else -> {}
+            }
+        }
+        f.onTick = {
+            val at = f.clock.t - startedAt
+            f.gameOnTop = at !in away
+            if (f.screen == null || f.screen == BattleScreen.CONNECTION) {
+                f.screen = if (at >= 100_000L) BattleScreen.CLEAR else if (isLost(at)) BattleScreen.CONNECTION else null
+                if (f.screen == BattleScreen.CONNECTION && !moves) f.battleStep = 0
+            }
+        }
+        val settings = BattleSettings(runs = 1, story = true, autoOn = autoOffFrom != Long.MAX_VALUE)
+        val reason = BattleBot(f.io, settings, vision = f.vision).run()
+        return LostBattle(f, reason, f.clock.t - startedAt, autoTapsAt)
+    }
+
+    @Test
+    fun lostConnectionInABattle_isBackWhenTheBattleGoesOn() {
+        for (lost in listOf(3_000L, 40_000L, 58_000L)) {
+            val (f, _, _) = connectionInBattle { it in 5_000L until 5_000L + lost }
+            assertEquals("$lost ${f.diagTags}", 1, f.logs.count { it.key == "log_battle_reconnected" })
+            assertEquals("$lost", 1, f.logs.count { it.key == "log_battle_won" })
+        }
+        val (still, _, stoppedAt) = connectionInBattle(moves = false) { it in 5_000L until 15_000L }
+        assertTrue("${still.diagTags}", "connection" in still.diagTags)
+        assertTrue("$stoppedAt", stoppedAt in 45_000L..48_000L)
+        for (isLost in listOf<(Long) -> Boolean>({ it >= 5_000L }, { it >= 5_000L && (it - 5_000L) % 18_000L < 4_000L })) {
+            val (f, reason, at) = connectionInBattle(isLost = isLost)
+            assertEquals(StopReason.BATTLE_CONNECTION, reason)
+            assertTrue("${f.diagTags}", "connection" in f.diagTags)
+            assertTrue("$at", at in 65_000L..78_000L)
+            assertEquals(0, f.logs.count { it.key == "log_battle_reconnected" })
+        }
+        val (twice, _, _) = connectionInBattle { it in 5_000L until 8_000L || it in 70_000L until 73_000L }
+        assertEquals(2, twice.logs.count { it.key == "log_battle_reconnected" })
+        assertEquals(1, twice.logs.count { it.key == "log_battle_won" })
+        val (often, _, _) = connectionInBattle { it >= 5_000L && (it - 5_000L) % 20_500L < 4_000L }
+        assertTrue("${often.logs}", often.logs.count { it.key == "log_battle_reconnected" } >= 4)
+        assertEquals(1, often.logs.count { it.key == "log_battle_won" })
+    }
+
+    @Test
+    fun battleAuto_isNotTappedUntilTheConnectionIsBack() {
+        for (away in listOf(LongRange.EMPTY, 10_000L until 40_000L)) {
+            val (f, _, _, tapsAt) = connectionInBattle(autoOffFrom = 5_000L, away = away) { it in 5_000L until 8_000L }
+            assertEquals("$tapsAt", 1, tapsAt.size)
+            val awayMs = if (away.isEmpty()) 0L else 30_000L
+            assertTrue("$tapsAt", tapsAt[0] - awayMs in 23_000L..29_000L)
+            assertEquals(1, f.logs.count { it.key == "log_battle_reconnected" })
+            assertEquals(1, f.logs.count { it.key == "log_battle_won" })
+        }
+    }
+
+    @Test
+    fun connectionThatNeverComesBack_endsTheRunThoughReadyShowsUpInBetween() {
+        for ((shownMs, coveredMs) in listOf(50L to 7_000L, 300L to 7_000L, 1_000L to 7_000L, 5_000L to 7_000L, 1_000L to 14_700L)) {
+            val f = FakeBattle(BattleScreen.READY)
+            val since = f.clock.t
+            var tappedAt: Long? = null
+            f.onTap = { tap -> if (tap.state == BattleScreen.CONNECTION) tappedAt = f.clock.t }
+            f.onTick = {
+                val awayMs = tappedAt?.let { f.clock.t - it }
+                if (f.pictures > 2) f.screen = when {
+                    awayMs == null || awayMs >= shownMs + coveredMs -> BattleScreen.CONNECTION
+                    awayMs < shownMs -> BattleScreen.READY
+                    else -> BattleScreen.COVERED
+                }
+            }
+            val reason = BattleBot(f.io, BattleSettings(runs = 5), vision = f.vision).run()
+            assertEquals("$shownMs $coveredMs ${f.diagTags}", StopReason.BATTLE_CONNECTION, reason)
+            assertTrue("$shownMs $coveredMs ${f.clock.t - since}", f.clock.t - since in 60_000L..78_000L)
+        }
+    }
+
+    @Test
+    fun messageGoneBeforeEveryTap_stillEndsTheRunAfterAMinute() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.isMessageGoneBeforeTap = true
+        val since = f.clock.t
+        f.onTick = { if (f.pictures > 2) f.screen = BattleScreen.CONNECTION }
+        assertEquals(StopReason.BATTLE_CONNECTION, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertTrue("${f.clock.t - since}", f.clock.t - since in 60_000L..61_000L)
+        assertTrue(f.taps.isEmpty())
+    }
+
+    @Test
+    fun connectionLostBeforeAndAfterTheTeam_hasAMinuteEachTime() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.battleStep = 10
+        f.storyTeamEmpty = true
+        val since = f.clock.t
+        f.onTick = {
+            if (f.pictures > 2) f.screen = when (f.clock.t - since) {
+                in 0L until 40_000L -> BattleScreen.CONNECTION
+                in 40_000L until 340_000L -> BattleScreen.STORY_TEAM
+                in 340_000L until 346_000L -> null
+                else -> BattleScreen.CONNECTION
+            }
+        }
+        assertEquals(StopReason.BATTLE_CONNECTION, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertTrue("${f.clock.t - since}", f.clock.t - since in 406_000L..408_000L)
+    }
+
+    @Test
+    fun gameThatIsBusyAfterThePlayerStarts_isStillOneBattle() {
+        for (busy in listOf(BattleScreen.CONNECTION, BattleScreen.COVERED)) {
+            val f = FakeBattle(BattleScreen.STORY_TEAM)
+            f.battleStep = 10
+            f.storyTeamEmpty = true
+            val since = f.clock.t
+            f.onTap = { tap ->
+                when (tap.state) {
+                    BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                    BattleScreen.RESULT -> f.screen = BattleScreen.STAGE
+                    else -> {}
+                }
+            }
+            f.onTick = {
+                when (f.clock.t - since) {
+                    in 0L until 20_000L -> f.screen = BattleScreen.STORY_TEAM
+                    in 20_000L until 25_000L -> f.screen = busy
+                    in 25_000L until 115_000L -> f.screen = null
+                    else -> if (f.screen == null) f.screen = BattleScreen.CLEAR
+                }
+            }
+            val bot = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision)
+            assertEquals("$busy ${f.diagTags}", StopReason.BATTLE_DONE, bot.run())
+            assertEquals("$busy", 1, f.logs.count { it.key == "log_battle_won" })
+        }
+    }
+
+    @Test
+    fun messageSeenInOnePictureOnly_isNoLostConnection() {
+        val (f, play) = oneBattle(battleMs = 180_000L)
+        f.battleStep = 10
+        var blinkedAt = f.clock.t
+        var blinks = 0
+        var pictures = 0
+        val battle = f.onTick
+        f.onTick = {
+            battle?.invoke()
+            val isNewPicture = f.pictures != pictures
+            pictures = f.pictures
+            if (isNewPicture && f.screen == BattleScreen.CONNECTION) f.screen = null
+            else if (isNewPicture && f.screen == null && f.clock.t - blinkedAt >= 10_000L) {
+                blinkedAt = f.clock.t
+                blinks++
+                f.screen = BattleScreen.CONNECTION
+            }
+        }
+        assertEquals(StopReason.BATTLE_DONE, play())
+        assertTrue("$blinks", blinks >= 15)
+        assertEquals(0, f.taps.count { it.state == BattleScreen.CONNECTION })
+        assertEquals(0, f.logs.count { it.key == "log_battle_connection_lost" })
+    }
+
+    @Test
+    fun waitingForTheTeamOrTheGame_isNotBattleTime() {
+        for ((start, waitedMs) in listOf(BattleScreen.STORY_TEAM to 300_000L, BattleScreen.READY to 200_000L)) {
+            val f = FakeBattle(start)
+            f.battleStep = 10
+            f.storyTeamEmpty = true
+            val since = f.clock.t
+            var tappedAt = Long.MAX_VALUE
+            f.onTap = {
+                tappedAt = f.clock.t
+                f.screen = null
+            }
+            f.onTick = {
+                if (start == BattleScreen.STORY_TEAM) {
+                    f.gameOnTop = f.clock.t - since !in 100_000L until 200_000L
+                    if (f.clock.t - since >= waitedMs) f.screen = null
+                } else {
+                    f.gameOnTop = f.clock.t - tappedAt !in 300L until 300L + waitedMs
+                }
+            }
+            val bot = BattleBot(f.io, BattleSettings(runs = 1, battleMinutes = 1), vision = f.vision)
+            assertEquals("$start", StopReason.BATTLE_TIMEOUT, bot.run())
+            assertTrue("$start ${f.clock.t - since}", f.clock.t - since - waitedMs in 60_000L..66_000L)
+            assertTrue("$start ${bot.elapsedMs()}", bot.elapsedMs() in 60_000L..66_000L)
+        }
+    }
+
+    @Test
+    fun startThatIsGoneForAMoment_isLeftOnlyWhenItStaysAway() {
+        for (staysAway in listOf(true, false)) {
+            val f = FakeBattle(BattleScreen.READY)
+            f.battleStep = 10
+            val tapsAt = ArrayList<Long>()
+            f.onTap = { tap -> if (tap.state == BattleScreen.READY) tapsAt.add(f.clock.t) else f.screen = BattleScreen.INVENTORY_FULL }
+            f.onTick = {
+                val at = f.clock.t - (tapsAt.lastOrNull() ?: Long.MAX_VALUE)
+                if (staysAway && tapsAt.size == BattleBot.TAPS) {
+                    if (at >= 9_000L) f.screen = BattleScreen.INVENTORY_FULL else if (at >= 4_800L) f.screen = null
+                } else {
+                    f.screen = if (at in 300L until 600L) null else BattleScreen.READY
+                }
+            }
+            assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("$tapsAt", BattleBot.TAPS, tapsAt.size)
+            assertTrue("${f.diagTags}", (if (staysAway) "inventory_full" else "stuck_ready") in f.diagTags)
+        }
+    }
+
+    private fun nextStage(onNext: (FakeBattle, Int) -> Unit, afterTick: (FakeBattle, List<Long>) -> Unit = { _, _ -> }): Triple<FakeBattle, StopReason, List<Long>> {
+        val f = FakeBattle(BattleScreen.STAGE)
+        val nextAt = ArrayList<Long>()
+        var ticks = 0
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> if (tap.x < 500.0) {
+                    nextAt.add(f.clock.t)
+                    onNext(f, nextAt.size)
+                } else f.screen = BattleScreen.READY
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.STAGE
+                else -> {}
+            }
+        }
+        f.onTick = {
+            if (f.screen == null && nextAt.isEmpty() && ++ticks >= 2) f.screen = BattleScreen.CLEAR
+            if (f.stageTitleId == 2 && f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR
+            afterTick(f, nextAt)
+        }
+        val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = f.vision).run()
+        return Triple(f, reason, nextAt)
+    }
+
+    @Test
+    fun nextStage_isTappedThreeTimesBeforeTheChapterCountsAsDone() {
+        for (worksAt in 1..BattleBot.TAPS) {
+            val (f, reason, nextAt) = nextStage({ f, tap -> if (tap == worksAt) f.stageTitleId = 2 })
+            assertEquals(StopReason.BATTLE_DONE, reason)
+            assertEquals(worksAt, nextAt.size)
+            assertApart(nextAt)
+            assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
+        }
+        val (f, reason, nextAt) = nextStage({ _, _ -> })
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(BattleBot.TAPS, nextAt.size)
+        assertApart(nextAt)
+        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+    }
+
+    @Test
+    fun oldStageThatGoesAwayDuringNext_isNotPlayedAgain() {
+        val (f, reason, nextAt) = nextStage(
+            { f, tap -> if (tap == 1) f.screen = BattleScreen.COVERED else f.stageTitleId = 2 },
+            { f, at -> if (f.screen == BattleScreen.COVERED && f.clock.t - at[0] >= 2_000L) f.screen = BattleScreen.STAGE },
+        )
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(2, nextAt.size)
+        assertEquals(1, f.logs.count { it.key == "log_battle_next_stage" })
+        assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
     }
 
     @Test

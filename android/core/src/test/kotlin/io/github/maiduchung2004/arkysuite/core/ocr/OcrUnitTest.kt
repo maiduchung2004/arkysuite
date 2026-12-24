@@ -150,6 +150,47 @@ class OcrUnitTest {
     }
 
     @Test
+    fun touchingDigitsAreCutAtTheirDarkestColumn() {
+        val w = 40
+        val gray = ByteArray(w * 20)
+        fun paint(cols: IntRange, rows: IntRange, level: Int) {
+            for (y in rows) for (x in cols) gray[y * w + x] = level.toByte()
+        }
+        paint(5..11, 3..14, 240)
+        paint(12..12, 8..9, 190)
+        paint(13..19, 4..14, 240)
+        val img = Img(w, 20, 1, gray)
+        val box = Rect(0, 0, w, 20)
+        assertNull(Segmenter.segment(img, box))
+        assertEquals(listOf(Rect(5, 3, 12, 15), Rect(12, 4, 20, 15)), Segmenter.splitJoined(img, 5, 3, 15, 12))
+        assertEquals(listOf(5 to 12, 12 to 20), Segmenter.segment(img, box, joined = true)!!.tokens.map { it.x0 to it.x1 })
+        assertEquals(listOf(Rect(5, 3, 14, 15)), Segmenter.splitJoined(img, 5, 3, 9, 12))
+    }
+
+    @Test
+    fun halfPixelViewsRoundUpAndKeepTheBox() {
+        val img = Img(4, 8, 1, ByteArray(32) { (it * it % 251).toByte() })
+        fun at(x: Int, y: Int) = img.get(x, y)
+        fun mid(a: Int, b: Int) = (a + b + 1) shr 1
+        val box = Rect(1, 4, 4, 5)
+        val (right, rightBox) = NumberReader.halfPixelView(img, box, 1, 0)
+        assertEquals(Rect(0, 3, 2, 4), rightBox)
+        assertEquals(listOf(2, 7), listOf(right.width, right.height))
+        assertEquals(mid(at(2, 3), at(3, 3)), right.get(1, 2))
+        val (both, bothBox) = NumberReader.halfPixelView(img, Rect(0, 1, 2, 3), 1, 1)
+        assertEquals(Rect(0, 1, 2, 3), bothBox)
+        assertEquals(listOf(2, 6), listOf(both.width, both.height))
+        assertEquals(mid(mid(at(1, 2), at(2, 2)), mid(at(1, 3), at(2, 3))), both.get(1, 2))
+    }
+
+    @Test
+    fun viewsAreAcceptedWhenTwoAgreeAndNoneDiffers() {
+        assertEquals(7L, NumberReader.sameInViews(listOf(7L, null, 7L)))
+        assertEquals(7L, NumberReader.sameInViews(listOf(7L, 7L, 7L)))
+        for (values in listOf(listOf(7L, null, null), listOf(7L, 7L, 8L), listOf(null, null, null))) assertNull(NumberReader.sameInViews(values))
+    }
+
+    @Test
     fun componentsAndMedian() {
         val w = 6
         val m = BooleanArray(w * 3)

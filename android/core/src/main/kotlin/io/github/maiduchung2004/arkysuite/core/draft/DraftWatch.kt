@@ -122,12 +122,13 @@ class DraftWatch(
         var screen = if (picture != null && label != null) screenOn(picture, label.stage) else ScreenReading.NOTHING
         if (drafting && screen.screen == PreDraftScreen.EMPTY_BOARD) screen = screen.copy(screen = null)
         val reading = if (picture != null && label != null && screen.screen == null) place.cards(picture) { reader.read(it, label, known) } else null
+        val reused = reader.endLook()
         val isInPlace = if (label?.stage != null) label.isInPlace else screen.screen != null
         if (isInPlace) {
             geometry.draftScreenRead()
             isGeometryLocked = true
         }
-        if (reading != null) traceReading(t, picture, reading, label)
+        if (reading != null) traceReading(t, picture, reading, label, reused)
         return synchronized(lock) {
             if (picture != null) seen = SeenScreen(screen.screen, t)
             lobbyWatch.feed(t, screen)
@@ -299,9 +300,9 @@ class DraftWatch(
 
     private fun number(value: Double): String = String.format(Locale.ROOT, "%.3f", value)
 
-    private fun traceReading(taken: Double, picture: Img?, reading: BoardReading, label: LabelReading?) {
+    private fun traceReading(taken: Double, picture: Img?, reading: BoardReading, label: LabelReading?, reused: Int) {
         val size = picture?.let { "${it.width}x${it.height}" }
-        trace("read ${reading.stage.key} ${number(reading.stageScore)} off ${label?.offCentre} in ${number(now() - taken)} s, $size")
+        trace("read ${reading.stage.key} ${number(reading.stageScore)} off ${label?.offCentre} in ${number(now() - taken)} s, $reused windows as before, $size")
     }
 
     private fun traceUnread(draft: TrackedDraft, reading: BoardReading) {

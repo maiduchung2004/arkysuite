@@ -38,7 +38,7 @@ object Strings {
         }
         val id = idOf(ctx, key)
         if (id == 0) return if (args.isEmpty()) key else "$key: ${args.joinToString(", ")}"
-        val shown = if (key == "err_resource_low") localizeResource(ctx, args) else args.map { resolveNames(ctx, it) }
+        val shown = if (key.startsWith("log_number_")) localizeResource(ctx, args) else args.map { resolveNames(ctx, it) }
         val padded: Array<Any> = Array(maxOf(MAX_ARGS, shown.size)) { i -> shown.getOrElse(i) { "-" } }
         return try {
             ctx.getString(id, *padded)

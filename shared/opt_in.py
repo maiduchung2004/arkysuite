@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import types
 import urllib.error
 import urllib.request
 
@@ -25,6 +26,27 @@ VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 BUTTONS = {
     'turn_on': {'en': 'Turn on', 'vi': 'Bật'},
     'cancel': {'en': 'Cancel', 'vi': 'Huỷ'},
+    'dont_send': {'en': "Don't send", 'vi': 'Không gửi'},
+    'agree': {'en': 'Agree', 'vi': 'Đồng ý'},
+}
+ASK_TEXTS = {
+    'title': {'en': 'Help improve Arkysuite?', 'vi': 'Giúp Arkysuite tốt hơn?'},
+    'desc': {
+        'en': 'Choose what to send to the developer.',
+        'vi': 'Chọn dữ liệu bạn đồng ý gửi cho tác giả.',
+    },
+    'stats': {
+        'en': 'Random install ID, date, tool name, platform, app version.',
+        'vi': 'Mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng, phiên bản.',
+    },
+    'errors': {
+        'en': 'Error type, place in the code, tool name, platform, app version.',
+        'vi': 'Loại lỗi, vị trí trong mã, tên tool, nền tảng, phiên bản.',
+    },
+    'end': {
+        'en': 'Never sent: your account, screenshots, or logs. You can change this at any time in the menu under Arky.',
+        'vi': 'Không gửi tài khoản, ảnh chụp hay log. Có thể đổi bất cứ lúc nào trong menu dưới Arky.',
+    },
 }
 
 _thread_locks = {}
@@ -171,48 +193,104 @@ def post_json(url, payload, opener=None):
         return None
 
 
-def ask_consent(parent, colors, lang, texts):
-    """Hộp thoại xin phép trước khi bật một mục gửi tự nguyện. Trả về True nếu người dùng bấm Bật."""
-    import report
+def _scaled(widget):
+    scale = widget.winfo_fpixels('1i') / 96
+    return lambda n: max(1, round(n * scale))
+
+
+def _button(parent, colors, text, command, main, px, color=None):
+    from rounded import RoundButton
 
     c = colors
+    fill, fore = (c['gold'], c['gold_fg']) if main else (c['hover'], color or c['fg'])
+    return RoundButton(parent, text, ('Segoe UI Semibold' if main else 'Segoe UI', 9), command, px, behind=c['bg'], fill=fill, fore=fore)
+
+
+def _wait_for_answer(win, parent, colors):
+    import report
+
+    report.title_bar(win, colors)
+    win.update_idletasks()
+    left, top, right, bottom = report.ReportWindow.work_area(parent)
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+    x = parent.winfo_rootx() + (parent.winfo_width() - w) // 2
+    y = parent.winfo_rooty() + (parent.winfo_height() - h) // 3
+    win.geometry(f'+{max(left, min(x, right - w))}+{max(top, min(y, bottom - h - _scaled(win)(40)))}')
+    win.focus_set()
+    win.wait_window()
+
+
+def ask_about_sending(parent, colors, lang, names, opened=lambda win: None):
+    """Hộp hỏi một lần sau lượt chạy đầu tiên, hai ô tích sẵn; names: tên hai công tắc (thống kê, lỗi); opened(cửa sổ): gọi khi
+    vừa mở. Trả về (thống kê, lỗi), None nếu cửa sổ mất trước khi người dùng trả lời."""
+    import report
+
+    c, px = colors, _scaled(parent)
+    answer = []
+    win = tk.Toplevel(parent, bg=c['bg'], padx=px(18), pady=px(16))
+    win.title(pick(ASK_TEXTS, 'title', lang))
+    win.resizable(False, False)
+    win.transient(parent)
+    win.grab_set()
+    look = types.SimpleNamespace(c=c, px=px, inner=px(400), on_accent=c['accent_fg'])
+
+    def words(text, color, font=('Segoe UI', 9), left=0, pady=0):
+        tk.Label(win, text=text, bg=c['bg'], fg=color, font=font, anchor='w', justify='left',
+                 wraplength=look.inner - left).pack(fill='x', padx=(left, 0), pady=pady)
+    words(pick(ASK_TEXTS, 'title', lang), c['fg'], ('Segoe UI Semibold', 12))
+    words(pick(ASK_TEXTS, 'desc', lang), c['fg'], pady=(px(8), px(8)))
+    ticks = []
+    for name, key in zip(names, ('stats', 'errors')):
+        ticks.append(tk.BooleanVar(win, True))
+        report._Check(look, win, name, ticks[-1]).frame.pack(fill='x', pady=(px(4), 0))
+        words(pick(ASK_TEXTS, key, lang), c['muted'], left=px(25), pady=(0, px(4)))
+    words(pick(ASK_TEXTS, 'end', lang), c['muted'], pady=(px(8), 0))
+
+    def finish(agreed):
+        answer.extend(agreed and tick.get() for tick in ticks)
+        win.destroy()
+    buttons = tk.Frame(win, bg=c['bg'])
+    buttons.pack(fill='x', pady=(px(16), 0))
+    _button(buttons, c, pick(BUTTONS, 'dont_send', lang), lambda: finish(False), False, px, c['bad']).pack(side='right')
+    _button(buttons, c, pick(BUTTONS, 'agree', lang), lambda: finish(True), True, px).pack(side='right', padx=(0, px(8)))
+    win.protocol('WM_DELETE_WINDOW', lambda: finish(False))
+    win.bind('<Escape>', lambda _e: finish(False))
+    opened(win)
+    _wait_for_answer(win, parent, c)
+    return tuple(answer) or None
+
+
+def ask_consent(parent, colors, lang, texts):
+    """Hộp thoại xin phép trước khi bật một mục gửi tự nguyện. Trả về True nếu người dùng bấm Bật."""
+    from rounded import RoundBox
+
+    c, px = colors, _scaled(parent)
     result = {'ok': False}
-    win = tk.Toplevel(parent, bg=c['bg'], padx=18, pady=16)
+    win = tk.Toplevel(parent, bg=c['bg'], padx=px(18), pady=px(16))
     win.title(pick(texts, 'title', lang))
     win.resizable(False, False)
     win.transient(parent)
     win.grab_set()
 
-    wrap = 380
+    wrap = px(380)
     tk.Label(win, text=pick(texts, 'title', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI Semibold', 12),
              anchor='w', justify='left', wraplength=wrap).pack(fill='x')
     tk.Label(win, text=pick(texts, 'desc', lang), bg=c['bg'], fg=c['fg'], font=('Segoe UI', 9),
-             anchor='w', justify='left', wraplength=wrap).pack(fill='x', pady=(10, 10))
-    box = tk.Frame(win, bg=c['panel'], padx=12, pady=10, highlightthickness=1,
-                   highlightbackground=c.get('border', c['muted']), highlightcolor=c.get('border', c['muted']))
+             anchor='w', justify='left', wraplength=wrap).pack(fill='x', pady=(px(8), px(12)))
+    box = RoundBox(win, c['bg'], c['panel'], c['border'], px)
     box.pack(fill='x')
     tk.Label(box, text=pick(texts, 'details', lang), bg=c['panel'], fg=c['muted'], font=('Segoe UI', 9),
-             anchor='w', justify='left', wraplength=wrap - 24).pack(fill='x')
+             anchor='w', justify='left', wraplength=wrap - px(24)).pack(fill='x', padx=px(12), pady=px(12))
 
     def finish(ok):
         result['ok'] = ok
         win.destroy()
 
     buttons = tk.Frame(win, bg=c['bg'])
-    buttons.pack(fill='x', pady=(14, 0))
-    tk.Button(buttons, text=pick(BUTTONS, 'cancel', lang), command=lambda: finish(False),
-              bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-              relief='flat', bd=0, padx=14, pady=6, cursor='hand2', font=('Segoe UI', 9)).pack(side='right')
-    tk.Button(buttons, text=pick(BUTTONS, 'turn_on', lang), command=lambda: finish(True),
-              bg=c['gold'], fg=c['gold_fg'], activebackground=c['gold'], activeforeground=c['gold_fg'],
-              relief='flat', bd=0, padx=14, pady=6, cursor='hand2', font=('Segoe UI Semibold', 9)).pack(side='right', padx=(0, 8))
+    buttons.pack(fill='x', pady=(px(16), 0))
+    _button(buttons, c, pick(BUTTONS, 'cancel', lang), lambda: finish(False), False, px).pack(side='right')
+    _button(buttons, c, pick(BUTTONS, 'turn_on', lang), lambda: finish(True), True, px).pack(side='right', padx=(0, px(8)))
     win.protocol('WM_DELETE_WINDOW', lambda: finish(False))
     win.bind('<Escape>', lambda _e: finish(False))
-    report.title_bar(win, c)
-    win.update_idletasks()
-    x = parent.winfo_rootx() + (parent.winfo_width() - win.winfo_reqwidth()) // 2
-    y = parent.winfo_rooty() + (parent.winfo_height() - win.winfo_reqheight()) // 3
-    win.geometry(f'+{max(0, x)}+{max(0, y)}')
-    win.focus_set()
-    win.wait_window()
+    _wait_for_answer(win, parent, c)
     return result['ok']

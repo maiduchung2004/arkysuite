@@ -18,6 +18,7 @@ class ShopLayout(val baseW: Int = PC_W, val baseH: Int = PC_H, val anchors: Map<
 
     val TOPBAR_REGION = r("TOPBAR_REGION", 377, 0, PC_W, 50, rightIsBaseW = true)
     val RES_Y = Pair(14, 37)
+    val BALANCE_REGION = Rect(TOPBAR_REGION.x0, RES_Y.first, baseW, RES_Y.second)
     val ICON_REGION = r("ICON_REGION", 402, 0, 497, baseH)
     val BUY_BTN_X = 894 + shift("BUY_BTN_X")
     val BUY_BTN_DY = 46

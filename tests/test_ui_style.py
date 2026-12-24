@@ -143,6 +143,26 @@ class UiStyleTest(unittest.TestCase):
                 self.assertNotEqual(self.image_color('cb_off', px(8), 1), field)
                 self.assertEqual(self.image_color('cb_off', px(8), 1), card)
 
+    def test_content_of_a_pane_leaves_its_round_corners(self):
+        for theme in THEMES:
+            for scale in SCALES:
+                with self.subTest(theme=theme, scale=scale):
+                    root, c = self.open(theme, scale), self.colors
+                    self.card.destroy()
+                    pane = self.skin.pane(root)
+                    pane.pack()
+                    tk.Frame(pane, bg='#ff0000', width=120, height=60).pack()
+                    image = pixels(pane)
+                    h, w = image.shape[:2]
+                    seen = ['#%02x%02x%02x' % tuple(image[y, x]) for y, x in ((0, 0), (0, w - 1), (h - 1, 0), (h - 1, w - 1))]
+                    self.assertEqual(seen, [c['bg']] * 4)
+                    self.assertEqual('#%02x%02x%02x' % tuple(image[0, w // 2]), c['card_line'])
+                    pad = self.skin.px(ui_style.PANE_PAD)
+                    self.assertEqual('#%02x%02x%02x' % tuple(image[pad, pad]), '#ff0000')
+                    bend = [tuple(image[i, i]) for i in range(pad)]
+                    self.assertNotIn((255, 0, 0), bend)
+                    root.withdraw()
+
     def test_scrollbar_shows_only_when_something_scrolls(self):
         for theme in THEMES:
             root = self.open(theme)

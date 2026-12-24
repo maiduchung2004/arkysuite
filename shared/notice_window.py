@@ -3,7 +3,8 @@ import tkinter as tk
 
 import notices
 import report
-from report import FONT, mix
+from report import FONT
+from rounded import RoundButton
 
 
 class NoticeWindow:
@@ -56,19 +57,14 @@ class NoticeWindow:
         row = tk.Frame(self.body, bg=c['bg'])
         row.pack(fill='x', pady=(px(20), 0))
         tk.Frame(self.body, bg=c['bg'], width=px(self.WIDTH - 40), height=1).pack()
-        hide = self.button(row, 'hide', notices.text('hide_this_notice', lang), lambda: self.hide(self.notice), c['hover'], c['fg'], c)
-        close = self.button(row, 'close', notices.text('close', lang), self.close, c['gold'], c['gold_fg'], c)
+        hide = self.button(row, 'hide', notices.text('hide_this_notice', lang), lambda: self.hide(self.notice), c['bg'], c['hover'], c['fg'])
+        close = self.button(row, 'close', notices.text('close', lang), self.close, c['bg'], c['gold'], c['gold_fg'])
         close.pack(side='right')
         hide.pack(side='right', padx=(0, px(8)))
         report.title_bar(self.win, c)
 
-    def button(self, parent, name, label, command, fill, fg, colors):
-        hot = mix(fill, colors['fg'], 0.12)
-        button = tk.Button(parent, text=label, command=command, font=(FONT, 10), bg=fill, fg=fg, activebackground=hot,
-                           activeforeground=fg, relief='flat', overrelief='flat', bd=0, highlightthickness=self.px(2),
-                           highlightbackground=fill, highlightcolor=fg, padx=self.px(12), pady=self.px(3), cursor='hand2')
-        button.bind('<Enter>', lambda _event: button.configure(bg=hot, highlightbackground=hot))
-        button.bind('<Leave>', lambda _event: button.configure(bg=fill, highlightbackground=fill))
+    def button(self, parent, name, label, command, behind, fill, fore):
+        button = RoundButton(parent, label, (FONT, 10), command, self.px, behind=behind, fill=fill, fore=fore)
         button.bind('<Return>', lambda _event: button.invoke())
         self.widgets[name] = button
         return button

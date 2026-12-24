@@ -100,7 +100,6 @@ STRINGS = {
     'what_challenge_popup': {'en': 'Challenge', 'vi': 'Challenge'},
     'what_upgrade_card': {'en': 'an upgrade card', 'vi': 'thẻ nâng cấp'},
     'what_close_upgrade': {'en': 'the space above the Upgrade panel', 'vi': 'chỗ trống phía trên bảng Upgrade'},
-    'what_scroll': {'en': 'the card list (to scroll it)', 'vi': 'danh sách thẻ (để cuộn)'},
     'what_mission': {'en': 'the Mission card', 'vi': 'thẻ Mission'},
     'what_request_card': {'en': 'a finished Request card', 'vi': 'thẻ Request đã xong'},
     'zone_back': {'en': 'the back arrow', 'vi': 'mũi tên quay lại'},
@@ -177,11 +176,11 @@ STRINGS = {
         'en': 'Claimed the finished Requests (#{n}).',
         'vi': 'Đã nhận thưởng các Request đã xong (#{n}).'},
     'log_request_none': {
-        'en': 'Request has nothing to claim: looking again in 5 min.',
-        'vi': 'Request không có gì để nhận: 5 phút nữa xem lại.'},
+        'en': 'Request has nothing to claim: looking again in {mins} min.',
+        'vi': 'Request không có gì để nhận: {mins} phút nữa xem lại.'},
     'log_request_unchanged': {
-        'en': 'The Request rewards did not change after the tap: looking again in 5 min.',
-        'vi': 'Thưởng Request không đổi sau khi bấm: 5 phút nữa xem lại.'},
+        'en': 'The Request rewards did not change after the tap: looking again in {mins} min.',
+        'vi': 'Thưởng Request không đổi sau khi bấm: {mins} phút nữa xem lại.'},
     'log_request_done_today': {
         'en': 'Requests are done for today: looking again after the reset at {time}.',
         'vi': 'Đã nhận Request hôm nay: xem lại sau giờ reset lúc {time}.'},
@@ -194,6 +193,10 @@ STRINGS = {
         'vi': 'Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau '
               '{mins} phút.'},
     'log_popup_closed': {'en': 'Closed the {what} popup.', 'vi': 'Đã đóng popup {what}.'},
+    'log_connection_lost': {
+        'en': 'The game lost its connection: tapping the message to reconnect.',
+        'vi': 'Game mất kết nối: chạm vào thông báo để kết nối lại.'},
+    'log_reconnected': {'en': 'The game reconnected: continuing.', 'vi': 'Game đã kết nối lại: chạy tiếp.'},
     'log_stop_requested': {
         'en': 'Stopping after the current step (press Stop again to stop now).',
         'vi': 'Sẽ dừng sau bước đang làm (bấm Dừng lần nữa để dừng ngay).'},

@@ -18,14 +18,14 @@
     <string name="err_no_buy_popup">Bấm Buy nhưng không thấy popup mua (ảnh: %1$s).</string>
     <string name="err_wrong_item">Popup mua không phải %1$s (khớp %2$s) - đã hủy. Ảnh: %3$s</string>
     <string name="err_wrong_item_open">Popup mua không phải %1$s (khớp %2$s), bấm Hủy nhưng popup vẫn mở: hãy đóng nó bằng tay. Ảnh: %3$s</string>
-    <string name="err_buy_popup_stuck">Bấm xác nhận mua nhưng popup không đóng (không bấm lại).</string>
+    <string name="err_buy_popup_stuck">Đã bấm Confirm mua (tối đa %1$s lần) nhưng popup không đóng: chưa chắc đã mua được. Hãy xem lại shop và số vàng.</string>
     <string name="err_buy_unverified">Không xác nhận được giao dịch %1$s: vàng trước %2$s, sau %3$s, cần %4$s. Ảnh: %5$s</string>
     <string name="log_bought">Đã mua %1$s (#%2$s).</string>
     <string name="err_no_refresh_popup">Bấm Refresh nhưng không thấy popup xác nhận (ảnh: %1$s).</string>
-    <string name="err_refresh_popup_stuck">Đã bấm Confirm nhưng popup refresh không đóng sau %1$ss (không bấm lại để tránh refresh 2 lần). Ảnh: %2$s</string>
+    <string name="err_refresh_popup_stuck">Đã bấm Confirm refresh (tối đa %1$s lần) nhưng popup không đóng: chưa chắc đã refresh. Hãy xem lại shop và số Skystone. Ảnh: %2$s</string>
     <string name="err_refresh_unverified">Không xác nhận được refresh: Skystone trước %1$s, sau %2$s, cần %3$s. Ảnh: %4$s</string>
     <string name="log_connection_lost">Game mất kết nối với server - chạm vào màn hình để game kết nối lại, rồi chờ kết quả.</string>
-    <string name="log_connection_lost_btn">Game mất kết nối tới server - chạm vào màn hình để kết nối lại rồi bấm lại.</string>
+    <string name="log_connection_lost_btn">Game mất kết nối tới server - chạm vào màn hình để kết nối lại rồi chạy tiếp.</string>
     <string name="log_reconnected">Game đã kết nối lại.</string>
     <string name="err_connection">Game mất kết nối với server (lỗi mạng / server của game, không phải của Arkysuite); đã chạm để kết nối lại nhưng không có kết quả. Hãy xem lại shop trước khi chạy tiếp. %1$s</string>
     <string name="summary_refreshes_skystone_gold">Tổng kết: %1$s\u00A0refresh · %2$s\u00A0Skystone · %3$s\u00A0vàng</string>
@@ -39,7 +39,10 @@
     <string name="log_stop_unconfirmed">Đã dừng khi đang chờ server: thao tác vừa bấm Confirm vẫn được tính là đã xong.</string>
     <string name="err_no_capture">Không chụp được màn hình game.</string>
     <string name="log_capture_back">Đã chụp lại được màn hình game - tiếp tục.</string>
-    <string name="hint_unreadable">Không đọc được số vàng / Skystone: để game ở Secret Shop, không có popup, rồi thử lại.</string>
+    <string name="log_number_unread">%1$s: không đọc được số. Tool chạy tiếp với số tự tính là %2$s.</string>
+    <string name="log_number_unknown">%1$s: không đọc được số. Tool vẫn chạy tiếp.</string>
+    <string name="log_number_differs">%1$s: đọc được %2$s nhưng tính ra phải là %3$s. Tool chạy tiếp với %3$s.</string>
+    <string name="ask_number_errors">Lượt này tool không đọc được hoặc đọc sai số vàng / Skystone (số lần: %1$s). Tool đã không dừng vì lỗi này.</string>
     <string name="lim_max_covenant">Mua Covenant tối đa</string>
     <string name="lim_max_mystic">Mua Mystic tối đa</string>
     <string name="lim_max_friendship">Mua Friendship tối đa</string>
@@ -195,10 +198,10 @@
     <string name="menu_notify_updates">Báo tin mới</string>
     <string name="menu_usage_stats">Gửi thống kê sử dụng</string>
     <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng để ưu tiên cập nhật.</string>
-    <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.</string>
+    <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Bạn có thể tắt bất cứ lúc nào.</string>
     <string name="menu_send_errors">Gửi lỗi tự động</string>
     <string name="send_errors_desc">Giúp tác giả biết lỗi nào nhiều người gặp để sửa trước.</string>
-    <string name="send_errors_details">• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0\n• Tự động xoá sau 90 ngày. Bạn có thể tắt bất cứ lúc nào.</string>
+    <string name="send_errors_details">• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0\n• Bạn có thể tắt bất cứ lúc nào.</string>
     <string name="btn_turn_on">Bật</string>
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>
@@ -332,6 +335,7 @@
     <string name="hist_forge_forbidden_tap">Dừng trước vùng cấm bấm</string>
     <string name="hist_forge_unexpected">Màn khác dự kiến sau khi bấm</string>
     <string name="hist_forge_no_effect">Bấm mà không có gì đổi</string>
+    <string name="hist_forge_unknown_screen">Không nhận ra màn hình</string>
     <string name="hist_buy_unverified">Không xác nhận được giao dịch</string>
     <string name="hist_uncertain_buy">Đã mua, không đọc được vàng</string>
     <string name="hist_uncertain_refresh">Đã refresh, không đọc được Skystone</string>
@@ -385,7 +389,7 @@
     <string name="log_forge_challenge_not_lit">Đủ 4 điều kiện Challenge nhưng nút Challenge chưa sáng (hoặc không chắc): không bấm, xem lại sau %1$s phút.</string>
     <string name="log_forge_mission">Đã nhận thưởng Mission (#%1$s).</string>
     <string name="log_forge_request">Đã nhận thưởng các Request đã xong (#%1$s).</string>
-    <string name="log_forge_request_none">Request không có gì để nhận: 5 phút nữa xem lại.</string>
+    <string name="log_forge_request_none">Request không có gì để nhận: %1$s phút nữa xem lại.</string>
     <string name="log_forge_request_done_today">Đã nhận Request hôm nay: xem lại sau giờ reset lúc %1$s.</string>
     <string name="log_forge_popup_closed">Đã đóng popup %1$s.</string>
     <string name="log_forge_stop_requested">Sẽ dừng sau bước đang làm (bấm Dừng lần nữa để dừng ngay).</string>
@@ -409,7 +413,6 @@
     <string name="log_forge_what_challenge_popup">Challenge</string>
     <string name="log_forge_what_upgrade_card">thẻ nâng cấp</string>
     <string name="log_forge_what_close_upgrade">chỗ trống phía trên bảng Upgrade</string>
-    <string name="log_forge_what_scroll">danh sách thẻ (để cuộn)</string>
     <string name="log_forge_what_mission">thẻ Mission</string>
     <string name="log_forge_what_request_card">thẻ Request đã xong</string>
     <string name="log_forge_zone_back">mũi tên quay lại</string>
@@ -476,6 +479,7 @@
     <string name="stop_battle_energy">Hết năng lượng (đã đạt giới hạn Leif hoặc chưa bật mua Leif).</string>
     <string name="err_battle_failed">Trận đấu thất bại: đã dừng.</string>
     <string name="err_battle_timeout">Trận đấu quá thời gian: đã dừng.</string>
+    <string name="err_battle_connection">Game không kết nối lại được: dừng.</string>
     <string name="err_battle_unknown">Không nhận ra màn hình trận đấu: đã dừng.</string>
     <string name="err_battle_auto">Chế độ tự đánh chưa bật: đã dừng.</string>
     <string name="wait_battle_game">Đang chờ Epic Seven (%1$s).</string>
@@ -483,7 +487,8 @@
     <string name="log_battle_game_back">Đã quay lại game.</string>
     <string name="log_battle_popup_closed">Đã đóng bảng thưởng.</string>
     <string name="log_battle_bought_leif">Leif đã dùng: %1$s.</string>
-    <string name="log_battle_story_team_wait">Xếp đủ đội hình để tiếp tục.</string>
+    <string name="log_battle_leif_unproven">Chưa rõ lần mua cuối có thành công không.</string>
+    <string name="log_battle_story_team_wait">Hãy tự xếp đội hình rồi bấm Start Quest.</string>
     <string name="log_battle_story_team_resumed">Đội hình đã sẵn sàng, tiếp tục.</string>
     <string name="log_battle_reconnected">Đã kết nối lại.</string>
     <string name="log_battle_connection_lost">Mất kết nối.</string>
@@ -514,9 +519,9 @@
     <string name="summary_laby">Tổng kết: %1$s\u00A0trận · Morale\u00A0%2$s</string>
     <string name="hist_row_laby">Trận %1$s · Morale %2$s</string>
     <string name="msg_laby_limits_help">• Một trận tối đa (phút): trận lâu hơn số phút này thì dừng.</string>
-    <string name="msg_laby_help">• Bản đầu chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence).\n• Trong mê cung tool bật Auto để game tự đi. Ở mỗi ngã rẽ tool đi theo hướng kế tiếp của một tuyến cố định. Ngã rẽ không khớp tuyến thì tool dừng.\n• Trận đánh để Auto. Trận quá thời gian tối đa thì tool dừng. Cảnh truyện được bỏ qua.\n• Cắm trại một lần khi Morale ≤: cắm trại một lần khi Morale bằng hoặc thấp hơn số này. Chỉ chọn chủ đề tăng Morale cả 3 nhân vật (3 mũi tên lên).\n\n• Thua trận đầu: tool chỉ bấm Retry khi nút ghi Free, rồi ra bằng Clear Portal. Retry không miễn phí, hoặc thua trận thứ hai: tool không bao giờ bấm Retry mà bấm Leave.\n• Gặp popup lạ thì tool dừng.</string>
+    <string name="msg_laby_help">• Bản đầu chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence).\n• Trong mê cung tool bật Auto để game tự đi. Ở mỗi ngã rẽ tool đi theo hướng kế tiếp của một tuyến cố định. Ngã rẽ không khớp tuyến thì tool dừng.\n• Trận đánh để Auto. Trận quá thời gian tối đa thì tool dừng. Cảnh truyện được bỏ qua.\n• Cắm trại một lần khi Morale ≤: cắm trại một lần khi Morale bằng hoặc thấp hơn số này. Chỉ chọn chủ đề tăng Morale cả 3 nhân vật (3 mũi tên lên).\n\n• Thua trận đầu: tool chỉ bấm Retry khi nút ghi Free, rồi ra bằng Clear Portal. Retry không miễn phí, hoặc thua trận thứ hai: tool không bao giờ bấm Retry mà bấm Leave.\n• Gặp popup lạ: tool không bấm gì, và dừng nếu popup không đóng.</string>
     <string name="log_laby_set_team">Popup Auto Assign: hãy tự xếp đội. Tool đang chờ.</string>
-    <string name="log_laby_wait_entry">Đã bấm Start một lần. Đang chờ mê cung tải xong.</string>
+    <string name="log_laby_wait_entry">Đã bấm Start. Đang chờ mê cung tải xong.</string>
     <string name="log_laby_entered">Mê cung đã tải xong.</string>
     <string name="log_laby_auto_on">Auto đang tắt: đã bật.</string>
     <string name="log_laby_auto_off">Tắt Auto: tool tự điều khiển nhóm di chuyển.</string>
@@ -551,7 +556,7 @@
     <string name="err_laby_not_ready">Hãy mở màn chọn Khu của Labyrinth (nút Select Team) hoặc màn xếp đội (nút Start) trước.</string>
     <string name="err_laby_name">Không xác minh được Tirel Castle in Chaos · Area 1 (Hall of Silence). Mở màn chọn Khu hoặc Xếp đội của mê cung đó rồi thử lại.</string>
     <string name="err_laby_entry_changed">Màn hình game đã đổi trước khi bấm nên tool không bấm nút đó. Hãy mở lại màn chọn Khu hoặc Xếp đội.</string>
-    <string name="err_laby_entry_timeout">Đã bấm Start một lần nhưng sau %1$s giây chưa xác minh được đã vào mê cung. Tool không bấm Start lại.</string>
+    <string name="err_laby_entry_timeout">Đã bấm Start nhưng mê cung không tải xong: dừng. Có thể đã tốn một lượt vào, hãy xem lại trong game.</string>
     <string name="err_laby_team_again">Đã vào mê cung mà lại về màn xếp đội: dừng (không bấm Start lần nữa, sẽ tốn thêm một lượt).</string>
     <string name="err_laby_assign_timeout">Quá %1$s giây mà đội vẫn chưa được xếp: dừng.</string>
     <string name="err_laby_route">Ngã rẽ này có hướng %1$s, nhưng tuyến cần %2$s: dừng.</string>
@@ -564,10 +569,10 @@
     <string name="err_laby_stuck">Bấm %1$s %2$s lần nhưng màn hình không đổi.</string>
     <string name="err_laby_clear_stuck">Chạm nhiều lần vẫn không qua màn CLEAR.</string>
     <string name="err_laby_popup_stuck">Chạm nhiều lần vẫn không đóng được popup \"Tap to close\".</string>
-    <string name="err_laby_unknown_popup">Có popup lạ: dừng.</string>
+    <string name="err_laby_unknown_popup">Popup lạ không đóng: dừng.</string>
     <string name="err_laby_static">Màn hình đứng yên quá %1$s giây mà tool không biết làm gì tiếp: dừng.</string>
     <string name="err_laby_unknown_screen">Quá %1$s giây không nhận ra màn hình nào (ngoài lúc đang đánh): dừng.</string>
-    <string name="err_laby_connection">Game không kết nối lại được sau %1$s giây: dừng.</string>
+    <string name="err_laby_connection">Game không kết nối lại được: dừng.</string>
     <string name="what_laby_minimap">minimap</string>
     <string name="what_laby_topic">chủ đề đầu tiên</string>
     <string name="hist_laby_route">Ngã rẽ không khớp tuyến</string>
@@ -696,4 +701,11 @@
     <string name="log_draft_banned_me">%1$s của bạn bị ban.</string>
     <string name="log_draft_banned_opp">%1$s của đối thủ bị ban.</string>
     <string name="log_draft_end">Draft đã xong.</string>
+    <string name="ask_sending_title">Giúp Arkysuite tốt hơn?</string>
+    <string name="ask_sending_desc">Chọn dữ liệu bạn đồng ý gửi cho tác giả.</string>
+    <string name="ask_sending_stats">Mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng, phiên bản.</string>
+    <string name="ask_sending_errors">Loại lỗi, vị trí trong mã, tên tool, nền tảng, phiên bản.</string>
+    <string name="ask_sending_end">Không gửi tài khoản, ảnh chụp hay log. Có thể đổi bất cứ lúc nào trong menu ⋮.</string>
+    <string name="btn_dont_send">Không gửi</string>
+    <string name="btn_agree">Đồng ý</string>
 </resources>

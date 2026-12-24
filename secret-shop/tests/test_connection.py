@@ -19,7 +19,7 @@ def load(name):
     return load_frame(os.path.join(CONN if name.startswith('connection_') else LIVE, name))
 
 
-def run(v, script, which=1, expected=19342, before=19345, timeout=2.0):
+def run(v, script, which=1, expected=19342, before=19345, timeout=2.0, new_list=True):
     """script(giây kể từ lúc bắt đầu chờ, số lần đã chạm) -> ảnh màn hình game lúc đó."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
@@ -27,10 +27,9 @@ def run(v, script, which=1, expected=19342, before=19345, timeout=2.0):
     taps, logs = [], []
     t0 = time.time()
     bot.grab = lambda timeout=15.0: script(time.time() - t0, len(taps))
-    bot.click = lambda bx, by, check=None: taps.append(((bx, by), round(time.time() - t0, 1)))
-    bot.wait_pointer = lambda: False
+    bot.click = lambda bx, by, before_tap=None: taps.append(((bx, by), round(time.time() - t0, 1)))
     bot.log = lambda m, level='info': logs.append(m)
-    status, _, val = bot.wait_result(which, expected, lambda im: True, timeout=timeout, before=before)
+    status, _, val = bot.wait_result(which, expected, lambda im: new_list, timeout=timeout, before=before)
     return status, val, time.time() - t0, taps, logs
 
 
@@ -78,9 +77,9 @@ def main():
         status, val, secs, taps, logs = run(v, lambda t, n: error)
     finally:
         e7bot.CONNECTION_WAIT = real
-    results.append(('không kết nối lại được -> chạm lại cách nhau >= 3s, tới hạn chót -> trạng thái "connection"',
-                    status == 'connection' and 6.5 < secs < 8 and len(taps) == 3
-                    and all(b[1] - a[1] >= 2.95 for a, b in zip(taps, taps[1:])), f'{status} {secs:.1f}s chạm {taps}'))
+    results.append(('không kết nối lại được -> chạm lại sau mỗi CONNECTION_TAP_EVERY giây, tới hạn chót -> trạng thái "connection"',
+                    status == 'connection' and 6.5 < secs < 8 and len(taps) == 2
+                    and taps[1][1] - taps[0][1] >= e7bot.CONNECTION_TAP_EVERY - 0.05, f'{status} {secs:.1f}s chạm {taps}'))
 
     countdown, retry = (load(n) for n in ('connection_error_countdown3_960x540.png',
                                           'connection_error_retry_960x540.png'))
@@ -106,18 +105,18 @@ def main():
 
     popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
 
-    def click_run(script, attempts=2):
+    def click_run(script):
         bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
         bot._stop = threading.Event()
         bot.vision = v
         bot.diagnostics = False
+        bot.limits, bot.stats = e7bot.Limits(), e7bot.Stats()
         clicks, logs = [], []
         t0 = time.time()
         bot.grab = lambda timeout=15.0: script(time.time() - t0, clicks)
-        bot.click = lambda bx, by, check=None: clicks.append(((bx, by), round(time.time() - t0, 1)))
-        bot.wait_pointer = lambda: False
+        bot.click = lambda bx, by, check=None, before_tap=None: clicks.append(((bx, by), round(time.time() - t0, 1)))
         bot.log = lambda m, level='info': logs.append(m)
-        img = bot.click_until(e7bot.REFRESH_BTN, v.is_refresh_popup, attempts=attempts, timeout=1.0)
+        img = bot.click_until(e7bot.REFRESH_BTN, v.is_refresh_popup)
         return img, clicks, logs, time.time() - t0
 
     def after_refresh_click(t, clicks):
@@ -142,13 +141,12 @@ def main():
                     img is popup and len(refresh) == 2 and taps and taps[-1][1] >= 3.5
                     and clicks.index(refresh[1]) > clicks.index(taps[-1]) and e7bot.t('log_connection_lost_btn') in logs,
                     f'{secs:.1f}s {clicks}'))
-    img, clicks, logs, secs = click_run(lambda t, c: shop, attempts=2)
-    results.append(('popup không hiện, shop vẫn bình thường (không bị phủ) -> như cũ: bấm 2 lần rồi báo lỗi, không chờ thêm',
-                    img is None and len(clicks) == 2 and secs < 3.5, f'{secs:.1f}s {clicks}'))
-
+    status, val, secs, taps, logs = run(v, lambda t, n: shop if n else error, expected=19339, before=19342, new_list=False)
+    results.append(('kết nối lại mà danh sách không đổi -> chờ hết giờ rồi báo "connection" (không bấm lại Refresh)',
+                    status == 'connection' and len(taps) == 1, f'{status} {val} {secs:.1f}s'))
     status, val, secs, taps, logs = run(v, lambda t, n: shop if n else error, expected=19339, before=19342)
-    results.append(('kết nối lại mà Skystone không đổi -> chờ hết giờ rồi báo "connection" (không bấm lại Refresh)',
-                    status == 'connection' and val == 19342 and len(taps) == 1, f'{status} {val} {secs:.1f}s'))
+    results.append(('kết nối lại, danh sách đã đổi mà Skystone không đổi -> đã refresh, chỉ con số là sai',
+                    status == 'mismatch' and val == 19342 and len(taps) == 1, f'{status} {val} {secs:.1f}s'))
     msg = e7bot.t('err_connection', detail='X')
     results.append(('thông báo lỗi nói rõ game mất kết nối (không phải lỗi tool) + chi tiết số trước / sau',
                     'connection' in msg and msg.endswith('X'), msg[:70]))

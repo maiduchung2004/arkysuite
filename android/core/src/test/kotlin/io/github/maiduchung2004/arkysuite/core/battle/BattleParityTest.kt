@@ -3,8 +3,12 @@ package io.github.maiduchung2004.arkysuite.core.battle
 import io.github.maiduchung2004.arkysuite.core.geometry.FrameNormalizer
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.GeometryDetector
+import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthCalib
+import io.github.maiduchung2004.arkysuite.core.vision.Ncc
+import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -108,6 +112,23 @@ class BattleParityTest {
                 val popup = vision.energyPopup(frame)
                 assertEquals(true, popup.layoutOk && popup.leifSelected, file.name)
                 assertEquals(false, popup.copy(stoneBorder = popup.leifBorder).leifSelected, file.name)
+                for (share in listOf(0.3, 0.6)) {
+                    val underSpinner = VisionFixtures.dimmed(frame, share)
+                    assertEquals(BattleScreen.COVERED, vision.screen(underSpinner), "${file.name} dimmed to $share")
+                    assertEquals(false, vision.isScreen(underSpinner, BattleScreen.ENERGY_POPUP), "${file.name} dimmed to $share")
+                    assertEquals(true, vision.isScreen(underSpinner, BattleScreen.COVERED), "${file.name} dimmed to $share")
+                }
+                val owned = vision.ownedLeif(frame)
+                for (changed in 2..3) {
+                    val other = owned.copyOf()
+                    for (i in 700 until 700 + changed) other[i] = (other[i] + if (other[i] < 128) 60 else -60).toShort()
+                    assertEquals(changed < 3, RealBattleVision.isSameNumber(owned, other), "${file.name}: $changed pixels changed")
+                }
+                val otherNumber = File(folder, "insufficient_energy_$size")
+                if (otherNumber.exists()) {
+                    val other = normalizer.normalize(VisionFixtures.decode(otherNumber), geometry)
+                    assertEquals(false, RealBattleVision.isSameNumber(owned, vision.ownedLeif(other)), file.name)
+                }
             }
             if (file.name.startsWith("battle_auto_")) {
                 val off = file.name.startsWith("battle_auto_off_")
@@ -123,5 +144,76 @@ class BattleParityTest {
         }
         assumeTrue(checked > 0)
         assertEquals(emptyList(), mismatches, "$checked native captures")
+    }
+
+    @Test fun everyMarkOnScreenStaysClearOfTheCut() {
+        val calib = File("../../auto-repeat-battle/calib")
+        val folder = File(calib, "epic_seven_1.0.1053")
+        val files = LabyrinthCalib.pictures(folder, File(calib, "regressions"), LabyrinthCalib.common)
+        assumeTrue(files.isNotEmpty())
+        val locks = ConcurrentHashMap<String, Geometry>()
+        val normalizers = ThreadLocal.withInitial { FrameNormalizer() }
+        val found = LabyrinthCalib.each(files) { file ->
+            val image = VisionFixtures.decode(file)
+            val size = LabyrinthCalib.size(file)
+            val geometry = locks.getOrPut(size) {
+                val ready = File(folder, "ready_hunt_$size.png")
+                val reference = if (ready.exists()) VisionFixtures.decode(ready) else image
+                assertNotNull(GeometryDetector.detect(reference, 1.0, BattleLayout.WIDE_ANCHORS), file.name)
+            }
+            val frame = normalizers.get().normalize(image, geometry)
+            marks(BattleLayout.forWidth(frame.width)).mapNotNull { (name, area) ->
+                fun search(floor: Double) =
+                    Ncc.best(frame, BattleAssets.shared[name], area, floor, greyFirst = name == "tap_close")
+                val match = search(BattleLayout.SCREEN_THRESHOLD)
+                if (match.score < BattleLayout.SCREEN_THRESHOLD) null
+                else Triple(file.name, name, search(BattleLayout.SCREEN_THRESHOLD + CLEAR_OF_CUT) == match)
+            }
+        }.flatten()
+        assertEquals(emptyList(), found.filterNot { it.third }, "${found.size} marks on ${files.size} pictures")
+        assertEquals(marks(BattleLayout.forWidth(BattleLayout.PC_W)).keys, found.map { it.second }.toSet())
+    }
+
+    private fun marks(l: BattleLayout): Map<String, Rect> = mapOf(
+        "ready_title" to l.shiftL(BattleLayout.READY_TITLE_REGION),
+        "start_btn" to l.shiftR(BattleLayout.START_REGION),
+        "start_quest_btn" to l.shiftR(BattleLayout.START_REGION),
+        "story_team_badge" to l.shiftL(BattleLayout.STORY_TEAM_REGION),
+        "inv_title" to l.shiftC(BattleLayout.INV_TITLE_REGION),
+        "inv_buttons" to l.shiftC(BattleLayout.INV_BUTTONS_REGION),
+        "conn_unlock_title" to l.shiftC(BattleLayout.CONN_UNLOCK_TITLE_REGION),
+        "conn_unlock_ok" to l.shiftC(BattleLayout.CONN_UNLOCK_OK_REGION),
+        "pe_subtitle" to l.shiftC(BattleLayout.PE_SUBTITLE_REGION),
+        "pe_buttons" to l.shiftC(BattleLayout.PE_BUTTONS_REGION),
+        "pe_leif" to l.shiftC(BattleLayout.PE_LEIF_REGION),
+        "pe_stone" to l.shiftC(BattleLayout.PE_STONE_REGION),
+        "skip_btn" to l.shiftR(BattleLayout.SKIP_CORNER_REGION),
+        "skip_text" to l.shiftC(BattleLayout.SKIP_TEXT_REGION),
+        "skip_buttons" to l.shiftC(BattleLayout.SKIP_BUTTONS_REGION),
+        "friend_title" to l.shiftC(BattleLayout.FRIEND_TITLE_REGION),
+        "friend_text" to l.shiftC(BattleLayout.FRIEND_TEXT_REGION),
+        "friend_buttons" to l.shiftC(BattleLayout.FRIEND_BUTTONS_REGION),
+        "tap_close" to l.shiftC(BattleLayout.TAP_CLOSE_REGION),
+        "quick_btn" to l.shiftR(BattleLayout.QUICK_REGION),
+        "quick_toggle_on" to l.shiftR(BattleLayout.QUICK_REGION),
+        "select_team" to l.shiftR(BattleLayout.SELECT_TEAM_REGION),
+        "supporter_title" to l.shiftL(BattleLayout.SUPPORTER_TITLE_REGION),
+        "supporter_ready_heart" to l.shiftR(BattleLayout.SUPPORTER_READY_HEART_REGION),
+        "stage_ready" to l.shiftR(BattleLayout.STAGE_READY_REGION),
+        "stage_view_story" to l.shiftR(BattleLayout.STAGE_READY_REGION),
+        "stage_icons" to l.shiftR(BattleLayout.STAGE_ICONS_REGION),
+        "result_confirm" to l.shiftR(BattleLayout.RESULT_CONFIRM_REGION),
+        "result_details" to l.shiftR(BattleLayout.RESULT_DETAILS_REGION),
+        "try_again" to l.shiftR(BattleLayout.TRY_AGAIN_REGION),
+        "leave_lobby" to l.shiftL(BattleLayout.LEAVE_LOBBY_REGION),
+        "clear_text" to l.shiftC(BattleLayout.CLEAR_REGION),
+        "clear_text_top" to l.shiftC(BattleLayout.CLEAR_TOP_REGION),
+        "clear_portal" to l.shiftC(BattleLayout.CLEAR_PORTAL_REGION),
+        "clear_portal_title" to l.shiftC(BattleLayout.CLEAR_PORTAL_TITLE_REGION),
+        "clear_portal_buttons" to l.shiftC(BattleLayout.CLEAR_PORTAL_BUTTONS_REGION),
+    )
+
+    private companion object {
+        const val CLEAR_OF_CUT = 0.10
     }
 }

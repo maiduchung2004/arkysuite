@@ -48,7 +48,7 @@ size, run settings, why the last run stopped) and can attach the logs of the las
 - After a defeat it stops and does not press *Try again*.
 - It **never spends Skystone**: it buys Energy only when Leif is selected, checks again right before the click, and otherwise cancels
   and stops.
-- If the game loses its connection, it taps the message so the game reconnects, and stops after two minutes.
+- If the game loses its connection, it taps the message every 5 s so the game reconnects, and stops after one minute.
 - It waits while you move your mouse over the game.
 
 ## For developers

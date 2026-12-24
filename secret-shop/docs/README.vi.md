@@ -105,10 +105,13 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 
 - Món trong popup mua phải đúng món cần mua; sai thì tool bấm huỷ và dừng.
 - Sau khi mua, vàng phải giảm đúng bằng giá; sau khi refresh, Skystone phải giảm đúng 3 và danh sách phải đổi.
-  Nút **Confirm** của refresh chỉ được bấm một lần, nên server chậm cũng không gây refresh hai lần.
+- Nút bấm mà game không phản hồi thì tool bấm lại: tối đa 3 lần, cách nhau 2.5 giây. **Confirm** chỉ được bấm lại khi ảnh mới vẫn thấy
+  đúng popup đó và số vàng / Skystone chưa đổi. Nếu game bị lag mà nhận cả hai lần bấm thì vẫn có thể tốn hai lần.
 - Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone.
 - Sau khi chờ chuột của bạn, tool kiểm tra lại màn hình rồi mới bấm.
-- Game mất kết nối thì tool chạm vào thông báo để game kết nối lại. Gặp màn hình lạ khác thì dừng và lưu ảnh.
+- Game mất kết nối thì tool chạm vào thông báo để game kết nối lại.
+- Có cửa sổ che shop hoặc màn hình khác mở ra thì tool không bấm: chờ shop trở lại (shop bị che: 15 giây, màn hình khác: 30–60 giây)
+  rồi quét lại danh sách. Shop không trở lại thì tool dừng và lưu ảnh.
 
 ## Xử lý lỗi
 
@@ -121,10 +124,11 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | Epic Seven chưa mở trong giả lập | Mở game ở Secret Shop rồi bấm **Bắt đầu** lại |
 | Màn hình giả lập đang là R × C | Chọn 1280 × 720 hoặc 1920 × 1080 (16:9, nằm ngang) trong cài đặt giả lập |
 | Không cuộn được danh sách / Chuột thật di chuyển trên cửa sổ game liên tục | Không để chuột trên game khi tool chạy, rồi bắt đầu lại |
-| Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại và không bao giờ bấm lại Refresh / Buy. Nếu tool dừng, xem lại shop rồi bắt đầu lại |
+| Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại rồi chạy tiếp từ chỗ đang làm. Nếu tool dừng, xem lại shop rồi bắt đầu lại |
+| Đã bấm Confirm nhưng popup không đóng | Có thể đã mua / refresh được hoặc chưa: xem lại shop, số vàng và Skystone rồi bắt đầu lại |
 | Màn hình game đã đổi trong lúc chờ chuột thật | Quay lại Secret Shop rồi bắt đầu lại |
 | Cần quyền admin / Windows chặn tool bấm vào game | Game đang chạy bằng quyền admin: chọn **Yes** để mở lại tool bằng quyền admin |
-| Không đọc được số vàng / Skystone | Chọn cỡ từ 1280 × 720 trở lên rồi bấm **Đổi** |
+| Không đọc được hoặc đọc sai số vàng / Skystone | Tool vẫn chạy tiếp với số tự tính. Khi chạy xong, hãy bấm **Báo lỗi** trong hộp hỏi |
 | Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 

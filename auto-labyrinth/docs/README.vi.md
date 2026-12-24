@@ -21,7 +21,7 @@ dụng Android không có tool này.
 2. Trong game, mở **Tirel Castle in Chaos**, chọn **Khu 1 (Hall of Silence)** và để game ở màn chọn Khu có nút
    **Select Team**, hoặc ở màn xếp đội có nút **Start**.
 3. Bấm **Bắt đầu**. Tool đọc tên mê cung và tên khu trước; nếu không phải Tirel Castle in Chaos, Khu 1 thì tool dừng và
-   không bấm gì. Sau đó tool bấm **Select Team** và **Start** một lần. Nếu hiện popup **Auto Assign**, hãy tự xếp đội:
+   không bấm gì. Sau đó tool bấm **Select Team** và **Start**. Nếu hiện popup **Auto Assign**, hãy tự xếp đội:
    tool đang chờ.
 4. Tool chạy tới khi đã ra khỏi Khu 1, hoặc khi bấm **Dừng** hoặc **F10**.
 
@@ -32,7 +32,7 @@ kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 | Bước | Tool làm gì |
 |---|---|
 | Đi đường | Bật Auto để game tự đi. Ở mỗi ngã rẽ, tool đi theo hướng kế tiếp của tuyến cố định. Ngã rẽ không khớp tuyến thì tool dừng |
-| Aither | Bấm bong bóng "…" để nói chuyện với Aither (tối đa 4 lần rồi đi tiếp) |
+| Aither | Bấm bong bóng "…" để nói chuyện với Aither (tối đa 3 lần rồi đi tiếp) |
 | Trận đánh | Luôn để Auto. Trận lâu hơn **Một trận tối đa (phút)** thì tool dừng. Cảnh truyện: **Skip** rồi **Confirm**. Hướng dẫn: **Skip Tutorial** |
 | Cắm trại | Khi bật **Cắm trại một lần khi Morale ≤** (mặc định −10), cắm trại một lần khi Morale bằng hoặc thấp hơn số này. Chỉ chọn chủ đề tăng Morale cả 3 nhân vật (3 mũi tên lên) |
 | Hết tuyến | Bấm **Clear Portal**, rồi **Stop Exploring**, **CLEAR** và **Confirm**. Xong khi game về màn chọn Khu |
@@ -51,9 +51,13 @@ kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 ## An toàn
 
 - Tool chỉ bấm khi nhận ra đúng màn hình trên ảnh chụp ngay trước mỗi cú bấm. Gặp popup lạ hoặc màn hình lạ thì tool
-  dừng, không bấm gì, và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
-- Tool kiểm tên mê cung và tên khu trước cú bấm đầu tiên, và chỉ bấm **Start** ở màn xếp đội một lần.
-- Tool chỉ bấm **Retry** khi nút ghi **Free**, và tối đa một lần mỗi lượt. Tool không bao giờ trả tiền cho **Retry**.
+  không bấm gì, chờ tối đa 15 giây (popup) hoặc 30 đến 60 giây (màn hình) cho nó đi qua. Hết giờ thì tool dừng
+  và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
+- Game không nhận cú bấm thì sau 5 giây tool bấm lại đúng nút đó, tổng cộng tối đa 3 cú, và chỉ khi nút vẫn còn trên màn
+  hình.
+- Tool kiểm tên mê cung và tên khu trước cú bấm đầu tiên. Tool chỉ bấm lại **Start** khi game không nhận cú bấm: vẫn
+  đúng tên, đúng đội và màn hình chưa tối đi.
+- Tool chỉ bấm **Retry** khi nút ghi **Free**, và dùng Retry miễn phí tối đa một lần mỗi lượt. Tool không bao giờ trả tiền cho **Retry**.
 - Game mất kết nối thì tool chạm vào thông báo để kết nối lại, và dừng nếu game không kết nối lại được.
 - Tool chờ khi bạn đang di chuột trên cửa sổ game hoặc giả lập, và dừng nếu chuột cứ di chuyển mãi, để không bấm nhầm.
 

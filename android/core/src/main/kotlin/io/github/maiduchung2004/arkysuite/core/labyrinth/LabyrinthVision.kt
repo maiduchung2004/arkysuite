@@ -50,6 +50,7 @@ interface LabyrinthVision {
     fun retryFree(img: Img): Boolean
     fun retryPopFree(img: Img): Boolean
     fun leaveOk(img: Img): Boolean
+    fun teamPower(img: Img): ShortArray
     fun smallGray(img: Img): ShortArray
     fun meanAbsDiff(a: ShortArray, b: ShortArray): Double
     fun places(img: Img): List<LabyrinthPlace>
@@ -90,9 +91,11 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
     }
 
     fun mark(img: Img, name: String): LabyrinthMark = looked(img).marks.getOrPut(name) {
-        val m = Ncc.best(img, assets[name], layout(img).region(LabyrinthLayout.MARKS.getValue(name)))
         val t = assets[name]
-        LabyrinthMark(m.score, brightness(img, name, m), m.x + t.width / 2, m.y + t.height / 2)
+        val region = layout(img).region(LabyrinthLayout.MARKS.getValue(name))
+        val m = Ncc.best(img, t, region, floorOf(name), greyFirst = name == "tap_close")
+        val bright = if (m.score == Ncc.REJECTED) 0.0 else brightness(img, name, m)
+        LabyrinthMark(m.score, bright, m.x + t.width / 2, m.y + t.height / 2)
     }
 
     private fun match(img: Img, name: String): Boolean =
@@ -215,7 +218,7 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
         icon.center.takeIf { icon.score >= LabyrinthLayout.BATTLE_AUTO_THRESHOLD && icon.white > LabyrinthLayout.BATTLE_AUTO_WHITE }
     }
 
-    fun whitePinNearStart(img: Img): Pair<Int, Int>? {
+    internal fun startPinArea(img: Img): Rect? {
         val label = mark(img, "map_area2_label")
         if (label.score < LabyrinthLayout.MAP_LABEL_MATCH) return null
         val x = label.x + LabyrinthLayout.AREA2_PIN_DX + LabyrinthLayout.START_PIN_DX
@@ -223,20 +226,29 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
         val t = assets["map_pin"]
         val x0 = x - t.width / 2 - LabyrinthLayout.PIN_SEARCH
         val y0 = y - t.height / 2 - LabyrinthLayout.PIN_SEARCH
-        val around = Rect(x0, y0, x0 + t.width + 2 * LabyrinthLayout.PIN_SEARCH, y0 + t.height + 2 * LabyrinthLayout.PIN_SEARCH)
-        val m = Ncc.best(img, t, around)
+        return Rect(x0, y0, x0 + t.width + 2 * LabyrinthLayout.PIN_SEARCH, y0 + t.height + 2 * LabyrinthLayout.PIN_SEARCH)
+    }
+
+    fun whitePinNearStart(img: Img): Pair<Int, Int>? {
+        val area = startPinArea(img) ?: return null
+        val t = assets["map_pin"]
+        val m = Ncc.best(img, t, area, floor = LabyrinthLayout.START_PIN_MATCH)
         if (m.score < LabyrinthLayout.START_PIN_MATCH || brightness(img, "map_pin", m) < LabyrinthLayout.PIN_BRIGHT) return null
         return Pair(m.x + t.width / 2, m.y + t.height / 2)
+    }
+
+    internal fun compassAreaAround(pin: Pair<Int, Int>): Rect {
+        val reach = LabyrinthLayout.PIN_COVER + LabyrinthLayout.COMPASS_HALF
+        return Rect(pin.first - reach, pin.second - reach, pin.first + reach, pin.second + reach)
     }
 
     fun pinCovered(img: Img, pin: Pair<Int, Int>): Boolean {
         val (nx, ny) = layout(img).point(LabyrinthLayout.MAP_N_BUTTON)
         if (abs(pin.first - nx) <= LabyrinthLayout.PIN_COVER && abs(pin.second - ny) <= LabyrinthLayout.PIN_COVER) return true
-        val reach = LabyrinthLayout.PIN_COVER + LabyrinthLayout.COMPASS_HALF
-        val around = Rect(pin.first - reach, pin.second - reach, pin.first + reach, pin.second + reach)
+        val area = compassAreaAround(pin)
         return LabyrinthDir.entries.any { dir ->
             val name = compassName(dir)
-            val m = Ncc.best(img, assets[name], around)
+            val m = Ncc.best(img, assets[name], area, floor = LabyrinthLayout.COMPASS_THRESHOLD)
             m.score >= LabyrinthLayout.COMPASS_THRESHOLD && brightness(img, name, m) > LabyrinthLayout.COVERED_BRIGHT
         }
     }
@@ -297,11 +309,14 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
 
     override fun leaveOk(img: Img): Boolean = match(img, "defeat_failed") && brightMatch(img, "leave_btn")
 
-    override fun smallGray(img: Img): ShortArray {
-        if (img.width < SMALL_W || img.height < SMALL_H) return ShortArray(0)
-        val small = Resize.areaU8(Gray.bgr2gray(img), SMALL_W, SMALL_H)
-        return ShortArray(small.data.size) { (small.data[it].toInt() and 0xFF).toShort() }
-    }
+    override fun teamPower(img: Img): ShortArray =
+        layout(img).region(LabyrinthLayout.TEAM_POWER_REGION).let { shorts(Gray.bgr2grayRect(img, it.x0, it.y0, it.x1, it.y1)) }
+
+    override fun smallGray(img: Img): ShortArray =
+        if (img.width < SMALL_W || img.height < SMALL_H) ShortArray(0)
+        else shorts(Resize.areaU8(Gray.bgr2gray(img), SMALL_W, SMALL_H))
+
+    private fun shorts(grey: Img): ShortArray = ShortArray(grey.data.size) { (grey.data[it].toInt() and 0xFF).toShort() }
 
     override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = ImgOps.meanAbsDiff(a, b)
 
@@ -320,7 +335,16 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
         private const val SMALL_W = 240
         private const val SMALL_H = 135
 
-        private fun compassName(dir: LabyrinthDir): String = "cmp_" + dir.name.lowercase()
+        private const val COMPASS_PREFIX = "cmp_"
+
+        private fun compassName(dir: LabyrinthDir): String = COMPASS_PREFIX + dir.name.lowercase()
+
+        fun floorOf(name: String): Double = when {
+            name.startsWith(COMPASS_PREFIX) -> LabyrinthLayout.COMPASS_THRESHOLD
+            name == "map_area2_label" -> LabyrinthLayout.MAP_LABEL_MATCH
+            name == "npc_bubble" -> LabyrinthLayout.NPC_BUBBLE_MATCH
+            else -> LabyrinthLayout.SCREEN_THRESHOLD
+        }
 
         private fun whiteMask(img: Img, area: Rect): Img {
             val x0 = area.x0.coerceIn(0, img.width)

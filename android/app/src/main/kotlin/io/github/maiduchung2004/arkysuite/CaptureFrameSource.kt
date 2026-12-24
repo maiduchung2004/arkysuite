@@ -6,6 +6,8 @@ import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
 import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
@@ -82,6 +84,8 @@ class CaptureFrameSource : FrameSource {
     @Volatile var needHudAlt: Boolean = true
     @Volatile var onSlowGrab: ((Long) -> Unit)? = null
     @Volatile private var lastSlowLogMs = 0L
+    @Volatile var onFirstPicture: ((Long) -> Unit)? = null
+    @Volatile private var firstPictureMs: Long? = null
     private val normalizer = FrameNormalizer()
 
     override val geometry: Geometry? get() = geo
@@ -128,7 +132,7 @@ class CaptureFrameSource : FrameSource {
             val r = ImageReader.newInstance(capW, capH, PixelFormat.RGBA_8888, 3)
             reader = r
             v.resize(capW, capH, dpi)
-            v.surface = if (active) r.surface else null
+            if (active) attach(v, r) else v.surface = null
             old?.close()
             geo = null
             return true
@@ -151,14 +155,25 @@ class CaptureFrameSource : FrameSource {
             if (active) return
             drainReader(r)
             dropFrame()
-            v.surface = r.surface
+            attach(v, r)
             active = true
         }
+    }
+
+    private fun attach(v: VirtualDisplay, r: ImageReader) {
+        val attachedAtMs = MonotonicClock.nowMs()
+        r.setOnImageAvailableListener({
+            it.setOnImageAvailableListener(null, null)
+            firstPictureMs = MonotonicClock.nowMs() - attachedAtMs
+        }, Handler(Looper.getMainLooper()))
+        v.surface = r.surface
     }
 
     fun pause() {
         synchronized(lock) {
             active = false
+            reader?.setOnImageAvailableListener(null, null)
+            firstPictureMs = null
             ignoreErrors { vd?.surface = null }
             dropFrame()
             reader?.let { drainReader(it) }
@@ -200,7 +215,7 @@ class CaptureFrameSource : FrameSource {
         cachedKey = null
     }
 
-    fun lockGeometry(g: Geometry) {
+    fun lockGeometry(g: Geometry, isGuess: Boolean = false) {
         synchronized(lock) {
             geo = g
             lockedGeo = g
@@ -211,7 +226,7 @@ class CaptureFrameSource : FrameSource {
             tooSmallWait.reset()
             cachedImg = null
             cachedKey = null
-            bgr = ByteArray(0)
+            if (!isGuess) bgr = ByteArray(0)
             lockedLeftBar = 0
             lockedRightBar = 0
             if (hasFrame && bufW == g.captureW && bufH == g.captureH) {
@@ -251,8 +266,10 @@ class CaptureFrameSource : FrameSource {
             tooSmallWait.reset()
             panelBlocked = false
             dropFrame()
-            bgr = ByteArray(0)
-            row = ByteArray(0)
+            if (!active) {
+                bgr = ByteArray(0)
+                row = ByteArray(0)
+            }
         }
     }
 
@@ -357,6 +374,8 @@ class CaptureFrameSource : FrameSource {
     fun rawSnapshot(): Img? = synchronized(lock) {
         val b = buf ?: return null
         if (bufW <= 0 || bufH <= 0) return null
+        val display = realSize?.invoke()
+        if (portraitFrame(b, portraitReport = display != null && display.first < display.second)) return null
         val src = toBgr(b, 0, 0, bufW, bufH)
         Img(src.width, src.height, src.channels, src.data.copyOf())
     }
@@ -369,7 +388,15 @@ class CaptureFrameSource : FrameSource {
         return grab()
     }
 
-    override fun grab(): Img? {
+    override fun grab(): Img? = look(onlyMeasure = false)
+
+    fun measure(): Boolean {
+        resetGeometry()
+        look(onlyMeasure = true)
+        return geo != null
+    }
+
+    private fun look(onlyMeasure: Boolean): Img? {
         val t0 = MonotonicClock.nowMs()
         try {
             stopReason?.let { throw BotError(it) }
@@ -440,7 +467,7 @@ class CaptureFrameSource : FrameSource {
                     lastProblem = null
                     lastProblemArgs = emptyList()
                     geo = d
-                    return normalizer.normalize(full, d, needHudAlt)
+                    return if (onlyMeasure) null else normalizer.normalize(full, d, needHudAlt)
                 }
                 val skip = panelInCapture(scale)
                 if ((lockedLeftBar > 0 && !columnBlack(lockedLeftBar - 1, skip)) ||
@@ -456,6 +483,10 @@ class CaptureFrameSource : FrameSource {
                 return norm
             }
         } finally {
+            firstPictureMs?.let {
+                firstPictureMs = null
+                onFirstPicture?.invoke(it)
+            }
             val dt = MonotonicClock.nowMs() - t0
             if (dt >= SLOW_GRAB_MS) {
                 val now = MonotonicClock.nowMs()

@@ -359,7 +359,7 @@ class FakeVision:
         return img.state.get('kind') if img.state.get('screen') == 'popup' else None
 
     def is_connection_error(self, img):
-        return False
+        return img.state.get('screen') == 'connection'
 
     def compass(self, img):
         if img.state.get('screen') != 'explore' or (img.state.get('flicker') and img.state['n'] % 2):
@@ -447,6 +447,9 @@ class FakeVision:
         return np.zeros((2, 2), np.int16)
 
     area_key = labyrinth_title_key
+
+    def team_power_key(self, img):
+        return np.full((2, 2), img.state.get('team_power', 100), np.int16)
 
 
 class FakeWindow:
@@ -549,7 +552,7 @@ class MinimizedWindow(FakeWindow):
 def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
     clock = game.clock
     logs = []
-    cfg = laby.Settings(tap_offset=tap_offset, camp=False, **settings)
+    cfg = laby.Settings(**{'tap_offset': tap_offset, 'camp': False, **settings})
     random.seed(seed)
     real_time, real_find = laby.time, laby.GameWindow.find
     laby.time = clock
@@ -715,7 +718,7 @@ class LoopTests(unittest.TestCase):
         self.assertFalse([tp for tp in game.taps if any(abs(tp[0] - cx) <= 22 and abs(tp[1] - cy) <= 22
                                                        for cx, cy in laby.COMPASS.values())])
 
-    def test_talk_gives_up_after_three_tries_and_goes_on(self):
+    def test_talk_gives_up_after_the_last_try_and_goes_on(self):
         game = Game(Clock(), bubble_stays=True)
         bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'done', bot.result)

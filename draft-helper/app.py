@@ -859,9 +859,11 @@ class App:
         self.update_view = ttk.Frame(body, style='CardInner.TFrame')
         self.bar = ttk.Progressbar(self.update_view, style='Run.Horizontal.TProgressbar', maximum=100)
         self.bar.pack(fill='x', pady=(px(6), px(4)))
-        self.log_box = tk.Text(self.update_view, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
-                               wrap='word', padx=px(6), pady=px(4), highlightthickness=1)
-        self.log_box.pack(fill='both', expand=True, pady=(px(6), 0))
+        pane = self.skin.pane(self.update_view, 'Card.Pane.TFrame')
+        pane.pack(fill='both', expand=True, pady=(px(6), 0))
+        self.log_box = tk.Text(pane, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
+                               wrap='word', padx=px(4), pady=px(2), highlightthickness=0)
+        self.log_box.pack(fill='both', expand=True)
         self.data_more = Expander(body, self.skin)
         self._tr(self.data_more.label, 'advanced')
         grid = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
@@ -894,7 +896,7 @@ class App:
         s.configure('Opp.Section.TLabel', foreground=c['opp'])
         s.configure('Ban.Section.TLabel', foreground=c['warn'])
         s.configure('Bar.Switch.TCheckbutton', background=c['bg'])
-        s.map('Bar.Switch.TCheckbutton', background=[('active', c['bg'])], focuscolor=[('user1', c['accent']), ('', c['bg'])])
+        s.map('Bar.Switch.TCheckbutton', background=[('active', c['bg'])])
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
             s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
@@ -902,17 +904,14 @@ class App:
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'], thickness=6)
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.configure('TNotebook.Tab', 'padding'))])
         s.layout('Bare.TNotebook.Tab', [])
-        s.configure('Bare.TNotebook', background=c['bg'], bordercolor=c['bg'], tabmargins=(0, 0, 0, 0))
         s.configure('TScrollbar', background=c['card'], troughcolor=c['card'], bordercolor=c['card'], lightcolor=c['card'],
                     darkcolor=c['card'])
         self.root.configure(bg=c['bg'])
-        self.log_box.configure(bg=c['panel'], fg=c['fg'], selectbackground=c['accent'], selectforeground=c['accent_fg'],
-                               highlightbackground=c['card_line'], highlightcolor=c['card_line'])
+        self.log_box.configure(bg=c['panel'], fg=c['fg'], selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for box in (self.players_box, self.server_box, self.lang_box, *self.context_boxes.values()):
             color_dropdown(box, c)
         self.icons.show('theme', THEME_ICON[self.cfg['theme']], tip=self.bar_tip('theme'))
@@ -1571,6 +1570,8 @@ class App:
                 and v.get('kind') != 'wait' and v.get('rows')
                 and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):
             usage_stats.record('draft-helper', 'steam')
+            if self.hub:
+                self.hub.report(used=True)
 
     def show_pairs(self, needed):
         """Khung cặp tướng chỉ có ở lượt pick hai tướng; lượt khác thì khung bàn draft lấp hết cột trái."""

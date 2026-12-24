@@ -55,6 +55,7 @@ class DraftReadTimingTest {
         val turns = DraftTestData.json("vision")["frames"].objects().filter { it["stage"] == "my_turn" || it["stage"] == "opp_turn" }
         val canons = turns.take(readings).map { DraftTestData.image(it["canon"] as String) }
         fun read(canon: Img) {
+            repeat(2) { vision.endLook() }
             val label = vision.label(canon)
             screens.read(canon, label.stage)
             checkNotNull(vision.read(canon, label, null))

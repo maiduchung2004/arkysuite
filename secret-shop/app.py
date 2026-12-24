@@ -33,7 +33,7 @@ from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
 from steam_window import auto_size, needs_resize
 from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE,
-                      INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, THEME_ICON, TILE_PAD, TITLE_GAP,
+                      INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown,
                       confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound, show_value, slide_switch,
                       status_text, theme_transition, title_note)
@@ -53,7 +53,7 @@ BOT_STATUS = {'paused': 'paused', 'pointer': 'paused', 'wait_minimized': 'waitin
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 THEMES = ['light', 'dark']
-CLOSE_WAIT = e7bot.SERVER_TIMEOUT + e7bot.CONNECTION_WAIT + 15
+CLOSE_WAIT = 2 * (e7bot.SERVER_TIMEOUT + e7bot.COVERED_WAIT) + e7bot.CONNECTION_WAIT + 15
 CARDS = [('time', 'card_time'), ('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None)]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
@@ -375,9 +375,9 @@ class App:
 
         self.tabs = ttk.Notebook(right)
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
-        tab = ttk.Frame(self.tabs)
+        tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         log_bottom.pack(side='bottom', fill='x')
         self._copied_job = None
         self.log_copied_label = ttk.Label(log_bottom, text='', style='Log.Muted.TLabel')
@@ -389,8 +389,8 @@ class App:
         self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=self.skin.font(FONT_BODY),
-                               relief='flat', borderwidth=0, highlightthickness=0, wrap='word', padx=px(INSET),
-                               pady=px(4), spacing1=1)
+                               relief='flat', borderwidth=0, highlightthickness=0, wrap='word',
+                               padx=px(INSET - PANE_PAD), pady=px(1), spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
         indent = tkfont.Font(font=self.log_box.cget('font')).measure('00:00:00  ')
         for tag in LOG_COLORS:
@@ -399,9 +399,9 @@ class App:
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
-        tab = ttk.Frame(self.tabs)
+        tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET, 4, 4, 4)))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
         actions = ttk.Frame(bottom, style='Log.TFrame')
         actions.pack(side='right')
@@ -421,8 +421,8 @@ class App:
         self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete, style='Log.TButton'), 'btn_undo')
         bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
             self.skin.px(120), e.width - actions.winfo_reqwidth() - self.undo_btn.winfo_reqwidth() - self.skin.px(24))))
-        self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', justify='left',
-                                        padding=self.skin.pad((INSET, 4, INSET, 4)))
+        self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel', justify='left',
+                                        padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
         self.history_totals.config(wraplength=self.skin.px(planner.TAB_W - 2 * INSET))
         tab.bind('<Configure>', lambda e: self.history_totals.config(wraplength=max(self.skin.px(200),
@@ -725,15 +725,14 @@ class App:
         s.configure('TSeparator', background=c['border'])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
                     thickness=6)
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['card_line'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', (12, 3, 12, 5))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
-        s.configure('Treeview.Heading', background=c['bg'], foreground=c['muted'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=font(FONT_BODY))
+        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
+                    lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                     lightcolor=c['panel'], darkcolor=c['panel'])
@@ -1447,6 +1446,8 @@ class App:
         self.pause_btn.config(state='disabled', text=t('btn_pause'))
         self.lock_settings(False)
         self.show_actions(False)
+        if self.hub:
+            self.hub.report(asks_to_report=bool(stats.number_errors))
         self.render_bar()
         self.hide_tracker()
         self.render_status()
@@ -1460,6 +1461,9 @@ class App:
         if failed:
             report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(),
                                    self.reason_text() or 'Run failed')
+        elif stats.number_errors:
+            report.ask_after_error(self.root, self.report_ctx, self.skin.colors, i18n.get_language(),
+                                   t('ask_number_errors', n=stats.number_errors))
 
     def bot_status(self):
         """Stats.status của bot đang chạy (BOT_STATUS), 'pausing' khi đã bấm Tạm dừng mà bot đang làm nốt thao tác
@@ -1845,7 +1849,18 @@ def settings_text(settings, keys):
 
 def report_runs(running=False):
     rows = [(row[0], row[1], row[-1], row[-1].startswith(ERROR_STARTS)) for row in e7bot.read_history(limit=None)]
-    return run_records.all_runs(e7bot.LOGS, rows, running)
+    runs = run_records.all_runs(e7bot.LOGS, rows, running)
+    for run in runs[:run_records.NEWEST_RUNS]:
+        run.failed = run.failed or has_number_errors(run.log)
+    return runs
+
+
+def has_number_errors(path):
+    try:
+        with open(path or '', encoding='utf-8', errors='replace') as f:
+            return any(f'(trace) {e7bot.NUMBER_ERROR} ' in line for line in f)
+    except OSError:
+        return False
 
 
 def report_files(runs, live=True, hide=None):

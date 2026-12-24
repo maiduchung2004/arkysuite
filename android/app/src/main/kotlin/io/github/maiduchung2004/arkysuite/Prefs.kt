@@ -61,6 +61,7 @@ object Prefs {
     const val LAST_RUN = "last_run"
     const val LAST_RUN_ID = "last_run_id"
     private const val LAST_ERROR_STOP = "last_error_stop"
+    private const val LAST_NUMBER_ERRORS = "last_number_errors"
     private const val DIAG_DELETED_AT = "diag_deleted_at"
     private const val A11Y_LOST_AT = "a11y_lost_at"
     private const val A11Y_LOST_BY = "a11y_lost_by"
@@ -69,6 +70,7 @@ object Prefs {
     const val A11Y_GUIDE_UNBLOCKED = "a11y_guide_unblocked"
     const val ERROR_PROMPT_MUTE_DAY = "error_prompt_mute_day"
     const val PENDING_ERROR_REPORT = "pending_error_report"
+    private const val PENDING_IS_ABOUT_NUMBERS = "pending_error_is_about_numbers"
     const val DEBUG_TEST_PACKAGES = "debug_test_packages"
 
     const val DEBUG_GAME_PACKAGE = "io.github.maiduchung2004.arkysuite.debug"
@@ -413,6 +415,13 @@ object Prefs {
         sp(ctx).edit { putString(LAST_ERROR_STOP + "_" + tool.key, end.toText()) }
     }
 
+    fun lastNumberErrors(ctx: Context, tool: Tool): RunEnd? =
+        RunEnd.fromText(sp(ctx).getString(LAST_NUMBER_ERRORS + "_" + tool.key, null))
+
+    fun setLastNumberErrors(ctx: Context, tool: Tool, end: RunEnd) {
+        sp(ctx).edit { putString(LAST_NUMBER_ERRORS + "_" + tool.key, end.toText()) }
+    }
+
     fun diagnosticsDeletedAt(ctx: Context): Long = sp(ctx).getLong(DIAG_DELETED_AT, 0L)
 
     fun setDiagnosticsDeletedAt(ctx: Context, ms: Long) {
@@ -435,14 +444,21 @@ object Prefs {
         sp(ctx).edit { putString(ERROR_PROMPT_MUTE_DAY + "_" + tool.key, today) }
     }
 
-    fun setPendingErrorReport(ctx: Context, tool: Tool, message: String) {
-        sp(ctx).edit { putString(PENDING_ERROR_REPORT + "_" + tool.key, message.take(300)) }
+    fun setPendingErrorReport(ctx: Context, tool: Tool, message: String, aboutNumbers: Boolean = false) {
+        sp(ctx).edit {
+            putString(PENDING_ERROR_REPORT + "_" + tool.key, message.take(300))
+            putBoolean(PENDING_IS_ABOUT_NUMBERS + "_" + tool.key, aboutNumbers)
+        }
+    }
+
+    fun dropPendingNumberErrors(ctx: Context, tool: Tool) {
+        if (sp(ctx).getBoolean(PENDING_IS_ABOUT_NUMBERS + "_" + tool.key, false)) takePendingErrorReport(ctx, tool)
     }
 
     fun takePendingErrorReport(ctx: Context, tool: Tool): String? {
         val k = PENDING_ERROR_REPORT + "_" + tool.key
         val v = sp(ctx).getString(k, null) ?: return null
-        sp(ctx).edit { remove(k) }
+        sp(ctx).edit { remove(k).remove(PENDING_IS_ABOUT_NUMBERS + "_" + tool.key) }
         return v
     }
 

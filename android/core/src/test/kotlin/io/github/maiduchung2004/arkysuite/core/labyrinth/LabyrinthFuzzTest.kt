@@ -18,14 +18,17 @@ class LabyrinthFuzzTest {
         val names = ArrayList<String>()
         val faults = ArrayList<String>()
         private val table = TapTable(f.baseW, settings)
-        private var started = false
-        private var assignShown = false
+        private var starts = 0
+        private var startedTeam = 0
+        private var startedAt = 0L
+        private var reconnected = 0
+        private var backAt = 0
         private var lastTapAt = 0L
         private val battleAuto get() = names.takeLastWhile { it == TapTable.BATTLE_AUTO }.size
 
         init {
             f.change = { shown, _ ->
-                if (shown.screen == LabyrinthScreen.AUTO_ASSIGN) assignShown = true
+                if (shown.screen == LabyrinthScreen.AUTO_ASSIGN) starts = 0
                 shown
             }
             f.onTap = ::check
@@ -42,14 +45,19 @@ class LabyrinthFuzzTest {
             f.panel?.let { if (tap.x >= it.x && tap.x < it.x + it.w && tap.y >= it.y && tap.y < it.y + it.h) fault("under the panel") }
             if (name == TapTable.AUTO && tap.scene.screen == LabyrinthScreen.EXPLORE && tap.picture.auto != leaving) fault("Auto switched the wrong way")
             if (name == TapTable.START) {
-                if (started && !assignShown) fault("second Start")
-                started = true
-                assignShown = false
+                if (starts == 0) startedTeam = tap.picture.team
+                else if (tap.picture.team != startedTeam || tap.at - startedAt < 5_000) fault("Start again")
+                if (++starts > 3) fault("fourth Start")
+                startedAt = tap.at
             }
             lastTapAt = tap.at
             names.add(name ?: "?")
-            if (names.count { it == TapTable.RETRY } > 3 || names.count { it == TapTable.RETRY_CONFIRM } > 3) fault("fourth Retry")
-            if (names.count { it == TapTable.CAMP } > 4) fault("fifth camp")
+            f.count("log_battle_reconnected").let {
+                if (it != reconnected) backAt = names.size - 1
+                reconnected = it
+            }
+            if (names.drop(backAt).count { it == TapTable.RETRY } > 3 || names.count { it == TapTable.RETRY_CONFIRM } > 3) fault("fourth Retry")
+            if (f.count("log_laby_tent_unavailable") > 3) fault("fourth camp")
             if (battleAuto > 6) fault("seventh battle Auto")
         }
     }
@@ -121,6 +129,7 @@ class LabyrinthFuzzTest {
         !chance(0.4) -> null
         nextBoolean() -> nextLong(50, 4_000) to Scene(null, moving = nextBoolean())
         nextInt(3) > 0 -> nextLong(50, 20_000) to Scene(LabyrinthScreen.CONNECTION)
+        nextInt(4) == 0 -> nextLong(50, 14_000) to Scene(LabyrinthScreen.POPUP, kind = LabyrinthPopup.OTHER)
         else -> 60_000L to Scene(LabyrinthScreen.TAP_CLOSE)
     }
 
@@ -189,7 +198,7 @@ class LabyrinthFuzzTest {
             chance(95.0) -> COMMON.random(this)
             else -> (LabyrinthScreen.entries - setOf(LabyrinthScreen.AREA_SELECT, LabyrinthScreen.TEAM, LabyrinthScreen.AUTO_ASSIGN)).random(this)
         }
-        val base = Scene(screen, shift = near, moving = nextBoolean(), names = !chance(20.0))
+        val base = Scene(screen, shift = near, moving = nextBoolean(), names = !chance(20.0), team = listOf(100, 100, 95, 140).random(this))
         return when (screen) {
             LabyrinthScreen.EXPLORE -> base.copy(
                 compass = when {
@@ -337,7 +346,7 @@ class LabyrinthFuzzTest {
             "moving unknown" to { entering(1_000L to walking, 2_000L to Scene(null, moving = true), 56_000L to walking) to plain },
             "long battle" to { entering(1_000L to battle, 57_000L to walking) to plain.copy(battleMinutes = 1) },
             "lost connection" to {
-                entering(1_000L to walking, 2_000L to Scene(LabyrinthScreen.CONNECTION), 110_000L to walking) to plain
+                entering(1_000L to walking, 2_000L to Scene(LabyrinthScreen.CONNECTION), 57_000L to walking) to plain
             },
         )
     }

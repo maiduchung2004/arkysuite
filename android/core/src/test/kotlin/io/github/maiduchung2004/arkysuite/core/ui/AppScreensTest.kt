@@ -4,6 +4,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.text.LastRunText
 import java.io.File
 import org.junit.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -37,6 +38,19 @@ class AppScreensTest {
         assertTrue("R.string.about_version, BuildConfig.VERSION_NAME" in main, "the tool drawer has no version")
         assertTrue("Ui.dp(this, 44f)" in main && "sheet.isFillViewport" !in main, "the drawer footer (fillViewport) is back")
         assertFalse("drawerCol.addView(View(this)" in main, "the drawer has a weighted footer spacer")
+    }
+
+    @Test
+    fun waitingForTheTeamCallsThePlayerLikeThePcTool() {
+        val pc = File("../../auto-repeat-battle/i18n.py").readText().substringAfter("'prog_story_team': {").substringBefore("}")
+        for ((folder, lang) in listOf("values" to "en", "values-vi" to "vi")) {
+            val words = pc.substringAfter("'$lang': '").substringBefore("'")
+            assertEquals(words, strings(folder)["log_battle_story_team_wait"], folder)
+        }
+        assertContentEquals(File("../../assets/attention.wav").readBytes(), File(res, "raw/attention.wav").readBytes())
+        val shown = source("OverlayService.kt").substringAfter("private fun onLogLine(").substringBefore("\n    }\n")
+        assertTrue("if (e.key == \"log_battle_story_team_wait\" && Prefs.load(this).soundEnabled) SoundAlert.play(this, R.raw.attention)" in shown)
+        assertTrue(shown.indexOf("R.raw.attention") in 0 until shown.indexOf("panel ?: return"), "a hidden panel must not silence the call")
     }
 
     @Test

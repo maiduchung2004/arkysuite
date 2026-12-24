@@ -247,6 +247,13 @@ class RealShopVision(
     override fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double =
         meanAbsDiff(settleRegion(prev, point), settleRegion(cur, point))
 
+    override fun balanceDiff(a: Img, b: Img): Int {
+        val r = layout.BALANCE_REGION
+        val before = a.crop(r.x0, r.y0, r.x1, r.y1)
+        val after = b.crop(r.x0, r.y0, r.x1, r.y1)
+        return before.data.indices.maxOf { abs((before.data[it].toInt() and 0xFF) - (after.data[it].toInt() and 0xFF)) }
+    }
+
     private fun meanAbsDiff(a: Img, b: Img): Double = ImgOps.meanAbsDiff(a, b)
 
     companion object {

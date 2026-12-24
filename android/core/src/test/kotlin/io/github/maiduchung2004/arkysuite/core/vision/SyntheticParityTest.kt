@@ -100,4 +100,40 @@ class SyntheticParityTest {
             }
         }
     }
+
+    @Test
+    fun aFloorOnlyRejectsWhatStaysFarBelowIt() {
+        val picture = blocks(320, 200, seed = 1)
+        val there = picture.crop(120, 80, 184, 120)
+        val absent = blocks(64, 40, seed = 2)
+        val area = Rect(20, 10, 300, 190)
+        for (grey in listOf(false, true)) {
+            assertEquals(Ncc.best(picture, there, area), Ncc.best(picture, there, area, floor = 0.75, greyFirst = grey))
+            assertEquals(Match(Ncc.REJECTED, 20, 10), Ncc.best(picture, absent, area, floor = 0.75, greyFirst = grey))
+            assertEquals(Ncc.best(picture, absent, area), Ncc.best(picture, absent, area, floor = 0.0, greyFirst = grey))
+        }
+        assertTrue(Ncc.best(picture, absent, area).score in 0.0..0.45)
+        assertEquals(Ncc.best(picture, absent, area), Ncc.best(picture, absent, area, greyFirst = true))
+        Ncc.exact = true
+        try {
+            assertEquals(Ncc.best(picture, absent, area), Ncc.best(picture, absent, area, floor = 0.75, greyFirst = true))
+        } finally {
+            Ncc.exact = false
+        }
+    }
+
+    private fun blocks(w: Int, h: Int, seed: Int): Img {
+        val random = java.util.Random(seed.toLong())
+        val levels = ByteArray(w * h * 3).also { random.nextBytes(it) }
+        return Img(w, h, 3, ByteArray(w * h * 3) { i ->
+            val pixel = i / 3
+            val x = pixel % w / BLOCK
+            val y = pixel / w / BLOCK
+            levels[(y * w + x) * 3 + i % 3]
+        })
+    }
+
+    private companion object {
+        const val BLOCK = 8
+    }
 }

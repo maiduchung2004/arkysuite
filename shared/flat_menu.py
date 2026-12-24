@@ -8,6 +8,9 @@ _ACTIVE = None
 _ACTIVE_OWNER = None
 MONITOR_DEFAULTTONEAREST = 2
 EDGE = 4
+CORNERS, BORDER_COLOR = 33, 34
+ROUND, ROUND_SMALL = 2, 3
+ROW_RADIUS = 4
 
 
 def work_area(x, y, widget):
@@ -50,6 +53,19 @@ def _close_active():
             win.destroy()
         except tk.TclError:
             pass
+
+
+def round_popup(window_id, border, small=False):
+    """Bo góc một cửa sổ không khung đã tạo xong (`window_id`: winfo_id của nó) và tô viền màu `border` (Windows 11; `small`: góc
+    nhỏ, cho chú thích). Trả về False nếu Windows không làm được: khi đó giữ viền tự vẽ."""
+    try:
+        hwnd = wintypes.HWND(ctypes.windll.user32.GetParent(window_id))
+        red, green, blue = (int(border.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
+        done = [ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, key, ctypes.byref(ctypes.c_int(value)), 4)
+                for key, value in ((CORNERS, ROUND_SMALL if small else ROUND), (BORDER_COLOR, red | green << 8 | blue << 16))]
+        return done == [0, 0]
+    except (OSError, AttributeError):
+        return False
 
 
 class FlatMenu(tk.Menu):
@@ -122,6 +138,7 @@ class FlatMenu(tk.Menu):
     def _build_popup(self, x, y, parent_win, area=None, above=False):
         """`area`: vùng dùng được để kéo menu vào (menu con: vùng của màn hình chứa menu cha); None = màn hình chứa (x, y).
         `above`: True thì đặt đáy menu tại y (mở lên phía trên nút neo)."""
+        from rounded import rounded_image
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')
         fg = str(self.cget('fg') or '#ffffff')
@@ -159,6 +176,7 @@ class FlatMenu(tk.Menu):
             _close_active()
 
         font = ('Segoe UI', 9)
+        radius = max(1, round(ROW_RADIUS * pop.winfo_fpixels('1i') / 96))
         rows = []
         for idx, (kind, opts) in enumerate(self._items):
             if kind == 'separator':
@@ -168,36 +186,36 @@ class FlatMenu(tk.Menu):
             text_fg = dis_fg if disabled else fg
             row = tk.Frame(box, bg=bg, cursor='' if disabled else 'hand2')
             row.pack(fill='x', padx=3, pady=1)
-            widgets = [row]
+            back = tk.Label(row, bg=bg, bd=0)
+            back.place(relwidth=1, relheight=1)
+            widgets = [row, back]
 
             if has_mark:
                 mark_txt = ('\u2713' if kind == 'checkbutton' else '\u2022') if self._item_active(kind, opts) else ''
                 mark = tk.Label(row, text=mark_txt, width=2, anchor='center', bg=bg, fg=text_fg, font=font, bd=0)
-                mark.pack(side='left', padx=(4, 0), pady=4)
+                mark.pack(side='left', padx=(4, 0), pady=2)
                 widgets.append(mark)
 
             lbl = tk.Label(row, text=opts.get('label', ''), anchor='w', bg=bg, fg=text_fg, font=font, bd=0,
-                           padx=6 if has_mark else 10, pady=4)
-            lbl.pack(side='left', fill='x', expand=True)
+                           padx=4 if has_mark else 8, pady=2)
+            lbl.pack(side='left', fill='x', expand=True, padx=2, pady=2)
             widgets.append(lbl)
 
             if has_sub:
                 arr = tk.Label(row, text='\u25b8' if kind == 'cascade' else '', width=2, anchor='center',
                                bg=bg, fg=text_fg, font=font, bd=0)
-                arr.pack(side='right', padx=(4, 2), pady=4)
+                arr.pack(side='right', padx=(4, 2), pady=2)
                 widgets.append(arr)
 
             rows.append((row, widgets, disabled))
 
-            def paint(active, ws=widgets, dis=disabled):
+            def paint(active, r=row, b=back, words=widgets[2:], dis=disabled):
                 if dis:
                     return
-                c_bg = hover if active else bg
-                c_fg = hover_fg if active else fg
-                for w in ws:
-                    w.configure(bg=c_bg)
-                    if isinstance(w, tk.Label):
-                        w.configure(fg=c_fg)
+                b.face = rounded_image(pop, r.winfo_width(), r.winfo_height(), radius, bg, hover) if active else ''
+                b.configure(image=b.face)
+                for w in words:
+                    w.configure(bg=hover if active else bg, fg=hover_fg if active else fg)
 
             def set_active(r=row, p=paint):
                 if active_row[0] is r:
@@ -266,6 +284,8 @@ class FlatMenu(tk.Menu):
                 w.bind('<Button-1>', on_click)
 
         pop.update_idletasks()
+        if round_popup(pop.winfo_id(), border):
+            box.configure(highlightbackground=bg, highlightcolor=bg)
         left, top, right, bottom = area or work_area(x, y, pop)
         py = y - pop.winfo_reqheight() if above else y
         pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(py, pop.winfo_reqheight(), top, bottom)}')

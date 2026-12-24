@@ -44,11 +44,11 @@ TEXTS = {
         'en': '• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n'
               '• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n'
               '• Example: KeyError · shared/report.py:make_zip:120 · Secret Shop · PC · 1.9.0\n'
-              '• Automatically deleted after 90 days. You can turn this off at any time.',
+              '• You can turn this off at any time.',
         'vi': '• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n'
               '• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n'
               '• Ví dụ: KeyError · shared/report.py:make_zip:120 · Secret Shop · PC · 1.9.0\n'
-              '• Tự động xoá sau 90 ngày. Bạn có thể tắt bất cứ lúc nào.',
+              '• Bạn có thể tắt bất cứ lúc nào.',
     },
 }
 

@@ -68,8 +68,7 @@ class ForgeLayout private constructor(
     val MISSION_TAP = p(838, 91, r)
     val REQUEST_BTN = p(54, 418, col)
     val FEVER_TAP = p(773, 483, c)
-    val SCROLL_FROM = 795 + c
-    val SCROLL_TO = 119 + c
+    val CONNECTION_TAP = p(199, 269, c)
 
     private fun tlZone(x0: Int, y0: Int, x1: Int, y1: Int) =
         if (provisional) Rect(x0 - LOCK_MARGIN, y0, x1 + c + LOCK_MARGIN, y1) else sh(x0, y0, x1, y1, tl)
@@ -236,7 +235,6 @@ class ForgeLayout private constructor(
         val CARD_STRIPS: List<List<Int>> = listOf(listOf(-109, 455, -12, 487), listOf(-109, 418, -14, 448), listOf(-42, 306, -8, 330))
         const val PRICE_TAP_DX = -8
         const val PRICE_TAP_Y = 470
-        const val SCROLL_Y = 398
 
         val SPREAD: Map<String, Pair<Int, Int>> = mapOf(
             "storage" to Pair(25, 5), "sell_all" to Pair(40, 8), "upgrade_btn" to Pair(8, 8),
@@ -244,7 +242,7 @@ class ForgeLayout private constructor(
             "fever" to Pair(8, 8), "price" to Pair(6, 4), "tap_close" to Pair(20, 3), "back_btn" to Pair(10, 8),
             "confirm_btn" to Pair(12, 6), "mission" to Pair(30, 10), "request_btn" to Pair(8, 8),
             "retry_btn" to Pair(10, 8), "retry_confirm" to Pair(20, 6),
-            "request_card" to Pair(20, 10),
+            "request_card" to Pair(20, 10), "connection" to Pair(40, 10),
         )
     }
 }

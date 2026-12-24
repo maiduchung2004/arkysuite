@@ -21,7 +21,7 @@ Labyrinths and Areas are not supported yet.
 2. In the game, open **Tirel Castle in Chaos**, select **Area 1 (Hall of Silence)** and leave the game on the Area screen
    with the **Select Team** button, or on the team screen with the **Start** button.
 3. Press **Start**. The tool first reads the Labyrinth name and the Area name; if they are not Tirel Castle in Chaos,
-   Area 1, it stops without clicking. Then it presses **Select Team** and **Start** once. If the **Auto Assign** popup
+   Area 1, it stops without clicking. Then it presses **Select Team** and **Start**. If the **Auto Assign** popup
    shows, set your team yourself: the tool waits.
 4. The tool runs until it has left Area 1, or until you press **Stop** or **F10**.
 
@@ -32,7 +32,7 @@ Labyrinths and Areas are not supported yet.
 | Step | What the tool does |
 |---|---|
 | Walking | Turns Auto on and lets the game walk. At each junction it takes the next direction of the fixed route. A junction that does not match the route stops the tool |
-| Aither | Taps the "…" bubble to talk to Aither (at most 4 times, then goes on) |
+| Aither | Taps the "…" bubble to talk to Aither (at most 3 times, then goes on) |
 | Battles | Auto stays on. A battle longer than **Max minutes per battle** stops the tool. Story scenes: **Skip**, then **Confirm**. Tutorial: **Skip Tutorial** |
 | Camp | With **Camp once when Morale ≤** on (default −10), camps once when Morale is at this value or lower. Only topics that raise the Morale of all 3 heroes (3 up arrows) are chosen |
 | End of the route | Taps the **Clear Portal**, then **Stop Exploring**, **CLEAR** and **Confirm**. Done when the game is back on the Area screen |
@@ -51,9 +51,13 @@ Labyrinths and Areas are not supported yet.
 ## Safety
 
 - It clicks only on screens it recognises, checked on a screenshot taken just before each click. On an unknown popup or
-  screen, it stops without clicking and saves the last screenshots to `logs\diag\`.
-- It checks the Labyrinth and Area names before the first click, and presses **Start** on the team screen only once.
-- It presses **Retry** only when it shows **Free**, and at most once per run. It never pays for a **Retry**.
+  screen, it clicks nothing and waits up to 15 seconds (popup) or 30 to 60 seconds (screen) for it to go away.
+  Then it stops and saves the last screenshots to `logs\diag\`.
+- If the game misses a click, the tool clicks the same button again after 5 seconds, at most 3 clicks in all, and only
+  while that button is still on the screen.
+- It checks the Labyrinth and Area names before the first click. It presses **Start** again only when
+  the game missed the click: same names, same team, and the screen has not gone dim.
+- It presses **Retry** only when it shows **Free**, and uses the free Retry at most once per run. It never pays for a **Retry**.
 - If the game loses its connection, it taps the message to reconnect, and stops if the game does not reconnect.
 - It waits while your mouse moves over the game or emulator window, and stops if the mouse keeps moving, to avoid a
   wrong click.

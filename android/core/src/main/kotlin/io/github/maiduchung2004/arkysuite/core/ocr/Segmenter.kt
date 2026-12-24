@@ -20,6 +20,12 @@ object OcrConst {
     const val END_GAP = 2 * MAX_GAP + 1
     const val END_PAD = EDGE + 1
     const val CUT_THRESHOLD = 120
+    const val DIGIT_MIN_HEIGHT = 9
+    const val DIGIT_MAX_HEIGHT = 20
+    const val DIGIT_MAX_WIDTH = 13
+    const val DIGIT_MIN_WIDTH = 4
+    const val JOINED_MIN_WIDTH = 10
+    const val VIEWS_THAT_AGREE = 2
     val NUMBER_RE = Regex("^\\d{1,3}(,\\d{3})*$")
 }
 
@@ -31,7 +37,9 @@ sealed class Token(val x0: Int, val x1: Int) {
 data class Segment(val tokens: List<Token>, val extent: Pair<Int, Int>)
 
 object Segmenter {
-    fun isDigit(w: Int, h: Int, a: Int) = h in 9..20 && w <= 13 && a >= 8
+    fun isDigit(w: Int, h: Int, a: Int) = isDigitHeight(h) && w <= OcrConst.DIGIT_MAX_WIDTH && a >= 8
+
+    private fun isDigitHeight(h: Int) = h in OcrConst.DIGIT_MIN_HEIGHT..OcrConst.DIGIT_MAX_HEIGHT
 
     internal fun minGray(img: Img, x0: Int, y0: Int, x1: Int, y1: Int): Img {
         val c = img.crop(x0, y0, x1, y1)
@@ -51,7 +59,20 @@ object Segmenter {
         return Img(c.width, c.height, 1, out)
     }
 
-    fun segment(img: Img, box: Rect): Segment? {
+    internal fun splitJoined(gray: Img, x: Int, y: Int, w: Int, h: Int): List<Rect> {
+        if (w < OcrConst.JOINED_MIN_WIDTH) return listOf(Rect(x, y, x + w, y + h))
+        fun ink(col: Int) = (y until y + h).sumOf { gray.get(col, it) }
+        val cut = (x + OcrConst.DIGIT_MIN_WIDTH until x + w - OcrConst.DIGIT_MIN_WIDTH).minBy(::ink)
+        return listOf(x until cut, cut until x + w).flatMap { cols ->
+            fun isBright(col: Int, row: Int) = gray.get(col, row) > OcrConst.WHITE_THRESHOLD
+            val rows = (y until y + h).filter { row -> cols.any { isBright(it, row) } }
+            if (rows.isEmpty()) return@flatMap emptyList()
+            val bright = cols.filter { col -> (y until y + h).any { isBright(col, it) } }
+            splitJoined(gray, bright.first(), rows.first(), bright.last() - bright.first() + 1, rows.last() - rows.first() + 1)
+        }
+    }
+
+    fun segment(img: Img, box: Rect, joined: Boolean = false): Segment? {
         val gray = minGray(img, box.x0, box.y0, box.x1, box.y1)
         val w = gray.width
         val h = gray.height
@@ -59,23 +80,24 @@ object Segmenter {
         val mask = BooleanArray(w * h) { (gray.data[it].toInt() and 0xFF) > OcrConst.WHITE_THRESHOLD }
         val comps = Components.label8(mask, w, h)
 
-        val digits = ArrayList<Component>()
+        val digits = ArrayList<Rect>()
         val vecs = ArrayList<FloatArray>()
         val small = ArrayList<Component>()
         for (c in comps) {
-            if (isDigit(c.w, c.h, c.area)) {
-                digits.add(c)
-                vecs.add(glyphVector(gray, c))
+            if (isDigit(c.w, c.h, c.area) || (joined && c.w > OcrConst.DIGIT_MAX_WIDTH && isDigitHeight(c.h))) {
+                val parts = if (joined) splitJoined(gray, c.x, c.y, c.w, c.h) else listOf(Rect(c.x, c.y, c.x + c.w, c.y + c.h))
+                digits.addAll(parts)
+                parts.mapTo(vecs) { glyphVector(gray, it) }
             } else if (c.h <= 8 && c.w <= 6 && c.area >= 2) {
                 small.add(c)
             }
         }
         if (digits.isEmpty()) return null
-        val top = median(digits.map { it.y.toDouble() })
-        val bottom = median(digits.map { (it.y + it.h).toDouble() })
+        val top = median(digits.map { it.y0.toDouble() })
+        val bottom = median(digits.map { it.y1.toDouble() })
         val mid = (top + bottom) / 2
         val toks = ArrayList<Token>()
-        for ((i, c) in digits.withIndex()) toks.add(Token.Digit(c.x, c.x + c.w, vecs[i]))
+        for ((i, c) in digits.withIndex()) toks.add(Token.Digit(c.x0, c.x1, vecs[i]))
         for (c in small) {
             if (c.y >= mid && c.y + c.h >= bottom - 2) toks.add(Token.Comma(c.x, c.x + c.w))
         }
@@ -110,19 +132,21 @@ object Segmenter {
         return Rect(box.x0, box.y0, minOf(box.x1, box.x0 + last + 1 + OcrConst.END_PAD), box.y1)
     }
 
-    private fun glyphVector(gray: Img, c: Component): FloatArray {
-        val p = FloatArray(c.w * c.h)
+    private fun glyphVector(gray: Img, digit: Rect): FloatArray {
+        val w = digit.x1 - digit.x0
+        val h = digit.y1 - digit.y0
+        val p = FloatArray(w * h)
         var mn = Float.MAX_VALUE
         var mx = -Float.MAX_VALUE
-        for (y in 0 until c.h) for (x in 0 until c.w) {
-            val v = gray.get(c.x + x, c.y + y).toFloat()
-            p[y * c.w + x] = v
+        for (y in 0 until h) for (x in 0 until w) {
+            val v = gray.get(digit.x0 + x, digit.y0 + y).toFloat()
+            p[y * w + x] = v
             if (v < mn) mn = v
             if (v > mx) mx = v
         }
         val den = maxOf(1.0f, mx - mn)
         for (i in p.indices) p[i] = (p[i] - mn) / den
-        return Resize.areaF32(FImg(c.w, c.h, p), OcrConst.GLYPH_W, OcrConst.GLYPH_H).data
+        return Resize.areaF32(FImg(w, h, p), OcrConst.GLYPH_W, OcrConst.GLYPH_H).data
     }
 
     internal fun median(v: List<Double>): Double {

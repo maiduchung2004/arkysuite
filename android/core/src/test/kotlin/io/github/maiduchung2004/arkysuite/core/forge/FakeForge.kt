@@ -130,7 +130,6 @@ class FakeForge(
     var dialogAt = 0L
     private var dialogFrames = 0
     var upgradesLeftOverride: ((Snap) -> Boolean?)? = null
-    var offset = 0
     var tiredUntil = clock.t + tiredFor
     val outcomes = ArrayDeque(outcomes)
     var afterResult: String? = null
@@ -145,10 +144,10 @@ class FakeForge(
     var afterBack: String? = null
     var sells = 0
     var sellPresses = 0
-    var drags = 0
     var offTopUntil = 0L
     var onTop = true
     var lockFails = false
+    var locks = 0
     var popupShift = 0
     var strayArrowX: Int? = null
     var countHidden: (Int) -> Boolean = { false }
@@ -169,6 +168,38 @@ class FakeForge(
     var onSleep: (Long) -> Unit = {}
     var onTime: () -> Unit = {}
     var tapResult: (String) -> TapResult = { TapResult.COMPLETED }
+    var ignores: (String) -> Boolean = { false }
+    var afterTap: (String) -> Unit = {}
+    private var ignored: Triple<String, Double, Double>? = null
+    private var quiet = false
+
+    var cover: String? = null
+        private set
+    var hiddenAt: Long? = null
+        private set
+    var shownAt = 0L
+        private set
+    private var coverUntil = 0L
+
+    fun hide(screen: String, ms: Long) {
+        cover = screen
+        hiddenAt = clock.t
+        coverUntil = clock.t + ms
+    }
+
+    private fun shown(): String = when (val hiding = cover) {
+        null -> state
+        "moving" -> "moving_$grabs"
+        else -> hiding
+    }
+
+    fun answerLate() {
+        val (name, x, y) = ignored ?: return
+        ignored = null
+        quiet = true
+        click(name, x, y)
+        quiet = false
+    }
 
     var panelRect: IntRect? = null
     val geometry: Geometry = if (wide) Geometry(2400, 1080, 1.0, IntRect(0, 0, 2400, 1080), FrameMode.WIDE, baseW = 1200)
@@ -180,7 +211,7 @@ class FakeForge(
     fun retryOk() = state == "challenge_failed" && checkedSinceBack && cards.none { it.buys > 0 }
     fun dialogLit() = retryDialog != "fade" || clock.t >= dialogAt + dialogFade
     val glowing: Boolean get() = missionAt?.let { clock.t >= it } ?: false
-    fun visible(): List<Card> = cards.drop(offset).take(6)
+    fun visible(): List<Card> = cards.take(6)
     fun acts(): List<String> = clicks.map { it.second }
     fun count(what: String) = clicks.count { it.second == what }
     fun logKeys() = logs.map { it.key }
@@ -203,6 +234,10 @@ class FakeForge(
 
     private fun events() {
         val now = clock.t
+        if (cover != null && now >= coverUntil) {
+            cover = null
+            shownAt = now
+        }
         until["premain"]?.let {
             if (now >= it) {
                 until.remove("premain")
@@ -296,13 +331,13 @@ class FakeForge(
             val img = Img(1, 1, 1, ByteArray(1))
             val dark = blink && clock.t % 1000 < 500
             val vis = visible()
-            snaps[img] = Snap(state, full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
+            snaps[img] = Snap(shown(), full, fever, dots, lit, badge, clock.t < tiredUntil, clock.t < lowUntil, missionIdx,
                 glowing, vis.map { Triple(it.id, it.buys > 0 && affordable(it) && !dark && !arrowsHidden, it.level) }, count?.let { Pair(it, cap) },
                 reqDot, if (reqHide > 0 && state == "request") { reqHide--; emptyList() } else reqDots(), sells,
                 state == "request" && (if (reqComplete == "flicker") ++flickerFrames % 2 == 0 else reqComplete == true),
                 if (state.startsWith("challenge_") && clock.t < resultStillAt) clock.t else 0L, bannerUp(),
                 vis.map { it.buys > 0 }, vis.map { it.mark },
-                if (state == "retry_confirm") (if (dialogLit()) RetryAsk.LIT else RetryAsk.FADING) else null)
+                if (shown() == "retry_confirm") (if (dialogLit()) RetryAsk.LIT else RetryAsk.FADING) else null)
             return img
         }
 
@@ -331,6 +366,7 @@ class FakeForge(
     }
 
     private fun record(what: String, x: Double, y: Double) {
+        if (quiet) return
         clicks.add(Pair(state, what))
         times.add(clock.t)
     }
@@ -341,7 +377,15 @@ class FakeForge(
         override fun tap(x: Float, y: Float, durationMs: Long): TapResult {
             tapperCalls++
             val (bx, by) = geometry.toBase(x, y) ?: violation("tap outside the content")
-            taps.add(Tap(state, bx, by, clock.t))
+            taps.add(Tap(shown(), bx, by, clock.t))
+            if (cover != null) {
+                clock.t += durationMs
+                if (cover != "connection" || !near(bx, by, layout.CONNECTION_TAP, ForgeLayout.SPREAD.getValue("connection"))) {
+                    violation("$cover over $state: click ($bx, $by)")
+                }
+                record("connection", bx, by)
+                return TapResult.COMPLETED
+            }
             if (bannerUp()) {
                 bannerTaps.add(taps.last())
                 violation("request: click ($bx, $by) while the reward banner covered the tabs")
@@ -351,26 +395,16 @@ class FakeForge(
             val name = hitName(bx, by)
             val res = tapResult(name)
             if (res == TapResult.NOT_SENT) return res
-            click(name, bx, by)
+            if (ignores(name)) {
+                ignored = Triple(name, bx, by)
+                record(name, bx, by)
+            } else click(name, bx, by)
+            afterTap(name)
             return res
         }
 
         override fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult =
-            violation("vertical drag is never used by Idle Forge")
-
-        override fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, durationMs: Long): TapResult {
-            tapperCalls++
-            val (bx0, by0) = geometry.toBase(x0, y0) ?: violation("swipe outside the content")
-            val (bx1, by1) = geometry.toBase(x1, y1) ?: violation("swipe outside the content")
-            taps.add(Tap(state, bx0, by0, clock.t)); taps.add(Tap(state, bx1, by1, clock.t))
-            clock.t += durationMs
-            checkZone(bx0, by0); checkZone(bx1, by1)
-            if (abs(by0 - by1) > 0.01 || bx1 >= bx0) violations.add("swipe is not a leftward horizontal drag")
-            if (state != "upgrade") violations.add("drag on $state")
-            drags++
-            offset = maxOf(0, cards.size - 5)
-            return TapResult.COMPLETED
-        }
+            violation("a drag is never used by Idle Forge")
     }
 
     private fun hitName(x: Double, y: Double): String {
@@ -433,7 +467,7 @@ class FakeForge(
                 "upgrade_btn" -> {
                     record("upgrade_btn", x, y)
                     if (dropUpgradeTaps > 0) { dropUpgradeTaps--; return }
-                    state = "upgrade"; offset = 0
+                    state = "upgrade"
                     if (lostSinceWin) checkedSinceBack = true
                     onOpen()
                 }
@@ -443,7 +477,7 @@ class FakeForge(
                 "sell_all" -> {
                     record("sell_all", x, y)
                     sellPresses++
-                    if (sellPresses > IdleForgeBot.MAX_TAP_TRIES) violations.add("Sell All pressed more than ${IdleForgeBot.MAX_TAP_TRIES} times")
+                    if (sellPresses > IdleForgeBot.TAPS) violations.add("Sell All pressed more than ${IdleForgeBot.TAPS} times")
                     if (sells > 0 || "ack" in until) violations.add("Sell All pressed again after the sale")
                     if ("ack" in until) return
                     if (dropSellTaps > 0) { dropSellTaps--; return }
@@ -524,7 +558,7 @@ class FakeForge(
                 "request_card" -> {
                     record("request_card", x, y)
                     reqClaims++
-                    if (reqClaims > IdleForgeBot.MAX_TAP_TRIES) violations.add("Request card tapped more than ${IdleForgeBot.MAX_TAP_TRIES} times")
+                    if (reqClaims > IdleForgeBot.TAPS) violations.add("Request card tapped more than ${IdleForgeBot.TAPS} times")
                     if (ignoreRequest) reqHide = reqHideFrames
                     if (!ignoreRequest) {
                         reqDone = 0
@@ -636,6 +670,7 @@ class FakeForge(
         override val layout: ForgeLayout get() = locked ?: ForgeLayout.PC
 
         override fun lock(img: Img): ForgeLock {
+            locks++
             val s = snap(img)
             val notForge = { d: String -> locked = ForgeLayout.provisional(this@FakeForge.layout.baseW); ForgeLock.NotForge(d) }
             if (lockFails) return notForge("lockFails")

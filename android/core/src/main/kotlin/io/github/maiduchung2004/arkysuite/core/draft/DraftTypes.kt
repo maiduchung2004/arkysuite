@@ -206,6 +206,8 @@ interface DraftReader {
     fun label(canon: Img): LabelReading
 
     fun read(canon: Img, label: LabelReading, known: BySide<List<String?>>?): BoardReading?
+
+    fun endLook(): Int = 0
 }
 
 interface PreDraftReader {

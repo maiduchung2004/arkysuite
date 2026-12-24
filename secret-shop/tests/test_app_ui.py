@@ -163,8 +163,9 @@ def main():
                         and slaves.index(a.history_totals) < slaves.index(a.history_scroll)
                         and len(a.history.get_children()) == 1, f'{empty} {a.history_empty.winfo_manager()!r}'))
 
-        border = a.style.lookup('TNotebook', 'bordercolor')
-        results.append(('viền notebook = mix(thẻ, viền, 0.55)', border == app.mix(pal['card'], pal['border'], 0.55), border))
+        panes = [str(a.root.nametowidget(tab).cget('style')) for tab in a.tabs.tabs()]
+        results.append(('Nhật ký và Lịch sử là khung bo góc của Skin, notebook không vẽ viền riêng',
+                        panes[:2] == ['Pane.TFrame'] * 2 and 'Notebook.client' not in str(a.style.layout('TNotebook')), str(panes)))
         results.append(('thanh tiến trình: nền style = màu nền sau thanh (góc bo tròn không lộ màu nhấn)',
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background') == pal['bg'],
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background')))

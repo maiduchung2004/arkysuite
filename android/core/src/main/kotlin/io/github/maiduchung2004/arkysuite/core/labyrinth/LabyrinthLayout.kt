@@ -73,6 +73,8 @@ class LabyrinthLayout private constructor(val baseW: Int) {
         val TEAM_START_REGION = right(785, 472, 855, 518)
         val TEAM_START = LabyrinthTap(818, 496, Anchor.RIGHT)
         val TEAM_TITLE_REGION = left(0, 45, 120, 107)
+        val TEAM_POWER_REGION = left(184, 492, 300, 522)
+        const val TEAM_POWER_DIFF = 2.0
         val AUTO_ASSIGN_REGION = center(395, 140, 565, 190)
         val SKIP_TUTORIAL_REGION = right(800, 0, PC_W, 55)
         val HUD_POTION_REGION = left(0, 455, 100, PC_H)
@@ -202,6 +204,7 @@ class LabyrinthLayout private constructor(val baseW: Int) {
             "SELECT_TEAM_REGION" to SELECT_TEAM_REGION,
             "TEAM_START_REGION" to TEAM_START_REGION,
             "TEAM_TITLE_REGION" to TEAM_TITLE_REGION,
+            "TEAM_POWER_REGION" to TEAM_POWER_REGION,
             "AUTO_ASSIGN_REGION" to AUTO_ASSIGN_REGION,
             "SKIP_TUTORIAL_REGION" to SKIP_TUTORIAL_REGION,
             "HUD_POTION_REGION" to HUD_POTION_REGION,

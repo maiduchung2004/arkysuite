@@ -7,7 +7,6 @@ thư viện có sẵn của Python.
 """
 import ctypes
 import json
-import math
 import os
 import queue
 import runpy
@@ -29,12 +28,14 @@ from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
 import error_reports                                # noqa: E402
 import notices                                      # noqa: E402
+import opt_in                                       # noqa: E402
 import report                                       # noqa: E402
 import support                                      # noqa: E402
 import usage_stats                                  # noqa: E402
 from flat_menu import FlatMenu                      # noqa: E402
 from notice_window import NoticeWindow              # noqa: E402
-from report import log_tail, mix, rgb, version_tuple    # noqa: E402
+from report import log_tail, mix, version_tuple         # noqa: E402
+from rounded import BUTTON_RADIUS, RoundButton, rounded_image  # noqa: E402
 
 TITLE = 'Arkysuite'
 FROZEN = getattr(sys, 'frozen', False)
@@ -134,52 +135,6 @@ def fetch_latest():
     return tag if version_tuple(tag) else None
 
 
-def _triangle_distance(x, y, points):
-    """Khoảng cách có dấu từ (x, y) tới tam giác (âm: bên trong)."""
-    edges = [(points[(i + 1) % 3][0] - points[i][0], points[(i + 1) % 3][1] - points[i][1]) for i in range(3)]
-    turn = 1 if edges[0][0] * edges[2][1] - edges[0][1] * edges[2][0] > 0 else -1
-    near, side = math.inf, math.inf
-    for (ax, ay), (ex, ey) in zip(points, edges):
-        vx, vy = x - ax, y - ay
-        k = min(1, max(0, (vx * ex + vy * ey) / (ex * ex + ey * ey)))
-        near = min(near, (vx - ex * k) ** 2 + (vy - ey * k) ** 2)
-        side = min(side, turn * (vx * ey - vy * ex))
-    return -math.sqrt(near) if side > 0 else math.sqrt(near)
-
-
-def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None):
-    """Khung bo góc khử răng cưa, vẽ bằng Python thuần (cửa sổ chung không dùng thư viện ngoài). back: màu phía sau; edge: viền 1 px;
-    tail = (x trái, x phải, x mũi, cao): đuôi bong bóng thoại ở cạnh dưới, mũi chỉ xuống, thân khung cao h - cao."""
-    body = h - (tail[3] if tail else 0)
-    half_w, half_h = w / 2 - radius, body / 2 - radius
-    tri = ((tail[0], body - radius - 2), (tail[1], body - radius - 2), (tail[2], h)) if tail else None
-    back, line, fill = rgb(back), rgb(edge or fill), rgb(fill)
-    rows, straight, shades = [], None, {}
-    for y in range(h):
-        plain = radius >= 2 and abs(y + 0.5 - body / 2) <= half_h and not (tri and y + 1 >= tri[0][1])
-        if plain and straight:
-            rows.append(straight)
-            continue
-        row = []
-        for x in range(w):
-            qx, qy = abs(x + 0.5 - w / 2) - half_w, abs(y + 0.5 - body / 2) - half_h
-            d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
-            if tri and y + 1 >= tri[0][1] and min(p[0] for p in tri) - 1 <= x <= max(p[0] for p in tri) + 1:
-                d = min(d, _triangle_distance(x + 0.5, y + 0.5, tri))
-            outer = min(1, max(0, 0.5 - d))
-            inner = min(1, max(0, 0.5 - d - 1)) if edge else outer
-            if (outer, inner) not in shades:
-                shades[outer, inner] = '#' + ''.join(f'{round(b * (1 - outer) + e * (outer - inner) + f * inner):02x}'
-                                                     for b, e, f in zip(back, line, fill))
-            row.append(shades[outer, inner])
-        rows.append('{' + ' '.join(row) + '}')
-        if plain:
-            straight = rows[-1]
-    image = tk.PhotoImage(master=master, width=w, height=h)
-    image.put(' '.join(rows))
-    return image
-
-
 def load_settings(path=SETTINGS):
     try:
         with open(path, encoding='utf-8') as f:
@@ -205,6 +160,7 @@ def load_settings(path=SETTINGS):
             'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,
             **{k: got.get(k) if isinstance(got.get(k), bool) else None for k in SYNCED},
             'close_to_tray': got.get('close_to_tray') is True,
+            'ask_sending': got.get('ask_sending') is True,
             'checked': got.get('checked') if type(got.get('checked')) is int else 0,
             'latest': got.get('latest') if version_tuple(got.get('latest')) else None,
             'dismissed': got.get('dismissed') if version_tuple(got.get('dismissed')) else None,
@@ -373,6 +329,8 @@ class Page:
 
 
 class Hub:
+    question = None
+
     def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page):
         self.root, self.settings_path, self.cfg = root, settings, load_settings(settings)
         self.crash = ''
@@ -397,11 +355,11 @@ class Hub:
         self.notice_text = tk.Label(box, font=(FONT, 10), justify='center')
         self.notice_text.grid(columnspan=2)
         box.columnconfigure((0, 1), weight=1, uniform='button')
-        self.again, self.cancel = (tk.Button(box, font=(FONT, 9), relief='flat', bd=0, width=12, padx=self.px(6), pady=self.px(4), cursor='hand2',
-                                             command=command)
-                                   for command in (lambda: self.open(self.page), self.refuse))
-        self.report_this = tk.Button(box, font=(FONT, 9), relief='flat', bd=0, padx=self.px(10), pady=self.px(4), cursor='hand2',
-                                     command=lambda: self.open_report('bug', error=self.tool_error(self.page)))
+        c = PALETTES[self.cfg['theme']]
+        self.again, self.cancel, self.report_this = (
+            RoundButton(box, '', (FONT, 9), command, self.px, chars=8, **self.button_look(c, main))
+            for command, main in ((lambda: self.open(self.page), True), (self.refuse, False),
+                                  (lambda: self.open_report('bug', error=self.tool_error(self.page)), False)))
         self.pages = [page(self, *tool) for tool in tools]
         self.picture = self.load_icon(os.path.join(HERE, 'assets', 'arky_{}.png'), ARKY_SIZES, 144)
         self.moods = {m: self.load_icon(os.path.join(HERE, 'assets', f'arky_{m}_{{}}.png'), ARKY_SIZES, 144) or self.picture
@@ -414,10 +372,13 @@ class Hub:
         self.usage_var = tk.BooleanVar(root, usage_stats.is_enabled(DATA))
         self.errors_var = tk.BooleanVar(root, error_reports.is_enabled(DATA))
         self.tray_var = tk.BooleanVar(root, self.cfg['close_to_tray'])
+        self.ask_sending_soon = False
         self.manual, self.manual_job = None, None
         self.lang_var = tk.StringVar(root, self.cfg['language'])
         self.version_label = tk.Label(self.menu, text=f'\u2699  v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2',
-                                      padx=self.px(10), pady=self.px(3), highlightthickness=1)
+                                      padx=self.px(10) + 1, pady=self.px(3) + 1, highlightthickness=0)
+        self.version_size = self.version_label.winfo_reqwidth(), self.version_label.winfo_reqheight()
+        self.version_label.configure(padx=0, pady=0, compound='center')
         self.version_label.bind('<Button-1>', self.version_menu)
         self.version_label.bind('<Enter>', lambda _e: self._paint_version(True))
         self.version_label.bind('<Leave>', lambda _e: self._paint_version(False))
@@ -434,7 +395,7 @@ class Hub:
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
         self.checklist = Checklist(root, self.cfg['checklist'], self.save, self.notify_checklist,
-                                   lambda: self.cfg['language'])
+                                   lambda: self.cfg['language'], lambda: self.colors)
         root.bind('<Destroy>', self.destroy_tray, add='+')
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
@@ -442,12 +403,16 @@ class Hub:
         self.apply_theme(self.cfg['theme'])
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.select(next(p for p in self.pages if p.key == self.cfg['tool']))
-        self.poll()
+        self.poll_job = root.after(50, self.poll)
         self.check_updates()
         keep_awake(root)
 
     def px(self, n):
         return max(1, round(n * self.scale))
+
+    @staticmethod
+    def button_look(c, main):
+        return {'behind': c['bg'], 'fill': c['gold' if main else 'hover'], 'fore': c['gold_fg' if main else 'fg']}
 
     def seat_arky(self):
         """Góc dưới danh sách, từ dưới lên: số phiên bản, Arky, bong bóng báo bản mới. Dùng place để cửa sổ không to thêm; không đủ
@@ -473,6 +438,7 @@ class Hub:
             return ''
 
     def apply_theme(self, theme):
+        self.put_question_off()
         self.cfg['theme'], self.colors = theme, PALETTES[theme]
         c = self.colors
         self.root.configure(bg=c['bg'])
@@ -490,9 +456,9 @@ class Hub:
         for w in (self.content, self.notice, self.notice_text.master):
             w.configure(bg=c['bg'])
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
-        self.again.configure(bg=c['gold'], fg=c['gold_fg'], activebackground=c['gold'], activeforeground=c['gold_fg'])
-        self.cancel.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
-        self.report_this.configure(bg=c['hover'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'])
+        for button in (self.again, self.cancel, self.report_this):
+            button.recolor(**self.button_look(c, button is self.again))
+        self.checklist.repaint()
         for p in self.pages:
             p.paint()
         self.title_bar()
@@ -681,8 +647,9 @@ class Hub:
         c = self.colors
         bg = c['hover'] if hover else mix(c['menu'], c['hover'], 0.45)
         fg = c['fg'] if hover else c['muted']
-        bd = mix(c['menu'], c['fg'], 0.35 if hover else 0.18)
-        self.version_label.configure(bg=bg, fg=fg, highlightbackground=bd, highlightcolor=bd)
+        edge = mix(c['menu'], c['fg'], 0.35 if hover else 0.18)
+        self.version_face = rounded_image(self.root, *self.version_size, self.px(BUTTON_RADIUS), c['menu'], bg, edge)
+        self.version_label.configure(image=self.version_face, bg=c['menu'], fg=fg)
 
     def version_menu(self, event):
         c = self.colors
@@ -791,12 +758,14 @@ class Hub:
         """Từ menu dưới Arky, hoặc từ tool `source` khi người dùng đổi ngôn ngữ trong tool đó: báo cho các tool còn lại."""
         if code not in LANGUAGES or code == self.cfg['language']:
             return
+        self.put_question_off()
         self.use_language(code)
         for p in self.pages:
             if p is not source:
                 p.send(language=code)
         self.show_news()
         self.redraw_notice_window()
+        self.checklist.repaint()
         if self.page.ready:
             for p in self.pages:
                 p.paint()
@@ -817,20 +786,61 @@ class Hub:
         self.toggle_opt_in(error_reports, 'error_reports', self.errors_var, ask)
 
     def toggle_opt_in(self, feature, message, var, ask):
-        if var.get():
-            var.set(False)
-            accepted = (ask or feature.ask_consent)(self.root, self.colors, self.cfg['language'])
-            if accepted:
-                feature.set_enabled(True, DATA)
-                var.set(feature.is_enabled(DATA))
-                if var.get():
-                    for p in self.pages:
-                        p.send(**{message: True})
-        else:
-            feature.set_enabled(False, DATA)
-            var.set(feature.is_enabled(DATA))
+        if not var.get():
+            return self.choose_opt_in(feature, message, var, False)
+        var.set(False)
+        if (ask or feature.ask_consent)(self.root, self.colors, self.cfg['language']):
+            self.choose_opt_in(feature, message, var, True)
+
+    def choose_opt_in(self, feature, message, var, on):
+        feature.set_enabled(on, DATA)
+        var.set(feature.is_enabled(DATA))
+        if var.get() or not on:
             for p in self.pages:
-                p.send(**{message: False})
+                p.send(**{message: on})
+
+    @staticmethod
+    def has_chosen_sending():
+        return any(os.path.exists(feature.state_path(DATA)) for feature in (usage_stats, error_reports))
+
+    def tool_was_used(self):
+        if not self.cfg['ask_sending'] and not self.has_chosen_sending():
+            self.cfg['ask_sending'] = True
+            self.save()
+
+    def other_window_open(self):
+        tcl = self.root.tk
+        return bool(tcl.call('grab', 'current', '.')) or any(
+            str(tcl.call('winfo', 'toplevel', w)) == w and tcl.getboolean(tcl.call('winfo', 'viewable', w))
+            for w in tcl.splitlist(tcl.call('winfo', 'children', '.')))
+
+    def can_ask_about_sending(self):
+        return (self.ask_sending_soon and self.cfg['ask_sending'] and not self.closing and self.root.winfo_viewable()
+                and not self.other_window_open() and not any(p.state.get('busy') for p in self.pages)
+                and user32.GetForegroundWindow() == user32.GetAncestor(self.root.winfo_id(), 2))
+
+    def question_opened(self, win):
+        self.question = win
+
+    def put_question_off(self):
+        """Hộp hỏi đang mở mà tool bắt đầu chạy, đổi ngôn ngữ hay màu nền: đóng, chưa lưu gì, hỏi lại khi rảnh."""
+        if self.question is not None:
+            self.question.destroy()
+
+    def ask_about_sending(self):
+        """Hỏi một lần: không bật lên giữa lúc tool chạy hay khi người dùng đang ở cửa sổ khác. Đã chọn trong menu thì thôi hỏi."""
+        self.ask_sending_soon = False
+        if not self.has_chosen_sending():
+            names = [t('menu_usage_stats'), t('menu_error_reports')]
+            answer = opt_in.ask_about_sending(self.root, self.colors, self.cfg['language'], names, self.question_opened)
+            self.question = None
+            if answer is None:
+                self.ask_sending_soon = True
+                return
+            self.choose_opt_in(usage_stats, 'usage_stats', self.usage_var, answer[0])
+            self.choose_opt_in(error_reports, 'error_reports', self.errors_var, answer[1])
+        self.cfg['ask_sending'] = False
+        self.save()
 
     def select(self, page):
         if page is self.page:
@@ -845,6 +855,7 @@ class Hub:
             page.start()
         elif page.proc:
             page.send(active=True)
+        self.ask_sending_soon = self.cfg['ask_sending']
         self.show()
         self.show_news()
 
@@ -966,6 +977,8 @@ class Hub:
             else:
                 self.tool_said(page, message)
             self.arky_mood()
+        if self.can_ask_about_sending():
+            self.ask_about_sending()
 
     def tool_said(self, page, message):
         if message.pop('stay', False):
@@ -974,6 +987,8 @@ class Hub:
         page.state.update(message)
         if was_busy and message.get('busy') is False:
             self.run_ended(page, before)
+        if message.get('used'):
+            self.tool_was_used()
         if 'theme' in message and message['theme'] != self.cfg['theme']:
             new_theme = message['theme']
 
@@ -999,6 +1014,8 @@ class Hub:
             elif not self.tray_hidden:
                 self.root.deiconify()
                 self.root.lift()
+        if message.get('busy'):
+            self.put_question_off()
         if {'busy', 'ready'} & set(message):
             self.tell_busy()
         if 'ready' in message:
@@ -1026,6 +1043,9 @@ class Hub:
         after = (page.state.get('status') or [None])[0]
         if after == 'bad' or (after == 'ok' and before != 'warn'):
             self.notify_run(page, after == 'bad')
+        if after != 'bad' and before != 'accent':
+            self.tool_was_used()
+            self.ask_sending_soon = not page.state.get('asks_to_report')
 
     def tell_busy(self):
         """Hai tool cùng tự bấm vào game sẽ loạn: báo cho mỗi tool biết tool khác đang chạy."""

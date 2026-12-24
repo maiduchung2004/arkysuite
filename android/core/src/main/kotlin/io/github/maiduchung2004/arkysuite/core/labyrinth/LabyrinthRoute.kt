@@ -10,7 +10,7 @@ class RouteUnexpected(val ways: Set<LabyrinthDir>, val expected: Set<LabyrinthDi
     Exception(LabyrinthRoute.dirsText(ways))
 
 object LabyrinthRoute {
-    const val TALK_TRIES = 4
+    const val TALK_TRIES = LabyrinthBot.TAPS
 
     val TIREL_AREA1: List<RouteStep> = listOf(
         step("NW", LabyrinthDir.N),

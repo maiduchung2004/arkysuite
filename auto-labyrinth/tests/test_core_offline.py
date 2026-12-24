@@ -76,8 +76,11 @@ class RetryTests(unittest.TestCase):
         self.bot.wait_for = Mock(return_value=('explore', False))
         self.bot.cfg = laby.Settings()
         self.bot.win = Mock()
+        self.bot.gone = Mock(return_value=True)
+        self.bot.paused_secs = 0.0
         self.bot.exiting = self.bot.leaving = self.bot.retried = False
-        self.bot.retry_taps = self.bot.confirm_taps = 0
+        self.bot.retry_tapped, self.bot.confirm_taps = False, 0
+        self.bot.defeat_since = None
         for name, fake in (('point', lambda img, spec: spec[0]), ('t', lambda key, **kw: key)):
             patcher = patch.object(laby, name, side_effect=fake)
             patcher.start()
@@ -87,46 +90,43 @@ class RetryTests(unittest.TestCase):
         self.bot.grab = Mock(return_value=('defeat', False))
         self.bot.handle_defeat(('defeat', True))
         self.bot.win.click.assert_not_called()
-        self.assertEqual(self.bot.retry_taps, 0)
+        self.assertFalse(self.bot.retry_tapped)
 
     def test_free_defeat_taps_retry_once(self):
         self.bot.grab = Mock(return_value=('defeat', True))
         self.bot.handle_defeat(('defeat', True))
         self.bot.win.click.assert_called_once_with(*laby.RETRY[0])
-        self.assertEqual(self.bot.retry_taps, 1)
+        self.assertTrue(self.bot.retry_tapped)
 
     def test_paid_defeat_taps_leave_only(self):
         self.bot.grab = Mock(return_value=('defeat', False))
-        self.bot.gone = Mock(return_value=True)
         self.bot.handle_defeat(('defeat', False))
         self.bot.win.click.assert_called_once_with(*laby.LEAVE[0])
         self.assertTrue(self.bot.leaving)
         self.bot.log.assert_called_once_with('log_leave_no_free_retry', 'warn')
 
     def test_popup_does_not_confirm_if_fresh_frame_is_no_longer_free(self):
-        self.bot.retry_taps = 1
+        self.bot.retry_tapped = True
         self.bot.grab = Mock(return_value=('retry_popup', False))
         self.bot.handle_retry_popup(('retry_popup', True))
         self.bot.win.click.assert_not_called()
         self.assertFalse(self.bot.retried)
 
     def test_paid_popup_only_cancels(self):
-        self.bot.retry_taps = 1
+        self.bot.retry_tapped = True
         self.bot.grab = Mock(return_value=('retry_popup', False))
-        self.bot.gone = Mock(return_value=True)
         with self.assertRaises(laby.BotError):
             self.bot.handle_retry_popup(('retry_popup', False))
         self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0])
 
     def test_popup_not_opened_by_the_tool_only_cancels(self):
         self.bot.grab = Mock(return_value=('retry_popup', True))
-        self.bot.gone = Mock(return_value=True)
         with self.assertRaises(laby.BotError):
             self.bot.handle_retry_popup(('retry_popup', True))
         self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0])
 
     def test_free_popup_can_confirm(self):
-        self.bot.retry_taps = 1
+        self.bot.retry_tapped = True
         self.bot.grab = Mock(return_value=('retry_popup', True))
         self.bot.handle_retry_popup(('retry_popup', True))
         self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CONFIRM[0])

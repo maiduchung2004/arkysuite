@@ -5,11 +5,11 @@ import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.image.ImgOps
 import io.github.maiduchung2004.arkysuite.core.image.Resize
 import io.github.maiduchung2004.arkysuite.core.vision.ColorChecks
-import io.github.maiduchung2004.arkysuite.core.vision.Match
 import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import io.github.maiduchung2004.arkysuite.core.vision.WhiteIcon
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -41,8 +41,9 @@ interface BattleVision {
     fun readyState(img: Img): String?
     fun battleAutoOffPoint(img: Img): Pair<Int, Int>?
     fun storyTeamHasEmpty(img: Img): Boolean
-    fun isEnergyPopup(img: Img): Boolean
+    fun energyPopupState(img: Img): BattleScreen?
     fun energyPopup(img: Img): EnergyPopup
+    fun ownedLeif(img: Img): ShortArray
     fun isConnectionError(img: Img): Boolean
     fun skipPoint(img: Img): Pair<Int, Int>?
     fun tapClosePoint(img: Img): Pair<Int, Int>?
@@ -53,6 +54,27 @@ interface BattleVision {
 }
 
 class RealBattleVision(val assets: BattleAssets) : BattleVision {
+    private inner class Mark(img: Img, name: String, region: Rect) {
+        private val template = assets[name]
+        private val match =
+            Ncc.best(img, template, region, floor = BattleLayout.SCREEN_THRESHOLD, greyFirst = name == "tap_close")
+        val score: Double get() = match.score
+        val bright: Double by lazy {
+            ImgOps.meanInRect(img, match.x, match.y, match.x + template.width, match.y + template.height) / max(1.0, tmean(name))
+        }
+
+        fun point(downPart: Int): Pair<Int, Int> = Pair(match.x + template.width / 2, match.y + template.height / downPart)
+    }
+
+    private inner class Looked(val img: Img, val exact: Boolean) {
+        val marks = ConcurrentHashMap<Pair<String, Rect>, Mark>()
+        val screen: BattleScreen? by lazy { judge(img) }
+        val friendlyDir: FriendlyDirHit? by lazy { findFriendlyDir(img) }
+    }
+
+    @Volatile
+    private var last: Looked? = null
+
     private val tmplMean = HashMap<String, Double>()
     private val battleAutoIcon by lazy { WhiteIcon(assets["battle_auto_off"]) }
 
@@ -60,18 +82,18 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         tmplMean.getOrPut(name) { assets[name].mean() }
     }
 
-    private fun best(img: Img, name: String, region: Rect): Match = Ncc.best(img, assets[name], region)
-
-    private fun locate(img: Img, name: String, region: Rect): Triple<Double, Double, Match> {
-        val m = best(img, name, region)
-        val t = assets[name]
-        val bright = img.crop(m.x, m.y, m.x + t.width, m.y + t.height).mean() / max(1.0, tmean(name))
-        return Triple(m.score, bright, m)
+    private fun looked(img: Img): Looked {
+        val exact = Ncc.exact
+        last?.let { if (it.img === img && it.exact == exact) return it }
+        return Looked(img, exact).also { last = it }
     }
 
+    private fun best(img: Img, name: String, region: Rect): Mark =
+        looked(img).marks.getOrPut(Pair(name, region)) { Mark(img, name, region) }
+
     private fun brightMatch(img: Img, name: String, region: Rect): Boolean {
-        val (score, bright) = locate(img, name, region)
-        return score >= BattleLayout.SCREEN_THRESHOLD && bright > BattleLayout.COVERED_BRIGHT
+        val m = best(img, name, region)
+        return m.score >= BattleLayout.SCREEN_THRESHOLD && m.bright > BattleLayout.COVERED_BRIGHT
     }
 
     override fun isConnectionError(img: Img): Boolean {
@@ -82,23 +104,21 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
 
     override fun readyState(img: Img): String? {
         val l = BattleLayout.forWidth(img.width)
-        val (s1, b1) = locate(img, "ready_title", l.shiftL(BattleLayout.READY_TITLE_REGION))
-        if (s1 < BattleLayout.SCREEN_THRESHOLD) return null
+        val title = best(img, "ready_title", l.shiftL(BattleLayout.READY_TITLE_REGION))
+        if (title.score < BattleLayout.SCREEN_THRESHOLD) return null
         val startReg = l.shiftR(BattleLayout.START_REGION)
-        var (s2, b2) = locate(img, "start_btn", startReg)
-        if (s2 < BattleLayout.SCREEN_THRESHOLD) {
-            val r2 = locate(img, "start_quest_btn", startReg)
-            s2 = r2.first
-            b2 = r2.second
-        }
-        if (s2 < BattleLayout.SCREEN_THRESHOLD) return null
-        return if (min(b1, b2) > BattleLayout.COVERED_BRIGHT) "ready" else "covered"
+        val start = best(img, "start_btn", startReg).takeIf { it.score >= BattleLayout.SCREEN_THRESHOLD }
+            ?: best(img, "start_quest_btn", startReg)
+        if (start.score < BattleLayout.SCREEN_THRESHOLD) return null
+        return if (min(title.bright, start.bright) > BattleLayout.COVERED_BRIGHT) "ready" else "covered"
     }
 
-    override fun screen(img: Img): BattleScreen? {
+    override fun screen(img: Img): BattleScreen? = looked(img).screen
+
+    private fun judge(img: Img): BattleScreen? {
         val l = BattleLayout.forWidth(img.width)
         if (isConnectionError(img)) return BattleScreen.CONNECTION
-        if (isEnergyPopup(img)) return BattleScreen.ENERGY_POPUP
+        energyPopupState(img)?.let { return it }
         if (best(img, "inv_title", l.shiftC(BattleLayout.INV_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
             best(img, "inv_buttons", l.shiftC(BattleLayout.INV_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
             return BattleScreen.INVENTORY_FULL
@@ -166,7 +186,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
 
     private fun matchOnly(img: Img, l: BattleLayout, state: BattleScreen): Boolean = when (state) {
         BattleScreen.CONNECTION -> isConnectionError(img)
-        BattleScreen.ENERGY_POPUP -> isEnergyPopup(img)
+        BattleScreen.ENERGY_POPUP -> energyPopupState(img) != null
         BattleScreen.INVENTORY_FULL ->
             best(img, "inv_title", l.shiftC(BattleLayout.INV_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
                 best(img, "inv_buttons", l.shiftC(BattleLayout.INV_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
@@ -193,8 +213,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             !brightMatch(img, "story_team_badge", l.shiftL(BattleLayout.STORY_TEAM_REGION))
         BattleScreen.STORY_TEAM -> readyState(img) != null &&
             brightMatch(img, "story_team_badge", l.shiftL(BattleLayout.STORY_TEAM_REGION))
-        BattleScreen.COVERED -> readyState(img) == "covered" &&
-            !brightMatch(img, "story_team_badge", l.shiftL(BattleLayout.STORY_TEAM_REGION))
+        BattleScreen.COVERED -> screen(img) == state
         BattleScreen.SUPPORTER -> brightMatch(img, "select_team", l.shiftR(BattleLayout.SELECT_TEAM_REGION)) &&
             brightMatch(img, "supporter_title", l.shiftL(BattleLayout.SUPPORTER_TITLE_REGION)) &&
             brightMatch(img, "supporter_ready_heart", l.shiftR(BattleLayout.SUPPORTER_READY_HEART_REGION))
@@ -216,9 +235,11 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
 
     override fun isScreen(img: Img, state: BattleScreen): Boolean {
         val l = BattleLayout.forWidth(img.width)
+        if (state == BattleScreen.COVERED) return matchOnly(img, l, state)
+        if (state == BattleScreen.ENERGY_POPUP) return energyPopupState(img) == state && !isConnectionError(img)
         if (!matchOnly(img, l, state)) return false
         val rank = when (state) {
-            BattleScreen.STORY_TEAM, BattleScreen.COVERED -> SCREEN_ORDER.indexOf(BattleScreen.READY)
+            BattleScreen.STORY_TEAM -> SCREEN_ORDER.indexOf(BattleScreen.READY)
             else -> SCREEN_ORDER.indexOf(state)
         }
         for (i in 0 until rank) {
@@ -237,17 +258,9 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return screen(img) in BattleScreen.SURE_SCREENS
     }
 
-    private var dirCacheImg: Img? = null
-    private var dirCacheExact = false
-    private var dirCacheVal: FriendlyDirHit? = null
+    override fun friendlyDir(img: Img): FriendlyDirHit? = looked(img).friendlyDir
 
-    private var skipCacheImg: Img? = null
-    private var skipCacheExact = false
-    private var skipCacheVal: Pair<Int, Int>? = null
-
-    override fun friendlyDir(img: Img): FriendlyDirHit? {
-        val ex = Ncc.exact
-        if (img === dirCacheImg && ex == dirCacheExact) return dirCacheVal
+    private fun findFriendlyDir(img: Img): FriendlyDirHit? {
         val l = BattleLayout.forWidth(img.width)
         val hits = ArrayList<FriendlyDirHit>(4)
         for (k in listOf("N", "E", "S", "W")) {
@@ -274,32 +287,18 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             }
             hits.add(FriendlyDirHit(k, Pair(cx, cy), redPx >= BattleLayout.FRIENDLY_DIR_RED_PX))
         }
-        val res = if (hits.isEmpty()) null else hits.firstOrNull { it.isRed } ?: hits.first()
-        dirCacheImg = img; dirCacheExact = ex; dirCacheVal = res
-        return res
+        return hits.firstOrNull { it.isRed } ?: hits.firstOrNull()
     }
 
     override fun skipPoint(img: Img): Pair<Int, Int>? {
-        val ex = Ncc.exact
-        if (img === skipCacheImg && ex == skipCacheExact) return skipCacheVal
-        val l = BattleLayout.forWidth(img.width)
-        val (score, bright, m) = locate(img, "skip_btn", l.shiftR(BattleLayout.SKIP_CORNER_REGION))
-        val res = if (score < BattleLayout.SCREEN_THRESHOLD || bright <= BattleLayout.COVERED_BRIGHT) {
-            null
-        } else {
-            val t = assets["skip_btn"]
-            Pair(m.x + t.width / 2, m.y + t.height / 2)
-        }
-        skipCacheImg = img; skipCacheExact = ex; skipCacheVal = res
-        return res
+        val region = BattleLayout.forWidth(img.width).shiftR(BattleLayout.SKIP_CORNER_REGION)
+        return if (brightMatch(img, "skip_btn", region)) best(img, "skip_btn", region).point(downPart = 2) else null
     }
 
     override fun tapClosePoint(img: Img): Pair<Int, Int>? {
         val l = BattleLayout.forWidth(img.width)
         val m = best(img, "tap_close", l.shiftC(BattleLayout.TAP_CLOSE_REGION))
-        if (m.score < BattleLayout.SCREEN_THRESHOLD) return null
-        val t = assets["tap_close"]
-        return Pair(m.x + t.width / 2, m.y + t.height / 3)
+        return if (m.score >= BattleLayout.SCREEN_THRESHOLD) m.point(downPart = 3) else null
     }
 
     override fun storyTeamHasEmpty(img: Img): Boolean {
@@ -328,11 +327,18 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return icon.center.takeIf { icon.score >= BattleLayout.BATTLE_AUTO_THRESHOLD && icon.white > BattleLayout.BATTLE_AUTO_WHITE }
     }
 
-    override fun isEnergyPopup(img: Img): Boolean {
+    override fun energyPopupState(img: Img): BattleScreen? {
         val l = BattleLayout.forWidth(img.width)
-        return best(img, "pe_subtitle", l.shiftC(BattleLayout.PE_SUBTITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "pe_buttons", l.shiftC(BattleLayout.PE_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
+        val subtitle = best(img, "pe_subtitle", l.shiftC(BattleLayout.PE_SUBTITLE_REGION))
+        if (subtitle.score < BattleLayout.SCREEN_THRESHOLD) return null
+        val buttons = best(img, "pe_buttons", l.shiftC(BattleLayout.PE_BUTTONS_REGION))
+        if (buttons.score < BattleLayout.SCREEN_THRESHOLD) return null
+        val isBright = min(subtitle.bright, buttons.bright) > BattleLayout.COVERED_BRIGHT
+        return if (isBright) BattleScreen.ENERGY_POPUP else BattleScreen.COVERED
     }
+
+    override fun ownedLeif(img: Img): ShortArray =
+        grayCrop(img, BattleLayout.forWidth(img.width).shiftC(BattleLayout.PE_LEIF_OWNED))
 
     override fun energyPopup(img: Img): EnergyPopup {
         val l = BattleLayout.forWidth(img.width)
@@ -351,8 +357,10 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
     }
 
     override fun stageTitleGray(img: Img): ShortArray {
-        val l = BattleLayout.forWidth(img.width)
-        val r = l.shiftL(BattleLayout.STAGE_TITLE_REGION)
+        return grayCrop(img, BattleLayout.forWidth(img.width).shiftL(BattleLayout.STAGE_TITLE_REGION))
+    }
+
+    private fun grayCrop(img: Img, r: Rect): ShortArray {
         val crop = img.crop(r.x0, r.y0, r.x1, r.y1)
         if (crop.width == 0 || crop.height == 0) return ShortArray(0)
         val g = Gray.bgr2gray(crop)
@@ -370,6 +378,9 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             BattleScreen.STAGE, BattleScreen.RESULT, BattleScreen.TRY_AGAIN,
             BattleScreen.CLEAR, BattleScreen.CLEAR_PORTAL, BattleScreen.FRIENDLY_DIR,
         )
+        fun isSameNumber(a: ShortArray, b: ShortArray): Boolean =
+            a.size == b.size && a.indices.count { abs(a[it] - b[it]) > BattleLayout.OWNED_CHANGED_LEVEL } < BattleLayout.OWNED_CHANGED_PX
+
         fun border(img: Img, box: Rect): Double {
             val pad = 6
             val inset = 15

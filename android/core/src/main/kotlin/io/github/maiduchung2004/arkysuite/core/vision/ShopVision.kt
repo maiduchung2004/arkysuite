@@ -28,4 +28,5 @@ interface ShopVision {
     fun motionDiff(a: ShortArray, b: ShortArray): Double
     fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double
     fun settleRegion(img: Img, point: Pair<Int, Int>): Img
+    fun balanceDiff(a: Img, b: Img): Int
 }

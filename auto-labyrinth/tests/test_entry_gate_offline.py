@@ -31,9 +31,9 @@ def _key(text):
     return _KEYS[text]
 
 
-def frame(screen, title=PICK, area=True):
+def frame(screen, title=PICK, area=True, team='first team'):
     return SimpleNamespace(screen=screen, title=title, title_key=_key(title) if title else None,
-                           area=area, area_key=_key(('area', area)))
+                           area=area, area_key=_key(('area', area)), team_key=_key(team))
 
 
 def checked(method, image, screen):
@@ -91,6 +91,7 @@ class EntryGateTests(unittest.TestCase):
         bot.vision.labyrinth_title_key.side_effect = (
             lambda image, screen: image.title_key if screen == image.screen else None)
         bot.vision.area_key.side_effect = lambda image, screen: image.area_key if screen == image.screen else None
+        bot.vision.team_power_key.side_effect = lambda image: image.team_key
         bot.win = Mock()
         bot._stop = Event()
         bot.log = Mock()
@@ -111,9 +112,15 @@ class EntryGateTests(unittest.TestCase):
 
     def test_wrong_or_unknown_initial_screen_sends_no_input(self):
         for screen in (None, 'explore', 'map', 'battle', 'popup'):
-            with self.subTest(screen=screen), self.assertRaises(laby.BotError):
-                self.run_frames(frame(screen))
+            with self.subTest(screen=screen), self.assertRaises(laby.BotError), patch.object(laby, 'TITLE_REREAD', 0.0):
+                self.run_frames(frame(screen), frame(screen))
             self.assertEqual(self.bot.win.mock_calls, [])
+
+    def test_initial_screen_hidden_for_a_moment_is_looked_at_again(self):
+        area = frame('area_select')
+        with self.assertRaises(laby.BotError):
+            self.run_frames(frame(None), area, area, area, frame('team', OTHER))
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
 
     def test_wrong_or_unreadable_initial_title_sends_no_input(self):
         for screen in ('area_select', 'team'):
@@ -193,27 +200,24 @@ class EntryGateTests(unittest.TestCase):
 
     def test_start_watches_loading_through_dim_team_without_a_second_click(self):
         bot = self.bot
-        team, dim = frame('team'), frame('team')
-        dim.title_key = _key('not-the-same-luminance')
+        team, dim = frame('team'), frame('team', team='the same team, darker')
         loading, entered = frame(None, None), frame('explore', None)
         with self.assertRaises(laby.StopRequested):
             self.run_frames(team, team, team, loading, dim, entered, entered)
         self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0])])
-        self.assertFalse(checked(bot.vision.labyrinth_title_key, dim, 'team'))
         bot.log.assert_any_call(laby.t('log_entered'))
         bot.gone.assert_not_called()
 
-    def test_start_wait_is_bounded_and_does_not_retry_or_confirm_entry(self):
+    def test_start_wait_is_bounded_and_only_the_same_team_setup_is_tapped_again(self):
         for uncertain_screen in ('team', 'popup', None):
             with self.subTest(uncertain_screen=uncertain_screen):
                 self.setUp()
                 bot = self.bot
                 team, uncertain = frame('team'), frame(uncertain_screen, None)
-                timeout = laby.t('err_team_entry_timeout', secs=f'{laby.TEAM_ENTRY_TIMEOUT:g}')
-                with patch.object(laby.time, 'monotonic', side_effect=count(0, 2)), \
+                with patch.object(laby.time, 'time', side_effect=count(1000)), \
                      self.assertRaises(laby.BotError) as failed:
-                    self.run_frames(team, team, team, *[uncertain] * 30)
-                self.assertEqual(str(failed.exception), timeout)
+                    self.run_frames(team, team, team, *[uncertain] * 60)
+                self.assertIn(laby.t('err_team_entry_timeout'), str(failed.exception))
                 self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0])])
                 self.assertNotIn(call(laby.t('log_entered')), bot.log.call_args_list)
                 bot.gone.assert_not_called()

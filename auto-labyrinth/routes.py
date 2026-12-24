@@ -28,7 +28,7 @@ class Step:
             raise ValueError(f'bad route step {sorted(self.ways)} -> {self.go}')
 
 
-TALK_TRIES = 4
+TALK_TRIES = 3
 
 TIREL_AREA1 = (
     Step({'N', 'W'}, 'N', npc='Crozet'),

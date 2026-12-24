@@ -71,6 +71,9 @@ class BattleLayout private constructor(val baseW: Int) {
         val PE_LEIF_BOX = Rect(286, 231, 458, 327)
         const val PE_STONE_DX = 215
         val PE_LEIF_OPTION = Pair(373, 273)
+        val PE_LEIF_OWNED = Rect(295, 309, 450, 325)
+        const val OWNED_CHANGED_LEVEL = 48
+        const val OWNED_CHANGED_PX = 3
         val PE_CANCEL = Pair(400, 413)
         val PE_BUY = Pair(560, 413)
 

@@ -94,7 +94,7 @@ class FakeTouch:
     refuse, started, during_start, last = False, [], None, None
 
     def __init__(self):
-        self.taps, self.swipes, self.holds, self.closed, self.fail = [], [], [], 0, None
+        self.taps, self.swipes, self.closed, self.fail = [], [], 0, None
 
     @classmethod
     def start(cls, serial, adb, size):
@@ -113,13 +113,12 @@ class FakeTouch:
             raise adb_game.TouchNotSent('stream closed')
         self.taps.append((x, y, hold))
 
-    def swipe(self, x0, y0, x1, y1, ms, hold=0.0):
+    def swipe(self, x0, y0, x1, y1, ms):
         if self.fail == 'swipe':
             raise adb_game.AdbError('stream closed')
         if self.fail == 'notsent':
             raise adb_game.TouchNotSent('stream closed')
         self.swipes.append((x0, y0, x1, y1, ms))
-        self.holds.append(hold)
 
     def close(self):
         self.closed += 1
@@ -717,27 +716,6 @@ def touch_and_shell():
                             [swipe[-1] for swipe in fast_touch.swipes] == [240, 600]
                             and [command.split()[-1] for command in g.sent] == ['600'],
                             f'{fast_touch.swipes} {g.sent}'))
-        g = touch_game()
-        g.drag_h(700, 300, 250)
-        drag_touch = g.touch
-        (x0, y), (x1, _) = g._to_device(700, 250), g._to_device(300, 250)
-        ok_drag = (drag_touch.swipes == [(x0, y, x1, y, 400)] and drag_touch.holds == [0.15] and not g.sent
-                   and y == g._to_device(300, 250)[1])
-        g = touch_game()
-        g.click(CX, CY)
-        g.touch.fail = 'notsent'
-        g.drag_h(700, 300, 250)
-        ok_notsent = g.sent == [f'swipe {x0} {y} {x1} {y} 550'] and g.touch is None
-        g = touch_game()
-        g.click(CX, CY)
-        g.touch.fail = 'swipe'
-        g.drag_h(700, 300, 250)
-        ok_lost = g.sent == [] and g.touch is None
-        g.drag_h(700, 300, 250)
-        results.append(('kéo ngang drag_h: một lần vuốt ngang MaaTouch có giữ 0,15 s; TouchNotSent -> một lần input swipe; '
-                        'hỏng sau khi gửi -> không kéo lại, lần sau dùng input', ok_drag and ok_notsent and ok_lost
-                        and g.sent == [f'swipe {x0} {y} {x1} {y} 550'],
-                        f'{drag_touch.swipes} {drag_touch.holds} {ok_notsent} {g.sent}'))
         FakeTouch.refuse = True
         g = touch_game()
         g.click(CX, CY)

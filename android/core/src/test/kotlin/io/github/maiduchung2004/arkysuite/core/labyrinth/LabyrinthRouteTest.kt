@@ -61,7 +61,7 @@ class LabyrinthRouteTest {
     }
 
     @Test fun talkTriesAreLimited() {
-        assertEquals(4, LabyrinthRoute.TALK_TRIES)
+        assertEquals(3, LabyrinthRoute.TALK_TRIES)
         val r = RouteTracker()
         r.advance()
         r.advance()

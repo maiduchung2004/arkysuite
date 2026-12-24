@@ -22,7 +22,7 @@ import hub  # noqa: E402
 import hotkey  # noqa: E402
 import hub_link  # noqa: E402
 import report  # noqa: E402
-from fakes import sandbox_report  # noqa: E402
+from fakes import button_fill, sandbox_report  # noqa: E402
 
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 user32 = ctypes.windll.user32
@@ -91,6 +91,14 @@ class HubTest(unittest.TestCase):
                                 or self.answer)
         ask.start()
         self.addCleanup(ask.stop)
+        self.sending_asks, self.sending_answer = [], None
+        data = mock.patch.object(hub, 'DATA', self.tmp)
+        data.start()
+        self.addCleanup(data.stop)
+        ask_sending = mock.patch.object(hub.opt_in, 'ask_about_sending',
+                                        lambda *a: self.sending_asks.append(a[2:]) or self.sending_answer)
+        ask_sending.start()
+        self.addCleanup(ask_sending.stop)
         report._prompts.clear()
         self.settings, self.slowest = os.path.join(self.tmp, 'settings.json'), 0
         self.h = None
@@ -175,6 +183,54 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: page.ready, what=f'{page.key} mở xong')
         self.pump()
 
+    def test_asks_about_sending_after_the_first_run(self):
+        h = self.open()
+        self.ready(self.shop)
+        self.sending_answer = (True, False)
+        top = user32.GetAncestor(h.root.winfo_id(), 2)
+        with mock.patch.object(user32, 'GetForegroundWindow', lambda: top):
+            self.pump()
+            self.assertEqual(self.sending_asks, [])
+            h.tool_said(self.shop, {'status': ['ok', 'Running'], 'busy': True})
+            self.pump()
+            self.assertEqual(self.sending_asks, [])
+            h.tool_said(self.shop, {'status': ['ok', 'Done'], 'busy': False})
+            self.wait(lambda: self.sending_asks, what='hỏi gửi dữ liệu')
+            h.tool_said(self.shop, {'status': ['ok', 'Running'], 'busy': True})
+            h.tool_said(self.shop, {'status': ['ok', 'Done'], 'busy': False})
+            self.pump()
+        self.assertEqual(len(self.sending_asks), 1)
+        self.assertEqual((h.usage_var.get(), h.errors_var.get()), (True, False))
+        self.close_all()
+
+    @staticmethod
+    def window_in_front():
+        return user32.GetAncestor(tk._default_root.winfo_id(), 2)
+
+    def test_gear_check_is_asked_on_a_tool_switch_not_while_in_use(self):
+        self.sending_answer = (True, True)
+        with mock.patch.object(user32, 'GetForegroundWindow', self.window_in_front):
+            h = self.open(tool='gear-check')
+            self.ready(self.gear)
+            h.tool_said(self.gear, {'used': True})
+            self.pump()
+            self.assertEqual((self.sending_asks, h.cfg['ask_sending']), ([], True))
+            h.select(self.draft)
+            self.wait(lambda: self.sending_asks, what='hỏi gửi dữ liệu')
+            self.pump()
+        self.assertEqual(len(self.sending_asks), 1)
+        self.close_all()
+
+    def test_question_due_at_start_waits_until_the_window_is_built(self):
+        self.sending_answer = (True, True)
+        with mock.patch.object(user32, 'GetForegroundWindow', self.window_in_front):
+            h = self.open(tool='gear-check', ask_sending=True)
+            self.assertEqual(self.sending_asks, [])
+            self.wait(lambda: self.sending_asks, what='hỏi gửi dữ liệu')
+            self.ready(self.gear)
+        self.assertEqual((len(self.sending_asks), h.cfg['ask_sending']), (1, False))
+        self.close_all()
+
     def dark_bar(self):
         value = ctypes.c_int(-1)
         ctypes.windll.dwmapi.DwmGetWindowAttribute(user32.GetParent(self.h.root.winfo_id()), 20, ctypes.byref(value), 4)
@@ -197,7 +253,7 @@ class HubTest(unittest.TestCase):
                      '"notices_hidden": ["x", 1]}'):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
-            self.assertEqual(hub.load_settings(self.settings), {'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
+            self.assertEqual(hub.load_settings(self.settings), {'ask_sending': False, 'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
                                                                 'size': [640, 560], 'accepted': [], 'updates': True, 'sound': None,
                                                                 'pin_game': None, 'topmost': None, 'close_to_tray': False,
                                                                 'checked': 0, 'checklist': {'server': '', 'enabled': False, 'progress': {}},
@@ -1165,6 +1221,19 @@ class HubTest(unittest.TestCase):
         self.assertEqual(len(got.opened), 4)
         self.assertEqual(got.browser, [])
 
+    def test_open_checklist_follows_language_and_theme(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        h.checklist.open()
+        window = h.checklist.window
+        window.attributes('-alpha', 0.01)
+        self.assertEqual((window.title(), h.checklist.server_button.cget('text')[:15]), ('Checklist', 'Select a server'))
+        h.set_language('vi')
+        self.assertEqual((window.title(), h.checklist.server_button.cget('text')[:12]), ('Danh sách việc cần làm', 'Chọn máy chủ'))
+        theme = 'light' if h.cfg['theme'] == 'dark' else 'dark'
+        h.apply_theme(theme)
+        self.assertEqual(window.cget('bg'), hub.PALETTES[theme]['bg'])
+        h.checklist.close_window()
+
     def test_report_a_tool_that_stopped_with_an_error(self):
         """Tool dừng vì lỗi: lời báo không còn đường dẫn log; nút Báo lỗi này cạnh nút Bắt đầu, chỉ khi dừng vì lỗi, mở cửa sổ
         Báo lỗi với cuối log của tool. Mở lại tool: log cũ thành <tool>.prev.log."""
@@ -1180,8 +1249,8 @@ class HubTest(unittest.TestCase):
         self.assertNotIn(hub.LOGS, h.notice_text.cget('text'))
         self.assertEqual([(int(b.grid_info()['row']), int(b.grid_info()['column'])) for b in (h.again, h.report_this)], [(1, 0), (1, 1)])
         self.assertEqual(h.again.winfo_width(), h.report_this.winfo_width())
-        self.assertEqual((h.report_this.cget('font'), h.report_this.cget('bg'), h.report_this.cget('relief')),
-                         (h.cancel.cget('font'), h.cancel.cget('bg'), 'flat'))
+        self.assertEqual((str(h.report_this.cget('font')), button_fill(h.report_this)),
+                         (str(h.cancel.cget('font')), button_fill(h.cancel)))
         h.set_language('vi')
         self.assertEqual(panel()[:3], ('Draft Helper đã dừng vì gặp lỗi.', 'Bắt đầu', 'Báo lỗi này'))
         h.set_language('en')
@@ -1758,14 +1827,18 @@ def load_tests(loader, tests, pattern):
     độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py), tests/test_ui_style.py
     (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện), tests/test_error_reports.py
     (gửi lỗi tự động, shared/error_reports.py), tests/test_run_records.py (lần chạy, log và ảnh của báo lỗi,
-    shared/run_records.py) và tests/test_notices.py (thông báo của tác giả, shared/notices.py), sau các test ở đây."""
+    shared/run_records.py), tests/test_notices.py (thông báo của tác giả, shared/notices.py), tests/test_ask_sending.py
+    (hộp hỏi gửi dữ liệu một lần, shared/opt_in.py) và tests/test_rounded.py (nút, khung, ảnh bo góc của shared/rounded.py và cửa
+    sổ Danh sách việc cần làm, shared/checklist.py), sau các test ở đây."""
     import test_base_layout
     import test_error_reports
     import test_guards
     import test_notices
     import test_report
     import test_report_send
+    import test_rounded
     import test_run_records
+    import test_ask_sending
     import test_theme
     import test_ui_style
     import test_usage_stats
@@ -1779,6 +1852,8 @@ def load_tests(loader, tests, pattern):
     tests.addTests(loader.loadTestsFromModule(test_usage_stats))
     tests.addTests(loader.loadTestsFromModule(test_error_reports))
     tests.addTests(loader.loadTestsFromModule(test_notices))
+    tests.addTests(loader.loadTestsFromModule(test_ask_sending))
+    tests.addTests(loader.loadTestsFromModule(test_rounded))
     return tests
 
 

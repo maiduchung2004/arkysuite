@@ -19,14 +19,14 @@
     <string name="err_no_buy_popup">Tapped Buy but the purchase popup did not appear (screenshot: %1$s).</string>
     <string name="err_wrong_item">The purchase popup is not %1$s (match %2$s) - cancelled. Screenshot: %3$s</string>
     <string name="err_wrong_item_open">The purchase popup is not %1$s (match %2$s) and Cancel did not close it: please close it by hand. Screenshot: %3$s</string>
-    <string name="err_buy_popup_stuck">Confirmed the purchase but the popup did not close (not tapping again).</string>
+    <string name="err_buy_popup_stuck">Tapped Confirm (up to %1$s times) but the purchase popup did not close: it is not known whether the item was bought. Check the shop and your gold.</string>
     <string name="err_buy_unverified">Could not verify the %1$s purchase: gold before %2$s, after %3$s, expected %4$s. Screenshot: %5$s</string>
     <string name="log_bought">Bought %1$s (#%2$s).</string>
     <string name="err_no_refresh_popup">Tapped Refresh but the confirmation popup did not appear (screenshot: %1$s).</string>
-    <string name="err_refresh_popup_stuck">Tapped Confirm but the refresh popup did not close within %1$ss (not tapping again to avoid a double refresh). Screenshot: %2$s</string>
+    <string name="err_refresh_popup_stuck">Tapped Confirm (up to %1$s times) but the refresh popup did not close: it is not known whether the refresh went through. Check the shop and your Skystone. Screenshot: %2$s</string>
     <string name="err_refresh_unverified">Could not verify the refresh: Skystone before %1$s, after %2$s, expected %3$s. Screenshot: %4$s</string>
     <string name="log_connection_lost">The game lost its connection to the server - tapping the screen to reconnect, then waiting for the result.</string>
-    <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then trying again.</string>
+    <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then going on.</string>
     <string name="log_reconnected">The game reconnected.</string>
     <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); tapped to reconnect but no result came back. Check the shop before starting again. %1$s</string>
     <string name="summary_refreshes_skystone_gold">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold</string>
@@ -40,7 +40,10 @@
     <string name="log_stop_unconfirmed">Stopped while waiting for the server: the action already confirmed is counted as done.</string>
     <string name="err_no_capture">Could not capture the game screen.</string>
     <string name="log_capture_back">Game screen captured again - continuing.</string>
-    <string name="hint_unreadable">Could not read gold / Skystone: keep the game on the Secret Shop with no popup, then try again.</string>
+    <string name="log_number_unread">%1$s: the number could not be read. The run goes on with %2$s, the number the tool worked out.</string>
+    <string name="log_number_unknown">%1$s: the number could not be read. The run goes on.</string>
+    <string name="log_number_differs">%1$s: reads %2$s but should be %3$s. The run goes on with %3$s.</string>
+    <string name="ask_number_errors">In this run the tool could not read Gold / Skystone, or read it wrong (times: %1$s). It did not stop the run.</string>
     <string name="lim_max_covenant">Max Covenant buys</string>
     <string name="lim_max_mystic">Max Mystic buys</string>
     <string name="lim_max_friendship">Max Friendship buys</string>
@@ -202,10 +205,10 @@
     <string name="menu_notify_updates">Show news</string>
     <string name="menu_usage_stats">Share usage statistics</string>
     <string name="usage_stats_desc">Helps the developer see which tools are used most.</string>
-    <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• Automatically deleted after 180 days. You can turn this off at any time.</string>
+    <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• You can turn this off at any time.</string>
     <string name="menu_send_errors">Send errors automatically</string>
     <string name="send_errors_desc">Helps the developer fix the most common errors first.</string>
-    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0\n• Automatically deleted after 90 days. You can turn this off at any time.</string>
+    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0\n• You can turn this off at any time.</string>
     <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
@@ -340,6 +343,7 @@
     <string name="hist_forge_forbidden_tap">Stopped before a no-tap area</string>
     <string name="hist_forge_unexpected">Unexpected screen after a tap</string>
     <string name="hist_forge_no_effect">A tap changed nothing</string>
+    <string name="hist_forge_unknown_screen">Unknown screen</string>
     <string name="hist_buy_unverified">Purchase not verified</string>
     <string name="hist_uncertain_buy">Bought, gold not read after</string>
     <string name="hist_uncertain_refresh">Refreshed, Skystone not read after</string>
@@ -393,7 +397,7 @@
     <string name="log_forge_challenge_not_lit">All 4 Challenge conditions are met but the Challenge button is not lit (or not sure): did not press it, looking again in %1$s min.</string>
     <string name="log_forge_mission">Claimed a Mission reward (#%1$s).</string>
     <string name="log_forge_request">Claimed the finished Requests (#%1$s).</string>
-    <string name="log_forge_request_none">Request has nothing to claim: looking again in 5 min.</string>
+    <string name="log_forge_request_none">Request has nothing to claim: looking again in %1$s min.</string>
     <string name="log_forge_request_done_today">Requests are done for today: looking again after the reset at %1$s.</string>
     <string name="log_forge_popup_closed">Closed the %1$s popup.</string>
     <string name="log_forge_stop_requested">Stopping after the current step (press Stop again to stop now).</string>
@@ -417,7 +421,6 @@
     <string name="log_forge_what_challenge_popup">Challenge</string>
     <string name="log_forge_what_upgrade_card">an upgrade card</string>
     <string name="log_forge_what_close_upgrade">the space above the Upgrade panel</string>
-    <string name="log_forge_what_scroll">the card list (to scroll it)</string>
     <string name="log_forge_what_mission">the Mission card</string>
     <string name="log_forge_what_request_card">a finished Request card</string>
     <string name="log_forge_zone_back">the back arrow</string>
@@ -485,6 +488,7 @@
     <string name="stop_battle_energy">Out of energy (Leif limit reached or buy Leif is off).</string>
     <string name="err_battle_failed">Battle failed: stopped.</string>
     <string name="err_battle_timeout">Battle timed out: stopped.</string>
+    <string name="err_battle_connection">The game could not reconnect: stopped.</string>
     <string name="err_battle_unknown">Unknown battle screen: stopped.</string>
     <string name="err_battle_auto">Auto battle is not active: stopped.</string>
     <string name="wait_battle_game">Waiting for Epic Seven (%1$s).</string>
@@ -492,7 +496,8 @@
     <string name="log_battle_game_back">Game back in front.</string>
     <string name="log_battle_popup_closed">Closed the reward screen.</string>
     <string name="log_battle_bought_leif">Leif used: %1$s.</string>
-    <string name="log_battle_story_team_wait">Fill the empty team slots to continue.</string>
+    <string name="log_battle_leif_unproven">It is not known whether the last purchase went through.</string>
+    <string name="log_battle_story_team_wait">Arrange your team and press Start Quest.</string>
     <string name="log_battle_story_team_resumed">Team ready, continuing.</string>
     <string name="log_battle_reconnected">Reconnected.</string>
     <string name="log_battle_connection_lost">Connection lost.</string>
@@ -523,9 +528,9 @@
     <string name="summary_laby">Summary: %1$s\u00A0battles · Morale\u00A0%2$s</string>
     <string name="hist_row_laby">Battles %1$s · Morale %2$s</string>
     <string name="msg_laby_limits_help">• Max minutes per battle: a battle longer than this stops the tool.</string>
-    <string name="msg_laby_help">• This first version only clears Tirel Castle in Chaos, Area 1 (Hall of Silence).\n• In the maze the tool turns Auto on and lets the game walk. At each junction it takes the next way of a fixed route. A junction that does not match the route stops the tool.\n• Battles run on Auto. A battle longer than the time limit stops the tool. Story scenes are skipped.\n• Camp once when Morale ≤: camps once when Morale is at this value or lower. Only topics that raise all 3 heroes\' Morale (3 up arrows) are chosen.\n\n• First lost battle: the tool presses Retry only while it shows Free, then leaves through the Clear Portal. If Retry is not free, or on a second lost battle, the tool never presses Retry; it presses Leave.\n• An unknown popup stops the tool.</string>
+    <string name="msg_laby_help">• This first version only clears Tirel Castle in Chaos, Area 1 (Hall of Silence).\n• In the maze the tool turns Auto on and lets the game walk. At each junction it takes the next way of a fixed route. A junction that does not match the route stops the tool.\n• Battles run on Auto. A battle longer than the time limit stops the tool. Story scenes are skipped.\n• Camp once when Morale ≤: camps once when Morale is at this value or lower. Only topics that raise all 3 heroes\' Morale (3 up arrows) are chosen.\n\n• First lost battle: the tool presses Retry only while it shows Free, then leaves through the Clear Portal. If Retry is not free, or on a second lost battle, the tool never presses Retry; it presses Leave.\n• An unknown popup: the tool taps nothing, and stops if the popup does not close.</string>
     <string name="log_laby_set_team">Auto Assign popup: set your team yourself. The tool waits.</string>
-    <string name="log_laby_wait_entry">Pressed Start once. Waiting for the labyrinth to load.</string>
+    <string name="log_laby_wait_entry">Pressed Start. Waiting for the labyrinth to load.</string>
     <string name="log_laby_entered">The labyrinth has loaded.</string>
     <string name="log_laby_auto_on">Auto was off: turned it on.</string>
     <string name="log_laby_auto_off">Turned Auto off: the tool moves the party itself.</string>
@@ -560,7 +565,7 @@
     <string name="err_laby_not_ready">Open the Labyrinth Area screen (Select Team) or the team screen (Start) first.</string>
     <string name="err_laby_name">Could not verify Tirel Castle in Chaos · Area 1 (Hall of Silence). Open its Area or team screen in the game, then try again.</string>
     <string name="err_laby_entry_changed">The game screen changed before the tap, so the button was not pressed. Reopen the Area or team screen.</string>
-    <string name="err_laby_entry_timeout">Pressed Start once, but could not confirm entry after %1$s seconds. Start was not pressed again.</string>
+    <string name="err_laby_entry_timeout">Pressed Start, but the labyrinth did not load: stopped. One entry may have been used, check the game.</string>
     <string name="err_laby_team_again">Back on the team screen after entering: stopped (Start not pressed again, it would use another run).</string>
     <string name="err_laby_assign_timeout">The team was not set within %1$s s: stopped.</string>
     <string name="err_laby_route">This junction shows %1$s, but the route expects %2$s: stopped.</string>
@@ -573,10 +578,10 @@
     <string name="err_laby_stuck">Tapped %1$s %2$s times but the screen did not change.</string>
     <string name="err_laby_clear_stuck">Tapped many times but the CLEAR screen did not go away.</string>
     <string name="err_laby_popup_stuck">Tapped many times but the \"Tap to close\" popups did not go away.</string>
-    <string name="err_laby_unknown_popup">An unknown popup appeared: stopped.</string>
+    <string name="err_laby_unknown_popup">An unknown popup did not close: stopped.</string>
     <string name="err_laby_static">The screen stayed still for over %1$s s with nothing the tool knows how to do: stopped.</string>
     <string name="err_laby_unknown_screen">No known screen for over %1$s s outside a battle: stopped.</string>
-    <string name="err_laby_connection">The game could not reconnect for over %1$s s: stopped.</string>
+    <string name="err_laby_connection">The game could not reconnect: stopped.</string>
     <string name="what_laby_minimap">the minimap</string>
     <string name="what_laby_topic">the first topic</string>
     <string name="hist_laby_route">Junction not on the route</string>
@@ -716,4 +721,11 @@
     <string name="log_draft_banned_me">Your %1$s was banned.</string>
     <string name="log_draft_banned_opp">Opponent\'s %1$s was banned.</string>
     <string name="log_draft_end">Draft finished.</string>
+    <string name="ask_sending_title">Help improve Arkysuite?</string>
+    <string name="ask_sending_desc">Choose what to send to the developer.</string>
+    <string name="ask_sending_stats">Random install ID, date, tool name, platform, app version.</string>
+    <string name="ask_sending_errors">Error type, place in the code, tool name, platform, app version.</string>
+    <string name="ask_sending_end">Never sent: your account, screenshots, or logs. You can change this at any time in the ⋮ menu.</string>
+    <string name="btn_dont_send">Don\'t send</string>
+    <string name="btn_agree">Agree</string>
 </resources>

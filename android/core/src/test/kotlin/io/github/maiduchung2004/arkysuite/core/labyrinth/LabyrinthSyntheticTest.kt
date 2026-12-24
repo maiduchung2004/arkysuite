@@ -156,7 +156,7 @@ class LabyrinthSyntheticTest {
             "TOPBAR_WHITE" to l.TOPBAR_WHITE, "BATTLE_AUTO_THRESHOLD" to l.BATTLE_AUTO_THRESHOLD,
             "BATTLE_AUTO_WHITE" to l.BATTLE_AUTO_WHITE,
             "CAMP_BUBBLE_DY" to l.CAMP_BUBBLE_DY, "TOPIC_ARROW_DY" to l.TOPIC_ARROW_DY, "TOPIC_ARROW_MIN" to l.TOPIC_ARROW_MIN,
-            "SCREEN_THRESHOLD" to l.SCREEN_THRESHOLD, "COVERED_BRIGHT" to l.COVERED_BRIGHT,
+            "SCREEN_THRESHOLD" to l.SCREEN_THRESHOLD, "COVERED_BRIGHT" to l.COVERED_BRIGHT, "TEAM_POWER_DIFF" to l.TEAM_POWER_DIFF,
         )
         assertEquals(constants["scalars"].obj().mapValues { it.value.num() }, scalars.mapValues { it.value.toDouble() })
     }

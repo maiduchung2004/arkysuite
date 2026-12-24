@@ -93,12 +93,12 @@ def main():
     bot.watch_pointer = watch_and_close
     start = time.time()
     try:
-        bot.close_popup(e7bot.BUY_CONFIRM, bot.vision.is_buy_popup)
+        bot.close_popup(e7bot.BUY_CONFIRM, bot.vision.is_buy_popup, spends=True)
         outcome = 'bấm'
-    except e7bot.BotError as e:
-        outcome = str(e)
-    results.append(('popup bị đóng trong lúc chờ chuột -> dừng, không bấm Confirm',
-                    not win.clicks and outcome != 'bấm', outcome[:70]))
+    except e7bot.ShopWasAway:
+        outcome = 'quét lại'
+    results.append(('popup bị đóng trong lúc chờ chuột -> không bấm Confirm, quét lại danh sách',
+                    not win.clicks and outcome == 'quét lại', outcome))
 
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
     state = {'min': False, 'restored': 0}

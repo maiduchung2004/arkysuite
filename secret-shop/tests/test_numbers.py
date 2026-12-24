@@ -2,7 +2,9 @@
 Các khung lỗi thật: OCR của Windows trả về rỗng ("170,080,100"), đọc thiếu ("141" của "141,930,375"), không đọc được
 "24,414" ở cửa sổ 960px; k-NN đọc "171,184,100" thành "17" mà vẫn "chắc chắn"."""
 import glob
+import itertools
 import os
+import random
 import sys
 import threading
 import time
@@ -17,6 +19,83 @@ from build_assets import NATIVE, NATIVE_SIZES, simulate_window
 
 def frame(*path):
     return load_frame(os.path.join(CALIB, *path))
+
+
+MADE_UP_PER_SIZE = 60
+
+
+def digit_strips(v, raw):
+    """{ký tự: [dải ảnh gốc]} cắt từ hai con số trên ảnh cửa sổ `raw`, và tỉ lệ ảnh gốc / khung chuẩn."""
+    h, w = raw.shape[:2]
+    wide, tall = min(w, round(h * 16 / 9)), min(h, round(w * 9 / 16))
+    left, top = (w - wide) // 2, (h - tall) // 2
+    raw = raw[top:top + tall, left:left + wide]
+    scale = wide / e7bot.BASE_W
+    base = cv2.resize(raw, (e7bot.BASE_W, e7bot.BASE_H), interpolation=cv2.INTER_AREA)
+    strips = {}
+    for box in v.resource_boxes(base):
+        value = box and v.numbers.read(base, box)
+        if not value:
+            continue
+        shown = f'{value:,}'
+        x0, x1 = ocr.segment_ex(base, box)[1]
+        a, b = int((x0 - 3) * scale), int((x1 + 3) * scale)
+        y0, y1 = int(box[1] * scale), int(box[3] * scale)
+        mask = (raw[y0:y1, a:b].min(axis=2) > ocr.WHITE_THRESHOLD).astype(np.uint8)
+        n, _, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        spans = sorted((int(st[i][0]), int(st[i][0] + st[i][2])) for i in range(1, n) if st[i][4] >= 4)
+        if len(spans) != len(shown):
+            continue
+        cuts = [max(0, spans[0][0] - 2)] + [(p[1] + q[0] + 1) // 2 for p, q in zip(spans, spans[1:])] + [spans[-1][1] + 2]
+        pad = int(4 * scale)
+        for ch, p, q in zip(shown, cuts, cuts[1:]):
+            strips.setdefault(ch, []).append(raw[y0 - pad:y1 + pad, a + p:a + q])
+    return strips, scale
+
+
+def background(part):
+    return part[np.arange(part.shape[0]), part.min(axis=2).argmin(axis=1)][:, None]
+
+
+def made_up_strips(v, count):
+    """(cỡ, số thật, ảnh dải số, vùng số) của `count` số mỗi cỡ, luôn cùng một dãy. Ghép số ngẫu nhiên từ chữ số thật của từng cỡ cửa sổ rồi thu về khung chuẩn như bot chụp: ảnh calib chỉ có vài
+    con số, còn lỗi đọc phụ thuộc chữ số đứng cạnh nhau và vị trí lẻ của chúng."""
+    rng = random.Random(2412)
+    for size in ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080', '1440x1080', '1512x1080', '1620x1080', '1726x1080',
+                 '1728x1080', '1800x1080', '2160x1080', '2340x1080', '2400x1080', '2520x1080'):
+        strips, scale = {}, 1.0
+        for name in ('shop_top_fp', 'shop_bottom', 'shop_top_fp_covenant'):
+            path = os.path.join(CALIB, NATIVE, f'{name}_{size}.png')
+            if os.path.isfile(path):
+                found, scale = digit_strips(v, cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR))
+                for ch, cuts in found.items():
+                    strips.setdefault(ch, []).extend(cuts)
+        digits = sorted(set(strips) - {','})
+        if len(digits) < 5 or ',' not in strips:
+            print(f'  (bỏ qua số ghép {size}: thiếu ảnh gốc)')
+            continue
+        for _ in range(count):
+            value = int(rng.choice([d for d in digits if d != '0']) + ''.join(rng.choice(digits) for _ in range(rng.randint(3, 8))))
+            parts = [rng.choice(strips[ch]) for ch in f'{value:,}']
+            rows = min(p.shape[0] for p in parts)
+            parts = [p[:rows] for p in parts]
+            lead = round(4 * scale) + rng.randint(0, round(3 * scale) - 1)
+            strip = np.hstack([np.repeat(background(parts[0]), lead, 1), *parts, np.repeat(background(parts[-1]), round(20 * scale), 1)])
+            w, h = int(strip.shape[1] / scale), int(rows / scale)
+            small = cv2.resize(strip[:round(h * scale), :round(w * scale)], (w, h), interpolation=cv2.INTER_AREA)
+            yield size, value, small, (0, 4, w, h - 4)
+
+
+def made_up_numbers(v):
+    results = []
+    for size, made in itertools.groupby(made_up_strips(v, MADE_UP_PER_SIZE), key=lambda m: m[0]):
+        wrong, unread = [], []
+        for _, value, small, box in made:
+            got = v.numbers.read(small, box)
+            (wrong if got is not None and got != value else unread if got is None else []).append((value, got))
+        results.append((f'số ghép ngẫu nhiên {size}: không bao giờ đọc sai, đọc được ít nhất 98 %',
+                        not wrong and len(unread) <= MADE_UP_PER_SIZE * 0.02, f'sai {wrong[:3]}, không đọc {unread[:3]}'))
+    return results
 
 
 def main():
@@ -76,7 +155,7 @@ def main():
     gold_box, _ = v.resource_boxes(img)
     glyph = nr.glyphs.read(img, gold_box)
     try:
-        nr._read_knn_margins = lambda _image, _box: (17, [1.0, 1.0], None)
+        nr._read_knn_margins = lambda _image, _box, _joined=False: (17, [1.0, 1.0], None)
         veto = (nr.read(img, gold_box), nr.read(img, gold_box, accept=17))
     finally:
         nr.__dict__.pop('_read_knn_margins', None)
@@ -98,7 +177,7 @@ def main():
                             'rỗng, dự kiến khác': None}, str(out)))
 
     def knn_gap(gaps):
-        return lambda _image, _box: (170080100, gaps, None)
+        return lambda _image, _box, _joined=False: (170080100, gaps, None)
     weak = [0.1] * 8 + [0.005]
     strong, low = nr.GLYPH_SURE + 0.005, nr.GLYPH_SURE - 0.005
     out = {}
@@ -208,6 +287,13 @@ def main():
     results.append(('vệt nền tối sau chữ số cuối không làm GlyphReader trượt số',
                     nr.glyphs.read(syn, gbox) == 170080100 and nr.read(syn, gbox) == 170080100,
                     f'glyph={nr.glyphs.read(syn, gbox)} read={nr.read(syn, gbox)}'))
+    comma = os.path.join(CALIB, 'regressions', 'shop_top_gold_comma_1792x828.png')
+    if os.path.isfile(comma):
+        img = frame('regressions', os.path.basename(comma))
+        got = v.read_resources(img), nr.glyphs.read(img, v.resource_boxes(img)[0])
+        results.append(('dấu phẩy mờ không bị bộ đọc 2 nhận thành "1" (iPhone 11, 24/12)',
+                        got == ((55284424, 5630), 55284424), str(got)))
+    results += made_up_numbers(v)
     dark_bg = os.path.join(CALIB, NATIVE, 'shop_gold_dark_bg_1728x1080.png')
     if os.path.isfile(dark_bg):
         src = cv2.imdecode(np.fromfile(dark_bg, dtype=np.uint8), cv2.IMREAD_COLOR)

@@ -512,6 +512,8 @@ class App:
         self.save()
         if user and self.view.get('state') == 'ok':
             usage_stats.record('gear-check', 'manual')
+            if self.hub:
+                self.hub.report(used=True)
 
     def save(self):
         try:
