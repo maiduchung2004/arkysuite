@@ -12,7 +12,7 @@ class ReportPicturesTest {
     private val runs = ReportRuns.choose(
         listOf(newest to "stop_user", reported to "err_not_shop", older to "stop_user")
             .map { (id, reason) -> mapOf("started" to id, "minutes" to "1.0", "stop_reason" to reason) },
-        null, null, requireNotNull(ReportRuns.startMs("20261223_200000", ZoneId.of("UTC"))), ZoneId.of("UTC"),
+        null, null, null, requireNotNull(ReportRuns.startMs("20261223_200000", ZoneId.of("UTC"))), ZoneId.of("UTC"),
     )
 
     private fun frame(run: String, n: Int, bytes: Long = 100_000) = Picture(run, "%04d_180102_error_-%d.00s.jpg".format(n, n), bytes)

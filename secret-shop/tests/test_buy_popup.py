@@ -38,7 +38,7 @@ def run(v, first, later):
     bot.close_popup = close_popup
     t0 = time.time()
     try:
-        bot.buy('mystic', 231, 0.98)
+        bot.buy('mystic', 231, 0.98, 'top')
         outcome = 'không dừng'
     except Reached:
         outcome = 'mua tiếp'

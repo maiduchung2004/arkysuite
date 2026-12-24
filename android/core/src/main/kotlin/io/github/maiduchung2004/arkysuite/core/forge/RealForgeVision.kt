@@ -49,6 +49,15 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     private var popupCacheLayout: ForgeLayout? = null
     private var popupCacheVal: ForgeScreen? = null
 
+    private var screenCacheImg: Img? = null
+    private var screenCacheExact = false
+    private var screenCacheLayout: ForgeLayout? = null
+    private var screenCacheVal: ForgeScreen? = null
+
+    private var arrowsCacheImg: Img? = null
+    private var arrowsCacheLayout: ForgeLayout? = null
+    private var arrowsCacheVal: List<Pair<Int, Int>> = emptyList()
+
     private var feverCacheImg: Img? = null
     private var feverCacheLayout: ForgeLayout? = null
     private var feverCacheVal = false
@@ -171,7 +180,14 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         }
     }
 
-    override fun screen(img: Img): ForgeScreen? = screenOf(img, intro = true)
+    override fun screen(img: Img): ForgeScreen? {
+        val ex = Ncc.exact
+        val l = layout
+        if (img === screenCacheImg && ex == screenCacheExact && l === screenCacheLayout) return screenCacheVal
+        val res = screenOf(img, intro = true)
+        screenCacheImg = img; screenCacheExact = ex; screenCacheLayout = l; screenCacheVal = res
+        return res
+    }
 
     private fun screenOf(img: Img, intro: Boolean): ForgeScreen? {
         if (isConnectionError(img)) return ForgeScreen.CONNECTION
@@ -439,7 +455,14 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
     }
 
     override fun priceArrows(img: Img): List<Pair<Int, Int>> {
-        val region = layout.PRICE_ROW_REGION
+        val l = layout
+        if (img === arrowsCacheImg && l === arrowsCacheLayout) return arrowsCacheVal
+        val res = findPriceArrows(img, l.PRICE_ROW_REGION)
+        arrowsCacheImg = img; arrowsCacheLayout = l; arrowsCacheVal = res
+        return res
+    }
+
+    private fun findPriceArrows(img: Img, region: Rect): List<Pair<Int, Int>> {
         val tmpl = assets["price_arrow"]
         val th = tmpl.height
         val tw = tmpl.width

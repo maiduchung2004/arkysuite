@@ -366,6 +366,7 @@ def auto_stays_off(start, turning, capture=0.05, half_turn=0.45, looks_off=0.2):
 def main():
     ok = True
     static_limit = arb.STATIC_LIMIT
+    arb.ANSWER_WAIT = 2.0
 
     win = FakeWindow()
     t0 = time.time()
@@ -487,7 +488,6 @@ def main():
     print('OK  ' if good else 'FAIL', 'chạy vô hạn:', bot.result, f'runs={bot.runs_done}')
     ok &= good
 
-    arb.CONNECTION_RETAP = 0.5
     win = FakeWindow(conn_taps=2, conn_spin=1.0)
     bot, logs = run(win, runs=2)
     taps = [p for st, p in win.clicks if st == 'connection']
@@ -902,7 +902,7 @@ def main():
     def poll(adb, capture_ms, timeout=1.0):
         clock = Clock()
         bot = RepeatBot.__new__(RepeatBot)
-        bot.adb = adb
+        bot.adb, bot.paused_secs = adb, 0.0
 
         class Win:
             last_capture_ms = capture_ms

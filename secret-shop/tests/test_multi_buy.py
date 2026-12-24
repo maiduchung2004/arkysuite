@@ -56,14 +56,14 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
     bot.save_debug = lambda img, tag: 'x.png'
     bought = []
 
-    def buy(key, by, score):
+    def buy(key, by, score, list_end):
         bought.append((key, by))
         state['cov' if key == 'covenant' else 'fp'] = False
         state['bought_at'] = time.time()
         return frame()
     bot.buy = buy
     start = time.time()
-    bot.scan_and_buy(frame())
+    bot.scan_and_buy(frame(), 'top')
     return bought, time.time() - start
 
 

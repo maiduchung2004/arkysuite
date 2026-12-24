@@ -30,7 +30,7 @@ sys.path.append(HERE)
 import report  # noqa: E402
 import support  # noqa: E402
 import theme  # noqa: E402
-from fakes import sandbox_report  # noqa: E402
+from fakes import button_fill, sandbox_report  # noqa: E402
 
 USER = 'Nguyễn Văn An'
 PROFILE = 'C:\\Users\\' + USER
@@ -644,12 +644,12 @@ class WindowTest(TkCase):
                         self.assertEqual(slots, sorted(slots), order)
                         self.assertEqual(rw.status.winfo_manager(), '')
                         dark = name.endswith('dark')
-                        self.assertEqual((w['send'].cget('bg'), w['send'].cget('fg')),
+                        self.assertEqual((button_fill(w['send']), w['send'].cget('fg')),
                                          (colors['accent'], colors['bg'] if dark else '#ffffff'))
-                        self.assertEqual(w['cancel'].cget('bg'), colors['panel'])
+                        self.assertEqual(button_fill(w['cancel']), colors['panel'])
                         self.assertIs(rw.main, w['send'])
                         self.assertEqual(w['github'].cget('fg'), colors['accent'])
-                        allowed = {colors[k].lower() for k in ('bg', 'panel', 'accent', 'border')}
+                        allowed = {colors[k].lower() for k in ('bg', 'panel')}
                         wrong = [(x.winfo_class(), x.cget('bg')) for x in descendants(rw.win)
                                  if x.cget('bg').lower() not in allowed]
                         self.assertEqual(wrong, [])
@@ -691,7 +691,7 @@ class WindowTest(TkCase):
     def test_stop_picture_preview(self):
         rw = self.open('bug', make_file=self.files, game_pictures=self.game_pictures)
         w = rw.widgets
-        self.assertEqual((w['stop_picture'].image.width(), w['stop_picture'].image.height()), (rw.px(160), rw.px(90)))
+        self.assertEqual((w['stop_picture'].faces[0].width(), w['stop_picture'].faces[0].height()), (rw.px(160), rw.px(90)))
         self.assertEqual(rw.preview.winfo_manager(), 'pack')
         self.assertIsNone(rw.big)
         for key in ('<Button-1>', '<space>', '<Return>'):
@@ -973,7 +973,7 @@ class WindowTest(TkCase):
         self.assertLess(order.index(rw.widgets['attach']), order.index(rw.widgets['details_toggle']))
         w = rw.widgets
         order = w['github'].master.winfo_children()
-        self.assertEqual([order.index(x) for x in (w['github'], w['send'].master, w['cancel'].master)], [0, 1, 2])
+        self.assertEqual([order.index(x) for x in (w['github'], w['send'], w['cancel'])], [0, 1, 2])
         for name in ('what', 'details_box'):
             self.assertTrue(name == 'details_box' or w[name].bind('<Tab>'), name)
 

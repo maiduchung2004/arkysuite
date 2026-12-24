@@ -1,6 +1,7 @@
 package io.github.maiduchung2004.arkysuite.core.vision
 
 import io.github.maiduchung2004.arkysuite.core.image.FImg
+import io.github.maiduchung2004.arkysuite.core.image.Gray
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
@@ -25,6 +26,8 @@ object Ncc {
     const val REFINE_RADIUS = 2
     const val EARLY_STOP = 0.30
     const val CLIMB_STEPS = 6
+    const val REJECT_MARGIN = 0.30
+    const val REJECTED = -1.0
 
     enum class Reach { HALF_TEMPLATE, WHOLE_TEMPLATE }
 
@@ -43,7 +46,7 @@ object Ncc {
         return floatMap(sub, tmpl)
     }
 
-    fun best(img: Img, tmpl: Img, region: Rect): Match {
+    fun best(img: Img, tmpl: Img, region: Rect, floor: Double? = null, greyFirst: Boolean = false): Match {
         val x0 = region.x0.coerceIn(0, img.width)
         val x1 = region.x1.coerceIn(x0, img.width)
         val y0 = region.y0.coerceIn(0, img.height)
@@ -54,7 +57,8 @@ object Ncc {
         val t = prepared(tmpl)
         if (t.w > rw || t.h > rh) return Match(0.0, x0, y0)
         if (!exact && pyramidWorthIt(rw, rh, t)) {
-            return pyramidBestRaw(img, x0, y0, rw, rh, t)
+            if (greyFirst && floor != null && !mayReach(floor, halfSizeGrey(img, tmpl, region))) return Match(REJECTED, x0, y0)
+            return pyramidBestRaw(img, x0, y0, rw, rh, t, floor)
         }
         val reg = U8Region.of(img, region) ?: return Match(0.0, x0, y0)
         val m = fullMap(reg, t)
@@ -198,6 +202,12 @@ object Ncc {
             for (i in v.indices) v[i] = tmpl.data[i].toInt() and 0xFF
             PT(tmpl.width, tmpl.height, tmpl.channels, v)
         }
+    }
+
+    private val greyTemplateCache = WeakHashMap<Img, PT>()
+
+    private fun preparedGrey(tmpl: Img): PT = synchronized(greyTemplateCache) {
+        greyTemplateCache.getOrPut(tmpl) { prepared(Gray.bgr2gray(tmpl)) }
     }
 
     internal fun scoreAt(r: U8Region, t: PT, x: Int, y: Int): Float {
@@ -422,15 +432,23 @@ object Ncc {
     private fun pyramidBest(r: U8Region, t: PT, ox: Int, oy: Int): Match =
         pyramidBestFromCoarse(r.coarse, r.w - t.w + 1, r.h - t.h + 1, t, ox, oy, ScoreFn { x, y -> scoreAt(r, t, x, y) })
 
-    private fun pyramidBestRaw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int, t: PT): Match =
+    private fun pyramidBestRaw(img: Img, ox: Int, oy: Int, rw: Int, rh: Int, t: PT, floor: Double?): Match =
         pyramidBestFromCoarse(down2Raw(img, ox, oy, rw, rh), rw - t.w + 1, rh - t.h + 1, t, ox, oy, ScoreFn { x, y ->
             scoreAtRaw(img, ox, oy, t, x, y)
-        })
+        }, floor)
+
+    private fun halfSizeGrey(img: Img, tmpl: Img, region: Rect): FloatMap {
+        val grey = Gray.bgr2grayRect(img, region.x0, region.y0, region.x1, region.y1)
+        return fullMap(down2Raw(grey, 0, 0, grey.width, grey.height), preparedGrey(tmpl).coarse!!)
+    }
+
+    private fun mayReach(floor: Double, halfSize: FloatMap): Boolean = argmax(halfSize).first >= floor - REJECT_MARGIN
 
     private fun pyramidBestFromCoarse(
-        coarse: U8Region, ow: Int, oh: Int, t: PT, ox: Int, oy: Int, scoreFn: ScoreFn
+        coarse: U8Region, ow: Int, oh: Int, t: PT, ox: Int, oy: Int, scoreFn: ScoreFn, floor: Double? = null,
     ): Match {
         val cm = fullMap(coarse, t.coarse!!)
+        if (floor != null && !mayReach(floor, cm)) return Match(REJECTED, ox, oy)
         val cands = ArrayList<Int>()
         for (y in 0 until cm.height) for (x in 0 until cm.width) {
             val v = cm.data[y * cm.width + x]

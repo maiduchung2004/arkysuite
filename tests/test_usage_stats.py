@@ -28,6 +28,7 @@ for p in (ROOT, SHARED):
 import hub  # noqa: E402
 import opt_in  # noqa: E402
 import usage_stats  # noqa: E402
+from rounded import RoundButton  # noqa: E402
 
 
 class UsageStatsTest(unittest.TestCase):
@@ -328,7 +329,7 @@ class UsageStatsTest(unittest.TestCase):
                     def press():
                         win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
                         want = opt_in.BUTTONS['turn_on' if answer else 'cancel']['en']
-                        row = [w for f in win.winfo_children() for w in f.winfo_children() if isinstance(w, tk.Button)]
+                        row = [w for f in win.winfo_children() for w in f.winfo_children() if isinstance(w, RoundButton)]
                         next(w for w in row if w['text'] == want).invoke()
                     root.after(50, press)
                     self.assertEqual(usage_stats.ask_consent(root, palette, 'en'), answer)

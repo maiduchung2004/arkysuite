@@ -26,23 +26,17 @@ forge.POPUP_SETTLE = 0.05
 forge.SETTLE_DEFAULT = 0.02
 forge.PANEL_HOLD = 0.5
 forge.PANEL_MAX_WAIT = 3.0
-forge.ACTION_TIMEOUT = 2.0
-forge.SELL_TIMEOUT = 2.5
-forge.STORAGE_OPEN_WAIT = 0.5
-forge.SELL_ALL_WAIT = 0.5
-forge.UPGRADE_TIMEOUT = 1.5
-forge.UNKNOWN_POPUP_WAIT = 1.0
-forge.UNKNOWN_WAIT = 1.5
+forge.ANSWER_WAIT = 0.8
+forge.COVERED_WAIT = 3.5
+forge.STILL_WAIT = 1.5
+forge.UNKNOWN_WAIT = 4.5
+forge.CONNECTION_WAIT = 2.0
 forge.CHALLENGE_WAIT = 3.0
 forge.MISSION_SETTLE = 0.3
 forge.MISSION_LOOK = 0.1
-forge.REQUEST_TIMEOUT = 1.5
-forge.TAP_RETRY_WAIT = 0.3
-forge.RESULT_RETRY_WAIT = 0.4
-forge.MISSION_WAIT = 0.4
-forge.CHALLENGE_PRESS_WAIT = 0.4
 forge.LOOK_AGAIN = 0.6
 RESORT_DELAY = 0.3
+NOTHING_TO_CLAIM = t('log_request_none', mins='5')
 
 MAIN_FORBIDDEN = {'exchange': (34, 452, 135, forge.BASE_H), 'back': (0, 0, 45, 50), 'help': (210, 2, 257, 47),
                   'mission': (730, 44, 955, 145), 'request': (9, 382, 90, 460),
@@ -116,7 +110,7 @@ class FakeWindow:
     không có kết quả ('run_main'), hoặc về màn Rèn ngay ('main'); `retry_dialog` 'lit' / 'fade' (mờ `dialog_fade` giây
     rồi sáng) / 'vanish' (tự tắt ngay trước cú bấm Confirm): hộp thoại hỏi lại trước trận (Confirm -> trận, Cancel là
     vi phạm); `drop_retry_taps`: game bỏ qua ngần ấy cú bấm Retry đầu tiên. `win_rearm`: sau khi thắng vẫn 4/4, nút sáng.
-    Mọi cú bấm / kéo gửi tới (kể cả cú bị từ chối) đều ghi vào `taps` trước khi kiểm."""
+    Mọi cú bấm gửi tới (kể cả cú bị từ chối) đều ghi vào `taps` trước khi kiểm."""
 
     def __init__(self, state='main', full=False, fever='0', dots=3, lit=False, cards=None, sell_stays=False,
                  sell_delay=0.0, ignore_price=False, ignore_fever=False, after_challenge=1.0, minimize_after_sell=0.0,
@@ -163,7 +157,6 @@ class FakeWindow:
         self.state = state
         self.full, self.fever, self.dots, self.lit = full, fever, dots, lit
         self.cards = [Card(cd[0], cd[1], mark=cd[2] if len(cd) > 2 else 'lock') for cd in (cards or [])]
-        self.offset = 0
         self.sell_stays = sell_stays
         self.sell_delay = sell_delay
         self.ignore_price = ignore_price
@@ -192,13 +185,12 @@ class FakeWindow:
         self.clicks = []
         self.raw = []
         self.violations = []
-        self.drags = 0
         self.sells = 0
         self.until = {}
         self.min_until = 0.0
         self.restores = 0
         self._cache = {}
-        self.after_back = None
+        self.after_back = self.after_reconnect = None
 
     def alive(self):
         return True
@@ -258,7 +250,7 @@ class FakeWindow:
         return card.id, priced and self.affordable(card) and not dark, card.level, 'coin' if priced else card.mark
 
     def visible(self):
-        return self.cards[self.offset:self.offset + 6]
+        return self.cards[:6]
 
     def frame(self):
         if self.frames is not None:
@@ -472,7 +464,7 @@ class FakeWindow:
                 if self.drop_upgrade_taps > 0:
                     self.drop_upgrade_taps -= 1
                     return
-                self.state, self.offset = 'upgrade', 0
+                self.state = 'upgrade'
                 if self.lost_since_win:
                     self.checked_since_back = True
                 if self.on_open:
@@ -483,8 +475,8 @@ class FakeWindow:
             if near(p, forge.SELL_ALL, S['sell_all']):
                 self._record('sell_all', p)
                 self.sell_presses += 1
-                if self.sell_presses > forge.MAX_TAP_TRIES:
-                    self.violations.append(f'Sell All pressed more than {forge.MAX_TAP_TRIES} times')
+                if self.sell_presses > forge.TAPS:
+                    self.violations.append(f'Sell All pressed more than {forge.TAPS} times')
                 if not self.stocked or 'ack' in self.until:
                     self.violations.append('Sell All pressed again after the sale')
                 if 'ack' in self.until:
@@ -577,6 +569,9 @@ class FakeWindow:
                     self.start_battle()
             else:
                 self._stray(p)
+        elif self.state == 'connection' and near(p, forge.CONNECTION_TAP, S['connection']):
+            self._record('reconnect', p)
+            self.state = self.after_reconnect or self.state
         elif self.state == 'retry_confirm':
             if near(p, forge.RETRY_CONFIRM_BTN, S['retry_confirm']):
                 self._record('retry_confirm', p)
@@ -618,15 +613,6 @@ class FakeWindow:
                 self._stray(p)
         else:
             self._stray(p)
-
-    def drag_h(self, bx0, bx1, by):
-        self.taps += [(self.state, (bx0, by)), (self.state, (bx1, by))]
-        self._check_zone((bx0, by))
-        self._check_zone((bx1, by))
-        if self.state != 'upgrade':
-            self.violations.append(f'drag on {self.state}')
-        self.drags += 1
-        self.offset = max(0, len(self.cards) - 5)
 
 
 def run(win, until=None, timeout=15.0, stop_twice=False, setup=None, vision=None, on_update=None, **cfg):
@@ -687,7 +673,7 @@ check('sell: Storage stays open (sold) -> Tap to close, no second Sell All',
       acts(win) == ['storage', 'sell_all', 'tap_close'] and win.sells == 1 and clean(win),
       f'{acts(win)} {win.violations}')
 
-win = FakeWindow(full=True, sell_delay=1.5)
+win = FakeWindow(full=True, sell_delay=forge.ANSWER_WAIT * 0.6)
 bot, logs = run(win, until=lambda w, b: b.sold == 1, timeout=10, upgrade=False)
 check('sell: slow server -> no second Sell All', win.sells == 1 and bot.sold == 1 and 'tap_close' not in acts(win)
       and clean(win), f'{acts(win)} {bot.result}')
@@ -735,34 +721,30 @@ win = FakeWindow(count=150, hide_count=lambda: int(time.time() / 0.6) % 2 == 0)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, sell_at=100, **ONLY_SELL)
 check('sell_at: count often covered -> no error, sells once', acts(win) == ['storage', 'sell_all'] and win.sells == 1
       and bot.sold == 1 and bot.outcome == 'stopped' and clean(win), f'{acts(win)} {bot.outcome} {bot.result}')
-frames_seen = [0]
 
 
-def flicker():
-    frames_seen[0] += 1
-    return frames_seen[0] <= 12 and frames_seen[0] % 2 == 0
+class HiddenCountWindow(FakeWindow):
+    looks_hidden = None
+
+    def cursor_on_game(self):
+        if self.looks_hidden is None and self.state == 'main':
+            self.looks_hidden = 3
+        return super().cursor_on_game()
+
+    def hide(self):
+        if not self.looks_hidden:
+            return False
+        self.looks_hidden -= 1
+        return True
 
 
-skips = []
-real_trace = ForgeBot.trace
-
-
-def count_trace(self, msg):
-    if msg.startswith('not clicking'):
-        skips.append(msg)
-    return real_trace(self, msg)
-
-
-ForgeBot.trace = count_trace
-try:
-    win = FakeWindow(count=150, hide_count=flicker)
-    bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, sell_at=100, **ONLY_SELL)
-finally:
-    ForgeBot.trace = real_trace
-check('sell_at: count covered on the check before the tap -> skipped quietly, then sells once',
-      skips and acts(win) == ['storage', 'sell_all'] and win.sells == 1 and bot.outcome == 'stopped'
-      and frames_seen[0] > 12 and sum('Storage has' in m for m in logs) == 1,
-      f'skips={len(skips)} {acts(win)} {bot.outcome} {frames_seen[0]} {logs}')
+win = HiddenCountWindow(count=150)
+win.hide_count = win.hide
+bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, sell_at=100, **ONLY_SELL)
+check('sell_at: count covered on the check before the tap -> looks again, then sells once',
+      traced(bot, 'screen right again after a look, clicking') and acts(win) == ['storage', 'sell_all'] and win.sells == 1
+      and bot.outcome == 'stopped' and win.looks_hidden == 0 and sum('Storage has' in m for m in logs) == 1,
+      f'{acts(win)} {bot.outcome} {win.looks_hidden} {logs}')
 win = FakeWindow(count=150, hide_count=lambda: True)
 bot, logs = run(win, timeout=1.5, sell_at=100, **ONLY_SELL)
 check('sell_at: count always covered -> no tap, no error', acts(win) == [] and bot.outcome == 'stopped',
@@ -777,19 +759,19 @@ cards = [(1, 2), (2, 1), (3, 0), (4, 1), (5, 0), (6, 0), (7, 1)]
 win = FakeWindow(cards=cards)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and not w.badge and b.upgrades >= 5, timeout=30)
 buys = [w for w in acts(win) if w.startswith('buy')]
-check('upgrade: buy every arrow, re-sort, scroll once, close',
-      bot.upgrades == 5 and sorted(buys) == ['buy 1', 'buy 1', 'buy 2', 'buy 4', 'buy 7'] and win.drags == 1
+check('upgrade: buy every arrow, re-sort, close; a card out of view comes in by itself',
+      bot.upgrades == 5 and sorted(buys) == ['buy 1', 'buy 1', 'buy 2', 'buy 4', 'buy 7']
       and acts(win)[0] == 'upgrade_btn' and acts(win)[-1] == 'close_upgrade' and not win.badge and clean(win),
-      f'{acts(win)} drags={win.drags} upgrades={bot.upgrades} {win.violations} {bot.result}')
+      f'{acts(win)} upgrades={bot.upgrades} {win.violations} {bot.result}')
 check('upgrade: no tap on a card without arrow', not any('without an arrow' in x for x in win.violations))
 
 win = FakeWindow(cards=[(1, 3), (2, 1)], ignore_price=True)
 bot, logs = run(win, timeout=25)
 buys = [w for w in acts(win) if w.startswith('buy')]
-check(f'upgrade: tap with no effect -> tapped again while the card is unchanged, stop after {forge.MAX_TAP_TRIES}',
-      bot.outcome == 'failed' and t('err_upgrade_no_change', n=forge.MAX_TAP_TRIES) in bot.result
-      and buys == ['buy 1'] * forge.MAX_TAP_TRIES and clean(win)
-      and traced(bot, f'upgrade card tap ignored, tapping again (try {forge.MAX_TAP_TRIES}/{forge.MAX_TAP_TRIES})'),
+check(f'upgrade: tap with no effect -> tapped again while the card is unchanged, stop after {forge.TAPS}',
+      bot.outcome == 'failed' and t('err_upgrade_no_change', n=forge.TAPS) in bot.result
+      and buys == ['buy 1'] * forge.TAPS and clean(win)
+      and traced(bot, f'upgrade card tap ignored, tapping again (try {forge.TAPS}/{forge.TAPS})'),
       f'{acts(win)} {bot.result}')
 win = FakeWindow(cards=[(1, 1)], drop_price_taps=2)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=25)
@@ -800,7 +782,7 @@ check('upgrade: buy tap ignored twice -> 3 taps, card bought once, no error',
 win = FakeWindow(cards=[(1, 0), (2, 0)], force_badge=True)
 bot, logs = run(win, timeout=2.5)
 check('upgrade: nothing buyable -> open once, close, cool down',
-      acts(win) == ['upgrade_btn', 'close_upgrade'] and win.drags == 1 and clean(win), f'{acts(win)} {bot.result}')
+      acts(win) == ['upgrade_btn', 'close_upgrade'] and clean(win), f'{acts(win)} {bot.result}')
 
 win = FakeWindow(cards=[(1, 1)], drop_upgrade_taps=1)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=15)
@@ -810,9 +792,9 @@ check('upgrade: first Upgrade tap ignored -> tap again, then buy',
 
 win = FakeWindow(cards=[(1, 1)], drop_upgrade_taps=99)
 bot, logs = run(win, timeout=25)
-check(f'upgrade: Upgrade tap always ignored -> {forge.MAX_TAP_TRIES} taps, then stop',
-      acts(win) == ['upgrade_btn'] * forge.MAX_TAP_TRIES and bot.outcome == 'failed'
-      and t('err_no_effect', what='Upgrade', n=forge.MAX_TAP_TRIES) in bot.result, f'{acts(win)} {bot.result}')
+check(f'upgrade: Upgrade tap always ignored -> {forge.TAPS} taps, then stop',
+      acts(win) == ['upgrade_btn'] * forge.TAPS and bot.outcome == 'failed'
+      and t('err_no_effect', what='Upgrade', n=forge.TAPS) in bot.result, f'{acts(win)} {bot.result}')
 
 STORAGE_RETAP = 'storage tap ignored, tapping again'
 win = FakeWindow(count=150, drop_storage_taps=1)
@@ -820,17 +802,17 @@ bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeo
 check('sell: first storage tap ignored -> tap again, Sell All once, logged once',
       acts(win) == ['storage', 'storage', 'sell_all'] and win.sells == 1 and bot.sold == 1 and clean(win)
       and bot.outcome == 'stopped' and sum('Storage has' in m for m in logs) == 1
-      and traced(bot, f'{STORAGE_RETAP} (try 2/{forge.MAX_TAP_TRIES})'), f'{acts(win)} {bot.result} {logs}')
-win = FakeWindow(full=True, drop_storage_taps=3)
+      and traced(bot, f'{STORAGE_RETAP} (try 2/{forge.TAPS})'), f'{acts(win)} {bot.result} {logs}')
+win = FakeWindow(full=True, drop_storage_taps=2)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=20, **ONLY_SELL)
-check('sell: storage tap ignored 3 times -> 4 taps, Sell All once, no error',
-      acts(win) == ['storage'] * 4 + ['sell_all'] and bot.sold == 1 and bot.outcome == 'stopped' and clean(win),
+check('sell: storage tap ignored twice -> 3 taps, Sell All once, no error',
+      acts(win) == ['storage'] * 3 + ['sell_all'] and bot.sold == 1 and bot.outcome == 'stopped' and clean(win),
       f'{acts(win)} {bot.result}')
 win = FakeWindow(full=True, drop_storage_taps=99)
 bot, logs = run(win, timeout=25, **ONLY_SELL)
-check(f'sell: storage tap always ignored -> {forge.MAX_TAP_TRIES} taps, then stop (no effect)',
-      acts(win) == ['storage'] * forge.MAX_TAP_TRIES and bot.outcome == 'failed'
-      and t('err_no_effect', what=t('what_storage'), n=forge.MAX_TAP_TRIES) in bot.result
+check(f'sell: storage tap always ignored -> {forge.TAPS} taps, then stop (no effect)',
+      acts(win) == ['storage'] * forge.TAPS and bot.outcome == 'failed'
+      and t('err_no_effect', what=t('what_storage'), n=forge.TAPS) in bot.result
       and bot.sold == 0, f'{acts(win)} {bot.result}')
 for name, change in (('lower', lambda w: setattr(w, 'count', 50)),
                      ('covered', lambda w: setattr(w, 'hide_count', lambda: True))):
@@ -849,8 +831,7 @@ check('sell: storage tap ignored, Level Up shows -> no second tap, close it, ope
 win = FakeWindow(full=True, drop_storage_taps=1)
 bot, logs = run(win, until=lambda w, b: acts(w) == ['storage'], timeout=15, **ONLY_SELL)
 check('sell: Stop while the ignored storage tap is waited for -> no second tap, no error',
-      acts(win) == ['storage'] and bot.outcome == 'stopped' and bot.sold == 0
-      and traced(bot, 'storage did not open and Stop was pressed: not tapping again'), f'{acts(win)} {bot.result}')
+      acts(win) == ['storage'] and bot.outcome == 'stopped' and bot.sold == 0, f'{acts(win)} {bot.result}')
 _trace = ForgeBot.trace
 win = FakeWindow(full=True, drop_storage_taps=1)
 
@@ -871,52 +852,39 @@ check('sell: Storage opens late, right at the second tap check -> no second tap,
       f'{acts(win)} {bot.result}')
 
 SELL_RETAP = 'Sell All tap ignored, tapping again'
-SELLS_MAX = ['storage'] + ['sell_all'] * forge.MAX_TAP_TRIES + ['tap_close']
+SELLS_MAX = ['storage'] + ['sell_all'] * forge.TAPS
 win = FakeWindow(full=True, drop_sell_taps=1)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
 check('sell: first Sell All press ignored -> press again, sold',
       acts(win) == ['storage', 'sell_all', 'sell_all'] and win.sells == 1 and bot.sold == 1 and clean(win)
-      and traced(bot, f'{SELL_RETAP} (try 2/{forge.MAX_TAP_TRIES})'), f'{acts(win)} {win.violations} {bot.result}')
-win = FakeWindow(full=True, drop_sell_taps=3)
+      and traced(bot, f'{SELL_RETAP} (try 2/{forge.TAPS})'), f'{acts(win)} {win.violations} {bot.result}')
+win = FakeWindow(full=True, drop_sell_taps=2)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=20, **ONLY_SELL)
-check('sell: Sell All ignored 3 times -> 4 presses, sold once, no error',
-      acts(win) == ['storage'] + ['sell_all'] * 4 and win.sells == 1 and bot.sold == 1 and bot.outcome == 'stopped'
+check('sell: Sell All ignored twice -> 3 presses, sold once, no error',
+      acts(win) == ['storage'] + ['sell_all'] * 3 and win.sells == 1 and bot.sold == 1 and bot.outcome == 'stopped'
       and clean(win), f'{acts(win)} {win.violations} {bot.result}')
 win = FakeWindow(count=150, drop_sell_taps=99)
 bot, logs = run(win, timeout=25, sell_at=100, **ONLY_SELL)
-check(f'sell: Sell All always ignored -> {forge.MAX_TAP_TRIES} presses, close Storage, stop (count not lower)',
-      acts(win) == SELLS_MAX and win.sell_presses == forge.MAX_TAP_TRIES and bot.sold == 0
-      and bot.outcome == 'failed' and t('err_sell_not_less', n=150) in bot.result and clean(win),
+check(f'sell: Sell All always ignored -> {forge.TAPS} presses, then stop (no effect)',
+      acts(win) == SELLS_MAX and win.sell_presses == forge.TAPS and bot.sold == 0
+      and bot.outcome == 'failed' and t('err_no_effect', what='Sell All', n=forge.TAPS) in bot.result and clean(win),
       f'{acts(win)} {win.violations} {bot.result}')
-win = FakeWindow(full=True, drop_sell_taps=99)
-bot, logs = run(win, timeout=25, **ONLY_SELL)
-check(f'sell: Sell All always ignored (Full) -> stop with "still full", {forge.MAX_TAP_TRIES} presses',
-      acts(win) == SELLS_MAX and win.sell_presses == forge.MAX_TAP_TRIES
-      and bot.outcome == 'failed' and t('err_sell_failed') in bot.result and clean(win),
-      f'{acts(win)} {win.violations} {bot.result}')
-for name, kw in (('slow server', dict(sell_delay=1.5)), ('stays open', dict(sell_stays=True))):
+for name, kw in (('slow server', dict(sell_delay=forge.ANSWER_WAIT * 0.6)), ('stays open', dict(sell_stays=True))):
     win = FakeWindow(full=True, **kw)
     bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
     check(f'sell: Sell All took effect ({name}) -> no second press',
           win.sell_presses == 1 and bot.sold == 1 and clean(win)
           and not traced(bot, SELL_RETAP), f'{acts(win)} {bot.result}')
-win = FakeWindow(full=True, sell_ack_delay=forge.SELL_ALL_WAIT * 0.5)
+win = FakeWindow(full=True, sell_ack_delay=forge.ANSWER_WAIT * 0.5)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
-check('sell: Sell All taken, screen unchanged < SELL_ALL_WAIT -> no second press',
+check('sell: Sell All taken, screen unchanged < ANSWER_WAIT -> no second press',
       acts(win) == ['storage', 'sell_all'] and win.sell_presses == 1 and bot.sold == 1 and clean(win),
       f'{acts(win)} {win.violations} {bot.result}')
-win = FakeWindow(full=True, sell_ack_delay=forge.SELL_ALL_WAIT * 2)
+win = FakeWindow(full=True, sell_ack_delay=forge.ANSWER_WAIT * 1.5)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
-check('sell: Sell All taken, screen unchanged > SELL_ALL_WAIT -> second press (known limit)',
+check('sell: Sell All taken, screen unchanged > ANSWER_WAIT -> second press (known limit)',
       acts(win) == ['storage', 'sell_all', 'sell_all'] and win.sell_presses == 2 and win.sells == 1 and bot.sold == 1
       and win.violations == ['Sell All pressed again after the sale'], f'{acts(win)} {win.violations} {bot.result}')
-win = FakeWindow(full=True, drop_sell_taps=99)
-bot, logs = run(win, timeout=25, **ONLY_SELL)
-names = acts(win)
-gap = (win.times[len(names) - 1 - names[::-1].index('tap_close')]
-       - win.times[len(names) - 1 - names[::-1].index('sell_all')]) if 'tap_close' in names else -1
-check('sell: forge waited for SELL_TIMEOUT from the last Sell All press',
-      forge.SELL_TIMEOUT <= gap < forge.SELL_TIMEOUT + 1.0, f'{names} gap={gap:.2f}')
 
 win = FakeWindow(cards=[(1, 2), (2, 1), (3, 0)], blink=True)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and not w.badge and b.upgrades >= 3, timeout=40)
@@ -977,17 +945,17 @@ for fever in ('0', 'active'):
 
 win = FakeWindow(fever='100', ignore_fever=True)
 bot, logs = run(win, timeout=25, upgrade=False)
-check(f'fever: no effect -> {forge.MAX_TAP_TRIES} taps, then stop', acts(win) == ['fever'] * forge.MAX_TAP_TRIES
+check(f'fever: no effect -> {forge.TAPS} taps, then stop', acts(win) == ['fever'] * forge.TAPS
       and bot.outcome == 'failed' and bot.fevers == 0
-      and t('err_fever_no_effect', n=forge.MAX_TAP_TRIES) in bot.result, f'{acts(win)} {bot.result}')
+      and t('err_fever_no_effect', n=forge.TAPS) in bot.result, f'{acts(win)} {bot.result}')
 
 win = FakeWindow(fever='100', drop_fever_taps=1)
 bot, logs = run(win, until=lambda w, b: b.fevers == 1, timeout=12, upgrade=False)
 check('fever: first tap ignored -> tap again, counted once', acts(win) == ['fever', 'fever'] and bot.fevers == 1
       and win.fever == 'active' and clean(win), f'{acts(win)} {bot.result}')
-win = FakeWindow(fever='100', drop_fever_taps=3)
+win = FakeWindow(fever='100', drop_fever_taps=2)
 bot, logs = run(win, until=lambda w, b: b.fevers == 1, timeout=20, upgrade=False)
-check('fever: tap ignored 3 times -> 4 taps, counted once, no error', acts(win) == ['fever'] * 4 and bot.fevers == 1
+check('fever: tap ignored twice -> 3 taps, counted once, no error', acts(win) == ['fever'] * 3 and bot.fevers == 1
       and win.fever == 'active' and bot.outcome == 'stopped' and clean(win), f'{acts(win)} {bot.result}')
 
 win = FakeWindow(fever='100', tired_for=2.0)
@@ -1001,7 +969,7 @@ bot, logs = run(win, until=lambda w, b: b.fevers == 1, timeout=20, upgrade=False
 gaps = [b - a for a, b in zip(win.times, win.times[1:])]
 check('fever: ring drains as the tap lands -> no stop, tap again once rested',
       acts(win) == ['fever', 'fever', 'fever'] and bot.fevers == 1 and win.fever == 'active' and bot.outcome == 'stopped'
-      and all(g >= forge.FEVER_CONFIRM for g in gaps) and clean(win), f'{acts(win)} {gaps} {win.violations} {bot.result}')
+      and all(g >= forge.ANSWER_WAIT for g in gaps) and clean(win), f'{acts(win)} {gaps} {win.violations} {bot.result}')
 
 for drain in (1.5, 3.0):
     win = FakeWindow(fever='100', drain_on_fever_tap=9, drain_for=drain)
@@ -1129,14 +1097,14 @@ bot, logs = run(win, until=lambda w, b: w.state == 'main' and acts(w), timeout=1
 gaps = [b - a for a, b in zip(win.times, win.times[1:])]
 check('result popup: Back ignored twice -> 3 taps, no error, loss counted once',
       acts(win) == ['back'] * 3 and bot.challenge_fails == 1 and bot.outcome == 'stopped' and clean(win)
-      and all(g >= forge.RESULT_RETRY_WAIT for g in gaps)
-      and traced(bot, f'Back tap ignored, tapping again (try 3/{forge.MAX_TAP_TRIES})'), f'{acts(win)} {gaps} {bot.result}')
+      and all(g >= forge.ANSWER_WAIT for g in gaps)
+      and traced(bot, f'Back tap ignored, tapping again (try 3/{forge.TAPS})'), f'{acts(win)} {gaps} {bot.result}')
 for result, tap, what in (('failed', 'back', 'Back'), ('success', 'confirm', 'Confirm')):
     win = FakeWindow(state=f'challenge_{result}', dots=4, drop_result_taps=99)
     bot, logs = run(win, timeout=20, upgrade=False, challenge=False)
-    check(f'result popup: {what} always ignored -> {forge.MAX_TAP_TRIES} taps, then stop with n={forge.MAX_TAP_TRIES}',
-          acts(win) == [tap] * forge.MAX_TAP_TRIES and bot.outcome == 'failed' and bot.challenges == 0
-          and bot.challenge_fails == 0 and t('err_no_effect', what=what, n=forge.MAX_TAP_TRIES) in bot.result
+    check(f'result popup: {what} always ignored -> {forge.TAPS} taps, then stop with n={forge.TAPS}',
+          acts(win) == [tap] * forge.TAPS and bot.outcome == 'failed' and bot.challenges == 0
+          and bot.challenge_fails == 0 and t('err_no_effect', what=what, n=forge.TAPS) in bot.result
           and clean(win), f'{acts(win)} {bot.result}')
 win = FakeWindow(state='challenge_failed', dots=4, drop_result_taps=1,
                  on_result_drop=lambda w: setattr(w, 'state', 'levelup'))
@@ -1198,9 +1166,9 @@ check('look again: known popup replaces the forge right before the first tap -> 
 win = LookWindow('unknown', None)
 t0 = time.time()
 bot, logs = run(win, timeout=10, **ONLY_SELL)
-check('look again: unknown popup stays past LOOK_AGAIN -> no tap, stop (screen changed)',
-      acts(win) == [] and bot.outcome == 'failed' and t('err_screen_changed', what=t('what_storage')) in bot.result
-      and time.time() - t0 >= forge.LOOK_AGAIN, f'{acts(win)} {bot.result}')
+check('look again: unknown popup stays -> no tap, stop after COVERED_WAIT (unknown popup)',
+      acts(win) == [] and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result
+      and time.time() - t0 >= forge.COVERED_WAIT, f'{acts(win)} {bot.result}')
 
 for lit in (False, 'mid'):
     win = FakeWindow(dots=4, lit=lit)
@@ -1234,7 +1202,16 @@ check('error -> recent screenshots saved', len(jpgs) >= 2 and any(folder in m fo
 win = FakeWindow()
 threading.Timer(0.6, lambda: setattr(win, 'state', 'connection')).start()
 bot, logs = run(win, timeout=10)
-check('connection error -> stop at once, no tap', acts(win) == [] and t('err_connection') in bot.result, bot.result)
+taps = forge.CONNECTION_WAIT / forge.ANSWER_WAIT
+check('connection lost for good -> the message is tapped at once and again, then stop',
+      acts(win) == ['reconnect'] * len(acts(win)) and taps <= len(acts(win)) <= taps + 1 and clean(win)
+      and t('err_connection') in bot.result and logged(logs, t('log_connection_lost')), f'{acts(win)} {bot.result}')
+win = FakeWindow(state='connection', full=True)
+win.after_reconnect, win.state = 'main', 'main'
+threading.Timer(0.1, lambda: setattr(win, 'state', 'connection')).start()
+bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, **ONLY_SELL)
+check('connection lost, back after one tap -> goes on and sells', acts(win).count('reconnect') == 1 and bot.sold == 1
+      and bot.outcome == 'stopped' and clean(win) and logged(logs, t('log_reconnected')), f'{acts(win)} {bot.result}')
 
 for state in ('crafting', 'levelup', 'request'):
     win = FakeWindow(state=state)
@@ -1313,9 +1290,9 @@ check('mission off: glowing card not tapped', acts(win) == [], str(acts(win)))
 
 win = FakeWindow(missions=(0,), ignore_mission=True)
 bot, logs = run(win, timeout=15)
-check(f'mission tap with no effect -> {forge.MAX_TAP_TRIES} taps, then stop',
-      acts(win) == ['mission'] * forge.MAX_TAP_TRIES and bot.outcome == 'failed'
-      and t('err_no_effect', what=t('what_mission'), n=forge.MAX_TAP_TRIES) in bot.result and bot.missions == 0,
+check(f'mission tap with no effect -> {forge.TAPS} taps, then stop',
+      acts(win) == ['mission'] * forge.TAPS and bot.outcome == 'failed'
+      and t('err_no_effect', what=t('what_mission'), n=forge.TAPS) in bot.result and bot.missions == 0,
       f'{acts(win)} {bot.result}')
 win = FakeWindow(missions=(0, 60), drop_mission_taps=2)
 bot, logs = run(win, until=lambda w, b: b.missions == 1, timeout=15)
@@ -1377,7 +1354,7 @@ check('request day: claim, leftmost card then "Complete" -> day stored + saved, 
       'not reopened the same day although the button keeps its dot',
       acts(win) == ['request_btn', 'request_card', 'tap_close'] and bot.requests == 1
       and bot.cfg.request_day == DAY_GLOBAL == 'Global|2026-12-12' and saved().get('request_day') == DAY_GLOBAL
-      and len([m for m in logs if DONE_TODAY in m]) == 1 and not logged(logs, t('log_request_none'))
+      and len([m for m in logs if DONE_TODAY in m]) == 1 and not logged(logs, NOTHING_TO_CLAIM)
       and clean(win), f'{acts(win)} {bot.cfg.request_day} {logs}')
 win = FakeWindow(request=True, request_dots=PC_DOTS)
 logs = []
@@ -1452,7 +1429,7 @@ bot, logs = run(win, timeout=4.0)
 check('request day: daily reset while the popup is open -> no day stored (the "Complete" stamps were yesterday\'s), '
       'button dot still on -> cooldown, opened once only',
       acts(win) == ['request_btn', 'tap_close'] and CLOCK[0].day == 13 and bot.cfg.request_day == ''
-      and bot.cooling('request') and not logged(logs, t('log_request_none')), f'{acts(win)} {bot.cfg.request_day} {logs}')
+      and bot.cooling('request') and not logged(logs, NOTHING_TO_CLAIM), f'{acts(win)} {bot.cfg.request_day} {logs}')
 forge.utc_now = REAL_UTC_NOW
 
 
@@ -1472,7 +1449,7 @@ win = FakeWindow(request=True)
 bot, logs = run(win, timeout=2.5)
 cool_left = bot._cool.get('request', 0) - time.time()
 check('request: nothing to claim -> close, no card tap, not reopened within the cooldown',
-      acts(win) == ['request_btn', 'tap_close'] and bot.requests == 0 and logged(logs, t('log_request_none'))
+      acts(win) == ['request_btn', 'tap_close'] and bot.requests == 0 and logged(logs, NOTHING_TO_CLAIM)
       and cool_left > forge.REQUEST_COOLDOWN - 10 and bot.outcome == 'stopped' and clean(win) and no_day_mark(bot),
       f'{acts(win)} cool {cool_left:.0f}s {bot.result} {bot.cfg.request_day}')
 
@@ -1501,7 +1478,7 @@ bot, logs = run(win, timeout=3.0)
 check('request: nothing to claim and leftmost card "Complete" -> close, day stored, "done for today" once, no card tap',
       acts(win) == ['request_btn', 'tap_close'] and bot.requests == 0
       and bot.cfg.request_day == saved().get('request_day') == forge.game_day('Global')[0]
-      and not logged(logs, t('log_request_none'))
+      and not logged(logs, NOTHING_TO_CLAIM)
       and len([m for m in logs if DONE_NOW in m]) == 1 and clean(win), f'{acts(win)} {bot.cfg.request_day} {logs}')
 fresh_settings()
 win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=('flicker',))
@@ -1513,7 +1490,7 @@ fresh_settings()
 win = FakeWindow(request=True, request_complete='flicker')
 bot, logs = run(win, timeout=6.0)
 check('request: nothing to claim, "Complete" read not steady -> no day mark, "nothing to claim" + cooldown',
-      acts(win) == ['request_btn', 'tap_close'] and logged(logs, t('log_request_none')) and bot.cooling('request')
+      acts(win) == ['request_btn', 'tap_close'] and logged(logs, NOTHING_TO_CLAIM) and bot.cooling('request')
       and no_day_mark(bot) and clean(win), f'{acts(win)} {bot.cfg.request_day} {logs}')
 fresh_settings()
 win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=('first',))
@@ -1537,13 +1514,13 @@ check('request: popup already open under the reward banner at the start -> waits
       acts(win) == ['tap_close'] and not win.banner_taps and win.state == 'main' and bot.outcome == 'stopped'
       and not logged(logs, UNKNOWN_POPUP) and clean(win),
       f'{acts(win)} banner_taps={win.banner_taps} {bot.outcome} {bot.result}')
-saved_wait = getattr(forge, 'REQUEST_BANNER_WAIT', None)
-forge.REQUEST_BANNER_WAIT = 1.5
+saved_wait = forge.COVERED_WAIT
+forge.COVERED_WAIT = 1.5
 try:
     fresh_settings()
     win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=(True,), banner_for=30.0)
     bot, logs = run(win, timeout=10)
-    check('request: reward banner stays longer than REQUEST_BANNER_WAIT -> stop (unknown popup), no tap through it',
+    check('request: reward banner stays longer than COVERED_WAIT -> stop (unknown popup), no tap through it',
           acts(win) == ['request_btn', 'request_card'] and not win.banner_taps and bot.outcome == 'failed'
           and UNKNOWN_POPUP in (bot.result or '') and clean(win),
           f'{acts(win)} banner_taps={win.banner_taps} {bot.outcome} {bot.result}')
@@ -1553,10 +1530,7 @@ try:
           not win.taps and bot.outcome == 'failed' and UNKNOWN_POPUP in (bot.result or ''),
           f'{acts(win)} {bot.outcome} {bot.result}')
 finally:
-    if saved_wait is None:
-        del forge.REQUEST_BANNER_WAIT
-    else:
-        forge.REQUEST_BANNER_WAIT = saved_wait
+    forge.COVERED_WAIT = saved_wait
 
 
 class CoolLog(dict):
@@ -1602,13 +1576,13 @@ check('request: button dot stays, nothing to claim each time -> waits 0.5 / 1.0 
       and acts(win).count('tap_close') == acts(win).count('request_btn') >= 4
       and bot.requests == 0 and no_day_mark(bot) and clean(win), f'{bot._cool.waits} {acts(win)} {bot.result}')
 
-REQUEST_CARDS_MAX = ['request_btn'] + ['request_card'] * forge.MAX_TAP_TRIES
+REQUEST_CARDS_MAX = ['request_btn'] + ['request_card'] * forge.TAPS
 fresh_settings()
 win = FakeWindow(request=True, request_dots=PC_DOTS, ignore_request=True)
 bot, logs = run(win, timeout=15.0)
-check(f'request: no change after the card tap -> {forge.MAX_TAP_TRIES} card taps, then stop, no day mark',
+check(f'request: no change after the card tap -> {forge.TAPS} card taps, then stop, no day mark',
       acts(win) == REQUEST_CARDS_MAX and bot.requests == 0 and bot.outcome == 'failed'
-      and t('err_no_effect', what=t('what_request_card'), n=forge.MAX_TAP_TRIES) in bot.result
+      and t('err_no_effect', what=t('what_request_card'), n=forge.TAPS) in bot.result
       and clean(win) and no_day_mark(bot), f'{acts(win)} {bot.result} {bot.cfg.request_day}')
 fresh_settings()
 win = FakeWindow(request=True, request_dots=PC_DOTS, drop_request_taps=1)
@@ -1704,7 +1678,7 @@ win = MoveWindow(20, request=True, request_dots=PC_DOTS)
 bot, logs = run(win, timeout=2.5)
 check('request: card dots moved just before the card tap -> no card tap, no "nothing to claim" log, close, cooldown',
       acts(win) == ['request_btn', 'tap_close'] and bot.requests == 0 and bot.cooling('request')
-      and not logged(logs, t('log_request_none')) and bot.outcome == 'stopped' and clean(win) and no_day_mark(bot),
+      and not logged(logs, NOTHING_TO_CLAIM) and bot.outcome == 'stopped' and clean(win) and no_day_mark(bot),
       f'{acts(win)} {logs} {bot.result}')
 
 
@@ -1824,12 +1798,17 @@ bot, logs = run(win, timeout=10, upgrade=False)
 check('dialog over Storage after Sell All -> stop, no Tap to close', acts(win) == ['storage', 'sell_all']
       and bot.outcome == 'failed' and bot.sold == 0, f'{acts(win)} {bot.result}')
 
-win = FakeWindow(dots=4, lit=True, challenge_result='unknown_tc', after_challenge=60)
-t0 = time.time()
-bot, logs = run(win, timeout=10, upgrade=False)
-check('unknown popup after Challenge -> stop before the grace ends', acts(win) == ['challenge_label', 'challenge_btn']
-      and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result
-      and time.time() - t0 < forge.CHALLENGE_WAIT + 1.5, f'{acts(win)} {bot.result} {time.time() - t0:.1f}s')
+saved_wait = forge.CHALLENGE_WAIT
+forge.CHALLENGE_WAIT = 2 * forge.COVERED_WAIT + 2.0
+try:
+    win = FakeWindow(dots=4, lit=True, challenge_result='unknown_tc', after_challenge=60)
+    t0 = time.time()
+    bot, logs = run(win, timeout=15, upgrade=False)
+    check('unknown popup after Challenge -> stop before the grace ends', acts(win) == ['challenge_label', 'challenge_btn']
+          and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result
+          and time.time() - t0 < forge.CHALLENGE_WAIT, f'{acts(win)} {bot.result} {time.time() - t0:.1f}s')
+finally:
+    forge.CHALLENGE_WAIT = saved_wait
 
 win = FakeWindow(cards=[(1, 1)], popup_on={'upgrade_btn': ('levelup', 0)})
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=15)
@@ -1961,15 +1940,11 @@ else:
             else:
                 self._stray(p)
 
-        def drag_h(self, bx0, bx1, by):
-            self.taps += [(self.step, (bx0, by)), (self.step, (bx1, by))]
-            self.drags += 1
-
     win = RealWindow()
     bot, logs = run(win, until=lambda w, b: w.step == 'u07', timeout=30)
     check('calib frames: sell, buy 2 upgrades, close', acts(win) == ['storage', 'sell_all', 'upgrade_btn', 'buy', 'buy',
                                                                       'close_upgrade']
-          and bot.sold == 1 and bot.upgrades == 2 and win.drags == 1 and clean(win), f'{acts(win)} {bot.result}')
+          and bot.sold == 1 and bot.upgrades == 2 and clean(win), f'{acts(win)} {bot.result}')
 
     same_place = F['u11'].copy()
     same_place[455:487, 41:138] = F['u11'][455:487, 210:307]
@@ -2006,11 +1981,11 @@ prepared = []
 win.prepare = lambda: prepared.append(1) or {'capture': 'MuMu', 'capture_ms': 12, 'touch': 'MaaTouch'}
 win.cursor_on_game = lambda: (next(moving) % 900, 300)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and not w.badge and b.upgrades >= 5, timeout=30)
-check('emulator: prepare once, methods logged, real mouse ignored, upgrades with one drag_h',
+check('emulator: prepare once, methods logged, real mouse ignored, all upgrades bought',
       prepared == [1] and logged(logs, t('log_emu_methods', capture='MuMu', ms=12, touch='MaaTouch'))
-      and callable(getattr(win, 'on_fallback', None)) and bot.upgrades == 5 and win.drags == 1
+      and callable(getattr(win, 'on_fallback', None)) and bot.upgrades == 5
       and t('err_pointer') not in (bot.result or '') and bot.outcome == 'stopped' and clean(win),
-      f'prepare={prepared} drags={win.drags} upgrades={bot.upgrades} {bot.result} {logs[:2]}')
+      f'prepare={prepared} upgrades={bot.upgrades} {bot.result} {logs[:2]}')
 restored = []
 
 
@@ -2126,13 +2101,13 @@ try:
     bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
     check('L5 Retry ignored twice -> 3 taps, win, loss counted once',
           acts(win).count('retry') == 3 and bot.challenges == 1 and bot.challenge_fails == 2 and clean(win)
-          and traced(bot, f'Retry tap ignored, tapping again (try 3/{forge.MAX_TAP_TRIES})'),
+          and traced(bot, f'Retry tap ignored, tapping again (try 3/{forge.TAPS})'),
           f'{acts(win)} {win.violations} {bot.result}')
     win = FakeWindow(drop_retry_taps=99, **LOST2)
     bot, logs = run(win, timeout=30)
-    check(f'L5 Retry always ignored -> {forge.MAX_TAP_TRIES} taps, err_no_effect',
-          acts(win).count('retry') == forge.MAX_TAP_TRIES and bot.outcome == 'failed' and bot.challenge_fails == 1
-          and t('err_no_effect', what='Retry', n=forge.MAX_TAP_TRIES) in bot.result, f'{acts(win)} {bot.result}')
+    check(f'L5 Retry always ignored -> {forge.TAPS} taps, err_no_effect',
+          acts(win).count('retry') == forge.TAPS and bot.outcome == 'failed' and bot.challenge_fails == 1
+          and t('err_no_effect', what='Retry', n=forge.TAPS) in bot.result, f'{acts(win)} {bot.result}')
     for name, to in (('battle seen, then forge screen', 'run_main'), ('forge screen, no battle', 'main')):
         win = FakeWindow(retry_to=to, **dict(LOST2, run_for=0.8))
         bot, logs = run(win, timeout=30)
@@ -2316,16 +2291,10 @@ def _poll(adb, capture_ms, use_settle=False):
     bot.win = _Win()
     frame = np.zeros((40, 40, 3), np.uint8)
 
-    def grab(timeout=15.0):
+    def look():
         clock.now += capture_ms / 1000.0
         return frame
-    bot.grab = grab
-
-    class _Vision:
-        @staticmethod
-        def screen(img):
-            return 'main'
-    bot.vision = _Vision()
+    bot.look, bot.see = look, lambda im: 'main'
     real_time = forge.time
     forge.time = clock
     try:

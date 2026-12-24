@@ -51,7 +51,7 @@ object ErrorReports {
     private fun record(ctx: Context, tool: Tool?, error: Throwable): Boolean =
         client(ctx).record(FeedbackCore.toolName(tool?.key.orEmpty()), error)
 
-    private class PrefsValues(private val ctx: Context) : SavedValues {
+    internal class PrefsValues(private val ctx: Context) : SavedValues {
         override fun read(key: String): Any? = Prefs.sp(ctx).all[key]
 
         override fun write(changes: Map<String, Any?>) = Prefs.sp(ctx).edit(commit = true) {

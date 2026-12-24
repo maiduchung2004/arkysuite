@@ -31,6 +31,7 @@ data class Scene(
     val confirm: Boolean = false,
     val free: Boolean = false,
     val names: Boolean = true,
+    val team: Int = 100,
     val heroes: List<Pair<Int, Int>> = emptyList(),
     val goodTopic: Boolean = false,
     val after: Scene? = null,
@@ -105,7 +106,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
     var panel: IntRect? = null
     var staleGate = false
     var tapResults = ArrayDeque<TapResult>()
-    var tapFate: (() -> TapFate)? = null
+    var tapFate: ((SentTap) -> TapFate)? = null
     var onTap: ((SentTap) -> Unit)? = null
     var onSleep: (() -> Unit)? = null
     var onGrab: (() -> Unit)? = null
@@ -142,8 +143,11 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
         private set
 
     val elapsed: Long get() = clock.t - startedAt
+    private var sleptAway = 0L
 
     fun show(scene: Scene, vararg next: Pair<Long, Scene>) = play(listOf(0L to scene) + next)
+
+    fun answerLate(shown: Scene, ms: Long) = play(listOf(0L to shown, ms to scene) + queue)
 
     private fun play(scenes: List<Pair<Long, Scene>>) {
         queue = ArrayDeque(scenes)
@@ -183,7 +187,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
     fun traces(text: String) = logs.count { it.level == Level.TRACE && text in it.args.first() }
 
     private fun guard() {
-        if (elapsed > LIMIT) throw AssertionError("the run is still going after an hour, on ${scene.screen}")
+        if (elapsed - sleptAway > LIMIT) throw AssertionError("the run is still going after an hour in the game, on ${scene.screen}")
     }
 
     private class Frame(baseW: Int, val scene: Scene) : Img(baseW, 1, 1, ByteArray(baseW))
@@ -477,6 +481,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
         override fun retryFree(img: Img) = img.scene().screen == LabyrinthScreen.DEFEAT && img.scene().free
         override fun retryPopFree(img: Img) = img.scene().screen == LabyrinthScreen.RETRY_POPUP && img.scene().free
         override fun leaveOk(img: Img) = img.scene().screen == LabyrinthScreen.DEFEAT && img.scene().leave
+        override fun teamPower(img: Img) = ShortArray(16) { img.scene().team.toShort() }
         override fun smallGray(img: Img) =
             ShortArray(16) { if (img.scene().moving) (img.scene().number % 2 * 200).toShort() else 10 }
 
@@ -505,7 +510,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
                 if (!onTop()) forbidden.add("tap while the game is not in front")
                 if (fingerDown()) forbidden.add("tap while the finger is on the screen")
                 val sent = SentTap(x.toDouble(), y.toDouble(), lastShown(), clock.t, durationMs, picture, pictureAt)
-                val fate = tapFate?.invoke() ?: TapFate.LANDS
+                val fate = tapFate?.invoke(sent) ?: TapFate.LANDS
                 val result = tapResults.removeFirstOrNull() ?: fate.result
                 if (result == TapResult.NOT_SENT) {
                     refused.add(sent)
@@ -540,6 +545,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
         clock = clock,
         sleeper = object : Sleeper {
             override fun sleep(ms: Long) {
+                if (!onTop()) sleptAway += ms
                 clock.t += ms
                 guard()
                 onSleep?.invoke()

@@ -44,6 +44,7 @@ class ReportRuns(
         fun choose(
             history: List<Map<String, String>>,
             lastError: RunEnd?,
+            lastNumberErrors: RunEnd?,
             startedId: String?,
             nowMs: Long,
             zone: ZoneId,
@@ -55,9 +56,9 @@ class ReportRuns(
                 val minutes = row["minutes"]?.toDoubleOrNull() ?: 0.0
                 ends[id] = RunEnd(id, row["stop_reason"].orEmpty(), started + (minutes * 60_000).toLong())
             }
-            lastError?.takeIf { startMs(it.id, zone) != null }?.let { ends[it.id] = it }
+            for (end in listOfNotNull(lastNumberErrors, lastError)) if (startMs(end.id, zone) != null) ends[end.id] = end
             val ids = (ends.keys + listOfNotNull(startedId?.takeIf { startMs(it, zone) != null })).sortedDescending()
-            val error = ends.values.filter { it.isError && nowMs - it.endedMs <= ERROR_RUN_MAX_AGE_MS }.maxByOrNull { it.id }
+            val error = ends.values.filter { (it.isError || it.id == lastNumberErrors?.id) && nowMs - it.endedMs <= ERROR_RUN_MAX_AGE_MS }.maxByOrNull { it.id }
             val reported = error?.id ?: ids.firstOrNull()
             return ReportRuns(reported, ids.firstOrNull(), (ids.take(NEWEST_RUNS) + listOfNotNull(reported)).distinct(), ends)
         }

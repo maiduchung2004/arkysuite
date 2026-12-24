@@ -25,6 +25,11 @@ CUT_THRESHOLD = 120
 GLYPH_MIN_SCORE = 0.70
 GLYPH_MARGIN = 0.04
 GLYPH_PAD = 1
+DIGIT_MIN_HEIGHT = 9
+HALF_PIXEL_VIEWS = ((1, 0), (0, 1), (1, 1))
+VIEWS_THAT_AGREE = 2
+JOINED_MIN_WIDTH = 10
+DIGIT_MIN_WIDTH = 4
 NUMBER_RE = re.compile(r'^\d{1,3}(,\d{3})*$')
 
 
@@ -36,13 +41,30 @@ MAX_START = 9
 def is_digit(w, h, a):
     """Một vùng sáng liền (rộng w, cao h, a điểm ảnh) có cỡ của một chữ số. Dùng chung cho k-NN (segment_ex) và ảnh
     mẫu (glyph_boxes) để hai bên luôn cắt chữ số giống nhau."""
-    return 9 <= h <= 20 and w <= 13 and a >= 8
+    return DIGIT_MIN_HEIGHT <= h <= 20 and w <= 13 and a >= 8
 
 
-def segment_ex(img, box):
+def split_joined(gray, x, y, w, h):
+    """[(x, y, w, h)] các chữ số của một vùng sáng rộng do hai hay ba chữ số dính nhau: cắt ở cột ít sáng nhất."""
+    if w < JOINED_MIN_WIDTH:
+        return [(x, y, w, h)]
+    ink = gray[y:y + h, x:x + w].astype(np.int64).sum(axis=0)
+    inner = ink[DIGIT_MIN_WIDTH:w - DIGIT_MIN_WIDTH]
+    cut = DIGIT_MIN_WIDTH + int(inner.argmin())
+    out = []
+    for a, b in ((x, x + cut), (x + cut, x + w)):
+        rows = np.flatnonzero((gray[y:y + h, a:b] > WHITE_THRESHOLD).any(axis=1))
+        cols = np.flatnonzero((gray[y:y + h, a:b] > WHITE_THRESHOLD).any(axis=0))
+        if len(rows):
+            top, left = y + int(rows[0]), a + int(cols[0])
+            out += split_joined(gray, left, top, int(cols[-1] - cols[0]) + 1, int(rows[-1] - rows[0]) + 1)
+    return out
+
+
+def segment_ex(img, box, joined=False):
     """Tách con số đầu tiên (tính từ trái) trong vùng `box`.
     Trả về (tokens, (x_trái, x_phải) theo tọa độ ảnh) hoặc ([], None) nếu không chắc chắn.
-    token: ('d', vector) hoặc (',', None)."""
+    token: ('d', vector) hoặc (',', None). `joined`: tách cả các chữ số dính nhau (split_joined)."""
     x0, y0, x1, y1 = box
     gray = img[y0:y1, x0:x1].min(axis=2)
     mask = (gray > WHITE_THRESHOLD).astype(np.uint8)
@@ -50,10 +72,11 @@ def segment_ex(img, box):
     digits, small = [], []
     for i in range(1, n):
         x, y, w, h, a = (int(v) for v in st[i])
-        if is_digit(w, h, a):
-            g = gray[y:y + h, x:x + w].astype(np.float32)
-            g = (g - g.min()) / max(1.0, float(g.max() - g.min()))
-            digits.append((x, w, y, h, cv2.resize(g, GLYPH, interpolation=cv2.INTER_AREA).ravel()))
+        if is_digit(w, h, a) or (joined and w > 13 and DIGIT_MIN_HEIGHT <= h <= 20):
+            for x, y, w, h in split_joined(gray, x, y, w, h) if joined else [(x, y, w, h)]:
+                g = gray[y:y + h, x:x + w].astype(np.float32)
+                g = (g - g.min()) / max(1.0, float(g.max() - g.min()))
+                digits.append((x, w, y, h, cv2.resize(g, GLYPH, interpolation=cv2.INTER_AREA).ravel()))
         elif h <= 8 and w <= 6 and a >= 2:
             small.append((x, w, y, h))
     if not digits:
@@ -113,6 +136,11 @@ class GlyphReader:
         """Số đọc được trong `box`, hoặc None."""
         return self.read_ex(img, box)[0]
 
+    @staticmethod
+    def height(bright, a, b):
+        rows = np.flatnonzero(bright[:, a + 1:max(a + 2, b - 1)].any(axis=1))
+        return int(rows[-1] - rows[0]) + 1 if len(rows) else 0
+
     def read_ex(self, img, box):
         """(số đọc được, [độ cách biệt của từng chữ số, trái -> phải]) hoặc (None, None). Độ cách biệt = độ khớp của chữ
         số tốt nhất trừ độ khớp của chữ số khác tốt nhất ở cùng chỗ (luôn >= GLYPH_MARGIN khi đọc được)."""
@@ -138,8 +166,9 @@ class GlyphReader:
             better = r > seg
             seg[better] = r[better]
             wseg[better] = tw
+        bright = raw > WHITE_THRESHOLD
         top = best.max(axis=0)
-        taken = []
+        taken, low = [], []
         for x in np.argsort(-top):
             score = float(top[x])
             if score < GLYPH_MIN_SCORE:
@@ -147,6 +176,9 @@ class GlyphReader:
             d = int(best[:, x].argmax())
             w = int(width[d, x])
             if not ink[:, x + 1:max(x + 2, x + w - 1)].any():
+                continue
+            if self.height(bright, x, x + w) < DIGIT_MIN_HEIGHT:
+                low.append(int(x))
                 continue
             if any(not (x + w - 2 <= a or x >= b - 2) for a, b, *_ in taken):
                 continue
@@ -160,7 +192,9 @@ class GlyphReader:
             if c[0] - chain[-1][1] > MAX_GAP + 2:
                 break
             chain.append(c)
-        bright = raw > WHITE_THRESHOLD
+        end = chain[-1][1]
+        if any(end - 2 <= x <= end + MAX_GAP + 2 for x in low):
+            return None, None
         ext = []
         for a, b, *_ in chain:
             ys = np.where(bright[:, a + 1:max(a + 2, b - 1)].any(axis=1))[0]
@@ -182,6 +216,18 @@ class GlyphReader:
         if not NUMBER_RE.match(text):
             return None, None
         return int(text.replace(',', '')), [c[4] for c in chain]
+
+
+def half_pixel_view(img, box, dx, dy):
+    """(ảnh vùng `box` lệch nửa điểm ảnh sang phải (dx) / xuống dưới (dy), box mới)."""
+    x0, y0, x1, y1 = box
+    top = max(0, y0 - 3)
+    part = img[top:y1 + 3 + dy, x0:x1 + dx].astype(np.uint16)
+    if dx:
+        part = (part[:, :-1] + part[:, 1:] + 1) >> 1
+    if dy:
+        part = (part[:-1] + part[1:] + 1) >> 1
+    return part.astype(np.uint8), (0, y0 - top, part.shape[1], y1 - top)
 
 
 class NumberReader:
@@ -208,9 +254,9 @@ class NumberReader:
         np.abs(buf, out=buf)
         return buf.mean(axis=1)
 
-    def _read_knn_margins(self, img, box):
+    def _read_knn_margins(self, img, box, joined=False):
         """(giá trị tốt nhất, [margin từng chữ số trái -> phải], extent) hoặc (None, None, None)."""
-        tokens, extent = segment_ex(img, box)
+        tokens, extent = segment_ex(img, box, joined)
         if not tokens:
             return None, None, None
         text, margins = '', []
@@ -244,13 +290,25 @@ class NumberReader:
         return value, sure, extent
 
     def read(self, img, box, accept=None):
+        """Số trong `box` (read_once). Không đọc được thì tách các chữ số dính nhau (split_joined) rồi đọc lại; vẫn không
+        được thì đọc trên các ảnh lệch nửa điểm ảnh, vì màn hình đứng yên thì chụp lại vẫn ra đúng ảnh cũ. Ảnh lệch chỉ được
+        nhận khi ít nhất VIEWS_THAT_AGREE ảnh ra cùng một số và không ảnh nào ra số khác."""
+        for joined in (False, True):
+            value = self.read_once(img, box, accept, joined)
+            if value is not None:
+                return value
+        seen = [v for v in (self.read_once(*half_pixel_view(img, box, dx, dy), accept) for dx, dy in HALF_PIXEL_VIEWS)
+                if v is not None]
+        return seen[0] if len(seen) >= VIEWS_THAT_AGREE and seen.count(seen[0]) == len(seen) else None
+
+    def read_once(self, img, box, accept=None, joined=False):
         """Chỉ chấp nhận khi k-NN (chắc chắn) và bộ đọc ảnh mẫu nguyên chữ số cho cùng một số.
         Một bên không đọc được hoặc hai bên khác nhau -> None. Hai bên cùng số mà k-NN chưa chắc chắn: vẫn nhận nếu từng
         chữ số của k-NN cách lựa chọn thứ hai ít nhất AGREE_MARGIN, hoặc chữ số đó ở bộ đọc 2 cách chữ số khác ít nhất
         GLYPH_SURE (hai bên cùng số nên chữ số thứ k của bên này ghép với chữ số thứ k của bên kia).
         `accept`: số dự kiến (sau khi mua / refresh). Bộ đọc 2 không đọc được mà k-NN chắc chắn và đọc đúng khít số này
         -> nhận (k-NN đọc nhầm mà trùng khít số dự kiến gần như không thể); bộ đọc 2 ra số khác thì vẫn phủ quyết."""
-        value, margins, _ = self._read_knn_margins(img, box)
+        value, margins, _ = self._read_knn_margins(img, box, joined)
         if value is None:
             return None
         sure = all(g >= self.MIN_MARGIN for g in margins)

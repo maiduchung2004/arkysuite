@@ -180,6 +180,11 @@ object Resize {
 
         val xt = areaTable(sw, dw, scaleX)
         val yt = areaTable(sh, dh, scaleY)
+        val across = xt.threeTerms
+        val down = yt.threeTerms
+        if (across != null && down != null) {
+            return threeTermsRgbaToBgrU8(buf, rowStride, pixelStride, x0, y0, rowBytes, dw, rows, across, down, out)
+        }
         val tmp = ByteArray(rowBytes)
         val sum = FloatArray(dw * 3)
         var bufA = FloatArray(dw * 3)
@@ -222,6 +227,64 @@ object Resize {
             for (i in sum.indices) out[o + i] = satU8(sum[i])
         }
         return Img(dw, rows, 3, out)
+    }
+
+    private fun threeTermsRgbaToBgrU8(
+        buf: java.nio.ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        x0: Int,
+        y0: Int,
+        rowBytes: Int,
+        dw: Int,
+        rows: Int,
+        across: ThreeTerms,
+        down: ThreeTerms,
+        out: ByteArray,
+    ): Img {
+        val source = ByteArray(rowBytes)
+        val sums = Array(TERMS) { FloatArray(dw * 3) }
+        val rowOf = IntArray(TERMS) { -1 }
+        fun sumOf(sy: Int): FloatArray {
+            val slot = sy % TERMS
+            if (rowOf[slot] != sy) {
+                buf.position((y0 + sy) * rowStride + x0 * pixelStride)
+                buf.get(source, 0, rowBytes)
+                sumAcross(source, pixelStride, across, dw, sums[slot])
+                rowOf[slot] = sy
+            }
+            return sums[slot]
+        }
+        for (dy in 0 until rows) {
+            val k = dy * TERMS
+            sumDown(
+                sumOf(down.si[k]), sumOf(down.si[k + 1]), sumOf(down.si[k + 2]),
+                down.alpha[k], down.alpha[k + 1], down.alpha[k + 2], out, dy * dw * 3,
+            )
+        }
+        return Img(dw, rows, 3, out)
+    }
+
+    private fun sumAcross(source: ByteArray, pixelStride: Int, terms: ThreeTerms, dw: Int, sums: FloatArray) {
+        val si = terms.si
+        val alpha = terms.alpha
+        for (dx in 0 until dw) {
+            val di = dx * 3
+            val k = dx * TERMS
+            val p = si[k] * pixelStride
+            val q = si[k + 1] * pixelStride
+            val r = si[k + 2] * pixelStride
+            val a = alpha[k]
+            val b = alpha[k + 1]
+            val c = alpha[k + 2]
+            sums[di] = (source[p + 2].toInt() and 0xFF) * a + (source[q + 2].toInt() and 0xFF) * b + (source[r + 2].toInt() and 0xFF) * c
+            sums[di + 1] = (source[p + 1].toInt() and 0xFF) * a + (source[q + 1].toInt() and 0xFF) * b + (source[r + 1].toInt() and 0xFF) * c
+            sums[di + 2] = (source[p].toInt() and 0xFF) * a + (source[q].toInt() and 0xFF) * b + (source[r].toInt() and 0xFF) * c
+        }
+    }
+
+    private fun sumDown(p: FloatArray, q: FloatArray, r: FloatArray, a: Float, b: Float, c: Float, out: ByteArray, at: Int) {
+        for (i in p.indices) out[at + i] = satU8(a * p[i] + b * q[i] + c * r[i])
     }
 
     fun areaF32(src: FImg, dw: Int, dh: Int): FImg {
@@ -323,7 +386,25 @@ object Resize {
 
     private const val EPS = 2.220446049250313e-16
 
-    private class AreaTab(val start: IntArray, val si: IntArray, val alpha: FloatArray)
+    private const val TERMS = 3
+
+    private class ThreeTerms(val si: IntArray, val alpha: FloatArray)
+
+    private class AreaTab(val start: IntArray, val si: IntArray, val alpha: FloatArray) {
+        val threeTerms: ThreeTerms? by lazy {
+            val outputs = start.size - 1
+            if ((0 until outputs).any { start[it + 1] - start[it] > TERMS }) return@lazy null
+            val sources = IntArray(outputs * TERMS)
+            val weights = FloatArray(outputs * TERMS)
+            for (output in 0 until outputs) for (term in 0 until TERMS) {
+                val k = start[output] + term
+                val isUsed = k < start[output + 1]
+                sources[output * TERMS + term] = si[if (isUsed) k else start[output + 1] - 1]
+                if (isUsed) weights[output * TERMS + term] = alpha[k]
+            }
+            ThreeTerms(sources, weights)
+        }
+    }
 
     private val tabCache = java.util.concurrent.ConcurrentHashMap<Long, AreaTab>()
     private const val TAB_CACHE_MAX = 64

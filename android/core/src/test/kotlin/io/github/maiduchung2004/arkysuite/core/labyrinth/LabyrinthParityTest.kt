@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite.core.labyrinth
 
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.vision.Ncc
+import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.int
@@ -138,6 +139,7 @@ class LabyrinthParityTest {
         r.check("pin_reached", point(pin), point(want["pin_reached"]))
         r.check("pin_covered", pin?.let { v.pinCovered(img, it) }, want["pin_covered"])
         r.check("start_pin", point(v.startPin(img)), point(want["start_pin"]))
+        v.startPinArea(img)?.let { clearOfCut(r, v, img, "map_pin", it, LabyrinthLayout.START_PIN_MATCH) }
         r.check("waypoint_confirm", v.waypointConfirm(img), want["waypoint_confirm"])
         r.check("camp_bubbles", v.campBubbles(img).map { it.toList() }, want["camp_bubbles"].arr().map { point(it) })
         val layout = LabyrinthLayout.forWidth(img.width)
@@ -154,12 +156,24 @@ class LabyrinthParityTest {
         }
     }
 
+    private fun clearOfCut(r: Report, v: RealLabyrinthVision, img: Img, name: String, area: Rect, floor: Double) {
+        if (Ncc.exact) return
+        fun search(floor: Double) = Ncc.best(img, v.assets[name], area, floor, greyFirst = name == "tap_close")
+        val found = search(floor)
+        if (found.score >= floor) r.check("$name with the cut $CLEAR_OF_CUT higher", search(floor + CLEAR_OF_CUT), found)
+    }
+
     private fun marks(r: Report, v: RealLabyrinthVision, img: Img, want: Map<String, Any?>, exact: Boolean) {
         r.check("mark names", LabyrinthLayout.MARKS.keys, want.keys)
         for ((name, value) in want) {
             val (score, bright, x, y) = value.arr().map { it.num() }
             val got = v.mark(img, name)
-            if (!exact && score < decisionOf(name) - NOISE_MARGIN) {
+            val floor = RealLabyrinthVision.floorOf(name)
+            clearOfCut(r, v, img, name, LabyrinthLayout.forWidth(img.width).region(LabyrinthLayout.MARKS.getValue(name)), floor)
+            if (name.startsWith("cmp_") && got.score >= floor) for (dx in 0..1) for (dy in 0..1) {
+                clearOfCut(r, v, img, name, v.compassAreaAround(Pair(got.x + dx, got.y + dy)), floor)
+            }
+            if (!exact && score < floor - NOISE_MARGIN) {
                 r.check("score of $name above the full search", got.score > score + SCORE_TOLERANCE, false)
                 if (abs(got.score - score) > SCORE_TOLERANCE) {
                     r.noise.add("${r.file} $name ${"%.4f".format(got.score)} instead of ${"%.4f".format(score)}")
@@ -171,13 +185,6 @@ class LabyrinthParityTest {
             r.near("brightness of $name", got.bright, bright)
             r.check("place of $name", listOf(got.x, got.y), listOf(x.toInt(), y.toInt()))
         }
-    }
-
-    private fun decisionOf(mark: String): Double = when {
-        mark.startsWith("cmp_") -> LabyrinthLayout.COMPASS_THRESHOLD
-        mark == "map_area2_label" -> LabyrinthLayout.MAP_LABEL_MATCH
-        mark == "npc_bubble" -> LabyrinthLayout.NPC_BUBBLE_MATCH
-        else -> LabyrinthLayout.SCREEN_THRESHOLD
     }
 
     private fun paintPanelZone(img: Img): Img {
@@ -193,5 +200,6 @@ class LabyrinthParityTest {
         const val SCORE_TOLERANCE = 1e-4
         const val CLEAR_SCORE = 0.6
         const val NOISE_MARGIN = 0.10
+        const val CLEAR_OF_CUT = 0.10
     }
 }

@@ -50,9 +50,20 @@ open class GlyphReader(val t: GlyphTemplates) {
             }
             return false
         }
+        val bright = BooleanArray(W * H) { (raw.data[it].toInt() and 0xFF) > OcrConst.WHITE_THRESHOLD }
+        fun rowsWithBright(c0: Int, c1: Int): List<Int> {
+            val out = ArrayList<Int>()
+            val lo = max(0, c0)
+            val hi = min(W, c1)
+            for (y in 0 until H) {
+                for (x in lo until hi) if (bright[y * W + x]) { out.add(y); break }
+            }
+            return out
+        }
         val top = FloatArray(W) { x -> var m = best[0][x]; for (d in 1 until 10) if (best[d][x] > m) m = best[d][x]; m }
         val order = (0 until W).sortedWith(compareByDescending<Int> { top[it] }.thenBy { it })
         val taken = ArrayList<Taken>()
+        val low = ArrayList<Int>()
         for (x in order) {
             val score = top[x].toDouble()
             if (score < OcrConst.GLYPH_MIN_SCORE) break
@@ -60,6 +71,11 @@ open class GlyphReader(val t: GlyphTemplates) {
             for (k in 1 until 10) if (best[k][x] > best[d][x]) d = k
             val w = width[d][x]
             if (!hasInk(x + 1, max(x + 2, x + w - 1))) continue
+            val rows = rowsWithBright(x + 1, max(x + 2, x + w - 1))
+            if (rows.isEmpty() || rows.last() - rows.first() + 1 < OcrConst.DIGIT_MIN_HEIGHT) {
+                low.add(x)
+                continue
+            }
             if (taken.any { !(x + w - 2 <= it.a || x >= it.b - 2) }) continue
             var others = Float.NEGATIVE_INFINITY
             for (k in 0 until 10) {
@@ -75,16 +91,8 @@ open class GlyphReader(val t: GlyphTemplates) {
             if (c.a - chain.last().b > OcrConst.MAX_GAP + 2) break
             chain.add(c)
         }
-        val bright = BooleanArray(W * H) { (raw.data[it].toInt() and 0xFF) > OcrConst.WHITE_THRESHOLD }
-        fun rowsWithBright(c0: Int, c1: Int): List<Int> {
-            val out = ArrayList<Int>()
-            val lo = max(0, c0)
-            val hi = min(W, c1)
-            for (y in 0 until H) {
-                for (x in lo until hi) if (bright[y * W + x]) { out.add(y); break }
-            }
-            return out
-        }
+        val end = chain.last().b
+        if (low.any { it in end - 2..end + OcrConst.MAX_GAP + 2 }) return none
         val ext = chain.map { c ->
             val ys = rowsWithBright(c.a + 1, max(c.a + 2, c.b - 1))
             if (ys.isEmpty()) Pair(H, -1) else Pair(ys.first(), ys.last())

@@ -1,7 +1,11 @@
 package io.github.maiduchung2004.arkysuite.core.vision
 
 import io.github.maiduchung2004.arkysuite.core.bot.Item
+import io.github.maiduchung2004.arkysuite.core.geometry.FrameMode
+import io.github.maiduchung2004.arkysuite.core.geometry.FrameNormalizer
+import io.github.maiduchung2004.arkysuite.core.geometry.GeometryDetector
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.ocr.NumberReader
 import io.github.maiduchung2004.arkysuite.core.ocr.Segmenter
 import io.github.maiduchung2004.arkysuite.core.ocr.Token
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
@@ -10,7 +14,9 @@ import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.int
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.long
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.num
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.obj
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import kotlin.math.abs
 
@@ -65,6 +71,51 @@ class FixtureParityTest {
         println("wide rules: $reads reads, ${extra.size} beyond the PC: $extra")
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
         assertTrue("no read", reads > 0)
+    }
+
+    @Test
+    fun madeUpNumbersReadLikeThePc() {
+        val numbers = VisionFixtures.fixturesOrSkip()["numbers"].arr().map { it.obj() }
+        val reader = RealShopVision(ShopAssets.shared).numbers
+        val bad = ArrayList<String>()
+        val stages = sortedMapOf<String, Int>()
+        var viewReads = 0
+        for (n in numbers) {
+            val img = VisionFixtures.pngNoCache(n["image"] as String)
+            val box = VisionFixtures.rect(n["box"])!!
+            val once = reader.readOnce(img, box)
+            val joined = reader.readOnce(img, box, joined = true)
+            val views = NumberReader.HALF_PIXEL_VIEWS.map { (dx, dy) ->
+                val (view, viewBox) = NumberReader.halfPixelView(img, box, dx, dy)
+                reader.readOnce(view, viewBox)
+            }
+            viewReads += views.count { it != null }
+            val read = reader.read(img, box)
+            val got = listOf(once, joined) + views + read
+            val pc = (listOf(n["once"], n["joined"]) + n["views"].arr() + n["read"]).map { it.long() }
+            if (got != pc) bad.add("${n["image"]}: $got, PC $pc")
+            if (read != null && read != n["truth"].long()) bad.add("${n["image"]}: read $read, truth ${n["truth"]}")
+            stages.merge(if (once != null) "once" else if (joined != null) "joined" else if (read != null) "views" else "unread", 1, Int::plus)
+        }
+        val sizes = numbers.groupingBy { it["size"] as String }.eachCount()
+        println("made-up numbers: ${numbers.size} on ${sizes.size} sizes, $stages, $viewReads reads on half-pixel views, ${bad.size} different")
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+        assertEquals("$sizes", 15, sizes.size)
+        assertTrue("$sizes", sizes.values.all { it >= 20 })
+        assertTrue("$viewReads", viewReads > 0)
+        assertTrue("$stages", stages.keys.containsAll(listOf("once", "joined")))
+    }
+
+    @Test
+    fun aFaintCommaIsNoDigit() {
+        val frame = VisionFixtures.fixturesOrSkip()["images"].arr().map { it.obj() }
+            .firstOrNull { it["name"] == "regressions/shop_top_gold_comma_1792x828.png" }
+        assumeTrue("calib picture missing", frame != null)
+        val want = Resources(55_284_424L, 5_630L)
+        val raw = VisionFixtures.pngNoCache(frame!!["raw"] as String)
+        val geometry = checkNotNull(GeometryDetector.detect(raw, 1.0))
+        assertEquals(FrameMode.WIDE, geometry.mode)
+        assertEquals(want, RealShopVision.forGeometry(ShopAssets.shared, geometry).readResources(FrameNormalizer().normalize(raw, geometry)))
     }
 
     private class Report(val mode: String) {

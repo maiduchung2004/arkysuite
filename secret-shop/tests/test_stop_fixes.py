@@ -18,24 +18,28 @@ def fake_bot(stop_when=None, adb=False):
     sau lần xét Dừng của refresh), 'tap_delay' (nhịp click ngẫu nhiên bật, click() thật bấm vào cửa sổ giả; bấm Dừng
     trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
     khi bấm Confirm), 'time' (Dừng sau hết giờ trong lúc chờ nút Confirm refresh đứng yên), 'time_buy' (hết giờ trong
-    lúc chờ nút Confirm mua đứng yên, chưa bấm), 'time_buy_after' (bấm Confirm mua lần đầu thì hết giờ, popup đóng chậm:
-    lần bấm đầu chưa đóng được popup, lần bấm lại mới đóng)."""
+    lúc chờ nút Confirm mua đứng yên, chưa bấm), 'time_buy_after' (bấm Confirm mua thì hết giờ, popup đóng chậm hơn
+    ANSWER_WAIT)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.limits = e7bot.Limits()
+    bot._number_errors_logged = set()
     bot.adb = adb
     bot.win = None
     bot._stop = __import__('threading').Event()
-    state = {'popup': False}
+    state = {'popup': False, 'closes': None}
 
     class Vision:
         def is_shop(self, img):
             return True
 
+        def is_connection_error(self, img):
+            return False
+
         def is_refresh_popup(self, img):
             return state['popup']
 
         def is_buy_popup(self, img):
-            return state['popup']
+            return state['popup'] and (state['closes'] is None or time.time() < state['closes'])
 
         def popup_item_score(self, img, key):
             return 0.95
@@ -68,6 +72,7 @@ def fake_bot(stop_when=None, adb=False):
             bot.stop()
         if (stop_when, point) in (('time', e7bot.REFRESH_CONFIRM), ('time_buy', e7bot.BUY_CONFIRM)):
             time_up()
+        return IMG
     bot.wait_settled = wait_settled
 
     def time_up():
@@ -83,8 +88,9 @@ def fake_bot(stop_when=None, adb=False):
             state['popup'] = True
             if stop_when == 'popup':
                 bot.stop()
-        elif stop_when == 'time_buy_after' and (x, y) == e7bot.BUY_CONFIRM and clicks.count((x, y)) == 1:
+        elif stop_when == 'time_buy_after' and (x, y) == e7bot.BUY_CONFIRM:
             time_up()
+            state['closes'] = time.time() + e7bot.ANSWER_WAIT + 0.5
         elif (x, y) in (e7bot.REFRESH_CANCEL, e7bot.REFRESH_CONFIRM, e7bot.BUY_CANCEL, e7bot.BUY_CONFIRM):
             state['popup'] = False
         return True
@@ -102,7 +108,6 @@ def fake_bot(stop_when=None, adb=False):
             raise e7bot.StopRequested()
         return 'ok', IMG, expected
     bot.wait_result = wait_result
-    bot.wait_for = lambda cond, timeout=3.0, interval=0.05: IMG if cond(IMG) else None
     if stop_when == 'before':
         bot.stop()
     return bot, clicks
@@ -133,7 +138,7 @@ def run(action, stop_when, adb=False):
         if action == 'refresh':
             bot.refresh({'top': IMG})
         else:
-            bot.buy('covenant', 300, 0.95)
+            bot.buy('covenant', 300, 0.95, 'top')
         out = 'done'
     except e7bot.ShopTimeUp:
         out = 'time'
@@ -156,8 +161,8 @@ def main():
                     out == 'time' and e7bot.BUY_CANCEL in clicks and e7bot.BUY_CONFIRM not in clicks
                     and bot.stats.bought['covenant'] == 0 and bot.stats.gold_spent == 0, f'{out}, {clicks}'))
     out, clicks, bot = run('buy', 'time_buy_after')
-    results.append(('Hết giờ sau lần bấm Confirm mua đầu, popup đóng chậm -> vẫn bấm lại Confirm, không lỗi, tính 1 món',
-                    out == 'done' and clicks.count(e7bot.BUY_CONFIRM) == 2 and e7bot.BUY_CANCEL not in clicks
+    results.append(('Hết giờ sau lần bấm Confirm mua, popup đóng chậm -> không bấm lại Confirm, không lỗi, tính 1 món',
+                    out == 'done' and clicks.count(e7bot.BUY_CONFIRM) == 1 and e7bot.BUY_CANCEL not in clicks
                     and bot.stats.bought['covenant'] == 1 and bot.stats.gold_spent == price,
                     f'{out}, {clicks}, bought={bot.stats.bought["covenant"]}'))
     out, clicks, bot = run('refresh', 'before')
@@ -222,7 +227,7 @@ def main():
 
     import app
     results.append(('đóng tool chờ được hết popup refresh + chờ server',
-                    app.CLOSE_WAIT > e7bot.SERVER_TIMEOUT + e7bot.CONNECTION_WAIT, f'{app.CLOSE_WAIT:g}s'))
+                    app.CLOSE_WAIT > 2 * e7bot.SERVER_TIMEOUT + e7bot.COVERED_WAIT + e7bot.CONNECTION_WAIT, f'{app.CLOSE_WAIT:g}s'))
     a = app.App.__new__(app.App)
     calls = []
     a.save_settings = lambda: None

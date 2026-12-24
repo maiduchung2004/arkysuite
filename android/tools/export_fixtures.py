@@ -7,7 +7,8 @@ Run with the Secret Shop venv (OpenCV + numpy + the PC code):
 
 Sub-commands (each takes --out DIR to write somewhere else, e.g. a scratch folder):
   fixtures   calib frames (secret-shop/calib + auto-repeat-battle/calib, with the shared screens of calib/game_common)
-             + what the PC Vision reads on each one
+             + what the PC Vision reads on each one + made-up numbers of the 15 window sizes (numbers/, cut from calib
+             by made_up_strips of secret-shop/tests/test_numbers.py)
              -> android/core/src/test/resources/fixtures/   (LOCAL ONLY: frames show other players' names; the folder
              gets its own .gitignore with '*', and the repo .gitignore must list it too)
   assets     secret-shop/assets converted for :core (raw E7IM images, digits.bin, glyphs.bin, manifest.json)
@@ -45,7 +46,7 @@ import numpy as np  # noqa: E402
 
 import e7bot  # noqa: E402
 from build_assets import CALIB_TRUTH, LIVE_TRUTH  # noqa: E402
-from ocr import segment_ex  # noqa: E402
+from ocr import HALF_PIXEL_VIEWS, half_pixel_view, segment_ex  # noqa: E402
 
 GENERATOR_VERSION = 1
 DEFAULT_FIXTURES = os.path.join(ANDROID, 'core', 'src', 'test', 'resources', 'fixtures')
@@ -60,6 +61,7 @@ EXTRA_TRUTH = {
     'regressions/gold_137542415_sky_20714.png': (137542415, 20714),
     'regressions/gold_135974415_sky_20561.png': (135974415, 20561),
     'regressions/gold_133068415_sky_20093.png': (133068415, 20093),
+    'regressions/shop_top_gold_comma_1792x828.png': (55284424, 5630),
 }
 ITEMS_SEEN = {
     'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
@@ -83,6 +85,7 @@ CONNECTION_TRUTH = {
     'epic_seven_1.0.1053/popup_refresh_960x540.png': False,
 }
 SKIP_DIRS = ('ui_icons',)
+MADE_UP_KEPT = 20
 
 
 def r6(x):
@@ -264,6 +267,24 @@ def phone_frames(base):
     return out
 
 
+def made_up_entries(v, out_dir):
+    sys.path.append(os.path.join(SS, 'tests'))
+    from test_numbers import MADE_UP_PER_SIZE, made_up_strips
+    nr = v.numbers
+    entries = []
+    for i, (size, value, img, box) in enumerate(made_up_strips(v, MADE_UP_PER_SIZE)):
+        once = nr.read_once(img, box)
+        if i % MADE_UP_PER_SIZE >= MADE_UP_KEPT and once is not None:
+            continue
+        stem = f'numbers/{size}_{i % MADE_UP_PER_SIZE:02d}.png'
+        imwrite(os.path.join(out_dir, stem), img)
+        entries.append({'size': size, 'image': stem, 'box': list(box), 'truth': value, 'once': once,
+                        'joined': nr.read_once(img, box, joined=True),
+                        'views': [nr.read_once(*half_pixel_view(img, box, dx, dy)) for dx, dy in HALF_PIXEL_VIEWS],
+                        'read': nr.read(img, box)})
+    return entries
+
+
 def cmd_fixtures(out_dir):
     v = e7bot.Vision()
     os.makedirs(out_dir, exist_ok=True)
@@ -313,19 +334,20 @@ def cmd_fixtures(out_dir):
                          'cv2_base': nstem, 'cv2_base_bgr_md5': md5(norm),
                          'vision': vision_entry(v, norm, with_vectors=False)})
 
+    numbers = made_up_entries(v, out_dir)
     doc = {
         'generator': 'android/tools/export_fixtures.py', 'version': GENERATOR_VERSION,
         'opencv': cv2.__version__, 'numpy': np.__version__,
         'base': [e7bot.BASE_W, e7bot.BASE_H],
-        'personal': 'images/ and geometry/ show game screens (other players\' names): local only',
-        'images': entries, 'motion_pairs': motion, 'geometry': geometry,
+        'personal': 'images/ and geometry/ show game screens (other players\' names), numbers/ is cut from them: local only',
+        'images': entries, 'motion_pairs': motion, 'geometry': geometry, 'numbers': numbers,
     }
     with open(os.path.join(out_dir, 'expected.json'), 'w', encoding='utf-8') as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
     shop_count = sum(1 for e in entries if e['vision']['is_shop'])
     print(f'fixtures: {len(entries)} frames ({sum(e["source"] == "ss" for e in entries)} secret-shop, '
           f'{sum(e["source"] == "arb" for e in entries)} auto-repeat-battle; {shop_count} read as shop), '
-          f'{len(motion)} motion pairs, {len(geometry)} geometry frames -> {out_dir}')
+          f'{len(motion)} motion pairs, {len(geometry)} geometry frames, {len(numbers)} made-up numbers -> {out_dir}')
     return len(entries), len(motion), len(geometry)
 
 

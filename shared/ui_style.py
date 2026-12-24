@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 import support
+from flat_menu import round_popup
 from numfmt import NO_DATA
 from theme import PALETTES
 
@@ -39,6 +40,7 @@ BAR_GAP = 4
 TITLE_GAP = 8
 TILE_PAD = (12, 8, 12, 8)
 INSET = 12
+PANE_PAD = 3
 ICON_TINT = 0.18
 ICON_TINT_HOVER = 0.28
 LEFT_COL = 296
@@ -62,8 +64,8 @@ def status_text(text):
 
 def track_keyboard_focus(root):
     """Viền focus chỉ hiện khi người dùng đi bằng Tab / Shift+Tab, không hiện sau khi bấm chuột (như Windows và
-    :focus-visible của web). Widget nhận focus bằng phím được gắn trạng thái 'user1'; apply_base_styles chỉ tô viền màu
-    nhấn ở trạng thái đó, còn lại viền cùng màu nền nên không thấy. Skin gọi một lần cho mỗi cửa sổ gốc."""
+    :focus-visible của web). Widget nhận focus bằng phím được gắn trạng thái 'user1'; element Round.focus của Skin chỉ hiện
+    viền ở trạng thái đó. Skin gọi một lần cho mỗi cửa sổ gốc."""
     by = {'key': False}
 
     def mark(widget):
@@ -103,8 +105,8 @@ def load_fonts():
 def apply_base_styles(style, c, font=FONT):
     """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
     nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, dải nút
-    cùng màu nhật ký (Log.*), viền focus. Mỗi tool thêm style riêng sau đó, nhưng không đặt lại Section.TLabel,
-    Info.TButton hay `focuscolor`."""
+    cùng màu nhật ký (Log.*), khung bo góc của tab (Pane.TFrame). Mỗi tool thêm style riêng sau đó, nhưng không đặt lại
+    Section.TLabel hay Info.TButton."""
     s = style
     scale = s.master.winfo_fpixels('1i') / 96
 
@@ -112,13 +114,16 @@ def apply_base_styles(style, c, font=FONT):
         return font_px(spec, scale)
     s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
                 lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
-                selectbackground=c['accent'], selectforeground=c['accent_fg'], focuscolor=c['bg'],
+                selectbackground=c['accent'], selectforeground=c['accent_fg'],
                 font=fnt((font,) + FONT_BODY[1:]))
     s.map('.', foreground=[('disabled', c['disabled'])])
     for name in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):
         s.map(name, background=[])
     s.configure('TLabel', background=c['bg'], foreground=c['fg'])
     s.configure('Card.TFrame', background=c['bg'])
+    s.configure('Pane.TFrame', background=c['bg'])
+    s.configure('Card.Pane.TFrame', background=c['card'])
+    s.configure('TNotebook', background=c['bg'], tabmargins=0)
     s.configure('CardInner.TFrame', background=c['card'])
     s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
     load_fonts()
@@ -137,7 +142,7 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Card.TButton', background=c['card'])
     s.configure('Log.TButton', background=c['panel'])
     s.configure('Icon.TButton', padding=(5, 4))
-    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.focus', {
+    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Round.focus', {
         'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
             ('Button.label', {'sticky': 'nswe'})]})]})]})])
     s.configure('Info.TButton', background=c['card'], padding=max(1, round(4 * scale)))
@@ -145,21 +150,6 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Card.TCombobox', background=c['card'])
     s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2, 0, 1))
     s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
-    for name in ('TButton', 'TCheckbutton', 'TRadiobutton'):
-        s.configure(name, focusthickness=1, focussolid=1)
-    off = mix(c['bg'], c['panel'], 0.5)
-    for name, ring, (normal, hover, pressed) in (
-            ('TButton', c['accent'], Skin.button_fills(c)['']),
-            ('Accent.TButton', c['gold_fg'], Skin.button_fills(c)['Accent.']),
-            ('Danger.TButton', c['accent_fg'], Skin.button_fills(c)['Danger.'])):
-        s.map(name, focuscolor=[('disabled', off), ('user1', ring), ('pressed', pressed), ('active', hover),
-                                ('', normal)])
-    s.map('Info.TButton', focuscolor=[('user1', c['accent']), ('', c['card'])])
-    s.map('TCheckbutton', focuscolor=[('user1', c['accent']), ('', c['card'])])
-    track = mix(c['card'], c['bg'], 0.6)
-    s.map('TRadiobutton', focuscolor=[('disabled', 'selected', mix(track, c['panel'], 0.4)), ('disabled', track),
-                                      ('user1', c['accent']), ('selected', c['panel']),
-                                      ('active', mix(track, c['panel'], 0.45)), ('', track)])
 
 
 def title_note(head):
@@ -184,10 +174,14 @@ def show_value(label, text):
 
 
 def color_dropdown(box, c):
-    """Tô danh sách thả xuống của ô chọn `box` (Listbox riêng của Tk, không theo ttk.Style) theo bảng màu c."""
-    listbox = f'{box.tk.call("ttk::combobox::PopdownWindow", box)}.f.l'
-    box.tk.call(listbox, 'configure', '-background', c['panel'], '-foreground', c['fg'],
+    """Tô danh sách thả xuống của ô chọn `box` (Listbox riêng của Tk, không theo ttk.Style) theo bảng màu c, bo góc khi hiện."""
+    popdown = box.tk.call('ttk::combobox::PopdownWindow', box)
+    box.tk.call(f'{popdown}.f.l', 'configure', '-background', c['panel'], '-foreground', c['fg'],
                 '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
+    box.popdown_edge = c['border']
+    if not box.tk.call('bind', popdown, '<Map>'):
+        shown = box.register(lambda: round_popup(int(box.tk.call('winfo', 'id', popdown), 16), box.popdown_edge))
+        box.tk.call('bind', popdown, '<Map>', shown)
 
 
 def flash_taskbar(hwnd, count=0):
@@ -327,6 +321,11 @@ def rounded_rect(w, h, r, fill, border=None, bw=1.0):
     if not border:
         return _compose(w, h, [(outer, fill)])
     return _compose(w, h, [(outer, border), (_rounded_mask(w, h, r, bw), fill)])
+
+
+def rounded_ring(size, r, color):
+    """Ảnh size x size: chỉ có viền bo góc dày 1 px, giữa trong suốt."""
+    return _compose(size, size, [(cv2.subtract(_rounded_mask(size, size, r), _rounded_mask(size, size, r, 1.0)), color)])
 
 
 def stretch(img, bx, by, W=None, H=None):
@@ -574,13 +573,17 @@ class Skin:
         """Một bộ khoảng cách (vd MARGIN, CARD_PAD) theo độ phóng màn hình."""
         return tuple(self.px(n) for n in values)
 
+    def pane(self, parent, style='Pane.TFrame'):
+        """Khung bo góc nền panel cho nhật ký và bảng lịch sử; chừa PANE_PAD quanh mép để widget bên trong không che mất góc."""
+        return ttk.Frame(parent, style=style, padding=self.px(PANE_PAD))
+
     def font(self, spec):
         """FONT_BODY / FONT_STRONG / FONT_VALUE (hay một bộ (họ font, cỡ âm, ...) khác) theo độ phóng màn hình."""
         return font_px(spec, self.scale)
 
     @staticmethod
     def button_fills(c):
-        """Nền nút theo kiểu: {kiểu: (thường, rê chuột, đang bấm)}; viền focus lúc không đi bằng phím lấy đúng màu này."""
+        """Nền nút theo kiểu: {kiểu: (thường, rê chuột, đang bấm)}."""
         return {'': (c['panel'], c['hover'], c['border']),
                 'Accent.': (c['gold'], c['gold_hover'], c['gold_hover']),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
@@ -649,11 +652,16 @@ class Skin:
             self._put(f'{kind}btn_hover', button(hover, border))
             self._put(f'{kind}btn_pressed', button(pressed, border))
             self._put_data(f'{kind}btn_disabled', disabled_data)
+        for kind, color in (('', c['accent']), ('Accent.', c['gold_fg']), ('Danger.', c['accent_fg'])):
+            self._put(f'{kind}ring', stretch(rounded_ring(size, r - px(2), color), b, b, px(320), px(64)))
+        self._put('ring_none', np.zeros((size, size, 4), np.float32))
         self._put('icon_btn', np.zeros((size, size, 4), np.float32))
         cr = px(8)
         csize = 2 * cr + px(8)
         cb_ = cr + px(2)
         self._put('card', stretch(rounded_rect(csize, csize, cr, c['card'], c['card_line']),
+                                  cb_, cb_, px(720), px(300)))
+        self._put('pane', stretch(rounded_rect(csize, csize, cr, c['panel'], c['card_line']),
                                   cb_, cb_, px(720), px(300)))
         sw, sh, gap = px(30), px(16), px(7)
         off_track = mix(c['card'], c['border'], 0.25)
@@ -771,6 +779,7 @@ class Skin:
         s.element_create('Underline.tab', 'image', im['tab'], ('selected', im['tab_selected']),
                          ('active', im['tab_hover']), border=(px(4), px(2), px(4), px(4)), width=0, height=0,
                          sticky='nsew')
+        s.layout('TNotebook', [])
         s.layout('TNotebook.Tab', [('Underline.tab', {'sticky': 'nswe', 'children': [
             ('Notebook.padding', {'side': 'top', 'sticky': 'nswe', 'children': [
                 ('Notebook.label', {'side': 'top', 'sticky': ''})]})]})])
@@ -781,23 +790,28 @@ class Skin:
                 ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
         border = r + self.px(2)
 
-        def label(focus):
+        def label(focus=''):
             node = ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})
-            return [('Button.focus', {'sticky': 'nsew', 'children': [node]})] if focus else [node]
+            return [(focus, {'sticky': 'nsew', 'children': [node]})] if focus else [node]
         for kind in self.BUTTONS:
+            for prefix, states in (('', ('focus', 'user1')), ('Dlg.', ('focus',))):
+                s.element_create(f'{prefix}{kind}Round.focus', 'image', im['ring_none'], (*states, '!disabled', im[f'{kind}ring']),
+                                 border=border, padding=1, width=0, height=0, sticky='nsew')
             s.element_create(f'{kind}Round.button', 'image', im[f'{kind}btn'],
                              ('disabled', im[f'{kind}btn_disabled']), ('pressed', im[f'{kind}btn_pressed']),
                              ('active', im[f'{kind}btn_hover']), border=border, padding=self.px(2), width=0,
                              height=0, sticky='nsew')
-            s.layout(f'{kind}TButton', [(f'{kind}Round.button', {'sticky': 'nsew', 'children': label(True)})])
+            for prefix in ('', 'Dlg.'):
+                s.layout(f'{prefix}{kind}TButton', [(f'{kind}Round.button', {
+                    'sticky': 'nsew', 'children': label(f'{prefix}{kind}Round.focus')})])
         s.element_create('Icon.button', 'image', im['icon_btn'], ('disabled', im['icon_btn']), ('pressed', im['btn_pressed']),
                          ('active', im['btn_hover']), border=border, padding=self.px(2), width=0, height=0,
                          sticky='nsew')
-        s.layout('Icon.TButton', [('Icon.button', {'sticky': 'nsew', 'children': label(False)})])
+        s.layout('Icon.TButton', [('Icon.button', {'sticky': 'nsew', 'children': label()})])
         s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['icon_btn']),
                          ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=border,
                          padding=self.px(2), width=0, height=0, sticky='nsew')
-        s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label(False)})])
+        s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label()})])
         sb = border
         s.element_create('Seg.track', 'image', im['seg_track'], border=sb, padding=self.px(2), width=0, height=0,
                          sticky='nsew')
@@ -806,11 +820,14 @@ class Skin:
                          ('disabled', im['seg_off']), ('selected', im['seg_on']), ('active', im['seg_off_hover']),
                          border=sb, padding=0, width=0, height=0, sticky='nsew')
         s.layout('Seg.TRadiobutton', [('Seg.button', {'sticky': 'nsew', 'children': [
-            ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Radiobutton.focus', {'sticky': '', 'children': [
+            ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Round.focus', {'sticky': '', 'children': [
                 ('Radiobutton.label', {'sticky': ''})]})]})]})])
         s.element_create('Round.card', 'image', im['card'], border=cr + self.px(2), padding=0, width=0, height=0,
                          sticky='nsew')
         s.layout('Card.TFrame', [('Round.card', {'sticky': 'nsew'})])
+        s.element_create('Round.pane', 'image', im['pane'], border=cr + self.px(2), padding=0, width=0, height=0,
+                         sticky='nsew')
+        s.layout('Pane.TFrame', [('Round.pane', {'sticky': 'nsew'})])
         for name, prefix in (('Switch', 'sw'), ('Check', 'cb')):
             s.element_create(f'{name}.indicator', 'image', im[f'{prefix}_off'],
                              ('disabled', 'selected', im[f'{prefix}_on_disabled']),
@@ -824,7 +841,7 @@ class Skin:
         for style, ind in switches + [('TCheckbutton', 'Check.indicator')]:
             s.layout(style, [('Checkbutton.padding', {'sticky': 'nsew', 'children': [
                 (ind, {'side': 'left', 'sticky': ''}),
-                ('Checkbutton.focus', {'side': 'left', 'sticky': 'w', 'children': [
+                ('Round.focus', {'side': 'left', 'sticky': 'w', 'children': [
                     ('Checkbutton.label', {'sticky': 'nsew'})]})]})])
 
 
@@ -854,9 +871,6 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
              justify='left').pack(fill='x')
     tk.Label(win, text=message, bg=c['bg'], fg=c['muted'], font=font_px(FONT_BODY, scale), wraplength=px(360),
              anchor='w', justify='left').pack(fill='x', pady=(px(8), px(16)))
-    s = ttk.Style(win)
-    s.map('Dlg.TButton', focuscolor=[('focus', c['accent'])])
-    s.map('Dlg.Danger.TButton', focuscolor=[('focus', c['accent_fg'])])
     row = ttk.Frame(win)
     row.pack(fill='x')
     no = ttk.Button(row, text=cancel, command=lambda: choose(False), style='Dlg.TButton')
@@ -914,11 +928,14 @@ class Tip:
         self.win = tk.Toplevel(self.widget)
         self.win.overrideredirect(True)
         self.win.attributes('-topmost', True)
-        tk.Label(self.win, text=self.text, bg=self.colors['tip_bg'], fg=self.colors['tip_fg'],
-                 font=font_px(FONT_BODY, scale), padx=px(8), pady=px(4), wraplength=self.wrap,
-                 justify='left', highlightthickness=1,
-                 highlightbackground=mix(self.colors['tip_bg'], self.colors['tip_fg'], 0.28)).pack()
+        back, edge = self.colors['tip_bg'], mix(self.colors['tip_bg'], self.colors['tip_fg'], 0.28)
+        label = tk.Label(self.win, text=self.text, bg=back, fg=self.colors['tip_fg'],
+                         font=font_px(FONT_BODY, scale), padx=px(8), pady=px(4), wraplength=self.wrap,
+                         justify='left', highlightthickness=1, highlightbackground=edge)
+        label.pack()
         self.win.update_idletasks()
+        if round_popup(self.win.winfo_id(), edge, small=True):
+            label.configure(highlightbackground=back)
         if self.tag:
             self.win.geometry(f'+{self.widget.winfo_pointerx() + px(12)}+{self.widget.winfo_pointery() + px(18)}')
             return

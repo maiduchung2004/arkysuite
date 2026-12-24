@@ -9,6 +9,7 @@ python tests/test_multiscale.py
 import os
 import sys
 
+import cv2
 import numpy as np
 
 import _common  # noqa: F401
@@ -92,7 +93,7 @@ def decisions(v, img):
     sp = v.skip_point(img)
     tc = v.tap_close_point(img)
     d = {'screen': screen, 'ready_state': v.ready_state(img),
-         'energy_popup': v.is_energy_popup(img),
+         'energy_popup': v.energy_popup_state(img) == 'energy_popup',
          'skip_point': (sp[0] - dx_r, sp[1]) if sp else None,
          'tap_close_point': (tc[0] - dx_c, tc[1]) if tc else None,
          'friendly_dir': fd[0] if fd else None}
@@ -162,6 +163,18 @@ def safety(v, name, img):
         swapped[ly0 - m:ly1 + m, lx0 - m + dx:lx1 + m + dx] = img[ly0 - m:ly1 + m, lx0 - m:lx1 + m]
         if v.energy_popup(swapped).leif_selected:
             bad.append('swapped options: leif_selected')
+        for dim in (0.3, 0.6):
+            under_spinner = (img * dim).astype(np.uint8)
+            if v.screen(under_spinner) != 'covered' or v.is_screen(under_spinner, 'energy_popup'):
+                bad.append(f'dimmed to {dim}: still an open popup')
+        noisy = cv2.imdecode(cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 40])[1], 1)
+        if not v.same_number(v.owned_leif(img), v.owned_leif(noisy)):
+            bad.append('Owned: a JPEG of the same picture counts as another number')
+        x, y = arb.PE_LEIF_OWNED[0] + dx_c, arb.PE_LEIF_OWNED[1]
+        other_digit = img.copy()
+        other_digit[y:y + 16, x + 75:x + 83] = img[y:y + 16, x + 75 + dx:x + 83 + dx]
+        if v.same_number(v.owned_leif(img), v.owned_leif(other_digit)):
+            bad.append('Owned: another digit is not seen')
     return bad
 
 

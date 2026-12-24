@@ -234,9 +234,9 @@ class App:
 
         self.tabs = ttk.Notebook(right)
         self.tabs.pack(fill='both', expand=True, pady=(8, 0))
-        tab = ttk.Frame(self.tabs)
+        tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=(6, 4))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=(3, 4, 3, 1))
         log_bottom.pack(side='bottom', fill='x')
         self.log_copied_label = ttk.Label(log_bottom, style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
@@ -247,19 +247,19 @@ class App:
         self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
         self.clear_log_btn.pack(side='left', padx=(6, 0))
         self.log_box = tk.Text(tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY), relief='flat',
-                               borderwidth=0, highlightthickness=0, wrap='word', padx=6, pady=4, spacing1=1)
+                               borderwidth=0, highlightthickness=0, wrap='word', padx=3, pady=1, spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
-        tab = ttk.Frame(self.tabs)
+        tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, style='Log.TFrame', padding=(6, 4))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=(3, 4, 3, 1))
         bottom.pack(side='bottom', fill='x')
         self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
-        self.history_totals = ttk.Label(tab, text='', style='Muted.TLabel', padding=(6, 4, 6, 4))
+        self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel', padding=(3, 1, 3, 4))
         self.history_totals.pack(side='top', fill='x')
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=9,
                                     selectmode='browse')
@@ -463,20 +463,19 @@ class App:
             s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=font(FONT_STRONG))
         s.configure('Big.TButton', padding=(6, 5), font=font(FONT_BODY))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
-        s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], focuscolor=c['card'], padding=(0, 2))
+        s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('TNotebook', background=c['bg'], bordercolor=c['card_line'], tabmargins=(0, 0, 0, 0))
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
-        s.configure('Treeview.Heading', background=c['bg'], foreground=c['muted'], bordercolor=c['border'],
-                    lightcolor=c['bg'], darkcolor=c['bg'], relief='flat', font=font(FONT_BODY))
+        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
+                    lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
         s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],

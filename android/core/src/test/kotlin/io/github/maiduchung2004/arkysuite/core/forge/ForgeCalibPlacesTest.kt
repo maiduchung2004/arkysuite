@@ -5,12 +5,15 @@ import io.github.maiduchung2004.arkysuite.core.geometry.FrameNormalizer
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.DataInputStream
+import java.io.File
 
 class ForgeCalibPlacesTest {
 
@@ -70,6 +73,29 @@ class ForgeCalibPlacesTest {
     }
 
     @Test
+    fun secondLookAtOnePicture_followsTheLayoutAndThePicture() {
+        ForgeCalib.orSkip()
+        val main = ForgeCalib.base(ForgeCalib.reg("main_3_2400x1080.png"))
+        val panel = ForgeCalib.base(ForgeCalib.reg("upgrade_locked_2400x1080.png"))
+        fun fresh(l: ForgeLayout) = RealForgeVision(ForgeAssets.shared, l)
+        val v = fresh(ForgeLayout.provisional(main.width))
+        val before = v.layout
+        for (img in listOf(panel, panel, main, panel)) {
+            assertEquals(fresh(before).screen(img), v.screen(img))
+            assertEquals(fresh(before).priceArrows(img), v.priceArrows(img))
+        }
+        assertTrue(v.lock(main) is ForgeLock.Locked)
+        val locked = v.layout
+        assertTrue(locked !== before)
+        for (img in listOf(panel, main, main, panel)) {
+            assertEquals(fresh(locked).screen(img), v.screen(img))
+            assertEquals(fresh(locked).priceArrows(img), v.priceArrows(img))
+        }
+        assertEquals(ForgeScreen.UPGRADE, v.screen(panel))
+        assertEquals(ForgeScreen.MAIN, v.screen(main))
+    }
+
+    @Test
     fun provisionalScreen_sameAsLocked_onPhoneFrames() {
         val dir = ForgeCalib.orSkip()
         val assets = ForgeAssets.shared
@@ -96,10 +122,47 @@ class ForgeCalibPlacesTest {
             val got = pv.screen(img)
             seen.merge(want?.id ?: "unknown", 1, Int::plus)
             if (want != got) diff.add("$rel locked=${want?.id} provisional=${got?.id}")
+            if (got == ForgeScreen.CHALLENGE_RUN) assertTrue(rel, pv.lock(img) is ForgeLock.NotForge)
         }
         println("phone frames by screen (locked layout): $seen")
         assertTrue("provisional != locked on ${diff.size} frames: ${diff.take(20)}", diff.isEmpty())
         for (id in listOf("main", "upgrade")) assertTrue("no $id frame in the set: $seen", (seen[id] ?: 0) > 0)
+    }
+
+    private fun isWide(f: File): Boolean = DataInputStream(f.inputStream().buffered()).use {
+        it.readFully(ByteArray(16))
+        it.readInt().toDouble() / it.readInt() > ForgeLayout.PC_W.toDouble() / ForgeLayout.PC_H + 0.02
+    }
+
+    @Test
+    fun fightBeforeTheLock_isNeverAPictureTheLockSearchAnswers() {
+        val dir = ForgeCalib.orSkip()
+        val stored = dir.walkTopDown().filter { it.extension == "png" && !it.name.startsWith("rec_") && isWide(it) }
+            .sortedBy { it.path }.map { f -> f.name to ForgeCalib.toBase(VisionFixtures.decode(f)) }
+        val c = ForgeLayout.provisional(1200).c
+        val moved = ForgeCalib.set("challenge_1280").asSequence().map { "$it at C" to paste(pc(ForgeCalib.reg(it)), 1200, c) }
+        val fights = java.util.TreeSet<String>()
+        var looked = 0
+        var locks = 0
+        val saved = Ncc.exact
+        try {
+            for ((name, img) in stored + moved) for (exact in listOf(false, true)) {
+                Ncc.exact = exact
+                looked++
+                val v = RealForgeVision(ForgeAssets.shared, ForgeLayout.provisional(img.width))
+                val fight = v.screen(img) == ForgeScreen.CHALLENGE_RUN
+                val r = v.lock(img)
+                if (r is ForgeLock.Locked) locks++
+                if (!fight) continue
+                fights.add(name)
+                assertTrue("$name exact=$exact is a fight before the lock, the search says $r", r is ForgeLock.NotForge)
+            }
+        } finally {
+            Ncc.exact = saved
+        }
+        println("wide pictures looked at: $looked, locked: $locks, fights before the lock: $fights")
+        assertTrue("too few fights: $fights", fights.count { it.startsWith("challenge_battle") && !it.endsWith("at C") } >= 4)
+        assertTrue("no picture locks", locks > 0)
     }
 
     @Test

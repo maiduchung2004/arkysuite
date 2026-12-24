@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite.core.bot
 import io.github.maiduchung2004.arkysuite.core.bot.Item.COVENANT
 import io.github.maiduchung2004.arkysuite.core.bot.Item.FRIENDSHIP
 import io.github.maiduchung2004.arkysuite.core.bot.Item.MYSTIC
+import io.github.maiduchung2004.arkysuite.core.vision.ListPos
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,46 +132,85 @@ class ShopBotTest {
         assertEquals(1, g.count("refresh_confirm"))
     }
 
-    @Test fun buyMismatchStopsUnverified() {
+    @Test fun buyWithAnotherNumberGoesOnWithTheWorkedOutOne() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p -> gg.popup = null; gg.gold -= p.item.price + 1_000; gg.rows[p.row].sold = true }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.BUY_UNVERIFIED, r)
-        assertTrue(m, "buy_unverified" in g.diagTags)
-        assertTrue(m, "dump_error" in g.diagTags)
-        assertEquals(1, bot.stats.bought[COVENANT])
-        assertEquals(1, bot.stats.unverified)
-        assertEquals(1, g.count("buy_confirm"))
-        assertTrue(bot.failed)
-        assertEquals(listOf("Covenant Bookmarks", "10,000,000", "9,815,000", "9,816,000", "diag/buy_unverified.jpg"),
-            bot.stopArgs)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 9_816_000L, bot.stats.gold)
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+        assertEquals(m, 0, bot.stats.unverified)
+        assertEquals(m, 1, bot.stats.numberErrors)
+        assertEquals(m, 1, g.count("buy_confirm"))
+        assertFalse(m, bot.failed)
+        assertEquals(m, listOf("gold", "9,815,000", "9,816,000"), g.logs.single { it.key == "log_number_differs" }.args)
     }
 
-    @Test fun goldUnreadableAfterConfirmIsUncertain() {
+    @Test fun goldUnreadableAfterConfirmGoesOn() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p ->
             gg.popup = null; gg.gold -= p.item.price; gg.rows[p.row].sold = true; gg.goldUnreadable = true
         }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.UNCERTAIN_BUY, r)
-        assertEquals(1, bot.stats.unverified)
-        assertEquals(1, bot.stats.bought[COVENANT])
-        assertEquals(m, "buy_confirm", g.taps.last().name)
-        assertTrue(m, "buy_unverified" in g.diagTags)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 9_816_000L, bot.stats.gold)
+        assertEquals(m, 0, bot.stats.unverified)
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+        assertEquals(m, 1, bot.stats.numberErrors)
+        assertEquals(m, 2, bot.stats.refreshes)
     }
 
-    @Test fun refreshTakesSixSkystone() {
+    @Test fun refreshTakingSixSkystoneGoesOn() {
         val g = FakeGame(stone = 500)
         g.refreshConfirmEffect = { gg -> gg.popup = null; gg.stone -= 6; gg.newList() }
-        val (bot, r) = runBot(g, Limits(maxRefreshes = 5))
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.REFRESH_UNVERIFIED, r)
-        assertEquals(1, g.count("refresh_confirm"))
-        assertEquals(1, bot.stats.refreshes)
-        assertEquals(1, bot.stats.unverified)
-        assertEquals(listOf("500", "494", "497", "diag/refresh_unverified.jpg"), bot.stopArgs)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 2, g.count("refresh_confirm"))
+        assertEquals(m, 2, bot.stats.refreshes)
+        assertEquals(m, 0, bot.stats.unverified)
+        assertEquals(m, 494L, bot.stats.skystone)
+        assertEquals(m, 4, bot.stats.numberErrors)
+        assertEquals(m, listOf("skystone", "494", "497"), g.logs.single { it.key == "log_number_differs" }.args)
+    }
+
+    @Test fun iconsOfEachViewAreReadWhenItsScanEnds() {
+        val g = FakeGame()
+        val reads = mutableListOf<Triple<ListPos, Int, Int>>()
+        g.onRowIcons = { im -> reads.add(Triple(g.snap(im).pos, g.count("swipe_bottom"), g.count("refresh"))) }
+        val (bot, r) = runBot(g, Limits(maxRefreshes = 1))
+        assertEquals(msg(g, bot), StopReason.MAX_REFRESHES, r)
+        assertEquals(listOf(Triple(ListPos.TOP, 0, 0), Triple(ListPos.BOTTOM, 1, 0)), reads.filter { it.third == 0 })
+    }
+
+    @Test fun refreshWaitsForNewIconsInTheViewItShows() {
+        for (end in listOf(ListPos.TOP, ListPos.BOTTOM)) {
+            val g = FakeGame()
+            var changeAt = Long.MAX_VALUE
+            var changedAt = 0L
+            g.refreshConfirmEffect = { gg ->
+                gg.popup = null
+                gg.stone -= REFRESH_COST
+                gg.pos = end
+                changeAt = gg.clock.t + 1_500
+            }
+            g.onGrab = {
+                if (g.clock.t >= changeAt) {
+                    changeAt = Long.MAX_VALUE
+                    changedAt = g.clock.t
+                    g.newList()
+                    g.pos = end
+                }
+            }
+            val (bot, r) = runBot(g, Limits(maxRefreshes = 1))
+            val m = "$end " + msg(g, bot)
+            assertEquals(m, StopReason.MAX_REFRESHES, r)
+            assertEquals(m, 0, bot.stats.unverified)
+            val next = g.taps[g.taps.indexOfFirst { it.name == "refresh_confirm" } + 1]
+            assertTrue(m, changedAt > 0 && next.at >= changedAt)
+        }
     }
 
     @Test fun skystoneCountsDownThenOk() {
@@ -207,6 +247,7 @@ class ShopBotTest {
         assertEquals(m, 0, g.count("buy_row"))
         assertEquals(m, 0, g.count("buy_confirm"))
         assertTrue("screen_changed" in g.diagTags)
+        assertTrue(m, g.clock.t - g.taps.last().at >= ShopBot.COVERED_WAIT)
     }
 
     @Test fun refreshPopupStaysAfterConfirm() {
@@ -215,10 +256,10 @@ class ShopBotTest {
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
         assertEquals(m, StopReason.REFRESH_POPUP_STUCK, r)
-        assertEquals(m, 1, g.count("refresh_confirm"))
+        assertEquals(m, ShopBot.TAPS, g.count("refresh_confirm"))
         assertEquals(0, bot.stats.refreshes)
         assertEquals(1, bot.stats.unverified)
-        assertEquals("12", bot.stopArgs[0])
+        assertEquals("3", bot.stopArgs[0])
     }
 
     @Test fun buyPopupStaysAfterConfirm() {
@@ -227,9 +268,10 @@ class ShopBotTest {
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
         assertEquals(m, StopReason.BUY_POPUP_STUCK, r)
-        assertEquals(m, 1, g.count("buy_confirm"))
+        assertEquals(m, ShopBot.TAPS, g.count("buy_confirm"))
         assertEquals(0, bot.stats.bought[COVENANT])
         assertEquals(1, bot.stats.unverified)
+        assertEquals("3", bot.stopArgs[0])
     }
 
     @Test fun fadingBuyPopupIsRechecked() {
@@ -264,7 +306,7 @@ class ShopBotTest {
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         val conn = g.taps.filter { it.name == "connection" }
         assertEquals(m, 2, conn.size)
-        assertTrue(m, conn[1].at - conn[0].at >= 3_000)
+        assertTrue(m, conn[1].at - conn[0].at >= ShopBot.CONNECTION_TAP_EVERY)
         assertEquals(1, g.count("buy_confirm"))
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(0, bot.stats.unverified)
@@ -287,8 +329,8 @@ class ShopBotTest {
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(1, bot.stats.unverified)
         val conn = g.taps.filter { it.name == "connection" }
-        for (i in 1 until conn.size) assertTrue(conn[i].at - conn[i - 1].at >= 3_000)
-        assertTrue(g.clock.t - start >= 60_000)
+        for (i in 1 until conn.size) assertTrue(conn[i].at - conn[i - 1].at >= ShopBot.CONNECTION_TAP_EVERY)
+        assertTrue(g.clock.t - start >= ShopBot.CONNECTION_WAIT)
     }
 
     @Test fun gateClosesBeforeTap() {
@@ -606,24 +648,29 @@ class ShopBotTest {
         assertEquals(0, g.tapperCalls)
     }
 
-    @Test fun baselineUnreadableAtStart() {
+    @Test fun unreadableAtStartGoesOnWithoutTheNumber() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.goldUnreadable = true
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
-        assertEquals(msg(g, bot), StopReason.UNREADABLE_BALANCE, r)
-        assertEquals(0, g.tapperCalls)
-        assertTrue("hint_unreadable" in g.logKeys())
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+        assertEquals(m, 2, bot.stats.refreshes)
+        assertEquals(m, null, bot.stats.gold)
+        assertEquals(m, 994L, bot.stats.skystone)
+        assertEquals(m, 0, bot.stats.unverified)
     }
 
-    @Test fun goldBelowExpectedLater() {
+    @Test fun goldBelowExpectedLaterKeepsTheWorkedOutNumber() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, MYSTIC))
         g.onDrag = { toTop -> if (!toTop && g.rows[0].sold) g.gold -= 5_000 }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.RESOURCE_LOW, r)
-        assertEquals(listOf("gold", "9,811,000", "9,816,000", "diag/resource_mismatch.jpg"), bot.stopArgs)
-        assertEquals(0, g.count("refresh"))
-        assertEquals(1, g.count("buy_confirm"))
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, listOf("gold", "9,811,000", "9,816,000"), g.logs.single { it.key == "log_number_differs" }.args)
+        assertEquals(m, 9_536_000L, bot.stats.gold)
+        assertEquals(m, 2, bot.stats.numberErrors)
+        assertEquals(m, 2, g.count("buy_confirm"))
     }
 
     @Test fun twoTargetsSecondLooksSoldForAMoment() {
@@ -747,14 +794,15 @@ class ShopBotTest {
         assertEquals(994L, bot.stats.skystone)
     }
 
-    @Test fun skystoneBelowExpectedStillStopsAfterShortcut() {
+    @Test fun skystoneBelowExpectedAfterShortcutGoesOn() {
         val g = FakeGame()
         g.onDrag = { toTop -> if (!toTop && g.count("refresh_confirm") == 1) g.stone -= 10 }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 3))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.RESOURCE_LOW, r)
-        assertEquals(m, listOf("Skystone", "987", "997", "diag/resource_mismatch.jpg"), bot.stopArgs)
-        assertEquals(m, 1, g.count("refresh_confirm"))
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, listOf("skystone", "987", "997"), g.logs.single { it.key == "log_number_differs" }.args)
+        assertEquals(m, 991L, bot.stats.skystone)
+        assertEquals(m, 3, g.count("refresh_confirm"))
         assertFalse(m, traces(g).any { it.startsWith("baseline quick which=1") })
     }
 
@@ -788,7 +836,7 @@ class ShopBotTest {
         g.goldUnreadable = true
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
-        assertEquals(m, StopReason.UNREADABLE_BALANCE, r)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertFalse(m, "wait_banner" in g.logKeys())
         val read = traces(g).first { it.startsWith("readSteady timeout which=0 ") }
         val ms = read.removePrefix("readSteady timeout which=0 ").substringBefore("ms").toLong()

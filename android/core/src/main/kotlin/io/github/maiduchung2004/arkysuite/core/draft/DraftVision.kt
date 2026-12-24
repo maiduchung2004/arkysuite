@@ -9,6 +9,12 @@ import java.math.RoundingMode
 
 class DraftVision(templates: DraftTemplates, assets: DraftAssets, firstStep: Boolean = true) : DraftReader {
     private val matchers = TemplateKind.entries.associateWith { DraftMatcher(templates[it], firstStep) }
+    private val cardSlots = BySide.of { side ->
+        List(CARDS) { card -> SlotMatcher(matchers.getValue(TemplateKind.card(side, card))) { it.cardCentre(side, card) } }
+    }
+    private val prebanSlots = DraftLayout.PREBAN_X.indices.map { place ->
+        SlotMatcher(matchers.getValue(TemplateKind.PREBAN)) { it.prebanCentre(place) }
+    }
     private val stageLabels = Stage.entries.associateWith { assets.label(it.key) }
 
     override fun label(canon: Img): LabelReading {
@@ -37,11 +43,11 @@ class DraftVision(templates: DraftTemplates, assets: DraftAssets, firstStep: Boo
         return BoardReading(stage, cards, prebans, rounded(label.score, 3))
     }
 
-    fun cardMatch(canon: Img, side: Side, card: Int, known: String?): HeroMatch =
-        matchers.getValue(TemplateKind.card(side, card)).match(canon, DraftLayout.forWidth(canon.width).cardCentre(side, card), known)
+    override fun endLook(): Int = (cardSlots.me + cardSlots.opp + prebanSlots).sumOf { it.endLook() }
 
-    fun prebanMatch(canon: Img, place: Int): HeroMatch =
-        matchers.getValue(TemplateKind.PREBAN).match(canon, DraftLayout.forWidth(canon.width).prebanCentre(place), null)
+    fun cardMatch(canon: Img, side: Side, card: Int, known: String?): HeroMatch = cardSlots[side][card].match(canon, known)
+
+    fun prebanMatch(canon: Img, place: Int): HeroMatch = prebanSlots[place].match(canon, null)
 
     private fun cardReading(match: HeroMatch): CardReading {
         val accepted = match.score >= HERO_MIN && match.gap >= HERO_GAP && match.gain >= CARD_GAIN_MIN

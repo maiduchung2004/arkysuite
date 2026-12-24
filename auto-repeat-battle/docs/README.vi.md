@@ -48,7 +48,7 @@ Chi tiết: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md).
   dừng và lưu ảnh màn hình.
 - Thua trận thì tool dừng và không bấm *Try again*.
 - Tool **không bao giờ tiêu Skystone**: chỉ mua Energy khi Leif đang được chọn, kiểm tra lại ngay trước khi bấm, sai thì bấm huỷ và dừng.
-- Game mất kết nối thì tool chạm vào thông báo để game kết nối lại, quá hai phút thì dừng.
+- Game mất kết nối thì tool cứ 5 giây chạm vào thông báo một lần để game kết nối lại, quá một phút thì dừng.
 - Khi bạn đang di chuột trên game, tool chờ.
 
 ## Cho nhà phát triển

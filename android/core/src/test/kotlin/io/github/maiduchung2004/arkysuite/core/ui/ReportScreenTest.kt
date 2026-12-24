@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.ui
 
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import java.io.File
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -168,6 +169,32 @@ class ReportScreenTest {
         val header = session.substringAfter("private fun traceRun(").substringBefore("\n    }\n")
         for (part in listOf("app=", "utc=", "display ", "dpi ", "device ", "settings \$settingsTrace")) assertTrue(part in header, part)
         assertTrue("Prefs.setLastErrorStop(this, tool, RunEnd(runId, reason.key" in session)
+    }
+
+    @Test
+    fun thePicturesOfAStopAreReadBeforeTheCaptureDropsThem() {
+        val session = File(src, "OverlayService.kt").readText().substringAfter("private fun runToolSession(").substringBefore("\n    }\n")
+        val unlock = session.indexOf("cap.unlockGeometry()")
+        for (read in listOf("cap.lastNormFrame()", "cap.rawSnapshot()")) {
+            assertTrue(session.indexOf(read) in 0 until unlock, read)
+            assertEquals(session.indexOf(read), session.lastIndexOf(read), read)
+        }
+        assertTrue("lastFrame?.let { im ->" in session && "diag.saveNow(lastRaw, " in session)
+    }
+
+    @Test
+    fun theRawPictureOfAStopNeverShowsAnotherApp() {
+        val session = File(src, "OverlayService.kt").readText().substringAfter("private fun runToolSession(").substringBefore("\n    }\n")
+        val whileGameIsOnTop = session.substringAfter("if (A11yForegroundGate.gameOnTop()) {", "").substringBefore("}\n                cap.unlockGeometry()", "")
+        assertTrue("lastRaw = " in whileGameIsOnTop && "it.width > it.height" in whileGameIsOnTop)
+        assertEquals(1, Regex("lastRaw = ").findAll(session).count())
+        assertTrue("if (reason.keepsPictures) diag.saveNow(lastRaw, " in session)
+        val snapshot = File(src, "CaptureFrameSource.kt").readText().substringAfter("fun rawSnapshot()").substringBefore("\n    }\n")
+        assertTrue(snapshot.indexOf("portraitFrame(b, ") in 0 until snapshot.indexOf("toBgr("))
+        assertEquals(
+            setOf(StopReason.A11Y_DISCONNECTED, StopReason.GAME_NOT_ON_TOP, StopReason.GAME_NO_SIGNAL, StopReason.LABY_LOST_TWICE, StopReason.LABY_LOST_NO_RETRY),
+            StopReason.entries.filterNot { it.keepsPictures }.toSet(),
+        )
     }
 
     @Test

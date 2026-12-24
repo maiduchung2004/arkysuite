@@ -174,6 +174,7 @@ class DraftSession(
         capture.wideAnchors = DraftLayout.WIDE_ANCHORS
         capture.relockOnChange = true
         capture.onSlowGrab = { log.trace("[slow] capture=${it}ms") }
+        capture.onFirstPicture = { log.trace("[attach] first picture=${it}ms") }
         capture.resetGeometry()
         log.trace(
             "app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) " +
@@ -236,6 +237,7 @@ class DraftSession(
 
     private fun giveBackTheCapture() {
         capture.onSlowGrab = null
+        capture.onFirstPicture = null
         capture.unlockGeometry()
         capture.wideAnchors = emptyMap()
         capture.relockOnChange = false
@@ -247,6 +249,7 @@ class DraftSession(
         val words = end.words
         log.log(LogEvent(words.key, words.args, if (end.isError) Level.ERROR else Level.DONE, MonotonicClock.wallMs()))
         if (end.isError) Prefs.setLastErrorStop(service, tool, RunEnd(runId, end.reason.key, MonotonicClock.wallMs()))
+        if (!end.isError) AskSending.runEnded(service)
         val cause = end.cause
         if (end.reason == StopReason.UNEXPECTED && cause != null) {
             log.trace("stack:\n" + cause.stackTraceToString().take(LONGEST_STACK))
@@ -279,22 +282,21 @@ class DraftSession(
             if (isRead) return nextPicture()
             val guess = search.nextGuess(capture.capW, capture.capH, captureScale())
             if (guess != null) {
-                capture.lockGeometry(guess)
+                capture.lockGeometry(guess, isGuess = true)
                 return nextPicture()
             }
-            capture.resetGeometry()
-            nextPicture()
+            noteProblem(capture.measure())
             if (problem == StopReason.GAME_NOT_ON_TOP) search.startOver() else search.measured(capture.geometry)
             useLikelyPicture()
             return null
         }
 
-        private fun nextPicture(): Img? {
-            val picture = capture.grab()
+        private fun nextPicture(): Img? = capture.grab().also { noteProblem(it != null) }
+
+        private fun noteProblem(isGameSeen: Boolean) {
             val now = capture.lastProblem
             if (now != null && now != problem) log.trace("no game picture: ${now.key} ${capture.lastProblemArgs.joinToString(" ")}")
-            if (now != null || picture != null) problem = now
-            return picture
+            if (now != null || isGameSeen) problem = now
         }
 
         override fun draftScreenRead() {

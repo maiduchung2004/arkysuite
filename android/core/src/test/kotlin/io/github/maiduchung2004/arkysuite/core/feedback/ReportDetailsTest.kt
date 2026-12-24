@@ -14,7 +14,7 @@ class ReportDetailsTest {
 
     private fun runs(vararg ends: Pair<String, String>, lastError: RunEnd? = null, startedId: String? = null) = ReportRuns.choose(
         ends.map { (id, reason) -> mapOf("started" to id, "minutes" to "1.5", "stop_reason" to reason) },
-        lastError, startedId, ms("20261223_200000"), zone,
+        lastError, null, startedId, ms("20261223_200000"), zone,
     )
 
     private fun trace(text: String) = "19:00:00.000 [TRACE] (trace) $text"

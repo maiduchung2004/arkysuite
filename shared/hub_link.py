@@ -4,7 +4,9 @@ Cửa sổ chung mở tool bằng `app.py --embed <mã khung> <light|dark>`, ng�
 Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
 Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"sound": true}, {"pin_game": false}, {"topmost": true}, {"compact": true},
 {"hidden": true}, {"resizable": false}, {"minsize": [w, h]}, {"busy": true} (đang tự bấm vào game), {"stay": true} (người dùng chọn
-không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp).
+không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp),
+{"used": true} (Draft Helper, Gear Check: người dùng vừa dùng tool thật, tính như một lượt chạy),
+{"asks_to_report": true} (lượt vừa xong mời báo lỗi: cửa sổ chung để câu hỏi gửi dữ liệu lần sau).
 Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true},
 {"report": "bug" | "idea"} (menu Báo lỗi… / Góp ý… dưới Arky: tool mở cửa sổ Báo lỗi / Góp ý của chính nó).
 """

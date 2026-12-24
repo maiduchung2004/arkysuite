@@ -41,10 +41,10 @@ TEXTS = {
     'details': {
         'en': '• Sends only: a random install ID, date, tool name, platform, and app version.\n'
               '• Never sends: your account, device name, screenshots, logs, or game actions.\n'
-              '• Automatically deleted after 180 days. You can turn this off at any time.',
+              '• You can turn this off at any time.',
         'vi': '• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n'
               '• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n'
-              '• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.',
+              '• Bạn có thể tắt bất cứ lúc nào.',
     },
 }
 

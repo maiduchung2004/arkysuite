@@ -15,8 +15,9 @@ class ReportRunsTest {
     private fun row(id: String, reason: String, minutes: String = "2.0") =
         mapOf("started" to id, "minutes" to minutes, "stop_reason" to reason)
 
-    private fun choose(history: List<Map<String, String>>, lastError: RunEnd? = null, startedId: String? = null) =
-        ReportRuns.choose(history, lastError, startedId, now, zone)
+    private fun choose(history: List<Map<String, String>>, lastError: RunEnd? = null, startedId: String? = null,
+                       lastNumberErrors: RunEnd? = null) =
+        ReportRuns.choose(history, lastError, lastNumberErrors, startedId, now, zone)
 
     @Test fun noRunYet() {
         val runs = choose(emptyList())
@@ -62,6 +63,20 @@ class ReportRunsTest {
         assertEquals("20261223_190000", choose(listOf(newest, row(id, "err_not_shop", "9.9"))).reported)
         val old = choose(listOf(row(id, "err_not_shop", "1.0")))
         assertEquals(id, old.reported, "the only run is still the newest run")
+    }
+
+    @Test fun aRunWithNumberErrorsIsReportedLikeAFailedRun() {
+        val wrong = "20261223_180000"
+        val end = RunEnd(wrong, "stop_max_refreshes", ms(wrong) + 60_000)
+        val history = listOf(row("20261223_190000", "stop_user"), row(wrong, "stop_max_refreshes"), row("20261223_170000", "err_not_shop"))
+        val runs = choose(history, lastNumberErrors = end)
+        assertEquals(wrong, runs.reported)
+        assertTrue(!requireNotNull(runs.endOf(wrong)).isError)
+        val failedLater = RunEnd("20261223_190000", "err_not_shop", ms("20261223_190000") + 60_000)
+        assertEquals("20261223_190000", choose(history, failedLater, lastNumberErrors = end).reported)
+        val old = "20261210_180000"
+        assertEquals("20261223_190000",
+            choose(history.take(1), lastNumberErrors = RunEnd(old, "stop_user", ms(old) + 60_000)).reported)
     }
 
     @Test fun badRowsAreLeftOut() {

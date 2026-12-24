@@ -16,9 +16,6 @@ interface FrameSource {
 interface Tapper {
     fun tap(x: Float, y: Float, durationMs: Long): TapResult
     fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult
-
-    fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, durationMs: Long): TapResult =
-        if (x0 == x1) drag(x0, y0, y1, durationMs) else TapResult.NOT_SENT
 }
 
 enum class AccessibilityState {
@@ -122,6 +119,7 @@ interface BotLog {
 interface DiagSink {
     fun remember(img: Img)
     fun save(img: Img?, tag: String): String?
+    fun keep(img: Img, tag: String) { save(img, tag) }
     fun dumpRecent(tag: String)
 }
 

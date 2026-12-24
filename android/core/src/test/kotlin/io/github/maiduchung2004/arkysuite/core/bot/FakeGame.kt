@@ -69,6 +69,9 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     }
     var refreshConfirmEffect: (FakeGame) -> Unit = { g -> g.popup = null; g.stone -= REFRESH_COST; g.newList() }
     var tapResult: (String) -> TapResult = { TapResult.COMPLETED }
+    var ignores: (String, Int) -> Boolean = { _, _ -> false }
+    var moving = false
+    private val later = mutableListOf<Pair<Long, () -> Unit>>()
     var onSleep: (Long) -> Unit = {}
     var onGrab: (Int) -> Unit = {}
     var onTap: (TapRec) -> Unit = {}
@@ -80,6 +83,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     val logs = mutableListOf<LogEvent>()
     var grabs = 0
     var frameNull = false
+    var onRowIcons: (Img) -> Unit = {}
 
     val geometry = Geometry(ShopLayout.PC_W, ShopLayout.PC_H, 1.0, IntRect(0, 0, ShopLayout.PC_W, ShopLayout.PC_H), FrameMode.FULL_16_9)
     private val snaps = IdentityHashMap<Img, Snap>()
@@ -94,6 +98,18 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     fun visible(): List<Pair<Int, Int>> =
         if (pos == ListPos.TOP) (0..3).map { it to TOP_BUY_Y[it] } else (2..5).map { it to BOTTOM_BUY_Y[it - 2] }
 
+    fun after(ms: Long, action: () -> Unit) {
+        later.add(Pair(clock.t + ms, action))
+    }
+
+    private fun runDue() {
+        val due = later.filter { it.first <= clock.t }.sortedBy { it.first }
+        later.removeAll(due)
+        due.forEach { it.second() }
+    }
+
+    fun answer(name: String, tap: TapRec) = apply(name, tap.y.toDouble())
+
     fun count(name: String) = taps.count { it.name == name }
     fun logKeys() = logs.map { it.key }
 
@@ -104,6 +120,8 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             grabs++
             onGrab(grabs)
             clock.t += 40
+            runDue()
+            if (moving) version++
             if (frameNull) return null
             val img = Img(1, 1, 1, ByteArray(1))
             val b = popup as? Popup.Buy
@@ -131,7 +149,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             taps.add(rec)
             clock.t += durationMs
             val r = tapResult(name)
-            if (r == TapResult.COMPLETED) apply(name, y.toDouble())
+            if (r == TapResult.COMPLETED && !ignores(name, count(name))) apply(name, y.toDouble())
             onTap(rec)
             return r
         }
@@ -252,15 +270,17 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun isShop(img: Img): Boolean = snap(img).let { shopVisible(it) && it.popup == null && !it.covered && !it.conn }
         override fun isShopCovered(img: Img): Boolean = snap(img).let { shopVisible(it) && (it.popup != null || it.covered || it.conn) }
         override fun isConnectionError(img: Img): Boolean = snap(img).conn
-        override fun isBuyPopup(img: Img): Boolean = snap(img).popup is Popup.Buy
-        override fun isRefreshPopup(img: Img): Boolean = snap(img).popup == Popup.Refresh
+        override fun isBuyPopup(img: Img): Boolean = snap(img).let { !it.conn && it.popup is Popup.Buy }
+        override fun isRefreshPopup(img: Img): Boolean = snap(img).let { !it.conn && it.popup == Popup.Refresh }
         override fun findItem(img: Img, item: Item): List<ItemHit> =
             snap(img).rows.filter { it.second == item }.map { ItemHit(0.9, it.first, !it.third) }
         override fun buyAvailable(img: Img, buyY: Int): Boolean =
             snap(img).rows.firstOrNull { abs(it.first - buyY) <= 8 }?.let { !it.third } ?: false
         override fun listPosition(img: Img): ListPos = snap(img).pos
-        override fun rowIcons(img: Img): Map<Int, Img> =
-            snap(img).icons.mapValues { Img(1, 1, 1, byteArrayOf(it.value.toByte())) }
+        override fun rowIcons(img: Img): Map<Int, Img> {
+            onRowIcons(img)
+            return snap(img).icons.mapValues { Img(1, 1, 1, byteArrayOf(it.value.toByte())) }
+        }
         override fun iconsChanged(old: Map<Int, Img>, new: Map<Int, Img>): Boolean {
             for ((y, im) in new) {
                 val oy = old.keys.filter { abs(it - y) <= 4 }.minByOrNull { abs(it - y) } ?: continue
@@ -282,7 +302,10 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             shortArrayOf(it.pos.ordinal.toShort(), it.version.toShort(), (if (it.conn) 1 else 0).toShort())
         }
         override fun motionDiff(a: ShortArray, b: ShortArray): Double = if (a.contentEquals(b)) 0.0 else 50.0
-        override fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double = 0.0
+        override fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double =
+            if (snap(prev).covered == snap(cur).covered) 0.0 else 60.0
+        override fun balanceDiff(a: Img, b: Img): Int =
+            if (snap(a).gold == snap(b).gold && snap(a).stone == snap(b).stone) 6 else 32
         override fun settleRegion(img: Img, point: Pair<Int, Int>): Img = img
     }
 

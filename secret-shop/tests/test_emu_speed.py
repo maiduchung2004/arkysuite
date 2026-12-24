@@ -82,11 +82,11 @@ def ready_grabs():
     try:
         bot.ready(lambda im: seen.append(im) or False)
         stopped = False
-    except e7bot.BotError:
+    except e7bot.ShopWasAway:
         stopped = True
     ok = adb.captures == 0 and steam.captures == 1 and moved.captures == 1 and len(seen) == 1 and stopped
     return ok, (f'không chờ chuột: giả lập chụp {adb.captures} lần, Steam {steam.captures}; đã chờ chuột: chụp '
-                f'{moved.captures} lần, kiểm tra {len(seen)} lần, {"dừng" if stopped else "không dừng"}')
+                f'{moved.captures} lần, kiểm tra {len(seen)} lần, {"không bấm" if stopped else "vẫn bấm"}')
 
 
 def nap_secs(win, interval):
@@ -133,15 +133,23 @@ def loops_no_sleep():
 
     def wrong_item():
         try:
-            bot.buy('mystic', 231, 0.98)
+            bot.buy('mystic', 231, 0.98, 'top')
         except e7bot.BotError:
             pass
+
+    def covered(wait):
+        try:
+            wait()
+        except e7bot.BotError:
+            pass
+    bot.click = lambda *a, **k: True
     steps = [
         ('wait_for', 'top', lambda: bot.wait_for(lambda im: False, timeout=0.15)),
         ('wait_stable', 'top', bot.wait_stable),
         ('wait_settled', 'top', lambda: bot.wait_settled(e7bot.REFRESH_CONFIRM)),
         ('wait_result', 'top', lambda: bot.wait_result(1, None, lambda im: True, timeout=2.0)),
-        ('wait_cover', LOADING, lambda: bot.wait_cover(lambda im: False)),
+        ('wait_back', LOADING, lambda: covered(lambda: bot.need_shop(win.frames[LOADING]))),
+        ('tap_until', LOADING, lambda: bot.tap_until(e7bot.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
         ('available_rows', 'epic_seven_1.0.1053/shop_bottom_960x540.png',
          lambda: bot.available_rows(win.frames['epic_seven_1.0.1053/shop_bottom_960x540.png'], 'friendship')),
         ('wait_restored', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png',
@@ -149,8 +157,8 @@ def loops_no_sleep():
         ('buy', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', wrong_item),
     ]
     spy, slept = SleepSpy(), {}
-    real = e7bot.time, e7bot.CONNECTION_WAIT, e7bot.POPUP_RECHECK
-    e7bot.time, e7bot.CONNECTION_WAIT, e7bot.POPUP_RECHECK = spy, 0.35, 0.3
+    real = e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK
+    e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK = spy, 0.35, 0.3
     try:
         for name, frame, step in steps:
             win.pos = frame
@@ -158,7 +166,7 @@ def loops_no_sleep():
             step()
             slept[name] = spy.calls[n:]
     finally:
-        e7bot.time, e7bot.CONNECTION_WAIT, e7bot.POPUP_RECHECK = real
+        e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK = real
     extra = {k: v for k, v in slept.items() if v}
     return not extra, (f'nghỉ thêm: {extra}' if extra else f'{len(steps)} vòng chờ, {win.captures} lần chụp')
 
@@ -290,7 +298,7 @@ def run_cycles(win, mouse=(), scan=None):
     events, cuts = win.events, []
     bot.sleep = lambda secs: events.append(('sleep', secs))
 
-    def scan_and_buy(img):
+    def scan_and_buy(img, list_end):
         events.append(('arrive', win.pos))
         if scan is not None and scan(win):
             img = win.capture()

@@ -48,8 +48,12 @@ def main():
     results.append(('bị trừ quá (24,441 = trừ 6) -> báo lỗi sau ~1.5s', status == 'mismatch' and val == 24441
                     and secs < 2.5, f'{status} {val} {secs:.1f}s'))
     status, val, secs = run([(99, 24447)], timeout=3.0)
-    results.append(('không bị trừ gì -> chờ tới hết giờ rồi báo lỗi (không bấm lại)', status == 'timeout'
+    results.append(('danh sách đã đổi mà số không đổi -> chờ tới hết giờ rồi coi là số sai (không bấm lại)', status == 'mismatch'
                     and val == 24447, f'{status} {val} {secs:.1f}s'))
+    status, val, secs = run([(99, 24447)], timeout=1.0)
+    results.append(('shop mới ổn định chưa đủ lâu khi hết giờ -> chưa xác nhận được', status == 'timeout', f'{status} {val}'))
+    status, val, secs = run([(99, None)])
+    results.append(('không đọc được số nào -> unread sau ~2s', status == 'unread' and val is None and secs < 3, f'{status} {secs:.1f}s'))
     status, val, secs = run([(0.2, 24447), (99, 24450)])
     results.append(('số lớn hơn trước (đọc sai) -> báo lỗi', status == 'mismatch', f'{status} {val}'))
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)

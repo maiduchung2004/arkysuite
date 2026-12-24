@@ -63,8 +63,8 @@ STRINGS = {
         'en': 'Open the Labyrinth Area screen (Select Team) or the team screen (Start) first.',
         'vi': 'Hãy mở màn chọn Khu của Labyrinth (nút Select Team) hoặc màn xếp đội (nút Start) trước.'},
     'err_unknown_popup': {
-        'en': 'An unknown popup appeared: stopped.',
-        'vi': 'Có popup lạ: dừng.'},
+        'en': 'An unknown popup did not close: stopped.',
+        'vi': 'Popup lạ không đóng: dừng.'},
     'err_static': {
         'en': 'The screen stayed still for over {secs} s with nothing the tool knows how to do: stopped.',
         'vi': 'Màn hình đứng yên quá {secs} giây mà tool không biết làm gì tiếp: dừng.'},
@@ -101,8 +101,8 @@ STRINGS = {
         'vi': 'Chạm nhiều lần vẫn không đóng được popup "Tap to close".'},
     'err_unexpected': {'en': 'Error: {err}', 'vi': 'Lỗi: {err}'},
     'err_connection': {
-        'en': 'The game could not reconnect for over {secs} s: stopped.',
-        'vi': 'Game không kết nối lại được sau {secs} giây: dừng.'},
+        'en': 'The game could not reconnect: stopped.',
+        'vi': 'Game không kết nối lại được: dừng.'},
     'stopped': {'en': 'Stopped on request.', 'vi': 'Đã dừng theo yêu cầu.'},
     'log_battle_lost': {'en': 'Lost battle #{n} ({secs} s).', 'vi': 'Thua trận #{n} ({secs} giây).'},
     'log_retry': {
@@ -111,8 +111,8 @@ STRINGS = {
     'err_retry_not_free': {
         'en': 'Battle lost and Retry is not free: stopped (nothing pressed).',
         'vi': 'Thua trận mà Retry không miễn phí: dừng (không bấm gì).'},
-    'log_wait_entry': {'en': 'Pressed Start once. Waiting for the labyrinth to load.',
-                       'vi': 'Đã bấm Start một lần. Đang chờ mê cung tải xong.'},
+    'log_wait_entry': {'en': 'Pressed Start. Waiting for the labyrinth to load.',
+                       'vi': 'Đã bấm Start. Đang chờ mê cung tải xong.'},
     'log_entered': {'en': 'The labyrinth has loaded.', 'vi': 'Mê cung đã tải xong.'},
     'log_battle': {'en': 'Battle #{n}...', 'vi': 'Trận #{n}...'},
     'log_battle_won': {'en': 'Won battle #{n} ({secs} s).', 'vi': 'Thắng trận #{n} ({secs} giây).'},
@@ -254,8 +254,8 @@ STRINGS = {
         'en': 'The game screen changed before the click. No input was sent. Reopen the Area or team screen.',
         'vi': 'Màn hình game đã đổi trước khi bấm. Tool chưa bấm gì. Hãy mở lại màn chọn Khu hoặc Xếp đội.'},
     'err_team_entry_timeout': {
-        'en': 'Pressed Start once, but could not confirm entry after {secs} seconds. Start was not pressed again.',
-        'vi': 'Đã bấm Start một lần nhưng sau {secs} giây chưa xác minh được đã vào mê cung. Tool không bấm Start lại.'},
+        'en': 'Pressed Start, but the labyrinth did not load: stopped. One entry may have been used, check the game.',
+        'vi': 'Đã bấm Start nhưng mê cung không tải xong: dừng. Có thể đã tốn một lượt vào, hãy xem lại trong game.'},
     'err_labyrinth_mismatch': {
         'en': 'The game shows {actual}, not {expected}. Open the selected Labyrinth, then try again.',
         'vi': 'Game đang mở {actual}, không phải {expected}. Mở đúng mê cung đã chọn rồi thử lại.'},
@@ -273,7 +273,7 @@ STRINGS = {
               '• First lost battle: the tool presses Retry only while it shows Free, then leaves through the Clear '
               'Portal. If Retry is not free, or on a second lost battle, the tool never presses Retry; it presses '
               'Leave.\n'
-              '• An unknown popup stops the tool.',
+              '• An unknown popup: the tool taps nothing, and stops if the popup does not close.',
         'vi': '• Bản đầu chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence), trên Steam hoặc BlueStacks.\n'
               '• Trong mê cung tool bật Auto để game tự đi. Ở mỗi ngã rẽ tool đi theo hướng kế tiếp của một tuyến cố '
               'định. Ngã rẽ không khớp tuyến thì tool dừng.\n'
@@ -282,7 +282,7 @@ STRINGS = {
               'tăng Morale cả 3 nhân vật (3 mũi tên lên).\n\n'
               '• Thua trận đầu: tool chỉ bấm Retry khi nút ghi Free, rồi ra bằng Clear Portal. Retry không miễn phí, '
               'hoặc thua trận thứ hai: tool không bao giờ bấm Retry mà bấm Leave.\n'
-              '• Gặp popup lạ thì tool dừng.'},
+              '• Gặp popup lạ: tool không bấm gì, và dừng nếu popup không đóng.'},
     'btn_start': {'en': 'Start', 'vi': 'Bắt đầu'},
     'btn_stop': {'en': 'Stop ({hotkey})', 'vi': 'Dừng ({hotkey})'},
     'btn_stop_only': {'en': 'Stop', 'vi': 'Dừng'},

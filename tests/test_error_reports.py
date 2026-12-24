@@ -34,6 +34,7 @@ for p in (ROOT, SHARED):
 import error_reports  # noqa: E402
 import hub  # noqa: E402
 import opt_in  # noqa: E402
+from rounded import RoundButton  # noqa: E402
 
 LIVE_URL = 'https://arkysuite-activity.maiduchung2004.workers.dev/v1/error'
 FAKE_URL = 'https://example.invalid/v1/error'
@@ -45,12 +46,12 @@ CONSENT = {
            '• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n'
            '• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n'
            '• Example: KeyError · shared/report.py:make_zip:120 · Secret Shop · PC · 1.9.0\n'
-           '• Automatically deleted after 90 days. You can turn this off at any time.', 'Cancel', 'Turn on'],
+           '• You can turn this off at any time.', 'Cancel', 'Turn on'],
     'vi': ['Gửi lỗi tự động', 'Gửi lỗi tự động', 'Giúp tác giả biết lỗi nào nhiều người gặp để sửa trước.',
            '• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n'
            '• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n'
            '• Ví dụ: KeyError · shared/report.py:make_zip:120 · Secret Shop · PC · 1.9.0\n'
-           '• Tự động xoá sau 90 ngày. Bạn có thể tắt bất cứ lúc nào.', 'Huỷ', 'Bật'],
+           '• Bạn có thể tắt bất cứ lúc nào.', 'Huỷ', 'Bật'],
 }
 
 
@@ -461,12 +462,12 @@ class HubTest(ErrorReportsCase):
 
                 def press():
                     win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-                    texts = [w for w in widgets_in(win) if isinstance(w, (tk.Label, tk.Button))]
+                    texts = [w for w in widgets_in(win) if isinstance(w, tk.Label)]
                     shown.extend([win.title(), *(w['text'] for w in texts)])
                     if close is None:
                         win.tk.call(*win.tk.splitlist(win.protocol('WM_DELETE_WINDOW')))
                         return
-                    next(w for w in texts if isinstance(w, tk.Button) and w['text'] == close).invoke()
+                    next(w for w in texts if isinstance(w, RoundButton) and w['text'] == close).invoke()
                 root.after(30, press)
                 self.assertIs(error_reports.ask_consent(root, hub.PALETTES['light'], lang), answer)
                 self.assertEqual(shown, wanted)

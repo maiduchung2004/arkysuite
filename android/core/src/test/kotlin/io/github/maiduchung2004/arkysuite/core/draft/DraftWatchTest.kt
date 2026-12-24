@@ -25,6 +25,7 @@ class DraftWatchTest {
     private class RecordingReader : DraftReader, PreDraftReader {
         val calls = ArrayList<String>()
         val known = ArrayList<BySide<List<String?>>?>()
+        var windowsAsBefore = 0
 
         override fun label(canon: Img) = SceneReader.label(canon).also { calls += "label" }
 
@@ -35,6 +36,8 @@ class DraftWatchTest {
             this.known += known
             return SceneReader.read(canon, label, known)
         }
+
+        override fun endLook() = windowsAsBefore
     }
 
     @Test fun readsTheLabelThenTheScreensThenTheCards() {
@@ -459,7 +462,16 @@ class DraftWatchTest {
         rig.feed(5.0, scene(Stage.OPP_TURN, listOf("c1000", null), listOf("c2000", "c2001", "c2002")))
         assertEquals(1, rig.traces.count { it.startsWith("unread me card 2: empty") })
         assertTrue(rig.traces.any { it == "pick opp card 1: c2000" })
-        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 off 0\.0 in 0\.000 s, 1x1""")) })
+        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 off 0\.0 in 0\.000 s, 0 windows as before, 1x1""")) })
+    }
+
+    @Test fun theLogCountsTheWindowsKeptFromTheLookBefore() {
+        val reader = RecordingReader()
+        val rig = DraftWatchRig(reader = reader, screens = reader)
+        rig.step(numbered(Stage.OPP_TURN, 0, 1))
+        reader.windowsAsBefore = 14
+        rig.step(numbered(Stage.OPP_TURN, 0, 1), 5.0)
+        assertEquals(listOf("0", "14"), rig.traces.filter { it.startsWith("read ") }.map { it.substringAfter(" s, ").substringBefore(" windows") })
     }
 
     @Test fun realPicturesGiveThePanelOfTheSpec() {

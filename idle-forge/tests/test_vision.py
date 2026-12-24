@@ -142,13 +142,11 @@ taps = {'STORAGE_TAP': (forge.STORAGE_TAP, 'main', forge.SPREAD['storage']),
         'CONFIRM_BTN': (forge.CONFIRM_BTN, 'challenge_success', forge.SPREAD['confirm_btn']),
         'CHALLENGE_BTN': (forge.CHALLENGE_BTN, 'challenge', forge.SPREAD['challenge_btn']),
         'RETRY_CONFIRM_BTN': (forge.RETRY_CONFIRM_BTN, 'covered', forge.SPREAD['retry_confirm']),
-        'UPGRADE_CLOSE': (forge.UPGRADE_CLOSE, 'upgrade', forge.SPREAD['close_upgrade']),
-        'scroll from': ((forge.SCROLL_FROM, forge.SCROLL_Y), 'upgrade', (0, 0)),
-        'scroll to': ((forge.SCROLL_TO, forge.SCROLL_Y), 'upgrade', (0, 0))}
+        'UPGRADE_CLOSE': (forge.UPGRADE_CLOSE, 'upgrade', forge.SPREAD['close_upgrade'])}
 for name, ((x, y), scr, (sx, sy)) in taps.items():
     corners = [(x + dx, y + dy) for dx in (-sx, 0, sx) for dy in (-sy, 0, sy)]
     bad = [p for p in corners if forge.forbidden_zone(p, scr) or (scr != 'upgrade' and forge.forbidden_zone(p))
-           or (name.startswith(('UPGRADE_CLOSE', 'scroll')) and forge.forbidden_zone(p))]
+           or (name == 'UPGRADE_CLOSE' and forge.forbidden_zone(p))]
     check(f'tap {name} outside no-click areas (with offset)', not bad, str(bad))
 for ax in (150, 825):
     px, py = ax + forge.PRICE_TAP_DX, forge.PRICE_TAP_Y

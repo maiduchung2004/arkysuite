@@ -37,17 +37,102 @@ class ShopBot(
     private var stopLogged = false
     private val plan = TapPlan(vision.layout, random, randomDelay, randomOffset)
     private val expected = arrayOfNulls<Long>(2)
+    private val numberErrorsLogged = mutableSetOf<Pair<Int, NumberError>>()
     private var listEnd: ListPos? = null
     private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
+    private var loss: Loss? = null
+    private var unsettledSince: Long? = null
 
     var gestures = 0
         private set
 
     private data class Stop(val reason: StopReason, val args: List<String> = emptyList())
 
+    private class ShopWasAway : Exception()
+    private class ConnectionStayedLost : Exception()
+
+    private enum class Cover(val limitMs: Long) { COVERED(COVERED_WAIT), STILL(STILL_WAIT), MOVING(UNKNOWN_WAIT) }
+
+    private enum class Step(val atLeast: Long) { OPEN(TAPS * ANSWER_WAIT), CANCEL(TAPS * ANSWER_WAIT), CONFIRM(SERVER_TIMEOUT) }
+
+    private class Loss(val since: Long) {
+        var tapped = since
+            private set
+        private var seen = since
+        private var coveredSince: Long? = since
+
+        fun tap(t: Long) {
+            tapped = t
+            seen = t
+            coveredSince = t
+        }
+
+        fun look(t: Long, covered: Boolean) {
+            if (!covered) seen += t - (coveredSince ?: t)
+            coveredSince = if (covered) coveredSince ?: t else null
+        }
+
+        fun isOver(t: Long) = (coveredSince ?: t) - seen >= COVERED_WAIT
+    }
+
+    private class Taps(val first: Long) {
+        var count = 1
+        var refused = false
+        var offeredSince = first
+        var missedSince: Long? = null
+    }
+
+    private inner class Away(val afterConfirm: Boolean = false, var started: Long = now()) {
+        private var cover: Cover? = null
+        private var since = 0L
+        private var signature: ShortArray? = null
+        var lostSince: Long? = null
+            private set
+        var wasLost = false
+            private set
+
+        fun back(): Boolean {
+            val lostAt = lostSince
+            if (lostAt != null) started += now() - maxOf(started, lostAt)
+            lostSince = null
+            signature = null
+            forgetCover()
+            return lostAt != null
+        }
+
+        fun forgetCover() {
+            cover = null
+        }
+
+        fun lostWith(message: Loss) {
+            lostSince = message.since
+            wasLost = true
+        }
+
+        fun coverOf(img: Img, covered: Boolean): Cover {
+            if (covered) return Cover.COVERED
+            val small = vision.motionSignature(img)
+            val prev = signature
+            signature = small
+            return if (prev != null && vision.motionDiff(small, prev) >= ShopLayout.STILL_DIFF) Cover.MOVING else Cover.STILL
+        }
+
+        fun isOver(seen: Cover): Boolean {
+            val t = now()
+            if (seen != cover) {
+                cover = seen
+                since = t
+            }
+            val lostAt = lostSince
+            if (lostAt != null) return t - lostAt >= CONNECTION_WAIT
+            return t - since >= seen.limitMs || t - started >= UNKNOWN_WAIT
+        }
+    }
+
+    private enum class NumberError(val tag: String) { UNREAD("number_unread"), DIFFERS("number_differs") }
+
     private enum class Kind(val key: String) { BUY("buy"), REFRESH("refresh") }
-    private enum class Confirm { CLOSED, OPEN, SKIPPED }
 
     val stopRequested: Boolean get() = gracefulFlag || nowFlag
 
@@ -147,6 +232,7 @@ class ShopBot(
             emit()
         }
         log("log_touch_back")
+        unsettledSince = null
     }
 
     private fun requireGameOnTop() {
@@ -177,18 +263,94 @@ class ShopBot(
         return true
     }
 
-    private fun ready(check: ((Img) -> Boolean)?) {
+    private fun ready(check: ((Img) -> Boolean)?): Img {
         waitPointer()
         val t0 = now()
         val img = grab()
         val grabMs = now() - t0
         requireGameOnTop()
         val tCheck = now()
-        if (check != null && !check(img)) {
-            val path = save(img, "screen_changed")
-            throw BotError(StopReason.SCREEN_CHANGED, listOf(path), path)
-        }
+        if (check != null) waitBack(img, check)
         trace("ready grab=${grabMs}ms check=${now() - tCheck}ms")
+        return img
+    }
+
+    private fun waitBack(first: Img, wanted: (Img) -> Boolean) {
+        if (wanted(first)) return looked(false)
+        listEnd = null
+        val away = Away(started = unsettledSince ?: now().also { unsettledSince = it })
+        var img = first
+        while (!vision.isShop(img)) {
+            if (stopRequested) throw StopRequested()
+            if (!keepWaiting(away, img)) throw notAnswered(StopReason.SCREEN_CHANGED, away.wasLost, img, "screen_changed")
+            nap(POLL_MS)
+            img = grab()
+            if (wanted(img)) break
+        }
+        gameInSight(away)
+        if (!vision.isShop(img)) return
+        val unsettled = unsettledSince
+        if (unsettled != null && now() - unsettled >= UNKNOWN_WAIT) {
+            throw notAnswered(StopReason.SCREEN_CHANGED, false, img, "screen_changed")
+        }
+        expected.fill(null)
+        throw ShopWasAway()
+    }
+
+    private fun notAnswered(reason: StopReason, connectionLost: Boolean, img: Img, tag: String): BotError {
+        val path = save(img, tag)
+        if (connectionLost) return BotError(StopReason.CONNECTION, listOf(reason.key, path), path)
+        return BotError(reason, listOf(path), path)
+    }
+
+    private fun needShop(img: Img) = waitBack(img, vision::isShop)
+
+    private fun <T> againWhenBack(action: () -> T): T {
+        while (true) {
+            try {
+                return action()
+            } catch (_: ShopWasAway) {
+                trace("the shop was away: starting this step again")
+            }
+        }
+    }
+
+    private fun looked(covered: Boolean) {
+        loss?.look(now(), covered)
+    }
+
+    private fun gameInSight(away: Away) {
+        looked(false)
+        if (!away.back()) return
+        unsettledSince = null
+        log("log_reconnected")
+    }
+
+    private fun answerConnectionMessage(away: Away, img: Img) {
+        val t = now()
+        var message = loss?.takeIf { away.lostSince != null || !it.isOver(t) }
+        if (message != null && t - message.since >= CONNECTION_WAIT) {
+            if (!vision.isConnectionError(grab())) return
+        } else {
+            if (message != null && t - message.tapped < CONNECTION_TAP_EVERY) return
+            tapRetryable(Button.CONNECTION_TAP, check = null, again = vision::isConnectionError) ?: return
+            message = message ?: Loss(now())
+            message.tap(now())
+        }
+        if (away.lostSince == null) {
+            listEnd = null
+            log(if (away.afterConfirm) "log_connection_lost" else "log_connection_lost_btn", level = Level.WARN)
+            save(img, "connection_error")
+        }
+        loss = message
+        away.lostWith(message)
+    }
+
+    private fun keepWaiting(away: Away, img: Img): Boolean {
+        val covered = vision.isShopCovered(img)
+        looked(covered)
+        if (covered && vision.isConnectionError(img)) answerConnectionMessage(away, img)
+        return !away.isOver(away.coverOf(img, covered))
     }
 
     private fun toDevice(bx: Double, by: Double): Pair<Float, Float> {
@@ -202,25 +364,32 @@ class ShopBot(
         return d
     }
 
-    private fun click(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?, beforeTap: (() -> Boolean)? = null): TapResult? {
+    private fun click(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?, beforeTap: (() -> Boolean)? = null,
+                      again: ((Img) -> Boolean)? = null): TapResult? {
         sleep(plan.delayMs())
-        ready(check)
+        val newest = ready(check)
+        if (again != null && !again(newest)) return null
         val (bx, by) = plan.tapPoint(b, rowY)
         if (beforeTap != null && !beforeTap()) return null
         val hold = plan.holdMs()
         val (dx, dy) = toDevice(bx, by)
         requireGameOnTop()
         gestures++
+        val start = now()
         val r = io.tapper.tap(dx, dy, hold)
+        val elapsed = now() - start
         if (r == TapResult.NOT_SENT) io.gate.requireService()
-        trace("tap ${b.name} base=(${f1(bx)}, ${f1(by)}) hold=${hold}ms -> $r")
+        trace("tap ${b.name} base=(${f1(bx)}, ${f1(by)}) hold=${hold}ms elapsed=${elapsed}ms -> $r")
         return r
     }
 
-    private fun tapRetryable(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?) {
-        if (click(b, rowY, check) != TapResult.NOT_SENT) return
+    private fun tapRetryable(b: Button, rowY: Int = 0, check: ((Img) -> Boolean)?, again: ((Img) -> Boolean)? = null): TapResult? {
+        val first = click(b, rowY, check, again = again)
+        if (first != TapResult.NOT_SENT) return first
         trace("${b.name}: tap not sent, checking the screen and trying once more")
-        if (click(b, rowY, check) == TapResult.NOT_SENT) throw BotError(StopReason.TAP_FAILED)
+        val second = click(b, rowY, check, again = again)
+        if (second == TapResult.NOT_SENT) throw BotError(StopReason.TAP_FAILED)
+        return second
     }
 
     private fun swipe(x: Double, y0: Double, y1: Double, durationMs: Long) {
@@ -255,7 +424,7 @@ class ShopBot(
         swipe(plan.scrollJitter(lx), by0.toDouble(), by1.toDouble(), TapPlan.SWIPE_RETRY_MS)
     }
 
-    private fun waitStable(timeout: Long = 4000, interval: Long = STABLE_POLL_MS): Img {
+    private fun waitStable(timeout: Long = LIST_WAIT, interval: Long = STABLE_POLL_MS): Img {
         val t0 = now()
         var prev: ShortArray? = null
         var calm = 0
@@ -283,20 +452,8 @@ class ShopBot(
         return img
     }
 
-    private fun waitFor(timeout: Long = 3000, interval: Long = POLL_MS, stoppable: Boolean = false,
-                        cond: (Img) -> Boolean): Img? {
-        val deadline = now() + timeout
-        while (true) {
-            if (stoppable && haltNow()) throw StopRequested()
-            val img = grab()
-            if (cond(img)) return img
-            if (now() > deadline) return null
-            nap(interval)
-        }
-    }
-
-    private fun waitSettled(point: Pair<Int, Int>, timeout: Long = 1500, interval: Long = SETTLE_POLL_MS,
-                            firstFrame: Img? = null) {
+    private fun waitSettled(point: Pair<Int, Int>, timeout: Long = SETTLE_WAIT, interval: Long = SETTLE_POLL_MS,
+                            firstFrame: Img? = null): Img? {
         val t0 = now()
         var prev: Img? = null
         var first = firstFrame
@@ -311,7 +468,7 @@ class ShopBot(
                 calm++
                 if (calm >= 2) {
                     trace("waitSettled ${now() - t0}ms frames=$frames")
-                    return
+                    return cur
                 }
             } else {
                 calm = 0
@@ -320,16 +477,16 @@ class ShopBot(
             nap(interval)
         }
         trace("waitSettled timeout ${now() - t0}ms frames=$frames")
+        return prev
     }
 
-    private fun readSteady(which: Int, first: Img? = null, timeout: Long = 4000): Long? {
+    private fun readSteady(which: Int, first: Img? = null, timeout: Long = READ_WAIT): Long? {
         val t0 = now()
         var img = first
         var frames = 0
         val vals = ArrayDeque<Long?>()
         var deadline = now() + timeout
         var bannerExtended = false
-        var lastShop = false
         var prevImg: Img? = null
         var prevVal: Long? = null
         try {
@@ -341,8 +498,8 @@ class ShopBot(
                 val same = im === prevImg
                 val v = if (same) prevVal else {
                     prevImg = im
-                    lastShop = vision.isShop(im)
-                    (if (lastShop) resource(im, which) else null).also { prevVal = it }
+                    needShop(im)
+                    resource(im, which).also { prevVal = it }
                 }
                 vals.addLast(v)
                 if (vals.size > 3) vals.removeFirst()
@@ -351,7 +508,7 @@ class ShopBot(
                     return vals[0]
                 }
                 if (now() >= deadline) {
-                    if (!bannerExtended && lastShop && vision.resourceBoxes(im) == null) {
+                    if (!bannerExtended && vision.resourceBoxes(im) == null) {
                         bannerExtended = true
                         deadline = now() + BANNER_EXTEND_MS
                         stats.status = "wait_banner"
@@ -373,7 +530,21 @@ class ShopBot(
         return null
     }
 
-    private fun baseline(which: Int, img: Img? = null): Long? {
+    private fun numberError(which: Int, seen: Long?, worked: Long?, img: Img? = null) {
+        stats.numberErrors += 1
+        trace("$NUMBER_ERROR which=$which seen=$seen expected=$worked")
+        val error = if (seen == null) NumberError.UNREAD else NumberError.DIFFERS
+        if (!numberErrorsLogged.add(which to error)) return
+        io.diag.keep(img ?: grab(), error.tag)
+        val name = if (which == 0) "gold" else "skystone"
+        when {
+            seen != null -> log("log_number_differs", listOf(name, num(seen), num(worked)), Level.ERROR)
+            worked != null -> log("log_number_unread", listOf(name, num(worked)), Level.ERROR)
+            else -> log("log_number_unknown", listOf(name), Level.ERROR)
+        }
+    }
+
+    private fun baseline(which: Int, img: Img? = null) {
         val exp = expected[which]
         if (img != null && exp != null && vision.isShop(img)) {
             val t0 = now()
@@ -381,49 +552,42 @@ class ShopBot(
             if (quick == exp) {
                 trace("baseline quick which=$which ${now() - t0}ms -> $quick")
                 setResource(which, quick)
-                return quick
+                return
             }
         }
-        val v = readSteady(which, img)
-        if (v != null && exp != null && v < exp) {
-            val path = save(grab(), "resource_mismatch")
-            val name = if (which == 0) "gold" else "Skystone"
-            throw BotError(StopReason.RESOURCE_LOW, listOf(name, num(v), num(exp), path), path)
-        }
-        val out = v ?: exp
-        setResource(which, out)
-        return out
+        val wasUnread = (which to NumberError.UNREAD) in numberErrorsLogged
+        val v = readSteady(which, img, if (wasUnread) READ_WAIT_AGAIN else READ_WAIT)
+        val isWrong = v == null || (exp != null && v < exp)
+        if (isWrong) numberError(which, v, exp)
+        setResource(which, if (isWrong) exp else v)
     }
 
-    private enum class Status { OK, MISMATCH, UNREAD, TIMEOUT, CONNECTION }
+    private enum class Status { OK, MISMATCH, UNREAD, TIMEOUT, CONNECTION, POPUP_OPEN }
 
     private data class Result(val status: Status, val img: Img?, val value: Long?)
 
-    private fun waitResult(which: Int, expected: Long, settledOk: (Img) -> Boolean, before: Long,
-                           timeout: Long = SERVER_TIMEOUT, firstFrame: Img? = null): Result {
+    private fun waitResult(which: Int, expected: Long?, settledOk: (Img) -> Boolean, before: Long?, away: Away,
+                           firstFrame: Img, popupOpen: (Img) -> Boolean, proven: (Img) -> Boolean = { true }): Result {
         var prev: ShortArray? = null
-        var first = firstFrame
+        var first: Img? = firstFrame
         val vals = ArrayDeque<Long?>()
         var last: Long? = null
         var since: Long? = null
         var readAny = false
-        var lost = false
-        var tapped: Long? = null
         val start = now()
-        var deadline = start + timeout
+        var deadline = start + SERVER_TIMEOUT
         var img: Img? = null
         var frames = 0
 
         fun done(status: Status, im: Img, v: Long?): Result {
-            if (lost) log("log_reconnected")
             trace("waitResult which=$which ${now() - start}ms frames=$frames -> $status")
             return Result(status, im, v)
         }
         var prevImg: Img? = null
-        var prevChecked = false
-        var prevShop = false
-        var prevSettled = false
-        while (now() < deadline) {
+        var shopSeen: Boolean? = null
+        var settled: Boolean? = null
+        var proved: Boolean? = null
+        while (now() < deadline && (away.lostSince != null || now() - away.started < UNKNOWN_WAIT)) {
             if (haltNow()) throw StopRequested()
             val im = first ?: grab()
             first = null
@@ -435,45 +599,30 @@ class ShopBot(
                 calm = true
             } else {
                 prevImg = im
-                prevChecked = false
+                shopSeen = null
+                settled = null
+                proved = null
                 val small = vision.motionSignature(im)
                 calm = prev != null && vision.motionDiff(small, prev) < ShopLayout.STILL_DIFF
                 prev = small
             }
-            val shopOk = if (!calm) {
-                false
-            } else if (prevChecked) {
-                prevShop && prevSettled
-            } else {
-                prevChecked = true
-                prevShop = vision.isShop(im)
-                prevSettled = if (prevShop) settledOk(im) else false
-                prevShop && prevSettled
-            }
-            if (!(calm && shopOk)) {
+            val inShop = (calm || away.lostSince != null) && (shopSeen ?: vision.isShop(im).also { shopSeen = it })
+            if (inShop) gameInSight(away)
+            if (!(calm && inShop && (settled ?: settledOk(im).also { settled = it }))) {
                 vals.clear(); since = null; readAny = false
-                if (vision.isShopCovered(im)) {
-                    deadline = minOf(start + CONNECTION_WAIT, maxOf(deadline, now() + timeout))
-                    if (vision.isConnectionError(im) && (tapped == null || now() - tapped > CONN_TAP_EVERY)) {
-                        if (!lost) {
-                            log("log_connection_lost", level = Level.WARN)
-                            save(im, "connection_error")
-                        }
-                        lost = true
-                        listEnd = null
-                        waitPointer()
-                        if (vision.isConnectionError(grab())) {
-                            tapRetryable(Button.CONNECTION_TAP, check = vision::isConnectionError)
-                        }
-                        tapped = now()
-                    }
-                }
+                if (!inShop && popupOpen(im)) return done(Status.POPUP_OPEN, im, null)
+                if (inShop || !vision.isShopCovered(im)) {
+                    away.forgetCover()
+                    looked(false)
+                } else if (keepWaiting(away, im)) deadline = now() + SERVER_TIMEOUT
+                else break
                 nap(POLL_MS)
                 continue
             }
             val t = now()
+            val sure = proved ?: proven(im).also { proved = it }
             val s0 = since ?: t
-            since = s0
+            since = if (sure) s0 else null
             val v = if (sameImg && vals.isNotEmpty()) vals.last() else resource(im, which, expected)
             if (v != null) {
                 last = v
@@ -483,13 +632,19 @@ class ShopBot(
             if (vals.size > 3) vals.removeFirst()
             val full = vals.size == 3
             val steady = if (full && vals[0] != null && vals.all { it == vals[0] }) vals[0] else null
-            if (full && vals.all { it == expected }) return done(Status.OK, im, expected)
-            val pending = steady != null && expected < steady && steady <= before
-            if (steady != null && !pending && t - s0 > MISMATCH_AFTER) return done(Status.MISMATCH, im, steady)
-            if (!readAny && t - s0 > UNREAD_AFTER) return done(Status.UNREAD, im, null)
+            if (full && sure && expected == null) return done(Status.OK, im, steady)
+            if (full && expected != null && vals.all { it == expected }) return done(Status.OK, im, expected)
+            val pending = steady != null && expected != null && before != null && expected < steady && steady <= before
+            if (sure && steady != null && !pending && t - s0 > MISMATCH_AFTER) return done(Status.MISMATCH, im, steady)
+            if (sure && !readAny && t - s0 > UNREAD_AFTER) return done(Status.UNREAD, im, null)
             nap(POLL_MS)
         }
-        return Result(if (lost) Status.CONNECTION else Status.TIMEOUT, img, last)
+        val provedAt = since
+        val end = img
+        if (end != null && provedAt != null && now() - provedAt > MISMATCH_AFTER) {
+            return done(if (last == null) Status.UNREAD else if (last == expected) Status.OK else Status.MISMATCH, end, last)
+        }
+        return Result(if (away.wasLost) Status.CONNECTION else Status.TIMEOUT, end, last)
     }
 
     private fun timeUp(): Boolean = limits.maxMinutes > 0 && stats.elapsedMs(io.clock) >= limits.maxMinutes * 60_000L
@@ -518,101 +673,168 @@ class ShopBot(
         return Pair(true, null)
     }
 
-    private fun ensureShop(timeout: Long = 10_000): Img {
-        return waitFor(timeout, 250, stoppable = true, cond = vision::isShop) ?: run {
-            val path = save(grab(), "not_shop")
-            throw BotError(StopReason.NOT_SHOP, listOf(path), path)
-        }
-    }
-
-    private fun clickUntil(b: Button, rowY: Int = 0, attempts: Int = 2, timeout: Long = 3000, cond: (Img) -> Boolean): Img? {
-        for (i in 0 until attempts) {
-            if (i > 0) {
-                val img = grab()
-                if (cond(img)) return img
-            }
-            tapRetryable(b, rowY, check = vision::isShop)
-            val tWait = now()
-            val img = waitFor(timeout, cond = cond) ?: waitCover(cond)
-            trace("clickUntil ${b.name} waitOpen=${now() - tWait}ms ok=${img != null}")
-            if (img != null) return img
-        }
-        return null
-    }
-
-    private fun waitCover(cond: (Img) -> Boolean): Img? {
-        val deadline = now() + CONNECTION_WAIT
-        var lost = false
-        var tapped: Long? = null
-        var found: Img? = null
-        while (now() < deadline) {
+    private fun ensureShop() {
+        val deadline = now() + OPEN_SHOP_WAIT
+        while (true) {
             if (haltNow()) throw StopRequested()
             val img = grab()
-            if (cond(img)) {
-                found = img
-                break
+            if (vision.isShop(img)) return
+            if (now() > deadline) {
+                val path = save(img, "not_shop")
+                throw BotError(StopReason.NOT_SHOP, listOf(path), path)
             }
-            if (!vision.isShopCovered(img)) break
-            if (vision.isConnectionError(img) && (tapped == null || now() - tapped > CONN_TAP_EVERY)) {
-                if (!lost) {
-                    log("log_connection_lost_btn", level = Level.WARN)
-                    save(img, "connection_error")
+            nap(OPEN_SHOP_POLL_MS)
+        }
+    }
+
+    private fun mayGoOn(): Boolean = !stopRequested && !timeUp()
+
+    private fun leaveIfAsked() {
+        if (stopRequested) throw StopRequested()
+        checkTimeLimit()
+    }
+
+    private fun waitAnswer(step: Step, away: Away, done: (Img) -> Boolean, offered: (Img) -> Boolean, same: (Img) -> Boolean,
+                           taps: Taps = Taps(now()), firstFrame: Img? = null, tapAgain: ((Img) -> Boolean) -> Boolean): Img? {
+        var next = firstFrame
+        while (true) {
+            val img = next ?: grab()
+            next = null
+            val closed = done(img)
+            val looked = now()
+            val seen = closed || offered(img)
+            val t = now()
+            if (seen) {
+                gameInSight(away)
+                val missed = taps.missedSince
+                if (closed) {
+                    taps.missedSince = missed ?: t
+                    return img
                 }
-                lost = true
-                listEnd = null
-                waitPointer()
-                if (vision.isConnectionError(grab())) tapRetryable(Button.CONNECTION_TAP, check = vision::isConnectionError)
-                tapped = now()
+                if (missed != null && t - missed >= BUTTON_GONE) taps.offeredSince = t
+                taps.missedSince = null
+                if (t - taps.offeredSince >= ANSWER_WAIT) {
+                    if (taps.count < TAPS && !(taps.refused && step == Step.CONFIRM)) {
+                        taps.refused = false
+                        val sent = tapAgain { newest ->
+                            next = newest
+                            if (done(newest) || !offered(newest)) false else same(newest).also { taps.refused = !it }
+                        }
+                        if (sent) {
+                            taps.count++
+                            taps.offeredSince = now()
+                            next = null
+                        }
+                        if (!taps.refused) continue
+                        next = null
+                    }
+                    val giveUp = taps.refused && step == Step.OPEN && (away.wasLost || !mayGoOn())
+                    if (giveUp || t - taps.first >= step.atLeast) {
+                        if (step == Step.OPEN && away.wasLost) throw ShopWasAway()
+                        return null
+                    }
+                }
+            } else {
+                val missed = taps.missedSince ?: t
+                taps.missedSince = missed
+                if (haltNow()) {
+                    if (step != Step.CANCEL) throw StopRequested()
+                    if (t - missed >= BUTTON_GONE) return null
+                }
+                if (!keepWaiting(away, img)) {
+                    if (away.wasLost && step != Step.CANCEL) throw ConnectionStayedLost()
+                    return null
+                }
             }
-            nap(POLL_MS)
+            nap(POLL_MS - (t - looked))
         }
-        if (lost && now() < deadline) log("log_reconnected")
-        return found
     }
 
-    private fun closePopup(b: Button, isPopup: (Img) -> Boolean, attempts: Int = 3, timeout: Long = 2500): Boolean {
-        repeat(attempts) {
-            waitSettled(plan.point(b))
+    private fun clickUntil(b: Button, stuck: StopReason, tag: String, rowY: Int = 0, same: (Img) -> Boolean = { true },
+                           cond: (Img) -> Boolean): Img {
+        tapRetryable(b, rowY, check = vision::isShop)
+        val tWait = now()
+        var connectionLost = false
+        val img = try {
+            waitAnswer(Step.OPEN, Away(), cond, vision::isShop, { mayGoOn() && same(it) }) { again ->
+                tapRetryable(b, rowY, check = null, again = again) != null
+            }
+        } catch (_: ConnectionStayedLost) {
+            connectionLost = true
+            null
+        }
+        trace("clickUntil ${b.name} waitOpen=${now() - tWait}ms ok=${img != null}")
+        if (img != null) return img
+        leaveIfAsked()
+        throw notAnswered(stuck, connectionLost, grab(), tag)
+    }
+
+    private fun buttonSeen(settled: Img?, point: Pair<Int, Int>) = { im: Img ->
+        (settled == null || vision.settleDiff(settled, im, point) <= BUTTON_DIFF) && !vision.isConnectionError(im)
+    }
+
+    private fun isClosed(img: Img, isPopup: (Img) -> Boolean): Boolean = !isPopup(img) && !vision.isConnectionError(img)
+
+    private fun closePopup(b: Button, isPopup: (Img) -> Boolean): Boolean {
+        val settled = waitSettled(plan.point(b))
+        return try {
             tapRetryable(b, check = isPopup)
-            if (waitFor(timeout) { !isPopup(it) } != null) return true
-            if (!isPopup(grab())) return true
+            waitAnswer(Step.CANCEL, Away(), { isClosed(it, isPopup) }, buttonSeen(settled, plan.point(b)), { settled != null }) { again ->
+                tapRetryable(b, check = null, again = again) != null
+            } != null
+        } catch (_: ShopWasAway) {
+            true
         }
-        return false
     }
 
-    private fun confirmOnce(b: Button, kind: Kind, isPopup: (Img) -> Boolean, check: (Img) -> Boolean,
-                            beforeTap: () -> Boolean, name: String?, count: () -> Unit,
-                            firstFrame: Img? = null): Pair<Confirm, Img?> {
-        waitSettled(plan.point(b), firstFrame = firstFrame)
-        if (!beforeTap()) return Pair(Confirm.SKIPPED, null)
-        val r = click(b, check = check, beforeTap = beforeTap) ?: return Pair(Confirm.SKIPPED, null)
-        when (r) {
+    private fun uncertainTap(kind: Kind, name: String?): BotError {
+        val path = try {
+            save(grab(), "${kind.key}_unverified")
+        } catch (e: BotError) {
+            if (e.reason != StopReason.A11Y_DISCONNECTED) throw e
+            "-"
+        }
+        if (kind == Kind.BUY) return BotError(StopReason.UNCERTAIN_BUY, listOf(name ?: "", path), path)
+        return BotError(StopReason.UNCERTAIN_REFRESH, listOf(path), path)
+    }
+
+    private fun tapConfirm(b: Button, kind: Kind, isPopup: (Img) -> Boolean, check: (Img) -> Boolean,
+                           beforeTap: () -> Boolean, name: String?, count: () -> Unit, popup: Img,
+                           prove: (Img, Away, (Img) -> Boolean) -> Result): Result? {
+        val settled = waitSettled(plan.point(b), firstFrame = popup)
+        if (!beforeTap()) return null
+        when (click(b, check = check, beforeTap = beforeTap) ?: return null) {
             TapResult.NOT_SENT -> throw BotError(StopReason.TAP_FAILED)
             TapResult.CANCELLED -> {
                 stats.unverified += 1
                 count()
-                val path = try {
-                    save(grab(), "${kind.key}_unverified")
-                } catch (e: BotError) {
-                    if (e.reason != StopReason.A11Y_DISCONNECTED) throw e
-                    "-"
-                }
-                if (kind == Kind.BUY) throw BotError(StopReason.UNCERTAIN_BUY, listOf(name ?: "", path), path)
-                throw BotError(StopReason.UNCERTAIN_REFRESH, listOf(path), path)
+                throw uncertainTap(kind, name)
             }
             TapResult.COMPLETED -> {}
         }
+        val unpaid = { im: Img ->
+            mayGoOn() && settled != null && check(im) && vision.balanceDiff(settled, im) <= BALANCE_DIFF
+        }
+        val offered = buttonSeen(settled, plan.point(b))
+        val away = Away(afterConfirm = true)
+        val taps = Taps(now())
+        var openAgain: Img? = null
         try {
-            val tClose = now()
-            val after = waitFor(SERVER_TIMEOUT) { !isPopup(it) }
-            if (after != null) {
-                trace("confirmOnce ${b.name} waitClose=${now() - tClose}ms -> CLOSED")
-                return Pair(Confirm.CLOSED, after)
+            while (true) {
+                val tClose = now()
+                val after = waitAnswer(Step.CONFIRM, away, { isClosed(it, isPopup) }, offered, unpaid, taps, openAgain) { again ->
+                    val r = click(b, check = null, again = again)
+                    if (r == TapResult.CANCELLED) throw uncertainTap(kind, name)
+                    r != null
+                }
+                trace("tapConfirm ${b.name} waitClose=${now() - tClose}ms -> ${if (after != null) "CLOSED" else "OPEN"}")
+                if (after == null) return Result(Status.POPUP_OPEN, null, null)
+                val res = prove(after, away) { offered(it) && isPopup(it) }
+                if (res.status != Status.POPUP_OPEN) return res
+                openAgain = res.img
             }
-            val last = grab()
-            val outcome = if (!isPopup(last)) Confirm.CLOSED else Confirm.OPEN
-            trace("confirmOnce ${b.name} waitClose=${now() - tClose}ms -> $outcome")
-            return if (outcome == Confirm.CLOSED) Pair(Confirm.CLOSED, last) else Pair(Confirm.OPEN, null)
+        } catch (_: ConnectionStayedLost) {
+            return Result(Status.CONNECTION, null, null)
         } catch (e: Throwable) {
             stats.unverified += 1
             count()
@@ -629,7 +851,7 @@ class ShopBot(
             waitStable()
         }
         var swiped = false
-        for (attempt in 0 until 7) {
+        for (attempt in 0 until SCROLL_TRIES) {
             if (haltNow()) throw StopRequested()
             val seen = vision.listPosition(img)
             if (seen == want && (swiped || listEnd == want)) {
@@ -653,7 +875,7 @@ class ShopBot(
         throw BotError(if (toTop) StopReason.SCROLL_TOP else StopReason.SCROLL_BOTTOM, listOf(path), path)
     }
 
-    private fun scanAndBuy(start: Img, boughtInRound: MutableSet<Item> = mutableSetOf()): Pair<Img, Stop?> {
+    private fun scanAndBuy(start: Img, listEnd: ListPos, boughtInRound: MutableSet<Item>): Pair<Img, Stop?> {
         val t0 = now()
         var img = start
         val blocked = mutableSetOf<Item>()
@@ -661,6 +883,7 @@ class ShopBot(
         var stop: Stop? = null
         repeat(6) {
             if (haltNow()) throw StopRequested()
+            needShop(img)
             var todo: Triple<Item, Int, Double>? = null
             for (key in targets) {
                 if (key in blocked) continue
@@ -668,7 +891,6 @@ class ShopBot(
                 img = im
                 if (hits.isEmpty()) continue
                 baseline(0, img)
-                if (stats.gold == null) throw BotError(StopReason.UNREADABLE_BALANCE)
                 val (ok, reason) = canBuy(key)
                 if (!ok) {
                     blocked.add(key)
@@ -688,7 +910,7 @@ class ShopBot(
             }
             val before = img
             save(img, "buy_${t.first.key}_decision")
-            img = buy(t.first, t.second, t.third)
+            img = buy(t.first, t.second, t.third, listEnd)
             boughtRows.add(t.second)
             boughtInRound.add(t.first)
             img = waitRestored(before, img, t.second, boughtRows)
@@ -716,6 +938,7 @@ class ShopBot(
                 return Pair(rows, img)
             }
         }
+        needShop(img)
         return Pair(emptyList(), img)
     }
 
@@ -749,16 +972,14 @@ class ShopBot(
         }
     }
 
-    private fun buy(item: Item, by: Int, score: Double): Img {
+    private fun buy(item: Item, by: Int, score: Double, listEnd: ListPos): Img {
         checkTimeLimit()
         val name = item.displayName
-        val goldBefore = stats.gold ?: throw BotError(StopReason.UNREADABLE_BALANCE)
+        val goldBefore = stats.gold
         trace("Found $name (match ${f2(score)}) - buying...")
 
-        var popup = clickUntil(Button.BUY_ROW, by, cond = vision::isBuyPopup) ?: run {
-            val path = save(grab(), "buy_no_popup")
-            throw BotError(StopReason.NO_BUY_POPUP, listOf(path), path)
-        }
+        val sameRow = { im: Img -> vision.findItem(im, item).any { it.available && abs(it.buyY - by) <= ROW_TOL } }
+        var popup = clickUntil(Button.BUY_ROW, StopReason.NO_BUY_POPUP, "buy_no_popup", by, sameRow, vision::isBuyPopup)
         var itemScore = vision.popupItemScore(popup, item)
         val deadline = now() + POPUP_RECHECK
         while (itemScore < ShopLayout.POPUP_ITEM_THRESHOLD && now() < deadline) {
@@ -783,36 +1004,30 @@ class ShopBot(
         }
         save(popup, "buy_${item.key}_popup")
 
-        val (outcome, afterPopup) = if (haltNow()) Pair(Confirm.SKIPPED, null) else
-            confirmOnce(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() && !timeUp() }, name,
-                { countBuy(item) }, firstFrame = popup)
-        if (outcome == Confirm.SKIPPED) {
+        val exp = goldBefore?.minus(item.price)
+        val res = if (haltNow()) null else
+            tapConfirm(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() && !timeUp() }, name,
+                { countBuy(item) }, popup) { after, away, popupOpen ->
+                waitResult(0, exp, { im -> !vision.buyAvailable(im, by) }, goldBefore, away, after, popupOpen) {
+                    vision.listPosition(it) == listEnd
+                }
+            }
+        if (res == null) {
             closePopup(Button.BUY_CANCEL, vision::isBuyPopup)
             if (!haltNow()) checkTimeLimit()
             throw StopRequested()
         }
-        if (outcome == Confirm.OPEN) {
+        if (res.status == Status.POPUP_OPEN) {
             stats.unverified += 1
             emit()
             val path = save(grab(), "buy_popup_stuck")
-            throw BotError(StopReason.BUY_POPUP_STUCK, emptyList(), path)
+            throw BotError(StopReason.BUY_POPUP_STUCK, listOf(num(TAPS.toLong())), path)
         }
-
-        val exp = goldBefore - item.price
-        var stopped = false
-        var img: Img? = null
         try {
-            img = confirm(Kind.BUY, 0, goldBefore, exp, { im -> !vision.buyAvailable(im, by) }, "buy_${item.key}", name,
-                firstFrame = afterPopup)
-        } catch (e: StopRequested) {
-            stopped = true
-            stats.unverified += 1
-            log("log_stop_unconfirmed", level = Level.WARN)
+            return confirm(Kind.BUY, res, 0, goldBefore, exp, "buy_${item.key}", name)
         } finally {
             countBuy(item)
         }
-        if (stopped) throw StopRequested()
-        return img!!
     }
 
     private fun countBuy(item: Item) {
@@ -828,78 +1043,59 @@ class ShopBot(
         emit()
     }
 
-    private fun refresh(views: Map<ListPos, Img>): Img {
+    private fun refresh(bottom: Img, iconsBefore: Map<ListPos, Map<Int, Img>>): Img {
         val tPrep = now()
-        val before = views.mapValues { vision.rowIcons(it.value) }
         val newList = { im: Img ->
-            val b = before[vision.listPosition(im)]
+            val b = iconsBefore[vision.listPosition(im)]
             b != null && vision.iconsChanged(b, vision.rowIcons(im))
         }
-        val stoneBefore = stats.skystone ?: throw BotError(StopReason.UNREADABLE_BALANCE)
-        views[ListPos.BOTTOM]?.let { save(it, "refresh_before") }
+        val stoneBefore = stats.skystone
+        save(bottom, "refresh_before")
         trace("refresh prep=${now() - tPrep}ms")
         if (stopRequested) throw StopRequested()
         checkTimeLimit()
-        val popup = clickUntil(Button.REFRESH_BTN, cond = vision::isRefreshPopup) ?: run {
-            val path = save(grab(), "refresh_no_popup")
-            throw BotError(StopReason.NO_REFRESH_POPUP, listOf(path), path)
-        }
-        val (outcome, afterPopup) = if (stopRequested) Pair(Confirm.SKIPPED, null) else
-            confirmOnce(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopup,
-                { !stopRequested && !timeUp() }, null, ::countRefresh, firstFrame = popup)
-        if (outcome == Confirm.SKIPPED) {
+        val popup = clickUntil(Button.REFRESH_BTN, StopReason.NO_REFRESH_POPUP, "refresh_no_popup", cond = vision::isRefreshPopup)
+        val exp = stoneBefore?.minus(REFRESH_COST)
+        val res = if (stopRequested) null else
+            tapConfirm(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopup,
+                { !stopRequested && !timeUp() }, null, ::countRefresh, popup) { after, away, popupOpen ->
+                listEnd = if (io.touch.active()) ListPos.TOP else null
+                waitResult(1, exp, newList, stoneBefore, away, after, popupOpen)
+            }
+        if (res == null) {
             noticeStop()
             closePopup(Button.REFRESH_CANCEL, vision::isRefreshPopup)
             log("log_refresh_cancelled", level = Level.WARN)
             if (!stopRequested) checkTimeLimit()
             throw StopRequested()
         }
-        if (outcome == Confirm.OPEN) {
+        if (res.status == Status.POPUP_OPEN) {
             stats.unverified += 1
             emit()
             val path = save(grab(), "refresh_popup_stuck")
-            throw BotError(StopReason.REFRESH_POPUP_STUCK, listOf(num(SERVER_TIMEOUT / 1000), path), path)
+            throw BotError(StopReason.REFRESH_POPUP_STUCK, listOf(num(TAPS.toLong()), path), path)
         }
-        listEnd = if (io.touch.active()) ListPos.TOP else null
-        val exp = stoneBefore - REFRESH_COST
-        var stopped = false
-        var img: Img? = null
         try {
-            img = confirm(Kind.REFRESH, 1, stoneBefore, exp, newList, "refresh", null, firstFrame = afterPopup)
-        } catch (e: StopRequested) {
-            stopped = true
-            stats.unverified += 1
-            log("log_stop_unconfirmed", level = Level.WARN)
+            return confirm(Kind.REFRESH, res, 1, stoneBefore, exp, "refresh", null)
         } finally {
             countRefresh()
         }
-        if (stopped) throw StopRequested()
-        return img!!
     }
 
-    private fun confirm(kind: Kind, which: Int, before: Long, exp: Long, settledOk: (Img) -> Boolean,
-                        tag: String, name: String?, firstFrame: Img? = null): Img {
-        val res = try {
-            waitResult(which, exp, settledOk, before, firstFrame = firstFrame)
-        } catch (e: BotError) {
-            stats.unverified += 1
-            emit()
-            throw e
-        }
+    private fun confirm(kind: Kind, res: Result, which: Int, before: Long?, exp: Long?, tag: String, name: String?): Img {
         save(res.img, "${tag}_result_${res.status.name.lowercase()}")
-        if (res.status == Status.OK && res.value != null && res.img != null) {
-            setResource(which, res.value)
-            expected[which] = res.value
+        if (res.img != null && res.status in PROVED) {
+            val isWrong = res.status != Status.OK || res.value == null
+            if (isWrong) numberError(which, res.value, exp, res.img)
+            setResource(which, if (isWrong) exp else res.value)
+            expected[which] = exp
+            unsettledSince = null
             return res.img
         }
         stats.unverified += 1
-        setResource(which, if (res.status == Status.MISMATCH) res.value else null)
+        setResource(which, null)
         emit()
         val path = save(res.img ?: grab(), "${kind.key}_unverified")
-        if (res.status == Status.UNREAD) {
-            if (kind == Kind.BUY) throw BotError(StopReason.UNCERTAIN_BUY, listOf(name ?: "", path), path)
-            throw BotError(StopReason.UNCERTAIN_REFRESH, listOf(path), path)
-        }
         val inner = if (kind == Kind.BUY) {
             listOf(name ?: "", num(before), num(res.value), num(exp), path)
         } else {
@@ -926,51 +1122,52 @@ class ShopBot(
             grab()
             if (io.frames.geometry == null) throw BotError(StopReason.TAP_FAILED)
             ensureShop()
-            baseline(0)
-            baseline(1)
-            if (stats.gold == null || stats.skystone == null) {
-                log("hint_unreadable", level = Level.WARN)
-                throw BotError(StopReason.UNREADABLE_BALANCE)
-            }
+            againWhenBack { baseline(0) }
+            againWhenBack { baseline(1) }
             if (stopRequested) throw StopRequested()
             roundsStarted = true
             log("log_started", listOf(num(stats.gold), num(stats.skystone)))
             emit()
             var img: Img? = null
             loop@ while (true) {
-                val roundStart = now()
-                var stop: Stop? = null
-                val views = mutableMapOf<ListPos, Img>()
-                val boughtInRound = mutableSetOf<Item>()
-                for (toTop in listOf(true, false)) {
-                    checkTimeLimit()
-                    val reasons = mutableListOf<Stop?>()
-                    img = scrollList(toTop, { im ->
-                        val (out, r) = scanAndBuy(im, boughtInRound)
-                        reasons.add(r)
-                        out
-                    }, img)
-                    views[if (toTop) ListPos.TOP else ListPos.BOTTOM] = img
-                    stop = stop ?: reasons.firstOrNull { it != null }
+                try {
+                    val roundStart = now()
+                    var stop: Stop? = null
+                    val icons = mutableMapOf<ListPos, Map<Int, Img>>()
+                    val boughtInRound = mutableSetOf<Item>()
+                    for (toTop in listOf(true, false)) {
+                        checkTimeLimit()
+                        val reasons = mutableListOf<Stop?>()
+                        img = scrollList(toTop, { im ->
+                            val (out, r) = scanAndBuy(im, if (toTop) ListPos.TOP else ListPos.BOTTOM, boughtInRound)
+                            reasons.add(r)
+                            out
+                        }, img)
+                        icons[if (toTop) ListPos.TOP else ListPos.BOTTOM] = vision.rowIcons(img)
+                        stop = stop ?: reasons.firstOrNull { it != null }
+                    }
+                    if (stopRequested) {
+                        noticeStop()
+                        throw StopRequested()
+                    }
+                    if (stop != null) {
+                        reason = stop.reason; args = stop.args
+                        break@loop
+                    }
+                    baseline(1, img)
+                    emit()
+                    val s = limitBeforeRefresh()
+                    if (s != null) {
+                        reason = s.reason; args = s.args
+                        break@loop
+                    }
+                    img = refresh(img!!, icons)
+                    trace("round ${stats.refreshes} total=${now() - roundStart}ms")
+                } catch (_: ShopWasAway) {
+                    trace("the shop was away: scanning the list again from the top")
+                    if (stopRequested) throw StopRequested()
+                    img = null
                 }
-                if (stopRequested) {
-                    noticeStop()
-                    throw StopRequested()
-                }
-                if (stop != null) {
-                    reason = stop.reason; args = stop.args
-                    break@loop
-                }
-                baseline(1, img)
-                if (stats.skystone == null) throw BotError(StopReason.UNREADABLE_BALANCE)
-                emit()
-                val s = limitBeforeRefresh()
-                if (s != null) {
-                    reason = s.reason; args = s.args
-                    break@loop
-                }
-                img = refresh(views)
-                trace("round ${stats.refreshes} total=${now() - roundStart}ms")
             }
         } catch (e: StopRequested) {
             reason = StopReason.USER; args = emptyList()
@@ -983,7 +1180,7 @@ class ShopBot(
             failed = true
             unexpected = e
         }
-        if (failed && reason != StopReason.A11Y_DISCONNECTED && reason != StopReason.GAME_NOT_ON_TOP && reason != StopReason.GAME_NO_SIGNAL) io.diag.dumpRecent("error")
+        if (failed && reason.keepsPictures) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
         log(reason.key, args, if (failed) Level.ERROR else Level.DONE)
@@ -993,12 +1190,29 @@ class ShopBot(
     }
 
     companion object {
-        const val SERVER_TIMEOUT = 12_000L
+        const val ANSWER_WAIT = 2_500L
+        const val TAPS = 3
+        const val BUTTON_GONE = 500L
+        const val COVERED_WAIT = 15_000L
+        const val STILL_WAIT = 30_000L
+        const val UNKNOWN_WAIT = 60_000L
+        const val CONNECTION_WAIT = 60_000L
+        const val CONNECTION_TAP_EVERY = 5_000L
+        const val SERVER_TIMEOUT = COVERED_WAIT
+        const val OPEN_SHOP_WAIT = 10_000L
+        const val LIST_WAIT = 4_000L
+        const val READ_WAIT = 4_000L
+        const val READ_WAIT_AGAIN = 1_000L
+        const val NUMBER_ERROR = "number-error"
+        private val PROVED = setOf(Status.OK, Status.MISMATCH, Status.UNREAD)
+        const val SETTLE_WAIT = 1_500L
+        const val SCROLL_TRIES = 7
+        const val BUTTON_DIFF = 8.0
+        const val BALANCE_DIFF = 16
         const val POLL_MS = 25L
         const val SETTLE_POLL_MS = 40L
         const val STABLE_POLL_MS = 50L
-        const val CONNECTION_WAIT = 60_000L
-        const val CONN_TAP_EVERY = 3_000L
+        const val OPEN_SHOP_POLL_MS = 250L
         const val POST_BUY_SETTLE = 2_000L
         const val SOLD_RECHECK = 500L
         const val POINTER_STILL = 1_000L

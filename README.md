@@ -85,13 +85,16 @@ scam: hang up.
 
 ## Your data and the network
 
-No account, no ads. Optional usage statistics are **off by default** (including after upgrades). If you turn on *Share usage
-statistics* (under the version number under Arky on PC, or in the top-right menu on Android), Arkysuite sends only a random
+No account, no ads. Usage statistics and program errors are never sent before you agree. After the first run that does not end with
+an error, Arkysuite asks **once** whether to send them: both boxes are ticked, you can untick either one, and nothing is sent unless
+you press **Agree**. You can change both switches in the menu at any time.
+
+If you agree to *Share usage statistics* (under the version number under Arky on PC, or in the top-right menu on Android), Arkysuite sends only a random
 pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version over HTTPS to the developer's
 Cloudflare Workers/D1 service at `arkysuite-activity.maiduchung2004.workers.dev` (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
 stored in usage data). Turning it off stops sending immediately and deletes the local ID; data already received expires on schedule.
 
-Sending errors automatically is a separate switch in the same menu, also **off by default**. If you turn on *Send errors
+Sending errors automatically is a separate switch in the same menu. If you agree to *Send errors
 automatically*, a program error in a tool sends only the error type, its place in the code (file, function, line), tool name, platform
 and app version to the same address: never the error message, an installation ID, your account, screenshots or logs. Each error is sent
 at most once a day and deleted after 90 days. Turning it off also deletes errors that are still waiting to be sent.

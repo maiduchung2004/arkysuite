@@ -1,0 +1,535 @@
+"""Chuẩn chung về thời gian đợi và số lần bấm: mỗi cú bấm không ăn được bấm lại sau 5 giây, tối đa 3 lần; mua Energy bằng
+Leif chỉ bấm lại khi popup còn nguyên; cửa sổ lạ 15 giây; mất kết nối bấm mỗi 5 giây trong 60 giây. Game giả, đồng hồ giả chỉ
+chạy khi tool chờ; không đụng tới game thật.
+
+python tests/test_waits.py
+"""
+from __future__ import annotations
+
+import re
+import sys
+
+import _common  # noqa: E402
+import adb_game  # noqa: E402
+import arb  # noqa: E402
+import i18n  # noqa: E402
+
+i18n.set_language('vi')
+import numpy as np  # noqa: E402
+from arb import RepeatBot, Settings  # noqa: E402
+from test_fade_in import SteppedClock, SteppedStop  # noqa: E402
+
+BATTLE_SECS = 3.0
+CLOSE_AT = (480, 480)
+AUTO_AT = (845, 30)
+AFTER = {'ready': 'battle', 'clear': 'result', 'result': 'try_again', 'try_again': 'ready', 'tap_close': 'try_again'}
+PLACES = {arb.PE_CANCEL: 'Cancel', arb.PE_LEIF_OPTION: 'Leif', arb.PE_BUY: 'Buy', arb.CONNECTION_TAP: 'Reconnect',
+          arb.NEXT_STAGE_BTN: 'Next', arb.STAGE_READY: 'Ready'}
+
+
+class FakeVision:
+    def __init__(self, game):
+        self.game = game
+
+    def screen(self, _img):
+        return None if self.game.screen in ('battle', 'unknown', 'frozen') else self.game.screen
+
+    def is_screen(self, img, state):
+        return self.screen(img) == state
+
+    def energy_popup_state(self, img):
+        screen = self.screen(img)
+        return screen if screen in ('energy_popup', 'covered') else None
+
+    def owned_leif(self, _img):
+        return np.full((16, 155), 100 * self.game.bought, np.uint8)
+
+    same_number = staticmethod(arb.Vision.same_number)
+
+    def is_connection_error(self, img):
+        return self.screen(img) == 'connection' and not self.game.message_flees
+
+    def energy_popup(self, _img):
+        chosen, other = (210, 50) if self.game.leif_selected else (50, 210)
+        return arb.EnergyPopup(0.95, 0.95, chosen, other)
+
+    def tap_close_point(self, _img):
+        return CLOSE_AT[0], CLOSE_AT[1] - self.game.popup_shift
+
+    def battle_auto_off_point(self, _img):
+        return AUTO_AT if self.game.auto_off and self.game.screen in ('battle', 'frozen') else None
+
+    def story_team_has_empty(self, _img):
+        return True
+
+    def diagnose(self, _img):
+        return ''
+
+
+class FakeGame:
+    """react(game, tap): đổi màn theo cú bấm. later(game): đổi màn theo thời gian, gọi trước mỗi lần chụp."""
+    last_capture_ms = 0.0
+    via_adb = False
+
+    def __init__(self, clock, screen, react=None, later=None):
+        self.clock, self.screen, self.react, self.later = clock, screen, react, later
+        self.leif_selected, self.popup_shift, self.stage, self.minimized_until = True, 0, 0, 0.0
+        self.taps = []
+        self.looks = 0
+        self.battle_since, self.battle_secs = 0.0, BATTLE_SECS
+        self.bought = 0
+        self.open, self.auto_off, self.message_flees = True, False, False
+
+    def prepare(self):
+        return None
+
+    def alive(self):
+        return self.open
+
+    def minimized(self):
+        return self.clock.now < self.minimized_until
+
+    def content_width(self):
+        return 1280
+
+    def cursor_on_game(self):
+        return None
+
+    def capture(self):
+        self.looks += 1
+        if self.later and self.looks > 1:
+            self.later(self)
+        if self.screen == 'battle' and self.clock.now - self.battle_since >= self.battle_secs:
+            self.screen = 'clear'
+        img = np.zeros((540, 960, 3), np.uint8)
+        x0, y0, x1, y1 = arb.STAGE_TITLE_REGION
+        img[y0:y1, x0:x1] = 40 * self.stage
+        if self.screen in ('battle', 'unknown'):
+            img[200:300, 200:300] = self.looks % 2 * 255
+        return img
+
+    def click(self, bx, by, hold=0):
+        name = PLACES.get((bx, by), self.screen) if self.screen in ('energy_popup', 'connection', 'stage') else self.screen
+        self.taps.append((name, self.clock.now))
+        if self.react and self.react(self, name):
+            return
+        self.go(AFTER.get(self.screen, self.screen))
+
+    def go(self, screen):
+        self.screen = screen
+        self.battle_since = self.clock.now
+
+    def times(self, name):
+        return [at for tap, at in self.taps if tap == name]
+
+
+def play(screen='ready', react=None, later=None, prepare=None, on_update=None, **cfg):
+    clock = SteppedClock()
+    real_time, arb.time = arb.time, clock
+    logs = []
+    try:
+        win = FakeGame(clock, screen, react, later)
+        if prepare:
+            prepare(win)
+        bot = RepeatBot(win, Settings(**{'runs': 1, **cfg}), on_log=lambda m, _l: logs.append(m), vision=FakeVision(win))
+        bot._stop = SteppedStop(clock)
+        win.bot = bot
+        began = clock.now
+        bot._run()
+    finally:
+        arb.time = real_time
+    return bot, win, logs, clock.now - began
+
+
+def apart(times, secs=arb.ANSWER_WAIT, slack=0.8):
+    return all(secs <= b - a < secs + slack for a, b in zip(times, times[1:]))
+
+
+def ignore(name, times):
+    def react(game, tap):
+        return tap == name and len(game.times(name)) <= times
+    return react
+
+
+def repeated_taps():
+    for name in ('ready', 'clear', 'result', 'tap_close', 'try_again'):
+        for ignored in range(arb.TAPS):
+            start = name if name in ('tap_close', 'try_again') else 'ready'
+            bot, win, _logs, _secs = play(start, ignore(name, ignored), runs=2 if name == 'try_again' else 1)
+            times = win.times(name)[:ignored + 1]
+            yield bot.outcome == 'done' and len(times) == ignored + 1 and apart(times), f'{name}: {ignored} lần bấm không ăn', bot.result
+        bot, win, _logs, _secs = play(start, ignore(name, 99))
+        times = win.times(name)
+        yield (bot.outcome == 'failed' and len(times) == arb.TAPS and apart([*times, win.clock.now]),
+               f'{name}: không phản ứng thì dừng sau 3 lần', bot.result)
+
+
+def late_success():
+    for name in ('ready', 'clear', 'tap_close'):
+        def later(game):
+            times = game.times(name)
+            if game.screen == name and len(times) == arb.TAPS and game.clock.now - times[-1] >= 4.7:
+                game.go(AFTER[name])
+        bot, win, _logs, _secs = play('tap_close' if name == 'tap_close' else 'ready', ignore(name, 99), later)
+        yield bot.outcome == 'done' and len(win.times(name)) == arb.TAPS, f'{name}: rời đi muộn sau lần bấm cuối là xong', bot.result
+
+
+def popup_chain():
+    def react(game, tap):
+        if tap == 'tap_close' and len(game.times(tap)) < 5:
+            game.popup_shift = 60 - game.popup_shift
+            return True
+    bot, win, logs, _secs = play('tap_close', react)
+    closed = sum('Đã đóng một popup' in m for m in logs)
+    yield bot.outcome == 'done' and len(win.times('tap_close')) == 5 and closed == 5, '5 popup nối tiếp ở hai chỗ', f'{closed} {bot.result}'
+    bot, win, logs, _secs = play('tap_close', ignore('tap_close', 99))
+    yield not any('Đã đóng một popup' in m for m in logs), 'popup không đóng thì không báo đã đóng', bot.result
+
+
+def buying(works_at=1, busy=None, busy_secs=0.0, back='ready', later=None, **cfg):
+    def react(game, tap):
+        if tap == 'Buy':
+            n = len(game.times('Buy'))
+            if n == works_at:
+                game.go('ready')
+            elif busy and n == 1:
+                game.go(busy)
+        elif tap not in ('Leif', 'Cancel'):
+            return False
+        return True
+
+    def wait(game):
+        bought = game.times('Buy')
+        if busy and len(bought) == 1 and game.screen == busy and game.clock.now - bought[0] >= busy_secs:
+            game.go(back)
+        if later:
+            later(game, bought)
+    return play('energy_popup', react, wait, buy_energy_with_leif=True, **cfg)
+
+
+def unproven(logs):
+    return sum('Chưa rõ lần mua cuối' in m for m in logs) == 1
+
+
+def purchases():
+    for works_at in range(1, arb.TAPS + 1):
+        bot, win, logs, _secs = buying(works_at)
+        times = win.times('Buy')
+        yield (bot.outcome == 'done' and bot.leif_used == 1 and not unproven(logs) and len(times) == works_at and apart(times),
+               f'mua được ở lần bấm {works_at}', f'leif={bot.leif_used} {bot.result}')
+    bot, win, logs, _secs = buying(99)
+    times = win.times('Buy')
+    yield (bot.outcome == 'failed' and 'không chạy tiếp như dự kiến' in bot.result and bot.leif_used == 0 and unproven(logs)
+           and len(times) == arb.TAPS == len(win.taps) and apart([*times, win.clock.now])), 'popup không phản ứng', bot.result
+    for busy, secs in (('covered', 13.0), ('unknown', 40.0), ('connection', 40.0)):
+        for back in ('ready', 'energy_popup'):
+            bot, win, _logs, _secs = buying(2, busy, secs, back)
+            times = win.times('Buy')
+            reconnects = len(win.times('Reconnect'))
+            yield (bot.outcome == 'done' and bot.leif_used == 1 and len(times) == (1 if back == 'ready' else 2)
+                   and apart(times, secs + arb.ANSWER_WAIT) and reconnects == (8 if busy == 'connection' else 0),
+                   f'{busy} {secs:.0f} giây rồi {back}', f'{len(times)} lần Buy, {reconnects} lần kết nối lại, {bot.result}')
+    for busy, limit in (('covered', arb.COVERED_LIMIT), ('unknown', arb.UNKNOWN_LIMIT), ('connection', arb.UNKNOWN_LIMIT)):
+        bot, win, _logs, _secs = buying(99, busy, 1e9)
+        waited = win.clock.now - win.times('Buy')[0]
+        yield (bot.outcome == 'failed' and bot.leif_used == 0 and len(win.times('Buy')) == 1 and limit <= waited < limit + 0.8,
+               f'{busy} mãi', f'{waited:.1f} giây, {bot.result}')
+
+    def other_choice(game, bought):
+        if bought:
+            game.leif_selected = False
+    bot, win, _logs, _secs = buying(99, later=other_choice)
+    yield bot.outcome == 'failed' and len(win.taps) == 1, 'ô chọn đổi sang Skystone thì không bấm lại', bot.result
+
+    def stop(game, bought):
+        if bought and game.clock.now - bought[0] >= 2.0:
+            game.bot.stop()
+    bot, win, logs, _secs = buying(99, later=stop)
+    yield bot.outcome == 'stopped' and len(win.taps) == 1 and unproven(logs), 'bấm Dừng thì không bấm lại', bot.result
+
+    def close_game(game, bought):
+        if bought and game.clock.now - bought[0] >= 2.0:
+            game.open = False
+    bot, win, logs, _secs = buying(99, later=close_game)
+    yield bot.outcome == 'failed' and len(win.taps) == 1 and unproven(logs), 'game đóng sau khi bấm Buy', bot.result
+
+    for nth in (1, 2):
+        def tap_reports_an_error(game, tap):
+            if len(game.times(tap)) == nth:
+                raise adb_game.AdbError('input tap')
+            return True
+        bot, win, logs, _secs = play('energy_popup', tap_reports_an_error, buy_energy_with_leif=True)
+        yield bot.outcome == 'failed' and len(win.times('Buy')) == nth and unproven(logs), f'lần bấm Buy thứ {nth} báo lỗi', bot.result
+
+    owned = np.full((16, 155), 40, np.uint8)
+    for changed_px, same in ((2, True), (3, False)):
+        other = owned.copy()
+        other[4, 100:100 + changed_px] = 100
+        yield arb.Vision.same_number(owned, other) == same, f'số Leif khác {changed_px} điểm ảnh', ''
+
+    for closes_after, outcome in ((8.0, 'done'), (1e9, 'failed')):
+        def number_changes(game, bought):
+            if bought and game.clock.now - bought[0] >= 2.0:
+                game.bought = 1
+            if bought and game.screen == 'energy_popup' and game.clock.now - bought[0] >= closes_after:
+                game.go('ready')
+        bot, win, logs, _secs = buying(99, later=number_changes)
+        yield (bot.outcome == outcome and len(win.times('Buy')) == 1 and unproven(logs) == (outcome == 'failed'),
+               f'số Leif đã đổi thì không bấm lại, {outcome}', bot.result)
+
+    bot, win, _logs, _secs = buying(99, max_minutes=0.05)
+    yield bot.outcome == 'failed' and len(win.taps) == 1, 'hết thời gian thì không bấm lại', bot.result
+
+    def minimize(game, bought):
+        if len(bought) == 1 and not game.minimized_until and game.clock.now - bought[0] >= 2.0:
+            game.minimized_until = game.clock.now + 100.0
+    bot, win, _logs, _secs = buying(2, 'covered', 110.0, later=minimize, auto_restore=False)
+    yield bot.outcome == 'done' and bot.leif_used == 1 and len(win.times('Buy')) == 1, 'thu nhỏ cửa sổ sau khi bấm Buy', bot.result
+
+
+def popup_leaves_before_tap():
+    for leaves_to, back_at in (('covered', 6.0), ('ready', None)):
+        for selected in (True, False):
+            def leave(game, bought):
+                if bought or not game.bot._screen_at:
+                    return
+                game.seen_at = getattr(game, 'seen_at', game.clock.now)
+                away = game.clock.now - game.seen_at
+                if game.screen == 'energy_popup' and not game.left:
+                    game.screen, game.left = leaves_to, True
+                elif back_at and game.screen == leaves_to and away >= back_at:
+                    game.screen = 'energy_popup'
+
+            def prepare(game):
+                game.leif_selected, game.left = selected, False
+
+            def react(game, tap):
+                if tap == 'Leif':
+                    game.leif_selected = True
+                elif tap == 'Buy':
+                    game.go('ready')
+                return tap in ('Leif', 'Buy')
+            bot, win, _logs, _secs = play('energy_popup', react, lambda g: leave(g, g.times('Buy')), prepare, buy_energy_with_leif=True)
+            yield (bot.outcome == 'done' and win.left and bot.leif_used == len(win.times('Buy')) == (1 if back_at else 0),
+                   f'popup thành {leaves_to} ngay trước cú bấm (Leif đang chọn: {selected})', bot.result)
+
+
+def popup_buttons():
+    for ignored in range(arb.TAPS):
+        def react(game, tap):
+            if tap == 'Leif' and len(game.times(tap)) > ignored:
+                game.leif_selected = True
+            elif tap == 'Buy':
+                game.go('ready')
+            return True
+        bot, win, _logs, _secs = play('energy_popup', lambda g, tap: react(g, tap) if tap in ('Leif', 'Buy') else False,
+                                      prepare=lambda g: setattr(g, 'leif_selected', False), buy_energy_with_leif=True)
+        times = win.times('Leif')
+        yield bot.outcome == 'done' and bot.leif_used == 1 and len(times) == ignored + 1 and apart(times), \
+            f'ô Leif: {ignored} lần không ăn', bot.result
+        bot, win, _logs, _secs = play('energy_popup', lambda g, tap: g.go('ready') or True if len(g.taps) > ignored else True)
+        times = win.times('Cancel')
+        yield bot.outcome == 'done' and len(times) == ignored + 1 and apart(times), f'Cancel: {ignored} lần không ăn', bot.result
+    for back, cancels in (('energy_popup', 2), ('ready', 1)):
+        def cancel_covers(game, _tap):
+            game.go('covered' if len(game.taps) == 1 else 'ready')
+            return True
+
+        def uncover(game):
+            if game.screen == 'covered' and game.clock.now - game.battle_since >= 7.0:
+                game.go(back)
+        bot, win, _logs, _secs = play('energy_popup', cancel_covers, uncover)
+        yield bot.outcome == 'done' and len(win.taps) == cancels, f'Cancel rồi bị che 7 giây, sau đó {back}', bot.result
+    bot, win, _logs, _secs = play('energy_popup', lambda _g, _tap: True, prepare=lambda g: setattr(g, 'leif_selected', False),
+                                  buy_energy_with_leif=True)
+    yield (bot.outcome == 'failed' and [name for name, _ in win.taps] == ['Leif'] * 3 + ['Cancel'] * 3), \
+        'không chọn được Leif thì Cancel, không mua', bot.result
+
+
+def busy_screens():
+    def shows(screen, until, back):
+        def later(game):
+            began = game.bot.started.timestamp()
+            if game.taps and game.taps[-1][0] != 'Reconnect':
+                return
+            game.screen = screen if game.clock.now - began < until else back if game.screen == screen else game.screen
+        return later
+
+    bot, win, _logs, _secs = play('ready', later=shows('covered', 14.0, 'ready'))
+    yield bot.outcome == 'done', 'cửa sổ lạ 14 giây rồi mất: chạy tiếp', bot.result
+    bot, win, _logs, secs = play('ready', later=shows('covered', 1e9, None))
+    yield bot.outcome == 'failed' and 'quá 15 giây' in bot.result and not win.taps and 15.0 <= secs < 16.0, 'cửa sổ lạ không mất', f'{secs:.1f} giây'
+    bot, win, _logs, secs = play('ready', later=shows('connection', 1e9, None))
+    times = win.times('Reconnect')
+    yield (bot.outcome == 'failed' and 'không kết nối lại' in bot.result and len(times) == 12 and apart(times)
+           and 60.0 <= secs < 61.0), 'mất kết nối mãi', f'{len(times)} lần, {secs:.1f} giây'
+    bot, win, _logs, _secs = play('ready', later=shows('connection', 40.0, 'ready'))
+    yield bot.outcome == 'done' and len(win.times('Reconnect')) == 8, 'mất kết nối 40 giây rồi có lại: chạy tiếp', bot.result
+    for back in ('covered', 'unknown'):
+        bot, win, _logs, secs = play('ready', later=shows('connection', 40.0, back))
+        yield 'không kết nối lại' in bot.result and 60.0 <= secs < 61.0, f'mất kết nối rồi {back}', f'{secs:.1f} giây'
+
+
+def connection_in_battle():
+    def loses(plan):
+        def later(game):
+            started = game.times('ready')
+            if not started or game.screen in ('clear', 'result', 'try_again'):
+                return
+            game.screen = plan(game.clock.now - started[0])
+        return later
+
+    def run(plan):
+        return play('ready', lambda _g, tap: tap == 'Reconnect', loses(plan), prepare=lambda g: setattr(g, 'battle_secs', 100.0), auto_restore=False)
+
+    back = i18n.t('log_reconnected')
+    for lost in (3.0, 40.0, 58.0):
+        bot, win, logs, secs = run(lambda at: 'connection' if 5.0 <= at < 5.0 + lost else 'battle')
+        said = sum(back in m for m in logs)
+        yield bot.outcome == 'done' and said == 1 and secs >= 100.0, f'trong trận: mất kết nối {lost:.0f} giây rồi đánh tiếp', bot.result
+    bot, win, logs, secs = run(lambda at: 'connection' if 5.0 <= at < 15.0 else 'frozen' if at >= 15.0 else 'battle')
+    yield 'không kết nối lại' in bot.result and 45.0 <= secs < 47.5, 'trong trận: thông báo mất, hình đứng yên', f'{secs:.1f} giây'
+    bot, win, logs, secs = run(lambda at: 'connection' if 5.0 <= at < 8.0 or 70.0 <= at < 73.0 else 'battle')
+    yield bot.outcome == 'done' and sum(back in m for m in logs) == 2, 'trong trận: hai lần mất kết nối ngắn', bot.result
+    bot, win, logs, secs = run(lambda at: 'connection' if at >= 5.0 and (at - 5.0) % 18.0 < 4.0 else 'battle')
+    yield ('không kết nối lại' in bot.result and 65.0 <= secs < 80.0 and not any(back in m for m in logs)), \
+        'trong trận: thông báo mất 14 giây rồi hiện lại', f'{secs:.1f} giây'
+    bot, win, logs, secs = run(lambda at: 'connection' if at >= 5.0 and (at - 5.0) % 20.5 < 4.0 else 'battle')
+    yield bot.outcome == 'done' and sum(back in m for m in logs) >= 4, 'trong trận: thông báo mất 16,5 giây rồi hiện lại', bot.result
+
+    for minimized in (0.0, 30.0):
+        def lost_then_auto_off(at):
+            game = playing[0]
+            game.auto_off = at >= 5.0 and not game.times('battle')
+            if minimized and at >= 10.0 and not game.minimized_until:
+                game.minimized_until = game.clock.now + minimized
+            return 'connection' if 5.0 <= at < 8.0 else 'battle'
+
+        playing = []
+        bot, win, logs, secs = play('ready', lambda _g, tap: tap in ('battle', 'Reconnect'), loses(lost_then_auto_off),
+                                    auto_restore=False, auto_always_on=True,
+                                    prepare=lambda g: (playing.append(g), setattr(g, 'battle_secs', 100.0)))
+        tapped = [at - win.times('ready')[0] for at in win.times('battle')]
+        yield (bot.outcome == 'done' and len(tapped) == 1 and 23.0 <= tapped[0] - minimized < 28.0 and sum(back in m for m in logs) == 1), \
+            f'trong trận: AUTO chỉ bấm khi đã có lại kết nối (thu nhỏ {minimized:.0f} giây)', f'{tapped} {bot.result}'
+    bot, win, logs, secs = run(lambda at: 'connection' if at >= 5.0 else 'battle')
+    yield 'không kết nối lại' in bot.result and 65.0 <= secs < 67.0, 'trong trận: mất kết nối mãi', f'{secs:.1f} giây'
+
+
+def dead_connection():
+    for shown, covered in ((0.05, 7.0), (0.3, 7.0), (1.0, 7.0), (5.0, 7.0), (1.0, 14.7)):
+        def later(game):
+            tapped = game.times('Reconnect')
+            if not tapped:
+                game.screen = 'connection'
+                game.lost_at = getattr(game, 'lost_at', game.clock.now)
+            elif game.clock.now - tapped[-1] < shown + covered + 1.0:
+                away = game.clock.now - tapped[-1]
+                game.screen = 'ready' if away < shown else 'covered' if away < shown + covered else 'connection'
+        bot, win, logs, _secs = play('ready', lambda _g, _tap: True, later, runs=5)
+        lasted = win.clock.now - win.lost_at
+        yield ('không kết nối lại' in bot.result and 60.0 <= lasted < 78.0 and apart(win.times('Reconnect'), arb.ANSWER_WAIT, 12.0)), \
+            f'mất kết nối hẳn, sau mỗi lần bấm Ready hiện {shown} giây rồi màn tối {covered} giây', f'{lasted:.1f} giây, {bot.result}'
+
+    bot, win, _logs, secs = play('ready', None, lambda g: g.go('connection'), prepare=lambda g: setattr(g, 'message_flees', True))
+    yield 'không kết nối lại' in bot.result and 60.0 <= secs < 61.0 and not win.taps, 'thông báo luôn mất trước cú bấm: vẫn dừng', f'{secs:.1f} giây'
+
+    def lost_before_and_after_the_team(game):
+        at = game.clock.now - game.bot.started.timestamp()
+        game.screen = 'connection' if at < 40.0 or at >= 346.0 else 'story_team' if at < 340.0 else 'battle'
+    bot, win, _logs, secs = play('ready', lambda _g, _tap: True, lost_before_and_after_the_team)
+    yield 'không kết nối lại' in bot.result and 406.0 <= secs < 408.0, 'hai lần mất kết nối, giữa là 300 giây xếp đội', f'{secs:.1f} giây'
+
+    def one_false_picture(game):
+        if game.screen in ('battle', 'connection'):
+            blinks = game.clock.now - game.blinked_at >= 10.0
+            game.screen = 'connection' if blinks else 'battle'
+            if blinks:
+                game.blinked_at = game.clock.now
+    bot, win, logs, _secs = play('ready', None, one_false_picture, auto_restore=False,
+                                 prepare=lambda g: (setattr(g, 'blinked_at', g.clock.now), setattr(g, 'battle_secs', 180.0)))
+    yield (bot.outcome == 'done' and not win.times('Reconnect') and not any(i18n.t('log_connection_lost') in m for m in logs)), \
+        'một ảnh thoáng giống thông báo mất kết nối, 10 giây một lần: không tính', bot.result
+
+
+def battle_clock():
+    def secs_said(logs):
+        return [int(m.group(1)) for m in (re.search(r'Thắng trận .*\((-?\d+) giây\)', line) for line in logs) if m]
+
+    def team_is_filled(game):
+        if game.screen == 'story_team' and game.clock.now - game.bot.started.timestamp() >= 300.0:
+            game.go('battle')
+
+    def minimized_after_start(game):
+        started = game.times('ready')
+        if started and not game.minimized_until and game.clock.now - started[0] >= 0.3:
+            game.minimized_until = game.clock.now + 200.0
+
+    for start, later, away in (('story_team', team_is_filled, 300.0), ('ready', minimized_after_start, 200.0)):
+        in_battle = 60.0 + (away if start == 'ready' else 0.0)
+        bot, win, logs, _secs = play(start, None, later, lambda g: setattr(g, 'battle_secs', in_battle), auto_restore=False)
+        said = secs_said(logs)
+        yield bot.outcome == 'done' and len(said) == 1 and 55 <= said[0] <= 61, f'{start}: thời gian trận không tính lúc chờ', f'{said} {bot.result}'
+        bot, win, logs, secs = play(start, None, later, lambda g: setattr(g, 'battle_secs', 1e9), auto_restore=False, battle_timeout_min=1.0)
+        yield bot.outcome == 'failed' and 60.0 <= secs - away <= 66.0, f'{start}: giới hạn một trận sau khi chờ', f'{secs:.1f} giây, {bot.result}'
+
+
+def busy_after_the_player_starts():
+    for busy in ('connection', 'covered'):
+        def later(game):
+            at = game.clock.now - game.bot.started.timestamp()
+            if game.screen in ('story_team', 'connection', 'covered', 'battle'):
+                game.screen = 'story_team' if at < 20.0 else busy if at < 25.0 else 'battle' if at < 115.0 else 'clear'
+        bot, win, _logs, _secs = play('story_team', lambda _g, tap: tap == 'Reconnect', later,
+                                      lambda g: setattr(g, 'battle_secs', 1e9))
+        yield bot.outcome == 'done' and bot.runs_done == 1, f'người chơi bấm Start rồi {busy} 5 giây: vẫn là một trận', bot.result
+
+
+def button_that_blinks():
+    def later(game):
+        times = game.times('ready')
+        if times:
+            game.screen = 'unknown' if 0.3 <= game.clock.now - times[-1] < 0.6 else 'ready'
+    bot, win, _logs, _secs = play('ready', ignore('ready', 99), later)
+    yield bot.outcome == 'failed' and len(win.times('ready')) == arb.TAPS, 'Start chớp mất rồi hiện lại: vẫn dừng sau 3 lần', bot.result
+
+
+def next_stages():
+    after = {**AFTER, 'stage': 'ready', 'result': 'stage'}
+
+    def story(works_at, leaves=False):
+        def react(game, tap):
+            if tap != 'Next':
+                game.go(after[game.screen])
+            elif leaves and len(game.times('Next')) == 1:
+                game.go('covered')
+            elif len(game.times('Next')) >= works_at:
+                game.stage += 1
+            return True
+
+        def later(game):
+            if game.screen == 'covered' and game.clock.now - game.battle_since >= 2.0:
+                game.go('stage')
+        return play('stage', react, later, runs=2, mode='story')
+
+    for works_at in range(1, arb.TAPS + 1):
+        bot, win, _logs, _secs = story(works_at)
+        times = win.times('Next')
+        yield bot.runs_done == 2 and len(times) == works_at and apart(times), f'bàn kế: ăn ở lần bấm {works_at}', bot.result
+    bot, win, _logs, _secs = story(99)
+    times = win.times('Next')
+    yield bot.runs_done == 1 and 'Hết bàn mới' in bot.result and len(times) == arb.TAPS and apart(times), 'hết bàn mới sau 3 lần', bot.result
+    bot, win, logs, _secs = story(2, leaves=True)
+    said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
+    yield bot.runs_done == 2 and win.stage == 1 and len(win.times('Next')) == 2 and said == 1, \
+        'màn bàn cũ mất rồi hiện lại: không đánh lại bàn cũ', f'{said} {bot.result}'
+
+
+def main():
+    checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *popup_leaves_before_tap(), *popup_buttons(),
+              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages()]
+    return _common.report([(name, passed, detail) for passed, name, detail in checks])
+
+
+if __name__ == '__main__':
+    sys.exit(0 if main() else 1)

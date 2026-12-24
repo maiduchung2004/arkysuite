@@ -65,9 +65,18 @@ STRINGS = {
         'en': 'Windows blocks the tool from clicking the game because the game runs as administrator. '
               'Open the tool with "Run as administrator".'},
     'gold': {'vi': 'Vàng', 'en': 'Gold'},
-    'err_resource_low': {
-        'vi': '{name} hiện là {val:,}, thấp hơn mức dự kiến {exp:,} (bị trừ thêm ngoài ý muốn?). Ảnh: {path}',
-        'en': '{name} is now {val:,}, lower than the expected {exp:,} (unexpected deduction?). Screenshot: {path}'},
+    'log_number_unread': {
+        'vi': '{name}: không đọc được số. Tool chạy tiếp với số tự tính là {number}.',
+        'en': '{name}: the number could not be read. The run goes on with {number}, the number the tool worked out.'},
+    'log_number_unknown': {
+        'vi': '{name}: không đọc được số. Tool vẫn chạy tiếp.',
+        'en': '{name}: the number could not be read. The run goes on.'},
+    'log_number_differs': {
+        'vi': '{name}: đọc được {seen} nhưng tính ra phải là {number}. Tool chạy tiếp với {number}.',
+        'en': '{name}: reads {seen} but should be {number}. The run goes on with {number}.'},
+    'ask_number_errors': {
+        'vi': 'Lượt này tool không đọc được hoặc đọc sai số vàng / Skystone (số lần: {n}). Tool đã không dừng vì lỗi này.',
+        'en': 'In this run the tool could not read Gold / Skystone, or read it wrong (times: {n}). It did not stop the run.'},
     'stop_shop_time_up': {'vi': 'Đã hết thời gian chạy.', 'en': 'Run time limit reached.'},
     'stop_max_refreshes': {
         'vi': 'Đã đủ {n} lần refresh.',
@@ -114,15 +123,14 @@ STRINGS = {
         'en': 'The purchase popup is not {name} (match {score:.2f}) and Cancel did not close it: '
               'please close it by hand. Screenshot: {path}'},
     'err_buy_popup_stuck': {
-        'vi': 'Bấm xác nhận mua nhưng popup không đóng.',
-        'en': 'Confirmed the purchase but the popup did not close.'},
+        'vi': 'Đã bấm Confirm mua (tối đa {taps} lần) nhưng popup không đóng: chưa chắc đã mua được. '
+              'Hãy xem lại shop và số vàng.',
+        'en': 'Clicked Confirm (up to {taps} times) but the purchase popup did not close: it is not known whether the '
+              'item was bought. Check the shop and your gold.'},
     'err_buy_unverified': {
         'vi': 'Không xác nhận được giao dịch {name}: vàng trước {before}, sau {after}, cần {expected}. Ảnh: {path}',
         'en': 'Could not verify the {name} purchase: gold before {before}, after {after}, '
               'expected {expected}. Screenshot: {path}'},
-    'log_buy_unread': {
-        'vi': 'Không đọc được số vàng sau khi mua (nút Buy đã chuyển sang đã bán) - vẫn tính là đã mua.',
-        'en': 'Could not read gold after buying (the Buy button turned to sold) - counted as bought.'},
     'log_bought': {
         'vi': 'Đã mua {name} (#{n}).',
         'en': 'Bought {name} (#{n}).'},
@@ -130,10 +138,10 @@ STRINGS = {
         'vi': 'Bấm Refresh nhưng không thấy popup xác nhận (ảnh: {path}).',
         'en': 'Clicked Refresh but the confirmation popup did not appear (screenshot: {path}).'},
     'err_refresh_popup_stuck': {
-        'vi': 'Đã bấm Confirm nhưng popup refresh không đóng sau {secs:.0f}s '
-              '(không bấm lại để tránh refresh 2 lần). Ảnh: {path}',
-        'en': 'Clicked Confirm but the refresh popup did not close within {secs:.0f}s '
-              '(not clicking again to avoid a double refresh). Screenshot: {path}'},
+        'vi': 'Đã bấm Confirm refresh (tối đa {taps} lần) nhưng popup không đóng: chưa chắc đã refresh. '
+              'Hãy xem lại shop và số Skystone. Ảnh: {path}',
+        'en': 'Clicked Confirm (up to {taps} times) but the refresh popup did not close: it is not known whether the '
+              'refresh went through. Check the shop and your Skystone. Screenshot: {path}'},
     'err_refresh_unverified': {
         'vi': 'Không xác nhận được refresh: Skystone trước {before}, sau {after}, cần {expected}. Ảnh: {path}',
         'en': 'Could not verify the refresh: Skystone before {before}, after {after}, '
@@ -150,9 +158,6 @@ STRINGS = {
               'nhưng không có kết quả. Hãy xem lại shop trước khi chạy tiếp. {detail}',
         'en': 'The game lost its connection to the server (a network / server problem of the game, not the tool); '
               'tapped to reconnect but no result came back. Check the shop before starting again. {detail}'},
-    'log_refresh_unread': {
-        'vi': 'Không đọc được số Skystone sau khi refresh (danh sách đã đổi) - vẫn tính 1 lần refresh.',
-        'en': 'Could not read Skystone after refreshing (the list changed) - counted as one refresh.'},
     'log_paused': {
         'vi': 'Đã tạm dừng. Bạn có thể dùng game; mở lại Secret Shop (đóng hết popup) rồi bấm Chạy tiếp.',
         'en': 'Paused. You can use the game; go back to the Secret Shop (close all popups), then press Resume.'},
@@ -486,8 +491,8 @@ STRINGS = {
         'vi': 'Đang dừng (hoàn tất thao tác dở dang)...',
         'en': 'Stopping (finishing the current action)...'},
     'log_connection_lost_btn': {
-        'vi': 'Game mất kết nối tới server - chạm vào màn hình để kết nối lại rồi bấm lại.',
-        'en': 'The game lost its connection to the server - tapping the screen to reconnect, then trying again.'},
+        'vi': 'Game mất kết nối tới server - chạm vào màn hình để kết nối lại rồi chạy tiếp.',
+        'en': 'The game lost its connection to the server - tapping the screen to reconnect, then going on.'},
     'log_closing': {'vi': 'Đang dừng bot trước khi đóng...', 'en': 'Stopping the bot before closing...'},
     'log_refresh_cancelled': {'vi': 'Đã bấm Dừng khi popup refresh đang mở - bấm Cancel, không tốn Skystone.',
                               'en': 'Stop pressed while the refresh popup was open - pressed Cancel, no Skystone '

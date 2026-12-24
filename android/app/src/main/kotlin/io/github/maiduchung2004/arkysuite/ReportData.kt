@@ -21,6 +21,7 @@ internal class ReportData(val runIds: List<String>, val pictures: List<File>, va
         fun runs(ctx: Context, tool: Tool): ReportRuns = ReportRuns.choose(
             history = RunFiles.readHistory(ctx, RunFiles.HISTORY_MAX_ROWS, tool),
             lastError = Prefs.lastErrorStop(ctx, tool),
+            lastNumberErrors = Prefs.lastNumberErrors(ctx, tool),
             startedId = Prefs.lastRunId(ctx, tool),
             nowMs = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),

@@ -754,6 +754,7 @@ class OverlayService : Service(), PanelView.Listener {
         val duration: String,
         val endView: (StopReason, List<String>) -> EndView,
         val writeHistory: (StopReason) -> Unit = {},
+        val numberErrors: Int = 0,
     )
 
     private fun enableDndIfWanted() {
@@ -884,6 +885,8 @@ class OverlayService : Service(), PanelView.Listener {
         var reason: StopReason
         var args: List<String> = emptyList()
         var outcome: ToolOutcome? = null
+        var lastFrame: Img? = null
+        var lastRaw: Img? = null
         try {
             try {
                 traceRun(log, tool, settingsTrace)
@@ -892,6 +895,7 @@ class OverlayService : Service(), PanelView.Listener {
                 cap.wideAnchors = wideAnchors
                 cap.relockOnChange = relockOnChange
                 cap.onSlowGrab = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [slow] capture=${ms}ms") }
+                cap.onFirstPicture = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [attach] first picture=${ms}ms") }
                 cap.resetGeometry()
                 cap.panelRect = null
                 cap.resume()
@@ -927,6 +931,11 @@ class OverlayService : Service(), PanelView.Listener {
                 ErrorReports.report(this, tool, e)
             } finally {
                 cap.onSlowGrab = null
+                cap.onFirstPicture = null
+                lastFrame = cap.lastNormFrame()
+                if (A11yForegroundGate.gameOnTop()) {
+                    lastRaw = runCatching { cap.rawSnapshot() }.getOrNull()?.takeIf { it.width > it.height }
+                }
                 cap.unlockGeometry()
                 cap.panelRect = null
                 cap.wideAnchors = emptyMap()
@@ -952,14 +961,14 @@ class OverlayService : Service(), PanelView.Listener {
                     log.line(MonotonicClock.wallMs(), "TRACE", "(trace) accessibility=disconnected tool=$tool stage=$stage")
                 }
                 if (reason != StopReason.A11Y_DISCONNECTED && diagnoseFrame != null) {
-                    cap.lastNormFrame()?.let { im ->
+                    lastFrame?.let { im ->
                         runCatching { diagnoseFrame(im) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { d ->
                             log.line(MonotonicClock.wallMs(), "TRACE",
                                 "(trace) [diag] ${reason.key} frame=${im.width}x${im.height} $d")
                         }
                     }
                 }
-                if (reason != StopReason.A11Y_DISCONNECTED) diag.saveNow(cap.rawSnapshot(), "raw_${reason.key}")
+                if (reason.keepsPictures) diag.saveNow(lastRaw, "raw_${reason.key}")
             }
             cap.pause()
             if (outcome != null) {
@@ -970,11 +979,18 @@ class OverlayService : Service(), PanelView.Listener {
             try { log.close() } finally { diag.close() }
         }
         val reasonText = Strings.stop(ui, reason, args)
+        Prefs.dropPendingNumberErrors(this, tool)
         if (io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.isReportableStop(reason)) {
             Prefs.setPendingErrorReport(this, tool, reasonText)
         }
+        val numberErrors = outcome?.numberErrors ?: 0
+        if (!reason.isError && numberErrors > 0) {
+            Prefs.setLastNumberErrors(this, tool, RunEnd(runId, reason.key, MonotonicClock.wallMs()))
+            Prefs.setPendingErrorReport(this, tool, ui.getString(R.string.ask_number_errors, NumFmt.number(numberErrors.toLong())), aboutNumbers = true)
+        }
         Prefs.setLastRun(this, tool, if (outcome == null) reasonText
             else Strings.lastRunText(outcome.summaryParts, outcome.duration, reasonText))
+        if (outcome != null && !reason.isError) AskSending.runEnded(this)
         ignoreErrors { RunFiles.pruneRuns(this) }
         val end = outcome?.endView?.invoke(reason, args) ?: emptyEnd(reason, args)
         main.post { onSessionEnd(end) }
@@ -1033,6 +1049,7 @@ class OverlayService : Service(), PanelView.Listener {
                 duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.SECRET_SHOP, r, a, stats, limits, null) },
                 writeHistory = { r -> ignoreErrors { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
+                numberErrors = stats.numberErrors,
             )
         }
     }
@@ -1348,6 +1365,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun onLogLine(e: LogEvent, text: String) {
         if (e.level == Level.TRACE || e.key == "trace") return
+        if (e.key == "log_battle_story_team_wait" && Prefs.load(this).soundEnabled) SoundAlert.play(this, R.raw.attention)
         val v = panel ?: return
         v.setMessage(text)
     }

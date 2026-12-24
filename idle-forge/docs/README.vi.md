@@ -52,14 +52,16 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
 
 ## An toàn
 
-- Tool chỉ bấm khi nhận ra đúng màn hình. Nếu game bỏ qua một cú bấm, tool chỉ bấm lại khi màn hình vẫn y nguyên; mỗi bước
-  tối đa 5 cú bấm, sau đó tool dừng.
+- Tool chỉ bấm khi nhận ra đúng màn hình. Nếu game không phản hồi một cú bấm trong 5 giây, tool chỉ bấm lại khi màn hình
+  vẫn y nguyên; mỗi bước tối đa 3 cú bấm, sau đó tool dừng.
 - Tool không bao giờ bấm **Exchange** (tiêu Gold coin), mũi tên quay lại, nút **?**, các vòng kỹ năng, **Strike** /
   **Auto Forging**, nút **Retry** trên màn đang đánh hay tab *Special Delivery*. Nút **Retry** của popup thua Challenge
   chỉ được bấm khi đã mua hết nâng cấp; thẻ Mission và nút **Request** chỉ được bấm để nhận thưởng. Mọi cú bấm đều
   được kiểm với các vùng này trước.
-- Gặp popup lạ, màn hình lạ, cảnh báo của game hoặc mất kết nối thì tool dừng sau vài giây, không bấm gì, và lưu các ảnh
-  màn hình gần nhất vào `logs\diag\`.
+- Gặp popup lạ, màn hình lạ hoặc cảnh báo của game, tool không bấm gì: tool đợi 15 giây (màn hình lạ: tối đa 60 giây) để
+  game trở lại, sau đó dừng và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
+- Khi game mất kết nối, tool bấm vào thông báo của game mỗi 5 giây, tối đa 60 giây, rồi chạy tiếp; nếu vẫn không có kết nối
+  thì tool dừng.
 - Trên Steam, tool chờ khi bạn đang di chuột trên game (trên giả lập tool bấm qua ADB nên chuột không ảnh hưởng).
 
 ## Cho nhà phát triển

@@ -1079,6 +1079,20 @@ class _Scroll:
             self.view('moveto', first + (event.y - y) / max(1, self.canvas.winfo_height()))
 
 
+def _round_button(owner, parent, name, label, command, main, chars=0):
+    """Nút của cửa sổ `owner`: nút chính tô màu nhấn, nút khác nền panel viền 1 px; rê chuột đổi màu; có vòng bên trong khi được chọn."""
+    from rounded import RoundButton
+    c = owner.c
+    if main:
+        look = {'fill': c['accent'], 'fore': owner.on_accent, 'hot': mix(c['accent'], c['fg'], 0.2)}
+    else:
+        look = {'fill': c['panel'], 'fore': c['fg'], 'edge': c['border'], 'hot': c['hover'], 'ring': c['accent']}
+    button = RoundButton(parent, label, (FONT, 10), command, owner.px, chars=chars,
+                         behind=parent.cget('bg'), off=(c['panel'], c['border'], mix(c['muted'], c['panel'], 0.3)), **look)
+    owner.widgets[name] = button
+    return button
+
+
 def _start(work):
     """Chạy `work` ở luồng riêng. Dọn rác ở luồng chính trước: widget / biến Tk của cửa sổ cũ (vòng tham chiếu) mà luồng
     riêng dọn thì mỗi lệnh Tcl phải chờ luồng chính, tới 1 s mỗi lệnh khi không chạy mainloop (cửa sổ chung chờ trong
@@ -1107,26 +1121,27 @@ class _Viewer:
         head.pack(fill='x', pady=(px(12), px(4)))
         tk.Label(head, text=text('tip_shot_open', lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9)).pack(side='right')
         self.title = owner.label(head, 'shots_title', '')
-        self.canvas = tk.Canvas(self.frame, width=self.width, height=self.height, bg=c['panel'], bd=0, takefocus=1,
-                                highlightthickness=1, highlightbackground=c['border'], highlightcolor=c['accent'])
+        self.canvas = tk.Canvas(self.frame, width=self.width, height=self.height, bg=c['bg'], bd=0, takefocus=1, highlightthickness=0)
         self.canvas.pack(anchor='w')
         for key in ('<Button-1>', '<space>', '<Return>'):
             self.canvas.bind(key, lambda e: self.enlarge() or 'break')
+        self.edge = c['border']
+        for key, edge in (('<FocusIn>', c['accent']), ('<FocusOut>', c['border'])):
+            self.canvas.bind(key, lambda e, edge=edge: self.draw(edge))
         owner.widgets['shot_picture'] = self.canvas
         row = tk.Frame(self.frame, bg=c['bg'])
         row.pack(fill='x', pady=(px(8), 0))
         nav = tk.Frame(row, bg=c['bg'])
         nav.pack(side='right', anchor='n')
         if len(shots) > 1:
-            owner.button(nav, 'shot_prev', '‹', lambda: self.show(self.index - 1)).master.pack(side='left')
+            owner.button(nav, 'shot_prev', '‹', lambda: self.show(self.index - 1)).pack(side='left')
             self.count = tk.Label(nav, bg=c['bg'], fg=c['fg'], font=(FONT, 10))
             self.count.pack(side='left', padx=px(8))
             owner.widgets['shot_count'] = self.count
-            owner.button(nav, 'shot_next', '›', lambda: self.show(self.index + 1)).master.pack(side='left', padx=(0, px(8)))
+            owner.button(nav, 'shot_next', '›', lambda: self.show(self.index + 1)).pack(side='left', padx=(0, px(8)))
         words = [text(key, lang) for key in ('shot_remove', 'shot_add')]
-        self.toggle = owner.button(nav, 'shot_remove', words[0], self.toggle_removed)
-        self.toggle.configure(width=max(map(len, words)))
-        self.toggle.master.pack(side='left')
+        self.toggle = owner.button(nav, 'shot_remove', words[0], self.toggle_removed, chars=max(map(len, words)))
+        self.toggle.pack(side='left')
         self.why = owner.label(row, 'shot_why', '', wrap=self.width - px(250))
         owner.label(self.frame, 'shots_note', text('shots_note', lang), fg=c['muted'], font=(FONT, 9), pady=(px(8), 0),
                     wrap=self.width)
@@ -1151,17 +1166,23 @@ class _Viewer:
         self.draw()
         self.owner.update_controls()
 
-    def draw(self):
+    def draw(self, edge=None):
+        from rounded import BOX_RADIUS, rounded_picture
+        self.edge = edge or self.edge
         c, lang, gone = self.owner.c, self.owner.lang, self.index in self.removed
-        middle = self.width // 2 + 1, self.height // 2 + 1
+        middle = self.width // 2, self.height // 2
+        frame = tk.PhotoImage(master=self.canvas, width=self.width, height=self.height)
+        frame.put(c['panel'], to=(0, 0, self.width, self.height))
+        if self.image is not None:
+            frame.tk.call(frame, 'copy', self.image, '-to', (self.width - self.image.width()) // 2, (self.height - self.image.height()) // 2)
+        self.face = rounded_picture(frame, self.owner.px(BOX_RADIUS), c['bg'], self.edge)
         self.canvas.delete('all')
+        self.canvas.create_image(0, 0, anchor='nw', image=self.face)
         if self.image is None:
             self.canvas.create_text(*middle, text=text('shots_failed', lang), fill=c['bad'], font=(FONT, 10),
                                     width=self.width - self.owner.px(24))
-        else:
-            self.canvas.create_image(*middle, image=self.image)
         if gone:
-            self.canvas.create_rectangle(0, 0, self.width + 2, self.height + 2, fill=c['bg'], outline='', stipple='gray75')
+            self.canvas.create_rectangle(0, 0, self.width, self.height, fill=c['bg'], outline='', stipple='gray75')
         self.canvas.configure(cursor='arrow' if self.image is None else 'hand2')
         self.title.configure(text=text('shots_title', lang, n=len(self.kept())))
         self.why.configure(text=self.shots[self.index].label, fg=c['muted'] if gone else c['fg'])
@@ -1182,7 +1203,7 @@ class _Viewer:
         return len(self.seen | self.removed) == len(self.shots)
 
     def set_enabled(self, enabled):
-        self.toggle.configure(state='normal' if enabled else 'disabled', cursor='hand2' if enabled else 'arrow')
+        self.toggle.configure(state='normal' if enabled else 'disabled')
 
     def enlarge(self):
         if self.image is not None:
@@ -1315,31 +1336,23 @@ class ReportWindow:
         self.widgets[name] = w
         return w
 
-    def button(self, parent, name, label, command, main=False):
-        """Nút phẳng: nút chính tô màu nhấn, nút khác nền panel viền 1 px; rê chuột đổi màu; viền focus khi chọn bằng Tab.
-        Trả về nút; đặt nút bằng pack / grid khung bọc nó (button.master)."""
-        c = self.c
-        fill, fg = (c['accent'], self.on_accent) if main else (c['panel'], c['fg'])
-        hover = mix(c['accent'], c['fg'], 0.2) if main else c['hover']
-        edge = tk.Frame(parent, bg=c['accent'] if main else c['border'], padx=1, pady=1)
-        b = tk.Button(edge, text=label, command=command, font=(FONT, 10), bg=fill, fg=fg, activebackground=hover,
-                      activeforeground=fg, disabledforeground=mix(c['muted'], c['panel'], 0.3), relief='flat', overrelief='flat', bd=0,
-                      highlightthickness=self.px(2), highlightbackground=fill, highlightcolor=fg if main else c['accent'],
-                      padx=self.px(12), pady=self.px(3), cursor='hand2')
-        b.pack(fill='both', expand=True)
-
-        def paint(hot):
-            off = str(b.cget('state')) == 'disabled'
-            color = c['panel'] if off else hover if hot else fill
-            b.configure(bg=color, highlightbackground=color)
-            edge.configure(bg=c['accent'] if main and not off else c['border'])
-        b.paint = paint
-        b.bind('<Enter>', lambda e: paint(True))
-        b.bind('<Leave>', lambda e: paint(False))
-        self.widgets[name] = b
+    def button(self, parent, name, label, command, main=False, chars=0):
+        b = _round_button(self, parent, name, label, command, main, chars)
         if main:
             self.main = b
         return b
+
+    def box(self, parent, radius):
+        """Khung bo góc nền panel; viền màu nhấn khi widget gọi `follow` đang được chọn."""
+        from rounded import RoundBox
+        c = self.c
+        box = RoundBox(parent, c['bg'], c['panel'], c['border'], self.px, radius)
+
+        def follow(widget):
+            widget.bind('<FocusIn>', lambda e: box.set_edge(c['accent']), add='+')
+            widget.bind('<FocusOut>', lambda e: box.set_edge(c['border']), add='+')
+        box.follow = follow
+        return box
 
     def link(self, parent, name, label, command):
         """Nút dạng liên kết (chữ màu nhấn, gạch chân): chuột, Space, Enter đều bấm được; Tab tới được."""
@@ -1356,10 +1369,12 @@ class ReportWindow:
         """Nhãn và ô nhập: một dòng (tk.Entry) hoặc nhiều dòng (tk.Text, thanh cuộn mảnh, Tab sang ô sau), tối đa `limit`
         ký tự. `hint`: chữ gợi ý mờ khi ô trống (một nhãn đặt đè lên ô, không bao giờ nằm trong chữ gửi đi). Dưới ô có
         dòng báo thiếu chữ (widgets[name + '_need'], ẩn sẵn)."""
+        from rounded import FIELD_RADIUS
         c, px = self.c, self.px
         self.label(parent, name + '_label', title, pady=(px(12), px(4)))
-        box = tk.Frame(parent, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
+        box = self.box(parent, FIELD_RADIUS)
         box.pack(fill='x')
+        left, top = px(8) + 1 - box.inset, px(6) + 1 - box.inset
         style = dict(font=(FONT, 10), bg=c['panel'], fg=c['fg'], relief='flat', bd=0, highlightthickness=0,
                      insertbackground=c['fg'], selectbackground=c['accent'], selectforeground=self.on_accent)
         if lines == 1:
@@ -1367,15 +1382,15 @@ class ReportWindow:
             w = tk.Entry(box, textvariable=var, **style)
             var.trace_add('write', lambda *a: len(var.get()) > limit and var.set(var.get()[:limit]))
             w.var = var
-            w.pack(fill='x', padx=px(8), pady=px(5))
+            w.pack(fill='x', padx=px(8) + 1, pady=px(5) + 1)
         else:
-            w = tk.Text(box, height=lines, width=1, wrap='word', padx=px(8), pady=px(6), undo=True,
+            w = tk.Text(box, height=lines, width=1, wrap='word', padx=left, pady=top, undo=True,
                         inactiveselectbackground=c['hover'], **style)
             bar = tk.Canvas(box, width=px(10), height=1, bg=c['panel'], highlightthickness=0, bd=0)
             scroll = _Scroll(bar, w.yview, mix(c['panel'], c['muted'], 0.45), mix(c['panel'], c['muted'], 0.8))
             w.configure(yscrollcommand=scroll.set)
-            bar.pack(side='right', fill='y', padx=(0, px(2)), pady=px(3))
-            w.pack(side='left', fill='both', expand=True)
+            bar.pack(side='right', fill='y', padx=(0, px(2) + 1), pady=px(3) + 1)
+            w.pack(side='left', fill='both', expand=True, padx=(box.inset, 0), pady=box.inset)
             tip = None
             if hint:
                 tip = tk.Label(box, text=hint, bg=c['panel'], fg=c['hint'], font=(FONT, 10), justify='left', anchor='nw',
@@ -1396,13 +1411,12 @@ class ReportWindow:
                     if w.get('1.0', 'end-1c'):
                         tip.place_forget()
                     else:
-                        tip.place(in_=w, x=px(8), y=px(6))
+                        tip.place(in_=w, x=left, y=top)
             w.bind('<<Modified>>', changed)
             w.bind('<Tab>', lambda e: w.tk_focusNext().focus_set() or 'break')
             w.bind('<Shift-Tab>', lambda e: w.tk_focusPrev().focus_set() or 'break')
             show_tip()
-        w.bind('<FocusIn>', lambda e: box.configure(highlightbackground=c['accent']), add='+')
-        w.bind('<FocusOut>', lambda e: box.configure(highlightbackground=c['border']), add='+')
+        box.follow(w)
         self.widgets[name] = w
         need = tk.Label(parent, text='', bg=c['bg'], fg=c['bad'], font=(FONT, 9), justify='left', anchor='w',
                         wraplength=self.inner)
@@ -1421,6 +1435,7 @@ class ReportWindow:
         """Enter: bấm nút đang được chọn bằng Tab, không thì nút chính. Bỏ qua Enter trong ô nhiều dòng (xuống dòng), trong
         ENTER_WAIT giây đầu (Enter của hộp "Báo lỗi này?" không được bấm luôn nút Gửi khi người chơi chưa đọc gì) và Enter
         tự lặp khi giữ phím."""
+        from rounded import RoundButton
         if event is not None:
             repeat = self.enter_down or (self.enter_up_time is not None and getattr(event, 'time', None) == self.enter_up_time)
             self.enter_down = True
@@ -1434,7 +1449,7 @@ class ReportWindow:
             focus = None
         if isinstance(focus, tk.Text):
             return
-        target = focus if isinstance(focus, tk.Button) else self.main
+        target = focus if isinstance(focus, RoundButton) else self.main
         if target is not None and target.winfo_exists() and str(target.cget('state')) != 'disabled':
             target.invoke()
 
@@ -1484,12 +1499,14 @@ class ReportWindow:
         else:
             have, latest = self.ctx.get('version', ''), _call(self.ctx, 'latest')
             if version_tuple(latest) and version_tuple(latest) > version_tuple(have):
-                box = tk.Frame(body, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'], padx=px(12),
-                               pady=px(8))
+                from rounded import BOX_RADIUS
+                box = self.box(body, BOX_RADIUS)
                 box.pack(fill='x', pady=(px(4), 0))
-                self.button(box, 'download', text('download', self.lang),
-                            lambda: open_link(RELEASES_URL)).master.pack(side='right', anchor='center', padx=(px(10), 0))
-                self.label(box, 'old_version', text('old_version', self.lang, have=have, latest=latest.lstrip('vV')),
+                line = tk.Frame(box, bg=c['panel'])
+                line.pack(fill='x', padx=px(12) + 1, pady=px(8) + 1)
+                self.button(line, 'download', text('download', self.lang),
+                            lambda: open_link(RELEASES_URL)).pack(side='right', anchor='center', padx=(px(10), 0))
+                self.label(line, 'old_version', text('old_version', self.lang, have=have, latest=latest.lstrip('vV')),
                            wrap=self.inner - px(130), pady=0).pack(side='left', fill='x', expand=True)
             summary = self.field(body, 'summary', text('summary', self.lang), MAX_SUMMARY)
             if self.offered:
@@ -1510,9 +1527,9 @@ class ReportWindow:
         look.row = row
         if not self.offered:
             self.link(row, 'github', text('github_' + self.kind, self.lang), self.github).pack(side='left', anchor='w')
-        cancel = self.button(row, 'cancel', text('cancel', self.lang), self.close).master
+        cancel = self.button(row, 'cancel', text('cancel', self.lang), self.close)
         cancel.pack(side='right')
-        send = self.button(row, 'send', text('send', self.lang), self.send, main=True).master
+        send = self.button(row, 'send', text('send', self.lang), self.send, main=True)
         send.pack(side='right', padx=(0, px(8)))
         send.lower(cancel)
         if self.offered:
@@ -1582,10 +1599,13 @@ class ReportWindow:
             image = tk.PhotoImage(master=self.win, data=shot.view(*map(px, self.PREVIEW)))
         except Exception:
             return
+        from rounded import BUTTON_RADIUS, rounded_picture
         self.preview = tk.Frame(self.picture_check.frame.master, bg=c['bg'])
-        picture = tk.Label(self.preview, image=image, bg=c['panel'], bd=0, cursor='hand2', takefocus=1, highlightthickness=1,
-                           highlightbackground=c['border'], highlightcolor=c['accent'])
-        picture.image = image
+        picture = tk.Label(self.preview, bg=c['bg'], bd=0, cursor='hand2', takefocus=1, highlightthickness=0)
+        picture.faces = [rounded_picture(image, px(BUTTON_RADIUS), c['bg'], c[edge]) for edge in ('border', 'accent')]
+        picture.configure(image=picture.faces[0])
+        for key, face in zip(('<FocusOut>', '<FocusIn>'), picture.faces):
+            picture.bind(key, lambda e, face=face: picture.configure(image=face))
         picture.pack(side='left', anchor='n')
         for key in ('<Button-1>', '<space>', '<Return>'):
             picture.bind(key, lambda e: self.enlarge(shot, text('game_picture', self.lang)) or 'break')
@@ -1667,8 +1687,7 @@ class ReportWindow:
         unseen, fixed = self.pictures_unseen(), self.data is not None
         off, free = self.is_sending or unseen, not (self.is_sending or fixed)
         if off != (str(send.cget('state')) == 'disabled'):
-            send.configure(state='disabled' if off else 'normal', cursor='arrow' if off else 'hand2')
-            send.paint(False)
+            send.configure(state='disabled' if off else 'normal')
         if 'attach' in self.widgets:
             self.widgets['attach'].check.set_enabled(free and not self.offered)
             if fixed:
@@ -1687,6 +1706,7 @@ class ReportWindow:
     def details_part(self, part):
         """Một dòng: ô tích Gửi kèm file báo lỗi, nút chữ Xem ▸ mở / đóng ô thông tin kỹ thuật (chỉ đọc; đóng sẵn: cửa sổ
         gọn, người chơi vẫn xem được hết trước khi gửi)."""
+        from rounded import BOX_RADIUS
         c, px = self.c, self.px
         row = tk.Frame(part, bg=c['bg'])
         row.pack(fill='x')
@@ -1695,9 +1715,9 @@ class ReportWindow:
                           highlightcolor=c['accent'])
         toggle.pack(side='right', anchor='n')
         self.widgets['details_toggle'] = toggle
-        box = tk.Frame(part, bg=c['panel'], highlightthickness=1, highlightbackground=c['border'])
+        box = self.box(part, BOX_RADIUS)
         view = tk.Text(box, height=self.DETAILS_LINES, width=1, wrap='word', font=(FONT, 9), bg=c['panel'], fg=c['fg'], relief='flat', bd=0,
-                       highlightthickness=0, padx=px(8), pady=px(6), insertbackground=c['fg'], selectbackground=c['accent'],
+                       highlightthickness=0, padx=px(8) + 1 - box.inset, pady=px(6) + 1 - box.inset, insertbackground=c['fg'], selectbackground=c['accent'],
                        selectforeground=self.on_accent, inactiveselectbackground=c['hover'], cursor='arrow',
                        takefocus=1)
         view.insert('1.0', self.details)
@@ -1710,10 +1730,9 @@ class ReportWindow:
         bar = tk.Canvas(box, width=px(10), height=1, bg=c['panel'], highlightthickness=0, bd=0)
         self.scroll = _Scroll(bar, view.yview, mix(c['panel'], c['muted'], 0.45), mix(c['panel'], c['muted'], 0.8))
         view.configure(yscrollcommand=self.scroll.set)
-        bar.pack(side='right', fill='y', padx=(0, px(2)), pady=px(3))
-        view.pack(side='left', fill='both', expand=True)
-        view.bind('<FocusIn>', lambda e: box.configure(highlightbackground=c['accent']))
-        view.bind('<FocusOut>', lambda e: box.configure(highlightbackground=c['border']))
+        bar.pack(side='right', fill='y', padx=(0, px(2) + 1), pady=max(px(3) + 1, box.inset))
+        view.pack(side='left', fill='both', expand=True, padx=(box.inset, 0), pady=box.inset)
+        box.follow(view)
         self.widgets['details_box'] = view
         check = _Check(self, row, text('attach', self.lang), self.attach)
         check.frame.pack(side='left', anchor='n')
@@ -1924,12 +1943,12 @@ class ReportWindow:
         self.status.pack_forget()
         row = tk.Frame(body, bg=c['bg'])
         row.pack(fill='x', pady=(px(18), 0))
-        close = self.button(row, 'close', text('close', self.lang), self.close, main=True).master
+        close = self.button(row, 'close', text('close', self.lang), self.close, main=True)
         close.pack(side='right')
-        copy = self.button(row, 'copy_id', text('copy_id', self.lang), self.copy_ref).master
+        copy = self.button(row, 'copy_id', text('copy_id', self.lang), self.copy_ref)
         copy.pack(side='right', padx=(0, px(8)))
         copy.lower(close)
-        check = self.button(row, 'check_status', text('check_status', self.lang), self.check_status).master
+        check = self.button(row, 'check_status', text('check_status', self.lang), self.check_status)
         check.pack(side='right', padx=(0, px(8)))
         check.lower(copy)
         self.win.update_idletasks()
@@ -2119,11 +2138,11 @@ class _ErrorPrompt:
 
         row = tk.Frame(body, bg=colors['bg'])
         row.pack(fill='x', pady=(self.px(16), 0))
-        close_btn = self._button(row, 'close', text('close', lang), self.close, main=False)
-        close_btn.master.pack(side='right')
-        report_btn = self._button(row, 'report', text('btn_report', lang), self.report, main=True)
-        report_btn.master.pack(side='right', padx=(0, self.px(8)))
-        report_btn.master.lower(close_btn.master)
+        close_btn = _round_button(self, row, 'close', text('close', lang), self.close, False)
+        close_btn.pack(side='right')
+        report_btn = _round_button(self, row, 'report', text('btn_report', lang), self.report, True)
+        report_btn.pack(side='right', padx=(0, self.px(8)))
+        report_btn.lower(close_btn)
 
         title_bar(self.win, colors)
         self.win.update_idletasks()
@@ -2139,21 +2158,6 @@ class _ErrorPrompt:
 
     def px(self, n):
         return max(1, int(round(n * self.scale)))
-
-    def _button(self, parent, name, label, command, main=False):
-        c = self.c
-        fill, fg = (c['accent'], self.on_accent) if main else (c['panel'], c['fg'])
-        hover = mix(c['accent'], c['fg'], 0.2) if main else c['hover']
-        edge = tk.Frame(parent, bg=c['accent'] if main else c['border'], padx=1, pady=1)
-        b = tk.Button(edge, text=label, command=command, font=(FONT, 10), bg=fill, fg=fg, activebackground=hover,
-                      activeforeground=fg, relief='flat', overrelief='flat', bd=0,
-                      highlightthickness=self.px(2), highlightbackground=fill, highlightcolor=fg if main else c['accent'],
-                      padx=self.px(12), pady=self.px(3), cursor='hand2')
-        b.pack(fill='both', expand=True)
-        b.bind('<Enter>', lambda e: b.configure(bg=hover, highlightbackground=hover))
-        b.bind('<Leave>', lambda e: b.configure(bg=fill, highlightbackground=fill))
-        self.widgets[name] = b
-        return b
 
     def _finish(self):
         if self.dont_ask.get():

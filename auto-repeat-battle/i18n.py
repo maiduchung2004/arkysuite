@@ -53,8 +53,11 @@ STRINGS = {
         'en': 'Could not select the Leif option in the Energy popup: pressed Cancel, bought nothing.',
         'vi': 'Không chọn được ô Leif trong popup mua Energy: đã bấm Cancel, không mua.'},
     'err_after_buy': {
-        'en': 'After Buy, the game did not return to the Ready / Try again screen as expected.',
-        'vi': 'Sau khi bấm Buy, không quay về màn Ready / Try again như dự kiến.'},
+        'en': 'After Buy, the game did not go on as expected.',
+        'vi': 'Sau khi bấm Buy, game không chạy tiếp như dự kiến.'},
+    'log_purchase_unproven': {
+        'en': 'It is not known whether the last purchase went through.',
+        'vi': 'Chưa rõ lần mua cuối có thành công không.'},
     'log_bought': {
         'en': 'Bought {energy} Energy with 1 Leif (used {used}).',
         'vi': 'Đã mua {energy} Energy bằng 1 Leif (đã dùng {used}).'},
@@ -102,8 +105,8 @@ STRINGS = {
         'en': 'Won battle {n}/{total} ({secs} s).',
         'vi': 'Thắng trận {n}/{total} ({secs} giây).'},
     'err_unknown_popup': {
-        'en': 'An unknown popup appeared on the Ready screen (for example a full inventory).',
-        'vi': 'Có popup lạ trên màn Ready (ví dụ túi đồ đầy).'},
+        'en': 'An unknown window covered the screen for over {secs} s (for example a full inventory).',
+        'vi': 'Có cửa sổ lạ che màn hình quá {secs} giây (ví dụ túi đồ đầy).'},
     'err_static': {
         'en': 'An unknown screen stayed still for over {secs} s (battle lost or unknown popup?): stopped.',
         'vi': 'Màn hình lạ đứng yên quá {secs} giây (có thể đã thua trận hoặc có popup lạ): dừng.'},

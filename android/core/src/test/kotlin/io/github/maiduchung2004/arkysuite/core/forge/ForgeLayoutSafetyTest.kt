@@ -41,8 +41,7 @@ class ForgeLayoutSafetyTest {
             TapSpec("retry", l.RETRY_BTN.first, l.RETRY_BTN.second, s.getValue("retry_btn"), ForgeScreen.CHALLENGE_FAILED, setOf("retry_popup")),
             TapSpec("retry_confirm", l.RETRY_CONFIRM_BTN.first, l.RETRY_CONFIRM_BTN.second, s.getValue("retry_confirm"), ForgeScreen.COVERED),
             TapSpec("close_upgrade", l.UPGRADE_CLOSE.first, l.UPGRADE_CLOSE.second, s.getValue("close_upgrade"), ForgeScreen.UPGRADE),
-            TapSpec("scroll_from", l.SCROLL_FROM, ForgeLayout.SCROLL_Y, Pair(0, 0), ForgeScreen.UPGRADE),
-            TapSpec("scroll_to", l.SCROLL_TO, ForgeLayout.SCROLL_Y, Pair(0, 0), ForgeScreen.UPGRADE),
+            TapSpec("connection", l.CONNECTION_TAP.first, l.CONNECTION_TAP.second, s.getValue("connection"), ForgeScreen.CONNECTION),
         )
         val tc = l.TAP_CLOSE_REGION
         val t = ForgeAssets.shared["tap_close"]
@@ -128,7 +127,6 @@ class ForgeLayoutSafetyTest {
             "CONN_EDGE_BOTTOM" to Rect(pc.CONN_X.first, pc.CONN_EDGES.second - 3, pc.CONN_X.second, pc.CONN_EDGES.second + 3),
             "CONN_BAND_ROW" to Rect(pc.CONN_X.first, pc.CONN_BAND_ROW, pc.CONN_X.second, pc.CONN_BAND_ROW + 1),
             "CONN_PLAIN" to Rect(pc.CONN_X.first, pc.CONN_PLAIN_Y.first, pc.CONN_X.second, pc.CONN_PLAIN_Y.second),
-            "SCROLL_PATH" to Rect(l.SCROLL_TO, ForgeLayout.SCROLL_Y, l.SCROLL_FROM + 1, ForgeLayout.SCROLL_Y + 1),
         )
         for ((i, d) in l.CHALLENGE_DOTS.withIndex()) {
             m["DOT_$i"] = Rect(d.first - ForgeLayout.DOT_R, d.second - ForgeLayout.DOT_R, d.first + ForgeLayout.DOT_R + 1, d.second + ForgeLayout.DOT_R + 1)

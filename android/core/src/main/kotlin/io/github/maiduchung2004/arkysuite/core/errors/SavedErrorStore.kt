@@ -33,10 +33,10 @@ class SavedErrorStore(private val saved: SavedValues) : ErrorStore {
     private fun queueText(queue: List<ErrorRecord>): String? =
         ErrorReportsCore.encodeQueue(queue).takeIf(String::isNotEmpty)
 
-    private companion object {
+    companion object {
         const val ENABLED = "send_errors_enabled"
-        const val QUEUE = "error_queue"
-        const val COUNTED_DAY = "error_counted_day"
-        const val COUNTED_KEYS = "error_counted_keys"
+        private const val QUEUE = "error_queue"
+        private const val COUNTED_DAY = "error_counted_day"
+        private const val COUNTED_KEYS = "error_counted_keys"
     }
 }

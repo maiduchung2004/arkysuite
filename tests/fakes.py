@@ -103,6 +103,11 @@ def stop_key_checks(open_app, key, press, other, start_run):
     return results
 
 
+def button_fill(button):
+    """Màu nền đang vẽ của một nút bo góc (rounded.RoundButton): điểm ảnh sát mép trái bên trong viền, giữa chiều cao."""
+    return '#%02x%02x%02x' % button.tk.splitlist(button.tk.call(button['image'], 'get', 4, button.winfo_reqheight() // 2))
+
+
 def look_checks(a, gap, show_numbers):
     """[(tên, đạt, chi tiết)] cho tool `a` vừa mở, chưa chạy lần nào: hai cột chỉ cách nhau `gap` điểm ảnh trống (không có
     vạch ở giữa); dải nút dưới nhật ký và lịch sử cùng màu với nhật ký ở cả hai màu nền; số lớn là NO_DATA màu phụ, có số
