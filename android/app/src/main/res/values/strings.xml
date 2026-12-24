@@ -52,6 +52,7 @@
     <string name="sky_equiv">= %1$s Skystone</string>
     <string name="refresh_input_rounded">≈%1$s</string>
     <string name="ph_no_limit">no limit</string>
+    <string name="ph_full">full</string>
     <string name="btn_stop">Stop</string>
     <string name="btn_cancel">Cancel</string>
     <string name="status_idle">Not started</string>
@@ -162,11 +163,10 @@
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="sec_advanced">Advanced</string>
+    <string name="msg_advanced_help">• Game packages (advanced): the app names the tool accepts as the game. Leave it as it is unless the tool does not see your game.\n\n• Show current foreground app: shows the name of the app that is open now, to fill in the box above.\n\n• Auto Do Not Disturb while running: turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.\n\n• Dim screen while running: lowers screen brightness to minimum when Start is pressed and restores it when the run or panel ends, to save battery and reduce heat. Screen capture is unaffected.</string>
     <string name="game_packages_hint">One per line; * matches anything (example: *epic7*)</string>
     <string name="opt_auto_dnd">Auto Do Not Disturb while running</string>
-    <string name="tip_auto_dnd">Turns on Do Not Disturb when Start is pressed and restores it when the run or panel ends, to avoid notification banners covering the top bar.</string>
     <string name="opt_dim_screen">Dim screen while running</string>
-    <string name="tip_dim_screen">Lowers screen brightness to minimum when Start is pressed and restores it when the run or panel ends, to save battery and reduce heat. Screen capture is unaffected.</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Accessibility connected, no window signal yet. Switch away from the game and open it again.</string>
     <string name="nothing_to_share">No diagnostics yet.</string>
@@ -199,7 +199,7 @@
     <string name="cd_report">Report a bug or feedback</string>
     <string name="cd_menu">More options</string>
     <string name="menu_check_updates">Check for updates</string>
-    <string name="menu_notify_updates">Show updates and notices</string>
+    <string name="menu_notify_updates">Show news</string>
     <string name="menu_usage_stats">Share usage statistics</string>
     <string name="usage_stats_desc">Helps the developer see which tools are used most.</string>
     <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• Automatically deleted after 180 days. You can turn this off at any time.</string>
@@ -223,10 +223,9 @@
     <string name="btn_details_show">Show ▸</string>
     <string name="btn_details_hide">Hide ▾</string>
     <string name="intro_ideas_welcome">Ideas, wishes and comments are welcome, in Vietnamese or English.</string>
-    <string name="label_summary">Summary</string>
+    <string name="label_summary">Summary (required)</string>
     <string name="label_what_happened">What happened? (optional)</string>
-    <string name="hint_what_you_were_doing">What you were doing, and what the tool did differently than expected</string>
-    <string name="label_your_feedback">Your feedback</string>
+    <string name="label_your_feedback">Your feedback (required)</string>
     <string name="opt_attach_report_file">Attach the report file</string>
     <string name="note_diag_contents">Logs and run history.</string>
     <string name="opt_add_game_screenshots">Add game screenshots</string>
@@ -308,9 +307,8 @@
     <string name="group_shop">Shop</string>
     <string name="group_event">Event</string>
     <string name="desc_buys_covenant_mystic_friendship">Buys Covenant, Mystic, Friendship</string>
-    <string name="desc_plays_idle_forge">Plays the Idle Forge event for you</string>
+    <string name="desc_plays_the_event">Plays the event</string>
     <string name="cd_tool_running">running</string>
-    <string name="dropdown_value" translatable="false">%1$s ▾</string>
     <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
     <string name="msg_close_panel_first">Close the floating panel first, then choose Draft Helper.</string>
     <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
@@ -327,9 +325,8 @@
     <string name="forge_tile_requests">Request %1$s</string>
     <string name="lbl_server">Server</string>
     <string name="sec_tasks">Tasks</string>
-    <string name="opt_sell">Sell items</string>
+    <string name="msg_forge_tasks_help">• Sell at (items): sells everything when the storage holds this many items. Empty or 0: sell only when the storage is full.\n\n• Buy upgrades: buys every upgrade with an orange arrow, one at a time.\n\n• Challenge: plays the Challenge when the button is lit and no more upgrades can be bought now. After a loss, buys all upgrades before the next try. With Buy upgrades off, it does not wait for upgrades. Stops after 10 losses in a row.\n\n• FEVER: taps the FEVER ring at 100% while Artena is not tired.\n\n• Claim Missions: claims the reward when the Mission card glows.\n\n• Requests: claims the finished Requests.\n\n• Server: sets the daily reset time of Requests.</string>
     <string name="lbl_sell_at">Sell at (items)</string>
-    <string name="tip_sell_at">Empty or 0: sell only when the storage is full.</string>
     <string name="opt_upgrade">Buy upgrades</string>
     <string name="opt_challenge">Challenge</string>
     <string name="opt_fever">FEVER</string>
@@ -337,7 +334,7 @@
     <string name="opt_requests">Requests</string>
     <string name="lbl_check_every">Check every (seconds)</string>
     <string name="lbl_max_minutes">Stop after (minutes)</string>
-    <string name="msg_forge_limits_help"><b>Check every (seconds):</b> When there is nothing to do, the tool waits this long, then checks the screen again. Default 5. Smallest 3. A lower value reacts sooner but uses more battery.\n<b>Stop after (minutes):</b> The tool stops by itself after this many minutes. Leave it blank to run until you tap Stop.</string>
+    <string name="msg_forge_limits_help">• Check every (seconds): when there is nothing to do, the tool waits this long, then checks the screen again. Default 5. Smallest 3. A lower value reacts sooner but uses more battery.\n\n• Stop after (minutes): the tool stops by itself after this many minutes. Leave it blank to run until you tap Stop.</string>
     <string name="msg_forge_tap_help">• Random tap delay: waits at least 50–150 ms before each tap and holds for 50–100 ms. When off, taps right away (0 ms delay, 45 ms hold).\n\n• Random tap offset: each tap lands at a random spot inside the button instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
     <string name="hist_forge_screen_changed">Screen changed before a tap</string>
     <string name="hist_forge_forbidden_tap">Stopped before a no-tap area</string>
@@ -458,7 +455,7 @@
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Battle</string>
     <string name="group_battle">Battle</string>
-    <string name="desc_repeat_battle">Repeats stages or Story automatically</string>
+    <string name="desc_repeat_battle">Repeats stages, Story</string>
     <string name="battle_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
     <string name="battle_hint">Open the stage ready screen or team screen in the game, then tap Start on the floating panel.</string>
     <string name="battle_plan">Runs: %1$s · %2$s</string>
@@ -467,7 +464,7 @@
     <string name="battle_tile_runs">Runs %1$s</string>
     <string name="battle_tile_leif">Leif %1$s</string>
     <string name="sec_modes">Modes</string>
-    <string name="tip_battle_story">Skip Story dialogues and tap through battle stages automatically.</string>
+    <string name="msg_battle_modes_help">• Repeat stage: plays the same stage again until the number of battles is reached.\n\n• Story: skips Story dialogues and plays through the stages until the number of stages is reached.\n\n• Battles to run / Stages to clear: blank = no limit.\n\n• Auto always on: if AUTO is off in a battle, the tool turns it on.</string>
     <string name="opt_battle_auto_on">Auto always on</string>
     <string name="lbl_battle_runs">Battles to run</string>
     <string name="lbl_battle_stages">Stages to clear</string>
@@ -480,8 +477,7 @@
     <string name="err_battle_minutes">Whole number 1 or more.</string>
     <string name="err_battle_max_minutes">Whole number 0 or more, or leave blank.</string>
     <string name="sec_options">Options</string>
-    <string name="title_energy_help">Buying Energy with Leif</string>
-    <string name="msg_energy_help">When Start or Try again opens the Energy popup:\n\n• Option off: the tool taps Cancel and stops.\n• Option on: it buys 80 Energy with 1 Leif, but only when the Leif icon is in the left box, the Skystone icon in the right box, and the Leif box is selected - checked again right before tapping Buy. Anything else: Cancel and stop.\n\nThe tool never buys with Skystone. Max Leif empty = no limit.</string>
+    <string name="msg_battle_limits_help">• Buy Energy with Leif: when Energy runs out, buys 80 Energy with 1 Leif and goes on. It buys only when the Leif icon is in the left box and the Skystone icon is in the right box; it selects the Leif box first. Anything else, or with this option off: taps Cancel and stops. The tool never buys with Skystone.\n\n• Max Leif: how many Leif one run may use. Blank: no limit.\n\n• Stop after (minutes): after this many minutes, finishes the current battle, then stops. Blank: no limit.\n\n• Max minutes per battle: a battle longer than this stops the tool.</string>
     <string name="hist_row_battle">Runs %1$s · Leif %2$s</string>
     <string name="summary_runs_leif">Summary: %1$s\u00A0runs · %2$s\u00A0Leif</string>
     <string name="status_stopping_battle">Stopping after this battle…</string>
@@ -513,7 +509,6 @@
     <string name="log_battle_auto_on">Turned on AUTO in battle.</string>
     <string name="tool_labyrinth">Auto Labyrinth</string>
     <string name="panel_title_labyrinth">Arkysuite · Auto Labyrinth</string>
-    <string name="desc_labyrinth">Clears Tirel Castle in Chaos, Area 1</string>
     <string name="tab_laby">Exploration</string>
     <string name="sec_laby">Exploration</string>
     <string name="title_laby_help">Exploration</string>
@@ -527,6 +522,7 @@
     <string name="laby_tile_morale">Morale %1$s</string>
     <string name="summary_laby">Summary: %1$s\u00A0battles · Morale\u00A0%2$s</string>
     <string name="hist_row_laby">Battles %1$s · Morale %2$s</string>
+    <string name="msg_laby_limits_help">• Max minutes per battle: a battle longer than this stops the tool.</string>
     <string name="msg_laby_help">• This first version only clears Tirel Castle in Chaos, Area 1 (Hall of Silence).\n• In the maze the tool turns Auto on and lets the game walk. At each junction it takes the next way of a fixed route. A junction that does not match the route stops the tool.\n• Battles run on Auto. A battle longer than the time limit stops the tool. Story scenes are skipped.\n• Camp once when Morale ≤: camps once when Morale is at this value or lower. Only topics that raise all 3 heroes\' Morale (3 up arrows) are chosen.\n\n• First lost battle: the tool presses Retry only while it shows Free, then leaves through the Clear Portal. If Retry is not free, or on a second lost battle, the tool never presses Retry; it presses Leave.\n• An unknown popup stops the tool.</string>
     <string name="log_laby_set_team">Auto Assign popup: set your team yourself. The tool waits.</string>
     <string name="log_laby_wait_entry">Pressed Start once. Waiting for the labyrinth to load.</string>
@@ -663,15 +659,23 @@
     <string name="draft_untick_shown">Untick the heroes shown</string>
     <string name="draft_owned_count">%1$s of %2$s heroes</string>
     <string name="draft_auto_ticked">Now ticked in My heroes: %1$s.</string>
-    <string name="draft_help_source_text">Other players\' matches. They do not know your gear, speed or artifacts.</string>
     <string name="tool_draft_helper" translatable="false">Draft Helper</string>
-    <string name="desc_draft_helper">Suggests picks and bans in World Arena</string>
+    <string name="desc_draft_helper">Suggests picks, bans</string>
     <string name="draft_hint">Set the game language to English. Tap Open floating panel, then enter World Arena. The tool only watches the screen and suggests; it never taps in the game.</string>
     <string name="draft_card_match">Match</string>
     <string name="draft_card_pictures">Hero pictures</string>
     <string name="draft_card_data">Match data</string>
     <string name="draft_data_line">%1$s matches, %2$s to %3$s.</string>
-    <string name="draft_data_new">A new app version brings new data.</string>
+    <string name="draft_data_note">Your gear, speed and artifacts are not counted.</string>
+    <string name="draft_data_update">Update</string>
+    <string name="draft_data_updating">Downloading data from GitHub...</string>
+    <string name="draft_data_updated">Match data updated.</string>
+    <string name="draft_data_updated_pics">Match data updated. %1$d hero pictures still to download.</string>
+    <string name="draft_data_same">No newer data yet.</string>
+    <string name="draft_data_limited">GitHub is limiting downloads. Try again later.</string>
+    <string name="draft_data_failed">The data was not downloaded. The old data still works. Try again.</string>
+    <string name="draft_data_space">Not enough free space for the new data.</string>
+    <string name="draft_data_busy">Close the floating panel and wait for the hero pictures, then try again.</string>
     <string name="draft_day_pattern">d MMM yyyy</string>
     <string name="draft_note_unknown">Some cards are not known. Tap Correct to fill them in.</string>
     <string name="draft_note_prebans_missing">Some pre-bans are not known. Tap Correct to fill them in.</string>
@@ -687,6 +691,11 @@
     <string name="draft_pics_body">Draft Helper recognises heroes by comparing the screen with hero pictures. The app does not contain these pictures.\n\n• Source: GitHub (CeciliaBot/E7Assets-Temp), a public collection, not made by Arkysuite or Smilegate.\n• Size: %1$d files, %2$s.\n• It only downloads. Nothing about you or the game is sent. GitHub sees your IP address, as with any download.\n• The pictures stay on this phone, and you can delete them at any time.</string>
     <string name="draft_pics_progress">Downloading pictures: %1$d of %2$d</string>
     <string name="draft_pics_ready">%1$d pictures, %2$s</string>
+    <string name="draft_pics_complete">All downloaded</string>
+    <string name="draft_pics_check">Check again</string>
+    <string name="draft_pics_checking">Checking the hero pictures</string>
+    <string name="draft_pics_checked">Checked: all %1$d pictures are there.</string>
+    <string name="draft_pics_checked_missing">Checked: %1$d pictures are missing.</string>
     <string name="draft_pics_partial">%1$d of %2$d pictures downloaded.</string>
     <string name="draft_pics_to_download">To download: %1$d files, %2$s.</string>
     <string name="draft_pics_none">Not downloaded. The tool needs them to recognise heroes.</string>
@@ -700,5 +709,11 @@
     <string name="draft_loading">Preparing the hero pictures</string>
     <string name="log_draft_watch">Watching, waiting for a draft.</string>
     <string name="log_draft_start">Draft started.</string>
+    <string name="log_draft_prebans_me">Your pre-bans: %1$s.</string>
+    <string name="log_draft_prebans_opp">Opponent\'s pre-bans: %1$s.</string>
+    <string name="log_draft_pick_me">You picked %1$s.</string>
+    <string name="log_draft_pick_opp">Opponent picked %1$s.</string>
+    <string name="log_draft_banned_me">Your %1$s was banned.</string>
+    <string name="log_draft_banned_opp">Opponent\'s %1$s was banned.</string>
     <string name="log_draft_end">Draft finished.</string>
 </resources>

@@ -51,6 +51,7 @@
     <string name="sky_equiv">= %1$s Skystone</string>
     <string name="refresh_input_rounded">≈%1$s</string>
     <string name="ph_no_limit">vô hạn</string>
+    <string name="ph_full">đầy</string>
     <string name="btn_stop">Dừng</string>
     <string name="btn_cancel">Hủy</string>
     <string name="status_idle">Chưa chạy</string>
@@ -155,11 +156,10 @@
     <string name="state_on">Bật</string>
     <string name="state_off">Tắt</string>
     <string name="sec_advanced">Nâng cao</string>
+    <string name="msg_advanced_help">• Gói ứng dụng game (nâng cao): tên các ứng dụng mà tool nhận là game. Giữ nguyên, trừ khi tool không nhận ra game.\n\n• Xem ứng dụng đang mở: hiện tên ứng dụng đang mở để điền vào ô ở trên.\n\n• Tự bật Không làm phiền khi chạy: tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.\n\n• Tự giảm độ sáng khi chạy: hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
     <string name="game_packages_hint">Mỗi dòng một gói; * khớp với mọi chuỗi (ví dụ: *epic7*)</string>
     <string name="opt_auto_dnd">Tự bật Không làm phiền khi chạy</string>
-    <string name="tip_auto_dnd">Tự bật Không làm phiền lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tránh banner thông báo che thanh trên.</string>
     <string name="opt_dim_screen">Tự giảm độ sáng khi chạy</string>
-    <string name="tip_dim_screen">Hạ độ sáng màn hình xuống mức thấp nhất lúc bấm Bắt đầu và khôi phục khi dừng hoặc đóng bảng nổi, giúp tiết kiệm pin và giảm nóng máy. Không ảnh hưởng chụp màn hình.</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Trợ năng đã kết nối nhưng chưa có tín hiệu cửa sổ. Hãy chuyển khỏi game rồi mở lại.</string>
     <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
@@ -192,7 +192,7 @@
     <string name="cd_report">Báo lỗi hoặc góp ý</string>
     <string name="cd_menu">Thêm tuỳ chọn</string>
     <string name="menu_check_updates">Kiểm tra bản cập nhật</string>
-    <string name="menu_notify_updates">Báo bản mới và thông báo</string>
+    <string name="menu_notify_updates">Báo tin mới</string>
     <string name="menu_usage_stats">Gửi thống kê sử dụng</string>
     <string name="usage_stats_desc">Giúp tác giả biết tool nào được dùng để ưu tiên cập nhật.</string>
     <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Tự động xoá sau 180 ngày. Bạn có thể tắt bất cứ lúc nào.</string>
@@ -216,17 +216,16 @@
     <string name="btn_details_show">Xem ▸</string>
     <string name="btn_details_hide">Ẩn ▾</string>
     <string name="intro_ideas_welcome">Mọi ý tưởng, mong muốn hay nhận xét đều được đón nhận, viết bằng tiếng Việt hoặc tiếng Anh.</string>
-    <string name="label_summary">Tóm tắt</string>
+    <string name="label_summary">Tóm tắt (bắt buộc)</string>
     <string name="label_what_happened">Chuyện gì đã xảy ra? (không bắt buộc)</string>
-    <string name="hint_what_you_were_doing">Bạn đang làm gì, tool làm gì khác với mong đợi</string>
-    <string name="label_your_feedback">Góp ý của bạn</string>
+    <string name="label_your_feedback">Góp ý của bạn (bắt buộc)</string>
     <string name="opt_attach_report_file">Gửi kèm file báo lỗi</string>
     <string name="note_diag_contents">Nhật ký và lịch sử chạy.</string>
     <string name="opt_add_game_screenshots">Kèm ảnh chụp game</string>
     <string name="note_screen_when_stopped">Màn hình lúc tool dừng. Số ảnh sẽ gửi: %1$d.</string>
     <string name="cd_screen_when_stopped">Màn hình lúc tool dừng</string>
     <string name="cd_screen_when_stopped_enlarge">Màn hình lúc tool dừng. Chạm để xem lớn</string>
-    <string name="label_email_for_reply">Email để tác giả trả lời (không bắt buộc)</string>
+    <string name="label_email_for_reply">Email nhận trả lời (không bắt buộc)</string>
     <string name="note_only_developer_reads_details">Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.</string>
     <string name="note_only_developer_reads">Chỉ tác giả đọc được, không công khai.</string>
     <string name="btn_send">Gửi</string>
@@ -299,8 +298,8 @@
     <string name="title_tools">Danh sách tool</string>
     <string name="group_shop">Cửa hàng</string>
     <string name="group_event">Sự kiện</string>
-    <string name="desc_buys_covenant_mystic_friendship">Mua Covenant, Mystic và Friendship</string>
-    <string name="desc_plays_idle_forge">Tự chơi sự kiện Idle Forge</string>
+    <string name="desc_buys_covenant_mystic_friendship">Mua Covenant, Mystic, Friendship</string>
+    <string name="desc_plays_the_event">Tự chơi sự kiện</string>
     <string name="cd_tool_running">đang chạy</string>
     <string name="msg_tool_busy">Đang chạy: hãy dừng trước khi đổi tool.</string>
     <string name="msg_close_panel_first">Hãy đóng bảng nổi trước rồi chọn Draft Helper.</string>
@@ -318,9 +317,8 @@
     <string name="forge_tile_requests">Request %1$s</string>
     <string name="lbl_server">Máy chủ</string>
     <string name="sec_tasks">Việc cần làm</string>
-    <string name="opt_sell">Bán đồ</string>
+    <string name="msg_forge_tasks_help">• Bán khi kho có (món): bán hết khi kho có đủ số món này. Để trống hoặc 0: chỉ bán khi kho đầy.\n\n• Mua nâng cấp: mua lần lượt mọi nâng cấp có mũi tên cam.\n\n• Challenge: đánh Challenge khi nút sáng và chưa mua thêm được nâng cấp nào. Thua thì mua hết nâng cấp rồi mới đánh lại. Tắt Mua nâng cấp thì không chờ nâng cấp. Thua 10 lần liên tiếp thì dừng.\n\n• FEVER: bấm vòng FEVER khi hiện 100% và Artena không mệt.\n\n• Nhận Mission: nhận thưởng khi thẻ Mission sáng viền.\n\n• Request: nhận thưởng các Request đã xong.\n\n• Máy chủ: để biết giờ reset Request mỗi ngày.</string>
     <string name="lbl_sell_at">Bán khi kho có (món)</string>
-    <string name="tip_sell_at">Để trống hoặc 0: chỉ bán khi kho đầy.</string>
     <string name="opt_upgrade">Mua nâng cấp</string>
     <string name="opt_challenge">Challenge</string>
     <string name="opt_fever">FEVER</string>
@@ -328,7 +326,7 @@
     <string name="opt_requests">Request</string>
     <string name="lbl_check_every">Kiểm tra mỗi (giây)</string>
     <string name="lbl_max_minutes">Dừng sau (phút)</string>
-    <string name="msg_forge_limits_help"><b>Kiểm tra mỗi (giây):</b> Khi chưa có việc gì làm, tool chờ ngần ấy giây rồi xem lại màn hình. Mặc định 5, nhỏ nhất 3. Số nhỏ hơn thì phản ứng nhanh hơn nhưng tốn pin hơn.\n<b>Dừng sau (phút):</b> Tool tự dừng sau ngần ấy phút. Để trống thì chạy đến khi bấm Dừng.</string>
+    <string name="msg_forge_limits_help">• Kiểm tra mỗi (giây): khi chưa có việc gì làm, tool chờ ngần ấy giây rồi xem lại màn hình. Mặc định 5, nhỏ nhất 3. Số nhỏ hơn thì phản ứng nhanh hơn nhưng tốn pin hơn.\n\n• Dừng sau (phút): tool tự dừng sau ngần ấy phút. Để trống thì chạy đến khi bấm Dừng.</string>
     <string name="msg_forge_tap_help">• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ít nhất 50–150 ms và giữ 50–100 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 45 ms).\n\n• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\nMặc định tắt cả hai. Cả hai giúp lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.</string>
     <string name="hist_forge_screen_changed">Màn hình đổi trước khi bấm</string>
     <string name="hist_forge_forbidden_tap">Dừng trước vùng cấm bấm</string>
@@ -448,7 +446,7 @@
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Trận đấu</string>
     <string name="group_battle">Chiến đấu</string>
-    <string name="desc_repeat_battle">Tự động đánh lại ải hoặc Cốt truyện</string>
+    <string name="desc_repeat_battle">Lặp bàn, Cốt truyện</string>
     <string name="battle_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro trong Arkysuite.</string>
     <string name="battle_hint">Mở màn chuẩn bị vào ải hoặc màn xếp đội trong game rồi bấm Bắt đầu trên bảng nổi.</string>
     <string name="battle_plan">Số trận: %1$s · %2$s</string>
@@ -457,7 +455,7 @@
     <string name="battle_tile_runs">Trận %1$s</string>
     <string name="battle_tile_leif">Leif %1$s</string>
     <string name="sec_modes">Chế độ</string>
-    <string name="tip_battle_story">Tự bỏ qua hội thoại Cốt truyện và tự đánh qua các bàn.</string>
+    <string name="msg_battle_modes_help">• Lặp một bàn: đánh lại cùng một bàn cho đủ số trận.\n\n• Cốt truyện: tự bỏ qua hội thoại Cốt truyện và tự đánh qua các bàn cho đủ số bàn.\n\n• Số trận cần đánh / Số bàn cần qua: để trống = không giới hạn.\n\n• Luôn bật AUTO: nếu AUTO trong trận đang tắt thì tool tự bật.</string>
     <string name="opt_battle_auto_on">Luôn bật AUTO</string>
     <string name="lbl_battle_runs">Số trận cần đánh</string>
     <string name="lbl_battle_stages">Số bàn cần qua</string>
@@ -470,8 +468,7 @@
     <string name="err_battle_minutes">Số nguyên từ 1 trở lên.</string>
     <string name="err_battle_max_minutes">Số nguyên từ 0 trở lên, hoặc để trống.</string>
     <string name="sec_options">Tuỳ chọn</string>
-    <string name="title_energy_help">Mua Energy bằng Leif</string>
-    <string name="msg_energy_help">Khi bấm Start hoặc Try again mà thiếu Energy, game mở popup mua Energy:\n\n• Tắt tuỳ chọn: tool bấm Cancel rồi dừng.\n• Bật tuỳ chọn: mua 80 Energy bằng 1 Leif, chỉ khi icon Leif nằm ô trái, icon Skystone nằm ô phải và ô Leif đang được chọn - kiểm tra lại ngay trước khi bấm Buy. Khác đi: bấm Cancel rồi dừng.\n\nTool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.</string>
+    <string name="msg_battle_limits_help">• Mua năng lượng bằng Leif: thiếu Energy thì mua 80 Energy bằng 1 Leif rồi đánh tiếp. Chỉ mua khi icon Leif nằm ô trái và icon Skystone nằm ô phải; tool tự chọn ô Leif trước khi mua. Khác đi, hoặc tắt tuỳ chọn này: bấm Cancel rồi dừng. Tool không bao giờ mua bằng Skystone.\n\n• Leif tối đa: số Leif được dùng trong một lượt chạy. Để trống: không giới hạn.\n\n• Dừng sau (phút): hết số phút này thì đánh xong trận đang dở rồi dừng. Để trống: không giới hạn.\n\n• Một trận tối đa (phút): trận lâu hơn số phút này thì dừng.</string>
     <string name="hist_row_battle">Trận %1$s · Leif %2$s</string>
     <string name="summary_runs_leif">Tổng kết: %1$s\u00A0trận · %2$s\u00A0Leif</string>
     <string name="status_stopping_battle">Đang đánh nốt trận này…</string>
@@ -503,7 +500,6 @@
     <string name="log_battle_auto_on">Đã bật AUTO trong trận.</string>
     <string name="tool_labyrinth">Auto Labyrinth</string>
     <string name="panel_title_labyrinth">Arkysuite · Auto Labyrinth</string>
-    <string name="desc_labyrinth">Đi hết Tirel Castle in Chaos, Khu 1</string>
     <string name="tab_laby">Khám phá</string>
     <string name="sec_laby">Khám phá</string>
     <string name="title_laby_help">Khám phá</string>
@@ -517,6 +513,7 @@
     <string name="laby_tile_morale">Morale %1$s</string>
     <string name="summary_laby">Tổng kết: %1$s\u00A0trận · Morale\u00A0%2$s</string>
     <string name="hist_row_laby">Trận %1$s · Morale %2$s</string>
+    <string name="msg_laby_limits_help">• Một trận tối đa (phút): trận lâu hơn số phút này thì dừng.</string>
     <string name="msg_laby_help">• Bản đầu chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence).\n• Trong mê cung tool bật Auto để game tự đi. Ở mỗi ngã rẽ tool đi theo hướng kế tiếp của một tuyến cố định. Ngã rẽ không khớp tuyến thì tool dừng.\n• Trận đánh để Auto. Trận quá thời gian tối đa thì tool dừng. Cảnh truyện được bỏ qua.\n• Cắm trại một lần khi Morale ≤: cắm trại một lần khi Morale bằng hoặc thấp hơn số này. Chỉ chọn chủ đề tăng Morale cả 3 nhân vật (3 mũi tên lên).\n\n• Thua trận đầu: tool chỉ bấm Retry khi nút ghi Free, rồi ra bằng Clear Portal. Retry không miễn phí, hoặc thua trận thứ hai: tool không bao giờ bấm Retry mà bấm Leave.\n• Gặp popup lạ thì tool dừng.</string>
     <string name="log_laby_set_team">Popup Auto Assign: hãy tự xếp đội. Tool đang chờ.</string>
     <string name="log_laby_wait_entry">Đã bấm Start một lần. Đang chờ mê cung tải xong.</string>
@@ -645,14 +642,22 @@
     <string name="draft_untick_shown">Bỏ tích các tướng đang hiện</string>
     <string name="draft_owned_count">%1$s / %2$s tướng</string>
     <string name="draft_auto_ticked">Đã tích thêm ở Tướng của tôi: %1$s.</string>
-    <string name="draft_help_source_text">Trận của người chơi khác. Các con số không biết trang bị, tốc độ hay artifact của bạn.</string>
-    <string name="desc_draft_helper">Gợi ý pick và ban ở World Arena</string>
+    <string name="desc_draft_helper">Gợi ý pick, ban</string>
     <string name="draft_hint">Đặt ngôn ngữ game là English. Bấm Mở bảng nổi rồi vào World Arena. Tool chỉ xem màn hình và gợi ý, không bấm gì trong game.</string>
     <string name="draft_card_match">Trận đấu</string>
     <string name="draft_card_pictures">Ảnh tướng</string>
     <string name="draft_card_data">Dữ liệu trận</string>
     <string name="draft_data_line">%1$s trận, từ %2$s tới %3$s.</string>
-    <string name="draft_data_new">Bản app mới sẽ có dữ liệu mới.</string>
+    <string name="draft_data_note">Không tính trang bị, tốc độ, artifact của bạn.</string>
+    <string name="draft_data_update">Cập nhật</string>
+    <string name="draft_data_updating">Đang tải dữ liệu từ GitHub...</string>
+    <string name="draft_data_updated">Đã cập nhật dữ liệu trận.</string>
+    <string name="draft_data_updated_pics">Đã cập nhật dữ liệu trận. Cần tải thêm %1$d ảnh tướng.</string>
+    <string name="draft_data_same">Chưa có dữ liệu mới hơn.</string>
+    <string name="draft_data_limited">GitHub đang giới hạn số lần tải. Hãy thử lại sau.</string>
+    <string name="draft_data_failed">Không tải được dữ liệu. Dữ liệu cũ vẫn dùng được. Hãy thử lại.</string>
+    <string name="draft_data_space">Không đủ chỗ trống để lưu dữ liệu mới.</string>
+    <string name="draft_data_busy">Hãy đóng bảng nổi và đợi tải xong ảnh tướng, rồi thử lại.</string>
     <string name="draft_day_pattern">d/M/yyyy</string>
     <string name="draft_note_unknown">Có thẻ chưa đọc được. Bấm Sửa để điền.</string>
     <string name="draft_note_prebans_missing">Có pre-ban chưa đọc được. Bấm Sửa để điền.</string>
@@ -666,6 +671,11 @@
     <string name="draft_pics_body">Draft Helper nhận ra tướng bằng cách so màn hình với ảnh tướng. Các ảnh này không có sẵn trong app.\n\n• Nguồn: GitHub (CeciliaBot/E7Assets-Temp), bộ ảnh công khai do người khác lập, không phải Arkysuite hay Smilegate.\n• Dung lượng: %1$d file, %2$s.\n• Chỉ tải ảnh về, không gửi gì về bạn hay game. GitHub thấy địa chỉ IP của bạn, như mọi lần tải file.\n• Ảnh chỉ nằm trong máy này, bạn xoá lúc nào cũng được.</string>
     <string name="draft_pics_progress">Đang tải ảnh: %1$d / %2$d</string>
     <string name="draft_pics_ready">Đã có %1$d ảnh, %2$s</string>
+    <string name="draft_pics_complete">Đã tải đủ</string>
+    <string name="draft_pics_check">Kiểm tra lại</string>
+    <string name="draft_pics_checking">Đang kiểm tra ảnh tướng</string>
+    <string name="draft_pics_checked">Đã kiểm tra: đủ %1$d ảnh.</string>
+    <string name="draft_pics_checked_missing">Đã kiểm tra: thiếu %1$d ảnh.</string>
     <string name="draft_pics_partial">Đã tải %1$d / %2$d ảnh.</string>
     <string name="draft_pics_to_download">Cần tải: %1$d file, %2$s.</string>
     <string name="draft_pics_none">Chưa tải. Tool cần ảnh để nhận ra tướng.</string>
@@ -679,5 +689,11 @@
     <string name="draft_loading">Đang chuẩn bị ảnh tướng</string>
     <string name="log_draft_watch">Đang theo dõi, chờ trận draft.</string>
     <string name="log_draft_start">Bắt đầu draft.</string>
+    <string name="log_draft_prebans_me">Pre-ban của bạn: %1$s.</string>
+    <string name="log_draft_prebans_opp">Pre-ban của đối thủ: %1$s.</string>
+    <string name="log_draft_pick_me">Bạn pick %1$s.</string>
+    <string name="log_draft_pick_opp">Đối thủ pick %1$s.</string>
+    <string name="log_draft_banned_me">%1$s của bạn bị ban.</string>
+    <string name="log_draft_banned_opp">%1$s của đối thủ bị ban.</string>
     <string name="log_draft_end">Draft đã xong.</string>
 </resources>

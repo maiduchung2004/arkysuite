@@ -67,8 +67,6 @@ class AppScreensTest {
         val main = source("MainActivity.kt")
         assertEquals(4, Regex("""topicCard\(R\.string\.sec_options\) \{""").findAll(main).count(),
             "Secret Shop, Auto Repeat Battle, Auto Labyrinth and Idle Forge: the Options heading carries the tap help \"i\"")
-        assertFalse(Regex("""withInfo\(checkBox\(getString\(R\.string\.opt_random_offset\)""").containsMatchIn(main),
-            "the \"i\" is still after Random tap offset")
         assertFalse(Regex("""topicCard\(R\.string\.sec_options\)(?! \{)""").containsMatchIn(main),
             "an Options heading without the tap help \"i\"")
     }
@@ -96,13 +94,34 @@ class AppScreensTest {
     }
 
     @Test
-    fun longAdvancedTextsAreBehindTheInfoButton() {
+    fun infoButtonSitsBesideTheHeadingAndExplainsTheRowsBelow() {
         val main = source("MainActivity.kt")
-        for (key in listOf("auto_dnd", "dim_screen")) {
-            assertTrue("switchRow(R.string.opt_$key, R.string.tip_$key," in main, "opt_$key has no info button")
-            assertEquals(1, Regex("""R\.string\.tip_$key\b""").findAll(main).count(), "tip_$key is still written on the page")
+        assertEquals(1, Regex("""Ui\.infoBtn\(""").findAll(main).count(), "only the Advanced heading places its own info button")
+        assertTrue("Ui.infoBtn(this)" in body(main, "addAdvancedCard"), "Advanced has no info button beside its heading")
+        val helps = listOf(
+            Help("addBattleCards", "sec_modes", "msg_battle_modes_help",
+                listOf("battle_mode_repeat", "battle_mode_story", "lbl_battle_runs", "lbl_battle_stages", "opt_battle_auto_on")),
+            Help("addBattleCards", "sec_limits", "msg_battle_limits_help",
+                listOf("opt_battle_buy_leif", "lbl_battle_max_leif", "lbl_battle_max_minutes", "lbl_battle_minutes")),
+            Help("addLabyrinthCards", "sec_limits", "msg_laby_limits_help", listOf("lbl_battle_minutes")),
+            Help("addForgeCards", "sec_tasks", "msg_forge_tasks_help",
+                listOf("lbl_sell_at", "opt_upgrade", "opt_challenge", "opt_fever", "opt_missions", "opt_requests", "lbl_server")),
+            Help("addForgeCards", "sec_limits", "msg_forge_limits_help", listOf("lbl_check_every", "lbl_max_minutes")),
+            Help("addAdvancedCard", "sec_advanced", "msg_advanced_help",
+                listOf("game_packages", "btn_show_top_app", "opt_auto_dnd", "opt_dim_screen")),
+        )
+        for (help in helps) {
+            assertTrue("helpDialog(this, R.string.${help.heading}, R.string.${help.text})" in body(main, help.page),
+                "${help.page}: ${help.heading} does not open ${help.text}")
+            for (folder in langs) {
+                val s = strings(folder)
+                for (row in help.rows) assertTrue("• ${s.getValue(row)}" in s.getValue(help.text) || "/ ${s.getValue(row)}:" in s.getValue(help.text),
+                    "$folder ${help.text} does not explain $row")
+            }
         }
     }
+
+    private class Help(val page: String, val heading: String, val text: String, val rows: List<String>)
 
     @Test
     fun fieldsShareOneBox() {
@@ -149,8 +168,8 @@ class AppScreensTest {
     @Test
     fun lockedSellRowKeepsReadableText() {
         val code = body(source("MainActivity.kt"), "addForgeCards")
-        assertTrue("Ui.dim(on, sellRow)" in code, "muted text under a locked row must not be dimmed again")
-        assertTrue("sellField.hint = if (on) \"0\" else null" in code, "a locked blank field must not show a dimmed hint")
+        assertTrue("Ui.dim(on, sellField)" in code, "only the box is dimmed: the tick that unlocks it is on the same row")
+        assertTrue("sellField.hint = if (on) getString(R.string.ph_full) else null" in code, "a locked blank field must not show a dimmed hint")
     }
 
     @Test

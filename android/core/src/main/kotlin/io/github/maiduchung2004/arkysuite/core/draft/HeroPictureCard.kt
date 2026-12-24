@@ -1,6 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.draft
 
-enum class PictureAction { DOWNLOAD, RETRY, STOP, DELETE }
+enum class PictureAction { DOWNLOAD, RETRY, STOP, DELETE, CHECK }
 
 data class PictureButton(val action: PictureAction, val enabled: Boolean = true)
 
@@ -27,11 +27,18 @@ data class PictureWork(
     val end: DownloadEnd? = null,
     val mustWait: Boolean = false,
     val panelIsOpen: Boolean = false,
+    val checkingAgain: Boolean = false,
 ) {
     val isLimited: Boolean get() = mustWait && stock?.toDownload?.isNotEmpty() == true
+    val isIdle: Boolean get() = stock != null && progress == null && !checkingAgain && !panelIsOpen
 }
 
-data class HeroPictureCard(val lines: List<PictureLine>, val buttons: List<PictureButton>) {
+data class HeroPictureCard(
+    val lines: List<PictureLine>,
+    val buttons: List<PictureButton>,
+    val check: PictureButton? = null,
+    val isComplete: Boolean = false,
+) {
     val progress: PictureLine.Downloading? get() = lines.firstNotNullOfOrNull { it as? PictureLine.Downloading }
 
     companion object {
@@ -41,7 +48,12 @@ data class HeroPictureCard(val lines: List<PictureLine>, val buttons: List<Pictu
             val deletable = stock.present.isNotEmpty()
             val delete = listOf(PictureButton(PictureAction.DELETE, !work.panelIsOpen)).takeIf { deletable }.orEmpty()
             val whyLocked = listOf(PictureLine.PanelIsOpen).takeIf { deletable && work.panelIsOpen }.orEmpty()
-            return HeroPictureCard(lines(stock, work) + whyLocked, delete + listOfNotNull(download(stock, work)))
+            val canCheck = !work.panelIsOpen && !work.checkingAgain
+            val check = PictureButton(PictureAction.CHECK, canCheck).takeIf { deletable }
+            if (work.checkingAgain) return HeroPictureCard(listOf(PictureLine.Checking), emptyList(), check)
+            return HeroPictureCard(
+                lines(stock, work) + whyLocked, delete + listOfNotNull(download(stock, work)), check, stock.state == HeroPictureState.READY,
+            )
         }
 
         private fun lines(stock: HeroPictureStock, work: PictureWork): List<PictureLine> {

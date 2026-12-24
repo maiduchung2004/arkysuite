@@ -20,7 +20,7 @@ def sources():
     files = {*b.CALIB_TRUTH, *b.NATIVE_TRUTH, *b.GLYPH_LIVE,
              os.path.join(b.GAME_COMMON_CALIB, 'connection_error_retry_960x540.png'),
              *(f'{b.NATIVE}/{n}_960x540.png' for n in ('shop_top_fp', 'shop_top_fp_covenant', 'shop_top_mystic', 'popup_buy_friendship', 'popup_refresh')),
-             *(os.path.join('ui_icons', f) for f in b.UI_ICONS.values())}
+             *(os.path.join('ui_icons', f) for f in (*b.UI_ICONS.values(), *b.ARB_UI_ICONS.values()))}
     return sorted(files)
 
 
@@ -39,6 +39,24 @@ def same_npz(a, b):
     with np.load(a) as x, np.load(b) as y:
         return sorted(x.files) == sorted(y.files) and all(
             x[k].dtype == y[k].dtype and x[k].shape == y[k].shape and np.array_equal(x[k], y[k]) for k in x.files)
+
+
+def other_icons():
+    b = build_assets
+    with tempfile.TemporaryDirectory(prefix='ss_icons_') as out:
+        phone = os.path.join(out, 'phone')
+        os.makedirs(phone)
+        b.build_ui_icons(b.ARB_UI_ICONS, out)
+        b.build_phone_icons(phone)
+        sets = {'auto-repeat-battle/assets/ui': (os.path.join(out, 'ui'), os.path.join(b.ARB_ASSETS, 'ui'), ''),
+                'android drawable-nodpi': (phone, b.PHONE_ICONS, 'ic_item_')}
+        rows = []
+        for title, (made, kept, prefix) in sets.items():
+            want = {f for f in os.listdir(made)}
+            have = {f for f in os.listdir(kept) if f.startswith(prefix)}
+            differ = sorted(want ^ have) + sorted(f for f in want & have if not same_png(os.path.join(made, f), os.path.join(kept, f)))
+            rows.append((f'{title}: {len(want)} icon đúng bằng build_assets.py ui', bool(want) and not differ, f'khác: {differ}'))
+        return rows
 
 
 def main():
@@ -67,7 +85,8 @@ def main():
                     f'khác hoặc thiếu trong assets/: {differ}' if differ else ''),
                    (f'build_assets.py tạo {npz} (mẫu chữ số), mọi mảng giống assets/',
                     npz == ['digits.npz', 'glyphs.npz'] and not npz_differ,
-                    f'khác hoặc thiếu trong assets/: {npz_differ}' if npz_differ else '')])
+                    f'khác hoặc thiếu trong assets/: {npz_differ}' if npz_differ else ''),
+                   *other_icons()])
 
 
 if __name__ == '__main__':

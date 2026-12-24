@@ -57,7 +57,6 @@ CLOSE_WAIT = e7bot.SERVER_TIMEOUT + e7bot.CONNECTION_WAIT + 15
 CARDS = [('time', 'card_time'), ('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None)]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
-UI_ICON_SIZES = (16, 20, 24, 28, 32, 40, 48)
 HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 44), ('refresh', 'Refresh', 56),
                    ('sky', 'Skystone', 62), ('gold', 'gold', 64), ('cov', 'Cov', 40), ('mys', 'Mys', 40),
                    ('fp', 'FP', 40)]
@@ -158,7 +157,6 @@ class App:
         self.missed_key_watch = None
         self.capturing_hotkey = False
         self.history_reasons = {}
-        self._icons = {}
         self.settings = self.load_settings()
         i18n.set_language((self.hub and self.hub.language) or self.settings.get('language') or i18n.detect())
         self.lang_var = tk.StringVar(value=i18n.get_language())
@@ -267,7 +265,7 @@ class App:
         self.target_vars = {}
         for row_no, (key, info) in enumerate(ITEMS.items()):
             var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
-            check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 18, box=21, lead=4),
+            check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 20, box=23, lead=4),
                                     compound='left')
             check.grid(row=row_no, column=0, sticky='w')
             self._settings_widgets.append((check, 'normal'))
@@ -478,26 +476,7 @@ class App:
         self.root.after(150, self.poll)
 
     def icon(self, name, size, gap=0, box=None, lead=0):
-        """Icon tài nguyên (assets/ui) ở cỡ làm sẵn gần nhất với `size` theo độ phóng màn hình, thêm `gap` điểm ảnh trong
-        suốt bên phải (khoảng cách tới chữ) và `lead` bên trái. `box`: đặt icon giữa một ô rộng cố định (để các dòng
-        chữ đứng sau icon thẳng hàng dù icon rộng hẹp khác nhau). Thiếu file thì trả về '' (giao diện vẫn chạy, chỉ
-        không có icon)."""
-        key = (name, size, gap, box, lead)
-        if key not in self._icons:
-            scale = self.root.winfo_fpixels('1i') / 96
-            px = min(UI_ICON_SIZES, key=lambda n: abs(n - size * scale))
-            try:
-                img = tk.PhotoImage(master=self.root, file=os.path.join(e7bot.ASSETS, 'ui', f'{name}_{px}.png'))
-                if gap or box or lead:
-                    width = max(img.width(), round(box * px / size)) if box else img.width()
-                    left = round(lead * scale)
-                    padded = tk.PhotoImage(master=self.root, width=left + width + round(gap * scale), height=img.height())
-                    padded.tk.call(padded, 'copy', img, '-to', left + (width - img.width()) // 2, 0)
-                    img = padded
-            except tk.TclError:
-                img = ''
-            self._icons[key] = img
-        return self._icons[key]
+        return self.skin.item_icon(e7bot.ASSETS, name, size, gap, box, lead)
 
     def add_check(self, parent, key, setting, default, pady=0, var=None):
         """Ô tích (chữ `key`, giá trị đã lưu `setting`, mặc định `default`) cho tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu
@@ -584,7 +563,7 @@ class App:
         cost = (self.limit_value('max_refreshes') or 0) * e7bot.REFRESH_COST
         text, rounded = compact_number(cost)
         shown = t('refresh_input_rounded', n=text) if rounded else text
-        self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 12) if cost else '')
+        self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 16) if cost else '')
         self.sky_equiv_tip.text = t('sky_equiv', n=f'{cost:,}') if cost else ''
 
     def show_actions(self, running):

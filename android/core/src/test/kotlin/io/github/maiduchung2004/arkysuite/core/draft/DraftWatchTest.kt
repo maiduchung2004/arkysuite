@@ -75,7 +75,21 @@ class DraftWatchTest {
         assertEquals(listOf(1.0, 1.0, 0.25, 1.0, 0.25, 0.25, 0.25, 0.25), taken.zipWithNext { a, b -> b - a })
         assertTrue(rig.pauses.all { it == DraftWatch.ACTIVE_MS })
         assertEquals(DraftEnd(StopReason.USER, false), end)
-        assertEquals(listOf("log_draft_watch", "log_draft_start"), rig.log.map { it.first })
+        assertEquals(listOf("log_draft_watch", "log_draft_start"), rig.log.map { it.first }.take(2))
+    }
+
+    @Test fun prebansReadInPartAreLoggedOnceAtTheFirstPick() {
+        val rig = DraftWatchRig()
+        val prebans = listOf(null, "c1009", null, null).map { PrebanReading(it) }
+        fun board(stage: Stage, me: Int, all: List<PrebanReading>) = Scene(numbered(stage, me, 0).reading!!.copy(prebans = all))
+        rig.feed(2.0, board(Stage.MY_TURN, 0, prebans))
+        assertEquals(listOf("log_draft_start"), rig.log.map { it.first })
+        rig.feed(2.0, board(Stage.OPP_TURN, 1, prebans))
+        rig.feed(2.0, board(Stage.OPP_TURN, 1, listOf("c1008", "c1009", "c2008", "c2009").map { PrebanReading(it) }))
+        assertEquals(
+            listOf("log_draft_start" to emptyList(), "log_draft_prebans_me" to listOf("Hero c1-9"), "log_draft_pick_me" to listOf("Hero c1-0")),
+            rig.log,
+        )
     }
 
     @Test fun aDraftIsOverTwelveSecondsAfterItsLastPicture() {
@@ -90,7 +104,7 @@ class DraftWatchTest {
             rig.step(picture)
             assertNull(rig.watch.tracker.draft)
             assertEquals(PanelState.WATCHING, rig.view.state)
-            assertEquals(listOf("log_draft_start", "log_draft_end"), rig.log.map { it.first })
+            assertEquals(listOf("log_draft_start", "log_draft_end"), rig.log.map { it.first }.let { listOf(it.first(), it.last()) })
         }
     }
 
@@ -445,7 +459,7 @@ class DraftWatchTest {
         rig.feed(5.0, scene(Stage.OPP_TURN, listOf("c1000", null), listOf("c2000", "c2001", "c2002")))
         assertEquals(1, rig.traces.count { it.startsWith("unread me card 2: empty") })
         assertTrue(rig.traces.any { it == "pick opp card 1: c2000" })
-        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 in 0\.000 s, 1x1""")) })
+        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 off 0\.0 in 0\.000 s, 1x1""")) })
     }
 
     @Test fun realPicturesGiveThePanelOfTheSpec() {

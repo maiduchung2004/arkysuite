@@ -38,7 +38,7 @@ class DraftScreenTest {
     @Test fun exactWordsOfThePage() {
         val spec = mapOf(
             "tool_draft_helper" to ("Draft Helper" to null),
-            "desc_draft_helper" to ("Suggests picks and bans in World Arena" to "Gợi ý pick và ban ở World Arena"),
+            "desc_draft_helper" to ("Suggests picks, bans" to "Gợi ý pick, ban"),
             "draft_tab_draft" to ("Draft" to null),
             "draft_tab_heroes" to ("My heroes" to "Tướng của tôi"),
         )

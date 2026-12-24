@@ -101,7 +101,7 @@ Arkysuite không đọc bộ nhớ, file hay
 lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
-hoặc trong menu ứng dụng, bằng **Báo bản mới và thông báo**) và khi bạn chọn *Kiểm tra bản cập nhật*. Khi công tắc này bật, app còn đọc
+hoặc trong menu ứng dụng, bằng **Báo tin mới**) và khi bạn chọn *Kiểm tra bản cập nhật*. Khi công tắc này bật, app còn đọc
 thông báo ngắn của tác giả (ví dụ một tool bị hỏng sau khi game cập nhật) từ `arkysuite-feedback.maiduchung2004.workers.dev` lúc bạn
 mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ngoài ra, trừ thống kê sử dụng và lỗi tự động
 ở trên cùng các báo cáo do bạn tự gửi, chỉ Draft Helper dùng internet:

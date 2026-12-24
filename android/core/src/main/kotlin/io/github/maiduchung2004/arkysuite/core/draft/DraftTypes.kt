@@ -1,6 +1,7 @@
 package io.github.maiduchung2004.arkysuite.core.draft
 
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import kotlin.math.abs
 
 const val CARDS = 5
 const val PREBANS = 2
@@ -129,7 +130,7 @@ data class MatchContext(
 data class Phrase(val key: String, val args: List<String> = emptyList())
 
 data class LabelReading(val stage: Stage?, val score: Double, val offCentre: Double = 0.0) {
-    val isInPlace: Boolean get() = stage != null && offCentre <= MOST_OFF_CENTRE
+    val isInPlace: Boolean get() = stage != null && abs(offCentre) <= MOST_OFF_CENTRE
 
     private companion object {
         const val MOST_OFF_CENTRE = 5.0

@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -19,11 +18,14 @@ import androidx.lifecycle.Lifecycle
 import com.google.android.material.button.MaterialButton
 import io.github.maiduchung2004.arkysuite.core.draft.ChoiceView
 import io.github.maiduchung2004.arkysuite.core.draft.DraftAssets
+import io.github.maiduchung2004.arkysuite.core.draft.DraftInfo
 import io.github.maiduchung2004.arkysuite.core.draft.DraftSettings
 import io.github.maiduchung2004.arkysuite.core.draft.DraftStartAnswer
 import io.github.maiduchung2004.arkysuite.core.draft.HeroPictureCard
 import io.github.maiduchung2004.arkysuite.core.draft.MatchChoices
+import io.github.maiduchung2004.arkysuite.core.draft.MatchDataEnd
 import io.github.maiduchung2004.arkysuite.core.draft.RowView
+import io.github.maiduchung2004.arkysuite.core.draft.SuggestionsPage
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -37,6 +39,7 @@ class DraftPages(
 ) {
     private val heroesPage = DraftHeroesPage(a)
     private var startAfterCheck = false
+    private var shownData: DraftData.Loaded? = null
 
     fun addDraftTab() {
         startAfterCheck = false
@@ -45,6 +48,12 @@ class DraftPages(
         val preBans = PreBanCard()
         val pictures = DraftPicturesCard(a)
         val data = DataCard()
+        fun showData() = DraftData.whenLoaded(a) { loaded ->
+            shownData = loaded
+            match.show(loaded?.assets)
+            preBans.show(loaded?.beforeDraft)
+            data.show(loaded?.assets?.info)
+        }
         val panelIsOpen = Ui.note(a, a.getString(R.string.overlay_running)).apply { setTextColor(Ui.color(a, R.color.ok_green)) }
         listOf(match.view, preBans.view, pictures.view, data.view).forEach { column.addView(it, Ui.matchWrap(Ui.dp(a, 8f))) }
         column.addView(Ui.button(a, a.getString(R.string.btn_start_overlay)) { start() }.apply {
@@ -56,15 +65,13 @@ class DraftPages(
             match.refresh()
             pictures.refresh()
             preBans.refreshPictures()
+            data.refresh()
+            if (DraftData.loaded !== shownData) showData()
             panelIsOpen.visibility = if (OverlayService.panelAttached && !OverlayService.closing) View.VISIBLE else View.GONE
             continueStart()
         }
         DraftPictureStore.check(a)
-        DraftData.whenLoaded { assets ->
-            match.show(assets)
-            preBans.show(assets != null)
-            data.show(assets)
-        }
+        showData()
     }
 
     fun addHeroesTab() {
@@ -141,7 +148,7 @@ class DraftPages(
             shown = choice
             label.text = DraftWords.of(a, choice.label)
             val value = DraftWords.of(a, choice.chosen.text)
-            button.text = a.getString(R.string.dropdown_value, value)
+            button.text = value
             button.contentDescription = "${label.text}: $value"
             button.isEnabled = choice.enabled
             Ui.dim(choice.enabled, button)
@@ -149,32 +156,30 @@ class DraftPages(
 
         private fun openMenu() {
             val choice = shown ?: return
-            val menu = PopupMenu(a, button)
-            choice.options.forEachIndexed { i, option -> menu.menu.add(0, i, i, DraftWords.of(a, option.text)) }
-            menu.setOnMenuItemClickListener { item ->
-                choose(choice.options[item.itemId].value)
-                true
-            }
-            menu.show()
+            val names = choice.options.map { DraftWords.of(a, it.text) }
+            MenuPopup.choose(button, names, names.indexOf(button.text.toString())) { choose(choice.options[it].value) }
         }
     }
 
     private inner class PreBanCard {
-        private val loading = Ui.body(a, a.getString(R.string.msg_starting))
+        private val content = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.body(a, a.getString(R.string.msg_starting)), Ui.matchWrap())
+        }
         private val pictures = ArrayList<Pair<ImageView, String>>()
 
         val view: LinearLayout = Ui.card(a).apply {
             addView(Ui.sectionRow(a, a.getString(R.string.draft_preban_title)))
-            addView(loading, Ui.matchWrap())
+            addView(content, Ui.matchWrap())
         }
 
-        fun show(hasData: Boolean) {
-            view.removeView(loading)
-            view.visibility = if (hasData) View.VISIBLE else View.GONE
-            if (!hasData) return
-            val page = DraftData.beforeDraft
-            page.lead?.let { view.addView(Ui.note(a, DraftWords.of(a, it)), Ui.matchWrap()) }
-            page.rows.forEach { view.addView(heroRow(it), Ui.matchWrap()) }
+        fun show(page: SuggestionsPage?) {
+            content.removeAllViews()
+            pictures.clear()
+            view.visibility = if (page == null) View.GONE else View.VISIBLE
+            if (page == null) return
+            page.lead?.let { content.addView(Ui.note(a, DraftWords.of(a, it)), Ui.matchWrap()) }
+            page.rows.forEach { content.addView(heroRow(it), Ui.matchWrap()) }
             refreshPictures()
         }
 
@@ -211,25 +216,64 @@ class DraftPages(
     }
 
     private inner class DataCard {
+        private var info: DraftInfo? = null
         private val matches: TextView = Ui.body(a, a.getString(R.string.msg_starting))
+            .apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        private val problem: TextView = Ui.body(a, "").apply {
+            setTextColor(Ui.color(a, R.color.warn_amber))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        private val update = Ui.headingButton(a, a.getString(R.string.draft_data_update)) { updateMatchData(a) }
 
         val view: View = Ui.card(a).apply {
-            addView(Ui.sectionRow(a, a.getString(R.string.draft_card_data)))
+            addView(Ui.sectionRow(a, a.getString(R.string.draft_card_data)).apply {
+                setPadding(0, 0, 0, 0)
+                minimumHeight = Ui.dp(a, 48f)
+                addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(update)
+            })
             addView(matches, Ui.matchWrap())
-            addView(Ui.body(a, a.getString(R.string.draft_data_new)), Ui.matchWrap())
-            addView(Ui.note(a, a.getString(R.string.draft_help_source_text)), Ui.matchWrap())
+            addView(problem, Ui.matchWrap())
+            addView(Ui.note(a, a.getString(R.string.draft_data_note)), Ui.matchWrap())
         }
 
-        fun show(assets: DraftAssets?) {
-            view.visibility = if (assets == null) View.GONE else View.VISIBLE
-            val info = assets?.info ?: return
-            matches.text = a.getString(R.string.draft_data_line, NumFmt.number(info.matches.toLong()), day(info.firstDay), day(info.lastDay))
+        fun show(shown: DraftInfo?) {
+            info = shown
+            view.visibility = if (shown == null) View.GONE else View.VISIBLE
+            refresh()
+        }
+
+        fun refresh() {
+            val info = info ?: return
+            val end = DraftData.problem
+            problem.visibility = if (end == null) View.GONE else View.VISIBLE
+            if (end != null) problem.text = matchDataText(a, end)
+            update.isEnabled = DraftData.canUpdate
+            Ui.dim(update.isEnabled, update)
+            matches.text = if (DraftData.isUpdating) a.getString(R.string.draft_data_updating) else a.getString(R.string.draft_data_line, NumFmt.number(info.matches.toLong()), day(info.firstDay), day(info.lastDay))
         }
 
         private fun day(iso: String): String =
             LocalDate.parse(iso).format(DateTimeFormatter.ofPattern(a.getString(R.string.draft_day_pattern), Locale.ENGLISH))
     }
 }
+
+private fun updateMatchData(a: AppCompatActivity) = DraftData.update(a) { end, pictures ->
+    val missing = pictures?.takeIf { end == MatchDataEnd.UPDATED && it.present.isNotEmpty() && !it.canStart }?.toDownload?.size
+    val answer = if (missing == null) matchDataText(a, end) else a.getString(R.string.draft_data_updated_pics, missing)
+    if (!end.isProblem) Toast.makeText(a, answer, Toast.LENGTH_LONG).show()
+}
+
+private fun matchDataText(a: AppCompatActivity, end: MatchDataEnd): String = a.getString(
+    when (end) {
+        MatchDataEnd.UPDATED -> R.string.draft_data_updated
+        MatchDataEnd.NOTHING_NEW -> R.string.draft_data_same
+        MatchDataEnd.LIMITED -> R.string.draft_data_limited
+        MatchDataEnd.FAILED -> R.string.draft_data_failed
+        MatchDataEnd.NO_SPACE -> R.string.draft_data_space
+        MatchDataEnd.BUSY -> R.string.draft_data_busy
+    },
+)
 
 internal fun View.whileShown(a: AppCompatActivity, refresh: () -> Unit) {
     val prefs = Prefs.sp(a)

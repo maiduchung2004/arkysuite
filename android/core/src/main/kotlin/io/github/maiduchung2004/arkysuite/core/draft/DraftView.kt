@@ -114,7 +114,6 @@ data class DraftView(
     val zone: PanelZone?,
     val dot: StatusDot,
     val status: Phrase? = null,
-    val canDrag: Boolean = false,
     val clock: TurnClock? = null,
     val line: LineView? = null,
     val page: PanelPage? = null,

@@ -13,9 +13,9 @@ import numpy as np
 import make_logo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SIZES = (16, 20, 24, 28, 32, 40, 48)
+SIZES = (28, 32, 40, 48)
 TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth')
-SHARPEN = {16: 0.6, 20: 0.5, 24: 0.4, 28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}
+SHARPEN = {28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}
 PAD = 3
 SHADOW, SHADOW_ALPHA = (68, 56, 43), 0.84
 HALO = 0.01

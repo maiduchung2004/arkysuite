@@ -961,6 +961,16 @@ class HubTest(unittest.TestCase):
         h.set_language('en')
         self.close_all()
 
+    def test_auto_labyrinth_is_marked_in_development(self):
+        h = self.open(tool='secret-shop', accepted=[])
+        for lang, words, other in (('en', 'Work in progress', 'Not open'), ('vi', 'Đang phát triển', 'Chưa mở')):
+            h.set_language(lang)
+            self.assertEqual((self.laby.label['text'], str(self.laby.label['fg'])), (words, h.colors['warn']))
+            self.assertEqual((self.gear.label['text'], str(self.gear.label['fg'])), (other, h.colors['muted']))
+        h.tool_said(self.laby, {'status': ['ok', 'Running']})
+        self.assertEqual((self.laby.label['text'], str(self.laby.label['fg'])), ('Running', h.colors['ok']))
+        self.close_all()
+
     def test_two_tools_pin_the_game(self):
         """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
         self.open(tool='secret-shop')
@@ -1118,7 +1128,7 @@ class HubTest(unittest.TestCase):
             self.assertEqual([label for _, label in items if label], [
                 hub.t('menu_checklist'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
                 hub.t('menu_check'), hub.t('menu_usage_stats'), hub.t('menu_error_reports')])
-            self.assertEqual(hub.t('menu_updates'), {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'}[lang])
+            self.assertEqual(hub.t('menu_updates'), {'en': 'Show news', 'vi': 'Báo tin mới'}[lang])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
                               'Open the download page', 'Mở trang tải về'} & {label for _, label in items}, items)
             h.open_report('bug')

@@ -154,11 +154,9 @@ internal class ReportDialog(
     }
     private val bugPart = vertical()
     private val ideaPart = vertical().apply { visibility = View.GONE }
-    private val summary = field(multiLine = false, max = FeedbackCore.SUMMARY_MAX)
+    private val summary = field(R.string.label_summary, multiLine = false, max = FeedbackCore.SUMMARY_MAX)
     private val summaryErr = errorLine()
-    private val what = field(multiLine = true, max = FeedbackCore.TEXT_MAX).apply {
-        hint = a.getString(R.string.hint_what_you_were_doing)
-    }
+    private val what = field(R.string.label_what_happened, multiLine = true, max = FeedbackCore.TEXT_MAX)
     private val attach = MaterialCheckBox(a).apply {
         setText(R.string.opt_attach_report_file)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -221,9 +219,9 @@ internal class ReportDialog(
     private val stopPictureNote = Ui.note(a, "").apply { setPadding(0, 0, 0, 0) }
     private val stopPictureBox = vertical().apply { visibility = View.GONE }
     private var enlargedDlg: AlertDialog? = null
-    private val idea = field(multiLine = true, max = FeedbackCore.TEXT_MAX)
+    private val idea = field(R.string.label_your_feedback, multiLine = true, max = FeedbackCore.TEXT_MAX)
     private val ideaErr = errorLine()
-    private val contact = field(multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
+    private val contact = field(R.string.label_email_for_reply, multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         imeOptions = EditorInfo.IME_ACTION_DONE
     }
@@ -310,11 +308,9 @@ internal class ReportDialog(
             }
             bugPart.addView(warnCard, Ui.matchWrap(Ui.dp(a, 8f)))
         }
-        bugPart.addView(label(R.string.label_summary, summary), Ui.matchWrap(Ui.dp(a, 12f)))
-        bugPart.addView(summary, Ui.matchWrap())
+        bugPart.addView(summary, Ui.matchWrap(Ui.dp(a, 12f)))
         bugPart.addView(summaryErr, Ui.matchWrap(Ui.dp(a, 4f)))
-        bugPart.addView(label(R.string.label_what_happened, what), Ui.matchWrap(Ui.dp(a, 8f)))
-        bugPart.addView(what, Ui.matchWrap())
+        bugPart.addView(what, Ui.matchWrap(Ui.dp(a, 8f)))
 
         bugPart.addView(Ui.divider(a), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1f)).apply {
             topMargin = Ui.dp(a, 10f)
@@ -352,8 +348,7 @@ internal class ReportDialog(
 
         ideaPart.addView(Ui.note(a, a.getString(R.string.intro_ideas_welcome)).apply { setPadding(0, 0, 0, 0) },
             Ui.matchWrap(Ui.dp(a, 8f)))
-        ideaPart.addView(label(R.string.label_your_feedback, idea), Ui.matchWrap(Ui.dp(a, 8f)))
-        ideaPart.addView(idea, Ui.matchWrap())
+        ideaPart.addView(idea, Ui.matchWrap(Ui.dp(a, 8f)))
         ideaPart.addView(ideaErr, Ui.matchWrap(Ui.dp(a, 4f)))
         col.addView(ideaPart, Ui.matchWrap())
 
@@ -361,7 +356,6 @@ internal class ReportDialog(
             topMargin = Ui.dp(a, 8f)
             bottomMargin = Ui.dp(a, 8f)
         })
-        col.addView(label(R.string.label_email_for_reply, contact), Ui.matchWrap())
         col.addView(contact, Ui.matchWrap())
         col.addView(privateNote, Ui.matchWrap(Ui.dp(a, 6f)))
         col.addView(status, Ui.matchWrap(Ui.dp(a, 6f)))
@@ -402,14 +396,9 @@ internal class ReportDialog(
 
     private fun vertical() = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun label(res: Int, field: EditText): TextView = Ui.body(a, a.getString(res), sp = 14f).apply {
-        typeface = Ui.medium
-        setPadding(0, 0, 0, Ui.dp(a, 4f))
-        labelFor = field.id
-    }
-
-    private fun field(multiLine: Boolean, max: Int): EditText =
+    private fun field(label: Int, multiLine: Boolean, max: Int): EditText =
         EditText(a).apply {
+            hint = a.getString(label)
             id = View.generateViewId()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(a, R.color.arky_fg))

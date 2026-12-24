@@ -60,8 +60,11 @@ class DraftPanelScreenTest {
     }
 
     @Test fun thePanelTakesNoFocusAndLetsTheScreenTurnOff() {
-        assertTrue("FLAG_NOT_FOCUSABLE" in session && "FLAG_WATCH_OUTSIDE_TOUCH" in session)
+        assertTrue("FLAG_NOT_FOCUSABLE" in session)
         assertTrue("TYPE_APPLICATION_OVERLAY" in session)
+        for (unwanted in listOf("OUTSIDE_TOUCH", "ACTION_OUTSIDE")) {
+            assertEquals(emptyList(), DraftSources.app.filter { unwanted in it.readText() }.map { it.name }, "a tap on the game leaves the card open")
+        }
         for (unwanted in listOf("KEEP_SCREEN_ON", "keepScreenOn", "TapService", "WakeLock", "Vibrat")) {
             assertEquals(emptyList(), DraftSources.app.filter { unwanted in it.readText() }.map { it.name }, unwanted)
         }

@@ -14,12 +14,14 @@ import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
 
 object MenuPopup {
@@ -27,12 +29,36 @@ object MenuPopup {
 
     private const val EDGE_DP = 8f
     private const val BELOW_ANCHOR_DP = 4f
-    private const val MIN_WIDTH_DP = 280f
     private const val ROW_DP = 48f
     private const val SIDE_DP = 16f
+    private const val CHOICE_SIDE_DP = 12f
+    private const val ICON_GAP_DP = 12f
+    private const val MARK_GAP_DP = 4f
     private const val ICON_DP = 24f
 
     fun show(anchor: View, groups: List<List<Row>>) {
+        val ctx = anchor.context
+        open(anchor) { column, close ->
+            groups.forEachIndexed { i, rows ->
+                if (i > 0) column.addView(line(ctx))
+                rows.forEach { row ->
+                    column.addView(rowView(ctx, row) { close(); row.onClick() }, Ui.matchWrap())
+                }
+            }
+        }
+    }
+
+    fun choose(field: MaterialButton, names: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+        val ctx = field.context
+        field.setIconResource(Ui.chevron(open = true))
+        open(field, leastWidth = field.width, onClose = { field.setIconResource(Ui.chevron(open = false)) }) { column, close ->
+            names.forEachIndexed { i, name ->
+                column.addView(choiceView(ctx, name, i == chosen) { close(); onPick(i) }, Ui.matchWrap())
+            }
+        }
+    }
+
+    private fun open(anchor: View, leastWidth: Int = 0, onClose: () -> Unit = {}, fill: (LinearLayout, () -> Unit) -> Unit) {
         val ctx = anchor.context
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val popup = PopupWindow(ScrollView(ctx).apply { addView(column) }).apply {
@@ -40,15 +66,10 @@ object MenuPopup {
             elevation = Ui.dp(ctx, 3f).toFloat()
             setBackgroundDrawable(AppCompatResources.getDrawable(ctx, R.drawable.bg_menu))
         }
-        groups.forEachIndexed { i, rows ->
-            if (i > 0) column.addView(line(ctx))
-            rows.forEach { row ->
-                column.addView(rowView(ctx, row) { popup.dismiss(); row.onClick() }, Ui.matchWrap())
-            }
-        }
+        fill(column, popup::dismiss)
         val room = anchor.rootView.width - 2 * Ui.dp(ctx, EDGE_DP)
         column.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        popup.width = column.measuredWidth.coerceIn(minOf(Ui.dp(ctx, MIN_WIDTH_DP), room), room)
+        popup.width = maxOf(column.measuredWidth, leastWidth).coerceAtMost(room)
         column.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val gap = Ui.dp(ctx, BELOW_ANCHOR_DP)
         val chrome = popup.background?.let { bg -> Rect().also(bg::getPadding) }
@@ -59,7 +80,10 @@ object MenuPopup {
             override fun onViewDetachedFromWindow(v: View) = popup.dismiss()
         }
         anchor.addOnAttachStateChangeListener(closeWithAnchor)
-        popup.setOnDismissListener { anchor.removeOnAttachStateChangeListener(closeWithAnchor) }
+        popup.setOnDismissListener {
+            anchor.removeOnAttachStateChangeListener(closeWithAnchor)
+            onClose()
+        }
         popup.showAsDropDown(anchor, 0, gap, Gravity.END)
     }
 
@@ -81,23 +105,44 @@ object MenuPopup {
             setImageResource(row.iconRes)
             imageTintList = ColorStateList.valueOf(Ui.color(ctx, R.color.arky_primary))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(Ui.dp(ctx, ICON_DP), Ui.dp(ctx, ICON_DP)).apply { marginEnd = side })
-        addView(TextView(ctx).apply {
-            setText(row.textRes)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(Ui.color(ctx, R.color.arky_fg))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (row.checked != null) addView(mark(ctx, row.checked), LinearLayout.LayoutParams(Ui.dp(ctx, 32f), Ui.dp(ctx, 32f)).apply {
-            marginStart = Ui.dp(ctx, 12f)
-            marginEnd = -Ui.dp(ctx, 7f)
-        })
+        }, LinearLayout.LayoutParams(Ui.dp(ctx, ICON_DP), Ui.dp(ctx, ICON_DP)).apply { marginEnd = Ui.dp(ctx, ICON_GAP_DP) })
+        addView(rowText(ctx, ctx.getString(row.textRes)), textLp())
+        if (row.checked != null) addView(mark(ctx, row.checked), markLp(ctx))
         setOnClickListener { onClick() }
-        ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+        speakAs(this, if (row.checked != null) CheckBox::class.java else Button::class.java, row.checked)
+    }
+
+    private fun choiceView(ctx: Context, name: String, chosen: Boolean, onClick: () -> Unit): View = Ui.row(ctx).apply {
+        minimumHeight = Ui.dp(ctx, ROW_DP)
+        val side = Ui.dp(ctx, CHOICE_SIDE_DP)
+        Ui.ripple(this)
+        setPadding(side, 0, side, 0)
+        addView(rowText(ctx, name), textLp())
+        addView(mark(ctx, chosen).apply { visibility = if (chosen) View.VISIBLE else View.INVISIBLE }, markLp(ctx))
+        setOnClickListener { onClick() }
+        speakAs(this, RadioButton::class.java, chosen)
+    }
+
+    private fun rowText(ctx: Context, words: String) = TextView(ctx).apply {
+        text = words
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextColor(Ui.color(ctx, R.color.arky_fg))
+    }
+
+    private fun textLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+
+    private fun markLp(ctx: Context) = LinearLayout.LayoutParams(Ui.dp(ctx, 32f), Ui.dp(ctx, 32f)).apply {
+        marginStart = Ui.dp(ctx, MARK_GAP_DP)
+        marginEnd = -Ui.dp(ctx, 7f)
+    }
+
+    private fun speakAs(view: View, kind: Class<out View>, checked: Boolean?) {
+        ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = (if (row.checked != null) CheckBox::class else Button::class).java.name
-                info.isCheckable = row.checked != null
-                info.setChecked(if (row.checked == true) CHECKED_STATE_TRUE else CHECKED_STATE_FALSE)
+                info.className = kind.name
+                info.isCheckable = checked != null
+                info.setChecked(if (checked == true) CHECKED_STATE_TRUE else CHECKED_STATE_FALSE)
             }
         })
     }

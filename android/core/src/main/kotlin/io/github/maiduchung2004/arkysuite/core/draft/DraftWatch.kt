@@ -53,7 +53,10 @@ class DraftWatch(
     private val match = MatchFollower(settings, heroes)
     private val panel = DraftPanel(heroes, rules)
     private val names = heroes
+    private val place = BoardPlace()
+    private var isGeometryLocked = false
     private val unreadLogged = HashSet<DraftSlot>()
+    private var prebansLogged = false
     private var seen = SeenScreen(null, Double.NEGATIVE_INFINITY)
     private var question: AdviceQuestion? = null
     private var answer = DraftAdvice(AdviceKind.PREBAN)
@@ -99,6 +102,8 @@ class DraftWatch(
         if (e.reason != captureProblem) trace("no game picture: ${e.reason.key}")
         captureProblem = e.reason
         geometry.measureAgain()
+        place.forget()
+        isGeometryLocked = false
         null
     }
 
@@ -113,19 +118,23 @@ class DraftWatch(
 
     internal fun feed(t: Double, picture: Img?): Boolean {
         val (known, drafting) = synchronized(lock) { tracker.known to (tracker.draft != null) }
-        val label = picture?.let { reader.label(it) }
-        var screen = if (picture != null && label != null) screens.read(picture, label.stage) else ScreenReading.NOTHING
+        val label = picture?.let(::labelOn)
+        var screen = if (picture != null && label != null) screenOn(picture, label.stage) else ScreenReading.NOTHING
         if (drafting && screen.screen == PreDraftScreen.EMPTY_BOARD) screen = screen.copy(screen = null)
-        val reading = if (picture != null && label != null && screen.screen == null) reader.read(picture, label, known) else null
+        val reading = if (picture != null && label != null && screen.screen == null) place.cards(picture) { reader.read(it, label, known) } else null
         val isInPlace = if (label?.stage != null) label.isInPlace else screen.screen != null
-        if (isInPlace) geometry.draftScreenRead()
-        if (reading != null) traceReading(t, picture, reading)
+        if (isInPlace) {
+            geometry.draftScreenRead()
+            isGeometryLocked = true
+        }
+        if (reading != null) traceReading(t, picture, reading, label)
         return synchronized(lock) {
             if (picture != null) seen = SeenScreen(screen.screen, t)
             lobbyWatch.feed(t, screen)
             for (event in tracker.update(t, reading)) handle(event)
             tracker.draft?.let {
                 lobbyWatch.follow(it)
+                if (it.stage != null && Side.entries.none { side -> null in it.prebans[side] }) logPrebans(it)
                 if (reading != null) traceUnread(it, reading)
             }
             follow()
@@ -133,18 +142,49 @@ class DraftWatch(
         }
     }
 
+    private fun labelOn(picture: Img): LabelReading {
+        val before = place.labelCut
+        val label = place.label(picture, isGeometryLocked, reader::label)
+        if (place.labelCut != before) trace("board cut ${place.labelCut.left} and ${place.labelCut.right} of ${picture.width}")
+        return label
+    }
+
+    private fun screenOn(picture: Img, stage: Stage?): ScreenReading {
+        val seen = screens.read(place.cardCut.of(picture), stage)
+        if (seen.screen != null || !place.isCut || (stage != null && stage != Stage.READY)) return seen
+        return screens.read(picture, stage).takeIf { it.screen == PreDraftScreen.VS || it.screen == PreDraftScreen.PREBAN } ?: seen
+    }
+
     private fun handle(event: TrackerEvent) {
         when (event) {
             is TrackerEvent.Started -> {
                 lobbyWatch.started(event.draft)
                 unreadLogged.clear()
+                prebansLogged = false
                 log("log_draft_start")
             }
             is TrackerEvent.Ended -> log("log_draft_end")
             is TrackerEvent.StageChanged -> trace("stage ${event.stage.key}")
-            is TrackerEvent.Picked -> trace("pick ${event.side.key} card ${event.card + 1}: ${event.hero}")
-            is TrackerEvent.Banned -> trace("banned ${event.side.key}: ${event.hero ?: "?"}")
+            is TrackerEvent.Picked -> {
+                tracker.draft?.let(::logPrebans)
+                trace("pick ${event.side.key} card ${event.card + 1}: ${event.hero}")
+                logHeroes(event.side, "log_draft_pick_me", "log_draft_pick_opp", listOf(event.hero))
+            }
+            is TrackerEvent.Banned -> {
+                trace("banned ${event.side.key}: ${event.hero ?: "?"}")
+                logHeroes(event.side, "log_draft_banned_me", "log_draft_banned_opp", listOfNotNull(event.hero))
+            }
         }
+    }
+
+    private fun logPrebans(draft: TrackedDraft) {
+        if (prebansLogged) return
+        prebansLogged = true
+        for (side in Side.entries) logHeroes(side, "log_draft_prebans_me", "log_draft_prebans_opp", draft.prebans[side].filterNotNull())
+    }
+
+    private fun logHeroes(side: Side, mine: String, theirs: String, heroes: List<String>) {
+        if (heroes.isNotEmpty()) log(if (side == Side.ME) mine else theirs, listOf(heroes.joinToString(", ") { names.name(it) }))
     }
 
     private fun followMatch(draft: TrackedDraft?, lobby: Lobby?) {
@@ -259,9 +299,9 @@ class DraftWatch(
 
     private fun number(value: Double): String = String.format(Locale.ROOT, "%.3f", value)
 
-    private fun traceReading(taken: Double, picture: Img?, reading: BoardReading) {
+    private fun traceReading(taken: Double, picture: Img?, reading: BoardReading, label: LabelReading?) {
         val size = picture?.let { "${it.width}x${it.height}" }
-        trace("read ${reading.stage.key} ${number(reading.stageScore)} in ${number(now() - taken)} s, $size")
+        trace("read ${reading.stage.key} ${number(reading.stageScore)} off ${label?.offCentre} in ${number(now() - taken)} s, $size")
     }
 
     private fun traceUnread(draft: TrackedDraft, reading: BoardReading) {

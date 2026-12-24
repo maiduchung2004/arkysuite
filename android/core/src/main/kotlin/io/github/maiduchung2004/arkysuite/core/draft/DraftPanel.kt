@@ -72,7 +72,6 @@ class DraftPanel(private val heroes: HeroList, private val rules: List<String>) 
         }
         return DraftView(
             facts.state, zone, StatusDot.WATCHING,
-            canDrag = facts.state == PanelState.WATCHING && page == null,
             clock = if (inTurn) facts.followed?.clock() else null,
             line = if (inTurn) line(facts) else null,
             page = page,

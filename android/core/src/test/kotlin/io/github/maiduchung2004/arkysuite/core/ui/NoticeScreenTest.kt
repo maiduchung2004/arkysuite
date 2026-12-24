@@ -27,7 +27,7 @@ class NoticeScreenTest {
             "btn_view" to ("View" to "Xem"),
             "btn_hide_notice" to ("Hide this notice" to "Ẩn thông báo này"),
             "btn_close" to ("Close" to "Đóng"),
-            "menu_notify_updates" to ("Show updates and notices" to "Báo bản mới và thông báo"),
+            "menu_notify_updates" to ("Show news" to "Báo tin mới"),
             "notice_language" to ("en" to "vi"),
         )
         val en = strings("values")

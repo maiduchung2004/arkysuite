@@ -39,7 +39,6 @@ class LabyrinthScreenTest {
             "laby_route_scope" to ("Tirel Castle in Chaos · Area 1 (Hall of Silence)" to "Tirel Castle in Chaos · Area 1 (Hall of Silence)"),
             "opt_laby_camp" to ("Camp once when Morale ≤" to "Cắm trại một lần khi Morale ≤"),
             "err_laby_camp_morale" to ("Whole number from -50 to 50." to "Số nguyên từ -50 đến 50."),
-            "desc_labyrinth" to ("Clears Tirel Castle in Chaos, Area 1" to "Đi hết Tirel Castle in Chaos, Khu 1"),
         )
         val en = strings("values")
         val vi = strings("values-vi")

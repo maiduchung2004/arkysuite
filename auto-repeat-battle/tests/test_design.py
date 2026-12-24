@@ -169,7 +169,7 @@ def history_checks(a):
 
 
 def leif_checks():
-    """17/12 (như bản Android): ô tích "Mua năng lượng bằng Leif" + ⓘ, dưới là hàng "Leif tối đa" chỉ mở khi ô tích bật;
+    """17/12 (như bản Android): ô tích "Mua năng lượng bằng Leif", dưới là hàng "Leif tối đa" chỉ mở khi ô tích bật;
     mặc định 1 cho người cài mới, người đã lưu giữ đúng số đã lưu (kể cả 0 = không giới hạn, ô trống "vô hạn")."""
     results = [('Settings() mặc định: Leif tối đa 1, số trận 10', (arb.Settings().max_leif, arb.Settings().runs) == (1, 10),
                 f'{arb.Settings().max_leif} {arb.Settings().runs}')]
@@ -184,9 +184,25 @@ def leif_checks():
             check = next(w for w, key, _ in a._texts if key == 'opt_buy_energy')
             row = check.master
             info = [w for w in row.winfo_children() if str(w.cget('style')) == 'Info.TButton']
-            results.append((f'[{lang}] ô tích {box!r} (không phải công tắc), nút ⓘ cùng hàng',
-                            check.cget('text') == box and str(check.cget('style')) == 'TCheckbutton' and len(info) == 1,
+            results.append((f'[{lang}] ô tích {box!r} (không phải công tắc), không có nút ⓘ cùng hàng',
+                            check.cget('text') == box and str(check.cget('style')) == 'Icon.TCheckbutton' and not info,
                             f"{check.cget('text')} {check.cget('style')} ⓘ={len(info)}"))
+            for section, message in (('sec_modes', 'msg_modes_help'), ('sec_limits', 'msg_limits_help')):
+                title = next(w for w, key, _ in a._texts if key == section)
+                slaves = title.master.pack_slaves()
+                shown = []
+                with mock.patch('tkinter.messagebox.showinfo', lambda *args, **kw: shown.append(args)):
+                    if len(slaves) == 2 and str(slaves[1].cget('style')) == 'Info.TButton':
+                        slaves[1].invoke()
+                results.append((f'[{lang}] ⓘ ngay sau tiêu đề {title.cget("text")}, bấm ra đúng giải thích',
+                                slaves[0] is title and shown == [(t(section), t(message))],
+                                f'{len(slaves)} {[s[0] for s in shown]}'))
+            a.state = 'running'
+            a.show_tracker()
+            pictures = [str(w.cget('image')) for w in (check, a.card_values['leif'], a.tr_leif)]
+            a.hide_tracker()
+            a.state = 'idle'
+            results.append((f'[{lang}] ô tích, thẻ kết quả và thanh nhỏ đều có icon Leif', all(pictures), str(pictures)))
             hint = next(h for h in a._hints if h.entry is a.leif_entry)
             off = (a.leif_label.cget('text'), a.leif_entry.instate(['disabled']), a.leif_label.instate(['disabled']),
                    a.leif_var.get(), bool(hint.hint.place_info()))

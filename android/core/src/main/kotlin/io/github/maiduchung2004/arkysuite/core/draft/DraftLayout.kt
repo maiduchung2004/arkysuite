@@ -23,11 +23,14 @@ enum class ReadGroup { TURN_LABEL, CARDS, PREBANS, OPPONENT_RANK, EMPTY_BOARD, P
 
 data class ReadBox(val name: String, val group: ReadGroup, val rect: Rect)
 
-enum class PanelZone(val keepsClearOf: Set<ReadGroup>) {
-    BUBBLE(ReadGroup.entries.toSet()),
-    PRE_DRAFT_CARD(ReadGroup.entries.toSet()),
-    LINE(ReadGroup.entries.toSet() - ReadGroup.VS_SCREEN),
-    DRAFT_CARD(ReadGroup.entries.toSet() - ReadGroup.VS_SCREEN),
+private val READ_WHEN_THE_PANEL_CHANGES = setOf(ReadGroup.TURN_LABEL, ReadGroup.PREBAN_WINDOW)
+private val READ_IN_A_DRAFT = setOf(ReadGroup.TURN_LABEL, ReadGroup.CARDS, ReadGroup.PREBANS, ReadGroup.OPPONENT_RANK)
+
+enum class PanelZone(val keepsClearOf: Set<ReadGroup>, val staysOffWhenMoved: Set<ReadGroup>) {
+    BUBBLE(ReadGroup.entries.toSet(), READ_WHEN_THE_PANEL_CHANGES),
+    PRE_DRAFT_CARD(ReadGroup.entries.toSet(), READ_WHEN_THE_PANEL_CHANGES),
+    LINE(ReadGroup.entries.toSet() - ReadGroup.VS_SCREEN, READ_IN_A_DRAFT),
+    DRAFT_CARD(ReadGroup.entries.toSet() - ReadGroup.VS_SCREEN, READ_IN_A_DRAFT),
 }
 
 data class BaseBox(val x0: Double, val y0: Double, val x1: Double, val y1: Double) {
@@ -104,8 +107,8 @@ class DraftLayout private constructor(val width: Int) {
     fun readBoxes(zone: PanelZone): List<ReadBox> = readBoxes.filter { it.group in zone.keepsClearOf }
 
     fun zone(zone: PanelZone, bubbleSize: Double): BaseBox = when (zone) {
-        PanelZone.BUBBLE -> BaseBox(0.0, HEIGHT - bubbleSize, bubbleSize, HEIGHT.toDouble())
-        PanelZone.LINE -> BaseBox(0.0, 459.0, width / 2.0 - 202, HEIGHT.toDouble())
+        PanelZone.BUBBLE -> BaseBox(CLEAR_OF_THE_EDGE, BELOW_MY_CARDS, CLEAR_OF_THE_EDGE + bubbleSize, BELOW_MY_CARDS + bubbleSize)
+        PanelZone.LINE -> BaseBox(0.0, BELOW_MY_CARDS, width / 2.0 - 202, BELOW_MY_CARDS + 81)
         PanelZone.DRAFT_CARD -> BaseBox(bar + 262, 90.0, width - bar - 476, 355.0)
         PanelZone.PRE_DRAFT_CARD -> BaseBox(bar + 100, 90.0, width / 2.0 - 138, 355.0)
     }
@@ -161,6 +164,8 @@ class DraftLayout private constructor(val width: Int) {
         const val REFERENCE_HEIGHT = 1070.0
         const val UNIT = HEIGHT / REFERENCE_HEIGHT
         const val MAX_CONTENT_W = 1184
+        private const val CLEAR_OF_THE_EDGE = 40.0
+        private const val BELOW_MY_CARDS = 446.0
         private const val SPARE_WIDTH = (REFERENCE_WIDTH - REFERENCE_HEIGHT * 16 / 9) / 2
 
         val WIDE_ANCHORS: Map<String, Anchor> = mapOf("DRAFT" to Anchor.LEFT)
@@ -236,19 +241,16 @@ class DraftLayout private constructor(val width: Int) {
             return IntRect(left, top, maxOf(0, right - left), maxOf(0, bottom - top))
         }
 
-        fun coversReadBox(panel: IntRect, geometry: Geometry): Boolean {
-            val box = BaseBox(
-                geometry.baseX(panel.x), geometry.baseY(panel.y), geometry.baseX(panel.right), geometry.baseY(panel.bottom),
-            )
-            return forWidth(geometry.baseW).readBoxes.any { box.touches(it.rect) }
+        fun readPixels(groups: Set<ReadGroup>, geometry: Geometry): List<IntRect> = forWidth(geometry.baseW).readBoxes.filter { it.group in groups }.map { box ->
+            val left = floor(geometry.displayX(box.rect.x0.toDouble())).toInt()
+            val top = floor(geometry.displayY(box.rect.y0.toDouble())).toInt()
+            val right = ceil(geometry.displayX(box.rect.x1.toDouble())).toInt()
+            val bottom = ceil(geometry.displayY(box.rect.y1.toDouble())).toInt()
+            IntRect(left, top, right - left, bottom - top)
         }
 
         private fun Geometry.displayX(x: Double): Double = (content.x + x * content.w / baseW) / captureScale
 
         private fun Geometry.displayY(y: Double): Double = (content.y + y * content.h / baseH) / captureScale
-
-        private fun Geometry.baseX(x: Int): Double = (x * captureScale - content.x) * baseW / content.w
-
-        private fun Geometry.baseY(y: Int): Double = (y * captureScale - content.y) * baseH / content.h
     }
 }
