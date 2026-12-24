@@ -491,6 +491,14 @@ class LabyrinthWaitsTest {
         }
     }
 
+    @Test fun tapThatWorkedBeforeTheMessageIsNotSentAgain() {
+        for (site in SITES.filter { it.button in listOf("N", TapTable.SELECT_TEAM) }) for (late in listOf(300L, 1_500L, 3_000L)) {
+            val run = play(site, late = late, cover = Cover(site.button, 1, LOST, 8_000L, tapLands = true))
+            assertEquals("${site.button} $late\n${run.story()}", play(site).ending, run.ending)
+            if (site.button == "N") assertEquals(run.story(), play(site).at("N").size, run.at("N").size)
+        }
+    }
+
     @Test fun spendingTapsAreCountedAcrossTheMessage() {
         for (site in SITES.filter { it.button in SPENDING }) {
             val run = play(site, ignored = NEVER, cover = Cover(site.button, 2, LOST, 20_000L))

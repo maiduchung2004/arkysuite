@@ -52,6 +52,10 @@ class LabyrinthBot(
     private var movedAt: Long? = null
     private var wayTaps = 0
     private var wayTappedAt = 0L
+    private var wayBefore: Int? = null
+    private var wayResumed = false
+    private var wayUnsure = false
+    private var teamSelected = false
 
     private var camped = false
     private var tentTries = 0
@@ -340,6 +344,7 @@ class LabyrinthBot(
         tutorialTaps = 0
         portalTaps = 0
         wayTaps = 0
+        wayResumed = pendingMove
         mapLooks = 0
         retryTaps = 0
     }
@@ -676,7 +681,9 @@ class LabyrinthBot(
             if (sent) {
                 tapAt = now()
                 taps++
+                teamSelected = true
             } else if (taps == 0) {
+                if (teamSelected && lastImg?.let(::screen) == LabyrinthScreen.TEAM) return
                 throw fail(StopReason.LABY_ENTRY_CHANGED, "entry_changed", lastImg)
             } else if (now() - tapAt >= UNKNOWN_LIMIT) {
                 break
@@ -840,6 +847,7 @@ class LabyrinthBot(
         trace("route step ${route.index + 1}/${route.total} done")
         route.advance()
         pendingMove = false
+        wayUnsure = false
         heldBackTarget = null
         wayTaps = 0
         movedAt = active()
@@ -877,6 +885,24 @@ class LabyrinthBot(
         }
     }
 
+    private fun movedBeforeTheLoss(j: Junction): Boolean {
+        if (!wayResumed) return false
+        wayResumed = false
+        if (!pendingMove || j.options.keys != route.step?.ways) return false
+        wayTappedAt = active()
+        val move = moved(wayBefore)
+        trace("direction tapped before the connection was lost: $move")
+        if (move == Move.DONE) {
+            if (lastImg?.let(::screen) == LabyrinthScreen.BATTLE) {
+                wayResumed = true
+                wayUnsure = true
+            } else {
+                advanceRoute()
+            }
+        }
+        return move != Move.NONE
+    }
+
     private fun atJunction(seen: Map<LabyrinthDir, Pair<Int, Int>>) {
         val j = stableCompass(seen)
         if (j.options.isEmpty() || !j.stable) {
@@ -886,6 +912,7 @@ class LabyrinthBot(
         unsettled.reset()
         movedAt?.let { trace("compass ${LabyrinthRoute.dirsText(j.options.keys)} stable, walk ${active() - it}ms") }
         movedAt = null
+        if (movedBeforeTheLoss(j)) return
         confirmPendingMove(j)
         if (route.done) return portalRoom(j)
         val step = try {
@@ -986,6 +1013,8 @@ class LabyrinthBot(
                 }
             }
             pendingMove = true
+            wayUnsure = false
+            wayBefore = before
             when (moved(before)) {
                 Move.DONE -> {
                     proved(what, wayTappedAt + awayMs, wayTaps)
@@ -1304,7 +1333,7 @@ class LabyrinthBot(
             battleAutoStreak = 0
             battleAutoTaps = 0
             log("log_laby_battle", listOf((battles + 1).toString()))
-            if (pendingMove && !route.done) {
+            if (pendingMove && !wayUnsure && !route.done) {
                 trace("route step ${route.index + 1}: move confirmed by a battle")
                 advanceRoute()
             }

@@ -1091,6 +1091,8 @@ class LabyrinthBot:
         self.defeat_since = None
         self.portal_taps, self.portal_tapped_at, self.portal_stood = 0, 0.0, False
         self.way_taps, self.way_tapped_at = 0, 0.0
+        self.way_before, self.way_resumed, self.way_unsure = None, False, False
+        self.team_selected = False
         self.map_looks = 0
         self.loading = None
         self.stand = Stand(None, 0.0)
@@ -1275,6 +1277,7 @@ class LabyrinthBot:
         now = self._game_time()
         self.stand = Stand(None, now)
         self.portal_taps = self.way_taps = self.map_looks = 0
+        self.way_resumed = self.pending_move
         self.unsettled_since = self.camp_empty_since = self.skip_since = None
         self.defeat_since = self.question_gone_since = None
         if self.loading:
@@ -1568,6 +1571,8 @@ class LabyrinthBot:
                 self.trace(f'route step {route.index + 1}: move confirmed at the next junction')
                 self.advance_route()
             elif ways == route.step.ways:
+                if self.way_resumed and self.resumed_move(options) is not False:
+                    return
                 self.pending_move = False
         if route.done:
             self.portal_room(img, options)
@@ -1643,6 +1648,16 @@ class LabyrinthBot:
         self.log(t('log_talk_npc'))
         self.wait_answer(same_bubble, lambda im: self.known_screen(im) is not None and not same_bubble(im))
 
+    def resumed_move(self, options):
+        self.way_resumed, self.way_tapped_at = False, self._game_time()
+        moved = self.moved(options, self.way_before)
+        if moved == 'battle':
+            self.way_resumed = self.way_unsure = True
+        elif moved:
+            self.advance_route()
+        self.trace(f'direction tapped before the connection was lost: moved {moved}')
+        return moved
+
     def go(self, step, options, before):
         """Bấm hướng của bước tuyến; bước chỉ tăng khi nhóm thật sự đi (la bàn biến mất, morale đổi hoặc vào trận).
         `before`: morale vừa đọc ở ngã rẽ (at_junction), không đọc lại. Số lần bấm giữ qua các lần vào lại đây, tới khi
@@ -1663,7 +1678,7 @@ class LabyrinthBot:
                     return
                 self.skip_since = None
                 self.way_taps, self.way_tapped_at = self.way_taps + 1, self._game_time()
-            self.pending_move = True
+            self.pending_move, self.way_unsure, self.way_before = True, False, before
             moved = self.moved(options, before)
             if moved is None:
                 return
@@ -1676,14 +1691,14 @@ class LabyrinthBot:
 
     def advance_route(self):
         self.route.advance()
-        self.pending_move = False
+        self.pending_move = self.way_unsure = False
         self.skip_since = None
         self.way_taps = 0
         self.steps += 1
         self.on_update(self)
 
     def moved(self, options, before):
-        """True: nhóm đã đi (la bàn biến mất liên tục MOVE_HOLD giây, morale đổi, hoặc vào trận); False: la bàn vẫn hiện
+        """True: nhóm đã đi (la bàn biến mất liên tục MOVE_HOLD giây, hoặc morale đổi); 'battle': vào trận; False: la bàn vẫn hiện
         ANSWER_WAIT giây; None: màn khác chen vào, hoặc màn bị che quá COVERED_LIMIT giây. Quá UNKNOWN_LIMIT giây sau cú
         bấm mà la bàn cứ hiện rồi mất: dừng."""
         v = self.vision
@@ -1694,7 +1709,7 @@ class LabyrinthBot:
             s = self.known_screen(img)
             now = self._game_time()
             if s == 'battle':
-                return True
+                return 'battle'
             if s not in (None, 'explore'):
                 return None
             compass = {}
@@ -2014,7 +2029,12 @@ class LabyrinthBot:
             self.check_stop()
             img = self.grab()
             if self.vision.screen(img) != screen:
+                if self._team_opened(img):
+                    return None
                 raise BotError(t('err_entry_screen_changed'))
+
+    def _team_opened(self, img):
+        return self.team_selected and self.vision.screen(img) == 'team'
 
     def _same_names(self, live, screen, offer):
         return (same_key(self.vision.labyrinth_title_key(live, screen), offer[0])
@@ -2030,15 +2050,23 @@ class LabyrinthBot:
 
     def _select_team(self, img):
         offer = self._verified_offer(img, 'area_select')
+        if offer is None:
+            return
         still = self.on_screen('area_select')
         sent = []
 
+        def tapped():
+            sent.append(True)
+            self.team_selected = True
+
         def check(live):
+            if self._team_opened(live):
+                return False
             if sent:
                 return still(live) and self._same_names(live, 'area_select', offer)
             return self._may_enter(live, 'area_select', offer)
 
-        self.act(SELECT_TEAM, still, 'Select Team', check=check, on_tap=lambda: sent.append(True))
+        self.act(SELECT_TEAM, still, 'Select Team', check=check, on_tap=tapped)
 
     def _press_start(self, img):
         offer = self._verified_offer(img, 'team')
@@ -2278,7 +2306,7 @@ class LabyrinthBot:
                     self.in_battle, self.battle_started = True, clock()
                     self.battle_auto_at, self.battle_auto_streak, self.battle_auto_taps = 0.0, 0, 0
                     self.log(t('log_battle', n=self.battles + 1))
-                    if self.pending_move and not self.route.done:
+                    if self.pending_move and not self.way_unsure and not self.route.done:
                         self.trace(f'route step {self.route.index + 1}: move confirmed by a battle')
                         self.advance_route()
                 auto_wait = BATTLE_AUTO_AGAIN if self.battle_auto_streak else BATTLE_AUTO_EVERY
