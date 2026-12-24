@@ -681,13 +681,16 @@ class ForgeWaitsTest {
     @Test
     fun rewardBanner_isWaitedForAndClaimedOnce() {
         val step = STEPS.single { it.button == "request_card" }
-        val gone = play(FakeForge(reqDone = 1, reqComplete = true, bannerFor = 14_000), goal = finished(step.button))
+        val under = { FakeForge(reqDone = 1, reqComplete = true, bannerFor = 14_000) }
+        val closed = play(under(), goal = finished(step.button))
+        assertTrue("$closed", closed.reason == StopReason.USER && closed.fine() && closed.at("tap_close").single() - closed.at(step.button).single() < 2_500)
+        val gone = play(under().also { ignoring("tap_close", 1)(it) }, goal = finished(step.button))
         assertEquals("$gone", StopReason.USER, gone.reason)
-        assertTrue("$gone", gone.fine() && gone.at(step.button).size == 1 && gone.bot.stats.requests == 1)
-        val stays = play(FakeForge(reqDone = 1, reqComplete = true, bannerFor = FOR_GOOD))
+        assertTrue("$gone", gone.fine() && gone.at(step.button).size == 1 && gone.at("tap_close").size == 2 && gone.bot.stats.requests == 1)
+        val stays = play(FakeForge(reqDone = 1, reqComplete = true, bannerFor = FOR_GOOD).also { ignoring("tap_close", NEVER)(it) })
         assertEquals("$stays", StopReason.FORGE_UNKNOWN_POPUP, stays.reason)
         assertTrue("$stays", stays.fine() && stays.g.clock.t - stays.at(step.button).single() in
-            IdleForgeBot.COVERED_WAIT until IdleForgeBot.COVERED_WAIT + LATE)
+            IdleForgeBot.COVERED_WAIT until IdleForgeBot.ANSWER_WAIT + IdleForgeBot.COVERED_WAIT + 2 * LATE)
     }
 
     @Test

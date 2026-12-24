@@ -324,8 +324,10 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         }
     }
 
-    override fun requestCardDots(img: Img): List<Int> {
-        if (!requestDailyTab(img)) return emptyList()
+    override fun requestCardDots(img: Img): List<Int> =
+        if (requestDailyTab(img)) requestDotsUnderBanner(img) else emptyList()
+
+    override fun requestDotsUnderBanner(img: Img): List<Int> {
         val r = layout.REQUEST_DOT_BAND
         val x0 = max(0, r.x0)
         val x1 = min(img.width, r.x1)

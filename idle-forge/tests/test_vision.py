@@ -224,9 +224,10 @@ special[72:104, 291:475] = c.REQUEST_TAB_OFF
 check('synthetic Request popup on the Special Delivery tab with a "Complete" stamp: not done',
       not v.request_leftmost_complete(special))
 banner = c.popup_frame('request', request_dots=(160, 318), complete_at=allx, banner=True)
-got = (v.screen(banner), v.request_tab(banner), v.request_claimable_dots(banner), v.request_leftmost_complete(banner))
-check('synthetic Request popup under the reward banner: request (footer), tab hidden, no dots / "Complete" read',
-      got == ('request', False, [], False), str(got))
+got = (v.screen(banner), v.request_tab(banner), v.request_claimable_dots(banner), v.request_leftmost_complete(banner),
+       v.request_dots_under_banner(banner))
+check('synthetic Request popup under the reward banner: request (footer), tab hidden, dots read only by request_dots_under_banner',
+      got == ('request', False, [], False, [160, 318]), str(got))
 check('synthetic Request popup with its tab: request_tab True', v.request_tab(c.popup_frame('request')))
 nofoot = c.popup_frame('request', banner=True)
 nofoot[420:455, 290:540] = (238, 242, 245)
@@ -657,7 +658,7 @@ else:
               'footer seen', got == ('request', tab, True), str(got))
     img = bs13_frame('request_live_claim_banner', '1920x1080')
     check('calib BS 13/12 request_live_claim_banner: no dot / "Complete" read under the banner (tabs covered)',
-          v.request_claimable_dots(img) == [] and not v.request_leftmost_complete(img))
+          v.request_claimable_dots(img) == v.request_dots_under_banner(img) == [] and not v.request_leftmost_complete(img))
     img = bs13_frame('request_live_before_claim', '1920x1080')
     check('calib BS 13/12 request_live_before_claim: 5 finished cards (dots), not done',
           len(v.request_claimable_dots(img)) == 5 and not v.request_leftmost_complete(img),

@@ -58,9 +58,12 @@ class IdleForgeBot(
     private var seen: ForgeScreen? = null
     private var stillGray: ShortArray? = null
     private var coveredSince: Long? = null
+    private var closeWordsSince: Long? = null
+    private var untitled = false
     private var blindSince: Long? = null
     private var stillSince: Long? = null
     private var dotsGoneSince: Long? = null
+    private var claimedNow = false
     private var interrupted = false
     private var comebacks = 0
     private var countedResult: ForgeScreen? = null
@@ -311,10 +314,22 @@ class IdleForgeBot(
         if (img !== seenImg) {
             seenImg = img
             seen = vision.screen(img)
+            noteCloseWords(img)
             if (seen != ForgeScreen.CONNECTION) noteWaits(img)
         }
         return seen
     }
+
+    private fun noteCloseWords(img: Img) {
+        val shown = seen == ForgeScreen.COVERED && vision.tapClosePoint(img) != null && vision.retryConfirm(img) == null
+        val since = lasting(closeWordsSince, shown, frameAt)
+        closeWordsSince = since
+        untitled = since != null && frameAt - since >= CLOSE_WORDS
+        if (untitled) seen = ForgeScreen.LEVELUP
+    }
+
+    private fun popupIn(img: Img): ForgeScreen? =
+        vision.popup(img) ?: ForgeScreen.LEVELUP.takeIf { see(img) == ForgeScreen.LEVELUP && untitled }
 
     private fun lasting(since: Long?, lasts: Boolean, at: Long): Long? = if (lasts) since ?: at else null
 
@@ -638,19 +653,26 @@ class IdleForgeBot(
         throw fail(StopReason.FORGE_UNEXPECTED, tag, null, listOf(what, scr(s)))
     }
 
-    private fun settle(state: ForgeScreen, region: Rect, key: ((Img) -> Any?)? = null, hold: Long = PANEL_HOLD): Img? {
+    private fun settle(state: ForgeScreen, region: Rect, key: ((Img) -> Any?)? = null, hold: Long = PANEL_HOLD,
+                       mark: ((Img) -> Int?)? = null): Img? {
         val deadline = gameTime() + PANEL_MAX_WAIT
         var ref: ShortArray? = null
         var refKey: Any? = null
+        var refMark: Int? = null
         var since = gameTime()
         while (true) {
             val img = look()
             if (see(img) != state) return null
             val cur = vision.smallGray(img, region)
             val curKey = key?.invoke(img)
-            if (ref == null || vision.meanAbsDiff(cur, ref) > ForgeLayout.PANEL_STILL || curKey != refKey) {
+            val curMark = mark?.invoke(img)
+            val lastMark = refMark
+            val moved = if (curMark != null && lastMark != null) abs(curMark - lastMark) > REQUEST_DOT_TOL
+                else curMark != lastMark || ref == null || vision.meanAbsDiff(cur, ref) > ForgeLayout.PANEL_STILL
+            if (moved || curKey != refKey) {
                 ref = cur
                 refKey = curKey
+                refMark = curMark
                 since = gameTime()
             } else if (gameTime() - since >= hold) {
                 return img
@@ -662,10 +684,12 @@ class IdleForgeBot(
 
     private fun requestOpen(img: Img): Boolean = vision.popup(img) == ForgeScreen.REQUEST && vision.requestTab(img)
 
+    private fun bannerOverRequest(img: Img): Boolean = vision.popup(img) == ForgeScreen.REQUEST && !vision.requestTab(img)
+
     private fun waitRequestTab(first: Img? = null): Img {
         var img = first ?: look()
         var since: Long? = null
-        while (vision.popup(img) == ForgeScreen.REQUEST && !vision.requestTab(img)) {
+        while (bannerOverRequest(img) && !claimedNow) {
             if (since == null) {
                 since = gameTime()
                 trace("reward banner over the Request tabs: waiting, tapping nothing")
@@ -678,12 +702,12 @@ class IdleForgeBot(
         return img
     }
 
-    private fun settleRequest(region: Rect, key: (Img) -> Any?): Img? {
+    private fun settleRequest(region: Rect, key: ((Img) -> Any?)? = null, mark: ((Img) -> Int?)? = null): Img? {
         val v = vision
         val deadline = gameTime() + COVERED_WAIT + PANEL_MAX_WAIT
         while (true) {
-            if (v.popup(waitRequestTab()) != ForgeScreen.REQUEST) return null
-            val img = settle(ForgeScreen.REQUEST, region, key = { im -> Pair(v.requestTab(im), key(im)) })
+            if (!requestOpen(waitRequestTab())) return null
+            val img = settle(ForgeScreen.REQUEST, region, key = { im -> Pair(v.requestTab(im), key?.invoke(im)) }, mark = mark)
             if (img == null || v.requestTab(img)) return img
             if (gameTime() > deadline) throw fail(StopReason.FORGE_UNKNOWN_POPUP, "request_banner", img)
         }
@@ -705,16 +729,43 @@ class IdleForgeBot(
         val still: (Img) -> Boolean = if (kind == ForgeScreen.REQUEST) {
             img = waitRequestTab(img)
             ::requestOpen
-        } else { im -> vision.popup(im) == kind }
+        } else { im -> popupIn(im) == kind }
         val point = if (still(img)) vision.tapClosePoint(img) else null
         if (point == null || (guard != null && !guard(point))) return
+        if (untitled) {
+            io.diag.save(img, "untitled_popup")
+            trace("a popup without a title it knows: closing it by its Tap to close words at $point")
+        }
         val closed = press(point, still, "Tap to close", kind, ForgeLayout.SPREAD.getValue("tap_close"),
-            took = { vision.popup(it) != kind }, tag = "popup_stuck", still = { still(it) && vision.tapClosePoint(it) != null },
+            took = { popupIn(it) != kind }, tag = "popup_stuck", still = { still(it) && vision.tapClosePoint(it) != null },
             stuck = { fail(StopReason.FORGE_POPUP_STUCK, "popup_stuck", null, listOf("@" + kind.key)) }, popup = true)
         if (closed != Press.TOOK) return
         stats.popupsClosed++
         log("log_forge_popup_closed", listOf("@" + kind.key))
         emit()
+    }
+
+    private fun closeRequestUnderBanner() {
+        val closed = { im: Img -> vision.popup(im) != ForgeScreen.REQUEST }
+        val closable = { im: Img -> !closed(im) && vision.requestDotsUnderBanner(im).isEmpty() && vision.tapClosePoint(im) != null }
+        pauseBefore(POPUP_SETTLE)
+        val img = look()
+        val point = if (closable(img)) vision.tapClosePoint(img) else null
+        if (point != null) {
+            trace("reward banner over the Request tabs: closing the popup under it")
+            if (click(point, closable, "Tap to close", ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("tap_close"), skip = closed) != null) {
+                popupTapped = ForgeScreen.REQUEST
+                popupTaps = 1
+                popupAway = null
+                if (waitFor(ANSWER_WAIT, closed) != null) {
+                    stats.popupsClosed++
+                    log("log_forge_popup_closed", listOf("@" + ForgeScreen.REQUEST.key))
+                    emit()
+                    return
+                }
+            }
+        }
+        closePopup(ForgeScreen.REQUEST)
     }
 
     private fun sellDue(img: Img): Boolean? {
@@ -734,7 +785,7 @@ class IdleForgeBot(
             if (!v.artenaTired(img)) return Job.FEVER
             restedWait = true
         }
-        if (c.missions && v.missionClaimable(img)) return Job.MISSION
+        if (c.missions && !cooling("mission") && v.missionClaimable(img)) return Job.MISSION
         if (c.requests && requestIdle > 0 && !layout.provisional && !v.requestDot(img) && !v.requestNew(img)) {
             requestIdle = 0
             cool["request"] = minOf(cool["request"] ?: 0L, requestIdleAt + REQUEST_COOLDOWN)
@@ -1042,7 +1093,7 @@ class IdleForgeBot(
         val v = vision
         val ok = { im: Img -> see(im) == ForgeScreen.MAIN && v.missionClaimable(im) }
         pauseBefore(MISSION_LOOK)
-        if (!ok(look())) return
+        if (waitFor(MISSION_PULSE) { ok(it) || see(it) != ForgeScreen.MAIN }?.let(ok) != true) return
         var before: Img? = null
         val changed = { im: Img -> v.missionChanged(before!!, im) }
         val pressed = press(layout.MISSION_TAP, ok, W_MISSION, ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("mission"),
@@ -1054,7 +1105,7 @@ class IdleForgeBot(
         stats.missions++
         log("log_forge_mission", listOf(stats.missions.toString()), Level.BUY)
         emit()
-        rest(MISSION_SETTLE)
+        cool["mission"] = now() + MISSION_SETTLE
     }
 
     private fun claimRequests() {
@@ -1068,7 +1119,7 @@ class IdleForgeBot(
         if (opened == Press.LEFT) checkOtherScreen(ForgeScreen.REQUEST, "the Request popup", W_REQUEST_BTN, "request_not_open")
         if (opened == Press.GAVE_UP) trace("Request button dot gone after an ignored tap: not opening now")
         if (opened != Press.TOOK) return
-        val img = settleRequest(l.REQUEST_DOT_BAND, v::requestCardDots)
+        val img = settleRequest(l.REQUEST_DOT_BAND, mark = { v.requestCardDots(it).firstOrNull() })
         if (img == null) {
             look()
             checkOtherScreen(ForgeScreen.REQUEST, "the Request popup", W_REQUEST_BTN, "request_changed")
@@ -1096,7 +1147,7 @@ class IdleForgeBot(
         val dx = dots[0]
         dotsGoneSince = null
         val claimed = press(l.requestCardTap(dx),
-            { im -> requestOpen(im) && v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= 6 } == true },
+            { im -> requestOpen(im) && v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= REQUEST_DOT_TOL } == true },
             W_REQUEST_CARD, ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("request_card"), took = ::requestClaimed,
             tag = "request_card", skip = ::requestOpen, label = "Request card", rest = ::napOnePoll)
         if (claimed == Press.LOST) return
@@ -1127,9 +1178,12 @@ class IdleForgeBot(
         requestIdle = 0
         log("log_forge_request", listOf(stats.requests.toString()), Level.BUY)
         emit()
-        when (requestAllComplete()) {
+        claimedNow = true
+        val all = try { requestAllComplete() } finally { claimedNow = false }
+        when (all) {
             null -> {
                 cool["request"] = now() + REQUEST_COOLDOWN
+                if (bannerOverRequest(lastImg!!)) closeRequestUnderBanner()
                 return
             }
             true -> requestDayDone(day)
@@ -1142,7 +1196,8 @@ class IdleForgeBot(
 
     private fun requestClaimed(img: Img): Boolean {
         val s = see(img)
-        val gone = s == ForgeScreen.REQUEST && requestOpen(img) && vision.requestCardDots(img).isEmpty()
+        val dots = if (vision.requestTab(img)) vision.requestCardDots(img) else vision.requestDotsUnderBanner(img)
+        val gone = s == ForgeScreen.REQUEST && dots.isEmpty()
         dotsGoneSince = lasting(dotsGoneSince, gone, frameAt)
         return (s != ForgeScreen.REQUEST && blindSince == null) || dotsGoneSince?.let { frameAt - it >= REQUEST_CONFIRM } == true
     }
@@ -1159,7 +1214,7 @@ class IdleForgeBot(
         if (v.requestCardDots(img).isNotEmpty() || !v.requestLeftmostComplete(img)) return false
         nap(REQUEST_CONFIRM)
         val again = waitRequestTab()
-        if (v.popup(again) != ForgeScreen.REQUEST) return null
+        if (!requestOpen(again)) return null
         val still = v.meanAbsDiff(v.smallGray(again, l.REQUEST_CARDS_REGION), v.smallGray(img, l.REQUEST_CARDS_REGION))
         return still <= ForgeLayout.PANEL_STILL && v.requestCardDots(again).isEmpty() && v.requestLeftmostComplete(again)
     }
@@ -1465,8 +1520,12 @@ class IdleForgeBot(
 
     private fun loop(start: Img) {
         val v = vision
-        val first = v.screen(start)
-        if (first !in START_SCREENS) throw fail(StopReason.FORGE_NOT_FORGE, "not_forge", start)
+        var opening = start
+        while (see(opening) == ForgeScreen.COVERED && closeWordsSince != null) {
+            nap(LOOP_SLEEP)
+            opening = grab()
+        }
+        if (see(opening) !in START_SCREENS) throw fail(StopReason.FORGE_NOT_FORGE, "not_forge", opening)
         log("log_forge_begin", listOf(jobsText(), g(settings.checkEverySec)))
         if (settings.maxMinutes > 0) log("log_forge_time_limit", listOf(g(settings.maxMinutes)))
         emit()
@@ -1563,7 +1622,8 @@ class IdleForgeBot(
                         log("log_forge_idle", listOf(g(settings.checkEverySec)))
                         idleLogged = true
                     }
-                    idle((settings.checkEverySec * 1000).toLong())
+                    val every = (settings.checkEverySec * 1000).toLong()
+                    idle(if (settings.missions && cooling("mission")) min(every, cool.getValue("mission") - now()) else every)
                 }
                 else -> {
                     if (!io.gate.gameOnTop()) continue
@@ -1635,6 +1695,7 @@ class IdleForgeBot(
         const val CONNECTION_WAIT = 60_000L
         const val LOSS_REST = 1_000L
         const val POPUP_AWAY = 1_000L
+        const val CLOSE_WORDS = 1_000L
         const val LOOK_AGAIN = 2_000L
         val RESULT_BUTTONS = Rect(377, 358, 587, 428)
         const val PANEL_HOLD = 600L
@@ -1645,6 +1706,7 @@ class IdleForgeBot(
         const val CHALLENGE_RUN_MAX = 40_000L
         const val CHALLENGE_RETRY = 60_000L
         const val MISSION_LOOK = 300L
+        const val MISSION_PULSE = 2_000L
         const val MISSION_SETTLE = 3_300L
         const val ARROW_LOOK = 800L
         const val UPGRADE_COOLDOWN = 120_000L
@@ -1654,6 +1716,7 @@ class IdleForgeBot(
         const val REQUEST_COOLDOWN = 300_000L
         const val REQUEST_COOLDOWN_MAX = 1_800_000L
         const val REQUEST_CONFIRM = 500L
+        const val REQUEST_DOT_TOL = 6
         const val LOOP_SLEEP = 300L
         const val CHALLENGE_SLEEP = 800L
         const val ACTIVITY_EVERY = io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore.RETRY_COOLDOWN_MS
