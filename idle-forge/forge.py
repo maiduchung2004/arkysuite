@@ -19,7 +19,7 @@
     bấm Back. Thua LOSS_STREAK_MAX lần liên tiếp: bấm Back rồi dừng báo lỗi.
 - Nguyên tắc an toàn (AGENTS.md mục 2): chỉ bấm khi nhận ra đúng màn hình; gặp cảnh báo của game hay bấm mà kết quả
   khác dự kiến thì dừng ngay (lưu ảnh vào logs/). Màn Rèn bị popup lạ / banner thưởng che: chờ COVERED_WAIT giây, không
-  bấm; màn lạ: chờ UNKNOWN_WAIT giây (đứng yên: STILL_WAIT); chưa hết mới dừng.
+  bấm (popup lạ có dòng "Tap to close." sáng đủ CLOSE_WORDS giây thì đóng bằng dòng đó); màn lạ: chờ UNKNOWN_WAIT giây (đứng yên: STILL_WAIT); chưa hết mới dừng.
 - Mất kết nối: chạm vào thông báo của game ngay rồi mỗi ANSWER_WAIT giây, tối đa CONNECTION_WAIT giây; game kết nối lại
   thì vòng chính làm tiếp việc đang dở.
 - Bấm tới khi được: cú bấm không có tác dụng sau ANSWER_WAIT giây (chỉ tính lúc nút còn hiện, không bị
@@ -184,6 +184,7 @@ MISSION_GLOW = 0.17
 REQUEST_DOT_MIN = 15
 REQUEST_DOT_WHITE = 5
 REQUEST_CARD_DOT_MIN = 20
+REQUEST_DOT_TOL = 6
 MISSION_CHANGED = 18.0
 BTN_LIT_MEAN, BTN_LIT_SAT, BTN_LIT_WHITE = 140, 45, 60
 BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
@@ -196,6 +197,7 @@ UNKNOWN_WAIT = 60.0
 CONNECTION_WAIT = 60.0
 LOSS_REST = 1.0
 POPUP_AWAY = 1.0
+CLOSE_WORDS = 1.0
 SETTLE_DEFAULT = 0.15
 STAMINA_REGION = (219, 323, 308, 413)
 STAMINA_MIN = 150
@@ -219,6 +221,7 @@ CHALLENGE_RETRY = 60.0
 LOSS_STREAK_MAX = 10
 UNSURE_FIGHT_AFTER = 2
 MISSION_LOOK = 0.3
+MISSION_PULSE = 2.0
 MISSION_SETTLE = 3.3
 REQUEST_CONFIRM = 0.5
 REQUEST_COOLDOWN = 300.0
@@ -669,8 +672,10 @@ class Vision(VisionMixin):
     def request_claimable_dots(img):
         """Hoành độ (trái sang phải) các chấm cam trên thẻ đã xong của popup Request; rỗng khi không ở tab Daily
         Delivery (tool không bao giờ bấm tab, nên không nhận thưởng ở tab Special Delivery)."""
-        if not Vision.request_daily_tab(img):
-            return []
+        return Vision.request_dots_under_banner(img) if Vision.request_daily_tab(img) else []
+
+    @staticmethod
+    def request_dots_under_banner(img):
         x0, y0, x1, y1 = REQUEST_BAND
         mask = _request_orange(img[y0:y1, x0:x1]).astype(np.uint8)
         n, _, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
@@ -957,9 +962,11 @@ class ForgeBot:
         self._img = self._seen_img = self._seen = self._still_gray = None
         self._frame_at = self._pressed_at = 0.0
         self._covered_since = self._blind_since = self._still_since = self._dots_gone_since = None
+        self._claimed_now = False
         self._interrupted = False
         self._counted_result = None
         self._popup_taps, self._popup_away = {}, None
+        self._words_since, self._untitled = None, False
         self._closing, self._closing_since = None, 0.0
         self._lost_since = self._lost_tapped = self._lost_back = None
         self._lost_seen, self._lost_clear, self._noted_at = 0.0, math.inf, 0.0
@@ -1162,8 +1169,21 @@ class ForgeBot:
     def see(self, img):
         if img is not self._seen_img:
             self._seen_img, self._seen = img, self.vision.screen(img)
+            self._note_close_words(img)
             self._note_waits(img)
         return self._seen
+
+    def _note_close_words(self, img):
+        v = self.vision
+        shown = self._seen == 'covered' and v.tap_close_point(img) is not None and v.retry_confirm(img) is None
+        self._words_since = lasting(self._words_since, shown, self._frame_at)
+        self._untitled = shown and self._frame_at - self._words_since >= CLOSE_WORDS
+        if self._untitled:
+            self._seen = 'levelup'
+
+    def popup_in(self, img):
+        popup = self.vision.popup(img)
+        return 'levelup' if popup is None and self.see(img) == 'levelup' and self._untitled else popup
 
     def _note_waits(self, img):
         at, unknown = self._frame_at, self._seen is None
@@ -1457,21 +1477,27 @@ class ForgeBot:
                 return None
             self.nap(interval)
 
-    def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None, hold=None):
+    def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None, hold=None, mark=None):
         """Chờ màn `state` đứng yên trong `region` liên tục `hold` giây (mặc định PANEL_HOLD; hết hiệu ứng mở / xếp lại); trả về ảnh
         cuối (vẫn là màn `state`) hoặc None nếu màn hình đã rời `state`. Có `key(ảnh)` thì giá trị đó cũng phải giữ
-        nguyên (vd. vị trí các chấm: vật nhỏ dời chỗ không đủ làm đổi ảnh xám trung bình)."""
+        nguyên (vd. vị trí các chấm: vật nhỏ dời chỗ không đủ làm đổi ảnh xám trung bình). Có `mark(ảnh)` (hoành độ một
+        vật, None khi không thấy) thì lúc thấy vật chỉ cần vật đó đứng yên, ảnh quanh nó đổi cũng được."""
         deadline = time.time() + timeout
         hold = PANEL_HOLD if hold is None else hold
-        ref, ref_key, since, img = None, None, time.time(), None
+        ref, ref_key, ref_mark, since, img = None, None, None, time.time(), None
         while True:
             img = self.look()
             if self.see(img) != state:
                 return None
             cur = small_gray(img, region)
             cur_key = key(img) if key else None
-            if ref is None or np.abs(cur - ref).mean() > PANEL_STILL or cur_key != ref_key:
-                ref, ref_key, since = cur, cur_key, time.time()
+            cur_mark = mark(img) if mark else None
+            if cur_mark is None or ref_mark is None:
+                moved = cur_mark is not ref_mark or ref is None or np.abs(cur - ref).mean() > PANEL_STILL
+            else:
+                moved = abs(cur_mark - ref_mark) > REQUEST_DOT_TOL
+            if moved or cur_key != ref_key:
+                ref, ref_key, ref_mark, since = cur, cur_key, cur_mark, time.time()
             elif time.time() - since >= hold:
                 return img
             if time.time() > deadline:
@@ -1503,14 +1529,16 @@ class ForgeBot:
         """Popup Request mở và thấy tab "Daily Delivery" (không có banner phần thưởng đè lên): mới được bấm vào popup."""
         return self.vision.popup(img) == 'request' and self.vision.request_tab(img)
 
+    def banner_over_request(self, img):
+        return self.vision.popup(img) == 'request' and not self.vision.request_tab(img)
+
     def wait_request_tab(self, img=None):
         """Popup Request mà banner phần thưởng che tab (chỉ nhận ra nhờ dòng chân popup): chờ, không bấm gì, tới khi thấy
         lại tab. Trả về ảnh cuối: có tab, hoặc không còn là popup Request (phần gọi xem v.popup). Quá COVERED_WAIT giây
-        thì dừng như popup lạ."""
-        v = self.vision
+        thì dừng như popup lạ. Vừa nhận thưởng xong thì không chờ banner: trả về ngay ảnh đang bị che."""
         img = self.look() if img is None else img
         since = None
-        while v.popup(img) == 'request' and not v.request_tab(img):
+        while self.banner_over_request(img) and not self._claimed_now:
             if since is None:
                 since = self.game_time()
                 self.trace('reward banner over the Request tabs: waiting, tapping nothing')
@@ -1522,15 +1550,16 @@ class ForgeBot:
             self.trace(f'Request tabs visible again after {self.game_time() - since:.1f} s')
         return img
 
-    def settle_request(self, region, key):
+    def settle_request(self, region, key=None, mark=None):
         """settle() của popup Request mà ảnh trả về luôn thấy tab (banner phần thưởng che tab thì chờ banner tan rồi chờ
-        đứng yên lại); `key` cũng phải giữ nguyên. None khi popup Request đã rời đi."""
+        đứng yên lại); `key` cũng phải giữ nguyên, `mark` như settle(). None khi popup Request đã rời đi, hoặc vừa nhận
+        thưởng xong mà banner che tab."""
         v = self.vision
         deadline = self.game_time() + COVERED_WAIT + PANEL_MAX_WAIT
         while True:
-            if v.popup(self.wait_request_tab()) != 'request':
+            if not self.request_open(self.wait_request_tab()):
                 return None
-            img = self.settle('request', region, key=lambda im: (v.request_tab(im), key(im)))
+            img = self.settle('request', region, key=lambda im: (v.request_tab(im), key and key(im)), mark=mark)
             if img is None or v.request_tab(img):
                 return img
             if self.game_time() > deadline:
@@ -1546,11 +1575,15 @@ class ForgeBot:
             img = self.wait_request_tab(img)
             still = self.request_open
         else:
-            still = lambda im: v.popup(im) == kind      # noqa: E731
+            still = lambda im: self.popup_in(im) == kind      # noqa: E731
         point = v.tap_close_point(img) if still(img) else None
         if point is None:
             return
-        if self.press(point, still, 'Tap to close', kind, SPREAD['tap_close'], lambda im: v.popup(im) != kind, 'popup_stuck',
+        if self._untitled:
+            self.save_debug(img, 'untitled_popup')
+            self.trace(f'a popup without a title it knows: closing it by its Tap to close words at {point}')
+        if self.press(point, still, 'Tap to close', kind, SPREAD['tap_close'], lambda im: self.popup_in(im) != kind,
+                      'popup_stuck',
                       stuck=lambda: self.fail('err_popup_stuck', 'popup_stuck', what=screen_text(kind)), popup=kind) == TOOK:
             self.log(t('log_popup_closed', what=screen_text(kind)))
 
@@ -1594,6 +1627,26 @@ class ForgeBot:
         """Thua lúc này thì bấm Retry: đã thua từ lần thắng gần nhất và bảng Upgrade đã chắc chắn mua hết."""
         return self.after_loss_checks() and self._verdict == 'bought'
 
+    def close_request_under_banner(self):
+        v = self.vision
+
+        def closable(im):
+            return v.popup(im) == 'request' and not v.request_dots_under_banner(im) and v.tap_close_point(im) is not None
+
+        def closed(im):
+            return v.popup(im) != 'request'
+        self.pause(POPUP_SETTLE)
+        img = self.look()
+        if closable(img):
+            self.trace('reward banner over the Request tabs: closing the popup under it')
+            if self.click(v.tap_close_point(img), closable, 'Tap to close', 'request', SPREAD['tap_close'],
+                          skip=closed) is not None:
+                self._popup_taps, self._popup_away = {'request': 1}, None
+                if self.wait_for(closed, ANSWER_WAIT) is not None:
+                    self.log(t('log_popup_closed', what=screen_text('request')))
+                    return
+        self.close_popup('request')
+
     def next_job(self, img):
         """Việc cần làm trên màn Rèn (đã nhận ra là 'main'), hoặc None. Thứ tự (Đại ca chọn 17/12): bán, FEVER, Mission,
         Request, nâng cấp, Challenge; không có gì mà FEVER đủ lúc Artena mệt thì chờ Artena hồi. Sau khi thua: mở bảng
@@ -1608,7 +1661,7 @@ class ForgeBot:
             if not v.artena_tired(img):
                 return self.fever
             rested_wait = True
-        if c.missions and v.mission_claimable(img):
+        if c.missions and not self.cooling('mission') and v.mission_claimable(img):
             return self.claim_mission
         if c.claim_requests and self._request_idle and not v.request_dot(img) and not v.request_new(img):
             self._request_idle = 0
@@ -1892,8 +1945,9 @@ class ForgeBot:
         return True
 
     def claim_mission(self, img):
-        """Thẻ Mission sáng viền: nhìn lại cho chắc, bấm thẻ, kiểm thẻ đã đổi (thẻ vẫn y nguyên, vẫn sáng viền thì bấm
-        lại, tối đa TAPS cú), chờ hết hoạt cảnh. Mission kế tiếp nếu cũng xong thì vòng chính nhận ở lượt sau."""
+        """Thẻ Mission sáng viền: nhìn lại cho chắc (viền nhấp nháy nên nhìn tối đa MISSION_PULSE giây), bấm thẻ, kiểm thẻ
+        đã đổi (thẻ vẫn y nguyên, vẫn sáng viền thì bấm lại, tối đa TAPS cú). Hết hoạt cảnh (MISSION_SETTLE giây) mới nhận
+        Mission kế tiếp; việc khác làm ngay."""
         v = self.vision
         before = []
         self.pause(MISSION_LOOK)
@@ -1903,7 +1957,8 @@ class ForgeBot:
 
         def changed(im):
             return mission_changed(before[0], im)
-        if not claimable(self.look()):
+        img = self.wait_for(lambda im: claimable(im) or not v.is_screen(im, 'main'), MISSION_PULSE)
+        if img is None or not claimable(img):
             return
         pressed = self.press(MISSION_TAP, claimable, t('what_mission'), 'main', SPREAD['mission'],
                              lambda im: changed(im) if self.see(im) == 'main' else self._blind_since is None, 'mission',
@@ -1916,7 +1971,7 @@ class ForgeBot:
         self.missions += 1
         self.log(t('log_mission', n=self.missions), 'win')
         self.on_update(self)
-        self.rest(MISSION_SETTLE)
+        self._cool['mission'] = time.time() + MISSION_SETTLE
 
     def requests_done_today(self):
         """Đã nhận hết Request trong ngày trong game hiện tại của máy chủ đang chọn (thẻ trái nhất đã "Complete"; đổi
@@ -1933,7 +1988,9 @@ class ForgeBot:
         return self.see(img) != 'request' and self._blind_since is None
 
     def request_claimed(self, img):
-        gone = self.see(img) == 'request' and self.request_open(img) and not self.vision.request_claimable_dots(img)
+        v = self.vision
+        dots = v.request_claimable_dots if v.request_tab(img) else v.request_dots_under_banner
+        gone = self.see(img) == 'request' and not dots(img)
         self._dots_gone_since = lasting(self._dots_gone_since, gone, self._frame_at)
         return self.request_left(img) or (gone and self._frame_at - self._dots_gone_since >= REQUEST_CONFIRM)
 
@@ -1941,7 +1998,7 @@ class ForgeBot:
         """Popup Request (tab Daily Delivery): chờ các thẻ đứng yên (thẻ vừa nhận dời về cuối danh sách) với kết quả
         đọc dấu "Complete" giữ nguyên PANEL_HOLD giây, rồi xem lại trên một ảnh mới sau REQUEST_CONFIRM giây. True chỉ
         khi chắc chắn: cả hai ảnh đều là popup Request không còn chấm, thẻ trái nhất "Complete", các thẻ không đổi;
-        None khi popup đã rời đi; mọi trường hợp khác False (không khoá ngày: có thể mở lại, không bỏ sót thưởng)."""
+        None khi popup đã rời đi hoặc vừa nhận xong mà banner che tab; mọi trường hợp khác False (không khoá ngày: có thể mở lại, không bỏ sót thưởng)."""
         v = self.vision
         img = self.settle_request(REQUEST_CARDS_REGION, v.request_leftmost_complete)
         if img is None:
@@ -1950,7 +2007,7 @@ class ForgeBot:
             return False
         self._stop_now.wait(REQUEST_CONFIRM)
         again = self.wait_request_tab()
-        if v.popup(again) != 'request':
+        if not self.request_open(again):
             return None
         still = np.abs(small_gray(again, REQUEST_CARDS_REGION) - small_gray(img, REQUEST_CARDS_REGION)).mean()
         return still <= PANEL_STILL and not v.request_claimable_dots(again) and v.request_leftmost_complete(again)
@@ -1992,7 +2049,7 @@ class ForgeBot:
             self.trace('Request button dot gone after an ignored tap: not opening now')
         if opened != TOOK:
             return
-        img = self.settle_request(REQUEST_BAND, v.request_claimable_dots)
+        img = self.settle_request(REQUEST_BAND, mark=lambda im: next(iter(v.request_claimable_dots(im)), None))
         if img is None:
             self.look()
             self.check_other_screen('request', 'the Request popup', t('zone_request'), 'request_changed')
@@ -2014,7 +2071,7 @@ class ForgeBot:
             self.close_popup('request')
             return
         card = (min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y)
-        card_ok = lambda im: self.request_open(im) and any(abs(x - dots[0]) <= 6     # noqa: E731
+        card_ok = lambda im: self.request_open(im) and any(abs(x - dots[0]) <= REQUEST_DOT_TOL     # noqa: E731
                                                            for x in v.request_claimable_dots(im))
         self._dots_gone_since = None
         claimed = self.press(card, card_ok, t('what_request_card'), 'request', SPREAD['request_card'], self.request_claimed,
@@ -2045,9 +2102,15 @@ class ForgeBot:
             self._request_idle = 0
             self.log(t('log_request', n=self.requests), 'win')
             self.on_update(self)
-            done = self.request_all_complete()
+            self._claimed_now = True
+            try:
+                done = self.request_all_complete()
+            finally:
+                self._claimed_now = False
             if done is None:
                 self._cool['request'] = time.time() + REQUEST_COOLDOWN
+                if self.banner_over_request(self._img):
+                    self.close_request_under_banner()
                 return
             if done:
                 self.request_day_done(day)
@@ -2208,9 +2271,11 @@ class ForgeBot:
         self.thread.start()
 
     def _loop(self):
-        v = self.vision
         img = self.grab()
-        first = v.screen(img)
+        while self.see(img) == 'covered' and self._words_since is not None:
+            self.nap(LOOP_SLEEP)
+            img = self.grab()
+        first = self.see(img)
         if first not in ('main', 'upgrade') + RUNNING + POPUPS + RESULTS:
             raise self.fail('err_not_forge', 'not_forge', img)
         self.log(t('log_begin', jobs=jobs_text(self.cfg), secs=f'{self.cfg.check_every:g}'))
@@ -2301,7 +2366,8 @@ class ForgeBot:
                 if not idle_logged:
                     self.log(t('log_idle', secs=f'{self.cfg.check_every:g}'))
                     idle_logged = True
-                self.idle(self.cfg.check_every)
+                mission_in = self._cool['mission'] - time.time() if self.cfg.missions and self.cooling('mission') else None
+                self.idle(self.cfg.check_every if mission_in is None else min(self.cfg.check_every, mission_in))
             else:
                 ask = v.retry_confirm(img) if self.game_time() < self._retry_until else None
                 if ask is not None:

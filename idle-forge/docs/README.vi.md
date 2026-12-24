@@ -58,7 +58,7 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
   **Auto Forging**, nút **Retry** trên màn đang đánh hay tab *Special Delivery*. Nút **Retry** của popup thua Challenge
   chỉ được bấm khi đã mua hết nâng cấp; thẻ Mission và nút **Request** chỉ được bấm để nhận thưởng. Mọi cú bấm đều
   được kiểm với các vùng này trước.
-- Gặp popup lạ, màn hình lạ hoặc cảnh báo của game, tool không bấm gì: tool đợi 15 giây (màn hình lạ: tối đa 60 giây) để
+- Popup chỉ được đóng bằng dòng *Tap to close.* của nó. Gặp popup lạ khác, màn hình lạ hoặc cảnh báo của game, tool không bấm gì: tool đợi 15 giây (màn hình lạ: tối đa 60 giây) để
   game trở lại, sau đó dừng và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
 - Khi game mất kết nối, tool bấm vào thông báo của game mỗi 5 giây, tối đa 60 giây, rồi chạy tiếp; nếu vẫn không có kết nối
   thì tool dừng.

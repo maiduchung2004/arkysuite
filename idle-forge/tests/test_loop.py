@@ -124,7 +124,7 @@ class FakeWindow:
                  drop_mission_taps=0, drop_request_taps=0, drop_result_taps=0, on_result_drop=None, result_fade=0.0,
                  linger=0.0, fever_on_press=False, intro_before_press=False, intro_for=0.6, banner_for=0.0,
                  banner_now=0.0, left=(), money_at=None, badge_off=False, retry_to='battle', retry_dialog=None,
-                 dialog_fade=0.0, drop_retry_taps=0, win_rearm=False):
+                 dialog_fade=0.0, drop_retry_taps=0, win_rearm=False, drop_close_taps=0):
         WINDOWS.append(self)
         self.left, self.badge_off = set(left), badge_off
         self.money_at = None if money_at is None else time.time() + money_at
@@ -135,6 +135,7 @@ class FakeWindow:
         self.retry_allowed = []
         self.banner_for, self.banner_until = banner_for, time.time() + banner_now
         self.banner_taps = []
+        self.banner_up_at_close, self.drop_close_taps = False, drop_close_taps
         self.drop_price_taps, self.drop_mission_taps = drop_price_taps, drop_mission_taps
         self.drop_request_taps, self.drop_result_taps, self.on_result_drop = drop_request_taps, drop_result_taps, \
             on_result_drop
@@ -415,7 +416,7 @@ class FakeWindow:
     def _click(self, bx, by):
         p = (bx, by)
         self.taps.append((self.state, p))
-        if self.banner_up():
+        if self.banner_up() and not (self.banner_for and near(p, TAP_CLOSE_AT, forge.SPREAD['tap_close'])):
             self.banner_taps.append(p)
             self.violations.append(f'request: click {p} while the reward banner covered the tabs')
             return
@@ -605,10 +606,14 @@ class FakeWindow:
                     self.until['request_again'] = time.time() + self.request_again[0]
                 if self.banner_for:
                     self.banner_until = time.time() + self.banner_for
-        elif self.state in ('levelup', 'crafting', 'request'):
+        elif self.state in ('levelup', 'crafting', 'request', 'unknown_tc'):
             if near(p, TAP_CLOSE_AT, S['tap_close']):
                 self._record('tap_close', p)
-                self.state = 'main'
+                self.banner_up_at_close = self.banner_up()
+                if self.drop_close_taps > 0:
+                    self.drop_close_taps -= 1
+                else:
+                    self.state = 'main'
             else:
                 self._stray(p)
         else:
@@ -1182,15 +1187,29 @@ win = FakeWindow(dots=3, lit=True)
 bot, logs = run(win, timeout=1.2, upgrade=False)
 check('challenge 3/4: nothing', acts(win) == [], str(acts(win)))
 
-for state in ('unknown', 'unknown_tc'):
-    win = FakeWindow(state='main', full=True)
-    win.state = state
-    t0 = time.time()
-    bot, logs = run(win, timeout=10)
-    check(f'{state} popup at start -> not forge, no click', acts(win) == [] and bot.outcome == 'failed'
-          and t('err_not_forge') in bot.result, bot.result)
+win = FakeWindow(state='main', full=True)
+win.state = 'unknown'
+bot, logs = run(win, timeout=10)
+check('unknown popup at start -> not forge, no click', acts(win) == [] and bot.outcome == 'failed'
+      and t('err_not_forge') in bot.result, bot.result)
+win = FakeWindow(full=True)
+win.state = 'unknown_tc'
+bot, logs = run(win, until=lambda w, b: b.sold == 1, timeout=10, upgrade=False)
+check('popup without a known title at start -> close it by its Tap to close words, then sell',
+      acts(win)[:3] == ['tap_close', 'storage', 'sell_all'] and bot.sold == 1 and clean(win)
+      and traced(bot, 'a popup without a title it knows'), f'{acts(win)} {bot.result}')
 win = FakeWindow()
 threading.Timer(0.6, lambda: setattr(win, 'state', 'unknown_tc')).start()
+bot, logs = run(win, until=lambda w, b: 'tap_close' in acts(w) and w.state == 'main', timeout=10, upgrade=False)
+check('popup without a known title while running -> close it by its Tap to close words',
+      acts(win) == ['tap_close'] and bot.outcome == 'stopped' and clean(win), f'{acts(win)} {bot.result}')
+win = FakeWindow()
+win.state = 'unknown_tc'
+threading.Timer(0.6, lambda: setattr(win, 'state', 'main')).start()
+bot, logs = run(win, timeout=3, upgrade=False)
+check('Tap to close words for less than a second -> no tap', acts(win) == [], f'{acts(win)} {bot.result}')
+win = FakeWindow()
+threading.Timer(0.6, lambda: setattr(win, 'state', 'unknown')).start()
 t0 = time.time()
 bot, logs = run(win, timeout=10)
 check('unknown popup while running -> stop without clicking', acts(win) == [] and bot.outcome == 'failed'
@@ -1502,10 +1521,10 @@ UNKNOWN_POPUP = t('err_unknown_popup').split(':')[0]
 fresh_settings()
 win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=(True,), banner_for=2.5)
 bot, logs = run(win, until=lambda w, b: b.requests == 1 and w.state == 'main', timeout=15)
-check('request: reward banner over the tabs for 2.5 s after the claim -> no tap while it is up, counted once, day '
-      'stored, popup closed, no unknown-popup stop',
+check('request: reward banner over the tabs for 2.5 s after the claim -> counted once, popup closed under it, no day '
+      'stored, no unknown-popup stop',
       acts(win) == ['request_btn', 'request_card', 'tap_close'] and bot.requests == 1 and not win.banner_taps
-      and bot.cfg.request_day == forge.game_day('Global')[0] and win.state == 'main' and bot.outcome == 'stopped'
+      and win.banner_up_at_close and no_day_mark(bot) and bot.cooling('request') and win.state == 'main' and bot.outcome == 'stopped'
       and not logged(logs, UNKNOWN_POPUP) and clean(win),
       f'{acts(win)} req={bot.requests} banner_taps={win.banner_taps} {bot.outcome} {bot.result} {win.violations}')
 win = FakeWindow(state='request', banner_now=2.5, request_complete=True)
@@ -1518,10 +1537,10 @@ saved_wait = forge.COVERED_WAIT
 forge.COVERED_WAIT = 1.5
 try:
     fresh_settings()
-    win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=(True,), banner_for=30.0)
+    win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=(True,), banner_for=30.0, drop_close_taps=1)
     bot, logs = run(win, timeout=10)
-    check('request: reward banner stays longer than COVERED_WAIT -> stop (unknown popup), no tap through it',
-          acts(win) == ['request_btn', 'request_card'] and not win.banner_taps and bot.outcome == 'failed'
+    check('request: reward banner stays and the popup ignores the tap under it -> stop (unknown popup), one tap',
+          acts(win) == ['request_btn', 'request_card', 'tap_close'] and not win.banner_taps and bot.outcome == 'failed'
           and UNKNOWN_POPUP in (bot.result or '') and clean(win),
           f'{acts(win)} banner_taps={win.banner_taps} {bot.outcome} {bot.result}')
     win = FakeWindow(state='request', banner_now=30.0)
@@ -1801,7 +1820,7 @@ check('dialog over Storage after Sell All -> stop, no Tap to close', acts(win) =
 saved_wait = forge.CHALLENGE_WAIT
 forge.CHALLENGE_WAIT = 2 * forge.COVERED_WAIT + 2.0
 try:
-    win = FakeWindow(dots=4, lit=True, challenge_result='unknown_tc', after_challenge=60)
+    win = FakeWindow(dots=4, lit=True, challenge_result='unknown', after_challenge=60)
     t0 = time.time()
     bot, logs = run(win, timeout=15, upgrade=False)
     check('unknown popup after Challenge -> stop before the grace ends', acts(win) == ['challenge_label', 'challenge_btn']
@@ -1816,9 +1835,9 @@ check('upgrade: Forge Level Up instead of the panel -> close it, open Upgrade ag
       acts(win)[:4] == ['upgrade_btn', 'tap_close', 'upgrade_btn', 'buy 1'] and bot.upgrades == 1
       and bot.outcome == 'stopped' and clean(win)
       and traced(bot, 'levelup popup appeared instead of the Upgrade panel: closing it first'), f'{acts(win)} {bot.result}')
-win = FakeWindow(cards=[(1, 1)], drop_upgrade_taps=2, popup_on={'upgrade_btn': ('levelup', 1.7)})
+win = FakeWindow(cards=[(1, 1)], drop_upgrade_taps=2, popup_on={'upgrade_btn': ('levelup', forge.ANSWER_WAIT * 1.5)})
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=20)
-check('upgrade: Forge Level Up 1.7 s after the Upgrade tap -> no stop, close it, open Upgrade again, buy',
+check('upgrade: Forge Level Up between the second and the third Upgrade tap -> no stop, close it, open Upgrade again, buy',
       acts(win)[:5] == ['upgrade_btn', 'upgrade_btn', 'tap_close', 'upgrade_btn', 'buy 1'] and bot.upgrades == 1
       and bot.outcome == 'stopped' and clean(win)
       and traced(bot, 'levelup popup appeared instead of the Upgrade panel: closing it first'), f'{acts(win)} {bot.result}')

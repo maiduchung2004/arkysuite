@@ -67,7 +67,7 @@ class World:
     full, count, stocked = False, 5, 1
     fever, tired = 'low', False
     mission, glow = 0, False
-    dots, complete = (), False
+    dots, complete, shimmer, closes_under = (), False, False, False
     card, money = 0, 0
     ready_dots, lit = 0, False
     ask = None
@@ -78,7 +78,7 @@ class FakeVision:
     is_screen = staticmethod(lambda img, state: img.world.screen == state)
     is_connection_error = staticmethod(lambda img: img.world.screen == 'connection')
     popup = staticmethod(lambda img: img.world.screen if img.world.screen in forge.POPUPS + forge.RESULTS else None)
-    tap_close_point = staticmethod(lambda img: CLOSE_AT)
+    tap_close_point = staticmethod(lambda img: None if img.world.screen == 'covered' else CLOSE_AT)
     storage_full = staticmethod(lambda img: img.world.full)
     storage_count = staticmethod(lambda img: (img.world.count, 380))
     sell_all_ready = staticmethod(lambda img: img.world.screen == 'storage')
@@ -89,7 +89,8 @@ class FakeVision:
     request_new = upgrade_new = staticmethod(lambda img: False)
     request_dot = staticmethod(lambda img: bool(img.world.dots))
     request_tab = staticmethod(lambda img: not img.world.under)
-    request_claimable_dots = staticmethod(lambda img: list(img.world.dots))
+    request_claimable_dots = staticmethod(lambda img: [] if img.world.under else list(img.world.dots))
+    request_dots_under_banner = staticmethod(lambda img: list(img.world.dots))
     request_leftmost_complete = staticmethod(lambda img: img.world.complete)
     upgrade_badge = staticmethod(lambda img: img.world.money > 0)
     price_arrows = staticmethod(lambda img: [(ARROW_X, 470)] if img.world.money > 0 else [])
@@ -185,6 +186,9 @@ class FakeGame:
             img[100:400, 200:700] = 120 * w.stocked
         elif w.screen == 'upgrade':
             img[250:480] = 40 * (w.card % 5) + 20
+        elif w.screen == 'request' and w.shimmer:
+            x0, y0, x1, y1 = forge.REQUEST_BAND
+            img[y0:y1, x0:x1] = self.looks % 2 * 200
         elif w.screen == 'main':
             x0, y0, x1, y1 = forge.MISSION_CARD
             img[y0:y1, x0:x1] = 60 * (w.mission % 4)
@@ -200,7 +204,10 @@ class FakeGame:
     def click(self, bx, by, hold=None):
         name = self.named((bx, by))
         self.taps.append((name, self.clock.now))
-        if name is None or (self.world.under and name != 'reconnect') or (name == 'sell all' and not self.world.stocked):
+        if name == 'close' and self.world.screen == self.world.under == 'request' and not self.world.dots:
+            if self.world.closes_under:
+                self.hidden, self.world.under, self.world.screen = None, None, 'main'
+        elif name is None or (self.world.under and name != 'reconnect') or (name == 'sell all' and not self.world.stocked):
             self.wrong.append((self.world.screen, (bx, by)))
         elif not (self.react and self.react(self, name)) and name in EFFECTS:
             EFFECTS[name](self.world)
@@ -883,10 +890,58 @@ def reward_banner():
                 g.show()
         return react, each
     bot, game = start('request card', *banner(14.0), finished('request card'))
-    yield bot.outcome == 'stopped' and bot.requests == 1 and not game.wrong, 'reward banner for 14 s: waits, claimed once', seen(bot, game)
+    yield (bot.outcome == 'stopped' and bot.requests == 1 and len(game.times('close')) == 2 and not game.wrong
+           and not bot.cfg.request_day), 'reward banner for 14 s, the tap under it ignored: waits, claimed once', seen(bot, game)
+    react, each = banner(9.0)
+
+    def closes(g, name):
+        g.world.closes_under = True
+        return react(g, name)
+    bot, game = start('request card', closes, each, finished('request card'))
+    taps = game.taps
+    yield (bot.outcome == 'stopped' and bot.requests == 1 and [name for name, _ in taps] == ['request', 'request card', 'close']
+           and taps[2][1] - taps[1][1] < 2.0 and not bot.cfg.request_day and bot.cooling('request') and not game.wrong), \
+        'reward banner for 9 s: the popup is closed under it at once, no day stored', seen(bot, game)
     bot, game = start('request card', *banner(ENDLESS))
     yield (bot.outcome == 'failed' and t('err_unknown_popup') in bot.result and not game.wrong
-           and forge.COVERED_WAIT <= game.hidden_secs() < forge.COVERED_WAIT + 0.8), 'reward banner for good', seen(bot, game)
+           and len(game.times('close')) == 1
+           and forge.COVERED_WAIT <= game.hidden_secs() < forge.ANSWER_WAIT + forge.COVERED_WAIT + 3.0), 'reward banner for good', seen(bot, game)
+
+
+def shimmering_cards():
+    bot, game = play(dict(dots=(200, 359), complete=True, shimmer=True), goal=finished('request card'))
+    taps = game.taps
+    yield (bot.outcome == 'stopped' and bot.requests == 1 and [name for name, _ in taps][:2] == ['request', 'request card']
+           and taps[1][1] - taps[0][1] < forge.PANEL_HOLD + 0.6 and not game.wrong), \
+        'request card: the picture shimmers, the dots stand: tapped after the dots stood still', seen(bot, game)
+
+    def slides(g):
+        if g.world.screen == 'request' and g.world.dots and not g.times('request card'):
+            opened = g.clock.now - g.times('request')[0]
+            g.world.dots = (int(200 + max(0.0, 2.0 - opened) * 100),)
+    bot, game = play(dict(dots=(200,), complete=True, shimmer=True), None, slides, finished('request card'))
+    taps = game.taps
+    yield (bot.outcome == 'stopped' and bot.requests == 1 and taps[1][1] - taps[0][1] >= 1.9 + forge.PANEL_HOLD and not game.wrong), \
+        'request card: the dots still slide: no tap before they stand', seen(bot, game)
+
+
+def mission_glow():
+    def pulses(g):
+        g.world.glow = not g.times('mission') and (g.clock.now - g.began) % 1.6 < 0.2
+    bot, game = play(dict(glow=True), None, pulses, finished('mission'))
+    yield bot.missions == 1 and len(game.times('mission')) == 1 and game.times('mission')[0] - game.began < 3.0 and not game.wrong, \
+        'mission: the glow pulses, claimed on a later pulse', seen(bot, game)
+
+    def claimed(g, name):
+        if name == 'mission':
+            next_mission(g.world)
+            g.world.glow, g.world.fever = len(g.times('mission')) < 2, 'full'
+        return name == 'mission'
+    bot, game = play(dict(glow=True), claimed, None, finished('fever'))
+    names, at = [name for name, _ in game.taps], [when for _, when in game.taps]
+    yield (names[:3] == ['mission', 'fever', 'mission'] and at[1] - at[0] < 2.0
+           and forge.MISSION_SETTLE <= at[2] - at[0] < forge.MISSION_SETTLE + 1.5 and not game.wrong), \
+        'mission: after a claim other work goes on, the next Mission waits', seen(bot, game)
 
 
 def stored_messages():
@@ -913,7 +968,8 @@ def main():
               *one_picture_like_the_message(), *message_gone_before_the_tap(), *answer_that_never_comes(), *button_missing_for_one_picture(),
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
               *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(),
-              *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *stored_messages()]
+              *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(),
+              *stored_messages()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 
 

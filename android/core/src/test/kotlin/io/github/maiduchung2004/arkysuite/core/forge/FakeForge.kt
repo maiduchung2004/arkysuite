@@ -169,6 +169,7 @@ class FakeForge(
     var onTime: () -> Unit = {}
     var tapResult: (String) -> TapResult = { TapResult.COMPLETED }
     var ignores: (String) -> Boolean = { false }
+    var shimmer = false
     var afterTap: (String) -> Unit = {}
     private var ignored: Triple<String, Double, Double>? = null
     private var quiet = false
@@ -386,7 +387,7 @@ class FakeForge(
                 record("connection", bx, by)
                 return TapResult.COMPLETED
             }
-            if (bannerUp()) {
+            if (bannerUp() && !(bannerFor > 0 && reqDone == 0 && hitName(bx, by) == "tap_close")) {
                 bannerTaps.add(taps.last())
                 violation("request: click ($bx, $by) while the reward banner covered the tabs")
             }
@@ -571,7 +572,7 @@ class FakeForge(
                 "tap_close" -> { record("tap_close", x, y); state = "main" }
                 else -> stray(x, y)
             }
-            "levelup", "crafting" -> if (name == "tap_close") {
+            "levelup", "crafting", "unknown_tc" -> if (name == "tap_close") {
                 record("tap_close", x, y)
                 if (dropCloseTaps > 0) { dropCloseTaps--; return }
                 state = "main"
@@ -732,6 +733,7 @@ class FakeForge(
         override fun requestDot(img: Img): Boolean = snap(img).let { it.state == "main" && it.reqDot }
         override fun requestCardDots(img: Img): List<Int> =
             snap(img).let { if (it.state == "request" && !it.banner) it.reqDots else emptyList() }
+        override fun requestDotsUnderBanner(img: Img): List<Int> = snap(img).let { if (it.state == "request") it.reqDots else emptyList() }
         override fun requestLeftmostComplete(img: Img): Boolean = snap(img).let { it.reqComplete && !it.banner }
         override fun sellAllReady(img: Img): Boolean = snap(img).state == "storage"
         override fun buttonStyle(img: Img): ButtonStyle = ButtonStyle(100.0, 50.0, 80)
@@ -765,7 +767,8 @@ class FakeForge(
             val s = snap(img)
             return shortArrayOf(s.state.hashCode().toShort(), s.cards.hashCode().toShort(), s.missionIdx.toShort(),
                 s.sold.toShort(), s.opening.toShort(), (if (s.banner) 1 else 0).toShort(), s.priced.hashCode().toShort(),
-                s.marks.hashCode().toShort(), (s.dialog?.ordinal ?: -1).toShort())
+                s.marks.hashCode().toShort(), (s.dialog?.ordinal ?: -1).toShort(),
+                (if (shimmer && s.state == "request") clock.t else 0L).toShort())
         }
 
         override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double = if (a.contentEquals(b)) 0.0 else 50.0

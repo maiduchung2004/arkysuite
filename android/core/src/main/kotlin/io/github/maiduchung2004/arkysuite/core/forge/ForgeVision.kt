@@ -41,6 +41,7 @@ interface ForgeVision {
     fun requestDot(img: Img): Boolean
     fun requestNew(img: Img): Boolean = false
     fun requestCardDots(img: Img): List<Int>
+    fun requestDotsUnderBanner(img: Img): List<Int>
     fun requestLeftmostComplete(img: Img): Boolean
     fun sellAllReady(img: Img): Boolean
     fun buttonStyle(img: Img): ButtonStyle
