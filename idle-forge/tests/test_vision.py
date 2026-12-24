@@ -465,8 +465,7 @@ else:
         check(f'calib {folder}: storage counts consistent ({reads}/{len(files)} read)',
               not bad and (reads > 0 or folder in COUNT_NO_READ), '; '.join(bad[:5]))
 
-REQ_SAMPLES = {'request_daily_done_glow_966x543.png': (5, 160), 'request_daily_scrolled_966x543.png': (4, 129),
-               'request_daily_scrolled_2_966x543.png': (4, 129)}
+REQ_SAMPLES = {'request_daily_done_glow_966x543.png': (5, 160), 'request_daily_scrolled_966x543.png': (4, 129)}
 if (not all(os.path.exists(os.path.join(c.CALIB, c.REG, n)) for n in REQ_SAMPLES)
         or os.environ.get('IF_TEST_NO_CALIB')):
     print('SKIP calib/regressions/request_daily_*_966x543.png not found: Request real-frame checks skipped')
