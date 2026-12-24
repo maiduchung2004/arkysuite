@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -58,7 +59,6 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
     interface Listener {
         fun onOpen()
         fun onClose()
-        fun onOutsideTouch()
         fun onCorrect()
         fun onBack()
         fun onStop()
@@ -83,6 +83,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
     private val lineClock = text(SMALL, bold = true)
     private val lineAdvice = text(LARGE, bold = true)
     private val card = LinearLayout(ctx)
+    private val header = LinearLayout(ctx)
     private val title = text(LARGE, bold = true)
     private val back = text(LARGE, bold = true)
     private val scroll = ScrollView(ctx)
@@ -93,39 +94,40 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
     private var shownCard: CardContent? = null
     private var placeWidth = 0
     private var tallest = 0
-    private var draggable = false
+    private var canDrag = false
+    private var isOnHandle = false
     private var dragging = false
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
     private var lastY = 0f
 
-    private val isNarrow: Boolean get() = placeWidth < dp(NARROW_CARD)
-
     init {
         buildBubble()
         buildLine()
         buildCard()
         for (form in listOf(bubble, line, card)) form.isVisible = false
-        addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) listener.onPanelLayout() }
+        addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
+                listener.onPanelLayout()
+            }
+        }
     }
 
     fun show(view: DraftView, place: IntRect) {
         val content = CardContent.of(view)
-        val wasNarrow = isNarrow
         val hasNewWidth = placeWidth != place.w
         placeWidth = place.w
         if (tallest != place.h) requestLayout()
         tallest = place.h
-        draggable = view.canDrag
         val shownLineView = view.line.takeIf { content == null }
         card.isVisible = content != null
         line.isVisible = shownLineView != null
         bubble.isVisible = content == null && shownLineView == null
         showBubble(view.dot, view.status)
         if (shownLineView != null && (hasNewWidth || shownLineView != shownLine)) showLine(shownLineView)
-        if (content == null || wasNarrow != isNarrow) forgetCard()
-        if (content != null) showCard(content)
+        if (content == null) forgetCard() else showCard(content)
     }
 
     fun showProgress(percent: Int) {
@@ -147,18 +149,10 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         super.onMeasure(widthMeasureSpec, if (card.isVisible) MeasureSpec.makeMeasureSpec(minOf(room, tallest), MeasureSpec.AT_MOST) else heightMeasureSpec)
     }
 
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-            listener.onOutsideTouch()
-            return true
-        }
-        return super.dispatchTouchEvent(event)
-    }
-
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> trackDown(event)
-            MotionEvent.ACTION_MOVE -> if (draggable && isPastSlop(event)) dragging = true
+            MotionEvent.ACTION_MOVE -> if (canDrag && startsDrag(event)) dragging = true
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
         }
         return dragging
@@ -169,16 +163,19 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> trackDown(event)
             MotionEvent.ACTION_MOVE -> {
-                if (draggable && isPastSlop(event)) dragging = true
-                if (dragging && draggable) {
-                    listener.onDrag((event.rawX - lastX).toInt(), (event.rawY - lastY).toInt())
-                    lastX = event.rawX
-                    lastY = event.rawY
+                if (canDrag && startsDrag(event)) dragging = true
+                if (dragging) {
+                    val across = (event.rawX - lastX).toInt()
+                    val down = (event.rawY - lastY).toInt()
+                    listener.onDrag(across, down)
+                    lastX += across
+                    lastY += down
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) listener.onDragEnd()
                 dragging = false
+                canDrag = false
             }
         }
         return true
@@ -186,13 +183,21 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
 
     private fun trackDown(event: MotionEvent) {
         dragging = false
+        canDrag = true
+        isOnHandle = !card.isVisible || event.y < card.top + header.bottom
         downX = event.rawX
         downY = event.rawY
         lastX = downX
         lastY = downY
     }
 
-    private fun isPastSlop(event: MotionEvent) = abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop
+    private fun startsDrag(event: MotionEvent): Boolean {
+        val across = abs(event.rawX - downX)
+        val down = abs(event.rawY - downY)
+        return maxOf(across, down) > slop && (isOnHandle || across > down || !canListScroll())
+    }
+
+    private fun canListScroll() = scroll.canScrollVertically(1) || scroll.canScrollVertically(-1)
 
     private fun buildBubble() {
         bubble.background = ripple(shape(GradientDrawable.OVAL, 0f))
@@ -273,7 +278,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         card.background = shape(GradientDrawable.RECTANGLE, CARD_CORNER)
         card.clipToOutline = true
         card.setPadding(dp(1f), dp(1f), dp(1f), dp(1f))
-        val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.gravity = Gravity.CENTER_VERTICAL
         title.maxLines = 3
         title.setAutoSizeTextTypeUniformWithConfiguration(SMALL.toInt(), LARGE.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
         back.gravity = Gravity.CENTER_VERTICAL
@@ -337,9 +342,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         is PanelBlock.Heading -> paragraph(words(block.words), LARGE, PanelTone.TEXT, bold = true)
         is PanelBlock.Note -> paragraph(words(block.words), SMALL, PanelTone.MUTED)
         is PanelBlock.Rows -> column().apply {
-            block.valueTitle?.let { title ->
-                addView(paragraph(words(title), SMALL, PanelTone.MUTED).apply { gravity = if (isNarrow) Gravity.START else Gravity.END })
-            }
+            block.valueTitle?.let { addView(paragraph(words(it), SMALL, PanelTone.MUTED)) }
             block.rows.forEach { addView(heroRow(it)) }
         }
         is PanelBlock.Names -> column().apply {
@@ -367,23 +370,21 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
 
     private fun heroRow(row: RowView): View {
         val picture = DraftFace(context, ROW_FACE).apply { showHero(row.hero) }
-        val value = row.value?.let { shown -> text(if (isNarrow) SMALL else LARGE, shown.tone, bold = true).apply { text = words(shown.text) } }
+        val value = row.value?.let { shown -> text(SMALL, shown.tone, bold = true).apply { text = words(shown.text) } }
         val left = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(picture)
-            if (isNarrow && value != null) addView(value)
+            if (value != null) addView(value)
         }
         val texts = column().apply {
             addView(text(LARGE, bold = true).apply { text = row.hero.name })
             row.below.forEach { addView(toned(it)) }
         }
         return LinearLayout(context).apply {
-            gravity = if (isNarrow) Gravity.TOP else Gravity.CENTER_VERTICAL
             setPadding(dp(EDGE), dp(4f), dp(EDGE), dp(4f))
-            addView(left, LinearLayout.LayoutParams(dp(if (isNarrow) NARROW_LEFT else ROW_FACE), WRAP))
+            addView(left, LinearLayout.LayoutParams(dp(PICTURE_COLUMN), WRAP))
             addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(EDGE) })
-            if (!isNarrow && value != null) addView(value, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(EDGE) })
         }
     }
 
@@ -603,7 +604,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         const val CHOICE_GAP = 4f
         const val CELL_FACE = 42f
         const val ROW_FACE = 32f
-        const val NARROW_LEFT = 38f
+        const val PICTURE_COLUMN = 38f
         const val NAME_FACE = 24f
         const val LINE_FACE = 36f
         const val LINE_GAP = 6f
@@ -611,7 +612,6 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         const val LINE_TOP = 14f
         const val LINE_CORNER = 10f
         const val CARD_CORNER = 14f
-        const val NARROW_CARD = 220f
         const val EDGE_LINE = 0.4f
         const val RIPPLE_ALPHA = 0x40
     }

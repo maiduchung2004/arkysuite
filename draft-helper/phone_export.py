@@ -1,10 +1,12 @@
 import argparse
 import hashlib
+import io
 import json
 import os
 import struct
 import sys
 import time
+import zipfile
 
 import cv2
 import numpy as np
@@ -16,6 +18,9 @@ import vision
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), 'android', 'draft-data')
+PUBLISH = os.path.join(os.path.dirname(HERE), 'build', 'draft-data', 'v1')
+PUBLISHED = ('info.json', 'model.bin', 'heroes.json', 'pictures.json')
+MAX_ZIP = 8 * 1024 * 1024
 MODEL_FORMAT, INFO_FORMAT = 1, 1
 API = 'https://api.github.com/repos/CeciliaBot/E7Assets-Temp/git/'
 API_PAUSE = 2.0
@@ -35,6 +40,8 @@ USAGE = """Make the data files of the Android Draft Helper in android/draft-data
   python phone_export.py --offline    no network: keep the pictures.json that is already there (without one, everything
                                       else is written and the run ends with an error)
   python phone_export.py --check      write nothing: read the files back and compare them with the PC tool
+  python phone_export.py --publish    check like --check, then write latest.json and the data zip that phones download to
+                                      build/draft-data/v1/ (scripts/release/publish_draft_data.py puts them on GitHub)
   python phone_export.py --check-prefilter FOLDER
                                       write nothing: read every draft picture below FOLDER (such as logs/drafts of the PC
                                       tool) as the PC does and as the phone does, and count the different answers"""
@@ -282,6 +289,28 @@ def check(out, log):
         raise ExportError(f'{len(problems)} checks failed')
 
 
+def bundle(files):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name, data in files.items():
+            z.writestr(zipfile.ZipInfo(name), data, zipfile.ZIP_DEFLATED, 9)
+    return out.getvalue()
+
+
+def publish(out, to, log):
+    files = {name: read_bytes(os.path.join(out, name)) for name in PUBLISHED}
+    packed = bundle(files)
+    if len(packed) > MAX_ZIP:
+        raise ExportError(f'the zip is {len(packed)} bytes, and the app refuses more than {MAX_ZIP}')
+    digest = hashlib.sha256(packed).hexdigest()
+    name = f'data-{digest[:16]}.zip'
+    folder = Folder(to)
+    folder.write(name, packed)
+    folder.write_json('latest.json', {**json.loads(files['info.json']), 'file': name, 'size': len(packed), 'sha256': digest}, indent=1)
+    folder.remove_others()
+    log(f'{to}: latest.json and {name}, {len(packed)} bytes')
+
+
 def half_gray(patches):
     height, width = patches.shape[1] // 2, patches.shape[2] // 2
     return (patches @ GRAY)[:, :2 * height, :2 * width].reshape(len(patches), height, 2, width, 2).mean((2, 4))
@@ -374,6 +403,7 @@ def main():
     parser = argparse.ArgumentParser(usage=USAGE)
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--publish', action='store_true')
     parser.add_argument('--check-prefilter', metavar='FOLDER')
     parser.add_argument('--out', default=OUT)
     args = parser.parse_args()
@@ -381,8 +411,10 @@ def main():
     try:
         if args.check_prefilter:
             check_prefilter(args.check_prefilter, print)
-        elif args.check:
+        elif args.check or args.publish:
             check(args.out, print)
+            if args.publish:
+                publish(args.out, PUBLISH, print)
         else:
             export(args.out, args.offline, print)
     except ExportError as error:

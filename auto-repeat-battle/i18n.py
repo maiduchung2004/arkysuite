@@ -320,19 +320,30 @@ STRINGS = {
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
               'ảnh ngang, ±10 dọc trên màn rộng 960) thay vì luôn đúng một điểm.\n\n'
               'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
-    'title_energy_help': {'en': 'Buying Energy with Leif', 'vi': 'Mua Energy bằng Leif'},
-    'msg_energy_help': {
-        'en': 'When Start or Try again opens the Energy popup:\n\n'
-              '• Option off: the tool presses Cancel and stops.\n'
-              '• Option on: it buys 80 Energy with 1 Leif, but only when the Leif icon is in the left box, the '
-              'Skystone icon in the right box, and the Leif box is selected - checked again right before pressing '
-              'Buy. Anything else: Cancel and stop.\n\n'
-              'The tool never buys with Skystone. Max Leif empty = no limit.',
-        'vi': 'Khi bấm Start hoặc Try again mà thiếu Energy, game mở popup mua Energy:\n\n'
-              '• Tắt tuỳ chọn: tool bấm Cancel rồi dừng.\n'
-              '• Bật tuỳ chọn: mua 80 Energy bằng 1 Leif, chỉ khi icon Leif nằm ô trái, icon Skystone nằm ô phải và ô '
-              'Leif đang được chọn - kiểm tra lại ngay trước khi bấm Buy. Khác đi: bấm Cancel rồi dừng.\n\n'
-              'Tool không bao giờ mua bằng Skystone. Leif tối đa để trống = không giới hạn.'},
+    'msg_modes_help': {
+        'en': '• Repeat stage: plays the same stage again until the number of battles is reached.\n\n'
+              '• Story: skips Story dialogues and plays through the stages until the number of stages is reached.\n\n'
+              '• Battles to run / Stages to clear: blank = no limit.\n\n'
+              '• Auto always on: if AUTO is off in a battle, the tool turns it on.',
+        'vi': '• Lặp một bàn: đánh lại cùng một bàn cho đủ số trận.\n\n'
+              '• Cốt truyện: tự bỏ qua hội thoại Cốt truyện và tự đánh qua các bàn cho đủ số bàn.\n\n'
+              '• Số trận cần đánh / Số bàn cần qua: để trống = không giới hạn.\n\n'
+              '• Luôn bật AUTO: nếu AUTO trong trận đang tắt thì tool tự bật.'},
+    'msg_limits_help': {
+        'en': '• Buy Energy with Leif: when Energy runs out, buys 80 Energy with 1 Leif and goes on. It buys only when '
+              'the Leif icon is in the left box and the Skystone icon is in the right box; it selects the Leif box '
+              'first. Anything else, or with this option off: presses Cancel and stops. The tool never buys with '
+              'Skystone.\n\n'
+              '• Max Leif: how many Leif one run may use. Blank: no limit.\n\n'
+              '• Stop after (minutes): after this many minutes, finishes the current battle, then stops. Blank: no '
+              'limit.\n\n'
+              '• Max minutes per battle: a battle longer than this stops the tool.',
+        'vi': '• Mua năng lượng bằng Leif: thiếu Energy thì mua 80 Energy bằng 1 Leif rồi đánh tiếp. Chỉ mua khi icon '
+              'Leif nằm ô trái và icon Skystone nằm ô phải; tool tự chọn ô Leif trước khi mua. Khác đi, hoặc tắt tuỳ '
+              'chọn này: bấm Cancel rồi dừng. Tool không bao giờ mua bằng Skystone.\n\n'
+              '• Leif tối đa: số Leif được dùng trong một lượt chạy. Để trống: không giới hạn.\n\n'
+              '• Dừng sau (phút): hết số phút này thì đánh xong trận đang dở rồi dừng. Để trống: không giới hạn.\n\n'
+              '• Một trận tối đa (phút): trận lâu hơn số phút này thì dừng.'},
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},

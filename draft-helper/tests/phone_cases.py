@@ -226,7 +226,7 @@ def synthetic_frames(reader, pictures):
 def calib_pictures(reader, root):
     screen_reader, out = screens.ScreenReader(), []
     for folder, _, names in sorted(os.walk(root)):
-        for name in sorted(n for n in names if n.endswith('.png')):
+        for name in sorted(n for n in names if n.endswith('.png') and '_aside_' not in n):
             path = os.path.join(folder, name)
             canon = reader.canon(cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR))
             if canon is not None:
@@ -668,10 +668,13 @@ def expected_advice(adviser, d):
     return out
 
 
+UNKNOWN_HERO = 'c9999'
+
+
 class Boards:
     def __init__(self):
         self.adviser, self.rng, self.cases = advisor.Advisor(), np.random.default_rng(SEED), []
-        self.newcomers = sorted(set(self.adviser.info) - set(self.adviser.codes))
+        self.newcomers = sorted(set(self.adviser.info) - set(self.adviser.codes)) or [UNKNOWN_HERO]
         self.played = np.asarray(self.adviser.m['n_hero'][0], float)
 
     def draw(self, chance, gone, count=1):

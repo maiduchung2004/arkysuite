@@ -67,9 +67,9 @@ internal class DraftHeroesPage(private val a: AppCompatActivity) {
                 grid = null
             }
         })
-        DraftData.whenLoaded { assets ->
+        DraftData.whenLoaded(a) { data ->
             page.removeView(loading)
-            if (assets != null) fill(page, OwnedHeroes(assets.heroes))
+            if (data != null) fill(page, OwnedHeroes(data.assets.heroes))
         }
         return page
     }

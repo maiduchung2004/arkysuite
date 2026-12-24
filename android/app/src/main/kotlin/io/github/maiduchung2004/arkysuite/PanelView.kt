@@ -224,7 +224,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
             tv.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.maxLines = 1
             tv.isSingleLine = true
-            val ic = smallIcon(iconRes, 14f)
+            val ic = smallIcon(iconRes, TILE_ICON_DP)
             if (iconTint != null) ic.setColorFilter(color(iconTint))
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -241,18 +241,18 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
         val cRow1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         cRow1.addView(tile(color(R.color.panel_tile), R.drawable.ic_refresh, R.color.panel_text, resRef, R.color.panel_text, true), tileLp(false))
-        cRow1.addView(tile(color(R.color.panel_tile), R.drawable.ic_item_skystone, null, resSkySpent, R.color.panel_text, true), tileLp(true))
+        cRow1.addView(tile(color(R.color.panel_tile), GameIcon.SKYSTONE.res(ctx, TILE_ICON_DP), null, resSkySpent, R.color.panel_text, true), tileLp(true))
 
         val cRow2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
-        cRow2.addView(tile(color(R.color.panel_tile), R.drawable.ic_item_covenant, null, resCov, R.color.panel_text, true), tileLp(false))
-        val mysTile = tile(color(R.color.panel_tile), R.drawable.ic_item_mystic, null, resMys, R.color.panel_text, true)
+        cRow2.addView(tile(color(R.color.panel_tile), GameIcon.COVENANT.res(ctx, TILE_ICON_DP), null, resCov, R.color.panel_text, true), tileLp(false))
+        val mysTile = tile(color(R.color.panel_tile), GameIcon.MYSTIC.res(ctx, TILE_ICON_DP), null, resMys, R.color.panel_text, true)
         cRow2.addView(mysTile, tileLp(false))
-        resFpTile = tile(color(R.color.panel_tile), R.drawable.ic_item_friendship, null, resFp, R.color.panel_text, true)
+        resFpTile = tile(color(R.color.panel_tile), GameIcon.FRIENDSHIP.res(ctx, TILE_ICON_DP), null, resFp, R.color.panel_text, true)
         cRow2.addView(resFpTile, tileLp(true))
 
         val cRow3 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, gap, 0, 0) }
-        cRow3.addView(tile(color(R.color.panel_tile_dim), R.drawable.ic_item_gold, null, resGold, R.color.panel_text_dim, false), tileLp(false))
-        cRow3.addView(tile(color(R.color.panel_tile_dim), R.drawable.ic_item_skystone, null, resSkyBal, R.color.panel_text_dim, false), tileLp(true))
+        cRow3.addView(tile(color(R.color.panel_tile_dim), GameIcon.GOLD.res(ctx, TILE_ICON_DP), null, resGold, R.color.panel_text_dim, false), tileLp(false))
+        cRow3.addView(tile(color(R.color.panel_tile_dim), GameIcon.SKYSTONE.res(ctx, TILE_ICON_DP), null, resSkyBal, R.color.panel_text_dim, false), tileLp(true))
 
         countersBox.addView(cRow1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         countersBox.addView(cRow2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -338,7 +338,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
 
-    private fun smallIcon(resId: Int, sizeDp: Float = 13f): ImageView = ImageView(context).apply {
+    private fun smallIcon(resId: Int, sizeDp: Float = COMPACT_ICON_DP): ImageView = ImageView(context).apply {
         setImageResource(resId)
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(sizeDp)
@@ -368,7 +368,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         topRow.addView(compactDot)
         topRow.addView(compactRef)
         topRow.addView(View(ctx), LinearLayout.LayoutParams(dp(6f), 1, 1f))
-        topRow.addView(smallIcon(R.drawable.ic_item_skystone, 13f))
+        topRow.addView(smallIcon(GameIcon.SKYSTONE.res(ctx, COMPACT_ICON_DP)))
         topRow.addView(compactSky)
 
         val botRow = LinearLayout(ctx).apply {
@@ -382,12 +382,12 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactMys.setTextColor(color(R.color.panel_text_dim))
         compactMys.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         compactMys.setPadding(0, 0, dp(7f), 0)
-        compactFpIcon = smallIcon(R.drawable.ic_item_friendship, 13f)
+        compactFpIcon = smallIcon(GameIcon.FRIENDSHIP.res(ctx, COMPACT_ICON_DP))
         compactFp.setTextColor(color(R.color.panel_text_dim))
         compactFp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-        botRow.addView(smallIcon(R.drawable.ic_item_covenant, 13f))
+        botRow.addView(smallIcon(GameIcon.COVENANT.res(ctx, COMPACT_ICON_DP)))
         botRow.addView(compactCov)
-        botRow.addView(smallIcon(R.drawable.ic_item_mystic, 13f))
+        botRow.addView(smallIcon(GameIcon.MYSTIC.res(ctx, COMPACT_ICON_DP)))
         botRow.addView(compactMys)
         botRow.addView(compactFpIcon)
         botRow.addView(compactFp)
@@ -631,7 +631,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactPair.layoutParams = (compactPair.layoutParams as LinearLayout.LayoutParams).apply { width = w }
     }
 
-    private fun pairLine(first: String, second: String) = "$first · $second"
+    private fun pairLine(first: String, second: CharSequence): CharSequence = TextUtils.concat(first, " · ", second)
 
     fun fitBubble(maxPx: Int) {
         val size = minOf(dp(48f), maxPx).coerceAtLeast(1)
@@ -725,15 +725,22 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     }
 
     fun setBattleCounters(runs: String, leif: String) =
-        setPairCounters(context.getString(R.string.battle_tile_runs, runs), context.getString(R.string.battle_tile_leif, leif))
+        setPairCounters(context.getString(R.string.battle_tile_runs, runs),
+            leifCount(leif, TILE_ICON_DP), leifCount(leif, COMPACT_ICON_DP), context.getString(R.string.battle_tile_leif, leif))
+
+    private fun leifCount(leif: String, iconDp: Float) =
+        Ui.iconText(context, GameIcon.LEIF, leif, boxDp = iconDp, leadDp = 0f, gapDp = 3f)
 
     fun setLabyrinthCounters(battles: String, morale: String) =
         setPairCounters(context.getString(R.string.laby_tile_battles, battles), context.getString(R.string.laby_tile_morale, morale))
 
-    private fun setPairCounters(first: String, second: String) {
+    private fun setPairCounters(first: String, second: CharSequence, secondCompact: CharSequence = second,
+                                secondSpoken: String = second.toString()) {
         pairFirst.text = first
         pairSecond.text = second
-        compactPairLine.text = pairLine(first, second)
+        pairSecond.contentDescription = secondSpoken
+        compactPairLine.text = pairLine(first, secondCompact)
+        compactPairLine.contentDescription = pairLine(first, secondSpoken)
         pairBox.visibility = VISIBLE
         planRow.visibility = GONE
     }
@@ -792,7 +799,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     fun setPlan(items: List<Item>, capText: String?) {
         planIcons.removeAllViews()
         for (it in items) {
-            planIcons.addView(smallIcon(Ui.itemIconRes(it), 16f).apply {
+            planIcons.addView(smallIcon(Ui.itemIcon(it).res(context, 16f), 16f).apply {
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(4f)
             })
         }
@@ -821,6 +828,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private companion object {
         const val RIPPLE = 0x40FFFFFF
         const val CLOSE_TOUCH_DP = 44f
+        const val TILE_ICON_DP = 14f
+        const val COMPACT_ICON_DP = 13f
         const val WIDE_BATTLES = "99"
         const val WIDE_MORALE = "-50"
     }

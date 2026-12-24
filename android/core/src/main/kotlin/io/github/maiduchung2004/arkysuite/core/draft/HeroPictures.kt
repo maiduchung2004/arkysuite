@@ -224,7 +224,7 @@ class HeroPictures(
         const val GONE_AFTER = 20
         const val LONGEST_WAIT_MS = 24L * 60L * 60L * 1000L
         private const val TRIES_WITHOUT_ANSWER = 2
-        private val LIMIT_STATUSES = setOf(403, 429)
+        internal val LIMIT_STATUSES = setOf(403, 429)
         private val REMOVED_STATUSES = setOf(404, 410, 451)
         private val SECONDS = Regex("\\d{1,18}")
 

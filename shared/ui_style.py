@@ -555,6 +555,7 @@ class Skin:
     BUTTONS = ('', 'Accent.', 'Danger.')
     PILLS = ('muted', 'accent', 'ok', 'warn', 'bad')
     SWITCH_FRAMES = 4
+    ITEM_ICON_SIZES = (16, 20, 24, 32, 40, 48)
 
     def __init__(self, root, style):
         self.root, self.style = root, style
@@ -563,6 +564,7 @@ class Skin:
         self.colors = None
         self.created = False
         self._drawn = {}
+        self._item_icons = {}
         track_keyboard_focus(root)
 
     def px(self, n):
@@ -587,6 +589,27 @@ class Skin:
     def bar_image(self, kind):
         """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
+
+    def item_icon(self, assets, name, size, gap=0, box=None, lead=0):
+        """Icon tài nguyên (<assets>/ui) ở cỡ làm sẵn gần nhất với `size` theo độ phóng màn hình, thêm `gap` điểm ảnh trong
+        suốt bên phải (khoảng cách tới chữ) và `lead` bên trái. `box`: đặt icon giữa một ô rộng cố định (để các dòng
+        chữ đứng sau icon thẳng hàng dù icon rộng hẹp khác nhau). Thiếu file thì trả về '' (giao diện vẫn chạy, chỉ
+        không có icon)."""
+        key = (assets, name, size, gap, box, lead)
+        if key not in self._item_icons:
+            px = min(self.ITEM_ICON_SIZES, key=lambda n: abs(n - size * self.scale))
+            try:
+                img = tk.PhotoImage(master=self.root, file=os.path.join(assets, 'ui', f'{name}_{px}.png'))
+                if gap or box or lead:
+                    width = max(img.width(), round(box * px / size)) if box else img.width()
+                    left = round(lead * self.scale)
+                    padded = tk.PhotoImage(master=self.root, width=left + width + round(gap * self.scale), height=img.height())
+                    padded.tk.call(padded, 'copy', img, '-to', left + (width - img.width()) // 2, 0)
+                    img = padded
+            except tk.TclError:
+                img = ''
+            self._item_icons[key] = img
+        return self._item_icons[key]
 
     def _put_data(self, name, data):
         self._drawing[name] = data

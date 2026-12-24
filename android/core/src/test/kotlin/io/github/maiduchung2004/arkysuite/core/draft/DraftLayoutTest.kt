@@ -7,7 +7,6 @@ import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import kotlin.math.roundToInt
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DraftLayoutTest {
@@ -106,11 +105,13 @@ class DraftLayoutTest {
         }
     }
 
-    @Test fun aDraggedBubbleGoesBackFromAReadBox() {
+    @Test fun whatIsReadInPixelsHoldsEveryReadBox() {
         val geometry = geometry(1200, 1080, sideBar = 83)
-        assertTrue(DraftLayout.coversReadBox(IntRect(83 + 60, 400, 144, 144), geometry))
-        assertTrue(DraftLayout.coversReadBox(IntRect(83 + 960, 10, 144, 144), geometry))
-        assertFalse(DraftLayout.coversReadBox(IntRect(83 + 700, 750, 144, 144), geometry))
-        assertFalse(DraftLayout.coversReadBox(DraftLayout.zonePixels(PanelZone.BUBBLE, geometry, 144), geometry))
+        for (zone in PanelZone.entries) {
+            assertTrue(zone.keepsClearOf.containsAll(zone.staysOffWhenMoved), "$zone")
+            val boxes = DraftLayout.forWidth(1200).readBoxes.filter { it.group in zone.staysOffWhenMoved }
+            val pixels = DraftLayout.readPixels(zone.staysOffWhenMoved, geometry)
+            assertEquals(boxes.map { IntRect(83 + it.rect.x0 * 2, it.rect.y0 * 2, (it.rect.x1 - it.rect.x0) * 2, (it.rect.y1 - it.rect.y0) * 2) }, pixels, "$zone")
+        }
     }
 }

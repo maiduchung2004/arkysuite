@@ -53,7 +53,7 @@ def switch_checks(a):
     results.append(('App.slide_switch cũ đã bỏ (dùng ui_style.slide_switch)', old is None, repr(old)))
     styles = {key: str(w.cget('style')) for w, key, _ in a._texts if w.winfo_class() == 'TCheckbutton'}
     want = {'opt_tracker': 'Switch.TCheckbutton', 'opt_auto_always_on': 'TCheckbutton',
-            'opt_buy_energy': 'TCheckbutton', 'auto_restore': 'TCheckbutton', 'opt_tap_delay': 'TCheckbutton',
+            'opt_buy_energy': 'Icon.TCheckbutton', 'auto_restore': 'TCheckbutton', 'opt_tap_delay': 'TCheckbutton',
             'opt_tap_offset': 'TCheckbutton'}
     results.append(('chỉ "Thanh theo dõi nhỏ khi chạy" là công tắc; tuỳ chọn khi bấm Bắt đầu là ô tích',
                     styles == want, str(styles)))

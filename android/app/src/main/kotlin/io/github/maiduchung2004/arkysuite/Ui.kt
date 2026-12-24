@@ -16,12 +16,15 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -29,6 +32,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isGone
+import androidx.core.view.updatePaddingRelative
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
@@ -41,6 +45,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Item
 import io.github.maiduchung2004.arkysuite.core.ui.Palette
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 object Ui {
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
@@ -164,6 +169,17 @@ object Ui {
         return b
     }
 
+    fun headingButton(ctx: Context, text: CharSequence, onClick: () -> Unit): MaterialButton = button(ctx, text, outlined = true, onClick).apply {
+        strokeWidth = 0
+        minHeight = dp(ctx, 48f)
+        alignEnd(this)
+    }
+
+    fun alignEnd(button: MaterialButton) {
+        button.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        button.updatePaddingRelative(end = dp(button.context, ICON_INSET_DP))
+    }
+
     fun ripple(v: View) {
         val tv = TypedValue()
         if (v.context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
@@ -207,7 +223,7 @@ object Ui {
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
         circleRipple(this)
-        val pad = dp(ctx, 13f)
+        val pad = dp(ctx, ICON_INSET_DP)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
         isClickable = true
@@ -296,6 +312,11 @@ object Ui {
             typeface = Typeface.DEFAULT
             letterSpacing = 0f
             setPaddingRelative(dp(ctx, 12f), paddingTop, dp(ctx, 12f), paddingBottom)
+            setIconResource(chevron(open = false))
+            iconTint = ColorStateList.valueOf(chevronTint(ctx))
+            iconSize = dp(ctx, 18f)
+            iconPadding = dp(ctx, 8f)
+            iconGravity = MaterialButton.ICON_GRAVITY_END
         }
 
     private fun styleFieldShape(b: MaterialButton) {
@@ -363,6 +384,7 @@ object Ui {
     const val TEXT_INSET_DP = 20f
 
     const val END_CELL_DP = 48f
+    private const val ICON_INSET_DP = 13f
 
     fun endIcon(ctx: Context, d: Drawable, heightDp: Float = 24f) = ImageView(ctx).apply {
         setImageDrawable(d)
@@ -426,6 +448,7 @@ object Ui {
         is MaterialButton -> v.takeIf { textLike(it) }
         is android.widget.Button -> null
         is TextView -> v.takeIf { it.background == null }
+        is FrameLayout -> v.getChildAt(0)?.let { edgeText(it) }
         is ViewGroup -> if (hasControl(v)) null else firstText(v)
         else -> null
     }
@@ -517,10 +540,27 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 1f))
     }
 
-    fun itemIconRes(item: Item): Int = when (item) {
-        Item.COVENANT -> R.drawable.ic_item_covenant
-        Item.MYSTIC -> R.drawable.ic_item_mystic
-        Item.FRIENDSHIP -> R.drawable.ic_item_friendship
+    fun iconText(ctx: Context, icon: GameIcon, text: String, boxDp: Float = 24f, leadDp: Float = 8f, gapDp: Float = 4f): CharSequence =
+        iconText(ctx, ContextCompat.getDrawable(ctx, icon.res(ctx, boxDp)), text, boxDp, leadDp, gapDp)
+
+    fun taskText(ctx: Context, iconRes: Int, text: String): CharSequence =
+        iconText(ctx, ContextCompat.getDrawable(ctx, iconRes)?.mutate()?.apply { setTint(color(ctx, R.color.arky_primary)) },
+            text, boxDp = 20f, leadDp = 4f, gapDp = 6f)
+
+    private fun iconText(ctx: Context, icon: Drawable?, text: String, boxDp: Float, leadDp: Float, gapDp: Float): CharSequence {
+        val d = icon?.mutate() ?: return text
+        val box = dp(ctx, boxDp)
+        val scale = box.toFloat() / maxOf(d.intrinsicWidth, d.intrinsicHeight, 1)
+        d.setBounds(0, 0, (d.intrinsicWidth * scale).roundToInt(), (d.intrinsicHeight * scale).roundToInt())
+        return SpannableStringBuilder("\uFFFC").append(text).apply {
+            setSpan(CenteredIconSpan(d, box, dp(ctx, leadDp), dp(ctx, gapDp)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    fun itemIcon(item: Item): GameIcon = when (item) {
+        Item.COVENANT -> GameIcon.COVENANT
+        Item.MYSTIC -> GameIcon.MYSTIC
+        Item.FRIENDSHIP -> GameIcon.FRIENDSHIP
     }
 
     fun matchWrap(topMargin: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

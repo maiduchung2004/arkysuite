@@ -27,7 +27,7 @@ from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from arb import (BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
+from arb import (ASSETS, BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA
@@ -163,7 +163,8 @@ class App:
         self.source_var, self.win_label = self.emu.source_var, self.emu.win_label
         self.device_box, self.adb_var = self.emu.device_box, self.emu.adb_var
 
-        _, sec = self.section(left, 'sec_modes')
+        head, sec = self.section(left, 'sec_modes')
+        self.help_button(head, 'sec_modes', 'msg_modes_help')
         sec.columnconfigure(0, weight=1)
         track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
         track.grid(row=0, column=0, columnspan=2, sticky='ew', pady=(0, px(4)))
@@ -182,12 +183,13 @@ class App:
         auto_cell.grid(row=2, column=0, columnspan=2, sticky='w')
         self.add_check(auto_cell, 'opt_auto_always_on', 'auto_always_on')
 
-        _, sec = self.section(left, 'sec_limits')
+        head, sec = self.section(left, 'sec_limits')
+        self.help_button(head, 'sec_limits', 'msg_limits_help')
         sec.columnconfigure(0, weight=1)
         buy_cell = ttk.Frame(sec, style='CardInner.TFrame')
         buy_cell.grid(row=0, column=0, columnspan=2, sticky='w')
         self.buy_var = self.add_check(buy_cell, 'opt_buy_energy', 'buy_energy_with_leif', command=self.update_leif_row,
-                                      info=('title_energy_help', 'msg_energy_help'))
+                                      image=self.skin.item_icon(ASSETS, 'leif', 16, box=19, lead=4))
         self.leif_var, self.leif_entry = self.number_row(sec, 'lbl_max_leif', self.cfg.max_leif or '', 1,
                                                          no_limit=True, off=lambda: not self.buy_var.get())
         self.leif_label = sec.grid_slaves(row=1, column=0)[0]
@@ -246,7 +248,8 @@ class App:
             cards.columnconfigure(i, weight=1, uniform='card')
             self.card_titles[key] = self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key)
             self.card_titles[key].pack(anchor='w')
-            self.card_values[key] = ttk.Label(card)
+            icon = self.skin.item_icon(ASSETS, 'leif', 24, gap=BTN_GAP) if key == 'leif' else ''
+            self.card_values[key] = ttk.Label(card, image=icon, compound='left')
             show_value(self.card_values[key], NO_DATA)
             self.card_values[key].pack(anchor='w')
         self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
@@ -340,7 +343,6 @@ class App:
         return head, content
 
     def help_button(self, parent, title, message):
-        """Nút ⓘ (ui_style.info_button) ngay sau một tuỳ chọn: bấm để xem giải thích."""
         info_button(parent, self.skin, lambda: messagebox.showinfo(t(title), t(message), parent=self.root),
                     i18n.get_language).pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
 
@@ -365,26 +367,21 @@ class App:
                                                                    padx=(0, self.skin.px(BTN_GAP)), pady=1)
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit, off=off)
 
-    def add_check(self, parent, key, attr, command=None, pady=0, info=None, var=None):
+    def add_check(self, parent, key, attr, command=None, pady=0, var=None, image=''):
         """Ô tích gắn với self.cfg.<attr> cho tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu (UX.md §1): tích là lưu ngay,
-        khoá khi đang chạy; `info`: (tiêu đề, nội dung) của nút ⓘ đặt ngay sau. Trả về biến."""
-        return self._option(parent, key, attr, 'TCheckbutton', True, command, pady, info, var)
+        khoá khi đang chạy. Trả về biến."""
+        style = 'Icon.TCheckbutton' if image else 'TCheckbutton'
+        return self._option(parent, key, attr, style, True, command, pady, var, image)
 
     def add_switch(self, parent, key, attr, pady=0):
         """Công tắc gạt (có tác dụng ngay, kể cả khi đang chạy) gắn với self.cfg.<attr>: bật / tắt là lưu ngay."""
-        return self._option(parent, key, attr, 'Switch.TCheckbutton', False, None, pady, None, None)
+        return self._option(parent, key, attr, 'Switch.TCheckbutton', False, None, pady, None)
 
-    def _option(self, parent, key, attr, style, lock, command, pady, info, var):
+    def _option(self, parent, key, attr, style, lock, command, pady, var, image=''):
         var = var if var is not None else tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         pady = self.skin.px(pady) if pady else 0
-        if info:
-            row = ttk.Frame(parent, style='CardInner.TFrame')
-            row.pack(anchor='w', pady=(pady, 0))
-            parent, pady = row, 0
-        check = self._tr(ttk.Checkbutton(parent, variable=var, style=style), key)
-        check.pack(side='left' if info else 'top', anchor='w', pady=(pady, 0))
-        if info:
-            self.help_button(parent, *info)
+        check = self._tr(ttk.Checkbutton(parent, variable=var, style=style, image=image, compound='left'), key)
+        check.pack(anchor='w', pady=(pady, 0))
 
         def changed(*_):
             setattr(self.cfg, attr, bool(var.get()))
@@ -556,6 +553,7 @@ class App:
             s.configure(f'Big.{kind}.TButton', padding=(5, 4), font=font(FONT_STRONG))
         s.configure('Big.TButton', padding=(5, 4), font=font(FONT_BODY))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
+        s.configure('Icon.TCheckbutton', padding=(0, 1))
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
@@ -785,7 +783,7 @@ class App:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
             runs_lbl = t('card_stages' if bot.cfg.mode == 'story' else 'card_runs')
             self.tr_runs.config(text=f'{runs_lbl} {runs} / {total_text}')
-            self.tr_leif.config(text=f'Leif {bot.leif_used}')
+            self.tr_leif.config(text=str(bot.leif_used))
             self.tr_time.config(text=duration(self.elapsed))
 
     def show_tracker(self):
@@ -804,7 +802,8 @@ class App:
         self.tr_status.pack(side='left', padx=(0, px(BTN_GAP)))
         self.tr_runs = ttk.Label(frame, text='')
         self.tr_runs.pack(side='left', padx=(0, px(CARD_GAP)))
-        self.tr_leif = ttk.Label(frame, text='', style='Muted.TLabel')
+        self.tr_leif = ttk.Label(frame, text='', style='Muted.TLabel', compound='left',
+                                 image=self.skin.item_icon(ASSETS, 'leif', 16, gap=1))
         self.tr_leif.pack(side='left', padx=(0, px(CARD_GAP)))
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')
         self.tr_time.pack(side='left', padx=(0, px(CARD_GAP)))

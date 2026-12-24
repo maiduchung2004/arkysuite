@@ -4,9 +4,12 @@ import android.app.Activity
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import io.github.maiduchung2004.arkysuite.core.draft.HeroPictureCard
@@ -23,13 +26,25 @@ internal class DraftPicturesCard(private val a: Activity) {
         visibility = View.GONE
     }
     private val buttons = Ui.row(a).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+    private val complete = ImageView(a).apply {
+        setImageDrawable(Ui.okDisc(a, COMPLETE_DP))
+        contentDescription = a.getString(R.string.draft_pics_complete)
+    }
+    private val check = Ui.iconBtn(a, R.drawable.ic_refresh, a.getString(R.string.draft_pics_check), R.color.arky_primary) { checkHeroPictures(a) }
+        .apply { tooltipText = contentDescription }
+    private val state = LinearLayout(a)
     private var shown: HeroPictureCard? = null
 
     val view: View = Ui.card(a).apply {
-        addView(Ui.sectionRow(a, a.getString(R.string.draft_card_pictures)))
-        addView(lines, Ui.matchWrap())
+        addView(Ui.sectionRow(a, a.getString(R.string.draft_card_pictures)).apply {
+            setPadding(0, 0, 0, 0)
+            minimumHeight = Ui.dp(a, 48f)
+            addView(complete, LinearLayout.LayoutParams(Ui.dp(a, COMPLETE_DP), Ui.dp(a, COMPLETE_DP)).apply { marginStart = Ui.dp(a, 8f) })
+            addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(check)
+        })
+        addView(state, Ui.matchWrap())
         addView(bar, Ui.matchWrap(Ui.dp(a, 8f)))
-        addView(buttons, Ui.matchWrap(Ui.dp(a, 8f)))
     }
 
     fun refresh() {
@@ -45,7 +60,26 @@ internal class DraftPicturesCard(private val a: Activity) {
             bar.max = progress.total
             bar.setProgressCompat(progress.have, false)
         }
-        if (card.buttons != before?.buttons) showButtons(card.buttons)
+        if (card.buttons != before?.buttons || card.isComplete != before.isComplete) {
+            showButtons(card.buttons)
+            placeButtons(card.isComplete)
+        }
+        complete.visibility = if (card.isComplete) View.VISIBLE else View.GONE
+        check.visibility = if (card.check == null) View.INVISIBLE else View.VISIBLE
+        check.isEnabled = card.check?.enabled == true
+        Ui.dim(check.isEnabled, check)
+    }
+
+    private fun placeButtons(besideTheText: Boolean) {
+        state.removeAllViews()
+        state.orientation = if (besideTheText) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        state.gravity = Gravity.CENTER_VERTICAL
+        state.addView(lines, if (besideTheText) Ui.weight() else Ui.matchWrap())
+        if (besideTheText) buttons.children.filterIsInstance<MaterialButton>().forEach {
+            Ui.alignEnd(it)
+        }
+        state.addView(buttons, if (besideTheText) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            else Ui.matchWrap(Ui.dp(a, 8f)))
     }
 
     private fun showLines(wanted: List<PictureLine>) {
@@ -76,15 +110,20 @@ internal class DraftPicturesCard(private val a: Activity) {
             setTextColor(Ui.color(a, R.color.err_red))
             strokeWidth = 0
         }
+        PictureAction.CHECK -> error("the check button is in the heading")
     }.apply {
         minHeight = Ui.dp(a, 48f)
         isEnabled = button.enabled
         Ui.dim(button.enabled, this)
     }
+
+    private companion object {
+        const val COMPLETE_DP = 20f
+    }
 }
 
 internal fun heroPictureText(a: Activity, line: PictureLine): String = when (line) {
-    PictureLine.Checking -> a.getString(R.string.draft_loading)
+    PictureLine.Checking -> a.getString(R.string.draft_pics_checking)
     PictureLine.NotDownloaded -> a.getString(R.string.draft_pics_none)
     is PictureLine.ToDownload -> a.getString(R.string.draft_pics_to_download, line.files, NumFmt.megabytes(line.bytes))
     is PictureLine.Downloading -> a.getString(R.string.draft_pics_progress, line.have, line.total)
@@ -100,6 +139,12 @@ internal fun heroPictureText(a: Activity, line: PictureLine): String = when (lin
 
 internal fun downloadHeroPictures(a: Activity) {
     if (DraftPictureStore.isAllowed(a)) DraftPictureStore.download(a) else askForHeroPictures(a)
+}
+
+private fun checkHeroPictures(a: Activity) = DraftPictureStore.checkAgain(a) { stock ->
+    val missing = stock.total - stock.present.size
+    val answer = if (missing == 0) a.getString(R.string.draft_pics_checked, stock.total) else a.getString(R.string.draft_pics_checked_missing, missing)
+    Toast.makeText(a, answer, Toast.LENGTH_SHORT).show()
 }
 
 internal fun askForHeroPictures(a: Activity) {

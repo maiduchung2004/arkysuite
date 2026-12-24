@@ -183,7 +183,7 @@ class DraftSession(
                 DraftPrefs.load(service).let { "settings rank=${it.myGrade} opponent=${it.oppGrade} rule=${it.rule} heroes=${it.owned.size}" },
         )
         DraftEnds.requireReadable(ScreenSize(capture.gameW, capture.gameH))
-        val assets = DraftData.assets
+        val assets = DraftData.load(service).assets
         val templates = templates(log)
         val reader = DraftVision(templates, assets)
         continueOrStop()
@@ -385,10 +385,6 @@ class DraftSession(
 
     override fun onClose() = act { closeCard() }
 
-    override fun onOutsideTouch() {
-        if (shown.page != null) act { closeCard() }
-    }
-
     override fun onCorrect() = act { openBoard() }
 
     override fun onBack() = act { back() }
@@ -422,6 +418,7 @@ class DraftSession(
     }
 
     override fun onPanelLayout() {
+        main.post(::fitPlace)
         main.removeCallbacks(noteWhereThePanelIs)
         main.post(noteWhereThePanelIs)
     }
@@ -474,8 +471,7 @@ class DraftSession(
         WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.START
@@ -485,6 +481,12 @@ class DraftSession(
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         title = service.getString(R.string.app_name)
+    }
+
+    private fun fitPlace() {
+        val view = panel ?: return
+        if (shown.page != null) placer.shownHeight(view.height)
+        movePanel()
     }
 
     private fun movePanel() {

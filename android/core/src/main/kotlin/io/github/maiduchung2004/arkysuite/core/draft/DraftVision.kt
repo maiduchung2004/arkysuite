@@ -6,7 +6,6 @@ import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import java.math.BigDecimal
 import java.math.RoundingMode
-import kotlin.math.abs
 
 class DraftVision(templates: DraftTemplates, assets: DraftAssets, firstStep: Boolean = true) : DraftReader {
     private val matchers = TemplateKind.entries.associateWith { DraftMatcher(templates[it], firstStep) }
@@ -22,7 +21,7 @@ class DraftVision(templates: DraftTemplates, assets: DraftAssets, firstStep: Boo
             val matches = Ncc.matchMap(seen, label, whole)
             if (matches.data.isEmpty()) continue
             val (score, x) = Ncc.argmax(matches)
-            if (score > best.score) best = LabelReading(stage, score.toDouble(), abs(x + (label.width - seen.width) / 2.0))
+            if (score > best.score) best = LabelReading(stage, score.toDouble(), x + (label.width - seen.width) / 2.0)
         }
         return if (best.score >= LABEL_MIN) best else best.copy(stage = null)
     }

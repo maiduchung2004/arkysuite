@@ -79,31 +79,56 @@ def crop(img, x0, y0, x1, y1):
 
 UI_ICONS = {'covenant': 'covenant_bookmark.png', 'mystic': 'mystic_medal.png', 'friendship': 'friendship_point.png',
             'skystone': 'skystone.png', 'gold': 'gold.png'}
-UI_SIZES = (16, 20, 24, 28, 32, 40, 48)
+ARB_UI_ICONS = {'leif': 'leif.png'}
+ARB_ASSETS = os.path.join(os.path.dirname(ROOT), 'auto-repeat-battle', 'assets')
+UI_SIZES = (16, 20, 24, 32, 40, 48)
+PHONE_SIZES = (32, 40, 48, 60, 72)
+PHONE_ICONS = os.path.join(os.path.dirname(ROOT), 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')
 
 
-def build_ui_icons():
+def ui_icon(src):
+    img = cv2.imdecode(np.fromfile(os.path.join(CALIB, 'ui_icons', src), dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    if img is None or img.ndim != 3 or img.shape[2] != 4:
+        raise ValueError(f'{src}: cần ảnh PNG có nền trong suốt')
+    ys, xs = np.nonzero(img[:, :, 3] > 8)
+    premul = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+    premul[:, :, :3] *= premul[:, :, 3:] / 255
+    return premul
+
+
+def save_ui_icon(premul, height, path):
+    h, w = premul.shape[:2]
+    small = cv2.resize(premul, (max(1, round(w * height / h)), height), interpolation=cv2.INTER_AREA)
+    alpha = small[:, :, 3:]
+    small[:, :, :3] = np.where(alpha > 0, small[:, :, :3] * 255 / np.maximum(alpha, 1e-6), 0)
+    cv2.imencode('.png', np.clip(small, 0, 255).astype(np.uint8))[1].tofile(path)
+
+
+def build_ui_icons(icons=UI_ICONS, assets=None):
     """Icon tài nguyên cho giao diện (calib/ui_icons, PNG nền trong suốt): cắt sát phần có hình, thu nhỏ sẵn ra
     assets/ui/<tên>_<cỡ>.png (cao đúng <cỡ>, rộng theo tỉ lệ: không đệm khoảng trong suốt hai bên, nên chữ đứng sau icon
     luôn cách đều) để giao diện khỏi phải xử lý ảnh lúc chạy."""
-    out = os.path.join(ASSETS, 'ui')
+    out = os.path.join(assets or ASSETS, 'ui')
     os.makedirs(out, exist_ok=True)
-    for name, src in UI_ICONS.items():
-        img = cv2.imdecode(np.fromfile(os.path.join(CALIB, 'ui_icons', src), dtype=np.uint8), cv2.IMREAD_UNCHANGED)
-        if img is None or img.ndim != 3 or img.shape[2] != 4:
-            raise ValueError(f'{src}: cần ảnh PNG có nền trong suốt')
-        ys, xs = np.nonzero(img[:, :, 3] > 8)
-        img = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-        h, w = img.shape[:2]
-        premul = img.astype(np.float32)
-        premul[:, :, :3] *= premul[:, :, 3:] / 255
+    for name, src in icons.items():
+        premul = ui_icon(src)
         for size in UI_SIZES:
-            small = cv2.resize(premul, (max(1, round(w * size / h)), size), interpolation=cv2.INTER_AREA)
-            alpha = small[:, :, 3:]
-            small[:, :, :3] = np.where(alpha > 0, small[:, :, :3] * 255 / np.maximum(alpha, 1e-6), 0)
-            cv2.imencode('.png', np.clip(small, 0, 255).astype(np.uint8))[1].tofile(
-                os.path.join(out, f'{name}_{size}.png'))
+            save_ui_icon(premul, size, os.path.join(out, f'{name}_{size}.png'))
         print('saved ui icon', name, UI_SIZES)
+
+
+def build_phone_icons(folder=PHONE_ICONS):
+    for name, src in {**UI_ICONS, **ARB_UI_ICONS}.items():
+        premul = ui_icon(src)
+        for size in PHONE_SIZES:
+            save_ui_icon(premul, size, os.path.join(folder, f'ic_item_{name}_{size}.png'))
+    print('saved phone icons', PHONE_SIZES)
+
+
+def build_all_ui_icons():
+    build_ui_icons()
+    build_ui_icons(ARB_UI_ICONS, ARB_ASSETS)
+    build_phone_icons()
 
 
 def main():
@@ -198,4 +223,4 @@ def build_glyph_assets():
 
 if __name__ == '__main__':
     import sys
-    {'ui': build_ui_icons, 'glyphs': build_glyph_assets}.get(' '.join(sys.argv[1:]), main)()
+    {'ui': build_all_ui_icons, 'glyphs': build_glyph_assets}.get(' '.join(sys.argv[1:]), main)()

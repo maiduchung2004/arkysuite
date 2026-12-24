@@ -19,11 +19,9 @@ class ReportScreenTest {
     private val spec = mapOf(
         "tab_report_problem" to ("Report a problem" to "Báo lỗi"),
         "tab_send_feedback" to ("Send feedback" to "Góp ý"),
-        "label_summary" to ("Summary" to "Tóm tắt"),
+        "label_summary" to ("Summary (required)" to "Tóm tắt (bắt buộc)"),
         "label_what_happened" to ("What happened? (optional)" to "Chuyện gì đã xảy ra? (không bắt buộc)"),
-        "hint_what_you_were_doing" to ("What you were doing, and what the tool did differently than expected" to
-            "Bạn đang làm gì, tool làm gì khác với mong đợi"),
-        "label_your_feedback" to ("Your feedback" to "Góp ý của bạn"),
+        "label_your_feedback" to ("Your feedback (required)" to "Góp ý của bạn (bắt buộc)"),
         "opt_attach_report_file" to ("Attach the report file" to "Gửi kèm file báo lỗi"),
         "opt_add_game_screenshots" to ("Add game screenshots" to "Kèm ảnh chụp game"),
         "note_screen_when_stopped" to ("The screen when the tool stopped. Pictures sent: %1\$d." to
@@ -33,7 +31,7 @@ class ReportScreenTest {
             "Màn hình lúc tool dừng. Chạm để xem lớn"),
         "opt_dont_ask_today" to ("Don\\'t ask again today" to "Không hỏi lại trong hôm nay"),
         "btn_report_problem" to ("Report" to "Báo lỗi"),
-        "label_email_for_reply" to ("Email for a reply (optional)" to "Email để tác giả trả lời (không bắt buộc)"),
+        "label_email_for_reply" to ("Email for a reply (optional)" to "Email nhận trả lời (không bắt buộc)"),
         "note_only_developer_reads_details" to ("Only the developer reads it; it is not public. The version and device " +
             "info are sent with it, no need to write them." to
             "Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi."),

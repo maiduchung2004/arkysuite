@@ -1,11 +1,14 @@
 package io.github.maiduchung2004.arkysuite.core.draft
 
+import io.github.maiduchung2004.arkysuite.core.draft.PictureAction.CHECK
 import io.github.maiduchung2004.arkysuite.core.draft.PictureAction.DELETE
 import io.github.maiduchung2004.arkysuite.core.draft.PictureAction.DOWNLOAD
 import io.github.maiduchung2004.arkysuite.core.draft.PictureAction.RETRY
 import io.github.maiduchung2004.arkysuite.core.draft.PictureAction.STOP
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Test
 
 class HeroPictureCardTest {
@@ -21,10 +24,18 @@ class HeroPictureCardTest {
     ) = HeroPictureCard.of(PictureWork(stock, null, end, mustWait, panelIsOpen))
 
     private fun expect(card: HeroPictureCard, lines: List<PictureLine>, vararg buttons: PictureButton) {
-        assertEquals(HeroPictureCard(lines, buttons.toList()), card)
+        assertEquals(lines to buttons.toList(), card.lines to card.buttons)
     }
 
     @Test fun nothingCanBePressedBeforeTheFirstCheck() = expect(card(null), listOf(PictureLine.Checking))
+
+    @Test fun matchDataCanChangeOnlyWhileNothingUsesThePictures() {
+        val idle = PictureWork(half)
+        assertTrue(idle.isIdle)
+        for (busy in listOf(PictureWork(), idle.copy(progress = PictureProgress(1, 4)), idle.copy(checkingAgain = true), idle.copy(panelIsOpen = true))) {
+            assertFalse(busy.isIdle, "$busy")
+        }
+    }
 
     @Test fun offersTheDownloadWithItsSize() =
         expect(card(none), listOf(PictureLine.NotDownloaded, PictureLine.ToDownload(4, 400)), PictureButton(DOWNLOAD))
@@ -81,6 +92,27 @@ class HeroPictureCardTest {
             card(stock(all), panelIsOpen = true), listOf(PictureLine.Ready(4, 400), PictureLine.PanelIsOpen), PictureButton(DELETE, enabled = false),
         )
         expect(card(none, panelIsOpen = true), listOf(PictureLine.NotDownloaded, PictureLine.ToDownload(4, 400)), PictureButton(DOWNLOAD))
+    }
+
+    @Test fun onlyAFullSetIsMarkedComplete() {
+        val gap = stock(all - "c1002_l.png", setOf("c1002_l.png"))
+        assertTrue(card(stock(all)).isComplete)
+        assertTrue(card(stock(all), panelIsOpen = true).isComplete)
+        for (other in listOf(null, none, half, gap)) assertFalse(card(other).isComplete)
+        assertFalse(HeroPictureCard.of(PictureWork(stock(all), checkingAgain = true)).isComplete)
+        assertFalse(HeroPictureCard.of(PictureWork(half, PictureProgress(2, 4))).isComplete)
+    }
+
+    @Test fun picturesOnThePhoneCanBeCheckedAgain() {
+        for (known in listOf(half, stock(all))) {
+            assertEquals(PictureButton(CHECK), card(known).check)
+            assertEquals(PictureButton(CHECK, enabled = false), card(known, panelIsOpen = true).check)
+            val checking = HeroPictureCard.of(PictureWork(known, checkingAgain = true))
+            expect(checking, listOf(PictureLine.Checking))
+            assertEquals(PictureButton(CHECK, enabled = false), checking.check)
+        }
+        for (known in listOf(null, none)) assertNull(card(known).check)
+        assertNull(HeroPictureCard.of(PictureWork(half, PictureProgress(2, 4))).check)
     }
 
     @Test fun theStartChecksComeInTheOrderOfTheSpec() {

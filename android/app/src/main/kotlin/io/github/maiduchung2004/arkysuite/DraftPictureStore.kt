@@ -12,7 +12,6 @@ import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.draft.DiskHeroPictureFolder
 import io.github.maiduchung2004.arkysuite.core.draft.DownloadEnd
 import io.github.maiduchung2004.arkysuite.core.draft.DownloadStop
-import io.github.maiduchung2004.arkysuite.core.draft.DraftAssets
 import io.github.maiduchung2004.arkysuite.core.draft.HeroPictureList
 import io.github.maiduchung2004.arkysuite.core.draft.HeroPictureStock
 import io.github.maiduchung2004.arkysuite.core.draft.HeroPictures
@@ -45,7 +44,7 @@ object DraftPictureStore {
 
     @get:MainThread
     val work: PictureWork
-        get() = PictureWork(stock, progress, end, SystemClock.elapsedRealtime() < waitUntil, OverlayService.running)
+        get() = PictureWork(stock, progress, end, SystemClock.elapsedRealtime() < waitUntil, OverlayService.running, stock != null && checking)
 
     fun addListener(listener: () -> Unit) {
         listeners.addIfAbsent(listener)
@@ -63,6 +62,35 @@ object DraftPictureStore {
     }
 
     @MainThread
+    fun checkAgain(ctx: Context, then: (HeroPictureStock) -> Unit) {
+        if (stock == null || checking || running != null || OverlayService.running) return
+        checking = true
+        changed()
+        inWorker(ctx, { it.pictures.check() }) {
+            checking = false
+            end = null
+            then(it)
+        }
+    }
+
+    @MainThread
+    fun changeList(ctx: Context, change: () -> Unit, then: (HeroPictureStock) -> Unit) {
+        checking = true
+        stock = null
+        end = null
+        changed()
+        worker.execute {
+            change()
+            source = null
+        }
+        inWorker(ctx, { it.pictures.check() }) {
+            checking = false
+            DraftHeroPictures.forget()
+            then(it)
+        }
+    }
+
+    @MainThread
     fun isAllowed(ctx: Context): Boolean = source?.let { DraftPrefs.picturesAllowed(ctx, it.list.sha256) } == true
 
     @MainThread
@@ -74,7 +102,7 @@ object DraftPictureStore {
     @MainThread
     fun download(ctx: Context) {
         val known = stock ?: return
-        if (running != null) return
+        if (running != null || checking) return
         val stop = DownloadStop()
         running = stop
         end = null
@@ -96,7 +124,7 @@ object DraftPictureStore {
 
     @MainThread
     fun delete(ctx: Context) {
-        if (running != null || OverlayService.running) return
+        if (running != null || checking || OverlayService.running) return
         DraftPrefs.forbidPictures(ctx)
         stock = null
         end = null
@@ -144,7 +172,8 @@ object DraftPictureStore {
         }
     }
 
-    private fun changed() = listeners.forEach { it() }
+    @MainThread
+    fun changed() = listeners.forEach { it() }
 
     private fun root(ctx: Context) = File(ctx.filesDir, FOLDER)
 
@@ -155,7 +184,7 @@ object DraftPictureStore {
     }
 
     private fun makeSource(app: Context): Source {
-        val list = checkNotNull(DraftAssets.pictures()) { "this build has no list of hero pictures" }
+        val list = checkNotNull(DraftData.pictures(app)) { "this build has no list of hero pictures" }
         val sleeper = object : Sleeper {
             override fun sleep(ms: Long) = Thread.sleep(ms)
         }

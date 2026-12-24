@@ -100,7 +100,7 @@ Arkysuite does not read the game's memory, files or network traffic. Your settin
 `%LOCALAPPDATA%\Arkysuite`.
 
 The PC tools and the Android app ask `api.github.com` whether a new version is out (at most once a day; turn it off under the version
-number under Arky, or in the app menu, with **Show updates and notices**) and when you choose *Check for updates*. With the same
+number under Arky, or in the app menu, with **Show news**) and when you choose *Check for updates*. With the same
 switch on, they also read short notices from the developer (for example, a tool that is broken after a game update) from
 `arkysuite-feedback.maiduchung2004.workers.dev` when you open the app and every 6 hours. This request carries no installation ID and
 nothing about you. Apart from that, the optional usage statistics and automatic errors above, and the reports you send yourself, only Draft Helper goes online:

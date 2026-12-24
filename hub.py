@@ -52,12 +52,14 @@ TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.pa
          ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png')),
          ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png'))]
 CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth')
+IN_DEVELOPMENT = ('auto-labyrinth',)
 SYNCED = {'sound': None,
           'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth'),
           'topmost': ('draft-helper', 'gear-check')}
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 STRINGS = {
     'not_open': {'en': 'Not open', 'vi': 'Chưa mở'},
+    'in_development': {'en': 'Work in progress', 'vi': 'Đang phát triển'},
     'starting': {'en': 'Starting', 'vi': 'Đang mở'},
     'stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'starting_name': {'en': 'Starting {name}...', 'vi': 'Đang mở {name}...'},
@@ -91,7 +93,7 @@ STRINGS = {
     'check_failed': {'en': 'Could not check for updates. Check your internet connection or try again later.\n\n'
                            'Open the download page instead?',
                      'vi': 'Không kiểm tra được bản mới. Hãy xem lại kết nối mạng hoặc thử lại sau.\n\nMở trang tải về?'},
-    'menu_updates': {'en': 'Show updates and notices', 'vi': 'Báo bản mới và thông báo'},
+    'menu_updates': {'en': 'Show news', 'vi': 'Báo tin mới'},
     'menu_usage_stats': {'en': 'Share usage statistics', 'vi': 'Gửi thống kê sử dụng'},
     'menu_error_reports': {'en': 'Send errors automatically', 'vi': 'Gửi lỗi tự động'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
@@ -106,7 +108,7 @@ STRINGS = {
 }
 _text = Lang(STRINGS, LANGUAGES)
 t = _text.t
-ICON_SIZES, ARKY_SIZES = (16, 20, 24, 28, 32, 40, 48), (144, 180, 216, 288)
+ICON_SIZES, ARKY_SIZES = (28, 32, 40, 48), (144, 180, 216, 288)
 LATEST_API = support.REPO_URL.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases/latest'
 RELEASES = report.RELEASES_URL
 CHECK_EVERY = 24 * 3600
@@ -302,7 +304,9 @@ class Page:
         self.mark.configure(bg=c['gold'] if here else back)
         self.image.configure(image=self.icons[self.hub.cfg['theme']])
         self.title.configure(fg=c['fg'])
-        color, text = self.state.get('status') or ('muted', t(self.note))
+        in_development = self.note == 'not_open' and self.key in IN_DEVELOPMENT
+        idle = ('warn', t('in_development')) if in_development else ('muted', t(self.note))
+        color, text = self.state.get('status') or idle
         self.label.configure(text=text, fg=c.get(color, c['muted']))
 
     def start(self):
