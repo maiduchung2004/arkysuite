@@ -147,16 +147,16 @@ class DeadGame(LagGame):
 
 
 class LastTapGame(LagGame):
-    """The third tap on `name`: 0.5 s later `cover` is there for `secs`, and what the tap did shows 3 s after that."""
+    """The tap number `nth` on `name`: 0.5 s later `cover` is there for `secs`, and what the tap did shows 3 s after that."""
 
-    def __init__(self, clock, name, cover, secs, **kw):
-        self.name, self.cover, self.secs = name, cover, secs
+    def __init__(self, clock, name, cover, secs, nth=laby.TAPS, **kw):
+        self.name, self.cover, self.secs, self.nth = name, cover, secs, nth
         super().__init__(clock, **kw)
 
     def tap(self, x, y):
         name, before = button(x, y, self.state, self.exiting), self.state
         super().tap(x, y)
-        if name == self.name and len(self.at(name)) == laby.TAPS:
+        if name == self.name and len(self.at(name)) == self.nth:
             answer = (self.state, self.then[0] - self.clock.now, self.then[1]) if self.then else self.state
             self.show(before, 0.5, (self.cover, self.secs, (before, 3.0, answer)))
 
@@ -650,6 +650,57 @@ class LostConnectionTests(WaitCase):
             with self.subTest(button=name):
                 game, bot, _, _ = play(game_args, settings, ignored={name: 2}, meanwhile=(name, 3, LOST, 20.0))
                 self.assert_same_end(game, bot, normal)
+
+    def test_a_tap_that_worked_before_the_message_is_not_sent_again(self):
+        for name in ('Direction', 'Select Team'):
+            game_args, settings, _ = SITES[name]
+            usual, normal, _, _ = play(game_args, settings)
+            with self.subTest(button=name):
+                game = LastTapGame(Clock(), name, LOST, 8.0, nth=1, **game_args)
+                bot, _ = run_bot(game, **settings)
+                self.assert_same_end(game, bot, normal)
+                self.assertGreater(len(game.at('Reconnect')), 0)
+                if name == 'Direction':
+                    self.assertEqual(len(game.at(name)), len(usual.at(name)))
+
+    def test_a_battle_at_the_same_junction_after_the_message_is_no_step(self):
+        for stands in (1.5, 3.0):
+            with self.subTest(stands=stands):
+                game = LagGame(Clock(), ignored={'Direction': 1})
+                tap = game.tap
+
+                def tapped(x, y, game=game, tap=tap, stands=stands):
+                    junction = game.state
+                    tap(x, y)
+                    if game.presses[-1][0] == 'Direction' and len(game.at('Direction')) == 1:
+                        game.show(LOST, 1.0, (junction, stands, (BATTLE, 5.0, junction)))
+                game.tap = tapped
+                bot, _ = run_bot(game)
+                self.assertEqual(bot.outcome, 'done', bot.result)
+
+    def test_a_team_setup_that_opens_while_the_names_are_read_again_is_no_failure(self):
+        names = []
+
+        class SlowTeam(LastTapGame):
+            def frame(self):
+                img = super().frame()
+                if self.at('Reconnect') and img.state.get('screen') == 'area_select':
+                    names.append(1)
+                return img
+        game_args, settings, _ = SITES['Select Team']
+        _, normal, _, _ = play(game_args, settings)
+        game = SlowTeam(Clock(), 'Select Team', LOST, 8.0, nth=1, **game_args)
+        real = laby.LabyrinthBot._require_labyrinth
+
+        def unread(bot, img, screen):
+            if names and screen == 'area_select':
+                raise laby.BotError('unread')
+            return real(bot, img, screen)
+        with mock.patch.object(laby.LabyrinthBot, '_require_labyrinth', unread):
+            bot, _ = run_bot(game, **settings)
+        self.assertTrue(names)
+        self.assert_same_end(game, bot, normal)
+        self.assertEqual(len(game.at('Select Team')), 1)
 
     def test_spending_taps_are_counted_across_the_message(self):
         for name in SPENDING:
