@@ -930,6 +930,7 @@ class HeroDetails(HeroCanvas):
                              text=t('no_gear'))
         for title, key in (('good_with', 'with'), ('strong_against', 'good'), ('weak_against', 'bad')):
             y = self._partners(px(DETAILS_W - self.COL), y, t(title), d[key], names) + px(5)
+        self.configure(height=max(int(self['height']), self.bbox('all')[3]))
 
     def _steps(self, shares, y):
         """Cột: tướng này hay được chọn ở số thứ tự nào."""
