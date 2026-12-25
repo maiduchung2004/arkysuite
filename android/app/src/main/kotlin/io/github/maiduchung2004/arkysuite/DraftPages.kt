@@ -281,7 +281,7 @@ internal fun View.whileShown(a: AppCompatActivity, refresh: () -> Unit) {
         if (key == null || key.startsWith(DraftSettings.PREFIX)) refresh()
     }
     val onFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus -> if (hasFocus) refresh() }
-    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+    val listener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             DraftPictureStore.addListener(refresh)
             prefs.registerOnSharedPreferenceChangeListener(onPrefs)
@@ -294,5 +294,8 @@ internal fun View.whileShown(a: AppCompatActivity, refresh: () -> Unit) {
             prefs.unregisterOnSharedPreferenceChangeListener(onPrefs)
             v.viewTreeObserver.removeOnWindowFocusChangeListener(onFocus)
         }
-    })
+    }
+    addOnAttachStateChangeListener(listener)
+    // A page built while the app is on screen (tool or tab changed) is already attached: the callback does not come.
+    if (isAttachedToWindow) listener.onViewAttachedToWindow(this)
 }
