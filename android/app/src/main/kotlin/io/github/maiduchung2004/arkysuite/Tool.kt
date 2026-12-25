@@ -25,9 +25,9 @@ enum class Tool(
     REPEAT_BATTLE("repeat_battle", R.string.tool_repeat_battle, ToolGroup.BATTLE, R.string.desc_repeat_battle,
         R.drawable.ic_tool_battle),
     LABYRINTH("labyrinth", R.string.tool_labyrinth, ToolGroup.BATTLE, R.string.laby_wip,
-        R.drawable.ic_tool_labyrinth, released = false),
+        R.drawable.ic_tool_labyrinth),
     DRAFT_HELPER("draft_helper", R.string.tool_draft_helper, ToolGroup.BATTLE, R.string.desc_draft_helper,
-        R.drawable.ic_tool_draft, released = false, needsAccessibility = false, hasData = { DraftData.available });
+        R.drawable.ic_tool_draft, needsAccessibility = false, hasData = { DraftData.available });
 
     val isInDevelopment: Boolean get() = descRes == R.string.laby_wip
 

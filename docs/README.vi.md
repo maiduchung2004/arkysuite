@@ -6,7 +6,7 @@
 
 Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
 **tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị**,
-**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có Secret Shop, Auto Repeat Battle và Artena's Idle Forge; **ứng dụng iPhone** có ba tool đó và Auto Labyrinth. Các tool có giao diện **tiếng Việt** và tiếng Anh.
+**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có mọi tool trừ Gear Check; **ứng dụng iPhone** có Secret Shop, Auto Repeat Battle, Artena's Idle Forge và Auto Labyrinth. Các tool có giao diện **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -30,16 +30,16 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 |---|:---:|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ | ✓ |
 | Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
-| Draft Helper | ✓ | ✓ | — | — |
+| Draft Helper | ✓ | ✓ | ✓ | — |
 | Gear Check | ✓¹ | ✓¹ | — | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
-| Auto Labyrinth (đang phát triển) | ✓ | ✓ | — | ✓ |
+| Auto Labyrinth (đang phát triển) | ✓ | ✓ | ✓ | ✓ |
 
 - **Bản Steam:** game để tiếng English, chạy ở chế độ cửa sổ.
 - **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 - **iPhone:** iOS 18 trở lên, game để tiếng English, và một máy tính Windows để cài app.
 - ¹ Gear Check không đọc game: bạn tự nhập chỉ số trang bị, nên dùng được với mọi bản game.
-- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5 hoặc iPhone.
+- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
 
 ## Ngôn ngữ trong game được hỗ trợ
 
@@ -67,7 +67,7 @@ virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự d
 
 **Android** (Android 8.0 trở lên): tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). Trong ứng dụng, cấp quyền **Trợ năng** và
 **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop, màn sự kiện hoặc bàn cần đánh trong game và
-bấm **Bắt đầu** trên bảng nổi.
+bấm **Bắt đầu** trên bảng nổi. Draft Helper không cần quyền Trợ năng và không có nút Bắt đầu: tool theo dõi ngay khi mở bảng nổi.
 
 **iPhone** (iOS 18 trở lên): cài `Arkysuite.ipa` từ máy tính Windows bằng một Apple ID miễn phí. Bạn cần lại máy tính mỗi
 7 ngày và mỗi lần iPhone khởi động lại. Làm theo [hướng dẫn cài trên iPhone](IPHONE.vi.md).
@@ -128,6 +128,7 @@ mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thôn
 | Lần mở đầu tiên, *Cập nhật dữ liệu*, và lúc kiểm tra tướng mới (khoảng mỗi ngày một lần và khi không đọc được pre-ban, cả khi tắt tự cập nhật) | `static-pubcomm.onstove.com` (danh sách tướng và vật phẩm chính thức, ảnh vật phẩm), `raw.githubusercontent.com` / `api.github.com` (ảnh tướng từ [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Cập nhật dữ liệu*, tự cập nhật (mặc định bật) | `e7api.onstove.com` (lịch sử trận chính thức) |
 | *Thành tích* | `static-pubcomm.onstove.com` (tên người chơi, nếu bạn nhập tên), `e7api.onstove.com` (lịch sử trận của bạn) |
+| Ứng dụng Android: *Ảnh tướng* (chỉ sau khi bạn đồng ý) và *Cập nhật* ở ô *Dữ liệu trận* | `raw.githubusercontent.com` (ảnh tướng từ cùng nguồn trên, dữ liệu trận từ repository này) |
 
 *Báo lỗi* và *Góp ý* chỉ gửi những gì bạn viết (cùng file báo lỗi nếu được tích) tới `arkysuite-feedback.maiduchung2004.workers.dev`
 khi bạn bấm **Gửi**; báo lỗi được giữ 90 ngày (xem [SUPPORT.vi.md](SUPPORT.vi.md)). Đã gửi thì không rút lại được. Draft Helper không bao

@@ -13,7 +13,7 @@ android {
         applicationId = "io.github.maiduchung2004.arkysuite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
+        versionCode = 7
         versionName = "1.10.0"
     }
 
@@ -65,7 +65,7 @@ android {
     }
 }
 
-val unreleasedToolData = listOf("/labyrinth/**", "/draft/**")
+val unreleasedToolData: List<String> = listOf()
 
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->

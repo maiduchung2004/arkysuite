@@ -24,6 +24,8 @@
 ### Added
 
 - **Arkysuite for iPhone.** It has Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth (work in progress). It needs iOS 18 or later and a Windows PC to install it. You need the PC again every 7 days and each time the iPhone restarts.
+- **Android: Draft Helper.** It reads a World Arena draft and suggests pre-bans, picks and the final ban on a floating panel. It never taps and needs no Accessibility; the hero pictures are downloaded only after you agree.
+- **Android: Auto Labyrinth (work in progress).** It plays Tirel Castle in Chaos, Area 1, as on PC. It has not been tried in a real run on an Android phone yet, so watch the first run.
 - **Draft Helper works with BlueStacks.** Choose **Steam** or **Emulator** at the top of the tool.
 - **Draft Helper: more advice at each step.** It shows how big a threat each likely opponent pick is and your estimated win chance after each final ban. Before the battle it shows which opponent heroes usually move before yours.
 - **Draft Helper reads more from the game.** It reads who picks first from the VS screen or the pre-ban window, and the opponent's rank when it is sure (only Silver and Master for now).

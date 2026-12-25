@@ -15,6 +15,8 @@ Set the game language to English. Select **Steam** or **Emulator** at the top of
 - **Steam:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
 - **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
   Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080).
+- **Android phone:** Use the [Android app](../README.md#install). It suggests picks and bans on a floating panel; the *Speed* and
+  *My record* tabs are only on PC.
 
 **Draft tab**
 
@@ -138,7 +140,7 @@ usually one third to one half too high.
 | `stove.py`, `train.py`, `advisor.py` | Collect matches; learn from them and write `data/model.npz`, `data/gear.json` and `data/speed.json` (`train.py --evaluate` repeats the test above); compute suggestions |
 | `speed.py`, `art.py`, `record.py` | Speed tab; names and pictures; your own record |
 | `watch.py`, `verify.py` | Run in the console; compare recorded drafts with the official history |
-| `phone_export.py` | Write the model, label pictures and test cases as files for the Android app (in development) |
+| `phone_export.py` | Write the model, label pictures and test cases as files for the Android app |
 | `iphone_check.py` | Read a folder of iPhone pictures and show what the draft reader sees (in development) |
 
 Hero pictures come from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp), which states no licence, so they
