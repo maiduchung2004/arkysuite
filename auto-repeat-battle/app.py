@@ -13,6 +13,9 @@ from tkinter import messagebox, ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import numpy_threads
+
+numpy_threads.limit(1)
 import error_reports
 import hub_link
 import i18n
@@ -27,7 +30,7 @@ from i18n import t
 from arb import (ASSETS, BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize
-from numfmt import NO_DATA
+from numfmt import NO_DATA, grouped
 from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
@@ -44,8 +47,8 @@ STATUS = {'idle': 'muted', 'running': 'ok', 'recording': 'accent', 'stopping': '
 WAIT_REASONS = {'waiting': 'prog_game_minimized', 'waiting_story': 'prog_story_team'}
 BUSY = ('running', 'recording', 'stopping')
 DEV = '--dev' in sys.argv or os.environ.get('ARKYSUITE_DEV') == '1'
-HISTORY_COLUMNS = [('started', 'col_started', 112), ('minutes', 'col_min', 44), ('battles', 'col_battles', 52),
-                   ('leif', 'col_leif', 40), ('outcome', 'col_outcome', 70)]
+HISTORY_COLUMNS = [('started', 'col_started', 112), ('minutes', 'col_min', 56), ('battles', 'col_battles', 104),
+                   ('leif', 'col_leif', 56), ('outcome', 'col_outcome', 70)]
 
 
 def duration(seconds):
@@ -282,9 +285,12 @@ class App:
         self.tabs.add(tab)
         bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
+        logs_btn = self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
+        logs_btn.pack(side='right')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
+        bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
+            self.skin.px(200), e.width - logs_btn.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -731,12 +737,12 @@ class App:
             self.progress_label.config(text='')
             return
         runs, total = bot.runs_done, bot.cfg.runs
-        total_text = str(total) if total else '∞'
+        total_text = f'{total:,}' if total else '∞'
         running = self.state in ('running', 'stopping')
         if running:
             self.elapsed = bot.elapsed()
-        show_value(self.card_values['runs'], f'{runs} / {total_text}')
-        show_value(self.card_values['leif'], str(bot.leif_used))
+        show_value(self.card_values['runs'], f'{runs:,} / {total_text}')
+        show_value(self.card_values['leif'], f'{bot.leif_used:,}')
         show_value(self.card_values['time'], duration(self.elapsed))
         minutes = bot.cfg.max_minutes
         self.progress['value'] = (runs / total if total else min(1.0, self.elapsed / (minutes * 60)) if minutes
@@ -757,8 +763,8 @@ class App:
         if self.tracker:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
             runs_lbl = t('card_stages' if bot.cfg.mode == 'story' else 'card_runs')
-            self.tr_runs.config(text=f'{runs_lbl} {runs} / {total_text}')
-            self.tr_leif.config(text=str(bot.leif_used))
+            self.tr_runs.config(text=f'{runs_lbl} {runs:,} / {total_text}')
+            self.tr_leif.config(text=f'{bot.leif_used:,}')
             self.tr_time.config(text=duration(self.elapsed))
 
     def show_tracker(self):
@@ -816,10 +822,10 @@ class App:
         for row in rows[:200]:
             outcome = row.get('outcome', '')
             target = row.get('target', '')
-            target_text = '∞' if target == '0' else target
+            target_text = '∞' if target == '0' else grouped(target)
             iid = self.history.insert('', 'end', values=(
-                row.get('started', '')[:16], row.get('minutes', ''), f"{row.get('battles', '')}/{target_text}",
-                row.get('leif', ''), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
+                row.get('started', '')[:16], row.get('minutes', ''), f"{grouped(row.get('battles', ''))}/{target_text}",
+                grouped(row.get('leif', '')), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
 
         def total(key):

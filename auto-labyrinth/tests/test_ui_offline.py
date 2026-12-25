@@ -596,7 +596,8 @@ class LogAndHistoryTests(unittest.TestCase):
         def translate(key, **kw):
             return f"{kw['runs']} runs: {kw['battles']} battles" if key == 'hist_totals' else key
 
-        ui = load_controller('load_history', 'show_history_reason', read_history=history_read, t=translate)
+        ui = load_controller('load_history', 'show_history_reason', read_history=history_read, t=translate,
+                             grouped=lambda text: f'<{text}>')
         ui.history = Mock()
         ui.history.get_children.return_value = ()
         ui.history.selection.return_value = ()
@@ -618,6 +619,7 @@ class LogAndHistoryTests(unittest.TestCase):
         ui.history_totals.pack.assert_called_once_with(side='top', fill='x', before=ui.history_scroll)
         ui.history_totals.config.assert_called_with(text='201 runs: 402 battles')
         self.assertEqual(ui.history.insert.call_count, 200)
+        self.assertIn('<2>', ui.history.insert.call_args.kwargs['values'])
         self.assertEqual(ui.history_reasons.get('#199'), 'run 199')
         self.assertNotIn('#200', ui.history_reasons)
         ui.history_reason.config.assert_called_with(text='hist_pick')

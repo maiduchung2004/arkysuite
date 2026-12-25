@@ -359,8 +359,8 @@ STRINGS = {
     'out_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'out_failed': {'en': 'Error', 'vi': 'Lỗi'},
     'hist_totals': {
-        'en': '{runs} runs · {battles} battles won · {leif} Leif used',
-        'vi': 'Tổng {runs} lần chạy · thắng {battles} trận · dùng {leif} Leif'},
+        'en': '{runs:,} runs · {battles:,} battles won · {leif:,} Leif used',
+        'vi': 'Tổng {runs:,} lần chạy · thắng {battles:,} trận · dùng {leif:,} Leif'},
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
     'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
                    'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},

@@ -12,6 +12,9 @@ import traceback
 from tkinter import messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import numpy_threads
+
+numpy_threads.limit(1)
 import error_reports
 import i18n
 import numfmt

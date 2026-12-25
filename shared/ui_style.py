@@ -14,7 +14,7 @@ import numpy as np
 import support
 from flat_menu import round_popup
 from numfmt import NO_DATA
-from theme import PALETTES
+from theme import PALETTES, PRESSED
 
 SS = 4
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}
@@ -39,6 +39,7 @@ INSET = 12
 PANE_PAD = 3
 ICON_TINT = 0.18
 ICON_TINT_HOVER = 0.28
+ICON_TINT_PRESSED = 0.38
 LEFT_COL = 296
 COL_GAP = 16
 ADV_FIELD_W = 120
@@ -536,9 +537,9 @@ class Skin:
     def button_fills(c):
         """Button fills per kind: {kind: (normal, hover, pressed)}."""
         return {'': (c['panel'], c['hover'], c['border']),
-                'Accent.': (c['gold'], c['gold_hover'], c['gold_hover']),
+                'Accent.': (c['gold'], c['gold_hover'], mix(c['gold_hover'], c['gold_fg'], PRESSED)),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
-                'IconOn.': (mix(c['bg'], c['accent'], ICON_TINT),) + (mix(c['bg'], c['accent'], ICON_TINT_HOVER),) * 2}
+                'IconOn.': tuple(mix(c['bg'], c['accent'], tint) for tint in (ICON_TINT, ICON_TINT_HOVER, ICON_TINT_PRESSED))}
 
     def bar_image(self, kind):
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']

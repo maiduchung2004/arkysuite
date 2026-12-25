@@ -89,6 +89,21 @@ class RoundButtonTest(RoundedCase):
         self.button.event_generate('<FocusOut>')
         self.assertEqual(self.face(2, middle), LOOK['fill'])
 
+    def test_press_shows_until_the_button_is_released_or_the_pointer_leaves(self):
+        down = rounded.mix(LOOK['hot'], LOOK['fore'], rounded.PRESSED)
+        self.button.event_generate('<Enter>')
+        self.button.event_generate('<ButtonPress-1>', x=5, y=5)
+        self.assertEqual(button_fill(self.button), down)
+        self.button.event_generate('<Leave>')
+        self.assertEqual(button_fill(self.button), LOOK['fill'])
+        self.button.event_generate('<Enter>')
+        self.assertEqual(button_fill(self.button), down)
+        self.button.event_generate('<ButtonRelease-1>', x=5, y=5)
+        self.assertEqual((button_fill(self.button), len(self.pressed)), (LOOK['hot'], 1))
+        self.button.configure(state='disabled')
+        self.button.event_generate('<ButtonPress-1>', x=5, y=5)
+        self.assertEqual(button_fill(self.button), LOOK['off'][0])
+
     def test_stretched_button_is_drawn_at_its_new_size(self):
         self.button.pack(fill='x')
         self.root.update()

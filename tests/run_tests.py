@@ -1503,6 +1503,10 @@ class NumFmtTest(unittest.TestCase):
         self.assertEqual([percent(0.0004, 1), percent(0.9996, 1), percent(0.735, 1)], ['<0.1%', '>99.9%', '73.5%'])
         self.assertEqual([rate(0.042), rate(0.0074), rate(0.48), rate(0.011)], ['4.2%', '0.74%', '48%', '1.1%'])
 
+    def test_grouped_changes_only_whole_numbers(self):
+        from numfmt import grouped
+        self.assertEqual([grouped(s) for s in ('128456', '0', '', '2.5', '—', '184K')], ['128,456', '0', '', '2.5', '—', '184K'])
+
     def test_parse_number(self):
         from numfmt import parse_number
         good = {'': 0, ' ': 0, '1000': 1000, '1,000': 1000, '1.000': 1000, '1 000': 1000, '12,345,678': 12345678,
@@ -1788,6 +1792,7 @@ def load_tests(loader, tests, pattern):
     import test_error_reports
     import test_guards
     import test_notices
+    import test_numpy_threads
     import test_report
     import test_report_send
     import test_rounded
@@ -1808,6 +1813,7 @@ def load_tests(loader, tests, pattern):
     tests.addTests(loader.loadTestsFromModule(test_usage_stats))
     tests.addTests(loader.loadTestsFromModule(test_error_reports))
     tests.addTests(loader.loadTestsFromModule(test_notices))
+    tests.addTests(loader.loadTestsFromModule(test_numpy_threads))
     tests.addTests(loader.loadTestsFromModule(test_ask_sending))
     tests.addTests(loader.loadTestsFromModule(test_rounded))
     return tests

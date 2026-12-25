@@ -10,6 +10,11 @@ def number(n):
     return f'{round(n):,}'
 
 
+def grouped(text):
+    """A number saved as text in a history file, '128456' -> '128,456'; anything else unchanged."""
+    return number(int(text)) if text.isdecimal() else text
+
+
 def compact_number(n):
     """Return a short non-negative integer display and whether it was rounded.
     Round first; if the rounded value reaches 1000 of the unit and a larger unit exists, use the larger unit

@@ -298,7 +298,7 @@ STRINGS = {
     'run_line_limit': {
         'en': 'Running for {time} · {left} left · now: {screen}',
         'vi': 'Đã chạy {time} · còn {left} · đang ở: {screen}'},
-    'tracker_counts': {'en': 'Sold {sold} · Upgrades {upgrades}', 'vi': 'Bán {sold} · Nâng cấp {upgrades}'},
+    'tracker_counts': {'en': 'Sold {sold:,} · Upgrades {upgrades:,}', 'vi': 'Bán {sold:,} · Nâng cấp {upgrades:,}'},
     'tip_expand': {'en': 'Show the full window again', 'vi': 'Mở lại cửa sổ đầy đủ'},
     'tip_pause': {'en': 'Pause', 'vi': 'Tạm dừng'},
     'tip_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
@@ -400,8 +400,8 @@ STRINGS = {
     'out_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'out_failed': {'en': 'Error', 'vi': 'Lỗi'},
     'hist_totals': {
-        'en': '{runs} runs · sold {sold} times · {upgrades} upgrades · {challenges} Challenge',
-        'vi': 'Tổng {runs} lần chạy · bán {sold} lần · {upgrades} nâng cấp · {challenges} Challenge'},
+        'en': '{runs:,} runs · sold {sold:,} times · {upgrades:,} upgrades · {challenges:,} Challenge',
+        'vi': 'Tổng {runs:,} lần chạy · bán {sold:,} lần · {upgrades:,} nâng cấp · {challenges:,} Challenge'},
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
     'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
                    'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},
