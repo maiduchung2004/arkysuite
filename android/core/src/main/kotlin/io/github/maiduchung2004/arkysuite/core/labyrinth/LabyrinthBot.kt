@@ -11,6 +11,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.TapPlan
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import java.util.Locale
@@ -26,6 +27,7 @@ class LabyrinthBot(
     private val onStats: (LabyrinthStats) -> Unit = {},
     private val vision: LabyrinthVision = RealLabyrinthVision(LabyrinthAssets.shared),
     private val random: Random = Random.Default,
+    private val onActivity: () -> Unit = {},
     private val onError: (Throwable) -> Unit = {},
 ) {
     @Volatile var failed: Boolean = false
@@ -50,6 +52,7 @@ class LabyrinthBot(
     private var morale: Int? = null
 
     private var entered = false
+    private var activityAtMs = Long.MIN_VALUE
     private var entryCheck = true
     private var leftLabyrinth = false
     private var pendingMove = false
@@ -767,6 +770,7 @@ class LabyrinthBot(
                     if (s != null && s == last && s in ENTRY_SCREENS) {
                         took("Start", taps)
                         log("log_laby_entered")
+                        markActivity()
                         return
                     }
                     last = s
@@ -1435,8 +1439,16 @@ class LabyrinthBot(
         if (s == LabyrinthScreen.EXPLORE) readMorale()?.let { log("log_laby_morale", listOf(it.toString())) }
     }
 
+    private fun markActivity() {
+        val at = now()
+        if (at < activityAtMs) return
+        activityAtMs = at + UsageStatsCore.RETRY_COOLDOWN_MS
+        runCatching { onActivity() }
+    }
+
     private fun explore(img: Img) {
         entered = true
+        markActivity()
         if (exiting) return headForExit(img)
         if (entryCheck) {
             entryCheck = false

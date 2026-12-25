@@ -1,9 +1,12 @@
 package io.github.maiduchung2004.arkysuite.core.stats
 
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.errors.ErrorReportsCore
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.forge.FakeForge
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -113,7 +116,7 @@ class UsageStatsTest {
         assertEquals(0, calls)
 
         endpoint = "https://example.test/v1/activity"
-        assertFalse(client.record("draft-helper"))
+        assertFalse(client.record("gear-check"))
         assertEquals(0, calls)
 
         assertFalse(client.record("idle-forge"))
@@ -250,6 +253,32 @@ class UsageStatsTest {
         for (code in listOf(200, 201, 202, 301, 302, 307, 308, 400, 413, 429, 500, 503, -1)) {
             assertFalse(UsageStatsCore.isAccepted(code), "status $code")
         }
+    }
+
+    @Test
+    fun aRunStartedBeforeTheUserAgreedIsNotCounted() {
+        val client = UsageStatsClient(MemoryStore(), { _, _ -> true }, "1.9.0", { "https://example.test/v1/activity" })
+        client.setEnabled(false)
+        val runStarted = client.generation()
+        client.setEnabled(true)
+        assertFalse(client.record("draft-helper", expectedGen = runStarted))
+        assertTrue(client.record("draft-helper"))
+    }
+
+    @Test
+    fun everyToolIsCountedAndReportsItsErrors() {
+        val src = File("../app/src/main/kotlin/io/github/maiduchung2004/arkysuite")
+        val tools = Regex("""\n    ([A-Z_]+)\("(\w+)",""").findAll(File(src, "Tool.kt").readText().substringAfter("enum class Tool("))
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals(UsageStatsCore.ANDROID_TOOLS, tools.values.map(FeedbackCore::toolName).toSet())
+        for (key in tools.values) assertNotNull(ErrorReportsCore.recordOf(FeedbackCore.toolName(key), "1.9.0", IllegalStateException(), 0), key)
+        val service = File(src, "OverlayService.kt").readText()
+        for (tool in tools.keys - "DRAFT_HELPER") {
+            assertTrue("onActivity = UsageStats.forRun(this, Tool.$tool)" in service, tool)
+            assertTrue("onError = { onBotError(Tool.$tool, io.log, it) }" in service, tool)
+        }
+        val draft = File(src, "DraftSession.kt").readText()
+        assertTrue("UsageStats.forRun(service, tool)" in draft && "ErrorReports.report(service, tool, cause)" in draft)
     }
 
     @Test

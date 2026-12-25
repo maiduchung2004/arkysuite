@@ -73,6 +73,7 @@ class DraftSession(
     private val windows = windowContext.getSystemService(WindowManager::class.java)
     private val prefs = Prefs.sp(service)
     private val stopping = CountDownLatch(1)
+    private val countUse = UsageStats.forRun(service, tool)
     private val actions = Executors.newSingleThreadExecutor { Thread(it, "arkysuite-draft-actions").apply { isDaemon = true } }
     private val soundByDefault = Settings().soundEnabled
     private val nextView = AtomicReference<DraftView?>()
@@ -194,7 +195,7 @@ class DraftSession(
         stored = DraftPrefs.load(service)
         val made = DraftWatch(
             game, game, reader, DraftScreens(assets), DraftAdvisor(assets), assets.heroes, assets.model.rules, stored,
-            MonotonicClock, UntilStopped(), log, ::bellIsOn, this,
+            MonotonicClock, UntilStopped(), log, ::bellIsOn, this, countUse,
         )
         capture.resume()
         watch = made
@@ -253,6 +254,7 @@ class DraftSession(
         val cause = end.cause
         if (end.reason == StopReason.UNEXPECTED && cause != null) {
             log.trace { RunLogLines.stack(cause) }
+            ErrorReports.report(service, tool, cause)
         }
         if (end.isError && FeedbackCore.isReportableStop(end.reason)) {
             Prefs.setPendingErrorReport(service, tool, Strings.byKey(Strings.localized(service), words.key, words.args))

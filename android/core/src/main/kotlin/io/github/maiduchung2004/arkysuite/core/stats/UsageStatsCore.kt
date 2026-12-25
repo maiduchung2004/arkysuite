@@ -7,7 +7,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 object UsageStatsCore {
-    val ANDROID_TOOLS = setOf("secret-shop", "auto-repeat-battle", "idle-forge")
+    val ANDROID_TOOLS = setOf("secret-shop", "auto-repeat-battle", "idle-forge", "auto-labyrinth", "draft-helper")
     const val PLATFORM_ANDROID = "android"
     const val RETRY_COOLDOWN_MS = 15L * 60L * 1000L
 

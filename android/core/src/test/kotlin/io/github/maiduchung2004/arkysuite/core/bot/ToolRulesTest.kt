@@ -9,8 +9,6 @@ import org.junit.Test
 
 class ToolRulesTest {
     private class Declared(val key: String, private val entry: String) {
-        val released = "released = false" !in entry
-
         fun says(text: String) = text in entry
     }
 
@@ -21,31 +19,18 @@ class ToolRulesTest {
     private val declared: List<Declared> = Regex("""\n    [A-Z_]+\("(\w+)",.*?\)[,;](?=\n)""", RegexOption.DOT_MATCHES_ALL)
         .findAll(source("Tool.kt")).map { Declared(it.groupValues[1], it.value) }.toList()
 
-    private fun shownKeys(debugBuild: Boolean) =
-        declared.filter { ToolRules.isShown(it.released, debugBuild) { true } }.map { it.key }
-
-    @Test fun releaseBuildsListOnlyReleasedTools() {
-        assertEquals(listOf("secret_shop", "idle_forge", "repeat_battle", "labyrinth", "draft_helper"), shownKeys(debugBuild = false))
-    }
-
-    @Test fun debugBuildsListEveryTool() {
-        assertEquals(declared.map { it.key }, shownKeys(debugBuild = true))
-        assertEquals(listOf("repeat_battle", "labyrinth", "draft_helper"), shownKeys(debugBuild = true).drop(2))
-    }
-
-    @Test fun aToolWithoutItsDataIsHidden() {
-        for (released in listOf(true, false)) assertFalse(ToolRules.isShown(released, debugBuild = true) { false })
-    }
-
-    @Test fun aReleaseBuildDoesNotLookForTheDataOfAnUnreleasedTool() {
-        assertFalse(ToolRules.isShown(released = false, debugBuild = false) { error("looked for the data") })
+    @Test fun releaseAndDebugBuildsListTheSameTools() {
+        assertEquals(listOf("secret_shop", "idle_forge", "repeat_battle", "labyrinth", "draft_helper"), declared.map { it.key })
+        assertTrue("val shown: List<Tool> by lazy { entries.filter { it.hasData() } }" in source("Tool.kt"))
+        assertFalse("BuildConfig" in source("Tool.kt"))
+        assertFalse("resources.excludes.addAll" in File("../app/build.gradle.kts").readText())
     }
 
     @Test fun aHiddenSavedChoiceOpensTheFirstTool() {
         val shown = listOf("secret_shop", "idle_forge", "repeat_battle")
         for (hidden in listOf("labyrinth", "draft_helper")) assertEquals("secret_shop", ToolRules.openTool(hidden, shown, "secret_shop"))
         assertEquals("repeat_battle", ToolRules.openTool("repeat_battle", shown, "secret_shop"))
-        assertEquals("labyrinth", ToolRules.openTool("labyrinth", shownKeys(debugBuild = true), "secret_shop"))
+        assertEquals("labyrinth", ToolRules.openTool("labyrinth", declared.map { it.key }, "secret_shop"))
     }
 
     @Test fun historyRowsOfAHiddenToolStayItsOwn() {
@@ -75,15 +60,5 @@ class ToolRulesTest {
         for (rule in listOf("needsAccessibility = false", "hasData = { DraftData.available }")) {
             assertEquals(listOf("draft_helper"), declared.filter { it.says(rule) }.map { it.key }, rule)
         }
-    }
-
-    @Test fun releaseBuildsLeaveOutTheDataOfUnreleasedTools() {
-        val gradle = File("../app/build.gradle.kts").readText()
-        val folders = Regex("""val unreleasedToolData: List<String> = listOf\(([^)]*)\)""").find(gradle)!!.groupValues[1]
-        val named = Regex("\"/(\\w+)/\\*\\*\"").findAll(folders).map { it.groupValues[1] }.toSet()
-        val resources = File("build/resources/main").list()!!.toSet()
-        val released = setOf("battle", "idleforge", "secretshop", "labyrinth", "draft")
-        assertEquals(resources - released, named intersect resources)
-        assertTrue("onVariants(selector().withBuildType(\"release\"))" in gradle)
     }
 }

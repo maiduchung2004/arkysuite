@@ -45,6 +45,7 @@ class DraftWatch(
     private val log: BotLog,
     private val bellIsOn: () -> Boolean,
     private val listener: DraftWatchListener,
+    private val onActivity: () -> Unit = {},
 ) {
     private data class AdviceQuestion(val board: Board?, val labelDecides: Boolean, val context: MatchContext)
 
@@ -72,6 +73,7 @@ class DraftWatch(
     private var question: AdviceQuestion? = null
     private var answer = DraftAdvice(AdviceKind.PREBAN)
     private var shown: DraftView? = null
+    private var counted: TrackedDraft? = null
     private var saved = match.settingsToSave
     private var captureProblem: StopReason? = null
     @Volatile private var stopping = false
@@ -221,11 +223,21 @@ class DraftWatch(
 
     private fun refresh() = synchronized(lock) {
         save()
-        val view = panel.show(facts())
+        val facts = facts()
+        val view = panel.show(facts)
         if (view != shown) {
             shown = view
             listener.show(view)
         }
+        countUse(facts)
+    }
+
+    private fun countUse(facts: PanelFacts) {
+        val draft = facts.followed ?: return
+        if (draft === counted || facts.advice.kind == AdviceKind.WAIT || facts.advice.rows.isEmpty()) return
+        if (draft.stage == null && !draft.anyHeroRead) return
+        counted = draft
+        runCatching { onActivity() }
     }
 
     private fun save() {
