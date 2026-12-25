@@ -1,21 +1,12 @@
-"""Đồ giả dùng chung cho bộ test của cửa sổ chung và các tool (chỉ cho test, không nằm trong bản .exe).
-
-- FakeHub: cửa sổ gốc như khi tool nằm trong cửa sổ chung, nhưng không nhúng, không đọc stdin, ghi lại tin gửi đi.
-- sandbox_report(rec): các mock.patch giữ cửa sổ Báo lỗi / Góp ý (shared/report.py) trong hộp cát: không mở trình duyệt,
-  không đụng clipboard hay Explorer, không bật hộp thoại hỏi thật, không gửi báo lỗi đi đâu (report.feedback_url trả None:
-  bấm Gửi chỉ hiện dòng "Bản thử nghiệm không gửi báo lỗi"). Quy tắc "test không bao giờ chạm trình duyệt / clipboard
-  thật / chỗ nhận báo lỗi" nằm ở một chỗ này.
-- FakeKeys, stop_key_checks: phím tắt dừng giả và các kiểm tra chung cho nút Phím tắt dừng của mọi tool.
-- crash_callback_checks: bot báo lỗi bất ngờ qua on_crash, sau khi đã ghi nhật ký, và không báo các lần dừng có chủ ý.
-- look_checks: hai cột, dải nút dưới nhật ký / lịch sử và số lớn trong thẻ số liệu trông giống nhau ở mọi tool.
-Một bộ test dùng: sys.path thêm thư mục tests/ ở gốc repo, rồi `from fakes import FakeHub, sandbox_report`."""
+"""Test-only fakes (not in the exe). sandbox_report is the one place that keeps tests away from the real
+browser, clipboard, Explorer and report server."""
 import os
 import sys
 import time
 import tkinter as tk
 import types
 import webbrowser
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 from unittest import mock
 
 SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
@@ -28,9 +19,6 @@ from numfmt import NO_DATA  # noqa: E402
 
 
 class FakeHub(hub_link.EmbeddedRoot):
-    """Cửa sổ gốc như khi tool nằm trong cửa sổ chung (app.App thấy self.hub), nhưng là một cửa sổ Tk thường: không nhúng vào
-    khung nào, không đọc stdin, không giữ máy thức; tin nhắn gửi cho cửa sổ chung được ghi lại thay vì ghi ra stdout."""
-
     def __init__(self, lang):
         tk.Tk.__init__(self)
         self.attributes('-alpha', 0.01)
@@ -47,7 +35,7 @@ class FakeHub(hub_link.EmbeddedRoot):
 
 
 class FakeKeys:
-    """Thay lớp hotkey.Hotkey, không đăng ký phím thật. taken: phím chương trình khác đang giữ; live: phím tool đang giữ."""
+    """Fake hotkey.Hotkey, registers no real key. taken: keys held by other programs; live: keys the tool holds."""
 
     def __init__(self, *taken):
         self.taken, self.live = set(taken), []
@@ -60,9 +48,8 @@ class FakeKeys:
 
 
 def stop_key_checks(open_app, key, press, other, start_run):
-    """[(tên, đạt, chi tiết)]: nút Phím tắt dừng luôn thoát chế độ chờ phím, và tool luôn giữ đúng một phím. open_app(keys): mở
-    tool tiếng Anh với FakeKeys; key: phím mặc định của tool, press: (keysym, state) của phím đó; other: phím khác;
-    start_run(a): khoá cài đặt như lúc bắt đầu chạy."""
+    """Returns [(name, passed, detail)]. open_app(keys): opens the tool in English with FakeKeys. key: default
+    hotkey, press: its (keysym, state), other: another key, start_run(a): lock settings as a run start does."""
     results, text = [], hotkey.hotkey_text
 
     def missed(a, name):
@@ -104,14 +91,12 @@ def stop_key_checks(open_app, key, press, other, start_run):
 
 
 def button_fill(button):
-    """Màu nền đang vẽ của một nút bo góc (rounded.RoundButton): điểm ảnh sát mép trái bên trong viền, giữa chiều cao."""
     return '#%02x%02x%02x' % button.tk.splitlist(button.tk.call(button['image'], 'get', 4, button.winfo_reqheight() // 2))
 
 
 def look_checks(a, gap, show_numbers):
-    """[(tên, đạt, chi tiết)] cho tool `a` vừa mở, chưa chạy lần nào: hai cột chỉ cách nhau `gap` điểm ảnh trống (không có
-    vạch ở giữa); dải nút dưới nhật ký và lịch sử cùng màu với nhật ký ở cả hai màu nền; số lớn là NO_DATA màu phụ, có số
-    thì về màu chữ thường. show_numbers(): cho các thẻ hiện số như khi đang chạy (có thể để lại vài thẻ NO_DATA)."""
+    """Returns [(name, passed, detail)] for a freshly opened, never run tool `a`. show_numbers(): make the cards
+    show numbers as in a run (some may stay NO_DATA)."""
     results = []
     a.root.update()
     right = a.tabs.master
@@ -144,6 +129,12 @@ def look_checks(a, gap, show_numbers):
     results.append(('có số thì số về màu chữ thường, thẻ còn trống vẫn màu phụ',
                     any(text != NO_DATA for text, _ in shown)
                     and all(color == c['muted' if text == NO_DATA else 'fg'] for text, color in shown), str(shown)))
+    scale, a.skin.scale = a.skin.scale, 1.5
+    a.apply_theme()
+    row, letters = int(a.style.lookup('Treeview', 'rowheight')), tkfont.Font(a.root, ('Segoe UI', -18)).metrics('linespace')
+    results.append(('Windows phóng to 150 %: hàng Lịch sử đủ cao cho chữ', row >= letters, f'hàng {row}, chữ {letters}'))
+    a.skin.scale = scale
+    a.apply_theme()
     return results
 
 
@@ -167,13 +158,9 @@ def crash_callback_checks(make_bot, step, intended_stop):
 
 
 def sandbox_report(rec, browser_ok=True, ask=True):
-    """Danh sách mock.patch (chưa start) cho cửa sổ Báo lỗi / Góp ý. Ghi lại vào `rec` (SimpleNamespace hay chính TestCase;
-    thiếu danh sách nào thì tạo): rec.opened (đường dẫn report.open_link), rec.copied (chữ chép vào clipboard), rec.revealed
-    (file mở trong Explorer), rec.browser (webbrowser.open), rec.asked ((tiêu đề, lời hỏi, icon) của messagebox.askyesno).
-    report.open_link và webbrowser.open trả về rec.browser_ok nếu có (đổi được giữa chừng), không thì `browser_ok`.
-    ask: True = askyesno trả về rec.answer (mặc định False); một hàm = dùng hàm đó; False = không thay askyesno.
-    Không gửi gì: report.feedback_url trả None (kể cả khi ARKYSUITE_FEEDBACK_URL đang đặt trong môi trường).
-    Dùng: for p in sandbox_report(self): p.start(); self.addCleanup(p.stop)."""
+    """Unstarted mock.patch list; records into rec.opened, copied, revealed, browser, asked. Nothing is sent.
+    ask: True = askyesno returns rec.answer (default False), a function replaces it, False = not patched.
+    Use: for p in sandbox_report(self): p.start(); self.addCleanup(p.stop)."""
     for name in ('opened', 'copied', 'revealed', 'browser', 'asked'):
         if not isinstance(getattr(rec, name, None), list):
             setattr(rec, name, [])

@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
+import io.github.maiduchung2004.arkysuite.core.bot.RunResult
 import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
@@ -44,14 +45,13 @@ import io.github.maiduchung2004.arkysuite.core.draft.msToNextSecond
 import io.github.maiduchung2004.arkysuite.core.draft.withChanges
 import io.github.maiduchung2004.arkysuite.core.draft.words
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
-import io.github.maiduchung2004.arkysuite.core.feedback.ReportDetails
 import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
-import java.time.ZoneId
+import io.github.maiduchung2004.arkysuite.core.text.RunLogLines
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -64,6 +64,7 @@ class DraftSession(
     private val capture: CaptureFrameSource,
     private val tool: Tool,
     private val playSound: (Int) -> Unit,
+    private val onPanelError: (step: String, error: Exception) -> Unit,
     private val onEnd: (DraftEnd) -> Unit,
 ) : DraftPanelView.Listener, DraftWatchListener {
     private data class Look(val language: String, val density: Int, val fontScale: Float)
@@ -103,7 +104,7 @@ class DraftSession(
         private set
 
     fun start(): Boolean {
-        if (thread != null || asked != null || !openWindow()) return false
+        if (thread != null || asked != null || !openWindow("add Draft Helper panel")) return false
         val runId = RunFiles.newRunId()
         Prefs.setLastRunId(service, tool, runId)
         LiveLog.startRun(runId)
@@ -129,7 +130,7 @@ class DraftSession(
         look = now
         placer = newPlacer()
         removeWindow()
-        if (!openWindow()) stop()
+        if (!openWindow("reopen Draft Helper panel")) stop()
     }
 
     fun settingsShown(visible: Boolean) {
@@ -149,8 +150,11 @@ class DraftSession(
 
     private fun work(runId: String) {
         val log = AndroidBotLog(Strings.localized(service), runId) { _, _ -> }
+        val phone = PhoneWatch(service, log)
         var watched: DraftEnd? = null
         try {
+            log.begin(tool, "display ${capture.displayW}x${capture.displayH} dpi ${look.density}", settingsText())
+            phone.start()
             watched = prepare(log).run()
         } catch (e: Throwable) {
             if (failure == null) failure = e
@@ -161,7 +165,8 @@ class DraftSession(
         ignoreErrors { giveBackTheCapture() }
         val end = DraftEnds.of(asked, failure, watched)
         ignoreErrors { report(log, runId, end) }
-        log.close()
+        phone.stop()
+        log.close(if (end.isError) RunResult.FAILED else RunResult.of(end.reason), end.reason.key, "")
         ignoreErrors { RunFiles.pruneRuns(service) }
         main.post {
             closeWindow()
@@ -173,22 +178,17 @@ class DraftSession(
         capture.needHudAlt = false
         capture.wideAnchors = DraftLayout.WIDE_ANCHORS
         capture.relockOnChange = true
-        capture.onSlowGrab = { log.trace("[slow] capture=${it}ms") }
-        capture.onFirstPicture = { log.trace("[attach] first picture=${it}ms") }
+        capture.onSlowGrab = { log.trace { "[slow] capture=${it}ms" } }
+        capture.onFirstPicture = { log.trace { "[attach] first picture=${it}ms" } }
         capture.resetGeometry()
-        log.trace(
-            "app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) " +
-                "utc=${ReportDetails.utcOffset(ZoneId.systemDefault(), MonotonicClock.wallMs())} tool=${tool.key} " +
-                "capture ${capture.capW}x${capture.capH} display ${capture.displayW}x${capture.displayH} density ${look.density} " +
-                "device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) " +
-                DraftPrefs.load(service).let { "settings rank=${it.myGrade} opponent=${it.oppGrade} rule=${it.rule} heroes=${it.owned.size}" },
-        )
+        log.trace { "capture ${capture.capW}x${capture.capH} display ${capture.displayW}x${capture.displayH}" }
         DraftEnds.requireReadable(ScreenSize(capture.gameW, capture.gameH))
         val assets = DraftData.load(service).assets
         val templates = templates(log)
         val reader = DraftVision(templates, assets)
         continueOrStop()
-        log.trace("match data ${assets.info.matches} matches, ${assets.info.firstDay} to ${assets.info.lastDay}")
+        log.trace { "match data ${assets.info.matches} matches, ${assets.info.firstDay} to ${assets.info.lastDay}" }
+        for (problem in DraftPrefs.downloadProblems(service)) log.trace { problem }
         val game = Game(log)
         icons = DraftBitmaps.icons()
         stored = DraftPrefs.load(service)
@@ -220,7 +220,7 @@ class DraftSession(
         }
         continueOrStop()
         val saved = unreadable == 0 && made.save(file, key)
-        log.trace("templates of ${present.size} pictures in ${MonotonicClock.nowMs() - began} ms, $unreadable not decoded, saved=$saved")
+        log.trace { "templates of ${present.size} pictures in ${MonotonicClock.nowMs() - began} ms, $unreadable not decoded, saved=$saved" }
         return made
     }
 
@@ -252,14 +252,14 @@ class DraftSession(
         if (!end.isError) AskSending.runEnded(service)
         val cause = end.cause
         if (end.reason == StopReason.UNEXPECTED && cause != null) {
-            log.trace("stack:\n" + cause.stackTraceToString().take(LONGEST_STACK))
+            log.trace { RunLogLines.stack(cause) }
         }
         if (end.isError && FeedbackCore.isReportableStop(end.reason)) {
             Prefs.setPendingErrorReport(service, tool, Strings.byKey(Strings.localized(service), words.key, words.args))
         }
     }
 
-    private fun AndroidBotLog.trace(text: String) = line(MonotonicClock.wallMs(), Level.TRACE.name, "(trace) $text")
+    private fun settingsText() = DraftPrefs.load(service).let { "rank=${it.myGrade}, opponent=${it.oppGrade}, rule=${it.rule}, heroes=${it.owned.size}" }
 
     private inner class UntilStopped : Sleeper {
         override fun sleep(ms: Long) {
@@ -270,7 +270,7 @@ class DraftSession(
     private inner class Game(private val log: AndroidBotLog) : FrameSource, DraftGeometry {
         private val search = GeometrySearch()
         private var isRead = false
-        private var problem: StopReason? = null
+        private var noted: StopReason? = null
 
         override val geometry: Geometry? get() = capture.geometry
 
@@ -286,7 +286,7 @@ class DraftSession(
                 return nextPicture()
             }
             noteProblem(capture.measure())
-            if (problem == StopReason.GAME_NOT_ON_TOP) search.startOver() else search.measured(capture.geometry)
+            if (noted == StopReason.GAME_NOT_ON_TOP) search.startOver() else search.measured(capture.geometry)
             useLikelyPicture()
             return null
         }
@@ -295,8 +295,8 @@ class DraftSession(
 
         private fun noteProblem(isGameSeen: Boolean) {
             val now = capture.lastProblem
-            if (now != null && now != problem) log.trace("no game picture: ${now.key} ${capture.lastProblemArgs.joinToString(" ")}")
-            if (now != null || isGameSeen) problem = now
+            if (now != null && now != noted) log.trace { "no game picture: ${now.key} ${capture.lastProblemArgs.joinToString(" ")}".trimEnd() }
+            if (now != null || isGameSeen) noted = now
         }
 
         override fun draftScreenRead() {
@@ -305,7 +305,7 @@ class DraftSession(
             capture.lockGeometry(found)
             search.read(found)
             isRead = true
-            log.trace("geometry ${found.key} base ${found.baseW}x${found.baseH}")
+            log.trace { "geometry ${found.key} base ${found.baseW}x${found.baseH}" }
             usePanelPlacesOf(found)
         }
 
@@ -453,7 +453,7 @@ class DraftSession(
         return localized.createConfigurationContext(Configuration(now).apply { fontScale = LARGEST_FONT_SCALE })
     }
 
-    private fun openWindow(): Boolean {
+    private fun openWindow(step: String): Boolean {
         val view = DraftPanelView(viewContext(), { icons[it] }, this)
         panel = view
         place = windowPlace()
@@ -461,8 +461,9 @@ class DraftSession(
         draw(shown)
         try {
             windows.addView(view, place)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             removeWindow()
+            onPanelError(step, e)
             return false
         }
         notePanelRectSoon()
@@ -543,6 +544,5 @@ class DraftSession(
         const val CLOCK_MARGIN_MS = 5L
         const val SETTLED_MS = 120L
         const val LAST_ACTION_MS = 2_000L
-        const val LONGEST_STACK = 4_000
     }
 }

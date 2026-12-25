@@ -27,7 +27,7 @@ class RunCase(unittest.TestCase):
     def log(self, run_id, version='1.9.0', settings='runs: 10', header=True):
         path = os.path.join(self.logs, f'run_{run_id}.log')
         if header:
-            run_records.start_log(path, version, [('Game', 'Steam (1920 × 1080)'), ('Settings', settings)])
+            run_records.start_log(path, version, 'Idle Forge', 'Steam (1920 × 1080)', 'vi', settings)
         with open(path, 'a', encoding='utf-8') as f:
             f.write('12:00:00 started\n')
         return path
@@ -79,6 +79,16 @@ class RunCase(unittest.TestCase):
         old = self.runs(('2026-12-23 19:00:00', '1', 'Lost', True))
         self.assertEqual([label for label, _ in run_records.stop_lines(old, '1.9.0', NOW)], ['Stop'])
 
+    def test_the_stop_code_comes_from_the_last_end_line(self):
+        for code, want in (('err_static', 'err_static'), ('-', None), ('có dấu', None), ('x' * 61, None)):
+            path = self.log('20261223_190000')
+            with open(path, 'a', encoding='utf-8') as f:
+                f.write('12:00:01.000 [TRACE] ' + 'tap Start sent\n' * 900)
+                f.write(f'12:00:01.000 [TRACE] end: result=failed code={code} after=61s warnings=0 errors=1\n')
+            lines = dict(run_records.stop_lines(self.runs(('2026-12-23 19:00:00', '1', 'Lost', True)), '1.9.0', NOW))
+            self.assertEqual(lines.get('Stop code'), want, code)
+            os.remove(path)
+
     def test_same_version_is_not_repeated(self):
         self.log('20261223_190000')
         labels = [label for label, _ in run_records.stop_lines(self.runs(), '1.9.0', NOW)]
@@ -92,13 +102,22 @@ class RunCase(unittest.TestCase):
         self.assertEqual(names, ['logs/run_20261223_190000.log', 'logs/history.csv', 'logs/app_error.log'])
 
     def test_a_log_that_cannot_be_written_never_stops_the_run(self):
-        run_records.start_log(os.path.join(self.log('20261223_190000'), 'folder.log'), '1.9.0', [])
+        run_records.start_log(os.path.join(self.log('20261223_190000'), 'folder.log'), '1.9.0', 'Idle Forge', 'Steam', 'vi', '')
 
     def test_the_first_run_ever_creates_the_folder(self):
         path = os.path.join(self.logs, 'new', 'run_20261223_190000.log')
-        run_records.start_log(path, '1.9.0', [('Game', 'Steam')])
+        run_records.start_log(path, '1.9.0', 'Idle Forge', 'Steam', 'vi', 'sell=True, upgrade=False')
         with open(path, encoding='utf-8') as f:
-            self.assertRegex(f.read(), r'^Arkysuite 1\.9\.0 \| Time zone: UTC[+-]\d\d:\d\d \| Game: Steam\n$')
+            self.assertRegex(f.read(), r'^\d\d:\d\d:\d\d\.\d{3} \[INFO\] Arkysuite 1\.9\.0 \(source\) \| Tool: Idle Forge \| '
+                             r'Device: Windows [\d.]+ \| Game: Steam \| Time zone: UTC[+-]\d\d:\d\d \| Language: vi \| '
+                             r'Settings: sell=True, upgrade=False\n$')
+
+    def test_the_first_line_of_older_versions_is_read(self):
+        path = os.path.join(self.logs, 'run_20261223_190000.log')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('Arkysuite 1.8.0 | Time zone: UTC+07:00 | Game: Steam | Settings: a=1\n19:00:01 x\n')
+        header = run_records.Run(NOW, path).header()
+        self.assertEqual((header['Version'], header['Game'], header['Settings']), ('1.8.0', 'Steam', 'a=1'))
 
 
 @unittest.skipIf(cv2 is None, 'cv2 is not installed here')
@@ -152,6 +171,13 @@ class PictureTest(RunCase):
         self.assertEqual(len(names), run_records.MAX_PICTURES)
         self.assertEqual([n for n in names if 'run_20261223_190000' not in n],
                          ['pictures/diag/run_20261223_180000/20_190000_-0.0s.jpg'])
+
+    def test_two_failures_close_together_never_give_one_picture_twice(self):
+        for run_id in ('20261223_190000', '20261223_190040'):
+            self.log(run_id)
+        self.picture('20261223_190055_unknown.png')
+        names = self.names(self.ERROR, ('2026-12-23 19:00:40', '0.2', 'Lost', True))
+        self.assertEqual(names, ['pictures/20261223_190055_unknown.jpg'])
 
     def test_size_limits(self):
         self.log('20261223_190000')

@@ -134,21 +134,34 @@ class RealForgeVision(val assets: ForgeAssets, layout: ForgeLayout = ForgeLayout
         if (img === popupCacheImg && ex == popupCacheExact && l === popupCacheLayout) return popupCacheVal
         var res: ForgeScreen? = null
         if (tapClosePoint(img) != null) {
-            for ((s, name, region) in listOf(
-                Triple(ForgeScreen.CHALLENGE_FAILED, "failed_title", l.RESULT_TITLE_REGION),
-                Triple(ForgeScreen.CHALLENGE_SUCCESS, "success_title", l.RESULT_TITLE_REGION),
-                Triple(ForgeScreen.STORAGE, "storage_title", l.STORAGE_TITLE_REGION),
-                Triple(ForgeScreen.CHALLENGE, "challenge_title", l.CHALLENGE_TITLE_REGION),
-                Triple(ForgeScreen.CRAFTING, "crafting_title", l.CRAFTING_TITLE_REGION),
-                Triple(ForgeScreen.REQUEST, "request_tab", l.REQUEST_TAB_REGION),
-                Triple(ForgeScreen.REQUEST, "request_footer", l.REQUEST_FOOTER_REGION),
-                Triple(ForgeScreen.LEVELUP, "levelup_title", l.LEVELUP_TITLE_REGION),
-            )) {
+            for ((s, name, region) in popupMarks(l)) {
                 if (brightMatch(img, name, region)) { res = s; break }
             }
         }
         popupCacheImg = img; popupCacheExact = ex; popupCacheLayout = l; popupCacheVal = res
         return res
+    }
+
+    private fun popupMarks(l: ForgeLayout): List<Triple<ForgeScreen, String, Rect>> = listOf(
+        Triple(ForgeScreen.CHALLENGE_FAILED, "failed_title", l.RESULT_TITLE_REGION),
+        Triple(ForgeScreen.CHALLENGE_SUCCESS, "success_title", l.RESULT_TITLE_REGION),
+        Triple(ForgeScreen.STORAGE, "storage_title", l.STORAGE_TITLE_REGION),
+        Triple(ForgeScreen.CHALLENGE, "challenge_title", l.CHALLENGE_TITLE_REGION),
+        Triple(ForgeScreen.CRAFTING, "crafting_title", l.CRAFTING_TITLE_REGION),
+        Triple(ForgeScreen.REQUEST, "request_tab", l.REQUEST_TAB_REGION),
+        Triple(ForgeScreen.REQUEST, "request_footer", l.REQUEST_FOOTER_REGION),
+        Triple(ForgeScreen.LEVELUP, "levelup_title", l.LEVELUP_TITLE_REGION),
+    )
+
+    /** The best scores of the marks [screen] looks for. Slow: only when a run has already failed. */
+    fun bestScores(img: Img, count: Int = 5): String {
+        val l = layout
+        val marks = popupMarks(l).map { it.second to it.third } + listOf(
+            "title" to l.TITLE_REGION, "tap_close" to l.TAP_CLOSE_REGION, "upgrade_header" to l.UPGRADE_HEADER_REGION,
+            "crafting_label" to l.CRAFTING_LABEL_REGION, "retry_button" to l.RETRY_REGION,
+        )
+        return marks.map { (name, region) -> name to locate(img, name, region) }.sortedByDescending { it.second.first }.take(count)
+            .joinToString(" ") { (name, m) -> "$name=${f2(m.first)}/b${f2(m.second)}" }
     }
 
     override fun requestTab(img: Img): Boolean = brightMatch(img, "request_tab", layout.REQUEST_TAB_REGION)

@@ -1,6 +1,4 @@
-"""Chữ hiển thị của tool Artena's Idle Forge bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn
-ngữ đang chọn (cùng cách làm với Auto Repeat Battle). Tên nút trong game (Upgrade, Sell All, Challenge, FEVER...) để
-nguyên như trong game."""
+"""In-game button names (Upgrade, Sell All, Challenge, FEVER...) stay as the game shows them."""
 
 import os
 import sys
@@ -372,18 +370,21 @@ STRINGS = {
     'tip_tracker': {'en': 'Show the small bar (while running)', 'vi': 'Thu về thanh theo dõi nhỏ (khi đang chạy)'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
-    'msg_tap_help': {
-        'en': '• Random tap delay: before each click the tool waits a random {lo}-{hi} s and holds the mouse '
+    'msg_options_help': {
+        'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
+              'a pause button and the Stop button. It opens again when the run ends.\n\n'
+              '• Random tap delay: before each click the tool waits a random {lo}-{hi} s and holds the mouse '
               '{hold_lo}-{hold_hi} s.\n\n'
               '• Random tap offset: each click lands at a random spot inside the button instead of always the same '
               'pixel. The tool checks the final spot against its no-click areas before every click.\n\n'
-              'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
-        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
+              'The two random options make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
+              'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
               '{hold_lo}-{hold_hi} giây.\n\n'
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
               'điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
-              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+              'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
     'btn_clear_log': {'en': 'Clear', 'vi': 'Xoá'},

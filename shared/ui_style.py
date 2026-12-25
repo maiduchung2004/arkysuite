@@ -1,8 +1,4 @@
-"""Ảnh bo tròn cho giao diện (nút, công tắc, ô tích, khung): vẽ lúc chạy bằng OpenCV theo bảng màu và độ phóng màn
-hình, rồi gắn vào ttk làm "image element". Không cần file ảnh hay thư viện giao diện nào khác.
-Phần trong suốt của ảnh hiện màu `background` của style, nên mỗi vùng nền (nền cửa sổ / nền khung) chỉ cần đặt
-`background` đúng, không phải vẽ ảnh riêng. Riêng 3 biểu tượng GitHub / Báo lỗi (gồm cả Góp ý) / Ủng hộ lấy mặt nạ từ
-assets/icon_*.png."""
+"""Transparent parts of the images show the style's `background`: each surface only needs the right one."""
 import base64
 import ctypes
 import os
@@ -52,20 +48,16 @@ FOCUS_CLASSES = ('TButton', 'TCheckbutton', 'TRadiobutton')
 
 
 def font_px(spec, scale):
-    """FONT_* (cỡ âm = điểm ảnh ở 100 %) -> cùng font ở độ phóng `scale` của màn hình; phần sau cỡ (vd 'underline') giữ
-    nguyên."""
+    """A negative font size means pixels at 100 %."""
     return (spec[0], -max(1, round(-spec[1] * scale))) + tuple(spec[2:])
 
 
 def status_text(text):
-    """Chữ nhãn trạng thái của mọi tool: một chấm + chữ, vd '● Đang chạy'."""
     return STATUS_DOT + text
 
 
 def track_keyboard_focus(root):
-    """Viền focus chỉ hiện khi người dùng đi bằng Tab / Shift+Tab, không hiện sau khi bấm chuột (như Windows và
-    :focus-visible của web). Widget nhận focus bằng phím được gắn trạng thái 'user1'; element Round.focus của Skin chỉ hiện
-    viền ở trạng thái đó. Skin gọi một lần cho mỗi cửa sổ gốc."""
+    """Keyboard focus sets state 'user1'; Skin's Round.focus draws the ring only then, not after a mouse click."""
     by = {'key': False}
 
     def mark(widget):
@@ -87,14 +79,11 @@ def track_keyboard_focus(root):
 
 
 def dark_title_bar(window, dark):
-    """Thanh tiêu đề tối / sáng (Windows 10 2004+), cùng màu nền cửa sổ (Windows 11); không hỗ trợ thì bỏ qua."""
     import report
     report.title_bar(window, PALETTES['dark' if dark else 'light'])
 
 
 def load_fonts():
-    """Nạp các phông đi kèm (FONT_FILES) cho riêng tiến trình này (FR_PRIVATE: không cài vào Windows, không cần quyền
-    quản trị). Gọi được nhiều lần, chỉ nạp một lần."""
     global _fonts_loaded
     if not _fonts_loaded:
         _fonts_loaded = True
@@ -103,10 +92,8 @@ def load_fonts():
 
 
 def apply_base_styles(style, c, font=FONT):
-    """Phần ttk.Style chung của mọi tool (gọi trong apply_theme, sau theme_use('clam') và Skin.apply): style gốc '.',
-    nhãn, tiêu đề thẻ, khung bo góc, nút (cả nút ⓘ), ô nhập, ô chọn trong thẻ, nhãn trạng thái dạng viên thuốc, dải nút
-    cùng màu nhật ký (Log.*), khung bo góc của tab (Pane.TFrame). Mỗi tool thêm style riêng sau đó, nhưng không đặt lại
-    Section.TLabel hay Info.TButton."""
+    """Call after theme_use('clam') and Skin.apply. Tools add their own styles afterwards but must not redefine
+    Section.TLabel or Info.TButton."""
     s = style
     scale = s.master.winfo_fpixels('1i') / 96
 
@@ -153,9 +140,7 @@ def apply_base_styles(style, c, font=FONT):
 
 
 def title_note(head):
-    """Nhãn chữ nhỏ ở góc phải hàng tiêu đề thẻ (vd "Mua tối đa"), cùng đường chân chữ với tiêu đề (Section.TLabel to
-    hơn): neo đáy rồi nâng lên đúng phần chân chữ (descent) tiêu đề dài hơn. Tính từ FONT_HEADING / FONT_BODY (như
-    apply_base_styles) nên gọi được cả trước apply_theme."""
+    """Computed from FONT_HEADING / FONT_BODY, so it also works before apply_theme."""
     load_fonts()
     scale = head.winfo_fpixels('1i') / 96
     heading = FONT_HEADING if FONT_HEADING[0] in tkfont.families(head) else FONT_STRONG
@@ -168,13 +153,11 @@ def title_note(head):
 
 
 def show_value(label, text):
-    """Chữ của số lớn trong thẻ số liệu (CardValue.TLabel): dấu NO_DATA khi chưa có số liệu dùng màu phụ, có số thì về màu
-    chữ thường."""
     label.configure(text=text, style='NoData.CardValue.TLabel' if text == NO_DATA else 'CardValue.TLabel')
 
 
 def color_dropdown(box, c):
-    """Tô danh sách thả xuống của ô chọn `box` (Listbox riêng của Tk, không theo ttk.Style) theo bảng màu c, bo góc khi hiện."""
+    """The dropdown is Tk's own Listbox, which ignores ttk.Style."""
     popdown = box.tk.call('ttk::combobox::PopdownWindow', box)
     box.tk.call(f'{popdown}.f.l', 'configure', '-background', c['panel'], '-foreground', c['fg'],
                 '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
@@ -185,8 +168,7 @@ def color_dropdown(box, c):
 
 
 def flash_taskbar(hwnd, count=0):
-    """Nhấp nháy biểu tượng trên taskbar. count=0: tới khi người dùng mở cửa sổ (để biết tool đã dừng); count>0: nháy
-    đúng `count` lần rồi thôi (chỉ gọi người dùng một lần, không phải lỗi)."""
+    """count=0: flash until the user opens the window; count>0: flash exactly that many times."""
     class FLASHWINFO(ctypes.Structure):
         _fields_ = [('cbSize', ctypes.c_uint), ('hwnd', ctypes.c_void_p), ('dwFlags', ctypes.c_uint),
                     ('uCount', ctypes.c_uint), ('dwTimeout', ctypes.c_uint)]
@@ -199,16 +181,12 @@ def flash_taskbar(hwnd, count=0):
 
 
 def attention(hwnd, sound=True):
-    """Gọi người dùng một lần khi tool đang chờ họ (vd. chưa thấy cửa sổ game): nháy taskbar 3 lần và phát
-    assets/attention.wav (một nốt nhẹ, khác âm chạy xong / lỗi; make_sounds.py). `sound`: theo công tắc âm báo của tool."""
     flash_taskbar(hwnd, count=3)
     if sound:
         play_file(os.path.join(ASSETS, 'attention.wav'))
 
 
 def animations_on():
-    """Windows đang bật hiệu ứng chuyển động (Cài đặt > Trợ năng > Hiệu ứng hình ảnh > Hiệu ứng hoạt ảnh,
-    SPI_GETCLIENTAREAANIMATION). Tắt thì công tắc đổi ngay, không trượt. Không đọc được: coi như bật."""
     flag = ctypes.c_int(1)
     try:
         if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(flag), 0):
@@ -222,8 +200,6 @@ SWITCH_DELAYS = (16, 20, 28, 36)
 
 
 def slide_switch(widget, on):
-    """Núm công tắc `widget` (ttk.Checkbutton kiểu Switch) trượt sang bật (on) / tắt qua Skin.SWITCH_FRAMES khung hình
-    trong ~100 ms. Bấm liên tục: huỷ lượt trượt cũ rồi trượt từ đầu theo trạng thái mới. Windows tắt hiệu ứng: đổi ngay."""
     job = getattr(widget, '_slide_job', None)
     if job:
         try:
@@ -247,8 +223,7 @@ def slide_switch(widget, on):
 
 
 def play_file(path):
-    """Phát một file WAV, không chờ. SND_NODEFAULT: thiếu file thì không phát tiếng mặc định của Windows. Trả về False khi
-    không phát được."""
+    """SND_NODEFAULT: a missing file must not play the Windows default sound. Returns False if it cannot play."""
     try:
         winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         return True
@@ -257,8 +232,7 @@ def play_file(path):
 
 
 def play_sound(ok):
-    """Âm báo chạy xong (ok) / dừng vì lỗi: assets/done.wav, assets/error.wav (make_sounds.py), không dùng âm của Windows:
-    tuỳ máy, âm báo lỗi của Windows có khi để trống (im lặng) và hay trùng với âm báo xong. Thiếu file: tiếng bíp của Windows."""
+    """Own WAVs, not Windows sounds: on some PCs the error sound is empty or the same as the done sound."""
     if not play_file(os.path.join(ASSETS, 'done.wav' if ok else 'error.wav')):
         try:
             winsound.MessageBeep(winsound.MB_ICONASTERISK if ok else winsound.MB_ICONHAND)
@@ -267,7 +241,6 @@ def play_sound(ok):
 
 
 def on_screen(pos):
-    """Vị trí (x, y) đã lưu còn nằm trên màn hình hiện tại (màn hình phụ có thể đã rút ra)."""
     if not (isinstance(pos, (list, tuple)) and len(pos) == 2):
         return False
     left, top, width, height = (ctypes.windll.user32.GetSystemMetrics(n) for n in (76, 77, 78, 79))
@@ -280,13 +253,12 @@ def hex_rgb(color):
 
 
 def mix(a, b, t):
-    """Màu giữa a và b (t = 0 -> a, 1 -> b), dạng '#rrggbb'."""
     ra, rb = hex_rgb(a), hex_rgb(b)
     return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(ra, rb))
 
 
 def _rounded_mask(w, h, r, inset=0.0):
-    """Mặt nạ (0..1) hình chữ nhật bo góc bán kính r, thụt vào `inset` điểm ảnh, ở độ phân giải SS lần."""
+    """Returns a 0..1 mask at SS times the resolution."""
     W, H = w * SS, h * SS
     i, R = int(round(inset * SS)), max(0, int(round((r - inset) * SS)))
     m = np.zeros((H, W), np.uint8)
@@ -302,7 +274,7 @@ def _rounded_mask(w, h, r, inset=0.0):
 
 
 def _compose(w, h, layers):
-    """layers: [(mặt nạ SS lần, màu)] vẽ chồng lên nhau -> ảnh RGBA w x h."""
+    """layers: [(mask at SS resolution, colour)] painted in order -> RGBA w x h image."""
     rgb = np.zeros((h * SS, w * SS, 3), np.float32)
     alpha = np.zeros((h * SS, w * SS), np.float32)
     for mask, color in layers:
@@ -316,7 +288,6 @@ def _compose(w, h, layers):
 
 
 def rounded_rect(w, h, r, fill, border=None, bw=1.0):
-    """Ảnh chữ nhật bo góc: nền `fill`, viền `border` dày `bw`."""
     outer = _rounded_mask(w, h, r)
     if not border:
         return _compose(w, h, [(outer, fill)])
@@ -324,14 +295,12 @@ def rounded_rect(w, h, r, fill, border=None, bw=1.0):
 
 
 def rounded_ring(size, r, color):
-    """Ảnh size x size: chỉ có viền bo góc dày 1 px, giữa trong suốt."""
     return _compose(size, size, [(cv2.subtract(_rounded_mask(size, size, r), _rounded_mask(size, size, r, 1.0)), color)])
 
 
 def stretch(img, bx, by, W=None, H=None):
-    """Kéo dài phần giữa (đồng màu) của ảnh 9 mảnh tới rộng W / cao H, giữ nguyên viền bx / by. Tk lát phần giữa
-    bằng cách vẽ lặp lại: phần giữa chỉ vài điểm ảnh thì mỗi khung lớn phải vẽ hàng nghìn mảnh (17/11: đổi màu nền
-    mất 1.1s, mở tool 2.3s); phần giữa đủ lớn thì chỉ vẽ một mảnh."""
+    """Keep the stretched middle large: Tk tiles it, and a few-pixel middle means thousands of draws per frame
+    (measured: theme change 1.1 s, opening a tool 2.3 s)."""
     h, w = img.shape[:2]
     if W and W > w:
         img = np.concatenate([img[:, :bx], np.repeat(img[:, bx:bx + 1], W - 2 * bx, axis=1), img[:, w - bx:]], axis=1)
@@ -341,8 +310,7 @@ def stretch(img, bx, by, W=None, H=None):
 
 
 def switch(w, h, pos, track, knob, border=None, gap=0):
-    """Công tắc gạt: rãnh bo tròn + núm tròn; `pos` 0 = tắt (núm bên trái) .. 1 = bật (núm bên phải), số lẻ ở giữa là
-    khung hình lúc núm đang trượt. `gap`: khoảng trống trong suốt bên phải."""
+    """pos: 0 = off .. 1 = on, fractions are slide frames. gap: transparent space on the right."""
     layers = [(_rounded_mask(w, h, h / 2), border or track)]
     if border:
         layers.append((_rounded_mask(w, h, h / 2, 1.0), track))
@@ -356,7 +324,6 @@ def switch(w, h, pos, track, knob, border=None, gap=0):
 
 
 def checkbox(size, on, fill, border, mark, gap=0):
-    """Ô tích vuông bo góc; khi chọn: tô `fill` và vẽ dấu ✓ màu `mark`."""
     r = size * 0.22
     if on:
         layers = [(_rounded_mask(size, size, r), fill)]
@@ -371,7 +338,6 @@ def checkbox(size, on, fill, border, mark, gap=0):
 
 
 def chevron(w, h, color, gap=0, thick=1.4):
-    """Mũi tên "v" của ô chọn. `gap`: khoảng trống trong suốt bên phải."""
     m = np.zeros((h * SS, w * SS), np.uint8)
     pts = np.array([[0.15, 0.3], [0.5, 0.72], [0.85, 0.3]]) * [w * SS, h * SS]
     cv2.polylines(m, [pts.astype(np.int32)], False, 255, max(1, int(thick * SS)), cv2.LINE_AA)
@@ -380,7 +346,6 @@ def chevron(w, h, color, gap=0, thick=1.4):
 
 
 def info_icon(size, color, ring=1.0):
-    """Biểu tượng ⓘ (vòng tròn mảnh + chữ i) căn giữa tuyệt đối theo toạ độ thực cho nút giải thích cạnh tiêu đề mục."""
     S = size * SS
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     c = (S - 1) / 2.0
@@ -402,7 +367,6 @@ def info_icon(size, color, ring=1.0):
 
 
 def _slash(m, p, stroke, S):
-    """Gạch chéo 'tắt' dùng chung cho 'bell_off' và 'pin_off': nét mảnh 7%, khe hở 10% mỗi bên."""
     slash = max(1, int(round(0.07 * S)))
     cv2.line(m, p(0.1, 0.1), p(0.9, 0.9), 0, slash + 2 * int(round(0.10 * S)), cv2.LINE_AA)
     stroke([(0.13, 0.13), (0.87, 0.87)], slash)
@@ -413,7 +377,6 @@ _BAR_MASK_CACHE = {}
 
 
 def _tint_mask(alpha, color):
-    """Tô màu `color` lên mặt nạ alpha (h, w) uint8/float32 -> ảnh RGBA float32; khớp _compose 1 lớp."""
     h, w = alpha.shape
     out = np.zeros((h, w, 4), np.float32)
     a = alpha.astype(np.float32)
@@ -424,7 +387,6 @@ def _tint_mask(alpha, color):
 
 
 def _bar_mask(kind, size):
-    """Mặt nạ alpha (size, size) của biểu tượng thanh công cụ: vẽ vector / đọc PNG đúng 1 lần cho mọi màu."""
     key = (kind, size)
     cached = _BAR_MASK_CACHE.get(key)
     if cached is not None:
@@ -507,16 +469,12 @@ def _bar_mask(kind, size):
 
 
 def bar_icon(kind, size, color):
-    """Biểu tượng nét đậm cho 4 nút góc trên bên phải: 'bell' / 'bell_off' (âm báo bật / tắt), 'pin' / 'pin_off' (ghim / bỏ ghim),
-    'shrink' (thu gọn: 4 góc hướng vào), 'expand' (mở lại cửa sổ đầy đủ: khung có mũi tên chỉ ra), 'sun' / 'moon' (đổi màu
-    nền); thêm 'pause' / 'play' cho thanh theo dõi nhỏ; 'github' (Invertocat), 'heart' (Ủng hộ) lấy từ Octicons (MIT); 'bug'
-    (Báo lỗi / Góp ý: con bọ bug_report) lấy từ Material Symbols (Apache 2.0), vẽ sẵn thành mặt nạ 256 px trong
-    assets/icon_<kind>.png."""
+    """'github' and 'heart' come from Octicons (MIT); 'bug' comes from Material Symbols (Apache 2.0),
+    pre-rendered as 256 px masks in assets/icon_<kind>.png."""
     return _tint_mask(_bar_mask(kind, size), color)
 
 
 def arrow_icon(size, color, down):
-    """Chevron mảnh bo tròn đầu (› / ⌄) của mục gập / mở (Expander), đồng bộ với icon ⓘ và Android."""
     S = size * SS
     m = np.zeros((S, S), np.uint8)
     pts = ([(0.22, 0.36), (0.50, 0.64), (0.78, 0.36)] if down
@@ -529,14 +487,12 @@ def arrow_icon(size, color, down):
 
 
 def thumb(w, h, bar, color):
-    """Con trượt thanh cuộn: thanh bo tròn rộng `bar` ở giữa ảnh rộng `w`."""
     img = rounded_rect(bar, h, bar / 2, color)
     left = (w - bar) // 2
     return np.pad(img, ((0, 0), (left, w - bar - left), (0, 0)))
 
 
 def underline(w, h, line, color):
-    """Tab đang chọn: gạch chân dày `line` ở đáy ảnh, phần trên trong suốt."""
     img = np.zeros((h, w, 4), np.float32)
     img[h - line:, :, :3] = hex_rgb(color)
     img[h - line:, :, 3] = 255
@@ -549,8 +505,6 @@ def png_data(rgba):
 
 
 class Skin:
-    """Tạo / cập nhật ảnh và element ttk cho bảng màu hiện tại. Gọi `apply(palette)` mỗi lần đổi màu nền."""
-
     BUTTONS = ('', 'Accent.', 'Danger.')
     PILLS = ('muted', 'accent', 'ok', 'warn', 'bad')
     SWITCH_FRAMES = 4
@@ -570,34 +524,26 @@ class Skin:
         return max(1, int(round(n * self.scale)))
 
     def pad(self, values):
-        """Một bộ khoảng cách (vd MARGIN, CARD_PAD) theo độ phóng màn hình."""
         return tuple(self.px(n) for n in values)
 
     def pane(self, parent, style='Pane.TFrame'):
-        """Khung bo góc nền panel cho nhật ký và bảng lịch sử; chừa PANE_PAD quanh mép để widget bên trong không che mất góc."""
         return ttk.Frame(parent, style=style, padding=self.px(PANE_PAD))
 
     def font(self, spec):
-        """FONT_BODY / FONT_STRONG / FONT_VALUE (hay một bộ (họ font, cỡ âm, ...) khác) theo độ phóng màn hình."""
         return font_px(spec, self.scale)
 
     @staticmethod
     def button_fills(c):
-        """Nền nút theo kiểu: {kiểu: (thường, rê chuột, đang bấm)}."""
+        """Button fills per kind: {kind: (normal, hover, pressed)}."""
         return {'': (c['panel'], c['hover'], c['border']),
                 'Accent.': (c['gold'], c['gold_hover'], c['gold_hover']),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
                 'IconOn.': (mix(c['bg'], c['accent'], ICON_TINT),) + (mix(c['bg'], c['accent'], ICON_TINT_HOVER),) * 2}
 
     def bar_image(self, kind):
-        """Ảnh biểu tượng `kind` (BAR_ICONS) cho một nút, kèm ảnh mờ khi nút bị khoá."""
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
 
     def item_icon(self, assets, name, size, gap=0, box=None, lead=0):
-        """Icon tài nguyên (<assets>/ui) ở cỡ làm sẵn gần nhất với `size` theo độ phóng màn hình, thêm `gap` điểm ảnh trong
-        suốt bên phải (khoảng cách tới chữ) và `lead` bên trái. `box`: đặt icon giữa một ô rộng cố định (để các dòng
-        chữ đứng sau icon thẳng hàng dù icon rộng hẹp khác nhau). Thiếu file thì trả về '' (giao diện vẫn chạy, chỉ
-        không có icon)."""
         key = (assets, name, size, gap, box, lead)
         if key not in self._item_icons:
             px = min(self.ITEM_ICON_SIZES, key=lambda n: abs(n - size * self.scale))
@@ -741,7 +687,6 @@ class Skin:
             self.created = True
 
     def _styles(self, c):
-        """Style chữ theo bảng màu (không cần ảnh)."""
         px = self.px
         self.style.configure('Seg.TRadiobutton', foreground=c['muted'], background=mix(c['card'], c['bg'], 0.6),
                              font=self.font(FONT_BODY), anchor='center', padding=(px(11), px(1)))
@@ -846,10 +791,19 @@ class Skin:
 
 
 def confirm(widget, colors, title, message, action, cancel, danger=True):
-    """Hộp thoại hỏi lại trước một việc khó đảo ngược (Fluent ContentDialog, Apple HIG alert): tiêu đề là câu hỏi, nút
-    chính gọi đúng tên việc (vd. "Xoá tất cả", màu đỏ khi `danger`), nút Huỷ bên phải và được chọn sẵn; Esc, Enter trên
-    nút Huỷ hay đóng cửa sổ đều là Huỷ. Cùng màu với tool, nằm giữa cửa sổ tool, chặn tool tới khi trả lời (modal).
-    Trả về True nếu bấm nút chính."""
+    """Cancel is preselected; Esc and closing the window also cancel. Returns True only for the main button."""
+    return _dialog(widget, colors, title, message, colors['muted'], 360,
+                   [(cancel, 'Dlg.TButton'), (action, 'Dlg.Danger.TButton' if danger else 'Dlg.TButton')]) == action
+
+
+def show_help(widget, colors, title, message, lang):
+    from report import text
+    _dialog(widget, colors, title, message, colors['fg'], 440, [(text('close', lang), 'Dlg.TButton')])
+
+
+def _dialog(widget, colors, title, message, message_color, wrap, buttons):
+    """buttons: [(label, style)], right to left; the first one is preselected. Waits, then returns the label pressed,
+    or None after Esc or closing the window."""
     from report import ReportWindow
     c, owner = colors, widget.winfo_toplevel()
     scale = owner.winfo_fpixels('1i') / 96
@@ -863,25 +817,22 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
     win.transient(owner)
     answer = []
 
-    def choose(ok):
-        if ok:
-            answer.append(True)
+    def choose(label):
+        answer.append(label)
         win.destroy()
     tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=font_px(FONT_STRONG, scale), anchor='w',
              justify='left').pack(fill='x')
-    tk.Label(win, text=message, bg=c['bg'], fg=c['muted'], font=font_px(FONT_BODY, scale), wraplength=px(360),
+    tk.Label(win, text=message, bg=c['bg'], fg=message_color, font=font_px(FONT_BODY, scale), wraplength=px(wrap),
              anchor='w', justify='left').pack(fill='x', pady=(px(8), px(16)))
     row = ttk.Frame(win)
     row.pack(fill='x')
-    no = ttk.Button(row, text=cancel, command=lambda: choose(False), style='Dlg.TButton')
-    no.pack(side='right')
-    yes = ttk.Button(row, text=action, command=lambda: choose(True),
-                     style='Dlg.Danger.TButton' if danger else 'Dlg.TButton')
-    yes.pack(side='right', padx=(0, px(8)))
-    for button in (yes, no):
+    made = []
+    for label, style in buttons:
+        button = ttk.Button(row, text=label, command=lambda label=label: choose(label), style=style)
+        button.pack(side='right', padx=(0, px(8) if made else 0))
         button.bind('<Return>', lambda e, b=button: b.invoke())
-    win.bind('<Escape>', lambda e: choose(False))
-    win.protocol('WM_DELETE_WINDOW', lambda: choose(False))
+        made.append(button)
+    win.bind('<Escape>', lambda e: win.destroy())
     dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
     win.update_idletasks()
     w, h = win.winfo_reqwidth(), win.winfo_reqheight()
@@ -891,17 +842,14 @@ def confirm(widget, colors, title, message, action, cancel, danger=True):
     x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - px(40)))
     win.geometry(f'+{x}+{y}')
     win.deiconify()
-    no.focus_set()
+    made[0].focus_set()
     win.grab_set()
     owner.wait_window(win)
-    return bool(answer)
+    return answer[0] if answer else None
 
 
 class Tip:
-    """Chú thích nhỏ khi rê chuột vào một widget. Đổi chữ: gán `text`. Mặc định một dòng, canh mép phải theo widget;
-    `wrap` (px): xuống dòng khi dài hơn, `left=True`: canh mép trái (widget ở cột trái, chú thích dài).
-    `tag`: chú thích cho các hình mang nhãn `tag` của một canvas (Draft Helper), hiện cạnh con trỏ chuột.
-    Màu theo vai trò tip_bg / tip_fg của bảng màu Skin đang dùng (Skin.apply gán Tip.colors), chữ FONT_BODY."""
+    """wrap: width in px for several lines. left: align with the widget's left edge. tag: tooltip of a canvas tag."""
     colors = PALETTES['light']
 
     def __init__(self, widget, text, wrap=0, left=False, tag=None):
@@ -957,7 +905,6 @@ INFO_GAP = 1
 
 
 def animations_enabled():
-    """Tôn trọng chế độ giảm chuyển động của Windows; tắt hẳn trong test và công cụ chụp ảnh."""
     if 'unittest' in sys.modules or os.environ.get('ARKYSUITE_NO_ANIM') == '1':
         return False
     try:
@@ -970,7 +917,6 @@ def animations_enabled():
 
 
 def theme_transition(root, apply_fn, duration_ms=240):
-    """Đổi giao diện sáng/tối mượt (~240 ms) bằng nhịp mờ nhẹ alpha của cửa sổ; bỏ qua ngay trong test/giảm chuyển động."""
     if not animations_enabled():
         apply_fn()
         return
@@ -1021,9 +967,7 @@ def theme_transition(root, apply_fn, duration_ms=240):
 
 
 def info_button(parent, skin, command, lang):
-    """Nút ⓘ (bấm để xem giải thích) cạnh tiêu đề thẻ hay cạnh một tuỳ chọn: vùng bấm 24 x 24 (Info.TButton), đi tới
-    được bằng Tab, rê chuột thì ⓘ màu nhấn và hiện chú thích "Xem giải thích". `command`: việc khi bấm (vd hộp giải
-    thích); `lang`: hàm trả về ngôn ngữ đang dùng. Trả về nút, tool tự pack / grid (khe tới chữ trước: px(INFO_GAP))."""
+    """`lang`: function returning the language. The caller packs or grids the button (gap: px(INFO_GAP))."""
     im = skin.images
     button = ttk.Button(parent, image=(im['info'], 'active', im['info_hover']), style='Info.TButton', cursor='hand2',
                         command=command)
@@ -1033,14 +977,8 @@ def info_button(parent, skin, command, lang):
 
 
 class IconBar:
-    """Nút cố định ở góc trên bên phải của mọi tool, từ trái sang: âm báo, ghim, thu gọn / hiện đủ, màu nền; cách ra một
-    khoảng là nhóm nút liên kết chung của Arkysuite: GitHub, Báo lỗi / Góp ý, Ủng hộ (support.py).
-    `commands`, `tips`: dict theo khoá ORDER. show() đặt biểu tượng (BAR_ICONS), bật / tắt và khoá / mở từng nút; nút chỉ
-    có biểu tượng, khung hiện khi rê chuột, nút đang bật có biểu tượng màu nhấn trên nền tím nhạt; chú thích
-    (tip) nói việc nút sẽ làm khi bấm lúc đó.
-    `lang`: hàm trả về ngôn ngữ đang dùng, cho chữ chú thích và menu của các nút liên kết.
-    `report`: hàm report(kind) mở cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của tool (report.open_report); nút con bọ (khoá
-    'report') mở menu của support.report_menu (như bản Android). None thì không có nút này. show_links() ẩn / hiện cả nhóm liên kết."""
+    """`commands`, `tips`: dicts keyed by ORDER. `lang`: function returning the current language.
+    `report`: report(kind) opens the tool's 'bug' / 'idea' window; None means no bug button."""
     ORDER = ('sound', 'pin', 'size', 'theme')
 
     def __init__(self, parent, skin, commands, tips, lang=lambda: 'en', report=None):
@@ -1068,7 +1006,6 @@ class IconBar:
         return self.skin.px(LINK_GAP if key == 'github' else BAR_GAP)
 
     def show_links(self, visible):
-        """Ẩn / hiện cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ), giữ thứ tự và khoảng cách (vd. cửa sổ thu gọn)."""
         for key in self.links:
             self.buttons[key].pack_forget()
             if visible:
@@ -1081,7 +1018,7 @@ class IconBar:
         return support.report_menu(self.buttons['report'], self.skin.colors, self.lang(), self.report)
 
     def show(self, key, icon, on=None, enabled=True, tip=None):
-        """on: True = đang bật (biểu tượng màu nhấn trên nền tím nhạt), False = đang tắt (biểu tượng xám), None = nút hành động."""
+        """on: True = active (accent icon on tinted fill), False = off (grey icon), None = action button."""
         im, button = self.skin.images, self.buttons[key]
         tone = '' if on is None else '_on' if on else '_off'
         button.configure(style='On.Icon.TButton' if on else 'Icon.TButton',
@@ -1092,9 +1029,6 @@ class IconBar:
 
 
 class Expander:
-    """Mục gập / mở (mặc định gập) trong một khung: dòng "▸ <chữ>", bấm để hiện / ẩn `body`. Tool tự đặt chữ cho
-    `label` (để dịch được). on_toggle(đang mở) gọi sau mỗi lần bấm."""
-
     def __init__(self, parent, skin, opened=False, on_toggle=None, inner='CardInner.TFrame'):
         self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
         self.head = ttk.Frame(parent, style=inner, cursor='hand2')
@@ -1124,8 +1058,6 @@ class Expander:
 
 
 class CollapsibleSection:
-    """Mục gập / mở dạng thẻ riêng ở cột trái: tiêu đề Section.TLabel bên trái, chevron bên phải, nội dung thẳng mép trái."""
-
     def __init__(self, parent, skin, opened=False, on_toggle=None):
         self.skin, self.opened, self.on_toggle = skin, opened, on_toggle
         self.frame = ttk.Frame(parent, style='Card.TFrame', padding=skin.pad(CARD_PAD))
@@ -1156,10 +1088,9 @@ class CollapsibleSection:
 
 
 class Placeholder:
-    """Chữ mờ trong ô nhập khi ô trống và không đang gõ (ví dụ "no limit"); không đụng tới nội dung ô.
-    Gọi refresh() sau khi khoá / mở ô (nền chữ theo nền ô). `off`: hàm trả về True khi ô bị tắt theo tuỳ chọn của nó
-    (vd bỏ tích món, tắt mua bằng Leif): giới hạn không dùng tới nên ẩn chữ; ô chỉ khoá lúc đang chạy thì chữ vẫn hiện.
-    Nhãn thấp hơn ô EDGE điểm ảnh mỗi phía để không che viền ô."""
+    """Call refresh() after disabling / enabling the field (the text background follows it).
+    `off`: returns True when the field is disabled by its own option, so the hint is hidden; a field locked only
+    during a run keeps the hint."""
     EDGE = 2
 
     def __init__(self, entry, var, text='', off=None):

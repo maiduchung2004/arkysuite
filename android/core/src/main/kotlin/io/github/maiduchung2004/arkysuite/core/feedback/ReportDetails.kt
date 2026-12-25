@@ -46,9 +46,14 @@ class ReportDetails(private val zone: ZoneId) {
 
     fun appExit(atMs: Long, reason: Int, description: String?): String = listOfNotNull(
         "App exit: ${time(atMs)}",
-        EXIT_REASONS.getOrNull(reason) ?: "reason $reason",
+        exitName(reason),
         description?.let { oneLine(it, EXIT_DESCRIPTION_MAX) }?.ifEmpty { null },
     ).joinToString(" · ")
+
+    fun startFailure(failure: StartFailure): String =
+        "Last start failure: ${time(failure.atMs)} · ${failure.step} · ${failure.error}"
+
+    fun game(packageName: String, version: String): String = "Game: $packageName $version"
 
     private fun stopLine(facts: Facts, id: String): String {
         val started = ReportRuns.startMs(id, zone) ?: 0L
@@ -83,6 +88,8 @@ class ReportDetails(private val zone: ZoneId) {
             "FREEZER", "PACKAGE_STATE_CHANGE", "PACKAGE_UPDATED",
         )
         val MAX = FeedbackCore.DETAILS_MAX - FeedbackCore.NO_FILE_LINE.length
+
+        fun exitName(reason: Int): String = EXIT_REASONS.getOrNull(reason) ?: "reason $reason"
 
         fun utcOffset(zone: ZoneId, atMs: Long): String =
             zone.rules.getOffset(Instant.ofEpochMilli(atMs)).let { if (it == ZoneOffset.UTC) "+00:00" else it.id }

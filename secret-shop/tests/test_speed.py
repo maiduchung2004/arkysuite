@@ -1,4 +1,3 @@
-"""Thời gian từ lúc bắt đầu cuộn (danh sách đã ở đầu, có Friendship Points) tới lúc bấm Buy."""
 import statistics
 import sys
 import time

@@ -1,12 +1,6 @@
-"""MaaTouch (github.com/MaaAssistantArknights/MaaTouch, Apache-2.0; file và giấy phép trong thư mục maatouch/): chương trình
-Java nhỏ chạy trong máy bằng app_process, nhận lệnh chạm kiểu minitouch qua stdin và tạo sự kiện chạm ngay trong máy. Mỗi
-lần bấm chỉ là vài byte trên một luồng mở sẵn, không phải mở một tiến trình `input` mới trong máy như lệnh input tap.
-- Đẩy file đi kèm vào /data/local/tmp/arkysuite-maatouch (tên riêng: không ghi đè bản của tool khác) qua dịch vụ sync: của
-  adb server (AOSP packages/modules/adb/docs/dev/sync.md); không được thì `adb push`.
-- Chạy trên một luồng exec: mở suốt. MaaTouch in '^ <số ngón> <rộng> <cao> <lực>' (rộng x cao: màn hình theo chiều xoay lúc
-  mở) rồi '$ 255': bản 1.1.0 in số 255 cố định, không phải pid (App.getGreeting), nên pid lấy từ shell (xem COMMAND).
-- Lệnh, mỗi lệnh một dòng: 'd <ngón> <x> <y> <lực>' chạm, 'm ...' di, 'u <ngón>' nhả, 'c' thực hiện các lệnh đã gửi.
-  MaaTouch chia nguyên lực cho 255 (InputThread), nên lực dưới 255 thành 0."""
+"""MaaTouch (github.com/MaaAssistantArknights/MaaTouch, Apache-2.0; file and licence in maatouch/). Lines:
+'d <id> <x> <y> <pressure>', 'm ...', 'u <id>', 'c' = commit. It integer-divides pressure by 255 (<255 is 0).
+Version 1.1.0 prints a fixed 255 after '$', not the pid: take the pid from the shell."""
 import os
 import select
 import socket
@@ -28,8 +22,6 @@ DRAIN_READS = 16
 
 
 def push(serial, adb, local=LOCAL, remote=REMOTE, timeout=5.0):
-    """Đẩy file `local` vào máy ở `remote` qua dịch vụ sync: của adb server; máy / server từ chối thì `adb -s <serial> push`
-    (khi có `adb`). Không có adb server -> AdbServerDown, không mở adb.exe. Lỗi -> AdbError / OSError."""
     with open(local, 'rb') as f:
         data = f.read()
     try:
@@ -43,8 +35,6 @@ def push(serial, adb, local=LOCAL, remote=REMOTE, timeout=5.0):
 
 
 def _sync_send(serial, data, remote, mtime, timeout):
-    """SEND '<đường dẫn>,<mode>', các gói DATA, DONE <mtime>; máy trả OKAY (hoặc FAIL + lý do) rồi QUIT. Mỗi gói là 4 byte
-    tên + 4 byte độ dài (little-endian), rồi nội dung."""
     sock = adb_game.adb_open(serial, 'sync:', timeout)
     try:
         spec = f'{remote},{stat.S_IFREG | 0o644}'.encode('utf-8')
@@ -66,9 +56,8 @@ def _sync_send(serial, data, remote, mtime, timeout):
 
 
 class MaaTouch:
-    """MaaTouch đang chạy trong máy `serial`: bấm / vuốt theo điểm ảnh của máy. Hỏng trước khi gửi được gì của lần bấm / vuốt
-    (đã đóng, luồng đã đóng / bị reset) -> TouchNotSent; hỏng từ lần ghi đầu trở đi -> AdbError, không bao giờ tự gửi lại
-    (lần bấm có thể đã tới game): bên gọi tự quyết. pid: tiến trình MaaTouch trong máy, size: (rộng, cao) màn hình."""
+    """Failing before anything of a tap / swipe is sent -> TouchNotSent; from the first write on -> AdbError, never
+    resent (it may have reached the game). Coordinates are device pixels; size is (width, height)."""
 
     def __init__(self, serial, sock, size):
         self.serial, self.size, self.pid = serial, size, None
@@ -79,9 +68,8 @@ class MaaTouch:
 
     @classmethod
     def start(cls, serial, adb, size, timeout=5.0):
-        """Đẩy file MaaTouch vào máy, chạy nó trên một luồng exec: mở suốt và đọc dòng đầu trong `timeout` giây. Cỡ màn hình
-        MaaTouch báo phải đúng bằng `size` (cỡ ảnh screencap), không thì ValueError. Lỗi -> AdbError / OSError / ValueError,
-        không để lại kết nối nào, cũng không để MaaTouch chạy trong máy."""
+        """The reported screen size must equal `size` (of the screencap), else ValueError.
+        On failure leave no connection open and no MaaTouch running on the device."""
         push(serial, adb, timeout=timeout)
         sock = adb_game.adb_open(serial, 'exec:' + COMMAND, timeout)
         touch = cls(serial, sock, tuple(size))
@@ -97,8 +85,6 @@ class MaaTouch:
         return touch
 
     def _read_header(self, timeout):
-        """Đọc tới khi có pid (dòng 'pid <số>' của shell), '^ <số ngón> <rộng> <cao> <lực>' và '$ ...' của MaaTouch, bỏ qua
-        dòng lạ ('v 1'...). Trả về (rộng, cao). Quá `timeout` giây / luồng đóng trước -> AdbError."""
         deadline = time.monotonic() + timeout
         buf, size, done, other = b'', None, False, []
         while True:
@@ -128,8 +114,7 @@ class MaaTouch:
             buf += chunk
 
     def _check(self):
-        """Trước mỗi lần bấm / vuốt: đã đóng / luồng đã đóng / bị reset (MaaTouch thoát, adb server tắt...) -> TouchNotSent,
-        chưa gửi gì. Đọc bỏ những gì MaaTouch in ra (lỗi Java...) để ống ra của nó không đầy."""
+        """Also drains MaaTouch's output (Java errors) so its pipe does not fill up."""
         if self._closed:
             raise adb_game.TouchNotSent('MaaTouch: closed')
         try:
@@ -152,7 +137,6 @@ class MaaTouch:
         return min(max(int(round(x)), 0), w - 1), min(max(int(round(y)), 0), h - 1)
 
     def tap(self, x, y, hold=0.03):
-        """Bấm (x, y) (điểm ảnh của máy, kẹp trong màn hình): chạm, giữ `hold` giây rồi nhả. Trả về khi đã gửi lệnh nhả."""
         x, y = self._clamp(x, y)
         with self._lock:
             self._check()
@@ -161,8 +145,6 @@ class MaaTouch:
             self._send(b'u 0\nc\n')
 
     def swipe(self, x0, y0, x1, y1, ms=600):
-        """Vuốt như lệnh `input swipe`: chạm ở điểm đầu, di theo đường thẳng (mỗi ~10 ms, vị trí theo thời gian thật), lần di
-        cuối đúng điểm cuối rồi nhả ngay. Trả về khi đã gửi lệnh nhả."""
         x0, y0 = self._clamp(x0, y0)
         x1, y1 = self._clamp(x1, y1)
         duration = max(0, ms) / 1000
@@ -182,10 +164,8 @@ class MaaTouch:
             self._send(b'm 0 %d %d %d\nc\nu 0\nc\n' % (x1, y1, PRESSURE))
 
     def _alive(self):
-        """Luồng MaaTouch còn sống không, không chờ: chưa có gì để đọc / có dữ liệu -> còn; đọc thử (MSG_PEEK: không lấy dữ
-        liệu ra) được b'' (MaaTouch đã thoát) / lỗi (luồng bị reset) -> đã chết. Chỉ đọc thử khi giữ được khoá ngay: lần bấm
-        ở luồng khác có thể vừa đọc bỏ hết (_check), recv lúc đó chờ tới hết thời hạn của socket. Không đọc thử được -> coi
-        như đã chết (không kill: MaaTouch tự thoát khi luồng đóng)."""
+        """Non-blocking MSG_PEEK probe, only if the lock is free at once: another thread's _check may have just drained
+        the data, and recv would block for the socket timeout. If it cannot probe, treat as dead (no kill)."""
         locked = self._lock.acquire(blocking=False)
         try:
             if not select.select([self._sock], [], [], 0)[0]:
@@ -198,9 +178,8 @@ class MaaTouch:
                 self._lock.release()
 
     def close(self):
-        """Đóng luồng (MaaTouch đọc hết stdin thì tự thoát), rồi dừng MaaTouch cho chắc (KILL) nếu lúc bắt đầu đóng luồng còn
-        sống: luồng đã chết thì MaaTouch đã thoát từ trước, pid có thể đã thuộc tiến trình khác. Gọi nhiều lần được, không
-        bao giờ báo lỗi. Lần bấm / vuốt đang dở ở luồng khác dừng ở lần ghi kế tiếp (AdbError)."""
+        """KILL only if the stream was alive when closing began: if dead, MaaTouch already exited and its pid may now
+        belong to another process. Safe to call repeatedly, never raises."""
         with self._closing:
             if self._closed:
                 return

@@ -9,6 +9,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import io.github.maiduchung2004.arkysuite.core.vision.WhiteIcon
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.floor
@@ -40,6 +41,9 @@ interface BattleVision {
     fun gameVisible(img: Img): Boolean
     fun readyState(img: Img): String?
     fun battleAutoOffPoint(img: Img): Pair<Int, Int>?
+
+    /** What the last [battleAutoOffPoint] saw, for the log. */
+    val battleAutoSeen: String get() = ""
     fun storyTeamHasEmpty(img: Img): Boolean
     fun energyPopupState(img: Img): BattleScreen?
     fun energyPopup(img: Img): EnergyPopup
@@ -321,9 +325,26 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return yellow >= BattleLayout.STORY_TEAM_YELLOW_PX
     }
 
+    @Volatile
+    private var battleAutoIconSeen: WhiteIcon.Look? = null
+
+    override val battleAutoSeen: String get() = battleAutoIconSeen?.let {
+        String.format(
+            Locale.ROOT, "score=%.2f limit=%.2f white=%.2f limit=%.2f",
+            it.score, BattleLayout.BATTLE_AUTO_THRESHOLD, it.white, BattleLayout.BATTLE_AUTO_WHITE,
+        )
+    }.orEmpty()
+
+    /** The best scores of the marks [screen] looks for. Slow: only when a run has already failed. */
+    fun bestScores(img: Img, count: Int = 5): String {
+        screen(img)
+        return looked(img).marks.entries.sortedByDescending { it.value.score }.take(count)
+            .joinToString(" ") { String.format(Locale.ROOT, "%s=%.2f/b%.2f", it.key.first, it.value.score, it.value.bright) }
+    }
+
     override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? {
         val l = BattleLayout.forWidth(img.width)
-        val icon = battleAutoIcon.find(img, l.shiftR(BattleLayout.BATTLE_AUTO_REGION))
+        val icon = battleAutoIcon.find(img, l.shiftR(BattleLayout.BATTLE_AUTO_REGION)).also { battleAutoIconSeen = it }
         return icon.center.takeIf { icon.score >= BattleLayout.BATTLE_AUTO_THRESHOLD && icon.white > BattleLayout.BATTLE_AUTO_WHITE }
     }
 

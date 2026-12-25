@@ -1,7 +1,5 @@
-"""Chi tiết vẽ của shared/ui_style.py, kiểm trên điểm ảnh thật của một cửa sổ gần như trong suốt (PrintWindow): viền ô nhập
-liền đủ bốn cạnh khi có chữ mờ, viền ô chọn trống / công tắc tắt nhạt bằng viền ô số, thanh cuộn chỉ hiện khi có gì để
-cuộn, dấu "chưa có số liệu" màu phụ.
-Chạy: python tests/test_ui_style.py (từ thư mục arkysuite, Python có cv2); tests/run_tests.py cũng chạy file này."""
+"""Checks real pixels of an almost transparent window (PrintWindow).
+Run: python tests/test_ui_style.py (from arkysuite, Python with cv2); tests/run_tests.py also runs it."""
 import ctypes
 import ctypes.wintypes as W
 import os
@@ -36,8 +34,8 @@ gdi32.GetBitmapBits.argtypes = (W.HANDLE, W.LONG, ctypes.c_void_p)
 
 
 def pixels(widget):
-    """Ảnh RGB (cao, rộng, 3) của riêng `widget`. Windows vẽ cửa sổ chậm hơn Tk, nhất là khi máy để không: đợi tới khi hai lần chụp
-    cách nhau SETTLE giây giống nhau."""
+    """RGB (height, width, 3) of `widget` only. Windows paints later than Tk, especially on an idle PC:
+    wait until two captures SETTLE seconds apart are equal."""
     widget.winfo_toplevel().update()
     time.sleep(SETTLE)
     last = capture(widget)
@@ -51,7 +49,6 @@ def pixels(widget):
 
 
 def capture(widget):
-    """Chụp `widget` bằng PrintWindow từ cửa sổ chứa nó."""
     root = widget.winfo_toplevel()
     hwnd, w, h = root.winfo_id(), root.winfo_width(), root.winfo_height()
     screen = user32.GetDC(None)
@@ -72,7 +69,7 @@ def capture(widget):
 
 class UiStyleTest(unittest.TestCase):
     def open(self, theme='dark', scale=100):
-        """Cửa sổ như ở độ phóng màn hình `scale` %: cả tỉ lệ của Tk lẫn phông chữ mặc định của ô nhập."""
+        """Window as at `scale` % display scaling: sets both the Tk scaling and the default font of the entry."""
         root = tk.Tk()
         self.addCleanup(root.destroy)
         root.tk.call('tk', 'scaling', 96 / 72 * scale / 100)
@@ -116,6 +113,29 @@ class UiStyleTest(unittest.TestCase):
                             with self.subTest(theme=theme, scale=scale, state=state, text=hint.hint.cget('text'), edge=edge):
                                 self.assertEqual(np.abs(shown[line] - plain[line]).max(), 0)
                         self.assertGreater(np.abs(shown - plain).max(), 40)
+
+    def test_dialogs_say_which_button_was_pressed(self):
+        root = self.open()
+
+        def answer(press, ask):
+            seen = []
+
+            def act():
+                win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+                buttons = [w for w in win.winfo_children()[-1].winfo_children() if w.winfo_class() == 'TButton']
+                seen.append([b.cget('text') for b in buttons])
+                self.assertEqual(str(win.tk.call('focus', '-lastfor', win)), str(buttons[0]))
+                self.assertLessEqual(win.winfo_reqwidth(), 520)
+                win.event_generate('<Escape>') if press is None else buttons[press].invoke()
+            root.after(200, act)
+            return ask(), seen[0]
+        yes = lambda: ui_style.confirm(root, self.colors, 'Delete', 'All runs', 'Delete', 'Cancel')
+        self.assertEqual([answer(press, yes) for press in (1, 0, None)],
+                         [(done, ['Cancel', 'Delete']) for done in (True, False, False)])
+        for lang, close in (('en', 'Close'), ('vi', 'Đóng')):
+            for press in (0, None):
+                self.assertEqual(answer(press, lambda: ui_style.show_help(root, self.colors, 'Options', 'word ' * 200, lang)),
+                                 (None, [close]))
 
     def test_no_limit_text_hides_while_typing(self):
         root = self.open()

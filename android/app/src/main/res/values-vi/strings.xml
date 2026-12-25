@@ -73,7 +73,7 @@
 
     <string name="risk_title">Trước khi bắt đầu</string>
     <string name="risk_short">Tool không chính thức. Tự động hóa game có thể vi phạm điều khoản của Smilegate. Bạn tự chịu rủi ro.</string>
-    <string name="risk_body">Arkysuite do người chơi tự làm, <b>không phải của Smilegate và không được Smilegate cho phép</b>.\n\n• Tự động hóa Epic Seven có thể vi phạm điều khoản dịch vụ của game. <b>Tài khoản có thể bị khóa tạm thời hoặc vĩnh viễn.</b>\n• Arkysuite bấm với tốc độ bình thường như người (nhịp và vị trí bấm ngẫu nhiên là tuỳ chọn, mặc định tắt) và dừng ngay khi gặp điều bất thường.\n• Chỉ dùng mạng để kiểm tra bản mới trên GitHub; thống kê sử dụng chỉ gửi khi bạn chủ động bật.\n\n<b>Những điều trên KHÔNG giúp tool tránh bị phát hiện và KHÔNG bảo vệ tài khoản của bạn.</b></string>
+    <string name="risk_body">Arkysuite do người chơi tự làm, <b>không phải của Smilegate và không được Smilegate cho phép</b>.\n\n• Tự động hóa Epic Seven có thể vi phạm điều khoản dịch vụ của game. <b>Tài khoản có thể bị khóa tạm thời hoặc vĩnh viễn.</b>\n• Arkysuite bấm với tốc độ bình thường như người (nhịp và vị trí bấm ngẫu nhiên là tuỳ chọn, mặc định tắt) và dừng ngay khi gặp điều bất thường.\n• Dùng mạng để kiểm tra bản mới, hiện tin và tải dữ liệu cho tool. Thống kê sử dụng và lỗi chỉ gửi khi bạn bật; báo lỗi và góp ý chỉ gửi khi bạn bấm gửi.\n\n<b>Những điều trên KHÔNG giúp tool tránh bị phát hiện và KHÔNG bảo vệ tài khoản của bạn.</b></string>
     <string name="risk_accept">Tôi hiểu và chấp nhận rủi ro</string>
     <string name="btn_start_overlay">Mở bảng nổi</string>
     <string name="look_top_app">Ứng dụng đang mở: %1$s</string>
@@ -97,7 +97,7 @@
     <string name="notif_running">Arkysuite đang chạy - bấm Dừng để kết thúc.</string>
     <string name="a11y_description">Cho phép Arkysuite bấm vào Epic Seven giúp bạn khi bảng nổi đang chạy. Dịch vụ Trợ năng này chỉ gửi lần bấm và ghi nhận ứng dụng nào đang ở trên cùng (để không bao giờ bấm vào ứng dụng khác); bản thân dịch vụ không đọc nội dung màn hình và không gửi gì qua mạng.</string>
     <string name="onb_overlay">Arkysuite hiện một bảng nổi nhỏ trên game (Bắt đầu, Dừng và các bộ đếm). Hãy cho Arkysuite quyền \"Hiển thị trên ứng dụng khác\".</string>
-    <string name="onb_a11y">Arkysuite cần quyền này để bấm vào game giúp bạn.\nNó không đọc gì trên màn hình.</string>
+    <string name="onb_a11y">Arkysuite cần quyền này để bấm vào game giúp bạn.\nNó không đọc gì trên màn hình.\nAndroid 17: nếu đang bật Bảo vệ nâng cao, Android chặn quyền này với Arkysuite.</string>
     <string name="onb_notif">Không bắt buộc: cho phép thông báo để thấy thông báo đang chạy (có nút Dừng). Bỏ qua thì chỉ không thấy thông báo.</string>
     <string name="onb_capture">Mỗi lần bấm Mở bảng nổi, Android sẽ hỏi có chia sẻ màn hình với Arkysuite không. Bấm \"Chia sẻ màn hình\" (hoặc \"Bắt đầu ngay\"). Quyền này không bao giờ được lưu lại.</string>
     <string name="onb_done">Xong. Mở game ở Secret Shop rồi bấm Bắt đầu.</string>

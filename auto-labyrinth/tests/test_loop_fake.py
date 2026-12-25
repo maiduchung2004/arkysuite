@@ -1,16 +1,9 @@
-"""Auto Labyrinth bot loop on a fake game (no real game, window, ADB or %LOCALAPPDATA%), plus layout checks on the
-15-size calib frames (skipped when the frames are missing).
-
-- LoopTests: a small game model answers every tap; a fake Vision reads the model's state from each frame. Covers the
-  Tirel Area 1 route, Auto Assign, Skip Tutorial, the talk step, the loss rules (free Retry, then minimap -> Area 2
-  waypoint -> Clear Portal; Leave when Retry is not free) and unknown popups.
-- FrameLayoutTests: templates are cut in memory from the native _960x540 frames with the boxes of build_assets.CROPS
-  (the same cut as assets/), then the real laby.Vision runs on every captured size (shared/base_layout.load_frame +
-  layout anchors).
-Run: auto-repeat-battle\\.venv\\Scripts\\python.exe -m unittest tests.test_loop_fake (from auto-labyrinth)."""
+import collections
+import itertools
 import os
 from pathlib import Path
 import random
+import re
 import sys
 from types import SimpleNamespace
 import unittest
@@ -22,6 +15,7 @@ sys.path.insert(0, str(HERE))
 import _common  # noqa: E402,F401
 import numpy as np  # noqa: E402
 
+import bot_base  # noqa: E402
 import build_assets  # noqa: E402
 import laby  # noqa: E402
 import routes  # noqa: E402
@@ -343,10 +337,10 @@ class Game:
 
 
 class FakeVision:
-    """Reads the fake game state from each frame (same methods the bot calls on laby.Vision)."""
-
     def __init__(self, game):
         self.game = game
+        self.scores = collections.defaultdict(lambda: (0.5, 1.0))
+        self.topic_arrows = []
 
     @staticmethod
     def st(img):
@@ -528,8 +522,6 @@ class PlayerTurnsAutoOffWindow(FakeWindow):
 
 
 class MinimizedWindow(FakeWindow):
-    """Game bị thu nhỏ từ giây thứ 5 tới giây thứ 35, hoặc tới khi được mở lại."""
-
     def __init__(self, game, restorable=True, via_adb=False):
         super().__init__(game)
         self.restorable, self.via_adb, self.restores = restorable, via_adb, 0
@@ -549,21 +541,36 @@ class MinimizedWindow(FakeWindow):
             self.hidden = (0.0, 0.0)
 
 
+LINE = re.compile(r'\d\d:\d\d:\d\d\.\d{3} \[(INFO|BUY|WARN|ERROR|DONE|STEP|TRACE)\] (\S.*)')
+run_numbers = itertools.count(1)
+
+
+def file_lines(bot):
+    """[(level, text)] of the log file."""
+    with open(bot.logfile, encoding='utf-8') as f:
+        return [LINE.fullmatch(line).groups() for line in f.read().splitlines()]
+
+
 def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
     clock = game.clock
     logs = []
     cfg = laby.Settings(**{'tap_offset': tap_offset, 'camp': False, **settings})
     random.seed(seed)
     real_time, real_find = laby.time, laby.GameWindow.find
-    laby.time = clock
+    laby.time = bot_base.time = clock
     laby.GameWindow.find = lambda self: False
     try:
         bot = laby.LabyrinthBot(window or FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
                                 vision=FakeVision(game))
         bot._stop = FakeEvent(clock)
+        bot.logfile = os.path.join(laby.LOGS, f'run_test_{next(run_numbers)}.log')
         bot._run()
     finally:
-        laby.time, laby.GameWindow.find = real_time, real_find
+        laby.time = bot_base.time = real_time
+        laby.GameWindow.find = real_find
+    lines = file_lines(bot)
+    assert not [text for _, text in lines if 'trace failed' in text], lines
+    assert lines[-1][0] == 'TRACE' and lines[-1][1].startswith(f'end: result={bot.outcome} code='), lines[-1]
     return bot, [m.split(' ', 1)[1] for _, m in logs]
 
 
@@ -904,9 +911,9 @@ class LoopTests(unittest.TestCase):
         real = laby.LabyrinthBot.skipped_tap
         skips = []
 
-        def counted(bot, what, why):
+        def counted(bot, what):
             skips.append(what)
-            return real(bot, what, why)
+            return real(bot, what)
 
         laby.LabyrinthBot.skipped_tap = counted
         self.addCleanup(setattr, laby.LabyrinthBot, 'skipped_tap', real)

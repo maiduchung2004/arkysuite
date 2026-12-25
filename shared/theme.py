@@ -1,10 +1,5 @@
-"""Bảng màu dùng chung giữa cửa sổ chung (hub.py) và mọi tool (shared/ui_style.py). Chỉ dùng thư viện có sẵn.
-
-Muốn đổi màu: chỉ sửa BASE bên dưới (cùng tên, cùng giá trị với màu gốc của bản Android trong
-android/app/src/main/res/values{,-night}/colors.xml; tests/test_theme.py kiểm hai bên khớp và kiểm độ tương phản).
-Các màu còn lại (hover, viền nút đang rê, chữ mờ khi tắt, chú thích...) được pha từ BASE trong _roles(), mỗi tỉ lệ
-pha một hằng số, nên đổi một màu gốc thì mọi chỗ dùng nó đổi theo. Tím + mù tạt: Đại ca chọn 18/12.
-"""
+"""Change colours only in BASE: same names and values as android/app/src/main/res/values{,-night}/colors.xml.
+tests/test_theme.py checks the match and the contrast. Other colours are blended from BASE in _roles()."""
 
 BASE = {
     'light': {'bg': '#f5f3fc', 'bar': '#eae6f8', 'card': '#ffffff', 'border': '#cbc5e3', 'fg': '#1c1640', 'muted': '#615b84',
@@ -29,14 +24,14 @@ BANNED_FG = 0.6
 
 
 def _mix(a, b, t):
-    """Màu giữa a và b (t = 0 -> a, 1 -> b), dạng '#rrggbb'."""
     ra, rb = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
     return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(ra, rb))
 
 
 def _roles(theme):
-    """Tên màu mà ui_style và các tool dùng, lấy từ BASE. panel: nền nút và thẻ trong; card: nền thẻ ngoài; card_line:
-    viền thẻ, giao diện tối cùng giá trị trên PC, Android và iOS. opp: đỏ của đối thủ (Draft Helper), chữ đọc được trên card, bg và panel; banned / banned_fg: chữ "Bị ban" và chữ khác trên thẻ bị ban, nền banned_bg tối ở cả hai giao diện."""
+    """card_line in the dark theme has the same value on PC, Android and iOS.
+    opp must stay readable on card, bg and panel. Tooltips and banned cards (banned*) are dark in both themes,
+    so they use BASE['dark'] on purpose."""
     b, dark = BASE[theme], theme == 'dark'
     away = '#ffffff' if dark else '#000000'
     tip = BASE['dark']
@@ -56,7 +51,8 @@ def _roles(theme):
 
 PALETTES = {theme: _roles(theme) for theme in BASE}
 
-_HUB_KEYS = ('bg', 'fg', 'muted', 'hint', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg', 'panel')
+_HUB_KEYS = ('bg', 'fg', 'muted', 'hint', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg',
+             'gold_hover', 'panel')
 HUB_PALETTES = {theme: {**{k: PALETTES[theme][k] for k in _HUB_KEYS}, 'menu': BASE[theme]['bar'],
                         'hover': _mix(BASE[theme]['bar'], BASE[theme]['primary'], MENU_HOVER[theme])}
                 for theme in BASE}

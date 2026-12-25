@@ -1,7 +1,4 @@
-"""Cách chụp nhanh của giả lập (shared/emu_capture.py): LDPlayer ldopengl, MuMu nemu_ipc, MEmu chụp qua cửa sổ. Chỉ có DLL
-giả (hàm C viết bằng Python qua ctypes, ảnh là mảng numpy của test), chương trình giả và cửa sổ giả (cửa sổ Tk của một tiến
-trình con của test): không nạp DLL thật của giả lập, không chạy ldconsole.exe / MuMuManager.exe / adb, không chạm giả lập
-đang chạy trên máy."""
+"""Uses only fake DLLs, programs and windows: never loads a real emulator DLL or runs its console or adb."""
 import ctypes
 import json
 import os
@@ -38,8 +35,6 @@ emu_capture.load_library, emu_capture.run_console = no_dll, no_program
 
 
 class Fakes:
-    """Trong khối with: load_library trả DLL giả `dll`, run_console trả `out`; ghi lại các lần gọi."""
-
     def __init__(self, dll=None, out=b'', load_error=None, run_error=None, block=None):
         self.dll, self.out, self.load_error, self.run_error, self.block = dll, out, load_error, run_error, block
         self.loads, self.runs = [], []
@@ -76,8 +71,8 @@ PROTO_CAPTURE = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.c_uint, ct
 
 
 class FakeLdDll:
-    """ldopengl64.dll giả: CreateScreenShotInstance trả con trỏ tới một đối tượng C++ giả (con trỏ bảng hàm ảo: [hàm khác,
-    cap, release]); cap() trả địa chỉ mảng numpy của test, ảnh BGR lộn ngược như DLL thật."""
+    """CreateScreenShotInstance returns a fake C++ object (vtable: [other, cap, release]); cap() returns the
+    address of an upside-down BGR array, like the real DLL."""
 
     def __init__(self, image, null=False):
         self.frame = np.ascontiguousarray(image[::-1])
@@ -110,7 +105,7 @@ class FakeLdDll:
 
 
 class FakeNemuDll:
-    """external_renderer_ipc.dll giả: ảnh RGBA lộn ngược như DLL thật; không ghi quá cỡ vùng nhớ người gọi khai."""
+    """Upside-down RGBA like the real DLL; never writes past the buffer size the caller declares."""
 
     def __init__(self, image, handle=7):
         self.set_image(image)
@@ -144,13 +139,11 @@ class FakeNemuDll:
 
 
 def pattern():
-    """Ảnh BGR xuôi chiều, mỗi điểm một màu: lật hay đổi kênh màu đều thấy."""
     y, x = np.mgrid[0:H, 0:W]
     return np.dstack([y * 30 + 5, x * 15 + 3, 250 - y * 20 - x * 7]).astype(np.uint8)
 
 
 def touch(*parts):
-    """File rỗng (lỡ bị nạp / chạy thật cũng chỉ báo lỗi)."""
     path = os.path.join(*parts)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'wb').close()
@@ -158,13 +151,12 @@ def touch(*parts):
 
 
 def list2(*rows):
-    """Đầu ra giả của `ldconsole list2`; mỗi máy: (số thứ tự, tên, sysboot, playerpid, rộng, cao[, vboxpid: mặc định -1])."""
+    """Fake `ldconsole list2` output; row: (index, name, sysboot, playerpid, width, height[, vboxpid=-1])."""
     return ''.join(f'{i},{name},0,0,{boot},{pid},{vbox[0] if vbox else -1},{w},{h},240\r\n'
                    for i, name, boot, pid, w, h, *vbox in rows).encode()
 
 
 def grab_error(cap):
-    """(CaptureError hoặc None, số giây) của một lần chụp."""
     t0 = time.perf_counter()
     try:
         cap.grab()
@@ -187,7 +179,6 @@ def wait_until(check, secs=3.0):
 
 
 def workers():
-    """Luồng riêng của các cách chụp do test này mở mà còn chạy (không tính luồng của test khác chạy trước trong run_tests)."""
     return [t.name for t in threading.enumerate() if t.name.startswith('emu_capture') and t not in BEFORE]
 
 
@@ -266,7 +257,7 @@ def run(results, tmp):
                     and secs < 0.05, f'release {fake.released}, {err}'))
 
     def ld_open(rows, serial='emulator-5554', size=(W, H), folder=ld_dir, null=False, owner=VBOX):
-        """open_all cho LDPlayer với list2 giả; đóng ngay những gì mở được. Trả về (các cách mở được, Fakes, DLL giả)."""
+        """Returns (capture methods that opened, Fakes, fake DLL); whatever opened is closed at once."""
         dll = FakeLdDll(img, null=null)
         with Fakes(dll, list2(*rows)) as fk:
             got = emu_capture.open_all(dict(info, folder=folder), serial, size, owner=owner)

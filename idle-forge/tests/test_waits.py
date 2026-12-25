@@ -1,14 +1,10 @@
-"""Chuẩn chung về thời gian đợi và số lần bấm trên mọi bước của Idle Forge: cú bấm không ăn được bấm lại sau 5 giây, tối đa 3
-lần; Sell All và nút giá chỉ bấm lại khi kho / thẻ còn nguyên; popup lạ và banner thưởng 15 giây; màn lạ 60 giây, đứng yên 30
-giây; mất kết nối bấm mỗi 5 giây trong 60 giây. Game giả, đồng hồ giả chỉ chạy khi tool chờ; không đụng tới game thật.
-
-python tests/test_waits.py
-"""
+"""The fake clock advances only while the tool waits."""
 from __future__ import annotations
 
 import copy
 import glob
 import os
+import re
 import sys
 import time
 
@@ -80,7 +76,7 @@ class FakeVision:
     popup = staticmethod(lambda img: img.world.screen if img.world.screen in forge.POPUPS + forge.RESULTS else None)
     tap_close_point = staticmethod(lambda img: None if img.world.screen == 'covered' else CLOSE_AT)
     storage_full = staticmethod(lambda img: img.world.full)
-    storage_count = staticmethod(lambda img: (img.world.count, 380))
+    storage_count = staticmethod(lambda img: None if img.world.count is None else (img.world.count, 380))
     sell_all_ready = staticmethod(lambda img: img.world.screen == 'storage')
     fever_active = staticmethod(lambda img: img.world.fever == 'on')
     fever_ready = staticmethod(lambda img: img.world.fever == 'full')
@@ -100,6 +96,9 @@ class FakeVision:
     button_style = staticmethod(lambda img: (0.0, 0.0, 0))
     retry_confirm = staticmethod(lambda img: img.world.ask if img.world.screen == 'covered' and not img.world.under else None)
     diagnose = staticmethod(lambda img: '')
+    stamina = staticmethod(lambda img: 12 if img.world.tired else 610)
+    t = {'fever_100': None}
+    best = staticmethod(lambda img, tmpl, region: (0.95, (0, 0)))
 
 
 PLACES = {
@@ -232,15 +231,16 @@ class FakeGame:
 
 def play(world, react=None, each=None, goal=None, setup=None, limit=400.0, **cfg):
     clock = Clock()
-    logs = []
+    logs, shown = [], []
     w = World()
     for name, value in world.items():
         setattr(w, name, value)
     game = FakeGame(clock, w, react, each, goal)
     settings = forge.Settings(**{'tap_delay': False, 'tap_offset': False, 'sell_at': 30, **dict.fromkeys(JOBS, True), **cfg})
-    bot = forge.ForgeBot(game, settings, on_log=lambda m, _l: logs.append(m), vision=FakeVision())
+    bot = forge.ForgeBot(game, settings, on_log=lambda m, level: (logs.append(m), shown.append((level, m[9:]))),
+                         vision=FakeVision())
     bot._stop, bot._stop_now = Stop(clock), Stop(clock)
-    game.bot, game.began, game.logs = bot, clock.now, logs
+    game.bot, game.began, game.logs, game.shown = bot, clock.now, logs, shown
     if setup:
         setup(bot)
     real_time, forge.time = forge.time, clock
@@ -962,6 +962,124 @@ def standard():
     yield values == (3, 5.0, 15.0, 30.0, 60.0, 60.0), 'the common values', values
 
 
+def written(bot):
+    with open(bot.logfile, encoding='utf-8') as f:
+        return [re.fullmatch(r'\d\d:\d\d:\d\d\.\d{3} \[([A-Z]+)\] (\S.*)', line).groups() for line in f.read().splitlines()]
+
+
+def traces(bot):
+    return [text for level, text in written(bot) if level == 'TRACE']
+
+
+def fresh(play_it):
+    """A log file of its own: the name has seconds only, and runs on the fake clock share one."""
+    taken = os.path.join(_common.LOGS, 'taken')
+    real, forge.ForgeBot.__init__ = forge.ForgeBot.__init__, lambda self, *a, **k: (
+        real(self, *a, **k), setattr(self, 'logfile', f'{taken}_{fresh.runs}.log'))[0]
+    fresh.runs += 1
+    try:
+        return play_it()
+    finally:
+        forge.ForgeBot.__init__ = real
+
+
+fresh.runs = 0
+
+
+def log_of_a_failure():
+    bot, game = fresh(lambda: start('storage', ignore('storage', 99)))
+    lines, text = written(bot), traces(bot)
+    order = [r'tap storage \(668, 468\) try 1/3 picture=\d+ ms: sent', r'no answer to storage in 5\.\d s, try 1/3, too few pictures kept to tell if it moves',
+             r'tap storage .* try 3/3 ', r'no answer to storage in 5\.\d s, try 3/3, ', r'\[diag\] storage_not_open frame=960x540',
+             r'stop at forge\.py:\d+ \w+ < forge\.py:\d+ \w+ < ', r'end: result=failed code=err_no_effect after=\d+s warnings=0 errors=1 sold=0 ']
+    at = [next((i for i, line in enumerate(text) if re.match(want, line)), -1) for want in order]
+    yield -1 not in at and at == sorted(at) and at[-1] == len(text) - 1, 'log: a failure stop, its lines in order, the end last', f'{at} {text}'
+    yield (lines[-1][1].startswith('end: ') and [level for level, _ in lines].count('ERROR') == 1), 'log: one error line', lines
+    yield not any(re.search('tap ignored|click ', line) for line in text), 'log: says what was seen, not a cause', text
+
+
+def log_in_vietnamese():
+    foreign = []
+    i18n.set_language('vi')
+    try:
+        for step in STEPS:
+            for react, goal in ((None, finished(step)), (ignore(step, 99), None)):
+                bot, game = fresh(lambda: start(step, react, None, goal))
+                foreign += [line for line in traces(bot) if not line.isascii() or line.startswith('trace failed')]
+    finally:
+        i18n.set_language('en')
+    yield not foreign, 'log: trace lines are English in a Vietnamese run, none failed', foreign[:5]
+
+
+def log_of_a_crash():
+    def react(g, name):
+        raise KeyError('popup_close')
+    bot, game = fresh(lambda: start('storage', react))
+    text = traces(bot)
+    yield (bot.outcome == 'failed' and any(re.match(r"stack KeyError: 'popup_close' \| test_waits\.py:\d+ react < ", line) for line in text)
+           and re.match('end: result=failed code=KeyError ', text[-1])), 'log: a crash keeps its stack', text
+
+
+def log_of_sales():
+    def goal(g):
+        return g.world.screen == 'main' and len(g.times('sell all')) == 1 and g.clock.now - g.taps[-1][1] > 30.0
+    bot, game = fresh(lambda: start('storage', None, None, goal))
+    text = traces(bot)
+    yield (bot.sold == 1 and any(re.match(r'sale: before=300 after=0 expected=less screen=main \d+\.\d s after the last tap: proven by the number$', line)
+                                 for line in text)
+           and any(re.match(r'screen storage \d+ ms after storage$', line) for line in text)), 'log: a sale says before, after and the proof', text
+    levels = [level for level, _ in game.shown]
+    idle = [level for level, line in game.shown if line == t('log_idle', secs='5')]
+    yield ('win' in levels and idle == ['info'] and ('step', t('log_storage_at', n=300, limit=30)) in game.shown
+           and text[-1].startswith('end: result=stopped code=stopped ') and ' warnings=1 errors=0 sold=1 ' in text[-1]), \
+        'log: routine lines are steps, idle is shown once after work', game.shown
+
+    def unread(g, name):
+        if name == 'sell all':
+            sell(g.world)
+            g.world.count = None
+        return name == 'sell all'
+    bot, game = fresh(lambda: start('storage', unread, None, goal))
+    text = traces(bot)
+    yield (bot.sold == 1 and any('after=unread' in line and 'not proven' in line for line in text)), \
+        'log: a sale whose number cannot be read afterwards says so', text
+
+
+def log_of_idling():
+    def goal(g):
+        return g.clock.now - g.began > 120.0
+
+    def each(g):
+        g.world.count = None if g.clock.now - g.began < 60.0 else 12
+    bot, game = fresh(lambda: play({}, None, each, goal))
+    idle = [line for line in traces(bot) if line.startswith('nothing to do: ')]
+    yield (len(idle) == 2 and idle[0].startswith('nothing to do: storage=unread sell_at=30 full=no fever=no mission=no request=no upgrade=no dots=0/4')
+           and re.search(r'storage=12/380 .* \| the state before was seen \d\d times$', idle[1])), \
+        'log: idle says what was read, and only when it changes', idle
+
+    def tired(g):
+        g.world.fever, g.world.tired = 'full', g.clock.now - g.began < 60.0
+    bot, game = fresh(lambda: play({}, None, tired, goal))
+    text = traces(bot)
+    yield (sum('Artena is tired, waiting: stamina=12 ' in line for line in text) == 1 and len(text) < 30
+           and any(re.match(r'waited [56]\d\.\d s for Artena to rest$', line) for line in text)), 'log: a tired Artena is one line, not one per look', text
+
+
+def log_of_a_gap():
+    def setup(bot):
+        real = bot.win.capture
+        began = bot.win.clock.now
+
+        def capture():
+            img = real()
+            return None if 10.0 < bot.win.clock.now - began < 14.0 else img
+        bot.win.capture = capture
+    bot, game = fresh(lambda: play({}, None, None, lambda g: g.clock.now - g.began > 30.0, setup))
+    text = traces(bot)
+    yield (sum(line.startswith('no picture: width=1280 minimized=False offscreen=?') for line in text) == 1
+           and any(re.match(r'picture back after [34]\.\d s$', line) for line in text)), 'log: pictures missing for a while', text
+
+
 def main():
     checks = [*standard(), *ignored_taps(), *late_success(), *hidden_screens(), *hidden_for_good(),
               *interrupted_taps(), *message_at_every_picture(), *dead_connection(), *two_losses(), *rests_after_a_loss(),
@@ -969,7 +1087,7 @@ def main():
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
               *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(),
               *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(),
-              *stored_messages()]
+              *stored_messages(), *log_of_a_failure(), *log_in_vietnamese(), *log_of_a_crash(), *log_of_sales(), *log_of_idling(), *log_of_a_gap()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 
 

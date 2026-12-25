@@ -1,8 +1,3 @@
-"""Ghi hình (Recorder, nút Record / arb.py --record) trên cửa sổ game giả: phải lưu ảnh "màn hình đổi" và ảnh ngay trước
-cú bấm chuột trái (kèm dòng trong clicks.csv). Dữ liệu tạm, chuột giả, không đụng tới game.
-
-python tests/test_recorder.py
-"""
 import csv
 import os
 import sys
@@ -40,8 +35,6 @@ class FakeWindow:
 
 
 class FakeMouse:
-    """Thay win32api trong arb: chuột trái chỉ được giữ khi khung CLICK_AT là khung mới nhất."""
-
     def __init__(self, win):
         self.win = win
 

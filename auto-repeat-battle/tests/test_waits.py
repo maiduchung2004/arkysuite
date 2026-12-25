@@ -1,11 +1,9 @@
-"""Chuẩn chung về thời gian đợi và số lần bấm: mỗi cú bấm không ăn được bấm lại sau 5 giây, tối đa 3 lần; mua Energy bằng
-Leif chỉ bấm lại khi popup còn nguyên; cửa sổ lạ 15 giây; mất kết nối bấm mỗi 5 giây trong 60 giây. Game giả, đồng hồ giả chỉ
-chạy khi tool chờ; không đụng tới game thật.
-
-python tests/test_waits.py
-"""
+"""Expected waits and tap counts come from specs/WAITS.md.
+The fake clock advances only while the tool waits."""
 from __future__ import annotations
 
+import itertools
+import os
 import re
 import sys
 
@@ -20,6 +18,8 @@ from arb import RepeatBot, Settings  # noqa: E402
 from test_fade_in import SteppedClock, SteppedStop  # noqa: E402
 
 BATTLE_SECS = 3.0
+LOG_LINE = re.compile(r'\d\d:\d\d:\d\d\.\d{3} \[(INFO|BUY|WARN|ERROR|DONE|STEP|TRACE)\] \S.*')
+RUN_NUMBERS = itertools.count(1)
 CLOSE_AT = (480, 480)
 AUTO_AT = (845, 30)
 AFTER = {'ready': 'battle', 'clear': 'result', 'result': 'try_again', 'try_again': 'ready', 'tap_close': 'try_again'}
@@ -28,6 +28,8 @@ PLACES = {arb.PE_CANCEL: 'Cancel', arb.PE_LEIF_OPTION: 'Leif', arb.PE_BUY: 'Buy'
 
 
 class FakeVision:
+    auto_seen = 0.95, 0.9
+
     def __init__(self, game):
         self.game = game
 
@@ -45,6 +47,7 @@ class FakeVision:
         return np.full((16, 155), 100 * self.game.bought, np.uint8)
 
     same_number = staticmethod(arb.Vision.same_number)
+    changed_px = staticmethod(arb.Vision.changed_px)
 
     def is_connection_error(self, img):
         return self.screen(img) == 'connection' and not self.game.message_flees
@@ -62,12 +65,15 @@ class FakeVision:
     def story_team_has_empty(self, _img):
         return True
 
+    def story_team_yellow(self, _img):
+        return 900
+
     def diagnose(self, _img):
         return ''
 
 
 class FakeGame:
-    """react(game, tap): đổi màn theo cú bấm. later(game): đổi màn theo thời gian, gọi trước mỗi lần chụp."""
+    """`react(game, tap)` changes the screen on a tap; `later(game)` changes it over time, before each capture."""
     last_capture_ms = 0.0
     via_adb = False
 
@@ -133,6 +139,7 @@ def play(screen='ready', react=None, later=None, prepare=None, on_update=None, *
             prepare(win)
         bot = RepeatBot(win, Settings(**{'runs': 1, **cfg}), on_log=lambda m, _l: logs.append(m), vision=FakeVision(win))
         bot._stop = SteppedStop(clock)
+        bot.logfile = os.path.join(_common.LOGS, f'run_{next(RUN_NUMBERS)}.log')
         win.bot = bot
         began = clock.now
         bot._run()
@@ -291,7 +298,7 @@ def popup_leaves_before_tap():
     for leaves_to, back_at in (('covered', 6.0), ('ready', None)):
         for selected in (True, False):
             def leave(game, bought):
-                if bought or not game.bot._screen_at:
+                if bought or game.looks < 3:
                     return
                 game.seen_at = getattr(game, 'seen_at', game.clock.now)
                 away = game.clock.now - game.seen_at
@@ -525,9 +532,114 @@ def next_stages():
         'màn bàn cũ mất rồi hiện lại: không đánh lại bàn cũ', f'{said} {bot.result}'
 
 
+def log_lines(bot):
+    with open(bot.logfile, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    assert all(LOG_LINE.fullmatch(line) for line in lines), lines
+    return [line.split(' ', 1)[1] for line in lines]
+
+
+def places(lines, *patterns):
+    """Line numbers of the matches, all patterns in order; [] when one is missing."""
+    found, start = [], 0
+    for pattern in patterns:
+        at = next((i for i in range(start, len(lines)) if re.match(pattern, lines[i])), None)
+        if at is None:
+            return []
+        found.append(at)
+        start = at + 1
+    return found
+
+
+def run_log():
+    bot, win, _logs, _secs = play('ready', ignore('ready', 99))
+    lines = log_lines(bot)
+    tries = [rf'\[TRACE\] {text}' for n in (1, 2, 3) for text in (
+        rf'tap Start \(845, 495\) try {n}/3 picture=\d+ ms: sent$', rf'no answer to Start in 5\.\d s, try {n}/3, too few pictures kept to tell if it moves')]
+    end = [r'\[TRACE\] \[diag\] stuck frame=960x540', r'\[ERROR\] ', r'\[TRACE\] stop at arb\.py:\d+ act < arb\.py:\d+ _loop < ',
+           r'\[TRACE\] last screen ready for \d+\.\d s, ']
+    yield (bool(places(lines, r'\[TRACE\] screen ready after', *tries, *end)) and 'try 1/3' not in ''.join(lines[places(lines, *tries)[-1]:])
+           and re.fullmatch(r'\[TRACE\] end: result=failed code=err_stuck after=\d+s warnings=0 errors=1 battles=0 leif=0', lines[-1])
+           and not any('Start.' in line for line in lines)), 'nhật ký: bấm Start không ăn thì đủ dòng tới lúc dừng', lines[-3:]
+
+    bot, win, _logs, _secs = play('ready')
+    lines = log_lines(bot)
+    yield (bool(places(lines, r'\[TRACE\] tap Start ', r'\[TRACE\] screen battle \(no known mark\) \d+ ms after Start', r'\[STEP\] Trận 1/1',
+                       r'\[TRACE\] screen clear after 3\d\d\d ms', r'\[TRACE\] tap CLEAR ', r'\[TRACE\] screen result \d+ ms after CLEAR',
+                       r'\[INFO\] Thắng trận 1/1', r'\[DONE\] ', r'\[TRACE\] end: result=done code=done_runs '))
+           and not any('unknown' in line for line in lines)), 'nhật ký: một trận thắng', lines
+
+    def chain(game, tap):
+        if tap == 'tap_close' and len(game.times(tap)) < 5:
+            game.popup_shift = 60 - game.popup_shift
+            return True
+    bot, win, _logs, _secs = play('tap_close', chain)
+    lines = [line for line in log_lines(bot) if 'Đã đóng một popup' in line]
+    yield len(lines) == 5 and all(line.startswith('[STEP]') for line in lines), 'nhật ký: đóng popup là dòng ẩn', lines
+
+    def covers_start(game):
+        if game.looks == 3:
+            game.go('connection')
+    bot, win, _logs, _secs = play('ready', lambda g, tap: tap == 'Reconnect' and (g.go('ready') or True), covers_start)
+    lines = log_lines(bot)
+    said = sum('đã bấm Start' in line for line in lines)
+    yield (bool(places(lines, r'\[TRACE\] tap Start held back: ', r'\[TRACE\] screen connection after', r'\[TRACE\] tap Reconnect ', r'\[TRACE\] tap Start \('))
+           and said == 1), 'nhật ký: không bấm được Start thì không báo đã bấm', f'{said} {bot.result}'
+
+    bot, win, _logs, _secs = play('ready', None, lambda g: g.go('connection'), prepare=lambda g: setattr(g, 'message_flees', True))
+    held = sum('held back' in line for line in log_lines(bot))
+    yield bot.outcome == 'failed' and held <= 3, 'nhật ký: cú bấm bị giữ lại nhiều lần liền nhau chỉ ghi một dòng', held
+
+    def black_for_3_s(game):
+        real = game.capture
+        game.capture = lambda: None if 2.0 <= game.clock.now - began[0] < 5.0 else real()
+        began.append(game.clock.now)
+    began = []
+    bot, win, _logs, _secs = play('ready', prepare=black_for_3_s)
+    lines = [line for line in log_lines(bot) if 'picture:' in line or 'picture back' in line]
+    yield (bot.outcome == 'done' and len(lines) == 2 and lines[0] == '[TRACE] no picture: minimized=False content_width=1280'
+           and re.fullmatch(r'\[TRACE\] picture back after [23]\.\d s', lines[1])), 'nhật ký: mất hình rồi có lại', lines
+
+    bot, win, _logs, _secs = buying(99, 'covered', 1e9)
+    lines = log_lines(bot)
+    yield (bool(places(lines, r'\[TRACE\] energy popup: leif_icon=0\.95 .* leif_selected=True', r'\[TRACE\] tap Buy ',
+                       r'\[TRACE\] screen covered \d+ ms after Buy', r'\[TRACE\] waited 15\.\d s for the stage after Buy: last screen covered',
+                       r'\[TRACE\] Buy not proven: .* leif_number_changed=0 px limit=3', r'\[WARN\] ', r'\[ERROR\] '))
+           and ' code=err_after_buy ' in lines[-1]), 'nhật ký: mua không rõ kết quả thì ghi vì sao', lines[-6:]
+
+    bot, win, _logs, _secs = play('energy_popup', lambda g, tap: tap != 'Cancel' or g.go('ready') or True,
+                                  prepare=lambda g: setattr(g, 'leif_selected', False), buy_energy_with_leif=True)
+    lines = log_lines(bot)
+    yield (bool(places(lines, r'\[TRACE\] no answer to Leif option in 5\.\d s, try 3/3', r'\[TRACE\] tap Cancel ',
+                       r'\[TRACE\] \[diag\] leif_select before Cancel: .* leif_border=50 ', r'\[ERROR\] '))
+           and ' code=err_leif_select ' in lines[-1]), 'nhật ký: không chọn được Leif thì ghi điểm số', lines[-6:]
+
+    bot, win, _logs, _secs = buying(1)
+    yield (bool(places(log_lines(bot), r'\[TRACE\] Leif used 0 -> 1 max=1 proof: screen ready', r'\[BUY\] Đã mua 80 Energy')),
+           'nhật ký: mua xong là dòng kết quả', bot.result)
+
+    def breaks(_game, _tap):
+        raise adb_game.AdbError('input tap')
+    bot, win, _logs, _secs = play('ready', breaks)
+    lines = log_lines(bot)
+    yield (bool(places(lines, r'\[ERROR\] ', r'\[TRACE\] stack AdbError: input tap \| test_waits\.py:\d+ breaks < .* arb\.py:\d+ click < '))
+           and 'result=failed code=AdbError' in lines[-1]), 'nhật ký: lỗi bất ngờ có chỗ lỗi', lines[-3:]
+
+    bot, win, _logs, _secs = play('ready', None, lambda g: g.bot.stop())
+    lines = log_lines(bot)
+    yield 'end: result=stopped code=stopped ' in lines[-1] and lines[-2].startswith('[WARN]'), 'nhật ký: người chơi bấm Dừng', lines[-2:]
+
+    bot, win, _logs, _secs = play('ready', lambda _g, tap: tap == 'battle', auto_always_on=True,
+                                  prepare=lambda g: (setattr(g, 'auto_off', True), setattr(g, 'battle_secs', 8.0)))
+    lines = [line for line in log_lines(bot) if 'AUTO' in line]
+    yield (len(lines) >= 3 and lines[0] == '[TRACE] AUTO off=True: score=0.95 limit=0.88 white=0.90 limit=0.85'
+           and re.match(r'\[TRACE\] tap AUTO \(845, 30\) picture=', lines[1])
+           and not any('after AUTO' in line for line in lines)), 'nhật ký: điểm số khi quyết định bấm AUTO', lines
+
+
 def main():
     checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *popup_leaves_before_tap(), *popup_buttons(),
-              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages()]
+              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages(), *run_log()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 
 

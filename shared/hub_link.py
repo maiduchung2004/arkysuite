@@ -1,14 +1,10 @@
-"""Cho phép tool hiện bên trong cửa sổ chung Arkysuite. Cửa sổ chung và mọi tool cùng dùng file này.
-
-Cửa sổ chung mở tool bằng `app.py --embed <mã khung> <light|dark>`, ngôn ngữ ('en' / 'vi') ở biến môi trường ARKYSUITE_LANGUAGE.
-Hai bên nói chuyện qua stdin / stdout, mỗi dòng một JSON.
-Tool -> cửa sổ chung: {"ready": true}, {"status": ["ok", "Running"]}, {"theme": "dark"}, {"language": "vi"}, {"sound": true}, {"pin_game": false}, {"topmost": true}, {"compact": true},
-{"hidden": true}, {"resizable": false}, {"minsize": [w, h]}, {"busy": true} (đang tự bấm vào game), {"stay": true} (người dùng chọn
-không đóng tool), {"loading": true} (đang tải dữ liệu trước khi mở giao diện: tắt ngang được, lần sau tải tiếp),
-{"used": true} (Draft Helper, Gear Check: người dùng vừa dùng tool thật, tính như một lượt chạy),
-{"asks_to_report": true} (lượt vừa xong mời báo lỗi: cửa sổ chung để câu hỏi gửi dữ liệu lần sau).
-Cửa sổ chung -> tool: {"theme": "dark"}, {"language": "vi"}, {"blocked": "Secret Shop"} (tool kia đang tự bấm vào game; null = hết), {"close": true},
-{"report": "bug" | "idea"} (menu Báo lỗi… / Góp ý… dưới Arky: tool mở cửa sổ Báo lỗi / Góp ý của chính nó).
+"""Protocol between the hub and the tools: `app.py --embed <frame id> <light|dark>`, language ('en' / 'vi') in
+ARKYSUITE_LANGUAGE, one JSON object per stdin / stdout line.
+Tool -> hub: ready, sound, pin_game, topmost, compact, hidden, resizable: bool; status: [kind, text]; theme, language: str;
+  minsize: [w, h]; busy: tapping in the game; stay: the user chose not to close; loading: fetching data before the UI
+  opens, safe to kill; used: counts as a run (Draft Helper, Gear Check); asks_to_report: the finished run offers a
+  report, so the hub puts off its question about sending data.
+Hub -> tool: theme, language; blocked: name of the tool that is tapping, or null; close: true; report: 'bug' | 'idea'.
 """
 import ctypes
 import json
@@ -30,13 +26,14 @@ PINNED = 'E7ToolsTopmostBefore'
 
 
 def remember_topmost(hwnd, topmost):
-    """Trước khi ghim cửa sổ game: ghi trạng thái gốc lên chính cửa sổ đó, để nhiều tool cùng ghim vẫn trả về đúng như ban đầu."""
+    """Call before pinning the game window: saves its original topmost state on the window itself, so several
+    tools pinning it still restore the original."""
     if not ctypes.windll.user32.GetPropW(wintypes.HWND(hwnd), PINNED):
         ctypes.windll.user32.SetPropW(wintypes.HWND(hwnd), PINNED, wintypes.HANDLE(2 if topmost else 1))
 
 
 def topmost_before(hwnd):
-    """Khi bỏ ghim: trạng thái gốc (True / False), None nếu tool khác đã trả lại rồi."""
+    """Returns the original state (True / False), or None if another tool already restored it."""
     return {1: False, 2: True}.get(ctypes.windll.user32.RemovePropW(wintypes.HWND(hwnd), PINNED))
 
 
@@ -44,13 +41,11 @@ _MUTEXES = []
 
 
 def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True, front=True, on_fail=None):
-    """Chỉ chạy một cửa sổ chung / một tool (hai tool cùng điều khiển một game sẽ bấm loạn). Lần đầu: trả về handle mutex
-    `name` (giữ ở _MUTEXES tới khi thoát). Đã có bản đang chạy: đưa cửa sổ của nó lên trước (front) và trả về None.
-    Cửa sổ cần tìm: tiêu đề đúng một trong `titles` (prefix: bắt đầu bằng), lớp 'TkTopLevel' (tk_only: không nhầm trình
-    duyệt đang mở trang cùng tên), đang hiện (visible_only: cửa sổ chung đang ẩn = Secret Shop đang hiện thanh theo dõi
-    nhỏ), không thuộc tiến trình này; lấy cửa sổ đầu tiên theo thứ tự trên màn hình. Chỉ dùng ctypes (cửa sổ chung và
-    Gear Check không có pywin32). Không tạo được mutex (lỗi khác 183, vd. bản kia chạy quyền admin): trả về `on_fail`
-    (Secret Shop / Auto Repeat Battle truyền True để vẫn mở như trước)."""
+    """Two tools driving one game would mis-tap. Returns the mutex handle, or None when a copy runs (its window is raised).
+    tk_only: do not mistake a browser tab with the same title for it. visible_only: a hidden hub means Secret Shop is
+    showing its mini tracker. on_fail: returned when the mutex cannot be created (e.g. the other copy runs as admin).
+    ctypes only: the hub and Gear Check have no pywin32.
+    """
     kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     mutex = kernel32.CreateMutexW(None, False, name)
@@ -86,7 +81,6 @@ def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True,
 
 
 def use_logo(root, folder):
-    """Logo của cửa sổ chung cho mọi cửa sổ của `root`, và gộp chúng vào một nút trên thanh tác vụ."""
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
         root.iconbitmap(default=os.path.join(folder, 'assets', 'arkysuite.ico'))
@@ -95,9 +89,8 @@ def use_logo(root, folder):
 
 
 def keep_awake(root):
-    """Khi cửa sổ của hai tiến trình lồng nhau, đồng hồ của Tk (after) có lúc ngừng cho tới khi có thông điệp kế tiếp: đo được
-    tới 68 giây sau khi một chương trình khác chụp cửa sổ bằng PrintWindow. Gửi một thông điệp rỗng (WM_NULL) đều đặn để
-    đánh thức nó."""
+    """With windows of two processes nested, Tk after() timers can stall until the next message (68 s measured
+    after another program's PrintWindow capture): post WM_NULL regularly to wake it."""
     hwnd = root.winfo_id()
 
     def beat():
@@ -112,9 +105,6 @@ def _env_bool(name):
 
 
 class EmbeddedRoot(tk.Tk):
-    """Cửa sổ gốc của tool khi nằm trong cửa sổ chung. Lệnh về cửa sổ (ẩn, hiện, ghim, vị trí, đóng) được chuyển cho cửa sổ
-    chung, nên phần còn lại của tool gọi chúng như khi chạy riêng."""
-
     def __init__(self, frame, theme):
         super().__init__(use=frame)
         use_logo(self, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -133,7 +123,6 @@ class EmbeddedRoot(tk.Tk):
         keep_awake(self)
 
     def report(self, **state):
-        """Báo trạng thái; chỉ gửi những mục đã đổi so với lần trước."""
         changed = {k: v for k, v in state.items() if k not in self._sent or self._sent[k] != v}
         if changed:
             self._sent.update(changed)
@@ -216,8 +205,8 @@ class EmbeddedRoot(tk.Tk):
         return super().geometry() if value is None else None
 
     def title(self, string=None):
-        """Tiêu đề do cửa sổ chung giữ: Tk gửi tiêu đề của cửa sổ nhúng lên cửa sổ chứa nó, nên tool đặt tiêu đề (vd "Auto Repeat
-        Battle - Giả lập") sẽ đè tên cửa sổ chung, kể cả khi đang xem tool khác. Chỉ đọc, bỏ qua lệnh đặt."""
+        """The hub owns the title: Tk puts an embedded window's title on its container, which would replace the hub's
+        name, so setting it is ignored."""
         return super().title() if string is None else None
 
     wm_title = title

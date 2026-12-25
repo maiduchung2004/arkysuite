@@ -1,17 +1,22 @@
-"""Các lần chạy của một tool cho báo lỗi: chọn lần chạy cần báo, dòng thông tin của lần đó, log và ảnh gửi kèm."""
 import glob
 import os
+import platform
 import re
+import sys
 import time
 from datetime import datetime, timedelta
 
 import report
+import run_log
 
 LOG_NAME = re.compile(r'run_(\d{8}_\d{6})\.log')
 PICTURE_TIME = re.compile(r'(\d{8}_\d{6})(?!\d)')
+END_CODE = re.compile(r'end: result=\S+ code=([A-Za-z0-9_.-]{1,60}) ')
+END_BYTES = 8000
 ID_FORMAT, HISTORY_FORMAT = '%Y%m%d_%H%M%S', '%Y-%m-%d %H:%M:%S'
 FIELD_SEPARATOR = ' | '
 APP_FIELD = 'Arkysuite '
+LINE_START = re.compile(r'\d\d:\d\d:\d\d\.\d{3} \[INFO\] ')
 NEWEST_RUNS = 3
 ERROR_DAYS = 7
 START_GAP = timedelta(seconds=60)
@@ -39,15 +44,27 @@ class Run:
         return self.started + timedelta(seconds=self.seconds or 0)
 
     def header(self):
-        """{nhãn: giá trị} ở dòng đầu của log; {} khi log mất hoặc do bản cũ ghi."""
+        """{label: value} from the first log line; {} if the log is gone or has no such line. Logs written before
+        25/12/2026 have the line without time, level and build."""
         try:
             with open(self.log or '', encoding='utf-8') as f:
-                fields = f.readline(8000).rstrip('\n').split(FIELD_SEPARATOR)
+                fields = LINE_START.sub('', f.readline(8000), count=1).rstrip('\n').split(FIELD_SEPARATOR)
         except (OSError, UnicodeDecodeError):
             return {}
         if not fields[0].startswith(APP_FIELD):
             return {}
-        return dict([('Version', fields[0][len(APP_FIELD):])] + [f.split(': ', 1) for f in fields[1:] if ': ' in f])
+        version, _, build = fields[0][len(APP_FIELD):].partition(' (')
+        return dict([('Version', version), ('Build', build.rstrip(')'))] + [f.split(': ', 1) for f in fields[1:] if ': ' in f])
+
+    def end_code(self):
+        """'' without an end line (the process died, or an older log) and for a run that ended without a code."""
+        try:
+            with open(self.log or '', 'rb') as f:
+                f.seek(max(0, os.path.getsize(self.log) - END_BYTES))
+                found = END_CODE.findall(f.read().decode('utf-8', 'replace'))
+        except OSError:
+            return ''
+        return found[-1] if found and found[-1] != '-' else ''
 
 
 def utc_offset():
@@ -55,13 +72,14 @@ def utc_offset():
     return f'UTC{zone[:3]}:{zone[3:]}'
 
 
-def start_log(path, version, lines):
-    """Dòng đầu của log một lần chạy: phiên bản, múi giờ, rồi các dòng (nhãn, giá trị) của tool."""
-    fields = [APP_FIELD + version, f'Time zone: {utc_offset()}'] + [f'{label}: {value}' for label, value in lines]
+def start_log(path, version, tool, game, language, settings):
+    build = 'exe' if getattr(sys, 'frozen', False) else 'source'
+    fields = [f'{APP_FIELD}{version} ({build})', f'Tool: {tool}', f'Device: Windows {platform.version()}', f'Game: {game}',
+              f'Time zone: {utc_offset()}', f'Language: {language}', f'Settings: {settings}']
     try:
         os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
         with open(path, 'a', encoding='utf-8') as f:
-            f.write(' '.join(FIELD_SEPARATOR.join(fields).split()) + '\n')
+            f.write(run_log.line(FIELD_SEPARATOR.join(fields)))
     except OSError:
         pass
 
@@ -83,12 +101,11 @@ def _seconds(minutes):
 
 
 def table_rows(rows):
-    """Các dòng của history.csv dạng dict (Auto Repeat Battle, Idle Forge, Auto Labyrinth) -> dòng cho all_runs."""
     return [(r.get('started'), r.get('minutes'), r.get('result'), r.get('outcome') == 'failed') for r in rows]
 
 
 def all_runs(logs, history, running=False):
-    """Mọi lần chạy còn dấu vết, mới nhất trước. `history`: [(bắt đầu, phút, lý do dừng, dừng vì lỗi?)]."""
+    """Returns runs newest first. `history` (any order): [(start, minutes, stop reason, stopped by error?)]."""
     try:
         found = {m.group(1): os.path.join(logs, m.group(0)) for m in map(LOG_NAME.fullmatch, os.listdir(logs)) if m}
     except OSError:
@@ -108,7 +125,6 @@ def all_runs(logs, history, running=False):
 
 
 def reported(runs, now=None):
-    """Lần chạy cần báo: lần lỗi mới nhất trong ERROR_DAYS ngày, không có thì lần chạy mới nhất."""
     oldest = (now or datetime.now()) - timedelta(days=ERROR_DAYS)
     return next((run for run in runs if run.failed and run.ended >= oldest), runs[0] if runs else None)
 
@@ -119,12 +135,14 @@ def sent(runs, now=None):
 
 
 def stop_lines(runs, version, now=None):
-    """Các dòng của lần chạy cần báo ở đầu phần thông tin kỹ thuật."""
     run = reported(runs, now)
     if run is None:
         return [('Stop', 'no run yet')]
     after = '' if run.seconds is None else f' · after {run.seconds} s'
     lines = [('Stop', f'{run.reason} · run {run.started:{HISTORY_FORMAT}} ({utc_offset()}){after}')]
+    code = run.end_code()
+    if code:
+        lines.append(('Stop code', code))
     if run is not runs[0]:
         lines.append(('Newest run', f'{runs[0].started:{HISTORY_FORMAT}} · {runs[0].reason}'))
     header = run.header()
@@ -137,14 +155,13 @@ def stop_lines(runs, version, now=None):
 
 
 def log_files(logs, runs, now=None):
-    """[(tên trong zip, đường dẫn)]: log các lần chạy được gửi, lịch sử và log lỗi giao diện."""
+    """Returns [(name in zip, path)]."""
     paths = [run.log for run in reversed(sent(runs, now)) if run.log]
     paths += glob.glob(os.path.join(logs, 'history*.csv')) + [os.path.join(logs, 'app_error.log')]
     return [('logs/' + os.path.basename(path), path) for path in paths if os.path.isfile(path)]
 
 
 def _last_screenshot(logs, run):
-    """[ảnh chụp cuối cùng của `run`], ưu tiên ảnh gốc trước khi đổi cỡ; [] nếu lần chạy không lưu ảnh nào."""
     shots = []
     for path in glob.glob(os.path.join(logs, '*.png')):
         stamp = PICTURE_TIME.search(os.path.basename(path))
@@ -155,7 +172,7 @@ def _last_screenshot(logs, run):
 
 
 def _frames(logs, run):
-    return sorted(glob.glob(os.path.join(logs, 'diag', f'run_{run.id}', '*.jpg')), reverse=True)
+    return sorted(glob.glob(os.path.join(logs, 'diag', f'*_{run.id}', '*.jpg')), reverse=True)
 
 
 def _picture_paths(logs, runs, now):
@@ -166,7 +183,7 @@ def _picture_paths(logs, runs, now):
               if run is not target and run.failed]
     others = [path for paths in others for path in paths]
     own = _last_screenshot(logs, target) + _frames(logs, target)
-    return own[:MAX_PICTURES - len(others)] + others
+    return list(dict.fromkeys(own[:MAX_PICTURES - len(others)] + others))
 
 
 def _jpeg(path):
@@ -195,7 +212,6 @@ def fitted(image, max_w, max_h):
 
 
 def as_png(data, max_w, max_h):
-    """Ảnh PNG giải ra từ đúng các byte JPEG `data`, vừa khung max_w x max_h, không phóng to."""
     import cv2
     import numpy as np
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
@@ -203,7 +219,7 @@ def as_png(data, max_w, max_h):
 
 
 def pictures(logs, runs, now=None):
-    """[report.Shot] sẽ gửi kèm, ảnh lúc dừng của lần chạy cần báo đứng đầu; tối đa MAX_PICTURES ảnh, MAX_PICTURE_BYTES byte."""
+    """The stop picture of the reported run comes first."""
     shots, used = [], 0
     for path in _picture_paths(logs, runs, now):
         data = _jpeg(path)

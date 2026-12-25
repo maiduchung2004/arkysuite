@@ -1,5 +1,3 @@
-"""Nhóm A: giữ máy không ngủ khi chạy, phát hiện nhiều cửa sổ game, Tạm dừng / Chạy tiếp, thống kê tích luỹ,
-dòng tổng kết khi kết thúc. Không đụng tới game thật."""
 import ctypes
 import sys
 import time
@@ -81,7 +79,7 @@ def main():
                     out.get('reason') == i18n.t('stop_user') and not bot.failed, out.get('reason')))
 
     results.append(('kết thúc -> có dòng tổng kết (refresh, Skystone, vàng, từng món, thời gian)',
-                    any(m.split('] ', 1)[-1].startswith('Summary: 0 refreshes · 0 Skystone · 0 gold · Covenant 0')
+                    any(m.split(' ', 1)[-1].startswith('Summary: 0 refreshes · 0 Skystone · 0 gold · Covenant 0')
                         for m in logs), next((m for m in logs if 'Summary' in m), '')))
 
     rows = [['2026-11-14 10:00:00', '1.0', '10', '30', '18000', '0', '0', '1', 'x'],

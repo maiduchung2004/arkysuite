@@ -1,15 +1,5 @@
-"""Thu thập trận World Arena từ trang lịch sử đấu chính thức (epic7.onstove.com/gg) vào data/matches.db.
-
-Trang này cho 100 người xếp hạng đầu mỗi server và tối đa 100 trận gần nhất của một người. Bộ thu thập đi từ bảng xếp
-hạng, rồi lan sang các đối thủ gặp nhiều nhất. Mỗi lần chỉ một yêu cầu, có nghỉ giữa các lần. Không lưu tên người chơi,
-chỉ lưu mã số để tách dữ liệu theo người khi đánh giá.
-
-    python stove.py                  # cập nhật: bảng xếp hạng + đủ 1000 người
-    python stove.py --players 300    # ít người hơn
-    python stove.py --world world_steam     # chỉ server Foundry
-
-Người đã lấy sau mốc --since (mặc định 20 giờ trước) được tính là xong, nên chạy lại sau khi bị ngắt thì làm tiếp phần còn lại.
-"""
+"""One request at a time with pauses; player names are not stored, only account numbers. Players fetched
+after --since (default 20 h ago) count as done, so a rerun continues an interrupted run."""
 import argparse
 import datetime
 import gzip
@@ -78,7 +68,6 @@ def result_body(data):
 
 
 def parse_battle(b):
-    """Một trận trong getBattleList -> dòng của bảng matches; None nếu trận không đủ 5-5 và 1 ban mỗi bên."""
     decks = {'my': b['my_deck'], 'enemy': b['enemy_deck']}
     side = {}
     for who, deck in decks.items():
@@ -102,7 +91,7 @@ def parse_battle(b):
 
 
 def _section(text, key):
-    """Vài trường của trang chính thức là một đoạn JSON thiếu cặp ngoặc ngoài: '"my_team":[...]'."""
+    """Some fields of the official page are JSON fragments without the outer braces: '"my_team":[...]'."""
     try:
         return json.loads('{' + (text or '') + '}').get(key) or []
     except (ValueError, AttributeError):
@@ -110,8 +99,8 @@ def _section(text, key):
 
 
 def parse_builds(b):
-    """Đồ của một trận -> (mã trận, pick trước, pick sau). Mỗi bên là 5 mục theo thứ tự pick, cách nhau dấu cách:
-    'artifact:set+set:thanh lượt đầu trận (0-100)'; tướng bị ban là '::'. None nếu trận không ghi đồ."""
+    """Returns (match id, first pick, second pick). Each side is 5 space-separated items in pick order,
+    'artifact:set+set:opening CR (0-100)'; a banned hero is '::'. None if the match has no builds."""
     bar = {(x['team'], x['hero_code']): x['energy'] for x in _section(b.get('energyGauge'), 'energy_gauge')}
     out = {}
     for team, deck, key in (('1', 'my_deck', 'teamBettleInfo'), ('2', 'enemy_deck', 'teamBettleInfoenemy')):
@@ -159,7 +148,6 @@ class Store:
                                (since, *worlds)).fetchone()[0]
 
     def next_player(self, worlds, since):
-        """Người kế tiếp: trong bảng xếp hạng trước, rồi tới đối thủ xuất hiện nhiều nhất; bỏ người đã lấy sau mốc `since`."""
         marks = ','.join('?' * len(worlds))
         row = self.db.execute(f'SELECT no, world FROM players WHERE rank IS NOT NULL AND world IN ({marks}) '
                               'AND (fetched IS NULL OR fetched < ?) ORDER BY rank LIMIT 1', (*worlds, since)).fetchone()
@@ -176,7 +164,6 @@ class Store:
 
 
 def ranked_players(world, seasons):
-    """100 người đầu của mùa gần nhất có bảng xếp hạng ở server này."""
     for season in seasons:
         out = []
         for page in range(1, 11):
@@ -191,7 +178,6 @@ def ranked_players(world, seasons):
 
 
 def recent():
-    """Mốc --since mặc định."""
     return (datetime.datetime.now() - datetime.timedelta(hours=REFRESH_HOURS)).isoformat(timespec='seconds')
 
 

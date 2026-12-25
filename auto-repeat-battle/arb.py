@@ -1,12 +1,6 @@
-"""Repeat Battle (Specialty Change) - engine đánh lặp một bàn cho các nhiệm vụ Specialty Change của Epic Seven
-bản Steam (PC client).
-
-- Chụp màn hình ngầm bằng PrintWindow, click ngầm bằng PostMessage (giống tool Secret Shop).
-- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (960x540, shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ
-  hiện tại.
-- Nguyên tắc an toàn: chỉ bấm khi nhận ra đúng màn hình; gặp màn hình lạ thì dừng (lưu ảnh vào logs/).
-  Popup Purchase Energy: chỉ được mua bằng Leif (khi người dùng bật), không bao giờ bấm lựa chọn Skystone.
-"""
+"""Safety: tap only on a recognised screen; on an unknown one stop and save the frame to logs/.
+Purchase Energy: buy only with Leif (when the user enables it), never tap the Skystone option.
+Coordinates are on the BASE_W x BASE_H (960x540) base frame."""
 from __future__ import annotations
 
 import csv
@@ -29,6 +23,7 @@ import win32api
 from i18n import t
 from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, WhiteIcon, prepare_emulator
+from run_log import RunLog
 import steam_window
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
 from base_layout import MAX_CONTENT_W, BaseEmuWindow, layout, load_frame, shift_pt, shift_reg, to_base  # noqa: F401
@@ -159,8 +154,11 @@ TAP_HOLD = (0.10, 0.20)
 TAP_OFFSET = (40, 10)
 HISTORY = os.path.join(LOGS, 'history.csv')
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
+LOG_WAIT = 2.0
+LOG_UNKNOWN = 1.0
 DIAG = os.path.join(LOGS, 'diag')
 DIAG_KEEP_RUNS = 5
+STOPPED_FRAMES = 3
 HISTORY_FIELDS = ['started', 'minutes', 'battles', 'target', 'leif', 'outcome', 'result', 'mode']
 
 try:
@@ -169,16 +167,24 @@ except Exception:
     pass
 
 
-class BotError(Exception):
-    """Lỗi khiến bot phải dừng (màn hình lạ, thao tác không có tác dụng...)."""
+class RunEnd(Exception):
+    """`code` names the reason in the log: the i18n key of the message."""
+
+    def __init__(self, message, code='-'):
+        super().__init__(message)
+        self.code = code
+
+
+class BotError(RunEnd):
+    pass
 
 
 class StopRequested(Exception):
-    """Người dùng bấm Dừng (không phải lỗi)."""
+    pass
 
 
-class Finished(Exception):
-    """Dừng bình thường (hết Energy, đạt giới hạn Leif...)."""
+class Finished(RunEnd):
+    pass
 
 
 class PopupLeft(Exception):
@@ -201,11 +207,10 @@ EmuWindow = BaseEmuWindow
 
 
 class GameWindow(steam_window.GameWindow):
-    """Cửa sổ game bản Steam (shared/steam_window.py); lỗi báo bằng BotError theo ngôn ngữ của tool."""
     NO_RECT_ERROR = 'err_no_rect'
 
     def error(self, key):
-        return BotError(t(key))
+        return BotError(t(key), key)
 
 
 @dataclass
@@ -221,8 +226,12 @@ class EnergyPopup:
 
     @property
     def leif_selected(self):
-        """Chắc chắn đang chọn Leif: đúng bố cục, ô Leif có viền sáng, ô Skystone không."""
+        """True only when Leif is surely selected: layout matches, Leif box border is lit, Skystone box is not."""
         return self.layout_ok and self.leif_border >= BORDER_ON and self.stone_border < BORDER_ON
+
+    def __str__(self):
+        return (f'leif_icon={self.leif_icon:.2f} stone_icon={self.stone_icon:.2f} limit={ICON_THRESHOLD} '
+                f'leif_border={self.leif_border:.0f} stone_border={self.stone_border:.0f} limit={BORDER_ON}')
 
 
 class Vision(VisionMixin):
@@ -237,6 +246,23 @@ class Vision(VisionMixin):
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
              'skip_btn', 'skip_text', 'skip_buttons',
              'clear_portal', 'clear_portal_title', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
+    LEFT_MARKS = (('ready_title', READY_TITLE_REGION), ('story_team_badge', STORY_TEAM_REGION),
+                  ('leave_lobby', LEAVE_LOBBY_REGION), ('supporter_title', SUPPORTER_TITLE_REGION))
+    CENTRE_MARKS = (('inv_title', INV_TITLE_REGION), ('inv_buttons', INV_BUTTONS_REGION),
+                    ('conn_unlock_title', CONN_UNLOCK_TITLE_REGION), ('conn_unlock_ok', CONN_UNLOCK_OK_REGION),
+                    ('pe_subtitle', PE_SUBTITLE_REGION), ('pe_buttons', PE_BUTTONS_REGION),
+                    ('clear_text', CLEAR_REGION), ('clear_text_top', CLEAR_TOP_REGION), ('tap_close', TAP_CLOSE_REGION),
+                    ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
+                    ('friend_buttons', FRIEND_BUTTONS_REGION), ('skip_text', SKIP_TEXT_REGION),
+                    ('skip_buttons', SKIP_BUTTONS_REGION), ('clear_portal', CLEAR_PORTAL_REGION),
+                    ('clear_portal_title', CLEAR_PORTAL_TITLE_REGION), ('clear_portal_buttons', CLEAR_PORTAL_BUTTONS_REGION))
+    RIGHT_MARKS = (('start_btn', START_REGION), ('start_quest_btn', START_REGION), ('result_confirm', RESULT_CONFIRM_REGION),
+                   ('result_details', RESULT_DETAILS_REGION), ('try_again', TRY_AGAIN_REGION),
+                   ('select_team', SELECT_TEAM_REGION), ('supporter_ready_heart', SUPPORTER_READY_HEART_REGION),
+                   ('stage_ready', STAGE_READY_REGION), ('stage_view_story', STAGE_READY_REGION),
+                   ('stage_icons', STAGE_ICONS_REGION), ('quick_btn', QUICK_REGION), ('quick_toggle_on', QUICK_REGION),
+                   ('skip_btn', SKIP_CORNER_REGION))
+    auto_seen = 0.0, 0.0
 
     def __init__(self):
         self.t = {}
@@ -250,7 +276,7 @@ class Vision(VisionMixin):
         self.battle_auto_icon = WhiteIcon(self.t['battle_auto_off'])
 
     def ready_state(self, img):
-        """'ready': màn Ready không bị che; 'covered': màn Ready bị popup / vòng chờ phủ tối; None: màn khác."""
+        """'ready': Ready screen uncovered; 'covered': Ready dimmed by a popup or wait spinner; None: another screen."""
         dx_l, _, dx_r = layout(img)
         bw = img.shape[1]
         s1, b1 = self._mark(img, 'ready_title', shift_reg(READY_TITLE_REGION, dx_l, bw))
@@ -272,24 +298,16 @@ class Vision(VisionMixin):
         return steam_window.connection_error(img)
 
     def diagnose(self, img):
-        """Top 5 điểm so khớp mẫu trên `img` cho dòng [diag] khi dừng vì lỗi."""
-        dx_l, dx_c, dx_r = layout(img)
-        bw = img.shape[1]
-        checks = (('ready_title', shift_reg(READY_TITLE_REGION, dx_l, bw)),
-                  ('start_btn', shift_reg(START_REGION, dx_r, bw)),
-                  ('clear_text_top', shift_reg(CLEAR_TOP_REGION, dx_c, bw)),
-                  ('result_confirm', shift_reg(RESULT_CONFIRM_REGION, dx_r, bw)),
-                  ('try_again', shift_reg(TRY_AGAIN_REGION, dx_r, bw)),
-                  ('select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)),
-                  ('pe_subtitle', shift_reg(PE_SUBTITLE_REGION, dx_c, bw)),
-                  ('tap_close', shift_reg(TAP_CLOSE_REGION, dx_c, bw)))
-        scored = sorted(((self.best(img, self.t[k], reg)[0], k) for k, reg in checks), reverse=True)
-        return ' '.join(f'{k}={s:.2f}' for s, k in scored[:5])
+        """'mark=score/brightness' of the 5 best marks and of every other one that comes near the limit: a screen needs
+        two marks, so the one that failed must show too."""
+        scored = sorted(((*self._mark(img, name, shift_reg(region, dx, img.shape[1])), name)
+                         for marks, dx in zip((self.LEFT_MARKS, self.CENTRE_MARKS, self.RIGHT_MARKS), layout(img))
+                         for name, region in marks), reverse=True)
+        return ' '.join(f'{name}={score:.2f}/b{bright:.2f}' for i, (score, bright, name) in enumerate(scored)
+                        if i < 5 or score >= SCREEN_THRESHOLD - 0.15)
 
     def screen(self, img):
-        """Tên màn hình đang hiện: 'connection' (game báo mất kết nối), 'energy_popup', 'ready', 'covered' (màn Ready
-        bị phủ tối), 'supporter', 'clear', 'result' (màn MVP), 'try_again', hoặc None (đang đánh / chuyển cảnh / màn
-        lạ)."""
+        """'covered' is a dimmed Ready screen, 'result' the MVP screen; None: in battle, transition or unknown."""
         dx_l, dx_c, dx_r = layout(img)
         bw = img.shape[1]
         if self.is_connection_error(img):
@@ -411,8 +429,8 @@ class Vision(VisionMixin):
         return False
 
     def is_screen(self, img, state):
-        """Kiểm nhanh ngay trước khi bấm: kiểm `state` trước (~1-2 ms khi đã rời màn), và chỉ khi khớp mới kiểm các màn
-        có thứ tự ưu tiên cao hơn trong screen(img) để không bao giờ trả kết quả lệch."""
+        """Checks `state` first (~1-2 ms once the screen is gone) and, only on a match, the screens that rank above it
+        in screen(img), so the answer never differs from screen(img)."""
         dx_l, dx_c, dx_r = layout(img)
         bw = img.shape[1]
         if state == 'ready':
@@ -439,7 +457,7 @@ class Vision(VisionMixin):
         return True
 
     def friendly_dir(self, img):
-        """Friendly Stage: tìm các nút hướng N/E/S/W; ưu tiên hướng có chữ màu đỏ dẫn ra Clear Portal."""
+        """Red button text marks the way to Clear Portal, so that direction is preferred."""
         _, dx_c, _ = layout(img)
         bw = img.shape[1]
         hits = []
@@ -465,7 +483,7 @@ class Vision(VisionMixin):
         return hits[0]
 
     def skip_point(self, img):
-        '''Tâm nút "Skip >" ở góc trên phải nếu đang hiện (sáng: popup phủ lên làm tối nút), ngược lại None.'''
+        """A popup over the screen dims Skip, so only a bright button counts."""
         dx_r = layout(img)[2]
         score, bright, (x, y, tw, th) = self._locate(img, 'skip_btn', shift_reg(SKIP_CORNER_REGION, dx_r, img.shape[1]))
         if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
@@ -473,7 +491,6 @@ class Vision(VisionMixin):
         return x + tw // 2, y + th // 2
 
     def tap_close_point(self, img):
-        """Tâm dòng "Tap to close." nếu đang có popup báo tin, ngược lại None."""
         dx_c = layout(img)[1]
         score, (x, y) = self.best(img, self.t['tap_close'], shift_reg(TAP_CLOSE_REGION, dx_c, img.shape[1]))
         if score < SCREEN_THRESHOLD:
@@ -481,21 +498,24 @@ class Vision(VisionMixin):
         th, tw = self.t['tap_close'].shape[:2]
         return x + tw // 2, y + th // 3
 
-    def story_team_has_empty(self, img):
-        """Màn Story Team vẫn còn ô vàng nháy (chưa xếp đủ tướng)."""
+    @staticmethod
+    def story_team_yellow(img):
         x0, y0, x1, y1 = shift_reg(STORY_TEAM_SLOTS_REGION, layout(img)[1], img.shape[1])
         roi = img[y0:y1, x0:x1]
         b, g, r = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
-        return int(((r > 200) & (g > 180) & (r - b > 80) & (g - b > 60)).sum()) >= STORY_TEAM_YELLOW_PX
+        return int(((r > 200) & (g > 180) & (r - b > 80) & (g - b > 60)).sum())
+
+    def story_team_has_empty(self, img):
+        return self.story_team_yellow(img) >= STORY_TEAM_YELLOW_PX
 
     def battle_auto_off_point(self, img):
-        """Tâm nút AUTO ở góc trên phải trong trận nếu đang tắt, ngược lại None."""
         dx_r = layout(img)[2]
         score, white, center = self.battle_auto_icon.locate(img, shift_reg(BATTLE_AUTO_REGION, dx_r, img.shape[1]))
+        self.auto_seen = score, white
         return center if score >= BATTLE_AUTO_THRESHOLD and white > BATTLE_AUTO_WHITE else None
 
     def energy_popup_state(self, img):
-        """'energy_popup': popup mua Energy; 'covered': popup đó đang bị vòng chờ phủ tối; None: không có popup."""
+        """'energy_popup': the popup; 'covered': popup dimmed by the wait spinner; None: no popup."""
         dx_c = layout(img)[1]
         bw = img.shape[1]
         s1, b1 = self._mark(img, 'pe_subtitle', shift_reg(PE_SUBTITLE_REGION, dx_c, bw))
@@ -512,13 +532,17 @@ class Vision(VisionMixin):
         return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
 
     @staticmethod
+    def changed_px(a, b):
+        return np.count_nonzero(cv2.absdiff(a, b) > OWNED_CHANGED_LEVEL)
+
+    @staticmethod
     def same_number(a, b):
-        return np.count_nonzero(cv2.absdiff(a, b) > OWNED_CHANGED_LEVEL) < OWNED_CHANGED_PX
+        return Vision.changed_px(a, b) < OWNED_CHANGED_PX
 
     @staticmethod
     def border(img, box):
-        """Độ sáng viền của một ô lựa chọn: mỗi cạnh lấy đường sáng nhất trong ±6px quanh vị trí đo, rồi lấy điểm tối
-        nhất (bách phân vị 10) dọc cạnh - viền phải chạy liền; trả về cạnh tối nhất trong 4 cạnh."""
+        """Per edge: brightest line within ±6 px, then its 10th percentile along the edge (the border must be unbroken);
+        returns the darkest of the 4 edges."""
         x0, y0, x1, y1 = box
         pad, inset = 6, 15
 
@@ -584,21 +608,27 @@ class Settings:
 
 
 def small_gray(img):
-    """Ảnh xám thu nhỏ 240x135 (int16) để so hai khung hình: màn hình đứng yên / đã đổi."""
     return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (240, 135), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
 def stage_title_gray(img):
-    """Vùng tên bàn đang chọn ở cột trái màn thông tin bàn (Episode) để biết đã chuyển sang bàn mới chưa."""
     x0, y0, x1, y1 = shift_reg(STAGE_TITLE_REGION, layout(img)[0], img.shape[1])
     return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY).astype(np.int16)
 
 
+def stage_diff(title, before):
+    return np.abs(title - before).mean()
+
+
 def stage_changed(title, before):
-    return np.abs(title - before).mean() > STAGE_CHANGED_DIFF
+    return stage_diff(title, before) > STAGE_CHANGED_DIFF
 
 
-class RepeatBot:
+class RepeatBot(RunLog):
+    _seen, _seen_at, _unknown_since = 'start', 0.0, None
+    _tapped, _tap_at, _held = None, 0.0, ('', 0.0)
+    _picture_at, _no_picture_since = 0.0, None
+
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
                  on_activity=None, on_crash=None):
         self.win = window
@@ -618,7 +648,6 @@ class RepeatBot:
         self.outcome = None
         self._cursor = None
         self._cursor_moved = 0.0
-        self._screen_at = 0.0
         self._pause = threading.Event()
         self.paused = False
         self.paused_secs = 0.0
@@ -637,26 +666,74 @@ class RepeatBot:
         os.makedirs(LOGS, exist_ok=True)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
-        self._logfile = None
 
-    def _write_log(self, text):
-        try:
-            if self._logfile is not None:
-                self._logfile.write(text)
-            else:
-                with open(self.logfile, 'a', encoding='utf-8') as f:
-                    f.write(text)
-        except OSError:
-            pass
+    def _note_screen(self, screen, fighting=False, at=None):
+        """One line per change. A short unknown moment between two screens has no line: the time of the next one covers it."""
+        at = at or time.time()
+        name = screen or ('battle (no known mark)' if fighting else 'unknown')
+        if name == 'unknown':
+            self._unknown_since = self._unknown_since or at
+            if time.time() - self._unknown_since < LOG_UNKNOWN:
+                return
+            at = self._unknown_since
+        else:
+            self._unknown_since = None
+        if name == self._seen:
+            return
+        if self._tapped:
+            self.trace(f'screen {name} {(at - self._tap_at) * 1000:.0f} ms after {self._tapped}')
+        else:
+            self.trace(f'screen {name} after {(at - self._seen_at) * 1000:.0f} ms')
+        self._seen, self._seen_at, self._tapped = name, at, None
 
-    def log(self, msg, level='info'):
-        line = f'{datetime.now():%H:%M:%S} {msg}'
-        self._write_log(line + ('' if level == 'info' else f'  [{level}]') + '\n')
-        self.on_log(line, level)
+    def _look(self, img):
+        screen = self.vision.screen(img)
+        self._note_screen(screen)
+        return screen
 
-    def trace(self, msg):
-        """Mốc thời gian chi tiết (tới mili giây) chỉ ghi vào file log, để đo và tối ưu thời gian chờ."""
-        self._write_log(f'{datetime.now():%H:%M:%S.%f}'[:-3] + f' {msg}  [trace]\n')
+    def _answered(self, how):
+        """For an answer that is no new screen: without it a later screen would count as the answer to this tap."""
+        what, self._tapped = self._tapped, None
+        if what:
+            ms = (time.time() - self._tap_at) * 1000
+            self.trace(lambda: f'{how() if callable(how) else how} {ms:.0f} ms after {what}')
+
+    def _no_answer(self, what, nth=0):
+        if self._held[0] == what:
+            return
+        secs = time.time() - self._tap_at
+        self.trace(lambda: f'no answer to {what} in {secs:.1f} s{f", try {nth}/{TAPS}" if nth else ""}, {self._diag_buf.still()}')
+
+    def _held_back(self, what, why):
+        """The main loop may refuse the same tap many times a second: only the first one has a line."""
+        now = time.time()
+        if what != self._held[0] or now - self._held[1] >= LOG_WAIT:
+            self.trace(lambda: f'tap {what} held back: {why() if callable(why) else why}')
+        self._held = what, now
+
+    def _waited(self, since, what):
+        secs = time.time() - since
+        if secs >= LOG_WAIT:
+            self.trace(f'waited {secs:.1f} s for {what}')
+
+    def _window_text(self):
+        looks = ((name, getattr(self.win, name, None)) for name in ('minimized', 'offscreen', 'content_width'))
+        return ' '.join(f'{name}={look()}' for name, look in looks if look)
+
+    def _capture(self):
+        self._picture_at = time.time()
+        img = self.win.capture()
+        if img is None and self._no_picture_since is None:
+            self._no_picture_since = self._picture_at
+            self.trace(lambda: f'no picture: {self._window_text()}')
+        elif img is not None and self._no_picture_since is not None:
+            self.trace(f'picture back after {time.time() - self._no_picture_since:.1f} s')
+            self._no_picture_since = None
+        return img
+
+    def _auto_text(self):
+        score, white = self.vision.auto_seen
+        return f'score={score:.2f} limit={BATTLE_AUTO_THRESHOLD} white={white:.2f} limit={BATTLE_AUTO_WHITE}'
 
     def stop(self):
         self._stop.set()
@@ -666,7 +743,7 @@ class RepeatBot:
         return self._stop.is_set()
 
     def request_pause(self):
-        """Tạm dừng ở điểm an toàn kế tiếp: giữa hai trận, ngay trước khi bấm nút (không bao giờ giữa trận)."""
+        """Pauses at the next safe point: between battles, just before a tap, never mid-battle."""
         if not self._pause.is_set():
             self._pause.set()
             self.log(t('log_pause_requested'))
@@ -679,7 +756,6 @@ class RepeatBot:
         return self._pause.is_set()
 
     def elapsed(self):
-        """Thời gian đã chạy (giây), không tính lúc tạm dừng."""
         if self.started is None:
             return 0.0
         now = time.time()
@@ -690,7 +766,6 @@ class RepeatBot:
         return time.time() - self.paused_secs
 
     def pause_point(self):
-        """Người dùng đã bấm Tạm dừng: chờ tới khi bấm Chạy tiếp (hoặc Dừng). Trả về True nếu đã tạm dừng."""
         if not self._pause.is_set() or self.stopping:
             return False
         self.paused, self.pause_start = True, time.time()
@@ -701,6 +776,7 @@ class RepeatBot:
                 self.check_stop()
                 time.sleep(0.1)
         finally:
+            self._waited(self.pause_start, 'Resume')
             self.paused_secs += time.time() - self.pause_start
             self.paused, self.pause_start = False, None
             self.on_update(self)
@@ -711,9 +787,12 @@ class RepeatBot:
         self._diag_buf.remember(img)
 
     def dump_recent(self):
-        """Dừng vì lỗi: lưu ~15 giây khung hình ngay trước đó vào logs/diag/run_*/. Trả về thư mục (None nếu không
-        có ảnh)."""
         return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
+
+    def dump_stopped(self):
+        """A player often presses Stop because something looks wrong. A folder of another kind, so that these never
+        push out the pictures of failed runs."""
+        self._diag_buf.dump(os.path.join(DIAG, f'stopped_{self.run_id}'), DIAG, DIAG_KEEP_RUNS, STOPPED_FRAMES)
 
     def check_stop(self):
         if self.stopping:
@@ -726,18 +805,13 @@ class RepeatBot:
             raw = getattr(self.win, 'last_raw', None)
             if raw is not None and raw.shape[:2] != img.shape[:2]:
                 imwrite(path[:-4] + '_raw.png', raw)
-            try:
-                fh, fw = img.shape[:2]
-                raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None else ''
-                scores = self.vision.diagnose(img) if getattr(self, 'vision', None) else ''
-                self.log(f'[diag] {tag} frame={fw}x{fh}{raw_part}' + (f' {scores}' if scores else ''))
-            except Exception:
-                pass
+            raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None else ''
+            self.trace(lambda: f'[diag] {tag} frame={img.shape[1]}x{img.shape[0]}{raw_part} {self.vision.diagnose(img)}')
         return path
 
     def wait_restored(self):
-        """Cửa sổ game bị thu nhỏ: chờ tới khi được mở lại (không giới hạn, F8 / Dừng vẫn dừng được). Thời gian chờ
-        tính như tạm dừng: không vào thời gian chạy, giới hạn phút, giới hạn một trận."""
+        """Minimised game: wait with no limit (F8 / Stop still work). The wait counts as a pause: not in the run time,
+        minute limit or per-battle limit."""
         self.waiting, self.waiting_reason, self.pause_start = True, 'minimized', time.time()
         self.log(t('log_wait_minimized'), 'warn')
         self.on_update(self)
@@ -746,6 +820,7 @@ class RepeatBot:
                 self.check_stop()
                 time.sleep(0.2)
         finally:
+            self._waited(self.pause_start, 'the game window to be restored')
             waited = time.time() - self.pause_start
             self.paused_secs += waited
             self._shift += waited
@@ -755,20 +830,19 @@ class RepeatBot:
         self._stop.wait(1.0)
 
     def wait_story_team(self):
-        """Màn Story Team cần người dùng tự xếp tướng: chờ kèm báo động trên app (âm thanh + nháy taskbar) tới khi
-        người dùng tự bấm Start Quest hoặc chuyển màn khác (không bấm Start Quest hộ phòng xếp nhầm).
-        Không tính thời gian chờ vào thời gian chạy."""
+        """Never tap Start Quest for the user (the team could be wrong): alert and wait for them.
+        The wait does not count as run time."""
         self.waiting, self.waiting_reason, self.pause_start = True, 'story_team', time.time()
         self.log(t('log_story_team_wait'), 'warn')
         self.on_update(self)
-        left_since = None
+        left_since = now = None
         try:
             while True:
                 self.check_stop()
                 if not self.win.alive():
-                    raise BotError(t('err_game_closed'))
+                    raise BotError(t('err_game_closed'), 'err_game_closed')
                 if not self.win.minimized():
-                    im = self.win.capture()
+                    im = self._capture()
                     now = self.vision.screen(im) if im is not None else None
                     if im is not None and now != 'story_team':
                         if now in ('skip', 'story_skip', 'clear', 'result', 'stage', 'try_again'):
@@ -780,6 +854,7 @@ class RepeatBot:
                         left_since = None
                 time.sleep(0.25)
         finally:
+            self._waited(self.pause_start, f'the player to start the Story Team battle, last screen {now or "unknown"}')
             waited = time.time() - self.pause_start
             self.paused_secs += waited
             self._shift += waited
@@ -789,17 +864,19 @@ class RepeatBot:
         return self.vision.screen(self.grab())
 
     def _story_team_ready(self, img):
-        """Xác nhận Story Team đã đủ tướng (không còn ô vàng nháy, Start Quest sáng) qua 2 khung hình liền nhau cách
-        0.25s. Thấy ô trống: chưa đủ ngay; Start Quest chưa sáng thì chỉ tin từ khung hình thứ 3 (màn vừa hiện còn
-        mờ)."""
+        """Full means no yellow slot and Start Quest lit on 2 frames 0.25 s apart. An empty slot fails at once; an unlit
+        Start Quest is only believed from the 3rd frame (a new screen is still fading in)."""
         looks, was_full = 1, False
         while True:
             if self.vision.story_team_has_empty(img):
+                self.trace(lambda: f'Story Team has an empty slot: yellow={self.vision.story_team_yellow(img)} px '
+                                   f'limit={STORY_TEAM_YELLOW_PX}')
                 return False
             full = self.vision.ready_state(img) == 'ready'
             if full and was_full:
                 return True
             if not full and looks >= STORY_TEAM_NOT_FULL_LOOKS:
+                self.trace(f'Story Team: Start Quest not lit on look {looks}')
                 return False
             self._stop.wait(LOOK_AGAIN)
             img = self.grab()
@@ -812,7 +889,7 @@ class RepeatBot:
         while True:
             self.check_stop()
             if not self.win.alive():
-                raise BotError(t('err_game_closed'))
+                raise BotError(t('err_game_closed'), 'err_game_closed')
             if self.win.minimized():
                 if self.cfg.auto_restore:
                     if self.adb:
@@ -827,7 +904,7 @@ class RepeatBot:
                 deadline = time.time() + timeout
                 continue
             t0 = time.perf_counter()
-            img = self.win.capture()
+            img = self._capture()
             dt_ms = (time.perf_counter() - t0) * 1000.0
             if dt_ms > 500.0:
                 now = time.monotonic()
@@ -836,15 +913,16 @@ class RepeatBot:
                     self.trace(f'[slow] capture={dt_ms:.0f}ms')
             if img is not None:
                 if self.win.content_width() < MIN_CONTENT_W:
-                    raise BotError(t('err_small', min=MIN_CONTENT_W))
+                    self.trace(lambda: f'game too small: {self._window_text()} limit={MIN_CONTENT_W}')
+                    raise BotError(t('err_small', min=MIN_CONTENT_W), 'err_small')
                 self._remember(img)
                 return img
             if time.time() > deadline:
-                raise BotError(t('err_no_capture'))
+                self._waited(self._no_picture_since, 'a picture')
+                raise BotError(t('err_no_capture'), 'err_no_capture')
             time.sleep(0.3)
 
     def wait_pointer(self):
-        """Chuột thật đang di chuyển trên cửa sổ game thì chờ nó đứng yên / rời game (tối đa POINTER_TIMEOUT giây)."""
         if self.adb:
             return
         since = time.time()
@@ -854,18 +932,26 @@ class RepeatBot:
         while self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL:
             self.check_stop()
             if time.time() - since > POINTER_TIMEOUT:
-                raise BotError(t('err_pointer'))
+                self._waited(since, 'the pointer to rest')
+                raise BotError(t('err_pointer'), 'err_pointer')
             time.sleep(0.03)
             pos = self.win.cursor_on_game()
             if pos != self._cursor:
                 self._cursor, self._cursor_moved = pos, time.time()
+        self._waited(since, 'the pointer to rest')
 
     def tap_battle_auto(self, point):
         self.wait_pointer()
         pointer_moved = self._cursor_moved
-        return self.battle_auto_stays_off() and self.click(
+        if not self.battle_auto_stays_off():
+            self._held_back('AUTO', lambda: f'it did not stay off, {self._auto_text()}')
+            return False
+        tapped = self.click(
             point, lambda im: self._cursor_moved == pointer_moved and self.vision.battle_auto_off_point(im) is not None,
-            'AUTO', spread=BATTLE_AUTO_SPREAD)
+            'AUTO', spread=BATTLE_AUTO_SPREAD,
+            why=lambda: 'the pointer moved' if self._cursor_moved != pointer_moved else f'no longer off, {self._auto_text()}')
+        self._tapped = None
+        return tapped
 
     def battle_auto_stays_off(self):
         started, frames = time.time(), 0
@@ -878,34 +964,37 @@ class RepeatBot:
             self._stop.wait(random.uniform(*(BATTLE_AUTO_SLOW_GAP if slow else BATTLE_AUTO_STILL_GAP)))
         return True
 
-    def click(self, point, check, what, spread=TAP_OFFSET):
-        """Bấm `point` (một điểm, hoặc hàm tìm điểm trên ảnh) chỉ khi ảnh chụp ngay trước đó vẫn đúng màn hình
-        (`check(ảnh)`). Sai màn hình: bỏ qua cú bấm và trả về False."""
+    def click(self, point, check, what, spread=TAP_OFFSET, nth=0, why='the screen had changed'):
+        """`point` may be a function of the frame. Taps only if `check` passes on a frame captured right before,
+        else returns False. For the log: `what` is the English name of the button, `nth` the number of the try (0: no
+        limit on tries), `why` the reason when `check` fails (text or function)."""
         self.wait_pointer()
         img = self._last_check = self.grab()
         if not check(img):
+            self._held_back(what, why)
             return False
         bx, by = point(img) if callable(point) else point
         if self.cfg.tap_offset:
             bx += random.uniform(-spread[0], spread[0])
             by += random.uniform(-spread[1], spread[1])
+        sent_at = time.time()
         if self.cfg.tap_delay:
             self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
         else:
             self.win.click(bx, by)
-        self.trace(f'click {what} ({bx:.0f}, {by:.0f})')
+        self._tapped, self._tap_at, self._held = what, sent_at, ('', 0.0)
+        self.trace(lambda: f'tap {what} ({bx:.0f}, {by:.0f}){f" try {nth}/{TAPS}" if nth else ""} '
+                           f'picture={(sent_at - self._picture_at) * 1000:.0f} ms: sent')
         return True
 
     def pause(self, base):
-        """Chờ `base` giây trước một cú bấm; bật nhịp click ngẫu nhiên thì chờ ngẫu nhiên trong
-        [max(base, TAP_DELAY[0]), ... + TAP_JITTER]."""
         if self.cfg.tap_delay:
             base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
         self._stop.wait(base)
 
     def nap(self, interval):
-        """Nghỉ giữa hai lần chụp trong wait_for. Giả lập (ADB): lần chụp vừa rồi (screencap 0.15-0.45 s) đã là một phần
-        quãng chờ, chỉ nghỉ phần `interval` còn thiếu (như Secret Shop); cửa sổ Steam: nghỉ đủ `interval`."""
+        """An ADB capture (screencap 0.15-0.45 s) already counts toward the wait, so only the rest of `interval` is
+        slept; the Steam window sleeps the full `interval`."""
         if self.adb:
             interval -= getattr(self.win, 'last_capture_ms', 0.0) / 1000.0
             if interval <= 0:
@@ -935,37 +1024,44 @@ class RepeatBot:
     def _popup_click_refused(self, state, what):
         if state != 'energy_popup':
             return PopupLeft()
-        return BotError(t('err_screen_changed', what=what) + t('image', path=self.save_debug(self._last_check, 'screen_changed')))
+        return BotError(t('err_screen_changed', what=what) + t('image', path=self.save_debug(self._last_check, 'screen_changed')),
+                        'err_screen_changed')
 
-    def click_in_popup(self, point, check, what, done):
+    def click_in_popup(self, point, check, what, done, shown=None):
+        """`what` is the English name for the log, `shown` the name in the message for the player."""
         for tap in range(TAPS):
-            if not self.click(point, check, what):
+            if not self.click(point, check, what, nth=tap + 1):
                 if done(self._last_check):
                     return True
                 state = self.vision.energy_popup_state(self._last_check)
                 if not tap or state != 'covered':
-                    raise self._popup_click_refused(state, what)
+                    raise self._popup_click_refused(state, shown or what)
             if self.wait_for(done, ANSWER_WAIT) is not None:
+                self._answered('answer')
                 return True
+            self._no_answer(what, tap + 1)
         return False
 
     def reconnect(self, img):
         if self._reconnected_at is None or time.time() - self._reconnected_at >= ANSWER_WAIT:
-            if not self.click(self._pt(CONNECTION_TAP, 'C', img), self.vision.is_connection_error, t('what_reconnect')):
+            if self._tapped == 'Reconnect':
+                self._no_answer('Reconnect')
+                self._tapped = None
+            if not self.click(self._pt(CONNECTION_TAP, 'C', img), self.vision.is_connection_error, 'Reconnect'):
                 return False
             self._reconnected_at = time.time()
         return True
 
     def _connection_lost(self, img, since):
         return BotError(t('err_connection', secs=f'{time.time() - since:.0f}')
-                        + t('image', path=self.save_debug(img, 'connection')))
+                        + t('image', path=self.save_debug(img, 'connection')), 'err_connection')
 
     def wait_for_purchase(self, is_offered):
         tapped = offered_since = self._game_time()
         covered_since = None
         while True:
             img = self.grab()
-            s = self.vision.screen(img)
+            s = self._look(img)
             if s in BETWEEN_BATTLES:
                 return BuyAnswer.PROVEN
             now = self._game_time()
@@ -976,6 +1072,8 @@ class RepeatBot:
             if offered and now - offered_since >= ANSWER_WAIT:
                 return BuyAnswer.STILL_OFFERED
             if covered and now - covered_since >= COVERED_LIMIT or now - tapped >= UNKNOWN_LIMIT:
+                self.trace(lambda: f'waited {now - tapped:.1f} s for the stage after Buy: last screen {s or "unknown"}, popup covered '
+                                   f'or changed for {now - covered_since if covered else 0:.1f} s, {self._diag_buf.still()}')
                 return BuyAnswer.NOT_PROVEN
             if s == 'connection':
                 self.reconnect(img)
@@ -988,18 +1086,17 @@ class RepeatBot:
             return offered
 
         for tap in range(TAPS):
-            if tap:
-                self.trace(f'Buy: the popup is still open, tap {tap + 1} of {TAPS}')
-            if not self.click(point, about_to_buy, 'Buy') and not tap:
+            if not self.click(point, about_to_buy, 'Buy', nth=tap + 1) and not tap:
                 raise self._popup_click_refused(self.vision.energy_popup_state(self._last_check), 'Buy')
             answer = self.wait_for_purchase(is_offered)
+            if answer is BuyAnswer.STILL_OFFERED:
+                self._no_answer('Buy', tap + 1)
             if answer is not BuyAnswer.STILL_OFFERED or self.time_up():
                 break
         self._purchase_unproven = answer is not BuyAnswer.PROVEN
         return not self._purchase_unproven
 
     def handle_energy_popup(self, img):
-        """Popup Purchase Energy (bấm Start khi thiếu Energy). Trả về True nếu đã mua bằng Leif."""
         v = self.vision
         owned = None
         cancel_pt = self._pt(PE_CANCEL, 'C', img)
@@ -1021,29 +1118,35 @@ class RepeatBot:
         allowed = self.cfg.buy_energy_with_leif and not self.leif_limit_reached()
         if not allowed:
             cancel()
-            raise Finished(t('done_no_energy_limit', used=self.leif_text()) if self.cfg.buy_energy_with_leif
-                           else t('done_no_energy_off'))
+            if self.cfg.buy_energy_with_leif:
+                raise Finished(t('done_no_energy_limit', used=self.leif_text()), 'done_no_energy_limit')
+            raise Finished(t('done_no_energy_off'), 'done_no_energy_off')
         info = v.energy_popup(img)
+        self.trace(lambda: f'energy popup: {info} leif_selected={info.leif_selected}')
         if not info.layout_ok:
             cancel()
-            raise BotError(t('err_popup_layout') + t('image', path=self.save_debug(img, 'energy_popup_layout')))
-        if not info.leif_selected and not self.click_in_popup(leif_pt, is_right, t('what_leif'), is_selected):
+            raise BotError(t('err_popup_layout') + t('image', path=self.save_debug(img, 'energy_popup_layout')),
+                           'err_popup_layout')
+        if not info.leif_selected and not self.click_in_popup(leif_pt, is_right, 'Leif option', is_selected, t('what_leif')):
             cancel()
-            raise BotError(t('err_leif_select'))
+            self.trace(lambda: f'[diag] leif_select before Cancel: {v.energy_popup(self._last_check)}')
+            raise BotError(t('err_leif_select'), 'err_leif_select')
         self.pause(SETTLE_DEFAULT)
         if not self.buy_until_proven(buy_pt, is_offered):
-            raise BotError(t('err_after_buy') + t('image', path=self.save_debug(self.grab(), 'after_buy')))
+            after = self.grab()
+            self.trace(lambda: f'Buy not proven: {v.energy_popup(after)} leif_number_changed='
+                               f'{v.changed_px(v.owned_leif(after), owned)} px limit={OWNED_CHANGED_PX}')
+            raise BotError(t('err_after_buy') + t('image', path=self.save_debug(after, 'after_buy')), 'err_after_buy')
         self.leif_used += 1
-        self.log(t('log_bought', energy=ENERGY_PER_LEIF, used=self.leif_text()))
+        self.trace(f'Leif used {self.leif_used - 1} -> {self.leif_used} max={self.cfg.max_leif or "no limit"} proof: screen {self._seen}')
+        self.log(t('log_bought', energy=ENERGY_PER_LEIF, used=self.leif_text()), 'win')
         self.on_update(self)
         return True
 
     def left_state(self, state):
-        """Chờ tối đa ANSWER_WAIT giây cho màn hình rời màn `state`: sang một màn đã biết khác thì xong ngay; sang màn lạ (None) thì màn cũ phải
-        biến mất liên tục GONE_HOLD giây, hay đang mất lúc hết giờ (hiệu ứng sáng khi chạm che nút một lúc làm màn hình trông như đã đổi, rồi nút
-        hiện lại - 25/11 vì thế Start bị bấm 2 lần mỗi trận)."""
+        """An unknown screen counts only if `state` stays gone for GONE_HOLD s or is still gone at ANSWER_WAIT: the tap
+        glow hides the button briefly, which looks like a change, and Start gets tapped twice."""
         hold = GONE_HOLD_STATE.get(state, GONE_HOLD)
-        t0 = time.time()
         if self.adb:
             self._stop.wait(0.08)
         deadline = self._game_time() + ANSWER_WAIT
@@ -1058,50 +1161,49 @@ class RepeatBot:
             if now == state:
                 since = None
             elif now is not None:
-                self.trace(f'{state} -> {now} (+{time.time() - t0:.2f}s)')
+                self._note_screen(now)
                 return True
             else:
                 since = since or time.time()
                 if time.time() - since >= hold:
-                    self.trace(f'{state} -> ? (+{time.time() - t0:.2f}s)')
+                    self._note_screen(None, state in ('ready', 'story_team'), since)
                     return True
             time.sleep(0.05 if self.adb else 0.03)
         return since is not None
 
     def act(self, point, state, what, spread=TAP_OFFSET, settle=None, check=None):
-        """Bấm nút của màn `state` rồi chờ màn đó biến mất; vẫn còn thì bấm lại, tối đa TAPS lần, rồi dừng. `settle`: số giây chờ
-        trước cú bấm đầu (mặc định theo SETTLE / SETTLE_DEFAULT). `check(ảnh)`: điều kiện để bấm (mặc định: ảnh đúng
-        màn `state`)."""
+        """Taps until `state` is gone, at most TAPS times, then stops the run. `settle`: seconds before the first tap
+        (default SETTLE / SETTLE_DEFAULT). `check(frame)` gates the tap (default: frame shows `state`).
+        Returns False if no tap was sent."""
         is_state = check or (lambda im: self.vision.is_screen(im, state))
         self.pause(SETTLE.get(state, SETTLE_DEFAULT) if settle is None else settle)
         for tap in range(1, TAPS + 1):
-            seen_dt = f' (+{time.time() - self._screen_at:.2f}s)' if self._screen_at else ''
-            if not self.click(point, is_state, f'{what}{seen_dt}', spread=spread):
-                return
+            if not self.click(point, is_state, what, spread=spread, nth=tap):
+                return tap > 1
             if self.left_state(state):
-                return
-            self.trace(f'{state}: no change after {ANSWER_WAIT} s, tap {tap} of {TAPS}')
+                return True
+            self._no_answer(what, tap)
         raise BotError(t('err_stuck', what=what, n=TAPS)
-                       + t('image', path=self.save_debug(self.grab(), 'stuck')))
+                       + t('image', path=self.save_debug(self.grab(), 'stuck')), 'err_stuck')
 
     def pass_clear(self, img):
-        """Màn CLEAR: chạm vào vùng trống tới khi qua màn."""
-        is_clear = lambda im: self.vision.screen(im) == 'clear'
+        is_clear = lambda im: self._look(im) == 'clear'
         clear_pt = self._pt(CLEAR_TAP, 'C', img)
         if self.wait_for(lambda im: not is_clear(im), CLEAR_FIRST) is not None:
             return
-        for _ in range(TAPS):
+        for tap in range(1, TAPS + 1):
             self.pause(0)
-            self.click(clear_pt, is_clear, t('what_clear'))
+            self.click(clear_pt, is_clear, 'CLEAR', nth=tap)
             if self.wait_for(lambda im: not is_clear(im), ANSWER_WAIT) is not None:
                 return
-        raise BotError(t('err_clear_stuck') + t('image', path=self.save_debug(self.grab(), 'clear_stuck')))
+            self._no_answer('CLEAR', tap)
+        raise BotError(t('err_clear_stuck') + t('image', path=self.save_debug(self.grab(), 'clear_stuck')), 'err_clear_stuck')
 
     def popup_point(self, img):
-        return self.vision.tap_close_point(img) if self.vision.screen(img) == 'tap_close' else None
+        return self.vision.tap_close_point(img) if self._look(img) == 'tap_close' else None
 
     def close_popup(self):
-        """Popup báo tin "Tap to close.": chạm vào dòng chữ đó tới khi popup đóng (dòng chữ ở chỗ khác là popup kế tiếp)."""
+        """A "Tap to close." line at another place belongs to the next popup."""
         tapped = None
 
         def place(img):
@@ -1113,39 +1215,41 @@ class RepeatBot:
             point = self.popup_point(img)
             return point is None or max(abs(a - b) for a, b in zip(point, tapped)) > POPUP_MOVED
 
-        for _ in range(TAPS):
+        for tap in range(1, TAPS + 1):
             self.pause(SETTLE_DEFAULT)
-            if not self.click(lambda _img: tapped, place, 'Tap to close'):
+            if not self.click(lambda _img: tapped, place, 'Tap to close', nth=tap):
                 return
             if self.wait_for(is_closed, ANSWER_WAIT) is not None:
-                self.log(t('log_popup_closed'))
+                self.step(t('log_popup_closed'))
                 return
-        raise BotError(t('err_popup_stuck') + t('image', path=self.save_debug(self.grab(), 'popup_stuck')))
+            self._no_answer('Tap to close', tap)
+        raise BotError(t('err_popup_stuck') + t('image', path=self.save_debug(self.grab(), 'popup_stuck')), 'err_popup_stuck')
 
     def select_next_stage(self, img):
-        """Chế độ Cốt truyện: trên màn thông tin bàn (`stage`), bấm vào bàn kế tiếp ngay dưới bàn đang chọn và chờ
-        tên bàn đổi. LAST: bấm đủ TAPS lần mà tên không đổi, là hết bàn mới trong chương. LOOK_AGAIN: màn này đã rời đi
-        trước khi thấy tên mới."""
+        """Returns LAST if the title never changes after TAPS taps (no newer stage in the chapter), LOOK_AGAIN if the
+        screen left before a new title showed."""
         before = stage_title_gray(img)
         is_stage = lambda im: self.vision.is_screen(im, 'stage')
         self.pause(SETTLE_DEFAULT)
         next_pt = self._pt(NEXT_STAGE_BTN, 'L', img)
         while self._next_stage_taps < TAPS:
-            if not self.click(next_pt, is_stage, 'Next stage', spread=NEXT_STAGE_SPREAD):
+            if not self.click(next_pt, is_stage, 'Next stage', spread=NEXT_STAGE_SPREAD, nth=self._next_stage_taps + 1):
                 return NextStage.LOOK_AGAIN
             self._next_stage_taps += 1
             img = self.wait_for(lambda im: not is_stage(im) or stage_changed(stage_title_gray(im), before), ANSWER_WAIT)
             if img is not None:
                 if not is_stage(img):
                     return NextStage.LOOK_AGAIN
+                self._answered(lambda: f'stage title diff={stage_diff(stage_title_gray(img), before):.1f} limit={STAGE_CHANGED_DIFF}')
                 self._stop.wait(NEXT_STAGE_REST)
                 return NextStage.CHOSEN
+            self._no_answer('Next stage', self._next_stage_taps)
         return NextStage.LAST
 
     def enter_stage(self, img):
-        """Chế độ Cốt truyện: bấm Ready khi tên bàn trên hai ảnh liền nhau giống nhau (màn vừa hiện còn mờ thì chờ rồi
-        nhìn lại; khác nhau STAGE_TITLE_DOUBTS lần thì vẫn bấm). Trả về tên bàn trên ảnh được phép bấm; màn rời đi trước
-        đó thì là tên trên ảnh đầu (các ảnh sau có thể đang mờ dần đi)."""
+        """Taps Ready once the title matches on two frames in a row (after STAGE_TITLE_DOUBTS mismatches, taps anyway).
+        Returns the title on the frame allowed to tap; if the screen leaves first, the title on the first frame
+        (later frames may be fading out)."""
         first_title = title = stage_title_gray(img)
         doubts = STAGE_TITLE_DOUBTS
 
@@ -1172,9 +1276,17 @@ class RepeatBot:
         return str(self.cfg.runs) if self.cfg.runs > 0 else '∞'
 
     def time_up(self):
-        """Đã chạy quá giới hạn thời gian (không tính lúc tạm dừng; chỉ xét giữa hai trận: trận đang đánh luôn được
-        đánh xong)."""
+        """Pauses excluded; checked only between battles, so a running battle always finishes."""
         return self.cfg.max_minutes > 0 and self.elapsed() >= self.cfg.max_minutes * 60
+
+    def _end_if_done(self):
+        story = self.cfg.mode == 'story'
+        if self.done():
+            key = 'done_story_runs' if story else 'done_runs'
+            raise Finished(t(key, runs=self.runs_done), key)
+        if self.time_up():
+            key = 'done_story_time' if story else 'done_time'
+            raise Finished(t(key, mins=f'{self.cfg.max_minutes:g}', runs=self.runs_done), key)
 
     def start(self):
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -1183,12 +1295,12 @@ class RepeatBot:
     def _loop(self):
         v = self.vision
         img = self.grab()
-        first = v.screen(img)
+        first = self._look(img)
         if first == 'inventory_full':
-            raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')))
+            raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')), 'err_inventory_full')
         if first not in ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
                          'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
-            raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')))
+            raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')), 'err_not_ready')
         story_mode = self.cfg.mode == 'story'
         need_next = False
         entered_stage = None
@@ -1199,11 +1311,10 @@ class RepeatBot:
         if self.cfg.max_minutes > 0:
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
         in_battle, battle_started, clear_seen = False, 0.0, False
-        battle_auto_at, battle_auto_streak = 0.0, 0
+        battle_auto_at, battle_auto_streak, battle_auto_off = 0.0, 0, None
         ref, still_since, covered_since = None, time.time(), None
         known_at = time.time()
         conn_lost, conn_since, conn_seen_at, message_since = False, None, None, None
-        last_screen = 'start'
         while True:
             img = self.grab()
             shift, self._shift = self._shift, 0.0
@@ -1215,10 +1326,7 @@ class RepeatBot:
                     conn_since, conn_seen_at = conn_since + shift, conn_seen_at + shift
                 ref = None
             s = v.screen(img)
-            if s != last_screen:
-                self._screen_at = time.time()
-                self.trace(f'screen {s}')
-                last_screen = s
+            self._note_screen(s, in_battle and not clear_seen)
             if s is not None:
                 known_at = time.time()
             if s == 'covered':
@@ -1230,6 +1338,7 @@ class RepeatBot:
             message_since = (message_since or time.time()) if s == 'connection' else None
             if conn_lost and s not in (None, 'covered', 'connection'):
                 conn_lost = False
+                self._waited(conn_since, 'the connection')
                 self.log(t('log_reconnected'))
             if s is not None:
                 ref, still_since = None, time.time()
@@ -1249,27 +1358,24 @@ class RepeatBot:
                 try:
                     self.handle_energy_popup(img)
                 except PopupLeft:
-                    self.trace('energy popup gone or covered before the tap')
+                    pass
             elif s == 'inventory_full':
-                raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')))
+                raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')), 'err_inventory_full')
             elif s == 'connection_unlocked':
-                self.log(t('log_connection_unlocked'))
-                self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK')
+                if self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK'):
+                    self.log(t('log_connection_unlocked'))
             elif s == 'story_team':
                 if self._story_team_ready(img):
-                    if self.done():
-                        raise Finished(t('done_story_runs' if story_mode else 'done_runs', runs=self.runs_done))
-                    if self.time_up():
-                        raise Finished(t('done_story_time' if story_mode else 'done_time',
-                                         mins=f'{self.cfg.max_minutes:g}', runs=self.runs_done))
+                    self._end_if_done()
                     if self.pause_point():
                         ref, still_since, known_at = None, time.time(), time.time()
                         continue
-                    self.log(t('log_story_team_full'))
-                    self.act(self._pt(START_BTN, 'R', img), 'story_team', 'Start')
+                    self.step(t('log_story_team_full'))
+                    started = self.act(self._pt(START_BTN, 'R', img), 'story_team', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time() - self._shift, False
                     self._battle_reported = False
-                    self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
+                    if started:
+                        self.step(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 else:
                     now = self.wait_story_team()
                     if now in (None, 'covered', 'connection', 'skip', 'story_skip', 'clear', 'result'):
@@ -1279,47 +1385,44 @@ class RepeatBot:
             elif s == 'tap_close':
                 self.close_popup()
             elif s == 'skip':
-                self.log(t('log_skip_button'))
-                self.act(v.skip_point(img), 'skip', 'Skip', spread=STORY_SPREAD)
+                if self.act(v.skip_point(img), 'skip', 'Skip', spread=STORY_SPREAD):
+                    self.step(t('log_skip_button'))
             elif s == 'story_skip':
                 self.act(self._pt(SKIP_CONFIRM, 'C', img), 'story_skip', 'Confirm')
                 if story_mode and stage_entered and not in_battle:
                     story_skipped = True
             elif s == 'friend':
-                self.log(t('log_friend_cancel'))
-                self.act(self._pt(FRIEND_CANCEL, 'C', img), 'friend', 'Cancel')
+                if self.act(self._pt(FRIEND_CANCEL, 'C', img), 'friend', 'Cancel'):
+                    self.step(t('log_friend_cancel'))
             elif s == 'clear_portal_popup':
-                self.log(t('log_stop_exploring'))
-                self.act(self._pt(STOP_EXPLORING_BTN, 'C', img), 'clear_portal_popup', 'Stop Exploring')
+                if self.act(self._pt(STOP_EXPLORING_BTN, 'C', img), 'clear_portal_popup', 'Stop Exploring'):
+                    self.step(t('log_stop_exploring'))
             elif s == 'clear_portal':
-                self.log(t('log_clear_portal'))
-                self.act(self._pt(CLEAR_PORTAL_TAP, 'C', img), 'clear_portal', 'Clear Portal', spread=FRIENDLY_DIR_SPREAD)
+                if self.act(self._pt(CLEAR_PORTAL_TAP, 'C', img), 'clear_portal', 'Clear Portal', spread=FRIENDLY_DIR_SPREAD):
+                    self.step(t('log_clear_portal'))
             elif s == 'friendly_dir':
                 hit = v.friendly_dir(img)
                 if hit:
                     d, pt, _ = hit
-                    self.log(t('log_friendly_dir', dir=d))
-                    self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD)
+                    if self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD):
+                        self.step(t('log_friendly_dir', dir=d))
             elif s in ('ready', 'try_again', 'supporter', 'stage', 'quick'):
                 if s == 'try_again' and in_battle and not clear_seen:
                     raise BotError(t('err_defeat', n=self.runs_done + 1, total=self.total_text())
-                                   + t('image', path=self.save_debug(img, 'defeat')))
+                                   + t('image', path=self.save_debug(img, 'defeat')), 'err_defeat')
                 if story_mode and s == 'stage' and not need_next and stage_entered and story_skipped:
                     need_next, stage_entered, story_skipped = True, False, False
                     self._next_stage_taps = 0
-                if self.done():
-                    raise Finished(t('done_story_runs' if story_mode else 'done_runs', runs=self.runs_done))
-                if self.time_up():
-                    raise Finished(t('done_story_time' if story_mode else 'done_time',
-                                     mins=f'{self.cfg.max_minutes:g}', runs=self.runs_done))
+                self._end_if_done()
                 if self.pause_point():
                     ref, still_since, known_at = None, time.time(), time.time()
                     continue
                 if s == 'ready':
-                    self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
+                    started = self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
                     in_battle, battle_started, clear_seen = True, time.time() - self._shift, False
                     self._battle_reported = False
-                    self.log(t('log_started', n=self.runs_done + 1, total=self.total_text()))
+                    if started:
+                        self.step(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 elif s == 'try_again':
                     if story_mode:
                         self.act(self._pt(LEAVE_BTN, 'L', img), 'try_again', 'Leave')
@@ -1341,9 +1444,12 @@ class RepeatBot:
                             if chosen is NextStage.LOOK_AGAIN:
                                 continue
                             if chosen is NextStage.LAST:
-                                raise Finished(t('done_story_end', runs=self.runs_done))
+                                raise Finished(t('done_story_end', runs=self.runs_done), 'done_story_end')
+                        else:
+                            self.trace(lambda: f'the game chose the next stage: title diff='
+                                               f'{stage_diff(stage_title_gray(img), entered_stage):.1f} limit={STAGE_CHANGED_DIFF}')
                         need_next = False
-                        self.log(t('log_next_stage'))
+                        self.step(t('log_next_stage'))
                         if not moved_on:
                             continue
                     if story_mode:
@@ -1352,8 +1458,8 @@ class RepeatBot:
                         self.act(self._pt(STAGE_READY, 'R', img), 'stage', 'Ready')
                     stage_entered, story_skipped = True, False
                 elif s == 'quick':
-                    self.log(t('log_quick_off'))
-                    self.act(self._pt(QUICK_TOGGLE, 'R', img), 'quick', 'Quick Battling', spread=QUICK_SPREAD)
+                    if self.act(self._pt(QUICK_TOGGLE, 'R', img), 'quick', 'Quick Battling', spread=QUICK_SPREAD):
+                        self.log(t('log_quick_off'))
                 else:
                     self.act(self._pt(SELECT_TEAM, 'R', img), 'supporter', 'Select Team')
             elif s == 'clear':
@@ -1367,7 +1473,7 @@ class RepeatBot:
                         need_next, stage_entered, story_skipped = True, False, False
                         self._next_stage_taps = 0
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
-                               secs=f'{time.time() - battle_started:.0f}'), 'win')
+                               secs=f'{time.time() - battle_started:.0f}'))
                     self.on_update(self)
                 to_stage = story_mode or self.done()
                 self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm',
@@ -1378,7 +1484,7 @@ class RepeatBot:
             elif s == 'covered':
                 if time.time() - covered_since > COVERED_LIMIT:
                     raise BotError(t('err_unknown_popup', secs=f'{COVERED_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_popup')))
+                                   + t('image', path=self.save_debug(img, 'unknown_popup')), 'err_unknown_popup')
             else:
                 small = small_gray(img)
                 moved = ref is not None and np.abs(small - ref).mean() > STILL_DIFF
@@ -1389,30 +1495,35 @@ class RepeatBot:
                         raise self._connection_lost(img, conn_since)
                     if moved and time.time() - conn_seen_at >= COVERED_LIMIT:
                         conn_lost = False
+                        self._waited(conn_since, 'the connection')
                         self.log(t('log_reconnected'))
                 if time.time() - still_since > STATIC_LIMIT:
                     raise BotError(t('err_static', secs=f'{STATIC_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_screen')))
+                                   + t('image', path=self.save_debug(img, 'unknown_screen')), 'err_static')
                 if not in_battle and time.time() - known_at > UNKNOWN_LIMIT:
                     raise BotError(t('err_unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_screen')))
+                                   + t('image', path=self.save_debug(img, 'unknown_screen')), 'err_unknown_screen')
                 auto_wait = BATTLE_AUTO_AGAIN if battle_auto_streak else BATTLE_AUTO_EVERY
                 if in_battle and not conn_lost and self.cfg.auto_always_on and time.time() - battle_auto_at >= auto_wait:
                     battle_auto_at = time.time()
                     pt = v.battle_auto_off_point(img)
+                    if (pt is not None) is not battle_auto_off:
+                        battle_auto_off = pt is not None
+                        self.trace(lambda: f'AUTO off={battle_auto_off}: {self._auto_text()}')
                     if pt is not None:
                         battle_auto_streak += 1
                         if battle_auto_streak >= 2:
                             if self.tap_battle_auto(pt):
                                 self.log(t('log_battle_auto_on'))
+                                battle_auto_off = None
                             battle_auto_streak = 0
                     else:
                         battle_auto_streak = 0
                 if in_battle and time.time() - battle_started - self._shift > self.cfg.battle_timeout_min * 60:
                     raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
-                                   + t('image', path=self.save_debug(img, 'battle_timeout')))
+                                   + t('image', path=self.save_debug(img, 'battle_timeout')), 'err_battle_timeout')
             if s is not None:
-                battle_auto_streak = 0
+                battle_auto_streak, battle_auto_off = 0, None
             if in_battle and not conn_lost and s in (None, 'clear', 'result') and not self._battle_reported:
                 self._battle_reported = True
                 if self._on_activity:
@@ -1426,55 +1537,47 @@ class RepeatBot:
     def _run(self):
         keep_awake(True)
         self.started = datetime.now()
-        failed = False
+        self._seen_at = time.time()
+        failed, code = False, ''
         try:
-            try:
-                self._logfile = open(self.logfile, 'a', encoding='utf-8', buffering=1)
-            except OSError:
-                self._logfile = None
             prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
-            try:
-                self.trace(f'start window={self.win.content_width()}px mode={self.cfg.mode} runs={self.cfg.runs} '
-                           f'max_min={self.cfg.max_minutes} tap_delay={self.cfg.tap_delay} tap_offset={self.cfg.tap_offset}')
-            except Exception:
-                pass
             try:
                 self._loop()
             finally:
                 if self._purchase_unproven:
                     self.log(t('log_purchase_unproven'), 'warn')
         except Finished as e:
-            self.outcome, self.result = 'done', str(e)
+            self.outcome, self.result, code = 'done', str(e), e.code
             self.log(self.result, 'done')
         except StopRequested:
-            self.outcome, self.result = 'stopped', t('stopped')
+            self.outcome, self.result, code = 'stopped', t('stopped'), 'stopped'
             self.log(self.result, 'warn')
         except BotError as e:
-            self.outcome, self.result = 'failed', str(e)
+            self.outcome, self.result, code = 'failed', str(e), e.code
             self.log(self.result, 'error')
+            self.trace_stop(e)
             failed = True
         except Exception as e:
-            self.outcome, self.result = 'failed', t('err_unexpected', err=repr(e))
+            self.outcome, self.result, code = 'failed', t('err_unexpected', err=repr(e)), type(e).__name__
             self.log(self.result, 'error')
+            self.trace_crash(e)
             self._on_crash(e)
             failed = True
         finally:
             if failed:
+                self.trace(lambda: f'last screen {self._seen if self._unknown_since is None else "unknown"} for '
+                                   f'{time.time() - (self._unknown_since or self._seen_at):.1f} s, {self._diag_buf.still()}')
                 folder = self.dump_recent()
                 if folder:
                     self.log(t('log_diag_saved', n=len(self._recent), folder=folder))
+            elif self.outcome == 'stopped':
+                self.dump_stopped()
+            self.trace_end(self.outcome or 'failed', code, self.elapsed(), battles=self.runs_done, leif=self.leif_used)
             keep_awake(False)
             self.write_history()
-            if self._logfile is not None:
-                try:
-                    self._logfile.close()
-                except OSError:
-                    pass
-                self._logfile = None
             self.on_update(self)
 
     def write_history(self):
-        """Thêm một dòng vào logs/history.csv (tab Lịch sử)."""
         row = {'started': f'{self.started:%Y-%m-%d %H:%M:%S}',
                'minutes': f'{self.elapsed() / 60:.1f}',
                'battles': self.runs_done, 'target': self.cfg.runs, 'leif': self.leif_used,
@@ -1491,7 +1594,6 @@ class RepeatBot:
 
 
 def read_history(limit=200):
-    """Các lần chạy gần nhất (mới nhất trước)."""
     try:
         with open(HISTORY, encoding='utf-8', newline='') as f:
             rows = list(csv.DictReader(f))
@@ -1502,9 +1604,7 @@ def read_history(limit=200):
 
 
 class Recorder:
-    """Chụp màn hình game trong lúc người dùng tự đánh, để lấy ảnh mẫu cho các màn chưa biết.
-    Lưu khung hình khi màn hình đổi đáng kể, và khung hình ngay trước mỗi lần người dùng bấm chuột trái vào game
-    (kèm tọa độ trên khung chuẩn trong clicks.csv). Không gửi bất kỳ thao tác nào vào game."""
+    """Only records frames while the user plays: never send any input to the game."""
 
     EVERY = 0.2
     CHANGE = 6.0
@@ -1574,7 +1674,6 @@ class Recorder:
 
 
 def selftest():
-    """Kiểm tra nhận diện trên ảnh hiệu chỉnh (không đụng tới game). Mọi ảnh được thu về khung chuẩn như bot chụp."""
     v = Vision()
 
     def load(*parts):

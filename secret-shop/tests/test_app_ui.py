@@ -1,6 +1,3 @@
-"""Giao diện mới: đổi màu nền / ngôn ngữ, tự đổi cửa sổ game về 16:9, chạy -> thanh theo dõi -> xong,
-nhật ký tô màu, bảng lịch sử, đổi phím tắt, tự lưu khi bấm Bắt đầu, chú thích và nút bật của 4 nút góc trên.
-Không bao giờ chạy bot thật."""
 import csv
 import ctypes
 import json
@@ -19,9 +16,8 @@ from ui_style import COL_GAP
 
 
 class FakeBot:
-    """Thay ShopBot: không chụp / bấm gì vào game."""
     def __init__(self, window, limits, targets, **kw):
-        self.kw, self.logfile = kw, os.path.join(e7bot.DATA, 'header.log')
+        self.kw, self.logfile = kw, os.path.join(e7bot.LOGS, 'header.log')
         self.stats = e7bot.Stats()
         self.failed = False
         self.thread = None
@@ -42,9 +38,7 @@ class FakeBot:
 
 
 def emulator_freeze_check():
-    """150 %, Giả lập chưa kết nối, đổi en -> vi: dòng trạng thái mục Game (tự xuống dòng theo bề rộng,
-    shared/emu_source.py) không được tự đòi bề rộng, nếu không root.update() có thể không bao giờ xong (đã gặp ở Idle
-    Forge). Không dò / kết nối giả lập thật (ui_data chặn)."""
+    """The Game status line must not request its own width, or root.update() may never return."""
     ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator'})
     root = tk.Tk()
     scaling = root.tk.call('tk', 'scaling')
@@ -69,7 +63,6 @@ def emulator_freeze_check():
 
 
 def show_run(a):
-    """Cho các thẻ hiện số như khi đang chạy."""
     stats = e7bot.Stats()
     stats.refreshes, stats.skystone_spent, stats.bought['friendship'] = 4, 12, 2
     a.run_limits = e7bot.Limits(max_refreshes=10)
@@ -203,22 +196,22 @@ def main():
                             and not hasattr(a, 'apply_tip') and not hasattr(a, 'apply_window_size'),
                             f'thân {body_x} / thẻ {frame_x}, mép {sorted(edges)} / thân {right(a.advanced.body)}, '
                             f'{[w.winfo_class() for w in sub]}'))
-            opt_head = a.tap_help_btn.master
+            opt_head = a.options_help_btn.master
             opt_kids = opt_head.pack_slaves()
             opt_body = opt_head.master.winfo_children()[1]
             offset_row = next(w for w in opt_body.winfo_children()
                               if w.winfo_class() == 'TCheckbutton' and w.cget('text') == 'Vị trí bấm ngẫu nhiên')
-            shown, real_info = [], app.messagebox.showinfo
-            app.messagebox.showinfo = lambda title, msg, **kw: shown.append(title)
+            shown, real_help = [], app.show_help
+            app.show_help = lambda widget, colors, title, *words: shown.append(title)
             try:
                 state = a.advanced.opened
-                a.tap_help_btn.invoke()
+                a.options_help_btn.invoke()
                 pump(a.root)
             finally:
-                app.messagebox.showinfo = real_info
+                app.show_help = real_help
             results.append(('Tuỳ chọn: ⓘ ngay sau tiêu đề; dòng "Vị trí bấm ngẫu nhiên" nằm trong Tuỳ chọn; bấm ⓘ hiện giải thích, '
                             'không gập / mở Nâng cao',
-                            a.tap_help_btn is not None and len(opt_kids) >= 2 and opt_kids[1] is a.tap_help_btn
+                            a.options_help_btn is not None and len(opt_kids) >= 2 and opt_kids[1] is a.options_help_btn
                             and offset_row.master is opt_body and not hasattr(a, 'info_button')
                             and len(shown) == 1 and a.advanced.opened == state,
                             f'{[w.winfo_class() for w in opt_kids]} {shown} {state}->{a.advanced.opened}'))
@@ -345,8 +338,10 @@ def main():
         with open(a.bot.logfile, encoding='utf-8') as f:
             header = f.readline()
         results.append(('Bắt đầu: dòng đầu của log có phiên bản, múi giờ, game và mọi cài đặt của lần chạy',
-                        all(s in header for s in (f'Arkysuite {app.VERSION} | Time zone: UTC', ' | Game: ', 'source: ', 'targets.mystic: ',
-                                                  'limits.max_refreshes: ', 'tap_offset: ')), header.strip()))
+                        all(s in header for s in (f'[INFO] Arkysuite {app.VERSION} (source) | Tool: Secret Shop | Device: Windows ',
+                                                  ' | Game: ', ' | Time zone: UTC', ' | Language: vi | Settings: source=',
+                                                  'targets.mystic=', 'limits.max_refreshes=', 'tap_delay=true', 'tap_offset=')),
+                        header.strip()))
         pump(a.root)
         saved = json.load(open(app.SETTINGS, encoding='utf-8'))
         results.append(('bấm Bắt đầu -> tự lưu cài đặt (gồm tuỳ chọn mới)',
@@ -388,7 +383,7 @@ def main():
         a.show_tracker()
         pump(a.root)
 
-        a.log('[12:00:00] Đã mua Friendship Points (lần thứ 2).', 'buy')
+        a.log('12:00:00 Đã mua Friendship Points (lần thứ 2).', 'buy')
         tags = a.log_box.tag_names('end-2l linestart')
         results.append(('dòng nhật ký: giờ màu xám, nội dung theo loại',
                         'time' in tags and 'buy' in a.log_box.tag_names('end-2l lineend -2c'), str(tags)))

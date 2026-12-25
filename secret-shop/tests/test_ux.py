@@ -1,6 +1,3 @@
-"""UX: chỉ một tool chạy cùng lúc, trạng thái "Đang chờ" khi game thu nhỏ (gọi người dùng một lần), nhật ký không giật
-về cuối khi đang đọc, ô nhập sai tô đỏ, nhớ vị trí thanh theo dõi (chú thích nút), công tắc trượt, gợi ý cách bắt đầu ở
-lần đầu. Không đụng tới game thật."""
 import ctypes
 import json
 import os
@@ -145,8 +142,28 @@ def main():
                         english == before.replace(reminder_vi, reminder_en, 1).replace(guide_vi, guide_en, 1)
                         and a.log_box.get('1.0', 'end') == before and str(a.log_box.cget('state')) == 'disabled', ''))
 
+        a.set_language('en')
+        copied = a.log_view.text()
+        a.set_language('vi')
+        results.append(('chép nhật ký sau khi đổi ngôn ngữ -> hướng dẫn theo ngôn ngữ mới', copied.startswith(reminder_en),
+                        copied[:80]))
+        a.clear_log()
+        scan = 'Vàng: {} | Skystone: 5\nNửa trên: không thấy'
+        for n in (1, 2):
+            a.q.put(('scan_done', scan.format(n)))
+        a.handle_queue()
+        shown = a.log_box.get('1.0', 'end').splitlines()
+        a.log('09:00:01 trống 1')
+        a.log('09:00:02 trống 2')
+        a.log('09:00:03 thường xuyên', 'step')
+        tail = a.log_box.get('1.0', 'end-1c').splitlines()[-1]
+        results.append(('kết quả Quét thử nhiều dòng không bị gộp; dòng chỉ khác số thì gộp, chép ra vẫn đủ; dòng STEP không hiện',
+                        sum('Nửa trên' in line for line in shown) == 2 and sum('Vàng: ' in line for line in shown) == 2
+                        and tail == '09:00:02  trống 2 ×2' and a.log_view.text(2) == '09:00:01  trống 1\n09:00:02  trống 2',
+                        f'{shown} {tail}'))
+
         for i in range(80):
-            a.log(f'dòng {i}')
+            a.log(f'dòng {i}', 'warn')
         pump(a.root)
         bottom = a.log_box.yview()[1]
         a.log_box.yview_moveto(0)

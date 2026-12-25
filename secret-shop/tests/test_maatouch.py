@@ -1,6 +1,3 @@
-"""MaaTouch (shared/maatouch.py): file đi kèm, đẩy file qua dịch vụ sync:, đọc dòng đầu, lệnh bấm / vuốt, luồng hỏng, đóng.
-adb server giả (_adb_fake) đóng vai máy + MaaTouch: không chạy adb.exe (run_adb giả), không kết nối adb server hay giả lập
-thật (_common chặn adb_open; chỉ trong on_device mới trỏ adb_open thật vào cổng của server giả)."""
 import hashlib
 import os
 import select
@@ -42,10 +39,6 @@ def wait_until(cond, secs=1.0):
 
 
 class FakeDevice:
-    """Máy giả sau adb server giả: nhận file qua sync: (trả OKAY, hoặc FAIL nếu `sync_fail`), chạy MaaTouch giả (gửi `parts`
-    như shell + MaaTouch in ra, ghi lại từng dòng lệnh kèm thời điểm nhận), ghi lại nguyên văn mọi lệnh exec: khác (kills:
-    lệnh dừng MaaTouch)."""
-
     def __init__(self, parts=(b'pid %d\n' % PID, GREETING), sync_fail=False, reset=False):
         self.parts, self.sync_fail, self.reset = parts, sync_fail, reset
         self.files, self.packets, self.mtime, self.quit = {}, [], None, False
@@ -117,8 +110,7 @@ class FakeDevice:
 
 
 def on_device(device, fn):
-    """fn(srv) với adb server giả đóng vai `device`: chỉ trong lúc này adb_open thật trỏ vào cổng của server giả. Sau đó (kể
-    cả khi lỗi) trả lại hàm chặn của _common trước, rồi mới trả lại cổng cũ."""
+    """adb_open is real only inside this call; restores the _common block first, then the old port."""
     with FakeAdbServer(device) as srv:
         old_open, old_port = adb_game.adb_open, adb_game.ADB_PORT
         adb_game.ADB_PORT = srv.port
@@ -135,7 +127,6 @@ def start(timeout=5.0):
 
 
 def attempts(touch):
-    """Một lần bấm rồi một lần vuốt: mỗi lần 'sent' hoặc '<tên lỗi>: <lỗi>' (TouchNotSent, AdbError...)."""
     out = []
     for act in (lambda: touch.tap(20, 20), lambda: touch.swipe(1, 1, 2, 2, 50)):
         try:
@@ -147,8 +138,7 @@ def attempts(touch):
 
 
 def died(reset=False, then=None):
-    """MaaTouch giả chết ngay sau khi mở (luồng đóng: FIN; reset: luồng bị reset, RST), rồi then(touch) nếu có, rồi close().
-    Trả về (kết quả then, các yêu cầu exec: adb server giả nhận được, máy giả)."""
+    """Returns (result of then, exec: requests the fake server got, fake device). reset=True: RST instead of FIN."""
     dev = FakeDevice(reset=reset)
 
     def run(srv):
@@ -166,8 +156,7 @@ def died(reset=False, then=None):
 
 
 class BrokenWrites:
-    """Socket thật của MaaTouch nhưng lần ghi nào cũng lỗi (luồng bị reset đúng lúc ghi): lúc kiểm tra trước lần bấm, luồng
-    vẫn tốt (không có gì để đọc)."""
+    """A real MaaTouch socket whose writes all fail; the pre-tap check still passes (nothing to read)."""
 
     def __init__(self, sock):
         self.sock = sock

@@ -1,10 +1,6 @@
-"""Báo lỗi / Góp ý (shared/report.py): che thông tin cá nhân (quy tắc a–h), độ dài phần thông tin kỹ thuật và đường dẫn,
-file báo lỗi (zip), cửa sổ (tiếng Anh / tiếng Việt, nền tối / sáng, bảng màu của tool và của cửa sổ chung), lời mời báo
-lỗi sau một lỗi bất ngờ.
-Chỉ dùng thư viện có sẵn + tkinter. Tên người dùng / tên máy / thư mục đều giả, file ghi vào thư mục tạm; không bao giờ mở
-trình duyệt thật (report.open_link, webbrowser.open bị thay), không chạy Explorer, không đụng clipboard và dữ liệu thật
-trong %LOCALAPPDATA%, không gửi gì (sandbox_report: report.feedback_url trả None; gửi thật tới máy chủ giả cục bộ nằm ở
-tests/test_report_send.py). Chạy: python tests/test_report.py (từ thư mục arkysuite)."""
+"""Fake user, computer and folder names, temp files. Never opens a real browser or Explorer, touches the
+clipboard or real %LOCALAPPDATA% data, or sends anything (sandbox_report: report.feedback_url
+returns None). Run: python tests/test_report.py (from arkysuite)."""
 import json
 import os
 import re
@@ -50,7 +46,7 @@ THEMES = [('tool dark', TOOL['dark']), ('tool light', TOOL['light']), ('hub dark
 
 
 def fake_short(path):
-    """GetShortPathNameW giả: mọi thư mục trong hồ sơ người dùng giả có dạng 8.3 (máy thật có thể không tạo tên 8.3)."""
+    """Fake GetShortPathNameW: a real machine may not create 8.3 names."""
     return SHORT + path[len(PROFILE):] if path.lower().startswith(PROFILE.lower()) else ''
 
 
@@ -65,7 +61,6 @@ def make_ctx(data, **over):
 
 
 def png(width, height, color):
-    """PNG một màu, chỉ dùng thư viện có sẵn."""
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
     rows = (b'\0' + bytes(color) * width) * height
@@ -74,8 +69,8 @@ def png(width, height, color):
 
 
 def press(widget, key):
-    """Chạy binding `key` của widget như khi bấm thật. Cửa sổ báo lỗi gắn với cửa sổ gốc ẩn nên không hiện ra (không
-    map): event_generate trên nó bị Tk bỏ qua, nên chạy thẳng lệnh Tcl của binding, các trường %x của sự kiện là 0."""
+    """The report window hangs on a hidden root and is never mapped, so Tk ignores event_generate on it:
+    run the binding's Tcl command directly (event %x fields are 0)."""
     script = widget.bind(key)
     assert script, key
     script = re.sub(r'%(.)', lambda m: str(widget) if m.group(1) == 'W' else '0', script)
@@ -83,8 +78,8 @@ def press(widget, key):
 
 
 def slot(body, widget):
-    """Vị trí trên màn hình của `widget` trong cửa sổ báo lỗi (không hiện nên không đo được toạ độ): thứ tự pack của khung
-    con trực tiếp của body chứa nó, rồi thứ tự trong khung đó."""
+    """The window is not mapped, so coordinates cannot be measured: returns the pack order of the direct
+    child frame of body that holds `widget`, then the order inside that frame."""
     path = []
     while widget is not body:
         parent = widget.master
@@ -102,8 +97,8 @@ def descendants(widget):
 
 
 class Fake(unittest.TestCase):
-    """Môi trường giả cho mọi test: tên người dùng / máy / thư mục giả, dạng 8.3 giả, thư mục cài giả; webbrowser.open và
-    subprocess.Popen chỉ ghi lại lời gọi (không mở trình duyệt, không chạy chương trình nào)."""
+    """Fake environment for every test: webbrowser.open and subprocess.Popen only record the calls
+    (no browser, no program is run)."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='arkysuite-report-test-')
@@ -201,7 +196,7 @@ class ScrubTest(Fake):
         ])
 
     def test_e_adb_device_not_found(self):
-        """Lỗi của chính adb (traceback trong log của tool ở cửa sổ chung): số serial điện thoại bị che, giả lập giữ nguyên."""
+        """Errors from adb itself: the phone serial number is masked, the emulator one is kept."""
         self.check([
             ('AdbError("adb: device \'R58M123ABC\' not found")', 'AdbError("adb: device \'<device>\' not found")'),
             ("error: device 'R58M123ABC' not found", "error: device '<device>' not found"),
@@ -210,7 +205,6 @@ class ScrubTest(Fake):
         ])
 
     def test_i_encoded_paths_network_folders_and_onedrive(self):
-        """Đường dẫn mã hoá hết (%5C / %2F), tên máy của thư mục mạng, tên trường / công ty trong thư mục OneDrive."""
         quote = urllib.parse.quote
         self.check([
             (quote(PROFILE + '\\Documents\\a.txt', safe=''), '%USERPROFILE%%5CDocuments%5Ca.txt'),
@@ -299,7 +293,6 @@ class DetailsTest(Fake):
         self.assertTrue(all(len(line) <= report.LINE_WIDTH for line in d.split('\n')[:-1]))
 
     def test_broken_tool_functions(self):
-        """Hàm của tool lỗi: cửa sổ vẫn có thông tin, không tự gây lỗi."""
         def boom():
             raise RuntimeError('x')
         d = report.details_text(make_ctx(self.data, run_details=boom, details=boom, last_error=boom, log_tail=boom, theme=boom), 'en')
@@ -419,6 +412,16 @@ class ZipTest(Fake):
         self.assertTrue(os.path.isfile(private))
         self.assertEqual(sorted(os.listdir(os.path.join(self.data, 'reports'))), [os.path.basename(private), 'github'])
 
+    def test_run_logs_of_draft_helper_are_never_public(self):
+        os.makedirs(self.data, exist_ok=True)
+        log = os.path.join(self.data, 'run_20261225_100000.log')
+        with open(log, 'w', encoding='utf-8') as f:
+            f.write('pick me card=1\n')
+        ctx = {**self.ctx(), 'key': 'draft-helper', 'make_file': lambda: [('logs/run_20261225_100000.log', log)]}
+        for public in (False, True):
+            with zipfile.ZipFile(report.make_zip(ctx, public=public)) as z:
+                self.assertEqual('logs/run_20261225_100000.log' in z.namelist(), not public)
+
     def test_pictures_are_never_public(self):
         with self.assertRaises(ValueError):
             report.make_zip(self.ctx(), shots=[('drafts/1/a.jpg', b'x')], public=True)
@@ -532,7 +535,8 @@ class TextTest(Fake):
         self.assertEqual(self.browser, [])
 
     def test_explorer_by_full_path(self):
-        """Explorer gọi bằng đường dẫn đầy đủ trong %SystemRoot% (tên trần: Windows tìm thư mục chương trình trước)."""
+        """Explorer is called by its full %SystemRoot% path: for a bare name Windows searches the program
+        folder first."""
         url = report.ISSUE_URL + '?template=bug.yml'
         zip_path = os.path.join(self.tmp, 'a b', 'Arkysuite-report.zip')
         with mock.patch.dict(os.environ, SystemRoot='D:\\Win'):
@@ -545,7 +549,7 @@ class TextTest(Fake):
 
 
 class TkCase(Fake):
-    """Nền cho test cần Tk: một cửa sổ gốc ẩn; open_link, copy_text, reveal chỉ ghi lại lời gọi."""
+    """Base for Tk tests: a hidden root window; open_link, copy_text and reveal only record the calls."""
 
     @classmethod
     def setUpClass(cls):
@@ -643,9 +647,8 @@ class WindowTest(TkCase):
                         slots = [slot(rw.body, w[k]) for k in order]
                         self.assertEqual(slots, sorted(slots), order)
                         self.assertEqual(rw.status.winfo_manager(), '')
-                        dark = name.endswith('dark')
                         self.assertEqual((button_fill(w['send']), w['send'].cget('fg')),
-                                         (colors['accent'], colors['bg'] if dark else '#ffffff'))
+                                         (colors['gold'], colors['gold_fg']))
                         self.assertEqual(button_fill(w['cancel']), colors['panel'])
                         self.assertIs(rw.main, w['send'])
                         self.assertEqual(w['github'].cget('fg'), colors['accent'])
@@ -767,8 +770,6 @@ class WindowTest(TkCase):
             rw.close()
 
     def test_github_with_the_file(self):
-        """Báo công khai trên GitHub: tạo file (luồng riêng), mở form điền sẵn (tiêu đề có tóm tắt), chép thông tin đầy đủ,
-        mở thư mục chứa file; form giữ nguyên chữ đã gõ."""
         for lang in ('en', 'vi'):
             rw = self.open('bug', lang=lang, make_file=self.files, game_pictures=self.game_pictures)
             self.type_in(rw, summary='Vàng không đọc được', what='Dừng ở cửa hàng')
@@ -842,7 +843,6 @@ class WindowTest(TkCase):
         self.assertIn('\nLast error: KeyError: 3\n  File "%USERPROFILE%\\x.py"', win.report.details)
 
     def test_enter_waits_and_ignores_a_held_key(self):
-        """Enter ngay khi cửa sổ vừa mở (Enter của hộp hỏi) và Enter tự lặp khi giữ phím không bấm nút Gửi."""
         sends = []
         key = type('Key', (), {'time': 0})
         with mock.patch.object(report, 'feedback_url', lambda: sends.append(1)):
@@ -867,8 +867,6 @@ class WindowTest(TkCase):
             self.assertEqual(sends, [1, 1])
 
     def test_reopen_keeps_the_text_and_gives_fresh_details(self):
-        """Mở lại cửa sổ cùng loại: giữ chữ đã gõ, thông tin kỹ thuật mới (trạng thái tool, lỗi vừa xảy ra). Đã gửi xong:
-        cửa sổ mới."""
         state = {'error': ''}
         rw = self.open('bug', make_file=self.files, last_error=lambda: state['error'])
         self.assertNotIn('Last error', rw.details)
@@ -890,8 +888,6 @@ class WindowTest(TkCase):
         self.assertEqual(new.report.value('summary'), '')
 
     def test_fits_the_work_area_of_its_monitor(self):
-        """Cửa sổ nằm trong vùng dùng được của màn hình (trừ taskbar); thấp hơn chiều cao cửa sổ thì ô thông tin còn 4 dòng,
-        rồi ô Chuyện gì đã xảy ra? còn 2 dòng, rồi ô thông tin còn 2 dòng."""
         left, top, right, bottom = report.ReportWindow.work_area(self.root)
         self.assertTrue(right > left and bottom > top)
         for area, lines in (((0, 0, 3000, 3000), 7), ((100, 50, 1600, 400), 4)):
@@ -914,8 +910,6 @@ class WindowTest(TkCase):
             rw.close()
 
     def test_fits_on_open_and_when_busy_note_appears(self):
-        """Cửa sổ cao hơn vùng màn hình ngay lúc mở (vd tỉ lệ 150%) hoặc khi dòng 'tool đang chạy' hiện ra: tự hạ ô chữ và
-        giữ đáy trên taskbar."""
         old = self.root.tk.call('tk', 'scaling')
         for scale, area in ((None, (0, 0, 1600, 580)), (2.0, (0, 0, 1920, 900))):
             try:
@@ -949,7 +943,6 @@ class WindowTest(TkCase):
             rw.close()
 
     def test_details_lines_come_back_on_a_larger_screen(self):
-        """Ô thông tin đã thấp còn 4 dòng (màn hình thấp): màn hình đủ cao trở lại thì đóng / mở lại cho 7 dòng (08/12)."""
         area = [(100, 50, 1600, 400)]
         with mock.patch.object(report.ReportWindow, 'work_area', staticmethod(lambda widget: area[0])):
             rw = self.open('bug', make_file=self.files)
@@ -966,8 +959,8 @@ class WindowTest(TkCase):
             self.assertEqual(rw.DETAILS_LINES, 7)
 
     def test_tab_order_follows_the_screen(self):
-        """Tab đi theo thứ tự trên màn hình: ô tích rồi Xem ▸; liên kết GitHub, Gửi rồi Huỷ. Cửa sổ không hiện nên không gọi
-        được tk_focusNext: xét thứ tự xếp chồng (winfo_children) của các widget nhận Tab."""
+        """tk_focusNext cannot be used on an unmapped window: check the stacking order (winfo_children) of the
+        widgets that take Tab."""
         rw = self.open('bug', make_file=self.files)
         order = rw.widgets['details_toggle'].master.winfo_children()
         self.assertLess(order.index(rw.widgets['attach']), order.index(rw.widgets['details_toggle']))
@@ -978,7 +971,6 @@ class WindowTest(TkCase):
             self.assertTrue(name == 'details_box' or w[name].bind('<Tab>'), name)
 
     def test_details_hidden_until_shown(self):
-        """Ô thông tin kỹ thuật đóng sẵn; Xem ▸ (chuột, Space, Enter) mở ra và thành Ẩn ▾, bấm lại thì đóng (08/12)."""
         for lang in ('en', 'vi'):
             rw = self.open('bug', lang=lang)
             frame, toggle = rw.widgets['details_box'].master, rw.widgets['details_toggle']
@@ -1001,7 +993,8 @@ class WindowTest(TkCase):
             rw.close()
 
     def test_check_box_centred_on_the_text(self):
-        """Ô tích ngang tâm chữ của dòng đầu (0,3 em trên đường chân chữ), thấp hơn tâm cả dòng như trước (08/12)."""
+        """The check box centre matches the text centre of the first line (0.3 em above the baseline), lower
+        than the centre of the whole line."""
         rw = self.open('bug', make_file=self.files, game_pictures=self.game_pictures)
         font = tkfont.Font(root=self.root, family='Segoe UI', size=10)
         ascent, line = font.metrics('ascent'), font.metrics('linespace')
@@ -1014,7 +1007,6 @@ class WindowTest(TkCase):
             self.assertGreater(pady[0], (line - check.size) // 2, name)
 
     def test_details_box_is_reachable_by_keyboard(self):
-        """Ô thông tin kỹ thuật (chỉ đọc) nhận Tab, phím mũi tên / Page Up / Page Down cuộn nó."""
         rw = self.open('bug', details=lambda: [(f'Line {i}', 'x') for i in range(30)])
         box = rw.widgets['details_box']
         self.assertEqual(str(box.cget('takefocus')), '1')
@@ -1023,8 +1015,7 @@ class WindowTest(TkCase):
 
 
 class AskTest(TkCase):
-    """Popup Báo lỗi sau lỗi bất ngờ / dừng bất thường: không tích Không hỏi lại thì lần sau vẫn hỏi; tích thì tắt hết
-    hôm nay (riêng từng tool, sang ngày sau tự hỏi lại); không bao giờ bật khi tool đang chạy trên game."""
+    """With the do-not-ask-again box ticked a tool stays quiet until the next day. Never opens while a tool taps in the game."""
 
     def setUp(self):
         super().setUp()
@@ -1076,7 +1067,6 @@ class AskTest(TkCase):
         self.assertIsNotNone(report.prompt_window('secret-shop'))
 
     def test_never_while_another_tool_runs_in_the_hub(self):
-        """Trong cửa sổ chung, tool khác đang tự bấm vào game (EmbeddedRoot.blocked): không hỏi, lần hỏi vẫn còn."""
         self.root.blocked = 'Auto Repeat Battle'
         self.addCleanup(lambda: delattr(self.root, 'blocked'))
         frame = tk.Frame(self.root)

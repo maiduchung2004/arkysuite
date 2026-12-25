@@ -1,4 +1,5 @@
-"""Che mọi thứ có thể chỉ ra hai người chơi trước khi gửi ảnh draft: tô kín cả ảnh, chỉ chừa những ô đã liệt kê."""
+"""Masks everything that could identify either player before a draft picture is sent: the whole image is
+filled except the listed boxes."""
 from collections import namedtuple
 
 import cv2
@@ -69,7 +70,7 @@ class Refused(Exception):
 
 
 def open_box(frame, x0, x1, anchor, y0, y1):
-    """(hàng, cột) của những điểm ảnh nằm trọn trong một ô toạ độ 2000x1070."""
+    """(rows, cols) of the pixels lying wholly inside a box given in 2000x1070 coordinates."""
     return (slice(int(np.ceil(y0 * frame.scale)), int(y1 * frame.scale)),
             slice(max(0, int(np.ceil(frame.x(x0, anchor)))), min(frame.w, int(frame.x(x1, anchor)))))
 
@@ -83,14 +84,12 @@ def covered(img, windows):
 
 
 class Masker:
-    """vision: DraftVision, reader: ScreenReader."""
-
     def __init__(self, vision, reader):
         self.vision, self.reader = vision, reader
 
     def mask(self, img):
-        """img: ảnh client BGR. Masked.image là ảnh mới cùng cỡ, hoặc None khi không được gửi ảnh này (Masked.reason nói vì sao).
-        Masked.ranks: {'me': ..., 'opp': ...}, True nếu chữ hạng bên đó còn thấy được."""
+        """img: BGR client image. Masked.image: new image of the same size, or None if it must not be sent
+        (Masked.reason says why). Masked.ranks: {'me': ..., 'opp': ...}, True if that rank text is still visible."""
         try:
             return self._mask(img)
         except Refused as e:
@@ -132,7 +131,7 @@ class Masker:
         return Masked(covered(img, windows), stage, None, {side: window is not None for side, window in ranks.items()})
 
     def _stage_label(self, canon, stage):
-        """Ô của chữ lượt đi, không lấy phần đệm ở phía có chữ khác chạm vào; từ chối nếu tên hoặc ánh chớp đè lên chữ."""
+        """No padding on a side where other text touches; refuses if a name or a flash covers the label."""
         frame = Frame(canon)
         rows, columns = frame.box(*LABEL_BOX[:2], 'c', *LABEL_BOX[2:])
         area, template = canon[rows, columns], self.vision.labels[stage]
@@ -160,7 +159,7 @@ class Masker:
 
     @staticmethod
     def _check_header(canon):
-        """Hai vạch mảnh dưới hai tên phải nằm đúng chỗ, nếu không các ô chừa lại có thể lệch vào tên."""
+        """The two thin lines under the names must be in place, or the kept boxes may slide onto a name."""
         frame = Frame(canon)
         y = round(HEADER_LINE_Y * frame.scale)
         for x0, x1, anchor in HEADER_LINES:
@@ -169,7 +168,7 @@ class Masker:
                 raise Refused('header not where expected')
 
     def rank_window(self, canon, side):
-        """Ô (x0, x1, neo, y0, y1) của chữ hạng ở đầu bảng draft; None nếu không tách được khỏi tên hoặc có thể là số thứ hạng."""
+        """Returns (x0, x1, anchor, y0, y1); None if not separable from the name or it may be a rank number."""
         frame = Frame(canon)
         rows = slice(round(RANK_Y[0] * frame.scale), round(RANK_Y[1] * frame.scale))
         reach = round(RANK_SEARCH_W * frame.scale)
@@ -198,7 +197,8 @@ class Masker:
 
     @staticmethod
     def _may_hold_number(strip):
-        """Chữ hạng lạ có dấu cách, quá ngắn, có ký tự rộng ở đỉnh sau chữ cái đầu, hoặc có nét ngang thấp của số 4."""
+        """Unknown rank text with a space, too short, a wide glyph at the top after the first letter, or the low bar
+        of a 4."""
         ink = strip.max(axis=2).astype(np.float32)
         columns = ink.max(axis=0)
         peak = np.percentile(columns[columns > WORD_INK * columns.max()], 80)
@@ -215,7 +215,7 @@ class Masker:
                 or any(width > FOUR_BAR_MIN_W for width in strokes(FOUR_BAR_Y, FOUR_BAR_INK)))
 
     def _preban(self, img, canon, first_pick):
-        """Chừa chữ Ready, tên cửa sổ, bảng chọn tướng và nhãn First Pick khi đọc được; cột bên phải còn hiện mờ danh sách tướng nên bị che."""
+        """The right column still shows the hero list faintly, so it is masked."""
         frame = Frame(img)
         ready = canon[open_box(Frame(canon), *PREBAN_READY_TEXT)]
         if (ready.min(axis=2) > WHITE_PART * np.percentile(ready.max(axis=2), 99)).sum() > PREBAN_WHITE_MAX_PX:
@@ -232,7 +232,7 @@ class Masker:
         return Masked(out, 'preban', None, {'me': False, 'opp': False})
 
     def _title_letters(self, text):
-        """Vùng sát các chữ của tên cửa sổ (1, ngoài ra 0); từ chối khi cửa sổ chưa hiện hẳn, vì tên clan và máy chủ phía sau còn lộ ra."""
+        """Refuses until the window is fully shown: the clan name and server behind it would still be visible."""
         letters = cv2.dilate(self.reader.templates['preban_title'], np.ones((PREBAN_TITLE_GLOW, PREBAN_TITLE_GLOW), np.uint8))
         near = (letters >= PREBAN_TITLE_INK).astype(np.uint8)
         if (np.percentile(text.min(axis=2), 99) < PREBAN_TITLE_WHITE_MIN
@@ -241,7 +241,7 @@ class Masker:
         return near
 
     def _vs(self, img, canon, rank):
-        """Chừa chữ VS, hai chỗ của nhãn First Pick, và hạng đối thủ khi đọc được hạng (hạng lạ có thể kèm số thứ hạng)."""
+        """The opponent rank is kept only when read: an unknown rank may carry a rank number."""
         frame, small = Frame(img), Frame(canon)
         for box in VS_UNDER_CARDS:
             if canon[open_box(small, *box)].max(axis=2).mean() > VS_UNDER_MAX:

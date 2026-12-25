@@ -1,9 +1,6 @@
-"""Dựng biểu tượng tool từ hình của game và glyph Labyrinth, giữ nguyên màu và bóng như ở sảnh (assets/glyphs, xem SOURCE.md): "??" của Secret
-Shop (vẽ lại thành SVG để nét ở mọi cỡ), nút Battle, nút Arena, biểu tượng trang bị và búa với đe của Idle Forge (SVG). Hình được cắt sát, đặt khít lưới điểm
-ảnh, thu nhỏ rồi làm nét nhẹ theo từng cỡ. Ghi assets/{shop,repeat,draft,gear,forge,labyrinth}_{n}.png và bản cho giao diện sáng
-{tên}_light_{n}.png: bỏ bóng sẵn có của hình gốc (mỗi hình đậm nhạt khác nhau) rồi thêm cùng một bóng cho cả 6 hình, để hình bạc
-không bị nhạt trên nền sáng và các tool đậm nhạt như nhau (mức bóng chọn để Auto Repeat Battle trông như trước).
-Cần OpenCV và Edge (dựng SVG): draft-helper/.venv/Scripts/python.exe make_icons.py"""
+"""Light theme icons ({name}_light_{n}.png): the source shadow is replaced by one shared shadow, so silver
+icons do not fade on a light background.
+Needs OpenCV and Edge (renders SVG): draft-helper/.venv/Scripts/python.exe make_icons.py"""
 import os
 import re
 
@@ -22,7 +19,7 @@ HALO = 0.01
 
 
 def source(name):
-    """Ảnh BGRA float (alpha nhân sẵn) của hình gốc, cắt sát phần có hình (cả bóng)."""
+    """BGRA float (premultiplied alpha) of the source picture, cropped to the drawn part (shadow included)."""
     path = os.path.join(HERE, 'assets', 'glyphs', name)
     if os.path.exists(path + '.svg'):
         with open(path + '.svg', encoding='utf-8') as f:
@@ -37,7 +34,6 @@ def source(name):
 
 
 def without_halo(picture):
-    """Bỏ bóng sẵn có quanh hình (phần tối ở ngoài phần sáng, rộng hẹp đậm nhạt khác nhau giữa các hình), giữ nét tối bên trong."""
     a = picture[..., 3] / 255
     lum = (picture[..., :3] / np.maximum(a[..., None], 1e-3)).mean(axis=2)
     bright = ((a > 0.5) & (lum > 110)).astype(np.uint8)

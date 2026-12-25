@@ -1,7 +1,5 @@
-"""Bố cục khung chuẩn dùng chung (shared/base_layout.py): to_base, layout, shift_reg / shift_pt và quy đổi điểm bấm
-BaseEmuWindow._to_device trên 16:9, máy tính bảng (4:3, 16:10) và điện thoại rộng (20:9, 21:9).
-Test thuần: ảnh numpy dựng sẵn, AdbGame giả (không gọi adb, không chụp màn hình thật).
-Chạy: python -m unittest tests.test_base_layout (từ thư mục arkysuite); tests/run_tests.py cũng chạy file này."""
+"""Pure tests with prebuilt numpy pictures and a fake AdbGame: no adb calls, no real screen capture.
+Run: python -m unittest tests.test_base_layout (from arkysuite); tests/run_tests.py also runs it."""
 import os
 import sys
 import unittest
@@ -30,7 +28,7 @@ def blank(w, h):
 
 
 class FakeEmu(bl.BaseEmuWindow):
-    """BaseEmuWindow không qua AdbGame.__init__: không mở adb; capture_raw trả ảnh dựng sẵn."""
+    """Skips AdbGame.__init__, so adb is never opened; capture_raw returns a prebuilt picture."""
 
     def __init__(self, w, h, img=None):           # noqa
         self.size = (w, h)
@@ -88,7 +86,6 @@ class ToDeviceTest(unittest.TestCase):
     POINTS = [(0, 0), (480, 270), (845, 495), (95, 495), (BASE_W - 1, BASE_H - 1)]
 
     def round_trip(self, w, h, bx, by):
-        """Điểm (bx, by) trên khung chuẩn -> tọa độ máy -> lấy lại điểm đó trên ảnh to_base của khung máy."""
         dx, dy = FakeEmu(w, h)._to_device(bx, by)
         self.assertTrue(0 <= dx <= w and 0 <= dy <= h, (w, h, bx, by, dx, dy))
         img = blank(w, h)

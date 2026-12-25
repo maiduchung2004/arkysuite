@@ -1,14 +1,5 @@
-"""Gợi ý pick, pre-ban và ban sau draft từ data/model.npz (train.py tạo ra).
-
-Gợi ý là thống kê từ trận của người chơi hạng cao, không phải dự báo thắng thua. Mỗi gợi ý kèm số trận để biết tin tới đâu.
-
-    python advisor.py --first --me "Frieren" --opp "Rinak, Amiki" --prebans "Lisette, Notos"     # mình pick trước
-    python advisor.py --second --opp "Frieren" --prebans "Lisette, Notos"  # mình pick sau
-    python advisor.py --first --me "5 tướng" --opp "5 tướng"               # đủ 10 tướng: gợi ý ban sau draft
-
-Chỉ gợi ý tướng có trong owned.txt (mỗi dòng một tên tiếng Anh; giao diện tự ghi file này). Không có file hoặc file rỗng
-thì gợi ý mọi tướng.
-"""
+"""Suggestions are statistics from high-rank matches, not a win prediction. Only heroes in owned.txt are
+suggested (one English name per line, written by the UI); a missing or empty file means every hero."""
 import argparse
 import json
 import os
@@ -70,30 +61,29 @@ class Advisor:
         self.set_speeds(None)
 
     def set_record(self, summary):
-        """Thành tích của chính người chơi (record.summary, None khi chưa nạp), mỗi tướng một cặp (số trận thắng, số trận ra sân).
-        mine: tướng của mình; hard: tướng đối thủ mình hay thua, tức thua quá nửa và kém mức chung như màu đỏ ở tab Thành tích."""
+        """summary: record.summary, None until loaded; each hero maps to (wins, matches fielded). mine: my heroes.
+        hard: opponent heroes I often lose to (lose over half and below the average, the red in the record tab)."""
         s = summary or {'heroes': [], 'opponents': []}
         self.mine = {h['hero']: (h['won'], h['fought']) for h in s['heroes'] if h['fought']}
         self.hard = {h['hero']: (h['won'], h['fought']) for h in s['opponents']
                      if 2 * h['won'] < h['fought'] and record.verdict(h['won'], h['fought'], s['won'] / s['games']) < 0}
 
     def set_speeds(self, table):
-        """Bảng so thanh lượt đầu trận (speed.load_table); None khi chưa nạp hoặc chưa có dữ liệu."""
         self.speeds = table or {'pairs': {}}
 
     def set_owned(self, codes):
-        """Tướng mình có; None hoặc rỗng = mọi tướng."""
+        """None or empty codes = every hero."""
         self.owned = np.full(self.n, not codes)
         self.owned[self._ids(codes or ())] = True
 
     def set_context(self, me=None, opp=None, rule=None):
-        """Hạng của mình, của đối thủ (train.GRADES) và luật Warfare của trận (mã luật); None, hoặc giá trị mô hình chưa học,
-        = không rõ / không có luật."""
+        """Ranks are from train.GRADES, rule is a Warfare rule code. None, or a value the model never learned, means
+        unknown / no rule."""
         self.grade = {side: self.grades.index(g) if g in self.grades else None for side, g in (('me', me), ('opp', opp))}
         self.rule = self.rules.index(rule) if rule in self.rules else None
 
     def _hero_value(self, k, grade):
-        """Giá trị thắng (logit) của từng tướng trong mô hình k ('v5_' / 'v4_'), ở hạng `grade` và luật đang chọn."""
+        """Per-hero win value (logit) in model k ('v5_' / 'v4_'), at rank `grade` and the current rule."""
         v = self.m[k + 'hero']
         if grade is not None and k + 'grade' in self.m:
             v = v + self.m[k + 'grade'][grade]
@@ -107,7 +97,6 @@ class Advisor:
         return self.names.get(code, code)
 
     def _ids(self, codes):
-        """Bỏ ô trống và tướng mới chưa có trong dữ liệu."""
         return [self.ix[c] for c in codes if c in self.ix]
 
     def _logits(self, role, mine, theirs, prebans, n_mine, grade=None):
@@ -125,12 +114,10 @@ class Advisor:
         return _softmax(self._logits(role, mine, theirs, prebans, n_mine, grade))
 
     def _strength(self, mine, theirs, grade=None):
-        """Điểm thắng (logit) của từng tướng khi đi cùng `mine` và gặp `theirs`, ở hạng `grade` của bên chọn."""
         return self._hero_value('v5_', grade) + self.m['v5_ally'][:, mine].sum(1) + self.m['v5_enemy'][:, theirs].sum(1)
 
     def picks(self, role, mine, theirs, prebans=(), k=SUGGESTIONS, only_owned=True, grade=None, _pre=None):
-        """Gợi ý cho thẻ kế tiếp của bên `role` (hạng `grade`: chỉ số trong self.grades hoặc None). mine, theirs theo thứ tự
-        pick, None = thẻ chưa đọc được. Mỗi mục: hero, share, win_change, ban_rate, matches, reasons."""
+        """mine, theirs are in pick order, None = card not read yet. grade: index into self.grades, or None."""
         n_mine = len(mine)
         if n_mine >= 5:
             return []
@@ -156,9 +143,8 @@ class Advisor:
         return out
 
     def replies(self, role, mine, theirs, prebans=(), k=3, only_owned=True, grade=None, opp_grade=None):
-        """Đang lượt đối thủ: tướng mà người chơi giỏi ở bên `role` hay pick tiếp theo, tính trung bình trên các thẻ đối thủ có thể
-        chọn trước đó (một hoặc hai thẻ, mỗi khả năng nặng theo xác suất của nó). Ước tính theo lựa chọn, không phải khả năng thắng.
-        Mỗi mục: hero, share (trên mọi tướng, không riêng tướng mình có). [] khi đối thủ không còn thẻ nào trước lượt kế của mình."""
+        """share is over all heroes, not only owned ones. It estimates choices, not a win chance.
+        [] when the opponent has no card left before my next turn."""
         n_mine, n_theirs = len(mine), len(theirs)
         if n_mine >= 5:
             return []
@@ -184,8 +170,6 @@ class Advisor:
                 if share[h] >= MIN_SHARE and (self.owned[h] or not only_owned)]
 
     def partners(self, hero, gone, k=MATES):
-        """Tướng mình có làm tăng khả năng thắng nhiều nhất khi đi cùng `hero` (ít nhất WORTH, từ MIN_PAIR trận đi cùng); gone: các
-        tướng không còn chọn được."""
         if hero not in self.ix:
             return []
         h = self.ix[hero]
@@ -195,13 +179,12 @@ class Advisor:
         return [self.codes[o] for o in np.argsort(-np.where(fits, lift, -1))[:k] if fits[o]]
 
     def pairs(self, role, mine, theirs, prebans=(), k=3, only_owned=True, grade=None, _pre=None):
-        """Gợi ý cặp cho hai thẻ kế tiếp của bên `role`; [] nếu lượt này chỉ chọn một tướng hoặc đang ở tướng thứ hai.
-        Mỗi mục: heroes theo thứ tự thẻ, share, win_change, guard = tướng ở thẻ 3 (không bị ban được) hoặc None."""
+        """[] if this turn picks only one hero or is at the second one. heroes are in card order;
+        guard = the card 3 hero (cannot be banned) or None."""
         table = self._pair_table(role, mine, theirs, prebans, only_owned, grade, _pre)
         return self._top_pairs(table, k) if table else []
 
     def _pair_table(self, role, mine, theirs, prebans, only_owned, grade, _pre):
-        """Điểm của mọi cặp đáng xét cho _top_pairs; None nếu lượt này không chọn hai tướng."""
         n_mine = len(mine)
         if n_mine >= 5 or (role, n_mine) not in PAIR_TURNS:
             return None
@@ -215,7 +198,7 @@ class Advisor:
         z2 = self._logits(role, mine, theirs, prebans, n_mine + 1, grade)
 
         def second(heroes):
-            """Xác suất chọn tướng thứ hai (cột) khi tướng thứ nhất là `heroes` (dòng)."""
+            """Probability of the second pick (columns) when the first pick is `heroes` (rows)."""
             z = z2 + self.w[10 + heroes]
             z[np.arange(len(heroes)), heroes] = -np.inf
             return _softmax(z)
@@ -241,7 +224,6 @@ class Advisor:
         return c, joint, score, gain, first, n_mine
 
     def _top_pairs(self, table, k, with_hero=None):
-        """k cặp đứng đầu của _pair_table; with_hero: chỉ xét các cặp có tướng này."""
         c, joint, score, gain, first, n_mine = table
         if with_hero is not None:
             has = c == self.ix[with_hero]
@@ -260,7 +242,7 @@ class Advisor:
         return out
 
     def _reasons(self, h, share, mine, theirs, means=None):
-        """Tối đa 2 cặp đẩy tướng này lên nhiều nhất: (with|against, tướng kia, số trận, tỉ lệ thắng)."""
+        """At most 2 entries: (with|against, other hero, matches, win rate)."""
         found = []
         for kind, others, base, table in (('with', mine, 10, 'n_ally'), ('against', theirs, 10 + self.n, 'n_enemy')):
             for o in others:
@@ -272,7 +254,6 @@ class Advisor:
         return [f[1:] for f in sorted(found, reverse=True)[:2]]
 
     def _ban_share(self, side, team, other):
-        """Xác suất từng thẻ ban được của đội `team` (bên `side`) bị đối phương ban."""
         z = np.array([self.m['ban_hero'][team[i]] + self.m['ban_slot'][side][j]
                       + sum(self.m['ban_team'][team[i], t] for t in team if t != team[i])
                       + self.m['ban_other'][team[i], other].sum() for j, i in enumerate(BANNABLE)])
@@ -280,12 +261,12 @@ class Advisor:
         return p / p.sum()
 
     def _ban_odds(self, role, a, b):
-        """(xác suất từng thẻ ban được của đối thủ bị ban, của mình bị ban, khả năng thắng 4 đấu 4 của từng cặp lựa chọn đó)."""
+        """Returns (ban odds of each bannable opponent card, of each of mine, 4v4 win chance for each pair of choices)."""
         return (self._ban_share(1 - role, b, a), self._ban_share(role, a, b),
                 np.array([[self._win4(role, a, b, i, j) for j in BANNABLE] for i in BANNABLE]))
 
     def bans(self, role, mine, theirs):
-        """Đủ 10 tướng: (gợi ý ban thẻ đối thủ, nguy cơ từng thẻ của mình bị ban). None nếu thiếu tướng."""
+        """Needs all 10 heroes: (ban suggestions for opponent cards, ban risk of each of my cards), else None."""
         a, b = self._ids(mine), self._ids(theirs)
         if len(a) != 5 or len(b) != 5:
             return None
@@ -299,8 +280,8 @@ class Advisor:
                  for i in np.argsort(-risk)])
 
     def win_before_bans(self, role, mine, theirs, banned=(None, None)):
-        """Khả năng thắng 4 đấu 4 khi đủ 10 tướng mà chưa biết hết hai thẻ bị ban (banned như ở win()): trung bình theo khả năng bị ban
-        của từng thẻ, nên khớp với số của từng lựa chọn trong bans(). None nếu thiếu tướng."""
+        """banned is as in win(). Averaged over each card's ban odds, so it matches the figure of every choice in bans().
+        None if a hero is missing."""
         a, b = self._ids(mine), self._ids(theirs)
         if len(a) != 5 or len(b) != 5:
             return None
@@ -309,8 +290,7 @@ class Advisor:
         return float(share @ table @ risk)
 
     def _ban_reason(self, h, mine):
-        """Một lý do ngắn để ban tướng đối thủ `h`: ('counters', tướng của mình bị khắc nặng nhất) hoặc ('first', tỉ lệ đi trước);
-        None nếu không có gì nổi bật."""
+        """('counters', my most countered hero) or ('first', first-turn rate); None if nothing stands out."""
         harm, victim = max(((float(sigmoid(self.m['v4_enemy'][h, o]) - 0.5), o) for o in mine if self.m['n_enemy'][0, h, o] >= MIN_PAIR),
                            default=(0.0, None))
         first = self.first_rate(self.codes[h])
@@ -326,15 +306,9 @@ class Advisor:
         return sigmoid(z + (m['v4_bias'] if role == FIRST else -m['v4_bias']))
 
     def win(self, role, mine, theirs, banned=(None, None), grades=(None, None)):
-        """Khả năng thắng (0-1) của bên `role` theo các tướng đã có trên bàn, theo thứ tự thẻ (None = thẻ chưa đọc được); chỉ
-        tính tướng, không tính trình độ người chơi hay trang bị. banned = (thẻ bị ban của bên role, của bên kia): đủ 10 tướng
-        và biết cả hai thẻ bị ban thì tính 4 đấu 4. grades = (hạng của bên role, của bên kia), chỉ số hoặc None; luật Warfare
-        theo set_context. None nếu chưa có tướng nào trong dữ liệu.
-
-        Mô hình chỉ học trên bàn đủ tướng, nơi một hằng số cộng vào mọi tướng (hay mọi cặp đồng đội) tự triệt tiêu, nên mức
-        chung của chúng không được học: tướng hay được chọn có giá trị trung bình khoảng +0,11. Trừ đi trung bình theo số lần
-        được chọn để bên đang có nhiều tướng hơn không được cộng sẵn (như điền thẻ trống bằng một tướng trung bình); bàn đủ
-        tướng không đổi."""
+        """banned, grades = (role side, other side); 4v4 needs all 10 picks and both bans. Training sees only full
+        boards, so the mean value is never learned (often-picked heroes average +0.11): the pick-weighted mean is
+        subtracted so the side with more heroes gets no head start. None if no hero is in the data."""
         four = None not in banned and len(mine) == len(theirs) == 5 and None not in [*mine, *theirs]
         if four:
             mine = [h for i, h in enumerate(mine) if i != banned[0]]
@@ -353,22 +327,19 @@ class Advisor:
         return float(sigmoid(z + (m[k + 'bias'] if role == FIRST else -m[k + 'bias'])))
 
     def first_rate(self, code):
-        """Tỉ lệ trận tướng này có thanh lượt đầu trận cao nhất (đi trước) trong dữ liệu trang bị (gear.json, 30 ngày gần
-        nhất); None nếu ít hơn MIN_FIRST trận."""
         g = self.gear['heroes'].get(code)
         return g['first'] / g['n'] if g and g['n'] >= MIN_FIRST else None
 
     def prebans(self, k=6, side=None):
-        """Tướng người chơi hạng cao hay pre-ban nhất: hero, first / second = tỉ lệ khi pick trước / sau, lost_to = (số trận thắng,
-        số trận gặp) nếu là tướng mình hay thua. side: bên pick trước nếu đã biết; khi đó chỉ xếp theo tỉ lệ của phía mình."""
+        """first / second = rate when picking first / second; lost_to = (wins, matches) for heroes I often lose to.
+        side: the first-pick side if known; ranking then uses only my side's rate."""
         rate = self.m['preban']
         order = rate.max(0) if side is None else rate[FIRST if side == 'me' else SECOND]
         return [{'hero': self.codes[h], 'first': float(rate[FIRST][h]), 'second': float(rate[SECOND][h]),
                  'lost_to': self.hard.get(self.codes[h])} for h in np.argsort(-order)[:k]]
 
     def order(self, theirs, mine):
-        """Tướng đối thủ thường đi trước hay sau tướng của mình: (khoá chữ, tỉ lệ trận hoặc None, số trận). None nếu chưa đủ MIN_PAIR
-        trận có cả hai."""
+        """(text key, match rate or None, matches); None below MIN_PAIR matches with both heroes."""
         got = head_to_head(self.speeds, mine, theirs)
         n = got['n']
         if n < MIN_PAIR:
@@ -379,15 +350,12 @@ class Advisor:
         return 'moves_even', None, n
 
     def gear_of(self, code):
-        """Trang bị hay dùng của một tướng: matches, first (tỉ lệ đi trước), sets, artifacts; None nếu chưa có dữ liệu."""
         g = self.gear['heroes'].get(code)
         return {'matches': g['n'], 'first': g['first'] / g['n'], **{
             kind: [{'code': x, 'share': c / g['n'], 'win_rate': w / c} for x, c, w in g[kind] if c >= 0.01 * g['n']]
             for kind in ('sets', 'artifacts')}} if g else None
 
     def opponent(self, code, mine):
-        """Điều cần biết về một tướng đối thủ còn lại trước khi vào trận. order: theo thứ tự của `mine`. sets, artifacts: rỗng khi có ít
-        hơn MIN_PAIR trận."""
         gear = self.gear_of(code)
         known = gear and gear['matches'] >= MIN_PAIR
         return {'hero': code, 'matches': gear['matches'] if gear else 0, 'first': self.first_rate(code),
@@ -395,7 +363,6 @@ class Advisor:
                 **{kind: gear[kind][:2] if known else [] for kind in ('sets', 'artifacts')}}
 
     def details(self, code):
-        """Mọi điều đã biết về một tướng, cho cửa sổ chi tiết. None nếu tướng chưa có trong dữ liệu."""
         if code not in self.ix or not self.m['n_hero'][0, self.ix[code]]:
             return None
         h, m, info = self.ix[code], self.m, self.info.get(code, {})
@@ -416,7 +383,7 @@ class Advisor:
 
 
 def next_turn(d):
-    """(bên, thẻ 0-4, số thứ tự pick 1-10) của lượt kế tiếp; None khi đủ 10 thẻ hoặc chưa biết bên nào pick trước."""
+    """Returns (side, card 0-4, pick number 1-10); None once all 10 cards are in or first pick is unknown."""
     if d.first_pick is None:
         return None
     sides = (d.first_pick, other(d.first_pick))
@@ -431,7 +398,6 @@ def next_turn(d):
 
 
 def win_chance(adviser, d):
-    """Khả năng thắng của mình theo bàn `d`; None khi chưa biết ai pick trước hoặc chưa có tướng nào."""
     if d.first_pick is None:
         return None
     board = FIRST if d.first_pick == 'me' else SECOND, d.picks['me'], d.picks['opp'], (d.banned['me'], d.banned['opp'])
@@ -440,7 +406,7 @@ def win_chance(adviser, d):
 
 
 def unread(d):
-    """Các thẻ pick đáng lẽ đã có tướng mà chưa biết là ai: [(bên, thẻ, số thứ tự pick)] theo thứ tự pick."""
+    """Returns [(side, card, pick number)] in pick order."""
     if d.first_pick is None:
         return []
     turn, sides = next_turn(d), (d.first_pick, other(d.first_pick))
@@ -451,13 +417,12 @@ def unread(d):
 
 
 def finished(d):
-    """Draft đã qua phần ban: game đang ở màn xếp đội hình, hoặc bàn đủ tướng và biết cả hai tướng bị ban."""
     return d.stage == 'ready' or (None not in d.banned.values() and all(d.picks[s][4] for s in SIDES))
 
 
 def _prepare(adviser, d):
-    """view() của màn Chuẩn bị vào trận; chưa biết đủ hai tướng bị ban thì chỉ có lời nhắc và các thẻ để đánh dấu. Game mất khoảng 1 giây
-    mới làm mờ hai tướng bị ban, nên BAN_SETTLE giây đầu của màn xếp đội hình chưa hỏi."""
+    """The game takes about 1 second to dim the two banned heroes, so nothing is asked during the first BAN_SETTLE
+    seconds of the formation screen."""
     v = {'kind': 'prepare', 'title': t('prepare_title'), 'lead': '', 'note': t('reading'), 'rows': [], 'mine': []}
     if None in d.banned.values():
         if d.last - d.stage_since < BAN_SETTLE:
@@ -470,14 +435,11 @@ def _prepare(adviser, d):
 
 
 def view(adviser, d):
-    """Nên hiện gì cho trận `d` (tracker.Draft hoặc None): dict kind, title, lead (một câu nói cách đọc bảng, có thể rỗng), note
-    (điều cần chú ý của lượt này), rows; kind 'ban' có thêm risk; 'prepare' có thêm mine = các tướng của mình ra trận, hoặc
-    bans = [(bên, thẻ bị ban hoặc None, [(thẻ ban được, tướng hoặc None)])] khi chưa biết đủ hai tướng bị ban và chưa có rows; hai kind pick
-    có thêm pairs (rỗng nếu lượt này chỉ chọn một tướng) và mates = các tướng nên pick cùng nhau, tiêu đề mates_title: ở tướng đầu
-    của lượt mình pick hai tướng là các cặp hợp nhất có gợi ý số 1 (theo thứ tự thẻ), ở tướng thứ hai là các tướng hợp nhất với
-    tướng vừa pick; 'opp_pick' có thêm replies (Advisor.replies).
-
-    kind: 'preban' | 'pick' (lượt mình) | 'opp_pick' (lượt đối thủ) | 'ban' | 'prepare' (draft xong) | 'wait'.
+    """Dict kind, title, lead (how to read the table, may be empty), note (what to watch this turn), rows.
+    kind: 'preban' | 'pick' (my turn) | 'opp_pick' | 'ban' | 'prepare' (draft done) | 'wait'.
+    'ban' adds risk. 'pick' and 'opp_pick' add pairs (empty for a single pick) and mates (heroes to pick together, headed
+    mates_title). 'opp_pick' adds replies (Advisor.replies). 'prepare' adds mine, or, while a banned hero is unknown,
+    bans = [(side, banned card or None, [(bannable card, hero or None)])].
     """
     prebans = [h for s in SIDES for h in d.prebans[s] if h] if d else []
     n_picks = sum(d.count(s) for s in SIDES) if d else 0
@@ -544,18 +506,14 @@ def view(adviser, d):
 
 
 def sample_key(matches):
-    """Khoá chữ của nhãn độ tin cậy cho một tướng có `matches` trận; '' khi đủ trận để không phải ghi gì."""
     return 'sample_none' if matches < MIN_PAIR else 'sample_low' if matches < MIN_DETAIL else ''
 
 
 def threat_key(win_change):
-    """Khoá chữ: một tướng đối thủ có thể pick đáng ngại tới mức nào, theo phần khả năng thắng đối thủ được thêm so với lựa chọn trung
-    bình của họ ở lượt này (đã tính các tướng trên bàn của mình)."""
     return 'threat_high' if win_change >= HIGH_THREAT else 'threat_medium' if win_change >= WORTH else 'threat_low'
 
 
 def ban_reason(adviser, row):
-    """Lý do ngắn của một gợi ý ban; '' nếu không có."""
     if not row['reason']:
         return ''
     kind, value = row['reason']
@@ -572,7 +530,6 @@ def reason_text(adviser, row):
 
 
 def top_reason(adviser, row):
-    """Lý do mạnh nhất của một gợi ý, gọn cho một dòng của bảng; '' nếu không có."""
     if not row['reasons']:
         return ''
     kind, o, _, _ = row['reasons'][0]
@@ -580,7 +537,6 @@ def top_reason(adviser, row):
 
 
 def lines(adviser, v):
-    """Nội dung của view() dạng chữ, cho console."""
     out = [' - '.join(x for x in (v['title'], v['lead'], v['note']) if x)]
     for r in v['rows']:
         name = f"  {adviser.name(r['hero']):<28}"
@@ -611,7 +567,6 @@ def lines(adviser, v):
 
 
 def find_codes(texts, names):
-    """Tên tiếng Anh (không phân biệt hoa thường, được viết thiếu nếu chỉ khớp một tướng) -> code."""
     low = {n.lower(): c for c, n in names.items()}
     out = []
     for text in texts:
@@ -626,7 +581,7 @@ def find_codes(texts, names):
 
 
 def read_owned(names, path=OWNED):
-    """Danh sách code trong owned.txt, None nếu chưa có file. Dòng không nhận ra thì báo lỗi, không bỏ qua lặng lẽ."""
+    """None if there is no file. An unrecognised line raises an error instead of being skipped silently."""
     if not os.path.exists(path):
         return None
     with open(path, encoding='utf-8-sig') as f:

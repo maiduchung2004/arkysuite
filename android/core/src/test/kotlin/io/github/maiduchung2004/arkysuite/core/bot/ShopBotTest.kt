@@ -790,7 +790,7 @@ class ShopBotTest {
         val m = msg(g, bot)
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertEquals(m, 2, bot.stats.refreshes)
-        assertTrue(m, traces(g).any { it.startsWith("baseline quick which=1") })
+        assertEquals(m, 2, traces(g).count { it.startsWith("read skystone=") })
         assertEquals(994L, bot.stats.skystone)
     }
 
@@ -803,7 +803,7 @@ class ShopBotTest {
         assertEquals(m, listOf("skystone", "987", "997"), g.logs.single { it.key == "log_number_differs" }.args)
         assertEquals(m, 991L, bot.stats.skystone)
         assertEquals(m, 3, g.count("refresh_confirm"))
-        assertFalse(m, traces(g).any { it.startsWith("baseline quick which=1") })
+        assertTrue(m, traces(g).count { it.startsWith("read skystone=") } > 2)
     }
 
     @Test fun itemBoughtInRoundIsNotRecheckedAtTheOtherEnd() {
@@ -812,9 +812,9 @@ class ShopBotTest {
         val m = msg(g, bot)
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertEquals(m, 1, bot.stats.bought[FRIENDSHIP])
-        val scans = traces(g).filter { it.startsWith("scanAndBuy ") }
-        val bottomMs = scans[1].removePrefix("scanAndBuy ").substringBefore("ms").toLong()
-        assertTrue("$m scans=$scans", bottomMs < ShopBot.SOLD_RECHECK)
+        val bottom = g.logs.first { it.key == "trace" && it.args.first().startsWith("list at the bottom") }.wallMs
+        val refresh = g.logs.first { it.key == "trace" && it.args.first().startsWith("tap REFRESH_BTN") }.wallMs
+        assertTrue("$m ${refresh - bottom}", refresh - bottom < ShopBot.SOLD_RECHECK)
         assertFalse(m, "friendship_available_again" in g.diagTags)
     }
 
@@ -831,6 +831,17 @@ class ShopBotTest {
         assertEquals(null, bot.stats.status)
     }
 
+    @Test fun aBannerThatIsGoneIsNotBlamedForAnUnreadNumber() {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.topBarCovered = true
+        g.goldUnreadable = true
+        val clearAt = g.clock.t + 6_000
+        g.onGrab = { if (g.clock.t >= clearAt) g.topBarCovered = false }
+        runBot(g, Limits(maxRefreshes = 1))
+        val failed = traces(g).first { it.startsWith("read gold failed") }
+        assertTrue(failed, "looks, in (" in failed)
+    }
+
     @Test fun unreadableDigitsWithIconsDoNotWaitForBanner() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.goldUnreadable = true
@@ -838,8 +849,8 @@ class ShopBotTest {
         val m = msg(g, bot)
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         assertFalse(m, "wait_banner" in g.logKeys())
-        val read = traces(g).first { it.startsWith("readSteady timeout which=0 ") }
-        val ms = read.removePrefix("readSteady timeout which=0 ").substringBefore("ms").toLong()
+        val read = traces(g).first { it.startsWith("read gold failed after ") }
+        val ms = read.removePrefix("read gold failed after ").substringBefore(" ms").toLong()
         assertTrue("$m $read", ms < 4_000 + ShopBot.BANNER_EXTEND_MS / 2)
     }
 

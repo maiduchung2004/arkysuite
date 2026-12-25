@@ -1,6 +1,3 @@
-"""GameWindow.capture() (shared/steam_window.py): phần xử lý sau PrintWindow (cắt vùng game, bỏ kênh alpha, chặn khung
-đen, đổi về khung chuẩn) phải cho ra đúng từng điểm ảnh như cách cũ (view [..., :3] rồi resize), trên khung BGRA giả
-(không đụng cửa sổ game)."""
 from _common import report  # noqa: I001
 import steam_window  # noqa: E402
 
@@ -9,7 +6,6 @@ import numpy as np  # noqa: E402
 
 
 def old_capture(raw, rect, base_w, base_h):
-    """Cách xử lý cũ (trước khi đổi sang cvtColor), giữ lại để so sánh."""
     ox, oy, w, h, _, _ = rect
     img = raw[oy:oy + h, ox:ox + w, :3]
     if img.size == 0 or img.max() < 10:
@@ -29,7 +25,6 @@ def window(raw, rect):
 
 
 def rect_for(cw, ch):
-    """Vùng game 16:9 trong client cw x ch: gọi đúng GameWindow._content_rect với GetClientRect giả."""
     g = steam_window.GameWindow.__new__(steam_window.GameWindow)
     g.hwnd = 0
     real = steam_window.win32gui.GetClientRect

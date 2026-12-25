@@ -1,6 +1,3 @@
-"""Dừng an toàn (review 30/11): Dừng trước / trong popup refresh không tốn Skystone; dừng khi đang chờ server vẫn tính
-thao tác đã bấm Confirm; số đọc khi chưa biết số trước thao tác không thành mức dự kiến; đóng tool chờ đủ lâu; test ô
-giới hạn không tìm cửa sổ game thật."""
 import os
 import sys
 import time
@@ -13,13 +10,9 @@ IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
 
 
 def fake_bot(stop_when=None, adb=False):
-    """Bot không có game: popup refresh luôn mở được, ghi lại các điểm bấm. `stop_when`: 'before' (đã bấm Dừng từ
-    trước), 'popup' (bấm Dừng ngay khi popup mở), 'settle' (bấm Dừng trong lúc close_popup chờ nút Confirm đứng yên,
-    sau lần xét Dừng của refresh), 'tap_delay' (nhịp click ngẫu nhiên bật, click() thật bấm vào cửa sổ giả; bấm Dừng
-    trong lúc click() nghỉ TAP_DELAY ngay trước khi bấm Confirm, xem run()), 'confirm' (Dừng trong lúc chờ server sau
-    khi bấm Confirm), 'time' (Dừng sau hết giờ trong lúc chờ nút Confirm refresh đứng yên), 'time_buy' (hết giờ trong
-    lúc chờ nút Confirm mua đứng yên, chưa bấm), 'time_buy_after' (bấm Confirm mua thì hết giờ, popup đóng chậm hơn
-    ANSWER_WAIT)."""
+    """`stop_when`: 'before' (already stopped), 'popup' (as it opens), 'settle' (close_popup waiting for Confirm),
+    'tap_delay' (real click(), fake window: Stop in TAP_DELAY before Confirm), 'confirm' (server wait), 'time' /
+    'time_buy' (time up before Confirm is tapped), 'time_buy_after' (at buy Confirm; popup closes > ANSWER_WAIT)"""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.limits = e7bot.Limits()
     bot._number_errors_logged = set()
@@ -114,9 +107,6 @@ def fake_bot(stop_when=None, adb=False):
 
 
 class StopInTapDelay:
-    """Đặt vào chỗ module time của e7bot: người dùng bấm Dừng đúng lúc click() đang nghỉ TAP_DELAY trong khi popup
-    refresh đang mở (ngay trước khi bấm Confirm). Các hàm khác của time giữ nguyên."""
-
     def __init__(self, bot):
         self.bot = bot
 

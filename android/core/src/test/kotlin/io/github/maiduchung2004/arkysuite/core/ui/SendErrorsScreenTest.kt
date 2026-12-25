@@ -102,12 +102,12 @@ class SendErrorsScreenTest {
         val service = File(src, "OverlayService.kt").readText()
         val caught = service.substringAfter("} catch (e: Throwable) {\n                reason = StopReason.UNEXPECTED")
             .substringBefore("} finally {")
-        assertTrue(caught.indexOf("stackTraceToString()") in 0 until caught.indexOf("ErrorReports.report(this, tool, e)"))
+        assertTrue(caught.indexOf("log.trace { RunLogLines.stack(e) }") in 0 until caught.indexOf("ErrorReports.report(this, tool, e)"))
         for (tool in listOf("SECRET_SHOP", "IDLE_FORGE", "REPEAT_BATTLE")) {
             assertTrue("onError = { onBotError(Tool.$tool, io.log, it) }" in service, tool)
         }
         val fromBot = service.substringAfter("private fun onBotError(").substringBefore("\n    }\n")
-        assertTrue(fromBot.indexOf("stackTraceToString()") in
+        assertTrue(fromBot.indexOf("RunLogLines.stack(error)") in
             0 until fromBot.indexOf("if (tool != Tool.LABYRINTH) ErrorReports.report(this, tool, error)"))
     }
 }

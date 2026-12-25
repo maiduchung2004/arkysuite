@@ -1,12 +1,6 @@
-"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, đã thu về khung chuẩn BASE_W x BASE_H (arb.to_base).
-
-Mẫu nào có ảnh chụp gốc 960x540 (đúng khung chuẩn, không phải thu nhỏ) thì cắt 1:1 từ ảnh đó: chủ yếu
-calib/epic_seven_1.0.1053 (BlueStacks 13/12).
-Mỗi mẫu (trừ stage_icons, xem ghi chú) giữ đúng cỡ mẫu cũ và cắt ở chỗ mẫu cũ khớp nhất trên ảnh nguồn, nên tâm nút /
-dòng chữ suy ra từ mẫu (skip_point, tap_close_point) giữ đúng nghĩa.
-
-Chạy lại sau khi thêm / thay ảnh hiệu chỉnh:  python build_assets.py
-"""
+"""Cut 1:1 from native 960x540 captures where one exists; rerun after changing calib images. Each template
+(except stage_icons) keeps its old size and is cut where the old one matched best, so points derived from it
+(skip_point, tap_close_point) keep their meaning."""
 from __future__ import annotations
 
 import os
@@ -28,7 +22,6 @@ G = GAME_COMMON_CALIB + os.sep
 
 
 def native_frame(name):
-    """Path of a native capture `<state>_<size>.png`: the common calib for COMMON_STATES, else calib/NATIVE."""
     state = name.rsplit('_', 1)[0]
     return os.path.join(GAME_COMMON_CALIB if state in COMMON_STATES else os.path.join(CALIB, NATIVE), name)
 

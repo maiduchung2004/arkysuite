@@ -1,8 +1,3 @@
-"""Bot nhanh hơn trên giả lập (07/12). Giả lập không có cửa sổ để thu nhỏ / kéo ra ngoài màn hình, và một lần chụp
-(screencap ~0,2 giây) đã là quãng chờ, nên: chưa phải chờ chuột thật thì bấm luôn, không chụp trước; giữa hai lần chụp
-chỉ nghỉ phần còn thiếu (nap); không nghỉ SCROLL_SETTLE sau khi vuốt; không vuốt xác nhận khi đã chắc danh sách nằm ở
-tận cùng (sau refresh, sau lần vuốt của chính bot). Nhật ký ghi cách chụp / bấm đã chọn và lúc một cách hỏng giữa chừng.
-Game giả bằng ảnh trong calib/: không đụng tới giả lập hay adb thật."""
 import os
 import sys
 import time
@@ -17,8 +12,6 @@ PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 
 
 
 class CountingWindow(FakeWindow):
-    """Cửa sổ Steam giả (không có via_adb): ảnh calib/, đếm số lần chụp, mỗi lần chụp mất `delay` giây."""
-
     def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=0.017):
         super().__init__(top, bottom, start)
         self.delay, self.captures = delay, 0
@@ -30,7 +23,6 @@ class CountingWindow(FakeWindow):
 
 
 class FakeAdbWindow(CountingWindow):
-    """Game trong giả lập giả: via_adb = True như AdbGame, mỗi lần chụp mất CAPTURE giây như screencap."""
     via_adb = True
 
     def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=CAPTURE):
@@ -58,8 +50,6 @@ def popup_settle_frames():
 
 
 def check(name, fn):
-    """(tên, đạt?, chi tiết) của một kiểm tra; lỗi bất ngờ (vd. code cũ chưa có nap) -> không đạt, các kiểm tra sau vẫn
-    chạy."""
     try:
         ok, detail = fn()
     except Exception as e:
@@ -68,7 +58,6 @@ def check(name, fn):
 
 
 def ready_grabs():
-    """ready() ngay trước một lần bấm: giả lập chỉ chụp (và kiểm tra lại màn hình) khi đã phải chờ chuột thật."""
     adb, steam = FakeAdbWindow(), CountingWindow()
     for win in (adb, steam):
         make_bot(win).ready(lambda im: True)
@@ -90,7 +79,6 @@ def ready_grabs():
 
 
 def nap_secs(win, interval):
-    """Thời gian bot.nap(interval) ngay sau một lần chụp."""
     bot = make_bot(win)
     bot.grab()
     t0 = time.perf_counter()
@@ -99,7 +87,6 @@ def nap_secs(win, interval):
 
 
 def naps():
-    """nap(): giả lập trừ thời gian lần chụp vừa rồi (0,2 giây); cửa sổ Steam chụp lâu như vậy vẫn nghỉ đủ."""
     adb = [nap_secs(FakeAdbWindow(), s) for s in (0.05, 0.3)]
     steam = [nap_secs(CountingWindow(delay=CAPTURE), s) for s in (0.05, 0.3)]
     ok = adb[0] < 0.02 and 0.05 < adb[1] < 0.2 and steam[0] > 0.04 and steam[1] > 0.25
@@ -107,8 +94,6 @@ def naps():
 
 
 class SleepSpy:
-    """Đặt vào chỗ module time của e7bot: ghi lại mọi lần bot gọi time.sleep (các hàm khác của time giữ nguyên)."""
-
     def __init__(self):
         self.calls = []
 
@@ -121,8 +106,6 @@ class SleepSpy:
 
 
 def loops_no_sleep():
-    """Giả lập, mỗi lần chụp 0,1 giây (lâu hơn quãng nghỉ 0,04-0,05 giây của các vòng chờ): ở mọi vòng chờ giữa hai lần
-    chụp, bot không nghỉ thêm."""
     win = FakeAdbWindow(delay=0.1)
     for name in ('epic_seven_1.0.1053/shop_bottom_960x540.png', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', LOADING):
         win.frames[name] = load_frame(os.path.join(CALIB, name))
@@ -172,7 +155,6 @@ def loops_no_sleep():
 
 
 def prepared(result):
-    """prepare() giả của AdbGame: trả về bản sao `result`, hoặc ném `result` nếu là lỗi."""
     def prepare():
         if isinstance(result, Exception):
             raise result
@@ -181,8 +163,7 @@ def prepared(result):
 
 
 def run_until_shop(win):
-    """_run tới bước tìm màn hình shop rồi dừng ở đó (như bấm Dừng). Trả về (nhật ký [(dòng, loại)], đã tới bước
-    đó?)."""
+    """Returns (log [(line, kind)], whether it reached the shop-screen step)."""
     logs, reached = [], []
     bot = make_bot(win, logs)
 
@@ -195,8 +176,6 @@ def run_until_shop(win):
 
 
 def methods_log():
-    """Bắt đầu chạy trên giả lập: một dòng nhật ký nói cách chụp / bấm prepare() đã chọn. prepare() lỗi: không ghi, vẫn
-    chạy; cửa sổ Steam (không có prepare): không ghi gì, không gắn on_fallback."""
     head = e7bot.t('log_emu_methods', capture='|', ms='', touch='').split('|')[0]
     found = {}
     for name, result in (('picked', PICKED), ('empty', {}), ('error', RuntimeError('emu_capture failed'))):
@@ -216,9 +195,6 @@ def methods_log():
 
 
 def restore_before_prepare():
-    """Giả lập chụp qua cửa sổ (MEmu) mà cửa sổ đang thu nhỏ lúc bấm Bắt đầu: bot mở lại cửa sổ (auto_restore, ghi nhật ký
-    như bản Steam) rồi mới chọn cách chụp (prepare); tắt auto_restore thì không mở, prepare vẫn chạy (bot chờ người dùng ở
-    lần chụp đầu)."""
     out = {}
     for auto in (True, False):
         win = FakeAdbWindow()
@@ -242,7 +218,6 @@ def restore_before_prepare():
 
 
 def fallback_log():
-    """Cách chụp / bấm nhanh hỏng giữa chừng (AdbGame gọi on_fallback): một dòng cảnh báo trong nhật ký."""
     win = FakeAdbWindow()
     win.prepare, win.on_fallback = prepared(PICKED), None
     logs, _ = run_until_shop(win)
@@ -257,8 +232,6 @@ def fallback_log():
 
 
 def scroll_settle():
-    """Cuộn danh sách: cửa sổ Steam nghỉ SCROLL_SETTLE sau lần cuộn; giả lập thì không (lệnh vuốt trả về khi đã nhấc
-    ngón tay)."""
     slept = {}
     for name, win in (('adb', FakeAdbWindow()), ('steam', CountingWindow())):
         bot = make_bot(win)
@@ -268,9 +241,7 @@ def scroll_settle():
 
 
 def recording(win):
-    """Ghi lại mọi lần cuộn / kéo của bot vào win.events; game giả vẫn cuộn như cũ (kéo cũng đưa danh sách tới tận
-    cùng). Vị trí 'false_top': danh sách lệch đúng một dòng (dòng 2 ở chỗ dòng 1), ảnh y như đầu danh sách; vuốt lên thì
-    tới đầu thật."""
+    """'false_top': list off by exactly one row, looks identical to the top; swiping up reaches the real top."""
     win.events, win.cursor = [], None
     win.frames['false_top'] = win.frames['top']
     win.cursor_on_game = lambda: win.cursor
@@ -288,12 +259,9 @@ def recording(win):
 
 
 def run_cycles(win, mouse=(), scan=None):
-    """_run trên game giả `win` (đã qua recording) tới lần refresh thứ hai thì dừng (như bấm Dừng). Không bấm gì vào
-    game: popup và kết quả refresh là giả, refresh xong game đưa danh sách mới về đầu; `mouse`: các vị trí chuột thật
-    trên game (None: ngoài game) trong lúc chờ kết quả refresh. on_arrive không quét / mua thật, chỉ ghi lại vị trí thật
-    của danh sách; `scan(win)` (nếu có) gọi ở mỗi lần quét, trả về True nếu đã cuộn danh sách đi (như người dùng cuộn
-    trong lúc bot mua): on_arrive trả về ảnh mới nhất. Trả về (các vòng quét [[sự kiện]], bot); sự kiện: ('wheel', x, y,
-    nấc) / ('drag', x, y0, y1) / ('sleep', giây) / ('arrive', vị trí)."""
+    """mouse: real pointer positions over the game during the refresh wait (None: outside). scan(win) returns True
+    if it scrolled. Returns (scan rounds [[events]], bot); events: ('wheel', x, y, notches) /
+    ('drag', x, y0, y1) / ('sleep', seconds) / ('arrive', position)."""
     bot = make_bot(win)
     events, cuts = win.events, []
     bot.sleep = lambda secs: events.append(('sleep', secs))
@@ -330,7 +298,7 @@ def run_cycles(win, mouse=(), scan=None):
 
 
 def moves(events):
-    """Gọn lại: ('swipe', phía danh sách chạy tới) / ('arrive', vị trí thật) / ('click', điểm)."""
+    """Returns ('swipe', side the list moves to) / ('arrive', real position) / ('click', point)."""
     out = []
     for e in events:
         if e[0] == 'wheel':
@@ -354,8 +322,8 @@ def refresh_baseline_frame():
 
 
 def adb_cycle(which, want=FULL_CYCLE, start='top', mouse=(), scan=None, hwnd=None):
-    """Giả lập: vòng quét thứ `which` (0: lúc bắt đầu chạy, 1: ngay sau refresh) đúng `want`? `hwnd`: cửa sổ giả lập
-    (0: chưa tìm ra, bot không thấy chuột thật; None: không đặt)."""
+    """which: 0 = at run start, 1 = right after refresh. hwnd: emulator window (0: not found yet, bot cannot see the
+    real mouse; None: not set)."""
     win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
     if hwnd is not None:
         win.hwnd = hwnd
@@ -365,39 +333,28 @@ def adb_cycle(which, want=FULL_CYCLE, start='top', mouse=(), scan=None, hwnd=Non
 
 
 def after_refresh():
-    """Giả lập, ngay sau refresh (game đưa danh sách mới về đầu): quét nửa trên luôn, cả vòng chỉ vuốt một lần
-    (xuống)."""
     return adb_cycle(1, [('arrive', 'top'), ('swipe', 'bottom'), ('arrive', 'bottom')])
 
 
 def run_start():
-    """Giả lập, lúc bắt đầu chạy (chưa biết danh sách nằm ở đâu, dù trông như đang ở đầu): vuốt lên rồi mới quét nửa
-    trên, vuốt xuống rồi quét nửa dưới, không vuốt xác nhận."""
     return adb_cycle(0)
 
 
 def false_top():
-    """Giả lập, lúc bắt đầu chạy danh sách lệch đúng một dòng (list_position báo 'top'): không tin, vẫn vuốt lên rồi mới
-    quét (không bỏ sót dòng 1)."""
     return adb_cycle(0, start='false_top')
 
 
 def mouse_after_refresh():
-    """Giả lập: trong lúc chờ kết quả refresh, chuột thật lướt qua game (người dùng có thể đã cuộn): vuốt lên lại."""
     return adb_cycle(1, mouse=[(500, 400), (530, 420), None])
 
 
 def unwatched_after_refresh():
-    """Giả lập chưa tìm ra cửa sổ (hwnd 0): bot không thấy chuột thật nên không biết người dùng có cuộn lúc chờ kết quả
-    refresh không -> vẫn vuốt lên rồi mới quét. Đã có cửa sổ thì như after_refresh (không vuốt lên)."""
     blind, blind_detail = adb_cycle(1, hwnd=0)
     seen, seen_detail = adb_cycle(1, [('arrive', 'top'), ('swipe', 'bottom'), ('arrive', 'bottom')], hwnd=0x1234)
     return blind and seen, f'hwnd 0: {blind_detail} | hwnd 0x1234: {seen_detail}'
 
 
 def moved_while_buying():
-    """Giả lập, ngay sau refresh: trong lúc bot mua ở nửa trên, danh sách bị cuộn xuống (người dùng cuộn) -> vuốt lên
-    lại rồi quét lại nửa trên (không bỏ sót dòng), xong mới xuống nửa dưới."""
     tops = []
 
     def scroll_away(win):
@@ -413,9 +370,6 @@ def moved_while_buying():
 
 
 def mouse_while_swiping():
-    """Giả lập: chuột thật chốc chốc lại di chuyển trên game (lần chụp nào cũng thấy chuột ở chỗ khác, nhưng lúc bot
-    vuốt thì chuột vừa đứng yên đủ lâu) -> tin lần vuốt của chính bot, quét luôn; không vuốt mãi tới khi báo lỗi không
-    cuộn được. Cả hai phía."""
     out = []
     for to_top, start in ((True, 'bottom'), (False, 'top')):
         win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
@@ -436,8 +390,6 @@ def mouse_while_swiping():
 
 
 def steam_cycles():
-    """Cửa sổ Steam: vẫn cuộn xác nhận như trước, lúc bắt đầu chạy cũng như sau refresh (cùng các lệnh cuộn, cùng lúc
-    nghỉ SCROLL_SETTLE)."""
     cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')))
     x, y = e7bot.LIST_POINT
     s = ('sleep', e7bot.SCROLL_SETTLE)
@@ -449,8 +401,6 @@ def steam_cycles():
 
 
 def scan_once_swipes():
-    """Quét thử trên giả lập (không refresh, chưa biết danh sách nằm ở đâu): vuốt lên một lần, xuống một lần, vẫn chụp
-    đủ hai nửa."""
     logs = temp_logs()
     win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
     e7bot.scan_once(win)

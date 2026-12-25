@@ -1,10 +1,5 @@
-"""Ghép các lần đọc màn hình (vision.DraftVision.read) thành một trận draft.
-
-Thứ tự pick của World Arena: 1-2-2-2-2-1 (bên pick trước đi lượt 1, 3, 5). Vị trí thẻ cho biết lượt, nên chỉ cần biết
-bên nào pick trước là ra số thứ tự pick 1-10. Thẻ thứ 3 mỗi bên không thể bị ban.
-
-Đồng hồ của lượt (time_left) tính từ lúc lượt bắt đầu, không đọc chữ số trên màn hình.
-"""
+"""World Arena pick order is 1-2-2-2-2-1 and each side's third card cannot be banned.
+The turn clock (time_left) counts from the start of the turn; on-screen digits are not read."""
 import math
 from collections import Counter
 
@@ -29,7 +24,6 @@ def other(side):
 
 
 def first_picker(turn, n_me, n_opp):
-    """Bên pick trước suy từ lượt đang đi và số thẻ đã chốt; None nếu cả hai khả năng đều hợp lý."""
     ok = []
     for first in SIDES:
         n = {'first': n_me if first == 'me' else n_opp, 'second': n_opp if first == 'me' else n_me}
@@ -45,9 +39,8 @@ def first_picker(turn, n_me, n_opp):
 
 
 class Turn:
-    """Một lượt của trận: chữ trên đồng hồ của game (stage), lúc bắt đầu (start; None khi không chắc) và số thẻ bên đang đi đã có
-    lúc đó. seen, waiting: lần cuối đọc được chữ này và waiting_cards lúc đó. called, lit, warned: giao diện đã báo tới lượt, đã
-    sáng viền bảng gợi ý, đã báo sắp hết giờ."""
+    """stage: text on the game clock; start: None when unsure; seen, waiting: last time this text was read and
+    waiting_cards then; called, lit, warned: UI already announced the turn, lit the panel, warned of time."""
 
     def __init__(self, stage, start, cards):
         self.stage, self.start, self.cards = stage, start, cards
@@ -56,8 +49,8 @@ class Turn:
 
 
 class Draft:
-    """label_first: bên pick trước theo nhãn trước trận, dùng tới khi các lượt cho biết. rank: hạng đối thủ đọc được (screens.RANKS).
-    upcoming: bàn trống của trận sắp draft, chưa phải một trận."""
+    """label_first: first picker per the pre-match label, used until the turns tell.
+    upcoming: empty board of the coming draft, not yet a match."""
 
     def __init__(self, t):
         self.start = self.last = t
@@ -106,11 +99,9 @@ class Draft:
         return {'me': got[:2], 'opp': got[2:]}
 
     def correct(self, key, value):
-        """Sửa tay một ô; value None = bỏ sửa và để máy đọc lại.
-
-        key: ('pick', bên, thẻ) | ('preban', bên, 0-1) | ('banned', bên) | ('not_banned', bên, thẻ) | 'first_pick'.
-        ('not_banned', bên, thẻ) = True: thẻ này không bị ban; máy không đánh dấu lại nó, nhưng vẫn nhận ra nếu thẻ khác bị ban.
-        """
+        """value None removes the manual fix. key: ('pick', side, card) | ('preban', side, 0-1) | ('banned', side)
+        | ('not_banned', side, card) | 'first_pick'. ('not_banned', ...) = True stops the machine marking that card
+        again, but it still detects a ban on another card."""
         if value is None:
             self.fixed.pop(key, None)
         else:
@@ -131,26 +122,23 @@ class Draft:
             self.correct(('banned', key[1]), None)
 
     def guess(self, key, cell):
-        """Ghi lại tướng giống nhất của một lần đọc chưa chắc. Ô trống cũng ra một tướng giống nhất, nhưng gain của nó gần 0."""
+        """An empty slot also yields a closest hero, but its gain is near 0."""
         if cell.get('guess') and cell['score'] >= GUESS_SCORE and cell['gain'] >= GUESS_GAIN:
             self._guesses.setdefault(key, Counter())[cell['guess']] += cell['score']
 
     def guesses(self, key):
-        """Các tướng máy đoán cho ô `key` lúc chưa đọc chắc được, sát nhất ở trước."""
         return [hero for hero, _ in self._guesses.get(key, Counter()).most_common(3)]
 
     def count(self, side):
         return sum(h is not None for h in self.picks[side])
 
     def reached(self, side):
-        """Số thẻ tính tới thẻ cuối cùng đã đọc được của một bên, kể cả thẻ chưa đọc được nằm trước nó."""
         return max((i + 1 for i, h in enumerate(self.picks[side]) if h), default=0)
 
     def complete(self):
         return all(self.count(s) == 5 and self.banned[s] is not None for s in SIDES) and self.first_pick is not None
 
     def pick_no(self, side, i):
-        """Số thứ tự pick 1-10 của thẻ i, None nếu chưa biết bên nào pick trước."""
         if self.first_pick is None:
             return None
         return PICK_NO['first' if side == self.first_pick else 'second'][i]
@@ -166,11 +154,13 @@ class Draft:
                 'order': [order[n] for n in sorted(order)],
                 'banned': {s: self.picks[s][i] if (i := self.banned[s]) is not None else None for s in SIDES},
                 'corrected': sorted(k if isinstance(k, str) else '.'.join(map(str, k)) for k in self.fixed),
+                'read': {'first_pick': self.read_first_pick, 'prebans': self.read_prebans, 'picks': self.seen,
+                         'banned': self.seen_banned},
                 'complete': self.complete()}
 
 
 def turn_cards(d):
-    """(bên, các thẻ 0-4) phải pick trong lượt đang đi; None khi không ở lượt pick hoặc bàn đọc được không khớp với lượt nào."""
+    """Returns (side, cards 0-4) to pick this turn; None outside a pick turn or when the board fits no turn."""
     side = {'my_turn': 'me', 'opp_turn': 'opp'}.get(d.turn and d.turn.stage)
     if side is None or d.first_pick is None:
         return None
@@ -184,9 +174,8 @@ def turn_cards(d):
 
 
 def time_left(d, now):
-    """Số giây đồng hồ của game đang chỉ cho lượt này (TURN_TIME cho mỗi thẻ phải pick, cho ban cuối và cho xếp đội hình); None khi
-    không chắc: chưa thấy lúc lượt bắt đầu, không rõ là lượt nào, hoặc quá CLOCK_GAP giây chưa đọc lại được màn hình. now: cùng gốc
-    thời gian với Tracker.update."""
+    """now: same time base as Tracker.update. None when unsure: turn start unseen, turn unknown, or the screen
+    unread for more than CLOCK_GAP seconds."""
     turn = d.turn
     if turn is None or turn.start is None or now - d.last > CLOCK_GAP:
         return None
@@ -201,7 +190,6 @@ def time_left(d, now):
 
 
 def time_low(d, left):
-    """Lượt của mình sắp hết giờ mà chưa pick đủ. left: time_left(d, now)."""
     if left is None or left > LOW_TIME or d.turn.stage != 'my_turn':
         return False
     side, cards = turn_cards(d)
@@ -209,23 +197,23 @@ def time_low(d, left):
 
 
 def waiting_cards(d, stage):
-    """Số thẻ của bên đang chờ trong lượt `stage`; giữa hai lượt của cùng một bên thì số này phải tăng. None khi không phải lượt
-    pick: mỗi trận chỉ có một lần ban cuối và một lần xếp đội hình."""
+    """Must increase between two turns of the same side. None outside pick turns: final ban and formation happen
+    once per match."""
     side = {'my_turn': 'opp', 'opp_turn': 'me'}.get(stage)
     return side and d.reached(side)
 
 
 def same_turn(old, new):
-    """Hai Draft của cùng một trận (same_match) đang ở cùng một lượt: bên đang chờ chưa pick thêm thẻ nào."""
+    """Both Drafts must be of the same match (same_match)."""
     if not (old.turn and new.turn and old.turn.stage == new.turn.stage):
         return False
     return waiting_cards(old, old.turn.stage) == waiting_cards(new, new.turn.stage)
 
 
 def same_match(old, new):
-    """`new` có phải cùng một trận với `old` không (mất hình quá END_AFTER giữa trận thì Tracker mở Draft mới): True, False, hoặc
-    None khi chưa đọc đủ để biết. Hai pre-ban của mình thường giống nhau ở mọi trận nên không đủ để kết luận là cùng trận. Ô sửa
-    tay không đem so. RESUME_WITHIN: từ pick đầu tới hết màn xếp đội hình không dài hơn thế."""
+    """Returns True, False or None (not enough read yet). Own two pre-bans are usually identical across matches,
+    so they are not enough proof; hand-corrected cells are not compared.
+    RESUME_WITHIN: first pick to end of formation never takes longer."""
     if new.start - old.last > RESUME_WITHIN or (all(old.count(s) == 5 for s in SIDES) and new.stage in ('my_turn', 'opp_turn')):
         return False
     prebans = [a == b if a and b else None for a, b in zip(old.read_prebans, new.read_prebans)]
@@ -240,10 +228,8 @@ def same_match(old, new):
 
 
 class Tracker:
-    """update(t, reading) sau mỗi lần đọc; trả về danh sách sự kiện [(tên, dữ liệu)].
-
-    `known` là các tướng đã nhận, đưa vào lần đọc kế tiếp: vision.read(img, tracker.known).
-    """
+    """update(t, reading) returns events [(name, data)].
+    Pass `known` (heroes already recognised) into the next read: vision.read(img, tracker.known)."""
 
     def __init__(self):
         self.draft = None
@@ -312,8 +298,8 @@ class Tracker:
 
     @staticmethod
     def _next_turn(d, stage, start, first_read):
-        """Chữ trên đồng hồ vừa đổi, lần đầu đọc thấy lúc first_read. Chữ này vừa mất chưa quá MISREAD giây mà bên đang chờ chưa pick
-        thêm thẻ nào thì vẫn là lượt cũ: các lần đọc ở giữa là đọc nhầm."""
+        """If this text disappeared at most MISREAD seconds ago and the waiting side added no card, it is still the
+        old turn: the reads in between were misreads."""
         if d.turn:
             d._turns[d.turn.stage] = d.turn
         d.turn = last = d._turns.get(stage)
@@ -325,7 +311,7 @@ class Tracker:
         return self.draft.picks if self.draft else None
 
     def _restarted(self, d, reading):
-        """Pre-ban khác hẳn trận đang theo dõi thì là trận mới. Không dựa vào thẻ trống: bảng lọc tướng che cả 10 thẻ."""
+        """Do not rely on empty cards here: the hero filter panel covers all 10 cards."""
         differ = sum(p['hero'] is not None and k is not None and p['hero'] != k
                      for p, k in zip(reading['prebans'] or (), d.read_prebans))
         self._changed = self._changed + 1 if differ >= 2 else 0
@@ -333,7 +319,6 @@ class Tracker:
 
     @staticmethod
     def _opp_settling(d, stage):
-        """Đang từ lượt đối thủ chuyển sang lượt mình hoặc lúc ban, nhưng thẻ đối thủ vừa chọn chưa kịp chốt."""
         if d.stage != 'opp_turn':
             return False
         return (stage == 'my_turn' and d.count('opp') <= d.count('me')) or (stage == 'ban' and d.count('opp') < 5)

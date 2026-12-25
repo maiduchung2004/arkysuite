@@ -6,6 +6,7 @@
     <color name="arky_bar">#FFEAE6F8</color>
     <color name="arky_card">#FFFFFFFF</color>
     <color name="arky_border">#FFCBC5E3</color>
+    <color name="arky_field">#FF8C84AC</color>
     <color name="arky_fg">#FF1C1640</color>
     <color name="arky_muted">#FF615B84</color>
     <color name="arky_primary">#FF5B3DBF</color>
@@ -20,6 +21,7 @@
     <color name="dark_bar">#FF291C38</color>
     <color name="dark_card">#FF312243</color>
     <color name="dark_border">#FF6B5584</color>
+    <color name="dark_field">#FF866EA2</color>
     <color name="dark_fg">#FFF0F0FC</color>
     <color name="dark_muted">#FFB5A7C1</color>
     <color name="dark_primary">#FFB7A3F7</color>

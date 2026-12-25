@@ -1,10 +1,7 @@
-"""Chạy vòng lặp của RepeatBot trên cửa sổ game giả (phát lại ảnh ghi 25/11), không đụng tới game thật.
-
-python tests/test_loop.py
-"""
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 
@@ -71,7 +68,7 @@ BUTTONS = {
 
 
 class FakeWindow:
-    """energy: số trận còn đủ Energy (hết thì bấm Start / Try again hiện popup Purchase Energy)."""
+    """`energy`: battles left before Start / Try again shows the Purchase Energy popup."""
 
     def __init__(self, start='ready', energy=99, flicker=False, result_dead=0.0, popups=0, animated=False,
                  quick=False, friend=False, conn_taps=0, conn_spin=1.0, minimize=0.0, lose_at=0, story=False):
@@ -512,12 +509,14 @@ def main():
     good = 2 <= len(jpgs) <= arb.RECENT_FRAMES and said and jpgs == sorted(jpgs)
     print('OK  ' if good else 'FAIL', 'lỗi -> lưu ảnh trước lỗi:', f'{len(jpgs)} ảnh, nhật ký có thư mục: {said}')
     ok &= good
-    raw_logs = []
     win.last_raw = arb.np.zeros((1080, 1920, 3), arb.np.uint8)
-    diag_bot = RepeatBot(win, Settings(runs=1), on_log=lambda m, _l: raw_logs.append(m))
+    diag_bot = RepeatBot(win, Settings(runs=1), on_log=lambda m, _l: None)
+    diag_bot.logfile = os.path.join(arb.LOGS, 'diag.log')
     p = diag_bot.save_debug(arb.np.zeros((arb.BASE_H, arb.BASE_W, 3), arb.np.uint8), 'unknown_screen')
-    diag_ok = os.path.isfile(p[:-4] + '_raw.png') and any(
-        '[diag] unknown_screen frame=960x540 raw=1920x1080' in m for m in raw_logs)
+    with open(diag_bot.logfile, encoding='utf-8') as f:
+        raw_logs = f.read().splitlines()
+    diag_ok = os.path.isfile(p[:-4] + '_raw.png') and len(raw_logs) == 1 and re.search(
+        r'\[TRACE\] \[diag\] unknown_screen frame=960x540 raw=1920x1080( \w+=-?\d\.\d\d/b\d\.\d\d){5}', raw_logs[0]) is not None
     print('OK  ' if diag_ok else 'FAIL', 'save_debug ghi [diag] và *_raw.png:', raw_logs[-1:])
     ok &= diag_ok
     win = FakeWindow()

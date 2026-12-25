@@ -1,5 +1,3 @@
-"""Nhận ra danh sách mới sau refresh (lỗi 15/11: hai danh sách liên tiếp giống nhau nhiều dòng -> so trung bình cả cột
-chỉ chênh dưới 5 -> tool tưởng chưa đổi, chờ hết 12 giây rồi báo "không xác nhận được refresh")."""
 import os
 import sys
 

@@ -1,13 +1,6 @@
-"""Dựng âm báo của các tool (WAV mono 16 bit 44,1 kHz), cùng một tiếng gõ chuông nhỏ (mallet) nên nghe như một bộ:
-- assets/done.wav: chạy xong (Secret Shop, Auto Repeat Battle, Draft Helper cập nhật dữ liệu xong): ba nốt đi lên C6-E6-G6;
-- assets/error.wav: dừng vì lỗi, cần xem lại: hai nốt đi xuống quãng ba thứ A5-F#5, chậm hơn, ấm hơn, không như còi báo động;
-- draft-helper/assets/turn.wav: tới lượt mình pick: hai nốt đi lên quãng năm G5-D6;
-- draft-helper/assets/ban.wav: tới lúc ban: hai tiếng gõ cùng một nốt D6, nhanh;
-- draft-helper/assets/low_time.wav: lượt mình sắp hết giờ: ba nốt đều nhau, xuống rồi về lại (B5-F#5-B5), nhỏ và mềm hơn;
-- assets/attention.wav: tool đang chờ người dùng (vd. chưa thấy cửa sổ game), không phải lỗi: một nốt E6 ngân, nhỏ hơn.
-Sáu âm khác nhau ở hướng đi (lên ba nốt / xuống / lên hai nốt / đứng yên / xuống rồi lên / một nốt), nhịp và âm vực, để nghe là biết mà không cần nhìn.
-Theo hướng dẫn âm thanh của Windows (learn.microsoft.com/windows/win32/uxguide/vis-sound): dưới 1 giây, 600 Hz - 2 kHz, vào
-và tắt mềm, nhỏ vừa (đỉnh khoảng -12 dBFS, cỡ âm của Windows). Chạy: python make_sounds.py"""
+"""Windows sound guidance (learn.microsoft.com/windows/win32/uxguide/vis-sound): under 1 s, 600 Hz - 2 kHz,
+soft attack and release, peak about -12 dBFS. Each sound must differ by ear (direction, rhythm, register).
+Run: python make_sounds.py"""
 import os
 import wave
 

@@ -1,13 +1,6 @@
-"""Follow guide routes of Auto Labyrinth (pure logic: no game, no image).
-
-A route is the ordered list of the junctions where the game's Auto stops. Each step is recognised by the exact set of
-direction buttons it shows, and says which button to tap. The tool never reads the map grid for these routes.
-
-- The step moves on only after the tapped direction really moved the team (the bot calls advance()).
-- The same set shown again (after a battle, a camp or the talk) is still the same step.
-- Any other set stops the run (RouteUnexpected); there is no fallback to normal exploring.
-- After the last step the route expects the boss battle, its story and then the Clear Portal room.
-"""
+"""Pure logic: no game, no image. A junction is matched by its exact set of direction buttons; the step advances
+only after the team moved (advance()), so the same set shown again is the same step.
+Any other set stops the run (RouteUnexpected): never fall back to normal exploring."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,8 +37,6 @@ ROUTES = {('tirel', 1): TIREL_AREA1}
 
 
 class RouteUnexpected(Exception):
-    """The junction shows a set of buttons the route does not expect here."""
-
     def __init__(self, ways, expected=None):
         self.ways = frozenset(ways)
         self.expected = expected
@@ -53,13 +44,10 @@ class RouteUnexpected(Exception):
 
 
 def dirs_text(ways):
-    """'NEWS'-ordered text of a set of directions ('-' when empty)."""
     return ''.join(d for d in DIRECTIONS if d in ways) or '-'
 
 
 class RouteTracker:
-    """Where the team is on a route. index = the step the next junction must match."""
-
     def __init__(self, steps=TIREL_AREA1):
         self.steps = tuple(steps)
         self.index = 0
@@ -71,7 +59,6 @@ class RouteTracker:
 
     @property
     def done(self):
-        """Every junction is behind: the boss, its story and the Clear Portal room come next."""
         return self.index >= len(self.steps)
 
     @property
@@ -79,7 +66,6 @@ class RouteTracker:
         return None if self.done else self.steps[self.index]
 
     def check(self, ways):
-        """The Step for a stable set of buttons, or RouteUnexpected. The same set again is the same step."""
         ways = frozenset(ways)
         step = self.step
         if step is None or ways != step.ways:
@@ -87,7 +73,6 @@ class RouteTracker:
         return step
 
     def wants_talk(self, bubble_seen):
-        """True if the bot should tap the NPC bubble now (talk step, bubble showing, tries left)."""
         step = self.step
         return bool(step and step.talk and bubble_seen and self.talk_tries < TALK_TRIES)
 
@@ -95,7 +80,6 @@ class RouteTracker:
         self.talk_tries += 1
 
     def advance(self):
-        """The tapped direction moved the team: the next junction must match the next step."""
         if self.done:
             raise RouteUnexpected(frozenset())
         self.index += 1

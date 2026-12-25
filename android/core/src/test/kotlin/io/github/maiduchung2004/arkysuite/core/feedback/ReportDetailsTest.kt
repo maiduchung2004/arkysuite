@@ -1,8 +1,11 @@
 package io.github.maiduchung2004.arkysuite.core.feedback
 
+import io.github.maiduchung2004.arkysuite.core.text.Level
+import io.github.maiduchung2004.arkysuite.core.text.RunLogLines
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -48,6 +51,22 @@ class ReportDetailsTest {
             """.trimIndent(),
             words.of(facts(runs("20261223_190000" to "stop_user", "20261223_180000" to "err_not_shop"), log)),
         )
+    }
+
+    @Test fun theFirstLineAndTheOneLineStackAreRead() {
+        val first = RunLogLines.first("1.8.0", "18, release", "Secret Shop",
+            "Xiaomi 23117RK66C, Android 16 (SDK 36), display 2400x1080 rot 1 mode 1080x2400 dpi 420", "+07:00", "vi", "targets=COVENANT+MYSTIC, delay=false")
+        val log = RunLogFacts.of(sequenceOf(
+            RunLogLines.line("19:00:00.000", Level.INFO, first),
+            RunLogLines.line("19:00:00.100", Level.TRACE, "capture 2400x1080 display 2400x1080 rot 1"),
+            RunLogLines.line("19:00:09.000", Level.TRACE, RunLogLines.stack(java.io.IOException("/data/user/0/app/files/x.bin: ENOSPC"))),
+            RunLogLines.line("19:00:09.100", Level.TRACE, "end: result=failed code=err_unexpected"),
+        ))
+        assertEquals(RunLogFacts(
+            version = "1.8.0", utcOffset = "+07:00",
+            screen = "capture 2400x1080, display 2400x1080, rotation 1, panel 1080x2400, 420 dpi",
+            settings = "targets=COVENANT+MYSTIC, delay=false", systemError = "IOException: x.bin: ENOSPC",
+        ), log)
     }
 
     @Test fun logsOfOlderVersionsAreRead() {
@@ -126,6 +145,21 @@ class ReportDetailsTest {
         assertEquals("Accessibility: on in settings unknown, service connected yes", words.accessibility(null, true, 0, null))
         assertEquals("Battery optimisation exempt: yes", words.battery(true))
         assertEquals("Battery optimisation exempt: unknown", words.battery(null))
+    }
+
+    @Test fun aFailedStartIsOneDatedLineThatSurvivesSaving() {
+        val error = SecurityException("/data/user/0/app/x.bin\nneeds | a token " + "z".repeat(500))
+        val saved = StartFailure.fromText(StartFailure.of(ms("20261223_180110"), "capture start", error).toText())
+        val line = words.startFailure(requireNotNull(saved))
+        val start = "Last start failure: 2026-12-23 18:01:10 · capture start · "
+        assertTrue(line.startsWith(start + "SecurityException: x.bin < needs | a token zz"), line)
+        assertEquals(300, line.removePrefix(start).length)
+        assertEquals("SecurityException", StartFailure.of(0, "add panel", SecurityException()).error)
+        for (damaged in listOf(null, "", "x|add panel|A", "1|add panel")) assertNull(StartFailure.fromText(damaged))
+    }
+
+    @Test fun theGameLineHasPackageAndVersion() {
+        assertEquals("Game: com.stove.epic7.google 1.0.900", words.game("com.stove.epic7.google", "1.0.900"))
     }
 
     @Test fun utcOffsetAlwaysHasHoursAndMinutes() {

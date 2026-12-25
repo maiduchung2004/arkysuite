@@ -1,10 +1,6 @@
-"""Phần chung của các bài test Auto Labyrinth. Nhập module này TRƯỚC app / laby:
-
-- dữ liệu tạm: ARKYSUITE_DATA (settings.json, logs/, captures/) và %LOCALAPPDATA% nằm trong một thư mục tạm, tự xoá khi
-  thoát (atexit), không lẫn vào dữ liệu thật của người dùng;
-- chặn adb thật TRƯỚC khi nhập laby (laby / app nhập thẳng tên từ adb_game: `from adb_game import ...`): adb_open,
-  listening_pids, port_open, detect_emulators; không bật ADB của BlueStacks, không mở lại cửa sổ giả lập;
-- không bao giờ tìm cửa sổ game thật (GameWindow.find luôn False; REAL_FIND giữ hàm thật cho bài test có giả Win32)."""
+"""Import BEFORE app / laby: data and %LOCALAPPDATA% go to a temp folder, and real adb (adb_open, listening_pids,
+port_open, detect_emulators) is patched first because laby imports those names directly.
+GameWindow.find is always False; REAL_FIND keeps the real one for tests that fake Win32."""
 import atexit
 import os
 import shutil

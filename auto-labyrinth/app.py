@@ -1,6 +1,3 @@
-"""Giao diện Auto Labyrinth: cùng kiểu với Auto Repeat Battle / Secret Shop (ui_style.py: nút, công tắc, khung bo góc vẽ
-lúc chạy; nền Sáng / Tối; cỡ / ghim cửa sổ game; nhịp / vị trí click ngẫu nhiên; thanh theo dõi thu nhỏ; âm báo; lịch
-sử)."""
 from __future__ import annotations
 
 import ctypes
@@ -32,14 +29,16 @@ import i18n
 import laby
 import report
 import run_records
+from run_log import LogView
 from usage_stats import record as record_usage
 from i18n import t
 from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
                   Recorder, Settings, read_history)
-from laby_ui_style import (ADV_FIELD_W, BTN_GAP, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
+from laby_ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
                            CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
                            flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch)
-from ui_style import COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, color_dropdown, theme_transition
+from ui_style import (COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, MARGIN, PANE_PAD, TILE_PAD, attention, color_dropdown,
+                      show_help, theme_transition)
 
 APP_TITLE = 'Auto Labyrinth'
 FONT = 'Segoe UI'
@@ -60,12 +59,10 @@ def duration(seconds):
 
 
 def needs_resize(cw, ch):
-    """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn MIN_SHARP_W."""
     return ch <= 0 or cw < MIN_SHARP_W or abs(cw / ch - 16 / 9) > 0.01
 
 
 def emu_window_class():
-    """Lớp điều khiển giả lập của bot (laby.EmuWindow); laby chưa có thì dùng lớp chung để giao diện vẫn mở được."""
     return getattr(laby, 'EmuWindow', BaseEmuWindow)
 
 
@@ -101,6 +98,7 @@ class App:
         self._lockable = []
         self._hints = []
         self._pinned = set()
+        self._called = False
         self.bot = None
         self.rec = None
         self.state = 'idle'
@@ -121,10 +119,11 @@ class App:
         self.style.theme_use('clam')
         self.skin.apply(PALETTES[self.cfg.theme])
 
-        main = ttk.Frame(root, padding=(14, 10, 14, 12))
+        px = self.skin.px
+        main = ttk.Frame(root, padding=self.skin.pad(MARGIN))
         main.pack(fill='both', expand=True)
         header = ttk.Frame(main)
-        header.pack(fill='x', pady=(0, 8))
+        header.pack(fill='x', pady=(0, px(8)))
         self.status_label = ttk.Label(header, text='', style='muted.Pill.TLabel')
         self.status_label.pack(side='left')
         self.build_toolbar(header)
@@ -163,9 +162,9 @@ class App:
 
         head, sec = self.section(left, 'sec_explore')
         self.help_button(head, 'title_explore_help', 'msg_explore_help')
-        self._tr(ttk.Label(head, style='Wip.TLabel'), 'wip_label').pack(side='left', padx=(8, 0))
+        self._tr(ttk.Label(head, style='Wip.TLabel'), 'wip_label').pack(side='left', padx=(px(8), 0))
         self._tr(ttk.Label(sec, style='Card.TLabel', wraplength=self.skin.px(255), justify='left'),
-                 'route_scope').pack(anchor='w', pady=(0, 4))
+                 'route_scope').pack(anchor='w', pady=(0, px(4)))
         grid = ttk.Frame(sec, style='CardInner.TFrame')
         grid.pack(fill='x')
         self.timeout_var, self.timeout_entry = self.number_row(grid, 'lbl_timeout',
@@ -173,9 +172,7 @@ class App:
         self.build_camp_row(grid)
 
         head, sec = self.section(left, 'sec_options')
-        self.tap_help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root),
-                                        i18n.get_language)
-        self.tap_help_btn.pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
+        self.options_help_btn = self.help_button(head, 'sec_options', 'msg_options_help')
         self.add_switch(sec, 'opt_tracker', 'tracker', lock=False)
         self.add_check(sec, 'opt_tap_delay', 'tap_delay')
         self.add_check(sec, 'opt_tap_offset', 'tap_offset')
@@ -202,7 +199,7 @@ class App:
         self._lockable.append((self.hotkey_btn, 'normal'))
 
         bottom = ttk.Frame(left)
-        bottom.pack(side='bottom', fill='x', pady=(4, 0))
+        bottom.pack(side='bottom', fill='x', pady=(px(4), 0))
         reason_slot = ttk.Frame(bottom, height=self.skin.px(36))
         reason_slot.pack(fill='x')
         reason_slot.pack_propagate(False)
@@ -221,22 +218,22 @@ class App:
         cards.pack(fill='x')
         self.card_values = {}
         for i, key in enumerate(('battles', 'morale', 'time')):
-            card = ttk.Frame(cards, style='Card.TFrame', padding=(9, 5, 6, 6))
-            card.grid(row=0, column=i, sticky='nsew', padx=(0 if i == 0 else 6, 0))
+            card = ttk.Frame(cards, style='Card.TFrame', padding=self.skin.pad(TILE_PAD))
+            card.grid(row=0, column=i, sticky='nsew', padx=(0 if i == 0 else px(CARD_GAP), 0))
             cards.columnconfigure(i, weight=1, uniform='card')
             self._tr(ttk.Label(card, style='CardTitle.TLabel'), 'card_' + key).pack(anchor='w')
             self.card_values[key] = ttk.Label(card)
             show_value(self.card_values[key], NO_DATA)
             self.card_values[key].pack(anchor='w')
         self.progress_label = ttk.Label(right, style='Muted.TLabel', wraplength=300, justify='left')
-        right.bind('<Configure>', lambda e: self.progress_label.config(wraplength=max(200, e.width)))
-        self.progress_label.pack(anchor='w', pady=(8, 0))
+        right.bind('<Configure>', lambda e: self.progress_label.config(wraplength=max(200, e.width - px(INSET))))
+        self.progress_label.pack(anchor='w', padx=(px(INSET), 0), pady=(px(CARD_GAP), 0))
 
         self.tabs = ttk.Notebook(right)
-        self.tabs.pack(fill='both', expand=True, pady=(8, 0))
+        self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=(3, 4, 3, 1))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         log_bottom.pack(side='bottom', fill='x')
         self.log_copied_label = ttk.Label(log_bottom, style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
@@ -245,25 +242,28 @@ class App:
         self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log, style='Log.TButton'), 'btn_copy_log')
         self.copy_log_btn.pack(side='left')
         self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
-        self.clear_log_btn.pack(side='left', padx=(6, 0))
+        self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.log_box = tk.Text(tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY), relief='flat',
-                               borderwidth=0, highlightthickness=0, wrap='word', padx=3, pady=1, spacing1=1)
+                               borderwidth=0, highlightthickness=0, wrap='word', padx=px(INSET - PANE_PAD), pady=px(1), spacing1=1)
         scroll = ttk.Scrollbar(tab, orient='vertical', command=self.log_box.yview)
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
+        self.log_view = LogView(self.log_box, LOG_COLORS)
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, style='Log.TFrame', padding=(3, 4, 3, 1))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
         self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
-        self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel', padding=(3, 1, 3, 4))
+        self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
+                                        padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=9,
                                     selectmode='browse')
         for name, _, width in HISTORY_COLUMNS:
+            width = px(width)
             self.history.column(name, width=width, minwidth=width, anchor='w' if name in ('started', 'outcome')
                                 else 'e', stretch=name == 'started')
         self.history_scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
@@ -314,16 +314,13 @@ class App:
         self.lang_box.pack(side='left')
 
     def _tr(self, widget, key, **kw):
-        """Đặt chữ theo ngôn ngữ hiện tại và ghi nhớ để đổi khi đổi ngôn ngữ."""
         self._texts.append((widget, key, kw))
         widget.config(text=t(key, **kw))
         return widget
 
     def section(self, parent, key):
-        """Một mục ở cột trái: khung bo góc gồm tiêu đề (Section.TLabel chung, như các tool khác) + nội dung. Trả về
-        (hàng tiêu đề, khung nội dung)."""
-        frame = ttk.Frame(parent, style='Card.TFrame', padding=(12, 8, 12, 10))
-        frame.pack(fill='x', pady=(0, 8))
+        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
+        frame.pack(fill='x', pady=(0, self.skin.px(CARD_GAP)))
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
@@ -332,14 +329,15 @@ class App:
         return head, content
 
     def help_button(self, head, title, message):
-        """Nút ⓘ (ui_style.info_button) cạnh tiêu đề mục: bấm để xem giải thích."""
-        info_button(head, self.skin, lambda: messagebox.showinfo(t(title), t(message), parent=self.root),
-                    i18n.get_language).pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
+        button = info_button(head, self.skin, lambda: show_help(self.root, self.skin.colors, t(title), t(message),
+                                                                i18n.get_language()), i18n.get_language)
+        button.pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
+        return button
 
     def build_camp_row(self, parent):
         parent.rowconfigure(1, pad=6)
         toggle = ttk.Frame(parent, style='CardInner.TFrame')
-        toggle.grid(row=1, column=0, sticky='w', padx=(0, 6))
+        toggle.grid(row=1, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)))
         self.camp_var = self.add_switch(toggle, 'opt_camp', 'camp', command=self.update_camp_row)
         self.camp_morale_var, self.camp_entry = self.number_row(parent, None, self.cfg.camp_morale, 1, signed=True)
 
@@ -347,8 +345,8 @@ class App:
         if key is not None:
             if parent.grid_size() == (0, 0):
                 parent.columnconfigure(0, weight=1)
-            self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w', padx=(0, 10),
-                                                                       pady=1)
+            self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w',
+                                                                       padx=(0, self.skin.px(BTN_GAP)), pady=1)
         var = tk.StringVar(value=str(value))
         pattern = r'\d*([.,]\d*)?' if decimal else r'-?\d*' if signed else r'\d*'
         entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key',
@@ -359,7 +357,6 @@ class App:
         return var, entry
 
     def add_check(self, parent, key, attr, pady=0, var=None):
-        """Ô tích gắn với self.cfg.<attr>: tích là lưu ngay, khoá khi đang chạy. Trả về biến."""
         if var is None:
             var = tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         check = self._tr(ttk.Checkbutton(parent, variable=var, style='TCheckbutton'), key)
@@ -373,7 +370,6 @@ class App:
         return var
 
     def add_switch(self, parent, key, attr, lock=True, command=None, pady=0, **kw):
-        """Công tắc gạt gắn với self.cfg.<attr>: bật / tắt là lưu ngay; `lock`: khoá khi đang chạy. Trả về biến."""
         var = tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         check = self._tr(ttk.Checkbutton(parent, variable=var, style='Switch.TCheckbutton'), key, **kw)
         check.pack(anchor='w', pady=(pady, 0))
@@ -458,10 +454,10 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-            s.configure(f'{kind}.TButton', foreground=c[color], padding=(16, 2), font=font(FONT_STRONG))
+            s.configure(f'{kind}.TButton', foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
             s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-            s.configure(f'Big.{kind}.TButton', padding=(6, 5), font=font(FONT_STRONG))
-        s.configure('Big.TButton', padding=(6, 5), font=font(FONT_BODY))
+            s.configure(f'Big.{kind}.TButton', padding=(5, 4), font=font(FONT_STRONG))
+        s.configure('Big.TButton', padding=(5, 4), font=font(FONT_BODY))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
@@ -472,7 +468,7 @@ class App:
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
-                    bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
+                    bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=self.skin.px(20))
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
         s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
                     lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
@@ -499,7 +495,6 @@ class App:
 
     @property
     def window(self):
-        """Cửa sổ Steam hoặc máy giả lập đang chọn (EmulatorSource giữ)."""
         return self.emu.window
 
     def emulator_mode(self):
@@ -517,7 +512,6 @@ class App:
             self.find_game()
 
     def find_game(self):
-        """Lúc mở tool / sau khi cửa sổ chung trả lời: Steam tìm ngay, Giả lập tìm ở luồng nền."""
         if self.closing or self.state in BUSY:
             return
         if self.hub and self.hub.blocked is HUB_PENDING:
@@ -526,7 +520,6 @@ class App:
         self.emu.find_game(then=self.render)
 
     def find_window(self):
-        """Tìm game ngay (Steam: cửa sổ; Giả lập: máy qua ADB) và cập nhật dòng trạng thái."""
         if self.closing or self.state in BUSY:
             return False
         if self.hub and self.hub.blocked is HUB_PENDING:
@@ -537,13 +530,12 @@ class App:
         return found
 
     def emulator_status(self):
-        """Tình trạng máy giả lập cho nút Bắt đầu: đã tìm thấy = sẵn sàng (tỉ lệ màn hình kiểm lúc bấm Bắt đầu)."""
         if self.emu.searching or not self.emu.window_found:
             return 'missing', None
         return 'ready', tuple(self.emu.window_size)
 
     def show_steam_status(self):
-        """EmulatorSource gọi sau mỗi lần tìm cửa sổ Steam."""
+        """EmulatorSource calls this after every Steam window search."""
         if not self.emu.window_found:
             self.window_status = ('missing', None)
         elif self.window.minimized():
@@ -574,8 +566,6 @@ class App:
         self.root.after(2000, self.watch_window)
 
     def ensure_game_size(self):
-        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc hẹp hơn MIN_SHARP_W thì tự đổi về cỡ 16:9 gần nhất (auto_size; hẹp quá
-        thì 960 × 540; màn hình nhỏ: cỡ 16:9 lớn nhất vừa màn hình). Không đổi được mà ảnh vẫn đủ lớn thì chạy tiếp kèm cảnh báo."""
         if self.window.minimized():
             self.window.restore_no_focus()
         cw, ch = self.window.client_size()
@@ -623,7 +613,6 @@ class App:
         self.set_pref('pin_game', value, from_hub=True)
 
     def pin_game(self, on):
-        """Ghim cửa sổ game; bỏ ghim = trả về đúng trạng thái trước khi tool ghim lần đầu."""
         hwnd = self.window.hwnd
         if on:
             remember_topmost(hwnd, self.window.is_topmost())
@@ -638,18 +627,18 @@ class App:
     def report_context(self):
         return {'tool': APP_TITLE, 'key': 'auto-labyrinth', 'version': VERSION, 'data': DATA,
                 'run_details': self.report_run, 'details': self.report_details,
-                'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
+                'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
+                'log_tail': lambda: self.emu.hide_devices(self.log_view.text()),
                 'make_file': self.report_files, 'game_pictures': self.report_pictures, 'theme': lambda: self.cfg.theme,
                 'busy': lambda: self.state in BUSY}
 
     def open_report(self, kind):
-        """Chỉ mở hộp xem trước chung."""
         if kind not in ('bug', 'idea'):
             return None
         return report.open_report(self.root, kind, self.report_context(), self.skin.colors, i18n.get_language())
 
     def report_details(self):
-        """Chỉ trạng thái đã biết, không chụp hay tìm lại cửa sổ game, không đưa dữ liệu người chơi vào biểu mẫu."""
+        """Only already known state: never capture or search the game window again, and put no player data in the form."""
         status, size = self.window_status
         window = f'{size[0]}x{size[1]} ({status})' if size else status
         if self.emulator_mode():
@@ -663,10 +652,11 @@ class App:
     def run_settings(self):
         cfg = dict(asdict(self.cfg), source=self.source_var.get())
         return report.settings_text(cfg, ('source', 'camp', 'camp_morale', 'battle_timeout_min', 'tap_delay', 'tap_offset',
-                                          'auto_restore'), {'source': ('steam', 'emulator')}).replace('\n', ', ')
+                                          'auto_restore', 'pin_game'),
+                                    {'source': ('steam', 'emulator')}).replace(': ', '=').replace('\n', ', ')
 
     def report_runs(self):
-        """Các lần chạy cho báo lỗi; gọi được ở luồng riêng (không đụng tới Tk)."""
+        """May run on a separate thread: must not touch Tk."""
         return run_records.all_runs(LOGS, run_records.table_rows(read_history(limit=None)), self.state in BUSY)
 
     def report_run(self):
@@ -685,21 +675,12 @@ class App:
         self.msgs.put(('update', None, None))
 
     def write(self, msg, level='info', stamp=True):
-        """Một dòng nhật ký: giờ màu xám, nội dung tô màu theo loại. Dòng của bot đã có giờ ở đầu."""
-        at_end = self.log_box.yview()[1] >= 0.999
-        self.log_box.configure(state='normal')
         if stamp:
             self._showing_hint = False
-            has_time = len(msg) > 8 and msg[2] == ':' and msg[5] == ':'
-            stamp_text, msg = (msg[:8], msg[9:]) if has_time else (f'{datetime.now():%H:%M:%S}', msg)
-            self.log_box.insert('end', stamp_text + '  ', 'time')
-        self.log_box.insert('end', msg + '\n', level if level in LOG_COLORS else 'info')
-        if at_end:
-            self.log_box.see('end')
-        self.log_box.configure(state='disabled')
+        self.log_view.add(msg, level, stamp=stamp)
 
     def copy_log(self):
-        text = self.log_box.get('1.0', 'end-1c').strip()
+        text = self.log_view.text()
         if not text:
             return
         self.root.clipboard_clear()
@@ -714,11 +695,8 @@ class App:
         self.log_copied_label.config(text='')
 
     def clear_log(self):
-        """Xóa phần đang hiển thị, không xóa nhật ký hay lịch sử lưu trên đĩa."""
         self._showing_hint = False
-        self.log_box.configure(state='normal')
-        self.log_box.delete('1.0', 'end')
-        self.log_box.configure(state='disabled')
+        self.log_view.clear()
 
     def pump(self):
         try:
@@ -758,7 +736,7 @@ class App:
             btn.grid_forget()
         if mode == 'bot':
             self.pause_btn.grid(row=0, column=0, sticky='ew')
-            self.stop_btn.grid(row=0, column=1, sticky='ew', padx=(6, 0))
+            self.stop_btn.grid(row=0, column=1, sticky='ew', padx=(self.skin.px(BTN_GAP), 0))
         elif mode == 'record':
             self.stop_btn.grid(row=0, column=0, columnspan=2, sticky='ew')
         else:
@@ -827,7 +805,7 @@ class App:
         self.load_history()
         if self.cfg.sound and outcome in ('done', 'failed'):
             play_sound(outcome == 'done')
-        if not self.hub and outcome in ('done', 'failed'):
+        if outcome in ('done', 'failed'):
             flash_taskbar(ctypes.windll.user32.GetAncestor(self.root.winfo_id(), 2))
         if outcome == 'failed':
             report.ask_after_error(self.root, self.report_context(), self.skin.colors, i18n.get_language(), 'Run failed')
@@ -845,6 +823,12 @@ class App:
             shown = 'waiting'
         elif shown == 'running' and bot and bot.pause_requested:
             shown = 'paused' if bot.paused else 'pausing'
+        if shown == 'waiting' and not self._called:
+            self._called = True
+            win = self.tracker or self.root
+            attention(ctypes.windll.user32.GetAncestor(win.winfo_id(), 2), sound=self.cfg.sound)
+        elif shown != 'waiting':
+            self._called = False
         label = t('st_' + shown)
         if self.hub:
             self.hub.report(status=[STATUS[shown], label],
@@ -938,34 +922,34 @@ class App:
         self.end_hotkey_capture()
 
     def show_tracker(self):
-        """Ẩn cửa sổ chính, hiện thanh nhỏ luôn nằm trên cùng (trận, morale, thời gian, nút Dừng)."""
         if self.tracker or self.state not in ('running', 'stopping'):
             return
         self.cfg.app_pos = [self.root.winfo_x(), self.root.winfo_y()]
         tr = tk.Toplevel(self.root)
         tr.title(APP_TITLE)
+        px = self.skin.px
         tr.resizable(False, False)
         tr.attributes('-topmost', True)
-        frame = ttk.Frame(tr, padding=(10, 6))
+        frame = ttk.Frame(tr, padding=(px(INSET), px(8)))
         frame.pack(fill='both', expand=True)
         self.tr_status = ttk.Label(frame, text='', style='muted.Pill.TLabel')
-        self.tr_status.pack(side='left', padx=(0, 8))
+        self.tr_status.pack(side='left', padx=(0, px(BTN_GAP)))
         self.tr_battles = ttk.Label(frame, text='')
-        self.tr_battles.pack(side='left', padx=(0, 10))
+        self.tr_battles.pack(side='left', padx=(0, px(BTN_GAP)))
         self.tr_morale = ttk.Label(frame, text='', style='Muted.TLabel')
-        self.tr_morale.pack(side='left', padx=(0, 10))
+        self.tr_morale.pack(side='left', padx=(0, px(BTN_GAP)))
         self.tr_time = ttk.Label(frame, text='', style='Muted.TLabel')
-        self.tr_time.pack(side='left', padx=(0, 10))
+        self.tr_time.pack(side='left', padx=(0, px(BTN_GAP)))
         expand = ttk.Button(frame, image=self.skin.bar_image('expand'), style='Icon.TButton', command=self.hide_tracker)
         expand.pack(side='right', fill='y')
         self.tr_expand_tip = Tip(expand, t('tip_expand'))
         stop_text = self.stop_text()
         self.tr_stop = ttk.Button(frame, text=stop_text, command=self.stop,
                                   style='Danger.TButton', state=self.stop_btn.cget('state'))
-        self.tr_stop.pack(side='right', padx=(0, 6))
+        self.tr_stop.pack(side='right', fill='y', padx=(0, px(BTN_GAP)))
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
                                     command=self.toggle_pause, state=self.pause_btn.cget('state'))
-        self.tr_pause.pack(side='right', fill='y', padx=(0, 6))
+        self.tr_pause.pack(side='right', fill='y', padx=(0, px(BTN_GAP)))
         self.tr_pause_tip = Tip(self.tr_pause, t('tip_pause'))
         tr.protocol('WM_DELETE_WINDOW', self.hide_tracker)
         pos = self.cfg.tracker_pos if on_screen(self.cfg.tracker_pos) else self.cfg.app_pos
@@ -978,7 +962,6 @@ class App:
         self.render()
 
     def hide_tracker(self):
-        """Đóng thanh theo dõi, hiện lại cửa sổ chính (tool vẫn chạy nếu chưa dừng)."""
         if not self.tracker:
             return
         self.cfg.tracker_pos = [self.tracker.winfo_x(), self.tracker.winfo_y()]
@@ -1034,7 +1017,6 @@ class App:
         return value if value >= low and (high is None or value <= high) else None
 
     def save_settings(self, quiet=False):
-        """Đọc các ô nhập vào self.cfg rồi lưu. quiet=False: ô sai bị tô đỏ và trả về False (không lưu)."""
         checks = ((self.timeout_var, self.timeout_entry, 1, None, 'battle_timeout_min', float),
                   (self.camp_morale_var, self.camp_entry, -50, 50, 'camp_morale', int))
         ok = True
@@ -1069,7 +1051,6 @@ class App:
         return False
 
     def ready_window(self):
-        """Trước khi chạy: tìm game; Giả lập thì game phải đang mở và màn hình 16:9, Steam thì tự đổi cỡ khi cần."""
         if not self.find_window():
             messagebox.showerror('Epic Seven', t(self.emu.not_found_error_key()), parent=self.root)
             return False
@@ -1090,9 +1071,7 @@ class App:
         if self.cfg.pin_game:
             self.pin_game(True)
         self.emu.remember_devices()
-        self.log_box.configure(state='normal')
-        self.log_box.delete('1.0', 'end')
-        self.log_box.configure(state='disabled')
+        self.log_view.clear()
         self.tabs.select(0)
         w, h = self.window.size if self.emulator_mode() else self.window.client_size()
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
@@ -1101,7 +1080,7 @@ class App:
         self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
                                 on_activity=lambda p: record_usage('auto-labyrinth', p),
                                 on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
-        run_records.start_log(self.bot.logfile, VERSION, [('Game', where), ('Settings', self.run_settings())])
+        run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, i18n.get_language(), self.run_settings())
         self.elapsed = 0.0
         self.set_state('running')
         if self.hub:
@@ -1122,7 +1101,6 @@ class App:
         self.rec.start()
 
     def toggle_pause(self):
-        """Tạm dừng ở điểm an toàn kế tiếp / chạy tiếp."""
         if self.state != 'running' or not self.bot:
             return
         if self.bot.pause_requested:
@@ -1171,15 +1149,19 @@ class App:
 
 
 _APP = None
+_LAST_ERROR = ''
 
 
 @error_reports.captured_after('auto-labyrinth')
 def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log và mời báo lỗi."""
+    """pythonw has no console: write UI errors to logs/app_error.log and offer to report them."""
+    global _LAST_ERROR
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}\n{"".join(traceback.format_exception(exc, val, tb))}')
     text_err = f'{val!r}'
+    error = ''.join(traceback.format_exception_only(exc, val)).strip()
+    _LAST_ERROR = '\n'.join([error] + [frame.rstrip() for frame in traceback.format_tb(tb)[-3:]])
     try:
         asked = _APP is not None and report.ask_after_error(
             _APP.root, _APP.report_context(), _APP.skin.colors, i18n.get_language(), text_err)

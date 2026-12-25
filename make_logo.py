@@ -1,4 +1,4 @@
-"""Dựng assets/arkysuite.ico, docs/logo.png và docs/favicon.png từ assets/logo.svg, assets/arky_*.png (cả bộ biểu cảm arky_<mood>_*.png) và hai lớp icon Android mipmap-*/ic_launcher_{foreground,monochrome}.png từ assets/arky.svg bằng Edge (chạy ẩn). Cần OpenCV: draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Needs OpenCV and Edge (headless): draft-helper/.venv/Scripts/python.exe make_logo.py"""
 import os
 import pathlib
 import struct
@@ -40,7 +40,7 @@ def shrink(picture, n):
 
 
 def ico(pictures):
-    """Cỡ tới 64 lưu dạng BMP (mọi chương trình đọc được), cỡ lớn lưu PNG cho nhẹ."""
+    """Sizes up to 64 are stored as BMP (every program reads it), larger ones as PNG to save space."""
     head, body = struct.pack('<3H', 0, 1, len(pictures)), b''
     for p in pictures:
         n = len(p)
@@ -70,8 +70,6 @@ SPARK = (f'<path d="M0 -34 C4 -10 10 -4 34 0 C10 4 4 10 0 34 C-4 10 -10 4 -34 0 
 
 
 def moods(svg):
-    """Bộ biểu cảm của Arky cho cửa sổ chung, đổi mắt / miệng của assets/arky.svg: idle (như cũ), happy (mắt cười, đã là bản mới
-    nhất), update (sao lấp lánh, có bản mới), sad (lông mày cụp, miệng mếu, giọt nước mắt: tool dừng vì lỗi, không kiểm tra được)."""
     a, b = svg.index('    <path d="M516 400'), svg.index('    <path d="M508 506')
     c, d = svg.index('    <path d="M641 484'), svg.index('  </g>\n</svg>')
     eyes, mouth = svg[a:b], svg[c:d]

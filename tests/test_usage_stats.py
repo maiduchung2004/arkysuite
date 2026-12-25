@@ -1,7 +1,4 @@
-"""Kiểm thử thống kê sử dụng tự nguyện dùng chung (shared/usage_stats.py) và nút bật/tắt trong Hub.
-
-Không gửi tới mạng thật: chỉ dùng sender giả hoặc opener giả, thư mục tạm cho tệp trạng thái.
-"""
+"""Never sends to the real network: fake sender or opener, temporary folder for the state file."""
 import ast
 import email.message
 import io
@@ -164,7 +161,7 @@ class UsageStatsTest(unittest.TestCase):
         self.assertFalse(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, background=False))
 
     def _post(self, status, location=None):
-        """Gửi qua opener thật của opt_in nhưng HTTPS giả (không ra mạng, không proxy)."""
+        """Sends through the real opt_in opener with fake HTTPS (no network, no proxy)."""
         seen = []
 
         class FakeHTTPS(urllib.request.HTTPSHandler):
@@ -219,7 +216,7 @@ class UsageStatsTest(unittest.TestCase):
         path = usage_stats.state_path(self.dir)
 
         def lock_free():
-            """Hỏi từ một handle khác (như tiến trình khác) xem tệp khoá có đang bị giữ không."""
+            """Checks from another handle (like another process) whether the lock file is held."""
             if opt_in.msvcrt is None:
                 return True
             import msvcrt

@@ -39,6 +39,6 @@ class DraftReportDetailsTest {
 
     @Test fun theSessionStillWritesTheCaptureSize() {
         val session = File("../app/src/main/kotlin/io/github/maiduchung2004/arkysuite/DraftSession.kt").readText()
-        assertTrue("\"app=" in session && "\"capture \${capture.capW}x\${capture.capH} display " in session)
+        assertTrue("\"capture \${capture.capW}x\${capture.capH} display " in session)
     }
 }

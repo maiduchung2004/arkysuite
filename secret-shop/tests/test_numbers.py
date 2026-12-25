@@ -1,6 +1,3 @@
-"""Đọc số vàng / Skystone bằng hai bộ đọc của tool (k-NN + so khớp ảnh mẫu nguyên chữ số), không dùng OCR của Windows.
-Các khung lỗi thật: OCR của Windows trả về rỗng ("170,080,100"), đọc thiếu ("141" của "141,930,375"), không đọc được
-"24,414" ở cửa sổ 960px; k-NN đọc "171,184,100" thành "17" mà vẫn "chắc chắn"."""
 import glob
 import itertools
 import os
@@ -25,7 +22,7 @@ MADE_UP_PER_SIZE = 60
 
 
 def digit_strips(v, raw):
-    """{ký tự: [dải ảnh gốc]} cắt từ hai con số trên ảnh cửa sổ `raw`, và tỉ lệ ảnh gốc / khung chuẩn."""
+    """Returns ({character: [strips of the raw image]}, raw / base frame scale)."""
     h, w = raw.shape[:2]
     wide, tall = min(w, round(h * 16 / 9)), min(h, round(w * 9 / 16))
     left, top = (w - wide) // 2, (h - tall) // 2
@@ -58,8 +55,7 @@ def background(part):
 
 
 def made_up_strips(v, count):
-    """(cỡ, số thật, ảnh dải số, vùng số) của `count` số mỗi cỡ, luôn cùng một dãy. Ghép số ngẫu nhiên từ chữ số thật của từng cỡ cửa sổ rồi thu về khung chuẩn như bot chụp: ảnh calib chỉ có vài
-    con số, còn lỗi đọc phụ thuộc chữ số đứng cạnh nhau và vị trí lẻ của chúng."""
+    """Returns (size, true number, strip image, number box), `count` per size, always the same sequence."""
     rng = random.Random(2412)
     for size in ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080', '1440x1080', '1512x1080', '1620x1080', '1726x1080',
                  '1728x1080', '1800x1080', '2160x1080', '2340x1080', '2400x1080', '2520x1080'):

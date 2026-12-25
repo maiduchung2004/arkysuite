@@ -1,9 +1,4 @@
-"""Ảnh mẫu đã commit (assets/*.png, assets/ui/*.png) phải đúng là thứ build_assets.py tạo ra từ calib/: chạy
-build_assets.main() ghi vào một thư mục tạm (build_assets.ASSETS đổi tạm, không ghi đè assets/ thật) rồi so từng PNG tạo
-ra với file cùng tên trong assets/ (giống từng byte, hoặc giống từng điểm ảnh). Lệch nghĩa là ai đó sửa build_assets.py /
-thay ảnh calib mà quên chạy lại, hoặc sửa tay một mẫu. digits.npz / glyphs.npz (mẫu chữ số của hai bộ đọc số) so từng
-mảng theo tên (np.load), không so byte vì file zip có ngày giờ bên trong. Không có ảnh nguồn (calib/ không công khai) thì
-bỏ qua."""
+""".npz files are compared array by array, not byte by byte: the zip stores timestamps."""
 import os
 import tempfile
 
@@ -15,7 +10,6 @@ import build_assets
 
 
 def sources():
-    """Mọi ảnh / thư mục calib build_assets.main() đọc."""
     b = build_assets
     files = {*b.CALIB_TRUTH, *b.NATIVE_TRUTH, *b.GLYPH_LIVE,
              os.path.join(b.GAME_COMMON_CALIB, 'connection_error_retry_960x540.png'),
@@ -25,7 +19,6 @@ def sources():
 
 
 def same_png(a, b):
-    """Hai file PNG giống từng byte, hoặc giải mã ra giống từng điểm ảnh (cỡ, số kênh, giá trị)."""
     with open(a, 'rb') as f, open(b, 'rb') as g:
         if f.read() == g.read():
             return True
@@ -35,7 +28,6 @@ def same_png(a, b):
 
 
 def same_npz(a, b):
-    """Hai file .npz có cùng tên mảng, mỗi mảng cùng kiểu, cùng cỡ, cùng giá trị."""
     with np.load(a) as x, np.load(b) as y:
         return sorted(x.files) == sorted(y.files) and all(
             x[k].dtype == y[k].dtype and x[k].shape == y[k].shape and np.array_equal(x[k], y[k]) for k in x.files)

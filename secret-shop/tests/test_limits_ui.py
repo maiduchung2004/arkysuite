@@ -1,5 +1,3 @@
-"""Ô giới hạn trên giao diện: Refresh tối đa (kèm số Skystone tương ứng), Mua tối đa cạnh từng món, chữ mờ "không giới
-hạn" khi ô trống, lưu / mở lại, đọc settings.json cũ chỉ có Skystone tối đa."""
 import json
 import os
 import sys
@@ -146,10 +144,10 @@ def run():
     v['max_refreshes'].set('50')
 
     shown = []
-    app.messagebox.showinfo = lambda title, msg, **kw: shown.append((title, msg))
-    a.show_tap_help()
+    app.show_help = lambda widget, colors, *words: shown.append(words[:2])
+    a.show_options_help()
     results.append(('nút i ở mục Tuỳ chọn -> giải thích nhịp / vị trí click ngẫu nhiên',
-                    shown == [(app.t('title_tap_help'), app.t('msg_tap_help'))], str(shown)[:80]))
+                    shown == [(app.t('sec_options'), app.t('msg_options_help'))], str(shown)[:80]))
 
     a.save_settings()
     saved = json.load(open(path, encoding='utf-8'))

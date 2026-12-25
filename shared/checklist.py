@@ -1,5 +1,3 @@
-"""Daily and weekly Epic Seven tasks and reminders."""
-
 import tkinter as tk
 import types
 from datetime import datetime, timedelta, timezone

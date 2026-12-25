@@ -1,5 +1,3 @@
-"""Share Arkysuite's palette, icons and controls with Auto Labyrinth."""
-
 from ui_style import (
     ADV_FIELD_W,
     BTN_GAP,

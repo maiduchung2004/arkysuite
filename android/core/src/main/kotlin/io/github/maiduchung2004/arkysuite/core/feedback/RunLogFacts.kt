@@ -8,8 +8,11 @@ data class RunLogFacts(
     val systemError: String? = null,
 ) {
     companion object {
-        private const val TRACE = "[TRACE] (trace) "
-        private const val STACK = "stack:"
+        private const val OLD_TRACE = "[TRACE] (trace) "
+        private const val OLD_STACK = "stack:"
+        private val TRACE = Regex("""\[TRACE] (?:\(trace\) )?(.*)$""")
+        private val FIRST_LINE = Regex("""\[INFO] Arkysuite ([^( ]+) \(.*$""")
+        private val STACK = Regex("""^stack (.+?) \| """)
         private val VERSION = Regex("""^app=([^( ]+)""")
         private val UTC_OFFSET = Regex(""" utc=([+-]\d\d:\d\d)""")
         private val SETTINGS = Regex("""^(?:app=.* )?settings (.+)$""")
@@ -27,8 +30,18 @@ data class RunLogFacts(
             var stackStarts = false
             for (line in log) {
                 if (stackStarts) facts = facts.copy(systemError = line)
-                val trace = line.substringAfter(TRACE, "")
-                stackStarts = trace == STACK
+                stackStarts = line.endsWith(OLD_TRACE + OLD_STACK)
+                FIRST_LINE.find(line)?.let { first ->
+                    val fields = line.split(" | ").associate { it.substringBefore(": ") to it.substringAfter(": ", "") }
+                    facts = facts.copy(
+                        version = first.groupValues[1],
+                        utcOffset = fields["Time zone"]?.removePrefix("UTC"),
+                        settings = fields["Settings"]?.ifEmpty { null },
+                    )
+                    readScreen(fields["Device"].orEmpty(), screen)
+                }
+                val trace = TRACE.find(line)?.groupValues?.get(1).orEmpty()
+                STACK.find(trace)?.let { facts = facts.copy(systemError = it.groupValues[1]) }
                 if (trace.startsWith("app=")) {
                     facts = facts.copy(
                         version = VERSION.find(trace)?.groupValues?.get(1),
@@ -36,10 +49,7 @@ data class RunLogFacts(
                     )
                 }
                 if (trace.startsWith("app=") || trace.startsWith("capture ")) {
-                    val shown = trace.substringBefore(" settings ")
-                    SCREEN_FACTS.forEachIndexed { i, (_, pattern) ->
-                        pattern.find(shown)?.let { screen[i] = it.groupValues[1] }
-                    }
+                    readScreen(trace.substringBefore(" settings "), screen)
                 }
                 if (facts.settings == null) SETTINGS.find(trace)?.let { found ->
                     facts = facts.copy(settings = found.groupValues[1].trim().split(Regex("""\s+""")).joinToString(", "))
@@ -47,6 +57,10 @@ data class RunLogFacts(
             }
             val found = SCREEN_FACTS.mapIndexedNotNull { i, (words, _) -> screen[i]?.let { words.replace("%s", it) } }
             return facts.copy(screen = found.joinToString(", ").ifEmpty { null })
+        }
+
+        private fun readScreen(text: String, into: Array<String?>) = SCREEN_FACTS.forEachIndexed { i, (_, pattern) ->
+            pattern.find(text)?.let { into[i] = it.groupValues[1] }
         }
     }
 }

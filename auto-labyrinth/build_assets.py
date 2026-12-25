@@ -1,15 +1,6 @@
-"""Cut the template images (assets/<name>.png) of Auto Labyrinth from the native calibration captures.
-
-Every template is cut 1:1 from a native 960x540 capture (the base frame, shared/base_frame.py), never resampled:
-calib/epic_seven_1.0.1053 (Auto Labyrinth, BlueStacks + Steam, 19/12/2026) and the shared game frames in
-arkysuite/calib/game_common (battle, story scene, Skip popup; one set for every tool). Boxes are (x0, y0, x1, y1) on the
-960x540 frame; the comment names the anchor group the tool searches the mark in (L / C / R, laby.ANCHORS). Marks are
-static text or icons: no numbers, player names, animated glow or map background.
-
-assets/digits.png (Morale digit sheet) is not cut here.
-
-Run again after adding or replacing calibration captures:  python build_assets.py
-"""
+"""Cut templates 1:1 from native 960x540 captures, never resampled; rerun after changing captures. Boxes are
+(x0, y0, x1, y1); the comment names the anchor group (L / C / R, laby.ANCHORS). Marks are static text or
+icons (no numbers, player names, glow or map background). assets/digits.png is not cut here."""
 from __future__ import annotations
 
 import os
@@ -34,7 +25,6 @@ G = GAME_COMMON_CALIB + os.sep
 
 
 def native_frame(name):
-    """Path of a native capture `<state>_<size>.png`: the common calib for COMMON_STATES, else calib/NATIVE."""
     state = name.rsplit('_', 1)[0]
     return os.path.join(GAME_COMMON_CALIB if state in COMMON_STATES else os.path.join(CALIB, NATIVE), name)
 
@@ -93,7 +83,6 @@ def read_png(path):
 
 
 def source(src):
-    """The native 960x540 capture `src` (relative to calib/, or absolute for the common calib)."""
     img = read_png(os.path.join(CALIB, src))
     if img is None:
         raise FileNotFoundError(src)
@@ -103,7 +92,6 @@ def source(src):
 
 
 def build(out_dir=ASSETS, log=print):
-    """Write every template of CROPS into out_dir."""
     os.makedirs(out_dir, exist_ok=True)
     cache = {}
     for key, (src, (x0, y0, x1, y1)) in CROPS.items():

@@ -1,6 +1,3 @@
-"""Game mất kết nối (15/11 03:00): bấm Confirm refresh -> vòng xoay chờ server ~8s -> dải xanh "There was a connection
-error. Please try to connect again." (phải chạm vào màn hình, game kết nối lại rồi quay về Secret Shop). Trước đây tool
-hết 12s chờ đúng lúc dải hiện ra và báo "Could not verify the refresh". Không đụng tới game thật."""
 import glob
 import os
 import sys
@@ -20,7 +17,7 @@ def load(name):
 
 
 def run(v, script, which=1, expected=19342, before=19345, timeout=2.0, new_list=True):
-    """script(giây kể từ lúc bắt đầu chờ, số lần đã chạm) -> ảnh màn hình game lúc đó."""
+    """script(seconds since the wait started, taps so far) -> game screen at that moment."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v

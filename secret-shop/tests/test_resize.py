@@ -1,4 +1,3 @@
-"""GameWindow.set_client_size / set_topmost trên một cửa sổ Tk giả (không đụng tới game)."""
 import ctypes
 import sys
 import time

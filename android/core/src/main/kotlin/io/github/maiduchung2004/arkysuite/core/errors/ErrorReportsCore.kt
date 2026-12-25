@@ -19,7 +19,7 @@ data class ErrorRecord(
     val place: String,
     val line: Int,
 ) {
-    val key: String get() = "$type|$place|$version"
+    val key: String get() = "$type|$place|$line|$version"
 }
 
 object ErrorReportsCore {
@@ -39,7 +39,7 @@ object ErrorReportsCore {
     private val PLACE = Regex("^[A-Za-z0-9_][A-Za-z0-9_$<>-]{0,99}:[A-Za-z0-9_$<>-]{1,60}$")
     internal val PLATFORM_PACKAGES = listOf(
         "java.", "javax.", "android.", "androidx.", "kotlin.", "kotlinx.", "dalvik.", "libcore.", "com.android.",
-        "com.google.", "sun.",
+        "com.google.", "sun.", "jdk.", "org.json.", "org.xmlpull.",
     )
     private const val SYSTEM_CALL_ERROR = "android.system.ErrnoException"
 

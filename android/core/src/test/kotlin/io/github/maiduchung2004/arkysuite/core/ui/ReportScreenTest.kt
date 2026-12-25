@@ -165,9 +165,13 @@ class ReportScreenTest {
     @Test
     fun everyRunSaysItsVersionAndSettingsFirst() {
         val session = File(src, "OverlayService.kt").readText().substringAfter("private fun runToolSession(")
-        assertTrue(session.indexOf("traceRun(log, tool, settingsTrace)") in 0 until session.indexOf("throw StopEarly()"))
-        val header = session.substringAfter("private fun traceRun(").substringBefore("\n    }\n")
-        for (part in listOf("app=", "utc=", "display ", "dpi ", "device ", "settings \$settingsTrace")) assertTrue(part in header, part)
+        assertTrue(session.indexOf("log.begin(tool, screenText(), settings)") in 0 until session.indexOf("throw StopEarly()"))
+        val header = File(src, "RunFiles.kt").readText().substringAfter("fun begin(").substringBefore("\n    ))\n")
+        for (part in listOf("BuildConfig.VERSION_NAME", "RunFiles.BUILD", "Build.MODEL", "\$screen", "utcOffset = ", "settings = settings")) {
+            assertTrue(part in header, part)
+        }
+        val screen = session.substringAfter("private fun screenText()").substringBefore("\n    }\n")
+        for (part in listOf("display ", "dpi ")) assertTrue(part in screen, part)
         assertTrue("Prefs.setLastErrorStop(this, tool, RunEnd(runId, reason.key" in session)
     }
 
@@ -195,6 +199,58 @@ class ReportScreenTest {
             setOf(StopReason.A11Y_DISCONNECTED, StopReason.GAME_NOT_ON_TOP, StopReason.GAME_NO_SIGNAL, StopReason.LABY_LOST_TWICE, StopReason.LABY_LOST_NO_RETRY),
             StopReason.entries.filterNot { it.keepsPictures }.toSet(),
         )
+    }
+
+    @Test
+    fun aFailedStartIsReportedAndKeptForTheReport() {
+        val service = File(src, "OverlayService.kt").readText()
+        val failed = service.substringAfter("private fun startFailed(").substringBefore("\n    }\n")
+        assertTrue("Prefs.setLastStartFailure(this, StartFailure.of(" in failed && "ErrorReports.report(this, Prefs.tool(this), error)" in failed)
+        for ((call, step) in listOf("mpm.getMediaProjection(" to "getMediaProjection", "cap.start(p, " to "capture start")) {
+            val caught = service.substringAfter(call).substringAfter("catch (e: Exception) {").trimStart()
+            assertTrue(caught.startsWith("startFailed(\"$step\", e)"), step)
+        }
+        assertTrue("::startFailed, ::onDraftEnd)" in service)
+        val draft = File(src, "DraftSession.kt").readText()
+        assertTrue("onPanelError(step, e)" in draft.substringAfter("windows.addView(view, place)").substringBefore("return false"))
+        fun body(text: String, name: String) = text.substringAfter("fun $name(").substringBefore("\n    }\n")
+        assertTrue("addPanel(\"add panel\") {" in service)
+        assertTrue("addPanel(\"reopen panel\")" in body(service, "applyLanguageIfChanged"), "the start itself worked")
+        assertTrue("openWindow(\"add Draft Helper panel\")" in body(draft, "start"))
+        assertTrue("openWindow(\"reopen Draft Helper panel\")" in body(draft, "screenChanged"), "the start itself worked")
+        val lines = File(src, "ReportData.kt").readText().substringAfter("private fun platformLines(").substringBefore("return lines")
+        assertTrue("gameLine(ctx, words)" in lines && "Prefs.lastStartFailure(ctx)?.let(words::startFailure)" in lines)
+        assertTrue("remove(LAST_START_FAILURE)" in File(src, "Prefs.kt").readText().substringAfter("fun setDiagnosticsDeletedAt(").substringBefore("\n    }\n"))
+    }
+
+    @Test
+    fun theGameVersionIsOnlyInTheReportTheUserSends() {
+        val readers = src.listFiles { f -> f.extension == "kt" }!!.filter { "words.game(" in it.readText() || "getPackageInfo(" in it.readText() }
+        assertEquals(listOf("ReportData.kt"), readers.map { it.name })
+        val manifest = File("../app/src/main/AndroidManifest.xml").readText()
+        assertTrue("android.intent.category.LAUNCHER" in manifest.substringAfter("<queries>").substringBefore("</queries>"), "the game is not visible to the app")
+        assertFalse("QUERY_ALL_PACKAGES" in manifest)
+    }
+
+    @Test
+    fun aStopByThePlayerKeepsTheLastPicturesWithoutWaiting() {
+        val session = File(src, "OverlayService.kt").readText().substringAfter("private fun runToolSession(").substringBefore("\n    }\n")
+        val kept = session.indexOf("} else if (tool == Tool.REPEAT_BATTLE && reason == StopReason.USER && lastRaw != null) {")
+        assertTrue(kept > session.indexOf("SessionStopController.resolveFinalStop("), "screen off or a lost service also ends the bot as a user stop")
+        assertTrue(session.indexOf("diag.keepLast(PLAYER_STOP_PICTURES, ") in kept until session.indexOf("diag.close()"))
+        val files = File(src, "RunFiles.kt").readText()
+        assertTrue("fun keepLast(count: Int, tag: String) = inBackground {" in files)
+        assertTrue("inBackground {" in files.substringAfter("override fun keep(").substringBefore("\n    }\n"), "a picture must not hold up the next tap")
+        assertTrue("diag.keepLast(PLAYER_STOP_PICTURES, RunLogs.STOPPED_TAG)" in session)
+        assertTrue("\"%04d_%s_%s.jpg\"" in files, "RunLogs.pictureGroup reads this name")
+        assertTrue("RunLogs.toDelete(runs, DIAG_KEEP_RUNS, ::pictureGroup)" in files)
+    }
+
+    @Test
+    fun everyControlOfTheFormIs48DpHigh() {
+        val dialog = File(src, "ReportDialog.kt").readText()
+        val heights = Regex("""minHeight = Ui\.dp\(a, (\d+)f\)""").findAll(dialog).map { it.groupValues[1].toInt() }.toList()
+        assertTrue(heights.size >= 6 && heights.all { it == 48 }, "$heights")
     }
 
     @Test

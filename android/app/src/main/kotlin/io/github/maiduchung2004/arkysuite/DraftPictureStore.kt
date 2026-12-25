@@ -27,6 +27,7 @@ object DraftPictureStore {
 
     private const val FOLDER = "draft"
     private const val TEMPLATES = "templates.bin"
+    private val FAILED_ENDS = setOf(DownloadEnd.FAILED, DownloadEnd.LIMITED, DownloadEnd.NO_SPACE)
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task ->
@@ -109,6 +110,8 @@ object DraftPictureStore {
         progress = PictureProgress(known.present.size, known.total)
         changed()
         inWorker(ctx, { from -> from.pictures.download(stop) { have, total -> main.post { showProgress(stop, have, total) } } }) { result ->
+            val cause = if (result in FAILED_ENDS) listOfNotNull(result, source?.pictures?.problem).joinToString(", ") else null
+            DraftPrefs.saveDownloadProblem(ctx.applicationContext, DraftPrefs.Download.PICTURES, cause)
             if (running === stop) leave(result)
         }
     }

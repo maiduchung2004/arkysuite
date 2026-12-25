@@ -1,9 +1,6 @@
-"""Dùng chung cho các test: đường dẫn tool, cửa sổ game giả lập bằng ảnh trong calib/, chuẩn bị test giao diện.
-
-Chặn adb thật (AGENTS.md §2): mọi test chạm adb_game / AdbGame / emu_capture / maatouch phải nhập module này trước tiên.
-Module thay adb_game.adb_open (mọi cổng adb server, mặc định 127.0.0.1:5037), listening_pids và port_open. Test cần adb
-server thì chỉ dùng adb_game.real_adb_open trỏ vào server giả tests/_adb_fake.py (hai thứ này chỉ có ở Secret Shop).
-Đổi tầng ADB thì thêm chốt chặn vào đây trước khi chạy bất kỳ test nào."""
+"""Blocks real adb (AGENTS.md §2): import first in any test touching adb_game / AdbGame / emu_capture / maatouch.
+Replaces adb_game.adb_open, listening_pids, port_open; for a server use real_adb_open with _adb_fake.py (both
+Secret Shop only). When the ADB layer changes, add the guard here before running any test."""
 import atexit
 import json
 import os
@@ -28,8 +25,7 @@ from build_assets import load_frame  # noqa: E402
 
 
 def calib_frame(*path):
-    """Ảnh trong calib/ đã thu về khung chuẩn BASE_W x BASE_H như bot chụp (INTER_AREA). Ảnh calib cũ lưu ở khung 966x543,
-    ảnh calib/epic_seven_1.0.1053 ở cỡ cửa sổ thật; không bao giờ ghi lại vào calib/."""
+    """calib/ image scaled to BASE_W x BASE_H as the bot captures (INTER_AREA). Never write back into calib/."""
     return load_frame(os.path.join(CALIB, *path))
 
 REPO_TESTS = os.path.join(os.path.dirname(ROOT), 'tests')
@@ -52,12 +48,10 @@ adb_game.port_open = lambda serial, timeout=0.1: False
 
 
 class Done(Exception):
-    """Dừng bot ngay khi nó bấm chuột (test chỉ cần biết bot định bấm vào đâu)."""
+    pass
 
 
 class FakeWindow:
-    """Cửa sổ game giả: cuộn lên -> ảnh 'top', cuộn xuống -> ảnh 'bottom'. Không đụng tới game thật."""
-
     def __init__(self, top, bottom, start='bottom'):
         self.frames = {'top': calib_frame(top), 'bottom': calib_frame(bottom)}
         self.pos = start
@@ -91,14 +85,13 @@ class FakeWindow:
 
 
 def scratch():
-    """Thư mục tạm cho một test, tự xoá khi tiến trình test thoát (không để lại hàng nghìn thư mục trong %TEMP%)."""
     d = tempfile.mkdtemp(prefix='ss_test_')
     atexit.register(shutil.rmtree, d, ignore_errors=True)
     return d
 
 
 def lock(path):
-    """Mở file như Excel: người khác chỉ được đọc, không được ghi / thay thế / xoá. Trả về handle (đóng bằng .Close())."""
+    """Opens like Excel: others may read but not write / replace / delete. Close the handle with .Close()."""
     import win32con
     import win32file
     return win32file.CreateFile(path, win32con.GENERIC_READ, win32file.FILE_SHARE_READ, None,
@@ -106,21 +99,17 @@ def lock(path):
 
 
 def widgets(w):
-    """w và mọi widget con cháu của nó (duyệt sâu, cha trước con)."""
     yield w
     for child in w.winfo_children():
         yield from widgets(child)
 
 
 def temp_logs():
-    """Cho bot ghi logs/history vào thư mục tạm thay vì logs/ thật."""
     e7bot.LOGS = scratch()
     return e7bot.LOGS
 
 
 def ui_data(settings=None):
-    """Chuẩn bị test giao diện: thư mục dữ liệu tạm (logs + settings.json, ghi `settings` nếu có), không đăng ký phím tắt
-    toàn cục. Trả về thư mục dữ liệu."""
     import app
     import hotkey
     hotkey.held_key = lambda: None
@@ -143,7 +132,6 @@ def ui_data(settings=None):
 
 
 def pump(root, secs=0.2):
-    """Cho giao diện Tk chạy `secs` giây (xử lý sự kiện, vẽ lại)."""
     end = time.time() + secs
     while time.time() < end:
         root.update()
@@ -151,7 +139,7 @@ def pump(root, secs=0.2):
 
 
 def report(results):
-    """results: [(tên, đạt?, chi tiết)] -> in ra, trả về True nếu tất cả đạt."""
+    """results: [(name, passed, detail)]. Prints them; returns True if all passed."""
     for name, ok, detail in results:
         print(f'  {"PASS" if ok else "FAIL"}  {name}' + (f'  ({detail})' if detail else ''))
     return all(ok for _, ok, _ in results)

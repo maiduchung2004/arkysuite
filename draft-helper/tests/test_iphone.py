@@ -1,4 +1,3 @@
-"""python tests/test_iphone.py"""
 import os
 import shutil
 import sys

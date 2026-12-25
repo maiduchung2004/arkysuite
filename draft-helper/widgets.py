@@ -1,7 +1,3 @@
-"""Các phần vẽ riêng của giao diện: ảnh tướng, bàn draft, bảng gợi ý, bảng và thẻ chi tiết tướng, lưới chọn tướng.
-
-Chữ trên giao diện là tiếng Anh.
-"""
 import functools
 import os
 import time
@@ -39,13 +35,11 @@ FILTERS = (('element', tuple(advisor.ELEMENTS)), ('role', tuple(advisor.ROLES)))
 
 
 def face(px, size=TEXT, bold=False):
-    """Phông chữ canvas ở một trong ba cỡ TEXT / STRONG / LARGE (điểm ảnh ở 100 %)."""
     return FONT + ' Semibold' if bold else FONT, -px(size)
 
 
 class Motion:
-    """Các hiệu ứng đang chạy trên một widget. run(tên, ms, step): gọi step(k) với k đi từ 0 tới 1, chậm dần; hiệu ứng cùng tên đang
-    chạy thì bị huỷ. Windows tắt hiệu ứng: gọi step(1) ngay, không có khung hình nào ở giữa."""
+    """step(k) gets k from 0 to 1, easing out. When Windows animations are off, step(1) is called at once."""
 
     def __init__(self, widget):
         self.widget, self.jobs = widget, {}
@@ -67,21 +61,18 @@ class Motion:
         frame()
 
     def cancel(self, name=None):
-        """Dừng một hiệu ứng, hoặc tất cả khi không có tên."""
         for key in [name] if name else list(self.jobs):
             if job := self.jobs.pop(key, None):
                 self.widget.after_cancel(job)
 
 
 class Glow:
-    """Viền của một khung thẻ (Card.TFrame) sáng lên một lần rồi trở lại như cũ: LEVELS kiểu khung cho mỗi màu báo, chỉ khác màu viền."""
     LEVELS, RISE = 4, 0.35
 
     def __init__(self, card, skin):
         self.card, self.skin, self.motion, self.images, self.drawn = card, skin, Motion(card), {}, {}
 
     def prepare(self, kind):
-        """Vẽ sẵn các khung của màu `kind` theo bảng màu đang dùng, để lúc sáng lên không phải chờ. Windows tắt hiệu ứng: không cần."""
         if not animations_enabled():
             return
         c, px, style = self.skin.colors, self.skin.px, self.skin.style
@@ -119,7 +110,7 @@ def _read(kind, code):
 
 
 def _resize(bgra, w, h):
-    """Thu nhỏ ảnh có nền trong suốt mà không bị viền đen. Trả về RGB và alpha (0..1), float."""
+    """Returns RGB and alpha (0..1) as float; resizing avoids black edges on transparent images."""
     if bgra.ndim != 3 or bgra.shape[2] != 4:
         bgra = cv2.cvtColor(bgra, cv2.COLOR_GRAY2BGRA if bgra.ndim == 2 else cv2.COLOR_BGR2BGRA)
     a = bgra[..., 3:].astype(np.float32) / 255
@@ -129,12 +120,12 @@ def _resize(bgra, w, h):
 
 @functools.lru_cache(maxsize=64)
 def _card_back(w, h, r, fill, border):
-    """Nền bo góc của thẻ pick (vẽ ở 4 lần độ phân giải: 3-6 ms). Thẻ cùng màu dùng chung; chép ra trước khi vẽ lên."""
+    """Shared by cards of the same colour (drawing takes 3-6 ms): copy before drawing on it."""
     return rounded_rect(w, h, r, fill, border, 1.6 if border else 1.0)
 
 
 def _card_pixels(code, side, w, h, r, base, border, state, color, banned_bg):
-    """Thẻ pick: nền ngả màu `color` của bên, ảnh dọc sát mép ngoài và mờ dần vào trong. state: '' | 'banned' | 'held'."""
+    """state: '' | 'banned' | 'held'."""
     light = sum(hex_rgb(base)) > 600
     tint = 0.15 if state == 'held' else 0.30 if code else 0.10 if light else 0.07
     fill = mix(banned_bg if state == 'banned' else base, color, tint)
@@ -163,8 +154,6 @@ def _card_pixels(code, side, w, h, r, base, border, state, color, banned_bg):
 
 
 class Pictures:
-    """Ảnh tướng cho Tk, dựng khi cần và giữ lại."""
-
     def __init__(self, root):
         self.root, self.cache = root, {}
 
@@ -174,7 +163,6 @@ class Pictures:
         return self.cache[key]
 
     def icon(self, code, size, dim=False, back=None, edge=None):
-        """Icon tròn; dim = xám tối (chưa có / bị ban); back = màu đĩa tròn nằm dưới tướng; edge = màu viền đĩa."""
         def make():
             src = _read('round', code) if code else None
             if src is None or back:
@@ -194,7 +182,6 @@ class Pictures:
         return self._keep(('icon', code, size, dim, back, edge), make)
 
     def item(self, kind, code, size):
-        """Hình set đồ / artifact, vừa trong ô vuông."""
         def make():
             src, out = _read(kind, code), np.zeros((size, size, 4), np.float32)
             if src is None:
@@ -208,8 +195,6 @@ class Pictures:
         return self._keep((kind, code, size), make)
 
     def badge(self, name, size, light=False, dim=False):
-        """Biểu tượng hệ / class (assets/icons). light: nền sáng, class (trắng viền tối) đảo màu thành tối viền sáng;
-        dim: mờ đi (nút lọc chưa chọn khi cùng nhóm đã có nút được chọn)."""
         def make():
             src = cv2.imdecode(np.fromfile(os.path.join(ICONS, name + '.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             if src is None:
@@ -221,11 +206,9 @@ class Pictures:
         return self._keep(('badge', name, size, light, dim), make)
 
     def tile(self, w, h, r, fill, border=None):
-        """Ô bo góc khử răng cưa (nền nút lọc, nền tướng dưới chuột)."""
         return self._keep(('tile', w, h, r, fill, border), lambda: rounded_rect(w, h, r, fill, border, 1.5))
 
     def bar(self, w, h, split, left, right):
-        """Thanh bo tròn hai màu (khả năng thắng): `left` tới cột split, `right` sau đó, khe 2 điểm ảnh ở giữa."""
         def make():
             out = rounded_rect(w, h, h / 2, right).copy()
             out[:, :split] = rounded_rect(w, h, h / 2, left)[:, :split]
@@ -235,15 +218,11 @@ class Pictures:
         return self._keep(('bar', w, h, split, left, right), make)
 
     def card(self, code, side, w, h, r, base, border, state, color, banned_bg):
-        """Thẻ pick (_card_pixels)."""
         return self._keep(('card', code, side, w, h, base, border, state, color, banned_bg),
                           lambda: _card_pixels(code, side, w, h, r, base, border, state, color, banned_bg))
 
 
 class DraftCanvas(tk.Canvas):
-    """Phần vẽ chung của bàn draft và dải thu gọn: ô pre-ban, thanh khả năng thắng, các ô bấm được. on_click(khoá),
-    on_info(khoá): khoá như tracker.Draft.correct."""
-
     def __init__(self, parent, pictures, px, on_click, on_info, **kw):
         super().__init__(parent, highlightthickness=0, **kw)
         self.pictures, self.px, self.on_click, self.on_info = pictures, px, on_click, on_info
@@ -251,7 +230,6 @@ class DraftCanvas(tk.Canvas):
         self.motion, self.draft, self.split = Motion(self), None, None
 
     def _bind_key(self, key):
-        """Nhãn của các hình thuộc ô `key`, đã gắn chuột trái / phải."""
         tag = ''.join(map(str, key))
         self.tag_bind(tag, '<Button-1>', lambda e: self.on_click(key))
         self.tag_bind(tag, '<Button-3>', lambda e: self.on_info(key))
@@ -262,7 +240,6 @@ class DraftCanvas(tk.Canvas):
         self.tag_bind(tag, '<Leave>', lambda e: self.configure(cursor=''), add='+')
 
     def _start(self, d, c):
-        """Xoá để vẽ lại bàn `d`; hiệu ứng đang chạy dừng ở đây. Trả về False khi bàn là của trận khác lần vẽ trước."""
         self.motion.cancel()
         same, self.draft = d is self.draft, d
         if not same:
@@ -276,7 +253,6 @@ class DraftCanvas(tk.Canvas):
         return same
 
     def _preban(self, d, side, i, x, y, size, c):
-        """Một ô pre-ban tâm (x, y); ô trống có dấu cộng, tô màu cảnh báo khi đáng lẽ đã phải đọc được."""
         px, hero, tag = self.px, d.prebans[side][i], f'preban{side}{i}'
         miss = hero is None and (d.stage in ('my_turn', 'opp_turn') or any(d.count(s) for s in SIDES))
         back = mix(c['card'], c['warn'], 0.16) if miss else c['slot']
@@ -290,8 +266,6 @@ class DraftCanvas(tk.Canvas):
             self.create_line(cx, cy - arm, cx, cy + arm + 1, fill=plus_color, width=plus_w, tags=tags)
 
     def _win(self, mid, win, c):
-        """Thanh khả năng thắng: phần của mình bên trái, của đối thủ bên phải, cùng màu với số bên dưới. Cùng một trận thì thanh trượt
-        từ mức đang hiện tới mức mới; hai con số đổi ngay."""
         px, half = self.px, self.px(WIN_W) // 2
         self.create_text(mid, px(8), text=t('win_chance'), fill=c['muted'], font=face(px), tags='win')
         top, height = px(19), px(10)
@@ -319,8 +293,6 @@ class DraftCanvas(tk.Canvas):
 
 
 class Board(DraftCanvas):
-    """Bàn draft: 5 thẻ mỗi bên và 4 pre-ban."""
-
     def __init__(self, parent, pictures, px, names, on_click, on_info):
         super().__init__(parent, pictures, px, on_click, on_info, width=px(BOARD_W), height=5 * px(CARD_H) + 4 * px(CARD_GAP))
         self.names, self.looks, self.fading = names, {}, []
@@ -329,8 +301,8 @@ class Board(DraftCanvas):
                 self._bind_key(key)
 
     def render(self, d, colors, active, win=None, first=None):
-        """active: (bên, thẻ) của lượt đang đi, hoặc None. win: khả năng thắng của mình (0-1) hoặc None; first: {tướng đối
-        thủ: tỉ lệ trận tướng đó đi trước}, tướng thiếu số liệu thì không có. Thẻ vừa có tướng thì ảnh hiện dần, chữ hiện ngay."""
+        """active: (side, card) or None; win: own win chance 0-1 or None.
+        first: {opponent hero: share of matches it goes first}, heroes without data are absent."""
         px, c = self.px, colors
         looks, before, locked = {}, self.looks if self._start(d, c) else {}, []
         w, h = px(CARD_W), px(CARD_H)
@@ -390,7 +362,7 @@ class Board(DraftCanvas):
 
 
     def _fade(self, locked):
-        """locked: [(hình trên canvas, thẻ lúc trước, thẻ bây giờ)] như tham số của Pictures.card."""
+        """locked: [(canvas item, card before, card now)], cards as Pictures.card arguments."""
         self.fading = [(card, _card_pixels(*old), _card_pixels(*new), tk.PhotoImage(master=self), self.itemcget(card, 'image'))
                        for card, old, new in locked]
 
@@ -403,8 +375,6 @@ class Board(DraftCanvas):
 
 
 class Strip(DraftCanvas):
-    """Dải của cửa sổ thu gọn: 4 pre-ban, khả năng thắng và các thẻ chưa đọc được; bấm vào ô nào thì sửa ô đó."""
-
     def __init__(self, parent, pictures, px, on_click, on_info):
         super().__init__(parent, pictures, px, on_click, on_info, width=px(BOARD_W), height=px(STRIP_H))
         for side in SIDES:
@@ -417,7 +387,7 @@ class Strip(DraftCanvas):
             self._bind_hand(tag)
 
     def render(self, d, colors, win, unread):
-        """unread: advisor.unread(d); nhiều hơn STRIP_UNREAD thẻ thì ô cuối ghi số thẻ còn lại và mở thẻ đầu tiên trong số đó."""
+        """unread: advisor.unread(d)."""
         px, c = self.px, colors
         self._start(d, c)
         self.create_text(0, px(8), text=t('prebans'), anchor='w', fill=c['muted'], font=face(px))
@@ -446,8 +416,6 @@ class Strip(DraftCanvas):
 
 
 class HeroCanvas(tk.Canvas):
-    """Canvas có các vùng tướng bấm được: chuột trái gọi on_click(các tướng của dòng, tướng), chuột phải gọi on_info(tướng)."""
-
     def __init__(self, parent, pictures, px, on_click, on_info, **kw):
         super().__init__(parent, highlightthickness=0, **kw)
         self.pictures, self.px, self.colors, self.fonts = pictures, px, None, {}
@@ -481,7 +449,6 @@ class HeroCanvas(tk.Canvas):
         self.configure(bg=colors['card'], cursor='')
 
     def row(self, x0, y0, x1, y1, heroes, splits=()):
-        """Nền của một dòng và vùng bấm của từng tướng trong dòng; splits: ranh giới giữa các vùng theo chiều ngang."""
         bg = self.back(x0, y0, x1, y1)
         self.areas += [(left, y0, right, y1, bg, heroes, h) for left, right, h in zip((x0, *splits), (*splits, x1), heroes)]
 
@@ -496,14 +463,13 @@ class HeroCanvas(tk.Canvas):
         return self.fonts[size, bold].measure(text)
 
     def label(self, x, y, text, color='fg', size=TEXT, bold=False, anchor='w', width=None, tags=()):
-        """Một dòng chữ; width: cắt bớt cho vừa."""
         if width:
             text = self._fit(text, width, size, bold)
         return self.create_text(x, y, text=text, anchor=anchor, fill=self.colors.get(color, color), font=face(self.px, size, bold),
                                 tags=tags)
 
     def segments(self, x, y, parts, right):
-        """Các đoạn [(chữ, màu, nhãn hình)] nối nhau bằng ' · ' trên một dòng, dừng ở `right`."""
+        """parts: [(text, colour, item tag)]."""
         for n, (text, color, tags) in enumerate(parts):
             if n:
                 self.label(x, y, ' · ', 'muted')
@@ -523,7 +489,6 @@ class HeroCanvas(tk.Canvas):
 
 
 def item_codes(code):
-    """Mã 'a+b+a' của bộ trang bị hay artifact -> các mã khác nhau, giữ thứ tự."""
     return list(dict.fromkeys(code.split('+')))
 
 
@@ -533,7 +498,6 @@ def item_name(code, names):
 
 
 def tone(v):
-    """Màu của một thay đổi khả năng thắng."""
     return 'ok' if v >= 0.01 else 'bad' if v <= -0.01 else 'fg'
 
 
@@ -541,10 +505,8 @@ THREAT_TONE = {'threat_high': 'bad', 'threat_medium': 'warn', 'threat_low': 'fg'
 
 
 class Suggestions(HeroCanvas):
-    """Bảng gợi ý của advisor.view(). Lượt của mình: gợi ý số 1 là khối lớn, các gợi ý sau là hàng gọn; draft xong: bảng Chuẩn bị vào
-    trận; còn lại chỉ có hàng.
-    rows: các tướng của từng dòng đang hiện (dòng cặp có 2 tướng). Cỡ khung cố định theo chế độ, dòng lưu ý nằm dưới cùng, nên
-    lưu ý hiện hay mất thì các gợi ý vẫn đứng yên."""
+    """rows: heroes of each row shown (a pair row has 2). Fixed frame size per mode keeps suggestions still
+    when the note line toggles."""
     COLUMNS = {'pick': (('picked', 56), ('win', 56), ('ban_risk', 70)), 'preban': (('first', 84), ('second', 94)),
                'opp_pick': (('picked', 56), ('threat', 76), ('ban_risk', 70)), 'ban': (('banned', 50), ('win_after', 100))}
 
@@ -584,7 +546,6 @@ class Suggestions(HeroCanvas):
 
     @staticmethod
     def _effect(kind, row):
-        """Ô cho biết lựa chọn này đáng giá tới đâu: lượt mình là phần khả năng thắng thêm, lượt đối thủ là mức đáng ngại bằng chữ."""
         if kind != 'opp_pick':
             return f"{row['win_change'] * 100:+.1f}", tone(row['win_change'])
         key = advisor.threat_key(row['win_change'])
@@ -596,8 +557,8 @@ class Suggestions(HeroCanvas):
         return [(t(key), 'warn', ())] if key else []
 
     def render(self, v, colors, compact=False):
-        """compact: vẽ cả ba cặp của lượt chọn hai tướng ở cuối bảng và bớt hai gợi ý; không thì bảng Pairs dưới bàn draft vẽ
-        chúng."""
+        """compact: also draw the three pairs at the bottom and drop two suggestions; otherwise the Pairs frame below
+        the draft board draws them."""
         px, width = self.px, int(self['width'])
         self.clear(colors)
         pairs, kind = v.get('pairs', ()) if compact else (), v['kind']
@@ -647,7 +608,6 @@ class Suggestions(HeroCanvas):
         self._note(y + px(8), v['note'], warn)
 
     def _columns(self, kind):
-        """[(tên cột, mép phải)] từ trái sang."""
         out, x = [], int(self['width']) - self.px(8)
         for name, w in reversed(self.COLUMNS[kind]):
             out.insert(0, (name, x))
@@ -655,12 +615,11 @@ class Suggestions(HeroCanvas):
         return out
 
     def _heads(self, y, columns):
-        """Tiêu đề cột: [(chữ, mép phải, tên)]; rê chuột thì hiện chú thích tip_col_<tên>."""
+        """columns: [(text, right edge, name)]; hovering shows the tip_col_<name> text."""
         for text, right, name in columns:
             self.label(right, y, text, 'muted', anchor='e', tags='head_' + name)
 
     def _best(self, row, y, c):
-        """Khối lớn của gợi ý số 1."""
         px, width, hero = self.px, int(self['width']), row['hero']
         h, mid = px(BEST_H), y + px(BEST_H) / 2
         looks = [self.pictures.tile(width, h, px(8), mix(c['card'], c['accent'], k), c['accent']) for k in (0.10, 0.18)]
@@ -707,7 +666,7 @@ class Suggestions(HeroCanvas):
         self.segments(px(50), y + px(33), why, width - px(8))
 
     def _strip(self, title, cells, y, tags=()):
-        """Một dòng tiêu đề và tối đa ba tướng. cells: [(các tướng đặt vào bàn khi bấm, tướng hiện ra)]; () = bấm chỉ để xem chi tiết."""
+        """cells: [(heroes placed on the board on click, hero shown)]; () = click only opens details."""
         px, w = self.px, int(self['width']) / advisor.MATES
         self._line(y)
         self.label(0, y + px(14), title, 'muted', width=int(self['width']), tags=tags)
@@ -719,8 +678,7 @@ class Suggestions(HeroCanvas):
                              fill=self.colors['fg'], font=face(px))
 
     def _ask_bans(self, groups, y):
-        """Hỏi tướng bị ban của mỗi bên: bốn thẻ ban được, bấm vào thẻ nào thì đánh dấu thẻ đó bị ban. Bên đã biết vẫn giữ chỗ, để bên
-        kia không nhảy lên dưới con trỏ, và bấm thẻ khác thì sửa được."""
+        """A side already known keeps its space so the other side does not jump under the cursor."""
         px, w = self.px, int(self['width']) / 4
         for side, banned, cards in groups:
             self._line(y)
@@ -739,7 +697,6 @@ class Suggestions(HeroCanvas):
             y += px(BAN_H + 8)
 
     def _prepare(self, rows, mine, y):
-        """Mỗi tướng đối thủ còn lại một khối: đi trước hay sau từng tướng của mình (cột), rồi bộ trang bị và artifact hay dùng."""
         px, width, w, h = self.px, int(self['width']), self.px(ORDER_W), self.px(PREPARE_H)
         left = width - 4 * w
         first = left - px(FIRST_W) / 2
@@ -771,7 +728,6 @@ class Suggestions(HeroCanvas):
                 self.label(px(50), top + px(51), t('gear_short'), 'muted')
 
     def _order(self, got, x, y):
-        """Một ô của Advisor.order, tâm (x, y)."""
         px = self.px
         if got is None:
             self.create_text(x, y, text=t('sample_none'), width=px(ORDER_W - 4), justify='center', fill=self.colors['muted'], font=face(px))
@@ -784,7 +740,6 @@ class Suggestions(HeroCanvas):
             self.label(x, y + px(8), t(few), 'warn', anchor='center')
 
     def _used(self, kind, rows, y, notes):
-        """Các bộ trang bị hay artifact dùng nhiều nhất trên một dòng, sau các đoạn chữ `notes`; cái nào không còn đủ chỗ thì thôi."""
         px, x, right = self.px, self.px(50), int(self['width']) - self.px(8)
         for text, color, tags in notes:
             self.label(x, y, text, color, tags=tags)
@@ -800,7 +755,6 @@ class Suggestions(HeroCanvas):
             x = start + self.measure(text) + px(14)
 
     def _note(self, y, text, color):
-        """Lưu ý xuống dòng khi dài; quá đáy khung thì cắt bớt."""
         item = self.create_text(0, y, text=text, anchor='nw', width=int(self['width']), fill=self.colors[color], font=face(self.px))
         while ' ' in text and self.bbox(item)[3] > int(self['height']):
             text = text.rsplit(' ', 1)[0]
@@ -810,8 +764,6 @@ class Suggestions(HeroCanvas):
         self.create_line(0, y, int(self['width']), y, fill=mix(self.colors['card'], self.colors['border'], 0.4))
 
     def _pairs(self, kind, pairs, top, head):
-        """Tiêu đề cột ở dòng `head`, các cặp từ `top` xuống. Hai tướng chia đôi phần bên trái các cột; tên dài thì xuống dòng, riêng
-        tướng có dòng ghi chú thẻ 3 thì lấy thêm chỗ của tướng kia."""
         px, right, effect = self.px, int(self['width']) - self.px(4), 'threat' if kind == 'opp_pick' else 'win'
         columns = right - px(72 if kind == 'opp_pick' else 56), right
         self._heads(head, [(t('col_' + name), at, name) for name, at in zip(('picked', effect), columns)])
@@ -836,9 +788,6 @@ class Suggestions(HeroCanvas):
 
 
 class Pairs(Suggestions):
-    """Ba cặp tướng của lượt chọn hai tướng (advisor.view()['pairs']), trong khung riêng dưới bàn draft; lượt khác thì tool ẩn
-    khung này."""
-
     def __init__(self, parent, pictures, px, adviser, on_click, on_info):
         super().__init__(parent, pictures, px, adviser, on_click, on_info)
         self.configure(height=px(20) + 3 * px(PAIR_H))
@@ -851,7 +800,7 @@ class Pairs(Suggestions):
 
 
 class HeroTable(ttk.Frame):
-    """Bảng tướng cuộn được. columns: [(tên, bề rộng)], tên là khoá chữ col_<tên> trong i18n; render(rows): [(tướng, [(chữ, màu)])]."""
+    """columns: [(name, width)], name is the col_<name> i18n key; rows: [(hero, [(text, colour)])]."""
 
     def __init__(self, parent, pictures, px, names, on_info, columns, width, height):
         super().__init__(parent, style='CardInner.TFrame')
@@ -887,14 +836,12 @@ class HeroTable(ttk.Frame):
 
 
 class HeroDetails(HeroCanvas):
-    """Mọi điều đã biết về một tướng (advisor.Advisor.details). on_info(tướng) khi bấm vào tướng trong danh sách."""
     COL, HEIGHT, WHY_H = 276, 588, 44
 
     def __init__(self, parent, pictures, px, on_info):
         super().__init__(parent, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(DETAILS_W), height=px(self.HEIGHT))
 
     def render(self, hero, name, d, names, items, colors, why=''):
-        """d: kết quả details(), None nếu tướng chưa có trận nào. why: mọi lý do tướng này đang được gợi ý trên bàn."""
         px = self.px
         self.clear(colors)
         self.configure(height=px(self.HEIGHT + (self.WHY_H if why else 0)))
@@ -933,7 +880,6 @@ class HeroDetails(HeroCanvas):
         self.configure(height=max(int(self['height']), self.bbox('all')[3]))
 
     def _steps(self, shares, y):
-        """Cột: tướng này hay được chọn ở số thứ tự nào."""
         px, w, top = self.px, self.px(DETAILS_W) / 10, max(shares)
         self.label(0, y + px(4), t('pick_number'), 'muted')
         base, high = y + px(64), px(34)
@@ -966,7 +912,6 @@ class HeroDetails(HeroCanvas):
         return y
 
     def _wrapped(self, x, y, text, width, least):
-        """Chữ xuống dòng khi dài, nằm giữa một dòng của bảng bắt đầu ở `y`; trả về chiều cao dòng đó (ít nhất `least`)."""
         item = self.create_text(x, y, text=text, anchor='w', width=width, fill=self.colors['fg'], font=face(self.px))
         _, above, _, below = self.bbox(item)
         h = max(least, below - above)
@@ -991,10 +936,8 @@ class HeroDetails(HeroCanvas):
 
 
 class HeroGrid(ttk.Frame):
-    """Ô tìm + hàng nút lọc hệ / class + lưới tướng. heroes: [(code, tên)]; on_click(code); on_info(code) khi bấm chuột phải;
-    is_on(code) -> False thì vẽ xám; info: {code: {'element', 'role'}} (art.hero_info) cho nút lọc.
-    lazy: đang nằm ở tab ẩn thì chưa vẽ, đợi tới khi tab được mở. guesses: các tướng đứng đầu `heroes` vì máy đoán gần đúng, có nền
-    nổi. on_filter(): gọi mỗi khi danh sách đang hiện đổi; `searching` cho biết có đang tìm hay lọc không."""
+    """info: {code: {'element', 'role'}} from art.hero_info. lazy: draw only once its hidden tab is opened.
+    guesses: leading `heroes` that are near-match guesses. searching: a search or filter is active."""
     CELL_W, CELL_H, ICON = 92, 104, 48
     BADGE, CHIP, CHIP_STEP, CHIP_GAP = 22, 30, 34, 17
 
@@ -1050,7 +993,6 @@ class HeroGrid(ttk.Frame):
         self.draw()
 
     def toggle(self, kind, key):
-        """Bấm một nút lọc: bật / tắt. Trong một nhóm bật nhiều nút = tướng thuộc một trong các nút; không bật nút nào = mọi tướng."""
         self.picked[kind] ^= {key}
         self._draw_filters(self.colors)
         self.draw()
@@ -1061,8 +1003,6 @@ class HeroGrid(ttk.Frame):
                 and all(not on or self.info.get(c, {}).get(kind) in on for kind, on in self.picked.items())]
 
     def _draw_filters(self, c):
-        """Mỗi nút là một ô bo góc: đang chọn thì nền ngả màu nhấn và có viền màu nhấn; nhóm đã có nút được chọn thì các nút
-        còn lại của nhóm mờ đi. Giữa nhóm hệ và nhóm class có một vạch."""
         px, f = self.px, self.filters
         f.delete('all')
         f.configure(bg=c['card'])
@@ -1086,13 +1026,11 @@ class HeroGrid(ttk.Frame):
                 x += px(self.CHIP_STEP)
 
     def _chip_hover(self, key, on):
-        """Rê chuột vào nút lọc: nền đậm hơn một chút và con trỏ bàn tay (chỉ trên nút, không trên khe giữa các nút)."""
         if key in self.chips:
             self.filters.itemconfigure('b' + key, image=self.chips[key][on])
         self.filters.configure(cursor='hand2' if on else '')
 
     def _hover(self, e):
-        """Nền nổi bo góc dưới tướng đang trỏ chuột."""
         code, c = e and self._at(e), self.colors
         if code == self.hot:
             return
@@ -1145,7 +1083,6 @@ class HeroGrid(ttk.Frame):
         self.canvas.yview_moveto(0)
 
     def refresh(self, code):
-        """Vẽ lại sáng / xám của một tướng."""
         on = self.is_on(code)
         self.canvas.itemconfigure('i' + code, image=self.pictures.icon(code, self.px(self.ICON), not on))
         self.canvas.itemconfigure('t' + code, fill=self.colors['fg'] if on else self.colors['muted'])

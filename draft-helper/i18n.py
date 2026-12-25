@@ -1,6 +1,4 @@
-"""Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
-chọn (cùng cách làm với tool Secret Shop). Tên tướng, tên trang bị và các từ của game (pick, ban, pre-ban, artifact) giữ
-tiếng Anh như trong game."""
+"""Hero names, gear names and game words (pick, ban, pre-ban, artifact) stay in English, as in the game."""
 import os
 import sys
 

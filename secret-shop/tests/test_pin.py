@@ -1,4 +1,3 @@
-"""Ghim cửa sổ game qua giao diện: bỏ ghim / đóng tool trả về đúng trạng thái ban đầu (cửa sổ Tk giả)."""
 import ctypes
 import sys
 import tkinter as tk

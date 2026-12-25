@@ -1,16 +1,5 @@
-"""Đọc số vàng / Skystone trên thanh tài nguyên.
-
-Hai bộ đọc độc lập:
-  1. k-NN trên từng chữ số, mẫu lấy từ ảnh hiệu chỉnh ở nhiều kích thước cửa sổ
-     (assets/digits.npz, tạo bởi build_assets.py). Kết quả chỉ được chấp nhận khi
-     đúng định dạng nhóm 3 chữ số giữa các dấu phẩy (bắt lỗi dính / mất chữ số).
-  2. So khớp ảnh mẫu nguyên chữ số (assets/glyphs.npz): trượt mẫu dọc vùng đọc, không tách ký tự
-     bằng ngưỡng sáng như k-NN (17/11: thay cho OCR của Windows - hay trả về rỗng, đọc thiếu, có lúc treo).
-Chỉ nhận kết quả khi hai bộ đọc cho cùng một số (nền shop có vệt sáng chạy qua làm k-NN
-có lúc đọc sai mà vẫn "chắc chắn"; k-NN hơi phân vân - cách biệt ít nhất AGREE_MARGIN, hoặc bộ đọc 2 rất chắc
-chữ số đó (GLYPH_SURE) - vẫn nhận khi bộ đọc 2 đọc ra đúng số đó). Không đọc chắc chắn được thì trả về None; bot sẽ dùng
-cách kiểm tra khác.
-"""
+"""Two independent readers (k-NN per digit from assets/digits.npz, whole-digit templates from glyphs.npz) must
+agree, because the moving light streak can make k-NN confidently wrong. None if unsure."""
 from __future__ import annotations
 
 import re
@@ -39,13 +28,12 @@ MAX_START = 9
 
 
 def is_digit(w, h, a):
-    """Một vùng sáng liền (rộng w, cao h, a điểm ảnh) có cỡ của một chữ số. Dùng chung cho k-NN (segment_ex) và ảnh
-    mẫu (glyph_boxes) để hai bên luôn cắt chữ số giống nhau."""
+    """Shared by k-NN (segment_ex) and templates (glyph_boxes) so both always cut digits the same way."""
     return DIGIT_MIN_HEIGHT <= h <= 20 and w <= 13 and a >= 8
 
 
 def split_joined(gray, x, y, w, h):
-    """[(x, y, w, h)] các chữ số của một vùng sáng rộng do hai hay ba chữ số dính nhau: cắt ở cột ít sáng nhất."""
+    """Returns [(x, y, w, h)] of the digits in a wide blob of 2 or 3 joined digits, cut at the least bright column."""
     if w < JOINED_MIN_WIDTH:
         return [(x, y, w, h)]
     ink = gray[y:y + h, x:x + w].astype(np.int64).sum(axis=0)
@@ -62,9 +50,8 @@ def split_joined(gray, x, y, w, h):
 
 
 def segment_ex(img, box, joined=False):
-    """Tách con số đầu tiên (tính từ trái) trong vùng `box`.
-    Trả về (tokens, (x_trái, x_phải) theo tọa độ ảnh) hoặc ([], None) nếu không chắc chắn.
-    token: ('d', vector) hoặc (',', None). `joined`: tách cả các chữ số dính nhau (split_joined)."""
+    """Returns (tokens, (x_left, x_right) in image coordinates) or ([], None) if unsure. Token: ('d', vector) or
+    (',', None). `joined`: also split joined digits (split_joined)."""
     x0, y0, x1, y1 = box
     gray = img[y0:y1, x0:x1].min(axis=2)
     mask = (gray > WHITE_THRESHOLD).astype(np.uint8)
@@ -111,7 +98,7 @@ def segment(img, box):
 
 
 def glyph_boxes(gray):
-    """(x, y, w, h) từng chữ số (tách bằng ngưỡng sáng), trái -> phải. Chỉ dùng khi tạo ảnh mẫu."""
+    """Returns (x, y, w, h) of each digit, left to right. Used only to build templates."""
     mask = (gray > WHITE_THRESHOLD).astype(np.uint8)
     n, _, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     out = [tuple(int(v) for v in st[i][:4]) for i in range(1, n) if is_digit(st[i][2], st[i][3], st[i][4])]
@@ -119,10 +106,8 @@ def glyph_boxes(gray):
 
 
 class GlyphReader:
-    """Bộ đọc thứ hai: trượt ảnh mẫu nguyên chữ số (ảnh xám, nhiều cỡ cửa sổ) dọc vùng đọc, lấy các chỗ khớp nhất
-    không chồng lên nhau. Không tách ký tự bằng ngưỡng sáng như k-NN, nên khi k-NN tách sai (15/11, cửa sổ 960px:
-    "171,184,100" đọc thành "17") bộ này vẫn đọc đúng và phủ quyết. Đo 17/11 trên 1,904 lần đọc ở cửa sổ 901-1280px:
-    đúng 1,897, không đọc 7, sai 0 (OCR của Windows: sai 56, không đọc 75)."""
+    """Second reader: slides whole-digit templates without threshold segmentation, so it vetoes k-NN mis-splits.
+    Measured on 1,904 reads at 901-1280px windows: 1,897 right, 7 unread, 0 wrong."""
 
     def __init__(self, path):
         data = np.load(path)
@@ -133,7 +118,6 @@ class GlyphReader:
             off += h * w
 
     def read(self, img, box):
-        """Số đọc được trong `box`, hoặc None."""
         return self.read_ex(img, box)[0]
 
     @staticmethod
@@ -142,8 +126,8 @@ class GlyphReader:
         return int(rows[-1] - rows[0]) + 1 if len(rows) else 0
 
     def read_ex(self, img, box):
-        """(số đọc được, [độ cách biệt của từng chữ số, trái -> phải]) hoặc (None, None). Độ cách biệt = độ khớp của chữ
-        số tốt nhất trừ độ khớp của chữ số khác tốt nhất ở cùng chỗ (luôn >= GLYPH_MARGIN khi đọc được)."""
+        """Returns (number, [margin of each digit, left to right]) or (None, None). Margin = best digit score minus the
+        best other digit at the same place (always >= GLYPH_MARGIN when read)."""
         x0, y0, x1, y1 = box
         raw = img[max(0, y0 - 3):y1 + 3, x0:x1].min(axis=2)
         ink = raw > CUT_THRESHOLD
@@ -219,7 +203,7 @@ class GlyphReader:
 
 
 def half_pixel_view(img, box, dx, dy):
-    """(ảnh vùng `box` lệch nửa điểm ảnh sang phải (dx) / xuống dưới (dy), box mới)."""
+    """Returns (image of `box` shifted half a pixel right (dx) / down (dy), new box)."""
     x0, y0, x1, y1 = box
     top = max(0, y0 - 3)
     part = img[top:y1 + 3 + dy, x0:x1 + dx].astype(np.uint16)
@@ -244,9 +228,8 @@ class NumberReader:
         self.glyphs = GlyphReader(glyphs_path)
 
     def distances(self, v):
-        """Khoảng cách trung bình |X - v| tới từng mẫu. Ghi vào vùng nhớ dựng sẵn thay vì tạo 2 mảng 2325x192 mới cho
-        mỗi chữ số: nhanh hơn ~3 lần, kết quả giống hệt từng bit `np.abs(self.X - v).mean(axis=1)` (cùng phép tính
-        float32, cùng thứ tự cộng)."""
+        """Writes into a preallocated buffer: ~3x faster, and bit-identical to np.abs(self.X - v).mean(axis=1)
+        (same float32 operations, same summation order)."""
         buf = getattr(self.local, 'buf', None)
         if buf is None:
             buf = self.local.buf = np.empty_like(self.X)
@@ -254,13 +237,11 @@ class NumberReader:
         np.abs(buf, out=buf)
         return buf.mean(axis=1)
 
-    def _read_knn_margins(self, img, box, joined=False):
-        """(giá trị tốt nhất, [margin từng chữ số trái -> phải], extent) hoặc (None, None, None)."""
+    def _nearest(self, img, box, joined=False):
+        """Returns (text, [margin of each digit, left to right], extent); the text may be no valid number."""
         tokens, extent = segment_ex(img, box, joined)
-        if not tokens:
-            return None, None, None
         text, margins = '', []
-        for kind, v in tokens:
+        for kind, v in tokens or ():
             if kind == ',':
                 text += ','
                 continue
@@ -271,14 +252,25 @@ class NumberReader:
             d[self._same[best]] = np.inf
             margins.append(float(d.min() - best_d))
             text += str(best)
+        return text, margins, extent
+
+    def describe(self, img, box):
+        """For the log: what each reader saw, also when it was refused."""
+        text, margins, _ = self._nearest(img, box)
+        value, gaps = self.glyphs.read_ex(img, box)
+        return (f'reader 1={text!r} margins={[round(m, 3) for m in margins]} (limit {self.MIN_MARGIN}), '
+                f'reader 2={value} margins={[round(float(g), 3) for g in gaps or ()]}')
+
+    def _read_knn_margins(self, img, box, joined=False):
+        """Returns (best value, [margin of each digit, left to right], extent) or (None, None, None)."""
+        text, margins, extent = self._nearest(img, box, joined)
         if not NUMBER_RE.match(text):
             return None, None, None
         return int(text.replace(',', '')), margins, extent
 
     def read_knn_ex(self, img, box, margin=None):
-        """(giá trị tốt nhất, chắc_chắn?, phạm vi x của con số) hoặc (None, False, None).
-        chắc_chắn = mọi chữ số đều cách lựa chọn thứ hai ít nhất `margin` (mặc định MIN_MARGIN; danh sách = mức riêng của
-        từng chữ số, trái -> phải, khác số chữ số thì không chắc chắn)."""
+        """Returns (value, confident, x extent) or (None, False, None). `margin`: one value or a per-digit list, left to
+        right (default MIN_MARGIN); a list whose length differs from the digit count means not confident."""
         margin = self.MIN_MARGIN if margin is None else margin
         value, margins, extent = self._read_knn_margins(img, box)
         if value is None:
@@ -290,9 +282,8 @@ class NumberReader:
         return value, sure, extent
 
     def read(self, img, box, accept=None):
-        """Số trong `box` (read_once). Không đọc được thì tách các chữ số dính nhau (split_joined) rồi đọc lại; vẫn không
-        được thì đọc trên các ảnh lệch nửa điểm ảnh, vì màn hình đứng yên thì chụp lại vẫn ra đúng ảnh cũ. Ảnh lệch chỉ được
-        nhận khi ít nhất VIEWS_THAT_AGREE ảnh ra cùng một số và không ảnh nào ra số khác."""
+        """A static screen recaptures identically, so retries use half-pixel shifted views; a shifted result needs
+        VIEWS_THAT_AGREE views with the same number and none with a different one."""
         for joined in (False, True):
             value = self.read_once(img, box, accept, joined)
             if value is not None:
@@ -302,12 +293,9 @@ class NumberReader:
         return seen[0] if len(seen) >= VIEWS_THAT_AGREE and seen.count(seen[0]) == len(seen) else None
 
     def read_once(self, img, box, accept=None, joined=False):
-        """Chỉ chấp nhận khi k-NN (chắc chắn) và bộ đọc ảnh mẫu nguyên chữ số cho cùng một số.
-        Một bên không đọc được hoặc hai bên khác nhau -> None. Hai bên cùng số mà k-NN chưa chắc chắn: vẫn nhận nếu từng
-        chữ số của k-NN cách lựa chọn thứ hai ít nhất AGREE_MARGIN, hoặc chữ số đó ở bộ đọc 2 cách chữ số khác ít nhất
-        GLYPH_SURE (hai bên cùng số nên chữ số thứ k của bên này ghép với chữ số thứ k của bên kia).
-        `accept`: số dự kiến (sau khi mua / refresh). Bộ đọc 2 không đọc được mà k-NN chắc chắn và đọc đúng khít số này
-        -> nhận (k-NN đọc nhầm mà trùng khít số dự kiến gần như không thể); bộ đọc 2 ra số khác thì vẫn phủ quyết."""
+        """Both readers must give the same number; unsure k-NN needs AGREE_MARGIN or GLYPH_SURE per digit.
+        `accept`: expected number. If reader 2 reads nothing and a confident k-NN reads exactly this, accept it;
+        a different number from reader 2 still vetoes."""
         value, margins, _ = self._read_knn_margins(img, box, joined)
         if value is None:
             return None
@@ -325,8 +313,6 @@ class NumberReader:
 
 
 def build_samples(images_with_truth, widths):
-    """Tạo mẫu chữ số: mô phỏng cửa sổ game ở nhiều kích thước rồi chuẩn hóa về khung chuẩn (steam_window.BASE_W x
-    BASE_H) giống hệt cách bot chụp màn hình."""
     X, Y = [], []
     for img, values, boxes in images_with_truth:
         for W in widths:
@@ -342,7 +328,6 @@ def build_samples(images_with_truth, widths):
 
 
 def simulate_width(img, W):
-    """Ảnh khung chuẩn như khi cửa sổ game rộng W px rồi bot chuẩn hóa về khung chuẩn (như build_samples)."""
     if W == img.shape[1]:
         return img
     H = round(W * img.shape[0] / img.shape[1])
@@ -352,9 +337,8 @@ def simulate_width(img, W):
 
 
 def build_glyphs(images_with_truth, widths):
-    """Ảnh mẫu nguyên chữ số cho GlyphReader: cắt từng chữ số (ảnh xám) ở các cỡ cửa sổ `widths` (None = ảnh gốc),
-    gom các mẫu cùng chữ số + cùng cỡ thành trung bình. Một mục có thể kèm phần tử thứ 4 là các cỡ riêng của nó (vd
-    (None,) cho ảnh chụp gốc đã thu về khung chuẩn). Trả về (digits, sizes, pixels) để lưu vào glyphs.npz."""
+    """An item may have a 4th element with its own widths, (None,) = original size.
+    Returns (digits, sizes, pixels) for glyphs.npz."""
     bins = {}
     for img, values, boxes, *own in images_with_truth:
         for W in (own[0] if own else widths):

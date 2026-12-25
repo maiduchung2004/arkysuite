@@ -79,7 +79,7 @@ class DraftScreenTest {
 
     @Test fun theSessionStartsWithoutAPanelViewATapperOrAccessibility() {
         assertInOrder(start, "if (Prefs.tool(this) == Tool.DRAFT_HELPER) {", "startDraft(cap)", "return START_NOT_STICKY",
-            "TapService.lostListeners.add(a11yLost)", "addPanel {")
+            "TapService.lostListeners.add(a11yLost)", "addPanel(")
         for (unwanted in listOf("PanelView", "Tapper", "TapService", "setKeepScreenOn", "enableDndIfWanted")) {
             assertFalse(unwanted in body(service, "startDraft"), unwanted)
         }

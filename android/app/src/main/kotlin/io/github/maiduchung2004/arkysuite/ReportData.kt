@@ -61,7 +61,7 @@ internal class ReportData(val runIds: List<String>, val pictures: List<File>, va
         }
 
         private fun platformLines(ctx: Context, tool: Tool, words: ReportDetails): List<String> {
-            val lines = mutableListOf<String>()
+            val lines = listOfNotNull(gameLine(ctx, words), Prefs.lastStartFailure(ctx)?.let(words::startFailure)).toMutableList()
             if (tool.needsAccessibility) {
                 val (lostAt, lostBy) = Prefs.accessibilityLost(ctx)
                 lines += words.accessibility(
@@ -80,6 +80,10 @@ internal class ReportData(val runIds: List<String>, val pictures: List<File>, va
             }.onSuccess { lines += it }
             return lines
         }
+
+        private fun gameLine(ctx: Context, words: ReportDetails): String? = runCatching {
+            Prefs.lastGamePackage(ctx)?.let { name -> ctx.packageManager.getPackageInfo(name, 0).versionName?.let { words.game(name, it) } }
+        }.getOrNull()
 
         private fun language(ctx: Context): String = Strings.appLang(ctx).let {
             if (it == "system") "${ctx.resources.configuration.locales[0].language} (system)" else it

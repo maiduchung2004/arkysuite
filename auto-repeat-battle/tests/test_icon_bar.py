@@ -1,7 +1,3 @@
-"""4 nút góc trên bên phải (IconBar) sau mỗi lần bấm âm báo / ghim / màu nền: chữ chú thích nói việc nút sẽ làm khi bấm
-lúc đó; nút đang bật có nền tím nhạt (On.Icon.TButton), đang tắt là nút thường (Icon.TButton); chưa ghim thì biểu
-tượng là đinh ghim gạch chéo. Nhóm nút liên kết khi tool truyền report= (một nút Báo lỗi mở menu Báo lỗi… / Góp ý…:
-link_checks). Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
 import tkinter as tk
 
@@ -23,14 +19,13 @@ def click(a, key):
 
 
 def gap(button):
-    """Khoảng cách bên trái của nút trong thanh (pack -padx; Tk trả về số, chuỗi '14 0' hoặc tuple)."""
+    """Left padding of the button: Tk returns pack padx as a number, a string '14 0' or a tuple."""
     pad = button.pack_info()['padx']
     return int(str(pad[0] if isinstance(pad, tuple) else pad).split()[0])
 
 
 def open_menu(button):
-    """Bấm nút, lấy menu nó mở ra. tk_popup thật chạy vòng lặp riêng tới khi menu đóng (treo bài test): thay tạm bằng hàm
-    chỉ ghi lại menu."""
+    """A real tk_popup runs its own loop until the menu closes and hangs the test, so it is swapped out."""
     menus, real = [], tk.Menu.tk_popup
     tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
     try:
@@ -45,11 +40,6 @@ def menu_labels(menu):
 
 
 def link_checks(a):
-    """IconBar(report=) (12/12, gộp như bản Android): một nút Báo lỗi (con bọ) nằm giữa GitHub và Ủng hộ, không còn nút Góp ý
-    riêng; chú thích EN / VI khi rê chuột; bấm mở menu Báo lỗi… / Góp ý… (EN / VI), mục đầu gọi report('bug'), mục sau
-    report('idea'); không có report= thì thanh như cũ; show_links() ẩn / hiện cả nhóm liên kết, giữ thứ tự và khoảng cách.
-    Hai thanh dựng riêng bằng Skin thật của tool trong một cửa sổ gần như trong suốt (không dựa vào thanh của app.py); không
-    bấm GitHub / Ủng hộ (mở trình duyệt / menu)."""
     results, calls, lang = [], [], ['en']
     top = tk.Toplevel(a.root)
     top.attributes('-alpha', 0.01)
@@ -63,12 +53,10 @@ def link_checks(a):
         btn, link = a.skin.px(BAR_GAP), a.skin.px(LINK_GAP)
 
         def layout(b):
-            """(khoá các nút đang hiện theo thứ tự trái sang phải, khoảng cách bên trái từng nút)."""
             keys = [next(k for k, w in b.buttons.items() if w is shown) for shown in b.frame.pack_slaves()]
             return keys, [gap(b.buttons[k]) for k in keys]
 
         def tip(key):
-            """Chữ chú thích sau khi rê chuột vào nút (rời chuột ngay: không mở cửa sổ chú thích)."""
             bar.buttons[key].event_generate('<Enter>')
             text = bar.link_tips[key].text
             bar.buttons[key].event_generate('<Leave>')
@@ -128,7 +116,6 @@ def main():
     a = open_app()
 
     def check(name, key, tip, style, image=''):
-        """Chữ chú thích (đọc .text, không mở cửa sổ chú thích), kiểu nút, tên ảnh đang hiện (đuôi `image`)."""
         button = a.bar.buttons[key]
         got = a.bar.tips[key].text, button.cget('style'), str(button.cget('image')[0])
         results.append((name, got[:2] == (tip, style) and got[2].endswith(image), ' | '.join(got)))

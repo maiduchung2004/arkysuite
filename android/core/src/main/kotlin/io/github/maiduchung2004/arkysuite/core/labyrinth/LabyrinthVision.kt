@@ -10,6 +10,7 @@ import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import io.github.maiduchung2004.arkysuite.core.vision.WhiteIcon
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
@@ -41,6 +42,9 @@ interface LabyrinthVision {
     fun topbarOk(img: Img): Boolean
     fun autoIcon(img: Img): ShortArray
     fun battleAutoOffPoint(img: Img): Pair<Int, Int>?
+
+    /** For the log only: what [battleAutoOffPoint] measured last. */
+    val battleAutoSeen: String get() = ""
     fun startPin(img: Img): Pair<Int, Int>?
     fun campBubbles(img: Img): List<Pair<Int, Int>>
     fun campTopic(img: Img): Pair<Int, Int>?
@@ -49,6 +53,9 @@ interface LabyrinthVision {
     fun tapClosePoint(img: Img): Pair<Int, Int>?
     fun retryFree(img: Img): Boolean
     fun retryPopFree(img: Img): Boolean
+
+    /** For the log only: the scores [retryFree] and [retryPopFree] judge by. */
+    fun retryScores(img: Img): String = ""
     fun leaveOk(img: Img): Boolean
     fun teamPower(img: Img): ShortArray
     fun smallGray(img: Img): ShortArray
@@ -110,6 +117,13 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
     }
 
     override fun screen(img: Img): LabyrinthScreen? = looked(img).screen
+
+    /** The best scores of the marks [screen] looks for. Slow: only when a run has already failed. */
+    fun bestScores(img: Img, count: Int = 5): String {
+        screen(img)
+        return looked(img).marks.entries.sortedByDescending { it.value.score }.take(count)
+            .joinToString(" ") { String.format(Locale.ROOT, "%s=%.2f/b%.2f", it.key, it.value.score, it.value.bright) }
+    }
 
     private fun judge(img: Img): LabyrinthScreen? = when {
         isConnectionError(img) -> LabyrinthScreen.CONNECTION
@@ -214,7 +228,11 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
 
     fun battleAuto(img: Img): WhiteIcon.Look = battleAutoIcon.find(img, layout(img).region(LabyrinthLayout.BATTLE_AUTO_REGION))
 
+    override var battleAutoSeen = ""
+        private set
+
     override fun battleAutoOffPoint(img: Img): Pair<Int, Int>? = battleAuto(img).let { icon ->
+        battleAutoSeen = "$icon"
         icon.center.takeIf { icon.score >= LabyrinthLayout.BATTLE_AUTO_THRESHOLD && icon.white > LabyrinthLayout.BATTLE_AUTO_WHITE }
     }
 
@@ -306,6 +324,10 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
     override fun retryFree(img: Img): Boolean = match(img, "retry_free")
 
     override fun retryPopFree(img: Img): Boolean = match(img, "retry_pop_free")
+
+    override fun retryScores(img: Img): String = listOf("retry_free", "retry_pop_free").joinToString(" ") {
+        String.format(Locale.ROOT, "%s=%.2f", it, mark(img, it).score)
+    } + " limit=${LabyrinthLayout.SCREEN_THRESHOLD}"
 
     override fun leaveOk(img: Img): Boolean = match(img, "defeat_failed") && brightMatch(img, "leave_btn")
 

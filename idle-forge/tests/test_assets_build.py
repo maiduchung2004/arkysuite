@@ -1,7 +1,3 @@
-"""Ảnh mẫu đã commit (assets/*.png) phải đúng là thứ build_assets.py tạo ra từ calib/: chạy build_assets.main() ghi vào
-một thư mục tạm (build_assets.ASSETS đổi tạm, không ghi đè assets/ thật) rồi so từng PNG tạo ra với file cùng tên trong
-assets/ (giống từng byte, hoặc giống từng điểm ảnh). Lệch nghĩa là ai đó sửa build_assets.py / thay ảnh calib mà quên chạy
-lại, hoặc sửa tay một mẫu. Không có ảnh nguồn (calib/ không công khai) thì bỏ qua."""
 import os
 import sys
 import tempfile
@@ -14,12 +10,10 @@ import build_assets  # noqa: E402
 
 
 def sources():
-    """Mọi ảnh calib build_assets đọc (CROPS và DIGIT_SOURCES)."""
     return sorted({src for src, _ in build_assets.CROPS.values()} | set(build_assets.DIGIT_SOURCES))
 
 
 def same_png(a, b):
-    """Hai file PNG giống từng byte, hoặc giải mã ra giống từng điểm ảnh (cỡ, số kênh, giá trị)."""
     with open(a, 'rb') as f, open(b, 'rb') as g:
         if f.read() == g.read():
             return True

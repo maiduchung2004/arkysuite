@@ -1,12 +1,5 @@
-"""Ảnh tướng dùng để nhận diện: tải về assets/art và dựng thành ma trận mẫu.
-
-- wide: ảnh dọc trên thẻ pick ({code}_l.png, cao 89 px; skin là {code}_sNN_l.png)
-- round: icon tròn ở hàng Pre-Ban ({code}_s.png, 112x112)
-Nguồn ảnh tướng: kho cộng đồng CeciliaBot/E7Assets-Temp. Tên tướng, tên và hình artifact, set đồ: trang lịch sử đấu
-chính thức của game.
-
-Chạy `python art.py` để tải ảnh mới sau mỗi bản cập nhật game (chỉ tải file còn thiếu).
-"""
+"""Art in assets/art: wide = pick card portrait ({code}_l.png, 89 px high; skins {code}_sNN_l.png),
+round = Pre-Ban icon ({code}_s.png, 112x112). Source: community repo CeciliaBot/E7Assets-Temp."""
 import json
 import os
 import re
@@ -52,7 +45,7 @@ def fetch(url, timeout=60, max_bytes=None):
 
 
 def save_picture(url, path, timeout=60):
-    """Tải một ảnh; chỉ ghi ra đĩa khi nội dung đúng là ảnh."""
+    """Writes to disk only when the content really is an image."""
     data = fetch(url, timeout)
     if not data or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED) is None:
         raise ValueError('not an image: ' + url)
@@ -62,7 +55,6 @@ def save_picture(url, path, timeout=60):
 
 
 def get_all(jobs, get, progress):
-    """Chạy get cho mọi việc, vài việc cùng lúc, báo phần đã xong (0-1). Trả về danh sách kết quả."""
     out = []
     with ThreadPoolExecutor(6) as pool:
         for got in pool.map(get, jobs):
@@ -72,7 +64,6 @@ def get_all(jobs, get, progress):
 
 
 def update(log=print, progress=lambda part: None):
-    """Tải tên tướng và các ảnh còn thiếu. Trả về số ảnh mới."""
     heroes = {h['code']: {'name': h['name'], 'element': h['attribute_cd'], 'role': h['job_cd']}
               for h in json.loads(fetch(HERO_URL))['en']}
     os.makedirs(os.path.dirname(HEROES), exist_ok=True)
@@ -98,7 +89,6 @@ def update(log=print, progress=lambda part: None):
 
 
 def update_items(log=print, progress=lambda part: None):
-    """Tải tên artifact và set đồ, và các hình còn thiếu (trang chính thức chưa có hình nào thì bỏ qua hình đó)."""
     items, jobs = {}, []
     for kind, url in ITEM_URL.items():
         items[kind] = {x['code']: x['name'].removesuffix(' Set') for x in json.loads(fetch(url))['en']
@@ -123,7 +113,7 @@ def update_items(log=print, progress=lambda part: None):
 
 
 def item_names():
-    """{'artifacts': {code: tên}, 'sets': {code: tên}}; rỗng nếu chưa tải."""
+    """{'artifacts': {code: name}, 'sets': {code: name}}; empty if not downloaded yet."""
     try:
         with open(ITEMS, encoding='utf-8') as f:
             return json.load(f)
@@ -142,7 +132,7 @@ def hero_names():
 
 
 def load_kind(kind):
-    """[(code không có hậu tố skin, ảnh BGRA)] theo thứ tự tên file."""
+    """[(code without skin suffix, BGRA image)] in file name order."""
     folder = os.path.join(ART, kind)
     out = []
     for name in sorted(os.listdir(folder)):

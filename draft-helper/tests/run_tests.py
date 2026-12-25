@@ -1,4 +1,3 @@
-"""python tests/run_tests.py"""
 import copy
 import datetime
 import gc
@@ -76,8 +75,8 @@ def image(name):
 
 
 def speed_db(path, rows):
-    """Thêm trận vào một data/matches.db giả. rows: [(ngày, pick trước, pick sau, thanh lượt pick trước, thanh lượt pick sau)];
-    thanh lượt: số, None = tướng bị ban ('::'), '' = trận không ghi thanh lượt của tướng đó."""
+    """rows: [(date, first picks, second picks, first CRs, second CRs)]; CR: number, None = banned hero ('::'),
+    '' = the match has no CR for that hero."""
     gear = lambda bars: ' '.join('::' if bar is None else f'efa01:set_speed:{bar}' for bar in bars)
     store = stove.Store(path)
     first = store.db.execute('SELECT count(*) FROM matches').fetchone()[0] + 1
@@ -89,9 +88,8 @@ def speed_db(path, rows):
 
 
 def real_python():
-    """Bước sẽ bị stop() chạy bằng python thật, như trong bản exe. python.exe của venv chỉ là trình khởi chạy: nó mở python
-    thật làm tiến trình con rồi mới gắn con vào job để con chết theo nó. stop() rơi đúng giữa hai việc đó thì con sống sót,
-    giữ ống stdout và luồng Updater treo tới khi con xong (lỗi ngẫu nhiên khi máy bận)."""
+    """Runs the step with the real python, as in the exe build: a venv python.exe is only a launcher that starts
+    it as a child and then adds it to a job. A stop() in between leaves the child alive, holding stdout."""
     return mock.patch.object(sys, 'executable', getattr(sys, '_base_executable', sys.executable))
 
 
@@ -109,7 +107,6 @@ class FirstPicker(unittest.TestCase):
 
 class Tracking(unittest.TestCase):
     def test_recorded_video(self):
-        """Hai trận thật, có đoạn bảng lọc che cả 10 thẻ và cửa sổ chọn pre-ban."""
         tracker, drafts = Tracker(), []
         for t, r in fixture('reads.json.gz'):
             drafts += [d for kind, d in tracker.update(t, r) if kind == 'end']
@@ -176,7 +173,6 @@ class Tracking(unittest.TestCase):
         self.assertEqual(tracker.update(END_AFTER + 1, None)[0][0], 'end')
 
     def test_same_match_after_a_break(self):
-        """same_match: đọc lại đủ các pick cũ (hoặc pre-ban của đối thủ khi chưa có pick) thì là cùng trận; ô sửa tay không tính."""
         mine, theirs = ['c0001', 'c0002'], ['c0003', 'c0004']
 
         def draft(start, picks=(), prebans=(*mine, *theirs), stage='my_turn'):
@@ -209,7 +205,6 @@ class Tracking(unittest.TestCase):
         self.assertIs(same_match(old, draft(20, ['c0010', 'c0011'])), True)
 
     def test_waits_for_opponent_card_on_turn_switch(self):
-        """Chuyển opp_turn -> my_turn (hoặc ban): giữ tạm lượt đối thủ cho tới khi thẻ đối thủ chốt xong, hoặc quá TURN_SETTLE."""
         def frame(stage, me=(), opp=()):
             cards = lambda hs: [{'hero': h, 'state': 'locked' if h else 'empty', 'dimmed': False}
                                 for h in [*hs, *([None] * (5 - len(hs)))]]
@@ -237,7 +232,7 @@ class Tracking(unittest.TestCase):
 
 
 class TurnClock(unittest.TestCase):
-    """time_left: đồng hồ tự tính của lượt. Đối thủ pick trước; board(n): bàn ngay khi lượt n + 1 bắt đầu."""
+    """Opponent picks first; board(n): the board as turn n + 1 starts."""
 
     @staticmethod
     def board(turns, extra=0):
@@ -247,7 +242,6 @@ class TurnClock(unittest.TestCase):
         return [f'c1{i:03}' for i in range(n['me'])], [f'c2{i:03}' for i in range(n['opp'])]
 
     def read(self, tracker, clock, seconds, stage, turns, extra=0, period=0.25):
-        """Đọc lại cùng một màn hình trong `seconds` giây; trả về đồng hồ ở lần đọc cuối."""
         end = clock[0] + seconds
         while clock[0] + period <= end + 1e-6:
             clock[0] += period
@@ -323,8 +317,6 @@ class TurnClock(unittest.TestCase):
                         self.assertAlmostEqual(left - now, clock[0] - at, delta=1)
 
     def test_a_short_look_at_the_opponent_turn_is_not_a_wrong_label(self):
-        """Lượt đối thủ chỉ được đọc trong chốc lát (mất hình gần hết lượt đó) mà bàn đã thêm thẻ của họ thì lượt sau là lượt mới; thẻ của
-        họ không đọc được thì dựa vào thời gian."""
         for period in (0.25, 1.0):
             for gap, seen, turns in ((10, 1, 3), (0, 2, 3), (0, 5, 2)):
                 with self.subTest(period=period, gap=gap, seen=seen, turns=turns):
@@ -352,9 +344,8 @@ class TurnClock(unittest.TestCase):
         self.assertLess(time_left(tracker.draft, clock[0]), 10)
 
     def test_agrees_with_the_game_in_the_saved_drafts(self):
-        """Mọi con số nhìn thấy trên ảnh của ba trận thật (giờ lưu ảnh, chữ trên đồng hồ, con số) lệch không quá 1 giây. Ảnh đầu của lượt
-        mình lưu sau khi Tracker đã chờ thẻ của đối thủ, nên chữ mới được đọc từ trước đó: ít nhất TURN_SETTLE giây. period: thời gian
-        giữa hai lần đọc của trận đó."""
+        """1 s tolerance. My turn's first picture is saved after the Tracker waited for the opponent card, so the
+        clock text was read earlier: at least TURN_SETTLE seconds."""
         checked = 0
         for n, match in enumerate(fixture('clock.json')):
             period, frames, tracker, now, turns = match['period'], match['frames'], Tracker(), -5.0, 0
@@ -404,7 +395,6 @@ class Corrections(unittest.TestCase):
         self.assertEqual(d.picks['me'][1], right)
 
     def test_a_wrong_ban_mark_does_not_come_back(self):
-        """Không bị ban: bỏ dấu, giữ tướng; máy không đánh dấu lại thẻ đó dù vẫn đọc thấy tối, nhưng vẫn nhận ra thẻ khác bị ban."""
         frame = Tracking.pick_frame('ready', *([[f'c00{n + i:02d}' for i in range(5)] for n in (0, 10)]))
         tracker = Tracker()
 
@@ -430,7 +420,6 @@ class Corrections(unittest.TestCase):
         self.assertEqual((d.banned['opp'], ('not_banned', 'opp', 1) in d.fixed), (None, False))
 
     def test_closest_guesses_of_an_unread_card(self):
-        """Chỉ ghi các lần đoán đủ gần của thẻ chưa đọc được; ô trống cũng ra một tướng giống nhất nhưng gain gần 0 nên không tính."""
         def card(guess, score, gain):
             return {'hero': None, 'state': 'locked', 'dimmed': False, 'guess': guess, 'score': score, 'gain': gain}
         tracker, frame = Tracker(), Tracking.pick_frame('my_turn', opp=['c0001'])
@@ -463,7 +452,6 @@ class Corrections(unittest.TestCase):
 
 
 class Suggestions(unittest.TestCase):
-    """Học trên 6000 trận giả có quy luật gài sẵn: bắt lỗi ngược dấu, ngược bên, gợi ý tướng không còn chọn được."""
     STRONG, KILLER, VICTIM, HATED = 'c0000', 'c0001', 'c0002', 'c0003'
 
     @classmethod
@@ -508,7 +496,6 @@ class Suggestions(unittest.TestCase):
             self.assertGreater(got[self.STRONG]['win_change'], 0.1)
 
     def test_win_chance(self):
-        """Khả năng thắng trên bàn: tướng mạnh làm tăng, hai bên cộng lại 100 %, tướng bị ban sau draft không còn được tính."""
         self.assertIsNone(self.a.win(advisor.FIRST, [None], []))
         base = self.a.win(advisor.FIRST, ['c0010'], ['c0011'])
         self.assertGreater(self.a.win(advisor.FIRST, [self.STRONG], ['c0011']), base + 0.1)
@@ -521,7 +508,6 @@ class Suggestions(unittest.TestCase):
         self.assertAlmostEqual(np.average(z, weights=self.a.m['n_hero'][0]), float(self.a.m['v5_bias']), 4)
 
     def test_first_rate(self):
-        """Tỉ lệ đi trước trên thẻ đối thủ: từ gear.json, tướng có ít hơn MIN_FIRST trận thì không ghi."""
         with mock.patch.object(self.a, 'gear', {'heroes': {'c0001': {'n': 40, 'first': 30}, 'c0002': {'n': 29, 'first': 29}}}):
             self.assertEqual([self.a.first_rate(h) for h in ('c0001', 'c0002', 'c0003')], [0.75, None, None])
 
@@ -542,7 +528,6 @@ class Suggestions(unittest.TestCase):
             self.assertEqual(len({frozenset(p['heroes']) for p in got}), len(got))
 
     def test_pair_share_is_the_chance_of_both_picks(self):
-        """Xác suất cặp = chọn a rồi b + chọn b rồi a, tính lại bằng hai lần hỏi từng tướng."""
         state = (advisor.FIRST, ['c0010'], ['c0011', 'c0016'], ['c0012', 'c0013', 'c0014', 'c0015'])
         p = self.a.pairs(*state)[0]
         share = lambda mine, hero: {r['hero']: r['share'] for r in self.a.picks(state[0], mine, *state[2:], k=24)}.get(hero, 0)
@@ -568,8 +553,6 @@ class Suggestions(unittest.TestCase):
         self.assertIsNone(d['gear'])
 
     def test_no_stats_note_all_stages_and_languages(self):
-        """Tướng chưa có số liệu ở pick / pre-ban hai bên: hiện ghi chú ngắn đúng tiếng, tên tướng (rơi về mã),
-        bỏ trùng, bỏ None, giữ nguyên cảnh báo khác và điểm số."""
         names = {**self.a.names, 'c9991': 'New Hero'}
         with mock.patch.object(self.a, 'names', names):
             d = Draft(0)
@@ -649,7 +632,6 @@ class Suggestions(unittest.TestCase):
             self.assertIsNone(advisor.next_turn(d))
 
     def test_turn_when_an_opponent_card_is_not_read(self):
-        """Màn hình báo lượt mình nhưng thẻ đối thủ chưa đọc được: tin màn hình sau 2 giây."""
         d = Draft(0)
         d.correct('first_pick', 'me')
         d.correct(('pick', 'me', 0), 'c0004')
@@ -682,7 +664,6 @@ class Suggestions(unittest.TestCase):
         self.assertTrue(advisor.lines(self.few, v))
 
     def test_turn_titles_and_mates(self):
-        """Tiêu đề nói rõ lượt ai, pick số mấy; tướng đầu của lượt mình pick hai tướng có các cặp với gợi ý số 1, theo thứ tự thẻ."""
         d = Draft(0)
         d.correct('first_pick', 'me')
         want = ['Your turn · pick #1', "Opponent's turn · pick #2 and #3", "Opponent's turn · pick #3", 'Your turn · pick #4 and #5',
@@ -711,8 +692,6 @@ class Suggestions(unittest.TestCase):
             d.correct(('pick', 'me' if role == 0 else 'opp', slot), f'c00{step + 4:02d}')
 
     def test_replies_to_the_picks_of_the_opponent(self):
-        """Tướng để đáp trả: chỉ có khi đối thủ còn thẻ trước lượt kế của mình; đúng bằng trung bình lượt pick của mình trên từng thẻ
-        đối thủ có thể chọn; chỉ tướng mình có, không trùng tướng đã lấy hay pre-ban."""
         a, prebans = self.a, ['c0020', 'c0021']
         self.assertEqual(a.replies(advisor.FIRST, [], [], prebans), [])
         self.assertEqual(a.replies(advisor.FIRST, ['c0004'], ['c0005', 'c0006'], prebans), [])
@@ -767,7 +746,6 @@ class Suggestions(unittest.TestCase):
                          ['threat_high', 'threat_high', 'threat_medium', 'threat_medium', 'threat_low', 'threat_low'])
 
     def test_win_chance_after_each_ban(self):
-        """Số của mỗi lựa chọn ban = khả năng thắng 4 đấu 4 trên bàn, trung bình theo nguy cơ từng tướng của mình bị ban."""
         mine, theirs = ['c0004', self.VICTIM, 'c0005', 'c0006', 'c0007'], ['c0010', self.KILLER, 'c0011', self.STRONG, 'c0012']
         for role in (advisor.FIRST, advisor.SECOND):
             ban, risk = self.a.bans(role, mine, theirs)
@@ -780,8 +758,6 @@ class Suggestions(unittest.TestCase):
                              f'counters {self.a.name(self.VICTIM)}')
 
     def test_board_agrees_with_the_ban_choices(self):
-        """Đủ 10 tướng mà chưa biết tướng bị ban: số trên bàn = trung bình các lựa chọn ban theo khả năng bị ban, nên nằm giữa chúng; biết
-        một tướng bị ban thì chỉ còn trung bình theo bên kia, biết cả hai thì là 4 đấu 4. Có tướng thiếu dữ liệu thì tính 5 đấu 5."""
         for first in SIDES:
             d = self.full_draft((None, None), 'ban')
             d.correct('first_pick', first)
@@ -824,8 +800,6 @@ class Suggestions(unittest.TestCase):
         return d
 
     def test_before_the_battle(self):
-        """Draft xong: 4 tướng đối thủ còn lại, hay đi trước nhất ở trên; trước / sau từng tướng còn lại của mình; dưới 30 trận thì
-        không đoán. Chưa biết đủ hai tướng bị ban thì chỉ nhắc đánh dấu."""
         a = copy.copy(self.a)
         gear = lambda n, first: {'n': n, 'first': first, 'sets': [['set_speed+set_speed', n // 2, 1], ['set_acc', 1, 1]],
                                  'artifacts': [['efa01', n // 2, 1]]}
@@ -853,7 +827,6 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(advisor.view(a, self.full_draft(stage=None))['kind'], 'prepare')
 
     def test_my_own_record(self):
-        """Thành tích của mình: số trận thắng với tướng được gợi ý; pre-ban đánh dấu tướng hay thua (thua quá nửa và kém mức chung)."""
         a = copy.copy(self.a)
         top = [r['hero'] for r in a.prebans()]
         self.assertEqual({r['lost_to'] for r in a.prebans()}, {None})
@@ -907,7 +880,6 @@ class Suggestions(unittest.TestCase):
         self.assertNotIn(i18n.t('note_prebans_missing'), v['note'])
 
     def test_model_matches_training_formula(self):
-        """Điểm trong advisor phải bằng điểm train.py đã học."""
         d, m = self.data.take(slice(0, 50)), self.a.m
         z, _ = train.pick_logits(m['pick'].astype(np.float32), d, 5)
         v = train.value_logit({k: m['v4_' + k] for k in ('bias', 'hero', 'ally', 'enemy')}, d, True)
@@ -940,8 +912,6 @@ class Suggestions(unittest.TestCase):
 
 
 class GradesAndRules(unittest.TestCase):
-    """Hạng và luật Warfare, trên 5000 trận giả: ở hạng Legend bên pick trước hay lấy LEGEND đầu tiên, khi có luật RULE thì
-    hay lấy RULED; bên có STRONG thắng nhiều hơn chỉ khi bên đó ở hạng Master. Mỗi bên có hạng riêng."""
     LEGEND, RULED, STRONG, RULE = 'c0020', 'c0021', 'c0022', 'rta_cs_dodge_down_desc'
 
     @classmethod
@@ -977,7 +947,6 @@ class GradesAndRules(unittest.TestCase):
         self.a.set_context()
 
     def share(self, hero, **context):
-        """Tỉ lệ chọn `hero` ở lượt đầu của bên pick trước, với hạng của mình / luật trong context."""
         self.a.set_context(**context)
         grade = self.a.grade['me']
         rows = self.a.picks(advisor.FIRST, [], [], ['c0010', 'c0011', 'c0012', 'c0013'], k=24, only_owned=False, grade=grade)
@@ -992,7 +961,6 @@ class GradesAndRules(unittest.TestCase):
         self.assertEqual((self.a.grade['me'], self.a.rule), (None, None))
 
     def test_win_chance_ignores_rank(self):
-        """Khả năng thắng chỉ tính theo tướng (train.VALUE_L2: hạng và luật không học), dù STRONG mạnh hơn ở Master."""
         others = ['c0001', 'c0002', 'c0003', 'c0004']
         mine, theirs = [self.STRONG, *others], ['c0005', 'c0006', 'c0007', 'c0008', 'c0009']
         master, legend = (self.a.grades.index(g) for g in ('master', 'legend'))
@@ -1001,7 +969,6 @@ class GradesAndRules(unittest.TestCase):
             self.assertAlmostEqual(self.a.win(advisor.FIRST, mine, theirs, grades=grades), base, places=6)
 
     def test_model_matches_training_formula(self):
-        """Hàng hạng và hàng luật trong advisor trùng với cột hạng và cột luật của train.pick_inputs."""
         d, m = self.data.take(slice(0, 40)), self.a.m
         z, _ = train.pick_logits(m['pick'].astype(np.float32), d, 5)
         for i in range(len(d)):
@@ -1049,7 +1016,6 @@ class Vision(unittest.TestCase):
                                      [set(self.truth['prebans'][side]) for side in ('me', 'opp')], (name, size))
 
     def test_cache_matches_rebuild(self):
-        """Mẫu đọc từ cache giống hệt từng bit mẫu vừa dựng (setUpClass dựng và ghi cache), và đọc ảnh ra cùng kết quả."""
         self.assertTrue(os.path.exists(vision.CACHE))
         with mock.patch.object(art, 'load_kind', side_effect=AssertionError('cache not used')):
             cached = vision.DraftVision()
@@ -1065,7 +1031,6 @@ class Vision(unittest.TestCase):
             self.assertEqual(self.v.read(img), cached.read(img), name)
 
     def test_cache_rebuilds_when_stale(self):
-        """Ảnh tướng đổi, file cache hỏng hoặc code dựng mẫu đổi: dựng lại và ghi lại cache."""
         with tempfile.TemporaryDirectory() as tmp:
             for kind in ('wide', 'round'):
                 os.makedirs(os.path.join(tmp, 'art', kind))
@@ -1096,7 +1061,6 @@ class Vision(unittest.TestCase):
                 opened(True)
 
     def test_wider_window(self):
-        """Cửa sổ rộng hơn 16:9: thẻ đối thủ neo mép phải, đồng hồ và pre-ban neo giữa."""
         img = cv2.resize(image('20_banned.jpg'), (1902, 1070))
         wide = np.zeros((1070, 2000, 3), np.uint8)
         wide[:, 98:] = img
@@ -1119,7 +1083,6 @@ class Vision(unittest.TestCase):
                     self.assertIsNone(self.v.preban(frame, 0)['hero'])
 
     def test_every_round_icon_in_all_preban_slots(self):
-        """Ghép ảnh tròn gốc vào bốn ô, sau đó chuẩn hóa và đọc mã tướng."""
         icons = art.load_kind('round')
         self.assertTrue(icons)
         ref_height = vision.REF_H
@@ -1150,7 +1113,6 @@ class Vision(unittest.TestCase):
                         self.assertEqual(got['hero'], code, got)
 
     def test_every_portrait_is_told_apart(self):
-        """Dán từng ảnh mẫu (kể cả skin) lên thẻ giả ở cỡ cửa sổ 1224x689 rồi đọc lại."""
         rng = np.random.default_rng(0)
         for side, back in (('me', (150, 70, 20)), ('opp', (30, 20, 150))):
             for i in (1, vision.GUARD):
@@ -1168,7 +1130,7 @@ class Vision(unittest.TestCase):
 
 
 class Threads(unittest.TestCase):
-    """Phần đọc màn hình dùng ít luồng, phần cập nhật dữ liệu dùng đủ. Chạy ở tiến trình mới: numpy chốt số luồng lúc được nạp."""
+    """Runs in a new process: numpy fixes its thread count when it is loaded."""
 
     COUNT = """
 import ctypes, glob, os
@@ -1244,7 +1206,7 @@ class Emulator(unittest.TestCase):
 
         reader = vision.DraftVision()
         reads = []
-        statuses = []
+        statuses, traced = [], []
         rec = mock.Mock()
         def feed(_, img):
             reads.append(reader.read(img) if img is not None else None)
@@ -1259,11 +1221,15 @@ class Emulator(unittest.TestCase):
             backend = factory.return_value
             backend.minimized.return_value = False
             backend.capture_raw.side_effect = [*frames, None, *wide]
-            watch.watch_game(rec, lambda code, detail: statuses.append((code, detail)), stop, 'emulator')
+            watch.watch_game(rec, lambda code, detail: statuses.append((code, detail)), stop, 'emulator',
+                             lambda line: traced.append(line()))
         steam.assert_not_called()
         self.assertEqual(backend.find.call_args_list, [mock.call(emulators=devices[:1], require_known_owner=True)] * 2)
         self.assertEqual(backend.close.call_count, 2)
         self.assertEqual(statuses, [('ok', (1920, 1080)), ('emu_wait', None), ('ok', (2400, 1080))])
+        self.assertEqual([line.replace(' after 0s', '') for line in traced],
+                         ['source emulator: ok 1920x1080', 'source emulator: emu_wait ok problem=capture_failed',
+                          'source emulator: ok 2400x1080 emu_wait'])
         self.assertEqual([r['stage'] if r else None for r in reads],
                          ['opp_turn', 'ban', 'ready', None, 'opp_turn', 'ban', 'ready'])
         truth = fixture('match.json')
@@ -1325,7 +1291,6 @@ class Stove(unittest.TestCase):
                 self.assertEqual([x[1:] for x in h['artifacts']], [[1, h['won']]])
 
     def test_collecting_again_continues(self):
-        """Bị ngắt giữa chừng rồi chạy lại với cùng mốc: chỉ lấy nốt số người còn thiếu, không ai bị lấy hai lần."""
         asked = []
 
         def call(method, **q):
@@ -1449,8 +1414,6 @@ class Speed(unittest.TestCase):
             self.assertAlmostEqual(speed.first_chance(mine, others), rolled, delta=0.002, msg=(mine, others))
 
     def test_only_a_sure_result_shows_0_or_100(self):
-        """0% và 100% chỉ khi chắc chắn. Cách thử ngẫu nhiên cũ ghi 241 với 229 là 100% trong khi tốc độ chắc chắn đi trước
-        là 242, và 134 với 141 là 0% dù vẫn có thể đi trước."""
         def check(mine, others):
             text, top = app.percent(speed.first_chance(mine, others)), max(mine, *others)
             if text == '100%':
@@ -1469,7 +1432,6 @@ class Speed(unittest.TestCase):
         self.assertGreater(speed.first_chance(9500, [9999] * 5), 0)
 
     def test_exact_shortcuts_agree_with_rolling(self):
-        """1 và 0 tính thẳng: thử thật nhiều lần cũng không lần nào ra khác."""
         rng = np.random.default_rng(5)
         for mine, others, sure in ((297, [282, 250], True), (250, [282, 270], False)):
             bars = speed._bars([mine, *others], rng, 50_000)
@@ -1531,7 +1493,6 @@ class Speed(unittest.TestCase):
 
 
 class Docs(unittest.TestCase):
-    """README tiếng Anh (README.md) và tiếng Việt (docs/README.vi.md)."""
     ROOT = os.path.dirname(HERE)
 
     def readmes(self):
@@ -1552,13 +1513,16 @@ class Docs(unittest.TestCase):
 
 
 class Interface(unittest.TestCase):
-    """Giao diện thật (cửa sổ gần như trong suốt), dữ liệu và file cài đặt để ở thư mục tạm."""
+    """Real UI (almost transparent windows) with data and settings files in a temp folder."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = lambda *p: os.path.join(self.tmp.name, *p)
         self.errors, self.sounds, self.flashes = [], [], []
+        logs = mock.patch.object(app, 'LOGS', self.path('logs'))
+        logs.start()
+        self.addCleanup(logs.stop)
         detect = mock.patch.object(i18n, 'detect', lambda: 'en')
         detect.start()
         self.addCleanup(detect.stop)
@@ -1589,10 +1553,8 @@ class Interface(unittest.TestCase):
         return advisor.find_codes([name], a.names)[0]
 
     def reporting(self):
-        """Báo lỗi / Góp ý (report.py) trong test: không mở trình duyệt (report.open_link, webbrowser.open chỉ ghi lại), không
-        đụng clipboard, Explorer hay %LOCALAPPDATA% thật (latest_known đọc thư mục tạm); log lỗi và file cài đặt tạm của báo
-        lỗi nằm trong thư mục tạm; hỏi / trả lời có báo lỗi không bằng hàm giả; cửa sổ báo lỗi gần như trong suốt. Trả về nơi
-        ghi lại: opened (đường dẫn mở trình duyệt), copied, asked (câu hỏi), boxes (hộp thoại báo lỗi cũ), answer."""
+        """No real browser, clipboard, Explorer or %LOCALAPPDATA%. Returns the record: opened (URLs), copied,
+        asked (questions), boxes (old error dialogs), answer."""
         rec = types.SimpleNamespace(opened=[], copied=[], browser=[], asked=[], boxes=[], answer=False)
         real = tk.Toplevel.__init__
 
@@ -1603,7 +1565,6 @@ class Interface(unittest.TestCase):
                    mock.patch.object(app.messagebox, 'showerror', lambda title, message, **k: rec.boxes.append((title, message))),
                    mock.patch.dict(os.environ, {'LOCALAPPDATA': self.path('local')}),
                    mock.patch.object(tempfile, 'tempdir', self.path()),
-                   mock.patch.object(app, 'LOGS', self.path('logs')),
                    mock.patch.object(app, '_last_error', '', create=True),
                    mock.patch.object(tk.Toplevel, '__init__', faint)]
         for p in patches:
@@ -1666,7 +1627,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_hero_filters_and_board_numbers(self):
-        """Nút lọc hệ / class của ô tìm tướng; thanh khả năng thắng và tỉ lệ đi trước trên bàn draft."""
         a = self.open(start=False)
         board = a.board
         texts = lambda tag: [board.itemcget(i, 'text') for i in board.find_withtag(tag) if board.type(i) == 'text']
@@ -1708,7 +1668,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_rank_and_warfare_rule(self):
-        """Ba ô hạng / luật Warfare trên tab Draft: lưu vào cài đặt, đưa vào advisor, đổi chữ theo ngôn ngữ."""
         a = self.open(start=False)
         boxes = a.context_boxes
         self.assertEqual(boxes['my_grade']['values'][:2], ('Not set', 'Legend'))
@@ -1771,7 +1730,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def replay(self, a, seen):
-        """Phát lại hai trận thật; seen: tập các (chữ đồng hồ, sắp hết giờ) đã hiện."""
         tracker, clock = Tracker(), [0.0]
         with mock.patch.object(app.App, 'live', property(lambda self: tracker.draft)), \
                 mock.patch.object(a, 'now', lambda: clock[0], create=True):
@@ -1781,8 +1739,6 @@ class Interface(unittest.TestCase):
                 seen.add((a.time_label['text'], a.time_label['style']))
 
     def test_sound(self):
-        """Hai trận thật: mỗi trận kêu ở 3 lượt pick của mình và lúc ban, không lặp; hai lượt của trận sau còn 10 giây mà chưa pick đủ
-        thì mỗi lượt thêm đúng một tiếng. Tắt chuông: im hoàn toàn, vẫn nháy thanh tác vụ và vẫn hiện chữ."""
         a, seen = self.open(start=False), set()
         self.replay(a, seen)
         self.assertEqual(self.sounds, ['turn'] * 3 + ['ban', 'turn', 'turn', 'low_time', 'turn', 'low_time', 'ban'])
@@ -1801,8 +1757,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_a_break_does_not_announce_the_same_turn_again(self):
-        """Mất hình rồi đọc lại đúng trận đó, vẫn ở lượt cũ: không kêu lần nữa và đồng hồ chạy tiếp; sang lượt khác hay trận khác thì
-        kêu như thường."""
         prebans = ('c0001', 'c0002', 'c0003', 'c0004')
 
         def feed(seconds, stage, me=(), opp=(), prebans=prebans):
@@ -1835,8 +1789,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_wrong_labels_do_not_announce_the_turn_again(self):
-        """Đọc nhầm chữ trên đồng hồ một hai lần giữa lượt mình: vẫn một tiếng báo lượt, một lần nháy, đồng hồ chạy tiếp và vẫn báo sắp
-        hết giờ. Lượt đối thủ chỉ thấy được một giây thì lượt sau của mình vẫn được báo."""
         prebans = [{'hero': hero} for hero in ('c0001', 'c0002', 'c0003', 'c0004')]
         opening = [(5, 'opp_turn', 0, 0), (20, 'my_turn', 0, 1)]
         for period, plan, sounds, shown in (
@@ -1863,8 +1815,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_taskbar_flash(self):
-        """Nháy vài lần nút thanh tác vụ của cửa sổ ngoài cùng (cửa sổ Arkysuite khi tool nằm trong đó), trừ khi cửa sổ đó, hoặc cửa sổ
-        phụ của nó, đang ở trước."""
         a, calls = self.open(start=False), []
         del a.flash
         user32 = app.ctypes.windll.user32
@@ -1882,8 +1832,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_effects(self):
-        """Thẻ vừa khoá hiện dần, thanh khả năng thắng trượt, viền bảng gợi ý sáng lên: chạy một lần, vẽ lại giữa chừng thì dừng, và kết
-        thúc đúng như khi Windows tắt hiệu ứng. Tắt thì không có khung hình nào ở giữa."""
         a = self.open(start=False)
         card = lambda: a.board.find_withtag('pickme2')[0]
         bar = lambda: next(i for i in a.board.find_withtag('win') if a.board.type(i) == 'image')
@@ -1931,7 +1879,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_ban_border_waits_for_the_ban_list(self):
-        """Đồng hồ đã sang ban mà thẻ cuối chưa đọc xong: kêu và nháy ngay, viền chỉ sáng khi bảng đã hiện gợi ý ban, một lần."""
         a, lit = self.open(start=False), []
         a.glow.flash = lambda color: lit.append((color, a.kind))
         d = self.play(a, 9, 'my_turn')
@@ -1949,7 +1896,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_clock_does_not_redraw_the_suggestions(self):
-        """Mỗi giây chỉ chữ đồng hồ đổi: bảng gợi ý và bàn draft không vẽ lại, và chỉ đổi chữ khi con số đổi."""
         a, clock = self.open(start=False), [30.0]
         with mock.patch.object(a, 'now', lambda: clock[0], create=True):
             d = self.play(a, 5, 'my_turn')
@@ -1970,8 +1916,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_turn_ban_and_update_sounds(self):
-        """Tới lượt pick: turn.wav, tới lúc ban: ban.wav; cập nhật dữ liệu xong: done, lỗi: error, tự bấm Dừng: im. Lần tự cập nhật thì
-        luôn im."""
         a, files, results = self.open(start=False), [], []
         del a.chime
         a.use_new_data = lambda: None
@@ -1999,7 +1943,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_tab_labels_do_not_jump(self):
-        """Tab đang chọn và tab khác cùng lề: chữ tab không nhảy khi đổi tab (theme clam tự đổi lề tab đang chọn)."""
+        """The clam theme changes the padding of the selected tab by itself."""
         a = self.open(start=False)
         for _ in range(2):
             look = lambda *state: a.style.lookup('TNotebook.Tab', 'padding', state)
@@ -2009,7 +1953,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_corner_buttons_say_what_a_click_does(self):
-        """4 nút góc trên: chú thích nói việc nút sẽ làm nếu bấm lúc này; âm báo, ghim đang bật thì biểu tượng màu nhấn trên nền tím nhạt."""
         a = self.open(start=False)
         bar = a.icons
 
@@ -2040,10 +1983,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_report_button_menu(self):
-        """Báo lỗi / Góp ý gộp thành một nút (con bọ) ở góc trên, như bản Android: giữa GitHub và Ủng hộ, chú thích tiếng Anh /
-        tiếng Việt khi rê chuột; bấm thì mở menu Báo lỗi… / Góp ý…, chọn một mục thì mở cửa sổ báo lỗi chung (report.py) của
-        Draft Helper theo ngôn ngữ và màu nền đang dùng, với các dòng riêng của tool và ô tích ảnh lượt draft (cảnh báo tên hai
-        người chơi) tắt sẵn."""
         rec = self.reporting()
         menus = []
         show = mock.patch.object(support, 'show_menu', lambda menu, button: menus.append((menu, button)))
@@ -2057,14 +1996,12 @@ class Interface(unittest.TestCase):
         self.assertEqual(str(bar.buttons['report']['image'][0]), 'skin_icon_bug')
 
         def tip(key):
-            """Chữ chú thích sau khi rê chuột vào nút (rời chuột ngay: không mở cửa sổ chú thích)."""
             bar.buttons[key].event_generate('<Enter>')
             text = bar.link_tips[key].text
             bar.buttons[key].event_generate('<Leave>')
             return text
 
         def pick(index):
-            """Bấm nút con bọ rồi chọn mục `index` của menu; trả về chữ các mục."""
             bar.buttons['report'].invoke()
             menu, button = menus[-1]
             self.assertIs(button, bar.buttons['report'])
@@ -2124,9 +2061,6 @@ class Interface(unittest.TestCase):
         self.assertEqual((len(menus), rec.browser, self.errors), (3, [], []))
 
     def test_offer_to_report_after_an_error(self):
-        """Lỗi bất ngờ trong giao diện (report_error, như main() gắn với cửa sổ): ghi vào logs/app_error.log như cũ; lần đầu
-        trong lần chạy hỏi có muốn báo lỗi không (Có: cửa sổ Báo lỗi kèm lỗi đó), các lần sau là hộp thoại cũ. Đang đọc một
-        lượt draft trong game thì không hỏi (hộp thoại cũ) và chưa tính là đã hỏi."""
         rec = self.reporting()
         a = self.open(start=False)
 
@@ -2152,13 +2086,11 @@ class Interface(unittest.TestCase):
         with open(self.path('logs', 'app_error.log'), encoding='utf-8') as f:
             log = f.read()
         self.assertEqual([n for n in range(3) if f'ValueError: broken {n}' in log], [0, 1, 2])
+        self.assertRegex(log, rf'^--- \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d Arkysuite {app.VERSION}\n')
         a.close()
         self.assertEqual((rec.browser, self.errors), ([], []))
 
     def test_report_never_names_the_account(self):
-        """Tài khoản ở tab My record (tên trong game, mã số) không bao giờ có trong báo lỗi: phần thông tin kỹ thuật chỉ ghi
-        'set (server: Global)'; chỗ khác có nhắc tới (lỗi, log) thì bị che thành <player>, kể cả tài khoản đang gõ chưa tải.
-        File báo lỗi: cuối app_error.log, các cài đặt đã chọn (không có tài khoản, vị trí); ảnh lượt draft chỉ khi tích."""
         rec = self.reporting()
         name, no, typed = 'Nguyễn Bình', 987654321, 123456789
         with open(self.path('settings.json'), 'w', encoding='utf-8') as f:
@@ -2198,8 +2130,7 @@ class Interface(unittest.TestCase):
         self.assertEqual((rec.browser, self.errors), ([], []))
 
     def test_report_names_survive_odd_digits(self):
-        """Ô tài khoản có chữ số mà isdigit() nhận nhưng int() không đổi được ('²', '٣²'): report_names không được lỗi (lỗi
-        thì báo lỗi bỏ hết tên, không che gì), vẫn trả về tên, mã số đã lưu và điều đang gõ."""
+        """isdigit() accepts digits int() rejects. If report_names raises, the report masks no names at all."""
         rec = self.reporting()
         name, no = 'Kise', 987654321
         with open(self.path('settings.json'), 'w', encoding='utf-8') as f:
@@ -2218,7 +2149,6 @@ class Interface(unittest.TestCase):
         self.assertEqual((rec.browser, self.errors), ([], []))
 
     def lobby(self, a, lobby, rec=None):
-        """Cho `a` thấy màn trước trận `lobby` (screens.Lobby; None = không có), chưa có draft nào."""
         event = types.SimpleNamespace(set=lambda: None, is_set=lambda: False)
         a.watcher = types.SimpleNamespace(draft=None, lobby=lobby, rec=rec, stopping=event, is_alive=lambda: True, join=lambda seconds: None)
         a.root.after_cancel(a.poll_job)
@@ -2226,8 +2156,6 @@ class Interface(unittest.TestCase):
         a.root.update()
 
     def test_preban_screen_shows_suggestions_at_once(self):
-        """Vừa thấy màn VS / pre-ban: hết trang Trận vừa rồi, gợi ý pre-ban theo bên pick trước đọc được, cả khi thu gọn. Bên tự chọn
-        ở đây đi theo vào trận; không có draft theo sau thì trở lại như cũ."""
         a = self.open(start=False)
         self.play(a, 10, 'ready')
         self.follow(a, None)
@@ -2284,7 +2212,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_waits_for_the_match_that_is_about_to_start(self):
-        """Đang ở màn trước trận thì không cập nhật dữ liệu, không nạp ảnh mới, không dừng đọc khi đổi sang tool khác."""
         a = self.open(start=False)
         self.lobby(a, screens.Lobby(1.0, 'vs'))
         a.auto_check()
@@ -2306,8 +2233,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_opponent_rank_read_by_the_tool(self):
-        """Hạng đối thủ tool đọc: silver -> gold, master -> master, chưa có hạng thì để trống; không đọc được nữa thì giữ nguyên; người
-        dùng chọn (cả Không chọn) luôn thắng; trận sau thì đọc lại từ đầu; không lưu lại khi đóng tool giữa màn trước trận."""
         shown = lambda: (a.cfg['opp_grade'], a.context_boxes['opp_grade'].current())
         index = lambda grade: 0 if grade is None else 1 + list(advisor.GRADES).index(grade)
         a = self.open(start=False)
@@ -2380,8 +2305,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_rank_read_by_the_tool_is_not_saved(self):
-        """Tool bị tắt ngang giữa trận: hạng tool đọc không nằm trong cài đặt nên lần mở sau vẫn đọc hạng đối thủ mới; hạng người dùng
-        chọn thì vẫn được ghi, kể cả sau khi mất hình rồi đọc lại đúng trận đó."""
         path = self.path('settings.json')
         saved = lambda: app.load_settings(path)['opp_grade']
         a = self.open(start=False)
@@ -2424,7 +2347,8 @@ class Interface(unittest.TestCase):
     MARKER = (255, 0, 255)
 
     def unsure(self, count, day=20, states=('new',), refused=False):
-        """Một trận đã ghi có `count` ảnh tool đọc chưa chắc, vùng tên người chơi tô màu MARKER; refused: ảnh không che được."""
+        """A recorded match with `count` doubtful pictures, player-name areas painted MARKER;
+        refused: pictures that cannot be masked."""
         folder = self.path('drafts', f'202612{day:02d}_201500_123')
         os.makedirs(folder)
         img = np.full((540, 960, 3), 90, np.uint8) if refused else image('09_pick.jpg')
@@ -2448,7 +2372,7 @@ class Interface(unittest.TestCase):
         return int((np.abs(img - np.array(self.MARKER)).max(2) < 60).sum())
 
     def offering(self, **over):
-        """Tool đang mở, máy chủ báo lỗi giả, đồng hồ giả; clock[0] là time.monotonic của tool."""
+        """clock[0] is the tool's time.monotonic."""
         self.rec = self.reporting()
         self.server = FakeFeedback()
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -2508,7 +2432,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_line_waits_again_after_the_next_draft(self):
-        """Giờ của trận 1 hết trong lúc draft trận 2: không hiện khi trận 2 vừa hết mà tin của nó chưa tới; đợi đủ giờ từ trận 2."""
         a = self.offering()
         folder = self.unsure(2)
         a.post('doubts', (folder, 2, 1000.0))
@@ -2532,7 +2455,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_line_counts_only_pictures_that_can_still_be_sent(self):
-        """Dòng hỏi đang hiện mà ảnh được gửi hoặc bỏ qua ô tích trong cửa sổ báo lỗi: đếm lại, hết ảnh thì ẩn; đóng tool cũng không lỗi."""
         def ticked(a):
             rw = report.open_report(a.root, 'bug', a.report_ctx, a.skin.colors, 'en').report
             rw.widgets['summary'].var.set('Wrong hero')
@@ -2568,7 +2490,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_line_survives_a_new_watcher(self):
-        """Trận xong rồi luồng đọc màn hình mới được thay (vừa có ảnh tướng mới): tin của luồng cũ vẫn tính."""
         a = self.offering()
         old = app.Watcher(a.drafts, a.post)
         folder = self.unsure(1)
@@ -2585,7 +2506,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_line_waits_until_nothing_runs(self):
-        """Không hiện khi chưa thấy chắc là không có trận nào, khi thu gọn, chạy video, chạy từ mã nguồn, đang mở báo lỗi hay đã tắt."""
         a = self.offering()
         a.post('doubts', (self.unsure(1), 1, 1000.0))
         quiet = lambda **rec: (self.idle(a, self.clock[0] + 1, **rec), self.shown_line(a))[1]
@@ -2618,7 +2538,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_line_disturbs_nothing(self):
-        """Không kêu, không giành bàn phím, không đổi tab, không nhấp nháy, cửa sổ và bảng gợi ý giữ nguyên chỗ; đủ chỗ cho chữ."""
         for scaling in (96 / 72, 120 / 72, 144 / 72, 192 / 72):
             for lang in ('en', 'vi'):
                 for count in (1, 6):
@@ -2706,7 +2625,6 @@ class Interface(unittest.TestCase):
             return {name: z.read(name) for name in z.namelist()}
 
     def test_look_at_the_pictures_then_send(self):
-        """Xem ảnh: chỉ ảnh che được mới vào cửa sổ và zip; ảnh đã bỏ không để lại dấu vết nào; không file nào còn vùng tên gốc."""
         a = self.offering()
         folder, plain = self.unsure(3), self.unsure(1, day=21, refused=True)
         log = list(a.notes)
@@ -2793,7 +2711,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_recorded_drafts_are_masked_before_they_are_sent(self):
-        """Ô tích Kèm ảnh lượt draft đã lưu: tối đa 6 ảnh mới nhất, đã che tên, chỉ từ thư mục trận; GitHub không bao giờ có ảnh."""
         a = self.offering()
         old, new = self.unsure(4), self.unsure(3, day=22)
         os.remove(os.path.join(old, doubts.FILE_NAME))
@@ -2820,7 +2737,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_draft_folder_name_never_leaves_with_an_error(self):
-        """Lỗi file trong thư mục của trận: tên thư mục (ngày giờ bắt đầu trận) không có trong báo lỗi nào."""
         a = self.offering()
         stamp = '20261220_213638_739'
         try:
@@ -2869,7 +2785,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(label({'cell': 'pick.opp.2', 'why': 'weak'}), 'Đọc chưa chắc: ' + i18n.t('card_opp', n=3))
 
     def test_corrections_reach_the_collector(self):
-        """Sửa ô, chọn luật Warfare trong trận và ảnh tướng mới đều báo cho doubts; trận đã xong thì ghi thẳng vào file của nó."""
         calls = []
         rec = types.SimpleNamespace(lock=threading.RLock(), board_seen=True, quiet_reads=0, read_at=0.0, doubts=types.SimpleNamespace(
             corrected=lambda d, key: calls.append(('corrected', d, key)), rule_chosen=lambda rule: calls.append(('rule', rule)),
@@ -2891,9 +2806,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_link_buttons_hidden_when_compact(self):
-        """Thu gọn (chỉ hiện gợi ý): ẩn cả nhóm nút liên kết (GitHub, Báo lỗi / Góp ý, Ủng hộ). Có thêm nút Báo lỗi / Góp ý thì
-        dòng trạng thái rộng hơn phần gợi ý, nên cửa sổ thu gọn rộng ra (đo được 552 -> 595 px ở 100 %, 825 -> 830 px ở 150 %,
-        game đang mở, lúc Báo lỗi và Góp ý còn là hai nút). Ở 100 % và 150 %, hai thứ tiếng, cả khi đổi ngôn ngữ lúc đang thu gọn; hiện đầy đủ thì nhóm nút hiện lại."""
         links = ['github', 'report', 'sponsor']
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
@@ -2995,8 +2907,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_settings_of_the_wrong_type(self):
-        """settings.json sửa tay: giá trị sai kiểu thì dùng mặc định, không làm hỏng tool lúc mở. Trước đây list / dict ở
-        theme, language, players làm phép `in` báo lỗi (unhashable), còn 1000.0 lọt qua rồi thành --players 1000.0."""
         path = self.path('settings.json')
         good = {'theme': 'light', 'topmost': False, 'compact': True, 'auto_compact': True, 'sound': False, 'auto_update': False, 'players': 2000,
                 'pos': [10, 20], 'account': {'no': 7, 'name': 'Someone', 'world': 'world_global'}, 'language': 'vi',
@@ -3052,7 +2962,6 @@ class Interface(unittest.TestCase):
         a.close()
 
     def test_follows_a_draft(self):
-        """Video ghép từ 4 ảnh của một trận thật: bàn chạy theo game, sửa tay được, file ghi lại cả phần sửa."""
         video = cv2.VideoWriter(self.path('v.avi'), cv2.VideoWriter_fourcc(*'MJPG'), 8, (1280, 720))
         for name, seconds in (('04_pick.jpg', 3), ('09_pick.jpg', 3), ('16_stage.jpg', 3), ('20_banned.jpg', 3)):
             for _ in range(8 * seconds):
@@ -3071,6 +2980,7 @@ class Interface(unittest.TestCase):
         self.wait(a, lambda: a.status[0] == 'ended')
         self.wait(a, lambda: a.live is None)
         d = a.board_draft
+        self.assert_draft_log(a)
         self.assertEqual(d.picks['me'], truth['picks']['me'])
         self.assertEqual(d.picks['opp'], ['c1001', *truth['picks']['opp'][1:]])
         self.assertEqual(self.sounds, ['ban'])
@@ -3079,12 +2989,48 @@ class Interface(unittest.TestCase):
         with open(os.path.join(folder, 'draft.json'), encoding='utf-8') as f:
             saved = json.load(f)
         self.assertEqual((saved['picks'], saved['corrected']), (truth['picks'], ['pick.opp.0']))
+        self.assertEqual(saved['read']['picks'], truth['picks'])
+        a.close()
+        self.assertEqual(self.errors, [])
+
+    def log_lines(self):
+        name = max(os.listdir(self.path('logs')))
+        with open(self.path('logs', name), encoding='utf-8') as f:
+            return [line.split(' ', 1)[1] for line in f.read().splitlines()]
+
+    def assert_draft_log(self, a):
+        self.wait(a, lambda: not a.watcher.is_alive())
+        lines = self.log_lines()
+        self.assertTrue(lines[0].startswith(f'[INFO] Arkysuite {app.VERSION} (source) | Tool: Draft Helper | '), lines[0])
+        self.assertIn('| Language: en | Settings: source=steam, my_grade=None, ', lines[0])
+        self.assertRegex(lines[-1], r'^\[TRACE\] end: result=done code=video_ended after=\d+s warnings=0 errors=0 drafts=1 reads=\d+ ')
+        kinds = ['screen opp_turn label=', 'draft start no=1 ', 'pick opp card=1 ', 'board opp_turn me ', 'advice ', 'board ban me ',
+                 'corrected pick.opp.0: read=', 'board ready me ', 'banned ', 'draft end complete=']
+        self.assertEqual([kind for kind in kinds if not any(line.startswith('[TRACE] ' + kind) for line in lines)], [])
+        self.assertLess(len(lines), 60, 'no line per reading')
+        self.assertNotIn('trace failed', '\n'.join(lines))
+        self.assertNotIn('v.avi', '\n'.join(lines))
+
+    def test_a_crash_of_the_watcher_ends_its_log(self):
+        with mock.patch.object(watch, 'Recorder', side_effect=RuntimeError('No hero pictures. Run: python art.py')):
+            a = self.open(start=False)
+            a.trace('update done')
+            a.start_watcher()
+            self.wait(a, lambda: a.status[0] == 'error' and not a.watcher.is_alive())
+        lines = self.log_lines()
+        self.assertRegex(lines[1], r'^\[TRACE\] before this run: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d update done$')
+        self.assertEqual(lines[2], '[ERROR] No hero pictures. Run: python art.py (details: logs/app_error.log)')
+        self.assertRegex(lines[3], r'^\[TRACE\] stack RuntimeError: No hero pictures\. Run: python art\.py \| .*app\.py:\d+ run$')
+        self.assertRegex(lines[4], r'^\[TRACE\] end: result=failed code=RuntimeError after=0s warnings=0 errors=1$')
+        a.trace('after the end')
+        self.assertEqual(self.log_lines(), lines)
+        self.assertRegex([name for name, _ in a.report_files()][0], r'^logs/run_\d{8}_\d{6}\.log$')
         a.close()
         self.assertEqual(self.errors, [])
 
     def test_update_runs_the_steps(self):
-        posts = []
-        u = app.Updater(lambda kind, data: posts.append((kind, data)), 300, datetime.datetime(2026, 12, 1))
+        posts, traced = [], []
+        u = app.Updater(lambda kind, data: posts.append((kind, data)), 300, datetime.datetime(2026, 12, 1), trace=traced.append)
         self.assertIn('2026-12-01T00:00:00', u.steps[1][1])
         self.assertEqual(u.progress('150 players, 9000 matches, 8 min', 0, 100), 50)
         self.assertIsNone(u.progress('done: 9000 matches', 0, 100))
@@ -3094,6 +3040,9 @@ class Interface(unittest.TestCase):
         self.assertIn(('update', (25.0, '150 players, 9 matches, 1 min')), posts)
         self.assertEqual((posts[-1][0], posts[-1][1][0]), ('updated', False))
         self.assertNotIn('never', str(posts))
+        self.assertEqual([line.split(' after=')[0] for line in traced],
+                         ['update start by hand players=300', 'update step -c exit=0', 'update step -c exit=3', 'update failed: RuntimeError'])
+        self.assertTrue(traced[1].endswith('last: 150 players, 9 matches, 1 min'))
         u = app.Updater(lambda kind, data: posts.append((kind, data)), 300, datetime.datetime(2026, 12, 1))
         u.steps = [('Long', ['-c', 'import time; time.sleep(60)'], 0, 100)]
         with real_python():
@@ -3122,12 +3071,11 @@ class Interface(unittest.TestCase):
         self.assertTrue(app.art_due({'since': None, 'finished': day(2.0), 'art': day(1.1)}, now))
 
     def test_updates_by_itself(self):
-        """Quá hạn thì tự chạy; đóng tool giữa chừng không hỏi và lần sau làm tiếp từ cùng mốc; xong rồi thì thôi."""
         state, steps = self.path('update.json'), [('Long', ['-c', 'import time; time.sleep(60)'], 0, 100)]
         app.save_update({'since': None, 'finished': datetime.datetime.now() - datetime.timedelta(days=4)}, state)
         real, made = app.Updater, []
 
-        def updater(post, players, since, auto=False):
+        def updater(post, players, since, auto=False, trace=None):
             made.append(real(post, players, since, auto))
             made[-1].steps = steps
             return made[-1]
@@ -3166,8 +3114,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_auto_update_switch_slides(self):
-        """Công tắc tự cập nhật: núm trượt qua các khung 'A<i>.Switch.TCheckbutton' rồi về 'Switch.TCheckbutton'; bấm lại giữa
-        chừng thì huỷ lượt trượt cũ (ui_style.slide_switch)."""
         ui_style = sys.modules['ui_style']
         with mock.patch.object(ui_style, 'animations_on', lambda: True):
             a = self.open(start=False)
@@ -3189,7 +3135,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_art_checks_daily_between_full_updates(self):
-        """Giữa hai đợt cập nhật dữ liệu 3 ngày, mỗi ngày tự chạy nhanh art.py một lần và nạp lại khi có ảnh mới."""
         state = self.path('update.json')
         app.save_update({'since': None, 'finished': datetime.datetime.now() - datetime.timedelta(days=2), 'art': None}, state)
         calls, reloaded = [], []
@@ -3206,8 +3151,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_art_checks_daily_with_auto_update_off(self):
-        """Tắt tự cập nhật dữ liệu trận vẫn kiểm ảnh tướng mới mỗi ngày (live 20/12: thiếu ảnh Psyche nên pre-ban thứ hai
-        không nhận ra), và không chạy đợt cập nhật dữ liệu dù đã quá hạn."""
         state = self.path('update.json')
         app.save_update({'since': None, 'finished': datetime.datetime.now() - datetime.timedelta(days=12), 'art': None}, state)
         calls = []
@@ -3326,8 +3269,8 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_tie_line_fits_one_line(self):
-        """Dòng bằng thanh lượt (h2h_ties) tiếng Anh nằm gọn trên một dòng của ô Trong trận thật ở 100-175%, còn chừa ít nhất
-        5% bề rộng (464/470 px là quá sát). Dài hơn thì ttk xuống dòng, để lại một mẩu ngắn ngay trên dòng 'usually starts...'."""
+        """h2h_ties must stay on one line at 100-175% with at least 5% spare width (464/470 px is too tight);
+        if longer, ttk wraps a short leftover right above the next line."""
         a = self.open(start=False)
         font = tkfont.Font(root=a.root, font=a.style.lookup('Card.TLabel', 'font'))
         wrap = a.root.winfo_pixels(a.h2h_line['wraplength']) / a.skin.scale
@@ -3378,7 +3321,7 @@ class Interface(unittest.TestCase):
              ('opp', 4, 'Yulha'), ('me', 4, 'Shepherd of the Dark Diene'))
 
     def play(self, a, picks, stage, prebans=4, skip=(), banned=None, read=()):
-        """Cho `a` theo dõi một trận giả đã có `picks` pick đầu của PICKS (đối thủ pick trước). read: 4 pre-ban đọc từ màn hình."""
+        """picks: how many of PICKS are taken (opponent picks first); read: 4 pre-bans read from the screen."""
         d = Draft(10.0)
         for counter, hero in zip(d._prebans, read):
             counter[hero] += 1
@@ -3404,7 +3347,6 @@ class Interface(unittest.TestCase):
         a.root.update()
 
     def play_on(self, a):
-        """Cùng trận đang theo dõi, đọc thêm một lần."""
         self.follow(a, a.live)
 
     @staticmethod
@@ -3412,8 +3354,6 @@ class Interface(unittest.TestCase):
         return [canvas.itemcget(i, 'text') for i in canvas.find_withtag(tag) if canvas.type(i) == 'text']
 
     def test_my_turn_shows_one_big_suggestion_and_four_rows(self):
-        """Lượt mình: gợi ý số 1 là khối lớn (tên cỡ 20), 4 hàng gọn sau nó, mỗi hàng một lý do; lượt đối thủ chỉ có hàng. Chữ trên
-        bàn và bảng gợi ý chỉ có ba cỡ 12 / 14 / 20 ở 100 % và 150 %."""
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
             px = a.skin.px
@@ -3442,8 +3382,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_suggestions_stay_in_place(self):
-        """Trạng thái không đổi thì không vẽ lại; lưu ý hiện thêm (thiếu pre-ban) không đẩy các gợi ý đi chỗ khác; chữ dài nhất
-        vẫn nằm trong khung ở cửa sổ thu gọn, cả hai thứ tiếng."""
         a = self.open(start=False)
         self.play(a, 5, 'my_turn')
         with mock.patch.object(a.advice, 'render', side_effect=AssertionError('drawn again')):
@@ -3471,7 +3409,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_low_sample_label(self):
-        """Dưới 30 trận: ghi Chưa đủ trận và không hiện con số nào; 30-99 trận: ghi Ít trận; từ 100 trận: không ghi gì."""
         a = self.open(start=False)
         self.play(a, 5, 'my_turn')
         v = copy.deepcopy(a.view)
@@ -3501,8 +3438,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_longest_names_are_not_cut(self):
-        """Tên dài nhất hiện đủ trong khối gợi ý số 1, trong dòng cặp (cả khi là tướng thẻ 3) và trong cửa sổ chi tiết, ở 100 % và
-        150 %; bấm vào đúng tướng nào thì ra tướng đó."""
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
             px = a.skin.px
@@ -3547,14 +3482,13 @@ class Interface(unittest.TestCase):
     RECORD = {'games': 200, 'won': 100, 'first': [100, 50], 'second': [100, 50], 'days': ['2026-11-01', '2026-12-01']}
 
     def record_of(self, a, mine=(), theirs=()):
-        """Thành tích giả cho `a`. mine, theirs: [(code, số trận thắng, số trận ra sân)]."""
+        """mine, theirs: [(code, wins, matches fielded)]."""
         self.wait(a, lambda: a.speeds)
         rows = lambda heroes: [{'hero': h, 'won': won, 'fought': n, 'picked': n} for h, won, n in heroes]
         a.facts_loaded(a.cfg['account'], a.speeds, {**self.RECORD, 'heroes': rows(mine), 'opponents': rows(theirs)})
         a.render()
 
     def test_facts_are_read_off_the_ui_thread(self):
-        """speed.json và thành tích đã lưu đọc ở luồng riêng, rồi có mặt ở advisor; đổi mô hình thì vẫn còn."""
         threads, table = [], {'pairs': {('c0001', 'c0002'): (40, 30, 10, 0.9)}}
         summary = {**self.RECORD, 'heroes': [{'hero': 'c0001', 'won': 3, 'fought': 5, 'picked': 5}], 'opponents': []}
 
@@ -3575,7 +3509,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_one_broken_file_keeps_the_other_facts(self):
-        """speed.json hỏng thì vẫn còn thành tích đã lưu, và ngược lại; mỗi lỗi ghi vào nhật ký một lần."""
         a, account, posted, logged = self.open(start=False), {'no': 7, 'world': 'world_global'}, [], []
         self.wait(a, lambda: a.speeds)
         summary = {**self.RECORD, 'heroes': [], 'opponents': []}
@@ -3612,8 +3545,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_opponent_turn_and_final_ban_say_what_matters(self):
-        """Lượt đối thủ: mức đáng ngại bằng chữ, không có số thắng; ba tướng để đáp trả, bấm vào chỉ mở chi tiết. Ban cuối: khả năng
-        thắng sau mỗi lựa chọn và lý do."""
         a = self.open(start=False)
         self.play(a, 7, 'opp_turn')
         words = self.words(a.advice)
@@ -3645,8 +3576,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_wave_two_texts_fit(self):
-        """Mọi giai đoạn, hai thứ tiếng, 100 % và 150 %, đầy đủ và thu gọn, có thành tích của mình: chữ nằm trong khung, không chồng
-        nhau, cỡ cửa sổ không đổi; bảng Chuẩn bị vào trận chứa được mọi tên tướng."""
         longest = 'Bunny Girl Great Detective Moro'
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
@@ -3685,7 +3614,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def fits(self, canvas, case, cut=False):
-        """Chữ trên `canvas` nằm trong khung và không đè lên chữ hay hình khác; cut: cho phép tên trang bị dài bị cắt bằng dấu …."""
         boxes = [(canvas.bbox(i), canvas.type(i), canvas.itemcget(i, 'text') if canvas.type(i) == 'text' else '')
                  for i in canvas.find_all() if canvas.type(i) == 'text' or (canvas.type(i) == 'image' and 'hover' not in canvas.gettags(i))]
         boxes = [b for b in boxes if b[0] and b[0][2] - b[0][0] < int(canvas['width']) * 0.95 or b[1] == 'text']
@@ -3700,8 +3628,6 @@ class Interface(unittest.TestCase):
                     self.assertFalse(wide > 1 and high > 5, (case, text, other_text, one, two))
 
     def test_card_headers_have_room(self):
-        """Hàng tiêu đề không cắt chữ nào, hai thứ tiếng, 100 % và 150 %: nút chuyển trang cạnh tiêu đề dài nhất (cả khi thu gọn), nút
-        tích tướng đã dùng cạnh dòng giải thích với con số ba chữ số; lưu ý dài nhất vẫn trong khung."""
         longest = ['Bunny Girl Great Detective Moro', 'Westwind Executioner Schuri', 'Monarch of the Sword Iseria',
                    'Uncharted Pioneer Politis', 'Shepherd of the Dark Diene']
 
@@ -3752,7 +3678,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_words_that_judge_are_readable(self):
-        """Màu của mức đáng ngại, trước / sau, hay thua: ít nhất 4,5:1 trên nền khung và trên dòng đang rê chuột, cả hai màu nền."""
         def light(color):
             v = [n / 12.92 if n <= 0.03928 else ((n + 0.055) / 1.055) ** 2.4 for n in (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))]
             return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
@@ -3768,8 +3693,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_after_the_draft(self):
-        """Hết trận: xem lại Trận vừa rồi, 3 phút sau tự sang Pre-ban trận tới; đang mở cửa sổ chọn tướng thì đợi; người dùng đã tự
-        chọn thì thôi tự chuyển; trận mới thì luôn hiện ngay."""
         clock = [1000.0]
         a = self.open(start=False)
         height = a.advice_title.master.winfo_height()
@@ -3814,7 +3737,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_a_draft_without_picks_changes_nothing(self):
-        """Trận bị huỷ trước pick đầu tiên: vẫn còn Trận vừa rồi, dòng tướng vừa tích và pre-ban đã điền cho trận tới."""
         a = self.open(start=False)
         lisette, notos = self.hero(a, 'Lisette'), self.hero(a, 'Notos')
         a.correct(('preban', 'me', 0), lisette)
@@ -3838,8 +3760,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_mark_a_ban_that_was_not_read(self):
-        """Draft xong mà chưa đọc được tướng bị ban: khung gợi ý hỏi từng bên, bấm vào tướng là đánh dấu, dùng được cả khi thu gọn; đánh
-        dấu một bên thì bên kia đứng yên và còn sửa được. Thẻ 3 không có trong danh sách, thẻ chưa đọc được thì ghi tên thẻ."""
         ask = {'me': 'Which of your heroes was banned?', 'opp': 'Which opponent hero was banned?'}
         for compact in (False, True):
             a = self.open(start=False)
@@ -3881,8 +3801,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_used_heroes_are_ticked_after_a_draft(self):
-        """Hết trận thì các tướng mình đã pick được tích và có dòng nói rõ; danh sách trống, trận bị ngắt giữa chừng hay video chạy
-        thử thì không đụng gì."""
         def finish(a, **kw):
             self.play(a, **kw)
             self.follow(a, None)
@@ -3928,7 +3846,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_who_picks_first_menu(self):
-        """Bàn tự điền: hai bên; trận đọc từ game có thêm Tự động, chọn nó thì bỏ phần sửa tay."""
         shown = []
 
         def open_menu(a):
@@ -3956,7 +3873,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_filling_in_the_prebans(self):
-        """Điền một ô pre-ban trống thì mở ô trống kế tiếp, hết ô thì thôi; sửa ô đã có tướng thì không mở thêm."""
         a, titles = self.open(start=False), []
         a.edit(('preban', 'me', 1))
         for name in ('Lisette', 'Notos', 'Psyche', 'Kawerik'):
@@ -4063,8 +3979,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_board_text_contrast(self):
-        """Chữ trên thẻ của bàn draft đạt ít nhất 4,5:1 so với nền thẻ ngay dưới chữ (đo trên ảnh thẻ, mép trong của thẻ), ở cả hai
-        màu nền: thẻ đã khoá, thẻ đang giữ, thẻ trống, thẻ đang tới lượt, thẻ bị ban. Thẻ trống có viền khác màu thẻ."""
         def light(rgb):
             v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in (n / 255 for n in rgb)]
             return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
@@ -4113,7 +4027,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_pairs_card_only_on_two_pick_turns(self):
-        """Khung cặp tướng chỉ hiện ở tướng đầu của lượt pick hai tướng; cửa sổ không đổi cỡ và vừa cỡ chung của Arkysuite."""
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
             px, sizes = a.skin.px, set()
@@ -4133,7 +4046,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_compact_strip(self):
-        """Cửa sổ thu gọn: có dải 4 pre-ban, khả năng thắng, thẻ chưa đọc được (bấm vào thì sửa đúng ô); ẩn hàng Steam / Giả lập."""
         a = self.open(start=False)
         self.assertEqual((a.options_row.winfo_manager(), a.strip.winfo_manager()), ('pack', ''))
         a.toggle_compact()
@@ -4180,8 +4092,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_auto_compact(self):
-        """Tự thu gọn khi vào draft (tắt sẵn): trả lại cỡ và tab cũ khi xong; người dùng tự đổi cỡ giữa trận thì tool thôi can
-        thiệp; cỡ do tool tự đổi không ghi vào cài đặt."""
         saved = lambda: app.load_settings(self.path('settings.json'))
         a = self.open(start=False)
         self.play(a, 2, 'my_turn')
@@ -4228,8 +4138,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_opponent_rank_and_rule_last_one_draft(self):
-        """Hạng đối thủ và luật Warfare về Không chọn khi draft kết thúc, cả khi trận mới nối ngay sau trận cũ hay tool đóng giữa trận;
-        hạng của mình giữ nguyên."""
         rule = 'rta_cs_dodge_down_desc'
 
         def choose():
@@ -4255,8 +4163,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_break_in_the_middle_of_a_draft(self):
-        """Mất hình quá END_AFTER giữa trận rồi đọc lại đúng trận đó: hạng đối thủ và luật Warfare trở lại, cỡ người dùng đã tự chọn
-        thì giữ nguyên. Trận khác thì không trả lại gì và tự thu gọn như thường."""
         rule, prebans = 'rta_cs_dodge_down_desc', ('c0001', 'c0002', 'c0003', 'c0004')
 
         def frame(picks, prebans=prebans):
@@ -4318,8 +4224,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_settings_are_saved_right_after_a_change(self):
-        """Mỗi lần đổi một cài đặt là ghi file ngay, không đợi đóng tool; gõ chữ, đổi tab, dời cửa sổ thì không ghi. Không ghi được
-        thì tool vẫn chạy và lần đổi sau ghi lại."""
         path = self.path('settings.json')
         saved = lambda key: app.load_settings(path)[key]
         a = self.open(start=False)
@@ -4372,8 +4276,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_help_window_and_column_tips(self):
-        """Nút giải thích mở cửa sổ theo màu của app, không chặn thao tác, đổi theo màu nền và ngôn ngữ; mỗi tiêu đề cột có chú
-        thích riêng, cùng chữ với cửa sổ này."""
         a = self.open(start=False)
         with mock.patch.object(app.messagebox, 'showinfo', side_effect=AssertionError('blocking dialog')):
             a.help_btn.invoke()
@@ -4425,7 +4327,6 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_table_headings_keep_their_distance(self):
-        """Tab Thành tích và bảng pre-ban: các tiêu đề cột (và tiêu đề bảng) cách nhau ít nhất 12 px, cả hai thứ tiếng, ở 100 % và 150 %."""
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
             a.tabs.select(a.tab_record)
@@ -4455,8 +4356,6 @@ class Interface(unittest.TestCase):
         a.close()
 
     def test_stale_model_notice_and_no_overlap(self):
-        """Mô hình quá 7 ngày VÀ tắt tự cập nhật: hiện nhắc ngắn ở cả 2 thứ tiếng, chế độ thu gọn,
-        đổi lúc bật/tắt tự cập nhật, khi nạp lại dữ liệu, không đọc đĩa mỗi frame và không đè tiêu đề cột."""
         a = self.open(start=False)
         texts = lambda: [a.advice.itemcget(i, 'text') for i in a.advice.find_all() if a.advice.type(i) == 'text']
         try:
@@ -4566,7 +4465,7 @@ class Interface(unittest.TestCase):
                         a.cfg['source'], a.shown = source, None
                         self.assertEqual(a.make_watcher().out, self.path(folder))
                         a.render()
-                        self.assertEqual(record.called, counted)
+                        self.assertEqual([call.args for call in record.call_args_list], [('draft-helper', source)] if counted else [])
             finally:
                 a.close()
         self.assertEqual(self.errors, [])
@@ -4592,8 +4491,6 @@ class Interface(unittest.TestCase):
 
 
 class DownloadTest(unittest.TestCase):
-    """Dữ liệu tải về không được tin: mã lạ không thành tên file, nội dung không phải ảnh không được ghi."""
-
     def test_bad_items(self):
         with tempfile.TemporaryDirectory() as tmp:
             good = cv2.imencode('.png', np.zeros((4, 4, 3), np.uint8))[1].tobytes()
@@ -4615,8 +4512,6 @@ class DownloadTest(unittest.TestCase):
 
 
 class BeforeTheDraft(test_screens.Case):
-    """Màn VS, chọn pre-ban và bàn còn trống đi qua Recorder (ảnh tổng hợp)."""
-
     def recorder(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -4629,7 +4524,6 @@ class BeforeTheDraft(test_screens.Case):
         return fast
 
     def test_each_picture_is_prepared_once(self):
-        """Một lần đọc: canon và label chạy một lần, cả lúc nghỉ lẫn ở màn trước trận; ảnh không phải màn draft thì không đọc nhanh."""
         rec = self.recorder()
         lobby = np.full((540, 960, 3), 30, np.uint8)
         for img, fast in ((lobby, False), (self.vs_screen(), True), (self.preban_screen(), True), (self.empty_board(), True),
@@ -4700,7 +4594,6 @@ class BeforeTheDraft(test_screens.Case):
             self.assertEqual((rec.lobby.first_pick, rec.lobby.rank), ('me', 'silver') if same else (None, None))
 
     def test_turns_win_over_the_label_and_a_hand_choice_over_both(self):
-        """Nhãn First Pick chỉ là tạm: các lượt đọc được thắng nó, điều người dùng chọn thắng cả hai; không có nhãn thì kết quả như cũ."""
         reads = fixture('reads.json.gz')
 
         def played(label, by_hand=None):
@@ -4734,6 +4627,50 @@ class BeforeTheDraft(test_screens.Case):
             with seen(rank):
                 rec.feed(rec.read_at + 0.25, self.fixtures['04_pick.jpg'])
             self.assertEqual(d.rank, after)
+
+
+class RunLogTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.logs = folder.name
+
+    def log(self, second, *ends):
+        with open(os.path.join(self.logs, f'run_20261225_1000{second:02d}.log'), 'w', encoding='utf-8') as f:
+            f.write('10:00:00.000 [INFO] Arkysuite 1.9.0 (exe) | Tool: Draft Helper\n' + ''.join(f'10:09:00.000 [TRACE] {end}\n' for end in ends))
+
+    def test_old_logs_go_and_failed_runs_are_counted_apart(self):
+        for n in range(25):
+            self.log(n, 'end: result=stopped code=tool_left after=90s warnings=0 errors=0')
+        for n in range(30, 52):
+            self.log(n, *(['end: result=failed code=ValueError after=9s warnings=0 errors=1'] if n % 2 else []))
+        self.log(59)
+        watch.prune_logs(self.logs)
+        runs = watch.logged_runs(self.logs)
+        self.assertEqual([sum(run.failed is failed for run in runs) for failed in (True, False)], [20, 20])
+        self.assertEqual((runs[0].failed, runs[0].id), (False, '20261225_100059'))
+        self.assertEqual({run.reason for run in runs if run.failed}, {'ValueError', 'no end line'})
+
+    def test_a_report_skips_short_visits(self):
+        for n, seconds in enumerate((400, 2, 3, 200, 1, 5)):
+            self.log(n, f'end: result=stopped code=tool_left after={seconds}s warnings=0 errors=0')
+        self.assertEqual([run.seconds for run in watch.runs_to_report(self.logs)], [5, 200, 400])
+
+    def test_two_starts_in_one_second_get_two_files(self):
+        logs = [watch.WatchLog(self.logs) for _ in range(2)]
+        for log in logs:
+            log.begin('1.9.0', 'Steam', 'en', 'source=steam')
+        self.assertEqual(len({log.logfile for log in logs}), 2)
+
+    def test_screens(self):
+        log = watch.ScreenLog()
+        feed = lambda *reads: [line for t, name, score in reads if (line := log.feed(t, name, score))]
+        self.assertEqual(feed((0, 'unknown', 0.3), (1, 'unknown', 0.31), (2, 'unknown', 0.72), (3, 'unknown', 0.73)),
+                         ['screen unknown label=0.31', 'turn label not accepted: score=0.72 limit=0.75'])
+        flicker = [(4 + n / 4, *(('my_turn', 0.76) if n % 2 else ('unknown', 0.74))) for n in range(40)]
+        self.assertEqual(feed(*flicker), [], 'a score on the limit')
+        self.assertEqual(feed((14, 'my_turn', 0.9), (14.25, 'my_turn', 0.95)),
+                         ['screen my_turn label=0.90 after 13750 ms of unknown best_label=0.74 other_reads=19'])
 
 
 class RecorderTest(unittest.TestCase):
@@ -4783,7 +4720,6 @@ class RecorderTest(unittest.TestCase):
             self.assertEqual(left, {names[0], names[4], 'notes', 'keep.txt'})
 
     def test_final_picture_and_marks_reach_the_window(self):
-        """Recorder.finish báo cho giao diện: thư mục, số ảnh có thể hỏi gửi, lần đọc cuối của trận."""
         got = []
         with tempfile.TemporaryDirectory() as tmp:
             rec = watch.Recorder(tmp, lambda text: None, looks=os.path.join(tmp, 'looks.json'), version='1.2.3', kept=lambda *data: got.append(data))

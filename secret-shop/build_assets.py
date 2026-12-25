@@ -1,10 +1,5 @@
-"""Tạo ảnh mẫu (template) trong assets/ từ ảnh chụp hiệu chỉnh trong calib/.
-
-Ảnh trong calib/ là ảnh vùng client của game: calib/epic_seven_1.0.1053 chụp thẳng ở 960x540, 1280x720, 1440x810, 1600x900 và
-1920x1080 (chưa chuẩn hoá); các ảnh cũ hơn đã được lưu ở khung chuẩn cũ 966x543. Mọi ảnh được thu về khung chuẩn
-BASE_W x BASE_H (load_frame, INTER_AREA) trước khi cắt mẫu / đọc số, như bot làm với ảnh chụp.
-Chạy lại script này nếu thay ảnh hiệu chỉnh:  python build_assets.py
-"""
+"""calib/epic_seven_1.0.1053 holds raw client captures; older images are saved at the old 966x543 base.
+All are scaled to BASE_W x BASE_H (INTER_AREA) before cropping, as the bot does. Rerun after changing calib."""
 import os
 import cv2
 import numpy as np
@@ -36,7 +31,6 @@ NATIVE_TRAIN = {n: v for n, v in NATIVE_TRUTH.items() if not n.endswith(f'_{NATI
 
 
 def to_base(img):
-    """Thu ảnh về khung chuẩn như bot (INTER_AREA; ảnh rộng hơn 16:9 giữ tỉ lệ, cao BASE_H). Đúng cỡ rồi thì giữ nguyên."""
     h, w = img.shape[:2]
     if (w, h) == (BASE_W, BASE_H):
         return img
@@ -45,14 +39,13 @@ def to_base(img):
 
 
 def simulate_window(src, W):
-    """Ảnh gốc lớn `src` như khi cửa sổ game rộng W px (16:9) rồi bot chụp và thu về khung chuẩn (steam_window: thu nhỏ
-    INTER_AREA, phóng to INTER_LINEAR)."""
+    """Mimics a window W px wide (16:9) captured by the bot: like steam_window, shrink with INTER_AREA and
+    enlarge with INTER_LINEAR."""
     win = cv2.resize(src, (W, round(W * src.shape[0] / src.shape[1])), interpolation=cv2.INTER_AREA)
     return cv2.resize(win, (BASE_W, BASE_H), interpolation=cv2.INTER_AREA if W > BASE_W else cv2.INTER_LINEAR)
 
 
 def load_frame(path):
-    """Ảnh hiệu chỉnh (đường dẫn đầy đủ) đã thu về khung chuẩn, hoặc None nếu không đọc được."""
     img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
     return None if img is None else to_base(img)
 
@@ -105,9 +98,7 @@ def save_ui_icon(premul, height, path):
 
 
 def build_ui_icons(icons=UI_ICONS, assets=None):
-    """Icon tài nguyên cho giao diện (calib/ui_icons, PNG nền trong suốt): cắt sát phần có hình, thu nhỏ sẵn ra
-    assets/ui/<tên>_<cỡ>.png (cao đúng <cỡ>, rộng theo tỉ lệ: không đệm khoảng trong suốt hai bên, nên chữ đứng sau icon
-    luôn cách đều) để giao diện khỏi phải xử lý ảnh lúc chạy."""
+    """Icons are cropped tight with no side padding (height = size), so text after them stays evenly spaced."""
     out = os.path.join(assets or ASSETS, 'ui')
     os.makedirs(out, exist_ok=True)
     for name, src in icons.items():
@@ -203,7 +194,6 @@ GLYPH_WIDTHS = (None, 1024, 1280, 1366, 1600, 1920)
 
 
 def build_glyph_assets():
-    """Ảnh mẫu nguyên chữ số cho bộ đọc thứ hai (ocr.GlyphReader) -> assets/glyphs.npz."""
     from ocr import build_glyphs
     gold_icon, stone_icon = load_asset('res_gold.png'), load_asset('res_stone.png')
     items = []

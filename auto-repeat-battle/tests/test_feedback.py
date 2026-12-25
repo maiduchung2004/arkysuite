@@ -1,9 +1,3 @@
-"""Đợt hiệu ứng / âm báo (12/12): công tắc trượt bằng ui_style.slide_switch (bấm liên tục huỷ lượt trượt cũ, Windows tắt
-hiệu ứng thì đổi ngay), gọi người dùng một lần (ui_style.attention) khi bot bắt đầu chờ game được mở lại, chú thích cho nút
-mở lại cửa sổ / Tạm dừng của thanh theo dõi nhỏ (đổi theo ngôn ngữ và trạng thái). 17/12: thanh tiến độ luôn hiện (lần
-chạy không giới hạn số trận / phút: trống), dòng dưới nó để trống lúc chưa chạy (19/12); công tắc chỉ còn ở tuỳ
-chọn có tác dụng ngay ("Thanh theo dõi nhỏ khi chạy"), tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích. Bot giả, phím
-tắt / âm báo giả, dữ liệu tạm, không đụng tới game."""
 import os
 import sys
 import types
@@ -18,7 +12,6 @@ app = _common.setup_app()
 
 
 class FakeBot:
-    """Đủ thuộc tính cho App.render / pump; không chạy luồng nào."""
     def __init__(self, cfg):
         self.cfg, self.logfile = cfg, os.devnull
         self.waiting = self.paused = self._pause = False
@@ -198,6 +191,19 @@ def progress_checks(a):
     return results
 
 
+def log_checks(a):
+    a.clear_log()
+    for line, level in (('10:00:01 Moved 1.', 'info'), ('10:00:02 Closed a popup.', 'step'), ('10:00:03 Moved 2.', 'info')):
+        a.write(line, level)
+    shown, whole = a.log_box.get('1.0', 'end-1c'), a.log_view.text()
+    not_the_run = {'theme', 'language', 'app_pos', 'tracker_pos', 'adb_serial', 'emulator_choice'}
+    missing = [name for name in arb.Settings.__dataclass_fields__ if name not in not_the_run and f'{name}=' not in a.run_settings()]
+    return [('nhật ký: dòng thường lệ ẩn, dòng chỉ khác số gộp lại, bản sao chép giữ đủ dòng',
+             shown == '10:00:03  Moved 2. ×2\n' and whole == '10:00:01  Moved 1.\n10:00:03  Moved 2.', f'{shown!r} {whole!r}'),
+            ('dòng đầu nhật ký có mọi cài đặt đổi cách chạy', not missing and 'auto_always_on=false' in a.run_settings(),
+             f'thiếu {missing}: {a.run_settings()}')]
+
+
 def crash_checks():
     return crash_callback_checks(
         lambda on_crash, on_log: arb.RepeatBot(types.SimpleNamespace(content_width=lambda: 960), arb.Settings(), on_log=on_log,
@@ -213,6 +219,7 @@ def main():
         results += attention_checks(a)
         results += tracker_checks(a)
         results += progress_checks(a)
+        results += log_checks(a)
     finally:
         a.root.destroy()
     return report(results)

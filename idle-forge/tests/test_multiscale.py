@@ -1,17 +1,5 @@
-"""Cùng một màn hình chụp gốc ở 4 cỡ cửa sổ (bộ Steam 13/12 trong calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810,
-1920x1080, Lv. 59-60), thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình / popup, số đồ trong kho, số chấm Challenge,
-mũi tên nút Upgrade, thẻ Mission, huy hiệu "Full"... Cỡ 1440x810 không nằm trong mẫu
-chữ số (build_assets.DIGIT_SOURCES) nên số kho đọc ở cỡ đó là đọc trên ảnh chưa học.
-
-Thêm hai ảnh BlueStacks (calib/epic_seven_1.0.1053, tài khoản Lv. 5): màn Rèn còn khoá Exchange / FEVER / kỹ năng (nút
-Strike thay cho Auto Forging, kho 2/4): vẫn là màn Rèn, số kho đọc đúng hoặc không đọc (không bao giờ sai), không cú bấm nào
-rơi vào nút đang khoá; popup Request có thẻ khoá "Unlocks at Lv." và thẻ chưa xong 0/12: không có thẻ nào để nhận.
-Popup Request BlueStacks ở các cỡ 16:9: thẻ trái nhất "Complete" chỉ khi mọi thẻ đã nhận. Các nhóm BlueStacks khác
-(Challenge, Level Up, kho đầy, màn Rèn có chấm Request / FEVER, ảnh chuyển cảnh: BS_GROUPS, BS_TRANSITIONS) và ảnh Steam
-Mission xong thưởng vàng (MISSION_GOLD): đúng màn hình, đúng cờ bấm ở mọi cỡ. Ảnh BlueStacks chỉ kiểm ở cỡ 16:9, thu về
-khung chuẩn như bản PC chụp qua ADB (co giãn); cỡ 4:3 / 16:10 / rộng hơn do bản Android kiểm (NativeBsFramesTest.kt).
-Không có ảnh gốc (calib/ không công khai) thì bỏ qua.
-"""
+"""1440x810 is not in build_assets.DIGIT_SOURCES, so its storage count is read from an unseen image.
+BlueStacks images are checked at 16:9 only; the Android NativeBsFramesTest.kt covers 4:3, 16:10 and wider."""
 import os
 import sys
 
@@ -91,8 +79,6 @@ MISSION_GOLD = 'main_mission_done_gold'
 
 
 def bs_files(kind):
-    """{cỡ: đường dẫn tương đối} của các ảnh 16:9 của nhóm `kind` trong calib/epic_seven_1.0.1053 (tên
-    <kind>_<rộng>x<cao>.png): chỉ các cỡ bản PC nhận khi chạy giả lập (ready_emulator)."""
     folder = os.path.join(c.CALIB, NATIVE_BS)
     out = {}
     for f in sorted(os.listdir(folder)):
@@ -105,13 +91,10 @@ def bs_files(kind):
 
 
 def pc_frame(rel):
-    """Ảnh calib 16:9 thu về khung chuẩn như bản PC chụp qua ADB (AdbGame.capture: co giãn về BASE_W x BASE_H)."""
     return build_assets.to_base(forge.imread(os.path.join(c.CALIB, rel)))
 
 
 def check_bs_groups(v):
-    """Các nhóm ảnh BlueStacks mới (BS_GROUPS, BS_TRANSITIONS): đúng màn hình và quyết định ở mọi cỡ 16:9. Thiếu nhóm
-    (bản calib cũ hơn) thì bỏ qua nhóm đó."""
     results = []
     for kind, want in BS_GROUPS.items():
         got = {}
@@ -168,7 +151,6 @@ def decisions(v, img):
 
 
 def close(a, b):
-    """Hai điểm / hai danh sách điểm (hoặc hoành độ) lệch nhau tối đa 2 px."""
     if a is None or b is None:
         return a is b
     if isinstance(a, list):
@@ -179,7 +161,6 @@ def close(a, b):
 
 
 def same(ds):
-    """Mọi cỡ cho cùng quyết định; điểm (Tap to close, mũi tên, chấm Request) lệch nhau tối đa 2 px."""
     points = ('tap_close', 'arrows', 'request_dots')
     first = ds[0]
     return all(all(close(d[k], first[k]) if k in points else d[k] == first[k] for k in first) for d in ds[1:])

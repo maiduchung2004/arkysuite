@@ -70,7 +70,11 @@ object Strings {
         else ctx.resources.getIdentifier(key, "string", ctx.packageName)
 
     fun event(ctx: Context, e: LogEvent): String =
-        if (e.level == Level.TRACE || e.key == "trace") "(trace) " + e.args.joinToString(" ") else byKey(ctx, e.key, e.args)
+        if (e.level == Level.TRACE) e.args.joinToString(" ") else byKey(ctx, e.key, e.args)
+
+    fun englishName(ctx: Context, tool: Tool): String = ctx.createConfigurationContext(
+        Configuration(ctx.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+    ).getString(tool.nameRes)
 
     fun stop(ctx: Context, reason: StopReason, args: List<String> = emptyList()): String = byKey(ctx, reason.key, args)
 

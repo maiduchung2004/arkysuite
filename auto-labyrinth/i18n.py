@@ -1,6 +1,3 @@
-"""Chữ hiển thị của Auto Labyrinth bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ
-đang chọn (cùng cách làm với Auto Repeat Battle / Secret Shop)."""
-
 import os
 import sys
 
@@ -145,14 +142,8 @@ STRINGS = {
         'en': 'Tapped {what} {n} times and no talk opened: going on (maybe already talked in an earlier run).',
         'vi': 'Bấm {what} {n} lần mà không mở hội thoại: đi tiếp (có thể đã nói chuyện ở lượt trước).'},
     'obj_lbl_portal': {'en': 'the Clear Portal', 'vi': 'Clear Portal'},
-    'what_clear': {'en': 'the CLEAR screen', 'vi': 'màn CLEAR'},
     'what_minimap': {'en': 'the minimap', 'vi': 'minimap'},
-    'what_tent': {'en': 'the camp button', 'vi': 'nút cắm trại'},
-    'what_start_pin': {'en': 'the starting waypoint', 'vi': 'Waypoint cổng đầu'},
-    'what_hero': {'en': 'a hero', 'vi': 'nhân vật'},
     'what_topic': {'en': 'the first topic', 'vi': 'chủ đề đầu tiên'},
-    'what_dialog': {'en': 'the dialogue', 'vi': 'lời thoại'},
-    'what_reconnect': {'en': 'the connection error message', 'vi': 'thông báo mất kết nối'},
     'log_connection_lost': {
         'en': 'The game lost its connection: tapping the message to reconnect.',
         'vi': 'Game mất kết nối: chạm vào thông báo để kết nối lại.'},
@@ -340,16 +331,19 @@ STRINGS = {
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
     'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
-    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
-    'msg_tap_help': {
-        'en': '• Random tap delay: before each tap the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s.\n\n'
+    'msg_options_help': {
+        'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
+              'a pause button and the Stop button. It opens again when the run ends.\n\n'
+              '• Random tap delay: before each tap the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s.\n\n'
               '• Random tap offset: each tap lands at a random spot inside the button instead of always the same '
               'pixel.\n\n'
-              'Both make the taps look less mechanical. They do not guarantee anything about the game\'s rules.',
-        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây.\n\n'
+              'The two random options make the taps look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
+              'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây.\n\n'
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
               'điểm.\n\n'
-              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+              'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},

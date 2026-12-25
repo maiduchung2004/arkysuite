@@ -74,7 +74,7 @@
 
     <string name="risk_title">Before you start</string>
     <string name="risk_short">Unofficial tool. Automating the game may break Smilegate\'s terms. Use at your own risk.</string>
-    <string name="risk_body">Arkysuite is made by a player. It is <b>not made or approved by Smilegate</b>.\n\n• Automating Epic Seven may break the game\'s terms of service. <b>Your account may be suspended or permanently banned.</b>\n• Arkysuite taps at a normal human pace (random tap timing and position are optional, off by default) and stops on anything unexpected.\n• It uses the network to check GitHub for updates, and only sends usage statistics if you turn that option on.\n\n<b>None of this makes the tool undetectable or protects your account.</b></string>
+    <string name="risk_body">Arkysuite is made by a player. It is <b>not made or approved by Smilegate</b>.\n\n• Automating Epic Seven may break the game\'s terms of service. <b>Your account may be suspended or permanently banned.</b>\n• Arkysuite taps at a normal human pace (random tap timing and position are optional, off by default) and stops on anything unexpected.\n• It uses the network to check for updates, show news and download tool data. It sends usage statistics and errors only if you turn those options on, and a report only when you send one.\n\n<b>None of this makes the tool undetectable or protects your account.</b></string>
     <string name="risk_accept">I understand and accept the risk</string>
     <string name="btn_start_overlay">Open floating panel</string>
     <string name="look_top_app">Foreground app: %1$s</string>
@@ -98,7 +98,7 @@
     <string name="notif_running">Arkysuite is running - tap Stop to end.</string>
     <string name="a11y_description">Lets Arkysuite tap Epic Seven for you while the floating panel runs. This accessibility service only sends the taps and notes which app is in front (so it never taps another app); the service itself reads no screen content and sends nothing over the network.</string>
     <string name="onb_overlay">Arkysuite shows a small floating panel over the game (Start, Stop and the counters). Allow \"Display over other apps\" for Arkysuite.</string>
-    <string name="onb_a11y">Arkysuite needs it to tap the game for you.\nIt does not read anything on the screen.</string>
+    <string name="onb_a11y">Arkysuite needs it to tap the game for you.\nIt does not read anything on the screen.\nAndroid 17: if Advanced Protection is on, Android blocks this permission for Arkysuite.</string>
     <string name="onb_notif">Optional: allow notifications so the running notification (with its Stop button) is visible. Skipping this only hides the notification.</string>
     <string name="onb_capture">Each time you tap Open floating panel, Android asks whether to share your screen with Arkysuite. Tap \"Share screen\" (or \"Start now\"). This permission is never stored.</string>
     <string name="onb_done">All set. Open the game on the Secret Shop, then tap Start.</string>

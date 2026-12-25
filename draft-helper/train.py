@@ -1,20 +1,5 @@
-"""Học từ data/matches.db và ghi data/model.npz, data/gear.json cho advisor.py, data/speed.json cho tab Speed.
-
-Bốn phần, đều là mô hình tuyến tính nhỏ nên giải thích được từng gợi ý:
-- pick:     tướng nào người chơi hạng cao chọn ở lượt này, biết đồng đội, đối thủ đã pick, 4 pre-ban, hạng của bên đang pick
-            và luật Warfare của trận (softmax)
-- value:    tướng / cặp đồng đội / cặp khắc chế làm tăng hay giảm khả năng thắng (logistic, co về 0 khi ít trận); hạng và
-            luật Warfare chỉ có trong pick, xem VALUE_L2
-- ban:      thẻ nào của đối thủ bị ban sau draft (softmax trên 4 thẻ ban được)
-- preban:   tần suất pre-ban theo bên pick trước / sau
-gear.json chỉ là số đếm: set đồ, artifact, thanh lượt đầu trận của từng tướng trong GEAR_DAYS ngày gần nhất.
-speed.json (tab Speed, speed.save_table): với mọi cặp tướng cùng ra trận, trên các trận có thanh lượt trong speed.SPEED_DAYS
-ngày gần nhất, tướng nào có thanh lượt đầu trận cao hơn; ghi cả ngày đầu và ngày cuối của các trận đó.
-
-    python train.py              # học trên mọi trận, ghi data/model.npz, data/gear.json, data/speed.json
-    python train.py --evaluate   # học trên trận trước ngày TEST_FROM, chấm trên trận từ ngày đó; không ghi model
-    python train.py --evaluate-rules   # luật Warfare: chấm trên một nửa số trận có luật, học trên mọi trận còn lại
-"""
+"""Writes data/model.npz, data/gear.json (counts only) and data/speed.json. --evaluate trains on matches
+before TEST_FROM, scores the rest and writes no model; --evaluate-rules scores the Warfare rules."""
 import argparse
 import json
 import os
@@ -53,10 +38,9 @@ MIN_RULE = 200
 
 
 class Data:
-    """Các trận dạng mảng số. picks (N, 2, 5), prebans (N, 2, 2), banned (N, 2) = vị trí thẻ bị ban, fp_win (N,),
-    grade (N, 2) = chỉ số trong GRADES (-1 = không rõ), rule (N,) = chỉ số trong rules (-1 = không có luật).
-    rows: (ngày, picks bên 1, picks bên 2, pre-ban bên 1, bên 2, tướng bị ban bên 1, bên 2, bên 1 thắng, người chơi 1, 2
-    [, hạng bên 1, hạng bên 2, luật]); rules: các luật Warfare được học."""
+    """picks (N, 2, 5), prebans (N, 2, 2), banned (N, 2) = card index, fp_win (N,), grade (N, 2) = GRADES index
+    (-1 unknown), rule (N,) = index into rules (-1 none). rows: (date, picks 1, picks 2, preban 1, 2,
+    banned hero 1, 2, side 1 won, player 1, 2 [, grade 1, 2, rule])."""
 
     def __init__(self, codes, rows, rules=()):
         self.codes, self.rules = codes, list(rules)
@@ -108,13 +92,12 @@ def load(path=DB):
 
 
 def pick_width(n_hero, n_rule):
-    """Số hàng của ma trận pick: 10 lượt, đồng đội, đối thủ, pre-ban (mỗi loại n_hero), hạng, luật Warfare."""
     return 10 + 3 * n_hero + len(GRADES) + n_rule
 
 
 def pick_inputs(d, step, n_hero):
-    """Đầu vào của lượt `step` (0-9) cho mọi trận: chỉ số đặc trưng (N, k), tướng đã được chọn, tướng không còn chọn được.
-    Cột 1 là hạng của bên đang pick, cột 2 là luật Warfare; không rõ / không có thì trỏ vào hàng bỏ đi (pick_width)."""
+    """Returns feature indices (N, k), the hero picked at this step (N,), heroes no longer available. Column 1 is the
+    picking side's grade, column 2 the Warfare rule; unknown / none points at the discard row (pick_width)."""
     side, slot = ORDER[step]
     before = ORDER[:step]
     ally = [d.picks[:, side, j] for s, j in before if s == side]
@@ -152,7 +135,7 @@ def _mask_gone(logits, gone):
 
 
 def _softmax(z):
-    """Softmax theo trục cuối (mảng 1 chiều hay 2 chiều); advisor.py cũng dùng."""
+    """Also used by advisor.py."""
     z = np.exp(z - z.max(-1, keepdims=True))
     return z / z.sum(-1, keepdims=True)
 
@@ -203,7 +186,6 @@ ALLY5 = [(a, b) for a in range(5) for b in range(a)]
 
 
 def _value_terms(d, after_ban):
-    """Chỉ số tham số và dấu của mỗi trận. Cặp đồng đội gộp đối xứng, cặp đối thủ phản đối xứng."""
     n = len(d.codes)
     alive = np.ones((len(d), 2, 5), np.float32)
     if after_ban:
@@ -227,9 +209,8 @@ def _value_terms(d, after_ban):
 
 
 def fit_value(d, after_ban, l2=VALUE_L2, days=WIN_DAYS, steps=250, lr=0.03):
-    """Trả về dict: bias, hero (H,), ally (H, H) đối xứng, enemy (H, H) phản đối xứng: enemy[h, e] > 0 là h có lợi trước e,
-    grade (len(GRADES), H) và rule (len(d.rules), H): tướng mạnh / yếu hơn bao nhiêu ở hạng đó, luật đó; toàn 0 khi l2 của
-    chúng bằng 0 (VALUE_L2)."""
+    """enemy[h, e] > 0 means h is favoured against e; ally is symmetric, enemy antisymmetric. grade
+    (len(GRADES), H) and rule (len(d.rules), H) are all 0 when their l2 is 0 (VALUE_L2)."""
     n = len(d.codes)
     terms = _value_terms(d, after_ban)
     _, pl = np.unique(d.players, return_inverse=True)
@@ -287,7 +268,7 @@ def value_logit(v, d, after_ban):
 
 
 def ban_features(d, side):
-    """Bên `side` bị ban: (N, 4) tướng ban được, (N, 5) đội mình của tướng đó, (N, 5) đội ra tay ban, (N,) đáp án 0-3."""
+    """Returns (N, 4) bannable heroes, (N, 5) that hero's own team, (N, 5) the banning team, (N,) answer 0-3."""
     team, other = d.picks[:, side], d.picks[:, 1 - side]
     y = np.searchsorted(BANNABLE, d.banned[:, side])
     return team[:, BANNABLE], team, other, y
@@ -334,13 +315,13 @@ def fit_ban(d, l2=BAN_L2, epochs=BAN_EPOCHS, days=WIN_DAYS, batch=2048, lr=0.02,
 
 
 def preban_rates(d):
-    """(2, H): tỉ lệ trận mà bên pick trước / sau pre-ban tướng đó (trận mới nặng hơn)."""
+    """(2, H): share of matches where the first / second picker pre-banned the hero; newer matches weigh more."""
     sw = d.weight(PICK_DAYS)
     return np.stack([np.bincount(d.prebans[:, s].ravel(), np.repeat(sw, 2), len(d.codes)) / sw.sum() for s in (0, 1)]).astype(np.float32)
 
 
 def counts(d):
-    """Số trận và số thắng thô để in kèm gợi ý: hero (2, H), ally (2, H, H), enemy (2, H, H) với enemy[:, h, e]."""
+    """hero (2, H), ally (2, H, H), enemy (2, H, H) indexed enemy[:, h, e]."""
     n = len(d.codes)
     hero, ally, enemy = (np.zeros((2, *s), np.int64) for s in ((n,), (n, n), (n, n)))
     for s in (0, 1):
@@ -360,7 +341,6 @@ def counts(d):
 
 
 def ban_counts(d):
-    """Số lần mỗi tướng nằm ở thẻ ban được, và số lần bị ban sau draft."""
     n = len(d.codes)
     shown, banned = np.zeros(n, np.int32), np.zeros(n, np.int32)
     for s in (0, 1):
@@ -371,12 +351,12 @@ def ban_counts(d):
 
 
 def step_counts(d):
-    """(10, H): số lần mỗi tướng được chọn ở từng số thứ tự pick."""
     return np.stack([np.bincount(d.picks[:, s, j], minlength=len(d.codes)) for s, j in ORDER]).astype(np.int32)
 
 
 def gear_stats(path=DB, days=GEAR_DAYS):
-    """{tướng: n, won, first (số trận có thanh lượt đầu trận cao nhất), sets, artifacts}; sets và artifacts: [[mã, n, won]]."""
+    """{hero: n, won, first (matches with the highest opening turn bar), sets, artifacts}; sets and artifacts:
+    [[code, n, won]]."""
     db = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
     rows = db.execute('SELECT m.day, m.fp_picks, m.sp_picks, m.fp_win, b.fp, b.sp FROM matches m JOIN builds b USING(seq) '
                       "WHERE m.day >= (SELECT date(max(day), ?) FROM matches)", (f'-{days} days',)).fetchall()
@@ -417,14 +397,13 @@ def sigmoid(z):
 
 
 def pick_order(share, gain):
-    """share: xác suất được chọn; gain: điểm thắng (logit) của từng tướng. Trả về (điểm xếp hạng, gain so với trung bình)."""
+    """share: pick probability; gain: win points (logit) per hero. Returns (ranking score, gain minus average)."""
     gain = gain - (share * gain).sum(-1, keepdims=True)
     score = np.log(np.maximum(share, 1e-12)) + PICK_WIN_WEIGHT * np.log(sigmoid(gain))
     return np.where(share >= MIN_SHARE, score, -np.inf), gain
 
 
 def pair_order(joint, gain):
-    """Như pick_order, cho ma trận (tướng, tướng) của lượt chọn hai tướng."""
     half = np.triu(np.ones(joint.shape, bool), 1)
     gain = gain - (joint * gain)[half].sum() / joint[half].sum()
     return np.where(half, np.log(np.maximum(joint, 1e-12)) + PICK_WIN_WEIGHT * np.log(sigmoid(gain)), -np.inf), gain
@@ -448,7 +427,6 @@ def auc(z, y):
 
 
 def eval_pick(w, v, test, ks=(1, 3, 5, 10)):
-    """Đúng thứ tự người dùng thấy. Trả về tỉ lệ trúng theo lượt, và tỉ lệ thắng khi pick thật là gợi ý số 1 / ngoài top 5."""
     rows, first, outside = [], [], []
     for step in range(10):
         side = ORDER[step][0]
@@ -470,7 +448,6 @@ def eval_pick(w, v, test, ks=(1, 3, 5, 10)):
 
 
 def popularity_logits(train, test, step):
-    """Mốc so: tướng hay được chọn nhất ở đúng số thứ tự pick này, bỏ tướng không còn chọn được."""
     _, y0, _ = pick_inputs(train, step, len(train.codes))
     _, y, gone = pick_inputs(test, step, len(test.codes))
     z = np.tile(np.bincount(y0, train.weight(PICK_DAYS), len(train.codes)), (len(test), 1)).astype(np.float32)
@@ -479,7 +456,6 @@ def popularity_logits(train, test, step):
 
 
 def exact_state_logits(train, test, step, least=20):
-    """Mốc so kiểu lọc chính xác: các trận cũ có đúng những tướng đã pick của hai bên; dưới `least` trận thì dùng độ phổ biến."""
     side, slot = ORDER[step]
     key = lambda d: [(frozenset(d.picks[i, side, j] for s, j in ORDER[:step] if s == side),
                       frozenset(d.picks[i, 1 - side, j] for s, j in ORDER[:step] if s != side)) for i in range(len(d))]
@@ -505,7 +481,6 @@ def eval_value(v, d, after_ban):
 
 
 def eval_ban_order(m, v, test):
-    """Thứ tự gợi ý ban: tỉ lệ trùng với thẻ bị ban thật, và tỉ lệ thắng của bên ra tay khi trùng / không trùng."""
     share = [_softmax(ban_logits(m, s, *ban_features(test, s)[:3])) for s in (0, 1)]
     answer = [ban_features(test, s)[3] for s in (0, 1)]
     win = np.zeros((2, len(test), 4))
@@ -523,7 +498,6 @@ def eval_ban_order(m, v, test):
 
 
 def eval_ban(m, train, test):
-    """Tỉ lệ đoán trúng thẻ bị ban trong 4 thẻ. Mốc so: thẻ hay bị ban nhất theo vị trí; tướng có tỉ lệ bị ban cao nhất."""
     shown, banned = ban_counts(train)
     rate = (banned + 5) / (shown + 20)
     out = {}
@@ -542,7 +516,6 @@ def eval_preban(rates, test, k=4):
 
 
 def eval_pairs(train, test):
-    """Cặp tướng thật của lượt 2 tướng có trong 3 cặp gợi ý không. Mốc so: 3 cặp ghép từ 3 gợi ý đơn đầu bảng."""
     from advisor import PAIR_TURNS, Advisor
     with tempfile.TemporaryDirectory() as folder:
         save_model(train, os.path.join(folder, 'model.npz'))
@@ -611,9 +584,8 @@ def evaluate(train, test, log=print):
 
 
 def evaluate_rules(data, log=print):
-    """Luật Warfare: chấm trên một nửa số trận có luật (xen kẽ theo thứ tự trận), học trên mọi trận còn lại; so với cùng
-    mô hình không biết luật (rules rỗng). Các trận có luật dồn vào vài ngày đầu tháng 11 (cuối mùa ss21), nên không chia
-    theo ngày như --evaluate được: phần học sẽ chỉ còn vài nghìn trận. Ghi tỉ lệ trúng top 5 và độ chính xác đoán thắng."""
+    """Rule matches cluster in a few days, so a date split like --evaluate would leave only a few thousand
+    training matches; instead score every other rule match and train on all the rest."""
     cut = np.zeros(len(data), bool)
     cut[np.flatnonzero(data.rule >= 0)[1::2]] = True
     train, test = data.take(~cut), data.take(cut)

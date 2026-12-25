@@ -1,9 +1,6 @@
-"""Chốt chặn cho cả bộ tool: không file Python nào của repo (file đã theo dõi trong git; file chưa theo dõi là việc riêng trên
-máy, được quét khi đã add; trừ calib/, build/, .venv, dữ liệu fixtures của test) còn dùng số 966 hay 543 của khung chuẩn
-cũ 966x543 trong mã
-(khung chuẩn bây giờ là BASE_W x BASE_H = 960x540). Chỉ xét số trong mã: chữ trong chuỗi / docstring / comment (vd tên ảnh
-calib "966x543") không tính. Bản Kotlin của chốt này nằm ở android/core (OldBaseLiteralTest), vì bộ test hub không chạy khi
-chỉ android/ đổi. Chạy cùng bộ test hub: python tests\\run_tests.py."""
+"""Guard: no tracked Python code may use 966 or 543 of the old 966x543 base (now BASE_W x BASE_H =
+960x540); strings and comments do not count. Kotlin twin: android/core OldBaseLiteralTest, since
+the hub tests do not run when only android/ changes."""
 import io
 import os
 import re
@@ -16,12 +13,11 @@ ROOT = os.path.dirname(HERE)
 OLD_BASE = {int(n) for n in '966x543'.split('x')}
 SKIP_PARTS = {'calib', 'build', '.venv', 'fixtures', 'node_modules'}
 ALLOWED = {
-    'draft-helper/mask.py:61': 'toạ độ y=966 của chữ dưới thẻ tướng ở màn VS',
+    'draft-helper/mask.py:62': 'y=966 of the text under the hero cards on the VS screen',
 }
 
 
 def python_files():
-    """File .py đã theo dõi trong git (cả file mới đã add), trừ các thư mục SKIP_PARTS."""
     out = subprocess.run(['git', 'ls-files', '--cached', '--', '*.py'], cwd=ROOT,
                          capture_output=True, text=True, encoding='utf-8', check=True).stdout.splitlines()
     return [p for p in out if not SKIP_PARTS & set(p.replace('\\', '/').split('/'))
@@ -29,7 +25,7 @@ def python_files():
 
 
 def old_base_numbers(text):
-    """[(dòng, số)] của mọi số 966 / 543 trong mã Python (bỏ chuỗi, comment)."""
+    """Returns [(line, number)] for each 966 / 543 in the Python code (strings and comments skipped)."""
     hits = []
     for tok in tokenize.generate_tokens(io.StringIO(text).readline):
         if tok.type == tokenize.NUMBER:

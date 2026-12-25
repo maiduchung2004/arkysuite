@@ -217,6 +217,30 @@ class ErrorReportsTest {
     }
 
     @Test
+    fun twoLinesOfOneMethodAreTwoErrors() {
+        val rig = Rig()
+        fun at(line: Int) = rig.client.record("secret-shop", errorAt(frame("ShopBot", "loop", line)))
+        assertTrue(at(1155))
+        assertTrue(at(1381))
+        assertFalse(at(1155))
+        rig.client = rig.newClient()
+        assertFalse(at(1381))
+        assertEquals(listOf(1155, 1381), rig.store.queue.map { it.line })
+    }
+
+    @Test
+    fun stateSavedByAnOlderVersionStillLoads() {
+        val rig = Rig()
+        rig.saved.values["error_queue"] = "$NOON|secret-shop|1.9.0|IllegalStateException|ShopBot:loop|1155"
+        rig.saved.values["error_counted_day"] = "2026-12-20"
+        rig.saved.values["error_counted_keys"] = (1..4).map { "IllegalStateException|ShopBot:step$it|1.9.0" }.toSet()
+        assertTrue(rig.fail(8))
+        assertFalse(rig.fail(9), "errors counted by the older version stay in the daily limit")
+        rig.client.sendQueued()
+        assertEquals(listOf(1155, 8), rig.bodies.map { it.substringAfter("\"line\":").removeSuffix("}").toInt() })
+    }
+
+    @Test
     fun theDayChangesAtMidnightInVietnam() {
         val rig = Rig()
         rig.now = NOON + 12 * HOUR_MS - 1

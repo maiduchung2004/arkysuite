@@ -1,8 +1,5 @@
-"""Thành tích World Arena của chính mình, lấy từ lịch sử đấu chính thức.
-
-Trang chính thức chỉ giữ 100 trận gần nhất, nên mỗi lần tải thì cộng dồn vào data/my_matches.db (tách khỏi dữ liệu học).
-Tên người chơi được tra trong danh sách tải về; chỉ mã số tài khoản được gửi đi.
-"""
+"""The official page keeps only the last 100 matches, so each load adds to data/my_matches.db (separate from
+training data). Names are looked up in the downloaded list; only the account number is sent."""
 import json
 import os
 import re
@@ -25,11 +22,11 @@ MIN_MET = 5
 
 
 class AccountError(Exception):
-    """Lỗi nói được cho người dùng."""
+    """Errors whose message can be shown to the user."""
 
 
 def parse_account(text):
-    """Điều người dùng nhập -> (mã số hoặc tên, server hoặc None). Nhận cả địa chỉ trang lịch sử đấu."""
+    """Returns (number or name, server or None). Also accepts the match history page URL."""
     text = text.strip()
     m = re.search(r'battlerecord/(world_[a-z]+)/(\d+)', text)
     if m:
@@ -38,7 +35,7 @@ def parse_account(text):
 
 
 def _load_users(world, server, fresh=False):
-    """Danh sách người chơi của server (ưu tiên bản lưu tạm còn mới). Trả về (users, từ_cache?)."""
+    """Prefers a fresh cached copy. Returns (users, from_cache)."""
     path = os.path.join(LIST_CACHE, f'{world}.json')
     if not fresh and os.path.exists(path):
         try:
@@ -72,7 +69,6 @@ def _load_users(world, server, fresh=False):
 
 
 def find_player(name, world):
-    """Mã số của người chơi có tên này ở server này."""
     server = next(k for k, v in SERVERS.items() if v == world)
     users, cached = _load_users(world, server, fresh=False)
     found = [u for u in users if u['nick_nm'].lower() == name.lower()]
@@ -85,7 +81,7 @@ def find_player(name, world):
 
 
 def load(account, world, path=DB):
-    """Tải các trận mới nhất của một tài khoản (mã số hoặc tên). Trả về {no, world, name, season}."""
+    """account: number or name. Returns {no, world, name, season}."""
     no = account if isinstance(account, int) else find_player(account, world)
     user = stove.result_body(stove.call('getUserInfo', nick_no=no, world_code=world))
     if not user:
@@ -104,16 +100,14 @@ def load(account, world, path=DB):
 
 
 def verdict(won, n, average):
-    """1 / -1: tỉ lệ thắng hơn / kém mức chung nhiều hơn mức hay gặp do may rủi (1,5 lần sai số chuẩn); 0: chưa nói được gì."""
+    """1 / -1: win rate above / below average by more than usual luck (1.5 standard errors); 0: can't tell yet."""
     gap = won / n - average
     return 0 if abs(gap) < 1.5 * (average * (1 - average) / n) ** 0.5 + 1e-9 else 1 if gap > 0 else -1
 
 
 def summary(no, world, path=DB):
-    """Thống kê các trận đã lưu của một tài khoản; None nếu chưa có trận nào.
-
-    Tỉ lệ thắng của một tướng chỉ tính trận nó ra sân (không bị ban sau draft), cho cả hai bên.
-    """
+    """None if there are no matches. A hero's win rate counts only matches it fought (not banned after the draft),
+    on both sides."""
     if not os.path.exists(path):
         return None
     store = stove.Store(path)

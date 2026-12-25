@@ -1,18 +1,12 @@
-"""Phần chung của các bài test Idle Forge. Nhập module này TRƯỚC app / forge:
+"""Import this BEFORE app / forge, and first in every test that touches adb_game, AdbGame, emu_capture or maatouch.
 
-- dữ liệu tạm: settings.json, logs/, history.csv, diag/ và %LOCALAPPDATA% nằm trong một thư mục tạm, tự xoá khi thoát
-  (atexit), không lẫn vào dữ liệu thật của người dùng;
-- không bao giờ tìm, chụp hay bấm vào cửa sổ game thật: GameWindow.find luôn False, còn _post / capture /
-  capture_client của shared/steam_window.GameWindow bị thay bằng hàm báo lỗi (chặn trước khi nhập forge);
-- chặn adb thật như Auto Repeat Battle (chế độ Giả lập, AGENTS.md §2): thay adb_game.adb_open (mọi cổng adb server, mặc
-  định 127.0.0.1:5037), listening_pids, port_open và detect_emulators: không nói chuyện với adb server, không chạy
-  adb.exe, không dò giả lập đang mở; AdbGame.find luôn False (bài test dùng máy giả). Mọi test chạm adb_game / AdbGame /
-  emu_capture / maatouch nhập module này trước tiên; đổi tầng ADB thì thêm chốt chặn vào đây trước khi chạy test;
-- khung hình tổng hợp (synthetic) dựng từ ảnh mẫu đã commit trong assets/, dùng được cả khi không có calib/;
-- setup_app() / open_app(): nhập app.py với phím tắt giả, âm báo giả, không nháy taskbar, không gọi người dùng
-  (attention), ghi lại vào SOUNDS / FLASHES / ATTENTION (cho các bài test giao diện);
-  report(): in OK / FAIL từng dòng.
-Thư mục tests/ ở gốc repo cũng vào sys.path: `from fakes import FakeHub, sandbox_report`."""
+- Settings, logs, history, diag and %LOCALAPPDATA% live in a temp folder that is removed at exit.
+- The real game window is never found, captured or tapped: GameWindow.find is always False; _post, capture and
+  capture_client raise.
+- Real adb is blocked: adb_open (every adb server port), listening_pids, port_open, detect_emulators and run_adb are
+  replaced; AdbGame.find is always False. When the ADB layer changes, add the new entry point here first.
+- setup_app() / open_app() import app.py with fake hotkeys and sounds, recorded in SOUNDS, FLASHES and ATTENTION.
+"""
 import atexit
 import json
 import os
@@ -90,18 +84,16 @@ HAVE_CALIB = (os.path.isdir(os.path.join(CALIB, NATIVE)) and os.path.isdir(os.pa
 
 
 def reg(name):
-    """Đường dẫn tương đối (từ calib/) của ảnh `name` trong thư mục REG."""
     return f'{REG}/{name}'
 
 
 def reg_set(key):
-    """Đường dẫn tương đối các ảnh của nhóm `key` trong calib_sets.json, đúng thứ tự ghi ở đó."""
     return [reg(n) for n in SETS[key]]
 
 
 def rec(series, step=1):
-    """Đường dẫn tương đối các khung bản ghi rec_<series> (REG) theo thứ tự, chỉ khung có số chia hết cho step (số khung
-    trong tên là số thứ tự trong bản ghi đầy đủ: bỏ bớt khung cũng không đổi khung được chọn)."""
+    """The frame number in a name is its index in the full recording, so deleting frames does not change which
+    frames `step` selects."""
     import glob
     out = []
     for p in sorted(glob.glob(os.path.join(CALIB, REG, f'rec_{series}_*.png'))):
@@ -112,8 +104,7 @@ def rec(series, step=1):
 
 
 def calib_frame(name):
-    """Ảnh calib: 'u01' (ảnh thứ 1 của nhóm 'user', 966x543) hoặc số khung của bản ghi rec_a (vd. 13); None nếu không
-    có."""
+    """name: 'u01' (1st image of the 'user' group) or a frame number of recording rec_a; None if missing."""
     import glob
     if isinstance(name, str) and name.startswith('u'):
         path = os.path.join(CALIB, REG, SETS['user'][int(name[1:]) - 1])
@@ -142,7 +133,6 @@ def paste(img, name, x, y):
 
 
 def background(seed=1):
-    """Nền tối có vân (giống tường lò rèn), cố định theo seed."""
     rng = np.random.default_rng(seed)
     noise = rng.integers(0, 255, (forge.BASE_H // 8 + 1, forge.BASE_W // 8 + 1, 3), dtype=np.uint8)
     img = cv2.resize(noise, (forge.BASE_W, forge.BASE_H), interpolation=cv2.INTER_CUBIC)
@@ -167,7 +157,6 @@ STAMINA_LOW = 0.18
 
 
 def mission_card(img, mission=0, glow=False):
-    """Thẻ Mission góc trên phải: hình riêng cho mỗi nhiệm vụ (mã `mission`); glow: dải trên của viền sáng kem."""
     x0, y0, x1, y1 = forge.MISSION_CARD
     rng = np.random.default_rng(500 + mission)
     art = rng.integers(40, 220, (3, 8, 3), dtype=np.uint8)
@@ -181,8 +170,7 @@ _GLYPHS = {}
 
 
 def glyph(ch):
-    """Mẫu độ đậm (float32, cao DIGIT_ROWS) của ký tự `ch` lấy từ assets/storage_digits.png (ô đầu tiên của hàng),
-    cắt đúng đoạn cột của chính ký tự đó (ô 11 px có thể dính mép ký tự bên cạnh) + 1 cột mờ mỗi bên."""
+    """Cut to the character's own columns plus one blurred column each side: an 11 px cell can touch its neighbour."""
     if ch not in _GLYPHS:
         sheet = forge.imread(os.path.join(forge.ASSETS, 'storage_digits.png'))[..., 1].astype(np.float32)
         h = forge.DIGIT_ROWS[1] - forge.DIGIT_ROWS[0]
@@ -198,8 +186,6 @@ def glyph(ch):
 
 
 def draw_count(img, text):
-    """Dòng số đồ "N/cap" trên ô kho (nền sáng, chữ xám đậm), dựng từ mẫu chữ số thật; text=None: số bị che (số bay
-    lên đè: không đọc được)."""
     x0, y0, x1, y1 = forge.STORAGE_COUNT_REGION
     img[y0:y1, x0:x1] = 235
     if text is None:
@@ -216,13 +202,11 @@ def draw_count(img, text):
 
 
 def request_dot(img, at=REQUEST_DOT_AT):
-    """Chấm cam tròn (~50 điểm) trên nút Request: có thẻ Request đã xong để nhận."""
     cv2.circle(img, at, 4, REQUEST_ORANGE, -1)
     return img
 
 
 def n_badge(img, at=(22, 402)):
-    """Huy hiệu "N" cam có chữ N trắng (như u01) trên nút Request: không phải chấm có thưởng."""
     cv2.circle(img, at, 7, REQUEST_ORANGE, -1)
     x, y = at
     img[y - 4:y + 4, x - 3:x - 1] = 255
@@ -233,10 +217,8 @@ def n_badge(img, at=(22, 402)):
 
 def main_frame(full=False, fever='0', badge=True, dots=3, seed=1, tired=False, stamina=None, mission=0, glow=False,
                run=False, count=False, request=False):
-    """Màn Rèn: fever '0' (chưa đủ), '100' (đủ, chưa bật), 'active' (đang Fever), 'locked'. stamina: phần vòng thể lực
-    còn lại (0-1, None = đầy; tired=True = cạn). mission / glow: thẻ Mission (mission_card). run=True: màn đang đánh
-    Challenge (không có nhãn Crafting Info, nút Retry tròn góc dưới trái). count: dòng "N/cap" trên ô kho (draw_count;
-    None = bị che); False (mặc định): không vẽ, ảnh giữ nguyên như trước. request=True: chấm cam trên nút Request."""
+    """fever: '0' / '100' / 'active' / 'locked'. stamina: ring left 0-1 (None = full; tired=True = empty).
+    count: "N/cap" storage text; None = hidden, False (default) = not drawn. run=True: Challenge battle screen."""
     img = background(seed)
     paste(img, 'title', 51, 12)
     if run:
@@ -273,13 +255,9 @@ def dim(img, k=0.3):
 
 
 def popup_frame(kind, under=None, lit=None, tap_close=True, request_dots=(), complete_at=None, banner=False):
-    """Popup trên màn Rèn phủ tối: 'storage', 'challenge' (lit: True sáng / False xám / 'mid' lưng chừng),
-    'challenge_failed' / 'challenge_success' (popup kết quả Challenge),
-    'levelup', 'crafting', 'request' (request_dots: hoành độ chấm cam của các thẻ Daily Delivery đã xong;
-    complete_at: hoành độ chữ "Complete" của một thẻ đã nhận hoặc một bộ hoành độ, REQUEST_COMPLETE_X = thẻ trái nhất,
-    REQUEST_COMPLETE_ALL = thẻ 1-4; luôn có dòng chân popup request_footer; banner=True: banner phần thưởng của game
-    nằm đè lên hai tab, như chạy thật 13/12), 'unknown'
-    (popup không có tiêu đề đã biết)."""
+    """kind: 'storage', 'challenge' (lit: True / False / 'mid'), 'challenge_failed', 'challenge_success',
+    'levelup', 'crafting', 'request' (request_dots: dot x; complete_at: "Complete" x or a set of x;
+    banner: reward banner over the tabs), 'unknown' (no known title)."""
     img = dim(main_frame() if under is None else under)
     img[60:497, 179:785] = (238, 242, 245)
     if kind == 'storage':
@@ -331,7 +309,7 @@ CARD_X0, CARD_PITCH = 104, 169
 
 
 def upgrade_frame(cards, under=None):
-    """Bảng Upgrade mở: cards = [(mã thẻ, mua được?[, cấp])] trái sang phải (tối đa 6, thẻ thứ 6 bị cắt mép phải)."""
+    """cards = [(card id, buyable[, level])] left to right, at most 6 (the 6th is cut at the right edge)."""
     img = (main_frame() if under is None else under).copy()
     img[194:forge.BASE_H, :] = (236, 240, 244)
     paste(img, 'upgrade_header', 437, 204)
@@ -360,7 +338,6 @@ def connection_frame():
 
 
 def setup_app():
-    """app.py với dữ liệu tạm, phím tắt giả, âm báo giả, không nháy nút trên thanh tác vụ, không gọi người dùng."""
     import app
     import hotkey
     app.LOGS, app.DATA = LOGS, DATA
@@ -373,7 +350,6 @@ def setup_app():
 
 
 def open_app(settings=None, scaling=None, report_errors=False, hotkey=None):
-    """Mở tool như main() trong một cửa sổ gần như trong suốt (như tests/_common.py của Auto Repeat Battle)."""
     import tkinter as tk
     app = setup_app()
     if hotkey is not None:
@@ -393,7 +369,6 @@ def open_app(settings=None, scaling=None, report_errors=False, hotkey=None):
 
 
 def report(results):
-    """In từng kiểm tra (tên, đạt, chi tiết); True khi có kiểm tra và tất cả đều đạt."""
     for name, ok, detail in results:
         print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
     return bool(results) and all(ok for _, ok, _ in results)

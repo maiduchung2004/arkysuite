@@ -1,11 +1,6 @@
-"""Thống kê sử dụng tự nguyện (mặc định tắt) dùng chung cho cửa sổ chung Arkysuite và 6 tool PC.
-
-Chỉ dùng thư viện chuẩn của Python và tkinter (cửa sổ chung không nạp cv2 / numpy). Khoá, ghi tệp, gửi và hộp xin phép: opt_in.py.
-Chỉ bản .exe phát hành (sys.frozen) gửi tới ENDPOINT, và chỉ khi người dùng đã bật. Chạy từ mã nguồn, test và công cụ chụp
-ảnh không gửi tới dịch vụ thật (muốn thử thì đặt ARKYSUITE_USAGE_URL hoặc truyền endpoint).
-Mọi lần đọc-sửa-ghi tệp trạng thái được khoá qua tệp khoá cạnh nó, để cửa sổ chung tắt thống kê thì tiến trình tool
-không ghi đè bật lại.
-"""
+"""Opt-in statistics, off by default. Stdlib and tkinter only. Only the release exe sends to the real service.
+Every read-modify-write of the state file is locked, so a tool process cannot turn statistics back on
+after the hub turned them off."""
 import os
 import re
 import threading
@@ -22,7 +17,7 @@ TOOLS = {
     'auto-repeat-battle': ('steam', 'emulator'),
     'idle-forge': ('steam', 'emulator'),
     'auto-labyrinth': ('steam', 'emulator'),
-    'draft-helper': ('steam',),
+    'draft-helper': ('steam', 'emulator'),
     'gear-check': ('manual',),
 }
 RETRY_COOLDOWN = 15 * 60
@@ -104,7 +99,6 @@ def cancel_pending():
 
 
 def set_enabled(enabled, data_dir=None):
-    """Bật (tạo mã UUID v4 mới) hoặc tắt (xoá mã, huỷ hàng chờ). Trả về True nếu đã ghi được trạng thái mới."""
     if enabled:
         state = {'enabled': True, 'install_id': str(uuid.uuid4()), 'sent': {}, 'failed': {}}
     else:
@@ -125,12 +119,12 @@ def _resolve_url(endpoint):
 
 
 def _http_post(url, payload, opener=None):
-    """Gửi một bản ghi. Chỉ coi là thành công khi máy chủ trả 204 (ghi mới hoặc trùng)."""
+    """Success only on 204 (new or duplicate)."""
     return opt_in.post_json(url, payload, opener) == 204
 
 
 def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender=None, now=None, background=True):
-    """Ghi nhận một ngày hoạt động hợp lệ (nếu người dùng đã bật và chưa gửi hôm nay). Không bao giờ ném lỗi."""
+    """Never raises."""
     try:
         if platform not in TOOLS.get(tool, ()):
             return False

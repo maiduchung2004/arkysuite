@@ -56,7 +56,7 @@ object Ui {
             bg = color(ctx, R.color.arky_bg), card = color(ctx, R.color.arky_card), fg = color(ctx, R.color.arky_fg),
             muted = color(ctx, R.color.arky_muted), primary = color(ctx, R.color.arky_primary),
             warn = color(ctx, R.color.warn_amber), ok = color(ctx, R.color.ok_green), err = color(ctx, R.color.err_red),
-            border = color(ctx, R.color.arky_border),
+            border = color(ctx, R.color.arky_border), field = color(ctx, R.color.arky_field),
         ), isDark(ctx))
     }
 
@@ -285,7 +285,7 @@ object Ui {
             val (widthDp, colorRes) = when {
                 error -> 1.5f to R.color.err_red
                 focused -> 1.5f to R.color.arky_primary
-                else -> 1f to R.color.arky_border
+                else -> 1f to R.color.arky_field
             }
             shape.setStroke(dp(ctx, widthDp), color(ctx, colorRes))
         }
@@ -305,7 +305,7 @@ object Ui {
     fun fieldButton(ctx: Context, text: CharSequence, onClick: () -> Unit): MaterialButton =
         button(ctx, text, outlined = true, onClick = onClick).apply {
             styleFieldShape(this)
-            strokeColor = ColorStateList.valueOf(color(ctx, R.color.arky_border))
+            strokeColor = ColorStateList.valueOf(color(ctx, R.color.arky_field))
             backgroundTintList = ColorStateList.valueOf(color(ctx, R.color.arky_bg))
             setTextColor(color(ctx, R.color.arky_fg))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -350,7 +350,7 @@ object Ui {
                 setPaddingRelative(dp(ctx, 8f), paddingTop, dp(ctx, 8f), paddingBottom)
                 styleFieldShape(this)
                 backgroundTintList = ColorStateList(states, intArrayOf(tones(ctx).select, color(ctx, R.color.arky_bg)))
-                strokeColor = csl(R.color.arky_primary, R.color.arky_border)
+                strokeColor = csl(R.color.arky_primary, R.color.arky_field)
                 setTextColor(csl(R.color.arky_fg, R.color.arky_muted))
             }
             group.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

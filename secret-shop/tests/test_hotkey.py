@@ -1,4 +1,3 @@
-"""Phím tắt dừng: đọc tổ hợp phím từ Tk, kiểm tra hợp lệ, hiển thị."""
 import sys
 
 from _common import report

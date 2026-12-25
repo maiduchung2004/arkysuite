@@ -1,5 +1,4 @@
-"""Phím tắt dừng mặc định Ctrl+Alt+End (Ctrl+Alt+S cũ trùng phím chụp màn hình của Zalo PC) và chữ nút Dừng khi phím
-không đăng ký được. Phím tắt giả (không đăng ký phím thật), không đụng tới game."""
+"""The default stop hotkey is Ctrl+Alt+End: Ctrl+Alt+S collides with the Zalo PC screenshot key."""
 import sys
 
 from _common import pump, report, ui_data
@@ -9,7 +8,6 @@ from fakes import stop_key_checks
 from hotkey import HotkeyTaken
 
 class FreeKey:
-    """Phím đăng ký được."""
     def __init__(self, name, callback):
         self.name = name
 
@@ -18,7 +16,6 @@ class FreeKey:
 
 
 class TakenKey:
-    """Chương trình khác đã giữ phím này."""
     def __init__(self, name, callback):
         raise HotkeyTaken('this key is already used by another program')
 

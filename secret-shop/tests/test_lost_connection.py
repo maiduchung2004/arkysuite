@@ -1,6 +1,3 @@
-"""Cả lần chạy khi game mất kết nối (specs/WAITS.md, W4 "một lần mất hay hai lần"), trên game giả của test_waits: game mất
-kết nối hẳn mà shop vẫn thỉnh thoảng hiện ra (có khi sau một vòng xoay dài), mất rồi có lại hai lần, và một ảnh lẻ trông như thông báo. Thêm T5: shop cứ
-bị che rồi hiện lại, tool quét lại từ đầu mãi."""
 import sys
 
 from _common import e7bot, report
@@ -11,9 +8,9 @@ ONE_PICTURE = 'một ảnh'
 
 
 class LongGame(Game):
-    """`plan` là shop thật; thông báo mất kết nối nằm đè lên theo `messages` [(từ, tới)], vòng xoay theo `spinners` [(từ, tới)], thông báo
-    chỉ hiện một ảnh ở các giờ `one_picture_at`. Kết nối mất hẳn: `dead_after` là nút làm game mất kết nối, `sight` là shop hiện lại bao lâu
-    sau mỗi lần bấm thông báo; có `spinner` thì shop hiện mãi tới khi nút đó được bấm lại: vòng xoay `spinner` giây rồi thông báo."""
+    """messages / spinners: [(from, to)]; one_picture_at: times the notice shows for a single frame.
+    `dead_after`: button that kills the connection; `sight`: how long the shop shows after each tap on the notice;
+    `spinner`: shop stays until that button is tapped again, then `spinner` seconds of spinner, then the notice."""
 
     def __init__(self, clock, start, dead_after=None, sight=0.0, spinner=0.0, messages=(), spinners=(), one_picture_at=(), **game):
         super().__init__(clock, start, on_tap=self.tapped, **game)

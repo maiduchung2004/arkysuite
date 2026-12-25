@@ -1,9 +1,5 @@
-"""Chạy mọi bài test của Idle Forge (tests/test_*.py), lần lượt, mỗi bài một tiến trình riêng (các bài thay hàm của
-app / forge ở cấp module nên không chạy chung một tiến trình được). Dữ liệu tạm, không đụng tới game.
-
-    .venv\\Scripts\\python.exe tests\\run_tests.py            mọi bài
-    .venv\\Scripts\\python.exe tests\\run_tests.py loop design   chỉ các bài có tên chứa một trong các chữ này
-"""
+"""Each test file runs in its own process: tests patch app / forge functions at module level.
+Optional args run only the files whose name contains one of them."""
 import glob
 import os
 import subprocess

@@ -1,10 +1,4 @@
-"""Báo lỗi / Góp ý (shared/report.py) trong Secret Shop: một nút con bọ góc trên có chú thích tiếng Anh / tiếng Việt, mở
-menu Báo lỗi… / Góp ý… rồi mở cửa sổ Báo lỗi / Góp ý (không tạo zip ngay); lỗi bất ngờ trong giao
-diện ghi logs/app_error.log rồi mời báo lỗi một lần mỗi lần chạy, không bao giờ khi đang chạy; file báo lỗi không có số
-serial máy Android thật hay chữ tự do của cài đặt, ảnh game chỉ khi tích, không tự kiểm tra lại (dò giả lập, kết nối ADB)
-khi đang chạy; cửa sổ vẫn mở đúng cỡ TOOL_SIZE ở 100% và 150% trên mọi tab, còn dư ít nhất 8 px; chế độ Giả lập + mở
-Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở mọi trạng thái của thẻ Game.
-Không mở trình duyệt, không gửi gì đi, không đụng game / giả lập / adb thật (chỉ đồ giả); dữ liệu nằm trong thư mục tạm."""
+"""Opens no browser, sends nothing, touches no real game / emulator / adb; data goes to a temp folder."""
 import io
 import json
 import os
@@ -32,7 +26,6 @@ PICTURES = ('.png', '.jpg')
 
 
 class FakeBot:
-    """Thay ShopBot: bot "đang chạy" mà không chụp / bấm gì vào game."""
     failed = pause_requested = False
     logfile = os.devnull
 
@@ -47,8 +40,6 @@ class FakeBot:
 
 
 class PhoneGame(app.AdbGame):
-    """AdbGame mà find() không chạy adb nào: `phones` có số serial thì "nối" điện thoại thật đầu tiên, trống thì chỉ thấy
-    giả lập EMULATOR. Dùng cho find_game (luồng nền) của App."""
     phones = []
 
     def find(self, emulators=None):
@@ -62,7 +53,6 @@ class PhoneGame(app.AdbGame):
 
 
 class FakeAdbGame:
-    """Thay AdbGame trong selftest(): một máy Android thật "đang nối", không chạy adb nào. made: số lần được tạo."""
     made = 0
 
     def __init__(self, *a, **kw):
@@ -89,7 +79,6 @@ _first.destroy()
 
 
 def reset_scaling():
-    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
     root = tk.Tk()
     root.tk.call('tk', 'scaling', NATIVE_SCALING)
     root.destroy()
@@ -104,14 +93,11 @@ def wait_until(root, done, secs=30):
 
 
 def read_zip(path):
-    """{tên trong zip: chữ} (ảnh: None)."""
     with zipfile.ZipFile(path) as z:
         return {n: None if n.endswith(PICTURES) else z.read(n).decode('utf-8', 'replace') for n in z.namelist()}
 
 
 def make_file(a, rw):
-    """Bấm Báo công khai trên GitHub trong cửa sổ Báo lỗi (tạo file ở luồng riêng như khi bấm Gửi, rồi mở form GitHub giả),
-    chờ zip xong. Trả về nội dung zip ({} nếu không tạo được)."""
     rw.file = None
     rw.github()
     wait_until(a.root, lambda: rw.file_job is None)
@@ -119,8 +105,7 @@ def make_file(a, rw):
 
 
 def pick(a, item):
-    """Bấm nút con bọ (menu đã thay tk_popup nên không chặn), bấm mục `item` của menu (0 = Báo lỗi…, 1 = Góp ý…).
-    Trả về chữ các mục menu."""
+    """item: 0 = bug report, 1 = feedback. tk_popup is replaced so the menu does not block. Returns menu labels."""
     menus = []
     real_popup = tk.Menu.tk_popup
     tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
@@ -139,8 +124,8 @@ def pick(a, item):
 
 
 def close(a):
-    """a.on_close(), rồi bỏ các lệnh after còn chờ của cửa sổ đã đóng (không thì cửa sổ Tk mở sau chạy chúng: Tcl in
-    "invalid command name ...poll")."""
+    """Cancels pending after callbacks of the closed window, else the next Tk window runs them
+    (Tcl: invalid command name ...poll)."""
     interp = a.root.tk
     a.on_close()
     for job in interp.splitlist(interp.call('after', 'info')):

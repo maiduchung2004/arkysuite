@@ -1,10 +1,3 @@
-"""Cùng một màn hình chụp gốc ở 5 cỡ 16:9 (calib/epic_seven_1.0.1053: 960x540, 1280x720, 1440x810, 1600x900, 1920x1080),
-thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình shop / popup, danh sách ở đầu / cuối, số vàng /
-Skystone, các dòng tìm thấy (y nút Buy lệch nhau tối đa 2px), và góc ô bấm ngẫu nhiên (80%) của mọi nút nằm trên nút.
-Thêm ảnh BlueStacks (calib/epic_seven_1.0.1053, shop_top_stone5, 5 cỡ 16:9): vàng 9 chữ số, Skystone 5 chữ số;
-ảnh tablet *_<W>x1080 (W 1512 / 1620 / 1726 / 1800, hình 16:9 giữa hai dải trên / dưới); và ảnh sau refresh
-(shop_top_after_refresh_*: 1920x1080 thu về các cỡ 16:9, tablet có / không có bảng nổi bên trái).
-Không có ảnh gốc (calib/ không công khai) thì bỏ qua."""
 import os
 import sys
 
@@ -48,13 +41,11 @@ AFTER_REFRESH_W = (960, 1024, 1280, 1366, 1440, 1600)
 
 
 def corners(cx, cy, w, h):
-    """4 góc ô bấm ngẫu nhiên TAP_BOX quanh tâm nút (cx, cy), cỡ w x h (điểm ảnh nằm trong ô)."""
     dx, dy = w * e7bot.TAP_BOX / 2, h * e7bot.TAP_BOX / 2
     return [(int(x), int(y)) for x in (cx - dx, cx + dx - 0.01) for y in (cy - dy, cy + dy - 0.01)]
 
 
 def on_button(img, box, colour):
-    """Mọi góc ô bấm của nút `box` (cx, cy, w, h) có màu của nút: green (Buy / Refresh), blue (Confirm), brown (Cancel)."""
     for x, y in corners(*box):
         b, g, r = (int(v) for v in img[y, x])
         if not {'green': g - max(r, b) > 8, 'blue': b - r > 20, 'brown': r - b > 8}[colour]:
@@ -86,7 +77,6 @@ def decisions(v, bot, img, screen):
 
 
 def same(ds):
-    """Mọi cỡ cho cùng quyết định; y của các dòng (nút Buy) lệch nhau tối đa 2px."""
     first = ds[0]
     for d in ds[1:]:
         for k, val in first.items():
@@ -147,11 +137,6 @@ def main():
 
 
 def check_stone5(v, bot, steam):
-    """Ảnh BlueStacks 13/12 của tài khoản thứ hai (vàng 9 chữ số, Skystone 5 chữ số: số dài nhất trên thanh tài nguyên),
-    đầu danh sách (shop_top_stone5; ảnh cuối danh sách cùng số đã bỏ 18/12): đọc đúng 206,554,924 vàng và 19,065
-    Skystone ở mọi cỡ 16:9, và các dòng / nút Buy / vật phẩm đọc như ảnh Steam cùng vị trí danh sách (`steam`: quyết định
-    của ảnh Steam 960x540). Chỉ kiểm cỡ 16:9: bản PC chụp cửa sổ Steam 16:9 (ảnh 4:3 / 16:10 có dải đen, ảnh rộng hơn
-    16:9 chỉ bản Android đọc, xem NativeBsFramesTest)."""
     results = []
     for screen in ('shop_top',):
         kind = f'{screen}_stone5'
@@ -174,8 +159,7 @@ def check_stone5(v, bot, steam):
 
 
 def band_16_9(img):
-    """Hình 16:9 ở giữa ảnh tablet (bỏ hai dải trên / dưới). Bot PC chụp qua ADB thu cả ảnh về khung chuẩn, không cắt dải
-    này (bản PC chỉ hỗ trợ cửa sổ / màn hình 16:9); test cắt để kiểm bộ đọc ở cỡ chữ của hình 16:9 rộng W px."""
+    """Test-only crop to check the reader: the PC bot scales the whole ADB image and does not cut these bands."""
     h, w = img.shape[:2]
     ch = round(w * 9 / 16)
     y0 = (h - ch) // 2
@@ -183,13 +167,8 @@ def band_16_9(img):
 
 
 def check_tablet(v, bot):
-    """Ảnh BlueStacks tablet 13/12 (hình 16:9 rộng 1512-1800px): đọc đúng vàng / Skystone, danh sách, vật phẩm còn / đã mua
-    ở mọi cỡ. 13/12: ở cỡ 1512 chữ số "5" của vàng chỉ cách "6" 0.016-0.020 (< ocr.NumberReader.MIN_MARGIN) nên vàng không
-    đọc được ở 5/7 nhóm; giờ bộ đọc 2 đọc ra đúng cùng số thì nhận (AGREE_MARGIN). Thêm: hình 16:9 của ảnh 1800 thu về
-    TABLET_SIM_W (như tablet khác cỡ) cũng đọc cùng vàng / Skystone (nhóm chỉ có vài cỡ: ảnh lớn nhất của nhóm, chỉ
-    các bề rộng nhỏ hơn ảnh đó).
-    13/12 sau refresh (205,452,924): ở cỡ 1512 / 1800 chữ số "5" thứ hai của vàng chỉ cách "6" 0.002-0.009 ở k-NN (dưới
-    AGREE_MARGIN) nên vàng không đọc được; giờ nhận khi bộ đọc 2 đọc cùng số và chữ số đó cách ít nhất GLYPH_SURE."""
+    """Why AGREE_MARGIN and GLYPH_SURE exist: the k-NN margin of gold digit 5 over 6 was 0.016-0.020 at width 1512
+    (< MIN_MARGIN), and 0.002-0.009 after refresh at 1512 / 1800 (< AGREE_MARGIN)."""
     results = []
     for kind, (money, items) in TABLET.items():
         widths = TABLET_SIZES.get(kind, TABLET_W)
@@ -216,7 +195,6 @@ def check_tablet(v, bot):
 
 
 def check_live_tablet(v):
-    """Ảnh APK chạy thật 13/12 ở 4:3 / 3:2 / 16:10 (LIVE_TABLET): hình 16:9 giữa hai dải đọc đúng vàng / Skystone."""
     results = []
     for name, money in LIVE_TABLET.items():
         path = os.path.join(CALIB, NATIVE_BS, f'{name}.png')
@@ -230,9 +208,8 @@ def check_live_tablet(v):
 
 
 def check_date_changed(v):
-    """Popup "Date Changed" của game lúc sang ngày mới (13/12, che danh sách, cỡ 16:9): không phải danh sách, popup mua /
-    refresh hay mất kết nối, nên bot không bấm gì lên nó (bấm nút mất kết nối sẽ đóng popup và về Lobby) và dừng khi hết
-    giờ chờ."""
+    """The bot must tap nothing on the Date Changed popup: tapping the lost-connection button would close it and
+    return to the Lobby. It stops when the wait times out."""
     results = []
     for size in ('1280x720', '1920x1080'):
         path = os.path.join(GAME_COMMON_CALIB, f'popup_date_changed_{size}.png')
@@ -247,8 +224,6 @@ def check_date_changed(v):
 
 
 def check_after_refresh(v, bot):
-    """Ảnh BlueStacks 1920x1080 sau 3 lần refresh (13/12): thu về khung chuẩn và các cỡ cửa sổ AFTER_REFRESH_W, đọc đúng
-    vàng 205,452,924 / Skystone 18,984, đầu danh sách, 4 dòng còn hàng, không có vật phẩm cần mua ở mọi cỡ."""
     path = os.path.join(CALIB, NATIVE_BS, 'shop_top_after_refresh_1920x1080.png')
     if not os.path.isfile(path):
         print(f'  (bỏ qua: không có ảnh calib/{NATIVE_BS}/shop_top_after_refresh_1920x1080.png)')

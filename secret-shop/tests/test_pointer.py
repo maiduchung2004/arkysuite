@@ -1,4 +1,3 @@
-"""Chuột thật trên cửa sổ game: đang di chuyển thì tạm dừng, đứng yên / rời đi thì tiếp tục, di chuyển mãi thì dừng."""
 import sys
 import time
 
@@ -6,7 +5,7 @@ from _common import Done, FakeWindow, e7bot, load_frame, report, temp_logs
 
 
 def make_bot(cursor):
-    """cursor(t) -> vị trí chuột trên game (hoặc None) tại giây thứ t kể từ khi tạo bot."""
+    """cursor(seconds since the bot was created) -> real mouse position on the game, or None."""
     temp_logs()
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     t0 = time.time()

@@ -1,5 +1,3 @@
-"""Chữ nút Dừng khi phím tắt dừng (F8) không đăng ký được: chỉ ghi Dừng, cả sau khi đổi ngôn ngữ và trên thanh theo dõi.
-Phím tắt giả (không đăng ký phím thật), dữ liệu tạm, không đụng tới game."""
 import sys
 
 import _common

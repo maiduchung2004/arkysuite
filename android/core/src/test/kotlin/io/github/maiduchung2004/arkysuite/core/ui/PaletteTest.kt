@@ -38,6 +38,7 @@ class PaletteTest {
         bg = c.getValue("arky_bg"), card = c.getValue("arky_card"), fg = c.getValue("arky_fg"),
         muted = c.getValue("arky_muted"), primary = c.getValue("arky_primary"), warn = c.getValue("warn_amber"),
         ok = c.getValue("ok_green"), err = c.getValue("err_red"), border = c.getValue("arky_border"),
+        field = c.getValue("arky_field"),
     )
 
     private fun hex(c: Int) = "#%06X".format(c and 0xFFFFFF)
@@ -69,6 +70,8 @@ class PaletteTest {
             Triple("picked segment outline on its fill", b.primary to t.select, part),
             Triple("picked segment outline on card", b.primary to b.card, part),
             Triple("picked segment outline on the other segment", b.primary to b.bg, part),
+            Triple("field outline on card", b.field to b.card, part),
+            Triple("field outline on page", b.field to b.bg, part),
             Triple("focused field outline on card", b.primary to b.card, part),
             Triple("field error outline on card", b.err to b.card, part),
             Triple("locked row label", Palette.mix(b.card, b.fg, Palette.DISABLED_ALPHA) to b.card, text),

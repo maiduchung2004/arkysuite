@@ -1,4 +1,3 @@
-"""Quyền admin: Windows chặn click (game chạy bằng quyền admin) -> báo rõ; tool hỏi mở lại bằng quyền admin."""
 import ctypes
 import os
 import sys

@@ -22,7 +22,6 @@ adb_game.detect_emulators = lambda processes=None: []
 
 
 def widened(img, width=2400, inset=16):
-    """A 16:9 draft picture spread out like on a wider 1080p screen, with side bars of `inset` pixels."""
     source, middle = cv2.resize(img, (1920, 1080), interpolation=cv2.INTER_AREA), (width - 800) // 2
     out = np.full((1080, width, 3), 20, np.uint8)
     out[:, inset:480 + inset] = source[:, :480]

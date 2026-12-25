@@ -12,6 +12,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.Settings
 import io.github.maiduchung2004.arkysuite.core.bot.SettingsMigration
 import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
 import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
+import io.github.maiduchung2004.arkysuite.core.feedback.StartFailure
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeDayStore
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeSettings
@@ -62,6 +63,7 @@ object Prefs {
     const val LAST_RUN_ID = "last_run_id"
     private const val LAST_ERROR_STOP = "last_error_stop"
     private const val LAST_NUMBER_ERRORS = "last_number_errors"
+    private const val LAST_START_FAILURE = "last_start_failure"
     private const val DIAG_DELETED_AT = "diag_deleted_at"
     private const val A11Y_LOST_AT = "a11y_lost_at"
     private const val A11Y_LOST_BY = "a11y_lost_by"
@@ -422,10 +424,16 @@ object Prefs {
         sp(ctx).edit { putString(LAST_NUMBER_ERRORS + "_" + tool.key, end.toText()) }
     }
 
+    fun lastStartFailure(ctx: Context): StartFailure? = StartFailure.fromText(sp(ctx).getString(LAST_START_FAILURE, null))
+
+    fun setLastStartFailure(ctx: Context, failure: StartFailure) {
+        sp(ctx).edit { putString(LAST_START_FAILURE, failure.toText()) }
+    }
+
     fun diagnosticsDeletedAt(ctx: Context): Long = sp(ctx).getLong(DIAG_DELETED_AT, 0L)
 
     fun setDiagnosticsDeletedAt(ctx: Context, ms: Long) {
-        sp(ctx).edit { putLong(DIAG_DELETED_AT, ms) }
+        sp(ctx).edit { putLong(DIAG_DELETED_AT, ms).remove(LAST_START_FAILURE) }
     }
 
     fun accessibilityLost(ctx: Context): Pair<Long, String?> =

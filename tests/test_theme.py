@@ -1,7 +1,6 @@
-"""Bảng màu (shared/theme.py): màu gốc khớp bản Android (android/app/src/main/res/values{,-night}/colors.xml) và mọi cặp
-chữ / nền mà PC vẽ đủ độ tương phản (chữ >= 4.5:1, viền ô và vòng >= 3:1; WCAG 2.1 1.4.3 / 1.4.11). Đổi một màu gốc mà
-làm chữ khó đọc, hoặc chỉ đổi một bên PC / Android, thì test báo đúng cặp đó.
-Chỉ dùng thư viện có sẵn. Chạy: python tests/test_theme.py (từ thư mục arkysuite); tests/run_tests.py cũng chạy file này."""
+"""shared/theme.py base colours match android/app/src/main/res/values{,-night}/colors.xml; PC text pairs
+need >= 4.5:1, field borders and rings >= 3:1 (WCAG 2.1 1.4.3 / 1.4.11).
+Run: python tests/test_theme.py (from arkysuite); tests/run_tests.py also runs it."""
 import os
 import re
 import sys
@@ -23,7 +22,8 @@ ANDROID_NAME = {'bg': 'arky_bg', 'bar': 'arky_bar', 'card': 'arky_card', 'border
 
 
 def android_colors(dark):
-    """{tên: '#rrggbb'} của một giao diện Android: file sáng, rồi file tối đè lên; '@color/x' lấy theo x."""
+    """{name: '#rrggbb'} of one Android theme: the light file, then the dark file over it; '@color/x' takes
+    the value of x."""
     raw = {}
     for folder in ('values', 'values-night') if dark else ('values',):
         with open(os.path.join(RES, folder, 'colors.xml'), encoding='utf-8') as f:

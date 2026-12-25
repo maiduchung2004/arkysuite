@@ -1,4 +1,4 @@
-"""Thông báo của tác giả trong cửa sổ chung: tải, kiểm và chọn cái để hiện (specs/services/NOTICES.md). Chỉ dùng thư viện có sẵn."""
+"""Behaviour: specs/services/NOTICES.md. Standard library only."""
 import datetime
 import http.client
 import json
@@ -157,22 +157,31 @@ def pick(notices, tool, version, hidden, now):
     return fitting[0] if fitting else None
 
 
-def fetch(base):
+def fetch(base, log=None):
+    """`log(text)` gets the reason when the notices cannot be read."""
+    log = log or (lambda text: None)
     deadline, raw = time.monotonic() + TIMEOUT, b''
     try:
         request = urllib.request.Request(base + '/v1/notices', headers={'User-Agent': 'Arkysuite', 'Accept': 'application/json'})
         with urllib.request.build_opener(report._NoRedirect).open(request, timeout=TIMEOUT) as response:
             if response.status != 200:
+                log(f'notices: HTTP {response.status}')
                 return None
             while len(raw) <= MAX_BYTES:
                 block = response.read1(MAX_BYTES + 1 - len(raw))
                 if not block:
-                    return parse_response(raw)
+                    found = parse_response(raw)
+                    if found is None:
+                        log('notices: the answer cannot be read')
+                    return found
                 if time.monotonic() > deadline:
+                    log(f'notices: no full answer in {TIMEOUT} s')
                     return None
                 raw += block
+        log('notices: the answer is too long')
     except urllib.error.HTTPError as e:
+        log(f'notices: HTTP {e.code}')
         e.close()
-    except (OSError, ValueError, http.client.HTTPException):
-        pass
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        log(f'notices: {type(e).__name__}: {e}')
     return None

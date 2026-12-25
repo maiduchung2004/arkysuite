@@ -91,7 +91,8 @@ Set the game language to English. Select **Steam** or **Emulator** at the top of
 **Bug icon** (top right, hidden while the window shows only the suggestions): **Report a problem…** or **Send feedback…**, see
 [SUPPORT.md](../SUPPORT.md). Your account name and number are never added. If you tick *Add recorded draft pictures (both
 players' names hidden)*, up to 6 of the newest pictures are added with the names covered. The file for a public GitHub report never has
-draft pictures.
+draft pictures. Every report has the newest run logs: the time, the heroes read in each draft and how sure the tool was, never a
+player's name.
 
 **Pictures the tool was unsure about:** during a draft, the tool marks a recorded picture for something it was not sure about, something
 you corrected or a Warfare rule you chose (up to 3 pictures per match, kept on your PC). About six minutes after the draft, one line in

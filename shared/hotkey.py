@@ -1,5 +1,5 @@
-"""Phím tắt toàn hệ thống bằng RegisterHotKey: Windows chỉ báo đúng tổ hợp đã đăng ký, tool không đọc các phím khác người dùng gõ.
-Chỉ trong lúc người dùng đang chọn phím tắt mới, MissedKeyWatch xem phím nào đang được nhấn."""
+"""RegisterHotKey reports only the registered combo, so other keystrokes are never read.
+Only while the user picks a new hotkey does MissedKeyWatch check which key is pressed."""
 import ctypes
 import re
 import threading
@@ -25,8 +25,7 @@ user32 = ctypes.WinDLL('user32', use_last_error=True)
 
 
 def hotkey_from_event(keysym, state):
-    """Phím vừa nhấn (Tk) -> tên phím tắt của hotkey.py ('ctrl+alt+s').
-    None: mới nhấn phím bổ trợ (Ctrl / Alt / Shift), chờ phím tiếp theo; '': phím không hỗ trợ."""
+    """Returns a name like 'ctrl+alt+s'; None = only a modifier so far, keep waiting; '' = unsupported key."""
     if keysym in MODIFIER_KEYSYMS:
         return None
     if re.fullmatch(r'F([1-9]|1\d|2[0-4])', keysym) or (len(keysym) == 1 and keysym.isascii() and keysym.isalnum()):
@@ -39,8 +38,7 @@ def hotkey_from_event(keysym, state):
 
 
 def hotkey_ok(name):
-    """Phím tắt dùng được: có Ctrl hoặc Alt (để không bắt nhầm khi gõ chữ), hoặc là F1-F24 / Scroll Lock.
-    Pause đứng một mình không nhận."""
+    """Needs Ctrl or Alt (so typing does not trigger it), or F1-F24 / Scroll Lock. A lone Pause is rejected."""
     *mods, key = name.split('+')
     return bool({'ctrl', 'alt'} & set(mods)) or bool(re.fullmatch(r'f\d+|scroll lock', key))
 
@@ -50,7 +48,6 @@ def hotkey_text(name):
 
 
 def parse(name):
-    """'ctrl+alt+s' -> (mã phím bổ trợ, mã phím). ValueError nếu không hiểu."""
     *mods, key = name.lower().split('+')
     if re.fullmatch(r'f([1-9]|1\d|2[0-4])', key):
         code = 0x6F + int(key[1:])
@@ -66,11 +63,11 @@ def parse(name):
 
 
 class HotkeyTaken(OSError):
-    """Chương trình khác đã giữ tổ hợp phím này (Windows báo lỗi 1409)."""
+    pass
 
 
 class Hotkey:
-    """Gọi callback (ở luồng riêng) mỗi khi nhấn phím, tới khi remove(). OSError nếu chương trình khác đã giữ phím này."""
+    """`callback` runs on a separate thread. OSError if another program already holds the combo."""
 
     def __init__(self, name, callback):
         self.mods, self.code = parse(name)
@@ -101,7 +98,6 @@ class Hotkey:
 
 
 def held_key():
-    """Tổ hợp phím dùng được đang được nhấn ('ctrl+alt+s'), hoặc None."""
     def held(code):
         return bool(user32.GetAsyncKeyState(code) & 0x8000)
     if any(held(code) for code in WIN_CODES):
@@ -111,8 +107,8 @@ def held_key():
 
 
 class MissedKeyWatch:
-    """Phím đã có chương trình đăng ký thì Windows giao cho chương trình đó, cửa sổ đang chờ phím không nhận được gì.
-    Phím nhấn khi cửa sổ của `widget` ở trước mà sau WAIT giây vẫn chưa stop() -> on_missed(tên phím), một lần."""
+    """A combo registered by another program never reaches our window: if it is held while `widget`'s window is in
+    front and stop() has not come after WAIT s, call on_missed(name), once."""
     POLL_MS, WAIT = 20, 0.15
 
     def __init__(self, widget, on_missed):

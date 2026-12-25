@@ -84,7 +84,9 @@ import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthBot
 import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthSettings
 import io.github.maiduchung2004.arkysuite.core.labyrinth.LabyrinthStats
 import io.github.maiduchung2004.arkysuite.core.text.LastRunText
+import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
+import io.github.maiduchung2004.arkysuite.core.text.RunLogLines
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -148,6 +150,7 @@ class MainActivity : AppCompatActivity() {
     private var logView: TextView? = null
     private var logEmptyView: TextView? = null
     private var logLines: List<String> = emptyList()
+    private var logViewRun: String? = null
     private var logRefreshPosted = false
     private val logRefresh = Runnable { logRefreshPosted = false; refreshLogView() }
     private var shownRunId: String? = null
@@ -1619,6 +1622,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.MONOSPACE
             setLineSpacing(Ui.dp(this@MainActivity, 4f).toFloat(), 1f)
         }
+        logViewRun = null
         card.addView(logView, Ui.matchWrap())
         contentCol.addView(card, Ui.matchWrap(Ui.dp(this, 8f)))
         logEmptyView = emptyText(getString(R.string.log_empty)).apply { visibility = View.GONE }
@@ -1661,26 +1665,31 @@ class MainActivity : AppCompatActivity() {
         logEmptyView?.visibility = if (empty) View.VISIBLE else View.GONE
         if (empty) return
         v.setTextColor(Ui.color(this, R.color.arky_fg))
+        val isNewRun = id != logViewRun
+        val content = contentScroll.getChildAt(0)
+        val isAtEnd = content.height - contentScroll.scrollY - contentScroll.height <= Ui.dp(this, LOG_END_DP)
+        logViewRun = id
+        v.text = coloured(RunLogLines.shown(logLines))
+        if (runId != null) contentScroll.post { contentScroll.scrollTo(0, 0) }
+        else if (isNewRun || isAtEnd) contentScroll.post { contentScroll.scrollTo(0, content.height) }
+    }
+
+    private fun coloured(lines: List<RunLogLines.Shown>): CharSequence {
         val sb = SpannableStringBuilder()
-        for ((i, line) in logLines.withIndex()) {
+        for ((i, line) in lines.withIndex()) {
             if (i > 0) sb.append('\n')
             val start = sb.length
-            sb.append(line)
-            if (line.contains("[BUY]")) {
-                sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                continue
-            }
-            val colorRes = when {
-                line.contains("[ERROR]") -> R.color.err_red
-                line.contains("[WARN]") -> R.color.warn_amber
-                line.contains("[DONE]") -> R.color.ok_green
+            sb.append(line.time).append("  ").append(line.label)
+            val look: Any = when (line.level) {
+                Level.BUY -> StyleSpan(Typeface.BOLD)
+                Level.ERROR -> ForegroundColorSpan(Ui.color(this, R.color.err_red))
+                Level.WARN -> ForegroundColorSpan(Ui.color(this, R.color.warn_amber))
+                Level.DONE -> ForegroundColorSpan(Ui.color(this, R.color.ok_green))
                 else -> continue
             }
-            sb.setSpan(ForegroundColorSpan(Ui.color(this, colorRes)), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(look, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        v.text = sb
-        if (runId == null) contentScroll.post { contentScroll.fullScroll(View.FOCUS_DOWN) }
-        else contentScroll.post { contentScroll.scrollTo(0, 0) }
+        return sb
     }
 
     private fun renderHistoryTab() {
@@ -2050,6 +2059,7 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_TEST_PACKAGE = "test_package"
         const val ACTION_SETTINGS = "io.github.maiduchung2004.arkysuite.SETTINGS"
         private const val LOG_REFRESH_MS = 150L
+        private const val LOG_END_DP = 24f
         private const val STATE_PENDING_ZIP = "pending_zip"
         private const val STATE_TAB = "tab"
         private const val STATE_PERMS_OPEN = "perms_open"

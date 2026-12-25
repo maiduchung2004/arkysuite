@@ -52,6 +52,9 @@ class DownloadStop {
 
 fun interface HeroPictureTransport {
     fun get(path: String, maxBytes: Int, stop: DownloadStop): PictureAnswer
+
+    /** Why the last answer was [PictureAnswer.None]. */
+    val problem: String? get() = null
 }
 
 class HttpHeroPictureTransport internal constructor(
@@ -61,7 +64,12 @@ class HttpHeroPictureTransport internal constructor(
 ) : HeroPictureTransport {
     constructor() : this(BASE)
 
+    @Volatile
+    override var problem: String? = null
+        private set
+
     override fun get(path: String, maxBytes: Int, stop: DownloadStop): PictureAnswer {
+        problem = null
         val connection = open(path)
         return try {
             stop.watch(connection::disconnect) {
@@ -76,8 +84,9 @@ class HttpHeroPictureTransport internal constructor(
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             connection.disconnect()
+            problem = "${e.javaClass.simpleName}: ${e.message}"
             PictureAnswer.None
         }
     }

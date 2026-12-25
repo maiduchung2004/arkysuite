@@ -462,7 +462,39 @@ class DraftWatchTest {
         rig.feed(5.0, scene(Stage.OPP_TURN, listOf("c1000", null), listOf("c2000", "c2001", "c2002")))
         assertEquals(1, rig.traces.count { it.startsWith("unread me card 2: empty") })
         assertTrue(rig.traces.any { it == "pick opp card 1: c2000" })
-        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 off 0\.0 in 0\.000 s, 0 windows as before, 1x1""")) })
+        assertTrue(rig.traces.any { it.matches(Regex("""read my_turn 1\.000 off 0\.0 in 0\.000 s, (\d more like the last line, )?0 windows as before, 1x1""")) })
+        assertEquals(rig.traces.count { it.startsWith("stage ") }, rig.traces.count { it.startsWith("board (state, closest, score/gap/gain) me: ") })
+    }
+
+    @Test fun readingsLikeTheLastOneAreCountedNotWritten() {
+        val rig = DraftWatchRig()
+        repeat(25) { rig.step(numbered(Stage.OPP_TURN, 0, 1)) }
+        val reads = rig.traces.filter { it.startsWith("read ") }
+        assertEquals(3, reads.size, "$reads")
+        assertEquals(listOf(false, true, true), reads.map { "s, 9 more like the last line, " in it })
+        assertTrue(reads.all { it.endsWith(", 1x1") })
+    }
+
+    @Test fun theLogSaysWhatACorrectionReplaced() {
+        val rig = DraftWatchRig()
+        rig.feed(5.0, numbered(Stage.OPP_TURN, 0, 0))
+        rig.feed(5.0, scene(Stage.OPP_TURN, listOf("c1000", null), listOf("c2000")))
+        rig.watch.openCard()
+        rig.watch.openBoard()
+        rig.watch.openSlot(DraftSlot.Pick(Side.OPP, 0))
+        rig.watch.chooseHero("c2003")
+        rig.watch.chooseFirstPick(Side.ME)
+        assertTrue("corrected opp card 1: c2003, was c2000" in rig.traces, "${rig.traces}")
+        assertTrue(rig.traces.any { it.startsWith("corrected first pick: me, was ") }, "${rig.traces}")
+    }
+
+    @Test fun aLabelNeverReadLeavesItsBestScore() {
+        val rig = DraftWatchRig(reader = object : DraftReader by RecordingReader() {
+            override fun label(canon: Img) = LabelReading(null, 0.71)
+        })
+        rig.feed(10.0, numbered(Stage.OPP_TURN, 0, 0))
+        rig.step(vs)
+        assertEquals(1, rig.traces.count { it.startsWith("no draft screen for ") && it.endsWith("best label score=0.710 (limit 0.75)") }, "${rig.traces}")
     }
 
     @Test fun theLogCountsTheWindowsKeptFromTheLookBefore() {
@@ -470,7 +502,7 @@ class DraftWatchTest {
         val rig = DraftWatchRig(reader = reader, screens = reader)
         rig.step(numbered(Stage.OPP_TURN, 0, 1))
         reader.windowsAsBefore = 14
-        rig.step(numbered(Stage.OPP_TURN, 0, 1), 5.0)
+        rig.step(numbered(Stage.MY_TURN, 0, 1), 5.0)
         assertEquals(listOf("0", "14"), rig.traces.filter { it.startsWith("read ") }.map { it.substringAfter(" s, ").substringBefore(" windows") })
     }
 

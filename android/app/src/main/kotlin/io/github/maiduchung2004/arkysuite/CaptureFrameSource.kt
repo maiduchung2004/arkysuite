@@ -79,6 +79,7 @@ class CaptureFrameSource : FrameSource {
     @Volatile override var panelRect: IntRect? = null
 
     @Volatile var lastProblem: StopReason? = null; private set
+    override val problem: String get() = "${lastProblem?.key ?: "black or no new picture"} $lastProblemArgs capture ${capW}x$capH"
     @Volatile var lastProblemArgs: List<String> = emptyList(); private set
 
     @Volatile var needHudAlt: Boolean = true

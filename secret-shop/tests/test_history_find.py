@@ -1,5 +1,3 @@
-"""Review 30/11 mục 4 và 5: history.csv bị Excel lưu lại kiểu ANSI / đang mở (bị khoá ghi) vẫn không mất dòng nào;
-nút Tìm cửa sổ bị khoá khi bot đang chạy và không đổi cửa sổ bot đang điều khiển."""
 import os
 import sys
 

@@ -1,6 +1,3 @@
-"""Chạy trên giả lập (ADB): đọc ảnh screencap, dò giả lập / cổng, đổi toạ độ, nút chuyển Steam / Giả lập trên giao diện,
-lớp ADB nhanh (socket tới adb server, chọn cách chụp, MaaTouch). ADB giả (không chạy adb.exe, không kết nối adb server hay
-giả lập thật: _common chặn adb_open, phần socket nói chuyện với adb server giả của _adb_fake), dữ liệu tạm."""
 import io
 import os
 import queue
@@ -26,7 +23,7 @@ DX, DY = round(CX * 1920 / BASE_W), round(CY * 1080 / BASE_H)
 
 
 def raw_image(w, h, head):
-    """Ảnh screencap thô giả: đầu 12 byte (Android cũ) hoặc 16 byte (Android 9+), điểm ảnh RGBA."""
+    """Fake raw screencap: 12-byte (old Android) or 16-byte (Android 9+) header, RGBA pixels."""
     rgba = np.zeros((h, w, 4), np.uint8)
     rgba[..., 0], rgba[..., 1], rgba[..., 2], rgba[..., 3] = 200, 100, 50, 255
     header = w.to_bytes(4, 'little') + h.to_bytes(4, 'little') + (1).to_bytes(4, 'little')
@@ -34,8 +31,6 @@ def raw_image(w, h, head):
 
 
 class FakeAdb:
-    """Thay run_adb: ghi lại lệnh, trả lời như adb thật."""
-
     def __init__(self, ready, size=(1920, 1080), listening=(), e7=None):
         self.ready, self.size, self.calls = ready, size, []
         self.listening = set(listening)
@@ -60,7 +55,6 @@ class FakeAdb:
 
 
 def picture(h=180, w=320):
-    """Ảnh màn hình giả có chi tiết, không đối xứng (để biết ảnh có bị lật / đổi màu không)."""
     rng = np.random.default_rng(7)
     img = np.full((h, w, 3), (30, 60, 90), np.uint8)
     cv2.rectangle(img, (10, 10), (120, 60), (200, 40, 40), -1)
@@ -70,8 +64,6 @@ def picture(h=180, w=320):
 
 
 class FastCap:
-    """Cách chụp nhanh giả (như một đối tượng của emu_capture.open_all)."""
-
     def __init__(self, name, frame, delay=0.0):
         self.name, self.frame, self.delay = name, frame, delay
         self.fail, self.closed, self.grabs = False, 0, 0
@@ -89,8 +81,8 @@ class FastCap:
 
 
 class FakeTouch:
-    """MaaTouch giả: ghi lại lần bấm / vuốt; `fail` = luồng hỏng (ném lỗi như MaaTouch thật): 'tap' / 'swipe' = hỏng sau
-    khi đã gửi, 'notsent' = hỏng trước khi gửi được gì (TouchNotSent). `during_start` chạy giữa lúc đang mở."""
+    """`fail` 'tap' / 'swipe': fails after sending; 'notsent': fails before anything is sent (TouchNotSent).
+    `during_start` runs while it is opening."""
     refuse, started, during_start, last = False, [], None, None
 
     def __init__(self):
@@ -125,8 +117,6 @@ class FakeTouch:
 
 
 class FakeShell:
-    """Phiên `adb shell` giả: ghi lại lệnh; trả lời dấu "xong" nếu `answer`; `fail_write` = phiên đã đóng (ghi lỗi)."""
-
     def __init__(self, answer=True, fail_write=False):
         self.answer, self.fail_write, self.writes = answer, fail_write, []
         self.lines = queue.Queue()
@@ -160,7 +150,6 @@ class FakeShell:
 
 
 def with_modules(**fakes):
-    """Thay module (emu_capture, maatouch) bằng bản giả trong sys.modules; trả về hàm trả lại như cũ."""
     old = {k: sys.modules.get(k) for k in fakes}
     sys.modules.update(fakes)
 
@@ -174,7 +163,6 @@ def with_modules(**fakes):
 
 
 def adb_layer():
-    """Lớp ADB nhanh: socket tới adb server, chọn cách chụp nhanh có kiểm tra, MaaTouch, không gửi lại lệnh bấm."""
     results = []
     frame = raw_image(64, 36, 16)
 
@@ -433,7 +421,6 @@ def adb_layer():
 
 
 class WindowCap(FastCap):
-    """Chụp qua cửa sổ giả (như emu_capture.WindowCapture): ảnh cỡ khung vẽ (`native`), cần cửa sổ không thu nhỏ."""
     exact, needs_window, native = False, True, (0, 0)
 
     def grab(self):
@@ -1296,8 +1283,6 @@ def main():
 
 
 def scan_restore():
-    """Quét thử: giả lập chụp qua cửa sổ (MEmu) đang thu nhỏ -> bật "Tự mở lại" thì mở lại (không lấy focus) rồi mới chụp;
-    tắt thì không mở, báo không chụp được. Cửa sổ Steam: scan_once không tự mở (ensure_game_size của app đã mở)."""
     import e7bot
 
     class Win:
@@ -1341,10 +1326,6 @@ def scan_restore():
 
 
 def scan_minimized_midway():
-    """Quét thử, MEmu bị thu nhỏ giữa chừng (ngay sau khung hình đầu): bot của lần quét theo công tắc "Tự mở lại" như
-    khi Bắt đầu. Bật: mở lại (không lấy focus), nhật ký ghi một dòng, quét tiếp hết hai nửa. Tắt: không mở, không chờ
-    người dùng mở lại (quét thử không có nút Dừng), báo cửa sổ đang bị thu nhỏ bằng chữ của quét thử (mở lại rồi quét
-    lại). Ảnh shop thật trong calib/, không đụng game."""
     import e7bot
     temp_logs()
 
@@ -1387,17 +1368,12 @@ def scan_minimized_midway():
 
 
 def scan_window_problems():
-    """Quét thử (không chờ người dùng), cửa sổ Steam bị thu nhỏ (tắt "Tự mở lại") / tràn ra ngoài màn hình / quá nhỏ giữa
-    chừng -> báo bằng chữ của quét thử như khi thấy lúc bắt đầu quét (nói cách sửa rồi quét lại; quá nhỏ thì nói bề rộng
-    tối thiểu), cả lúc đọc vàng / Skystone lẫn dòng của từng nửa. Hai nửa đều hỏng -> không có dòng "Ảnh đánh dấu" (không
-    nửa nào lưu ảnh: không chỉ tới ảnh cũ / không có); một nửa lưu được -> vẫn có. Ảnh shop thật trong calib/, không đụng
-    game."""
     import e7bot
     temp_logs()
 
     class Win(FakeWindow):
-        """Gặp `problem` ('minimized' / 'offscreen' / 'small') từ lúc `when` rồi giữ nguyên: 'read' = ngay sau khung hình
-        đầu (đang đọc vàng / Skystone), 'top' = lần cuộn đầu (nửa trên), 'bottom' = lần cuộn thứ hai (nửa dưới)."""
+        """`problem` ('minimized' / 'offscreen' / 'small') starts at `when` and stays: 'read' = after the first frame,
+        'top' / 'bottom' = first / second scroll."""
 
         def __init__(self, problem, when):
             super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
@@ -1446,17 +1422,10 @@ def scan_window_problems():
 
 
 def minimized_after_capture():
-    """Cửa sổ Steam bị thu nhỏ ngay sau một lần chụp: ảnh đã có, nhưng lúc đọc bề rộng thì vùng client đã rỗng (0px, như
-    GetClientRect của cửa sổ đang thu nhỏ) và minimized() là True -> báo bị thu nhỏ, không báo "quá nhỏ (0px) - kéo rộng
-    ít nhất 720px". Quét thử: lúc bắt đầu quét và lúc đọc vàng / Skystone. Bắt đầu: tự mở lại (bật "Tự mở lại") hoặc chờ
-    người dùng mở lại (tắt), không có dòng / trạng thái quá nhỏ. Ảnh shop thật trong calib/, không đụng game."""
     import e7bot
     temp_logs()
 
     class Win(FakeWindow):
-        """Bị thu nhỏ ngay sau lần chụp thứ `at` (vẫn trả về ảnh của lần đó); sau đó không chụp được (như
-        GameWindow.capture). `user`: người dùng mở lại ngay ở lần chụp hỏng đầu tiên."""
-
         def __init__(self, at, user=False):
             super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
             self.at, self.user, self.shots, self.iconic, self.restores = at, user, 0, False, 0

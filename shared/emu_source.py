@@ -1,10 +1,3 @@
-"""Bộ chọn nguồn game (Steam / Giả lập) dùng chung cho các tool điều khiển game (Secret Shop, Auto Repeat Battle...).
-
-Gồm:
-- Thanh chia đoạn Steam | Giả lập, dòng trạng thái, nút Tìm lại, ô chọn máy, nút "Bật ADB giúp tôi" + "Cách bật ADB".
-- Hai khung cài đặt Nâng cao riêng cho từng nguồn (steam_adv / emu_adv, gồm ô Địa chỉ ADB và khung emu_restore cho MEmu).
-- Tìm giả lập ở luồng nền (không làm đứng giao diện), nhớ số serial máy Android thật để che trong báo cáo lỗi.
-"""
 from __future__ import annotations
 
 import re
@@ -95,14 +88,12 @@ TEXTS = {
 
 
 def device_text(serial):
-    """Số serial ADB trong chữ của báo lỗi / tự kiểm tra: của giả lập (emulator-5554, 127.0.0.1:5555) thì giữ, của máy
-    Android thật (số máy, địa chỉ mạng) thì <device>."""
+    """For bug report / self-check text: keep emulator serials (emulator-5554, 127.0.0.1:5555), replace a real
+    Android device's serial or network address with <device>."""
     return serial if serial and report.EMULATOR_SERIAL.fullmatch(serial) else '<device>'
 
 
 class EmulatorSource:
-    """Điều phối chọn nguồn Steam / Giả lập, dò máy nền, chọn máy, bật ADB BlueStacks và che serial."""
-
     def __init__(self, *, root, skin, steam_window, base, t, tr, get_lang, palette,
                  is_bot, is_scanning=lambda: False, is_pinned=lambda: False, pinned_hwnds=None,
                  pin_game=lambda on: None, fit_window=lambda: None, log=lambda msg, level='info': None,
@@ -157,7 +148,6 @@ class EmulatorSource:
         self.steam_adv = self.emu_adv = self.emu_restore = None
 
     def build_game_card(self, sec):
-        """Dựng nội dung thẻ Game: nút chia đoạn Steam | Giả lập, dòng trạng thái + nút Tìm lại, chọn máy + trợ giúp ADB."""
         track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
         track.pack(anchor='w', pady=(0, 6))
         self.source_btns = []
@@ -191,7 +181,6 @@ class EmulatorSource:
             self._help_urls.get(self.get_lang(), self._help_urls['en'])))
 
     def build_adv_frames(self, adv):
-        """Tạo hai khung Nâng cao (steam_adv / emu_adv), gồm ô Địa chỉ ADB và khung emu_restore cho giả lập chụp qua cửa sổ."""
         src_adv = ttk.Frame(adv, style='CardInner.TFrame')
         src_adv.pack(fill='x')
         self.steam_adv = ttk.Frame(src_adv, style='CardInner.TFrame')
@@ -218,7 +207,6 @@ class EmulatorSource:
         return self.source_var.get() == 'emulator'
 
     def initial_source(self, saved=None):
-        """Lựa chọn đã lưu; lần đầu: thấy cửa sổ Steam thì Steam, không thấy mà có giả lập đang chạy thì Giả lập."""
         if saved in ('steam', 'emulator'):
             return saved
         if self.steam_window.find():
@@ -229,7 +217,6 @@ class EmulatorSource:
             return 'steam'
 
     def show_source(self):
-        """Bot điều khiển nguồn đang chọn; mục Nâng cao chỉ hiện những tuỳ chọn dùng được với nguồn đó."""
         emu = self.emulator_mode()
         self.window = self.emu_window if emu else self.steam_window
         if not emu:
@@ -281,7 +268,6 @@ class EmulatorSource:
         return self.window_found
 
     def find_game(self, then=None):
-        """Tìm game: Steam tìm ngay; Giả lập tìm ở luồng nền để không làm đứng giao diện."""
         if self._is_scanning():
             return
         self.search_id += 1
@@ -334,7 +320,6 @@ class EmulatorSource:
         self.root.after(30, done)
 
     def select_device(self, _event=None):
-        """Chọn máy điều khiển hoặc để tool tự dò."""
         self.device_box.selection_clear()
         w = self.emu_window
         if self._is_bot() or self._is_scanning() or self.searching:
@@ -378,7 +363,6 @@ class EmulatorSource:
             self.device_box.set(self.t('emu_choice_offline', name=self.emulator_choice[0]))
 
     def apply_adb_address(self):
-        """Địa chỉ ADB tự nhập (vd. 127.0.0.1:5555 cho BlueStacks Hyper-V); để trống = tự dò."""
         value = self.adb_var.get().strip() or None
         if value != self.emu_window.wanted:
             self.remember_devices()
@@ -436,7 +420,6 @@ class EmulatorSource:
             self.show_rows(self.fix_row)
 
     def show_rows(self, widget):
-        """Hiện ô chọn máy trong chế độ Giả lập và thêm trợ giúp ADB khi cần."""
         if not self.emulator_mode():
             self.fix_row.pack_forget()
             self.emu_rows.pack_forget()
@@ -448,7 +431,6 @@ class EmulatorSource:
         self.emu_rows.pack(fill='x', after=self.win_row)
 
     def enable_adb(self):
-        """Nút "Bật ADB giúp tôi" (BlueStacks tắt ADB): đợi BlueStacks đóng hẳn rồi mới bật ADB trong bluestacks.conf."""
         if self.adb_wait or not self._ask_fn(self.t('title_enable_adb'), self.t('msg_enable_adb')):
             return
         self.adb_wait = time.time()
@@ -484,7 +466,7 @@ class EmulatorSource:
         self.find_window()
 
     def ready_emulator(self):
-        """Kiểm tra giả lập trước khi chạy (sau khi find_window() đã trả về True): game đang mở và màn hình 16:9."""
+        """Call only after find_window() returned True."""
         w, h = self.window.size
         if not self.window.game_open():
             self._err_fn(self.t('title_error'), self.t('err_emu_no_game', name=self.window.emulator))

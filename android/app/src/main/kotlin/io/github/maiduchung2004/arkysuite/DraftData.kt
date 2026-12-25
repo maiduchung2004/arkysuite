@@ -72,12 +72,15 @@ object DraftData {
         problem = null
         DraftPictureStore.changed()
         inBackground("arkysuite-match-data") {
+            val download = MatchDataDownload(HttpHeroPictureTransport())
+            var cause: String? = null
             val answer = try {
-                MatchDataDownload(HttpHeroPictureTransport()).newerThan(load(app).assets.info)
-            } catch (_: Exception) {
+                download.newerThan(load(app).assets.info)
+            } catch (e: Exception) {
+                cause = "${e.javaClass.simpleName}: ${e.message}"
                 MatchDataAnswer.Ended(MatchDataEnd.FAILED)
             }
-            main.post { use(app, answer, then) }
+            main.post { use(app, answer, cause ?: download.problem, then) }
         }
     }
 
@@ -90,10 +93,11 @@ object DraftData {
             ?: DraftReportDetails.of(emptySequence(), data, pictures)
     }
 
-    private fun use(app: Context, answer: MatchDataAnswer, then: (MatchDataEnd, HeroPictureStock?) -> Unit) {
+    private fun use(app: Context, answer: MatchDataAnswer, cause: String?, then: (MatchDataEnd, HeroPictureStock?) -> Unit) {
         fun finish(end: MatchDataEnd, pictures: HeroPictureStock?) {
             isUpdating = false
             problem = end.takeIf { it.isProblem }
+            DraftPrefs.saveDownloadProblem(app, DraftPrefs.Download.MATCH_DATA, problem?.let { "$it, ${cause ?: "while saving the new data"}" })
             DraftPictureStore.changed()
             then(end, pictures)
         }

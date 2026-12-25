@@ -1,11 +1,3 @@
-"""Cùng một màn hình chụp gốc ở 15 cỡ (calib/epic_seven_1.0.1053: 5 cỡ 16:9, 6 cỡ máy tính bảng, 4 cỡ điện thoại rộng),
-thu về khung chuẩn như bot chụp, phải cho cùng quyết định: màn hình, màn Ready (ready_state), popup mua
-Energy (bố cục, ô Leif đang chọn), điểm nút Skip / "Tap to close." (lệch nhau tối đa 2px sau khi quy về neo). Thêm các
-kiểm tra an toàn điểm bấm trên cả 15 cỡ và kiểm tra quy đổi tọa độ _to_device của EmuWindow.
-Không có ảnh gốc (calib/ không công khai) thì bỏ qua.
-
-python tests/test_multiscale.py
-"""
 import os
 import sys
 
@@ -73,7 +65,6 @@ def corners(point, spread):
 
 
 def on_button(img, point, spread, colour):
-    """Mọi góc ô bấm ngẫu nhiên quanh `point` có màu của nút."""
     for x, y in corners(point, spread):
         b, g, r = (int(v) for v in img[y, x])
         if not {'green': g - max(r, b) > 8, 'brown': r - b > 8, 'blue': b - r > 20}[colour]:
@@ -104,7 +95,6 @@ def decisions(v, img):
 
 
 def same(ds):
-    """Mọi cỡ cho cùng quyết định; điểm nút Skip / "Tap to close." lệch nhau tối đa 2px."""
     first = ds[0]
     for d in ds[1:]:
         for k, val in first.items():
@@ -129,7 +119,6 @@ def dimmed(img):
 
 
 def safety(v, name, img):
-    """Các kiểm tra an toàn điểm bấm trên một ảnh; trả về danh sách lỗi."""
     dx_l, dx_c, dx_r = arb.layout(img)
     dx_map = {'L': dx_l, 'C': dx_c, 'R': dx_r}
     bw = img.shape[1]

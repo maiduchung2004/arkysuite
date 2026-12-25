@@ -1,16 +1,6 @@
-"""Phần chung của các bài test Auto Repeat Battle. Nhập module này TRƯỚC app / arb:
-
-- dữ liệu tạm: settings.json, logs/, history.csv, diag/ và %LOCALAPPDATA% nằm trong một thư mục tạm, tự xoá khi thoát
-  (atexit), không lẫn vào dữ liệu thật của người dùng;
-- không bao giờ tìm cửa sổ game thật (GameWindow.find luôn False);
-- chặn adb thật (AGENTS.md §2): thay adb_game.adb_open (mọi cổng adb server, mặc định 127.0.0.1:5037), listening_pids,
-  port_open và detect_emulators; không có adb server giả (cần thì xem secret-shop/tests/_adb_fake.py). Mọi test chạm
-  adb_game / AdbGame / emu_capture / maatouch nhập module này trước tiên; đổi tầng ADB thì thêm chốt chặn vào đây trước
-  khi chạy bất kỳ test nào;
-- setup_app(): nhập app.py với phím tắt giả (không đăng ký phím thật), âm báo giả (ghi vào SOUNDS), không nháy taskbar,
-  không gọi người dùng (attention ghi vào ATTENTION);
-- open_app(): mở tool trong một cửa sổ Tk gần như trong suốt; report(): in OK / FAIL từng dòng.
-Thư mục tests/ ở gốc repo cũng vào sys.path: `from fakes import FakeHub, sandbox_report`."""
+"""Import BEFORE app / arb: data and %LOCALAPPDATA% go to a temp folder, GameWindow.find is False and real adb
+(adb_open, listening_pids, port_open, detect_emulators) is blocked: extend these guards before testing any
+ADB layer change. No fake adb server here (see secret-shop/tests/_adb_fake.py)."""
 import atexit
 import json
 import os
@@ -55,7 +45,6 @@ ATTENTION = []
 
 
 def setup_app():
-    """app.py với dữ liệu tạm, phím tắt giả, âm báo giả, không nháy nút trên thanh tác vụ, không gọi người dùng."""
     import app
     import hotkey
     app.LOGS, app.DATA = LOGS, DATA
@@ -68,10 +57,8 @@ def setup_app():
 
 
 def open_app(settings=None, scaling=None, report_errors=False, hotkey=None):
-    """Mở tool như main() trong một cửa sổ gần như trong suốt. settings: dict ghi vào settings.json trước (None: giữ file
-    hiện có / mặc định). scaling: điểm ảnh mỗi point của Tk (96 dpi = 100 %: 96 / 72; 144 dpi = 150 %: 2.0), đặt trước khi
-    dựng giao diện. report_errors: lỗi trong giao diện đi qua app.report_error như bản thật. hotkey: thay lớp Hotkey giả
-    mặc định (vd. một hàm báo phím đã bị giữ)."""
+    """`scaling` is Tk pixels per point (96 dpi = 96 / 72, 150 % = 2.0). `settings=None` keeps the current
+    settings.json or defaults."""
     import tkinter as tk
     app = setup_app()
     if hotkey is not None:
@@ -91,7 +78,6 @@ def open_app(settings=None, scaling=None, report_errors=False, hotkey=None):
 
 
 def report(results):
-    """In từng kiểm tra (tên, đạt, chi tiết); True khi có kiểm tra và tất cả đều đạt."""
     for name, ok, detail in results:
         print(f'{"OK  " if ok else "FAIL"} {name}  ({detail})')
     return bool(results) and all(ok for _, ok, _ in results)

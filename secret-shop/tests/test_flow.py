@@ -1,4 +1,3 @@
-"""Luồng mua / refresh trên cửa sổ game giả lập (ảnh thật trong calib/), ở cả hai ngôn ngữ."""
 import sys
 
 from _common import FakeWindow, e7bot, report, temp_logs

@@ -1,4 +1,3 @@
-"""Bảng chữ i18n: đủ 2 ngôn ngữ, tham số khớp nhau, mọi khoá dùng trong code đều có, không còn chữ viết cứng."""
 import ast
 import string
 import sys
@@ -23,7 +22,7 @@ def used_keys():
             fn = getattr(node.func, 'id', None) or getattr(node.func, 'attr', None)
             if fn == '_tr' and len(node.args) > 1:
                 arg = node.args[1]
-            elif fn == 't':
+            elif fn in ('t', 'failure'):
                 arg = node.args[0]
             else:
                 continue
@@ -35,7 +34,6 @@ def used_keys():
 
 
 def hard_coded():
-    """Chuỗi có ký tự ngoài ASCII trong code (trừ docstring). Được phép: tên cửa sổ game bản Hàn, dấu ×."""
     allowed = {'에픽세븐', ' × ', ' · ', '● ', '☾', '☀', '⤡', '⤢', '⏸', '▶'}
     found = []
     for name in ('e7bot.py', 'app.py', 'ocr.py'):

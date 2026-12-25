@@ -1,5 +1,5 @@
-"""Chờ kết quả refresh / mua (lỗi 14/11 22:47: Skystone đếm dần 24,447 -> 24,444, dừng ở 24,445 vài khung hình sau khi
-danh sách mới đã hiện được hơn 1.5s -> tool báo nhầm "trừ sai"). Số đọc được giả lập theo thời gian."""
+"""The Skystone counter counts down gradually: it can still show an intermediate value more than 1.5 s after the
+new list appears, and reading it then reports a false wrong deduction."""
 import sys
 import threading
 import time
@@ -13,7 +13,7 @@ IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
 
 
 def run(script, before=24447, cost=3, timeout=4.0):
-    """script: [(đến giây thứ, số đọc được)] tính từ lúc bắt đầu chờ (danh sách mới đã hiện, đứng yên)."""
+    """script: [(until second, value read)], seconds counted from the start of the wait (new list shown and still)."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
     t0 = time.time()

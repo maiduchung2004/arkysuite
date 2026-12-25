@@ -1,11 +1,7 @@
-"""Arkysuite: một cửa sổ chung cho các tool Epic Seven. Chữ trên giao diện: tiếng Anh hoặc tiếng Việt (STRINGS).
-
-Mỗi tool vẫn chạy ở tiến trình riêng, bằng môi trường Python riêng của nó, và vẽ vào một khung của cửa sổ này (hub_link.py).
-Cửa sổ chung chỉ lo danh sách tool, cỡ và vị trí cửa sổ, ghim, màu sáng / tối, ngôn ngữ chung, việc đóng tool, báo khi có
-bản mới và thông báo của tác giả, cùng Báo lỗi (shared/report.py: nút Báo lỗi này khi tool dừng vì lỗi, logs/hub.log). Chỉ dùng
-thư viện có sẵn của Python.
-"""
+"""Each tool runs in its own process and venv and draws into a frame of this window (hub_link.py).
+Standard library only."""
 import ctypes
+import faulthandler
 import json
 import os
 import queue
@@ -124,13 +120,14 @@ gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
 
 
 def fetch_latest():
-    """Tag của bản phát hành mới nhất trên GitHub (bỏ qua bản nháp, bản thử), None nếu không hỏi được. Chạy ở luồng riêng."""
+    """Returns None if GitHub cannot be asked. Runs on a worker thread."""
     import urllib.request
     req = urllib.request.Request(LATEST_API, headers={'User-Agent': f'{TITLE}/{VERSION}', 'Accept': 'application/vnd.github+json'})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             tag = json.load(r).get('tag_name')
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError) as e:
+        log_error(f'update check failed: {type(e).__name__}: {e}')
         return None
     return tag if version_tuple(tag) else None
 
@@ -171,8 +168,6 @@ def load_settings(path=SETTINGS):
 
 
 def log_error(text):
-    """Nối lỗi của chính cửa sổ chung vào logs/hub.log (bản .exe không có cửa sổ dòng lệnh: lỗi chỉ còn ở đây). File lớn hơn
-    HUB_LOG_MAX byte thì chỉ giữ nửa mới nhất, bắt đầu ở đầu một dòng."""
     path = os.path.join(LOGS, 'hub.log')
     try:
         os.makedirs(LOGS, exist_ok=True)
@@ -189,7 +184,6 @@ def log_error(text):
 
 
 def work_area(x, y):
-    """Vùng dùng được (trừ taskbar) của màn hình chứa điểm (x, y), None nếu điểm đó nằm ngoài mọi màn hình."""
     class Info(ctypes.Structure):
         _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
     user32.MonitorFromPoint.restype = ctypes.c_void_p
@@ -200,8 +194,6 @@ def work_area(x, y):
 
 
 class Page:
-    """Một tool: dòng trong danh sách, khung chứa giao diện của nó và tiến trình của nó."""
-
     def __init__(self, hub, key, name, folder, icon):
         self.hub, self.key, self.name, self.folder = hub, key, name, folder
         self.proc, self.frame, self.state, self.note = None, None, {}, 'not_open'
@@ -220,7 +212,7 @@ class Page:
         box.pack(side='left', fill='x', expand=True, padx=(0, hub.px(10)))
         self.title = tk.Label(box, text=name, font=(FONT + ' Semibold', 10), anchor='w', bd=0, pady=0)
         self.title.pack(fill='x')
-        self.label = tk.Label(box, font=(FONT, 8), anchor='w', justify='left', bd=0, pady=0,
+        self.label = tk.Label(box, font=(FONT, 9), anchor='w', justify='left', bd=0, pady=0,
                               wraplength=hub.px(MENU_W - 59))
         self.label.pack(fill='x')
         self.parts = (self.row, self.image, box, self.title, self.label)
@@ -248,7 +240,6 @@ class Page:
 
     @property
     def failed(self):
-        """Tool đã dừng vì lỗi và chưa mở lại (khung thông báo có nút Báo lỗi này)."""
         return self.proc is None and self.text[0] == 'error'
 
     def paint(self, hover=None):
@@ -266,7 +257,6 @@ class Page:
         self.label.configure(text=text, fg=c.get(color, c['muted']))
 
     def start(self):
-        """Mở tool trong khung mới. Lỗi của tool được ghi vào logs/<mã>.log; log của lần chạy trước thành logs/<mã>.prev.log."""
         python = [sys.executable, '--run'] if FROZEN else [os.path.join(self.folder, '.venv', 'Scripts', 'pythonw.exe')]
         if not FROZEN and not os.path.exists(os.path.join(self.folder, '.venv', 'installed.ok')):
             return self.ended('not_set_up', folder=self.folder)
@@ -295,7 +285,6 @@ class Page:
         return [self.key + '/app.py' if FROZEN else 'app.py']
 
     def listen(self, proc):
-        """Luồng riêng: chuyển tin của tool vào hàng đợi; tool thoát thì báo None."""
         def read():
             with proc.stdout:
                 for line in proc.stdout:
@@ -316,7 +305,6 @@ class Page:
                 pass
 
     def ended(self, key, **kw):
-        """Tool đã thoát hoặc không mở được; khoá chữ của lời báo hiện ở chỗ của tool (tên tool tự thêm vào)."""
         if self.proc:
             try:
                 self.proc.stdin.close()
@@ -375,7 +363,7 @@ class Hub:
         self.ask_sending_soon = False
         self.manual, self.manual_job = None, None
         self.lang_var = tk.StringVar(root, self.cfg['language'])
-        self.version_label = tk.Label(self.menu, text=f'\u2699  v{VERSION}', font=(FONT, 8), bd=0, cursor='hand2',
+        self.version_label = tk.Label(self.menu, text=f'\u2699  v{VERSION}', font=(FONT, 9), bd=0, cursor='hand2',
                                       padx=self.px(10) + 1, pady=self.px(3) + 1, highlightthickness=0)
         self.version_size = self.version_label.winfo_reqwidth(), self.version_label.winfo_reqheight()
         self.version_label.configure(padx=0, pady=0, compound='center')
@@ -385,8 +373,8 @@ class Hub:
         self.bubble = tk.Canvas(self.menu, width=self.px(BUBBLE[0]), height=self.px(BUBBLE[1]), highlightthickness=0, bd=0)
         self.bubble_back = self.bubble.create_image(0, 0, anchor='nw')
         self.news = self.bubble.create_text(self.px(12), self.px(11), anchor='nw', font=(FONT + ' Semibold', 9))
-        self.news_level = self.bubble.create_text(self.px(12), self.px(10), anchor='nw', font=(FONT + ' Semibold', 8))
-        self.news_close = tk.Label(self.bubble, text='\u2715', font=(FONT, 8), bd=0, cursor='hand2', width=2)
+        self.news_level = self.bubble.create_text(self.px(12), self.px(10), anchor='nw', font=(FONT + ' Semibold', 9))
+        self.news_close = tk.Label(self.bubble, text='\u2715', font=(FONT, 9), bd=0, cursor='hand2', width=2)
         self.bubble.create_window(self.px(BUBBLE[0] - 6), self.px(6), window=self.news_close, anchor='ne')
         self.news_close.bind('<Button-1>', lambda e: self.dismiss_news())
         self.news_button = tk.Label(self.bubble, compound='center', font=(FONT + ' Semibold', 9), bd=0, cursor='hand2')
@@ -415,8 +403,8 @@ class Hub:
         return {'behind': c['bg'], 'fill': c['gold' if main else 'hover'], 'fore': c['gold_fg' if main else 'fg']}
 
     def seat_arky(self):
-        """Góc dưới danh sách, từ dưới lên: số phiên bản, Arky, bong bóng báo bản mới. Dùng place để cửa sổ không to thêm; không đủ
-        chỗ thì ẩn Arky trước (tin báo quan trọng hơn), rồi tới bong bóng và số phiên bản."""
+        """Uses place so the window does not grow. Without room, hide Arky first (the notice matters more),
+        then the bubble and the version number."""
         room = self.menu.winfo_height() - max(p.row.winfo_y() + p.row.winfo_reqheight() for p in self.pages) - self.px(12)
         y = self.px(4)
         parts = [(self.version_label, True), (self.arky, True), (self.bubble, self.news_on)]
@@ -470,11 +458,9 @@ class Hub:
         self.brushes = True
 
     def title_bar(self):
-        """Thanh tiêu đề theo màu đang dùng (Windows 11: cùng màu nền cửa sổ; bản cũ hơn: tối / sáng)."""
         report.title_bar(self.root, self.colors)
 
     def check_updates(self):
-        """Hỏi GitHub ở luồng riêng nếu lần hỏi trước đã quá CHECK_EVERY; giữa hai lần hỏi thì dùng kết quả đã lưu."""
         self.show_news()
         if self.cfg['updates'] and not 0 <= time.time() - self.cfg['checked'] < CHECK_EVERY:
             threading.Thread(target=lambda: self.updates.put(fetch_latest()), daemon=True).start()
@@ -483,8 +469,9 @@ class Hub:
     def load_notices(self, max_age):
         base = report.feedback_url()
         if base and self.cfg['updates'] and not 0 <= time.time() - self.cfg['notices_checked'] < max_age:
+            log = None if self.cfg['notices_failed'] else log_error
             self.cfg['notices_checked'], self.cfg['notices_failed'] = int(time.time()), True
-            threading.Thread(target=lambda: self.updates.put(('notices', notices.fetch(base))), daemon=True).start()
+            threading.Thread(target=lambda: self.updates.put(('notices', notices.fetch(base, log))), daemon=True).start()
 
     def got_notices(self, found):
         if found is not None:
@@ -534,9 +521,6 @@ class Hub:
         self.show_news()
 
     def check_now(self):
-        """Kiểm tra bản cập nhật do người dùng bấm: hỏi GitHub ngay, kể cả khi đã tắt báo bản mới hay mới hỏi gần đây, và luôn
-        trả lời trong bong bóng (đang kiểm tra / đã là bản mới nhất / có bản mới, kể cả bản đã bấm × trước đó). Không hỏi được
-        thì báo bằng hộp thoại và mời mở trang tải về."""
         if self.manual == 'checking':
             return
         self.set_manual('checking')
@@ -589,8 +573,6 @@ class Hub:
         self.seat_arky()
 
     def arky_mood(self):
-        """Mặt Arky theo tình huống: buồn khi một tool dừng vì lỗi hay không kiểm tra được bản cập nhật, vui khi vừa kiểm tra và
-        đã là bản mới nhất, buồn khi bong bóng là thông báo cảnh báo, lấp lánh khi bong bóng báo có bản mới, còn lại mặt thường."""
         if self.manual == 'failed' or any(p.failed for p in self.pages):
             mood = 'sad'
         elif self.manual == 'latest':
@@ -606,9 +588,6 @@ class Hub:
             self.arky.configure(image=self.moods[mood])
 
     def draw_bubble(self, short=False):
-        """Nền bong bóng (màu nổi và viền mảnh như khung của các tool, bo 8 px) và nút Download (vàng như nút Start, bo 5 px),
-        vẽ một lần cho mỗi bảng màu. short: bong bóng chỉ có chữ (không có nút), thấp vừa đủ cho chữ. Thông báo của tác giả: cao
-        theo số dòng của tiêu đề."""
         c, px, w, h = self.colors, self.px, self.px(BUBBLE[0]), self.px(BUBBLE[1])
         notice, button_y = self.news_notice, self.px(36)
         self.bubble.coords(self.news, px(12), px(27 if notice else 11))
@@ -728,13 +707,11 @@ class Hub:
         return not self.closing and self.show_tray() and self.tray.notify(title, body)
 
     def notify_run(self, page, failed):
-        """Cửa sổ chung đang ẩn ở khay mà một tool chạy xong / dừng vì lỗi: báo một lần bằng bong bóng của khay."""
         if self.tray_hidden and not self.closing and self.tray:
             self.balloon = page
             self.tray.notify(page.name, t('run_stopped_check' if failed else 'run_finished'))
 
     def balloon_clicked(self):
-        """Bấm vào bong bóng: lời báo của tool thì mở lại cửa sổ chung ở tool đó, lời nhắc thì mở Checklist."""
         page, self.balloon = self.balloon, None
         if page is None:
             return self.checklist.open()
@@ -755,7 +732,6 @@ class Hub:
         self.report_this.configure(text=t('btn_report_this'))
 
     def set_language(self, code, source=None):
-        """Từ menu dưới Arky, hoặc từ tool `source` khi người dùng đổi ngôn ngữ trong tool đó: báo cho các tool còn lại."""
         if code not in LANGUAGES or code == self.cfg['language']:
             return
         self.put_question_off()
@@ -823,12 +799,11 @@ class Hub:
         self.question = win
 
     def put_question_off(self):
-        """Hộp hỏi đang mở mà tool bắt đầu chạy, đổi ngôn ngữ hay màu nền: đóng, chưa lưu gì, hỏi lại khi rảnh."""
         if self.question is not None:
             self.question.destroy()
 
     def ask_about_sending(self):
-        """Hỏi một lần: không bật lên giữa lúc tool chạy hay khi người dùng đang ở cửa sổ khác. Đã chọn trong menu thì thôi hỏi."""
+        """Ask once: never pop up while a tool runs or the user is in another window; no asking once set in the menu."""
         self.ask_sending_soon = False
         if not self.has_chosen_sending():
             names = [t('menu_usage_stats'), t('menu_error_reports')]
@@ -863,7 +838,6 @@ class Hub:
         return page.key in CLICKERS and page.key not in self.cfg['accepted']
 
     def open(self, page):
-        """Nút Start / I understand."""
         if self.refused:
             self.refused = False
             return self.show()
@@ -880,7 +854,6 @@ class Hub:
         self.show()
 
     def show(self):
-        """Hiện đúng thứ của tool đang chọn: giao diện của nó, hoặc dòng thông báo khi nó chưa sẵn sàng / đã dừng."""
         page = self.page
         target = page.frame if page.ready else self.notice
         for w in self.content.winfo_children():
@@ -918,7 +891,6 @@ class Hub:
             p.paint()
 
     def fit(self):
-        """Cửa sổ chung theo tool đang chọn: cỡ, co giãn được hay không, ghim, thu gọn (ẩn danh sách tool)."""
         root, s = self.root, self.page.state if self.page.ready else {}
         if s.get('compact'):
             self.menu.pack_forget()
@@ -936,7 +908,7 @@ class Hub:
         self.keep_on_screen()
 
     def allow_resize(self, free):
-        """Cho / không cho kéo cỡ và phóng to. Không dùng root.resizable: Tk dựng lại cả cửa sổ, màn hình loé trắng mỗi lần đổi tool."""
+        """Not root.resizable: Tk rebuilds the whole window, which flashes white on every tool switch."""
         hwnd = user32.GetParent(self.root.winfo_id())
         old = user32.GetWindowLongW(hwnd, -16)
         new = old | 0x50000 if free else old & ~0x50000
@@ -945,7 +917,6 @@ class Hub:
             user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x37)
 
     def keep_on_screen(self):
-        """Đổi sang tool rộng hơn mà cửa sổ tràn khỏi màn hình thì đẩy vào trong."""
         self.root.update_idletasks()
         x, y, w, h = self.root.winfo_x(), self.root.winfo_y(), self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         area = work_area(x + self.px(60), y + self.px(15))
@@ -1033,13 +1004,12 @@ class Hub:
 
     @staticmethod
     def synced(page):
-        """Các nút chung (SYNCED) của nhóm có tool này."""
         return [key for key, group in SYNCED.items() if group is None or page.key in group]
 
     def run_ended(self, page, before):
-        """Tool vừa chạy xong. Màu trạng thái cuối: 'bad' = dừng vì lỗi, 'ok' = xong, 'warn' = người dùng tự dừng (Auto Repeat
-        Battle, Idle Forge). Secret Shop báo xong cả khi người dùng tự dừng, nhưng ngay trước đó là 'Đang dừng' (màu 'warn'):
-        người dùng đang ở máy, không báo."""
+        """End colour: 'bad' = stopped by an error, 'ok' = done, 'warn' = stopped by the user (Auto Repeat Battle,
+        Idle Forge). Secret Shop reports done even on a user stop, but 'warn' (stopping) comes just before:
+        the user is at the PC, so do not notify."""
         after = (page.state.get('status') or [None])[0]
         if after == 'bad' or (after == 'ok' and before != 'warn'):
             self.notify_run(page, after == 'bad')
@@ -1048,14 +1018,16 @@ class Hub:
             self.ask_sending_soon = not page.state.get('asks_to_report')
 
     def tell_busy(self):
-        """Hai tool cùng tự bấm vào game sẽ loạn: báo cho mỗi tool biết tool khác đang chạy."""
+        """Two tools tapping the game at once would clash: tell each tool that another one is running."""
         for page in self.pages:
             page.send(blocked=next((p.name for p in self.pages if p is not page and p.state.get('busy')), None))
 
     def tool_ended(self, page, code):
-        """Trả về True nếu cửa sổ chung đã đóng."""
+        """Returns True if the hub window has closed."""
         was_ready, was_hidden, was_busy = page.ready, page.state.get('hidden'), page.state.get('busy')
         page.code = code
+        if was_busy or not self.closing and (code or not was_ready):
+            log_error(f'{page.key} ended: exit code {(code or 0) & 0xFFFFFFFF:#x}, ready={was_ready}, busy={bool(was_busy)}')
         if code and was_busy and not self.closing:
             self.notify_run(page, True)
         if code:
@@ -1076,13 +1048,11 @@ class Hub:
         return False
 
     def open_report(self, kind, error=None):
-        """Cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') cho tool đang chọn (nút Báo lỗi này), dùng được cả khi
-        tool đó không mở được: cửa sổ chung chỉ đọc log của nó. Màu và ngôn ngữ của cửa sổ chung."""
         return report.open_report(self.root, kind, self.report_ctx(self.page), self.colors, self.cfg['language'], error=error)
 
     def report_ctx(self, page):
-        """ctx của report.py cho tool `page`, hoặc cho chính cửa sổ chung ('Arkysuite', khoá 'hub') khi page là None. Không hỏi
-        mạng: bản mới nhất là kết quả đã lưu. make_file chạy ở luồng riêng nên chỉ dùng tên file, không đụng tới Tk."""
+        """page None = the hub itself ('Arkysuite', key 'hub'). No network: latest is the saved result.
+        make_file runs on a worker thread, so use file names only and never touch Tk."""
         key, folder = page.key if page else 'hub', LOGS
         names = ([page.key + '.log', page.key + '.prev.log'] if page
                  else [p.key + ext for p in self.pages for ext in ('.log', '.prev.log')]) + ['hub.log']
@@ -1096,7 +1066,6 @@ class Hub:
                 'make_file': make_file, 'theme': lambda: self.cfg['theme'], 'busy': lambda: False, 'latest': lambda: self.cfg['latest']}
 
     def report_details(self):
-        """Thông tin kỹ thuật (tiếng Anh) cho báo lỗi: mỗi tool đang mở hay không, mã thoát của lần chạy trước."""
         lines = []
         for p in self.pages:
             if p.proc:
@@ -1110,7 +1079,6 @@ class Hub:
         return lines
 
     def tool_error(self, page):
-        """Lỗi của tool vừa dừng vì lỗi: cuối log của nó, từ dòng Traceback cuối cùng nếu có; '' nếu tool không dừng vì lỗi."""
         if page is None or not page.failed:
             return ''
         text = log_tail(os.path.join(LOGS, page.key + '.log'))
@@ -1121,9 +1089,8 @@ class Hub:
         return text
 
     def crashed(self, kind, value, tb, leaving=False):
-        """Lỗi bất ngờ của chính cửa sổ chung (root.report_callback_exception; sys.excepthook qua excepthook): ghi vào
-        logs/hub.log (và ra cửa sổ dòng lệnh nếu có, như trước), rồi mời báo lỗi một lần mỗi lần chạy. Không mời khi một tool
-        đang chạy (không bật hộp thoại đè lên game; lần mời vẫn còn). Không bao giờ gây thêm lỗi."""
+        """Do not offer a report while a tool is running (no dialog over the game; the offer stays available).
+        Must never raise another error."""
         text = ''.join(traceback.format_exception(kind, value, tb))
         self.crash = text.strip()
         log_error(text)
@@ -1138,8 +1105,7 @@ class Hub:
         error_reports.capture('hub', kind, value, tb, leaving=leaving, data_dir=DATA)
 
     def excepthook(self, kind, value, tb):
-        """sys.excepthook (main): lỗi thoát ra ngoài vòng chờ của Tk, sau đó chương trình tắt. Như crashed, rồi chờ người dùng
-        đóng cửa sổ Báo lỗi nếu vừa mở nó. Ctrl+C khi chạy từ dòng lệnh không phải lỗi."""
+        """The program exits after this, so wait until the report window is closed. Ctrl+C is not an error."""
         if issubclass(kind, KeyboardInterrupt):
             return sys.__excepthook__(kind, value, tb)
         self.crashed(kind, value, tb, leaving=True)
@@ -1151,8 +1117,6 @@ class Hub:
                 pass
 
     def close(self, force=False):
-        """Đóng từng tool một (tool có thể hỏi lại, hoặc cần làm xong việc dở), xong hết mới đóng cửa sổ chung.
-        Khi bật "Đóng xuống khay hệ thống" và bấm X (force=False): ẩn xuống khay thay vì thoát."""
         if not force and not self.closing and self.cfg.get('close_to_tray'):
             self.hide_to_tray()
             return
@@ -1188,7 +1152,7 @@ class Hub:
 
 
 def run_script(script, args):
-    """Bản .exe: `Arkysuite.exe --run <file> ...` chạy một tool như `python <file> ...` (file .exe thay cho Python)."""
+    """exe build: `Arkysuite.exe --run <file> ...` runs a tool like `python <file> ...`."""
     if script not in SCRIPTS:
         return 2
     path, folder = os.path.join(HERE, script), script.split('/')[0]
@@ -1200,6 +1164,7 @@ def run_script(script, args):
             setattr(sys, name, open(os.devnull, 'w', encoding='utf-8'))
     sys.argv, sys.path[:0] = [path, *args], [os.path.dirname(path)]
     error_reports.watch_threads(folder)
+    faulthandler.enable()
     try:
         import importlib.machinery
         code = importlib.machinery.SourceFileLoader('__main__', path).get_code('__main__')

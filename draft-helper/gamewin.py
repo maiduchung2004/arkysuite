@@ -1,5 +1,4 @@
-"""Chụp vùng hiển thị (client) của cửa sổ game. Chỉ đọc hình, không gửi chuột hay phím. Cách chụp lấy từ Auto Labyrinth.
-Phần chung (tìm cửa sổ, PrintWindow) nằm ở shared/steam_window.py."""
+"""Only reads pixels of the game window; never sends mouse or keyboard input."""
 import json
 import os
 import queue
@@ -29,7 +28,7 @@ class GameWindow(steam_window.GameWindow):
         return bool(self.hwnd) and bool(win32gui.IsWindow(self.hwnd))
 
     def capture(self):
-        """Ảnh BGR đúng kích thước client (không có thanh tiêu đề); None nếu không chụp được."""
+        """BGR image at exact client size (no title bar); None if the capture fails."""
         return self.capture_client()
 
     def waiting(self):
@@ -40,7 +39,7 @@ class GameWindow(steam_window.GameWindow):
 
 
 class BlueStacksWindow:
-    """Chụp màn hình BlueStacks qua ADB (chỉ đọc hình, không gửi chuột hay phím)."""
+    """BlueStacks capture over ADB: reads pixels only, never sends mouse or keyboard input."""
 
     def __init__(self):
         self._adb = None
@@ -66,14 +65,17 @@ class BlueStacksWindow:
         return bool(self._connected and self._adb is not None and self._adb.alive())
 
     def capture(self):
-        """Ảnh BGR ở độ phân giải gốc của giả lập; None nếu không chụp được."""
+        """BGR image at the emulator's native resolution; None if the capture fails."""
         if not self.alive():
             return None
         img = self._adb.capture_raw()
         if img is None:
-            if not self._adb.minimized():
+            minimized = self._adb.minimized()
+            self.problem = 'minimized' if minimized else 'capture_failed'
+            if not minimized:
                 self.close()
             return None
+        self.problem = None
         return img
 
     def waiting(self):

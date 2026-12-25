@@ -1,4 +1,4 @@
-"""Thông báo của tác giả (shared/notices.py), tải từ máy chủ giả cục bộ. Chạy: python tests/test_notices.py."""
+"""Notices are loaded from a local fake server. Run: python tests/test_notices.py."""
 import http.server
 import json
 import os
@@ -189,12 +189,17 @@ class FetchTest(unittest.TestCase):
     def test_failures(self):
         for code in (204, 206, 301, 302, 307, 400, 404, 429, 500, 503):
             self.server.code, self.server.body = code, b'' if code == 204 else body(sample())
-            self.assertIsNone(notices.fetch(self.server.url), code)
+            reasons = []
+            self.assertIsNone(notices.fetch(self.server.url, reasons.append), code)
+            self.assertEqual(reasons, [f'notices: HTTP {code}'])
         self.assertEqual({path for path, _ in self.server.requests}, {'/v1/notices'})
         self.server.code, self.server.body = 200, b'<html>'
         self.assertIsNone(notices.fetch(self.server.url))
+        reasons = []
+        notices.fetch(self.server.url, reasons.append)
         for base in ('http://127.0.0.1:1', 'nowhere', ''):
-            self.assertIsNone(notices.fetch(base))
+            self.assertIsNone(notices.fetch(base, reasons.append))
+        self.assertEqual((len(reasons), reasons[0]), (4, 'notices: the answer cannot be read'))
 
     def test_size_limit(self):
         plain = body(sample())

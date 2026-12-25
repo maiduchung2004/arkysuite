@@ -1,17 +1,6 @@
-"""Tốc độ và lượt đi đầu trận (tab Speed). Không dùng Tk.
-
-Thanh lượt (combat readiness, CR) đầu trận trong Epic Seven ≈ 100 × tốc độ / tốc độ của tướng nhanh nhất, cộng thêm một phần
-ngẫu nhiên nhỏ. Vì vậy trong cùng một trận, tỉ lệ thanh lượt của hai tướng là tỉ lệ tốc độ, và thanh 100 = đi trước.
-first_chance và sure_first không tính kỹ năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào trận (giao diện có ghi);
-số liệu trận thật thì có tính, vì đếm thẳng thanh lượt đầu trận.
-
-    first_chance(300, [282, 250])       # khả năng tướng tốc độ 300 đi trước cả hai tướng kia
-    sure_first([282, 250])              # tốc độ nhỏ nhất chắc chắn đi trước, dù phần ngẫu nhiên ra sao
-    head_to_head(load_table(), 'c1001', 'c2002')    # trong trận thật, tướng nào thường có thanh lượt cao hơn
-
-Số liệu trận thật nằm sẵn trong data/speed.json (train.py dựng bằng pair_stats từ các trận SPEED_DAYS ngày gần nhất của
-data/matches.db, đi kèm bản phát hành), nên tab Speed không cần data/matches.db.
-"""
+"""Opening CR = 100 * speed / fastest speed + a small random part, so CR ratio = speed ratio, 100 = first.
+first_chance and sure_first ignore CR from skills, artifacts and exclusive gear; real-match data has it.
+data/speed.json is built by train.py (pair_stats) and shipped, so the Speed tab needs no matches.db."""
 import datetime
 import json
 import math
@@ -30,7 +19,6 @@ SPEED = os.path.join(stove.DATA, 'data', 'speed.json')
 
 
 def _bars(speeds, rng, size=None):
-    """Thanh lượt đầu trận; size = số lần thử (mỗi dòng một lần) hoặc None = một lần."""
     s = np.asarray(speeds, dtype=float)
     if s.size == 0 or s.min() <= 0:
         raise ValueError('speeds must be positive')
@@ -39,22 +27,13 @@ def _bars(speeds, rng, size=None):
 
 
 def start_bars(speeds, rng):
-    """[thanh lượt đầu trận của từng tướng] cho một lần vào trận. rng: numpy Generator."""
     return _bars(speeds, rng).tolist()
 
 
 def first_chance(mine, others):
-    """Xác suất tướng tốc độ `mine` có thanh lượt đầu trận cao nhất trong mọi tướng (mình và `others`), tính đúng.
-
-    Hai trường hợp tính thẳng: phần cố định của mình hơn mọi tướng khác ít nhất RANDOM_CR thì phần ngẫu nhiên không đảo được
-    -> 1; có tướng hơn mình ít nhất RANDOM_CR -> 0. Còn lại kết quả nằm hẳn giữa 0 và 1, để giao diện chỉ ghi 0% / 100% khi
-    chắc chắn (thử ngẫu nhiên như trước có thể ra đúng 1 hay 0 cho trận chưa chắc chắn, và lệch vài phần nghìn).
-
-    Cách tính: u = phần ngẫu nhiên của mình (đều trong 0..R, R = RANDOM_CR), d_j = phần cố định của mình trừ của tướng j.
-    Tướng j thấp hơn mình với xác suất clip((d_j + u) / R, 0, 1), nên xác suất cần tìm = (1/R) × tích phân theo u từ 0 tới R
-    của tích các xác suất đó. Chia 0..R tại các điểm gãy -d_j và R - d_j: trên mỗi đoạn, mỗi thừa số là 0, 1 hoặc (a + v) / R
-    với v = u - đầu đoạn, a >= 0. Tích là đa thức hệ số không âm theo v, tích phân đúng từng đoạn, không bị trừ triệt tiêu
-    nên khả năng rất nhỏ (cỡ 1e-25) vẫn ra số dương."""
+    """Exact, not simulated: 0 and 1 only when certain. P = 1/R * integral over u in 0..R of the product of
+    clip((d_j+u)/R, 0, 1), R = RANDOM_CR, d_j = my fixed CR - j's. Split at -d_j and R-d_j: factors are 0, 1 or
+    (a+v)/R with a >= 0, so no terms cancel and tiny odds (1e-25) stay positive."""
     if not others:
         return 1.0
     speeds = [mine, *others]
@@ -83,21 +62,16 @@ def first_chance(mine, others):
 
 
 def sure_first(others):
-    """Tốc độ nguyên nhỏ nhất đi trước mọi tướng trong `others` dù phần ngẫu nhiên ra sao.
-
-    Nhanh hơn mọi tướng thì thanh lượt cố định của mình là 100, của tướng nhanh nhất kia là 100 × o / s (o = max(others)).
-    Trường hợp xấu nhất: mình được cộng 0, nó được cộng đủ RANDOM_CR. Muốn vẫn hơn: 100 >= 100 × o / s + RANDOM_CR,
-    tức s >= o × 100 / (100 - RANDOM_CR); làm tròn lên. Ví dụ o = 282, RANDOM_CR = 5: 282 × 100 / 95 = 296,8 -> 297."""
+    """Lowest integer speed that always goes first. Worst case I get +0 and the fastest other (o) gets +RANDOM_CR,
+    so s >= o * 100 / (100 - RANDOM_CR), rounded up: o = 282, RANDOM_CR = 5 gives 296.8 -> 297."""
     o = max(others)
     return math.ceil(o * 100 / (100 - RANDOM_CR) - 1e-9)
 
 
 def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):
-    """Một lượt qua các trận có thanh lượt (bảng builds) trong `days` ngày gần nhất (tính lùi từ trận mới nhất, như gear.json
-    của train.py), đếm cho mọi cặp tướng cùng ra trận (cùng đội hay khác đội, không bị ban, có thanh lượt). Trả về dạng gọn
-    của speed.json: {'matches': số trận, 'days': [ngày đầu, ngày cuối] ([] nếu không có trận), 'heroes': [mã], 'pairs': [[i, j,
-    n, i cao hơn, j cao hơn, trung vị thanh j / thanh i (làm tròn 3 số, None nếu không tính được)]]}; i < j là chỉ số trong
-    heroes, chỉ giữ cặp có ít nhất min_n trận."""
+    """Counts back `days` from the newest match (like gear.json). Returns {'matches': n, 'days': [first, last] or [],
+    'heroes': [code], 'pairs': [[i, j, n, i higher, j higher, median CR j / CR i (3 decimals) or None]]},
+    i < j index heroes; only pairs with at least min_n matches."""
     db = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True, timeout=30)
     try:
         rows = db.execute('SELECT m.day, m.fp_picks, m.sp_picks, b.fp, b.sp FROM matches m JOIN builds b USING(seq) '
@@ -143,7 +117,6 @@ def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):
 
 
 def save_table(db_path, path=SPEED, min_n=MIN_PAIR):
-    """Ghi speed.json (ghi ra file .part rồi đổi tên). Trả về số cặp."""
     table = pair_stats(db_path, min_n)
     with open(path + '.part', 'w', encoding='utf-8') as f:
         json.dump(table, f, separators=(',', ':'))
@@ -152,8 +125,8 @@ def save_table(db_path, path=SPEED, min_n=MIN_PAIR):
 
 
 def load_table(path=SPEED):
-    """speed.json -> {'matches': số trận, 'days': [ngày đầu, ngày cuối] dạng 'YYYY-MM-DD' ([] với speed.json cũ, chưa ghi
-    ngày), 'pairs': {(a, b): (n, a cao hơn, b cao hơn, thanh b / thanh a)}} với a < b. Ngày hỏng: ValueError như file hỏng."""
+    """Returns {'matches': n, 'days': [first, last] 'YYYY-MM-DD' ([] in old speed.json), 'pairs':
+    {(a, b): (n, a higher, b higher, CR b / CR a)}} with a < b. A bad date raises ValueError like a bad file."""
     with open(path, encoding='utf-8') as f:
         got = json.load(f)
     heroes = got['heroes']
@@ -163,11 +136,8 @@ def load_table(path=SPEED):
 
 
 def head_to_head(table, a, b):
-    """So thanh lượt đầu trận của tướng a và b trong các trận cả hai cùng ra trận (table: load_table()).
-
-    Trả về {'n': số trận, 'a_ahead', 'b_ahead', 'ties': số trận a cao hơn / b cao hơn / bằng nhau,
-    'ratio': trung vị của thanh b / thanh a (tốc độ của b so với a), None nếu không tính được}. Cặp có ít hơn MIN_PAIR trận
-    không có trong bảng: n = 0."""
+    """Returns {'n', 'a_ahead', 'b_ahead', 'ties', 'ratio': median CR b / CR a (speed of b vs a) or None}.
+    Pairs with fewer than MIN_PAIR matches are not in the table: n = 0."""
     got = table['pairs'].get((a, b))
     if got:
         n, x, y, r = got

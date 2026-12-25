@@ -1,8 +1,4 @@
-"""Kiểm tra nhận diện offline trên ảnh trong calib/ (không cần mở game):
-  - đọc số vàng / Skystone: không được đọc sai lần nào, phần lớn phải đọc được;
-  - phát hiện chuyển động: nền trôi = "đứng yên", danh sách cuộn / đổi = "thay đổi".
-Chạy:  .venv\\Scripts\\python.exe check_vision.py
-"""
+"""Offline recognition check: gold / Skystone must never be read wrong, and most reads must succeed."""
 import glob
 import itertools
 import os
@@ -32,7 +28,7 @@ POPUP_ITEM = {**{f'{NATIVE}/popup_buy_friendship_{s}.png': 'friendship' for s in
 
 
 def read_counts(v, cases):
-    """Đếm số lần đọc đúng / không đọc được / SAI trên các ảnh (đường dẫn, (vàng, Skystone))."""
+    """cases: (image path, (gold, Skystone))."""
     counts = {'đúng': 0, 'không đọc được': 0, 'SAI': 0}
     for path, truth in cases:
         for got, want in zip(v.read_resources(load_frame(path)), truth):

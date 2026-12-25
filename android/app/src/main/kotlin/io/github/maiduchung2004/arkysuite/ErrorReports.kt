@@ -4,11 +4,15 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import io.github.maiduchung2004.arkysuite.core.errors.CrashHandler
+import io.github.maiduchung2004.arkysuite.core.errors.CrashLog
 import io.github.maiduchung2004.arkysuite.core.errors.ErrorReportsClient
 import io.github.maiduchung2004.arkysuite.core.errors.SavedErrorStore
 import io.github.maiduchung2004.arkysuite.core.errors.SavedValues
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.net.JsonPost
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 object ErrorReports {
@@ -36,9 +40,20 @@ object ErrorReports {
     fun installCrashHandler(app: Application) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler(previous) { thread, error ->
-            record(app, (thread as? BotThread)?.tool, error)
+            val tool = (thread as? BotThread)?.tool
+            ignoreErrors { writeCrash(app, tool, thread, error) }
+            record(app, tool, error)
         })
     }
+
+    private fun writeCrash(ctx: Context, tool: Tool?, thread: Thread, error: Throwable) = CrashLog(RunFiles.crashFile(ctx)).add(
+        time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date()),
+        version = BuildConfig.VERSION_NAME,
+        build = RunFiles.BUILD,
+        tool = tool?.key ?: "none",
+        thread = thread.name,
+        error = error,
+    )
 
     fun report(ctx: Context, tool: Tool, error: Throwable) {
         ignoreErrors { if (record(ctx, tool, error)) sendQueued(ctx) }

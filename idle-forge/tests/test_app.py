@@ -1,22 +1,3 @@
-"""Giao diện Idle Forge (app.py):
-- bảng chữ: mọi khoá có đủ en + vi cùng {tham số}; mọi khoá app.py dùng (t('...'), _tr(..., '...'), 'st_' + trạng thái,
-  'card_' + thẻ, cột lịch sử, ô tích việc làm) đều có; không còn khoá UI thừa;
-- dựng được ở cả hai ngôn ngữ, nền sáng / tối, tỉ lệ 100 % / 150 %, vừa cỡ chung TOOL_SIZE (cả khi mở mục Nâng cao);
-  chế độ Giả lập + mở Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở mọi trạng thái của thẻ Game;
-- đổi ngôn ngữ (retranslate) cho ra đúng chữ như mở tool mới bằng ngôn ngữ đó, ở mọi widget, cả khi đang chạy / thanh
-  theo dõi; chữ tiếng Anh không còn dấu tiếng Việt;
-- cài đặt: bật / tắt công tắc và ô số lưu vào settings.json (thư mục tạm, %LOCALAPPDATA% tạm), mở lại tool giữ nguyên; ô
-  sai bị tô đỏ và không lưu; settings.json cũ thiếu trường / có trường lạ vẫn mở được;
-- Bắt đầu: không thấy game / nhiều cửa sổ game / tool khác trong cửa sổ chung đang chạy -> báo lỗi, không tạo bot; chạy
-  với bot giả: khoá cài đặt, Dừng lần 1 = dừng sau bước đang làm, lần 2 = dừng ngay; xong -> lịch sử;
-- phím dừng bị giữ -> nút chỉ ghi Dừng; trong cửa sổ chung: theo ngôn ngữ / màu của cửa sổ chung, báo trạng thái + busy.
-- công tắc trượt bằng ui_style.slide_switch (chỉ "Thanh theo dõi nhỏ khi chạy": có tác dụng ngay); việc cần làm và các
-  tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu là ô tích (UX.md §1); ô Request (trường claim_requests, mặc định bật) dùng được
-  như các việc khác, trường 'requests' cũ (bản khoá tắt) bị bỏ qua; thẻ số Request ("—" khi chưa chạy); thanh tiến độ
-  luôn hiện; nhãn trạng thái 1-2 chữ, lý do chờ ở dòng tiến độ; đang dừng: nút Dừng (cả thanh theo dõi) ghi Dừng ngay; người dùng tự dừng: không kêu, không nháy;
-  hai cột, dải nút dưới nhật ký và thẻ số liệu (fakes.look_checks);
-  chú thích nút thanh theo dõi; game thu nhỏ giữa chừng: gọi người dùng (attention) một lần mỗi lượt chờ.
-Phím tắt giả, âm báo giả, hộp thoại giả, dữ liệu tạm; không tìm / chụp / bấm vào game thật."""
 import ast
 import datetime
 import json
@@ -46,7 +27,7 @@ from ui_style import COL_GAP  # noqa: E402
 app = _common.setup_app()
 ERRORS, INFOS = [], []
 messagebox.showerror = lambda *a, **k: ERRORS.append(a)
-messagebox.showinfo = lambda *a, **k: INFOS.append(a)
+app.show_help = lambda widget, colors, *words: INFOS.append(words)
 messagebox.askyesno = lambda *a, **k: True
 VI_CHARS = re.compile('[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]', re.I)
 
@@ -65,7 +46,7 @@ _first.destroy()
 
 
 def reset_scaling():
-    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
+    """Reset `tk scaling` so the next window lays out text as on a first open in a new process."""
     root = tk.Tk()
     root.tk.call('tk', 'scaling', NATIVE_SCALING)
     root.destroy()
@@ -81,8 +62,6 @@ def params(text):
 
 
 def used_keys():
-    """Khoá chữ hằng trong app.py và shared/emu_source.py (mục Game Steam / Giả lập): t('k'), _tr(w, 'k'),
-    t('a' if c else 'b'), cùng các khoá dựng theo bảng."""
     shared = os.path.join(os.path.dirname(_common.TOOL), 'shared', 'emu_source.py')
     tree = ast.Module(body=[node for path in (os.path.join(_common.TOOL, 'app.py'), shared)
                             for node in ast.parse(open(path, encoding='utf-8').read()).body], type_ignores=[])
@@ -107,7 +86,7 @@ def used_keys():
     keys.update(k for k, _, _ in app.TASKS)
     keys.update(tip for _, _, tip in app.TASKS if tip)
     keys.update(emu_source.TEXTS)
-    keys.update(('title_tap_help', 'msg_tap_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
+    keys.update(('msg_options_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
                  'size_fail_too_big', 'size_fail_other'))
     return keys
 
@@ -127,7 +106,6 @@ def i18n_checks(results):
 
 
 def texts(a):
-    """{đường dẫn widget: chữ} của mọi widget có chữ, cộng chữ tab, tiêu đề cột, chú thích nút."""
     out = {}
 
     def walk(w):
@@ -170,7 +148,6 @@ def retranslate_checks(results):
 
 
 class FakeBot:
-    """Bot giả có đủ trường app.py đọc; thread giả sống tới khi finish_run()."""
     def __init__(self, window, cfg, on_log=None, on_update=None, on_activity=None, on_crash=None):
         self.cfg, self.on_log, self.on_update = cfg, on_log, on_update
         self.stops, self.logfile = [], os.devnull
@@ -259,8 +236,6 @@ EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator',
 
 
 def emulator_height_checks(results):
-    """Chế độ Giả lập + mở Nâng cao là lúc cột trái cao nhất: mọi trạng thái của thẻ Game vẫn vừa chiều cao cỡ chung
-    TOOL_SIZE, còn dư >= 4 px, ở 100 % / 150 %, cả hai ngôn ngữ (nếu không cửa sổ cao hơn cỡ chung)."""
     for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
         for lang in ('en', 'vi'):
             reset_scaling()
@@ -388,8 +363,6 @@ def settings_checks(results):
 
 
 def server_checks(results):
-    """Máy chủ: hàng đầu tiên của mục Việc cần làm (trên các công tắc), mặc định Global, chọn là lưu, chữ / chú thích
-    đổi theo ngôn ngữ, máy chủ lạ trong settings.json -> Global, khoá khi đang chạy."""
     a = open_app('en')
     box = a.server_box
     row = box.master
@@ -426,7 +399,7 @@ def server_checks(results):
 
 
 class Win:
-    """Cửa sổ game giả cho ready_window. `hwnd`: cửa sổ Tk của bài test (emu_source đọc cỡ vùng trong), không phải game."""
+    """`hwnd` is the test's own Tk window (emu_source reads its client size), not the game."""
     def __init__(self, found, count=1, hwnd=0):
         self.found, self.count, self.hwnd = found, count, hwnd
 
@@ -480,6 +453,29 @@ def start_checks(results):
     results.append(('bot xong: trạng thái Stopped, mở khoá cài đặt, dòng tiến độ ghi lý do',
                     a.state == 'stopped' and unlocked and a.progress_label.cget('text') == 'Stopped.'
                     and a.start_btn.winfo_ismapped(), f'{a.state} {a.progress_label.cget("text")!r}'))
+    a.root.destroy()
+
+
+def log_tab_checks(results):
+    a = running_app('en')
+    bot = FakeBot.last
+    a.clear_log()
+    for line, level in (('10:00:01 Nothing to do: checking again every 5 s.', 'info'), ('10:00:02 Closed the Storage popup.', 'step'),
+                        ('10:00:09 Nothing to do: checking again every 5 s.', 'info'), ('10:00:10 Sold the storage (#1).', 'win')):
+        bot.on_log(line, level)
+    a.pump()
+    shown = a.log_box.get('1.0', 'end').strip().splitlines()
+    copied = []
+    a.root.clipboard_clear, a.root.clipboard_append = copied.clear, lambda text: copied.extend(text.splitlines())
+    a.copy_log()
+    sent = a.report_ctx['log_tail']().splitlines()
+    results.append(('nhật ký: việc lặp đều không hiện, dòng trùng gộp lại, bản chép và bản gửi giữ đủ dòng',
+                    shown == ['10:00:09  Nothing to do: checking again every 5 s. ×2', '10:00:10  Sold the storage (#1).']
+                    and copied == sent and len(copied) == 3, f'{shown} {copied}'))
+    a.clear_log()
+    results.append(('nhật ký: Xoá thì trống cả bản gửi', not a.log_box.get('1.0', 'end').strip() and not a.report_ctx['log_tail'](), ''))
+    bot.finish_run('stopped', 'Stopped.')
+    a.pump()
     a.root.destroy()
 
 
@@ -540,8 +536,6 @@ def hub_checks(results):
 
 
 class FakeEmu:
-    """Giả lập giả thay adb_game.AdbGame (không adb, không máy thật): `found` = dò thấy máy, `size` = màn hình máy,
-    `game` = Epic Seven đang mở, `serial` = địa chỉ ADB (số máy thật để thử che <device>)."""
     via_adb = True
 
     def __init__(self, found=True, size=(1280, 720), game=True, serial='emulator-5554', problem=None):
@@ -574,7 +568,6 @@ class FakeEmu:
 
 
 def settle(a, secs=3.0):
-    """Chờ lần tìm giả lập ở luồng nền (emu_source.find_game) xong."""
     import time
     end = time.time() + secs
     while a.emu.searching and time.time() < end:
@@ -654,7 +647,7 @@ def emulator_checks(results):
     a.adb_var.set('R58M123ABC')
     details = ' '.join(f'{k}: {v}' for k, v in a.report_details())
     results.append(('Báo lỗi: số máy Android thật được che (<device>); cài đặt của lần chạy có nguồn Giả lập',
-                    'R58M123ABC' not in details and '<device>' in details and 'source: emulator' in a.run_settings(), details))
+                    'R58M123ABC' not in details and '<device>' in details and 'source=emulator' in a.run_settings(), details))
 
     use_emu(a, FakeEmu(found=False))
     a.find_window()
@@ -680,7 +673,6 @@ def emulator_checks(results):
 
 
 def check(results, name, fn):
-    """Một kiểm tra; lỗi khi kiểm (vd. thiếu thuộc tính ở code cũ) = FAIL, không chặn các kiểm tra sau."""
     try:
         ok, detail = fn()
     except Exception as e:                      # noqa: BLE001
@@ -692,15 +684,15 @@ def adv_head_checks(results):
     a = open_app('en')
     try:
         adv = a.advanced
-        opt_head = a.tap_help_btn.master
+        opt_head = a.options_help_btn.master
         opt_body = opt_head.master.winfo_children()[1]
         packed = [str(w) for w in opt_head.pack_slaves()]
         INFOS.clear()
-        a.tap_help_btn.invoke()
+        a.options_help_btn.invoke()
         check(results, 'Tuỳ chọn: ⓘ ngay sau tiêu đề, bấm ⓘ hiện giải thích và không gập / mở Nâng cao',
-              lambda: (a.tap_help_btn is not None and not hasattr(adv, 'info')
-                       and len(packed) >= 2 and packed[1] == str(a.tap_help_btn)
-                       and len(INFOS) == 1 and INFOS[0][0] == i18n.STRINGS['title_tap_help']['en']
+              lambda: (a.options_help_btn is not None and not hasattr(adv, 'info')
+                       and len(packed) >= 2 and packed[1] == str(a.options_help_btn)
+                       and len(INFOS) == 1 and INFOS[0][0] == i18n.STRINGS['sec_options']['en']
                        and adv.opened is False, f'{packed} {INFOS}'))
         offset = [w for w, k, _ in a._texts if k == 'opt_tap_offset'][0]
         check(results, 'dòng Vị trí bấm ngẫu nhiên nằm trong Tuỳ chọn',
@@ -936,6 +928,7 @@ def main():
     safe(results, 'cài đặt', lambda: settings_checks(results))
     safe(results, 'máy chủ', lambda: server_checks(results))
     safe(results, 'Bắt đầu / Dừng', lambda: start_checks(results))
+    safe(results, 'nhật ký', lambda: log_tab_checks(results))
     safe(results, 'phím dừng', lambda: hotkey_checks(results))
     safe(results, 'cửa sổ chung', lambda: hub_checks(results))
     safe(results, 'Steam / Giả lập', lambda: emulator_checks(results))
