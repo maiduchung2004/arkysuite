@@ -1044,7 +1044,7 @@ class OverlayService : Service(), PanelView.Listener {
                 noLimitConfirmed = Prefs.noLimitConfirmed(this),
                 randomDelay = st.randomDelay,
                 randomOffset = st.randomOffset,
-                onActivity = { UsageStats.record(this, "secret-shop") },
+                onActivity = UsageStats.forRun(this, Tool.SECRET_SHOP),
                 onError = { onBotError(Tool.SECRET_SHOP, io.log, it) })
             bot = b
             if (state == State.STOPPING) throw StopEarly()
@@ -1099,7 +1099,7 @@ class OverlayService : Service(), PanelView.Listener {
                 randomDelay = fs.randomDelay,
                 randomOffset = fs.randomOffset,
                 dayStore = Prefs.forgeDayStore(this),
-                onActivity = { UsageStats.record(this, "idle-forge") },
+                onActivity = UsageStats.forRun(this, Tool.IDLE_FORGE),
                 onError = { onBotError(Tool.IDLE_FORGE, io.log, it) })
             forgeBot = b
             if (state == State.STOPPING) throw StopEarly()
@@ -1146,7 +1146,7 @@ class OverlayService : Service(), PanelView.Listener {
             val b = BattleBot(io, bs, onStats = { s ->
                 stats = s
                 main.post { onBattleStats(s) }
-            }, onActivity = { UsageStats.record(this, "auto-repeat-battle") },
+            }, onActivity = UsageStats.forRun(this, Tool.REPEAT_BATTLE),
                 onError = { onBotError(Tool.REPEAT_BATTLE, io.log, it) })
             battleBot = b
             if (state == State.STOPPING) throw StopEarly()
@@ -1183,7 +1183,8 @@ class OverlayService : Service(), PanelView.Listener {
             val b = LabyrinthBot(io, ls, onStats = { s ->
                 stats = s
                 main.post { onLabyrinthStats(s) }
-            }, onError = { onBotError(Tool.LABYRINTH, io.log, it) })
+            }, onActivity = UsageStats.forRun(this, Tool.LABYRINTH),
+                onError = { onBotError(Tool.LABYRINTH, io.log, it) })
             labyrinthBot = b
             if (state == State.STOPPING) throw StopEarly()
             val reason = b.run()
@@ -1214,7 +1215,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun onBotError(tool: Tool, log: BotLog, error: Throwable) {
         log.trace(MonotonicClock) { RunLogLines.stack(error) }
-        if (tool != Tool.LABYRINTH) ErrorReports.report(this, tool, error)
+        ErrorReports.report(this, tool, error)
     }
 
     private fun waitGeometry(cap: CaptureFrameSource): Geometry? {

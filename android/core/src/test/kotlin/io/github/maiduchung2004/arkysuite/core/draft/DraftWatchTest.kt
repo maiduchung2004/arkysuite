@@ -111,6 +111,20 @@ class DraftWatchTest {
         }
     }
 
+    @Test fun aDraftWithAdviceIsCountedOnce() {
+        val rig = DraftWatchRig()
+        rig.feed(2.0, vs)
+        rig.feed(2.0, prebanWindow)
+        assertEquals(0, rig.counts)
+        for (draft in 1..2) {
+            rig.feed(2.0, numbered(Stage.MY_TURN, 0, 1))
+            rig.feed(2.0, numbered(Stage.OPP_TURN, 1, 1))
+            assertEquals(draft, rig.counts)
+            rig.feed(13.0, null)
+        }
+        assertEquals(2, rig.counts)
+    }
+
     @Test fun savedDraftsSoundOncePerTurn() {
         for (bell in listOf(true, false)) {
             val rig = DraftWatchRig()

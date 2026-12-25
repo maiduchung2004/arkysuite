@@ -1,7 +1,5 @@
 package io.github.maiduchung2004.arkysuite
 
-import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
-
 enum class ToolGroup(val titleRes: Int) {
     SHOP(R.string.group_shop),
     EVENT(R.string.group_event),
@@ -14,7 +12,6 @@ enum class Tool(
     val group: ToolGroup,
     val descRes: Int,
     val iconRes: Int,
-    private val released: Boolean = true,
     val needsAccessibility: Boolean = true,
     private val hasData: () -> Boolean = { true },
 ) {
@@ -32,7 +29,7 @@ enum class Tool(
     val isInDevelopment: Boolean get() = descRes == R.string.laby_wip
 
     companion object {
-        val shown: List<Tool> by lazy { entries.filter { ToolRules.isShown(it.released, BuildConfig.DEBUG, it.hasData) } }
+        val shown: List<Tool> by lazy { entries.filter { it.hasData() } }
 
         fun of(key: String?): Tool = entries.firstOrNull { it.key == key } ?: SECRET_SHOP
     }

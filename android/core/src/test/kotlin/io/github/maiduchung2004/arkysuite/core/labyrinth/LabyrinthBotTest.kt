@@ -4,6 +4,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
+import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +106,19 @@ class LabyrinthBotTest {
         for (n in 1..3) assertEquals(1, f.logs.count { it.level == Level.TRACE && it.args.single().run { startsWith("no answer to CLEAR in ") && endsWith("try $n/3, picture still for 0.0 s") } })
         val stop = f.logs.single { it.level == Level.TRACE && it.args.single().startsWith("stop ") }.args.single()
         assertTrue(stop, stop.startsWith("stop code=${StopReason.LABY_CLEAR_STUCK.key} screen=clear last tap=CLEAR ") && "route done in battle=" in stop && "cause=clear_stuck" in stop)
+    }
+
+    @Test fun aRunCountsOnlyOnceTheMazeIsOpen() {
+        fun counts(f: FakeLabyrinth): List<Long> {
+            val at = ArrayList<Long>()
+            LabyrinthBot(f.io, noCamp, vision = f.vision, random = Random(7), onActivity = { at.add(f.elapsed); error("ignored") }).run()
+            return at
+        }
+        val done = counts(fake())
+        assertTrue("$done", done.isNotEmpty() && done.zipWithNext().all { (a, b) -> b - a >= UsageStatsCore.RETRY_COOLDOWN_MS })
+        assertEquals(emptyList<Long>(), counts(fake(LabyrinthScreen.MAP)))
+        assertEquals(emptyList<Long>(), counts(fake(LabyrinthScreen.TEAM) { change = { s, _ -> s.copy(names = false) } }))
+        assertEquals(emptyList<Long>(), counts(maze(0L to unknown)))
     }
 
     @Test fun moraleThatCannotBeReadIsSaidOnce() {

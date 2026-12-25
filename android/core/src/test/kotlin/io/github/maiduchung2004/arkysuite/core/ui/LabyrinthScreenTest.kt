@@ -1,12 +1,7 @@
 package io.github.maiduchung2004.arkysuite.core.ui
 
-import io.github.maiduchung2004.arkysuite.core.errors.ErrorReportsCore
-import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
-import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -75,14 +70,6 @@ class LabyrinthScreenTest {
 
     @Test fun theEndIsNamedByItsResult() {
         assertTrue("when (RunResult.of(reason))" in body(service, "showEndTexts"))
-    }
-
-    @Test fun nothingIsCountedOrReportedForThisTool() {
-        val session = body(service, "runLabyrinthSession")
-        assertFalse("UsageStats" in session || "ErrorReports" in session)
-        val tool = FeedbackCore.toolName("labyrinth")
-        assertFalse(tool in UsageStatsCore.ANDROID_TOOLS)
-        assertNull(ErrorReportsCore.recordOf(tool, "1.9.0", IllegalStateException(), 0))
     }
 
     @Test fun thePanelStaysInItsOwnZoneWithTheWidestNumbers() {

@@ -66,7 +66,10 @@ class DraftWatchRig(
     private var pictures: Iterator<() -> Img?> = emptyList<() -> Img?>().iterator()
     private var ms = 0L
 
-    val watch = DraftWatch(this, this, reader, screens, adviser, heroes, RULES, settings, this, this, this, { bell }, this)
+    var counts = 0
+        private set
+
+    val watch = DraftWatch(this, this, reader, screens, adviser, heroes, RULES, settings, this, this, this, { bell }, this, { counts++ })
 
     val now: Double get() = ms / 1000.0
     val view: DraftView get() = views.last()

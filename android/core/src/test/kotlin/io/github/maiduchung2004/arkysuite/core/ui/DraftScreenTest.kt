@@ -1,13 +1,9 @@
 package io.github.maiduchung2004.arkysuite.core.ui
 
-import io.github.maiduchung2004.arkysuite.core.errors.ErrorReportsCore
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
-import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -115,14 +111,10 @@ class DraftScreenTest {
         assertTrue("draft?.settingsShown(visible)" in body(service, "onCreate"))
     }
 
-    @Test fun nothingIsCountedReportedOrAddedToTheHistory() {
+    @Test fun nothingIsAddedToTheHistory() {
         val code = body(service, "startDraft") + body(service, "onDraftEnd") +
             src.listFiles { file -> file.name.startsWith("Draft") }!!.joinToString("\n") { it.readText() }
-        for (unwanted in listOf("UsageStats", "ErrorReports", "appendRow", "History(", "setLastRun(")) assertFalse(unwanted in code, unwanted)
-        val tool = FeedbackCore.toolName("draft_helper")
-        assertFalse(tool in UsageStatsCore.ANDROID_TOOLS)
-        assertNull(ErrorReportsCore.recordOf(tool, "1.9.0", IllegalStateException(), 0))
-        assertNotNull(ErrorReportsCore.recordOf("secret-shop", "1.9.0", IllegalStateException(), 0))
+        for (unwanted in listOf("appendRow", "History(", "setLastRun(")) assertFalse(unwanted in code, unwanted)
     }
 
     @Test fun aReportOffersNoGamePictures() {

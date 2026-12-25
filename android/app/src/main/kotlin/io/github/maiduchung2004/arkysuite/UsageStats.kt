@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.net.JsonPost
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsClient
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
@@ -37,13 +38,16 @@ object UsageStats {
 
     fun setEnabled(ctx: Context, enabled: Boolean): Boolean = client(ctx).setEnabled(enabled)
 
-    fun record(ctx: Context, tool: String) {
+    /** Made when a run starts: the generation taken here keeps a run out that began before the user agreed to send. */
+    fun forRun(ctx: Context, tool: Tool): () -> Unit {
         val c = client(ctx.applicationContext)
         val gen = c.generation()
-        if (!c.isEnabled()) return
-        val atMs = System.currentTimeMillis()
-        runCatching {
-            executor.execute { c.record(tool, atMs, gen) }
+        val name = FeedbackCore.toolName(tool.key)
+        return {
+            if (c.isEnabled()) {
+                val atMs = System.currentTimeMillis()
+                runCatching { executor.execute { c.record(name, atMs, gen) } }
+            }
         }
     }
 
