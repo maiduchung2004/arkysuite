@@ -46,6 +46,7 @@ TEXTS = {
 _lock = threading.Lock()
 _gen = 0
 _inflight = set()
+_ANY = object()
 
 
 def is_uuid4(value):
@@ -123,7 +124,15 @@ def _http_post(url, payload, opener=None):
     return opt_in.post_json(url, payload, opener) == 204
 
 
-def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender=None, now=None, background=True):
+def for_run(tool, data_dir=None):
+    """Call when a run starts. The install ID is new each time statistics are turned on, so a run that began before
+    the user agreed holds another one (or none) and is never counted, also when the hub process turned them on."""
+    started_as = load_state(data_dir).get('install_id')
+    return lambda platform, **options: record(tool, platform, data_dir=data_dir, started_as=started_as, **options)
+
+
+def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender=None, now=None, background=True,
+           started_as=_ANY):
     """Never raises."""
     try:
         if platform not in TOOLS.get(tool, ()):
@@ -133,6 +142,8 @@ def record(tool, platform, *, version=None, data_dir=None, endpoint=None, sender
         key = f'{tool}|{platform}'
         state = load_state(data_dir)
         if not state.get('enabled') or not is_uuid4(state.get('install_id')):
+            return False
+        if started_as is not _ANY and state['install_id'] != started_as:
             return False
         if key in state['sent'].get(day, ()):
             return False

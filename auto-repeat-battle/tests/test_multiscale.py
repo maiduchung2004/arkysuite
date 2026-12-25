@@ -193,6 +193,15 @@ def main():
                         got == ('ready', 'ready') and vision.is_screen(frame, 'ready'), str(got)))
     else:
         print('  (bỏ qua: không có ảnh ready_start_quest_story_no_pet)')
+    locked = os.path.join(arb.ROOT, 'calib', 'regressions', 'stage_info_story_scales_locked_1280x720.png')
+    if os.path.isfile(locked):
+        frame, vision = arb.load_frame(locked), arb.Vision()
+        results.append(('stage_info_story_scales_locked -> màn stage',
+                        vision.screen(frame) == 'stage' and vision.is_screen(frame, 'stage'), str(vision.screen(frame))))
+        bad = safety(vision, 'stage_info_story_background_battling_cleared', frame)
+        results.append(('stage_info_story_scales_locked: điểm bấm an toàn', not bad, str(bad) if bad else ''))
+    else:
+        print('  (bỏ qua: không có ảnh stage_info_story_scales_locked)')
     paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')

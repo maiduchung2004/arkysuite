@@ -30,7 +30,7 @@ import laby
 import report
 import run_records
 from run_log import LogView
-from usage_stats import record as record_usage
+import usage_stats
 from i18n import t
 from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
                   Recorder, Settings, read_history)
@@ -1078,7 +1078,7 @@ class App:
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
         self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                                on_activity=lambda p: record_usage('auto-labyrinth', p),
+                                on_activity=usage_stats.for_run('auto-labyrinth'),
                                 on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
         run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, i18n.get_language(), self.run_settings())
         self.elapsed = 0.0

@@ -421,6 +421,7 @@ class App:
         self.cfg = load_settings(settings)
         self.saved_cfg = dict(self.cfg)
         self.compact, self.auto_compacted, self.tab_before, self.followed = self.cfg['compact'], False, None, None
+        self.count_use = usage_stats.for_run('draft-helper')
         self.ended, self.ended_context, self.size_chosen, self.shrink_due = None, {}, False, False
         self.view = {'rows': []}
         self.last_draft, self.page, self.next_at, self.ticked = None, None, None, []
@@ -1098,6 +1099,7 @@ class App:
                 self.forget_opponent()
                 self.draft_over(before)
             if live is not None:
+                self.count_use = usage_stats.for_run('draft-helper')
                 self.show_page(None)
                 for _, color in CALLS.values():
                     self.glow.prepare(color)
@@ -1577,7 +1579,7 @@ class App:
         if (live is not None and self.video is None and self.cfg['source'] != 'iphone' and self.adviser is not None
                 and v.get('kind') != 'wait' and v.get('rows')
                 and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):
-            usage_stats.record('draft-helper', self.cfg['source'])
+            self.count_use(self.cfg['source'])
             if self.hub:
                 self.hub.report(used=True)
 

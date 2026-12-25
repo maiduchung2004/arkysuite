@@ -1013,7 +1013,7 @@ class App:
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
         self.bot = ForgeBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                            on_activity=lambda p: usage_stats.record('idle-forge', p),
+                            on_activity=usage_stats.for_run('idle-forge'),
                             on_crash=lambda e: error_reports.capture('idle-forge', type(e), e, e.__traceback__))
         run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, i18n.get_language(), self.run_settings())
         self.elapsed = 0.0

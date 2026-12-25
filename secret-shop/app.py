@@ -1081,7 +1081,7 @@ class App:
                                on_stats=lambda s: self.q.put(('stats', s)),
                                on_finish=lambda r: self.q.put(('finish', r)),
                                tap_delay=self.tap_delay_var.get(), tap_offset=self.tap_offset_var.get(),
-                               on_activity=lambda p: usage_stats.record('secret-shop', p),
+                               on_activity=usage_stats.for_run('secret-shop'),
                                on_crash=lambda e: error_reports.capture('secret-shop', type(e), e, e.__traceback__))
         except Exception as e:
             messagebox.showerror(t('title_error'), t('err_start', e=repr(e)))

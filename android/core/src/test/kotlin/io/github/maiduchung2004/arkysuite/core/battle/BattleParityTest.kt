@@ -54,6 +54,17 @@ class BattleParityTest {
         assertEquals(true, vision.isScreen(frame, BattleScreen.READY))
     }
 
+    @Test fun stageWithLockedScalesIsStage() {
+        val file = File("../../auto-repeat-battle/calib/regressions/stage_info_story_scales_locked_1280x720.png")
+        assumeTrue(file.isFile)
+        val vision = RealBattleVision(BattleAssets.shared)
+        val image = VisionFixtures.decode(file)
+        val geometry = assertNotNull(GeometryDetector.detect(image, 1.0, BattleLayout.WIDE_ANCHORS))
+        val frame = FrameNormalizer().normalize(image, geometry)
+        assertEquals(BattleScreen.STAGE, vision.screen(frame))
+        assertEquals(true, vision.isScreen(frame, BattleScreen.STAGE))
+    }
+
     @Test fun nativeScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
         val common = File("../../calib/game_common/epic_seven_1.0.1053")

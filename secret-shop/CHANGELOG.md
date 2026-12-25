@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.1) - 2026-12-25
+
+### Fixed
+
+- **Auto Repeat Battle knows the stage info screen when the scales icon near Ready has a padlock.** Before, **Start** on that screen stopped with *No stage screen found*, and **Story** could not go on to the next stage.
+- **PC: a run that started before you agreed to share usage statistics is not counted.** On Android this is already so in 1.10.0.
+
 ## [1.10.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.0) - 2026-12-25
 
 ### Changed
