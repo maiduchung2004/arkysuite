@@ -48,6 +48,7 @@ img { display: block; max-width: 100%; height: auto; }
 .sky .button { color: #13213d; background: var(--gold); box-shadow: 0 4px 0 var(--navy); }
 .sky .button.second { background: #dff1ff; }
 .sky .button:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--navy); }
+.sky .button:active { transform: translateY(4px); box-shadow: none; }
 .small { font-size: 15px; color: #cfccf5; margin: 18px 0 0; }
 .arky { width: min(100%, 440px); margin: 0 auto calc(-8% - 52px); rotate: -5.5deg; }
 .shot { border-radius: 10px; box-shadow: 0 0 0 3px var(--navy); }
@@ -115,4 +116,4 @@ footer p { max-width: 90ch; }
   table { font-size: 14px; }
   th, td { padding-right: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .sky .button:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .sky .button:is(:hover, :active) { transform: none; } }

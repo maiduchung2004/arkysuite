@@ -13,6 +13,9 @@ import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import numpy_threads
+
+numpy_threads.limit(1)
 import e7bot
 import error_reports
 import hub_link
@@ -29,7 +32,7 @@ from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken
                     hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
-from numfmt import NO_DATA, UNITS, compact_number, parse_number as parse_int
+from numfmt import NO_DATA, UNITS, compact_number, grouped, parse_number as parse_int
 from run_log import LogView
 from steam_window import auto_size, needs_resize
 from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE,
@@ -57,9 +60,9 @@ CLOSE_WAIT = 2 * (e7bot.SERVER_TIMEOUT + e7bot.COVERED_WAIT) + e7bot.CONNECTION_
 CARDS = [('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None), ('time', 'card_time')]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
-HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 44), ('refresh', 'Refresh', 56),
-                   ('sky', 'Skystone', 62), ('gold', 'gold', 64), ('cov', 'Cov', 40), ('mys', 'Mys', 40),
-                   ('fp', 'FP', 40)]
+HISTORY_COLUMNS = [('when', 'hist_start', 118), ('min', 'col_min', 56), ('refresh', 'Refresh', 60),
+                   ('sky', 'Skystone', 68), ('gold', 'gold', 100), ('cov', 'Cov', 48), ('mys', 'Mys', 48),
+                   ('fp', 'FP', 48)]
 
 RUN_SETTINGS = (['source'] + [f'targets.{k}' for k in ITEMS] + [f'limits.{k}' for k in LIMIT_FIELDS]
                 + ['auto_restore', 'tap_delay', 'tap_offset'])
@@ -1505,7 +1508,7 @@ class App:
         self._sky_text = (f'{s.skystone_spent:,}' + (f' / {sky_cap:,}' if sky_cap else ''), f'{s.skystone_spent:,}')
         self.fit_sky_card()
         for key in ITEMS:
-            show_value(self.card_values[key], str(s.bought[key]))
+            show_value(self.card_values[key], f'{s.bought[key]:,}')
         fraction, eta, total = e7bot.run_estimate(s, L)
         self.progress.config(value=fraction or 0)
         parts = [t('prog_refresh_of', n=s.refreshes, total=total) if total else t('prog_refresh', n=s.refreshes)]
@@ -1521,7 +1524,7 @@ class App:
             self.now_frame.pack(anchor='w', before=self.tabs)
         if self.tracker:
             for key in ITEMS:
-                self.tr_items[key].config(text=str(s.bought[key]))
+                self.tr_items[key].config(text=f'{s.bought[key]:,}')
             self.tr_items['skystone'].config(text=f'{s.skystone_spent:,}' + (f'/{sky_cap:,}' if sky_cap else ''))
             self.tr_time.config(text=clock(s.elapsed()))
 
@@ -1535,7 +1538,7 @@ class App:
                 gold = compact(int(gold)) or '0'
             except ValueError:
                 pass
-            iid = self.history.insert('', 'end', values=(when[:16], minutes, refresh, sky, gold, cov, mys, fp))
+            iid = self.history.insert('', 'end', values=(when[:16], minutes, *map(grouped, (refresh, sky, gold, cov, mys, fp))))
             self.history_reasons[iid], self.history_rows[iid] = reason, row
         self.totals = e7bot.history_totals(rows)
         if rows:

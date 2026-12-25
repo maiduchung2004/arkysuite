@@ -14,6 +14,9 @@ from tkinter import messagebox, ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import numpy_threads
+
+numpy_threads.limit(1)
 import error_reports
 import hub_link
 import i18n
@@ -28,7 +31,7 @@ from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotke
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from steam_window import auto_size, needs_resize
-from numfmt import NO_DATA
+from numfmt import NO_DATA, grouped
 from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
@@ -47,8 +50,8 @@ TASKS = (('opt_sell', 'sell', None), ('opt_upgrade', 'upgrade', 'tip_opt_upgrade
          ('opt_missions', 'missions', None), ('opt_requests', 'claim_requests', None))
 TIP_WRAP = 250
 CARDS = ('sold', 'upgrades', 'fevers', 'challenges', 'missions', 'requests')
-HISTORY_COLUMNS = [('started', 'col_started', 104), ('minutes', 'col_min', 40), ('sold', 'col_sold', 40),
-                   ('upgrades', 'col_upgrades', 64), ('fevers', 'col_fevers', 48), ('outcome', 'col_outcome', 64)]
+HISTORY_COLUMNS = [('started', 'col_started', 104), ('minutes', 'col_min', 56), ('sold', 'col_sold', 68),
+                   ('upgrades', 'col_upgrades', 68), ('fevers', 'col_fevers', 56), ('outcome', 'col_outcome', 64)]
 MIN_CHECK_EVERY = 3
 
 
@@ -289,9 +292,12 @@ class App:
         self.tabs.add(tab)
         bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
+        logs_btn = self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
+        logs_btn.pack(side='right')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
+        bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
+            self.skin.px(200), e.width - logs_btn.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -785,7 +791,7 @@ class App:
         if bot and running:
             self.elapsed = bot.elapsed()
         for key in CARDS:
-            show_value(self.card_values[key], str(getattr(bot, key)) if bot else NO_DATA)
+            show_value(self.card_values[key], f'{getattr(bot, key):,}' if bot else NO_DATA)
         limit = (bot.cfg.max_minutes if bot else self.cfg.max_minutes) * 60
         self.progress['value'] = min(1.0, self.elapsed / limit) if bot and limit else 0
         if not bot:
@@ -857,8 +863,8 @@ class App:
         for row in rows[:200]:
             outcome = row.get('outcome', '')
             iid = self.history.insert('', 'end', values=(
-                row.get('started', '')[:16], row.get('minutes', ''), row.get('sold', ''), row.get('upgrades', ''),
-                row.get('fevers', ''), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
+                row.get('started', '')[:16], row.get('minutes', ''), grouped(row.get('sold', '')),
+                grouped(row.get('upgrades', '')), grouped(row.get('fevers', '')), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
 
         def total(key):

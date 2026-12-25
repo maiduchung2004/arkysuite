@@ -372,8 +372,8 @@ STRINGS = {
     'out_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'out_failed': {'en': 'Error', 'vi': 'Lỗi'},
     'hist_totals': {
-        'en': '{runs} runs · {battles} battles won',
-        'vi': 'Tổng {runs} lần chạy · thắng {battles} trận'},
+        'en': '{runs:,} runs · {battles:,} battles won',
+        'vi': 'Tổng {runs:,} lần chạy · thắng {battles:,} trận'},
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
     'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},

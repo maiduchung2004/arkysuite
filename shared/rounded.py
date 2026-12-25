@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 
 from report import mix, rgb
+from theme import PRESSED
 
 BUTTON_RADIUS, FIELD_RADIUS, BOX_RADIUS = 4, 4, 8
 BUTTON_PAD = 16, 8
@@ -101,7 +102,7 @@ class RoundButton(tk.Label):
                               ('<FocusIn>', {'_focused': True}), ('<FocusOut>', {'_focused': False})):
             self.bind(event, lambda _event, change=change: self._note(change), add='+')
         self.bind('<Configure>', self._stretched, add='+')
-        self.bind('<ButtonPress-1>', lambda _event: self.__dict__.update(_pressed=True), add='+')
+        self.bind('<ButtonPress-1>', lambda _event: self._note({'_pressed': True}), add='+')
         self.bind('<ButtonRelease-1>', self._released, add='+')
         self.bind('<space>', lambda _event: self.invoke() or 'break', add='+')
         self._paint()
@@ -122,7 +123,8 @@ class RoundButton(tk.Label):
             self._command()
 
     def _released(self, event):
-        pressed, self._pressed = self._pressed, False
+        pressed = self._pressed
+        self._note({'_pressed': False})
         if pressed and 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height():
             self.invoke()
 
@@ -145,6 +147,7 @@ class RoundButton(tk.Label):
         size = wide, self._letters.metrics('linespace') + 2 * self._pad[1]
         fill, edge, fore = look['fill'], look.get('edge'), look['fore']
         fill = (look.get('hot') or mix(fill, fore, HOVER)) if self._hot else fill
+        fill = mix(fill, fore, PRESSED) if self._hot and self._pressed else fill
         if off:
             fill, edge, fore = look['off']
         ring = (look.get('ring') or fore, *self._ring) if self._focused and not off else None

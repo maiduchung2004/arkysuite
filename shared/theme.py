@@ -13,6 +13,7 @@ BASE = {
 HOVER = {'light': 0.14, 'dark': 0.12}
 PRIMARY_HOVER = {'light': 0.18, 'dark': 0.25}
 ACCENT_HOVER = {'light': 0.08, 'dark': 0.15}
+PRESSED = 0.12
 DISABLED = 0.45
 HINT = {'light': 0.14, 'dark': 0.22}
 MENU_HOVER = {'light': 0.08, 'dark': 0.14}

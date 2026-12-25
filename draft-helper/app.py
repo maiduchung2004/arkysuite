@@ -3,7 +3,6 @@ import argparse
 import collections
 import ctypes
 import datetime
-import importlib
 import json
 import os
 import queue
@@ -19,27 +18,13 @@ import traceback
 from tkinter import messagebox, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
+import numpy_threads
 
 READ_THREADS = 4
+numpy_threads.limit(READ_THREADS)       # the data update runs in a child process and may use every thread
+import cv2
 
-
-def limit_threads(threads):
-    """Call before numpy is imported: OpenBLAS preallocates memory per thread and reads the environment only
-    then. The variables are restored so the data update can use all threads."""
-    before = os.environ.get('OPENBLAS_NUM_THREADS')
-    os.environ['OPENBLAS_NUM_THREADS'] = str(threads)
-    try:
-        importlib.import_module('numpy')
-    finally:
-        if before is None:
-            del os.environ['OPENBLAS_NUM_THREADS']
-        else:
-            os.environ['OPENBLAS_NUM_THREADS'] = before
-    cv2 = importlib.import_module('cv2')
-    cv2.setNumThreads(min(threads, cv2.getNumThreads()))
-
-
-limit_threads(READ_THREADS)
+cv2.setNumThreads(min(READ_THREADS, cv2.getNumThreads()))
 import advisor
 import art
 import doubts

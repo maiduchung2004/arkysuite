@@ -33,6 +33,17 @@ gdi32.SelectObject.argtypes = (W.HANDLE, W.HANDLE)
 gdi32.GetBitmapBits.argtypes = (W.HANDLE, W.LONG, ctypes.c_void_p)
 
 
+class ButtonFills(unittest.TestCase):
+    def test_hover_and_press_look_different_and_stay_readable(self):
+        for name, c in ui_style.PALETTES.items():
+            words = {'': (c['fg'], 4.5), 'Accent.': (c['gold_fg'], 4.5), 'Danger.': (c['accent_fg'], 4.5), 'IconOn.': (c['accent'], 3)}
+            for kind, fills in ui_style.Skin.button_fills(c).items():
+                with self.subTest(theme=name, kind=kind or 'plain'):
+                    self.assertEqual(len(set(fills)), 3)
+                    color, need = words[kind]
+                    self.assertGreaterEqual(min(contrast(color, fill) for fill in fills), need)
+
+
 def pixels(widget):
     """RGB (height, width, 3) of `widget` only. Windows paints later than Tk, especially on an idle PC:
     wait until two captures SETTLE seconds apart are equal."""

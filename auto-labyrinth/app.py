@@ -15,13 +15,16 @@ SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 if SHARED not in sys.path:
     sys.path.append(SHARED)
 
+import numpy_threads
+
+numpy_threads.limit(1)
 from adb_game import detect_emulators, enable_bluestacks_adb
 from base_frame import BASE_H, BASE_W
 from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_instance, topmost_before
-from numfmt import NO_DATA
+from numfmt import NO_DATA, grouped
 from steam_window import auto_size
 
 import error_reports
@@ -47,7 +50,7 @@ STATUS = {'idle': 'muted', 'ready': 'ok', 'running': 'ok', 'recording': 'accent'
           'stopped': 'warn', 'failed': 'bad', 'pausing': 'warn', 'paused': 'warn', 'waiting': 'warn'}
 BUSY = ('running', 'recording', 'stopping')
 HUB_PENDING = object()
-HISTORY_COLUMNS = [('started', 'col_started', 112), ('minutes', 'col_min', 44), ('battles', 'col_battles', 52),
+HISTORY_COLUMNS = [('started', 'col_started', 112), ('minutes', 'col_min', 56), ('battles', 'col_battles', 56),
                    ('morale', 'col_morale', 52), ('outcome', 'col_outcome', 70)]
 
 
@@ -254,9 +257,12 @@ class App:
         self.tabs.add(tab)
         bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
-        self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs').pack(side='right')
+        logs_btn = self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
+        logs_btn.pack(side='right')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
+        bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
+            self.skin.px(200), e.width - logs_btn.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -853,7 +859,7 @@ class App:
         if running:
             self.elapsed = bot.elapsed()
         morale = NO_DATA if bot.morale is None else str(bot.morale)
-        show_value(self.card_values['battles'], str(bot.battles))
+        show_value(self.card_values['battles'], f'{bot.battles:,}')
         show_value(self.card_values['morale'], morale)
         show_value(self.card_values['time'], duration(self.elapsed))
         if running:
@@ -863,7 +869,7 @@ class App:
             self.progress_label.config(text=(bot.result or '').split(marker)[0])
         if self.tracker:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
-            self.tr_battles.config(text=f'{t("card_battles")} {bot.battles}')
+            self.tr_battles.config(text=f'{t("card_battles")} {bot.battles:,}')
             self.tr_morale.config(text=f'{t("card_morale")} {morale}')
             self.tr_time.config(text=duration(self.elapsed))
 
@@ -977,7 +983,7 @@ class App:
         for row in rows[:200]:
             outcome = row.get('outcome', '')
             iid = self.history.insert('', 'end', values=(
-                row.get('started', '')[:16], row.get('minutes', ''), row.get('battles', ''),
+                row.get('started', '')[:16], row.get('minutes', ''), grouped(row.get('battles', '')),
                 row.get('morale', ''), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
 
