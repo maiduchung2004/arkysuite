@@ -48,6 +48,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 object Ui {
+    private var shownToast: Toast? = null
+
+    fun toast(ctx: Context, text: Int, long: Boolean = false) = toast(ctx, ctx.getString(text), long)
+
+    /** The newest message replaces the one on screen: Android would queue it, and it would come after its moment. */
+    fun toast(ctx: Context, text: CharSequence, long: Boolean = false) {
+        shownToast?.cancel()
+        shownToast = Toast.makeText(ctx.applicationContext, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).also { it.show() }
+    }
+
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun color(ctx: Context, resId: Int): Int = ContextCompat.getColor(ctx, resId)
 
@@ -590,7 +600,7 @@ object Screens {
 
     private fun zipRunAsync(a: Activity, runId: String, then: (File?) -> Unit) {
         if (!sharing.compareAndSet(false, true)) {
-            Toast.makeText(a, R.string.msg_zip_busy, Toast.LENGTH_SHORT).show()
+            Ui.toast(a, R.string.msg_zip_busy)
             return
         }
         val app = a.applicationContext
@@ -612,7 +622,7 @@ object Screens {
     fun shareRun(a: Activity, runId: String) {
         zipRunAsync(a, runId) { zip ->
             if (zip == null) {
-                Toast.makeText(a, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+                Ui.toast(a, R.string.nothing_to_share)
                 return@zipRunAsync
             }
             val send = Intent(Intent.ACTION_SEND)

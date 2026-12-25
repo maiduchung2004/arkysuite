@@ -268,7 +268,7 @@ class ReportScreenTest {
         assertTrue(github.indexOf("error != null ->") in 0 until github.indexOf("closed(a) -> {}"),
             "the error must be shown before a closed screen ends the route")
         val show = report.substringAfter("private fun openIssueWith(").substringBefore("fun openIssue(")
-        assertTrue("if (closed(a))" in show && "Toast.makeText(a.applicationContext, message" in show)
+        assertTrue("if (closed(a))" in show && "Ui.toast(a.applicationContext, message" in show)
     }
 
     @Test

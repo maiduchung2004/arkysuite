@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
@@ -66,7 +65,7 @@ object BugReport {
                 if (closed(a)) return@runOnUiThread
                 if (name != null) attachHint(a, name)
                 else {
-                    Toast.makeText(a, R.string.msg_save_failed, Toast.LENGTH_LONG).show()
+                    Ui.toast(a, R.string.msg_save_failed, long = true)
                     openIssue(a)
                 }
             }
@@ -78,7 +77,7 @@ object BugReport {
 
     private fun openIssueWith(a: Activity, title: Int?, message: String) {
         if (closed(a)) {
-            Toast.makeText(a.applicationContext, message, Toast.LENGTH_LONG).show()
+            Ui.toast(a.applicationContext, message, long = true)
             return
         }
         AlertDialog.Builder(a)

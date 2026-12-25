@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Toast
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
 import io.github.maiduchung2004.arkysuite.core.bot.RunResult
@@ -383,7 +382,7 @@ class DraftSession(
     }
 
     override fun onOpen() {
-        if (watch == null) Toast.makeText(panel?.context ?: return, R.string.draft_loading, Toast.LENGTH_SHORT).show()
+        if (watch == null) Ui.toast(panel?.context ?: return, R.string.draft_loading)
         act { openCard() }
     }
 

@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.withTranslation
 import androidx.core.view.isGone
@@ -115,7 +114,7 @@ internal fun MainActivity.confirmClearHistory(tool: Tool, onCleared: () -> Unit)
         .setMessage(R.string.msg_clear_history)
         .setPositiveButton(R.string.btn_delete) { _, _ ->
             RunFiles.clearHistory(this, tool)
-            Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, R.string.history_cleared)
             onCleared()
         }
         .setNegativeButton(R.string.btn_cancel, null)
@@ -129,7 +128,7 @@ internal fun MainActivity.confirmDeleteDiagnostics(onDeleted: () -> Unit) {
         .setPositiveButton(R.string.btn_delete) { _, _ ->
             RunFiles.deleteDiagnostics(this)
             BugReport.deleteSavedCopies(this)
-            Toast.makeText(this, R.string.diag_deleted, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, R.string.diag_deleted)
             onDeleted()
         }
         .setNegativeButton(R.string.btn_cancel, null)
