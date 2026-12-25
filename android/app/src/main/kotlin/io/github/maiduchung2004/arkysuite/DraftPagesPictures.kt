@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import com.google.android.material.button.MaterialButton
@@ -144,7 +143,7 @@ internal fun downloadHeroPictures(a: Activity) {
 private fun checkHeroPictures(a: Activity) = DraftPictureStore.checkAgain(a) { stock ->
     val missing = stock.total - stock.present.size
     val answer = if (missing == 0) a.getString(R.string.draft_pics_checked, stock.total) else a.getString(R.string.draft_pics_checked_missing, missing)
-    Toast.makeText(a, answer, Toast.LENGTH_SHORT).show()
+    Ui.toast(a, answer)
 }
 
 internal fun askForHeroPictures(a: Activity) {

@@ -10,6 +10,7 @@ import android.content.Intent
 import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -46,7 +47,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -134,7 +134,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var noticeStrip: NoticeStrip
     private lateinit var contentScroll: ScrollView
     private lateinit var contentCol: LinearLayout
-    private val tabViews = mutableMapOf<Tab, Pair<View, TextView>>()
+    private class TabButton(val indicator: View, val icon: ImageView, val label: TextView)
+    private val tabViews = mutableMapOf<Tab, TabButton>()
 
     private var topAppView: TextView? = null
     private lateinit var toolTitle: TextView
@@ -162,16 +163,16 @@ class MainActivity : AppCompatActivity() {
         val data = res.data
         if (res.resultCode == Activity.RESULT_OK && data != null) {
             if (OverlayService.closing) {
-                Toast.makeText(this, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+                Ui.toast(this, R.string.overlay_closing)
                 return@registerForActivityResult
             }
             if (!Perms.overlay(this)) {
                 if (currentTab == Tab.SHOP) renderPermissions()
-                Toast.makeText(this, R.string.err_overlay_permission, Toast.LENGTH_LONG).show()
+                Ui.toast(this, R.string.err_overlay_permission, long = true)
                 return@registerForActivityResult
             }
             if (!ToolRules.mayRun(Prefs.tool(this).needsAccessibility, TapService.connected(connection))) {
-                Toast.makeText(this, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+                Ui.toast(this, R.string.msg_a11y_interrupted, long = true)
                 return@registerForActivityResult
             }
             val reqId = OverlayService.nextStartRequest()
@@ -187,10 +188,10 @@ class MainActivity : AppCompatActivity() {
                 ContextCompat.startForegroundService(this, i)
             } catch (_: Exception) {
                 pendingStartRequest = 0L
-                Toast.makeText(this, R.string.err_overlay_open, Toast.LENGTH_LONG).show()
+                Ui.toast(this, R.string.err_overlay_open, long = true)
             }
         } else {
-            Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_LONG).show()
+            Ui.toast(this, R.string.capture_denied, long = true)
         }
     }
 
@@ -283,7 +284,7 @@ class MainActivity : AppCompatActivity() {
         if (!BuildConfig.DEBUG) return
         val pkg = i?.getStringExtra(EXTRA_TEST_PACKAGE) ?: return
         Prefs.addDebugTestPackage(this, pkg)
-        Toast.makeText(this, "debug: allowed $pkg", Toast.LENGTH_SHORT).show()
+        Ui.toast(this, "debug: allowed $pkg")
     }
 
     override fun onResume() {
@@ -434,6 +435,8 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_bar))
         }
         Ui.padForInsets(bottomBar, bars, left = true, right = true, bottom = true)
+        // Beside the label when the phone is held sideways, so the bar stays low.
+        val sideways = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         listOf(
             Tab.SHOP to getString(R.string.tab_shop),
             Tab.LOG to getString(R.string.tab_log),
@@ -457,15 +460,25 @@ class MainActivity : AppCompatActivity() {
             val indicator = View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 36f), Ui.dp(this@MainActivity, 3f))
             }
+            val icon = ImageView(this).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             val tv = TextView(this).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 gravity = Gravity.CENTER
-                setPadding(0, Ui.dp(this@MainActivity, 8f), 0, Ui.dp(this@MainActivity, 12f))
             }
+            val content = LinearLayout(this).apply {
+                orientation = if (sideways) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, Ui.dp(this@MainActivity, 4f), 0, Ui.dp(this@MainActivity, 8f))
+            }
+            content.addView(icon, LinearLayout.LayoutParams(Ui.dp(this, 24f), Ui.dp(this, 24f)))
+            content.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (sideways) marginStart = Ui.dp(this@MainActivity, 8f) else topMargin = Ui.dp(this@MainActivity, 4f)
+            })
             wrap.addView(indicator)
-            wrap.addView(tv, Ui.matchWrap())
-            tabViews[tab] = indicator to tv
+            wrap.addView(content, Ui.matchWrap())
+            tabViews[tab] = TabButton(indicator, icon, tv)
             bottomBar.addView(wrap, Ui.weight())
         }
         root.addView(bottomBar, Ui.matchWrap())
@@ -622,7 +635,7 @@ class MainActivity : AppCompatActivity() {
             else -> null
         }
         if (refusal != null) {
-            Toast.makeText(this, refusal, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, refusal)
             return
         }
         Prefs.setTool(this, tool)
@@ -637,14 +650,14 @@ class MainActivity : AppCompatActivity() {
         toolTitle.setText(tool.nameRes)
         if (drawer.isDrawerVisible(GravityCompat.START)) renderDrawer()
         closeDrawerOnBack.isEnabled = drawer.isDrawerOpen(GravityCompat.START)
-        tabViews[Tab.SHOP]?.second?.setText(when (tool) {
+        tabViews[Tab.SHOP]?.label?.setText(when (tool) {
             Tool.IDLE_FORGE -> R.string.tab_forge
             Tool.REPEAT_BATTLE -> R.string.tab_battle
             Tool.LABYRINTH -> R.string.tab_laby
             Tool.DRAFT_HELPER -> R.string.draft_tab_draft
             Tool.SECRET_SHOP -> R.string.tab_shop
         })
-        tabViews[Tab.HISTORY]?.second?.setText(if (tool == Tool.DRAFT_HELPER) R.string.draft_tab_heroes else R.string.tab_history)
+        tabViews[Tab.HISTORY]?.label?.setText(if (tool == Tool.DRAFT_HELPER) R.string.draft_tab_heroes else R.string.tab_history)
         val s = Prefs.load(this)
         soundBtn.setImageResource(if (s.soundEnabled) R.drawable.ic_sound_on else R.drawable.ic_sound_off)
         ViewCompat.setStateDescription(soundBtn, getString(if (s.soundEnabled) R.string.state_on else R.string.state_off))
@@ -657,17 +670,36 @@ class MainActivity : AppCompatActivity() {
             updateBanner.visibility = View.GONE
         }
         noticeStrip.render()
+        updateBottomBar()
     }
 
     private fun updateBottomBar() {
         val activeColor = Ui.color(this, R.color.arky_primary)
         val idleColor = Ui.color(this, R.color.arky_muted)
-        for ((tab, pair) in tabViews) {
+        val tool = Prefs.tool(this)
+        for ((tab, button) in tabViews) {
             val active = tab == currentTab
-            pair.first.setBackgroundColor(if (active) activeColor else 0x00000000)
-            pair.second.setTextColor(if (active) activeColor else idleColor)
-            pair.second.typeface = if (active) Ui.medium else Typeface.DEFAULT
-            (pair.first.parent as? View)?.isSelected = active
+            button.indicator.setBackgroundColor(if (active) activeColor else 0x00000000)
+            button.icon.setImageResource(tabIcon(tab, tool, active))
+            button.icon.setColorFilter(if (active) activeColor else idleColor)
+            button.label.setTextColor(if (active) activeColor else idleColor)
+            button.label.typeface = if (active) Ui.medium else Typeface.DEFAULT
+            (button.indicator.parent as? View)?.isSelected = active
+        }
+    }
+
+    // The chosen tab has the filled drawing. The first tab of a tool other than Secret Shop has the tool's own icon.
+    private fun tabIcon(tab: Tab, tool: Tool, active: Boolean): Int = when (tab) {
+        Tab.SHOP -> when {
+            tool != Tool.SECRET_SHOP -> tool.iconRes
+            active -> R.drawable.ic_tab_cart_on
+            else -> R.drawable.ic_tab_cart
+        }
+        Tab.LOG -> if (active) R.drawable.ic_tab_log_on else R.drawable.ic_tab_log
+        Tab.HISTORY -> when {
+            tool != Tool.DRAFT_HELPER -> R.drawable.ic_tab_history
+            active -> R.drawable.ic_tab_heroes_on
+            else -> R.drawable.ic_tab_heroes
         }
     }
 
@@ -675,7 +707,7 @@ class MainActivity : AppCompatActivity() {
         val next = !Prefs.load(this).soundEnabled
         Prefs.setSoundEnabled(this, next)
         refreshTopBar()
-        Toast.makeText(this, if (next) R.string.btn_sound_on else R.string.btn_sound_off, Toast.LENGTH_SHORT).show()
+        Ui.toast(this, if (next) R.string.btn_sound_on else R.string.btn_sound_off)
         if (next) SoundAlert.play(this, false)
     }
 
@@ -822,7 +854,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkUpdates(manual: Boolean) {
-        if (manual) Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show()
+        if (manual) Ui.toast(this, R.string.update_checking)
         UpdateChecker.checkAsync(this, manual) { res ->
             if (isFinishing || isDestroyed) return@checkAsync
             refreshTopBar()
@@ -831,9 +863,8 @@ class MainActivity : AppCompatActivity() {
                 res.outcome == UpdateChecker.Outcome.ERROR -> offerDownloadPage(R.string.update_failed)
                 res.outcome == UpdateChecker.Outcome.NO_APK -> offerDownloadPage(R.string.update_unknown)
                 UpdateChecker.isNewer(res.tag) ->
-                    Toast.makeText(this, getString(R.string.update_available, res.tag), Toast.LENGTH_LONG).show()
-                else -> Toast.makeText(this, getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
-                    Toast.LENGTH_SHORT).show()
+                    Ui.toast(this, getString(R.string.update_available, res.tag), long = true)
+                else -> Ui.toast(this, getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME))
             }
         }
     }
@@ -1563,7 +1594,7 @@ class MainActivity : AppCompatActivity() {
         val bad = flushSettings(showErrors = true)
         if (bad != null) {
             focusField(bad)
-            Toast.makeText(this, R.string.err_field_focus, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, R.string.err_field_focus)
             return
         }
         if (!checkPermissions()) return
@@ -1598,17 +1629,17 @@ class MainActivity : AppCompatActivity() {
         val actions = Ui.row(this)
         actions.addView(Ui.button(this, getString(R.string.btn_copy_log), outlined = true) {
             if (logLines.isEmpty()) {
-                Toast.makeText(this, R.string.log_empty, Toast.LENGTH_SHORT).show()
+                Ui.toast(this, R.string.log_empty)
             } else {
                 val cm = getSystemService(ClipboardManager::class.java)
                 cm.setPrimaryClip(ClipData.newPlainText("Arkysuite log", logLines.joinToString("\n")))
-                Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
+                Ui.toast(this, R.string.log_copied)
             }
         }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
         actions.addView(Ui.button(this, getString(if (runId != null) R.string.btn_share_run else R.string.btn_share_diag),
             outlined = true) {
             val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
-            if (id == null) Toast.makeText(this, R.string.nothing_to_share, Toast.LENGTH_SHORT).show()
+            if (id == null) Ui.toast(this, R.string.nothing_to_share)
             else Screens.shareRun(this, id)
         }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
@@ -1638,8 +1669,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRunLog(runId: String?) {
         if (!RunFiles.hasLog(this, runId)) {
-            Toast.makeText(this, getString(R.string.log_run_deleted,
-                RunFiles.LOG_KEEP_RUNS.toString()), Toast.LENGTH_LONG).show()
+            Ui.toast(this, getString(R.string.log_run_deleted,
+                RunFiles.LOG_KEEP_RUNS.toString()), long = true)
             return
         }
         shownRunId = RunLogs.shownRun(runId, RunFiles.latestRunId(this, Prefs.tool(this)))
@@ -2013,7 +2044,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkPermissions(): Boolean {
         if (OverlayService.closing) {
-            Toast.makeText(this, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, R.string.overlay_closing)
             return false
         }
         if (Perms.ready(this)) return true
@@ -2026,7 +2057,7 @@ class MainActivity : AppCompatActivity() {
         pendingStartRequest = 0L
         if (isFinishing || isDestroyed) return
         if (outcome == OverlayStartOutcome.OPENED && OverlayService.panelAttached && !OverlayService.closing) {
-            Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_LONG).show()
+            Ui.toast(this, R.string.overlay_running, long = true)
             showGame()
         } else if (currentTab == Tab.SHOP) {
             renderPermissions()
@@ -2038,7 +2069,7 @@ class MainActivity : AppCompatActivity() {
         if (!checkPermissions()) return
         if (confirmUnlimited) Prefs.setNoLimitConfirmed(this, true)
         if (OverlayService.panelAttached) {
-            Toast.makeText(this, R.string.overlay_running, Toast.LENGTH_SHORT).show()
+            Ui.toast(this, R.string.overlay_running)
             showGame()
             return
         }

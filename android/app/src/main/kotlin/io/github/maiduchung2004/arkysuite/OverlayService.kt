@@ -30,7 +30,6 @@ import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -231,7 +230,7 @@ class OverlayService : Service(), PanelView.Listener {
                 startInForeground()
                 val reqId = intent.getLongExtra(EXTRA_START_REQUEST, 0L)
                 if (shuttingDown) {
-                    Toast.makeText(ui, R.string.overlay_closing, Toast.LENGTH_SHORT).show()
+                    Ui.toast(ui, R.string.overlay_closing)
                     startTracker.report(reqId, OverlayStartOutcome.FAILED)
                     return START_NOT_STICKY
                 }
@@ -242,12 +241,12 @@ class OverlayService : Service(), PanelView.Listener {
                 pendingStartReqId = reqId
                 connectionId = intent.getLongExtra(EXTRA_CONNECTION, 0L)
                 if (!mayRun()) {
-                    Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+                    Ui.toast(ui, R.string.msg_a11y_interrupted, long = true)
                     finishService()
                     return START_NOT_STICKY
                 }
                 if (!Settings.canDrawOverlays(this)) {
-                    Toast.makeText(ui, R.string.err_overlay_permission, Toast.LENGTH_LONG).show()
+                    Ui.toast(ui, R.string.err_overlay_permission, long = true)
                     finishService()
                     return START_NOT_STICKY
                 }
@@ -259,7 +258,7 @@ class OverlayService : Service(), PanelView.Listener {
                     null
                 }
                 if (p == null) {
-                    Toast.makeText(ui, R.string.capture_denied, Toast.LENGTH_LONG).show()
+                    Ui.toast(ui, R.string.capture_denied, long = true)
                     finishService()
                     return START_NOT_STICKY
                 }
@@ -1245,7 +1244,7 @@ class OverlayService : Service(), PanelView.Listener {
                 val message = Strings.stop(ui, reason, end.args)
                 if (externalReason == StopReason.A11Y_DISCONNECTED) {
                     val brief = if (reason == StopReason.A11Y_DISCONNECTED) ui.getString(R.string.msg_a11y_interrupted) else message
-                    Toast.makeText(ui, brief, Toast.LENGTH_LONG).show()
+                    Ui.toast(ui, brief, long = true)
                 }
                 postResult(true, message)
                 if (Prefs.load(this).soundEnabled) SoundAlert.play(this, true)
@@ -1427,9 +1426,9 @@ class OverlayService : Service(), PanelView.Listener {
         externalReason = reason
         stopSessionNow()
         if (reason == StopReason.A11Y_DISCONNECTED) {
-            if (sessionThread == null) Toast.makeText(ui, R.string.msg_a11y_interrupted, Toast.LENGTH_LONG).show()
+            if (sessionThread == null) Ui.toast(ui, R.string.msg_a11y_interrupted, long = true)
         } else if (userMessage != null) {
-            Toast.makeText(ui, ui.getString(R.string.app_name) + ": " + userMessage, Toast.LENGTH_LONG).show()
+            Ui.toast(ui, ui.getString(R.string.app_name) + ": " + userMessage, long = true)
         }
         val t = sessionThread
         if (t == null && Looper.myLooper() == Looper.getMainLooper()) {

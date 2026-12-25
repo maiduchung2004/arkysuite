@@ -10,7 +10,6 @@ import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -82,14 +81,14 @@ class DraftPages(
 
     fun start() {
         when (DraftStart.check(a, otherToolRuns())) {
-            DraftStartAnswer.OTHER_TOOL_RUNS -> toast(a.getString(R.string.msg_tool_busy))
+            DraftStartAnswer.OTHER_TOOL_RUNS -> Ui.toast(a, R.string.msg_tool_busy)
             DraftStartAnswer.ONBOARDING -> a.startActivity(Intent(a, OnboardingActivity::class.java))
             DraftStartAnswer.CHECKING_PICTURES -> {
                 startAfterCheck = true
-                toast(a.getString(R.string.draft_loading))
+                Ui.toast(a, R.string.draft_loading)
                 DraftPictureStore.check(a)
             }
-            DraftStartAnswer.DOWNLOADING_PICTURES -> HeroPictureCard.of(DraftPictureStore.work).progress?.let { toast(heroPictureText(a, it)) }
+            DraftStartAnswer.DOWNLOADING_PICTURES -> HeroPictureCard.of(DraftPictureStore.work).progress?.let { Ui.toast(a, heroPictureText(a, it)) }
             DraftStartAnswer.PICTURES_LIMITED -> explain(R.string.draft_pics_limited)
             DraftStartAnswer.PICTURES_GONE -> explain(R.string.draft_pics_gone)
             DraftStartAnswer.ASK_FOR_PICTURES -> askForHeroPictures(a)
@@ -102,8 +101,6 @@ class DraftPages(
         startAfterCheck = false
         start()
     }
-
-    private fun toast(text: String) = Toast.makeText(a, text, Toast.LENGTH_SHORT).show()
 
     private fun explain(textRes: Int) {
         AlertDialog.Builder(a).setMessage(textRes).setPositiveButton(R.string.btn_ok, null).show()
@@ -261,7 +258,7 @@ class DraftPages(
 private fun updateMatchData(a: AppCompatActivity) = DraftData.update(a) { end, pictures ->
     val missing = pictures?.takeIf { end == MatchDataEnd.UPDATED && it.present.isNotEmpty() && !it.canStart }?.toDownload?.size
     val answer = if (missing == null) matchDataText(a, end) else a.getString(R.string.draft_data_updated_pics, missing)
-    if (!end.isProblem) Toast.makeText(a, answer, Toast.LENGTH_LONG).show()
+    if (!end.isProblem) Ui.toast(a, answer, long = true)
 }
 
 private fun matchDataText(a: AppCompatActivity, end: MatchDataEnd): String = a.getString(

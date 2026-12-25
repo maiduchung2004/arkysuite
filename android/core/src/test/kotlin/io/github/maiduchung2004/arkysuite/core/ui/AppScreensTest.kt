@@ -23,6 +23,13 @@ class AppScreensTest {
     private fun source(name: String) = File(src, name).readText()
 
     @Test
+    fun shortMessagesNeverQueue() {
+        val makers = src.listFiles { file -> file.extension == "kt" }!!.filter { "Toast.makeText(" in it.readText() }
+        assertEquals(listOf("Ui.kt"), makers.map { it.name })
+        assertTrue("shownToast?.cancel()\n        shownToast = Toast.makeText(" in source("Ui.kt"))
+    }
+
+    @Test
     fun aboutSectionIsGone() {
         for (folder in langs) {
             val s = strings(folder)
