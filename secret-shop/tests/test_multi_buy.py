@@ -1,6 +1,3 @@
-"""Nhiều món mục tiêu trên cùng một màn hình (lỗi 14/11: có cả Covenant và Friendship Points thì chỉ mua Covenant).
-Khung hình ghép từ ảnh thật: Covenant dòng 1 + Friendship Points dòng 2. Ngay sau khi mua Covenant, nút Buy của
-Friendship có thể tạm trông như đã bán (mờ) hoặc bị thông báo che: tool vẫn phải mua Friendship."""
 import os
 import sys
 import threading
@@ -27,8 +24,8 @@ def put(dst, row, src):
 
 
 def run(transient=None, fp_sold=False, transient_secs=0.4):
-    """transient: None / 'dim' (nút Buy của Friendship trông như đã bán) / 'cover' (thông báo che dòng Friendship)
-    trong `transient_secs` giây ngay sau khi mua Covenant. Trả về (các món đã mua, thời gian quét)."""
+    """transient: None / 'dim' (Friendship Buy looks sold) / 'cover' (row covered), for `transient_secs` after buying
+    Covenant. Returns (items bought, scan time)."""
     state = {'cov': True, 'fp': not fp_sold, 'bought_at': None}
 
     def frame():
@@ -50,7 +47,7 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
     bot.limits, bot.stats = e7bot.Limits(), e7bot.Stats()
     bot.stats.gold = 10 ** 9
     bot.targets = ['covenant', 'mystic', 'friendship']
-    bot._stop, bot._log, bot._logfile = threading.Event(), (lambda *a: None), None
+    bot._stop = threading.Event()
     bot.baseline = lambda which, img=None: 10 ** 9
     bot.grab = lambda timeout=15.0: (time.sleep(0.017), frame())[1]
     bot.save_debug = lambda img, tag: 'x.png'

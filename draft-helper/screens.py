@@ -1,4 +1,3 @@
-"""Đọc màn VS, cửa sổ chọn pre-ban và bảng draft còn trống từ ảnh của DraftVision.canon: nhãn First Pick, hạng đối thủ."""
 import os
 
 import cv2
@@ -44,7 +43,7 @@ NOTHING = {'screen': None, 'first_pick': None, 'rank': None}
 
 
 class Frame:
-    """Đổi toạ độ khung 2000x1070 (neo 'l' mép trái, 'c' giữa, 'r' mép phải) sang điểm ảnh của một ảnh."""
+    """Maps 2000x1070 frame coordinates (anchor 'l' left edge, 'c' centre, 'r' right edge) to image pixels."""
 
     def __init__(self, img):
         self.h, self.w = img.shape[:2]
@@ -61,14 +60,12 @@ class Frame:
                 slice(round(self.x(x0, anchor)), round(self.x(x1, anchor))))
 
     def centred_and_edge(self, x, y, edge):
-        """Hai chỗ có thể của một điểm: cả màn neo giữa, hoặc neo mép `edge`. Cửa sổ 16:9 thì trùng nhau."""
+        """Two possible places of a point: whole screen centred, or anchored to `edge`. Equal on a 16:9 window."""
         spare = (REF_W - REF_H * 16 / 9) / 2
         return [(self.x(x, 'c'), y * self.scale), (self.x(x - spare if edge == 'l' else x + spare, edge), y * self.scale)]
 
 
 class Steady:
-    """Một giá trị chỉ được nhận sau EQUAL_READS lần đọc liền nhau giống nhau. Lần đọc không chắc (None) không xoá giá trị đã nhận."""
-
     def __init__(self):
         self.value, self._last, self._run = None, None, 0
 
@@ -80,16 +77,13 @@ class Steady:
 
 
 class Lobby:
-    """Trận sắp draft: từ màn VS tới trước khi bàn draft có tướng. screen: màn thấy gần nhất; first_pick, rank: điều đã đọc chắc."""
-
     def __init__(self, t, screen):
         self.last, self.screen = t, screen
         self.first_pick = self.rank = None
 
 
 class LobbyWatch:
-    """feed(t, seen) sau mỗi lần đọc; seen: ScreenReader.read, hoặc NOTHING khi không có ảnh. lobby: trận sắp draft đang nhớ; quên sau
-    LOBBY_KEPT giây không thấy lại màn nào của nó, và khi có màn VS của trận khác (đã qua màn khác, hoặc mất màn VS quá VS_AWAY_MAX giây)."""
+    """seen: result of ScreenReader.read, or NOTHING when there is no picture."""
 
     def __init__(self):
         self.lobby = None
@@ -111,7 +105,6 @@ class LobbyWatch:
             lobby.first_pick, lobby.rank = self._first.value, self._rank.value
 
     def started(self, draft):
-        """Draft vừa bắt đầu: nhận điều đã đọc ở trận sắp draft; không có trận nào như vậy thì đọc hạng lại từ đầu."""
         if self.lobby:
             draft.label_first, draft.rank = self.lobby.first_pick, self.lobby.rank
         else:
@@ -119,7 +112,6 @@ class LobbyWatch:
         self.lobby = None
 
     def follow(self, draft):
-        """Đọc hạng tiếp trong lúc draft."""
         if self.lobby is None and self._rank.value:
             draft.rank = self._rank.value
 
@@ -130,8 +122,8 @@ class ScreenReader:
                           for name in TEMPLATES}
 
     def read(self, canon, stage):
-        """stage: DraftVision.label(canon)[0]. Trả về dict: screen 'vs' | 'preban' | 'empty_board' | None; first_pick 'me' | 'opp' |
-        None (không thấy nhãn); rank của đối thủ, một tên trong RANKS hoặc None (không chắc)."""
+        """stage: DraftVision.label(canon)[0]. Returns screen 'vs' | 'preban' | 'empty_board' | None, first_pick
+        'me' | 'opp' | None, and the opponent rank (a name in RANKS, or None if unsure)."""
         out = dict(NOTHING)
         if stage in (None, 'ready') and self._is_preban(canon):
             out.update(screen='preban', first_pick=self._preban_first_pick(canon))
@@ -144,7 +136,6 @@ class ScreenReader:
         return out
 
     def header_rank(self, canon, side='opp'):
-        """Hạng cạnh tên ở đầu bảng draft; None nếu không khớp trọn chữ với một mẫu."""
         frame = Frame(canon)
         x, anchor = HEADER_RANK[side]
         towards_name = 0.5 if side == 'me' else -0.5
@@ -157,7 +148,6 @@ class ScreenReader:
         return self._match(canon[..., 2], 'vs_logo', [(frame.x(x, 'c'), y * frame.scale)], WIDE_SLACK)[0]
 
     def preban_title_box(self, canon):
-        """(hàng, cột) của dòng "Select Pre-Ban Hero" trên canon; None nếu không thấy."""
         score, at = self._match(canon, 'preban_title', Frame(canon).centred_and_edge(*PREBAN_TITLE), SLACK)
         if score < PREBAN_TEXT_MIN:
             return None
@@ -165,7 +155,7 @@ class ScreenReader:
         return slice(at[1], at[1] + h), slice(at[0], at[0] + w)
 
     def _match(self, plane, name, centres, slack):
-        """(điểm, góc trên trái) của mẫu khớp nhất quanh các tâm; plane: ảnh BGR hoặc một kênh."""
+        """Returns (score, top-left) of the best match near the centres; plane: BGR image or single channel."""
         template = self.templates[name]
         h, w = template.shape
         best = 0.0, None
@@ -215,7 +205,7 @@ class ScreenReader:
         return self._rank(canon, lambda width: Frame(canon).centred_and_edge(*VS_RANK), rightwards=True, leftwards=True)
 
     def _rank(self, canon, centres_of, rightwards, leftwards):
-        """rightwards / leftwards: phía phải kiểm tra không còn chữ nào nối với mẫu (tên dài hơn, số thứ hạng)."""
+        """rightwards / leftwards: sides to check that no more text joins the template (longer name, rank number)."""
         for rank in RANKS:
             name = 'rank_' + rank
             template = self.templates[name]
@@ -236,7 +226,6 @@ class ScreenReader:
 
     @staticmethod
     def _text_width(text, label_w):
-        """Bề rộng chữ bắt đầu ở mép trái của `text`, tới khoảng trống đầu tiên rộng hơn một dấu cách."""
         columns = text.max(axis=0).astype(np.float32) - np.median(text)
         peak = np.percentile(columns[:label_w], 95)
         if peak < RANK_CONTRAST_MIN:

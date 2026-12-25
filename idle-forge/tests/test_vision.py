@@ -1,14 +1,5 @@
-"""Nhận diện của Idle Forge (forge.Vision), không đụng tới game.
-
-Phần 1 luôn chạy (kể cả máy không có calib/): ảnh mẫu đã commit, khung hình tổng hợp dựng từ ảnh mẫu, vùng cấm bấm,
-bảng chữ i18n của engine. Phần 2 chạy trên ảnh thật trong calib/ (calib/regressions: bản ghi rec_a + ảnh người dùng
-nhóm 'user'; Challenge nhóm 'challenge_1280' và Mission trên bản ghi rec_b, chụp 1280x720 rồi thu về khung chuẩn; ảnh
-gốc nhiều cỡ trong calib/epic_seven_1.0.1053); ảnh nào không có thì bỏ qua phần đó (báo SKIP, vẫn tính là đạt). Ảnh đã
-lưu ở khung chuẩn cũ (rec_a, nhóm 'user', request *_base: *_966x543) được thu về khung chuẩn trước khi đọc (thu nhỏ lần
-hai).
-
-python tests/test_vision.py
-"""
+"""A missing calib/ image is reported as SKIP and still passes. Images saved at the old 966x543 base (rec_a,
+'user', request *_base) are downscaled a second time to the base frame."""
 from __future__ import annotations
 
 import os
@@ -385,7 +376,6 @@ else:
 
 
 def calib_1280(name):
-    """Ảnh calib/regressions/<name>_1280x720.png thu về khung chuẩn, hoặc None nếu không có."""
     path = os.path.join(c.CALIB, c.REG, name + '_1280x720.png')
     if not os.path.exists(path) or os.environ.get('IF_TEST_NO_CALIB'):
         return None
@@ -547,7 +537,6 @@ BS13_BOUGHT = {'upgrade_bought_flash': (326, 495, 664, 832), 'upgrade_bought_toa
 
 
 def bs13_frame(name, size):
-    """Ảnh calib/epic_seven_1.0.1053/<name>_<size>.png co giãn về khung chuẩn như AdbGame.capture, hoặc None."""
     path = os.path.join(BS13, f'{name}_{size}.png')
     if not os.path.exists(path):
         return None
@@ -557,7 +546,6 @@ def bs13_frame(name, size):
 
 
 def main_taps(img):
-    """Các cờ dẫn tới một cú bấm trên màn Rèn (phải False trừ khi ghi khác)."""
     return {'fever_ready': v.fever_ready(img), 'mission_claimable': v.mission_claimable(img),
             'request_dot': v.request_dot(img), 'storage_full': v.storage_full(img), 'upgrade_badge': v.upgrade_badge(img)}
 
@@ -666,7 +654,6 @@ else:
 
 
 def base_center(rel):
-    """Ảnh calib thu về khung chuẩn như build_assets (dải đen 4:3 / 16:10 bỏ đi); rộng hơn 16:9: khung BASE_W ở giữa."""
     img = build_assets.keep_aspect(rel)
     x = (img.shape[1] - forge.BASE_W) // 2
     return img[:, x:x + forge.BASE_W]
@@ -727,7 +714,6 @@ PANEL_GLOBALS = ('PRICE_ROW_REGION', 'UPGRADE_PANEL_X', 'UPGRADE_PANEL_INNER_X')
 
 
 def panel_reads(img):
-    """(upgrades_left, hoành độ các mũi tên giá) của ảnh đã thu về cao BASE_H; khung rộng: hằng số dời như trên."""
     saved = {k: getattr(forge, k) for k in PANEL_GLOBALS}
     w = img.shape[1]
     try:
@@ -743,7 +729,6 @@ def panel_reads(img):
 
 
 def kind_files(folder, kind):
-    """{cỡ: đường dẫn tương đối} của <kind>_<cỡ>.png trong calib/<folder>."""
     root = os.path.join(c.CALIB, folder)
     return {f[len(kind) + 1:-4]: f'{folder}/{f}' for f in sorted(os.listdir(root))
             if f.endswith('.png') and f.rsplit('_', 1)[0] == kind}

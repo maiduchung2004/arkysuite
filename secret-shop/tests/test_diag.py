@@ -1,8 +1,7 @@
-"""Chẩn đoán: lưu khung hình khi có lỗi (luôn), quanh mỗi lần mua / refresh (luôn từ 09/12; bài thử tắt được), chỉ giữ 5 lần chạy gần nhất,
-và nút Tạo file của cửa sổ Báo lỗi nén đủ thứ cần thiết vào một file zip. Không đụng tới game thật."""
 import glob
 import json
 import os
+import shutil
 import sys
 import zipfile
 
@@ -22,10 +21,13 @@ def run_bot(diagnostics):
     return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
 
 
+def read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
 def banner_case(covered, unread, stop_at=None):
-    """read_steady(0) trên ảnh shop thật, đồng hồ giả: `covered` lần đọc đầu không thấy icon vàng / Skystone (banner che
-    thanh trên), `unread` lần đọc đầu không ra số (mỗi lần tốn 1,5 s). `stop_at`: bấm Dừng khi đồng hồ giả tới giây đó.
-    Trả về (số đọc được / None / 'stopped', số dòng cảnh báo wait_banner, số giây giả đã trôi, bot)."""
+    """Returns (number read / None / 'stopped', wait_banner warning lines, fake seconds elapsed, bot)."""
     from unittest import mock
     logs = []
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
@@ -73,13 +75,19 @@ def main():
     results.append(('log ghi trạng thái chẩn đoán + nơi lưu ảnh lỗi', 'diagnostics=True' in text
                     and 'frames before the error' in text, ''))
 
+    shutil.rmtree(os.path.join(logs, 'diag'))
     for i in range(7):
-        os.makedirs(os.path.join(logs, 'diag', f'run_2026010{i}_000000'), exist_ok=True)
+        failed = os.path.join(logs, 'diag', f'run_2025010{i}_000000')
+        os.makedirs(failed)
+        open(os.path.join(failed, '0001_000000_error_-0.50s.jpg'), 'w').close()
+        good = os.path.join(logs, 'diag', f'run_2026010{i}_000000')
+        os.makedirs(good)
+        open(os.path.join(good, '0001_000000_connection_error.jpg'), 'w').close()
     bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
-    bot._open_logfile()
-    bot._logfile.close()
+    bot.prune_pictures()
     kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*')))
-    results.append(('mở lần chạy mới -> chỉ giữ 4 thư mục ảnh cũ gần nhất (+ lần này = 5)', len(kept) == 4, kept))
+    results.append(('mở lần chạy mới -> giữ 4 lần lỗi và 4 lần tốt gần nhất, đếm riêng (+ lần này = 5)',
+                    kept == [f'run_{year}010{i}_000000' for year in (2025, 2026) for i in range(3, 7)], kept))
 
     results.append(('ảnh lúc lỗi phủ ít nhất 12 giây trước lỗi',
                     e7bot.RECENT_FRAMES * e7bot.RECENT_EVERY >= e7bot.SERVER_TIMEOUT, ''))
@@ -168,23 +176,17 @@ def main():
     bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True},
                         log=lambda msg, level='info': raw_logs.append(msg), diagnostics=True)
     saved = bot.save_debug(np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8), 'unknown')
-    results.append(('save_debug ghi dòng [diag] và lưu ảnh *_raw.png khi cỡ gốc khác base',
-                    os.path.isfile(saved[:-4] + '_raw.png')
-                    and any('[diag] unknown frame=960x540 raw=1920x1080 shop=' in m for m in raw_logs),
-                    str(raw_logs[-1:])))
+    results.append(('save_debug ghi dòng [diag] chỉ vào file và lưu ảnh *_raw.png khi cỡ gốc khác base',
+                    os.path.isfile(saved[:-4] + '_raw.png') and not raw_logs
+                    and '[TRACE] [diag] unknown frame=960x540 raw=1920x1080 shop=' in read(bot.logfile), read(bot.logfile)))
 
-    slow_logs = temp_logs()
+    temp_logs()
     slow_win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     real_cap = slow_win.capture
     slow_win.capture = lambda: (__import__('time').sleep(0.55), real_cap())[1]
     slow_bot = e7bot.ShopBot(slow_win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=True)
-    slow_bot._open_logfile()
-    try:
-        slow_bot.grab(timeout=2.0)
-    finally:
-        slow_bot._logfile.close()
-    with open(os.path.join(slow_logs, f'run_{slow_bot._run_id}.log'), encoding='utf-8') as f:
-        slow_text = f.read()
+    slow_bot.grab(timeout=2.0)
+    slow_text = read(slow_bot.logfile)
     results.append(('grab() chụp chậm > 500ms ghi dòng [slow] capture= vào run_*.log',
                     '[slow] capture=' in slow_text, slow_text[-200:]))
 

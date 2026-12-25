@@ -1,9 +1,6 @@
-"""Ghi lại ô nào của trận draft tool đọc chưa chắc (hoặc bị sửa tay), và ảnh đã lưu nào có ô đó.
-
-Collector chạy trong Recorder, dưới `lock` của nó, và ghi doubts.json vào thư mục của trận khi trận kết thúc. Ngoài ra chỉ luồng
-giao diện đổi file này (cả khi người dùng bỏ một ảnh giữa trận). Ô được viết như trong draft.json: 'pick.opp.2',
-'preban.me.0', 'banned.me', 'first_pick'; thêm 'rank' và 'rule'.
-"""
+"""Collector runs in Recorder under its `lock` and writes doubts.json when a match ends; otherwise only the
+UI thread changes that file. Cell keys are as in draft.json: 'pick.opp.2', 'preban.me.0', 'banned.me',
+'first_pick', plus 'rank' and 'rule'."""
 import base64
 import json
 import os
@@ -47,7 +44,6 @@ def cell_name(cell):
 
 
 def corrected_cell(key):
-    """Ô mà Draft.correct(key, ...) sửa."""
     return ('banned', key[1]) if key[0] == 'not_banned' else key
 
 
@@ -64,7 +60,6 @@ def _small(area):
 
 
 def hero_look(canon, cell):
-    """Hình xám LOOK_SIZE x LOOK_SIZE của một thẻ hoặc một pre-ban."""
     kind, side, i = cell
     scale = vision.S
     if kind == 'preban':
@@ -79,7 +74,7 @@ def hero_look(canon, cell):
 
 
 def rank_look(masker, canon):
-    """Hình của chữ hạng đối thủ trong đúng ô masker chừa lại (không dính tên); None nếu masker không chừa chữ nào."""
+    """Cut only from the box the masker keeps, so it holds no name; None if the masker keeps no text."""
     window = masker.rank_window(canon, 'opp')
     if window is None:
         return None
@@ -99,7 +94,6 @@ def pack_look(look):
 
 
 def unpack_look(text):
-    """None nếu không phải một hình đã gói bằng pack_look."""
     try:
         raw = base64.b64decode(text, validate=True)
     except (ValueError, TypeError):
@@ -108,7 +102,7 @@ def unpack_look(text):
 
 
 def look_kind(cell):
-    """Hai hình chỉ so được với nhau khi cắt từ cùng loại ô."""
+    """Two looks are comparable only when cut from the same kind of cell."""
     if cell[0] == 'pick':
         return f"{cell[1]}{'_guard' if cell[2] == GUARD else ''}"
     return cell if isinstance(cell, str) else cell[0]
@@ -122,7 +116,7 @@ def _write_json(path, data):
 
 
 def read_looks(path):
-    """[[loại ô, hình đã gói]] của các ô đã từng giữ lại, cũ nhất ở trước."""
+    """[[cell kind, packed look]] of cells kept before, oldest first."""
     try:
         with open(path, encoding='utf-8') as f:
             return [[kind, text] for kind, text in json.load(f) if isinstance(kind, str) and unpack_look(text) is not None]
@@ -131,8 +125,7 @@ def read_looks(path):
 
 
 def _load(folder):
-    """Nội dung doubts.json của một trận; không có hoặc file hỏng thì các danh sách rỗng. 'removed': ảnh không có đánh dấu mà người dùng
-    đã bỏ khỏi báo lỗi."""
+    """Empty lists if the file is missing or broken. 'removed': unmarked pictures the user took out of the report."""
     try:
         with open(os.path.join(folder, FILE_NAME), encoding='utf-8') as f:
             data = json.load(f)
@@ -146,13 +139,11 @@ def _load(folder):
 
 
 def read(folder):
-    """Như _load; None nếu trận không có đánh dấu nào."""
     data = _load(folder)
     return data if data['marks'] else None
 
 
 def _rewrite(folder, data):
-    """Ghi lại doubts.json; không còn đánh dấu và ảnh đã bỏ nào thì xoá file."""
     path = os.path.join(folder, FILE_NAME)
     used = {mark['file'] for mark in data['marks']}
     data['removed'] = sorted({*data['removed'], *(name for name, state in data['files'].items() if state == 'removed')} - used)
@@ -168,7 +159,6 @@ def _rewrite(folder, data):
 
 
 def draft_folders(out):
-    """Thư mục các trận đã ghi, mới nhất ở trước."""
     try:
         names = sorted(os.listdir(out), reverse=True)
     except OSError:
@@ -177,7 +167,6 @@ def draft_folders(out):
 
 
 def waiting(out):
-    """Các ảnh còn có thể hỏi gửi ('new' hoặc 'offered'), mới nhất ở trước, tối đa MAX_PER_OFFER."""
     found = []
     for folder in draft_folders(out):
         data = read(folder)
@@ -191,7 +180,6 @@ def waiting(out):
 
 
 def set_state(pictures, state):
-    """Đổi trạng thái của các ảnh [(thư mục, file, ...)]."""
     names = defaultdict(set)
     for picture in pictures:
         names[picture[0]].add(picture[1])
@@ -206,7 +194,6 @@ def set_state(pictures, state):
 
 
 def recorded(out):
-    """Mọi ảnh đã lưu của các trận, mới nhất ở trước, trừ những ảnh người dùng đã bỏ khỏi báo lỗi."""
     for folder in draft_folders(out):
         try:
             names = [name for name in os.listdir(folder) if PICTURE_RE.fullmatch(name)]
@@ -220,7 +207,7 @@ def recorded(out):
 
 
 def sendable(masker, picture):
-    """Các byte JPEG đã che tên của một ảnh đã lưu, rộng tối đa SEND_MAX_W; None nếu không được gửi ảnh này."""
+    """Name-masked JPEG bytes, at most SEND_MAX_W wide; None if this picture must not be sent."""
     img = _load_picture(os.path.join(picture.folder, picture.file))
     if img is None:
         return None
@@ -233,7 +220,6 @@ def sendable(masker, picture):
 
 
 def read_draft(folder):
-    """Nội dung draft.json của một trận; {} nếu chưa có hoặc file hỏng."""
     try:
         with open(os.path.join(folder, 'draft.json'), encoding='utf-8') as f:
             data = json.load(f)
@@ -243,13 +229,12 @@ def read_draft(folder):
 
 
 def pick_no(folder, side, i):
-    """Thẻ thứ i của một bên là pick số mấy trong trận đã ghi; None nếu trận chưa rõ bên nào pick trước."""
     first = read_draft(folder).get('first_pick')
     return PICK_NO['first' if side == first else 'second'][i] if first in SIDES else None
 
 
 def zip_texts(folder, names):
-    """[(tên file, chữ)] đi kèm các ảnh `names` của một trận khi gửi: không có giờ ghi trận, và chỉ các đánh dấu của những ảnh này."""
+    """[(file name, text)] sent with pictures `names`: no match time, and only the marks of those pictures."""
     draft, data = read_draft(folder), read(folder)
     draft.pop('saved_at', None)
     marks = [{key: value for key, value in mark.items() if key != 'look'} for mark in data['marks'] if mark['file'] in names] if data else []
@@ -260,7 +245,7 @@ def zip_texts(folder, names):
 
 
 def fill(d, key):
-    """Trận đã ghi xong, người dùng vừa sửa ô `key`: chỉ ô tool đã không đọc được mới ghi thêm giá trị người dùng điền."""
+    """For a finished match: add the user's value only for a cell the tool could not read."""
     data = read(d.folder) if d.folder else None
     if not data:
         return
@@ -273,7 +258,7 @@ def fill(d, key):
 
 
 def drop_unread(folder, looks_path):
-    """Bỏ các ô không đọc được vì lúc đó chưa có ảnh tướng, và quên hình của chúng để trận sau còn hỏi nếu vẫn không đọc được."""
+    """Their looks are forgotten too, so a later match can ask again if the cell is still unread."""
     data = read(folder)
     if not data:
         return
@@ -302,7 +287,6 @@ def _save_looks(path, looks):
 
 
 def shown_value(d, cell):
-    """Giá trị đang hiện trên bàn: mã tướng, hoặc bên pick trước."""
     if cell == 'first_pick':
         return d.first_pick
     if cell[0] == 'banned':
@@ -311,7 +295,6 @@ def shown_value(d, cell):
 
 
 def tool_value(d, cell):
-    """Giá trị tool tự đọc, không tính phần sửa tay."""
     if cell == 'first_pick':
         return d.read_first_pick
     if cell[0] == 'banned':
@@ -321,8 +304,6 @@ def tool_value(d, cell):
 
 
 class Collector:
-    """masker: mask.Masker. looks_path: data/doubt_looks.json. enabled = False: không đánh dấu và không lưu thêm ảnh."""
-
     def __init__(self, masker, looks_path, version='', enabled=True):
         self.masker, self.looks_path, self.version, self.enabled = masker, looks_path, version, enabled
         self.start(None)
@@ -347,7 +328,7 @@ class Collector:
         self.art_arrived = False
 
     def saved(self, name, reading):
-        """Recorder vừa ghi ảnh `name` của lần đọc `reading`; gọi trước feed() của lần đọc đó."""
+        """Recorder just wrote picture `name` for `reading`; call before feed() of that reading."""
         if self.draft is None:
             return
         self.files.append((name, reading['stage']))
@@ -356,26 +337,23 @@ class Collector:
             self.final_file = name
 
     def corrected(self, d, key):
-        """Người dùng vừa sửa ô `key` của `d`: trận đang theo dõi, trận đã xong, hoặc bàn tự điền."""
         if d is self.draft:
             self.touched[corrected_cell(key)] = True
         else:
             fill(d, key)
 
     def rule_chosen(self, rule):
-        """Người dùng vừa chọn luật Warfare trong lúc đang draft; None = bỏ chọn."""
         self.rule = rule
 
     def new_art(self, d):
-        """Lần kiểm tra ảnh do trận `d` gọi đã tải về ảnh mới."""
         if d is self.draft:
             self.art_arrived = True
         elif d.folder:
             drop_unread(d.folder, self.looks_path)
 
     def feed(self, t, reading, img=None, canon=None, rank=None):
-        """Gọi sau mỗi Tracker.update. canon, rank: ảnh đã chỉnh cỡ và hạng đối thủ của lần đọc này. Trả về True đúng một lần mỗi trận, khi
-        cần lưu ảnh NN_final.jpg."""
+        """Call after each Tracker.update. canon, rank: resized picture and opponent rank of this read.
+        Returns True exactly once per match, when the NN_final.jpg picture must be saved."""
         d, new_file, self.new_file = self.draft, self.new_file, None
         if d is None or reading is None or d.last != t:
             return False
@@ -422,7 +400,6 @@ class Collector:
         self.rank_settled = self.rank_run >= SETTLED_READS and (rank is not None or picture is not None)
 
     def finish(self, d):
-        """Trận `d` kết thúc: ghi doubts.json nếu có ô cần đánh dấu. Trả về số ảnh mới có thể hỏi gửi."""
         count = 0
         if d is self.draft and d.folder and self.enabled:
             removed = _load(d.folder)['removed']
@@ -443,7 +420,6 @@ class Collector:
         return count
 
     def _not_read(self):
-        """Các ô tool đáng lẽ đã phải đọc được mà không đọc được."""
         d = self.draft
         due = PREBAN_CELLS if self.prebans_due else ()
         due += PICK_CELLS if self.picks_due else ()
@@ -454,7 +430,7 @@ class Collector:
         return self.draft.read_first_pick is None and bool(self.began_empty) and 'ban' in self.stage_seen
 
     def _correction(self, cell, unread):
-        """(tool đọc, người dùng đặt) nếu phần sửa tay còn đó và khác điều tool đọc; None nếu không."""
+        """Returns (tool reading, user value) if the hand edit still stands and differs from the reading, else None."""
         d = self.draft
         if cell[0] == 'banned':
             read, value = d.seen_banned[cell[1]], d.fixed.get(cell)
@@ -469,7 +445,6 @@ class Collector:
         return tool_value(d, cell), shown_value(d, cell)
 
     def _found(self):
-        """[(ô, đánh dấu)] theo thứ tự ưu tiên của REASONS, mỗi ô một đánh dấu."""
         d, found = self.draft, {}
 
         def add(cell, why, read=None, value=None, file=None, **more):
@@ -527,7 +502,8 @@ class Collector:
         return turns[-1] if turns else None
 
     def _keep(self, found):
-        """Lọc theo số ảnh mỗi trận và bỏ những gì đã có ở trận trước: (đánh dấu, trạng thái từng ảnh, hình cần nhớ)."""
+        """Applies the per-match picture limit and drops what earlier matches have.
+        Returns (marks, state of each picture, looks to remember)."""
         marks, files, looks, pictures = [], {}, [], {}
         known = [(kind, unpack_look(text)) for kind, text in read_looks(self.looks_path)] if found else []
         for cell, mark in found:
@@ -566,7 +542,6 @@ class Collector:
         return canon, None if canon is None else self.masker.mask(img)
 
     def _asked_before(self, mark):
-        """Trận khác đang giữ một ảnh chưa gửi với cùng lý do và cùng giá trị."""
         same = lambda other: all(other.get(key) == mark[key] for key in ('cell', 'why', 'read', 'set'))
         for folder in draft_folders(os.path.dirname(self.draft.folder)):
             data = read(folder) if folder != self.draft.folder else None

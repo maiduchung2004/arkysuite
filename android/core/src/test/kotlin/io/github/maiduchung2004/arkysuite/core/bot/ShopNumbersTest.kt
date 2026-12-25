@@ -17,7 +17,7 @@ class ShopNumbersTest {
         val bot = g.defaultBot(limits, listOf(COVENANT, MYSTIC))
         val reason = bot.run()
         val tapNames = g.taps.map { it.name }
-        val errors = g.logs.filter { it.level == Level.ERROR }
+        val errors = g.logs.filter { it.level == Level.WARN && it.key.startsWith("log_number_") }
 
         fun traces(start: String) = g.logs.filter { it.key == "trace" && it.args.first().startsWith(start) }
 
@@ -107,8 +107,8 @@ class ShopNumbersTest {
 
     @Test fun aNumberUnreadOnceIsWaitedForOneSecondLater() {
         val r = Run(List(6) { null }) { it.stoneUnreadable = true }
-        val waits = r.traces("readSteady timeout which=1 ").map {
-            it.args.first().removePrefix("readSteady timeout which=1 ").substringBefore("ms").toLong()
+        val waits = r.traces("read skystone failed after ").map {
+            it.args.first().removePrefix("read skystone failed after ").substringBefore(" ms").toLong()
         }
         val m = "$waits $r"
         assertEquals(m, StopReason.MAX_REFRESHES, r.reason)
@@ -157,9 +157,9 @@ class ShopNumbersTest {
         assertEquals(m, 0, r.bot.stats.unverified)
         assertEquals(m, 1, r.bot.stats.numberErrors)
         assertEquals(m, listOf("skystone", "1,000", "997"), r.errors.single().args)
-        val waited = r.traces("waitResult which=1 ").single().args.first()
-        assertTrue("$waited $m", waited.endsWith("MISMATCH") &&
-            waited.removePrefix("waitResult which=1 ").substringBefore("ms").toLong() >= ShopBot.SERVER_TIMEOUT - 100)
+        val waited = r.traces("refresh mismatch in ").single().args.first()
+        assertTrue("$waited $m", waited.endsWith(" ms: skystone before=1000 after=1000 expected=997, proven by=new list") &&
+            waited.removePrefix("refresh mismatch in ").substringBefore(" ms").toLong() >= ShopBot.SERVER_TIMEOUT - 100)
     }
 
     @Test fun lateProofAtTheTimeOutIsNoProof() {

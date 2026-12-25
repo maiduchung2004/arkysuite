@@ -69,6 +69,11 @@ class HeroPictures(
     var stock: HeroPictureStock? = null
         private set
 
+    /** Why the last picture of the last download did not arrive, for the log of the next run. */
+    @Volatile
+    var problem: String? = null
+        private set
+
     fun check(): HeroPictureStock = synchronized(this) { stock?.takeIf { downloading } ?: scan() }
 
     fun retryInMs(): Long {
@@ -80,6 +85,7 @@ class HeroPictures(
     fun download(stop: DownloadStop, onProgress: (have: Int, total: Int) -> Unit = { _, _ -> }): DownloadEnd {
         val before = synchronized(this) {
             if (downloading) return DownloadEnd.ALREADY_RUNNING
+            problem = null
             scan().also { downloading = true }
         }
         try {
@@ -166,18 +172,24 @@ class HeroPictures(
                 requestSent = true
                 when (val answer = transport.get(pathOf(list.commit, picture.name), picture.size + 1, stop)) {
                     is PictureAnswer.Body -> return keep(picture, answer.bytes)
-                    is PictureAnswer.Refused -> return refused(answer)
+                    is PictureAnswer.Refused -> return refused(picture, answer)
                     PictureAnswer.None -> Unit
                 }
             }
-            return if (stop.requested) Attempt.STOPPED else Attempt.NO_ANSWER
+            if (stop.requested) return Attempt.STOPPED
+            problem = "${picture.name}: no answer, ${transport.problem}"
+            return Attempt.NO_ANSWER
         }
 
         private fun keep(picture: HeroPicture, bytes: ByteArray): Attempt {
-            if (!hasListedContent(picture, bytes) || !decodes(bytes)) return Attempt.NEVER_PASSES
+            if (!hasListedContent(picture, bytes) || !decodes(bytes)) {
+                problem = "${picture.name}: ${bytes.size} bytes of ${picture.size}, another SHA-256 or not a picture"
+                return Attempt.NEVER_PASSES
+            }
             try {
                 folder.save(picture.name, bytes)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                problem = "${picture.name}: not saved, ${e.javaClass.simpleName}"
                 return Attempt.NO_SPACE
             }
             present.add(picture.name)
@@ -186,14 +198,17 @@ class HeroPictures(
             return Attempt.SAVED
         }
 
-        private fun refused(answer: PictureAnswer.Refused): Attempt = when (answer.status) {
-            in LIMIT_STATUSES -> {
-                limitedAt = clock.wallMs()
-                limitedForMs = waitMs(answer.retryAfter, limitedAt)
-                Attempt.LIMITED
+        private fun refused(picture: HeroPicture, answer: PictureAnswer.Refused): Attempt {
+            problem = "${picture.name}: status ${answer.status}"
+            return when (answer.status) {
+                in LIMIT_STATUSES -> {
+                    limitedAt = clock.wallMs()
+                    limitedForMs = waitMs(answer.retryAfter, limitedAt)
+                    Attempt.LIMITED
+                }
+                in REMOVED_STATUSES -> Attempt.NEVER_PASSES
+                else -> Attempt.SERVER_ERROR
             }
-            in REMOVED_STATUSES -> Attempt.NEVER_PASSES
-            else -> Attempt.SERVER_ERROR
         }
 
         private fun showProgress() = onProgress(present.size, list.files.size)

@@ -1,4 +1,3 @@
-"""Nhịp / vị trí click ngẫu nhiên: tắt thì bấm đúng điểm, bật thì lệch trong giới hạn và nghỉ trong khoảng đã định."""
 import os
 import sys
 import time

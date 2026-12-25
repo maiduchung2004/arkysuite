@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite.core.bot
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 
 interface FrameSource {
@@ -10,6 +11,9 @@ interface FrameSource {
 
     fun peek(): Img? = grab()
     val geometry: Geometry?
+
+    /** Why there is no picture, for the log. */
+    val problem: String? get() = null
     val panelRect: IntRect? get() = null
 }
 
@@ -114,6 +118,17 @@ interface Sleeper {
 
 interface BotLog {
     fun log(e: LogEvent)
+}
+
+/** Nothing that goes wrong while the text is made may reach the run; a stop does. Never takes a picture or reads a screen anew. */
+fun BotLog.trace(clock: Clock, text: () -> String) {
+    val line = try {
+        text()
+    } catch (e: Throwable) {
+        if (e is StopRequested || e is BotError || e is InterruptedException) throw e
+        "trace failed: ${e.javaClass.simpleName}"
+    }
+    log(LogEvent("trace", listOf(line), Level.TRACE, clock.wallMs()))
 }
 
 interface DiagSink {

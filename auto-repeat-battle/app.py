@@ -1,6 +1,3 @@
-"""Giao diện Repeat Battle (Specialty Change): cùng kiểu với tool Secret Shop (ui_style.py: nút, công tắc, khung bo
-góc vẽ lúc chạy; nền Sáng / Tối; cỡ / ghim cửa sổ game; nhịp / vị trí click ngẫu nhiên; thanh theo dõi thu nhỏ; âm báo;
-lịch sử), nhưng chỉ giữ những gì tool này cần."""
 from __future__ import annotations
 
 import ctypes
@@ -31,11 +28,12 @@ from arb import (ASSETS, BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, G
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA
+from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
-                      flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch, status_text,
-                      theme_transition)
+                      flash_taskbar, info_button, on_screen, play_sound, show_help, show_value, slide_switch,
+                      status_text, theme_transition)
 
 APP_TITLE = 'Auto Repeat Battle'
 FONT = 'Segoe UI'
@@ -109,7 +107,7 @@ class App:
         self.report_ctx = {'tool': APP_TITLE, 'key': 'auto-repeat-battle', 'version': VERSION, 'data': DATA,
                            'run_details': self.report_run, 'details': self.report_details,
                            'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
-                           'log_tail': lambda: self.emu.hide_devices(self.log_box.get('1.0', 'end')),
+                           'log_tail': lambda: self.emu.hide_devices(self.log_view.text()),
                            'make_file': self.report_files, 'game_pictures': self.report_pictures,
                            'theme': lambda: self.cfg.theme, 'busy': lambda: self.state in BUSY,
                            'latest': report.latest_known}
@@ -200,9 +198,7 @@ class App:
                                                                f'{self.cfg.battle_timeout_min:g}', 3, decimal=True)
 
         head, sec = self.section(left, 'sec_options')
-        self.tap_help_btn = info_button(head, self.skin, lambda: messagebox.showinfo(t('title_tap_help'), t('msg_tap_help'), parent=self.root),
-                                        i18n.get_language)
-        self.tap_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
+        self.options_help_btn = self.help_button(head, 'sec_options', 'msg_options_help')
         self.add_switch(sec, 'opt_tracker', 'tracker')
         self.add_check(sec, 'opt_tap_delay', 'tap_delay')
         self.add_check(sec, 'opt_tap_offset', 'tap_offset')
@@ -281,6 +277,7 @@ class App:
         self.log_box.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
         self.log_box.pack(side='left', fill='both', expand=True)
+        self.log_view = LogView(self.log_box, LOG_COLORS)
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
         bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
@@ -294,6 +291,7 @@ class App:
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=9,
                                     selectmode='browse')
         for name, _, width in HISTORY_COLUMNS:
+            width = px(width)
             self.history.column(name, width=width, minwidth=width, anchor='w' if name in ('started', 'outcome')
                                 else 'e', stretch=name == 'started')
         self.history_scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
@@ -326,14 +324,11 @@ class App:
         _APP = self
 
     def _tr(self, widget, key, **kw):
-        """Đặt chữ theo ngôn ngữ hiện tại và ghi nhớ để đổi khi đổi ngôn ngữ."""
         self._texts.append((widget, key, kw))
         widget.config(text=t(key, **kw))
         return widget
 
     def section(self, parent, key):
-        """Một mục ở cột trái: khung bo góc gồm tiêu đề (Section.TLabel chung) + nội dung. Trả về (hàng tiêu đề, khung
-        nội dung)."""
         frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='x', pady=(0, self.skin.px(CARD_GAP)))
         head = ttk.Frame(frame, style='CardInner.TFrame')
@@ -344,8 +339,10 @@ class App:
         return head, content
 
     def help_button(self, parent, title, message):
-        info_button(parent, self.skin, lambda: messagebox.showinfo(t(title), t(message), parent=self.root),
-                    i18n.get_language).pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
+        button = info_button(parent, self.skin, lambda: show_help(self.root, self.skin.colors, t(title), t(message),
+                                                                  i18n.get_language()), i18n.get_language)
+        button.pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
+        return button
 
     def number_entry(self, parent, value, row, decimal=False, no_limit=False, off=None):
         var = tk.StringVar(value=str(value))
@@ -369,13 +366,11 @@ class App:
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit, off=off)
 
     def add_check(self, parent, key, attr, command=None, pady=0, var=None, image=''):
-        """Ô tích gắn với self.cfg.<attr> cho tuỳ chọn chỉ có tác dụng khi bấm Bắt đầu (UX.md §1): tích là lưu ngay,
-        khoá khi đang chạy. Trả về biến."""
+        """UX.md §1: checkboxes are for options that only act on Start (locked while running)."""
         style = 'Icon.TCheckbutton' if image else 'TCheckbutton'
         return self._option(parent, key, attr, style, True, command, pady, var, image)
 
     def add_switch(self, parent, key, attr, pady=0):
-        """Công tắc gạt (có tác dụng ngay, kể cả khi đang chạy) gắn với self.cfg.<attr>: bật / tắt là lưu ngay."""
         return self._option(parent, key, attr, 'Switch.TCheckbutton', False, None, pady, None)
 
     def _option(self, parent, key, attr, style, lock, command, pady, var, image=''):
@@ -397,7 +392,6 @@ class App:
         return var
 
     def update_leif_row(self):
-        """Hàng "Leif tối đa" (chữ + ô) chỉ mở khi ô tích "Mua năng lượng bằng Leif" đang bật và tool không chạy."""
         on = self.buy_var.get() and self.state not in BUSY
         self.leif_entry.config(state='normal' if on else 'disabled')
         self.leif_label.state(['!disabled' if on else 'disabled'])
@@ -418,8 +412,6 @@ class App:
             hint.refresh()
 
     def show_actions(self, busy):
-        """Hàng nút dưới cột trái: chưa chạy = Bắt đầu (chế độ nhà phát triển: Ghi hình + Bắt đầu); đang chạy / ghi hình
-        = Tạm dừng + Dừng."""
         for btn in (self.rec_btn, self.start_btn, self.pause_btn, self.stop_btn):
             btn.grid_forget()
         if busy:
@@ -432,8 +424,6 @@ class App:
             self.start_btn.grid(row=0, column=0, columnspan=2, sticky='ew')
 
     def render_bar(self):
-        """4 nút góc trên bên phải: biểu tượng theo trạng thái hiện tại, chữ chú thích (theo ngôn ngữ) nói việc nút
-        sẽ làm khi bấm lúc đó."""
         bar, sound, pin = self.bar, self.cfg.sound, self.cfg.pin_game
         bar.show('sound', 'bell' if sound else 'bell_off', on=sound,
                  tip=t('tip_sound_turn_off' if sound else 'tip_sound_turn_on'))
@@ -475,8 +465,8 @@ class App:
             self.hub.report(pin_game=value)
 
     def fit_window(self):
-        """Cỡ nhỏ nhất của cửa sổ = cỡ lớn nhất nội dung từng cần (mục Nâng cao mở): chỉ tăng, không co lại,
-        nên mở / gập mục Nâng cao không làm cửa sổ nhảy cỡ."""
+        """The minimum size only grows (largest the content ever needed), so opening or closing Advanced never resizes
+        the window."""
         self.root.update_idletasks()
         need = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         self._min_size = tuple(max(a, b) for a, b in zip(self._min_size, need))
@@ -492,7 +482,7 @@ class App:
             self.hub.report(language=self.cfg.language)
 
     def set_language(self, code):
-        """Từ cửa sổ chung: người dùng vừa đổi ngôn ngữ ở tool khác."""
+        """Called by the hub window when the user changed the language in another tool."""
         if code in i18n.LANGUAGES and code != self.cfg.language:
             self.lang_box.current(list(i18n.LANGUAGES).index(code))
             self.change_language()
@@ -515,9 +505,7 @@ class App:
         self.emu.show_window_status()
         self.load_history()
         if getattr(self, '_showing_hint', False):
-            self.log_box.configure(state='normal')
-            self.log_box.delete('1.0', 'end')
-            self.log_box.configure(state='disabled')
+            self.log_view.clear()
             self.write(t('hint'), 'info', stamp=False)
             self._showing_hint = True
         self.render()
@@ -564,7 +552,7 @@ class App:
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
-                    bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=20)
+                    bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=self.skin.px(20))
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
         s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
                     lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
@@ -619,8 +607,6 @@ class App:
         self.root.after(2000, self.watch_window)
 
     def ensure_game_size(self):
-        """Trước khi chạy: cửa sổ game không đúng 16:9 hoặc hẹp hơn MIN_SHARP_W thì tự đổi về cỡ 16:9 do steam_window.auto_size chọn
-        (hẹp hơn 960: cỡ nhỏ nhất đọc được 960 x 540; màn hình nhỏ: set_client_size thu lại cho vừa). Không đổi được mà ảnh vẫn đủ lớn thì chạy tiếp kèm cảnh báo."""
         if self.window.minimized():
             self.window.restore_no_focus()
         cw, ch = self.window.client_size()
@@ -647,7 +633,6 @@ class App:
             self.write(t('pin_fail'), 'warn')
 
     def pin_game(self, on):
-        """Ghim cửa sổ game; bỏ ghim = trả về đúng trạng thái trước khi tool ghim lần đầu."""
         hwnd = self.window.hwnd
         if on:
             remember_topmost(hwnd, self.window.is_topmost())
@@ -666,19 +651,9 @@ class App:
         self.msgs.put(('update', None, None))
 
     def write(self, msg, level='info', stamp=True):
-        """Một dòng nhật ký: giờ màu xám, nội dung tô màu theo loại. Dòng của bot đã có giờ ở đầu."""
         if stamp:
             self._showing_hint = False
-        at_end = self.log_box.yview()[1] >= 0.999
-        self.log_box.configure(state='normal')
-        if stamp:
-            has_time = len(msg) > 8 and msg[2] == ':' and msg[5] == ':'
-            stamp_text, msg = (msg[:8], msg[9:]) if has_time else (f'{datetime.now():%H:%M:%S}', msg)
-            self.log_box.insert('end', stamp_text + '  ', 'time')
-        self.log_box.insert('end', msg + '\n', level if level in LOG_COLORS else 'info')
-        if at_end:
-            self.log_box.see('end')
-        self.log_box.configure(state='disabled')
+        self.log_view.add(msg, level, stamp=stamp)
 
     def pump(self):
         try:
@@ -787,7 +762,6 @@ class App:
             self.tr_time.config(text=duration(self.elapsed))
 
     def show_tracker(self):
-        """Ẩn cửa sổ chính, hiện thanh nhỏ luôn nằm trên cùng (trận, Leif, thời gian, nút Dừng)."""
         if self.tracker or self.state not in ('running', 'stopping'):
             return
         self.cfg.app_pos = [self.root.winfo_x(), self.root.winfo_y()]
@@ -827,7 +801,6 @@ class App:
         self.render()
 
     def hide_tracker(self):
-        """Đóng thanh theo dõi, hiện lại cửa sổ chính (tool vẫn chạy nếu chưa dừng)."""
         if not self.tracker:
             return
         self.cfg.tracker_pos = [self.tracker.winfo_x(), self.tracker.winfo_y()]
@@ -870,7 +843,7 @@ class App:
         self.history_reason.config(text=text)
 
     def copy_log(self):
-        text = self.log_box.get('1.0', 'end-1c').strip()
+        text = self.log_view.text()
         if not text:
             return
         self.root.clipboard_clear()
@@ -882,21 +855,17 @@ class App:
 
     def clear_log(self):
         self._showing_hint = False
-        self.log_box.configure(state='normal')
-        self.log_box.delete('1.0', 'end')
-        self.log_box.configure(state='disabled')
+        self.log_view.clear()
 
     def open_logs(self):
         os.makedirs(LOGS, exist_ok=True)
         os.startfile(LOGS)
 
     def open_report(self, kind):
-        """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') của tool, từ menu của nút Báo lỗi ở góc trên."""
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):
-        """Dòng thông tin kỹ thuật riêng của tool trong cửa sổ Báo lỗi (nhãn tiếng Anh): cỡ cửa sổ game, trạng thái, tuỳ chọn.
-        Chỉ đọc cửa sổ game đã tìm thấy, không tìm lại, không bấm gì."""
+        """English labels. Only read the already found game window: no new search, no taps."""
         if self.emulator_mode():
             w = self.emu.emu_window
             game = (f'{w.emulator} ({device_text(w.serial)}, {w.size[0]}x{w.size[1]})' if self.emu.window_found
@@ -913,18 +882,20 @@ class App:
         return [(label, self.emu.hide_devices(str(val))) for label, val in lines]
 
     def settings_line(self, keys):
-        """Các cài đặt `keys` trên một dòng (chỉ đúng / sai, số hoặc lựa chọn đã biết: report.settings_text)."""
+        """Only booleans, numbers or known choices (report.settings_text)."""
         cfg = dict(asdict(self.cfg), source=self.source_var.get())
         choices = {'source': ('steam', 'emulator'), 'mode': ('repeat', 'story'),
                    'stop_hotkey': (cfg['stop_hotkey'],) if hotkey_ok(cfg['stop_hotkey']) else ()}
         return report.settings_text(cfg, keys, choices).replace('\n', ', ')
 
     def run_settings(self):
-        return self.settings_line(('source', 'mode', 'runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif',
-                                   'battle_timeout_min', 'tap_delay', 'tap_offset', 'auto_restore'))
+        line = self.settings_line(('source', 'mode', 'runs', 'max_minutes', 'buy_energy_with_leif', 'max_leif',
+                                   'battle_timeout_min', 'auto_always_on', 'tap_delay', 'tap_offset', 'auto_restore',
+                                   'pin_game', 'tracker', 'stop_hotkey', 'sound'))
+        return line.replace(': ', '=')
 
     def report_runs(self):
-        """Các lần chạy cho báo lỗi; gọi được ở luồng riêng (không đụng tới Tk)."""
+        """May run on a separate thread: must not touch Tk."""
         return run_records.all_runs(LOGS, run_records.table_rows(read_history(limit=None)), self.state in BUSY)
 
     def report_run(self):
@@ -948,7 +919,6 @@ class App:
         return value if value >= low else None
 
     def save_settings(self, quiet=False):
-        """Đọc các ô nhập vào self.cfg rồi lưu. quiet=False: ô sai bị tô đỏ và trả về False (không lưu)."""
         checks = ((self.runs_var, self.runs_entry, 0, True, 'runs', int),
                   (self.timeout_var, self.timeout_entry, 1, False, 'battle_timeout_min', float),
                   (self.minutes_var, self.minutes_entry, 0, True, 'max_minutes', float),
@@ -994,10 +964,7 @@ class App:
         if self.cfg.pin_game:
             self.pin_game(True)
         self.emu.remember_devices()
-        self._showing_hint = False
-        self.log_box.configure(state='normal')
-        self.log_box.delete('1.0', 'end')
-        self.log_box.configure(state='disabled')
+        self.clear_log()
         self.tabs.select(0)
         w, h = (self.window.size if self.emulator_mode()
                 else self.window.client_size() if self.window.alive() else (0, 0))
@@ -1007,7 +974,7 @@ class App:
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
                              on_activity=lambda p: usage_stats.record('auto-repeat-battle', p),
                              on_crash=lambda e: error_reports.capture('auto-repeat-battle', type(e), e, e.__traceback__))
-        run_records.start_log(self.bot.logfile, VERSION, [('Game', where), ('Settings', self.run_settings())])
+        run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, self.cfg.language, self.run_settings())
         self.elapsed = 0.0
         self.set_state('running')
         self.bot.start()
@@ -1023,7 +990,6 @@ class App:
         self.rec.start()
 
     def toggle_pause(self):
-        """Tạm dừng ở điểm an toàn kế tiếp / chạy tiếp."""
         if self.state != 'running' or not self.bot:
             return
         if self.bot.pause_requested:
@@ -1095,7 +1061,7 @@ class App:
         self.end_hotkey_capture()
 
     def close(self):
-        """Trả về False nếu người dùng chọn không đóng."""
+        """Returns False if the user chose not to close."""
         if self.state in BUSY:
             if not (self.hub and self.hub.gone) and not messagebox.askyesno(t('title_running'), t('ask_close'), parent=self.root):
                 return False
@@ -1117,9 +1083,8 @@ _LAST_ERROR = ''
 
 @error_reports.captured_after('auto-repeat-battle')
 def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi vào logs/app_error.log. Lỗi đầu tiên trong lần chạy này: hỏi
-    có muốn báo lỗi không (report.ask_after_error; không bao giờ hỏi khi đang chạy: không bật cửa sổ đè lên game); các lỗi
-    sau, hoặc đang chạy: hộp thoại báo lỗi như cũ."""
+    """pythonw has no console: log to logs/app_error.log. Only the first error offers a report
+    (report.ask_after_error), never during a run (no window over the game); otherwise show the plain error box."""
     global _LAST_ERROR
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
@@ -1136,10 +1101,8 @@ def report_error(exc, val, tb):
 
 
 def single_instance(name='Local\\E7AutoRepeatBattle'):
-    """Chỉ cho chạy một tool (hai tool cùng điều khiển một game sẽ bấm loạn). Đã có tool đang chạy thì đưa cửa sổ của
-    nó lên trước và trả về False (shared/hub_link.py; như trước: tìm cửa sổ theo tiêu đề, không xét lớp cửa sổ). Tiêu đề
-    cửa sổ chính có thêm nguồn đang chọn ("... - Steam" / "... - Emulator" / "... - Giả lập"); thanh theo dõi giữ tên
-    trơn."""
+    """Two tools on one game would mis-tap: raise the open window and return False. Found by title, not window class: the main
+    title ends with the source (Steam, or Emulator in the chosen language), the tracker bar keeps the plain title."""
     titles = [APP_TITLE] + [f'{APP_TITLE} - {i18n.STRINGS[key][lang]}' for key in ('src_steam', 'src_emulator')
                             for lang in i18n.LANGUAGES]
     return hub_link.single_instance(name, titles, tk_only=False, on_fail=True) is not None

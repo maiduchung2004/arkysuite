@@ -1,8 +1,6 @@
-"""Chạy một tool thật trong cửa sổ chung với dữ liệu tạm, không đụng tới game, phím tắt toàn cục hay cài đặt của người dùng.
-
-    child.py <thư mục tool> --embed <khung> <màu>
-Test điều khiển tool qua file: ghi <HUB_TEST_DIR>/<tool>.cmd (mã Python, `a` = App), đọc kết quả ở <tool>.out.
-"""
+"""child.py <tool folder> --embed <frame> <colour>: runs a real tool with temp data; never touches the game,
+global hotkeys or user settings. Tests write Python to <HUB_TEST_DIR>/<tool>.cmd (`a` = App) and read
+the result from <tool>.out."""
 import faulthandler
 import json
 import os
@@ -33,8 +31,7 @@ app.single_instance = lambda *args, **kw: 1
 
 
 def patient(action, secs=2.0):
-    """Windows: file vừa được os.replace / vừa đóng có thể còn bị khoá một lúc (trình diệt virus quét) → PermissionError.
-    Thử lại tới `secs` giây (lỗi này từng làm bộ test cửa sổ chung đỏ chập chờn)."""
+    """Windows: a just replaced or closed file may stay locked (antivirus scan), so retry on PermissionError."""
     end = time.time() + secs
     while True:
         try:
@@ -84,7 +81,7 @@ if key == 'secret-shop':
     app.GameWindow.find = lambda self: False
 
     class FakeBot:
-        """Thay ShopBot: không chụp / bấm gì vào game. Dừng mất một lúc như bot thật."""
+        """Never captures or taps the game. Stopping takes a moment, like the real bot."""
         failed = pause_requested = False
         logfile = os.devnull
 
@@ -120,7 +117,6 @@ elif key == 'auto-repeat-battle':
     app.Hotkey = lambda *args, **kw: None
 
     class FakeRepeat:
-        """Thay RepeatBot: không chụp / bấm gì vào game."""
         waiting = pause_requested = paused = False
         runs_done = leif_used = 0
         outcome, result, logfile = 'stopped', '', os.devnull
@@ -158,7 +154,6 @@ elif key == 'idle-forge':
     app.Hotkey = lambda *args, **kw: None
 
     class FakeForge:
-        """Thay ForgeBot: không chụp / bấm gì vào game."""
         waiting = pause_requested = paused = stopping = False
         sold = upgrades = fevers = challenges = 0
         outcome, result, screen_name, logfile = 'stopped', '', '', os.devnull
@@ -203,7 +198,6 @@ elif key == 'auto-labyrinth':
     app.Hotkey = lambda *args, **kw: None
 
     class FakeLabyrinth:
-        """Thay LabyrinthBot: không chụp / bấm gì vào game."""
         waiting = pause_requested = paused = exiting = False
         battles = steps = 0
         morale = outcome = result = None

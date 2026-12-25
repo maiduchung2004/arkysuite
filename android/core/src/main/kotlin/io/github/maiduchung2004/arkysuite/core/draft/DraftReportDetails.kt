@@ -1,9 +1,9 @@
 package io.github.maiduchung2004.arkysuite.core.draft
 
 object DraftReportDetails {
-    private const val TRACE = """\[TRACE\] \(trace\) """
+    private const val TRACE = """\[TRACE] (?:\(trace\) )?"""
     private val STAGE = Regex(TRACE + """stage (\w+)$""")
-    private val CAPTURED = Regex(TRACE + """app=.* capture (\d+x\d+) """)
+    private val CAPTURED = Regex(TRACE + """(?:app=.* )?capture (\d+x\d+) """)
     private val READ = Regex(TRACE + """read .*, (\d+x\d+)$""")
 
     fun of(log: Sequence<String>, data: DraftInfo?, pictures: Int?): String {

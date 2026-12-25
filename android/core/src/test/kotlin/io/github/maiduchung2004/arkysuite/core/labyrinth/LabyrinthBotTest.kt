@@ -95,9 +95,21 @@ class LabyrinthBotTest {
         val f = play(fake()).f
         for (place in listOf("places area_select: area_select_team 0.960 (1, 0)", "places team: team_start 0.970 (0, 1)",
             "places explore: hud_potion 0.950 (0, 0), topbar 0.980 (1, 1)", "names area_select: title 0.970", "names team: title 0.970",
-            "proof Start ", "proof Select Team ", "proof N ", "proof Clear Portal ", "battle ended ", "CLEAR gone ")) {
+            "ms after Start (", "ms after Select Team (", "ms after N, try 1/3", "ms after Clear Portal (", "ms after CLEAR (")) {
             assertTrue(place, f.traces(place) >= 1)
         }
+    }
+
+    @Test fun aFailureStopSaysWhereItStoodAndWhy() {
+        val f = play(fake { frozen = setOf(LabyrinthScreen.CLEAR) }).ends(StopReason.LABY_CLEAR_STUCK).f
+        for (n in 1..3) assertEquals(1, f.logs.count { it.level == Level.TRACE && it.args.single().run { startsWith("no answer to CLEAR in ") && endsWith("try $n/3, picture still for 0.0 s") } })
+        val stop = f.logs.single { it.level == Level.TRACE && it.args.single().startsWith("stop ") }.args.single()
+        assertTrue(stop, stop.startsWith("stop code=${StopReason.LABY_CLEAR_STUCK.key} screen=clear last tap=CLEAR ") && "route done in battle=" in stop && "cause=clear_stuck" in stop)
+    }
+
+    @Test fun moraleThatCannotBeReadIsSaidOnce() {
+        val f = play(fake { change = { s, _ -> s.copy(morale = null) } }).f
+        assertEquals(1, f.traces("Morale not read in 6 looks"))
     }
 
     @Test fun lookTimesAreTracedOnceJustBeforeTheReason() {
@@ -145,6 +157,7 @@ class LabyrinthBotTest {
         for (screen in listOf(LabyrinthScreen.AREA_SELECT, LabyrinthScreen.TEAM)) {
             val r = play(fake(screen) { change = { s, ms -> s.copy(names = ms < 150) } }).ends(StopReason.LABY_NAME)
             assertTrue(r.f.taps.isEmpty())
+            assertEquals(1, r.f.traces("held back: other screen, or names not confirmed"))
         }
         val r = play(fake { change = { s, _ -> s.copy(names = s.screen != LabyrinthScreen.TEAM) } }).ends(StopReason.LABY_NAME)
         assertEquals(listOf(LabyrinthScreen.AREA_SELECT), r.f.taps.map { it.scene.screen })
@@ -287,7 +300,7 @@ class LabyrinthBotTest {
         }
         val r = play(f).ends(StopReason.LABY_DONE, "2", "30")
         assertEquals(listOf(LabyrinthDir.N) + LabyrinthRoute.TIREL_AREA1.map { it.go }, r.directions)
-        assertEquals(0, f.traces("move confirmed"))
+        assertEquals(0, f.traces("proven by=the next junction") + f.traces("proven by=a battle") + f.traces("proven by=the Clear Portal"))
     }
 
     @Test fun battleAfterAnInterruptedMoveIsAStep() {
@@ -296,7 +309,7 @@ class LabyrinthBotTest {
             onTap = { if (it.scene.screen == LabyrinthScreen.STORY_SKIP && step == 1) show(battle, 3_000L to junction()) }
         }
         assertEquals(LabyrinthRoute.TIREL_AREA1.map { it.go }, play(f).ends(StopReason.LABY_DONE, "2", "30").directions)
-        assertEquals(1, f.traces("step 1: move confirmed by a battle"))
+        assertEquals(1, f.traces("step 1/7 done, proven by=a battle"))
     }
 
     @Test fun unreadablePicturesBeforeTheBossBattle() {
@@ -320,12 +333,12 @@ class LabyrinthBotTest {
     @Test fun bubbleMovingBeforeTheTapUsesNoTry() {
         val f = fake {
             change = { s, _ ->
-                val dx = if (traces("Aither: moved or gone") == 0) s.number % 2 * 12 else 0
+                val dx = if (traces("tap Aither held back") == 0) s.number % 2 * 12 else 0
                 s.copy(bubble = s.bubble?.let { Pair(it.first + dx, it.second) })
             }
         }
         play(f).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(1, f.traces("Aither: moved or gone before the tap"))
+        assertEquals(1, f.traces("tap Aither held back: moved, gone or covered"))
         assertEquals(1, f.count("log_laby_talk_npc"))
         assertEquals(0, f.count("log_laby_npc_no_new_talk"))
     }
@@ -358,7 +371,7 @@ class LabyrinthBotTest {
             assertEquals(1, f.count("log_laby_leave_paid"))
             assertEquals(0, f.count("log_laby_leave_no_free_retry"))
             assertEquals(Level.ERROR, f.logs.last().level)
-            assertEquals(emptyList<String>(), f.diagTags)
+            assertEquals(listOf("retry_not_free"), f.diagTags)
             assertEquals(StopReason.LABY_LOST_TWICE, r.reason)
         }
     }
@@ -367,6 +380,8 @@ class LabyrinthBotTest {
         for (seed in 1..5) {
             val f = lost("paid")
             play(f, LabyrinthSettings(camp = false, tapOffset = true), seed).ends(StopReason.LABY_LOST_NO_RETRY)
+            assertEquals(listOf("retry_not_free"), f.diagTags)
+            assertEquals(1, f.logs.count { it.level == Level.TRACE && it.args.first().startsWith("Retry not taken: ") })
             assertEquals(1, f.count("log_laby_leave_no_free_retry"))
             assertEquals(0, f.tapsOn(LabyrinthScreen.DEFEAT).count { f.inside(it, LabyrinthLayout.RETRY_BOX) })
         }
@@ -554,10 +569,10 @@ class LabyrinthBotTest {
         fun moved(s: Scene, dx: Int, dy: Int) = s.copy(portal = s.portal?.let { Pair(it.first + dx, it.second + dy) })
         val bobs = fake { change = { s, _ -> moved(s, 0, s.number % 2 * 24) } }
         play(bobs).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(0, bobs.traces("Clear Portal: moved or gone"))
-        val drifts = fake { change = { s, _ -> moved(s, if (traces("Clear Portal: moved or gone") == 0) s.number % 2 * 16 else 0, 0) } }
+        assertEquals(0, bobs.traces("tap Clear Portal held back"))
+        val drifts = fake { change = { s, _ -> moved(s, if (traces("tap Clear Portal held back") == 0) s.number % 2 * 16 else 0, 0) } }
         play(drifts).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(1, drifts.traces("Clear Portal: moved or gone"))
+        assertEquals(1, drifts.traces("tap Clear Portal held back"))
         assertEquals(1, drifts.count("log_laby_tap_portal"))
     }
 
@@ -577,7 +592,8 @@ class LabyrinthBotTest {
         val f = fake { topicsGood = { it == 2 } }
         play(f, LabyrinthSettings(campMorale = 40)).ends(StopReason.LABY_DONE, "1", "30")
         assertEquals(1, f.count("log_laby_camp"))
-        assertEquals(1, f.traces("proof Camp "))
+        assertEquals(1, f.traces("ms after Camp ("))
+        assertEquals(1, f.traces("screen popup camping "))
         assertEquals(2, f.count("log_laby_no_good_topic"))
         assertEquals(0, f.count("log_laby_camp_leave") + f.count("log_laby_tent_unavailable"))
         assertEquals(7, f.taps.mapNotNull(f::compassTap).size)
@@ -815,7 +831,7 @@ class LabyrinthBotTest {
         assertEquals(1, run.f.taps.size)
         assertTrue(f.clock.t - f.taps.single().at in 1_000..1_300)
         assertEquals(1, f.count("log_forge_stop_requested"))
-        assertEquals(1, f.traces("proof Select Team"))
+        assertEquals(1, f.traces("ms after Select Team ("))
     }
 
     @Test fun oneStopAfterStartWaitsUntilTheLabyrinthIsLoaded() {

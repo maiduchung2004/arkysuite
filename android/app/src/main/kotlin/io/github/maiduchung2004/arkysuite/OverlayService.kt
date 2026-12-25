@@ -51,6 +51,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
 import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartTracker
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunEstimate
+import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.RunResult
 import io.github.maiduchung2004.arkysuite.core.bot.SessionStopController
 import io.github.maiduchung2004.arkysuite.core.bot.ShopBot
@@ -59,10 +60,12 @@ import io.github.maiduchung2004.arkysuite.core.bot.Stats
 import io.github.maiduchung2004.arkysuite.core.bot.StopAction
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
+import io.github.maiduchung2004.arkysuite.core.bot.trace
 import io.github.maiduchung2004.arkysuite.core.draft.DraftEnd
 import io.github.maiduchung2004.arkysuite.core.draft.words
-import io.github.maiduchung2004.arkysuite.core.feedback.ReportDetails
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.feedback.RunEnd
+import io.github.maiduchung2004.arkysuite.core.feedback.StartFailure
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeAssets
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeLayout
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeStats
@@ -80,13 +83,13 @@ import io.github.maiduchung2004.arkysuite.core.labyrinth.RealLabyrinthVision
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import io.github.maiduchung2004.arkysuite.core.text.NumFmt
+import io.github.maiduchung2004.arkysuite.core.text.RunLogLines
 import io.github.maiduchung2004.arkysuite.core.battle.BattleLayout
 import io.github.maiduchung2004.arkysuite.core.vision.Anchor
 import io.github.maiduchung2004.arkysuite.core.vision.RealShopVision
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopAssets
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
-import java.time.ZoneId
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -251,7 +254,10 @@ class OverlayService : Service(), PanelView.Listener {
                 val code = intent.getIntExtra(EXTRA_CODE, 0)
                 val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
                 val mpm = getSystemService(MediaProjectionManager::class.java)
-                val p = try { if (data != null) mpm.getMediaProjection(code, data) else null } catch (e: Exception) { null }
+                val p = try { if (data != null) mpm.getMediaProjection(code, data) else null } catch (e: Exception) {
+                    startFailed("getMediaProjection", e)
+                    null
+                }
                 if (p == null) {
                     Toast.makeText(ui, R.string.capture_denied, Toast.LENGTH_LONG).show()
                     finishService()
@@ -273,6 +279,7 @@ class OverlayService : Service(), PanelView.Listener {
                 try {
                     cap.start(p, d.w, d.h, d.dpi, d.rotation)
                 } catch (e: Exception) {
+                    startFailed("capture start", e)
                     shutdown(Strings.stop(ui, StopReason.NO_CAPTURE), StopReason.NO_CAPTURE)
                     return START_NOT_STICKY
                 }
@@ -292,7 +299,7 @@ class OverlayService : Service(), PanelView.Listener {
                     a11yLost.run()
                     return START_NOT_STICKY
                 }
-                val added = addPanel {
+                val added = addPanel("add panel") {
                     A11yForegroundGate.reload(this)
                     when (Prefs.tool(this)) {
                         Tool.IDLE_FORGE -> ForgeAssetsCache.preload()
@@ -426,7 +433,7 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
 
-    private fun addPanel(onAttached: (() -> Unit)? = null): Boolean {
+    private fun addPanel(step: String, onAttached: (() -> Unit)? = null): Boolean {
         if (!Settings.canDrawOverlays(this)) return false
         val ctx = windowCtx ?: return false
         val manager = wm ?: return false
@@ -450,7 +457,8 @@ class OverlayService : Service(), PanelView.Listener {
         params.title = getString(R.string.app_name)
         try {
             manager.addView(v, params)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            startFailed(step, e)
             return false
         }
         panel = v
@@ -487,6 +495,11 @@ class OverlayService : Service(), PanelView.Listener {
         }
         panelAttached = true
         onAttached?.invoke()
+    }
+
+    private fun startFailed(step: String, error: Exception) {
+        ignoreErrors { Prefs.setLastStartFailure(this, StartFailure.of(MonotonicClock.wallMs(), step, error)) }
+        ErrorReports.report(this, Prefs.tool(this), error)
     }
 
     private fun completeStart(outcome: OverlayStartOutcome) {
@@ -755,6 +768,7 @@ class OverlayService : Service(), PanelView.Listener {
         val endView: (StopReason, List<String>) -> EndView,
         val writeHistory: (StopReason) -> Unit = {},
         val numberErrors: Int = 0,
+        val totals: String,
     )
 
     private fun enableDndIfWanted() {
@@ -781,7 +795,8 @@ class OverlayService : Service(), PanelView.Listener {
 
     private fun startDraft(cap: CaptureFrameSource): Boolean {
         ignoreErrors { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_RESULT_ID) }
-        val session = DraftSession(this, windowCtx ?: this, cap, Tool.DRAFT_HELPER, { SoundAlert.play(this, it) }, ::onDraftEnd)
+        val session = DraftSession(this, windowCtx ?: this, cap, Tool.DRAFT_HELPER, { SoundAlert.play(this, it) },
+            ::startFailed, ::onDraftEnd)
         if (!session.start()) return false
         draft = session
         sessionThread = session.thread
@@ -875,37 +890,39 @@ class OverlayService : Service(), PanelView.Listener {
         wideAnchors: Map<String, Anchor>,
         relockOnChange: Boolean,
         needHudAlt: Boolean,
-        settingsTrace: String,
+        settings: String,
         diagnoseFrame: ((Img) -> String)? = null,
         emptyEnd: (StopReason, List<String>) -> EndView,
         body: (Geometry, BotIO) -> ToolOutcome,
     ) {
         val log = AndroidBotLog(ui, runId) { e, text -> main.post { onLogLine(e, text) } }
         val diag = AndroidDiagSink(this, runId)
-        var reason: StopReason
+        val phone = PhoneWatch(this, log)
+        var reason = StopReason.UNEXPECTED
         var args: List<String> = emptyList()
         var outcome: ToolOutcome? = null
         var lastFrame: Img? = null
         var lastRaw: Img? = null
         try {
             try {
-                traceRun(log, tool, settingsTrace)
+                log.begin(tool, screenText(), settings)
+                phone.start()
                 if (state == State.STOPPING) throw StopEarly()
                 cap.needHudAlt = needHudAlt
                 cap.wideAnchors = wideAnchors
                 cap.relockOnChange = relockOnChange
-                cap.onSlowGrab = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [slow] capture=${ms}ms") }
-                cap.onFirstPicture = { ms -> log.line(MonotonicClock.wallMs(), "TRACE", "(trace) [attach] first picture=${ms}ms") }
+                cap.onSlowGrab = { ms -> log.trace { "[slow] capture=${ms}ms" } }
+                cap.onFirstPicture = { ms -> log.trace { "[attach] first picture=${ms}ms" } }
                 cap.resetGeometry()
                 cap.panelRect = null
                 cap.resume()
                 onMain { panel?.visibility = View.INVISIBLE }
                 Thread.sleep(HIDE_SETTLE_MS)
-                traceCapture(log, cap)
+                log.trace { "capture ${cap.capW}x${cap.capH} " + displayInfo().let { "display ${it.w}x${it.h} rot ${it.rotation}" } }
                 val g = waitGeometry(cap) ?: throw BotError(cap.lastProblem ?: StopReason.NO_CAPTURE, cap.lastProblemArgs)
                 if (state == State.STOPPING) throw StopEarly()
                 cap.lockGeometry(g)
-                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) geometry ${g.key} display ${cap.displayW}x${cap.displayH}")
+                log.trace { "geometry ${g.key} display ${cap.displayW}x${cap.displayH}" }
                 onMain { placeForSession(g); panel?.visibility = View.VISIBLE }
                 Thread.sleep(PLACE_SETTLE_MS)
                 onMain { updatePanelRect() }
@@ -925,9 +942,9 @@ class OverlayService : Service(), PanelView.Listener {
             } catch (e: InterruptedException) {
                 reason = StopReason.USER
             } catch (e: Throwable) {
-                reason = StopReason.UNEXPECTED; args = listOf(e.toString())
+                reason = StopReason.UNEXPECTED; args = listOf(FeedbackCore.withoutFolders(e.toString()))
                 log.log(LogEvent(reason.key, args, Level.ERROR, MonotonicClock.wallMs()))
-                log.line(MonotonicClock.wallMs(), "TRACE", "(trace) stack:\n" + e.stackTraceToString().take(STACK_MAX_CHARS))
+                log.trace { RunLogLines.stack(e) }
                 ErrorReports.report(this, tool, e)
             } finally {
                 cap.onSlowGrab = null
@@ -950,37 +967,34 @@ class OverlayService : Service(), PanelView.Listener {
             }
             if (reason.isError) {
                 Prefs.setLastErrorStop(this, tool, RunEnd(runId, reason.key, MonotonicClock.wallMs()))
-                log.line(MonotonicClock.wallMs(), "TRACE",
-                    "(trace) foreground top=${TapService.topPackage}/${TapService.topClass}")
+                log.trace { "foreground top=${TapService.topPackage}/${TapService.topClass}" }
                 val wins = TapService.recentEvents()
                 if (wins.isNotEmpty()) {
-                    log.line(MonotonicClock.wallMs(), "TRACE", "(trace) recent_windows: ${wins.joinToString(" | ")}")
+                    log.trace { "recent_windows: ${wins.joinToString(" | ")}" }
                 }
                 if (reason == StopReason.A11Y_DISCONNECTED || externalReason == StopReason.A11Y_DISCONNECTED) {
-                    val stage = if (outcome == null) "startup" else "bot"
-                    log.line(MonotonicClock.wallMs(), "TRACE", "(trace) accessibility=disconnected tool=$tool stage=$stage")
+                    log.trace { "accessibility=disconnected stage=${if (outcome == null) "startup" else "bot"}" }
                 }
                 if (reason != StopReason.A11Y_DISCONNECTED && diagnoseFrame != null) {
-                    lastFrame?.let { im ->
-                        runCatching { diagnoseFrame(im) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { d ->
-                            log.line(MonotonicClock.wallMs(), "TRACE",
-                                "(trace) [diag] ${reason.key} frame=${im.width}x${im.height} $d")
-                        }
-                    }
+                    lastFrame?.let { im -> log.trace { "[diag] ${reason.key} frame=${im.width}x${im.height} ${diagnoseFrame(im)}".trimEnd() } }
                 }
                 if (reason.keepsPictures) diag.saveNow(lastRaw, "raw_${reason.key}")
+            } else if (tool == Tool.REPEAT_BATTLE && reason == StopReason.USER && lastRaw != null) {
+                // No raw picture: something else, such as the notification shade, was in front of the game.
+                diag.keepLast(PLAYER_STOP_PICTURES, RunLogs.STOPPED_TAG)
             }
             cap.pause()
             if (outcome != null) {
-                log.line(MonotonicClock.wallMs(), "DONE", Strings.summaryLine(outcome.summaryParts, outcome.duration))
+                log.line(if (reason.isError) Level.INFO else Level.DONE, Strings.summaryLine(outcome.summaryParts, outcome.duration))
                 outcome.writeHistory(reason)
             }
         } finally {
-            try { log.close() } finally { diag.close() }
+            phone.stop()
+            try { log.close(RunResult.of(reason), reason.key, outcome?.totals.orEmpty()) } finally { diag.close() }
         }
         val reasonText = Strings.stop(ui, reason, args)
         Prefs.dropPendingNumberErrors(this, tool)
-        if (io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.isReportableStop(reason)) {
+        if (FeedbackCore.isReportableStop(reason)) {
             Prefs.setPendingErrorReport(this, tool, reasonText)
         }
         val numberErrors = outcome?.numberErrors ?: 0
@@ -1000,12 +1014,12 @@ class OverlayService : Service(), PanelView.Listener {
                                runId: String) {
         val limits = st.limits
         var lastVision: RealShopVision? = null
-        val settingsTrace = "targets=${st.targets.joinToString("+") { it.name }} " +
+        val settings = "targets=${st.targets.joinToString("+") { it.name }}, " +
             "limits=ref:${limits.maxRefreshes}/bud:${limits.skystoneBudget}/" +
             "cap:${if (limits.hasRefreshLimit) limits.refreshCap.toString() else "inf"}/min:${limits.maxMinutes}/" +
-            "cov:${limits.maxCovenant}/mys:${limits.maxMystic}/fp:${limits.maxFriendship} " +
-            "delay=${st.randomDelay} offset=${st.randomOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)} " +
-            "dndGranted=${Perms.dnd(this)} notifGranted=${Perms.notifications(this)}"
+            "cov:${limits.maxCovenant}/mys:${limits.maxMystic}/fp:${limits.maxFriendship}, " +
+            "delay=${st.randomDelay}, offset=${st.randomOffset}, ${phoneSettings()}, " +
+            "dndGranted=${Perms.dnd(this)}, notifGranted=${Perms.notifications(this)}"
         runToolSession(
             cap = cap,
             tool = Tool.SECRET_SHOP,
@@ -1013,12 +1027,12 @@ class OverlayService : Service(), PanelView.Listener {
             wideAnchors = emptyMap(),
             relockOnChange = false,
             needHudAlt = true,
-            settingsTrace = settingsTrace,
+            settings = settings,
             diagnoseFrame = { im ->
                 lastVision?.let { v ->
                     val (sc, br) = v.shopMark(im)
-                    String.format(Locale.US, "shop=%.2f(b=%.2f) isShop=%s buyPop=%s refPop=%s cov=%s conn=%s",
-                        sc, br, v.isShop(im), v.isBuyPopup(im), v.isRefreshPopup(im),
+                    String.format(Locale.US, "shop=%.2f/b%.2f popup_buy=%.2f popup_refresh=%.2f conn_retry=%.2f covered=%s connection=%s",
+                        sc, br, v.buyPopupMatch(im).score, v.refreshPopupMatch(im).score, v.connRetryMatch(im).score,
                         v.isShopCovered(im), v.isConnectionError(im))
                 } ?: ""
             },
@@ -1050,6 +1064,8 @@ class OverlayService : Service(), PanelView.Listener {
                 endView = { r, a -> EndView(Tool.SECRET_SHOP, r, a, stats, limits, null) },
                 writeHistory = { r -> ignoreErrors { RunFiles.appendHistory(this, runId, stats, r.key, MonotonicClock.nowMs()) } },
                 numberErrors = stats.numberErrors,
+                totals = "refreshes=${stats.refreshes} skystone=${stats.skystoneSpent} gold=${stats.goldSpent} " +
+                    Item.entries.joinToString(" ") { "${it.name.lowercase()}=${stats.bought[it] ?: 0}" } + " number_errors=${stats.numberErrors}",
             )
         }
     }
@@ -1057,10 +1073,9 @@ class OverlayService : Service(), PanelView.Listener {
     private fun runForgeSession(cap: CaptureFrameSource, fs: Prefs.Forge, runId: String) {
         var lastVision: RealForgeVision? = null
         val s = fs.settings
-        val settingsTrace = "sell=${s.sell} sellAt=${s.sellAt} upg=${s.upgrade} fev=${s.fever} " +
-            "ch=${s.challenge} mis=${s.missions} req=${s.requests} check=${s.checkEverySec}s " +
-            "maxMin=${s.maxMinutes} srv=${s.server} delay=${fs.randomDelay} offset=${fs.randomOffset} " +
-            "autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
+        val settings = "sell=${s.sell}, sellAt=${s.sellAt}, upg=${s.upgrade}, fev=${s.fever}, " +
+            "ch=${s.challenge}, mis=${s.missions}, req=${s.requests}, check=${s.checkEverySec}s, " +
+            "maxMin=${s.maxMinutes}, srv=${s.server}, delay=${fs.randomDelay}, offset=${fs.randomOffset}, ${phoneSettings()}"
         runToolSession(
             cap = cap,
             tool = Tool.IDLE_FORGE,
@@ -1068,10 +1083,10 @@ class OverlayService : Service(), PanelView.Listener {
             wideAnchors = ForgeLayout.WIDE_ANCHORS,
             relockOnChange = true,
             needHudAlt = false,
-            settingsTrace = settingsTrace,
+            settings = settings,
             diagnoseFrame = { im ->
                 lastVision?.let { v ->
-                    "screen=${v.screen(im)} full=${v.storageFull(im)} storage=${v.storageCount(im)} " +
+                    "screen=${v.screen(im)} ${v.bestScores(im)} full=${v.storageFull(im)} storage=${v.storageCount(im)} " +
                         "upgBadge=${v.upgradeBadge(im)} upgNew=${v.upgradeNew(im)} " +
                         "reqDot=${v.requestDot(im)} reqNew=${v.requestNew(im)}"
                 } ?: ""
@@ -1102,14 +1117,16 @@ class OverlayService : Service(), PanelView.Listener {
                 duration = Strings.duration(ui, stats.elapsedMs(MonotonicClock)),
                 endView = { r, a -> EndView(Tool.IDLE_FORGE, r, a, null, null, stats) },
                 writeHistory = { r -> ignoreErrors { RunFiles.appendForgeHistory(this, runId, stats, r.key) } },
+                totals = "sold=${stats.sold} upgrades=${stats.upgrades} fevers=${stats.fevers} challenges=${stats.challenges} " +
+                    "lost=${stats.challengeFails} missions=${stats.missions} requests=${stats.requests}",
             )
         }
     }
 
     private fun runBattleSession(cap: CaptureFrameSource, bs: BattleSettings, runId: String) {
-        val settingsTrace = "runs=${bs.runs} story=${bs.story} leif=${bs.buyLeif}(max=${bs.maxLeif}) " +
-            "maxMin=${bs.maxMinutes} batMin=${bs.battleMinutes} auto=${bs.autoOn} " +
-            "delay=${bs.tapDelay} offset=${bs.tapOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
+        val settings = "runs=${bs.runs}, story=${bs.story}, leif=${bs.buyLeif}(max=${bs.maxLeif}), " +
+            "maxMin=${bs.maxMinutes}, batMin=${bs.battleMinutes}, auto=${bs.autoOn}, " +
+            "delay=${bs.tapDelay}, offset=${bs.tapOffset}, ${phoneSettings()}"
         runToolSession(
             cap = cap,
             tool = Tool.REPEAT_BATTLE,
@@ -1117,11 +1134,11 @@ class OverlayService : Service(), PanelView.Listener {
             wideAnchors = BattleLayout.WIDE_ANCHORS,
             relockOnChange = true,
             needHudAlt = false,
-            settingsTrace = settingsTrace,
+            settings = settings,
             diagnoseFrame = { im ->
                 val v = io.github.maiduchung2004.arkysuite.core.battle.RealBattleVision(
                     io.github.maiduchung2004.arkysuite.core.battle.BattleAssets.shared)
-                "screen=${v.screen(im)}"
+                "screen=${v.screen(im)} ${v.bestScores(im)}"
             },
             emptyEnd = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, BattleStats()) },
         ) { _, io ->
@@ -1143,13 +1160,14 @@ class OverlayService : Service(), PanelView.Listener {
                 duration = Strings.duration(ui, elapsedMs),
                 endView = { r, a -> EndView(Tool.REPEAT_BATTLE, r, a, null, null, null, stats) },
                 writeHistory = { r -> ignoreErrors { RunFiles.appendBattleHistory(this, runId, stats, r.key, elapsedMs) } },
+                totals = "runs=${stats.runs} leif=${stats.leif}",
             )
         }
     }
 
     private fun runLabyrinthSession(cap: CaptureFrameSource, ls: LabyrinthSettings, runId: String) {
-        val settingsTrace = "camp=${ls.camp}(morale<=${ls.campMorale}) batMin=${ls.battleMinutes} " +
-            "delay=${ls.tapDelay} offset=${ls.tapOffset} autoDnd=${Prefs.autoDnd(this)} dimScreen=${Prefs.dimScreen(this)}"
+        val settings = "camp=${ls.camp}(morale<=${ls.campMorale}), batMin=${ls.battleMinutes}, " +
+            "delay=${ls.tapDelay}, offset=${ls.tapOffset}, ${phoneSettings()}"
         runToolSession(
             cap = cap,
             tool = Tool.LABYRINTH,
@@ -1157,8 +1175,8 @@ class OverlayService : Service(), PanelView.Listener {
             wideAnchors = LabyrinthLayout.WIDE_ANCHORS,
             relockOnChange = true,
             needHudAlt = false,
-            settingsTrace = settingsTrace,
-            diagnoseFrame = { im -> "screen=${RealLabyrinthVision(LabyrinthAssets.shared).screen(im)}" },
+            settings = settings,
+            diagnoseFrame = { im -> "screen=" + RealLabyrinthVision(LabyrinthAssets.shared).let { "${it.screen(im)} ${it.bestScores(im)}" } },
             emptyEnd = { r, a -> EndView(Tool.LABYRINTH, r, a, null, null, null, labyrinthStats = LabyrinthStats()) },
         ) { _, io ->
             var stats = LabyrinthStats()
@@ -1176,38 +1194,26 @@ class OverlayService : Service(), PanelView.Listener {
                 duration = Strings.duration(ui, b.elapsedMs()),
                 endView = { r, a -> EndView(Tool.LABYRINTH, r, a, null, null, null, labyrinthStats = stats) },
                 writeHistory = { r -> ignoreErrors { RunFiles.appendLabyrinthHistory(this, runId, stats, r.key) } },
+                totals = "battles=${stats.battles} morale=${stats.morale ?: "unread"}",
             )
         }
     }
 
     private class StopEarly : Exception()
 
-    private fun traceRun(log: AndroidBotLog, tool: Tool, settingsTrace: String) {
-        val now = MonotonicClock.wallMs()
+    private fun screenText(): String {
         val d = displayInfo()
         val mode = runCatching {
             getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).mode
                 .let { "${it.physicalWidth}x${it.physicalHeight}" }
         }.getOrDefault("?")
-        log.line(now, "TRACE",
-            "(trace) app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE},${BuildConfig.BUILD_TYPE}) " +
-                "utc=${ReportDetails.utcOffset(ZoneId.systemDefault(), now)} tool=${tool.key} " +
-                "display ${d.w}x${d.h} rot ${d.rotation} mode $mode dpi ${d.dpi} " +
-                "device ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE} " +
-                "(SDK ${Build.VERSION.SDK_INT}) settings $settingsTrace")
+        return "display ${d.w}x${d.h} rot ${d.rotation} mode $mode dpi ${d.dpi}"
     }
 
-    private fun traceCapture(log: AndroidBotLog, cap: CaptureFrameSource) {
-        val d = displayInfo()
-        log.line(MonotonicClock.wallMs(), "TRACE",
-            "(trace) capture ${cap.capW}x${cap.capH} display ${d.w}x${d.h} rot ${d.rotation}")
-    }
+    private fun phoneSettings() = "autoDnd=${Prefs.autoDnd(this)}, dimScreen=${Prefs.dimScreen(this)}"
 
     private fun onBotError(tool: Tool, log: BotLog, error: Throwable) {
-        ignoreErrors {
-            val stack = "stack:\n" + error.stackTraceToString().take(STACK_MAX_CHARS)
-            log.log(LogEvent("trace", listOf(stack), Level.TRACE, MonotonicClock.wallMs()))
-        }
+        log.trace(MonotonicClock) { RunLogLines.stack(error) }
         if (tool != Tool.LABYRINTH) ErrorReports.report(this, tool, error)
     }
 
@@ -1305,7 +1311,7 @@ class OverlayService : Service(), PanelView.Listener {
         updateNotification(stopNow = false)
         if (panel == null) return
         removePanel()
-        if (!addPanel()) {
+        if (!addPanel("reopen panel")) {
             val msgRes = if (Settings.canDrawOverlays(this)) R.string.err_overlay_open
                 else R.string.err_overlay_permission
             shutdown(ui.getString(msgRes), null)
@@ -1364,7 +1370,7 @@ class OverlayService : Service(), PanelView.Listener {
     }
 
     private fun onLogLine(e: LogEvent, text: String) {
-        if (e.level == Level.TRACE || e.key == "trace") return
+        if (e.level == Level.TRACE) return
         if (e.key == "log_battle_story_team_wait" && Prefs.load(this).soundEnabled) SoundAlert.play(this, R.raw.attention)
         val v = panel ?: return
         v.setMessage(text)
@@ -1495,8 +1501,8 @@ class OverlayService : Service(), PanelView.Listener {
         private const val GEOMETRY_WAIT_MS = 5_000L
         private const val JOIN_MS = 15_000L
         private const val DISPLAY_CACHE_MS = 250L
-        private const val STACK_MAX_CHARS = 4000
         private const val DIM_BRIGHTNESS = 0.01f
+        private const val PLAYER_STOP_PICTURES = 3
 
         @Volatile var closing = false
             private set

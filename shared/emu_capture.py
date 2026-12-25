@@ -1,17 +1,6 @@
-"""Cách chụp màn hình nhanh của giả lập, thay `screencap` qua ADB: đọc thẳng khung hình của máy qua DLL đi kèm giả lập.
-adb_game.pick_capture gọi open_all, so ảnh của từng cách với ảnh screencap (cả lật / đổi R-B) rồi giữ cách nhanh nhất.
-- LDPlayer 9 (từ 9.0.78) và LDPlayer 14: ldopengl (ldopengl64.dll cạnh dnplayer.exe).
-- MuMu 12 (từ 3.8.13; 4.1.26+, bản Global 5.21.3+): nemu_ipc (external_renderer_ipc.dll trong thư mục sdk của MuMu). Phải tắt
-  'Keep running in the background' (Settings → Other) của MuMu: bật thì màn hình 0 là màn hình chính của MuMu, không phải game
-  (screencap cũng vậy, nên tool không thấy game; trợ giúp của MuMu: script chụp màn hình không chạy được khi bật).
-- MEmu: chụp khung vẽ trong cửa sổ của giả lập bằng PrintWindow (WindowCapture). screencap của MEmu 9.5.9 thường ra ảnh trắng
-  tinh (đo 07/12 trong Secret Shop: 16/20 ảnh liền nhau), còn khung vẽ trong cửa sổ cho đúng màn hình (10/10 ảnh, 13 ms).
-- Giả lập khác: không có.
-Theo header của nhà sản xuất (MaaXYZ/EmulatorExtras) và cách dùng đã mô tả của Alas / MaaFramework; viết lại, không chép mã
-(Alas: GPL-3.0, MaaFramework: LGPL-3.0). Không kèm DLL nào: chỉ nạp DLL trong thư mục cài của giả lập.
-An toàn: mọi lệnh gọi vào DLL của một cách chụp chạy lần lượt trong MỘT luồng riêng của nó (nạp, tạo, chụp, giải phóng); chờ
-có hạn, quá hạn thì bỏ hẳn cách chụp đó. Ngay trước mỗi lệnh gọi vào máy xem tiến trình của máy còn chạy không: gọi vào máy
-đã đóng có thể làm sập cả tool."""
+"""MuMu: 'Keep running in the background' (Settings → Other) must be off, else display 0 is MuMu's home screen.
+Written from vendor headers (MaaXYZ/EmulatorExtras) and the described use in Alas (GPL-3.0) and MaaFramework
+(LGPL-3.0): rewritten, no code copied. No DLL is bundled: load only from the emulator's install folder."""
 import ctypes
 import json
 import os
@@ -68,7 +57,6 @@ for _name, _res, _args in (
 
 
 class _BitmapInfo(ctypes.Structure):
-    """BITMAPINFO: BITMAPINFOHEADER (40 byte) + bảng màu (không dùng với ảnh 32 bit)."""
     _fields_ = [('biSize', wintypes.DWORD), ('biWidth', wintypes.LONG), ('biHeight', wintypes.LONG),
                 ('biPlanes', wintypes.WORD), ('biBitCount', wintypes.WORD), ('biCompression', wintypes.DWORD),
                 ('biSizeImage', wintypes.DWORD), ('biXPelsPerMeter', wintypes.LONG), ('biYPelsPerMeter', wintypes.LONG),
@@ -78,17 +66,14 @@ LD_RELEASE = ctypes.WINFUNCTYPE(None)(2, 'release')
 
 
 class CaptureError(Exception):
-    """Cách chụp nhanh không dùng được / vừa hỏng."""
+    pass
 
 
 def load_library(path):
-    """Nạp DLL của giả lập theo đường dẫn đầy đủ (DLL nó cần trong cùng thư mục cũng được tìm). Test thay bằng DLL giả."""
     return ctypes.WinDLL(path)
 
 
 def run_console(args, timeout):
-    """Chạy chương trình console của giả lập (ldconsole.exe, MuMuManager.exe) không bật cửa sổ, trả về stdout (bytes). Không
-    chạy được / quá `timeout` giây -> CaptureError (đã dừng chương trình). Test thay bằng chương trình giả."""
     try:
         proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 creationflags=NO_WINDOW)
@@ -106,12 +91,8 @@ def run_console(args, timeout):
 
 
 def open_all(info, serial, size, owner=None, hwnd=0):
-    """Các cách chụp nhanh mở được cho máy `serial` (địa chỉ ADB) của giả lập `info` (một mục của adb_game.detect_emulators(),
-    có thể {}), nhanh nhất trước, hoặc []. `size`: (rộng, cao) màn hình máy theo screencap. `owner`: pid của chương trình
-    nghe cổng TCP mà adb server nối tới cho `serial` (None = không biết). `hwnd`: cửa sổ của đúng máy đó
-    (adb_game._device_window; 0 = không biết). Chỉ mở cách chụp chắc chắn đọc đúng máy ADB đó; không chắc thì [] (adb_game
-    dùng screencap: luôn đúng máy, chỉ chậm hơn). Mỗi giả lập có một cách (LDPlayer: ldopengl, MuMu: nemu_ipc, MEmu: chụp
-    qua cửa sổ) nên danh sách có tối đa một cách. Không báo lỗi, không chờ quá ~OPEN_BUDGET giây."""
+    """Open only a method sure to read that ADB device; if unsure return [] (screencap is always the right device,
+    just slower). `size` is (width, height) from screencap; owner None / hwnd 0 = unknown. Never raises."""
     deadline = time.monotonic() + OPEN_BUDGET
     try:
         name = (info or {}).get('name')
@@ -134,9 +115,7 @@ def open_all(info, serial, size, owner=None, hwnd=0):
 
 
 def player_pid(info, serial, owner, timeout=2.0):
-    """Tiến trình có cửa sổ (dnplayer.exe / MuMuPlayer.exe) của đúng máy `serial` khi giả lập chạy nhiều máy, để adb_game
-    ghim / theo dõi đúng cửa sổ: LDPlayer theo dòng `ldconsole list2` có vboxpid là `owner`, MuMu theo MuMuManager (máy có
-    cổng ADB của `serial`; biết `owner` thì pid máy ảo phải trùng). Không biết -> None. Không báo lỗi."""
+    """Pid of the window process of this very `serial` when several instances run; None when unsure."""
     try:
         name, folder = (info or {}).get('name'), (info or {}).get('folder') or ''
         if name == 'LDPlayer' and owner and folder:
@@ -157,14 +136,13 @@ def player_pid(info, serial, owner, timeout=2.0):
 
 
 def serial_port(serial):
-    """Cổng ADB trên máy này của địa chỉ: '127.0.0.1:5555' / 'localhost:5555' -> 5555, 'emulator-5554' -> 5555 (cổng điều
-    khiển + 1, quy ước của adb). Địa chỉ khác (cả 127.0.0.2:5555) -> None."""
+    """'emulator-5554' -> 5555 (console port + 1); other hosts, even 127.0.0.2, -> None."""
     address = adb_address(serial)
     return address[1] if address and address[0] == '127.0.0.1' else None
 
 
 def mumu_index(serial):
-    """Số thứ tự máy MuMu 12: cổng 16384 + 32 i (lệch tối đa 2) -> i; không suy ra được -> None."""
+    """MuMu 12 instance i uses port 16384 + 32 i (off by at most 2); returns i, or None."""
     port = serial_port(serial)
     if port is None:
         return None
@@ -173,9 +151,9 @@ def mumu_index(serial):
 
 
 def parse_list2(out):
-    """Đầu ra (bytes) của `ldconsole list2`, mỗi máy một dòng index,title,topWnd,bndWnd,sysboot,playerpid,vboxpid,width,
-    height,dpi -> {index: (sysboot, playerpid, vboxpid, width, height)}. Tên máy có thể không phải UTF-8, có thể có dấu phẩy:
-    chỉ đọc số đầu dòng và các số tính từ cuối dòng."""
+    """`ldconsole list2` lines: index,title,topWnd,bndWnd,sysboot,playerpid,vboxpid,width,height,dpi ->
+    {index: (sysboot, playerpid, vboxpid, width, height)}. The title may be non-UTF-8 or contain commas: read
+    only the leading index and count the numbers from the end of the line."""
     rows = {}
     for line in out.decode('utf-8', 'replace').splitlines():
         parts = line.strip().split(',')
@@ -189,11 +167,8 @@ def parse_list2(out):
 
 
 def mumu_sdk(folder):
-    """(thư mục cài MuMu, đường dẫn external_renderer_ipc.dll): đi ngược lên từ thư mục exe của MuMu tối đa 3 cấp, ở mỗi
-    cấp thử các thư mục MUMU_SDKS theo thứ tự, lấy cấp CAO NHẤT có DLL. MuMu 12 bản 4.x trở lên và MuMu 6 có DLL cả trong
-    nx_device\\<bản Android>\\shell\\sdk lẫn nx_main\\sdk, mà nemu_connect cần đúng thư mục cài (thử 07/12 trên MuMu 6:
-    exe ở nx_device\\15.0\\shell, đưa nx_device\\15.0 thì không chụp được, đưa thư mục cài thì 6 ms một ảnh).
-    Không thấy -> (None, None)."""
+    """Returns (install folder, DLL path) or (None, None). Take the HIGHEST level (up to 3 up) with the DLL: it is
+    also in nx_device\\<Android version>\\shell\\sdk, but nemu_connect needs the install folder."""
     found = (None, None)
     path = os.path.abspath(folder) if folder else None
     for _ in range(4):
@@ -210,16 +185,14 @@ def mumu_sdk(folder):
 
 
 def mumu_manager(info, root):
-    """MuMuManager.exe: cạnh adb.exe của MuMu, hoặc trong <thư mục cài>\\shell, <thư mục cài>\\nx_main. Không có -> None."""
     places = [os.path.dirname(info['adb'])] if info.get('adb') else []
     places += [os.path.join(root, 'shell'), os.path.join(root, 'nx_main')]
     return next((p for p in (os.path.join(d, 'MuMuManager.exe') for d in places) if os.path.isfile(p)), None)
 
 
 def parse_mumu_info(out, port):
-    """Đầu ra JSON của `MuMuManager.exe info --vmindex all` (một máy: một đối tượng; nhiều máy: {số thứ tự: đối tượng}) ->
-    (số thứ tự, pid, pid máy ảo; không có thì 0) của máy có cổng ADB `port`; không có / nhiều hơn một máy -> None. Theo trang
-    hướng dẫn MuMuManager của MuMu: 'pid' = tiến trình vỏ của máy, 'headless_pid' = tiến trình máy ảo; chỉ có khi máy chạy."""
+    """Returns (index, pid, VM pid or 0) of the single instance with ADB `port`, else None.
+    'pid' = the instance's shell process, 'headless_pid' = its VM process; present only while it runs."""
     text = out.decode('utf-8', 'replace')
     try:
         data = json.loads(text[text.index('{'):text.rindex('}') + 1])
@@ -237,7 +210,6 @@ def parse_mumu_info(out, port):
 
 
 def _left(deadline, most=None):
-    """Số giây còn lại tới `deadline` (tối đa `most`); hết giờ -> CaptureError."""
     left = deadline - time.monotonic()
     if left <= 0:
         raise CaptureError('out of time')
@@ -245,8 +217,8 @@ def _left(deadline, most=None):
 
 
 def _open_ldopengl(info, serial, size, owner, deadline):
-    """LDPlayer: máy trong `ldconsole list2` có vboxpid là `owner` (máy ảo Ld9BoxHeadless.exe của máy nghe cổng ADB của nó,
-    thử 07/12); không biết `owner` / không máy nào khớp thì không mở. Chỉ mở khi máy đang chạy và cỡ ảnh đúng bằng `size`."""
+    """Open the instance whose vboxpid is `owner` (the VM listening on its ADB port); unknown or no match: do not
+    open. Only while it runs and the frame size equals `size`."""
     folder = info.get('folder') or ''
     dll, console = os.path.join(folder, 'ldopengl64.dll'), os.path.join(folder, 'ldconsole.exe')
     if not folder or not os.path.isfile(dll) or not os.path.isfile(console):
@@ -262,9 +234,9 @@ def _open_ldopengl(info, serial, size, owner, deadline):
 
 
 def _open_nemu_ipc(info, serial, size, owner, deadline):
-    """MuMu 12: máy có cổng ADB của `serial` theo MuMuManager; theo dõi tiến trình của chính máy đó (nhiều máy: info['pid']
-    là tiến trình MuMu thấy đầu tiên). MuMuManager cho pid máy ảo và biết `owner` thì hai pid phải trùng. Không có
-    MuMuManager / không thấy máy đó: chỉ khi đúng một tiến trình MuMu đang chạy và cổng theo quy ước (mumu_index)."""
+    """With several instances info['pid'] is just the first MuMu process: watch the instance's own. Without
+    MuMuManager, open only if exactly one MuMu process runs and the port follows mumu_index.
+    nemu_ipc needs MuMu 12 from 3.8.13 (4.1.26+, Global 5.21.3+)."""
     root, dll = mumu_sdk(info.get('folder') or '')
     if not dll:
         return None
@@ -284,7 +256,6 @@ def _open_nemu_ipc(info, serial, size, owner, deadline):
 
 
 def _open_window(info, size, hwnd, deadline, needs_window=True):
-    """Khung vẽ trong cửa sổ `hwnd` (MEmu bắt buộc, BlueStacks tùy chọn). Cửa sổ phải thuộc một tiến trình của chính giả lập đó."""
     pid = window_pid(hwnd) if hwnd else 0
     if not pid or pid not in (info.get('pids') or [info.get('pid')]):
         return None
@@ -292,14 +263,13 @@ def _open_window(info, size, hwnd, deadline, needs_window=True):
 
 
 def window_pid(hwnd):
-    """pid của tiến trình có cửa sổ `hwnd`; cửa sổ không còn -> 0."""
     pid = wintypes.DWORD(0)
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
 
 
 def client_size(hwnd):
-    """(rộng, cao) vùng trong của cửa sổ, điểm ảnh thật (tool chạy ở chế độ DPI theo màn hình); lỗi -> (0, 0)."""
+    """Returns (width, height) in physical pixels (the tool is per-monitor DPI aware); (0, 0) on error."""
     rect = wintypes.RECT()
     if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
         return 0, 0
@@ -307,17 +277,14 @@ def client_size(hwnd):
 
 
 def fits_screen(w, h, size):
-    """Vùng w x h có thể là khung vẽ màn hình máy `size`: đủ rộng, cùng tỉ lệ (lệch tối đa WINDOW_ASPECT)."""
     want = size[0] / size[1]
     return w >= WINDOW_MIN and h > 0 and abs(w / h - want) <= WINDOW_ASPECT * want
 
 
 def render_window(top, size):
-    """Khung vẽ màn hình máy trong cửa sổ `top` của giả lập: trong các cửa sổ con đang hiện (cả cửa sổ con của cửa sổ con)
-    cùng tỉ lệ với màn hình máy (fits_screen) và diện tích ít nhất nửa cái lớn nhất trong số đó, cái nằm sâu nhất (bằng nhau
-    thì cái lớn hơn). MEmu 9.5.9 (xem 07/12): CenterWidgetWindow > RenderWindowWindow > subWin > subWin cùng một cỡ; subWin
-    trong cùng là khung OpenGL (lớp 'subWin' của bộ vẽ emugl). Khung chứa cả thanh tiêu đề / thanh công cụ thì khác tỉ lệ,
-    hoặc tình cờ gần 16:9 nhưng nằm nông hơn; cửa sổ ẩn (LaunchWidgetClassWindow 1600x900) bị bỏ. Không có -> 0."""
+    """Among visible descendants with the screen's aspect and at least half the largest such area, take the deepest
+    (then larger): frames with title bar / toolbar differ in aspect or sit shallower. On MEmu 9.5.9 the
+    innermost 'subWin' is the OpenGL surface."""
     found = []
 
     def each(hwnd, _):
@@ -340,8 +307,7 @@ def render_window(top, size):
 
 
 class _Process:
-    """Tiến trình của máy giả lập. Giữ handle mở từ lúc máy còn chạy: biết chắc nó còn chạy không, kể cả khi pid được dùng
-    lại cho tiến trình khác."""
+    """Keeps a handle open while the process lives, so liveness stays reliable even if the pid is reused."""
 
     def __init__(self, pid):
         access = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
@@ -359,9 +325,8 @@ class _Process:
 
 
 class _Capture:
-    """Một cách chụp nhanh của một máy. Mọi lệnh gọi vào DLL (nạp, tạo, chụp, giải phóng) chạy lần lượt trong một luồng riêng
-    của nó; người gọi chờ kết quả có hạn. Quá hạn / máy đã đóng: cách chụp hỏng hẳn (mọi lần chụp sau báo lỗi ngay, close()
-    không chờ luồng đang kẹt trong DLL)."""
+    """Every DLL call (load, create, capture, free) runs serially in this object's own thread with a bounded wait.
+    On timeout or a closed instance it is dead for good; close() does not wait for a thread stuck in the DLL."""
     name = ''
     exact = True
     needs_window = False
@@ -382,8 +347,7 @@ class _Capture:
             raise
 
     def grab(self):
-        """Ảnh màn hình máy: numpy uint8 (cao, rộng, 3) BGR, xuôi chiều, liền bộ nhớ, bản sao riêng của người gọi. Lỗi / quá
-        GRAB_TIMEOUT giây -> CaptureError."""
+        """Returns BGR uint8 (height, width, 3), upright, contiguous, the caller's own copy. CaptureError on failure."""
         if self._closed or self._dead:
             raise CaptureError(f'{self.name}: closed')
         if not self._busy.acquire(timeout=GRAB_TIMEOUT):
@@ -394,8 +358,6 @@ class _Capture:
             self._busy.release()
 
     def close(self):
-        """Giải phóng (trong luồng riêng, sau lệnh đang chạy) rồi dừng luồng riêng. Gọi nhiều lần được, không báo lỗi; chờ tối
-        đa CLOSE_WAIT giây, luồng riêng đang kẹt trong DLL thì không chờ."""
         try:
             with self._state:
                 if self._closed:
@@ -409,8 +371,6 @@ class _Capture:
             pass
 
     def _call(self, func, timeout):
-        """func() trong luồng riêng, chờ tối đa `timeout` giây. Quá hạn -> cách chụp hỏng hẳn. Lỗi nào cũng thành
-        CaptureError."""
         done, out = threading.Event(), []
 
         def job():
@@ -444,13 +404,13 @@ class _Capture:
         self._stopped.set()
 
     def _check_alive(self):
-        """Ngay trước mỗi lệnh gọi vào máy (trong luồng riêng). Máy đã đóng -> cách chụp hỏng hẳn."""
+        """Run in the capture thread right before every call into the instance: calling into a closed one can crash."""
         if not self._proc.alive():
             self._dead = True
             raise CaptureError(f'{self.name}: emulator instance closed')
 
     def _release_quietly(self):
-        """Giải phóng đối tượng của DLL nếu máy còn chạy (máy đã đóng: bỏ qua, gọi vào máy đã đóng có thể làm sập tool)."""
+        """Free DLL objects only while the instance runs: calling into a closed one can crash the whole tool."""
         try:
             if self._proc.alive():
                 self._release()
@@ -459,9 +419,8 @@ class _Capture:
 
 
 class LdOpenGL(_Capture):
-    """LDPlayer 9 (từ 9.0.78) / LDPlayer 14: ldopengl64.dll. CreateScreenShotInstance(số thứ tự máy, pid của máy) trả về một
-    đối tượng C++ (NULL = không dùng được); cap() của nó trả con trỏ tới ảnh rộng x cao x 3 byte BGR lộn ngược (dòng dưới
-    cùng trước) trong vùng nhớ của DLL: chép ngay."""
+    """LDPlayer 9 (9.0.78+) / 14. CreateScreenShotInstance(index, pid) returns a C++ object (NULL = unusable); its
+    cap() points to width x height x 3 bytes BGR, bottom-up, in DLL memory: copy at once."""
     name = 'ldopengl'
 
     def __init__(self, dll, index, pid, size, timeout=OPEN_BUDGET):
@@ -497,9 +456,9 @@ class LdOpenGL(_Capture):
 
 
 class NemuIpc(_Capture):
-    """MuMu 12: external_renderer_ipc.dll. nemu_connect(thư mục cài MuMu, số thứ tự máy) -> số kết nối (> 0; 0 = không được);
-    nemu_capture_display(kết nối, màn hình 0, cỡ vùng nhớ, &rộng, &cao, vùng nhớ) -> 0 nếu được: gọi với vùng nhớ rỗng để
-    biết cỡ, rồi với vùng nhớ đúng rộng x cao x 4 byte (RGBA lộn ngược)."""
+    """nemu_connect(install folder, index) > 0 (0 = failed). nemu_capture_display(conn, display 0, buffer size,
+    &w, &h, buffer) returns 0 on success: call with an empty buffer for the size, then with w x h x 4 bytes
+    (RGBA, bottom-up)."""
     name = 'nemu_ipc'
 
     def __init__(self, dll, root, index, pid, size, timeout=OPEN_BUDGET):
@@ -553,11 +512,9 @@ class NemuIpc(_Capture):
 
 
 class WindowCapture(_Capture):
-    """Chụp khung vẽ màn hình máy trong cửa sổ `top` của giả lập bằng PrintWindow (PW_RENDERFULLCONTENT: đọc được khung
-    OpenGL / DirectX, như tool chụp cửa sổ game bản Steam). Cho giả lập có screencap hỏng (MEmu). Ảnh giữ cỡ thật của khung
-    vẽ (`native`, cùng tỉ lệ với màn hình máy `size`; nhỏ hơn màn hình máy khi cửa sổ nhỏ): adb_game đổi cỡ một lần, và
-    biết độ nét thật để bot báo cửa sổ quá nhỏ. Cửa sổ thu nhỏ / đóng, khung vẽ mất / khác tỉ lệ -> CaptureError. Gọi
-    PrintWindow trong luồng riêng như mọi cách chụp: cửa sổ của giả lập treo thì lần chụp hết hạn, không kẹt tool."""
+    """PrintWindow with PW_RENDERFULLCONTENT reads OpenGL / DirectX surfaces. Frames keep the surface's real size
+    (`native`, may be smaller than the device screen `size`). It runs in the capture thread, so a hung emulator
+    window only times out."""
     name = 'PrintWindow'
     exact = False
     needs_window = True
@@ -600,7 +557,6 @@ class WindowCapture(_Capture):
         return cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
 
     def _surface(self, w, h):
-        """Bitmap 32 bit BGRA (dòng trên cùng trước) w x h trong một DC bộ nhớ; giữ lại cho các lần chụp sau cùng cỡ."""
         if self._dib == (w, h):
             return
         self._release()
@@ -627,7 +583,7 @@ class WindowCapture(_Capture):
         self._dib = (0, 0)
 
     def _release_quietly(self):
-        """DC / bitmap là của chính tool: giải phóng cả khi giả lập đã đóng (không gọi gì vào giả lập)."""
+        """The DC / bitmap are our own: free them even if the emulator is closed (no call into it)."""
         try:
             self._release()
         except Exception:

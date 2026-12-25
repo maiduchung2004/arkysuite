@@ -1,10 +1,6 @@
-"""Đối chiếu các trận đã ghi (logs/drafts/) với lịch sử đấu chính thức của một người chơi.
-
-    python verify.py --no 123456789 --world world_steam
-
---no là mã số tài khoản: mở trang lịch sử đấu của mình trên epic7.onstove.com/gg, mã nằm trong địa chỉ trang.
-Trang chính thức chỉ giữ 100 trận gần nhất. Kết quả chính thức được ghi thêm vào từng trận thành official.json.
-"""
+"""python verify.py --no 123456789 --world world_steam
+--no is the account number in the address of your epic7.onstove.com/gg match history page. The site keeps
+only the last 100 matches. Official results are saved into each match as official.json."""
 import argparse
 import json
 import os
@@ -15,7 +11,7 @@ from watch import OUT
 
 
 def official(battle):
-    """Trận chính thức theo cùng cách viết với draft.json (me = người chơi được tra)."""
+    """Same shape as draft.json; me = the looked-up player."""
     out = {'first_pick': None, 'picks': {}, 'prebans': {}, 'banned': {}, 'win': battle['iswin'] == 1,
            'seq': battle['battle_seq'], 'day': battle['battle_day'][:19]}
     for side, key in (('me', 'my_deck'), ('opp', 'enemy_deck')):
@@ -33,7 +29,6 @@ def overlap(a, b):
 
 
 def compare(got, want):
-    """Danh sách chỗ khác nhau, và số mục đã so (10 pick, 4 pre-ban, 2 ban, 1 bên pick trước)."""
     diff = []
     for s in ('me', 'opp'):
         diff += [f'{s} card {i + 1}: {g} != {w}' for i, (g, w) in enumerate(zip(got['picks'][s], want['picks'][s])) if g != w]

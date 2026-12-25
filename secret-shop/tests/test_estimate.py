@@ -1,4 +1,3 @@
-"""Ước tính tiến độ / thời gian còn lại theo giới hạn sẽ chạm trước."""
 import sys
 import time
 

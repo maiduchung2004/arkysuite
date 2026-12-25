@@ -1,12 +1,8 @@
-"""Chạy vòng lặp của ForgeBot trên cửa sổ game giả (khung hình tổng hợp từ assets/, thêm ảnh thật của calib/ nếu có),
-không đụng tới game thật.
-
-python tests/test_loop.py
-"""
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -54,8 +50,8 @@ def near(p, q, tol):
 
 
 class Card:
-    """Thẻ nâng cấp: buys = số lần còn mua được (> 0: nút giá có đồng xu, thêm mũi tên cam khi đủ tiền); hết lượt mua thì
-    nút giá hiện `mark`: 'lock' ("Unlocks at Lv. N"), 'complete' ("Upgrade Complete") hoặc None (không vẽ gì)."""
+    """buys: purchases left (> 0: coin, plus arrow when affordable). When 0 the price button shows `mark`:
+    'lock', 'complete' or None (nothing drawn)."""
     def __init__(self, cid, buys, level=0, mark='lock'):
         self.id, self.buys, self.level, self.mark = cid, buys, level, mark
 
@@ -65,8 +61,6 @@ CARD_MARKS = {'coin': ('price_coin', -12, 460), 'lock': ('upgrade_lock', -7, 461
 
 
 def card_marks(img, marks):
-    """Vẽ lên ảnh bảng Upgrade (_common.upgrade_frame) dấu của từng thẻ trái sang phải ('coin' / 'lock' / 'complete' /
-    None), cắt ở mép phải khung như thẻ thứ 6."""
     for i, mark in enumerate(marks[:6]):
         if mark is None:
             continue
@@ -81,8 +75,6 @@ def card_marks(img, marks):
 
 
 def dialog_frame(lit):
-    """Hộp thoại hỏi lại "Promotion Challenge again?" trên màn đánh Challenge phủ tối (như ảnh 2340 / 2400x1080):
-    câu hỏi (mẫu retry_ask) sáng (lit) hoặc đang mờ dần (0.6 lần)."""
     img = c.dim(c.main_frame(run=True, dots=4), 0.35)
     img[214:380, 240:720] = (70, 60, 40)
     tm = c.tmpl('retry_ask').astype(np.float32) * (1.0 if lit else 0.6)
@@ -92,25 +84,18 @@ def dialog_frame(lit):
 
 
 class FakeWindow:
-    """Màn Rèn giả. cards: [(mã, số lần còn mua được)] theo thứ tự trái sang phải; mua xong một thẻ thì sau
-    RESORT_DELAY giây thẻ đó chuyển xuống cuối danh sách (như game thật 11/12). Challenge như bản ghi 12/12: bấm nút ->
-    đếm ngược (màn lạ) -> màn đang đánh ('run') -> popup kết quả theo `outcomes`; thua: Back -> màn đánh thoáng qua ->
-    màn Rèn vẫn 4/4; thắng: Confirm -> màn đánh thoáng qua -> popup Promotion Rewards bậc kế tiếp (nút xám), 0/4.
-    Mission: `missions` = các mốc (giây) thẻ sáng viền; bấm thẻ lúc sáng -> nhiệm vụ kế tiếp (thẻ đổi hình).
-    Request: `request` = nút Request có chấm cam; `request_dots` = hoành độ chấm của các thẻ đã xong trong popup; bấm một
-    thẻ đã xong -> nhận hết (hết chấm; nút hết chấm trừ khi `request_stays`); `ignore_request`: game bỏ qua cú bấm thẻ.
-    `request_complete`: thẻ 1-4 có dấu "Complete" (mọi thẻ đã nhận; 'flicker': có / không xen kẽ từng khung,
-    như lúc đang trượt; 'first': chỉ thẻ 1, như thẻ vừa nhận hiện dấu tại chỗ trước khi dời về cuối); `complete_after`: giá trị request_complete sau lần nhận thứ 1, 2... (hết danh sách: giữ nguyên);
-    `request_again` = (giây, chấm): sau mỗi lần nhận, ngần ấy giây sau nút và các thẻ có chấm lại (thẻ khác vừa xong).
-    Nâng cấp sau khi thua: cards = [(mã, số lần còn mua được[, dấu khi hết lượt])]; `left` = mã các thẻ có giá mà chưa
-    đủ tiền (đồng xu, không mũi tên, nút Upgrade không có mũi tên) tới `money_at` giây (None: không bao giờ);
-    `badge_off`: nút Upgrade không bao giờ có mũi tên.
-    Retry của popup thua: được bấm chỉ khi đúng thật (retry_ok: đã Back từ lần thắng gần nhất, sau đó đã mở bảng
-    Upgrade, không còn thẻ nào có giá); bấm Retry -> trận đánh lại (`retry_to` 'battle'), hoặc màn đánh rồi về màn Rèn
-    không có kết quả ('run_main'), hoặc về màn Rèn ngay ('main'); `retry_dialog` 'lit' / 'fade' (mờ `dialog_fade` giây
-    rồi sáng) / 'vanish' (tự tắt ngay trước cú bấm Confirm): hộp thoại hỏi lại trước trận (Confirm -> trận, Cancel là
-    vi phạm); `drop_retry_taps`: game bỏ qua ngần ấy cú bấm Retry đầu tiên. `win_rearm`: sau khi thắng vẫn 4/4, nút sáng.
-    Mọi cú bấm gửi tới (kể cả cú bị từ chối) đều ghi vào `taps` trước khi kiểm."""
+    """Fake forge screen that breaks the test when the tool taps something the rules forbid.
+
+    cards: [(id, buys left[, mark when none are left])], left to right; a finished card moves to the end after RESORT_DELAY.
+    left: ids with a price but not enough money until `money_at` seconds (None: never), without arrow or Upgrade badge.
+    missions: seconds at which the card glows. request_dots: x of the dots of finished cards; request_complete: cards 1-4
+    "Complete" ('flicker': on and off per frame; 'first': card 1 only); complete_after: its value after claim 1, 2...;
+    request_again: (seconds, dots) that come back after each claim.
+    retry_ok: Retry is legal only after a Back since the last win, a look at the upgrades and no priced card left.
+    retry_to: 'battle', 'run_main' (battle screen, then main without a result) or 'main'. retry_dialog: 'lit', 'fade'
+    (lit after `dialog_fade` seconds) or 'vanish' (gone right before Confirm); its Cancel is a violation.
+    Every tap is appended to `taps` before it is checked, refused ones included.
+    """
 
     def __init__(self, state='main', full=False, fever='0', dots=3, lit=False, cards=None, sell_stays=False,
                  sell_delay=0.0, ignore_price=False, ignore_fever=False, after_challenge=1.0, minimize_after_sell=0.0,
@@ -213,25 +198,20 @@ class FakeWindow:
         return None
 
     def start_battle(self):
-        """Trận Challenge bắt đầu (sau Retry / Confirm của hộp thoại hỏi lại): đếm ngược, màn đánh, kết quả kế tiếp."""
         self.after_result = self.outcomes.pop(0) if self.outcomes else 'success'
         self.state = 'countdown'
         self.until['countdown'] = time.time() + self.countdown
 
     def affordable(self, card):
-        """Đủ tiền mua thẻ này (thẻ trong `left` chỉ đủ tiền từ money_at)."""
         return card.id not in self.left or (self.money_at is not None and time.time() >= self.money_at)
 
     def retry_ok(self):
-        """Sự thật: lúc này được bấm Retry (popup thua, đã Back từ lần thắng gần nhất rồi mở bảng Upgrade, không còn
-        thẻ nào có giá)."""
         return self.state == 'challenge_failed' and self.checked_since_back and not any(cd.buys > 0 for cd in self.cards)
 
     def dialog_lit(self):
         return self.retry_dialog != 'fade' or time.time() >= self.dialog_at + self.dialog_fade
 
     def fading(self):
-        """Popup kết quả còn đang hiện dần."""
         return self.state.startswith('challenge_') and self.state != 'challenge_run' \
             and time.time() - self.result_at < self.result_fade
 
@@ -245,8 +225,6 @@ class FakeWindow:
         return self.force_badge or any(card.buys > 0 and self.affordable(card) for card in self.cards)
 
     def card_view(self, card, dark):
-        """(mã, có mũi tên, cấp, dấu) của một thẻ trên bảng: có giá -> đồng xu (+ mũi tên khi đủ tiền và không đang lúc
-        mũi tên nhấp nháy mờ); hết lượt mua -> dấu của thẻ."""
         priced = card.buys > 0
         return card.id, priced and self.affordable(card) and not dark, card.level, 'coin' if priced else card.mark
 
@@ -313,12 +291,10 @@ class FakeWindow:
         return self._cache[key]
 
     def banner_up(self):
-        """Banner phần thưởng còn đè lên hai tab của popup Request."""
         return self.state == 'request' and time.time() < self.banner_until
 
     @property
     def glowing(self):
-        """Thẻ Mission đang sáng viền (nhận được thưởng)."""
         return self.mission_at is not None and time.time() >= self.mission_at
 
     def capture(self):
@@ -369,7 +345,6 @@ class FakeWindow:
         return self.frame().copy()
 
     def _sell_now(self):
-        """Sell All được nhận: kho trống, hết "Full", rồi popup kho đóng (hoặc vẫn mở / hộp thoại phủ lên)."""
         self.sells += 1
         self.stocked, self.full = False, False
         if self.count is not None and not self.keep_count:
@@ -621,8 +596,6 @@ class FakeWindow:
 
 
 def run(win, until=None, timeout=15.0, stop_twice=False, setup=None, vision=None, on_update=None, **cfg):
-    """Chạy bot trên `win` tới khi until(win, bot) đúng (hoặc bot tự dừng / hết `timeout` giây), rồi bấm Dừng.
-    setup(bot): chạy trước khi bot bắt đầu (đặt sẵn trạng thái, bấm Dừng / Tạm dừng sẵn)."""
     cfg.setdefault('check_every', 0.3)
     logs = []
     bot = ForgeBot(win, Settings(**cfg), on_log=lambda m, _l: logs.append(m), on_update=on_update,
@@ -659,10 +632,19 @@ def clean(win):
     return not win.violations
 
 
+def NO_ANSWER(button, tries):
+    return re.compile(rf'\[TRACE\] no answer to {button} in \d+\.\d s, try {tries}/{forge.TAPS}, picture still for \d+\.\d s')
+
+
+def TAP(button, tries):
+    return re.compile(rf'\[TRACE\] tap {button} \(\d+, \d+\) try {tries}/{forge.TAPS} picture=\d+ ms: sent')
+
+
 def traced(bot, text):
     try:
         with open(bot.logfile, encoding='utf-8') as f:
-            return text in f.read()
+            log = f.read()
+            return bool(text.search(log)) if isinstance(text, re.Pattern) else text in log
     except OSError:
         return False
 
@@ -747,7 +729,7 @@ win = HiddenCountWindow(count=150)
 win.hide_count = win.hide
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, sell_at=100, **ONLY_SELL)
 check('sell_at: count covered on the check before the tap -> looks again, then sells once',
-      traced(bot, 'screen right again after a look, clicking') and acts(win) == ['storage', 'sell_all'] and win.sells == 1
+      traced(bot, 'was not ready at first: tapped') and acts(win) == ['storage', 'sell_all'] and win.sells == 1
       and bot.outcome == 'stopped' and win.looks_hidden == 0 and sum('Storage has' in m for m in logs) == 1,
       f'{acts(win)} {bot.outcome} {win.looks_hidden} {logs}')
 win = FakeWindow(count=150, hide_count=lambda: True)
@@ -776,7 +758,7 @@ buys = [w for w in acts(win) if w.startswith('buy')]
 check(f'upgrade: tap with no effect -> tapped again while the card is unchanged, stop after {forge.TAPS}',
       bot.outcome == 'failed' and t('err_upgrade_no_change', n=forge.TAPS) in bot.result
       and buys == ['buy 1'] * forge.TAPS and clean(win)
-      and traced(bot, f'upgrade card tap ignored, tapping again (try {forge.TAPS}/{forge.TAPS})'),
+      and traced(bot, NO_ANSWER('upgrade card', forge.TAPS)) and traced(bot, 'upgrade: not proven, taps=3 screen=upgrade'),
       f'{acts(win)} {bot.result}')
 win = FakeWindow(cards=[(1, 1)], drop_price_taps=2)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=25)
@@ -801,13 +783,13 @@ check(f'upgrade: Upgrade tap always ignored -> {forge.TAPS} taps, then stop',
       acts(win) == ['upgrade_btn'] * forge.TAPS and bot.outcome == 'failed'
       and t('err_no_effect', what='Upgrade', n=forge.TAPS) in bot.result, f'{acts(win)} {bot.result}')
 
-STORAGE_RETAP = 'storage tap ignored, tapping again'
+STORAGE_RETAP = TAP('storage', 2)
 win = FakeWindow(count=150, drop_storage_taps=1)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, sell_at=100, **ONLY_SELL)
 check('sell: first storage tap ignored -> tap again, Sell All once, logged once',
       acts(win) == ['storage', 'storage', 'sell_all'] and win.sells == 1 and bot.sold == 1 and clean(win)
       and bot.outcome == 'stopped' and sum('Storage has' in m for m in logs) == 1
-      and traced(bot, f'{STORAGE_RETAP} (try 2/{forge.TAPS})'), f'{acts(win)} {bot.result} {logs}')
+      and traced(bot, NO_ANSWER('storage', 1)) and traced(bot, STORAGE_RETAP), f'{acts(win)} {bot.result} {logs}')
 win = FakeWindow(full=True, drop_storage_taps=2)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=20, **ONLY_SELL)
 check('sell: storage tap ignored twice -> 3 taps, Sell All once, no error',
@@ -826,7 +808,7 @@ for name, change in (('lower', lambda w: setattr(w, 'count', 50)),
     check(f'sell: storage tap ignored, count now {name} -> no second tap, no error',
           acts(win) == ['storage'] and bot.outcome == 'stopped' and bot.sold == 0
           and not traced(bot, STORAGE_RETAP)
-          and traced(bot, 'storage no longer due after the ignored tap: not selling now'),
+          and traced(bot, 'storage no longer due after a tap without an answer: not selling now'),
           f'{acts(win)} {bot.outcome} {bot.result}')
 win = FakeWindow(full=True, drop_storage_taps=1, popup_on={'storage': ('levelup', 0.2)})
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
@@ -837,32 +819,32 @@ win = FakeWindow(full=True, drop_storage_taps=1)
 bot, logs = run(win, until=lambda w, b: acts(w) == ['storage'], timeout=15, **ONLY_SELL)
 check('sell: Stop while the ignored storage tap is waited for -> no second tap, no error',
       acts(win) == ['storage'] and bot.outcome == 'stopped' and bot.sold == 0, f'{acts(win)} {bot.result}')
-_trace = ForgeBot.trace
+_no_answer = ForgeBot.no_answer
 win = FakeWindow(full=True, drop_storage_taps=1)
 
 
-def _open_late(self, msg, _w=win):
-    _trace(self, msg)
-    if msg.startswith(STORAGE_RETAP) and _w.state == 'main':
+def _open_late(self, button, *args, _w=win, **kw):
+    _no_answer(self, button, *args, **kw)
+    if button == 'storage' and _w.state == 'main':
         _w.state, _w.stocked = 'storage', True
 
 
-ForgeBot.trace = _open_late
+ForgeBot.no_answer = _open_late
 try:
     bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
 finally:
-    ForgeBot.trace = _trace
+    ForgeBot.no_answer = _no_answer
 check('sell: Storage opens late, right at the second tap check -> no second tap, sells',
       acts(win) == ['storage', 'sell_all'] and bot.sold == 1 and bot.outcome == 'stopped' and clean(win),
       f'{acts(win)} {bot.result}')
 
-SELL_RETAP = 'Sell All tap ignored, tapping again'
+SELL_RETAP = TAP('Sell All', 2)
 SELLS_MAX = ['storage'] + ['sell_all'] * forge.TAPS
 win = FakeWindow(full=True, drop_sell_taps=1)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=15, **ONLY_SELL)
 check('sell: first Sell All press ignored -> press again, sold',
       acts(win) == ['storage', 'sell_all', 'sell_all'] and win.sells == 1 and bot.sold == 1 and clean(win)
-      and traced(bot, f'{SELL_RETAP} (try 2/{forge.TAPS})'), f'{acts(win)} {win.violations} {bot.result}')
+      and traced(bot, NO_ANSWER('Sell All', 1)) and traced(bot, SELL_RETAP), f'{acts(win)} {win.violations} {bot.result}')
 win = FakeWindow(full=True, drop_sell_taps=2)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=20, **ONLY_SELL)
 check('sell: Sell All ignored twice -> 3 presses, sold once, no error',
@@ -901,8 +883,6 @@ real_settle = ForgeBot.settle
 
 
 def shift_after_settle(win, times):
-    """Sau mỗi lần settle() trả về ảnh bảng Upgrade (tối đa `times` lần), thẻ cuối danh sách (không mua được) chuyển lên
-    đầu: thẻ có mũi tên trượt sang phải một chỗ trước ảnh kiểm của cú bấm."""
     left = [times]
 
     def settle(self, state, region, timeout=None):
@@ -986,28 +966,25 @@ for drain in (1.5, 3.0):
           and 'Fever did not start' not in bot.result and all(g >= drain for g in gaps) and clean(win),
           f'{acts(win)} {gaps} {win.violations} {bot.result}')
 
-_orig_trace = forge.ForgeBot.trace
 
-
-def _tired_before_second_tap(self, msg):
-    if msg.startswith('FEVER tap ignored, tapping again'):
+def _tired_before_second_tap(self, button, *args, **kw):
+    if button == 'FEVER':
         self.win.tired_until = time.time() + 1.5
-    _orig_trace(self, msg)
+    _no_answer(self, button, *args, **kw)
 
 
-forge.ForgeBot.trace = _tired_before_second_tap
+forge.ForgeBot.no_answer = _tired_before_second_tap
 try:
     win = FakeWindow(fever='100', drop_fever_taps=9)
     bot, logs = run(win, timeout=30, upgrade=False)
 finally:
-    forge.ForgeBot.trace = _orig_trace
+    forge.ForgeBot.no_answer = _no_answer
 check('fever: ignored while rested, then tired before the second tap, 3 times -> stop',
       acts(win) == ['fever', 'fever', 'fever'] and bot.outcome == 'failed' and bot.fevers == 0
       and t('err_fever_ignored_tired', n=forge.FEVER_TIRED_MISSES) in bot.result
       and 'Fever did not start' not in bot.result and clean(win), f'{acts(win)} {win.violations} {bot.result}')
 
 def during_run(win):
-    """Cú bấm gửi tới lúc đang đếm ngược / đang đánh Challenge, kể cả cú bị từ chối (phải rỗng)."""
     return [(st, p) for st, p in win.taps if st in ('countdown', 'run', 'intro')]
 
 
@@ -1103,7 +1080,7 @@ gaps = [b - a for a, b in zip(win.times, win.times[1:])]
 check('result popup: Back ignored twice -> 3 taps, no error, loss counted once',
       acts(win) == ['back'] * 3 and bot.challenge_fails == 1 and bot.outcome == 'stopped' and clean(win)
       and all(g >= forge.ANSWER_WAIT for g in gaps)
-      and traced(bot, f'Back tap ignored, tapping again (try 3/{forge.TAPS})'), f'{acts(win)} {gaps} {bot.result}')
+      and traced(bot, NO_ANSWER('Back', 2)) and traced(bot, TAP('Back', 3)), f'{acts(win)} {gaps} {bot.result}')
 for result, tap, what in (('failed', 'back', 'Back'), ('success', 'confirm', 'Confirm')):
     win = FakeWindow(state=f'challenge_{result}', dots=4, drop_result_taps=99)
     bot, logs = run(win, timeout=20, upgrade=False, challenge=False)
@@ -1116,7 +1093,7 @@ win = FakeWindow(state='challenge_failed', dots=4, drop_result_taps=1,
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and acts(w), timeout=15, upgrade=False, challenge=False)
 check('result popup: screen changed between tries -> no second Back, close the new popup, no error',
       acts(win) == ['back', 'tap_close'] and bot.outcome == 'stopped' and clean(win)
-      and not traced(bot, 'Back tap ignored'), f'{acts(win)} {bot.result}')
+      and not traced(bot, 'no answer to Back'), f'{acts(win)} {bot.result}')
 win = FakeWindow(state='challenge_failed', dots=4, result_fade=0.8)
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and acts(w), timeout=15, upgrade=False, challenge=False)
 check('result popup: first Back only after the popup settled (fade-in), one tap',
@@ -1144,8 +1121,6 @@ check('challenge: main screen right after the Challenge press -> no FEVER until 
       f'{a} {win.violations} {bot.result}')
 
 class LookWindow(FakeWindow):
-    """Ngay trước cú bấm ô kho đầu tiên (lúc bot xem con trỏ chuột, màn Rèn, kho đầy), màn chuyển sang `state`; sau
-    `back` giây (None: không bao giờ) quay về màn Rèn."""
     def __init__(self, state, back, **kw):
         super().__init__(full=True, **kw)
         self.to, self.back, self.done = state, back, False
@@ -1162,7 +1137,7 @@ win = LookWindow('unknown', 0.25)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, **ONLY_SELL)
 check('look again: unknown popup for 0.25 s right before the first tap -> taps once it is back, sells, no error',
       acts(win) == ['storage', 'sell_all'] and bot.sold == 1 and bot.outcome == 'stopped' and clean(win)
-      and traced(bot, 'screen right again after a look, clicking'), f'{acts(win)} {bot.result}')
+      and traced(bot, 'was not ready at first: tapped'), f'{acts(win)} {bot.result}')
 win = LookWindow('levelup', None)
 bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, **ONLY_SELL)
 check('look again: known popup replaces the forge right before the first tap -> no tap, close it, then sell',
@@ -1320,7 +1295,6 @@ check('mission tap ignored twice -> 3 taps, claimed once, no error', acts(win) =
 
 
 class GlowOffWindow(FakeWindow):
-    """Game bỏ qua cú bấm thẻ Mission đầu, rồi viền sáng tắt 1 s (nhấp nháy) đúng lúc bot kiểm trước cú bấm lại."""
     def _click(self, bx, by):
         n = self.drop_mission_taps
         super()._click(bx, by)
@@ -1435,7 +1409,6 @@ check('next reset shown in local time HH:MM',
 
 
 class ResetWindow(FakeWindow):
-    """Popup Request: giờ reset của máy chủ trôi qua ngay khi popup vừa mở (đồng hồ giả nhảy qua 10:00 UTC)."""
     def capture(self):
         if self.state == 'request' and CLOCK[0] < datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc):
             CLOCK[0] = datetime(2026, 12, 13, 10, 0, 1, tzinfo=timezone.utc)
@@ -1453,13 +1426,11 @@ forge.utc_now = REAL_UTC_NOW
 
 
 def fresh_settings():
-    """Xoá settings.json trước một lượt chạy (để biết lượt đó có ghi request_day hay không)."""
     if os.path.exists(c.SETTINGS):
         os.remove(c.SETTINGS)
 
 
 def no_day_mark(bot):
-    """Không nhận được: không nhớ ngày (cả trong bot lẫn settings.json), chỉ chờ REQUEST_COOLDOWN."""
     return bot.cfg.request_day == '' and (not os.path.exists(c.SETTINGS) or saved().get('request_day', '') == '')
 
 
@@ -1553,7 +1524,6 @@ finally:
 
 
 class CoolLog(dict):
-    """bot._cool ghi lại thời gian chờ (giây) mỗi lần đặt cho việc 'request'."""
     def __init__(self):
         super().__init__()
         self.waits = []
@@ -1612,7 +1582,6 @@ check('request: card tap ignored once -> tapped again, claimed once, closed',
 
 
 class SlowOpenWindow(FakeWindow):
-    """Cú bấm nút Request được nhận nhưng popup mở chậm: 1 s màn phủ tối (popup đang mở) rồi mới hiện popup Request."""
     def click(self, bx, by, hold=None):
         super().click(bx, by, hold)
         if self.clicks and self.clicks[-1][1] == 'request_btn' and self.state == 'request' and 'popup' not in self.until:
@@ -1629,8 +1598,6 @@ check('request: popup opens slowly after an accepted tap -> no second tap on the
 
 
 class FlickerWindow(FakeWindow):
-    """Popup Request: game bỏ qua cú bấm thẻ, nhưng đúng một khung hình ngay sau cú bấm thiếu chấm (hiệu ứng chạm che
-    chấm, khung chụp giữa lúc vẽ lại)."""
     def __init__(self, **kw):
         super().__init__(ignore_request=True, **kw)
         self.flickered = False
@@ -1671,8 +1638,6 @@ check('request: button dot gone just before the tap -> no tap, no stop', not win
 
 
 class MoveWindow(FakeWindow):
-    """Popup Request: ngay trước cú bấm thẻ (lúc bot xem con trỏ chuột, sau khi đã đọc chấm), các chấm dời đi `shift`
-    px (danh sách còn trượt) hoặc mất hẳn (`shift` = None)."""
     def __init__(self, shift, **kw):
         super().__init__(**kw)
         self.shift = shift
@@ -1702,7 +1667,6 @@ check('request: card dots moved just before the card tap -> no card tap, no "not
 
 
 class SlideWindow(FakeWindow):
-    """Popup Request: danh sách thẻ còn trượt sang trái 12 px mỗi lần chụp trong `slides` lần chụp đầu sau khi mở."""
     def __init__(self, slides, **kw):
         super().__init__(**kw)
         self.slides = slides
@@ -2034,7 +1998,6 @@ FAST_FIGHT = dict(countdown=0.2, run_for=0.3)
 
 
 def preset(verdict='bought', unsure=0, after_loss=True, then=None):
-    """setup() của run(): trạng thái "sau khi thua" đặt sẵn (thay cho cả chuỗi thua / xem bảng)."""
     def setup(b):
         b._after_loss, b._verdict, b._unsure_checks = after_loss, verdict, unsure
         if then:
@@ -2120,7 +2083,7 @@ try:
     bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=30)
     check('L5 Retry ignored twice -> 3 taps, win, loss counted once',
           acts(win).count('retry') == 3 and bot.challenges == 1 and bot.challenge_fails == 2 and clean(win)
-          and traced(bot, f'Retry tap ignored, tapping again (try 3/{forge.TAPS})'),
+          and traced(bot, NO_ANSWER('Retry', 2)) and traced(bot, TAP('Retry', 3)),
           f'{acts(win)} {win.violations} {bot.result}')
     win = FakeWindow(drop_retry_taps=99, **LOST2)
     bot, logs = run(win, timeout=30)

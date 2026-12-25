@@ -1,8 +1,3 @@
-"""The templates in assets/ must be exactly what build_assets.py cuts from the native captures: rebuild them into a
-temporary folder and compare every PNG byte for byte (a mismatch means someone changed build_assets.py or a capture
-without rebuilding, or edited a template by hand). Each template must also be found at its own place in its source
-state at every captured size, after the capture is brought to the base frame like the tool does. Skipped when the
-captures are missing (calib/ is never published). No game, no ADB: adb_game is blocked before anything imports it."""
 from pathlib import Path
 import os
 import sys

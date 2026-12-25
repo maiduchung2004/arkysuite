@@ -1,5 +1,3 @@
-"""Headless Auto Labyrinth UI state contracts; no Tk, Win32 or game imports."""
-
 import ast
 import sys
 from pathlib import Path
@@ -20,7 +18,6 @@ SHIPPED = [*(APP.with_name(name) for name in ('app.py', 'laby.py', 'routes.py', 
 
 
 def shared_emu_keys():
-    """Keys of shared/emu_source.py TEXTS (spread into STRINGS), read without importing it."""
     path = APP.parents[1] / 'shared' / 'emu_source.py'
     tree = ast.parse(path.read_text(encoding='utf-8-sig'))
     texts = next(node.value for node in tree.body if isinstance(node, ast.Assign)
@@ -38,8 +35,7 @@ def app_method(name):
 
 
 def own_strings():
-    """STRINGS of i18n.py without the shared Steam / Emulator texts (`**EMU_TEXTS`, read from shared/emu_source.py
-    in its own test): the dict literal minus its `**` entries, so no shared or Tk import runs here."""
+    """STRINGS of i18n.py without the `**` entries, so no shared or Tk import runs here."""
     locale = ast.parse(APP.with_name('i18n.py').read_text(encoding='utf-8-sig'))
     strings = next(node.value for node in locale.body if isinstance(node, ast.Assign)
                    and any(isinstance(key, ast.Name) and key.id == 'STRINGS' for key in node.targets))
@@ -55,14 +51,14 @@ def load_controller(*methods, **bindings):
     node = next(x for x in module.body if isinstance(x, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == 'BUSY' for t in x.targets))
     scope['BUSY'] = ast.literal_eval(node.value)
-    scope.update(HUB_PENDING=HUB_PENDING, t=lambda key, **_: key,
+    scope.update(HUB_PENDING=HUB_PENDING, BTN_GAP=8, t=lambda key, **_: key,
                  queue=SimpleNamespace(Empty=Empty), needs_resize=Mock(return_value=False),
                  messagebox=SimpleNamespace(showerror=Mock()), device_text=lambda serial: '<device>')
     scope.update(bindings)
     for name in methods:
         fn = next(x for x in cls.body if isinstance(x, ast.FunctionDef) and x.name == name)
         exec(compile(ast.Module(body=[fn], type_ignores=[]), str(APP), 'exec'), scope)
-    return type('HeadlessController', (), {name: scope[name] for name in methods})()
+    return type('HeadlessController', (), {**{name: scope[name] for name in methods}, 'skin': SimpleNamespace(px=lambda n: n)})()
 
 
 class Button:
@@ -408,8 +404,6 @@ class ActionStateTests(unittest.TestCase):
 
 
 class FirstReleaseCardTests(unittest.TestCase):
-    """Bản đầu: thẻ Game dùng EmulatorSource như Auto Repeat Battle; thẻ Khám phá chỉ có một tuyến cố định."""
-
     def test_explore_card_shows_fixed_route_and_passive_status_label(self):
         init = app_method('__init__')
         source = ast.unparse(init)
@@ -430,7 +424,7 @@ class FirstReleaseCardTests(unittest.TestCase):
         self.assertIn('self.emu.build_game_card(sec)', source)
         self.assertIn('self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)', source)
         self.assertIn('self.advanced = CollapsibleSection(', source)
-        self.assertIn('self.tap_help_btn = info_button(', source)
+        self.assertIn('self.options_help_btn = self.help_button(', source)
         self.assertIn("self.add_check(self.steam_adv, 'auto_restore', 'auto_restore')", source)
         self.assertIn('self.hotkey_btn = ttk.Button(', source)
         self.assertNotIn('ttk.Frame(self.steam_adv', source)
@@ -548,8 +542,7 @@ class LogAndHistoryTests(unittest.TestCase):
     def test_empty_log_keeps_clipboard_and_feedback_untouched(self):
         ui = load_controller('copy_log', 'clear_copied_feedback', open=Mock(side_effect=AssertionError('No log file reads here')))
         ui.root = Mock()
-        ui.log_box = Mock()
-        ui.log_box.get.return_value = '  \n\t '
+        ui.log_view = Mock(**{'text.return_value': ''})
         ui.log_copied_label = Mock()
         ui._copied_job = None
         ui.copy_log()
@@ -560,10 +553,9 @@ class LogAndHistoryTests(unittest.TestCase):
         ui = load_controller('copy_log', 'clear_copied_feedback', open=Mock(side_effect=AssertionError('No log file reads here')))
         ui.root = Mock()
         ui.root.after.side_effect = ('first', 'second')
-        ui.log_box = Mock()
+        ui.log_view = Mock(**{'text.side_effect': ('first visible line\nsecond line', 'latest line')})
         ui.log_copied_label = Mock()
         ui._copied_job = None
-        ui.log_box.get.side_effect = ('first visible line\nsecond line', 'latest line')
         ui.copy_log()
         ui.copy_log()
         self.assertEqual(ui.root.clipboard_clear.call_count, 2)
@@ -584,16 +576,14 @@ class LogAndHistoryTests(unittest.TestCase):
         os_stub = Mock()
         ui = load_controller('clear_log', open=disk, os=os_stub, read_history=disk)
         ui.root = Mock()
-        ui.log_box = Mock()
+        ui.log_view = Mock()
         ui.log_copied_label = Mock()
         ui.history = Mock()
         ui.history_reasons = {'row': 'saved run'}
         ui._showing_hint = True
         ui._copied_job = None
         ui.clear_log()
-        self.assertEqual(ui.log_box.mock_calls, [
-            call.configure(state='normal'), call.delete('1.0', 'end'), call.configure(state='disabled'),
-        ])
+        self.assertEqual(ui.log_view.mock_calls, [call.clear()])
         self.assertEqual(ui.history.mock_calls, [])
         self.assertEqual(ui.history_reasons, {'row': 'saved run'})
         disk.assert_not_called()

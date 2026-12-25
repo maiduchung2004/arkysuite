@@ -1,5 +1,4 @@
-"""Pure/offline checks. No games, desktop actions, ADB, screenshots or fixture captures; settings and logs go to a
-temporary folder, and adb_game is blocked before laby imports it."""
+"""adb_game must be blocked before laby imports it."""
 from pathlib import Path
 import sys
 import unittest
@@ -104,6 +103,8 @@ class RetryTests(unittest.TestCase):
         self.bot.win.click.assert_called_once_with(*laby.LEAVE[0])
         self.assertTrue(self.bot.leaving)
         self.bot.log.assert_called_once_with('log_leave_no_free_retry', 'warn')
+        self.bot.handle_defeat(('defeat', False))
+        self.bot.save_debug.assert_called_once_with(('defeat', False), 'retry_not_free')
 
     def test_popup_does_not_confirm_if_fresh_frame_is_no_longer_free(self):
         self.bot.retry_tapped = True

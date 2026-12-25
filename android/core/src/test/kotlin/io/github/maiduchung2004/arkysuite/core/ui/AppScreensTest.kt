@@ -138,6 +138,32 @@ class AppScreensTest {
     private class Help(val page: String, val heading: String, val text: String, val rows: List<String>)
 
     @Test
+    fun fieldsPickersAndSegmentsUseTheFieldOutline() {
+        val ui = source("Ui.kt")
+        for ((part, use) in listOf(
+            "class FieldBox " to "else -> 1f to R.color.arky_field",
+            "fun fieldButton(" to "strokeColor = ColorStateList.valueOf(color(ctx, R.color.arky_field))",
+            "fun segmented(" to "strokeColor = csl(R.color.arky_primary, R.color.arky_field)",
+        )) assertTrue(use in ui.substringAfter(part).substringBefore("\n    }\n"), part)
+    }
+
+    @Test
+    fun networkUseAndAdvancedProtectionAreExplained() {
+        val words = mapOf(
+            "values" to listOf("• It uses the network to check for updates, show news and download tool data. It sends usage statistics and errors " +
+                "only if you turn those options on, and a report only when you send one.",
+                "Android 17: if Advanced Protection is on, Android blocks this permission for Arkysuite."),
+            "values-vi" to listOf("• Dùng mạng để kiểm tra bản mới, hiện tin và tải dữ liệu cho tool. Thống kê sử dụng và lỗi chỉ gửi khi bạn bật; " +
+                "báo lỗi và góp ý chỉ gửi khi bạn bấm gửi.",
+                "Android 17: nếu đang bật Bảo vệ nâng cao, Android chặn quyền này với Arkysuite."),
+        )
+        for ((folder, lines) in words) {
+            assertTrue(lines[0] in strings(folder).getValue("risk_body").split("\\n"), folder)
+            assertEquals(lines[1], strings(folder).getValue("onb_a11y").split("\\n").last(), folder)
+        }
+    }
+
+    @Test
     fun fieldsShareOneBox() {
         for (name in listOf("MainActivity.kt", "ReportDialog.kt")) {
             assertTrue("Ui.FieldBox(" in source(name), "$name does not use the shared field box")
@@ -211,7 +237,7 @@ class AppScreensTest {
         val overlay = source("OverlayService.kt")
         assertTrue("if (!Settings.canDrawOverlays(this)) return false" in overlay,
             "OverlayService.addPanel must check canDrawOverlays")
-        assertTrue(Regex("""try\s*\{\s*manager\.addView\(v,\s*params\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*return\s+false\s*\}""").containsMatchIn(overlay),
+        assertTrue(Regex("""try\s*\{\s*manager\.addView\(v,\s*params\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*startFailed\(step, e\)\s*return\s+false\s*\}""").containsMatchIn(overlay),
             "OverlayService.addPanel must catch WindowManager.addView failures")
     }
 

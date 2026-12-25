@@ -1,19 +1,3 @@
-"""Báo lỗi / Góp ý trong Auto Repeat Battle (08/12, shared/report.py):
-- 1 nút ở góc trên (con bọ, gộp Báo lỗi + Góp ý như bản Android, 12/12) nằm giữa GitHub và Ủng hộ, chú thích tiếng Anh /
-  tiếng Việt khi rê chuột; bấm mở menu Báo lỗi… / Góp ý…;
-- chọn một mục mở cửa sổ báo lỗi của tool: thông tin kỹ thuật riêng (cỡ cửa sổ game, cài đặt chạy, lý do dừng gần nhất), màu nền và
-  ngôn ngữ đang dùng, file báo lỗi = log của 3 lần chạy gần nhất + logs/app_error.log (không có ảnh game);
-- lỗi bất ngờ trong giao diện: vẫn ghi logs/app_error.log, mời báo lỗi một lần mỗi lần chạy, không bao giờ mời khi đang
-  chạy (khi đó: hộp thoại báo lỗi cũ, và lần mời vẫn còn cho lỗi sau);
-- trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool, chỉ một cửa sổ (menu Báo lỗi… / Góp ý… dưới Arky đã bỏ, 08/12);
-- ô khoá (vd. ô Mua tối đa của hàng Leif) mờ theo màu c['disabled'] của bảng màu, như Secret Shop, ở cả nền sáng và tối;
-- thanh nút rộng thêm vẫn vừa cỡ cửa sổ cố định (TOOL_SIZE) ở tỉ lệ 100 % và 150 %, cả hai ngôn ngữ, mọi chữ trạng thái;
-- chế độ Giả lập + mở Nâng cao vẫn vừa chiều cao TOOL_SIZE (dư >= 4 px) ở 100 % / 150 %, cả hai ngôn ngữ, mọi trạng thái
-  của thẻ Game.
-Phím tắt giả (không đăng ký phím thật), dữ liệu tạm (cả %LOCALAPPDATA%), không đụng tới game. Không mở trình duyệt, không
-chạy chương trình nào, không chép vào clipboard thật (report.open_link / copy_text / reveal, webbrowser.open và
-subprocess.Popen là hàm giả); hộp thoại là hàm giả; mọi cửa sổ con gần như trong suốt; menu của nút góc không hiện thật
-(choose: tk_popup giả)."""
 import json
 import os
 import subprocess
@@ -48,7 +32,6 @@ messagebox.showerror = lambda *args, **kw: shown.append((args, kw))
 
 
 def started():
-    """Mọi lần mở trình duyệt / Explorer / chương trình (phải luôn rỗng)."""
     return REC.browser + [('reveal', path) for path in REC.revealed] + [('Popen', args) for args in POPEN]
 
 
@@ -68,15 +51,14 @@ _first.destroy()
 
 
 def reset_scaling():
-    """Trả `tk scaling` về độ phóng gốc: cửa sổ mở sau dựng chữ như khi mở tool lần đầu trong một tiến trình mới."""
+    """Restore `tk scaling`, so later windows lay out text as on a first open in a new process."""
     root = tk.Tk()
     root.tk.call('tk', 'scaling', NATIVE_SCALING)
     root.destroy()
 
 
 def open_app(lang='en', scaling=None):
-    """Mở tool như main(): report_callback_exception = report_error. scaling: điểm ảnh mỗi point của Tk (96 dpi = 100 %:
-    96 / 72; 144 dpi = 150 %: 2.0), đặt trước khi dựng giao diện như khi Windows phóng to màn hình."""
+    """`scaling` is Tk pixels per point (96 dpi = 96 / 72, 150 % = 2.0), set before the UI is built."""
     return _common.open_app({'language': lang, 'theme': 'light', 'pin_game': False, 'runs': 25, 'tap_delay': True},
                             scaling, report_errors=True)
 
@@ -96,8 +78,7 @@ def write(path, text):
 
 
 def choose(button, index):
-    """Bấm nút Báo lỗi rồi chọn mục `index` của menu (0 = Báo lỗi…, 1 = Góp ý…); trả về chữ các mục. tk_popup thật chạy vòng
-    lặp riêng tới khi menu đóng (treo bài test): thay tạm bằng hàm chỉ ghi lại menu."""
+    """A real tk_popup loops until the menu closes and hangs the test, so it is swapped out."""
     menus, real = [], tk.Menu.tk_popup
     tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(menu)
     try:
@@ -113,7 +94,6 @@ def choose(button, index):
 
 
 def safe(results, name, check):
-    """Chạy một nhóm kiểm tra; lỗi (vd. bản cũ: thanh chưa có nút Báo lỗi) thành một dòng FAIL, không dừng cả bài."""
     try:
         check()
     except Exception as e:
@@ -148,8 +128,6 @@ def bar_checks(a, results):
 
 
 def window_checks(a, results):
-    """Đang tiếng Việt (bar_checks đổi). Có lịch sử một lần chạy lỗi, 4 log lần chạy, logs/app_error.log, và cửa sổ chung đã
-    biết có bản mới hơn."""
     write(arb.HISTORY, 'started,minutes,battles,target,leif,outcome,result\n'
                         '2026-12-04 10:00:00,1.0,1,5,0,failed,Unknown screen.\n')
     for day in (1, 2, 3, 4):
@@ -255,7 +233,6 @@ def window_checks(a, results):
 
 
 def error_checks(a, results):
-    """Lỗi trong một hàm của giao diện (Tk gọi report_callback_exception = app.report_error)."""
     log = os.path.join(app.LOGS, 'app_error.log')
 
     def fail(error):
@@ -311,7 +288,6 @@ def error_checks(a, results):
 
 
 def entry_checks(a, results):
-    """Ô khoá (ô Mua tối đa của hàng Leif khi chưa bật mua) mờ theo c['disabled'] như Secret Shop (bản cũ: c['muted'])."""
     a.buy_var.set(False)
     a.update_leif_row()
     for _ in range(2):
@@ -325,8 +301,6 @@ def entry_checks(a, results):
 
 
 def hub_checks(results):
-    """Tool đang chạy trong cửa sổ chung: menu của nút góc mở cửa sổ báo lỗi của chính tool (đủ thông tin, file báo lỗi, ngôn ngữ
-    chung), bấm lại vẫn chỉ một cửa sổ. Menu Báo lỗi… / Góp ý… dưới Arky đã bỏ (08/12): tool không còn đặt hub.on_report."""
     with open(arb.SETTINGS, 'w', encoding='utf-8') as f:
         json.dump({'language': 'en', 'theme': 'light', 'pin_game': False}, f)
     hub = FakeHub('vi')
@@ -362,8 +336,6 @@ def hub_checks(results):
 
 
 def width_checks(results):
-    """Cỡ cửa sổ cố định = TOOL_SIZE x tỉ lệ; hàng trên (chữ trạng thái + thanh nút) phải vừa bề rộng đó với mọi chữ trạng
-    thái, nếu không cửa sổ sẽ rộng ra (fit_window chỉ tăng)."""
     statuses = [key for key in i18n.STRINGS if key.startswith('st_')]
     for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
         for lang in ('en', 'vi'):
@@ -402,8 +374,6 @@ EMU_STATES = (('không thấy giả lập + Cách bật ADB', 'adb_no_emulator',
 
 
 def emulator_height_checks(results):
-    """Chế độ Giả lập + mở Nâng cao là lúc cột trái cao nhất: mọi trạng thái của thẻ Game vẫn vừa chiều cao cỡ chung
-    TOOL_SIZE, còn dư >= 4 px, ở 100 % / 150 %, cả hai ngôn ngữ (nếu không cửa sổ cao hơn cỡ chung)."""
     for label, scaling in (('100 %', 96 / 72), ('150 %', 2.0)):
         for lang in ('en', 'vi'):
             reset_scaling()

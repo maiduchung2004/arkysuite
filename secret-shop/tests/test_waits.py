@@ -1,5 +1,3 @@
-"""Chờ và bấm lại theo chuẩn chung specs/WAITS.md, trên game giả bằng ảnh thật trong calib/ và đồng hồ giả (đồng hồ chỉ
-chạy khi bot nghỉ hoặc chụp màn hình). Không đụng tới game thật."""
 import os
 import sys
 import time
@@ -69,7 +67,7 @@ class Clock:
 
 
 class Game:
-    """Cửa sổ game giả: `plan` là các màn hình theo giờ; `ignored`: số lần bấm đầu tiên mà game bỏ qua ở mỗi nút."""
+    """Fake game window: `plan` is the screens by time; `ignored`: how many first taps the game ignores per button."""
 
     def __init__(self, clock, start, ignored=None, answers=None, on_tap=None, look=0.05):
         self.clock, self.look = clock, look

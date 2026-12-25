@@ -1,4 +1,3 @@
-"""Popup menu thuần tkinter với viền mảnh 1px thay cho viền trắng dày mặc định của Win32 tk.Menu."""
 import ctypes
 import tkinter as tk
 from ctypes import wintypes
@@ -14,9 +13,7 @@ ROW_RADIUS = 4
 
 
 def work_area(x, y, widget):
-    """Vùng dùng được (trừ taskbar) của màn hình chứa điểm (x, y), hoặc màn hình gần điểm đó nhất (left, top, right,
-    bottom; toạ độ có thể âm khi màn hình phụ nằm bên trái / phía trên màn hình chính). Gọi Win32 lỗi: cả màn hình chính
-    theo Tk (widget.winfo_screenwidth / winfo_screenheight)."""
+    """Returns (left, top, right, bottom); may be negative for a monitor left of / above the primary one."""
     class Info(ctypes.Structure):
         _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
     try:
@@ -32,8 +29,6 @@ def work_area(x, y, widget):
 
 
 def clamp(pos, size, low, high):
-    """Toạ độ góc của một khung cỡ `size` đặt ở `pos`, kéo vào trong [low, high] (cách mép EDGE); khung lớn hơn vùng thì
-    bám mép đầu."""
     return max(low + EDGE, min(pos, high - size - EDGE))
 
 
@@ -56,8 +51,6 @@ def _close_active():
 
 
 def round_popup(window_id, border, small=False):
-    """Bo góc một cửa sổ không khung đã tạo xong (`window_id`: winfo_id của nó) và tô viền màu `border` (Windows 11; `small`: góc
-    nhỏ, cho chú thích). Trả về False nếu Windows không làm được: khi đó giữ viền tự vẽ."""
     try:
         hwnd = wintypes.HWND(ctypes.windll.user32.GetParent(window_id))
         red, green, blue = (int(border.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
@@ -69,7 +62,8 @@ def round_popup(window_id, border, small=False):
 
 
 class FlatMenu(tk.Menu):
-    """tk.Menu giữ nguyên API chuẩn nhưng vẽ popup viền 1px sắc nét khi chạy thật; test mock tk.Menu.tk_popup vẫn khớp."""
+    """Standard tk.Menu API with a custom 1 px popup (the Win32 one has a thick white border).
+    Tests that mock tk.Menu.tk_popup still match."""
 
     def __init__(self, master=None, border=None, **kw):
         self._border = border
@@ -136,8 +130,6 @@ class FlatMenu(tk.Menu):
         pop.focus_set()
 
     def _build_popup(self, x, y, parent_win, area=None, above=False):
-        """`area`: vùng dùng được để kéo menu vào (menu con: vùng của màn hình chứa menu cha); None = màn hình chứa (x, y).
-        `above`: True thì đặt đáy menu tại y (mở lên phía trên nút neo)."""
         from rounded import rounded_image
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')

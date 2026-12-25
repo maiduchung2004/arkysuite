@@ -1,5 +1,3 @@
-"""Review 30/11 mục 7 và 8: thời gian chạy đọc từ luồng giao diện trong lúc bot tạm dừng / chạy tiếp không lỗi, không
-giật lùi; settings.json sai kiểu không làm tool không mở được; ghi settings.json hỏng giữa chừng không mất file cũ."""
 import json
 import os
 import sys

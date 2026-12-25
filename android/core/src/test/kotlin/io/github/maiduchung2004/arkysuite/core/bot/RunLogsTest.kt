@@ -28,6 +28,30 @@ class RunLogsTest {
         assertEquals(emptyList<String>(), RunLogs.toDelete(emptyList(), 20))
     }
 
+    @Test fun goodRunsNeverPushOutAFailedOne() {
+        val names = (1..30).map { String.format("run_20261201_%06d.log", it) }
+        val failed = setOf("20261201_000002", "20261201_000003", "20261201_000004")
+        val gone = RunLogs.toDelete(names, 2) { it in failed }
+        assertEquals(listOf("run_20261201_000003.log", "run_20261201_000004.log", "run_20261201_000029.log", "run_20261201_000030.log"), names - gone.toSet())
+        assertEquals(listOf("run_20261201_000002"), RunLogs.toDelete(listOf("run_20261201_000002", "run_20261201_000003", "run_20261201_000004", "run_20261201_000009"), 2) { it in failed })
+    }
+
+    private fun afterPruning(runs: Map<String, List<String>>, failed: Set<String> = emptySet()): Set<String> =
+        runs.keys - RunLogs.toDelete(runs.keys, 5) { RunLogs.pictureGroup(runs.getValue("run_$it"), "run_$it" in failed) }.toSet()
+
+    private fun runs(from: Int, count: Int, vararg pictures: String) =
+        (from until from + count).associate { String.format("run_20261201_%06d", it) to pictures.toList() }
+
+    @Test fun routinePicturesNeverPushOutNumberErrorsOrFailures() {
+        val evidence = runs(1, 1, "0007_101500_number_unread.jpg") + runs(2, 1, "0007_101500_number_differs.jpg")
+        val failed = runs(3, 1, "0007_101500_retry_not_free.jpg", "0008_101501_error_-0.50s.jpg")
+        val stopped = runs(10, 6, "0007_101500_stopped_-1.01s.jpg", "0008_101501_stopped_-0.50s.jpg", "0009_101501_stopped_-0.00s.jpg")
+        val lost = runs(20, 6, "0007_101500_retry_not_free.jpg")
+        assertEquals(evidence.keys + failed.keys + lost.keys.drop(1),
+            afterPruning(evidence + failed + stopped + lost, failed.keys + lost.keys))
+        assertEquals(evidence.keys + stopped.keys.drop(1), afterPruning(evidence + stopped))
+    }
+
     @Test fun latestFor() {
         assertNull(RunLogs.latestFor(emptyList(), null))
         assertEquals("20261212_143005", RunLogs.latestFor(listOf("20261211_090000", "20261212_143005"), null))

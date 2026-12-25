@@ -1,6 +1,3 @@
-"""Popup mua hiện dần (19/11, cửa sổ 960px): tool nhận ra popup khi nó còn trong suốt (chồng lên danh sách phía sau),
-kiểm tra món ngay trên khung đó -> 0.76 < 0.80 -> báo nhầm "không phải Mystic Medals" rồi dừng. Khung ngay sau: 0.886.
-Giờ món không khớp thì xem lại trên khung mới (tối đa POPUP_RECHECK giây). Không đụng tới game thật."""
 import os
 import sys
 import threading
@@ -16,7 +13,6 @@ class Reached(Exception):
 
 
 def run(v, first, later):
-    """Mua Mystic: click_until trả về `first`, các lần chụp sau trả về `later`. Dừng ngay sau bước kiểm tra món."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot.limits = e7bot.Limits()
     bot._stop = threading.Event()

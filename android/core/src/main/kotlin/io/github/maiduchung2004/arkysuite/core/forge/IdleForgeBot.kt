@@ -2,10 +2,12 @@ package io.github.maiduchung2004.arkysuite.core.forge
 
 import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
+import io.github.maiduchung2004.arkysuite.core.bot.RunTrace
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.StopRequested
 import io.github.maiduchung2004.arkysuite.core.bot.TapPlan
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
+import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
@@ -52,6 +54,7 @@ class IdleForgeBot(
     private var lastGrabMs = 0L
     private var lastTouchSeen: Long? = null
     private var frameAt = 0L
+    private var pictureMs = 0L
     private var pressedAt = 0L
     private var notSent = 0
     private var seenImg: Img? = null
@@ -96,6 +99,12 @@ class IdleForgeBot(
     private var verdictLogged: String? = null
     internal var retryUntil = 0L
     internal var afterRetry = false
+    private var stopCause = ""
+    private var tiredAt: Long? = null
+    private var idleTotals: List<Int>? = null
+    private var unreadSince: Long? = null
+    private var unreadLogged = false
+    private val trace = RunTrace(io)
     private val server = ForgeServers.normalize(settings.server)
 
     private val layout: ForgeLayout get() = vision.layout
@@ -131,8 +140,6 @@ class IdleForgeBot(
 
     private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
         io.log.log(LogEvent(key, args, level, io.clock.wallMs()))
-
-    private fun trace(msg: String) = log("trace", listOf(msg), Level.TRACE)
 
     private fun emit() = onStats(stats)
 
@@ -180,8 +187,18 @@ class IdleForgeBot(
         if (randomDelay) uniform(TapPlan.TAP_HOLD_MS.first.toDouble(), TapPlan.TAP_HOLD_MS.last.toDouble()).toLong()
         else TapPlan.FIXED_HOLD_MS
 
-    private fun fail(reason: StopReason, tag: String, img: Img?, args: List<String> = emptyList()): BotError =
-        BotError(reason, args, io.diag.save(img ?: lastImg, tag))
+    private fun fail(reason: StopReason, tag: String, img: Img?, args: List<String> = emptyList()): BotError {
+        stopCause = "cause=$tag"
+        return BotError(reason, args, io.diag.save(img ?: lastImg, tag))
+    }
+
+    private fun waitsText(): String =
+        listOf("covered" to coveredSince, "unreadable" to blindSince, "picture still" to stillSince)
+            .mapNotNull { (what, since) -> since?.let { ", $what for ${RunTrace.seconds(frameAt - it)} s" } }.joinToString("")
+
+    /** The English name of a thing to tap: its i18n key without the prefix. */
+    private fun nameOf(what: String): String =
+        what.replace(I18N_PREFIX, "").replace('_', ' ')
 
     private fun grab(timeout: Long = GRAB_TIMEOUT): Img {
         var deadline = now() + timeout
@@ -197,13 +214,16 @@ class IdleForgeBot(
             val t0 = now()
             frameAt = gameTime()
             val img = io.frames.grab()
-            lastGrabMs = now() - t0
+            pictureMs = now()
+            lastGrabMs = pictureMs - t0
             if (!io.gate.gameOnTop()) continue
             if (img != null) {
+                trace.picture(img)
                 io.diag.remember(img)
                 lastImg = img
                 return img
             }
+            trace.noPicture(io.frames.problem)
             if (now() > deadline) throw BotError(StopReason.NO_CAPTURE)
             io.sleeper.sleep(GRAB_RETRY)
         }
@@ -238,7 +258,7 @@ class IdleForgeBot(
                             seen = 0
                             io.gate.requireService()
                             if (io.gate.confirmGame(t)) {
-                                trace("gate: the forge shows in $GAME_SEEN_FRAMES frames under a late window event: reopened")
+                                trace { "gate: the forge shows in $GAME_SEEN_FRAMES frames under a late window event: reopened" }
                                 traceWindowEvents()
                             }
                         }
@@ -258,7 +278,7 @@ class IdleForgeBot(
     }
 
     private fun traceWindowEvents() {
-        for (e in io.gate.recentEvents()) trace("window $e")
+        for (e in io.gate.recentEvents()) trace { "window $e" }
     }
 
     private fun watchTouch() {
@@ -315,10 +335,14 @@ class IdleForgeBot(
             seenImg = img
             seen = vision.screen(img)
             noteCloseWords(img)
+            trace.screen(idOf(seen))
+            if (seen != ForgeScreen.MAIN && !unreadLogged) unreadSince = null
             if (seen != ForgeScreen.CONNECTION) noteWaits(img)
         }
         return seen
     }
+
+    private fun idOf(s: ForgeScreen?): String = s?.id ?: RunTrace.UNKNOWN
 
     private fun noteCloseWords(img: Img) {
         val shown = seen == ForgeScreen.COVERED && vision.tapClosePoint(img) != null && vision.retryConfirm(img) == null
@@ -462,7 +486,8 @@ class IdleForgeBot(
     }
 
     internal fun click(point: Pair<Int, Int>, check: (Img) -> Boolean, what: String, screen: ForgeScreen,
-                       spread: Pair<Int, Int>, allow: Set<String> = emptySet(), skip: (Img) -> Boolean = { false }): Img? {
+                       spread: Pair<Int, Int>, allow: Set<String> = emptySet(), skip: (Img) -> Boolean = { false },
+                       attempt: String? = null): Img? {
         var changedAt: Long? = null
         notSent = 0
         while (true) {
@@ -470,18 +495,18 @@ class IdleForgeBot(
             val img = look()
             if (check(img)) {
                 forgetWaits()
-                if (sendTap(point, what, screen, spread, allow)) return img
+                if (sendTap(point, what, screen, spread, allow, attempt)) return img
             } else if (io.gate.gameOnTop()) {
                 if (skip(img)) {
-                    trace("not clicking $what: no longer needed")
+                    trace.heldBack(nameOf(what), "no longer needed")
                     return null
                 }
                 val since = changedAt ?: gameTime().also {
                     changedAt = it
-                    trace("$what: the screen changed before the tap (${see(img)?.id}), looking again")
+                    trace { "${nameOf(what)}: the screen changed before the tap, looking again" }
                 }
                 if (gameTime() - since >= LOOK_AGAIN) {
-                    trace("not clicking $what: ${see(img)?.id} on screen, doing it later")
+                    trace.heldBack(nameOf(what), "${idOf(see(img))} on screen, doing it later")
                     return null
                 }
                 nap(POLL_MS)
@@ -489,19 +514,21 @@ class IdleForgeBot(
         }
     }
 
-    private fun clickAgain(tries: Int, label: String, point: Pair<Int, Int>, still: (Img) -> Boolean, what: String,
+    private fun clickAgain(tries: Int, point: Pair<Int, Int>, still: (Img) -> Boolean, what: String,
                            screen: ForgeScreen, spread: Pair<Int, Int>, took: (Img) -> Boolean,
                            allow: Set<String> = emptySet()): Img? {
         val over = { im: Img -> took(im) || gracefulFlag || see(im).let { it != null && it != ForgeScreen.COVERED && it != screen } }
         if (tries < TAPS) {
-            if (still(lastImg!!)) trace("$label tap ignored, tapping again (try ${tries + 1}/$TAPS)")
-            return click(point, still, what, screen, spread, allow, skip = over)
+            if (still(lastImg!!)) noAnswer(what, tries)
+            return click(point, still, what, screen, spread, allow, skip = over, attempt = "${tries + 1}/$TAPS")
         }
-        return lastImg!!.takeIf(still) ?: waitFor(LOOK_AGAIN) { still(it) || over(it) }?.takeIf(still)
+        return (lastImg!!.takeIf(still) ?: waitFor(LOOK_AGAIN) { still(it) || over(it) }?.takeIf(still))?.also { noAnswer(what, tries) }
     }
 
+    private fun noAnswer(what: String, tries: Int) = trace.noAnswer(nameOf(what), gameTime() - pressedAt, "$tries/$TAPS")
+
     private fun sendTap(point: Pair<Int, Int>, what: String, screen: ForgeScreen, spread: Pair<Int, Int>,
-                        allow: Set<String> = emptySet()): Boolean {
+                        allow: Set<String> = emptySet(), attempt: String? = null): Boolean {
         var bx = point.first.toDouble()
         var by = point.second.toDouble()
         if (randomOffset) {
@@ -510,17 +537,17 @@ class IdleForgeBot(
         }
         val zone = layout.forbiddenZone(bx, by, screen, allow)
         if (zone != null) {
+            trace.heldBack(nameOf(what), "(${f0(bx)}, ${f0(by)}) is in the $zone zone of ${screen.id}")
             throw fail(StopReason.FORGE_FORBIDDEN_TAP, "forbidden", lastImg, listOf(what, "@log_forge_zone_$zone"))
         }
         val hold = holdMs()
         val (dx, dy) = toDevice(bx, by)
-        var elapsed = 0L
+        val start = now()
         val r = if (!io.gate.gameOnTop()) TapResult.NOT_SENT else {
             gestures++
-            val start = now()
-            io.tapper.tap(dx, dy, hold).also { elapsed = now() - start }
+            io.tapper.tap(dx, dy, hold)
         }
-        trace("click $what (${f1(bx)}, ${f1(by)}) on ${screen.id} hold=${hold}ms elapsed=${elapsed}ms -> $r")
+        trace.tap(nameOf(what), bx, by, Pair(dx, dy), pictureMs, start, hold, r, attempt)
         return isSent(r)
     }
 
@@ -563,7 +590,7 @@ class IdleForgeBot(
 
     private fun press(point: Pair<Int, Int>, check: (Img) -> Boolean, what: String, screen: ForgeScreen, spread: Pair<Int, Int>,
                       took: (Img) -> Boolean, tag: String, still: (Img) -> Boolean = check, shown: ((Img) -> Boolean)? = null,
-                      allow: Set<String> = emptySet(), skip: (Img) -> Boolean = { false }, label: String = what,
+                      allow: Set<String> = emptySet(), skip: (Img) -> Boolean = { false },
                       tapped: (Img, Int) -> Unit = { _, _ -> }, rest: () -> Unit = ::napToNextLook,
                       stuck: (() -> BotError)? = null, popup: Boolean = false): Press {
         val ignored = { img: Img, n: Int -> stuck?.invoke() ?: fail(StopReason.FORGE_NO_EFFECT, tag, img, listOf(what, n.toString())) }
@@ -575,7 +602,7 @@ class IdleForgeBot(
         }
         var tries = if (popup && popupTapped == screen) popupTaps else 0
         if (tries == 0) {
-            val pressed = click(point, check, what, screen, spread, allow, skip) ?: return Press.NOT_TAPPED
+            val pressed = click(point, check, what, screen, spread, allow, skip, attempt = "1/$TAPS") ?: return Press.NOT_TAPPED
             tries = 1
             tapped(pressed, tries)
         }
@@ -586,11 +613,14 @@ class IdleForgeBot(
                 popupAway = null
             }
             val answer = waitAnswer(screen, took, shown, pressedAt, rest, stoppable = true)
-            if (answer == Answer.TOOK) return Press.TOOK
+            if (answer == Answer.TOOK) {
+                trace.took(nameOf(what), "$tries/$TAPS")
+                return Press.TOOK
+            }
             if (answer == Answer.COVERED) throw hiddenTooLong(lastImg!!)
             if (interrupted) return Press.LOST
             if (shown == null && see(lastImg!!) != screen) return Press.LEFT
-            val pressed = clickAgain(tries, label, point, still, what, screen, spread, took, allow)
+            val pressed = clickAgain(tries, point, still, what, screen, spread, took, allow)
                 ?: return if (took(lastImg!!)) Press.TOOK else Press.GAVE_UP
             if (tries >= TAPS) throw ignored(pressed, tries)
             tries++
@@ -601,21 +631,32 @@ class IdleForgeBot(
     private fun spendingIsOver(): Boolean = gracefulFlag || timeUp()
 
     private fun spendUntilProven(point: Pair<Int, Int>, what: String, screen: ForgeScreen, spread: Pair<Int, Int>,
-                                 proven: (Img) -> Boolean, offered: (Img) -> Boolean, label: String = what): Pair<Answer, Int> {
+                                 proven: (Img) -> Boolean, offered: (Img) -> Boolean): Pair<Answer, Int> {
         var since: Long? = pressedAt
         var taps = 1
         var tries = 1
         while (true) {
             val answer = waitAnswer(screen, proven, from = since)
-            if (answer != Answer.IGNORED || tries >= TAPS || spendingIsOver()) return Pair(answer, taps)
+            if (answer == Answer.IGNORED && since != null) noAnswer(what, tries)
+            if (answer != Answer.IGNORED || tries >= TAPS) return Pair(answer, taps)
+            if (spendingIsOver()) {
+                trace.heldBack(nameOf(what), RunTrace.STOPPED)
+                return Pair(answer, taps)
+            }
             since = null
             try {
-                if (!offered(lastImg!!) && !offered(look())) return Pair(answer, taps)
-                trace("$label tap ignored, tapping again (try ${tries + 1}/$TAPS)")
+                if (!offered(lastImg!!) && !offered(look())) {
+                    trace.heldBack(nameOf(what), RunTrace.NOT_ALLOWED)
+                    return Pair(answer, taps)
+                }
                 waitPointer()
                 val fits = offered(look())
                 tries++
-                if (fits && !spendingIsOver() && sendTap(point, what, screen, spread)) {
+                if (!fits) {
+                    trace.heldBack(nameOf(what), RunTrace.NOT_ALLOWED)
+                } else if (spendingIsOver()) {
+                    trace.heldBack(nameOf(what), RunTrace.STOPPED)
+                } else if (sendTap(point, what, screen, spread, attempt = "$tries/$TAPS")) {
                     since = pressedAt
                     taps++
                 }
@@ -639,7 +680,7 @@ class IdleForgeBot(
 
     private fun popupInstead(seen: ForgeScreen?, expected: ForgeScreen, what: String): Boolean {
         if (seen == null || seen == expected || seen !in ForgeScreen.POPUPS) return false
-        trace("${seen.id} popup appeared instead of $what: closing it first")
+        trace { "${seen.id} popup appeared instead of $what: closing it first" }
         return true
     }
 
@@ -647,7 +688,7 @@ class IdleForgeBot(
         val s = see(lastImg!!)
         if (s == expected || popupInstead(s, expected, name)) return
         if (blindSince != null) {
-            trace("$name is covered: waiting for it")
+            trace { "$name is covered: waiting for it" }
             return
         }
         throw fail(StopReason.FORGE_UNEXPECTED, tag, null, listOf(what, scr(s)))
@@ -692,13 +733,13 @@ class IdleForgeBot(
         while (bannerOverRequest(img) && !claimedNow) {
             if (since == null) {
                 since = gameTime()
-                trace("reward banner over the Request tabs: waiting, tapping nothing")
+                trace { "reward banner over the Request tabs: waiting, tapping nothing" }
             }
             stopWaiting(img)
             nap(POLL_MS)
             img = look()
         }
-        if (since != null) trace("Request tabs visible again after ${f1((gameTime() - since) / 1000.0)} s")
+        if (since != null) trace { "Request tabs visible again after ${f1((gameTime() - since) / 1000.0)} s" }
         return img
     }
 
@@ -734,14 +775,14 @@ class IdleForgeBot(
         if (point == null || (guard != null && !guard(point))) return
         if (untitled) {
             io.diag.save(img, "untitled_popup")
-            trace("a popup without a title it knows: closing it by its Tap to close words at $point")
+            trace { "a popup without a title it knows: closing it by its Tap to close words at $point" }
         }
         val closed = press(point, still, "Tap to close", kind, ForgeLayout.SPREAD.getValue("tap_close"),
             took = { popupIn(it) != kind }, tag = "popup_stuck", still = { still(it) && vision.tapClosePoint(it) != null },
             stuck = { fail(StopReason.FORGE_POPUP_STUCK, "popup_stuck", null, listOf("@" + kind.key)) }, popup = true)
         if (closed != Press.TOOK) return
         stats.popupsClosed++
-        log("log_forge_popup_closed", listOf("@" + kind.key))
+        log("log_forge_popup_closed", listOf("@" + kind.key), Level.STEP)
         emit()
     }
 
@@ -752,14 +793,14 @@ class IdleForgeBot(
         val img = look()
         val point = if (closable(img)) vision.tapClosePoint(img) else null
         if (point != null) {
-            trace("reward banner over the Request tabs: closing the popup under it")
+            trace { "reward banner over the Request tabs: closing the popup under it" }
             if (click(point, closable, "Tap to close", ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("tap_close"), skip = closed) != null) {
                 popupTapped = ForgeScreen.REQUEST
                 popupTaps = 1
                 popupAway = null
                 if (waitFor(ANSWER_WAIT, closed) != null) {
                     stats.popupsClosed++
-                    log("log_forge_popup_closed", listOf("@" + ForgeScreen.REQUEST.key))
+                    log("log_forge_popup_closed", listOf("@" + ForgeScreen.REQUEST.key), Level.STEP)
                     emit()
                     return
                 }
@@ -771,8 +812,27 @@ class IdleForgeBot(
     private fun sellDue(img: Img): Boolean? {
         if (vision.storageFull(img)) return true
         if (settings.sellAt <= 0) return false
-        val n = vision.storageCount(img) ?: return null
+        val n = vision.storageCount(img)
+        noteStorage(n)
+        if (n == null) return null
         return n.first >= settings.sellAt
+    }
+
+    /** Without this a tool that never sells looks like one that has nothing to do. */
+    private fun noteStorage(count: Pair<Int, Int>?) {
+        val since = unreadSince
+        if (count != null) {
+            if (unreadLogged && since != null) {
+                trace { "storage number read again after ${RunTrace.seconds(frameAt - since)} s: ${count.first}/${count.second}" }
+            }
+            unreadSince = null
+            unreadLogged = false
+        } else if (since == null) {
+            unreadSince = frameAt
+        } else if (!unreadLogged && frameAt - since >= UNREAD_LOG) {
+            unreadLogged = true
+            trace { "storage number not read for ${RunTrace.seconds(frameAt - since)} s, not full: not selling (limit ${settings.sellAt})" }
+        }
     }
 
     internal fun nextJob(img: Img): Job? {
@@ -823,7 +883,10 @@ class IdleForgeBot(
         Job.UPGRADE -> openUpgrade()
         Job.REQUEST -> claimRequests()
         Job.WAIT_RESTED -> {
-            trace("FEVER ready but Artena is tired: waiting")
+            if (tiredAt == null) {
+                tiredAt = frameAt
+                trace { "FEVER ready but Artena is tired, waiting: stamina ${vision.stamina(lastImg!!)}" }
+            }
             idle(TIRED_RECHECK)
         }
     }
@@ -836,18 +899,18 @@ class IdleForgeBot(
         pauseBefore(SETTLE_DEFAULT)
         val opened = press(l.STORAGE_TAP, due, W_STORAGE, ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("storage"),
             took = { see(it) == ForgeScreen.STORAGE }, tag = "storage_not_open", still = { !gracefulFlag && due(it) },
-            label = "storage", tapped = { im, tries ->
+            tapped = { im, tries ->
                 count = if (v.storageFull(im)) null else v.storageCount(im)
                 if (tries == 1) {
-                    count?.let { log("log_forge_storage_at", listOf(it.first.toString(), settings.sellAt.toString())) }
-                        ?: log("log_forge_storage_full")
+                    count?.let { log("log_forge_storage_at", listOf(it.first.toString(), settings.sellAt.toString()), Level.STEP) }
+                        ?: log("log_forge_storage_full", level = Level.STEP)
                 }
             })
         when (opened) {
             Press.LEFT -> checkOtherScreen(ForgeScreen.STORAGE, "the storage", W_STORAGE, "storage_not_open")
             Press.GAVE_UP ->
-                if (gracefulFlag) trace("storage did not open and Stop was pressed: not tapping again")
-                else trace("storage no longer due after the ignored tap: not selling now")
+                if (gracefulFlag) trace { "storage did not open and Stop was pressed: not tapping again" }
+                else trace { "storage no longer due after the ignored tap: not selling now" }
             else -> Unit
         }
         if (opened != Press.TOOK) return
@@ -860,7 +923,8 @@ class IdleForgeBot(
         if (!v.sellAllReady(img)) {
             throw fail(StopReason.FORGE_UNEXPECTED, "storage_changed", img, listOf(W_STORAGE, scr(see(img))))
         }
-        val pressed = click(l.SELL_ALL, v::sellAllReady, "Sell All", ForgeScreen.STORAGE, ForgeLayout.SPREAD.getValue("sell_all"))
+        val pressed = click(l.SELL_ALL, v::sellAllReady, "Sell All", ForgeScreen.STORAGE, ForgeLayout.SPREAD.getValue("sell_all"),
+            attempt = "1/$TAPS")
         if (pressed != null) proveSale(pressed, count?.first)
     }
 
@@ -877,11 +941,11 @@ class IdleForgeBot(
         var (answer, taps) = spendUntilProven(layout.SELL_ALL, "Sell All", ForgeScreen.STORAGE, ForgeLayout.SPREAD.getValue("sell_all"),
             answered, offered = { see(it) == ForgeScreen.STORAGE && v.sellAllReady(it) && !storageChanged(pressed, it) })
         if (answer != Answer.TOOK && see(lastImg!!) == ForgeScreen.STORAGE && storageChanged(pressed, lastImg!!)) {
-            trace("the storage changed but its popup is still open: closing it")
+            trace { "the storage changed but its popup is still open: closing it" }
             try {
                 closePopup(ForgeScreen.STORAGE)
             } catch (e: ConnectionLost) {
-                trace("the connection was lost while closing the storage")
+                trace { "the connection was lost while closing the storage" }
             }
             answer = waitAnswer(ForgeScreen.STORAGE, answered)
         }
@@ -895,8 +959,13 @@ class IdleForgeBot(
         val full = v.storageFull(after)
         val left = if (full || count == null) null else v.storageCount(after)?.first
         val notLess = left != null && count != null && left >= count
+        trace {
+            val proof = if (full || notLess) "not proven" else if (count == null) "proven by=the full mark is gone"
+                else if (left != null) "proven by=number" else "counted, the number is not read"
+            "sale before=${count ?: "full"} after=${if (full) "full" else if (count == null) "not full" else left ?: "not read"} screen=${idOf(s)}, $proof, taps=$taps"
+        }
         if ((full || notLess) && comebacks != comebacksBefore) {
-            trace("the connection was lost and the storage is not lower: nothing was sold")
+            trace { "the connection was lost and the storage is not lower: nothing was sold" }
             return
         }
         if (full) throw fail(StopReason.FORGE_SELL_FAILED, "sell_failed", after)
@@ -915,12 +984,12 @@ class IdleForgeBot(
         val ready = { im: Img ->
             if (first == null) {
                 first = im
-                trace("FEVER check: stamina ${v.stamina(im)}")
+                trace { "FEVER check: stamina ${v.stamina(im)}" }
             }
             !v.artenaTired(im) && see(im) == ForgeScreen.MAIN && !v.feverActive(im)
         }
         click(l.FEVER_TAP, ready, "FEVER", ForgeScreen.MAIN, spread,
-            skip = { im -> v.artenaTired(im) && (im === first || see(im) == ForgeScreen.MAIN) }) ?: return
+            skip = { im -> v.artenaTired(im) && (im === first || see(im) == ForgeScreen.MAIN) }, attempt = "1/$TAPS") ?: return
         val still = { im: Img -> see(im) == ForgeScreen.MAIN && v.feverReady(im) && !v.artenaTired(im) }
         var tiredSeen = false
         val started = { im: Img ->
@@ -932,14 +1001,14 @@ class IdleForgeBot(
         while (true) {
             val answer = waitAnswer(ForgeScreen.MAIN, started, from = pressedAt, stoppable = true)
             if (answer == Answer.TOOK) break
-            trace("FEVER not on after the tap: stamina ${v.stamina(lastImg!!)}, tired seen $tiredSeen")
+            trace { "FEVER is not on after the tap: stamina ${v.stamina(lastImg!!)}, tired seen=$tiredSeen" }
             if (answer == Answer.COVERED) throw hiddenTooLong(lastImg!!)
             if (interrupted) return
             if (tiredSeen) {
                 feverTiredMiss()
                 return
             }
-            if (clickAgain(taps, "FEVER", l.FEVER_TAP, still, "FEVER", ForgeScreen.MAIN, spread,
+            if (clickAgain(taps, l.FEVER_TAP, still, "FEVER", ForgeScreen.MAIN, spread,
                     took = { started(it) || tiredSeen }) == null) {
                 if (started(lastImg!!)) break
                 if (tiredSeen) feverTiredMiss()
@@ -949,6 +1018,7 @@ class IdleForgeBot(
             taps++
         }
         feverTiredMisses = 0
+        trace.took("FEVER", "$taps/$TAPS")
         if (see(lastImg!!) == ForgeScreen.MAIN) {
             stats.fevers++
             log("log_forge_fever", listOf(stats.fevers.toString()), Level.BUY)
@@ -962,7 +1032,7 @@ class IdleForgeBot(
         if (feverTiredMisses >= FEVER_TIRED_MISSES) {
             throw fail(StopReason.FORGE_FEVER_IGNORED_TIRED, "fever", null, listOf(FEVER_TIRED_MISSES.toString()))
         }
-        trace("FEVER tap ignored: Artena is tired, trying again when she has rested")
+        trace { "FEVER tap ignored: Artena is tired, trying again when she has rested" }
     }
 
     private fun challenge() {
@@ -977,13 +1047,13 @@ class IdleForgeBot(
         }
         val opened = press(l.CHALLENGE_LABEL, { see(it) == ForgeScreen.MAIN && v.challengeDots(it) == full }, W_CHALLENGE_POPUP,
             ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("challenge_label"), took = { see(it) == ForgeScreen.CHALLENGE },
-            tag = "challenge_not_open", skip = started, label = "Challenge popup")
+            tag = "challenge_not_open", skip = started)
         if (begun) {
             challengeStarted()
             return
         }
         if (opened == Press.LEFT) checkOtherScreen(ForgeScreen.CHALLENGE, "Promotion Rewards", "Challenge", "challenge_not_open")
-        if (opened == Press.GAVE_UP) trace("Challenge no longer 4/4 after an ignored tap: not opening now")
+        if (opened == Press.GAVE_UP) trace { "Challenge no longer 4/4 after an ignored tap: not opening now" }
         if (opened != Press.TOOK) return
         val img = settle(ForgeScreen.CHALLENGE, l.CHALLENGE_SETTLE)
         if (img == null && blindSince != null) return
@@ -991,7 +1061,7 @@ class IdleForgeBot(
         if (state != ButtonState.LIT) {
             val s = img?.let { v.buttonStyle(it) } ?: ButtonStyle(0.0, 0.0, 0)
             log("log_forge_challenge_not_lit", listOf(g(CHALLENGE_COOLDOWN / 60_000.0)), Level.WARN)
-            trace("challenge button: state=$state mean=${f0(s.mean)} sat=${f0(s.sat)} white=${s.white}")
+            trace { "Challenge button: state=$state mean=${f0(s.mean)} sat=${f0(s.sat)} white=${s.white}" }
             cool["challenge"] = now() + CHALLENGE_COOLDOWN
             closePopup(ForgeScreen.CHALLENGE)
             return
@@ -1008,7 +1078,7 @@ class IdleForgeBot(
     private fun challengeStarted(logIt: Boolean = true) {
         graceUntil = gameTime() + CHALLENGE_WAIT
         challengeStartUntil = graceUntil
-        if (logIt) log("log_forge_challenge_started")
+        if (logIt) log("log_forge_challenge_started", level = Level.STEP)
     }
 
     private fun challengeResult(kind: ForgeScreen, guard: ((Pair<Int, Int>) -> Boolean)? = null): Boolean {
@@ -1021,7 +1091,7 @@ class IdleForgeBot(
         settle(kind, Rect(RESULT_BUTTONS.x0 + l.c, RESULT_BUTTONS.y0, RESULT_BUTTONS.x1 + l.c, RESULT_BUTTONS.y1),
             hold = POPUP_SETTLE) ?: return false
         if (waitFor(POPUP_PLACE_WAIT) { v.popup(it) != kind || v.resultPopupAligned(it, kind) } == null) {
-            trace("result popup ${kind.id} is not at its expected place")
+            trace { "result popup ${kind.id} is not at its expected place" }
             throw fail(StopReason.UNSUPPORTED_SCREEN, "result_popup_place", null)
         }
         val cameBack = forgetResult(kind)
@@ -1036,7 +1106,7 @@ class IdleForgeBot(
         val leftByItself = pressed == Press.NOT_TAPPED && cameBack && v.popup(lastImg!!) != kind
         if ((pressed == Press.NOT_TAPPED && !leftByItself) || pressed == Press.LOST) return false
         if (pressed == Press.GAVE_UP && v.popup(lastImg!!) == kind) {
-            trace("result popup ${kind.id} is not at its expected place")
+            trace { "result popup ${kind.id} is not at its expected place" }
             throw fail(StopReason.UNSUPPORTED_SCREEN, "result_popup_place", lastImg)
         }
         graceUntil = gameTime() + CHALLENGE_WAIT
@@ -1080,7 +1150,7 @@ class IdleForgeBot(
     private fun forgetResult(kind: ForgeScreen): Boolean {
         if (countedResult != kind) return false
         countedResult = null
-        trace("the result popup is back: its last tap did not work")
+        trace { "the result popup is back: its last tap did not work" }
         if (kind == ForgeScreen.CHALLENGE_SUCCESS) stats.challenges--
         else {
             stats.challengeFails--
@@ -1098,9 +1168,9 @@ class IdleForgeBot(
         val changed = { im: Img -> v.missionChanged(before!!, im) }
         val pressed = press(layout.MISSION_TAP, ok, W_MISSION, ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("mission"),
             took = { if (see(it) == ForgeScreen.MAIN) changed(it) else blindSince == null }, tag = "mission",
-            still = { ok(it) && !changed(it) }, allow = setOf("mission"), label = "Mission card",
+            still = { ok(it) && !changed(it) }, allow = setOf("mission"),
             tapped = { im, tries -> if (tries == 1) before = im })
-        if (pressed == Press.GAVE_UP) trace("Mission card not glowing on the check before tapping again: back to the main loop")
+        if (pressed == Press.GAVE_UP) trace { "Mission card not glowing on the check before tapping again: back to the main loop" }
         if (pressed != Press.TOOK || see(lastImg!!) != ForgeScreen.MAIN) return
         stats.missions++
         log("log_forge_mission", listOf(stats.missions.toString()), Level.BUY)
@@ -1115,9 +1185,9 @@ class IdleForgeBot(
         pauseBefore(SETTLE_DEFAULT)
         val opened = press(l.REQUEST_BTN, { see(it) == ForgeScreen.MAIN && (v.requestDot(it) || v.requestNew(it)) }, W_REQUEST_BTN,
             ForgeScreen.MAIN, ForgeLayout.SPREAD.getValue("request_btn"), took = { see(it) == ForgeScreen.REQUEST },
-            tag = "request_not_open", allow = setOf("request"), skip = { see(it) == ForgeScreen.MAIN }, label = "Request button")
+            tag = "request_not_open", allow = setOf("request"), skip = { see(it) == ForgeScreen.MAIN })
         if (opened == Press.LEFT) checkOtherScreen(ForgeScreen.REQUEST, "the Request popup", W_REQUEST_BTN, "request_not_open")
-        if (opened == Press.GAVE_UP) trace("Request button dot gone after an ignored tap: not opening now")
+        if (opened == Press.GAVE_UP) trace { "Request button dot gone after an ignored tap: not opening now" }
         if (opened != Press.TOOK) return
         val img = settleRequest(l.REQUEST_DOT_BAND, mark = { v.requestCardDots(it).firstOrNull() })
         if (img == null) {
@@ -1138,7 +1208,7 @@ class IdleForgeBot(
                     cool["request"] = now() + pause
                     requestIdle++
                     requestIdleAt = now()
-                    log("log_forge_request_none", listOf(g(pause / 60_000.0)))
+                    log("log_forge_request_none", listOf(g(pause / 60_000.0)), Level.STEP)
                 }
             }
             closePopup(ForgeScreen.REQUEST)
@@ -1149,11 +1219,11 @@ class IdleForgeBot(
         val claimed = press(l.requestCardTap(dx),
             { im -> requestOpen(im) && v.requestCardDots(im).firstOrNull()?.let { abs(it - dx) <= REQUEST_DOT_TOL } == true },
             W_REQUEST_CARD, ForgeScreen.REQUEST, ForgeLayout.SPREAD.getValue("request_card"), took = ::requestClaimed,
-            tag = "request_card", skip = ::requestOpen, label = "Request card", rest = ::napOnePoll)
+            tag = "request_card", skip = ::requestOpen, rest = ::napOnePoll)
         if (claimed == Press.LOST) return
         if (claimed == Press.NOT_TAPPED) {
             if (v.popup(lastImg!!) != ForgeScreen.REQUEST) return
-            trace("request dots moved before the tap: not claiming now")
+            trace { "request dots moved before the tap: not claiming now" }
             cool["request"] = now() + REQUEST_COOLDOWN
             closePopup(ForgeScreen.REQUEST)
             return
@@ -1163,14 +1233,14 @@ class IdleForgeBot(
             if (answer == Answer.COVERED) throw hiddenTooLong(lastImg!!)
             if (answer != Answer.TOOK) {
                 if (interrupted) return
-                trace("request dots changed after the ignored claim tap: not claiming now")
+                trace { "request dots changed after the ignored claim tap: not claiming now" }
                 cool["request"] = now() + REQUEST_COOLDOWN
                 closePopup(ForgeScreen.REQUEST)
                 return
             }
         }
         if (see(lastImg!!) != ForgeScreen.REQUEST) {
-            trace("request popup left after the claim tap")
+            trace { "request popup left after the claim tap" }
             cool["request"] = now() + REQUEST_COOLDOWN
             return
         }
@@ -1221,7 +1291,7 @@ class IdleForgeBot(
 
     private fun requestDayDone(day: String) {
         if (requestDayNow().first != day) {
-            trace("daily reset while the Request popup was open: day not stored")
+            trace { "daily reset while the Request popup was open: day not stored" }
             cool["request"] = now() + REQUEST_COOLDOWN
             return
         }
@@ -1248,7 +1318,7 @@ class IdleForgeBot(
             ForgeLayout.SPREAD.getValue("upgrade_btn"), took = { see(it) == ForgeScreen.UPGRADE }, tag = "upgrade_not_open")
         when (opened) {
             Press.LEFT -> checkOtherScreen(ForgeScreen.UPGRADE, "the Upgrade panel", "Upgrade", "upgrade_not_open")
-            Press.GAVE_UP -> trace("Upgrade arrow gone after an ignored tap: not opening now")
+            Press.GAVE_UP -> trace { "Upgrade arrow gone after an ignored tap: not opening now" }
             Press.TOOK -> upgradePass()
             else -> Unit
         }
@@ -1300,13 +1370,13 @@ class IdleForgeBot(
                 see(im) == ForgeScreen.UPGRADE &&
                     (!v.cardChanged(before, im, ax) || v.priceArrows(im).any { abs(it.first - ax) <= 6 })
             }, W_UPGRADE_CARD, ForgeScreen.UPGRADE, spread,
-                skip = { moved < UPGRADE_MOVED_RETRIES && see(it) == ForgeScreen.UPGRADE })
+                skip = { moved < UPGRADE_MOVED_RETRIES && see(it) == ForgeScreen.UPGRADE }, attempt = "1/$TAPS")
             if (pressed == null) {
                 if (moved >= UPGRADE_MOVED_RETRIES && see(look()) == ForgeScreen.UPGRADE) {
                     throw fail(StopReason.FORGE_SCREEN_CHANGED, "screen_changed", null, listOf(W_UPGRADE_CARD))
                 }
                 moved++
-                trace("upgrade cards moved before the tap: looking again")
+                trace { "upgrade cards moved before the tap: looking again" }
                 continue
             }
             moved = 0
@@ -1317,7 +1387,7 @@ class IdleForgeBot(
                 unsureChecks = 0
             }
             stats.upgrades++
-            log("log_forge_upgraded", listOf(stats.upgrades.toString()))
+            log("log_forge_upgraded", listOf(stats.upgrades.toString()), Level.BUY)
             emit()
             if (see(lastImg!!) != ForgeScreen.UPGRADE) return
             ready = lastImg
@@ -1326,7 +1396,7 @@ class IdleForgeBot(
         if (bought == 0 && !interrupted) {
             cool["upgrade"] = now() + UPGRADE_COOLDOWN
             if (verdictOn) setVerdict(reads)
-            else log("log_forge_upgrade_none", listOf(g(UPGRADE_COOLDOWN / 60_000.0)))
+            else log("log_forge_upgrade_none", listOf(g(UPGRADE_COOLDOWN / 60_000.0)), Level.STEP)
         }
         closeUpgrade()
     }
@@ -1341,14 +1411,21 @@ class IdleForgeBot(
             } else see(im) in ForgeScreen.POPUPS
         }
         val (answer, taps) = spendUntilProven(price, W_UPGRADE_CARD, ForgeScreen.UPGRADE, ForgeLayout.SPREAD.getValue("price"), proven,
-            offered = { see(it) == ForgeScreen.UPGRADE && !v.cardChanged(before, it, ax) }, label = "upgrade card")
+            offered = { see(it) == ForgeScreen.UPGRADE && !v.cardChanged(before, it, ax) })
+        val s = see(lastImg!!)
+        trace {
+            val proof = if (answer != Answer.TOOK) "not proven"
+                else if (s == ForgeScreen.UPGRADE) "proven by=another card in its place" else "proven by=a popup"
+            "upgrade $proof, screen=${idOf(s)}, taps=$taps"
+        }
+        trace.expectNoScreen()
         if (answer != Answer.TOOK) throw fail(StopReason.FORGE_UPGRADE_NO_CHANGE, "upgrade_no_change", null, listOf(taps.toString()))
     }
 
     private fun panelRead(img: Img, reads: MutableList<Boolean?>): Boolean? {
         val left = vision.upgradesLeft(img)
         reads.add(left)
-        trace("upgrade panel read r${reads.size}: $left")
+        trace { "upgrade panel read r${reads.size}: $left" }
         if (left == true && (verdict == UpgradeVerdict.BOUGHT || verdict == UpgradeVerdict.UNSURE)) {
             verdict = UpgradeVerdict.PRICED
             unsureChecks = 0
@@ -1382,7 +1459,7 @@ class IdleForgeBot(
                 key = "log_forge_upgrades_unsure_fight"
             }
         }
-        trace("upgrade verdict $verdict (reads $reads, unsure $unsureChecks)")
+        trace { "upgrade verdict $verdict (reads $reads, unsure $unsureChecks)" }
         if (stage != verdictLogged) {
             verdictLogged = stage
             log(key, args)
@@ -1394,8 +1471,7 @@ class IdleForgeBot(
         pauseBefore(SETTLE_DEFAULT)
         val closed = press(layout.UPGRADE_CLOSE, { see(it) == ForgeScreen.UPGRADE }, W_CLOSE_UPGRADE, ForgeScreen.UPGRADE,
             ForgeLayout.SPREAD.getValue("close_upgrade"),
-            took = { see(it).let { s -> s == ForgeScreen.MAIN || s in ForgeScreen.POPUPS } }, tag = "upgrade_not_closed",
-            label = "close Upgrade")
+            took = { see(it).let { s -> s == ForgeScreen.MAIN || s in ForgeScreen.POPUPS } }, tag = "upgrade_not_closed")
         if (closed == Press.LEFT) checkOtherScreen(ForgeScreen.MAIN, "the forge", W_CLOSE_UPGRADE, "upgrade_not_closed")
         return closed != Press.NOT_TAPPED
     }
@@ -1412,18 +1488,18 @@ class IdleForgeBot(
             val fighting = runSince != null && layout.provisional && vision.screen(img) == ForgeScreen.CHALLENGE_RUN
             when (val r = if (fighting) ForgeLock.NotForge("a Challenge is running") else vision.lock(img)) {
                 is ForgeLock.Locked -> {
-                    trace("layout ${r.layout}")
+                    trace { "layout ${r.layout}" }
                     return img
                 }
                 is ForgeLock.Unsupported -> {
-                    trace("lock: unsupported ${r.detail}")
+                    trace { "lock: unsupported ${r.detail}" }
                     throw fail(StopReason.UNSUPPORTED_SCREEN, "unsupported", img)
                 }
                 is ForgeLock.NotForge -> {
                     if (gracefulFlag) throw StopRequested()
                     if (!traced) {
                         traced = true
-                        trace("lock: ${r.detail}")
+                        trace { "lock: ${r.detail}" }
                     }
                     val s = see(img)
                     if (s == ForgeScreen.CONNECTION) {
@@ -1436,7 +1512,7 @@ class IdleForgeBot(
                         val t = gameTime()
                         val since = runSince ?: t.also {
                             runSince = it
-                            trace("lock: a Challenge is running, waiting for its result")
+                            trace { "lock: a Challenge is running, waiting for its result" }
                         }
                         waitForFightEnd(since, t, img)
                         deadline = max(t + LOCK_WAIT, graceUntil)
@@ -1470,7 +1546,7 @@ class IdleForgeBot(
         if (s == null || !l.provisional) return false
         val safe = { p: Pair<Int, Int>, spread: String ->
             l.tapBoxSafe(p, ForgeLayout.SPREAD.getValue(spread), s).also {
-                if (!it && refused.add(s)) trace("lock: ${s.id} not closed, tap $p not proven safe on $l")
+                if (!it && refused.add(s)) trace { "lock: ${s.id} not closed, tap $p not proven safe on $l" }
             }
         }
         return closeNow(s, safe)
@@ -1512,8 +1588,11 @@ class IdleForgeBot(
         if (pressed != Press.TOOK && pressed != Press.GAVE_UP) return
         challengeStarted(logIt = false)
         retryUntil = challengeStartUntil
-        log("log_forge_retry_confirm")
+        log("log_forge_retry_confirm", level = Level.STEP)
     }
+
+    private fun totals(): List<Int> =
+        listOf(stats.sold, stats.upgrades, stats.fevers, stats.challenges, stats.challengeFails, stats.missions, stats.requests)
 
     private fun timeUp(): Boolean =
         settings.maxMinutes > 0 && stats.elapsedMs(io.clock) >= settings.maxMinutes * 60_000.0
@@ -1541,16 +1620,11 @@ class IdleForgeBot(
     private fun play() {
         val v = vision
         var idleLogged = false
-        var last: Any? = "start"
         var runSince: Long? = null
         while (true) {
             val img = look()
             val s = see(img)
-            stats.screen = s?.id ?: "unknown"
-            if (s != last) {
-                trace("screen ${s?.id}")
-                last = s
-            }
+            stats.screen = idOf(s)
             if (gracefulFlag && s !in ForgeScreen.POPUPS && s !in ForgeScreen.RESULTS && s != ForgeScreen.UPGRADE) {
                 throw StopRequested()
             }
@@ -1562,7 +1636,7 @@ class IdleForgeBot(
                 ignoredChallenges = 0
             }
             if (challengeStartUntil != 0L && gameTime() >= challengeStartUntil) {
-                trace("the Challenge screen did not show within ${CHALLENGE_WAIT}ms after the press")
+                trace { "the Challenge screen did not show within ${CHALLENGE_WAIT}ms after the press" }
                 challengeStartUntil = 0L
             }
             if (s == ForgeScreen.CHALLENGE) {
@@ -1613,13 +1687,19 @@ class IdleForgeBot(
                         runCatching { onActivity() }
                     }
                     val job = nextJob(img)
+                    if (job != Job.WAIT_RESTED) {
+                        tiredAt?.let { trace { "waited ${RunTrace.seconds(frameAt - it)} s for Artena to rest" } }
+                        tiredAt = null
+                    }
                     if (job != null) {
                         idleLogged = false
                         doJob(job)
                         continue
                     }
                     if (!idleLogged) {
-                        log("log_forge_idle", listOf(g(settings.checkEverySec)))
+                        val totals = totals()
+                        log("log_forge_idle", listOf(g(settings.checkEverySec)), if (totals == idleTotals) Level.STEP else Level.INFO)
+                        idleTotals = totals
                         idleLogged = true
                     }
                     val every = (settings.checkEverySec * 1000).toLong()
@@ -1666,10 +1746,11 @@ class IdleForgeBot(
             failed = e.reason.isError
         } catch (e: Exception) {
             reason = StopReason.UNEXPECTED
-            args = listOf(e.toString())
+            args = listOf(FeedbackCore.withoutFolders(e.toString()))
             failed = true
             unexpected = e
         }
+        if (failed) trace.stop(reason.key, stopCause + waitsText())
         if (failed && reason != StopReason.A11Y_DISCONNECTED) io.diag.dumpRecent("error")
         stats.endMs = now()
         stopArgs = args
@@ -1722,6 +1803,8 @@ class IdleForgeBot(
         const val ACTIVITY_EVERY = io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore.RETRY_COOLDOWN_MS
         const val POPUP_PLACE_WAIT = 1_000L
         const val POLL_MS = 100L
+        private val I18N_PREFIX = Regex("^@log_forge_(what|zone|scr)_")
+        const val UNREAD_LOG = 2_000L
         const val GAME_BACK_SETTLE = 1_000L
         const val GATE_POLL = 200L
         const val GAME_SEEN_FRAMES = 3

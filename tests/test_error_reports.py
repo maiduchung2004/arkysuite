@@ -1,7 +1,4 @@
-"""Kiểm thử gửi lỗi tự động (shared/error_reports.py), công tắc trong Hub và các chỗ gọi nó ở sáu tool.
-
-Không gửi tới mạng thật: chỉ dùng sender giả, opener giả và thư mục tạm.
-"""
+"""Never sends to the real network: fake sender, fake opener and temporary folders only."""
 import ast
 import builtins
 import contextlib
@@ -162,6 +159,22 @@ class RecordTest(ErrorReportsCase):
         except ValueError as e:
             self.assertEqual(error_reports._place(e.__traceback__), ('draft-helper/app.py:inner', 2))
 
+    def test_a_shared_helper_names_its_caller(self):
+        def chain(*files):
+            names, inner = {}, 'missing'
+            for n, file in enumerate(reversed(files)):
+                exec(compile(f'def f{n}(): {inner}()', f'{USER_ROOT}/{file}', 'exec'), names)
+                inner = f'f{n}'
+            try:
+                names[inner]()
+            except NameError as e:
+                return error_reports._place(e.__traceback__)[0]
+        self.assertEqual(chain('secret-shop/app.py', 'shared/report.py'), 'shared/report.py:f0<-f1')
+        self.assertEqual(chain('idle-forge/app.py', 'shared/report.py', 'shared/report.py'), 'shared/report.py:f0<-f2')
+        self.assertEqual(chain('shared/report.py'), 'shared/report.py:f0')
+        self.assertEqual(chain('hub.py', 'idle-forge/app.py'), 'idle-forge/app.py:f0')
+        self.assertTrue(error_reports.PLACE_RE.fullmatch('shared/report.py:<lambda><-<module>'))
+
     def test_type_names(self):
         for name, want in (('error', 'error'), ('Lỗi', 'L_i'), ('9x', 'Exception'), ('E' * 99, 'E' * 80)):
             record = self.record(error_at('hub.py', error=type(name, (Exception,), {})()))
@@ -199,13 +212,14 @@ class QueueTest(ErrorReportsCase):
         self.assertEqual([sorted(r) for r in self.sent], [['line', 'place', 'platform', 'tool', 'type', 'version']])
         self.assertEqual(self.queue(), [])
 
-    def test_once_per_place_and_five_per_day(self):
+    def test_once_per_line_and_five_per_day(self):
         error_reports.set_enabled(True)
-        for repeat in range(3):
-            self.capture(error_at('hub.py', line=repeat + 1))
+        for line in (1, 1, 2, 2):
+            self.capture(error_at('hub.py', line=line))
+        self.assertEqual([r['line'] for r in self.sent], [1, 2])
         error_reports.cancel_pending()
         self.capture(error_at('hub.py'), tool='hub')
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.sent), 2)
         for n in range(8):
             self.capture(error_at('hub.py', f'f{n}'))
         self.assertEqual(len(self.sent), 5)
@@ -497,7 +511,7 @@ class HubTest(ErrorReportsCase):
         self.capture(error_at('hub.py'), leaving=True, now=time.time())
         fake = object.__new__(hub.Hub)
         fake.closing, fake.tray_hidden, fake.page, fake.pages = False, False, None, []
-        page = types.SimpleNamespace(ready=True, state={}, ended=mock.Mock(), paint=mock.Mock())
+        page = types.SimpleNamespace(key='secret-shop', ready=True, state={}, ended=mock.Mock(), paint=mock.Mock())
         with mock.patch.object(opt_in, 'sending_allowed', return_value=True), \
                 mock.patch.object(opt_in, 'post_json', self.send), \
                 mock.patch.object(error_reports, '_in_background', error_reports._run_quietly):

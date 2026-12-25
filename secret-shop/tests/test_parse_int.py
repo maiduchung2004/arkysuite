@@ -1,5 +1,3 @@
-"""Ô nhập giới hạn: số có dấu phân cách hàng nghìn, đơn vị K / M / B; số lẻ không đơn vị / chữ không hợp lệ.
-Dạng rút gọn (compact) đọc lại phải ra đúng số cũ."""
 import sys
 
 from _common import report

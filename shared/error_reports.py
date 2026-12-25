@@ -83,16 +83,19 @@ def _file_in_app(filename, roots):
 
 def _place(tb, roots=None):
     roots = _app_roots() if roots is None else roots
-    found = None
+    frames = []
     while tb is not None:
         code = tb.tb_frame.f_code
         file = _file_in_app(code.co_filename, roots)
         if file:
-            found = file, code.co_name, tb.tb_lineno
+            frames.append((file, code.co_name, tb.tb_lineno))
         tb = tb.tb_next
-    if found is None:
+    if not frames:
         return OUTSIDE, 0
-    file, function, line = found
+    file, function, line = frames[-1]
+    caller = next((name for path, name, _ in reversed(frames) if path != file), None)
+    if caller and file.startswith('shared/'):
+        function += f'<-{caller}'
     place = f'{file}:{re.sub(r"[^A-Za-z0-9_$<>-]", "_", function)[:60]}'
     if not _is_place(place):
         return OUTSIDE, 0
@@ -236,15 +239,15 @@ def _in_background(work):
 
 
 def capture(tool, exc_type, exc, tb, *, leaving=False, data_dir=None, endpoint=None, sender=None, now=None):
-    """Ghi nhận một lỗi chương trình (chỉ khi người dùng đã bật). Không bao giờ ném lỗi. Ghi tệp và gửi ở luồng riêng;
-    leaving: tiến trình sắp tắt, ghi xong tệp rồi mới trả về, không gửi (cửa sổ chung gửi sau)."""
+    """Records only if the user opted in; never raises. Writes and sends on a separate thread.
+    leaving=True (process exiting): return once the file is written, do not send (the hub sends later)."""
     try:
         record = describe(tool, exc_type, exc, tb)
         if record is None:
             return False
         moment = time.time() if now is None else now
         day = day_vn(moment)
-        key = '|'.join((record['type'], record['place'], record['version']))
+        key = '|'.join((record['type'], record['place'], str(record['line']), record['version']))
         with _lock:
             if (day, key) in _seen:
                 return False

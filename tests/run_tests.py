@@ -1,4 +1,5 @@
-"""Test cửa sổ chung với sáu tool thật (dữ liệu tạm, không đụng tới game). Chạy: python tests\\run_tests.py (khoảng 1 phút)."""
+"""Hub tests with the six real tools: temporary data, the game is never touched.
+Run: python tests/run_tests.py (about 1 minute)."""
 import ctypes
 import gc
 import io
@@ -31,8 +32,8 @@ if os.environ.get('HUB_TEST_DIR'):
 
 
 def patient(action, secs=2.0):
-    """Windows: file vừa được os.replace có thể còn bị khoá một lúc (trình diệt virus quét) → PermissionError [Errno 13].
-    Thử lại tới `secs` giây: lỗi này từng làm bộ test đỏ chập chờn, cả trên bản chưa sửa gì (07/12)."""
+    """Windows: a file just replaced by os.replace may stay locked for a moment (virus scanner), raising
+    PermissionError [Errno 13]. Retry for up to `secs` seconds; this made the tests flaky."""
     end = time.time() + secs
     while True:
         try:
@@ -78,7 +79,7 @@ class HubTest(unittest.TestCase):
         self.net = mock.patch.object(hub, 'fetch_latest', lambda: self.asked.append(1) or self.latest)
         self.net.start()
         self.notice_asks, self.found = [], None
-        notice_net = mock.patch.object(hub.notices, 'fetch', lambda base: self.notice_asks.append(base) or self.found)
+        notice_net = mock.patch.object(hub.notices, 'fetch', lambda base, log=None: self.notice_asks.append(base) or self.found)
         notice_net.start()
         self.addCleanup(notice_net.stop)
         no_address = mock.patch.object(report, 'feedback_url', lambda: None)
@@ -140,7 +141,6 @@ class HubTest(unittest.TestCase):
 
     @staticmethod
     def face(h):
-        """Mặt Arky đang hiện (bộ biểu cảm: mỗi mặt một ảnh riêng)."""
         shown = [m for m, img in h.moods.items() if str(img) == h.arky.cget('image')]
         assert len(shown) == 1 and shown[0] == h.mood, (shown, h.mood)
         return h.mood
@@ -167,7 +167,7 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: time.time() > end, secs + 5)
 
     def ask(self, page, code):
-        """Chạy mã trong tool (a = App của nó), trả về biến `out`."""
+        """Runs code inside the tool (a = its App) and returns the variable `out`."""
         path, out = (os.path.join(self.tmp, page.key + ext) for ext in ('.cmd', '.out'))
         with open(path + '.tmp', 'w', encoding='utf-8') as f:
             f.write(code)
@@ -240,8 +240,6 @@ class HubTest(unittest.TestCase):
         return user32.GetWindowLongW(user32.GetParent(self.h.root.winfo_id()), -16) & 0x50000 == 0x50000
 
     def fits(self, page):
-        """Khung trong cửa sổ chung đúng bằng cỡ tool cần (cỡ nội dung, hoặc cỡ nhỏ nhất tool báo nếu lớn hơn: mở / gập mục
-        Nâng cao không đổi cỡ cửa sổ), và tool phủ kín khung."""
         want = self.ask(page, 'a.root.update_idletasks(); out = [a.root.winfo_reqwidth(), a.root.winfo_reqheight(), a.root.winfo_width(), a.root.winfo_height()]')
         need = tuple(max(a, b or 0) for a, b in zip(want[:2], page.state.get('minsize') or (0, 0)))
         self.assertEqual((page.frame.winfo_width(), page.frame.winfo_height()), need)
@@ -277,8 +275,6 @@ class HubTest(unittest.TestCase):
                 h.close(force=True)
 
     def test_tray_balloon_when_a_run_ends(self):
-        """Cửa sổ chung ẩn ở khay: tool chạy xong / dừng vì lỗi thì báo một lần bằng bong bóng; người dùng tự dừng hoặc cửa sổ
-        đang hiện thì không báo. Bấm vào bong bóng mở lại cửa sổ chung ở đúng tool đó."""
         h = self.open(tool='secret-shop', accepted=[])
         shown = []
 
@@ -317,8 +313,6 @@ class HubTest(unittest.TestCase):
                 h.close(force=True)
 
     def test_new_version(self):
-        """Có bản mới: Arky báo trong bong bóng thoại, nút Download mở trang tải về, × ẩn tới bản sau. Hỏi GitHub tối đa một lần
-        mỗi ngày, tắt được."""
         self.latest = 'v99.0.0'
         h = self.open(tool='secret-shop', accepted=[])
         news = h.bubble
@@ -374,8 +368,6 @@ class HubTest(unittest.TestCase):
         self.assertFalse(news.winfo_ismapped())
 
     def test_check_for_updates(self):
-        """Kiểm tra bản cập nhật (menu dưới Arky): hỏi GitHub ngay, kể cả khi đã tắt báo bản mới; luôn trả lời trong bong bóng,
-        kể cả bản đã bấm × trước đó; không hỏi được thì hỏi có mở trang tải về không."""
         self.latest = 'v' + hub.VERSION
         h = self.open(tool='secret-shop', accepted=[], updates=False)
         news = h.bubble
@@ -436,7 +428,6 @@ class HubTest(unittest.TestCase):
         return tuple(texts)
 
     def test_notice_in_the_bubble(self):
-        """Thông báo của tác giả theo tool đang chọn và ngôn ngữ; warning trước bản mới, bản mới trước info; × ẩn đúng thông báo."""
         warning = self.developer_notice()
         info = self.developer_notice('AAAA-0001', level='info', tools=['hub'], title={'vi': 'Bảo trì', 'en': 'Maintenance'})
         h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0', checked=int(time.time()), notices=[info, warning])
@@ -482,7 +473,6 @@ class HubTest(unittest.TestCase):
         self.assertEqual(self.notice_asks, [])
 
     def test_notice_window(self):
-        """Nút Xem mở hộp chi tiết: đủ chữ, con trỏ ở Đóng; Đóng thì giữ thông báo, Ẩn thông báo này thì ẩn."""
         h = self.open(tool='secret-shop', accepted=[], notices=[self.developer_notice()])
         self.pump(0.2)
         h.news_button.event_generate('<Button-1>')
@@ -515,7 +505,6 @@ class HubTest(unittest.TestCase):
         self.assertEqual(hub.load_settings(self.settings)['notices_hidden'], ['K7P2-9QXD:1'])
 
     def test_notice_loading(self):
-        """Tải khi quá 1 giờ lúc mở, rồi mỗi 6 giờ; lỗi thì giữ danh sách cũ; tắt công tắc thì không tải, không hiện."""
         old, new = self.developer_notice(), self.developer_notice(rev=2, title={'vi': 'Mới', 'en': 'New'})
         base, hour = mock.patch.object(hub.report, 'feedback_url', lambda: 'http://127.0.0.1:9'), 3600
         h = self.open(tool='secret-shop', accepted=[], notices=[old], notices_hidden=['K7P2-9QXD:1', 'AAAA-0001:1'])
@@ -640,7 +629,6 @@ class HubTest(unittest.TestCase):
         self.assertIsNone(self.bubble_shows())
 
     def test_long_notice_titles_fit(self):
-        """Tiêu đề 60 ký tự, kể cả một chữ liền, nằm gọn trong bong bóng với nút Xem ở 100, 125 và 150 %; Arky vẫn còn chỗ."""
         def scaling(value=None):
             root = tk.Tk()
             old = root.tk.call('tk', 'scaling', *([] if value is None else [value]))
@@ -787,7 +775,6 @@ class HubTest(unittest.TestCase):
         self.close_all()
 
     def test_sync_sound_and_pin_between_tools(self):
-        """Bật / tắt Thông báo (sound) và Ghim ở một tool phải đồng bộ sang các tool cùng nhóm."""
         h = self.open(tool='secret-shop')
         self.ready(self.shop)
         h.select(self.repeat)
@@ -821,9 +808,6 @@ class HubTest(unittest.TestCase):
     ENV_KEYS = "import os; out = [os.environ.get(k) for k in ('ARKYSUITE_SOUND', 'ARKYSUITE_PIN_GAME', 'ARKYSUITE_TOPMOST')]"
 
     def test_first_launch_after_upgrade_keeps_each_tool_choice(self):
-        """Cài đặt của cửa sổ chung từ bản 1.8.0 chưa có sound / pin_game / topmost: không đè lựa chọn đã lưu của tool. Tool
-        mở đầu tiên của mỗi nhóm giữ lựa chọn của nó, cửa sổ chung lấy theo và lưu lại; từ đó đồng bộ trong đúng nhóm: sound
-        cho mọi tool, pin_game cho các tool ghim game, topmost cho Draft Helper và Gear Check."""
         with open(os.path.join(self.tmp, 'repeat_settings.json'), 'w', encoding='utf-8') as f:
             json.dump({'sound': False, 'pin_game': True}, f)
         h = self.open(tool='auto-repeat-battle')
@@ -869,7 +853,6 @@ class HubTest(unittest.TestCase):
         self.close_all()
 
     def test_saved_hub_toggles_go_to_new_tools(self):
-        """Cửa sổ chung đã có sound / pin_game / topmost: tool mở ra dùng giá trị chung, không dùng mặc định của nó."""
         h = self.open(tool='secret-shop', sound=False, pin_game=True, topmost=False)
         self.ready(self.shop)
         self.assertEqual(self.ask(self.shop, self.ENV_KEYS), ['0', '1', '0'])
@@ -1028,7 +1011,6 @@ class HubTest(unittest.TestCase):
         self.close_all()
 
     def test_two_tools_pin_the_game(self):
-        """Cả hai tool cùng ghim game: đóng hết thì game trở về đúng trạng thái ban đầu, dù đóng theo thứ tự nào."""
         self.open(tool='secret-shop')
         self.ready(self.shop)
         self.ready(self.repeat)
@@ -1055,6 +1037,7 @@ class HubTest(unittest.TestCase):
         self.shop.proc.kill()
         self.wait(lambda: self.shop.proc is None and h.root.state() == 'normal', what='cửa sổ chung hiện lại sau khi tool chết')
         self.assertIn('stopped because of an error', h.notice_text.cget('text'))
+        self.assertRegex(read_text(os.path.join(hub.LOGS, 'hub.log')), r'secret-shop ended: exit code 0x\w+, ready=True, busy=True')
         self.assertTrue(h.again.winfo_manager())
         h.again.invoke()
         self.wait(lambda: self.shop.ready, what='mở lại')
@@ -1091,7 +1074,7 @@ class HubTest(unittest.TestCase):
         self.assertIsNotNone(proc.poll())
 
     def test_window_captured_by_another_program(self):
-        """Chụp cửa sổ bằng PrintWindow từng làm đồng hồ của tool ngừng hàng chục giây (xem hub_link.keep_awake)."""
+        """PrintWindow capture once stalled a tool's timers for tens of seconds (see hub_link.keep_awake)."""
         h = self.open(tool='draft-helper')
         self.ready(self.draft)
         gdi = ctypes.windll.gdi32
@@ -1106,7 +1089,6 @@ class HubTest(unittest.TestCase):
         self.close_all()
 
     def test_hub_killed(self):
-        """Cửa sổ chung bị tắt đột ngột: tool bên trong phải tự dừng việc dở và thoát, không chạy tiếp mà không ai thấy."""
         kernel32 = ctypes.windll.kernel32
         with open(self.settings, 'w', encoding='utf-8') as f:
             json.dump({'accepted': hub.CLICKERS}, f)
@@ -1135,8 +1117,8 @@ class HubTest(unittest.TestCase):
             self.assertTrue(os.path.exists(out) and stopped, f'{key}: dừng = {stopped}')
 
     def reports(self):
-        """Báo lỗi / Góp ý trong test: không mở trình duyệt, không đụng clipboard hay Explorer; cửa sổ báo lỗi gần như trong suốt,
-        menu chỉ được giữ lại (không hiện ra); file báo lỗi vào thư mục tạm. Trả về nơi ghi lại các lời gọi."""
+        """Report setup for tests: no browser, clipboard or Explorer; the report window is almost transparent,
+        the menu is kept but not shown, report files go to a temp folder. Returns the record of calls."""
         got = types.SimpleNamespace(opened=[], copied=[], revealed=[], browser=[], menus=[])
         real_top = tk.Toplevel.__init__
 
@@ -1152,13 +1134,12 @@ class HubTest(unittest.TestCase):
         return got
 
     def menu(self, got):
-        """Bấm vào số phiên bản: menu dưới Arky. Trả về [(loại mục, chữ)] và chính menu."""
+        """Clicks the version number (menu under Arky). Returns [(item type, label)] and the menu itself."""
         self.h.version_menu(types.SimpleNamespace(x_root=0, y_root=0))
         m = got.menus[-1]
         return [(m.type(i), '' if m.type(i) == 'separator' else m.entrycget(i, 'label')) for i in range(m.index('end') + 1)], m
 
     def crashing(self, word, code=3):
-        """Tool giả (thay child.py): ghi `word` rồi một lỗi vào stderr (tức logs/<tool>.log), thoát với mã `code`."""
         path = os.path.join(self.tmp, f'crash_{word}.py')
         with open(path, 'w', encoding='utf-8') as f:
             f.write(f'import sys\nsys.stderr.write({word!r} + "\\n")\n'
@@ -1167,9 +1148,6 @@ class HubTest(unittest.TestCase):
         return mock.patch.object(TestPage, 'command', lambda page: [path])
 
     def test_report_and_feedback_in_the_menu(self):
-        """Menu dưới Arky không còn Báo lỗi… / Góp ý… (trùng nút con bọ / bong bóng thoại trên mỗi tool, 08/12). Cửa sổ Báo lỗi /
-        Góp ý của cửa sổ chung cho tool đang chọn, cả khi tool đó chưa mở: cửa sổ của report.py (màu, ngôn ngữ, bản mới nhất đã
-        lưu, log và thư mục dữ liệu của cửa sổ chung); liên kết GitHub tạo file và mở form."""
         got = self.reports()
         h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0')
         os.makedirs(hub.LOGS, exist_ok=True)
@@ -1235,8 +1213,6 @@ class HubTest(unittest.TestCase):
         h.checklist.close_window()
 
     def test_report_a_tool_that_stopped_with_an_error(self):
-        """Tool dừng vì lỗi: lời báo không còn đường dẫn log; nút Báo lỗi này cạnh nút Bắt đầu, chỉ khi dừng vì lỗi, mở cửa sổ
-        Báo lỗi với cuối log của tool. Mở lại tool: log cũ thành <tool>.prev.log."""
         got = self.reports()
         with self.crashing('first'):
             h = self.open(tool='draft-helper', accepted=[])
@@ -1283,9 +1259,8 @@ class HubTest(unittest.TestCase):
         self.assertEqual(got.browser, [])
 
     def test_tool_logs_are_utf8(self):
-        """logs/<tool>.log là UTF-8 (PYTHONIOENCODING cho tool, như bản .exe), không theo bảng mã ANSI của Windows: thư mục người
-        dùng có dấu trong lỗi của tool đọc lại đúng chữ, nên report.scrub che được (trước đây 'ễ' thành \\u1ec5, 'à' thành byte
-        0xE0 rồi thành dấu hỏi: tên lọt ra ngoài)."""
+        """Tool logs must be UTF-8 (PYTHONIOENCODING, as in the .exe), not the Windows ANSI code page, or
+        report.scrub cannot mask a user folder with Vietnamese letters and the name leaks."""
         home = 'C:\\Users\\Nguyễn Hoàng'
         path = os.path.join(self.tmp, 'crash_utf8.py')
         with open(path, 'w', encoding='utf-8') as f:
@@ -1307,8 +1282,8 @@ class HubTest(unittest.TestCase):
             self.assertEqual(report.scrub(tail), 'PermissionError: %USERPROFILE%\\AppData')
 
     def test_log_tail_reads_old_ansi_logs(self):
-        """Log ghi trước bản sửa (bảng mã ANSI của Windows, 'mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó. Log UTF-8
-        bị cắt giữa một chữ nhiều byte (chỉ đọc `size` byte cuối) vẫn là UTF-8: bỏ dòng đầu bị cắt."""
+        """Older logs in the Windows ANSI code page ('mbcs') are still read. A UTF-8 log cut inside a
+        multi-byte character (only the last `size` bytes are read) is still UTF-8: drop the cut first line."""
         path, text = os.path.join(self.tmp, 'old.log'), 'C:\\Users\\Hoàng\\AppData'
         try:
             data = text.encode('mbcs', 'strict')
@@ -1325,9 +1300,6 @@ class HubTest(unittest.TestCase):
         self.assertEqual(hub.log_tail(path, size=len(data) - 1), 'Nguyễn Hoàng')
 
     def test_errors_of_the_hub_itself(self):
-        """Lỗi của chính cửa sổ chung (hàm Tk gọi, sys.excepthook): nối vào logs/hub.log, vẫn in ra như trước, mời báo lỗi mỗi
-        lỗi (khi chưa chọn Không hỏi lại trong hôm nay), không mời khi một tool đang chạy (lần mời vẫn còn). Báo lỗi: cửa sổ
-        Báo lỗi của Arkysuite với lỗi đó."""
         got = self.reports()
         h = self.open(tool='secret-shop', accepted=[])
         log = os.path.join(hub.LOGS, 'hub.log')
@@ -1394,8 +1366,6 @@ class HubTest(unittest.TestCase):
         self.assertTrue(read_text(log).endswith('\nKeyError: 2\n\n'))
 
     def test_main_logs_errors_and_sets_the_excepthook(self):
-        """main: lỗi lúc dựng cửa sổ chung vào logs/hub.log (bản .exe không có cửa sổ dòng lệnh); dựng xong thì sys.excepthook là
-        Hub.excepthook."""
         made = []
 
         class Root:
@@ -1465,7 +1435,7 @@ class HotkeyTest(unittest.TestCase):
         root.attributes('-alpha', 0.01)
 
         def watch(keys, front=True, stop_after=None):
-            """keys: [(giây, phím đang nhấn)] theo thứ tự; trả về các phím on_missed nhận được trong 0,6 giây."""
+            """keys: [(seconds, key held)] in order; returns the keys on_missed received within 0.6 s."""
             begin, missed = time.monotonic(), []
 
             def held():
@@ -1525,8 +1495,6 @@ class HotkeyTest(unittest.TestCase):
 
 
 class NumFmtTest(unittest.TestCase):
-    """shared/numfmt.py: một kiểu ghi số và % cho mọi tool, cả hai thứ tiếng (35,382 và 4.2%, không cách trước %)."""
-
     def test_formats(self):
         from numfmt import number, percent, rate
         self.assertEqual([number(35382), number(5000), number(12.6)], ['35,382', '5,000', '13'])
@@ -1545,8 +1513,6 @@ class NumFmtTest(unittest.TestCase):
 
 
 class SharedHelpersTest(unittest.TestCase):
-    """Phần chung trong shared/: bộ máy chữ hai ngôn ngữ (lang.py), lỗi gọn và file JSON của report.py."""
-
     def test_lang(self):
         import lang
         strings = {'hi': {'en': 'Hello {name}', 'vi': 'Chào {name}'}, 'plain': {'en': 'a {b}', 'vi': 'à {b}'}}
@@ -1560,8 +1526,6 @@ class SharedHelpersTest(unittest.TestCase):
         self.assertIs(hub.detect_language, lang.detect)
 
     def test_embedded_tool_keeps_hub_title(self):
-        """20/12: tool nằm trong cửa sổ chung đặt tiêu đề ("Auto Repeat Battle - Giả lập") từng đè tên cửa sổ chung khi đang
-        xem Draft Helper. Cửa sổ gốc của tool bỏ qua lệnh đặt tiêu đề, vẫn đọc được tiêu đề."""
         from fakes import FakeHub
         root = FakeHub('vi')
         try:
@@ -1593,14 +1557,14 @@ class SharedHelpersTest(unittest.TestCase):
 
 
 class DocsTest(unittest.TestCase):
-    """README của cửa sổ chung và mọi tool (tiếng Anh và docs/README.vi.md), cùng chữ tiếng Anh trên giao diện của các tool:
-    không dùng thành ngữ (người đọc tiếng Anh không phải tiếng mẹ đẻ, bản dịch máy hiểu sai). Một danh sách cho cả bộ tool."""
+    """No idioms in the READMEs (English and docs/README.vi.md) or the English UI text: non-native readers and
+    machine translation misread them."""
     IDIOMS = ('coin toss', 'your call', 'pays off', 'plays out', 'chơi thử')
     ROOT = os.path.dirname(HERE)
     TOOLS = SHIPPED
 
     def english_strings(self, tool):
-        """Chữ tiếng Anh trong i18n.py của `tool` (nạp riêng theo đường dẫn: mọi tool đều có module tên i18n)."""
+        """Loads the tool's i18n.py by path: every tool has a module named i18n."""
         import importlib.util
         spec = importlib.util.spec_from_file_location(f'i18n_{tool.replace("-", "_")}', os.path.join(self.ROOT, tool, 'i18n.py'))
         module = importlib.util.module_from_spec(spec)
@@ -1649,8 +1613,8 @@ class VersionTest(unittest.TestCase):
 
 class IconTest(unittest.TestCase):
     def test_icons_in_a_folder_with_vietnamese_letters(self):
-        """Arkysuite cài trong thư mục user Windows, tên user có thể có chữ tiếng Việt: biểu tượng GitHub / Báo lỗi (gồm Góp ý) /
-        Ủng hộ vẫn đọc được (cv2.imread trả None với đường dẫn như vậy, khi đó mọi tool lỗi ngay lúc mở)."""
+        """The Windows user folder may contain Vietnamese letters; cv2.imread returns None for such paths and
+        every tool then fails at start."""
         import ui_style
         folder = tempfile.mkdtemp(suffix='_Đức Nguyễn')
         try:
@@ -1664,7 +1628,6 @@ class IconTest(unittest.TestCase):
             shutil.rmtree(folder, ignore_errors=True)
 
     def test_light_tool_icons_match_dark_size_and_keep_margin(self):
-        """Biểu tượng thanh chọn tool bản sáng phải bằng cỡ bản tối và không bị cắt nét ở viền."""
         import cv2
         import numpy as np
         assets = os.path.join(hub.HERE, 'assets')
@@ -1685,8 +1648,8 @@ class IconTest(unittest.TestCase):
             self.assertLessEqual(border_max, 55)
 
     def test_light_tool_icons_have_the_same_shadow(self):
-        """Bản sáng của 6 biểu tượng tool có bóng quanh hình đậm nhạt như nhau (so với Auto Repeat Battle): độ tối của vành
-        3 px ngoài phần sáng của hình, chia cho chu vi, trên nền sáng ở cỡ 48 nằm trong 0,6-1,4 lần của Auto Repeat Battle."""
+        """Shadow metric: darkness of the 3 px ring outside the light part / perimeter, on a light background
+        at size 48; each of the 6 icons stays within 0.6-1.4x of Auto Repeat Battle."""
         import cv2
         import numpy as np
         bg = np.array((246, 242, 245), np.float32)
@@ -1708,7 +1671,6 @@ class IconTest(unittest.TestCase):
                 self.assertLessEqual(shadow(tool), want * 1.4)
 
     def test_sidebar_hover_stable_across_child_widgets(self):
-        """Di chuột giữa các thành phần con trong cùng một dòng tool không làm mất hiệu ứng hover."""
         with tempfile.TemporaryDirectory() as tmp:
             root = tk.Tk()
             root.withdraw()
@@ -1791,8 +1753,8 @@ class FrozenTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(hub.HERE, script)), script)
 
     def test_precompiled_code(self):
-        """Bản .exe chạy tool từ bản dịch sẵn trong __pycache__ (Arkysuite.spec) khi nó khớp file .py, như runpy.run_path:
-        __name__ '__main__', __file__ là file .py. File .py đã đổi thì chạy mã mới."""
+        """The .exe runs tools from __pycache__ bytecode (Arkysuite.spec) when it matches the .py file, like
+        runpy.run_path: __name__ '__main__', __file__ = the .py. A changed .py runs the new code."""
         import importlib.util
         import py_compile
         main = sys.modules['__main__']
@@ -1822,14 +1784,6 @@ class FrozenTest(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    """Bộ test này chạy cả tests/test_report.py (Báo lỗi / Góp ý, shared/report.py), tests/test_report_send.py (gửi báo lỗi
-    tới máy chủ giả cục bộ), tests/test_guards.py (chốt chặn cho cả bộ tool), tests/test_theme.py (bảng màu khớp Android,
-    độ tương phản), tests/test_base_layout.py (bố cục khung chuẩn, shared/base_layout.py), tests/test_ui_style.py
-    (chi tiết vẽ, shared/ui_style.py), tests/test_usage_stats.py (thống kê sử dụng tự nguyện), tests/test_error_reports.py
-    (gửi lỗi tự động, shared/error_reports.py), tests/test_run_records.py (lần chạy, log và ảnh của báo lỗi,
-    shared/run_records.py), tests/test_notices.py (thông báo của tác giả, shared/notices.py), tests/test_ask_sending.py
-    (hộp hỏi gửi dữ liệu một lần, shared/opt_in.py) và tests/test_rounded.py (nút, khung, ảnh bo góc của shared/rounded.py và cửa
-    sổ Danh sách việc cần làm, shared/checklist.py), sau các test ở đây."""
     import test_base_layout
     import test_error_reports
     import test_guards
@@ -1837,6 +1791,7 @@ def load_tests(loader, tests, pattern):
     import test_report
     import test_report_send
     import test_rounded
+    import test_run_log
     import test_run_records
     import test_ask_sending
     import test_theme
@@ -1845,6 +1800,7 @@ def load_tests(loader, tests, pattern):
     tests.addTests(loader.loadTestsFromModule(test_report))
     tests.addTests(loader.loadTestsFromModule(test_report_send))
     tests.addTests(loader.loadTestsFromModule(test_run_records))
+    tests.addTests(loader.loadTestsFromModule(test_run_log))
     tests.addTests(loader.loadTestsFromModule(test_guards))
     tests.addTests(loader.loadTestsFromModule(test_theme))
     tests.addTests(loader.loadTestsFromModule(test_ui_style))

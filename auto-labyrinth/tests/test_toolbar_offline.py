@@ -1,5 +1,3 @@
-"""Auto Labyrinth's command bar; release, report and support effects are all fake."""
-
 import ast
 from pathlib import Path
 from types import SimpleNamespace

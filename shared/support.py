@@ -1,7 +1,3 @@
-"""Nhóm nút liên kết cố định ở cuối thanh biểu tượng của mọi tool: GitHub (trang mã nguồn), Báo lỗi / Góp ý (một nút, menu
-chọn Báo lỗi, Góp ý hoặc Tra cứu báo cáo, mở cửa sổ của report.py hay trang tra cứu; chỉ có khi tool
-truyền report= cho IconBar) và Ủng hộ (GitHub Sponsors / mã QR chuyển khoản trong nước).
-Chữ song ngữ ở đây vì cả 4 tool dùng chung."""
 import os
 import tkinter as tk
 import webbrowser
@@ -41,7 +37,6 @@ def open_repo():
 
 
 def popup_menu(button, colors):
-    """Menu nhỏ ngay dưới nút, cùng màu với thẻ; mục mờ dùng màu 'disabled'."""
     c = colors
     return FlatMenu(button, tearoff=0, bd=0, bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                     disabledforeground=c['disabled'], border=mix_color(c['card'], c['fg'], 0.28))
@@ -58,7 +53,6 @@ def check_report(widget, lang):
 
 
 def report_menu(button, colors, lang, report):
-    """Menu của nút Báo lỗi / Góp ý (như bản Android): report('bug'), report('idea') hoặc Tra cứu báo cáo."""
     menu = popup_menu(button, colors)
     menu.add_command(label=text('menu_report', lang), command=lambda: report('bug'))
     menu.add_command(label=text('menu_feedback', lang), command=lambda: report('idea'))
@@ -68,7 +62,6 @@ def report_menu(button, colors, lang, report):
 
 
 def support_menu(button, colors, lang):
-    """Menu nhỏ ngay dưới nút Ủng hộ. Mục nào chưa có liên kết / ảnh QR thì mờ đi."""
     menu = popup_menu(button, colors)
     has_qr = os.path.isfile(QR_FILE)
     menu.add_command(label=text('menu_sponsors', lang) + ('' if SPONSOR_URL else text('soon', lang)),
@@ -79,7 +72,6 @@ def support_menu(button, colors, lang):
 
 
 def show_qr(widget, colors, lang):
-    """Cửa sổ nhỏ có mã QR chuyển khoản, nằm giữa cửa sổ tool."""
     c, owner = colors, widget.winfo_toplevel()
     win = tk.Toplevel(owner, bg=c['bg'], padx=16, pady=14)
     win.title(text('qr_title', lang))

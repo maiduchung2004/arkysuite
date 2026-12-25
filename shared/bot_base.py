@@ -1,4 +1,3 @@
-"""Thành phần lõi dùng chung giữa các bot tự động (Secret Shop, Auto Repeat Battle, Idle Forge)."""
 import collections
 from datetime import datetime
 import glob
@@ -11,7 +10,7 @@ import numpy as np
 
 
 def template_best(img, tmpl, region):
-    """So khớp mẫu TM_CCOEFF_NORMED trong `region` (x0, y0, x1, y1) -> (score, (x, y))."""
+    """Returns (score, (x, y)); `region` is (x0, y0, x1, y1)."""
     x0, y0, x1, y1 = region
     res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
     _, mx, _, loc = cv2.minMaxLoc(res)
@@ -19,21 +18,20 @@ def template_best(img, tmpl, region):
 
 
 class VisionMixin:
-    """Các phương thức so khớp ảnh mẫu và độ sáng dùng chung giữa arb.py và forge.py."""
     SCREEN_THRESHOLD = 0.75
     COVERED_BRIGHT = 0.7
 
     best = staticmethod(template_best)
 
     def _locate(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu, (x, y, rộng, cao) chỗ khớp nhất)."""
+        """Returns (score, brightness relative to the template, (x, y, w, h) of the best match)."""
         tmpl = self.t[name]
         score, (x, y) = self.best(img, tmpl, region)
         th, tw = tmpl.shape[:2]
         return score, img[y:y + th, x:x + tw].mean() / self._tmean[name], (x, y, tw, th)
 
     def _mark(self, img, name, region):
-        """(độ khớp, độ sáng so với ảnh mẫu)."""
+        """Returns (score, brightness relative to the template)."""
         return self._locate(img, name, region)[:2]
 
     def _bright_match(self, img, name, region):
@@ -42,7 +40,6 @@ class VisionMixin:
 
 
 class WhiteIcon:
-    """Biểu tượng nét trắng đè lên cảnh game: so hình nét, bất kể cảnh phía sau sáng hay tối, nét có lệch nửa điểm ảnh."""
     STROKE_KERNEL = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
     STROKE_WHITE = 200
     MIN_HEADROOM = 40
@@ -71,7 +68,7 @@ class WhiteIcon:
         return np.minimum(over_behind, near_white).astype(np.uint8)
 
     def locate(self, img, region):
-        """(độ khớp hình nét, độ trắng của nét so với ảnh mẫu, tâm chỗ khớp)."""
+        """Returns (line shape score, stroke whiteness relative to the template, centre of the match)."""
         x0, y0, x1, y1 = region
         h, w = self.shape
         levels = img[y0:y1, x0:x1].min(axis=2)
@@ -83,23 +80,31 @@ class WhiteIcon:
 
 
 class DiagBuffer:
-    """Bộ đệm vòng lưu ~15 giây khung hình JPEG gần nhất để xuất khi dừng vì lỗi."""
-
     def __init__(self, maxlen, every):
         self.recent = collections.deque(maxlen=maxlen)
         self.every = every
         self.last_at = 0.0
+        self.changed_at = None
 
     def remember(self, img):
         now = time.time()
         if now - self.last_at >= self.every:
             ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
             if ok:
+                if not self.recent or not np.array_equal(buf, self.recent[-1][1]):
+                    self.changed_at = now
                 self.recent.append((now, buf))
             self.last_at = now
 
-    def dump(self, folder, keep_root=None, keep_runs=0):
-        frames = list(self.recent)
+    def still(self):
+        """How long the kept pictures have been identical. A stuck capture, a stuck game and a still screen look the same."""
+        if len(self.recent) < 2:
+            return 'too few pictures kept to tell if it moves'
+        return f'picture still for {self.last_at - self.changed_at:.1f} s'
+
+    def dump(self, folder, keep_root=None, keep_runs=0, newest=0):
+        """keep_runs counts only folders with the same first word as `folder`; newest=0 writes every picture kept."""
+        frames = list(self.recent)[-newest:]
         if not frames:
             return None
         try:
@@ -108,7 +113,8 @@ class DiagBuffer:
             for i, (ts, buf) in enumerate(frames, 1):
                 buf.tofile(os.path.join(folder, f'{i:02d}_{datetime.fromtimestamp(ts):%H%M%S}_{ts - last:+.1f}s.jpg'))
             if keep_root and keep_runs > 0:
-                for old in sorted(glob.glob(os.path.join(keep_root, 'run_*')))[:-keep_runs]:
+                kind = os.path.basename(folder).split('_')[0]
+                for old in sorted(glob.glob(os.path.join(keep_root, f'{kind}_*')))[:-keep_runs]:
                     shutil.rmtree(old, ignore_errors=True)
         except OSError:
             return None
@@ -116,7 +122,6 @@ class DiagBuffer:
 
 
 def prepare_emulator(win, auto_restore, log_fn, t_fn, restore_fn, restored_key):
-    """Chuẩn bị giả lập trước khi vòng lặp chạy (chọn cách chụp/bấm nhanh, mở lại nếu bị thu nhỏ)."""
     prepare = getattr(win, 'prepare', None)
     if not prepare:
         return

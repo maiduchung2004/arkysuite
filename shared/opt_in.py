@@ -94,7 +94,7 @@ def _thread_lock(path):
 
 @contextlib.contextmanager
 def file_lock(path, wait=LOCK_WAIT):
-    """Khoá `path` giữa các luồng và các tiến trình qua tệp khoá cạnh nó. Trả về True nếu đã giữ được khoá."""
+    """Locks `path` across threads and processes via a lock file beside it; yields True only if acquired."""
     deadline = time.monotonic() + wait
     thread_lock = _thread_lock(path)
     if not thread_lock.acquire(timeout=wait):
@@ -165,8 +165,6 @@ def save_json(path, state):
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Không đi theo chuyển hướng: 3xx thành HTTPError, tức gửi lỗi."""
-
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
@@ -176,7 +174,7 @@ def build_opener(*handlers):
 
 
 def post_json(url, payload, opener=None):
-    """Gửi một bản ghi. Trả về mã trạng thái HTTP, None nếu không có câu trả lời."""
+    """Returns the HTTP status code, or None if there was no answer."""
     try:
         req = urllib.request.Request(
             url,
@@ -221,8 +219,8 @@ def _wait_for_answer(win, parent, colors):
 
 
 def ask_about_sending(parent, colors, lang, names, opened=lambda win: None):
-    """Hộp hỏi một lần sau lượt chạy đầu tiên, hai ô tích sẵn; names: tên hai công tắc (thống kê, lỗi); opened(cửa sổ): gọi khi
-    vừa mở. Trả về (thống kê, lỗi), None nếu cửa sổ mất trước khi người dùng trả lời."""
+    """`names`: the two switch names (statistics, errors). Returns (statistics, errors), or None if the window
+    closes before the user answers."""
     import report
 
     c, px = colors, _scaled(parent)
@@ -261,7 +259,6 @@ def ask_about_sending(parent, colors, lang, names, opened=lambda win: None):
 
 
 def ask_consent(parent, colors, lang, texts):
-    """Hộp thoại xin phép trước khi bật một mục gửi tự nguyện. Trả về True nếu người dùng bấm Bật."""
     from rounded import RoundBox
 
     c, px = colors, _scaled(parent)

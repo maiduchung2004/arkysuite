@@ -1,4 +1,5 @@
-"""Cửa sổ chung chạy ở tiến trình riêng, để test tắt ngang nó: host.py <settings.json> <tool>. In mã tiến trình của tool khi tool mở xong."""
+"""host.py <settings.json> <tool>: hub in its own process so a test can kill it.
+Prints the tool's process id once the tool is open."""
 import sys
 import tkinter as tk
 

@@ -1,7 +1,3 @@
-"""Đợt chỉnh giao diện + âm báo (09/12): âm khi chạy xong (người dùng tự dừng: im lặng; xong: âm xong; lỗi: âm lỗi),
-hai cột, dải nút dưới nhật ký và thẻ số liệu (fakes.look_checks), tab đang chọn / không chọn cùng lề (chữ không nhảy),
-hàng Cỡ game và Ngôn ngữ trong mục Nâng cao thẳng mép phải với các ô số, tab Lịch sử trống không có dải trống mà có chữ mờ giữa bảng. Phím tắt giả
-(không đăng ký phím thật), âm báo giả, dữ liệu tạm, không đụng tới game."""
 import json
 import os
 import sys
@@ -42,7 +38,6 @@ def sound_checks(a):
 
 
 def show_run(a):
-    """Cho các thẻ hiện số như khi đang chạy, với bot giả."""
     bot = types.SimpleNamespace(cfg=a.cfg, waiting=False, waiting_reason='', pause_requested=False, paused=False,
                                 runs_done=2, leif_used=0, result=None, elapsed=lambda: 30.0)
     saved, a.bot, a.state = a.bot, bot, 'running'
@@ -79,20 +74,20 @@ def advanced_checks(a, lang):
                         and a.lang_box.winfo_ismapped() and a.lang_box.master is not a.advanced.body,
                         f'combos={len(combos)}'))
         adv = a.advanced
-        opt_head = a.tap_help_btn.master
+        opt_head = a.options_help_btn.master
         opt_body = opt_head.master.winfo_children()[1]
         shown = []
         offset_row = next(w for w in opt_body.winfo_children() if w.winfo_class() == 'TCheckbutton'
                           and w.cget('text') == t('opt_tap_offset'))
         was = adv.opened
-        with mock.patch('tkinter.messagebox.showinfo', lambda *args, **kw: shown.append(args)):
-            a.tap_help_btn.invoke()
+        with mock.patch.object(app, 'show_help', lambda widget, colors, *words: shown.append(words[:2])):
+            a.options_help_btn.invoke()
             a.root.update()
         results.append((f'[{lang}] ⓘ ngay sau tiêu đề Tuỳ chọn, Nâng cao không còn ⓘ, bấm ⓘ không gập / mở',
-                        a.tap_help_btn is not None and not hasattr(adv, 'info')
-                        and len(opt_head.pack_slaves()) >= 2 and opt_head.pack_slaves()[1] is a.tap_help_btn
+                        a.options_help_btn is not None and not hasattr(adv, 'info')
+                        and len(opt_head.pack_slaves()) >= 2 and opt_head.pack_slaves()[1] is a.options_help_btn
                         and offset_row.master is opt_body and adv.opened == was
-                        and shown == [(t('title_tap_help'), t('msg_tap_help'))],
+                        and shown == [(t('sec_options'), t('msg_options_help'))],
                         f'opened={adv.opened} shown={[s[0] for s in shown]}'))
         name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
         switches = []
@@ -169,8 +164,6 @@ def history_checks(a):
 
 
 def leif_checks():
-    """17/12 (như bản Android): ô tích "Mua năng lượng bằng Leif", dưới là hàng "Leif tối đa" chỉ mở khi ô tích bật;
-    mặc định 1 cho người cài mới, người đã lưu giữ đúng số đã lưu (kể cả 0 = không giới hạn, ô trống "vô hạn")."""
     results = [('Settings() mặc định: Leif tối đa 1, số trận 10', (arb.Settings().max_leif, arb.Settings().runs) == (1, 10),
                 f'{arb.Settings().max_leif} {arb.Settings().runs}')]
     for saved, want in (({'max_leif': 0}, 0), ({}, 1), ({'max_leif': 5}, 5)):
@@ -191,7 +184,7 @@ def leif_checks():
                 title = next(w for w, key, _ in a._texts if key == section)
                 slaves = title.master.pack_slaves()
                 shown = []
-                with mock.patch('tkinter.messagebox.showinfo', lambda *args, **kw: shown.append(args)):
+                with mock.patch.object(app, 'show_help', lambda widget, colors, *words: shown.append(words[:2])):
                     if len(slaves) == 2 and str(slaves[1].cget('style')) == 'Info.TButton':
                         slaves[1].invoke()
                 results.append((f'[{lang}] ⓘ ngay sau tiêu đề {title.cget("text")}, bấm ra đúng giải thích',
@@ -223,7 +216,6 @@ def leif_checks():
 
 
 def waiting_checks(a):
-    """Nhãn trạng thái 1-2 chữ ("Đang chờ"); lý do (game thu nhỏ, xếp đội Story Team) hiện ở dòng dưới thanh tiến độ."""
     results = []
     bot = types.SimpleNamespace(cfg=a.cfg, waiting=True, waiting_reason='', pause_requested=False, paused=False,
                                 runs_done=2, leif_used=0, result=None, elapsed=lambda: 30.0)
@@ -245,9 +237,8 @@ def waiting_checks(a):
 
 
 def emulator_ui_checks():
-    """150 %, Giả lập chưa kết nối, đổi en -> vi: dòng trạng thái (tự xuống dòng theo bề rộng, shared/emu_source.py)
-    không được tự đòi bề rộng, nếu không root.update() có thể không bao giờ xong (đã gặp ở Idle Forge). Mở lại lần nữa
-    (single_instance) phải nhận ra cửa sổ chính với mọi tiêu đề có nguồn ("... - Steam" / "... - Giả lập")."""
+    """The wrapping status line (shared/emu_source.py) must not request its own width, or root.update() may never
+    return."""
     results = []
     a = _common.open_app({'language': 'en', 'source': 'emulator'}, scaling=2.0)
     try:
@@ -301,7 +292,6 @@ def emulator_ui_checks():
 
 
 def resize_checks(a):
-    """20/12: không còn ô Cỡ game; ensure_game_size() tự đổi cửa sổ game không 16:9 / hẹp hơn 960 về cỡ 16:9 do auto_size chọn."""
     results = []
 
     class Win:

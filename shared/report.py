@@ -1,35 +1,19 @@
-"""Báo lỗi (Report a problem) và Góp ý (Send feedback) chung cho cả Arkysuite: nút con bọ ở góc mọi tool (IconBar, menu Báo
-lỗi… / Góp ý…), menu dưới Arky và lời mời báo lỗi sau một lỗi bất ngờ đều mở cùng một cửa sổ ở đây (specs/services/FEEDBACK.md).
+"""Report a problem / Send feedback window shared by the hub and every tool (specs/services/FEEDBACK.md).
 
-Cửa sổ là một form: báo lỗi có Tóm tắt (bắt buộc), Chuyện gì đã xảy ra?, ô tích Gửi kèm file báo lỗi (Xem ▸: phần thông tin
-kỹ thuật, đã thay tên người dùng Windows, tên máy, thư mục... bằng <…>), ô tích ảnh game (tích sẵn, hiện ảnh lúc dừng) và Email;
-góp ý có Góp ý của bạn (bắt buộc) và Email. Bấm Gửi: luồng riêng tạo file báo lỗi (make_zip), gửi phần chữ tới chỗ nhận báo
-lỗi (POST /v1/feedback) rồi tải file lên (PUT /v1/feedback/{mã}/file); xong thì hiện mã báo cáo. Không tạo / đọc được file
-thì không gửi gì; phần chữ đã được nhận mà tải file lỗi thì nội dung gửi cố định, Gửi lại tải đúng các byte cũ. Chỉ gửi khi
-người chơi bấm Gửi, và chỉ bản .exe phát hành (sys.frozen) gửi; biến môi trường ARKYSUITE_FEEDBACK_URL trỏ sang chỗ khác
-(test: máy chủ giả cục bộ). Liên kết Báo công khai trên GitHub: tạo file trong thư mục riêng reports/github, mở form GitHub
-điền sẵn, mở thư mục đó.
+Standard library and tkinter only: the hub has no cv2 / numpy, so ui_style cannot be used here.
+Nothing is sent before the player presses Send, and only by the released exe (sys.frozen) or to ARKYSUITE_FEEDBACK_URL.
+If the file cannot be made, nothing is sent. Once the text is accepted, a retry uploads the same bytes. The zip holds
+exactly the pictures the player saw; files for GitHub never hold pictures.
 
-Ảnh xem trước (Shot): open_report(shots=[...]) mở cửa sổ gửi các ảnh tool đọc chưa chắc; tool có ctx['load_shots'] thì ô tích
-ảnh cũng hiện ảnh trong cùng khung xem. Bỏ được từng ảnh, nút Gửi chỉ bật khi mọi ảnh còn lại đã hiện, zip chứa đúng các
-byte đã xem.
-
-Chỉ dùng thư viện có sẵn của Python và tkinter (cửa sổ chung chạy không có cv2 / numpy), nên không nạp ui_style; nút, ô tích
-và thanh cuộn ở đây là widget tk thường, tô theo bảng màu của tool (Skin.colors) hoặc của cửa sổ chung (hub.PALETTES).
-
-ctx (mỗi tool và cửa sổ chung tự dựng, một dict):
-    'tool': tên hiện ra ('Secret Shop'), 'key': khoá thư mục ('secret-shop', cũng là `tool` gửi đi), 'version': số phiên
-    bản, 'data': thư mục dữ liệu của tool (file báo lỗi nằm ở <data>/reports); các hàm: 'run_details' (không bắt buộc) ->
-    các dòng của lần chạy cần báo, đứng đầu phần thông tin kỹ thuật (run_records.stop_lines), 'details' -> [(nhãn, giá trị)]
-    (nhãn tiếng Anh), 'last_error' -> chữ của lỗi gần nhất hoặc '', 'log_tail' -> các dòng log cuối hoặc '', 'make_file' ->
-    [(tên trong zip, đường dẫn file chữ)] hoặc None, 'theme' (không bắt buộc) -> 'dark' / 'light', 'game_pictures' (không bắt
-    buộc) -> [Shot] ảnh game sẽ gửi, ảnh lúc dừng đứng đầu, gọi ở luồng riêng (run_records.pictures); 'load_shots' (không
-    bắt buộc) -> [Shot] (mới trước, tối đa MAX_SHOTS), gọi ở luồng riêng khi tích ô ảnh: chỉ các ảnh này được gửi; 'shots_extra' (không bắt buộc): nhận [id ảnh sẽ gửi], trả
-    [(tên trong zip, chữ hoặc bytes)] đi kèm ảnh; 'shots_done' (không bắt buộc): nhận ([id đã gửi], [id đã bỏ]) một lần, sau
-    khi gửi xong hoặc khi đóng cửa sổ (hai hàm này gọi ở luồng Tk); file cho GitHub không bao giờ có ảnh;
-    'busy' -> tool đang tự bấm vào game?, 'busy_note' (không bắt buộc): True thì lúc busy hiện dòng file_busy (chỉ Secret
-    Shop: file làm khi đang chạy thì thiếu phần tự kiểm tra), 'latest' -> bản mới nhất đã biết (latest_known) hoặc None,
-    'names' (không bắt buộc) -> các chữ phải che thành <player> (tên trong game, mã tài khoản)."""
+ctx, built by each tool:
+  tool (shown name), key (folder name, also sent), version, data (reports go to <data>/reports)
+  details -> [(English label, value)], last_error -> str, log_tail -> str, make_file -> [(name in zip, path)] or None,
+  busy -> bool, latest -> newest known version or None
+  optional: run_details -> lines put first, theme -> 'dark' / 'light', busy_note (bool), names -> texts masked as <player>,
+  game_pictures -> [Shot], stop picture first; load_shots -> [Shot], newest first, then only these are sent;
+  shots_extra([ids]) -> [(name in zip, text or bytes)]; shots_done([sent ids], [dropped ids]), called once
+game_pictures and load_shots run on a worker thread, shots_extra and shots_done on the Tk thread.
+"""
 import ctypes
 import gc
 import http.client
@@ -75,7 +59,7 @@ KEEP_REPORTS = 5
 MAX_DETAILS = 3000
 ERROR_ROOM = 600
 LOG_LINES, LOG_WIDTH, LINE_WIDTH = 30, 300, 600
-TEXT_LIMIT = 2_000_000
+TEXT_LIMIT, TEXT_START = 2_000_000, 64_000
 CUT_NOTE = '… (full details on the clipboard: Ctrl+V)'
 APP_DIR = (os.path.dirname(sys.executable) if getattr(sys, 'frozen', False)
            else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -190,13 +174,11 @@ MUTE_FILE = 'report_mute.json'
 
 
 def text(key, lang, **kw):
-    """Chữ `key` theo ngôn ngữ ('en' / 'vi'; ngôn ngữ khác: tiếng Anh), điền {trường} nếu có."""
     out = TEXTS[key].get(lang, TEXTS[key]['en'])
     return out.format(**kw) if kw else out
 
 
 def short_path(path):
-    """Dạng 8.3 của đường dẫn (C:\\Users\\ADMINI~1), '' nếu không có (thư mục không tồn tại, ổ đĩa không tạo tên 8.3)."""
     try:
         buf = ctypes.create_unicode_buffer(1024)
         n = ctypes.windll.kernel32.GetShortPathNameW(path, buf, len(buf))
@@ -206,19 +188,15 @@ def short_path(path):
 
 
 def _json(s):
-    """Cách JSON (ensure_ascii, mặc định của json.dumps) viết chuỗi s: chữ ngoài ASCII thành \\uXXXX."""
     return json.dumps(s)[1:-1]
 
 
 def _plain(s):
-    """Bỏ dấu tiếng Việt (Nguyễn -> Nguyen, đ -> d)."""
     s = s.replace('đ', 'd').replace('Đ', 'D')
     return ''.join(ch for ch in unicodedata.normalize('NFKD', s) if not unicodedata.combining(ch))
 
 
 def _path_forms(path):
-    """Mọi cách viết thư mục `path` hay gặp trong log / JSON / repr: như gốc, '/' thay '\\', '\\' đôi, dạng 8.3, chữ ngoài
-    ASCII viết \\uXXXX (JSON), %xx của đường dẫn file:/// và của đường dẫn mã hoá hết (%5C, %2F)."""
     path = (path or '').rstrip('\\/')
     if len(path) < 3:
         return set()
@@ -255,9 +233,8 @@ def _word_forms(values, plain=False):
 
 
 def _word_rule(values, marker, letters_only=False):
-    """Chữ đứng riêng (không dính chữ cái / chữ số hai bên), không đụng tới dấu đã che (<user>, [Filtered], %USERPROFILE%).
-    Đứng sát một %xx (chữ đã mã hoá: ...%5CNguy%E1%BB%85n%5C...) cũng là đứng riêng.
-    letters_only: chỉ cần không dính chữ cái (dùng cho lần kiểm tra cuối: bắt cả 'minh2004')."""
+    """Standalone words only (next to %xx counts); existing markers (<user>, [Filtered], %USERPROFILE%) stay.
+    letters_only: only require no adjacent letter (final check, also catches a name followed by digits)."""
     forms = {f for f in _word_forms(values, plain=letters_only) if f}
     if not forms:
         return None
@@ -268,8 +245,7 @@ def _word_rule(values, marker, letters_only=False):
 
 
 def _identity(names):
-    """(tên người dùng, tên máy, tên người chơi) cần che, đã lọc: tên người dùng >= 3 ký tự và không phải tên chung chung
-    (Administrator...), kể cả tên thư mục người dùng; tên máy >= 3 ký tự; tên người chơi / mã tài khoản >= 2 ký tự."""
+    """(user names, computer names, player names) to mask. Minimum length 3, 3, 2; generic user names skipped."""
     users = {os.environ.get('USERNAME', ''), os.path.basename((os.environ.get('USERPROFILE') or '').rstrip('\\/'))}
     users = sorted(u.strip() for u in users if len(u.strip()) >= 3 and u.strip().lower() not in COMMON_USERS)
     pc = (os.environ.get('COMPUTERNAME') or '').strip()
@@ -315,20 +291,13 @@ def _device(match):
 
 
 def scrub(text, names=()):
-    """Che thông tin cá nhân trong chữ trước khi người chơi gửi đi (log, lỗi, cài đặt), theo thứ tự:
-    a) thư mục chương trình -> <Arkysuite>, thư mục dữ liệu (%LOCALAPPDATA%\\Arkysuite, \\E7SecretShop) -> <data>;
-    b) thư mục người dùng (USERPROFILE) -> %USERPROFILE%, mọi cách viết (xem _path_forms), không phân biệt hoa thường;
-    c) thư mục của người dùng khác \\Users\\<tên> -> \\Users\\<user>; tên máy của thư mục mạng \\\\<tên> -> \\\\<host>;
-       tên trường / công ty của thư mục "OneDrive - <tên>" -> <org>; thư mục trận của Draft Helper drafts\\<ngày_giờ> -> <draft>;
-    d) tên máy -> <pc>; tên người dùng Windows (đứng riêng, >= 3 ký tự, không phải admin / administrator / user / public)
-       -> <user>;
-    e) mỗi chữ trong `names` (tên trong game, mã tài khoản) -> <player>; số serial ADB không phải giả lập -> <device> (sau
-       tên khoá, sau "adb -s", trong "adb devices" và trong lỗi "device '...' not found" của adb);
-    f) e-mail -> <email>, IPv4 (trừ 127.x) -> <ip>, địa chỉ MAC -> <mac>, mã bí mật (token GitHub, Bearer, key= / secret= /
-       password= / token=) -> [Filtered];
-    g) @tên -> @ + dấu cách không bề rộng + tên (GitHub không báo cho ai);
-    h) dòng nào còn tên người dùng / tên máy / tên trong `names` (kể cả viết không dấu) -> [line removed].
-    Chạy lại trên chữ đã che không đổi gì thêm."""
+    """Masks personal data; the order matters and a second pass changes nothing.
+    a) program folder, data folder  b) user profile in every spelling (_path_forms)  c) other users' folders, network hosts,
+    OneDrive organisation, Draft Helper match folders  d) PC name, then the Windows user name (whole word, 3+ letters, not
+    admin / administrator / user / public)  e) `names`, then ADB serials of real devices  f) e-mail, IPv4 except 127.x,
+    MAC, secrets  g) a zero-width space after @ so GitHub notifies nobody  h) lines still holding a user, PC or player name,
+    also without accents, are removed.
+    """
     if not text:
         return text
     local = os.environ.get('LOCALAPPDATA') or ''
@@ -356,8 +325,7 @@ def scrub(text, names=()):
 
 
 def settings_text(settings, keys, choices=None):
-    """Cài đặt cho báo lỗi, mỗi khoá trong `keys` một dòng "khoá: giá trị". Chỉ hiện giá trị đúng / sai, số, hoặc một lựa chọn
-    đã biết (choices: khoá -> các giá trị được phép); chữ khác (có thể là tên, đường dẫn) -> <text>; thiếu khoá -> (not set)."""
+    """Only booleans, numbers and known choices are shown; other text may be a name or path, so it is <text>."""
     choices, settings = choices or {}, settings if isinstance(settings, dict) else {}
     lines = []
     for key in keys:
@@ -376,8 +344,6 @@ def settings_text(settings, keys, choices=None):
 
 
 def latest_known():
-    """Bản mới nhất mà cửa sổ chung đã hỏi được ('latest' trong %LOCALAPPDATA%\\Arkysuite\\settings.json), không hỏi mạng.
-    None nếu không có / không đọc được."""
     try:
         with open(os.path.join(os.environ['LOCALAPPDATA'], 'Arkysuite', 'settings.json'), encoding='utf-8') as f:
             latest = json.load(f).get('latest')
@@ -387,13 +353,13 @@ def latest_known():
 
 
 def version_tuple(value):
-    """'v2.10.0' -> (2, 10, 0), để so sánh hai phiên bản; không phải số phiên bản -> (). Dùng chung với hub.py."""
+    """Not a version -> (). Shared with hub.py."""
     m = re.fullmatch(r'[vV]?(\d+(?:\.\d+)*)', value) if isinstance(value, str) else None
     return tuple(int(n) for n in m.group(1).split('.')) if m else ()
 
 
 def _call(ctx, key, default=None):
-    """Gọi hàm ctx[key] của tool; thiếu hàm hoặc hàm lỗi -> default (cửa sổ báo lỗi không được tự gây lỗi)."""
+    """Missing or failing ctx function -> default: the report window must not cause errors itself."""
     fn = ctx.get(key)
     if not callable(fn):
         return default
@@ -420,7 +386,7 @@ def _elevated():
 
 
 def _scale():
-    """Tỉ lệ phóng màn hình (1.5 = 150 %): của cửa sổ Tk đang mở (chỉ hỏi Tk ở luồng chính), không có thì của Windows."""
+    """Ask Tk only on the main thread; otherwise ask Windows."""
     root = getattr(tk, '_default_root', None)
     if root is not None and threading.current_thread() is threading.main_thread():
         try:
@@ -448,7 +414,6 @@ def _cut(line, limit):
 
 
 def intro_line(ctx):
-    """Dòng đầu của details.txt và clipboard: phiên bản và tool (báo lỗi gửi đi đã có hai trường riêng này)."""
     return f"Arkysuite {ctx.get('version', '?')} · {ctx.get('tool', 'Arkysuite')}"
 
 
@@ -467,8 +432,6 @@ def _lines(ctx, key):
 
 
 def details_text(ctx, lang):
-    """Phần thông tin kỹ thuật bằng tiếng Anh, đã che, tối đa MAX_DETAILS ký tự: lần chạy cần báo (ctx['run_details']),
-    Windows, các dòng riêng của tool (ctx['details']), ngôn ngữ và nền, lỗi giao diện gần nhất nếu có."""
     names = _names(ctx)
     lines = [*_lines(ctx, 'run_details'), _system(), *_lines(ctx, 'details'), _app_line(ctx, lang)]
     error = scrub(_last_error(ctx), names)
@@ -482,7 +445,6 @@ def _log_tail(value):
 
 
 def _full(ctx, details):
-    """Chữ chép vào clipboard / details.txt: phiên bản, `details`, các dòng log cuối, toàn bộ lỗi gần nhất, đã che."""
     error = _last_error(ctx)
     parts = [intro_line(ctx), details, '', 'Last log lines:', _log_tail(_call(ctx, 'log_tail', '')) or 'none']
     if error:
@@ -495,9 +457,8 @@ def full_text(ctx, lang):
 
 
 def log_tail(path, lines=LOG_LINES, size=64_000):
-    """Các dòng cuối của một file log (chỉ đọc `size` byte cuối), '' nếu chưa có hoặc không đọc được. Log là UTF-8;
-    log ghi trước bản 2.4 theo bảng mã ANSI của Windows ('mbcs'): không đọc được bằng UTF-8 thì đọc theo bảng mã đó, để
-    tên người dùng có dấu (C:\\Users\\Hoàng) vẫn đúng chữ (scrub mới che được)."""
+    """Logs written before 2.4 use the Windows ANSI code page ('mbcs'): fall back to it when UTF-8 fails, so
+    accented user names stay correct and scrub can mask them."""
     try:
         with open(path, 'rb') as f:
             start = max(0, f.seek(0, 2) - size)
@@ -515,8 +476,7 @@ def log_tail(path, lines=LOG_LINES, size=64_000):
 
 
 def short_error(error):
-    """Lỗi gọn cho báo lỗi: loại lỗi và lời báo trước (phần thông tin kỹ thuật bị cắt từ cuối thì vẫn còn), rồi 3 khung gọi
-    trong cùng, không có giá trị biến. '' nếu `error` không phải ngoại lệ."""
+    """Type and message go first so they survive when the details are cut from the end. No variable values."""
     if not isinstance(error, BaseException):
         return ''
     head = ''.join(traceback.format_exception_only(type(error), error)).strip()
@@ -525,14 +485,11 @@ def short_error(error):
 
 
 def error_text(exc, val, tb):
-    """Như short_error nhưng nhận (loại, giá trị, traceback) của report_callback_exception / sys.excepthook: dòng
-    "loại lỗi: lời nhắn" rồi 3 khung gọi cuối (scrub che đường dẫn trước khi gửi)."""
     return (''.join(traceback.format_exception_only(exc, val))
             + ''.join(traceback.format_list(traceback.extract_tb(tb)[-3:]))).rstrip()
 
 
 def write_json(path, obj, indent=1):
-    """Ghi JSON an toàn: ghi ra <path>.part rồi thay file cũ (tắt ngang giữa chừng không làm hỏng file). Tạo thư mục nếu thiếu."""
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
@@ -546,8 +503,7 @@ def _q(value):
 
 
 def _link(base, params, env=None):
-    """base + các tham số đã mã hoá; `env` (thông tin kỹ thuật) đi cuối, bị cắt cho cả đường dẫn <= MAX_LINK ký tự, đoạn cắt
-    kết thúc bằng CUT_NOTE (phần đầy đủ nằm trong clipboard)."""
+    """`env` goes last because it is cut to keep the link within MAX_LINK; the full text is in the clipboard."""
     url = base + '&'.join(f'{k}={_q(v)}' for k, v in params)
     if not env:
         return url
@@ -566,8 +522,7 @@ def _link(base, params, env=None):
 
 
 def github_link(kind, ctx, details=None, summary=''):
-    """Form báo lỗi (bug.yml) / góp ý (idea.yml) trên GitHub, điền sẵn tool, phiên bản, (báo lỗi) tiêu đề có tóm tắt người
-    chơi đã gõ và thông tin kỹ thuật. Không bao giờ có labels / assignees (người không có quyền ghi sẽ gặp trang 404)."""
+    """Never add labels / assignees: people without write access would get a 404 page."""
     tool, version = ctx.get('tool', 'Arkysuite'), ctx.get('version', '')
     if kind == 'idea':
         return _link(ISSUE_URL + '?', [('template', 'idea.yml'), ('title', '[Feedback] '), ('tool', tool),
@@ -578,14 +533,13 @@ def github_link(kind, ctx, details=None, summary=''):
 
 
 def explorer():
-    """Đường dẫn đầy đủ của explorer.exe trong thư mục Windows (%SystemRoot%): gọi tên trần thì Windows tìm trong thư mục
-    chương trình và thư mục hiện tại trước, nơi một explorer.exe lạ có thể chạy với quyền quản trị."""
+    """Full path: a bare name is searched in the program and current folders first, where a rogue explorer.exe
+    could run as administrator."""
     return os.path.join(os.environ.get('SystemRoot') or 'C:\\Windows', 'explorer.exe')
 
 
 def open_link(url):
-    """Mở `url` trên trình duyệt; False nếu không mở được (cửa sổ khi đó hiện đường dẫn để chép tay). Tool đang chạy quyền
-    quản trị thì nhờ Explorer mở: trình duyệt chạy với quyền thường như mọi khi."""
+    """An elevated tool opens the link through Explorer, so the browser keeps normal rights."""
     try:
         if _elevated():
             subprocess.Popen([explorer(), url])
@@ -596,7 +550,7 @@ def open_link(url):
 
 
 def copy_text(widget, value):
-    """Chép `value` vào clipboard của Windows (test thay hàm này để không đụng clipboard thật)."""
+    """Tests replace this function to leave the real clipboard alone."""
     widget.clipboard_clear()
     widget.clipboard_append(value)
 
@@ -610,7 +564,6 @@ def open_status_page(widget, ref=''):
 
 
 def reveal(path):
-    """Mở File Explorer và chọn sẵn file `path`."""
     try:
         subprocess.Popen(f'"{explorer()}" /select,"{os.path.normpath(path)}"')
     except OSError:
@@ -618,21 +571,24 @@ def reveal(path):
 
 
 def _read_text(path):
-    """Chữ của file (TEXT_LIMIT byte cuối), None nếu không đọc được."""
     try:
         with open(path, 'rb') as f:
             size = f.seek(0, 2)
-            f.seek(max(0, size - TEXT_LIMIT))
-            data = f.read()
+            f.seek(0)
+            if size <= TEXT_LIMIT:
+                return f.read().decode('utf-8', errors='replace')
+            start = f.read(TEXT_START)
+            f.seek(size - TEXT_LIMIT + TEXT_START)
+            end = f.read()
     except OSError:
         return None
-    out = data.decode('utf-8', errors='replace')
-    return '[earlier lines cut]\n' + out.split('\n', 1)[-1] if size > TEXT_LIMIT else out
+    start, end = (part.decode('utf-8', errors='replace') for part in (start, end))
+    return f"{start.rpartition(chr(10))[0]}\n[lines cut here]\n{end.split(chr(10), 1)[-1]}"
 
 
 class Shot:
-    """Một ảnh người chơi xem trước khi gửi. `data`: đúng các byte sẽ nằm trong zip ở tên `arc`; decode(data, rộng, cao) -> PNG
-    của chính các byte đó, vừa khung rộng x cao (điểm ảnh), không phóng to; `id` của tool; `label`: một dòng vì sao có ảnh."""
+    """`data`: the exact bytes stored in the zip as `arc`. decode(data, width, height) -> PNG of those same
+    bytes, fitted in the box, never enlarged."""
 
     def __init__(self, id, label, arc, data, decode):
         self.id, self.label, self.arc, self.data, self.decode = id, label, arc, bytes(data), decode
@@ -642,11 +598,8 @@ class Shot:
 
 
 def make_zip(ctx, lang='en', details=None, shots=None, public=False):
-    """File báo lỗi <data>/reports/Arkysuite-<key>-report-<YYYYmmdd-HHMMSS>.zip: details.txt (`details`, mặc định full_text),
-    các file chữ của ctx['make_file']() đã che (scrub). `shots`: [(tên trong zip, bytes hoặc chữ)] ảnh gửi kèm: ghi nguyên
-    các byte (chữ thì che); file quá MAX_ZIP là SendError(413), không bỏ bớt ảnh nào. `public` (file cho GitHub): thư mục
-    reports/github, chỉ giữ file mới nhất, không bao giờ có ảnh. Giữ KEEP_REPORTS file riêng mới nhất của tool. Chạy ở luồng
-    riêng được (không gọi Tk). Trả về đường dẫn file zip."""
+    """`shots` bytes are stored unchanged (text is scrubbed); over MAX_ZIP raises SendError(413), never drops one.
+    `public` (the GitHub file) never holds pictures. Safe on a worker thread (no Tk calls)."""
     if public and shots is not None:
         raise ValueError('pictures are never public')
     folder = os.path.join(ctx['data'], 'reports', *(['github'] if public else []))
@@ -656,6 +609,9 @@ def make_zip(ctx, lang='en', details=None, shots=None, public=False):
     names = _names(ctx)
     files = list(ctx['make_file']() or []) if callable(ctx.get('make_file')) else []
     key = ctx.get('key')
+    if public and key == 'draft-helper':
+        # Its run logs hold the heroes and the time of each match: enough to look the match up.
+        files = [f for f in files if not f[0].startswith('logs/run_')]
     if key and key != 'hub':
         hub_logs = os.path.join(os.path.dirname(os.path.abspath(ctx['data'])), 'logs')
         if os.path.isdir(hub_logs):
@@ -700,8 +656,8 @@ def make_zip(ctx, lang='en', details=None, shots=None, public=False):
 
 
 class SendError(Exception):
-    """Gửi không được. code: mã HTTP, 0 = không kết nối được / hết giờ, hoặc tên lỗi khi phản hồi hỏng; stage: 'text'
-    (POST phần chữ) hoặc 'file' (file báo lỗi); size: byte của file báo lỗi khi file quá lớn, chưa gửi gì đi."""
+    """code: HTTP status, 0 = no connection / timeout, or an error name for a bad response.
+    stage: 'text' or 'file'. size: report file bytes when it is too large and nothing was sent."""
 
     def __init__(self, code, stage='text', size=None):
         super().__init__(f'{stage}: {code}')
@@ -709,23 +665,19 @@ class SendError(Exception):
 
 
 class FileError(Exception):
-    """Không tạo hoặc không đọc được file báo lỗi (lỗi gốc: __cause__): chưa gửi gì đi."""
+    """The report file could not be built or read (original error in __cause__); nothing was sent."""
 
 
 class Cancelled(Exception):
-    """Người chơi bấm Huỷ (đóng cửa sổ) trong lúc gửi: dừng tải file."""
+    pass
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Không đi theo chuyển hướng: 3xx thành HTTPError, tức gửi lỗi (như usage_stats)."""
-
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
 class _Upload:
-    """Thân của PUT: đọc từng khối UPLOAD_BLOCK byte, báo phần trăm đã gửi, dừng (Cancelled) khi người chơi bấm Huỷ."""
-
     def __init__(self, data, progress, cancelled):
         self.data, self.sent, self.progress, self.cancelled = data, 0, progress, cancelled
 
@@ -740,8 +692,8 @@ class _Upload:
 
 
 def feedback_url():
-    """Địa chỉ gốc của chỗ nhận báo lỗi, None nếu bản này không gửi: ARKYSUITE_FEEDBACK_URL nếu có, không thì chỉ bản .exe
-    phát hành (sys.frozen). Trong unittest chỉ nhận máy chủ cục bộ (127.0.0.1 / localhost): test không bao giờ gọi chỗ thật."""
+    """None = this build does not send. Under unittest only a local server (127.0.0.1 / localhost) is accepted:
+    tests must never reach the real one."""
     url = (os.environ.get(FEEDBACK_ENV) or '').strip().rstrip('/')
     if not url and getattr(sys, 'frozen', False):
         url = FEEDBACK_URL
@@ -756,7 +708,7 @@ def feedback_url():
 
 
 def _request(url, data, method, headers):
-    """Một yêu cầu HTTP, không theo chuyển hướng. Trả về (mã, tối đa 4 KB thân). Không kết nối được / hết giờ: SendError(0)."""
+    """No redirects. Returns (status, at most 4 KB of body); no connection or timeout raises SendError(0)."""
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=HTTP_TIMEOUT) as response:
@@ -771,8 +723,7 @@ def _request(url, data, method, headers):
 
 
 def feedback_payload(kind, ctx, summary, text_, contact, details, has_file):
-    """Thân của POST /v1/feedback: đúng 9 trường của hợp đồng. Thân JSON (UTF-8) quá BODY_MAX byte thì cắt bớt details
-    (phần của Arkysuite) trước, rồi mới tới cuối text."""
+    """Exactly the 9 fields of the contract. Over BODY_MAX bytes, cut details first, then the end of text."""
     bug = kind == 'bug'
     payload = {'kind': 'bug' if bug else 'idea', 'summary': summary.strip()[:MAX_SUMMARY] if bug else '',
                'text': text_.strip()[:MAX_TEXT], 'contact': contact.strip()[:MAX_CONTACT],
@@ -793,7 +744,7 @@ def _body(payload):
 
 
 def post_feedback(base, payload):
-    """Gửi phần chữ. 201 -> (mã báo cáo, token tải file hoặc None). Mã khác / phản hồi hỏng: SendError."""
+    """201 -> (report code, upload token or None); anything else raises SendError."""
     code, raw = _request(base + '/v1/feedback', _body(payload), 'POST',
                          {'Content-Type': 'application/json', 'User-Agent': f'Arkysuite/{payload["version"]}'})
     if code != 201:
@@ -810,8 +761,8 @@ def post_feedback(base, payload):
 
 
 def upload_file(base, ref, token, data, progress=lambda pct: None, cancelled=lambda: False):
-    """Tải file báo lỗi (các byte `data`) lên (Content-Length rõ ràng: máy chủ trả 411 nếu thiếu). 204 là xong; 409 (file của
-    mã này đã có: lần trước mất phản hồi, cùng các byte này) cũng là xong. Mã khác: SendError(stage 'file')."""
+    """Content-Length is required (the server answers 411 without it). 204 = done; 409 = done too: the file is
+    already there (an earlier response was lost, same bytes)."""
     code, _ = _request(f'{base}/v1/feedback/{ref}/file', _Upload(data, progress, cancelled), 'PUT',
                        {'Content-Type': 'application/zip', 'Content-Length': str(len(data)),
                         'Authorization': 'Bearer ' + token, 'User-Agent': 'Arkysuite'})
@@ -833,11 +784,8 @@ def _report_bytes(job, state):
 
 
 def deliver(base, job, state, cancelled=lambda: False):
-    """Cả lần gửi, ở luồng riêng (không gọi Tk). job: dict kind, ctx (bản chụp), summary, text, contact, details, attach,
-    shots (không bắt buộc, xem make_zip), lang, full (details.txt). state: dict chung với cửa sổ: 'accepted' = (mã,
-    token) khi phần chữ đã được nhận (lần trước tải file lỗi: chỉ tải lại file với mã cũ), 'data' = các byte của file từ lúc
-    phần chữ được nhận (mọi lần gửi sau dùng lại, không tạo file mới), 'file' = file báo lỗi vừa tạo, 'pct' = phần trăm đã tải
-    lên. File được tạo và đọc xong trước khi gửi phần chữ. Trả về mã báo cáo; lỗi: SendError / FileError / Cancelled."""
+    """Worker thread, no Tk. state is shared with the window: 'accepted' (code, token), 'data', 'file', 'pct'.
+    The file is built and read before the text is posted. Once accepted, retries upload the same bytes."""
     data = state.get('data')
     if data is None and job['attach']:
         data = _report_bytes(job, state)
@@ -865,7 +813,6 @@ def deliver(base, job, state, cancelled=lambda: False):
 
 
 def _file_error_text(error):
-    """Một dòng gọn cho người chơi về lỗi tạo file: loại lỗi và lời báo, chỉ tên file thay cho cả đường dẫn."""
     message = str(error)
     if isinstance(error, OSError) and error.strerror and error.filename:
         message = f'{error.strerror}: {os.path.basename(os.path.normpath(str(error.filename)))}'
@@ -873,8 +820,7 @@ def _file_error_text(error):
 
 
 def failure_text(error, lang, offered=False):
-    """Dòng báo lỗi gửi (specs/services/FEEDBACK.md mục 1, bảng lỗi) cho `error` (SendError, FileError hay lỗi bất ngờ). `offered`: cửa
-    sổ gửi ảnh tool đọc chưa chắc, không có ô tích và liên kết GitHub để nhắc tới."""
+    """`offered`: the window sends unsure pictures, so it has no checkbox or GitHub link to mention."""
     cause = error.__cause__ if isinstance(error, FileError) else error
     code = error.code if isinstance(error, SendError) else type(cause).__name__
     if code == 0:
@@ -896,7 +842,6 @@ def rgb(color):
 
 
 def mix(a, b, t):
-    """Màu giữa a và b (t = 0 -> a, 1 -> b)."""
     return '#' + ''.join(f'{round(x + (y - x) * t):02x}' for x, y in zip(rgb(a), rgb(b)))
 
 
@@ -906,8 +851,7 @@ def _dark(colors):
 
 
 def title_bar(win, colors):
-    """Thanh tiêu đề tối / sáng (Windows 10 2004+; tối khi nền colors['bg'] tối), cùng màu nền cửa sổ (Windows 11); không hỗ
-    trợ thì bỏ qua. Bản duy nhất: ui_style.dark_title_bar và cửa sổ chung (hub.py) cũng gọi hàm này."""
+    """The only implementation: ui_style.dark_title_bar and hub.py call it too."""
     try:
         win.update_idletasks()
         hwnd, value = ctypes.windll.user32.GetParent(win.winfo_id()), ctypes.c_int(int(_dark(colors)))
@@ -921,8 +865,6 @@ def title_bar(win, colors):
 
 
 def _box_data(size, on, fill, edge, mark, bg, bw):
-    """Ảnh ô tích size x size (chữ cho PhotoImage.put): ô bo góc như ô tích của ui_style (viền `edge`, nền `fill`; đang tích:
-    cả ô màu `fill`, dấu ✓ màu `mark`), mép mịn nhờ lấy mẫu 3 x 3 điểm mỗi điểm ảnh, pha sẵn với màu nền `bg`."""
     key = (size, on, fill, edge, mark, bg, bw)
     if key in _boxes:
         return _boxes[key]
@@ -965,8 +907,7 @@ def _box_data(size, on, fill, edge, mark, bg, bw):
 
 
 class _Check:
-    """Ô tích tự vẽ: ô tích của Windows trong tk có viền nổi đen / xám không đổi màu được. Ô thẳng hàng với dòng chữ đầu
-    (chữ dài xuống dòng), bấm vào ô hay chữ đều được, Tab tới rồi Space để tích, viền màu nhấn khi đang chọn bằng phím."""
+    """Drawn by hand: the Windows checkbox in tk has a raised black / grey border that cannot be recoloured."""
 
     def __init__(self, owner, parent, label, var):
         self.owner, self.var, self.enabled, self.hot = owner, var, True, False
@@ -1035,7 +976,7 @@ class _Check:
 
 
 class _Scroll:
-    """Thanh cuộn mảnh tự vẽ cho ô chữ (thanh cuộn của Windows trong tk không đổi màu được). Kéo con trượt, bấm vào rãnh."""
+    """Drawn by hand: the Windows scrollbar in tk cannot be recoloured."""
 
     def __init__(self, canvas, view, color, hot_color):
         self.canvas, self.view, self.color, self.hot_color = canvas, view, color, hot_color
@@ -1080,11 +1021,10 @@ class _Scroll:
 
 
 def _round_button(owner, parent, name, label, command, main, chars=0):
-    """Nút của cửa sổ `owner`: nút chính tô màu nhấn, nút khác nền panel viền 1 px; rê chuột đổi màu; có vòng bên trong khi được chọn."""
     from rounded import RoundButton
     c = owner.c
     if main:
-        look = {'fill': c['accent'], 'fore': owner.on_accent, 'hot': mix(c['accent'], c['fg'], 0.2)}
+        look = {'fill': c['gold'], 'fore': c['gold_fg'], 'hot': c['gold_hover']}
     else:
         look = {'fill': c['panel'], 'fore': c['fg'], 'edge': c['border'], 'hot': c['hover'], 'ring': c['accent']}
     button = RoundButton(parent, label, (FONT, 10), command, owner.px, chars=chars,
@@ -1094,9 +1034,8 @@ def _round_button(owner, parent, name, label, command, main, chars=0):
 
 
 def _start(work):
-    """Chạy `work` ở luồng riêng. Dọn rác ở luồng chính trước: widget / biến Tk của cửa sổ cũ (vòng tham chiếu) mà luồng
-    riêng dọn thì mỗi lệnh Tcl phải chờ luồng chính, tới 1 s mỗi lệnh khi không chạy mainloop (cửa sổ chung chờ trong
-    excepthook, test)."""
+    """Collect garbage on the main thread first: old Tk widgets / variables freed on a worker thread make each
+    Tcl call wait for the main thread, up to 1 s each when mainloop is not running (excepthook, tests)."""
     gc.collect()
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
@@ -1104,8 +1043,7 @@ def _start(work):
 
 
 class _Viewer:
-    """Khung xem ảnh sắp gửi, một cột cạnh form: một ảnh lớn, ‹ › sang ảnh khác, Bỏ / Thêm lại, bấm vào ảnh để xem đúng cỡ gửi
-    `seen` / `removed`: số thứ tự các ảnh đã hiện / đã bỏ; ảnh không mở được không bao giờ tính là đã xem."""
+    """`seen` / `removed`: picture indexes. A picture that fails to open never counts as seen."""
     WIDTH, MIN_WIDTH, CHROME = 640, 240, 210
 
     def __init__(self, owner, shots, side):
@@ -1211,10 +1149,8 @@ class _Viewer:
 
 
 class ReportWindow:
-    """Cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea'). `colors`: Skin.colors của tool hoặc bảng màu của cửa sổ chung; chỉ dùng
-    các khoá cả hai có: bg, panel, hover, fg, muted, border, accent, bad. Các widget có tên nằm trong `widgets` (cho test).
-    `shots`: các Shot tool mời gửi (`offered`): khung ảnh bên trái form, tóm tắt điền sẵn, luôn gửi kèm file, không có ô tích
-    ảnh và liên kết GitHub."""
+    """`colors`: use only keys that both Skin.colors and hub.PALETTES have: bg, panel, hover, fg, muted, border,
+    accent, bad."""
     WIDTH = 520
     ENTER_WAIT = 0.6
     CLICK_WAIT = 0.6
@@ -1277,8 +1213,7 @@ class ReportWindow:
         return max(1, int(round(n * self.scale)))
 
     def enlarge(self, shot, title):
-        """Ảnh lớn của `shot`, vừa màn hình; bấm hoặc Esc để đóng (CLICK_WAIT giây đầu bỏ qua cú bấm: bấm đúp không đóng ngay
-        ảnh vừa mở)."""
+        """Clicks in the first CLICK_WAIT seconds are ignored, so a double click does not close it at once."""
         left, top, right, bottom = self.work_area(self.win if self.win.winfo_ismapped() else self.owner)
         room_w, room_h = right - left - self.px(16), bottom - top - self.px(40)
         if self.big is not None and self.big.winfo_exists():
@@ -1300,8 +1235,7 @@ class ReportWindow:
 
     @staticmethod
     def work_area(widget):
-        """Vùng dùng được (trừ taskbar) của màn hình chứa cửa sổ `widget` (MonitorFromWindow + GetMonitorInfoW, rcWork):
-        left, top, right, bottom. Không hỏi được thì cả vùng màn hình ảo (mọi màn hình)."""
+        """Returns (left, top, right, bottom) of the monitor work area; the whole virtual screen if unknown."""
         class Info(ctypes.Structure):
             _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
         try:
@@ -1343,7 +1277,6 @@ class ReportWindow:
         return b
 
     def box(self, parent, radius):
-        """Khung bo góc nền panel; viền màu nhấn khi widget gọi `follow` đang được chọn."""
         from rounded import RoundBox
         c = self.c
         box = RoundBox(parent, c['bg'], c['panel'], c['border'], self.px, radius)
@@ -1355,7 +1288,6 @@ class ReportWindow:
         return box
 
     def link(self, parent, name, label, command):
-        """Nút dạng liên kết (chữ màu nhấn, gạch chân): chuột, Space, Enter đều bấm được; Tab tới được."""
         c = self.c
         w = tk.Label(parent, text=label, bg=parent.cget('bg'), fg=c['accent'], font=(FONT, 9, 'underline'), cursor='hand2',
                      takefocus=1, highlightthickness=self.px(1), highlightbackground=parent.cget('bg'),
@@ -1366,9 +1298,7 @@ class ReportWindow:
         return w
 
     def field(self, parent, name, title, limit, lines=1, hint=None):
-        """Nhãn và ô nhập: một dòng (tk.Entry) hoặc nhiều dòng (tk.Text, thanh cuộn mảnh, Tab sang ô sau), tối đa `limit`
-        ký tự. `hint`: chữ gợi ý mờ khi ô trống (một nhãn đặt đè lên ô, không bao giờ nằm trong chữ gửi đi). Dưới ô có
-        dòng báo thiếu chữ (widgets[name + '_need'], ẩn sẵn)."""
+        """`hint` is a label laid over the field, never part of the text that is sent."""
         from rounded import FIELD_RADIUS
         c, px = self.c, self.px
         self.label(parent, name + '_label', title, pady=(px(12), px(4)))
@@ -1425,16 +1355,14 @@ class ReportWindow:
         return w
 
     def value(self, name):
-        """Chữ người chơi đã gõ trong ô `name` ('' nếu không có ô đó)."""
         w = self.widgets.get(name)
         if w is None:
             return ''
         return w.get('1.0', 'end-1c') if isinstance(w, tk.Text) else w.get()
 
     def enter(self, event=None):
-        """Enter: bấm nút đang được chọn bằng Tab, không thì nút chính. Bỏ qua Enter trong ô nhiều dòng (xuống dòng), trong
-        ENTER_WAIT giây đầu (Enter của hộp "Báo lỗi này?" không được bấm luôn nút Gửi khi người chơi chưa đọc gì) và Enter
-        tự lặp khi giữ phím."""
+        """Ignore Enter in multi-line fields, key auto-repeat, and the first ENTER_WAIT seconds (the Enter from the
+        error prompt must not press Send before the player has read anything)."""
         from rounded import RoundButton
         if event is not None:
             repeat = self.enter_down or (self.enter_up_time is not None and getattr(event, 'time', None) == self.enter_up_time)
@@ -1454,12 +1382,10 @@ class ReportWindow:
             target.invoke()
 
     def enter_up(self, event=None):
-        """Nhả Enter: lần bấm sau là một lần bấm mới."""
         self.enter_down = False
         self.enter_up_time = getattr(event, 'time', None)
 
     def close(self):
-        """Đóng cửa sổ (Huỷ, Đóng, Esc, nút X). Đang gửi: dừng tải file, không giữ gì."""
         self.cancel.set()
         for job in (self.busy_job, self.file_job, self.send_job, self.load_job):
             if job:
@@ -1476,7 +1402,7 @@ class ReportWindow:
             pass
 
     def destroyed(self, event):
-        """Cửa sổ mất đi bằng cách nào cũng báo cho tool ảnh nào đã gửi, đã bỏ (phần chữ đã được nhận thì ảnh tính là đã gửi)."""
+        """Tell the tool which pictures were sent or removed however the window goes away (accepted text = sent)."""
         if event.widget is self.win:
             self.cancel.set()
             self.settle_shots(self.data is not None or self.state.get('data') is not None)
@@ -1539,9 +1465,6 @@ class ReportWindow:
         self.update_controls()
 
     def file_part(self, body):
-        """Ô tích Gửi kèm file báo lỗi (tích sẵn) và nút chữ Xem ▸ (mở / đóng ô thông tin kỹ thuật, đóng sẵn) một dòng, ghi
-        chú bên dưới; ô tích ảnh (ảnh game tích sẵn, ảnh draft không; mờ khi bỏ tích gửi file) và ảnh lúc dừng; dòng "tool
-        đang chạy"."""
         c, px = self.c, self.px
         part = tk.Frame(body, bg=c['bg'])
         part.pack(fill='x', pady=(px(12), 0))
@@ -1565,7 +1488,6 @@ class ReportWindow:
         self.watch_busy()
 
     def load_game_pictures(self):
-        """Lấy các ảnh game sẽ gửi ở luồng riêng (đọc file, nén lại); nút Gửi chờ tới khi có đủ."""
         if self.load_job:
             self.win.after_cancel(self.load_job)
         work, result = self.ctx['game_pictures'], {}
@@ -1593,7 +1515,6 @@ class ReportWindow:
         self.update_controls()
 
     def stop_picture(self, shot):
-        """Ảnh nhỏ của màn hình lúc dừng và số ảnh sẽ gửi, dưới ô tích ảnh; bấm vào ảnh để xem lớn."""
         c, px = self.c, self.px
         try:
             image = tk.PhotoImage(master=self.win, data=shot.view(*map(px, self.PREVIEW)))
@@ -1630,11 +1551,9 @@ class ReportWindow:
             self.preview.pack_forget()
 
     def with_pictures(self):
-        """Người chơi đang chọn gửi kèm ảnh?"""
         return bool(self.attach.get() and (self.offered or self.pictures.get()))
 
     def choice_changed(self):
-        """Tích / bỏ tích file hay ảnh. Tool có 'load_shots': lần tích đầu lấy ảnh ở luồng riêng, rồi hiện khung xem ảnh."""
         load, want = self.ctx.get('load_shots'), self.with_pictures()
         if self.viewer is not None:
             self.viewer.place(want)
@@ -1673,14 +1592,12 @@ class ReportWindow:
         self.update_controls()
 
     def pictures_unseen(self):
-        """Còn ảnh sẽ gửi mà người chơi chưa xem (hoặc ảnh đang được chuẩn bị)?"""
         if not self.with_pictures():
             return False
         return not self.viewer.ready() if self.viewer is not None else self.load_job is not None
 
     def update_controls(self):
-        """Bật / tắt nút Gửi, các ô tích, nút Bỏ / Thêm lại và các dòng nhắc theo trạng thái cửa sổ. Phần chữ đã được nhận
-        (`data`) thì không đổi được nội dung gửi nữa."""
+        """Once the text is accepted ('data'), what is sent can no longer change."""
         send, look = self.widgets.get('send'), self.widgets.get('shots_look')
         if send is None or not send.winfo_exists():
             return
@@ -1704,8 +1621,6 @@ class ReportWindow:
             self.keep_on_screen()
 
     def details_part(self, part):
-        """Một dòng: ô tích Gửi kèm file báo lỗi, nút chữ Xem ▸ mở / đóng ô thông tin kỹ thuật (chỉ đọc; đóng sẵn: cửa sổ
-        gọn, người chơi vẫn xem được hết trước khi gửi)."""
         from rounded import BOX_RADIUS
         c, px = self.c, self.px
         row = tk.Frame(part, bg=c['bg'])
@@ -1752,8 +1667,6 @@ class ReportWindow:
             toggle.bind(key, show)
 
     def refresh_details(self, ctx):
-        """Mở lại cửa sổ đang có (cùng loại): ctx mới (lỗi vừa xảy ra, trạng thái tool), thông tin kỹ thuật mới; chữ người chơi
-        đã gõ giữ nguyên."""
         self.ctx = ctx
         if self.kind != 'bug':
             return
@@ -1768,9 +1681,6 @@ class ReportWindow:
             box.configure(state='disabled')
 
     def keep_on_screen(self):
-        """Cửa sổ vừa cao lên (mở ô thông tin kỹ thuật, hiện dòng báo): cửa sổ cao hơn vùng màn hình thì các ô chữ thấp lại
-        lần lượt (ô thông tin kỹ thuật còn SHORT_DETAILS dòng, ô Chuyện gì đã xảy ra? / Góp ý còn 2 dòng, ô thông tin còn 2
-        dòng; vẫn cuộn được), vẫn cao thì bỏ ảnh nhỏ lúc dừng, rồi đẩy cửa sổ lên cho đáy không lọt xuống dưới taskbar."""
         self.win.update_idletasks()
         left, top, right, bottom = self.work_area(self.win if self.win.winfo_ismapped() else self.owner)
         bar = self.px(40)
@@ -1808,7 +1718,6 @@ class ReportWindow:
                 self.win.geometry(f'+{x}+{y}')
 
     def watch_busy(self):
-        """Dòng "tool đang chạy" hiện / ẩn theo ctx['busy'](), xem lại mỗi giây."""
         self.busy_job = None
         if not self.busy_note.winfo_exists():
             return
@@ -1823,7 +1732,6 @@ class ReportWindow:
         self.busy_job = self.win.after(1000, self.watch_busy)
 
     def show_status(self, value, bad=False, after='private_note'):
-        """Dòng trạng thái trên hàng nút: Đang gửi…, Đang tải file lên… %, lỗi (màu cảnh báo); '' thì ẩn."""
         if not value:
             self.status.pack_forget()
             return
@@ -1838,13 +1746,11 @@ class ReportWindow:
             self.keep_on_screen()
 
     def snapshot(self):
-        """ctx cho luồng riêng: tên cần che đọc sẵn ở đây (hàm của tool có thể cần Tk)."""
+        """Read the names to mask here: the tool's functions may need Tk."""
         return dict(self.ctx, names=lambda n=tuple(_names(self.ctx)): n)
 
     def send(self):
-        """Bấm Gửi: thiếu ô bắt buộc thì báo dưới ô; bản không gửi được (chạy từ mã nguồn) thì báo; không thì gửi ở luồng
-        riêng (deliver), Gửi tắt tới khi xong. Chữ đã gõ không bao giờ bị xoá. Các byte của ảnh chép vào job ở đây: luồng
-        riêng không hỏi lại tool."""
+        """Typed text is never cleared. Picture bytes are copied into the job here: the worker must not ask the tool."""
         if self.send_job or self.file_job or self.pictures_unseen():
             return
         bug = self.kind == 'bug'
@@ -1921,13 +1827,11 @@ class ReportWindow:
         self.widgets['send'].configure(text=text('send_again', self.lang))
 
     def set_sending(self, sending):
-        """Đang gửi / đang tạo file: tắt nút Gửi (Huỷ vẫn bấm được), các ô tích và nút Bỏ / Thêm lại."""
         self.is_sending = sending
         self.update_controls()
         self.widgets['send'].event_generate('<Leave>')
 
     def sent_panel(self, ref):
-        """Đã gửi: khung xác nhận thay cho form (mã báo cáo, lời cảm ơn, Xem trạng thái, Chép mã, Đóng)."""
         c, px = self.c, self.px
         for job in (self.busy_job, self.load_job):
             if job:
@@ -1963,9 +1867,7 @@ class ReportWindow:
         self.show_status('' if opened else text('no_browser_link_copied', self.lang), bad=True, after='sent_note')
 
     def github(self):
-        """Liên kết Báo công khai trên GitHub: báo lỗi có tích gửi file thì tạo file ở luồng riêng (selftest của Secret Shop
-        mất vài giây) rồi mở form GitHub (điền sẵn tool, phiên bản, tiêu đề, thông tin kỹ thuật; thông tin đầy đủ trong
-        clipboard) và mở thư mục reports/github; góp ý chỉ mở form. Ô ảnh đang tích: báo một dòng là file này không có ảnh."""
+        """The file is built on a worker thread: the Secret Shop selftest takes a few seconds."""
         if self.send_job or self.file_job:
             return
         if self.kind != 'bug' or not self.attach.get():
@@ -1998,9 +1900,6 @@ class ReportWindow:
             self.show_status(text('file_failed', self.lang, error=_file_error_text(error)), bad=True)
 
     def open_github(self, path, note=''):
-        """Mở form GitHub; báo lỗi: chép thông tin vào clipboard (đầy đủ khi có file, đường dẫn có thể bị cắt), mở thư mục
-        chứa file. Không mở được trình duyệt: chép đường dẫn thay vào đó và báo một dòng. Góp ý không đụng tới clipboard.
-        `note`: dòng nói thêm về file."""
         bug = self.kind == 'bug'
         self.url = github_link(self.kind, self.ctx, self.details if bug else None, self.value('summary'))
         self.show_status(note)
@@ -2015,7 +1914,6 @@ class ReportWindow:
 
 
 def window(key):
-    """Cửa sổ báo lỗi đang mở của tool `key`, None nếu không có."""
     win = _windows.get(key)
     try:
         return win if win is not None and win.winfo_exists() else None
@@ -2024,12 +1922,9 @@ def window(key):
 
 
 def open_report(parent, kind, ctx, colors, lang, error=None, shots=None):
-    """Mở cửa sổ Báo lỗi (kind 'bug') / Góp ý ('idea') trên cửa sổ tool `parent`; trả về cửa sổ (tk.Toplevel, .report là
-    ReportWindow). Mỗi tool một cửa sổ: cửa sổ cùng loại còn ở form thì đưa nó lên trước, giữ chữ đã gõ, thông tin kỹ thuật
-    làm mới (trạng thái tool, lỗi vừa xảy ra; trừ khi đang gửi); khác loại hoặc đã gửi xong thì thay bằng cửa sổ mới.
-    `error`: chữ của lỗi vừa xảy ra (ask_after_error), dùng khi ctx['last_error']() chưa có gì. `shots`: các Shot tool mời gửi
-    (chỉ với 'bug'); cửa sổ báo lỗi đang mở sẵn thì chỉ được đưa lên trước, `shots` không dùng tới (win.report.offered là
-    False nếu đó là cửa sổ báo lỗi thường)."""
+    """One window per tool: a same-kind form is raised with its text kept, otherwise it is replaced.
+    `error`: used while ctx['last_error']() is empty. `shots` ('bug' only) are ignored if a report window is
+    already open (win.report.offered stays False)."""
     kind = 'idea' if kind == 'idea' else 'bug'
     if error:
         first = ctx.get('last_error')
@@ -2051,7 +1946,6 @@ def open_report(parent, kind, ctx, colors, lang, error=None, shots=None):
 
 
 def _hub_blocked(parent):
-    """Tool nằm trong cửa sổ chung và một tool khác đang tự bấm vào game (HubRoot.blocked = tên tool đó)?"""
     try:
         return bool(getattr(parent.winfo_toplevel(), 'blocked', None))
     except (tk.TclError, AttributeError):
@@ -2068,7 +1962,6 @@ def _mute_path(ctx):
 
 
 def is_muted_today(ctx):
-    """True nếu tool này đã chọn 'Không hỏi lại trong hôm nay' cho ngày địa phương hiện tại."""
     path = _mute_path(ctx)
     if not path or not os.path.isfile(path):
         return False
@@ -2080,7 +1973,6 @@ def is_muted_today(ctx):
 
 
 def mute_today(ctx):
-    """Lưu ngày hôm nay vào report_mute.json của tool (tự hết hạn sang ngày hôm sau)."""
     path = _mute_path(ctx)
     if not path:
         return
@@ -2095,7 +1987,6 @@ def mute_today(ctx):
 
 
 def prompt_window(key):
-    """Popup hỏi báo lỗi đang mở của tool `key`, None nếu không có."""
     win = _prompts.get(key)
     try:
         return win if win is not None and win.winfo_exists() else None
@@ -2104,7 +1995,6 @@ def prompt_window(key):
 
 
 class _ErrorPrompt:
-    """Popup báo lỗi theo bảng màu app: hiện tóm tắt lỗi, ô tích 'Không hỏi lại trong hôm nay', nút Báo lỗi và Đóng."""
     WIDTH = 440
 
     def __init__(self, parent, ctx, colors, lang, message, error_text):
@@ -2185,9 +2075,7 @@ def _open_prompt(parent, ctx, colors, lang, message, error_text):
 
 
 def ask_after_error(parent, ctx, colors, lang, error_text):
-    """Sau một lỗi bất ngờ hoặc lỗi dừng phiên bất thường: nếu tool chưa chọn 'Không hỏi lại trong hôm nay', không đang chạy
-    trên game và chưa có popup/cửa sổ báo lỗi nào đang mở cho tool này thì bật popup Báo lỗi kèm ô tích Không hỏi lại trong
-    hôm nay. Trả về True nếu đã mở popup; False nếu không mở."""
+    """Never opens while the tool is running on the game. Returns True only if the popup was opened."""
     key = ctx.get('key')
     if is_muted_today(ctx) or _call(ctx, 'busy', False) or _hub_blocked(parent):
         return False

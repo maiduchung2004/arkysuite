@@ -93,13 +93,12 @@ POPUP_KEYS = tuple(next(k for k in GROUP if ORIG[k] is reg) for _, _, reg in ORI
 
 
 def reg_set(key):
-    """Absolute paths of the frames of calib_sets.json set `key` (calib/regressions), in the order listed there."""
     return [os.path.join(CALIB, REG, n) for n in SETS[key]]
 
 
 def rec(series, step=1):
-    """Absolute paths of the calib/regressions recording rec_<series> frames whose number (the index in the full
-    recording, part of the name) is a multiple of `step`, in order (dropping frames later picks the same ones)."""
+    """Filters by the frame number in the file name (index in the full recording), not by list position, so
+    dropping frames later picks the same ones."""
     paths = sorted(glob.glob(os.path.join(CALIB, REG, f'rec_{series}_*.png')))
     return [p for p in paths if int(os.path.basename(p).split('_')[2]) % step == 0]
 
@@ -188,8 +187,8 @@ STORAGE_BG = 230
 
 
 def glyph_cells():
-    """One clean ink cell per character: the first sample of each row of storage_digits.png, with every column outside
-    the span that holds the centre column cleared (the 11-wide cells may carry slivers of the next character)."""
+    """Columns outside the ink span that holds the centre column are cleared: the 11-wide cells may carry slivers
+    of the next character."""
     sheet = imread(os.path.join(FORGE_DIR, 'assets', DIGITS_NAME + '.png'))[..., 1].astype(np.float32)
     h = forge.DIGIT_ROWS[1] - forge.DIGIT_ROWS[0]
     out = {}
@@ -209,7 +208,6 @@ def glyph_cells():
 
 
 def storage_frame(text, W, cells):
-    """A W x PC_H BGR frame of STORAGE_BG with the line drawn (green = 255 - ink) in the centre-group region."""
     x0, y0, x1, y1 = forge.STORAGE_COUNT_REGION
     ink = np.zeros((y1 - y0, x1 - x0), np.float32)
     x = 2
@@ -224,7 +222,6 @@ def storage_frame(text, W, cells):
 
 
 def digit_cases(rng):
-    """Gaussian kernel, one blurred window, one NCC and the storage lines (see STORAGE_LINES)."""
     h = forge.DIGIT_ROWS[1] - forge.DIGIT_ROWS[0]
     win = (rng.random((h, forge.DIGIT_W)) * 255).astype(np.float32)
     other = (rng.random((h, forge.DIGIT_W)) * 255).astype(np.float32)
@@ -304,7 +301,6 @@ def lock(v, im):
 
 
 def read_all(v, im):
-    """Every forge.Vision answer the bot uses, on the current (shifted) constants."""
     def score(name, region):
         return r6(v.best(im, v.t[name], region)[0])
     s = v.screen(im)

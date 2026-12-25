@@ -1,5 +1,3 @@
-"""Chữ hiển thị của tool bằng tiếng Việt / tiếng Anh.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang chọn.
-Bộ máy chữ (detect, Lang) nằm ở shared/lang.py; ở đây chỉ có bảng chữ của Secret Shop."""
 import os
 import sys
 
@@ -108,9 +106,6 @@ STRINGS = {
     'log_skip': {
         'vi': 'Bỏ qua {name}: {reason}',
         'en': 'Skipping {name}: {reason}'},
-    'log_found': {
-        'vi': 'Thấy {name} (khớp {score:.2f}) - mua...',
-        'en': 'Found {name} (match {score:.2f}) - buying...'},
     'err_no_buy_popup': {
         'vi': 'Bấm Buy nhưng không thấy popup mua (ảnh: {path}).',
         'en': 'Clicked Buy but the purchase popup did not appear (screenshot: {path}).'},
@@ -277,24 +272,27 @@ STRINGS = {
         'vi': 'Tự mở lại game khi bị thu nhỏ',
         'en': 'Restore the game when minimized'},
     'sec_options': {'vi': 'Tuỳ chọn', 'en': 'Options'},
-    'title_tap_help': {'vi': 'Nhịp / vị trí bấm ngẫu nhiên', 'en': 'Random tap delay / offset'},
-    'msg_tap_help': {
-        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 '
+    'msg_options_help': {
+        'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
+              'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 '
               'giây (khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi lần refresh chậm hơn khoảng 0.35 giây, mỗi lần mua '
               'thêm khoảng 0.35 giây.\n\n'
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi ngẫu nhiên (đều) trong một ô quanh tâm nút, rộng và cao bằng 80% '
               'nút, nên luôn nằm trong nút; chỗ đặt chuột '
               'khi cuộn danh sách lệch tối đa ±25. Không làm chậm tool.\n\n'
-              'Cả hai mặc định tắt. Chúng chỉ làm các lần bấm bớt đều đặn, giống người bấm hơn. Chúng KHÔNG làm tool '
+              'Hai tuỳ chọn ngẫu nhiên mặc định tắt. Chúng chỉ làm các lần bấm bớt đều đặn, giống người bấm hơn. Chúng KHÔNG làm tool '
               'khó bị phát hiện và KHÔNG bảo vệ tài khoản khỏi bị khoá.',
-        'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the button for '
+        'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
+              'a pause button and the Stop button. It opens again when the run ends.\n\n'
+              '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the button for '
               '0.1-0.2 s (when off: no wait, always 0.12 s). Each refresh takes about 0.35 s longer, each purchase '
               'about 0.35 s more.\n\n'
               '• Random tap offset: each click lands at a random point (evenly spread) in a box around the button '
               'centre that is 80% of the width and height of the button, so always inside the button; the mouse '
               'position used to scroll the list moves by up to ±25. It does not slow the tool '
               'down.\n\n'
-              'Both are off by default. They only make clicks less uniform, more like a person clicking. They do NOT '
+              'The two random options are off by default. They only make clicks less uniform, more like a person clicking. They do NOT '
               'make the tool undetectable and do NOT protect your account from a ban.'},
     'opt_tap_delay': {'vi': 'Nhịp bấm ngẫu nhiên', 'en': 'Random tap delay'},
     'opt_tap_offset': {'vi': 'Vị trí bấm ngẫu nhiên', 'en': 'Random tap offset'},
@@ -381,7 +379,7 @@ STRINGS = {
               'Choose items, set limits, then press Start.'},
     'status_done': {'vi': 'Đã xong', 'en': 'Finished'},
     'status_failed': {'vi': 'Lỗi - xem nhật ký', 'en': 'Error - see the log'},
-    'card_time': {'vi': 'Thời gian', 'en': 'Elapsed'},
+    'card_time': {'vi': 'Thời gian', 'en': 'Time'},
     'card_sky': {'vi': 'Skystone đã tiêu', 'en': 'Skystone spent'},
     'prog_mouse_moving': {'vi': 'Chuột đang di chuyển trên game.', 'en': 'The mouse is moving over the game.'},
     'prog_finishing_step': {'vi': 'Đang làm nốt thao tác dở.', 'en': 'Finishing the current step.'},

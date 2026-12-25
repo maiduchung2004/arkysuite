@@ -1,15 +1,6 @@
-"""Cắt ảnh mẫu (assets/*.png) từ ảnh hiệu chỉnh trong calib/, thu về khung chuẩn BASE_W x BASE_H như bot chụp.
-Chỉ cắt phần giao diện của sự kiện (chữ, nút, huy hiệu), không có tên người chơi.
-
-Nguồn đều là ảnh chụp gốc chưa chuẩn hoá: ảnh 960x540 trong calib/epic_seven_1.0.1053 (Steam 13/12 hoặc BlueStacks
-17/12, đúng khung chuẩn), ảnh 1280x720 và ảnh điện thoại 2400x1080 trong calib/regressions (1280x720 thu về đúng
-x0.75; điện thoại giữ tỉ lệ, cao BASE_H: đúng x0.5); request_complete, request_footer cắt từ ảnh BlueStacks 1920x1080
-(calib/epic_seven_1.0.1053, đúng x0.5); challenge_intro cắt từ ảnh BlueStacks 1440x1080 (4:3: bỏ dải đen trên / dưới, còn
-1440x810, thu đúng x2/3). Toạ độ cắt =
-chỗ mẫu cũ (cắt trên khung chuẩn cũ) khớp nhất trên ảnh nguồn đã thu về khung chuẩn, cỡ = cỡ mẫu cũ theo tỉ lệ hai khung.
-
-Chạy lại sau khi thêm / thay ảnh hiệu chỉnh:  python build_assets.py
-"""
+"""Crops only event UI (text, buttons, badges), never player names. Sources are raw captures; crop position =
+best match of the old template on the source scaled to the base frame.
+Rerun after adding or replacing calib images:  python build_assets.py"""
 from __future__ import annotations
 
 import os
@@ -75,9 +66,8 @@ DIGIT_SOURCES = {
 
 
 def to_base(img):
-    """Ảnh thu về khung chuẩn như bot: khoảng 16:9 -> BASE_W x BASE_H; rộng hơn 16:9 (điện thoại) giữ tỉ lệ, cao BASE_H;
-    hẹp hơn 16:9 (BlueStacks 4:3 / 16:10: game 16:9 giữa hai dải đen trên / dưới) bỏ hai dải đen rồi thu như 16:9.
-    Thu nhỏ INTER_AREA, phóng to INTER_LINEAR; đúng cỡ rồi thì giữ nguyên."""
+    """Scales like the bot: about 16:9 -> BASE_W x BASE_H; wider keeps aspect at height BASE_H; narrower strips
+    the top / bottom black bars first. INTER_AREA down, INTER_LINEAR up."""
     h, w = img.shape[:2]
     if w / h < BASE_W / BASE_H - 0.02:
         band = round(w * BASE_H / BASE_W)
@@ -90,9 +80,8 @@ def to_base(img):
 
 
 def keep_aspect(name):
-    """Ảnh calib/<name> thu về khung chuẩn (to_base). Ảnh đã lưu ở khung chuẩn cũ (regressions/*_966x543 và
-    *_1206x543: rec_a, rec_c, nhóm 'user', bản sao điện thoại, request *_base) bị thu nhỏ thêm lần hai: chỉ dùng để
-    kiểm, không cắt mẫu."""
+    """Images already saved at the old base frame (regressions/*_966x543, *_1206x543, *_base requests) get scaled
+    twice: use them for checks only, never to crop templates."""
     img = imread(os.path.join(CALIB, name))
     if img is None:
         raise FileNotFoundError(name)
@@ -100,7 +89,7 @@ def keep_aspect(name):
 
 
 def digit_sheet():
-    """Lưới mẫu: hàng i = DIGIT_CHARS[i], mỗi ô một cửa sổ độ đậm (0..255, ảnh xám)."""
+    """Template grid: row i = DIGIT_CHARS[i], each cell one ink window from digit_ink (0..255, dark text = high)."""
     rows = {ch: [] for ch in DIGIT_CHARS}
     for src, text in DIGIT_SOURCES.items():
         img = keep_aspect(src)

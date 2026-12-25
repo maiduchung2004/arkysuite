@@ -91,7 +91,8 @@ tướng khắc chế.
 **Nút hình con bọ** (góc trên bên phải, ẩn khi cửa sổ chỉ hiện gợi ý): **Báo lỗi…** hoặc **Góp ý…**, xem
 [SUPPORT.vi.md](../../docs/SUPPORT.vi.md). Tên và mã số tài khoản của bạn không bao giờ được gửi kèm. Nếu bạn tích *Kèm ảnh lượt draft đã
 lưu (đã che tên hai người chơi)*, tối đa 6 ảnh mới nhất được thêm vào, đã che tên. File cho báo lỗi công khai trên GitHub không bao giờ có
-ảnh draft.
+ảnh draft. Báo lỗi nào cũng có log các lần chạy mới nhất: giờ, các tướng đọc được trong từng lượt draft và tool đọc chắc tới đâu, không
+bao giờ có tên người chơi.
 
 **Ảnh tool đọc chưa chắc:** trong lúc draft, tool đánh dấu ảnh đã lưu ứng với chỗ đọc chưa chắc, chỗ bạn đã sửa hoặc luật Warfare bạn đã
 chọn (tối đa 3 ảnh mỗi trận, giữ trên máy bạn). Khoảng sáu phút sau lượt draft, tab **Draft** có thể hiện một dòng hỏi

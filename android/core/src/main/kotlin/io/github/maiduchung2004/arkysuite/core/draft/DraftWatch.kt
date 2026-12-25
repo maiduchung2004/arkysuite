@@ -7,10 +7,13 @@ import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.StopRequested
+import io.github.maiduchung2004.arkysuite.core.bot.trace
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 interface DraftGeometry {
     fun draftScreenRead()
@@ -57,6 +60,14 @@ class DraftWatch(
     private var isGeometryLocked = false
     private val unreadLogged = HashSet<DraftSlot>()
     private var prebansLogged = false
+    private var screenLogged: PreDraftScreen? = null
+    private var nothingSince: Double? = null
+    private var bestUnreadLabel = 0.0
+    private var lastReading: BoardReading? = null
+    private var readLogged: Triple<Stage, Double, Double>? = null
+    private var readsSkipped = 0
+    private var pictureAt: Double? = null
+    private var adviceLogged = ""
     private var seen = SeenScreen(null, Double.NEGATIVE_INFINITY)
     private var question: AdviceQuestion? = null
     private var answer = DraftAdvice(AdviceKind.PREBAN)
@@ -87,6 +98,7 @@ class DraftWatch(
             if (stopped) DraftEnd(StopReason.USER, false) else DraftEnd(StopReason.UNEXPECTED, true, e)
         }
         synchronized(lock) {
+            nothingUntil(now())
             followMatch(null, null)
             save()
         }
@@ -99,7 +111,7 @@ class DraftWatch(
         frames.grab()?.also { captureProblem = null }
     } catch (e: BotError) {
         if (e.reason in NORMAL_ENDS) throw e
-        if (e.reason != captureProblem) trace("no game picture: ${e.reason.key}")
+        if (e.reason != captureProblem) trace { "no game picture: ${e.reason.key}" }
         captureProblem = e.reason
         geometry.measureAgain()
         place.forget()
@@ -130,15 +142,22 @@ class DraftWatch(
         }
         if (reading != null) traceReading(t, picture, reading, label, reused)
         return synchronized(lock) {
+            pictureAt = t
+            if (picture != null) noteScreen(t, screen.screen, label)
+            if (reading != null) lastReading = reading
             if (picture != null) seen = SeenScreen(screen.screen, t)
             lobbyWatch.feed(t, screen)
-            for (event in tracker.update(t, reading)) handle(event)
+            for (event in tracker.update(t, reading)) {
+                handle(event)
+                if (event is TrackerEvent.StageChanged || event is TrackerEvent.Ended) traceBoard()
+            }
             tracker.draft?.let {
                 lobbyWatch.follow(it)
                 if (it.stage != null && Side.entries.none { side -> null in it.prebans[side] }) logPrebans(it)
                 if (reading != null) traceUnread(it, reading)
             }
             follow()
+            pictureAt = null
             tracker.draft != null || (lobbyWatch.lobby != null && picture != null)
         }
     }
@@ -146,7 +165,7 @@ class DraftWatch(
     private fun labelOn(picture: Img): LabelReading {
         val before = place.labelCut
         val label = place.label(picture, isGeometryLocked, reader::label)
-        if (place.labelCut != before) trace("board cut ${place.labelCut.left} and ${place.labelCut.right} of ${picture.width}")
+        if (place.labelCut != before) trace { "board cut ${place.labelCut.left} and ${place.labelCut.right} of ${picture.width}" }
         return label
     }
 
@@ -165,14 +184,14 @@ class DraftWatch(
                 log("log_draft_start")
             }
             is TrackerEvent.Ended -> log("log_draft_end")
-            is TrackerEvent.StageChanged -> trace("stage ${event.stage.key}")
+            is TrackerEvent.StageChanged -> trace { "stage ${event.stage.key}" }
             is TrackerEvent.Picked -> {
                 tracker.draft?.let(::logPrebans)
-                trace("pick ${event.side.key} card ${event.card + 1}: ${event.hero}")
+                trace { "pick ${event.side.key} card ${event.card + 1}: ${event.hero}" }
                 logHeroes(event.side, "log_draft_pick_me", "log_draft_pick_opp", listOf(event.hero))
             }
             is TrackerEvent.Banned -> {
-                trace("banned ${event.side.key}: ${event.hero ?: "?"}")
+                trace { "banned ${event.side.key}: ${event.hero ?: "?"}" }
                 logHeroes(event.side, "log_draft_banned_me", "log_draft_banned_opp", listOfNotNull(event.hero))
             }
         }
@@ -234,6 +253,7 @@ class DraftWatch(
         if (asked != question) {
             answer = adviser.view(board, asked.context)
             question = asked
+            traceAdvice()
         }
         return answer
     }
@@ -277,42 +297,117 @@ class DraftWatch(
     fun chooseHero(hero: String?) = act {
         val slot = panel.chosenSlot
         if (slot != null) {
+            val draft = tracker.draft
+            val (place, before) = when (slot) {
+                is DraftSlot.Pick -> "card ${slot.card + 1}" to draft?.picks?.get(slot.side)?.get(slot.card)
+                is DraftSlot.Preban -> "preban ${slot.place + 1}" to draft?.prebans?.get(slot.side)?.get(slot.place)
+            }
             tracker.correct(slot, hero)
-            trace("corrected $slot: ${hero ?: "cleared"}")
+            trace { "corrected ${slot.side.key} $place: ${hero ?: "cleared"}, was ${before ?: "not read"}" }
             panel.back()
         }
     }
 
-    fun chooseFirstPick(side: Side?) = act { tracker.correctFirstPick(side) }
+    fun chooseFirstPick(side: Side?) = act {
+        val before = tracker.draft?.firstPick
+        tracker.correctFirstPick(side)
+        trace { "corrected first pick: ${side?.key ?: "cleared"}, was ${before?.key ?: "not read"}" }
+    }
 
-    fun chooseMyGrade(grade: String?) = act { match.chooseMyGrade(grade) }
+    fun chooseMyGrade(grade: String?) = act {
+        match.chooseMyGrade(grade)
+        trace { "chosen rank: $grade" }
+    }
 
-    fun chooseOpponentGrade(grade: String?) = act { match.chooseOpponentGrade(grade) }
+    fun chooseOpponentGrade(grade: String?) = act {
+        match.chooseOpponentGrade(grade)
+        trace { "chosen opponent rank: $grade" }
+    }
 
-    fun chooseRule(rule: String?) = act { match.chooseRule(rule) }
+    fun chooseRule(rule: String?) = act {
+        match.chooseRule(rule)
+        trace { "chosen rule: $rule" }
+    }
 
     fun chooseHeroes(owned: Set<String>) = act { match.chooseHeroes(owned) }
 
     private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
         log.log(LogEvent(key, args, level, clock.wallMs()))
 
-    private fun trace(text: String) = log("trace", listOf(text), Level.TRACE)
+    private fun trace(text: () -> String) = log.trace(clock, text)
+
+    private fun noteScreen(t: Double, screen: PreDraftScreen?, label: LabelReading?) {
+        if (screen == null && label?.stage == null) {
+            if (nothingSince == null) nothingSince = t
+            bestUnreadLabel = maxOf(bestUnreadLabel, label?.score ?: 0.0)
+        } else {
+            nothingUntil(t)
+        }
+        if (screen == screenLogged) return
+        screenLogged = screen
+        trace { "screen ${screen?.key ?: "none"}, label ${label?.stage?.key ?: "none"} score=${number(label?.score ?: 0.0)}" }
+    }
+
+    /** A label just under its limit looks like a phone that is not in a draft: the best score tells them apart. */
+    private fun nothingUntil(t: Double) {
+        val since = nothingSince ?: return
+        if (t - since >= NOTHING_SAID) {
+            trace { "no draft screen for ${number(t - since)} s, best label score=${number(bestUnreadLabel)} (limit ${DraftVision.LABEL_MIN})" }
+        }
+        nothingSince = null
+        bestUnreadLabel = 0.0
+    }
+
+    private fun traceBoard() {
+        val reading = lastReading ?: return
+        trace {
+            fun part(hero: String?, state: String, score: Double, gap: Double, gain: Double) =
+                "$state ${hero ?: "none"} ${number(score)}/${number(gap)}/${number(gain)}"
+            "board (state, closest, score/gap/gain) " + Side.entries.joinToString("; ") { side ->
+                "${side.key}: " + reading.cards[side].joinToString(", ") { part(it.guess ?: it.hero, it.state.key, it.score, it.gap, it.gain) }
+            } + "; prebans: " + reading.prebans.orEmpty().joinToString(", ") {
+                part(it.guess ?: it.hero, if (it.hero == null) "unread" else "read", it.score, it.gap, it.gain)
+            }
+        }
+    }
+
+    private fun traceAdvice() {
+        val text = "advice ${answer.kind.key}: " + answer.rows.take(ADVICE_ROWS).joinToString(", ") { it.hero }
+            .ifEmpty { (answer.lead ?: answer.notes.firstOrNull())?.key ?: "nothing" }
+        if (text == adviceLogged) return
+        adviceLogged = text
+        val at = pictureAt
+        trace { text + (at?.let { ", ${((now() - it) * 1000).roundToLong()} ms after the picture" } ?: "") }
+    }
 
     private fun number(value: Double): String = String.format(Locale.ROOT, "%.3f", value)
 
     private fun traceReading(taken: Double, picture: Img?, reading: BoardReading, label: LabelReading?, reused: Int) {
-        val size = picture?.let { "${it.width}x${it.height}" }
-        trace("read ${reading.stage.key} ${number(reading.stageScore)} off ${label?.offCentre} in ${number(now() - taken)} s, $reused windows as before, $size")
+        val seconds = now() - taken
+        val off = label?.offCentre ?: 0.0
+        val last = readLogged
+        val isUsual = last != null && last.first == reading.stage && abs(last.second - off) < OFF_CHANGE && seconds <= last.third * SLOW_READ
+        if (isUsual && readsSkipped < READS_SKIPPED) {
+            readsSkipped++
+            return
+        }
+        val skipped = if (readsSkipped == 0) "" else "$readsSkipped more like the last line, "
+        readLogged = Triple(reading.stage, off, seconds)
+        readsSkipped = 0
+        trace {
+            "read ${reading.stage.key} ${number(reading.stageScore)} off $off in ${number(seconds)} s, $skipped" +
+                "$reused windows as before, ${picture?.let { "${it.width}x${it.height}" }}"
+        }
     }
 
     private fun traceUnread(draft: TrackedDraft, reading: BoardReading) {
         for (turn in DraftAdvisor.unread(draft.board())) {
             if (!unreadLogged.add(DraftSlot.Pick(turn.side, turn.card))) continue
             val card = reading.cards[turn.side][turn.card]
-            trace(
+            trace {
                 "unread ${turn.side.key} card ${turn.card + 1}: ${card.state.key}, closest ${card.guess ?: "none"}, score ${number(card.score)}, " +
-                    "gap ${number(card.gap)}, gain ${number(card.gain)}",
-            )
+                    "gap ${number(card.gap)}, gain ${number(card.gain)}"
+            }
         }
     }
 
@@ -320,6 +415,11 @@ class DraftWatch(
         const val IDLE_MS = 1000L
         const val ACTIVE_MS = 250L
         private const val TURNS_BEFORE_UNREADABLE = 2
+        private const val NOTHING_SAID = 2.0
+        private const val ADVICE_ROWS = 3
+        private const val READS_SKIPPED = 9
+        private const val SLOW_READ = 1.5
+        private const val OFF_CHANGE = 2.0
         private val NORMAL_ENDS = setOf(StopReason.SCREEN_OFF, StopReason.CAPTURE_STOPPED)
     }
 }

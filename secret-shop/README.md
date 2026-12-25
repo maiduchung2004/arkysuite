@@ -133,9 +133,9 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 
 **Report a problem:** use the bug button at the top right ([SUPPORT.md](../SUPPORT.md)). Secret Shop adds the game window or
 emulator screen size, how it takes screenshots and clicks, and why the last run stopped; the report file adds a self-test, your
-settings, the history and the logs of the last five runs. The serial number of a real phone connected over ADB is replaced by
+settings, the history and the logs of the last three runs and of the last one that failed. The serial number of a real phone connected over ADB is replaced by
 `<device>`. The tool always saves screenshots around each purchase and refresh, and before an error, in `logs/diag/` (last 5
-runs). *Add game screenshots* is ticked, so a report includes pictures from around the stop. They can show your in-game name and
+good runs and last 5 failed ones). *Add game screenshots* is ticked, so a report includes pictures from around the stop. They can show your in-game name and
 other players' names: untick it to leave them out.
 
 **Delete runs:** in the *History* tab, select runs (Ctrl+click, Shift+click or Ctrl+A; the table shows the 200 newest) and press

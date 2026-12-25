@@ -11,7 +11,7 @@ HOVER = 0.12
 
 
 def _triangle_distance(x, y, points):
-    """Khoảng cách có dấu từ (x, y) tới tam giác (âm: bên trong)."""
+    """Signed distance to the triangle, negative inside."""
     edges = [(points[(i + 1) % 3][0] - points[i][0], points[(i + 1) % 3][1] - points[i][1]) for i in range(3)]
     turn = 1 if edges[0][0] * edges[2][1] - edges[0][1] * edges[2][0] > 0 else -1
     near, side = math.inf, math.inf
@@ -24,13 +24,12 @@ def _triangle_distance(x, y, points):
 
 
 def _corner_distance(x, y, w, h, radius):
-    """Khoảng cách có dấu từ giữa điểm ảnh (x, y) tới mép khung w x h bo góc `radius` (âm: bên trong)."""
+    """Signed distance from pixel centre (x, y) to the rounded box edge, negative inside."""
     qx, qy = abs(x + 0.5 - w / 2) - w / 2 + radius, abs(y + 0.5 - h / 2) - h / 2 + radius
     return math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
 
 
 def _cover(distance):
-    """Phần điểm ảnh nằm trong hình có mép cách giữa điểm ảnh `distance` (âm: giữa điểm ảnh ở bên trong)."""
     return min(1, max(0, 0.5 - distance))
 
 
@@ -40,9 +39,8 @@ def _blend(outer, inner, ring, back, edge, fill, mark):
 
 
 def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None, ring=None):
-    """Khung bo góc khử răng cưa, vẽ bằng Python thuần (cửa sổ chung không dùng thư viện ngoài). back: màu phía sau; edge: viền 1 px;
-    tail = (x trái, x phải, x mũi, cao): đuôi bong bóng thoại ở cạnh dưới, mũi chỉ xuống, thân khung cao h - cao; ring = (màu,
-    thụt vào, dày): vòng chọn bằng phím nằm trong khung."""
+    """Pure Python: the hub uses no external libraries. tail = (left x, right x, tip x, height); the body is
+    h - height tall. ring = (colour, inset, width): keyboard selection ring."""
     body = h - (tail[3] if tail else 0)
     tri = ((tail[0], body - radius - 2), (tail[1], body - radius - 2), (tail[2], h)) if tail else None
     mark, inset, thick = ring or (fill, 0, 0)
@@ -75,7 +73,6 @@ def rounded_image(master, w, h, radius, back, fill, edge=None, tail=None, ring=N
 
 
 def rounded_picture(picture, radius, behind, edge):
-    """Bản sao của ảnh `picture` đã bo góc và có viền 1 px màu `edge`; `behind`: màu phía sau góc."""
     w, h = picture.width(), picture.height()
     image = picture.copy()
     for box in ((0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h)):
@@ -91,10 +88,8 @@ def rounded_picture(picture, radius, behind, edge):
 
 
 class RoundButton(tk.Label):
-    """Nút phẳng bo góc (nhãn có ảnh nền: tk.Button của Windows vẽ thêm viền chấm vuông khi được chọn và gạch chéo lên ảnh khi bị
-    khoá). Đổi chữ hay trạng thái thì tự vẽ lại, bị kéo giãn cũng vậy; `chars`: rộng ít nhất ngần ấy ký tự.
-    `look` (đổi bằng recolor): behind (màu phía sau), fill, fore, edge (viền), hot (nền khi rê chuột), ring (vòng khi được chọn),
-    off = (nền, viền, chữ) khi bị khoá."""
+    """A Label, not tk.Button: the Windows button adds a dotted focus box and hatches its image when disabled.
+    `chars`: minimum width. `look`: behind, fill, fore, edge, hot, ring, off = (fill, edge, text)."""
 
     def __init__(self, parent, text, font, command, px, chars=0, **look):
         super().__init__(parent, text=text, font=font, bd=0, highlightthickness=0, padx=0, pady=0, compound='center')
@@ -161,7 +156,7 @@ class RoundButton(tk.Label):
 
 
 class RoundBox(tk.Canvas):
-    """Khung bo góc chứa widget khác. Đặt widget con cách mép ít nhất `inset` điểm ảnh, không thì nó che mất góc."""
+    """Place children at least `inset` pixels from the edges, or they cover the corners."""
 
     def __init__(self, parent, behind, fill, edge, px, radius=BOX_RADIUS):
         super().__init__(parent, bg=behind, bd=0, highlightthickness=0)

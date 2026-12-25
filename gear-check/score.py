@@ -1,14 +1,6 @@
-"""Chấm điểm trang bị Epic Seven như Equipment Score trong game, đoán số lần roll của từng chỉ số phụ, cộng thêm khi reforge
-và giả lập các lần cường hoá còn lại. Không dùng Tk: chỉ có hàm thuần, test được riêng.
-
-Equipment Score: game không công bố cách tính. Công thức ở đây dò từ 208 món đồ cấp 85, 88, 90 trong ảnh chụp túi đồ (08/12,
-tests/fixtures/game_scores.json): phần nguyên của tổng (giá trị × hệ số) của các chỉ số phụ và của chỉ số chính, chỉ số chính
-lấy giá trị thật (game hiện số đã làm tròn). Bộ hệ số SUB_WEIGHTS / MAIN_WEIGHTS ra đúng điểm của cả 208 món.
-Các con số khác (giá trị của một lần roll và khả năng của từng giá trị, bảng reforge, lúc chỉ số phụ mới xuất hiện, chỉ số chính
-ở +15) lấy từ mã nguồn của Fribbels Epic 7 Optimizer (github.com/fribbels/Fribbels-Epic-7-Optimizer, app/js/lib/itemSimulator.js
-và reforge.js). Kho đó không ghi giấy phép cho phần mã này: chỉ lấy số liệu của game, mã ở đây tự viết.
-Chỉ số phụ: danh sách (khoá chỉ số, giá trị) như [('spd', 18), ('cc', 4)]; khoá chỉ số là một phần tử của STATS.
-"""
+"""No Tk. The game does not publish Equipment Score: SUB_WEIGHTS / MAIN_WEIGHTS were fitted on 208 items
+(tests/fixtures/game_scores.json). Other numbers come from Fribbels Epic 7 Optimizer (itemSimulator.js,
+reforge.js), unlicensed code: only game data was taken. subs: [('spd', 18), ...], keys from STATS."""
 import functools
 import itertools
 import math
@@ -73,14 +65,13 @@ KEEP_AT, MAYBE_AT = 50, 20
 
 
 def kind(stat):
-    """Nhóm của chỉ số trong ROLLS / REFORGE: 5 chỉ số % chung một nhóm 'pct', còn lại là chính nó."""
     return 'pct' if stat in ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res') else stat
 
 
 @functools.lru_cache(maxsize=None)
 def roll_table(stat, level, rarity='Epic'):
-    """Giá trị của MỘT lần roll và khả năng của từng giá trị: (tuple giá trị tăng dần, tuple khả năng, tổng bằng 1).
-    Cấp 90 là đồ cấp 85 đã reforge, không roll thêm: dùng bảng cấp 85."""
+    """Returns (ascending values, probabilities summing to 1) for ONE roll.
+    Level 90 is a reforged 85 item with no extra rolls: it uses the level 85 table."""
     table = ROLLS[REFORGE_LEVEL if level == REFORGED_LEVEL else level][TABLE_OF[rarity]][kind(stat)]
     if isinstance(table, tuple):
         table = dict.fromkeys(range(table[0], table[1] + 1), 1)
@@ -89,13 +80,11 @@ def roll_table(stat, level, rarity='Epic'):
 
 
 def roll_range(stat, level, rarity='Epic'):
-    """(nhỏ nhất, lớn nhất) của một lần roll (theo roll_table)."""
     values, _ = roll_table(stat, level, rarity)
     return values[0], values[-1]
 
 
 def reforge_bonus(stat, rolls):
-    """Giá trị reforge cộng thêm cho chỉ số phụ có `rolls` lần roll (1..6)."""
     rolls = min(max(rolls, 1), MAX_ROLLS)
     if stat in FLAT:
         return REFORGE_PER_ROLL[stat] * rolls
@@ -103,7 +92,6 @@ def reforge_bonus(stat, rolls):
 
 
 def value_range(stat, rolls, level, rarity='Epic'):
-    """(nhỏ nhất, lớn nhất) của chỉ số phụ có `rolls` lần roll. Cấp 90: các lần roll của cấp 85 cộng phần reforge."""
     lo, hi = roll_range(stat, level, rarity)
     add = reforge_bonus(stat, rolls) if level == REFORGED_LEVEL else 0
     return rolls * lo + add, rolls * hi + add
@@ -111,7 +99,7 @@ def value_range(stat, rolls, level, rarity='Epic'):
 
 @functools.lru_cache(maxsize=None)
 def sum_table(stat, rolls, level, rarity='Epic'):
-    """Khả năng của tổng `rolls` lần roll: (tổng nhỏ nhất, tuple khả năng của từng tổng từ đó trở lên)."""
+    """Returns (minimum total, probabilities of each total from there up)."""
     values, probs = roll_table(stat, level, rarity)
     one = np.zeros(values[-1] - values[0] + 1)
     one[np.array(values) - values[0]] = probs
@@ -122,28 +110,27 @@ def sum_table(stat, rolls, level, rarity='Epic'):
 
 
 def likelihood(stat, value, rolls, level, rarity='Epic'):
-    """Khả năng chỉ số phụ có `rolls` lần roll ra đúng `value` (cấp 90: `value` đã gồm phần reforge)."""
+    """At level 90 `value` already includes the reforge bonus."""
     low, dist = sum_table(stat, rolls, level, rarity)
     i = value - low - (reforge_bonus(stat, rolls) if level == REFORGED_LEVEL else 0)
     return dist[i] if 0 <= i < len(dist) else 0.0
 
 
 def main_value(main, level, enhance):
-    """Giá trị thật của chỉ số chính `main` ở cấp `level`, +`enhance` (đồ cấp 90 luôn ở +15)."""
     if level == REFORGED_LEVEL:
         return MAIN_AT_15[level][kind(main)]
     return MAIN_AT_15[level][kind(main)] // 5 * MAIN_GROWTH[enhance]
 
 
 def main_shown(main, level, enhance):
-    """Chỉ số chính như game hiện: chỉ số % làm tròn, Speed và chỉ số cố định bỏ phần lẻ (Speed 8 ở +6 = 17.6, hiện 17)."""
+    """As the game shows it: % stats rounded, Speed and flat stats truncated (Speed 8 at +6 = 17.6, shown 17)."""
     value = round(main_value(main, level, enhance), 6)
     return math.floor(value + 0.5) if main in PERCENT else math.floor(value)
 
 
 def game_score(main, subs, level, enhance):
-    """Equipment Score như trong game: phần nguyên của tổng chỉ số phụ × SUB_WEIGHTS cộng chỉ số chính (giá trị thật,
-    main_value) × MAIN_WEIGHTS. `main` None: chỉ tính chỉ số phụ."""
+    """Integer part of substats x SUB_WEIGHTS plus the real (unrounded) main value x MAIN_WEIGHTS.
+    main None: substats only."""
     total = sum(SUB_WEIGHTS[stat] * value for stat, value in subs)
     if main:
         total += MAIN_WEIGHTS[main] * main_value(main, level, enhance)
@@ -151,7 +138,7 @@ def game_score(main, subs, level, enhance):
 
 
 def fribbels_score(subs):
-    """Gear score của Fribbels Optimizer: chỉ số phụ × FRIBBELS, làm tròn nửa lên; chỉ số chính không tính."""
+    """Rounded half up; the main stat is not counted."""
     return math.floor(sum(FRIBBELS[stat] * value for stat, value in subs) + 0.5)
 
 
@@ -160,23 +147,18 @@ def rolls_done(enhance):
 
 
 def expected_subs(rarity, enhance):
-    """Số chỉ số phụ của trang bị độ hiếm `rarity` ở +`enhance`. Chỉ số phụ còn thiếu đến ở các lần roll CUỐI: Heroic thêm
-    cái thứ 4 ở +12; Rare thêm cái thứ 3 ở +9 và thứ 4 ở +12; Good thêm ở +6, +9, +12; Normal ở +3, +6, +9, +12 (Fribbels
-    reforge.js getItemReforgedStats, itemSimulator.js). Các lần roll trước đó nâng chỉ số phụ đã có."""
+    """Missing substats arrive on the LAST rolls: Heroic gets the 4th at +12; Rare 3rd at +9, 4th at +12; Good at
+    +6, +9, +12; Normal at +3, +6, +9, +12 (Fribbels reforge.js, itemSimulator.js)."""
     return max(START_SUBS[rarity], min(MAX_SUBS, rolls_done(enhance)))
 
 
 def upgrades_done(rarity, enhance):
-    """Số lần roll đã dùng để nâng chỉ số phụ có sẵn (không tính các lần thêm chỉ số mới)."""
     return rolls_done(enhance) - (expected_subs(rarity, enhance) - START_SUBS[rarity])
 
 
 def infer_rolls(subs, rarity, enhance, level):
-    """Số lần roll của từng chỉ số phụ (1 = mới xuất hiện, chưa được nâng) và cờ `odd`.
-    Mỗi chỉ số có n lần roll (1..6) khi giá trị nằm trong value_range (nhỏ nhất, lớn nhất của bảng roll); tổng số lần nâng
-    (n - 1) phải bằng upgrades_done. Trong các cách chọn hợp lệ lấy cách làm các giá trị đã nhập dễ xảy ra nhất (tích khả
-    năng của từng chỉ số theo bảng ROLLS). Không có cách hợp lệ: lấy cách ít sai nhất và odd = True (giá trị không khớp
-    với trang bị cấp `level`, độ hiếm `rarity` ở +`enhance`). Trả về (danh sách số lần roll, odd)."""
+    """Returns (roll counts, odd); 1 = appeared, never upgraded. Picks the most likely split whose upgrades
+    (n - 1) sum to upgrades_done; if none is valid, the least wrong one with odd = True."""
     if not subs:
         return [], False
     total = upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)
@@ -203,20 +185,18 @@ def infer_rolls(subs, rarity, enhance, level):
 
 
 def misfits(subs, rarity, enhance, level):
-    """Vị trí (trong `subs`) của các chỉ số phụ có giá trị không khớp với số lần roll nào có thể có (1 tới 1 + số lần
-    nâng). Rỗng mà infer_rolls vẫn báo odd: từng giá trị đều có thể có, nhưng cả bộ không khớp với mức cường hoá."""
+    """Returns indices in `subs`. Empty while infer_rolls still says odd: each value is possible but the set does
+    not fit the enhancement."""
     most = 1 + upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)
     return [i for i, (stat, value) in enumerate(subs)
             if not any(lo <= value <= hi for lo, hi in (value_range(stat, n, level, rarity) for n in range(1, most + 1)))]
 
 
 def reforge(subs, rolls):
-    """Chỉ số phụ sau khi reforge (cấp 85 +15 -> cấp 90)."""
     return [(stat, value + reforge_bonus(stat, n)) for (stat, value), n in zip(subs, rolls)]
 
 
 def final_score(main, subs, rolls, level, enhance):
-    """Điểm khi đã xong: đồ cấp 85 ở +15 tính sau reforge (chỉ số phụ cộng phần reforge, chỉ số chính thành của cấp 90)."""
     if level == REFORGE_LEVEL and enhance >= MAX_ENHANCE:
         return game_score(main, reforge(subs, rolls), REFORGED_LEVEL, MAX_ENHANCE)
     return game_score(main, subs, level, enhance)
@@ -238,12 +218,8 @@ def _roll_arrays(stat, level, rarity):
 
 
 def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
-    """Giả lập `trials` lần cường hoá từ +`enhance` tới +15, chưa tính reforge. Trả về 3 mảng (trials × 4): chỉ số (vị trí
-    trong STATS, -1 = chưa có), giá trị, số lần roll.
-    Lần roll thứ r (ở +3r): trang bị có ít hơn min(r, 4) chỉ số phụ thì thêm một chỉ số mới (ngẫu nhiên trong các chỉ số khác
-    chỉ số chính và chưa có; bản % và bản cố định của cùng một chỉ số là hai chỉ số khác nhau), không thì nâng một chỉ số phụ
-    đang có, khả năng như nhau. Vậy chỉ số còn thiếu đến ở các lần roll cuối (expected_subs). Giá trị mỗi lần roll rút theo
-    khả năng trong ROLLS (rng.choice). rolls: số lần roll của từng chỉ số phụ nếu đã có (infer_rolls), để khỏi tính lại."""
+    """No reforge applied. Returns 3 (trials x 4) arrays: stat (index in STATS, -1 = none), value, roll count.
+    rolls: from infer_rolls, to avoid recomputing."""
     if rolls is None:
         rolls, _ = infer_rolls(subs, rarity, enhance, level)
     rng = np.random.default_rng(seed)
@@ -281,8 +257,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
 
 
 def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
-    """Equipment Score ở +15 của `trials` lần cường hoá giả lập từ +`enhance` (roll_out; đồ cấp 85: tính cả reforge, chỉ số
-    chính của cấp 90). Trả về mảng điểm đã sắp xếp. Đã ở +15 (hoặc cấp 90) thì chỉ có một giá trị. rolls: như roll_out."""
+    """Returns a sorted score array; level 85 items include reforge and the level 90 main stat."""
     if rolls is None:
         rolls, _ = infer_rolls(subs, rarity, enhance, level)
     if level == REFORGED_LEVEL or enhance >= MAX_ENHANCE:
@@ -299,18 +274,16 @@ def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
 
 
 def percentile(scores, q):
-    """Điểm ở phân vị q (0..100) của kết quả giả lập, làm tròn."""
     return int(round(float(np.percentile(scores, q))))
 
 
 def chance(scores, target):
-    """Tỉ lệ lượt giả lập đạt ít nhất `target` điểm (scores đã sắp xếp): (n - k) / n, nên đúng 1000 trên 5000 là 0.2."""
+    """Computed as (n - k) / n so exactly 1000 of 5000 is 0.2."""
     n = len(scores)
     return (n - int(np.searchsorted(scores, target, side='left'))) / n
 
 
 def advise(shown):
-    """KEEP (nên cường hoá tiếp) / MAYBE (tuỳ bạn) / STOP (nên dừng) theo khả năng đạt điểm mục tiêu, tính bằng số phần trăm
-    nguyên ĐANG HIỆN trên cửa sổ (0..100, làm tròn như numfmt.percent): cửa sổ hiện '20%' thì không bao giờ là STOP,
-    hiện '50%' thì là KEEP, khớp với ghi chú dưới lời khuyên."""
+    """Uses the integer percent SHOWN on screen (0..100, rounded as numfmt.percent) so advice matches the note:
+    '20%' is never STOP, '50%' is KEEP."""
     return KEEP if shown >= KEEP_AT else MAYBE if shown >= MAYBE_AT else STOP

@@ -1,6 +1,3 @@
-"""Sau khi mua, chờ danh sách trở lại như trước (17/11, cửa sổ 1024px): vệt sáng trôi trên nền shop lướt qua khe giữa
-các icon -> tool so cả cột icon tưởng bị che, chờ hết 2s (16 lần / 333 refresh). Giờ chỉ so từng ô icon vật phẩm.
-Ảnh thật: before_buy_light_streak (lúc quyết định mua Friendship) / after_buy_light_streak (sau khi mua, có vệt sáng)."""
 import os
 import sys
 import threading
@@ -12,7 +9,7 @@ LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
 
 
 def make_bot(v, frames):
-    """frames(t giây kể từ lúc bắt đầu chờ) -> ảnh màn hình."""
+    """frames(seconds since the wait started) -> screen image."""
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v

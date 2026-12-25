@@ -1,4 +1,3 @@
-"""python tests/test_screens.py"""
 import os
 import sys
 import tempfile
@@ -51,7 +50,7 @@ def warm(gray):
 
 
 def number(text, peak=100):
-    """Chữ số vẽ tay, cao 13 px như chữ hạng, chân chữ ngang chân chữ của mẫu hạng (19 px)."""
+    """Digits are 13 px tall like the rank word, on the same baseline as the rank template (19 px)."""
     glyphs = []
     for char in text:
         points = np.int32(DIGITS[char]) * 8 + (12, 8)
@@ -83,12 +82,11 @@ class Case(unittest.TestCase):
         return self.reader.templates[name]
 
     def is_filled(self, img, x0, x1, y0, y1):
-        """Ô đo trên ảnh cao 540 px."""
+        """The box is measured on a 540 px tall image."""
         k = img.shape[0] / HEIGHT
         return (img[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k)] == mask.FILL).all()
 
     def paste_rank(self, img, text, side, x_gap=0):
-        """Đặt ảnh chữ hạng (cao 19 px) vào đầu bảng draft, xoá chữ hạng và tên đang có ở đó."""
         w = text.shape[1]
         left = HEADER_RANK_LEFT + x_gap if side == 'me' else HEADER_RANK_RIGHT - x_gap - w
         area = (78, 290) if side == 'me' else (482, 671)
@@ -145,7 +143,7 @@ NO_DRAFT = ('battle_start', 'battle_last', 'result_victory_opening', 'result_vic
 
 @unittest.skipUnless(os.path.isdir(CALIB), 'no draft-helper/calib')
 class RealWideDraft(Case):
-    """Một trận thật trên BlueStacks 2400x1080: game vẽ rộng 2368, còn 16 px viền mỗi bên."""
+    """A real BlueStacks 2400x1080 match: the game draws 2368 wide, leaving a 16 px border on each side."""
 
     def load(self, name):
         return cv2.imdecode(np.fromfile(os.path.join(CALIB, name + '_2400x1080.png'), np.uint8), cv2.IMREAD_COLOR)

@@ -1,15 +1,6 @@
-"""Cửa sổ game Epic Seven bản Steam (PC client), dùng chung cho Secret Shop, Auto Repeat Battle và Draft Helper.
-
-- Chụp màn hình ngầm bằng PrintWindow (cửa sổ game có thể bị che, không cần focus).
-- Click ngầm bằng PostMessage vào cửa sổ game (không chiếm chuột thật).
-- Mọi tọa độ tính trên khung chuẩn BASE_W x BASE_H (960x540, shared/base_frame.py) rồi quy đổi theo kích thước cửa sổ hiện tại.
-
-Mỗi tool tạo lớp con của GameWindow và đặt các thuộc tính lớp (BASE_W / BASE_H, MIN_SHARP_W, CLICK_HOLD,
-CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR) cùng hàm error(key) để giữ đúng cách chạy riêng của tool.
-Module này không gọi SetProcessDpiAwareness (tool tự gọi) và không cần i18n (lỗi tạo qua error(key)).
-Kèm theo: imread / imwrite / imwrite_jpg (đường dẫn tiếng Việt), keep_awake, is_elevated / process_elevated,
-needs_resize / auto_size, và phép thử dải báo mất kết nối của game (connection_band / connection_plain, CONN_*).
-"""
+"""Coordinates are on the BASE_W x BASE_H frame (960x540, shared/base_frame.py). Subclasses set BASE_W/H,
+MIN_SHARP_W, CLICK_HOLD, CLICK_MOVE_DELAY, CHECK_OFFSCREEN, NO_RECT_ERROR and error(key).
+No SetProcessDpiAwareness call here: each tool makes it."""
 from __future__ import annotations
 
 import ctypes
@@ -37,7 +28,7 @@ CONNECTION_TAP = (199, 269)
 
 
 def imread(path, flags=cv2.IMREAD_COLOR):
-    """cv2.imread không mở được đường dẫn có ký tự tiếng Việt -> đọc bằng numpy."""
+    """cv2.imread cannot open paths with Vietnamese letters, so read through numpy."""
     try:
         return cv2.imdecode(np.fromfile(path, dtype=np.uint8), flags)
     except (OSError, ValueError):
@@ -99,9 +90,7 @@ def cursor_on_window(hwnd):
 
 
 def keep_awake(on):
-    """Trong lúc chạy: không cho máy ngủ / tắt màn hình / khoá màn hình vì để lâu không dùng (máy ngủ thì game ngừng
-    vẽ, lần chạy hỏng). Chỉ áp dụng cho luồng gọi hàm; tắt lại khi chạy xong. Không chặn được khoá tay (Win+L).
-    (Khác hub_link.keep_awake(root) của cửa sổ chung.)"""
+    """Affects only the calling thread; cannot prevent a manual lock (Win+L)."""
     try:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 | 0x2 if on else 0))
     except Exception:
@@ -109,7 +98,6 @@ def keep_awake(on):
 
 
 def is_elevated():
-    """Tool (tiến trình này) chạy bằng quyền admin."""
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
@@ -155,14 +143,12 @@ _user32.PrintWindow.restype = wintypes.BOOL
 
 
 class DibSurface:
-    """Bitmap 32-bit BGRA (top-down) trong DC bộ nhớ dùng chung cho PrintWindow (GameWindow & WindowCapture)."""
-
     def __init__(self):
         self.dc = self.bmp = self.old = self.bits = self.view = None
         self.size = (0, 0)
 
     def grab_view(self, hwnd, w, h, flags=3):
-        """Chụp `hwnd` (cỡ w x h) vào DIBSection tái sử dụng -> view BGRA (h, w, 4), hoặc None nếu thất bại."""
+        """BGRA (h, w, 4) view into the reused DIBSection, or None on failure."""
         if self.size != (w, h) or not self.dc:
             self.release()
             dc = _gdi32.CreateCompatibleDC(None)
@@ -196,8 +182,7 @@ class DibSurface:
 
 
 def process_elevated(pid):
-    """True: tiến trình chạy bằng quyền admin (không mở được vì quyền cao hơn cũng tính là True);
-    False: quyền thường; None: không rõ."""
+    """True: runs as administrator (access denied counts too); False: normal rights; None: unknown."""
     handle = _kernel32.OpenProcess(0x1000, False, pid)
     if not handle:
         return True if ctypes.get_last_error() == 5 else None
@@ -217,21 +202,16 @@ def process_elevated(pid):
 
 
 def needs_resize(cw, ch, min_w=None):
-    """Vùng hiển thị game không đúng tỉ lệ 16:9 hoặc hẹp hơn min_w (mặc định MIN_SHARP_W): ảnh mờ, đọc kém."""
     return ch <= 0 or cw < (MIN_SHARP_W if min_w is None else min_w) or abs(cw / ch - 16 / 9) > 0.01
 
 
 def auto_size(cw, min_w=None):
-    """Cỡ 16:9 mà tool tự đổi cửa sổ game về khi needs_resize (không còn ô chọn Cỡ game, Đại ca 20/12): đủ rộng thì giữ
-    chiều rộng (làm tròn xuống bội 16) và sửa chiều cao cho đúng 16:9; hẹp hơn min_w (mặc định MIN_SHARP_W) thì cỡ 16:9
-    nhỏ nhất đọc được, min_w x min_w*9/16 (960 x 540). set_client_size(shrink=True) tự thu lại nếu màn hình không đủ chỗ."""
     least = MIN_SHARP_W if min_w is None else min_w
     w = max(cw - cw % 16, least)
     return w, w * 9 // 16
 
 
 def connection_band(img, base_w=BASE_W):
-    """Có dải xanh ngang màn hình của game (viền sáng trên / dưới + hàng xanh dương), ảnh khung chuẩn."""
     x = slice(20, base_w - 20)
 
     def edge(y):
@@ -241,17 +221,14 @@ def connection_band(img, base_w=BASE_W):
 
 
 def connection_plain(img, base_w=BASE_W):
-    """Nửa dưới dải trống (không có nút, không có chữ sáng)."""
     return bool(img[CONN_PLAIN_Y[0]:CONN_PLAIN_Y[1], 20:base_w - 20].max() < 115)
 
 
 def connection_error(img, base_w=BASE_W):
-    """Dải "There was a connection error..." với nửa dưới trống (cách Auto Repeat Battle nhận)."""
     return connection_band(img, base_w) and connection_plain(img, base_w)
 
 
 class GameWindow:
-    """Cửa sổ game bản Steam. Lớp con đặt các thuộc tính dưới đây và error(key) để giữ đúng cách chạy của tool."""
     TITLES = TITLES
     BASE_W, BASE_H = BASE_W, BASE_H
     MIN_SHARP_W = MIN_SHARP_W
@@ -272,7 +249,7 @@ class GameWindow:
         self._cap_lock = threading.Lock()
 
     def error(self, key):
-        """Ngoại lệ để raise cho khoá lỗi `key` (lớp con: BotError(t(key)) của tool)."""
+        """Returns (does not raise) the exception for error key `key`."""
         return RuntimeError(key)
 
     def find(self) -> bool:
@@ -301,7 +278,6 @@ class GameWindow:
         restore_no_focus(self.hwnd)
 
     def set_topmost(self, on):
-        """Ghim / bỏ ghim cửa sổ game lên trên mọi cửa sổ khác (không chiếm focus). Trả về True nếu được."""
         return set_topmost(self.hwnd, on, check=True)
 
     def is_topmost(self):
@@ -312,11 +288,10 @@ class GameWindow:
         return cw, ch
 
     def cursor_on_game(self):
-        """Vị trí chuột thật nếu nó đang nằm trên cửa sổ game (không bị cửa sổ khác che), ngược lại None."""
         return cursor_on_window(self.hwnd)
 
     def _post(self, msg, wparam, lparam):
-        """PostMessage vào cửa sổ game. Windows chặn (game chạy bằng quyền admin, tool thì không) -> báo rõ."""
+        """Windows blocks PostMessage when the game runs as administrator and the tool does not: say so."""
         try:
             win32gui.PostMessage(self.hwnd, msg, wparam, lparam)
         except pywintypes.error as e:
@@ -325,9 +300,8 @@ class GameWindow:
             raise
 
     def set_client_size(self, w, h, shrink=False):
-        """Đổi vùng hiển thị (client) của cửa sổ game thành w x h: giữ vị trí nếu được, không chiếm focus,
-        không để tràn ra ngoài màn hình. `shrink`: màn hình không đủ chỗ thì dùng kích thước 16:9 lớn nhất vừa màn
-        hình (nếu vẫn rộng ít nhất MIN_SHARP_W). Trả về None nếu được, hoặc khoá chữ lỗi (i18n)."""
+        """Returns None on success, else an i18n error key. `shrink`: if the screen is too small, use the largest
+        16:9 size that fits, as long as it is at least MIN_SHARP_W wide."""
         if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
             self.restore_no_focus()
         if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
@@ -351,7 +325,6 @@ class GameWindow:
         return None if (cw, ch) == (w, h) else 'size_fail_other'
 
     def _content_rect(self):
-        """Vùng hiển thị game (16:9) bên trong client, phòng khi có viền đen."""
         _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
         if cw <= 0 or ch <= 0:
             return None
@@ -365,7 +338,7 @@ class GameWindow:
         return 0, 0, cw, ch, cw, ch
 
     def offscreen(self) -> bool:
-        """Một phần vùng game nằm ngoài mọi màn hình (phần đó chụp ra toàn màu đen)."""
+        """Part of the game area is outside every monitor; that part captures as black."""
         _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
         if cw <= 0 or ch <= 0:
             return False
@@ -401,17 +374,16 @@ class GameWindow:
             pass
 
     def _print_window_view(self, cw, ch):
-        """View BGRA cw x ch trỏ vào DIB nội bộ (chỉ dùng bên trong _cap_lock); None nếu PrintWindow thất bại."""
+        """Returns a view into the internal DIB: use only inside _cap_lock. None if PrintWindow fails."""
         return self._get_surface().grab_view(self.hwnd, cw, ch, 3)
 
     def _print_window(self, cw, ch):
-        """Ảnh BGRA cw x ch của vùng client (PrintWindow, bản sao an toàn), hoặc None nếu Windows không chụp được."""
         with self._lock_cap():
             view = self._print_window_view(cw, ch)
             return None if view is None else view.copy()
 
     def capture(self):
-        """Ảnh BGR đã chuẩn hóa về BASE_W x BASE_H, hoặc None nếu không chụp được."""
+        """BGR, normalised to BASE_W x BASE_H; None if capture fails."""
         t0 = time.perf_counter()
         if not self.alive() or self.minimized() or (self.CHECK_OFFSCREEN and self.offscreen()):
             return None
@@ -442,7 +414,7 @@ class GameWindow:
         return out
 
     def capture_client(self):
-        """Ảnh BGR đúng kích thước client (không có thanh tiêu đề, không đổi cỡ); None nếu không chụp được."""
+        """BGR at client size (no title bar, not resized); None if capture fails."""
         if not self.alive() or win32gui.IsIconic(self.hwnd):
             return None
         _, _, w, h = win32gui.GetClientRect(self.hwnd)
@@ -464,7 +436,6 @@ class GameWindow:
         return rect[2] if rect else 0
 
     def to_base(self, sx, sy):
-        """Tọa độ màn hình -> tọa độ trên khung chuẩn (None nếu nằm ngoài vùng game)."""
         rect = self._content_rect()
         if rect is None:
             return None
@@ -481,7 +452,6 @@ class GameWindow:
         return int(ox + bx * w / self.BASE_W), int(oy + by * h / self.BASE_H)
 
     def click(self, bx, by, hold=None):
-        """Click ngầm tại (bx, by) trên khung chuẩn; giữ chuột `hold` giây (mặc định CLICK_HOLD)."""
         if hold is None:
             hold = self.CLICK_HOLD
         x, y = self._to_client(bx, by)
@@ -495,7 +465,7 @@ class GameWindow:
         self._post(win32con.WM_LBUTTONUP, 0, lp)
 
     def wheel(self, bx, by, notches: int):
-        """notches > 0: cuộn lên, < 0: cuộn xuống."""
+        """notches > 0 scrolls up, < 0 scrolls down."""
         x, y = self._to_client(bx, by)
         sx, sy = win32gui.ClientToScreen(self.hwnd, (x, y))
         self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x, y))
@@ -505,7 +475,7 @@ class GameWindow:
             time.sleep(self.WHEEL_INTERVAL)
 
     def drag(self, bx, by0, by1, steps=15):
-        """Kéo dọc (dự phòng khi cuộn bằng con lăn không có tác dụng)."""
+        """Vertical drag: fallback when wheel scrolling has no effect."""
         x, y0 = self._to_client(bx, by0)
         _, y1 = self._to_client(bx, by1)
         self._post(win32con.WM_MOUSEMOVE, 0, win32api.MAKELONG(x, y0))

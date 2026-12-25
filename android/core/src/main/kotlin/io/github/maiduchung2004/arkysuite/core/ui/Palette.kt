@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 object Palette {
     data class Base(
         val bg: Int, val card: Int, val fg: Int, val muted: Int,
-        val primary: Int, val warn: Int, val ok: Int, val err: Int, val border: Int,
+        val primary: Int, val warn: Int, val ok: Int, val err: Int, val border: Int, val field: Int,
     )
 
     data class Tones(

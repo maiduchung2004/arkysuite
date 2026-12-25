@@ -1,6 +1,3 @@
-"""Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
-chọn (cùng cách làm với tool Secret Shop)."""
-
 import os
 import sys
 
@@ -39,7 +36,6 @@ STRINGS = {
         'en': 'The screen changed before clicking {what}.',
         'vi': 'Màn hình đã đổi trước khi bấm {what}.'},
     'what_leif': {'en': 'the Leif option', 'vi': 'ô Leif'},
-    'what_clear': {'en': 'the CLEAR screen', 'vi': 'màn CLEAR'},
     'done_no_energy_limit': {
         'en': 'Out of Energy (used {used} Leif).',
         'vi': 'Hết Energy (đã dùng {used} Leif).'},
@@ -144,7 +140,6 @@ STRINGS = {
     'err_connection': {
         'en': 'The game could not reconnect for over {secs} s: stopped.',
         'vi': 'Game không kết nối lại được sau {secs} giây: dừng.'},
-    'what_reconnect': {'en': 'the connection error message', 'vi': 'thông báo mất kết nối'},
     'log_diag_saved': {
         'en': 'Saved the last {n} screenshots before the error (about 15 s) to {folder}',
         'vi': 'Đã lưu {n} ảnh màn hình ngay trước lỗi (khoảng 15 giây) vào {folder}'},
@@ -311,18 +306,21 @@ STRINGS = {
     'tip_tr_resume': {'en': 'Resume', 'vi': 'Chạy tiếp'},
     'tip_to_light': {'en': 'Switch to the light theme', 'vi': 'Chuyển sang nền sáng'},
     'tip_to_dark': {'en': 'Switch to the dark theme', 'vi': 'Chuyển sang nền tối'},
-    'title_tap_help': {'en': 'Random tap delay / offset', 'vi': 'Nhịp / vị trí bấm ngẫu nhiên'},
-    'msg_tap_help': {
-        'en': '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '
+    'msg_options_help': {
+        'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
+              'a pause button and the Stop button. It opens again when the run ends.\n\n'
+              '• Random tap delay: before each click the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s '
               '(off: no wait, always holds 0.12 s). A battle takes about one second longer.\n\n'
               '• Random tap offset: each click lands at a random spot inside the button (up to ±40 px across, ±10 px '
               'up/down on a 960-px-wide screen) instead of always the same pixel.\n\n'
-              'Both make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
-        'vi': '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
+              'The two random options make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
+        'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
+              'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây '
               '(khi tắt: không nghỉ, luôn giữ 0.12 giây). Mỗi trận chậm hơn khoảng 1 giây.\n\n'
               '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút (lệch tối đa ±40 điểm '
               'ảnh ngang, ±10 dọc trên màn rộng 960) thay vì luôn đúng một điểm.\n\n'
-              'Cả hai giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
+              'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'msg_modes_help': {
         'en': '• Repeat stage: plays the same stage again until the number of battles is reached.\n\n'
               '• Story: skips Story dialogues and plays through the stages until the number of stages is reached.\n\n'

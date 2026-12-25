@@ -1,16 +1,12 @@
-"""Theo dõi draft World Arena từ cửa sổ game và lưu từng trận vào logs/drafts/. Giao diện (app.py) chạy phần này ở nền.
-
-    python watch.py                     # không cần giao diện: in diễn biến và gợi ý ra console, Ctrl+C để dừng
-    python watch.py --video tran.mp4    # chạy thử trên một video quay toàn màn hình game
-
-Mỗi trận là một thư mục: draft.json (pre-ban, 10 pick theo thứ tự, ban sau draft) và ảnh chụp tại mỗi thay đổi.
-Chỉ lưu ảnh khi đang ở màn draft.
-"""
+"""python watch.py                  # no UI: print events and suggestions, Ctrl+C to stop
+python watch.py --video match.mp4   # dry run on a full-screen game recording"""
 import argparse
 import ctypes
 import datetime
+import glob
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -22,12 +18,14 @@ import advisor
 import art
 import doubts
 import mask
+import run_records
 import screens
 import stove
 import vision
 from doubts import DRAFT_DIR_RE
 from i18n import t
-from tracker import Tracker
+from run_log import RunLog
+from tracker import SIDES, Tracker
 
 OUT = os.path.join(stove.DATA, 'logs', 'drafts')
 LOOKS = os.path.join(stove.DATA, 'data', 'doubt_looks.json')
@@ -38,6 +36,12 @@ MAX_SHOT_H = 1080
 SHOT_QUALITY = 88
 STAGE_TEXT = {'my_turn': 'your turn', 'opp_turn': "opponent's turn", 'ban': 'final ban', 'ready': 'formation'}
 SIDE_TEXT = {'me': 'YOU', 'opp': 'OPP'}
+KEEP_LOGS = 20
+SHORT_RUN = 30
+END_LINE = re.compile(r'end: result=(\w+) code=(\S+) after=(\d+)s')
+NEAR_LABEL = 0.60     # best of 462 game pictures without a draft: 0.53
+SCREEN_READS = 2
+SLOW_PICTURE = 2.0
 
 
 def _folder_size(path):
@@ -52,8 +56,7 @@ def _folder_size(path):
 
 
 def prune_drafts(out=OUT, keep=KEEP_DRAFTS, max_bytes=MAX_DRAFTS_BYTES, active=None):
-    """Dọn các thư mục trận draft cũ quá số lượng `keep` hoặc tổng dung lượng `max_bytes`.
-    Luôn chừa lại thư mục `active` (trận đang ghi) và không đụng thư mục / file lạ."""
+    """Always keeps the `active` folder (match being recorded) and never touches unknown folders or files."""
     if not os.path.isdir(out):
         return
     active_abs = os.path.abspath(active) if active else None
@@ -90,19 +93,136 @@ def write_draft(d, names):
     return result
 
 
+def logged_runs(logs):
+    """Runs of run_records, newest first, with the result from their last line. An older file without that line: the
+    tool died, so it counts as failed."""
+    runs = []
+    for path in sorted(glob.glob(os.path.join(logs, 'run_*.log')), reverse=True):
+        name = run_records.LOG_NAME.fullmatch(os.path.basename(path))
+        if not name:
+            continue
+        try:
+            started = datetime.datetime.strptime(name.group(1), run_records.ID_FORMAT)
+            with open(path, 'rb') as f:
+                f.seek(max(0, os.path.getsize(path) - 1000))
+                end = END_LINE.search(f.read().decode('utf-8', errors='replace'))
+        except (OSError, ValueError):
+            continue
+        result, code, seconds = end.groups() if end else (None, 'no end line', None)
+        runs.append(run_records.Run(started, path, code, result == 'failed' or (end is None and bool(runs)), end and int(seconds)))
+    return runs
+
+
+def runs_to_report(logs):
+    """Every visit to another tool ends a run, so short ones would push out the runs that show something."""
+    return [run for n, run in enumerate(logged_runs(logs)) if n == 0 or run.failed or run.seconds >= SHORT_RUN]
+
+
+def prune_logs(logs):
+    runs = logged_runs(logs)
+    for failed in (True, False):
+        for run in [run for run in runs if run.failed is failed][KEEP_LOGS:]:
+            try:
+                os.remove(run.log)
+            except OSError:
+                pass
+
+
+class WatchLog(RunLog):
+    """The log file of one start of the watcher; this tool has no Log tab. A line that comes after the end line is dropped.
+    A function given to `trace` may return None: nothing to say."""
+
+    def __init__(self, logs):
+        self.logs, self.logfile, self.running, self.failure = logs, '', False, None
+        self._lock = threading.Lock()
+
+    def begin(self, version, game, language, settings):
+        at = datetime.datetime.now()
+        while os.path.exists(path := os.path.join(self.logs, f'run_{at:{run_records.ID_FORMAT}}.log')):
+            at += datetime.timedelta(seconds=1)
+        self.logfile = path
+        run_records.start_log(path, version, 'Draft Helper', game, language, settings)
+        self.running = True
+        prune_logs(self.logs)
+
+    def on_log(self, line, level):
+        pass
+
+    def _write_log(self, text, level='INFO', now=None):
+        if text is None:
+            return
+        if str(text).startswith('trace failed'):
+            if text == self.failure:
+                return
+            self.failure = text
+        with self._lock:
+            if self.running:
+                super()._write_log(text, level, now)
+
+    def trace_end(self, *args, **totals):
+        super().trace_end(*args, **totals)
+        with self._lock:
+            self.running = False
+
+
+def card_text(cell):
+    """guess:score:gap:gain, with a ? when that was not enough to name the hero."""
+    return f"{'' if cell['hero'] else '?'}{cell['guess']}:{cell['score']:.2f}:{cell['gap']:.2f}:{cell['gain']:.2f}"
+
+
+def board_text(reading):
+    parts = [(side, reading[side]) for side in SIDES] + [('prebans', reading['prebans'] or ())]
+    return ' | '.join(' '.join([name, *map(card_text, cells)]) for name, cells in parts if cells)
+
+
+class ScreenLog:
+    """A screen counts from its second read in a row: a score on the limit must not fill the log."""
+
+    def __init__(self):
+        self.name, self.since, self.first, self.count = None, None, None, 0
+        self.other_reads, self.best, self.near = 0, 0.0, False
+
+    def feed(self, t, name, score):
+        """Returns the line to write or None. score: of the turn label."""
+        if name == self.name:
+            self.other_reads, self.count = self.other_reads + self.count, 0
+            self.best = max(self.best, score)
+            if name == 'unknown' and score >= NEAR_LABEL and not self.near:
+                self.near = True
+                return f'turn label not accepted: score={score:.2f} limit={vision.LABEL_MIN}'
+            return None
+        if self.count == 0 or name != self.first[0]:
+            self.other_reads, self.count, self.first = self.other_reads + self.count, 0, (name, t)
+        self.count += 1
+        if self.count < SCREEN_READS:
+            return None
+        line = f'screen {name} label={score:.2f}'
+        if self.name:
+            line += f' after {(self.first[1] - self.since) * 1000:.0f} ms of {self.name}'
+            if self.name == 'unknown':
+                line += f' best_label={self.best:.2f}'
+            if self.other_reads:
+                line += f' other_reads={self.other_reads}'
+        self.name, self.since, self.count = name, self.first[1], 0
+        self.other_reads, self.best, self.near = 0, score, False
+        return line
+
+
 class Recorder:
-    """Nhận từng khung hình; báo diễn biến qua `log` và lưu trận.
+    """`lock` keeps the UI's reads / edits of tracker.draft from interleaving with a read. clock(): now in the
+    time base of `feed`; a game image is timed before capture because BlueStacks ADB capture is slow.
+    log: events for the console; trace: WatchLog.trace, lines for the run log."""
 
-    `lock` giữ cho giao diện đọc / sửa trận (tracker.draft) không chen vào giữa một lần đọc. clock(): bây giờ theo gốc thời gian của
-    `feed`; với game thì thời điểm của ảnh là trước lúc chụp, vì chụp BlueStacks qua ADB tốn thời gian.
-    """
-
-    def __init__(self, out=OUT, log=print, adviser=None, looks=LOOKS, version='', ask_pictures=True, kept=None):
+    def __init__(self, out=OUT, log=print, adviser=None, looks=LOOKS, version='', ask_pictures=True, kept=None,
+                 trace=lambda text: None):
         self.vision, self.tracker, self.adviser = vision.DraftVision(), Tracker(), adviser
         self.reader, self.before = screens.ScreenReader(), screens.LobbyWatch()
         self.doubts = doubts.Collector(mask.Masker(self.vision, self.reader), looks, version, ask_pictures)
         self.board_seen, self.quiet_reads, self.read_at = False, 0, None
-        self.out, self.log, self.kept = out, log, kept
+        self.out, self.log, self.kept, self.trace = out, log, kept, trace
+        self.screen_log, self.facts, self.last_reading = ScreenLog(), None, None
+        self.reads = self.drafts = 0
+        self.slowest = 0.0
         self.lock = threading.RLock()
         self.clock = time.monotonic
         self.frames = 0
@@ -112,16 +232,20 @@ class Recorder:
         return self.vision.names.get(code, code) if code else '?'
 
     def feed(self, t, img):
-        """Trả về True nếu cần đọc nhanh: đang trong một trận draft hoặc trận sắp draft. Đọc ảnh (15-20 ms) nằm ngoài `lock`: giao diện
-        không phải chờ. Các màn trước trận (screens) không bao giờ được đưa vào Tracker."""
+        """Image reading (15-20 ms) stays outside `lock` so the UI never waits.
+        Pre-match screens (screens) must never be fed to Tracker."""
         with self.lock:
             known = self.tracker.known and {s: list(cards) for s, cards in self.tracker.known.items()}
             drafting = self.tracker.draft is not None
+        began = time.perf_counter()
         glance = self.vision.glance(img) if img is not None else None
         seen = self.reader.read(*glance[:2]) if glance else screens.NOTHING
         if drafting and seen['screen'] == 'empty_board':
             seen = {**seen, 'screen': None}
         reading = self.vision.read(img, known, glance) if glance and not seen['screen'] else None
+        if glance:
+            self.reads, self.slowest = self.reads + 1, max(self.slowest, time.perf_counter() - began)
+            self.trace(lambda: self.screen_log.feed(t, seen['screen'] or glance[1] or 'unknown', glance[2]))
         with self.lock:
             self.before.feed(t, seen)
             self._note_read(t, glance, reading is not None or seen['screen'] is not None)
@@ -135,18 +259,25 @@ class Recorder:
                     self.doubts.start(data)
                     self.before.started(data)
                     self.frames = 0
+                    self.drafts += 1
                     saved = False
                     prune_drafts(self.out, active=data.folder)
                     self.log('--- new draft ---')
+                    self.trace(lambda: f'draft start no={self.drafts} limits: hero score={vision.HERO_MIN} gap={vision.HERO_GAP} '
+                               f'gain={vision.CARD_GAIN_LOCKED}, preban score={vision.PREBAN_MIN} gap={vision.PREBAN_GAP} '
+                               f'gain={vision.PREBAN_GAIN_MIN}')
                 else:
                     if not saved:
                         self._save(img, kind, reading)
                         saved = True
                     self._print(kind, data)
+                    self.trace(lambda: self._event_line(kind, data, reading))
+            self.last_reading = reading or self.last_reading
             if self.doubts.feed(t, reading, img, glance and glance[0], seen['rank']):
                 self._save(img, 'final', reading)
             if self.tracker.draft:
                 self.before.follow(self.tracker.draft)
+            self.trace(self._facts_line)
             if self.adviser and self.tracker.draft:
                 self._advise(self.tracker.draft)
             return self.tracker.draft is not None or (self.lobby is not None and glance is not None)
@@ -156,12 +287,12 @@ class Recorder:
         return self.before.lobby
 
     def _note_read(self, t, glance, board):
-        """board_seen: lần đọc vừa rồi có thấy bàn draft hay màn trước trận. quiet_reads: số lần đọc liền nhau tới read_at không thấy."""
+        """board_seen: the last read saw a draft board or pre-match screen.
+        quiet_reads: consecutive reads up to read_at that saw none."""
         self.read_at, self.board_seen = t, board
         self.quiet_reads = 0 if board or glance is None else self.quiet_reads + 1
 
     def _advise(self, d):
-        """In gợi ý khi nội dung đổi; chỉ cho lượt của mình và lúc ban."""
         if d.stage in ('my_turn', 'ban'):
             v = advisor.view(self.adviser, d)
             if v['kind'] in ('pick', 'ban') and v != self._shown:
@@ -190,9 +321,39 @@ class Recorder:
             side, hero = data
             self.log(f'  {SIDE_TEXT[side]} hero banned: {self.name(hero)}')
 
+    def _event_line(self, kind, data, reading):
+        if kind == 'stage':
+            return f'board {data} {board_text(reading)}'
+        d = self.tracker.draft
+        side, i, hero = data if kind == 'pick' else (data[0], d.banned[data[0]], data[1])
+        cell = reading[side][i]
+        return (f"{kind} {side} card={i + 1} no={d.pick_no(side, i) or '?'} {hero} {self.name(hero)} "
+                f"score={cell['score']:.2f} gap={cell['gap']:.2f} gain={cell['gain']:.2f}")
+
+    def _facts_line(self):
+        d = self.tracker.draft
+        board = d or self.lobby
+        if board is None:
+            self.facts = None
+            return None
+        how = 'label' if d is None else 'hand' if d.fixed.get('first_pick') else 'turns' if d._first_confirmed or d._first else 'label'
+        facts = board.first_pick, how if board.first_pick else None, board.rank
+        if facts == self.facts or not any(facts):
+            return None
+        self.facts = facts
+        return 'first_pick={} from={} opp_rank={}'.format(*facts)
+
+    def _end_line(self, d, result, count):
+        cells = lambda side: ','.join(self.name(hero) for hero in result['prebans'][side])
+        line = (f"draft end complete={'yes' if result['complete'] else 'no'} after={d.last - d.start:.0f}s first_pick={d.first_pick} "
+                f"prebans me={cells('me')} opp={cells('opp')} unsure_pictures={count}")
+        return line if result['complete'] or not self.last_reading else f'{line} | last board {board_text(self.last_reading)}'
+
     def finish(self, d):
         result = write_draft(d, self.vision.names)
         count = self.doubts.finish(d)
+        self.trace(lambda: self._end_line(d, result, count))
+        self.last_reading = self.facts = None
         pb = result['prebans']
         self.log(f"pre-bans  YOU: {', '.join(map(self.name, pb['me']))} | OPP: {', '.join(map(self.name, pb['opp']))}")
         self.log(f"--- draft {'complete' if result['complete'] else 'INCOMPLETE'}: {d.folder} ---")
@@ -208,21 +369,29 @@ class Recorder:
 
 
 def status_text(code, value):
-    """Chữ của một tình trạng (mã như watch_game, thêm 'loading', 'error', 'video', 'ended'): value là cỡ cửa sổ (rộng, cao),
-    lỗi, hoặc tên video."""
+    """code: as in watch_game plus 'loading', 'error', 'video', 'ended'.
+    value: window size (w, h), the error, or the video name."""
     if code in ('video', 'ended'):
         return value
     w, h = value if isinstance(value, tuple) else (None, None)
     return t('watch_' + code, w=w, h=h, error=value)
 
 
-def watch_game(rec, status=None, stop=None, source='steam'):
-    """Chạy tới khi `stop` (threading.Event) bật. status(mã, cỡ cửa sổ game hoặc None) được gọi mỗi khi tình trạng cửa sổ
-    game đổi."""
+def window_facts(game):
+    """What the capture source knows about itself; not every source has every field."""
+    facts = {'problem': getattr(game, 'problem', None), 'windows': getattr(game, 'count', None)}
+    if getattr(game, 'hwnd', 0) and game.alive():
+        facts.update(minimized=game.minimized(), offscreen=game.offscreen(), client='{}x{}'.format(*game.client_size()))
+    return ''.join(f' {name}={value}' for name, value in facts.items() if value is not None)
+
+
+def watch_game(rec, status=None, stop=None, source='steam', trace=lambda text: None):
+    """status(code, game window size or None) is called on every window state change. trace: WatchLog.trace."""
     import gamewin
     status, stop = status or (lambda code, value: rec.log(status_text(code, value))), stop or threading.Event()
     game = gamewin.open_source(source)
-    last = None
+    last = traced = None
+    since, slowest = time.monotonic(), 0.0
     try:
         while not stop.is_set():
             found = game.alive() or game.find()
@@ -230,6 +399,10 @@ def watch_game(rec, status=None, stop=None, source='steam'):
             img = game.capture() if found else None
             if stop.is_set():
                 break
+            took = time.monotonic() - taken
+            if took > max(SLOW_PICTURE, 1.5 * slowest):
+                slowest = took
+                trace(f'picture took {took:.1f} s')
             if img is None and game.waiting():
                 now = game.waiting(), None
             elif not game.alive():
@@ -243,13 +416,19 @@ def watch_game(rec, status=None, stop=None, source='steam'):
             if now != last:
                 status(*now)
                 last = now
+            state = *now, getattr(game, 'problem', None)
+            if state != traced:
+                before = f' after {taken - since:.0f}s {traced[0]}' if traced else ''
+                size = ' {}x{}'.format(*now[1]) if now[1] else ''
+                trace(lambda: f'source {source}: {now[0]}{size}{before}{window_facts(game)}')
+                since, traced = taken, state
             stop.wait(ACTIVE if rec.feed(taken, img) else IDLE)
     finally:
         game.close()
 
 
 def watch_video(rec, path, stop=None, speed=None):
-    """speed: số lần nhanh hơn thời gian thật; None = nhanh hết mức."""
+    """speed: playback multiplier over real time; None = as fast as possible."""
     stop, cap = stop or threading.Event(), cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS)
     step, n, start = max(1, round(fps * ACTIVE)), 0, time.monotonic()

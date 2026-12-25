@@ -1,8 +1,4 @@
-"""Exercise Auto Labyrinth's entry gates with synthetic frame metadata only.
-
-The first release only runs Tirel Castle in Chaos, Area 1 (Hall of Silence): Settings always load as labyrinth 'tirel'
-with Follow guide on, and the tool sends no input unless OCR reads that Labyrinth and Area on the frame right before
-each entry tap. No game, no ADB (adb_game blocked before laby imports it), settings and logs in a temporary folder."""
+"""adb_game must be blocked before laby imports it."""
 
 from itertools import count
 import os

@@ -1,9 +1,6 @@
-"""Đọc màn hình draft World Arena từ một ảnh vùng hiển thị (client) của cửa sổ game.
-
-Chỉ đọc ảnh, không đụng vào game. Toạ độ đo trên khung 2000x1070 (game tiếng Anh, bản Steam); game co giãn theo
-CHIỀU CAO, thẻ bên mình neo mép trái, thẻ đối thủ neo mép phải, phần giữa neo tâm. Cửa sổ phải rộng từ 16:9 trở lên.
-Game chỉ vẽ rộng tới MAX_CONTENT_W trên BASE_H (2368x1080); màn hình rộng hơn (20:9) có viền hai bên, mép neo tính từ viền.
-"""
+"""Read-only, never touches the game. Coordinates are on a 2000x1070 frame (English Steam game), scaled by
+HEIGHT: own cards anchor left, opponent right, middle centre. Window must be 16:9 or wider; the game draws
+at most MAX_CONTENT_W on BASE_H, wider screens have side borders and anchors count from them."""
 import hashlib
 import os
 import sys
@@ -48,8 +45,6 @@ PREBAN_GAIN_MIN = 0.76
 
 
 class Matcher:
-    """So một mảnh ảnh với mọi ảnh mẫu bằng tương quan chuẩn hoá có mặt nạ (bỏ phần trong suốt của ảnh mẫu)."""
-
     def __init__(self, codes, patches, masks, reach):
         self.codes = np.array(codes)
         self.size = patches[0].shape[1], patches[0].shape[0]
@@ -62,7 +57,7 @@ class Matcher:
         self.mask, self.tmpl, self.norm2 = m1, t, (t * t).sum(1)
 
     def match(self, canon, cx, cy, known=None):
-        """Tướng khớp nhất quanh tâm (cx, cy): (code, score, gap, gain, (score, gain) của tướng `known` hoặc None)."""
+        """Returns (code, score, gap, gain, (score, gain) of the `known` hero or None)."""
         w, h = self.size
         r = self.reach
         big = cv2.getRectSubPix(canon, (w + 2 * r, h + 2 * r), (cx, cy)).astype(np.float32)
@@ -91,7 +86,6 @@ class Matcher:
 
 
 def _warp(img, scale, x0, y0, w, h):
-    """Cắt vùng w x h bắt đầu tại (x0, y0) của ảnh đã nhân tỉ lệ `scale`; trả về BGR và mặt nạ phần không trong suốt."""
     a = img[..., 3:].astype(np.float32) / 255
     pre = np.dstack([img[..., :3].astype(np.float32) * a, a])
     if scale < 1:
@@ -108,7 +102,6 @@ def _part_name(key):
 
 
 def _cache_key():
-    """Khoá của bộ mẫu đã dựng: danh sách ảnh tướng (tên, cỡ, giờ sửa), code dựng mẫu và bản cv2/numpy; None nếu không đọc được."""
     h = hashlib.sha256(f'{CACHE_FORMAT} {CANON_H} {cv2.__version__} {np.__version__}\n'.encode())
     try:
         for kind in ('wide', 'round'):
@@ -126,7 +119,6 @@ def _cache_key():
 
 
 def _load_cache(key):
-    """{tên: (codes, patches, masks)} nếu file cache đúng khoá; lỗi gì cũng trả về None (dựng lại)."""
     try:
         with np.load(CACHE, allow_pickle=False) as z:
             if str(z['key']) != key:
@@ -143,7 +135,6 @@ def _load_cache(key):
 
 
 def _save_cache(key, parts):
-    """Ghi file tạm rồi thay file cũ; ghi không được thì thôi (lần sau dựng lại)."""
     tmp = CACHE + '.tmp'
     try:
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
@@ -195,7 +186,6 @@ class DraftVision:
 
     @staticmethod
     def _card_parts(wide, side, guard):
-        """(codes, patches, masks) cho Matcher của một loại thẻ."""
         x0, x1, y0, y1 = PATCH[side, guard]
         w, h = round((x1 - x0) * S), round((y1 - y0) * S)
         codes, patches, masks = [], [], []
@@ -231,13 +221,11 @@ class DraftVision:
 
     @staticmethod
     def fits(img):
-        """Ảnh client đủ cao và không hẹp hơn 16:9 (canon() đọc được)."""
         h, w = img.shape[:2]
         return h >= 300 and w / h >= 1.76
 
     @staticmethod
     def canon(img):
-        """Ảnh client BGR -> ảnh cao CANON_H px, hoặc None nếu cửa sổ hẹp hơn 16:9."""
         if not DraftVision.fits(img):
             return None
         h, w = img.shape[:2]
@@ -253,7 +241,6 @@ class DraftVision:
         return bar + x * S if anchor == 'l' else w - bar - (REF_W - x) * S
 
     def label(self, canon):
-        """Chữ trên đồng hồ: (tên hoặc None, điểm)."""
         x0, x1 = (round(self._x(canon, x, 'c')) for x in LABEL_BOX[:2])
         y0, y1 = (round(y * S) for y in LABEL_BOX[2:])
         roi = cv2.cvtColor(canon[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
@@ -267,11 +254,8 @@ class DraftVision:
         return best if best[1] >= LABEL_MIN else (None, best[1])
 
     def card(self, canon, side, i, known=None):
-        """Thẻ thứ i (0-4) của 'me' / 'opp': dict(hero, state, score, gap, gain); hero None = trống hoặc không chắc.
-
-        known: tướng đã nhận ở thẻ này từ trước. Thẻ bị ban tối và có hiệu ứng lửa nên khó nhận lại tên; khi đó
-        `dimmed` cho biết thẻ có phải chính tướng ấy nhưng bị tối đi không.
-        """
+        """i = 0-4, side 'me' / 'opp'. Returns dict(hero, state, score, gap, gain); hero None = empty or unsure.
+        Banned cards are dark with fire effects, so `dimmed` says whether the card is the `known` hero darkened."""
         x0, x1, y0, y1 = PATCH[side, i == GUARD]
         cx = self._x(canon, (x0 + x1) / 2, 'l' if side == 'me' else 'r') - 0.5
         cy = (CARD_TOP[i] + (y0 + y1) / 2) * S - 0.5
@@ -292,13 +276,12 @@ class DraftVision:
                 'gain': round(gain, 2)}
 
     def glance(self, img):
-        """(canon, chữ trên đồng hồ hoặc None, điểm): phần đọc nhanh của mọi ảnh; None nếu cửa sổ hẹp hơn 16:9."""
+        """Returns (canon, clock text or None, score); None if the window is narrower than 16:9."""
         canon = self.canon(img)
         return None if canon is None else (canon, *self.label(canon))
 
     def read(self, img, known=None, glance=None):
-        """Đọc cả màn hình. None nếu đây không phải màn draft. known: {'me': [5 tướng đã nhận], 'opp': [...]}. glance: glance(img) nếu
-        đã có."""
+        """None if not a draft screen. known: {'me': [5 recognised heroes], 'opp': [...]}."""
         glance = glance or self.glance(img)
         if glance is None or glance[1] is None:
             return None

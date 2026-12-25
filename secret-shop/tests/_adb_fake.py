@@ -1,22 +1,10 @@
-"""adb server giả cho test: nghe ở 127.0.0.1:<cổng ngẫu nhiên>, nói đúng giao thức của adb server (4 chữ số hex độ dài +
-nội dung; OKAY / FAIL) nhưng không chạy adb.exe và không chạm giả lập thật. Trả lời host:transport:<serial>, rồi chuyển
-dịch vụ ('exec:screencap', 'exec:input tap 1 2', 'sync:'...) cho hàm xử lý của test.
-
-    def handler(service, conn):
-        okay(conn)                      # hoặc fail(conn, 'lý do')
-        conn.sendall(dữ liệu)           # đóng luồng (hàm trả về) = lệnh trong máy đã chạy xong
-
-    with FakeAdbServer(handler) as srv:
-        adb_game.ADB_PORT = srv.port    # nhớ trả lại cổng cũ sau test
-        ...
-    srv.requests                        # mọi yêu cầu đã nhận, theo thứ tự (cả host:transport:...)
-"""
+"""Fake adb server on 127.0.0.1 (random port); runs no adb.exe. handler(service, conn) calls okay or fail, sends
+data, and returning closes the stream. Set adb_game.ADB_PORT = srv.port and restore it after the test."""
 import socket
 import threading
 
 
 def read_request(conn):
-    """Một yêu cầu gửi cho adb server: 4 chữ số hex độ dài rồi nội dung."""
     head = _exactly(conn, 4)
     return _exactly(conn, int(head, 16)).decode('utf-8')
 
@@ -42,8 +30,7 @@ def fail(conn, message):
 
 class FakeAdbServer:
     def __init__(self, handler, serials=('emulator-5554',)):
-        """handler(service, conn): gọi trong luồng riêng của mỗi kết nối, sau khi đã trả OKAY cho host:transport.
-        Hàm xử lý tự trả OKAY / FAIL cho dịch vụ rồi gửi dữ liệu; kết nối đóng khi hàm trả về."""
+        """handler runs in each connection's own thread, after OKAY was sent for host:transport."""
         self.handler, self.serials = handler, set(serials)
         self.requests = []
         self.sock = socket.socket()

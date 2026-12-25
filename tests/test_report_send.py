@@ -1,9 +1,6 @@
-"""Gửi Báo lỗi / Góp ý trong app (shared/report.py, specs/services/FEEDBACK.md): form (ô bắt buộc / không bắt buộc), thân
-POST đúng hợp đồng, tải file lên, mọi nhánh lỗi giữ chữ đã gõ, gửi lại chỉ tải file, mã hết hạn thì gửi lại từ đầu, bản
-chạy từ mã nguồn không gửi, chữ tiếng Việt / tiếng Anh đủ khoá.
-Chỉ gửi tới một máy chủ giả cục bộ (http.server trên 127.0.0.1, kiểm như Worker arkysuite-feedback: analytics/feedback.js),
-không bao giờ tới chỗ thật. Không mở trình duyệt, không đụng clipboard, dữ liệu ở thư mục tạm (TkCase của test_report).
-Chạy: python tests/test_report_send.py (từ thư mục arkysuite)."""
+"""Sends only to a local fake server (127.0.0.1) that checks like analytics/feedback.js, never to the
+real one; no browser or clipboard, temporary data.
+Run: python tests/test_report_send.py (from arkysuite)."""
 import http.server
 import json
 import os
@@ -90,7 +87,8 @@ SPEC = {
 
 
 def check(e):
-    """Như check() của analytics/feedback.js: đúng 9 trường, đúng kiểu, đúng giới hạn; sai thì None (máy chủ trả 400)."""
+    """Same as check() of analytics/feedback.js: exactly 9 fields, types and limits; otherwise None
+    (the server answers 400)."""
     if not isinstance(e, dict) or set(e) != set(FIELDS):
         return None
     if not all(isinstance(e[k], bool) if k == 'has_file' else isinstance(e[k], str) for k in FIELDS):
@@ -112,9 +110,9 @@ def check(e):
 
 
 class FakeFeedback(http.server.ThreadingHTTPServer):
-    """Máy chủ giả của arkysuite-feedback trên 127.0.0.1 (cổng tự chọn). Ghi lại mọi yêu cầu (`requests`: phương thức,
-    đường dẫn, header, thân). `plan['post']` / `plan['put']`: các mã trả về trước (lấy lần lượt), sau đó kiểm và trả lời
-    như máy chủ thật. `post_body`: thân thay cho phản hồi 201 (phản hồi hỏng)."""
+    """Fake arkysuite-feedback server; `requests` records (method, path, headers, body).
+    plan['post'] / plan['put']: status codes returned first, in order, then it answers like the real one.
+    post_body: replaces the body of the 201 reply (broken response)."""
     daemon_threads = True
 
     def __init__(self):
@@ -225,15 +223,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def closed_port():
-    """Một cổng cục bộ không có ai nghe (gửi tới đó: không kết nối được)."""
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         return sock.getsockname()[1]
 
 
 class SendCase(TkCase):
-    """TkCase + máy chủ giả; report.feedback_url trả địa chỉ máy chủ giả (self.base)."""
-
     def setUp(self):
         super().setUp()
         self.server = FakeFeedback()
@@ -598,7 +593,7 @@ class ErrorTest(SendCase):
         self.assertEqual(self.typed(rw), before)
         self.assertEqual(rw.widgets['send'].cget('text'), report.text('send_again', lang))
         self.assertEqual(str(rw.widgets['send'].cget('state')), 'normal')
-        self.assertEqual(button_fill(rw.widgets['send']), rw.c['accent'])
+        self.assertEqual(button_fill(rw.widgets['send']), rw.c['gold'])
         self.assertIn('github', rw.widgets)
         self.assertNotIn('sent', rw.widgets)
 
@@ -650,7 +645,8 @@ class ErrorTest(SendCase):
         self.assertEqual(rw.widgets['sent'].cget('text'), report.text('sent', 'vi', id=ref))
 
     def test_choice_is_fixed_once_the_text_is_accepted(self):
-        """Máy chủ đã nhận file nhưng mất phản hồi: các ô tích tắt, Gửi lại tải đúng các byte cũ, 409 là đúng file đó."""
+        """The server got the file but the reply was lost: the check boxes are disabled, sending again uploads
+        the same bytes, and 409 means it is that same file."""
         for lang in ('en', 'vi'):
             for key in ('attach', 'file_pictures'):
                 with self.subTest(lang=lang, key=key):
@@ -709,7 +705,6 @@ class ErrorTest(SendCase):
             rw.close()
 
     def test_retry_with_an_expired_reference_starts_over_at_once(self):
-        """Gửi lại chỉ tải file nhưng mã cũ đã hết hạn (401 / 404): gửi lại từ đầu ngay trong lần bấm đó."""
         for code in (401, 404):
             self.server.plan['put'] = [500, code]
             rw = self.form()
@@ -730,7 +725,6 @@ class ErrorTest(SendCase):
 
 
 class ShotCase(SendCase):
-    """Tool giả có ảnh tổng hợp: `decoded` ghi lại đúng các byte khung xem đã nhận, `done` ghi lại lời gọi shots_done."""
     SIZE = (1280, 720)
 
     def setUp(self):
@@ -783,8 +777,6 @@ class ShotCase(SendCase):
 
 
 class OfferTest(ShotCase):
-    """Cửa sổ gửi các ảnh tool đọc chưa chắc: open_report(shots=[...])."""
-
     def test_window(self):
         for lang in ('en', 'vi'):
             rw = self.offer([self.shot(1), self.shot(2)], lang)
@@ -1040,8 +1032,6 @@ class OfferTest(ShotCase):
 
 
 class TickedShotsTest(ShotCase):
-    """Ô tích ảnh của tool có load_shots: cùng khung xem, chỉ các ảnh đã xem được gửi."""
-
     def test_ticked_pictures_are_shown_then_sent(self):
         shots = [self.shot(1), self.shot(2)]
         gate = threading.Event()
@@ -1134,7 +1124,7 @@ class TickedShotsTest(ShotCase):
 
 
 class NoSendTest(TkCase):
-    """Bản chạy từ mã nguồn / test không bao giờ gửi tới chỗ thật."""
+    """A run from source or a test never sends to the real server."""
 
     def test_feedback_url(self):
         env = report.FEEDBACK_ENV
@@ -1178,7 +1168,6 @@ class TextTest(unittest.TestCase):
             self.assertEqual(fields[0], fields[1], key)
 
     def test_every_key_is_used(self):
-        """Không còn chữ thừa (đường gửi riêng cũ, hướng dẫn dán / kéo file vào form trình duyệt đã bỏ)."""
         with open(report.__file__, encoding='utf-8') as f:
             src = f.read().split('\n}\n', 1)[1]
         built = {'title_bug', 'title_idea', 'need_summary', 'need_idea', 'github_bug', 'github_idea'}

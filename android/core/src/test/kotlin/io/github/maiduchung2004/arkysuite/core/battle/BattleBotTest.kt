@@ -16,6 +16,7 @@ import io.github.maiduchung2004.arkysuite.core.geometry.FrameMode
 import io.github.maiduchung2004.arkysuite.core.geometry.Geometry
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.text.Level
 import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +57,8 @@ class BattleBotTest {
         var stageCanAdvance = true
         var screenFrameCounter = 0
         var grabMs = 0L
+        var isFrozen = false
+        private var lastPicture: Img? = null
         var lookMs = 0L
         var pictures = 0
         val sleeps = ArrayList<Long>()
@@ -144,7 +147,7 @@ class BattleBotTest {
                     pictures++
                     clock.t += grabMs
                     onTick?.invoke()
-                    return stubImg()
+                    return (lastPicture.takeIf { isFrozen } ?: stubImg()).also { lastPicture = it }
                 }
             },
             tapper = object : Tapper {
@@ -778,10 +781,81 @@ class BattleBotTest {
         f.lookMs = 7L
         assertEquals(StopReason.BATTLE_DONE, play())
         val traces = f.logs.filter { it.key == "trace" }.map { it.args.first() }
-        assertTrue("$traces", "screen ready (grab 20ms, look 7ms)" in traces && "screen null (grab 20ms, look 7ms)" in traces)
+        assertTrue("$traces", traces.any { it.startsWith("screen ready ") && it.endsWith("(grab 20 ms, look 7 ms)") } &&
+            traces.any { it.startsWith("screen unknown ") && it.endsWith(" ms after Start") })
         val summary = traces.single { it.startsWith("looks in battle ") }
         assertTrue(summary, Regex("""looks in battle [1-9]\d*, grab avg 20\.0 max 20 ms, .*; other [1-9]\d*, grab avg 20\.0 .*""").matches(summary))
         assertEquals(listOf("trace", StopReason.BATTLE_DONE.key), f.logs.takeLast(2).map { it.key })
+    }
+
+    private fun FakeBattle.traces() = logs.filter { it.level == Level.TRACE }.map { it.args.single() }
+
+    @Test
+    fun aFailureStopSaysWhatWasTappedAndWhy() {
+        val f = FakeBattle(BattleScreen.READY)
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        val lines = f.traces()
+        assertEquals("$lines", (1..3).map { "no answer to Start in 5.0 s, try $it/3, picture still for 0.0 s" }, lines.filter { it.startsWith("no answer to ") })
+        assertEquals("$lines", 3, lines.count { it.startsWith("tap Start ") })
+        val stop = lines.single { it.startsWith("stop ") }
+        assertTrue(stop, stop.startsWith("stop code=${StopReason.BATTLE_FAILED.key} screen=ready last tap=Start ") && "in battle=false cause=stuck_ready" in stop)
+    }
+
+    @Test
+    fun aTapThatIsHeldBackSaysSo() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.onTick = { if (f.pictures == 4) f.screen = BattleScreen.CONNECTION }
+        f.onSleep = { if (f.sleeps.size > 40) f.gameOnTop = false; if (!f.gameOnTop) f.awayPackage = ForegroundGate.NO_SERVICE }
+        BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+        assertTrue("${f.traces()}", f.traces().any { it == "tap Start held back: the last picture does not allow it" })
+    }
+
+    @Test
+    fun aPictureThatStandsStillIsSaidWithTheMissingAnswer() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.onTap = { f.isFrozen = true }
+        BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+        val still = f.traces().filter { it.startsWith("no answer to Start ") }.map { it.substringAfter("still for ").substringBefore(" s").toDouble() }
+        assertEquals("$still", 3, still.size)
+        for ((n, seconds) in still.withIndex()) assertTrue("$still", seconds >= 4.9 * (n + 1))
+    }
+
+    @Test
+    fun aClearTapThatWasHeldBackHasNoMissingAnswer() {
+        var heldBack = 0
+        for (goneAt in 1..20) {
+            val f = FakeBattle(BattleScreen.READY)
+            var looks = 0
+            f.onTap = { if (it.state == BattleScreen.READY) f.screen = BattleScreen.CLEAR }
+            f.onTick = {
+                if (f.screen == null) f.screen = BattleScreen.CLEAR
+                else if (f.screen == BattleScreen.CLEAR && ++looks == goneAt) f.screen = null
+            }
+            BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+            val lines = f.traces()
+            if ("tap Clear held back: the last picture does not allow it" in lines) heldBack++
+            val unanswered = lines.indexOfFirst { it.startsWith("no answer to Clear ") }
+            assertTrue("$goneAt $lines", lines.indexOfFirst { it.startsWith("tap Clear (") } in 0 until unanswered)
+        }
+        assertTrue("$heldBack", heldBack > 0)
+    }
+
+    @Test
+    fun aBuyThatIsNotRepeatedBecauseOfStopSaysSo() {
+        val f = FakeBattle(BattleScreen.READY)
+        val bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = true), vision = f.vision)
+        f.onTap = { if (it.state == BattleScreen.READY) f.screen = BattleScreen.ENERGY_POPUP }
+        f.onTick = { if (f.traces().any { it.startsWith("no answer to Buy ") }) bot.stop() }
+        bot.run()
+        assertEquals("${f.traces()}", 1, f.traces().count { it.startsWith("tap Buy (") })
+        assertTrue("${f.traces()}", "tap Buy held back: stop asked or time is up" in f.traces())
+    }
+
+    @Test
+    fun routineLinesAreSteps() {
+        val f = popups(2)
+        BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+        assertEquals(setOf(Level.STEP), f.logs.filter { it.key == "log_battle_popup_closed" }.map { it.level }.toSet())
     }
 
     private fun popups(count: Int): FakeBattle {

@@ -1,4 +1,3 @@
-"""Không đọc được hoặc đọc sai số vàng / Skystone: tool chạy tiếp với số tự tính, ghi lỗi một lần và mời báo lỗi ở cuối."""
 import os
 import sys
 import time
@@ -26,7 +25,7 @@ def new_bot():
 
 
 def errors(lines):
-    return [line for line, level in lines if level == 'error']
+    return [line for line, level in lines if level == 'warn']
 
 
 def main():
@@ -114,6 +113,10 @@ def main():
     clean = os.path.join(e7bot.LOGS, 'run_20200101_000000.log')
     with open(clean, 'w', encoding='utf-8') as f:
         f.write('Gold: number-error\n')
+    old = os.path.join(e7bot.LOGS, 'run_20200102_000000.log')
+    with open(old, 'w', encoding='utf-8') as f:
+        f.write('[05:12:33] (trace) number-error which=0 seen=None expected=5\n')
+    results.append(('đọc được dòng lỗi số của log cũ', app.has_number_errors(old), ''))
     results.append(('lượt có lỗi số được chọn để báo lỗi', bool(runs) and runs[0].failed and app.has_number_errors(bot.logfile)
                     and not app.has_number_errors(clean) and not app.has_number_errors(None), str([vars(r) for r in runs])))
 

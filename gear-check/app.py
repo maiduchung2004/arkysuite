@@ -1,13 +1,5 @@
-"""Giao diện Gear Check: cùng kiểu với các tool Epic Seven khác (ui_style.py). Chữ trên giao diện: tiếng Anh hoặc tiếng Việt
-(i18n.py).
-
-    pythonw app.py                          # chạy riêng
-    pythonw app.py --embed <khung> <màu>    # trong cửa sổ chung Arkysuite
-
-Người chơi gõ chỉ số của một trang bị (thẻ Trang bị; tool tự tính giá trị chỉ số chính); thẻ Điểm hiện Equipment Score như trong
-game, điểm sau khi reforge (đồ cấp 85 ở +15) và, nếu chưa tới +15, kết quả giả lập các lần cường hoá còn lại kèm lời khuyên có nên cường hoá tiếp không (score.py).
-Đọc trang bị từ cửa sổ game: để sau.
-"""
+"""pythonw app.py                          # standalone
+pythonw app.py --embed <frame> <color>  # inside the shared Arkysuite window"""
 import argparse
 import ctypes
 import datetime
@@ -54,7 +46,6 @@ DEFAULTS = {'theme': 'dark', 'topmost': False, 'language': None, 'pos': None, 't
 
 
 def clean_item(got):
-    """Trang bị đã lưu; giá trị sai kiểu hoặc lạ thì dùng giá trị của trang bị trống."""
     got = got if isinstance(got, dict) else {}
     subs = got.get('subs') if isinstance(got.get('subs'), list) else []
     subs = [s if isinstance(s, dict) else {} for s in subs[:ROWS]] + [{}] * (ROWS - len(subs[:ROWS]))
@@ -69,7 +60,6 @@ def clean_item(got):
 
 
 def load_settings(path=SETTINGS):
-    """Giá trị sai kiểu hoặc lạ thì dùng mặc định."""
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
@@ -95,32 +85,27 @@ def save_settings(cfg, path=SETTINGS):
 def log_error(text):
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
-        f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n')
+        f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S} Arkysuite {VERSION}\n{text}\n')
 
 
 last_error = ''
 
 
 def log_tail():
-    """Phần cuối của logs/app_error.log (log duy nhất của tool) cho báo lỗi; '' nếu chưa có (report.log_tail)."""
     return report.log_tail(os.path.join(LOGS, 'app_error.log'))
 
 
 def chance_text(p):
-    """Khả năng p -> (chữ hiện trên cửa sổ, lời khuyên). Lời khuyên chọn theo đúng số % nguyên đang hiện (numfmt.percent;
-    '<1%' tính là 1, '>99%' là 99), để '20%' không bao giờ đứng cạnh 'Nên dừng' và '50%' luôn là 'Nên cường hoá tiếp'."""
+    """The advice uses the integer % shown (numfmt.percent; '<1%' is 1, '>99%' is 99), so 20% never sits next to the stop
+    advice and 50% always means keep enhancing."""
     text = numfmt.percent(p)
     return text, score.advise(float(text.strip('<>%')))
 
 
 def evaluate(item, target):
-    """Kết quả cho trang bị `item` (dạng clean_item) và điểm mục tiêu `target` (None = chưa nhập). Trả về dict:
-    state: 'incomplete' (còn thiếu) / 'bad' (nhập sai, chưa tính được) / 'ok'; hint: (khoá chữ, tham số) hoặc None;
-    marks: tên các ô cần sửa (viền đỏ): 'rarity', 'enhance', 'main', 'stat<dòng>', 'value<dòng>';
-    rolls: {số dòng: số lần roll}; main_shown: (chỉ số chính, giá trị như game hiện) hoặc None; khi 'ok' thêm score
-    (Equipment Score), fribbels (gear score của Fribbels), odd, level, enhance. Có giá trị không thể có (odd): chỉ có điểm
-    hiện tại, không đoán số roll, không giả lập, không có khả năng, lời khuyên hay đánh giá. Còn lại: reforged (cấp 85 ở
-    +15), sim + chance + pct + advice (chưa tới +15) hoặc final + verdict (đã +15)."""
+    """target None = not entered. state 'incomplete' / 'bad' / 'ok'; hint: (text key, params) or None; marks:
+    fields to flag ('rarity', 'enhance', 'main', 'stat<row>', 'value<row>'); rolls: {row: count}.
+    Impossible values (odd): current score only, no roll guess, simulation, chance, advice or verdict."""
     level, rarity, main = item['level'], item['rarity'], item['main']
     enhance = score.MAX_ENHANCE if level == score.REFORGED_LEVEL else item['enhance']
     need = score.expected_subs(rarity, enhance)
@@ -254,13 +239,12 @@ class App:
         self.build_score(body, px)
 
     def _tr(self, widget, key, **kw):
-        """Đặt chữ cho widget theo ngôn ngữ đang dùng và ghi nhớ để đổi khi đổi ngôn ngữ."""
         self._texts.append((widget, key, kw))
         widget.configure(text=t(key, **kw))
         return widget
 
     def card(self, parent, key, **pack):
-        """Khung bo góc có dòng tiêu đề (khoá chữ, '' = tool tự đặt). Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
+        """key '' = the tool sets the title itself. Returns (frame, title row, title label, body)."""
         px = self.skin.px
         frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
@@ -281,7 +265,6 @@ class App:
         return box
 
     def build_item(self, parent, px):
-        """Thẻ Trang bị: cấp, độ hiếm, cường hoá, chỉ số chính và 4 dòng chỉ số phụ (chỉ số, giá trị, số lần roll)."""
         self.boxes = []
         column = ttk.Frame(parent, width=px(ITEM_W))
         column.pack(side='left', fill='y')
@@ -338,7 +321,6 @@ class App:
             row.pack(side='bottom', anchor='w', pady=(px(10), 0))
 
     def build_score(self, parent, px):
-        """Thẻ Điểm: điểm hiện tại, sau khi reforge, và phần "Nếu cường hoá tiếp" / "So với mục tiêu"."""
         _, _, _, body = self.card(parent, 'card_score', side='left', expand=True, padx=(px(CARD_GAP), 0))
         wrap = (px(TOOL_SIZE[0]) - px(MARGIN[0]) - px(MARGIN[2]) - px(ITEM_W) - px(CARD_GAP) - px(CARD_PAD[0])
                 - px(CARD_PAD[2]))
@@ -375,8 +357,8 @@ class App:
         s.configure('CardBody.TLabel', background=c['card'], foreground=c['fg'], font=(FONT, 10))
         s.configure('CardBodyMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 10))
         s.configure('CardStrong.TLabel', background=c['card'], foreground=c['fg'], font=(FONT + ' Semibold', 9))
-        s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 8))
-        s.configure('CardWarn.TLabel', background=c['card'], foreground=c['warn'], font=(FONT, 8))
+        s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=(FONT, 9))
+        s.configure('CardWarn.TLabel', background=c['card'], foreground=c['warn'], font=(FONT, 9))
         font = self.skin.font
         s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -16)))
         s.configure('Score.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -28)))
@@ -418,7 +400,6 @@ class App:
         self.save()
 
     def bar_tip(self, key):
-        """Chú thích nút góc trên: việc nút sẽ làm nếu bấm lúc này."""
         c = self.cfg
         return t({'pin': 'tip_unpin' if c['topmost'] else 'tip_pin',
                   'theme': 'tip_to_light' if c['theme'] == 'dark' else 'tip_to_dark'}[key])
@@ -438,7 +419,6 @@ class App:
         self.icons.show('pin', 'pin' if self.cfg['topmost'] else 'pin_off', on=self.cfg['topmost'], tip=self.bar_tip('pin'))
 
     def set_language(self, code):
-        """Từ ô Ngôn ngữ, hoặc từ cửa sổ chung khi tool khác đổi ngôn ngữ."""
         self.lang_box.selection_clear()
         self.cfg['language'] = code
         if code != i18n.get_language():
@@ -458,7 +438,6 @@ class App:
         self.render()
 
     def show_item(self, item):
-        """Đưa trang bị `item` (dạng clean_item) vào các ô."""
         self.level_box.set(str(item['level']))
         self.rarity_box.set(item['rarity'])
         self.enhance_box.set(f"+{item['enhance']}")
@@ -480,7 +459,7 @@ class App:
         return int(text) if text and int(text) > 0 else None
 
     def lock_enhance(self):
-        """Đồ cấp 90 là đồ đã reforge, luôn ở +15: khoá ô Cường hoá."""
+        """Level 90 items are reforged and always +15."""
         if self.level_box.get() == str(score.REFORGED_LEVEL):
             self.enhance_box.set(f'+{score.MAX_ENHANCE}')
             self.enhance_box.state(['disabled'])
@@ -488,13 +467,11 @@ class App:
             self.enhance_box.state(['!disabled', 'readonly'])
 
     def clear(self):
-        """Xoá chỉ số chính, các chỉ số phụ và mức cường hoá; giữ cấp và độ hiếm (thường xem nhiều món cùng loại)."""
         item = dict(self.read_item(), enhance=0, main=None, subs=EMPTY_ITEM['subs'])
         self.show_item(item)
         self.recalc()
 
     def changed(self):
-        """Mỗi lần gõ / chọn: tính lại sau DEBOUNCE mili giây kể từ lần cuối."""
         if self.loading:
             return
         self.lock_enhance()
@@ -608,20 +585,16 @@ class App:
             self.hub.report(status=[color, text])
 
     def open_report(self, kind):
-        """Cửa sổ Báo lỗi ('bug') / Góp ý ('idea') của Gear Check: từ menu của nút con bọ ở góc trên."""
         report.open_report(self.root, kind, self.ctx, self.skin.colors, i18n.get_language())
 
     def report_details(self):
-        """Dòng riêng của Gear Check trong phần thông tin kỹ thuật của báo lỗi (nhãn tiếng Anh): điểm mục tiêu, độ hiếm, cấp
-        và mức cường hoá của món đồ đang xem."""
         item, target = self.cfg['item'], self.cfg['target_score']
         return [('Target score', 'not set' if target is None else numfmt.number(target)),
                 ('Item', f"{item['rarity']}, level {item['level']}, +{item['enhance']}")]
 
     def report_files(self):
-        """File cho file báo lỗi (report.make_zip gọi ở luồng riêng: không đụng tới Tk, chỉ đọc self.cfg): settings.txt là cài
-        đặt đang dùng qua report.settings_text (chỉ đúng / sai, số và lựa chọn đã biết, chữ khác thành <text>), món đồ đang
-        xem tách thành từng dòng; và logs/app_error.log (report giữ phần cuối)."""
+        """report.make_zip calls this on a worker thread: never touch Tk, only read self.cfg.
+        settings.txt goes through report.settings_text so other text becomes <text>."""
         cfg = dict(self.cfg)
         item = cfg['item']
         values = {'topmost': cfg['topmost'],
@@ -647,8 +620,6 @@ class App:
 
 @error_reports.captured_after('gear-check')
 def report_error(exc, val, tb):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi ra file. Lần đầu trong lần chạy này hỏi người chơi có muốn báo
-    lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này); các lần sau báo bằng hộp thoại như cũ."""
     global last_error
     log_error(''.join(traceback.format_exception(exc, val, tb)))
     last_error = report.error_text(exc, val, tb)

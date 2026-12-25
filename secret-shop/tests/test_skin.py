@@ -1,6 +1,5 @@
-"""Giao diện bo tròn: phần trong suốt ở 4 góc ảnh nút / ô nhập / khung hiện màu `background` của style, nên màu đó phải
-luôn bằng màu nền nơi đặt widget ở mọi trạng thái (17/11: theme 'clam' đổi nền khi nút bị khoá / rê chuột -> vệt trắng ở
-4 góc nút Pause / Stop). Không đụng tới game thật."""
+"""Transparent corners of rounded button / entry / frame images show the style `background`, so it must match
+the parent widget's background in every state ('clam' changes it on disabled / hover: white corners)."""
 import sys
 import tkinter as tk
 from collections import Counter
@@ -11,7 +10,6 @@ from ui_style import ICON_TINT, ICON_TINT_HOVER, bar_icon, hex_rgb, mix, rounded
 
 
 def contrast(a, b):
-    """Tỉ lệ tương phản WCAG giữa 2 màu hex."""
     def lum(h):
         v = [x / 255 for x in hex_rgb(h)]
         v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
@@ -21,14 +19,11 @@ def contrast(a, b):
 
 
 def centre(img):
-    """Màu điểm giữa một tk.PhotoImage."""
     return tuple(img.get(img.width() // 2, img.height() // 2))
 
 
 def on_button(a):
-    """Nút góc đang bật (IconBar) của tool `a`, đo trên ảnh đã vẽ: layout riêng, nền tím nhạt (rê chuột: đậm hơn), biểu
-    tượng màu accent; biểu tượng trên nền tím nhạt và trên nền cửa sổ tương phản >= 3:1. Mất layout thì ttk lặng lẽ lùi về
-    nút thường, không còn nền tím nhạt."""
+    """Without its layout, ttk silently falls back to a plain button with no light purple background."""
     c = a.palette()
     try:
         layout = str(a.style.layout('On.Icon.TButton')[0][0])
@@ -43,16 +38,12 @@ def on_button(a):
 
 
 def ink_color(img):
-    """Màu phần nét của một tk.PhotoImage: màu hay gặp nhất trong các điểm ảnh không trong suốt."""
     seen = Counter(tuple(img.get(x, y)) for y in range(img.height()) for x in range(img.width())
                    if not img.transparency_get(x, y))
     return seen.most_common(1)[0][0] if seen else None
 
 
 def mask_icons(a):
-    """Biểu tượng Báo lỗi / Góp ý (con bọ) của nhóm nút liên kết (08/12): đủ 4 màu (thường / bật / tắt / khoá) như các nút
-    góc khác, màu thường là màu biểu tượng thường (pha fg với muted), không ép màu chữ như logo GitHub. Nút Góp ý (bong
-    bóng thoại) đã gộp vào nút con bọ (12/12): không còn vẽ ảnh icon_comment."""
     c, im = a.palette(), a.skin.images
     normal = hex_rgb(mix(c['fg'], c['muted'], 0.3))
     try:
@@ -69,7 +60,7 @@ def mask_icons(a):
 
 
 def image_name(w):
-    """Tên ảnh đang gắn vào nhãn (Tk trả về tuple các Tcl object)."""
+    """Tk returns the label's image names as a tuple of Tcl objects."""
     img = w.cget('image')
     return ' '.join(map(str, img)) if isinstance(img, tuple) else str(img)
 

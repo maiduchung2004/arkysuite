@@ -1,6 +1,3 @@
-"""Kiểm tra Kế hoạch triệu hồi (planner.py): tỉ lệ theo bảng của game, phép tính, mô phỏng, chữ hai ngôn ngữ, giao diện (Tk
-ẩn, 2 ngôn ngữ). Chạy riêng: secret-shop\\.venv\\Scripts\\python.exe secret-shop\\tests\\test_planner.py; cũng nằm trong
-run_tests.py (main()). Không đụng game / giả lập / adb, không đọc dữ liệu thật của người dùng."""
 import ast
 import math
 import os
@@ -31,8 +28,6 @@ NB = '\u00a0'
 
 
 def style_like_app(root):
-    """Style như app.apply_theme (ảnh bo góc của Skin, phông chữ, lề nút / ô nhập, màu cảnh báo) để đo bề ngang và màu
-    giống trong tool. Trả về Skin (px theo độ phóng màn hình thật của máy chạy test)."""
     from ui_style import FONT, FONT_STRONG, PALETTES, Skin
     s = ttk.Style(root)
     s.theme_use('clam')
@@ -49,11 +44,8 @@ def style_like_app(root):
 
 
 class RatesTest(unittest.TestCase):
-    """Tỉ lệ một lần refresh có món đó (GAME_RATES) tính lại từ bảng tỉ lệ Secret Shop Lv.13 trong game (GAME_TABLE)."""
-
     def groups(self):
-        """(tỉ lệ, số món) của cả bảng, tỉ lệ chia cho tổng (cộng lại 1). Trang bị chiếm hết phần còn lại tới 100%: 91 món
-        đủ tỉ lệ + một phần lẻ."""
+        """Returns (rate, item count) of the whole table, rates normalised to sum to 1."""
         g = planner.GAME_TABLE
         hero, heroes = g['hero']
         rest = 100 - g['friendship'] - g['covenant'] - g['mystic'] - hero * heroes
@@ -64,9 +56,8 @@ class RatesTest(unittest.TestCase):
         return [(w / total, n) for w, n in out], count
 
     def chance(self, groups, j, slots, t_max=80.0, steps=100_001):
-        """Xác suất món của nhóm j (một món) nằm trong `slots` món của một lần refresh, bốc lần lượt theo tỉ lệ, không
-        hoàn lại. Thứ tự bốc = thứ tự reo của các đồng hồ T_i ~ Exp(w_i) độc lập: món j được bày khi ít hơn `slots` đồng
-        hồ khác reo trước nó -> tích phân của w_j e^(-w_j t) P(N_j(t) < slots) theo t."""
+        """P(item of group j is among `slots` draws without replacement) as an exponential race T_i ~ Exp(w_i):
+        integral over t of w_j e^(-w_j t) P(N_j(t) < slots)."""
         t = np.linspace(0, t_max, steps)
         pmf = np.zeros((slots, steps))
         pmf[0] = 1
@@ -119,8 +110,6 @@ class MathTest(unittest.TestCase):
         self.assertEqual(r['gold_short'], r['gold'] - 10_000_000)
 
     def test_gold_counts_friendship_buys(self):
-        """planner-5: bot mua cả Friendship (chọn sẵn) trong những lần refresh đó: 25M vàng không đủ cho bảo đảm banner
-        giới hạn khi có Friendship."""
         have, want = {'gold': 25_000_000}, {'covenant': 605}
         alone = planner.plan(have, want, GAME_RATES)
         self.assertEqual(alone['gold_short'], 0)
@@ -133,8 +122,6 @@ class MathTest(unittest.TestCase):
         self.assertEqual((r['status'], r['fr_buys']), ('beyond', None))
 
     def test_friendship_rate_from_the_game_table(self):
-        """Vàng cho Friendship theo tỉ lệ trong `rates` (bảng của game: 72.5% số lần refresh); thiếu 'friendship' thì
-        dùng GAME_RATES['friendship']."""
         want = {'covenant': LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL}
         given = planner.plan({}, want, GAME_RATES, friendship=True)
         missing = planner.plan({}, want, {'covenant': GAME_RATES['covenant'], 'mystic': GAME_RATES['mystic']},
@@ -168,8 +155,6 @@ class MathTest(unittest.TestCase):
         self.assertLess(both, cov + mys)
 
     def test_adding_a_goal_never_lowers_the_estimate(self):
-        """planner-8: Mystic cần nhiều lần refresh hơn; thêm mục tiêu Covenant không được ra ít lần refresh hơn (mỗi món
-        một dãy số ngẫu nhiên riêng: từng lần thử của Mystic giữ nguyên)."""
         for mystic, covenant in ((10_050, 605), (10_000, 600), (500, 50), (2_500, 50)):
             alone = planner.plan({}, {'mystic': mystic}, GAME_RATES)
             both = planner.plan({}, {'mystic': mystic, 'covenant': covenant}, GAME_RATES)
@@ -210,7 +195,6 @@ class MathTest(unittest.TestCase):
         self.assertLessEqual(r['refresh_median'], CAP)
 
     def test_beyond_never_claims_enough_skystone(self):
-        """planner-15: mục tiêu vượt trần không bao giờ ghi 'đủ Skystone trong 100% trường hợp'."""
         r = planner.plan({'skystone': 600_000}, {'covenant': 10_000_000}, self.RATES)
         self.assertEqual((r['status'], r['sky_chance']), ('beyond', None))
 
@@ -248,8 +232,6 @@ class MathTest(unittest.TestCase):
         self.assertEqual(planner.fmt_gold(900), '900')
 
     def test_hint_maximum_is_accepted(self):
-        """Chữ nhắc ô sai ghi 'tối đa 10,000,000,000' (numfmt.number(MAX_AMOUNT), 14 ký tự): gõ đúng như vậy thì ô nhận,
-        lớn hơn một thì không; số lớn nhất đã lưu cũng hiện đúng như chữ nhắc."""
         shown = numfmt.number(planner.MAX_AMOUNT)
         self.assertEqual(shown, '10,000,000,000')
         for units in (True, False):
@@ -259,8 +241,7 @@ class MathTest(unittest.TestCase):
 
 
 class StringsTest(unittest.TestCase):
-    """Chữ của planner (planner.STRINGS, ngoài i18n.py nên test_i18n không xét): đủ 2 ngôn ngữ, tham số khớp, mọi khoá
-    dùng trong code đều có, số / phần trăm một kiểu (không dấu cách trước %), không còn chữ cũ, không chữ viết cứng."""
+    """planner.STRINGS is outside i18n.py, so test_i18n does not check it."""
     FMT = string.Formatter()
 
     def fields(self, text):
@@ -410,7 +391,6 @@ class UiTest(unittest.TestCase):
         self.assertEqual(planner.pt('tab_planner'), 'Summon Planner')
 
     def test_bad_input_marks_the_field(self):
-        """planner-13: ô sai viền đỏ (Bad.TEntry), sửa thì hết đỏ ngay; chữ K / M / B chỉ gõ được ở ô vàng."""
         i18n.set_language('en')
         tab = self.build()
         sky = tab.entries['skystone_owned']
@@ -430,10 +410,8 @@ class UiTest(unittest.TestCase):
         self.assertRegex(tab.big.cget('text'), r'^About [\d,]+ refreshes$')
 
     def test_fields_belong_to_the_tab_window(self):
-        """Biến của ô nhập thuộc cửa sổ Tk chứa tab, không phải cửa sổ Tk mặc định của tkinter. Trong run_tests.py,
-        test_ux / test_admin / test_app_ui để lại một cửa sổ Tk thừa, không bị đóng, làm cửa sổ mặc định (tk.Toplevel()
-        không có master tự tạo nó, game.destroy() không đóng nó): trước đây gõ vào ô không tới tab.vars, đặt tab.vars không
-        hiện trong ô (test_bad_input_marks_the_field lỗi khi chạy cả bộ)."""
+        """Field variables must belong to the tab's Tk window: other tests in run_tests.py leave a stray default root,
+        and a variable bound to it never reaches the field."""
         other = tk.Tk()
         other.withdraw()
         other.report_callback_exception = self.root.report_callback_exception
@@ -453,8 +431,6 @@ class UiTest(unittest.TestCase):
         self.assertRegex(tab.big.cget('text'), r'^About [\d,]+ refreshes$')
 
     def test_huge_numbers_never_crash(self):
-        """planner-6: giữ phím số trong ô Muốn có (hàng trăm chữ số) không làm hỏng tab, không bị lưu, và số khổng lồ
-        đã lưu trong settings.json bị bỏ khi mở tool (trước đây: OverflowError lúc mở, Secret Shop không mở được)."""
         i18n.set_language('en')
         tab = self.build({'covenant_wanted': 10 ** 400, 'mystic_wanted': 10 ** 10 + 1, 'gold_owned': 10 ** 10,
                           'skystone_owned': -5, 'unknown_key': 3})
@@ -474,10 +450,6 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.lines['sky_enough'].cget('text'), '')
 
     def test_absurd_numbers_do_not_raise(self):
-        """planner-6: số lớn hơn MAX_AMOUNT (10**400 đã lưu trong settings.json, hàng trăm chữ số gõ vào ô) không bao giờ
-        tới plan(), nơi số như vậy làm tràn số float (OverflowError), và không có lỗi nào (cả lỗi trong callback của Tk sau
-        mỗi lần gõ: setUp gom lại, tearDown kiểm); số lớn nhất được nhận (MAX_AMOUNT, gõ đúng như chữ nhắc) ở mọi ô Muốn
-        có + vàng + Skystone, có chọn Friendship, tới plan() mà không lỗi: quá trần."""
         real, largest = planner.plan, []
 
         def spy(have, want, *a, **k):
@@ -515,8 +487,6 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.big.cget('text'), 'Check the numbers')
 
     def test_callback_errors_are_caught(self):
-        """Lỗi trong callback của Tk ngoài plan() (ở đây: lúc tính lại sau khi gõ) không còn lọt qua: setUp gom lại,
-        tearDown báo lỗi. Test này cố ý gây một lỗi, rồi xoá nó khỏi danh sách."""
         i18n.set_language('en')
         tab = self.build()
         tab.show_pulls = lambda nums: 1 / 0
@@ -525,8 +495,6 @@ class UiTest(unittest.TestCase):
         self.callback_errors.clear()
 
     def test_p90_beyond_wording(self):
-        """planner-16: trung vị dưới trần mà 9/10 trường hợp vượt trần: 'Để chắc 9/10: hơn ...', không nói 9/10 trường hợp
-        cần hơn trần."""
         tab = self.build()
         tab.rates = dict(GAME_RATES, mystic=0.004)
         for lang, line in (('en', 'To be 90% sure: more than 200,000 refreshes'),
@@ -537,8 +505,6 @@ class UiTest(unittest.TestCase):
         self.assertEqual(tab.lines['sky'].cget('text')[-len('hơn 600,000 để chắc 9/10)'):], 'hơn 600,000 để chắc 9/10)')
 
     def test_unticked_items_and_friendship(self):
-        """planner-5: món muốn có mà chưa chọn ở mục Vật phẩm cần mua -> cảnh báo nêu tên món và tên mục; vàng tính cả
-        Friendship khi Friendship được chọn; app gọi schedule() khi ô tích đổi."""
         ticks = {'covenant': False, 'mystic': True, 'friendship': True}
         i18n.set_language('en')
         tab = self.build({'covenant_wanted': 605, 'gold_owned': 25_000_000}, ticked=lambda: dict(ticks))
@@ -565,8 +531,6 @@ class UiTest(unittest.TestCase):
         self.assertTrue(tab.lines['gold'].cget('text').endswith('chưa tính Friendship'))
 
     def test_friendship_gold_shortfall(self):
-        """Tích Friendship, bảo đảm banner giới hạn, 35M vàng -> dòng vàng báo thiếu vàng: bot mua Friendship ở khoảng
-        72.5% số lần refresh (bảng của game), 18,000 vàng mỗi lần."""
         i18n.set_language('en')
         tab = self.build({'gold_owned': 35_000_000})
         tab.preset_buttons['preset_limited'].invoke()
@@ -606,8 +570,7 @@ class UiTest(unittest.TestCase):
                           tab.winfo_width() - right.winfo_x() - right.winfo_width()), (planner.PAD,) * 3)
 
     def test_pull_count_fits_one_line(self):
-        """'= 1,000 pulls' (5,000 bookmark / 50,000 medal) cạnh ô Muốn có vừa một dòng, không xuống dòng làm hàng cao lên
-        (PULLS_W 64 thì xuống dòng: chữ rộng khoảng 66 px với phông của app)."""
+        """PULLS_W 64 is too narrow: the text is about 66 px in the app font and wraps."""
         skin = style_like_app(self.root)
         i18n.set_language('en')
         tab = self.build(px=skin.px)
@@ -622,10 +585,7 @@ class UiTest(unittest.TestCase):
             self.assertEqual(label.winfo_reqheight(), height, field)
 
     def test_boxes_stay_put_while_typing(self):
-        """Chữ '= 120 pulls' hiện ra / dài ra cạnh ô Muốn có không đẩy các ô nhập sang ngang (ảnh chụp: ô Đang có dịch từ
-        x=534 sang x=477 khi chữ hiện ra): cột của chữ giữ sẵn chỗ cho chữ rộng nhất ngay từ đầu, ở mọi số lượt (tới số
-        lớn nhất ô nhận) và cả hai ngôn ngữ. Cửa sổ ẩn không tự cho tab bề ngang thật, nên đặt tab (place) đúng bề ngang
-        phần của nó trong cửa sổ cỡ TOOL_SIZE, như test_width_fits_tool_size."""
+        """A hidden window gives the tab no real width, so place() it at its share of a TOOL_SIZE window."""
         skin = style_like_app(self.root)
         share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
         i18n.set_language('en')
@@ -652,11 +612,8 @@ class UiTest(unittest.TestCase):
                 self.assertEqual(boxes(), empty, lang)
 
     def test_phrases_never_split_across_lines(self):
-        """'tỉ lệ' (dòng tỉ lệ) và 'K / M / B' (chữ nhắc ô sai, cả tiếng Anh) không bao giờ bị tách ra hai dòng (ảnh chụp:
-        '(tỉ' | 'lệ thường gặp)' và 'K / M /' | 'B, ví dụ 25M.'): giữa các chữ đó là dấu cách không ngắt dòng, Tk không
-        xuống dòng ở đó. Đo bằng phông thật của tab, ở mọi bề ngang dòng chữ có thể có (từ px(120) của _wrap tới khi vừa
-        một dòng). Canvas xuống dòng bằng đúng hàm của ttk.Label (Tk_ComputeTextLayout) và cho biết ký tự đầu mỗi dòng;
-        số dòng được so với một nhãn thật cùng style ở mỗi bề ngang."""
+        """The phrases use non-breaking spaces. A Canvas wraps with the same Tk_ComputeTextLayout as ttk.Label and
+        gives the first character of each line."""
         phrase = re.compile(rf'(?i)tỉ[ {NB}]lệ|K[ {NB}]/[ {NB}]M[ {NB}]/[ {NB}]B')
         skin = style_like_app(self.root)
         i18n.set_language('vi')
@@ -697,8 +654,6 @@ class UiTest(unittest.TestCase):
                 self.assertFalse([s for s in starts for a, b in spans if a < s < b], (width, broken))
 
     def test_width_fits_tool_size(self):
-        """planner-1: tab Kế hoạch (cả hai ngôn ngữ) không bao giờ xin rộng hơn phần của nó trong cửa sổ cỡ TOOL_SIZE, ở
-        mọi trạng thái, cả khi chưa mở tab (notebook xin chỗ theo tab rộng nhất)."""
         skin = style_like_app(self.root)
         share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
         states = (
@@ -723,7 +678,6 @@ class UiTest(unittest.TestCase):
 
 
 def main():
-    """run_tests.py gọi: chạy cả bộ, trả về True nếu đạt hết."""
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     return unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful()
 

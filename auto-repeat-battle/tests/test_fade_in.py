@@ -1,8 +1,3 @@
-"""Màn vừa hiện còn mờ dần sáng: RepeatBot không quyết định từ một ảnh duy nhất (đội Story Team đủ tướng, game tự sang
-bàn kế, tên bàn đã vào). Game giả, đồng hồ giả chỉ chạy khi tool chờ; không đụng tới game thật.
-
-python tests/test_fade_in.py
-"""
 from __future__ import annotations
 
 import os

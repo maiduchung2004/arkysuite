@@ -1,5 +1,3 @@
-"""Thư mục dữ liệu: chép settings.json + logs/ của bản cũ sang chỗ mới một lần, không ghi đè, không xoá bản cũ;
-đọc lịch sử (kể cả file cũ chưa có cột Friendship)."""
 import csv
 import os
 import sys

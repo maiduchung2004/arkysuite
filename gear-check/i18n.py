@@ -1,5 +1,4 @@
-"""Chữ hiển thị của tool bằng tiếng Anh (mặc định) / tiếng Việt.  t('key', tham_số=...) -> chuỗi theo ngôn ngữ đang
-chọn (cùng cách làm với các tool khác của Arkysuite). Tên chỉ số và độ hiếm giữ tiếng Anh như trong game (score.NAMES)."""
+"""Stat and rarity names stay in English as in the game (score.NAMES)."""
 import os
 import sys
 

@@ -1,6 +1,3 @@
-"""Xoá lịch sử (08/12): xoá từng lần chạy / nhiều lần chạy rồi Hoàn tác đúng từng byte, Xoá tất cả hỏi lại trước,
-file cũ 8 cột / lưu kiểu ANSI / dòng đang chờ ghi (history_pending.csv), file đang mở trong Excel thì báo lỗi và không
-file nào bị đổi, nút khoá khi bot đang chạy, phím Delete / Ctrl+Z, menu chuột phải, hộp thoại hỏi lại."""
 import csv
 import os
 import sys
@@ -137,8 +134,7 @@ def file_tests(results):
 
 
 def answer_confirm(a, title, act, seen):
-    """Khi hộp thoại hỏi lại `title` hiện ra: ghi lại chữ / kiểu nút / nút được chọn sẵn vào `seen`, rồi `act(hộp thoại,
-    nút chính, nút Huỷ)`. Không thấy hộp thoại trong 5 giây thì đóng mọi cửa sổ con (test không bao giờ treo)."""
+    """act(dialog, main button, cancel button). With no dialog in 5 s, closes child windows so the test never hangs."""
     tries = [0]
 
     def close_all():

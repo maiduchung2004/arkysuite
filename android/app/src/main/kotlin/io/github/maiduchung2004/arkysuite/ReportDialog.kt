@@ -162,7 +162,7 @@ internal class ReportDialog(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(Ui.color(a, R.color.arky_fg))
         isChecked = initialState?.attach ?: true
-        minHeight = Ui.dp(a, 44f)
+        minHeight = Ui.dp(a, 48f)
     }
     private val attachNote = Ui.note(a, a.getString(R.string.note_diag_contents)).apply {
         setPadding(0, 0, 0, 0)
@@ -171,7 +171,7 @@ internal class ReportDialog(
         outlined = true) { toggleDetails() }.apply {
         strokeWidth = 0
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        minHeight = Ui.dp(a, 44f)
+        minHeight = Ui.dp(a, 48f)
         minWidth = 0
         minimumWidth = 0
         insetTop = 0
@@ -236,7 +236,7 @@ internal class ReportDialog(
     private val github = Ui.button(a, a.getString(R.string.link_report_github), outlined = true) { openGithub() }.apply {
         strokeWidth = 0
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        minHeight = Ui.dp(a, 40f)
+        minHeight = Ui.dp(a, 48f)
         insetTop = 0
         insetBottom = 0
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -296,7 +296,7 @@ internal class ReportDialog(
                     UpdateChecker.openUrl(a, foundUpdate.second?.takeIf { it.isNotBlank() } ?: UpdateChecker.RELEASES_URL)
                 }.apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    minHeight = Ui.dp(a, 36f)
+                    minHeight = Ui.dp(a, 48f)
                     minWidth = 0
                     minimumWidth = 0
                     insetTop = 0
@@ -308,12 +308,12 @@ internal class ReportDialog(
             }
             bugPart.addView(warnCard, Ui.matchWrap(Ui.dp(a, 8f)))
         }
-        bugPart.addView(summary, Ui.matchWrap(Ui.dp(a, 12f)))
-        bugPart.addView(summaryErr, Ui.matchWrap(Ui.dp(a, 4f)))
-        bugPart.addView(what, Ui.matchWrap(Ui.dp(a, 8f)))
+        bugPart.addView(summary, Ui.matchWrap(Ui.dp(a, 8f)))
+        bugPart.addView(summaryErr, Ui.matchWrap())
+        bugPart.addView(what, Ui.matchWrap())
 
         bugPart.addView(Ui.divider(a), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1f)).apply {
-            topMargin = Ui.dp(a, 10f)
+            topMargin = Ui.dp(a, 6f)
             bottomMargin = Ui.dp(a, 4f)
         })
         val attachRow = LinearLayout(a).apply {
@@ -327,7 +327,7 @@ internal class ReportDialog(
         bugPart.addView(attachNote, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = Ui.dp(a, 32f)
-            topMargin = -Ui.dp(a, 8f)
+            topMargin = -Ui.dp(a, 10f)
             bottomMargin = 0
         })
         bugPart.addView(detailsBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -348,16 +348,16 @@ internal class ReportDialog(
 
         ideaPart.addView(Ui.note(a, a.getString(R.string.intro_ideas_welcome)).apply { setPadding(0, 0, 0, 0) },
             Ui.matchWrap(Ui.dp(a, 8f)))
-        ideaPart.addView(idea, Ui.matchWrap(Ui.dp(a, 8f)))
-        ideaPart.addView(ideaErr, Ui.matchWrap(Ui.dp(a, 4f)))
+        ideaPart.addView(idea, Ui.matchWrap(Ui.dp(a, 4f)))
+        ideaPart.addView(ideaErr, Ui.matchWrap())
         col.addView(ideaPart, Ui.matchWrap())
 
         col.addView(Ui.divider(a), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1f)).apply {
             topMargin = Ui.dp(a, 8f)
-            bottomMargin = Ui.dp(a, 8f)
+            bottomMargin = Ui.dp(a, 4f)
         })
         col.addView(contact, Ui.matchWrap())
-        col.addView(privateNote, Ui.matchWrap(Ui.dp(a, 6f)))
+        col.addView(privateNote, Ui.matchWrap(Ui.dp(a, 2f)))
         col.addView(status, Ui.matchWrap(Ui.dp(a, 6f)))
         col.addView(github, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -403,9 +403,9 @@ internal class ReportDialog(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(a, R.color.arky_fg))
             setHintTextColor(Ui.hintColor(a))
-            background = Ui.FieldBox(a)
+            background = Ui.FieldBox(a, Ui.FIELD_INSET_DP)
             val hp = Ui.dp(a, 12f)
-            val vp = Ui.dp(a, 8f)
+            val vp = Ui.dp(a, 8f + Ui.FIELD_INSET_DP)
             setPadding(hp, vp, hp, vp)
             filters = arrayOf(InputFilter.LengthFilter(max))
             if (multiLine) {
@@ -416,7 +416,7 @@ internal class ReportDialog(
                 gravity = Gravity.TOP or Gravity.START
             } else {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                minHeight = Ui.dp(a, 40f)
+                minHeight = Ui.dp(a, 48f)
                 maxLines = 1
                 imeOptions = EditorInfo.IME_ACTION_NEXT
             }

@@ -1,4 +1,3 @@
-"""python tests/test_doubts.py"""
 import copy
 import gzip
 import importlib.util
@@ -42,8 +41,6 @@ def jpg(img):
 
 
 class StubMasker:
-    """Che được mọi ảnh, trừ khi `refuse`; hạng đối thủ luôn đọc được."""
-
     def __init__(self):
         self.vision = vision.DraftVision
         self.reader = types.SimpleNamespace(header_rank=lambda canon: 'silver')
@@ -57,7 +54,6 @@ class StubMasker:
 
 
 class Match:
-    """Phát lại các lần đọc qua Tracker và Collector đúng thứ tự Recorder.feed gọi, ghi ảnh thật vào `out`."""
     numbers = itertools.count()
 
     def __init__(self, out, masker=None, enabled=True, img=None):
@@ -134,7 +130,7 @@ def card(hero=None, state='locked', score=0.95, gap=0.4, gain=1.0):
 
 
 def board(stage, me=0, opp=0, prebans=PREBANS, changes=None):
-    """Một lần đọc: me / opp thẻ đầu đã chốt; changes thay từng ô, như {('pick', 'me', 0): card(...)}."""
+    """changes overrides single cells, e.g. {('pick', 'me', 0): card(...)}."""
     changes = changes or {}
     got = {'stage': stage, 'stage_score': 0.95}
     for side, n in (('me', me), ('opp', opp)):
@@ -144,7 +140,7 @@ def board(stage, me=0, opp=0, prebans=PREBANS, changes=None):
 
 
 def whole_draft(match, changes=None, first='me', ban=3.0, ready=6.0, dark=(3, 3), until='ready', during=None):
-    """Một trận đủ 10 pick với readings dựng sẵn. during: {số pick đã xong: hàm(match)} gọi giữa lượt."""
+    """during: {number of completed picks: function(match)}, called mid-turn."""
     count = {'me': 0, 'opp': 0}
     changes = changes or {}
     for role, size in TURN_ORDER:
@@ -668,7 +664,6 @@ class RankWord(Case):
         cls.board = cv2.resize(picture('09_pick.jpg'), (960, 540), interpolation=cv2.INTER_AREA)
 
     def header(self, name, word, warm=(0.5, 0.78, 1.0)):
-        """Bảng draft với tên và chữ hạng của đối thủ do test vẽ."""
         img = self.board.copy()
         img[26:48, 482:self.WORD_RIGHT] = 4
         h, w = word.shape
@@ -679,7 +674,6 @@ class RankWord(Case):
         return img
 
     def short_word(self):
-        """Chữ hạng ngắn không có mẫu: cắt từ một mẫu dài hơn."""
         word = self.reader.templates['rank_master']
         ink = np.flatnonzero(word.max(axis=0) > 60)
         gaps = [int(a) + 1 for a, b in zip(ink, ink[1:]) if b - a > 1]

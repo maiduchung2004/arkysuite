@@ -1,7 +1,4 @@
-"""Waits and repeated taps of Auto Labyrinth (specs/WAITS.md) on the fake game of test_loop_fake.py: no real game, window,
-ADB or %LOCALAPPDATA%. LagGame drops taps, answers them late, covers the screen or loses the connection; BlinkGame lets
-the button vanish and come back.
-Run: python tests/test_waits.py (from auto-labyrinth)."""
+"""Expected waits and tap counts come from specs/WAITS.md."""
 from pathlib import Path
 import sys
 import unittest
@@ -60,9 +57,9 @@ def button(x, y, state, exiting):
 
 
 class LagGame(Game):
-    """`ignored`: button -> how many of its taps are lost. `late`: button -> seconds until an accepted tap shows.
-    `meanwhile`: (button, nth tap, state, seconds): that state covers the screen right after the tap, then goes away.
-    `after_cover`: the state shown then (default: the one before the tap)."""
+    """`ignored`: button -> lost taps. `late`: button -> seconds until an accepted tap shows.
+    `meanwhile`: (button, nth tap, state, seconds), a state covering the screen right after that tap.
+    `after_cover`: the state shown after it (default: the one before the tap)."""
 
     def __init__(self, clock, ignored=None, late=None, meanwhile=None, after_cover=None, **kw):
         self.ignored, self.late, self.meanwhile = dict(ignored or {}), dict(late or {}), meanwhile
@@ -108,8 +105,8 @@ class LagGame(Game):
 
 
 class BlinkGame(LagGame):
-    """`blink`: (button, every, gap, change). From the first tap on the button until the game shows another screen, `change`
-    replaces parts of the screen for the last `gap` of every `every` seconds."""
+    """`blink`: (button, every, gap, change). From the first tap on the button until another screen shows, `change`
+    replaces parts of the screen for the last `gap` s of every `every` s."""
 
     def __init__(self, clock, blink, **kw):
         self.blink, self.blinking, self.first_tap = blink, None, None
@@ -130,8 +127,6 @@ class BlinkGame(LagGame):
 
 
 class DeadGame(LagGame):
-    """`name` never answers, and every tap on the message shows the game for `shows` seconds, then the message again."""
-
     def __init__(self, clock, name, shows, **kw):
         self.name, self.shows, self.dead = name, shows, None
         super().__init__(clock, ignored={name: NEVER}, **kw)
@@ -147,8 +142,6 @@ class DeadGame(LagGame):
 
 
 class LastTapGame(LagGame):
-    """The tap number `nth` on `name`: 0.5 s later `cover` is there for `secs`, and what the tap did shows 3 s after that."""
-
     def __init__(self, clock, name, cover, secs, nth=laby.TAPS, **kw):
         self.name, self.cover, self.secs, self.nth = name, cover, secs, nth
         super().__init__(clock, **kw)
@@ -162,8 +155,6 @@ class LastTapGame(LagGame):
 
 
 class CampGame(BlinkGame):
-    """Opens on the camp with one hero who has no topic to choose."""
-
     def __init__(self, clock, blink, **kw):
         super().__init__(clock, blink, entry=({'screen': 'battle'}, 1.0, {'screen': 'camp_scene'}), **kw)
 

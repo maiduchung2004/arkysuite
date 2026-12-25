@@ -4,6 +4,7 @@
     <color name="arky_bar">@color/dark_bar</color>
     <color name="arky_card">@color/dark_card</color>
     <color name="arky_border">@color/dark_border</color>
+    <color name="arky_field">@color/dark_field</color>
     <color name="arky_fg">@color/dark_fg</color>
     <color name="arky_muted">@color/dark_muted</color>
     <color name="arky_primary">@color/dark_primary</color>

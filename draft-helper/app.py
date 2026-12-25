@@ -1,15 +1,4 @@
-"""Giao diện Draft Helper: cùng kiểu với các tool Epic Seven khác (ui_style.py). Chữ trên giao diện: tiếng Anh hoặc tiếng Việt
-(i18n.py).
-
-    pythonw app.py                          # theo dõi cửa sổ game
-    python app.py --video tran.mp4 --speed 4    # chạy thử trên video quay toàn màn hình game
-
-Tab Draft: bàn draft + gợi ý. Có trận thì bàn chạy theo game; không có trận thì tự điền để thử. Bấm vào thẻ để sửa. Xong một trận
-thì xem lại trận đó hoặc sang pre-ban của trận tới.
-Tab My heroes: tướng mình có (owned.txt). Tab Speed: ai đi trước theo tốc độ gõ vào, và hai tướng so tốc độ trong trận thật
-(speed.py). Tab My record: thành tích của mình từ lịch sử đấu chính thức. Tab Data: tải trận
-mới và học lại, chạy ở tiến trình riêng; tự chạy khi lần trước đã quá AUTO_DAYS ngày. Bấm chuột phải vào một tướng ở bất cứ đâu để xem chi tiết.
-"""
+"""python app.py --video match.mp4 --speed 4    replay a full-screen recording of the game"""
 import argparse
 import collections
 import ctypes
@@ -35,8 +24,8 @@ READ_THREADS = 4
 
 
 def limit_threads(threads):
-    """Giới hạn số luồng đọc màn hình của riêng tiến trình này; phải gọi trước khi numpy được nạp. OpenBLAS đặt trước bộ nhớ cho từng
-    luồng ngay lúc nạp numpy và chỉ xem biến môi trường lúc đó, nên trả biến về như cũ để phần cập nhật dữ liệu dùng đủ luồng."""
+    """Call before numpy is imported: OpenBLAS preallocates memory per thread and reads the environment only
+    then. The variables are restored so the data update can use all threads."""
     before = os.environ.get('OPENBLAS_NUM_THREADS')
     os.environ['OPENBLAS_NUM_THREADS'] = str(threads)
     try:
@@ -72,8 +61,8 @@ from i18n import t
 from numfmt import NO_DATA, number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft, same_match, same_turn, time_left, time_low
-from ui_style import (CARD_PAD, TITLE_GAP, FONT_BODY, FONT_STRONG, MARGIN, PALETTES, THEME_ICON, Expander, IconBar, Skin, Tip, apply_base_styles,
-                      color_dropdown, dark_title_bar, flash_taskbar, info_button, on_screen, play_file, play_sound, slide_switch,
+from ui_style import (BTN_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, INFO_GAP, MARGIN, PALETTES, THEME_ICON, TITLE_GAP, Expander,
+                      IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, flash_taskbar, info_button, on_screen, play_file, play_sound, slide_switch,
                       theme_transition, title_note)
 from watch import status_text
 from widgets import (BOARD_W, FONT, LARGE, STRONG, TIP_W, Board, Glow, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Strip,
@@ -114,6 +103,8 @@ HELP = (('col_picked', 'tip_col_picked'), ('col_banned', 'tip_col_banned'), ('co
         ('col_threat', 'tip_col_threat'), ('replies_title', 'tip_col_replies'), ('final_ban', 'tip_col_win_after'),
         ('prepare_title', 'help_prepare_text'), ('win_chance', 'tip_win'), ('help_first', 'tip_first_rate'), ('help_details', 'help_details_text'),
         ('help_source', 'help_source_text'))
+RUN_SETTINGS = ('source', 'my_grade', 'opp_grade', 'rule', 'ask_pictures', 'auto_update', 'players', 'auto_compact', 'sound')
+SOURCE_GAME = {'steam': 'Steam', 'emulator': 'BlueStacks', 'iphone': 'iPhone'}
 REPORT_SETTINGS = ('topmost', 'compact', 'auto_compact', 'auto_update', 'players', 'ask_pictures')
 NEXT_AFTER = 180.0
 SAME_TURN = 60.0
@@ -127,8 +118,8 @@ WHY_TEXT = {'first': 'why_unread', 'conflict': 'why_weak'}
 
 
 def load_settings(path=SETTINGS):
-    """Giá trị sai kiểu hoặc lạ thì dùng mặc định. Xét kiểu trước khi tra trong bảng: list hay dict làm `in` báo lỗi
-    (unhashable), còn 1000.0 == 1000 nên số thực lọt qua phép `in` rồi hỏng ở chỗ khác (--players 1000.0)."""
+    """Check types before table lookups: a list or dict makes `in` raise (unhashable), and 1000.0 == 1000 lets a
+    float pass `in` and break later (--players 1000.0)."""
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
@@ -156,8 +147,8 @@ def save_settings(cfg, path=SETTINGS):
 
 
 def load_update(path=UPDATE_STATE):
-    """Tiến độ cập nhật dữ liệu: finished = lần xong gần nhất; since = mốc --since của lần đang dở, None nếu không dở;
-    art = lần kiểm ảnh tướng mới gần nhất."""
+    """finished = last completed update; since = --since mark of an unfinished run, else None;
+    art = last check for new hero art."""
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
@@ -180,7 +171,6 @@ def art_due(state, now):
 
 
 def update_since(state, now):
-    """Làm tiếp lần đang dở, trừ khi nó đã quá cũ."""
     since = state['since']
     if since and now - since < datetime.timedelta(days=RESUME_DAYS):
         return since
@@ -195,29 +185,35 @@ _last_error = ''
 
 
 def log_error(text, error=None):
-    """Ghi lỗi vào logs/app_error.log và nhớ bản gọn của nó cho báo lỗi. error: ngoại lệ; mặc định là lỗi đang được xử lý
-    (gọi trong khối except)."""
+    """error: the exception; by default the one being handled (so call inside an except block)."""
     global _last_error
     _last_error = report.short_error(error if error is not None else sys.exc_info()[1]) or text.strip()
     os.makedirs(LOGS, exist_ok=True)
     with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
-        f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n')
+        f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S} Arkysuite {VERSION}\n{text}\n')
 
 
 class Watcher(threading.Thread):
-    """Đọc màn hình game (hoặc video) ở luồng riêng. `rec` có sau khi dựng xong ảnh mẫu."""
+    """`rec` exists only after the templates are built. settings: text for the first log line. earlier: deque of lines from
+    before this run. why: the reason of a stop, set it before `stopping`."""
 
-    def __init__(self, out, post, video=None, speed=1.0, source='steam', looks=watch.LOOKS, ask_pictures=True):
+    def __init__(self, out, post, video=None, speed=1.0, source='steam', looks=watch.LOOKS, ask_pictures=True, settings='', earlier=()):
         super().__init__(daemon=True)
         self.looks, self.ask_pictures = looks, ask_pictures and not video and source != 'iphone'
         self.out, self.post, self.video, self.speed = out, post, video, speed
         self.source = source
         self.rec, self.stopping = None, threading.Event()
+        self.settings, self.earlier, self.why = settings, earlier, 'stopped'
+        self.run_log = watch.WatchLog(LOGS)
 
     def run(self):
+        run_log, started, end = self.run_log, time.monotonic(), None
+        run_log.begin(VERSION, 'Video' if self.video else SOURCE_GAME[self.source], i18n.get_language(), self.settings)
+        while self.earlier:
+            run_log.trace(f'before this run: {self.earlier.popleft()}')
         try:
             rec = watch.Recorder(self.out, log=lambda text: None, looks=self.looks, version=VERSION, ask_pictures=self.ask_pictures,
-                                 kept=lambda *got: self.post('doubts', got))
+                                 kept=lambda *got: self.post('doubts', got), trace=run_log.trace)
             self.rec = rec
             rec.doubts.enabled = self.ask_pictures
             try:
@@ -226,12 +222,20 @@ class Watcher(threading.Thread):
                     watch.watch_video(rec, self.video, self.stopping, self.speed)
                     self.post_status('ended', os.path.basename(self.video))
                 else:
-                    watch.watch_game(rec, self.post_status, self.stopping, self.source)
+                    watch.watch_game(rec, self.post_status, self.stopping, self.source, run_log.trace)
             finally:
                 rec.close()
+            end = ('stopped', self.why) if self.stopping.is_set() else ('done', 'video_ended')
         except Exception as e:
             log_error(traceback.format_exc())
+            run_log.log(status_text('error', getattr(e, 'strerror', None) or e), 'error')
+            run_log.trace_crash(e)
+            end = 'failed', type(e).__name__
             self.post_status('error', str(e))
+        finally:
+            rec = self.rec
+            run_log.trace_end(*(end or ('failed', 'exit')), time.monotonic() - started,
+                              **({'drafts': rec.drafts, 'reads': rec.reads, 'slowest_read': f'{rec.slowest:.2f}s'} if rec else {}))
 
     def post_status(self, code, value):
         self.post('watch_status', (self, code, value))
@@ -246,29 +250,30 @@ class Watcher(threading.Thread):
 
 
 class Updater(threading.Thread):
-    """Tải ảnh tướng, thu thập trận, học lại: ba tiến trình lần lượt, ưu tiên thấp để không làm giật game."""
+    """Runs its processes one after another at low priority so the game does not stutter."""
 
-    def __init__(self, post, players, since, auto=False):
+    def __init__(self, post, players, since, auto=False, trace=lambda text: None):
         super().__init__(daemon=True)
-        self.post, self.players, self.auto = post, players, auto
+        self.post, self.players, self.auto, self.trace = post, players, auto, trace
         self.proc, self.stopped = None, False
         self.steps = [(t('step_art'), ['art.py'], 0, 3),
                       (t('step_matches'), ['stove.py', '--players', str(players), '--since', since.isoformat(timespec='seconds')], 3, 92),
                       (t('step_learn'), ['train.py'], 92, 100)]
 
     def progress(self, line, low, high):
-        """Phần trăm chung suy từ một dòng của stove.py, None nếu dòng không nói tiến độ."""
         m = re.match(r'(\d+) players, \d+ matches', line)
         return low + (high - low) * min(1, int(m.group(1)) / self.players) if m else None
 
     def run(self):
         frozen = getattr(sys, 'frozen', False)
         python = [sys.executable, '--run'] if frozen else [os.path.join(os.path.dirname(sys.executable), 'python.exe'), '-u']
+        self.trace(f"update start {'auto' if self.auto else 'by hand'} players={self.players}")
         try:
             for text, command, low, high in self.steps:
                 if self.stopped:
                     break
                 self.post('update', (low, text))
+                started, last = time.monotonic(), ''
                 self.proc = subprocess.Popen([*python, ('draft-helper/' if frozen else '') + command[0], *command[1:]], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                              text=True, encoding='utf-8', errors='replace',
                                              creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
@@ -277,10 +282,14 @@ class Updater(threading.Thread):
                 with self.proc:
                     for line in self.proc.stdout:
                         self.post('update', (self.progress(line, low, high), line.rstrip()))
+                        last = line.strip() or last
+                self.trace(f'update step {command[0]} exit={self.proc.returncode} after={time.monotonic() - started:.0f}s last: {last}')
                 if self.proc.returncode and not self.stopped:
                     raise RuntimeError(t('step_failed', step=text))
+            self.trace(f"update {'stopped' if self.stopped else 'done'}")
             self.post('updated', (not self.stopped, t('update_stopped') if self.stopped else t('update_done')))
         except Exception as e:
+            self.trace(f'update failed: {type(e).__name__}')
             self.post('updated', (False, str(e)))
 
     def stop(self):
@@ -290,15 +299,14 @@ class Updater(threading.Thread):
 
 
 def rule_text(code):
-    """Tên luật Warfare để hiện: luật đã biết lấy chữ trong i18n, luật lạ ghi theo mã của game."""
     if code in RULE_TEXT:
         return t(RULE_TEXT[code])
     return code.removeprefix('rta_cs_').removesuffix('_desc').replace('_', ' ').capitalize()
 
 
 class Picker(tk.Toplevel):
-    """Chọn tướng cho một ô của bàn draft. choose(giá trị): code, None = xoá ô, 'ban' = đánh dấu bị ban, 'not_banned' = bỏ dấu đó.
-    ban: giá trị của nút đánh dấu ban ('ban' / 'not_banned'), None = không có nút. guesses: các tướng đứng đầu `heroes`."""
+    """choose(value): hero code, None = clear the slot, 'ban' = mark banned, 'not_banned' = remove the mark.
+    ban: value of the ban button ('ban' / 'not_banned'), None = no button."""
 
     def __init__(self, app, title, heroes, choose, can_clear=False, ban=None, guesses=()):
         super().__init__(app.root)
@@ -318,7 +326,7 @@ class Picker(tk.Toplevel):
             ttk.Button(self.grid_.bar, text=t('btn_clear'), style='Card.TButton', command=lambda: self._done(None)).pack(side='right')
         if ban:
             ttk.Button(self.grid_.bar, text=t('btn_mark_banned' if ban == 'ban' else 'btn_not_banned'), style='Card.TButton',
-                       command=lambda: self._done(ban)).pack(side='right', padx=px(6))
+                       command=lambda: self._done(ban)).pack(side='right', padx=px(BTN_GAP))
         self.grid_.draw(app.palette())
         self.configure(bg=app.palette()['card'])
         self.bind('<Escape>', lambda e: self.destroy())
@@ -334,8 +342,6 @@ class Picker(tk.Toplevel):
 
 
 class SideWindow(tk.Toplevel):
-    """Cửa sổ phụ mở cạnh cửa sổ chính, không chặn thao tác; Esc thì đóng."""
-
     def __init__(self, app):
         super().__init__(app.root)
         self.withdraw()
@@ -350,7 +356,6 @@ class SideWindow(tk.Toplevel):
         self.geometry('+{}+{}'.format(*self._beside()))
 
     def _beside(self):
-        """Bên phải cửa sổ chính, không đủ chỗ thì bên trái, không nữa thì đè lên, lùi sang trái cho vừa màn hình."""
         root, gap, width = self.app.root, self.app.skin.px(16), self.winfo_reqwidth()
         for x in (root.winfo_rootx() + root.winfo_width() + gap, root.winfo_x() - width - gap):
             if on_screen((x, root.winfo_y())) and on_screen((x + width - 101, root.winfo_y())):
@@ -371,8 +376,6 @@ class SideWindow(tk.Toplevel):
 
 
 class HeroWindow(SideWindow):
-    """Thẻ chi tiết một tướng; mở tướng khác thì vẽ lại trong cùng cửa sổ."""
-
     def build(self):
         self.hero = None
         self.details = HeroDetails(self.box, self.app.pictures, self.app.skin.px, self.show)
@@ -387,8 +390,6 @@ class HeroWindow(SideWindow):
 
 
 class HelpWindow(SideWindow):
-    """Bản đầy đủ của phần giải thích các con số (HELP); cùng chữ với chú thích trên tiêu đề cột."""
-
     def build(self):
         self.labels, px, half = [], self.app.skin.px, (len(HELP) + 1) // 2
         for start in (0, half):
@@ -446,7 +447,8 @@ class App:
         self._texts = []
         self.msgs = queue.Queue()
         self.make_watcher = lambda: Watcher(out + DRAFT_FOLDER_END.get(self.cfg['source'], ''), self.post, video, speed, self.cfg['source'],
-                                            self.looks_path, self.cfg['ask_pictures'])
+                                            self.looks_path, self.cfg['ask_pictures'], self.run_settings(), self.unlogged)
+        self.unlogged, self.logged_cfg, self.advised = collections.deque(maxlen=50), self.run_cfg(), None
         self.restart_pending = False
         self.watcher, self.updater, self.picker, self.hero_win, self.help_win = None, None, None, None, None
         self.kind, self.time_shown = None, ('', False)
@@ -492,8 +494,12 @@ class App:
         self.msgs.put((kind, data))
 
     def save_cfg(self):
-        """Ghi cài đặt ngay sau mỗi lần đổi. Không ghi được thì chỉ ghi nhật ký lỗi, lần đổi sau ghi lại. Hạng đối thủ tool tự đọc không
-        ghi: lần mở sau, hạng có sẵn trong cài đặt được coi là người dùng chọn."""
+        """An opponent rank read by the tool is not saved: a saved rank counts as the user's choice on the next start.
+        A failed write is only logged; the next change writes again."""
+        now, before = self.run_cfg(), self.logged_cfg
+        if now != before:
+            self.logged_cfg = now
+            self.trace('settings changed: ' + ', '.join(f'{k}={v}' for k, v in now.items() if v != before[k]))
         cfg = dict(self.cfg)
         if not self.grade_chosen and cfg['opp_grade'] == self.grade_read:
             cfg['opp_grade'] = None
@@ -506,6 +512,34 @@ class App:
         else:
             self.saved_cfg = cfg
 
+    def run_cfg(self):
+        return {key: self.cfg[key] for key in RUN_SETTINGS}
+
+    def run_settings(self):
+        values = self.run_cfg()
+        try:
+            m = self.adviser and self.adviser.m
+            values.update(my_heroes=len(self.owned) or 'all', my_record='set' if self.cfg['account'] else 'not set', heroes=len(self.names),
+                          match_data=f"{m['days'][0]}..{m['days'][1]} ({int(m['matches'])} matches)" if m else 'none',
+                          learned=f'{self.model_time:%Y-%m-%d %H:%M}' if self.model_time else 'none')
+        except Exception as e:
+            values['more'] = f'failed: {type(e).__name__}'
+        return ', '.join(f'{key}={value}' for key, value in values.items())
+
+    @property
+    def run_log(self):
+        run_log = getattr(self.watcher, 'run_log', None)
+        return run_log if getattr(run_log, 'running', None) is True else None
+
+    def trace(self, text):
+        """Any thread. Text without a running log waits for the next one with its own time; a function (a line that computes
+        something) is only for the match being watched and does not wait."""
+        run_log = self.run_log
+        if run_log:
+            run_log.trace(text)
+        elif not callable(text):
+            self.unlogged.append(f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {text}')
+
     def palette(self):
         return PALETTES[self.cfg['theme']]
 
@@ -516,7 +550,6 @@ class App:
         return d
 
     def heroes(self):
-        """[(code, tên)] theo tên, bỏ bản cốt truyện trùng tên."""
         latest = {name: code for code, name in sorted(self.names.items())}
         return sorted(((code, name) for name, code in latest.items()), key=lambda x: x[1].lower())
 
@@ -541,11 +574,10 @@ class App:
         return adviser
 
     def load_facts(self):
-        """Đọc data/speed.json và thành tích đã lưu của người chơi ở luồng riêng, kết quả về qua post / poll."""
         threading.Thread(target=self.fetch_facts, args=(self.cfg['account'],), daemon=True).start()
 
     def fetch_facts(self, account):
-        """Chạy ở luồng riêng. File thiếu hay hỏng: phần đó coi như chưa có dữ liệu."""
+        """Runs on a worker thread. A missing or broken file means that part has no data."""
         def read(load):
             try:
                 return load()
@@ -570,6 +602,7 @@ class App:
     def stop_watcher(self):
         self.restart_pending = False
         if self.watcher is not None:
+            self.watcher.why = 'tool_left'
             self.watcher.stopping.set()
             self.watcher = None
 
@@ -583,10 +616,12 @@ class App:
         elif not self.video and (self.watcher is None or self.watcher.stopping.is_set()):
             self.start_watcher()
 
-    def start_watcher(self):
+    def start_watcher(self, why='restarted'):
+        """why: the reason the running watcher stops, for its log."""
         self.status = ('loading', None)
         if self.watcher and self.watcher.is_alive():
             self.restart_pending = True
+            self.watcher.why = why
             self.watcher.stopping.set()
             return
         self.restart_pending = False
@@ -604,7 +639,7 @@ class App:
         self.save_cfg()
         self.status = (FIRST_STATUS[source], None)
         if self.watcher:
-            self.start_watcher()
+            self.start_watcher('source_changed')
         self.render()
 
     def build(self):
@@ -655,20 +690,18 @@ class App:
                 widget.bind(keys, lambda e, step=step: self.turn_tab(step))
 
     def turn_tab(self, step):
-        """Ctrl+Tab / Ctrl+Shift+Tab. Cửa sổ thu gọn không có hàng tab nên không đổi."""
         if not self.compact:
             self.tabs.select((self.tabs.index('current') + step) % len(TABS))
             self.root.focus_set()
         return 'break'
 
     def _tr(self, widget, key, **kw):
-        """Đặt chữ cho widget theo ngôn ngữ đang dùng và ghi nhớ để đổi khi đổi ngôn ngữ."""
         self._texts.append((widget, key, kw))
         widget.configure(text=t(key, **kw))
         return widget
 
     def card(self, parent, key, **pack):
-        """Khung bo góc có dòng tiêu đề (khoá chữ, '' = tool tự đặt). Trả về (khung, dòng tiêu đề, nhãn tiêu đề, phần thân)."""
+        """Returns (frame, title row, title label, body). key '' = the tool sets the title itself."""
         px = self.skin.px
         frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='both', **pack)
@@ -689,7 +722,7 @@ class App:
         self.clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear_board), 'btn_clear')
         self.clear_btn.pack(side='right')
         self.first_btn = ttk.Button(head, style='Card.TButton', command=self.first_menu)
-        self.first_btn.pack(side='right', padx=px(6))
+        self.first_btn.pack(side='right', padx=px(BTN_GAP))
         self.first_tip = Tip(self.first_btn, t('tip_first'))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x', pady=(0, px(10)))
@@ -714,7 +747,7 @@ class App:
         self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
                                                                     padx=(px(8), 0))
         self.help_btn = info_button(head, self.skin, self.show_help, i18n.get_language)
-        self.help_btn.pack(side='left', padx=(px(4), 0))
+        self.help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
         self.hint = self._tr(title_note(head), 'right_click_hint')
         self.hint_place = self.hint.pack_info()
         self.time_label = ttk.Label(head, style='Strong.TLabel')
@@ -733,12 +766,11 @@ class App:
         self.build_offer(px)
 
     def build_offer(self, px):
-        """Dòng hỏi gửi ảnh tool đọc chưa chắc, dưới bảng gợi ý; chưa hiện."""
         self.offer_card = ttk.Frame(self.tab_draft, style='Card.TFrame', padding=self.skin.pad(OFFER_PAD))
         self.offer_never = self._tr(ttk.Button(self.offer_card, style='Card.TButton', command=self.never_ask), 'btn_never_ask')
         self.offer_never.pack(side='right')
         self.offer_view = self._tr(ttk.Button(self.offer_card, style='Card.TButton', command=self.view_pictures), 'btn_view_pictures')
-        self.offer_view.pack(side='right', padx=px(6))
+        self.offer_view.pack(side='right', padx=px(BTN_GAP))
         self.offer_label = ttk.Label(self.offer_card, style='Card.TLabel', justify='left')
         self.offer_label.pack(side='left', fill='x', expand=True)
 
@@ -747,7 +779,7 @@ class App:
         self.tick_btns = {}
         for key, on in (('untick', False), ('tick', True)):
             self.tick_btns[key] = ttk.Button(head, style='Card.TButton', command=lambda on=on: self.own_all(on))
-            self.tick_btns[key].pack(side='right', padx=(px(6), 0))
+            self.tick_btns[key].pack(side='right', padx=(px(BTN_GAP), 0))
         self.hero_grid = HeroGrid(body, self.pictures, px, self.heroes(), self.toggle_owned, self.show_hero,
                                   lambda code: code in self.owned, rows=4, columns=11, lazy=True, info=self.info,
                                   on_filter=self.show_tick_buttons)
@@ -928,7 +960,6 @@ class App:
             self.hub.report(theme=self.cfg['theme'])
 
     def redraw_windows(self):
-        """Vẽ lại cửa sổ chi tiết tướng và cửa sổ giải thích đang mở theo màu và ngôn ngữ mới."""
         if self.hero_win and self.hero_win.winfo_exists():
             self.hero_win.show(self.hero_win.hero)
         if self.help_win and self.help_win.winfo_exists():
@@ -944,7 +975,6 @@ class App:
             self.toggle_theme()
 
     def set_language(self, code):
-        """Từ ô Ngôn ngữ, hoặc từ cửa sổ chung khi tool khác đổi ngôn ngữ."""
         self.lang_box.selection_clear()
         self.cfg['language'] = code
         self.save_cfg()
@@ -986,7 +1016,6 @@ class App:
         self.render()
 
     def bar_tip(self, key):
-        """Chú thích nút `key` của 4 nút góc trên: việc nút sẽ làm nếu bấm lúc này (theo trạng thái đang có)."""
         c = self.cfg
         return t({'sound': 'tip_sound_turn_off' if c['sound'] else 'tip_sound_turn_on',
                   'pin': 'tip_unpin' if c['topmost'] else 'tip_pin',
@@ -1041,7 +1070,6 @@ class App:
         play_file(path)
 
     def toggle_compact(self):
-        """Người dùng tự chọn cỡ cửa sổ: giữ cỡ này cả khi trận đang draft kết thúc, hay mất hình rồi đọc lại được."""
         self.auto_compacted = self.shrink_due = False
         self.size_chosen = self.live is not None or self.ended is not None
         self.cfg['compact'] = not self.compact
@@ -1059,9 +1087,8 @@ class App:
         self.save_cfg()
 
     def follow_draft(self):
-        """Nhận ra lúc một trận draft bắt đầu và kết thúc; trận mới có thể nối ngay sau trận cũ. Cỡ cửa sổ do tool tự thu gọn không
-        ghi vào cài đặt. Trận đọc lại được sau khi mất hình là cùng trận cũ: trả lại hạng đối thủ, luật Warfare, và cỡ người dùng
-        đã tự chọn thì giữ nguyên."""
+        """Window sizes set by auto-compact are not saved. A match re-read after a lost picture is the same match:
+        restore opponent rank and Warfare rule, and keep a size the user chose."""
         live, before = self.live, self.followed
         if live is not before:
             self.followed, self.shrink_due = live, live is not None
@@ -1091,9 +1118,8 @@ class App:
                 self.set_compact(True)
 
     def draft_over(self, d):
-        """Trận `d` thôi được theo dõi: bàn của nó thành trang Trận vừa rồi, và các tướng mình đã pick được tích. Trận bị ngắt giữa
-        chừng thì chưa tích gì. Chỉ tích thêm vào danh sách đã có tướng: danh sách trống nghĩa là gợi ý mọi tướng. Trận chưa có pick
-        nào thì bỏ qua: vẫn giữ Trận vừa rồi trước đó và pre-ban đã điền cho trận tới."""
+        """Only add ticks to a list that already has heroes: an empty list means suggest every hero. An interrupted
+        match ticks nothing. A match with no picks is skipped, keeping the last match and the filled-in pre-bans."""
         if not any(d.count(s) for s in SIDES):
             if self.last_draft:
                 self.show_page('next')
@@ -1108,7 +1134,7 @@ class App:
         self.show_page('last')
 
     def show_page(self, page):
-        """Trang của tab Draft sau một trận: 'last' = Trận vừa rồi, 'next' = Pre-ban trận tới; None = đang theo dõi một trận."""
+        """page: 'last' = last match, 'next' = pre-ban for the next match, None = following a match."""
         self.page, self.shown = page, None
         if page:
             self.board_draft = self.last_draft if page == 'last' else self.next_board
@@ -1116,7 +1142,6 @@ class App:
         self.show_corner()
 
     def show_corner(self):
-        """Góc phải dòng tiêu đề của bảng gợi ý: hai nút chọn trang sau một trận, đồng hồ của lượt khi biết giờ, còn lại là lời nhắc."""
         for widget in (self.page_row, self.time_label, self.hint):
             widget.pack_forget()
         if self.page:
@@ -1127,7 +1152,7 @@ class App:
             self.hint.pack(**self.hint_place)
 
     def show_time(self, left, low):
-        """Đồng hồ của lượt. left: số giây, None = không hiện; low: lượt mình sắp hết giờ mà chưa pick đủ."""
+        """left: seconds, None = hide; low: my turn is almost out and picks are not complete."""
         clock = '' if left is None else f'{left // 60}:{left % 60:02d}'
         text = clock and t('time_almost_up' if low else 'time_left', clock=clock)
         if (text, low) == self.time_shown:
@@ -1138,7 +1163,6 @@ class App:
             self.show_corner()
 
     def page_chosen(self):
-        """Người dùng tự chọn trang: tool thôi tự chuyển."""
         self.next_at = None
         if self.picker and self.picker.winfo_exists():
             self.picker.destroy()
@@ -1146,14 +1170,11 @@ class App:
         self.render()
 
     def turn_page(self):
-        """Hết NEXT_AFTER giây sau một trận thì sang pre-ban của trận tới; đang mở cửa sổ chọn tướng thì đợi."""
         if self.page == 'last' and self.next_at and time.monotonic() >= self.next_at and not (self.picker and self.picker.winfo_exists()):
             self.next_at = None
             self.show_page('next')
 
     def settle_match(self, same):
-        """Đã biết trận đang theo dõi có phải là trận vừa ngắt quãng (self.ended) hay không. Vẫn còn ở lượt cũ thì đồng hồ chạy tiếp và
-        không báo lượt đó lần nữa."""
         self.grade_chosen |= bool(same and self.ended_chosen)
         old, live = self.ended, self.live
 
@@ -1169,15 +1190,13 @@ class App:
         self.ended, self.ended_context = None, {}
 
     def show_size(self):
-        """Nút thu gọn / hiện đủ theo chế độ đang dùng (biểu tượng, chú thích). Thu gọn thì ẩn cả nhóm nút liên kết (GitHub,
-        Báo lỗi / Góp ý, Ủng hộ): có thêm nút Báo lỗi / Góp ý, dòng trạng thái rộng hơn phần gợi ý nên cửa sổ thu gọn rộng
-        ra (đo ở 100 % và 150 %). apply_compact và retranslate cùng gọi."""
+        """Compact also hides the link buttons: with the report button they made the status row wider than the
+        suggestions (measured at 100% and 150%). apply_compact and retranslate both call this."""
         small = self.compact
         self.icons.show('size', 'expand' if small else 'shrink', tip=self.bar_tip('size'))
         self.icons.show_links(not small)
 
     def apply_compact(self):
-        """Thu gọn: chỉ còn dòng trạng thái, dải pre-ban / khả năng thắng / thẻ chưa đọc được và gợi ý."""
         small, px = self.compact, self.skin.px
         self.show_size()
         self.detail.configure(wraplength=px(COMPACT_DETAIL_W if small else DETAIL_W))
@@ -1207,7 +1226,6 @@ class App:
 
     @property
     def lobby(self):
-        """Trận sắp draft (screens.Lobby) khi chưa theo dõi trận nào."""
         return getattr(self.watcher, 'lobby', None) if self.live is None else None
 
     @property
@@ -1215,8 +1233,6 @@ class App:
         return self.live is not None or self.lobby is not None
 
     def follow_lobby(self):
-        """Màn VS, chọn pre-ban hoặc bàn còn trống: hiện ngay gợi ý pre-ban, thay cho trang Trận vừa rồi. Không có draft nào theo sau
-        thì hạng đối thủ và luật Warfare trở lại như trước đó. Bên pick trước người dùng chọn ở đây đi theo vào trận."""
         lobby, before = self.lobby, self.lobby_seen
         if lobby is not before:
             self.lobby_seen = lobby
@@ -1249,7 +1265,7 @@ class App:
             self.board_draft = self.next_board
 
     def use_rank(self):
-        """Hạng đối thủ tool đọc được trong trận này; điều người dùng tự chọn luôn thắng, kể cả Không chọn và trước lúc mất hình."""
+        """The user's own choice always wins, including 'not chosen' and choices made before a lost picture."""
         rank = getattr(self.live or self.lobby, 'rank', None)
         if rank is None or self.grade_chosen or (self.ended is not None and self.ended_chosen):
             return
@@ -1258,7 +1274,7 @@ class App:
             self.use_context()
 
     def locked(self, action):
-        """Chạy action() khi luồng đọc màn hình không ở giữa một lần đọc."""
+        """Runs action() while the screen-reading thread is not in the middle of a read."""
         rec = self.watcher and self.watcher.rec
         if not rec:
             return action()
@@ -1269,10 +1285,12 @@ class App:
         return self.watcher.rec if self.watcher else None
 
     def correct(self, key, value):
-        """Sửa một ô rồi lưu lại nếu là trận đã ghi."""
         d, rec = self.board_draft, self.recorder()
 
         def change():
+            if d.folder or d.upcoming:
+                cell = doubts.corrected_cell(key)
+                self.trace(lambda: f'corrected {doubts.cell_name(key)}: read={doubts.tool_value(d, cell)} set={value}')
             d.correct(key, value)
             if d.folder:
                 watch.write_draft(d, self.names)
@@ -1292,7 +1310,6 @@ class App:
             self.render()
 
     def first_menu(self):
-        """Menu của nút bên pick trước. Tự động (theo game) chỉ có ở trận đọc từ game, không có ở bàn tự điền."""
         d = self.board_draft
         from_game = self.in_match or self.page == 'last'
         self.first_var = tk.StringVar(self.root, d.fixed.get('first_pick', 'auto') if from_game else d.first_pick)
@@ -1306,7 +1323,7 @@ class App:
         self.correct('first_pick', None if choice == 'auto' else choice)
 
     def taken(self, key):
-        """Tướng không chọn được cho ô `key`: đã ở ô khác. Hai bên được pre-ban trùng tướng."""
+        """Both sides may pre-ban the same hero."""
         d = self.board_draft
         cells = {('pick', s, i): d.picks[s][i] for s in SIDES for i in range(5)}
         cells.update({('preban', s, i): d.prebans[s][i] for s in SIDES for i in range(2)
@@ -1318,7 +1335,6 @@ class App:
         return (self.board_draft.picks if kind == 'pick' else self.board_draft.prebans)[side][i]
 
     def edit(self, key):
-        """Bấm vào một thẻ hoặc pre-ban: mở cửa sổ chọn tướng."""
         kind, side, i = key
         d = self.board_draft
         now = self.hero_at(key)
@@ -1346,7 +1362,6 @@ class App:
         self.picker = Picker(self, title, heroes, choose, can_clear=bool(now), ban=ban, guesses=guesses)
 
     def edit_next_preban(self, key):
-        """Điền xong một ô pre-ban trống thì mở ô trống kế tiếp, nếu còn."""
         slots = [('preban', s, i) for s in SIDES for i in range(2)]
         after = slots.index(key) + 1
         slot = next((k for k in slots[after:] + slots[:after] if not self.hero_at(k)), None)
@@ -1354,29 +1369,25 @@ class App:
             self.edit(slot)
 
     def shown_codes(self, codes):
-        """Mã đang dùng trong các danh sách tướng (heroes()) của `codes`, mỗi tướng một lần: bản cốt truyện trùng tên tính là một."""
+        """A story version with the same name counts as the same hero."""
         latest = {name: code for code, name in self.heroes()}
         return list(dict.fromkeys(latest[self.names[c]] for c in codes if c in self.names))
 
     def context_choices(self, key):
-        """[(giá trị lưu trong cài đặt, chữ hiện)] của ô hạng / luật Warfare; mục đầu là None (không chọn, hoặc trận không có
-        luật khi rule_blocked)."""
+        """Returns [(value stored in settings, label)]; the first is None (not chosen, or no rule when rule_blocked)."""
         if key == 'rule':
             rules = self.adviser.rules if self.adviser else []
             return [(None, t('rule_none' if self.rule_blocked() else 'rank_any'))] + [(r, rule_text(r)) for r in rules]
         return [(None, t('rank_any'))] + [(g, t('grade_' + g)) for g in advisor.GRADES]
 
     def rule_blocked(self):
-        """Một hạng đã chọn thấp hơn Champion: trận đó không có luật Warfare."""
+        """A chosen rank below Champion means the match has no Warfare rule."""
         return any(self.cfg[k] and self.cfg[k] not in WARFARE_GRADES for k in ('my_grade', 'opp_grade'))
 
     def rule_now(self):
-        """Luật Warfare dùng cho gợi ý (None khi rule_blocked)."""
         return None if self.rule_blocked() else self.cfg['rule']
 
     def show_context(self):
-        """Chữ và lựa chọn đang có của ba ô hạng / luật; gọi khi dựng, khi đổi ngôn ngữ, khi có mô hình mới và khi đổi
-        hạng (ô Warfare mờ đi và ghi Không có luật khi hạng thấp hơn Champion, nhưng vẫn nhớ luật đã chọn)."""
         for key, box in self.context_boxes.items():
             choices = self.context_choices(key)
             values = [value for value, _ in choices]
@@ -1406,13 +1417,11 @@ class App:
         self.shown = None
 
     def forget_opponent(self):
-        """Hạng đối thủ và luật Warfare chỉ đúng cho một trận: xong trận thì về Không chọn."""
         self.ended_chosen, self.grade_chosen = self.grade_chosen, False
         self.cfg.update(dict.fromkeys(MATCH_KEYS))
         self.use_context()
 
     def take(self, heroes, hero):
-        """Bấm vào một dòng gợi ý. Đang tự điền bàn: đặt các tướng của dòng vào lượt kế tiếp; còn lại: xem chi tiết."""
         turn = advisor.next_turn(self.board_draft)
         if heroes and self.live is None and turn and self.kind in ('pick', 'opp_pick'):
             for n, h in enumerate(heroes):
@@ -1428,7 +1437,6 @@ class App:
         self.hero_win.show(hero)
 
     def why_suggested(self, hero):
-        """Mọi lý do của tướng này nếu nó đang nằm trong bảng gợi ý."""
         row = next((r for r in self.view['rows'] if r['hero'] == hero), None)
         return advisor.reason_text(self.adviser, row) if row and row.get('reasons') else ''
 
@@ -1464,13 +1472,13 @@ class App:
         self.poll_job = self.root.after(150, self.poll)
 
     def now(self):
-        """Bây giờ theo gốc thời gian của trận đang theo dõi (Recorder.clock)."""
+        """Current time on the followed match's time base (Recorder.clock)."""
         rec = self.watcher and self.watcher.rec
         return rec.clock() if rec else time.monotonic()
 
     def alert(self):
-        """Đồng hồ của lượt, và báo mỗi lượt một lần: tới lượt mình pick hoặc tới lúc ban (âm báo, nháy thanh tác vụ, viền bảng gợi ý
-        sáng lên; viền của ban cuối đợi tới khi bảng hiện gợi ý ban), lượt mình sắp hết giờ (âm báo). Nút chuông chỉ tắt tiếng."""
+        """Alerts once per turn. The final-ban border waits until the ban suggestions are shown.
+        The bell button mutes only the sound."""
         d = self.live
 
         def look():
@@ -1494,20 +1502,18 @@ class App:
                 self.chime(LOW_SOUND)
 
     def maybe_called(self, turn):
-        """Trận vừa ngắt quãng đã được báo đúng loại lượt này chưa đầy SAME_TURN giây trước, và chưa biết đây có phải cùng trận không
-        (settle_match): khoan báo."""
+        """True if the interrupted match got this kind of alert under SAME_TURN seconds ago and it is not yet known
+        whether this is the same match (settle_match): hold the alert."""
         old = self.ended and self.ended.turn
         return bool(old and old.stage == turn.stage and old.called and self.now() - self.ended.last < SAME_TURN)
 
     def flash(self):
-        """Nháy nút trên thanh tác vụ, cả khi tool nằm trong cửa sổ Arkysuite. Cửa sổ đang ở trước thì thôi."""
         user32 = ctypes.windll.user32
         window = user32.GetAncestor(self.root.winfo_id(), 2)
         if user32.GetAncestor(user32.GetForegroundWindow(), 3) != window:
             flash_taskbar(window, count=FLASHES)
 
     def render(self):
-        """Vẽ lại bàn và gợi ý nếu có gì đổi."""
         live = self.live
         if not self.video:
             for button in self.source_buttons:
@@ -1558,6 +1564,8 @@ class App:
             self.locked(lambda: self.board.render(d, c, turn and turn[:2], win, first))
         self.advice_title.configure(text=v['title'], style=TITLE_STYLES.get(v['kind'], 'Section.TLabel'))
         self.kind, self.view = v['kind'], v
+        if live is not None or d.upcoming:
+            self.trace(lambda: self.advice_line(d, v, missing))
         self.advice.render(v, c, self.compact)
         self.show_pairs(bool(v.get('pairs')))
         self.pairs.render(v, c)
@@ -1569,12 +1577,22 @@ class App:
         if (live is not None and self.video is None and self.cfg['source'] != 'iphone' and self.adviser is not None
                 and v.get('kind') != 'wait' and v.get('rows')
                 and (d.stage is not None or any(d.prebans) or any(d.picks['me']) or any(d.picks['opp']))):
-            usage_stats.record('draft-helper', 'steam')
+            usage_stats.record('draft-helper', self.cfg['source'])
             if self.hub:
                 self.hub.report(used=True)
 
+    def advice_line(self, d, v, missing):
+        heroes = [row['hero'] for row in v['rows'][:3]]
+        if (d, v['kind'], heroes) == self.advised:
+            return None
+        self.advised = d, v['kind'], heroes
+        line = f"advice {v['kind']}: {', '.join(self.names.get(hero, hero) for hero in heroes) or 'none'}"
+        if v['kind'] == 'wait':
+            line += (f" first_pick={d.first_pick} model={'yes' if self.adviser else 'no'} "
+                     f"unread={','.join(f'{side}.{slot + 1}' for side, slot, _ in missing) or 'none'}")
+        return line if d.upcoming else f'{line} | {(self.now() - d.last) * 1000:.0f} ms after the picture'
+
     def show_pairs(self, needed):
-        """Khung cặp tướng chỉ có ở lượt pick hai tướng; lượt khác thì khung bàn draft lấp hết cột trái."""
         self.draft_card.pack_configure(expand=not needed)
         if needed:
             self.pairs_card.pack(fill='both', expand=True, pady=(self.skin.px(8), 0))
@@ -1582,7 +1600,7 @@ class App:
             self.pairs_card.pack_forget()
 
     def warm_icons(self, todo=None):
-        """Dựng dần ảnh tướng của cửa sổ chọn tướng và tab My heroes, mỗi lần khoảng 8 ms, để lần bấm đầu tiên cũng mở ngay."""
+        """Builds the icons in slices of about 8 ms so the first click also opens at once."""
         if todo is None:
             size = self.skin.px(HeroGrid.ICON)
             todo = iter([(code, size, dim) for dim in (False, True) for code, _ in self.heroes()
@@ -1599,12 +1617,10 @@ class App:
         self.owned_label.configure(text=t('owned_count', n=n, total=total) if n else t('owned_none'))
 
     def show_tick_buttons(self):
-        """Đang tìm hay lọc thì hai nút nói rõ chúng chỉ áp dụng cho các tướng đang hiện."""
         for key, button in self.tick_btns.items():
             button.configure(text=t(key + ('_shown' if self.hero_grid.searching else '_all')))
 
     def show_used(self):
-        """Nút tích các tướng đã dùng ở tab Thành tích, và dòng nói trước kết quả khi chưa tích tướng nào."""
         new = self.unticked(self.used_heroes())
         for widget in (self.used_btn, self.used_label):
             widget.pack_forget()
@@ -1627,7 +1643,6 @@ class App:
         return [c for c in self.shown_codes(codes) if c not in self.owned]
 
     def own(self, codes):
-        """Tích thêm các tướng này ở Tướng của tôi; trả về những tướng vừa được tích."""
         new = self.unticked(codes)
         self.owned |= set(new)
         for code in new:
@@ -1655,7 +1670,6 @@ class App:
         self.owned_changed()
 
     def own_all(self, on):
-        """Áp dụng cho những tướng đang hiện (sau khi tìm)."""
         for code in self.hero_grid.shown:
             if (code in self.owned) != on:
                 self.owned ^= {code}
@@ -1663,7 +1677,6 @@ class App:
         self.owned_changed()
 
     def show_speed(self):
-        """Ô Ai đi trước: tính lại sau mỗi lần gõ và khi đổi ngôn ngữ. Ô đối thủ để trống thì bỏ qua."""
         mine, *others = [int(var.get()) if var.get() and int(var.get()) > 0 else None for var in self.speed_vars]
         others = [s for s in others if s]
         if mine and others:
@@ -1673,7 +1686,6 @@ class App:
         self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others)) if others else '')
 
     def choose_h2h(self, side):
-        """Bấm nút tướng a / b của ô Trong trận thật: mở cửa sổ chọn tướng như ở bàn draft."""
         other = self.h2h['b' if side == 'a' else 'a']
 
         def choose(code):
@@ -1684,7 +1696,6 @@ class App:
         self.picker = Picker(self, t('choose_hero'), [(c, n) for c, n in self.heroes() if c != other], choose)
 
     def start_h2h(self):
-        """Đọc data/speed.json ở luồng riêng, kết quả về qua post / poll."""
         h = self.h2h
         h.update(got=None, error=None, busy=bool(h['a'] and h['b']))
         if h['busy']:
@@ -1692,7 +1703,7 @@ class App:
         self.show_h2h()
 
     def fetch_h2h(self, a, b):
-        """Chạy ở luồng riêng."""
+        """Runs on a worker thread."""
         try:
             if os.path.exists(self.speed_file):
                 table = load_table(self.speed_file)
@@ -1712,7 +1723,6 @@ class App:
         self.show_h2h()
 
     def show_h2h(self):
-        """Ô Trong trận thật theo self.h2h: gọi khi chọn tướng, khi có kết quả và khi đổi ngôn ngữ."""
         h, px = self.h2h, self.skin.px
         name = lambda code: self.names.get(code, code)
         for side, btn in self.h2h_btns.items():
@@ -1770,13 +1780,16 @@ class App:
         threading.Thread(target=self.fetch_record, args=(account, world), daemon=True).start()
 
     def fetch_record(self, account, world):
-        """Chạy ở luồng riêng."""
+        """Runs on a worker thread."""
         try:
             got, error = record.load(account, world, self.record_db), None
+            self.trace('my record: loaded')
         except record.AccountError as e:
+            self.trace('my record: account or player list not found')
             got, error = None, str(e)
-        except Exception:
+        except Exception as e:
             log_error(traceback.format_exc())
+            self.trace(f'my record: failed {type(e).__name__}')
             got, error = None, t('record_no_answer')
         self.post('record', (got, error))
 
@@ -1866,11 +1879,12 @@ class App:
         self.toggle_ask()
 
     def draft_kept(self, folder, count, last):
-        """Một trận vừa ghi xong (Recorder.finish). folder, count: thư mục và số ảnh mới có thể hỏi gửi; last: lần đọc cuối của trận."""
+        """folder, count: match folder and number of new pictures that may be offered; last: the match's last read."""
         self.offer_at = last + OFFER_AFTER
 
     def nothing_running(self):
-        """Thấy được là không có trận nào đang hay sắp draft; không thấy gì (đang tải, lỗi, game thu nhỏ) thì không tính."""
+        """True only when it is seen that no match is drafting or about to; seeing nothing (loading, error,
+        minimised game) does not count."""
         rec = self.recorder()
         if self.in_match:
             return False
@@ -1878,8 +1892,8 @@ class App:
                                                    and time.monotonic() - rec.read_at <= QUIET_FRESH)
 
     def follow_offer(self):
-        """Dòng hỏi gửi ảnh: hiện mỗi trận một lần, OFFER_AFTER giây sau lần đọc cuối của trận; ẩn ngay lần đầu thấy màn của trận khác.
-        Không kêu, không nháy, không đổi tab hay chiếm bàn phím. Trận mới bắt đầu thì thôi tính giờ của trận cũ: draft_kept đặt lại."""
+        """Offers once per match, OFFER_AFTER seconds after its last read; hides at the first screen of another match.
+        No sound, flash, tab change or keyboard grab."""
         rec = self.recorder()
         if self.live is not None:
             self.offer_at = None
@@ -1898,7 +1912,6 @@ class App:
             self.show_offer()
 
     def show_offer(self):
-        """Chữ và chỗ của dòng hỏi gửi ảnh. offer_message: khoá chữ của report.py thay cho câu hỏi (đang chuẩn bị ảnh, không mở được)."""
         if not self.offer or self.compact:
             self.offer_card.pack_forget()
             return
@@ -1906,7 +1919,7 @@ class App:
         self.offer_label.configure(text=report.text(message, i18n.get_language()) if message else
                                    t('ask_picture_one') if n == 1 else t('ask_pictures', n=n))
         self.offer_view.state(['disabled' if message else '!disabled'])
-        self.offer_label.configure(wraplength=self.advice_card.winfo_reqwidth() - 2 * px(OFFER_PAD[0]) - 2 * px(6)
+        self.offer_label.configure(wraplength=self.advice_card.winfo_reqwidth() - 2 * px(OFFER_PAD[0]) - 2 * px(BTN_GAP)
                                    - self.offer_view.winfo_reqwidth() - self.offer_never.winfo_reqwidth())
         if not self.offer_card.winfo_manager():
             self.offer_card.pack(side='bottom', fill='x', padx=(px(8), 0), pady=(px(8), 0), before=self.advice_card)
@@ -1916,7 +1929,6 @@ class App:
         self.show_offer()
 
     def recount_offer(self):
-        """Dòng hỏi đang hiện: đếm lại các ảnh còn gửi được; hết ảnh thì ẩn."""
         if self.offer:
             self.offer = doubts.waiting(self.drafts)
             doubts.set_state(self.offer, 'offered')
@@ -1927,7 +1939,6 @@ class App:
         return rec.doubts.masker if rec else mask.Masker(vision.DraftVision(), screens.ScreenReader())
 
     def view_pictures(self):
-        """Nút Xem ảnh. Đang mở một cửa sổ báo lỗi thì chỉ đưa cửa sổ đó lên, giữ chữ đã gõ, và dòng hỏi ở lại."""
         if self.lift_report():
             return
         self.offer_message = 'shots_preparing'
@@ -1944,7 +1955,7 @@ class App:
         return win is not None
 
     def prepare_offer(self):
-        """Chạy ở luồng riêng."""
+        """Runs on a worker thread."""
         try:
             pictures = doubts.waiting(self.drafts)
             shots = self.shots_of(pictures)
@@ -1970,8 +1981,7 @@ class App:
             report.open_report(self.root, 'bug', self.report_ctx, self.skin.colors, i18n.get_language(), shots=shots)
 
     def shots_of(self, pictures, limit=doubts.MAX_PER_OFFER):
-        """Các report.Shot đã che tên của tối đa `limit` ảnh gửi được, theo thứ tự của `pictures`. id: (thư mục, file, số của trận trong
-        zip); giờ của trận không vào zip."""
+        """id: (folder, file, match number in the zip). The match time never goes into the zip."""
         masker, shots, numbers = self.picture_masker(), [], {}
         for picture in pictures:
             data = doubts.sendable(masker, picture)
@@ -1985,7 +1995,7 @@ class App:
         return shots
 
     def recorded_shots(self):
-        """Ô tích Kèm ảnh lượt draft đã lưu (report gọi ở luồng riêng): các ảnh mới nhất, đã che tên."""
+        """Called by report on a worker thread: the newest pictures, names masked."""
         return self.shots_of(doubts.recorded(self.drafts))
 
     @staticmethod
@@ -2002,7 +2012,6 @@ class App:
 
     @staticmethod
     def picture_label(picture):
-        """Một dòng nói vì sao có ảnh này trong báo lỗi."""
         if not picture.marks:
             taken = datetime.datetime.strptime(os.path.basename(picture.folder)[:15], '%Y%m%d_%H%M%S')
             return t('shot_recorded', day=day_text(taken.date()), time=f'{taken:%H:%M}', n=int(picture.file.partition('_')[0]))
@@ -2025,8 +2034,8 @@ class App:
         return t('why_more', why=why, n=more) if more else why
 
     def auto_check(self):
-        """Tự cập nhật dữ liệu trận khi bật tự cập nhật; ảnh tướng mới thì kiểm mỗi ngày dù tắt tự cập nhật (nhẹ, ~2 giây), để
-        tướng mới ra vẫn nhận ra được ở pick và pre-ban."""
+        """New hero art is checked daily even with auto update off (light, ~2 s), so new heroes are still recognised
+        in picks and pre-bans."""
         self.auto_job = self.root.after(AUTO_NEXT, self.auto_check)
         if self.updater or self.in_match:
             return
@@ -2037,7 +2046,6 @@ class App:
             self.start_art_update()
 
     def start_art_update(self):
-        """Kiểm nhanh ảnh tướng mới ở nền (art.py, ~2 giây) để không phải chờ đợt cập nhật dữ liệu 3 ngày."""
         self.art_busy = True
         threading.Thread(target=self._run_art_update, daemon=True).start()
 
@@ -2045,7 +2053,7 @@ class App:
         try:
             new = art.update(log=lambda text: None)
         except Exception as e:
-            self.post('art', (None, str(e)))
+            self.post('art', (None, f'{type(e).__name__}: {e}'))
             return
         self.post('art', (new, None))
 
@@ -2053,17 +2061,18 @@ class App:
         self.art_busy = False
         if error is not None:
             self.note('art check failed: ' + error)
+            self.trace('hero picture check failed: ' + error)
             return
         state = load_update(self.update_state)
         state['art'] = datetime.datetime.now()
         save_update(state, self.update_state)
         self.note(f'art check: {new} new pictures')
+        self.trace(f'hero picture check: {new} new pictures')
         if new:
             self.drop_unread()
             self.use_new_art()
 
     def drop_unread(self):
-        """Có ảnh tướng mới: những ô trận vừa kiểm chưa đọc được là do thiếu ảnh, nên thôi đánh dấu chúng."""
         d, rec = self.art_checked_draft, self.recorder()
         if d is None:
             return
@@ -2073,7 +2082,7 @@ class App:
             doubts.drop_unread(d.folder, self.looks_path)
 
     def use_new_art(self):
-        """Nạp lại tên tướng, ảnh giao diện và ảnh nhận diện sau khi có ảnh tướng mới, không cắt ngang trận đang draft."""
+        """Must not cut into a match that is drafting."""
         if self.in_match:
             self.root.after(5000, self.use_new_art)
             return
@@ -2085,7 +2094,7 @@ class App:
         self.hero_grid.set_heroes(self.heroes())
         self.shown = None
         if self.watcher:
-            self.start_watcher()
+            self.start_watcher('new_pictures')
 
     def toggle_update(self):
         if self.updater:
@@ -2107,7 +2116,7 @@ class App:
         self.players_box.state(['disabled'])
         self.data_card.pack_configure(expand=True)
         self.update_view.pack(fill='both', expand=True, after=self.update_label)
-        self.updater = Updater(self.post, self.cfg['players'], state['since'], auto)
+        self.updater = Updater(self.post, self.cfg['players'], state['since'], auto, self.trace)
         self.updater.start()
 
     def show_progress(self, percent, text):
@@ -2138,7 +2147,7 @@ class App:
             self.use_new_data()
 
     def use_new_data(self):
-        """Đổi sang mô hình mới, tướng mới và ảnh mẫu mới, nhưng không cắt ngang một trận đang draft."""
+        """Must not cut into a match that is drafting."""
         if self.in_match:
             self.root.after(5000, self.use_new_data)
             return
@@ -2154,29 +2163,25 @@ class App:
         self.show_data()
         self.render()
         self.start_h2h()
-        self.start_watcher()
+        self.start_watcher('new_data')
 
     def open_drafts(self):
         os.makedirs(watch.OUT, exist_ok=True)
         os.startfile(watch.OUT)
 
     def open_report(self, kind):
-        """Mục Báo lỗi ('bug') / Góp ý ('idea') trong menu của nút con bọ ở góc trên: cửa sổ chung của Arkysuite (report.py),
-        theo màu nền và ngôn ngữ đang dùng."""
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
 
     def note(self, text):
-        """Thêm một dòng vào nhật ký của lần chạy này (báo lỗi: các dòng log cuối; chỉ giữ report.LOG_LINES dòng mới nhất)."""
         self.notes.append(f'{datetime.datetime.now():%H:%M:%S} {text}')
 
     def status_line(self):
-        """Tình trạng cửa sổ game bằng mã (tiếng Anh): 'ok (1920 x 1080)', 'no_game'... Không ghi tên video hay lời báo lỗi."""
+        """Returns an English code such as 'ok (1920 x 1080)' or 'no_game'. Never the video name or an error text."""
         code, value = self.status
         return code + (' ({} x {})'.format(*value) if isinstance(value, tuple) else '')
 
     def report_details(self):
-        """Các dòng riêng của Draft Helper trong phần thông tin kỹ thuật (tiếng Anh). Tài khoản chỉ ghi có / chưa và server,
-        không bao giờ ghi tên hay mã số (report_names: chỗ nào khác còn nhắc tới cũng bị che)."""
+        """English lines. The account is only 'set' or not plus the server, never the name or number."""
         c, account, m = self.cfg, self.cfg['account'], self.adviser and self.adviser.m
         data = 'none'
         if m:
@@ -2189,7 +2194,7 @@ class App:
                 ('Game source', 'Video' if self.video else self.cfg['source']), ('Game window', self.status_line())]
 
     def report_names(self):
-        """Tên và mã số tài khoản của người chơi (đã lưu, và điều đang gõ ở tab My record): báo lỗi che thành <player>."""
+        """Account name and number (saved, and being typed): the bug report masks them as <player>."""
         account, typed = self.cfg['account'] or {}, self.account_box.get().strip()
         found = None
         try:
@@ -2199,16 +2204,16 @@ class App:
         return [str(x) for x in (account.get('name'), account.get('no'), typed, found) if x]
 
     def report_files(self):
-        """Phần file của báo lỗi (report.make_zip gọi ở luồng riêng: không đụng tới Tk): cuối logs/app_error.log và các cài đặt trong
-        REPORT_SETTINGS (report.settings_text). Ảnh draft không bao giờ đi đường này, chỉ qua recorded_shots và dòng hỏi gửi ảnh."""
+        """report.make_zip calls this on a worker thread: do not touch Tk. Draft pictures never go this way, only
+        through recorded_shots and the picture offer line."""
         cfg = {k: v for k, v in dict(self.cfg).items() if v is not None}
         path = os.path.join(tempfile.gettempdir(), 'Arkysuite-draft-helper-settings.txt')
         with open(path, 'w', encoding='utf-8') as f:
             f.write(report.settings_text(cfg, REPORT_SETTINGS) + '\n')
-        return [('logs/app_error.log', os.path.join(LOGS, 'app_error.log')), ('settings.txt', path)]
+        return run_records.log_files(LOGS, watch.runs_to_report(LOGS)) + [('settings.txt', path)]
 
     def close(self):
-        """Trả về False nếu người dùng chọn không đóng."""
+        """Returns False if the user chooses not to close."""
         if self.updater:
             if not self.updater.auto and not (self.hub and self.hub.gone) and not messagebox.askyesno(
                     APP_TITLE, t('close_updating'), parent=self.root):
@@ -2218,6 +2223,7 @@ class App:
             self.root.after_cancel(self.save_job)
             self.save_owned()
         if self.watcher:
+            self.watcher.why = 'closed'
             self.watcher.stopping.set()
             self.watcher.join(3)
         self.root.after_cancel(self.poll_job)
@@ -2238,9 +2244,8 @@ class App:
 
 @error_reports.captured_after('draft-helper')
 def report_error(exc, val, tb, app=None):
-    """Lỗi trong giao diện: pythonw không có console, nên ghi ra file. `app`: cửa sổ đã dựng xong (main gắn vào); lần đầu
-    trong lần chạy này hỏi có muốn báo lỗi không (report.ask_after_error; Có: cửa sổ Báo lỗi kèm lỗi này). Các lần sau, khi
-    đang đọc một lượt draft trong game (không bật thêm cửa sổ hỏi giữa lúc draft), hoặc chưa có cửa sổ: hộp thoại như cũ."""
+    """pythonw has no console, so errors go to a file. The first error of a run offers a bug report; later ones, or
+    while a draft is being read in game, or before the window exists, show the plain error box."""
     log_error(''.join(traceback.format_exception(exc, val, tb)), val)
     try:
         asked = app is not None and report.ask_after_error(app.root, app.report_ctx, app.skin.colors, i18n.get_language(),
@@ -2253,7 +2258,6 @@ def report_error(exc, val, tb, app=None):
 
 
 def first_start():
-    """Bản .exe: chép dữ liệu đi kèm (mới hơn bản đang có) ra thư mục dữ liệu, và tải ảnh tướng ở lần mở đầu tiên."""
     for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json', 'data/speed.json'):
         src, dst = os.path.join(HERE, name), os.path.join(art.DATA, *name.split('/'))
         if not os.path.exists(src):

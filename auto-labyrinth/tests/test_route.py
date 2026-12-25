@@ -1,4 +1,3 @@
-"""Pure checks of the Follow guide route model (routes.py). No game, no image, no ADB."""
 from pathlib import Path
 import sys
 import unittest

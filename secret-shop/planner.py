@@ -1,10 +1,5 @@
-"""Kế hoạch triệu hồi (Summon Planner) của Secret Shop: người chơi nhập số Covenant Bookmarks / Mystic Medals / Skystone /
-vàng đang có và số bookmark / medal muốn có; tool ước tính cần bao nhiêu lần refresh, bao nhiêu Skystone và vàng, theo bảng
-tỉ lệ Secret Shop Lv.13 mà game công bố (GAME_RATES).
-
-Chỉ tính toán: không đọc lịch sử, không bao giờ đụng tới game / giả lập / adb. Không cần e7bot (nặng: cv2, win32). Cần thư
-mục shared/ trong sys.path (numfmt, hub_link) - app.py đã thêm trước khi import planner.
-"""
+"""Summon Planner. Calculation only: never reads history, never touches the game / emulator / adb.
+Does not import e7bot (heavy: cv2, win32). shared/ must already be in sys.path."""
 import math
 import re
 import tkinter as tk
@@ -105,32 +100,23 @@ STRINGS = {
 
 
 def pt(key, **kw):
-    """Chữ của planner theo ngôn ngữ đang chọn trong i18n (không có thì tiếng Anh)."""
     entry = STRINGS[key]
     text = entry.get(i18n.get_language(), entry['en'])
     return text.format(**kw) if kw else text
 
 
 def needed(owned, wanted):
-    """Số còn thiếu (không âm)."""
     return max(0, wanted - owned)
 
 
 def buys_needed(need, per_buy):
-    """Số lần mua để có thêm ít nhất `need` (mỗi lần mua được `per_buy`)."""
     return -(-max(0, need) // per_buy)
 
 
 def simulate(cov_buys, mys_buys, p_cov, p_mys, trials=TRIALS, seed=SEED):
-    """Số lần refresh tới khi mua đủ cả hai món, `trials` lần thử (mảng numpy, có hạt giống nên luôn ra như nhau).
-
-    Mỗi lần refresh, món Covenant xuất hiện với xác suất p_cov và món Mystic với xác suất p_mys, độc lập nhau. Số lần
-    refresh tới khi gặp đủ k món Covenant = k + (số lần trượt trước lần gặp thứ k) ~ k + NegBin(k, p): bốc thẳng từ
-    phân phối đó, kết quả y như giả lập từng lần refresh mà nhanh hơn nhiều (vài ms với bao nhiêu refresh cũng vậy).
-    Hai món đến từ cùng những lần refresh -> số lần cần là max của hai số (không phải tổng, cũng không phải max kỳ vọng).
-    Mỗi món một dãy số ngẫu nhiên riêng ([seed, 0] Covenant, [seed, 1] Mystic): thêm / đổi mục tiêu món này không đổi
-    các lần thử của món kia, nên muốn thêm một món không bao giờ ra ít lần refresh hơn.
-    None nếu cần một món có xác suất 0 (không bao giờ đủ)."""
+    """Refreshes until k buys = k + NegBin(k, p); a run needs the max of the two items, not the sum.
+    Each item has its own random stream ([seed, 0], [seed, 1]) so adding a goal never lowers the estimate.
+    Returns None if a needed item has probability 0."""
     total = np.zeros(trials, dtype=np.int64)
     for stream, (k, p) in enumerate(((cov_buys, p_cov), (mys_buys, p_mys))):
         if k <= 0:
@@ -143,16 +129,10 @@ def simulate(cov_buys, mys_buys, p_cov, p_mys, trials=TRIALS, seed=SEED):
 
 
 def plan(have, want, rates, trials=TRIALS, seed=SEED, cap=CAP, friendship=False):
-    """Kế hoạch cho đầu vào `have` {'covenant', 'mystic', 'skystone', 'gold'}, `want` {'covenant', 'mystic'} và tỉ lệ
-    `rates` {'covenant', 'mystic', 'friendship'} (GAME_RATES; thiếu 'friendship' thì dùng GAME_RATES['friendship']).
-    friendship: app đang chọn mua Friendship Points -> bot mua cả món đó trong những lần refresh này, vàng cần có thêm số
-    lần mua Friendship dự tính (tỉ lệ x số lần refresh trung vị) x FRIENDSHIP_GOLD.
-    Trả về dict:
-      status: 'empty' (chưa nhập mục tiêu) / 'done' (đã đủ) / 'ok' / 'beyond' (trung vị > cap) / 'impossible' (tỉ lệ 0)
-      cov_buys, mys_buys, friendship, fr_buys (số lần mua Friendship dự tính; None nếu có chọn mà không tính được vì
-      không có số lần refresh), gold (vàng cần), gold_short (vàng còn thiếu), refresh_median, refresh_p90 (None nếu > cap),
-      skystone_median, skystone_p90, sky_chance (xác suất đủ Skystone, 0..1; None khi 'beyond' / 'impossible'),
-      impossible (tên món tỉ lệ 0)."""
+    """Input keys: have covenant / mystic / skystone / gold; want covenant / mystic; rates also friendship.
+    status: 'empty' (no goal) / 'done' / 'ok' / 'beyond' (median > cap) / 'impossible' (rate 0).
+    None: every refresh_* / skystone_* / sky_chance (0..1) if beyond / impossible, *_p90 also if p90 > cap,
+    fr_buys if friendship is on without a refresh count."""
     cov_buys = buys_needed(needed(have.get('covenant', 0), want.get('covenant', 0)), COVENANT_ITEM[0])
     mys_buys = buys_needed(needed(have.get('mystic', 0), want.get('mystic', 0)), MYSTIC_ITEM[0])
     gold = cov_buys * COVENANT_ITEM[1] + mys_buys * MYSTIC_ITEM[1]
@@ -197,9 +177,8 @@ def plan(have, want, rates, trials=TRIALS, seed=SEED, cap=CAP, friendship=False)
 
 
 def parse_amount(text, units=True):
-    """'' -> 0; '1000' / '1,000' / '1.000' / '1 000' -> 1000; có đơn vị K / M / B (chỉ khi `units`, tức ô vàng):
-    '25M' -> 25000000, '1.5M' / '1,5M' -> 1500000; còn lại -> None (không hợp lệ). Đọc bằng numfmt.parse_number (như parse_int của app.py).
-    Dài hơn MAX_CHARS ký tự hoặc lớn hơn MAX_AMOUNT -> None (không đổi chuỗi khổng lồ ra số, không tràn số khi tính)."""
+    """'' -> 0; thousands separators , . space; K / M / B only if `units` (gold field); invalid -> None.
+    Over MAX_CHARS or MAX_AMOUNT -> None, so huge strings are never converted or overflow."""
     s = text.strip()
     if not s:
         return 0
@@ -210,8 +189,7 @@ def parse_amount(text, units=True):
 
 
 def amount_text(n):
-    """Số đã lưu -> chữ trong ô nhập ('' nếu 0): 35382 -> '35,382', MAX_AMOUNT -> '10,000,000,000'; phòng khi đổi
-    MAX_AMOUNT / MAX_CHARS: chữ có dấu phẩy dài hơn MAX_CHARS thì bỏ dấu phẩy, để đọc lại vẫn hợp lệ."""
+    """Saved number -> field text ('' for 0). Commas are dropped if they push it past MAX_CHARS, so it still parses."""
     if not n:
         return ''
     text = numfmt.number(n)
@@ -219,7 +197,6 @@ def amount_text(n):
 
 
 def fmt_gold(n):
-    """Vàng gọn: 22,080,000 -> '22.08M', 184,000 -> '184K', nhỏ hơn 1,000 thì giữ nguyên."""
     for unit, size in UNITS:
         if n >= size:
             return f'{n / size:.2f}'.rstrip('0').rstrip('.') + unit
@@ -227,14 +204,9 @@ def fmt_gold(n):
 
 
 class PlannerTab(ttk.Frame):
-    """Tab Kế hoạch triệu hồi: thẻ "Bạn có / Bạn muốn" (ô nhập + mục tiêu có sẵn) và thẻ "Kế hoạch" (kết quả), cùng
-    style với app.py (Card.TFrame, Section.TLabel, Card.TLabel, CardMuted.TLabel, CardValue.TLabel, Card.TButton,
-    Bad.TEntry: ô nhập sai).
-
-    skin_px: hàm đổi điểm ảnh theo độ phóng màn hình (Skin.px); t: hàm chữ của app (tên mục Vật phẩm cần mua trong cảnh
-    báo; chữ riêng của planner lấy bằng pt); settings: dict các số đã nhập lần trước (values() trả về dict để lưu lại);
-    ticked: hàm trả về {'covenant', 'mystic', 'friendship': bool} - món nào đang được chọn mua trong app (None: coi như
-    chọn cả ba). App gọi schedule() mỗi khi một ô tích thay đổi."""
+    """`skin_px` scales pixels, `t` is the app's text function, `settings`: last inputs (values() returns them).
+    `ticked()` returns {'covenant', 'mystic', 'friendship': bool} (None: all ticked).
+    The app calls schedule() whenever a tick box changes."""
 
     def __init__(self, parent, skin_px=None, t=None, settings=None, ticked=None):
         super().__init__(parent, padding=PAD)
@@ -269,8 +241,6 @@ class PlannerTab(ttk.Frame):
         return widget
 
     def _card(self, column, key):
-        """Thẻ bo góc như app.section(): tiêu đề (Section.TLabel chung, viết hoa đầu câu) + khung nội dung. Trả về
-        (thẻ, khung nội dung)."""
         frame = ttk.Frame(self, style='Card.TFrame', padding=CARD_PAD)
         frame.grid(row=0, column=column, sticky='nsew')
         head = ttk.Frame(frame, style='CardInner.TFrame')
@@ -351,15 +321,13 @@ class PlannerTab(ttk.Frame):
             label.config(wraplength=width)
 
     def _paint_warning(self, event=None):
-        """Dòng cảnh báo màu 'warn' của bảng màu đang dùng (style warn.Pill.TLabel của app). Đổi nền Sáng / Tối thì ttk gửi
-        <<ThemeChanged>> sau khi app tô lại style, nên lấy lại màu ở đây. Chưa có style đó (test) thì màu chữ thường."""
+        """A theme switch sends <<ThemeChanged>> after the app restyles, so the colour is read again here."""
         try:
             self.lines['warn'].config(foreground=ttk.Style(self).lookup('warn.Pill.TLabel', 'foreground') or '')
         except tk.TclError:
             pass
 
     def values(self):
-        """Các số hợp lệ đang nhập (để app lưu vào settings.json['planner'])."""
         out = dict(self._saved)
         for key, var in self.vars.items():
             n = parse_amount(var.get(), units=key == 'gold_owned')
@@ -372,13 +340,11 @@ class PlannerTab(ttk.Frame):
         self.recalculate()
 
     def schedule(self):
-        """Gõ số / đổi ô tích trong app: tính lại sau DEBOUNCE_MS (gõ liên tục thì chỉ tính một lần)."""
         if self._job:
             self.after_cancel(self._job)
         self._job = self.after(DEBOUNCE_MS, self.recalculate)
 
     def ticks(self):
-        """Món nào đang được chọn mua trong app ({'covenant', 'mystic', 'friendship': bool}); hỏi app lỗi thì coi như chọn."""
         try:
             return {item: bool(on) for item, on in dict(self.ticked()).items()}
         except Exception:
@@ -410,7 +376,6 @@ class PlannerTab(ttk.Frame):
         self.render(bad=self.result is None)
 
     def show_pulls(self, nums):
-        """Cạnh ô Muốn có: số lượt triệu hồi tương ứng ('= 121 lượt'); ô trống / sai thì không ghi gì."""
         for key, label in self.pull_labels.items():
             n = nums.get(key)
             if not n:
@@ -460,8 +425,6 @@ class PlannerTab(ttk.Frame):
             self._paint_warning()
 
     def gold_text(self, r):
-        """Dòng vàng: vàng cần cho số lần mua Covenant + Mystic (+ Friendship dự tính khi app có chọn Friendship) và đủ /
-        thiếu. Có chọn Friendship mà không có số lần refresh (mục tiêu quá lớn) thì không phán đủ / thiếu."""
         kw = dict(gold=fmt_gold(r['gold']), cov=numfmt.number(r['cov_buys']), mys=numfmt.number(r['mys_buys']))
         if r['friendship'] and r['fr_buys'] is None:
             return pt('gold_no_fr', **kw)
@@ -469,7 +432,6 @@ class PlannerTab(ttk.Frame):
         return text + ' · ' + (pt('gold_short', n=fmt_gold(r['gold_short'])) if r['gold_short'] else pt('gold_ok'))
 
     def unticked_text(self, r):
-        """Cảnh báo khi muốn có thêm Covenant / Mystic mà món đó chưa được chọn ở mục Vật phẩm cần mua (bot không mua)."""
         names = [ITEM_NAMES[item] for item, k in (('covenant', r['cov_buys']), ('mystic', r['mys_buys']))
                  if k and not self._ticks.get(item, True)]
         if not names:
@@ -477,11 +439,9 @@ class PlannerTab(ttk.Frame):
         return pt('unticked', box=(self.t or i18n.t)('box_items'), items=', '.join(names))
 
     def rates_text(self):
-        """Dòng tỉ lệ dùng để tính và nguồn của nó: bảng tỉ lệ Secret Shop Lv.13 trong game."""
         return pt('rates', c=numfmt.rate(self.rates['covenant']), m=numfmt.rate(self.rates['mystic']), lv=SHOP_LEVEL)
 
     def retranslate(self):
-        """Đổi ngôn ngữ: chữ cố định + kết quả (cả chữ số lượt, cảnh báo, dòng tỉ lệ: đều dựng lại trong recalculate)."""
         for widget, key, kw in self._texts:
             widget.config(text=pt(key, **kw))
         self.recalculate()
