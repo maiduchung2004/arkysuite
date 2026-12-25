@@ -1,4 +1,4 @@
-# Arkysuite: Epic Seven tools for PC & Android
+# Arkysuite: Epic Seven tools for PC, Android & iPhone
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
@@ -6,7 +6,7 @@
 
 Six free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
 **auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker**, **Artena's Idle Forge**
-for the event of the same name, and **Auto Labyrinth**. The **Android app** offers Secret Shop, Auto Repeat Battle and Artena's Idle Forge. The tools are available in English and **Vietnamese**.
+for the event of the same name, and **Auto Labyrinth**. The **Android app** offers Secret Shop, Auto Repeat Battle and Artena's Idle Forge; the **iPhone app** offers the same three and Auto Labyrinth. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -25,19 +25,30 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 
 ## Supported platforms
 
-| Tool | PC: Steam | PC: Android emulator | Android phone (app) |
-|---|:---:|:---:|:---:|
-| Secret Shop | ✓ | ✓ | ✓ |
-| Auto Repeat Battle | ✓ | ✓ | ✓ |
-| Draft Helper | ✓ | — | — |
-| Gear Check | ✓¹ | ✓¹ | — |
-| Artena's Idle Forge | ✓ | ✓ | ✓ |
-| Auto Labyrinth (work in progress) | ✓ | ✓ | — |
+| Tool | PC: Steam | PC: Android emulator | Android phone (app) | iPhone (app) |
+|---|:---:|:---:|:---:|:---:|
+| Secret Shop | ✓ | ✓ | ✓ | ✓ |
+| Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
+| Draft Helper | ✓ | ✓ | — | — |
+| Gear Check | ✓¹ | ✓¹ | — | — |
+| Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
+| Auto Labyrinth (work in progress) | ✓ | ✓ | — | ✓ |
 
 - **Steam:** the game in English and in windowed mode.
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
+- **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
 - ¹ Gear Check does not read the game: you type the item's stats, so it works whichever version you play.
-- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam or BlueStacks 5.
+- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5 or iPhone.
+
+## Supported game languages
+
+| Language of *Epic Seven* | Tools that read the game | Gear Check |
+|---|:---:|:---:|
+| English | ✓ | ✓ |
+| Korean, Japanese, Traditional Chinese, Simplified Chinese, Thai, German, French, Spanish, Portuguese | — | ✓ |
+
+If you play in another language, change the game to English before you start a tool. Gear Check does not read the game, so any language
+works. Arkysuite itself is in English and Vietnamese.
 
 ## Install
 
@@ -56,6 +67,9 @@ programs flag tools that click in other windows; you can [build it yourself](#ru
 **Android** (Android 8.0 or newer): download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). In the app, allow **Accessibility** and
 **Display over other apps**, tap **Open floating panel** and allow screen sharing, then open the Secret Shop, the event screen or the stage in the game
 and tap **Start** on the floating panel.
+
+**iPhone** (iOS 18 or later): install `Arkysuite.ipa` from a Windows PC with a free Apple ID. You need the PC again every
+7 days and each time the iPhone restarts. Follow the [iPhone install guide](IPHONE.md).
 
 ### App blocked to protect your device
 
@@ -89,7 +103,7 @@ No account, no ads. Usage statistics and program errors are never sent before yo
 an error, Arkysuite asks **once** whether to send them: both boxes are ticked, you can untick either one, and nothing is sent unless
 you press **Agree**. You can change both switches in the menu at any time.
 
-If you agree to *Share usage statistics* (under the version number under Arky on PC, or in the top-right menu on Android), Arkysuite sends only a random
+If you agree to *Share usage statistics* (under the version number under Arky on PC, or in the top-right menu on Android and iPhone), Arkysuite sends only a random
 pseudonymous installation ID (UUID v4), Vietnam date (UTC+7), tool name, platform and app version over HTTPS to the developer's
 Cloudflare Workers/D1 service at `arkysuite-activity.maiduchung2004.workers.dev` (kept up to 180 days; IP may be processed by network infrastructure during connection and is not
 stored in usage data). Turning it off stops sending immediately and deletes the local ID; data already received expires on schedule.
@@ -100,13 +114,13 @@ and app version to the same address: never the error message, an installation ID
 at most once a day and deleted after 90 days. Turning it off also deletes errors that are still waiting to be sent.
 
 Arkysuite does not read the game's memory, files or network traffic. Your settings, logs and recorded drafts stay in
-`%LOCALAPPDATA%\Arkysuite`.
+`%LOCALAPPDATA%\Arkysuite` on PC and inside the app on a phone.
 
 The PC tools and the Android app ask `api.github.com` whether a new version is out (at most once a day; turn it off under the version
 number under Arky, or in the app menu, with **Show news**) and when you choose *Check for updates*. With the same
 switch on, they also read short notices from the developer (for example, a tool that is broken after a game update) from
 `arkysuite-feedback.maiduchung2004.workers.dev` when you open the app and every 6 hours. This request carries no installation ID and
-nothing about you. Apart from that, the optional usage statistics and automatic errors above, and the reports you send yourself, only Draft Helper goes online:
+nothing about you. The iPhone app reads the same notices, but asks GitHub for a new version only when you tap *Check for updates*. Apart from that, the optional usage statistics and automatic errors above, and the reports you send yourself, only Draft Helper goes online:
 
 | When | What it contacts |
 |---|---|
@@ -130,12 +144,12 @@ Needs Python 3.12 on Windows.
 
 `build_exe.bat` builds `dist\Arkysuite-Setup.exe` (needs [Inno Setup 6](https://jrsoftware.org/isdl.php)); `python tests\run_tests.py`
 tests the shared window without the game. `hub.py` is the shared window, each tool has its own folder, `shared/` holds the code they
-share, `android/` the Android app and `docs/` the website. Code comments are in Vietnamese. The game screenshots used by the
+share, `android/` the Android app and `docs/` the website. Code comments are in English. The game screenshots used by the
 recognition tests (`calib/`) are not published because they show other players' names, so those tests cannot run from a fresh copy.
 
 ## Problems and ideas
 
-Click the **bug icon** in the top right corner of a tool (in the Android app, the bug button in the top bar), write what happened
+Click the **bug icon** in the top right corner of a tool (in the phone apps, the bug button in the top bar), write what happened
 and press **Send**: it goes straight to the developer. What a report contains and the public GitHub route: [SUPPORT.md](SUPPORT.md). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Disclaimer

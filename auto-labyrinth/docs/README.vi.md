@@ -5,8 +5,8 @@
 Tự đi Labyrinth (mê cung) của *Epic Seven* trên **Steam** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
 BlueStacks 5): bật Auto, đi qua từng ngã rẽ theo một tuyến cố định, nói chuyện với Aither, đánh các trận bằng Auto và ra
 bằng Clear Portal. Tool bấm ngầm: cửa sổ khác có thể che game. Tool là một phần của
-[Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Tool chỉ có trên PC; ứng
-dụng Android không có tool này.
+[Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên iPhone, dùng
+[ứng dụng iPhone](../../docs/IPHONE.vi.md); ứng dụng Android không có tool này.
 
 **Đang phát triển:** bản đầu chỉ làm **Tirel Castle in Chaos, Khu 1 (Hall of Silence)**. Các mê cung và khu khác chưa
 được hỗ trợ.
@@ -46,7 +46,7 @@ kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
 | Cỡ cửa sổ game *(Steam)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
-| *Nâng cao:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
+| *Tuỳ chọn:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 
 ## An toàn
 

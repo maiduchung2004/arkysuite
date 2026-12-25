@@ -14,7 +14,7 @@ It only takes pictures of the window: it does not click and does not read the ga
 Set the game language to English. Select **Steam** or **Emulator** at the top of Draft Helper.
 - **Steam:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
 - **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
-  Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080); not yet used live in a match.
+  Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080).
 
 **Draft tab**
 

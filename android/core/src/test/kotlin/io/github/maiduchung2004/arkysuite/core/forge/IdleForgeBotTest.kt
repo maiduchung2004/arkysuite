@@ -245,6 +245,17 @@ class IdleForgeBotTest {
     }
 
     @Test
+    fun firstTapAfterASale_waitsFromTheMomentTheForgeShows() {
+        for (delay in listOf(0L, 2_000L)) {
+            val g = FakeForge(full = true, cards = listOf(1 to 1), sellDelay = delay)
+            val r = run(g, 30_000) { _, b -> b.stats.upgrades == 1 }
+            assertEquals(r.toString(), listOf("storage", "sell_all", "upgrade_btn", "buy 1"), r.acts.take(4))
+            val afterShown = g.times[2] - g.times[1] - delay
+            assertTrue("$delay: $afterShown", afterShown in IdleForgeBot.SALE_SETTLE..IdleForgeBot.SALE_SETTLE + 400)
+        }
+    }
+
+    @Test
     fun theSaleLineSaysWhatProvedIt() {
         val byNumber = FakeForge(count = 212)
         run(byNumber, 20_000, settings = s(upgrade = false, sellAt = 30)) { _, b -> b.stats.sold == 1 }

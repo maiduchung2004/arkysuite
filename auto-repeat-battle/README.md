@@ -9,7 +9,7 @@ It clicks in the background: other windows may cover the game, and your mouse st
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
 
-It is part of [Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the Android app: see [Install](../README.md#install).
+It is part of [Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the Android or iPhone app: see [Install](../README.md#install).
 
 ## Use
 
@@ -35,7 +35,7 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Limits:* Max minutes per battle | A longer battle stops the run |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |
-| *Advanced:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
+| *Options:* Random tap delay / offset | Waits 0.1–0.2 s before each click / clicks a random point inside the button. This does **not** protect your account |
 
 To report a problem or send feedback, use the bug button at the top right. A problem report shows you first what it adds (game window
 size, run settings, why the last run stopped) and can attach the logs of the last three runs; nothing is sent until you press

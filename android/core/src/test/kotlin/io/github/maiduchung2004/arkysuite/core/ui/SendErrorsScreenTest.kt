@@ -11,6 +11,7 @@ class SendErrorsScreenTest {
     private val main = File(src, "MainActivity.kt").readText()
     private val dialogs = File(src, "MainDialogs.kt").readText()
     private val reports = File(src, "ErrorReports.kt").readText()
+    private val version = Regex("""versionName = "([0-9.]+)"""").find(File("../app/build.gradle.kts").readText())!!.groupValues[1]
 
     private fun strings(folder: String) = Regex("""<string name="(\w+)">(.*?)</string>""")
         .findAll(File(res, "$folder/strings.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
@@ -33,7 +34,7 @@ class SendErrorsScreenTest {
             listOf(
                 "• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.",
                 "• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.",
-                "• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0",
+                "• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · $version",
                 "• You can turn this off at any time.",
             ),
             en.getValue("send_errors_details").split("\\n"),
@@ -42,7 +43,7 @@ class SendErrorsScreenTest {
             listOf(
                 "• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.",
                 "• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.",
-                "• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.9.0",
+                "• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · $version",
                 "• Bạn có thể tắt bất cứ lúc nào.",
             ),
             vi.getValue("send_errors_details").split("\\n"),

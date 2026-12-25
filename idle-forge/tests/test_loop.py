@@ -20,6 +20,7 @@ i18n.set_language('en')
 
 forge.POPUP_SETTLE = 0.05
 forge.SETTLE_DEFAULT = 0.02
+forge.SALE_SETTLE = 0.05
 forge.PANEL_HOLD = 0.5
 forge.PANEL_MAX_WAIT = 3.0
 forge.ANSWER_WAIT = 0.8

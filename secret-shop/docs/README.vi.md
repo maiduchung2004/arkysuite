@@ -5,7 +5,7 @@
 Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC, hoặc bản Android trong [giả lập](#giả-lập)) và mua **Covenant Bookmarks**, **Mystic Medals**,
 **Friendship Points** trong giới hạn bạn đặt. Tool chạy ngầm: chuột và bàn phím vẫn dùng bình thường, cửa sổ khác có thể che game.
 Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng
-ứng dụng Android: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
+ứng dụng Android hoặc iPhone: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
 
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
@@ -98,13 +98,15 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | *Nâng cao:* Cỡ cửa sổ game | Chỉ với Steam, không có cài đặt: **Bắt đầu** và **Quét thử** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (hẹp hơn thì đổi thành 960 x 540) |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Với Steam và MEmu. Mở lại game ở phía sau, không chiếm focus; mỗi lần ghi một dòng vào nhật ký |
 | *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
-| *Nâng cao:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
+| *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
 
 ## Kiểm tra an toàn
 
 - Món trong popup mua phải đúng món cần mua; sai thì tool bấm huỷ và dừng.
-- Sau khi mua, vàng phải giảm đúng bằng giá; sau khi refresh, Skystone phải giảm đúng 3 và danh sách phải đổi.
+- Sau khi mua, món phải hiện là đã bán; sau khi refresh, danh sách phải đổi. Tool cũng kiểm tra vàng giảm bằng giá món và
+  Skystone giảm 3. Nếu không đọc được số, hoặc số khác, tool không dừng mà chạy tiếp với số tự tính, ghi vào log và mời gửi
+  báo lỗi khi kết thúc.
 - Nút bấm mà game không phản hồi thì tool bấm lại: tối đa 3 lần, cách nhau 2.5 giây. **Confirm** chỉ được bấm lại khi ảnh mới vẫn thấy
   đúng popup đó và số vàng / Skystone chưa đổi. Nếu game bị lag mà nhận cả hai lần bấm thì vẫn có thể tốn hai lần.
 - Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone.

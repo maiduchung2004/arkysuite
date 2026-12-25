@@ -5,7 +5,7 @@
 Refreshes the **Secret Shop** in *Epic Seven* (Steam PC client, or the Android game in an [emulator](#emulators)) and buys **Covenant Bookmarks**, **Mystic Medals** and
 **Friendship Points** within the limits you set. It works in the background: your mouse and keyboard stay free, and other windows
 may cover the game. It is part of [Arkysuite](../README.md#install), in English and **Vietnamese**. On a phone, use the Android
-app: see [Install](../README.md#install).
+or iPhone app: see [Install](../README.md#install).
 
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
@@ -97,13 +97,15 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | *Advanced:* Game window size | Steam only, no setting: **Start** and **Test scan** resize the game window by themselves when it is not 16:9 or narrower than 960 px (a narrower window becomes 960 x 540) |
 | *Advanced:* Restore the game when minimized | Steam and MEmu. Restores the game in the background without taking focus; writes a log line each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator |
-| *Advanced:* Random tap delay / offset | 0.1–0.2 s wait before each click / a random point inside the button. Off by default. They do **not** protect your account |
+| *Options:* Random tap delay / offset | 0.1–0.2 s wait before each click / a random point inside the button. Off by default. They do **not** protect your account |
 | *Advanced:* Stop hotkey | Click the box, then press Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
 
 ## Safety checks
 
 - The item in the buy popup must be the target item; otherwise the tool cancels and stops.
-- After a purchase, gold must drop by exactly the price; after a refresh, Skystone must drop by exactly 3 and the list must change.
+- After a purchase the item must show as sold; after a refresh the list must change. The tool also checks that gold dropped by the
+  price and Skystone by 3. A number it cannot read, or a different one, does not stop the run: it goes on with the number it
+  worked out, writes that in the log and offers a problem report at the end.
 - A button that gets no answer is pressed again: at most 3 times, 2.5 s apart. **Confirm** is pressed again only when a new picture
   still shows the same popup and your gold / Skystone did not change. If the game lags and takes two presses, it can still spend twice.
 - **Stop** while the refresh popup is open presses *Cancel*, so no Skystone is spent.

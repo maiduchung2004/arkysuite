@@ -7,12 +7,12 @@ How to report a problem or send an idea for [Arkysuite](README.md). For security
 ## Send from the app
 
 Click the **bug icon** in the top right corner of a tool (on PC it opens a menu with **Report a problem…** and **Send
-feedback…**; in the Android app, the bug button in the top bar, then **Report a problem** or **Send feedback**). When a PC tool
+feedback…**; in the phone apps, the bug button in the top bar, then **Report a problem** or **Send feedback**). When a PC tool
 stops because of an error, the Arkysuite window also shows **Report this problem** next to **Start**.
 
 - **Report a problem**: write a short summary (required) and, if you like, what happened. **Attach the report file** is ticked:
-  it adds logs, settings and device info, with your Windows user name, computer name and folders replaced by `<…>` (on PC,
-  **Show** lets you read the technical details first). **Add game screenshots** is ticked
+  it adds logs, settings and device info, with your Windows user name, computer name and folders replaced by `<…>`
+  (**Show** lets you read the technical details first). **Add game screenshots** is ticked
   too: these are pictures of the game around the stop, and they can show player names. Untick it to leave them out. The file for
   GitHub never has pictures.
 - **Send feedback**: one box for your idea.
@@ -38,11 +38,12 @@ them with **View pictures** when it asks after a match. One report has at most 6
 - **GitHub:** the file for a public report never has Draft Helper pictures.
 
 Keep the reference. **Check status** (after sending) or **Check a report…** (in the bug button's menu on PC, the top-right menu on
-Android) opens a page that shows whether the report was received, is being worked on, needs more information or was handled, and any
+Android and iPhone) opens a page that shows whether the report was received, is being worked on, needs more information or was handled, and any
 public reply. Anyone with the reference can see this page, but it never shows what you wrote or your email.
 
 ## On GitHub (public)
 
 **Report publicly on GitHub** in the same window opens a GitHub issue with the technical details filled in (needs a free GitHub
-account); the report file is saved and its folder opened so you can attach it. You can also start from the
+account). On PC, the report file is saved and its folder opened so you can attach it; on Android, it is saved to **Downloads**. On
+iPhone, only the form opens. You can also start from the
 [report page](https://maiduchung2004.github.io/arkysuite/report/).

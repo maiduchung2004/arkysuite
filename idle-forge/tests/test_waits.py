@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import glob
+import math
 import os
 import re
 import sys
@@ -986,6 +987,22 @@ def fresh(play_it):
 fresh.runs = 0
 
 
+def first_tap_after_a_sale():
+    for delay in (0.0, 2.0):
+        def react(g, name):
+            if name == 'sell all':
+                g.sold_at = g.clock.now
+            return name == 'sell all'
+
+        def each(g):
+            if g.world.screen == 'storage' and g.clock.now - getattr(g, 'sold_at', math.inf) >= delay:
+                sell(g.world)
+        bot, game = play(dict(count=300, money=1), react, each, lambda g: bool(g.times('upgrade')))
+        gap = game.times('upgrade')[0] - game.times('sell all')[0] - delay if game.times('upgrade') else 0.0
+        yield (bot.sold == 1 and len(game.times('sell all')) == 1 and forge.SALE_SETTLE <= gap <= forge.SALE_SETTLE + 0.5), \
+            f'the first tap after a sale waits from the moment the forge shows (storage closes after {delay:.0f} s)', f'{gap:.2f} {seen(bot, game)}'
+
+
 def log_of_a_failure():
     bot, game = fresh(lambda: start('storage', ignore('storage', 99)))
     lines, text = written(bot), traces(bot)
@@ -1086,7 +1103,7 @@ def main():
               *one_picture_like_the_message(), *message_gone_before_the_tap(), *answer_that_never_comes(), *button_missing_for_one_picture(),
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
               *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(),
-              *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(),
+              *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(), *first_tap_after_a_sale(),
               *stored_messages(), *log_of_a_failure(), *log_in_vietnamese(), *log_of_a_crash(), *log_of_sales(), *log_of_idling(), *log_of_a_gap()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 

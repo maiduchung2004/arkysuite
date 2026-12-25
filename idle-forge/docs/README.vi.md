@@ -6,7 +6,7 @@ Tự chơi sự kiện cùng tên của *Epic Seven* trên **Steam** hoặc **gi
 BlueStacks 5): bán hết kho, mua nâng cấp, bật **FEVER**, đánh **Challenge** và nhận thưởng Mission, Request. Tool bấm
 ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường. Tool là một phần của
 [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng ứng dụng
-Android.
+Android hoặc iPhone.
 
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
@@ -48,7 +48,7 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
 | *Cửa sổ game* *(Steam)* | **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (cửa sổ quá nhỏ thành 960 × 540) |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus. Mặc định tắt |
-| *Nâng cao:* Nhịp / vị trí bấm ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
+| *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 
 ## An toàn
 

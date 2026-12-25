@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Epic Seven Artena&#39;s Idle Forge helper for PC &amp; Android | Arkysuite</title>
-<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
+<title>Epic Seven Artena&#39;s Idle Forge helper for PC, Android &amp; iPhone | Arkysuite</title>
+<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
 <link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta name="theme-color" content="#1a1446">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arkysuite">
-<meta property="og:title" content="Epic Seven Artena&#39;s Idle Forge helper for PC &amp; Android | Arkysuite">
-<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators) and Android: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
+<meta property="og:title" content="Epic Seven Artena&#39;s Idle Forge helper for PC, Android &amp; iPhone | Arkysuite">
+<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
 <meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Arkysuite: free, open-source Epic Seven tools for Windows and Android">
+<meta property="og:image:alt" content="Arkysuite: free, open-source Epic Seven tools for Windows, Android and iPhone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
@@ -38,8 +38,9 @@
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
+        <a class="button second" href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone guide</a>
       </div>
-      <p class="small">For Windows 10 and 11 (Steam client or an Android emulator, tested with BlueStacks 5; game in English) and Android 8.0+ with the Arkysuite app.</p>
+      <p class="small">For Windows 10 and 11 (Steam client or an Android emulator, tested with BlueStacks 5; game in English) and Android 8.0+ with the Arkysuite app. iPhone: iOS 18 or later, installed from a Windows PC.</p>
       <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/idle-forge/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
     </div>
     <img class="shot" src="../screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start with Steam selected: server Global, Sell items, Buy upgrades, Challenge, FEVER, Claim Missions and Requests turned on, check every 5 seconds, options and log">
@@ -74,6 +75,7 @@
       <li>Press <b>Start</b>. It keeps working until you stop it with the button or with F9.</li>
     </ol>
     <p>On Android: in the Arkysuite app, tap &#9776; at the top left (or the tool name) to open the tool list and choose <b>Artena&#39;s Idle Forge</b>. Tap <b>Open floating panel</b> and allow screen sharing, open the event screen in the game, then tap <b>Start</b> on the floating panel.</p>
+    <p>On iPhone: open the event screen in the game. In the Arkysuite app, tap &#9776; at the top left, choose <b>Artena&#39;s Idle Forge</b> and tap <b>Start</b>. See the <a href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone install guide</a>.</p>
   </div>
   <div>
     <h2>What it does</h2>
@@ -95,9 +97,9 @@
     <div class="halves">
       <div>
         <h3>On a screen it does not know</h3>
-        <p>It clicks only on screens it recognises. An unknown popup or screen, a connection error or a game warning stops it within a few seconds, without clicking, and it saves the last screenshots before the stop.</p>
+        <p>It clicks only on screens it recognises. It never clicks an unknown popup, an unknown screen or a game warning: it waits for up to a minute, then stops and saves the last screenshots. If the game loses its connection, it clicks the game's message for up to a minute and then goes on.</p>
         <h3>When a tap does nothing</h3>
-        <p>If the game ignores a tap, it taps again, but only while the screen is still the same as before the first tap: at most 5 taps per step, then it stops.</p>
+        <p>If the game ignores a tap, it taps again, but only while the screen is still the same as before the first tap: at most 3 taps per step, 5 seconds apart, then it stops.</p>
       </div>
       <div>
         <h3>Buttons it never presses</h3>

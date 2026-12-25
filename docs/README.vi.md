@@ -1,4 +1,4 @@
-# Arkysuite: bộ tool Epic Seven cho PC & Android
+# Arkysuite: bộ tool Epic Seven cho PC, Android & iPhone
 
 [English](../README.md) | **Tiếng Việt**
 
@@ -6,7 +6,7 @@
 
 Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
 **tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị**,
-**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có Secret Shop, Auto Repeat Battle và Artena's Idle Forge. Các tool có giao diện **tiếng Việt** và tiếng Anh.
+**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có Secret Shop, Auto Repeat Battle và Artena's Idle Forge; **ứng dụng iPhone** có ba tool đó và Auto Labyrinth. Các tool có giao diện **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -26,19 +26,30 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 
 ## Nền tảng hỗ trợ
 
-| Tool | PC: bản Steam | PC: giả lập Android | Điện thoại Android (ứng dụng) |
-|---|:---:|:---:|:---:|
-| Secret Shop | ✓ | ✓ | ✓ |
-| Auto Repeat Battle | ✓ | ✓ | ✓ |
-| Draft Helper | ✓ | — | — |
-| Gear Check | ✓¹ | ✓¹ | — |
-| Artena's Idle Forge | ✓ | ✓ | ✓ |
-| Auto Labyrinth (đang phát triển) | ✓ | ✓ | — |
+| Tool | PC: bản Steam | PC: giả lập Android | Điện thoại Android (ứng dụng) | iPhone (ứng dụng) |
+|---|:---:|:---:|:---:|:---:|
+| Secret Shop | ✓ | ✓ | ✓ | ✓ |
+| Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
+| Draft Helper | ✓ | ✓ | — | — |
+| Gear Check | ✓¹ | ✓¹ | — | — |
+| Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
+| Auto Labyrinth (đang phát triển) | ✓ | ✓ | — | ✓ |
 
 - **Bản Steam:** game để tiếng English, chạy ở chế độ cửa sổ.
 - **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
+- **iPhone:** iOS 18 trở lên, game để tiếng English, và một máy tính Windows để cài app.
 - ¹ Gear Check không đọc game: bạn tự nhập chỉ số trang bị, nên dùng được với mọi bản game.
-- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam hoặc BlueStacks 5.
+- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5 hoặc iPhone.
+
+## Ngôn ngữ trong game được hỗ trợ
+
+| Ngôn ngữ của *Epic Seven* | Các tool đọc game | Gear Check |
+|---|:---:|:---:|
+| Tiếng Anh (English) | ✓ | ✓ |
+| Tiếng Hàn, Nhật, Trung phồn thể, Trung giản thể, Thái, Đức, Pháp, Tây Ban Nha, Bồ Đào Nha | — | ✓ |
+
+Nếu bạn chơi bằng ngôn ngữ khác, hãy đổi game sang tiếng Anh trước khi chạy tool. Gear Check không đọc game nên dùng được với mọi ngôn
+ngữ. Bản thân Arkysuite có tiếng Anh và tiếng Việt.
 
 ## Cài đặt
 
@@ -57,6 +68,9 @@ virus cảnh báo các tool bấm vào cửa sổ khác; bạn có thể [tự d
 **Android** (Android 8.0 trở lên): tải `Arkysuite.apk` ở trang [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). Trong ứng dụng, cấp quyền **Trợ năng** và
 **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi** và cho phép chia sẻ màn hình, rồi mở Secret Shop, màn sự kiện hoặc bàn cần đánh trong game và
 bấm **Bắt đầu** trên bảng nổi.
+
+**iPhone** (iOS 18 trở lên): cài `Arkysuite.ipa` từ máy tính Windows bằng một Apple ID miễn phí. Bạn cần lại máy tính mỗi
+7 ngày và mỗi lần iPhone khởi động lại. Làm theo [hướng dẫn cài trên iPhone](IPHONE.vi.md).
 
 ### Đã chặn ứng dụng để bảo vệ thiết bị của bạn
 
@@ -90,7 +104,7 @@ Không tài khoản, không quảng cáo. Thống kê sử dụng và lỗi chư
 tiên không dừng vì lỗi, Arkysuite hỏi **một lần** có gửi hai loại này không: hai ô được tích sẵn, bạn có thể bỏ tích từng ô, và chỉ
 gửi khi bạn bấm **Đồng ý**. Bạn có thể đổi hai công tắc này trong menu bất cứ lúc nào.
 
-Nếu bạn đồng ý *Gửi thống kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android), Arkysuite chỉ gửi mã bản cài ngẫu
+Nếu bạn đồng ý *Gửi thống kê sử dụng* (ở số phiên bản dưới Arky trên PC, hoặc trong menu góc trên phải trên Android và iPhone), Arkysuite chỉ gửi mã bản cài ngẫu
 nhiên dạng mã giả (UUID v4), ngày theo giờ Việt Nam (UTC+7), tên tool, nền tảng và phiên bản qua HTTPS tới dịch vụ Cloudflare
 Workers/D1 của tác giả tại `arkysuite-activity.maiduchung2004.workers.dev` (lưu tối đa 180 ngày; hạ tầng mạng có thể xử lý địa chỉ IP khi kết nối và IP không được lưu trong dữ liệu
 thống kê). Tắt sẽ ngừng gửi ngay và xoá mã trên máy; dữ liệu đã nhận vẫn hết hạn theo lịch.
@@ -101,12 +115,12 @@ không bao giờ gửi nội dung lỗi, mã bản cài, tài khoản, ảnh ch�
 công tắc cũng xoá các lỗi đang chờ gửi.
 
 Arkysuite không đọc bộ nhớ, file hay
-lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite`.
+lưu lượng mạng của game. Cài đặt, log và các lượt draft đã ghi nằm ở `%LOCALAPPDATA%\Arkysuite` trên PC và trong app trên điện thoại.
 
 Các tool trên PC và ứng dụng Android hỏi `api.github.com` xem có bản mới không (tối đa một lần mỗi ngày; tắt ở số phiên bản dưới Arky,
 hoặc trong menu ứng dụng, bằng **Báo tin mới**) và khi bạn chọn *Kiểm tra bản cập nhật*. Khi công tắc này bật, app còn đọc
 thông báo ngắn của tác giả (ví dụ một tool bị hỏng sau khi game cập nhật) từ `arkysuite-feedback.maiduchung2004.workers.dev` lúc bạn
-mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ngoài ra, trừ thống kê sử dụng và lỗi tự động
+mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thông tin nào về bạn. Ứng dụng iPhone cũng đọc các thông báo này, nhưng chỉ hỏi GitHub về bản mới khi bạn bấm *Kiểm tra bản cập nhật*. Ngoài ra, trừ thống kê sử dụng và lỗi tự động
 ở trên cùng các báo cáo do bạn tự gửi, chỉ Draft Helper dùng internet:
 
 | Khi nào | Kết nối tới |
@@ -130,12 +144,12 @@ Cần Python 3.12 trên Windows.
 
 `build_exe.bat` dựng `dist\Arkysuite-Setup.exe` (cần [Inno Setup 6](https://jrsoftware.org/isdl.php)); `python tests\run_tests.py`
 kiểm tra cửa sổ chung mà không cần game. `hub.py` là cửa sổ chung, mỗi tool một thư mục riêng, `shared/` chứa mã dùng chung, `android/`
-là ứng dụng Android và `docs/` là trang web. Chú thích trong mã viết bằng tiếng Việt. Ảnh chụp game dùng cho test nhận dạng (`calib/`)
+là ứng dụng Android và `docs/` là trang web. Chú thích trong mã viết bằng tiếng Anh. Ảnh chụp game dùng cho test nhận dạng (`calib/`)
 không được công bố vì có tên người chơi khác, nên các test đó không chạy được từ bản mới tải về.
 
 ## Lỗi và góp ý
 
-Bấm nút **hình con bọ** ở góc trên bên phải của tool (trong ứng dụng Android là nút báo lỗi trên thanh trên cùng), viết chuyện đã
+Bấm nút **hình con bọ** ở góc trên bên phải của tool (trong ứng dụng điện thoại là nút báo lỗi trên thanh trên cùng), viết chuyện đã
 xảy ra rồi bấm **Gửi**: báo lỗi đi thẳng tới tác giả. Báo lỗi gồm những gì và cách báo công khai trên GitHub: [SUPPORT.vi.md](SUPPORT.vi.md). Vấn đề bảo mật: [SECURITY.md](../SECURITY.md).
 
 ## Tuyên bố miễn trách nhiệm

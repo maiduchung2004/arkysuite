@@ -5,7 +5,7 @@
 Plays the *Epic Seven* event of the same name for you on **Steam** or an **Android emulator** on PC (over ADB; tested
 with BlueStacks 5): it sells the storage, buys upgrades, starts **FEVER**, plays the **Challenge** and claims Mission and
 Request rewards. It clicks in the background: other windows may cover the game, and your mouse stays free. It is part of
-[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the Android app.
+[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the Android or iPhone app.
 
 > **Use at your own risk.** Automating the game may break its Terms of Service and get your account banned.
 > See the [disclaimer](../README.md#disclaimer).
@@ -46,7 +46,7 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 | *Game window* *(Steam)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus. Off by default |
-| *Advanced:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
+| *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety
 

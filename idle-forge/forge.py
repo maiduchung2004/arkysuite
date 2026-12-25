@@ -182,6 +182,8 @@ LOSS_REST = 1.0
 POPUP_AWAY = 1.0
 CLOSE_WORDS = 1.0
 SETTLE_DEFAULT = 0.15
+# The game ignores a tap made right after the storage closes (measured: 0.35 s after the forge showed again).
+SALE_SETTLE = 1.0
 STAMINA_REGION = (219, 323, 308, 413)
 STAMINA_MIN = 150
 STAMINA_MAX = 850
@@ -914,6 +916,7 @@ class ForgeBot(RunLog):
         self.waiting = False
         self._img = self._seen_img = self._seen = self._still_gray = None
         self._frame_at = self._pressed_at = 0.0
+        self._sale_seen_at = -math.inf
         self._covered_since = self._blind_since = self._still_since = self._dots_gone_since = None
         self._claimed_now = False
         self._interrupted = False
@@ -1293,7 +1296,7 @@ class ForgeBot(RunLog):
     def pause(self, base):
         if self.cfg.tap_delay:
             base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
-        self.rest(base)
+        self.rest(max(base, self._sale_seen_at + SALE_SETTLE - self.game_time()))
 
     def rest(self, secs):
         while secs > LOSS_REST and self.loss_open:
@@ -1744,6 +1747,7 @@ class ForgeBot(RunLog):
         if self.popup_instead(seen, 'storage', 'the forge after Sell All'):
             note('not proven, not counted')
             return
+        self._sale_seen_at = self._frame_at
         full = v.storage_full(img)
         after = None if full or before is None else v.storage_count(img)
         not_less = after is not None and after[0] >= before[0]
