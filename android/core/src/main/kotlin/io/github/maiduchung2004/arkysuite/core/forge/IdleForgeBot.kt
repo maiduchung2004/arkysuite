@@ -56,6 +56,7 @@ class IdleForgeBot(
     private var frameAt = 0L
     private var pictureMs = 0L
     private var pressedAt = 0L
+    private var saleSeenAt = -SALE_SETTLE
     private var notSent = 0
     private var seenImg: Img? = null
     private var seen: ForgeScreen? = null
@@ -170,7 +171,7 @@ class IdleForgeBot(
             val lo = max(baseMs, TapPlan.TAP_DELAY_MS.first)
             uniform(lo.toDouble(), (lo + TapPlan.TAP_DELAY_MS.last - TapPlan.TAP_DELAY_MS.first).toDouble()).toLong()
         } else baseMs
-        rest(ms)
+        rest(max(ms, saleSeenAt + SALE_SETTLE - gameTime()))
     }
 
     private fun rest(ms: Long) {
@@ -956,6 +957,7 @@ class IdleForgeBot(
             throw fail(StopReason.FORGE_UNEXPECTED, "after_sell", after, listOf("Sell All", scr(s)))
         }
         if (popupInstead(s, ForgeScreen.STORAGE, "the forge after Sell All")) return
+        saleSeenAt = frameAt
         val full = v.storageFull(after)
         val left = if (full || count == null) null else v.storageCount(after)?.first
         val notLess = left != null && count != null && left >= count
@@ -1764,6 +1766,8 @@ class IdleForgeBot(
 
     companion object {
         const val SETTLE_DEFAULT = 150L
+        /** The game ignores a tap made right after the storage closes (measured: 0.35 s after the forge showed again). */
+        const val SALE_SETTLE = 1_000L
         const val TIRED_RECHECK = 500L
         const val FEVER_TIRED_MISSES = 3
         const val FEVER_SETTLE = 1_000L

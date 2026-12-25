@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.maiduchung2004.arkysuite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.9.0"
+        versionCode = 6
+        versionName = "1.10.0"
     }
 
     val signingPropsFile = (System.getenv("ARKYSUITE_SIGNING_PROPS")?.let { file(it) }

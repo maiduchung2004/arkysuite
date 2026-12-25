@@ -5,8 +5,8 @@
 Explores the *Epic Seven* Labyrinth for you on **Steam** or an **Android emulator** on PC (over ADB; tested with
 BlueStacks 5): it turns Auto on, takes each junction of a fixed route, talks to Aither, fights the battles on Auto and
 leaves through the Clear Portal. It clicks in the background: other windows may cover the game. It is part of
-[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. It runs on PC only; the Android app
-does not have it.
+[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On an iPhone, use the
+[iPhone app](../IPHONE.md); the Android app does not have it.
 
 **Work in progress:** this first version only clears **Tirel Castle in Chaos, Area 1 (Hall of Silence)**. Other
 Labyrinths and Areas are not supported yet.
@@ -46,7 +46,7 @@ Labyrinths and Areas are not supported yet.
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |
 | Game window size *(Steam)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
-| *Advanced:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
+| *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety
 

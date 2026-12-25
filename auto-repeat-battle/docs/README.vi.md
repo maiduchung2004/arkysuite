@@ -9,7 +9,7 @@ Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫ
 > **Tự chịu rủi ro khi sử dụng.** Tự động hoá game có thể vi phạm Điều khoản dịch vụ của game và khiến tài khoản bị khoá.
 > Xem [tuyên bố miễn trách nhiệm](../../docs/README.vi.md#tuyên-bố-miễn-trách-nhiệm).
 
-Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng ứng dụng Android: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
+Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng ứng dụng Android hoặc iPhone: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
 
 ## Cách dùng
 
@@ -36,7 +36,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
 | *Giới hạn:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
-| *Nâng cao:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
+| *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
 
 Để báo lỗi hoặc góp ý, dùng nút hình con bọ ở góc trên bên phải. Báo lỗi cho bạn xem trước những gì được thêm vào (cỡ cửa sổ game,
 cài đặt chạy, lý do lần chạy trước dừng lại) và có thể kèm log của ba lần chạy gần nhất; chưa có gì được gửi cho tới khi bạn bấm **Gửi**.

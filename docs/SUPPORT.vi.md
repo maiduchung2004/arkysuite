@@ -6,12 +6,12 @@ Cách báo lỗi hoặc gửi góp ý cho [Arkysuite](README.vi.md). Vấn đề
 
 ## Gửi ngay trong app
 
-Bấm nút **hình con bọ** ở góc trên bên phải của tool (trên PC nút mở menu **Báo lỗi…** và **Góp ý…**; trong ứng dụng Android là
+Bấm nút **hình con bọ** ở góc trên bên phải của tool (trên PC nút mở menu **Báo lỗi…** và **Góp ý…**; trong ứng dụng điện thoại là
 nút báo lỗi trên thanh trên cùng, rồi chọn **Báo lỗi** hoặc **Góp ý**). Khi một tool trên PC dừng vì lỗi, cửa sổ Arkysuite còn có
 nút **Báo lỗi này** cạnh nút **Bắt đầu**.
 
 - **Báo lỗi**: viết tóm tắt (bắt buộc) và, nếu muốn, chuyện gì đã xảy ra. Ô **Gửi kèm file báo lỗi** được tích sẵn: file gồm log,
-  cài đặt và thông tin máy, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>` (trên PC, bấm **Xem** để
+  cài đặt và thông tin máy, trong đó tên người dùng Windows, tên máy và thư mục đã được thay bằng `<…>` (bấm **Xem** để
   đọc trước phần thông tin kỹ thuật). Ô **Kèm ảnh chụp game** cũng được tích sẵn: đó là ảnh game quanh lúc
   tool dừng, có thể hiện tên người chơi. Không muốn gửi ảnh thì bỏ tích. File cho GitHub không bao giờ có ảnh.
 - **Góp ý**: một ô để viết góp ý.
@@ -36,11 +36,12 @@ ban và bên pick trước), cùng những chỗ tool đọc chưa chắc hoặc
 - **GitHub:** file cho báo lỗi công khai không bao giờ có ảnh của Draft Helper.
 
 Hãy giữ mã này. **Xem trạng thái** (sau khi gửi) hoặc **Tra cứu báo cáo…** (trong menu của nút con bọ trên PC, menu góc trên phải trên
-Android) mở một trang cho biết báo cáo đã nhận, đang xử lý, cần thêm thông tin hay đã xử lý, cùng câu trả lời công khai nếu có. Ai có mã
+Android và iPhone) mở một trang cho biết báo cáo đã nhận, đang xử lý, cần thêm thông tin hay đã xử lý, cùng câu trả lời công khai nếu có. Ai có mã
 đều xem được trang này, nhưng trang không bao giờ hiện nội dung bạn viết hay email của bạn.
 
 ## Trên GitHub (công khai)
 
 **Báo công khai trên GitHub** trong cùng cửa sổ mở một issue GitHub đã điền sẵn thông tin kỹ thuật (cần tài khoản GitHub miễn
-phí); file báo lỗi được lưu và thư mục chứa nó được mở để bạn đính kèm. Bạn cũng có thể bắt đầu từ
+phí). Trên PC, file báo lỗi được lưu và thư mục chứa nó được mở để bạn đính kèm; trên Android, file được lưu vào mục **Tải xuống**.
+Trên iPhone chỉ mở form. Bạn cũng có thể bắt đầu từ
 [trang báo lỗi](https://maiduchung2004.github.io/arkysuite/report/).

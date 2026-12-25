@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Epic Seven Secret Shop auto refresh for PC &amp; Android | Arkysuite</title>
-<meta name="description" content="Free, open-source Secret Shop refresher for Epic Seven on Windows (Steam or Android emulators) and Android. Buys Covenant Bookmarks and Mystic Medals and stops at the limits you set. Available in English and Vietnamese.">
+<title>Epic Seven Secret Shop auto refresh for PC, Android &amp; iPhone | Arkysuite</title>
+<meta name="description" content="Free, open-source Secret Shop refresher for Epic Seven on Windows (Steam or Android emulators), Android and iPhone. Buys Covenant Bookmarks and Mystic Medals and stops at the limits you set. Available in English and Vietnamese.">
 <link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/secret-shop/">
 <meta name="theme-color" content="#1a1446">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arkysuite">
-<meta property="og:title" content="Epic Seven Secret Shop auto refresh for PC &amp; Android | Arkysuite">
-<meta property="og:description" content="Free, open-source Secret Shop refresher for Epic Seven on Windows (Steam or Android emulators) and Android. Buys Covenant Bookmarks and Mystic Medals and stops at the limits you set. Available in English and Vietnamese.">
+<meta property="og:title" content="Epic Seven Secret Shop auto refresh for PC, Android &amp; iPhone | Arkysuite">
+<meta property="og:description" content="Free, open-source Secret Shop refresher for Epic Seven on Windows (Steam or Android emulators), Android and iPhone. Buys Covenant Bookmarks and Mystic Medals and stops at the limits you set. Available in English and Vietnamese.">
 <meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/secret-shop/">
 <meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Arkysuite: free, open-source Epic Seven tools for Windows and Android">
+<meta property="og:image:alt" content="Arkysuite: free, open-source Epic Seven tools for Windows, Android and iPhone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="96x96" href="../favicon.png">
 <link rel="icon" href="../favicon.ico" sizes="48x48">
@@ -38,8 +38,9 @@
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
+        <a class="button second" href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone guide</a>
       </div>
-      <p class="small">For Windows 10 and 11 (Steam client or Android emulators; tested with BlueStacks 5) and Android 8.0+ directly on your phone or emulator, with the game in English.</p>
+      <p class="small">For Windows 10 and 11 (Steam client or Android emulators; tested with BlueStacks 5) and Android 8.0+ directly on your phone or emulator, with the game in English. iPhone: iOS 18 or later, installed from a Windows PC.</p>
       <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
     </div>
     <img class="shot" src="../screenshot-shop.png" width="1281" height="750" alt="Secret Shop not started yet: Steam selected, Covenant Bookmarks, Mystic Medals and Friendship Points ticked, 100 refreshes limit and log">
@@ -95,13 +96,13 @@
         <h3>Before a purchase</h3>
         <p>The item in the popup must be the one you chose. If it is not, the tool presses Cancel and stops.</p>
         <h3>After a purchase</h3>
-        <p>Your gold must drop by exactly the price, and the item must show as sold.</p>
+        <p>The item must show as sold, and the tool checks that your gold dropped by the price. If it cannot read the number, or the number is different, it goes on with the number it worked out and writes that in the log.</p>
       </div>
       <div>
         <h3>After a refresh</h3>
-        <p>Your Skystone must drop by exactly 3 and the list must change. It confirms a refresh only once, so a slow server cannot charge you twice.</p>
+        <p>The list must change, and the tool checks that your Skystone dropped by 3 in the same way. If the game ignores a click on Confirm, the tool clicks again only while the same popup is open and your Skystone has not changed, at most 3 clicks. If the game lags and takes two clicks, it can still charge you twice.</p>
         <h3>When the connection drops</h3>
-        <p>It lets the game reconnect and waits for the result. It does not press Refresh or Buy a second time.</p>
+        <p>It lets the game reconnect, waits for the shop and goes on where it was. If the game does not come back within 60 seconds, it stops.</p>
       </div>
     </div>
   </div>

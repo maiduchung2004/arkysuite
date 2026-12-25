@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.10.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.0) - 2026-12-25
+
+### Changed
+
+- **Auto Repeat Battle: Auto always on now means only the AUTO button in battle.** The AUTO switch under the Supporter on the team screen stays as you set it. AUTO must already be on in battle, or turn on **Auto always on**.
+- **Auto Repeat Battle and Auto Labyrinth look at the AUTO button less often.** With **Auto always on**, Auto Repeat Battle now looks every 10 seconds, and so does Auto Labyrinth. If AUTO goes off during a battle, it is usually on again within about 15 seconds.
+- **Steam: no more Game size setting.** The row is gone from Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth. Start still resizes a window that is not 16:9 or is too small, and now picks the size itself.
+- **PC: Advanced is a card of its own.** The random tap delay and offset moved to **Options**, next to an info button that explains them.
+- **A refreshed look on PC and Android.** The selected choice is outlined in the main colour, menus are grouped, windows have round corners on PC, and Arky has feet in the app icon. Help buttons sit beside the headings, and text fields are easier to see and to tap.
+- **Draft Helper: suggestions are easier to read.** The best hero is in a large block with its strongest reason, and up to four more heroes follow. Numbers based on fewer than 30 matches are hidden.
+- **Draft Helper: two more Warfare rules have clear names**, *Start with 10 Soul* and *Start with a barrier for 2 turns*.
+- **"Notify me of updates" is now "Show news".** It is on from the start. It also shows short notices from the developer, for example when a game update breaks a tool, and checks when you open the app and every 6 hours.
+- **Android: the run history marks each run as Finished, Stopped or Error.** The numbers of the last result are larger and brighter, and the app version is at the top of the tool list.
+- **Fewer screen checks during battles on PC and Android.** On Android, the app also stops capturing the screen when no tool is running.
+- **The tools that play for you wait and tap by one rule.** A button that gets no answer is pressed at most 3 times, 5 seconds apart (2.5 in Secret Shop), and only while the same screen is still open. If the game lags and takes two presses, Secret Shop can still spend twice.
+- **Artena's Idle Forge goes on after a lost connection.** Before, it stopped after a few seconds. Now the tools that play for you all tap the game's message for up to 60 seconds, go on where they were, and stop if the game does not come back.
+- **Secret Shop goes on when it cannot read Gold or Skystone.** It uses the number it worked out, writes it in the log and offers a problem report at the end.
+- **Artena's Idle Forge loses less time.** It closes a popup by its *Tap to close* line, claims Requests and Missions sooner, and no longer drags the Upgrade list.
+- **The tools that play for you no longer stop at once on a picture they do not know.** They wait 15 to 60 seconds without tapping, and stop if it stays.
+- **The Log tab is shorter.** Repeated looks are hidden and similar lines are folded into one.
+
+### Added
+
+- **Arkysuite for iPhone.** It has Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth (work in progress). It needs iOS 18 or later and a Windows PC to install it. You need the PC again every 7 days and each time the iPhone restarts.
+- **Draft Helper works with BlueStacks.** Choose **Steam** or **Emulator** at the top of the tool.
+- **Draft Helper: more advice at each step.** It shows how big a threat each likely opponent pick is and your estimated win chance after each final ban. Before the battle it shows which opponent heroes usually move before yours.
+- **Draft Helper reads more from the game.** It reads who picks first from the VS screen or the pre-ban window, and the opponent's rank when it is sure (only Silver and Master for now).
+- **Draft Helper: turn clock.** The suggestions show the time left in the turn. A new sound plays when 10 seconds are left and your picks are not complete.
+- **Draft Helper: Shrink when a draft starts.** An optional switch that shows only the suggestions during a draft, then goes back to the full window.
+- **Draft Helper fills in My heroes.** After a draft it ticks the heroes you picked, unless the list is still empty. **Tick the heroes you used** in *My record* adds the rest.
+- **Draft Helper: help improve the reading.** After a match it may ask to send pictures it was unsure about. Both players' names are covered, you see every picture first, and nothing is sent until you press **Send**.
+- **Send reports and feedback from inside the app.** Write what happened and press **Send**; no GitHub account or email app is needed. In the tools that play for you, game screenshots are ticked and can show player names, so untick them if you do not want to send them.
+- **Check a report…** Every report gets a reference. Use it to see whether the report is being worked on and to read the reply.
+- **The app also asks to report a run that stopped with an error**, on PC and Android. **Don't ask again today** turns the question off for that tool.
+- **The app asks once whether to send usage statistics and program errors.** The question comes after your first run, with both boxes ticked; untick what you do not want, and nothing is sent unless you press **Agree**. *Share usage statistics* sends only a random install ID, the date, the tool, the platform and the app version, and *Send errors automatically* only the error type, its place in the code, the tool, the platform and the app version.
+- **PC: change the stop hotkey in more tools.** Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth now have a **Stop hotkey** button under *Advanced*, like Secret Shop.
+- **Auto Labyrinth: Restore the game when minimized.** An optional switch under *Advanced*.
+- **Android: Dim screen while running.** An optional switch under *Advanced* lowers the brightness during a run and restores it when the run ends.
+
+### Removed
+
+- **The email and web form routes for private reports.** Reports now go straight to the developer from the app, and the public GitHub route stays.
+
+### Fixed
+
+- **Android: a run no longer starts when Accessibility is not connected.** The app says so and shows how to reconnect it.
+- **Auto Repeat Battle no longer stops on the team screen because the Supporter's AUTO switch is off.**
+- **Auto Repeat Battle and Auto Labyrinth read the AUTO button on bright scenes**, and no longer switch AUTO off by mistake while its icon is turning.
+- **Auto Labyrinth reads Morale in the Clear Portal room.**
+- **Draft Helper finds new heroes also when automatic update is off.** Before, a new hero or a second pre-ban could stay unread.
+- **Draft Helper: My record loads for servers with a very long player list.**
+- **Secret Shop reads Gold and Skystone correctly at every supported size.** A comma is no longer read as a 1.
+- **Auto Labyrinth does not repeat a tap that already worked** when the connection drops right after it.
+- **Secret Shop on PC: a stop hotkey that another program uses is now reported in the log.** Before, the button could keep waiting for a key.
+
 ## [1.9.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.9.0) - 2026-12-19
 
 ### Changed

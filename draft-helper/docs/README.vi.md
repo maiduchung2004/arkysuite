@@ -14,7 +14,7 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 Đặt game sang tiếng Anh. Chọn **Steam** hoặc **Giả lập** ở đầu Draft Helper.
 - **Steam:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
 - **Giả lập:** Mở Epic Seven trong BlueStacks và bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.
-  Dùng màn hình ngang. Đã thử bằng ảnh 16:9 và ảnh quay một trận thật ở 20:9 (2400x1080); chưa dùng trực tiếp trong trận.
+  Dùng màn hình ngang. Đã thử bằng ảnh 16:9 và ảnh quay một trận thật ở 20:9 (2400x1080).
 
 **Tab Draft**
 
