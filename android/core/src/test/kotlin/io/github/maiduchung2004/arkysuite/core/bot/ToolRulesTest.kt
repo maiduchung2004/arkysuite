@@ -25,7 +25,7 @@ class ToolRulesTest {
         declared.filter { ToolRules.isShown(it.released, debugBuild) { true } }.map { it.key }
 
     @Test fun releaseBuildsListOnlyReleasedTools() {
-        assertEquals(listOf("secret_shop", "idle_forge", "repeat_battle"), shownKeys(debugBuild = false))
+        assertEquals(listOf("secret_shop", "idle_forge", "repeat_battle", "labyrinth", "draft_helper"), shownKeys(debugBuild = false))
     }
 
     @Test fun debugBuildsListEveryTool() {
@@ -42,7 +42,7 @@ class ToolRulesTest {
     }
 
     @Test fun aHiddenSavedChoiceOpensTheFirstTool() {
-        val shown = shownKeys(debugBuild = false)
+        val shown = listOf("secret_shop", "idle_forge", "repeat_battle")
         for (hidden in listOf("labyrinth", "draft_helper")) assertEquals("secret_shop", ToolRules.openTool(hidden, shown, "secret_shop"))
         assertEquals("repeat_battle", ToolRules.openTool("repeat_battle", shown, "secret_shop"))
         assertEquals("labyrinth", ToolRules.openTool("labyrinth", shownKeys(debugBuild = true), "secret_shop"))
@@ -79,10 +79,10 @@ class ToolRulesTest {
 
     @Test fun releaseBuildsLeaveOutTheDataOfUnreleasedTools() {
         val gradle = File("../app/build.gradle.kts").readText()
-        val folders = Regex("""val unreleasedToolData = listOf\(([^)]*)\)""").find(gradle)!!.groupValues[1]
+        val folders = Regex("""val unreleasedToolData: List<String> = listOf\(([^)]*)\)""").find(gradle)!!.groupValues[1]
         val named = Regex("\"/(\\w+)/\\*\\*\"").findAll(folders).map { it.groupValues[1] }.toSet()
         val resources = File("build/resources/main").list()!!.toSet()
-        val released = setOf("battle", "idleforge", "secretshop")
+        val released = setOf("battle", "idleforge", "secretshop", "labyrinth", "draft")
         assertEquals(resources - released, named intersect resources)
         assertTrue("onVariants(selector().withBuildType(\"release\"))" in gradle)
     }

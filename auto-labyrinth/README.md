@@ -5,8 +5,8 @@
 Explores the *Epic Seven* Labyrinth for you on **Steam** or an **Android emulator** on PC (over ADB; tested with
 BlueStacks 5): it turns Auto on, takes each junction of a fixed route, talks to Aither, fights the battles on Auto and
 leaves through the Clear Portal. It clicks in the background: other windows may cover the game. It is part of
-[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On an iPhone, use the
-[iPhone app](../IPHONE.md); the Android app does not have it.
+[Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the
+[Android app](../README.md#install) or the [iPhone app](../IPHONE.md).
 
 **Work in progress:** this first version only clears **Tirel Castle in Chaos, Area 1 (Hall of Silence)**. Other
 Labyrinths and Areas are not supported yet.

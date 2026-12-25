@@ -6,7 +6,7 @@
 
 Six free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
 **auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker**, **Artena's Idle Forge**
-for the event of the same name, and **Auto Labyrinth**. The **Android app** offers Secret Shop, Auto Repeat Battle and Artena's Idle Forge; the **iPhone app** offers the same three and Auto Labyrinth. The tools are available in English and **Vietnamese**.
+for the event of the same name, and **Auto Labyrinth**. The **Android app** offers every tool except Gear Check; the **iPhone app** offers Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -29,16 +29,16 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 |---|:---:|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ | ✓ |
 | Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
-| Draft Helper | ✓ | ✓ | — | — |
+| Draft Helper | ✓ | ✓ | ✓ | — |
 | Gear Check | ✓¹ | ✓¹ | — | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
-| Auto Labyrinth (work in progress) | ✓ | ✓ | — | ✓ |
+| Auto Labyrinth (work in progress) | ✓ | ✓ | ✓ | ✓ |
 
 - **Steam:** the game in English and in windowed mode.
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
 - ¹ Gear Check does not read the game: you type the item's stats, so it works whichever version you play.
-- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5 or iPhone.
+- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones it is new and has not been tried in a real run yet, so watch the first run.
 
 ## Supported game languages
 
@@ -66,7 +66,7 @@ programs flag tools that click in other windows; you can [build it yourself](#ru
 
 **Android** (Android 8.0 or newer): download `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). In the app, allow **Accessibility** and
 **Display over other apps**, tap **Open floating panel** and allow screen sharing, then open the Secret Shop, the event screen or the stage in the game
-and tap **Start** on the floating panel.
+and tap **Start** on the floating panel. Draft Helper needs no Accessibility and has no Start button: it starts to watch when the panel opens.
 
 **iPhone** (iOS 18 or later): install `Arkysuite.ipa` from a Windows PC with a free Apple ID. You need the PC again every
 7 days and each time the iPhone restarts. Follow the [iPhone install guide](IPHONE.md).
@@ -127,6 +127,7 @@ nothing about you. The iPhone app reads the same notices, but asks GitHub for a 
 | First start, *Update data*, and a check for new heroes (about once a day and when a pre-ban is not read, also with automatic update off) | `static-pubcomm.onstove.com` (official hero and item lists, item pictures), `raw.githubusercontent.com` / `api.github.com` (hero pictures from [CeciliaBot/E7Assets-Temp](https://github.com/CeciliaBot/E7Assets-Temp)) |
 | *Update data*, automatic update (on by default) | `e7api.onstove.com` (official match history) |
 | *My record* | `static-pubcomm.onstove.com` (player names, if you enter one), `e7api.onstove.com` (your match history) |
+| Android app: *Hero pictures* (only after you agree) and *Update* under *Match data* | `raw.githubusercontent.com` (hero pictures from the same source, match data from this repository) |
 
 *Report a problem* and *Send feedback* send what you write (and the report file, if ticked) to
 `arkysuite-feedback.maiduchung2004.workers.dev` only when you press **Send**; reports are kept 90 days (see [SUPPORT.md](SUPPORT.md)).

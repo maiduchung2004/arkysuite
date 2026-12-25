@@ -5,8 +5,8 @@
 Tự đi Labyrinth (mê cung) của *Epic Seven* trên **Steam** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
 BlueStacks 5): bật Auto, đi qua từng ngã rẽ theo một tuyến cố định, nói chuyện với Aither, đánh các trận bằng Auto và ra
 bằng Clear Portal. Tool bấm ngầm: cửa sổ khác có thể che game. Tool là một phần của
-[Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên iPhone, dùng
-[ứng dụng iPhone](../../docs/IPHONE.vi.md); ứng dụng Android không có tool này.
+[Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng
+[ứng dụng Android](../../docs/README.vi.md#cài-đặt) hoặc [ứng dụng iPhone](../../docs/IPHONE.vi.md).
 
 **Đang phát triển:** bản đầu chỉ làm **Tirel Castle in Chaos, Khu 1 (Hall of Silence)**. Các mê cung và khu khác chưa
 được hỗ trợ.
