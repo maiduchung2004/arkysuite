@@ -208,7 +208,7 @@
     <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• You can turn this off at any time.</string>
     <string name="menu_send_errors">Send errors automatically</string>
     <string name="send_errors_desc">Helps the developer fix the most common errors first.</string>
-    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.10.0\n• You can turn this off at any time.</string>
+    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.10.1\n• You can turn this off at any time.</string>
     <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>

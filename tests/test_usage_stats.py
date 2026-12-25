@@ -55,6 +55,28 @@ class UsageStatsTest(unittest.TestCase):
         self.assertEqual(sent, [])
         self.assertFalse(os.path.exists(usage_stats.state_path(self.dir)))
 
+    def test_a_run_started_before_the_user_agreed_is_not_counted(self):
+        sent = []
+        options = {'endpoint': 'https://example.test/v1/activity', 'sender': lambda url, payload: sent.append(payload) or True,
+                   'background': False}
+        before = usage_stats.for_run('secret-shop', self.dir)
+        usage_stats.set_enabled(True, self.dir)
+        self.assertFalse(before('steam', **options))
+        first = usage_stats.for_run('secret-shop', self.dir)
+        usage_stats.set_enabled(False, self.dir)
+        usage_stats.set_enabled(True, self.dir)
+        self.assertFalse(first('steam', **options))
+        self.assertEqual(sent, [])
+        self.assertTrue(usage_stats.for_run('secret-shop', self.dir)('steam', **options))
+        self.assertEqual([p['install_id'] for p in sent], [usage_stats.load_state(self.dir)['install_id']])
+
+    def test_every_tool_with_runs_takes_its_counter_when_the_run_starts(self):
+        for tool in usage_stats.TOOLS.keys() - {'gear-check'}:
+            with self.subTest(tool=tool), open(os.path.join(ROOT, tool, 'app.py'), encoding='utf-8') as f:
+                src = f.read()
+                self.assertIn(f"usage_stats.for_run('{tool}')", src)
+                self.assertNotIn('usage_stats.record(', src)
+
     def test_enable_creates_uuid4_and_exact_five_field_payload(self):
         usage_stats.set_enabled(True, self.dir)
         state = usage_stats.load_state(self.dir)

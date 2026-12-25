@@ -972,7 +972,7 @@ class App:
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
         self.bot = RepeatBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                             on_activity=lambda p: usage_stats.record('auto-repeat-battle', p),
+                             on_activity=usage_stats.for_run('auto-repeat-battle'),
                              on_crash=lambda e: error_reports.capture('auto-repeat-battle', type(e), e, e.__traceback__))
         run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, self.cfg.language, self.run_settings())
         self.elapsed = 0.0

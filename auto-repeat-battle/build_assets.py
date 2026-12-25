@@ -1,6 +1,7 @@
 """Cut 1:1 from native 960x540 captures where one exists; rerun after changing calib images. Each template
 (except stage_icons) keeps its old size and is cut where the old one matched best, so points derived from it
-(skip_point, tap_close_point) keep their meaning."""
+(skip_point, tap_close_point) keep their meaning. stage_icons is the list icon alone: the scales icon beside it has a
+padlock on accounts that have not unlocked it."""
 from __future__ import annotations
 
 import os
@@ -43,7 +44,7 @@ CROPS = {
     'supporter_title': (N + 'select_supporter_story_background_battling_cleared_960x540.png', (165, 61, 345, 91)),
     'select_team': (N + 'select_supporter_story_background_battling_cleared_960x540.png', (757, 484, 860, 512)),
     'stage_ready': (N + 'stage_info_story_background_battling_cleared_960x540.png', (800, 482, 945, 512)),
-    'stage_icons': (N + 'stage_info_story_background_battling_cleared_960x540.png', (621, 481, 721, 515)),
+    'stage_icons': (N + 'stage_info_story_background_battling_cleared_960x540.png', (683, 481, 721, 515)),
     'supporter_ready_heart': (N + 'select_supporter_story_background_battling_cleared_960x540.png', (609, 162, 640, 187)),
     'quick_btn': (N + 'quick_battling_960x540.png', (813, 474, 880, 516)),
     'quick_toggle_on': (N + 'quick_battling_960x540.png', (904, 471, 950, 519)),
