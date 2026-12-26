@@ -38,7 +38,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
 - ¹ Gear Check does not read the game: you type the item's stats, so it works whichever version you play.
-- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones it is new and has not been tried in a real run yet, so watch the first run.
+- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones and iPhone it is new and has not been tried in a real run yet, so watch the first run.
 
 ## Supported game languages
 

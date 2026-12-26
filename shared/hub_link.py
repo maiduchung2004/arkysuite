@@ -19,7 +19,7 @@ from ctypes import wintypes
 GONE_WAIT = 100
 
 APP_ID = 'Arkysuite'
-VERSION = '1.10.1'
+VERSION = '1.10.2'
 WINDOW_SIZE, MENU_W = (1280, 720), 184
 TOOL_SIZE = (WINDOW_SIZE[0] - MENU_W, WINDOW_SIZE[1])
 PINNED = 'E7ToolsTopmostBefore'

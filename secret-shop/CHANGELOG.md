@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.10.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.2) - 2026-12-26
+
+### Changed
+
+- **One corner and colour standard across PC, Android and iPhone.** Android and iPhone share the same corners and colours, while PC uses smaller corners of its own and rounded-square **Start** / **Open floating panel** buttons.
+- **Shorter repeat-tap wait (3 s instead of 5 s).** In Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth on PC, Android and iPhone, a button with no answer is tapped again after 3 seconds (still at most 3 taps). Lost-connection retries stay every 5 seconds.
+- **Auto Repeat Battle (PC, Android and iPhone): faster Skip and automatic Story stage advance.** Skip and its confirmation now wait 300 ms (instead of 600 ms) after disappearing before counting as done, with 80 ms settle before tapping. In Story mode, the tool no longer taps the next-stage circle; it relies on the game moving to the next stage automatically and stops when the stage title stays the same.
+- **Android: icons on the tab bar, and short messages replace older ones.** Each tab shows an icon above its label (beside it in landscape) with the active tab filled, and quick taps no longer queue outdated messages.
+- **PC: lower memory use, pressed button states and readable large numbers.** Tools reserve less memory, buttons change colour while pressed, counts use thousands separators, and long reasons wrap in History.
+
+### Added
+
+- **Draft Helper (PC and Android): filter heroes by element, class and base stars.** One filter button covers all three; on Android, heroes you do not own are shown in grey.
+- **Auto Repeat Battle (PC, Android and iPhone): handle Rank Up, Skip Tutorial and the Quick Menu.** It dismisses Rank Up popups before CLEAR, presses **Skip Tutorial**, closes an open Quick Menu drawer, and matches *Tap to close* by text alone.
+
+### Fixed
+
+- **Secret Shop (PC and Android): wait for the Refresh popup to settle before pressing Confirm.** Prevents Confirm from being held back when the reference picture is taken while the popup is still opening.
+- **Auto Repeat Battle (PC, Android and iPhone): recognise the green Start Quest button on non-boss Story stages.** Before, its lower brightness compared to the gold boss button could make the screen look covered by a popup.
+- **PC: drop-down menus close reliably.** Clicking outside, hiding or moving the window, or switching to another app now closes open menus.
+
 ## [1.10.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.1) - 2026-12-25
 
 ### Fixed
