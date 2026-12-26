@@ -1286,7 +1286,7 @@ class MainActivity : AppCompatActivity() {
         limits.addView(labeledField(getString(R.string.lbl_battle_minutes), battleMinsField, battleW), Ui.matchWrap())
 
         val options = topicCard(R.string.sec_options) {
-            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tool_tap_help)
         }
         options.addView(checkBox(getString(R.string.opt_random_delay), bs.tapDelay) { on ->
             saveBattleChange { it.copy(tapDelay = on) }
@@ -1345,7 +1345,7 @@ class MainActivity : AppCompatActivity() {
         limits.addView(labeledField(getString(R.string.lbl_battle_minutes), minutesField, fieldW), Ui.matchWrap())
 
         val options = topicCard(R.string.sec_options) {
-            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tap_help)
+            Screens.helpDialog(this, R.string.title_tap_help, R.string.msg_tool_tap_help)
         }
         options.addView(checkBox(getString(R.string.opt_random_delay), ls.tapDelay) { on ->
             saveLabyrinthChange { it.copy(tapDelay = on) }

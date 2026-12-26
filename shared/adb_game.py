@@ -40,10 +40,10 @@ FIT_DIFF = 12
 FIT_MARGIN = 6
 PICK_TRIES = 5
 FAST_FAILS = 3
-TAP_HOLD = 0.03
+TAP_HOLD = 0.05
 SWIPE_MS = 600
-LDPLAYER_SCROLL_MS = 240
-FAST_TOUCH_SCROLL_MS = 240
+LDPLAYER_SCROLL_MS = 250
+FAST_TOUCH_SCROLL_MS = 250
 FROZEN_SECS = 1.0
 VERIFY_EVERY = 10.0
 PICTURE_TRIES = 10
@@ -992,7 +992,11 @@ class AdbGame:
         try:
             import emu_capture
             child = emu_capture.render_window(self.hwnd, self.size)
-            return emu_capture.client_size(child)[0] if child else 0
+            if not child:
+                return 0
+            w, h = emu_capture.client_size(child)
+            rect = emu_capture.content_rect(w, h, self.size)
+            return rect[2] if rect else 0
         except Exception:
             return 0
 

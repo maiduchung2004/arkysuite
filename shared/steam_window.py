@@ -18,8 +18,8 @@ import win32gui
 from base_frame import BASE_H, BASE_W  # noqa: E402,F401
 TITLES = ('Epic Seven', '에픽세븐')
 MIN_SHARP_W = 960
-CLICK_MOVE_DELAY = 0.04
-CLICK_HOLD = 0.12
+CLICK_MOVE_DELAY = 0.05
+CLICK_HOLD = 0.10
 
 CONN_EDGES = (154, 384)
 CONN_BAND_ROW = 368

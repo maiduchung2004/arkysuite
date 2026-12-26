@@ -7,7 +7,6 @@ import ctypes
 import glob
 import io
 import os
-import random
 import shutil
 import sys
 import threading
@@ -26,6 +25,7 @@ from bot_base import DiagBuffer, prepare_emulator, template_best
 from ocr import NumberReader
 from run_log import RunLog
 import steam_window
+import tap_random
 from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
                           CONN_PLAIN_Y, CONNECTION_TAP, MIN_SHARP_W, connection_band, connection_plain, imread,
                           imwrite, imwrite_jpg, keep_awake, process_elevated)
@@ -100,9 +100,9 @@ MIN_CONTENT_W = 720
 WAIT_USER_TIMEOUT = 300.0
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
-TAP_DELAY = (0.10, 0.20)
-TAP_HOLD = (0.10, 0.20)
-TAP_BOX = 0.8
+TAP_DELAY = (tap_random.SHOP_DELAY[0], tap_random.SHOP_DELAY[1])
+TAP_HOLD = (tap_random.SHOP_HOLD[0], tap_random.SHOP_HOLD[1])
+TAP_BOX = tap_random.TAP_BOX
 BUY_ROW_BOX = (865, 1, 136, 38)
 BUTTON_BOXES = {
     REFRESH_BTN: (163, 496, 224, 46),
@@ -112,8 +112,8 @@ BUTTON_BOXES = {
     BUY_CANCEL: (361, 382, 147, 44),
 }
 LIST_TOP_Y = 55
-TAP_OFFSET_WIDE = (40, 10)
-SCROLL_OFFSET = (25, 25)
+TAP_OFFSET_WIDE = tap_random.TAP_OFFSET
+SCROLL_OFFSET = tap_random.SCROLL_OFFSET
 
 ITEMS = {
     'covenant': {'name': 'Covenant Bookmarks', 'price': 184_000},
@@ -857,7 +857,11 @@ class ShopBot(RunLog):
         return True
 
     def _jitter(self, bx, by, spread):
-        return bx + random.uniform(-spread[0], spread[0]), by + random.uniform(-spread[1], spread[1])
+        return tap_random.jitter(bx, by, spread)
+
+    def _sleep_delay(self):
+        if self.tap_delay:
+            self._stop.wait(tap_random.delay_s(True, shop=True))
 
     def _tap_point(self, bx, by):
         if (bx, by) == CONNECTION_TAP:
@@ -867,8 +871,7 @@ class ShopBot(RunLog):
         else:
             cx, dy, w, h = BUY_ROW_BOX
             cy = by + dy
-        x, y = self._jitter(cx, cy, (w * TAP_BOX / 2, h * TAP_BOX / 2))
-        return x, max(y, LIST_TOP_Y)
+        return tap_random.jitter_box(cx, cy, w, h, enabled=True, min_y=LIST_TOP_Y)
 
     def ready(self, check):
         """If it had to wait for the real mouse, the screen must still pass `check(img)`, else wait until it does: the
@@ -888,8 +891,7 @@ class ShopBot(RunLog):
         have pressed Stop meanwhile); False means do not tap. Returns True if tapped."""
         button = BUTTONS.get((bx, by), BUY_BUTTON)[0]
         decided_at = self._picture_at
-        if self.tap_delay:
-            time.sleep(random.uniform(*TAP_DELAY))
+        self._sleep_delay()
         if self.ready(check):
             decided_at = self._picture_at
         if self.tap_offset:
@@ -900,8 +902,9 @@ class ShopBot(RunLog):
         if self._picture_at != newest_at:
             decided_at = self._picture_at
         age = time.perf_counter() - decided_at
-        if self.tap_delay:
-            self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
+        hold = tap_random.hold_s(self.tap_delay, shop=True)
+        if hold is not None:
+            self.win.click(bx, by, hold=hold)
         else:
             self.win.click(bx, by)
         self._tapped, self._held_back = (button, time.perf_counter()), None
@@ -910,15 +913,20 @@ class ShopBot(RunLog):
         return True
 
     def wheel(self, bx, by, notches):
+        self._sleep_delay()
         self.ready(self.vision.is_shop)
         if self.tap_offset:
-            bx, by = self._jitter(bx, by, SCROLL_OFFSET)
+            dx, dy = tap_random.scroll_shift(True)
+            bx, by = bx + dx, max(0.0, min(BASE_H - 1.0, by + dy))
         self.win.wheel(bx, by, notches)
 
     def drag(self, bx, by0, by1):
+        self._sleep_delay()
         self.ready(self.vision.is_shop)
         if self.tap_offset:
-            bx = self._jitter(bx, 0, SCROLL_OFFSET)[0]
+            dx, dy = tap_random.scroll_shift(True)
+            bx = bx + dx
+            by0, by1 = tap_random.shift_drag_y(by0, by1, dy, BASE_H - 1.0)
         self.win.drag(bx, by0, by1)
 
     def _small(self, img):
@@ -928,22 +936,30 @@ class ShopBot(RunLog):
 
     def wait_stable(self, timeout=LIST_WAIT, interval=0.05):
         prev = None
+        prev_at = time.time()
+        still_since = None
         calm = 0
+        at = prev_at
         img = self.grab()
         started = time.time()
         deadline = started + timeout
         while time.time() < deadline:
             small = self._small(img)
             if prev is not None and np.abs(small - prev).mean() < STILL_DIFF:
+                if calm == 0:
+                    still_since = prev_at
                 calm += 1
-                if calm >= 2:
+                if calm >= 2 or (getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
+                                 and still_since is not None and at - still_since >= 2 * interval):
                     if time.time() - started > LONG_WAIT:
                         self.trace(f'list still after {time.time() - started:.1f} s')
                     return img
             else:
                 calm = 0
-            prev = small
+                still_since = None
+            prev, prev_at = small, at
             self.nap(interval)
+            at = time.time()
             img = self.grab()
         self.trace(f'list still moving after {timeout:.1f} s')
         return img
@@ -1363,23 +1379,34 @@ class ShopBot(RunLog):
             self.popup_seen_at = time.time()
         return img
 
-    def wait_settled(self, point, timeout=SETTLE_WAIT, interval=0.04, first_frame=None, not_before=0.0):
+    def wait_settled(self, point, timeout=SETTLE_WAIT, interval=0.05, first_frame=None, not_before=0.0):
         region = self._button_area(point)
         prev = img = None
+        prev_at = still_since = None
         calm = 0
         deadline = time.time() + timeout
         while time.time() < deadline:
+            slow = getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
+            if first_frame is None and prev is not None and slow and not_before > 0:
+                rem = not_before - time.time()
+                if 0 < rem < getattr(self, '_grab_secs', 0.0):
+                    time.sleep(rem)
             at = time.time()
             img = self.grab() if first_frame is None else first_frame
             first_frame = None
             cur = img[region].astype(np.int16)
             if prev is not None and np.abs(cur - prev).mean() < 1.0:
+                if calm == 0:
+                    still_since = prev_at
                 calm += 1
-                if calm >= 3 and at >= not_before:
+                slow = getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
+                settled = calm >= 3 or (slow and still_since is not None and at - still_since >= 3 * interval)
+                if settled and at >= not_before:
                     return img
             else:
                 calm = 0
-            prev = cur
+                still_since = None
+            prev, prev_at = cur, at
             self.nap(interval)
         self.trace(f'{BUTTONS[point][0]} button still moving after {timeout:.1f} s')
         return img
@@ -1477,7 +1504,7 @@ class ShopBot(RunLog):
             if seen == want and (not self.adb or swiped or self._list_end == want):
                 if on_arrive:
                     img = on_arrive(img)
-                if self.adb:
+                if self.adb or self._list_end == want:
                     if self.stopping or self.vision.list_position(img) == want:
                         return img
                     self._list_end, swiped = None, False
@@ -1504,7 +1531,7 @@ class ShopBot(RunLog):
         path = self.save_debug(img, f'scroll_{want}_failed')
         raise failure('err_scroll_top' if to_top else 'err_scroll_bottom', path=path)
 
-    def scan_and_buy(self, img, list_end):
+    def scan_and_buy(self, img, list_end, bought_in_round=None):
         """An item blocked by a limit is skipped, others are still bought. Returns (latest image, stop reason or None)."""
         blocked = set()
         bought_rows = []
@@ -1517,7 +1544,7 @@ class ShopBot(RunLog):
             for key in self.targets:
                 if key in blocked:
                     continue
-                hits, img = self.available_rows(img, key, bought_rows)
+                hits, img = self.available_rows(img, key, bought_rows, bought_in_round or ())
                 if not hits:
                     continue
                 self.baseline(0, img)
@@ -1542,6 +1569,8 @@ class ShopBot(RunLog):
             self.diag(img, f'buy_{todo[0]}_decision')
             img = self.buy(*todo, list_end)
             bought_rows.append(todo[1])
+            if bought_in_round is not None:
+                bought_in_round.add(todo[0])
             img = self.wait_restored(before, img, todo[1], bought_rows)
         return img, stop
 
@@ -1554,13 +1583,13 @@ class ShopBot(RunLog):
                 out[by] = self.vision.buy_available(img, by)
         return out
 
-    def available_rows(self, img, key, bought_rows=()):
+    def available_rows(self, img, key, bought_rows=(), bought_in_round=()):
         """Returns ([(score, Buy y)] of in-stock `key` rows, latest image). A row looking sold that the tool did not buy
         is rechecked for SOLD_RECHECK s: one frame may catch a dimmed / covered Buy button."""
         hits = self.vision.find_item(img, key)
         rows = [(s, by) for s, by, ok in hits if ok]
         doubtful = [by for _, by, ok in hits if not ok and all(abs(by - b) > 8 for b in bought_rows)]
-        if rows or not doubtful:
+        if rows or not doubtful or key in bought_in_round:
             return rows, img
         deadline = time.time() + SOLD_RECHECK
         while time.time() < deadline and not self.stopping:
@@ -1708,7 +1737,7 @@ class ShopBot(RunLog):
             if closed is False:
                 path = self.save_debug(self.grab(), 'refresh_popup_stuck')
                 raise failure('err_refresh_popup_stuck', taps=TAPS, path=path)
-            self._list_end = 'top' if getattr(self, 'adb', False) and self.pointer_watched() else None
+            self._list_end = 'top' if self.pointer_watched() else None
             return closed, after_popup
 
         closed, after_popup = press(popup)
@@ -1801,6 +1830,7 @@ class ShopBot(RunLog):
                         continue
                     stop_reason = None
                     views = {}
+                    bought_in_round = set()
                     for to_top in (True, False):
                         if self.stopping:
                             break
@@ -1808,7 +1838,7 @@ class ShopBot(RunLog):
                         reasons = []
 
                         def scan(im, list_end='top' if to_top else 'bottom'):
-                            im, r = self.scan_and_buy(im, list_end)
+                            im, r = self.scan_and_buy(im, list_end, bought_in_round)
                             reasons.append(r)
                             return im
 

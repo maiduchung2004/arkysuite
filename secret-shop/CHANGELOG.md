@@ -1,12 +1,14 @@
 # Changelog
 
-## [1.10.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.2) - 2026-12-26
+## [1.10.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.2) - 2026-12-27
 
 ### Changed
 
-- **One corner and colour standard across PC, Android and iPhone.** Android and iPhone share the same corners and colours, while PC uses smaller corners of its own and rounded-square **Start** / **Open floating panel** buttons.
+- **One corner and colour standard across PC, Android and iPhone.** Android and iPhone share the same corners and colours (including 8 dp buttons on Android floating panels), while PC uses smaller corners of its own and rounded-square **Start** / **Open floating panel** buttons.
+- **Unified random tap delay and offset across PC, Android and iPhone.** Secret Shop uses 80–260 ms delay (50–110 ms hold) while Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth add 150–450 ms delay (60–130 ms hold), all using a centre-weighted distribution and applied to repeated taps, reconnection and scrolling; both options remain off by default.
 - **Shorter repeat-tap wait (3 s instead of 5 s).** In Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth on PC, Android and iPhone, a button with no answer is tapped again after 3 seconds (still at most 3 taps). Lost-connection retries stay every 5 seconds.
-- **Auto Repeat Battle (PC, Android and iPhone): faster Skip and automatic Story stage advance.** Skip and its confirmation now wait 300 ms (instead of 600 ms) after disappearing before counting as done, with 80 ms settle before tapping. In Story mode, the tool no longer taps the next-stage circle; it relies on the game moving to the next stage automatically and stops when the stage title stays the same.
+- **Auto Repeat Battle (PC, Android and iPhone): faster Skip and automatic Story stage advance.** Skip and its confirmation now wait 300 ms (instead of 600 ms) after disappearing before counting as done, with 100 ms settle before tapping. In Story mode, the tool no longer taps the next-stage circle; it relies on the game moving to the next stage automatically and stops when the stage title stays the same.
+- **Secret Shop (PC): faster emulator capture and fewer redundant checks.** Emulator windows crop cleanly to 16:9, Steam skips an unnecessary extra scroll after refreshing, and items already bought in the current refresh skip the extra sold re-check (matching Android and iPhone).
 - **Android: icons on the tab bar, and short messages replace older ones.** Each tab shows an icon above its label (beside it in landscape) with the active tab filled, and quick taps no longer queue outdated messages.
 - **PC: lower memory use, pressed button states and readable large numbers.** Tools reserve less memory, buttons change colour while pressed, counts use thousands separators, and long reasons wrap in History.
 

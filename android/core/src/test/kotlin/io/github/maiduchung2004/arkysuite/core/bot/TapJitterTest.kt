@@ -12,11 +12,13 @@ class TapJitterTest {
     @Test fun timingConstantsArePinned() {
         assertEquals(300L, TapPlan.SWIPE_MS)
         assertEquals(600L, TapPlan.SWIPE_RETRY_MS)
-        assertEquals(45L, TapPlan.FIXED_HOLD_MS)
-        assertEquals(50L..150L, TapPlan.TAP_DELAY_MS)
-        assertEquals(50L..100L, TapPlan.TAP_HOLD_MS)
+        assertEquals(50L, TapPlan.FIXED_HOLD_MS)
+        assertEquals(80L..260L, TapPlan.TAP_DELAY_MS)
+        assertEquals(50L..110L, TapPlan.TAP_HOLD_MS)
+        assertEquals(150L..450L, TapPlan.TOOL_DELAY_MS)
+        assertEquals(60L..130L, TapPlan.TOOL_HOLD_MS)
         assertEquals(50L, ShopBot.STABLE_POLL_MS)
-        assertEquals(40L, ShopBot.SETTLE_POLL_MS)
+        assertEquals(50L, ShopBot.SETTLE_POLL_MS)
         assertEquals(25L, ShopBot.POLL_MS)
         assertEquals(2_500L, ShopBot.ANSWER_WAIT)
         assertEquals(3, ShopBot.TAPS)
@@ -77,6 +79,33 @@ class TapJitterTest {
         val p1 = fast.tapPoint(Button.REFRESH_CONFIRM)
         val p2 = fast.tapPoint(Button.REFRESH_CONFIRM)
         assertEquals(p1, p2)
+    }
+
+    @Test fun triangularDistributionAndShiftDragY() {
+        val rng = Random(20261227)
+        val shopDelays = List(n) { TapPlan.shopDelayMs(rng, true) }
+        val toolDelays = List(n) { TapPlan.toolDelayMs(rng, true, 200L) }
+        val toolHolds = List(n) { TapPlan.toolHoldMs(rng, true) }
+        assertTrue(shopDelays.all { it in TapPlan.TAP_DELAY_MS })
+        assertTrue(toolDelays.all { it in 350L..650L })
+        assertTrue(toolHolds.all { it in TapPlan.TOOL_HOLD_MS })
+        assertTrue(shopDelays.average() in 152.0..168.0)
+        assertTrue(toolDelays.average() in 475.0..492.0)
+        assertEquals(200L, TapPlan.toolDelayMs(rng, false, 200L))
+        assertEquals(TapPlan.FIXED_HOLD_MS, TapPlan.toolHoldMs(rng, false))
+
+        var corners = 0
+        repeat(n) {
+            val x = TapPlan.offset(rng, 40.0, true)
+            val y = TapPlan.offset(rng, 10.0, true)
+            assertTrue(x in -40.0..40.0 && y in -10.0..10.0)
+            if (kotlin.math.abs(x) > 20.0 && kotlin.math.abs(y) > 5.0) corners++
+        }
+        assertTrue("corner share ${corners.toDouble() / n}", corners.toDouble() / n < 0.08)
+
+        assertEquals(Pair(180.0, 480.0), TapPlan.shiftDragY(160.0, 460.0, 20.0, 539.0))
+        assertEquals(Pair(0.0, 450.0), TapPlan.shiftDragY(10.0, 460.0, -25.0, 539.0))
+        assertEquals(Pair(169.0, 539.0), TapPlan.shiftDragY(160.0, 530.0, 25.0, 539.0))
     }
 
     @Test fun pcLayout() = check(ShopLayout.PC, 20261209)

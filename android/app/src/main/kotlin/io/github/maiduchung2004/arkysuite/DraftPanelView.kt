@@ -517,7 +517,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         gravity = Gravity.CENTER
         minHeight = dp(TOUCH)
         val rounded = GradientDrawable().apply {
-            cornerRadius = Ui.PILL
+            cornerRadius = Ui.corner(context, R.dimen.corner_control)
             setColor(color(fill))
         }
         background = InsetDrawable(ripple(rounded), dp(EDGE), dp(6f), dp(EDGE), dp(6f))

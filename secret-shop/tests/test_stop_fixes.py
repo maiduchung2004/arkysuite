@@ -110,20 +110,19 @@ class StopInTapDelay:
     def __init__(self, bot):
         self.bot = bot
 
-    def sleep(self, secs):
+    def wait(self, secs):
         if e7bot.TAP_DELAY[0] <= secs <= e7bot.TAP_DELAY[1] and self.bot.vision.is_refresh_popup(IMG):
             self.bot.stop()
-        time.sleep(secs)
-
-    def __getattr__(self, name):
-        return getattr(time, name)
+        return self.bot._stop.is_set()
 
 
 def run(action, stop_when, adb=False):
     bot, clicks = fake_bot(stop_when, adb=adb)
-    real_time = e7bot.time
     if stop_when == 'tap_delay':
-        e7bot.time = StopInTapDelay(bot)
+        stop_ev = bot._stop
+        hook = StopInTapDelay(bot)
+        real_wait = stop_ev.wait
+        stop_ev.wait = lambda secs=None: hook.wait(secs) if secs is not None else real_wait()
     try:
         if action == 'refresh':
             bot.refresh({'top': IMG})
@@ -134,8 +133,6 @@ def run(action, stop_when, adb=False):
         out = 'time'
     except e7bot.StopRequested:
         out = 'stopped'
-    finally:
-        e7bot.time = real_time
     return out, clicks, bot
 
 

@@ -270,19 +270,12 @@ class LabyrinthBot(
         }
     }
 
-    private fun uniform(a: Double, b: Double): Double = if (b <= a) a else a + random.nextDouble() * (b - a)
-
     private fun pauseBefore(baseMs: Long) {
-        val ms = if (settings.tapDelay) {
-            val lo = max(baseMs, TapPlan.TAP_DELAY_MS.first)
-            uniform(lo.toDouble(), (lo + TapPlan.TAP_DELAY_MS.last - TapPlan.TAP_DELAY_MS.first).toDouble()).toLong()
-        } else baseMs
-        nap(ms)
+        val ms = TapPlan.toolDelayMs(random, settings.tapDelay, baseMs)
+        if (ms > 0L) nap(ms)
     }
 
-    private fun holdMs(): Long =
-        if (settings.tapDelay) uniform(TapPlan.TAP_HOLD_MS.first.toDouble(), TapPlan.TAP_HOLD_MS.last.toDouble()).toLong()
-        else TapPlan.FIXED_HOLD_MS
+    private fun holdMs(): Long = TapPlan.toolHoldMs(random, settings.tapDelay)
 
     private fun fail(reason: StopReason, tag: String, img: Img?, args: List<String> = emptyList()): BotError {
         stopCause = "cause=$tag"
@@ -488,8 +481,8 @@ class LabyrinthBot(
             var bx = at.first.toDouble()
             var by = at.second.toDouble()
             if (settings.tapOffset) {
-                bx += uniform(-spread.first.toDouble(), spread.first.toDouble())
-                by += uniform(-spread.second.toDouble(), spread.second.toDouble())
+                bx += TapPlan.offset(random, spread.first.toDouble(), true)
+                by += TapPlan.offset(random, spread.second.toDouble(), true)
             }
             checkStop()
             if (touchBusy()) continue

@@ -35,8 +35,8 @@ def main():
         dx = [(x - cx) / (w * e7bot.TAP_BOX / 2) for x, _, _, _ in out]
         dy = [(y - cy) / (h * e7bot.TAP_BOX / 2) for _, y, _, _ in out]
         inside = max(map(abs, dx + dy)) <= 1
-        spread = min(dx) < -0.9 and max(dx) > 0.9 and min(dy) < -0.9 and max(dy) > 0.9
-        results.append((f'{name}: click đều trong ô 80% quanh tâm nút ({w * 0.8:.0f} x {h * 0.8:.0f})',
+        spread = min(dx) < -0.7 and max(dx) > 0.7 and min(dy) < -0.7 and max(dy) > 0.7
+        results.append((f'{name}: click tập trung gần tâm trong ô 80% quanh tâm nút ({w * 0.8:.0f} x {h * 0.8:.0f})',
                         inside and spread and len({(round(x), round(y)) for x, y, _, _ in out}) > 100,
                         f'x {min(dx):+.2f}..{max(dx):+.2f}, y {min(dy):+.2f}..{max(dy):+.2f} (đơn vị: nửa ô)'))
 
@@ -69,10 +69,10 @@ def main():
     waits = [c[3] - s for c, s in zip(out, starts)]
     holds = [h for _, _, h, _ in out]
     lo, hi = e7bot.TAP_DELAY
-    results.append(('nhịp ngẫu nhiên -> nghỉ trong khoảng 0.10-0.20s trước mỗi click',
+    results.append(('nhịp ngẫu nhiên -> nghỉ trong khoảng 0.08-0.26s trước mỗi click',
                     all(lo <= w <= hi + 0.1 for w in waits) and max(waits) - min(waits) > 0.03,
                     f'{min(waits):.2f}..{max(waits):.2f}s'))
-    results.append(('nhịp ngẫu nhiên -> thời gian giữ chuột trong khoảng 0.10-0.20s',
+    results.append(('nhịp ngẫu nhiên -> thời gian giữ chuột trong khoảng 0.05-0.11s',
                     all(e7bot.TAP_HOLD[0] <= h <= e7bot.TAP_HOLD[1] for h in holds), ''))
     return report(results)
 

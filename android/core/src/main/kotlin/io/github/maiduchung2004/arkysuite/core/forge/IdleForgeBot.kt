@@ -164,13 +164,8 @@ class IdleForgeBot(
         }
     }
 
-    private fun uniform(a: Double, b: Double): Double = if (b <= a) a else a + random.nextDouble() * (b - a)
-
     private fun pauseBefore(baseMs: Long) {
-        val ms = if (randomDelay) {
-            val lo = max(baseMs, TapPlan.TAP_DELAY_MS.first)
-            uniform(lo.toDouble(), (lo + TapPlan.TAP_DELAY_MS.last - TapPlan.TAP_DELAY_MS.first).toDouble()).toLong()
-        } else baseMs
+        val ms = TapPlan.toolDelayMs(random, randomDelay, baseMs)
         rest(max(ms, saleSeenAt + SALE_SETTLE - gameTime()))
     }
 
@@ -184,9 +179,7 @@ class IdleForgeBot(
         nap(left)
     }
 
-    private fun holdMs(): Long =
-        if (randomDelay) uniform(TapPlan.TAP_HOLD_MS.first.toDouble(), TapPlan.TAP_HOLD_MS.last.toDouble()).toLong()
-        else TapPlan.FIXED_HOLD_MS
+    private fun holdMs(): Long = TapPlan.toolHoldMs(random, randomDelay)
 
     private fun fail(reason: StopReason, tag: String, img: Img?, args: List<String> = emptyList()): BotError {
         stopCause = "cause=$tag"
@@ -456,13 +449,22 @@ class IdleForgeBot(
             if (gracefulFlag) throw StopRequested()
             if (timeUp()) throw Finished()
             if (frameAt - since > CONNECTION_WAIT) throw fail(StopReason.FORGE_CONNECTION, "connection", img)
-            if (due && messageShows && sendTap(layout.CONNECTION_TAP, "@" + ForgeScreen.CONNECTION.key, ForgeScreen.CONNECTION,
-                    ForgeLayout.SPREAD.getValue("connection"))) {
-                if (!sent) log("log_battle_connection_lost", level = Level.WARN)
-                sent = true
-                tapped = pressedAt
-                lostSince = since
-                lostTapped = pressedAt
+            if (due && messageShows) {
+                if (randomDelay) {
+                    pauseBefore(0L)
+                    if (gracefulFlag) throw StopRequested()
+                    if (timeUp()) throw Finished()
+                    messageShows = see(grab()) == ForgeScreen.CONNECTION
+                    if (!messageShows) continue
+                }
+                if (sendTap(layout.CONNECTION_TAP, "@" + ForgeScreen.CONNECTION.key, ForgeScreen.CONNECTION,
+                        ForgeLayout.SPREAD.getValue("connection"))) {
+                    if (!sent) log("log_battle_connection_lost", level = Level.WARN)
+                    sent = true
+                    tapped = pressedAt
+                    lostSince = since
+                    lostTapped = pressedAt
+                }
             }
             if (messageShows && tapped != null) {
                 lostSeen = frameAt
@@ -521,6 +523,7 @@ class IdleForgeBot(
         val over = { im: Img -> took(im) || gracefulFlag || see(im).let { it != null && it != ForgeScreen.COVERED && it != screen } }
         if (tries < TAPS) {
             if (still(lastImg!!)) noAnswer(what, tries)
+            pauseBefore(0L)
             return click(point, still, what, screen, spread, allow, skip = over, attempt = "${tries + 1}/$TAPS")
         }
         return (lastImg!!.takeIf(still) ?: waitFor(LOOK_AGAIN) { still(it) || over(it) }?.takeIf(still))?.also { noAnswer(what, tries) }
@@ -533,8 +536,8 @@ class IdleForgeBot(
         var bx = point.first.toDouble()
         var by = point.second.toDouble()
         if (randomOffset) {
-            bx += uniform(-spread.first.toDouble(), spread.first.toDouble())
-            by += uniform(-spread.second.toDouble(), spread.second.toDouble())
+            bx += TapPlan.offset(random, spread.first.toDouble(), true)
+            by += TapPlan.offset(random, spread.second.toDouble(), true)
         }
         val zone = layout.forbiddenZone(bx, by, screen, allow)
         if (zone != null) {
@@ -651,6 +654,7 @@ class IdleForgeBot(
                     return Pair(answer, taps)
                 }
                 waitPointer()
+                if (randomDelay) pauseBefore(0L)
                 val fits = offered(look())
                 tries++
                 if (!fits) {

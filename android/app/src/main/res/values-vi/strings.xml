@@ -273,7 +273,8 @@
     <string name="opt_random_offset">Vị trí bấm ngẫu nhiên</string>
     <string name="cd_info">Xem chi tiết</string>
     <string name="title_tap_help">Nhịp / vị trí bấm ngẫu nhiên</string>
-    <string name="msg_tap_help" formatted="false">• Nhịp bấm ngẫu nhiên: nghỉ 50–150 ms trước mỗi lần bấm và giữ 50–100 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 45 ms) để đạt tốc độ nhanh nhất.\n\n• Vị trí bấm ngẫu nhiên: bấm lệch ngẫu nhiên trong vùng 80% tâm nút (±25 px khi vuốt). Khi tắt, bấm đúng tâm nút.\n\nMặc định tắt cả hai. Bật lên nếu muốn giống nhịp tay người hơn.</string>
+    <string name="msg_tap_help" formatted="false">• Nhịp bấm ngẫu nhiên: nghỉ 80–260 ms (tập trung quanh ~140 ms) trước mỗi lần bấm/vuốt và giữ 50–110 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 50 ms) để đạt tốc độ nhanh nhất.\n\n• Vị trí bấm ngẫu nhiên: bấm lệch ngẫu nhiên tập trung gần tâm trong vùng 80% của nút (±25 px cả ngang và dọc khi vuốt). Khi tắt, bấm đúng tâm nút.\n\nMặc định tắt cả hai. Bật lên nếu muốn giống nhịp tay người hơn.</string>
+    <string name="msg_tool_tap_help" formatted="false">• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ thêm 150–450 ms (tập trung quanh ~250 ms) và giữ 60–130 ms. Khi tắt, không nghỉ thêm và luôn giữ 50 ms.\n\n• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên tập trung gần tâm nút thay vì luôn đúng một điểm.\n\nMặc định tắt cả hai. Cả hai giúp lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.</string>
     <string name="log_empty">Chưa có nhật ký. Hãy bắt đầu chạy để xem trực tiếp tại đây.</string>
     <string name="btn_copy_log">Chép nhật ký</string>
     <string name="log_copied">Đã chép nhật ký.</string>
@@ -330,7 +331,7 @@
     <string name="lbl_check_every">Kiểm tra mỗi (giây)</string>
     <string name="lbl_max_minutes">Dừng sau (phút)</string>
     <string name="msg_forge_limits_help">• Kiểm tra mỗi (giây): khi chưa có việc gì làm, tool chờ ngần ấy giây rồi xem lại màn hình. Mặc định 5, nhỏ nhất 3. Số nhỏ hơn thì phản ứng nhanh hơn nhưng tốn pin hơn.\n\n• Dừng sau (phút): tool tự dừng sau ngần ấy phút. Để trống thì chạy đến khi bấm Dừng.</string>
-    <string name="msg_forge_tap_help">• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ít nhất 50–150 ms và giữ 50–100 ms. Khi tắt, bấm ngay (delay 0 ms, giữ 45 ms).\n\n• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\nMặc định tắt cả hai. Cả hai giúp lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.</string>
+    <string name="msg_forge_tap_help">• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ thêm 150–450 ms (tập trung quanh ~250 ms) và giữ 60–130 ms. Khi tắt, không nghỉ thêm và luôn giữ 50 ms.\n\n• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên tập trung gần tâm nút thay vì luôn đúng một điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\nMặc định tắt cả hai. Cả hai giúp lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.</string>
     <string name="hist_forge_screen_changed">Màn hình đổi trước khi bấm</string>
     <string name="hist_forge_forbidden_tap">Dừng trước vùng cấm bấm</string>
     <string name="hist_forge_unexpected">Màn khác dự kiến sau khi bấm</string>
