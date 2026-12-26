@@ -17,7 +17,7 @@ import kotlin.test.assertNull
 
 class BattleParityTest {
     @Test fun templatesLoad() {
-        assertEquals(41, BattleAssets.shared.t.size)
+        assertEquals(45, BattleAssets.shared.t.size)
     }
 
     @Test fun phoneScreens() {
@@ -95,6 +95,13 @@ class BattleParityTest {
             "ready_insufficient_hero_inventory" to "inventory_full",
             "ready_insufficient_artifact_inventory" to "inventory_full",
             "connection_unlocked" to "connection_unlocked",
+            "tap_to_close" to "tap_close",
+            "rank_up" to "rank_up",
+            "skip_tutorial_battle_auto_speed" to "skip_tutorial",
+            "skip_tutorial_ready_supporter_auto" to "skip_tutorial",
+            "skip_tutorial_labyrinth_large_map" to "skip_tutorial",
+            "skip_tutorial_labyrinth_clear_portal" to "skip_tutorial",
+            "stage_quick_menu_open" to "quick_menu",
             "ready_story_team" to "story_team",
             "battle_auto_off" to "unknown",
             "battle_auto_off_try_again" to "try_again",
@@ -199,12 +206,16 @@ class BattleParityTest {
         "pe_leif" to l.shiftC(BattleLayout.PE_LEIF_REGION),
         "pe_stone" to l.shiftC(BattleLayout.PE_STONE_REGION),
         "skip_btn" to l.shiftR(BattleLayout.SKIP_CORNER_REGION),
+        "skip_tutorial" to l.shiftR(BattleLayout.SKIP_TUTORIAL_REGION),
+        "quick_menu_close" to l.shiftR(BattleLayout.QUICK_MENU_CLOSE_REGION),
+        "quick_menu_mark" to l.shiftR(BattleLayout.QUICK_MENU_MARK_REGION),
         "skip_text" to l.shiftC(BattleLayout.SKIP_TEXT_REGION),
         "skip_buttons" to l.shiftC(BattleLayout.SKIP_BUTTONS_REGION),
         "friend_title" to l.shiftC(BattleLayout.FRIEND_TITLE_REGION),
         "friend_text" to l.shiftC(BattleLayout.FRIEND_TEXT_REGION),
         "friend_buttons" to l.shiftC(BattleLayout.FRIEND_BUTTONS_REGION),
         "tap_close" to l.shiftC(BattleLayout.TAP_CLOSE_REGION),
+        "rank_up" to l.shiftC(BattleLayout.RANK_UP_REGION),
         "quick_btn" to l.shiftR(BattleLayout.QUICK_REGION),
         "quick_toggle_on" to l.shiftR(BattleLayout.QUICK_REGION),
         "select_team" to l.shiftR(BattleLayout.SELECT_TEAM_REGION),

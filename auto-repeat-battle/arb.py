@@ -101,7 +101,14 @@ FRIEND_TEXT_REGION = (298, 159, 666, 234)
 FRIEND_BUTTONS_REGION = (288, 353, 676, 443)
 FRIEND_CANCEL = (400, 396)
 TAP_CLOSE_REGION = (248, 119, 716, 528)
+RANK_UP_REGION = (415, 130, 545, 200)
+RANK_UP_TAP = (478, 520)
+RANK_UP_SPREAD = (6, 4)
 SKIP_CORNER_REGION = (636, 0, BASE_W, 90)
+SKIP_TUTORIAL_REGION = (800, 0, BASE_W, 55)
+QUICK_MENU_CLOSE_REGION = (895, 0, BASE_W, 55)
+QUICK_MENU_MARK_REGION = (810, 410, 955, 475)
+QUICK_MENU_SPREAD = (6, 6)
 STORY_SPREAD = (8, 6)
 SKIP_TEXT_REGION = (308, 208, 656, 279)
 SKIP_BUTTONS_REGION = (298, 303, 666, 388)
@@ -242,9 +249,10 @@ class Vision(VisionMixin):
              'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
-             'select_team', 'tap_close', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_ready_heart',
+             'select_team', 'tap_close', 'rank_up', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_ready_heart',
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
-             'skip_btn', 'skip_text', 'skip_buttons',
+             'skip_btn', 'skip_tutorial', 'skip_text', 'skip_buttons',
+             'quick_menu_close', 'quick_menu_mark',
              'clear_portal', 'clear_portal_title', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
     LEFT_MARKS = (('ready_title', READY_TITLE_REGION), ('story_team_badge', STORY_TEAM_REGION),
                   ('leave_lobby', LEAVE_LOBBY_REGION), ('supporter_title', SUPPORTER_TITLE_REGION))
@@ -252,6 +260,7 @@ class Vision(VisionMixin):
                     ('conn_unlock_title', CONN_UNLOCK_TITLE_REGION), ('conn_unlock_ok', CONN_UNLOCK_OK_REGION),
                     ('pe_subtitle', PE_SUBTITLE_REGION), ('pe_buttons', PE_BUTTONS_REGION),
                     ('clear_text', CLEAR_REGION), ('clear_text_top', CLEAR_TOP_REGION), ('tap_close', TAP_CLOSE_REGION),
+                    ('rank_up', RANK_UP_REGION),
                     ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
                     ('friend_buttons', FRIEND_BUTTONS_REGION), ('skip_text', SKIP_TEXT_REGION),
                     ('skip_buttons', SKIP_BUTTONS_REGION), ('clear_portal', CLEAR_PORTAL_REGION),
@@ -261,7 +270,8 @@ class Vision(VisionMixin):
                    ('select_team', SELECT_TEAM_REGION), ('supporter_ready_heart', SUPPORTER_READY_HEART_REGION),
                    ('stage_ready', STAGE_READY_REGION), ('stage_view_story', STAGE_READY_REGION),
                    ('stage_icons', STAGE_ICONS_REGION), ('quick_btn', QUICK_REGION), ('quick_toggle_on', QUICK_REGION),
-                   ('skip_btn', SKIP_CORNER_REGION))
+                   ('skip_btn', SKIP_CORNER_REGION), ('skip_tutorial', SKIP_TUTORIAL_REGION),
+                   ('quick_menu_close', QUICK_MENU_CLOSE_REGION), ('quick_menu_mark', QUICK_MENU_MARK_REGION))
     auto_seen = 0.0, 0.0
 
     def __init__(self):
@@ -326,6 +336,8 @@ class Vision(VisionMixin):
             return 'story_skip'
         if self.skip_point(img):
             return 'skip'
+        if self.skip_tutorial_point(img):
+            return 'skip_tutorial'
         if all(self.best(img, self.t[name], shift_reg(region, dx_c, bw))[0] >= SCREEN_THRESHOLD for name, region in (
                 ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
                 ('friend_buttons', FRIEND_BUTTONS_REGION))):
@@ -335,6 +347,11 @@ class Vision(VisionMixin):
             return 'clear_portal_popup'
         if self.tap_close_point(img):
             return 'tap_close'
+        if self.best(img, self.t['rank_up'], shift_reg(RANK_UP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+            return 'rank_up'
+        if self.quick_menu_close_point(img) and \
+                self._bright_match(img, 'quick_menu_mark', shift_reg(QUICK_MENU_MARK_REGION, dx_r, bw)):
+            return 'quick_menu'
         quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
         if self._bright_match(img, 'quick_btn', quick_reg) and \
                 self._bright_match(img, 'quick_toggle_on', quick_reg):
@@ -369,8 +386,8 @@ class Vision(VisionMixin):
         return None
 
     _SCREEN_ORDER = ('connection', 'energy_popup', 'inventory_full', 'connection_unlocked', 'story_skip', 'skip',
-                     'friend', 'clear_portal_popup', 'tap_close', 'quick', 'ready_group', 'supporter', 'stage',
-                     'result', 'try_again', 'clear', 'clear_portal', 'friendly_dir')
+                     'skip_tutorial', 'friend', 'clear_portal_popup', 'tap_close', 'rank_up', 'quick_menu', 'quick',
+                     'ready_group', 'supporter', 'stage', 'result', 'try_again', 'clear', 'clear_portal', 'friendly_dir')
     _SCREEN_RANK = {name: i for i, name in enumerate(_SCREEN_ORDER)}
 
     def _match_only(self, img, state, dx_l, dx_c, dx_r, bw):
@@ -389,6 +406,8 @@ class Vision(VisionMixin):
                     and self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'skip':
             return self.skip_point(img) is not None
+        if state == 'skip_tutorial':
+            return self.skip_tutorial_point(img) is not None
         if state == 'friend':
             return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
                 ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
@@ -398,6 +417,11 @@ class Vision(VisionMixin):
                     and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
         if state == 'tap_close':
             return self.tap_close_point(img) is not None
+        if state == 'rank_up':
+            return self.best(img, self.t['rank_up'], shift_reg(RANK_UP_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
+        if state == 'quick_menu':
+            return (self.quick_menu_close_point(img) is not None
+                    and self._bright_match(img, 'quick_menu_mark', shift_reg(QUICK_MENU_MARK_REGION, dx_r, bw)))
         if state == 'quick':
             quick_reg = shift_reg(QUICK_REGION, dx_r, bw)
             return (self._bright_match(img, 'quick_btn', quick_reg)
@@ -490,13 +514,29 @@ class Vision(VisionMixin):
             return None
         return x + tw // 2, y + th // 2
 
+    def skip_tutorial_point(self, img):
+        dx_r = layout(img)[2]
+        score, bright, (x, y, tw, th) = self._locate(
+            img, 'skip_tutorial', shift_reg(SKIP_TUTORIAL_REGION, dx_r, img.shape[1]))
+        if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
+            return None
+        return x + tw // 2, y + th // 2
+
+    def quick_menu_close_point(self, img):
+        dx_r = layout(img)[2]
+        score, bright, (x, y, tw, th) = self._locate(
+            img, 'quick_menu_close', shift_reg(QUICK_MENU_CLOSE_REGION, dx_r, img.shape[1]))
+        if score < SCREEN_THRESHOLD or bright <= COVERED_BRIGHT:
+            return None
+        return x + tw // 2, y + th // 2
+
     def tap_close_point(self, img):
         dx_c = layout(img)[1]
         score, (x, y) = self.best(img, self.t['tap_close'], shift_reg(TAP_CLOSE_REGION, dx_c, img.shape[1]))
         if score < SCREEN_THRESHOLD:
             return None
         th, tw = self.t['tap_close'].shape[:2]
-        return x + tw // 2, y + th // 3
+        return x + tw // 2, y + th // 2
 
     @staticmethod
     def story_team_yellow(img):
@@ -1384,6 +1424,15 @@ class RepeatBot(RunLog):
                 ref, still_since, known_at = None, time.time(), time.time()
             elif s == 'tap_close':
                 self.close_popup()
+            elif s == 'rank_up':
+                if self.act(self._pt(RANK_UP_TAP, 'C', img), 'rank_up', 'Rank Up', spread=RANK_UP_SPREAD):
+                    self.step(t('log_rank_up'))
+            elif s == 'skip_tutorial':
+                if self.act(v.skip_tutorial_point(img), 'skip_tutorial', 'Skip Tutorial', spread=STORY_SPREAD):
+                    self.step(t('log_skip_tutorial'))
+            elif s == 'quick_menu':
+                if self.act(v.quick_menu_close_point(img), 'quick_menu', 'Quick Menu', spread=QUICK_MENU_SPREAD):
+                    self.step(t('log_quick_menu_close'))
             elif s == 'skip':
                 if self.act(v.skip_point(img), 'skip', 'Skip', spread=STORY_SPREAD):
                     self.step(t('log_skip_button'))
@@ -1751,6 +1800,18 @@ def selftest():
     pop = load('epic_seven_1.0.1053', 'friendship_level_up_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
+    tc_im = load('epic_seven_1.0.1053', 'tap_to_close_960x540.png')
+    checks['tap_to_close: tap_close'] = v.screen(tc_im) == 'tap_close'
+    ru_im = load('epic_seven_1.0.1053', 'rank_up_960x540.png')
+    checks['rank_up: screen'] = v.screen(ru_im) == 'rank_up' and v.is_screen(ru_im, 'rank_up')
+    st_tut = load(common, 'skip_tutorial_battle_auto_speed_960x540.png')
+    st_tut_pt = v.skip_tutorial_point(st_tut)
+    checks['skip_tutorial: screen'] = v.screen(st_tut) == 'skip_tutorial' and v.is_screen(st_tut, 'skip_tutorial')
+    checks['skip_tutorial: point'] = st_tut_pt is not None and abs(st_tut_pt[0] - 871) <= 4 and abs(st_tut_pt[1] - 25) <= 4
+    qm_im = load('epic_seven_1.0.1053', 'stage_quick_menu_open_960x540.png')
+    qm_pt = v.quick_menu_close_point(qm_im)
+    checks['quick_menu: screen'] = v.screen(qm_im) == 'quick_menu' and v.is_screen(qm_im, 'quick_menu')
+    checks['quick_menu: point'] = qm_pt is not None and abs(qm_pt[0] - 930) <= 4 and abs(qm_pt[1] - 24) <= 4
     sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_boss_uncleared_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
     no_pet = load('regressions', 'ready_start_quest_story_no_pet_960x540.png')

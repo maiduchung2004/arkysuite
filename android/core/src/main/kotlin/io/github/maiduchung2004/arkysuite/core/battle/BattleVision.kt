@@ -50,6 +50,8 @@ interface BattleVision {
     fun ownedLeif(img: Img): ShortArray
     fun isConnectionError(img: Img): Boolean
     fun skipPoint(img: Img): Pair<Int, Int>?
+    fun skipTutorialPoint(img: Img): Pair<Int, Int>?
+    fun quickMenuClosePoint(img: Img): Pair<Int, Int>?
     fun tapClosePoint(img: Img): Pair<Int, Int>?
     fun friendlyDir(img: Img): FriendlyDirHit?
     fun smallGray(img: Img): ShortArray
@@ -136,6 +138,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             return BattleScreen.STORY_SKIP
         }
         if (skipPoint(img) != null) return BattleScreen.SKIP
+        if (skipTutorialPoint(img) != null) return BattleScreen.SKIP_TUTORIAL
         if (best(img, "friend_title", l.shiftC(BattleLayout.FRIEND_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
             best(img, "friend_text", l.shiftC(BattleLayout.FRIEND_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
             best(img, "friend_buttons", l.shiftC(BattleLayout.FRIEND_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
@@ -146,6 +149,13 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             return BattleScreen.CLEAR_PORTAL_POPUP
         }
         if (tapClosePoint(img) != null) return BattleScreen.TAP_CLOSE
+        if (best(img, "rank_up", l.shiftC(BattleLayout.RANK_UP_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
+            return BattleScreen.RANK_UP
+        }
+        if (quickMenuClosePoint(img) != null &&
+            brightMatch(img, "quick_menu_mark", l.shiftR(BattleLayout.QUICK_MENU_MARK_REGION))) {
+            return BattleScreen.QUICK_MENU
+        }
         val quickReg = l.shiftR(BattleLayout.QUICK_REGION)
         if (brightMatch(img, "quick_btn", quickReg) && brightMatch(img, "quick_toggle_on", quickReg)) {
             return BattleScreen.QUICK
@@ -201,6 +211,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             best(img, "skip_text", l.shiftC(BattleLayout.SKIP_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
                 best(img, "skip_buttons", l.shiftC(BattleLayout.SKIP_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
         BattleScreen.SKIP -> skipPoint(img) != null
+        BattleScreen.SKIP_TUTORIAL -> skipTutorialPoint(img) != null
         BattleScreen.FRIEND ->
             best(img, "friend_title", l.shiftC(BattleLayout.FRIEND_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
                 best(img, "friend_text", l.shiftC(BattleLayout.FRIEND_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
@@ -209,6 +220,10 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             best(img, "clear_portal_title", l.shiftC(BattleLayout.CLEAR_PORTAL_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
                 best(img, "clear_portal_buttons", l.shiftC(BattleLayout.CLEAR_PORTAL_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
         BattleScreen.TAP_CLOSE -> tapClosePoint(img) != null
+        BattleScreen.RANK_UP ->
+            best(img, "rank_up", l.shiftC(BattleLayout.RANK_UP_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
+        BattleScreen.QUICK_MENU -> quickMenuClosePoint(img) != null &&
+            brightMatch(img, "quick_menu_mark", l.shiftR(BattleLayout.QUICK_MENU_MARK_REGION))
         BattleScreen.QUICK -> {
             val quickReg = l.shiftR(BattleLayout.QUICK_REGION)
             brightMatch(img, "quick_btn", quickReg) && brightMatch(img, "quick_toggle_on", quickReg)
@@ -299,10 +314,20 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return if (brightMatch(img, "skip_btn", region)) best(img, "skip_btn", region).point(downPart = 2) else null
     }
 
+    override fun skipTutorialPoint(img: Img): Pair<Int, Int>? {
+        val region = BattleLayout.forWidth(img.width).shiftR(BattleLayout.SKIP_TUTORIAL_REGION)
+        return if (brightMatch(img, "skip_tutorial", region)) best(img, "skip_tutorial", region).point(downPart = 2) else null
+    }
+
+    override fun quickMenuClosePoint(img: Img): Pair<Int, Int>? {
+        val region = BattleLayout.forWidth(img.width).shiftR(BattleLayout.QUICK_MENU_CLOSE_REGION)
+        return if (brightMatch(img, "quick_menu_close", region)) best(img, "quick_menu_close", region).point(downPart = 2) else null
+    }
+
     override fun tapClosePoint(img: Img): Pair<Int, Int>? {
         val l = BattleLayout.forWidth(img.width)
         val m = best(img, "tap_close", l.shiftC(BattleLayout.TAP_CLOSE_REGION))
-        return if (m.score >= BattleLayout.SCREEN_THRESHOLD) m.point(downPart = 3) else null
+        return if (m.score >= BattleLayout.SCREEN_THRESHOLD) m.point(downPart = 2) else null
     }
 
     override fun storyTeamHasEmpty(img: Img): Boolean {
@@ -393,9 +418,9 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
     companion object {
         private val SCREEN_ORDER = listOf(
             BattleScreen.CONNECTION, BattleScreen.ENERGY_POPUP, BattleScreen.INVENTORY_FULL,
-            BattleScreen.CONNECTION_UNLOCKED, BattleScreen.STORY_SKIP, BattleScreen.SKIP,
-            BattleScreen.FRIEND, BattleScreen.CLEAR_PORTAL_POPUP, BattleScreen.TAP_CLOSE,
-            BattleScreen.QUICK, BattleScreen.READY, BattleScreen.SUPPORTER,
+            BattleScreen.CONNECTION_UNLOCKED, BattleScreen.STORY_SKIP, BattleScreen.SKIP, BattleScreen.SKIP_TUTORIAL,
+            BattleScreen.FRIEND, BattleScreen.CLEAR_PORTAL_POPUP, BattleScreen.TAP_CLOSE, BattleScreen.RANK_UP,
+            BattleScreen.QUICK_MENU, BattleScreen.QUICK, BattleScreen.READY, BattleScreen.SUPPORTER,
             BattleScreen.STAGE, BattleScreen.RESULT, BattleScreen.TRY_AGAIN,
             BattleScreen.CLEAR, BattleScreen.CLEAR_PORTAL, BattleScreen.FRIENDLY_DIR,
         )

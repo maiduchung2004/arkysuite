@@ -18,7 +18,8 @@ ALL_NATIVE_SIZES = (
 N = f'{NATIVE}/'
 GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', NATIVE)
 COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_off_try_again', 'battle_auto_locked', 'story_dialog_skip',
-                 'skip_popup_story')
+                 'skip_popup_story', 'skip_tutorial_ready_supporter_auto', 'skip_tutorial_battle_auto_speed',
+                 'skip_tutorial_labyrinth_large_map', 'skip_tutorial_labyrinth_clear_portal')
 G = GAME_COMMON_CALIB + os.sep
 
 
@@ -51,10 +52,14 @@ CROPS = {
     'friend_title': (N + 'friend_request_960x540.png', (437, 114, 522, 146)),
     'friend_text': (N + 'friend_request_960x540.png', (332, 177, 627, 213)),
     'friend_buttons': (N + 'friend_request_960x540.png', (322, 373, 637, 420)),
-    'tap_close': (N + 'friendship_level_up_960x540.png', (519, 410, 615, 452)),
+    'tap_close': (N + 'tap_to_close_960x540.png', (436, 382, 524, 403)),
+    'rank_up': (N + 'rank_up_960x540.png', (449, 158, 512, 173)),
     'skip_btn': (G + 'story_dialog_skip_960x540.png', (887, 16, 946, 42)),
+    'skip_tutorial': (G + 'skip_tutorial_labyrinth_clear_portal_960x540.png', (822, 12, 920, 38)),
     'skip_text': (G + 'skip_popup_story_960x540.png', (342, 229, 617, 257)),
     'skip_buttons': (G + 'skip_popup_story_960x540.png', (319, 320, 642, 370)),
+    'quick_menu_close': (N + 'stage_quick_menu_open_960x540.png', (918, 12, 943, 37)),
+    'quick_menu_mark': (N + 'stage_quick_menu_open_960x540.png', (832, 428, 928, 457)),
     'stage_view_story': (N + 'stage_info_story_scroll_cleared_960x540.png', (800, 482, 945, 512)),
     'clear_portal': (N + 'friendly_stage_clear_portal_960x540.png', (443, 168, 512, 235)),
     'clear_portal_title': (N + 'friendly_stage_stop_exploring_popup_960x540.png', (415, 148, 545, 178)),

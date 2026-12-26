@@ -831,6 +831,21 @@ class BattleBot(
                 knownAt = now()
             } else if (s == BattleScreen.TAP_CLOSE) {
                 closePopups(img)
+            } else if (s == BattleScreen.RANK_UP) {
+                log("log_battle_rank_up", level = Level.STEP)
+                act(l.ptC(BattleLayout.RANK_UP_TAP), BattleScreen.RANK_UP, "Rank Up", spread = BattleLayout.RANK_UP_SPREAD)
+            } else if (s == BattleScreen.SKIP_TUTORIAL) {
+                val pt = vision.skipTutorialPoint(img)
+                if (pt != null) {
+                    log("log_battle_skip_tutorial", level = Level.STEP)
+                    act(pt, BattleScreen.SKIP_TUTORIAL, "Skip Tutorial", spread = BattleLayout.STORY_SPREAD)
+                }
+            } else if (s == BattleScreen.QUICK_MENU) {
+                val pt = vision.quickMenuClosePoint(img)
+                if (pt != null) {
+                    log("log_battle_quick_menu_close", level = Level.STEP)
+                    act(pt, BattleScreen.QUICK_MENU, "Quick Menu", spread = BattleLayout.QUICK_MENU_SPREAD)
+                }
             } else if (s == BattleScreen.SKIP) {
                 val skipPt = vision.skipPoint(img)
                 if (skipPt != null) {
